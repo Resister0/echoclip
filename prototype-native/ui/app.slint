@@ -726,7 +726,7 @@ export component AppWindow inherits Window {
     out property <float> osd-hover: pv.hover-frac;
 
     // ---------- prototype stats (in the sidebar card) ----------
-    // Echo's sidebar statcard (rec_core::draw_status)
+    // Echo's sidebar status card (rec_core::draw_status)
     in property <string> rail-state: "Starting…";
     in property <string> rail-mode;
     in property <string> rail-sub;            // 29 Nov 2026: the line under the state ("Last 2 min · GPU", "Privacy mode")
@@ -1141,7 +1141,7 @@ export component AppWindow inherits Window {
             }
             recbtn := BarBtn {
                 y: 8px;
-                // The user, 11 Nov 2026: Record and Save clip the same size - both take the wider one, at least the
+                // 11 Nov 2026: Record and Save clip the same size - both take the wider one, at least the
                 // width of "Stop · 10:00" so the button doesn't grow while a recording runs
                 width: max(132px, self.natural-w, savebtn.natural-w);
                 on: root.rec-long-on;
@@ -1443,12 +1443,12 @@ export component AppWindow inherits Window {
                         }
                     }
                     }
-                    // #updcard (Echo: above the statcard, margin-bottom 8)
+                    // #updcard (Echo: above the status card, margin-bottom 8)
                     if Upd.on: UpdCard {
                         win-h: root.win-hh; // set from Rust (titlebar.rs): root.height here was a binding loop
                     }
                     if Upd.on: Rectangle { height: 4px; } // + the column spacing (2 + 2) = Echo's margin-bottom 8
-                    // .statcard (where Echo shows the recorder). 29 Nov 2026: no box - a hairline on top, the state + a time that is the theme colour while it
+                    // the status card (where Echo shows the recorder). 29 Nov 2026: no box - a hairline on top, the state + a time that is the theme colour while it
                     // records, the space as the player's slanted ticks, Echo Profile as a plain line
                     stcard := Rectangle {
                         // natural height: the nav list above takes the spare room, not this card

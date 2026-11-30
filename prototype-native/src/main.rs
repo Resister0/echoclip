@@ -867,8 +867,8 @@ fn info_text(c: &library::Clip, video: Option<String>) -> String {
     s
 }
 
-/// night 9 Nov: everything that used to say "isn't wired in the prototype yet" is real now; anything that still lands
-/// here is a path nobody expected - it goes to the log (proto log), never to the user as "look-only"
+/// 9 Nov 2026: everything that used to say "isn't wired in the prototype yet" is real now; anything that still lands
+/// here is a path nobody expected - it goes to the log (proto log), never on screen as "look-only"
 fn unhandled(what: &str) {
     echo_core::recorder::log_line(&format!("ui: unhandled action {what}"));
 }
@@ -2468,7 +2468,7 @@ fn main() {
             storage::open_pc(&a);
         });
     }
-    // sidebar statcard's Echo Profile row (Echo's #acctrow): click = Settings > Cloud (goCloudSettings), x = hide
+    // sidebar status card's Echo Profile row (Echo's #acctrow): click = Settings > Cloud (goCloudSettings), x = hide
     {
         let w = app.as_weak();
         app.on_acct_act(move |k| {

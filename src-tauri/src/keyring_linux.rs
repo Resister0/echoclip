@@ -45,7 +45,7 @@ impl Ks {
         self.conn.with_proxy(DEST, "/org/freedesktop/secrets", T)
     }
 
-    /// Run a keyring prompt (unlock dialog) and wait until the user answers (max 2 minutes).
+    /// Run a keyring prompt (unlock dialog) and wait until you answer (max 2 minutes).
     fn prompt(&self, prompt: &Path) -> Result<(), String> {
         if &**prompt == "/" { return Ok(()); }
         let done = Arc::new(AtomicBool::new(false));
@@ -75,7 +75,7 @@ impl Ks {
     }
 
     /// The default collection ("kdewallet" on KDE, "login" on GNOME), unlocked. None = there is none
-    /// (Echo doesn't create one: that would ask the user for a new password).
+    /// (Echo doesn't create one: that would ask you for a new password).
     fn collection(&self) -> Result<Option<Path<'static>>, String> {
         let (c,): (Path<'static>,) = self.svc().method_call(SVC, "ReadAlias", ("default",)).map_err(|e| e.to_string())?;
         if &*c == "/" { return Ok(None); }

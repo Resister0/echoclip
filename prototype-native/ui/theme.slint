@@ -527,7 +527,7 @@ export component ToastLayer {
     }
     property <length> fit: 14px + 22px + 10px + mt.preferred-width + (mb.text != "" ? 10px + 1px + 10px + mb.preferred-width : 0px) + 18px + 2px;
     property <length> pw: root.one ? min(root.avail, root.fit) : root.avail;
-    // ONE panel for every message and box, a thin line between rows (29 Nov 2026, the user's pick C)
+    // ONE panel for every message and box, a thin line between rows (29 Nov 2026)
     panel := Rectangle {
         x: (root.width - root.pw) / 2;
         width: root.pw;

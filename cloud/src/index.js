@@ -2,7 +2,7 @@ import { DISPOSABLE } from "./disposable.js";
 import { CLIP_THUMB_TABLES, thumbsHave, thumbsGet, thumbsPut, dropClipThumbs, moveClipThumb, dropUserThumbs } from "./clip_thumbs.js";
 import { WorkerEntrypoint } from "cloudflare:workers";
 // Echo Cloud server: sign in with an email code, usage / quota, and short-lived R2 keys that only
-// reach the user's own folder (u/<id>/) in the bucket. Echo then talks to R2 directly (rclone s3).
+// reach the account's own folder (u/<id>/) in the bucket. Echo then talks to R2 directly (rclone s3).
 //
 // Secrets (npx wrangler secret put NAME):
 //   CF_API_TOKEN           Cloudflare API token with "Workers R2 Storage: Edit" (makes the temporary keys)
@@ -17,7 +17,7 @@ import { WorkerEntrypoint } from "cloudflare:workers";
 // Var UPLOAD_KEYS: "rw" (default) = /creds hands out read-write keys like before; "ro" = read-only keys, and Echo
 // uploads / deletes / moves through /upload, /delete, /move (per-file, size-checked). Switch to "ro" once every
 // Echo in use has updated: then nobody can upload past their plan with the keys.
-// Plans are the Polar products with metadata quota_gb; paying sets the user's quota, ending it goes back to free.
+// Plans are the Polar products with metadata quota_gb; paying sets the account's quota, ending it goes back to free.
 
 const GB = 1e9; // decimal GB, like Echo shows sizes
 const PLANS = { free: 10 * GB, plus: 250 * GB, pro: 1024 * GB };
@@ -479,7 +479,7 @@ async function cleanupSwaps(env) {
     const small = await env.BUCKET.head(s.key);
     if (small || (await promoteSwap(env, s))) {
       // kept as the original: counted in full against the plan, Echo's daily sweep makes it smaller when the clip
-      // is still on one of the user's PCs
+      // is still on one of the player's PCs
       if (!small) await env.DB.prepare("UPDATE objects SET fmt = 'orig' WHERE key = ?").bind(s.key).run();
       await env.DB.prepare("UPDATE swaps SET done = ? WHERE key = ?").bind(t, s.key).run();
       finished++;
@@ -550,7 +550,7 @@ async function upload(req, user, env) {
   if (!key) return fail("Bad clip path");
   if (!(size > 0) || size > 5e9) return fail("Clips over 5 GB can't be uploaded to Echo Cloud yet");
   if (user.plan === "device" && !isLassoKey(key)) return fail("Sign in to Echo Cloud to upload clips", 403);
-  // Lasso backup (26 Nov 2026, off by default in Lasso): pictures the user chose to keep in Echo Cloud, under
+  // Lasso backup (26 Nov 2026, off by default in Lasso): pictures you chose to keep in Echo Cloud, under
   // u/<id>/Lasso/Backup/ - a normal (not share-only) object, so it stays without a link and counts against the plan.
   // Signed-in accounts only (a device session has no plan room). Echo itself only reads u/<id>/Echo/, so it never
   // sees these.
@@ -1419,7 +1419,7 @@ async function perfStats(env, path = "gpu") {
     // then the capture paths side by side (every 2.0.11+ row), then each PC-day's CPU (this path) for the typical-PC median
     qs.push(env.DB.prepare(`SELECT ${pathCol} AS k, ${agg} FROM perf WHERE day >= ?${NEW} GROUP BY k ORDER BY pcs DESC`).bind(from));
     qs.push(env.DB.prepare(`SELECT SUM(c * n) * 1.0 / NULLIF(SUM(n), 0) / 10 AS cpu, SUM(rc * rn) * 1.0 / NULLIF(SUM(rn), 0) / 10 AS rcpu FROM perf WHERE day >= ? ${GPU} GROUP BY day || h`).bind(from));
-    // the admin Overview's "software encoder" alert (26 Nov 2026, the user): only PC-days that could have had a graphics
+    // the admin Overview's "software encoder" alert (26 Nov 2026): only PC-days that could have had a graphics
     // encoder - cards that have none at all (NO_ENCODER_GPUS) are left out, nothing can be done for them
     qs.push(env.DB.prepare(`SELECT COUNT(DISTINCT day || h) AS pcs FROM perf WHERE day >= ? AND enc LIKE '%x264%'
       AND NOT (${NO_ENCODER_GPUS.map(() => "COALESCE(gpu, '') LIKE ?").join(" OR ")})`).bind(from, ...NO_ENCODER_GPUS.map((g) => `%${g}%`)));

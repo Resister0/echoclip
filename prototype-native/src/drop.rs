@@ -174,7 +174,7 @@ fn s(n: usize) -> &'static str {
     }
 }
 
-/// "2 of 5: name · 40%", with what the import is doing (r2-import, 10 Nov 2026 - the box sat on a silent 0% while
+/// "2 of 5: name · 40%", with what the import is doing (10 Nov 2026 - the box sat on a silent 0% while
 /// the video was checked): "2 of 5: name · Checking the video…", then "2 of 5: name · Converting… 40%" / "Copying… 40%"
 fn progress_text(i: usize, total: usize, name: &str, stage: &str, f: f64) -> String {
     let pct = (f * 100.0).floor() as u32;

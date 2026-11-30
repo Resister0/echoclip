@@ -39,10 +39,10 @@ thread_local! {
     static SEEN: Cell<bool> = const { Cell::new(false) };
 }
 
-/// SLINT_SCALE_FACTOR set by Echo itself (Windows, before the first show) - not by the user
+/// SLINT_SCALE_FACTOR set by Echo itself (Windows, before the first show) - not by hand
 static OWN_ENV: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
-/// the user set SLINT_SCALE_FACTOR: Slint's fixed scale wins, Echo adds nothing
+/// SLINT_SCALE_FACTOR set by hand: Slint's fixed scale wins, Echo adds nothing
 fn user_fixed() -> bool {
     !OWN_ENV.load(std::sync::atomic::Ordering::Relaxed) && std::env::var_os("SLINT_SCALE_FACTOR").is_some()
 }

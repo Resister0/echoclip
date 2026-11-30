@@ -34,3 +34,7 @@
 /sync.sh
 /sync.cmd
 /sharebench.ps1
+# 30 Nov 2026: the old Tauri app's own files - nothing builds them any more (Echo 2.0 is prototype-native). The public
+# copy gets a one-line stand-in main.rs instead, because the installer packer reads src-tauri/Cargo.toml.
+/src-tauri/src/main.rs
+/ui/

@@ -53,7 +53,7 @@ fn private_mb() -> Option<f64> {
 }
 
 /// Linux (26 Nov 2026): the same idea as Windows' EmptyWorkingSet. Players' PCs showed Echo at ~187 MB on Linux
-/// against ~67 MB on Windows; on the user's PC (tray, recording) Echo's own process held 127 MB, 111 MB of it plain
+/// against ~67 MB on Windows; on a test PC (tray, recording) Echo's own process held 127 MB, 111 MB of it plain
 /// program memory (heap + anonymous) - driver set-up, buffers touched once - and Linux had no trim. Two steps:
 /// 1. malloc_trim: glibc keeps freed heap memory for later; give the free parts back.
 /// 2. MADV_PAGEOUT on Echo's own writable private memory: Linux moves those pages out to swap (zram on Fedora,

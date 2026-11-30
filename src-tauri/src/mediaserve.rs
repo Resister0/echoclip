@@ -6,7 +6,7 @@ use std::net::{TcpListener, TcpStream};
 use std::sync::OnceLock;
 
 static BASE: OnceLock<String> = OnceLock::new();
-/// folders (and single files the user picked) the server may hand out - nothing else on the PC
+/// folders (and single files you picked) the server may hand out - nothing else on the PC
 static ROOTS: std::sync::Mutex<Vec<std::path::PathBuf>> = std::sync::Mutex::new(Vec::new());
 static FILES: std::sync::Mutex<Vec<std::path::PathBuf>> = std::sync::Mutex::new(Vec::new());
 

@@ -52,7 +52,7 @@ pub fn no_inherit_fds() {
     }
 }
 
-/// Port of src-tauri main.rs linux_desktop_entry(): the app menu entry + icon in the user's own folders,
+/// Port of src-tauri main.rs linux_desktop_entry(): the app menu entry + icon in your own folders,
 /// rewritten only when they change. The old Tauri app wrote StartupWMClass=link.echoclip.Echo; the native window's
 /// id is "echo" (popup.rs), so after the auto-update from Tauri KDE showed a generic taskbar icon. Same file name
 /// as before = no second menu entry. Visible for every copy (a hidden entry gives no Alt+Tab icon on KDE); a copy
@@ -101,7 +101,7 @@ fn desktop_entry() {
         (data.join("applications/link.echoclip.Echo.desktop"), entry)
     };
     // 10 Nov 2026: leave an entry alone that starts ANOTHER Echo which still exists (a dev build in the repo took
-    // over the user's own AppImage entry, like autostart in rec_core.rs) - the window still gets the icon from it
+    // over your own AppImage entry, like autostart in rec_core.rs) - the window still gets the icon from it
     let other = std::fs::read_to_string(&f).ok().and_then(|s| {
         let e = s.lines().find_map(|l| l.strip_prefix("Exec="))?.trim().to_string();
         let path = match e.strip_prefix('"') { Some(r) => r.split('"').next()?.to_string(), None => e.split_whitespace().next()?.to_string() };

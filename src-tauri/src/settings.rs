@@ -156,7 +156,7 @@ pub struct Settings {
     /// which clips upload by themselves: "off", "favs" (favourites) or "all" (every new clip + favourites)
     pub cloud_upload: String,
     /// download clips that other PCs (Windows / Linux) uploaded. OFF by default (12 Nov 2026): a clip from another
-    /// PC stays in the cloud and streams when it's played; it only lands on this PC when the user asks
+    /// PC stays in the cloud and streams when it's played; it only lands on this PC when you ask
     pub cloud_download: bool,
     /// 0 = file from when cloud_download was on by default (switched off once in load())
     #[serde(default)]
@@ -186,14 +186,14 @@ pub struct Settings {
     /// "echocloud" = Echo Cloud while it has room (Discord share links), or a cloud account id ("3")
     pub cloud_target: String,
     /// copy the share link after uploading a clip by hand. OFF by default: a link puts a copy in
-    /// Echo Cloud, and Echo Cloud should only fill up when the user asks for it
+    /// Echo Cloud, and Echo Cloud should only fill up when you ask for it
     pub auto_copy_link: bool,
     /// 0 = file from when auto_copy_link was on by default (switched off once in load())
     #[serde(default)]
     pub link_v: u32,
     /// renamed / merged game folders: game (or old folder) name -> folder name ("" = main folder)
     pub folder_alias: std::collections::BTreeMap<String, String>,
-    /// apps the user removed from "Your games" and never wants treated as a game
+    /// apps you removed from "Your games" and never wants treated as a game
     pub not_games: Vec<String>,
     /// the first-start setup was shown
     pub setup_done: bool,

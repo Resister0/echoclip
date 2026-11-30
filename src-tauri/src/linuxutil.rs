@@ -199,7 +199,7 @@ pub fn portal_pick(title: &str, filter: Option<(&str, &str)>, folder: bool) -> O
 }
 
 /// Start with the computer, Flatpak style: the Background portal writes the autostart entry for us
-/// (~/.config/autostart is outside the sandbox). Fire and forget - the desktop may ask the user once.
+/// (~/.config/autostart is outside the sandbox). Fire and forget - the desktop may ask you once.
 pub fn portal_autostart(on: bool) {
     std::thread::spawn(move || {
         use dbus::arg::{PropMap, RefArg, Variant};
@@ -235,7 +235,7 @@ pub fn portal_autostart(on: bool) {
 static PORTALS_OPEN: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 static SHORTCUTS_SETTLED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
-/// May the shortcut portal ask the user yet? (always outside the Flatpak)
+/// May the shortcut portal ask you yet? (always outside the Flatpak)
 pub fn portals_open() -> bool {
     !in_flatpak() || PORTALS_OPEN.load(std::sync::atomic::Ordering::Relaxed)
 }

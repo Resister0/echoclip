@@ -1,4 +1,4 @@
-# Security headers for the static website (Cloudflare Workers static assets read this file). Chat 28 security pass.
+# Security headers for the static website (Cloudflare Workers static assets read this file). Added in a security pass.
 # Pages run only script FILES from echoclip.link; the one inline line (theme) is allowed by its hash - if that line
 # ever changes on the pages, its new hash must go here (it's printed by: echo -n '<line>' | openssl dgst -sha256 -binary | base64).
 /*

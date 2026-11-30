@@ -117,7 +117,7 @@ main.sub #switch p.sub { max-width: 62ch; }
 @media (max-width: 639px) { main.sub .ec-cmp--vs .ec-cmp__row > span > small { margin-left: 0; flex-basis: 100%; } }
 main.sub--vs h1 { max-width: 24ch; }
 
-/* 11 Nov 2026 (the user: the Features menu on a subpage showed one photo across the whole menu): subpages don't load
+/* 11 Nov 2026 (the Features menu on a subpage showed one photo across the whole menu): subpages don't load
    the kit's cards.css, so the menu-card panels had no box of their own and each photo (position: absolute) filled
    the whole menu. The homepage's computed panel style, copied: */
 .menu-card .panel { position: relative; isolation: isolate; overflow: clip; display: block; padding: 0; height: var(--p-h, 160px); min-height: var(--p-h, 160px); border-radius: 16px; background: #6b56c2; }

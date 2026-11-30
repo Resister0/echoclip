@@ -4,7 +4,7 @@
 //! - Smaller Echo Cloud copy: what goes up to Echo Cloud is a GPU re-encode (H.264, constant quality, max 1080p,
 //!   only the mix track, +faststart). The clip on the PC is never touched. Skipped when it saves less than 15 %.
 //!   Always on: the "Original quality in Echo Cloud" switch was removed (10 Nov 2026; an old settings.json
-//!   key "cloud_original" is ignored). The user's own clouds get the original.
+//!   key "cloud_original" is ignored). Your own clouds get the original.
 //! - No duplicate uploads: the clip's SHA-256 goes with the upload; the server says when the same clip is already
 //!   stored under another name (a clip renamed / moved outside Echo, or the same clip in two folders).
 //! - Share-only uploads: the server deletes them with their link; /keep tells it a clip is backed up on purpose.
@@ -471,7 +471,7 @@ impl Recorder {
         Ok(tmp)
     }
 
-    /// 10 Nov 2026: a share link for an AV1 clip on the user's own clouds (no Echo Cloud).
+    /// 10 Nov 2026: a share link for an AV1 clip on your own clouds (no Echo Cloud).
     /// The clip itself stays the original there; the link plays an H.264 copy, uploaded as
     /// Echo/.shared/<folder>/<name>.mp4 (dot folders aren't clips in the listing). Made from the clip on this PC
     /// (kept in .thumbs/h264), or - cloud-only clip - from its file fetched from the cloud just for this. None = no
@@ -527,7 +527,7 @@ impl Recorder {
         Ok(Some((url, String::new(), expires, serde_json::json!({ "own_copy": dst }))))
     }
 
-    /// 10 Nov 2026: a link for a clip that's already playable in the user's own cloud (not AV1)
+    /// 10 Nov 2026: a link for a clip that's already playable in your own cloud (not AV1)
     /// plays a share copy next to it - Echo/.shared/<folder>/<name>.mp4, copied inside that cloud (nothing downloaded
     /// or uploaded) - so "Stop sharing", expiry and deleting the clip can end the link by deleting the copy. None =
     /// the cloud can't copy by itself (or the copy failed): the caller links the clip itself, as before.
@@ -570,7 +570,7 @@ impl Recorder {
         Ok(Some((url, String::new(), expires, serde_json::json!({ "own_copy": dst }))))
     }
 
-    /// The user's own cloud that holds this clip (for "can't be stopped from Echo" texts).
+    /// Your own cloud that holds this clip (for "can't be stopped from Echo" texts).
     pub(super) fn own_link_cloud(&self, rel: &str) -> String {
         let cfg = self.settings();
         let own: Vec<_> = cfg.cloud_accounts.iter().filter(|a| a.provider != "echocloud").collect();
@@ -580,7 +580,7 @@ impl Recorder {
             .map_or("Your cloud".to_string(), |a| cloud_name(&a.provider).to_string())
     }
 
-    /// The share copy in the user's own cloud, deleted in the background (the link stops working).
+    /// The share copy in your own cloud, deleted in the background (the link stops working).
     pub(super) fn drop_own_copy(&self, path: &str) {
         let p = path.to_string();
         std::thread::spawn(move || { let _ = own_copy_delete(&p); });
@@ -653,7 +653,7 @@ impl Drop for LinkProg {
     }
 }
 
-/// Delete a share copy in the user's own cloud (rclone path). A copy that's already gone counts as done.
+/// Delete a share copy in your own cloud (rclone path). A copy that's already gone counts as done.
 pub(super) fn own_copy_delete(path: &str) -> Result<(), String> {
     match rclone_out(&["deletefile", "--retries", "1", path]) {
         Ok(_) => { log_line(&format!("cloud: deleted share copy {path}")); Ok(()) }
@@ -677,7 +677,7 @@ fn backend_copies(acc: &crate::settings::CloudAccount) -> bool {
     v
 }
 
-// ----- share first, shrink after (faster-share-links, 11 Nov 2026: long clips only, the user's choice) -----
+// ----- share first, shrink after (11 Nov 2026: long clips only) -----
 // "Copy share link" on a long clip that's only on this PC: the clip goes up AS IT IS first (to a hidden place in Echo
 // Cloud - the server's swaps table), so the link works as soon as that upload is done. Echo then makes the smaller
 // copy in the background (run_swaps, started by the app's background loop), uploads it to the clip's real place and
@@ -1117,7 +1117,7 @@ mod cloud_copy_tests {
         }
     }
 
-    /// faster-share-links: "share first, shrink after" end to end against the local test server (scratchpad
+    /// "share first, shrink after" end to end against the local test server (my
     /// harness.mjs: in-memory R2 + SQLite, never the real Echo Cloud). Needs ECHO_CLOUD_API=http://127.0.0.1:<port>,
     /// ECHO_SF_DIR = clip copies (long.mp4 = an H.264 clip over 2 min, short.mp4 = one under 2 min), APPDATA + TEMP
     /// pointed at scratch folders. ECHO_SF_OLD=1: the server is the old one (no share first) - the old way must run.

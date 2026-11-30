@@ -59,11 +59,11 @@ thread_local! {
     static PICS: RefCell<HashMap<PathBuf, (SystemTime, Option<Image>)>> = RefCell::new(HashMap::new());
     /// the last fill's list (clip keys) + whether it was the new clips; None = no fill yet (E14)
     static PREV: RefCell<Option<(HashSet<String>, bool)>> = const { RefCell::new(None) };
-    /// when the user last paged (← → Keep) - new clips arriving don't move the pager while they page
+    /// when you last paged (← → Keep) - new clips arriving don't move the pager while you page
     static LAST_ACT: Cell<Option<std::time::Instant>> = const { Cell::new(None) };
 }
 
-/// clips that arrive while the user isn't paging: Home goes to the newest one
+/// clips that arrive while you aren't paging: Home goes to the newest one
 const PAGING_QUIET: std::time::Duration = std::time::Duration::from_secs(60);
 
 fn secs(t: SystemTime) -> u64 {
@@ -109,7 +109,7 @@ fn save_seen() {
     });
 }
 
-/// clips that can be "new": real clips saved by Echo on this PC (not edited copies the user made, not cloud-only
+/// clips that can be "new": real clips saved by Echo on this PC (not edited copies you made, not cloud-only
 /// clips from another PC, not sound files)
 fn can_be_new(c: &Clip) -> bool {
     !c.edited && !c.sound && c.cloud.is_none() && !c.gone.get()
@@ -263,8 +263,8 @@ pub fn fill(a: &AppWindow, lib: &Rc<LibModel>, refill: Rc<dyn Fn()>) {
         let cur = CUR.with(|c| c.borrow().clone());
         let cur_gone = !list.iter().any(|&i| lib.clip(i).path.to_string_lossy() == cur);
         let ran_out = prev_new && !new_mode && cur_gone;
-        //: new clips arrived (saved while Echo sat in the back): start at the newest one - was: the pager stayed
-        // on the first one that came in ("3 of 3" = the oldest). Not while the user is paging.
+        // new clips arrived (saved while Echo sat in the back): start at the newest one - was: the pager stayed
+        // on the first one that came in ("3 of 3" = the oldest). Not while you are paging.
         let quiet = LAST_ACT.with(|t| t.get().is_none_or(|t| t.elapsed() > PAGING_QUIET));
         let arrived = new_mode && quiet && keys.iter().any(|k| !prev_keys.contains(k));
         if ran_out || arrived {
@@ -601,8 +601,8 @@ pub fn act(a: &AppWindow, lib: &Rc<LibModel>, what: &str) -> bool {
     }
 }
 
-/// the user did something with the clip on show (sent it, made a link, opened it): it isn't new any more
-///: a clip played anywhere (Library, player) has been looked at: not new on Home any more
+/// you did something with the clip on show (sent it, made a link, opened it): it isn't new any more
+/// a clip played anywhere (Library, player) has been looked at: not new on Home any more
 pub fn seen_idx(lib: &LibModel, idx: usize) {
     if idx < lib.len() {
         mark_seen(lib, idx);
