@@ -170,7 +170,7 @@ struct LinkEntry {
     #[serde(default)] sig: String,
     /// what the share page shows (sent again when only the lifetime changes)
     #[serde(default)] meta: serde_json::Value,
-    /// the H.264 share copy in the user's own cloud this link plays (rclone path,
+    /// the H.264 share copy in your own cloud this link plays (rclone path,
     /// "gdrive_1:Echo/.shared/<folder>/<name>.mp4") - deleted when the link ends
     #[serde(default)] own: String,
 }
@@ -668,7 +668,7 @@ pub fn game_in_front() -> Option<(String, u32, String)> {
     None
 }
 
-/// Name for a VR game found by winutil::vr_game() (None = the user said it's not a game, or a browser etc.).
+/// Name for a VR game found by winutil::vr_game() (None = you said it's not a game, or a browser etc.).
 #[cfg(windows)]
 pub fn vr_game_name(stem: &str, title: &str) -> Option<String> {
     game_name(stem, title, true)
@@ -2854,7 +2854,7 @@ mod enc_fail_tests {
         assert_eq!(super::boil_errors("--- gpu mode failed, trying next ---\n"), "no error text");
     }
 }
-/// names the user said are not games (Settings > Games > remove)
+/// names you said are not games (Settings > Games > remove)
 static NOT_GAMES: Mutex<Vec<String>> = Mutex::new(Vec::new());
 fn set_mixer(c: &Settings) {
     *NOT_GAMES.lock().unwrap() = c.not_games.iter().map(|n| n.to_lowercase()).collect();
@@ -3092,7 +3092,7 @@ fn gpu_input(i: usize, stop: &Arc<AtomicBool>, cfg: &Settings, window: isize) ->
 fn linux_kbps(cfg: &Settings) -> u32 {
     // gpu-screen-recorder runs a CONSTANT bitrate: it can't go up in busy scenes like Windows' smart bitrate does,
     // so the old "60-90 % of the maximum" (12 Mbps for 20) starved fast motion / foliage = blocky clips.
-    // Linux records at the full bitrate the user picked.
+    // Linux records at the full bitrate you picked.
     let _ = (cfg.smart_bitrate, cfg.smart_quality);
     (cfg.bitrate_mbps * 1000).max(1000) as u32
 }
@@ -6185,7 +6185,7 @@ impl Recorder {
     }
 
     /// Shrinks clips older than `days` (not favourites, each only once) to about half their size.
-    /// `keep_going` is checked between clips (stops when the user is back / a game starts).
+    /// `keep_going` is checked between clips (stops when you are back / a game starts).
     pub fn shrink_old_clips(&self, days: u32, keep_going: impl Fn() -> bool) -> u32 {
         let list = self.thumbs_dir().join("shrunk.json");
         let mut done: std::collections::BTreeSet<String> = fs::read_to_string(&list).ok()
@@ -8218,7 +8218,7 @@ impl Recorder {
             Ok(_) => log_line(&format!("share: Discord copy for {key} ({:.0} MB of {:.0} MB) in {:.0}s - it plays in Discord", csize as f64 / 1e6, size as f64 / 1e6, t0.elapsed().as_secs_f32())),
             Err(e) => log_line(&format!("share: Discord copy for {key} not uploaded ({e}) - the link shows a picture in Discord")),
         }
-        // the copy was only for this (Copy for Discord makes its own at the user's size)
+        // the copy was only for this (Copy for Discord makes its own at the size you set)
         if copy != Path::new(path) {
             let _ = fs::remove_file(&copy);
             let _ = fs::remove_file(format!("{}.sig", copy.to_string_lossy()));
@@ -8237,7 +8237,7 @@ impl Recorder {
         }
         let share_only = days.map(|d| d.min(3650)).unwrap_or(cfg.link_days) > 0;
         // a share copy (watermark / AV1) is all the link needs: the whole clip doesn't have to go up first
-        // (on the user's own clouds too - cloud_link_new makes it)
+        // (on your own clouds too - cloud_link_new makes it)
         if !is_av1(path) && !self.cloud_state().files.iter().any(|f| f.rel == rel) {
             let fsize = fs::metadata(path).map(|m| m.len()).unwrap_or(0);
             let to_ec = upload_target(&cfg, fsize, true).map_or(cfg.cloud_accounts.len() == 1, |a| a.provider == "echocloud");
@@ -8346,7 +8346,7 @@ impl Recorder {
         if to_ec && for_link {
             if let Some(r) = self.share_first(path, &rel, &cp, &ec_key, hash.as_deref(), share_only, made) { up_done(); return r; }
         }
-        // Echo Cloud gets a smaller copy (cloudsave.rs); the user's own clouds always get the clip itself, AV1 too
+        // Echo Cloud gets a smaller copy (cloudsave.rs); your own clouds always get the clip itself, AV1 too
         // (10 Nov 2026 - they used to get an AV1 clip's H.264 copy; its share link now plays an H.264 share
         // copy next to it instead, cloudsave.rs link_via_own_copy)
         let made_copy = if to_ec { self.cloud_copy(path, &rel, &stage) } else { Ok((path.to_string(), false)) };
@@ -8618,7 +8618,7 @@ impl Recorder {
         // a link that plays a share copy (Echo/.shared/…) keeps working after the clip's cloud copy is deleted
         // (the server only ends links of the deleted file) - so remember it, or "Shared" + "Stop sharing" vanished
         // while the link still worked
-        // same for a share copy in the user's own cloud while the clip is still on this PC ("Delete from
+        // same for a share copy in your own cloud while the clip is still on this PC ("Delete from
         // the cloud"); deleted everywhere / a cloud-only clip: the link and its share copy go
         let here = self.clips_dir().join(rel).exists();
         if !self.links().get(rel).map_or(false, |e| e.key.contains("/.shared/") || (here && !e.own.is_empty())) { self.forget_link(rel); }
@@ -8742,7 +8742,7 @@ impl Recorder {
         Ok(done)
     }
 
-    /// Settings → About → "Send feedback": the message (+ the end of Echo's log if the user ticked it) goes to
+    /// Settings → About → "Send feedback": the message (+ the end of Echo's log if you ticked it) goes to
     /// support@echoclip.link through the Echo Cloud server (no account needed; signed in = the server adds the email).
     pub fn send_feedback(&self, message: &str, contact: &str, with_log: bool, version: &str) -> Result<(), String> {
         let message = message.trim();
@@ -8775,7 +8775,7 @@ impl Recorder {
     pub fn cloud_unshare(&self, rel: &str) -> Result<(), String> {
         let cfg = self.settings();
         let entry = self.links().get(rel).cloned();
-        // a link that plays an H.264 share copy in the user's own cloud - deleting that copy ends it
+        // a link that plays an H.264 share copy in your own cloud - deleting that copy ends it
         if let Some(e) = entry.as_ref().filter(|e| !e.own.is_empty()) {
             cloudsave::own_copy_delete(&e.own)?;
             let mut m = self.links();
@@ -8784,7 +8784,7 @@ impl Recorder {
             log_line(&format!("cloud: stopped sharing {rel} (share copy deleted)"));
             return Ok(());
         }
-        // a link straight to the clip's file in the user's own cloud (older Echo, or a cloud that
+        // a link straight to the clip's file in your own cloud (older Echo, or a cloud that
         // can't copy on its own): Echo can't end it - say where it's done, and keep the link (it still works)
         if entry.as_ref().is_some_and(|e| e.key.is_empty()) {
             let name = self.own_link_cloud(rel);
@@ -9269,7 +9269,7 @@ impl Recorder {
         let mut m = self.links();
         if let Some(e) = m.remove(rel) {
             self.save_links(&m);
-            // its share copy in the user's own cloud goes too (no orphans)
+            // its share copy in your own cloud goes too (no orphans)
             if !e.own.is_empty() { self.drop_own_copy(&e.own); }
         }
     }
@@ -9290,7 +9290,7 @@ impl Recorder {
         let mut m = self.links();
         // the share-link file names expire anyway; keep the list small
         let now = now_unix();
-        // an expired link's share copy in the user's own cloud goes with it (not the one just made)
+        // an expired link's share copy in your own cloud goes with it (not the one just made)
         let gone: Vec<String> = m.values().filter(|v| v.expires != 0 && v.expires <= now && !v.own.is_empty() && v.own != own).map(|v| v.own.clone()).collect();
         m.retain(|_, v| v.expires == 0 || v.expires > now);
         // a link made again for the same clip whose copy went to another place (renamed clip / other cloud): the old copy goes
@@ -9432,7 +9432,7 @@ impl Recorder {
 
     /// Background sync, run every few minutes: upload new clips / favourites, download clips from other PCs.
     /// Returns true when the library changed.
-    /// Once a week: remove EMPTY folders under Echo/ in the user's own clouds (Google Drive…) - left by failed moves
+    /// Once a week: remove EMPTY folders under Echo/ in your own clouds (Google Drive…) - left by failed moves
     /// and deleted clips. rclone rmdirs never removes a folder that has a file in it; Echo Cloud has no
     /// real folders (its stray share copies are cleaned up by the server).
     fn tidy_cloud_folders(&self, cfg: &crate::settings::Settings) {

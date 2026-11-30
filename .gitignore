@@ -16,5 +16,5 @@ Claude outputs/
 /repo/
 /flatpak/flathub/
 
-# design tool state (Taste Skill) - never commit or deploy
+# design tool state - never commit or deploy
 cloud/site/.taste-skill/

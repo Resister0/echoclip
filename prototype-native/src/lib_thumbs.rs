@@ -124,7 +124,7 @@ const FIXED: &[&str] = &[
     "a0.m4a", "a1.m4a", "a2.m4a", "a3.m4a", "a4.m4a", "a5.m4a", "a6.m4a", "a7.m4a",
     "marks.json", "levels.json", "words.json", "project.json",
 ];
-/// made by the user (chosen picture moment, bookmarks, editor project) or slow to make (captions): a delete keeps
+/// made by you (chosen picture moment, bookmarks, editor project) or slow to make (captions): a delete keeps
 /// them so Undo (undo.rs, back from the Trash) brings the clip back as it was; its picture is made again (above)
 const KEEP_ON_DELETE: &[&str] = &["thumbt", "marks.json", "project.json", "words.json"];
 

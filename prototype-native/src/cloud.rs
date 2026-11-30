@@ -150,7 +150,7 @@ fn shared_rels() -> HashSet<String> {
     links_where(|_| true)
 }
 
-/// links in the user's own cloud (no Echo Cloud object, "key" empty in links.json) - "Stop sharing"
+/// links in your own cloud (no Echo Cloud object, "key" empty in links.json) - "Stop sharing"
 /// deletes their share copy, also without Echo Cloud, or says how to end a link to the clip itself
 fn own_shared_rels() -> HashSet<String> {
     links_where(|e| e["key"].as_str().is_none_or(|k| k.is_empty()))
@@ -856,7 +856,7 @@ pub fn after_replace(path: &Path) {
     });
 }
 
-/// cloud-only clips the user already confirmed (Tidy up's Biggest clips): gone from the cloud
+/// cloud-only clips you already confirmed (Tidy up's Biggest clips): gone from the cloud
 /// for good, no second question. Toasts the first error; the library refreshes when it's done.
 pub fn delete_cloud_only_now(a: &AppWindow, ids: Vec<usize>) {
     let (Some(l), Some(r)) = (lib(), rec()) else { return };

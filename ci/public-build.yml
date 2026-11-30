@@ -430,7 +430,7 @@ jobs:
           echo "349ac8fba6ff65d6247043f1750cdcb518ec5d500ef91463a10d37c0ccdf3702  /tmp/rclone.zip" | sha256sum -c -
           unzip -q -j /tmp/rclone.zip '*/rclone' -d /tmp/rclone && sudo install -m 755 /tmp/rclone/rclone /usr/local/bin/rclone
           rclone version | head -1
-          # Ubuntu 24.04 blocks the user namespaces flatpak-builder's sandbox needs
+          # Ubuntu 24.04 blocks the unprivileged namespaces flatpak-builder's sandbox needs
           sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0 || true
           flatpak remote-add --user --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
           flatpak-builder --version

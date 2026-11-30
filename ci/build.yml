@@ -47,6 +47,9 @@ jobs:
           rsync -a --checksum --delete --exclude-from=ci/public-exclude.txt ./ /tmp/pub/
           # rsync leaves excluded files that are already in the public copy alone: these went private later
           rm -f /tmp/pub/sync.sh /tmp/pub/sync.cmd /tmp/pub/sharebench.ps1
+          rm -rf /tmp/pub/ui
+          # Cargo wants a target in src-tauri/Cargo.toml (the installer packer reads it); the old app's main.rs stays private
+          printf '%s\n' "// Echo 2.0 is the native app in prototype-native. This file only lets the installer packer read src-tauri/Cargo.toml." "fn main() {}" > /tmp/pub/src-tauri/src/main.rs
           cd /tmp/pub
           # last check: never publish something that looks like a key
           if grep -rIlE 'polar_oat_[A-Za-z0-9]|whsec_[A-Za-z0-9]{10}|github_pat_[A-Za-z0-9]{20}|cfut_[A-Za-z0-9]{10}|re_[A-Za-z0-9]{8}_[A-Za-z0-9]{10}|GOCSPX-[A-Za-z0-9_-]{20}|BEGIN [A-Z ]*PRIVATE KEY|IHJzaWduIGVuY3J5cHRlZ[C]BzZWNyZXQga2V5' --exclude-dir=.git . ; then

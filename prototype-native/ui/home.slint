@@ -72,8 +72,8 @@ export global HomeState {
     callback cols(int);
 }
 
-// a key on a button ("S"): Echo's kbd look (theme.slint Kbd: a key cap with a 2 px bottom edge), 29 Nov 2026 the
-// user's pick S1 - see-through white on the accent button; the letter sits in the middle of the key's top
+// a key on a button ("S"): Echo's kbd look (theme.slint Kbd: a key cap with a 2 px bottom edge), since 29 Nov 2026
+// see-through white on the accent button; the letter sits in the middle of the key's top
 component KeyCap inherits Rectangle {
     in property <string> k;
     in property <bool> on-accent;
@@ -862,7 +862,7 @@ export component HomePage inherits Rectangle {
                                     }
                                 }
                             }
-                            // UP NEXT (29 Nov 2026, the user's pick N): the next clips under Clip details, as many as fit
+                            // UP NEXT (29 Nov 2026): the next clips under Clip details, as many as fit
                             // the room left - it takes what was empty space; the pager and buttons sit at the top then
                             if root.tier < 2 && HomeState.cards.length > 1: upn := Rectangle {
                                 vertical-stretch: 1;

@@ -423,7 +423,7 @@ thread_local! {
 }
 
 /// 12 Nov 2026: EVERY opening of Echo's window is maximized - start, start from Start / search, a 2nd launch, tray
-/// click / "Open Echo", the show key, after closing it to the tray. The user can un-maximize it while it's open; that
+/// click / "Open Echo", the show key, after closing it to the tray. You can un-maximize it while it's open; that
 /// isn't remembered (closed and opened again = maximized). Not while the player is fullscreen.
 /// An existing (hidden) window is maximized before it shows (no jump). The very first window only once it is really on
 /// screen: one made maximized before it existed (set_maximized before the event loop made it) was turned back into a
@@ -624,7 +624,7 @@ fn draw_status(a: &AppWindow) {
         "" => "Settings → App → Restart recorder".into(),
         _ => "Your last moments are always ready · CPU fallback".into(),
     });
-    // Echo's sidebar statcard: #railstate / #railmode / #railhealth (ui/index.html refresh + drawHealth)
+    // Echo's sidebar status card: #railstate / #railmode / #railhealth (ui/index.html refresh + drawHealth)
     // 29 Nov 2026: a short state, the line under it, and the buffer as m:ss that is
     // the theme colour while it records
     let starting = r.mode.lock().map_or(true, |m| m.is_empty()) && err.is_empty();

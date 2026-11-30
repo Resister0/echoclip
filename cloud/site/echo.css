@@ -338,7 +338,7 @@
 .hero__stage > picture { position: absolute; inset: 0; }
 .hero__stage > picture > img { width: 100%; height: 100%; max-width: none; object-fit: cover; object-position: var(--ly-pos, 0% 0%); display: block; }
 
-/* 11 Nov 2026 (the user): no pale "sage" boxes; the example panels sit on a dark Echo-violet ground */
+/* 11 Nov 2026: no pale "sage" boxes; the example panels sit on a dark Echo-violet ground */
 html[data-ground] { --ground-bg: #17141f; --ground-surface: #201b2c; --ground-ink: #efefef; --ground-muted: #aaa4bb; --ground-accent: #8b6dff; }
 /* the Copy menu: a little larger, rows of one height, like the app's own menu */
 .ec-menu { width: 340px; padding: 8px; font-size: 14px; }
@@ -382,7 +382,7 @@ html[data-zoom] .mo-lt__type { font-size: min(150px, 9vw / var(--z)); }
 .ec-claim { margin: var(--s-4) 0 0; font-weight: 500; }
 @media (max-width: 1023px) { .ec-built > .span-6 { margin-top: var(--s-7); } }
 
-/* violet options for the user to compare (11 Nov 2026): <html data-accent="..."> */
+/* violet options to compare (11 Nov 2026): <html data-accent="..."> */
 :root[data-accent="true"]   { --p-accent: #8a3ffc; --p-action: #7a2ff0; --p-inv-accent: #8a3ffc; --p-inv-action: #7a2ff0; --ec-link: #b98cff; --accent-rgb: 138,63,252; }
 :root[data-accent="grape"]  { --p-accent: #7b3fe4; --p-action: #6a2fd1; --p-inv-accent: #7b3fe4; --p-inv-action: #6a2fd1; --ec-link: #b794f6; --accent-rgb: 123,63,228; }
 :root[data-accent="orchid"] { --p-accent: #a84cf0; --p-action: #9036d9; --p-inv-accent: #a84cf0; --p-inv-action: #9036d9; --ec-link: #d39bff; --accent-rgb: 168,76,240; }
@@ -400,7 +400,7 @@ html[data-ground] { --ground-bg: #6b56c2; --ground-surface: #7a66cf; --ground-in
 .ec-extras .ec-ico svg { width: 24px; height: 24px; display: block; }
 @media (max-width: 639px) { #built .ec-hub { --p-h: 520px; } }
 
-/* 11 Nov 2026 (the user: "is this supposed to be it?"): the hero screenshot no longer runs off both sides of the
+/* 11 Nov 2026: the hero screenshot no longer runs off both sides of the
    screen; it sits inside the page edges as an app window, the whole width of the app visible, the bottom
    running into the next screen */
 html .hero--product .hero__stage:has(> img:not(.is-cutout), > picture), html[data-zoom] .hero--product .hero__stage:has(> img:not(.is-cutout), > picture) {
@@ -410,7 +410,7 @@ html .hero--product .hero__stage:has(> img:not(.is-cutout), > picture), html[dat
 html .hero__stage > picture > img { object-position: 0% 0%; }
 @media (max-width: 639px) { html .hero--product .hero__stage:has(> img:not(.is-cutout), > picture) { border-bottom: 1px solid var(--line-strong); border-radius: var(--r-lg); } }
 
-/* 11 Nov 2026 (the user): Echo's REAL in-app look, from prototype-native: the in-game popup (ui/popup.slint) and the
+/* 11 Nov 2026: Echo's REAL in-app look, from prototype-native: the in-game popup (ui/popup.slint) and the
    Copy menu (ui/theme.slint CopyMenuBody), the app's own sizes and colours, shown 1.25x so they read on the page */
 .ec-real { zoom: 1.25; font-family: "Segoe UI Variable Text", "Segoe UI", system-ui, -apple-system, sans-serif; color: #f5f5f7; letter-spacing: 0; }
 .ec-toasts { display: grid; gap: 10px; justify-items: end; width: 340px; }
@@ -459,7 +459,7 @@ html .hero__stage > picture > img { object-position: 0% 0%; }
   .ec-chat { zoom: .85; }
 }
 
-/* 11 Nov 2026 (the user: "off to the side and not animated"): the popups are one width and centred in their card;
+/* 11 Nov 2026 (they sat off to the side and didn't move): the popups are one width and centred in their card;
    they come in one after another the way Echo's popup does (fade in, content slides in from the right, 250 ms),
    stay, then all fade out and the loop starts again (7.5 s). The Copy menu's highlight walks down the rows.
    Still with reduced motion. */
@@ -507,7 +507,7 @@ html:not([data-motion="off"]) .imr i u { animation: ec-import 7s cubic-bezier(.3
   .ec-chat { zoom: .9; }
 }
 
-/* 11 Nov 2026 (the user: "not very comparative"): Echo Cloud vs your own cloud, row by row */
+/* 11 Nov 2026: Echo Cloud vs your own cloud, row by row */
 .ec-cmp { margin-top: var(--s-7); border: 1px solid var(--line); border-radius: var(--r-lg); background: var(--p-surface); overflow: hidden; }
 .ec-cmp__row { display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr) minmax(0, 1fr); align-items: center; border-top: 1px solid var(--line); }
 .ec-cmp__row:first-child { border-top: 0; }
@@ -574,7 +574,7 @@ html:not([data-motion="off"]) .ec-ed__ph { animation: ec-ph 6s linear infinite; 
 .stage > :is(.at-rise, .at-corner) > .ec-ed { margin-inline: auto; max-width: 100%; }
 @media (max-width: 1023px) { .ec-ed { zoom: 1; } }
 
-/* 11 Nov 2026 (the user): the app's title-bar glow is back, ONLY on the library preview's title bar - the same two
+/* 11 Nov 2026: the app's title-bar glow is back, ONLY on the library preview's title bar - the same two
    layers as prototype-native ui/app.slint: an accent light from the left (15% -> 6% at 28% -> 0 at 60%), faded out
    toward the bar's bottom edge, on the rail colour. Plus the window's own drop shadow. */
 #library .app > .atop { background:
@@ -607,7 +607,7 @@ html:not([data-motion="off"]) .ec-sr__clip + .ec-sr__clip { animation-delay: .25
 .ec-ed__vid { overflow: hidden; }
 .ec-ed__vid img { transform: scale(1.14); }
 
-/* 11 Nov 2026 (the user: hover hid the name at once): like library.slint's .more - the extra buttons' box opens from
+/* 11 Nov 2026 (hover hid the name at once): like library.slint's .more - the extra buttons' box opens from
    no width (0 -> its width, .18 s ease), fades in .15 s after .05 s (out .12 s), and the name is squeezed and ends in … */
 .mclip:hover .mmeta > div, .mclip.menu .mmeta > div { visibility: visible; }
 .mact .mx, .mclip:hover .mact .mx, .mclip.menu .mact .mx { display: grid; }
@@ -634,7 +634,7 @@ html:not([data-motion="off"]) .ec-sr__clip + .ec-sr__clip { animation-delay: .25
   .ec-ed { zoom: .92; }
 }
 
-/* 11 Nov 2026 (the user's real example): the share link as Discord shows it - time next to the name, the full link,
+/* 11 Nov 2026 (from a real example): the share link as Discord shows it - time next to the name, the full link,
    an embed with the author line "<name> (@handle) on Echo · lightweight, ad-free clipping", the clip name as a blue
    link title, a violet bar, the video with a play button and Echo's watermark bottom-right (no length badge) */
 .ec-chat { background: #313338; border-color: #ffffff10; }
@@ -700,7 +700,7 @@ html:not([data-motion="off"]) .ec-au__live em::after { content: "80%"; font-size
 @media (prefers-reduced-motion: reduce) { .ec-au__live .ec-sl, .ec-au__live em::after { animation: none !important; } }
 @media (max-width: 639px) { .ec-au, .ec-td { zoom: .86; } }
 
-/* the "Bring your old clips" menu card (the user, 11 Nov 2026): a small library column - imported clips slide into
+/* the "Bring your old clips" menu card (11 Nov 2026): a small library column - imported clips slide into
    their own month ("March 2025", library.rs group names), not into today */
 .menu-card .ec-imp { display: grid; align-content: center; gap: 4px; padding: 12px 14px; background: #0d0d10; aspect-ratio: 405 / 228; box-sizing: border-box; overflow: hidden; }
 .ec-imp p { margin: 2px 0 0; font-size: 11px; font-weight: 600; color: #f5f5f7; }
@@ -723,7 +723,7 @@ html .menu-card > .panel.ec-imp { background: #0d0d10; border: 1px solid #26262c
 .menu-card > .panel.ec-imp { padding: 7px 12px; gap: 2px; } .ec-imp p { margin-top: 1px; line-height: 1.3; }
 @media (max-width: 639px) { html #features-more .panel { --p-h: 380px; } }
 
-/* "Bring your old clips" menu picture, round 2 (the user: "too much empty space, less colourful"): the violet ground
+/* "Bring your old clips" menu picture, second try (less empty space, more colour): the violet ground
    like the feature panels, two full-width rows of big thumbnails, the group names as small labels on each row */
 html .menu-card > .panel.ec-imp { background: radial-gradient(120% 140% at 15% 0%, #8b6dff, #5b45b8 60%, #4a3a9a) !important; border: 0; padding: 8px; gap: 6px; display: grid; grid-template-rows: 1fr 1fr; align-content: stretch; }
 .menu-card > .panel.ec-imp .ec-imp__row { position: relative; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; min-height: 0; }
@@ -732,7 +732,7 @@ html .menu-card > .panel.ec-imp { background: radial-gradient(120% 140% at 15% 0
 .menu-card > .panel.ec-imp .ec-imp__in img { box-shadow: 0 0 0 2px #fff, 0 6px 16px #0006; }
 html:not([data-motion="off"]) .menu-card > .panel.ec-imp .ec-imp__in img:nth-of-type(3) { animation-delay: .6s; }
 
-/* 11 Nov 2026 (the user: the theme button "looks weird"): no outlined circle with a palette icon - a small dot in the
+/* 11 Nov 2026 (the theme button looked odd): no outlined circle with a palette icon - a small dot in the
    current theme's colour (the same swatch as in the picker), with a thin ring; the ring lights up on hover / open */
 html .themebtn { width: 40px; height: 40px; border: 0; border-radius: 50%; background: transparent; position: relative; }
 html .themebtn svg { display: none; }
@@ -740,7 +740,7 @@ html .themebtn::before { content: ""; width: 20px; height: 20px; border-radius: 
 html .themebtn:hover::before, html .themebtn[aria-expanded="true"]::before { box-shadow: 0 0 0 3px var(--p-bg), 0 0 0 4.5px var(--ink); transform: scale(1.06); }
 html .themebtn:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
 
-/* 11 Nov 2026 (the user): Echo Cloud reachable at the very end - one quiet line under the last Download button */
+/* 11 Nov 2026: Echo Cloud reachable at the very end - one quiet line under the last Download button */
 .ec-cloudline { margin: var(--s-4) 0 0; font-size: var(--t-small); color: #c4c4c4; }
 .ec-cloudline a { color: var(--ink); text-decoration: underline; text-underline-offset: 3px; text-decoration-color: var(--line-strong); white-space: nowrap; }
 .ec-cloudline a::after { content: " →"; }
@@ -765,7 +765,7 @@ html .themebtn:focus-visible { outline: 2px solid var(--ink); outline-offset: 2p
 }
 @media (max-width: 639px) { html main > section.section:not(.hero) > .wrap > .fill { flex: none; } }
 
-/* the last row of every footer (11 Nov 2026, the user: a quiet link to the other Sonela apps, at the end of the scroll) */
+/* the last row of every footer (11 Nov 2026: a quiet link to the other Sonela apps, at the end of the scroll) */
 .ec-more { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-3) var(--s-6); padding: var(--s-6) 0; border-top: 1px solid var(--line); }
 .ec-more a { display: flex; align-items: center; gap: var(--s-3); color: var(--ink); text-decoration: none; }
 .ec-more img { width: 32px; height: 32px; border-radius: 9px; flex: none; display: block; }
@@ -779,7 +779,7 @@ html .themebtn:focus-visible { outline: 2px solid var(--ink); outline-offset: 2p
 .ec-more__link::after { content: " →"; }
 @media (max-width: 639px) { .ec-more__brand { margin-right: 0; flex-basis: 100%; } .ec-more__app { flex: 1 1 100%; } }
 
-/* the close's download button (12 Nov 2026, the user: "weird looking text"): the kit's btn--xl stretched to 640-1024 px
+/* the close's download button (12 Nov 2026, the text looked off): the kit's btn--xl stretched to 640-1024 px
    but came out ~33 px tall with 26 px display text on zoomed screens. Now the normal primary button, its own width */
 .closing__cta > .btn.ec-closebtn { align-self: flex-start; flex: none; }
 @media (max-width: 639px) { .closing__cta > .btn.ec-closebtn { align-self: stretch; justify-content: center; } }

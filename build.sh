@@ -13,7 +13,7 @@ command -v ffmpeg >/dev/null || missing="$missing ffmpeg-free"
 [ -n "$missing" ] && { echo "Installing:$missing"; sudo dnf install -y --skip-broken $missing || exit 1; }
 # speech recognition for auto captions (optional - the build goes on without it)
 command -v whisper-cli >/dev/null || command -v whisper-cpp >/dev/null || rpm -q whisper-cpp >/dev/null 2>&1 || { echo "Installing whisper-cpp (auto captions)..."; sudo dnf install -y whisper-cpp || echo "(whisper-cpp not available - captions won't work until it's installed)"; }
-(cd prototype-native && cargo build --release) || { echo "BUILD FAILED - paste the errors to Claude"; exit 1; }
+(cd prototype-native && cargo build --release) || { echo "BUILD FAILED - the errors are above"; exit 1; }
 bin=prototype-native/target/release/echo-native-proto
 pkill -x Echo 2>/dev/null; pkill -x echo 2>/dev/null; sleep 1
 cp "$bin" ./Echo || exit 1

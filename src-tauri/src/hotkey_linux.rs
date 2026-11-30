@@ -1,6 +1,6 @@
 //! Linux global hotkeys (Wayland has no key hooks for apps).
 //! 1) evdev: read /dev/input/event* directly (user must be in the `input` group) - keys are set in Echo.
-//! 2) fallback: XDG GlobalShortcuts portal (KDE asks once to confirm / lets the user change the keys).
+//! 2) fallback: XDG GlobalShortcuts portal (KDE asks once to confirm / lets you change the keys).
 //! Same API as hotkey.rs on Windows: set(), set_ptt(), start().
 
 use std::collections::HashMap;
@@ -300,7 +300,7 @@ fn portal_loop() -> Result<(), String> {
     let me = format!("echo{}_", std::process::id());
     conn.add_match(MatchRule::new_signal("org.freedesktop.portal.Request", "Response"), move |_: (), _, msg| {
         if msg.path().map_or(false, |p| { let p = p.to_string(); p.contains(&me) && p.ends_with('b') }) {
-            // the answer lists the keys KDE really uses (the user may have picked others, or none)
+            // the answer lists the keys KDE really uses (you may have picked others, or none)
             if let (_, Some(res)) = msg.get2::<u32, PropMap>() {
                 if let Some(v) = res.get("shortcuts") { take_shortcuts(&v.0); }
             }
