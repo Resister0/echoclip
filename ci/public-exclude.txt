@@ -30,3 +30,7 @@
 # 9 Nov 2026: prototype-native IS published now - the Windows installer is built from it (ci/public-build.yml)
 /prototype-native/target/
 /discord-bot/
+# 30 Nov 2026: my own tools - syncing between my PCs and a share-link speed test (the build scripts stay public)
+/sync.sh
+/sync.cmd
+/sharebench.ps1

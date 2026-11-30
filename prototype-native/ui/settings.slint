@@ -1402,14 +1402,12 @@ component SNavBtn inherits Rectangle {
         width: 2px;
         background: T.accent;
     }
-    // a short gray line at the left edge, fading the same way; the open one keeps the violet line
+    // the mouse-over line is a faint copy of the open one (same place and height), so a click only makes it brighter;
+    // a short gray line that faded out while the violet one appeared looked odd
     Rectangle {
         x: 0;
-        y: 8px;
         width: 2px;
-        height: parent.height - 16px;
-        border-radius: 1px;
-        background: T.hover;
+        background: T.accent.with-alpha(0.4);
         opacity: root.glow ? 1 : 0;
         animate opacity { duration: root.glow ? 70ms : 520ms; easing: ease-out; }
     }
@@ -1740,8 +1738,12 @@ export component SettingsNav inherits Rectangle {
                 }
             }
             Rectangle { vertical-stretch: 1; }
-            // Discord: one quiet line with its small logo (29 Nov 2026, was a purple card)
-            Rectangle { height: 1px; background: T.line; }
+            // Discord: one quiet line with its small logo (29 Nov 2026, was a purple card). Its line runs edge to edge
+            // like the status card's below (the sidebar's 12px padding on both sides, up to the sidebar's own line).
+            Rectangle {
+                height: 1px;
+                Rectangle { x: -12px; width: parent.width + 24px - 1px; background: T.line; }
+            }
             Rectangle {
                 height: 40px;
                 vertical-stretch: 0;

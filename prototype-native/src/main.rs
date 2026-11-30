@@ -2523,6 +2523,7 @@ fn main() {
                 a.set_player_open(false);
                 over::player_closed(&a);
                 a.invoke_focus_library();
+                storage::player_closed(&a);
                 a.global::<Play>().set_video_window(false);
                 if a.global::<Play>().get_full() {
                     a.global::<Play>().set_full(false);

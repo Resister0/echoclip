@@ -1249,7 +1249,8 @@ export component AppWindow inherits Window {
                     // Settings. A line + a short fade at the edge, shown only while scrolled, fix that - 10 Nov 2026)
                     Rectangle {
                         vertical-stretch: 1;
-                        clip: true;
+                        // not in Settings: its Discord line reaches past this box (the lists clip themselves)
+                        clip: root.view != "settings";
                     navfl := Flickable {
                         width: parent.width;
                         height: parent.height;

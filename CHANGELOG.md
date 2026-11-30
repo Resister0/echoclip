@@ -3,6 +3,12 @@
 Everything that changed in Echo, newest first. Each section is one published version (or a group of small
 internal builds). Release builds since the open-source switch come from this repository's GitHub Actions.
 
+## 2.0.29 - 30 Nov
+- Storage: "Saved twice" only picks real double saves now. Clips copied in together, and edits, were wrongly listed and ticked for deleting
+- Settings > Appearance > Language: Change opens the same language list as the setup, with search
+- Closing the player you opened from Storage brings you back to Storage
+- Settings sidebar: the line on the row under the mouse matches the open one, and the line above "Join the Discord" goes edge to edge
+
 ## 2.0.28 - 30 Nov
 - Echo now speaks 18 more languages: Portuguese (Brazil), German, Spanish, French, Turkish, Japanese, Danish, Faroese, Polish, Italian, Dutch, Swedish, Norwegian, Russian, Ukrainian, Lithuanian, Latvian and Vietnamese. It follows your PC's language; change it in Settings > Appearance. When you update, Echo asks once
 - New first-start setup: one short step at a time - language, save key, microphone, quality, old clips, then the optional ones
