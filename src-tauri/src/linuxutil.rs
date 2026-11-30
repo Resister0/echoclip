@@ -76,7 +76,7 @@ pub fn notify(title: &str, sub: &str, ok: bool) {
             let c = dbus::blocking::Connection::new_session().ok()?;
             let p = c.with_proxy("org.freedesktop.Notifications", "/org/freedesktop/Notifications", std::time::Duration::from_secs(3));
             // KDE turns on Do Not Disturb by itself while the screen is shared - and the Flatpak records THROUGH screen
-            // sharing, so nothing pops up (chat 26). Remember it: the window shows a one-time tip (desktop_dnd).
+            // sharing, so nothing pops up. Remember it: the window shows a one-time tip (desktop_dnd).
             // ("critical" urgency gets past DND, but KDE keeps those up until clicked away - rejected.)
             use dbus::blocking::stdintf::org_freedesktop_dbus::Properties;
             if let Ok(on) = p.get::<bool>("org.freedesktop.Notifications", "Inhibited") { DND.store(if on { 2 } else { 1 }, Ordering::Relaxed); }
@@ -92,7 +92,7 @@ pub fn notify(title: &str, sub: &str, ok: bool) {
                     if !SAID.swap(true, Ordering::Relaxed) { crate::recorder::log_line(&format!("notify: the desktop refused the notification: {e}")); } }).ok()?;
             Some(id)
         })();
-        // every notification in the log (chat 25: none showed in the Flatpak, no error either)
+        // every notification in the log (none showed in the Flatpak, no error either)
         crate::recorder::log_line(&format!("notify: \"{title}\" -> {}", sent.map_or("not sent (no session bus?) - trying notify-send".to_string(), |id| format!("shown as #{id}{}",
             match DND.load(Ordering::Relaxed) { 2 => " - but the desktop's Do Not Disturb is ON (popups only in the history)", 1 => " (Do Not Disturb off)", _ => "" }))));
         match sent {
@@ -229,7 +229,7 @@ pub fn portal_autostart(on: bool) {
 
 // ---------------- Flatpak first start: one dialog at a time ----------------
 // The sandbox asks the desktop for everything: shortcuts (KDE dialog) and screen recording (screen-share
-// dialog). All of them at once on top of the Welcome screen was a mess (chat 25): the shortcut dialog
+// dialog). All of them at once on top of the Welcome screen was a mess: the shortcut dialog
 // waits for the Welcome screen, the screen-share dialog waits for the shortcut dialog.
 
 static PORTALS_OPEN: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
@@ -279,7 +279,7 @@ pub fn portal_screenshot(out: &std::path::Path) -> bool {
 }
 
 /// Flatpak: what the player's video engine has to work with, once at start (the player ran 16-19 fps at 1440p
-/// in the sandbox, chat 25): GPU decode needs GStreamer's "va" plugin + a VA-API driver + /dev/dri.
+/// in the sandbox): GPU decode needs GStreamer's "va" plugin + a VA-API driver + /dev/dri.
 pub fn flatpak_video_report() {
     std::thread::spawn(|| {
         let mut dirs: Vec<String> = std::env::var("GST_PLUGIN_SYSTEM_PATH").unwrap_or_default()

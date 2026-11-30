@@ -1,0 +1,175 @@
+<!DOCTYPE html>
+
+<html data-buttons="arrow" data-ground="sage" data-home="/tr/" data-motion="" data-radius="round" data-type="software" lang="tr">
+<head>
+<meta charset="utf-8"/>
+<meta content="width=device-width,initial-scale=1" name="viewport"/>
+<title>Linux ve Steam Deck'te oyun klibi nasıl kaydedilir - replay buffer seçenekleri</title>
+<meta content="Linux ve Steam Deck'te bir oyunun son dakikalarını kaydetmenin dört ücretsiz yolu: Steam Game Recording, OBS'in replay buffer'ı, gpu-screen-recorder ve Echo. Hangisi sana uyar?" name="description"/>
+<meta content="#7c5cff" name="theme-color"/>
+<!-- made by cloud/i18n/build.py from ../clip-games-on-linux.html - don't edit this file -->
+<link href="https://echoclip.link/tr/clip-games-on-linux" rel="canonical"/>
+<meta content="https://echoclip.link/tr/clip-games-on-linux" property="og:url"/>
+<meta content="Linux ve Steam Deck'te oyun klibi nasıl kaydedilir - replay buffer seçenekleri" property="og:title"/>
+<meta content="Linux ve Steam Deck'te bir oyunun son dakikalarını kaydetmenin dört ücretsiz yolu: Steam Game Recording, OBS'in replay buffer'ı, gpu-screen-recorder ve Echo. Hangisi sana uyar?" property="og:description"/>
+<meta content="Echo" property="og:site_name"/>
+<meta content="website" property="og:type"/>
+<meta content="tr_TR" property="og:locale"/>
+<meta content="https://echoclip.link/og.png?v=6" property="og:image"/>
+<meta content="1200" property="og:image:width"/>
+<meta content="630" property="og:image:height"/>
+<meta content="EchoClip - Windows ve Linux için inanılmaz hafif klip uygulaması. Arka planda kayıt yaparken ~81 MB RAM, Copy for Discord klipleri sınıra sığacak şekilde küçültür, reklam yok, hesap yok." property="og:image:alt"/>
+<meta content="summary_large_image" name="twitter:card"/>
+<link href="/favicon.ico?v=2" rel="icon" sizes="48x48"/>
+<link href="/favicon.svg?v=2" rel="icon" type="image/svg+xml"/>
+<link href="/apple-touch-icon.png?v=2" rel="apple-touch-icon"/>
+<link href="/site.webmanifest" rel="manifest"/>
+<script type="application/ld+json">{"@context": "https://schema.org", "@graph": [{"@type": "WebPage", "@id": "https://echoclip.link/clip-games-on-linux#page", "url": "https://echoclip.link/clip-games-on-linux", "name": "Linux ve Steam Deck'te oyun klibi nasıl kaydedilir - replay buffer seçenekleri", "description": "Linux ve Steam Deck'te bir oyunun son dakikalarını kaydetmenin dört ücretsiz yolu: Steam Game Recording, OBS'in replay buffer'ı, gpu-screen-recorder ve Echo. Hangisi sana uyar?", "isPartOf": {"@id": "https://echoclip.link/#site"}, "about": {"@id": "https://echoclip.link/#app"}}, {"@type": "BreadcrumbList", "itemListElement": [{"@type": "ListItem", "position": 1, "name": "Echo", "item": "https://echoclip.link/"}, {"@type": "ListItem", "position": 2, "name": "Linux'ta oyun klibi kaydet", "item": "https://echoclip.link/clip-games-on-linux"}]}]}</script>
+<!-- /seo -->
+<!-- i18n:head -->
+<link rel="alternate" hreflang="en" href="https://echoclip.link/clip-games-on-linux">
+<link rel="alternate" hreflang="pt-BR" href="https://echoclip.link/pt/clip-games-on-linux">
+<link rel="alternate" hreflang="de" href="https://echoclip.link/de/clip-games-on-linux">
+<link rel="alternate" hreflang="es" href="https://echoclip.link/es/clip-games-on-linux">
+<link rel="alternate" hreflang="fr" href="https://echoclip.link/fr/clip-games-on-linux">
+<link rel="alternate" hreflang="tr" href="https://echoclip.link/tr/clip-games-on-linux">
+<link rel="alternate" hreflang="ja" href="https://echoclip.link/ja/clip-games-on-linux">
+<link rel="alternate" hreflang="da" href="https://echoclip.link/da/clip-games-on-linux">
+<link rel="alternate" hreflang="fo" href="https://echoclip.link/fo/clip-games-on-linux">
+<link rel="alternate" hreflang="x-default" href="https://echoclip.link/clip-games-on-linux">
+<!-- /i18n:head -->
+<meta content="software" name="site-kind"/>
+<meta content="software" name="page-type"/>
+<link href="/fonts/fonts.css" rel="stylesheet"/>
+<link href="/assets/system.css" rel="stylesheet"/>
+<link href="/assets/motion/motion.css" rel="stylesheet"/>
+<link href="/assets/layout/layout.css" rel="stylesheet"/>
+<link href="/echo.css" rel="stylesheet"/>
+<link href="/sub.css" rel="stylesheet"/>
+<script>try{var t=localStorage.getItem("echo-theme");if(t)document.documentElement.dataset.theme=t}catch(e){}</script>
+<script src="/echo-head.js"></script>
+</head>
+<body>
+<header class="nav">
+<div class="wrap nav__bar">
+<a class="skip-link" href="#top">İçeriğe geç</a>
+<a class="nav__logo" href="/tr/"><span class="ec-logo"><svg aria-hidden="true" viewbox="0 0 64 64"><g opacity=".72"><path d="M11.8 40 A21.75 21.75 0 1 1 35.6 53.5 A1.75 1.75 0 0 1 35 50 A18.25 18.25 0 1 0 15 38.7 A1.75 1.75 0 0 1 11.8 40Z" fill="#fff" stroke-width="0"></path><path d="M18 16.7 L9.4 21.2 L17.7 26.4Z" fill="#fff" stroke="#fff" stroke-linejoin="round" stroke-width="2"></path></g><path d="M27.6 21.4 L43.2 31.9 L27.6 42.4Z" fill="#fff" stroke="#fff" stroke-linejoin="round" stroke-width="2"></path></svg></span>Echo</a>
+<nav aria-label="Ana menü" class="nav__links">
+<div class="nav__item">
+<a class="nav__link" href="/tr/#features">Özellikler <svg aria-hidden="true" class="chev" viewbox="0 0 12 12"><path d="M3 4.5l3 3 3-3" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5"></path></svg></a>
+<div class="nav__menu">
+<div class="wrap grid">
+<a class="menu-card span-4" href="/tr/#library">
+<div class="panel"><img alt="Klip olarak kaydedilmiş bir Overwatch 2 zafer ekranı" class="frame__img" height="228" loading="lazy" sizes="(max-width: 1023px) 46vw, 30vw" src="/img/clip-ow1.webp" srcset="/img/clip-ow1-128.webp 128w, /img/clip-ow1-300.webp 300w, /img/clip-ow1.webp 405w, /img/clip-ow1-810.webp 810w, /img/clip-ow1-1216.webp 1216w" width="405"/></div>
+<span class="t-card">Klip kütüphanesi</span>
+<span class="t-small muted">Her klip oyuna göre sıralı, paylaşmaya hazır</span>
+</a>
+<a class="menu-card span-4" href="/tr/#moments">
+<div class="panel"><img alt="Yanan bir çölde geçen Star Wars Battlefront II klibi" class="frame__img" height="228" loading="lazy" sizes="(max-width: 1023px) 46vw, 30vw" src="/img/clip-sw2.webp" srcset="/img/clip-sw2-128.webp 128w, /img/clip-sw2-300.webp 300w, /img/clip-sw2.webp 405w, /img/clip-sw2-810.webp 810w, /img/clip-sw2-1216.webp 1216w" width="405"/></div>
+<span class="t-card">O anı asla kaçırma</span>
+<span class="t-small muted">Kaydet, işaretle, her kanalı sakla</span>
+</a>
+<a class="menu-card span-4" href="/tr/#switch">
+<div aria-label="Medal'dan getirilen klipler bugüne değil, kaydedildikleri güne, Mart 2025'e yerleşir" class="panel ec-imp" role="img"><div class="ec-imp__row"><p>This week</p><img alt="" height="72" loading="lazy" sizes="(max-width: 1023px) 15vw, 10vw" src="/img/clip-mc2-128.webp" srcset="/img/clip-mc2-128.webp 128w, /img/clip-mc2-300.webp 300w, /img/clip-mc2.webp 405w, /img/clip-mc2-810.webp 810w, /img/clip-mc2-1216.webp 1216w" width="128"/><img alt="" height="72" loading="lazy" sizes="(max-width: 1023px) 15vw, 10vw" src="/img/clip-cs1-128.webp" srcset="/img/clip-cs1-128.webp 128w, /img/clip-cs1-300.webp 300w, /img/clip-cs1.webp 405w, /img/clip-cs1-810.webp 810w, /img/clip-cs1-1216.webp 1216w" width="128"/><img alt="" height="72" loading="lazy" sizes="(max-width: 1023px) 15vw, 10vw" src="/img/clip-ow1-128.webp" srcset="/img/clip-ow1-128.webp 128w, /img/clip-ow1-300.webp 300w, /img/clip-ow1.webp 405w, /img/clip-ow1-810.webp 810w, /img/clip-ow1-1216.webp 1216w" width="128"/></div><div class="ec-imp__row ec-imp__in"><p>March 2025</p><img alt="" height="72" loading="lazy" sizes="(max-width: 1023px) 15vw, 10vw" src="/img/clip-gi1-128.webp" srcset="/img/clip-gi1-128.webp 128w, /img/clip-gi1-300.webp 300w, /img/clip-gi1.webp 405w, /img/clip-gi1-810.webp 810w, /img/clip-gi1-1216.webp 1216w" width="128"/><img alt="" height="72" loading="lazy" sizes="(max-width: 1023px) 15vw, 10vw" src="/img/clip-sw1-128.webp" srcset="/img/clip-sw1-128.webp 128w, /img/clip-sw1-300.webp 300w, /img/clip-sw1.webp 405w, /img/clip-sw1-810.webp 810w, /img/clip-sw1-1216.webp 1216w" width="128"/><img alt="" height="72" loading="lazy" sizes="(max-width: 1023px) 15vw, 10vw" src="/img/clip-eve-128.webp" srcset="/img/clip-eve-128.webp 128w, /img/clip-eve-300.webp 300w, /img/clip-eve.webp 405w, /img/clip-eve-810.webp 810w, /img/clip-eve-1216.webp 1216w" width="128"/></div></div>
+<span class="t-card">Eski kliplerini getir</span>
+<span class="t-small muted">Kaydedildikleri güne yerleşirler</span>
+</a>
+</div>
+</div>
+</div>
+<div class="nav__item"><a class="nav__link" href="/tr/#storage">Depolama</a></div>
+<div class="nav__item"><a class="nav__link" href="/tr/pricing">Echo Cloud</a></div>
+<div class="nav__item"><a class="nav__link" href="/changelog">Değişiklik günlüğü</a></div>
+<div class="nav__item"><a class="nav__link" href="https://discord.gg/JPVewEfUQs">Discord</a></div>
+</nav>
+<div class="nav__actions">
+<!-- i18n:pick -->
+<div class="langpick" translate="no"><button class="langbtn" type="button" aria-expanded="false" aria-haspopup="true" aria-label="Language: Türkçe" title="Türkçe"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.5 2.7 3.8 5.7 3.8 9s-1.3 6.3-3.8 9c-2.5-2.7-3.8-5.7-3.8-9S9.5 5.7 12 3z"/></svg><span>TR</span></button><div class="langpop" hidden><a href="/clip-games-on-linux" hreflang="en" lang="en">English</a><a href="/pt/clip-games-on-linux" hreflang="pt" lang="pt">Português (Brasil)</a><a href="/de/clip-games-on-linux" hreflang="de" lang="de">Deutsch</a><a href="/es/clip-games-on-linux" hreflang="es" lang="es">Español</a><a href="/fr/clip-games-on-linux" hreflang="fr" lang="fr">Français</a><a href="/tr/clip-games-on-linux" hreflang="tr" lang="tr" aria-current="true">Türkçe</a><a href="/ja/clip-games-on-linux" hreflang="ja" lang="ja">日本語</a><a href="/da/clip-games-on-linux" hreflang="da" lang="da">Dansk</a><a href="/fo/clip-games-on-linux" hreflang="fo" lang="fo">Føroyskt</a></div></div>
+<!-- /i18n:pick -->
+<button aria-expanded="false" aria-label="Tema" class="themebtn" id="themebtn" title="Tema" type="button"><svg viewbox="0 0 24 24"><path d="M12 3a9 9 0 1 0 0 18c1.1 0 1.6-.8 1.6-1.6 0-.5-.2-.8-.4-1.1-.3-.3-.4-.7-.4-1.1 0-.9.7-1.6 1.6-1.6H16a5 5 0 0 0 5-5C21 6.6 17 3 12 3z"></path><circle cx="7.5" cy="11" r="1"></circle><circle cx="10" cy="7" r="1"></circle><circle cx="14.5" cy="7" r="1"></circle><circle cx="17" cy="11" r="1"></circle></svg></button>
+<div class="themes" hidden="" id="themes"><p>Tema</p></div>
+<a class="btn btn--primary" href="/tr/download">Echo'yu indir</a>
+</div>
+<button aria-expanded="false" aria-label="Menü" class="nav__toggle" type="button">
+<svg aria-hidden="true" height="18" viewbox="0 0 18 18" width="18"><path d="M2 5h14M2 13h14" stroke="currentColor" stroke-linecap="round" stroke-width="1.6"></path></svg>
+</button>
+</div>
+</header>
+<main class="sub sub--guide" id="top">
+<section class="sub-hero">
+<canvas aria-hidden="true" id="sky"></canvas>
+<div class="wrap">
+<h1>Linux ve Steam Deck'te oyun klibi nasıl kaydedilir</h1>
+<p class="lead">Medal, NVIDIA'nın ShadowPlay'i ve Outplayed sadece Windows'ta çalışır. Linux ve Steam Deck'te bir oyunun son dakikalarını hazır tutup tek tuşla kaydetmenin dört iyi ücretsiz yolu var.</p>
+<div class="dl"><a class="btn btn--primary primary" href="#options">Seçeneklere bak</a>
+<a class="btn btn--secondary" href="#pick">Hangisini seçmelisin</a></div>
+</div>
+</section>
+<section id="options">
+<div class="wrap">
+<h2>Dört seçenek</h2>
+<div class="grid grid--2">
+<div class="card"><h3>Steam Game Recording</h3><p>Steam'in içinde hazır. Steam ayarlarında (Game Recording) arka plan kaydını aç; Steam üzerinden başlattığın her oyunun son dakikalarını tutar, Steam Deck'te Gaming Mode'da da. Klipler sen dışa aktarana ya da paylaşana kadar Steam'in içinde kalır.</p></div>
+<div class="card"><h3>OBS Studio'nun replay buffer'ı</h3><p>OBS'te: Settings → Output → Replay Buffer, sonra bir "Save Replay" kısayol tuşu ayarla ve Start Replay Buffer'a bas. Çok esnek, ama sahneyi, kaynakları ve sesi kendin ayarlarsın ve elinde sade video dosyaları olur.</p></div>
+<div class="card"><h3>gpu-screen-recorder</h3><p>Ekran kartını kullanan, replay modu olan küçük ve hızlı bir kaydedici. Kaydetme tuşları KDE Plasma ve Hyprland'de çalışır; diğer masaüstlerinde bir tuşu <code>killall -SIGUSR1 gpu-screen-recorder</code> komutuna atarsın. Elinde sade video dosyaları olur.</p></div>
+<div class="card"><h3>Echo</h3><p>gpu-screen-recorder üzerine kurulu bir klip uygulaması: tek tuş son dakikaları kaydeder; ardından oyuna göre sıralı bir kütüphane, bir editör (kırpma, yazı, altyazı), klipleri sığacak şekilde küçülten Copy for Discord ve paylaşım linkleri. Oyun, Discord ve mikrofon ayrı kanallarda. AppImage veya Flatpak.</p></div>
+</div>
+</div>
+</section>
+<section id="pick">
+<div class="wrap">
+<h2>Hangisini seçmelisin</h2>
+<div class="grid grid--2">
+<div class="card"><h3>Gaming Mode'da Steam Deck</h3><p>Steam Game Recording. Zaten orada, kurulum gerekmiyor.</p></div>
+<div class="card"><h3>Yayın yapıyorsun ya da tam kontrol istiyorsun</h3><p>OBS. Muhtemelen zaten kurulu, replay buffer da sadece bir ayar daha.</p></div>
+<div class="card"><h3>Olabildiğince hafif olsun, terminal sorun değil</h3><p>Tek başına gpu-screen-recorder.</p></div>
+<div class="card"><h3>Kliple, kırp, arkadaşlarına gönder</h3><p>Echo. Windows'taki Medal ya da ShadowPlay'e en yakın olanı: tüm kliplerin tek yerde, Discord'a yapıştırmaya hazır.</p></div>
+</div>
+<p class="fine">Steam, OBS Studio ve gpu-screen-recorder başkaları tarafından yapılmıştır ve ücretsizdir; Echo'nun onlarla bir bağlantısı yoktur. Echo, KDE Plasma'da (Wayland) test ediliyor. Başka bir masaüstündesin ve bir şey çalışmıyor mu? <a href="https://discord.gg/JPVewEfUQs">Echo Discord</a>'unda bize söyle.</p>
+</div>
+</section>
+<section id="echo-linux">
+<div class="wrap">
+<h2>Echo'yu Linux'ta edinmek</h2>
+<ol class="ec-steps">
+<li><b>Steam Deck, Bazzite ya da "sadece çalışsın yeter":</b> Flatpak. Discover, GNOME Software veya Bazaar'da açılır ve ihtiyacı olan her şeyi yanında getirir.</li>
+<li><b>Diğer tüm dağıtımlar:</b> AppImage. Çalıştırılabilir yap ve aç; kendini günceller. Sistemindeki gpu-screen-recorder ve ffmpeg'i kullanır.</li>
+<li><b>İlk açılış:</b> kaydetme tuşunu ve kliplerin nereye gideceğini seç. Sonra oyna.</li>
+</ol>
+<p class="sub">Echo ücretsiz ve açık kaynak (GPL-3.0); reklam yok, hesap yok.</p>
+<div class="dl"><a class="btn btn--primary primary" href="/tr/download">Echo'yu Linux için indir</a>
+<a class="btn btn--secondary" href="/tr/#features">Echo neler yapıyor, gör</a></div>
+</div>
+</section>
+</main>
+<footer class="footer closing footer--dark ec-subfoot">
+<div class="wrap">
+<div class="closing__links">
+<div class="grid">
+<div class="span-4 stack-4">
+<a class="nav__logo" href="/tr/"><span class="ec-logo"><svg aria-hidden="true" viewbox="0 0 64 64"><g opacity=".72"><path d="M11.8 40 A21.75 21.75 0 1 1 35.6 53.5 A1.75 1.75 0 0 1 35 50 A18.25 18.25 0 1 0 15 38.7 A1.75 1.75 0 0 1 11.8 40Z" fill="#fff" stroke-width="0"></path><path d="M18 16.7 L9.4 21.2 L17.7 26.4Z" fill="#fff" stroke="#fff" stroke-linejoin="round" stroke-width="2"></path></g><path d="M27.6 21.4 L43.2 31.9 L27.6 42.4Z" fill="#fff" stroke="#fff" stroke-linejoin="round" stroke-width="2"></path></svg></span>EchoClip</a>
+<p class="footer__lede">Windows ve Linux için ücretsiz, açık kaynak bir oyun klibi kaydedici.</p>
+</div>
+<div class="span-2 footer__col"><h3>Echo</h3><ul><li><a href="/tr/#features">Özellikler</a></li><li><a href="/tr/#extras">Küçük ekstralar</a></li><li><a href="/tr/pricing">Echo Cloud</a></li><li><a href="/changelog">Değişiklik günlüğü</a></li><li><a href="/tr/vs-medal">Echo vs Medal</a></li><li><a href="/tr/clip-games-on-linux">Linux'ta klip kaydı</a></li><li><a href="/medalencoder-exe">MedalEncoder.exe</a></li></ul></div>
+<div class="span-2 footer__col"><h3>Yardım</h3><ul><li><a href="https://discord.gg/JPVewEfUQs">Discord</a></li><li><a href="mailto:support@echoclip.link">E-posta desteği</a></li></ul></div>
+<div class="span-2 footer__col"><h3>Kaynak</h3><ul><li><a href="https://github.com/Resister0/echoclip">GitHub</a></li><li><a href="/code-signing">Kod imzalama politikası</a></li></ul></div>
+<div class="span-2 footer__col"><h3>Yasal</h3><ul><li><a href="/terms">Koşullar</a></li><li><a href="/privacy">Gizlilik</a></li><li><a href="/status">Durum</a></li></ul></div>
+</div>
+<div aria-label="Sonela'dan daha fazlası" class="ec-more"><a class="ec-more__brand" href="https://sonela.app/"><img alt="" height="32" loading="lazy" src="/icons/sonela.svg" width="32"/><span><b>Sonela'dan daha fazlası</b><small>Echo, Sonela'nın bir parçası: PC oyuncuları için küçük, ücretsiz uygulamalar</small></span></a>
+<a class="ec-more__app" href="https://sonela.app/aimdot"><img alt="" height="32" loading="lazy" src="/icons/aimdot.svg" width="32"/><span><b>Aimdot</b><small>Crosshair overlay · çıktı</small></span></a>
+<a class="ec-more__app" href="https://sonela.app/lasso"><img alt="" height="32" loading="lazy" src="/icons/lasso.svg" width="32"/><span><b>Lasso</b><small>Ekran görüntüsü aracı · çıktı</small></span></a>
+<a class="ec-more__link" href="https://sonela.app/">sonela.app</a></div>
+<!-- i18n:langs -->
+<nav class="ec-langs" aria-label="Language" translate="no"><a href="/clip-games-on-linux" hreflang="en" lang="en">English</a> <a href="/pt/clip-games-on-linux" hreflang="pt" lang="pt">Português (Brasil)</a> <a href="/de/clip-games-on-linux" hreflang="de" lang="de">Deutsch</a> <a href="/es/clip-games-on-linux" hreflang="es" lang="es">Español</a> <a href="/fr/clip-games-on-linux" hreflang="fr" lang="fr">Français</a> <a href="/tr/clip-games-on-linux" hreflang="tr" lang="tr" aria-current="page">Türkçe</a> <a href="/ja/clip-games-on-linux" hreflang="ja" lang="ja">日本語</a> <a href="/da/clip-games-on-linux" hreflang="da" lang="da">Dansk</a> <a href="/fo/clip-games-on-linux" hreflang="fo" lang="fo">Føroyskt</a></nav>
+<!-- /i18n:langs -->
+<div class="footer__legal"><span>© 2026 EchoClip · Kısaca "Echo" · Açık kaynak (GPL-3.0)</span>
+<span>Discord, Medal, Windows ve diğer ürün adları sahiplerine aittir. EchoClip'in onlarla bir bağlantısı yoktur.</span></div>
+</div>
+</div>
+</footer>
+<script src="/i18n/tr.js"></script>
+<script src="/site.js"></script>
+<script src="/assets/system.js" type="module"></script>
+<script src="/assets/motion/motion.js" type="module"></script>
+</body>
+</html>

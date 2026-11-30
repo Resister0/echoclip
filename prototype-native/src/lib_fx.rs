@@ -1,4 +1,4 @@
-//! Chat B (night, 9 Nov): Settings > Appearance > Background effect = Echo's bgFx (ui/index.html, chat 30), ported 1:1:
+//! 9 Nov: Settings > Appearance > Background effect = Echo's bgFx (ui/index.html), ported 1:1:
 //! Off / Snow / Stars / Fireflies / Embers / Leaves / Rain + "Still" (one frame, never animates). Same particle counts,
 //! speeds and colours. ~30 fps; draws NOTHING while Echo isn't in front (focus / minimized / hidden = while you play)
 //! and while the player or the editor is open, like Echo. Per PC like Echo's localStorage: kept in
@@ -42,7 +42,7 @@ fn file() -> std::path::PathBuf {
 /// any other per-PC UI value in native_ui.json (Echo keeps these in its WebView's localStorage): Home's Get started
 /// skips / hide / "copied once"
 pub fn ui_get(key: &str) -> serde_json::Value {
-    // r2-threads (L29): parsed again only when the file changed
+    // parsed again only when the file changed
     crate::library::json_cached(&file()).map(|v| v[key].clone()).unwrap_or(serde_json::Value::Null)
 }
 pub fn ui_set(key: &str, val: serde_json::Value) {

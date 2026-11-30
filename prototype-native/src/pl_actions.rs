@@ -1,4 +1,4 @@
-//! Chat C: the player's buttons that used to be look-only (Echo's recorder.rs frame_png / set_thumb / audio_file /
+//! the player's buttons that used to be look-only (Echo's recorder.rs frame_png / set_thumb / audio_file /
 //! make_gif + Replace). Everything runs ffmpeg on a worker thread; the result comes back as a toast.
 use crate::{confirm_box, prog_box, prog_done, prog_set, toast, AppWindow, Play, Player};
 use slint::ComponentHandle;
@@ -10,7 +10,7 @@ use std::rc::Rc;
 thread_local! {
     /// the player, for the Replace job's callbacks (an Rc can't travel through worker threads)
     static PL: RefCell<Option<Rc<RefCell<Player>>>> = const { RefCell::new(None) };
-    /// gaps-player: open clip `idx` in the player like a fresh one (main.rs: sheet cache dropped + play(row)); false =
+    /// open clip `idx` in the player like a fresh one (main.rs: sheet cache dropped + play(row)); false =
     /// it isn't in the current view
     static REOPEN: RefCell<Option<Rc<dyn Fn(usize) -> bool>>> = RefCell::new(None);
 }
@@ -52,7 +52,7 @@ fn run_ff(ff: &Path, args: &[&str], input: &Path, tail: &[&str], out: &Path) -> 
     }
 }
 
-/// gaps-player (row 35): Echo's trim_clip encoders (recorder.rs): AMF -> NVENC -> QSV -> libx264, at about the
+/// Echo's trim_clip encoders (recorder.rs): AMF -> NVENC -> QSV -> libx264, at about the
 /// source bitrate (4-80 Mb/s), AAC 192k. Linux skips AMF / QSV, and NVENC without libcuda (recorder.rs skip_enc). ⚠ Linux
 fn venc_chain(src: &Path, dur: f64) -> Vec<Vec<String>> {
     let size = std::fs::metadata(src).map(|m| m.len()).unwrap_or(0) as f64;
@@ -137,7 +137,7 @@ fn job(a: &AppWindow, busy: &str, f: impl FnOnce() -> Made + Send + 'static) {
     job_then(a, busy, f, |_| {});
 }
 
-/// `job` + `done` on the UI thread when it ends (L14: the GIF clears Play.gif-busy)
+/// `job` + `done` on the UI thread when it ends (the GIF clears Play.gif-busy)
 fn job_then(a: &AppWindow, busy: &str, f: impl FnOnce() -> Made + Send + 'static, done: impl FnOnce(&AppWindow) + Send + 'static) {
     let pb = prog_box(busy);
     prog_set(pb, None, None, Some(-1.0));
@@ -194,7 +194,7 @@ pub fn act(a: &AppWindow, p: &Rc<RefCell<Player>>, clip: &Path, thumbs: &Path, w
             Ok((m, Some(out)))
         }),
         // Use as thumbnail: <stem>.jpg + <stem>.thumbt (the moment, for share previews) in .thumbs (Echo's set_thumb)
-        // chat 23 (Linux): the files were written but the card kept its cached picture -> "does nothing". Now the
+        // Linux: the files were written but the card kept its cached picture -> "does nothing". Now the
         // card (+ its 720 px copy) and the player's poster are reloaded, and an Echo Cloud share page gets the new still.
         "thumb" => {
             let th = thumbs.to_path_buf();
@@ -242,7 +242,7 @@ pub fn act(a: &AppWindow, p: &Rc<RefCell<Player>>, clip: &Path, thumbs: &Path, w
         // MP3 (Echo: <clips>/Audio/<name>.mp3; WAV = 16-bit 48 kHz for sound effects)
         "audio" | "wav" => {
             let wav = what == "wav";
-            // gaps-player (row 13): Echo's texts, and the file goes on the clipboard too (audio_mp3 / audio_wav)
+            // Echo's texts, and the file goes on the clipboard too (audio_mp3 / audio_wav)
             job(a, "Exporting sound…", move || {
                 let dir = root.join("Audio");
                 std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
@@ -259,7 +259,7 @@ pub fn act(a: &AppWindow, p: &Rc<RefCell<Player>>, clip: &Path, thumbs: &Path, w
         }
         // GIF of the trim selection (or the first 30 s) into <clips>/GIFs, shrinking until it's under ~10 MB
         // Echo: a selection over 30 s says so first; the result is "GIF copied - saved in GIFs folder"
-        // L14: Echo's trim.busy - not while a GIF / Save copy / Replace runs; GIF greyed out while it works
+        // Echo's trim.busy - not while a GIF / Save copy / Replace runs; GIF greyed out while it works
         "gif" if pl.get_gif_busy() || pl.get_busy() => {}
         "gif" => {
             pl.set_gif_busy(true);
@@ -293,12 +293,12 @@ pub fn act(a: &AppWindow, p: &Rc<RefCell<Player>>, clip: &Path, thumbs: &Path, w
         }, |a| a.global::<Play>().set_gif_busy(false));
         }
         "replace" => {
-            // L14: Echo's trim.busy - Replace would overwrite the file a Save copy / GIF is reading
+            // Echo's trim.busy - Replace would overwrite the file a Save copy / GIF is reading
             if pl.get_busy() || pl.get_gif_busy() {
                 return true;
             }
             if !pl.get_trimming() || s1 - s0 < 0.3 {
-                toast(a, "Drag the yellow ends first, then Replace keeps only that part");
+                toast(a, "Drag the ends of the strip first, then Replace keeps only that part");
                 return true;
             }
             let name = stem.clone();
@@ -315,11 +315,11 @@ pub fn act(a: &AppWindow, p: &Rc<RefCell<Player>>, clip: &Path, thumbs: &Path, w
 /// Replace: the trimmed part (minus cuts made on the strip) over the original, re-encoded with Echo's encoder chain
 /// when Exact is on or there are cuts. mpv lets go of the file first (Windows keeps it locked otherwise), Echo's
 /// caches for the old file go, the card is reloaded, and the clip reopens like a fresh one (new length, new seek
-/// pictures, no stale picture - checklist W22). Echo's toast: "Clip trimmed".
+/// pictures, no stale picture). Echo's toast: "Clip trimmed".
 fn replace(a: &AppWindow, p: &Rc<RefCell<Player>>, ff: PathBuf, src: PathBuf, thumbs: PathBuf, s0: f64, s1: f64) {
     let pl = a.global::<Play>();
     if pl.get_busy() || pl.get_gif_busy() {
-        return; // L14
+        return; // one job at a time
     }
     let exact = pl.get_exact();
     let dur = p.borrow().duration.max(0.0);
@@ -330,7 +330,7 @@ fn replace(a: &AppWindow, p: &Rc<RefCell<Player>>, ff: PathBuf, src: PathBuf, th
         return;
     }
     pl.set_busy(true);
-    // QA E6 (11 Nov 2026): the replaced file gets a new date - a clip already seen on Home stays seen (decided now,
+    // 11 Nov 2026: the replaced file gets a new date - a clip already seen on Home stays seen (decided now,
     // while the library still has its old date)
     if let Some(l) = crate::LIB.with(|l| l.borrow().clone()) {
         if let Some(i) = l.index_of_path(&src) {
@@ -434,7 +434,7 @@ fn replace(a: &AppWindow, p: &Rc<RefCell<Player>>, ff: PathBuf, src: PathBuf, th
     });
 }
 
-/// chat 23: the clip has an Echo Cloud share link (.thumbs/links.json, key "Echo/…"): send the new still to its share
+/// the clip has an Echo Cloud share link (.thumbs/links.json, key "Echo/…"): send the new still to its share
 /// page (Discord / browser preview). POST /share again with the same object + what the page showed, keeping the
 /// link's remaining lifetime. Returns "" or " (+ share page)" / a short note for the toast. Worker thread.
 fn cloud_share_thumb(ff: &Path, input: &Path, thumbs: &Path, rel: &str, pos: f64) -> String {
@@ -497,7 +497,7 @@ fn cloud_share_thumb(ff: &Path, input: &Path, thumbs: &Path, rel: &str, pos: f64
     }
 }
 
-/// gaps-player (row 45): the side panel's Tags box suggests existing tags (Echo's datalist) and adds the typed tag
+/// the side panel's Tags box suggests existing tags (Echo's datalist) and adds the typed tag
 /// when it loses focus (Echo's onblur). Slint runs `changed has-focus` a moment later, when the player may already
 /// show the next clip: the blur only adds when it's still the clip the text was typed for.
 pub fn wire_tags(a: &AppWindow, p: Rc<RefCell<Player>>) {

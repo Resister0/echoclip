@@ -1,4 +1,4 @@
-//! Home "Inbox" (11 Nov 2026, the user's pick from the Home mockups): Home shows ONE clip big - the newest clip not
+//! Home "Inbox" (11 Nov 2026): Home shows ONE clip big - the newest clip not
 //! looked at yet ("new") - with a "3 of 5" pager through the new ones, buttons + the clip's details beside it, and
 //! "Your games" shelves under it.
 //!
@@ -22,7 +22,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 const KEY_T: &str = "home_seen_t";
 const KEY_N: &str = "home_seen";
-const KEY_ROOT: &str = "home_seen_root"; // QA B31: the clips folder the seen state belongs to
+const KEY_ROOT: &str = "home_seen_root"; //: the clips folder the seen state belongs to
 const FIRST_RUN_BACK: u64 = 24 * 3600;
 
 struct Seen {
@@ -57,13 +57,13 @@ thread_local! {
     static PROBING: RefCell<HashSet<PathBuf>> = RefCell::new(HashSet::new());
     /// shelf pictures by file + its modification time
     static PICS: RefCell<HashMap<PathBuf, (SystemTime, Option<Image>)>> = RefCell::new(HashMap::new());
-    /// the last fill's list (clip keys) + whether it was the new clips; None = no fill yet (QA E7, E14)
+    /// the last fill's list (clip keys) + whether it was the new clips; None = no fill yet (E14)
     static PREV: RefCell<Option<(HashSet<String>, bool)>> = const { RefCell::new(None) };
-    /// when the user last paged (← → Keep) - new clips arriving don't move the pager while they page (QA E14)
+    /// when the user last paged (← → Keep) - new clips arriving don't move the pager while they page
     static LAST_ACT: Cell<Option<std::time::Instant>> = const { Cell::new(None) };
 }
 
-/// clips that arrive while the user isn't paging: Home goes to the newest one (QA E14)
+/// clips that arrive while the user isn't paging: Home goes to the newest one
 const PAGING_QUIET: std::time::Duration = std::time::Duration::from_secs(60);
 
 fn secs(t: SystemTime) -> u64 {
@@ -74,7 +74,7 @@ fn with_seen<R>(f: impl FnOnce(&mut Seen) -> R) -> R {
     SEEN.with(|s| {
         let mut s = s.borrow_mut();
         if s.is_none() {
-            // QA B31: saved for another clips folder (the folder was changed) = start over for this one. A state saved
+            //: saved for another clips folder (the folder was changed) = start over for this one. A state saved
             // before the folder was stored (no home_seen_root yet) is taken for the current folder.
             let root = ROOT.with(|r| r.borrow().clone());
             let saved_root = crate::lib_fx::ui_get(KEY_ROOT).as_str().map(String::from);
@@ -116,7 +116,7 @@ fn can_be_new(c: &Clip) -> bool {
 }
 
 /// a clip's key in the seen list and this run's list: "p:" + its place in the clips folder ("p:Valorant/Clip 1.mp4").
-/// QA E1 (11 Nov 2026): by name, two clips with one file name in two folders were one - seeing one hid the other.
+/// 11 Nov 2026: by name, two clips with one file name in two folders were one - seeing one hid the other.
 fn key(c: &Clip) -> String {
     let file = c.path.file_name().map(|f| f.to_string_lossy().to_string()).unwrap_or_else(|| c.name.clone());
     if c.folder.is_empty() { format!("p:{file}") } else { format!("p:{}/{file}", c.folder) }
@@ -128,7 +128,8 @@ fn is_seen(c: &Clip) -> bool {
     with_seen(|s| secs(c.mtime) <= s.t || s.names.contains(&key(c)) || s.names.contains(&c.name))
 }
 
-fn is_new(c: &Clip) -> bool {
+/// not looked at since it was saved (Home's "new since you last looked", the library's NEW tag)
+pub fn is_new(c: &Clip) -> bool {
     can_be_new(c) && !is_seen(c)
 }
 
@@ -204,6 +205,35 @@ fn set_current(lib: &LibModel, list: &[usize], pos: usize) {
     }
 }
 
+/// most clips "Up next" can show under Clip details (it shows as many as fit the panel)
+const UP_NEXT_MAX: usize = 12;
+
+/// Home's cards: the clip on show, then "Up next" (29 Nov 2026):
+/// the clips the pager goes to next - in a list of new clips the still-new ones after it (then from the top, like
+/// Next), in the list of all clips the next older ones. A short list of new clips carries on with the latest other
+/// clips, so the panel stays full.
+fn with_up_next(lib: &LibModel, list: &[usize], p: usize, new_mode: bool) -> Vec<usize> {
+    let mut v = vec![list[p]];
+    let order = (p + 1..list.len()).chain(0..p);
+    for k in order {
+        if v.len() > UP_NEXT_MAX {
+            break;
+        }
+        if !new_mode && k < p {
+            break; // the list of all clips doesn't wrap around
+        }
+        if !new_mode || is_new(&lib.clip(list[k])) {
+            v.push(list[k]);
+        }
+    }
+    if new_mode && v.len() <= UP_NEXT_MAX {
+        let mut ids: Vec<usize> = (0..lib.len()).filter(|&i| !lib.clip(i).gone.get() && !v.contains(&i)).collect();
+        ids.sort_by(|&a, &b| lib.clip(b).mtime.cmp(&lib.clip(a).mtime).then(b.cmp(&a)));
+        v.extend(ids.into_iter().take(UP_NEXT_MAX + 1 - v.len()));
+    }
+    v
+}
+
 /// the clip on show (clip id)
 pub fn current(lib: &LibModel) -> Option<usize> {
     lib.index_at(library::HOME_BASE)
@@ -212,7 +242,9 @@ pub fn current(lib: &LibModel) -> Option<usize> {
 /// Home's data: the clip on show (as card 0), label, pager, details, shelves. Cheap; ffprobe runs on a thread once
 /// per file. `refill` is called when a probe finished (it fills Home again).
 pub fn fill(a: &AppWindow, lib: &Rc<LibModel>, refill: Rc<dyn Fn()>) {
-    // QA B31: the clips folder changed (Settings) -> its own seen state; this run's list starts over
+    // a slow Home (it felt laggy the first time after a while) shows in the log with where the time went
+    let t0 = std::time::Instant::now();
+    //: the clips folder changed (Settings) -> its own seen state; this run's list starts over
     let root = lib.root().to_string_lossy().to_string();
     if ROOT.with(|r| *r.borrow() != root) {
         ROOT.with(|r| *r.borrow_mut() = root);
@@ -225,13 +257,13 @@ pub fn fill(a: &AppWindow, lib: &Rc<LibModel>, refill: Rc<dyn Fn()>) {
     let (list, new_mode) = build_list(lib);
     let keys: HashSet<String> = list.iter().map(|&i| key(&lib.clip(i))).collect();
     if let Some((prev_keys, prev_new)) = PREV.with(|p| p.borrow_mut().take()) {
-        // QA E7: the new clips ran out without Keep / → (the last one deleted or moved): back to the latest clip, as
+        //: the new clips ran out without Keep / → (the last one deleted or moved): back to the latest clip, as
         // after Keep on the last one - was: the old place in the list of all clips ("YOUR CLIPS · 2 of 12")
         // (only when the clip on show left the list - Copy / Share on the last new clip keep it on show)
         let cur = CUR.with(|c| c.borrow().clone());
         let cur_gone = !list.iter().any(|&i| lib.clip(i).path.to_string_lossy() == cur);
         let ran_out = prev_new && !new_mode && cur_gone;
-        // QA E14: new clips arrived (saved while Echo sat in the back): start at the newest one - was: the pager stayed
+        //: new clips arrived (saved while Echo sat in the back): start at the newest one - was: the pager stayed
         // on the first one that came in ("3 of 3" = the oldest). Not while the user is paging.
         let quiet = LAST_ACT.with(|t| t.get().is_none_or(|t| t.elapsed() > PAGING_QUIET));
         let arrived = new_mode && quiet && keys.iter().any(|k| !prev_keys.contains(k));
@@ -246,7 +278,7 @@ pub fn fill(a: &AppWindow, lib: &Rc<LibModel>, refill: Rc<dyn Fn()>) {
     match pos {
         Some(p) => {
             set_current(lib, &list, p);
-            lib.set_home(vec![list[p]]);
+            lib.set_home(with_up_next(lib, &list, p, new_mode));
         }
         None => lib.set_home(vec![]),
     }
@@ -275,10 +307,19 @@ pub fn fill(a: &AppWindow, lib: &Rc<LibModel>, refill: Rc<dyn Fn()>) {
         vec![]
     };
     h.set_dots(ModelRc::new(VecModel::from(dots)));
+    let t1 = t0.elapsed();
     if let Some(i) = current(lib) {
         details(a, lib, i, refill);
     }
+    let t2 = t0.elapsed();
     shelves(a, lib);
+    let t3 = t0.elapsed();
+    if t3.as_millis() > 150 {
+        crate::log_to(
+            &mut Vec::new(),
+            format!("home: filled in {} ms (list {} ms, clip details {} ms, game cards {} ms)", t3.as_millis(), t1.as_millis(), (t2 - t1).as_millis(), (t3 - t2).as_millis()),
+        );
+    }
 }
 
 fn details(a: &AppWindow, lib: &LibModel, idx: usize, refill: Rc<dyn Fn()>) {
@@ -319,7 +360,7 @@ fn details(a: &AppWindow, lib: &LibModel, idx: usize, refill: Rc<dyn Fn()>) {
     h.set_hero_meta([game, library::ago(c.mtime)].into_iter().filter(|x| !x.is_empty()).collect::<Vec<_>>().join(" · ").into());
 }
 
-/// QA B30: ffprobe's AVERAGE frame rate of a 60 fps recording is often 59.6-59.9 (uneven frames): show the usual rate
+///: ffprobe's AVERAGE frame rate of a 60 fps recording is often 59.6-59.9 (uneven frames): show the usual rate
 /// it was recorded at when it is within 2 % of one (59.94 / 29.97 shown as 60 / 30, like games do), else the number
 fn fps_text(f: f64) -> String {
     const STD: [f64; 12] = [23.976, 24.0, 25.0, 29.97, 30.0, 48.0, 50.0, 59.94, 60.0, 120.0, 144.0, 240.0];
@@ -356,12 +397,16 @@ fn start_probe(path: PathBuf, refill: Rc<dyn Fn()>) {
     if !PROBING.with(|p| p.borrow_mut().insert(path.clone())) {
         return;
     }
-    let Some(ff) = crate::sheets::ffmpeg() else {
-        DET.with(|d| d.borrow_mut().insert(path.clone(), None));
-        return;
-    };
     REFILL.with(|r| *r.borrow_mut() = Some(refill));
     std::thread::spawn(move || {
+        // looked up here, not on the UI thread: the first lookup runs 'ffmpeg -version' (200-300 ms on Home's first fill)
+        let Some(ff) = crate::sheets::ffmpeg() else {
+            let _ = slint::invoke_from_event_loop(move || {
+                DET.with(|d| d.borrow_mut().insert(path.clone(), None));
+                PROBING.with(|p| p.borrow_mut().remove(&path));
+            });
+            return;
+        };
         let o = crate::edrender::hidden_cmd(&crate::edrender::ffprobe(&ff))
             .args(["-v", "error", "-select_streams", "v:0", "-show_entries", "stream=codec_name,width,height,avg_frame_rate:format=duration", "-of", "default=nw=1"])
             .arg(&path)
@@ -416,9 +461,9 @@ fn shelves(a: &AppWindow, lib: &LibModel) {
         pics: Vec<Image>,
         game: bool,
     }
-    // QA B30: which top folders are games - Echo detected the game (games.json), it has a game icon, a game's clips go
+    // which top folders are games - Echo detected the game (games.json), it has a game icon, a game's clips go
     // there (folder_alias), or Echo named its clips after it ("FiveM 2026-11-08 ..."). Others ("Mixed", "escape") are
-    // plain folders: a folder icon and "folder · N clips", like the Evidence shelf in the approved mockup.
+    // plain folders: a folder icon and "folder · N clips", like a game shelf.
     let games: HashSet<String> = library::json_cached(&crate::settings::path().with_file_name("games.json"))
         .and_then(|v| v.as_object().map(|m| m.keys().map(|k| k.to_lowercase()).collect()))
         .unwrap_or_default();
@@ -435,7 +480,8 @@ fn shelves(a: &AppWindow, lib: &LibModel) {
         clips.sort_by(|x, y| y.mtime.cmp(&x.mtime));
         let bytes: u64 = clips.iter().map(|c| c.size).sum();
         let k = clips.len();
-        let pics: Vec<Image> = clips.iter().filter_map(|c| pic(&c.thumb())).take(3).collect();
+        // the card shows one picture (the newest clip's); decoding three per card tripled the wait
+        let pics: Vec<Image> = clips.iter().filter_map(|c| pic(&c.thumb())).take(1).collect();
         let fl = f.to_lowercase();
         // "<folder> 2026-..." = a clip Echo named after this game
         let named = |c: &&Rc<Clip>| {
@@ -464,7 +510,7 @@ fn shelves(a: &AppWindow, lib: &LibModel) {
     h.set_sh_icon(ModelRc::new(VecModel::from(out.iter().map(|x| x.icon.clone().unwrap_or_default()).collect::<Vec<_>>())));
     h.set_sh_initial(s(out.iter().map(|x| x.name.chars().next().map(|c| c.to_uppercase().to_string()).unwrap_or_default()).collect()));
     h.set_sh_game(ModelRc::new(VecModel::from(out.iter().map(|x| x.game).collect::<Vec<_>>())));
-    // QA B29: when they don't all fit, the last place says "+N more" with the names from that place on
+    //: when they don't all fit, the last place says "+N more" with the names from that place on
     // (sh-tail[i] = the names of shelves i.. joined)
     let tail: Vec<String> = (0..out.len()).map(|i| out[i..].iter().map(|x| x.name.as_str()).collect::<Vec<_>>().join(" · ")).collect();
     h.set_sh_tail(s(tail));
@@ -532,6 +578,19 @@ pub fn act(a: &AppWindow, lib: &Rc<LibModel>, what: &str) -> bool {
             }
             true
         }
+        // a clip in "Up next" (Home card k): one in the pager's list becomes the clip on show; false = not in the
+        // list (an older clip after the new ones) - main.rs opens it in the player
+        w if w.starts_with("up:") => {
+            let Some(i) = w[3..].parse::<usize>().ok().and_then(|k| lib.index_at(library::HOME_BASE + k)) else { return false };
+            match list.iter().position(|&x| x == i) {
+                Some(q) => {
+                    LAST_ACT.with(|t| t.set(Some(std::time::Instant::now())));
+                    set_current(lib, &list, q);
+                    true
+                }
+                None => false,
+            }
+        }
         "del" => {
             if let Some(i) = cur {
                 crate::lib_del::delete_ui(a, lib.clone(), vec![i]);
@@ -543,14 +602,14 @@ pub fn act(a: &AppWindow, lib: &Rc<LibModel>, what: &str) -> bool {
 }
 
 /// the user did something with the clip on show (sent it, made a link, opened it): it isn't new any more
-/// QA B36: a clip played anywhere (Library, player) has been looked at: not new on Home any more
+///: a clip played anywhere (Library, player) has been looked at: not new on Home any more
 pub fn seen_idx(lib: &LibModel, idx: usize) {
     if idx < lib.len() {
         mark_seen(lib, idx);
     }
 }
 
-/// QA E6 (11 Nov 2026): the clip `idx` is about to be rewritten in place (player Trim > Replace): the new file gets a
+/// 11 Nov 2026: the clip `idx` is about to be rewritten in place (player Trim > Replace): the new file gets a
 /// new date, which made an old, already seen clip "NEW SINCE YOU LAST LOOKED" again. Call BEFORE the library reloads
 /// it (its old date still decides whether it was seen); a seen clip stays seen under its place in the folder.
 pub fn keep_seen(lib: &LibModel, idx: usize) {

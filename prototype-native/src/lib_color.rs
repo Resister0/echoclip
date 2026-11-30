@@ -1,4 +1,4 @@
-//! Chat B: colour picker for custom themes (Settings > Appearance > Your own colours) + RGB mode.
+//! colour picker for custom themes (Settings > Appearance > Your own colours) + RGB mode.
 //! Picker = Echo's colour input (square for saturation / brightness, hue bar, R G B). Double-click the round
 //! preview = that colour cycles through the rainbow (asked: "like Vape v4"); settings.json "theme_rgb" = the
 //! keys that cycle (theme_accent / theme_bg / theme_hi). The stored colour keeps its saturation + brightness, only
@@ -79,9 +79,19 @@ fn apply_live(a: &AppWindow, st: &Store, over: &[(String, String)]) {
     t.set_on_accent(p.on_accent);
     t.set_on_hi(p.on_hi);
     t.set_hi_text(p.hi_text);
+    t.set_accent_text(p.accent_text);
 }
 
 thread_local! {
+}
+
+const PF_KEY: &str = "pf_color";
+
+fn pf_set(a: &AppWindow, hex: &str) {
+    let pf = a.global::<crate::Pf>();
+    let (r, g, b) = parse(hex);
+    pf.set_color(hex.into());
+    pf.set_col(col(r, g, b));
 }
 
 fn show(a: &AppWindow, st: &Store, key: &str, h: f32, s: f32, v: f32) {
@@ -106,7 +116,9 @@ pub fn wire(app: &AppWindow, store: Rc<RefCell<Store>>, r: Rc<dyn Fn()>) {
         cp.on_open_at(move |key, x, y| {
             let Some(a) = w.upgrade() else { return };
             let st = store.borrow();
-            let (r, g, b) = parse(&st.s(&key));
+            // "pf_color" = the Echo Profile's own colour: it lives in the profile form (saved with Save), not in settings
+            let cur = if key == PF_KEY { a.global::<crate::Pf>().get_color().to_string() } else { st.s(&key) };
+            let (r, g, b) = parse(&cur);
             let (h, s, v) = rgb_to_hsv(r, g, b);
             let cp = a.global::<Cp>();
             cp.set_key(key.clone());
@@ -124,6 +136,10 @@ pub fn wire(app: &AppWindow, store: Rc<RefCell<Store>>, r: Rc<dyn Fn()>) {
             let (cr, cg, cb) = hsv_to_rgb(h, s, v);
             let hex = to_hex(cr, cg, cb);
             show(&a, &store.borrow(), &key, h, s, v);
+            if key == PF_KEY {
+                pf_set(&a, &hex);
+                return;
+            }
             if fin {
                 let _ = store.borrow_mut().set(&key, &hex);
                 r();
@@ -139,8 +155,12 @@ pub fn wire(app: &AppWindow, store: Rc<RefCell<Store>>, r: Rc<dyn Fn()>) {
             let key = a.global::<Cp>().get_key().to_string();
             let c = |x: i32| x.clamp(0, 255) as f32 / 255.0;
             let hex = to_hex(c(cr), c(cg), c(cb));
-            let _ = store.borrow_mut().set(&key, &hex);
-            r();
+            if key == PF_KEY {
+                pf_set(&a, &hex);
+            } else {
+                let _ = store.borrow_mut().set(&key, &hex);
+                r();
+            }
             let (h, s, v) = rgb_to_hsv(c(cr), c(cg), c(cb));
             show(&a, &store.borrow(), &key, h, s, v);
         });
@@ -150,6 +170,9 @@ pub fn wire(app: &AppWindow, store: Rc<RefCell<Store>>, r: Rc<dyn Fn()>) {
         cp.on_toggle_rgb(move || {
             let Some(a) = w.upgrade() else { return };
             let key = a.global::<Cp>().get_key().to_string();
+            if key == PF_KEY {
+                return; // a profile colour doesn't cycle
+            }
             let mut keys = rgb_keys(&store.borrow());
             let on = if let Some(p) = keys.iter().position(|k| *k == key) {
                 keys.remove(p);

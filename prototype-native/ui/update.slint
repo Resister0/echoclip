@@ -1,6 +1,7 @@
 // Echo's sidebar update card (#updcard): "Update ready" before an update, "Updated to Echo X" (What's new) once after
 // it. Look-only in the prototype: the notes come from Echo's CHANGELOG.md (the real port asks echoclip.link like Echo).
 import { T, Btn } from "theme.slint";
+import { Tr } from "i18n.slint"; // app languages (src/i18n.rs)
 
 export struct UpdOld {
     v: string,
@@ -17,7 +18,7 @@ export global Upd {
     in-out property <[UpdOld]> older;        // shown after the link is clicked
     in-out property <string> all;            // the link after the older list
     in-out property <bool> older-on;
-    in-out property <bool> busy;             // gaps-settings: "Updating…" - the button does nothing until it fails
+    in-out property <bool> busy;             // "Updating…" - the button does nothing until it fails
     callback clicked();
     callback all-clicked();
 }
@@ -92,13 +93,13 @@ export component UpdCard inherits Rectangle {
                         wrap: word-wrap;
                     }
                     UpdLink {
-                        text: Upd.all;
+                        text: Tr.t(Upd.all);
                         clicked => { Upd.all-clicked(); }
                     }
                 }
             }
         }
-        // gaps-settings: Echo's button:disabled while "Updating…"
+        // Echo's button:disabled while "Updating…"
         Rectangle {
             height: 32px;
             opacity: Upd.busy ? 0.55 : 1;

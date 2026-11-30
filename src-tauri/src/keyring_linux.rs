@@ -100,7 +100,7 @@ impl Ks {
 }
 
 /// The Flatpak keeps its own items: it has its own settings + cloud config, and sharing "echo" let it overwrite
-/// the normal Echo's cloud password (chat 27: "Couldn't decrypt configuration" in the AppImage after the Flatpak
+/// the normal Echo's cloud password ("Couldn't decrypt configuration" in the AppImage after the Flatpak
 /// had signed in to the cloud).
 fn app_attr() -> &'static str {
     if crate::linuxutil::in_flatpak() { "echo-flatpak" } else { "echo" }

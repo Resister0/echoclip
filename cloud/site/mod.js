@@ -1,9 +1,9 @@
-// echoclip.link/mod (chat 29): moderators sign in with their Echo Cloud email (6-digit code) and handle reports.
+// echoclip.link/mod: moderators sign in with their Echo Cloud email (6-digit code) and handle reports.
 // Only accounts the developer added in /admin get a code. Session token lives in this tab only (sessionStorage).
 const $ = (s) => document.querySelector(s);
 const esc = (t) => String(t ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 const ago = (t) => { if (!t) return "-"; const d = Date.now() / 1000 - t; return d < 3600 ? Math.max(1, Math.round(d / 60)) + " min ago" : d < 86400 ? Math.round(d / 3600) + " h ago" : Math.round(d / 86400) + " days ago"; };
-// signed in on /admin? that session works here too (chat 30)
+// signed in on /admin? that session works here too
 let token = ""; try { token = sessionStorage.getItem("echo_mod_token") || localStorage.getItem("echo_admin_token") || ""; } catch { }
 let email = "";
 

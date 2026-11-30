@@ -1,4 +1,4 @@
-//! r2-perf (10 Nov 2026): the PC behind the performance numbers (perf.rs). The developer wants to see Echo's CPU / memory
+//! 10 Nov 2026: the PC behind the performance numbers (perf.rs). I want to see Echo's CPU / memory
 //! next to the hardware it ran on. Model names and recording settings only - nothing about the person, no ID.
 //! Hardware (CPU, RAM, GPU, OS) is read once and cached; the recording settings (resolution, fps, encoder) are read
 //! at each report, they change with Settings > Video. perf::query() appends `q()` to the update check.
@@ -53,6 +53,15 @@ fn q_with(rec: Option<(&Settings, &str)>) -> String {
     }
     // 21 Nov 2026: how the player decoded the last clip it opened (main.rs)
     add("pdec", &PLAYER_DECODE.lock().map(|d| d.clone()).unwrap_or_default());
+    // 28 Nov 2026: why the graphics card's encoders failed at the recorder's start (recorder.rs ENC_FAILS: ffmpeg's error
+    // lines, no paths) - the PCs that end on the software encoder / a CPU copy, so the next fix can be found without a log
+    if rec.is_some_and(|(_, mode)| !mode.is_empty()) {
+        let f = echo_core::recorder::ENC_FAILS.lock().map(|f| f.clone()).unwrap_or_default();
+        if !f.trim().is_empty() {
+            out.push_str("&encf=");
+            out.push_str(&enc(&f.trim().chars().take(600).collect::<String>()));
+        }
+    }
     out
 }
 

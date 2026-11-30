@@ -1,4 +1,4 @@
-//! cloud-games (12 Nov 2026): a game with clips in Echo Cloud shows under Folders on every PC signed in to that
+//! 12 Nov 2026: a game with clips in Echo Cloud shows under Folders on every PC signed in to that
 //! account, with its icon - also on a PC that never ran the game. The folder itself already comes with the cloud
 //! listing (clips are stored as Echo/<folder>/<clip>.mp4, so a cloud-only clip makes its folder, and the folder goes
 //! when its last cloud clip does). What a 2nd PC was missing is the icon: it only lived in this PC's

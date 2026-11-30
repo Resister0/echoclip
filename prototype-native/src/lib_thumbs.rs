@@ -37,7 +37,7 @@ fn start() -> Sender<(usize, PathBuf, PathBuf)> {
     let (tx, rx) = std::sync::mpsc::channel::<(usize, PathBuf, PathBuf)>();
     std::thread::spawn(move || {
         let Some(ff) = crate::sheets::ffmpeg() else { return };
-        // QA 11 Nov 2026: newest request first. First-come order made the cards on screen wait behind every card a
+        // 11 Nov 2026: newest request first. First-come order made the cards on screen wait behind every card a
         // fast scroll passed (1000 clips: still blank after a minute); the skipped ones come next, nothing is dropped.
         let mut stack: Vec<(usize, PathBuf, PathBuf)> = Vec::new();
         loop {

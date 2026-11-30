@@ -1,4 +1,4 @@
-//! Header + Home gap fixes (10 Nov 2026, NATIVE_GAPS rows 3, 11, 23, 28, 50; the UI is in app.slint / home.slint /
+//! Header + Home fixes (10 Nov 2026; the UI is in app.slint / home.slint /
 //! otd.slint):
 //! - KDE's shortcut portal (Linux): the header chips + Settings show the keys KDE really uses (Echo's loadKdeKeys)
 //! - clip milestones + the "On this day" bar above the library (Echo's charm())
@@ -61,6 +61,7 @@ pub fn kde_blocks(a: &AppWindow, st: &crate::settings::Store, id: &str) -> bool 
         "long" => st.s("session_key"),
         "mute" => st.s("mic_mute_key"),
         "show" => st.s("show_key"),
+        "privacy" => st.s("privacy_key"),
         _ => id
             .strip_prefix("hk:")
             .and_then(|n| n.parse::<usize>().ok())
@@ -248,7 +249,7 @@ pub fn record_click(a: &AppWindow) {
     if BUSY.swap(true, Ordering::Relaxed) {
         return;
     }
-    a.set_rec_busy(true); // L15: Echo's #longbtn.disabled while it works
+    a.set_rec_busy(true); // Echo's #longbtn.disabled while it works
     let stopping = crate::rec_core::rec().is_some_and(|r| r.session_secs().is_some());
     if stopping {
         QUIET_SAVED.store(true, Ordering::Relaxed);

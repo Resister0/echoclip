@@ -1,10 +1,11 @@
 // Settings page, styled from Echo's ui/index.html (#page-settings: .snav, .sbody, .sec, .box, .row, .switch, .seg,
 // .qhero, .preset, .hk, .themegrid). Rust (settings.rs) builds the rows; this file only draws them.
-import { T, Ic, Icon, TipArea, Btn, IconBtn, MenuRow } from "theme.slint";
-import { Focus } from "focus.slint"; // port leftovers L2
-import { ProfilePanel } from "lib_profile.slint"; // Chat B (night)
-import { Login } from "cloud.slint"; // r2-texts L42: the inline cloud login row
+import { T, Ic, Icon, TipArea, Btn, IconBtn, MenuRow, Kbd, ProgLine } from "theme.slint";
+import { Focus } from "focus.slint";
+import { ProfilePanel } from "lib_profile.slint";
+import { Login } from "cloud.slint"; // the inline cloud login row
 import { FxLayer } from "lib_fx.slint"; // 11 Nov 2026: the background effect behind the page content
+import { Tr } from "i18n.slint"; // app languages (src/i18n.rs)
 
 export struct SOpt {
     value: string,
@@ -53,7 +54,7 @@ export struct SRow {
     why: string,
     listen: bool,   // hotkey button waiting for keys
     col: bool,
-    icon: image,    // gaps-settings: a game's icon (Settings > Games)
+    icon: image,    // a game's icon (Settings > Games)
 }
 
 export struct SBox {
@@ -106,7 +107,7 @@ export global S {
     callback cancel-listen();
 }
 
-// Chat B: Echo's colour picker for custom themes (saturation/value square, hue bar, R G B) + RGB mode: double-click
+// Echo's colour picker for custom themes (saturation/value square, hue bar, R G B) + RGB mode: double-click
 // the round preview = the colour cycles through the rainbow (asked: "like Vape v4"). Rust: src/lib_color.rs.
 export global Cp {
     in-out property <bool> open;
@@ -130,67 +131,80 @@ export global Cp {
 }
 
 // .switch: 42 x 24
+// a switch with the buttons' squarer corners; off = a faint track + a gray knob, on = the accent (theme colours only)
 component SSwitch inherits Rectangle {
     in property <bool> on;
     in property <bool> dim;
     callback toggled(bool);
-    width: 42px;
-    height: 24px;
-    border-radius: 12px;
-    background: on ? T.accent : #3a3a3a;
+    width: 40px;
+    height: 22px;
+    border-radius: 7px;
+    background: on ? T.accent : swa.has-hover ? T.text.with-alpha(0.14) : T.text.with-alpha(0.10);
     opacity: dim ? 0.45 : 1;
     animate background { duration: 150ms; enabled: !T.rgb-live; }
     Rectangle {
         x: root.on ? 21px : 3px;
         y: 3px;
-        width: 18px;
-        height: 18px;
-        border-radius: 9px;
-        background: root.on ? T.on-accent : white;
+        width: 16px;
+        height: 16px;
+        border-radius: 5px;
+        background: root.on ? T.on-accent : T.muted;
         animate x { duration: 150ms; easing: ease-out; }
     }
-    TouchArea {
+    swa := TouchArea {
         mouse-cursor: pointer;
         clicked => { root.toggled(!root.on); }
     }
 }
 
-// input[type=range]: 200 px, accent fill; saves when let go (dragging keeps its own value)
+// input[type=range]: the slanted ticks of the progress line, filled with the accent up to the value, and a ring knob
+// leaning like the ticks (a soft halo under the mouse); saves when let go (dragging keeps its own value)
 component SSlider inherits Rectangle {
     in property <float> value;
     in property <float> lo;
     in property <float> hi: 1;
     in property <float> step: 0.05;
-    in property <length> track: 200px; // D natural (11 Nov 2026): grows up to 420 px on a wide page
+    in property <length> track: 200px; // grows up to 420 px on a wide page
     out property <float> v: value;
     callback commit(float);
     changed value => { self.v = self.value; }
     width: root.track;
     height: 24px;
     property <float> frac: root.hi > root.lo ? clamp((root.v - root.lo) / (root.hi - root.lo), 0, 1) : 0;
-    Rectangle {
-        y: 10px;
-        height: 4px;
-        border-radius: 2px;
-        background: T.hover;
-    }
-    Rectangle {
+    property <length> kx: 8px + (root.width - 16px) * root.frac;
+    ProgLine {
         x: 0;
-        y: 10px;
-        width: 8px + (root.width - 16px) * root.frac;
-        height: 4px;
-        border-radius: 2px;
-        background: T.accent;
+        y: 8px;
+        width: root.width;
+        pct: root.frac * 100;
+        knob: root.kx;
     }
-    Rectangle {
-        x: (root.width - 16px) * root.frac;
-        y: 4px;
-        width: 16px;
-        height: 16px;
-        border-radius: 8px;
-        background: white;
-        drop-shadow-blur: 4px;
-        drop-shadow-color: #00000080;
+    // the knob: a parallelogram ring, 17 x 22 (its slant = the ticks')
+    if ta.has-hover || ta.pressed: Path {
+        x: root.kx - 8.5px;
+        y: 1px;
+        width: 17px;
+        height: 22px;
+        viewbox-width: 17;
+        viewbox-height: 22;
+        commands: "M6.9 1.25 L15.4 1.25 L9.75 19.75 L1.25 19.75 Z";
+        stroke: T.accent.with-alpha(0.22);
+        stroke-width: 9px;
+        stroke-line-join: round;
+        fill: transparent;
+    }
+    Path {
+        x: root.kx - 8.5px;
+        y: 1px;
+        width: 17px;
+        height: 22px;
+        viewbox-width: 17;
+        viewbox-height: 22;
+        commands: "M6.9 1.25 L15.4 1.25 L9.75 19.75 L1.25 19.75 Z";
+        fill: T.panel;
+        stroke: T.accent;
+        stroke-width: 2.5px;
+        stroke-line-join: round;
     }
     ta := TouchArea {
         mouse-cursor: pointer;
@@ -275,7 +289,7 @@ component SSelect inherits Rectangle {
 // the open dropdown list: below the select (above it when there's no room), a click outside closes it and is
 // swallowed, Esc closes it
 export component SDropLayer inherits Rectangle {
-    // L2: the list's FocusScope is destroyed when it closes - hand the keys back (Settings; the setup wizard keeps none)
+    // the list's FocusScope is destroyed when it closes - hand the keys back (Settings; the setup wizard keeps none)
     property <bool> is-open: SDrop.open;
     changed is-open => {
         if (!self.is-open) {
@@ -298,11 +312,11 @@ export component SDropLayer inherits Rectangle {
         }
         list := Rectangle {
             property <length> below: SDrop.by + SDrop.bh + 4px;
-            // r2-layout (L38): Echo's <select> list scrolls - below if it fits, else the side with more room, capped
+            // Echo's <select> list scrolls - below if it fits, else the side with more room, capped
             property <length> room-below: root.height - 8px - below;
             property <length> room-above: SDrop.by - 12px;
             property <bool> down: sel.preferred-height <= room-below || room-below >= room-above;
-            // r2-layout (L26): as wide as the longest option (up to 460 px), never narrower than the select
+            // as wide as the longest option (up to 460 px), never narrower than the select
             width: max(SDrop.bw, 200px, min(sel.preferred-width, 460px));
             height: max(48px, min(sel.preferred-height, down ? room-below : room-above));
             x: max(8px, min(SDrop.bx, root.width - self.width - 8px));
@@ -369,41 +383,54 @@ component SSeg inherits Rectangle {
     }
 }
 
-// .hk: the keys of a hotkey (or "Press keys…" / "Off - click to set")
+// A set key is just its key caps, no key is a quiet "+ Set key"; both get a faint box under the mouse, so they read as
+// buttons without five boxes in a column. Listening = a violet edge + "Press keys…". Same side room for both, so the
+// right edges line up.
 component HkBtn inherits Rectangle {
     in property <[string]> keys;
     in property <bool> listen;
-    in property <string> off-text: "Off - click to set"; // gaps (10 Nov): KDE has no key = "No key in KDE"
+    in property <string> off-text: "Set key"; // 10 Nov: KDE has no key = "No key in KDE"
     callback clicked;
-    width: max(150px, hl.preferred-width + 24px);
-    height: 40px;
-    border-radius: 9px;
-    border-width: 1px;
-    border-color: root.listen ? T.accent : ta.has-hover ? T.hover : T.line;
-    background: T.bg;
+    property <bool> empty: !root.listen && root.keys.length == 0;
+    width: hl.preferred-width + 16px;
+    height: 36px;
+    border-radius: 8px;
+    border-width: root.listen || ta.has-hover ? 1px : 0;
+    border-color: root.listen ? T.accent : T.hover;
+    background: root.listen ? T.accent.with-alpha(0.06) : ta.has-hover ? T.text.with-alpha(0.04) : transparent;
     ta := TouchArea {
         mouse-cursor: pointer;
         clicked => { root.clicked(); }
     }
     hl := HorizontalLayout {
         alignment: center;
-        spacing: 5px;
+        spacing: 6px;
         if root.listen: Text {
-            text: "Press keys…";
+            text: Tr.t("Press keys…");
             font-size: 13px;
-            color: T.accent2;
+            color: T.accent-text;
             vertical-alignment: center;
         }
-        if !root.listen && root.keys.length == 0: Text {
-            text: root.off-text;
-            font-size: 13px;
-            color: T.dim;
+        if root.empty && root.off-text == "Set key": Path {
+            y: (parent.height - 12px) / 2;
+            width: 12px;
+            height: 12px;
+            viewbox-width: 24;
+            viewbox-height: 24;
+            commands: "M12 5v14M5 12h14";
+            stroke: ta.has-hover ? T.accent-text : T.muted;
+            stroke-width: 2.2px;
+        }
+        if root.empty: Text {
+            text: Tr.t(root.off-text);
+            font-size: 12.5px;
+            color: ta.has-hover ? T.accent-text : T.muted;
             vertical-alignment: center;
         }
         if !root.listen: HorizontalLayout {
-            spacing: 5px;
+            spacing: 4px;
             for k in root.keys: Rectangle {
-                y: 6px;
+                y: 4px;
                 height: 28px;
                 width: max(30px, kt.preferred-width + 20px);
                 border-radius: 7px;
@@ -503,9 +530,13 @@ component SCheck inherits Rectangle {
 }
 
 // one .row
-export component RowView inherits Rectangle {
+// 29 Nov 2026: a TouchArea so the row knows the mouse is over it (also over its controls); `flat` = the
+// Settings page's boxless rows: side padding, a faint fill + short violet line on mouse-over, × only on mouse-over
+export component RowView inherits TouchArea {
     in property <SRow> r;
     in property <bool> last;
+    in property <bool> flat;
+    property <bool> hov: root.flat && root.has-hover && root.plain && !root.r.dep;
     // D natural (11 Nov 2026): page column >= 1000 px -> controls sit right of their label, texts stop at 640 px
     in property <bool> wide;
     in property <length> tw: 200px;
@@ -514,7 +545,20 @@ export component RowView inherits Rectangle {
     property <float> ts: 1.2;
     property <bool> plain: r.kind != "ecplans" && r.kind != "seg" && r.kind != "presets" && r.kind != "themes" && r.kind != "usage" && r.kind != "game" && r.kind != "path" && r.kind != "info";
     property <[color]> pal: [T.accent, #3ddc97, #4fb8f0, #f0a93a, #e0609e, #8a96a8, #f07a1a, #6a6ff0];
+    if root.hov: Rectangle {
+        background: T.text.with-alpha(0.03);
+    }
+    if root.hov: Rectangle {
+        x: 0;
+        y: 10px;
+        width: 2px;
+        height: parent.height - 20px;
+        border-radius: 1px;
+        background: T.accent;
+    }
     lay := VerticalLayout {
+        padding-left: root.flat ? 12px : 0;
+        padding-right: root.flat ? 12px : 0;
         padding-top: root.r.kind == "presets" || root.r.kind == "themes" || root.r.kind == "usage" ? 12px : 14px;
         padding-bottom: root.r.kind == "presets" || root.r.kind == "themes" || root.r.kind == "usage" ? 12px : 14px;
         opacity: root.r.dep ? 0.45 : 1;
@@ -536,7 +580,7 @@ export component RowView inherits Rectangle {
                     text: root.r.label;
                     font-size: 14px;
                     font-weight: 600 + T.fw;
-                    // gaps-settings: key "red" = Echo's red title (cloud logins locked)
+                    // key "red" = Echo's red title (cloud logins locked)
                     color: root.r.key == "red" ? #f87171 : T.text;
                     wrap: word-wrap;
                 }
@@ -589,9 +633,11 @@ export component RowView inherits Rectangle {
                 }
                 Text {
                     width: 70px;
-                    text: root.r.max <= 2.01 ? round(sl.v * 100) + "%" : round(sl.v) + " Mbps";
-                    font-size: 13px;
-                    color: T.muted;
+                    text: Tr.t(root.r.max <= 2.01 ? round(sl.v * 100) + "%" : round(sl.v) + " Mbps");
+                    font-family: "Cascadia Mono";
+                    font-size: 12.5px;
+                    color: T.accent-text;
+                    horizontal-alignment: right;
                     vertical-alignment: center;
                 }
                 if root.r.key2 != "": SSwitch {
@@ -618,9 +664,9 @@ export component RowView inherits Rectangle {
             }
             if root.r.kind == "selectchk": SCheck {
                 y: (parent.height - self.height) / 2;
-                text: "Still";
+                text: Tr.t("Still");
                 on: root.r.on2;
-                tip: "Draw one still picture, no animation";
+                tip: Tr.t("Draw one still picture, no animation");
                 toggled(v) => { S.set(root.r.key2, v ? "true" : "false"); }
             }
             if root.r.kind == "select" && root.r.key2 != "": SSwitch {
@@ -631,7 +677,7 @@ export component RowView inherits Rectangle {
             if root.r.kind == "hotkey": HkBtn {
                 y: (parent.height - self.height) / 2;
                 keys: root.r.keys;
-                off-text: root.r.btn != "" ? root.r.btn : "Off - click to set"; // gaps (10 Nov): "No key in KDE"
+                off-text: root.r.btn != "" ? root.r.btn : "Set key"; // 10 Nov: no key set in KDE
                 listen: root.r.listen;
                 clicked => { S.listen(root.r.key); }
             }
@@ -645,9 +691,10 @@ export component RowView inherits Rectangle {
             }
             if root.r.kind == "hotkey": IconBtn {
                 y: (parent.height - self.height) / 2;
+                opacity: root.flat && !root.has-hover ? 0 : 1;
                 icon: Ic.x;
                 danger: true;
-                tip: root.r.opts.length > 0 ? "Remove" : "Turn off";
+                tip: Tr.t(root.r.opts.length > 0 ? "Remove" : "Turn off");
                 clicked => { S.act(root.r.act); }
             }
             if root.r.kind == "numbers": HorizontalLayout {
@@ -663,7 +710,7 @@ export component RowView inherits Rectangle {
                 for o[i] in root.r.opts: VerticalLayout {
                     spacing: 3px;
                     Text {
-                        text: i == 0 ? "Accent" : i == 1 ? "Background" : "Highlight";
+                        text: Tr.t(i == 0 ? "Accent" : i == 1 ? "Background" : "Highlight");
                         font-size: 11.5px;
                         color: T.dim;
                     }
@@ -703,9 +750,23 @@ export component RowView inherits Rectangle {
                     }
                 }
             }
-            // r2-layout (L32): Echo's button groups wrap (flex-wrap, right-aligned) instead of squeezing the label to
+            // Echo's button groups wrap (flex-wrap, right-aligned) instead of squeezing the label to
             // one word per line or running past the box (Echo Cloud: 4 buttons, "Add a cloud": 5)
-            if root.r.kind == "buttons" || root.r.kind == "ecacct": FlexboxLayout {
+            // the Echo Cloud account: one even row (wrapping made two uneven lines with a small Delete under them)
+            if root.r.kind == "ecacct": HorizontalLayout {
+                spacing: 6px;
+                alignment: end;
+                for o[i] in root.r.opts: Btn {
+                    y: (parent.height - self.height) / 2;
+                    height: 34px;
+                    text: o.label;
+                    primary: i == 0;
+                    flat: true;
+                    danger: o.value == "ecdelete";
+                    clicked => { S.act(o.value); }
+                }
+            }
+            if root.r.kind == "buttons": FlexboxLayout {
                 flex-wrap: wrap;
                 alignment: end;
                 cross-axis-alignment: center;
@@ -719,7 +780,7 @@ export component RowView inherits Rectangle {
                     primary: i == 0 && root.r.key != "sounds";
                     clicked => {
                         S.act(o.value);
-                        // r2-texts L42: Echo's ownMenu - a small menu under "Own server…" (the shared list; the pick
+                        // Echo's ownMenu - a small menu under "Own server…" (the shared list; the pick
                         // comes back as S.set("cloudown", kind) -> cloud.rs own_pick)
                         if (o.value == "cloud:own") {
                             SDrop.opts = [
@@ -748,7 +809,7 @@ export component RowView inherits Rectangle {
                     spacing: 6px;
                     alignment: end;
                     Text {
-                        text: o.label + ": " + (o.sub == "" ? "built-in" : o.sub);
+                        text: Tr.t(o.label + ": " + (o.sub == "" ? "built-in" : o.sub));
                         font-size: 12.5px;
                         color: T.muted;
                         vertical-alignment: center;
@@ -757,12 +818,12 @@ export component RowView inherits Rectangle {
                     }
                     Btn {
                         small: true;
-                        text: o.sub == "" ? "Choose .wav" : "Change";
+                        text: Tr.t(o.sub == "" ? "Choose .wav" : "Change");
                         clicked => { S.act("soundpick:" + o.value); }
                     }
                     if o.sub != "": Btn {
                         small: true;
-                        text: "Reset";
+                        text: Tr.t("Reset");
                         clicked => { S.act("soundreset:" + o.value); }
                     }
                 }
@@ -786,7 +847,7 @@ export component RowView inherits Rectangle {
             }
         }
         }
-        // r2-texts L42: Echo's #megarow - the login fields + Connect under the title / help (was one dialog per field)
+        // Echo's #megarow - the login fields + Connect under the title / help (was one dialog per field)
         if root.r.kind == "login": HorizontalLayout {
             padding-top: 10px;
             spacing: 6px;
@@ -837,12 +898,12 @@ export component RowView inherits Rectangle {
                 }
             }
             Btn {
-                text: "Connect";
+                text: Tr.t("Connect");
                 primary: true;
                 clicked => { Login.go(); }
             }
         }
-        // gaps-settings: self-test results under the row - Echo's #stres lines (✓/✗, name, detail; "…" while it
+        // self-test results under the row - Echo's #stres lines (✓/✗, name, detail; "…" while it
         // runs) or the setup's #sutest (one coloured line each: value okline / badline)
         if root.r.kind == "button" && root.r.opts.length > 0: Rectangle {
         height: testl.preferred-height; // see the plain row
@@ -872,7 +933,7 @@ export component RowView inherits Rectangle {
                         spacing: 10px;
                         Text {
                             width: 18px;
-                            text: o.value == "ok" ? "✓" : o.value == "bad" ? "×" : o.value == "wait" ? "…" : "";
+                            text: Tr.t(o.value == "ok" ? "✓" : o.value == "bad" ? "×" : o.value == "wait" ? "…" : "");
                             font-size: 13px;
                             font-weight: 700 + T.fw;
                             color: o.value == "ok" ? #3ddc97 : o.value == "bad" ? #ff5c7a : T.muted;
@@ -1003,7 +1064,7 @@ export component RowView inherits Rectangle {
                     border-radius: 8px;
                     background: T.accent.with-alpha(0.12);
                     Text {
-                        text: "Custom";
+                        text: Tr.t("Custom");
                         font-size: 12px;
                         color: T.accent2;
                     }
@@ -1130,7 +1191,7 @@ export component RowView inherits Rectangle {
                 border-radius: 7px;
                 background: T.panel2;
                 clip: true;
-                // gaps-settings: Echo's game icon (g.icon), else the first letter
+                // Echo's game icon (g.icon), else the first letter
                 if root.r.icon.width == 0: Text {
                     text: root.r.value;
                     font-size: 12px;
@@ -1155,31 +1216,31 @@ export component RowView inherits Rectangle {
             }
             SCheck {
                 y: (parent.height - self.height) / 2;
-                text: "Record";
-                tip: "Off = Echo pauses recording while this game runs";
+                text: Tr.t("Record");
+                tip: Tr.t("Off = Echo pauses recording while this game runs");
                 on: root.r.on;
                 toggled(v) => { S.set("game_record:" + root.r.key, v ? "true" : "false"); }
             }
             SCheck {
                 y: (parent.height - self.height) / 2;
-                text: "Own folder";
-                tip: "Off = its clips go in the main folder";
+                text: Tr.t("Own folder");
+                tip: Tr.t("Off = its clips go in the main folder");
                 on: root.r.on2;
                 toggled(v) => { S.set("game_folder:" + root.r.key, v ? "true" : "false"); }
             }
-            // gaps-settings: Echo's [Move to FiveM] (GTA V row with clips filed as GTA V)
+            // Echo's [Move to FiveM] (GTA V row with clips filed as GTA V)
             if root.r.btn != "": Btn {
                 y: (parent.height - self.height) / 2;
                 small: true;
                 text: root.r.btn;
-                tip: "Were these FiveM clips? Move them into the FiveM folder";
+                tip: Tr.t("Were these FiveM clips? Move them into the FiveM folder");
                 clicked => { S.act(root.r.act2); }
             }
             Btn {
                 y: (parent.height - self.height) / 2;
                 small: true;
-                text: "Remove";
-                tip: "Not a game? Remove it";
+                text: Tr.t("Remove");
+                tip: Tr.t("Not a game? Remove it");
                 clicked => { S.act(root.r.act); }
             }
         }
@@ -1224,7 +1285,7 @@ export component RowView inherits Rectangle {
         // plain text (notes inside a box)
         // Echo's #ecplans: grid of cards (auto-fit, min 170 px, gap 10, margin-top 12), "Loading plans…" first
         if root.r.kind == "ecplans" && EcPlans.state == "loading": Text {
-            text: "Loading plans…";
+            text: Tr.t("Loading plans…");
             font-size: 12.5px;
             color: T.muted;
         }
@@ -1248,25 +1309,25 @@ export component RowView inherits Rectangle {
                             color: T.text;
                         }
                         Text {
-                            text: p.current ? "Your plan" : "for your clips + share links";
+                            text: Tr.t(p.current ? "Your plan" : "for your clips + share links");
                             font-size: 12.5px;
                             color: p.current ? T.accent2 : T.muted;
                         }
                     }
                     // the plan you have: managed on Polar (cancel, card, invoices)
                     if p.current: Btn {
-                        text: "Manage plan";
+                        text: Tr.t("Manage plan");
                         clicked => { S.act("ecmanage"); }
                     }
                     if p.mid != "" && !p.current: Btn {
                         primary: true;
-                        text: EcPlans.busy == p.mid ? "Opening…" : p.mtext;
+                        text: Tr.t(EcPlans.busy == p.mid ? "Opening…" : p.mtext);
                         clicked => { EcPlans.buy(p.mid); }
                     }
                     // Echo's .save: purple "-17%" right after the year price, centered together (was pinned to the
                     // right edge on top of the price -> cut off on narrow cards)
                     if p.yid != "" && !p.current: Btn {
-                        text: EcPlans.busy == p.yid ? "Opening…" : p.ytext;
+                        text: Tr.t(EcPlans.busy == p.yid ? "Opening…" : p.ytext);
                         badge: EcPlans.busy == p.yid ? "" : p.save;
                         clicked => { EcPlans.buy(p.yid); }
                     }
@@ -1300,46 +1361,85 @@ export component RowView inherits Rectangle {
             hover: dta.has-hover;
         }
     }
-    if !root.last: Rectangle {
+    if !root.last || root.flat: Rectangle {
         y: parent.height - 1px;
         height: 1px;
-        background: #ffffff0d;
+        background: root.flat ? T.line.mix(T.bg, 0.6) : #ffffff0d;   // softer than a box edge: rows only need a hint
     }
 }
 
+// 29 Nov 2026: no box - the open page is a purple fade from a thin line
+// on the left, over the group's band; hover a faint fill. Echo's own icons, one part softly filled (`fill-icon`).
 component SNavBtn inherits Rectangle {
     in property <string> label;
     in property <string> icon;
+    in property <string> fill-icon;
     in property <bool> on;
     in property <bool> faded;
     callback clicked;
-    height: 34px;
-    border-radius: 8px;
-    background: on ? T.accent.with-alpha(0.12) : ta.has-hover ? T.panel : transparent;
+    height: 32px;
+    border-top-right-radius: 8px;
+    border-bottom-right-radius: 8px;
+    background: on ? @linear-gradient(90deg, T.accent.with-alpha(0.25) 0%, T.accent.with-alpha(0.03) 100%) : transparent;
     opacity: faded ? 0.45 : 1;
+    // 30 Nov 2026: the mouse-over glow comes in fast and fades out slowly, so moving up and down the list leaves a
+    // soft trail behind the mouse
+    property <bool> glow: !root.on && ta.has-hover;
+    // the icon and the word fade back the same way
+    property <color> ink: root.on ? T.accent-text : root.glow ? T.text : T.dim;
+    animate ink { duration: root.glow || root.on ? 70ms : 520ms; easing: ease-out; }
+    property <color> word: root.on || root.glow ? T.text : T.muted;
+    animate word { duration: root.glow || root.on ? 70ms : 520ms; easing: ease-out; }
+    Rectangle {
+        border-top-right-radius: 8px;
+        border-bottom-right-radius: 8px;
+        background: @linear-gradient(90deg, T.text.with-alpha(0.09) 0%, T.text.with-alpha(0) 100%);
+        opacity: root.glow ? 1 : 0;
+        animate opacity { duration: root.glow ? 70ms : 520ms; easing: ease-out; }
+    }
+    if root.on: Rectangle {
+        x: 0;
+        width: 2px;
+        background: T.accent;
+    }
+    // a short gray line at the left edge, fading the same way; the open one keeps the violet line
     Rectangle {
         x: 0;
         y: 8px;
-        width: 3px;
+        width: 2px;
         height: parent.height - 16px;
-        border-radius: 2px;
-        background: T.accent;
-        opacity: root.on ? 1 : 0;
+        border-radius: 1px;
+        background: T.hover;
+        opacity: root.glow ? 1 : 0;
+        animate opacity { duration: root.glow ? 70ms : 520ms; easing: ease-out; }
     }
     HorizontalLayout {
         padding-left: 12px;
         spacing: 10px;
-        Icon {
-            y: (parent.height - self.height) / 2;
+        Rectangle {
+            y: (parent.height - 16px) / 2;
             width: 16px;
             height: 16px;
-            commands: root.icon;
-            stroke: root.on || ta.has-hover ? T.text : T.muted;
+            if root.fill-icon != "": Path {
+                width: 16px;
+                height: 16px;
+                viewbox-width: 24;
+                viewbox-height: 24;
+                commands: root.fill-icon;
+                fill: root.ink.with-alpha(root.on ? 0.5 : 0.35);
+                stroke-width: 0px;
+            }
+            Icon {
+                width: 16px;
+                height: 16px;
+                commands: root.icon;
+                stroke: root.ink;
+            }
         }
         Text {
             text: root.label;
-            font-size: 14px;
-            color: root.on || ta.has-hover ? T.text : T.muted;
+            font-size: 13.5px;
+            color: root.word;
             vertical-alignment: center;
         }
     }
@@ -1427,7 +1527,7 @@ component ColorPop inherits Rectangle {
         y: 188px;
         width: 46px;
         horizontal-alignment: center;
-        text: Cp.rgb ? "RGB on" : "2× = RGB";
+        text: Tr.t(Cp.rgb ? "RGB on" : "2× = RGB");
         font-size: 9.5px;
         color: #ddd;
     }
@@ -1503,17 +1603,194 @@ component ColorPop inherits Rectangle {
     }
 }
 
+// 30 Nov 2026: the Settings list (search, the Recording / Storage / App bands, the Discord line) sits in the window's
+// sidebar while Settings is open, in place of the clip list - the page gets the room its own column took
+export component SettingsNav inherits Rectangle {
+    // 29 Nov 2026: Echo's own menu icons - the outline + the part that's softly filled. Quality = a gauge (a gem
+    // was the other candidate).
+    function nav-icon(id: string, def: string) -> string {
+        id == "hotkeys" ? "M4.5 6h15A2.5 2.5 0 0 1 22 8.5v7a2.5 2.5 0 0 1-2.5 2.5h-15A2.5 2.5 0 0 1 2 15.5v-7A2.5 2.5 0 0 1 4.5 6z M2 14.5h20 M9 10.5h6"
+        : id == "quality" ? "M6 19.5A8.5 8.5 0 1 1 18 19.5 M12 13.5l3.5-3.5 M12 7.9V6.7 M7.15 10.7l-1.04-.6 M16.85 10.7l1.04-.6"
+        : id == "audio" ? "M3.5 9.5h3l4.5-4v13l-4.5-4h-3z M15 9.2a4 4 0 0 1 0 5.6 M17.8 6.5a7.8 7.8 0 0 1 0 11"
+        : id == "games" ? "M7.5 7h9a5.5 5.5 0 0 1 5.2 7.3l-.9 2.6a2.2 2.2 0 0 1-3.7.7L15 15.5H9l-2.1 2.1a2.2 2.2 0 0 1-3.7-.7l-.9-2.6A5.5 5.5 0 0 1 7.5 7z M8 9.8v3.4 M6.3 11.5h3.4 M15.5 11h.01 M17.5 12.5h.01"
+        : id == "storage" ? "M6 4h12 M4 7.5h16 M4 11h16v9H4z M10.5 13.5v4l3.5-2z"
+        : id == "cloud" ? "M7 19a5 5 0 0 1-.7-9.95A6 6 0 0 1 17.8 9 4.5 4.5 0 0 1 17.5 19z M12 16v-5 M9.8 13l2.2-2.2 2.2 2.2"
+        : id == "profile" ? "M4 5h16a1.5 1.5 0 0 1 1.5 1.5v11A1.5 1.5 0 0 1 20 19H4a1.5 1.5 0 0 1-1.5-1.5v-11A1.5 1.5 0 0 1 4 5z M9 12a2 2 0 1 0 0-4 2 2 0 0 0 0 4z M5.8 16c.6-1.6 1.8-2.3 3.2-2.3s2.6.7 3.2 2.3 M15 9.5h3.5 M15 13h2.5"
+        : id == "appearance" ? "M12 3a9 9 0 1 1 0 18 9 9 0 0 1 0-18z M12 3v18"
+        : id == "app" ? "M3.5 8h8.5 M17 8h3.5 M3.5 16h3.5 M12 16h8.5 M14.5 10.2a2.2 2.2 0 1 0 0-4.4 2.2 2.2 0 0 0 0 4.4z M9.5 18.2a2.2 2.2 0 1 0 0-4.4 2.2 2.2 0 0 0 0 4.4z"
+        : def
+    }
+    function nav-fill(id: string) -> string {
+        id == "hotkeys" ? "M4.5 6h15A2.5 2.5 0 0 1 22 8.5v6H2v-6A2.5 2.5 0 0 1 4.5 6z"
+        : id == "quality" ? "M12 15.1a1.6 1.6 0 1 0 0-3.2 1.6 1.6 0 0 0 0 3.2z M6 19.5A8.5 8.5 0 1 1 18 19.5z"
+        : id == "audio" ? "M3.5 9.5h3l4.5-4v13l-4.5-4h-3z"
+        : id == "games" ? "M7.5 7h9a5.5 5.5 0 0 1 5.2 7.3l-.9 2.6a2.2 2.2 0 0 1-3.7.7L15 15.5H9l-2.1 2.1a2.2 2.2 0 0 1-3.7-.7l-.9-2.6A5.5 5.5 0 0 1 7.5 7z"
+        : id == "storage" ? "M10.5 13.5v4l3.5-2z"
+        : id == "cloud" ? "M7 19a5 5 0 0 1-.7-9.95A6 6 0 0 1 17.8 9 4.5 4.5 0 0 1 17.5 19z"
+        : id == "profile" ? "M9 12a2 2 0 1 0 0-4 2 2 0 0 0 0 4z M5.8 16c.6-1.6 1.8-2.3 3.2-2.3s2.6.7 3.2 2.3z"
+        : id == "appearance" ? "M12 3a9 9 0 0 1 0 18z"
+        : id == "app" ? "M14.5 10.2a2.2 2.2 0 1 0 0-4.4 2.2 2.2 0 0 0 0 4.4z M9.5 18.2a2.2 2.2 0 1 0 0-4.4 2.2 2.2 0 0 0 0 4.4z"
+        : ""
+    }
+    callback leave(); // Esc in the search box: the keys go back to the page
+    public function focus-search() {
+        sq.focus();
+    }
+    // a click on an empty spot of the list leaves the search box (its outline goes) - Esc was the only way out
+    TouchArea {
+        clicked => { root.leave(); }
+    }
+    Rectangle {
+        VerticalLayout {
+            padding-top: 6px;
+            spacing: 2px;
+            // search: a magnifier, and the real Ctrl F keys (29 Nov 2026)
+            Rectangle {
+                height: 34px;
+                border-radius: 9px;
+                border-width: 1px;
+                border-color: sq.has-focus ? T.accent : T.line;
+                background: T.panel;
+                Icon {
+                    x: 10px;
+                    y: (parent.height - self.height) / 2;
+                    width: 15px;
+                    height: 15px;
+                    commands: "M11 18a7 7 0 1 0 0-14 7 7 0 0 0 0 14z M20 20l-3.5-3.5";
+                    stroke: T.dim;
+                }
+                if sq.text == "": Text {
+                    x: 33px;
+                    text: Tr.t("Search settings");
+                    font-size: 13px;
+                    color: T.dim;
+                    vertical-alignment: center;
+                }
+                if sq.text == "" && !sq.has-focus: HorizontalLayout {
+                    x: parent.width - self.preferred-width - 7px;
+                    width: self.preferred-width;
+                    spacing: 3px;
+                    Kbd { y: (parent.height - self.height) / 2; text: "Ctrl"; }
+                    Kbd { y: (parent.height - self.height) / 2; text: "F"; }
+                }
+                sq := TextInput {
+                    x: 33px;
+                    width: parent.width - 44px;
+                    text <=> S.query;
+                    font-size: 13px;
+                    color: T.text;
+                    vertical-alignment: center;
+                    single-line: true;
+                    edited => { S.search(self.text); }
+                    key-pressed(e) => {
+                        // Echo's Esc empties the box and leaves it (also when it's already empty)
+                        if (e.text == Key.Escape) {
+                            if (self.text != "") {
+                                self.text = "";
+                                S.search("");
+                            }
+                            root.leave();
+                            return accept;
+                        }
+                        reject
+                    }
+                }
+            }
+            // each group on a band that fades out to the right; 12 px between groups
+            for n[i] in S.nav: nv := VerticalLayout {
+                // never stretched: the spare height goes to the gap above the Discord line
+                vertical-stretch: 0;
+                property <bool> last: i + 1 >= S.nav.length || S.nav[i + 1].head != "";
+                if n.head != "": Rectangle { height: 12px; }
+                Rectangle {
+                    vertical-stretch: 0;
+                    // the band: solid colours (not see-through) reaching 1 px under the row above, so the rows
+                    // of a group join without a seam at fractional scales (seen at 1.25x, 29 Nov 2026)
+                    Rectangle {
+                        y: n.head != "" ? 0px : -1px;
+                        height: parent.height - self.y;
+                        border-top-left-radius: n.head != "" ? 8px : 0px;
+                        border-bottom-left-radius: nv.last ? 8px : 0px;
+                        background: @linear-gradient(90deg, T.text.mix(T.rail, 0.04) 0%, T.rail 95%);
+                    }
+                    VerticalLayout {
+                        vertical-stretch: 0;
+                        padding-top: n.head != "" ? 10px : 0px;
+                        padding-bottom: nv.last ? 4px : 0px;
+                        if n.head != "": HorizontalLayout {
+                            padding-left: 10px;
+                            padding-bottom: 6px;
+                            Text {
+                                text: Tr.t(n.head);
+                                font-size: 10.5px;
+                                font-weight: 700 + T.fw;
+                                letter-spacing: 1px;
+                                color: T.dim;
+                            }
+                        }
+                        SNavBtn {
+                            label: Tr.t(n.label);
+                            icon: root.nav-icon(n.id, n.icon);
+                            fill-icon: root.nav-fill(n.id);
+                            on: S.query == "" && S.sec == n.id;
+                            faded: S.query != "";
+                            clicked => { S.pick(n.id); }
+                        }
+                    }
+                }
+            }
+            Rectangle { vertical-stretch: 1; }
+            // Discord: one quiet line with its small logo (29 Nov 2026, was a purple card)
+            Rectangle { height: 1px; background: T.line; }
+            Rectangle {
+                height: 40px;
+                vertical-stretch: 0;
+                HorizontalLayout {
+                    padding-left: 8px;
+                    padding-right: 4px;
+                    spacing: 10px;
+                    Path {
+                        y: (parent.height - self.height) / 2 + 1px;
+                        width: 16px;
+                        height: 16px;
+                        viewbox-width: 24;
+                        viewbox-height: 24;
+                        fill: dca.has-hover ? #5865f2 : T.muted;
+                        commands: "M 20.317 4.3698 a 19.7913 19.7913 0 0 0 -4.8851 -1.5152 .0741 .0741 0 0 0 -.0785 .0371 c -.211 .3753 -.4447 .8648 -.6083 1.2495 -1.8447 -.2762 -3.68 -.2762 -5.4868 0 -.1636 -.3933 -.4058 -.8742 -.6177 -1.2495 a .077 .077 0 0 0 -.0785 -.037 19.7363 19.7363 0 0 0 -4.8852 1.515 .0699 .0699 0 0 0 -.0321 .0277 C .5334 9.0458 -.319 13.5799 .0992 18.0578 a .0824 .0824 0 0 0 .0312 .0561 c 2.0528 1.5076 4.0413 2.4228 5.9929 3.0294 a .0777 .0777 0 0 0 .0842 -.0276 c .4616 -.6304 .8731 -1.2952 1.226 -1.9942 a .076 .076 0 0 0 -.0416 -.1057 c -.6528 -.2476 -1.2743 -.5495 -1.8722 -.8923 a .077 .077 0 0 1 -.0076 -.1277 c .1258 -.0943 .2517 -.1923 .3718 -.2914 a .0743 .0743 0 0 1 .0776 -.0105 c 3.9278 1.7933 8.18 1.7933 12.0614 0 a .0739 .0739 0 0 1 .0785 .0095 c .1202 .099 .246 .1981 .3728 .2924 a .077 .077 0 0 1 -.0066 .1276 12.2986 12.2986 0 0 1 -1.873 .8914 .0766 .0766 0 0 0 -.0407 .1067 c .3604 .698 .7719 1.3628 1.225 1.9932 a .076 .076 0 0 0 .0842 .0286 c 1.961 -.6067 3.9495 -1.5219 6.0023 -3.0294 a .077 .077 0 0 0 .0313 -.0552 c .5004 -5.177 -.8382 -9.6739 -3.5485 -13.6604 a .061 .061 0 0 0 -.0312 -.0286 z M 8.02 15.3312 c -1.1825 0 -2.1569 -1.0857 -2.1569 -2.419 0 -1.3332 .9555 -2.4189 2.157 -2.4189 1.2108 0 2.1757 1.0952 2.1568 2.419 0 1.3332 -.9555 2.4189 -2.1569 2.4189 z m 7.9748 0 c -1.1825 0 -2.1569 -1.0857 -2.1569 -2.419 0 -1.3332 .9554 -2.4189 2.1569 -2.4189 1.2108 0 2.1757 1.0952 2.1568 2.419 0 1.3332 -.946 2.4189 -2.1568 2.4189 Z";
+                    }
+                    Text {
+                        text: Tr.t("Join the Discord");
+                        font-size: 13px;
+                        color: dca.has-hover ? T.text : T.muted;
+                        vertical-alignment: center;
+                        horizontal-stretch: 1;
+                        overflow: elide;
+                    }
+                    Icon {
+                        y: (parent.height - self.height) / 2;
+                        width: 13px;
+                        height: 13px;
+                        commands: "M7 17L17 7M8 7h9v9";
+                        stroke: dca.has-hover ? T.text : T.dim;
+                    }
+                }
+                dca := TouchArea {
+                    mouse-cursor: pointer;
+                    clicked => { S.act("discord"); }
+                }
+            }
+        }
+    }
+}
+
 export component SettingsPage inherits Rectangle {
     background: T.bg;
     // 11 Nov 2026: the background effect behind the Settings content (this page's own background would hide the
     // window's FxLayer, app.slint) - the same particles, shifted to window coordinates and cut to this page
-    // QA B11: not behind the 230 px sub-menu column (menu text + Discord card read as "Echo •rofile")
     Rectangle {
-        x: 230px;
-        width: root.width - 230px;
         clip: true;
         FxLayer {
-            x: -root.absolute-position.x - 230px;
+            x: -root.absolute-position.x;
             y: -root.absolute-position.y;
             width: root.width + root.absolute-position.x;
             height: root.height + root.absolute-position.y;
@@ -1535,16 +1812,14 @@ export component SettingsPage inherits Rectangle {
             keys.focus();
         }
     }
-    public function focus-search() {
-        sq.focus();
-    }
+    callback want-search(); // Ctrl F: the search box is in the sidebar (SettingsNav)
     public function focus-page() {
         keys.focus();
     }
     keys := FocusScope {
         key-pressed(e) => {
             if (e.modifiers.control && (e.text == "f" || e.text == "F")) {
-                sq.focus();
+                root.want-search();
                 return accept;
             }
             if (!S.listening) {
@@ -1558,139 +1833,6 @@ export component SettingsPage inherits Rectangle {
             accept
         }
         HorizontalLayout {
-            // ---------- .snav ----------
-            Rectangle {
-                width: 230px;
-                Rectangle {
-                    x: parent.width - 1px;
-                    width: 1px;
-                    background: T.line;
-                }
-                VerticalLayout {
-                    padding-top: 18px;
-                    padding-left: 12px;
-                    padding-right: 12px;
-                    padding-bottom: 16px;
-                    spacing: 2px;
-                    // search
-                    Rectangle {
-                        height: 34px;
-                        border-radius: 8px;
-                        border-width: 1px;
-                        border-color: sq.has-focus ? T.accent : T.line;
-                        background: T.panel2;
-                        if sq.text == "": Text {
-                            x: 11px;
-                            text: "Search settings…  (Ctrl+F)";
-                            font-size: 13px;
-                            color: T.muted.with-alpha(0.75);
-                            vertical-alignment: center;
-                        }
-                        sq := TextInput {
-                            x: 11px;
-                            width: parent.width - 22px;
-                            text <=> S.query;
-                            font-size: 13px;
-                            color: T.text;
-                            vertical-alignment: center;
-                            single-line: true;
-                            edited => { S.search(self.text); }
-                            key-pressed(e) => {
-                                // L46: Echo's Esc empties the box and leaves it (also when it's already empty)
-                                if (e.text == Key.Escape) {
-                                    if (self.text != "") {
-                                        self.text = "";
-                                        S.search("");
-                                    }
-                                    keys.focus();
-                                    return accept;
-                                }
-                                reject
-                            }
-                        }
-                    }
-                    Rectangle { height: 6px; }
-                    for n in S.nav: VerticalLayout {
-                        spacing: 2px;
-                        // Echo's h4: margin 10px 10px 6px - the 10 px inset lines the header up with the items
-                        if n.head != "": HorizontalLayout {
-                            padding-left: 10px;
-                            Text {
-                                text: n.head;
-                                font-size: 11px;
-                                font-weight: 700 + T.fw;
-                                letter-spacing: 0.9px;
-                                color: T.dim;
-                                height: 26px;
-                                vertical-alignment: bottom;
-                            }
-                        }
-                        if n.head != "": Rectangle { height: 4px; }
-                        SNavBtn {
-                            label: n.label;
-                            icon: n.icon;
-                            on: S.query == "" && S.sec == n.id;
-                            faded: S.query != "";
-                            clicked => { S.pick(n.id); }
-                        }
-                    }
-                    Rectangle { vertical-stretch: 1; }
-                    // .dccard: Discord invite
-                    Rectangle {
-                        height: 52px;
-                        border-radius: 10px;
-                        border-width: 1px;
-                        border-color: dca.has-hover ? T.accent.with-alpha(0.45) : T.line;
-                        background: T.accent.with-alpha(dca.has-hover ? 0.14 : 0.06);
-                        animate background, border-color { duration: 150ms; enabled: !T.rgb-live; }
-                        HorizontalLayout {
-                            padding-left: 12px;
-                            padding-right: 12px;
-                            spacing: 10px;
-                            Rectangle {
-                                y: (parent.height - self.height) / 2;
-                                width: 28px;
-                                height: 28px;
-                                border-radius: 8px;
-                                background: T.accent.with-alpha(0.16);
-                                Icon {
-                                    width: 16px;
-                                    height: 16px;
-                                    commands: "M8 9h.01M16 9h.01 M5 5h14a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2h-5l-4 3v-3H5a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2z";
-                                    stroke: T.accent2;
-                                }
-                            }
-                            VerticalLayout {
-                                alignment: center;
-                                horizontal-stretch: 1;
-                                Text {
-                                    text: "Join the Discord";
-                                    overflow: elide;
-                                    font-size: 12.5px;
-                                    font-weight: 600 + T.fw;
-                                    color: T.text;
-                                }
-                                Text {
-                                    text: "Help, ideas and new versions";
-                                    overflow: elide;
-                                    font-size: 11px;
-                                    color: T.dim;
-                                }
-                            }
-                            Text {
-                                text: "→";
-                                font-size: 14px;
-                                color: dca.has-hover ? T.accent2 : T.dim;
-                                vertical-alignment: center;
-                            }
-                        }
-                        dca := TouchArea {
-                            mouse-cursor: pointer;
-                            clicked => { S.act("discord"); }
-                        }
-                    }
-                }
-            }
             // ---------- .sbody ----------
             Rectangle {
             horizontal-stretch: 1;
@@ -1698,10 +1840,16 @@ export component SettingsPage inherits Rectangle {
                 width: parent.width;
                 height: parent.height;
                 content-height: body.preferred-height + 90px;
-                // D natural (the user, 11 Nov 2026): the column grows with the window (was 820 px), max 1400
+                // 11 Nov 2026: the column grows with the window (was 820 px), max 1400
                 property <length> w: min(1400px, self.width - 68px);
                 property <bool> wide: self.w >= 1000px;
                 property <length> tw: self.wide ? min(420px, 200px + (self.w - 1000px) * 0.55) : 200px;
+                // a click on an empty spot of the page leaves the search box
+                TouchArea {
+                    width: fl.width;
+                    height: max(fl.height, body.preferred-height + 90px);
+                    clicked => { keys.focus(); }
+                }
                 body := VerticalLayout {
                     x: (fl.width - fl.w) / 2;
                     y: 30px;
@@ -1709,7 +1857,7 @@ export component SettingsPage inherits Rectangle {
                     height: self.preferred-height;
                     spacing: 0;
                     Text {
-                        text: S.title;
+                        text: Tr.t(S.title);
                         font-size: 22px;
                         font-weight: 700 + T.fw;
                         color: T.text;
@@ -1717,7 +1865,7 @@ export component SettingsPage inherits Rectangle {
                     }
                     Rectangle { height: 4px; }
                     Text {
-                        text: S.intro;
+                        text: Tr.t(S.intro);
                         font-size: 14px;
                         color: T.muted;
                         wrap: word-wrap;
@@ -1739,7 +1887,7 @@ export component SettingsPage inherits Rectangle {
                                 horizontal-stretch: 1;
                                 spacing: 4px;
                                 Text {
-                                    text: S.qbig;
+                                    text: Tr.t(S.qbig);
                                     font-size: 26px;
                                     font-weight: 700 + T.fw;
                                     color: T.text;
@@ -1754,7 +1902,7 @@ export component SettingsPage inherits Rectangle {
                                         background: #3ddc97;
                                     }
                                     Text {
-                                        text: S.qsub;
+                                        text: Tr.t(S.qsub);
                                         font-size: 12.5px;
                                         color: T.muted;
                                         horizontal-stretch: 1;
@@ -1764,14 +1912,14 @@ export component SettingsPage inherits Rectangle {
                             VerticalLayout {
                                 alignment: center;
                                 Text {
-                                    text: S.qmin;
+                                    text: Tr.t(S.qmin);
                                     font-size: 18px;
                                     font-weight: 700 + T.fw;
                                     color: T.text;
                                     horizontal-alignment: right;
                                 }
                                 Text {
-                                    text: "per minute";
+                                    text: Tr.t("per minute");
                                     font-size: 12px;
                                     color: T.muted;
                                     horizontal-alignment: right;
@@ -1780,14 +1928,14 @@ export component SettingsPage inherits Rectangle {
                             VerticalLayout {
                                 alignment: center;
                                 Text {
-                                    text: S.qclip;
+                                    text: Tr.t(S.qclip);
                                     font-size: 18px;
                                     font-weight: 700 + T.fw;
                                     color: T.text;
                                     horizontal-alignment: right;
                                 }
                                 Text {
-                                    text: S.qcliplbl;
+                                    text: Tr.t(S.qcliplbl);
                                     font-size: 12px;
                                     color: T.muted;
                                     horizontal-alignment: right;
@@ -1796,57 +1944,44 @@ export component SettingsPage inherits Rectangle {
                         }
                     }
                     if S.hero: Rectangle { height: 22px; }
-                    // .box
-                    for b in S.boxes: VerticalLayout {
-                        Rectangle {
-                            background: T.panel;
-                            border-radius: 14px;
-                            border-width: 1px;
-                            // Echo's .ecloudbox: accent edge (33 %) + a faint accent wash from the top left
-                            border-color: b.title == "ECHO CLOUD" ? T.accent.with-alpha(0.33) : T.line;
-                            if b.title == "ECHO CLOUD": Rectangle {
-                                border-radius: 14px;
-                                background: @linear-gradient(135deg, T.accent.with-alpha(0.08) 0%, T.accent.with-alpha(0.0) 60%);
+                    // 29 Nov 2026: no boxes - a group = its title (+ its button on the right), a hairline, then the rows
+                    // with hairlines between them. Echo Cloud's title is violet. The Quality summary card above stays a card.
+                    for b[bi] in S.boxes: VerticalLayout {
+                        HorizontalLayout {
+                            padding-top: bi == 0 && !S.hero ? 4px : 18px;
+                            padding-bottom: 10px;
+                            padding-left: 12px;
+                            Text {
+                                text: b.title;
+                                font-size: 11px;
+                                font-weight: 700 + T.fw;
+                                letter-spacing: 1px;
+                                color: b.title == "ECHO CLOUD" ? T.accent-text : T.dim;
+                                vertical-alignment: center;
+                                horizontal-stretch: 1;
                             }
-                            VerticalLayout {
-                                padding-left: 22px;
-                                padding-right: 22px;
-                                padding-top: 2px;
-                                padding-bottom: 4px;
-                                HorizontalLayout {
-                                    padding-top: 16px;
-                                    padding-bottom: 2px;
-                                    Text {
-                                        text: b.title;
-                                        font-size: 11px;
-                                        font-weight: 700 + T.fw;
-                                        letter-spacing: 1px;
-                                        color: T.dim;
-                                        vertical-alignment: center;
-                                        horizontal-stretch: 1;
-                                    }
-                                    if b.btn != "": Btn {
-                                        text: b.btn;
-                                        small: true;
-                                        text-size: 11px;   // Echo: the button inherits the box title's 11 px
-                                        clicked => { S.act(b.act); }
-                                    }
-                                }
-                                for r[i] in b.rows: RowView {
-                                    r: r;
-                                    last: i == b.rows.length - 1;
-                                    wide: fl.wide;
-                                    tw: fl.tw;
-                                }
+                            if b.btn != "": Btn {
+                                text: b.btn;
+                                small: true;
+                                text-size: 11px;   // Echo: the button inherits the box title's 11 px
+                                clicked => { S.act(b.act); }
                             }
+                        }
+                        Rectangle { height: 1px; background: T.line.mix(T.bg, 0.6); }
+                        for r[i] in b.rows: RowView {
+                            r: r;
+                            flat: true;
+                            last: i == b.rows.length - 1;
+                            wide: fl.wide;
+                            tw: fl.tw;
                         }
                         Rectangle { height: 16px; }
                     }
-                    // Chat B (night): Echo's #profbody under the account box (lib_profile.slint)
+                    // Echo's #profbody under the account box (lib_profile.slint)
                     if S.sec == "profile": ProfilePanel { }
                     if S.sec == "profile": Rectangle { height: 16px; }
                     if S.note != "": Text {
-                        text: S.note;
+                        text: Tr.t(S.note);
                         font-size: 12.5px;
                         color: T.dim;
                         wrap: word-wrap;
@@ -1856,11 +1991,11 @@ export component SettingsPage inherits Rectangle {
             }
         }
     }
-    // Chat D: "Press keys…" - clicking anywhere else cancels (Echo); the wheel still scrolls under it
+    // "Press keys…" - clicking anywhere else cancels (Echo); the wheel still scrolls under it
     if S.listening: TouchArea {
         clicked => { S.cancel-listen(); }
     }
-    // Chat B: colour picker (click outside closes)
+    // colour picker (click outside closes)
     if Cp.open: TouchArea {
         clicked => { Cp.open = false; }
     }

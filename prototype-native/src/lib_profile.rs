@@ -1,4 +1,4 @@
-//! Chat B (night, 9 Nov): Settings > Echo Profile editing = Echo's renderProfile (ui/index.html, chat 30), all through
+//! 9 Nov: Settings > Echo Profile editing = Echo's renderProfile (ui/index.html), all through
 //! Echo's own Recorder::ec_profile / profile_avatar (echo-core): GET /profile/me, POST /profile (make / save),
 //! /profile/avatar (picture, remove), /profile/pin, /follow, /profile/delete. Pictures (avatar, share thumbnails,
 //! friends) are fetched in the background and filled in when they arrive. UI: ui/lib_profile.slint (global Pf).
@@ -47,6 +47,12 @@ fn fetch(url: String, done: impl FnOnce(Image) + 'static) {
 /// title when that is a clip's file name (the server's default title)
 fn local_thumb(key: &str, title: &str) -> Option<Image> {
     let lib = crate::LIB.with(|l| l.borrow().clone())?;
+    lib.thumb_img(local_idx(key, title)?)
+}
+
+/// the library's clip a share link plays (its cloud place, else a unique name) - "Open in the player"
+fn local_idx(key: &str, title: &str) -> Option<usize> {
+    let lib = crate::LIB.with(|l| l.borrow().clone())?;
     let by_key = key
         .strip_prefix("Echo/")
         .filter(|r| !r.is_empty())
@@ -63,7 +69,7 @@ fn local_thumb(key: &str, title: &str) -> Option<Image> {
             None
         }
     })?;
-    lib.thumb_img(idx)
+    Some(idx)
 }
 
 pub fn wire(app: &AppWindow) {
@@ -71,6 +77,13 @@ pub fn wire(app: &AppWindow) {
     p.set_swatches(ModelRc::new(VecModel::from(PF_COLORS.iter().map(|c| PfSwatch { hex: (*c).into(), c: hex(c) }).collect::<Vec<_>>())));
     // Echo: @name = lower case, a-z 0-9 _ only, max 20
     p.on_clean(|t| t.to_lowercase().chars().filter(|c| c.is_ascii_alphanumeric() || *c == '_').take(20).collect::<String>().into());
+    // the rainbow "+" swatch: the same colour picker as Appearance, writing into this form (lib_color.rs "pf_color")
+    let w = app.as_weak();
+    p.on_pick_color(move |x, y| {
+        if let Some(a) = w.upgrade() {
+            a.global::<crate::Cp>().invoke_open_at("pf_color".into(), x, y);
+        }
+    });
     let w = app.as_weak();
     p.on_act(move |what, arg| {
         if let Some(a) = w.upgrade() {
@@ -120,6 +133,7 @@ fn load(a: &AppWindow) {
         p.set_bio(s("bio").into());
         p.set_color(color.clone().into());
         p.set_col(hex(&color));
+        p.set_own(!PF_COLORS.iter().any(|c| c.eq_ignore_ascii_case(&color)));
         p.set_letter(name.chars().next().or_else(|| handle.chars().next()).unwrap_or('?').to_uppercase().to_string().into());
         let n = v["followers"].as_u64().unwrap_or(0);
         p.set_followers(format!("{n} follower{}", if n == 1 { "" } else { "s" }).into());
@@ -139,13 +153,35 @@ fn load(a: &AppWindow) {
         }
         // share links: pinned = "On your page", the rest = "Your share links"; thumbnails arrive later
         let shares = v["shares"].as_array().cloned().unwrap_or_default();
-        let clip = |x: &Value| PfClip { id: x["id"].as_str().unwrap_or("").into(), title: x["title"].as_str().unwrap_or("").into(), thumb: Image::default(), has_thumb: false };
+        let clip = |x: &Value| PfClip {
+            id: x["id"].as_str().unwrap_or("").into(),
+            title: x["title"].as_str().unwrap_or("").into(),
+            thumb: Image::default(),
+            has_thumb: false,
+            url: x["url"].as_str().unwrap_or("").into(),
+            sub: link_sub(x).into(),
+            rel: x["key"].as_str().unwrap_or("").strip_prefix("Echo/").unwrap_or("").into(),
+            idx: local_idx(x["key"].as_str().unwrap_or(""), x["title"].as_str().unwrap_or("")).map_or(-1, |i| i as i32),
+            views: crate::cloud::views_of(x["key"].as_str().unwrap_or("").strip_prefix("Echo/").unwrap_or("")) as i32,
+            when: day_of(x["created"].as_i64().unwrap_or(0)).into(),
+            ends: match x["expires"].as_i64().unwrap_or(0) {
+                0 => crate::i18n::tr("Never"),
+                t => day_of(t),
+            }
+            .into(),
+            len: {
+                let d = x["dur"].as_f64().unwrap_or(0.0).round() as u64;
+                if d > 0 { format!("{}:{:02}", d / 60, d % 60) } else { String::new() }
+            }
+            .into(),
+        };
         let on: Vec<&Value> = shares.iter().filter(|x| x["pinned"].as_bool().unwrap_or(false)).collect();
         let off: Vec<&Value> = shares.iter().filter(|x| !x["pinned"].as_bool().unwrap_or(false)).collect();
         let on_m = Rc::new(VecModel::from(on.iter().map(|x| clip(x)).collect::<Vec<_>>()));
         let off_m = Rc::new(VecModel::from(off.iter().map(|x| clip(x)).collect::<Vec<_>>()));
         p.set_on_page(on_m.clone().into());
         p.set_links(off_m.clone().into());
+        p.set_open_link(-1); // the list changed under it
         for (list, model) in [(on, on_m), (off, off_m)] {
             for (i, x) in list.iter().enumerate() {
                 let model = model.clone();
@@ -252,6 +288,29 @@ fn act(a: &AppWindow, what: &str, arg: String) {
         "pic-x" => call(a, "POST", "/profile/avatar", json!({ "remove": true }), |_, _| {}),
         "view" => crate::open_url(&format!("{PAGE}{}", p.get_saved_handle())),
         "open" => crate::open_url(&format!("{PAGE}{arg}")),
+        // the open link's "Open in the player": the clip in the big player (Library)
+        "play" => {
+            if let Ok(i) = arg.parse::<usize>() {
+                a.set_view("library".into());
+                crate::cloud_live::play_idx(i);
+            }
+        }
+        "unshare" => {
+            let w = a.as_weak();
+            crate::cloud::unshare_rel(a, arg, move |_, ok| {
+                if let Some(a) = w.upgrade() {
+                    if ok {
+                        a.global::<crate::Pf>().set_open_link(-1);
+                        load(&a);
+                    }
+                }
+            });
+        }
+        "web" => crate::open_url(&arg),
+        "copy" => match crate::lib_net::copy_text(&arg) {
+            Ok(()) => crate::toast(a, "Link copied"),
+            Err(e) => crate::toast(a, e),
+        },
         "pin" | "unpin" => call(a, "POST", "/profile/pin", json!({ "id": arg, "on": what == "pin" }), |_, _| {}),
         "follow" => {
             let h = p.get_follow_text().trim().to_string();
@@ -269,4 +328,28 @@ fn act(a: &AppWindow, what: &str, arg: String) {
         }),
         _ => {}
     }
+}
+
+/// a share link's line under its name: "Shared 24 Nov · 0:48 · never expires" (the server sends seconds)
+fn link_sub(x: &Value) -> String {
+    let day = |t: i64| chrono::DateTime::from_timestamp(t, 0).map(|d| d.with_timezone(&chrono::Local).format("%-d %b").to_string()).unwrap_or_default();
+    let mut parts = vec![];
+    let created = x["created"].as_i64().unwrap_or(0);
+    if created > 0 {
+        parts.push(format!("{} {}", crate::i18n::tr("Shared"), day(created)));
+    }
+    let dur = x["dur"].as_f64().unwrap_or(0.0).round() as u64;
+    if dur > 0 {
+        parts.push(format!("{}:{:02}", dur / 60, dur % 60));
+    }
+    let exp = x["expires"].as_i64().unwrap_or(0);
+    parts.push(if exp > 0 { format!("{} {}", crate::i18n::tr("expires"), day(exp)) } else { crate::i18n::tr("never expires") });
+    parts.join(" · ")
+}
+
+fn day_of(t: i64) -> String {
+    if t <= 0 {
+        return String::new();
+    }
+    chrono::DateTime::from_timestamp(t, 0).map(|d| d.with_timezone(&chrono::Local).format("%-d %b").to_string()).unwrap_or_default()
 }

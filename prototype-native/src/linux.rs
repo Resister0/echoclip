@@ -1,6 +1,5 @@
-//! Linux-only pieces (gaps-linux, 10 Nov 2026; rows 38/39/52/53 of NATIVE_GAPS.md + the AppImage menu entry +
-//! the Flatpak-safe file pickers). Windows never compiles this file.
-//! ⚠ Not compiled for Linux on the PC it was written on - see Claude outputs/gaps_done_linux.md for the test list.
+//! Linux-only pieces (10 Nov 2026): the AppImage menu entry, Flatpak-safe file pickers and the other things only
+//! Linux needs. Windows never compiles this file.
 use crate::AppWindow;
 use echo_core::linuxutil;
 use echo_core::recorder::{log_line, sys_cmd};
@@ -152,7 +151,7 @@ fn setup_done() -> bool {
         .unwrap_or(false)
 }
 
-// ---------------------------------------------------------------- row 38: ffmpeg
+// ---------------------------------------------------------------- ffmpeg
 
 /// sheets::ffmpeg() on Linux after ECHO_FFMPEG. The old Linux Echo (AppImage / tar.gz) never downloaded ffmpeg -
 /// it used the system's (the Flatpak has its own in /app/bin). Same here, but also: a copy next to Echo (a future
@@ -240,7 +239,7 @@ fn no_ffmpeg_dialog(a: &AppWindow) {
     });
 }
 
-// ---------------------------------------------------------------- row 39: Trash without gio
+// ---------------------------------------------------------------- Trash without gio
 
 /// Delete = Trash, never a permanent delete. gio first (GLib: the home Trash, other drives, and the Trash portal
 /// inside the Flatpak); without gio the desktop's Trash portal (Flatpak) or the freedesktop Trash spec by hand
@@ -392,7 +391,7 @@ fn url_escape(s: &str) -> String {
     out
 }
 
-// ---------------------------------------------------------------- row 52: Do Not Disturb tip
+// ---------------------------------------------------------------- Do Not Disturb tip
 
 /// After a saved clip (Echo's dndTip, 1.5 s later): KDE turns Do Not Disturb on by itself while the screen is
 /// shared, so "Clip saved" never pops up. Say so ONCE (native_ui.json "echo_dndtip" = Echo's localStorage key).
@@ -417,7 +416,7 @@ pub fn clip_saved(a: &AppWindow) {
     });
 }
 
-// ---------------------------------------------------------------- row 53: Flatpak first start
+// ---------------------------------------------------------------- Flatpak first start
 
 /// Flatpak: one desktop dialog at a time - the Welcome screen, then the shortcut dialog (hotkey_linux waits for
 /// open_portals), then the screen-share dialog (= recording starts). Blocks the recorder's start thread until

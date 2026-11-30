@@ -1,4 +1,4 @@
-//! Chat A: Echo's tray icon + menu (Open Echo / Save clip / Start / stop recording / Quit; left click = open).
+//! Echo's tray icon + menu (Open Echo / Save clip / Start / stop recording / Quit; left click = open).
 //! Windows: tray-icon (the crate Tauri used for Echo's tray; it lives on the UI thread, whose message loop winit
 //! runs). Linux: ksni (StatusNotifierItem over D-Bus - KDE, GNOME with the AppIndicator extension).
 //! Menu clicks go through rec_core's event queue / worker threads, never straight into the UI.
@@ -127,7 +127,7 @@ mod linux {
     struct EchoTray {
         icon: Vec<ksni::Icon>,
         rec_ok: bool,
-        /// "Update to Echo X" ready (gaps-linux: like the Windows tray)
+        /// "Update to Echo X" ready (like the Windows tray)
         update: Option<String>,
     }
     static HANDLE: Mutex<Option<ksni::blocking::Handle<EchoTray>>> = Mutex::new(None);
