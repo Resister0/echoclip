@@ -3,6 +3,9 @@
 Everything that changed in Echo, newest first. Each section is one published version (or a group of small
 internal builds). Release builds since the open-source switch come from this repository's GitHub Actions.
 
+## 2.0.30 - 30 Nov
+- The text in the upload and progress boxes no longer jumps up and down while the wheel turns
+
 ## 2.0.29 - 30 Nov
 - Storage: "Saved twice" only picks real double saves now. Clips copied in together, and edits, were wrongly listed and ticked for deleting
 - Settings > Appearance > Language: Change opens the same language list as the setup, with search
