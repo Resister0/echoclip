@@ -1,4 +1,4 @@
-//! Chat B: Echo's internet requests (src-tauri net.rs: reqwest blocking + rustls, same TLS stack), the Echo Cloud
+//! Echo's internet requests (src-tauri net.rs: reqwest blocking + rustls, same TLS stack), the Echo Cloud
 //! server call (ec_call), the log (proto.log next to the exe), text clipboard, and Echo's secrets in settings.json
 //! (Windows DPAPI "enc:<hex>" via crypt32.dll at run time; Linux "ks:" = desktop keyring via secret-tool).
 //! Anyone may use these: crate::lib_net::request / ec_call / log_line / copy_text / secret_get.

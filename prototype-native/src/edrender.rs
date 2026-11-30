@@ -183,7 +183,7 @@ impl Editor {
         let main_expr = if main_off.is_empty() { "1".to_string() } else { format!("if(gt({},0),0,1)", main_off.join("+")) };
         let mut by_track: std::collections::BTreeMap<u32, Vec<String>> = Default::default();
         for a in &items {
-            by_track.entry(a.track).or_default().push(format!("{:.3}*{}", a.vol.clamp(0.0, 4.0), win(a.start, a.end)));
+            by_track.entry(a.track).or_default().push(format!("{:.3}*{}", a.vol.clamp(0.0, 5.0), win(a.start, a.end)));
         }
         let mut g: Vec<String> = vec!["[vid1]null[vo]".into()];
         let uses0 = by_track.contains_key(&0);
@@ -1181,7 +1181,7 @@ impl Editor {
                 let ms = (a.at.max(0.0) * 1000.0).round() as u64;
                 let k = inp(a.extra.get("src").and_then(|x| x.as_str()).filter(|x| !x.is_empty()));
                 g.push(format!("[{k}:a:{}]atrim=start={:.3}:end={:.3},asetpts=PTS-STARTPTS,{},volume={:.3},{AF}{},adelay={ms}:all=1[x{i}]",
-                    if k > 0 { 0 } else { a.track }, a.start, a.end, atempo(sp), a.vol.clamp(0.0, 4.0), fades("afade", a.fi, a.fo, (a.end - a.start) / sp)));
+                    if k > 0 { 0 } else { a.track }, a.start, a.end, atempo(sp), a.vol.clamp(0.0, 5.0), fades("afade", a.fi, a.fo, (a.end - a.start) / sp)));
                 mix += &format!("[x{i}]");
             }
             // layers with "Include its sound": their part of the file's (first) audio, delayed to their spot (Echo)
@@ -1204,7 +1204,7 @@ impl Editor {
                 "am".to_string()
             };
             let norm = if self.normalize { ",loudnorm=I=-14:TP=-1.5:LRA=11,aresample=48000" } else { "" };
-            g.push(format!("[{main}]volume={:.3}{norm}[ao]", self.p.volume.clamp(0.0, 4.0)));
+            g.push(format!("[{main}]volume={:.3}{norm}[ao]", self.p.volume.clamp(0.0, 5.0)));
         }
         Ok((g.join(";"), last, audio, total))
     }
@@ -1459,7 +1459,7 @@ pub fn discord_mb() -> f64 {
 
 impl Editor {
     pub fn export_plan(&self, ff: &Path, preset: &str) -> Result<ExportPlan, String> {
-        // r2-threads (L30): the size / sound tracks ffprobe found when the editor opened (on a worker); probed again
+        // the size / sound tracks ffprobe found when the editor opened (on a worker); probed again
         // only when that failed (the Export click ran ffprobe on the UI thread)
         let (w, h, has_audio, _) = if self.w > 16 && self.h > 16 { (self.w, self.h, self.tracks > 0, self.tracks) } else { probe(ff, &self.clip) };
         let (w, h) = if w > 0 && h > 0 { (w, h) } else { (self.w.max(16), self.h.max(16)) };
@@ -1631,12 +1631,12 @@ fn whisper_dir() -> PathBuf {
     if let Ok(d) = std::env::var("ECHO_WHISPER_DIR") {
         return PathBuf::from(d);
     }
-    // r2-threads (L31): echo_core's folder on every system ($APPDATA/EchoClip/whisper, was Clipper - on Linux
+    // echo_core's folder on every system ($APPDATA/EchoClip/whisper, was Clipper - on Linux
     // rec_core::early_env sets APPDATA = ~/.config), so captions_ready and the download Echo made match what transcribe uses
     echo_core::settings::data_dir().join("whisper")
 }
 
-/// r2-threads (L31): where this app downloaded whisper on Linux before (~/.local/share/Clipper/whisper) - still
+/// where this app downloaded whisper on Linux before (~/.local/share/Clipper/whisper) - still
 /// looked in, so an earlier download isn't fetched again
 #[cfg(not(windows))]
 fn old_whisper_dir() -> PathBuf {
@@ -1674,10 +1674,10 @@ pub fn whisper_cli() -> Option<PathBuf> {
         }
     }
     // whisper-cli first in EVERY folder: in new releases main.exe (same folder, sorts first) is only a stub that
-    // prints "deprecated" and exits - that was the empty "whisper failed:" on Windows (native chat 6)
+    // prints "deprecated" and exits - that was the empty "whisper failed:" on Windows
     let found = find_file(&whisper_dir(), &["whisper-cli.exe", "whisper-cli"], 3).or_else(|| find_file(&whisper_dir(), &["main.exe"], 3));
     #[cfg(not(windows))]
-    let found = found.or_else(|| find_file(&old_whisper_dir(), &["whisper-cli"], 3)); // r2-threads (L31)
+    let found = found.or_else(|| find_file(&old_whisper_dir(), &["whisper-cli"], 3));
     found
 }
 
@@ -1689,7 +1689,7 @@ pub fn whisper_model() -> Option<PathBuf> {
     let found = ["ggml-small.bin", "ggml-base.bin"].iter().map(|n| m.join(n)).find(|p| p.exists());
     #[cfg(not(windows))]
     let found = found.or_else(|| {
-        let m = old_whisper_dir().join("models"); // r2-threads (L31): an earlier download of this app
+        let m = old_whisper_dir().join("models"); // an earlier download of this app
         ["ggml-small.bin", "ggml-base.bin"].iter().map(|n| m.join(n)).find(|p| p.exists())
     });
     found

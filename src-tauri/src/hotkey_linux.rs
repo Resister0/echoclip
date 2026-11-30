@@ -342,6 +342,7 @@ fn portal_loop() -> Result<(), String> {
                 let id = if c.seconds == SHOW { "show".to_string() } else { format!("k{i}") };
                 let what = match c.seconds { 0 => "Screenshot".to_string(), s if s == u32::MAX => "Bookmark".into(),
                     SHOW => "Show / hide Echo".into(),
+                    s if s == u32::MAX - 4 => "Privacy (pause + empty the buffer)".into(),
                     s if s > 100_000 => "Echo action".into(), s => format!("Save last {s} s") };
                 let mut m = PropMap::new();
                 m.insert("description".into(), Variant(Box::new(format!("Echo: {what}")) as Box<dyn RefArg>));

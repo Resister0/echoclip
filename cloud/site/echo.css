@@ -40,6 +40,16 @@
 .themebtn svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
 .themes { position: absolute; right: 0; top: calc(100% + 12px); background: var(--p-surface); border: 1px solid var(--line); border-radius: var(--r-md); padding: var(--s-4); display: grid; grid-template-columns: repeat(4, 72px); gap: var(--s-2); z-index: 20; }
 .themes[hidden] { display: none; }
+/* the language button: a globe + the language's short code, its list drops down like the theme list */
+.langpick { position: relative; }
+.langbtn { height: 40px; display: flex; align-items: center; gap: 6px; padding: 0 10px; border: 0; border-radius: var(--r-btn); background: transparent; color: var(--muted); font: inherit; font-size: 13px; font-weight: 500; cursor: pointer; }
+.langbtn:hover, .langbtn[aria-expanded="true"] { color: var(--ink); }
+.langbtn svg { width: 17px; height: 17px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+.langpop { position: absolute; right: 0; top: calc(100% + 12px); z-index: 60; min-width: 210px; display: grid; gap: 2px; padding: 6px; background: var(--p-surface); border: 1px solid var(--line); border-radius: var(--r-md); box-shadow: 0 18px 50px #0008; }
+.langpop[hidden] { display: none; }
+.langpop a { padding: 8px 12px; border-radius: var(--r-sm); color: var(--muted); text-decoration: none; font-size: 14px; }
+.langpop a:hover { background: color-mix(in oklab, var(--ink) 7%, transparent); color: var(--ink); }
+.langpop a[aria-current] { color: var(--ink); font-weight: 600; }
 .themes p { grid-column: 1 / -1; margin: 0 0 var(--s-1); font-size: var(--t-label); font-weight: 500; color: var(--muted); }
 .themes button { border: 1px solid var(--line); background: var(--p-bg); border-radius: var(--r-sm); padding: 8px 4px 6px; min-height: 56px; cursor: pointer; color: var(--muted); font: inherit; font-size: var(--t-label); display: grid; gap: 6px; justify-items: center; }
 .themes button.on { border-color: var(--ink); color: var(--ink); }
@@ -127,6 +137,69 @@
 .atoast b { color: #f5f5f7; font-weight: 500; }
 .atoast a { white-space: nowrap; font-weight: 500; color: var(--ec-link); }
 .amain::after { content: ""; position: absolute; inset: auto 0 0 0; height: 64px; background: linear-gradient(transparent, #0d0d10); pointer-events: none; }
+/* 30 Nov 2026: the preview looks like Echo 2.0.28 - tabs on top of the sidebar, square icon tiles, see-through marks
+   on the pictures, Delete / Folder / Cloud sliding out left of Edit, and a Settings page you can open */
+.atop .atitle { display:flex; align-items:center; gap:8px; font-weight:600; font-size:15px; margin:-8px 0; padding:0; width:188px; flex:none; align-self:stretch; border-right:0; position:relative; box-sizing:border-box; }
+/* the line after the page name sits right over the sidebar's edge and runs the bar's full height, fading out at the top */
+.atop .atitle::after { content:""; position:absolute; right:0; top:0; bottom:0; width:1px; background:linear-gradient(transparent, var(--a-line) 60%); }
+.atitle .ec-logo { width:24px; height:24px; }
+.app[data-view="settings"] .avl, .app[data-view="library"] .avs { display:none; }
+.app[data-view="library"] .vset, .app[data-view="settings"] .vlib { display:none; }
+.atop .apill { border:0; padding:3px 6px; }
+.atop .apill svg { width:10px; height:10px; }
+.atop .abtn { background:var(--a-panel); }
+.atop .abtn.pri { background:rgba(var(--accent-rgb),.16); border-color:rgba(var(--accent-rgb),.55); box-shadow:none; color:var(--ec-link); }
+.atop .abtn.pri:hover { background:rgba(var(--accent-rgb),.26); filter:none; }
+.arail { background:#0b0b0e; padding:12px 10px 10px; }
+.atabs { display:flex; gap:14px; padding:2px 6px 10px; margin-bottom:6px; border-bottom:1px solid var(--a-line); }
+.atab { color:var(--a-muted); font-weight:600; font-size:12.5px; padding-bottom:3px; border-bottom:2px solid transparent; cursor:pointer; }
+.atab:hover { color:#f5f5f7; }
+.app[data-view="library"] .atab[data-v="library"], .app[data-view="settings"] .atab[data-v="settings"] { color:#f5f5f7; border-bottom-color:rgb(var(--accent-rgb)); }
+.arail .vlib, .arail .vset { display:flex; flex-direction:column; gap:1px; }
+.app[data-view="library"] .arail .vset, .app[data-view="settings"] .arail .vlib { display:none; }
+.aflt, .aset { padding:5px 8px; gap:9px; }
+.aset { display:flex; align-items:center; border-radius:8px; color:var(--a-muted); cursor:pointer; }
+.aset:hover, .aflt:hover { color:#f5f5f7; }
+.aset.on { background:linear-gradient(90deg,rgba(var(--accent-rgb),.22),rgba(var(--accent-rgb),.03)); color:#f5f5f7; box-shadow:inset 2px 0 0 rgb(var(--accent-rgb)); }
+.ati { width:18px; height:18px; border-radius:5px; background:var(--a-panel2); display:grid; place-items:center; flex:none; color:var(--a-muted); }
+.ati svg { width:11px; height:11px; }
+.aflt.on .ati { background:rgba(var(--accent-rgb),.25); color:var(--ec-link); }
+.aflt.on { background:var(--a-panel); }
+.aflt u { width:18px; height:18px; }
+.asearch--set { width:auto; margin:2px 0 6px; font-size:11px; }
+.asearch kbd { margin-left:auto; font-size:9px; padding:1px 3px; } .asearch kbd + kbd { margin-left:2px; }
+.astat { background:none; border:0; border-top:1px solid var(--a-line); border-radius:0; padding:10px 4px 0; gap:4px; }
+.astat b { justify-content:space-between; font-size:12px; } .astat b em { font-style:normal; color:var(--ec-link); font-weight:600; }
+.apc, .aprof { display:flex; align-items:center; gap:8px; } .apc .abar { flex:1; margin:0; height:6px; background:repeating-linear-gradient(115deg,var(--a-panel2) 0 2px,transparent 2px 4px); }
+.apc .abar i { width:8%; } .aprof { justify-content:space-between; margin-top:2px; } .aprof b { font-size:11px; }
+.atool { gap:10px; margin-bottom:8px; }
+.aplain2 { display:flex; align-items:center; gap:5px; color:var(--a-muted); } .aplain2 b { color:#f5f5f7; font-weight:600; } .aplain2 svg { width:12px; height:12px; }
+.aseg { display:flex; gap:2px; } .aseg i { display:grid; place-items:center; width:24px; height:22px; border-radius:6px; color:var(--a-muted); } .aseg i.on { background:var(--a-panel2); color:#f5f5f7; } .aseg svg { width:12px; height:12px; }
+.asearch { width:180px; }
+.agroup { display:flex; align-items:center; gap:2px; margin:10px 0 8px; padding:6px 10px; border-radius:8px; background:linear-gradient(90deg,rgba(255,255,255,.05),transparent 70%); font-size:12.5px; }
+.mclip { background:color-mix(in srgb, var(--a-panel) 70%, #0d0d10); }
+.mmarks { position:absolute; left:6px; bottom:6px; display:flex; gap:4px; }
+.mk { font-style:normal; display:flex; align-items:center; gap:3px; font-size:8.5px; font-weight:600; letter-spacing:.04em; color:#fff; background:#ffffff1f; border:1px solid #ffffff40; border-radius:4px; padding:1px 5px; backdrop-filter:blur(6px); }
+.mk svg { width:9px; height:9px; } .mk--ico { padding:1px 3px; }
+.mk--new { background:rgba(var(--accent-rgb),.32); border-color:rgba(var(--accent-rgb),.7); }
+.mthumb::after { content:""; position:absolute; left:0; right:0; bottom:0; height:40%; background:linear-gradient(transparent,#0008); pointer-events:none; }
+.mthumb b, .mmarks { z-index:1; }
+.medit { cursor:pointer; }
+/* the settings page: one page you can look at, the others say so */
+.shead { font-size:17px; margin:4px 0 2px; } .ssub { color:var(--a-muted); font-size:11.5px; margin:0 0 10px; }
+.salab { display:flex; justify-content:space-between; align-items:center; border-bottom:1px solid var(--a-line); padding:8px 2px 8px; margin:0; }
+.sadd { text-transform:none; letter-spacing:0; font-size:10.5px; color:#f5f5f7; border:1px solid var(--a-line); border-radius:6px; padding:3px 8px; cursor:pointer; font-weight:600; }
+.hrow { display:flex; align-items:center; gap:10px; padding:9px 2px; border-bottom:1px solid var(--a-line); }
+.hrow > div { flex:1; min-width:0; } .hrow b { display:block; font-size:12px; font-weight:600; } .hrow small { display:block; color:var(--a-muted); font-size:10.5px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.hkeys { display:flex; gap:3px; cursor:pointer; } .hkeys kbd { font-size:10.5px; padding:4px 7px; }
+.hlen, .hset { display:flex; align-items:center; gap:4px; cursor:pointer; color:var(--a-muted); font-size:11px; } .hlen { border:1px solid var(--a-line); border-radius:7px; padding:4px 7px; color:#f5f5f7; }
+.hlen svg, .hset svg { width:10px; height:10px; }
+.hkeys:hover kbd, .hlen:hover, .hset:hover, .sadd:hover { border-color:var(--a-muted); color:#f5f5f7; }
+@media (max-width:1023px) { .app[data-view="settings"] .vset { display:none; } .app[data-view="settings"] .vlib { display:block; } .atop .atitle { width:auto; padding-right:12px; } }
+.mclip:hover .mmeta > div, .mclip.menu .mmeta > div { visibility: visible; }
+.mact .mx { display: grid; max-width: 0; opacity: 0; overflow: hidden; margin-right: -4px; transition: max-width .18s, opacity .15s, margin .18s; }
+.mclip:hover .mact .mx, .mclip.menu .mact .mx { max-width: 22px; opacity: 1; margin-right: 0; }
+.mx.del:hover { color: #fb5c7c; }
 @media (max-width: 1023px) {
   #library .app { grid-template-columns: minmax(0, 1fr); }
   .arail, .apill, .asearch, .awin, .aplain, .atool .aico, .atool .ahide { display: none; }
@@ -712,3 +785,17 @@ html .themebtn:focus-visible { outline: 2px solid var(--ink); outline-offset: 2p
 @media (max-width: 639px) { .closing__cta > .btn.ec-closebtn { align-self: stretch; justify-content: center; } }
 /* the footer's one-line description in the body font, normal spacing (the display font's tight tracking squeezed it) */
 .closing__links .footer__lede { font-family: var(--font-text); font-weight: 400; letter-spacing: 0; }
+
+/* 29 Nov 2026: language row in the footer (cloud/i18n/build.py writes it) */
+.ec-langs { display: flex; flex-wrap: wrap; gap: 6px 16px; margin: 24px 0 8px; font-size: var(--t-small); }
+.ec-langs a { color: var(--muted, inherit); text-decoration: none; }
+.ec-langs a:hover { text-decoration: underline; text-underline-offset: 3px; }
+.ec-langs a[aria-current] { color: inherit; font-weight: 600; }
+/* 29 Nov 2026: the closing footer (big "Download Echo" + links + Sonela apps + languages) is taller than one short
+   wide screen (1400x900 laptops): system.css's fixed one-screen height squeezed it, the heading over the links.
+   It's the page's last block, so it grows instead (at least one screen, as before) */
+@media (min-width: 1280px) {
+  footer.closing { height: auto; min-height: 100vh; min-height: 100svh; }
+  footer.closing > .wrap { height: auto; }
+  footer.closing > .wrap > * { flex-shrink: 0; }
+}

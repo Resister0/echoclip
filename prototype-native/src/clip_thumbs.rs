@@ -1,4 +1,4 @@
-//! clip-thumbs (12 Nov 2026): a clip that's only in Echo Cloud (not on this PC) showed a black card in the Library and
+//! 12 Nov 2026: a clip that's only in Echo Cloud (not on this PC) showed a black card in the Library and
 //! Home's "Your games" - with game folders following the account (game_sync.rs), a 2nd PC could show whole folders of
 //! them. Now the account keeps each clip's card picture (server /thumbs/*, cloud/src/clip_thumbs.js):
 //! - send: every 5 min (30 s after start, right after sign-in) each clip that is on this PC AND in Echo Cloud and has

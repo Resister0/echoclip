@@ -3,6 +3,23 @@
 Everything that changed in Echo, newest first. Each section is one published version (or a group of small
 internal builds). Release builds since the open-source switch come from this repository's GitHub Actions.
 
+## 2.0.28 - 30 Nov
+- Echo now speaks 18 more languages: Portuguese (Brazil), German, Spanish, French, Turkish, Japanese, Danish, Faroese, Polish, Italian, Dutch, Swedish, Norwegian, Russian, Ukrainian, Lithuanian, Latvian and Vietnamese. It follows your PC's language; change it in Settings > Appearance. When you update, Echo asks once
+- New first-start setup: one short step at a time - language, save key, microphone, quality, old clips, then the optional ones
+- New look: clip cards with Delete, Folder and Cloud sliding out on hover, see-through New / Edited / Shared marks with how often a shared clip was watched; the Settings list sits in the sidebar; new switches and sliders
+- The share link lives in the Cloud menu: "Create share link", then "Copy share link". Picking how long it lasts no longer uploads anything until you make the link
+- Upload bars move smoothly instead of in jumps
+- The Record button can have its own quality (Settings > Quality > Recording), with CBR / VBR / CQP
+- Recordings no longer end with a broken bit of sound, and no longer lose all their sound when the first moment was silent
+- Privacy key (pauses and empties the buffer), "Start fresh after each clip", and editor volume up to 500%
+- "Also record during Discord calls" for when Echo only records while a game runs
+- Share links of big clips play in Discord again
+- Library: choose how many clips per row, and clips play when you rest the mouse on them
+- Home is quicker: the player waits a moment before it starts
+- The trim ends in the player are white, and the "By Kimbo" watermark is gone (it becomes echoclip.link)
+- Settings > Games lists only real games, with their icons
+- Fixed: the editor preview was black after closing Echo to the tray mid-edit, and a clip renamed right after sharing came back as a Cloud only copy
+
 ## 2.0.27 - 26 Nov
 - Making a clip smaller now shows its new size on the card right away (also after Shrink old clips)
 - Share links of big clips play in Discord: Echo makes the smaller copy first when the clip itself is too big for Discord's preview

@@ -1,0 +1,175 @@
+<!DOCTYPE html>
+
+<html data-buttons="arrow" data-ground="sage" data-home="/es/" data-motion="" data-radius="round" data-type="software" lang="es">
+<head>
+<meta charset="utf-8"/>
+<meta content="width=device-width,initial-scale=1" name="viewport"/>
+<title>Cómo grabar clips de juegos en Linux y Steam Deck - opciones de búfer de repetición</title>
+<meta content="Cuatro formas gratis de guardar los últimos minutos de una partida en Linux y Steam Deck: Steam Game Recording, el búfer de repetición de OBS, gpu-screen-recorder y Echo. Cuál te conviene." name="description"/>
+<meta content="#7c5cff" name="theme-color"/>
+<!-- made by cloud/i18n/build.py from ../clip-games-on-linux.html - don't edit this file -->
+<link href="https://echoclip.link/es/clip-games-on-linux" rel="canonical"/>
+<meta content="https://echoclip.link/es/clip-games-on-linux" property="og:url"/>
+<meta content="Cómo grabar clips de juegos en Linux y Steam Deck - opciones de búfer de repetición" property="og:title"/>
+<meta content="Cuatro formas gratis de guardar los últimos minutos de una partida en Linux y Steam Deck: Steam Game Recording, el búfer de repetición de OBS, gpu-screen-recorder y Echo. Cuál te conviene." property="og:description"/>
+<meta content="Echo" property="og:site_name"/>
+<meta content="website" property="og:type"/>
+<meta content="es_ES" property="og:locale"/>
+<meta content="https://echoclip.link/og.png?v=6" property="og:image"/>
+<meta content="1200" property="og:image:width"/>
+<meta content="630" property="og:image:height"/>
+<meta content="EchoClip: un grabador de clips increíblemente ligero para Windows y Linux. ~81 MB de RAM mientras graba en segundo plano, Copy for Discord reduce los clips para que entren en el límite, sin anuncios y sin cuenta." property="og:image:alt"/>
+<meta content="summary_large_image" name="twitter:card"/>
+<link href="/favicon.ico?v=2" rel="icon" sizes="48x48"/>
+<link href="/favicon.svg?v=2" rel="icon" type="image/svg+xml"/>
+<link href="/apple-touch-icon.png?v=2" rel="apple-touch-icon"/>
+<link href="/site.webmanifest" rel="manifest"/>
+<script type="application/ld+json">{"@context": "https://schema.org", "@graph": [{"@type": "WebPage", "@id": "https://echoclip.link/clip-games-on-linux#page", "url": "https://echoclip.link/clip-games-on-linux", "name": "Cómo grabar clips de juegos en Linux y Steam Deck - opciones de búfer de repetición", "description": "Cuatro formas gratis de guardar los últimos minutos de una partida en Linux y Steam Deck: Steam Game Recording, el búfer de repetición de OBS, gpu-screen-recorder y Echo. Cuál te conviene.", "isPartOf": {"@id": "https://echoclip.link/#site"}, "about": {"@id": "https://echoclip.link/#app"}}, {"@type": "BreadcrumbList", "itemListElement": [{"@type": "ListItem", "position": 1, "name": "Echo", "item": "https://echoclip.link/"}, {"@type": "ListItem", "position": 2, "name": "Clips de juegos en Linux", "item": "https://echoclip.link/clip-games-on-linux"}]}]}</script>
+<!-- /seo -->
+<!-- i18n:head -->
+<link rel="alternate" hreflang="en" href="https://echoclip.link/clip-games-on-linux">
+<link rel="alternate" hreflang="pt-BR" href="https://echoclip.link/pt/clip-games-on-linux">
+<link rel="alternate" hreflang="de" href="https://echoclip.link/de/clip-games-on-linux">
+<link rel="alternate" hreflang="es" href="https://echoclip.link/es/clip-games-on-linux">
+<link rel="alternate" hreflang="fr" href="https://echoclip.link/fr/clip-games-on-linux">
+<link rel="alternate" hreflang="tr" href="https://echoclip.link/tr/clip-games-on-linux">
+<link rel="alternate" hreflang="ja" href="https://echoclip.link/ja/clip-games-on-linux">
+<link rel="alternate" hreflang="da" href="https://echoclip.link/da/clip-games-on-linux">
+<link rel="alternate" hreflang="fo" href="https://echoclip.link/fo/clip-games-on-linux">
+<link rel="alternate" hreflang="x-default" href="https://echoclip.link/clip-games-on-linux">
+<!-- /i18n:head -->
+<meta content="software" name="site-kind"/>
+<meta content="software" name="page-type"/>
+<link href="/fonts/fonts.css" rel="stylesheet"/>
+<link href="/assets/system.css" rel="stylesheet"/>
+<link href="/assets/motion/motion.css" rel="stylesheet"/>
+<link href="/assets/layout/layout.css" rel="stylesheet"/>
+<link href="/echo.css" rel="stylesheet"/>
+<link href="/sub.css" rel="stylesheet"/>
+<script>try{var t=localStorage.getItem("echo-theme");if(t)document.documentElement.dataset.theme=t}catch(e){}</script>
+<script src="/echo-head.js"></script>
+</head>
+<body>
+<header class="nav">
+<div class="wrap nav__bar">
+<a class="skip-link" href="#top">Saltar al contenido</a>
+<a class="nav__logo" href="/es/"><span class="ec-logo"><svg aria-hidden="true" viewbox="0 0 64 64"><g opacity=".72"><path d="M11.8 40 A21.75 21.75 0 1 1 35.6 53.5 A1.75 1.75 0 0 1 35 50 A18.25 18.25 0 1 0 15 38.7 A1.75 1.75 0 0 1 11.8 40Z" fill="#fff" stroke-width="0"></path><path d="M18 16.7 L9.4 21.2 L17.7 26.4Z" fill="#fff" stroke="#fff" stroke-linejoin="round" stroke-width="2"></path></g><path d="M27.6 21.4 L43.2 31.9 L27.6 42.4Z" fill="#fff" stroke="#fff" stroke-linejoin="round" stroke-width="2"></path></svg></span>Echo</a>
+<nav aria-label="Principal" class="nav__links">
+<div class="nav__item">
+<a class="nav__link" href="/es/#features">Funciones <svg aria-hidden="true" class="chev" viewbox="0 0 12 12"><path d="M3 4.5l3 3 3-3" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5"></path></svg></a>
+<div class="nav__menu">
+<div class="wrap grid">
+<a class="menu-card span-4" href="/es/#library">
+<div class="panel"><img alt="La pantalla de victoria de Overwatch 2 guardada como clip" class="frame__img" height="228" loading="lazy" sizes="(max-width: 1023px) 46vw, 30vw" src="/img/clip-ow1.webp" srcset="/img/clip-ow1-128.webp 128w, /img/clip-ow1-300.webp 300w, /img/clip-ow1.webp 405w, /img/clip-ow1-810.webp 810w, /img/clip-ow1-1216.webp 1216w" width="405"/></div>
+<span class="t-card">Biblioteca de clips</span>
+<span class="t-small muted">Cada clip ordenado por juego, listo para compartir</span>
+</a>
+<a class="menu-card span-4" href="/es/#moments">
+<div class="panel"><img alt="Un clip de Star Wars Battlefront II de un desierto en llamas" class="frame__img" height="228" loading="lazy" sizes="(max-width: 1023px) 46vw, 30vw" src="/img/clip-sw2.webp" srcset="/img/clip-sw2-128.webp 128w, /img/clip-sw2-300.webp 300w, /img/clip-sw2.webp 405w, /img/clip-sw2-810.webp 810w, /img/clip-sw2-1216.webp 1216w" width="405"/></div>
+<span class="t-card">No te pierdas ningún momento</span>
+<span class="t-small muted">Guarda, marca y conserva cada pista</span>
+</a>
+<a class="menu-card span-4" href="/es/#switch">
+<div aria-label="Los clips traídos de Medal se ordenan en marzo de 2025, el día en que se grabaron, no hoy" class="panel ec-imp" role="img"><div class="ec-imp__row"><p>This week</p><img alt="" height="72" loading="lazy" sizes="(max-width: 1023px) 15vw, 10vw" src="/img/clip-mc2-128.webp" srcset="/img/clip-mc2-128.webp 128w, /img/clip-mc2-300.webp 300w, /img/clip-mc2.webp 405w, /img/clip-mc2-810.webp 810w, /img/clip-mc2-1216.webp 1216w" width="128"/><img alt="" height="72" loading="lazy" sizes="(max-width: 1023px) 15vw, 10vw" src="/img/clip-cs1-128.webp" srcset="/img/clip-cs1-128.webp 128w, /img/clip-cs1-300.webp 300w, /img/clip-cs1.webp 405w, /img/clip-cs1-810.webp 810w, /img/clip-cs1-1216.webp 1216w" width="128"/><img alt="" height="72" loading="lazy" sizes="(max-width: 1023px) 15vw, 10vw" src="/img/clip-ow1-128.webp" srcset="/img/clip-ow1-128.webp 128w, /img/clip-ow1-300.webp 300w, /img/clip-ow1.webp 405w, /img/clip-ow1-810.webp 810w, /img/clip-ow1-1216.webp 1216w" width="128"/></div><div class="ec-imp__row ec-imp__in"><p>March 2025</p><img alt="" height="72" loading="lazy" sizes="(max-width: 1023px) 15vw, 10vw" src="/img/clip-gi1-128.webp" srcset="/img/clip-gi1-128.webp 128w, /img/clip-gi1-300.webp 300w, /img/clip-gi1.webp 405w, /img/clip-gi1-810.webp 810w, /img/clip-gi1-1216.webp 1216w" width="128"/><img alt="" height="72" loading="lazy" sizes="(max-width: 1023px) 15vw, 10vw" src="/img/clip-sw1-128.webp" srcset="/img/clip-sw1-128.webp 128w, /img/clip-sw1-300.webp 300w, /img/clip-sw1.webp 405w, /img/clip-sw1-810.webp 810w, /img/clip-sw1-1216.webp 1216w" width="128"/><img alt="" height="72" loading="lazy" sizes="(max-width: 1023px) 15vw, 10vw" src="/img/clip-eve-128.webp" srcset="/img/clip-eve-128.webp 128w, /img/clip-eve-300.webp 300w, /img/clip-eve.webp 405w, /img/clip-eve-810.webp 810w, /img/clip-eve-1216.webp 1216w" width="128"/></div></div>
+<span class="t-card">Trae tus clips viejos</span>
+<span class="t-small muted">Quedan en el día en que se grabaron</span>
+</a>
+</div>
+</div>
+</div>
+<div class="nav__item"><a class="nav__link" href="/es/#storage">Almacenamiento</a></div>
+<div class="nav__item"><a class="nav__link" href="/es/pricing">Echo Cloud</a></div>
+<div class="nav__item"><a class="nav__link" href="/changelog">Cambios</a></div>
+<div class="nav__item"><a class="nav__link" href="https://discord.gg/JPVewEfUQs">Discord</a></div>
+</nav>
+<div class="nav__actions">
+<!-- i18n:pick -->
+<div class="langpick" translate="no"><button class="langbtn" type="button" aria-expanded="false" aria-haspopup="true" aria-label="Language: Español" title="Español"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.5 2.7 3.8 5.7 3.8 9s-1.3 6.3-3.8 9c-2.5-2.7-3.8-5.7-3.8-9S9.5 5.7 12 3z"/></svg><span>ES</span></button><div class="langpop" hidden><a href="/clip-games-on-linux" hreflang="en" lang="en">English</a><a href="/pt/clip-games-on-linux" hreflang="pt" lang="pt">Português (Brasil)</a><a href="/de/clip-games-on-linux" hreflang="de" lang="de">Deutsch</a><a href="/es/clip-games-on-linux" hreflang="es" lang="es" aria-current="true">Español</a><a href="/fr/clip-games-on-linux" hreflang="fr" lang="fr">Français</a><a href="/tr/clip-games-on-linux" hreflang="tr" lang="tr">Türkçe</a><a href="/ja/clip-games-on-linux" hreflang="ja" lang="ja">日本語</a><a href="/da/clip-games-on-linux" hreflang="da" lang="da">Dansk</a><a href="/fo/clip-games-on-linux" hreflang="fo" lang="fo">Føroyskt</a></div></div>
+<!-- /i18n:pick -->
+<button aria-expanded="false" aria-label="Tema" class="themebtn" id="themebtn" title="Tema" type="button"><svg viewbox="0 0 24 24"><path d="M12 3a9 9 0 1 0 0 18c1.1 0 1.6-.8 1.6-1.6 0-.5-.2-.8-.4-1.1-.3-.3-.4-.7-.4-1.1 0-.9.7-1.6 1.6-1.6H16a5 5 0 0 0 5-5C21 6.6 17 3 12 3z"></path><circle cx="7.5" cy="11" r="1"></circle><circle cx="10" cy="7" r="1"></circle><circle cx="14.5" cy="7" r="1"></circle><circle cx="17" cy="11" r="1"></circle></svg></button>
+<div class="themes" hidden="" id="themes"><p>Tema</p></div>
+<a class="btn btn--primary" href="/es/download">Descargar Echo</a>
+</div>
+<button aria-expanded="false" aria-label="Menú" class="nav__toggle" type="button">
+<svg aria-hidden="true" height="18" viewbox="0 0 18 18" width="18"><path d="M2 5h14M2 13h14" stroke="currentColor" stroke-linecap="round" stroke-width="1.6"></path></svg>
+</button>
+</div>
+</header>
+<main class="sub sub--guide" id="top">
+<section class="sub-hero">
+<canvas aria-hidden="true" id="sky"></canvas>
+<div class="wrap">
+<h1>Cómo grabar clips de juegos en Linux y Steam Deck</h1>
+<p class="lead">Medal, ShadowPlay de NVIDIA y Outplayed son solo para Windows. En Linux y Steam Deck hay cuatro buenas formas gratis de mantener listos los últimos minutos de una partida y guardarlos con una tecla.</p>
+<div class="dl"><a class="btn btn--primary primary" href="#options">Ver las opciones</a>
+<a class="btn btn--secondary" href="#pick">Cuál elegir</a></div>
+</div>
+</section>
+<section id="options">
+<div class="wrap">
+<h2>Las cuatro opciones</h2>
+<div class="grid grid--2">
+<div class="card"><h3>Steam Game Recording</h3><p>Viene integrado en Steam. Activa la grabación en segundo plano en la configuración de Steam (Game Recording) y guarda los últimos minutos de cada juego que abras desde Steam, también en Steam Deck en Modo de juego. Los clips se quedan dentro de Steam hasta que los exportes o compartas.</p></div>
+<div class="card"><h3>El búfer de repetición de OBS Studio</h3><p>En OBS: Ajustes → Salida → Búfer de repetición; luego asigna un atajo a "Guardar repetición" y presiona Iniciar búfer de repetición. Muy flexible, pero tú configuras la escena, las fuentes y el audio, y obtienes archivos de video simples.</p></div>
+<div class="card"><h3>gpu-screen-recorder</h3><p>Un grabador pequeño y rápido que usa tu tarjeta gráfica, con modo de repetición. Las teclas para guardar funcionan en KDE Plasma y Hyprland; en otros escritorios asignas una tecla a <code>killall -SIGUSR1 gpu-screen-recorder</code>. Obtienes archivos de video simples.</p></div>
+<div class="card"><h3>Echo</h3><p>Una app de clips sobre gpu-screen-recorder: una tecla guarda los últimos minutos, y además tienes una biblioteca ordenada por juego, un editor (recortar, texto, subtítulos), Copy for Discord, que reduce los clips para que entren, y enlaces para compartir. Juego, Discord y micrófono en pistas separadas. AppImage o Flatpak.</p></div>
+</div>
+</div>
+</section>
+<section id="pick">
+<div class="wrap">
+<h2>Cuál elegir</h2>
+<div class="grid grid--2">
+<div class="card"><h3>Steam Deck en Modo de juego</h3><p>Steam Game Recording. Ya viene incluido y no hay que configurar nada.</p></div>
+<div class="card"><h3>Haces streams o quieres control total</h3><p>OBS. Seguramente ya lo tienes configurado, y el búfer de repetición es un ajuste más.</p></div>
+<div class="card"><h3>Lo más ligero posible, la terminal no te asusta</h3><p>gpu-screen-recorder solo.</p></div>
+<div class="card"><h3>Graba, recorta y manda a tus amigos</h3><p>Echo. Es lo más parecido a Medal o ShadowPlay en Windows: tus clips en un solo lugar, listos para pegar en Discord.</p></div>
+</div>
+<p class="fine">Steam, OBS Studio y gpu-screen-recorder son de otros desarrolladores y gratis; Echo no tiene relación con ellos. Echo se prueba en KDE Plasma (Wayland). ¿Usas otro escritorio y algo no funciona? Cuéntanos en el <a href="https://discord.gg/JPVewEfUQs">Discord de Echo</a>.</p>
+</div>
+</section>
+<section id="echo-linux">
+<div class="wrap">
+<h2>Echo en Linux</h2>
+<ol class="ec-steps">
+<li><b>Steam Deck, Bazzite o "solo quiero que funcione":</b> el Flatpak. Se abre en Discover, GNOME Software o Bazaar y trae todo lo que necesita.</li>
+<li><b>Cualquier otra distribución:</b> el AppImage. Hazlo ejecutable y ábrelo; se actualiza solo. Usa gpu-screen-recorder y ffmpeg de tu sistema.</li>
+<li><b>Primer inicio:</b> elige tu tecla para guardar y dónde van los clips. Luego, a jugar.</li>
+</ol>
+<p class="sub">Echo es gratis y de código abierto (GPL-3.0), sin anuncios y sin cuenta.</p>
+<div class="dl"><a class="btn btn--primary primary" href="/es/download">Descargar Echo para Linux</a>
+<a class="btn btn--secondary" href="/es/#features">Mira lo que hace Echo</a></div>
+</div>
+</section>
+</main>
+<footer class="footer closing footer--dark ec-subfoot">
+<div class="wrap">
+<div class="closing__links">
+<div class="grid">
+<div class="span-4 stack-4">
+<a class="nav__logo" href="/es/"><span class="ec-logo"><svg aria-hidden="true" viewbox="0 0 64 64"><g opacity=".72"><path d="M11.8 40 A21.75 21.75 0 1 1 35.6 53.5 A1.75 1.75 0 0 1 35 50 A18.25 18.25 0 1 0 15 38.7 A1.75 1.75 0 0 1 11.8 40Z" fill="#fff" stroke-width="0"></path><path d="M18 16.7 L9.4 21.2 L17.7 26.4Z" fill="#fff" stroke="#fff" stroke-linejoin="round" stroke-width="2"></path></g><path d="M27.6 21.4 L43.2 31.9 L27.6 42.4Z" fill="#fff" stroke="#fff" stroke-linejoin="round" stroke-width="2"></path></svg></span>EchoClip</a>
+<p class="footer__lede">Un grabador de clips de juegos gratis y de código abierto para Windows y Linux.</p>
+</div>
+<div class="span-2 footer__col"><h3>Echo</h3><ul><li><a href="/es/#features">Funciones</a></li><li><a href="/es/#extras">Pequeños extras</a></li><li><a href="/es/pricing">Echo Cloud</a></li><li><a href="/changelog">Cambios</a></li><li><a href="/es/vs-medal">Echo vs Medal</a></li><li><a href="/es/clip-games-on-linux">Clips en Linux</a></li><li><a href="/medalencoder-exe">MedalEncoder.exe</a></li></ul></div>
+<div class="span-2 footer__col"><h3>Ayuda</h3><ul><li><a href="https://discord.gg/JPVewEfUQs">Discord</a></li><li><a href="mailto:support@echoclip.link">Soporte por email</a></li></ul></div>
+<div class="span-2 footer__col"><h3>Código fuente</h3><ul><li><a href="https://github.com/Resister0/echoclip">GitHub</a></li><li><a href="/code-signing">Política de firma de código</a></li></ul></div>
+<div class="span-2 footer__col"><h3>Legal</h3><ul><li><a href="/terms">Términos</a></li><li><a href="/privacy">Privacidad</a></li><li><a href="/status">Estado</a></li></ul></div>
+</div>
+<div aria-label="Más de Sonela" class="ec-more"><a class="ec-more__brand" href="https://sonela.app/"><img alt="" height="32" loading="lazy" src="/icons/sonela.svg" width="32"/><span><b>Más de Sonela</b><small>Echo es parte de Sonela: apps pequeñas y gratis para gamers de PC</small></span></a>
+<a class="ec-more__app" href="https://sonela.app/aimdot"><img alt="" height="32" loading="lazy" src="/icons/aimdot.svg" width="32"/><span><b>Aimdot</b><small>Mira en pantalla · ya disponible</small></span></a>
+<a class="ec-more__app" href="https://sonela.app/lasso"><img alt="" height="32" loading="lazy" src="/icons/lasso.svg" width="32"/><span><b>Lasso</b><small>Herramienta de capturas · ya disponible</small></span></a>
+<a class="ec-more__link" href="https://sonela.app/">sonela.app</a></div>
+<!-- i18n:langs -->
+<nav class="ec-langs" aria-label="Language" translate="no"><a href="/clip-games-on-linux" hreflang="en" lang="en">English</a> <a href="/pt/clip-games-on-linux" hreflang="pt" lang="pt">Português (Brasil)</a> <a href="/de/clip-games-on-linux" hreflang="de" lang="de">Deutsch</a> <a href="/es/clip-games-on-linux" hreflang="es" lang="es" aria-current="page">Español</a> <a href="/fr/clip-games-on-linux" hreflang="fr" lang="fr">Français</a> <a href="/tr/clip-games-on-linux" hreflang="tr" lang="tr">Türkçe</a> <a href="/ja/clip-games-on-linux" hreflang="ja" lang="ja">日本語</a> <a href="/da/clip-games-on-linux" hreflang="da" lang="da">Dansk</a> <a href="/fo/clip-games-on-linux" hreflang="fo" lang="fo">Føroyskt</a></nav>
+<!-- /i18n:langs -->
+<div class="footer__legal"><span>© 2026 EchoClip · "Echo" para abreviar · Código abierto (GPL-3.0)</span>
+<span>Discord, Medal, Windows y otros nombres de productos pertenecen a sus dueños. EchoClip no tiene relación con ellos.</span></div>
+</div>
+</div>
+</footer>
+<script src="/i18n/es.js"></script>
+<script src="/site.js"></script>
+<script src="/assets/system.js" type="module"></script>
+<script src="/assets/motion/motion.js" type="module"></script>
+</body>
+</html>

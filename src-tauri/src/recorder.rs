@@ -140,7 +140,7 @@ pub struct GameInfo {
     pub icon: String,
     /// its change time (cache-buster for the window)
     pub icon_v: u64,
-    /// false = only a folder you made (e.g. "Mixed") - shown in the sidebar, not in Settings > Games (chat 30)
+    /// false = only a folder you made (e.g. "Mixed") - shown in the sidebar, not in Settings > Games
     pub game: bool,
 }
 
@@ -170,7 +170,7 @@ struct LinkEntry {
     #[serde(default)] sig: String,
     /// what the share page shows (sent again when only the lifetime changes)
     #[serde(default)] meta: serde_json::Value,
-    /// av1-upload-fix: the H.264 share copy in the user's own cloud this link plays (rclone path,
+    /// the H.264 share copy in the user's own cloud this link plays (rclone path,
     /// "gdrive_1:Echo/.shared/<folder>/<name>.mp4") - deleted when the link ends
     #[serde(default)] own: String,
 }
@@ -491,7 +491,7 @@ pub struct Edit {
     #[serde(default)]
     pub out_h: Option<u32>,
     /// "Discord" export: aim the bitrate so the file fits in this many MB - ONE encode instead of exporting at
-    /// full size and shrinking that again (chat 21)
+    /// full size and shrinking that again
     #[serde(default)]
     pub max_mb: Option<f64>,
 }
@@ -603,7 +603,7 @@ pub fn play_sound(kind: Sound, cfg: &Settings, force: bool) {
     });
 }
 
-/// QA E19 (11 Nov 2026): this process is a copy of Echo under another exe name (a test copy "EchoQA.exe", a renamed
+/// 11 Nov 2026: this process is a copy of Echo under another exe name (a test copy "EchoQA.exe", a renamed
 /// portable exe) - never a game. Maximised it counts as "full screen", and only the exact names echo / echoclip were
 /// skipped: the running Echo switched its capture to the copy and restarted. Read once per exe (version info).
 #[cfg(windows)]
@@ -791,7 +791,7 @@ fn app_dir() -> PathBuf {
     crate::settings::data_dir()
 }
 
-/// games.json (game name -> exe) without entries that are Echo itself. QA E19 (11 Nov 2026): a maximised test copy of
+/// games.json (game name -> exe) without entries that are Echo itself. 11 Nov 2026: a maximised test copy of
 /// Echo was remembered as the game "Echo" (Settings > Games, the sidebar's game icons, Home's game shelves). Such
 /// entries are dropped from the file, with their icon, the first time it is read - so it cleans itself after an update.
 fn games_seen() -> std::collections::BTreeMap<String, String> {
@@ -875,7 +875,7 @@ pub fn remember_game(name: &str, exe: &str) {
 /// remember_game() + the running game's pid (Linux: Steam app id / Wine's .exe of the process find its icon).
 pub fn remember_game_pid(name: &str, exe: &str, pid: u32) {
     if is_echo_entry(name, exe) {
-        return; // QA E19: Echo itself is never remembered as a game
+        return; // Echo itself is never remembered as a game
     }
     let p = app_dir().join("games.json");
     let mut m: std::collections::BTreeMap<String, String> = games_seen();
@@ -961,7 +961,7 @@ fn game_name_raw(stem: &str, title: &str, fullscreen: bool) -> Option<String> {
         "lasso", "aimdot", "aimdot-settings",
         "sharex", "greenshot", "nvidia app", "radeonsoftware", "amdrsserv", "msiafterburner", "rtss", "outlook", "winword",
         "excel", "powerpnt", "onenote", "slack", "zoom", "notion", "obsidian", "signal", "thunderbird", "mspaint", "notepad++",
-        // Linux desktop programs that showed up as "games" (chat 30: xalia = KDE's gamepad accessibility helper)
+        // Linux desktop programs that showed up as "games" (xalia = KDE's gamepad accessibility helper)
         "xalia", "plasmashell", "kwin_wayland", "kwin_x11", "krunner", "konsole", "dolphin", "kate", "gwenview", "okular",
         "systemsettings5", "gnome-shell", "nautilus", "gnome-terminal-server", "kitty", "alacritty", "wezterm", "foot",
         "vesktop", "webcord", "legcord", "lutris", "heroic", "bottles", "steam_webhelper", "xdg-desktop-portal-kde",
@@ -1042,7 +1042,7 @@ fn find_file(dir: &Path, names: &[&str]) -> Option<PathBuf> {
     None
 }
 
-/// ffmpeg + ffprobe: use the ones on PATH; otherwise (a friend's PC) the copy in %APPDATA%\Clipper\ffmpeg,
+/// ffmpeg + ffprobe: use the ones on PATH; otherwise (no ffmpeg installed) the copy in %APPDATA%\Clipper\ffmpeg,
 /// downloaded once. The folder is put in front of this process' PATH so every "ffmpeg"/"ffprobe" call finds it.
 pub fn ensure_ffmpeg() {
     let has = |c: &str| hidden(c).arg("-version").stdout(Stdio::null()).stderr(Stdio::null()).status().map_or(false, |s| s.success());
@@ -1069,7 +1069,7 @@ pub fn ensure_ffmpeg() {
     let _ = fs::create_dir_all(&dir);
     let zip = dir.join("ffmpeg.zip");
     let mut res = Err(String::new());
-    // one pinned build, checked by fingerprint (chat 28 - the floating "release-essentials" link can't be checked)
+    // one pinned build, checked by fingerprint (the floating "release-essentials" link can't be checked)
     for _ in 0..2 {
         res = download_checked("https://github.com/GyanD/codexffmpeg/releases/download/9.0.2/ffmpeg-9.0.2-essentials_build.zip", &zip,
             "sha256:60f467265b1e312373dbcd92200c2618a74850f98d3d078e94296bb3fa2047ba");
@@ -1095,7 +1095,7 @@ pub fn ensure_ffmpeg() {
 }
 
 /// Downloads like download(), then checks the file's fingerprint ("sha256:<hex>" or "sha1:<hex>") before it's used -
-/// a hacked or broken download is deleted instead of being run (chat 28 security pass). "" = no check possible.
+/// a hacked or broken download is deleted instead of being run. "" = no check possible.
 fn download_checked(url: &str, to: &Path, want: &str) -> Result<(), String> {
     download(url, to)?;
     if want.is_empty() { return Ok(()); }
@@ -1165,7 +1165,7 @@ fn whisper_cli() -> Result<PathBuf, String> {
     #[cfg(not(windows))]
     {
         // Linux: a whisper-cli already on the system (or downloaded before), else Echo's own build from the
-        // echoclip release (Fedora's whisper-cpp package has only the library, no command-line tool - chat 28)
+        // echoclip release (Fedora's whisper-cpp package has only the library, no command-line tool)
         if let Some(p) = linux_whisper() {
             return Ok(p);
         }
@@ -1181,7 +1181,7 @@ fn whisper_cli() -> Result<PathBuf, String> {
     }
     fs::create_dir_all(&dir).map_err(err)?;
     let zip = dir.join("whisper.zip");
-    // pinned + fingerprint-checked (chat 28; "latest" can't be checked)
+    // pinned + fingerprint-checked ("latest" can't be checked)
     let urls = ["https://github.com/ggml-org/whisper.cpp/releases/download/v1.9.2/whisper-bin-x64.zip"];
     let mut last = String::new();
     for u in urls {
@@ -1397,7 +1397,7 @@ fn skip_enc(venc: &[&str]) -> bool {
     venc.iter().any(|a| a.ends_with("_amf") || a.ends_with("_qsv") || (a.ends_with("_nvenc") && !cuda))
 }
 
-// ---- fit-size (11 Nov 2026): Copy for Discord lands just under the limit. A friend's 20 MB copy of a 30 MB clip came
+// ---- 11 Nov 2026: Copy for Discord lands just under the limit. A 20 MB copy of a 30 MB clip came
 // out at 5 MB (one pass, no check below the limit). Now: aim at 95 %, measure, redo when it's over or far under.
 /// aim at this share of the limit
 const FIT_AIM: f64 = 0.95;
@@ -1567,7 +1567,7 @@ fn fit_under() -> f64 {
 }
 
 /// Run ffmpeg `c` (with "-progress pipe:1 -nostats" in its options) until it ends: `progress` gets 0..1 of `dur`
-/// seconds from its out_time_us lines, `cancel` stops it. true = it finished OK. (av1-upload-fix, 10 Nov 2026)
+/// seconds from its out_time_us lines, `cancel` stops it. true = it finished OK. (10 Nov 2026)
 fn ffmpeg_watch(c: &mut Command, dur: f64, progress: &dyn Fn(f64), cancel: &dyn Fn() -> bool) -> bool {
     let Ok(mut ch) = c.stdout(Stdio::piped()).spawn() else { return false };
     let us = Arc::new(std::sync::atomic::AtomicU64::new(0));
@@ -1618,7 +1618,7 @@ pub fn log_line(msg: &str) {
 
 /// 128 random bits as hex (OS-seeded; for secret localhost addresses).
 pub fn random_token() -> String {
-    // the operating system's secure random generator (chat 28; was a hash of the clock with random keys)
+    // the operating system's secure random generator (was a hash of the clock with random keys)
     use ring::rand::SecureRandom;
     let mut b = [0u8; 16];
     if ring::rand::SystemRandom::new().fill(&mut b).is_err() {
@@ -1636,7 +1636,7 @@ static SERVE_TOKEN: std::sync::OnceLock<String> = std::sync::OnceLock::new();
 fn serve_token() -> &'static str {
     SERVE_TOKEN.get_or_init(random_token)
 }
-/// for the local video server: it only passes requests on to the cloud streaming server (chat 28)
+/// for the local video server: it only passes requests on to the cloud streaming server
 pub fn serve_token_pub() -> &'static str { serve_token() }
 
 /// A Command for a program from the system. Inside the AppImage, Echo's own bundled
@@ -1668,7 +1668,7 @@ pub fn appimage_env_fixes() -> &'static [(String, Option<String>)] {
         let Some(dir) = dir else { return Vec::new() };
         let dir = dir.trim_end_matches('/').to_string();
         // also any OTHER AppImage's mount: after an update Echo restarts itself from the old version, so its
-        // variables still hold the old /tmp/.mount_EchoXXXX paths next to the new ones (chat 27: recording
+        // variables still hold the old /tmp/.mount_EchoXXXX paths next to the new ones (recording
         // failed after every auto-update until Echo was quit and started again)
         let inside = |p: &str| p == dir || p.starts_with(&format!("{dir}/")) || p.contains("/.mount_");
         let mut out = Vec::new();
@@ -1753,7 +1753,7 @@ static AV1_ENC: std::sync::OnceLock<Option<&'static str>> = std::sync::OnceLock:
 pub fn av1_encoder() -> Option<&'static str> {
     *AV1_ENC.get_or_init(|| {
         let tmp = std::env::temp_dir().join("echo_av1_test.mp4");
-        // Windows: AMD AMF / NVIDIA NVENC / Intel QSV. Linux (chat 30): VA-API (AMD RX 7000+, Intel Arc) and NVENC.
+        // Windows: AMD AMF / NVIDIA NVENC / Intel QSV. Linux: VA-API (AMD RX 7000+, Intel Arc) and NVENC.
         // A real 10-frame test encode decides - cards without an AV1 encoder simply fail it and never see the option.
         let list: &[&str] = if cfg!(windows) { &["av1_amf", "av1_nvenc", "av1_qsv"] }
             else if cfg!(target_os = "linux") { &["av1_vaapi", "av1_nvenc"] } else { &[] };
@@ -1799,19 +1799,19 @@ pub fn av1_ready() -> bool {
 
 /// share links get the watermarked copy (Settings → Sharing → "Watermark on share links", and a watermark style)
 /// Watermark shown on share links: the share page lays it over the video and it's on the preview image
-/// (the clip itself is uploaded as it is - re-encoding for a burned-in logo was too slow, chat 16). "off" = none.
+/// (the clip itself is uploaded as it is - re-encoding for a burned-in logo was too slow). "off" = none.
 fn share_wm(cfg: &crate::settings::Settings) -> &str {
-    if cfg.share_watermark && cfg.watermark_style != "off" { match cfg.watermark_style.as_str() { "echo" => "echo", "kimbo" => "kimbo", _ => "link" } } else { "off" }
+    if cfg.share_watermark && cfg.watermark_style != "off" { match cfg.watermark_style.as_str() { "echo" => "echo", _ => "link" } } else { "off" }
 }
 
-/// which clip file a cached Discord-size copy was made from (QA 11 Nov 2026): full path + size + time
+/// which clip file a cached Discord-size copy was made from (11 Nov 2026): full path + size + time
 pub fn shrink_sig(src: &Path, meta: &fs::Metadata) -> String {
     let t = meta.modified().ok().and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok()).map_or(0, |d| d.as_secs());
     format!("{}|{}:{}", src.to_string_lossy(), meta.len(), t)
 }
 
 /// File name of an AV1 clip's H.264 copy in .thumbs/h264/: its place in the library ("Valorant~x.mp4"), or just
-/// its name for a file outside the clips folder. (av1-upload-fix, 10 Nov 2026)
+/// its name for a file outside the clips folder. (10 Nov 2026)
 fn h264_cache_name(rel: Option<&str>, file_name: &str) -> String {
     match rel {
         Some(r) => r.replace(['/', '\\'], "~"),
@@ -1829,7 +1829,7 @@ fn err<E: std::fmt::Display>(e: E) -> String {
 }
 
 /// The seek-bar strip being made right now (clip path + its ffmpeg), so a move/rename/delete of that clip
-/// can stop it instead of failing with "being used by another process" (os error 32, chat 21).
+/// can stop it instead of failing with "being used by another process" (os error 32).
 static STRIP_RUN: Mutex<Option<(PathBuf, std::process::Child)>> = Mutex::new(None);
 
 fn stop_strip_for(p: &Path) {
@@ -2303,7 +2303,7 @@ struct AppSrc {
 type Group = Arc<Mutex<Vec<AppSrc>>>;
 
 /// Extra tracks, in file order after mix/desktop/mic: a:3 game, a:4 Discord, a:5 browsers, a:6 music apps
-/// (a:6 since chat 19 - older clips have 6 tracks, the editor and self-test handle both).
+/// (a:6 since early Nov 2026 - older clips have 6 tracks, the editor and self-test handle both).
 pub const APP_TRACKS: [&str; 4] = ["Game", "Discord", "Browser", "Music"];
 
 #[allow(dead_code)]
@@ -2518,6 +2518,34 @@ fn linux_sink_inputs() -> Option<Vec<LinuxStream>> {
     Some(parse_sink_inputs(&String::from_utf8_lossy(&o.stdout)))
 }
 
+/// 29 Nov 2026: Discord (or Vesktop & co) is in a voice call = it has a microphone open right now. For "Also record
+/// during Discord calls" (only_while_game). Linux: `pactl list source-outputs`; Windows: an active capture session
+/// of a discord*.exe. Cheap: one pactl call / one pass over the input devices.
+pub fn discord_call() -> bool {
+    #[cfg(target_os = "linux")]
+    {
+        let Ok(o) = sys_cmd("pactl").env("LC_ALL", "C").args(["list", "source-outputs"]).stdin(Stdio::null()).stderr(Stdio::null()).output() else { return false };
+        o.status.success() && parse_sink_inputs(&String::from_utf8_lossy(&o.stdout)).iter().any(|s| linux_app_group(&s.binary, &s.name) == Some(1))
+    }
+    #[cfg(windows)]
+    {
+        let Some(pids) = crate::winutil::capture_session_pids() else { return false };
+        if pids.is_empty() {
+            return false;
+        }
+        crate::winutil::processes().iter().any(|(pid, _, exe)| pids.contains(pid) && is_discord_exe(exe))
+    }
+    #[cfg(not(any(windows, target_os = "linux")))]
+    false
+}
+/// "discord.exe", "DiscordCanary.exe", "vesktop.exe"…
+#[allow(dead_code)]
+fn is_discord_exe(exe: &str) -> bool {
+    let e = exe.to_lowercase();
+    let e = e.trim_end_matches(".exe");
+    e.starts_with("discord") || matches!(e, "vesktop" | "webcord" | "legcord" | "armcord" | "equibop")
+}
+
 #[cfg(target_os = "linux")]
 fn parse_sink_inputs(text: &str) -> Vec<LinuxStream> {
     let mut out: Vec<LinuxStream> = Vec::new();
@@ -2527,7 +2555,8 @@ fn parse_sink_inputs(text: &str) -> Vec<LinuxStream> {
         Some(rest.trim_matches('"').to_string())
     };
     for l in text.lines() {
-        if let Some(n) = l.trim().strip_prefix("Sink Input #") {
+        // also reads `pactl list source-outputs` (programs using a mic: Discord in a call)
+        if let Some(n) = l.trim().strip_prefix("Sink Input #").or_else(|| l.trim().strip_prefix("Source Output #")) {
             if let Ok(index) = n.trim().parse() { out.push(LinuxStream { index, pid: None, binary: String::new(), name: String::new(), node: String::new() }); }
             continue;
         }
@@ -2644,7 +2673,7 @@ pub struct UpProgress {
     pub total: u64,
     pub idx: u32,
     pub count: u32,
-    /// av1-upload-fix (10 Nov 2026): what happens before any byte goes up, for the progress box - "" getting ready,
+    /// 10 Nov 2026: what happens before any byte goes up, for the progress box - "" getting ready,
     /// "h264" making the H.264 copy of an AV1 clip, "smaller" making Echo Cloud's smaller copy, "send" the copy is
     /// ready and the upload is starting
     pub stage: String,
@@ -2657,6 +2686,32 @@ pub static UP_CANCEL: AtomicBool = AtomicBool::new(false);
 /// clips whose upload was cancelled: the background sync leaves them alone until Echo restarts
 /// (uploading one by hand takes it off the list)
 pub static UP_SKIPPED: Mutex<Vec<String>> = Mutex::new(Vec::new());
+/// clips being sent to a cloud right now (share link or upload), with how many jobs hold each: the background sync
+/// leaves them alone. 29 Nov 2026: a share sent a new clip to Echo Cloud while the sync sent the same clip to Google
+/// Drive at the same time (two uploads, the share's progress box said "Google Drive").
+static UP_BUSY: Mutex<Vec<(String, u32)>> = Mutex::new(Vec::new());
+struct UpBusy(String);
+impl UpBusy {
+    fn new(rel: &str) -> Self {
+        let mut b = UP_BUSY.lock().unwrap();
+        match b.iter_mut().find(|(r, _)| r == rel) { Some(e) => e.1 += 1, None => b.push((rel.to_string(), 1)) }
+        UpBusy(rel.to_string())
+    }
+}
+impl Drop for UpBusy {
+    fn drop(&mut self) {
+        let mut b = UP_BUSY.lock().unwrap();
+        if let Some(e) = b.iter_mut().find(|(r, _)| *r == self.0) { e.1 = e.1.saturating_sub(1); }
+        b.retain(|(_, n)| *n > 0);
+    }
+}
+pub fn up_busy(rel: &str) -> bool { UP_BUSY.lock().is_ok_and(|b| b.iter().any(|(r, _)| r.eq_ignore_ascii_case(rel))) }
+/// renames / moves of cloud clips in the last few minutes: (old rel, new rel, new cloud path, when). A cloud listing
+/// that was made before the move finished still has the old name; cloud_refresh puts the new one in its place.
+/// 29 Nov 2026: a clip renamed right after its share link came back as a "Cloud only" card under its old name (the
+/// listing started before the rename and was saved after it; the server had moved the clip and its link fine).
+static RECENT_MOVES: Mutex<Vec<(String, String, String, Instant)>> = Mutex::new(Vec::new());
+const RECENT_MOVE_SECS: u64 = 600;
 /// a cloud's name for people ("Google Drive", "Echo Cloud"…)
 pub fn cloud_name(provider: &str) -> &'static str {
     match provider {
@@ -2670,6 +2725,9 @@ pub static MIC_MUTED: AtomicBool = AtomicBool::new(false);
 /// set when the audio clock and the wall clock (video timestamps) split apart - sleep / hibernate, a big
 /// clock change, or a long stall. Clips would come out hours long with broken sound; the watch loop restarts the recorder.
 pub static RESTART_REC: AtomicBool = AtomicBool::new(false);
+/// A Record-button recording with its own settings is running (Settings > Quality > Recording, 29 Nov 2026): start()
+/// uses settings().for_recording() and a short buffer; clips are off until it stops.
+pub static REC_MODE: AtomicBool = AtomicBool::new(false);
 /// where ffmpeg's part of the log starts for the running recorder (health(): new error lines after it)
 /// unix ms of the audio thread's last finished write to ffmpeg (0 = not running). A write that never
 /// returns = ffmpeg stopped reading our audio (then every clip is silent / unsaveable).
@@ -2716,6 +2774,86 @@ static MIX_NO_MIC: AtomicBool = AtomicBool::new(false);
 /// mic filter". 22 Nov 2026: one PC (RTX 4070 SUPER) had ~10 % CPU + ~500 MB in this ffmpeg, while copying the video
 /// costs almost nothing - its audio graph (mic filter per sample, 7 tracks, a 7.1 / 192 kHz device) is the suspect.
 pub static AUDIO_SETUP: Mutex<String> = Mutex::new(String::new());
+/// Why the video encoders failed at the recorder's last start ("gpu: <ffmpeg's error lines> | cpu: ..."), for the perf
+/// numbers (prototype specs.rs "encf"). 28 Nov 2026: ~10 PCs end on the software encoder or a CPU copy and their recorder
+/// uses 1-3 whole cores - some (Ryzen 5600H / 5655G) have an AMD encoder that should work. Error lines only, file paths
+/// and memory addresses taken out (enc_fail_reason). Empty = the first try (zero-copy) worked.
+pub static ENC_FAILS: Mutex<String> = Mutex::new(String::new());
+
+/// The recorder log's new lines since `pos` (one failed encoder try), boiled down to its first few distinct error lines:
+/// ffmpeg runs with "-loglevel error", so its lines are errors; the first ones are the specific reason ("CreateComponent
+/// ... failed"), the later ones generic ("Conversion failed!"). Paths (could hold the Windows user name) become "<path>".
+fn enc_fail_reason(pos: u64) -> String {
+    use std::io::{Read, Seek, SeekFrom};
+    let mut text = String::new();
+    if let Ok(mut f) = fs::File::open(log_path()) {
+        if f.seek(SeekFrom::Start(pos)).is_ok() {
+            let _ = f.take(64 * 1024).read_to_string(&mut text);
+        }
+    }
+    boil_errors(&text)
+}
+
+fn boil_errors(text: &str) -> String {
+    let mut seen: Vec<String> = Vec::new();
+    for line in text.lines() {
+        let l = line.trim();
+        if l.is_empty() || l.starts_with("---") || l.starts_with("start:") || l.starts_with("capture:") { continue; }
+        let clean = l.split_whitespace().filter_map(|w| {
+            let bare = w.trim_matches(|c: char| matches!(c, '\'' | '"' | ',' | ']' | '[' | '(' | ')' | ':'));
+            // memory addresses ("[h264_amf @ 000001d2c3e4f5a0]", "0x55d0c1a2b3c4") go; error codes ("0x80004005") stay
+            let hex = bare.trim_start_matches("0x");
+            if hex.len() >= 12 && hex.chars().all(|c| c.is_ascii_hexdigit()) { return if w.ends_with(']') { Some("]".into()) } else { None }; }
+            if w.contains('\\') || bare.starts_with('/') || bare.starts_with("~/") || w.contains(":/") { return Some("<path>".to_string()); }
+            Some(w.chars().map(|c| if c.is_ascii_graphic() { c } else { '?' }).collect())
+        }).collect::<Vec<String>>().join(" ").replace(" @ ]", "]").replace(" @]", "]");
+        let clean: String = clean.chars().take(140).collect();
+        if !clean.is_empty() && !seen.contains(&clean) { seen.push(clean); }
+        if seen.len() >= 3 { break; }
+    }
+    if seen.is_empty() { "no error text".into() } else { seen.join(" / ") }
+}
+
+#[cfg(test)]
+mod recent_move_tests {
+    use super::*;
+    fn cf(rel: &str) -> CloudFile {
+        CloudFile { rel: rel.into(), path: format!("2026/11 - November/28 - Saturday/{rel}"), name: String::new(), folder: String::new(), size: 1, modified: 0, local: false }
+    }
+    #[test]
+    fn listing_made_before_a_rename_gets_the_new_name() {
+        RECENT_MOVES.lock().unwrap().push(("MC/a.mp4".into(), "MC/clutch.mp4".into(), "2026/11 - November/28 - Saturday/MC/clutch.mp4".into(), Instant::now()));
+        // old name only (listed before the move): renamed
+        let f = apply_recent_moves(vec![cf("MC/a.mp4"), cf("MC/b.mp4")], Path::new("/nonexistent"));
+        assert_eq!(f.iter().map(|f| f.rel.as_str()).collect::<Vec<_>>(), ["MC/clutch.mp4", "MC/b.mp4"]);
+        assert_eq!(f[0].name, "clutch");
+        assert_eq!(f[0].folder, "MC");
+        assert!(f[0].path.ends_with("MC/clutch.mp4"));
+        // both (half way through the server's copy): the old one goes, the new one stays once
+        let f = apply_recent_moves(vec![cf("MC/a.mp4"), cf("MC/clutch.mp4")], Path::new("/nonexistent"));
+        assert_eq!(f.iter().map(|f| f.rel.as_str()).collect::<Vec<_>>(), ["MC/clutch.mp4"]);
+        RECENT_MOVES.lock().unwrap().clear();
+    }
+}
+
+#[cfg(test)]
+mod enc_fail_tests {
+    #[test]
+    fn boil_errors_keeps_reasons_drops_paths_and_addresses() {
+        let log = "start: 2026-11-28 10:00:00\n\
+            [h264_amf @ 000001d2c3e4f5a0] CreateComponent(AMFVideoEncoderVCE_AVC) failed with error 30\n\
+            [vost#0:0/h264_amf @ 000001d2c3e4f5b0] Error while opening encoder - maybe incorrect parameters\n\
+            [h264_amf @ 000001d2c3e4f5a0] CreateComponent(AMFVideoEncoderVCE_AVC) failed with error 30\n\
+            Error opening output file C:\\Users\\Someone\\AppData\\Local\\Temp\\clipper_buffer\\seg_%04d.ts.\n\
+            Conversion failed!\n";
+        let r = super::boil_errors(log);
+        assert_eq!(r, "[h264_amf] CreateComponent(AMFVideoEncoderVCE_AVC) failed with error 30 / \
+            [vost#0:0/h264_amf] Error while opening encoder - maybe incorrect parameters / Error opening output file <path>");
+        assert!(super::boil_errors("gpu: MFT ActivateObject failed: 0x80004005 Unspecified error").contains("0x80004005"));
+        assert!(super::boil_errors("open /home/someone/x.ts failed").contains("<path>"));
+        assert_eq!(super::boil_errors("--- gpu mode failed, trying next ---\n"), "no error text");
+    }
+}
 /// names the user said are not games (Settings > Games > remove)
 static NOT_GAMES: Mutex<Vec<String>> = Mutex::new(Vec::new());
 fn set_mixer(c: &Settings) {
@@ -2778,8 +2916,8 @@ fn audio_thread(mut out: ChildStdin, stop: Arc<AtomicBool>, rate: u32, ch: u16, 
         let wall = SystemTime::now().duration_since(wall0).map(|d| d.as_secs_f64()).unwrap_or(-1e9);
         let drift = wall - mono0.elapsed().as_secs_f64();
         // A real clock jump / PC sleep: wall clock and monotonic clock disagree, or we're absurdly far behind
-        // (sleep). ffmpeg only being busy for a few seconds (heavy game on a mid-range PC: 2-9 s stalls,
-        // 1660 Super friend, chat 18) is NOT one: restarting threw the replay buffer away every minute. Then
+        // (sleep). ffmpeg only being busy for a few seconds (heavy game on a mid-range PC: 2-9 s stalls
+        // on a GTX 1660 Super) is NOT one: restarting threw the replay buffer away every minute. Then
         // the catch-up below writes the missed time (silence) so audio stays in sync with the video.
         if drift.abs() > 3.0 || behind > rate as u64 * 30 {
             log_line(&format!("audio: clock jump (PC sleep / clock change?): wall clock {drift:+.1} s, audio {:.1} s behind - restarting the recorder",
@@ -2892,7 +3030,7 @@ fn audio_thread(mut out: ChildStdin, stop: Arc<AtomicBool>, rate: u32, ch: u16, 
 
 /// The window of the VR game running right now (0 = none), set by main's game loop. Recorded even in "whole
 /// screen" mode, and never with the mouse pointer: the desktop pointer sits on the VR mirror window although
-/// the player never sees it (chat 21, Blade & Sorcery clip had a pointer in the middle)
+/// the player never sees it (Blade & Sorcery clip had a pointer in the middle)
 #[allow(dead_code)]
 pub static VR_WINDOW: std::sync::atomic::AtomicIsize = std::sync::atomic::AtomicIsize::new(0);
 
@@ -2923,6 +3061,7 @@ fn gpu_input(i: usize, stop: &Arc<AtomicBool>, cfg: &Settings, window: isize) ->
         window: if cfg.capture == "game" || (window != 0 && window == vr) { window } else { 0 },
         smart_bitrate: cfg.smart_bitrate,
         smart_quality: cfg.smart_quality,
+        rc: cfg.rc.clone(),
         cursor: cfg.capture_cursor && !(window != 0 && window == vr),
     };
     let fps = cfg.fps;
@@ -2952,10 +3091,21 @@ fn gpu_input(i: usize, stop: &Arc<AtomicBool>, cfg: &Settings, window: isize) ->
 #[cfg(target_os = "linux")]
 fn linux_kbps(cfg: &Settings) -> u32 {
     // gpu-screen-recorder runs a CONSTANT bitrate: it can't go up in busy scenes like Windows' smart bitrate does,
-    // so the old "60-90 % of the maximum" (12 Mbps for 20) starved fast motion / foliage = blocky clips (chat 24).
+    // so the old "60-90 % of the maximum" (12 Mbps for 20) starved fast motion / foliage = blocky clips.
     // Linux records at the full bitrate the user picked.
     let _ = (cfg.smart_bitrate, cfg.smart_quality);
     (cfg.bitrate_mbps * 1000).max(1000) as u32
+}
+
+/// gpu-screen-recorder's quality steps for VBR / QP; anything else = very_high (its default)
+#[cfg(target_os = "linux")]
+fn gsr_preset(p: &str) -> &'static str {
+    match p {
+        "medium" => "medium",
+        "high" => "high",
+        "ultra" => "ultra",
+        _ => "very_high",
+    }
 }
 
 /// Linux: gpu-screen-recorder captures the screen and encodes on the GPU (VAAPI),
@@ -2982,11 +3132,20 @@ fn gpu_input(i: usize, stop: &Arc<AtomicBool>, cfg: &Settings, _window: isize) -
     let mut a: Vec<String> = target;
     a.extend::<Vec<String>>(vec![
         "-f".into(), cfg.fps.to_string(), "-k".into(), codec.into(),
-        "-c".into(), "mpegts".into(), "-bm".into(), "cbr".into(), "-q".into(), linux_kbps(cfg).to_string(),
+        "-c".into(), "mpegts".into(),
         "-keyint".into(), SEG.to_string(), "-cursor".into(), if cfg.capture_cursor { "yes" } else { "no" }.into(), "-fm".into(), "cfr".into(),
         // no "update fps: 61, damage fps: 61" line every second: it filled the log and pushed out everything else
         "-v".into(), "no".into(),
     ]);
+    // rate control: CBR at the chosen bitrate; a recording's own VBR / QP (Settings > Quality > Recording) - this
+    // gpu-screen-recorder takes only steps for those (medium / high / very_high / ultra), no numbers (29 Nov 2026)
+    let (bm, q) = match cfg.rc.mode.as_str() {
+        "cbr" => ("cbr", cfg.rc.kbps.max(1000).to_string()),
+        "vbr" | "cqp" | "cq" => (if cfg.rc.mode == "vbr" { "vbr" } else { "qp" }, gsr_preset(&cfg.rc.preset).to_string()),
+        _ => ("cbr", linux_kbps(cfg).to_string()),
+    };
+    log_line(&format!("gsr: rate control {bm} {q}"));
+    a.extend(["-bm".into(), bm.into(), "-q".into(), q]);
     if let Ok(h) = cfg.resolution.parse::<u32>() {
         a.extend(["-s".into(), format!("{}x{h}", h * 16 / 9)]);
     }
@@ -3030,7 +3189,7 @@ fn gpu_input(i: usize, stop: &Arc<AtomicBool>, cfg: &Settings, _window: isize) -
         "-map".into(), "1:v".into(),
         "-c:v".into(), "copy".into(),
         // Wall-clock stamps (arrival time from the pipe) jitter - big keyframes arrive late, which left a one-frame
-        // hole after some keyframes = a hitch every 2 s (chat 24). gpu-screen-recorder runs at a constant frame
+        // hole after some keyframes = a hitch every 2 s. gpu-screen-recorder runs at a constant frame
         // rate (-fm cfr), so keep the wall-clock time of the FIRST frame (A/V sync) and number the rest evenly.
         "-bsf:v".into(), format!("setts=ts=STARTPTS+N/({}*TB)", cfg.fps.max(1)),
     ];
@@ -3127,7 +3286,7 @@ impl Recorder {
     pub fn new(cfg: Settings) -> Self {
         set_mixer(&cfg);
         ec_sync_state(&cfg, 0);
-        // QA E19: an "Echo" entry an older Echo wrote into games.json (a test copy taken for a game) goes at start - the
+        // an "Echo" entry an older Echo wrote into games.json (a test copy taken for a game) goes at start - the
         // app reads the file directly too (Home's game shelves, game icons)
         let _ = games_seen();
         let volumes = Arc::new([
@@ -3187,7 +3346,8 @@ impl Recorder {
         if !crate::linuxutil::flatpak_may_record() { return Ok(()); }
         let _life = self.life.lock().unwrap_or_else(|e| e.into_inner());
         self.stop_inner();
-        let cfg = self.settings();
+        let rec_mode = REC_MODE.load(Ordering::Relaxed);
+        let cfg = if rec_mode { self.settings().for_recording() } else { self.settings() };
         fs::create_dir_all(&cfg.clips_dir).map_err(err)?;
         // keep the previous session's log for troubleshooting - only on the first start of this Echo run:
         // recorder restarts (device changed, unhealthy, settings) keep writing to the same log, so the reason
@@ -3205,7 +3365,7 @@ impl Recorder {
         let (rate, ch) = loopback_format().unwrap_or((48000, 2));
         // Echo's tracks are mono or stereo. Surround speakers (virtual 7.1 headsets like the Logitech G733
         // report 8 channels) used to build "pan=stereo|c0=c0|…|c7=c7" -> ffmpeg refused, the recorder
-        // couldn't start at all (1660 Super friend, chat 18). Record stereo; the capture mixes surround down.
+        // couldn't start at all (seen on a GTX 1660 Super PC). Record stereo; the capture mixes surround down.
         if ch > 2 {
             log_line(&format!("audio: speakers have {ch} channels (surround) - recording stereo"));
         }
@@ -3246,8 +3406,15 @@ impl Recorder {
             order.retain(|&i| i != last);
             order.insert(1, last);
         }
+        let mut fails: Vec<String> = Vec::new();
+        let note_fail = |fails: &mut Vec<String>, mode: &str, pos: u64| {
+            fails.push(format!("{mode}: {}", enc_fail_reason(pos)));
+            if let Ok(mut f) = ENC_FAILS.lock() { *f = fails.join(" | ").chars().take(900).collect(); }
+        };
+        if let Ok(mut f) = ENC_FAILS.lock() { f.clear(); }
         for i in order {
             let mode = all[i];
+            let try_pos = fs::metadata(log_path()).map(|m| m.len()).unwrap_or(0);
             let _ = fs::remove_dir_all(&self.buf_dir);
             fs::create_dir_all(&self.buf_dir).map_err(err)?;
             let stop = Arc::new(AtomicBool::new(false));
@@ -3258,7 +3425,10 @@ impl Recorder {
                         pipe_name = Some(name);
                         args
                     }
-                    None => continue,
+                    None => {
+                        note_fail(&mut fails, mode, try_pos);
+                        continue;
+                    }
                 }
             } else {
                 let c = match cfg.codec.as_str() { "hevc" => "hevc", "av1" => "av1", _ => "h264" };
@@ -3306,7 +3476,7 @@ impl Recorder {
                     None => "afftdn=nf=-25".into(),
                 })
             } else { None };
-            // The noise filter can output NaN (ffmpeg 8/9 arnndn: on silence and at the end; tested chat 18).
+            // The noise filter can output NaN (ffmpeg 8/9 arnndn: on silence and at the end; tested).
             // One NaN stops that track's AAC encoder for good -> mix + mic tracks empty/dead, clips can't save.
             // aeval turns NaN/Inf into 0 (cheap: 4 s of audio in 0.13 s).
             // (9 Nov 2026: a mono noise filter - average of both sides - halved its cost but made the developer's HyperX mic
@@ -3320,7 +3490,8 @@ impl Recorder {
                 let filt = match &nr { Some(f) if f.starts_with("arnndn") => "RNNoise mic filter", Some(_) => "FFT mic filter", None => "no mic filter" };
                 *a = format!("{rate} Hz, {ch} ch, {tracks} tracks, {filt}");
             }
-            let mut child = self.spawn(video, offset, rate, ch, cfg.buffer_seconds(), tracks, nr)?;
+            // a recording only needs the newest pieces in the buffer - the session worker copies them aside
+            let mut child = self.spawn(video, offset, rate, ch, if rec_mode { 30 } else { cfg.buffer_seconds() }, tracks, nr)?;
             if let Some(stdin) = child.stdin.take() {
                 let (s, v) = (stop.clone(), self.volumes.clone());
                 let (d, m, mn, apps) = (cfg.desktop_audio, cfg.mic, cfg.mic_device.clone(), cfg.app_tracks);
@@ -3344,6 +3515,9 @@ impl Recorder {
             if let Some(n) = pipe_name {
                 let _ = fs::OpenOptions::new().read(true).open(n);
             }
+            // a moment for ffmpeg's last error lines to reach the log
+            std::thread::sleep(Duration::from_millis(200));
+            note_fail(&mut fails, mode, try_pos);
             log_line(&format!("--- {mode} mode failed, trying next ---"));
         }
         Err("Recorder failed to start: no video encoder worked on this PC - update your graphics drivers (NVIDIA / AMD / Intel) and restart the PC".into())
@@ -3611,12 +3785,12 @@ impl Recorder {
         }
         let mut ok = status.status.success();
         // An audio track with NO packets in these segments has no sample rate, and the mp4 can't be written
-        // at all ("sample rate not set"; friend's self-test, 2 Nov). Put a silent track in its place so the
+        // at all ("sample rate not set", seen in a self-test on 2 Nov). Put a silent track in its place so the
         // clip still saves with all its tracks, and log which track was empty.
         if !ok && msg.contains("sample rate not set") {
             ok = self.join_with_silence(&list, segs.len(), out).unwrap_or(false);
         }
-        // 24 Nov 2026 (the user: "ensure it works no matter what"): the list's newer lines ("option ..." for ffmpeg 5+,
+        // 24 Nov 2026: the list's newer lines ("option ..." for ffmpeg 5+,
         // exact "duration" joins) are what keep 120/144 fps clips from freezing at joins - but an ffmpeg that chokes on
         // them must never cost the clip. Still failing = once more with only "file" lines (how every save worked before
         // 2.0.6) and nothing mixed in: a clip that may stutter at a join beats no clip.
@@ -3707,7 +3881,7 @@ impl Recorder {
         REC_LOG_POS.store(len, Ordering::Relaxed);
         let t = String::from_utf8_lossy(&new);
         // only the recorder's ffmpeg writes straight into the log; exports etc. go through log_line (counted there):
-        // an export failing on an encoder restarted the recorder over and over ("Recorder stopped" spam, chat 23)
+        // an export failing on an encoder restarted the recorder over and over ("Recorder stopped" spam)
         let seen: u64 = REC_FAIL_MARKS.iter().map(|m| t.matches(m).count() as u64).sum();
         let other = LOGGED_MARKS.swap(0, Ordering::Relaxed);
         if seen > other {
@@ -3834,7 +4008,7 @@ impl Recorder {
             } else { format!("Sound (peak {max:.0} dB)") };
             r.push((format!("Audio: {name}"), !(silent && expect), detail));
         }
-        // silent desktop/mic: write what the recorder is really doing to the log (friend's PC, chat 18:
+        // silent desktop/mic: write what the recorder is really doing to the log (one PC had
         // all 6 tracks empty, not reproducible elsewhere)
         if r.iter().any(|(a, ok, _)| !ok && a.starts_with("Audio")) {
             let wrote = AUDIO_WROTE_AT.load(Ordering::Relaxed);
@@ -3933,7 +4107,7 @@ impl Recorder {
     /// All clip folders (also empty ones you made), as "Folder/Sub folder" paths.
     pub fn list_folders(&self) -> Vec<String> {
         // the cloud's date folders ("2026/11 - November/05 - Thursday") showed up as EMPTY clip folders on Windows
-        // (chat 26, cause unknown): remove empty ones once per run and say so in the log (with any clips inside: kept)
+        // (cause unknown): remove empty ones once per run and say so in the log (with any clips inside: kept)
         static TIDIED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
         if !TIDIED.swap(true, Ordering::Relaxed) { self.tidy_date_dirs(); }
         let mut v: Vec<String> = self.clip_dirs().into_iter().map(|(f, _)| f).filter(|f| !f.is_empty()).collect();
@@ -4197,7 +4371,7 @@ impl Recorder {
             .max_by_key(|(known, word, len, _)| (*known, *word, *len))
             .map(|(_, _, _, v)| v)
             // other apps (Medal…) call FiveM clips "Grand Theft Auto V (Legacy)": those go to FiveM, but only for
-            // people who play FiveM (played with Echo open, a FiveM folder, or FiveM installed) - chat 21
+            // people who play FiveM (played with Echo open, a FiveM folder, or FiveM installed)
             .map(|v| if v == "GTA V" && self.fivem_player() { "FiveM".to_string() } else { v })
     }
 
@@ -4219,19 +4393,18 @@ impl Recorder {
         false
     }
 
-    /// The Echo watermark ("Echo / By Kimbo", bottom-right) as filtergraph text: video [inl] of height `h` -> [outl]. None = off.
+    /// The Echo watermark (bottom-right) as filtergraph text: video [inl] of height `h` -> [outl]. None = off.
     /// Every re-encode ends in plain BT.709 TV-range yuv420p. Without it ffmpeg 8 sometimes wrote the
     /// watermarked Discord copies as full-range "gbr" video, which Discord / browsers show far too dark.
-    /// The watermark APNG for a style ("kimbo" / "link" = "echoclip.link" under the name / "echo"), written next to the settings once; None for "off".
+    /// The watermark APNG for a style ("link" = "echoclip.link" under the name / "echo"), written next to the settings once; None for "off".
+    /// The old "By Kimbo" style was dropped on 30 Nov 2026: a saved "kimbo" gets the echoclip.link one.
     fn watermark_file(style: &str) -> Option<PathBuf> {
         // animated (APNG, 1 s): the logo animates in, then the last frame stays for the rest of the video
-        const KIMBO: &[u8] = include_bytes!("watermark.apng");
         const ECHO: &[u8] = include_bytes!("watermark_echo.apng");
         const LINK: &[u8] = include_bytes!("watermark_link.apng");
         let (png, file) = match style {
             "off" => return None,
             "echo" => (ECHO, "watermark_echo.apng"),
-            "kimbo" => (KIMBO, "watermark.apng"),
             _ => (LINK, "watermark_link.apng"),
         };
         let p = app_dir().join(file);
@@ -4288,6 +4461,15 @@ impl Recorder {
         *self.pause_reason.lock().unwrap() = r.into();
         self.idle_paused.store(r == "idle", Ordering::Relaxed);
     }
+    /// Delete the replay buffer's segments (privacy key, "Start fresh after each clip"). A segment ffmpeg still has
+    /// open can't be deleted on Windows - it's skipped (at most one segment). Returns how many went.
+    pub fn wipe_buffer(&self) -> usize {
+        let _one_at_a_time = self.save_lock.lock().unwrap_or_else(|e| e.into_inner()); // never under a running save
+        fs::read_dir(&self.buf_dir).into_iter().flatten().flatten().map(|e| e.path())
+            .filter(|p| p.extension().map_or(false, |x| x == "ts"))
+            .filter(|p| fs::remove_file(p).is_ok())
+            .count()
+    }
     /// start()/stop() running right now
     pub fn busy(&self) -> bool {
         self.life.try_lock().is_err()
@@ -4300,7 +4482,7 @@ impl Recorder {
         names.extend(seen.keys().cloned());
         let rules: Vec<String> = self.settings().games.iter().map(|g| g.name.to_lowercase()).collect();
         let is_game = |n: &str| seen.keys().any(|k| k.eq_ignore_ascii_case(n)) || rules.contains(&n.to_lowercase());
-        // top-level folders only: sub-folders you made ("FiveM/Evidence") aren't games (chat 21)
+        // top-level folders only: sub-folders you made ("FiveM/Evidence") aren't games
         names.extend(self.clip_dirs().into_iter().map(|d| d.0).filter(|n| !n.is_empty() && !n.contains('/')));
         names.extend(self.settings().games.iter().map(|g| g.name.clone()));
         let not = self.settings().not_games;
@@ -4343,20 +4525,37 @@ impl Recorder {
     }
 
     /// Start a long (full-session) recording: finished buffer segments are copied aside until stop_session().
+    /// With its own settings (Settings > Quality > Recording) the recorder first restarts once with them
+    /// (REC_MODE); the buffer's older pieces (Clipping settings) are left out of the recording.
     pub fn start_session(&self) -> Result<(), String> {
-        let mut g = self.session.lock().unwrap();
-        if g.is_some() {
+        if self.session.lock().unwrap().is_some() {
             return Err("already recording".into());
         }
         if !self.is_recording() {
             return Err("the recorder isn't running".into());
+        }
+        let own = self.settings().recording_differs();
+        let mut since = SystemTime::now() - Duration::from_secs(SEG as u64);
+        if own {
+            REC_MODE.store(true, Ordering::Relaxed);
+            if let Err(e) = self.start() {
+                REC_MODE.store(false, Ordering::Relaxed);
+                let _ = self.start();
+                return Err(e);
+            }
+            // after the restart: the old recorder's last piece (Clipping settings) was finished while it stopped
+            since = SystemTime::now();
+            log_line("session: recorder restarted with the Recording settings");
+        }
+        let mut g = self.session.lock().unwrap();
+        if g.is_some() {
+            return Err("already recording".into());
         }
         let dir = self.clips_dir().join(".session");
         let _ = fs::remove_dir_all(&dir);
         fs::create_dir_all(&dir).map_err(err)?;
         let stop = Arc::new(AtomicBool::new(false));
         let (st, d, buf) = (stop.clone(), dir.clone(), self.buf_dir.clone());
-        let since = SystemTime::now() - Duration::from_secs(SEG as u64);
         let worker = std::thread::spawn(move || {
             let mut last = since;
             let mut n = 0u32;
@@ -4369,8 +4568,13 @@ impl Recorder {
                     .filter(|p| p.extension().map_or(false, |x| x == "ts"))
                     .filter_map(|p| modified(&p).map(|t| (t, p))).collect()).unwrap_or_default();
                 segs.sort();
-                if !done {
-                    segs.pop(); // newest is still being written
+                // the newest piece is still being written. 29 Nov 2026: after the stop wait it was taken too (the
+                // recorder keeps running for the buffer), half-written - every Record save in one log had
+                // "s302m frame has invalid header" from it; clips never did. Now it's left out unless the recorder
+                // stopped (then it's finished: not written to for a whole piece length).
+                let writing = segs.last().is_some_and(|(t, _)| SystemTime::now().duration_since(*t).map_or(true, |d| d < Duration::from_secs(SEG as u64)));
+                if !done || writing {
+                    segs.pop();
                 }
                 let from = last;
                 for (t, p) in segs.into_iter().filter(|(t, _)| *t > from) {
@@ -4397,11 +4601,33 @@ impl Recorder {
         if let Some(w) = s.worker.take() {
             let _ = w.join();
         }
+        // back to Clipping's settings: the buffer starts empty (its pieces have the Recording's frame rate / size,
+        // a clip can't mix them)
+        if REC_MODE.swap(false, Ordering::Relaxed) {
+            self.stop();
+            let n = self.wipe_buffer();
+            let r = self.start();
+            log_line(&format!("session: back to the Clipping settings ({n} recording pieces left the buffer){}", r.err().map(|e| format!(" - restart failed: {e}")).unwrap_or_default()));
+        }
         let mut parts: Vec<PathBuf> = fs::read_dir(&s.dir).map_err(err)?.flatten().map(|e| e.path()).collect();
         parts.sort();
         if parts.is_empty() {
             let _ = fs::remove_dir_all(&s.dir);
             return Err("nothing was recorded".into());
+        }
+        // 29 Nov 2026: a Record with no sound at all while clips had sound. My best guess: the join
+        // takes its tracks from the FIRST piece, so a first piece with fewer sound tracks (the recorder had just
+        // (re)started, sound not flowing yet) made the whole recording silent. Leading pieces with fewer sound tracks
+        // than the most any early piece has are left out (a few seconds at most), and the log says what it found.
+        let sound = |p: &PathBuf| hidden("ffprobe").args(["-v", "error", "-select_streams", "a", "-show_entries", "stream=index", "-of", "csv=p=0"]).arg(p)
+            .output().ok().map(|o| String::from_utf8_lossy(&o.stdout).lines().filter(|l| !l.trim().is_empty()).count()).unwrap_or(0);
+        let counts: Vec<usize> = parts.iter().take(6).map(sound).collect();
+        let most = counts.iter().copied().max().unwrap_or(0);
+        if let Some(i) = counts.iter().position(|&c| c == most).filter(|&i| i > 0 && most > 0) {
+            log_line(&format!("session: first {i} piece(s) had fewer sound tracks ({counts:?}) - left out"));
+            parts.drain(..i);
+        } else {
+            log_line(&format!("session: {} pieces, sound tracks in the first ones: {counts:?}", parts.len()));
         }
         let cfg = self.settings();
         let game = detect_game();
@@ -4657,7 +4883,7 @@ impl Recorder {
         let dir = self.thumbs_dir().join("discord").join(format!("{}", target_mb.round() as u64));
         fs::create_dir_all(&dir).map_err(err)?;
         let out = dir.join(&name);
-        // QA 11 Nov 2026: the copy is cached by file name only, so two clips with the same name in different folders
+        // 11 Nov 2026: the copy is cached by file name only, so two clips with the same name in different folders
         // ("Clip 2026-11-11 18-00-00" in Valorant and in Apex Legends) shared it - Copy for Discord pasted the OTHER
         // clip. A copy is reused only when it was made from this exact file (path + size + time, like shareable's .sig).
         let sig = shrink_sig(&src, &src_meta);
@@ -4673,7 +4899,7 @@ impl Recorder {
             }
         }
         let _ = fs::remove_file(&sig_file);
-        // fit-size (11 Nov 2026): the length from the file itself, not the cached .dur - a stale, too long .dur
+        // 11 Nov 2026: the length from the file itself, not the cached .dur - a stale, too long .dur
         // made the bitrate (and the copy) far too small
         let dur = probe_len(&src).or_else(|| self.thumb(path).ok().map(|t| t.duration)).unwrap_or(0.0);
         if dur <= 0.0 {
@@ -4687,7 +4913,7 @@ impl Recorder {
     }
 
     /// Import videos dropped onto the window: copy (or convert) them into the clips folder as .mp4.
-    /// "Cancel" on the import box (chat 30): stops the running conversion and skips the files still waiting
+    /// "Cancel" on the import box: stops the running conversion and skips the files still waiting
     pub fn import_cancel(&self) {
         IMPORT_CANCEL.store(true, Ordering::Relaxed);
         if let Ok(mut g) = IMPORT_CHILD.lock() { if let Some(c) = g.as_mut() { let _ = c.kill(); } }
@@ -4700,7 +4926,7 @@ impl Recorder {
         ["", "Checking the video…", "Converting…", "Copying…"][IMPORT_STAGE.load(Ordering::Relaxed).min(3) as usize]
     }
 
-    /// `folder`: library folder the videos go into ("" = the main library; chat 30: dropping onto a sidebar folder).
+    /// `folder`: library folder the videos go into ("" = the main library; dropping onto a sidebar folder).
     /// `progress(fraction 0..1 of all files, file index, total, name)`, several times a second while a file is
     /// converted (imports can take minutes - big videos are re-encoded when needed).
     pub fn import_clips(&self, paths: &[String], folder: &str, progress: &dyn Fn(f64, usize, usize, &str)) -> (Vec<String>, Vec<String>) {
@@ -4796,7 +5022,7 @@ impl Recorder {
             if !q.exists() { break q; }
             n += 1;
         };
-        // unique per import: the same file dropped twice at once overwrote one shared .tmp (chat 30)
+        // unique per import: the same file dropped twice at once overwrote one shared .tmp
         static IMPORT_N: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
         let tmp = dir.join(format!("{stem}.{}.importing.tmp", IMPORT_N.fetch_add(1, Ordering::Relaxed)));
         // codecs WebView2 can play without converting, pixel format / range, length - one ffprobe (was four, 10 Nov 2026)
@@ -4834,7 +5060,7 @@ impl Recorder {
             run_import_ffmpeg(&mut c, &tick) && fs::metadata(&tmp).map_or(false, |m| m.len() > 0)
         };
         let aenc = ["-c:a", "aac", "-b:a", "192k", "-ac", "2"];
-        // Linux, all on the GPU (chat 30): VA-API decode + scale_vaapi colour conversion + h264_vaapi - the CPU path
+        // Linux, all on the GPU: VA-API decode + scale_vaapi colour conversion + h264_vaapi - the CPU path
         // above used ~3 cores just decoding/converting. Only when the range is known from the file's own tags: a clip
         // that is full range WITHOUT saying so (found by full_range_share) keeps the CPU conversion, the GPU would
         // treat it as TV range and the picture would come out washed out.
@@ -4853,13 +5079,13 @@ impl Recorder {
         };
         let done = (copy_ok && run(&["-c", "copy"]))
             || (gpu_ok && run_gpu())
-            // "balanced", not "quality" (r2-import, 10 Nov 2026): the encoder was the bottleneck - a 30 s 1440p clip
+            // "balanced", not "quality" (10 Nov 2026): the encoder was the bottleneck - a 30 s 1440p clip
             // took 16.0 s, now 9.4 s, picture 0.13 dB PSNR lower (not visible), file 1.6 % bigger. An all-GPU path
             // (AMF decode + vpp_amf colour) was slower (18.7 s) and came out darker, so the colour stays on the CPU.
             || run(&[&["-c:v", "h264_amf", "-quality", "balanced", "-rc", "qvbr", "-qvbr_quality_level", "22"][..], &aenc[..]].concat())
             || run(&[&["-c:v", "h264_nvenc", "-preset", "p5", "-cq", "22"][..], &aenc[..]].concat())
             || run(&[&["-c:v", "h264_qsv", "-global_quality", "22"][..], &aenc[..]].concat())
-            // Linux: the GPU through VA-API (AMD/Intel) before the much slower CPU encoder (chat 30)
+            // Linux: the GPU through VA-API (AMD/Intel) before the much slower CPU encoder
             || (cfg!(target_os = "linux") && run(&[&["-c:v", "h264_vaapi", "-rc_mode", "CQP", "-qp", "22"][..], &aenc[..]].concat()))
             || run(&[&["-c:v", "libx264", "-preset", "veryfast", "-crf", "20", "-pix_fmt", "yuv420p"][..], &aenc[..]].concat());
         if done && fs::rename(&tmp, &out).is_ok() {
@@ -5048,7 +5274,7 @@ impl Recorder {
             fc += &format!("[v{i}][a{i}]");
         }
         fc += &format!("concat=n={}:v=1:a=1[v0][a]", paths.len());
-        // QA 11 Nov 2026 (B35): an editor export ("... (edit)") or a montage already carries the watermark - a 2nd one
+        // 11 Nov 2026: an editor export ("... (edit)") or a montage already carries the watermark - a 2nd one
         // was drawn on top of it
         let marked = paths.iter().any(|p| {
             let n = Path::new(p).file_stem().map(|s| s.to_string_lossy().to_lowercase()).unwrap_or_default();
@@ -5248,7 +5474,7 @@ impl Recorder {
         let name = src.file_name().ok_or("bad clip path")?;
         let out = dir.join(h264_cache_name(self.rel_of(path).as_deref(), &name.to_string_lossy()));
         let sm = fs::metadata(&src).map_err(err)?;
-        // av1-upload-fix: the copy is named after the clip's place in the library (two "Clip_1.mp4" in different
+        // the copy is named after the clip's place in the library (two "Clip_1.mp4" in different
         // folders shared one copy - the newer file's copy went out for both) and checked against the clip's size +
         // time (.sig), not only "newer than the clip"
         let sig = format!("{}:{}", sm.len(), sm.modified().ok().and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok()).map_or(0, |d| d.as_secs()));
@@ -5298,7 +5524,7 @@ impl Recorder {
                 && (!hw || cloudsave::video_secs(&tmp) >= cloudsave::video_secs(src) * 0.97)
         };
         // Linux: VA-API (AMD / Intel GPU) like Echo Cloud's copy (cloudsave.rs, constant QP 23 there too) - libx264 on
-        // the CPU took 51 s for a 3 min 1080p clip, VA-API 31 s and 40 % smaller (av1-upload-fix, 10 Nov 2026)
+        // the CPU took 51 s for a 3 min 1080p clip, VA-API 31 s and 40 % smaller (10 Nov 2026)
         let amf = ["-c:v", "h264_amf", "-quality", "quality", "-b:v", &b, "-maxrate", &b];
         let ok = (cfg!(windows) && run(&amf, false, true)) || run(&amf, false, false)
             || run(&["-c:v", "h264_nvenc", "-preset", "p5", "-b:v", &b, "-maxrate", &b], false, false)
@@ -5372,7 +5598,7 @@ impl Recorder {
                 || run(&["-c:v", "libx264", "-preset", "veryfast", "-crf", "24", "-maxrate", &orig, "-bufsize", &orig2, "-pix_fmt", "yuv420p"])
         } else { match enc {
             // AV1_PACK: no temporal delimiters / padding OBUs in the MP4 (as the AV1-in-MP4 spec asks) - older GStreamer
-            // (the AppImage) showed such clips black (chat 30)
+            // (the AppImage) showed such clips black
             Some("av1_amf") => run(&["-c:v", "av1_amf", "-quality", "quality", "-rc", "vbr_peak", "-b:v", &b, "-maxrate", &peak, "-pix_fmt", "yuv420p", "-bsf:v", AV1_PACK]),
             Some("av1_nvenc") => run(&["-c:v", "av1_nvenc", "-preset", "p5", "-rc", "vbr", "-b:v", &b, "-maxrate", &peak, "-pix_fmt", "yuv420p", "-bsf:v", AV1_PACK]),
             // Linux VA-API: frames go up to the GPU (format=nv12,hwupload); peak-limited VBR like the others
@@ -5392,7 +5618,7 @@ impl Recorder {
         }
         fs::rename(&tmp, &src).map_err(err)?;
         // Linux GPU AV1 (av1_vaapi) writes split frame headers that the AppImage's player can't read - merge them now
-        // (chat 31), and mark the clip so av1_repack doesn't look at it again
+        // and mark the clip so av1_repack doesn't look at it again
         if cfg!(target_os = "linux") && enc.is_some() {
             match av1_merge_headers(&src) {
                 Ok((m, l)) => { if m > 0 || l > 0 { log_line(&format!("compress: AV1 frame headers merged ({m} frames, {l} left)")); } }
@@ -5425,7 +5651,7 @@ impl Recorder {
         Ok((before, after))
     }
 
-    /// A sharp still of a clip for the Home page (chat 30: the library thumbnails are small and looked blurry when
+    /// A sharp still of a clip for the Home page (the library thumbnails are small and looked blurry when
     /// shown big). `width` px wide, frame at 1 s (or a third in for very short clips), cached next to the thumbnails.
     pub fn hero_frame(&self, clip: &str, width: u32) -> Result<String, String> {
         let w = width.clamp(320, 2560);
@@ -5446,7 +5672,7 @@ impl Recorder {
     /// Re-pack an AV1 clip made before AV1_PACK (no re-encoding, a second or two), once - marker next to the
     /// thumbnails. true = it was re-packed now. The clip keeps its date.
     pub fn av1_repack(&self, clip: &str) -> Result<bool, String> {
-        // chat 31: the chat 30 re-pack (stripping temporal delimiters) changed nothing - the real problem is the split
+        // the re-pack (stripping temporal delimiters) changed nothing - the real problem is the split
         // FRAME_HEADER + TILE_GROUP OBUs of GPU AV1 encoders, merged here in place (same size, seconds or less).
         // New marker name, so clips "re-packed" before get this fix too.
         let src = PathBuf::from(clip);
@@ -5467,7 +5693,7 @@ impl Recorder {
         Ok(m > 0)
     }
 
-    /// An H.264 copy of an AV1 clip just for Echo's player, when the player can't decode AV1 (chat 30: the AppImage's
+    /// An H.264 copy of an AV1 clip just for Echo's player, when the player can't decode AV1 (the AppImage's
     /// bundled GStreamer showed AV1 clips black / frozen). Cached next to the thumbnails; made on the GPU when it can.
     pub fn play_copy(&self, clip: &str) -> Result<String, String> {
         let src = Path::new(clip);
@@ -5510,7 +5736,7 @@ impl Recorder {
             let fps = N as f64 / t.duration.max(1.0);
             // keyframes only is exact enough for Echo's recordings (a keyframe every 2 s), but edited / imported
             // clips can have one every 4-10 s (a 10 s black gap from the editor showed up seconds late in the
-            // seek-bar preview, chat 25): those decode every frame (packet flags are read without decoding)
+            // seek-bar preview): those decode every frame (packet flags are read without decoding)
             let gap = max_key_gap(clip);
             let keys_only = gap <= 2.5 || t.duration > 600.0;
             let t0 = Instant::now();
@@ -5525,7 +5751,7 @@ impl Recorder {
                 cmd.creation_flags(0x0800_0000 | 0x0000_4000); // CREATE_NO_WINDOW | BELOW_NORMAL_PRIORITY_CLASS
             }
             // -discard nokey drops non-key packets already in the demuxer (with -skip_frame alone some clips were
-            // still decoded frame by frame: 48 s for a 3 min clip, chat 21); -an/-sn: the 6 audio tracks aren't read
+            // still decoded frame by frame: 48 s for a 3 min clip); -an/-sn: the 6 audio tracks aren't read
             // into the decoder at all; 2 threads keep it light next to a game
             let child = cmd
                 .args(["-hide_banner", "-loglevel", "error", "-y", "-threads", if keys_only { "2" } else { "4" }])
@@ -5587,7 +5813,7 @@ impl Recorder {
         let t0 = Instant::now();
         // ONE pass over the clip, only its keyframes decoded, picked at 40 even spots (the last keyframe repeated to
         // the end). Before: 40 separate inputs = 40 look-ups at the cloud one after another (21 s for a 30 s clip on
-        // Google Drive) while the player's own stream waited behind them (chat 24).
+        // Google Drive) while the player's own stream waited behind them.
         let vf = format!("tpad=stop_mode=clone:stop_duration=5,fps={N}/{d:.3}:start_time=0,scale=-2:72:flags=fast_bilinear,setsar=1,tile={N}x1");
         let out = ffmpeg().args(["-hide_banner", "-loglevel", "error", "-y", "-threads", "2", "-skip_frame", "nokey", "-an", "-sn", "-dn", "-i", &url,
                 "-vf", &vf, "-frames:v", "1", "-q:v", "5"]).arg(&img)
@@ -5649,9 +5875,9 @@ impl Recorder {
 
     /// Editor timeline dragging: sharp single pictures every 0.1 s (at most 450, spread over longer clips), up to
     /// 1280x720, good JPEG quality with full colour detail (the player's 640x360 sheet looked grainy/green in the
-    /// editor, where lining up exact moments matters - chat 26). Kept for the last 3 clips opened.
+    /// editor, where lining up exact moments matters). Kept for the last 3 clips opened.
     /// Returns {prefix, step, count}: picture k = `<prefix><k:04>.jpg` = time k * step.
-    /// `player` = the lighter set for dragging the player's seek bar on Linux (chat 26): one every 0.2 s (max 300),
+    /// `player` = the lighter set for dragging the player's seek bar on Linux: one every 0.2 s (max 300),
     /// 960x540, -q:v 3, last 5 clips kept - between the 60-picture sheet (grainy) and the editor's set.
     pub fn edit_frames(&self, path: &str, player: bool) -> Result<serde_json::Value, String> {
         let d = self.thumb(path)?.duration;
@@ -5930,7 +6156,7 @@ impl Recorder {
             return Err("could not grab that frame".into());
         }
         // remember the moment: share links / Discord previews and a re-made thumbnail (cloud-only clip, new cache)
-        // use the same frame instead of the default one (chat 28)
+        // use the same frame instead of the default one
         let _ = fs::write(self.thumbs_dir().join(format!("{stem}.thumbt")), format!("{:.3}", t.max(0.0)));
         Ok(img.to_string_lossy().into())
     }
@@ -5990,7 +6216,7 @@ impl Recorder {
         n
     }
 
-    /// Writes "Echo log <time>.txt" (log + previous log + settings without passwords/keys) for sending to a friend.
+    /// Writes "Echo log <time>.txt" (log + previous log + settings without passwords/keys) for sending to someone who helps.
     pub fn support_file(&self) -> Result<String, String> {
         // ECHO_VERSION is set by the GitHub build (2.0.<n>); a hand build says "0.1.0 (built by hand)"
         let mut out = format!("Echo {} - {}\n", option_env!("ECHO_VERSION").unwrap_or(concat!(env!("CARGO_PKG_VERSION"), " (built by hand)")), chrono::Local::now().format("%Y-%m-%d %H:%M:%S"));
@@ -6010,7 +6236,7 @@ impl Recorder {
             let lines: Vec<&str> = s.lines().collect();
             lines[lines.len().saturating_sub(400)..].join("\n")
         };
-        // start-up facts (libraries, Flatpak, webview) - a long run pushes them out of the last 400 lines (chat 26)
+        // start-up facts (libraries, Flatpak, webview) - a long run pushes them out of the last 400 lines
         {
             let s = fs::read_to_string(log_path()).unwrap_or_default();
             let keep: Vec<&str> = s.lines().filter(|l| ["linux: libraries", "flatpak:", "webview:", "hotkey:", "update:"].iter().any(|k| l.contains(k))).take(40).collect();
@@ -6045,7 +6271,7 @@ impl Recorder {
     }
 
     /// "Send log": uploads the log file to echoclip.link (email addresses removed) and returns the link
-    /// (the developer pastes it to Claude, who reads it directly). Kept 14 days by the server.
+    /// (I can read it straight from the link). Kept 14 days by the server.
     pub fn upload_log(&self, file: &str) -> Result<String, String> {
         let text = fs::read_to_string(file).map_err(err)?;
         let mut text = redact_emails(&text);
@@ -6678,7 +6904,7 @@ fn ensure_rclone() -> Result<PathBuf, String> {
         fs::create_dir_all(&dir).map_err(err)?;
         let zip = dir.join("rclone.zip");
         log_line("cloud: downloading rclone (linux)");
-        // pinned version + fingerprint (from rclone's SHA256SUMS), chat 28
+        // pinned version + fingerprint (from rclone's SHA256SUMS)
         download_checked("https://github.com/rclone/rclone/releases/download/v1.75.2/rclone-v1.75.2-linux-amd64.zip", &zip,
             "sha256:349ac8fba6ff65d6247043f1750cdcb518ec5d500ef91463a10d37c0ccdf3702")?;
         let ok = unzip_to(&zip, &dir).map_err(|e| log_line(&format!("cloud: unpack failed: {e}"))).is_ok();
@@ -6820,22 +7046,22 @@ struct CloudState {
     /// clips you chose to keep only in the cloud / deleted from this PC only: never auto-download them
     keep_remote: std::collections::BTreeSet<String>,
     /// clips whose cloud copy you deleted while keeping them on this PC: never auto-upload them again
-    /// (uploading one by hand takes it off this list) - chat 29, "Manage Echo Cloud space"
+    /// (uploading one by hand takes it off this list) - "Manage Echo Cloud space"
     no_upload: std::collections::BTreeSet<String>,
     /// cloud-savings: clips uploaded to Echo Cloud only for an expiring share link (the server deletes them with the
     /// link unless Echo says they're kept - favourite / auto upload / removed from this PC, see cloudsave.rs)
     share_only: std::collections::BTreeSet<String>,
     /// cloud-savings: Echo Cloud has a smaller copy of these clips: [cloud size, size of the clip on this PC]
-    /// av1-upload-fix (10 Nov 2026): also every other cloud copy that isn't the clip itself - an AV1 clip's H.264
+    /// 10 Nov 2026: also every other cloud copy that isn't the clip itself - an AV1 clip's H.264
     /// copy (those are in `h264` too), so "Free up space" knows the cloud has the whole clip
     smaller: std::collections::BTreeMap<String, [u64; 2]>,
-    /// av1-upload-fix: the cloud copy of these AV1 clips is their H.264 copy (plays everywhere), not a smaller one
+    /// the cloud copy of these AV1 clips is their H.264 copy (plays everywhere), not a smaller one
     h264: std::collections::BTreeSet<String>,
     /// cloud-savings: the same clip is on this PC twice; Echo Cloud keeps it once, as the other name
     dups: std::collections::BTreeMap<String, String>,
 }
 
-/// One file in Echo Cloud for Settings → Cloud → "Manage Echo Cloud space" (chat 29).
+/// One file in Echo Cloud for Settings → Cloud → "Manage Echo Cloud space".
 #[derive(Serialize, Clone, Default)]
 pub struct EcFile {
     /// where it is under Echo/ in Echo Cloud ("2026/11 - November/06 - Friday/Valorant/x.mp4")
@@ -6941,7 +7167,7 @@ fn rebuild_echo_remote(accs: &[crate::settings::CloudAccount]) -> Result<(), Str
 }
 
 /// Old single-account setup ([echo] was the provider itself) -> account acc_1 + alias.
-/// Also: unions made before chat 16 had Echo Cloud writable -> rebuilt once with Echo Cloud ":ro".
+/// Also: older unions had Echo Cloud writable -> rebuilt once with Echo Cloud ":ro".
 fn migrate_cloud(cfg: &mut crate::settings::Settings) {
     if cfg.cloud_accounts.len() > 1 && cfg.cloud_accounts.iter().any(|a| a.provider == "echocloud") {
         let want = cfg.cloud_accounts.iter().map(union_upstream).collect::<Vec<_>>().join(" ");
@@ -7017,7 +7243,7 @@ fn filen_api_key(email: &str, pass: &str, code: &str) -> Result<String, String> 
             .find(|a| a["browser_download_url"].as_str().map_or(false, |u| { let l = u.to_lowercase(); l.contains("x86_64") && l.contains(want_os) }))
             .ok_or("No Filen tool for this system in the latest release")?;
         let url = asset["browser_download_url"].as_str().unwrap_or_default().to_string();
-        // GitHub's own SHA-256 of the file ("digest": "sha256:…") - checked before it's run (chat 28)
+        // GitHub's own SHA-256 of the file ("digest": "sha256:…") - checked before it's run
         let digest = asset["digest"].as_str().unwrap_or_default().to_string();
         if digest.is_empty() { log_line("filen: no fingerprint from GitHub for this file - downloading without a check"); }
         let tmp = dir.join(url.rsplit('/').next().unwrap_or("filen.bin"));
@@ -7179,7 +7405,7 @@ fn secure_cloud_conf(cfg: &mut crate::settings::Settings) -> bool {
     changed
 }
 
-/// The cloud config (logins) can't be decrypted any more - its password is gone (chat 27: the Flatpak had
+/// The cloud config (logins) can't be decrypted any more - its password is gone (the Flatpak had
 /// overwritten it in the shared keyring). The UI shows a warning + "Sign out and start over".
 pub static CLOUD_LOCKED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
@@ -7217,7 +7443,7 @@ fn rclone_progress(args: &[&str], on_bytes: impl Fn(u64, u64)) -> Result<(), Str
         for line in std::io::BufReader::new(e).lines().map_while(Result::ok) {
             let Ok(v) = serde_json::from_str::<serde_json::Value>(&line) else { continue };
             // the file being sent right now (rclone's totals count a retried upload twice: "1.43 GB of 1.43 GB"
-            // for a 716 MB clip, stuck at 100% - chat 22)
+            // for a 716 MB clip, stuck at 100%)
             let cur = &v["stats"]["transferring"][0];
             if let (Some(b), Some(t)) = (cur["bytes"].as_u64(), cur["size"].as_u64()) {
                 on_bytes(b, t);
@@ -7272,13 +7498,13 @@ static EC_NEW_KEYS: AtomicBool = AtomicBool::new(false);
 /// Echo's Google Drive login (see cloud_connect "gdrive")
 const GDRIVE_CLIENT_ID: &str = "38239043070-6q95iidaueoc8bij14u1fpj8g1qdjs9p.apps.googleusercontent.com";
 /// Its secret comes in at build time (build.rs: env ECHO_GDRIVE_SECRET or src-tauri/gdrive.secret.txt), so it isn't in
-/// the public code - GitHub's push protection blocks Google client secrets (chat 29). Empty = rclone's own Google login.
+/// the public code - GitHub's push protection blocks Google client secrets. Empty = rclone's own Google login.
 const GDRIVE_CLIENT_SECRET: &str = env!("ECHO_GDRIVE_SECRET");
 /// The page the browser shows after signing in to Google Drive / pCloud (rclone's own is a bare "Success! All done.
 /// Please go back to rclone."). Passed as rclone's config_template key (Go template: .OK .Name .Description .Code);
-/// it isn't saved in rclone.conf - tested with rclone 1.75.2 (chat 29). ONE line: rclone refuses values with \n.
+/// it isn't saved in rclone.conf - tested with rclone 1.75.2. ONE line: rclone refuses values with \n.
 const OAUTH_PAGE: &str = r##"<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>{{ if .OK }}Connected to Echo{{ else }}Echo couldn't connect{{ end }}</title><style>*{box-sizing:border-box}body{margin:0;min-height:100vh;display:grid;place-items:center;background:radial-gradient(900px 500px at 50% -10%,#2a2150 0%,#0e0f13 60%);color:#eceef2;font:15px/1.55 system-ui,"Segoe UI",Roboto,Arial,sans-serif;padding:24px}.c{width:100%;max-width:440px;background:#16181d;border:1px solid #262a31;border-radius:18px;padding:34px 30px 28px;text-align:center;box-shadow:0 30px 80px #0008}.logo{width:56px;height:56px;border-radius:15px;margin:0 auto 18px;display:grid;place-items:center;background:linear-gradient(135deg,#8b7cf6,#6d5ce8);box-shadow:0 10px 30px #7c5cff55}.st{width:44px;height:44px;border-radius:50%;margin:-4px auto 14px;display:grid;place-items:center;font-size:22px;font-weight:700}.ok{background:#3fb27f22;color:#3fb27f}.bad{background:#e5534b22;color:#e5534b}h1{font-size:22px;margin:0 0 8px}p{color:#a0a6b1;margin:0 0 6px}.small{font-size:12.5px;color:#6b7280;margin-top:18px}.err{margin-top:14px;text-align:left;background:#0e0f13;border:1px solid #262a31;border-radius:10px;padding:10px 12px;font-size:12.5px;color:#c9ccd3;word-break:break-word}</style></head><body><div class="c"><div class="logo"><svg viewBox="0 0 64 64" width="34" height="34" aria-hidden="true"><g opacity=".72"><path d="M11.8 40 A21.75 21.75 0 1 1 35.6 53.5 A1.75 1.75 0 0 1 35 50 A18.25 18.25 0 1 0 15 38.7 A1.75 1.75 0 0 1 11.8 40Z" fill="#fff" stroke-width="0"/><path d="M18 16.7 L9.4 21.2 L17.7 26.4Z" fill="#fff" stroke="#fff" stroke-width="2" stroke-linejoin="round"/></g><path d="M27.6 21.4 L43.2 31.9 L27.6 42.4Z" fill="#fff" stroke="#fff" stroke-width="2" stroke-linejoin="round"/></svg></div>{{ if .OK }}<div class="st ok">&#10003;</div><h1>You're connected</h1><p>Your cloud is now linked to Echo.</p><p>You can close this tab and go back to Echo - it finishes setting up by itself.</p>{{ else }}<div class="st bad">!</div><h1>That didn't work</h1><p>Echo couldn't connect to your cloud. Close this tab, go back to Echo and try again.</p><div class="err">{{ .Name }}{{ if .Description }}<br>{{ .Description }}{{ end }}{{ if .Code }}<br>Code: {{ .Code }}{{ end }}</div>{{ end }}<p class="small">Echo · echoclip.link</p></div></body></html>"##;
-/// a clip was uploaded since "rclone serve" listed the folders: restart it before the next stream (chat 28)
+/// a clip was uploaded since "rclone serve" listed the folders: restart it before the next stream
 static SERVE_STALE: AtomicBool = AtomicBool::new(false);
 /// port of the last streaming server (reused, the player keeps the address)
 static SERVE_PORT: std::sync::atomic::AtomicU16 = std::sync::atomic::AtomicU16::new(0);
@@ -7425,6 +7651,32 @@ fn ec_full() -> bool {
 const DAYS: [&str; 7] = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
 const MONTHS: [&str; 12] = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
 
+/// A cloud listing with the renames / moves of the last few minutes put in (RECENT_MOVES): the old name is
+/// dropped when the new one is listed too (the move was half way: the server copies first, then deletes), and
+/// takes the new name when it isn't listed yet.
+fn apply_recent_moves(mut files: Vec<CloudFile>, root: &Path) -> Vec<CloudFile> {
+    let moves: Vec<(String, String, String)> = {
+        let mut m = RECENT_MOVES.lock().unwrap();
+        m.retain(|x| x.3.elapsed().as_secs() < RECENT_MOVE_SECS);
+        m.iter().map(|(o, n, np, _)| (o.clone(), n.clone(), np.clone())).collect()
+    };
+    for (old, new, new_p) in moves {
+        if !files.iter().any(|f| f.rel == old) { continue; }
+        if files.iter().any(|f| f.rel == new) {
+            files.retain(|f| f.rel != old);
+        } else if let Some(f) = files.iter_mut().find(|f| f.rel == old) {
+            let p = Path::new(&new);
+            f.name = p.file_stem().unwrap_or_default().to_string_lossy().into();
+            f.folder = p.parent().map(|x| x.to_string_lossy().to_string()).unwrap_or_default();
+            f.local = root.join(&new).exists();
+            f.rel = new.clone();
+            f.path = new_p;
+        }
+        files.retain({ let mut seen = false; move |f| f.rel != new || !std::mem::replace(&mut seen, true) });
+    }
+    files
+}
+
 /// "2026/November/November 1st/FiveM/x.mp4" (or older "2026/11/01/…") -> "FiveM/x.mp4"
 /// (the cloud's date folders aren't part of the PC layout)
 fn strip_date(p: &str) -> String {
@@ -7437,7 +7689,7 @@ fn strip_date(p: &str) -> String {
         // "11 November" / "01 November 1st"
         let both = parts[1].len() > 3 && num(&parts[1][..2], 2) && MONTHS.contains(&&parts[1][3..])
             && parts[2].len() > 3 && num(&parts[2][..2], 2) && parts[2][3..].starts_with(&parts[1][3..]);
-        // "11 - November" / "04 - Wednesday" (chat 22)
+        // "11 - November" / "04 - Wednesday"
         let dashed = |x: &str| x.get(..2).map_or(false, |n| num(n, 2)) && x.get(2..5) == Some(" - ");
         let dash = dashed(parts[1]) && dashed(parts[2]) && parts[1].get(5..).map_or(false, |w| MONTHS.contains(&w))
             && parts[2].get(5..).map_or(false, |w| DAYS.contains(&w) || w == "Day");
@@ -7470,7 +7722,7 @@ fn date_folder(local: &Path) -> String {
     });
     let month = MONTHS[(m - 1) as usize];
     // number first so cloud websites sort them in calendar order, words after for reading:
-    // "2026/11 - November/04 - Wednesday" (was "11 November/04 November 4th", read like a date - chat 22)
+    // "2026/11 - November/04 - Wednesday" (was "11 November/04 November 4th", read like a date)
     use chrono::Datelike;
     let wd = chrono::NaiveDate::from_ymd_opt(y, m, d).map(|x| DAYS[x.weekday().num_days_from_monday() as usize]).unwrap_or("Day");
     format!("{y}/{m:02} - {month}/{d:02} - {wd}")
@@ -7531,7 +7783,7 @@ impl Recorder {
             "pcloud" => rclone_out(&["config", "create", &name, "pcloud", "config_template", OAUTH_PAGE]),
             // drive.file: Echo only sees the files it made itself, not the rest of the Drive.
             // Echo's own Google login (project "Echo" in Google Cloud, desktop client "Echo app
-            // (rclone)", chat 28) instead of rclone's shared one, which Google is retiring. A desktop app's
+            // (rclone)") instead of rclone's shared one, which Google is retiring. A desktop app's
             // "secret" isn't secret (Google says so - it ships inside every copy). Accounts connected before keep
             // rclone's login: drive.file only shows files made with the SAME login, so switching them would hide
             // their clips.
@@ -7631,7 +7883,7 @@ impl Recorder {
             c.cloud = if all.len() > 1 { "multi".into() } else { provider.into() };
             c.cloud_accounts = all;
             // an own cloud was (re)connected: new clips go there, not on into Echo Cloud ("Echo Cloud first" or a
-            // removed account's id was left over - chat 29: after reconnecting Google Drive, uploads kept filling Echo Cloud)
+            // removed account's id was left over - after reconnecting Google Drive, uploads kept filling Echo Cloud)
             if !echo_cloud && !c.cloud_target.is_empty() {
                 log_line(&format!("cloud: uploads now go to your own clouds (was \"{}\")", c.cloud_target));
                 c.cloud_target.clear();
@@ -7897,6 +8149,7 @@ impl Recorder {
                 path,
             })
         }).collect();
+        let files = apply_recent_moves(files, &root);
         let mut st = self.cloud_state();
         st.files = files.clone();
         self.save_cloud_state(&st);
@@ -7926,7 +8179,55 @@ impl Recorder {
     /// cloud-savings: with an expiring link the upload is share-only - Echo Cloud deletes it when the link expires,
     /// unless the clip gets backed up on purpose later (favourite / auto upload / "Remove from PC").
     pub fn upload_and_link(&self, path: &str, days: Option<u32>, progress: &dyn Fn(f64)) -> Result<String, String> {
+        let url = self.upload_and_link_core(path, days, progress)?;
+        self.discord_preview(path, &url, progress);
+        progress(1.0);
+        Ok(url)
+    }
+
+    /// 29 Nov 2026: Discord plays a link's video only up to about 100 MB - a bigger clip's link got a picture card.
+    /// The server (POST /share/preview) says when the link wants a Discord-size copy; Echo makes one (~90 MB, the
+    /// Copy for Discord encoder) and uploads it before the link is handed out, so the preview plays when it's pasted.
+    /// Anything going wrong = the link still works, with the picture card. An older server: 404, nothing happens.
+    fn discord_preview(&self, path: &str, url: &str, progress: &dyn Fn(f64)) {
+        const MB: f64 = 90.0;
+        let cfg = self.settings();
+        let size = fs::metadata(path).map(|m| m.len()).unwrap_or(0);
+        // the Echo Cloud file is never much bigger than the clip (an AV1 clip's H.264 share copy can be a bit bigger)
+        if cfg.ec_token.is_empty() || size < 50_000_000 {
+            return;
+        }
+        let Some(key) = self.links().into_values().find(|e| e.url == url && !e.key.is_empty()).map(|e| e.key) else { return };
+        let need = ec_call(&ec_api(&cfg), "POST", "/share/preview", &cfg.ec_token, Some(serde_json::json!({ "path": key })));
+        if !need.as_ref().is_ok_and(|j| j["need"].as_bool() == Some(true)) {
+            return;
+        }
+        let t0 = Instant::now();
+        let copy = match self.shrink_clip(path, MB, &|f| progress(0.95 + f * 0.03)) {
+            Ok(c) => PathBuf::from(c),
+            Err(e) => { log_line(&format!("share: no Discord copy for {key} ({e}) - the link shows a picture in Discord")); return; }
+        };
+        let csize = fs::metadata(&copy).map(|m| m.len()).unwrap_or(0);
+        let r = ec_call(&ec_api(&cfg), "POST", "/share/preview", &cfg.ec_token, Some(serde_json::json!({ "path": key, "size": csize })))
+            .and_then(|j| {
+                let put = j["url"].as_str().unwrap_or("").to_string();
+                if put.is_empty() { return Err("no upload link".into()); }
+                crate::net::put_file(&put, &copy, |_, _| {}, || false)
+            });
+        match r {
+            Ok(_) => log_line(&format!("share: Discord copy for {key} ({:.0} MB of {:.0} MB) in {:.0}s - it plays in Discord", csize as f64 / 1e6, size as f64 / 1e6, t0.elapsed().as_secs_f32())),
+            Err(e) => log_line(&format!("share: Discord copy for {key} not uploaded ({e}) - the link shows a picture in Discord")),
+        }
+        // the copy was only for this (Copy for Discord makes its own at the user's size)
+        if copy != Path::new(path) {
+            let _ = fs::remove_file(&copy);
+            let _ = fs::remove_file(format!("{}.sig", copy.to_string_lossy()));
+        }
+    }
+
+    fn upload_and_link_core(&self, path: &str, days: Option<u32>, progress: &dyn Fn(f64)) -> Result<String, String> {
         let rel = self.rel_of(path).ok_or("not a clip")?;
+        let _busy = UpBusy::new(&rel);
         let cfg = self.settings();
         let has_ec = cfg.cloud_accounts.iter().any(|a| a.provider == "echocloud") && !cfg.ec_token.is_empty();
         // linked before: the same link again, nothing to upload
@@ -7936,19 +8237,19 @@ impl Recorder {
         }
         let share_only = days.map(|d| d.min(3650)).unwrap_or(cfg.link_days) > 0;
         // a share copy (watermark / AV1) is all the link needs: the whole clip doesn't have to go up first
-        // (av1-upload-fix: on the user's own clouds too - cloud_link_new makes it)
+        // (on the user's own clouds too - cloud_link_new makes it)
         if !is_av1(path) && !self.cloud_state().files.iter().any(|f| f.rel == rel) {
             let fsize = fs::metadata(path).map(|m| m.len()).unwrap_or(0);
             let to_ec = upload_target(&cfg, fsize, true).map_or(cfg.cloud_accounts.len() == 1, |a| a.provider == "echocloud");
             if has_ec && !to_ec {
-                // the clip would go to the other cloud (Google Drive took 47 s for 69 MB at "0%", chat 20) and the link
+                // the clip would go to the other cloud (Google Drive took 47 s for 69 MB at "0%") and the link
                 // then needs a copy in Echo Cloud anyway: only that copy goes up (cloud_link -> link_via_copy)
                 log_line(&format!("cloud: link for {rel} without uploading the whole clip first"));
             } else {
                 // the upload's progress shows on the card as "Making link N%" (it used to sit at 0% until the link)
                 let r = std::thread::scope(|sc| {
                     let h = sc.spawn(|| self.upload_inner(path, true, share_only));
-                    // av1-upload-fix: a copy made first (AV1 -> H.264 / Echo Cloud's smaller copy) is the first half
+                    // a copy made first (AV1 -> H.264 / Echo Cloud's smaller copy) is the first half
                     let mut made = false;
                     while !h.is_finished() {
                         let f = {
@@ -7975,6 +8276,7 @@ impl Recorder {
     /// Ok(Some(other)) = not uploaded: Echo Cloud already has this very clip as `other` (cloud-savings, no duplicates).
     fn upload_inner(&self, path: &str, for_link: bool, share_only: bool) -> Result<Option<String>, String> {
         let rel = self.rel_of(path).ok_or("not a clip")?;
+        let _busy = UpBusy::new(&rel);
         ec_ensure();
         let only_ec = self.settings().cloud_accounts.len() == 1 && EC.lock().map(|g| g.is_some()).unwrap_or(false);
         if ec_full() && only_ec {
@@ -7982,7 +8284,7 @@ impl Recorder {
         }
         let t0 = Instant::now();
         // the clip's own date: the cloud entry keeps it (now_unix() made a "freed up" clip jump to the top of the
-        // library as if it were brand new until the next cloud listing - chat 28)
+        // library as if it were brand new until the next cloud listing)
         let made = fs::metadata(path).ok().and_then(|m| m.modified().ok())
             .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok()).map_or_else(now_unix, |d| d.as_secs());
         let orig = path.to_string();
@@ -8021,7 +8323,7 @@ impl Recorder {
             p.rel = rel.clone(); p.got = 0; p.total = orig_size; p.dest = dest.clone();
             p.stage.clear(); p.stage_f = 0.0;
         }
-        // av1-upload-fix: the copy being made shows in the progress box ("Converting AV1 to H.264… 40%")
+        // the copy being made shows in the progress box ("Converting AV1 to H.264… 40%")
         let stage = |s: &str, f: f64| {
             let mut p = UP_PROGRESS.lock().unwrap();
             if p.rel == rel { if p.stage != s { p.stage = s.to_string(); } p.stage_f = f as f32; }
@@ -8038,7 +8340,7 @@ impl Recorder {
                 return Ok(other);
             }
         }
-        // faster-share-links (11 Nov 2026): its upload is already under way (shared first, smaller copy to come);
+        // 11 Nov 2026: its upload is already under way (shared first, smaller copy to come);
         // a long clip's link: the clip as it is first, its smaller copy replaces it in the background (cloudsave.rs)
         if to_ec && self.swap_pending(&rel) { up_done(); return Ok(None); }
         if to_ec && for_link {
@@ -8132,7 +8434,7 @@ impl Recorder {
         if temp { let _ = fs::remove_file(path); let _ = fs::remove_file(format!("{path}.sig")); }
         ec_add_used(fsize);
         // the streaming server's folder listing is from before this upload: it couldn't find the new file
-        // (player stuck at 0 s for ~15 s, then "Couldn't stream this clip" - chat 28) -> fresh start on next use
+        // (player stuck at 0 s for ~15 s, then "Couldn't stream this clip") -> fresh start on next use
         if self.cloud_serve.lock().unwrap().is_some() { SERVE_STALE.store(true, Ordering::Relaxed); }
         log_line(&format!("cloud: uploaded {rel} to {dest} in {:.0}s ({}{}{})", t0.elapsed().as_secs_f32(),
             if via_server { "Echo Cloud, size-checked upload link" } else if to_ec { "Echo Cloud, keys" } else { "rclone" },
@@ -8144,7 +8446,7 @@ impl Recorder {
         st.no_upload.remove(&rel);
         st.dups.remove(&rel);
         if kept_share_only { st.share_only.insert(rel.clone()); } else { st.share_only.remove(&rel); }
-        // av1-upload-fix: remember any copy (not only Echo Cloud's smaller one) - "Free up space" compared the AV1
+        // remember any copy (not only Echo Cloud's smaller one) - "Free up space" compared the AV1
         // clip with its H.264 copy in Google Drive and said "The cloud copy isn't complete yet" (10 Nov 2026)
         if is_copy { st.smaller.insert(rel.clone(), [fsize, orig_size]); } else { st.smaller.remove(&rel); }
         if is_copy && !temp { st.h264.insert(rel.clone()); } else { st.h264.remove(&rel); }
@@ -8207,7 +8509,7 @@ impl Recorder {
             });
         }
         // fast path: through the streaming server that's already running (its folder look-ups are cached) - a new
-        // rclone process per download first searched the folders again: ~20 s at 0 % even for a 2 MB clip (chat 24)
+        // rclone process per download first searched the folders again: ~20 s at 0 % even for a 2 MB clip
         let fast = self.serve_download(rel, &out);
         if let Err(e) = &fast { log_line(&format!("cloud: quick download of {rel} didn't work ({e}) - using rclone")); }
         let r = if fast.is_ok() { Ok(String::new()) } else { rclone_out(&["copyto", &remote(&self.cpath(rel)), &out.to_string_lossy()]) };
@@ -8295,7 +8597,7 @@ impl Recorder {
         let v: Vec<serde_json::Value> = serde_json::from_str(&j).unwrap_or_default();
         // cloud-savings: Echo Cloud may hold the smaller copy Echo made of exactly this file
         let cloud_size = v.first().and_then(|f| f["Size"].as_u64());
-        // av1-upload-fix: an AV1 clip uploaded before Echo remembered its H.264 copy - check that copy on this PC
+        // an AV1 clip uploaded before Echo remembered its H.264 copy - check that copy on this PC
         if !cloud_size.map_or(false, |c| self.same_clip(&self.cloud_state(), &rel, c, size) || self.h264_copy_matches(path, &rel, c, size)) {
             return Err("The cloud copy isn't complete yet - upload it first".into());
         }
@@ -8315,8 +8617,8 @@ impl Recorder {
     pub fn cloud_delete(&self, rel: &str) -> Result<(), String> {
         // a link that plays a share copy (Echo/.shared/…) keeps working after the clip's cloud copy is deleted
         // (the server only ends links of the deleted file) - so remember it, or "Shared" + "Stop sharing" vanished
-        // while the link still worked (chat 27)
-        // av1-upload-fix: same for a share copy in the user's own cloud while the clip is still on this PC ("Delete from
+        // while the link still worked
+        // same for a share copy in the user's own cloud while the clip is still on this PC ("Delete from
         // the cloud"); deleted everywhere / a cloud-only clip: the link and its share copy go
         let here = self.clips_dir().join(rel).exists();
         if !self.links().get(rel).map_or(false, |e| e.key.contains("/.shared/") || (here && !e.own.is_empty())) { self.forget_link(rel); }
@@ -8473,7 +8775,7 @@ impl Recorder {
     pub fn cloud_unshare(&self, rel: &str) -> Result<(), String> {
         let cfg = self.settings();
         let entry = self.links().get(rel).cloned();
-        // av1-upload-fix: a link that plays an H.264 share copy in the user's own cloud - deleting that copy ends it
+        // a link that plays an H.264 share copy in the user's own cloud - deleting that copy ends it
         if let Some(e) = entry.as_ref().filter(|e| !e.own.is_empty()) {
             cloudsave::own_copy_delete(&e.own)?;
             let mut m = self.links();
@@ -8482,7 +8784,7 @@ impl Recorder {
             log_line(&format!("cloud: stopped sharing {rel} (share copy deleted)"));
             return Ok(());
         }
-        // av1-upload-fix: a link straight to the clip's file in the user's own cloud (older Echo, or a cloud that
+        // a link straight to the clip's file in the user's own cloud (older Echo, or a cloud that
         // can't copy on its own): Echo can't end it - say where it's done, and keep the link (it still works)
         if entry.as_ref().is_some_and(|e| e.key.is_empty()) {
             let name = self.own_link_cloud(rel);
@@ -8496,7 +8798,7 @@ impl Recorder {
         if cfg.ec_token.is_empty() { return Err("Sign in to Echo Cloud first".into()); }
         let mut paths = vec![format!("Echo/{}", self.cpath(rel).trim_start_matches('/'))];
         // the exact object the link plays (a share copy keeps its old name when the clip is renamed later). Without
-        // one (links.json lost): this clip's share copy, and the old by-name place (av1-upload-fix: only then - it may
+        // one (links.json lost): this clip's share copy, and the old by-name place (only then - it may
         // be another clip's with the same name)
         match self.links().get(rel).filter(|e| !e.key.is_empty()) {
             Some(e) => { if !paths.contains(&e.key) { paths.push(e.key.clone()); } }
@@ -8512,7 +8814,7 @@ impl Recorder {
             removed += j["removed"].as_u64().unwrap_or(0);
             upload_gone |= j["upload_deleted"].as_bool().unwrap_or(false);
         }
-        // av1-upload-fix: forgotten only when the link is really gone - it was removed now, or Echo Cloud has no link
+        // forgotten only when the link is really gone - it was removed now, or Echo Cloud has no link
         // on the object Echo remembered (it ended already). Forgetting it first lost a link Echo Cloud couldn't
         // remove (Vice_Clip_23, 10 Nov 2026: a Google Drive link, "This clip had no share link" and gone from Echo)
         let known_dead = entry.as_ref().is_some_and(|e| !e.key.is_empty());
@@ -8569,7 +8871,7 @@ impl Recorder {
         if old_rel == new_rel { return; }
         // the clip's share link keeps working after a move / rename (the server moves the clip's link with it, a share
         // copy doesn't move at all): carry the link over instead of forgetting it - forgetting it left links that still
-        // played but that Echo no longer showed or could stop (chat 27)
+        // played but that Echo no longer showed or could stop
         let old_p = self.cpath(&old_rel);
         let new_p = match old_p.strip_suffix(old_rel.as_str()) { Some(pre) => format!("{pre}{new_rel}"), None => new_rel.clone() };
         {
@@ -8595,25 +8897,44 @@ impl Recorder {
         if st.h264.remove(&old_rel) { st.h264.insert(new_rel.clone()); }
         if let Some(v) = st.dups.remove(&old_rel) { st.dups.insert(new_rel.clone(), v); }
         for v in st.dups.values_mut().filter(|v| **v == old_rel) { *v = new_rel.clone(); }
+        // a cloud listing still running (or made while the server copies the clip over) has the old name: it gets
+        // the new one (apply_recent_moves)
+        {
+            let mut m = RECENT_MOVES.lock().unwrap();
+            m.retain(|x| x.0 != old_rel && x.3.elapsed().as_secs() < RECENT_MOVE_SECS);
+            m.push((old_rel.clone(), new_rel.clone(), new_p.clone(), Instant::now()));
+        }
         self.save_cloud_state(&st);
         let cfg = self.settings();
         let has_ec = cfg.cloud_accounts.iter().any(|a| a.provider == "echocloud") && !cfg.ec_token.is_empty();
         let only_ec = has_ec && cfg.cloud_accounts.len() == 1;
         std::thread::spawn(move || {
+            // nothing moved anywhere: the listing shows the truth again (old name)
+            let forget = |why: &str| {
+                RECENT_MOVES.lock().unwrap().retain(|x| x.0 != old_rel);
+                log_line(&format!("cloud: couldn't move {old_rel} -> {new_rel} in the cloud: {why}"));
+            };
             // Echo Cloud's copy moves on the server (its keys may be read-only); other clouds through rclone -
             // in the combined cloud Echo Cloud is read-only, so rclone only touches the other accounts
+            let mut ec_err = String::new();
             if has_ec {
                 let b = serde_json::json!({ "from": format!("Echo/{}", old_p.trim_start_matches('/')), "to": format!("Echo/{}", new_p.trim_start_matches('/')) });
                 match ec_call(&ec_api(&cfg), "POST", "/move", &cfg.ec_token, Some(b)) {
-                    Ok(_) => if only_ec { return },
+                    Ok(_) => {
+                        log_line(&format!("cloud: moved {old_rel} -> {new_rel} in Echo Cloud"));
+                        if only_ec { return }
+                    }
                     Err(e) if e.contains("not found") && only_ec => {}   // older server: keys
-                    Err(e) => { if only_ec { log_line(&format!("echo cloud: move failed: {e}")); return; } }   // multi: maybe not in Echo Cloud
+                    Err(e) => { if only_ec { forget(&e); return; } ec_err = e; }   // multi: maybe not in Echo Cloud
                 }
             }
-            if rclone_out(&["moveto", "--retries", "1", &remote(&old_p), &remote(&new_p)]).is_err() {
+            if rclone_out(&["moveto", "--retries", "1", &remote(&old_p), &remote(&new_p)]).is_ok() {
+                log_line(&format!("cloud: moved {old_rel} -> {new_rel} in {}", if has_ec { "the other clouds" } else { "the cloud" }));
+            } else {
+                if !has_ec || !ec_err.is_empty() { forget(if ec_err.is_empty() { "rclone moveto failed" } else { &ec_err }); }
                 // the clip wasn't in that cloud (e.g. only in Echo Cloud, which moved on the server above): rclone had
                 // already made the new folder - remove it again if it's empty, so no empty "Mixed" folders are left
-                // in Google Drive (chat 27). rmdir never removes a folder that has files.
+                // in Google Drive. rmdir never removes a folder that has files.
                 if let Some((dir, _)) = new_p.rsplit_once('/') {
                     if rclone_out(&["rmdir", &remote(dir)]).is_ok() { log_line(&format!("cloud: removed the empty folder {dir} again")); }
                 }
@@ -8737,7 +9058,7 @@ impl Recorder {
         let dir = self.thumbs_dir().join("shared");
         fs::create_dir_all(&dir).map_err(err)?;
         let stem = src.file_stem().ok_or("bad clip path")?.to_string_lossy().to_string();
-        // av1-upload-fix: one cached copy per clip (by name only, a same-named clip in another folder could reuse it)
+        // one cached copy per clip (by name only, a same-named clip in another folder could reuse it)
         let place = self.rel_of(&s).map(|r| h264_cache_name(Some(r.trim_end_matches(".mp4").trim_end_matches(".MP4")), "")).unwrap_or_else(|| stem.clone());
         let out = dir.join(format!("{place}.{style}.mp4"));
         let sm = fs::metadata(src).map_err(err)?;
@@ -8760,7 +9081,7 @@ impl Recorder {
             None => TV_YUV.to_string(),
         };
         let t0 = Instant::now();
-        // faster-share-links (11 Nov 2026): an AV1 clip that's already TV-range BT.709 (Echo's own) is decoded on the
+        // 11 Nov 2026: an AV1 clip that's already TV-range BT.709 (Echo's own) is decoded on the
         // GPU and needs no colour filter - 60 s -> 33 s for a 3 min clip, the same file; the CPU is the fallback
         let gpu = cfg!(windows) && av1 && style == "off" && cloudsave::tv_bt709(src);
         let run = |venc: &[&str], hw: bool| -> bool {
@@ -8836,7 +9157,7 @@ impl Recorder {
     fn link_via_copy(&self, rel: &str, days: u32, progress: &dyn Fn(f64), try_old: bool) -> Result<(String, String, u64, serde_json::Value), String> {
         let cfg = self.settings();
         let local = self.clips_dir().join(rel);
-        // av1-upload-fix (10 Nov 2026): one place per clip - with the file name only, two "Clip_1.mp4" in different
+        // 10 Nov 2026: one place per clip - with the file name only, two "Clip_1.mp4" in different
         // folders overwrote each other's copy (the older link then played the other clip). Copies made before stay
         // at Echo/.shared/<name>.mp4 (links.json "key" points there; the server cleans both up the same way)
         let key = format!("Echo/.shared/{}", rel.trim_start_matches('/'));
@@ -8852,7 +9173,7 @@ impl Recorder {
                 }
             }
         }
-        // av1-upload-fix: the boxes say what's going on ("Downloading from Google Drive to make a share copy… N%",
+        // the boxes say what's going on ("Downloading from Google Drive to make a share copy… N%",
         // "Converting AV1 to H.264…"); a failed download is a clear error and leaves nothing behind
         let others: Vec<_> = cfg.cloud_accounts.iter().filter(|a| a.provider != "echocloud").collect();
         let lp = cloudsave::LinkProg::begin(rel, if others.len() == 1 { cloud_name(&others[0].provider) } else { "the cloud" });
@@ -8948,7 +9269,7 @@ impl Recorder {
         let mut m = self.links();
         if let Some(e) = m.remove(rel) {
             self.save_links(&m);
-            // av1-upload-fix: its share copy in the user's own cloud goes too (no orphans)
+            // its share copy in the user's own cloud goes too (no orphans)
             if !e.own.is_empty() { self.drop_own_copy(&e.own); }
         }
     }
@@ -8969,7 +9290,7 @@ impl Recorder {
         let mut m = self.links();
         // the share-link file names expire anyway; keep the list small
         let now = now_unix();
-        // av1-upload-fix: an expired link's share copy in the user's own cloud goes with it (not the one just made)
+        // an expired link's share copy in the user's own cloud goes with it (not the one just made)
         let gone: Vec<String> = m.values().filter(|v| v.expires != 0 && v.expires <= now && !v.own.is_empty() && v.own != own).map(|v| v.own.clone()).collect();
         m.retain(|_, v| v.expires == 0 || v.expires > now);
         // a link made again for the same clip whose copy went to another place (renamed clip / other cloud): the old copy goes
@@ -8995,7 +9316,7 @@ impl Recorder {
         if !alive {
             m.remove(rel);
             self.save_links(&m);
-            // av1-upload-fix: an expired own-cloud link's share copy goes (a changed clip's new copy goes to the same
+            // an expired own-cloud link's share copy goes (a changed clip's new copy goes to the same
             // place and replaces it)
             if !e.own.is_empty() && e.expires != 0 && e.expires <= now_unix() + 3600 { self.drop_own_copy(&e.own); }
             return Err(true);
@@ -9046,7 +9367,7 @@ impl Recorder {
         // share copy (an AV1 clip): an H.264 copy goes to Echo Cloud, so the link plays everywhere
         let has_ec = cfg.cloud_accounts.iter().any(|a| a.provider == "echocloud") && !cfg.ec_token.is_empty();
         let local = self.clips_dir().join(rel);
-        // av1-upload-fix (10 Nov 2026): the link would play an AV1 file (the clip on this PC that isn't
+        // 10 Nov 2026: the link would play an AV1 file (the clip on this PC that isn't
         // uploaded yet, or the cloud's file - also a cloud-only clip): it plays an H.264 share copy instead. A cloud
         // that already has Echo's H.264 copy (Echo Cloud's smaller copy, old AV1 uploads) is linked as it is.
         let needs_copy = self.link_needs_h264(rel, &local);
@@ -9057,7 +9378,7 @@ impl Recorder {
                 Err(e) => return Err(e),
             }
         }
-        // own clouds only (av1-upload-fix, 10 Nov 2026): they keep the AV1 original, so the link plays an
+        // own clouds only (10 Nov 2026): they keep the AV1 original, so the link plays an
         // H.264 share copy next to it
         if !has_ec && needs_copy {
             if let Some(r) = self.link_via_own_copy(rel, &local, days, progress)? { return Ok(r); }
@@ -9093,7 +9414,7 @@ impl Recorder {
                 break;
             }
         }
-        // av1-upload-fix (10 Nov 2026): the link plays a share copy next to the clip (a copy inside the cloud, nothing
+        // 10 Nov 2026: the link plays a share copy next to the clip (a copy inside the cloud, nothing
         // downloaded), so "Stop sharing" / expiry / deleting the clip can end it - Google Drive links can't be
         // switched off from Echo, and they never expire. A cloud that can't copy by itself: the clip's own link.
         if let Some(acc) = &holder {
@@ -9112,7 +9433,7 @@ impl Recorder {
     /// Background sync, run every few minutes: upload new clips / favourites, download clips from other PCs.
     /// Returns true when the library changed.
     /// Once a week: remove EMPTY folders under Echo/ in the user's own clouds (Google Drive…) - left by failed moves
-    /// and deleted clips (chat 27). rclone rmdirs never removes a folder that has a file in it; Echo Cloud has no
+    /// and deleted clips. rclone rmdirs never removes a folder that has a file in it; Echo Cloud has no
     /// real folders (its stray share copies are cleaned up by the server).
     fn tidy_cloud_folders(&self, cfg: &crate::settings::Settings) {
         let stamp = self.thumbs_dir().join("cloud_tidy.txt");
@@ -9145,7 +9466,7 @@ impl Recorder {
         let mut changed = false;
         let Ok(files) = self.cloud_refresh() else { return false };
         self.tidy_cloud_folders(&cfg);
-        // av1-upload-fix: expired own-cloud links take their share copies with them
+        // expired own-cloud links take their share copies with them
         self.sweep_own_share_copies();
         let in_cloud: std::collections::HashSet<String> = files.iter().map(|f| f.rel.clone()).collect();
         // 1) uploads
@@ -9175,10 +9496,13 @@ impl Recorder {
                     // the same clip twice on this PC: Echo Cloud has it once, as the other name
                     && !st0.dups.get(&rel).map_or(false, |o| in_cloud.contains(o))
                     && !UP_SKIPPED.lock().unwrap().contains(&rel) // cancelled by hand: not again on its own
+                    && !up_busy(&rel) // a share link is sending it right now (it'll be in the cloud after that)
                     && !no_up.contains(&rel) // its cloud copy was deleted on purpose (cloud space manager)
                     && now_unix().saturating_sub(c.modified) > 20 // not still being written
             }).collect();
             for (i, c) in todo.iter().enumerate() {
+                // a share link started on it meanwhile: that one sends it (the next sync sees it in the cloud)
+                if up_busy(&rel_of(c)) { continue; }
                 self.set_busy(&format!("Uploading {} of {}…", i + 1, todo.len()));
                 { let mut p = UP_PROGRESS.lock().unwrap(); p.idx = i as u32 + 1; p.count = todo.len() as u32; }
                 match self.upload_inner(&c.path, false, false) {
@@ -9313,7 +9637,7 @@ pub fn presentmon_exe() -> Result<PathBuf, String> {
         return Ok(exe);
     }
     fs::create_dir_all(&dir).map_err(err)?;
-    // pinned version + fingerprint (chat 28)
+    // pinned version + fingerprint
     let url = "https://github.com/GameTechDev/PresentMon/releases/download/v2.4.1/PresentMon-2.4.1-x64.exe";
     download_checked(url, &exe, "sha256:d74183e7ae630f72cd3690be0373ecbfdc6cbb86578148aab8fa2a7166068f34")?;
     log_line(&format!("fps: downloaded {url}"));
@@ -9369,7 +9693,7 @@ pub fn fps_stats(csv: &Path, from: f64, to: f64) -> Option<(String, f64, f64, us
 }
 
 
-/// whisper sometimes makes up a loop over non-speech (typing, chat 30: "1-2-3-4-4-4-4…" for 38 s). It can come as one
+/// whisper sometimes makes up a loop over non-speech (typing: "1-2-3-4-4-4-4…" for 38 s). It can come as one
 /// word, many tiny words ("-4", "-4-4") or anything between, so look at the words' text glued together: where a 1-6
 /// character piece repeats 6+ times in a row, everything after its first 2 repeats is the loop; words lying fully
 /// mostly inside it are dropped.
@@ -9445,10 +9769,10 @@ fn run_import_ffmpeg(c: &mut Command, on_time: &dyn Fn(f64)) -> bool {
     }
 }
 
-/// AV1 in MP4 without temporal delimiter (2) and padding (15) OBUs - older GStreamer (AppImage) choked on them (chat 30)
+/// AV1 in MP4 without temporal delimiter (2) and padding (15) OBUs - older GStreamer (AppImage) choked on them
 const AV1_PACK: &str = "filter_units=remove_types=2|15";
 
-// ===== AV1 frame-header merge (chat 31) =====
+// ===== AV1 frame-header merge =====
 /// Linux GPU encoders (mesa av1_vaapi) write every AV1 frame as a FRAME_HEADER OBU + a TILE_GROUP OBU. The older
 /// GStreamer in the AppImage (1.20) can't parse that ("already seen a frame header") and shows the clip black.
 /// This rewrites each pair into one FRAME OBU (what software encoders write) INSIDE the MP4: every sample keeps its
@@ -9727,7 +10051,7 @@ mod av1_upload_tests {
 mod fit_size_tests {
     use super::*;
 
-    /// fit-size (11 Nov 2026): real Discord copies of every .mp4 in ECHO_FIT_DIR (scratch copies, never the real clips)
+    /// 11 Nov 2026: real Discord copies of every .mp4 in ECHO_FIT_DIR (scratch copies, never the real clips)
     /// for every size in ECHO_FIT_MB (default 20,50,100) with AMF and x264; prints a table, checks 85-100 %.
     /// cargo test -p echo-core --release --lib fit_real_clips -- --ignored --nocapture
     #[test]
@@ -9835,5 +10159,19 @@ mod save_list_tests {
         let (ok_broken, e_broken) = save(&broken, "broken");
         eprintln!("broken list: {} {}", if ok_broken { "saved anyway" } else { "failed (plain list takes over)" }, e_broken.trim().lines().next().unwrap_or(""));
         let _ = fs::remove_dir_all(&dir);
+    }
+}
+
+#[cfg(all(test, target_os = "linux"))]
+mod discord_call_tests {
+    use super::*;
+    #[test]
+    fn discord_mic_stream_counts_as_a_call() {
+        let txt = "Source Output #77\n\tDriver: PipeWire\n\tProperties:\n\t\tapplication.name = \"WEBRTC VoiceEngine\"\n\t\tapplication.process.binary = \"Discord\"\n\
+                   Source Output #78\n\tProperties:\n\t\tapplication.process.binary = \"parec\"\n";
+        let s = parse_sink_inputs(txt);
+        assert_eq!(s.len(), 1, "Echo's own parec isn't an app");
+        assert_eq!(linux_app_group(&s[0].binary, &s[0].name), Some(1));
+        assert!(is_discord_exe("DiscordCanary.exe") && is_discord_exe("vesktop") && !is_discord_exe("steam.exe"));
     }
 }

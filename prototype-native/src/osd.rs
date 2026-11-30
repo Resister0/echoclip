@@ -157,7 +157,7 @@ impl Osd {
         self.base_key.clear();
     }
 
-    /// QA E10 (11 Nov 2026): `size` is a CSS / Slint font size (the em). ab_glyph's scale is the line height
+    /// 11 Nov 2026: `size` is a CSS / Slint font size (the em). ab_glyph's scale is the line height
     /// (ascent - descent), ~1.33 em for Segoe UI - so every text here came out ~25 % smaller than Slint's.
     fn em(font: &FontVec, size: f32) -> ab_glyph::PxScale {
         let upem = font.units_per_em().unwrap_or(1000.0).max(1.0);
@@ -324,7 +324,7 @@ impl Osd {
                     }
                 }
             }
-            // the light line along the top + bottom of the kept part, between the yellow ends (not while trimming)
+            // the light line along the top + bottom of the kept part, between the ends (not while trimming)
             if !st.trimming {
                 let (x0, ww) = (sx + sw * st.t0 + s(12.0), sw * (st.t1 - st.t0) - s(24.0));
                 if ww > 0.0 {
@@ -335,19 +335,19 @@ impl Osd {
                     }
                 }
             }
-            let hi = c(hr, hg, hb, 255);
+            // the trim outline and handles are white, like player.slint's (they were the highlight colour)
             if st.trimming {
                 let r = rrect(sx + sw * st.t0, sy, sw * (st.t1 - st.t0), sh, 0.0, 0.0, 0.0, 0.0)?;
                 let stroke = Stroke { width: s(2.0), ..Default::default() };
-                m.stroke_path(&r, &solid(hi), &stroke, Transform::identity(), Some(&mask));
+                m.stroke_path(&r, &solid(c(255, 255, 255, 0xd9)), &stroke, Transform::identity(), Some(&mask));
             }
             // trim handles (always there)
             let hw = s(12.0);
-            let hcol = c(hr, hg, hb, 204);
+            let hcol = c(255, 255, 255, 0xd9);
             m.fill_path(&rrect(sx + sw * st.t0, sy, hw, sh, s(7.0), 0.0, 0.0, s(7.0))?, &solid(hcol), FillRule::Winding, Transform::identity(), None);
             m.fill_path(&rrect(sx + sw * st.t1 - hw, sy, hw, sh, 0.0, s(7.0), s(7.0), 0.0)?, &solid(hcol), FillRule::Winding, Transform::identity(), None);
             for hx in [sx + sw * st.t0 + s(5.0), sx + sw * st.t1 - hw + s(5.0)] {
-                m.fill_rect(Rect::from_xywh(hx, sy + s(14.0), s(2.0), sh - s(28.0))?, &solid(c(0, 0, 0, 0x77)), Transform::identity(), None);
+                m.fill_rect(Rect::from_xywh(hx, sy + s(14.0), s(2.0), sh - s(28.0))?, &solid(c(0, 0, 0, 0x80)), Transform::identity(), None);
             }
             // outline
             let stroke = Stroke { width: s(1.0), ..Default::default() };

@@ -37,7 +37,7 @@ pub struct Clip {
     pub sound: bool,
     /// the file was deleted outside Echo (file manager): kept as an id, never shown or counted
     pub gone: std::cell::Cell<bool>,
-    /// Chat B: a cloud-only clip (in Echo's cloud.json, not on this PC): its rel ("Valorant/x.mp4"); path = where
+    /// a cloud-only clip (in Echo's cloud.json, not on this PC): its rel ("Valorant/x.mp4"); path = where
     /// it would be on this PC (missing). It plays from the cloud (cloud::play_path).
     pub cloud: Option<String>,
 }
@@ -177,7 +177,7 @@ fn make_clip(p: &Path, rel: &str, thumbs: &Path, md: &std::fs::Metadata) -> Opti
     })
 }
 
-/// cloud-games (12 Nov 2026): the game of a cloud clip "Valorant/x.mp4" like cloud_clip() works it out (its folder,
+/// 12 Nov 2026: the game of a cloud clip "Valorant/x.mp4" like cloud_clip() works it out (its folder,
 /// else the name before the date; "" = no game)
 pub fn game_of_rel(rel: &str) -> String {
     if let Some((folder, _)) = rel.rsplit_once('/') {
@@ -190,7 +190,7 @@ pub fn game_of_rel(rel: &str) -> String {
     }
 }
 
-/// Chat B: a cloud-only clip (Echo's cloud.json entry that isn't on this PC)
+/// a cloud-only clip (Echo's cloud.json entry that isn't on this PC)
 pub fn cloud_clip(root: &Path, rel: &str, size: u64, modified: u64) -> Option<Clip> {
     let p = root.join(rel);
     let stem = p.file_stem()?.to_string_lossy().to_string();
@@ -226,7 +226,7 @@ pub fn cloud_clip(root: &Path, rel: &str, size: u64, modified: u64) -> Option<Cl
     })
 }
 
-/// Echo's shownName: the name without " (Echo)" (that part is only in the file name, for Discord). Chat D: also for
+/// Echo's shownName: the name without " (Echo)" (that part is only in the file name, for Discord). also for
 /// renamed clips without a date - renaming keeps " (Echo)" in the file name, so it must not show up then either.
 pub fn shown_name(stem: &str) -> String {
     if date_at(stem).is_some() {
@@ -260,10 +260,10 @@ fn walk_dirs(root: &Path) -> BTreeSet<String> {
     set
 }
 
-/// r2-threads (L3): what the disk sync reads from the disk - gathered on a worker, applied by `LibModel::sync_apply`
+/// what the disk sync reads from the disk - gathered on a worker, applied by `LibModel::sync_apply`
 pub struct DiskScan {
     root_ok: bool,
-    /// L29: the folders on disk (the sidebar's folder list)
+    /// the folders on disk (the sidebar's folder list)
     dirs: BTreeSet<String>,
     on_disk: HashSet<PathBuf>,
     conly: Vec<(String, u64, u64)>,
@@ -271,7 +271,7 @@ pub struct DiskScan {
     new_clips: Vec<Clip>,
 }
 
-/// r2-threads (L3): the clips tree (depth 5), Echo's cloud-only files and the new clips (`known` = the library's
+/// the clips tree (depth 5), Echo's cloud-only files and the new clips (`known` = the library's
 /// files, `LibModel::known_paths`). Blocking: run it on a worker.
 pub fn disk_scan(root: &Path, known: HashSet<PathBuf>) -> DiskScan {
     let mut on_disk: HashSet<PathBuf> = HashSet::new();
@@ -326,11 +326,11 @@ pub fn clip_from(path: &Path, root: &Path) -> Option<Clip> {
 
 /// Echo's settings.json (hotkeys, storage limit), when it can be found
 pub fn echo_settings() -> Option<serde_json::Value> {
-    // Chat B: the same file as the Settings page / Echo's settings.rs (settings::path)
-    json_cached(&crate::settings::path()) // r2-threads (L29): parsed again only when the file changed
+    // the same file as the Settings page / Echo's settings.rs (settings::path)
+    json_cached(&crate::settings::path()) // parsed again only when the file changed
 }
 
-/// r2-threads (L29): a JSON file, parsed again only when its size / time changed (or it was written in the last
+/// a JSON file, parsed again only when its size / time changed (or it was written in the last
 /// 2 s - coarse file times). Per thread.
 pub fn json_cached(p: &Path) -> Option<serde_json::Value> {
     type Stamp = (Option<SystemTime>, u64);
@@ -351,7 +351,7 @@ pub fn json_cached(p: &Path) -> Option<serde_json::Value> {
 }
 
 /// A text file without its UTF-8 byte-order mark. Windows PowerShell 5's `Set-Content -Encoding utf8` and some
-/// editors add one and serde_json refuses it (QA 11 Nov 2026: settings.json with a BOM = "no settings" - the library
+/// editors add one and serde_json refuses it (11 Nov 2026: settings.json with a BOM = "no settings" - the library
 /// fell back to Videos\EchoClips; native_ui.json with a BOM lost every other key on the next save).
 pub fn read_text(p: &Path) -> Option<String> {
     let s = std::fs::read_to_string(p).ok()?;
@@ -368,7 +368,8 @@ pub fn fmt_len(s: u64) -> String {
     } else if s % 60 == 0 {
         format!("{}m", s / 60)
     } else {
-        format!("{:.1}m", s as f64 / 60.0)
+        // 29 Nov 2026: custom hotkey lengths ("1m 30s", was "1.5m")
+        format!("{}m {}s", s / 60, s % 60)
     }
 }
 
@@ -562,17 +563,17 @@ fn recycle(p: &Path) -> Result<(), String> {
     }
     #[cfg(not(windows))]
     {
-        // gio, else the Trash portal / the freedesktop Trash spec; never a permanent delete (gaps-linux row 39)
+        // gio, else the Trash portal / the freedesktop Trash spec; never a permanent delete
         crate::linux::trash(p)
     }
 }
 
-/// Chat D: Recycle Bin / Trash for any file (Screenshots page)
+/// Recycle Bin / Trash for any file (Screenshots page)
 pub fn recycle_file(p: &Path) -> Result<(), String> {
     recycle(p)
 }
 
-/// r2-threads (L13): one clip to move (`LibModel::move_many_bg`), plain data for the worker
+/// one clip to move (`LibModel::move_many_bg`), plain data for the worker
 pub struct MoveJob {
     idx: usize,
     from: PathBuf,
@@ -582,7 +583,7 @@ pub struct MoveJob {
     shown: String,
 }
 
-/// r2-threads (L13): Echo's move_clip for one clip, on a worker. Err((the folder couldn't be made, message)).
+/// Echo's move_clip for one clip, on a worker. Err((the folder couldn't be made, message)).
 fn move_file(j: &MoveJob, root: &Path) -> Result<PathBuf, (bool, String)> {
     std::fs::create_dir_all(&j.dir).map_err(|e| (true, e.to_string()))?;
     let new = j.dir.join(j.from.file_name().unwrap_or_default());
@@ -597,7 +598,7 @@ fn move_file(j: &MoveJob, root: &Path) -> Result<PathBuf, (bool, String)> {
     Ok(new)
 }
 
-/// r2-threads (L13): what moving a folder's files did (on a worker)
+/// what moving a folder's files did (on a worker)
 pub struct FolderFiles {
     /// merge: which file went where (None = the folder itself was renamed)
     merged: Option<HashMap<PathBuf, PathBuf>>,
@@ -606,7 +607,7 @@ pub struct FolderFiles {
     err: Option<String>,
 }
 
-/// r2-threads (L13): Echo's folder merge, on a worker: every clip of `src` goes into `dst` (renamed "name (2)" on
+/// Echo's folder merge, on a worker: every clip of `src` goes into `dst` (renamed "name (2)" on
 /// clashes, their .thumbs files follow), its sub-folders come along unless `dst` has one with that name; `src`
 /// goes when it's done
 fn merge_files(src: &Path, dst: &Path, thumbs: &Path) -> FolderFiles {
@@ -657,7 +658,7 @@ fn merge_files(src: &Path, dst: &Path, thumbs: &Path) -> FolderFiles {
     ff
 }
 
-/// r2-threads (L7): a checked clip rename (`LibModel::rename_prep`): the file move can run on a worker
+/// a checked clip rename (`LibModel::rename_prep`): the file move can run on a worker
 pub struct RenamePrep {
     idx: usize,
     from: PathBuf,
@@ -667,7 +668,7 @@ pub struct RenamePrep {
     follow: Option<String>,
 }
 
-/// r2-threads (L5): one clip to delete (`LibModel::delete_plan`), plain data for the worker
+/// one clip to delete (`LibModel::delete_plan`), plain data for the worker
 pub struct DelJob {
     idx: usize,
     path: PathBuf,
@@ -677,7 +678,7 @@ pub struct DelJob {
     rel: String,
 }
 
-/// r2-threads (L5): Echo's delete_clip for one clip, on a worker: Recycle Bin / Trash, an emptied folder goes, its
+/// Echo's delete_clip for one clip, on a worker: Recycle Bin / Trash, an emptied folder goes, its
 /// thumbnails go
 fn delete_file(j: &DelJob, root: &Path, thumbs: &Path) -> Result<(), String> {
     recycle(&j.path)?;
@@ -736,14 +737,14 @@ pub const TYPES: [(&str, &str); 5] = [("clip", "Clips"), ("rec", "Recordings"), 
 pub struct Meta {
     pub tags: Vec<String>,
     pub note: String,
-    /// gaps-library row 44: what was said (auto captions: <thumbs>/<name>.words.json, Echo's clip_meta) - search only
+    /// what was said (auto captions: <thumbs>/<name>.words.json, Echo's clip_meta) - search only
     pub said: String,
 }
 
 pub struct LibModel {
     /// every clip (index = stable id; new clips are appended)
     all: RefCell<Vec<Rc<Clip>>>,
-    /// r2-threads (L37): the first read of the clips folder is still running on a worker
+    /// the first read of the clips folder is still running on a worker
     loading: Cell<bool>,
     pub thumbs_dir: PathBuf,
     view: RefCell<Vec<usize>>,
@@ -763,7 +764,7 @@ pub struct LibModel {
     pub fsel: RefCell<BTreeMap<String, Vec<String>>>,
     pub cols: Cell<usize>,
     pub rows: Rc<VecModel<GridRow>>,
-    /// r2-layout (L9): the grid card's width (Slint: Over.grid-card-w), for the tag lines
+    /// the grid card's width (Slint: Over.grid-card-w), for the tag lines
     pub card_w: Cell<f32>,
     /// window minimized for a while: no thumbnails held or decoded
     suspended: Cell<bool>,
@@ -775,20 +776,20 @@ pub struct LibModel {
     pub folder_order: RefCell<BTreeMap<String, Vec<String>>>,
     /// game icons Echo saved (<Echo's data folder>/icons/<game>.png), decoded once per file version
     icon_cache: RefCell<HashMap<PathBuf, (SystemTime, Option<Image>)>>,
-    /// Chat D badges: clips in Echo's cloud.json / links.json (lower-case rel paths); r2-threads (L36): re-read when
+    /// card badges: clips in Echo's cloud.json / links.json (lower-case rel paths); re-read when
     /// one of the files changed (size / time per file), checked at most every 300 ms
     #[allow(clippy::type_complexity)]
     cloud_cache: RefCell<Option<(std::time::Instant, [Option<(Option<SystemTime>, u64)>; 2], HashSet<String>, HashSet<String>)>>,
-    /// r2-threads (L29): the folders on disk (sidebar), from the disk sync; None = walk once more (Echo changed folders)
+    /// the folders on disk (sidebar), from the disk sync; None = walk once more (Echo changed folders)
     disk_dirs: RefCell<Option<BTreeSet<String>>>,
     /// Echo's savingPh: a "Saving clip…" card at the top while a clip is saved (until it is in the list). 24 Nov 2026
-    /// (the user: "if you clip two clips fairly quickly, it only shows 1"): one per save, oldest first, matched by id
+    /// (two quick clips showed only one card): one per save, oldest first, matched by id
     pub saving: RefCell<Vec<SavingPh>>,
     /// the shown cards' texts (Lib.savings), refreshed with the rows in rebuild_rows so they always match
     pub savings: Rc<VecModel<crate::SavingInfo>>,
-    /// gaps-library row 44: lengths ffprobe found for clips without a .dur file (sort "Longest", lib_prefs::probe_long)
+    /// lengths ffprobe found for clips without a .dur file (sort "Longest", lib_prefs::probe_long)
     pub probed: RefCell<HashMap<usize, f64>>,
-    /// gaps-library row 21: the filter panel's "Search games and tags…" text
+    /// the filter panel's "Search games and tags…" text
     pub fq: RefCell<String>,
 }
 
@@ -872,6 +873,8 @@ fn grid_rows(groups: &[(String, usize, usize)], cols: usize, saves: usize, extra
 
 /// Card.idx of Home's cards starts here (library view rows are below it)
 pub const HOME_BASE: usize = 1_000_000;
+/// 29 Nov 2026: the Storage window's small player opens a clip that isn't in the library view: STORE_BASE + its id
+pub const STORE_BASE: usize = 2_000_000;
 
 impl LibModel {
     pub fn new(all: Vec<Clip>, thumbs_dir: PathBuf, tx: Sender<(usize, PathBuf, Option<PathBuf>)>) -> Self {
@@ -938,25 +941,25 @@ impl LibModel {
         let scan = disk_scan(root, self.known_paths());
         self.sync_apply(root, scan)
     }
-    /// r2-threads (L3): every clip file Echo knows (incl. ones deleted outside Echo), for `disk_scan` on a worker
+    /// every clip file Echo knows (incl. ones deleted outside Echo), for `disk_scan` on a worker
     pub fn known_paths(&self) -> HashSet<PathBuf> {
         self.all.borrow().iter().map(|c| c.path.clone()).collect()
     }
-    /// r2-threads (L37): the first read of the clips folder hasn't come back yet (the list is still empty)
+    /// the first read of the clips folder hasn't come back yet (the list is still empty)
     pub fn loading(&self) -> bool {
         self.loading.get()
     }
     pub fn set_loading(&self, on: bool) {
         self.loading.set(on);
     }
-    /// r2-threads (L37): the clips the first read found (on a worker); ones the library got meanwhile stay
+    /// the clips the first read found (on a worker); ones the library got meanwhile stay
     pub fn load_scanned(&self, clips: Vec<Clip>) {
         self.loading.set(false);
         let known = self.known_paths();
         let mut a = self.all.borrow_mut();
         a.extend(clips.into_iter().filter(|c| !known.contains(&c.path)).map(Rc::new));
     }
-    /// r2-threads (L3): the library follows a `disk_scan` (made on a worker). The scan is a moment old, so a clip
+    /// the library follows a `disk_scan` (made on a worker). The scan is a moment old, so a clip
     /// file only flips (gone <-> here) when the disk still agrees now - what Echo did itself meanwhile wins.
     pub fn sync_apply(&self, root: &Path, scan: DiskScan) -> bool {
         let DiskScan { root_ok, dirs, on_disk, conly, new_clips } = scan;
@@ -964,7 +967,7 @@ impl LibModel {
             return false; // folder unplugged / renamed: don't empty the library
         }
         let mut changed = false;
-        // L29: the sidebar's folders on disk; a folder that differs from what the sidebar knew is checked once more
+        // the sidebar's folders on disk; a folder that differs from what the sidebar knew is checked once more
         // (Echo may have made / removed it since the scan) - a folder made in the file manager shows up now too
         let old = self.disk_dirs.borrow().clone();
         let dirs = match old {
@@ -978,7 +981,7 @@ impl LibModel {
         };
         *self.disk_dirs.borrow_mut() = Some(dirs);
         let mut known: HashSet<PathBuf> = HashSet::new();
-        // Chat B: cloud-only clips (rel lower-case -> (rel, size, modified))
+        // cloud-only clips (rel lower-case -> (rel, size, modified))
         let conly: HashMap<String, (String, u64, u64)> = conly.into_iter().map(|(r, s, m)| (r.to_lowercase(), (r, s, m))).collect();
         let mut promote: Vec<usize> = vec![];
         for (i, c) in self.all.borrow().iter().enumerate() {
@@ -1050,7 +1053,7 @@ impl LibModel {
         a.push(Rc::new(c));
         a.len() - 1
     }
-    /// gaps-player: clip `idx` was rewritten in place (player Replace): read its size / length / date again
+    /// clip `idx` was rewritten in place (player Replace): read its size / length / date again
     pub fn reload(&self, idx: usize, root: &Path) {
         let old = self.clip(idx);
         if let Some(mut c) = clip_from(&old.path, root) {
@@ -1182,7 +1185,7 @@ impl LibModel {
         }
     }
 
-    /// Chat B: Echo's "Where" filter
+    /// Echo's "Where" filter
     fn where_ok(&self, c: &Clip, k: &str) -> bool {
         let (inc, shared) = self.cloud_flags(c);
         match k {
@@ -1268,7 +1271,7 @@ impl LibModel {
             "old" => v.sort_by(|&a, &b| all[a].mtime.cmp(&all[b].mtime)),
             "big" => v.sort_by(|&a, &b| all[b].size.cmp(&all[a].size)),
             "long" => {
-                // gaps-library row 44: clips without a .dur use the length ffprobe found (lib_prefs::probe_long)
+                // clips without a .dur use the length ffprobe found (lib_prefs::probe_long)
                 let pr = self.probed.borrow();
                 let d = |i: usize| all[i].dur.or_else(|| pr.get(&i).copied()).unwrap_or(0.0);
                 v.sort_by(|&a, &b| d(b).total_cmp(&d(a)))
@@ -1382,6 +1385,9 @@ impl LibModel {
         self.index_at(row).map(|i| self.clip(i))
     }
     pub fn index_at(&self, row: usize) -> Option<usize> {
+        if row >= STORE_BASE {
+            return (row - STORE_BASE < self.len()).then_some(row - STORE_BASE);
+        }
         if row >= HOME_BASE {
             return self.home.borrow().get(row - HOME_BASE).copied();
         }
@@ -1514,7 +1520,7 @@ impl LibModel {
     /// every folder the sidebar lists: real folders on disk (also empty ones, like Echo), folders of clips,
     /// and games that only exist as a name prefix ("FiveM 2026-..." in the main folder)
     fn folder_set(&self) -> BTreeSet<String> {
-        // r2-threads (L29): the folders on disk come from the disk sync's worker (every 3 s); walked here only
+        // the folders on disk come from the disk sync's worker (every 3 s); walked here only
         // the first time and after Echo changed folders itself
         let cached = self.disk_dirs.borrow().clone();
         let mut set: BTreeSet<String> = match cached {
@@ -1592,7 +1598,7 @@ impl LibModel {
     /// moving those needs the cloud copies moved too - that comes with the real port
     fn folder_in_cloud(&self, f: &str) -> bool {
         let pre = format!("{}/", f.replace('\\', "/").to_lowercase());
-        // r2-threads (L36): the cached sets (already lower-case with '/')
+        // the cached sets (already lower-case with '/')
         self.cloud_sets(|cl, li| cl.iter().chain(li.iter()).any(|r| r.starts_with(&pre)))
     }
     /// Is there already a folder with this name (any upper / lower case)? Returns its real name.
@@ -1622,7 +1628,7 @@ impl LibModel {
         let dir = self.root().join(&rel);
         std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
         let _ = std::fs::write(dir.join(".echo-folder"), "");
-        *self.disk_dirs.borrow_mut() = None; // r2-threads (L29)
+        *self.disk_dirs.borrow_mut() = None;
         Ok(rel)
     }
     /// Echo's delete_folder: only a folder without clips (its empty sub-folders go too)
@@ -1642,7 +1648,7 @@ impl LibModel {
             return Err("Move or delete the clips in it first".into());
         }
         std::fs::remove_dir_all(&dir).map_err(|e| e.to_string())?;
-        *self.disk_dirs.borrow_mut() = None; // r2-threads (L29)
+        *self.disk_dirs.borrow_mut() = None;
         let par = parent_of(&rel).to_string();
         let leaf = rel.rsplit('/').next().unwrap_or(&rel).to_string();
         let mut ord = self.folder_order.borrow_mut();
@@ -1659,7 +1665,7 @@ impl LibModel {
     /// the two are merged (clips renamed "name (2)" on clashes, their thumbnails / tags / favourite follow).
     /// New clips of that game follow too (settings.json folder_alias). Clips keep their ids (open player,
     /// selection). Returns the new folder.
-    /// r2-threads (L13): the files move on a worker (a locked clip waits up to ~4 s there); `done` on the UI thread
+    /// the files move on a worker (a locked clip waits up to ~4 s there); `done` on the UI thread
     pub fn move_folder_bg(self: &Rc<Self>, old: &str, new: &str, done: impl FnOnce(Result<String, String>) + 'static) {
         let (old, new) = (clean_folder(old), clean_folder(new));
         let follow = match self.move_folder_check(&old, &new) {
@@ -1707,7 +1713,7 @@ impl LibModel {
         if !src.is_dir() {
             return Err(format!("\"{old}\" isn't a folder yet - its clips are in the main folder"));
         }
-        // Chat B: clips in the cloud follow (cloud_follow_move after the move)
+        // clips in the cloud follow (cloud_follow_move after the move)
         let follow: Vec<(usize, String)> = if self.folder_in_cloud(&old) {
             let pre = format!("{}/", old.to_lowercase());
             (0..self.len())
@@ -1736,10 +1742,10 @@ impl LibModel {
             }
         }
     }
-    /// gaps-library row 29: Echo's "Merge into the main folder" (rename_folder with new = ""): the folder's clips go
+    /// Echo's "Merge into the main folder" (rename_folder with new = ""): the folder's clips go
     /// to the top of the clips folder (renamed on name clashes), its sub-folders become top folders, new clips of it
     /// go there too (folder_alias old -> ""), cloud copies follow. The moved clips come back through sync_disk.
-    /// r2-threads (L13): the files move on a worker (then the clips folder is read there too); `done` on the UI thread
+    /// the files move on a worker (then the clips folder is read there too); `done` on the UI thread
     pub fn merge_into_main_bg(self: &Rc<Self>, old: &str, done: impl FnOnce(Result<(), String>) + 'static) {
         let old = clean_folder(old);
         if old.is_empty() {
@@ -1780,7 +1786,7 @@ impl LibModel {
         );
     }
     fn merge_after(&self, old: String, follow: Vec<(PathBuf, String)>, ff: FolderFiles, scan: DiskScan) -> Result<(), String> {
-        *self.disk_dirs.borrow_mut() = None; // r2-threads (L29): folders may have changed - the sidebar walks again
+        *self.disk_dirs.borrow_mut() = None; // folders may have changed - the sidebar walks again
         self.apply_renamed(&ff.renamed);
         if let Some(e) = ff.err {
             return Err(e);
@@ -1838,12 +1844,12 @@ impl LibModel {
                 *nav = "all".into();
             }
         }
-        self.sync_apply(&root, scan); // r2-threads (L13): read on the worker
+        self.sync_apply(&root, scan); // read on the worker
         Ok(())
     }
     /// move_folder after the files moved on the worker: the clips follow in place, the folder order / alias / filter too
     fn move_folder_after(&self, old: &str, new: &str, ff: FolderFiles) -> Result<String, String> {
-        *self.disk_dirs.borrow_mut() = None; // r2-threads (L29): folders may have changed - the sidebar walks again
+        *self.disk_dirs.borrow_mut() = None; // folders may have changed - the sidebar walks again
         let (old, new) = (old.to_string(), new.to_string());
         let root = self.root();
         self.apply_renamed(&ff.renamed);
@@ -1951,7 +1957,7 @@ impl LibModel {
     }
 
     /// Echo's move_clip for the picked clips: into `folder` ("" = the main folder). Clips keep their ids.
-    /// r2-threads (L13): the files move on a worker (a locked clip waits up to ~4 s there); `done(moved, message
+    /// the files move on a worker (a locked clip waits up to ~4 s there); `done(moved, message
     /// for the clips that couldn't move)` on the UI thread.
     pub fn move_clips_bg(self: &Rc<Self>, ids: &[usize], folder: &str, done: impl FnOnce(usize, Option<String>) + 'static) {
         self.move_many_bg(vec![(ids.to_vec(), folder.to_string())], done);
@@ -1961,7 +1967,7 @@ impl LibModel {
         let root = self.root();
         let mut err = None::<String>;
         let mut jobs: Vec<MoveJob> = vec![];
-        // Chat B: the moved cloud clips' cloud copies follow (cloud_follow_move)
+        // the moved cloud clips' cloud copies follow (cloud_follow_move)
         let mut follow: Vec<(usize, String)> = vec![];
         for (ids, folder) in batches {
             let folder = clean_folder(&folder);
@@ -1976,7 +1982,7 @@ impl LibModel {
                 if c.gone.get() || c.folder == folder {
                     continue;
                 }
-                // Chat B: clips in the cloud / with a share link: their cloud copy follows (cloud_follow_move)
+                // clips in the cloud / with a share link: their cloud copy follows (cloud_follow_move)
                 if c.cloud.is_some() {
                     err = Some(format!("\"{}\" is only in the cloud - download it first to move it", c.shown));
                     continue;
@@ -2027,9 +2033,9 @@ impl LibModel {
             },
         );
     }
-    /// r2-threads (L13): clip `j.idx` is in its new folder now (`new` = its file): the library entry follows
+    /// clip `j.idx` is in its new folder now (`new` = its file): the library entry follows
     fn moved(&self, j: &MoveJob, new: PathBuf) {
-        *self.disk_dirs.borrow_mut() = None; // r2-threads (L29): folders may have changed - the sidebar walks again
+        *self.disk_dirs.borrow_mut() = None; // folders may have changed - the sidebar walks again
         let i = j.idx;
         let c = self.clip(i);
         if c.path != j.from {
@@ -2065,9 +2071,9 @@ impl LibModel {
             });
         }
     }
-    /// Echo's rename_clip (Chat D): new file name in the same folder, " (Echo)" kept, favourite + tags/note + Echo's
+    /// Echo's rename_clip: new file name in the same folder, " (Echo)" kept, favourite + tags/note + Echo's
     /// .thumbs files follow. The clip keeps its id. Cloud clips refuse (their cloud copy must follow - real port).
-    /// r2-threads (L7): the file rename (it waits up to ~4 s on a locked file) on a worker;
+    /// the file rename (it waits up to ~4 s on a locked file) on a worker;
     /// `done` on the UI thread with the shown name or the error
     pub fn rename_clip_bg(self: &Rc<Self>, idx: usize, name: &str, done: impl FnOnce(Result<String, String>) + 'static) {
         let prep = match self.rename_prep(idx, name) {
@@ -2188,7 +2194,7 @@ impl LibModel {
     /// Echo's delete_clip for these clips: Recycle Bin / Trash, its thumbnails + favourite go, an emptied folder goes.
     /// Cloud clips: only the copy on this PC goes; the clip is put on cloud.json's keep_remote list (like Echo's
     /// "Only from this PC") so it isn't downloaded again. Returns (deleted, first error).
-    /// r2-threads (L5): the files go on a worker (`delete_clips_bg`, a clip at a time: Recycle Bin / Trash can wait
+    /// the files go on a worker (`delete_clips_bg`, a clip at a time: Recycle Bin / Trash can wait
     /// on a locked file); `each(done, total)` after every clip and `done(deleted, first error)` run on the UI thread.
     pub fn delete_clips_bg(self: &Rc<Self>, ids: &[usize], mut each: impl FnMut(usize, usize) + 'static, done: impl FnOnce(usize, Option<String>) + 'static) {
         let jobs = self.delete_plan(ids);
@@ -2230,7 +2236,7 @@ impl LibModel {
             },
         );
     }
-    /// r2-threads (L5): the clips to delete, as plain data a worker can take (gone ones skipped)
+    /// the clips to delete, as plain data a worker can take (gone ones skipped)
     pub fn delete_plan(&self, ids: &[usize]) -> Vec<DelJob> {
         ids.iter()
             .filter(|&&i| i < self.len() && !self.clip(i).gone.get())
@@ -2241,9 +2247,9 @@ impl LibModel {
             })
             .collect()
     }
-    /// r2-threads (L5): the clip's file went (delete_file on a worker): its favourite goes, the library forgets it
+    /// the clip's file went (delete_file on a worker): its favourite goes, the library forgets it
     pub fn deleted(&self, j: &DelJob) {
-        *self.disk_dirs.borrow_mut() = None; // r2-threads (L29): folders may have changed - the sidebar walks again
+        *self.disk_dirs.borrow_mut() = None; // folders may have changed - the sidebar walks again
         if self.favs.borrow().contains(&j.name) {
             let _ = self.set_favs(&[j.name.clone()], false);
         }
@@ -2256,7 +2262,7 @@ impl LibModel {
     /// one clip (rel = "Valorant/x.mp4") in Echo's cloud.json / links.json
     fn rel_in_cloud(&self, rel: &str) -> bool {
         let r = rel.replace('\\', "/").to_lowercase();
-        self.cloud_sets(|cl, li| cl.contains(&r) || li.contains(&r)) // r2-threads (L36): cached
+        self.cloud_sets(|cl, li| cl.contains(&r) || li.contains(&r)) // cached
     }
     /// the folders the Move menu offers (sidebar order, sub-folders indented): (folder, depth)
     pub fn move_targets(&self) -> Vec<(String, usize)> {
@@ -2271,6 +2277,49 @@ impl LibModel {
         let mut names = vec![folder.to_string()];
         names.extend(alias.iter().filter(|(_, v)| v.eq_ignore_ascii_case(folder)).map(|(k, _)| k.clone()));
         names.into_iter().map(|n| dir.join(format!("{}.png", safe(&n)))).collect()
+    }
+    /// Settings > Games > Your games (29 Nov 2026 - it listed every top folder, so a folder made by hand ("Mixed")
+    /// showed up as a game): the games Echo saw (games.json), the top folders that are games by Home's test (:
+    /// a game icon, a game's clips go there, or Echo named its clips after it), and games of clips in the main folder
+    /// ("Counter-Strike 2 2026-11-05 …" - it has no folder). Sorted, each once.
+    pub fn game_names(&self) -> Vec<String> {
+        let seen: Vec<String> = json_cached(&crate::settings::path().with_file_name("games.json"))
+            .and_then(|v| v.as_object().map(|m| m.keys().cloned().collect()))
+            .unwrap_or_default();
+        let alias: BTreeMap<String, String> = echo_settings()
+            .and_then(|v| v.get("folder_alias").and_then(|m| m.as_object().map(|m| m.iter().filter_map(|(k, x)| Some((k.clone(), x.as_str()?.to_string()))).collect())))
+            .unwrap_or_default();
+        let mut out: Vec<String> = vec![];
+        let mut add = |n: &str| if !n.is_empty() && !out.iter().any(|x| x.eq_ignore_ascii_case(n)) { out.push(n.to_string()) };
+        for n in &seen { add(n); }
+        let all = self.all();
+        let mut tops: Vec<String> = vec![];
+        for c in all.iter() {
+            match c.folder.split('/').next().unwrap_or("") {
+                "" => add(&c.game),
+                t if t != "Screenshots" && t != "Exported Clips" && !tops.iter().any(|x| x == t) => tops.push(t.to_string()),
+                _ => {}
+            }
+        }
+        for t in tops {
+            let tl = t.to_lowercase();
+            let named = all.iter().any(|c| (c.folder == t || c.folder.starts_with(&format!("{t}/")))
+                && c.name.to_lowercase().strip_prefix(&tl).is_some_and(|rest| date_at(rest) == Some(0)));
+            let game = seen.iter().any(|g| g.eq_ignore_ascii_case(&t))
+                || alias.values().any(|v| v.eq_ignore_ascii_case(&t))
+                || Self::game_icon_path(&t).is_some()
+                || named;
+            if game { add(&t); }
+        }
+        out.sort_by_key(|g| g.to_lowercase());
+        out
+    }
+    /// a game's icon file: this PC's own (also of games whose clips go to that folder), else the account's (game_sync)
+    pub fn game_icon_path(folder: &str) -> Option<PathBuf> {
+        let alias: BTreeMap<String, String> = echo_settings()
+            .and_then(|v| v.get("folder_alias").and_then(|m| m.as_object().map(|m| m.iter().filter_map(|(k, x)| Some((k.clone(), x.as_str()?.to_string()))).collect())))
+            .unwrap_or_default();
+        Self::local_icon_file(folder, &alias).or_else(|| Some(crate::game_sync::icon_file(folder)).filter(|p| p.is_file()))
     }
     /// cloud-games: the first of local_icon_files that exists (the one Echo sends to the account)
     pub fn local_icon_file(folder: &str, alias: &BTreeMap<String, String>) -> Option<PathBuf> {
@@ -2329,7 +2378,7 @@ impl LibModel {
             item("week", "This week", count("week"), crate::icons::CAL, ""),
             item("fav", "Favourites", count("fav"), crate::icons::STAR, ""),
             item("edited", "Edited", count("edited"), crate::icons::EDIT, ""),
-            item("cloud", "Cloud", count("cloud"), crate::icons::CLOUD, ""), // gaps-library row 19
+            item("cloud", "Cloud", count("cloud"), crate::icons::CLOUD, ""),
             item("shots", "Screenshots", crate::lib_shots::count(&self.root()), crate::icons::SHOTS, ""),
         ];
         // folders: real folders on disk (also empty ones) + folders of clips + games that only exist as a name
@@ -2372,7 +2421,7 @@ impl LibModel {
                 drop: "".into(),
                 has_img: icon.is_some(),
                 img: icon.unwrap_or_default(),
-                // gaps-library row 29: the right-click menu's "Merge into <folder>" (every other real folder)
+                // the right-click menu's "Merge into <folder>" (every other real folder)
                 merge: ModelRc::new(VecModel::from(
                     folders
                         .iter()
@@ -2408,7 +2457,7 @@ impl LibModel {
         let on = |g: &str, k: &str| fsel.get(g).map(|v| v.iter().any(|x| x == k)).unwrap_or(false);
         let all = self.all();
         let cnt = |f: &dyn Fn(&Clip) -> bool| all.iter().filter(|c| f(c)).count() as i32;
-        // gaps-library row 21: Echo's #fmenu - Game / Where / Type / Tags (Where always listed); the search box
+        // Echo's #fmenu - Game / Where / Type / Tags (Where always listed); the search box
         // filters the Game and Tags chips by name; Game chips carry the game's icon
         let q = self.fq.borrow().trim().to_lowercase();
         let hit = |label: &str| q.is_empty() || label.to_lowercase().contains(&q);
@@ -2595,7 +2644,7 @@ impl LibModel {
             None => None,
         };
         let has = thumb.is_some();
-        // Chat B: a picture made later (cloud-only clips get theirs from the cloud) is picked up on the next draw
+        // a picture made later (cloud-only clips get theirs from the cloud) is picked up on the next draw
         let p = c.thumb();
         if !has && !self.suspended.get() && p.exists() && self.pending.borrow_mut().insert(idx) {
             // + the clip file (local clips): the loader makes a sharper 720 px still of the same moment once
@@ -2623,7 +2672,7 @@ impl LibModel {
             when: ago(c.mtime).into(),
             size: fmt_size(c.size).into(),
             dur: c.dur.or_else(|| self.probed.borrow().get(&idx).copied()).map(fmt_dur).unwrap_or_default().into(),
-            // gaps-library row 2: Echo's per-card job ("Waiting…" / "Making smaller 42%")
+            // Echo's per-card job ("Waiting…" / "Making smaller 42%")
             job: job.as_ref().map(|j| j.0.as_str()).unwrap_or("").into(),
             job_pct: job.as_ref().map(|j| j.1).unwrap_or(0.0),
             job_wait: job.as_ref().is_some_and(|j| j.2),
@@ -2633,6 +2682,7 @@ impl LibModel {
             fav: self.favs.borrow().contains(&c.name),
             picked: self.picked.borrow().contains(&idx),
             edited: c.edited,
+            fresh: crate::home_inbox::is_new(&c),
             tags: ModelRc::new(VecModel::from(tags)),
             note: note.into(),
             cloud: in_cloud && c.cloud.is_none(),
@@ -2640,14 +2690,16 @@ impl LibModel {
             cloud_only: c.cloud.is_some(),
             views: if shared {
                 match crate::cloud::views_of(&crate::cloud::rel_of(&c)) {
+                    // the chip has a link icon in front, so "Shared" only when nobody watched it yet
                     0 => "Shared".into(),
-                    1 => "Shared · 1 view".into(),
-                    n => format!("Shared · {n} views").into(),
+                    1 => "1 view".into(),
+                    n => format!("{n} views").into(),
                 }
             } else {
                 "".into()
             },
-            // L35: Echo's title on the Shared badge
+            nviews: if shared { crate::cloud::views_of(&crate::cloud::rel_of(&c)) as i32 } else { 0 },
+            // Echo's title on the Shared badge
             views_tip: if shared {
                 match crate::cloud::views_of(&crate::cloud::rel_of(&c)) {
                     0 => "Shared - link copied before".into(),
@@ -2664,7 +2716,7 @@ impl LibModel {
         let rel = if c.folder.is_empty() { file } else { format!("{}/{file}", c.folder) }.to_lowercase();
         self.cloud_sets(|cl, li| (cl.contains(&rel), li.contains(&rel)))
     }
-    /// r2-threads (L36): Echo's cloud.json rels + links.json keys (lower-case, '/'), parsed again only when one of
+    /// Echo's cloud.json rels + links.json keys (lower-case, '/'), parsed again only when one of
     /// the two files changed (size / time, looked at no more than every 300 ms) - was a parse on every lookup
     fn cloud_sets<T>(&self, f: impl FnOnce(&HashSet<String>, &HashSet<String>) -> T) -> T {
         let recent = self.cloud_cache.borrow().as_ref().is_some_and(|x| x.0.elapsed() < std::time::Duration::from_millis(300));

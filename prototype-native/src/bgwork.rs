@@ -1,4 +1,4 @@
-//! r2-threads (PORT_LEFTOVERS L3-L55): work the original did off the UI thread, done on a worker here too.
+//! work the original did off the UI thread, done on a worker here too.
 //! The blocking part runs on a thread (`lib_net::bg` or a plain thread), the result is applied on the UI thread.
 use crate::{AppWindow, Ed, Play};
 use slint::ComponentHandle;
@@ -32,12 +32,12 @@ pub fn stream<T: Send + 'static>(work: impl FnOnce(std::sync::mpsc::Sender<T>) +
     *holder.borrow_mut() = Some(t);
 }
 
-/// L12: the sidebar health line's slow parts (the buffer's newest segment, free space - Linux runs `df`), measured on
+/// the sidebar health line's slow parts (the buffer's newest segment, free space - Linux runs `df`), measured on
 /// a worker at most every 4 s like Echo's get_status; (buffer age s, free bytes, when measured)
 static HEALTH: std::sync::Mutex<(Option<f64>, u64, Option<std::time::Instant>)> = std::sync::Mutex::new((None, 0, None));
 static HEALTH_BUSY: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
-/// L12: (buffer age, free bytes on the clips drive; 0 = unknown) from the last measurement - never waits. A new one
+/// (buffer age, free bytes on the clips drive; 0 = unknown) from the last measurement - never waits. A new one
 /// starts on a worker when the last is 4 s old.
 pub fn health(r: &'static echo_core::recorder::Recorder, clips: &Path) -> (Option<f64>, u64) {
     use std::sync::atomic::Ordering;
@@ -57,7 +57,7 @@ pub fn health(r: &'static echo_core::recorder::Recorder, clips: &Path) -> (Optio
     (age, free)
 }
 
-/// L52: start a program that ends by itself (xdg-open, a file manager call…) and wait for it on a thread, so it
+/// start a program that ends by itself (xdg-open, a file manager call…) and wait for it on a thread, so it
 /// doesn't stay behind as a zombie process
 #[allow(dead_code)] // the callers are Linux-only
 pub fn spawn_reaped(c: &mut std::process::Command) {
@@ -68,7 +68,7 @@ pub fn spawn_reaped(c: &mut std::process::Command) {
     }
 }
 
-/// L29: Echo's shared_clips() is not empty (shared.json + links that still work) - asked again only when one of the
+/// Echo's shared_clips() is not empty (shared.json + links that still work) - asked again only when one of the
 /// two files changed or a minute went by (links expire), not on every Home fill
 pub fn shared_any(clips: &Path) -> bool {
     type Stamp = Option<(Option<std::time::SystemTime>, u64)>;
@@ -86,7 +86,7 @@ pub fn shared_any(clips: &Path) -> bool {
     v
 }
 
-/// L37: the clips folder is read on a worker at start. Small libraries are back within `wait` (the window then
+/// the clips folder is read on a worker at start. Small libraries are back within `wait` (the window then
 /// shows them at once, as before); a big one (HDD / network folder) no longer holds the window up - it opens with
 /// an empty list and the clips come in when read (`scan_finish`).
 pub fn scan_start(dir: &Path, wait: Duration) -> (Vec<crate::library::Clip>, Option<std::sync::mpsc::Receiver<Vec<crate::library::Clip>>>) {
@@ -101,7 +101,7 @@ pub fn scan_start(dir: &Path, wait: Duration) -> (Vec<crate::library::Clip>, Opt
     }
 }
 
-/// L37: the start-up read came back late: the library takes the clips and every view follows (`sync` = main.rs's)
+/// the start-up read came back late: the library takes the clips and every view follows (`sync` = main.rs's)
 pub fn scan_finish(a: &AppWindow, lib: &std::rc::Rc<crate::library::LibModel>, rx: std::sync::mpsc::Receiver<Vec<crate::library::Clip>>, sync: std::rc::Rc<dyn Fn(bool)>) {
     lib.set_loading(true);
     let (w, lib) = (a.as_weak(), lib.clone());
@@ -135,7 +135,7 @@ thread_local! {
     static SYNC_BUSY: Cell<bool> = const { Cell::new(false) };
 }
 
-/// L3: every 3 s, clips deleted / added outside Echo (file manager) leave / join the library. The clips tree walk
+/// every 3 s, clips deleted / added outside Echo (file manager) leave / join the library. The clips tree walk
 /// and Echo's cloud.json run on a worker; the library follows on the UI thread.
 pub fn disk_tick(a: &AppWindow, lib: &std::rc::Rc<crate::library::LibModel>, root: &Path) {
     if lib.loading() || SYNC_BUSY.with(|b| b.replace(true)) {
@@ -155,7 +155,7 @@ pub fn disk_tick(a: &AppWindow, lib: &std::rc::Rc<crate::library::LibModel>, roo
             }
             lib.refresh();
             crate::home_fill(&a, &lib);
-            // Chat D: only in the library - pick_filter switches the view, it pulled Home / Settings away
+            // only in the library - pick_filter switches the view, it pulled Home / Settings away
             if a.get_view() == "library" {
                 a.invoke_pick_filter(a.get_filter());
             }

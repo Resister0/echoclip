@@ -1,4 +1,5 @@
-// Chat A: the in-game "Clip saved" popup (Echo's toast.html): its own small always-on-top window that never takes
+import { Tr } from "i18n.slint"; // app languages (src/i18n.rs)
+// the in-game "Clip saved" popup (Echo's toast.html): its own small always-on-top window that never takes
 // focus (Windows: WS_EX_NOACTIVATE via Echo's winutil::make_overlay, shown with SW_SHOWNOACTIVATE). src/popup.rs.
 export component PopupWin inherits Window {
     in property <string> head;
@@ -17,7 +18,7 @@ export component PopupWin inherits Window {
     no-frame: true;
     always-on-top: true;
     background: transparent;
-    // 11 Nov 2026: was 360x84 with a 10 px see-through margin. On a friend's PC (AMD) see-through didn't work and the
+    // 11 Nov 2026: was 360x84 with a 10 px see-through margin. On a tester's PC (AMD) see-through didn't work and the
     // whole window drew BLACK around and left of the card. Now the window is the widest card (340 x 58) and popup.rs
     // clips it to the card, so even without see-through only the card shows.
     width: 340px;
@@ -90,14 +91,14 @@ export component PopupWin inherits Window {
                 alignment: center;
                 spacing: 1px;
                 Text {
-                    text: root.head;
+                    text: Tr.t(root.head);
                     font-size: 14px;
                     font-weight: 600;
                     color: #f5f5f7;
                     font-family: "Segoe UI Variable Text";
                 }
                 Text {
-                    text: root.sub;
+                    text: Tr.t(root.sub);
                     font-size: 12px;
                     color: #a0a0ab;
                     overflow: elide;

@@ -1,3 +1,5 @@
+// translated pages (cloud/i18n, 29 Nov 2026) load /i18n/<code>.js first: window.ECHO_T = {English text: translation}
+const ECT = (s) => (window.ECHO_T && window.ECHO_T[s]) || s;
 // echoclip.link: download buttons for the visitor's system, changelog page, theme picker + drifting particles in the hero
 // anonymous counts for Echo's stats page: page views and a few button clicks (no cookies, nothing stored in the browser)
 (() => {
@@ -27,7 +29,7 @@
     if (win.classList.contains("btn--primary")) { win.classList.replace("btn--primary", "btn--secondary"); lin.classList.replace("btn--secondary", "btn--primary"); const arrow = win.querySelector(".m-arrow"); if (arrow) lin.append(arrow); }
   }
   // /download "All downloads": on Linux the Linux cards come first and the AppImage (= the big Linux button) is the
-  // purple, recommended one (chat 28)
+  // purple, recommended one
   const grid = document.querySelector(".dlgrid");
   if (linux && grid) {
     const cards = [...grid.querySelectorAll(".card[data-os]")];
@@ -37,16 +39,16 @@
     grid.querySelectorAll(".btn.primary").forEach((b) => { b.classList.remove("primary"); b.classList.replace("btn--primary", "btn--secondary"); });
     if (main) { const mb = main.querySelector(".btn"); mb.classList.add("primary"); mb.classList.replace("btn--secondary", "btn--primary"); if (rec) main.querySelector("p").append(" ", rec); }
     const sub = document.getElementById("dlsub");
-    if (sub) sub.textContent = "The AppImage is the easy choice. The Flatpak brings everything it needs - best for Steam Deck and Bazzite.";
+    if (sub) sub.textContent = ECT("The AppImage is the easy choice. The Flatpak brings everything it needs - best for Steam Deck and Bazzite.");
   }
   // /download: the latest version under the buttons
   const dv = document.getElementById("dlver");
   if (dv) fetch("/changes").then((r) => r.json()).then((j) => {
     const x = (j.releases || [])[0]; if (!x) return;
     const d = new Date(x.at * 1000).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" });
-    dv.innerHTML = `Echo ${String(x.version).replace(/[^0-9.]/g, "")} · ${d} · Windows 10/11 and Linux · <a href="/changelog">What's new</a>`;
+    dv.innerHTML = `Echo ${String(x.version).replace(/[^0-9.]/g, "")} · ${d} · ${ECT("Windows 10/11 and Linux")} · <a href="/changelog">${ECT("What's new")}</a>`;
   }).catch(() => {});
-  // /changelog (chat 28): newest version as a big card, the rest grouped by day; each "What changed?" text is split
+  // /changelog: newest version as a big card, the rest grouped by day; each "What changed?" text is split
   // into its parts (commas) and every part gets a tag (New / Fix / Linux / Windows) that the filter buttons use
   const box = document.getElementById("changes");
   if (box) fetch("/changes").then((r) => r.json()).then((j) => {
@@ -56,7 +58,7 @@
     const list = j.releases || [];
     if (!list.length) { box.innerHTML = '<p class="sub">No versions listed yet.</p>'; return; }
     // split on commas + sentence ends that aren't inside quotes or brackets; first letter up. A comma right after
-    // "Something: Word" is a list ("Light themes: Light, Paper and Match system") and doesn't split (chat 31)
+    // "Something: Word" is a list ("Light themes: Light, Paper and Match system") and doesn't split
     const parts = (n) => { const out = []; let cur = "", q = false, br = 0; const t = String(n);
       for (let i = 0; i < t.length; i++) { const ch = t[i];
         if (ch === '"') q = !q; else if (ch === "(") br++; else if (ch === ")" && br) br--;
@@ -113,7 +115,7 @@
     for (const [t, name, col] of THEMES) {
       const b = document.createElement("button");
       b.type = "button"; b.dataset.t = t;
-      b.innerHTML = `<i style="background:linear-gradient(135deg,${col},${col}88)"></i>${name}`;
+      b.innerHTML = `<i style="background:linear-gradient(135deg,${col},${col}88)"></i>${ECT(name)}`;
       b.onclick = () => set(t);
       box.appendChild(b);
     }
@@ -121,6 +123,15 @@
     btn.onclick = (e) => { e.stopPropagation(); box.hidden = !box.hidden; btn.setAttribute("aria-expanded", String(!box.hidden)); };
     document.addEventListener("click", (e) => { if (!box.hidden && !box.contains(e.target)) { box.hidden = true; btn.setAttribute("aria-expanded", "false"); } });
     document.addEventListener("keydown", (e) => { if (e.key === "Escape") box.hidden = true; });
+  }
+
+  // the language button in the header: a list of the site's languages, closed by a click elsewhere or Esc
+  for (const pick of document.querySelectorAll(".langpick")) {
+    const lb = pick.querySelector(".langbtn"), pop = pick.querySelector(".langpop");
+    const shut = () => { pop.hidden = true; lb.setAttribute("aria-expanded", "false"); };
+    lb.onclick = (e) => { e.stopPropagation(); pop.hidden = !pop.hidden; lb.setAttribute("aria-expanded", String(!pop.hidden)); };
+    document.addEventListener("click", (e) => { if (!pop.hidden && !pick.contains(e.target)) shut(); });
+    document.addEventListener("keydown", (e) => { if (e.key === "Escape") shut(); });
   }
 
   // particles: small dots drifting up in the accent colour, like bcso.xyz's backgrounds
@@ -152,9 +163,10 @@
   requestAnimationFrame(tick);
 })();
 
-// homepage app preview: hover shows a clip's buttons like in Echo 2.0.5 (Edit, Cloud, Show in folder, Delete), the
-// Cloud button opens the cloud menu (share link + expiry, upload), Copy ▾ the Discord sizes; pressing anything explains
-// what it does in Echo and points to the download - nothing actually happens. Icons = the app's own (theme.slint Ic.*)
+// homepage app preview: hover shows a clip's buttons like in Echo 2.0.28 (Delete, Show in folder and Cloud slide out
+// left of Edit), the Cloud button opens the cloud menu (share link + how long it lasts, upload), Copy ▾ the Discord
+// sizes, the Settings tab opens one Settings page; pressing anything explains what it does in Echo and points to the
+// download - nothing actually happens. Icons = the app's own (theme.slint Ic.*)
 (() => {
   const app = document.querySelector(".app"); if (!app) return;
   const svg = (d) => `<svg viewBox="0 0 24 24">${d}</svg>`;
@@ -165,30 +177,33 @@
     folder: svg('<path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>'),
     del: svg('<path d="M3 6h18 M8 6V4h8v2 M19 6l-1 14H6L5 6"/>'),
   };
-  const TIP = { edit: "Edit", cloud: "Cloud: upload, free up space, delete", folder: "Show in folder", del: "Delete" };
+  const TIP = { edit: "Edit", cloud: "Cloud: share link, upload, free up space, delete", folder: "Show in folder", del: "Delete" };
   const SAY = {
-    copy: "copies the clip - paste it straight into Discord or anywhere",
-    full: "copies the full-quality clip",
-    free: "shrinks the clip to fit Discord's free upload limit, then copies it",
-    basic: "shrinks the clip to fit Nitro Basic, then copies it",
-    nitro: "copies the clip sized for Nitro",
-    link: "uploads the clip and copies a link that plays right inside Discord",
-    upload: "uploads the clip to Echo Cloud, so you can free up space on this PC",
-    edit: "opens the editor: trim, captions, zoom, stickers and more",
-    folder: "shows the clip in its folder",
-    del: "moves the clip to the Recycle Bin",
-    save: "saves the last minutes you played as a clip",
-    rec: "starts recording by hand, like a normal recorder",
+    copy: "In Echo, this copies the clip - paste it straight into Discord or anywhere.",
+    full: "In Echo, this copies the full-quality clip.",
+    free: "In Echo, this shrinks the clip to fit Discord's free upload limit, then copies it.",
+    basic: "In Echo, this shrinks the clip to fit Nitro Basic, then copies it.",
+    nitro: "In Echo, this copies the clip sized for Nitro.",
+    link: "In Echo, this uploads the clip and copies a link that plays right inside Discord.",
+    upload: "In Echo, this uploads the clip to Echo Cloud, so you can free up space on this PC.",
+    edit: "In Echo, this opens the editor: trim, captions, zoom, stickers and more.",
+    folder: "In Echo, this shows the clip in its folder.",
+    del: "In Echo, this moves the clip to the Recycle Bin.",
+    save: "In Echo, this saves the last minutes you played as a clip.",
+    rec: "In Echo, this starts recording by hand, like a normal recorder.",
+    home: "In Echo, Home shows your newest clip, ready to copy or share.",
+    hotkey: "In Echo, you click a hotkey and press the keys you want.",
+    setpage: "This preview has one Settings page - the rest are in Echo.",
   };
   const box = document.createElement("div"); box.className = "atoasts"; (app.querySelector(".amain") || app).appendChild(box);
   const toast = (k) => {
     const old = [...box.children].find((t) => t.dataset.k === k && !t._gone);
     if (old) { clearTimeout(old._h); old._h = setTimeout(() => out(old), 4500); return; }
     const t = document.createElement("div"); t.className = "atoast"; t.dataset.k = k;
-    t.innerHTML = `<span><b>Just a preview.</b> In Echo, this ${SAY[k]}.</span><a href="/download">Get Echo →</a>`;
+    t.innerHTML = `<span><b>${ECT("Just a preview.")}</b> ${ECT(SAY[k])}</span><a href="${document.documentElement.dataset.home || "/"}download">${ECT("Get Echo →")}</a>`;
     box.appendChild(t); requestAnimationFrame(() => t.classList.add("on"));
     // max 2 at once. Count only notes that aren't already fading out: the old loop counted fading ones too, never
-    // got below 3 and froze the page when the buttons were clicked quickly (chat 21)
+    // got below 3 and froze the page when the buttons were clicked quickly
     const live = [...box.children].filter((x) => !x._gone);
     live.slice(0, Math.max(0, live.length - 2)).forEach(out);
     t._h = setTimeout(() => out(t), 4500);
@@ -197,28 +212,30 @@
   const menu = document.createElement("div"); menu.className = "mmenu"; menu.hidden = true;
   // the app's two menus: the Cloud button's (cloud.rs) and Copy ▾ (the sizes for Discord)
   const MENU = {
-    cloud: '<button class="main" data-k="link">' + ICON.link + 'Copy share link</button>' +
-      '<div class="chips"><button data-k="link">Never</button><button data-k="link">1 day</button><button data-k="link" class="on">7 days</button><button data-k="link">30 days</button></div><hr>' +
-      '<button data-k="upload">' + ICON.cloud + 'Upload to the cloud</button>',
-    copy: '<p>Copy the video</p><button data-k="full">Full size</button><button data-k="free">Discord Free<small>shrinks to fit</small></button>' +
-      '<button data-k="basic">Nitro Basic<small>shrinks to fit</small></button><button data-k="nitro">Nitro</button>',
+    cloud: '<button class="main" data-k="link">' + ICON.link + ECT("Create share link") + '</button>' +
+      '<div class="chips"><button data-k="link">' + ECT("Never") + '</button><button data-k="link">' + ECT("1 day") + '</button><button data-k="link" class="on">' + ECT("7 days") + '</button><button data-k="link">' + ECT("30 days") + '</button></div><hr>' +
+      '<button data-k="upload">' + ICON.cloud + ECT("Upload to the cloud") + '</button>',
+    copy: '<p>' + ECT("Copy the video") + '</p><button data-k="full">' + ECT("Full size") + '</button><button data-k="free">Discord Free<small>' + ECT("shrinks to fit") + '</small></button>' +
+      '<button data-k="basic">Nitro Basic<small>' + ECT("shrinks to fit") + '</small></button><button data-k="nitro">Nitro</button>',
   };
   app.appendChild(menu);
   let owner = null, from = null;
   const closeMenu = () => { menu.hidden = true; if (owner) owner.classList.remove("menu"); owner = null; from = null; };
   app.querySelectorAll(".mclip").forEach((c) => {
     const act = c.querySelector(".mact"); if (!act) return;
-    const copy = act.querySelector(".mcopy");   // like the app: the extra buttons slide in left of Copy
+    const edit = act.querySelector(".medit");   // like the app: the extra buttons slide in left of Edit
     // in one box that opens from no width (library.slint .more), so the name is squeezed smoothly instead of jumping
     const more = document.createElement("span"); more.className = "mmore";
-    for (const k of ["edit", "cloud", "folder", "del"]) {
-      const i = document.createElement("i"); i.className = "mx" + (k === "del" ? " del" : ""); i.dataset.k = k; i.title = TIP[k];
+    for (const k of ["del", "folder", "cloud"]) {
+      const i = document.createElement("i"); i.className = "mx" + (k === "del" ? " del" : ""); i.dataset.k = k; i.title = ECT(TIP[k]);
       i.innerHTML = ICON[k]; more.appendChild(i);
     }
-    act.insertBefore(more, copy);
+    act.insertBefore(more, edit);
   });
   app.addEventListener("click", (e) => {
     const t = e.target;
+    const tab = t.closest(".atab[data-v]");
+    if (tab) { closeMenu(); app.dataset.view = tab.dataset.v; return; }
     const ch = t.closest(".mch, .mx[data-k='cloud']");
     if (ch) {
       const c = ch.closest(".mclip"); if (from === ch) return closeMenu();
@@ -243,23 +260,24 @@
   document.addEventListener("click", (e) => { if (!app.contains(e.target)) closeMenu(); });
 })();
 
-// ----- first visit to the homepage: a short, skippable "what makes Echo different" walk (chat 21). Shown once per
+// ----- first visit to the homepage: a short, skippable "what makes Echo different" walk. Shown once per
 // browser (localStorage), never on phones, never if the visitor already scrolled. Scrolls to each highlight. -----
 (() => {
-  if (location.pathname !== "/" && !/\/index(\.html)?$/.test(location.pathname)) return;
+  if (!/^\/([a-z]{2}\/)?(index(\.html)?)?$/.test(location.pathname)) return;
   let seen = false; try { seen = !!localStorage.getItem("echo_tour"); } catch { return; }
   if (seen || innerWidth < 900 || matchMedia("(prefers-reduced-motion: reduce)").matches) return;
   const STEPS = [
-    ["#library .app", "Try it right here", "This is the real app layout - click around. One key saves the last moments; Copy ▾ shrinks a clip to fit Discord and copies it."],
-    ["#features", "Everything after the moment", "Trim, edit, caption and share without another program. Share links play right inside Discord."],
-    ["#light", "Tiny and light", "~81 MB of memory while it records in the background: a native Rust app with no bundled browser. Echo records in the background without costing you frames, even on low-end PCs."],
-    ["#switch", "Bring your old clips", "Coming from Medal or another app? Echo finds your clips and copies them in, dates and game folders kept."],
-    ["#storage", "Your clips, your storage", "Echo Cloud, or your own Google Drive, NAS or server for free. No ads, no account needed to clip."],
+    ["#library .app", ECT("Try it right here"), ECT("This is the real app layout - click around. One key saves the last moments; Copy ▾ shrinks a clip to fit Discord and copies it.")],
+    ["#features", ECT("Everything after the moment"), ECT("Trim, edit, caption and share without another program. Share links play right inside Discord.")],
+    ["#light", ECT("Tiny and light"), ECT("~81 MB of memory while it records in the background: a native Rust app with no bundled browser. Echo records in the background without costing you frames, even on low-end PCs.")],
+    ["#switch", ECT("Bring your old clips"), ECT("Coming from Medal or another app? Echo finds your clips and copies them in, dates and game folders kept.")],
+    ["#storage", ECT("Your clips, your storage"), ECT("Echo Cloud, or your own Google Drive, NAS or server for free. No ads, no account needed to clip.")],
   ];
   const start = () => {
     try { localStorage.setItem("echo_tour", "1"); } catch {}
     const ov = document.createElement("div"); ov.className = "wtour";
-    ov.innerHTML = '<div class="wthole"></div><div class="wtbub" role="dialog" aria-label="What makes Echo different"><span class="wtk">What makes Echo different</span><b></b><p></p><div class="wtbtns"><span class="wtn"></span><button class="wtskip">Skip</button><button class="wtnext">Next</button></div></div>';
+    const wd = ECT("What makes Echo different");
+    ov.innerHTML = `<div class="wthole"></div><div class="wtbub" role="dialog" aria-label="${wd}"><span class="wtk">${wd}</span><b></b><p></p><div class="wtbtns"><span class="wtn"></span><button class="wtskip">${ECT("Skip")}</button><button class="wtnext">${ECT("Next")}</button></div></div>`;
     document.body.appendChild(ov);
     let i = -1, el = null;
     const hole = ov.querySelector(".wthole"), bub = ov.querySelector(".wtbub");
@@ -282,7 +300,7 @@
       el = document.querySelector(sel); if (!el) return next();
       bub.querySelector("b").textContent = t; bub.querySelector("p").textContent = p;
       bub.querySelector(".wtn").textContent = `${i + 1} / ${STEPS.length}`;
-      bub.querySelector(".wtnext").textContent = i === STEPS.length - 1 ? "Get started" : "Next";
+      bub.querySelector(".wtnext").textContent = ECT(i === STEPS.length - 1 ? "Get started" : "Next");
       el.scrollIntoView({ behavior: "smooth", block: el.offsetHeight > innerHeight * 0.7 ? "start" : "center" });
       setTimeout(place, 450); place();
     };
@@ -298,7 +316,7 @@
   setTimeout(() => {
     if (scrollY > 120) { try { localStorage.setItem("echo_tour", "1"); } catch {} return; }
     const inv = document.createElement("div"); inv.className = "wtinv";
-    inv.innerHTML = '<span>New here? See what makes Echo different <i>(30 seconds)</i></span><button class="wtgo">Show me</button><button class="wtno" aria-label="No thanks">✕</button>';
+    inv.innerHTML = `<span>${ECT("New here? See what makes Echo different <i>(30 seconds)</i>")}</span><button class="wtgo">${ECT("Show me")}</button><button class="wtno" aria-label="${ECT("No thanks")}">✕</button>`;
     document.body.appendChild(inv);
     requestAnimationFrame(() => inv.classList.add("on"));
     const close = () => { inv.classList.remove("on"); setTimeout(() => inv.remove(), 300); };
@@ -307,7 +325,7 @@
   }, 2500);
 })();
 
-// chat 28: these used to be inline <script>s on index.html / pricing.html - the site's Content-Security-Policy
+// these used to be inline <script>s on index.html / pricing.html - the site's Content-Security-Policy
 // (cloud/site/_headers) only runs scripts from files
 // index: "Try it here / Real screenshot" switch
 (function(){var sw=document.querySelector('.viewsw');if(!sw)return;var app=document.querySelector('.hero .app'),img=document.querySelector('.realshot');
@@ -316,12 +334,12 @@ img.hidden=!shot;app.hidden=shot;sw.querySelectorAll('button').forEach(function(
 // pricing: month / year toggle + live prices from Polar
 if (document.querySelector(".plan .price[data-month]")) (() => {
   let interval = "month";
-  const money = (n, cur) => new Intl.NumberFormat("en-IE", { style: "currency", currency: (cur || "eur").toUpperCase(),
+  const money = (n, cur) => new Intl.NumberFormat(document.documentElement.lang === "en" ? "en-IE" : document.documentElement.lang, { style: "currency", currency: (cur || "eur").toUpperCase(),
     minimumFractionDigits: n % 1 ? 2 : 0 }).format(n);
   const show = () => {
     document.querySelectorAll(".toggle button").forEach((b) => b.classList.toggle("on", b.dataset.int === interval));
     document.querySelectorAll(".plan .price[data-month]").forEach((p) => {
-      p.innerHTML = `${p.dataset[interval]} <small>/ ${interval}</small>`;
+      p.innerHTML = `${p.dataset[interval]} <small>/ ${ECT(interval)}</small>`;
     });
   };
   document.querySelectorAll(".toggle button").forEach((b) => b.onclick = () => { interval = b.dataset.int; show(); });

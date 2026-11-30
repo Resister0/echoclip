@@ -79,6 +79,8 @@ pub struct Opts {
     pub smart_bitrate: bool,
     /// 0-100, higher = sharper
     pub smart_quality: u32,
+    /// a recording's own rate control (Settings > Quality > Recording); mode "" = smart bitrate / CBR as above
+    pub rc: crate::settings::RateCtl,
     /// window to record (HWND as isize); 0 = whole monitor
     pub window: isize,
     /// draw the mouse pointer into the video (Desktop Duplication leaves it out; games that hide it stay clean)
@@ -380,7 +382,7 @@ struct CursorDraw {
     visible: bool,
     buf: Vec<u8>,
     /// screen size + since when the pointer sits (still) in the middle: games that lock a visible pointer to the
-    /// centre while you play (mouse-look) shouldn't show it (chat 21)
+    /// centre while you play (mouse-look) shouldn't show it
     sw: i32,
     sh: i32,
     mid_since: Option<std::time::Instant>,
@@ -640,13 +642,13 @@ struct Capture {
 /// No new picture from the whole-monitor capture for this long = make the duplication again (cheap; a fresh one
 /// hands over the current screen at once). 22 Nov 2026: a user's clips showed the Windows lock screen from the day
 /// before - the capture stayed stuck on that frame after unlocking until Echo restarted.
-/// 24 Nov 2026 (the user, Windows 11, RX 9070 XT): still stuck after a 10 s lock - frozen on the frame before the lock
+/// 24 Nov 2026 (Windows 11, RX 9070 XT): still stuck after a 10 s lock - frozen on the frame before the lock
 /// for ~40 s after unlocking, then on a lock-screen frame until the save, and the guard never ran: it only counted
 /// "nothing new at all" answers, but every mouse move is a pointer-only answer. Now it counts any answer without a new
 /// picture, and the lock itself is watched (input_desktop_normal).
 const STALE_REDUP: std::time::Duration = std::time::Duration::from_secs(5);
-/// Longest wait between two re-makes while the screen stays still (24 Nov 2026, the user: "it needs to be more
-/// efficient before it ships"): 5, 10, 20, 40, 60, 60... s - an hour of still desktop = ~60 re-makes, not 720. Locks
+/// Longest wait between two re-makes while the screen stays still (24 Nov 2026, cheaper before it
+/// ships): 5, 10, 20, 40, 60, 60... s - an hour of still desktop = ~60 re-makes, not 720. Locks
 /// don't wait for this (input_desktop_normal re-makes at once).
 const STALE_MAX: std::time::Duration = std::time::Duration::from_secs(60);
 /// A failed re-make (Windows refuses a new duplication, e.g. mid mode switch) is tried again at most this often
@@ -937,7 +939,7 @@ impl Capture {
             let (iw, ih, ow, oh) = (self.width as f64, self.height as f64, self.out_w as f64, self.out_h as f64);
             // whole monitor: always fill the picture. A game that switches the screen to a stretched mode
             // (Fortnite / CS2 "stretched res", e.g. 1440x1080 on a 1920x1080 screen) is shown stretched on the
-            // monitor, so the clip looks the same (chat 21). One window: keep its shape (black bars)
+            // monitor, so the clip looks the same. One window: keep its shape (black bars)
             let s = (ow / iw).min(oh / ih);
             if matches!(self.src, Source::Dup { .. }) {
                 let dst = RECT { left: 0, top: 0, right: self.out_w as i32, bottom: self.out_h as i32 };
@@ -1531,6 +1533,49 @@ unsafe fn set_codec(api: &ICodecAPI, key: &GUID, v: u32) {
     let _ = api.SetValue(key, &VARIANT::from(v));
 }
 
+/// A recording's own rate control (Settings > Quality > Recording). Returns the average bitrate to put in the output
+/// type, or None when the encoder refused the mode (the caller then sets up CBR / smart bitrate as usual).
+unsafe fn set_own_rc(api: &ICodecAPI, rc: &crate::settings::RateCtl, log: impl Fn(&str)) -> Option<u32> {
+    let bps = rc.kbps.saturating_mul(1000);
+    let ok = match rc.mode.as_str() {
+        "cbr" => {
+            let ok = try_rate_mode(api, eAVEncCommonRateControlMode_CBR);
+            set_codec(api, &CODECAPI_AVEncCommonMeanBitRate, bps);
+            ok.then(|| format!("CBR {} kbps", rc.kbps))
+        }
+        "vbr" => {
+            let max = rc.max_kbps.saturating_mul(1000);
+            let ok = try_rate_mode(api, eAVEncCommonRateControlMode_PeakConstrainedVBR);
+            set_codec(api, &CODECAPI_AVEncCommonMeanBitRate, bps);
+            set_codec(api, &CODECAPI_AVEncCommonMaxBitRate, max);
+            ok.then(|| format!("VBR average {} kbps, max {} kbps", rc.kbps, rc.max_kbps))
+        }
+        "cqp" => {
+            // CODECAPI_AVEncVideoEncodeQP is a UINT64 of 16-bit QPs (default / I / P / B by driver): the same in all four
+            let q = rc.qp.min(51) as u64;
+            let ok = try_rate_mode(api, eAVEncCommonRateControlMode_Quality)
+                && api.SetValue(&CODECAPI_AVEncVideoEncodeQP, &VARIANT::from(q | q << 16 | q << 32 | q << 48)).is_ok();
+            ok.then(|| format!("CQP {}", rc.qp))
+        }
+        "cq" => {
+            let ok = try_rate_mode(api, eAVEncCommonRateControlMode_Quality)
+                && api.SetValue(&CODECAPI_AVEncCommonQuality, &VARIANT::from(rc.cq.clamp(1, 100))).is_ok();
+            ok.then(|| format!("quality {}", rc.cq))
+        }
+        _ => None,
+    };
+    match ok {
+        Some(m) => {
+            log(&format!("gpu: rate control {m} (Recording settings)"));
+            Some(bps)
+        }
+        None => {
+            log(&format!("gpu: this encoder refused rate control '{}' - using the usual one", rc.mode));
+            None
+        }
+    }
+}
+
 /// Set a rate control mode and read it back: some encoders accept the call but keep their old mode.
 unsafe fn try_rate_mode(api: &ICodecAPI, m: eAVEncCommonRateControlMode) -> bool {
     api.SetValue(&CODECAPI_AVEncCommonRateControlMode, &VARIANT::from(m.0 as u32)).is_ok()
@@ -1538,7 +1583,7 @@ unsafe fn try_rate_mode(api: &ICodecAPI, m: eAVEncCommonRateControlMode) -> bool
 }
 
 impl Encoder {
-    fn new(cap: &impl FrameSrc, fps: u32, bitrate: u32, gop: u32, codec: &str, smart: bool, quality: u32, log: Log) -> Result<Self, String> {
+    fn new(cap: &impl FrameSrc, fps: u32, bitrate: u32, gop: u32, codec: &str, smart: bool, quality: u32, rc: &crate::settings::RateCtl, log: Log) -> Result<Self, String> {
         unsafe {
             let (subtype, cname) = match codec {
                 "hevc" => (MFVideoFormat_HEVC, "HEVC"),
@@ -1628,10 +1673,16 @@ impl Encoder {
             // average the encoder aims for: the full bitrate for CBR, lower for smart bitrate (some encoders, e.g. AMD,
             // take their target from the output type's MF_MT_AVG_BITRATE rather than from ICodecAPI)
             let mut avg_target = bitrate;
-            if let Some(api) = &api {
+            // the recording's own mode (29 Nov 2026): set, read back, CBR when the driver refuses it
+            let own = if let (Some(api), false) = (&api, rc.mode.is_empty()) { set_own_rc(api, rc, log) } else { None };
+            if let Some(t) = own {
+                avg_target = t;
+                set_codec(api.as_ref().unwrap(), &CODECAPI_AVEncMPVGOPSize, gop);
+                set_codec(api.as_ref().unwrap(), &CODECAPI_AVEncMPVDefaultBPictureCount, 0);
+            } else if let Some(api) = &api {
                 // Smart bitrate: peak-limited VBR. The bitrate setting is a hard ceiling (never bigger than the old CBR clips);
                 // the average target follows the quality level (72 -> 60%, 82 -> 75%, 90 -> 90%), and calm moments fall far
-                // below it. (MF "Quality" mode was tried in chat 15: AMD ignored MaxBitRate there - 88 Mbps at a 12 Mbps cap.)
+                // below it. (MF "Quality" mode was tried: AMD ignored MaxBitRate there - 88 Mbps at a 12 Mbps cap.)
                 let pct = if quality <= 72 { 60 } else if quality <= 82 { 75 } else { 90 };
                 let mean = bitrate / 100 * pct;
                 let vbr = smart && try_rate_mode(api, eAVEncCommonRateControlMode_PeakConstrainedVBR);
@@ -1671,7 +1722,9 @@ impl Encoder {
             }
             mft.SetOutputType(0, &ot, 0).map_err(e("SetOutputType"))?;
             // setting the output type can reset rate control on some drivers: apply it again
-            if let (Some(api), true) = (&api, avg_target != bitrate) {
+            if let (Some(api), true) = (&api, own.is_some()) {
+                let _ = set_own_rc(api, rc, |_| {});
+            } else if let (Some(api), true) = (&api, avg_target != bitrate) {
                 if try_rate_mode(api, eAVEncCommonRateControlMode_PeakConstrainedVBR) {
                     set_codec(&api, &CODECAPI_AVEncCommonMeanBitRate, avg_target);
                     set_codec(&api, &CODECAPI_AVEncCommonMaxBitRate, bitrate);
@@ -1696,7 +1749,8 @@ impl Encoder {
             let events: IMFMediaEventGenerator = mft.cast().map_err(e("event generator"))?;
             mft.ProcessMessage(MFT_MESSAGE_NOTIFY_BEGIN_STREAMING, 0).map_err(e("BEGIN_STREAMING"))?;
             mft.ProcessMessage(MFT_MESSAGE_NOTIFY_START_OF_STREAM, 0).map_err(e("START_OF_STREAM"))?;
-            let max_qp = api.as_ref().map_or(false, |a| a.IsSupported(&CODECAPI_AVEncVideoMaxQP).is_ok());
+            // (the dark-scene cap changes the max QP: not with a recording's own rate control)
+            let max_qp = own.is_none() && api.as_ref().map_or(false, |a| a.IsSupported(&CODECAPI_AVEncVideoMaxQP).is_ok());
             Ok(Encoder { mft, api, events, _mgr: mgr, mean_bps: avg_target, max_qp })
         }
     }
@@ -1800,7 +1854,7 @@ pub fn run(pipe: Pipe, stop: Arc<AtomicBool>, o: Opts, log: Log) {
 fn encode(cap: &mut impl FrameSrc, pool: usize, pipe: HANDLE, stop: &AtomicBool, o: &Opts, log: Log) -> Result<(), String> {
     let fps = o.fps;
     let gop = o.gop;
-    let enc = Encoder::new(cap, fps, o.bitrate_mbps * 1_000_000, gop, &o.codec, o.smart_bitrate, o.smart_quality, log)?;
+    let enc = Encoder::new(cap, fps, o.bitrate_mbps * 1_000_000, gop, &o.codec, o.smart_bitrate, o.smart_quality, &o.rc, log)?;
     // dark scenes get a lower max QP while the encoder starves them (see DarkProbe)
     let mut probe = if enc.max_qp { unsafe { DarkProbe::new(cap.device(), cap.out_w(), cap.out_h()) } } else { None };
     if probe.is_none() {

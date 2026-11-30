@@ -1,7 +1,7 @@
 //! Settings > Clips & Storage > "Bring in clips from other apps": Medal / SteelSeries Moments / Outplayed / Insights
 //! folders found on this PC (port of Echo's recorder.rs import_sources).
-//! native chat 5: in the old Echo the Medal line kept showing the OLD number of clips / GB after a friend
-//! deleted most of his Medal clips in Explorer. Here the folders are read again every time the page shows them and
+//! in the old Echo the Medal line kept showing the OLD number of clips / GB after most
+//! of the Medal clips were deleted in Explorer. Here the folders are read again every time the page shows them and
 //! every few seconds while it's open, files that are gone are simply not counted, and clips Echo already imported
 //! (Echo's .thumbs/imported.json) are counted apart - so the line always says what an import would bring in now.
 //! The import itself stays look-only in the prototype; the real port re-reads the folder when Import is clicked
@@ -180,18 +180,18 @@ pub fn scan(clips_dir: &Path) -> Vec<Source> {
 
 thread_local! {
     static LAST: RefCell<Option<(Instant, PathBuf, Vec<Source>)>> = const { RefCell::new(None) };
-    /// r2-threads (L28): a scan is running on a worker
+    /// a scan is running on a worker
     static BUSY: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
-    /// r2-threads (L28): redraws the Settings page when a scan found something new (main.rs)
+    /// redraws the Settings page when a scan found something new (main.rs)
     static REFRESH: RefCell<Option<std::rc::Rc<dyn Fn()>>> = const { RefCell::new(None) };
 }
 
-/// r2-threads (L28): who redraws the Settings page when the other apps' folders changed
+/// who redraws the Settings page when the other apps' folders changed
 pub fn set_refresh(f: std::rc::Rc<dyn Fn()>) {
     REFRESH.with(|r| *r.borrow_mut() = Some(f));
 }
 
-/// r2-threads (L28): read the folders again on a worker; the page is redrawn when the answer changed
+/// read the folders again on a worker; the page is redrawn when the answer changed
 fn rescan(clips_dir: &Path) {
     if BUSY.with(|b| b.replace(true)) {
         return;
@@ -212,7 +212,7 @@ fn rescan(clips_dir: &Path) {
     );
 }
 
-/// the folders as last read (never waits: r2-threads L28); read again on a worker when that was more than 1.5 s ago
+/// the folders as last read (never waits); read again on a worker when that was more than 1.5 s ago
 /// (the Settings page rebuilds on every change)
 pub fn sources(clips_dir: &Path) -> Vec<Source> {
     let (v, fresh) = LAST.with(|l| match l.borrow().as_ref().filter(|x| x.1 == clips_dir) {

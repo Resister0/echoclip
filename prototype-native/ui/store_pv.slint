@@ -1,0 +1,132 @@
+// 29 Nov 2026: the Storage window's small player. Drawn by
+// app.slint over the slot the window leaves under the open row (Ecm.pv-x / pv-y), cut to the list's visible part
+// (Ecm.lst-y / lst-h) while it scrolls. The same player as everywhere (Play): the video, a plain seek bar (the
+// accent part played, a white play head), play / pause, the time in the mono font, ⛶ = the big player.
+import { T, Ic, IconBtn } from "theme.slint";
+import { Play } from "player.slint";
+import { Ecm } from "cloud.slint";
+import { Tr } from "i18n.slint";
+
+export component StorePlayer inherits Rectangle {
+    // the window's coordinates (app.slint puts this at 0,0 over the whole window)
+    visible: Ecm.open && Ecm.pv-row >= 0;
+    Rectangle {
+        y: Ecm.lst-y;
+        height: max(0px, Ecm.lst-h);
+        clip: true;
+        Rectangle {
+            x: Ecm.pv-x;
+            y: Ecm.pv-y - Ecm.lst-y;
+            width: 448px;
+            height: 316px;
+            // the video
+            vid := Rectangle {
+                y: 0;
+                height: 252px;
+                border-radius: 8px;
+                background: black;
+                clip: true;
+                Image {
+                    // same texture, new content: an invisible change makes Slint redraw it (player.slint)
+                    width: parent.width - (Play.tick ? 0px : 0.01px);
+                    height: parent.height;
+                    source: Play.frame;
+                    image-fit: contain;
+                }
+                if Play.poster-on: Rectangle {
+                    background: black;
+                    Image {
+                        width: parent.width;
+                        height: parent.height;
+                        source: Play.poster;
+                        image-fit: contain;
+                    }
+                }
+                vta := TouchArea {
+                    mouse-cursor: pointer;
+                    clicked => { Play.toggle-pause(); }
+                }
+                if Play.paused: Rectangle {
+                    width: 52px;
+                    height: 52px;
+                    border-radius: 26px;
+                    background: vta.has-hover ? #000000c8 : #000000a0;
+                    Path {
+                        x: 19px;
+                        y: 15px;
+                        width: 18px;
+                        height: 22px;
+                        viewbox-width: 18;
+                        viewbox-height: 22;
+                        commands: "M0 0L18 11L0 22Z";
+                        fill: white;
+                        stroke-width: 0px;
+                    }
+                }
+            }
+            // the seek bar
+            sk := Rectangle {
+                y: 260px;
+                height: 16px;
+                property <float> f: max(0, min(1, Play.progress));
+                Rectangle {
+                    y: 6px;
+                    height: 4px;
+                    border-radius: 2px;
+                    background: T.text.with-alpha(ska.has-hover ? 0.20 : 0.14);
+                }
+                Rectangle {
+                    x: 0;
+                    y: 6px;
+                    width: parent.width * parent.f;
+                    height: 4px;
+                    border-radius: 2px;
+                    background: T.accent;
+                }
+                Rectangle {
+                    x: parent.width * parent.f - 1.5px;
+                    width: 3px;
+                    height: 16px;
+                    border-radius: 2px;
+                    background: T.text;
+                }
+                ska := TouchArea {
+                    mouse-cursor: pointer;
+                    clicked => { Play.seek(max(0, min(1, self.mouse-x / self.width)), false); }
+                    moved => {
+                        if (self.pressed) {
+                            Play.seek(max(0, min(1, self.mouse-x / self.width)), true);
+                        }
+                    }
+                }
+            }
+            HorizontalLayout {
+                y: 284px;
+                height: 32px;
+                spacing: 6px;
+                IconBtn {
+                    size: 32px;
+                    icon-size: 15px;
+                    icon: Play.paused ? Ic.play : Ic.pause;
+                    tip: Tr.t(Play.paused ? "Play" : "Pause");
+                    clicked => { Play.toggle-pause(); }
+                }
+                Text {
+                    text: Play.time-text + " / " + Play.dur-text;
+                    font-family: "Cascadia Mono";
+                    font-size: 12.5px;
+                    color: T.text;
+                    vertical-alignment: center;
+                }
+                Rectangle { horizontal-stretch: 1; }
+                IconBtn {
+                    size: 32px;
+                    icon-size: 15px;
+                    icon: Ic.fs;
+                    tip: Tr.t("Open in the player");
+                    clicked => { Ecm.pv-big(); }
+                }
+            }
+        }
+    }
+}

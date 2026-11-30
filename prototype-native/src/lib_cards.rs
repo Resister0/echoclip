@@ -1,4 +1,4 @@
-//! Chat D - card actions that are real now: drag cards onto sidebar folders, inline rename (click the name / F2),
+//! card actions that are real now: drag cards onto sidebar folders, inline rename (click the name / F2),
 //! the card menu's "Move to" (Echo's cardDrag / moveClips / rename_clip).
 //! 10 Nov 2026: the card's right-click menu is Echo's own (ui/library.slint CardMenu) + Echo's clip jobs: Convert to
 //! AV1 / Make smaller, asked first, run one at a time with one progress box (Echo's queueJobs / runJobs).
@@ -22,12 +22,12 @@ thread_local! {
     static JOBS: RefCell<Jobs> = RefCell::new(Jobs::default());
 }
 
-/// r2-threads (L4): the AV1 answer for this clip, if one was asked already (Copy skips its ffprobe then)
+/// the AV1 answer for this clip, if one was asked already (Copy skips its ffprobe then)
 pub fn av1_known(p: &std::path::Path) -> Option<bool> {
     AV1_OF.with(|m| m.borrow().get(p).copied())
 }
 
-/// r2-threads (L4): remember an AV1 answer (Copy's own ffprobe)
+/// remember an AV1 answer (Copy's own ffprobe)
 pub fn av1_note(p: &std::path::Path, is: bool) {
     AV1_OF.with(|m| m.borrow_mut().insert(p.to_path_buf(), is));
 }
@@ -77,7 +77,7 @@ pub(crate) fn lib_changed(a: &AppWindow) {
     });
 }
 
-/// gaps-library row 2: what a clip's card shows on its picture (Echo's drawJob): ("Waiting…" | "Making smaller 42%",
+/// what a clip's card shows on its picture (Echo's drawJob): ("Waiting…" | "Making smaller 42%",
 /// percent, waiting). None = no job for it. Read by library.rs card_for.
 pub fn job_of(path: &std::path::Path) -> Option<(String, f32, bool)> {
     JOBS.with(|j| {
@@ -218,7 +218,7 @@ fn next_job(a: &AppWindow) {
                 }
                 j.running.take()
             });
-            // 26 Nov 2026 (2.0.26, a player's 352 MB -> 96 MB AV1): the card kept showing 352.1 MB - the file is
+            // 26 Nov 2026 (2.0.26, a 352 MB -> 96 MB AV1 copy): the card kept showing 352.1 MB - the file is
             // replaced in place, so read its size / date again (like the player's Replace)
             if res.is_ok() {
                 if let (Some(p), Some(l)) = (p.as_ref(), crate::LIB.with(|l| l.borrow().clone())) {
@@ -292,7 +292,7 @@ fn shrink_one(a: &AppWindow, c: Rc<Clip>, what: &str) {
     });
 }
 
-/// gaps-library row 2: the old card action "smaller" / "smaller3" (lib_set::smaller) goes through the same confirm + queue
+/// the old card action "smaller" / "smaller3" (lib_set::smaller) goes through the same confirm + queue
 pub fn shrink_at(a: &AppWindow, idx: usize, factor: f64) {
     if let Some(l) = crate::LIB.with(|l| l.borrow().clone()) {
         if idx < l.len() {
@@ -383,7 +383,7 @@ pub fn move_ui(a: &AppWindow, lib: &Rc<LibModel>, ids: Vec<usize>, folder: Strin
     };
     let (w, lib) = (a.as_weak(), lib.clone());
     let was = crate::undo::before_move(&lib, &todo); // 2.0.2: Undo moves them back
-    // r2-threads (L13): the files move on a worker
+    // the files move on a worker
     let l2 = lib.clone();
     slint::Timer::single_shot(Duration::from_millis(wait), move || l2.move_clips_bg(&todo, &to.clone(), move |n, err| {
         let Some(a) = w.upgrade() else { return };
@@ -422,6 +422,11 @@ fn snap_hook(app: &AppWindow) {
             } else if let ("size", [w, h]) = (verb, &v[..]) {
                 // 13 Nov 2026: "size w h" = window size in physical px (ECHO_OFFSCREEN test copies)
                 win.set_size(slint::PhysicalSize::new(*w as u32, *h as u32));
+            } else if let ("glide", [x, y, dy]) = (verb, &v[..]) {
+                // 30 Nov 2026: a wheel turn through Echo's own glide (what a real mouse wheel does)
+                win.dispatch_event(slint::platform::WindowEvent::PointerMoved { position: slint::LogicalPosition::new(*x, *y) });
+                crate::glide_push(*x, *y, *dy);
+                win.request_redraw();
             } else if let ("wheel", [x, y, dy]) = (verb, &v[..]) {
                 let position = slint::LogicalPosition::new(*x, *y);
                 win.dispatch_event(slint::platform::WindowEvent::PointerMoved { position });
@@ -587,7 +592,7 @@ pub fn wire(app: &AppWindow, lib: Rc<LibModel>, sync: Rc<dyn Fn(bool)>) {
                     a.global::<Play>().invoke_close();
                 }
                 let w = a.as_weak();
-                // r2-threads (L13): the file rename (it waits up to ~4 s on a locked file) runs on a worker
+                // the file rename (it waits up to ~4 s on a locked file) runs on a worker
                 let l2 = lib.clone();
                 slint::Timer::single_shot(Duration::from_millis(if reopen { 250 } else { 0 }), move || l2.rename_clip_bg(idx, &v, move |res| {
                     let Some(a) = w.upgrade() else { return };

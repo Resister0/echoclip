@@ -1,5 +1,5 @@
-//! Chat B: the system's folder picker (Windows' modern IFileOpenDialog with FOS_PICKFOLDERS, loaded from ole32.dll
-//! at run time - no new Cargo features; Linux: kdialog, else zenity, like Echo's picker). Files go through Chat C's
+//! the system's folder picker (Windows' modern IFileOpenDialog with FOS_PICKFOLDERS, loaded from ole32.dll
+//! at run time - no new Cargo features; Linux: kdialog, else zenity, like Echo's picker). Files go through
 //! pl_media::pick_file. Blocking: call from a worker thread (`pick_folder_ui` does that and answers on the UI thread).
 //! Test hook: ECHO_PICK_DIR=<folder> returns that folder without a dialog (the cloud has none).
 use std::path::PathBuf;

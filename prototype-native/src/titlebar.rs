@@ -1,4 +1,4 @@
-//! Chat A: Echo's own title bar (pick "B": title bar + header in one 52 px row). No Windows frame:
+//! Echo's own title bar (title bar + header in one 52 px row). No Windows frame:
 //! empty bar space drags the window (native move = Windows snap / Aero shake still work), double-click maximizes,
 //! own minimize / maximize / close (close = rec_core's close-to-tray rule), 5 px invisible edges resize.
 //! ECHO_NATIVE_FRAME=1 brings the normal frame back (fallback if something misbehaves on a PC).

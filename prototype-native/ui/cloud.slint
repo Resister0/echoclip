@@ -1,21 +1,29 @@
-// Chat B (item 11): Echo's cloud menu (Copy share link + "Expires" chips, Upload / Free up space / Download /
+// Echo's cloud menu (Copy share link + "Expires" chips, Upload / Free up space / Download /
 // Delete from the cloud / Stop sharing) and the Echo Cloud space manager (#ecm). Rust: src/cloud.rs.
-import { T, Btn, Ic, Icon, IconBtn, MenuRow } from "theme.slint";
+import { T, Btn, Ic, Icon, IconBtn, MenuRow, SlantTicks, HoverC } from "theme.slint";
+import { Tr } from "i18n.slint"; // app languages (src/i18n.rs)
 
 export struct CmItem {
     label: string,
     value: string,
     kind: string,   // "main" (bold) / "warn" (red) / ""
+    right: string,  // on the right of the row ("571.7 MB" next to Free up space)
 }
 
 export global Cm {
     in-out property <bool> open;
     in property <string> title;
+    // the clip on top of the menu: its picture and where it stands ("Backed up · shared, 3 views")
+    in property <image> thumb;
+    in property <bool> has-thumb;
+    in property <string> status;
+    in property <bool> status-link;  // a link icon in front of the status (the Share menu) instead of a cloud
     in property <[CmItem]> items;
     in property <bool> chips;      // the "Expires" row under Copy share link
-    in property <int> def-days;    // the default lifetime (Settings > Cloud), highlighted
+    in-out property <int> def-days; // the lifetime highlighted: the link's own, else the default (Settings > Cloud)
+    in property <bool> has-link;    // the clip has a share link (a lifetime pick changes it; without one it only chooses)
     callback pick(string);
-    // r2-layout (L18): where the menu opened without a button click goes - under the hovered card's cloud button
+    // where the menu opened without a button click goes - under the hovered card's cloud button
     // (Echo's cloudMenu(anchor): left edge, 4 px below). ax < 0 = centred.
     in-out property <length> ax: -1px;
     in-out property <length> ay;
@@ -32,7 +40,25 @@ export struct EcmRow {
     on: bool,
     thumb: image,   // Echo's .tt picture (local .thumbs/<name>.jpg, or fetched for cloud-only clips) - set later
     has-thumb: bool,
-    st: string,     // gaps-cloud (row 27): Echo's ecmState - "pc" / "only" / "cp" (share copy) - the row's pill
+    st: string,     // Echo's ecmState - "pc" / "only" / "cp" (share copy); This PC: "both" / "pconly"
+    idx: int,       // This PC: the library clip id (-1 = a cloud file)
+    size-text: string, // "58.8 MB" (the right column)
+}
+
+// 29 Nov 2026: ONE Storage window - every place at the top with its meter
+export struct EcmPlace {
+    key: string,    // "pc" / "ec" / a cloud's name (view only)
+    name: string,   // "This PC" / "Echo Cloud" / "Google Drive"
+    used: string,   // "23.97 GB · 165 GB free" / "1.56 GB of 250 GB"
+    frac: float,
+    view-only: bool,
+}
+
+// a tab over the list: "All 14", "Only in the cloud 6" (n < 0 = no count)
+export struct EcmTab {
+    key: string,
+    label: string,
+    n: int,
 }
 
 // cleanup (10 Nov 2026): a "Free up space" chip in the space manager - a category and what it frees
@@ -45,6 +71,35 @@ export struct EcmCat {
 
 export global Ecm {
     in-out property <bool> open;
+    // the Storage window (29 Nov 2026): the place picked, every place, the tabs + tips of that place, the buttons
+    in-out property <string> place: "ec";
+    in property <[EcmPlace]> places;
+    in property <[EcmTab]> tabs;
+    in property <[EcmCat]> tips;        // label = the whole sentence; a click = cat(key)
+    in property <string> view-text;     // a view-only place: what Echo knows about it
+    in property <string> site-name;     // "Google Drive" (its "Manage on …" link; "" = none)
+    in property <string> sel-text;      // "3 selected"
+    in property <string> free-text;     // "165 GB free on this PC"
+    in property <string> a-text;        // "Download 1" / "Remove 3 from this PC" ("" = no button)
+    in property <string> a-size;
+    in property <bool> a-on;
+    in property <string> d-text;        // "Delete 3"
+    in property <string> d-size;
+    in property <bool> d-on;
+    callback pick-place(string);
+    callback open-site();
+    // 29 Nov 2026: a click on a row opens it in a small player under the row
+    //. The player itself is drawn by app.slint (store_pv.slint) over the slot this window leaves for it:
+    // pv-x / pv-y = the slot, lst-y / lst-h = the list's visible part (the player is cut to it while scrolling)
+    in-out property <int> pv-row: -1;
+    in-out property <length> pv-x;
+    in-out property <length> pv-y;
+    in-out property <length> lst-y;
+    in-out property <length> lst-h;
+    callback play-row(int);
+    callback pv-close();
+    callback pv-big();      // ⛶ / "Open in the player": the big player takes over, the window closes
+    callback pv-toggle();   // Space
     in property <[EcmCat]> cats;
     callback cat(string);           // a chip: show that category, tick only its safe files
     in property <string> sub;
@@ -55,7 +110,7 @@ export global Ecm {
     in-out property <string> show: "all";
     in-out property <string> sort: "new";
     in-out property <bool> dl-first: true;
-    // gaps-cloud (row 27): a download / delete is running (buttons off), the empty-list text, every row ticked,
+    // a download / delete is running (buttons off), the empty-list text, every row ticked,
     // the "Download cloud-only clips…" box shown
     in property <bool> busy;
     in property <string> empty;
@@ -66,12 +121,12 @@ export global Ecm {
     callback refill();
     callback download();
     callback delete();
-    // PORT_LEFTOVERS L17: closed (keys go back to the page behind); Rust bumps refocus after a dialog above it
+    //closed (keys go back to the page behind); Rust bumps refocus after a dialog above it
     callback closed();
     in-out property <int> refocus;
 }
 
-// PORT_LEFTOVERS L42: Echo's #megarow in Settings > Cloud - the login fields of the cloud being added, inline
+//Echo's #megarow in Settings > Cloud - the login fields of the cloud being added, inline
 // (it was one dialog per field). Rust: cloud.rs open_form / Login callbacks; settings.slint draws the row.
 export struct LoginField {
     key: string,    // user / pass / code / url / host / port / path / bucket / pick
@@ -89,19 +144,45 @@ export global Login {
     callback pick();
 }
 
+// a row under the line: an icon, the words, and maybe a size on the right
 component Row inherits Rectangle {
     in property <CmItem> it;
     callback clicked;
     height: 34px;
-    border-radius: 7px;
-    background: ta.has-hover ? T.panel2 : transparent;
-    Text {
-        x: 12px;
-        text: root.it.label;
-        font-size: 13.5px;
-        font-weight: root.it.kind == "main" ? 600 + T.fw : 400 + T.fw;
-        color: root.it.kind == "warn" ? T.bad : T.text;
-        vertical-alignment: center;
+    border-radius: 8px;
+    property <color> ink: root.it.kind == "warn" ? T.bad : T.text;
+    HoverC { on: ta.has-hover; border-radius: parent.border-radius; }
+    HorizontalLayout {
+        padding-left: 10px;
+        padding-right: 10px;
+        spacing: 9px;
+        Icon {
+            y: (parent.height - 15px) / 2;
+            width: 15px;
+            height: 15px;
+            commands: root.it.value == "free" ? Ic.tidy
+                : root.it.value == "unshare" ? Ic.x
+                : root.it.value == "delete" ? Ic.del
+                : root.it.value == "upload" ? "M12 20V9 M7 14l5-5 5 5 M5 4h14"
+                : root.it.value == "download" ? "M12 4v11 M7 10l5 5 5-5 M5 20h14"
+                : Ic.cloud;
+            stroke: root.it.kind == "warn" ? T.bad : T.muted;
+        }
+        Text {
+            text: Tr.t(root.it.label);
+            font-size: 13.5px;
+            font-weight: root.it.kind == "main" ? 600 + T.fw : 400 + T.fw;
+            color: root.ink;
+            vertical-alignment: center;
+            horizontal-stretch: 1;
+            overflow: elide;
+        }
+        if root.it.right != "": Text {
+            text: root.it.right;
+            font-size: 12.5px;
+            color: T.dim;
+            vertical-alignment: center;
+        }
     }
     ta := TouchArea {
         mouse-cursor: pointer;
@@ -109,20 +190,24 @@ component Row inherits Rectangle {
     }
 }
 
-component Chip inherits Rectangle {
+// one part of the "Expires" switch
+component Seg inherits Rectangle {
     in property <string> text;
     in property <bool> on;
     callback clicked;
-    height: 26px;
-    width: t.preferred-width + 20px;
-    border-radius: 13px;
-    background: on ? T.accent.with-alpha(0.22) : ta.has-hover ? T.panel2 : transparent;
-    border-width: 1px;
-    border-color: on ? T.accent : T.line;
+    height: 24px;
+    min-width: t.preferred-width + 12px;
+    horizontal-stretch: 1;
+    border-radius: 6px;
+    background: root.on ? T.panel : ta.has-hover ? T.text.with-alpha(0.05) : transparent;
+    drop-shadow-blur: root.on ? 3px : 0px;
+    drop-shadow-offset-y: root.on ? 1px : 0px;
+    drop-shadow-color: #00000044;
     t := Text {
         text: root.text;
-        font-size: 12.5px;
-        color: root.on ? T.text : T.muted;
+        font-size: 12px;
+        font-weight: (root.on ? 600 : 400) + T.fw;
+        color: root.on || ta.has-hover ? T.text : T.muted;
         horizontal-alignment: center;
         vertical-alignment: center;
     }
@@ -134,11 +219,12 @@ component Chip inherits Rectangle {
 
 // The menu itself. 9 Nov 2026: a small drop-down under the cloud / Share button like the Copy menu (each
 // button has its own PopupWindow with this inside - a click outside only closes it, Slint doesn't pass it on).
+// The clip on top (picture, name, where it stands), the link as a real button, the expiry as one switch, then the
+// rest under a line. The Share menu is the same without the rows under the line.
 // done() = the button's popup closes before the pick runs.
 export component CloudMenuBody inherits Rectangle {
     callback done();
-    // wide enough for the "Expires" chips (they ran out of the old 300 px box)
-    width: max(280px, chips.preferred-width + 12px);
+    width: 310px;
     height: col.preferred-height;
     background: T.panel;
     border-radius: 12px;
@@ -150,45 +236,134 @@ export component CloudMenuBody inherits Rectangle {
     TouchArea { }
     col := VerticalLayout {
         padding: 6px;
-        spacing: 2px;
-        Text {
-            text: Cm.title;
-            font-size: 11.5px;
-            color: T.dim;
-            overflow: elide;
-            height: 26px;
-            vertical-alignment: center;
-            x: 12px;
-            width: parent.width - 24px;
+        spacing: 0px;
+        // the clip
+        HorizontalLayout {
+            padding-left: 6px;
+            padding-right: 6px;
+            padding-top: 6px;
+            padding-bottom: 10px;
+            spacing: 10px;
+            Rectangle {
+                width: 64px;
+                height: 36px;
+                border-radius: 7px;
+                background: #0a0a0c;
+                clip: true;
+                if Cm.has-thumb: Image {
+                    width: 100%;
+                    height: 100%;
+                    source: Cm.thumb;
+                    image-fit: cover;
+                }
+                Rectangle {
+                    border-radius: 7px;
+                    border-width: 1px;
+                    border-color: T.line;
+                }
+            }
+            VerticalLayout {
+                alignment: center;
+                spacing: 2px;
+                Text {
+                    text: Tr.t(Cm.title);
+                    font-size: 13.5px;
+                    font-weight: 600 + T.fw;
+                    color: T.text;
+                    overflow: elide;
+                }
+                if Cm.status != "": HorizontalLayout {
+                    spacing: 5px;
+                    Icon {
+                        y: (parent.height - 12px) / 2;
+                        width: 12px;
+                        height: 12px;
+                        commands: Cm.status-link ? Ic.link : Ic.cloud;
+                        stroke: T.dim;
+                    }
+                    Text {
+                        text: Tr.t(Cm.status);
+                        font-size: 11.5px;
+                        color: T.dim;
+                        overflow: elide;
+                        horizontal-stretch: 1;
+                    }
+                }
+            }
         }
-        for it[i] in Cm.items: Row {
+        // Copy share link (or "Set up the cloud first…"): the theme's gradient, a little softer until you point at it
+        for it[i] in Cm.items: Rectangle {
             visible: i == 0;
-            height: i == 0 ? 34px : 0px;
-            it: it;
-            clicked => { root.done(); Cm.pick(it.value); }
+            height: i == 0 ? 36px : 0px;
+            HorizontalLayout {
+                padding-left: 4px;
+                padding-right: 4px;
+                Rectangle {
+                    border-radius: 9px;
+                    background: lta.has-hover ? T.grad
+                        : @linear-gradient(135deg, T.g0.mix(T.panel, 0.8) 0%, T.g1.mix(T.panel, 0.8) 55%, T.g2.mix(T.panel, 0.8) 100%);
+                    drop-shadow-blur: 12px;
+                    drop-shadow-offset-y: 4px;
+                    drop-shadow-color: T.accent.with-alpha(0.18);
+                    HorizontalLayout {
+                        alignment: center;
+                        spacing: 8px;
+                        Icon {
+                            y: (parent.height - 15px) / 2;
+                            width: 15px;
+                            height: 15px;
+                            commands: Ic.link;
+                            stroke: T.on-accent;
+                        }
+                        Text {
+                            text: Tr.t(it.label);
+                            font-size: 13.5px;
+                            font-weight: 600 + T.fw;
+                            color: T.on-accent;
+                            vertical-alignment: center;
+                        }
+                    }
+                    lta := TouchArea {
+                        mouse-cursor: pointer;
+                        clicked => { root.done(); Cm.pick(it.value); }
+                    }
+                }
+            }
         }
         chips := HorizontalLayout {
             visible: Cm.chips;
-            height: Cm.chips ? 32px : 0px;
-            padding-left: 12px;
-            padding-right: 12px;
-            padding-bottom: 6px;
-            spacing: 6px;
+            height: Cm.chips ? 38px : 0px;
+            padding-left: 8px;
+            padding-right: 4px;
+            padding-top: 8px;
+            spacing: 8px;
             Text {
-                text: "Expires";
-                font-size: 12px;
+                text: Tr.t("Expires");
+                font-size: 11.5px;
                 color: T.dim;
                 vertical-alignment: center;
             }
-            Chip { text: "Never"; on: Cm.def-days == 0; clicked => { root.done(); Cm.pick("link:0"); } }
-            Chip { text: "1 day"; on: Cm.def-days == 1; clicked => { root.done(); Cm.pick("link:1"); } }
-            Chip { text: "7 days"; on: Cm.def-days == 7; clicked => { root.done(); Cm.pick("link:7"); } }
-            Chip { text: "30 days"; on: Cm.def-days == 30; clicked => { root.done(); Cm.pick("link:30"); } }
+            Rectangle {
+                horizontal-stretch: 1;
+                border-radius: 9px;
+                background: T.text.with-alpha(0.05);
+                HorizontalLayout {
+                    padding: 3px;
+                    spacing: 2px;
+                    Seg { text: Tr.t("Never"); on: Cm.def-days == 0; clicked => { if (Cm.has-link) { root.done(); Cm.pick("link:0"); } else { Cm.def-days = 0; } } }
+                    Seg { text: Tr.t("1 day"); on: Cm.def-days == 1; clicked => { if (Cm.has-link) { root.done(); Cm.pick("link:1"); } else { Cm.def-days = 1; } } }
+                    Seg { text: Tr.t("7 days"); on: Cm.def-days == 7; clicked => { if (Cm.has-link) { root.done(); Cm.pick("link:7"); } else { Cm.def-days = 7; } } }
+                    Seg { text: Tr.t("30 days"); on: Cm.def-days == 30; clicked => { if (Cm.has-link) { root.done(); Cm.pick("link:30"); } else { Cm.def-days = 30; } } }
+                }
+            }
         }
-        Rectangle {
-            visible: Cm.items.length > 1;
-            height: Cm.items.length > 1 ? 1px : 0px;
-            background: T.line;
+        if Cm.items.length > 1: VerticalLayout {
+            padding-top: 8px;
+            padding-bottom: 4px;
+            Rectangle {
+                height: 1px;
+                background: T.line;
+            }
         }
         for it[i] in Cm.items: Row {
             visible: i > 0;
@@ -203,7 +378,7 @@ export component CloudMenuBody inherits Rectangle {
 // layer takes clicks outside so they only close the menu.
 export component CloudMenuLayer inherits Rectangle {
     visible: Cm.open;
-    // r2-layout (L18): the keys go to the menu while it's open (Esc closes it; Del / E / F no longer reach the clip
+    // the keys go to the menu while it's open (Esc closes it; Del / E / F no longer reach the clip
     // behind); afterwards back to the page
     callback closed();
     changed visible => {
@@ -250,74 +425,47 @@ component Check inherits Rectangle {
     }
 }
 
-// a <select>: the picked option + an arrow; a click opens the list (SpaceLayer draws it - PORT_LEFTOVERS L17, it
-// used to step to the next value)
-component Sel inherits Rectangle {
-    in property <string> label;
-    in property <bool> open;
-    callback clicked();
-    height: 30px;
-    width: 170px;
-    border-radius: 8px;
-    background: T.panel2;
-    border-width: 1px;
-    border-color: ta.has-hover || root.open ? T.hover : T.line;
-    Text {
-        x: 10px;
-        // (the arrow is drawn: the font has no "▾" - it showed as an empty box)
-        text: root.label;
-        font-size: 12.5px;
-        color: T.text;
-        vertical-alignment: center;
-    }
-    Icon {
-        x: parent.width - 24px;
-        y: (parent.height - 14px) / 2;
-        width: 14px;
-        height: 14px;
-        commands: Ic.down;
-        stroke: T.muted;
-    }
-    ta := TouchArea {
-        mouse-cursor: pointer;
-        clicked => { root.clicked(); }
-    }
-}
-
-// cleanup: one "Free up space" chip - the category, what it frees; lit while the list shows it (click again = all)
-component CatChip inherits Rectangle {
-    in property <EcmCat> c;
-    property <bool> on: Ecm.show == c.key;
+// the Storage window's footer buttons: "Download 1 · 56 MB" / red "Delete 3 · 661 MB" (says what it will do)
+component FootBtn inherits Rectangle {
+    in property <string> text;
+    in property <string> size;
+    in property <bool> danger;
+    in property <bool> on: true;
     callback clicked;
-    horizontal-stretch: 1;
-    height: 30px;
-    border-radius: 8px;
-    background: on ? T.accent.with-alpha(0.18) : ta.has-hover ? T.panel2 : transparent;
+    width: fl.preferred-width;
+    height: 34px;
+    border-radius: 9px;
     border-width: 1px;
-    border-color: on ? T.accent : T.line;
-    HorizontalLayout {
-        padding-left: 12px;
-        padding-right: 12px;
-        spacing: 8px;
+    property <color> fg: root.danger ? T.bad : T.text;
+    border-color: root.danger ? T.bad.with-alpha(0.45) : T.line;
+    background: root.danger ? T.bad.with-alpha(ta.has-hover && root.on ? 0.16 : 0.08) : ta.has-hover && root.on ? T.hover.with-alpha(0.6) : T.panel2;
+    opacity: root.on ? 1 : 0.45;
+    fl := HorizontalLayout {
+        padding-left: 14px;
+        padding-right: 14px;
+        spacing: 6px;
         Text {
-            text: root.c.label;
-            font-size: 12.5px;
+            text: root.text;
+            font-size: 13px;
             font-weight: 600 + T.fw;
-            color: root.c.n > 0 ? T.text : T.muted;
+            color: root.fg;
             vertical-alignment: center;
-            overflow: elide;
         }
-        Rectangle { horizontal-stretch: 1; }
-        Text {
-            text: root.c.info;
+        if root.size != "": Text {
+            text: "· " + root.size;
+            font-family: "Cascadia Mono";
             font-size: 12px;
-            color: T.muted;
+            color: root.fg.with-alpha(0.85);
             vertical-alignment: center;
         }
     }
     ta := TouchArea {
-        mouse-cursor: pointer;
-        clicked => { root.clicked(); }
+        mouse-cursor: root.on ? pointer : default;
+        clicked => {
+            if (root.on) {
+                root.clicked();
+            }
+        }
     }
 }
 
@@ -325,14 +473,13 @@ export component SpaceLayer inherits Rectangle {
     visible: Ecm.open;
     // Echo's #ecm: background #000a, 28 px around the panel
     background: #000000aa;
-    // the open Show / Sort list: "" closed, "show" / "sort"; where (layer coordinates) and how wide its select is
+    // the open Sort list: "" closed, "sort"; where (layer coordinates) and how wide its select is
     property <string> dd;
     property <length> dd-x;
     property <length> dd-y;
     property <length> dd-w;
-    // cleanup: + the chips' categories ("pc" is "Also on this PC")
-    property <[string]> show-keys: ["all", "pc", "only", "cp", "exp", "old", "pair"];
-    property <[string]> show-labels: ["Everything", "Also on this PC", "Only in the cloud", "Share copies", "Share link expired", "Not watched in 90+ days", "Original + edit"];
+    // the picked place is view only (Google Drive, ...): no list, no buttons
+    property <bool> view-only: Ecm.place != "pc" && Ecm.place != "ec";
     property <[string]> sort-keys: ["new", "old", "big"];
     property <[string]> sort-labels: ["Newest first", "Oldest first", "Biggest first"];
     // keys go to the manager when it opens and after a dialog above it closes (Esc closes it, like Echo)
@@ -358,17 +505,24 @@ export component SpaceLayer inherits Rectangle {
         v == keys[1] ? labels[1] : v == keys[2] ? labels[2] : v == keys[3] ? labels[3] : keys.length > 4 && v == keys[4] ? labels[4]
             : keys.length > 5 && v == keys[5] ? labels[5] : keys.length > 6 && v == keys[6] ? labels[6] : labels[0]
     }
+    // the wheel never reaches the page behind (29 Nov 2026: a list that fits without scrolling let it through)
     TouchArea {
         clicked => { root.close(); }
+        scroll-event(e) => { accept }
     }
     fs := FocusScope {
         key-pressed(e) => {
             if (e.text == Key.Escape) {
                 if (root.dd != "") {
                     root.dd = "";
+                } else if (Ecm.pv-row >= 0) {
+                    Ecm.pv-close();
                 } else {
                     root.close();
                 }
+            }
+            if (e.text == " " && Ecm.pv-row >= 0) {
+                Ecm.pv-toggle();
             }
             accept
         }
@@ -376,130 +530,275 @@ export component SpaceLayer inherits Rectangle {
     Rectangle {
         x: (root.width - self.width) / 2;
         y: (root.height - self.height) / 2;
-        // Echo: up to 860 px wide, as tall as its content (at most the window minus the 28 px around it)
-        width: min(860px, root.width - 56px);
-        height: min(root.height - 56px, body.preferred-height);
+        // 29 Nov 2026: up to 1180 px wide, as tall as its content (at most the window
+        // minus 40 px around it)
+        width: min(1180px, root.width - 80px);
+        height: min(root.height - 80px, body.preferred-height);
         background: T.panel;
         border-radius: 14px;
         border-width: 1px;
         border-color: T.line;
         clip: true;
-        TouchArea { }
+        TouchArea {
+            scroll-event(e) => { accept }
+        }
         body := VerticalLayout {
-            padding: 20px;
-            spacing: 10px;
+            spacing: 0;
+            // title + x
             HorizontalLayout {
-                spacing: 10px;
-                VerticalLayout {
-                    spacing: 6px;
-                    Text {
-                        text: "Echo Cloud space";
-                        font-size: 18px;
-                        font-weight: 700 + T.fw;
-                        color: T.text;
-                    }
-                    Text {
-                        text: Ecm.sub;
-                        font-size: 12.5px;
-                        color: T.muted;
-                        wrap: word-wrap;
-                    }
-                    Rectangle {
-                        height: 6px;
-                        border-radius: 3px;
-                        background: T.panel2;
-                        Rectangle {
-                            x: 0;
-                            width: parent.width * Ecm.used;
-                            border-radius: 3px;
-                            background: Ecm.used > 0.9 ? T.bad : T.accent;
-                        }
-                    }
+                padding-left: 24px;
+                padding-right: 16px;
+                padding-top: 18px;
+                padding-bottom: 14px;
+                Text {
+                    text: Tr.t("Storage");
+                    font-size: 17px;
+                    font-weight: 700 + T.fw;
+                    color: T.text;
+                    vertical-alignment: center;
+                    horizontal-stretch: 1;
                 }
                 // drawn x (the font has no "✕" - it showed as an empty box)
                 IconBtn {
                     icon: Ic.x;
-                    tip: "Close";
+                    tip: Tr.t("Close");
                     clicked => { root.close(); }
                 }
             }
-            // cleanup: "Free up space" - a chip per category with what it frees (2 x 2, they don't fit in one row)
-            if Ecm.cats.length >= 4: VerticalLayout {
-                spacing: 6px;
-                Text {
-                    text: "FREE UP SPACE";
-                    font-size: 11px;
-                    font-weight: 700 + T.fw;
-                    letter-spacing: 1px;
-                    color: T.dim;
-                }
-                HorizontalLayout {
-                    spacing: 6px;
-                    CatChip { c: Ecm.cats[0]; clicked => { root.dd = ""; Ecm.cat(Ecm.cats[0].key); } }
-                    CatChip { c: Ecm.cats[1]; clicked => { root.dd = ""; Ecm.cat(Ecm.cats[1].key); } }
-                }
-                HorizontalLayout {
-                    spacing: 6px;
-                    CatChip { c: Ecm.cats[2]; clicked => { root.dd = ""; Ecm.cat(Ecm.cats[2].key); } }
-                    CatChip { c: Ecm.cats[3]; clicked => { root.dd = ""; Ecm.cat(Ecm.cats[3].key); } }
-                }
-            }
+            // every place with its meter (the status card's slanted ticks); the picked one is lit and underlined
+            Rectangle { height: 1px; background: T.line; }
             HorizontalLayout {
-                spacing: 10px;
-                selall := Rectangle {
-                    width: 150px;
-                    height: 30px;
-                    HorizontalLayout {
-                        spacing: 8px;
-                        Check { y: 6px; on: Ecm.all-on; }
-                        Text {
-                            text: "Select all shown";
-                            font-size: 12.5px;
-                            color: T.muted;
-                            vertical-alignment: center;
-                        }
-                    }
-                    TouchArea {
+                for pl[i] in Ecm.places: Rectangle {
+                    property <bool> on: Ecm.place == pl.key;
+                    background: on ? T.text.with-alpha(0.035) : pta.has-hover ? T.text.with-alpha(0.02) : transparent;
+                    pta := TouchArea {
                         mouse-cursor: pointer;
                         clicked => {
-                            Ecm.all(!Ecm.all-on);
+                            root.dd = "";
+                            Ecm.pick-place(pl.key);
+                        }
+                    }
+                    if i > 0: Rectangle { x: 0; width: 1px; background: T.line; }
+                    if on: Rectangle { y: parent.height - 2px; height: 2px; background: T.accent; }
+                    VerticalLayout {
+                        padding-left: 24px;
+                        padding-right: 22px;
+                        padding-top: 16px;
+                        padding-bottom: 16px;
+                        spacing: 9px;
+                        HorizontalLayout {
+                            spacing: 7px;
+                            Icon {
+                                y: (parent.height - self.height) / 2;
+                                width: 14px;
+                                height: 14px;
+                                stroke: T.muted;
+                                commands: pl.key == "pc" ? "M3 5h18v11H3z M8 20h8 M12 16v4" : Ic.cloud;
+                            }
+                            Text {
+                                text: Tr.t(pl.name);
+                                font-size: 13.5px;
+                                font-weight: 600 + T.fw;
+                                color: T.text;
+                                horizontal-stretch: 1;
+                                overflow: elide;
+                            }
+                            if pl.view-only: Text {
+                                text: Tr.t("view only");
+                                font-size: 11.5px;
+                                color: T.dim;
+                                vertical-alignment: center;
+                            }
+                        }
+                        SlantTicks { frac: pl.frac; lit: pl.frac >= 0.9 ? #ffb84d : T.accent; }
+                        Text {
+                            text: Tr.t(pl.used);
+                            font-size: 12px;
+                            color: T.muted;
+                            overflow: elide;
+                        }
+                    }
+                }
+            }
+            Rectangle { height: 1px; background: T.line; }
+            // ---------- a view-only place (Google Drive, ...): what Echo knows, and where to manage it ----------
+            // 29 Nov 2026: one line over its clip list (the list below is the same as This PC's, without ticks)
+            if root.view-only: HorizontalLayout {
+                padding-left: 24px;
+                padding-right: 24px;
+                padding-top: 14px;
+                padding-bottom: 4px;
+                spacing: 16px;
+                Text {
+                    text: Tr.t(Ecm.view-text);
+                    font-size: 13px;
+                    color: T.muted;
+                    vertical-alignment: center;
+                    horizontal-stretch: 1;
+                    overflow: elide;
+                }
+                if Ecm.site-name != "": HorizontalLayout {
+                    alignment: start;
+                    spacing: 6px;
+                    Text {
+                        text: Tr.t("Manage on " + Ecm.site-name);
+                        font-size: 13px;
+                        font-weight: 600 + T.fw;
+                        color: sta.has-hover ? T.accent-text : T.text;
+                        sta := TouchArea {
+                            mouse-cursor: pointer;
+                            clicked => { Ecm.open-site(); }
+                        }
+                    }
+                    Icon {
+                        y: (parent.height - self.height) / 2;
+                        width: 12px;
+                        height: 12px;
+                        stroke: T.muted;
+                        commands: "M7 17L17 7M8 7h9v9";
+                    }
+                }
+            }
+            // ---------- the tabs of the place, Select all, sort ----------
+            HorizontalLayout {
+                padding-left: 14px;
+                padding-right: 24px;
+                spacing: 4px;
+                height: 46px;
+                for tb in Ecm.tabs: Rectangle {
+                    property <bool> on: Ecm.show == tb.key;
+                    width: tbl.preferred-width + 20px;
+                    tta := TouchArea {
+                        mouse-cursor: pointer;
+                        clicked => {
+                            root.dd = "";
+                            Ecm.show = tb.key;
+                            Ecm.refill();
+                        }
+                    }
+                    if on: Rectangle { y: parent.height - 2px; height: 2px; background: T.accent; }
+                    tbl := HorizontalLayout {
+                        x: 10px;
+                        spacing: 6px;
+                        Text {
+                            text: Tr.t(tb.label);
+                            font-size: 13px;
+                            color: on || tta.has-hover ? T.text : T.muted;
+                            vertical-alignment: center;
+                        }
+                        if tb.n >= 0: Text {
+                            text: tb.n;
+                            font-size: 11.5px;
+                            color: T.dim;
+                            vertical-alignment: center;
                         }
                     }
                 }
                 Rectangle { horizontal-stretch: 1; }
-                shw := Sel {
-                    width: 196px; // cleanup: room for "Not watched in 90+ days"
-                    label: root.label-of(root.show-keys, root.show-labels, Ecm.show);
-                    open: root.dd == "show";
-                    clicked => {
-                        root.dd = root.dd == "show" ? "" : "show";
-                        root.dd-x = shw.absolute-position.x - root.absolute-position.x;
-                        root.dd-y = shw.absolute-position.y - root.absolute-position.y + shw.height + 4px;
-                        root.dd-w = shw.width;
+                if !root.view-only: Text {
+                    text: Tr.t(Ecm.all-on ? "Select none" : "Select all");
+                    font-size: 12.5px;
+                    color: saa.has-hover ? T.text : T.muted;
+                    vertical-alignment: center;
+                    saa := TouchArea {
+                        mouse-cursor: pointer;
+                        clicked => { Ecm.all(!Ecm.all-on); }
                     }
                 }
-                srt := Sel {
-                    label: root.label-of(root.sort-keys, root.sort-labels, Ecm.sort);
-                    open: root.dd == "sort";
-                    clicked => {
-                        root.dd = root.dd == "sort" ? "" : "sort";
-                        root.dd-x = srt.absolute-position.x - root.absolute-position.x;
-                        root.dd-y = srt.absolute-position.y - root.absolute-position.y + srt.height + 4px;
-                        root.dd-w = srt.width;
+                if !root.view-only: Rectangle { width: 14px; }
+                srt := Rectangle {
+                    width: srl.preferred-width;
+                    srl := HorizontalLayout {
+                        spacing: 6px;
+                        Text {
+                            text: Tr.t(root.label-of(root.sort-keys, root.sort-labels, Ecm.sort));
+                            font-size: 12.5px;
+                            color: sra.has-hover || root.dd == "sort" ? T.text : T.muted;
+                            vertical-alignment: center;
+                        }
+                        Icon {
+                            y: (parent.height - self.height) / 2;
+                            width: 12px;
+                            height: 12px;
+                            stroke-width: 2.2px;
+                            commands: Ic.down;
+                            stroke: T.muted;
+                        }
+                    }
+                    sra := TouchArea {
+                        mouse-cursor: pointer;
+                        clicked => {
+                            root.dd = root.dd == "sort" ? "" : "sort";
+                            root.dd-x = srt.absolute-position.x - root.absolute-position.x - 120px;
+                            root.dd-y = srt.absolute-position.y - root.absolute-position.y + srt.height;
+                            root.dd-w = 170px;
+                        }
                     }
                 }
             }
-            Rectangle {
+            Rectangle { height: 1px; background: T.line; }
+            // tips: only the ones that find something ("7 clips are also on this PC - ... · Select them"). 29 Nov 2026
+            //: one soft block, an icon per tip, hairlines between, a real button
+            if !root.view-only && Ecm.tips.length > 0: VerticalLayout {
+                padding-left: 24px;
+                padding-right: 24px;
+                padding-top: 14px;
+                padding-bottom: 4px;
+                Rectangle {
+                    border-radius: 10px;
+                    background: T.text.with-alpha(0.03);
+                    border-width: 1px;
+                    border-color: T.line;
+                    VerticalLayout {
+                        padding-left: 14px;
+                        padding-right: 8px;
+                        for tp[ti] in Ecm.tips: VerticalLayout {
+                            if ti > 0: Rectangle { height: 1px; background: T.line; }
+                            HorizontalLayout {
+                                height: 44px;
+                                spacing: 12px;
+                                Icon {
+                                    y: (parent.height - self.height) / 2;
+                                    width: 16px;
+                                    height: 16px;
+                                    stroke: T.accent-text;
+                                    commands: tp.key == "twice" ? Ic.copy : tp.key == "short" ? "M12 3a9 9 0 1 0 0 18a9 9 0 1 0 0-18z M12 7v5l3 2" : Ic.cloud;
+                                }
+                                Text {
+                                    text: Tr.t(tp.label);
+                                    font-size: 13px;
+                                    color: T.text;
+                                    vertical-alignment: center;
+                                    horizontal-stretch: 1;
+                                    overflow: elide;
+                                }
+                                Btn {
+                                    y: (parent.height - self.height) / 2;
+                                    small: true;
+                                    text-size: 12.5px;
+                                    text: Tr.t(Ecm.show == tp.key ? "Show all" : "Select them");
+                                    clicked => { root.dd = ""; Ecm.cat(tp.key); }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            // ---------- the list ----------
+            lvp := Rectangle {
                 vertical-stretch: 1;
-                // as tall as the list (Echo's panel follows its content), at least room for the empty-list text
                 min-height: 80px;
-                preferred-height: max(80px, lst.preferred-height + 2px);
-                border-radius: 10px;
-                border-width: 1px;
-                border-color: T.line;
+                property <length> ay: self.absolute-position.y;
+                changed ay => { Ecm.lst-y = self.ay; }
+                changed height => { Ecm.lst-h = self.height; }
+                init => {
+                    Ecm.lst-y = self.ay;
+                    Ecm.lst-h = self.height;
+                }
+                preferred-height: max(80px, lst.preferred-height + 12px);
                 clip: true;
                 if Ecm.empty != "": Text {
-                    text: Ecm.empty;
+                    text: Tr.t(Ecm.empty);
                     font-size: 13px;
                     color: T.muted;
                     horizontal-alignment: center;
@@ -508,24 +807,41 @@ export component SpaceLayer inherits Rectangle {
                 fl := Flickable {
                     width: parent.width;
                     height: parent.height;
-                    content-height: lst.preferred-height;
+                    content-height: lst.preferred-height + 12px;
                     lst := VerticalLayout {
-                        y: 0;
-                        width: fl.width;
+                        x: 12px;
+                        y: 6px;
+                        width: fl.width - 24px;
                         height: self.preferred-height;
-                        for r[i] in Ecm.rows: Rectangle {
-                            height: 56px;
-                            background: rta.has-hover ? T.panel2 : transparent;
+                        for r[i] in Ecm.rows: VerticalLayout {
+                          Rectangle {
+                            height: 66px;
+                            border-radius: 8px;
+                            background: Ecm.pv-row == i ? T.accent.with-alpha(0.09) : rta.has-hover ? T.text.with-alpha(0.045) : transparent;
+                            // a click opens the clip in the small player (again = closes it); the tick box selects it
+                            rta := TouchArea {
+                                mouse-cursor: pointer;
+                                clicked => {
+                                    root.dd = "";
+                                    Ecm.play-row(i);
+                                }
+                            }
+                            if !root.view-only: TouchArea {
+                                x: 0;
+                                width: 46px;
+                                mouse-cursor: pointer;
+                                clicked => { Ecm.toggle(i); }
+                            }
                             HorizontalLayout {
                                 padding-left: 12px;
-                                padding-right: 12px;
-                                spacing: 10px;
-                                Check { y: 19px; on: r.on; }
-                                // Echo's .tt: the clip's picture (16:9), dark until it arrives
+                                padding-right: 14px;
+                                spacing: 14px;
+                                if !root.view-only: Check { y: 24px; on: r.on; }
+                                // the clip's picture (16:9), dark until it arrives
                                 Rectangle {
                                     y: 6px;
-                                    width: 78px;
-                                    height: 44px;
+                                    width: 96px;
+                                    height: 54px;
                                     border-radius: 6px;
                                     background: #0a0a0c;
                                     clip: true;
@@ -538,99 +854,186 @@ export component SpaceLayer inherits Rectangle {
                                 }
                                 VerticalLayout {
                                     alignment: center;
+                                    spacing: 3px;
+                                    horizontal-stretch: 1;
+                                    Text {
+                                        text: r.name;
+                                        font-size: 13.5px;
+                                        color: T.text;
+                                        overflow: elide;
+                                    }
+                                    // where it lives, in words (no coloured pills): amber = only in the cloud, red = a
+                                    // share copy (its link stops), plain = there's another copy
                                     HorizontalLayout {
-                                        spacing: 8px;
+                                        spacing: 5px;
+                                        property <color> wc: r.st == "only" ? (T.text == #16161c ? #b06e00 : #ffb84d) : r.st == "cp" ? T.bad : T.text;
+                                        Icon {
+                                            y: (parent.height - self.height) / 2;
+                                            width: 13px;
+                                            height: 13px;
+                                            stroke: parent.wc;
+                                            commands: r.st == "pc" || r.st == "pconly" ? "M3 5h18v11H3z M8 20h8 M12 16v4" : r.st == "cp" ? Ic.link : Ic.cloud;
+                                        }
+                                        Text {
+                                            text: Tr.t(r.st == "only" ? "Only in the cloud" : r.st == "pc" ? "Also on this PC" : r.st == "cp" ? "Share copy - its link stops" : r.st == "both" ? "Also in Echo Cloud" : "Only on this PC");
+                                            font-size: 12px;
+                                            color: parent.wc;
+                                            vertical-alignment: center;
+                                        }
+                                        if r.sub != "": Text {
+                                            text: "·  " + Tr.t(r.sub);
+                                            font-size: 12px;
+                                            color: T.muted;
+                                            vertical-alignment: center;
+                                            overflow: elide;
+                                            horizontal-stretch: 1;
+                                        }
+                                    }
+                                }
+                                Text {
+                                    text: r.size-text;
+                                    font-family: "Cascadia Mono";
+                                    font-size: 12px;
+                                    color: T.muted;
+                                    vertical-alignment: center;
+                                }
+                            }
+                        }
+                          if Ecm.pv-row == i: HorizontalLayout {
+                            padding-left: root.view-only ? 12px : 44px;
+                            padding-right: 12px;
+                            padding-top: 4px;
+                            padding-bottom: 10px;
+                            Rectangle {
+                                border-radius: 10px;
+                                background: T.text.with-alpha(0.035);
+                                HorizontalLayout {
+                                    padding: 12px;
+                                    spacing: 18px;
+                                    // the player's place (store_pv.slint draws it here)
+                                    Rectangle {
+                                        width: 448px;
+                                        height: 316px;
+                                        property <length> ax: self.absolute-position.x;
+                                        property <length> ay: self.absolute-position.y;
+                                        changed ax => { Ecm.pv-x = self.ax; }
+                                        changed ay => { Ecm.pv-y = self.ay; }
+                                        init => {
+                                            Ecm.pv-x = self.ax;
+                                            Ecm.pv-y = self.ay;
+                                        }
+                                    }
+                                    VerticalLayout {
+                                        spacing: 6px;
                                         Text {
                                             text: r.name;
-                                            font-size: 13px;
+                                            font-size: 14.5px;
+                                            font-weight: 600 + T.fw;
                                             color: T.text;
-                                            overflow: elide;
-                                            horizontal-stretch: 0;
+                                            wrap: word-wrap;
                                         }
-                                        // Echo's .st pills: ON THIS PC / ONLY IN THE CLOUD / ITS SHARE LINK STOPS
-                                        Rectangle {
-                                            width: pill.preferred-width + 12px;
-                                            height: 17px;
-                                            y: 1px;
-                                            border-radius: 5px;
-                                            background: r.st == "pc" ? #22c55e26 : r.st == "only" ? #f59e0b26 : #ef444426;
-                                            pill := Text {
-                                                text: r.st == "pc" ? "ON THIS PC" : r.st == "only" ? "ONLY IN THE CLOUD" : "ITS SHARE LINK STOPS";
-                                                font-size: 10px;
-                                                font-weight: 700 + T.fw;
-                                                color: r.st == "pc" ? #4ade80 : r.st == "only" ? #fbbf24 : #f87171;
-                                                vertical-alignment: center;
+                                        Text {
+                                            text: r.sub;
+                                            font-size: 12.5px;
+                                            color: T.muted;
+                                            wrap: word-wrap;
+                                        }
+                                        Text {
+                                            text: r.size-text;
+                                            font-family: "Cascadia Mono";
+                                            font-size: 12px;
+                                            color: T.muted;
+                                        }
+                                        Rectangle { vertical-stretch: 1; }
+                                        Text {
+                                            text: Tr.t("Space plays or pauses · Esc closes");
+                                            font-size: 11.5px;
+                                            color: T.dim;
+                                        }
+                                        HorizontalLayout {
+                                            alignment: start;
+                                            spacing: 8px;
+                                            if !root.view-only: Btn {
+                                                small: true;
+                                                text: Tr.t(r.on ? "Selected" : "Select");
+                                                icon: r.on ? Ic.check : "";
+                                                clicked => { Ecm.toggle(i); }
+                                            }
+                                            Btn {
+                                                small: true;
+                                                icon: Ic.fs;
+                                                text: Tr.t("Open in the player");
+                                                clicked => { Ecm.pv-big(); }
                                             }
                                         }
-                                        Rectangle { horizontal-stretch: 1; }
-                                    }
-                                    Text {
-                                        text: r.sub;
-                                        font-size: 11.5px;
-                                        color: T.dim;
-                                        overflow: elide;
                                     }
                                 }
                             }
-                            rta := TouchArea {
-                                mouse-cursor: pointer;
-                                clicked => { Ecm.toggle(i); }
-                            }
+                          }
                         }
                     }
                 }
             }
-            HorizontalLayout {
-                spacing: 10px;
-                Rectangle {
-                    width: 290px;
-                    height: 30px;
-                    opacity: Ecm.show-dl ? 1 : 0;
-                    HorizontalLayout {
+            // ---------- the footer: what's ticked, what the buttons will really do ----------
+            if !root.view-only: Rectangle { height: 1px; background: T.line; }
+            if !root.view-only: HorizontalLayout {
+                padding-left: 24px;
+                padding-right: 24px;
+                padding-top: 14px;
+                padding-bottom: 14px;
+                spacing: 14px;
+                Text {
+                    text: Tr.t(Ecm.sel-text);
+                    font-size: 12.5px;
+                    color: T.text;
+                    vertical-alignment: center;
+                }
+                if Ecm.place == "ec" && Ecm.show-dl: Rectangle {
+                    width: dlr.preferred-width;
+                    dlr := HorizontalLayout {
                         spacing: 8px;
-                        Check { y: 6px; on: Ecm.dl-first; }
+                        Check { y: (parent.height - self.height) / 2; on: Ecm.dl-first; }
                         Text {
-                            text: "Download cloud-only clips to this PC first";
+                            text: Tr.t("Download cloud-only ones first");
                             font-size: 12.5px;
                             color: T.muted;
                             vertical-alignment: center;
                         }
                     }
                     TouchArea {
-                        enabled: Ecm.show-dl;
                         mouse-cursor: pointer;
                         clicked => { Ecm.dl-first = !Ecm.dl-first; }
                     }
                 }
                 Rectangle { horizontal-stretch: 1; }
                 Text {
-                    text: Ecm.sum;
-                    font-size: 13px;
+                    text: Tr.t(Ecm.free-text);
+                    font-size: 12.5px;
                     color: T.muted;
                     vertical-alignment: center;
                 }
-                // Echo: both buttons off with nothing ticked or while a download / delete runs
-                Btn {
-                    text: "Download";
-                    opacity: Ecm.any && !Ecm.busy ? 1 : 0.5;
-                    clicked => { if (Ecm.any && !Ecm.busy) { Ecm.download(); } }
+                if Ecm.a-text != "": FootBtn {
+                    text: Tr.t(Ecm.a-text);
+                    size: Ecm.a-size;
+                    on: Ecm.a-on && !Ecm.busy;
+                    clicked => { Ecm.download(); }
                 }
-                Btn {
-                    text: "Delete from Echo Cloud";
-                    primary: Ecm.any && !Ecm.busy;
-                    opacity: Ecm.any && !Ecm.busy ? 1 : 0.5;
-                    clicked => { if (Ecm.any && !Ecm.busy) { Ecm.delete(); } }
+                FootBtn {
+                    text: Tr.t(Ecm.d-text);
+                    size: Ecm.d-size;
+                    danger: true;
+                    on: Ecm.d-on && !Ecm.busy;
+                    clicked => { Ecm.delete(); }
                 }
             }
         }
     }
-    // the open Show / Sort list (Echo's <select>s): under its select, a click outside only closes it
+    // the open Sort list (Echo's <select>): under its select, a click outside only closes it
     if root.dd != "": Rectangle {
         TouchArea {
             clicked => { root.dd = ""; }
         }
         ddl := Rectangle {
-            property <bool> show: root.dd == "show";
             width: max(root.dd-w, 200px);
             height: dl.preferred-height;
             x: min(root.dd-x, root.width - self.width - 8px);
@@ -645,16 +1048,12 @@ export component SpaceLayer inherits Rectangle {
             TouchArea { }
             dl := VerticalLayout {
                 padding: 6px;
-                for k[i] in (ddl.show ? root.show-keys : root.sort-keys): MenuRow {
-                    text: ddl.show ? root.show-labels[i] : root.sort-labels[i];
+                for k[i] in root.sort-keys: MenuRow {
+                    text: Tr.t(root.sort-labels[i]);
                     tick-room: true;
-                    on: k == (ddl.show ? Ecm.show : Ecm.sort);
+                    on: k == Ecm.sort;
                     clicked => {
-                        if (root.dd == "show") {
-                            Ecm.show = k;
-                        } else {
-                            Ecm.sort = k;
-                        }
+                        Ecm.sort = k;
                         root.dd = "";
                         Ecm.refill();
                     }

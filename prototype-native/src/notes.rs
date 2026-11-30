@@ -59,8 +59,8 @@ thread_local! {
     });
 }
 
-/// an error stays until it's clicked - but only while it's the latest thing: 2.0.7 (12 Nov 2026, the user): "old
-/// error notifications come back up after trying to do normal things with other clips, like cutting". An error
+/// an error stays until it's clicked - but only while it's the latest thing: 2.0.7 (12 Nov 2026: old
+/// error notifications came back while doing other things, like cutting). An error
 /// with no timer sat in the stack for good (also unseen: behind the player's video, under another page) and showed up
 /// again next to the next job's box. Now a new job / message puts older errors away: at once once they've been up
 /// ERR_READ, else when they reach it (time to read one that came a moment before). The mouse on one still holds it.
@@ -214,7 +214,7 @@ pub fn guess(s: &str) -> Kind {
 
 /// a message (its kind / button); the same text again (same kind) only restarts its timer; at most 3 messages
 fn put(kind: Kind, s: SharedString, btn: Option<(&str, Box<dyn Fn()>)>) -> i32 {
-    crate::hdr_home::log_toast(&s); // gaps (10 Nov): errors go into Echo's log too
+    crate::hdr_home::log_toast(&s); // 10 Nov: errors go into Echo's log too
     let has_btn = btn.is_some();
     let stay = stay_ms(kind, &s, has_btn);
     let (id, extra) = NOTES.with(|n| {

@@ -71,7 +71,7 @@ pub fn factor(pick: &str, mon: Option<(u32, u32)>, os: f64) -> f64 {
     }
 }
 
-/// the least room Echo's pages get, logical px. 11 Nov 2026 (QA B10): 150 % in a 1500x900 window left 1000x600 -
+/// the least room Echo's pages get, logical px. 11 Nov 2026: 150 % in a 1500x900 window left 1000x600 -
 /// Library's 2nd card column, the 2nd hotkey chip and the sidebar's last rows ran off the edges. Below this room the
 /// size steps down (in 5 % steps, never under 100 %) until the window is bigger again.
 const ROOM: (f64, f64) = (1280.0, 720.0);
@@ -95,7 +95,7 @@ fn auto(mon: Option<(u32, u32)>, os: f64) -> f64 {
     if r <= 1.0 {
         return 1.0; // smaller screens: as before (Echo was made for 1920x1080)
     }
-    // 11 Nov 2026 (the user): the full ratio (1440p -> 133 %) was too big, 100 % too small: grow half of it (1440p -> 115 %)
+    // 11 Nov 2026: the full ratio (1440p -> 133 %) was too big, 100 % too small: grow half of it (1440p -> 115 %)
     let r = 1.0 + (r - 1.0) * 0.5;
     STEPS.iter().copied().min_by(|a, b| (a - r).abs().total_cmp(&(b - r).abs())).unwrap_or(1.0)
 }
@@ -350,7 +350,7 @@ pub fn hint() -> String {
     } else {
         format!("{pct:.0} % on every screen. Auto would pick {:.0} % here ({screen}).", (factor("auto", mon, os) * 100.0).round())
     };
-    // QA B10: a small window steps the size down so everything still fits - say so
+    // a small window steps the size down so everything still fits - say so
     let win = APP.with(|a| a.borrow().as_ref().and_then(|w| w.upgrade())).map(|a| a.window().size());
     if let Some(w) = win.filter(|w| w.width > 0) {
         let ke = capped(k, (w.width, w.height), os);
@@ -433,7 +433,7 @@ mod tests {
 
     #[test]
     fn small_window_steps_down() {
-        assert_eq!(capped(1.5, (1500, 900), 1.0), 1.15); // QA B10: was 1000x600 of room, now 1304x783
+        assert_eq!(capped(1.5, (1500, 900), 1.0), 1.15); // was 1000x600 of room, now 1304x783
         assert_eq!(capped(1.5, (1920, 1080), 1.0), 1.5); // full 1080p screen: 1280x720 of room
         assert_eq!(capped(1.25, (1280, 720), 1.0), 1.0); // never under 100 %
         assert_eq!(capped(1.33, (1996, 1198), 1.0), 1.33); // 1440p Auto, Echo's first window

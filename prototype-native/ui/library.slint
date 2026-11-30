@@ -1,8 +1,9 @@
 // Library cards (grid + list), date-group headers, filter panel - styled like Echo's .card / .thumb / .info / #fmenu.
 import { Cm, CloudMenuBody } from "cloud.slint";
 import { T, Ic, Icon, TipArea, IconBtn, Btn, Badge, Toast, CopyMenuBody } from "theme.slint";
-import { Over } from "over.slint"; // r2-layout: window height (L34)
-import { Focus } from "focus.slint"; // port leftovers L2
+import { Over } from "over.slint"; // window height
+import { Focus } from "focus.slint";
+import { Tr } from "i18n.slint"; // app languages (src/i18n.rs)
 
 export struct Card {
     idx: int,        // row in the current view
@@ -16,16 +17,18 @@ export struct Card {
     fav: bool,
     picked: bool,
     edited: bool,
+    fresh: bool,     // not played since it was saved: the NEW tag
     tags: [string],
     note: string,
-    cloud: bool,     // Chat D badges: also in the cloud (Echo's cloud.json)
+    cloud: bool,     // badge: also in the cloud (Echo's cloud.json)
     shared: bool,    // has a share link (links.json)
-    cloud-only: bool, // Chat B: only in the cloud (plays from there)
-    views: string,   // Chat B: "Shared" / "Shared · 12 views"
-    views-tip: string, // L35: Echo's title on that badge ("Shared - link copied before" / "Shared - watched 12 times…")
+    cloud-only: bool, // only in the cloud (plays from there)
+    views: string,   // "Shared" / "Shared · 12 views"
+    nviews: int,     // how often the share link was watched (the SHARED · 12 mark)
+    views-tip: string, // Echo's title on that badge ("Shared - link copied before" / "Shared - watched 12 times…")
     gicon: image,    // the game's icon (Echo's .gico), top-left on the picture
     has-gicon: bool,
-    // gaps-library row 2: Echo's .job on the picture - "Waiting…" or "Making smaller 42%" + a bar (lib_cards.rs queue)
+    // Echo's .job on the picture - "Waiting…" or "Making smaller 42%" + a bar (lib_cards.rs queue)
     job: string,
     job-pct: float,  // 0..100
     job-wait: bool,
@@ -58,7 +61,7 @@ export struct FOpt {
     label: string,
     count: int,
     on: bool,
-    img: image,      // gaps-library row 21: the game's icon on Game chips (Echo's .fchip img)
+    img: image,      // the game's icon on Game chips (Echo's .fchip img)
     has-img: bool,
 }
 
@@ -87,6 +90,7 @@ export global Flip {
 
 export global Lib {
     in-out property <bool> picking;      // something is selected: a click selects instead of playing
+    in-out property <int> cols-max: 4;   // Appearance > Clips per row (fewer when the window is too narrow)
     callback open(int, bool);            // row, ctrl/shift held
     callback pick(int);
     callback hover(int, bool);
@@ -103,7 +107,7 @@ export global Lib {
 // (= outside the menu) closed it and Slint only re-checks hover on the release: the buttons slid shut and
 // straight back out. If the mouse is still on the card, real hover takes over before then.
 in-out property <bool> menu-closing;
-    // Chat D: card drag onto sidebar folders, inline rename, Move to menu
+    // card drag onto sidebar folders, inline rename, Move to menu
     callback drag-start(int);            // row: Rust fills CDrag.label + stops the hover preview
     callback drop-to(int, string);       // row, folder ("" = the main folder)
     callback rename(int, string);        // row, new name
@@ -119,7 +123,7 @@ in-out property <bool> menu-closing;
     callback sel-act(string);            // the selection: "combine" / "fav" / "delete" / "clear" / "av1"
     // Echo's "Saving clip…" cards (one per clip being saved, newest first, until each is in the list)
     in-out property <[SavingInfo]> savings;
-    // gaps-cloud (row 6, cloud_live.rs): the clip uploading in the background - its card (view row / Home card idx,
+    // the clip uploading in the background - its card (view row / Home card idx,
     // -1 = none) gets Echo's .upbar + .uplbl "☁ Uploading 40%"
     in-out property <int> up-row: -1;
     in-out property <int> up-home: -1;
@@ -180,7 +184,7 @@ export component SavingCard inherits Rectangle {
                 }
             }
             Text {
-                text: root.info.line;
+                text: Tr.t(root.info.line);
                 font-size: small ? 12px : 13px;
                 color: T.muted;
                 horizontal-alignment: center;
@@ -195,14 +199,14 @@ export component SavingCard inherits Rectangle {
         alignment: center;
         spacing: 3px;
         Text {
-            text: root.info.done ? "Clip saved" : "Saving clip…";
+            text: Tr.t(root.info.done ? "Clip saved" : "Saving clip…");
             font-size: 15px;
             font-weight: 600 + T.fw;
             color: T.text;
             overflow: elide;
         }
         Text {
-            text: root.info.done ? "Opens in a moment" : "Long clips take a few seconds";
+            text: Tr.t(root.info.done ? "Opens in a moment" : "Long clips take a few seconds");
             font-size: 12.5px;
             color: T.muted;
             overflow: elide;
@@ -222,7 +226,7 @@ export global CDrag {
 }
 
 // one line of Echo's #ectx menu: 13 px, padding 7 10, radius 7, hover = panel2; .warn = red; .main = bold
-export component CtxRow inherits Rectangle { // r2-layout: exported for the folder menu (foldmenu.slint)
+export component CtxRow inherits Rectangle { // exported for the folder menu (foldmenu.slint)
     in property <string> text;
     in property <string> right;     // e.g. "›" for a sub-list
     in property <bool> warn;
@@ -340,21 +344,21 @@ component CardMenu inherits Rectangle {
                 // ----- one clip -----
                 if !root.moving && !root.many: VerticalLayout {
                     CtxRow {
-                        text: "Play";
+                        text: Tr.t("Play");
                         clicked => {
                             Lib.open(data.idx, false);
                             root.done();
                         }
                     }
                     CtxRow {
-                        text: data.fav ? "Remove from favourites" : "Add to favourites";
+                        text: Tr.t(data.fav ? "Remove from favourites" : "Add to favourites");
                         clicked => {
                             Lib.fav(data.idx);
                             root.done();
                         }
                     }
                     CtxRow {
-                        text: data.picked ? "Deselect" : "Select";
+                        text: Tr.t(data.picked ? "Deselect" : "Select");
                         clicked => {
                             Lib.pick(data.idx);
                             root.done();
@@ -362,39 +366,39 @@ component CardMenu inherits Rectangle {
                     }
                     CtxSep { }
                     if !data.cloud-only: CtxRow {
-                        text: "Rename";
+                        text: Tr.t("Rename");
                         clicked => {
                             Lib.renaming = data.idx;
                             root.done();
                         }
                     }
                     CtxRow {
-                        text: "Move to";
+                        text: Tr.t("Move to");
                         right: "›";
                         clicked => { root.moving = true; }
                     }
                     // Echo: nothing to shrink in the cloud; an AV1 clip is as small as it gets
                     if !data.cloud-only: CtxSep { }
                     if !data.cloud-only && Lib.menu-av1: CtxRow {
-                        text: "Already AV1 - as small as it gets";
+                        text: Tr.t("Already AV1 - as small as it gets");
                         dead: true;
                     }
                     if !data.cloud-only && !Lib.menu-av1 && Lib.av1-ok: CtxRow {
-                        text: "Convert to AV1 (about half the size, same quality)";
+                        text: Tr.t("Convert to AV1 (about half the size, same quality)");
                         clicked => {
                             Lib.shrink(data.idx, "av1");
                             root.done();
                         }
                     }
                     if !data.cloud-only && !Lib.menu-av1: CtxRow {
-                        text: "Make smaller (about half the size)";
+                        text: Tr.t("Make smaller (about half the size)");
                         clicked => {
                             Lib.shrink(data.idx, "half");
                             root.done();
                         }
                     }
                     if !data.cloud-only && !Lib.menu-av1: CtxRow {
-                        text: "Make much smaller (about a third)";
+                        text: Tr.t("Make much smaller (about a third)");
                         clicked => {
                             Lib.shrink(data.idx, "third");
                             root.done();
@@ -402,14 +406,14 @@ component CardMenu inherits Rectangle {
                     }
                     CtxSep { }
                     if !data.cloud-only: CtxRow {
-                        text: "Show in folder";
+                        text: Tr.t("Show in folder");
                         clicked => {
                             Lib.act(data.idx, "folder");
                             root.done();
                         }
                     }
                     CtxRow {
-                        text: "Delete";
+                        text: Tr.t("Delete");
                         warn: true;
                         clicked => {
                             Lib.act(data.idx, "delete");
@@ -420,7 +424,7 @@ component CardMenu inherits Rectangle {
                 // ----- several clips picked (Echo's selection bar: Combine, Move, Convert to AV1, Favourite, Delete, Clear) -----
                 if !root.moving && root.many: VerticalLayout {
                     Text {
-                        text: Lib.menu-n + " clips selected";
+                        text: Tr.t(Lib.menu-n + " clips selected");
                         font-size: 11.5px;
                         color: T.dim;
                         height: 26px;
@@ -428,26 +432,26 @@ component CardMenu inherits Rectangle {
                         x: 10px;
                     }
                     CtxRow {
-                        text: "Combine";
+                        text: Tr.t("Combine");
                         clicked => {
                             Lib.sel-act("combine");
                             root.done();
                         }
                     }
                     CtxRow {
-                        text: "Move to";
+                        text: Tr.t("Move to");
                         right: "›";
                         clicked => { root.moving = true; }
                     }
                     if Lib.av1-ok: CtxRow {
-                        text: "Convert to AV1 (about half the size, same quality)";
+                        text: Tr.t("Convert to AV1 (about half the size, same quality)");
                         clicked => {
                             Lib.sel-act("av1");
                             root.done();
                         }
                     }
                     CtxRow {
-                        text: "Favourite";
+                        text: Tr.t("Favourite");
                         clicked => {
                             Lib.sel-act("fav");
                             root.done();
@@ -455,7 +459,7 @@ component CardMenu inherits Rectangle {
                     }
                     CtxSep { }
                     CtxRow {
-                        text: "Delete";
+                        text: Tr.t("Delete");
                         warn: true;
                         clicked => {
                             Lib.sel-act("delete");
@@ -463,7 +467,7 @@ component CardMenu inherits Rectangle {
                         }
                     }
                     CtxRow {
-                        text: "Clear selection";
+                        text: Tr.t("Clear selection");
                         clicked => {
                             Lib.sel-act("clear");
                             root.done();
@@ -473,7 +477,7 @@ component CardMenu inherits Rectangle {
                 // ----- Move to: Echo's #foldmenu ("Move 3 clips to", folders, main folder, new folder) -----
                 if root.moving: VerticalLayout {
                     CtxRow {
-                        text: "‹  Move " + Lib.menu-n + " clip" + (Lib.menu-n == 1 ? "" : "s") + " to";
+                        text: Tr.t("‹  Move " + Lib.menu-n + " clip" + (Lib.menu-n == 1 ? "" : "s") + " to");
                         clicked => { root.moving = false; }
                     }
                     CtxSep { }
@@ -500,7 +504,7 @@ component CardMenu inherits Rectangle {
                                     }
                                 }
                                 CtxRow {
-                                    text: "Main folder (no folder)";
+                                    text: Tr.t("Main folder (no folder)");
                                     clicked => {
                                         Lib.move-to(data.idx, "");
                                         root.done();
@@ -511,7 +515,7 @@ component CardMenu inherits Rectangle {
                     }
                     CtxSep { }
                     CtxRow {
-                        text: "New folder…";
+                        text: Tr.t("New folder…");
                         clicked => {
                             Lib.move-to(data.idx, "?");
                             root.done();
@@ -542,7 +546,7 @@ component PickTick inherits Rectangle {
         clicked => { root.clicked(); }
     }
     TipArea {
-        text: "Select (Ctrl+click)";
+        text: Tr.t("Select (Ctrl+click)");
         hover: ta.has-hover;
     }
     if root.on: Icon {
@@ -613,6 +617,7 @@ component CardTouch inherits TouchArea {
 // the clip name; click it (or F2) = rename inline like Echo (Enter / click away = save, Esc = cancel)
 component NameLine inherits Rectangle {
     in property <Card> data;
+    in property <color> ink: T.text;   // white on a picture
     callback menu(length, length);   // right click on the name: the card's menu (window coordinates)
     property <bool> editing: Lib.renaming == data.idx;
     height: 20px;
@@ -622,7 +627,7 @@ component NameLine inherits Rectangle {
         text: data.title;
         font-size: 15px;
         font-weight: 600 + T.fw;
-        color: T.text;
+        color: root.ink;
         overflow: elide;
         vertical-alignment: center;
         TouchArea {
@@ -669,7 +674,7 @@ component NameLine inherits Rectangle {
                 parent.done = true;
                 Lib.renaming = -1;
                 Lib.rename(data.idx, self.text);
-                Focus.back(); // L2: the box is destroyed - hand the keys back to the library
+                Focus.back(); // the box is destroyed - hand the keys back to the library
             }
             key-pressed(e) => {
                 if (e.text == Key.Escape) {
@@ -695,7 +700,7 @@ component NameLine inherits Rectangle {
 component TagChip inherits Rectangle {
     in property <string> text;
     height: 18px;
-    // r2-layout (L9): a very long tag ends in … (list view; the grid shows tags on the picture - ThumbTag)
+    // a very long tag ends in … (list view; the grid shows tags on the picture - ThumbTag)
     width: min(tt.preferred-width + 16px, 160px);
     border-radius: 9px;
     background: T.accent.with-alpha(0.15);
@@ -715,21 +720,54 @@ component TagChip inherits Rectangle {
 }
 
 // 11 Nov 2026: a tag on the card's picture (same shape as the Badges there; accent edge = a tag)
+// small outlined tags on a clip's picture: NEW (tinted with the theme colour), EDITED (with a pen), the clip's own
+// #tags. See-through white on the dark fade, so they read on any picture and theme.
+component PicTag inherits Rectangle {
+    in property <string> text;
+    in property <string> icon;
+    in property <bool> tint;
+    height: 18px;
+    // an icon alone (the cloud mark) gets a small square
+    width: root.text == "" ? 22px : (root.icon != "" ? 7px + 11px + 4px : 7px) + pt.preferred-width + 7px;
+    border-radius: 5px;
+    // see-through white glass (NEW tinted with the theme colour) on the picture's soft dark fade
+    background: root.tint ? T.accent.with-alpha(0.32) : #ffffff1f;
+    border-width: 1px;
+    border-color: root.tint ? T.accent-text.with-alpha(0.85) : #ffffff40;
+    if root.icon != "": Icon {
+        x: root.text == "" ? (parent.width - 11px) / 2 : 7px;
+        width: 11px;
+        height: 11px;
+        commands: root.icon;
+        stroke: white;
+    }
+    pt := Text {
+        visible: root.text != "";
+        x: root.icon != "" ? 7px + 11px + 4px : 7px;
+        text: root.text;
+        font-size: 10px;
+        font-weight: 700 + T.fw;
+        letter-spacing: 0.5px;
+        color: white;
+        vertical-alignment: center;
+    }
+}
+
 component ThumbTag inherits Rectangle {
     in property <string> text;
     in property <length> max-w: 160px;
-    height: 20px;
+    height: 18px;
     width: min(tt.preferred-width + 14px, root.max-w);
-    border-radius: 6px;
-    background: #000000bb;
+    border-radius: 5px;
+    background: #ffffff1f;
     border-width: 1px;
-    border-color: T.accent.with-alpha(0.7);
+    border-color: #ffffff40;
     tt := Text {
         x: 7px;
         width: parent.width - 14px;
         height: parent.height;
         text: "#" + root.text;
-        font-size: 11.5px;
+        font-size: 11px;
         font-weight: 600 + T.fw;
         color: white;
         vertical-alignment: center;
@@ -739,7 +777,7 @@ component ThumbTag inherits Rectangle {
 }
 
 // the thumbnail with its badges (shared by grid + list)
-// L35: a badge's tooltip (Echo's title). No TouchArea - it would eat the card's clicks / drags - so the hover comes
+// a badge's tooltip (Echo's title). No TouchArea - it would eat the card's clicks / drags - so the hover comes
 // from the card's own mouse position (window coordinates)
 component HoverTip inherits Rectangle {
     in property <string> text;
@@ -756,7 +794,7 @@ component Thumb inherits Rectangle {
     in property <Card> data;
     in property <bool> hov;
     in property <bool> small; // list view
-    in property <length> mx: -9999px; // L35: the mouse while it's on the card (window coordinates), for badge tips
+    in property <length> mx: -9999px; // the mouse while it's on the card (window coordinates), for badge tips
     in property <length> my: -9999px;
     background: #0a0a0c;
     clip: true;
@@ -791,7 +829,7 @@ component Thumb inherits Rectangle {
     }
     // selected: accent tint; something else selected: this one is dimmed
     Rectangle {
-        // Echo (chat 26): while selecting, the pictures of NOT selected cards fade to 55 %
+        // while selecting, the pictures of NOT selected cards fade to 55 %
         background: data.picked ? T.accent.with-alpha(0.16) : Lib.picking ? (hov ? #0a0a0c26 : #0a0a0c73) : transparent;
         animate background { duration: T.fade; enabled: !T.rgb-live; }
     }
@@ -801,25 +839,59 @@ component Thumb inherits Rectangle {
         text: data.dur;
         bg: #000000dd;
     }
-    // bottom left: "Edited", then the tags (11 Nov 2026, the user: a tag must not make the whole row of cards taller -
+    // bottom left: "Edited", then the tags (11 Nov 2026: a tag must not make the whole row of cards taller -
     // they were a line under the name). Up to 2 tags, cut with … to stay clear of the length badge, the rest "+N".
     // The list view keeps its tag line next to the 176 px picture (its rows have a fixed height anyway).
-    if (data.edited || (data.tags.length > 0 && !root.small)) && data.job == "": tg := HorizontalLayout {
-        // room left of the length badge (~66 px with its gap); "Edited" ~58 px
-        property <length> room: root.width - 18px - 66px - (data.edited ? 63px : 0px);
+    // a soft dark fade along the bottom of the picture, so the see-through marks read on bright pictures
+    if (data.fresh || data.edited || data.shared || data.cloud) && data.job == "" && !root.small: Rectangle {
+        y: parent.height - self.height;
+        height: 56px;
+        background: @linear-gradient(180deg, #00000000 0%, #00000073 100%);
+    }
+    if (data.fresh || data.edited || data.shared || data.cloud || (data.tags.length > 0 && !root.small)) && data.job == "": tg := HorizontalLayout {
+        // room left of the length badge (~66 px with its gap); NEW ~42 px, EDITED ~70, SHARED ~62 / ~90, the cloud 22
+        property <length> room: root.width - 18px - 66px - (data.fresh ? 47px : 0px) - (data.edited ? 75px : 0px) - (data.shared ? (data.nviews > 0 ? 95px : 67px) : 0px) - (data.cloud ? 27px : 0px);
         property <int> tags: root.small ? 0 : data.tags.length;
-        property <int> shown: self.tags >= 2 && self.room >= 150px ? 2 : min(1, self.tags);
+        property <int> shown: self.tags >= 2 && self.room >= 150px ? 2 : self.room >= 60px ? min(1, self.tags) : 0;
         property <int> more: self.tags - self.shown;
         property <length> chip-max: max(40px, (self.room - (self.more > 0 ? 36px : 0px) - (self.shown - 1) * 5px) / max(1, self.shown));
         x: 9px;
-        y: parent.height - 20px - 9px;
+        y: parent.height - 18px - 9px;
         width: min(self.preferred-width, root.width - 18px - 66px);
-        height: 20px;
+        height: 18px;
         spacing: 5px;
-        if data.edited: Badge {
-            text: "Edited";
-            bg: T.accent.with-alpha(0.85);
-            fg: T.on-accent;
+        // see-through marks with a thin light edge: NEW tinted with the theme colour, EDITED with a pen,
+        // SHARED · views with a link, a cloud when the clip is also in the cloud
+        if data.fresh: PicTag {
+            text: Tr.t("NEW");
+            tint: true;
+        }
+        if data.edited: PicTag {
+            text: Tr.t("EDITED");
+            icon: Ic.edit;
+        }
+        if data.shared: Rectangle {
+            width: shm.width;
+            shm := PicTag {
+                text: Tr.t("SHARED") + (data.nviews > 0 ? " · " + data.nviews : "");
+                icon: Ic.link;
+            }
+            HoverTip {
+                text: Tr.t(data.views-tip);
+                mx: root.mx;
+                my: root.my;
+            }
+        }
+        if data.cloud: Rectangle {
+            width: 22px;
+            PicTag {
+                icon: Ic.cloud;
+            }
+            HoverTip {
+                text: Tr.t("Backed up in Echo Cloud");
+                mx: root.mx;
+                my: root.my;
+            }
         }
         if tg.shown >= 1: ThumbTag {
             text: data.tags[0];
@@ -834,50 +906,7 @@ component Thumb inherits Rectangle {
             bg: #000000bb;
         }
     }
-    // Echo's .tbadges (top right): "Shared" + a cloud mark when the clip is also in the cloud
-    HorizontalLayout {
-        x: parent.width - self.preferred-width - 9px;
-        y: 9px;
-        height: 20px;
-        spacing: 5px;
-        if data.shared: Badge {
-            text: data.views != "" ? data.views : "Shared";
-            bg: #000000bb;
-            HoverTip {
-                text: data.views-tip;
-                mx: root.mx;
-                my: root.my;
-            }
-        }
-        if data.cloud-only: Badge {
-            text: "Cloud only";
-            bg: T.accent.with-alpha(0.85);
-            fg: T.on-accent;
-            HoverTip {
-                text: "Only in the cloud - plays from there";
-                mx: root.mx;
-                my: root.my;
-            }
-        }
-        if data.cloud: Rectangle {
-            width: 24px;
-            height: 20px;
-            border-radius: 6px;
-            background: #000000bb;
-            Icon {
-                width: 14px;
-                height: 14px;
-                commands: Ic.cloud;
-                stroke: white;
-            }
-            HoverTip {
-                text: "Also in the cloud";
-                mx: root.mx;
-                my: root.my;
-            }
-        }
-    }
-    // gaps-cloud (row 6): Echo's .upbar (5 px along the bottom) + .uplbl (top left) while this clip uploads
+    // Echo's .upbar (5 px along the bottom) + .uplbl (top left) while this clip uploads
     if data.idx == Lib.up-row || data.idx == Lib.up-home: Rectangle {
         Rectangle {
             y: parent.height - 5px;
@@ -898,7 +927,7 @@ component Thumb inherits Rectangle {
             border-radius: 6px;
             background: #000000bb;
             upl := Text {
-                text: Lib.up-label;
+                text: Tr.t(Lib.up-label);
                 font-size: 11px;
                 font-weight: 600 + T.fw;
                 color: #4cc2ff;
@@ -935,7 +964,7 @@ component Thumb inherits Rectangle {
         show: root.hov || Lib.picking;
         clicked => { Lib.pick(data.idx); }
     }
-    // gaps-library row 2: Echo's .thumb .job - bottom strip over a dark fade: the label, then a 5 px accent bar
+    // Echo's .thumb .job - bottom strip over a dark fade: the label, then a 5 px accent bar
     if data.job != "": Rectangle {
         y: parent.height - self.height;
         height: jl.preferred-height;
@@ -947,7 +976,7 @@ component Thumb inherits Rectangle {
             padding-bottom: 8px;
             spacing: 5px;
             Text {
-                text: data.job;
+                text: Tr.t(data.job);
                 font-size: 12px;
                 font-weight: 600 + T.fw;
                 color: data.job-wait ? T.muted : white;
@@ -973,15 +1002,16 @@ component CardButtons inherits HorizontalLayout {
     in property <Card> data;
     in property <bool> hov;
     in property <string> size-text;
+    in property <bool> wide: true; // room for the word on Copy (a narrow grid card, e.g. at 1080p, shows the icon only)
     spacing: 2px;
     alignment: end;
-    // 11 Nov 2026 (the user: the name is cut with … far too early on a maximised window): only as wide as the buttons.
+    // 11 Nov 2026: only as wide as the buttons (the name was cut with … far too early on a maximised window).
     // With the default stretch this layout took half of every spare pixel, so on big cards the name got only half.
     horizontal-stretch: 0;
     // .more: takes no room until hover (the name gets the full width), then slides open to the LEFT of copy
     // (max-width 0 -> 142 + margin 6, .18 s ease; opacity in .15 s after .05 s, out .12 s). Ctrl held: at once.
     property <bool> open: root.hov || Lib.ctrl-held;
-    // r2-layout (L18): the L key opens the cloud menu (Cm, CloudMenuLayer) under THIS card's cloud button, like Echo's
+    // the L key opens the cloud menu (Cm, CloudMenuLayer) under THIS card's cloud button, like Echo's
     // cloudMenu(card's cloud button) - not in the middle of the window
     property <bool> l-open: Cm.open && Lib.hover-idx == data.idx;
     changed l-open => {
@@ -991,27 +1021,35 @@ component CardButtons inherits HorizontalLayout {
             Cm.atop = cloudbtn.absolute-position.y;
         }
     }
+    // 30 Nov 2026: Delete, Folder and Cloud slide out to the left of Edit on hover (the share link is in the Cloud menu)
     more := Rectangle {
-        width: root.open ? 148px : 0px;
+        width: root.open ? sml.preferred-width + 4px : 0px;
         animate width { duration: Lib.ctrl-inst ? 0ms : 180ms; easing: ease; }
         opacity: root.open ? 1 : 0;
         animate opacity { duration: Lib.ctrl-inst ? 0ms : root.open ? 150ms : 120ms; delay: Lib.ctrl-inst || !root.open ? 0ms : 50ms; }
         visible: self.width > 0.5px;
         clip: true;
-        HorizontalLayout {
+        sml := HorizontalLayout {
         x: 0;
-        width: 142px;
+        width: self.preferred-width;
         spacing: 2px;
         IconBtn {
             y: (parent.height - self.height) / 2;
-            icon: Ic.edit;
-            tip: "Edit";
-            clicked => { Lib.act(data.idx, "edit"); }
+            icon: Ic.del;
+            danger: true;
+            tip: Tr.t("Delete");
+            clicked => { Lib.act(data.idx, "delete"); }
+        }
+        IconBtn {
+            y: (parent.height - self.height) / 2;
+            icon: Ic.folder;
+            tip: Tr.t("Show in folder");
+            clicked => { Lib.act(data.idx, "folder"); }
         }
         cloudbtn := IconBtn {
             y: (parent.height - self.height) / 2;
             icon: Ic.cloud;
-            tip: "Cloud: upload, free up space, delete";
+            tip: Tr.t("Cloud: share link, upload, free up space, delete");
             // Rust fills the menu (Cm); shown here as this button's own drop-down instead of the centred layer
             clicked => {
                 Cm.open = false;
@@ -1027,7 +1065,7 @@ component CardButtons inherits HorizontalLayout {
         cloudpop := PopupWindow {
             // drops down from the button's left edge, just below it (like the Copy menu)
             x: cloudbtn.x;
-            // r2-layout (L34): above the button near the window bottom (like Echo's menus)
+            // above the button near the window bottom (like Echo's menus)
             y: cloudbtn.absolute-position.y + cloudbtn.height + 6px + cloudpopb.preferred-height + 8px > Over.win-h ? cloudbtn.y - cloudpopb.preferred-height - 6px : cloudbtn.y + cloudbtn.height + 6px;
             // own size: Slint tests clicks against it (none = every click 'outside')
             width: cloudpopb.preferred-width;
@@ -1059,38 +1097,30 @@ component CardButtons inherits HorizontalLayout {
                 }
             }
         }
-        IconBtn {
-            y: (parent.height - self.height) / 2;
-            icon: Ic.folder;
-            tip: "Show in folder";
-            clicked => { Lib.act(data.idx, "folder"); }
-        }
-        IconBtn {
-            y: (parent.height - self.height) / 2;
-            icon: Ic.del;
-            danger: true;
-            tip: "Delete";
-            clicked => { Lib.act(data.idx, "delete"); }
-        }
         }
     }
-    // .cgrp: copy + size menu
+    IconBtn {
+        y: (parent.height - self.height) / 2;
+        icon: Ic.edit;
+        tip: Tr.t("Trim, cut and add things in the editor");
+        clicked => { Lib.act(data.idx, "edit"); }
+    }
+    // .cgrp: [Copy | v] in a thin gray outline (darker under the mouse)
     cg := Rectangle {
         y: (parent.height - self.height) / 2;
-        width: 60px;
+        width: cgl.preferred-width;
         height: 34px;
         border-radius: 10px;
         border-width: 1px;
-        border-color: cga.has-hover ? T.muted : T.line;
+        border-color: cpb.hovered || cdb.hovered ? T.muted : T.line;
         animate border-color { duration: T.fade; enabled: !T.rgb-live; }
-        cga := TouchArea { }
-        HorizontalLayout {
+        cgl := HorizontalLayout {
             padding: 1px;
-            IconBtn {
-                width: 34px;
+            cpb := IconBtn {
                 height: 32px;
                 icon: Ic.copy;
-                tip: "Copy to clipboard (Ctrl+click: choose size)";
+                label: root.wide ? Tr.t("Copy") : "";
+                tip: Tr.t("Copy to clipboard (Ctrl+click: choose size)");
                 clicked => {
                     if (self.ctrl) {
                         Lib.menu-idx = data.idx;
@@ -1109,12 +1139,12 @@ component CardButtons inherits HorizontalLayout {
                     background: T.line;
                 }
             }
-            IconBtn {
+            cdb := IconBtn {
                 width: 23px;
                 height: 32px;
                 icon: Ic.down;
                 icon-size: 12px;
-                tip: "Copy smaller for Discord";
+                tip: Tr.t("Copy smaller for Discord");
                 clicked => {
                     Lib.menu-idx = data.idx;
                     Lib.menu-closing = false;
@@ -1124,7 +1154,7 @@ component CardButtons inherits HorizontalLayout {
         }
         cm := PopupWindow {
             x: 0;
-            // r2-layout (L34): Echo flips the menu above the button when it would run past the window bottom
+            // Echo flips the menu above the button when it would run past the window bottom
             y: cg.absolute-position.y + cg.height + 6px + cmb.preferred-height + 8px > Over.win-h ? -cmb.preferred-height - 6px : cg.height + 6px;
             // own size: Slint tests clicks against it (none = every click 'outside', fell through)
             width: cmb.preferred-width;
@@ -1165,15 +1195,18 @@ component CardButtons inherits HorizontalLayout {
     }
     IconBtn {
         y: (parent.height - self.height) / 2;
+        // the star's shape fills less of its box than the other icons, so it gets a bigger box to look the same size
+        icon-size: 20px;
         icon: Ic.star;
         on: data.fav;
-        tip: data.fav ? "Remove from favourites" : "Add to favourites";
+        tip: Tr.t(data.fav ? "Remove from favourites" : "Add to favourites");
         clicked => { Lib.fav(data.idx); }
     }
 }
 
 export component CardView inherits Rectangle {
     in property <Card> data;
+    in property <bool> bare; // Home's big picture: only the picture shows (the card is cut at its height)
     // ta wraps the whole card: it stays "hovered" while the mouse is on the tick or the buttons inside it
     property <bool> hov: ta.has-hover || Lib.menu-idx == data.idx;
     // safety net: the mouse is back on the card = its drop-down is gone (popups take all mouse events while open)
@@ -1210,7 +1243,7 @@ export component CardView inherits Rectangle {
             animate y { duration: T.lift; easing: ease-out; }
             height: root.height;
             width: root.width;
-            background: T.panel;
+            background: T.panel.mix(T.bg, 0.7); // 30 Nov 2026: a touch darker, like the rest of the new look
             border-radius: T.radius;
             border-width: 1px;
             border-color: data.picked ? T.accent.with-alpha(0.9) : hov ? T.accent.with-alpha(0.4) : T.line;
@@ -1228,7 +1261,7 @@ export component CardView inherits Rectangle {
                 border-top-right-radius: T.radius - 1px;
                 data: root.data;
                 hov: root.hov;
-                mx: ta.has-hover ? ta.absolute-position.x + ta.mouse-x : -9999px; // L35: badge tips
+                mx: ta.has-hover ? ta.absolute-position.x + ta.mouse-x : -9999px; // badge tips
                 my: ta.has-hover ? ta.absolute-position.y + ta.mouse-y : -9999px;
             }
             // .info - padding 12 10 12 16; name 15 px semibold; meta "Friday • 22.7 MB"
@@ -1238,8 +1271,8 @@ export component CardView inherits Rectangle {
                 height: self.preferred-height;
                 padding-left: 16px;
                 padding-right: 10px;
-                padding-top: 12px;
-                padding-bottom: 12px;
+                padding-top: 8px; // 30 Nov 2026: 4 px less above and below (was 12)
+                padding-bottom: 8px;
                 spacing: 10px;
                 VerticalLayout {
                     horizontal-stretch: 1;
@@ -1252,7 +1285,7 @@ export component CardView inherits Rectangle {
                     HorizontalLayout {
                         spacing: 6px;
                         Text {
-                            text: data.when;
+                            text: Tr.t(data.when);
                             font-size: 12.5px;
                             color: T.muted;
                             overflow: elide;
@@ -1268,13 +1301,39 @@ export component CardView inherits Rectangle {
                             text: data.size;
                             font-size: 12.5px;
                             color: T.muted;
-                            horizontal-stretch: 1;
+                            horizontal-stretch: data.cloud-only ? 0 : 1;
                             overflow: elide;
+                        }
+                        // 29 Nov 2026: "Cloud only" sits here now (was a theme-coloured badge on the picture)
+                        if data.cloud-only: Rectangle {
+                            width: 3px;
+                            height: 3px;
+                            y: (parent.height - 3px) / 2;
+                            border-radius: 1.5px;
+                            background: T.dim;
+                        }
+                        if data.cloud-only: HorizontalLayout {
+                            spacing: 4px;
+                            horizontal-stretch: 1;
+                            alignment: start;
+                            Icon {
+                                width: 14px;
+                                height: 14px;
+                                y: (parent.height - 14px) / 2;
+                                commands: Ic.cloud;
+                                stroke: T.text;
+                            }
+                            Text {
+                                text: Tr.t("Cloud only");
+                                font-size: 12.5px;
+                                color: T.text;
+                                vertical-alignment: center;
+                            }
                         }
                     }
                     // (the tags are on the picture since 11 Nov 2026 - Thumb)
                     if data.note != "": Text {
-                        text: data.note;
+                        text: Tr.t(data.note);
                         font-size: 12px;
                         color: T.muted;
                         overflow: elide;
@@ -1284,6 +1343,7 @@ export component CardView inherits Rectangle {
                     data: root.data;
                     hov: root.hov;
                     size-text: data.size;
+                    wide: root.width >= 440px;
                 }
             }
         }
@@ -1326,7 +1386,7 @@ export component ListCard inherits Rectangle {
         clip-row: data.idx;
         menu(x, y) => { cmenu.open(x, y); }
         Rectangle {
-            background: T.panel;
+            background: T.panel.mix(T.bg, 0.7); // 30 Nov 2026: a touch darker, like the rest of the new look
             border-radius: T.radius;
             border-width: 1px;
             border-color: data.picked ? T.accent.with-alpha(0.9) : hov ? T.accent.with-alpha(0.4) : T.line;
@@ -1338,7 +1398,7 @@ export component ListCard inherits Rectangle {
                     width: 176px;
                     data: root.data;
                     hov: root.hov;
-                    mx: ta.has-hover ? ta.absolute-position.x + ta.mouse-x : -9999px; // L35: badge tips
+                    mx: ta.has-hover ? ta.absolute-position.x + ta.mouse-x : -9999px; // badge tips
                     my: ta.has-hover ? ta.absolute-position.y + ta.mouse-y : -9999px;
                     small: true;
                 }
@@ -1358,7 +1418,7 @@ export component ListCard inherits Rectangle {
                         HorizontalLayout {
                             spacing: 6px;
                             Text {
-                                text: data.when;
+                                text: Tr.t(data.when);
                                 font-size: 12.5px;
                                 color: T.muted;
                             }
@@ -1373,10 +1433,36 @@ export component ListCard inherits Rectangle {
                                 text: data.size;
                                 font-size: 12.5px;
                                 color: T.muted;
+                                horizontal-stretch: data.cloud-only ? 0 : 1;
+                            }
+                            // 29 Nov 2026: "Cloud only" sits here now (was a theme-coloured badge on the picture)
+                            if data.cloud-only: Rectangle {
+                                width: 3px;
+                                height: 3px;
+                                y: (parent.height - 3px) / 2;
+                                border-radius: 1.5px;
+                                background: T.dim;
+                            }
+                            if data.cloud-only: HorizontalLayout {
+                                spacing: 4px;
                                 horizontal-stretch: 1;
+                                alignment: start;
+                                Icon {
+                                    width: 14px;
+                                    height: 14px;
+                                    y: (parent.height - 14px) / 2;
+                                    commands: Ic.cloud;
+                                    stroke: T.text;
+                                }
+                                Text {
+                                    text: Tr.t("Cloud only");
+                                    font-size: 12.5px;
+                                    color: T.text;
+                                    vertical-alignment: center;
+                                }
                             }
                         }
-                        // r2-layout (L9): the list row has a fixed height - one line, cut at the buttons
+                        // the list row has a fixed height - one line, cut at the buttons
                         if data.tags.length > 0: Rectangle {
                             height: 20px;
                             min-width: 0px;
@@ -1433,7 +1519,7 @@ component FChip inherits Rectangle {
             image-fit: cover;
         }
         Text {
-            text: o.label;
+            text: Tr.t(o.label);
             font-size: 12.5px;
             color: o.on || ta.has-hover ? T.text : T.muted;
             vertical-alignment: center;
@@ -1452,11 +1538,11 @@ export component FilterPanel inherits Rectangle {
     in property <[FLine]> lines;
     callback toggle(string, string);
     callback clear();
-    // gaps-library row 21: Echo's "Search games and tags…" box (Rust filters the Game + Tags chips)
+    // Echo's "Search games and tags…" box (Rust filters the Game + Tags chips)
     in-out property <string> query;
     callback search(string);
     callback close();
-    // r2-layout (L38): the room under the button (Echo's #fmenu max-height 70vh) - the rest scrolls
+    // the room under the button (Echo's #fmenu max-height 70vh) - the rest scrolls
     in property <length> max-h: 560px;
     width: 520px;
     height: min(vl.preferred-height, 560px, root.max-h);
@@ -1483,14 +1569,14 @@ export component FilterPanel inherits Rectangle {
             spacing: 0;
             HorizontalLayout {
                 Text {
-                    text: "Filter clips";
+                    text: Tr.t("Filter clips");
                     font-size: 14px;
                     font-weight: 600 + T.fw;
                     color: T.text;
                     horizontal-stretch: 1;
                 }
                 Text {
-                    text: "Clear all";
+                    text: Tr.t("Clear all");
                     font-size: 12.5px;
                     color: cta.has-hover ? T.text : T.muted;
                     cta := TouchArea {
@@ -1516,7 +1602,7 @@ export component FilterPanel inherits Rectangle {
                     if fqi.text == "": Text {
                         x: 12px;
                         height: parent.height;
-                        text: "Search games and tags…";
+                        text: Tr.t("Search games and tags…");
                         font-size: 13px;
                         color: T.dim;
                         vertical-alignment: center;
@@ -1535,7 +1621,7 @@ export component FilterPanel inherits Rectangle {
                         key-pressed(e) => {
                             if (e.text == Key.Escape) {
                                 root.close();
-                                Focus.back(); // L2: the panel (and this box) goes away
+                                Focus.back(); // the panel (and this box) goes away
                                 return accept;
                             }
                             reject
@@ -1547,7 +1633,7 @@ export component FilterPanel inherits Rectangle {
                 spacing: 8px;
                 padding-top: l.head != "" ? 12px : 6px;
                 if l.head != "": Text {
-                    text: l.head;
+                    text: Tr.t(l.head);
                     font-size: 11px;
                     font-weight: 600 + T.fw;
                     letter-spacing: 0.9px;
@@ -1580,7 +1666,7 @@ export component FPill inherits Rectangle {
         clicked => { root.clicked(); }
     }
     TipArea {
-        text: "Remove this filter";
+        text: Tr.t("Remove this filter");
         hover: ta.has-hover;
     }
     hl := HorizontalLayout {
@@ -1594,7 +1680,7 @@ export component FPill inherits Rectangle {
             vertical-alignment: center;
         }
         Text {
-            text: o.label;
+            text: Tr.t(o.label);
             font-size: 12.5px;
             color: T.text;
             vertical-alignment: center;

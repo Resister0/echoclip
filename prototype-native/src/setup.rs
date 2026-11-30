@@ -1,4 +1,4 @@
-//! Chat B (item 10): first-run setup ("Welcome to Echo", Echo's #setup), the mic test + microphone list, the
+//! first-run setup ("Welcome to Echo", Echo's #setup), the mic test + microphone list, the
 //! "Show me around" tour (once after the setup, again from Settings > App), and the sidebar update card wired to
 //! Echo's server: GET /update/<windows|linux>/x86_64/<version> (204 = up to date, else {version, notes, url,
 //! signature}) + GET /changes?since=<version> for the updates someone skipped. "Restart Echo" downloads the
@@ -6,7 +6,7 @@
 //! Test hooks: ECHO_SETUP=1 opens the setup, ECHO_TOUR=1 starts the tour, ECHO_FAKE_VERSION=1.0.50 pretends to be
 //! that version (a hand-made build is 0.1.0 and never offers updates, like Echo).
 use crate::settings::Store;
-use crate::{AppWindow, SBox, SRow, Su, Tour, Upd, UpdOld};
+use crate::{AppWindow, LangItem, SBox, SRow, Su, SuStep, Tour, Upd, UpdOld};
 use slint::{ComponentHandle, ModelRc, VecModel};
 use std::cell::RefCell;
 use std::path::PathBuf;
@@ -32,11 +32,15 @@ thread_local! {
     static STORE: RefCell<Option<Rc<RefCell<Store>>>> = const { RefCell::new(None) };
     static PENDING: RefCell<Option<Update>> = const { RefCell::new(None) };
     static TIMERS: RefCell<Vec<slint::Timer>> = const { RefCell::new(vec![]) };
-    /// gaps-settings: the window (focused() comes from winit's handler) + the Settings page refresh
+    /// the window (focused() comes from winit's handler) + the Settings page refresh
     static APP: RefCell<Option<slint::Weak<AppWindow>>> = const { RefCell::new(None) };
     static REFRESH: RefCell<Option<Refresh>> = const { RefCell::new(None) };
     /// when Echo last asked for an update (None = not yet: the first check is 30 s after start)
     static UPD_LAST: std::cell::Cell<Option<std::time::Instant>> = const { std::cell::Cell::new(None) };
+    /// what's typed in the language search
+    static LANG_Q: RefCell<String> = const { RefCell::new(String::new()) };
+    /// the language in use when the list opened (shown first)
+    static LANG_TOP: RefCell<String> = const { RefCell::new(String::new()) };
     /// Settings' line under the version ("" = the normal text) + a check by hand is running
     static UPD_STATE: RefCell<String> = const { RefCell::new(String::new()) };
     static CHECKING: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
@@ -59,11 +63,95 @@ pub fn refresh(a: &AppWindow, st: &Store) {
         let (model, inner) = m.get_or_insert_with(|| (Rc::new(VecModel::default()), vec![]));
         a.global::<Su>().set_boxes(ModelRc::from(model.clone()));
         crate::settings::apply(model, inner, st.boxes_of("setup"));
+        let steps: Vec<SuStep> = st.titles_of("setup").iter().map(|t| step_text(t)).collect();
+        a.global::<Su>().set_steps(ModelRc::new(VecModel::from(steps)));
     });
+    fill_langs(a);
+}
+
+/// (heading, intro, optional, icon) of a setup step, by its name in the list. The icons are the ones the same things
+/// have elsewhere in Echo (Settings menu, title bar, library); the globe is the only one drawn for this.
+fn step_text(title: &str) -> SuStep {
+    let (head, intro, optional, icon) = match title {
+        "Language" => ("Your language", "Echo speaks your PC's language when it has it. Pick another one here if you like.", false, GLOBE),
+        "Save key" => ("Your save key", "Press it in any game and Echo saves what just happened.", false, nav_icon("hotkeys")),
+        "Microphone" => ("Your microphone", "Your voice goes on its own track, so you can turn it down or off later in the editor.", false, MIC),
+        "Quality" => ("Recording quality", "Standard suits most PCs. Higher looks sharper but takes more space.", false, nav_icon("quality")),
+        "Old clips" => ("Your old clips", "Moving from another clip app? Bring your clips along - you can also do this later.", false, MOVE_IN),
+        "Controller" => ("Your controller", "Playing with a pad? Set a button combo and it saves a clip like your save key.", true, nav_icon("games")),
+        "Disk space" => ("Disk space", "Clips add up. Echo can shrink old ones while your PC is idle, keep to a limit or clear out old ones - favourites are always kept.", true, nav_icon("storage")),
+        "Test it" => ("Test it", "A short check that game sound and your mic get recorded.", true, PLAY),
+        _ => (title, "", true, ""),
+    };
+    SuStep { name: title.into(), head: head.into(), intro: intro.into(), optional, lang: title == "Language", icon: icon.into() }
+}
+
+const GLOBE: &str = "M12 3a9 9 0 1 0 0 18a9 9 0 1 0 0-18z M3.5 9h17 M3.5 15h17 M12 3c-2.4 2.5-3.6 5.5-3.6 9s1.2 6.5 3.6 9 M12 3c2.4 2.5 3.6 5.5 3.6 9s-1.2 6.5-3.6 9";
+/// the title bar's mic button
+const MIC: &str = "M12 3a3 3 0 0 0-3 3v5a3 3 0 0 0 6 0V6a3 3 0 0 0-3-3z M5 11a7 7 0 0 0 14 0 M12 18v3";
+/// Ic.move (Move to folder)
+const MOVE_IN: &str = "M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z M10 13h6 M13 10l3 3-3 3";
+/// Ic.play
+const PLAY: &str = "M7 4v16l13-8z";
+
+fn nav_icon(id: &str) -> &'static str {
+    crate::settings::NAV.iter().find(|n| n.0 == id).map_or("", |n| n.3)
+}
+
+/// a language's name in English (the list shows it small next to the language's own name)
+fn english_name(code: &str) -> &'static str {
+    match code {
+        "en" => "English",
+        "pt" => "Portuguese",
+        "de" => "German",
+        "es" => "Spanish",
+        "fr" => "French",
+        "tr" => "Turkish",
+        "ja" => "Japanese",
+        "da" => "Danish",
+        "fo" => "Faroese",
+        "pl" => "Polish",
+        "it" => "Italian",
+        "nl" => "Dutch",
+        "sv" => "Swedish",
+        "no" => "Norwegian",
+        "ru" => "Russian",
+        "uk" => "Ukrainian",
+        "lt" => "Lithuanian",
+        "lv" => "Latvian",
+        "vi" => "Vietnamese",
+        _ => "",
+    }
+}
+
+/// the language list for the setup's Language step and the one-time pick, filtered by the search (own name, English
+/// name or code)
+fn fill_langs(a: &AppWindow) {
+    let mine = crate::i18n::system_lang();
+    let all = crate::i18n::available();
+    let q = LANG_Q.with(|q| q.borrow().trim().to_lowercase());
+    let mut v: Vec<LangItem> = all
+        .iter()
+        .map(|(c, n)| LangItem { code: (*c).into(), name: (*n).into(), en: english_name(c).into(), mine: *c == mine })
+        .filter(|l| q.is_empty() || l.name.to_lowercase().contains(&q) || l.en.to_lowercase().contains(&q) || l.code.as_str() == q)
+        .collect();
+    // the language in use when the list opened first, then the PC's own, then the rest in Echo's order (fixed while
+    // it's open, so a row never jumps away under the mouse)
+    let top = LANG_TOP.with(|t| t.borrow().clone());
+    v.sort_by_key(|l| (l.code.as_str() != top, !l.mine));
+    let su = a.global::<Su>();
+    su.set_lang_total(all.len() as i32);
+    su.set_lang(crate::i18n::current().into());
+    su.set_langs(ModelRc::new(VecModel::from(v)));
 }
 
 pub fn open_setup(a: &AppWindow) {
-    a.global::<Su>().set_open(true);
+    LANG_Q.with(|q| q.borrow_mut().clear());
+    LANG_TOP.with(|t| *t.borrow_mut() = crate::i18n::current());
+    let su = a.global::<Su>();
+    su.set_step(0);
+    su.set_reached(0);
+    su.set_open(true);
     STORE.with(|s| {
         if let Some(st) = s.borrow().as_ref() {
             refresh(a, &st.borrow());
@@ -90,7 +178,7 @@ pub fn wire(app: &AppWindow, store: Rc<RefCell<Store>>, r: Refresh) {
         let (w, store) = (app.as_weak(), store.clone());
         app.global::<Su>().on_done(move || {
             let Some(a) = w.upgrade() else { return };
-            let _ = store.borrow_mut().write(&[("setup_done", serde_json::json!(true))]);
+            let _ = store.borrow_mut().write(&[("setup_done", serde_json::json!(true)), ("lang_asked", serde_json::json!(true))]);
             a.global::<Su>().set_open(false);
             store.borrow_mut().listening.clear();
             let w = a.as_weak();
@@ -107,6 +195,54 @@ pub fn wire(app: &AppWindow, store: Rc<RefCell<Store>>, r: Refresh) {
         slint::Timer::single_shot(Duration::from_millis(400), move || {
             if let Some(a) = w.upgrade() {
                 open_setup(&a);
+            }
+        });
+    } else {
+        // 29 Nov 2026: people who had Echo before it spoke other languages get asked once (the setup asks new people).
+        // Someone who already picked one in Settings isn't asked; nor is anyone when there's only English.
+        let asked = store.borrow().v.get("lang_asked").and_then(|v| v.as_bool()).unwrap_or(false);
+        let picked = !store.borrow().s("language").is_empty();
+        if std::env::var("ECHO_LANGPICK").is_ok() || (!asked && !picked && crate::i18n::available().len() > 1) {
+            let w = app.as_weak();
+            slint::Timer::single_shot(Duration::from_millis(600), move || {
+                if let Some(a) = w.upgrade() {
+                    LANG_Q.with(|q| q.borrow_mut().clear());
+                    LANG_TOP.with(|t| *t.borrow_mut() = crate::i18n::current());
+                    fill_langs(&a);
+                    a.global::<Su>().set_pick_open(true);
+                }
+            });
+        } else if !asked {
+            let _ = store.borrow_mut().write(&[("lang_asked", serde_json::json!(true))]);
+        }
+    }
+    // a language picked in the list: it shows at once. The PC's own language is saved as "" (follow the PC).
+    {
+        let (w, store, r) = (app.as_weak(), store.clone(), r.clone());
+        app.global::<Su>().on_pick_lang(move |code| {
+            let Some(a) = w.upgrade() else { return };
+            let keep = if code.as_str() == crate::i18n::system_lang() { String::new() } else { code.to_string() };
+            let _ = store.borrow_mut().write(&[("language", serde_json::json!(keep))]);
+            crate::i18n::apply(&a, &keep);
+            fill_langs(&a);
+            r();
+        });
+    }
+    {
+        let w = app.as_weak();
+        app.global::<Su>().on_lang_search(move |q| {
+            LANG_Q.with(|x| *x.borrow_mut() = q.to_string());
+            if let Some(a) = w.upgrade() {
+                fill_langs(&a);
+            }
+        });
+    }
+    {
+        let (w, store) = (app.as_weak(), store.clone());
+        app.global::<Su>().on_pick_done(move || {
+            let _ = store.borrow_mut().write(&[("lang_asked", serde_json::json!(true))]);
+            if let Some(a) = w.upgrade() {
+                a.global::<Su>().set_pick_open(false);
             }
         });
     }
@@ -147,7 +283,7 @@ pub fn wire(app: &AppWindow, store: Rc<RefCell<Store>>, r: Refresh) {
             r();
         });
     }
-    // update card - gaps-settings: like Echo, "What's new" soon after start, the first check after 30 s, then every
+    // update card - like Echo, "What's new" soon after start, the first check after 30 s, then every
     // 2 h, and again when the window comes to the front (focused(), at most every 5 min)
     APP.with(|x| *x.borrow_mut() = Some(app.as_weak()));
     REFRESH.with(|x| *x.borrow_mut() = Some(r.clone()));
@@ -169,7 +305,7 @@ pub fn wire(app: &AppWindow, store: Rc<RefCell<Store>>, r: Refresh) {
             }
         }
     });
-    // stats-early (13 Nov 2026): the 30 s check has no minutes measured yet, so a session shorter than the 2 h repeat
+    // 13 Nov 2026: the 30 s check has no minutes measured yet, so a session shorter than the 2 h repeat
     // never sent its numbers; one more check after 10 minutes (report_on_quit covers the quit)
     slint::Timer::single_shot(Duration::from_secs(10 * 60), {
         let w = w.clone();
@@ -188,7 +324,7 @@ pub fn wire(app: &AppWindow, store: Rc<RefCell<Store>>, r: Refresh) {
     TIMERS.with(|x| x.borrow_mut().push(t));
 }
 
-/// gaps-settings: Echo's updSoon - the window came to the front (main.rs, winit Focused): ask again when the last
+/// Echo's updSoon - the window came to the front (main.rs, winit Focused): ask again when the last
 /// check is more than 5 min old (people keep Echo in the tray for days). Never before the first check (30 s).
 pub fn focused() {
     let due = UPD_LAST.with(|l| l.get().is_some_and(|t| t.elapsed() > Duration::from_secs(5 * 60)));
@@ -204,7 +340,7 @@ pub fn focused() {
     });
 }
 
-/// gaps-settings: Settings > App Settings > About under "Echo X": (Echo's #updstate text, the button)
+/// Settings > App Settings > About under "Echo X": (Echo's #updstate text, the button)
 pub fn upd_state() -> (String, String) {
     let s = UPD_STATE.with(|s| s.borrow().clone());
     if version() == "0.1.0" && s.starts_with("This copy") {
@@ -252,7 +388,7 @@ fn tour_go(a: &AppWindow, i: i32) {
 }
 
 // ---------- microphones + mic test ----------
-/// ((device name Echo stores in mic_device, label), the default device's name) - gaps-settings: Echo's own list_mics
+/// ((device name Echo stores in mic_device, label), the default device's name) - Echo's own list_mics
 /// + mic_label (what its recorder opens), so the default row can say "Windows default (<device>)"; the old lists
 /// below only when Echo's finds nothing
 fn list_mics() -> (Vec<(String, String)>, String) {
@@ -466,7 +602,7 @@ fn can_self_update() -> bool {
     }
 }
 
-/// gaps-settings: Echo's linux_update_cmd (src-tauri main.rs) for the plain tar.gz build: a terminal one-liner that
+/// Echo's linux_update_cmd (src-tauri main.rs) for the plain tar.gz build: a terminal one-liner that
 /// downloads the newest tar.gz, swaps the Echo program next to this one, then restarts Echo. None on Windows, for the
 /// AppImage and for Flatpak. ⚠ not run here (Windows PC)
 fn linux_update_cmd() -> Option<String> {
@@ -548,7 +684,7 @@ fn changes_since(since: &str) -> Vec<(String, String)> {
 }
 
 /// "Updated to Echo X" once after an update (settings.json native_seen_version = the last version that ran).
-/// gaps-settings: like Echo's whatsNew the card shows at once - with the notes saved when the update was found
+/// like Echo's whatsNew the card shows at once - with the notes saved when the update was found
 /// (native_ui.json "whatsnew", Echo's echo_whatsnew), else "Echo X is installed." - also offline; /changes then
 /// fills in the notes and the updates skipped in between.
 fn whats_new(a: &AppWindow) {
@@ -597,7 +733,7 @@ fn whats_new(a: &AppWindow) {
     });
 }
 
-/// stats-on-quit (13 Nov 2026): the anonymous numbers normally ride along with the update check, so the minutes since
+/// 13 Nov 2026: the anonymous numbers normally ride along with the update check, so the minutes since
 /// the last check were lost when Echo quit. Quitting sends them in one request (same fields as the check, 3 s at most,
 /// the answer is ignored). Nothing when switched off or nothing was measured; dev builds (0.1.0) never report.
 pub fn report_on_quit() {
@@ -635,6 +771,33 @@ pub fn channel_label(ch: &str) -> &'static str {
         "beta" => "Beta",
         "dev" => "Dev",
         _ => "Stable",
+    }
+}
+
+/// a downloaded language pack is waiting to be shown (set off the window's thread)
+static LANG_NEW: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// the update check said a newer pack exists ({"code", "version", "url"}): fetch it - never while a game runs (no
+/// downloads then; the next check, a few hours later, tries again)
+fn lang_pack(l: &serde_json::Value) {
+    let code = l["code"].as_str().unwrap_or("");
+    let version = l["version"].as_u64().unwrap_or(0);
+    let path = l["url"].as_str().unwrap_or("");
+    if code.is_empty() || version == 0 || !path.starts_with('/') || path.contains("..") {
+        return;
+    }
+    if echo_core::recorder::detect_game().is_some() {
+        crate::lib_net::log_line(&format!("language: pack {code} v{version} waits (a game is running)"));
+        return;
+    }
+    let r = crate::lib_net::request("GET", &format!("{}{path}", crate::lib_net::ec_api()), vec![], None, 30)
+        .and_then(|(c, body)| if c == 200 { crate::i18n::save_download(code, version, &body) } else { Err(format!("server answered {c}")) });
+    match r {
+        Ok(()) => {
+            crate::lib_net::log_line(&format!("language: pack {code} v{version} downloaded"));
+            LANG_NEW.store(true, std::sync::atomic::Ordering::Relaxed);
+        }
+        Err(e) => crate::lib_net::log_line(&format!("language: pack {code} v{version} not saved ({e})")),
     }
 }
 
@@ -684,6 +847,13 @@ pub fn check_updates(a: &AppWindow, by_hand: bool) {
                     headers.push(("x-echo-code".to_string(), pass));
                 }
             }
+            // live language packs (29 Nov 2026): the language in use + its pack version ride along; the server adds
+            // "lang" to its answer only when it has a newer pack (no extra call otherwise)
+            let lang = crate::i18n::current();
+            if lang != "en" {
+                url.push_str(if url.contains('?') { "&" } else { "?" });
+                url.push_str(&format!("lang={lang}&lv={}", crate::i18n::pack_version(&lang)));
+            }
             let (code, body) = crate::lib_net::request("GET", &url, headers, None, 30)?;
             if first && (code == 200 || code == 204) {
                 let _ = std::fs::write(&counted, b"1");
@@ -695,6 +865,13 @@ pub fn check_updates(a: &AppWindow, by_hand: bool) {
                 return Err(format!("update server answered {code}"));
             }
             let v: serde_json::Value = serde_json::from_str(&body).map_err(|e| e.to_string())?;
+            if let Some(l) = v.get("lang") {
+                lang_pack(l);
+            }
+            // only a language pack, no new Echo
+            if v.get("version").and_then(|x| x.as_str()).unwrap_or("").is_empty() {
+                return Ok(None);
+            }
             let list = changes_since(&cur2);
             Ok(Some((v, list)))
         },
@@ -703,6 +880,10 @@ pub fn check_updates(a: &AppWindow, by_hand: bool) {
                 CHECKING.with(|c| c.set(false));
             }
             let Some(a) = w.upgrade() else { return };
+            // a newer language pack came: show it right away
+            if LANG_NEW.swap(false, std::sync::atomic::Ordering::Relaxed) {
+                crate::i18n::apply(&a, &crate::i18n::saved_lang());
+            }
             match r {
                 Ok(None) => {
                     crate::lib_net::log_line(&format!("update: up to date ({cur})"));
@@ -758,7 +939,7 @@ pub fn check_updates(a: &AppWindow, by_hand: bool) {
     );
 }
 
-/// r2-threads (L55): AppImage update - the new file over the running AppImage ($APPIMAGE), on a worker. Ok = the
+/// AppImage update - the new file over the running AppImage ($APPIMAGE), on a worker. Ok = the
 /// AppImage to start. ⚠ Linux only, not compiled on the PC it was written on.
 #[cfg(not(windows))]
 fn swap_appimage(f: &std::path::Path) -> Result<PathBuf, String> {
@@ -795,7 +976,7 @@ pub fn install(a: &AppWindow) {
         return;
     };
     if !can_self_update() || u.url.is_empty() {
-        // gaps-settings: Echo's update_install for the Linux tar.gz build: the command goes on the clipboard
+        // Echo's update_install for the Linux tar.gz build: the command goes on the clipboard
         if let Some(cmd) = linux_update_cmd() {
             match crate::lib_net::copy_text(&cmd) {
                 Ok(_) => crate::toast(a, "Update command copied - paste it in a terminal and press Enter. Echo restarts by itself."),
@@ -806,7 +987,7 @@ pub fn install(a: &AppWindow) {
         crate::open_url("https://echoclip.link/download");
         return;
     }
-    // gaps-settings: Echo's updInstall - "Updating…" (no second click), "Try again" when it fails
+    // Echo's updInstall - "Updating…" (no second click), "Try again" when it fails
     let card = a.global::<Upd>();
     if card.get_busy() {
         return;
@@ -832,7 +1013,7 @@ pub fn install(a: &AppWindow) {
                 crate::lib_net::log_line(&format!("update: signature check failed: {e}"));
                 return Err("The update's signature didn't match - not installed".into());
             }
-            // r2-threads (L55): the AppImage swap (a ~100 MB copy) runs here on the worker, not in the done step
+            // the AppImage swap (a ~100 MB copy) runs here on the worker, not in the done step
             #[cfg(not(windows))]
             let f = swap_appimage(&f)?;
             Ok(f)

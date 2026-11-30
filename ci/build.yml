@@ -1,6 +1,6 @@
 name: Build Echo
 on:
-  # chat 27: a push to main only SAVES the code (sync.cmd / sync.sh, both PCs). A release starts from the
+  # a push to main only SAVES the code (sync.cmd / sync.sh, both PCs). A release starts from the
   # "publish-<commit>" tag that publish.cmd pushes (or "Run workflow" here by hand).
   push:
     tags: ['publish-*']
@@ -8,7 +8,7 @@ on:
 permissions:
   contents: write
 jobs:
-  # chat 27: the Windows / Linux builds + the "latest" release here are GONE. The public repo (Resister0/echoclip,
+  # the Windows / Linux builds + the "latest" release here are GONE. The public repo (Resister0/echoclip,
   # ci/public-build.yml) builds every file people download and every update, and Actions in a public repo are free;
   # here they used $9.67 of the $12 free monthly compute in 5 days (Windows minutes count double) + all of the
   # 0.5 GB storage. This repo now only copies the code over (half a minute on Linux). The old private "latest"
@@ -51,12 +51,12 @@ jobs:
             echo "Something that looks like a key is in the files above - not publishing"; exit 1
           fi
           # the public repo builds the releases itself: its workflow + the version number of this build
-          # 2.0 (9 Nov 2026): the native app (Slint + mpv) - asked: "make it 2.0". Still the run number at the end,
+          # 2.0 (9 Nov 2026): the native app (Slint + mpv). Still the run number at the end,
           # so every build is newer than the one before (2.0.x > 1.0.71 for the updater)
           # 9 Nov: the real release is 2.0.0 -> counted from run 73 (the publish after the 2.0.72 test
           # build): run 73 = 2.0.0, 74 = 2.0.1, ... The server treats the one 2.0.72 test build as older than 2.0.0
           # (cloud/src/index.js update()).
-          # 24 Nov 2026 (the user): Stable counts on by itself (2.0.24, 2.0.25, ...) instead of taking every run's
+          # 24 Nov 2026: Stable counts on by itself (2.0.24, 2.0.25, ...) instead of taking every run's
           # number. Beta / dev builds carry the number of the Stable they lead up to: 2.0.25-dev.1, 2.0.25-beta.2, ...
           # (one count for both, so the newest build is always the highest). A pre-release counts as OLDER than
           # its Stable (Echo's ver_gt, echoclip.link's newer()): testers stay on their channel until that Stable

@@ -52,7 +52,7 @@ pub fn ffmpeg() -> Option<PathBuf> {
     if let Some(f) = FF.get() {
         return f.clone();
     }
-    // r2-threads (L53): "not found" is kept for 30 s too - every caller (hover video, player, editor) ran the
+    // "not found" is kept for 30 s too - every caller (hover video, player, editor) ran the
     // search + 'ffmpeg -version' again
     static MISS: std::sync::Mutex<Option<std::time::Instant>> = std::sync::Mutex::new(None);
     if MISS.lock().map_or(false, |m| m.is_some_and(|t| t.elapsed() < std::time::Duration::from_secs(30))) {
@@ -92,7 +92,7 @@ fn find_ffmpeg() -> Option<PathBuf> {
             return Some(f);
         }
     }
-    // Linux (gaps-linux row 38): next to Echo, PATH, then the usual folders a menu start leaves out of PATH
+    // Linux: next to Echo, PATH, then the usual folders a menu start leaves out of PATH
     #[cfg(target_os = "linux")]
     let found = crate::linux::find_ffmpeg();
     #[cfg(not(target_os = "linux"))]
@@ -112,7 +112,7 @@ fn hide(_c: &mut Command) {
     }
 }
 
-/// gaps-cloud (row 5): a cloud-only clip comes in as its streaming address (cloud::play_path)
+/// a cloud-only clip comes in as its streaming address (cloud::play_path)
 fn remote(clip: &Path) -> bool {
     clip.to_string_lossy().starts_with("http")
 }
@@ -162,7 +162,7 @@ fn own_cache_in(dir: &Path, clip: &Path) -> PathBuf {
 }
 
 fn make(job: &Job, out: &Path) -> Result<(), String> {
-    // QA 11 Nov 2026: local clips too - a clip opened before its card picture (+ .dur) was made has no length yet;
+    // 11 Nov 2026: local clips too - a clip opened before its card picture (+ .dur) was made has no length yet;
     // "clip length unknown" then blanked its seek strip for the whole session (main.rs keeps failed sheets)
     let d = if job.dur <= 0.0 { probe_dur(&job.clip) } else { job.dur };
     if d <= 0.0 {
