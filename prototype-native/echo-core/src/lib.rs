@@ -1,4 +1,4 @@
-//! echo-core: Echo's REAL backend for the native app (decision Chat A, 9 Nov).
+//! echo-core: Echo's REAL backend for the native app (9 Nov).
 //! The modules below are Echo's own files from src-tauri/src, compiled UNCHANGED via #[path]: one source of truth,
 //! so every recorder / settings / hotkey / cloud fix made for Echo is in the native app too. None of them use Tauri.
 //! When the Tauri app is retired, move these files here and drop the #[path] lines.

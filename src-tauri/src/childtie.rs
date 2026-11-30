@@ -27,7 +27,7 @@ pub fn spawn(c: Command) -> std::io::Result<Child> {
 }
 
 /// Stop `rclone serve` processes that an earlier Echo started with this config file and left behind (their Echo is
-/// gone: parent = init / the user's systemd). A server of a running Echo is never touched. Returns how many.
+/// gone: parent = init / the session's systemd). A server of a running Echo is never touched. Returns how many.
 pub fn reap_orphans(config: &std::path::Path) -> usize {
     #[cfg(target_os = "linux")]
     {
@@ -110,7 +110,7 @@ mod linux {
             && args.windows(2).any(|w| w[0] == "--config" && w[1] == config)
     }
 
-    /// its Echo is gone: the process was handed to init or to the user's service manager (a "subreaper")
+    /// its Echo is gone: the process was handed to init or to the session's service manager (a "subreaper")
     pub(super) fn orphaned(ppid: i32, parent_comm: Option<&str>) -> bool {
         ppid <= 1 || matches!(parent_comm, None | Some("systemd") | Some("init"))
     }

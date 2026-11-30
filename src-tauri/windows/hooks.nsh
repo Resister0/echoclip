@@ -27,7 +27,7 @@
   RMDir "$INSTDIR\tools"
 !macroend
 
-; Chat 31: the program is EchoClip.exe now (was Echo.exe - Discord's game detection showed "Playing ECHO", a 2017 game).
+; The program is EchoClip.exe now (was Echo.exe - Discord's game detection showed "Playing ECHO", a 2017 game).
 ; Tauri itself deletes the old exe and moves the Start menu + desktop shortcuts when the registry remembers the old
 ; name; this also covers the taskbar pin and installs without that registry value. The "start with Windows" entry is NOT
 ; written here (an installer writing a Run key looks like malware persistence to antivirus heuristics) - Echo rewrites it

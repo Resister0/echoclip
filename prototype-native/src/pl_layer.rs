@@ -1,4 +1,4 @@
-//! Chat C: the editor's video layers (Echo's ed.over, PiP) in the preview. mpv plays only the main track, so each
+//! the editor's video layers (Echo's ed.over, PiP) in the preview. mpv plays only the main track, so each
 //! layer's span is decoded once by ffmpeg into a small picture strip on disk (384..640 px wide, 15 pictures a second,
 //! raw RGBA in %TEMP%\echo-proto-layers) and the picture for the playhead is handed to mpv as a bitmap overlay
 //! (`overlay-add` ids 3..9, under the stickers). Low-res on purpose: it's a preview - the export uses the real video.
@@ -153,6 +153,10 @@ pub fn overlay(e: &Editor, m: &crate::mpv::Mpv) {
 }
 
 /// editor closed: layer pictures off the video, their strips deleted
+/// a fresh mpv has none of the layer pictures: they're sent again (the strips stay)
+pub fn forget_shown() {
+    SHOWN.with(|s| s.borrow_mut().clear());
+}
 pub fn clear(m: Option<&crate::mpv::Mpv>) {
     SHOWN.with(|s| {
         let mut s = s.borrow_mut();

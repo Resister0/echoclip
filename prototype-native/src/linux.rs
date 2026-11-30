@@ -1,6 +1,5 @@
-//! Linux-only pieces (gaps-linux, 10 Nov 2026; rows 38/39/52/53 of NATIVE_GAPS.md + the AppImage menu entry +
-//! the Flatpak-safe file pickers). Windows never compiles this file.
-//! ⚠ Not compiled for Linux on the PC it was written on - see Claude outputs/gaps_done_linux.md for the test list.
+//! Linux-only pieces (10 Nov 2026): the AppImage menu entry, Flatpak-safe file pickers and the other things only
+//! Linux needs. Windows never compiles this file.
 use crate::AppWindow;
 use echo_core::linuxutil;
 use echo_core::recorder::{log_line, sys_cmd};
@@ -53,7 +52,7 @@ pub fn no_inherit_fds() {
     }
 }
 
-/// Port of src-tauri main.rs linux_desktop_entry(): the app menu entry + icon in the user's own folders,
+/// Port of src-tauri main.rs linux_desktop_entry(): the app menu entry + icon in your own folders,
 /// rewritten only when they change. The old Tauri app wrote StartupWMClass=link.echoclip.Echo; the native window's
 /// id is "echo" (popup.rs), so after the auto-update from Tauri KDE showed a generic taskbar icon. Same file name
 /// as before = no second menu entry. Visible for every copy (a hidden entry gives no Alt+Tab icon on KDE); a copy
@@ -88,21 +87,31 @@ fn desktop_entry() {
     let flatpak = [home.join(".local/share/flatpak/app/link.echoclip.Echo"), PathBuf::from("/var/lib/flatpak/app/link.echoclip.Echo")]
         .iter()
         .any(|p| p.exists());
+    // a build by hand has its own entry from build.sh ("Echo (Dev)") and needs no second one
+    let starts_this = |f: &std::path::Path| std::fs::read_to_string(f).is_ok_and(|s| s.lines().any(|l| l.strip_prefix("Exec=").is_some_and(|e| e.trim().trim_matches('"') == exe)));
+    if starts_this(&data.join("applications/echo-dev.desktop")) {
+        return;
+    }
+    let local = data.join("applications/echoclip-local.desktop");
+    // the Flatpak is gone: this copy is "Echo" again, so its own second entry goes
+    if !flatpak && starts_this(&local) {
+        let _ = std::fs::remove_file(&local);
+    }
     let (f, entry) = if flatpak {
         let shared = data.join("applications/link.echoclip.Echo.desktop");
         // our own old entry in front of the Flatpak's: take it away (only when it starts THIS copy)
-        if std::fs::read_to_string(&shared).is_ok_and(|s| s.lines().any(|l| l.strip_prefix("Exec=").is_some_and(|e| e.trim().trim_matches('"') == exe))) {
+        if starts_this(&shared) {
             match std::fs::remove_file(&shared) {
                 Ok(()) => log_line("linux: Flatpak Echo installed - removed this copy's link.echoclip.Echo.desktop so the menu starts the Flatpak"),
                 Err(e) => log_line(&format!("linux: couldn't remove the old menu entry: {e}")),
             }
         }
-        (data.join("applications/echoclip-local.desktop"), entry.replacen("Name=Echo\n", "Name=Echo (AppImage)\n", 1))
+        (local, entry.replacen("Name=Echo\n", "Name=Echo (AppImage)\n", 1))
     } else {
         (data.join("applications/link.echoclip.Echo.desktop"), entry)
     };
     // 10 Nov 2026: leave an entry alone that starts ANOTHER Echo which still exists (a dev build in the repo took
-    // over the user's own AppImage entry, like autostart in rec_core.rs) - the window still gets the icon from it
+    // over your own AppImage entry, like autostart in rec_core.rs) - the window still gets the icon from it
     let other = std::fs::read_to_string(&f).ok().and_then(|s| {
         let e = s.lines().find_map(|l| l.strip_prefix("Exec="))?.trim().to_string();
         let path = match e.strip_prefix('"') { Some(r) => r.split('"').next()?.to_string(), None => e.split_whitespace().next()?.to_string() };
@@ -152,7 +161,7 @@ fn setup_done() -> bool {
         .unwrap_or(false)
 }
 
-// ---------------------------------------------------------------- row 38: ffmpeg
+// ---------------------------------------------------------------- ffmpeg
 
 /// sheets::ffmpeg() on Linux after ECHO_FFMPEG. The old Linux Echo (AppImage / tar.gz) never downloaded ffmpeg -
 /// it used the system's (the Flatpak has its own in /app/bin). Same here, but also: a copy next to Echo (a future
@@ -240,7 +249,7 @@ fn no_ffmpeg_dialog(a: &AppWindow) {
     });
 }
 
-// ---------------------------------------------------------------- row 39: Trash without gio
+// ---------------------------------------------------------------- Trash without gio
 
 /// Delete = Trash, never a permanent delete. gio first (GLib: the home Trash, other drives, and the Trash portal
 /// inside the Flatpak); without gio the desktop's Trash portal (Flatpak) or the freedesktop Trash spec by hand
@@ -392,7 +401,7 @@ fn url_escape(s: &str) -> String {
     out
 }
 
-// ---------------------------------------------------------------- row 52: Do Not Disturb tip
+// ---------------------------------------------------------------- Do Not Disturb tip
 
 /// After a saved clip (Echo's dndTip, 1.5 s later): KDE turns Do Not Disturb on by itself while the screen is
 /// shared, so "Clip saved" never pops up. Say so ONCE (native_ui.json "echo_dndtip" = Echo's localStorage key).
@@ -417,7 +426,7 @@ pub fn clip_saved(a: &AppWindow) {
     });
 }
 
-// ---------------------------------------------------------------- row 53: Flatpak first start
+// ---------------------------------------------------------------- Flatpak first start
 
 /// Flatpak: one desktop dialog at a time - the Welcome screen, then the shortcut dialog (hotkey_linux waits for
 /// open_portals), then the screen-share dialog (= recording starts). Blocks the recorder's start thread until

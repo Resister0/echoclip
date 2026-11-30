@@ -39,7 +39,7 @@ flatpak run org.flatpak.Builder --user --install --force-clean --install-deps-fr
 flatpak run link.echoclip.Echo
 ```
 
-If the build fails, paste the last ~40 lines to Claude. Check `pactl` in the runtime:
+If the build fails, the reason is in the last ~40 lines. Check `pactl` in the runtime:
 `flatpak run --command=sh link.echoclip.Echo -c 'ls -l /usr/bin/pactl /usr/bin/parec /app/bin/pactl'`
 (if `/usr/bin` has both, the pulseaudio-utils module can be removed).
 
@@ -61,8 +61,7 @@ Clips stay in `~/Videos/EchoClips` (shared).
 
 ## Echo's own Flatpak repo (what users install)
 
-Flathub is off: its rules don't allow AI-written manifests or apps that are mostly AI-written (see `Claude outputs/ECHO_LOG.md`, chat 27).
-Instead every publish builds the Flatpak in GitHub Actions and adds it to Echo's own repo:
+Echo isn't on Flathub. Every publish builds the Flatpak in GitHub Actions and adds it to Echo's own repo:
 
 - **Build**: job `flatpak` in `ci/public-build.yml` runs `ci/flatpak-repo.sh` in the public repo: this manifest, `ECHO_VERSION` from `ci/version.txt`, signed with GPG, last 3 versions kept, small update downloads (static deltas).
 - **Hosting**: Cloudflare R2 bucket `echo-flatpak`, public on `https://flatpak.echoclip.link` (`repo/` = the OSTree repo, `echo.flatpakref` = one-click install, `echo.flatpakrepo` = add the repo).

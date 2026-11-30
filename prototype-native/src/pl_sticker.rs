@@ -1,4 +1,4 @@
-//! Chat C: editor stickers (Echo's stickerMenu) - an emoji drawn to a PNG, or a picture / GIF from the PC, as a box of
+//! editor stickers (Echo's stickerMenu) - an emoji drawn to a PNG, or a picture / GIF from the PC, as a box of
 //! kind "image" (src = the file) over the video. Preview: mpv draws each sticker as its own bitmap overlay
 //! (`overlay-add`, ids 10..), decoded once by ffmpeg (GIFs at 20 frames a second, looping), scaled with tiny-skia.
 //! Export: edrender adds them as looping ffmpeg inputs (Echo's render_edit).

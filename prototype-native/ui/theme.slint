@@ -1,9 +1,9 @@
 // Echo's look, ported from ui/index.html (:root variables, .btn, .ib, .cgrp, .pill, kbd, tooltips, toasts).
-import { Focus } from "focus.slint"; // L49: Esc on a Tab-focused button hands the keys back
+import { Focus } from "focus.slint"; // Esc on a Tab-focused button hands the keys back
+import { Tr } from "i18n.slint"; // app languages (src/i18n.rs)
 
 export global T {
-    // text weight boost: Slint's OpenGL text has no ClearType/gamma boost, so Segoe UI looks ~10% thinner than
-    // in Echo's WebView2. Rust sets this on Windows (default 50; ECHO_FONT_BOOST=<n> to try other values)
+    // added to every text weight (ECHO_FONT_BOOST=<n> tries other values)
     in-out property <int> fw: 0;
     in-out property <color> bg: #0d0d10;
     in-out property <color> rail: #0a0a0c;
@@ -18,7 +18,7 @@ export global T {
     in-out property <color> accent2: #9d85ff;
     out property <color> ok: #34d399;
     out property <color> bad: #fb5c7c;
-    in-out property <color> hi: #ffd23f; // progress, trim handles, favourites
+    in-out property <color> hi: #694ed9; // progress, favourites, the editor's selected pieces
     // the gradient's three colours (set by the theme); grad follows them
     in-out property <color> g0: #8b6cff;
     in-out property <color> g1: #6a4cf5;
@@ -30,7 +30,22 @@ export global T {
     in-out property <color> on-hi: #0d0d10;
     // the highlight as TEXT / icon on the panels: hi itself, or a lighter (darker on light themes) version when hi
     // would be hard to read there (settings.rs readable); fills keep T.hi
-    in-out property <color> hi-text: #ffd23f;
+    in-out property <color> hi-text: #8f78ff;
+    // 29 Nov 2026: accent2 made readable as text / icon on the panels (settings.rs accent_text) - for custom accents
+    in-out property <color> accent-text: #9d85ff;
+    // The only text sizes and corners Echo uses (circles and pills take half their own height, tick boxes keep 4 px):
+    // anything else on screen looks like a mistake next to these.
+    out property <length> fs-xs: 11px; // badges, counts, small labels
+    out property <length> fs-s: 12.5px; // the line under a name, hints, tooltips
+    out property <length> fs-m: 14px; // normal text, buttons, rows
+    out property <length> fs-l: 15px; // names of cards and windows
+    out property <length> fs-xl: 17px;
+    out property <length> fs-h3: 20px;
+    out property <length> fs-h2: 22px; // page titles
+    out property <length> fs-h1: 26px;
+    out property <length> r-s: 6px; // key caps, badges, small icon buttons
+    out property <length> r-m: 10px; // buttons, fields, rows
+    out property <length> r-l: 14px; // cards, menus, windows
     out property <length> radius: 14px;
     // Echo uses .15 s for buttons and .18 s for cards; the glow/shadow is NOT animated (it smeared into a trail)
     out property <duration> fade: 150ms;
@@ -151,7 +166,7 @@ export component TipArea {
 export component TipLayer {
     // fills the window; draws the tooltip under (or above, near the bottom) its owner
     property <int> last-alive;
-    // r2-layout (L1): Windows - the video's own window covers anything Slint draws there: a tooltip that would land on
+    // Windows - the video's own window covers anything Slint draws there: a tooltip that would land on
     // it goes to the other side of its owner instead (the player / editor bar buttons)
     in property <bool> avoid;
     in property <length> ax;
@@ -183,7 +198,7 @@ export component TipLayer {
         width: self.w;
         height: tt.preferred-height + 12px;
         background: T.panel2;
-        border-radius: 7px;
+        border-radius: T.r-s;
         border-width: 1px;
         border-color: T.hover;
         drop-shadow-blur: 12px;
@@ -192,8 +207,8 @@ export component TipLayer {
         tt := Text {
             x: 10px;
             width: parent.width - 20px;
-            text: Tip.text;
-            font-size: 12px;
+            text: Tr.t(Tip.text);
+            font-size: T.fs-s;
             color: T.text;
             wrap: word-wrap;
             horizontal-alignment: center;
@@ -228,9 +243,10 @@ export global Notes {
 
 component Spinner inherits Rectangle {
     in property <bool> still;
-    width: 11px;
-    height: 11px;
-    border-radius: 5.5px;
+    in property <length> size: 11px;
+    width: root.size;
+    height: root.size;
+    border-radius: root.size / 2;
     border-width: 2px;
     border-color: still ? T.hi : T.line;
     // the coloured quarter (border-top-color in Echo), turning once per 0.8 s - in 16 steps of 22.5 deg from a 50 ms
@@ -243,55 +259,94 @@ component Spinner inherits Rectangle {
         triggered => { root.step = mod(root.step + 1, 16); }
     }
     if !root.still: Path {
-        width: 11px;
-        height: 11px;
-        viewbox-width: 11;
-        viewbox-height: 11;
+        width: root.size;
+        height: root.size;
+        // the coloured arc sits on the ring at any size (c = centre, r = the ring's middle)
+        property <float> c: root.size / 1px / 2;
+        property <float> r: self.c - 1;
+        viewbox-width: root.size / 1px;
+        viewbox-height: root.size / 1px;
         stroke: T.hi-text;
         stroke-width: 2px;
         fill: transparent;
-        commands: "M 1.6 3.3 A 4.5 4.5 0 0 1 9.4 3.3";
-        transform-rotation: root.step * 22.5deg;
+        // the arc is drawn at its angle instead of turning the Path: a turned Path moved the text next to it up and
+        // down by up to 3 px with every step (30 Nov 2026, the upload box)
+        property <angle> a0: 210deg + root.step * 22.5deg;
+        property <angle> a1: 330deg + root.step * 22.5deg;
+        commands: "M " + (self.c + self.r * cos(self.a0)) + " " + (self.c + self.r * sin(self.a0)) + " A " + self.r + " " + self.r + " 0 0 1 " + (self.c + self.r * cos(self.a1)) + " " + (self.c + self.r * sin(self.a1));
     }
 }
 
-// done = a tick in a soft green ring, error = "!" in a soft red ring (T.ok / T.bad)
-component KindIcon inherits Rectangle {
-    in property <bool> bad;
-    width: 18px;
-    height: 18px;
-    border-radius: 9px;
-    background: (bad ? T.bad : T.ok).with-alpha(0.16);
-    // the icon's 24-unit box over the whole circle (11 Nov 2026): the check sits in the middle of it; the old
-    // 12 px icon nudged in by 3 px drew the check off-centre
-    Icon {
+// 29 Nov 2026: the part done is a 4.5 px bar in the theme colour whose
+// front end leans exactly like Echo's slants, the part still to go is faint fine slants (1.5 px strokes, 5 px apart).
+// The bar moves one slant at a time, so the gap after it is always the same as between two slants.
+// (maybe later: a 4 px bar whose front is cut at a slant, no slants after it)
+export component ProgLine inherits Rectangle {
+    in property <float> pct;
+    // a slider: the fill ends here (under the knob) and the ticks start just past it; -1 = a plain progress line
+    in property <length> knob: -1px;
+    height: 8px;
+    clip: true;
+    property <int> count: floor(self.width / 5px);
+    // the bar glides to each new value over the 250 ms until the next one comes (it hopped before); a slider follows
+    // the mouse at once
+    property <float> shown: clamp(pct, 0, 100);
+    animate shown { duration: root.knob < 0 ? 250ms : 0ms; easing: linear; }
+    // slants covered by the bar (0 = none yet)
+    property <int> k: ceil(self.width * root.shown / 100 / 5px);
+    // the front edge on the k-th slant's line (2.4 px over 8 px), half a stroke to its right
+    property <length> top-x: min(self.width, (k * 5 + 3.2 - 0.3 * 2 + 0.75) * 1px);
+    property <length> bot-x: min(self.width, (k * 5 + 3.2 - 0.3 * 6 + 0.75) * 1px);
+    // the body is a plain rectangle on whole pixels (a Path's half-pixel edges came out jagged in places)
+    if root.knob >= 0 || root.k > 0: Rectangle {
         x: 0;
+        y: 2px;
+        width: root.knob >= 0 ? root.knob : root.bot-x;
+        height: 4px;
+        border-top-left-radius: 2px;
+        border-bottom-left-radius: 2px;
+        background: T.accent;
+    }
+    // the slanted front (progress line only; a slider's knob covers its end)
+    if root.knob < 0 && root.k > 0 && root.top-x > root.bot-x: Path {
+        x: root.bot-x - 0.5px;
+        y: 2px;
+        width: root.top-x - root.bot-x + 0.5px;
+        height: 4px;
+        viewbox-width: self.width / 1px;
+        viewbox-height: 4;
+        fill: T.accent;
+        stroke-width: 0px;
+        commands: "M0 0 H" + (self.width / 1px) + " L0.5 4 H0 Z";
+    }
+    for i in root.count: Path {
+        visible: root.knob >= 0 ? i * 5px > root.knob + 6px : root.k == 0 || i >= root.k + 1;
+        x: i * 5px;
         y: 0;
-        width: parent.width;
-        height: parent.height;
-        stroke: bad ? T.bad : T.ok;
-        stroke-width: 2.2px;
-        commands: bad ? "M12 6v7.5 M12 18h.01" : Ic.check;
+        width: 4px;
+        height: 8px;
+        viewbox-width: 4;
+        viewbox-height: 8;
+        commands: "M3.2 0L0.8 8";
+        stroke: T.text.with-alpha(0.13);
+        stroke-width: 1.5px;
+        stroke-line-cap: round;
     }
 }
 
-// the small outlined button (Echo's .pbx)
-component NoteBtn inherits Rectangle {
+// a message's / box's button as plain text on the right (Undo / Play brighter)
+component NoteAct inherits Rectangle {
     in property <string> label;
-    in property <bool> strong;     // Undo / Play: the text is bright, so it reads as the thing to press
     out property <bool> hov: bta.has-hover;
     callback clicked;
-    width: bt.preferred-width + 18px;
-    height: 22px;
-    border-radius: 7px;
-    border-width: 1px;
-    border-color: bta.has-hover ? T.muted : T.line;
-    background: bta.has-hover ? T.hover.with-alpha(0.5) : transparent;
+    width: bt.preferred-width;
+    height: 28px;
     bt := Text {
+        x: 0;
         text: root.label;
-        font-size: 12px;
-        font-weight: root.strong ? 600 + T.fw : 400 + T.fw;
-        color: bta.has-hover || root.strong ? T.text : T.muted;
+        font-size: T.fs-s;
+        font-weight: 600 + T.fw;
+        color: bta.has-hover ? T.accent2 : T.text;
     }
     bta := TouchArea {
         mouse-cursor: pointer;
@@ -299,132 +354,171 @@ component NoteBtn inherits Rectangle {
     }
 }
 
+// one row of the notes panel (29 Nov 2026, all in one panel): a message = icon,
+// text, button; a progress box = title + %, the slanted progress line, then its text and button under it with room (12 px)
+// 29 Nov 2026: every row gets its kind's colour - a small round icon and a soft fade from the left
+// (green done, red error, the accent for info / running); one message on its own is only as wide as its text
 component NoteView inherits Rectangle {
     in property <Note> n;
-    in property <length> avail;
+    in property <bool> first;
+    in property <bool> single;   // the only message: a short line before its button (the panel is fitted to it)
+    property <color> k: n.prog ? (n.fin ? T.ok : T.accent) : n.kind == 1 ? T.ok : n.kind == 2 ? T.bad : T.accent;
+    property <color> k-text: n.prog ? (n.fin ? T.ok : T.accent-text) : n.kind == 1 ? T.ok : n.kind == 2 ? T.bad : T.accent-text;
     property <bool> shown;
     init => { self.shown = true; }
     property <bool> on: shown && !n.out;
-    // the mouse on the panel or on its button (the button's own TouchArea takes the hover from the panel's)
+    // the mouse on the row or on its button (the button's own TouchArea takes the hover from the row's)
     property <bool> btn-hov;
     property <bool> hovering: ta.has-hover || (btn-hov && n.btn != "");
     changed hovering => { Notes.hover(n.id, self.hovering); }
     opacity: on ? 1 : 0;
     animate opacity { duration: 200ms; }
-    height: n.prog ? box.preferred-height : max(40px, mrow.preferred-height);
+    height: n.prog ? box.preferred-height : max(44px, mrow.preferred-height);
     animate height { duration: 160ms; }
-    // the panel (msg: icon + text + button + padding; prog: 400 px)
-    property <length> w: n.prog ? min(400px, avail) : min(mrow.preferred-width + 2px, avail);
-    animate w { duration: 160ms; }
+    // the kind's soft fade from the left (opaque mix, so it follows any theme)
     Rectangle {
-        x: (parent.width - root.w) / 2;
-        y: root.on ? 0 : 14px;
-        animate y { duration: 200ms; }
-        width: root.w;
-        height: parent.height;
-        background: T.panel2;
-        border-radius: n.prog ? 12px : 11px;
-        border-width: 1px;
-        border-color: !n.prog && n.kind == 2 ? T.bad.with-alpha(0.55) : T.line;
-        drop-shadow-blur: 30px;
-        drop-shadow-offset-y: 10px;
-        drop-shadow-color: #00000088;
-        // a click puts a message (or a finished box) away; a running job's box stays
-        ta := TouchArea {
-            clicked => {
-                if (!n.prog || n.fin) {
-                    Notes.dismiss(n.id);
+        background: @linear-gradient(90deg, root.k.mix(T.panel, 0.11) 0%, T.panel 40%);
+    }
+    // a click puts a message (or a finished box) away; a running job's box stays
+    ta := TouchArea {
+        clicked => {
+            if (!n.prog || n.fin) {
+                Notes.dismiss(n.id);
+            }
+        }
+    }
+    // a thin line between rows
+    if !root.first: Rectangle {
+        y: 0;
+        height: 1px;
+        background: T.line;
+    }
+    mrow := HorizontalLayout {
+        visible: !n.prog;
+        padding-left: 14px;
+        padding-right: root.single ? 18px : 16px;
+        padding-top: 10px;
+        padding-bottom: 10px;
+        spacing: 10px;
+        // the layout ignores a fixed-height child's own y: a full-height slot centres the 22 px circle
+        if n.kind != 3: Rectangle {
+            width: 22px;
+            Rectangle {
+                y: (parent.height - self.height) / 2;
+                width: 22px;
+                height: 22px;
+                border-radius: 11px;
+                background: root.k.with-alpha(0.15);
+                Icon {
+                    width: 16px;
+                    height: 16px;
+                    stroke: root.k-text;
+                    stroke-width: 2.6px;
+                    commands: n.kind == 1 ? "M6 12.5l4 4L18 8" : n.kind == 2 ? "M12 5.5v8.5 M12 18.5v.1" : "M12 10.5v7.5 M12 6v.1";
                 }
             }
         }
-        mrow := HorizontalLayout {
-            visible: !n.prog;
-            padding-left: n.kind == 0 ? 18px : 14px;
-            padding-right: n.btn != "" ? 10px : 18px;
-            padding-top: 10px;
-            padding-bottom: 10px;
-            spacing: 9px;
-            if n.kind == 1 || n.kind == 2: KindIcon {
+        if n.kind == 3: Rectangle {
+            width: 22px;
+            Spinner {
+                size: 16px;
                 y: (parent.height - self.height) / 2;
-                bad: n.kind == 2;
-            }
-            if n.kind == 3: Spinner {
-                y: (parent.height - self.height) / 2;
-            }
-            mt := Text {
-                text: n.title;
-                font-size: 14px;
-                color: T.text;
-                wrap: word-wrap;
-                horizontal-alignment: n.kind == 0 && n.btn == "" ? center : left;
-                vertical-alignment: center;
-            }
-            if n.btn != "": NoteBtn {
-                y: (parent.height - self.height) / 2;
-                label: n.btn;
-                strong: n.btn == "Undo" || n.btn == "Play";
-                changed hov => { root.btn-hov = self.hov; }
-                clicked => { Notes.btn(n.id); }
             }
         }
-        box := VerticalLayout {
-            visible: n.prog;
-            padding-left: 16px;
-            padding-right: 16px;
-            padding-top: 12px;
-            padding-bottom: 12px;
-            spacing: 0;
-            HorizontalLayout {
-                spacing: 8px;
+        Text {
+            text: Tr.t(n.title);
+            font-size: T.fs-m;
+            color: T.text;
+            wrap: word-wrap;
+            horizontal-stretch: 1;
+            vertical-alignment: center;
+        }
+        if n.btn != "" && root.single: Rectangle {
+            y: (parent.height - self.height) / 2;
+            width: 1px;
+            height: 18px;
+            background: T.line;
+        }
+        if n.btn != "": NoteAct {
+            y: (parent.height - self.height) / 2;
+            label: Tr.t(n.btn);
+            changed hov => { root.btn-hov = self.hov; }
+            clicked => { Notes.btn(n.id); }
+        }
+    }
+    box := VerticalLayout {
+        visible: n.prog;
+        padding-left: 14px;
+        padding-right: 16px;
+        padding-top: 11px;
+        padding-bottom: n.btn != "" || n.text != "" ? 6px : 12px;
+        spacing: 0;
+        HorizontalLayout {
+            spacing: 10px;
+            if !n.fin: Rectangle {
+                width: 22px;
                 Spinner {
+                    size: 16px;
                     y: (parent.height - self.height) / 2;
-                    still: n.fin;
-                }
-                Text {
-                    text: n.title;
-                    font-size: 13px;
-                    font-weight: 700 + T.fw;
-                    color: T.text;
-                    overflow: elide;
-                    horizontal-stretch: 1;
-                    vertical-alignment: center;
-                }
-                if n.btn == "": Text {
-                    text: n.text;
-                    font-size: 13px;
-                    color: T.muted;
-                    vertical-alignment: center;
-                }
-                if n.btn != "": NoteBtn {
-                    y: (parent.height - self.height) / 2;
-                    label: n.btn;
-                    changed hov => { root.btn-hov = self.hov; }
-                    clicked => { Notes.btn(n.id); }
                 }
             }
-            if n.pct >= 0: VerticalLayout {
-                padding-top: 8px;
+            if n.fin: Rectangle {
+                width: 22px;
                 Rectangle {
-                    height: 6px;
-                    border-radius: 3px;
-                    background: T.panel;
-                    clip: true;
-                    Rectangle {
-                        x: 0;
-                        width: parent.width * clamp(n.pct, 0, 100) / 100;
-                        animate width { duration: 200ms; easing: linear; } // linear + longer than the update tick (50-250 ms): an ease curve restarted on each = stutter
-                        background: T.hi;
-                        border-radius: 3px;
+                    y: (parent.height - self.height) / 2;
+                    width: 22px;
+                    height: 22px;
+                    border-radius: 11px;
+                    background: T.ok.with-alpha(0.15);
+                    Icon {
+                        width: 16px;
+                        height: 16px;
+                        stroke: T.ok;
+                        stroke-width: 2.6px;
+                        commands: "M6 12.5l4 4L18 8";
                     }
                 }
             }
-            // with a button, the text goes under the bar (the title stays readable; .sub margin-top 6)
-            if n.btn != "" && n.text != "": Rectangle { height: 6px; }
-            if n.btn != "" && n.text != "": Text {
-                text: n.text;
-                font-size: 13px;
+            Text {
+                text: Tr.t(n.title);
+                font-size: T.fs-m;
+                color: T.text;
+                overflow: elide;
+                horizontal-stretch: 1;
+                vertical-alignment: center;
+            }
+            if n.pct >= 0 && !n.fin: Text {
+                text: round(clamp(n.pct, 0, 100)) + "%";
+                font-family: "JetBrains Mono";
+                font-size: T.fs-s;
+                color: T.accent;
+                vertical-alignment: center;
+            }
+        }
+        if n.pct >= 0: VerticalLayout {
+            padding-top: 9px;
+            padding-left: 32px;
+            ProgLine {
+                pct: n.pct;
+            }
+        }
+        // its text (left) and button (right) under the line, with room
+        if n.btn != "" || n.text != "": HorizontalLayout {
+            padding-left: 32px;
+            padding-top: n.pct >= 0 ? 6px : 4px;
+            height: 28px + (n.pct >= 0 ? 6px : 4px);
+            Text {
+                text: Tr.t(n.text);
+                font-size: T.fs-s;
                 color: T.muted;
                 overflow: elide;
+                horizontal-stretch: 1;
+                vertical-alignment: center;
+            }
+            if n.btn != "": NoteAct {
+                label: Tr.t(n.btn);
+                changed hov => { root.btn-hov = self.hov; }
+                clicked => { Notes.btn(n.id); }
             }
         }
     }
@@ -432,16 +526,45 @@ component NoteView inherits Rectangle {
 
 export component ToastLayer {
     in property <length> lift;   // the selection bar is showing: Echo moves #notes up (bottom 84 instead of 24)
-    property <length> avail: min(560px, root.width * 0.92);
-    col := VerticalLayout {
-        x: (root.width - root.avail) / 2;
-        width: root.avail;
-        y: root.height - self.preferred-height - 24px - root.lift;
+    property <length> avail: min(440px, root.width * 0.92);
+    // one message on its own (not a progress box): only as wide as icon + text + its button (29 Nov 2026)
+    property <bool> one: Notes.items.length == 1 && !Notes.items[0].prog;
+    mt := Text {
+        visible: false;
+        text: Tr.t(Notes.items.length > 0 ? Notes.items[0].title : "");
+        font-size: T.fs-m;
+    }
+    mb := Text {
+        visible: false;
+        text: Tr.t(Notes.items.length > 0 ? Notes.items[0].btn : "");
+        font-size: T.fs-s;
+        font-weight: 600 + T.fw;
+    }
+    property <length> fit: 14px + 22px + 10px + mt.preferred-width + (mb.text != "" ? 10px + 1px + 10px + mb.preferred-width : 0px) + 18px + 2px;
+    property <length> pw: root.one ? min(root.avail, root.fit) : root.avail;
+    // ONE panel for every message and box, a thin line between rows (29 Nov 2026)
+    panel := Rectangle {
+        x: (root.width - root.pw) / 2;
+        width: root.pw;
+        height: col.preferred-height;
+        y: root.height - self.height - 24px - root.lift;
         animate y { duration: 200ms; }
-        spacing: 8px;
-        for n in Notes.items: NoteView {
-            n: n;
-            avail: root.avail;
+        visible: Notes.items.length > 0;
+        background: T.panel;
+        border-radius: T.r-m;
+        border-width: 1px;
+        border-color: T.line;
+        drop-shadow-blur: 24px;
+        drop-shadow-offset-y: 8px;
+        drop-shadow-color: #00000070;
+        clip: true;
+        col := VerticalLayout {
+            spacing: 0;
+            for n[i] in Notes.items: NoteView {
+                n: n;
+                first: i == 0;
+                single: root.one;
+            }
         }
     }
 }
@@ -450,6 +573,7 @@ export component ToastLayer {
 export component IconBtn inherits Rectangle {
     in property <string> icon;
     in property <string> tip;
+    in property <string> label;     // a word next to the icon (the clip cards' Edit / Copy)
     in property <bool> on;          // star: yellow + filled
     in property <bool> danger;      // delete: red on hover
     in property <length> size: 34px;
@@ -457,19 +581,27 @@ export component IconBtn inherits Rectangle {
     in property <brush> idle-bg: transparent;
     in property <color> icon-color: T.muted;
     in property <float> idle-opacity: 1; // toolbar controls slightly see-through until hovered
-    // L15: Echo's button:disabled - opacity .55, default cursor, no hover; a click does nothing (and isn't passed on)
+    in property <bool> dark;        // on a dark strip over a picture (clip cards): white icons + a white tint, any theme
+    // Echo's button:disabled - opacity .55, default cursor, no hover; a click does nothing (and isn't passed on)
     in property <bool> enabled: true;
     out property <bool> ctrl;       // Ctrl was held on the last press (Copy: Ctrl+click = the size menu)
     callback clicked;
     property <bool> hov: ta.has-hover && root.enabled;
+    out property <bool> hovered: root.hov; // the clip cards' outline around Edit / Copy darkens with it
     opacity: !root.enabled ? 0.55 : hov ? 1 : idle-opacity;
     animate opacity { duration: T.fade; }
-    width: size;
+    width: root.label == "" ? size : 10px + root.icon-size + 7px + lbl.preferred-width + 12px;
     height: size;
-    border-radius: 9px;
-    background: hov ? T.panel2 : idle-bg;
-    animate background { duration: T.fade; enabled: !T.rgb-live; }
-    // L49: Tab reaches the button (never a click: the page keeps the keys), Enter / Space press it, Echo's
+    border-radius: T.r-m;
+    background: idle-bg;
+    // 29 Nov 2026: a tint of the text colour over whatever is behind - dark on light
+    // themes, light on dark ones, so custom themes follow - and a red tint on delete
+    Rectangle {
+        border-radius: parent.border-radius;
+        background: !root.hov ? transparent : root.danger ? T.bad.with-alpha(root.dark ? 0.35 : 0.14) : root.dark ? #ffffff26 : T.text.with-alpha(0.08);
+        animate background { duration: T.fade; enabled: !T.rgb-live; }
+    }
+    // Tab reaches the button (never a click: the page keeps the keys), Enter / Space press it, Echo's
     // :focus-visible ring (2 px accent2, 2 px out)
     fs := FocusScope {
         focus-on-click: false;
@@ -493,7 +625,7 @@ export component IconBtn inherits Rectangle {
         y: -4px;
         width: root.width + 8px;
         height: root.height + 8px;
-        border-radius: 13px;
+        border-radius: T.r-l;
         border-width: 2px;
         border-color: T.accent2;
     }
@@ -514,14 +646,104 @@ export component IconBtn inherits Rectangle {
         text: root.tip;
         hover: root.hov && !ta.pressed;
     }
+    lbl := Text {
+        visible: root.label != "";
+        x: 10px + root.icon-size + 7px;
+        text: root.label;
+        font-size: T.fs-s;
+        font-weight: 600 + T.fw;
+        color: root.dark ? (root.hov ? #ffffff : #ffffffdd) : root.hov ? T.text : T.muted;
+        vertical-alignment: center;
+    }
     Icon {
+        x: root.label == "" ? (root.width - self.width) / 2 : 10px;
         width: root.icon-size;
         height: root.icon-size;
         commands: root.icon;
-        stroke: root.on ? T.hi-text : root.danger && root.hov ? T.bad : root.hov ? T.text : root.icon-color;
-        fill: root.on ? T.hi-text : transparent;
+        stroke: root.on ? (root.dark ? T.hi.brighter(0.5) : T.hi-text) : root.danger && root.hov ? (root.dark ? #ffffff : T.bad) : root.dark ? (root.hov ? #ffffff : #ffffffcc) : root.hov ? T.text : root.icon-color;
+        fill: root.on ? (root.dark ? T.hi.brighter(0.5) : T.hi-text) : transparent;
         transform-scale: ta.pressed && root.enabled ? 0.88 : 1;
         animate transform-scale { duration: 90ms; }
+    }
+}
+
+// The top bar's Record and Save clip: outlined, 36 px. The dot / icon sits in a 16 px box so both words start at
+// the same place. Record: a thin edge on a soft fill, red edge + text and a blinking dot while it records. Save
+// clip: a theme-coloured edge over a light tint of the gradient, filled with the gradient under the mouse.
+export component BarBtn inherits Rectangle {
+    in property <string> text;
+    in property <string> tip;
+    in property <bool> save;        // Save clip (else Record)
+    in property <bool> on;          // Record: a recording runs
+    in property <bool> enabled: true;
+    out property <length> natural-w: hl.preferred-width;
+    callback clicked;
+    property <bool> hov: ta.has-hover && root.enabled;
+    property <color> red-text: T.bad.mix(T.text, 0.7);
+    height: 36px;
+    border-radius: T.r-m;
+    border-width: 1px;
+    opacity: root.enabled ? 1 : 0.55;
+    border-color: root.save ? (root.hov ? transparent : T.accent-text.with-alpha(0.8))
+        : root.on ? T.bad.with-alpha(0.55) : T.text.with-alpha(root.hov ? 0.28 : 0.14);
+    // Record: a soft fill so it isn't an empty box; Save clip: a light tint of the theme gradient under its edge
+    background: root.save
+        ? (root.hov ? T.grad : @linear-gradient(135deg, T.g0.with-alpha(0.26) 0%, T.g1.with-alpha(0.2) 55%, T.g2.with-alpha(0.24) 100%))
+        : root.on ? T.bad.with-alpha(0.1) : T.text.with-alpha(root.hov ? 0.08 : 0.05);
+    animate border-color { duration: T.fade; enabled: !T.rgb-live; }
+    property <color> fg: root.save ? (root.hov ? T.on-accent : T.accent-text.mix(T.text, 0.75)) : root.on ? root.red-text : T.text;
+    ta := TouchArea {
+        mouse-cursor: root.enabled ? pointer : default;
+        clicked => {
+            if (root.enabled) {
+                root.clicked();
+            }
+        }
+    }
+    TipArea {
+        text: root.tip;
+        hover: root.hov && !ta.pressed;
+    }
+    hl := HorizontalLayout {
+        padding-left: 14px;
+        padding-right: 14px;
+        spacing: 8px;
+        alignment: center;
+        transform-scale: ta.pressed && root.enabled ? 0.96 : 1;
+        animate transform-scale { duration: 90ms; }
+        Rectangle {
+            width: 16px;
+            if !root.save: Rectangle {
+                width: 9px;
+                height: 9px;
+                border-radius: 4.5px;
+                background: T.bad;
+                opacity: root.on && T.blink ? 0.2 : 1;
+            }
+            // instant replay: a circle-arrow round a play sign
+            if root.save: Icon {
+                width: 17px;
+                height: 17px;
+                stroke-width: 1.8px;
+                commands: "M4 12a8 8 0 1 0 2.4-5.7 M6.4 2.8v3.5h3.5";
+                stroke: root.fg;
+            }
+            if root.save: Icon {
+                width: 17px;
+                height: 17px;
+                stroke-width: 1.4px;
+                commands: "M10.4 9.4v5.2l4.3-2.6z";
+                stroke: root.fg;
+                fill: root.fg;
+            }
+        }
+        Text {
+            text: root.text;
+            vertical-alignment: center;
+            font-size: T.fs-m;
+            font-weight: 600 + T.fw;
+            color: root.fg;
+        }
     }
 }
 
@@ -536,6 +758,7 @@ export component Btn inherits Rectangle {
     in property <bool> red;         // red icon always (Echo's delete in the player)
     in property <bool> active;      // yellow border + text (Echo's #ptrim.on)
     in property <bool> small;       // .btn.sm
+    in property <bool> flat;        // the main button without its glow (in a row of buttons)
     in property <length> text-size: 0px; // other text size (0 = the normal 14 / small 13)
     in property <bool> left-half;   // left part of a split button
     in property <bool> right-half;  // right part of a split button (chevron)
@@ -549,7 +772,7 @@ export component Btn inherits Rectangle {
     // small coloured text right after the label, centered with it (Echo's .ecplan .save "-17%" next to the year price)
     in property <string> badge;
     in property <color> badge-color: #a78bfa;
-    // L15: Echo's button:disabled - opacity .55, default cursor, no hover; a click does nothing (and isn't passed on)
+    // Echo's button:disabled - opacity .55, default cursor, no hover; a click does nothing (and isn't passed on)
     in property <bool> enabled: true;
     out property <bool> ctrl;       // Ctrl was held on the last press (Copy: Ctrl+click = the size menu)
     callback clicked;
@@ -560,19 +783,21 @@ export component Btn inherits Rectangle {
     width: text == "" ? (right-half ? 30px : self.height) : hl.preferred-width;
     // the width the content wants (11 Nov 2026: Record + Save clip take the wider of the two, app.slint)
     out property <length> natural-w: hl.preferred-width;
-    border-top-left-radius: right-half ? 0 : 10px;
-    border-bottom-left-radius: right-half ? 0 : 10px;
-    border-top-right-radius: left-half ? 0 : 10px;
-    border-bottom-right-radius: left-half ? 0 : 10px;
+    border-top-left-radius: right-half ? 0 : T.r-m;
+    border-bottom-left-radius: right-half ? 0 : T.r-m;
+    border-top-right-radius: left-half ? 0 : T.r-m;
+    border-bottom-right-radius: left-half ? 0 : T.r-m;
     border-width: primary ? 0 : 1px;
-    border-color: edge != transparent ? edge : delb ? (hov ? #ff7590 : T.bad) : active ? T.hi-text : danger && hov ? T.bad : hov ? T.hover : T.line;
-    background: primary ? T.grad : delb ? (hov ? #ff7590 : T.bad) : hov ? T.panel2 : T.panel;
-    drop-shadow-blur: primary ? 20px : 0;
+    // 29 Nov 2026: outline buttons get an accent edge + a faint accent fill (mixed into
+    // the panel, so it follows any custom theme), delete ones a red fill, the main one a stronger glow + a soft ring
+    border-color: edge != transparent ? edge : delb ? (hov ? #ff7590 : T.bad) : active ? T.hi-text : danger && hov ? T.bad : hov ? T.accent.mix(T.line, 0.6) : T.line;
+    background: primary ? T.grad : delb ? (hov ? #ff7590 : T.bad) : !hov ? T.panel : danger ? T.bad.mix(T.panel, 0.14) : T.accent.mix(T.panel, 0.08);
+    drop-shadow-blur: primary && !flat ? 20px : 0;
     drop-shadow-offset-y: primary ? 6px : 0;
-    drop-shadow-color: T.accent.with-alpha(0.25);
+    drop-shadow-color: T.accent.with-alpha(primary && hov ? 0.45 : 0.25);
     animate background, border-color { duration: T.fade; enabled: !T.rgb-live; }
     property <color> fg: text-color != transparent ? text-color : primary ? T.on-accent : active ? T.hi-text : danger && hov ? T.bad : T.text;
-    // L49: Tab reaches the button (never a click: the page keeps the keys), Enter / Space press it, Echo's
+    // Tab reaches the button (never a click: the page keeps the keys), Enter / Space press it, Echo's
     // :focus-visible ring (2 px accent2, 2 px out)
     fs := FocusScope {
         focus-on-click: false;
@@ -596,7 +821,7 @@ export component Btn inherits Rectangle {
         y: -4px;
         width: root.width + 8px;
         height: root.height + 8px;
-        border-radius: 14px;
+        border-radius: T.r-l;
         border-width: 2px;
         border-color: T.accent2;
     }
@@ -620,8 +845,17 @@ export component Btn inherits Rectangle {
     }
     // brightness on hover for the primary button
     if root.primary && root.hov: Rectangle {
-        border-radius: 10px;
+        border-radius: T.r-m;
         background: #ffffff1c;
+    }
+    if root.primary && root.hov: Rectangle {
+        x: -3px;
+        y: -3px;
+        width: root.width + 6px;
+        height: root.height + 6px;
+        border-radius: T.r-m + 3px;
+        border-width: 3px;
+        border-color: T.accent.with-alpha(0.22);
     }
     hl := HorizontalLayout {
         padding-left: root.text == "" ? 0 : (root.small ? 11px : 15px);
@@ -644,19 +878,19 @@ export component Btn inherits Rectangle {
             height: root.right-half ? 13px : 16px;
             stroke-width: root.right-half ? 2.4px : 1.8px;
             commands: root.icon;
-            stroke: root.red ? T.bad : root.fg;
+            stroke: root.red ? T.bad : root.hov && !root.primary && !root.delb && !root.danger && !root.active && root.text-color == transparent ? T.accent-text : root.fg;
         }
         if root.text != "": Text {
             text: root.text;
             vertical-alignment: center;
-            font-size: root.text-size > 0 ? root.text-size : root.small ? 13px : 14px;
+            font-size: root.text-size > 0 ? root.text-size : root.small ? T.fs-s : T.fs-m;
             font-weight: (root.primary || root.delb ? 600 : 500) + T.fw;
             color: root.primary ? T.on-accent : root.delb ? white : root.fg;
         }
         if root.text != "" && root.badge != "": Text {
             text: root.badge;
             vertical-alignment: center;
-            font-size: 11px;
+            font-size: T.fs-xs;
             color: root.badge-color;
         }
     }
@@ -672,7 +906,7 @@ export component SplitLine inherits Rectangle {
 export component Pill inherits Rectangle {
     in property <string> text;
     in property <color> dot: transparent;
-    in property <length> max-w: 100000px; // r2-layout (L8): the header's pill elides past this
+    in property <length> max-w: 100000px; // the header's pill elides past this
     height: 30px;
     width: min(hl.preferred-width, root.max-w);
     border-radius: 15px;
@@ -692,7 +926,7 @@ export component Pill inherits Rectangle {
         }
         Text {
             text: root.text;
-            font-size: 12.5px;
+            font-size: T.fs-s;
             color: T.muted;
             vertical-alignment: center;
             overflow: elide;
@@ -703,12 +937,39 @@ export component Pill inherits Rectangle {
     @children
 }
 
+// 29 Nov 2026: the player's VOL ticks as a meter (status card + storage drawer): slanted ticks, 7 px apart, as
+// many as fit the room it gets; the lit ones in `lit`
+export component SlantTicks inherits Rectangle {
+    in property <float> frac;
+    in property <color> lit: T.accent;
+    property <int> count: max(3, floor((self.width - 1px) / 7px));
+    property <int> n: frac <= 0 ? 0 : max(1, min(count, round(frac * count)));
+    min-width: 3 * 7px + 1px;
+    horizontal-stretch: 1;
+    // fills the row's height and centres the ticks: a fixed 12 px sat at the top of a row, 2 px above the
+    // texts beside it
+    min-height: 12px;
+    preferred-height: 12px;
+    vertical-stretch: 0;
+    for i in root.count: Path {
+        x: i * 7px;
+        y: (parent.height - 12px) / 2;
+        width: 7.9px;
+        height: 12px;
+        viewbox-width: 7.9;
+        viewbox-height: 12;
+        commands: "M3.9 0H7.9L4 12H0Z";
+        fill: i < root.n ? root.lit : T.text.with-alpha(0.10);
+        stroke-width: 0px;
+    }
+}
+
 // Echo's kbd
 export component Kbd inherits Rectangle {
     in property <string> text;
     height: 20px;
     width: kt.preferred-width + 12px;
-    border-radius: 5px;
+    border-radius: T.r-s;
     background: T.panel2;
     border-width: 1px;
     border-color: T.hover;
@@ -716,14 +977,14 @@ export component Kbd inherits Rectangle {
         y: parent.height - 2px;
         height: 2px;
         background: T.hover;
-        border-bottom-left-radius: 5px;
-        border-bottom-right-radius: 5px;
+        border-bottom-left-radius: T.r-s;
+        border-bottom-right-radius: T.r-s;
     }
     kt := Text {
         y: 3px;
         text: root.text;
-        font-family: "Segoe UI"; // Echo: kbd { font: 600 11px "Segoe UI" }
-        font-size: 11px;
+        font-family: "Cantarell";
+        font-size: T.fs-xs;
         font-weight: 600 + T.fw;
         color: T.text;
     }
@@ -731,21 +992,23 @@ export component Kbd inherits Rectangle {
 
 export component Badge inherits Rectangle {
     in property <string> text;
+    in property <bool> mono; // times
     in property <brush> bg: #000000dd;
     in property <color> fg: white; // T.on-accent when bg is the accent (11 Nov 2026)
     height: 20px;
     width: bt.preferred-width + 14px;
-    border-radius: 6px;
+    border-radius: T.r-s;
     background: bg;
     bt := Text {
+        font-family: root.mono ? "JetBrains Mono" : "Cantarell";
         text: root.text;
-        font-size: 11.5px;
+        font-size: T.fs-xs;
         font-weight: 600 + T.fw;
         color: root.fg;
     }
 }
 
-// Chat A: the Copy menu's sizes + default from Echo's settings (copy.rs fills it; right-click a size = default)
+// the Copy menu's sizes + default from Echo's settings (copy.rs fills it; right-click a size = default)
 export global CopyCfg {
     in-out property <string> def: "full";
     in-out property <string> free: "20 MB";
@@ -753,7 +1016,7 @@ export global CopyCfg {
     in-out property <string> nitro: "1 GB";
     in-out property <string> custom: "100 MB";
     callback set-default(string);
-    // gaps-player (row 14): the sizes as numbers ("· fits" hints), the clip's size from its "22.7 MB" text, and the
+    // the sizes as numbers ("· fits" hints), the clip's size from its "22.7 MB" text, and the
     // Custom box (Echo's discord_custom_mb)
     in-out property <float> free-mb: 20;
     in-out property <float> basic-mb: 50;
@@ -764,6 +1027,21 @@ export global CopyCfg {
 }
 
 // one line in a menu (copy sizes, sort)
+// The gray mouse-over for list rows (menus, dropdowns, list items): a gray fade from the left + a short gray line.
+// Put it first in the row (under the row's content) with the row's own corners.
+export component HoverC inherits Rectangle {
+    in property <bool> on;
+    background: root.on ? @linear-gradient(90deg, T.text.with-alpha(0.08) 0%, T.text.with-alpha(0.0) 100%) : transparent;
+    if root.on: Rectangle {
+        x: 0;
+        y: min(8px, parent.height * 0.25);
+        width: 2px;
+        height: parent.height - 2 * self.y;
+        border-radius: 1px;
+        background: T.hover;
+    }
+}
+
 export component MenuRow inherits Rectangle {
     in property <string> text;
     in property <string> right;
@@ -773,8 +1051,8 @@ export component MenuRow inherits Rectangle {
     callback clicked;
     callback right-clicked;
     height: 36px;
-    border-radius: 8px;
-    background: ta.has-hover ? T.panel2 : transparent;
+    border-radius: T.r-m;
+    HoverC { on: ta.has-hover; border-radius: parent.border-radius; }
     ta := TouchArea {
         mouse-cursor: pointer;
         clicked => { root.clicked(); }
@@ -799,10 +1077,10 @@ export component MenuRow inherits Rectangle {
         }
         Text {
             text: root.text;
-            font-size: 13.5px;
+            font-size: T.fs-m;
             color: T.text;
             vertical-alignment: center;
-            overflow: elide; // r2-layout (L26): a long name (mic, deep folder) ends in … instead of running out
+            overflow: elide; // a long name (mic, deep folder) ends in … instead of running out
         }
         if root.badge != "": Rectangle {
             y: (parent.height - self.height) / 2;
@@ -813,132 +1091,245 @@ export component MenuRow inherits Rectangle {
             border-color: T.hi.with-alpha(0.4);
             bdt := Text {
                 text: root.badge;
-                font-size: 10.5px;
+                font-size: T.fs-xs;
                 color: T.hi-text;
             }
         }
         Rectangle { horizontal-stretch: 1; }
         if root.right != "": Text {
             text: root.right;
-            font-size: 12.5px;
+            font-size: T.fs-s;
             color: T.muted;
             vertical-alignment: center;
         }
     }
 }
 
-// Echo's copy menu (sizes for Discord) - real (Chat A: copy.rs)
+// one size in the Copy menu: its name, then the size with a short note (original / fits / smaller). The
+// default has a theme-coloured edge and says so in its corner; the others tell you how to make them the default.
+component CopyTile inherits Rectangle {
+    in property <string> name;
+    in property <string> size;
+    in property <string> note;
+    in property <bool> good;     // the note in green (the file goes as it is)
+    in property <bool> def;
+    callback clicked;
+    callback right-clicked;
+    height: tl.preferred-height;
+    border-radius: T.r-m;
+    border-width: 1px;
+    border-color: root.def ? T.accent.with-alpha(0.6) : T.text.with-alpha(0.09);
+    background: root.def ? T.accent.with-alpha(0.09) : ta.has-hover ? T.text.with-alpha(0.05) : transparent;
+    animate background { duration: T.fade; enabled: !T.rgb-live; }
+    ta := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+        pointer-event(e) => {
+            if (e.button == PointerEventButton.right && e.kind == PointerEventKind.up) {
+                root.right-clicked();
+            }
+        }
+    }
+    TipArea {
+        text: Tr.t("Right-click: make this the default");
+        hover: ta.has-hover && !root.def;
+        above: true;
+    }
+    tl := VerticalLayout {
+        padding-left: 10px;
+        padding-right: 10px;
+        padding-top: 8px;
+        padding-bottom: 8px;
+        spacing: 3px;
+        HorizontalLayout {
+            Text {
+                text: root.name;
+                font-size: T.fs-s;
+                color: T.muted;
+                overflow: elide;
+                horizontal-stretch: 1;
+            }
+            if root.def: Text {
+                text: Tr.t("default");
+                font-size: T.fs-xs;
+                font-weight: 600 + T.fw;
+                color: T.accent-text;
+                vertical-alignment: center;
+            }
+        }
+        HorizontalLayout {
+            spacing: 6px;
+            Text {
+                text: root.size;
+                font-size: T.fs-l;
+                font-weight: 650 + T.fw;
+                color: T.text;
+            }
+            Rectangle { horizontal-stretch: 1; }
+            Text {
+                text: root.note;
+                font-size: T.fs-xs;
+                font-weight: 600 + T.fw;
+                color: root.good ? T.ok.mix(T.text, 0.75) : T.dim;
+                vertical-alignment: center;
+            }
+        }
+    }
+}
+
+// Echo's copy menu (sizes for Discord) - real (copy.rs). Four tiles (click = copy, right-click = the default)
+// and a Custom size row.
 export component CopyMenuBody inherits Rectangle {
     in property <string> size-text;
     callback picked(string);
     callback cancel();      // Esc in the Custom box (close the menu)
-    // the clip's size in MB (-1 = unknown: no "· fits" hints)
+    // the clip's size in MB (-1 = unknown: no fits / smaller notes)
     property <float> clip-mb: root.size-text == "" ? -1 : CopyCfg.mb-of(root.size-text);
-    pure function hint(t: string, mb: float) -> string {
-        return t + (root.clip-mb >= 0 && root.clip-mb <= mb ? " · fits" : "");
+    pure function note(mb: float) -> string {
+        return root.clip-mb < 0 ? "" : root.clip-mb <= mb ? Tr.t("fits") : Tr.t("smaller");
     }
-    width: 260px;
+    width: 300px;
     height: vl.preferred-height;
     background: T.panel;
-    border-radius: 12px;
+    border-radius: T.r-l;
     border-width: 1px;
     border-color: T.line;
     drop-shadow-blur: 40px;
     drop-shadow-offset-y: 14px;
     drop-shadow-color: #000000aa;
-    TouchArea { }
+    // a click on an empty spot takes the typing focus off the Custom box (its outline goes); Esc still closes
+    mfs := FocusScope {
+        key-pressed(e) => {
+            if (e.text == Key.Escape) {
+                root.cancel();
+                return accept;
+            }
+            reject
+        }
+    }
+    TouchArea {
+        clicked => { mfs.focus(); }
+    }
     vl := VerticalLayout {
         padding: 6px;
-        Text {
-            text: "Copy · this clip is " + root.size-text;
-            font-size: 11.5px;
-            color: T.dim;
-            height: 26px;
-            vertical-alignment: center;
-            x: 10px;
+        // the title + the clip's own size
+        HorizontalLayout {
+            height: 34px;
+            padding-left: 6px;
+            padding-right: 6px;
+            Text {
+                text: Tr.t("Copy to clipboard");
+                font-size: T.fs-s;
+                font-weight: 600 + T.fw;
+                color: T.text;
+                vertical-alignment: center;
+                horizontal-stretch: 1;
+            }
+            if root.size-text != "": Text {
+                text: Tr.t("clip is " + root.size-text);
+                font-size: T.fs-s;
+                color: T.dim;
+                vertical-alignment: center;
+            }
         }
-        MenuRow {
-            text: "Full size";
-            badge: CopyCfg.def == "full" ? "default" : "";
-            right: "original";
-            clicked => { root.picked("full"); }
-            right-clicked => { CopyCfg.set-default("full"); }
-        }
-        MenuRow {
-            text: "Discord Free";
-            badge: CopyCfg.def == "free" ? "default" : "";
-            right: root.hint(CopyCfg.free, CopyCfg.free-mb);
-            clicked => { root.picked("free"); }
-            right-clicked => { CopyCfg.set-default("free"); }
-        }
-        MenuRow {
-            text: "Nitro Basic";
-            badge: CopyCfg.def == "basic" ? "default" : "";
-            right: root.hint(CopyCfg.basic, CopyCfg.basic-mb);
-            clicked => { root.picked("basic"); }
-            right-clicked => { CopyCfg.set-default("basic"); }
-        }
-        MenuRow {
-            text: "Nitro";
-            badge: CopyCfg.def == "nitro" ? "default" : "";
-            right: root.hint(CopyCfg.nitro, CopyCfg.nitro-mb);
-            clicked => { root.picked("nitro"); }
-            right-clicked => { CopyCfg.set-default("nitro"); }
-        }
-        // Echo's Custom row: a number box + "MB" - type a size, Enter copies (saved to discord_custom_mb)
-        Rectangle {
-            height: 36px;
-            border-radius: 8px;
-            background: cta.has-hover ? T.panel2 : transparent;
-            cta := TouchArea {
-                mouse-cursor: pointer;
-                clicked => {
-                    cin.focus();
-                    cin.select-all();
+        GridLayout {
+            padding-top: 2px;
+            padding-left: 2px;
+            padding-right: 2px;
+            padding-bottom: 6px;
+            spacing: 5px;
+            Row {
+                CopyTile {
+                    name: Tr.t("Full size");
+                    size: root.size-text != "" ? root.size-text : Tr.t("Original");
+                    note: root.size-text != "" ? Tr.t("original") : "";
+                    good: true;
+                    def: CopyCfg.def == "full";
+                    clicked => { root.picked("full"); }
+                    right-clicked => { CopyCfg.set-default("full"); }
                 }
+                CopyTile {
+                    name: Tr.t("Discord Free");
+                    size: CopyCfg.free;
+                    note: root.note(CopyCfg.free-mb);
+                    good: root.clip-mb >= 0 && root.clip-mb <= CopyCfg.free-mb;
+                    def: CopyCfg.def == "free";
+                    clicked => { root.picked("free"); }
+                    right-clicked => { CopyCfg.set-default("free"); }
+                }
+            }
+            Row {
+                CopyTile {
+                    name: Tr.t("Nitro Basic");
+                    size: CopyCfg.basic;
+                    note: root.note(CopyCfg.basic-mb);
+                    good: root.clip-mb >= 0 && root.clip-mb <= CopyCfg.basic-mb;
+                    def: CopyCfg.def == "basic";
+                    clicked => { root.picked("basic"); }
+                    right-clicked => { CopyCfg.set-default("basic"); }
+                }
+                CopyTile {
+                    name: Tr.t("Nitro");
+                    size: CopyCfg.nitro;
+                    note: root.note(CopyCfg.nitro-mb);
+                    good: root.clip-mb >= 0 && root.clip-mb <= CopyCfg.nitro-mb;
+                    def: CopyCfg.def == "nitro";
+                    clicked => { root.picked("nitro"); }
+                    right-clicked => { CopyCfg.set-default("nitro"); }
+                }
+            }
+        }
+        // Echo's Custom size: one field with the number and "MB" in it - type a size, Enter or Copy copies
+        // (saved to discord_custom_mb). Right-click the row = the default.
+        Rectangle {
+            height: 40px;
+            border-radius: T.r-m;
+            border-width: 1px;
+            border-color: CopyCfg.def == "custom" ? T.accent.with-alpha(0.6) : T.text.with-alpha(0.09);
+            background: CopyCfg.def == "custom" ? T.accent.with-alpha(0.09) : transparent;
+            cta := TouchArea {
+                clicked => { mfs.focus(); }
                 pointer-event(e) => {
                     if (e.button == PointerEventButton.right && e.kind == PointerEventKind.up) {
                         CopyCfg.set-default("custom");
                     }
                 }
             }
+            TipArea {
+                text: Tr.t("Right-click: make this the default");
+                hover: cta.has-hover && CopyCfg.def != "custom" && !fta.has-hover && !gta.has-hover;
+                above: true;
+            }
             HorizontalLayout {
                 padding-left: 10px;
-                padding-right: 10px;
-                spacing: 8px;
+                padding-right: 5px;
+                spacing: 6px;
                 Text {
-                    text: "Custom";
-                    font-size: 13.5px;
-                    color: T.text;
+                    text: Tr.t("Custom size");
+                    font-size: T.fs-s;
+                    color: T.muted;
+                    vertical-alignment: center;
+                    horizontal-stretch: 1;
+                }
+                if CopyCfg.def == "custom": Text {
+                    text: Tr.t("default");
+                    font-size: T.fs-xs;
+                    font-weight: 600 + T.fw;
+                    color: T.accent-text;
                     vertical-alignment: center;
                 }
-                if CopyCfg.def == "custom": Rectangle {
-                    y: (parent.height - self.height) / 2;
-                    height: 18px;
-                    width: cbd.preferred-width + 12px;
-                    border-radius: 9px;
-                    border-width: 1px;
-                    border-color: T.hi.with-alpha(0.4);
-                    cbd := Text {
-                        text: "default";
-                        font-size: 10.5px;
-                        color: T.hi-text;
-                    }
-                }
-                Rectangle { horizontal-stretch: 1; }
+                // the field: the number on the right, "MB" after it, both inside
                 Rectangle {
                     y: (parent.height - self.height) / 2;
-                    width: 54px;
-                    height: 24px;
-                    border-radius: 6px;
+                    width: 84px;
+                    height: 28px;
+                    border-radius: T.r-s;
+                    background: T.text.with-alpha(0.06);
                     border-width: 1px;
-                    border-color: cin.has-focus ? T.accent : T.line;
-                    background: T.panel2;
-                    TipArea {
-                        text: "Type a size, then press Enter";
-                        hover: cta.has-hover;
-                    }
+                    border-color: cin.has-focus ? T.accent : fta.has-hover ? T.text.with-alpha(0.14) : transparent;
                     FocusScope {
+                        x: 8px;
+                        width: parent.width - 8px - 4px - mbt.width - 9px;
                         // Esc closes the menu (it doesn't reach the player / library behind it)
                         key-pressed(e) => {
                             if (e.text == Key.Escape) {
@@ -948,13 +1339,13 @@ export component CopyMenuBody inherits Rectangle {
                             reject
                         }
                         cin := TextInput {
-                            x: 6px;
-                            width: parent.width - 12px;
                             text: CopyCfg.custom-mb;
                             input-type: InputType.number;
                             single-line: true;
-                            font-size: 12.5px;
+                            font-size: T.fs-s;
+                            font-weight: 600 + T.fw;
                             color: T.text;
+                            horizontal-alignment: right;
                             vertical-alignment: center;
                             selection-background-color: T.accent.with-alpha(0.45);
                             selection-foreground-color: T.text;
@@ -969,26 +1360,51 @@ export component CopyMenuBody inherits Rectangle {
                             }
                         }
                     }
+                    mbt := Text {
+                        x: parent.width - self.width - 9px;
+                        text: Tr.t("MB");
+                        font-size: T.fs-s;
+                        color: T.dim;
+                        vertical-alignment: center;
+                    }
+                    // on top of the text: the text box took the mouse from it, so the gray hover flickered
+                    fta := TouchArea {
+                        mouse-cursor: text;
+                        clicked => {
+                            cin.focus();
+                            cin.select-all();
+                        }
+                    }
+                    TipArea {
+                        text: Tr.t("Type a size, then press Enter");
+                        hover: fta.has-hover;
+                    }
                 }
-                Text {
-                    text: "MB";
-                    font-size: 12.5px;
-                    color: T.muted;
-                    vertical-alignment: center;
+                // Copy at the same height, a soft tint of the theme colour
+                Rectangle {
+                    y: (parent.height - self.height) / 2;
+                    width: gt.preferred-width + 24px;
+                    height: 28px;
+                    border-radius: T.r-s;
+                    background: T.accent.with-alpha(gta.has-hover ? 0.36 : 0.24);
+                    animate background { duration: T.fade; enabled: !T.rgb-live; }
+                    gt := Text {
+                        text: Tr.t("Copy");
+                        font-size: T.fs-s;
+                        font-weight: 600 + T.fw;
+                        color: T.text;
+                        horizontal-alignment: center;
+                        vertical-alignment: center;
+                    }
+                    gta := TouchArea {
+                        mouse-cursor: pointer;
+                        clicked => {
+                            CopyCfg.set-custom(cin.text);
+                            root.picked("custom");
+                        }
+                    }
                 }
             }
-        }
-        Rectangle {
-            height: 1px;
-            background: T.line;
-        }
-        Text {
-            text: "Right-click a size to make it the Copy default";
-            font-size: 11.5px;
-            color: T.dim;
-            height: 26px;
-            vertical-alignment: center;
-            x: 10px;
         }
     }
 }

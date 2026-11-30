@@ -1,7 +1,7 @@
 fn main() {
     // re-embed the UI whenever anything in ui/ changes
     println!("cargo:rerun-if-changed=../ui");
-    // Echo's Google Drive login secret (chat 29): kept out of the code, because GitHub's push protection blocks
+    // Echo's Google Drive login secret: kept out of the code, because GitHub's push protection blocks
     // Google client secrets in the public repo. From the env var ECHO_GDRIVE_SECRET (public build: repo secret) or
     // src-tauri/gdrive.secret.txt (private repo only - "*.secret.txt" is in ci/public-exclude.txt). Neither = empty,
     // and Echo uses rclone's own Google login.

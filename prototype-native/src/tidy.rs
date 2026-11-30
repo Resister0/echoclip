@@ -1,4 +1,4 @@
-//! Chat D - Echo's "Tidy up" (openTidy): clips saved twice (same game, time ranges overlap > 50 %, the LATEST is
+//! Echo's "Tidy up" (openTidy): clips saved twice (same game, time ranges overlap > 50 %, the LATEST is
 //! pre-marked KEEP - 10 Nov 2026: the newest save holds the last seconds that may matter), very short ones
 //! (< 5 s, pre-ticked), the biggest (top 10 over 100 MB, not ticked). Session cleanup (10 Nov 2026) adds two
 //! sections, both not ticked: an edit and its original (keep one), and clips that are in the cloud too (only the
@@ -14,7 +14,10 @@ use std::time::UNIX_EPOCH;
 
 struct Item {
     idx: usize,
-    end: f64, // saved at (file time, seconds)
+    end: f64, // saved at (seconds): the time in the clip's name, else the file time
+    /// `end` is the real save time (Echo's "<Game> YYYY-MM-DD HH-MM-SS" name). Copied-in or renamed clips only have the
+    /// file time, which is when they were copied: those only count as saved twice when they are exact copies.
+    saved: bool,
     dur: f64,
     size: u64,
     game: String,
@@ -30,7 +33,7 @@ const CLOUD_MAX: usize = 20;
 /// the lists (clip ids). A clip shows in one section only, the first that takes it.
 struct Sorted {
     groups: Vec<Vec<usize>>,
-    /// per group: the clip to keep + its tag (QA B25, 11 Nov 2026: "KEEP (latest)" / "KEEP (longest)") + the clips
+    /// per group: the clip to keep + its tag (11 Nov 2026: KEEP (latest) / KEEP (longest)) + the clips
     /// pre-ticked for deletion (only those the kept clip really covers)
     keep: Vec<(usize, &'static str, Vec<usize>)>,
     short: Vec<usize>,
@@ -61,7 +64,7 @@ fn sort_out(items: &[Item], cloud_sizes: &HashMap<String, u64>) -> Sorted {
     Sorted { groups, keep, short, pairs, big, cloud: cloud.into_iter().map(|i| i.idx).collect() }
 }
 
-/// QA B25 (11 Nov 2026, approved by the coordinator; the user's 10 Nov rule was "the latest is kept"): two clips of
+/// (11 Nov 2026; before that the latest was always kept): two clips of
 /// about the same length (within 25 %) = the hotkey pressed twice -> keep the LATEST (it holds the last seconds that may
 /// matter). Different lengths (30 s + 3 min hotkeys) -> the short one lies inside the long one: keep the LONGEST -
 /// keeping the latest short clip threw minutes of footage away.
@@ -98,7 +101,8 @@ fn mixed(g: &[usize], durs: &HashMap<usize, f64>) -> bool {
 fn sort_dups(items: &[Item]) -> (Vec<Vec<usize>>, Vec<usize>, Vec<usize>) {
     let by: HashMap<usize, &Item> = items.iter().map(|i| (i.idx, i)).collect();
     let mut games: HashMap<String, Vec<&Item>> = HashMap::new();
-    for i in items.iter().filter(|i| i.dur > 0.0) {
+    // an edit is made from a clip, not saved by the hotkey: "an edit and its original" lists those
+    for i in items.iter().filter(|i| i.dur > 0.0 && i.saved && crate::cleanup::edit_base(&i.name).is_none()) {
         games.entry(i.game.to_lowercase()).or_default().push(i);
     }
     let mut groups: Vec<Vec<usize>> = vec![];
@@ -113,7 +117,7 @@ fn sort_dups(items: &[Item]) -> (Vec<Vec<usize>>, Vec<usize>, Vec<usize>) {
                 // a clip covers [saved - length, saved]
                 let (s1, s2) = (prev.end - prev.dur, a.end - a.dur);
                 let ov = prev.end.min(a.end) - s1.max(s2);
-                // QA B25: same-ish lengths = more than half overlaps (pressed twice); different lengths only when the
+                //: same-ish lengths = more than half overlaps (pressed twice); different lengths only when the
                 // short clip lies (90 %+) inside the long one
                 let need = if similar(prev.dur, a.dur) { 0.5 } else { 0.9 };
                 if ov > need * prev.dur.min(a.dur) {
@@ -130,6 +134,22 @@ fn sort_dups(items: &[Item]) -> (Vec<Vec<usize>>, Vec<usize>, Vec<usize>) {
             groups.push(cur.iter().map(|i| i.idx).collect());
         }
     }
+    // 30 Nov 2026: clips without a save time in their name: 8 clips copied in within a minute all "overlapped" and
+    // were ticked for deleting. Only exact copies (same folder, same size, same length) count for those.
+    let mut copies: HashMap<(String, u64), Vec<&Item>> = HashMap::new();
+    for i in items.iter().filter(|i| i.dur > 0.0 && i.size > 0 && !i.saved && crate::cleanup::edit_base(&i.name).is_none()) {
+        copies.entry((i.game.to_lowercase(), i.size)).or_default().push(i);
+    }
+    let mut keys: Vec<&(String, u64)> = copies.keys().collect();
+    keys.sort();
+    for k in keys {
+        let g = &copies[k];
+        if g.len() > 1 && g.iter().all(|i| (i.dur - g[0].dur).abs() < 0.5) {
+            let mut g = g.clone();
+            g.sort_by(|a, b| a.end.partial_cmp(&b.end).unwrap_or(std::cmp::Ordering::Equal));
+            groups.push(g.iter().map(|i| i.idx).collect());
+        }
+    }
     let in_dup: std::collections::HashSet<usize> = groups.iter().flatten().cloned().collect();
     let short: Vec<usize> = items.iter().filter(|i| i.dur > 0.0 && i.dur < 5.0 && !in_dup.contains(&i.idx)).map(|i| i.idx).collect();
     let mut big: Vec<&Item> = items.iter().filter(|i| !in_dup.contains(&i.idx) && !short.contains(&i.idx)).collect();
@@ -137,6 +157,23 @@ fn sort_dups(items: &[Item]) -> (Vec<Vec<usize>>, Vec<usize>, Vec<usize>) {
     let big: Vec<usize> = big.into_iter().take(10).filter(|i| i.size > 100_000_000).map(|i| i.idx).collect();
     let _ = by;
     (groups, short, big)
+}
+
+/// Echo's clip name "<Game> YYYY-MM-DD HH-MM-SS" (an old " (Echo)" after it is fine): the game and the save time in
+/// seconds. Local time read as if it were UTC - only compared with other names, so that doesn't matter.
+fn name_time(name: &str) -> Option<(String, f64)> {
+    let b = name.as_bytes();
+    let shape = "dddd-dd-dd dd-dd-dd";
+    (0..b.len().checked_sub(shape.len())? + 1).rev().find_map(|at| {
+        let w = &b[at..at + shape.len()];
+        let fits = shape.bytes().zip(w).all(|(s, &c)| if s == b'd' { c.is_ascii_digit() } else { c == s });
+        if !fits || (at > 0 && b[at - 1] != b' ') {
+            return None;
+        }
+        let n = |from: usize, len: usize| std::str::from_utf8(&w[from..from + len]).ok()?.parse::<u32>().ok();
+        let t = chrono::NaiveDate::from_ymd_opt(n(0, 4)? as i32, n(5, 2)?, n(8, 2)?)?.and_hms_opt(n(11, 2)?, n(14, 2)?, n(17, 2)?)?;
+        Some((name[..at].trim().to_string(), t.and_utc().timestamp() as f64))
+    })
 }
 
 pub fn probe_dur(ff: &Option<PathBuf>, p: &std::path::Path) -> Option<f64> {
@@ -181,20 +218,53 @@ pub fn open(a: &AppWindow, lib: &Rc<LibModel>) {
     t.set_sum("".into());
     // Echo shows the cloud checkbox only when a cloud is set up
     t.set_cloud_box(library::echo_settings().and_then(|s| s.get("cloud").cloned()).is_some_and(|c| !c.is_null() && c != serde_json::json!(false)));
+    let w = a.as_weak();
+    analyse(lib, w, |a, sorted, durs| {
+        if let Some(lib) = crate::LIB.with(|l| l.borrow().clone()) {
+            fill(a, &lib, sorted, durs);
+        }
+    });
+}
+
+/// 29 Nov 2026: the Storage window's This PC tab runs the same checks (saved twice, very short, in the cloud too)
+pub struct Checks {
+    /// every clip of every "saved twice" group, and the ones Tidy up would tick (the kept one never)
+    pub twice: Vec<usize>,
+    pub twice_tick: Vec<usize>,
+    pub twice_groups: usize,
+    pub short: Vec<usize>,
+    pub durs: HashMap<usize, f64>,
+}
+
+pub fn checks(a: &AppWindow, lib: &LibModel, done: impl FnOnce(&AppWindow, Checks) + Send + 'static) {
+    analyse(lib, a.as_weak(), move |a, s, durs| {
+        let twice_tick = s.keep.iter().flat_map(|k| k.2.iter().copied()).collect();
+        done(a, Checks { twice_groups: s.groups.len(), twice: s.groups.into_iter().flatten().collect(), twice_tick, short: s.short, durs });
+    });
+}
+
+/// the clips (favourites left out) sorted into Tidy up's lists on a thread; durations without Echo's .dur are read
+/// with ffprobe once and remembered
+fn analyse(lib: &LibModel, w: slint::Weak<AppWindow>, done: impl FnOnce(&AppWindow, Sorted, HashMap<usize, f64>) + Send + 'static) {
     let favs = lib.favs.borrow().clone();
     let known: HashMap<PathBuf, f64> = DURS.with(|d| d.borrow().clone());
     let list: Vec<(Item, PathBuf, Option<f64>)> = (0..lib.len())
         .map(|i| (i, lib.clip(i)))
         .filter(|(_, c)| !c.gone.get() && !favs.contains(&c.name))
         .map(|(i, c)| {
-            let end = c.mtime.duration_since(UNIX_EPOCH).map(|d| d.as_secs_f64()).unwrap_or(0.0);
+            let stamp = name_time(&c.name);
+            let end = stamp.as_ref().map(|s| s.1).unwrap_or_else(|| c.mtime.duration_since(UNIX_EPOCH).map(|d| d.as_secs_f64()).unwrap_or(0.0));
+            // the game in the name too: a "Mixed" folder holds clips of different games
+            let game = match &stamp {
+                Some((g, _)) => format!("{}/{}", c.game, g),
+                None => c.game.clone(),
+            };
             let dur = c.dur.or_else(|| known.get(&c.path).copied());
             let rel = c.cloud.is_none().then(|| crate::cloud::rel_of(&c).replace('\\', "/").to_lowercase());
-            (Item { idx: i, end, dur: 0.0, size: c.size, game: c.game.clone(), name: c.name.clone(), rel }, c.path.clone(), dur)
+            (Item { idx: i, end, saved: stamp.is_some(), dur: 0.0, size: c.size, game, name: c.name.clone(), rel }, c.path.clone(), dur)
         })
         .collect();
     let thumbs = lib.thumbs_dir.clone();
-    let w = a.as_weak();
     std::thread::spawn(move || {
         let ff = crate::sheets::ffmpeg();
         let mut found: Vec<(PathBuf, f64)> = vec![];
@@ -216,9 +286,7 @@ pub fn open(a: &AppWindow, lib: &Rc<LibModel>) {
         let durs: HashMap<usize, f64> = items.iter().map(|i| (i.idx, i.dur)).collect();
         let _ = w.upgrade_in_event_loop(move |a| {
             DURS.with(|d| d.borrow_mut().extend(found));
-            if let Some(lib) = crate::LIB.with(|l| l.borrow().clone()) {
-                fill(&a, &lib, sorted, durs);
-            }
+            done(&a, sorted, durs);
         });
     });
 }
@@ -230,7 +298,7 @@ fn sz(lib: &LibModel, ids: &[usize]) -> String {
 
 fn fill(a: &AppWindow, lib: &LibModel, s: Sorted, durs: HashMap<usize, f64>) {
     let Sorted { groups, keep, short, pairs, big, cloud } = s;
-    // the cloud box starts ticked each time (QA B25: mixed-length groups untick it below)
+    // the cloud box starts ticked each time (: mixed-length groups untick it below)
     a.global::<Tidy>().set_cloud_too(true);
     let mut gid = 0i32;
     let mut rows: Vec<TRow> = vec![];
@@ -267,7 +335,7 @@ fn fill(a: &AppWindow, lib: &LibModel, s: Sorted, durs: HashMap<usize, f64>) {
     if !groups.is_empty() {
         let n = groups.len();
         // 10 Nov 2026: the LATEST save is kept (it holds the last seconds that may matter), not the longest
-        // (Echo's was g.reduce((a, b) => dur(b) > dur(a) ? b : a)). QA B25 (11 Nov 2026): only for about the same
+        // (Echo's was g.reduce((a, b) => dur(b) > dur(a) ? b : a)). 11 Nov 2026: only for about the same
         // length - otherwise the longest (sort_out / keep_of). Mixed lengths: their cloud copies aren't pre-ticked.
         let frees: u64 = keep.iter().map(|k| k.2.iter().map(|&i| lib.clip(i).size).sum::<u64>()).sum();
         rows.push(head("SAVED TWICE", format!("{n} group{} - hotkey pressed twice, or a short clip inside a longer one. The latest is kept, or the longest when the lengths differ · frees {}", if n == 1 { "" } else { "s" }, library::fmt_size(frees))));
@@ -386,7 +454,7 @@ pub fn wire(app: &AppWindow, lib: Rc<LibModel>) {
             let cloud_n = ids.iter().filter(|&&i| lib.in_cloud(i) && !pc_only.contains(&i)).count();
             let also = t.get_cloud_box() && t.get_cloud_too() && cloud_n > 0;
             let bin = if cfg!(windows) { "Recycle Bin" } else { "Trash" };
-            // gaps-cloud (row 22): Echo's text - clips only in the cloud (Biggest clips can list them) go for good
+            // Echo's text - clips only in the cloud (Biggest clips can list them) go for good
             let k = pc_only.len();
             let msg = format!(
                 "{}. Clips on this PC go to the {bin}{}. Clips only in the cloud are deleted for good.{}",
@@ -398,7 +466,7 @@ pub fn wire(app: &AppWindow, lib: Rc<LibModel>) {
             crate::confirm_box(&a, &format!("Delete {n} clip{}?", if n == 1 { "" } else { "s" }), &msg, "Delete", move |a| {
                 let (only, ids): (Vec<usize>, Vec<usize>) = ids.iter().copied().partition(|&i| lib.clip(i).cloud.is_some());
                 crate::cloud::delete_cloud_only_now(a, only.clone());
-                // Chat B: "Also delete their cloud copies" is real (Echo's cloud_delete)
+                // "Also delete their cloud copies" is real (Echo's cloud_delete)
                 let rels: Vec<String> = if also { ids.iter().filter(|&&i| lib.in_cloud(i) && !pc_only.contains(&i)).map(|&i| crate::cloud::rel_of(&lib.clip(i))).collect() } else { vec![] };
                 if !rels.is_empty() {
                     if let Some(r) = crate::rec_core::rec() {
@@ -409,7 +477,7 @@ pub fn wire(app: &AppWindow, lib: Rc<LibModel>) {
                         });
                     }
                 }
-                // r2-threads (L5): the Recycle Bin / Trash on a worker, with Echo's "Deleting clips…" box
+                // the Recycle Bin / Trash on a worker, with Echo's "Deleting clips…" box
                 let total = ids.len();
                 let bx = (total > 1).then(|| {
                     let id = crate::prog_box("Deleting clips…");
@@ -455,10 +523,39 @@ mod tests {
     use super::*;
 
     fn it(idx: usize, end: f64, dur: f64) -> Item {
-        Item { idx, end, dur, size: 1_000_000, game: "GameX".into(), name: format!("c{idx}"), rel: None }
+        Item { idx, end, saved: true, dur, size: 1_000_000, game: "GameX".into(), name: format!("c{idx}"), rel: None }
     }
 
-    /// QA B25: the 3-min hotkey, then the 30-s one 2 s later (93 % of it inside) - keep the 3-min clip, tick the 30-s one
+    /// 30 Nov 2026: 8 clips copied in within a minute (no time in their names) were one "saved twice" group; now only
+    /// the exact copy (same size, same length) is
+    #[test]
+    fn copied_in_clips_only_group_exact_copies() {
+        let mut items: Vec<Item> = (0..8).map(|i| Item { saved: false, size: 170_000_000 + i as u64, ..it(i, 1000.0 + 8.0 * i as f64, 185.0) }).collect();
+        items[4].size = items[2].size;
+        let (groups, _, _) = sort_dups(&items);
+        assert_eq!(groups, vec![vec![2, 4]]);
+    }
+
+    /// an edit (its file time = when it was edited) isn't a double save, even when that time falls inside a clip
+    #[test]
+    fn edits_are_left_out() {
+        let mut items = vec![it(0, 1000.0, 182.0), it(1, 850.0, 8.0)];
+        items[1].name = "c0 (trim) (trim)".into();
+        let (groups, _, _) = sort_dups(&items);
+        assert!(groups.is_empty());
+    }
+
+    #[test]
+    fn save_time_from_the_name() {
+        let (g, t) = name_time("Minecraft 2026-11-05 23-44-34 (Echo)").unwrap();
+        assert_eq!(g, "Minecraft");
+        let (_, t2) = name_time("Counter-Strike 2 2026-11-05 23-45-04").unwrap();
+        assert_eq!(t2 - t, 30.0);
+        assert!(name_time("Vice_Clip_25 (1)").is_none());
+        assert!(name_time("lmfao local truck").is_none());
+    }
+
+    ///: the 3-min hotkey, then the 30-s one 2 s later (93 % of it inside) - keep the 3-min clip, tick the 30-s one
     #[test]
     fn long_then_short_keeps_the_long_one() {
         let items = vec![it(0, 1000.0, 180.0), it(1, 1002.0, 30.0)];

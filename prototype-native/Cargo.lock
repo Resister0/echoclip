@@ -1099,6 +1099,8 @@ dependencies = [
  "serde",
  "serde_json",
  "wasapi",
+ "wayland-client",
+ "wayland-protocols",
  "windows 0.58.0",
  "zip",
 ]

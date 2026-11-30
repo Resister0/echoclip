@@ -1,4 +1,4 @@
-//! Chat D - Import REAL (approved): port of Echo's recorder.rs import_folder / import_one.
+//! Import REAL (approved): port of Echo's recorder.rs import_folder / import_one.
 //! Copies every video under a folder into the clips folder (originals stay), one Echo folder per game folder,
 //! keeps the file dates (the library sorts by them), skips what Echo already imported (.thumbs/imported.json) and
 //! files deleted in the meantime, checks there is room first (everything + 5 GB), converts what Echo can't play
@@ -68,7 +68,7 @@ fn collect(dir: &Path, depth: u32, out: &mut Vec<PathBuf>) {
 }
 
 /// free bytes on the drive of `dir` (0 = unknown)
-fn disk_free(dir: &Path) -> u64 {
+pub(crate) fn disk_free(dir: &Path) -> u64 {
     #[cfg(windows)]
     {
         use windows_sys::Win32::Storage::FileSystem::GetDiskFreeSpaceExW;

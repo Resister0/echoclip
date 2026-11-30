@@ -1,4 +1,4 @@
-// Echo's Home, 11 Nov 2026 "Inbox" (the user's pick from the Home mockups): ONE clip big - the newest one not looked at
+// Echo's Home, 11 Nov 2026 "Inbox": ONE clip big - the newest one not looked at
 // yet - with a side panel as tall as the picture (pager, buttons with keys, the clip's details), then "Your games".
 // The page is made to fit the window: the picture shrinks with the window's height, so there is nothing to scroll;
 // only a window too small for everything scrolls. Rust (src/home_inbox.rs + main.rs home_fill) fills HomeState.
@@ -6,8 +6,9 @@
 // through the same paths as before (Edit opens the editor directly; the picture is the sharp still).
 import { T, Ic, Icon, TipArea, CopyMenuBody } from "theme.slint";
 import { Card, CardView } from "library.slint";
-import { PlayBadge } from "playbadge.slint";
+import { PlayBadge, PlayGlyph } from "playbadge.slint";
 import { Play } from "player.slint"; // 11 Nov 2026: the clip plays inside the picture (Play.inline)
+import { Tr } from "i18n.slint"; // app languages (src/i18n.rs)
 
 export global HomeState {
     in-out property <[Card]> cards;        // [0] = the clip on show
@@ -20,6 +21,7 @@ export global HomeState {
     in-out property <length> hero-h;
     // 12 Nov 2026: Home is scrolled down (small window): the player over the picture hides, its video window parks
     in-out property <bool> scrolled;
+    in-out property <bool> hero-hover; // the mouse is on the clip's picture (Home loads its player then)
     // Inbox (home_inbox.rs)
     in-out property <bool> loading;        // the clips folder is still being read: show nothing yet
     in-out property <string> label;        // "NEW SINCE YOU LAST LOOKED" / "YOUR LATEST CLIP" / "YOUR CLIPS"
@@ -70,21 +72,35 @@ export global HomeState {
     callback cols(int);
 }
 
-// a key on a button ("S"): Echo's kbd look, small
+// a key on a button ("S"): Echo's kbd look (theme.slint Kbd: a key cap with a 2 px bottom edge), since 29 Nov 2026
+// see-through white on the accent button; the letter sits in the middle of the key's top
 component KeyCap inherits Rectangle {
     in property <string> k;
     in property <bool> on-accent;
     height: 20px;
-    width: max(20px, kt.preferred-width + 10px);
-    border-radius: 5px;
-    background: on-accent ? #ffffff33 : T.panel2;
+    width: max(20px, kt.preferred-width + 12px);
+    border-radius: T.r-s;
+    background: on-accent ? #ffffff2a : T.panel2;
     border-width: 1px;
-    border-color: on-accent ? #ffffff4d : T.hover;
+    border-color: on-accent ? #ffffff47 : T.hover;
+    Rectangle {
+        y: parent.height - 2px;
+        height: 2px;
+        background: root.on-accent ? #ffffff47 : T.hover;
+        border-bottom-left-radius: T.r-s;
+        border-bottom-right-radius: T.r-s;
+    }
     kt := Text {
+        x: 0;
+        y: 0;
+        width: parent.width;
+        height: parent.height - 2px;
         text: root.k;
-        font-size: 11px;
+        font-size: T.fs-xs;
         font-weight: 600 + T.fw;
-        color: root.on-accent ? T.on-accent : T.muted;
+        color: root.on-accent ? T.on-accent : T.text;
+        horizontal-alignment: center;
+        vertical-alignment: center;
     }
 }
 
@@ -97,7 +113,7 @@ component PanelBtn inherits Rectangle {
     in property <length> h: 42px;
     callback clicked;
     height: h;
-    border-radius: 10px;
+    border-radius: T.r-m;
     border-width: 1px;
     border-color: ta.has-hover ? (danger ? T.bad.with-alpha(0.6) : T.hover) : T.line;
     background: ta.has-hover ? T.panel2 : T.panel2.with-alpha(0.6);
@@ -119,7 +135,7 @@ component PanelBtn inherits Rectangle {
         }
         Text {
             text: root.text;
-            font-size: 13.5px;
+            font-size: T.fs-m;
             font-weight: 600 + T.fw;
             color: root.danger ? T.bad : T.text;
             vertical-alignment: center;
@@ -141,7 +157,7 @@ component PagerBtn inherits Rectangle {
     callback clicked;
     width: 30px;
     height: 30px;
-    border-radius: 8px;
+    border-radius: T.r-m;
     border-width: 1px;
     border-color: T.line;
     background: ta.has-hover && root.enabled ? T.hover : T.panel2;
@@ -166,8 +182,10 @@ component PagerBtn inherits Rectangle {
     }
 }
 
-// one "Your games" shelf: icon + name (wraps, never cut off mid-word; very long names get … with the full name as a
-// tooltip) + "21 clips · 2.1 GB" + Open on the left, its newest pictures stacked on the right
+// one "Your games" shelf - 29 Nov 2026: the newest clip's picture fills the card, the
+// game's icon + name (wraps, never cut off mid-word; very long names get … with the full name as a tooltip) + "21 clips
+// · 2.1 GB" on it, over a dark fade. Mouse over: the picture zooms a little + an accent edge. A shelf without a
+// picture yet keeps the plain panel look. The text on a picture is always white (the fade under it is always dark).
 component Shelf inherits Rectangle {
     in property <string> name;
     in property <string> sub;
@@ -180,20 +198,10 @@ component Shelf inherits Rectangle {
     in property <image> p1;
     in property <image> p2;
     callback clicked;
-    border-radius: 14px;
-    border-width: 1px;
-    border-color: ta.has-hover ? T.accent.with-alpha(0.5) : T.line;
-    background: T.panel;
-    animate border-color { duration: T.fade; enabled: !T.rgb-live; }
+    property <bool> pic: npics > 0;
+    border-radius: T.r-l;
+    background: pic ? #000 : T.panel;
     clip: true;
-    // the name gets its room first (at least 42 % of the shelf, so game names wrap instead of being cut); the
-    // pictures take the rest: front one 16:9 at the right, up to 2 more peek out behind it when there is room
-    property <length> info-min: max(120px, root.width * 0.42);
-    property <length> avail: root.width - 16px - 16px - 14px - info-min;
-    property <int> shown: npics <= 0 ? 0 : min(npics, avail >= 230px ? 3 : avail >= 160px ? 2 : 1);
-    property <length> pw: max(0px, min((root.height - 32px) * 16 / 9, avail - max(0, shown - 1) * 22px));
-    property <length> ph: pw * 9 / 16;
-    property <length> stack-w: shown <= 0 ? 0px : pw + (shown - 1) * 22px;
     ta := TouchArea {
         mouse-cursor: pointer;
         clicked => { root.clicked(); }
@@ -202,96 +210,94 @@ component Shelf inherits Rectangle {
         text: nm.preferred-height > nm.height + 1px ? root.name : "";
         hover: ta.has-hover;
     }
-    for k in [2, 1, 0]: Rectangle {
-        visible: k < root.shown && root.pw > 40px;
-        x: root.width - 16px - root.pw - k * 22px;
-        y: (root.height - root.ph) / 2 - k * 6px;
-        width: root.pw;
-        height: root.ph;
-        border-radius: 8px;
-        clip: true;
-        background: #000;
-        border-width: 1px;
-        border-color: #ffffff1f;
-        drop-shadow-blur: 12px;
-        drop-shadow-offset-x: -4px;
-        drop-shadow-offset-y: 3px;
-        drop-shadow-color: #00000066;
-        Image {
-            width: parent.width;
-            height: parent.height;
-            source: k == 0 ? root.p0 : k == 1 ? root.p1 : root.p2;
-            image-fit: cover;
-            opacity: k == 0 ? 1 : 0.85;
-        }
+    if root.pic: Image {
+        width: parent.width;
+        height: parent.height;
+        source: root.p0;
+        image-fit: cover;
+    }
+    // the mouse brightens the picture a little (was a small zoom: its edges flickered against the rounded corners and
+    // the tint while it ran)
+    if root.pic: Rectangle {
+        background: #ffffff;
+        opacity: ta.has-hover ? 0.07 : 0;
+        animate opacity { duration: 180ms; easing: ease-out; }
+    }
+    if root.pic: Rectangle {
+        background: @linear-gradient(180deg, #00000000 30%, #000000d1 100%);
     }
     VerticalLayout {
         x: 16px;
-        y: 16px;
-        width: max(60px, root.width - 16px - 16px - root.stack-w - 14px);
-        height: root.height - 32px;
-        spacing: 0;
-        Rectangle {
-            width: 28px;
-            height: 28px;
-            border-radius: 7px;
-            background: root.has-icon ? transparent : T.accent.with-alpha(0.18);
-            clip: true;
-            if root.has-icon: Image {
-                width: parent.width;
-                height: parent.height;
-                source: root.icon;
-                image-fit: contain;
+        width: root.width - 32px;
+        padding-top: 14px;
+        padding-bottom: 14px;
+        alignment: end;
+        HorizontalLayout {
+            spacing: 10px;
+            Rectangle {
+                y: (parent.height - self.height) / 2;
+                width: 26px;
+                height: 26px;
+                border-radius: T.r-s;
+                background: root.has-icon ? transparent : root.pic ? #ffffff26 : T.accent.with-alpha(0.18);
+                clip: true;
+                if root.has-icon: Image {
+                    width: parent.width;
+                    height: parent.height;
+                    source: root.icon;
+                    image-fit: contain;
+                }
+                if !root.has-icon && root.game: Text {
+                    text: root.initial;
+                    font-size: T.fs-s;
+                    font-weight: 700 + T.fw;
+                    color: root.pic ? #ffffff : T.accent-text;
+                }
+                if !root.has-icon && !root.game: Icon {
+                    width: 16px;
+                    height: 16px;
+                    commands: Ic.folder;
+                    stroke: root.pic ? #ffffff : T.accent-text;
+                }
             }
-            if !root.has-icon && root.game: Text {
-                text: root.initial;
-                font-size: 13px;
-                font-weight: 700 + T.fw;
-                color: T.accent2;
+            VerticalLayout {
+                alignment: center;
+                nm := Text {
+                    text: root.name;
+                    font-size: T.fs-l;
+                    font-weight: 600 + T.fw;
+                    color: root.pic ? #ffffff : T.text;
+                    wrap: word-wrap;
+                    overflow: elide;
+                    max-height: 40px; // two lines
+                }
+                Text {
+                    text: Tr.t(root.sub);
+                    font-size: T.fs-s;
+                    color: root.pic ? #ffffffb8 : T.muted;
+                    overflow: elide;
+                }
             }
-            if !root.has-icon && !root.game: Icon {
-                width: 16px;
-                height: 16px;
-                commands: Ic.folder;
-                stroke: T.accent2;
-            }
         }
-        Rectangle { height: 8px; }
-        nm := Text {
-            text: root.name;
-            font-size: 15px;
-            font-weight: 700 + T.fw;
-            color: T.text;
-            wrap: word-wrap;
-            overflow: elide;
-            max-height: 40px; // two lines
-        }
-        Text {
-            text: root.sub;
-            font-size: 12px;
-            color: T.muted;
-            overflow: elide;
-        }
-        Rectangle { vertical-stretch: 1; }
-        Text {
-            text: "Open →";
-            font-size: 12.5px;
-            font-weight: 600 + T.fw;
-            color: ta.has-hover ? T.accent2 : T.accent;
-        }
+    }
+    // the mouse: an accent edge, fading in
+    Rectangle {
+        border-radius: T.r-l;
+        border-width: 2px;
+        border-color: T.accent;
+        opacity: ta.has-hover ? 1 : 0;
+        animate opacity { duration: 180ms; easing: ease-out; }
     }
 }
 
-// QA B29: the last place of the shelf row when not all shelves fit - "+2 more", their names, opens the Library
+//: the last place of the shelf row when not all shelves fit - "+2 more", their names, opens the Library.
+// 29 Nov 2026: no box - a soft band like the settings menu; the mouse gives it the same accent edge as the shelves
 component MoreShelf inherits Rectangle {
     in property <int> n;
     in property <string> names;
     callback clicked;
-    border-radius: 14px;
-    border-width: 1px;
-    border-color: ta.has-hover ? T.accent.with-alpha(0.5) : T.line;
-    background: ta.has-hover ? T.panel2 : T.panel;
-    animate border-color, background { duration: T.fade; enabled: !T.rgb-live; }
+    border-radius: T.r-l;
+    background: @linear-gradient(90deg, T.text.mix(T.bg, ta.has-hover ? 0.08 : 0.05) 0%, T.bg 100%);
     ta := TouchArea {
         mouse-cursor: pointer;
         clicked => { root.clicked(); }
@@ -301,31 +307,111 @@ component MoreShelf inherits Rectangle {
         hover: ta.has-hover;
     }
     VerticalLayout {
-        padding: 16px;
+        padding: 18px;
         spacing: 0;
+        alignment: center;
         Text {
-            text: "+" + root.n + " more";
-            font-family: "Segoe UI Variable Display";
-            font-size: 22px;
+            text: Tr.t("+" + root.n + " more");
+            font-family: "Cantarell";
+            font-size: T.fs-h2;
             font-weight: 700 + T.fw;
             color: T.text;
         }
         Rectangle { height: 6px; }
         Text {
             text: root.names;
-            font-size: 12.5px;
+            font-size: T.fs-s;
             color: T.muted;
             wrap: word-wrap;
             overflow: elide;
             max-height: 52px; // three lines
         }
-        Rectangle { vertical-stretch: 1; }
-        Text {
-            text: "All in the Library →";
-            font-size: 12.5px;
-            font-weight: 600 + T.fw;
-            color: ta.has-hover ? T.accent2 : T.accent;
+    }
+    Rectangle {
+        border-radius: T.r-l;
+        border-width: ta.has-hover ? 2px : 0px;
+        border-color: T.accent;
+    }
+}
+
+// The player's strip + bar before its clip is loaded (same places and sizes as player.slint), so Home's picture has
+// its bar from the first moment; the real one covers it. A click plays, the mouse over it loads the player.
+component IdleBar inherits Rectangle {
+    in property <string> dur;
+    out property <bool> hovered: ta.has-hover;
+    background: T.text == #16161c
+        ? @linear-gradient(180deg, #f4f4f7 0%, #ffffff 45%, T.accent.mix(#ffffff, 0.06) 100%)
+        : @linear-gradient(180deg, #15151b 0%, #0e0e12 45%, T.accent.mix(#0d0d10, 0.14) 100%);
+    Rectangle { y: 0; height: 1px; background: #ffffff14; }
+    Rectangle {
+        x: 18px;
+        y: 14px;
+        width: parent.width - 36px;
+        height: 46px;
+        border-radius: T.r-m;
+        background: T.text == #16161c ? #dcdce3 : #2a2a32;
+    }
+    HorizontalLayout {
+        y: 66px;
+        height: 57px;
+        padding-left: 12px;
+        padding-right: 12px;
+        padding-top: 10px;
+        padding-bottom: 10px;
+        spacing: 4px;
+        Rectangle {
+            width: 36px;
+            height: 36px;
+            PlayGlyph { width: 22px; height: 22px; paused: false; colour: T.text; }
         }
+        Rectangle { width: 6px; }
+        HorizontalLayout {
+            Text { text: "0:00"; font-family: "JetBrains Mono"; font-size: T.fs-m; font-weight: 600 + T.fw; color: T.text; vertical-alignment: center; }
+            Text { text: root.dur == "" ? "" : " / " + root.dur; font-family: "JetBrains Mono"; font-size: T.fs-m; color: T.muted; vertical-alignment: center; }
+        }
+        Rectangle { horizontal-stretch: 1; }
+        Rectangle {
+            width: max(34px, sp.preferred-width + 16px);
+            height: 34px;
+            sp := HorizontalLayout {
+                alignment: center;
+                spacing: 6px;
+                if root.width > 390px + w1.preferred-width + w2.preferred-width: Text { text: Tr.t("SPEED"); font-size: T.fs-xs; font-weight: 600 + T.fw; letter-spacing: 1.4px; color: T.muted; vertical-alignment: center; }
+                Text { text: Play.speed.to-fixed(2) + "×"; font-family: "JetBrains Mono"; font-size: T.fs-s; font-weight: 600 + T.fw; color: Play.speed != 1 ? T.accent2 : T.text.with-alpha(0.92); vertical-alignment: center; }
+            }
+        }
+        Rectangle { width: 10px; }
+        Rectangle {
+            width: vl.preferred-width + 8px;
+            height: 34px;
+            vl := Text { x: 4px; text: Tr.t(Play.muted ? "MUTED" : "VOL"); font-size: T.fs-xs; font-weight: 600 + T.fw; letter-spacing: 1.4px; color: Play.muted ? T.accent2 : T.muted; vertical-alignment: center; }
+        }
+        Rectangle {
+            width: 71px;
+            for i in 10: Path {
+                x: i * 7px;
+                y: (parent.height - 12px) / 2;
+                width: 7.9px;
+                height: 12px;
+                viewbox-width: 7.9;
+                viewbox-height: 12;
+                commands: "M3.9 0H7.9L4 12H0Z";
+                fill: T.text.with-alpha(!Play.muted && (i + 0.5) / 10 < Play.volume ? 0.92 : 0.18);
+                stroke-width: 0px;
+            }
+        }
+        Rectangle { width: 8px; }
+        Rectangle {
+            width: 34px;
+            height: 34px;
+            Icon { width: 20px; height: 20px; commands: "M4 9V6.5A2.5 2.5 0 0 1 6.5 4H9 M15 4h2.5A2.5 2.5 0 0 1 20 6.5V9 M20 15v2.5a2.5 2.5 0 0 1-2.5 2.5H15 M9 20H6.5A2.5 2.5 0 0 1 4 17.5V15"; stroke: T.text.with-alpha(0.82); }
+        }
+    }
+    w1 := Text { visible: false; text: Tr.t("SPEED"); font-size: T.fs-xs; font-weight: 600 + T.fw; letter-spacing: 1.4px; }
+    w2 := Text { visible: false; text: Tr.t("VOL"); font-size: T.fs-xs; font-weight: 600 + T.fw; letter-spacing: 1.4px; }
+    ta := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { HomeState.act("play"); }
     }
 }
 
@@ -347,7 +433,7 @@ export component HomePage inherits Rectangle {
     // video keeps its full 16:9 size
     // 12 Nov 2026: always (the clip sits loaded + paused there, playing or not looks the same)
     property <length> strip-h: 123px;
-    // 12 Nov 2026 (the user: the player stuck out over the top bar): the strip + bar count in what fits - without them
+    // 12 Nov 2026: the strip + bar count in what fits - without them
     // the page was 123 px taller than the window, so Home scrolled and the player (drawn over the page, not clipped
     // by it) went up over the title bar while the side card was cut off at it
     // at least 440 px: the bar under it (play, time, SPEED, VOL, fullscreen) needs ~430 (fits the narrowest window: 448)
@@ -388,7 +474,7 @@ export component HomePage inherits Rectangle {
                 Play.act("inline-stop");
             }
         }
-        // 11 Nov 2026 (the user): a click anywhere on Home outside the clip playing in the picture closes it - back to
+        // 11 Nov 2026: a click anywhere on Home outside the clip playing in the picture closes it - back to
         // the still with the play button (buttons, the picture and the player itself take their own clicks)
         if Play.inline-active: TouchArea {
             x: 0;
@@ -411,24 +497,24 @@ export component HomePage inherits Rectangle {
             if !HomeState.loading && !root.has: VerticalLayout {
                 spacing: 0;
                 Text {
-                    text: "NEW CLIPS";
-                    font-size: 11px;
+                    text: Tr.t("NEW CLIPS");
+                    font-size: T.fs-xs;
                     font-weight: 700 + T.fw;
                     letter-spacing: 1px;
                     color: T.dim;
                 }
                 Rectangle { height: 6px; }
                 Text {
-                    text: "Nothing here yet";
-                    font-family: "Segoe UI Variable Display";
-                    font-size: 26px;
+                    text: Tr.t("Nothing here yet");
+                    font-family: "Cantarell";
+                    font-size: T.fs-h1;
                     font-weight: 700 + T.fw;
                     color: T.text;
                 }
                 Rectangle { height: 16px; }
                 Rectangle {
                     height: min(360px, max(220px, root.height - 300px));
-                    border-radius: 14px;
+                    border-radius: T.r-l;
                     border-width: 1px;
                     border-color: T.line;
                     background: T.panel;
@@ -440,7 +526,7 @@ export component HomePage inherits Rectangle {
                             Rectangle {
                                 height: 48px;
                                 width: ek.preferred-width + 36px;
-                                border-radius: 10px;
+                                border-radius: T.r-m;
                                 background: T.panel2;
                                 border-width: 1px;
                                 border-color: T.hover;
@@ -448,29 +534,29 @@ export component HomePage inherits Rectangle {
                                     y: parent.height - 5px;
                                     height: 5px;
                                     background: T.hover;
-                                    border-bottom-left-radius: 10px;
-                                    border-bottom-right-radius: 10px;
+                                    border-bottom-left-radius: T.r-m;
+                                    border-bottom-right-radius: T.r-m;
                                 }
                                 ek := Text {
                                     y: 8px;
                                     text: HomeState.empty-key;
-                                    font-size: 20px;
+                                    font-size: T.fs-h3;
                                     font-weight: 600 + T.fw;
                                     color: T.text;
                                 }
                             }
                         }
                         Text {
-                            text: "Play a game, press the key when something happens";
-                            font-size: 17px;
+                            text: Tr.t("Play a game, press the key when something happens");
+                            font-size: T.fs-xl;
                             font-weight: 700 + T.fw;
                             color: T.text;
                             horizontal-alignment: center;
                             wrap: word-wrap;
                         }
                         Text {
-                            text: "Echo already keeps the last minutes. Your clip shows up here with big buttons to send it, trim it or throw it away.";
-                            font-size: 13.5px;
+                            text: Tr.t("Echo already keeps the last minutes. Your clip shows up here with big buttons to send it, trim it or throw it away.");
+                            font-size: T.fs-m;
                             color: T.muted;
                             horizontal-alignment: center;
                             wrap: word-wrap;
@@ -479,16 +565,16 @@ export component HomePage inherits Rectangle {
                 }
                 Rectangle { height: 28px; }
                 Text {
-                    text: "Your games";
-                    font-family: "Segoe UI Variable Display";
-                    font-size: 15px;
+                    text: Tr.t("Your games");
+                    font-family: "Cantarell";
+                    font-size: T.fs-l;
                     font-weight: 700 + T.fw;
                     color: T.text;
                 }
                 Rectangle { height: 8px; }
                 Text {
-                    text: "Each game you clip gets a shelf here, with pictures from its clips.";
-                    font-size: 13px;
+                    text: Tr.t("Each game you clip gets a shelf here, with pictures from its clips.");
+                    font-size: T.fs-s;
                     color: T.muted;
                     wrap: word-wrap;
                 }
@@ -506,8 +592,8 @@ export component HomePage inherits Rectangle {
                         spacing: 8px;
                         alignment: start;
                         Text {
-                            text: HomeState.label;
-                            font-size: 11px;
+                            text: Tr.t(HomeState.label);
+                            font-size: T.fs-xs;
                             font-weight: 700 + T.fw;
                             letter-spacing: 1px;
                             color: T.dim;
@@ -517,8 +603,8 @@ export component HomePage inherits Rectangle {
                     Rectangle { height: 6px; }
                     Text {
                         text: HomeState.cards[0].title;
-                        font-family: "Segoe UI Variable Display";
-                        font-size: 26px;
+                        font-family: "Cantarell";
+                        font-size: T.fs-h1;
                         font-weight: 700 + T.fw;
                         color: T.text;
                         overflow: elide;
@@ -535,8 +621,8 @@ export component HomePage inherits Rectangle {
                             image-fit: contain;
                         }
                         Text {
-                            text: HomeState.hero-meta;
-                            font-size: 13px;
+                            text: Tr.t(HomeState.hero-meta);
+                            font-size: T.fs-s;
                             color: T.muted;
                             vertical-alignment: center;
                             overflow: elide;
@@ -553,7 +639,7 @@ export component HomePage inherits Rectangle {
                         width: root.vw;
                         height: root.sh;
                         y: 0;
-                        border-radius: 14px;
+                        border-radius: T.r-l;
                         background: #0a0a0c;
                         clip: true;
                         init => {
@@ -575,14 +661,22 @@ export component HomePage inherits Rectangle {
                             width: parent.width + 2px;
                             height: root.vh + 2px; // the video's part (the strip + bar under it come with the clip)
                             data: root.hero-card;
+                            bare: true;
                         }
-                        // 11 Nov 2026 (the user: "remove hover to play, only for the Home player"): this takes the mouse over
+                        // 11 Nov 2026: this takes the mouse over
                         // the picture, so the card under it never starts its hover preview; a click plays it here
                         pta := TouchArea {
+                            changed has-hover => { HomeState.hero-hover = self.has-hover || idle.hovered; }
                             height: root.vh;
                             y: 0;
                             mouse-cursor: pointer;
                             clicked => { HomeState.act("play"); }
+                        }
+                        idle := IdleBar {
+                            y: root.vh;
+                            height: root.strip-h;
+                            dur: HomeState.det-v.length > 0 ? HomeState.det-v[0] : "";
+                            changed hovered => { HomeState.hero-hover = self.hovered || pta.has-hover; }
                         }
                         // Echo's shared play button (playbadge.slint): shows while the mouse is on the picture
                         PlayBadge {
@@ -599,7 +693,7 @@ export component HomePage inherits Rectangle {
                         width: root.aw;
                         height: max(root.sh, pl.preferred-height);
                         y: 0;
-                        border-radius: 14px;
+                        border-radius: T.r-l;
                         border-width: 1px;
                         border-color: T.line;
                         background: T.panel;
@@ -609,17 +703,20 @@ export component HomePage inherits Rectangle {
                             padding-top: root.tier == 0 ? 14px : 12px;
                             padding-bottom: root.tier == 0 ? 12px : 10px;
                             spacing: 0;
-                            // QA E12: without the clip details (small sizes) the buttons stay under the pager (space-between
+                            //: without the clip details (small sizes) the buttons stay under the pager (space-between
                             // left a ~170 px gap above them)
-                            alignment: root.tier < 2 ? LayoutAlignment.space-between : LayoutAlignment.start;
+                            // 29 Nov 2026: with "Up next" (a next clip exists) the room left goes to it (stretch) - space-between
+                            // put it in the gaps and left Up next 0 px tall
+                            alignment: root.tier < 2 && HomeState.cards.length > 1 ? LayoutAlignment.stretch : root.tier < 2 ? LayoutAlignment.space-between : LayoutAlignment.start;
                             // pager
                             HorizontalLayout {
+                                vertical-stretch: 0;
                                 spacing: 8px;
                                 PagerBtn {
                                     y: (parent.height - self.height) / 2;
                                     icon: Ic.prev;
                                     enabled: HomeState.can-prev;
-                                    tip: "Back (←)";
+                                    tip: Tr.t("Back (←)");
                                     clicked => { HomeState.act("prev"); }
                                 }
                                 VerticalLayout {
@@ -630,25 +727,28 @@ export component HomePage inherits Rectangle {
                                         alignment: center;
                                         spacing: 4px;
                                         Text {
-                                            text: (HomeState.pos + 1) + " of " + HomeState.count;
-                                            font-size: 14px;
+                                            text: Tr.t((HomeState.pos + 1) + " of " + HomeState.count);
+                                            font-size: T.fs-m;
                                             font-weight: 700 + T.fw;
                                             color: T.text;
                                         }
                                         if HomeState.new-mode: Text {
-                                            text: "new";
-                                            font-size: 13px;
+                                            text: Tr.t("new");
+                                            font-size: T.fs-s;
+                                            vertical-alignment: bottom;
                                             color: T.muted;
                                         }
                                     }
+                                    // 29 Nov 2026: short flat lines, no round dots
                                     if HomeState.dots.length > 0: HorizontalLayout {
                                         alignment: center;
-                                        spacing: 5px;
+                                        spacing: 4px;
+                                        padding-top: 2px;
                                         for d in HomeState.dots: Rectangle {
-                                            width: d == 1 ? 18px : 7px;
-                                            height: 7px;
-                                            border-radius: 4px;
-                                            background: d == 1 ? T.accent : d == 0 ? T.accent.with-alpha(0.45) : T.line;
+                                            // nine lines of 16px pushed the next button out of a narrow panel
+                                            width: min(16px, (root.aw - 32px - 76px) / HomeState.dots.length - 4px);
+                                            height: 2px;
+                                            background: d == 1 ? T.accent : d == 0 ? T.accent.with-alpha(0.45) : T.text.with-alpha(0.14);
                                         }
                                     }
                                 }
@@ -656,12 +756,13 @@ export component HomePage inherits Rectangle {
                                     y: (parent.height - self.height) / 2;
                                     icon: Ic.next;
                                     enabled: HomeState.can-next;
-                                    tip: "Next (→)";
+                                    tip: Tr.t("Next (→)");
                                     clicked => { HomeState.act("next"); }
                                 }
                             }
                             // buttons
                             VerticalLayout {
+                                vertical-stretch: 0;
                                 spacing: 0;
                                 Rectangle { height: root.tier == 0 ? 14px : 10px; }
                                 Rectangle { height: 1px; background: T.line; }
@@ -673,8 +774,8 @@ export component HomePage inherits Rectangle {
                                         height: root.btn-h + 8px;
                                         Rectangle {
                                             horizontal-stretch: 1;
-                                            border-top-left-radius: 10px;
-                                            border-bottom-left-radius: 10px;
+                                            border-top-left-radius: T.r-m;
+                                            border-bottom-left-radius: T.r-m;
                                             background: cta.has-hover ? T.accent.brighter(0.12) : T.accent;
                                             cta := TouchArea {
                                                 mouse-cursor: pointer;
@@ -688,12 +789,12 @@ export component HomePage inherits Rectangle {
                                                     y: (parent.height - self.height) / 2;
                                                     width: 18px;
                                                     height: 18px;
-                                                    commands: "M8 9h.01M16 9h.01 M5 5h14a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2h-5l-4 3v-3H5a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2z";
+                                                    commands: "M8 9h.1M16 9h.1 M5 5h14a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2h-5l-4 3v-3H5a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2z";
                                                     stroke: T.on-accent;
                                                 }
                                                 Text {
-                                                    text: "Copy for Discord";
-                                                    font-size: 14.5px;
+                                                    text: Tr.t("Copy for Discord");
+                                                    font-size: T.fs-m;
                                                     font-weight: 600 + T.fw;
                                                     color: T.on-accent;
                                                     vertical-alignment: center;
@@ -710,8 +811,8 @@ export component HomePage inherits Rectangle {
                                         }
                                         Rectangle {
                                             width: 38px;
-                                            border-top-right-radius: 10px;
-                                            border-bottom-right-radius: 10px;
+                                            border-top-right-radius: T.r-m;
+                                            border-bottom-right-radius: T.r-m;
                                             background: ata.has-hover ? T.accent.brighter(0.12) : T.accent;
                                             Rectangle {
                                                 x: 0;
@@ -738,7 +839,7 @@ export component HomePage inherits Rectangle {
                                                 }
                                             }
                                             TipArea {
-                                                text: "Choose the size";
+                                                text: Tr.t("Choose the size");
                                                 hover: ata.has-hover;
                                             }
                                             Icon {
@@ -752,21 +853,21 @@ export component HomePage inherits Rectangle {
                                     }
                                     PanelBtn {
                                         h: root.btn-h;
-                                        text: "Share link";
+                                        text: Tr.t("Share link");
                                         icon: Ic.link;
                                         k: Play.inline-active ? "" : "L"; // playing: L = +10 s (player)
                                         clicked => { HomeState.act("link"); }
                                     }
                                     PanelBtn {
                                         h: root.btn-h;
-                                        text: "Trim / edit";
+                                        text: Tr.t("Trim / edit");
                                         icon: Ic.trim;
                                         k: "E";
                                         clicked => { HomeState.act("edit"); }
                                     }
                                     PanelBtn {
                                         h: root.btn-h;
-                                        text: "Captions";
+                                        text: Tr.t("Captions");
                                         icon: Ic.cc;
                                         clicked => { HomeState.act("cap"); }
                                     }
@@ -776,7 +877,7 @@ export component HomePage inherits Rectangle {
                                         PanelBtn {
                                             horizontal-stretch: 1;
                                             h: root.btn-h;
-                                            text: "Keep";
+                                            text: Tr.t("Keep");
                                             icon: Ic.star;
                                             k: root.aw >= 320px && !Play.inline-active ? "K" : ""; // playing: K = pause
                                             clicked => { HomeState.act("keep"); }
@@ -784,7 +885,7 @@ export component HomePage inherits Rectangle {
                                         PanelBtn {
                                             horizontal-stretch: 1;
                                             h: root.btn-h;
-                                            text: "Delete";
+                                            text: Tr.t("Delete");
                                             icon: Ic.del;
                                             k: root.aw >= 320px ? "Del" : "";
                                             danger: true;
@@ -792,8 +893,8 @@ export component HomePage inherits Rectangle {
                                         }
                                     }
                                     if root.tier == 0: Text {
-                                        text: HomeState.new-mode ? "Keep = star it, then the next new clip. → skips it." : "Keep = star it, then the next clip.";
-                                        font-size: 12px;
+                                        text: Tr.t(HomeState.new-mode ? "Keep = star it, then the next new clip. → skips it." : "Keep = star it, then the next clip.");
+                                        font-size: T.fs-s;
                                         color: T.muted;
                                         wrap: word-wrap;
                                     }
@@ -801,13 +902,14 @@ export component HomePage inherits Rectangle {
                             }
                             // CLIP DETAILS
                             if root.tier < 2: VerticalLayout {
+                                vertical-stretch: 0;
                                 spacing: 0;
                                 Rectangle { height: root.tier == 0 ? 14px : 10px; }
                                 Rectangle { height: 1px; background: T.line; }
                                 Rectangle { height: root.tier == 0 ? 14px : 10px; }
                                 Text {
-                                    text: "CLIP DETAILS";
-                                    font-size: 11px;
+                                    text: Tr.t("CLIP DETAILS");
+                                    font-size: T.fs-xs;
                                     font-weight: 700 + T.fw;
                                     letter-spacing: 1px;
                                     color: T.dim;
@@ -833,19 +935,111 @@ export component HomePage inherits Rectangle {
                                     }
                                     Text {
                                         text: l;
-                                        font-size: 12.5px;
+                                        font-size: T.fs-s;
                                         color: T.muted;
                                         vertical-alignment: center;
                                     }
                                     Text {
                                         text: root.tier == 0 ? HomeState.det-v[i] : HomeState.det-sv[i];
-                                        font-size: 12.5px;
+                                        font-size: T.fs-s;
                                         font-weight: 600 + T.fw;
                                         color: T.text;
                                         horizontal-alignment: right;
                                         vertical-alignment: center;
                                         horizontal-stretch: 1;
                                         overflow: elide;
+                                    }
+                                }
+                            }
+                            // UP NEXT (29 Nov 2026): the next clips under Clip details, as many as fit
+                            // the room left - it takes what was empty space; the pager and buttons sit at the top then
+                            if root.tier < 2 && HomeState.cards.length > 1: upn := Rectangle {
+                                vertical-stretch: 1;
+                                min-height: 0px;
+                                preferred-height: 0px;
+                                property <length> gap: root.tier == 0 ? 14px : 10px;
+                                property <length> row-h: root.tier == 0 ? 54px : 44px;
+                                property <length> head: self.gap * 2 + 1px + 15px + 8px;
+                                property <int> fit: max(0, min(HomeState.cards.length - 1, floor((self.height - self.head + 8px) / (self.row-h + 8px))));
+                                Rectangle {
+                                    y: upn.gap;
+                                    height: 1px;
+                                    background: T.line;
+                                    visible: upn.fit > 0;
+                                }
+                                Text {
+                                    x: 0;
+                                    y: upn.gap * 2 + 1px;
+                                    height: 15px;
+                                    text: Tr.t("UP NEXT");
+                                    font-size: T.fs-xs;
+                                    font-weight: 700 + T.fw;
+                                    letter-spacing: 1px;
+                                    color: T.dim;
+                                    visible: upn.fit > 0;
+                                }
+                                for c[i] in HomeState.cards: Rectangle {
+                                    visible: i > 0 && i <= upn.fit;
+                                    x: -4px;
+                                    y: upn.head + (i - 1) * (upn.row-h + 8px) - 4px;
+                                    width: upn.width + 8px;
+                                    height: upn.row-h + 8px;
+                                    border-radius: T.r-m;
+                                    background: uta.has-hover ? T.text.with-alpha(0.045) : transparent;
+                                    uta := TouchArea {
+                                        mouse-cursor: pointer;
+                                        clicked => { HomeState.act("up:" + i); }
+                                    }
+                                    HorizontalLayout {
+                                        padding: 4px;
+                                        spacing: 12px;
+                                        Rectangle {
+                                            width: upn.row-h * 16 / 9;
+                                            border-radius: T.r-s;
+                                            clip: true;
+                                            background: T.panel2;
+                                            if c.has-thumb: Image {
+                                                width: parent.width;
+                                                height: parent.height;
+                                                source: c.thumb;
+                                                image-fit: cover;
+                                            }
+                                            if c.dur != "": Rectangle {
+                                                x: parent.width - self.width - 4px;
+                                                y: parent.height - self.height - 4px;
+                                                width: dt.preferred-width + 8px;
+                                                height: 15px;
+                                                border-radius: 4px;
+                                                background: #000000bb;
+                                                dt := Text {
+                                                    x: 4px;
+                                                    width: self.preferred-width;
+                                                    height: parent.height;
+                                                    text: c.dur;
+                                                    font-family: "JetBrains Mono";
+                                                    font-size: T.fs-xs;
+                                                    color: #ffffff;
+                                                    vertical-alignment: center;
+                                                }
+                                            }
+                                        }
+                                        VerticalLayout {
+                                            alignment: center;
+                                            spacing: 2px;
+                                            Text {
+                                                text: c.title;
+                                                font-size: T.fs-s;
+                                                font-weight: 600 + T.fw;
+                                                color: T.text;
+                                                overflow: elide;
+                                            }
+                                            Text {
+                                                text: c.game != "" ? c.game + " · " + c.when : c.when;
+                                                font-size: T.fs-s;
+                                                color: T.muted;
+                                                overflow: elide;
+                                            }
+                                        }
                                     }
                                 }
                             }
@@ -857,17 +1051,17 @@ export component HomePage inherits Rectangle {
                 HorizontalLayout {
                     height: 20px;
                     Text {
-                        text: "Your games";
-                        font-family: "Segoe UI Variable Display";
-                        font-size: 15px;
+                        text: Tr.t("Your games");
+                        font-family: "Cantarell";
+                        font-size: T.fs-l;
                         font-weight: 700 + T.fw;
                         color: T.text;
                         horizontal-stretch: 1;
                         vertical-alignment: center;
                     }
                     Text {
-                        text: "Library →";
-                        font-size: 12.5px;
+                        text: Tr.t("Library →");
+                        font-size: T.fs-s;
                         color: lba.has-hover ? T.accent2 : T.accent;
                         vertical-alignment: center;
                         lba := TouchArea {
@@ -879,8 +1073,8 @@ export component HomePage inherits Rectangle {
                 Rectangle { height: 12px; }
                 if HomeState.sh-id.length == 0: Text {
                     height: root.shelf-h;
-                    text: "Each game you clip gets a shelf here, with pictures from its clips.";
-                    font-size: 13px;
+                    text: Tr.t("Each game you clip gets a shelf here, with pictures from its clips.");
+                    font-size: T.fs-s;
                     color: T.muted;
                     vertical-alignment: top;
                     wrap: word-wrap;

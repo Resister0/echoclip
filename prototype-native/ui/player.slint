@@ -1,13 +1,14 @@
 // Player overlay, styled like Echo's #player: top bar with button groups, the video in a panel (.pwrap), the
-// filmstrip seek bar with yellow trim handles (.pstrip), controls (.ctl) and the key hints (.phint).
-// The Title / Tags / Note panel (#pside) sits on the RIGHT (chat 33).
+// filmstrip seek bar with white trim handles (.pstrip), controls (.ctl) and the key hints (.phint).
+// The Title / Tags / Note panel (#pside) sits on the RIGHT.
 // Positions are absolute: Rust needs the exact video rectangle (Windows window mode puts its own video window there)
 // and the seek-preview rectangle (cut out of that window so the preview shows above the video).
 import { Cm, CloudMenuBody } from "cloud.slint";
 import { T, Ic, Icon, TipArea, IconBtn, Btn, Kbd, Toast, CopyMenuBody, MenuRow } from "theme.slint";
-import { OverStill } from "over.slint"; // r2-layout (L1): still picture while a menu covers the video
-import { Focus } from "focus.slint"; // port leftovers L2 / L33
+import { OverStill } from "over.slint"; // still picture while a menu covers the video
+import { Focus } from "focus.slint";
 import { PlayGlyph } from "playbadge.slint"; // the play triangle shared with Home
+import { Tr } from "i18n.slint"; // app languages (src/i18n.rs)
 
 export global Play {
     in-out property <string> title;
@@ -38,13 +39,13 @@ export global Play {
     // the sheet's 60 pictures as small images (sheet_tiles.rs): the filmstrip + seek preview draw THESE, never
     // cut-outs of the whole sheet - each Image item uploaded its own copy of it (~400 MB of VRAM, 11 Nov 2026)
     in-out property <[image]> tiles;
-    // quick trim (the yellow ends of the strip)
+    // quick trim (the ends of the strip)
     in-out property <bool> trimming;
     in-out property <float> t0: 0;         // fractions of the clip
     in-out property <float> t1: 1;
     in-out property <bool> exact;
     in-out property <bool> busy;           // saving a trimmed copy
-    in-out property <bool> gif-busy;       // L14: a GIF of the selection is being made (Echo: trim.busy + #tgif disabled)
+    in-out property <bool> gif-busy;       // a GIF of the selection is being made (Echo: trim.busy + #tgif disabled)
     // 9 Nov: cut out middle parts on the strip - Shift+drag highlights (h0..h1), X cuts it; cuts = flat
     // [a0, b0, a1, b1, ...] fractions, skipped while playing, left out of Save copy, carried into the editor (E)
     in-out property <float> h0: -1;
@@ -85,7 +86,7 @@ export global Play {
     callback next();
     callback toggle-fav();
     callback add-tag(string);
-    // gaps-player (row 45): existing tags matching what's typed in the Tags box (Echo's datalist)
+    // existing tags matching what's typed in the Tags box (Echo's datalist)
     in-out property <[string]> tag-hints;
     callback tag-typed(string);
     callback tag-blur(string);             // the Tags box lost focus with text in it (added if still the same clip)
@@ -97,12 +98,12 @@ export global Play {
     callback trim-save();
     callback set-volume(float, bool);      // volume 0..1, muted
     callback toggle-full();
-    // Chat A: wheel zoom + pan (pl_zoom.rs), bookmarks (seconds) from <stem>.marks.json
+    // wheel zoom + pan (pl_zoom.rs), bookmarks (seconds) from <stem>.marks.json
     callback zoom(float, float, float);    // +1 in / -1 out, mouse x / y as 0..1 of the video
     callback pan(float, float);
     in-out property <bool> zoomed;
     in-out property <[float]> marks;
-    // gaps-cloud (rows 4-6, cloud_live.rs): a cloud-only clip (Title read-only), Echo's #pload overlay while it
+    // cloud_live.rs: a cloud-only clip (Title read-only), Echo's #pload overlay while it
     // streams in / downloads, and the #pup / #puplbl upload bar + line while this clip uploads
     in-out property <bool> cloud-only;
     in-out property <bool> cl-on;
@@ -146,7 +147,7 @@ component TagChip inherits Rectangle {
         spacing: 3px;
         Text {
             text: "#" + root.text;
-            font-size: 12px;
+            font-size: T.fs-s;
             color: T.accent2;
             vertical-alignment: center;
         }
@@ -161,7 +162,7 @@ component TagChip inherits Rectangle {
                 clicked => { root.remove(); }
             }
             TipArea {
-                text: "Remove tag";
+                text: Tr.t("Remove tag");
                 hover: xta.has-hover;
             }
             Icon {
@@ -257,7 +258,7 @@ component BarPlay inherits Rectangle {
         clicked => { Play.toggle-pause(); }
     }
     TipArea {
-        text: Play.paused ? "Play (Space)" : "Pause (Space)";
+        text: Tr.t(Play.paused ? "Play (Space)" : "Pause (Space)");
         hover: ta.has-hover;
     }
     // paused: Home's play triangle; playing: two crisp 3 px bars, 4 px apart (the glyph's pause blurred into one block)
@@ -280,7 +281,7 @@ component BarPlay inherits Rectangle {
 component SpeedMenu inherits Rectangle {
     callback picked;
     background: T.panel;
-    border-radius: 12px;
+    border-radius: T.r-l;
     border-width: 1px;
     border-color: T.line;
     drop-shadow-blur: 30px;
@@ -292,8 +293,8 @@ component SpeedMenu inherits Rectangle {
         padding: 6px;
         spacing: 1px;
         Text {
-            text: "   SPEED";
-            font-size: 11px;
+            text: Tr.t("   SPEED");
+            font-size: T.fs-xs;
             font-weight: 600 + T.fw;
             letter-spacing: 0.9px;
             color: T.dim;
@@ -302,7 +303,7 @@ component SpeedMenu inherits Rectangle {
         }
         for s in [0.25, 0.5, 0.75, 1, 1.25, 1.5, 2]: Rectangle {
             height: 30px;
-            border-radius: 8px;
+            border-radius: T.r-m;
             background: Play.speed == s ? T.accent.with-alpha(0.18) : rta.has-hover ? T.text.with-alpha(0.07) : transparent;
             rta := TouchArea {
                 mouse-cursor: pointer;
@@ -315,14 +316,14 @@ component SpeedMenu inherits Rectangle {
             Text {
                 x: 12px;
                 text: s + "×";
-                font-size: 13px;
+                font-size: T.fs-s;
                 font-weight: (Play.speed == s ? 600 : 400) + T.fw;
                 color: T.text;
             }
             if s == 1: Text {
                 x: parent.width - self.width - 12px;
-                text: "normal";
-                font-size: 12px;
+                text: Tr.t("normal");
+                font-size: T.fs-s;
                 color: T.muted;
             }
         }
@@ -330,6 +331,11 @@ component SpeedMenu inherits Rectangle {
 }
 // "1x": plain text, no box (hover only); opens the speed menu
 component SpeedTxt inherits Rectangle {
+    // a narrow bar with long words leaves out the word SPEED, so the fullscreen button stays inside the bar
+    in property <length> bar: 10000px;
+    property <length> words: w1.preferred-width + w2.preferred-width;
+    w1 := Text { visible: false; text: Tr.t("SPEED"); font-size: T.fs-xs; font-weight: 600 + T.fw; letter-spacing: 1.4px; }
+    w2 := Text { visible: false; text: Tr.t("VOL"); font-size: T.fs-xs; font-weight: 600 + T.fw; letter-spacing: 1.4px; }
     property <color> fg: Play.full ? #ffffff : T.text;
     width: max(34px, st.preferred-width + 16px);
     height: 34px;
@@ -340,16 +346,16 @@ component SpeedTxt inherits Rectangle {
         clicked => { spop.show(); }
     }
     TipArea {
-        text: "Playback speed";
+        text: Tr.t("Playback speed");
         hover: ta.has-hover;
     }
     // "SPEED 1.00×"
     st := HorizontalLayout {
         alignment: center;
         spacing: 6px;
-        Text {
-            text: "SPEED";
-            font-size: 10px;
+        if root.bar > 390px + root.words: Text {
+            text: Tr.t("SPEED");
+            font-size: T.fs-xs;
             font-weight: 600 + T.fw;
             letter-spacing: 1.4px;
             color: Play.full ? #bbbbbb : T.muted;
@@ -357,8 +363,8 @@ component SpeedTxt inherits Rectangle {
         }
         Text {
             text: Play.speed.to-fixed(2) + "×";
-            font-family: "Cascadia Mono";
-            font-size: 13px;
+            font-family: "JetBrains Mono";
+            font-size: T.fs-s;
             font-weight: 600 + T.fw;
             color: Play.speed != 1 ? T.accent2 : ta.has-hover ? root.fg : root.fg.with-alpha(0.92);
             vertical-alignment: center;
@@ -385,13 +391,13 @@ component VolLbl inherits Rectangle {
         clicked => { Play.toggle-mute(); }
     }
     TipArea {
-        text: Play.muted ? "Unmute (M)" : "Mute (M)";
+        text: Tr.t(Play.muted ? "Unmute (M)" : "Mute (M)");
         hover: ta.has-hover;
     }
     t := Text {
         x: 4px;
-        text: Play.muted ? "MUTED" : "VOL";
-        font-size: 10px;
+        text: Tr.t(Play.muted ? "MUTED" : "VOL");
+        font-size: T.fs-xs;
         font-weight: 600 + T.fw;
         letter-spacing: 1.4px;
         color: Play.muted ? T.accent2 : ta.has-hover ? (Play.full ? #ffffff : T.text) : (Play.full ? #bbbbbb : T.muted);
@@ -411,7 +417,7 @@ component DinField inherits Rectangle {
     callback focus-out(string);     // the field lost focus (Tags: the typed tag is added, like Echo's onblur)
     public function open-box() { ti.focus(); } // "+ Tag" / "+ Add a note" open the box
     background: T.panel2;
-    border-radius: 9px;
+    border-radius: T.r-m;
     border-width: 1px;
     border-color: ti.has-focus ? T.accent : T.line;
     height: multi ? 110px : 36px;
@@ -424,7 +430,7 @@ component DinField inherits Rectangle {
         x: 11px;
         y: 9px;
         text: root.placeholder;
-        font-size: 13.5px;
+        font-size: T.fs-m;
         color: T.dim;
     }
     ti := TextInput {
@@ -436,7 +442,7 @@ component DinField inherits Rectangle {
         read-only: root.read-only;
         single-line: !root.multi;
         wrap: root.multi ? word-wrap : no-wrap;
-        font-size: 13.5px;
+        font-size: T.fs-m;
         color: T.text;
         selection-background-color: T.accent.with-alpha(0.45);
         selection-foreground-color: T.text;
@@ -452,7 +458,7 @@ component DinField inherits Rectangle {
 }
 
 // a small checkbox (Echo's label.chk)
-// L16: Echo's <label class="chk">: the box AND its text are clickable, the label's title shows as a tooltip.
+// Echo's <label class="chk">: the box AND its text are clickable, the label's title shows as a tooltip.
 // (A HorizontalLayout gave the TouchArea its own cell beside the text, so neither the box nor "Exact" took a click.)
 component Check inherits Rectangle {
     in-out property <bool> checked;
@@ -479,7 +485,7 @@ component Check inherits Rectangle {
         }
         Text {
             text: root.text;
-            font-size: 12.5px;
+            font-size: T.fs-s;
             color: T.muted;
             vertical-alignment: center;
         }
@@ -523,7 +529,7 @@ component AddChip inherits Rectangle {
         }
         Text {
             text: root.text;
-            font-size: 12px;
+            font-size: T.fs-s;
             color: T.muted;
             vertical-alignment: center;
         }
@@ -534,7 +540,7 @@ component AddRow inherits Rectangle {
     in property <string> text;
     callback clicked;
     height: 26px;
-    border-radius: 7px;
+    border-radius: T.r-s;
     background: ta.has-hover ? T.text.with-alpha(0.06) : transparent;
     ta := TouchArea {
         mouse-cursor: pointer;
@@ -552,7 +558,7 @@ component AddRow inherits Rectangle {
         }
         Text {
             text: root.text;
-            font-size: 12.5px;
+            font-size: T.fs-s;
             color: ta.has-hover ? T.text : T.muted;
             vertical-alignment: center;
         }
@@ -567,7 +573,7 @@ component InfoChip inherits Rectangle {
     background: T.text.with-alpha(0.05);
     it := Text {
         text: root.text;
-        font-size: 11.5px;
+        font-size: T.fs-xs;
         color: T.muted;
         vertical-alignment: center;
     }
@@ -584,10 +590,10 @@ component PanelBtn inherits Rectangle {
     callback clicked;
     min-width: 26px;
     height: 36px;
-    border-top-left-radius: root.part == "right" ? 3px : 9px;
-    border-bottom-left-radius: root.part == "right" ? 3px : 9px;
-    border-top-right-radius: root.part == "left" ? 3px : 9px;
-    border-bottom-right-radius: root.part == "left" ? 3px : 9px;
+    border-top-left-radius: root.part == "right" ? 3px : T.r-m;
+    border-bottom-left-radius: root.part == "right" ? 3px : T.r-m;
+    border-top-right-radius: root.part == "left" ? 3px : T.r-m;
+    border-bottom-right-radius: root.part == "left" ? 3px : T.r-m;
     background: root.primary ? (ta.pressed ? T.accent.darker(0.12) : ta.has-hover ? T.accent2 : T.accent) : (ta.pressed ? T.text.with-alpha(0.14) : ta.has-hover ? T.text.with-alpha(0.11) : T.text.with-alpha(0.07));
     animate background { duration: 100ms; }
     ta := TouchArea {
@@ -615,7 +621,7 @@ component PanelBtn inherits Rectangle {
         }
         if root.text != "": Text {
             text: root.text;
-            font-size: 13px;
+            font-size: T.fs-s;
             font-weight: 600 + T.fw;
             color: root.primary ? T.on-accent : T.text;
             vertical-alignment: center;
@@ -633,7 +639,7 @@ component ActTile inherits Rectangle {
     property <color> fg: root.red ? #ff6b6b : root.active ? T.hi-text : T.text;
     min-width: 36px;
     height: 52px;
-    border-radius: 9px;
+    border-radius: T.r-m;
     border-width: root.active ? 1px : 0px;
     border-color: T.hi-text.with-alpha(0.6);
     background: ta.pressed ? T.text.with-alpha(0.12) : ta.has-hover ? T.text.with-alpha(0.09) : T.text.with-alpha(0.04);
@@ -657,7 +663,7 @@ component ActTile inherits Rectangle {
         y: 31px;
         width: parent.width;
         text: root.text;
-        font-size: 10.5px;
+        font-size: T.fs-xs;
         color: root.red ? #ff6b6b : root.active ? T.hi-text : ta.has-hover ? T.text : T.muted;
         horizontal-alignment: center;
     }
@@ -712,7 +718,7 @@ export component PlayerView inherits Rectangle {
     if !Play.full && !inl: Rectangle {
         y: root.dim-y;
         height: root.height - root.dim-y;
-        // QA B34 (11 Nov 2026): a light page showed through 73 % (its header ran into the clip's title, its text
+        // 11 Nov 2026: a light page showed through 73 % (its header ran into the clip's title, its text
         // under the side panel) - light themes (text #16161c, settings.rs theme_vars) get 90 %
         background: T.text == #16161c ? #0b0b0fe6 : #0b0b0fbb;
     }
@@ -753,7 +759,7 @@ export component PlayerView inherits Rectangle {
                 Play.toggle-pause();
                 return accept;
             }
-            // ← / → in Home's picture (not fullscreen): Home's other clips, always (the user, 12 Nov 2026). Everywhere else
+            // ← / → in Home's picture (not fullscreen): Home's other clips, always (12 Nov 2026). Everywhere else
             // they seek 5 s (Ctrl 2.5 s); Home's player in fullscreen also goes to Home's previous / next clip with a
             // press at the very start / end (main.rs seek-rel)
             if (inl && (e.text == Key.LeftArrow || e.text == Key.RightArrow)) {
@@ -797,7 +803,7 @@ export component PlayerView inherits Rectangle {
                 }
                 return accept;
             }
-            // Chat A: I / O = trim start / end at the play head (starts trimming)
+            // I / O = trim start / end at the play head (starts trimming)
             if (e.text == "i" || e.text == "I") {
                 Play.trimming = true;
                 Play.t0 = clamp(Play.progress, 0, Play.t1 - 0.01);
@@ -863,7 +869,7 @@ export component PlayerView inherits Rectangle {
         spacing: 6px;
         Text {
             text: Play.title;
-            font-size: 15px;
+            font-size: T.fs-l;
             font-weight: 600 + T.fw;
             color: #f5f5f7;
             overflow: elide;
@@ -873,7 +879,7 @@ export component PlayerView inherits Rectangle {
         }
         Btn {
             icon: Ic.x;
-            tip: "Close (Esc)";
+            tip: Tr.t("Close (Esc)");
             clicked => { Play.close(); }
         }
     }
@@ -885,9 +891,9 @@ export component PlayerView inherits Rectangle {
         spacing: 6px;
         Text {
             text: Play.title;
-            font-size: 15px;
+            font-size: T.fs-l;
             font-weight: 600 + T.fw;
-            // QA B34 (11 Nov 2026): it sits on the dark dim layer in every theme - near-black (the Light theme's
+            // 11 Nov 2026: it sits on the dark dim layer in every theme - near-black (the Light theme's
             // text colour) melted into the dimmed page header behind it
             color: #f5f5f7;
             overflow: elide;
@@ -898,10 +904,10 @@ export component PlayerView inherits Rectangle {
         copy := HorizontalLayout {
             spacing: 0;
             Btn {
-                text: "Copy";
+                text: Tr.t("Copy");
                 icon: Ic.copy;
                 left-half: true;
-                tip: "Copy (Ctrl+click: choose size)";
+                tip: Tr.t("Copy (Ctrl+click: choose size)");
                 clicked => {
                     if (self.ctrl) {
                         cm.show();
@@ -913,7 +919,7 @@ export component PlayerView inherits Rectangle {
             Btn {
                 icon: Ic.down;
                 right-half: true;
-                tip: "Copy smaller for Discord";
+                tip: Tr.t("Copy smaller for Discord");
                 clicked => { cm.show(); }
             }
             cm := PopupWindow {
@@ -938,9 +944,9 @@ export component PlayerView inherits Rectangle {
             }
         }
         sharebtn := Btn {
-            text: "Share";
+            text: Tr.t("Share");
             icon: Ic.share;
-            tip: "Upload and copy a link that plays in Discord";
+            tip: Tr.t("Upload and copy a link that plays in Discord");
             clicked => {
                 Cm.open = false;
                 Play.act("share");
@@ -964,7 +970,7 @@ export component PlayerView inherits Rectangle {
         }
         cloudbtn := Btn {
             icon: Ic.cloud;
-            tip: "Cloud: upload, free up space, download, delete";
+            tip: Tr.t("Cloud: upload, free up space, download, delete");
             clicked => {
                 Cm.open = false;
                 Play.act("cloud");
@@ -998,10 +1004,10 @@ export component PlayerView inherits Rectangle {
             }
         }
         Btn {
-            text: "Trim";
+            text: Tr.t("Trim");
             icon: Ic.trim;
             active: Play.trimming;
-            tip: "Trim (T)";
+            tip: Tr.t("Trim (T)");
             clicked => {
                 if (Play.trimming) {
                     Play.trim-cancel();
@@ -1012,24 +1018,24 @@ export component PlayerView inherits Rectangle {
             }
         }
         Btn {
-            text: "Edit";
+            text: Tr.t("Edit");
             icon: Ic.edit;
-            tip: "Open in editor (E)";
+            tip: Tr.t("Open in editor (E)");
             clicked => { Play.act("edit"); }
         }
         Btn {
             icon: Ic.frame;
-            tip: "Save this frame as a picture + copy it (P)";
+            tip: Tr.t("Save this frame as a picture + copy it (P)");
             clicked => { Play.act("frame"); }
         }
         Btn {
             icon: Ic.image;
-            tip: "Use this frame as the clip's thumbnail";
+            tip: Tr.t("Use this frame as the clip's thumbnail");
             clicked => { Play.act("thumb"); }
         }
         mp3btn := Btn {
             icon: Ic.music;
-            tip: "Save the sound as MP3 or WAV + copy it";
+            tip: Tr.t("Save the sound as MP3 or WAV + copy it");
             clicked => { mp3pop.show(); }
         }
         // Echo's MP3 popup: two rows, just below the button
@@ -1041,7 +1047,7 @@ export component PlayerView inherits Rectangle {
             close-policy: close-on-click-outside;
             Rectangle {
                 background: T.panel;
-                border-radius: 12px;
+                border-radius: T.r-l;
                 border-width: 1px;
                 border-color: T.line;
                 drop-shadow-blur: 40px;
@@ -1052,7 +1058,7 @@ export component PlayerView inherits Rectangle {
             mp3l := VerticalLayout {
                 padding: 6px;
                 MenuRow {
-                    text: "Save as MP3";
+                    text: Tr.t("Save as MP3");
                     clicked => {
                         mp3pop.close();
                         Play.act("audio");
@@ -1060,7 +1066,7 @@ export component PlayerView inherits Rectangle {
                     }
                 }
                 MenuRow {
-                    text: "Save as WAV (sound effects)";
+                    text: Tr.t("Save as WAV (sound effects)");
                     clicked => {
                         mp3pop.close();
                         Play.act("wav");
@@ -1081,19 +1087,19 @@ export component PlayerView inherits Rectangle {
         }
         Btn {
             icon: Ic.folder;
-            tip: "Show in folder";
+            tip: Tr.t("Show in folder");
             clicked => { Play.act("folder"); }
         }
         Btn {
             icon: Ic.del;
             red: true;
             danger: true;
-            tip: "Delete (Del)";
+            tip: Tr.t("Delete (Del)");
             clicked => { Play.act("delete"); }
         }
         Rectangle { width: 4px; }
         Btn {
-            text: "Close";
+            text: Tr.t("Close");
             clicked => { Play.close(); }
         }
     }
@@ -1108,7 +1114,7 @@ export component PlayerView inherits Rectangle {
         // like Medal: a faint white outline so the popup's edges read clearly against the dimmed library -
         // one outline around video + strip + controls (no separate video / bar boxes)
         border-color: #ffffff26;
-        border-radius: Play.full ? 0 : 12px;
+        border-radius: Play.full ? 0 : T.r-l;
         // softer (11 Nov 2026): 80 % black pushed 20 px down read as a hard black band under the player
         drop-shadow-blur: Play.full || inl ? 0 : 36px;
         drop-shadow-offset-y: Play.full ? 0 : 8px;
@@ -1123,13 +1129,13 @@ export component PlayerView inherits Rectangle {
         height: root.vh;
         background: Play.full && Play.video-window ? transparent : black;
         // one radius for all corners: a per-corner radius + clip draws through a cached layer -> stale/black video
-        border-radius: Play.full ? 0 : 11px;
+        border-radius: Play.full ? 0 : T.r-l - 1px;
         clip: true;
         Image {
             x: 0;
             y: 0;
             // same texture, new content: an invisible change makes Slint redraw it. (NOT opacity 1.0/0.999 like
-            // chat 32: opacity < 1 draws through a cached layer, so every other frame showed an old picture)
+            // opacity < 1 draws through a cached layer, so every other frame showed an old picture)
             width: parent.width - (Play.tick ? 0px : 0.01px);
             height: parent.height;
             source: Play.frame;
@@ -1145,9 +1151,9 @@ export component PlayerView inherits Rectangle {
                 image-fit: contain;
             }
         }
-        // r2-layout (L1): Windows - the video window is parked while a menu covers it; its picture stays here
+        // Windows - the video window is parked while a menu covers it; its picture stays here
         OverStill { }
-        // gaps-cloud (row 5): Echo's #pload - "Loading from the cloud…" / "Downloading from the cloud…" + a bar along
+        // Echo's #pload - "Loading from the cloud…" / "Downloading from the cloud…" + a bar along
         // the bottom of the video (Windows window mode: main.rs parks mpv's window meanwhile, so this shows)
         if Play.cl-on: Rectangle {
             background: #000000aa;
@@ -1155,15 +1161,15 @@ export component PlayerView inherits Rectangle {
                 alignment: center;
                 spacing: 10px;
                 Text {
-                    text: Play.cl-title;
-                    font-size: 16px;
+                    text: Tr.t(Play.cl-title);
+                    font-size: T.fs-l;
                     font-weight: 700 + T.fw;
                     color: #ffffff;
                     horizontal-alignment: center;
                 }
                 Text {
-                    text: Play.cl-sub;
-                    font-size: 14px;
+                    text: Tr.t(Play.cl-sub);
+                    font-size: T.fs-m;
                     color: #a1a1aa;
                     horizontal-alignment: center;
                 }
@@ -1192,7 +1198,7 @@ export component PlayerView inherits Rectangle {
             }
         }
         videota := TouchArea {
-            // Chat A: wheel = zoom toward the mouse (up to 8x), drag = pan while zoomed; a drag is never a click
+            // wheel = zoom toward the mouse (up to 8x), drag = pan while zoomed; a drag is never a click
             property <bool> panned;
             property <length> px0;
             property <length> py0;
@@ -1202,7 +1208,7 @@ export component PlayerView inherits Rectangle {
                     self.panned = false;
                     self.px0 = self.mouse-x;
                     self.py0 = self.mouse-y;
-                    // QA B33 (11 Nov 2026): a click on the video takes the keys back from the Title / Tags / Note
+                    // 11 Nov 2026: a click on the video takes the keys back from the Title / Tags / Note
                     // boxes (Space / P went into the title). Like any click away, it ends the title edit.
                     fs.focus();
                 }
@@ -1243,21 +1249,21 @@ export component PlayerView inherits Rectangle {
         height: root.vh + 2px;
         border-width: 1px;
         border-color: #ffffff30; // toned down (asked: "a bit less on the actual player")
-        border-radius: 12px;
+        border-radius: T.r-l;
     }
     if Play.has-prev && !Play.full && !inl: NavArrow {
-        // QA E11: next to the video, not on the dimmed sidebar
+        // next to the video, not on the dimmed sidebar
         x: max(8px, root.vx - self.width - 14px);
         y: (root.height - self.height) / 2;
         icon: Ic.prev;
-        tip: "Previous clip (Shift+←)";
+        tip: Tr.t("Previous clip (Shift+←)");
         clicked => { Play.prev(); }
     }
     if Play.has-next && !Play.full && !inl: NavArrow {
         x: root.width - self.width - 18px;
         y: (root.height - self.height) / 2;
         icon: Ic.next;
-        tip: "Next clip (Shift+→)";
+        tip: Tr.t("Next clip (Shift+→)");
         clicked => { Play.next(); }
     }
 
@@ -1285,7 +1291,7 @@ export component PlayerView inherits Rectangle {
             width: root.vw;
             height: root.strip-h + root.ctl-h;
         }
-        // 12 Nov 2026 (the user: "a small split to gray here, why not fade it all the way"): ONE background for the strip
+        // 12 Nov 2026 (no hard split to grey, a fade all the way): ONE background for the strip
         // and the bar under it - the strip's colour at the top fading into the bar's deep theme shade at the bottom
         // (Light: light grey -> white -> a faint lavender); the strip and the bar draw no background of their own
         if !Play.full: Rectangle {
@@ -1293,8 +1299,8 @@ export component PlayerView inherits Rectangle {
             y: root.bar-y;
             width: root.vw;
             height: root.strip-h + root.ctl-h;
-            border-bottom-left-radius: 11px;
-            border-bottom-right-radius: 11px;
+            border-bottom-left-radius: T.r-l - 1px;
+            border-bottom-right-radius: T.r-m;
             background: T.text == #16161c
                 ? @linear-gradient(180deg, #f4f4f7 0%, #ffffff 45%, T.accent.mix(#ffffff, 0.06) 100%)
                 : @linear-gradient(180deg, #15151b 0%, #0e0e12 45%, T.accent.mix(#0d0d10, 0.14) 100%);
@@ -1312,7 +1318,7 @@ export component PlayerView inherits Rectangle {
                 y: 0;
                 background: #ffffff14;
             }
-            // gaps-cloud (row 6): Echo's #pup - the upload's bar, right under the video (mpv's window can't be drawn over)
+            // Echo's #pup - the upload's bar, right under the video (mpv's window can't be drawn over)
             if Play.up-on: Rectangle {
                 y: 0;
                 height: 4px;
@@ -1330,7 +1336,7 @@ export component PlayerView inherits Rectangle {
             y: root.bar-y + 14px;
             width: root.vw - 36px;
             height: 46px;
-            border-radius: 10px;
+            border-radius: T.r-m;
             background: T.text == #16161c && !Play.full ? #dcdce3 : #2a2a32; // Light: light grey behind the pictures
             clip: true;
             property <string> drag: "";   // "" / "seek" / "t0" / "t1"
@@ -1402,10 +1408,10 @@ export component PlayerView inherits Rectangle {
                 x: parent.width * Play.t0;
                 width: parent.width * (Play.t1 - Play.t0);
                 border-width: 2px;
-                border-color: T.hi;
+                border-color: #ffffffd9;
             }
-            // 9 Nov: a light line along the top and bottom of the kept part, joining the two yellow ends
-            // (the ends are the sides) - not while trimming, the yellow outline is there then
+            // 9 Nov: a light line along the top and bottom of the kept part, joining the two ends (the ends are
+            // the sides) - not while trimming, the white outline is there then
             if !Play.trimming: Rectangle {
                 x: parent.width * Play.t0 + 12px;
                 y: 0;
@@ -1428,7 +1434,7 @@ export component PlayerView inherits Rectangle {
                 width: parent.width * seek.shown;
                 background: T.accent;
             }
-            // Chat A: bookmarks (Echo's yellow triangles at the top of the bar)
+            // bookmarks (Echo's yellow triangles at the top of the bar)
             for m in Play.marks: Path {
                 x: parent.width * clamp(m / max(0.01, Play.duration), 0, 1) - 6px;
                 y: 0;
@@ -1454,36 +1460,38 @@ export component PlayerView inherits Rectangle {
             Rectangle {
                 x: parent.width * Play.t0;
                 width: 12px;
-                border-top-left-radius: 7px;
-                border-bottom-left-radius: 7px;
-                background: T.hi.with-alpha(0.8);
+                border-top-left-radius: T.r-s;
+                border-bottom-left-radius: T.r-s;
+                // white like the line along the kept part (was the highlight colour)
+                background: #ffffffd9;
                 Rectangle {
                     x: 5px;
                     width: 2px;
                     y: 14px;
                     height: parent.height - 28px;
                     border-radius: 1px;
-                    background: #00000077;
+                    background: #00000080;
                 }
             }
             Rectangle {
                 x: parent.width * Play.t1 - 12px;
                 width: 12px;
-                border-top-right-radius: 7px;
-                border-bottom-right-radius: 7px;
-                background: T.hi.with-alpha(0.8);
+                border-top-right-radius: T.r-s;
+                border-bottom-right-radius: T.r-s;
+                // white like the line along the kept part (was the highlight colour)
+                background: #ffffffd9;
                 Rectangle {
                     x: 5px;
                     width: 2px;
                     y: 14px;
                     height: parent.height - 28px;
                     border-radius: 1px;
-                    background: #00000077;
+                    background: #00000080;
                 }
             }
             // outline
             Rectangle {
-                border-radius: 10px;
+                border-radius: T.r-m;
                 border-width: 1px;
                 border-color: #ffffff2e;
             }
@@ -1546,9 +1554,9 @@ export component PlayerView inherits Rectangle {
                     }
                 }
             }
-            // L35: Echo's title on the strip
+            // Echo's title on the strip
             TipArea {
-                text: "Click to jump · drag the yellow ends to trim";
+                text: Tr.t("Click to jump · drag the ends to trim");
                 hover: sa.has-hover && !sa.pressed && seek.drag == "";
             }
             // a small x in the middle of each cut: click = put it back
@@ -1584,7 +1592,7 @@ export component PlayerView inherits Rectangle {
             y: root.preview-y;
             width: root.pw;
             height: root.ph;
-            border-radius: 9px;
+            border-radius: T.r-m;
             border-width: 2px;
             border-color: #ffffffd9;
             background: black;
@@ -1606,7 +1614,7 @@ export component PlayerView inherits Rectangle {
             Text {
                 y: parent.height - 24px;
                 text: Fmt.t0(f * Play.duration);
-                font-size: 12.5px;
+                font-size: T.fs-s;
                 font-weight: 600 + T.fw;
                 color: white;
                 horizontal-alignment: center;
@@ -1622,8 +1630,8 @@ export component PlayerView inherits Rectangle {
             height: root.ctl-h;
             // (outside fullscreen: the one background above the strip - no second colour, no seam)
             background: Play.full ? #000000aa : transparent;
-            border-bottom-left-radius: Play.full ? 0 : 11px;
-            border-bottom-right-radius: Play.full ? 0 : 11px;
+            border-bottom-left-radius: Play.full ? 0 : T.r-l - 1px;
+            border-bottom-right-radius: Play.full ? 0 : T.r-l - 1px;
             HorizontalLayout {
                 padding-left: 12px;
                 padding-right: 12px;
@@ -1638,25 +1646,25 @@ export component PlayerView inherits Rectangle {
                     // the editor's mono font
                     Text {
                         text: Play.time-text;
-                        font-family: "Cascadia Mono";
-                        font-size: 14px;
+                        font-family: "JetBrains Mono";
+                        font-size: T.fs-m;
                         font-weight: 600 + T.fw;
                         color: Play.full ? #ffffff : T.text;
                         vertical-alignment: center;
                     }
                     Text {
                         text: " / " + Play.dur-text;
-                        font-family: "Cascadia Mono";
-                        font-size: 14px;
+                        font-family: "JetBrains Mono";
+                        font-size: T.fs-m;
                         color: Play.full ? #bbbbbb : T.muted;
                         vertical-alignment: center;
                     }
                 }
                 Text {
                     // prototype stats (where Echo has nothing): codec, decoder, frames
-                    // gaps-cloud (row 6): Echo's #puplbl "☁ Uploading 40% · 1 min left" while this clip uploads
+                    // Echo's #puplbl "☁ Uploading 40% · 1 min left" while this clip uploads
                     text: Play.trimming ? "" : Play.up-on ? Play.up-text : !Play.show-stats ? "" : Play.stats;
-                    font-size: Play.up-on ? 12px : 11.5px;
+                    font-size: Play.up-on ? T.fs-s : T.fs-xs;
                     font-weight: Play.up-on ? 600 + T.fw : 400 + T.fw;
                     color: Play.up-on ? #4cc2ff : T.dim;
                     vertical-alignment: center;
@@ -1669,43 +1677,43 @@ export component PlayerView inherits Rectangle {
                     spacing: 8px;
                     Text {
                         text: Fmt.t1(Play.t0 * Play.duration) + " – " + Fmt.t1(Play.t1 * Play.duration);
-                        font-size: 12.5px;
+                        font-size: T.fs-s;
                         font-weight: 600 + T.fw;
                         color: T.text;
                         vertical-alignment: center;
                     }
                     Text {
                         text: "· " + round(max(0, Play.t1 - Play.t0 - Play.cut-sum) * Play.duration * 10) / 10 + "s";
-                        font-size: 12.5px;
+                        font-size: T.fs-s;
                         color: T.muted;
                         vertical-alignment: center;
                     }
                     Rectangle { width: 4px; }
                     Check {
-                        text: "Exact";
-                        tip: "Frame-exact start (re-encodes, a bit slower)"; // L16: was a TipArea cell with no hover
+                        text: Tr.t("Exact");
+                        tip: Tr.t("Frame-exact start (re-encodes, a bit slower)"); // was a TipArea cell with no hover
                         checked <=> Play.exact;
                     }
                     Btn {
                         y: 3px;
                         small: true;
-                        text: "Cancel";
-                        tip: "Cancel (T)";
+                        text: Tr.t("Cancel");
+                        tip: Tr.t("Cancel (T)");
                         clicked => { Play.trim-cancel(); }
                     }
                     Btn {
                         y: 3px;
                         small: true;
-                        text: "GIF";
-                        tip: "Make a GIF of the selection and copy it (max 30 s)";
-                        enabled: !Play.gif-busy; // L14/L15: Echo's #tgif.disabled while it works
+                        text: Tr.t("GIF");
+                        tip: Tr.t("Make a GIF of the selection and copy it (max 30 s)");
+                        enabled: !Play.gif-busy; // Echo's #tgif.disabled while it works
                         clicked => { Play.act("gif"); }
                     }
                     Btn {
                         y: 3px;
                         small: true;
-                        text: "Replace";
-                        enabled: !Play.busy; // L14/L15: Echo disables Save copy + Replace while either runs
+                        text: Tr.t("Replace");
+                        enabled: !Play.busy; // Echo disables Save copy + Replace while either runs
                         clicked => { Play.act("replace"); }
                     }
                     Btn {
@@ -1713,7 +1721,7 @@ export component PlayerView inherits Rectangle {
                         small: true;
                         primary: true;
                         enabled: !Play.busy;
-                        text: Play.busy ? "Saving…" : "Save copy";
+                        text: Tr.t(Play.busy ? "Saving…" : "Save copy");
                         clicked => {
                             if (!Play.busy) {
                                 Play.trim-save();
@@ -1721,7 +1729,7 @@ export component PlayerView inherits Rectangle {
                         }
                     }
                 }
-                if !Play.trimming: SpeedTxt { }
+                if !Play.trimming: SpeedTxt { bar: root.vw; }
                 Rectangle { width: 10px; }
                 // "VOL" (click = mute), then 10 slanted ticks: one click = mute / unmute, click + drag =
                 // set the volume (fine, not whole ticks: the last lit tick fills partly). Muted: the level stays faint.
@@ -1784,14 +1792,14 @@ export component PlayerView inherits Rectangle {
                         }
                     }
                     TipArea {
-                        text: vol.dragging ? round(Play.volume * 100) + " %" : Play.muted ? "Click: unmute · drag: volume" : "Click: mute · drag: volume";
+                        text: Tr.t(vol.dragging ? round(Play.volume * 100) + " %" : Play.muted ? "Click: unmute · drag: volume" : "Click: mute · drag: volume");
                         hover: vta.has-hover;
                     }
                 }
                 Rectangle { width: 8px; }
                 Cb {
                     icon: Play.full ? Ic2.unfs : Ic2.fs;
-                    tip: Play.full ? "Exit fullscreen (F)" : "Fullscreen (F)";
+                    tip: Tr.t(Play.full ? "Exit fullscreen (F)" : "Fullscreen (F)");
                     clicked => { Play.toggle-full(); }
                 }
             }
@@ -1818,15 +1826,15 @@ export component PlayerView inherits Rectangle {
         Kbd { text: "←"; }
         Kbd { text: "→"; }
         Text {
-            text: " skip 5 s (";
-            font-size: 12px;
+            text: Tr.t(" skip 5 s (");
+            font-size: T.fs-s;
             color: T.dim;
             vertical-alignment: center;
         }
         Kbd { text: "Ctrl"; }
         Text {
             text: " 2.5 s) · ";
-            font-size: 12px;
+            font-size: T.fs-s;
             color: T.dim;
             vertical-alignment: center;
         }
@@ -1834,36 +1842,36 @@ export component PlayerView inherits Rectangle {
         Kbd { text: "L"; }
         Text {
             text: " 10 s · ";
-            font-size: 12px;
+            font-size: T.fs-s;
             color: T.dim;
             vertical-alignment: center;
         }
         Kbd { text: "M"; }
         Text {
-            text: " mute · ";
-            font-size: 12px;
+            text: Tr.t(" mute · ");
+            font-size: T.fs-s;
             color: T.dim;
             vertical-alignment: center;
         }
         Kbd { text: "Shift"; }
         Text {
             text: "+";
-            font-size: 12px;
+            font-size: T.fs-s;
             color: T.dim;
             vertical-alignment: center;
         }
         Kbd { text: "←"; }
         Kbd { text: "→"; }
         Text {
-            text: " previous / next clip · drag the yellow ends of the strip to trim · ";
-            font-size: 12px;
+            text: Tr.t(" previous / next clip · drag the ends of the strip to trim · ");
+            font-size: T.fs-s;
             color: T.dim;
             vertical-alignment: center;
         }
         Kbd { text: "Esc"; }
         Text {
-            text: " close";
-            font-size: 12px;
+            text: Tr.t(" close");
+            font-size: T.fs-s;
             color: T.dim;
             vertical-alignment: center;
         }
@@ -1879,7 +1887,7 @@ export component PlayerView inherits Rectangle {
         width: root.side-w;
         height: sv.preferred-height;
         background: T.panel;
-        border-radius: 12px;
+        border-radius: T.r-l;
         border-width: 1px;
         border-color: #ffffff1f;
         drop-shadow-blur: 36px;
@@ -1893,7 +1901,7 @@ export component PlayerView inherits Rectangle {
         FocusScope {
             focus-on-click: false;
             capture-key-pressed(e) => {
-                // L33: not in the title box - there Esc puts the old name back and the player stays open
+                // not in the title box - there Esc puts the old name back and the player stays open
                 if (e.text == Key.Escape && !tt.has-focus) {
                     Play.close();
                     return accept;
@@ -1907,7 +1915,7 @@ export component PlayerView inherits Rectangle {
                 // playing from the same spot), Esc puts the old name back
                 Rectangle {
                     background: T.panel2;
-                    border-radius: 9px;
+                    border-radius: T.r-m;
                     border-width: 1px;
                     border-color: tt.has-focus ? T.accent : T.line;
                     height: tt.preferred-height + 18px;
@@ -1920,10 +1928,10 @@ export component PlayerView inherits Rectangle {
                         y: 9px;
                         width: parent.width - 22px;
                         text: Play.title;
-                        read-only: Play.cloud-only; // gaps-cloud (row 4): Echo's #sname.readOnly for cloud clips
+                        read-only: Play.cloud-only; // Echo's #sname.readOnly for cloud clips
                         single-line: false;
                         wrap: word-wrap;
-                        font-size: 13.5px;
+                        font-size: T.fs-m;
                         font-weight: 600 + T.fw;
                         color: T.text;
                         selection-background-color: T.accent.with-alpha(0.45);
@@ -1936,7 +1944,7 @@ export component PlayerView inherits Rectangle {
                         key-pressed(e) => {
                             if (e.text == Key.Return) {
                                 self.clear-focus();
-                                Focus.back(); // L2: the player's keys (Space, arrows) work again at once
+                                Focus.back(); // the player's keys (Space, arrows) work again at once
                                 return accept;
                             }
                             if (e.text == Key.Escape) {
@@ -1968,7 +1976,7 @@ export component PlayerView inherits Rectangle {
                             remove => { Play.remove-tag(self.text); }
                         }
                         if !card.tag-open: AddChip {
-                            text: "Tag";
+                            text: Tr.t("Tag");
                             clicked => {
                                 card.tag-open = true;
                                 tagin.open-box();
@@ -1978,7 +1986,7 @@ export component PlayerView inherits Rectangle {
                     tagin := DinField {
                         visible: card.tag-open;
                         height: card.tag-open ? 36px : 0px;
-                        placeholder: "Add a tag + Enter";
+                        placeholder: Tr.t("Add a tag + Enter");
                         accepted(t) => {
                             Play.add-tag(t);
                             self.text = "";
@@ -1998,14 +2006,14 @@ export component PlayerView inherits Rectangle {
                     if card.tag-open && Play.tag-hints.length > 0 && tagin.text != "": Rectangle {
                         height: hl.preferred-height;
                         background: T.panel2;
-                        border-radius: 9px;
+                        border-radius: T.r-m;
                         border-width: 1px;
                         border-color: T.line;
                         hl := VerticalLayout {
                             padding: 4px;
                             for h in Play.tag-hints: Rectangle {
                                 height: 26px;
-                                border-radius: 6px;
+                                border-radius: T.r-s;
                                 background: hta.has-hover ? T.panel : transparent;
                                 hta := TouchArea {
                                     mouse-cursor: pointer;
@@ -2018,7 +2026,7 @@ export component PlayerView inherits Rectangle {
                                 Text {
                                     x: 8px;
                                     text: "#" + h;
-                                    font-size: 12.5px;
+                                    font-size: T.fs-s;
                                     color: T.accent2;
                                     vertical-alignment: center;
                                 }
@@ -2028,7 +2036,7 @@ export component PlayerView inherits Rectangle {
                 }
                 // note: "+ Add a note" until there is one (or you click it)
                 if Play.note == "" && !card.note-open: AddRow {
-                    text: "Add a note";
+                    text: Tr.t("Add a note");
                     clicked => {
                         card.note-open = true;
                         notein.open-box();
@@ -2039,7 +2047,7 @@ export component PlayerView inherits Rectangle {
                     height: self.visible ? 110px : 0px;
                     multi: true;
                     text <=> Play.note;
-                    placeholder: "Anything to remember…";
+                    placeholder: Tr.t("Anything to remember…");
                     edited(t) => { Play.note-edited(t); }
                     focus-out(t) => {
                         if (Play.note == "") {
@@ -2062,12 +2070,12 @@ export component PlayerView inherits Rectangle {
                         spacing: 1px;
                         horizontal-stretch: 1;
                         PanelBtn {
-                            text: "Copy";
+                            text: Tr.t("Copy");
                             icon: Ic.copy;
                             primary: true;
                             part: "left";
                             horizontal-stretch: 1;
-                            tip: "Copy (Ctrl+click: choose size)";
+                            tip: Tr.t("Copy (Ctrl+click: choose size)");
                             clicked => {
                                 if (self.ctrl) {
                                     cm2.show();
@@ -2081,15 +2089,15 @@ export component PlayerView inherits Rectangle {
                             primary: true;
                             part: "right";
                             width: 26px;
-                            tip: "Copy smaller for Discord";
+                            tip: Tr.t("Copy smaller for Discord");
                             clicked => { cm2.show(); }
                         }
                     }
                     PanelBtn {
-                        text: "Share";
+                        text: Tr.t("Share");
                         icon: Ic.share;
                         horizontal-stretch: 1;
-                        tip: "Upload and copy a link that plays in Discord";
+                        tip: Tr.t("Upload and copy a link that plays in Discord");
                         clicked => {
                             Cm.open = false;
                             Play.act("share");
@@ -2106,8 +2114,8 @@ export component PlayerView inherits Rectangle {
                     Row {
                         ActTile {
                             icon: Ic.trim;
-                            text: "Trim";
-                            tip: "Trim (T)";
+                            text: Tr.t("Trim");
+                            tip: Tr.t("Trim (T)");
                             active: Play.trimming;
                             clicked => {
                                 if (Play.trimming) {
@@ -2120,34 +2128,34 @@ export component PlayerView inherits Rectangle {
                         }
                         ActTile {
                             icon: Ic.edit;
-                            text: "Edit";
-                            tip: "Open in editor (E)";
+                            text: Tr.t("Edit");
+                            tip: Tr.t("Open in editor (E)");
                             clicked => { Play.act("edit"); }
                         }
                         ActTile {
                             icon: Ic.frame;
-                            text: "Frame";
-                            tip: "Save this frame as a picture + copy it (P)";
+                            text: Tr.t("Frame");
+                            tip: Tr.t("Save this frame as a picture + copy it (P)");
                             clicked => { Play.act("frame"); }
                         }
                         ActTile {
                             icon: Ic.music;
-                            text: "Sound";
-                            tip: "Save the sound as MP3 or WAV + copy it";
+                            text: Tr.t("Sound");
+                            tip: Tr.t("Save the sound as MP3 or WAV + copy it");
                             clicked => { mp3pop2.show(); }
                         }
                     }
                     Row {
                         ActTile {
                             icon: Ic.image;
-                            text: "Thumb";
-                            tip: "Use this frame as the clip's thumbnail";
+                            text: Tr.t("Thumb");
+                            tip: Tr.t("Use this frame as the clip's thumbnail");
                             clicked => { Play.act("thumb"); }
                         }
                         ActTile {
                             icon: Ic.cloud;
-                            text: "Cloud";
-                            tip: "Cloud: upload, free up space, download, delete";
+                            text: Tr.t("Cloud");
+                            tip: Tr.t("Cloud: upload, free up space, download, delete");
                             clicked => {
                                 Cm.open = false;
                                 Play.act("cloud");
@@ -2159,14 +2167,14 @@ export component PlayerView inherits Rectangle {
                         }
                         ActTile {
                             icon: Ic.folder;
-                            text: "Folder";
-                            tip: "Show in folder";
+                            text: Tr.t("Folder");
+                            tip: Tr.t("Show in folder");
                             clicked => { Play.act("folder"); }
                         }
                         ActTile {
                             icon: Ic.del;
-                            text: "Delete";
-                            tip: "Delete (Del)";
+                            text: Tr.t("Delete");
+                            tip: Tr.t("Delete (Del)");
                             red: true;
                             clicked => { Play.act("delete"); }
                         }
@@ -2225,7 +2233,7 @@ export component PlayerView inherits Rectangle {
             close-policy: close-on-click-outside;
             Rectangle {
                 background: T.panel;
-                border-radius: 12px;
+                border-radius: T.r-l;
                 border-width: 1px;
                 border-color: T.line;
                 drop-shadow-blur: 40px;
@@ -2236,7 +2244,7 @@ export component PlayerView inherits Rectangle {
             mp3l2 := VerticalLayout {
                 padding: 6px;
                 MenuRow {
-                    text: "Save as MP3";
+                    text: Tr.t("Save as MP3");
                     clicked => {
                         mp3pop2.close();
                         Play.act("audio");
@@ -2244,7 +2252,7 @@ export component PlayerView inherits Rectangle {
                     }
                 }
                 MenuRow {
-                    text: "Save as WAV (sound effects)";
+                    text: Tr.t("Save as WAV (sound effects)");
                     clicked => {
                         mp3pop2.close();
                         Play.act("wav");

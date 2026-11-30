@@ -2,7 +2,7 @@ import { DISPOSABLE } from "./disposable.js";
 import { CLIP_THUMB_TABLES, thumbsHave, thumbsGet, thumbsPut, dropClipThumbs, moveClipThumb, dropUserThumbs } from "./clip_thumbs.js";
 import { WorkerEntrypoint } from "cloudflare:workers";
 // Echo Cloud server: sign in with an email code, usage / quota, and short-lived R2 keys that only
-// reach the user's own folder (u/<id>/) in the bucket. Echo then talks to R2 directly (rclone s3).
+// reach the account's own folder (u/<id>/) in the bucket. Echo then talks to R2 directly (rclone s3).
 //
 // Secrets (npx wrangler secret put NAME):
 //   CF_API_TOKEN           Cloudflare API token with "Workers R2 Storage: Edit" (makes the temporary keys)
@@ -16,8 +16,8 @@ import { WorkerEntrypoint } from "cloudflare:workers";
 //   ADMIN_KEY              (optional) long random string for /admin/takedown (removing reported share links)
 // Var UPLOAD_KEYS: "rw" (default) = /creds hands out read-write keys like before; "ro" = read-only keys, and Echo
 // uploads / deletes / moves through /upload, /delete, /move (per-file, size-checked). Switch to "ro" once every
-// Echo in use has updated (chat 15+): then nobody can upload past their plan with the keys.
-// Plans are the Polar products with metadata quota_gb; paying sets the user's quota, ending it goes back to free.
+// Echo in use has updated: then nobody can upload past their plan with the keys.
+// Plans are the Polar products with metadata quota_gb; paying sets the account's quota, ending it goes back to free.
 
 const GB = 1e9; // decimal GB, like Echo shows sizes
 const PLANS = { free: 10 * GB, plus: 250 * GB, pro: 1024 * GB };
@@ -25,7 +25,7 @@ const CODE_MINUTES = 10;
 const CREDS_SECONDS = 3600;     // short: upload keys can't be taken back, so an account can only overshoot its plan this long
 const USAGE_CACHE_SECONDS = 300;
 const USAGE_FRESH_SECONDS = 20; // "fresh" usage is still cached this long (listing the bucket costs money)
-/// echoclip.link/admin signs in with the normal email code, only for secret ADMIN_EMAIL (chat 30; a secret, not in the
+/// echoclip.link/admin signs in with the normal email code, only for secret ADMIN_EMAIL (a secret, not in the
 /// code, because cloud/ is copied to the public repo). Not set = email sign-in for /admin is off. ADMIN_KEY header still works.
 const isAdminEmail = (env, e) => !!e && !!env.ADMIN_EMAIL && canonEmail(String(e).toLowerCase()) === canonEmail(env.ADMIN_EMAIL.trim().toLowerCase());
 const SESSION_DAYS = 180;       // signed out after this long without using Echo Cloud
@@ -53,7 +53,7 @@ function sixDigits() {
   const n = crypto.getRandomValues(new Uint32Array(1))[0] % 1000000;
   return String(n).padStart(6, "0");
 }
-// ----- sign-up checks (chat 28): no throwaway addresses, and Gmail aliases are one account -----
+// ----- sign-up checks: no throwaway addresses, and Gmail aliases are one account -----
 const GMAIL = new Set(["gmail.com", "googlemail.com"]);
 /// Gmail ignores dots and everything after "+" (and googlemail.com = gmail.com): "a.b.c+x@gmail.com" is abc@gmail.com.
 /// "Gmail generator" sites hand out such variants of one inbox to make endless "new" accounts.
@@ -238,7 +238,7 @@ async function authVerify(req, env) {
   return json({ token, ...me(user, await usage(env, user)) });
 }
 
-// ----- Lasso share links without an account (the user, 21 Nov 2026: "yes, no account") -----
+// ----- Lasso share links without an account (21 Nov 2026) -----
 // Lasso makes a random device key on its first link and keeps it in a file. POST /auth/device turns it into a normal
 // session of a hidden "device" account (plan 'device', no e-mail - the address column gets a made-up
 // d-<hash>@device.lasso that is never mailed). Such an account can only upload and share Lasso pictures, its links
@@ -299,7 +299,7 @@ async function creds(user, env) {
     expires: now() + CREDS_SECONDS,
     read_only: full,
     keys_read_only: readOnly,
-    writes: "server",   // this server has /upload, /delete, /move (Echo from chat 15 uses them)
+    writes: "server",   // this server has /upload, /delete, /move (newer Echo uses them)
     ...me(user, used),
   });
 }
@@ -373,7 +373,7 @@ async function sameContent(env, user, hash, key) {
   return null;
 }
 
-// ----- share first, shrink after (faster-share-links, 11 Nov 2026) -----
+// ----- share first, shrink after (11 Nov 2026) -----
 // Making Echo Cloud's smaller copy of a long clip takes a while. For a share link Echo (2.0.5+) now uploads the
 // ORIGINAL first, to a hidden key (swaps.tmp = u/<id>/Echo/.swap/<random>.mp4 - Echo's cloud list skips dot folders,
 // 2.0.4 too), and the link plays it at once. Echo then makes the smaller copy, uploads it to the clip's real key and
@@ -383,7 +383,7 @@ async function sameContent(env, user, hash, key) {
 // Echo 2.0.4 and older never send share_first: for them nothing changes.
 const SWAP_GRACE = 6 * 3600;
 /// a finished swap's row stays this long (its hidden original is gone after SWAP_GRACE): Echo 2.0.5 retries a
-/// smaller copy for up to 3 days and, on "swap: false", deleted the clip it had just put in place (QA E4, 11 Nov 2026)
+/// smaller copy for up to 3 days and, on "swap: false", deleted the clip it had just put in place (11 Nov 2026)
 const SWAP_KEEP_ROW = 4 * 86400;
 /// objects.fmt values Echo may send (see upload())
 const FMTS = new Set(["small", "orig", "keep"]);
@@ -479,7 +479,7 @@ async function cleanupSwaps(env) {
     const small = await env.BUCKET.head(s.key);
     if (small || (await promoteSwap(env, s))) {
       // kept as the original: counted in full against the plan, Echo's daily sweep makes it smaller when the clip
-      // is still on one of the user's PCs
+      // is still on one of the player's PCs
       if (!small) await env.DB.prepare("UPDATE objects SET fmt = 'orig' WHERE key = ?").bind(s.key).run();
       await env.DB.prepare("UPDATE swaps SET done = ? WHERE key = ?").bind(t, s.key).run();
       finished++;
@@ -550,8 +550,18 @@ async function upload(req, user, env) {
   if (!key) return fail("Bad clip path");
   if (!(size > 0) || size > 5e9) return fail("Clips over 5 GB can't be uploaded to Echo Cloud yet");
   if (user.plan === "device" && !isLassoKey(key)) return fail("Sign in to Echo Cloud to upload clips", 403);
-  // Lasso: only pictures (by name; /share checks the real bytes), up to IMAGE_MAX, always share-only
-  if (isLassoKey(key) || b.kind === "image") {
+  // Lasso backup (26 Nov 2026, off by default in Lasso): pictures you chose to keep in Echo Cloud, under
+  // u/<id>/Lasso/Backup/ - a normal (not share-only) object, so it stays without a link and counts against the plan.
+  // Signed-in accounts only (a device session has no plan room). Echo itself only reads u/<id>/Echo/, so it never
+  // sees these.
+  if (b.kind === "backup") {
+    if (user.plan === "device") return fail("Sign in to Echo Cloud to back up pictures", 403);
+    if (!/^u\/[^/]+\/Lasso\/Backup\//.test(key) || !imageExtOf(key)) return fail("Only PNG, JPEG or WebP pictures can be backed up");
+    if (size > IMAGE_MAX) return fail("Pictures over 25 MB aren't backed up");
+    b.share_only = false;
+    b.share_first = false;
+  } else if (isLassoKey(key) || b.kind === "image") {
+    // Lasso: only pictures (by name; /share checks the real bytes), up to IMAGE_MAX, always share-only
     if (!isLassoKey(key) || !imageExtOf(key)) return fail("Only PNG, JPEG or WebP pictures can be shared");
     if (size > IMAGE_MAX) return fail("Pictures over 25 MB can't be shared");
     b.share_only = true;
@@ -599,7 +609,7 @@ async function upload(req, user, env) {
   });
   await env.DB.prepare("INSERT OR REPLACE INTO uploads (key, user_id, size, expires) VALUES (?, ?, ?, ?)")
     .bind(target, user.id, size, now() + UPLOAD_SECONDS).run();
-  // chat 28: many /upload calls at the same moment (a self-built client) could all pass the check above before
+  // many /upload calls at the same moment (a self-built client) could all pass the check above before
   // any of them was recorded. Now that this one is recorded, count all open uploads again; if together they're
   // over the plan, this one is taken back (in a tie both may be refused - the app simply retries later).
   const again = await env.DB.prepare("SELECT COALESCE(SUM(size), 0) AS n FROM uploads WHERE user_id = ? AND expires > ? AND key != ?")
@@ -647,7 +657,7 @@ async function deleteKeys(env, user, keys) {
   // their share links go too
   for (const key of keys) {
     const rows = (await env.DB.prepare("SELECT id FROM shares WHERE key = ? AND user_id = ?").bind(key, user.id).all()).results || [];
-    for (const r of rows) await env.BUCKET.delete(`thumbs/${r.id}.jpg`);
+    for (const r of rows) await env.BUCKET.delete([`thumbs/${r.id}.jpg`, `pv/${r.id}.mp4`]);
     if (rows.length) await env.DB.prepare("DELETE FROM shares WHERE key = ? AND user_id = ?").bind(key, user.id).run();
   }
   for (let i = 0; i < keys.length; i += 90) {
@@ -720,7 +730,8 @@ const isShareCopy = (key) => key.includes("/Echo/.shared/");
 // sonela.app -> 301 echoclip.link. Var IMAGE_ORIGIN overrides https://sonela.app (tests: a workers.dev address).
 const IMAGE_MAX = 25e6;                // bytes per picture (Lasso keeps them under 10 MB for Discord anyway)
 const IMAGE_ONCE_SECONDS = 600;        // a view-once link: the picture works this long after the first real view
-const LASSO_PROTOCOL = 1;              // /health "lasso": Lasso uploads only when the server says this (or more)
+// /health "lasso": Lasso uploads only when the server says this (or more). 2 (26 Nov 2026) = backups (kind "backup")
+const LASSO_PROTOCOL = 2;
 const imageOrigin = (env) => String(env.IMAGE_ORIGIN || "https://sonela.app").replace(/\/+$/, "");
 const SONELA_HOSTS = new Set(["sonela.app", "www.sonela.app"]);
 /// u/<id>/Lasso/... - a Lasso picture (by its place in the account)
@@ -766,7 +777,7 @@ async function unshare(req, user, env) {
     await env.DB.prepare("UPDATE shares SET expires = ? WHERE key = ? AND user_id = ?").bind(now() - 1, key, user.id).run();
     return json({ ok: true, removed: rows.length, copy_deleted: false });
   }
-  for (const r of rows) await env.BUCKET.delete(`thumbs/${r.id}.jpg`);
+  for (const r of rows) await env.BUCKET.delete([`thumbs/${r.id}.jpg`, `pv/${r.id}.mp4`]);
   await env.DB.prepare("DELETE FROM shares WHERE key = ? AND user_id = ?").bind(key, user.id).run();
   let copyDeleted = false;
   if (isShareCopy(key) && (await env.BUCKET.head(key))) {
@@ -822,8 +833,8 @@ async function feedback(req, env, user) {
 
 // ----- support logs: Echo → Settings → "Send log" uploads the log, the person pastes the link -----
 // Echo strips passwords, keys and email addresses before uploading. Readable by anyone with the link (14 random
-// characters, ~70 bits - can't be guessed), deleted after LOG_DAYS. Meant for the developer + Claude to read without
-// passing files around (chat 18, Will's request).
+// characters, ~70 bits - can't be guessed), deleted after LOG_DAYS. Meant for me to read without
+// passing files around.
 const LOG_DAYS = 14;
 const LOG_MAX = 400_000;
 function logId() {
@@ -843,7 +854,7 @@ async function logUpload(req, env, origin) {
     customMetadata: { v: String(b.version || "").slice(0, 20), os: String(b.os || "").slice(0, 20) },
   });
   console.log("log uploaded", id, text.length, b.version || "");
-  // stats page (chat 28): sent logs + logs that contain an Echo crash, per OS and version
+  // stats page: sent logs + logs that contain an Echo crash, per OS and version
   try {
     const v = String(b.version || "").replace(/[^0-9.]/g, "").slice(0, 12) || "?", os = /win/i.test(String(b.os)) ? "windows" : /linux/i.test(String(b.os)) ? "linux" : "other";
     await bump(env, `logs:${os}:${v}`);
@@ -900,7 +911,7 @@ async function cleanupExpired(env) {
     WHERE s.expires > 0 AND s.expires < ? AND (s.key LIKE '%/Echo/.shared/%' OR o.share_only = 1) LIMIT 500`).bind(now()).all()).results || [];
   let copies = 0, uploads = 0, freed = 0;
   for (const r of rows) {
-    await env.BUCKET.delete(`thumbs/${r.id}.jpg`);
+    await env.BUCKET.delete([`thumbs/${r.id}.jpg`, `pv/${r.id}.mp4`]);
     await env.DB.prepare("DELETE FROM shares WHERE id = ?").bind(r.id).run();
     // another link still plays it (share copies: any link left; share-only clips: a link that still works)
     const still = isShareCopy(r.key)
@@ -921,11 +932,11 @@ async function cleanupExpired(env) {
   return { expired: rows.length, copies, uploads, freed };
 }
 
-// ----- cheaper storage for clips nobody watches (cloud-savings, 10 Nov 2026) -----
+// ----- cheaper storage for clips nobody watches (10 Nov 2026) -----
 // R2 Infrequent Access: $0.010 per GB-month instead of $0.015, but $0.01 per GB read and 30 days minimum.
 // A clip not read for TIER_IDLE_DAYS (share page plays, Echo's player / downloads via /touch; no row = never read
 // since its upload) moves there; one read again 2+ times (an hour apart) within 30 days moves back to Standard.
-// The math is in Claude outputs/cloud_savings.md. R2 can't change an object's class in place from a Worker: the
+// R2 can't change an object's class in place from a Worker: the
 // object is written again (streamed inside Cloudflare, only if it didn't change meanwhile). The rewrite keeps the
 // clip's date for Echo (customMetadata mtime, what rclone shows) and for the oldest-first rules (customMetadata up).
 const TIER_IDLE_DAYS = 60;
@@ -993,7 +1004,7 @@ async function tierObjects(env) {
   return st;
 }
 
-// Share copies (Echo/.shared/…) that no link uses any more - left behind by app bugs (chat 27: links forgotten
+// Share copies (Echo/.shared/…) that no link uses any more - left behind by app bugs (links forgotten
 // after a delete / move) or crashes between upload and /share. Daily, a day's grace (a link being made right now
 // uploads its copy first), at most 2000 deletions per run. Normal clips are never touched.
 async function cleanupStrayCopies(env) {
@@ -1110,7 +1121,7 @@ async function enforceQuota(env) {
         const part = keys.slice(i, i + 50), q = part.map(() => "?").join(",");
         const ids = (((await env.DB.prepare(`SELECT id FROM shares WHERE user_id = ? AND key IN (${q})`).bind(u.id, ...part).all()).results) || []).map((r) => r.id);
         if (ids.length) {
-          await env.BUCKET.delete(ids.map((id) => `thumbs/${id}.jpg`));
+          await env.BUCKET.delete(ids.flatMap((id) => [`thumbs/${id}.jpg`, `pv/${id}.mp4`]));
           await env.DB.prepare(`DELETE FROM shares WHERE user_id = ? AND key IN (${q})`).bind(u.id, ...part).run();
         }
         await env.DB.prepare(`DELETE FROM objects WHERE user_id = ? AND key IN (${q})`).bind(u.id, ...part).run();
@@ -1149,7 +1160,7 @@ async function deleteAccount(req, user, env) {
   if (left.objects.length) return json({ done: false, deleted: n });
   await dropUserThumbs(env, user.id);   // clip card pictures (clip_thumbs.js)
   const shares = (await env.DB.prepare("SELECT id FROM shares WHERE user_id = ?").bind(user.id).all()).results || [];
-  for (let i = 0; i < shares.length; i += 1000) await env.BUCKET.delete(shares.slice(i, i + 1000).map((r) => `thumbs/${r.id}.jpg`));
+  for (let i = 0; i < shares.length; i += 500) await env.BUCKET.delete(shares.slice(i, i + 500).flatMap((r) => [`thumbs/${r.id}.jpg`, `pv/${r.id}.mp4`]));
   await env.DB.batch([
     env.DB.prepare("DELETE FROM shares WHERE user_id = ?").bind(user.id),
     env.DB.prepare("DELETE FROM sessions WHERE user_id = ?").bind(user.id),
@@ -1171,7 +1182,7 @@ async function deleteAccount(req, user, env) {
 // The pages are static files, so site.js pings POST /hit {t:"view",p,r} or {t:"click",k}; downloads are counted
 // in /download. Unique visitors: a scrambled code of day + IP + browser (kept 2 days in uv, only to not count anyone twice).
 const BOT_UA = /bot|crawl|spider|slurp|preview|facebookexternalhit|embed|curl|wget|python|go-http|headless|lighthouse|monitor|scan/i;
-const SITE_PAGES = new Set(["/", "/download", "/vs-medal", "/pricing", "/changelog", "/privacy", "/terms", "/code-signing"]);
+const SITE_PAGES = new Set(["/", "/download", "/vs-medal", "/pricing", "/changelog", "/privacy", "/terms", "/code-signing", "/clip-games-on-linux", "/medalencoder-exe"]);
 const SITE_CLICKS = new Set(["plans", "storage", "features", "discord", "changelog", "github", "download"]);
 const utcDay = (t = now()) => new Date(t * 1000).toISOString().slice(0, 10);
 const isBot = (req) => { const ua = req.headers.get("user-agent") || ""; return !ua || BOT_UA.test(ua); };
@@ -1201,7 +1212,7 @@ async function hit(req, env) {
   } else if (b.t === "click" && SITE_CLICKS.has(b.k)) await bump(env, "click:" + b.k);
   return done;
 }
-// Only real clicks count, once per person per file per day (chat 20: the same 5 hits on all four files in a day =
+// Only real clicks count, once per person per file per day (the same 5 hits on all four files in a day =
 // link scanners / antivirus / prefetch, not people). Browsers mark a click on a link with Sec-Fetch-Mode "navigate";
 // scanners and prefetchers don't (or send "no-cors"/"prefetch"). Anything without the header (old browser, script)
 // isn't counted - better too low than made-up numbers. Also needs a real page visit first (see below).
@@ -1210,7 +1221,7 @@ async function countDownload(req, env, what) {
     if (isBot(req) || req.headers.get("sec-fetch-mode") !== "navigate") return;
     const pf = (req.headers.get("sec-purpose") || req.headers.get("purpose") || "").toLowerCase();
     if (pf.includes("prefetch") || pf.includes("prerender")) return;
-    // chat 27: downloads were ~92% of visitors (scanners that act like browsers). Count a download only when the
+    // downloads were ~92% of visitors (scanners that act like browsers). Count a download only when the
     // same person (IP + browser) also loaded a page with its script today or yesterday - a real visit first.
     const seen = async (day) => {
       const v = (await sha256(`${day}|${ipOf(req)}|${req.headers.get("user-agent")}|${env.ADMIN_KEY || "echo"}`)).slice(0, 24);
@@ -1222,7 +1233,7 @@ async function countDownload(req, env, what) {
     if (((r && r.meta) ? r.meta.changes : r && r.changes) > 0) await bump(env, "dl:" + what);
   } catch (e) { console.log("download count error", e && e.message); }
 }
-// Echo apps checking for updates (chat 28): every installed Echo (Windows, AppImage, tar.gz - not the Flatpak, which
+// Echo apps checking for updates: every installed Echo (Windows, AppImage, tar.gz - not the Flatpak, which
 // updates through flatpak) asks /update/<os>/<arch>/<version> every few hours. Counted once per computer per day:
 // a scrambled code of day + IP + OS goes into uv (kept 2 days, like the website's), never the IP itself.
 // Keys: app:<os> (copies that checked in that day) and appv:<os>:<version>.
@@ -1236,7 +1247,7 @@ async function countApp(req, env, os, version, channel = "stable") {
     const r = await env.DB.prepare("INSERT OR IGNORE INTO uv (day, h) VALUES (?, ?)").bind(utcDay(), h).run();
     if (((r && r.meta) ? r.meta.changes : r && r.changes) > 0) {
       await bump(env, "app:" + os);
-      // returning copies (chat 30): this computer was also counted YESTERDAY - checked with yesterday's own daily
+      // returning copies: this computer was also counted YESTERDAY - checked with yesterday's own daily
       // hash (uv keeps 2 days), so no lasting ID is stored. Sandboxes/one-off scans never show up here.
       const yday = utcDay(now() - 86400);
       const hy = "a" + (await sha256(`${yday}|${ipOf(req)}|app:${os}|${env.ADMIN_KEY || "echo"}`)).slice(0, 23);
@@ -1279,13 +1290,13 @@ async function countApp(req, env, os, version, channel = "stable") {
 
 // Echo's performance report (perf.rs + specs.rs, 10 Nov 2026): rides along with the update check as query fields.
 // Numbers + hardware model names only - nothing about the person; the PC is only told apart within one day.
-// perf-states (10 Nov 2026): Echo with sv=1 also sends s_<state>=n,rn,m,mp,c,cp,rm,rc for each state it was in
+// 10 Nov 2026: Echo with sv=1 also sends s_<state>=n,rn,m,mp,c,cp,rm,rc for each state it was in
 // (tray / idle / active / player, perf.rs) -> one row per state. Older Echo: one row, state "mixed".
 const PERF_STATES = ["tray", "idle", "active", "player"];
-// Fresh start (the user, 11 Nov 2026): only reports from this version on count - older ones carried fixed problems
+// Fresh start (11 Nov 2026): only reports from this version on count - older ones carried fixed problems
 // (RGB theme CPU in the window, untrimmed tray memory) and made Echo look worse than it is. The old rows were deleted
-// by hand (Claude outputs/echo-perf-reset.md). Dev builds (0.1.0) and the 2.0.72 test build never count.
-// 18 Nov 2026: back to 2.0.6 - a 2.0.11-only filter hid the user's own ~190 h of recordings; the CPU-copy PCs (the ones that
+// by hand. Dev builds (0.1.0) and the 2.0.72 test build never count.
+// 18 Nov 2026: back to 2.0.6 - a 2.0.11-only filter hid my own ~190 h of recordings; the CPU-copy PCs (the ones that
 // made the numbers look bad) are kept apart by the GPU / CPU encoder split instead (perfStats)
 const PERF_MIN_VER = "2.0.6";
 // 18 Nov 2026: some PCs send the encoder name with a stray "Â" before ® / © ("IntelÂ® Quick Sync ...", UTF-8 read as
@@ -1334,6 +1345,11 @@ async function countPerf(req, env, url, os, version) {
       const own = se != null ? [Math.min(se, 1000), srn ? Math.min(sre, 1000) : null] : [ce, rce];
       return ins.bind(...base, m, mp, c, cp, rm, rc, sn, srn, g, gp, /^[A-Z]{2}$/.test(cc) ? cc : null, st, ...own, encn, ...parts(st), pdec, aud);
     }));
+    // 28 Nov 2026 (Echo 2.0.28+): why the graphics card's encoders failed at the recorder's start - ffmpeg's error lines,
+    // paths taken out by the app (recorder.rs enc_fail_reason). Once per PC-day and text; admin "Why the graphics encoder failed"
+    const encf = String(q.get("encf") || "").replace(/[\u0000-\u001f\u007f]/g, " ").replace(/\s+/g, " ").trim().slice(0, 600);
+    if (encf) await env.DB.prepare("INSERT OR IGNORE INTO encfail (at, day, h, os, ver, cpu, gpu, osname, enc, err) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)")
+      .bind(at, utcDay(), h, os, String(version).slice(0, 30), str("cpu"), str("gpu"), str("os"), str("enc"), encf).run();
   } catch (e) { console.log("perf report error", e && e.message); }
 }
 
@@ -1366,6 +1382,10 @@ async function installStats(env) {
 // 21 Nov 2026: the CPU parts of rows from newer Echo (x_<state>), averaged over only those rows: all, Echo's own process,
 // its window thread, capture + encoder thread, audio mixer, recorder helpers, other jobs (admin.js "parts" line)
 const PARTS = [["p_all", "c"], ["p_own", "ce"], ["p_ui", "xu"], ["p_cap", "xc"], ["p_aud", "xa"], ["p_rec", "xr"], ["p_job", "xj"]];
+// Graphics cards with no video encoder at all (made without one): Echo can only use the CPU there, so the admin alert
+// skips them. AMD Navi 24 (RX 6300 / 6400 / 6500 XT), NVIDIA GT 1030. Only cards that are sure; laptop chips (MX ...)
+// usually sit next to Intel / AMD graphics that do have one, so those stay in the alert.
+const NO_ENCODER_GPUS = ["RX 6300", "RX 6400", "RX 6500", "GT 1030"];
 async function perfStats(env, path = "gpu") {
   try {
     await migrate(env);
@@ -1399,12 +1419,20 @@ async function perfStats(env, path = "gpu") {
     // then the capture paths side by side (every 2.0.11+ row), then each PC-day's CPU (this path) for the typical-PC median
     qs.push(env.DB.prepare(`SELECT ${pathCol} AS k, ${agg} FROM perf WHERE day >= ?${NEW} GROUP BY k ORDER BY pcs DESC`).bind(from));
     qs.push(env.DB.prepare(`SELECT SUM(c * n) * 1.0 / NULLIF(SUM(n), 0) / 10 AS cpu, SUM(rc * rn) * 1.0 / NULLIF(SUM(rn), 0) / 10 AS rcpu FROM perf WHERE day >= ? ${GPU} GROUP BY day || h`).bind(from));
+    // the admin Overview's "software encoder" alert (26 Nov 2026): only PC-days that could have had a graphics
+    // encoder - cards that have none at all (NO_ENCODER_GPUS) are left out, nothing can be done for them
+    qs.push(env.DB.prepare(`SELECT COUNT(DISTINCT day || h) AS pcs FROM perf WHERE day >= ? AND enc LIKE '%x264%'
+      AND NOT (${NO_ENCODER_GPUS.map(() => "COALESCE(gpu, '') LIKE ?").join(" OR ")})`).bind(from, ...NO_ENCODER_GPUS.map((g) => `%${g}%`)));
+    // 28 Nov 2026: why the graphics encoder failed (Echo 2.0.28+), the same text on several PCs counted together
+    qs.push(env.DB.prepare(`SELECT gpu, cpu, enc, err, COUNT(DISTINCT day || h) AS pcs, MAX(at) AS at, MAX(ver) AS ver, MAX(osname) AS osname
+      FROM encfail WHERE day >= ? GROUP BY gpu, err ORDER BY at DESC LIMIT 40`).bind(from));
     const res = (await env.DB.batch(qs)).map((r) => (r && r.results) || []);
     const median = (xs) => { const v = xs.filter((x) => x != null).sort((a, b) => a - b); if (!v.length) return null;
       const m = v.length >> 1; return Math.round((v.length % 2 ? v[m] : (v[m - 1] + v[m]) / 2) * 100) / 100; };
     const b = Object.keys(cols).length * 2; // the totals etc. come after the per-column tables
     const out = { total: res[b][0] || {}, from, min_ver: PERF_MIN_VER, enc_path: path, states: ["tray", "idle", "active", "player", "mixed"], by_state: {}, recent: res[b + 2],
-      path: res[b + 3], median_cpu: median(res[b + 4].map((r) => r.cpu)), median_rcpu: median(res[b + 4].map((r) => r.rcpu)) };
+      path: res[b + 3], median_cpu: median(res[b + 4].map((r) => r.cpu)), median_rcpu: median(res[b + 4].map((r) => r.rcpu)),
+      soft_fixable: Number((res[b + 5][0] || {}).pcs || 0), enc_fails: res[b + 6] };
     for (const t of res[b + 1]) out.by_state[t.st || "mixed"] = { total: t };
     Object.keys(cols).forEach((name, i) => {
       out[name] = res[i * 2];
@@ -1433,24 +1461,29 @@ async function cleanupStats(env) {
   // pins of share links that were removed or expired
   await env.DB.prepare("DELETE FROM pins WHERE share_id NOT IN (SELECT id FROM shares WHERE expires = 0 OR expires > ?)").bind(now()).run();
 }
-async function siteStats(env) {
-  const days = [...Array(30)].map((_, i) => utcDay(now() - (29 - i) * 86400)); // oldest .. today
+// span = days of daily numbers (29 Nov 2026: the admin page's date bar pages back); keys stay today / 7 / 30 days
+async function siteStats(env, span = 30) {
+  const n = Math.max(30, span), days = [...Array(n)].map((_, i) => utcDay(now() - (n - 1 - i) * 86400)); // oldest .. today
   const rows = ((await env.DB.prepare("SELECT day, k, n FROM stats WHERE day >= ?").bind(days[0]).all()).results) || [];
   const keys = {}; // key -> [today, 7 days, 30 days]
   // 18 Nov 2026: downloads per platform too (dlw = Windows installer + zip, dll = Linux AppImage / tar.gz / Flatpak) for the admin chart
   const daily = days.map((day) => ({ day, visitors: 0, views: 0, downloads: 0, dlw: 0, dll: 0 }));
+  const at = new Map(days.map((d, i) => [d, i]));
   for (const r of rows) {
-    const i = days.indexOf(r.day);
-    if (i < 0) continue;
-    const age = 29 - i, a = keys[r.k] || (keys[r.k] = [0, 0, 0]);
-    if (age < 1) a[0] += r.n;
-    if (age < 7) a[1] += r.n;
-    a[2] += r.n;
+    const i = at.get(r.day);
+    if (i === undefined) continue;
+    const age = n - 1 - i;
+    if (age < 30) {
+      const a = keys[r.k] || (keys[r.k] = [0, 0, 0]);
+      if (age < 1) a[0] += r.n;
+      if (age < 7) a[1] += r.n;
+      a[2] += r.n;
+    }
     if (r.k === "visitors") daily[i].visitors += r.n;
     else if (r.k.startsWith("view:")) daily[i].views += r.n;
     else if (r.k.startsWith("dl:")) { daily[i].downloads += r.n; daily[i][r.k.startsWith("dl:windows") ? "dlw" : "dll"] += r.n; }
   }
-  return { keys, daily };
+  return { keys, daily, first: rows.reduce((a, r) => (!a || r.day < a ? r.day : a), null) };
 }
 
 // ----- light profiles: echoclip.link/u/<handle> (name, picture, bio, colour, pinned clips, followers) -----
@@ -1670,9 +1703,12 @@ async function adminDenied(req, env) {
 
 /// The admin's stats page (echoclip.link/admin -> GET /admin/stats with header x-admin-key = secret ADMIN_KEY).
 /// Storage numbers are the last counts Echo Cloud made per account (recounted whenever someone uses it).
+// 29 Nov 2026: ?days= = how many days of daily numbers the page wants (its date bar pages back); 14..400, default 30.
+// Both queries read the stats table by day (its primary key starts with day), so a longer range only reads those days.
+const statSpan = (req) => Math.min(400, Math.max(14, parseInt(new URL(req.url).searchParams.get("days") || "", 10) || 30));
 async function adminStats(req, env) {
   const denied = await adminDenied(req, env); if (denied) return denied;
-  const t = now(), d = 86400;
+  const t = now(), d = 86400, span = statSpan(req);
   const one = async (sql, ...v) => (await env.DB.prepare(sql).bind(...v).first()) || {};
   const all = async (sql, ...v) => ((await env.DB.prepare(sql).bind(...v).all()).results) || [];
   const users = await one(`SELECT COUNT(*) AS total,
@@ -1725,8 +1761,8 @@ async function adminStats(req, env) {
     shares: { total: shares.total || 0, live: shares.live || 0, new_7d: shares.d7 || 0, top: topShares, lasso: lassoLive.n || 0 },
     logs, backup, top, newest, over,
     profiles: { total: profs.n || 0, new_7d: profs.d7 || 0, follows: fl.n || 0, list: profList },
-    site: await siteStats(env),
-    apps: await appStats(env),
+    site: await siteStats(env, span),
+    apps: await appStats(env, span),
     perf: await perfStats(env, "gpu"),
     perf_cpu: await perfStats(env, "cpu"),
     installs: await installStats(env),
@@ -1812,7 +1848,7 @@ async function shareTakedown(env, id, deleteClip) {
   const row = await env.DB.prepare("SELECT * FROM shares WHERE id = ?").bind(id).first();
   if (!row) return { error: "No share link with that id", status: 404 };
   const owner = await env.DB.prepare("SELECT id, email FROM users WHERE id = ?").bind(row.user_id).first();
-  await env.BUCKET.delete(`thumbs/${id}.jpg`);
+  await env.BUCKET.delete([`thumbs/${id}.jpg`, `pv/${id}.mp4`]);
   await env.DB.prepare("DELETE FROM shares WHERE id = ?").bind(id).run();
   if (deleteClip) { await env.BUCKET.delete(row.key); await dropSwap(env, row.key); await env.DB.prepare("DELETE FROM shares WHERE key = ?").bind(row.key).run(); await dropClipThumbs(env, row.user_id, [row.key]); }
   console.log("takedown", id, row.key, deleteClip ? "(clip deleted)" : "");
@@ -1840,21 +1876,21 @@ async function migrate(env) {
     // upload links handed out but not finished yet (they count toward the plan until done or expired)
     env.DB.prepare("CREATE TABLE IF NOT EXISTS uploads (key TEXT PRIMARY KEY, user_id TEXT NOT NULL, size INTEGER NOT NULL, expires INTEGER NOT NULL)"),
     env.DB.prepare("CREATE TABLE IF NOT EXISTS stats (day TEXT NOT NULL, k TEXT NOT NULL, n INTEGER NOT NULL, PRIMARY KEY (day, k))"),
-    // cloud-savings (10 Nov 2026): per clip in R2 - the SHA-256 of the clip on the PC (same clip uploaded twice
+    // 10 Nov 2026: per clip in R2 - the SHA-256 of the clip on the PC (same clip uploaded twice
     // after a rename is stored once), share_only = uploaded only for an expiring share link (goes when the link
     // does), and reads for the storage class job (last_read, reads counted since reads_since; once an hour at most).
     // No row = an upload from an older Echo: not share-only, never read since its upload.
     env.DB.prepare(`CREATE TABLE IF NOT EXISTS objects (key TEXT PRIMARY KEY, user_id TEXT NOT NULL, hash TEXT, share_only INTEGER NOT NULL DEFAULT 0,
       last_read INTEGER NOT NULL DEFAULT 0, reads INTEGER NOT NULL DEFAULT 0, reads_since INTEGER NOT NULL DEFAULT 0, moved_from TEXT)`),
     env.DB.prepare("CREATE INDEX IF NOT EXISTS objects_hash ON objects (user_id, hash)"),
-    // faster-share-links (11 Nov 2026): "share first, shrink after" for long clips - see swapOf()
+    // 11 Nov 2026: "share first, shrink after" for long clips - see swapOf()
     env.DB.prepare("CREATE TABLE IF NOT EXISTS swaps (key TEXT PRIMARY KEY, user_id TEXT NOT NULL, tmp TEXT NOT NULL, size INTEGER NOT NULL, created INTEGER NOT NULL, done INTEGER NOT NULL DEFAULT 0)"),
     env.DB.prepare("CREATE INDEX IF NOT EXISTS swaps_user ON swaps (user_id)"),
-    // cloud-games (12 Nov 2026): each game's icon once per account (gamesList / gamesIconSave below), png = base64
+    // 12 Nov 2026: each game's icon once per account (gamesList / gamesIconSave below), png = base64
     env.DB.prepare("CREATE TABLE IF NOT EXISTS game_icons (user_id TEXT NOT NULL, k TEXT NOT NULL, name TEXT NOT NULL, hash TEXT NOT NULL, png TEXT NOT NULL, updated INTEGER NOT NULL, PRIMARY KEY (user_id, k))"),
-    // clip-thumbs (12 Nov 2026): the card picture of each clip in Echo Cloud (clip_thumbs.js)
+    // 12 Nov 2026: the card picture of each clip in Echo Cloud (clip_thumbs.js)
     ...CLIP_THUMB_TABLES.map((q) => env.DB.prepare(q)),
-    // light profiles (chat 19): a name, picture, bio and colour, up to 6 pinned share links, and who you follow
+    // light profiles: a name, picture, bio and colour, up to 6 pinned share links, and who you follow
     env.DB.prepare("CREATE TABLE IF NOT EXISTS profiles (user_id TEXT PRIMARY KEY, handle TEXT NOT NULL UNIQUE, name TEXT, bio TEXT, color TEXT, avatar INTEGER NOT NULL DEFAULT 0, created INTEGER NOT NULL, updated INTEGER NOT NULL)"),
     env.DB.prepare("CREATE TABLE IF NOT EXISTS pins (user_id TEXT NOT NULL, share_id TEXT NOT NULL, pos INTEGER NOT NULL, PRIMARY KEY (user_id, share_id))"),
     env.DB.prepare("CREATE TABLE IF NOT EXISTS follows (follower TEXT NOT NULL, followee TEXT NOT NULL, created INTEGER NOT NULL, PRIMARY KEY (follower, followee))"),
@@ -1901,7 +1937,7 @@ async function migrate(env) {
     ["viewed_at", "INTEGER NOT NULL DEFAULT 0"]]) {
     if (!scols.has(c)) await env.DB.prepare(`ALTER TABLE shares ADD COLUMN ${c} ${type}`).run();
   }
-  // perf-states (10 Nov 2026): what Echo was doing in those minutes; rows from before = "mixed"
+  // 10 Nov 2026: what Echo was doing in those minutes; rows from before = "mixed"
   const pcols = new Set(((await env.DB.prepare("PRAGMA table_info(perf)").all()).results || []).map((c) => c.name));
   if (!pcols.has("state")) await env.DB.prepare("ALTER TABLE perf ADD COLUMN state TEXT NOT NULL DEFAULT 'mixed'").run();
   // 18 Nov 2026: update channel per PC (countApp); NULL = counted before this
@@ -1919,6 +1955,11 @@ async function migrate(env) {
   if (!pcols.has("pdec")) await env.DB.prepare("ALTER TABLE perf ADD COLUMN pdec TEXT").run();
   // 22 Nov 2026: the recorder ffmpeg's audio work ("48000 Hz, 2 ch, 3 tracks, no mic filter") - its CPU on some PCs
   if (!pcols.has("aud")) await env.DB.prepare("ALTER TABLE perf ADD COLUMN aud TEXT").run();
+  // 28 Nov 2026: the recorder's failed encoder tries (countPerf "encf"), one row per PC-day and error text
+  await env.DB.prepare(`CREATE TABLE IF NOT EXISTS encfail (at INTEGER NOT NULL, day TEXT NOT NULL, h TEXT NOT NULL, os TEXT, ver TEXT,
+    cpu TEXT, gpu TEXT, osname TEXT, enc TEXT, err TEXT NOT NULL, UNIQUE (day, h, err))`).run();
+  // (after the CREATE: in the batch above it ran before the table existed and every request failed, 29 Nov 2026)
+  await env.DB.prepare("DELETE FROM encfail WHERE day < ?").bind(utcDay(now() - 90 * 86400)).run();
   // (18-21 Nov 2026 a one-off repair of encoder names with a stray "\u00c2" ran here at every Worker start and read the
   // whole perf table each time, 1.2M rows a day; the old rows are fixed and cleanEnc keeps new ones clean - removed)
   // faster-share-links: what kind of file Echo uploaded (upload(): small / orig / keep; NULL = older Echo, unknown)
@@ -2046,10 +2087,47 @@ async function shareViews(req, user, env) {
   }
   return json({ views });
 }
+/// 26 Nov 2026: Discord plays a link's video only up to about 100 MB (users' reports, not documented) - over it a
+/// 465 MB share-first original got NO preview at all. Bigger files: a picture card (title + thumbnail) instead.
+const SHARE_EMBED_MAX = 100e6;
+/// 29 Nov 2026: a clip over SHARE_EMBED_MAX can still play in Discord through a Discord-size copy Echo makes (under
+/// ~95 MB, kept at pv/<share id>.mp4 next to the link's thumbnail; it doesn't count against the plan and goes when the
+/// link goes). Only link previews get it (og:video ...?v=pv); the share page itself plays the full clip.
+const PREVIEW_MAX = 95e6;
+/// POST /share/preview {path, size?}: without size: {need} = does this clip's link want a Discord-size copy (its file
+/// is over SHARE_EMBED_MAX and none is there yet). With size (bytes, <= PREVIEW_MAX): {url} = a presigned PUT for it.
+async function sharePreview(req, user, env) {
+  const b = await body(req);
+  const key = userKey(user, b.path);
+  if (!key) return fail("Bad clip path");
+  const row = await env.DB.prepare("SELECT id FROM shares WHERE key = ? AND user_id = ? AND (expires = 0 OR expires > ?)").bind(key, user.id, now()).first();
+  if (!row) return fail("This clip has no link", 404);
+  const pv = `pv/${row.id}.mp4`;
+  if (b.size === undefined) {
+    const sw = await liveSwap(env, key);
+    const o = (sw && (await env.BUCKET.head(sw.tmp))) || (await env.BUCKET.head(key));
+    const big = !!o && o.size > SHARE_EMBED_MAX;
+    return json({ need: big && !(await env.BUCKET.head(pv)), max: PREVIEW_MAX });
+  }
+  const size = Math.round(Number(b.size) || 0);
+  if (size <= 0 || size > PREVIEW_MAX) return fail(`The Discord copy must be under ${PREVIEW_MAX / 1e6} MB`);
+  if (!(await allow(env, `pv:${user.id}`, 60, 86400))) return fail("That's a lot of Discord copies today - try again tomorrow", 429);
+  const k = await tempKeys(env, "object-read-write", [pv], UPLOAD_SECONDS);
+  if (!k) return fail("Echo Cloud couldn't prepare the upload - try again later", 502);
+  const url = await presign({
+    method: "PUT", host: `${env.ACCOUNT_ID}.r2.cloudflarestorage.com`, path: `/${env.BUCKET_NAME}/${pv}`,
+    accessKey: k.accessKeyId, secretKey: k.secretAccessKey, sessionToken: k.sessionToken,
+    expires: UPLOAD_SECONDS, headers: { "content-length": size },
+  });
+  return json({ url });
+}
 /// orig (faster-share-links): the link plays a share-first original right now - the player keeps asking for that one
-function sharePage(req, row, id, prof, orig = false) {
+/// size (bytes, link previews only): over SHARE_EMBED_MAX the preview has no video (see there)
+/// pv: the link preview plays the Discord-size copy (sharePreview) instead of the clip
+function sharePage(req, row, id, prof, orig = false, size = 0, pv = false) {
   const u = new URL(req.url), base = `${u.origin}/s/${id}`;
-  const vid = `${base}.mp4${orig ? "?v=o" : ""}`;
+  const vid = `${base}.mp4${pv ? "?v=pv" : orig ? "?v=o" : ""}`;
+  if (pv) size = 0;
   const name = (row.title || row.key.split("/").pop().replace(/\.mp4$/i, "")).trim() || "Echo clip";
   const w = row.w || 1920, h = row.h || 1080;
   const mins = row.dur ? `${Math.floor(row.dur / 60)}:${String(Math.round(row.dur % 60)).padStart(2, "0")}` : "";
@@ -2065,7 +2143,12 @@ function sharePage(req, row, id, prof, orig = false) {
 <meta property="og:site_name" content="Echo">
 <meta property="og:title" content="${esc(name)}">
 <meta property="og:description" content="${esc(desc)}">
-<meta property="og:type" content="video.other">
+${size > SHARE_EMBED_MAX ? `<meta property="og:type" content="website">
+<meta property="og:url" content="${base}">
+<meta property="og:image" content="${img}">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="${esc(name)}">
+<meta name="twitter:image" content="${img}">` : `<meta property="og:type" content="video.other">
 <meta property="og:url" content="${base}">
 <meta property="og:image" content="${img}">
 <meta property="og:video" content="${vid}">
@@ -2079,7 +2162,7 @@ function sharePage(req, row, id, prof, orig = false) {
 <meta name="twitter:image" content="${img}">
 <meta name="twitter:player" content="${vid}">
 <meta name="twitter:player:width" content="${w}">
-<meta name="twitter:player:height" content="${h}">
+<meta name="twitter:player:height" content="${h}">`}
 <link rel="icon" href="/favicon.svg?v=2" type="image/svg+xml">
 <link rel="alternate" type="application/json+oembed" href="${u.origin}/oembed/${id}" title="${esc(name)}">
 <style>
@@ -2346,10 +2429,10 @@ async function channelCheck(req, env) {
 /// the GitHub release "latest" of one repo (cached 2 min), or null
 async function releaseOf(env, repo, isPublic) {
   // the public build tells us about each release itself (POST /release/push) - no GitHub lookup needed
-  // (chat 22: some Cloudflare locations couldn't read GitHub and kept offering 1.0.37)
+  // (some Cloudflare locations couldn't read GitHub and kept offering 1.0.37)
   if (isPublic) { const p = await pushedRelease(env); if (p) return p; }
   const c = releaseCache.get(repo);
-  // 2 min: right after a release, Cloudflare locations kept saying "newest version" for up to 5 min (chat 18)
+  // 2 min: right after a release, Cloudflare locations kept saying "newest version" for up to 5 min
   if (c && now() - c.at < (c.rel ? 120 : 15)) return c.rel;
   const url = `https://api.github.com/repos/${repo}/releases/tags/latest`;
   let r = null;
@@ -2359,7 +2442,7 @@ async function releaseOf(env, repo, isPublic) {
     if (r && !r.ok && isPublic && env.GITHUB_TOKEN) r = await ghFetch(env, url, "application/vnd.github+json", false);
   } catch (e) { console.log("github: release lookup error", repo, e && e.message); r = { ok: false, status: 0, text: async () => "" }; }
   // last good answer, shared by all Worker copies in this Cloudflare location (survives a GitHub hiccup /
-  // rate limit, which used to make /update say "up to date" now and then - chat 20)
+  // rate limit, which used to make /update say "up to date" now and then)
   const ck = new Request(`https://echoclip.link/_cache/release/${repo}`);
   let rel = null;
   if (r && r.ok) {
@@ -2380,7 +2463,7 @@ async function releaseOf(env, repo, isPublic) {
     if (r && r.status !== 404) console.log("github: release lookup failed", repo, r.status, (await r.text()).slice(0, 200));
     // 404 = the release is being rebuilt right now (its files are gone too): nothing to offer, like before.
     // Any other failure (rate limit, bad token): public releases can be read from github.com itself (no API
-    // limit - chat 21: the API kept failing and /update offered the stale 1.0.37 while 1.0.43 was out),
+    // limit - the API kept failing and /update offered the stale 1.0.37 while 1.0.43 was out),
     // else the last good release
     if (r && r.status !== 404 && isPublic) rel = await releaseFromWeb(repo).catch((e) => { console.log("github: web lookup error", e && e.message); return null; });
     const fromWeb = !!rel;
@@ -2505,7 +2588,7 @@ async function assetLink(env, rel, asset) {
 }
 
 async function download(env, what, from) {
-  // 10 Nov 2026: "pause downloads until I release 2.0". While the newest public release is still the old
+  // 10 Nov 2026: downloads paused until 2.0 is out. While the newest public release is still the old
   // app (below 2.0.0, or the 2.0.72 test build, which was the old Tauri Echo) every download link shows this page
   // instead. Resumes by itself once 2.0.0 or newer is out - no second deploy needed. Unknown release = not paused.
   if (DOWNLOADS[what] || what === "flatpak" || what === "flatpakref") {
@@ -2515,7 +2598,7 @@ async function download(env, what, from) {
     }
   }
   // Linux Flatpak: the single-file bundle echo.flatpak from Echo's own Flatpak repo (ci/flatpak-repo.sh in the public
-  // repo writes it to the R2 bucket echo-flatpak, served on flatpak.echoclip.link). Chat 28: the bundle, not the
+  // repo writes it to the R2 bucket echo-flatpak, served on flatpak.echoclip.link). the bundle, not the
   // .flatpakref - Bazaar (Bazzite / Bluefin) only opens a .flatpakref for apps it already knows; Bazaar, Discover and
   // GNOME Software all install the bundle and keep it updated from the repo. /download/flatpakref = the old file.
   if (what === "flatpak") {
@@ -2566,16 +2649,16 @@ async function adminRelease(req, env) {
   return json({ ok: true });
 }
 
-/// Echo apps for the stats page: per day (UTC, last 14 days) how many copies checked in, per OS and version, plus
+/// Echo apps for the stats page: per day (UTC, the last `span` days) how many copies checked in, per OS and version, plus
 /// the newest real release (a "#" internal build isn't offered as an update, so it doesn't count as "newest").
-async function appStats(env) {
-  const from = utcDay(now() - 13 * 86400);
+async function appStats(env, span = 14) {
+  const from = utcDay(now() - (span - 1) * 86400);
   const rows = ((await env.DB.prepare("SELECT day, k, n FROM stats WHERE day >= ? AND (k LIKE 'app:%' OR k LIKE 'appv:%' OR k LIKE 'appc:%' OR k LIKE 'appr:%' OR k LIKE 'inst:%')").bind(from).all()).results) || [];
   let latest = null;
   try {
     const r = ((await env.DB.prepare("SELECT * FROM releases ORDER BY at DESC LIMIT 30").all()).results) || [];
     // newest version users are actually OFFERED: skip "#" internal builds, hidden (empty text) and paused releases
-    // (chat 30: 1.0.63-66 were "#" builds and the page called everyone on 1.0.62 "outdated")
+    // (1.0.63-66 were "#" builds and the page called everyone on 1.0.62 "outdated")
     const offered = (x) => { const n = String(x.notes || "").trim(); return n && !n.startsWith("#") && !x.paused; };
     // ...and only once it's really out (signed files released on GitHub), not while its build is still running
     const out = relVersion(await releaseOf(env, publicRepo(env), true).catch(() => null));
@@ -2585,10 +2668,13 @@ async function appStats(env) {
   // different PCs per version (upc): each computer once, under the newest version it used in the range
   let uniq = null;
   try {
-    const pcs = ((await env.DB.prepare("SELECT day, h, os, ver, cc, ch FROM upc WHERE day >= ?").bind(from).all()).results) || [];
+    const pcs = ((await env.DB.prepare("SELECT day, h, os, ver, cc, ch FROM upc WHERE day >= ?").bind(utcDay(now() - 14 * 86400)).all()).results) || [];
     const asOld = (v) => (v === "2.0.72" ? "1.99.0" : v);
-    const today = utcDay(), yest = utcDay(now() - 86400), d7 = utcDay(now() - 6 * 86400);
-    const ranges = { [today]: (d) => d === today, [yest]: (d) => d === yest, "7": (d) => d >= d7, "14": () => true };
+    const today = utcDay(), yest = utcDay(now() - 86400), d7 = utcDay(now() - 6 * 86400), d14 = utcDay(now() - 13 * 86400);
+    const ranges = { "7": (d) => d >= d7, "14": (d) => d >= d14 };
+    // 29 Nov 2026: every day the server still knows (15 days) on its own, so the page can show any one of them
+    for (const r of pcs) ranges[r.day] = ranges[r.day] || ((d) => d === r.day);
+    ranges[today] = ranges[today] || ((d) => d === today); ranges[yest] = ranges[yest] || ((d) => d === yest);
     uniq = { since: pcs.reduce((a, r) => (!a || r.day < a ? r.day : a), null) };
     for (const [key, inRange] of Object.entries(ranges)) {
       const best = new Map();
@@ -2609,7 +2695,9 @@ async function appStats(env) {
       uniq[key] = { v, ch, total: best.size };
     }
   } catch { /* table not there yet */ }
-  return { rows, latest, today: utcDay(), uniq };
+  let first = null;
+  try { first = ((await env.DB.prepare("SELECT MIN(day) AS d FROM stats").first()) || {}).d || null; } catch { /* empty */ }
+  return { rows, latest, today: utcDay(), uniq, first };
 }
 
 // ----- updates for Echo (Tauri updater): GET /update/<windows|linux>/<arch>/<current version> -----
@@ -2631,12 +2719,30 @@ function newer(a, b) {
   return false;
 }
 const sigCache = new Map();
+// the app's language packs on the site: /app-lang/<code>.json + versions.json {code: version}
+// (prototype-native/i18n/publish.py copies them there; read once per 10 min per Worker)
+let LANG_VERSIONS = null, LANG_AT = 0;
+async function langOffer(env, url) {
+  const code = String(url.searchParams.get("lang") || "").toLowerCase();
+  if (!/^[a-z]{2,3}$/.test(code) || !env.ASSETS) return null;
+  const have = parseInt(url.searchParams.get("lv") || "0", 10) || 0;
+  if (!LANG_VERSIONS || Date.now() - LANG_AT > 600000) {
+    try {
+      const r = await env.ASSETS.fetch(new Request("https://echoclip.link/app-lang/versions.json"));
+      LANG_VERSIONS = r.ok ? await r.json() : {};
+    } catch { LANG_VERSIONS = {}; }
+    LANG_AT = Date.now();
+  }
+  const v = Number(LANG_VERSIONS[code] || 0);
+  return v > have ? { code, version: v, url: `/app-lang/${code}.json` } : null;
+}
+
 async function update(env, target, current, channel = "stable") {
   const what = UPDATE_FILES[target];
   // 9 Nov 2026: 2.0.72 was an internal test build (downloadable for a few hours) before the real 2.0.0 - the
   // numbering restarted at 2.0.0, so treat that one build as older or it would never be offered 2.0.x
   if (String(current).replace(/^v/, "") === "2.0.72") current = "1.99.0";
-  // chat 28: every "no update" says why (header x-echo-why) so the stats page can show people who were told
+  // every "no update" says why (header x-echo-why) so the stats page can show people who were told
   // "up to date" while a newer version exists
   const none = (why) => new Response(null, { status: 204, headers: { "x-echo-why": why || "current" } });
   if (!what) return none("unknown-os");
@@ -2671,13 +2777,13 @@ async function update(env, target, current, channel = "stable") {
     sigCache.set(sig.id, signature);
   }
   let notes = ((rel.body || "").match(/Built from: (.*)/) || [])[1] || "";
-  // chat 28: the admin can fix the text, hide or pause a release on echoclip.link/admin - the database row wins
+  // the admin can fix the text, hide or pause a release on echoclip.link/admin - the database row wins
   let row = null;
   try { await releaseCols(env); row = await env.DB.prepare("SELECT notes, paused FROM releases WHERE version = ?").bind(version).first(); } catch { /* table missing */ }
   if (row) { if (row.paused) return none("paused"); notes = row.notes || ""; if (!notes.trim()) return none("hidden"); }
   // "#…" publish text = internal build (e.g. a CI fix): not offered as an update - people get it with the next
   // real release (downloads from the website still are the newest build)
-  // chat 31: but an internal build published right after a real one REPLACES "latest" (one release on GitHub), so
+  // but an internal build published right after a real one REPLACES "latest" (one release on GitHub), so
   // 1.0.68 (light themes) was never offered once "# AppImage update info" (1.0.69) followed it. If a real release
   // newer than this PC's version is part of this build, offer the build with that release's text.
   if (notes.trim().startsWith("#")) {
@@ -2691,7 +2797,7 @@ async function update(env, target, current, channel = "stable") {
     notes = String(real.notes).trim();
   }
   // optional: a new release waits UPDATE_HOLD_MIN minutes before it's offered. OFF by default (the developer tests new
-  // builds with friends through auto-update right away, chat 28) - "Pause updates" on /admin is the brake instead
+  // builds with friends through auto-update right away) - "Pause updates" on /admin is the brake instead
   const hold = Number(env.UPDATE_HOLD_MIN || 0), pub = Math.floor(Date.parse(rel.published_at || rel.created_at || "") / 1000) || 0;
   if (hold > 0 && pub && now() - pub < 60 * hold) return none("hold");
   // the installer from the SAME release as the signature
@@ -2752,10 +2858,10 @@ async function changes(env, since) {
     }
   }
   // hidden from "What's new" / the changelog: an emptied text (D1: UPDATE releases SET notes='' WHERE version='…'),
-  // or a "What changed?" text starting with "#" (internal builds, chat 26)
+  // or a "What changed?" text starting with "#" (internal builds)
   let list = rows.filter((x) => x.notes && !String(x.notes).trim().startsWith("#") && (!latest || !newer(x.version, latest)));
   list.sort((a, b) => (newer(a.version, b.version) ? -1 : newer(b.version, a.version) ? 1 : 0));
-  // chat 31: the newest build is an internal "#" one (e.g. 1.0.69 right after 1.0.68) = the version people actually
+  // the newest build is an internal "#" one (e.g. 1.0.69 right after 1.0.68) = the version people actually
   // have and download, with the newest real release's changes in it -> show those changes under that number
   // Only when every version in between is a "#" build (a hidden/emptied one in between = leave it alone), and the
   // "since" filter (Echo's What's new) still uses the real number, so a PC already on 1.0.68 isn't shown it again.
@@ -2984,17 +3090,24 @@ async function serveShare(req, env, id, ext, ctx) {
     if (!t) return new Response("no thumbnail", { status: 404 });
     return new Response(req.method === "HEAD" ? null : t.body, { headers: { "content-type": "image/jpeg", "cache-control": "public, max-age=86400", "x-content-type-options": "nosniff" } });
   }
-  // faster-share-links: while the smaller copy is made the link plays the hidden original; "?v=o" (what the share page
+  // while the smaller copy is made the link plays the hidden original; "?v=o" (what the share page
   // asked for while that was so) keeps getting it for SWAP_GRACE after the swap, so nobody's playback breaks
   const sw = await swapOf(env, row.key);
   let key = row.key;
   if (sw && sw.tmp && (!sw.done || new URL(req.url).searchParams.get("v") === "o") && (await env.BUCKET.head(sw.tmp))) key = sw.tmp;
+  // a link preview's Discord-size copy (sharePreview); none = the clip itself
+  const pvKey = ext === ".mp4" && u.searchParams.get("v") === "pv" && (await env.BUCKET.head(`pv/${id}.mp4`)) ? `pv/${id}.mp4` : "";
+  if (pvKey) key = pvKey;
   // the bare link: a page for browsers and link previews (Discord, …); video players get the file as before
   if (!ext) {
     const ua = req.headers.get("user-agent") || "", acc = req.headers.get("accept") || "";
-    // stats page (chat 28): a link pasted into Discord & co = the chat app fetching its preview
+    // stats page: a link pasted into Discord & co = the chat app fetching its preview
     if (BOTS.test(ua)) { try { await bump(env, /discordbot/i.test(ua) ? "sembed:discord" : "sembed:other"); } catch { /* ignore */ } }
-    if (BOTS.test(ua) || (acc.includes("text/html") && !req.headers.has("range"))) return sharePage(req, row, id, await profileOf(env, row.user_id), key !== row.key);
+    if (BOTS.test(ua) || (acc.includes("text/html") && !req.headers.has("range"))) {
+      const size = BOTS.test(ua) ? ((await env.BUCKET.head(key)) || {}).size || 0 : 0;
+      const pv = size > SHARE_EMBED_MAX && !!(await env.BUCKET.head(`pv/${id}.mp4`));
+      return sharePage(req, row, id, await profileOf(env, row.user_id), key !== row.key, size, pv);
+    }
   }
   const name = row.key.split("/").pop();
   const ascii = name.replace(/[^\x20-\x7e]/g, "_").replace(/["\\]/g, "");
@@ -3019,7 +3132,7 @@ async function serveShare(req, env, id, ext, ctx) {
   }
   const wantsRange = req.headers.has("range");
   // cloud-savings: a play (not every range request of it) counts as a read for the storage class job
-  if (!wantsRange || /^bytes=0-/.test(req.headers.get("range") || "")) {
+  if (!pvKey && (!wantsRange || /^bytes=0-/.test(req.headers.get("range") || ""))) {
     const p = touchKeys(env, row.user_id, [row.key]).catch(() => {});
     if (ctx && ctx.waitUntil) ctx.waitUntil(p); else await p;
   }
@@ -3043,7 +3156,7 @@ async function serveShare(req, env, id, ext, ctx) {
 
 /// what clip_thumbs.js uses from here
 const THUMB_LIB = { body, allow, userKey, randomId };
-const AUTHED = new Set(["GET /profile/me", "POST /profile", "POST /profile/avatar", "POST /profile/pin", "POST /profile/delete", "POST /follow", "GET /me", "POST /creds", "POST /share", "POST /shares/views", "POST /checkout", "POST /portal", "POST /auth/logout",
+const AUTHED = new Set(["GET /profile/me", "POST /profile", "POST /profile/avatar", "POST /profile/pin", "POST /profile/delete", "POST /follow", "GET /me", "POST /creds", "POST /share", "POST /share/preview", "POST /shares/views", "POST /checkout", "POST /portal", "POST /auth/logout",
   "POST /upload", "POST /upload/check", "POST /upload/swap", "POST /objects/fmt", "POST /objects/mark", "POST /keep", "POST /touch", "POST /delete", "POST /move", "POST /share/remove", "POST /account/delete",
   "GET /games", "POST /games/icons", "POST /games/icon", "POST /thumbs/have", "POST /thumbs/get", "POST /thumbs/put"]);
 
@@ -3071,6 +3184,11 @@ export default {
     const url = new URL(req.url);
     const route = `${req.method} ${url.pathname.replace(/\/+$/, "") || "/"}`;
     try {
+      // Yandex Webmaster's site check (26 Nov 2026). A plain site/*.html file would be redirected to the address
+      // without ".html" by the static assets, and Yandex wants this exact address to answer 200.
+      if (url.pathname === "/yandex_d540c03a9a2e3c57.html")
+        return new Response('<html>\n    <head>\n        <meta http-equiv="Content-Type" content="text/html; charset=UTF-8">\n    </head>\n    <body>Verification: d540c03a9a2e3c57</body>\n</html>\n',
+          { headers: { "content-type": "text/html; charset=utf-8" } });
       await migrate(env);
       const sm = url.pathname.match(/^\/s\/([a-z0-9]{6,20})(\.mp4|\.jpg|\.jpeg|\.png|\.webp)?\/?$/);
       if (sm && (req.method === "GET" || req.method === "HEAD")) return await serveShare(req, env, sm[1], sm[2] || "", ctx);
@@ -3098,12 +3216,25 @@ export default {
       const um = url.pathname.match(/^\/update\/([a-z]+)\/([a-z0-9_]+)\/([0-9][0-9a-z.+-]{0,30})\/?$/);
       if (um && req.method === "GET") {
         const ch = channelOf(req, url, env);
-        if (ctx && ctx.waitUntil) ctx.waitUntil(countApp(req, env, um[1], um[3], ch)); else await countApp(req, env, um[1], um[3], ch);
-        if (url.searchParams.has("m")) { const p = countPerf(req, env, url, um[1], um[3]); if (ctx && ctx.waitUntil) ctx.waitUntil(p); else await p; }
-        if (url.searchParams.get("first") === "1") { const p = countInstall(req, env, um[1], um[3]); if (ctx && ctx.waitUntil) ctx.waitUntil(p); else await p; }
+        // 29 Nov 2026: a check by hand (curl / wget / a script - the release checks, server tests) is answered but never
+        // counted: a test for "9.9.9" showed up as a real Linux PC on the admin page. Echo sends "Echo", old Echos their
+        // own updater's agent - none of these.
+        const byHand = /^(curl|wget|python|httpie|powershell|go-http|node)/i.test(req.headers.get("user-agent") || "");
+        const count = (p) => { if (byHand) return; if (ctx && ctx.waitUntil) ctx.waitUntil(p()); else return p(); };
+        await count(() => countApp(req, env, um[1], um[3], ch));
+        if (url.searchParams.has("m")) await count(() => countPerf(req, env, url, um[1], um[3]));
+        if (url.searchParams.get("first") === "1") await count(() => countInstall(req, env, um[1], um[3]));
         const res = await update(env, um[1], um[3], ch);
         const why = res.status === 200 ? "offered" : res.headers.get("x-echo-why") || "current";
-        if (why !== "current") { const p = countUpdAnswer(req, env, um[1], why); if (ctx && ctx.waitUntil) ctx.waitUntil(p); else await p; }
+        if (why !== "current") await count(() => countUpdAnswer(req, env, um[1], why));
+        // live language packs (29 Nov 2026): Echo sends ?lang=de&lv=<its pack version>; a newer pack rides along as
+        // "lang" (with no update the answer is 200 {lang} instead of 204). Older Echos never send lang = unchanged.
+        const lang = await langOffer(env, url);
+        if (lang) {
+          const body = res.status === 200 ? await res.json() : {};
+          body.lang = lang;
+          return json(body);
+        }
         return res;
       }
       if (route === "GET /thanks") return page("Thanks for upgrading!", "Your Echo Cloud space goes up within a minute. You can close this tab and go back to Echo.");
@@ -3139,6 +3270,7 @@ export default {
       if (route === "GET /me") return json(me(user, await usage(env, user, url.searchParams.has("fresh"))));
       if (route === "POST /creds") return await creds(user, env);
       if (route === "POST /share") return await share(req, user, env, url.origin);
+      if (route === "POST /share/preview") return await sharePreview(req, user, env);
       if (route === "POST /share/remove") return await unshare(req, user, env);
       if (route === "POST /shares/views") return await shareViews(req, user, env);
       if (route === "POST /upload") return await upload(req, user, env);
@@ -3248,7 +3380,7 @@ async function gamesIconSave(req, user, env) {
   return json({ ok: true, k, hash });
 }
 
-// ----- moderators + reports (chat 29) -----
+// ----- moderators + reports -----
 // The admin adds moderators in /admin (by the email of an existing Echo Cloud account). They sign in at echoclip.link/mod
 // with the normal Echo sign-in code (no account is made there) and can: see reports people sent from share pages and
 // profiles, remove share links (not the clip itself), remove profiles, change @names (not to reserved names).
@@ -3281,7 +3413,7 @@ const handleOf = (v) => String(v || "").trim().toLowerCase().replace(/^.*\/u\//,
 async function modFrom(req, env) {
   const user = await userFromToken(req, env).catch(() => null);
   if (!user) return null;
-  // the admin (admin session, chat 30) can use /mod too, logged as "admin"
+  // the admin (admin session) can use /mod too, logged as "admin"
   if ((req.headers.get("authorization") || "").startsWith("Bearer adm_") && isAdminEmail(env, user.email)) return { user, label: "admin" };
   const m = await env.DB.prepare("SELECT * FROM mods WHERE user_id = ?").bind(user.id).first();
   return m ? { user, label: user.email.split("@")[0] } : null;

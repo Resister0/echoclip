@@ -6,7 +6,7 @@
 //! admin page "Performance"), with the PC's hardware model names + recording settings (specs.rs). Anonymous: no ID,
 //! nothing about the person. Reset after each report. Off with Settings > About > "Send anonymous performance numbers".
 //!
-//! perf-states (10 Nov 2026): each minute counts under ONE state, so the tray, an open window and real use don't
+//! 10 Nov 2026: each minute counts under ONE state, so the tray, an open window and real use don't
 //! mix (first report: 52 MB average, but the window-open first hour was 199 MB). The UI's 250 ms timer (main.rs,
 //! runs while hidden too) tells `ui_tick` what it sees; the state seen most in that minute wins:
 //! - tray   = window hidden (tray) or minimized
@@ -192,6 +192,51 @@ fn record(state: State, mem: f64, x: Split, vram: Option<f64>, rec: bool) {
     g.get_or_insert_with(Default::default)[state as usize].add_split(mem, x, vram, rec);
 }
 
+/// Programs Echo runs for its own work. A browser, a file manager or a game that was opened from Echo is also its child
+/// on paper, but none of its numbers - those are left out (a line in the log says so, once each).
+const TOOLS: &[&str] = &["ffmpeg", "ffprobe", "rclone", "whisper-cli", "whisper-cpp", "main", "tar", "gpu-screen-reco", "gpu-screen-recorder", "parec", "pacat",
+    "pactl", "paplay", "pw-play", "curl", "sh", "bash", "cmd", "powershell", "df", "gio", "kdialog", "zenity", "fusermount", "fusermount3"];
+fn is_tool(name: &str) -> bool {
+    let n = name.to_lowercase();
+    TOOLS.contains(&n.trim_end_matches(".exe"))
+}
+fn own_tool(name: &str, pid: u32) -> bool {
+    static SAID: Mutex<Vec<String>> = Mutex::new(Vec::new());
+    TOOL_NAMES.lock().unwrap_or_else(|e| e.into_inner()).insert(pid, name.to_string());
+    if is_tool(name) || kind_of(pid) == Kind::Rec {
+        return true;
+    }
+    let mut said = SAID.lock().unwrap_or_else(|e| e.into_inner());
+    if said.len() < 20 && !said.iter().any(|s| s == name) {
+        said.push(name.to_string());
+        echo_core::recorder::log_line(&format!("perf: {name} was started from Echo - not counted as Echo"));
+    }
+    false
+}
+static TOOL_NAMES: Mutex<std::collections::BTreeMap<u32, String>> = Mutex::new(std::collections::BTreeMap::new());
+
+/// A background job that keeps the processor busy for a long time gets a line in the log (every 10 minutes), so a log
+/// says which program it was. `busy` = minutes in a row per process.
+fn note_long_job(prev: &Reading, now: &Reading, busy: &mut std::collections::HashMap<u32, u32>, pct: impl Fn(f64) -> f64) {
+    busy.retain(|pid, _| now.pids.contains(pid));
+    for &(pid, start, _, cpu) in now.procs.iter().filter(|p| p.2 == Kind::Job) {
+        let Some(p) = prev.procs.iter().find(|p| p.0 == pid && p.1 == start) else { continue };
+        let x = pct(cpu - p.3);
+        if x < 3.0 {
+            busy.remove(&pid);
+            continue;
+        }
+        let n = busy.entry(pid).or_insert(0);
+        *n += 1;
+        if *n % 10 == 5 {
+            let name = TOOL_NAMES.lock().unwrap_or_else(|e| e.into_inner()).get(&pid).cloned().unwrap_or_default();
+            echo_core::recorder::log_line(&format!("perf: a background job ({name}, pid {pid}) has used the processor for {n} minutes, {x:.0} % now"));
+        }
+    }
+    let mut names = TOOL_NAMES.lock().unwrap_or_else(|e| e.into_inner());
+    names.retain(|pid, _| now.pids.contains(pid));
+}
+
 /// whose process it is
 #[derive(Clone, Copy, PartialEq, Debug)]
 enum Kind {
@@ -271,6 +316,16 @@ fn kind_of(pid: u32) -> Kind {
     }
 }
 
+/// Is a clip being saved or exported, converted, uploaded... by a program of its own right now? (a worker: reads the
+/// process list)
+pub fn jobs_running() -> bool {
+    let Some(r) = sample() else { return false };
+    let names = TOOL_NAMES.lock().unwrap_or_else(|e| e.into_inner());
+    r.procs.iter().any(|p| p.2 == Kind::Job && names.get(&p.0).is_some_and(|n| {
+        matches!(n.to_lowercase().trim_end_matches(".exe"), "ffmpeg" | "rclone" | "whisper-cli" | "whisper-cpp" | "main" | "curl" | "tar")
+    }))
+}
+
 /// start the sampler (once, at startup; on the window's thread)
 pub fn start() {
     UI_TID.store(echo_core::recorder::os_thread_id(), Ordering::Relaxed);
@@ -279,6 +334,7 @@ pub fn start() {
         .spawn(|| {
             let cores = std::thread::available_parallelism().map(|n| n.get()).unwrap_or(1) as f64;
             let mut last: Option<(Instant, Reading)> = None;
+            let mut busy = Default::default();
             loop {
                 std::thread::sleep(Duration::from_secs(60));
                 let Some(r) = sample() else {
@@ -290,6 +346,7 @@ pub fn start() {
                     let wall = now.duration_since(*t0).as_secs_f64();
                     let pct = |s: f64| s / (wall * cores) * 100.0;
                     let u = used(prev, &r);
+                    note_long_job(prev, &r, &mut busy, &pct);
                     let cpu = pct(u.cpu).min(100.0);
                     let own = pct(u.own).min(cpu);
                     let x = Split { cpu, own, rec: pct(u.rec).min(cpu), job: pct(u.job).min(cpu), ui: pct(u.ui).min(own), cap: pct(u.cap).min(own), aud: pct(u.aud).min(own) };
@@ -324,7 +381,7 @@ pub fn start() {
         .ok();
 }
 
-/// r2-perf: Settings > App Settings > About > "Send anonymous performance numbers" (on by default). Kept in
+/// Settings > App Settings > About > "Send anonymous performance numbers" (on by default). Kept in
 /// native_ui.json: settings.json is rewritten by the recorder's own Settings struct, which drops keys it doesn't know.
 static OFF: AtomicBool = AtomicBool::new(false);
 static OFF_READ: std::sync::Once = std::sync::Once::new();
@@ -506,7 +563,8 @@ fn sample() -> Option<Reading> {
             e.dwSize = std::mem::size_of::<PROCESSENTRY32W>() as u32;
             if Process32FirstW(snap, &mut e) != 0 {
                 loop {
-                    if e.th32ParentProcessID == me && e.th32ProcessID != me {
+                    let exe = &e.szExeFile[..e.szExeFile.iter().position(|&c| c == 0).unwrap_or(e.szExeFile.len())];
+                    if e.th32ParentProcessID == me && e.th32ProcessID != me && own_tool(&String::from_utf16_lossy(&exe.iter().map(|&c| c as u16).collect::<Vec<_>>()), e.th32ProcessID) {
                         if let Some((m, c, start)) = one(e.th32ProcessID).filter(|x| x.2 >= born) {
                             r.mem += m;
                             r.pids.push(e.th32ProcessID);
@@ -574,7 +632,7 @@ fn sample() -> Option<Reading> {
             continue;
         }
         let ppid = std::fs::read_to_string(format!("/proc/{name}/stat")).ok().and_then(|st| st.rfind(')').and_then(|i| st[i + 2..].split_whitespace().nth(1).map(|x| x.to_string())));
-        if ppid.as_deref() == Some(me.as_str()) {
+        if ppid.as_deref() == Some(me.as_str()) && std::fs::read_to_string(format!("/proc/{name}/comm")).is_ok_and(|c| own_tool(c.trim(), name.parse().unwrap_or(0))) {
             if let (Some((m, c, start)), Ok(pid)) = (one(&name), name.parse::<u32>()) {
                 r.mem += m;
                 r.pids.push(pid);
@@ -680,6 +738,16 @@ mod tests {
         let now = rd(160 * s, &[(1, 0, Kind::Own, 53.0)], [(1, 10.5), (9, 0.8), (3, 0.2)]);
         let u = used(&prev, &now);
         assert_eq!((u.ui, u.cap, u.aud), (0.5, 0.8, 0.2));
+    }
+
+    #[test]
+    fn only_own_tools_count() {
+        for t in ["ffmpeg.exe", "FFMPEG", "rclone", "whisper-cli.exe", "gpu-screen-reco"] {
+            assert!(is_tool(t), "{t}");
+        }
+        for t in ["chrome.exe", "explorer.exe", "Discord.exe", "firefox", "cs2.exe", ""] {
+            assert!(!is_tool(t), "{t}");
+        }
     }
 
     /// the parts per state, % x10 averaged over that state's minutes

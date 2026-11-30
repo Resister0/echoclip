@@ -69,7 +69,7 @@ struct Api {
     rc_render: unsafe extern "C" fn(*mut RenderCtx, *mut RenderParam) -> c_int,
     rc_report_swap: unsafe extern "C" fn(*mut RenderCtx),
     rc_free: unsafe extern "C" fn(*mut RenderCtx),
-    /// r2-layout (L1): mpv_command_ret + mpv_free_node_contents for "screenshot-raw" (optional: old libmpv = no still)
+    /// mpv_command_ret + mpv_free_node_contents for "screenshot-raw" (optional: old libmpv = no still)
     #[cfg_attr(not(windows), allow(dead_code))]
     command_ret: Option<unsafe extern "C" fn(*mut Handle, *const *const c_char, *mut Node) -> c_int>,
     #[cfg_attr(not(windows), allow(dead_code))]
@@ -217,9 +217,9 @@ pub struct Mpv {
     /// (PLAYBACK_RESTART after START_FILE). Set while reading events - any drain_events() call updates them.
     started: Cell<bool>,
     restarted: Cell<bool>,
-    /// gaps-player: the last file mpv couldn't open (END_FILE with reason "error"): mpv's reason text
+    /// the last file mpv couldn't open (END_FILE with reason "error"): mpv's reason text
     load_error: std::cell::RefCell<Option<String>>,
-    /// gaps-cloud (row 5): the file couldn't be played (END_FILE with reason "error") - e.g. a cloud stream that broke
+    /// the file couldn't be played (END_FILE with reason "error") - e.g. a cloud stream that broke
     failed: Cell<bool>,
     /// mpv's last error line since arm_first_frame() ("tcp: Connection to tcp://127.0.0.1:53980 failed: ...")
     last_err: std::cell::RefCell<String>,
@@ -384,7 +384,7 @@ impl Mpv {
         self.get(k).and_then(|s| s.parse().ok())
     }
 
-    /// r2-layout (L1): the picture on screen now as RGB8 (w, h, pixels) - mpv's "screenshot-raw" (bgr0). `mode` =
+    /// the picture on screen now as RGB8 (w, h, pixels) - mpv's "screenshot-raw" (bgr0). `mode` =
     /// "video" (the frame itself, no OSD) or "window". None when libmpv can't (old version, nothing decoded yet).
     #[cfg(windows)]
     pub fn screenshot_raw(&self, mode: &str) -> Option<(u32, u32, Vec<u8>)> {
@@ -472,8 +472,8 @@ impl Mpv {
                         let part = |p: *const c_char| if p.is_null() { String::new() } else { CStr::from_ptr(p).to_string_lossy().trim().to_string() };
                         *self.last_err.borrow_mut() = format!("{}: {}", part(l.prefix), part(l.text));
                     }
-                    // the data is mpv_event_end_file (reason, error). Error: the cloud overlay's fallback (`failed`,
-                    // gaps-cloud) and the player's "can't play" message (`load_error`, gaps-player) both need it.
+                    // the data is mpv_event_end_file (reason, error). Error: the cloud overlay's fallback (`failed`)
+                    // and the player's "can't play" message (`load_error`) both need it.
                     EV_END_FILE if !(*e).data.is_null() => {
                         let ef = &*((*e).data as *const EndFile);
                         if ef.reason == END_REASON_ERROR {
@@ -488,7 +488,7 @@ impl Mpv {
         }
     }
 
-    /// gaps-player (row 40): the file just loaded couldn't be opened (damaged, still being written, not a video) - once
+    /// the file just loaded couldn't be opened (damaged, still being written, not a video) - once
     pub fn take_load_error(&self) -> Option<String> {
         self.drain_events();
         self.load_error.borrow_mut().take()
@@ -511,12 +511,12 @@ impl Mpv {
         self.last_err.borrow().clone()
     }
 
-    /// gaps-cloud (row 5): the file mpv was opening / playing ended with an error (read and forget)
+    /// the file mpv was opening / playing ended with an error (read and forget)
     pub fn take_failed(&self) -> bool {
         self.failed.replace(false)
     }
 
-    /// gaps-cloud (row 5): the file loaded after arm_first_frame() has started playing (PLAYBACK_RESTART seen),
+    /// the file loaded after arm_first_frame() has started playing (PLAYBACK_RESTART seen),
     /// without reading events itself (main.rs's tick reads them)
     pub fn has_played(&self) -> bool {
         self.restarted.get()
