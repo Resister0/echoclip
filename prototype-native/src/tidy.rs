@@ -14,7 +14,10 @@ use std::time::UNIX_EPOCH;
 
 struct Item {
     idx: usize,
-    end: f64, // saved at (file time, seconds)
+    end: f64, // saved at (seconds): the time in the clip's name, else the file time
+    /// `end` is the real save time (Echo's "<Game> YYYY-MM-DD HH-MM-SS" name). Copied-in or renamed clips only have the
+    /// file time, which is when they were copied: those only count as saved twice when they are exact copies.
+    saved: bool,
     dur: f64,
     size: u64,
     game: String,
@@ -98,7 +101,8 @@ fn mixed(g: &[usize], durs: &HashMap<usize, f64>) -> bool {
 fn sort_dups(items: &[Item]) -> (Vec<Vec<usize>>, Vec<usize>, Vec<usize>) {
     let by: HashMap<usize, &Item> = items.iter().map(|i| (i.idx, i)).collect();
     let mut games: HashMap<String, Vec<&Item>> = HashMap::new();
-    for i in items.iter().filter(|i| i.dur > 0.0) {
+    // an edit is made from a clip, not saved by the hotkey: "an edit and its original" lists those
+    for i in items.iter().filter(|i| i.dur > 0.0 && i.saved && crate::cleanup::edit_base(&i.name).is_none()) {
         games.entry(i.game.to_lowercase()).or_default().push(i);
     }
     let mut groups: Vec<Vec<usize>> = vec![];
@@ -130,6 +134,22 @@ fn sort_dups(items: &[Item]) -> (Vec<Vec<usize>>, Vec<usize>, Vec<usize>) {
             groups.push(cur.iter().map(|i| i.idx).collect());
         }
     }
+    // 30 Nov 2026: clips without a save time in their name: 8 clips copied in within a minute all "overlapped" and
+    // were ticked for deleting. Only exact copies (same folder, same size, same length) count for those.
+    let mut copies: HashMap<(String, u64), Vec<&Item>> = HashMap::new();
+    for i in items.iter().filter(|i| i.dur > 0.0 && i.size > 0 && !i.saved && crate::cleanup::edit_base(&i.name).is_none()) {
+        copies.entry((i.game.to_lowercase(), i.size)).or_default().push(i);
+    }
+    let mut keys: Vec<&(String, u64)> = copies.keys().collect();
+    keys.sort();
+    for k in keys {
+        let g = &copies[k];
+        if g.len() > 1 && g.iter().all(|i| (i.dur - g[0].dur).abs() < 0.5) {
+            let mut g = g.clone();
+            g.sort_by(|a, b| a.end.partial_cmp(&b.end).unwrap_or(std::cmp::Ordering::Equal));
+            groups.push(g.iter().map(|i| i.idx).collect());
+        }
+    }
     let in_dup: std::collections::HashSet<usize> = groups.iter().flatten().cloned().collect();
     let short: Vec<usize> = items.iter().filter(|i| i.dur > 0.0 && i.dur < 5.0 && !in_dup.contains(&i.idx)).map(|i| i.idx).collect();
     let mut big: Vec<&Item> = items.iter().filter(|i| !in_dup.contains(&i.idx) && !short.contains(&i.idx)).collect();
@@ -137,6 +157,23 @@ fn sort_dups(items: &[Item]) -> (Vec<Vec<usize>>, Vec<usize>, Vec<usize>) {
     let big: Vec<usize> = big.into_iter().take(10).filter(|i| i.size > 100_000_000).map(|i| i.idx).collect();
     let _ = by;
     (groups, short, big)
+}
+
+/// Echo's clip name "<Game> YYYY-MM-DD HH-MM-SS" (an old " (Echo)" after it is fine): the game and the save time in
+/// seconds. Local time read as if it were UTC - only compared with other names, so that doesn't matter.
+fn name_time(name: &str) -> Option<(String, f64)> {
+    let b = name.as_bytes();
+    let shape = "dddd-dd-dd dd-dd-dd";
+    (0..b.len().checked_sub(shape.len())? + 1).rev().find_map(|at| {
+        let w = &b[at..at + shape.len()];
+        let fits = shape.bytes().zip(w).all(|(s, &c)| if s == b'd' { c.is_ascii_digit() } else { c == s });
+        if !fits || (at > 0 && b[at - 1] != b' ') {
+            return None;
+        }
+        let n = |from: usize, len: usize| std::str::from_utf8(&w[from..from + len]).ok()?.parse::<u32>().ok();
+        let t = chrono::NaiveDate::from_ymd_opt(n(0, 4)? as i32, n(5, 2)?, n(8, 2)?)?.and_hms_opt(n(11, 2)?, n(14, 2)?, n(17, 2)?)?;
+        Some((name[..at].trim().to_string(), t.and_utc().timestamp() as f64))
+    })
 }
 
 pub fn probe_dur(ff: &Option<PathBuf>, p: &std::path::Path) -> Option<f64> {
@@ -215,10 +252,16 @@ fn analyse(lib: &LibModel, w: slint::Weak<AppWindow>, done: impl FnOnce(&AppWind
         .map(|i| (i, lib.clip(i)))
         .filter(|(_, c)| !c.gone.get() && !favs.contains(&c.name))
         .map(|(i, c)| {
-            let end = c.mtime.duration_since(UNIX_EPOCH).map(|d| d.as_secs_f64()).unwrap_or(0.0);
+            let stamp = name_time(&c.name);
+            let end = stamp.as_ref().map(|s| s.1).unwrap_or_else(|| c.mtime.duration_since(UNIX_EPOCH).map(|d| d.as_secs_f64()).unwrap_or(0.0));
+            // the game in the name too: a "Mixed" folder holds clips of different games
+            let game = match &stamp {
+                Some((g, _)) => format!("{}/{}", c.game, g),
+                None => c.game.clone(),
+            };
             let dur = c.dur.or_else(|| known.get(&c.path).copied());
             let rel = c.cloud.is_none().then(|| crate::cloud::rel_of(&c).replace('\\', "/").to_lowercase());
-            (Item { idx: i, end, dur: 0.0, size: c.size, game: c.game.clone(), name: c.name.clone(), rel }, c.path.clone(), dur)
+            (Item { idx: i, end, saved: stamp.is_some(), dur: 0.0, size: c.size, game, name: c.name.clone(), rel }, c.path.clone(), dur)
         })
         .collect();
     let thumbs = lib.thumbs_dir.clone();
@@ -480,7 +523,36 @@ mod tests {
     use super::*;
 
     fn it(idx: usize, end: f64, dur: f64) -> Item {
-        Item { idx, end, dur, size: 1_000_000, game: "GameX".into(), name: format!("c{idx}"), rel: None }
+        Item { idx, end, saved: true, dur, size: 1_000_000, game: "GameX".into(), name: format!("c{idx}"), rel: None }
+    }
+
+    /// 30 Nov 2026: 8 clips copied in within a minute (no time in their names) were one "saved twice" group; now only
+    /// the exact copy (same size, same length) is
+    #[test]
+    fn copied_in_clips_only_group_exact_copies() {
+        let mut items: Vec<Item> = (0..8).map(|i| Item { saved: false, size: 170_000_000 + i as u64, ..it(i, 1000.0 + 8.0 * i as f64, 185.0) }).collect();
+        items[4].size = items[2].size;
+        let (groups, _, _) = sort_dups(&items);
+        assert_eq!(groups, vec![vec![2, 4]]);
+    }
+
+    /// an edit (its file time = when it was edited) isn't a double save, even when that time falls inside a clip
+    #[test]
+    fn edits_are_left_out() {
+        let mut items = vec![it(0, 1000.0, 182.0), it(1, 850.0, 8.0)];
+        items[1].name = "c0 (trim) (trim)".into();
+        let (groups, _, _) = sort_dups(&items);
+        assert!(groups.is_empty());
+    }
+
+    #[test]
+    fn save_time_from_the_name() {
+        let (g, t) = name_time("Minecraft 2026-11-05 23-44-34 (Echo)").unwrap();
+        assert_eq!(g, "Minecraft");
+        let (_, t2) = name_time("Counter-Strike 2 2026-11-05 23-45-04").unwrap();
+        assert_eq!(t2 - t, 30.0);
+        assert!(name_time("Vice_Clip_25 (1)").is_none());
+        assert!(name_time("lmfao local truck").is_none());
     }
 
     ///: the 3-min hotkey, then the 30-s one 2 s later (93 % of it inside) - keep the 3-min clip, tick the 30-s one

@@ -799,3 +799,65 @@ html .themebtn:focus-visible { outline: 2px solid var(--ink); outline-offset: 2p
   footer.closing > .wrap { height: auto; }
   footer.closing > .wrap > * { flex-shrink: 0; }
 }
+/* 30 Nov 2026: the hero shows the whole app screenshot, not a crop - the hero grows past one screen to fit it */
+@media (min-width: 640px) {
+  html main > .hero.hero--product, html[data-zoom] main > .hero.hero--product { height: auto; min-height: 0; }
+  html .hero--product > .wrap, html .hero--product .hero__in { height: auto; }
+  html .hero--product .hero__stage:has(> picture), html[data-zoom] .hero--product .hero__stage:has(> picture) { flex: none; height: auto; aspect-ratio: 1920 / 1043; }
+}
+/* the title bar's dividers are short centred lines like in the app (title | status | clip keys); the sidebar's
+   edge starts under the bar's bottom line */
+#library .atop .atitle::after { top: 50%; bottom: auto; height: 22px; transform: translateY(-50%); background: var(--a-line); }
+#library .atop .apill + .apill { position: relative; margin-left: 12px; }
+#library .atop .apill + .apill::before { content: ""; position: absolute; left: -11px; top: 50%; width: 1px; height: 18px; transform: translateY(-50%); background: var(--a-line); }
+
+/* 30 Nov 2026: the Copy menu, sliders, switches and Storage window look like Echo 2.0.28 */
+.ec-copy { width: 392px; padding: 10px; display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+.ec-copy p { grid-column: 1 / -1; display: flex; align-items: baseline; height: auto; line-height: 1.3; padding: 2px 4px 4px; }
+.ec-copy p b { font-size: 13px; font-weight: 600; color: #f5f5f7; }
+.ec-copy p small { margin-left: auto; font-size: 11.5px; color: #6b6b76; }
+.ec-copy > div { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 2px 6px; height: auto; padding: 8px 10px; border-radius: 8px; border: 1px solid #26262c; background: #1b1b20; }
+.ec-copy > div > span { font-size: 11.5px; color: #a0a0ab; }
+.ec-copy > div > em { grid-column: 2; grid-row: 1; border: 0; padding: 0; font-size: 10.5px; color: #a78bfa; }
+.ec-copy > div > b { grid-column: 1; white-space: nowrap; font-size: 15px; font-weight: 700; color: #f5f5f7; }
+.ec-copy > div > small { grid-column: 2; margin: 0; font-size: 10.5px; color: #a78bfa; }
+.ec-copy > div.hov { border-color: #7c5cff; background: #7c5cff1f; }
+.ec-copy > div.ec-copy__own { grid-column: 1 / -1; display: flex; gap: 8px; padding: 6px 6px 6px 10px; }
+.ec-copy__own input { margin-left: auto; width: 54px; height: 28px; text-align: right; border-radius: 7px; }
+.ec-copy__own small { color: #6b6b76; }
+.ec-copy__own i { font-style: normal; height: 28px; padding: 0 12px; display: inline-flex; align-items: center; border-radius: 7px; background: #7c5cff; color: #fff; font-weight: 600; font-size: 12.5px; }
+@keyframes ec-tile-hi { 0%, 18% { border-color: #7c5cff; background: #7c5cff1f; } 22%, 100% { border-color: #26262c; background: #1b1b20; } }
+html:not([data-motion="off"]) .ec-copy > div { animation: ec-tile-hi 6s linear infinite; }
+html:not([data-motion="off"]) .ec-copy > div.hov { background: #1b1b20; }
+@media (prefers-reduced-motion: reduce) { .ec-copy > div.hov { border-color: #7c5cff !important; background: #7c5cff1f !important; } }
+/* sliders: a thin filled line, a slanted knob and slanted ticks for the rest (Echo's own) */
+.ec-sl::before { top: 4px; height: 8px; border-radius: 0; background: repeating-linear-gradient(115deg, transparent 0 3px, #34343c 3px 4px); }
+.ec-sl::after { top: 7px; height: 2px; border-radius: 1px; width: calc(3px + (100% - 6px) * var(--v)); }
+.ec-sl b { left: calc((100% - 6px) * var(--v)); width: 6px; height: 16px; border-radius: 1.5px; background: #16161a; border: 1.5px solid #a78bfa; box-sizing: border-box; box-shadow: none; transform: skewX(-18deg); }
+/* switches: squarer, with a square knob */
+.ec-sw { width: 40px; height: 22px; border-radius: 7px; background: #ffffff1a; }
+.ec-sw::after { width: 16px; height: 16px; border-radius: 5px; background: #6b6b76; }
+.ec-sw.on { background: #7c5cff; }
+.ec-sw.on::after { left: 21px; background: #fff; }
+/* Storage window (was Tidy up) */
+.ec-td { width: 430px; }
+.ec-td__top { align-items: center; }
+.ec-td__tabs { display: flex; gap: 14px; padding: 8px 2px 0; font-size: 12px; color: #a0a0ab; border-bottom: 1px solid #26262c; }
+.ec-td__tabs span { padding-bottom: 7px; border-bottom: 2px solid transparent; margin-bottom: -1px; white-space: nowrap; }
+.ec-td__tabs span.on { color: #f5f5f7; border-color: #7c5cff; }
+.ec-td__tabs i { font-style: normal; color: #6b6b76; margin-left: 3px; }
+.ec-td > p.ec-td__tip { margin: 6px 0 0; padding: 7px 10px; border-radius: 8px; background: #1b1b20; border: 1px solid #26262c; font-size: 11.5px; color: #c4c4cc; white-space: normal; }
+.ec-td > p.ec-td__tip + p.ec-td__tip { margin-top: 4px; }
+.ec-td > p.ec-td__tip + .ec-td__row { margin-top: 6px; }
+.ec-td__row > span { flex: 1; }
+.ec-td__row small { display: flex; align-items: center; gap: 4px; }
+.ec-td__row small svg { width: 11px; height: 11px; fill: none; stroke: currentColor; stroke-width: 2; flex: none; }
+.ec-td__row > em { flex: none; font-style: normal; font-size: 11.5px; color: #a0a0ab; }
+.ec-td__foot { justify-content: space-between; align-items: center; }
+.ec-td__foot small { font-size: 12px; color: #a0a0ab; }
+.ec-td__btn { background: transparent; border: 1px solid #fb5c7c; color: #fb5c7c; }
+/* longer languages: these lines stay one line, like in the app */
+.ec-copy p b, .ec-copy > div > span, .ec-copy__own span, .ec-td > p.ec-td__tip { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.ec-copy p small { flex: none; padding-left: 8px; }
+.ec-copy__own span { flex: 1; }
+.ec-td__row small { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }

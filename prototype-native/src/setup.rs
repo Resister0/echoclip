@@ -145,6 +145,15 @@ fn fill_langs(a: &AppWindow) {
     su.set_langs(ModelRc::new(VecModel::from(v)));
 }
 
+/// the language list on its own: once for people updating, and from Settings › Appearance (Change)
+fn open_langpick(a: &AppWindow, from_settings: bool) {
+    LANG_Q.with(|q| q.borrow_mut().clear());
+    LANG_TOP.with(|t| *t.borrow_mut() = crate::i18n::current());
+    fill_langs(a);
+    a.global::<Su>().set_pick_settings(from_settings);
+    a.global::<Su>().set_pick_open(true);
+}
+
 pub fn open_setup(a: &AppWindow) {
     LANG_Q.with(|q| q.borrow_mut().clear());
     LANG_TOP.with(|t| *t.borrow_mut() = crate::i18n::current());
@@ -163,6 +172,7 @@ pub fn open_setup(a: &AppWindow) {
 pub fn act(a: &AppWindow, store: &Rc<RefCell<Store>>, r: &Refresh, act: &str) -> bool {
     match act {
         "welcome" => open_setup(a),
+        "langpick" => open_langpick(a, true),
         "tour" => start_tour(a),
         "updates" => check_updates(a, true),
         "mictest" => mic_test(a, store, r),
@@ -206,10 +216,7 @@ pub fn wire(app: &AppWindow, store: Rc<RefCell<Store>>, r: Refresh) {
             let w = app.as_weak();
             slint::Timer::single_shot(Duration::from_millis(600), move || {
                 if let Some(a) = w.upgrade() {
-                    LANG_Q.with(|q| q.borrow_mut().clear());
-                    LANG_TOP.with(|t| *t.borrow_mut() = crate::i18n::current());
-                    fill_langs(&a);
-                    a.global::<Su>().set_pick_open(true);
+                    open_langpick(&a, false);
                 }
             });
         } else if !asked {

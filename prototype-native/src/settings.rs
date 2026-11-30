@@ -1595,12 +1595,13 @@ impl Store {
                 )
             }
             "appearance" => {
-                // 29 Nov 2026: the app's language (src/i18n.rs); names in their own language, never translated
-                let sys = crate::i18n::system_lang();
-                let sys_name = crate::i18n::LANGS.iter().find(|(c, _)| *c == sys).map(|(_, n)| *n).unwrap_or("English");
-                let mut langs = vec![(String::new(), "System language".to_string(), sys_name.to_string())];
-                langs.extend(crate::i18n::available().into_iter().map(|(c, n)| (c.to_string(), n.to_string(), String::new())));
-                let mut rows = vec![self.sel("language", "Language", "", langs), R { kind: "themes", ..Default::default() }];
+                // 29 Nov 2026: the app's language (src/i18n.rs); names in their own language, never translated.
+                // 30 Nov 2026: Change opens the same list as the setup (search, the PC's own language marked) - a
+                // dropdown of 19 languages was too long.
+                let cur = crate::i18n::current();
+                let cur_name = crate::i18n::LANGS.iter().find(|(c, _)| *c == cur).map(|(_, n)| *n).unwrap_or("English");
+                let lang = R { kind: "button", label: "Language".into(), vtext: cur_name.into(), btn: "Change".into(), act: "langpick".into(), ..Default::default() };
+                let mut rows = vec![lang, R { kind: "themes", ..Default::default() }];
                 if self.s("theme") == "custom" {
                     rows.push(R {
                         kind: "colors",

@@ -33,6 +33,7 @@ export global Su {
     in property <int> lang-total;    // all languages (the search shows from 13 on)
     in property <string> lang;       // the language in use
     in-out property <bool> pick-open; // the one-time language pick
+    in-out property <bool> pick-settings; // opened from Settings: no "change it later in Settings" line
     callback done();
     callback pick-lang(string);
     callback lang-search(string);
@@ -563,8 +564,8 @@ export component LangPickLayer inherits Rectangle {
                 horizontal-alignment: center;
                 wrap: word-wrap;
             }
-            Rectangle { height: 4px; }
-            Text {
+            if !Su.pick-settings: Rectangle { height: 4px; }
+            if !Su.pick-settings: Text {
                 text: Tr.t("You can change it later in Settings › Appearance.");
                 font-size: 12.5px;
                 color: T.muted;
@@ -595,7 +596,7 @@ export component LangPickLayer inherits Rectangle {
                 alignment: end;
                 Btn {
                     primary: true;
-                    text: Tr.t("Continue");
+                    text: Su.pick-settings ? Tr.t("Done") : Tr.t("Continue");
                     clicked => { Su.pick-done(); }
                 }
             }

@@ -494,6 +494,15 @@ fn thumbs(a: &AppWindow) {
 thread_local! {
     /// the clip open in the small player (its file path / cloud rel): rows rebuilt -> it follows its row
     static PV: RefCell<Option<String>> = const { RefCell::new(None) };
+    /// the big player was opened from here: closing it brings the window back as it was (place, tab, ticks)
+    static BACK: Cell<bool> = const { Cell::new(false) };
+}
+
+/// the big player closed: back to the Storage window when the clip was opened from it
+pub fn player_closed(a: &AppWindow) {
+    if BACK.with(|b| b.replace(false)) {
+        a.global::<Ecm>().set_open(true);
+    }
 }
 
 fn row_key(r: &EcmRow) -> String {
@@ -592,6 +601,7 @@ pub fn wire(app: &AppWindow) {
             PV.with(|p| *p.borrow_mut() = None);
             e.set_open(false);
             e.invoke_closed();
+            BACK.with(|b| b.set(true));
             a.invoke_focus_player();
         });
     }
