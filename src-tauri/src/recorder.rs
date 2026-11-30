@@ -541,17 +541,19 @@ pub enum Sound {
     Stopped,
 }
 
-fn sound_wav(kind: Sound, volume: f32) -> Vec<u8> {
+pub fn sound_wav(kind: Sound, volume: f32) -> Vec<u8> {
     const RATE: u32 = 44100;
     // (frequency Hz, seconds, square-ish?)
     let notes: &[(f32, f32, bool)] = match kind {
         Sound::Saved => &[(880.0, 0.07, false), (1318.5, 0.13, false)],
         Sound::Failed => &[(311.0, 0.12, true), (220.0, 0.22, true)],
-        Sound::Mark => &[(1318.5, 0.06, false)],
+        Sound::Mark => &[(1318.5, 0.11, false)],
         Sound::Shot => &[(1046.5, 0.05, false), (1568.0, 0.09, false)],
         Sound::Stopped => &[(659.3, 0.12, false), (523.3, 0.12, false), (392.0, 0.28, false)],
     };
-    let mut pcm: Vec<i16> = Vec::new();
+    // quiet before and after: a sound device that was asleep swallows the first moment, and closing it the last
+    let gap = |secs: f32| vec![0i16; (secs * RATE as f32) as usize];
+    let mut pcm: Vec<i16> = gap(0.12);
     for &(f, secs, buzzy) in notes {
         let n = (secs * RATE as f32) as usize;
         for i in 0..n {
@@ -562,6 +564,7 @@ fn sound_wav(kind: Sound, volume: f32) -> Vec<u8> {
             pcm.push((w * env * volume.clamp(0.0, 1.0) * 0.5 * i16::MAX as f32) as i16);
         }
     }
+    pcm.extend(gap(0.2));
     let data_len = (pcm.len() * 2) as u32;
     let mut v = Vec::with_capacity(44 + data_len as usize);
     v.extend_from_slice(b"RIFF");
@@ -607,7 +610,7 @@ pub fn play_sound(kind: Sound, cfg: &Settings, force: bool) {
             let f = match custom {
                 Some(f) => PathBuf::from(f),
                 None => {
-                    let f = std::env::temp_dir().join(format!("echo_sound_{}.wav", std::process::id()));
+                    let f = std::env::temp_dir().join(format!("echo_sound_{}_{}.wav", std::process::id(), wav.len()));
                     if fs::write(&f, &wav).is_err() { return; }
                     f
                 }

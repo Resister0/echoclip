@@ -1,5 +1,5 @@
 //! Echo's feedback sounds (recorder.rs sound_wav / play_sound): synthesised WAVs, or your own .wav
-//! from settings "sound_files". Windows: PlaySoundW from winmm.dll (loaded at run time); Linux: pw-play / paplay.
+//! from settings "sound_files". Windows: PlaySoundW; Linux: pw-play / paplay.
 //! The recorder can call `play(kind, &settings_json, false)` for saved / failed / mark / shot / stopped.
 use serde_json::Value;
 
@@ -13,43 +13,15 @@ pub const KINDS: [(&str, &str, &str); 5] = [
 ];
 
 fn sound_wav(kind: &str, volume: f32) -> Vec<u8> {
-    const RATE: u32 = 44100;
-    let notes: &[(f32, f32, bool)] = match kind {
-        "saved" => &[(880.0, 0.07, false), (1318.5, 0.13, false)],
-        "failed" => &[(311.0, 0.12, true), (220.0, 0.22, true)],
-        "mark" => &[(1318.5, 0.06, false)],
-        "shot" => &[(1046.5, 0.05, false), (1568.0, 0.09, false)],
-        _ => &[(659.3, 0.12, false), (523.3, 0.12, false), (392.0, 0.28, false)],
+    use echo_core::recorder::Sound;
+    let k = match kind {
+        "saved" => Sound::Saved,
+        "failed" => Sound::Failed,
+        "mark" => Sound::Mark,
+        "shot" => Sound::Shot,
+        _ => Sound::Stopped,
     };
-    let mut pcm: Vec<i16> = Vec::new();
-    for &(f, secs, buzzy) in notes {
-        let n = (secs * RATE as f32) as usize;
-        for i in 0..n {
-            let t = i as f32 / RATE as f32;
-            let env = (t / 0.005).min(1.0) * (1.0 - i as f32 / n as f32).powf(1.6);
-            let w = (t * f * std::f32::consts::TAU).sin();
-            let w = if buzzy { (w * 3.0).tanh() * 0.6 } else { w };
-            pcm.push((w * env * volume.clamp(0.0, 1.0) * 0.5 * i16::MAX as f32) as i16);
-        }
-    }
-    let data_len = (pcm.len() * 2) as u32;
-    let mut v = Vec::with_capacity(44 + data_len as usize);
-    v.extend_from_slice(b"RIFF");
-    v.extend_from_slice(&(36 + data_len).to_le_bytes());
-    v.extend_from_slice(b"WAVEfmt ");
-    v.extend_from_slice(&16u32.to_le_bytes());
-    v.extend_from_slice(&1u16.to_le_bytes());
-    v.extend_from_slice(&1u16.to_le_bytes());
-    v.extend_from_slice(&RATE.to_le_bytes());
-    v.extend_from_slice(&(RATE * 2).to_le_bytes());
-    v.extend_from_slice(&2u16.to_le_bytes());
-    v.extend_from_slice(&16u16.to_le_bytes());
-    v.extend_from_slice(b"data");
-    v.extend_from_slice(&data_len.to_le_bytes());
-    for s in pcm {
-        v.extend_from_slice(&s.to_le_bytes());
-    }
-    v
+    echo_core::recorder::sound_wav(k, volume)
 }
 
 /// Play `kind` if it's switched on in `cfg` (Echo's settings.json as JSON). force = Preview button.
@@ -72,19 +44,9 @@ pub fn play(kind: &str, cfg: &serde_json::Map<String, Value>, force: bool) {
 
 #[cfg(windows)]
 fn play_now(custom: Option<String>, wav: Vec<u8>) {
-    // PlaySoundW(pszSound, hmod, fdwSound): SND_MEMORY 0x4, SND_FILENAME 0x20000, SND_NODEFAULT 0x2, SND_SYNC 0
-    unsafe {
-        let Ok(lib) = libloading::Library::new("winmm.dll") else { return };
-        let Ok(f) = lib.get::<unsafe extern "system" fn(*const u16, isize, u32) -> i32>(b"PlaySoundW\0") else { return };
-        match custom {
-            Some(p) => {
-                let w: Vec<u16> = p.encode_utf16().chain(std::iter::once(0)).collect();
-                f(w.as_ptr(), 0, 0x20000 | 0x2);
-            }
-            None => {
-                f(wav.as_ptr() as *const u16, 0, 0x4 | 0x2);
-            }
-        }
+    match custom {
+        Some(f) => echo_core::winutil::play_file(&f),
+        None => echo_core::winutil::play_wav(&wav),
     }
 }
 

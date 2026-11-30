@@ -3391,6 +3391,12 @@ fn main() {
                                 // a dialog is open (Leave editor? / Edit the project? / Delete?): the video window would cover
                                 // it (Slint can't draw over it) - park it meanwhile; parked, it keeps its picture
                                 let dlg = a.global::<Dlg>().get_open();
+                                // the layers over the whole window: setup, language list, tour, Tidy up, Storage (its own small player
+                                // shows the video itself), a screenshot, the box while files are dragged in
+                                let su = a.global::<Su>();
+                                let dlg = dlg || su.get_open() || su.get_pick_open() || a.global::<Tour>().get_step() >= 0 || a.global::<Tidy>().get_open();
+                                let dlg = dlg || (a.global::<Ecm>().get_open() && a.global::<Ecm>().get_pv_row() < 0);
+                                let dlg = dlg || a.global::<Shots>().get_view_open() || a.global::<DropG>().get_on();
                                 // also parked while the cloud overlay ("Loading from the cloud…") shows
                                 let dlg = dlg || a.global::<Play>().get_cl_on();
                                 // 11 Nov 2026: Edit from Home / Library loads the clip in the hidden player - no video over the page
