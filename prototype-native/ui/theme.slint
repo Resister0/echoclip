@@ -257,8 +257,11 @@ component Spinner inherits Rectangle {
         stroke: T.hi-text;
         stroke-width: 2px;
         fill: transparent;
-        commands: "M " + (self.c - 0.866 * self.r) + " " + (self.c - 0.5 * self.r) + " A " + self.r + " " + self.r + " 0 0 1 " + (self.c + 0.866 * self.r) + " " + (self.c - 0.5 * self.r);
-        transform-rotation: root.step * 22.5deg;
+        // the arc is drawn at its angle instead of turning the Path: a turned Path moved the text next to it up and
+        // down by up to 3 px with every step (30 Nov 2026, the upload box)
+        property <angle> a0: 210deg + root.step * 22.5deg;
+        property <angle> a1: 330deg + root.step * 22.5deg;
+        commands: "M " + (self.c + self.r * cos(self.a0)) + " " + (self.c + self.r * sin(self.a0)) + " A " + self.r + " " + self.r + " 0 0 1 " + (self.c + self.r * cos(self.a1)) + " " + (self.c + self.r * sin(self.a1));
     }
 }
 

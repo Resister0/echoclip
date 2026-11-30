@@ -651,7 +651,7 @@ html:not([data-motion="off"]) .ec-sr__clip + .ec-sr__clip { animation-delay: .25
 .ec-chat__wm .ec-logo svg { width: 10px; height: 10px; }
 
 /* the audio card: Echo's Settings > Audio (settings.rs + settings.slint): box titles, rows with the app's slider
-   (4 px track, accent fill, 16 px white knob) + "%" + switch (42x24, accent on / #3a3a3a off, 18 px knob) */
+   (the 30 Nov block further down draws it) + "%" + switch (42x24, accent on / #3a3a3a off, 18 px knob) */
 .ec-au.ec-real { zoom: 1; }
 .ec-au { width: 380px; padding: 6px 14px 10px; background: #16161a; border: 1px solid #26262c; border-radius: 12px; box-shadow: 0 14px 40px #000a; font-size: 13px; }
 .ec-au > p { margin: 10px 0 2px; font-size: 11.5px; font-weight: 600; color: #6b6b76; }
@@ -830,10 +830,19 @@ html .themebtn:focus-visible { outline: 2px solid var(--ink); outline-offset: 2p
 html:not([data-motion="off"]) .ec-copy > div { animation: ec-tile-hi 6s linear infinite; }
 html:not([data-motion="off"]) .ec-copy > div.hov { background: #1b1b20; }
 @media (prefers-reduced-motion: reduce) { .ec-copy > div.hov { border-color: #7c5cff !important; background: #7c5cff1f !important; } }
-/* sliders: a thin filled line, a slanted knob and slanted ticks for the rest (Echo's own) */
-.ec-sl::before { top: 4px; height: 8px; border-radius: 0; background: repeating-linear-gradient(115deg, transparent 0 3px, #34343c 3px 4px); }
-.ec-sl::after { top: 7px; height: 2px; border-radius: 1px; width: calc(3px + (100% - 6px) * var(--v)); }
-.ec-sl b { left: calc((100% - 6px) * var(--v)); width: 6px; height: 16px; border-radius: 1.5px; background: #16161a; border: 1.5px solid #a78bfa; box-sizing: border-box; box-shadow: none; transform: skewX(-18deg); }
+/* sliders: the app's own numbers (settings.slint SSlider + theme.slint ProgLine). 200 px track, 24 px tall; the knob's
+   centre kx = 8 + (width - 16) * value. Fill: 4 px from 0 to kx, 10 px down, round on the left. Ticks: one slant every
+   5 px (3.2,0 to 0.8,8, 1.5 px, text at 13 %), 8 px down, only where i * 5 > kx + 6. Knob: the 17 x 22 slanted ring,
+   panel inside, accent 2.5 px. */
+.ec-sl { flex: 0 1 200px; min-width: 60px; width: auto; height: 24px; --kx: calc(8px + (100% - 16px) * var(--v)); }
+.ec-sl::before { top: 8px; height: 8px; border-radius: 0;
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='5' height='8'%3E%3Cpath d='M3.2 0L0.8 8' stroke='%23f5f5f7' stroke-opacity='.13' stroke-width='1.5' stroke-linecap='round'/%3E%3C/svg%3E") 0 0 / 5px 8px repeat-x;
+  clip-path: inset(0 0 0 calc(var(--kx) + 6px)); clip-path: inset(0 0 0 round(up, var(--kx) + 6.01px, 5px)); }
+.ec-sl::after { top: 10px; height: 4px; border-radius: 2px 0 0 2px; width: var(--kx); }
+.ec-sl b { top: 1px; left: calc(var(--kx) - 8.5px); width: 17px; height: 22px; border: 0; border-radius: 0; transform: none; box-shadow: none;
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='17' height='22'%3E%3Cpath d='M6.9 1.25L15.4 1.25L9.75 19.75L1.25 19.75Z' fill='%2316161a' stroke='%237c5cff' stroke-width='2.5' stroke-linejoin='round'/%3E%3C/svg%3E") 0 0 / 17px 22px no-repeat; }
+.ec-au { width: 440px; }
+.ec-au__row > span { min-width: 80px; }
 /* switches: squarer, with a square knob */
 .ec-sw { width: 40px; height: 22px; border-radius: 7px; background: #ffffff1a; }
 .ec-sw::after { width: 16px; height: 16px; border-radius: 5px; background: #6b6b76; }
