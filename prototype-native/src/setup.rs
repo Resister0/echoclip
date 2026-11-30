@@ -3,7 +3,7 @@
 //! Echo's server: GET /update/<windows|linux>/x86_64/<version> (204 = up to date, else {version, notes, url,
 //! signature}) + GET /changes?since=<version> for the updates someone skipped. "Restart Echo" downloads the
 //! installer, checks its minisign signature against Echo's updater key (tauri.conf.json) and runs it.
-//! Test hooks: ECHO_SETUP=1 opens the setup, ECHO_TOUR=1 starts the tour, ECHO_FAKE_VERSION=1.0.50 pretends to be
+//! Test hooks: ECHO_SETUP=1 opens the setup, ECHO_TOUR=1 starts the tour (2-6: at that step), ECHO_FAKE_VERSION=1.0.50 pretends to be
 //! that version (a hand-made build is 0.1.0 and never offers updates, like Echo).
 use crate::settings::Store;
 use crate::{AppWindow, LangItem, SBox, SRow, Su, SuStep, Tour, Upd, UpdOld};
@@ -287,11 +287,14 @@ pub fn wire(app: &AppWindow, store: Rc<RefCell<Store>>, r: Refresh) {
             }
         });
     }
-    if std::env::var("ECHO_TOUR").is_ok() {
+    if let Ok(at) = std::env::var("ECHO_TOUR") {
         let w = app.as_weak();
         slint::Timer::single_shot(Duration::from_millis(1200), move || {
             if let Some(a) = w.upgrade() {
-                start_tour(&a);
+                match at.parse::<i32>() {
+                    Ok(n) if n > 1 => tour_go(&a, n - 1),
+                    _ => start_tour(&a),
+                }
             }
         });
     }

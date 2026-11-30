@@ -994,6 +994,7 @@ pub fn do_session() -> Result<Option<String>, String> {
             Ok(Some(p)) => {
                 let _ = rec.thumb(p);
                 strip_soon(p);
+                recorder::play_sound(Sound::Mark, &cfg, false);
                 toast("Recording saved", &std::path::Path::new(p).file_stem().map(|s| s.to_string_lossy().to_string()).unwrap_or_default(), true);
             }
             Err(e) => toast("Recording failed", e, false),

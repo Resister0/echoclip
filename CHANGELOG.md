@@ -17,6 +17,10 @@ internal builds). Release builds since the open-source switch come from this rep
 - Fixed: while Echo waited for a game or the privacy key was on, changing a setting could start recording anyway
 - Fixed: on Linux (Wayland) Echo never noticed that the PC was unused, so "Shrink old clips" and "Pause when idle" did nothing there
 - Fixed: the screen size was sometimes wrong at start on Linux, editor exports lost their length on the card, and missing dots in some icons
+- Fixed: the language list came back after an update although a language was already chosen, and rainbow accent colours and hidden tips were forgotten
+- Fixed: on Windows the Home video lay over the language list and other boxes
+- Fixed: Echo's own sounds were cut off at the start or end, and saving a recording played no sound
+- Fixed: the last two steps of the tour pointed at the wrong place
 - Fixed: texts that stayed English or had the wrong word form, and small layout slips in German, Russian and other long languages
 
 ## 2.0.30 - 30 Nov
