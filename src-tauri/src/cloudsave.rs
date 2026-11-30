@@ -4,7 +4,7 @@
 //! - Smaller Echo Cloud copy: what goes up to Echo Cloud is a GPU re-encode (H.264, constant quality, max 1080p,
 //!   only the mix track, +faststart). The clip on the PC is never touched. Skipped when it saves less than 15 %.
 //!   Always on: the "Original quality in Echo Cloud" switch was removed (10 Nov 2026; an old settings.json
-//!   key "cloud_original" is ignored). The user's own clouds get the original.
+//!   key "cloud_original" is ignored). Your own clouds get the original.
 //! - No duplicate uploads: the clip's SHA-256 goes with the upload; the server says when the same clip is already
 //!   stored under another name (a clip renamed / moved outside Echo, or the same clip in two folders).
 //! - Share-only uploads: the server deletes them with their link; /keep tells it a clip is backed up on purpose.
@@ -16,16 +16,16 @@ use super::*;
 /// What the Echo Cloud copy needs to save to be worth it (else the original goes up).
 const MIN_SAVING: f64 = 0.15;
 
-/// Constant quality per encoder - picked from the measurements in Claude outputs/cloud_savings.md (looks the same
+/// Constant quality per encoder - picked from my measurements (looks the same
 /// as the original at normal viewing). Lower = better.
-/// AMF: constant QP for I / P / B frames (faster-share-links, 11 Nov 2026, Claude outputs/faster-share-links.md). Was
+/// AMF: constant QP for I / P / B frames (11 Nov 2026). Was
 /// QVBR level 34: QVBR needs AMF's pre-analysis, which made the encode about twice as slow. QP 26 gave the same or a
 /// smaller file with a higher VMAF on every test clip (RX 9070 XT). No cap (CQP ignores -maxrate); a copy that saves
 /// too little is dropped anyway (MIN_SAVING).
 const QP_AMF: [&str; 3] = ["26", "28", "30"];
 const Q_NVENC: &str = "24";
 const Q_QSV: &str = "24";
-/// VA-API: constant QP - tuned on Nobara (RX 9070 XT, Mesa radeonsi, 10 Nov 2026, Claude outputs/CLOUD_STORAGE_SIZES.md):
+/// VA-API: constant QP - tuned on Nobara (RX 9070 XT, Mesa radeonsi, 10 Nov 2026):
 /// SSIM 0.990-0.997 on 6 clips (whole CS2 clip 0.987), like AMF level 34; 24 was 12 % smaller but Minecraft and a
 /// busy short clip fell to 0.988. Not QVBR (works with the MAX_RATE cap on radeonsi): same size for the same quality
 /// over whole clips, but much softer in the busiest seconds. No cap here (CQP ignores -maxrate); a copy that
@@ -169,7 +169,7 @@ impl Recorder {
             if vaapi { vf.push("format=nv12,hwupload"); }
             if !vf.is_empty() { c.args(["-vf", &vf.join(",")]); }
             c.args(venc).args(["-movflags", "+faststart", "-f", "mp4"]).arg(&tmp).stderr(Stdio::null());
-            // "Cancel" in the upload box stops the conversion too; its progress shows in the box (av1-upload-fix)
+            // "Cancel" in the upload box stops the conversion too; its progress shows in the box
             let ok = ffmpeg_watch(&mut c, dur, &|f| stage("smaller", f), cancel) && fs::metadata(&tmp).map_or(false, |m| m.len() > 0)
                 // a GPU decoder that gave up part way must not cut the clip short
                 && (hw.is_none() || video_secs(&tmp) >= video_secs(&src) * 0.97);
@@ -388,7 +388,7 @@ impl Recorder {
     }
 
     /// What the cloud holds of this clip: "smaller" (Echo Cloud's smaller copy), "h264" (an AV1 clip's H.264 copy,
-    /// plays everywhere) or "" (the clip itself). (av1-upload-fix, 10 Nov 2026)
+    /// plays everywhere) or "" (the clip itself). (10 Nov 2026)
     pub fn cloud_copy_kind(&self, path: &str) -> &'static str {
         let Some(rel) = self.rel_of(path) else { return "" };
         let st = self.cloud_state();
@@ -411,7 +411,7 @@ impl Recorder {
         }
     }
 
-    /// av1-upload-fix (10 Nov 2026): does a share link for this clip need an H.264 share copy - would it
+    /// 10 Nov 2026: does a share link for this clip need an H.264 share copy - would it
     /// otherwise play an AV1 file (many phones and browsers can't)? Decided by what the cloud really stores:
     /// - not in a cloud yet: the clip on this PC (the link uploads from here)
     /// - Echo's own copy in the cloud (Echo Cloud's smaller copy, an AV1 clip's H.264 copy - "smaller"): never
@@ -471,7 +471,7 @@ impl Recorder {
         Ok(tmp)
     }
 
-    /// av1-upload-fix (10 Nov 2026): a share link for an AV1 clip on the user's own clouds (no Echo Cloud).
+    /// 10 Nov 2026: a share link for an AV1 clip on your own clouds (no Echo Cloud).
     /// The clip itself stays the original there; the link plays an H.264 copy, uploaded as
     /// Echo/.shared/<folder>/<name>.mp4 (dot folders aren't clips in the listing). Made from the clip on this PC
     /// (kept in .thumbs/h264), or - cloud-only clip - from its file fetched from the cloud just for this. None = no
@@ -527,7 +527,7 @@ impl Recorder {
         Ok(Some((url, String::new(), expires, serde_json::json!({ "own_copy": dst }))))
     }
 
-    /// av1-upload-fix (10 Nov 2026): a link for a clip that's already playable in the user's own cloud (not AV1)
+    /// 10 Nov 2026: a link for a clip that's already playable in your own cloud (not AV1)
     /// plays a share copy next to it - Echo/.shared/<folder>/<name>.mp4, copied inside that cloud (nothing downloaded
     /// or uploaded) - so "Stop sharing", expiry and deleting the clip can end the link by deleting the copy. None =
     /// the cloud can't copy by itself (or the copy failed): the caller links the clip itself, as before.
@@ -570,7 +570,7 @@ impl Recorder {
         Ok(Some((url, String::new(), expires, serde_json::json!({ "own_copy": dst }))))
     }
 
-    /// The user's own cloud that holds this clip (for "can't be stopped from Echo" texts).
+    /// Your own cloud that holds this clip (for "can't be stopped from Echo" texts).
     pub(super) fn own_link_cloud(&self, rel: &str) -> String {
         let cfg = self.settings();
         let own: Vec<_> = cfg.cloud_accounts.iter().filter(|a| a.provider != "echocloud").collect();
@@ -580,7 +580,7 @@ impl Recorder {
             .map_or("Your cloud".to_string(), |a| cloud_name(&a.provider).to_string())
     }
 
-    /// The share copy in the user's own cloud, deleted in the background (the link stops working).
+    /// The share copy in your own cloud, deleted in the background (the link stops working).
     pub(super) fn drop_own_copy(&self, path: &str) {
         let p = path.to_string();
         std::thread::spawn(move || { let _ = own_copy_delete(&p); });
@@ -598,7 +598,7 @@ impl Recorder {
         for p in paths { let _ = own_copy_delete(&p); }
     }
 
-    /// av1-upload-fix: an AV1 clip uploaded before Echo remembered its copies (10 Nov 2026) went up as its H.264
+    /// an AV1 clip uploaded before Echo remembered its copies (10 Nov 2026) went up as its H.264
     /// copy, so the cloud's size isn't the clip's. That copy is still on this PC (.thumbs/h264/, under the clip's
     /// file name then): the same size as the cloud file and the same length as the clip = the cloud has the whole
     /// clip. Remembered from then on.
@@ -623,7 +623,7 @@ impl Recorder {
     }
 }
 
-/// av1-upload-fix: a share link's copy shows in the progress boxes through UP_PROGRESS (rel + stage: "fetch" /
+/// a share link's copy shows in the progress boxes through UP_PROGRESS (rel + stage: "fetch" /
 /// "h264" / "convert" / "send"). Cleared - and a Cancel reset - when it goes out of scope.
 pub(super) struct LinkProg { rel: String }
 
@@ -653,7 +653,7 @@ impl Drop for LinkProg {
     }
 }
 
-/// Delete a share copy in the user's own cloud (rclone path). A copy that's already gone counts as done.
+/// Delete a share copy in your own cloud (rclone path). A copy that's already gone counts as done.
 pub(super) fn own_copy_delete(path: &str) -> Result<(), String> {
     match rclone_out(&["deletefile", "--retries", "1", path]) {
         Ok(_) => { log_line(&format!("cloud: deleted share copy {path}")); Ok(()) }
@@ -677,7 +677,7 @@ fn backend_copies(acc: &crate::settings::CloudAccount) -> bool {
     v
 }
 
-// ----- share first, shrink after (faster-share-links, 11 Nov 2026: long clips only, the user's choice) -----
+// ----- share first, shrink after (11 Nov 2026: long clips only) -----
 // "Copy share link" on a long clip that's only on this PC: the clip goes up AS IT IS first (to a hidden place in Echo
 // Cloud - the server's swaps table), so the link works as soon as that upload is done. Echo then makes the smaller
 // copy in the background (run_swaps, started by the app's background loop), uploads it to the clip's real place and
@@ -688,6 +688,10 @@ fn backend_copies(acc: &crate::settings::CloudAccount) -> bool {
 /// Clips at least this long (seconds) are shared first and made smaller afterwards. The copy's encode time follows
 /// the clip's length (frames), not its size: 2 min = about 15-25 s of encoding on an RX 9070 XT (step 1 table).
 pub(super) const SHARE_FIRST_SECS: f64 = 120.0;
+/// 26 Nov 2026: Discord reads a link's preview once, when it's posted - and plays videos only up to about 100 MB
+/// (users' reports, not documented; a 465 MB share-first original got no preview at all). A bigger original waits
+/// for its smaller copy: a slower link, but one that plays in Discord.
+pub(super) const SHARE_FIRST_MAX: u64 = 95_000_000;
 /// the server's last /upload/check said it can do share first
 static SHARE_FIRST_OK: AtomicBool = AtomicBool::new(false);
 /// when run_swaps has something to do (unix s; 0 = look at swaps.json, u64::MAX = nothing waiting)
@@ -757,6 +761,10 @@ impl Recorder {
         let sm = fs::metadata(path).ok()?;
         let dur = self.thumb(path).map(|t| t.duration).unwrap_or(0.0);
         if sm.len() < 3_000_000 || dur < SHARE_FIRST_SECS { return None; }
+        if sm.len() > SHARE_FIRST_MAX {
+            log_line(&format!("echo cloud: {rel}: smaller copy first - the clip itself ({:.0} MB) is too big for a Discord preview", sm.len() as f64 / 1e6));
+            return None;
+        }
         // the original is about 3x the smaller copy: on a slow line sending it takes longer than making the copy and
         // sending that (with this PC's measured speeds; not measured yet = share first)
         let sp = self.speeds();
@@ -880,7 +888,7 @@ impl Recorder {
         if cfg.ec_token.is_empty() { return Ok(()); }
         let api = ec_api(&cfg);
         let t0 = Instant::now();
-        // QA E4 (11 Nov 2026): first ask whether this swap still waits. While it does, the clip's place is empty and
+        // 11 Nov 2026: first ask whether this swap still waits. While it does, the clip's place is empty and
         // this call changes nothing ("upload the smaller copy first"). "done" = finished meanwhile (the server kept the
         // original after a day, or a copy got there before Echo closed); "swap: false" = no swap any more (deleted,
         // renamed, cleaned up). Then nothing is uploaded here - the daily sweep makes a kept original smaller.
@@ -913,7 +921,7 @@ impl Recorder {
         let w = ec_call(&api, "POST", "/upload/swap", &cfg.ec_token, Some(serde_json::json!({ "path": job.key })))?;
         if w["swap"].as_bool() == Some(false) {
             // renamed / deleted in the few seconds since the check above: the copy stays where it went - never delete
-            // here (QA E4: that removed a clip and its link when the server had finished the swap by itself)
+            // here (that removed a clip and its link when the server had finished the swap by itself)
             log_line(&format!("echo cloud: {} was moved or deleted while its smaller copy went up - left as it is", job.rel));
         } else {
             let mut st = self.cloud_state();
@@ -948,7 +956,7 @@ impl Recorder {
         now_unix() >= last + 86400
     }
 
-    /// The daily sweep (faster-share-links, 11 Nov 2026): clips that are in Echo Cloud AS THEY ARE (an original kept
+    /// The daily sweep (11 Nov 2026): clips that are in Echo Cloud AS THEY ARE (an original kept
     /// after an interrupted share-first upload, a copy that couldn't be made then, an upload from an older Echo) and
     /// whose clip is still on this PC get their smaller copy now, put in the same place (same links).
     /// - Which ones: the cloud file is exactly the clip's size, Echo didn't upload a copy of it (cloud state), and the
@@ -989,7 +997,7 @@ impl Recorder {
         let Some(info) = ask(local.iter().map(|x| &x.1).collect()) else { return };
         let t = now_unix();
         let (mut done, mut kept, mut skipped) = (0, 0, 0);
-        // QA 11 Nov 2026: the server leaves clips without an objects row (older uploads) out of its answer, and
+        // 11 Nov 2026: the server leaves clips without an objects row (older uploads) out of its answer, and
         // indexing a Map with a missing key panics - that killed the idle thread (and Shrink old clips) every day
         let null = serde_json::Value::Null;
         for (rel, key, p) in &local {
@@ -1056,7 +1064,7 @@ impl Recorder {
 mod cloud_copy_tests {
     use super::*;
 
-    /// faster-share-links (11 Nov 2026): makes the real Echo Cloud copy of every .mp4 in ECHO_CC_DIR (scratch copies,
+    /// 11 Nov 2026: makes the real Echo Cloud copy of every .mp4 in ECHO_CC_DIR (scratch copies,
     /// never the real clips - the copies land in ECHO_CC_DIR/.thumbs/cloudup) and prints size + time + how.
     /// Set TEMP to a scratch folder too: log lines go to TEMP/clipper_ffmpeg.log.
     /// cargo test -p echo-core --release --lib cloud_copy_real_clips -- --ignored --nocapture
@@ -1109,7 +1117,7 @@ mod cloud_copy_tests {
         }
     }
 
-    /// faster-share-links: "share first, shrink after" end to end against the local test server (scratchpad
+    /// "share first, shrink after" end to end against the local test server (my
     /// harness.mjs: in-memory R2 + SQLite, never the real Echo Cloud). Needs ECHO_CLOUD_API=http://127.0.0.1:<port>,
     /// ECHO_SF_DIR = clip copies (long.mp4 = an H.264 clip over 2 min, short.mp4 = one under 2 min), APPDATA + TEMP
     /// pointed at scratch folders. ECHO_SF_OLD=1: the server is the old one (no share first) - the old way must run.
@@ -1278,7 +1286,7 @@ mod cloud_copy_tests {
         println!("PASS sweep: long_b {:.1} -> {:.1} MB, legacy {:.1} -> {:.1} MB, cloud-only original left", long_size as f64 / 1e6, b as f64 / 1e6, legacy_size as f64 / 1e6, l as f64 / 1e6);
     }
 
-    /// QA E4 (11 Nov 2026): Echo comes back days after a share-first upload, when the server has already kept the
+    /// 11 Nov 2026: Echo comes back days after a share-first upload, when the server has already kept the
     /// original (and, on an older server, forgot the swap). The clip and its link must stay. Local test server only.
     /// Needs ECHO_CLOUD_API, ECHO_SF_DIR (long.mp4 + long_b.mp4: two different H.264 clips over 2 min), APPDATA + TEMP.
     /// cargo test -p echo-core --release --lib late_return_end_to_end -- --ignored --nocapture

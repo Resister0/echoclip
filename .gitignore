@@ -8,7 +8,7 @@ src-tauri/Quit)
 cloud/.wrangler/
 cloud/.dev.vars
 clipper_ffmpeg.log
-Claude outputs/
+* outputs/
 *.secret.txt
 *.key
 .flatpak-builder/
@@ -16,5 +16,5 @@ Claude outputs/
 /repo/
 /flatpak/flathub/
 
-# design tool state (Taste Skill) - never commit or deploy
+# design tool state - never commit or deploy
 cloud/site/.taste-skill/

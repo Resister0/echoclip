@@ -1,4 +1,4 @@
-//! Chat B: Echo's internet requests (src-tauri net.rs: reqwest blocking + rustls, same TLS stack), the Echo Cloud
+//! Echo's internet requests (src-tauri net.rs: reqwest blocking + rustls, same TLS stack), the Echo Cloud
 //! server call (ec_call), the log (proto.log next to the exe), text clipboard, and Echo's secrets in settings.json
 //! (Windows DPAPI "enc:<hex>" via crypt32.dll at run time; Linux "ks:" = desktop keyring via secret-tool).
 //! Anyone may use these: crate::lib_net::request / ec_call / log_line / copy_text / secret_get.
@@ -52,7 +52,16 @@ pub fn request(method: &str, url: &str, headers: Vec<(String, String)>, body: Op
 
 /// A small file into memory (profile pictures, share-page thumbnails); 15 s timeout, one try
 pub fn get_bytes(url: &str) -> Result<Vec<u8>, String> {
-    let c = client(Some(Duration::from_secs(15)))?;
+    // one client for all of them: a page's pictures come over the same connection, not a new one (with its own
+    // secure handshake) per picture
+    static C: std::sync::OnceLock<reqwest::blocking::Client> = std::sync::OnceLock::new();
+    let c = match C.get() {
+        Some(c) => c,
+        None => {
+            let c = client(Some(Duration::from_secs(15)))?;
+            C.get_or_init(|| c)
+        }
+    };
     let resp = c.get(url).send().map_err(describe)?;
     if !resp.status().is_success() {
         return Err(format!("{url} answered {}", resp.status().as_u16()));

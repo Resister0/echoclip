@@ -1,4 +1,4 @@
-//! clip-thumbs (12 Nov 2026): a clip that's only in Echo Cloud (not on this PC) showed a black card in the Library and
+//! 12 Nov 2026: a clip that's only in Echo Cloud (not on this PC) showed a black card in the Library and
 //! Home's "Your games" - with game folders following the account (game_sync.rs), a 2nd PC could show whole folders of
 //! them. Now the account keeps each clip's card picture (server /thumbs/*, cloud/src/clip_thumbs.js):
 //! - send: every 5 min (30 s after start, right after sign-in) each clip that is on this PC AND in Echo Cloud and has
@@ -30,7 +30,7 @@ thread_local! {
 }
 /// rel -> when the account last had no picture for it (fetch side, any thread)
 static MISSED: Mutex<Option<HashMap<String, Instant>>> = Mutex::new(None);
-/// keys this run's server said aren't in Echo Cloud (a clip only on the user's own cloud): not sent again this run
+/// keys this run's server said aren't in Echo Cloud (a clip only on your own cloud): not sent again this run
 static NOT_EC: Mutex<Option<HashSet<String>>> = Mutex::new(None);
 /// the old server answered 404 on /thumbs/*: nothing more this run
 static OLD_SERVER: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
@@ -174,7 +174,7 @@ fn send_round(token: &str, account: &str) {
                 dirty = true;
             }
             Err(e) if e.contains("isn't in Echo Cloud") => {
-                // only on the user's own cloud (or deleted meanwhile): not again this run
+                // only on your own cloud (or deleted meanwhile): not again this run
                 NOT_EC.lock().unwrap().get_or_insert_with(HashSet::new).insert(key);
             }
             Err(e) => {

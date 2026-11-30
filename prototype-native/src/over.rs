@@ -1,14 +1,14 @@
-//! r2-layout (round 2, 10 Nov 2026): menus that go over the video, and clicks that close a menu and still go through.
+//! 10 Nov 2026: menus that go over the video, and clicks that close a menu and still go through.
 //! Slint side: ui/over.slint.
 //!
-//! L1 (Windows, video in its own D3D11 child window): Slint can't draw over that window, so a menu that reaches into
+//! Windows (video in its own D3D11 child window): Slint can't draw over that window, so a menu that reaches into
 //! the video (player Copy ▾ / Share / Cloud / MP3, the header's clip-length list, editor Sticker / Export / timeline
 //! menus) was hidden behind it. Window regions can't help with the flip model (mpv's default, it ignores regions).
 //! So while such a menu is open the video window is parked (like for a dialog) and Slint shows a still of the
 //! current picture in its place - the menu draws over that like over any Slint item. Sound keeps playing.
 //! Tooltips don't park the video: TipLayer puts them on the side away from the video (ui/theme.slint).
 //!
-//! L39: Echo closes its editor menus on pointerdown and the click still reaches what's under it. Slint's full-window
+//! Echo closes its editor menus on pointerdown and the click still reaches what's under it. Slint's full-window
 //! catcher swallows that press, so the catcher closes the menu and calls Over.pass; the same press is sent again
 //! here, one event-loop turn later (the catcher is gone by then, so the press lands on what's under it).
 use crate::{AppWindow, Over};
@@ -18,7 +18,7 @@ use std::cell::Cell;
 use std::time::Duration;
 
 pub fn init(app: &AppWindow) {
-    // Over.win-w / win-h: the window's logical size (L10, L34) - polled, like titlebar.rs does for win-hh
+    // Over.win-w / win-h: the window's logical size - polled, like titlebar.rs does for win-hh
     fn win_size(a: &AppWindow) {
         let s = a.window().size().to_logical(a.window().scale_factor());
         let o = a.global::<Over>();

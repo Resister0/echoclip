@@ -1,0 +1,570 @@
+<!DOCTYPE html>
+
+<html data-buttons="arrow" data-ground="sage" data-home="/ja/" data-motion="" data-radius="round" data-type="software" lang="ja">
+<head>
+<meta charset="utf-8"/>
+<meta content="width=device-width, initial-scale=1, viewport-fit=cover" name="viewport"/>
+<title>Echo - Windows &amp; Linux向けの無料ゲームクリップ録画ソフト</title>
+<meta content="ゲームを重くしない、無料のオープンソースのゲームクリップソフト。キーひとつで直前の瞬間を保存できます。Medalより軽く、広告なし、アカウント不要。Windows &amp; Linux対応。" name="description"/>
+<meta content="#7c5cff" name="theme-color"/>
+<!-- made by cloud/i18n/build.py from ../index.html - don't edit this file -->
+<link href="https://echoclip.link/ja/" rel="canonical"/>
+<meta content="https://echoclip.link/ja/" property="og:url"/>
+<meta content="Echo - Windows &amp; Linux向けの無料ゲームクリップ録画ソフト" property="og:title"/>
+<meta content="ゲームを重くしない、無料のオープンソースのゲームクリップソフト。キーひとつで直前の瞬間を保存できます。Medalより軽く、広告なし、アカウント不要。Windows &amp; Linux対応。" property="og:description"/>
+<meta content="Echo" property="og:site_name"/>
+<meta content="website" property="og:type"/>
+<meta content="ja_JP" property="og:locale"/>
+<meta content="https://echoclip.link/og.png?v=6" property="og:image"/>
+<meta content="1200" property="og:image:width"/>
+<meta content="630" property="og:image:height"/>
+<meta content="EchoClip - Windows・Linux向けの驚くほど軽いクリップソフト。バックグラウンドで録画中のRAMは~81 MB、「Discord用にコピー」でクリップを上限内のサイズにでき、広告もアカウントもありません。" property="og:image:alt"/>
+<meta content="summary_large_image" name="twitter:card"/>
+<link href="/favicon.ico?v=2" rel="icon" sizes="48x48"/>
+<link href="/favicon.svg?v=2" rel="icon" type="image/svg+xml"/>
+<link href="/apple-touch-icon.png?v=2" rel="apple-touch-icon"/>
+<link href="/site.webmanifest" rel="manifest"/>
+<script type="application/ld+json">{"@context": "https://schema.org", "@graph": [{"@type": "WebSite", "@id": "https://echoclip.link/#site", "name": "EchoClip", "alternateName": "Echo", "url": "https://echoclip.link/", "publisher": {"@id": "https://echoclip.link/#org"}}, {"@type": "Organization", "@id": "https://echoclip.link/#org", "name": "EchoClip", "url": "https://echoclip.link/", "logo": "https://echoclip.link/icon-512.png", "email": "support@echoclip.link", "sameAs": ["https://github.com/Resister0/echoclip", "https://sourceforge.net/projects/echoclip/", "https://discord.gg/JPVewEfUQs"]}, {"@type": "SoftwareApplication", "@id": "https://echoclip.link/#app", "name": "EchoClip", "alternateName": "Echo", "applicationCategory": "MultimediaApplication", "applicationSubCategory": "Game clip recorder", "operatingSystem": "Windows 10, Windows 11, Linux", "description": "ゲームを重くしない、無料のオープンソースのゲームクリップソフト。キーひとつで直前の瞬間を保存できます。Medalより軽く、広告なし、アカウント不要。Windows & Linux対応。", "url": "https://echoclip.link/", "downloadUrl": "https://echoclip.link/download", "image": "https://echoclip.link/og.png?v=6", "screenshot": "https://echoclip.link/screenshots/library.png", "license": "https://www.gnu.org/licenses/gpl-3.0.html", "isAccessibleForFree": true, "offers": {"@type": "Offer", "price": "0", "priceCurrency": "EUR"}, "publisher": {"@id": "https://echoclip.link/#org"}}, {"@type": "FAQPage", "@id": "https://echoclip.link/#faq", "mainEntity": [{"@type": "Question", "name": "Echoは無料ですか？", "acceptedAnswer": {"@type": "Answer", "text": "はい。アプリは無料で、10 GBのEcho Cloudアカウントも無料です。お金がかかるのは、クラウドの容量を増やしたいときだけです。"}}, {"@type": "Question", "name": "ゲームが重くなりませんか？", "acceptedAnswer": {"@type": "Answer", "text": "Echoはグラフィックボードのビデオエンコーダー（NVIDIA、AMD、Intel。Linuxではgpu-screen-recorder経由）で録画します。エンコーダーはこのために作られた部分なので、フレームレートへの影響はごくわずかです。"}}, {"@type": "Question", "name": "ノートPCだとEchoのCPU使用率が高いのはなぜですか？", "acceptedAnswer": {"@type": "Answer", "text": "専用グラフィックボードのないノートPCやPCでは、画面キャプチャーとビデオエンコーダーがプロセッサー内蔵のグラフィックスを共有するため、Echoの負荷が少し高くなります。専用グラフィックボードを積んだゲーミングPCでは録画中のCPU使用率が約1 %なのに対し、こちらは約3-4 %です。どちらでもゲームのフレームレートは落ちません。内蔵グラフィックスでもっと軽くなるよう改善を進めています。"}}, {"@type": "Question", "name": "Medalやほかのアプリからクリップを持ってこられますか？", "acceptedAnswer": {"@type": "Answer", "text": "はい。Echoで「設定 → クリップとストレージ → ほかのアプリからクリップを取り込む」を開いてください。Medal、SteelSeries Moments、Outplayedのフォルダーは自動で見つかります。NVIDIAやOBSの録画など、それ以外はフォルダーを選んでください。クリップは元の日付とゲームごとのフォルダーのままコピーされ、以前のアプリのファイルは元の場所に残ります。"}}, {"@type": "Question", "name": "Echo Cloudは必要ですか？", "acceptedAnswer": {"@type": "Answer", "text": "いいえ。クリップは常にPCに保存されます。バックアップには、代わりにGoogle Drive、MEGA、pCloud、Filen、自分のWebDAV/SFTP/S3サーバー、NASを接続することもでき、どれにも無料の選択肢があります。自分のクラウドを接続すると、バックアップはそちらに保存され、Echo CloudはDiscord内で再生できる共有リンクにだけ使われます。"}}, {"@type": "Question", "name": "WindowsがEchoについて警告するのはなぜですか？", "acceptedAnswer": {"@type": "Answer", "text": "今はほとんど出ません。Echo 2.0から、インストーラーとEchoClip.exeはCertumのオープンソース向けコード署名証明書で署名されています。ただ、証明書がまだ新しいため、信頼が積み上がるまでは、PCによってはWindows SmartScreenが「PCが保護されました」と表示することがあります。その場合は「詳細情報」→「実行」をクリックしてください。Echoはオープンソースなので、誰でも中身を確認できます。もしウイルス対策ソフトが反応したら、それは誤検知です。Discordで教えてください。"}}, {"@type": "Question", "name": "Echoを動かすには何が必要ですか？", "acceptedAnswer": {"@type": "Answer", "text": "Windows：Windows 10（バージョン1903以降）またはWindows 11の64ビット版と、ビデオエンコーダー付きのグラフィックボード（ここ8年ほどのNVIDIA、AMD、IntelのGPUならほぼすべて）。Linux：現在の64ビット版ディストリビューション。完全に対応させるなら、Ubuntu 22.04より新しいもの。Flatpakは必要なものをすべて同梱しています。AppImageはシステムのgpu-screen-recorderとffmpegを使います。リプレイバッファには少しディスク容量が必要です（標準画質で10分あたり約1.5 GB）。"}}, {"@type": "Question", "name": "困ったときや提案したいときは、どこに連絡すればいいですか？", "acceptedAnswer": {"@type": "Answer", "text": "EchoのDiscordへどうぞ。ヘルプフォーラム、アイデアを出す場所、新バージョンのお知らせチャンネルがあります。Echoの「設定 → アプリ → ログを送信」でリンクが作れるので、それを貼ってもらえれば問題をすばやく見つけられます。"}}, {"@type": "Question", "name": "Echoはオープンソースですか？", "acceptedAnswer": {"@type": "Answer", "text": "はい。EchoはGPL-3.0ライセンスのフリーソフトウェアです。アプリ、Echo Cloudのサーバー、このWebサイトはすべてGitHubで公開しているので、中身を確認したり、自分でビルドしたり、改善を提案したりできます。"}}, {"@type": "Question", "name": "Echoはなぜこんなに軽いのですか？", "acceptedAnswer": {"@type": "Answer", "text": "ほとんどのクリップアプリはElectronで作られていて、Chromiumブラウザーを丸ごと同梱しています。Echo 2.0はネイティブのRustアプリです。Windowsでは自前でインターフェースを描画し、クリップはmpvで再生するので、ブラウザーエンジンは一切使いません。（Linuxでは今のところ、システムにすでにあるWebビューを借りています。）"}}, {"@type": "Question", "name": "どのLinuxディストリビューションで動きますか？", "acceptedAnswer": {"@type": "Answer", "text": "現在の64ビット版ならほとんどで動きます。いちばんよくテストしているのはKDE PlasmaのFedora / Nobaraです。入手方法は2つあります。Flatpakはgpu-screen-recorderとffmpegを同梱しているので、Steam DeckやBazziteなど、追加のプログラムを簡単に入れられないシステム向けです。アップデートはDiscover、GNOME Software、Bazaarから行います。AppImageはほぼどこでも動く1つのファイルで、自動でアップデートしますが、gpu-screen-recorderとffmpegをディストリビューションから入れておく必要があります。どちらもダウンロードページにあります。"}}]}]}</script>
+<!-- /seo -->
+<!-- i18n:head -->
+<link rel="alternate" hreflang="en" href="https://echoclip.link/">
+<link rel="alternate" hreflang="pt-BR" href="https://echoclip.link/pt/">
+<link rel="alternate" hreflang="de" href="https://echoclip.link/de/">
+<link rel="alternate" hreflang="es" href="https://echoclip.link/es/">
+<link rel="alternate" hreflang="fr" href="https://echoclip.link/fr/">
+<link rel="alternate" hreflang="tr" href="https://echoclip.link/tr/">
+<link rel="alternate" hreflang="ja" href="https://echoclip.link/ja/">
+<link rel="alternate" hreflang="da" href="https://echoclip.link/da/">
+<link rel="alternate" hreflang="fo" href="https://echoclip.link/fo/">
+<link rel="alternate" hreflang="pl" href="https://echoclip.link/pl/">
+<link rel="alternate" hreflang="it" href="https://echoclip.link/it/">
+<link rel="alternate" hreflang="nl" href="https://echoclip.link/nl/">
+<link rel="alternate" hreflang="sv" href="https://echoclip.link/sv/">
+<link rel="alternate" hreflang="nb" href="https://echoclip.link/no/">
+<link rel="alternate" hreflang="ru" href="https://echoclip.link/ru/">
+<link rel="alternate" hreflang="uk" href="https://echoclip.link/uk/">
+<link rel="alternate" hreflang="lt" href="https://echoclip.link/lt/">
+<link rel="alternate" hreflang="lv" href="https://echoclip.link/lv/">
+<link rel="alternate" hreflang="vi" href="https://echoclip.link/vi/">
+<link rel="alternate" hreflang="x-default" href="https://echoclip.link/">
+<!-- /i18n:head -->
+<meta content="software" name="site-kind"/>
+<meta content="software" name="page-type"/>
+<link href="/fonts/fonts.css" rel="stylesheet"/>
+<link href="/assets/system.css" rel="stylesheet"/>
+<link href="/assets/ui/cards.css" rel="stylesheet"/>
+<link href="/assets/motion/motion.css" rel="stylesheet"/>
+<link href="/assets/backgrounds/backgrounds.css" rel="stylesheet"/>
+<link href="/assets/layout/layout.css" rel="stylesheet"/>
+<link href="/assets/icons/icon.css" rel="stylesheet"/>
+<link href="/assets/ui/base.css" rel="stylesheet"/>
+<link href="/assets/moments/pinned-chapters/moment.css" rel="stylesheet"/>
+<link href="/assets/moments/liquid-type/moment.css" rel="stylesheet"/>
+<link href="/assets/diagrams/diagram.css" rel="stylesheet"/>
+<link href="/echo.css" rel="stylesheet"/>
+<script>try{var t=localStorage.getItem("echo-theme");if(t)document.documentElement.dataset.theme=t}catch(e){}</script>
+<script src="/echo-head.js"></script>
+<script src="/assets/backgrounds/backgrounds.js"></script>
+<link href="/assets/moments/moments.js" rel="modulepreload"/>
+<link href="/assets/moments/lib.js" rel="modulepreload"/>
+<link href="/assets/moments/pinned-chapters/moment.js" rel="modulepreload"/>
+<link href="/assets/moments/liquid-type/moment.js" rel="modulepreload"/>
+</head>
+<body>
+<!-- type: software (site-kind software)
+     deal: hero product (the real library screenshot on the stage), nav nav-cards, close close-type,
+     footer footer-dark, rhythm space, buttons arrow, mark: Echo's own logo, ground sage, palette black-crimson
+     with Echo's violet as the accent (11 Nov 2026: violet, not the dealt crimson), type instrument, radius round
+     effect: the hero's own particles (site.js, canvas#sky)
+     moments: pinned-chapters (#moments), liquid-type (#light) -->
+<header class="nav">
+<div class="wrap nav__bar">
+<a class="skip-link" href="#top">本文へスキップ</a>
+<a class="nav__logo" href="/ja/"><span class="ec-logo"><svg aria-hidden="true" viewbox="0 0 64 64"><g opacity=".72"><path d="M11.8 40 A21.75 21.75 0 1 1 35.6 53.5 A1.75 1.75 0 0 1 35 50 A18.25 18.25 0 1 0 15 38.7 A1.75 1.75 0 0 1 11.8 40Z" fill="#fff" stroke-width="0"></path><path d="M18 16.7 L9.4 21.2 L17.7 26.4Z" fill="#fff" stroke="#fff" stroke-linejoin="round" stroke-width="2"></path></g><path d="M27.6 21.4 L43.2 31.9 L27.6 42.4Z" fill="#fff" stroke="#fff" stroke-linejoin="round" stroke-width="2"></path></svg></span>Echo</a>
+<nav aria-label="メイン" class="nav__links">
+<div class="nav__item">
+<a class="nav__link" href="/ja/#features">機能 <svg aria-hidden="true" class="chev" viewbox="0 0 12 12"><path d="M3 4.5l3 3 3-3" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5"></path></svg></a>
+<div class="nav__menu">
+<div class="wrap grid">
+<a class="menu-card span-4" href="/ja/#library">
+<div class="panel"><img alt="クリップとして保存されたOverwatch 2の勝利画面" class="frame__img" height="228" loading="lazy" sizes="(max-width: 1023px) 46vw, 30vw" src="/img/clip-ow1.webp" srcset="/img/clip-ow1-128.webp 128w, /img/clip-ow1-300.webp 300w, /img/clip-ow1.webp 405w, /img/clip-ow1-810.webp 810w, /img/clip-ow1-1216.webp 1216w" width="405"/></div>
+<span class="t-card">クリップライブラリ</span>
+<span class="t-small muted">すべてのクリップをゲームごとに整理、すぐに共有</span>
+</a>
+<a class="menu-card span-4" href="/ja/#moments">
+<div class="panel"><img alt="燃える砂漠を映したStar Wars Battlefront IIのクリップ" class="frame__img" height="228" loading="lazy" sizes="(max-width: 1023px) 46vw, 30vw" src="/img/clip-sw2.webp" srcset="/img/clip-sw2-128.webp 128w, /img/clip-sw2-300.webp 300w, /img/clip-sw2.webp 405w, /img/clip-sw2-810.webp 810w, /img/clip-sw2-1216.webp 1216w" width="405"/></div>
+<span class="t-card">決定的瞬間を逃さない</span>
+<span class="t-small muted">保存して、マークして、全トラックを残す</span>
+</a>
+<a class="menu-card span-4" href="/ja/#switch">
+<div aria-label="Medalから取り込んだクリップは、今日ではなく録画された日の2025年3月に並びます" class="panel ec-imp" role="img"><div class="ec-imp__row"><p>今週</p><img alt="" height="72" loading="lazy" sizes="(max-width: 1023px) 15vw, 10vw" src="/img/clip-mc2-128.webp" srcset="/img/clip-mc2-128.webp 128w, /img/clip-mc2-300.webp 300w, /img/clip-mc2.webp 405w, /img/clip-mc2-810.webp 810w, /img/clip-mc2-1216.webp 1216w" width="128"/><img alt="" height="72" loading="lazy" sizes="(max-width: 1023px) 15vw, 10vw" src="/img/clip-cs1-128.webp" srcset="/img/clip-cs1-128.webp 128w, /img/clip-cs1-300.webp 300w, /img/clip-cs1.webp 405w, /img/clip-cs1-810.webp 810w, /img/clip-cs1-1216.webp 1216w" width="128"/><img alt="" height="72" loading="lazy" sizes="(max-width: 1023px) 15vw, 10vw" src="/img/clip-ow1-128.webp" srcset="/img/clip-ow1-128.webp 128w, /img/clip-ow1-300.webp 300w, /img/clip-ow1.webp 405w, /img/clip-ow1-810.webp 810w, /img/clip-ow1-1216.webp 1216w" width="128"/></div><div class="ec-imp__row ec-imp__in"><p>2025年3月</p><img alt="" height="72" loading="lazy" sizes="(max-width: 1023px) 15vw, 10vw" src="/img/clip-gi1-128.webp" srcset="/img/clip-gi1-128.webp 128w, /img/clip-gi1-300.webp 300w, /img/clip-gi1.webp 405w, /img/clip-gi1-810.webp 810w, /img/clip-gi1-1216.webp 1216w" width="128"/><img alt="" height="72" loading="lazy" sizes="(max-width: 1023px) 15vw, 10vw" src="/img/clip-sw1-128.webp" srcset="/img/clip-sw1-128.webp 128w, /img/clip-sw1-300.webp 300w, /img/clip-sw1.webp 405w, /img/clip-sw1-810.webp 810w, /img/clip-sw1-1216.webp 1216w" width="128"/><img alt="" height="72" loading="lazy" sizes="(max-width: 1023px) 15vw, 10vw" src="/img/clip-eve-128.webp" srcset="/img/clip-eve-128.webp 128w, /img/clip-eve-300.webp 300w, /img/clip-eve.webp 405w, /img/clip-eve-810.webp 810w, /img/clip-eve-1216.webp 1216w" width="128"/></div></div>
+<span class="t-card">昔のクリップも一緒に</span>
+<span class="t-small muted">録画された日付の場所に並びます</span>
+</a>
+</div>
+</div>
+</div>
+<div class="nav__item"><a class="nav__link" href="/ja/#storage">ストレージ</a></div>
+<div class="nav__item"><a class="nav__link" href="/ja/pricing">Echo Cloud</a></div>
+<div class="nav__item"><a class="nav__link" href="/changelog">新機能</a></div>
+<div class="nav__item"><a class="nav__link" href="https://discord.gg/JPVewEfUQs">Discord</a></div>
+</nav>
+<div class="nav__actions">
+<!-- i18n:pick -->
+<div class="langpick" translate="no"><button class="langbtn" type="button" aria-expanded="false" aria-haspopup="true" aria-label="Language: 日本語" title="日本語"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.5 2.7 3.8 5.7 3.8 9s-1.3 6.3-3.8 9c-2.5-2.7-3.8-5.7-3.8-9S9.5 5.7 12 3z"/></svg><span>JA</span></button><div class="langpop" hidden><a href="/" hreflang="en" lang="en">English</a><a href="/pt/" hreflang="pt" lang="pt">Português (Brasil)</a><a href="/de/" hreflang="de" lang="de">Deutsch</a><a href="/es/" hreflang="es" lang="es">Español</a><a href="/fr/" hreflang="fr" lang="fr">Français</a><a href="/tr/" hreflang="tr" lang="tr">Türkçe</a><a href="/ja/" hreflang="ja" lang="ja" aria-current="true">日本語</a><a href="/da/" hreflang="da" lang="da">Dansk</a><a href="/fo/" hreflang="fo" lang="fo">Føroyskt</a><a href="/pl/" hreflang="pl" lang="pl">Polski</a><a href="/it/" hreflang="it" lang="it">Italiano</a><a href="/nl/" hreflang="nl" lang="nl">Nederlands</a><a href="/sv/" hreflang="sv" lang="sv">Svenska</a><a href="/no/" hreflang="no" lang="no">Norsk</a><a href="/ru/" hreflang="ru" lang="ru">Русский</a><a href="/uk/" hreflang="uk" lang="uk">Українська</a><a href="/lt/" hreflang="lt" lang="lt">Lietuvių</a><a href="/lv/" hreflang="lv" lang="lv">Latviešu</a><a href="/vi/" hreflang="vi" lang="vi">Tiếng Việt</a></div></div>
+<!-- /i18n:pick -->
+<button aria-expanded="false" aria-label="テーマ" class="themebtn" id="themebtn" title="テーマ" type="button"><svg viewbox="0 0 24 24"><path d="M12 3a9 9 0 1 0 0 18c1.1 0 1.6-.8 1.6-1.6 0-.5-.2-.8-.4-1.1-.3-.3-.4-.7-.4-1.1 0-.9.7-1.6 1.6-1.6H16a5 5 0 0 0 5-5C21 6.6 17 3 12 3z"></path><circle cx="7.5" cy="11" r="1"></circle><circle cx="10" cy="7" r="1"></circle><circle cx="14.5" cy="7" r="1"></circle><circle cx="17" cy="11" r="1"></circle></svg></button>
+<div class="themes" hidden="" id="themes"><p>テーマ</p></div>
+<a class="btn btn--primary" href="/ja/download">Echoをダウンロード</a>
+</div>
+<button aria-expanded="false" aria-label="メニュー" class="nav__toggle" type="button">
+<svg aria-hidden="true" height="18" viewbox="0 0 18 18" width="18"><path d="M2 5h14M2 13h14" stroke="currentColor" stroke-linecap="round" stroke-width="1.6"></path></svg>
+</button>
+</div>
+</header>
+<main id="top">
+<section aria-labelledby="hero-h" class="hero hero--product" data-enter="" id="download">
+<canvas aria-hidden="true" id="sky"></canvas>
+<div class="wrap"><div class="hero-text hero__in">
+<div class="hero__head">
+<div>
+<h1 id="hero-h">Windows・Linux向けゲームクリップ録画ソフト</h1>
+<p class="hero__lead">Echoはゲームの直前の数分をいつでも保存できる状態にしていて、バックグラウンドで録画中のメモリは~81 MBです。キーをひとつ押せば、それがクリップになり、トリムしてDiscordで共有できます。</p>
+</div>
+<div class="btn-row dl">
+<a class="btn btn--primary primary" data-os="windows" href="/download/windows">Windows版をダウンロード</a>
+<a class="btn btn--secondary" data-os="linux" href="/download/linux">Linux版をダウンロード</a>
+<p class="hero__note">無料、広告なし、アカウント不要。Windows 10/11、LinuxはAppImageまたはFlatpak。<a href="/download/windows-portable">インストール不要のzip</a>や<a href="/download/linux-tar">シンプルなLinux版</a>もあります。</p>
+</div>
+</div>
+<div class="hero__stage">
+<picture><source height="600" media="(max-width: 639px)" srcset="/img/library-phone.webp?v=3" width="800"/><img alt="実際のEchoアプリ：ゲームフォルダー、フィルター、録画ステータスのあるクリップライブラリ" data-source="client" data-subject="Echo's clip library" fetchpriority="high" height="1043" src="/screenshots/library.webp?v=4" style="--ly-pos: 0% 0%" width="1920"/></picture>
+</div>
+</div></div>
+</section>
+<section aria-labelledby="library-h" class="section" id="library">
+<div class="wrap">
+<div class="grid grid--top">
+<h2 class="span-5" id="library-h">Echoのクリップライブラリを試してみよう</h2>
+<p class="span-6 start-7 ec-soft">クリップにカーソルを合わせると、Echoと同じようにボタンが出ます。「コピー」はDiscordに収まるサイズを選び、クラウドボタンで共有リンクを作れます。設定も開けます。<a class="ec-link-ink" href="/screenshots/library.webp?v=4">スクリーンショットを原寸で開く</a>。</p>
+</div>
+<div aria-label="Echoアプリのプレビュー：ボタンを試してみてください" class="ui app fill" data-view="library" role="img">
+<div class="atop"><p class="atitle"><span class="ec-logo"><svg aria-hidden="true" viewbox="0 0 64 64"><g opacity=".72"><path d="M11.8 40 A21.75 21.75 0 1 1 35.6 53.5 A1.75 1.75 0 0 1 35 50 A18.25 18.25 0 1 0 15 38.7 A1.75 1.75 0 0 1 11.8 40Z" fill="#fff" stroke-width="0"></path><path d="M18 16.7 L9.4 21.2 L17.7 26.4Z" fill="#fff" stroke="#fff" stroke-linejoin="round" stroke-width="2"></path></g><path d="M27.6 21.4 L43.2 31.9 L27.6 42.4Z" fill="#fff" stroke="#fff" stroke-linejoin="round" stroke-width="2"></path></svg></span><span class="avl">ライブラリ</span><span class="avs">設定</span></p><span class="apill"><i></i>録画中 · 直前3分</span><span class="apill"><kbd>Alt</kbd><kbd>F10</kbd>クリップ 30s<svg viewbox="0 0 24 24"><path d="M6 9l6 6 6-6"></path></svg></span><span class="apill"><kbd>Alt</kbd><kbd>F11</kbd>クリップ 3m<svg viewbox="0 0 24 24"><path d="M6 9l6 6 6-6"></path></svg></span><span class="agrow"></span><span class="aplain" title="マイク"><svg viewbox="0 0 24 24"><path d="M12 3a3 3 0 0 0-3 3v5a3 3 0 0 0 6 0V6a3 3 0 0 0-3-3z M5 11a7 7 0 0 0 14 0 M12 18v3"></path></svg></span><span class="abtn"><i class="rec"></i>録画</span><span class="abtn pri"><svg viewbox="0 0 24 24"><path class="sf" d="M10.4 9.4v5.2l4.3-2.6z"></path><path d="M4 12a8 8 0 1 0 2.4-5.7 M6.4 2.8v3.5h3.5"></path></svg>クリップを保存</span><span aria-hidden="true" class="awin"><i><svg viewbox="0 0 24 24"><path d="M7 12h10"></path></svg></i><i><svg viewbox="0 0 24 24"><rect height="10" rx="1.5" width="10" x="7" y="7"></rect></svg></i><i><svg viewbox="0 0 24 24"><path d="M7 7l10 10M17 7L7 17"></path></svg></i></span></div>
+<div class="arail">
+<div class="atabs"><span class="atab" data-k="home">ホーム</span><span class="atab" data-v="library">ライブラリ</span><span class="atab" data-v="settings">設定</span></div>
+<div class="vlib">
+<p class="alab">クリップ</p>
+<span class="aflt on"><span class="ati"><svg viewbox="0 0 24 24"><path class="nf" d="M5.5 4h3.5a1.5 1.5 0 0 1 1.5 1.5V9A1.5 1.5 0 0 1 9 10.5H5.5A1.5 1.5 0 0 1 4 9V5.5A1.5 1.5 0 0 1 5.5 4z"></path><path d="M5.5 4h3.5a1.5 1.5 0 0 1 1.5 1.5V9A1.5 1.5 0 0 1 9 10.5H5.5A1.5 1.5 0 0 1 4 9V5.5A1.5 1.5 0 0 1 5.5 4z M15 4h3.5A1.5 1.5 0 0 1 20 5.5V9a1.5 1.5 0 0 1-1.5 1.5H15A1.5 1.5 0 0 1 13.5 9V5.5A1.5 1.5 0 0 1 15 4z M5.5 13.5H9a1.5 1.5 0 0 1 1.5 1.5v3.5A1.5 1.5 0 0 1 9 20H5.5A1.5 1.5 0 0 1 4 18.5V15a1.5 1.5 0 0 1 1.5-1.5z M15 13.5h3.5A1.5 1.5 0 0 1 20 15v3.5a1.5 1.5 0 0 1-1.5 1.5H15a1.5 1.5 0 0 1-1.5-1.5V15a1.5 1.5 0 0 1 1.5-1.5z"></path></svg></span>すべてのクリップ<em>10</em></span>
+<span class="aflt"><span class="ati"><svg viewbox="0 0 24 24"><path class="nf" d="M12 12V3.5A8.5 8.5 0 0 0 3.5 12z"></path><path d="M12 20.5a8.5 8.5 0 1 0 0-17 8.5 8.5 0 0 0 0 17z M12 7.5V12l3.2 2"></path></svg></span>今日<em>3</em></span>
+<span class="aflt"><span class="ati"><svg viewbox="0 0 24 24"><path class="nf" d="M6 5h12a2 2 0 0 1 2 2v3H4V7a2 2 0 0 1 2-2z"></path><path d="M6 5h12a2 2 0 0 1 2 2v11a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2z M4 10h16 M8.5 3v4 M15.5 3v4 M8 14h.1 M12 14h.1 M16 14h.1"></path></svg></span>今週<em>10</em></span>
+<span class="aflt"><span class="ati"><svg viewbox="0 0 24 24"><path class="nf" d="M12 3.1L14.53 9.42L21.32 9.87L16.09 14.23L17.76 20.83L12 17.2L6.24 20.83L7.91 14.23L2.68 9.87L9.47 9.42Z"></path><path d="M12 3.1L14.53 9.42L21.32 9.87L16.09 14.23L17.76 20.83L12 17.2L6.24 20.83L7.91 14.23L2.68 9.87L9.47 9.42Z"></path></svg></span>お気に入り<em>2</em></span>
+<span class="aflt"><span class="ati"><svg viewbox="0 0 24 24"><path class="nf" d="M6.5 8.6a2.1 2.1 0 1 0 0-4.2 2.1 2.1 0 0 0 0 4.2z M6.5 19.6a2.1 2.1 0 1 0 0-4.2 2.1 2.1 0 0 0 0 4.2z"></path><path d="M6.5 8.6a2.1 2.1 0 1 0 0-4.2 2.1 2.1 0 0 0 0 4.2z M6.5 19.6a2.1 2.1 0 1 0 0-4.2 2.1 2.1 0 0 0 0 4.2z M8.2 7.6L20 16.8 M8.2 16.4L20 7.2"></path></svg></span>編集済み<em>1</em></span>
+<span class="aflt"><span class="ati"><svg viewbox="0 0 24 24"><path class="nf" d="M7 19a5 5 0 0 1-.7-9.95A6 6 0 0 1 17.8 9 4.5 4.5 0 0 1 17.5 19z"></path><path d="M7 19a5 5 0 0 1-.7-9.95A6 6 0 0 1 17.8 9 4.5 4.5 0 0 1 17.5 19z"></path></svg></span>クラウド<em>2</em></span>
+<span class="aflt"><span class="ati"><svg viewbox="0 0 24 24"><path class="nf" d="M12 16.5a3.2 3.2 0 1 0 0-6.4 3.2 3.2 0 0 0 0 6.4z"></path><path d="M4.5 7.5h2.8l1.8-2.5h5.8l1.8 2.5h2.8a1.5 1.5 0 0 1 1.5 1.5v9a1.5 1.5 0 0 1-1.5 1.5h-15A1.5 1.5 0 0 1 3 18V9a1.5 1.5 0 0 1 1.5-1.5z M12 16.5a3.2 3.2 0 1 0 0-6.4 3.2 3.2 0 0 0 0 6.4z"></path></svg></span>スクリーンショット<em>4</em></span>
+<p class="alab">フォルダー <span>+</span></p>
+<span class="aflt"><u>O</u>Overwatch 2<em>3</em></span>
+<span class="aflt"><u>C</u>Counter-Strike 2<em>2</em></span>
+<span class="aflt"><u>M</u>Minecraft<em>2</em></span>
+</div>
+<div class="vset">
+<span class="asearch asearch--set"><svg viewbox="0 0 24 24"><path d="M11 4a7 7 0 1 0 0 14a7 7 0 1 0 0-14z M20 20l-4-4"></path></svg>設定を検索<kbd>Ctrl</kbd><kbd>F</kbd></span>
+<p class="alab">録画</p>
+<span class="aset on" data-k="setpage"><span class="ati"><svg viewbox="0 0 24 24"><path class="nf" d="M4.5 6h15A2.5 2.5 0 0 1 22 8.5v6H2v-6A2.5 2.5 0 0 1 4.5 6z"></path><path d="M4.5 6h15A2.5 2.5 0 0 1 22 8.5v7a2.5 2.5 0 0 1-2.5 2.5h-15A2.5 2.5 0 0 1 2 15.5v-7A2.5 2.5 0 0 1 4.5 6z M2 14.5h20 M9 10.5h6"></path></svg></span>キャプチャのホットキー</span>
+<span class="aset" data-k="setpage"><span class="ati"><svg viewbox="0 0 24 24"><path class="nf" d="M12 15.1a1.6 1.6 0 1 0 0-3.2 1.6 1.6 0 0 0 0 3.2z M6 19.5A8.5 8.5 0 1 1 18 19.5z"></path><path d="M6 19.5A8.5 8.5 0 1 1 18 19.5 M12 13.5l3.5-3.5 M12 7.9V6.7 M7.15 10.7l-1.04-.6 M16.85 10.7l1.04-.6"></path></svg></span>画質</span>
+<span class="aset" data-k="setpage"><span class="ati"><svg viewbox="0 0 24 24"><path class="nf" d="M3.5 9.5h3l4.5-4v13l-4.5-4h-3z"></path><path d="M3.5 9.5h3l4.5-4v13l-4.5-4h-3z M15 9.2a4 4 0 0 1 0 5.6 M17.8 6.5a7.8 7.8 0 0 1 0 11"></path></svg></span>音声</span>
+<span class="aset" data-k="setpage"><span class="ati"><svg viewbox="0 0 24 24"><path class="nf" d="M7.5 7h9a5.5 5.5 0 0 1 5.2 7.3l-.9 2.6a2.2 2.2 0 0 1-3.7.7L15 15.5H9l-2.1 2.1a2.2 2.2 0 0 1-3.7-.7l-.9-2.6A5.5 5.5 0 0 1 7.5 7z"></path><path d="M7.5 7h9a5.5 5.5 0 0 1 5.2 7.3l-.9 2.6a2.2 2.2 0 0 1-3.7.7L15 15.5H9l-2.1 2.1a2.2 2.2 0 0 1-3.7-.7l-.9-2.6A5.5 5.5 0 0 1 7.5 7z M8 9.8v3.4 M6.3 11.5h3.4 M15.5 11h.1 M17.5 12.5h.1"></path></svg></span>ゲーム</span>
+<p class="alab">ストレージ</p>
+<span class="aset" data-k="setpage"><span class="ati"><svg viewbox="0 0 24 24"><path class="nf" d="M10.5 13.5v4l3.5-2z"></path><path d="M6 4h12 M4 7.5h16 M4 11h16v9H4z M10.5 13.5v4l3.5-2z"></path></svg></span>クリップとストレージ</span>
+<span class="aset" data-k="setpage"><span class="ati"><svg viewbox="0 0 24 24"><path class="nf" d="M7 19a5 5 0 0 1-.7-9.95A6 6 0 0 1 17.8 9 4.5 4.5 0 0 1 17.5 19z"></path><path d="M7 19a5 5 0 0 1-.7-9.95A6 6 0 0 1 17.8 9 4.5 4.5 0 0 1 17.5 19z M12 16v-5 M9.8 13l2.2-2.2 2.2 2.2"></path></svg></span>クラウド</span>
+<p class="alab">アプリ</p>
+<span class="aset" data-k="setpage"><span class="ati"><svg viewbox="0 0 24 24"><path class="nf" d="M9 12a2 2 0 1 0 0-4 2 2 0 0 0 0 4z M5.8 16c.6-1.6 1.8-2.3 3.2-2.3s2.6.7 3.2 2.3z"></path><path d="M4 5h16a1.5 1.5 0 0 1 1.5 1.5v11A1.5 1.5 0 0 1 20 19H4a1.5 1.5 0 0 1-1.5-1.5v-11A1.5 1.5 0 0 1 4 5z M9 12a2 2 0 1 0 0-4 2 2 0 0 0 0 4z M5.8 16c.6-1.6 1.8-2.3 3.2-2.3s2.6.7 3.2 2.3 M15 9.5h3.5 M15 13h2.5"></path></svg></span>Echoプロフィール</span>
+<span class="aset" data-k="setpage"><span class="ati"><svg viewbox="0 0 24 24"><path class="nf" d="M12 3a9 9 0 0 1 0 18z"></path><path d="M12 3a9 9 0 1 1 0 18 9 9 0 0 1 0-18z M12 3v18"></path></svg></span>外観</span>
+<span class="aset" data-k="setpage"><span class="ati"><svg viewbox="0 0 24 24"><path class="nf" d="M14.5 10.2a2.2 2.2 0 1 0 0-4.4 2.2 2.2 0 0 0 0 4.4z M9.5 18.2a2.2 2.2 0 1 0 0-4.4 2.2 2.2 0 0 0 0 4.4z"></path><path d="M3.5 8h8.5 M17 8h3.5 M3.5 16h3.5 M12 16h8.5 M14.5 10.2a2.2 2.2 0 1 0 0-4.4 2.2 2.2 0 0 0 0 4.4z M9.5 18.2a2.2 2.2 0 1 0 0-4.4 2.2 2.2 0 0 0 0 4.4z"></path></svg></span>アプリ設定</span>
+<span class="adisc" data-k="setpage"><svg viewbox="0 0 24 24"><path d="M 20.317 4.3698 a 19.7913 19.7913 0 0 0 -4.8851 -1.5152 .0741 .0741 0 0 0 -.0785 .0371 c -.211 .3753 -.4447 .8648 -.6083 1.2495 -1.8447 -.2762 -3.68 -.2762 -5.4868 0 -.1636 -.3933 -.4058 -.8742 -.6177 -1.2495 a .077 .077 0 0 0 -.0785 -.037 19.7363 19.7363 0 0 0 -4.8852 1.515 .0699 .0699 0 0 0 -.0321 .0277 C .5334 9.0458 -.319 13.5799 .0992 18.0578 a .0824 .0824 0 0 0 .0312 .0561 c 2.0528 1.5076 4.0413 2.4228 5.9929 3.0294 a .0777 .0777 0 0 0 .0842 -.0276 c .4616 -.6304 .8731 -1.2952 1.226 -1.9942 a .076 .076 0 0 0 -.0416 -.1057 c -.6528 -.2476 -1.2743 -.5495 -1.8722 -.8923 a .077 .077 0 0 1 -.0076 -.1277 c .1258 -.0943 .2517 -.1923 .3718 -.2914 a .0743 .0743 0 0 1 .0776 -.0105 c 3.9278 1.7933 8.18 1.7933 12.0614 0 a .0739 .0739 0 0 1 .0785 .0095 c .1202 .099 .246 .1981 .3728 .2924 a .077 .077 0 0 1 -.0066 .1276 12.2986 12.2986 0 0 1 -1.873 .8914 .0766 .0766 0 0 0 -.0407 .1067 c .3604 .698 .7719 1.3628 1.225 1.9932 a .076 .076 0 0 0 .0842 .0286 c 1.961 -.6067 3.9495 -1.5219 6.0023 -3.0294 a .077 .077 0 0 0 .0313 -.0552 c .5004 -5.177 -.8382 -9.6739 -3.5485 -13.6604 a .061 .061 0 0 0 -.0312 -.0286 z M 8.02 15.3312 c -1.1825 0 -2.1569 -1.0857 -2.1569 -2.419 0 -1.3332 .9555 -2.4189 2.157 -2.4189 1.2108 0 2.1757 1.0952 2.1568 2.419 0 1.3332 -.9555 2.4189 -2.1569 2.4189 z m 7.9748 0 c -1.1825 0 -2.1569 -1.0857 -2.1569 -2.419 0 -1.3332 .9554 -2.4189 2.1569 -2.4189 1.2108 0 2.1757 1.0952 2.1568 2.419 0 1.3332 -.946 2.4189 -2.1568 2.4189 Z"></path></svg>Discordに参加<svg viewbox="0 0 24 24"><path d="M7 17L17 7M8 7h9v9"></path></svg></span>
+</div>
+<div class="astat"><b>クリップの準備完了<em>3:00</em></b><small>直前3分 · GPU</small><span class="apc"><small>このPC</small><span class="abar"><i></i></span><small>999.2 MB</small></span><span class="aprof"><small>Echoプロフィール</small><b>はじめる →</b></span></div>
+</div>
+<div class="amain">
+<div class="vlib">
+<div class="atool"><span class="aname">すべてのクリップ<svg viewbox="0 0 24 24"><path d="M6 9l6 6 6-6"></path></svg></span><span>10件のクリップ · 999.2 MB</span><span class="agrow"></span><span class="asearch"><svg viewbox="0 0 24 24"><path d="M11 4a7 7 0 1 0 0 14a7 7 0 1 0 0-14z M20 20l-4-4"></path></svg>クリップを検索…<kbd>Ctrl</kbd><kbd>F</kbd></span><span class="aplain2 ahide">並べ替え: <b>新しい順</b><svg viewbox="0 0 24 24"><path d="M6 9l6 6 6-6"></path></svg></span><span class="aseg ahide"><i class="on"><svg viewbox="0 0 24 24"><path d="M4.5 3h4a1.5 1.5 0 0 1 1.5 1.5v4a1.5 1.5 0 0 1-1.5 1.5h-4A1.5 1.5 0 0 1 3 8.5v-4A1.5 1.5 0 0 1 4.5 3z M15.5 3h4a1.5 1.5 0 0 1 1.5 1.5v4a1.5 1.5 0 0 1-1.5 1.5h-4A1.5 1.5 0 0 1 14 8.5v-4A1.5 1.5 0 0 1 15.5 3z M4.5 14h4a1.5 1.5 0 0 1 1.5 1.5v4a1.5 1.5 0 0 1-1.5 1.5h-4A1.5 1.5 0 0 1 3 19.5v-4A1.5 1.5 0 0 1 4.5 14z M15.5 14h4a1.5 1.5 0 0 1 1.5 1.5v4a1.5 1.5 0 0 1-1.5 1.5h-4a1.5 1.5 0 0 1-1.5-1.5v-4a1.5 1.5 0 0 1 1.5-1.5z"></path></svg></i><i><svg viewbox="0 0 24 24"><path d="M8 6h13 M8 12h13 M8 18h13 M3.5 6h.5 M3.5 12h.5 M3.5 18h.5"></path></svg></i></span><span class="aplain2 ahide"><svg viewbox="0 0 24 24"><path d="M5 5h14a2 2 0 0 1 2 2v2a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2z M5 13h14a2 2 0 0 1 2 2v2a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-2a2 2 0 0 1 2-2z M7 8h.1 M7 16h.1"></path></svg>ストレージ</span><span class="aplain2 ahide"><svg viewbox="0 0 24 24"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"></path></svg></span></div>
+<p class="agroup">今日 <em>3</em></p>
+<div class="agrid">
+<div class="mclip"><div class="mthumb"><img alt="" height="228" loading="lazy" sizes="(max-width: 639px) 44vw, 30vw" src="/img/clip-mc1.webp" srcset="/img/clip-mc1-128.webp 128w, /img/clip-mc1-300.webp 300w, /img/clip-mc1.webp 405w, /img/clip-mc1-810.webp 810w, /img/clip-mc1-1216.webp 1216w" width="405"/><span class="mmarks"><em class="mk mk--new">新規</em></span><b>0:42</b></div><div class="mmeta"><div><strong>Minecraft 2026-11-30 00-34-00</strong><small>1時間前 · 110.9 MB</small></div><span class="mact"><i class="medit" data-k="edit" title="編集"><svg viewbox="0 0 24 24"><path d="M4 20h4L19 9l-4-4L4 16z M14 6l4 4"></path></svg></i><span class="mcopy"><i><svg viewbox="0 0 24 24"><path d="M11 9h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2h-8a2 2 0 0 1-2-2v-8a2 2 0 0 1 2-2z M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path></svg></i><i class="mch"><svg viewbox="0 0 24 24"><path d="M6 9l6 6 6-6"></path></svg></i></span><i class="mstar on"><svg viewbox="0 0 24 24"><path d="M12 3.5l2.6 5.3 5.9.9-4.3 4.1 1 5.8L12 16.9l-5.2 2.7 1-5.8-4.3-4.1 5.9-.9z"></path></svg></i></span></div></div><div class="mclip"><div class="mthumb"><img alt="" height="228" loading="lazy" sizes="(max-width: 639px) 44vw, 30vw" src="/img/clip-cs1.webp" srcset="/img/clip-cs1-128.webp 128w, /img/clip-cs1-300.webp 300w, /img/clip-cs1.webp 405w, /img/clip-cs1-810.webp 810w, /img/clip-cs1-1216.webp 1216w" width="405"/><span class="mmarks"><em class="mk mk--new">新規</em></span><b>0:28</b></div><div class="mmeta"><div><strong>Counter-Strike 2 2026-11-29 22-22-00</strong><small>3時間前 · 73.8 MB</small></div><span class="mact"><i class="medit" data-k="edit" title="編集"><svg viewbox="0 0 24 24"><path d="M4 20h4L19 9l-4-4L4 16z M14 6l4 4"></path></svg></i><span class="mcopy"><i><svg viewbox="0 0 24 24"><path d="M11 9h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2h-8a2 2 0 0 1-2-2v-8a2 2 0 0 1 2-2z M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path></svg></i><i class="mch"><svg viewbox="0 0 24 24"><path d="M6 9l6 6 6-6"></path></svg></i></span><i class="mstar"><svg viewbox="0 0 24 24"><path d="M12 3.5l2.6 5.3 5.9.9-4.3 4.1 1 5.8L12 16.9l-5.2 2.7 1-5.8-4.3-4.1 5.9-.9z"></path></svg></i></span></div></div><div class="mclip"><div class="mthumb"><img alt="" height="228" loading="lazy" sizes="(max-width: 639px) 44vw, 30vw" src="/img/clip-gi1.webp" srcset="/img/clip-gi1-128.webp 128w, /img/clip-gi1-300.webp 300w, /img/clip-gi1.webp 405w, /img/clip-gi1-810.webp 810w, /img/clip-gi1-1216.webp 1216w" width="405"/><span class="mmarks"><em class="mk mk--new">新着</em><em class="mk mk--ico" title="Echo Cloudにバックアップ済み"><svg viewbox="0 0 24 24"><path d="M7 19a5 5 0 0 1-.7-9.95A6 6 0 0 1 18 9a4.5 4.5 0 0 1 0 10z"></path></svg></em></span><b>1:01</b></div><div class="mmeta"><div><strong>Genshin Impact 2026-11-29 04-28-00</strong><small>21時間前 · 161.0 MB</small></div><span class="mact"><i class="medit" data-k="edit" title="編集"><svg viewbox="0 0 24 24"><path d="M4 20h4L19 9l-4-4L4 16z M14 6l4 4"></path></svg></i><span class="mcopy"><i><svg viewbox="0 0 24 24"><path d="M11 9h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2h-8a2 2 0 0 1-2-2v-8a2 2 0 0 1 2-2z M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path></svg></i><i class="mch"><svg viewbox="0 0 24 24"><path d="M6 9l6 6 6-6"></path></svg></i></span><i class="mstar"><svg viewbox="0 0 24 24"><path d="M12 3.5l2.6 5.3 5.9.9-4.3 4.1 1 5.8L12 16.9l-5.2 2.7 1-5.8-4.3-4.1 5.9-.9z"></path></svg></i></span></div></div>
+</div>
+<p class="agroup">今週 <em>7</em></p>
+<div class="agrid">
+<div class="mclip"><div class="mthumb"><img alt="" height="228" loading="lazy" sizes="(max-width: 639px) 44vw, 30vw" src="/img/clip-eve.webp" srcset="/img/clip-eve-128.webp 128w, /img/clip-eve-300.webp 300w, /img/clip-eve.webp 405w, /img/clip-eve-810.webp 810w, /img/clip-eve-1216.webp 1216w" width="405"/><span class="mmarks"><em class="mk"><svg viewbox="0 0 24 24"><path d="M4 20h4L19 9l-4-4L4 16z M14 6l4 4"></path></svg>編集済み</em><em class="mk mk--ico" title="Echo Cloudにバックアップ済み"><svg viewbox="0 0 24 24"><path d="M7 19a5 5 0 0 1-.7-9.95A6 6 0 0 1 18 9a4.5 4.5 0 0 1 0 10z"></path></svg></em></span><b>0:47</b></div><div class="mmeta"><div><strong>Overwatch 2 2026-11-28 00-40-00</strong><small>土曜日 · 124.0 MB</small></div><span class="mact"><i class="medit" data-k="edit" title="編集"><svg viewbox="0 0 24 24"><path d="M4 20h4L19 9l-4-4L4 16z M14 6l4 4"></path></svg></i><span class="mcopy"><i><svg viewbox="0 0 24 24"><path d="M11 9h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2h-8a2 2 0 0 1-2-2v-8a2 2 0 0 1 2-2z M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path></svg></i><i class="mch"><svg viewbox="0 0 24 24"><path d="M6 9l6 6 6-6"></path></svg></i></span><i class="mstar on"><svg viewbox="0 0 24 24"><path d="M12 3.5l2.6 5.3 5.9.9-4.3 4.1 1 5.8L12 16.9l-5.2 2.7 1-5.8-4.3-4.1 5.9-.9z"></path></svg></i></span></div></div><div class="mclip"><div class="mthumb"><img alt="" height="228" loading="lazy" sizes="(max-width: 639px) 44vw, 30vw" src="/img/clip-sw1.webp" srcset="/img/clip-sw1-128.webp 128w, /img/clip-sw1-300.webp 300w, /img/clip-sw1.webp 405w, /img/clip-sw1-810.webp 810w, /img/clip-sw1-1216.webp 1216w" width="405"/><span class="mmarks"><em class="mk"><svg viewbox="0 0 24 24"><path d="M10 14a4 4 0 0 0 5.66 0l3-3a4 4 0 0 0-5.66-5.66l-1 1 M14 10a4 4 0 0 0-5.66 0l-3 3a4 4 0 0 0 5.66 5.66l1-1"></path></svg>共有済み · 3</em></span><b>0:52</b></div><div class="mmeta"><div><strong>Star Wars Battlefront II 2026-11-26 23-40-00</strong><small>木曜日 · 137.4 MB</small></div><span class="mact"><i class="medit" data-k="edit" title="編集"><svg viewbox="0 0 24 24"><path d="M4 20h4L19 9l-4-4L4 16z M14 6l4 4"></path></svg></i><span class="mcopy"><i><svg viewbox="0 0 24 24"><path d="M11 9h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2h-8a2 2 0 0 1-2-2v-8a2 2 0 0 1 2-2z M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path></svg></i><i class="mch"><svg viewbox="0 0 24 24"><path d="M6 9l6 6 6-6"></path></svg></i></span><i class="mstar"><svg viewbox="0 0 24 24"><path d="M12 3.5l2.6 5.3 5.9.9-4.3 4.1 1 5.8L12 16.9l-5.2 2.7 1-5.8-4.3-4.1 5.9-.9z"></path></svg></i></span></div></div><div class="mclip"><div class="mthumb"><img alt="" height="228" loading="lazy" sizes="(max-width: 639px) 44vw, 30vw" src="/img/clip-cs3.webp" srcset="/img/clip-cs3-128.webp 128w, /img/clip-cs3-300.webp 300w, /img/clip-cs3.webp 405w, /img/clip-cs3-810.webp 810w, /img/clip-cs3-1216.webp 1216w" width="405"/><span class="mmarks"></span><b>0:33</b></div><div class="mmeta"><div><strong>Counter-Strike 2 2026-11-27 22-40-00</strong><small>金曜日 · 86.6 MB</small></div><span class="mact"><i class="medit" data-k="edit" title="編集"><svg viewbox="0 0 24 24"><path d="M4 20h4L19 9l-4-4L4 16z M14 6l4 4"></path></svg></i><span class="mcopy"><i><svg viewbox="0 0 24 24"><path d="M11 9h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2h-8a2 2 0 0 1-2-2v-8a2 2 0 0 1 2-2z M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path></svg></i><i class="mch"><svg viewbox="0 0 24 24"><path d="M6 9l6 6 6-6"></path></svg></i></span><i class="mstar"><svg viewbox="0 0 24 24"><path d="M12 3.5l2.6 5.3 5.9.9-4.3 4.1 1 5.8L12 16.9l-5.2 2.7 1-5.8-4.3-4.1 5.9-.9z"></path></svg></i></span></div></div>
+<div class="mclip mclip--more"><div class="mthumb"><img alt="" height="228" loading="lazy" sizes="(max-width: 639px) 44vw, 30vw" src="/img/clip-ow2.webp" srcset="/img/clip-ow2-128.webp 128w, /img/clip-ow2-300.webp 300w, /img/clip-ow2.webp 405w, /img/clip-ow2-810.webp 810w, /img/clip-ow2-1216.webp 1216w" width="405"/><span class="mmarks"></span><b>0:36</b></div><div class="mmeta"><div><strong>Overwatch 2 2026-11-27 19-12-40</strong><small>金曜日 · 92.4 MB</small></div><span class="mact"><i class="medit" data-k="edit" title="編集"><svg viewbox="0 0 24 24"><path d="M4 20h4L19 9l-4-4L4 16z M14 6l4 4"></path></svg></i><span class="mcopy"><i><svg viewbox="0 0 24 24"><path d="M11 9h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2h-8a2 2 0 0 1-2-2v-8a2 2 0 0 1 2-2z M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path></svg></i><i class="mch"><svg viewbox="0 0 24 24"><path d="M6 9l6 6 6-6"></path></svg></i></span><i class="mstar"><svg viewbox="0 0 24 24"><path d="M12 3.5l2.6 5.3 5.9.9-4.3 4.1 1 5.8L12 16.9l-5.2 2.7 1-5.8-4.3-4.1 5.9-.9z"></path></svg></i></span></div></div>
+<div class="mclip mclip--more"><div class="mthumb"><img alt="" height="228" loading="lazy" sizes="(max-width: 639px) 44vw, 30vw" src="/img/clip-mc2.webp" srcset="/img/clip-mc2-128.webp 128w, /img/clip-mc2-300.webp 300w, /img/clip-mc2.webp 405w, /img/clip-mc2-810.webp 810w, /img/clip-mc2-1216.webp 1216w" width="405"/><span class="mmarks"></span><b>0:29</b></div><div class="mmeta"><div><strong>Minecraft 2026-11-26 21-03-18</strong><small>木曜日 · 71.5 MB</small></div><span class="mact"><i class="medit" data-k="edit" title="編集"><svg viewbox="0 0 24 24"><path d="M4 20h4L19 9l-4-4L4 16z M14 6l4 4"></path></svg></i><span class="mcopy"><i><svg viewbox="0 0 24 24"><path d="M11 9h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2h-8a2 2 0 0 1-2-2v-8a2 2 0 0 1 2-2z M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path></svg></i><i class="mch"><svg viewbox="0 0 24 24"><path d="M6 9l6 6 6-6"></path></svg></i></span><i class="mstar"><svg viewbox="0 0 24 24"><path d="M12 3.5l2.6 5.3 5.9.9-4.3 4.1 1 5.8L12 16.9l-5.2 2.7 1-5.8-4.3-4.1 5.9-.9z"></path></svg></i></span></div></div>
+<div class="mclip mclip--more"><div class="mthumb"><img alt="" height="228" loading="lazy" sizes="(max-width: 639px) 44vw, 30vw" src="/img/clip-sw2.webp" srcset="/img/clip-sw2-128.webp 128w, /img/clip-sw2-300.webp 300w, /img/clip-sw2.webp 405w, /img/clip-sw2-810.webp 810w, /img/clip-sw2-1216.webp 1216w" width="405"/><span class="mmarks"></span><b>0:27</b></div><div class="mmeta"><div><strong>Star Wars Battlefront II 2026-11-26 20-47-02</strong><small>木曜日 · 64.9 MB</small></div><span class="mact"><i class="medit" data-k="edit" title="編集"><svg viewbox="0 0 24 24"><path d="M4 20h4L19 9l-4-4L4 16z M14 6l4 4"></path></svg></i><span class="mcopy"><i><svg viewbox="0 0 24 24"><path d="M11 9h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2h-8a2 2 0 0 1-2-2v-8a2 2 0 0 1 2-2z M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path></svg></i><i class="mch"><svg viewbox="0 0 24 24"><path d="M6 9l6 6 6-6"></path></svg></i></span><i class="mstar"><svg viewbox="0 0 24 24"><path d="M12 3.5l2.6 5.3 5.9.9-4.3 4.1 1 5.8L12 16.9l-5.2 2.7 1-5.8-4.3-4.1 5.9-.9z"></path></svg></i></span></div></div>
+</div>
+</div>
+<div class="vset">
+<h3 class="shead">キャプチャのホットキー</h3>
+<p class="ssub">ホットキーごとに、直前のプレイを保存する長さが違います。ホットキーをクリックすると変更できます。</p>
+<p class="alab salab">ホットキー <span class="sadd" data-k="hotkey">+ ホットキーを追加</span></p>
+<div class="hrow"><div><b>短いクリップ</b><small>直前にプレイした内容を保存します</small></div><span class="hkeys" data-k="hotkey"><kbd>Alt</kbd><kbd>F10</kbd></span><span class="hlen" data-k="hotkey">30s<svg viewbox="0 0 24 24"><path d="M6 9l6 6 6-6"></path></svg></span></div>
+<div class="hrow"><div><b>長いクリップ</b><small>直前にプレイした内容を保存します</small></div><span class="hkeys" data-k="hotkey"><kbd>Alt</kbd><kbd>F11</kbd></span><span class="hlen" data-k="hotkey">3m<svg viewbox="0 0 24 24"><path d="M6 9l6 6 6-6"></path></svg></span></div>
+<div class="hrow"><div><b>スクリーンショット</b><small>フル解像度のPNGをクリップフォルダー › Screenshots に保存します</small></div><span class="hkeys" data-k="hotkey"><kbd>Alt</kbd><kbd>F12</kbd></span></div>
+<div class="hrow"><div><b>ブックマーク</b><small>バッファ内の瞬間をマークします。次に保存するクリップに黄色いマーカーとして表示されます</small></div><span class="hkeys" data-k="hotkey"><kbd>Shift</kbd><kbd>F9</kbd></span></div>
+<div class="hrow"><div><b>録画</b><small>手動で録画を開始 / 停止（「録画」ボタンと同じ） - 停止するとクリップとして保存されます</small></div><span class="hset" data-k="hotkey"><svg viewbox="0 0 24 24"><path d="M12 5v14M5 12h14"></path></svg>キーを設定</span></div>
+<div class="hrow"><div><b>プライバシー</b><small>録画を一時停止してリプレイバッファを空にします（パスワードを入力する前など）。もう一度押すと録画を再開します</small></div><span class="hset" data-k="hotkey"><svg viewbox="0 0 24 24"><path d="M12 5v14M5 12h14"></path></svg>キーを設定</span></div>
+</div>
+</div>
+</div>
+</div>
+</section>
+<section aria-labelledby="features-h" class="section g2" id="features">
+<div class="wrap">
+<div class="group">
+<div class="section-head">
+<h2 id="features-h">そのあとのことは、Echoにおまかせ。<span class="muted">ほかのアプリなしで、保存、トリム、共有まで。</span></h2>
+</div>
+<div class="grid">
+<article class="card card--row span-6">
+<h3>キーひとつで直前の数分を保存</h3>
+<p>保存キーかコントローラーのボタンの組み合わせを押すだけ。Echoはグラフィックボードで直前の最大20分を保存します。</p>
+<div class="panel panel--flush">
+<div class="stage stage--fade-b"><div class="at-rise fit ec-mid" style="--fit-max:425px;--ax:max(24px, 50% - 212px);--ay:max(24px, 50% - 122px);--ay-sm:53px">
+<div aria-label="Echoのゲーム内ポップアップ：クリップを保存しました、ブックマークしました、スクリーンショットを保存しました" class="ec-real ec-toasts" role="img">
+<div class="ec-toast"><span class="ec-toast__ico"><svg aria-hidden="true" viewbox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"></path></svg></span><span class="ec-toast__txt"><b>クリップを保存しました</b><small>Overwatch 2 · 3:00</small></span></div>
+<div class="ec-toast"><span class="ec-toast__ico"><svg aria-hidden="true" viewbox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"></path></svg></span><span class="ec-toast__txt"><b>ブックマークしました</b><small>バッファ内に1 · 次に保存するクリップに表示されます</small></span></div>
+<div class="ec-toast"><span class="ec-toast__ico"><svg aria-hidden="true" viewbox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"></path></svg></span><span class="ec-toast__txt"><b>スクリーンショットを保存しました</b><small>クリップフォルダー › Screenshots</small></span></div>
+</div>
+</div></div>
+</div>
+</article>
+<article class="card card--row span-6">
+<h3>トリムして字幕を付けたら完成</h3>
+<p>クリップをカットし、テキストや字幕を入れ、複数のクリップを1本にまとめて書き出せます。話した内容から字幕を書き起こすこともできます。</p>
+<div class="panel panel--flush">
+<div class="stage stage--fade-b"><div class="at-rise fit ec-mid" style="--fit-max:440px;--ax:max(24px, 50% - 220px);--ay:max(24px, 50% - 223px);--ay-sm:24px">
+<div aria-label="Echoのエディター：字幕付きのCounter-Strike 2のクリップ、ツール類、3つに分かれたタイムライン" class="ec-real ec-ed" role="img">
+<div class="ec-ed__top"><span class="ec-ed__btn"><svg aria-hidden="true" viewbox="0 0 24 24"><path d="M15 5l-7 7 7 7"></path></svg>戻る</span><b>Counter-Strike 2 2026-11-05 22-41</b><span class="ec-ed__btn ec-ed__btn--p"><svg aria-hidden="true" viewbox="0 0 24 24"><path d="M12 3v12 M7 10l5 5 5-5 M5 21h14"></path></svg>書き出し</span></div>
+<div class="ec-ed__vid"><img alt="" height="169" loading="lazy" sizes="(max-width: 639px) 330px, 430px" src="/img/clip-cs1-300.webp" srcset="/img/clip-cs1-128.webp 128w, /img/clip-cs1-300.webp 300w, /img/clip-cs1.webp 405w, /img/clip-cs1-810.webp 810w, /img/clip-cs1-1216.webp 1216w" width="300"/><span class="ec-ed__cap">one tap, two down</span></div>
+<div class="ec-ed__tools"><span><svg aria-hidden="true" viewbox="0 0 24 24"><path d="M6 3a3 3 0 1 0 0 6a3 3 0 1 0 0-6z M6 15a3 3 0 1 0 0 6a3 3 0 1 0 0-6z M20 4L8.1 15.9 M14.5 14.5L20 20 M8.1 8.1L12 12"></path></svg>分割</span><span><svg aria-hidden="true" viewbox="0 0 24 24"><path d="M5 5h14a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2z M10 10.5a2 2 0 1 0 0 3 M17 10.5a2 2 0 1 0 0 3"></path></svg>字幕</span><span><svg aria-hidden="true" viewbox="0 0 24 24"><path d="M5 6V4h14v2 M12 4v16 M9 20h6"></path></svg>テキスト</span><span><svg aria-hidden="true" viewbox="0 0 24 24"><path d="M12 2v20 M4 7l16 10 M20 7L4 17"></path></svg>フリーズ</span></div>
+<div class="ec-ed__tl">
+<div class="ec-ed__track"><i style="--w:28%"></i><i class="sel" style="--w:40%"></i><i style="--w:24%"></i></div>
+<div class="ec-ed__caps"><em style="--l:31%;--w:18%">one tap</em><em style="--l:51%;--w:16%">two down</em></div>
+<u aria-hidden="true" class="ec-ed__ph"></u>
+</div>
+</div>
+</div></div>
+</div>
+</article>
+</div>
+</div>
+<div class="grid">
+<article class="card card--row span-6">
+<h3>クリップをそのままDiscordにコピー</h3>
+<p>どのチャットにもクリップを貼り付けられます。Discordのアップロード上限を超えたら、Echoが収まるサイズのコピーを作ります。</p>
+<div class="panel panel--flush">
+<div class="stage stage--fade-b"><div class="at-rise fit ec-mid" style="--fit-max:392px;--ax:max(24px, 50% - 196px);--ay:max(24px, 50% - 138px);--ay-sm:40px">
+<div aria-label="46 MBのクリップ用のEchoのコピーメニュー：フルサイズ、Discord Free 20 MB、Nitro Basic 50 MB（収まる）、Nitro 1 GB（収まる）、サイズを指定" class="ec-real ec-copy" role="img">
+<p><b>クリップボードにコピー</b><small>クリップは46.3 MB</small></p>
+<div class="hov"><span>フルサイズ</span><em>既定</em><b>46.3 MB</b><small>オリジナル</small></div>
+<div><span>Discord Free</span><b>20 MB</b></div>
+<div><span>Nitro Basic</span><b>50 MB</b><small>収まる</small></div>
+<div><span>Nitro</span><b>1 GB</b><small>収まる</small></div>
+<div class="ec-copy__own"><span>サイズを指定</span><input aria-hidden="true" readonly="" tabindex="-1" value="100"/><small>MB</small><i>コピー</i></div>
+</div>
+</div></div>
+</div>
+</article>
+<article class="card card--row span-6">
+<h3>Discordでそのまま再生できる共有リンク</h3>
+<p>共有リンクをコピーすれば、クリップがチャットの中で再生されます。アップロードの上限もありません。友だちはアプリもアカウントもいりません。</p>
+<div class="panel panel--flush">
+<div class="stage stage--fade-b"><div class="at-rise fit ec-mid" style="--fit-max:420px;--ax:max(24px, 50% - 210px);--ay:max(24px, 50% - 173px);--ay-sm:24px">
+<div aria-label="echoclip.linkの共有リンクを貼ったチャット：クリップがチャット内でそのまま再生されます" class="ec-chat" role="img">
+<span aria-hidden="true" class="ec-chat__av"></span>
+<div class="ec-chat__msg">
+<p class="ec-chat__who"><b>alex</b><time>21:14</time></p>
+<p class="ec-chat__link">https://echoclip.link/s/k3f9xq2m7a</p>
+<div class="ec-chat__embed">
+<small>alex (@alex) on Echo · lightweight, ad-free clipping</small>
+<b>Overwatch 2 2026-11-03 20-11-42</b>
+<span class="ec-chat__vid"><img alt="" height="169" loading="lazy" sizes="(max-width: 639px) 260px, 380px" src="/img/clip-ow2-300.webp" srcset="/img/clip-ow2-128.webp 128w, /img/clip-ow2-300.webp 300w, /img/clip-ow2.webp 405w, /img/clip-ow2-810.webp 810w, /img/clip-ow2-1216.webp 1216w" width="300"/><i aria-hidden="true"></i><span class="ec-chat__wm"><span class="ec-logo"><svg aria-hidden="true" viewbox="0 0 64 64"><g opacity=".72"><path d="M11.8 40 A21.75 21.75 0 1 1 35.6 53.5 A1.75 1.75 0 0 1 35 50 A18.25 18.25 0 1 0 15 38.7 A1.75 1.75 0 0 1 11.8 40Z" fill="#fff" stroke-width="0"></path><path d="M18 16.7 L9.4 21.2 L17.7 26.4Z" fill="#fff" stroke="#fff" stroke-linejoin="round" stroke-width="2"></path></g><path d="M27.6 21.4 L43.2 31.9 L27.6 42.4Z" fill="#fff" stroke="#fff" stroke-linejoin="round" stroke-width="2"></path></svg></span>Echo</span>
+</span></div>
+</div>
+</div>
+</div></div>
+</div>
+</article>
+</div>
+</div>
+</section>
+<section aria-labelledby="features-more-h" class="section" id="features-more" style="--hm: 2">
+<div class="wrap">
+<div class="section-head">
+<h2 id="features-more-h">クリアな音声と、すっきりしたクリップフォルダー</h2>
+</div>
+<div class="grid fill">
+<article class="card card--row span-6">
+<h3>ゲーム、ボイス、マイクを別々に録音</h3>
+<p>ゲーム、ボイスチャット、ブラウザー、音楽アプリがそれぞれ別のトラックと音量を持ちます。マイクにはプッシュトゥトークと背景ノイズ除去が使えます。</p>
+<div class="panel panel--flush">
+<div class="stage stage--fade-b"><div class="at-rise fit ec-mid" style="--fit-max:460px;--ax:max(24px, 50% - 230px);--ay:48px;--ay-sm:24px">
+<div aria-label="Echoのオーディオ設定：ノイズ除去付きでマイク100%、ミックスはゲーム100%、ボイスチャット 80%、ブラウザーはオフ、音楽アプリ40%" class="ec-real ec-au" role="img">
+<p>ソース</p>
+<div class="ec-au__row"><span>マイク</span><i class="ec-sl" style="--v:0.5"><b></b></i><em>100%</em><u class="ec-sw on"></u></div>
+<div class="ec-au__row"><span>マイクの背景ノイズを除去</span><u class="ec-sw on"></u></div>
+<p>ミックス（再生で聞こえる音）</p>
+<div class="ec-au__row"><span>ゲーム</span><i class="ec-sl" style="--v:0.5"><b></b></i><em>100%</em><u class="ec-sw on"></u></div>
+<div class="ec-au__row ec-au__live"><span>ボイスチャット</span><i class="ec-sl" style="--v:0.4"><b></b></i><em>80%</em><u class="ec-sw on"></u></div>
+<div class="ec-au__row off"><span>ブラウザー</span><i class="ec-sl" style="--v:0.25"><b></b></i><em>50%</em><u class="ec-sw"></u></div>
+<div class="ec-au__row"><span>音楽アプリ</span><i class="ec-sl" style="--v:0.2"><b></b></i><em>40%</em><u class="ec-sw on"></u></div>
+</div>
+</div></div>
+</div>
+</article>
+<article class="card card--row span-6">
+<h3>クリップフォルダーをすっきり保つ</h3>
+<p>ストレージは、2回保存されたクリップ、とても短いクリップ、サイズの大きいクリップを見つけます。古いクリップは、PCを使っていない間に約半分のサイズにできます。お気に入りはそのまま残ります。</p>
+<div class="panel panel--flush">
+<div class="stage stage--fade-b"><div class="at-rise fit ec-mid" style="--fit-max:420px;--ax:max(24px, 50% - 210px);--ay:48px;--ay-sm:24px">
+<div aria-label="Echoのストレージ画面：2回保存されたクリップと、とても短いクリップにチェックが入り、最新のものは残ります" class="ec-real ec-td" role="img">
+<div class="ec-td__top"><b>ストレージ</b><small>このPC · 18.9 GB</small></div>
+<div class="ec-td__tabs"><span class="on">すべて <i>69</i></span><span>重複 <i>2</i></span><span>とても短い <i>1</i></span></div>
+<p class="ec-td__tip">1件のクリップが2回保存されています。最新のものを残します。20 MB空きます。</p>
+<p class="ec-td__tip">5秒未満のクリップが1件あります。間違えて保存されたものかもしれません。11 MB空きます。</p>
+<div class="ec-td__row"><u class="ec-td__ck"></u><img alt="" height="72" loading="lazy" sizes="72px" src="/img/clip-cs2-128.webp" srcset="/img/clip-cs2-128.webp 128w, /img/clip-cs2-300.webp 300w" width="128"/><span><b>Counter-Strike 2 2026-11-05 22-41-07</b><small><svg aria-hidden="true" viewbox="0 0 24 24"><path d="M3 5h18v11H3z M8 20h8 M12 16v4"></path></svg>このPCのみ · 0:08</small></span><em>20.3 MB</em></div>
+<div class="ec-td__row on"><u class="ec-td__ck"></u><img alt="" height="72" loading="lazy" sizes="72px" src="/img/clip-cs3-128.webp" srcset="/img/clip-cs3-128.webp 128w, /img/clip-cs3-300.webp 300w" width="128"/><span><b>Counter-Strike 2 2026-11-05 22-40-58</b><small><svg aria-hidden="true" viewbox="0 0 24 24"><path d="M3 5h18v11H3z M8 20h8 M12 16v4"></path></svg>このPCのみ · 0:08</small></span><em>20.1 MB</em></div>
+<div class="ec-td__row on"><u class="ec-td__ck"></u><img alt="" height="72" loading="lazy" sizes="72px" src="/img/clip-mc1-128.webp" srcset="/img/clip-mc1-128.webp 128w, /img/clip-mc1-300.webp 300w" width="128"/><span><b>Minecraft 2026-11-05 23-14-02</b><small><svg aria-hidden="true" viewbox="0 0 24 24"><path d="M3 5h18v11H3z M8 20h8 M12 16v4"></path></svg>このPCのみ · 0:03</small></span><em>10.8 MB</em></div>
+<div class="ec-td__foot"><small>2件選択中</small><span class="ec-td__btn">削除 2 · 31 MB</span></div>
+</div>
+</div>
+</div></div>
+</article></div>
+
+</div>
+
+</section>
+<section aria-labelledby="extras-h" class="section" id="extras" style="--hm: 2">
+<div class="wrap">
+<div class="grid grid--top">
+<h2 class="span-5" id="extras-h">こまごましたことはEchoにおまかせ</h2>
+<p class="span-6 start-7 ec-soft">ほかのアプリを開かずに済む、ちょっとした便利機能。</p>
+</div>
+<ul class="ec-extras">
+<li><span aria-hidden="true" class="ec-ico"><svg viewbox="0 0 24 24"><path d="M11 9h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2h-8a2 2 0 0 1-2-2v-8a2 2 0 0 1 2-2z M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path></svg></span><span><b>そのままDiscordにコピー</b><span>どのチャットにもクリップを貼り付けられます。大きすぎる場合は、Free、Nitro Basic、Nitroに収まる小さなコピーをEchoが作ります。</span></span></li>
+<li><span aria-hidden="true" class="ec-ico"><svg viewbox="0 0 24 24"><path class="nf" d="M6.5 8.6a2.1 2.1 0 1 0 0-4.2 2.1 2.1 0 0 0 0 4.2z M6.5 19.6a2.1 2.1 0 1 0 0-4.2 2.1 2.1 0 0 0 0 4.2z"></path><path d="M6.5 8.6a2.1 2.1 0 1 0 0-4.2 2.1 2.1 0 0 0 0 4.2z M6.5 19.6a2.1 2.1 0 1 0 0-4.2 2.1 2.1 0 0 0 0 4.2z M8.2 7.6L20 16.8 M8.2 16.4L20 7.2"></path></svg></span><span><b>エディター内蔵</b><span>Echoから出ずに、トリム、テキストや字幕の追加、クリップをまとめたモンタージュ作り、場面のGIF化ができます。</span></span></li>
+<li><span aria-hidden="true" class="ec-ico"><svg viewbox="0 0 24 24"><path class="sf" d="M6.5 6h11L12 14.5z"></path><path d="M3 18h18"></path></svg></span><span><b>ブックマークキー</b><span>ラウンド中にキーを押すと、その瞬間が次に保存するクリップにマーカーとして表示されます。</span></span></li>
+<li><span aria-hidden="true" class="ec-ico"><svg viewbox="0 0 24 24"><path d="M5 5h14a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2z M10 10.5a2 2 0 1 0 0 3 M17 10.5a2 2 0 1 0 0 3"></path></svg></span><span><b>自動字幕</b><span>エディターの字幕ツールがマイクとボイスチャットの音声を聞き取り、PC上で字幕を書き起こします。</span></span></li>
+<li><span aria-hidden="true" class="ec-ico"><svg viewbox="0 0 24 24"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z M10 13h6 M13 10l3 3-3 3"></path></svg></span><span><b>昔のクリップも一緒に</b><span>Medal、SteelSeries Moments、Outplayed、または任意のフォルダーから、元の日付のまま取り込めます。</span></span></li>
+<li><span aria-hidden="true" class="ec-ico"><svg viewbox="0 0 24 24"><path d="M4 20h16 M7 20l2-9h6l2 9 M12 11V4"></path></svg></span><span><b>お片づけもおまかせ</b><span>古いクリップを自動で削除したり、PCを使っていない間に約半分のサイズにしたりします。お気に入りはそのまま残ります。</span></span></li>
+<li><span aria-hidden="true" class="ec-ico"><svg viewbox="0 0 24 24"><path class="nf" d="M12 16.5a3.2 3.2 0 1 0 0-6.4 3.2 3.2 0 0 0 0 6.4z"></path><path d="M4.5 7.5h2.8l1.8-2.5h5.8l1.8 2.5h2.8a1.5 1.5 0 0 1 1.5 1.5v9a1.5 1.5 0 0 1-1.5 1.5h-15A1.5 1.5 0 0 1 3 18V9a1.5 1.5 0 0 1 1.5-1.5z M12 16.5a3.2 3.2 0 1 0 0-6.4 3.2 3.2 0 0 0 0 6.4z"></path></svg></span><span><b>スクリーンショットも</b><span>別のキーで、ゲームのスクリーンショットをフル解像度で保存できます。</span></span></li>
+<li><span aria-hidden="true" class="ec-ico"><svg viewbox="0 0 24 24"><path d="M4 20h4L19 9l-4-4L4 16z M14 6l4 4"></path></svg></span><span><b>タグとメモ</b><span>クリップにタグやメモを付けたり、お気に入りに星を付けたり、ゲームやフォルダーで絞り込んだりできます。</span></span></li>
+<li><span aria-hidden="true" class="ec-ico"><svg viewbox="0 0 24 24"><path class="nf" d="M7 19a5 5 0 0 1-.7-9.95A6 6 0 0 1 17.8 9 4.5 4.5 0 0 1 17.5 19z"></path><path d="M7 19a5 5 0 0 1-.7-9.95A6 6 0 0 1 17.8 9 4.5 4.5 0 0 1 17.5 19z"></path></svg></span><span><b>どのPCでも続きから</b><span>1台のPCで保存したクリップが、Echo Cloudや自分のストレージを通じてほかのPCにも表示されます。</span></span></li>
+<li><span aria-hidden="true" class="ec-ico"><svg viewbox="0 0 24 24"><path class="nf" d="M7.5 7h9a5.5 5.5 0 0 1 5.2 7.3l-.9 2.6a2.2 2.2 0 0 1-3.7.7L15 15.5H9l-2.1 2.1a2.2 2.2 0 0 1-3.7-.7l-.9-2.6A5.5 5.5 0 0 1 7.5 7z"></path><path d="M7.5 7h9a5.5 5.5 0 0 1 5.2 7.3l-.9 2.6a2.2 2.2 0 0 1-3.7.7L15 15.5H9l-2.1 2.1a2.2 2.2 0 0 1-3.7-.7l-.9-2.6A5.5 5.5 0 0 1 7.5 7z M8 9.8v3.4 M6.3 11.5h3.4 M15.5 11h.1 M17.5 12.5h.1"></path></svg></span><span><b>コントローラーにも対応</b><span>Xbox系コントローラーのボタンの組み合わせでクリップを保存できます。</span></span></li>
+<li><span aria-hidden="true" class="ec-ico"><svg viewbox="0 0 24 24"><path d="M12 3a3 3 0 0 0-3 3v5a3 3 0 0 0 6 0V6a3 3 0 0 0-3-3z M5 11a7 7 0 0 0 14 0 M12 18v3"></path></svg></span><span><b>マイクもばっちり</b><span>プッシュトゥトーク、ミュートキー、背景ノイズ除去。すべて録画の中で処理されます。</span></span></li>
+<li><span aria-hidden="true" class="ec-ico"><svg viewbox="0 0 24 24"><path d="M7 4h4v16H7z M14 4h4v16h-4z"></path></svg></span><span><b>離席中はひと休み</b><span>何もしていない間はバッファを一時停止したり、ゲームの起動中だけ録画したりできます。</span></span></li>
+</ul>
+</div>
+</section>
+<section aria-labelledby="moments-h" class="section" data-moment="pinned-chapters" id="moments" style="--h: 2; --hm: 2">
+<div class="wrap mo-pc__grid">
+<div class="mo-pc__text">
+<h2 id="moments-h">決定的瞬間を逃さない</h2>
+<ol class="mo-pc__steps">
+<li class="mo-pc__step">
+<h3>最後だけじゃなく、まるごと残せる</h3>
+<p>クラッチを決めたラウンド、FiveMでのカーチェイスが大事故になった瞬間、友だちとのおバカな一幕。Echoは直前の最大20分をいつでも保存できる状態にしています。30秒だけでも全部でも、それぞれ専用のキーで保存できます。</p>
+<figure class="mo-pc__visual ec-frame"><img alt="Counter-Strike 2のラウンドとEchoのポップアップ：クリップを保存" height="228" loading="lazy" sizes="(max-width: 1023px) 92vw, 46vw" src="/img/clip-cs1.webp" srcset="/img/clip-cs1-128.webp 128w, /img/clip-cs1-300.webp 300w, /img/clip-cs1.webp 405w, /img/clip-cs1-810.webp 810w, /img/clip-cs1-1216.webp 1216w" width="405"/><div class="ec-toast ec-toast--on"><span class="ec-toast__ico"><svg aria-hidden="true" viewbox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"></path></svg></span><span class="ec-toast__txt"><b>クリップを保存しました</b><small>Counter-Strike 2 · 3:00</small></span></div></figure>
+</li>
+<li class="mo-pc__step">
+<h3>その場でマーク</h3>
+<p>ゲーム中にブックマークキーを押しておけば、あとでクリップのその瞬間へすぐに飛べます。</p>
+<figure class="mo-pc__visual ec-frame"><img alt="Overwatch 2の試合とEchoのポップアップ：ブックマーク済み" height="228" loading="lazy" sizes="(max-width: 1023px) 92vw, 46vw" src="/img/clip-ow1.webp" srcset="/img/clip-ow1-128.webp 128w, /img/clip-ow1-300.webp 300w, /img/clip-ow1.webp 405w, /img/clip-ow1-810.webp 810w, /img/clip-ow1-1216.webp 1216w" width="405"/><div class="ec-toast ec-toast--on"><span class="ec-toast__ico"><svg aria-hidden="true" viewbox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"></path></svg></span><span class="ec-toast__txt"><b>ブックマークしました</b><small>バッファ内に1 · 次に保存するクリップに表示されます</small></span></div></figure>
+</li>
+<li class="mo-pc__step">
+<h3>ゲーム、ボイス、マイクを別々のトラックに</h3>
+<p>ゲーム音、ボイスチャット、マイクは別々に録音されるので、友だちの声をクリップに残すことも、カットすることもできます。</p>
+<figure class="mo-pc__visual ec-frame"><img alt="Star Wars Battlefront IIの試合とEchoのポップアップ：クリップを保存中" height="228" loading="lazy" sizes="(max-width: 1023px) 92vw, 46vw" src="/img/clip-sw1.webp" srcset="/img/clip-sw1-128.webp 128w, /img/clip-sw1-300.webp 300w, /img/clip-sw1.webp 405w, /img/clip-sw1-810.webp 810w, /img/clip-sw1-1216.webp 1216w" width="405"/><div class="ec-toast ec-toast--on"><span class="ec-toast__ico"><svg aria-hidden="true" viewbox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"></path></svg></span><span class="ec-toast__txt"><b>クリップを保存中…</b><small>直前3分</small></span></div></figure>
+</li>
+<li class="mo-pc__step">
+<h3>重いゲーム中でも軽い</h3>
+<p>大作ゲームやMOD入りのサーバーは、それだけで十分に重いもの。Echoはグラフィックボードのエンコーダーで録画し、ゲームの邪魔をしません。</p>
+<figure class="mo-pc__visual ec-frame"><img alt="MinecraftサーバーとEchoのポップアップ：スクリーンショットを保存" height="228" loading="lazy" sizes="(max-width: 1023px) 92vw, 46vw" src="/img/clip-mc1.webp" srcset="/img/clip-mc1-128.webp 128w, /img/clip-mc1-300.webp 300w, /img/clip-mc1.webp 405w, /img/clip-mc1-810.webp 810w, /img/clip-mc1-1216.webp 1216w" width="405"/><div class="ec-toast ec-toast--on"><span class="ec-toast__ico"><svg aria-hidden="true" viewbox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"></path></svg></span><span class="ec-toast__txt"><b>スクリーンショットを保存しました</b><small>クリップフォルダー › Screenshots</small></span></div></figure>
+</li>
+</ol>
+</div>
+<div class="mo-pc__visuals frame"></div>
+</div>
+</section>
+<section aria-labelledby="light-h" class="section" id="light">
+<div class="wrap">
+<div class="section-head" data-moment="liquid-type" style="max-width:none">
+<h2 class="mo-lt__type" id="light-h">バックグラウンドで~81 MB</h2>
+</div>
+<div class="grid grid--top">
+<div class="span-5 stack-4">
+<p class="t-lead">Echo 2.0はブラウザーを同梱しないネイティブのRustアプリです。グラフィックボードのエンコーダーで録画するので、ロースペックPCでもゲームのフレームレートが落ちません。</p>
+</div>
+<div class="span-6 start-7" id="vs-medal">
+<table class="ec-measure">
+<caption class="t-label muted" style="text-align:left;caption-side:top;padding-bottom:12px">1台のテストPCで計測：EchoとMedal、両方で録画中</caption>
+<tr><th>アプリ</th><th>メモリ</th><th>CPU</th></tr>
+<tr class="us"><td>Echo 2.0</td><td>~81 MB</td><td>~0.6 %</td></tr>
+<tr><td>Medal</td><td>~470 MB</td><td>~1.2 %</td></tr>
+</table>
+<p class="ec-claim">同じテストPCで、Echoの録画中のCPU使用率はMedalの半分、メモリは83%少なくなりました。</p>
+<p class="ec-vslink"><a href="/ja/vs-medal">詳しい比較：Echo vs Medal</a></p>
+<p class="ec-how">同じPC（Ryzen 7 9800X3D、Radeon RX 9070 XT、32 GB）でFiveMを起動し、各アプリのリプレイバッファをオンにして60秒間計測（2026年11月9日）。メモリは、エンコーダーを含むアプリの全プロセスについてタスクマネージャーで見た「プライベートワーキングセット」です。数値は環境によって変わります。</p>
+<p class="ec-how">プレイヤーのPCでの実測（Echo 2.0.11以降、直近30日）：専用グラフィックボードを積んだゲーミングPCではCPU使用率が約1 %、内蔵グラフィックスのノートPCでは約3-4 %。メモリはバックグラウンドで録画中~81 MBです（ウィンドウを開いている時間も含めると~98 MB）。</p>
+</div>
+</div>
+</div>
+</section>
+<section aria-labelledby="built-h" class="section" id="built" style="--hm: 2">
+<div class="wrap">
+<div class="grid grid--top ec-built">
+<div class="span-6">
+<h2 id="built-h">Echoに使われている技術</h2>
+<dl class="ec-spec">
+<div><dt>アプリ</dt><dd>ネイティブのRustアプリです。Windowsでは、軽量なネイティブUIツールキットのSlintでインターフェースを作っています。Webビューも、同梱のブラウザーもありません。</dd></div>
+<div><dt>再生</dt><dd>クリップはmpvでハードウェアデコード再生します。動画処理用にFFmpegも同梱しています。</dd></div>
+<div><dt>録画</dt><dd>グラフィックボードのエンコーダー（NVIDIA、AMD、Intel）。Linuxではgpu-screen-recorder経由。</dd></div>
+<div><dt>Linux</dt><dd>Wayland（KDE）、PipeWireまたはPulseAudio。FlatpakまたはAppImageで動きます。</dd></div>
+<div><dt>ライセンス</dt><dd>GPL-3.0のオープンソースで、<a class="ec-link-ink" href="https://github.com/Resister0/echoclip">GitHubで公開</a>しています。</dd></div>
+<div><dt>Electron製のクリップアプリ</dt><dd>専用のChromium（100 MB以上のことも多い）を同梱し、ブラウザーのプロセスを余分にいくつも動かします。多くはアカウントが必要で、Windows専用です。</dd></div>
+</dl>
+</div>
+<div class="panel ec-hub span-6 start-7"><div class="dg" data-diagram=""><script type="application/json">{"layout":"hub","alt":"Echo is built with Rust and Slint, plays clips with mpv and FFmpeg, records with NVIDIA, AMD or Intel encoders, and runs on Windows and Linux.","center":{"label":"Echo","icon":"echo"},"spokes":[{"label":"Rust","icon":"rust"},{"label":"mpv","icon":"si:mpv"},{"label":"FFmpeg","icon":"logos:ffmpeg-icon"},{"label":"NVIDIA","icon":"nvidia"},{"label":"AMD","icon":"amd"},{"label":"Intel","icon":"intel"},{"label":"Linux","icon":"linux-tux"},{"label":"Windows","icon":"windows"}]}</script></div></div>
+</div>
+</div>
+</section>
+<section aria-labelledby="switch-h" class="section" id="switch">
+<div class="wrap">
+<div class="grid grid--top">
+<div class="span-5 stack-4">
+<h2 id="switch-h">昔のクリップも持ってこよう</h2>
+<p class="t-lead">EchoがMedal、SteelSeries Moments、Outplayedのフォルダーを見つけて、ワンクリックでクリップをコピーします。</p>
+<p>元の日付はそのまま、ゲームごとのフォルダーも保たれます。NVIDIAやOBSの録画は、フォルダーを自分で選んでください。以前のアプリのファイルは元の場所に残り、取り込み済みのクリップはスキップされます。</p>
+<p class="ec-soft">Echoでは：設定 → クリップとストレージ → ほかのアプリからクリップを取り込む</p>
+</div>
+<div class="frame frame--split span-6 start-7">
+<div class="stage"><div class="at-rise fit ec-mid" style="--fit-max:500px;--ax:max(24px, 50% - 250px);--ay:max(24px, 50% - 170px);--ay-sm:24px">
+<div aria-label="Echoの取り込みウィンドウ：Medal 214クリップ、SteelSeries Moments 57クリップ、Outplayed 12クリップ、Medalから取り込み中" class="impmock" role="img">
+<p class="imt">ほかのアプリからクリップを取り込む</p>
+<div class="imr"><div><b>Medal: 214クリップ (38.2 GB)</b><small>C:\Medal\Clips</small></div><span>取り込み</span></div>
+<div class="imr"><div><b>SteelSeries Moments: 57クリップ (9.1 GB)</b><small>Videos\SteelSeries Moments</small></div><span>取り込み</span></div>
+<div class="imr"><div><b>Outplayed: 12クリップ (1.4 GB)</b><small>Videos\Overwolf\Outplayed</small></div><span>取り込み</span></div>
+<div class="imr run"><div><b>Medalから取り込み中…</b><small>132 / 214 · Valorant, FiveM, Rocket League</small><i><u></u></i></div></div>
+</div>
+</div></div>
+</div>
+</div>
+</div>
+</section>
+<section aria-labelledby="storage-h" class="section" id="storage">
+<div class="wrap">
+<div class="grid grid--top">
+<h2 class="span-5" id="storage-h">自分のクラウドに無料でバックアップ</h2>
+<p class="span-6 start-7 t-lead">Echo Cloud、すでに使っているクラウド、または自分のサーバーが使えます。複数を同時に使うこともできます。クリップは常にPCにも残ります。</p>
+</div>
+<div aria-label="Echo Cloudと自分のクラウドの比較" class="ec-cmp" role="table">
+<div class="ec-cmp__row ec-cmp__head" role="row">
+<span class="ec-cmp__what" role="columnheader">含まれるもの</span>
+<div class="ec-cmp__col" role="columnheader"><b>Echo Cloud</b>
+<small>メールアドレスでサインイン</small></div>
+<div class="ec-cmp__col ec-cmp__col--own" role="columnheader"><b>自分のクラウド <em>無料</em></b>
+<small class="ec-cmp__logos"><img alt="Google Drive" height="20" loading="lazy" src="/icons/google-drive.svg" title="Google Drive" width="20"/><img alt="MEGA" height="20" loading="lazy" src="/icons/mega.svg" title="MEGA" width="20"/><img alt="Filen" height="20" loading="lazy" src="/icons/filen.svg" title="Filen" width="20"/><span>pCloud、WebDAV、SFTP、S3、NAS</span></small></div>
+</div>
+<div class="ec-cmp__row" role="row"><span role="rowheader">クリップをバックアップ</span><span role="cell"><span aria-label="あり" class="ec-yes"><svg aria-hidden="true" viewbox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"></path></svg></span></span><span role="cell"><span aria-label="あり" class="ec-yes"><svg aria-hidden="true" viewbox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"></path></svg></span></span></div>
+<div class="ec-cmp__row" role="row"><span role="rowheader">PC間でクリップを同期</span><span role="cell"><span aria-label="あり" class="ec-yes"><svg aria-hidden="true" viewbox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"></path></svg></span></span><span role="cell"><span aria-label="あり" class="ec-yes"><svg aria-hidden="true" viewbox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"></path></svg></span></span></div>
+<div class="ec-cmp__row" role="row"><span role="rowheader">PCの空き容量を増やす</span><span role="cell"><span aria-label="あり" class="ec-yes"><svg aria-hidden="true" viewbox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"></path></svg></span></span><span role="cell"><span aria-label="あり" class="ec-yes"><svg aria-hidden="true" viewbox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"></path></svg></span></span></div>
+<div class="ec-cmp__row" role="row"><span role="rowheader">容量</span><span role="cell">10 GB無料、追加は月€4.95から</span><span role="cell">プランの容量まで（無料プランも含む）</span></div>
+<div class="ec-cmp__row" role="row"><span role="rowheader">セットアップ</span><span role="cell">設定は不要</span><span role="cell">数クリックで接続</span></div>
+<div class="ec-cmp__row" role="row"><span role="rowheader">Discordの中でそのまま再生できる共有リンク</span><span role="cell"><span aria-label="あり" class="ec-yes"><svg aria-hidden="true" viewbox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"></path></svg></span></span><span role="cell"><span aria-label="なし" class="ec-no">–</span><small>Echo Cloudが必要</small></span></div>
+</div>
+<p class="ec-vslink"><a href="/ja/pricing">Echo Cloudについて詳しく</a></p>
+</div>
+</section>
+<section aria-labelledby="faq-h" class="section" id="faq" style="--hm: 2">
+<div class="wrap">
+<div class="grid grid--top">
+<h2 class="span-5" id="faq-h">Echoについてのよくある質問</h2>
+<p class="span-6 start-7 ec-soft">答えが見つからないときは、<a class="ec-link-ink" href="https://discord.gg/JPVewEfUQs">EchoのDiscord</a>で質問するか、<a class="ec-link-ink" href="mailto:support@echoclip.link">support@echoclip.link</a>までメールしてください。</p>
+</div>
+<div class="grid grid--top ec-faq">
+<div class="faq span-6">
+<details open=""><summary>Echoは無料ですか？</summary><p>はい。アプリは無料で、10 GBのEcho Cloudアカウントも無料です。お金がかかるのは、クラウドの容量を増やしたいときだけです。</p></details>
+<details open=""><summary>ゲームが重くなりませんか？</summary><p>Echoはグラフィックボードのビデオエンコーダー（NVIDIA、AMD、Intel。Linuxではgpu-screen-recorder経由）で録画します。エンコーダーはこのために作られた部分なので、フレームレートへの影響はごくわずかです。</p></details>
+<details open=""><summary>ノートPCだとEchoのCPU使用率が高いのはなぜですか？</summary><p>専用グラフィックボードのないノートPCやPCでは、画面キャプチャーとビデオエンコーダーがプロセッサー内蔵のグラフィックスを共有するため、Echoの負荷が少し高くなります。専用グラフィックボードを積んだゲーミングPCでは録画中のCPU使用率が約1 %なのに対し、こちらは約3-4 %です。どちらでもゲームのフレームレートは落ちません。内蔵グラフィックスでもっと軽くなるよう改善を進めています。</p></details>
+<details open=""><summary>Medalやほかのアプリからクリップを持ってこられますか？</summary><p>はい。Echoで「設定 → クリップとストレージ → <b>ほかのアプリからクリップを取り込む</b>」を開いてください。Medal、SteelSeries Moments、Outplayedのフォルダーは自動で見つかります。NVIDIAやOBSの録画など、それ以外はフォルダーを選んでください。クリップは元の日付とゲームごとのフォルダーのままコピーされ、以前のアプリのファイルは元の場所に残ります。</p></details>
+</div>
+<div class="faq span-6">
+<details open=""><summary>Echo Cloudは必要ですか？</summary><p>いいえ。クリップは常にPCに保存されます。バックアップには、代わりにGoogle Drive、MEGA、pCloud、Filen、自分のWebDAV/SFTP/S3サーバー、NASを接続することもでき、どれにも無料の選択肢があります。自分のクラウドを接続すると、バックアップはそちらに保存され、Echo CloudはDiscord内で再生できる共有リンクにだけ使われます。</p></details>
+<details open=""><summary>Echoはオープンソースですか？</summary><p>はい。EchoはGPL-3.0ライセンスのフリーソフトウェアです。アプリ、Echo Cloudのサーバー、このWebサイトはすべて<a href="https://github.com/Resister0/echoclip">GitHub</a>で公開しているので、中身を確認したり、自分でビルドしたり、改善を提案したりできます。</p></details>
+<details open=""><summary>Echoはなぜこんなに軽いのですか？</summary><p>ほとんどのクリップアプリはElectronで作られていて、Chromiumブラウザーを丸ごと同梱しています。Echo 2.0はネイティブのRustアプリです。Windowsでは自前でインターフェースを描画し、クリップはmpvで再生するので、ブラウザーエンジンは一切使いません。（Linuxでは今のところ、システムにすでにあるWebビューを借りています。）</p></details>
+</div>
+</div>
+</div>
+</section>
+<section aria-labelledby="faq-setup-h" class="section" id="faq-setup" style="--hm: 2">
+<div class="wrap">
+<div class="grid grid--top">
+<h2 class="span-5" id="faq-setup-h">Windows、Linux、Steam DeckでEchoを</h2>
+<div class="span-6 start-7 stack-4"><p class="ec-soft">WindowsとLinuxで必要なものと、うまく動かないときの相談先。</p>
+<ul aria-label="Echoが動くシステム" class="ec-icons">
+<li><img alt="" class="ic" height="24" loading="lazy" src="/icons/windows.svg" width="24"/>Windows 10・11</li>
+<li><img alt="" class="ic" height="24" loading="lazy" src="/icons/linux-tux.svg" width="21"/>Linux</li>
+<li><img alt="" class="ic" height="24" loading="lazy" src="/icons/flatpak.svg" width="22"/>Flatpak</li>
+<li><img alt="" class="ic ic-ink" height="24" loading="lazy" src="/icons/steam.svg" width="24"/>Steam Deck</li>
+</ul></div>
+</div>
+<div class="grid grid--top ec-faq">
+<div class="faq span-6">
+<details open=""><summary>WindowsがEchoについて警告するのはなぜですか？</summary><p>今はほとんど出ません。Echo 2.0から、インストーラーとEchoClip.exeはCertumのオープンソース向けコード署名証明書で署名されています。ただ、証明書がまだ新しいため、信頼が積み上がるまでは、PCによってはWindows SmartScreenが「PCが保護されました」と表示することがあります。その場合は「詳細情報」→「実行」をクリックしてください。Echoはオープンソースなので、誰でも中身を確認できます。もしウイルス対策ソフトが反応したら、それは誤検知です。Discordで教えてください。</p></details>
+<details open=""><summary>Echoを動かすには何が必要ですか？</summary><p><b>Windows：</b>Windows 10（バージョン1903以降）またはWindows 11の64ビット版と、ビデオエンコーダー付きのグラフィックボード（ここ8年ほどのNVIDIA、AMD、IntelのGPUならほぼすべて）。<b>Linux：</b>現在の64ビット版ディストリビューション。完全に対応させるなら、Ubuntu 22.04より新しいもの。Flatpakは必要なものをすべて同梱しています。AppImageはシステムのgpu-screen-recorderとffmpegを使います。リプレイバッファには少しディスク容量が必要です（標準画質で10分あたり約1.5 GB）。</p></details>
+</div>
+<div class="faq span-6">
+<details open=""><summary>どのLinuxディストリビューションで動きますか？</summary><p>現在の64ビット版ならほとんどで動きます。いちばんよくテストしているのはKDE PlasmaのFedora / Nobaraです。入手方法は2つあります。<b>Flatpak</b>はgpu-screen-recorderとffmpegを同梱しているので、Steam DeckやBazziteなど、追加のプログラムを簡単に入れられないシステム向けです。アップデートはDiscover、GNOME Software、Bazaarから行います。<b>AppImage</b>はほぼどこでも動く1つのファイルで、自動でアップデートしますが、gpu-screen-recorderとffmpegをディストリビューションから入れておく必要があります。どちらも<a href="/ja/download">ダウンロードページ</a>にあります。</p></details>
+<details open=""><summary>困ったときや提案したいときは、どこに連絡すればいいですか？</summary><p><a href="https://discord.gg/JPVewEfUQs">EchoのDiscord</a>へどうぞ。ヘルプフォーラム、アイデアを出す場所、新バージョンのお知らせチャンネルがあります。Echoの「設定 → アプリ → <b>ログを送信</b>」でリンクが作れるので、それを貼ってもらえれば問題をすばやく見つけられます。</p></details>
+</div>
+</div>
+</div>
+</section>
+</main>
+<footer aria-labelledby="close-h" class="footer closing footer--dark g2m" id="contact">
+<div class="wrap">
+<div class="closing__cta close--type">
+<div class="section-head">
+<h2 id="close-h">お使いのPCにEchoをダウンロード</h2>
+<p class="t-small muted">Windows 10/11とLinuxで無料。広告もアカウントもいりません。</p>
+</div>
+<a class="btn btn--primary ec-closebtn" href="/ja/download">Echoをダウンロード</a>
+<p class="ec-cloudline">バックアップやDiscordで再生できる共有リンクが欲しいなら、<a href="/ja/pricing">Echo Cloudは10 GB無料から</a></p>
+</div>
+<div class="closing__links">
+<div class="grid">
+<div class="span-4 stack-4">
+<a class="nav__logo" href="/ja/"><span class="ec-logo"><svg aria-hidden="true" viewbox="0 0 64 64"><g opacity=".72"><path d="M11.8 40 A21.75 21.75 0 1 1 35.6 53.5 A1.75 1.75 0 0 1 35 50 A18.25 18.25 0 1 0 15 38.7 A1.75 1.75 0 0 1 11.8 40Z" fill="#fff" stroke-width="0"></path><path d="M18 16.7 L9.4 21.2 L17.7 26.4Z" fill="#fff" stroke="#fff" stroke-linejoin="round" stroke-width="2"></path></g><path d="M27.6 21.4 L43.2 31.9 L27.6 42.4Z" fill="#fff" stroke="#fff" stroke-linejoin="round" stroke-width="2"></path></svg></span>EchoClip</a>
+<p class="footer__lede">Windows・Linux向けの、無料でオープンソースのゲームクリップ録画ソフト。</p>
+</div>
+<div class="span-2 footer__col"><h3>Echo</h3><ul><li><a href="/ja/#features">機能</a></li><li><a href="/ja/#extras">ちょっとした機能</a></li><li><a href="/ja/pricing">Echo Cloud</a></li><li><a href="/changelog">新機能</a></li><li><a href="/ja/vs-medal">Echo vs Medal</a></li><li><a href="/ja/clip-games-on-linux">Linuxでのクリップ</a></li><li><a href="/medalencoder-exe">MedalEncoder.exe</a></li></ul></div>
+<div class="span-2 footer__col"><h3>ヘルプ</h3><ul><li><a href="https://discord.gg/JPVewEfUQs">Discord</a></li><li><a href="mailto:support@echoclip.link">メールでサポート</a></li></ul></div>
+<div class="span-2 footer__col"><h3>ソース</h3><ul><li><a href="https://github.com/Resister0/echoclip">GitHub</a></li><li><a href="/code-signing">コード署名ポリシー</a></li></ul></div>
+<div class="span-2 footer__col"><h3>法的情報</h3><ul><li><a href="/terms">利用規約</a></li><li><a href="/privacy">プライバシー</a></li><li><a href="/status">ステータス</a></li></ul></div>
+</div>
+<div aria-label="Sonelaのほかのアプリ" class="ec-more"><a class="ec-more__brand" href="https://sonela.app/"><img alt="" height="32" loading="lazy" src="/icons/sonela.svg" width="32"/><span><b>Sonelaのほかのアプリ</b><small>EchoはSonelaの一員です。PCゲーマー向けの小さな無料アプリ</small></span></a>
+<a class="ec-more__app" href="https://sonela.app/aimdot"><img alt="" height="32" loading="lazy" src="/icons/aimdot.svg" width="32"/><span><b>Aimdot</b><small>クロスヘアオーバーレイ · 公開中</small></span></a>
+<a class="ec-more__app" href="https://sonela.app/lasso"><img alt="" height="32" loading="lazy" src="/icons/lasso.svg" width="32"/><span><b>Lasso</b><small>スクリーンショットツール · 公開中</small></span></a>
+<a class="ec-more__link" href="https://sonela.app/">sonela.app</a></div>
+<!-- i18n:langs -->
+<nav class="ec-langs" aria-label="Language" translate="no"><a href="/" hreflang="en" lang="en">English</a> <a href="/pt/" hreflang="pt" lang="pt">Português (Brasil)</a> <a href="/de/" hreflang="de" lang="de">Deutsch</a> <a href="/es/" hreflang="es" lang="es">Español</a> <a href="/fr/" hreflang="fr" lang="fr">Français</a> <a href="/tr/" hreflang="tr" lang="tr">Türkçe</a> <a href="/ja/" hreflang="ja" lang="ja" aria-current="page">日本語</a> <a href="/da/" hreflang="da" lang="da">Dansk</a> <a href="/fo/" hreflang="fo" lang="fo">Føroyskt</a> <a href="/pl/" hreflang="pl" lang="pl">Polski</a> <a href="/it/" hreflang="it" lang="it">Italiano</a> <a href="/nl/" hreflang="nl" lang="nl">Nederlands</a> <a href="/sv/" hreflang="sv" lang="sv">Svenska</a> <a href="/no/" hreflang="no" lang="no">Norsk</a> <a href="/ru/" hreflang="ru" lang="ru">Русский</a> <a href="/uk/" hreflang="uk" lang="uk">Українська</a> <a href="/lt/" hreflang="lt" lang="lt">Lietuvių</a> <a href="/lv/" hreflang="lv" lang="lv">Latviešu</a> <a href="/vi/" hreflang="vi" lang="vi">Tiếng Việt</a></nav>
+<!-- /i18n:langs -->
+<div class="footer__legal"><span>© 2026 EchoClip · 略して「Echo」 · オープンソース（GPL-3.0）</span>
+<span>Discord、Medal、Windowsなどの製品名は各所有者に帰属します。EchoClipはそれらと提携していません。</span></div>
+</div>
+</div>
+</footer>
+<script src="/i18n/ja.js"></script>
+<script src="/site.js"></script>
+<script src="/assets/system.js" type="module"></script>
+<script src="/assets/motion/motion.js" type="module"></script>
+<script src="/assets/layout/layout.js" type="module"></script>
+<script src="/assets/diagrams/mount.js" type="module"></script>
+</body>
+</html>

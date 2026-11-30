@@ -1,6 +1,6 @@
-//! Chat B: Echo's feedback sounds (recorder.rs sound_wav / play_sound): synthesised WAVs, or the user's own .wav
+//! Echo's feedback sounds (recorder.rs sound_wav / play_sound): synthesised WAVs, or your own .wav
 //! from settings "sound_files". Windows: PlaySoundW from winmm.dll (loaded at run time); Linux: pw-play / paplay.
-//! The recorder (Chat A) can call `play(kind, &settings_json, false)` for saved / failed / mark / shot / stopped.
+//! The recorder can call `play(kind, &settings_json, false)` for saved / failed / mark / shot / stopped.
 use serde_json::Value;
 
 /// "saved" | "failed" | "mark" | "shot" | "stopped"

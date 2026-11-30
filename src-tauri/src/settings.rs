@@ -34,6 +34,17 @@ pub struct CloudAccount {
     pub root: String,
 }
 
+/// Rate control for a recording (Settings > Quality > Recording, 29 Nov 2026). mode "" = the usual way.
+#[derive(Clone, PartialEq, Debug, Default)]
+pub struct RateCtl {
+    pub mode: String,
+    pub kbps: u32,
+    pub max_kbps: u32,
+    pub qp: u32,
+    pub cq: u32,
+    pub preset: String,
+}
+
 #[derive(Serialize, Deserialize, Clone, PartialEq, Debug)]
 #[serde(default)]
 pub struct Settings {
@@ -91,6 +102,8 @@ pub struct Settings {
     pub games: Vec<GameRule>,
     /// only keep the replay buffer running while a game is open
     pub only_while_game: bool,
+    /// with only_while_game: also record while Discord is in a voice call (29 Nov 2026)
+    pub record_discord_calls: bool,
     pub sound_on_mark: bool,
     pub sound_on_shot: bool,
     /// warning sound when the recorder stops by itself
@@ -110,6 +123,13 @@ pub struct Settings {
     pub mic_mute_key: String,
     /// hotkey that shows Echo's window / sends it back to the tray ("" = off)
     pub show_key: String,
+    /// privacy hotkey: pauses recording and empties the replay buffer, press again to record again ("" = off;
+    /// 29 Nov 2026, from iKoch)
+    pub privacy_key: String,
+    /// empty the replay buffer after every saved clip, so the next clip never repeats the same moments
+    pub clear_after_clip: bool,
+    /// the app's language ("" = the system's; "en", "de", ... = prototype-native/src/i18n.rs LANGS). 29 Nov 2026
+    pub language: String,
     /// push-to-talk: mic is only recorded while this key is held
     pub push_to_talk: bool,
     pub ptt_key: String,
@@ -136,7 +156,7 @@ pub struct Settings {
     /// which clips upload by themselves: "off", "favs" (favourites) or "all" (every new clip + favourites)
     pub cloud_upload: String,
     /// download clips that other PCs (Windows / Linux) uploaded. OFF by default (12 Nov 2026): a clip from another
-    /// PC stays in the cloud and streams when it's played; it only lands on this PC when the user asks
+    /// PC stays in the cloud and streams when it's played; it only lands on this PC when you ask
     pub cloud_download: bool,
     /// 0 = file from when cloud_download was on by default (switched off once in load())
     #[serde(default)]
@@ -165,15 +185,15 @@ pub struct Settings {
     /// with several clouds: where new uploads go. "" = the one with the most free space (old behaviour),
     /// "echocloud" = Echo Cloud while it has room (Discord share links), or a cloud account id ("3")
     pub cloud_target: String,
-    /// copy the share link after uploading a clip by hand. OFF by default (chat 27): a link puts a copy in
-    /// Echo Cloud, and Echo Cloud should only fill up when the user asks for it
+    /// copy the share link after uploading a clip by hand. OFF by default: a link puts a copy in
+    /// Echo Cloud, and Echo Cloud should only fill up when you ask for it
     pub auto_copy_link: bool,
     /// 0 = file from when auto_copy_link was on by default (switched off once in load())
     #[serde(default)]
     pub link_v: u32,
     /// renamed / merged game folders: game (or old folder) name -> folder name ("" = main folder)
     pub folder_alias: std::collections::BTreeMap<String, String>,
-    /// apps the user removed from "Your games" and never wants treated as a game
+    /// apps you removed from "Your games" and never wants treated as a game
     pub not_games: Vec<String>,
     /// the first-start setup was shown
     pub setup_done: bool,
@@ -202,7 +222,7 @@ pub struct Settings {
     pub pad_buttons: u16,
     pub pad_seconds: u32,
     /// animated watermark on exports, Discord-size copies, montages and GIFs (recorded clips stay clean):
-    /// "link" (default since 12 Nov 2026) = Echo + "echoclip.link", "kimbo" = Echo + "By Kimbo", "echo" = just Echo, "off"
+    /// "link" (default since 12 Nov 2026) = Echo + "echoclip.link", "echo" = just Echo, "off" (an old "kimbo" counts as "link")
     pub watermark_style: String,
     /// colour theme (Settings > Appearance): "" = Violet, "ocean", "ember", …, "custom" = theme_accent + theme_bg
     pub theme: String,
@@ -214,6 +234,27 @@ pub struct Settings {
     pub update_channel: String,
     /// the shared dev-channel code the server checks (sent as x-echo-code). "pass" in the name = left out of Send log
     pub channel_pass: String,
+    /// Settings > Quality > Recording (29 Nov 2026): what the Record button records with. ""/0 = the same as
+    /// Clipping. A recording restarts the recorder once with these (recorder.rs REC_MODE) and back on Stop.
+    pub rec_resolution: String,
+    pub rec_fps: u32,
+    /// bitrate in kbps (CBR / VBR average); 0 = Clipping's
+    pub rec_kbps: u32,
+    /// rate control: "" = like Clipping (smart bitrate / CBR), "cbr", "vbr", "cqp", "cq" (Windows: quality 1-100)
+    pub rec_rc: String,
+    /// VBR's most in busy moments (kbps); 0 = 1.5x the average
+    pub rec_max_kbps: u32,
+    /// CQP: the fixed QP, 0-51 (lower = sharper and bigger)
+    pub rec_qp: u32,
+    /// CQ (Windows): quality 1-100
+    pub rec_cq: u32,
+    /// Linux (gpu-screen-recorder only has steps for VBR / QP): medium, high, very_high, ultra
+    pub rec_preset: String,
+    /// what the encoder is asked for right now - only set by for_recording(), never saved
+    #[serde(skip)]
+    pub rc: RateCtl,
+    /// Settings > Quality: the tab shown last ("clip" / "rec"; "" = Clipping)
+    pub quality_tab: String,
 }
 
 impl Default for Settings {
@@ -262,6 +303,7 @@ impl Default for Settings {
             discord_custom_mb: 100.0,
             games: Vec::new(),
             only_while_game: false,
+            record_discord_calls: false,
             sound_on_mark: true,
             sound_on_shot: true,
             sound_on_stop: true,
@@ -274,6 +316,9 @@ impl Default for Settings {
             r2_url: String::new(),
             mic_mute_key: String::new(),
             show_key: String::new(),
+            privacy_key: String::new(),
+            clear_after_clip: false,
+            language: String::new(),
             push_to_talk: false,
             ptt_key: String::new(),
             mic_denoise: true,
@@ -294,7 +339,7 @@ impl Default for Settings {
             pad_buttons: 0,
             pad_seconds: 0,
             watermark_style: "link".into(),
-            // chat 30: Linux follows the desktop's light/dark setting by default (AppImageHub); Windows stays Violet
+            // Linux follows the desktop's light/dark setting by default (AppImageHub); Windows stays Violet
             theme: if cfg!(target_os = "linux") { "system".into() } else { String::new() },
             theme_accent: String::new(),
             theme_bg: String::new(),
@@ -328,14 +373,23 @@ impl Default for Settings {
             codec: "h264".into(),
             update_channel: String::new(),
             channel_pass: String::new(),
+            rec_resolution: String::new(),
+            rec_fps: 0,
+            rec_kbps: 0,
+            rec_rc: String::new(),
+            rec_max_kbps: 0,
+            rec_qp: 20,
+            rec_cq: 75,
+            rec_preset: "very_high".into(),
+            rc: RateCtl::default(),
+            quality_tab: String::new(),
         }
     }
 }
 
 // ---------- Echo's own folder ----------
 // %APPDATA%\EchoClip (Linux: ~/.config/EchoClip - rec_core::early_env points APPDATA there; Flatpak: inside its own
-// config folder). Until 24 Nov 2026 it was "Clipper", the app's first test name (the user: "why is Echo still called
-// Clipper in some places"). The Echo that holds the single-instance lock renames it ONCE at start (move_old_folder):
+// config folder). Until 24 Nov 2026 it was "Clipper", the app's first test name. The Echo that holds the single-instance lock renames it ONCE at start (move_old_folder):
 // one rename = everything moves or nothing does, so settings, sign-ins, stickers and downloaded tools are never split.
 // If the rename can't happen (a file in use, a folder with the new name that isn't Echo's), Echo simply keeps using
 // "Clipper" and tries again next start. Afterwards a link named "Clipper" points at the new folder, so an older Echo
@@ -443,7 +497,7 @@ impl Settings {
     }
 
     pub fn load() -> Self {
-        // QA 11 Nov 2026: a UTF-8 byte-order mark (Windows PowerShell 5 `Set-Content -Encoding utf8`, some editors)
+        // 11 Nov 2026: a UTF-8 byte-order mark (Windows PowerShell 5 `Set-Content -Encoding utf8`, some editors)
         // made serde refuse the file = defaults: Videos\EchoClips, signed out, and the next save overwrote it all
         let mut s: Self = fs::read_to_string(Self::path())
             .ok()
@@ -465,7 +519,7 @@ impl Settings {
         if plain && secret::available() {
             let _ = s.save();
         }
-        // Smart bitrate arrived (chat 15): the old bitrate becomes the AVERAGE (Balanced = 60% of the maximum),
+        // Smart bitrate arrived: the old bitrate becomes the AVERAGE (Balanced = 60% of the maximum),
         // so clips stay about the same size, busy moments get up to ~1.7x the bits, and nothing gets softer.
         if s.smart_v < 1 {
             let max = (s.bitrate_mbps as f64 / 0.6).round() as u32;
@@ -491,7 +545,7 @@ impl Settings {
             let _ = s.save();
         }
         // "Get clips from my other PCs" was on by default: every new clip from another PC was downloaded here by
-        // itself, while the user wanted it to stay in the cloud and stream (12 Nov 2026) - off once for everyone
+        // itself, while I wanted it to stay in the cloud and stream (12 Nov 2026) - off once for everyone
         // (switch it on again in Settings › Cloud › Sync)
         if s.dl_v < 1 {
             s.cloud_download = false;
@@ -547,6 +601,37 @@ impl Settings {
     pub fn game_rule(&self, name: &str) -> GameRule {
         self.games.iter().find(|g| g.name.eq_ignore_ascii_case(name)).cloned()
             .unwrap_or(GameRule { name: name.into(), record: true, folder: true })
+    }
+
+    /// The settings a Record-button recording uses: Clipping's, with Settings > Quality > Recording's on top.
+    pub fn for_recording(&self) -> Settings {
+        let mut s = self.clone();
+        if !self.rec_resolution.is_empty() {
+            s.resolution = self.rec_resolution.clone();
+        }
+        if self.rec_fps > 0 {
+            s.fps = self.rec_fps.clamp(10, 360);
+        }
+        let kbps = if self.rec_kbps > 0 { self.rec_kbps.clamp(1000, 500_000) } else { self.bitrate_mbps * 1000 };
+        if self.rec_kbps > 0 {
+            s.bitrate_mbps = kbps.div_ceil(1000);
+        }
+        if matches!(self.rec_rc.as_str(), "cbr" | "vbr" | "cqp" | "cq") {
+            let max = if self.rec_max_kbps > 0 { self.rec_max_kbps.clamp(kbps, 800_000) } else { kbps / 2 * 3 };
+            s.smart_bitrate = false;
+            s.rc = RateCtl { mode: self.rec_rc.clone(), kbps, max_kbps: max, qp: self.rec_qp.min(51), cq: self.rec_cq.clamp(1, 100), preset: self.rec_preset.clone() };
+            if self.rec_rc == "vbr" {
+                // the buffer / pipe sizes follow bitrate_mbps: give them room for the peaks
+                s.bitrate_mbps = max.div_ceil(1000);
+            }
+        }
+        s
+    }
+
+    /// Does a recording need its own recorder start (its settings differ from Clipping's)?
+    pub fn recording_differs(&self) -> bool {
+        let r = self.for_recording();
+        r.resolution != self.resolution || r.fps != self.fps || r.bitrate_mbps != self.bitrate_mbps || !r.rc.mode.is_empty()
     }
 
     /// Does changing from `self` to `new` require restarting the recorder?
@@ -782,5 +867,35 @@ mod folder_tests {
         assert!(move_old_folder_in(&b).contains("renamed"));
         assert_eq!(data_dir_in(&b), b.join(DIR_NAME));
         let _ = fs::remove_dir_all(&b);
+    }
+}
+
+#[cfg(test)]
+mod recording_tests {
+    use super::*;
+
+    /// 29 Nov 2026: Settings > Quality > Recording - empty = Clipping's settings, no extra recorder start
+    #[test]
+    fn recording_falls_back_to_clipping() {
+        let mut s = Settings::default();
+        assert!(!s.recording_differs());
+        assert_eq!(s.for_recording().fps, s.fps);
+        s.rec_fps = 120;
+        s.rec_kbps = 900_000;
+        let r = s.for_recording();
+        assert_eq!((r.fps, r.bitrate_mbps, r.resolution.as_str()), (120, 500, "native"));
+        assert!(s.recording_differs());
+        s.rec_fps = s.fps;
+        s.rec_kbps = 0;
+        assert!(!s.recording_differs(), "the same values as Clipping = no restart");
+        s.rec_rc = "cqp".into();
+        s.rec_qp = 70;
+        let r = s.for_recording();
+        assert!(s.recording_differs() && !r.smart_bitrate);
+        assert_eq!((r.rc.mode.as_str(), r.rc.qp, r.rc.kbps), ("cqp", 51, s.bitrate_mbps * 1000));
+        s.rec_rc = "vbr".into();
+        s.rec_kbps = 20_000;
+        let r = s.for_recording();
+        assert_eq!((r.rc.kbps, r.rc.max_kbps, r.bitrate_mbps), (20_000, 30_000, 30));
     }
 }

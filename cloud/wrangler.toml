@@ -38,5 +38,5 @@ MAIL_FROM = "Echo <noreply@echoclip.link>"
 # plans: free quota in GB
 FREE_GB = "10"
 # storage keys from /creds are read-only: uploads, deletes and moves go through the server (/upload, /delete, /move),
-# so nobody can write past their plan with the keys (Echo from chat 16 on; "rw" = old behaviour)
+# so nobody can write past their plan with the keys (newer Echo builds; "rw" = old behaviour)
 UPLOAD_KEYS = "ro"

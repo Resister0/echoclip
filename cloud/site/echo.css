@@ -40,6 +40,16 @@
 .themebtn svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
 .themes { position: absolute; right: 0; top: calc(100% + 12px); background: var(--p-surface); border: 1px solid var(--line); border-radius: var(--r-md); padding: var(--s-4); display: grid; grid-template-columns: repeat(4, 72px); gap: var(--s-2); z-index: 20; }
 .themes[hidden] { display: none; }
+/* the language button: a globe + the language's short code, its list drops down like the theme list */
+.langpick { position: relative; }
+.langbtn { height: 40px; display: flex; align-items: center; gap: 6px; padding: 0 10px; border: 0; border-radius: var(--r-btn); background: transparent; color: var(--muted); font: inherit; font-size: 13px; font-weight: 500; cursor: pointer; }
+.langbtn:hover, .langbtn[aria-expanded="true"] { color: var(--ink); }
+.langbtn svg { width: 17px; height: 17px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+.langpop { position: absolute; right: 0; top: calc(100% + 12px); z-index: 60; width: max-content; max-width: calc(100vw - 32px); max-height: calc(100vh - 110px); overflow-y: auto; display: grid; grid-auto-flow: column; grid-template-rows: repeat(10, auto); gap: 2px; padding: 6px; background: var(--p-surface); border: 1px solid var(--line); border-radius: var(--r-md); box-shadow: 0 18px 50px #0008; }
+.langpop[hidden] { display: none; }
+.langpop a { padding: 8px 12px; border-radius: var(--r-sm); color: var(--muted); text-decoration: none; font-size: 14px; }
+.langpop a:hover { background: color-mix(in oklab, var(--ink) 7%, transparent); color: var(--ink); }
+.langpop a[aria-current] { color: var(--ink); font-weight: 600; }
 .themes p { grid-column: 1 / -1; margin: 0 0 var(--s-1); font-size: var(--t-label); font-weight: 500; color: var(--muted); }
 .themes button { border: 1px solid var(--line); background: var(--p-bg); border-radius: var(--r-sm); padding: 8px 4px 6px; min-height: 56px; cursor: pointer; color: var(--muted); font: inherit; font-size: var(--t-label); display: grid; gap: 6px; justify-items: center; }
 .themes button.on { border-color: var(--ink); color: var(--ink); }
@@ -127,6 +137,69 @@
 .atoast b { color: #f5f5f7; font-weight: 500; }
 .atoast a { white-space: nowrap; font-weight: 500; color: var(--ec-link); }
 .amain::after { content: ""; position: absolute; inset: auto 0 0 0; height: 64px; background: linear-gradient(transparent, #0d0d10); pointer-events: none; }
+/* 30 Nov 2026: the preview looks like Echo 2.0.28 - tabs on top of the sidebar, square icon tiles, see-through marks
+   on the pictures, Delete / Folder / Cloud sliding out left of Edit, and a Settings page you can open */
+.atop .atitle { display:flex; align-items:center; gap:8px; font-weight:600; font-size:15px; margin:-8px 0; padding:0; width:188px; flex:none; align-self:stretch; border-right:0; position:relative; box-sizing:border-box; }
+/* the line after the page name sits right over the sidebar's edge and runs the bar's full height, fading out at the top */
+.atop .atitle::after { content:""; position:absolute; right:0; top:0; bottom:0; width:1px; background:linear-gradient(transparent, var(--a-line) 60%); }
+.atitle .ec-logo { width:24px; height:24px; }
+.app[data-view="settings"] .avl, .app[data-view="library"] .avs { display:none; }
+.app[data-view="library"] .vset, .app[data-view="settings"] .vlib { display:none; }
+.atop .apill { border:0; padding:3px 6px; }
+.atop .apill svg { width:10px; height:10px; }
+.atop .abtn { background:var(--a-panel); }
+.atop .abtn.pri { background:rgba(var(--accent-rgb),.16); border-color:rgba(var(--accent-rgb),.55); box-shadow:none; color:var(--ec-link); }
+.atop .abtn.pri:hover { background:rgba(var(--accent-rgb),.26); filter:none; }
+.arail { background:#0b0b0e; padding:12px 10px 10px; }
+.atabs { display:flex; gap:14px; padding:2px 6px 10px; margin-bottom:6px; border-bottom:1px solid var(--a-line); }
+.atab { color:var(--a-muted); font-weight:600; font-size:12.5px; padding-bottom:3px; border-bottom:2px solid transparent; cursor:pointer; }
+.atab:hover { color:#f5f5f7; }
+.app[data-view="library"] .atab[data-v="library"], .app[data-view="settings"] .atab[data-v="settings"] { color:#f5f5f7; border-bottom-color:rgb(var(--accent-rgb)); }
+.arail .vlib, .arail .vset { display:flex; flex-direction:column; gap:1px; }
+.app[data-view="library"] .arail .vset, .app[data-view="settings"] .arail .vlib { display:none; }
+.aflt, .aset { padding:5px 8px; gap:9px; }
+.aset { display:flex; align-items:center; border-radius:8px; color:var(--a-muted); cursor:pointer; }
+.aset:hover, .aflt:hover { color:#f5f5f7; }
+.aset.on { background:linear-gradient(90deg,rgba(var(--accent-rgb),.22),rgba(var(--accent-rgb),.03)); color:#f5f5f7; box-shadow:inset 2px 0 0 rgb(var(--accent-rgb)); }
+.ati { width:18px; height:18px; border-radius:5px; background:var(--a-panel2); display:grid; place-items:center; flex:none; color:var(--a-muted); }
+.ati svg { width:11px; height:11px; }
+.aflt.on .ati { background:rgba(var(--accent-rgb),.25); color:var(--ec-link); }
+.aflt.on { background:var(--a-panel); }
+.aflt u { width:18px; height:18px; }
+.asearch--set { width:auto; margin:2px 0 6px; font-size:11px; }
+.asearch kbd { margin-left:auto; font-size:9px; padding:1px 3px; } .asearch kbd + kbd { margin-left:2px; }
+.astat { background:none; border:0; border-top:1px solid var(--a-line); border-radius:0; padding:10px 4px 0; gap:4px; }
+.astat b { justify-content:space-between; font-size:12px; } .astat b em { font-style:normal; color:var(--ec-link); font-weight:600; }
+.apc, .aprof { display:flex; align-items:center; gap:8px; } .apc .abar { flex:1; margin:0; height:6px; background:repeating-linear-gradient(115deg,var(--a-panel2) 0 2px,transparent 2px 4px); }
+.apc .abar i { width:8%; } .aprof { justify-content:space-between; margin-top:2px; } .aprof b { font-size:11px; }
+.atool { gap:10px; margin-bottom:8px; }
+.aplain2 { display:flex; align-items:center; gap:5px; color:var(--a-muted); } .aplain2 b { color:#f5f5f7; font-weight:600; } .aplain2 svg { width:12px; height:12px; }
+.aseg { display:flex; gap:2px; } .aseg i { display:grid; place-items:center; width:24px; height:22px; border-radius:6px; color:var(--a-muted); } .aseg i.on { background:var(--a-panel2); color:#f5f5f7; } .aseg svg { width:12px; height:12px; }
+.asearch { width:180px; }
+.agroup { display:flex; align-items:center; gap:2px; margin:10px 0 8px; padding:6px 10px; border-radius:8px; background:linear-gradient(90deg,rgba(255,255,255,.05),transparent 70%); font-size:12.5px; }
+.mclip { background:color-mix(in srgb, var(--a-panel) 70%, #0d0d10); }
+.mmarks { position:absolute; left:6px; bottom:6px; display:flex; gap:4px; }
+.mk { font-style:normal; display:flex; align-items:center; gap:3px; font-size:8.5px; font-weight:600; letter-spacing:.04em; color:#fff; background:#ffffff1f; border:1px solid #ffffff40; border-radius:4px; padding:1px 5px; backdrop-filter:blur(6px); }
+.mk svg { width:9px; height:9px; } .mk--ico { padding:1px 3px; }
+.mk--new { background:rgba(var(--accent-rgb),.32); border-color:rgba(var(--accent-rgb),.7); }
+.mthumb::after { content:""; position:absolute; left:0; right:0; bottom:0; height:40%; background:linear-gradient(transparent,#0008); pointer-events:none; }
+.mthumb b, .mmarks { z-index:1; }
+.medit { cursor:pointer; }
+/* the settings page: one page you can look at, the others say so */
+.shead { font-size:17px; margin:4px 0 2px; } .ssub { color:var(--a-muted); font-size:11.5px; margin:0 0 10px; }
+.salab { display:flex; justify-content:space-between; align-items:center; border-bottom:1px solid var(--a-line); padding:8px 2px 8px; margin:0; }
+.sadd { text-transform:none; letter-spacing:0; font-size:10.5px; color:#f5f5f7; border:1px solid var(--a-line); border-radius:6px; padding:3px 8px; cursor:pointer; font-weight:600; }
+.hrow { display:flex; align-items:center; gap:10px; padding:9px 2px; border-bottom:1px solid var(--a-line); }
+.hrow > div { flex:1; min-width:0; } .hrow b { display:block; font-size:12px; font-weight:600; } .hrow small { display:block; color:var(--a-muted); font-size:10.5px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.hkeys { display:flex; gap:3px; cursor:pointer; } .hkeys kbd { font-size:10.5px; padding:4px 7px; }
+.hlen, .hset { display:flex; align-items:center; gap:4px; cursor:pointer; color:var(--a-muted); font-size:11px; } .hlen { border:1px solid var(--a-line); border-radius:7px; padding:4px 7px; color:#f5f5f7; }
+.hlen svg, .hset svg { width:10px; height:10px; }
+.hkeys:hover kbd, .hlen:hover, .hset:hover, .sadd:hover { border-color:var(--a-muted); color:#f5f5f7; }
+@media (max-width:1023px) { .app[data-view="settings"] .vset { display:none; } .app[data-view="settings"] .vlib { display:block; } .atop .atitle { width:auto; padding-right:12px; } }
+.mclip:hover .mmeta > div, .mclip.menu .mmeta > div { visibility: visible; }
+.mact .mx { display: grid; max-width: 0; opacity: 0; overflow: hidden; margin-right: -4px; transition: max-width .18s, opacity .15s, margin .18s; }
+.mclip:hover .mact .mx, .mclip.menu .mact .mx { max-width: 22px; opacity: 1; margin-right: 0; }
+.mx.del:hover { color: #fb5c7c; }
 @media (max-width: 1023px) {
   #library .app { grid-template-columns: minmax(0, 1fr); }
   .arail, .apill, .asearch, .awin, .aplain, .atool .aico, .atool .ahide { display: none; }
@@ -265,7 +338,7 @@
 .hero__stage > picture { position: absolute; inset: 0; }
 .hero__stage > picture > img { width: 100%; height: 100%; max-width: none; object-fit: cover; object-position: var(--ly-pos, 0% 0%); display: block; }
 
-/* 11 Nov 2026 (the user): no pale "sage" boxes; the example panels sit on a dark Echo-violet ground */
+/* 11 Nov 2026: no pale "sage" boxes; the example panels sit on a dark Echo-violet ground */
 html[data-ground] { --ground-bg: #17141f; --ground-surface: #201b2c; --ground-ink: #efefef; --ground-muted: #aaa4bb; --ground-accent: #8b6dff; }
 /* the Copy menu: a little larger, rows of one height, like the app's own menu */
 .ec-menu { width: 340px; padding: 8px; font-size: 14px; }
@@ -309,7 +382,7 @@ html[data-zoom] .mo-lt__type { font-size: min(150px, 9vw / var(--z)); }
 .ec-claim { margin: var(--s-4) 0 0; font-weight: 500; }
 @media (max-width: 1023px) { .ec-built > .span-6 { margin-top: var(--s-7); } }
 
-/* violet options for the user to compare (11 Nov 2026): <html data-accent="..."> */
+/* violet options to compare (11 Nov 2026): <html data-accent="..."> */
 :root[data-accent="true"]   { --p-accent: #8a3ffc; --p-action: #7a2ff0; --p-inv-accent: #8a3ffc; --p-inv-action: #7a2ff0; --ec-link: #b98cff; --accent-rgb: 138,63,252; }
 :root[data-accent="grape"]  { --p-accent: #7b3fe4; --p-action: #6a2fd1; --p-inv-accent: #7b3fe4; --p-inv-action: #6a2fd1; --ec-link: #b794f6; --accent-rgb: 123,63,228; }
 :root[data-accent="orchid"] { --p-accent: #a84cf0; --p-action: #9036d9; --p-inv-accent: #a84cf0; --p-inv-action: #9036d9; --ec-link: #d39bff; --accent-rgb: 168,76,240; }
@@ -323,11 +396,11 @@ html[data-zoom] .mo-lt__type { font-size: min(150px, 9vw / var(--z)); }
 html[data-ground] { --ground-bg: #6b56c2; --ground-surface: #7a66cf; --ground-ink: #ffffff; --ground-muted: #e8e2ff; --ground-accent: #ffffff; }
 .ec-ico { background: #201b2c; }
 /* the extras' icons sit flush on the column line (no tile), so every item starts on the grid */
-.ec-extras .ec-ico { width: auto; height: auto; background: none; display: block; color: #a996ff; }
+.ec-extras .ec-ico { width: auto; height: auto; background: none; display: block; place-items: start; color: #a996ff; }
 .ec-extras .ec-ico svg { width: 24px; height: 24px; display: block; }
 @media (max-width: 639px) { #built .ec-hub { --p-h: 520px; } }
 
-/* 11 Nov 2026 (the user: "is this supposed to be it?"): the hero screenshot no longer runs off both sides of the
+/* 11 Nov 2026: the hero screenshot no longer runs off both sides of the
    screen; it sits inside the page edges as an app window, the whole width of the app visible, the bottom
    running into the next screen */
 html .hero--product .hero__stage:has(> img:not(.is-cutout), > picture), html[data-zoom] .hero--product .hero__stage:has(> img:not(.is-cutout), > picture) {
@@ -337,9 +410,9 @@ html .hero--product .hero__stage:has(> img:not(.is-cutout), > picture), html[dat
 html .hero__stage > picture > img { object-position: 0% 0%; }
 @media (max-width: 639px) { html .hero--product .hero__stage:has(> img:not(.is-cutout), > picture) { border-bottom: 1px solid var(--line-strong); border-radius: var(--r-lg); } }
 
-/* 11 Nov 2026 (the user): Echo's REAL in-app look, from prototype-native: the in-game popup (ui/popup.slint) and the
+/* 11 Nov 2026: Echo's REAL in-app look, from prototype-native: the in-game popup (ui/popup.slint) and the
    Copy menu (ui/theme.slint CopyMenuBody), the app's own sizes and colours, shown 1.25x so they read on the page */
-.ec-real { zoom: 1.25; font-family: "Segoe UI Variable Text", "Segoe UI", system-ui, -apple-system, sans-serif; color: #f5f5f7; letter-spacing: 0; }
+.ec-real { zoom: 1.25; font-family: "Cantarell", "Segoe UI", "Noto Sans", system-ui, sans-serif; color: #f5f5f7; letter-spacing: 0; }
 .ec-toasts { display: grid; gap: 10px; justify-items: end; width: 340px; }
 .ec-toast { display: flex; align-items: center; gap: 12px; height: 58px; min-width: 220px; max-width: 340px; padding: 0 16px 0 12px; box-sizing: border-box;
   background: #141418f2; border: 1px solid #ffffff1c; border-radius: 14px; box-shadow: 0 10px 30px #0006; text-align: left; }
@@ -358,7 +431,7 @@ html .hero__stage > picture > img { object-position: 0% 0%; }
 .ec-copy input + small { margin-left: 0; }
 
 /* the share link as it lands in a chat: the link, then the clip playing inline (og:video) */
-.ec-chat { display: flex; gap: 14px; width: 420px; padding: 18px; background: #1b1b1f; border: 1px solid #ffffff14; border-radius: 14px; box-shadow: 0 14px 40px #0008; font-family: "Segoe UI Variable Text", "Segoe UI", system-ui, -apple-system, sans-serif; text-align: left; }
+.ec-chat { display: flex; gap: 14px; width: 420px; padding: 18px; background: #1b1b1f; border: 1px solid #ffffff14; border-radius: 14px; box-shadow: 0 14px 40px #0008; font-family: "Cantarell", "Segoe UI", "Noto Sans", system-ui, sans-serif; text-align: left; }
 .ec-chat__av { flex: none; width: 40px; height: 40px; border-radius: 50%; background: linear-gradient(135deg, #8b6cff, #4f7bff); }
 .ec-chat__msg { min-width: 0; flex: 1; display: grid; gap: 4px; }
 .ec-chat p { margin: 0; }
@@ -377,7 +450,7 @@ html .hero__stage > picture > img { object-position: 0% 0%; }
 /* Never miss the moment: a real game frame with Echo's popup in its top-right corner, as it shows in a game */
 .mo-pc__visual.ec-frame { position: relative; }
 .mo-pc__visual.ec-frame > img { width: 100%; height: 100%; object-fit: cover; }
-.ec-frame > .ec-toast { position: absolute; top: 16px; right: 16px; zoom: 1.15; font-family: "Segoe UI Variable Text", "Segoe UI", system-ui, -apple-system, sans-serif; }
+.ec-frame > .ec-toast { position: absolute; top: 16px; right: 16px; zoom: 1.15; font-family: "Cantarell", "Segoe UI", "Noto Sans", system-ui, sans-serif; }
 @media (max-width: 639px) { .ec-frame > .ec-toast { zoom: .9; top: 10px; right: 10px; } .ec-chat { width: 330px; } }
 @media (max-width: 639px) {
   #features .panel { --p-h: 300px; }
@@ -386,7 +459,7 @@ html .hero__stage > picture > img { object-position: 0% 0%; }
   .ec-chat { zoom: .85; }
 }
 
-/* 11 Nov 2026 (the user: "off to the side and not animated"): the popups are one width and centred in their card;
+/* 11 Nov 2026 (they sat off to the side and didn't move): the popups are one width and centred in their card;
    they come in one after another the way Echo's popup does (fade in, content slides in from the right, 250 ms),
    stay, then all fade out and the loop starts again (7.5 s). The Copy menu's highlight walks down the rows.
    Still with reduced motion. */
@@ -434,7 +507,7 @@ html:not([data-motion="off"]) .imr i u { animation: ec-import 7s cubic-bezier(.3
   .ec-chat { zoom: .9; }
 }
 
-/* 11 Nov 2026 (the user: "not very comparative"): Echo Cloud vs your own cloud, row by row */
+/* 11 Nov 2026: Echo Cloud vs your own cloud, row by row */
 .ec-cmp { margin-top: var(--s-7); border: 1px solid var(--line); border-radius: var(--r-lg); background: var(--p-surface); overflow: hidden; }
 .ec-cmp__row { display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr) minmax(0, 1fr); align-items: center; border-top: 1px solid var(--line); }
 .ec-cmp__row:first-child { border-top: 0; }
@@ -501,7 +574,7 @@ html:not([data-motion="off"]) .ec-ed__ph { animation: ec-ph 6s linear infinite; 
 .stage > :is(.at-rise, .at-corner) > .ec-ed { margin-inline: auto; max-width: 100%; }
 @media (max-width: 1023px) { .ec-ed { zoom: 1; } }
 
-/* 11 Nov 2026 (the user): the app's title-bar glow is back, ONLY on the library preview's title bar - the same two
+/* 11 Nov 2026: the app's title-bar glow is back, ONLY on the library preview's title bar - the same two
    layers as prototype-native ui/app.slint: an accent light from the left (15% -> 6% at 28% -> 0 at 60%), faded out
    toward the bar's bottom edge, on the rail colour. Plus the window's own drop shadow. */
 #library .app > .atop { background:
@@ -534,7 +607,7 @@ html:not([data-motion="off"]) .ec-sr__clip + .ec-sr__clip { animation-delay: .25
 .ec-ed__vid { overflow: hidden; }
 .ec-ed__vid img { transform: scale(1.14); }
 
-/* 11 Nov 2026 (the user: hover hid the name at once): like library.slint's .more - the extra buttons' box opens from
+/* 11 Nov 2026 (hover hid the name at once): like library.slint's .more - the extra buttons' box opens from
    no width (0 -> its width, .18 s ease), fades in .15 s after .05 s (out .12 s), and the name is squeezed and ends in … */
 .mclip:hover .mmeta > div, .mclip.menu .mmeta > div { visibility: visible; }
 .mact .mx, .mclip:hover .mact .mx, .mclip.menu .mact .mx { display: grid; }
@@ -561,7 +634,7 @@ html:not([data-motion="off"]) .ec-sr__clip + .ec-sr__clip { animation-delay: .25
   .ec-ed { zoom: .92; }
 }
 
-/* 11 Nov 2026 (the user's real example): the share link as Discord shows it - time next to the name, the full link,
+/* 11 Nov 2026 (from a real example): the share link as Discord shows it - time next to the name, the full link,
    an embed with the author line "<name> (@handle) on Echo · lightweight, ad-free clipping", the clip name as a blue
    link title, a violet bar, the video with a play button and Echo's watermark bottom-right (no length badge) */
 .ec-chat { background: #313338; border-color: #ffffff10; }
@@ -578,7 +651,7 @@ html:not([data-motion="off"]) .ec-sr__clip + .ec-sr__clip { animation-delay: .25
 .ec-chat__wm .ec-logo svg { width: 10px; height: 10px; }
 
 /* the audio card: Echo's Settings > Audio (settings.rs + settings.slint): box titles, rows with the app's slider
-   (4 px track, accent fill, 16 px white knob) + "%" + switch (42x24, accent on / #3a3a3a off, 18 px knob) */
+   (the 30 Nov block further down draws it) + "%" + switch (42x24, accent on / #3a3a3a off, 18 px knob) */
 .ec-au.ec-real { zoom: 1; }
 .ec-au { width: 380px; padding: 6px 14px 10px; background: #16161a; border: 1px solid #26262c; border-radius: 12px; box-shadow: 0 14px 40px #000a; font-size: 13px; }
 .ec-au > p { margin: 10px 0 2px; font-size: 11.5px; font-weight: 600; color: #6b6b76; }
@@ -627,7 +700,7 @@ html:not([data-motion="off"]) .ec-au__live em::after { content: "80%"; font-size
 @media (prefers-reduced-motion: reduce) { .ec-au__live .ec-sl, .ec-au__live em::after { animation: none !important; } }
 @media (max-width: 639px) { .ec-au, .ec-td { zoom: .86; } }
 
-/* the "Bring your old clips" menu card (the user, 11 Nov 2026): a small library column - imported clips slide into
+/* the "Bring your old clips" menu card (11 Nov 2026): a small library column - imported clips slide into
    their own month ("March 2025", library.rs group names), not into today */
 .menu-card .ec-imp { display: grid; align-content: center; gap: 4px; padding: 12px 14px; background: #0d0d10; aspect-ratio: 405 / 228; box-sizing: border-box; overflow: hidden; }
 .ec-imp p { margin: 2px 0 0; font-size: 11px; font-weight: 600; color: #f5f5f7; }
@@ -650,7 +723,7 @@ html .menu-card > .panel.ec-imp { background: #0d0d10; border: 1px solid #26262c
 .menu-card > .panel.ec-imp { padding: 7px 12px; gap: 2px; } .ec-imp p { margin-top: 1px; line-height: 1.3; }
 @media (max-width: 639px) { html #features-more .panel { --p-h: 380px; } }
 
-/* "Bring your old clips" menu picture, round 2 (the user: "too much empty space, less colourful"): the violet ground
+/* "Bring your old clips" menu picture, second try (less empty space, more colour): the violet ground
    like the feature panels, two full-width rows of big thumbnails, the group names as small labels on each row */
 html .menu-card > .panel.ec-imp { background: radial-gradient(120% 140% at 15% 0%, #8b6dff, #5b45b8 60%, #4a3a9a) !important; border: 0; padding: 8px; gap: 6px; display: grid; grid-template-rows: 1fr 1fr; align-content: stretch; }
 .menu-card > .panel.ec-imp .ec-imp__row { position: relative; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; min-height: 0; }
@@ -659,7 +732,7 @@ html .menu-card > .panel.ec-imp { background: radial-gradient(120% 140% at 15% 0
 .menu-card > .panel.ec-imp .ec-imp__in img { box-shadow: 0 0 0 2px #fff, 0 6px 16px #0006; }
 html:not([data-motion="off"]) .menu-card > .panel.ec-imp .ec-imp__in img:nth-of-type(3) { animation-delay: .6s; }
 
-/* 11 Nov 2026 (the user: the theme button "looks weird"): no outlined circle with a palette icon - a small dot in the
+/* 11 Nov 2026 (the theme button looked odd): no outlined circle with a palette icon - a small dot in the
    current theme's colour (the same swatch as in the picker), with a thin ring; the ring lights up on hover / open */
 html .themebtn { width: 40px; height: 40px; border: 0; border-radius: 50%; background: transparent; position: relative; }
 html .themebtn svg { display: none; }
@@ -667,7 +740,7 @@ html .themebtn::before { content: ""; width: 20px; height: 20px; border-radius: 
 html .themebtn:hover::before, html .themebtn[aria-expanded="true"]::before { box-shadow: 0 0 0 3px var(--p-bg), 0 0 0 4.5px var(--ink); transform: scale(1.06); }
 html .themebtn:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
 
-/* 11 Nov 2026 (the user): Echo Cloud reachable at the very end - one quiet line under the last Download button */
+/* 11 Nov 2026: Echo Cloud reachable at the very end - one quiet line under the last Download button */
 .ec-cloudline { margin: var(--s-4) 0 0; font-size: var(--t-small); color: #c4c4c4; }
 .ec-cloudline a { color: var(--ink); text-decoration: underline; text-underline-offset: 3px; text-decoration-color: var(--line-strong); white-space: nowrap; }
 .ec-cloudline a::after { content: " →"; }
@@ -692,7 +765,7 @@ html .themebtn:focus-visible { outline: 2px solid var(--ink); outline-offset: 2p
 }
 @media (max-width: 639px) { html main > section.section:not(.hero) > .wrap > .fill { flex: none; } }
 
-/* the last row of every footer (11 Nov 2026, the user: a quiet link to the other Sonela apps, at the end of the scroll) */
+/* the last row of every footer (11 Nov 2026: a quiet link to the other Sonela apps, at the end of the scroll) */
 .ec-more { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-3) var(--s-6); padding: var(--s-6) 0; border-top: 1px solid var(--line); }
 .ec-more a { display: flex; align-items: center; gap: var(--s-3); color: var(--ink); text-decoration: none; }
 .ec-more img { width: 32px; height: 32px; border-radius: 9px; flex: none; display: block; }
@@ -706,9 +779,238 @@ html .themebtn:focus-visible { outline: 2px solid var(--ink); outline-offset: 2p
 .ec-more__link::after { content: " →"; }
 @media (max-width: 639px) { .ec-more__brand { margin-right: 0; flex-basis: 100%; } .ec-more__app { flex: 1 1 100%; } }
 
-/* the close's download button (12 Nov 2026, the user: "weird looking text"): the kit's btn--xl stretched to 640-1024 px
+/* the close's download button (12 Nov 2026, the text looked off): the kit's btn--xl stretched to 640-1024 px
    but came out ~33 px tall with 26 px display text on zoomed screens. Now the normal primary button, its own width */
 .closing__cta > .btn.ec-closebtn { align-self: flex-start; flex: none; }
 @media (max-width: 639px) { .closing__cta > .btn.ec-closebtn { align-self: stretch; justify-content: center; } }
 /* the footer's one-line description in the body font, normal spacing (the display font's tight tracking squeezed it) */
 .closing__links .footer__lede { font-family: var(--font-text); font-weight: 400; letter-spacing: 0; }
+
+/* 29 Nov 2026: language row in the footer (cloud/i18n/build.py writes it) */
+.ec-langs { display: flex; flex-wrap: wrap; gap: 6px 16px; margin: 24px 0 8px; font-size: var(--t-small); }
+.ec-langs a { color: var(--muted, inherit); text-decoration: none; }
+.ec-langs a:hover { text-decoration: underline; text-underline-offset: 3px; }
+.ec-langs a[aria-current] { color: inherit; font-weight: 600; }
+/* 29 Nov 2026: the closing footer (big "Download Echo" + links + Sonela apps + languages) is taller than one short
+   wide screen (1400x900 laptops): system.css's fixed one-screen height squeezed it, the heading over the links.
+   It's the page's last block, so it grows instead (at least one screen, as before) */
+@media (min-width: 1280px) {
+  footer.closing { height: auto; min-height: 100vh; min-height: 100svh; }
+  footer.closing > .wrap { height: auto; }
+  footer.closing > .wrap > * { flex-shrink: 0; }
+}
+/* 30 Nov 2026: the hero shows the whole app screenshot, not a crop - the hero grows past one screen to fit it */
+@media (min-width: 640px) {
+  html main > .hero.hero--product, html[data-zoom] main > .hero.hero--product { height: auto; min-height: 0; }
+  html .hero--product > .wrap, html .hero--product .hero__in { height: auto; }
+  html .hero--product .hero__stage:has(> picture), html[data-zoom] .hero--product .hero__stage:has(> picture) { flex: none; height: auto; aspect-ratio: 1920 / 1043; }
+}
+/* the title bar's dividers are short centred lines like in the app (title | status | clip keys); the sidebar's
+   edge starts under the bar's bottom line */
+#library .atop .atitle::after { top: 50%; bottom: auto; height: 22px; transform: translateY(-50%); background: var(--a-line); }
+#library .atop .apill + .apill { position: relative; margin-left: 12px; }
+#library .atop .apill + .apill::before { content: ""; position: absolute; left: -11px; top: 50%; width: 1px; height: 18px; transform: translateY(-50%); background: var(--a-line); }
+
+/* 30 Nov 2026: the Copy menu, sliders, switches and Storage window look like Echo 2.0.28 */
+.ec-copy { width: 392px; padding: 10px; display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+.ec-copy p { grid-column: 1 / -1; display: flex; align-items: baseline; height: auto; line-height: 1.3; padding: 2px 4px 4px; }
+.ec-copy p b { font-size: 13px; font-weight: 600; color: #f5f5f7; }
+.ec-copy p small { margin-left: auto; font-size: 11.5px; color: #6b6b76; }
+.ec-copy > div { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 2px 6px; height: auto; padding: 8px 10px; border-radius: 8px; border: 1px solid #26262c; background: #1b1b20; }
+.ec-copy > div > span { font-size: 11.5px; color: #a0a0ab; }
+.ec-copy > div > em { grid-column: 2; grid-row: 1; border: 0; padding: 0; font-size: 10.5px; color: #a78bfa; }
+.ec-copy > div > b { grid-column: 1; white-space: nowrap; font-size: 15px; font-weight: 700; color: #f5f5f7; }
+.ec-copy > div > small { grid-column: 2; margin: 0; font-size: 10.5px; color: #a78bfa; }
+.ec-copy > div.hov { border-color: #7c5cff; background: #7c5cff1f; }
+.ec-copy > div.ec-copy__own { grid-column: 1 / -1; display: flex; gap: 8px; padding: 6px 6px 6px 10px; }
+.ec-copy__own input { margin-left: auto; width: 54px; height: 28px; text-align: right; border-radius: 7px; }
+.ec-copy__own small { color: #6b6b76; }
+.ec-copy__own i { font-style: normal; height: 28px; padding: 0 12px; display: inline-flex; align-items: center; border-radius: 7px; background: #7c5cff; color: #fff; font-weight: 600; font-size: 12.5px; }
+@keyframes ec-tile-hi { 0%, 18% { border-color: #7c5cff; background: #7c5cff1f; } 22%, 100% { border-color: #26262c; background: #1b1b20; } }
+html:not([data-motion="off"]) .ec-copy > div { animation: ec-tile-hi 6s linear infinite; }
+html:not([data-motion="off"]) .ec-copy > div.hov { background: #1b1b20; }
+@media (prefers-reduced-motion: reduce) { .ec-copy > div.hov { border-color: #7c5cff !important; background: #7c5cff1f !important; } }
+/* sliders: the app's own numbers (settings.slint SSlider + theme.slint ProgLine). 200 px track, 24 px tall; the knob's
+   centre kx = 8 + (width - 16) * value. Fill: 4 px from 0 to kx, 10 px down, round on the left. Ticks: one slant every
+   5 px (6 px tall, 1.5 px, text at 13 %; the app shrinks a path so its stroke fits its box), 9 px down, only where i * 5 > kx + 6. Knob: the slanted ring in a
+   17 x 22 box, shrunk the same way (18 px tall), panel inside, accent 2.5 px. */
+.ec-sl { flex: 0 1 200px; min-width: 60px; width: auto; height: 24px; --kx: calc(8px + (100% - 16px) * var(--v)); }
+.ec-sl::before { top: 8px; height: 8px; border-radius: 0;
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='5' height='8'%3E%3Cpath d='M2.75 1L1.25 7' stroke='%23f5f5f7' stroke-opacity='.13' stroke-width='1.5'/%3E%3C/svg%3E") 0 0 / 5px 8px repeat-x;
+  clip-path: inset(0 0 0 calc(var(--kx) + 6px)); clip-path: inset(0 0 0 round(up, var(--kx) + 6.01px, 5px)); }
+.ec-sl::after { top: 10px; height: 4px; border-radius: 2px 0 0 2px; width: var(--kx); }
+.ec-sl b { top: 1px; left: calc(var(--kx) - 8.5px); width: 17px; height: 22px; border: 0; border-radius: 0; transform: none; box-shadow: none;
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='17' height='22'%3E%3Cpath d='M7.13 2.68L14.39 2.68L9.57 18.47L2.32 18.47Z' fill='%2316161a' stroke='%237c5cff' stroke-width='2.5' stroke-linejoin='round'/%3E%3C/svg%3E") 0 0 / 17px 22px no-repeat; }
+.ec-au { width: 440px; }
+.ec-au__row em { color: #9d85ff; }
+.ec-au__row > span { min-width: 80px; }
+/* switches: squarer, with a square knob */
+.ec-sw { width: 40px; height: 22px; border-radius: 7px; background: #ffffff1a; }
+.ec-sw::after { width: 16px; height: 16px; border-radius: 5px; background: #6b6b76; }
+.ec-sw.on { background: #7c5cff; }
+.ec-sw.on::after { left: 21px; background: #fff; }
+/* Storage window (was Tidy up) */
+.ec-td { width: 430px; }
+.ec-td__top { align-items: center; }
+.ec-td__tabs { display: flex; gap: 14px; padding: 8px 2px 0; font-size: 12px; color: #a0a0ab; border-bottom: 1px solid #26262c; }
+.ec-td__tabs span { padding-bottom: 7px; border-bottom: 2px solid transparent; margin-bottom: -1px; white-space: nowrap; }
+.ec-td__tabs span.on { color: #f5f5f7; border-color: #7c5cff; }
+.ec-td__tabs i { font-style: normal; color: #6b6b76; margin-left: 3px; }
+.ec-td > p.ec-td__tip { margin: 6px 0 0; padding: 7px 10px; border-radius: 8px; background: #1b1b20; border: 1px solid #26262c; font-size: 11.5px; color: #c4c4cc; white-space: normal; }
+.ec-td > p.ec-td__tip + p.ec-td__tip { margin-top: 4px; }
+.ec-td > p.ec-td__tip + .ec-td__row { margin-top: 6px; }
+.ec-td__row > span { flex: 1; }
+.ec-td__row small { display: flex; align-items: center; gap: 4px; }
+.ec-td__row small svg { width: 11px; height: 11px; fill: none; stroke: currentColor; stroke-width: 2; flex: none; }
+.ec-td__row > em { flex: none; font-style: normal; font-size: 11.5px; color: #a0a0ab; }
+.ec-td__foot { justify-content: space-between; align-items: center; }
+.ec-td__foot small { font-size: 12px; color: #a0a0ab; }
+.ec-td__btn { background: transparent; border: 1px solid #fb5c7c; color: #fb5c7c; }
+/* longer languages: these lines stay one line, like in the app */
+.ec-copy p b, .ec-copy > div > span, .ec-copy__own span, .ec-td > p.ec-td__tip { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.ec-copy p small { flex: none; padding-left: 8px; }
+.ec-copy__own span { flex: 1; }
+.ec-td__row small { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+
+/* the preview uses the app's own fonts and sizes (prototype-native/ui: app.slint, settings.slint, theme.slint) */
+@font-face { font-family: "Cantarell"; font-weight: 400; font-display: swap; src: url("/fonts/cantarell-regular.woff2") format("woff2"); }
+@font-face { font-family: "Cantarell"; font-weight: 500; font-display: swap; src: url("/fonts/cantarell-medium.woff2") format("woff2"); }
+@font-face { font-family: "Cantarell"; font-weight: 600; font-display: swap; src: url("/fonts/cantarell-semibold.woff2") format("woff2"); }
+@font-face { font-family: "Cantarell"; font-weight: 700; font-display: swap; src: url("/fonts/cantarell-bold.woff2") format("woff2"); }
+@font-face { font-family: "Cantarell"; font-weight: 800; font-display: swap; src: url("/fonts/cantarell-extrabold.woff2") format("woff2"); }
+/* Cyrillic and Vietnamese letters in files of their own, loaded only by a page that has them */
+@font-face { font-family: "Cantarell"; font-weight: 400; font-display: swap; src: url("/fonts/cantarell-regular-cyr.woff2") format("woff2"); unicode-range: U+0400-045F, U+0490-0491, U+2116; }
+@font-face { font-family: "Cantarell"; font-weight: 500; font-display: swap; src: url("/fonts/cantarell-medium-cyr.woff2") format("woff2"); unicode-range: U+0400-045F, U+0490-0491, U+2116; }
+@font-face { font-family: "Cantarell"; font-weight: 600; font-display: swap; src: url("/fonts/cantarell-semibold-cyr.woff2") format("woff2"); unicode-range: U+0400-045F, U+0490-0491, U+2116; }
+@font-face { font-family: "Cantarell"; font-weight: 700; font-display: swap; src: url("/fonts/cantarell-bold-cyr.woff2") format("woff2"); unicode-range: U+0400-045F, U+0490-0491, U+2116; }
+@font-face { font-family: "Cantarell"; font-weight: 800; font-display: swap; src: url("/fonts/cantarell-extrabold-cyr.woff2") format("woff2"); unicode-range: U+0400-045F, U+0490-0491, U+2116; }
+@font-face { font-family: "Cantarell"; font-weight: 400; font-display: swap; src: url("/fonts/cantarell-regular-vi.woff2") format("woff2"); unicode-range: U+0102-0103, U+01A0-01A1, U+01AF-01B0, U+0300-0301, U+0303, U+0309, U+0323, U+1EA0-1EF9, U+20AB; }
+@font-face { font-family: "Cantarell"; font-weight: 500; font-display: swap; src: url("/fonts/cantarell-medium-vi.woff2") format("woff2"); unicode-range: U+0102-0103, U+01A0-01A1, U+01AF-01B0, U+0300-0301, U+0303, U+0309, U+0323, U+1EA0-1EF9, U+20AB; }
+@font-face { font-family: "Cantarell"; font-weight: 600; font-display: swap; src: url("/fonts/cantarell-semibold-vi.woff2") format("woff2"); unicode-range: U+0102-0103, U+01A0-01A1, U+01AF-01B0, U+0300-0301, U+0303, U+0309, U+0323, U+1EA0-1EF9, U+20AB; }
+@font-face { font-family: "Cantarell"; font-weight: 700; font-display: swap; src: url("/fonts/cantarell-bold-vi.woff2") format("woff2"); unicode-range: U+0102-0103, U+01A0-01A1, U+01AF-01B0, U+0300-0301, U+0303, U+0309, U+0323, U+1EA0-1EF9, U+20AB; }
+@font-face { font-family: "Cantarell"; font-weight: 800; font-display: swap; src: url("/fonts/cantarell-extrabold-vi.woff2") format("woff2"); unicode-range: U+0102-0103, U+01A0-01A1, U+01AF-01B0, U+0300-0301, U+0303, U+0309, U+0323, U+1EA0-1EF9, U+20AB; }
+/* Host Grotesk lacks letters of these languages, so the whole page is in Cantarell there: one font, not two mixed in a word */
+:root:is(:lang(tr), :lang(pl), :lang(lt), :lang(lv), :lang(ru), :lang(uk), :lang(vi)) { --font-display: "Cantarell", system-ui, sans-serif; --font-text: "Cantarell", system-ui, sans-serif; }
+#library .app { font-family: "Cantarell", "Segoe UI", "Noto Sans", system-ui, sans-serif; letter-spacing: 0; font-size: 14px; --a-dim: #6b6b76; }
+#library .app * { letter-spacing: inherit; }
+#library .atool .asearch { flex: none; white-space: nowrap; width: auto; min-width: 180px; box-sizing: border-box; } #library .atool .aplain2 { white-space: nowrap; }
+/* times, sizes and percents are in the app's second font */
+#library .mthumb b, #library .astat em, #library .apc > small:last-child, #library .ahome em, .ec-au__row em, .ec-td__row em { font-family: "JetBrains Mono", monospace; font-variant-ligatures: none; }
+.ec-ico .nf { fill: currentColor; stroke: none; opacity: .3; } .ec-ico .sf { fill: currentColor; stroke: none; }
+.abtn svg .sf { fill: currentColor; }
+#library .app kbd { font: 600 11px/18px "Cantarell", "Segoe UI", "Noto Sans", system-ui, sans-serif; padding: 0 5px; border-radius: 5px; border-color: #34343c; border-bottom-width: 2px; }
+#library .astat b, #library .aprof b { font-weight: 600; }
+#library .astat b { font-size: 13.5px; } #library .astat small { font-size: 12px; }
+#library .alab { font-size: 11.5px; font-weight: 600; letter-spacing: .9px; text-transform: uppercase; }
+#library .aflt, #library .aset { font-size: 13.5px; line-height: 20px; gap: 10px; }
+#library .ati, #library .ati svg { width: 16px; height: 16px; }
+#library .ati { background: none; color: var(--a-dim); }
+#library .ati .nf { fill: currentColor; stroke: none; opacity: .35; }
+#library .on > .ati { background: none; color: #a78bfa; } #library .on > .ati .nf { opacity: .5; }
+@media (min-width: 1024px) {
+  #library .app { grid-template-columns: 264px minmax(0, 1fr); }
+  #library .app.fill { min-height: 780px; }
+  #library .atop { height: 52px; box-sizing: border-box; padding: 0 10px 0 16px; font-size: 13px; }
+  #library .atop .atitle { width: 248px; margin: 0; font-size: 17px; font-weight: 700; }
+  #library .atop .ec-logo { width: 28px; height: 28px; }
+  #library .atop .apill { font-size: 13px; }
+  #library .atop .abtn { height: 36px; box-sizing: border-box; border-radius: 10px; font-size: 13.5px; font-weight: 600; min-width: 112px; justify-content: center; }
+  #library .arail { padding: 18px 12px 14px; }
+  #library .atabs { height: 40px; gap: 2px; padding: 0 0 8px; margin: 0 0 4px; box-sizing: content-box; }
+  #library .atab { flex: 1; text-align: center; font: 800 15px/36px "Cantarell", "Segoe UI", sans-serif; letter-spacing: -.1px; padding: 0; border: 0; white-space: nowrap; }
+  #library .app[data-view="library"] .atab[data-v="library"], #library .app[data-view="settings"] .atab[data-v="settings"] { color: #c0b1fb; }
+  /* one colour bar under the open page that slides over to the other word and takes its width, like the app's */
+  #library .atabs { position: relative; }
+  #library .atab { height: 36px; border-radius: 8px; transition: color .2s, background-color .12s; }
+  #library .app[data-view="library"] .atab:not([data-v="library"]):hover, #library .app[data-view="settings"] .atab:not([data-v="settings"]):hover { background-color: rgba(245, 245, 247, .05); }
+  #library .atabs::after { content: ""; position: absolute; left: 0; top: 34px; width: var(--bw, 0px); height: 2px; border-radius: 1px; background: linear-gradient(90deg, #8b6cff, #4f7bff); transform: translateX(var(--bx, 0px)); }
+  #library .atabs.slide::after { transition: transform .24s cubic-bezier(.3, .7, .2, 1), width .24s cubic-bezier(.3, .7, .2, 1); }
+  @media (prefers-reduced-motion: reduce) { #library .atabs.slide::after, #library .atab { transition: none; } }
+  #library .arail .vset .alab { font-size: 10.5px; font-weight: 700; letter-spacing: 1px; padding: 14px 10px 6px; }
+  #library .arail .aset, #library .arail .aflt { height: 32px; box-sizing: border-box; padding: 0 12px; }
+  #library .arail .aset { border-radius: 0 8px 8px 0; }
+  #library .arail .asearch--set { height: 34px; box-sizing: border-box; border-radius: 9px; font-size: 13px; margin: 6px 0 2px; width: 100%; }
+  #library .asearch--set svg { width: 15px; height: 15px; }
+  #library .app[data-view="settings"] .amain { padding: 30px 34px; }
+  #library .shead { font: 700 22px/1.3 "Cantarell", "Segoe UI", "Noto Sans", system-ui, sans-serif; margin: 0 0 4px; }
+  #library .ssub { font-size: 14px; margin: 0 0 18px; }
+  #library .salab { font-size: 11px; font-weight: 700; letter-spacing: 1px; padding: 4px 12px 10px; }
+  #library .sadd { font-size: 11px; letter-spacing: 0; padding: 5px 10px; border-radius: 8px; }
+  #library .hrow { padding: 14px 12px; gap: 14px; }
+  #library .hrow b { font-size: 14px; line-height: 1.35; } #library .hrow small { font-size: 12.5px; line-height: 1.35; margin-top: 4px; white-space: normal; }
+  #library .hkeys { gap: 4px; } #library .hkeys kbd { font-size: 13px; line-height: 25px; padding: 0 9px; border-radius: 7px; border-bottom-width: 3px; }
+  #library .hset, #library .hlen { font-size: 12.5px; } #library .hset svg, #library .hlen svg { width: 12px; height: 12px; }
+}
+/* the section grows with the preview at the app's real height instead of staying one screen high */
+@media (min-width: 1024px) {
+  html main > #library, html[data-zoom] main > #library, #library > .wrap { height: auto; max-height: none; }
+  #library .app.fill { min-height: 700px; flex: none; }
+}
+@media (min-width: 1024px) and (max-width: 1279px) { #library .atop .apill + .apill + .apill { display: none; } #library .atop .abtn { min-width: 0; } }
+
+/* the cards' buttons and the two menus, sizes from library.slint, theme.slint (CopyMenuBody) and cloud.slint */
+#library .mact { gap: 0; } #library .mact i { width: 30px; height: 30px; border-radius: 9px; } #library .mact svg { width: 16px; height: 16px; }
+#library .mcopy { border-radius: 10px; } #library .mcopy .mch { width: 20px; } #library .mcopy .mch svg { width: 11px; height: 11px; } #library .mstar svg { width: 18px; height: 18px; }
+#library .mmore { gap: 0; margin: 0; } #library .mmore > .mx { margin: 0; max-width: none; opacity: 1; }
+#library .mclip:hover .mmore, #library .mclip.menu .mmore { width: 90px; }
+#library .mmeta { padding: 8px; } #library .mmeta strong { font-size: 14px; font-weight: 600; } #library .mmeta small { font-size: 12.5px; color: var(--a-muted); }
+#library .mthumb b { font-size: 11.5px; font-weight: 600; } #library .mk { height: 18px; box-sizing: border-box; font-size: 10px; font-weight: 700; letter-spacing: .5px; line-height: 1; } #library .mk svg { width: 11px; height: 11px; }
+#library .agroup { font-size: 14px; font-weight: 600; } #library .aname { font-size: 15px; font-weight: 600; } #library .atool { font-size: 13px; }
+.mmenu { width: 310px; border-radius: 12px; padding: 6px; box-shadow: 0 14px 40px #000a; box-sizing: border-box; } .mmenu--copy { width: 300px; }
+.mmenu button { font-size: 13.5px; padding: 8px 10px; }
+.mhead { display: flex; gap: 10px; align-items: center; padding: 6px 6px 10px; } .mhead img { width: 64px; height: 36px; border-radius: 7px; object-fit: cover; flex: none; }
+.mhead span { min-width: 0; } .mhead b { display: block; font-size: 13.5px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.mhead small { display: flex; align-items: center; gap: 5px; font-size: 11.5px; color: var(--a-dim); } .mhead small svg { width: 12px; height: 12px; }
+.mmenu .mlink { justify-content: center; width: calc(100% - 8px); margin: 0 4px; height: 36px; border-radius: 9px; font-weight: 600; color: #fff; background: linear-gradient(135deg, #735ad2, #6a4ad8 55%, #4366d1); }
+.mmenu .mlink:hover { background: linear-gradient(135deg, #8b6cff, #7c5cff 55%, #4f7bff); }
+.mexp { display: flex; align-items: center; gap: 2px; margin: 8px 4px 2px; padding: 3px; border-radius: 8px; background: var(--a-panel2); font-size: 12px; color: var(--a-muted); }
+.mexp span { padding: 0 8px; color: var(--a-dim); } .mexp i { flex: 1; font-style: normal; text-align: center; line-height: 24px; border-radius: 6px; padding: 0 4px; white-space: nowrap; cursor: pointer; } .mexp i.on { background: var(--a-panel); color: #f5f5f7; font-weight: 600; }
+.mtitle { display: flex; align-items: center; justify-content: space-between; height: 34px; padding: 0 6px; } .mtitle b { font-size: 13px; font-weight: 600; } .mtitle small { font-size: 12px; color: var(--a-dim); }
+.mtiles { display: grid; grid-template-columns: 1fr 1fr; gap: 5px; padding: 2px 2px 6px; }
+.mmenu .mtiles button { display: grid; grid-template-columns: 1fr auto; gap: 2px 6px; align-items: baseline; padding: 9px 10px; border: 1px solid #ffffff17; border-radius: 9px; }
+.mtiles span { font-size: 12px; color: var(--a-muted); } .mtiles b { grid-column: 1; font-size: 15px; font-weight: 700; white-space: nowrap; } .mmenu .mtiles em { font-style: normal; font-size: 10px; font-weight: 600; color: #a78bfa; }
+.mmenu .mtiles small { grid-column: 2; font-size: 10.5px; color: #a78bfa; } .mmenu .mtiles small.good { color: var(--a-ok); }
+.mmenu .mtiles .def { border-color: rgba(var(--accent-rgb), .6); background: rgba(var(--accent-rgb), .09); }
+.mown { display: flex; align-items: center; gap: 6px; height: 40px; box-sizing: border-box; border: 1px solid #ffffff17; border-radius: 9px; padding: 0 5px 0 10px; font-size: 12.5px; } .mown span { flex: 1; color: var(--a-muted); }
+.mown em { font-style: normal; font-weight: 600; width: 84px; box-sizing: border-box; text-align: right; padding: 0 9px; line-height: 28px; border-radius: 7px; background: #ffffff0f; } .mown small { color: var(--a-dim); font-weight: 400; }
+.mmenu .mown button { width: auto; height: 28px; padding: 0 12px; border-radius: 7px; font-size: 12.5px; font-weight: 600; background: rgba(var(--accent-rgb), .24); }
+/* narrow windows: slightly smaller buttons, so the star stays on the card */
+@media (max-width: 1279px) { #library .mact i { width: 26px; height: 28px; } #library .mcopy .mch { width: 18px; } #library .mclip:hover .mmore, #library .mclip.menu .mmore { width: 78px; } }
+
+/* icons: the app draws every line 1.8 px thick, whatever the icon's size */
+#library .app svg :is(path, rect, circle) { vector-effect: non-scaling-stroke; } #library .app .mch svg { stroke-width: 1.8; }
+#library .app .ec-logo svg * { vector-effect: none; }
+/* the Discord line and the Settings groups' bands */
+.adisc { display: none; }
+@media (min-width: 1024px) {
+  /* the library's sidebar rows (app.slint NavBtn): 42 px, a 26 px tile, the number in the theme colour on the open one */
+  #library .app.fill { min-height: 800px; }
+  #library .arail { padding-bottom: 12px; }
+  #library .arail .vlib { gap: 2px; }
+  #library .arail .vlib .alab { display: flex; justify-content: space-between; align-items: center; padding: 22px 10px 6px 12px; margin: 0; line-height: 16.7px; } #library .arail .vlib .alab span { font-size: 15px; font-weight: 400; margin: 0; }
+  #library .arail .vlib .aflt { height: 42px; padding: 0 13px; gap: 13px; border-radius: 10px; border: 0; font-size: 14.5px; font-weight: 500; }
+  #library .arail .vlib .aflt.on { background: #f5f5f70d; } #library .aflt em { font-size: 12.5px; } #library .aflt.on em { color: #9d85ff; }
+  #library .arail .vlib .ati, #library .aflt u { width: 26px; height: 26px; border-radius: 7px; } #library .arail .vlib .ati { background: #f5f5f70f; color: var(--a-muted); }
+  #library .arail .vlib .on > .ati { background: rgba(var(--accent-rgb), .24); color: #9d85ff; } #library .aflt u { font-size: 12px; font-weight: 700; }
+  /* Settings: 34 px per row, each group on a band that fades out to the right */
+  #library .arail .vset { gap: 2px; flex: 1; }
+  #library .arail .vset .alab { margin: 12px 0 0; padding: 10px 10px 6px; border-radius: 8px 0 0 0; position: relative; }
+  #library .arail .vset .alab::before { content: ""; position: absolute; z-index: 0; left: 0; right: 0; top: 0; height: calc(100% + var(--n) * 34px + 4px); border-radius: 8px; background: linear-gradient(90deg, #f5f5f70a, transparent 95%); pointer-events: none; }
+  #library .vset .alab:nth-of-type(1) { --n: 4; } #library .vset .alab:nth-of-type(2) { --n: 2; } #library .vset .alab:nth-of-type(3) { --n: 3; }
+  #library .arail .vset .aset { padding: 0 12px; position: relative; }
+  #library .arail .vset .adisc { display: flex; align-items: center; gap: 10px; height: 40px; margin: auto -12px 0; padding: 0 16px 0 20px; border-top: 1px solid var(--a-line); font-size: 13px; color: var(--a-muted); cursor: pointer; }
+  #library .adisc:hover { color: #f5f5f7; } #library .adisc svg { width: 16px; height: 16px; fill: currentColor; stroke: none; } #library .adisc svg + svg, #library .adisc svg:last-child { margin-left: auto; width: 13px; height: 13px; fill: none; stroke: currentColor; }
+  /* the status card: its line runs edge to edge, the space as slanted ticks */
+  #library .astat { margin: 0 -12px; padding: 14px 26px 0; gap: 3px; } #library .arail .vlib + .vset + .astat { margin-top: auto; }
+  #library .app[data-view="settings"] .arail .vset + .astat { margin-top: 0; }
+  #library .apc { margin-top: 10px; gap: 10px; } #library .apc > small:first-child { color: var(--a-dim); }
+  #library .apc .abar { height: 12px; background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='6' height='12'%3E%3Cpath d='M3 0H6L3 12H0Z' fill='%23f5f5f7' fill-opacity='.1'/%3E%3C/svg%3E") 0 0 / 6px 12px repeat-x; border-radius: 0; }
+  #library .apc .abar i { width: 12px; height: 12px; border-radius: 0; background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='6' height='12'%3E%3Cpath d='M3 0H6L3 12H0Z' fill='%237c5cff'/%3E%3C/svg%3E") 0 0 / 6px 12px repeat-x; }
+}
+/* a third row, cut off at the window's edge like a scrolled library */
+#library .mclip--more { display: none; } #library .apc .abar i { display: block; }
+@media (min-width: 1024px) { #library .mclip--more { display: block; } #library .app.fill { height: 800px; min-height: 0; overflow: hidden; } #library .amain { overflow: hidden; } }
+/* longer words in other languages */
+@media (min-width: 1024px) { html:not([lang="en"]) #library .atab { font-size: 13.5px; letter-spacing: -.3px; flex: 1 1 auto; } html:not([lang="en"]) #library .atabs { gap: 8px; } }
+/* Longer words in the top bar: at tablet-landscape width they ran into the language button. */
+@media (min-width: 1024px) and (max-width: 1119px) { html:not([lang="en"]) .nav__links { gap: 2px; } html:not([lang="en"]) .nav__link { font-size: 13px; padding-inline: 7px; } html:not([lang="en"]) .langbtn { padding: 0 4px; } html:not([lang="en"]) .langbtn span { display: none; } }

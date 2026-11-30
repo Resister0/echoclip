@@ -1,4 +1,4 @@
-//! NATIVE_GAPS row 42 (10 Nov 2026): Echo's delete dialogs for library clips (#pickdel + the card's "del").
+//! 10 Nov 2026: Echo's delete dialogs for library clips (#pickdel + the card's "del").
 //! - one clip also in the cloud: choiceBox [Cancel][Only from this PC][Everywhere (red)], Enter does nothing
 //! - several clips: "Delete N clips?" + "N of them aren't in the view you're looking at (other folders / filters)."
 //! - more than one clip: a progress box "Deleting clips…" / "i of N" while the cards disappear
@@ -59,15 +59,21 @@ pub fn delete_ui(a: &AppWindow, lib: Rc<LibModel>, ids: Vec<usize>) {
     // picked clips can be in other folders / hidden by a filter: say so first (Echo's hidNote)
     let hidden = ids.iter().filter(|&&i| lib.view_row_of(i).is_none()).count();
     let hid_note = if hidden > 0 {
-        format!("{hidden} of them {} in the view you're looking at (other folders / filters).", if hidden == 1 { "isn't" } else { "aren't" })
+        // whole sentences, so each language can say it its own way (29 Nov 2026)
+        if hidden == 1 { "1 of them isn't in the view you're looking at (other folders / filters).".to_string() } else { format!("{hidden} of them aren't in the view you're looking at (other folders / filters).") }
     } else {
         String::new()
     };
     let title = format!("Delete {n} clips?");
     if n_cloud > 0 {
-        let also = if n_cloud == n { "They're all".to_string() } else { format!("{n_cloud} of them are") };
         let only = if n_only > 0 { format!(" {n_only} only live in the cloud - \"Only from this PC\" leaves those alone.") } else { String::new() };
-        let msg = format!("{}{}{also} also in your cloud.{only}", hid_note, if hid_note.is_empty() { "" } else { " " });
+        let sep = if hid_note.is_empty() { "" } else { " " };
+        // whole sentences, so each language can word them its own way
+        let msg = if n_cloud == n {
+            format!("{hid_note}{sep}They're all also in your cloud.{only}")
+        } else {
+            format!("{hid_note}{sep}{n_cloud} of them are also in your cloud.{only}")
+        };
         crate::ask(a, &title, &msg, &[("Cancel", "", ""), ("Only from this PC", "pc", ""), ("Everywhere", "all", "delb")], None, "", move |a, v, _| match v.as_str() {
             "pc" => run(a, lib, ids, true),
             "all" => crate::cloud::delete_everywhere(a, ids),
@@ -98,7 +104,7 @@ fn run(a: &AppWindow, lib: Rc<LibModel>, ids: Vec<usize>, cloud: bool) {
     });
     let w = a.as_weak();
     let before = crate::undo::before_delete(&lib, &ids); // 2.0.2: what Undo puts back
-    // r2-threads (L5): the Recycle Bin / Trash runs on a worker, a clip at a time; the box and cards follow here
+    // the Recycle Bin / Trash runs on a worker, a clip at a time; the box and cards follow here
     slint::Timer::single_shot(Duration::from_millis(250), move || {
         let (l2, l3) = (lib.clone(), lib.clone());
         l3.delete_clips_bg(

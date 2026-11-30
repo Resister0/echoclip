@@ -1,4 +1,4 @@
-//! Chat B: Settings actions made real (item 8) + the background storage jobs Echo runs:
+//! Settings actions + the background storage jobs Echo runs:
 //! - folder pickers: clips folder ("Choose…") and Import ("Choose folder…") - no more pasted paths
 //! - Clean up now (Echo's cleanup_old on the library model; the 6-hourly one runs in rec_core)
 //! - storage limit: picking a smaller limit removes the oldest clips right away (the recorder enforces it after
@@ -93,7 +93,7 @@ pub fn act(a: &AppWindow, store: &Rc<RefCell<Store>>, r: &Refresh, act: &str) ->
             });
         }
         "sortclips" => {
-            // r2-threads (L13): the files move on a worker
+            // the files move on a worker
             let w = a.as_weak();
             sort_into_folders(&store.borrow(), move |n| {
                 let Some(a) = w.upgrade() else { return };
@@ -159,7 +159,15 @@ pub fn act(a: &AppWindow, store: &Rc<RefCell<Store>>, r: &Refresh, act: &str) ->
             );
         }
         "selftest" => self_test(a, r),
-        // gaps-settings: Echo's themeReset - back to the normal theme, own colours cleared (quietly, like Echo)
+        // Echo's themeReset - back to the normal theme, own colours cleared (quietly, like Echo)
+        // Settings > Quality > Recording: back to the Clipping settings
+        "recsame" => {
+            match store.borrow_mut().write(&[("rec_resolution", json!("")), ("rec_fps", json!(0)), ("rec_kbps", json!(0)), ("rec_rc", json!(""))]) {
+                Ok(()) => changed(false),
+                Err(e) => crate::toast(a, e),
+            }
+            r();
+        }
         "themereset" => {
             let e = || json!("");
             match store.borrow_mut().write(&[("theme", e()), ("theme_accent", e()), ("theme_bg", e()), ("theme_hi", e())]) {
@@ -168,7 +176,7 @@ pub fn act(a: &AppWindow, store: &Rc<RefCell<Store>>, r: &Refresh, act: &str) ->
             }
             r();
         }
-        // gaps-settings: Echo's drawCloudLock button
+        // Echo's drawCloudLock button
         "cloudlock" => {
             let (store, r) = (store.clone(), r.clone());
             crate::confirm_box(
@@ -194,7 +202,7 @@ pub fn act(a: &AppWindow, store: &Rc<RefCell<Store>>, r: &Refresh, act: &str) ->
                 },
             );
         }
-        // gaps-settings: Echo's [Move to FiveM] on the GTA V game row
+        // Echo's [Move to FiveM] on the GTA V game row
         "fivem" => {
             let ids = gta_clips();
             if ids.is_empty() {
@@ -209,7 +217,7 @@ pub fn act(a: &AppWindow, store: &Rc<RefCell<Store>>, r: &Refresh, act: &str) ->
                 "Move",
                 move |a| {
                     let Some(l) = lib() else { return };
-                    // r2-threads (L13): the files move on a worker
+                    // the files move on a worker
                     let w = a.as_weak();
                     l.move_clips_bg(&ids, "FiveM", move |moved, err| {
                         let Some(a) = w.upgrade() else { return };
@@ -224,7 +232,7 @@ pub fn act(a: &AppWindow, store: &Rc<RefCell<Store>>, r: &Refresh, act: &str) ->
                 },
             );
         }
-        // gaps-settings: setup step 7 "Remind me later" (Echo's echo_impremind: 3 days, then once while Echo is open)
+        // setup step 7 "Remind me later" (Echo's echo_impremind: 3 days, then once while Echo is open)
         "impremind" => {
             if !import_reminder_set() {
                 let due = chrono::Utc::now().timestamp_millis() + 3 * 86_400_000;
@@ -262,7 +270,7 @@ pub fn act(a: &AppWindow, store: &Rc<RefCell<Store>>, r: &Refresh, act: &str) ->
                         crate::toast(&a, "Use at least 2 buttons together, so you don't save by accident");
                     } else {
                         let _ = store.borrow_mut().write(&[("pad_buttons", json!(bits))]);
-                        changed(true); // gaps-settings: the combo works at once
+                        changed(true); // the combo works at once
                         crate::toast(&a, format!("Controller: {names} saves a clip"));
                     }
                     r();
@@ -360,6 +368,7 @@ pub fn act(a: &AppWindow, store: &Rc<RefCell<Store>>, r: &Refresh, act: &str) ->
 pub fn after_set(a: &AppWindow, store: &Rc<RefCell<Store>>, key: &str) {
     match key {
         "clips_dir" => restart_offer(a),
+        "lib_cols" | "hover_play" => crate::apply_theme(a, &store.borrow()),
         "max_storage_gb" => {
             let gb = store.borrow().n("max_storage_gb") as u64;
             if gb > 0 {
@@ -437,7 +446,7 @@ fn set_sound(store: &Rc<RefCell<Store>>, k: &str, file: Option<&str>) {
         }
     }
     if store.borrow_mut().write(&[("sound_files", Value::Object(m))]).is_ok() {
-        changed(true); // gaps-settings: the recorder plays the new sound from the next save on
+        changed(true); // the recorder plays the new sound from the next save on
     }
 }
 
@@ -447,7 +456,7 @@ fn favs() -> std::collections::HashSet<String> {
 }
 
 /// Echo's cleanup_old: clips older than `days` (file time) to the Recycle Bin / Trash, favourites kept
-/// r2-threads (L5): the files go on a worker; `done(n)` on the UI thread
+/// the files go on a worker; `done(n)` on the UI thread
 pub fn cleanup(days: u64, done: impl FnOnce(usize) + 'static) {
     let Some(l) = lib() else { return done(0) };
     let cutoff = SystemTime::now() - Duration::from_secs(days * 86400);
@@ -475,7 +484,7 @@ fn over_limit(_gb: u64) -> (Vec<usize>, u64) {
 }
 
 /// Echo's enforce_storage: the oldest clips go while the folder is over the limit (the newest always stays)
-/// r2-threads (L5): the files go on a worker; `done(n)` on the UI thread
+/// the files go on a worker; `done(n)` on the UI thread
 pub fn enforce_storage(gb: u64, done: impl FnOnce(usize) + 'static) {
     if gb == 0 {
         return done(0);
@@ -520,13 +529,13 @@ fn sort_into_folders(st: &Store, done: impl FnOnce(usize) + 'static) {
         }
         by.entry(g).or_default().push(i);
     }
-    // r2-threads (L13): one worker for all the game folders
+    // one worker for all the game folders
     l.move_many_bg(by.into_iter().map(|(g, ids)| (ids, g)).collect(), move |n, _| done(n));
 }
 
-/// Background jobs (auto-delete every 6 h, shrink old clips while idle, start with Windows) run in Chat A's
+/// Background jobs (auto-delete every 6 h, shrink old clips while idle, start with Windows) run in
 /// rec_core.rs with Echo's own recorder.rs code (cleanup_old / shrink_old_clips / autostart) - not here.
-/// gaps-settings: the window for the "Settings saved" toasts + the import reminder (main.rs calls this twice: once)
+/// the window for the "Settings saved" toasts + the import reminder (main.rs calls this twice: once)
 pub fn wire(app: &AppWindow, _store: Rc<RefCell<Store>>) {
     if APP.with(|x| x.borrow().is_some()) {
         return;
@@ -574,7 +583,7 @@ thread_local! {
     static SELFTEST_TICK: RefCell<Option<slint::Timer>> = const { RefCell::new(None) };
 }
 
-/// gaps-settings (Echo's changed()): a setting was written - the recorder takes it at once (new hotkeys work right
+/// a setting was written - the recorder takes it at once (new hotkeys work right
 /// away, no wait for its 3 s look at the file) and a toast says "Settings saved" or "Saved · recorder restarting with
 /// new settings". Changes within 450 ms are one save (sliders). `quiet` = no toast unless the recorder restarts.
 pub fn changed(quiet: bool) {
@@ -595,12 +604,12 @@ pub fn changed(quiet: bool) {
     });
 }
 
-/// gaps-settings: this PC's graphics card encodes AV1 (lib_cards probes Echo's av1_ready 15 s after start)
+/// this PC's graphics card encodes AV1 (lib_cards probes Echo's av1_ready 15 s after start)
 pub fn av1_ok() -> bool {
     APP.with(|x| x.borrow().as_ref().and_then(|w| w.upgrade())).is_some_and(|a| a.global::<crate::Lib>().get_av1_ok())
 }
 
-/// gaps-settings: the clips filed as GTA V on this PC (Echo's Move to FiveM)
+/// the clips filed as GTA V on this PC (Echo's Move to FiveM)
 pub fn gta_clips() -> Vec<usize> {
     let Some(l) = lib() else { return vec![] };
     (0..l.len())
@@ -611,7 +620,7 @@ pub fn gta_clips() -> Vec<usize> {
         .collect()
 }
 
-/// gaps-settings: "Remind me later" was clicked and the reminder hasn't come yet
+/// "Remind me later" was clicked and the reminder hasn't come yet
 pub fn import_reminder_set() -> bool {
     crate::lib_fx::ui_get("impremind").as_i64().is_some_and(|d| d > chrono::Utc::now().timestamp_millis())
 }
@@ -631,7 +640,7 @@ pub fn app_version() -> String {
     option_env!("ECHO_VERSION").unwrap_or(env!("CARGO_PKG_VERSION")).to_string()
 }
 
-/// gaps-settings: Echo's sendFeedback - message (several lines), "Your email, if you'd like an answer (optional)"
+/// Echo's sendFeedback - message (several lines), "Your email, if you'd like an answer (optional)"
 /// (filled with the Echo Cloud email) and "Attach Echo's log…" (on). dialog.slint's form fields.
 fn feedback(a: &AppWindow, email: &str) {
     crate::ask(
@@ -640,7 +649,7 @@ fn feedback(a: &AppWindow, email: &str) {
         "What happened, or what would make Echo better?",
         &[("Cancel", "", ""), ("Send", "ok", "primary")],
         Some("e.g. the share link didn't work for a clip from Google Drive…"),
-        // L45: Enter is never Send here (Echo's textarea: Enter = new line; the email field: nothing)
+        // Enter is never Send here (Echo's textarea: Enter = new line; the email field: nothing)
         "",
         |a, v, text| {
             let d = a.global::<crate::Dlg>();
@@ -651,7 +660,7 @@ fn feedback(a: &AppWindow, email: &str) {
             }
             let msg = text.trim().to_string();
             if msg.is_empty() {
-                // L45: Echo keeps the form open on an empty Send (focus back in the message); the email and the
+                // Echo keeps the form open on an empty Send (focus back in the message); the email and the
                 // log box stay as they were
                 let raw = d.get_text2().to_string();
                 feedback(a, &raw);
@@ -742,17 +751,17 @@ fn send_log(a: &AppWindow, st: &Store) {
     });
 }
 
-// ---------- Make smaller (card menu) + Self-test (Chat B sweep) ----------
+// ---------- Make smaller (card menu) + Self-test ----------
 /// Echo's compress_clip from the card menu: factor 0.5 = about half, 0.33 = about a third (the original is replaced;
 /// its date is kept; the cloud copy follows)
 pub fn smaller(a: &AppWindow, idx: usize, factor: f64) {
-    // gaps-library row 2: asks "Make this clip smaller?" first, then joins the one-at-a-time queue with its per-card
+    // asks "Make this clip smaller?" first, then joins the one-at-a-time queue with its per-card
     // progress (lib_cards.rs, Echo's queueJobs) - was its own progress box per click
     crate::lib_cards::shrink_at(a, idx, factor);
 }
 
 /// Settings > Troubleshooting > Self-test and setup step 6: Echo's self_test (records ~6 s, checks video + every audio
-/// track). gaps-settings: like Echo the button reads "Testing… (6 s)" and the result shows under the row
+/// track). like Echo the button reads "Testing… (6 s)" and the result shows under the row
 /// (settings.rs self_test_row), no dialog.
 pub fn self_test(a: &AppWindow, refresh: &Refresh) {
     let Some(rc) = crate::rec_core::rec() else { return };
@@ -771,7 +780,7 @@ pub fn self_test(a: &AppWindow, refresh: &Refresh) {
         n.get()
     });
     SELFTEST_REFRESH.with(|x| *x.borrow_mut() = Some(refresh.clone()));
-    // The user, 11 Nov 2026: the label stayed on "(6 s)" - now it counts down once a second (settings.rs
+    // 11 Nov 2026: the label stayed on "(6 s)" - now it counts down once a second (settings.rs
     // self_test_row), then says "Checking…" while the clip is checked
     SELFTEST_AT.with(|t| t.set(Some(std::time::Instant::now())));
     SELFTEST_TICK.with(|t| {

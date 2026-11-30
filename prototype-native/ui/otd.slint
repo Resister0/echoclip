@@ -1,6 +1,7 @@
-// Echo's #otd (chat 21 "small touches"): "On this day · A year ago: <clip>" [Watch] [✕] above the library grid,
+// Echo's #otd: "On this day · A year ago: <clip>" [Watch] [✕] above the library grid,
 // once a day. ✕ = "Hide for today" / "Don't show "On this day" again". Rust: hdr_home.rs (charm).
 import { T, Ic, Icon, IconBtn, Btn, MenuRow } from "theme.slint";
+import { Tr } from "i18n.slint"; // app languages (src/i18n.rs)
 
 export global Otd {
     in-out property <bool> show;
@@ -16,7 +17,7 @@ export component OtdBar inherits VerticalLayout {
     padding-bottom: 4px;
     Rectangle {
         height: 44px;
-        border-radius: 12px;
+        border-radius: T.r-l;
         background: @linear-gradient(90deg, T.accent.with-alpha(0.13) 0%, T.accent.with-alpha(0) 70%);
         border-width: 1px;
         border-color: T.accent.with-alpha(0.25);
@@ -25,16 +26,16 @@ export component OtdBar inherits VerticalLayout {
             padding-right: 8px;
             spacing: 10px;
             Text {
-                text: "ON THIS DAY";
-                font-size: 11px;
+                text: Tr.t("ON THIS DAY");
+                font-size: T.fs-xs;
                 font-weight: 700 + T.fw;
                 letter-spacing: 0.66px;
                 color: T.accent2;
                 vertical-alignment: center;
             }
             Text {
-                text: Otd.text;
-                font-size: 13px;
+                text: Tr.t(Otd.text);
+                font-size: T.fs-s;
                 color: T.muted;
                 vertical-alignment: center;
                 overflow: elide;
@@ -43,14 +44,14 @@ export component OtdBar inherits VerticalLayout {
             Btn {
                 y: (parent.height - self.height) / 2;
                 height: 30px;
-                text: "Watch";
+                text: Tr.t("Watch");
                 clicked => { Otd.act("watch"); }
             }
             xb := IconBtn {
                 y: (parent.height - self.height) / 2;
                 size: 28px;
                 icon: Ic.x;
-                tip: "Hide";
+                tip: Tr.t("Hide");
                 clicked => { pop.show(); }
             }
         }
@@ -62,7 +63,7 @@ export component OtdBar inherits VerticalLayout {
             close-policy: close-on-click-outside;
             Rectangle {
                 background: T.panel;
-                border-radius: 12px;
+                border-radius: T.r-l;
                 border-width: 1px;
                 border-color: T.line;
                 drop-shadow-blur: 40px;
@@ -71,14 +72,14 @@ export component OtdBar inherits VerticalLayout {
                 pl := VerticalLayout {
                     padding: 6px;
                     MenuRow {
-                        text: "Hide for today";
+                        text: Tr.t("Hide for today");
                         clicked => {
                             pop.close();
                             Otd.act("today");
                         }
                     }
                     MenuRow {
-                        text: "Don't show \"On this day\" again";
+                        text: Tr.t("Don't show \"On this day\" again");
                         clicked => {
                             pop.close();
                             Otd.act("never");

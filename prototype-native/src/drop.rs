@@ -1,4 +1,4 @@
-//! gaps-library row 1 (10 Nov 2026): Echo's drag & drop - videos / sounds dragged from Explorer, Discord or the
+//! 10 Nov 2026: Echo's drag & drop - videos / sounds dragged from Explorer, Discord or the
 //! browser's downloads onto the window are imported as clips (Echo's tauri://drag-drop handler):
 //! - while dragging: the overlay "Drop videos or sounds (.wav, .mp3…) to add them" (ui/drop.slint)
 //! - the target folder = the sidebar folder under the mouse, else the folder being viewed, else the main folder
@@ -161,7 +161,7 @@ fn dropped(a: &AppWindow) {
         return;
     }
     let Some(lib) = crate::LIB.with(|l| l.borrow().clone()) else { return };
-    // Echo (chat 30): the sidebar folder under the mouse, else the folder being viewed, else none
+    // Echo: the sidebar folder under the mouse, else the folder being viewed, else none
     let folder = if hit { row_folder } else { lib.nav.borrow().strip_prefix("game:").unwrap_or("").to_string() };
     import(a, paths, folder);
 }
@@ -174,7 +174,7 @@ fn s(n: usize) -> &'static str {
     }
 }
 
-/// "2 of 5: name · 40%", with what the import is doing (r2-import, 10 Nov 2026 - the box sat on a silent 0% while
+/// "2 of 5: name · 40%", with what the import is doing (10 Nov 2026 - the box sat on a silent 0% while
 /// the video was checked): "2 of 5: name · Checking the video…", then "2 of 5: name · Converting… 40%" / "Copying… 40%"
 fn progress_text(i: usize, total: usize, name: &str, stage: &str, f: f64) -> String {
     let pct = (f * 100.0).floor() as u32;

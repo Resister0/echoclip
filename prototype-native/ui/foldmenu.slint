@@ -1,8 +1,9 @@
-// r2-layout (L20, round 2, 10 Nov 2026): the sidebar folder's right-click menu in Echo's own dark #ectx look (Echo's
+// 10 Nov 2026: the sidebar folder's right-click menu in Echo's own dark #ectx look (Echo's
 // folderCtx -> ctxMenu), like the card's menu (library.slint CardMenu). It was Slint's ContextMenuArea: an OS menu on
 // Windows, Slint's fluent menu on Linux. Same lines and actions as before.
 import { T } from "theme.slint";
 import { CtxRow, CtxSep } from "library.slint";
+import { Tr } from "i18n.slint"; // app languages (src/i18n.rs)
 
 export component FolderMenu inherits Rectangle {
     in property <bool> real;          // a real folder on disk (else every line says how to make one: "notreal")
@@ -45,7 +46,7 @@ export component FolderMenu inherits Rectangle {
             width: min(360px, max(220px, vl.preferred-width));
             height: vl.preferred-height;
             background: T.panel;
-            border-radius: 10px;
+            border-radius: T.r-m;
             border-width: 1px;
             border-color: T.line;
             drop-shadow-blur: 40px;
@@ -55,30 +56,30 @@ export component FolderMenu inherits Rectangle {
             vl := VerticalLayout {
                 padding: 5px;
                 CtxRow {
-                    text: "New sub-folder…";
+                    text: Tr.t("New sub-folder…");
                     clicked => { root.pick(root.real ? "new" : "notreal"); }
                 }
                 CtxRow {
-                    text: "Rename folder…";
+                    text: Tr.t("Rename folder…");
                     clicked => { root.pick(root.real ? "rename" : "notreal"); }
                 }
-                // gaps-library row 29: Echo's "Merge into <folder>" + "Merge into the main folder" (asks first)
+                // Echo's "Merge into <folder>" + "Merge into the main folder" (asks first)
                 if root.real: CtxSep { }
                 for o in root.merge-to: CtxRow {
-                    text: "Merge into " + o;
+                    text: Tr.t("Merge into " + o);
                     clicked => { root.pick("merge:" + o); }
                 }
                 if root.real: CtxRow {
-                    text: "Merge into the main folder";
+                    text: Tr.t("Merge into the main folder");
                     clicked => { root.pick("merge:"); }
                 }
                 if root.real && root.empty: CtxRow {
-                    text: "Delete folder";
+                    text: Tr.t("Delete folder");
                     clicked => { root.pick("delete"); }
                 }
                 CtxSep { }
                 CtxRow {
-                    text: "Open folder";
+                    text: Tr.t("Open folder");
                     clicked => { root.pick(root.real ? "open" : "notreal"); }
                 }
             }

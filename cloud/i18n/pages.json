@@ -1,0 +1,119 @@
+{
+ "pages": [
+  "index.html",
+  "download.html",
+  "pricing.html",
+  "vs-medal.html",
+  "clip-games-on-linux.html"
+ ],
+ "langs": [
+  {
+   "code": "pt",
+   "hreflang": "pt-BR",
+   "og": "pt_BR",
+   "name": "Português (Brasil)"
+  },
+  {
+   "code": "de",
+   "hreflang": "de",
+   "og": "de_DE",
+   "name": "Deutsch"
+  },
+  {
+   "code": "es",
+   "hreflang": "es",
+   "og": "es_ES",
+   "name": "Español"
+  },
+  {
+   "code": "fr",
+   "hreflang": "fr",
+   "og": "fr_FR",
+   "name": "Français"
+  },
+  {
+   "code": "tr",
+   "hreflang": "tr",
+   "og": "tr_TR",
+   "name": "Türkçe"
+  },
+  {
+   "code": "ja",
+   "hreflang": "ja",
+   "og": "ja_JP",
+   "name": "日本語"
+  },
+  {
+   "code": "da",
+   "hreflang": "da",
+   "og": "da_DK",
+   "name": "Dansk"
+  },
+  {
+   "code": "fo",
+   "hreflang": "fo",
+   "og": "fo_FO",
+   "name": "Føroyskt"
+  },
+  {
+   "code": "pl",
+   "hreflang": "pl",
+   "og": "pl_PL",
+   "name": "Polski"
+  },
+  {
+   "code": "it",
+   "hreflang": "it",
+   "og": "it_IT",
+   "name": "Italiano"
+  },
+  {
+   "code": "nl",
+   "hreflang": "nl",
+   "og": "nl_NL",
+   "name": "Nederlands"
+  },
+  {
+   "code": "sv",
+   "hreflang": "sv",
+   "og": "sv_SE",
+   "name": "Svenska"
+  },
+  {
+   "code": "no",
+   "hreflang": "nb",
+   "og": "nb_NO",
+   "name": "Norsk"
+  },
+  {
+   "code": "ru",
+   "hreflang": "ru",
+   "og": "ru_RU",
+   "name": "Русский"
+  },
+  {
+   "code": "uk",
+   "hreflang": "uk",
+   "og": "uk_UA",
+   "name": "Українська"
+  },
+  {
+   "code": "lt",
+   "hreflang": "lt",
+   "og": "lt_LT",
+   "name": "Lietuvių"
+  },
+  {
+   "code": "lv",
+   "hreflang": "lv",
+   "og": "lv_LV",
+   "name": "Latviešu"
+  },
+  {
+   "code": "vi",
+   "hreflang": "vi",
+   "og": "vi_VN",
+   "name": "Tiếng Việt"
+  }
+ ]
+}

@@ -3,6 +3,60 @@
 Everything that changed in Echo, newest first. Each section is one published version (or a group of small
 internal builds). Release builds since the open-source switch come from this repository's GitHub Actions.
 
+## 2.0.31 - 1 Dec
+- Echo can update itself: a few hours after a new version is out, while it sits in the tray and no game, voice call or recording is running. It comes back in the tray. Switch: Settings > App Settings > "Update by itself"
+- Voice chat: the Discord track is now Voice chat - TeamSpeak, Mumble, Steam voice chat, Teams, WhatsApp and more land on it too, and the editor shows which app each track came from (clips saved from now on)
+- Settings > Games: one choice for what Echo records - desktop + games, games + voice calls, or games only
+- A lost-frames count next to Record while recording
+- PCs with built-in graphics: a lighter backup when the normal recording path fails, and a suggestion in Settings > Quality. PCs without a video encoder record at 720p / 30 FPS at most
+- Own fonts and one set of text sizes and corners in the whole app, so Windows and Linux look the same; Settings is sorted into clearer groups
+- Library: an edit stands next to its original
+- Settings sliders follow the mouse; Home shows its player bar at once; the AV1 copy for Discord shows real progress
+- Cloud menu: "Upload to the cloud" is now "Save in the cloud", and "Stop sharing" only shows when there is a link
+- Pages open at once: the profile, its pictures and the cloud space are kept instead of loaded again each time. Less memory when Echo sits in the tray with the editor open
+- Fixed: while Echo waited for a game or the privacy key was on, changing a setting could start recording anyway
+- Fixed: on Linux (Wayland) Echo never noticed that the PC was unused, so "Shrink old clips" and "Pause when idle" did nothing there
+- Fixed: the screen size was sometimes wrong at start on Linux, editor exports lost their length on the card, and missing dots in some icons
+- Fixed: texts that stayed English or had the wrong word form, and small layout slips in German, Russian and other long languages
+
+## 2.0.30 - 30 Nov
+- The text in the upload and progress boxes no longer jumps up and down while the wheel turns
+
+## 2.0.29 - 30 Nov
+- Storage: "Saved twice" only picks real double saves now. Clips copied in together, and edits, were wrongly listed and ticked for deleting
+- Settings > Appearance > Language: Change opens the same language list as the setup, with search
+- Closing the player you opened from Storage brings you back to Storage
+- Settings sidebar: the line on the row under the mouse matches the open one, and the line above "Join the Discord" goes edge to edge
+
+## 2.0.28 - 30 Nov
+- Echo now speaks 18 more languages: Portuguese (Brazil), German, Spanish, French, Turkish, Japanese, Danish, Faroese, Polish, Italian, Dutch, Swedish, Norwegian, Russian, Ukrainian, Lithuanian, Latvian and Vietnamese. It follows your PC's language; change it in Settings > Appearance. When you update, Echo asks once
+- New first-start setup: one short step at a time - language, save key, microphone, quality, old clips, then the optional ones
+- New look: clip cards with Delete, Folder and Cloud sliding out on hover, see-through New / Edited / Shared marks with how often a shared clip was watched; the Settings list sits in the sidebar; new switches and sliders
+- The share link lives in the Cloud menu: "Create share link", then "Copy share link". Picking how long it lasts no longer uploads anything until you make the link
+- Upload bars move smoothly instead of in jumps
+- The Record button can have its own quality (Settings > Quality > Recording), with CBR / VBR / CQP
+- Recordings no longer end with a broken bit of sound, and no longer lose all their sound when the first moment was silent
+- Privacy key (pauses and empties the buffer), "Start fresh after each clip", and editor volume up to 500%
+- "Also record during Discord calls" for when Echo only records while a game runs
+- Share links of big clips play in Discord again
+- Library: choose how many clips per row, and clips play when you rest the mouse on them
+- Home is quicker: the player waits a moment before it starts
+- The trim ends in the player are white, and the "By Kimbo" watermark is gone (it becomes echoclip.link)
+- Settings > Games lists only real games, with their icons
+- Fixed: the editor preview was black after closing Echo to the tray mid-edit, and a clip renamed right after sharing came back as a Cloud only copy
+
+## 2.0.27 - 26 Nov
+- Making a clip smaller now shows its new size on the card right away (also after Shrink old clips)
+- Share links of big clips play in Discord: Echo makes the smaller copy first when the clip itself is too big for Discord's preview
+- Echo Cloud: a clip that just reached the cloud plays straight away instead of downloading first
+
+## 2.0.26 - 26 Nov
+- Linux: Echo gives back the memory it isn't using while it sits in the tray, like on Windows (on a test PC about 40% less while it records in the background)
+
+## 2.0.25 - 25 Nov
+- Linux: Echo started with your PC stays in the tray - no more empty Echo button in the taskbar
+- New version numbers: test builds (beta / dev) are named after the next normal release, like 2.0.26-dev.1
+
 ## 2.0.24 - 24 Nov
 Everything from the test builds 2.0.15 - 2.0.23, plus:
 - Clips recorded at more than 60 fps no longer freeze for about 2 seconds at some points

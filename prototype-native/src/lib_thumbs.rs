@@ -18,6 +18,9 @@ thread_local! {
 
 /// called while a card is drawn: `idx` = the library's clip index, `clip` = the file, `thumbs` = <clips>/.thumbs
 pub fn missing(idx: usize, clip: &Path, thumbs: &Path) {
+    if TRIED.with(|t| t.borrow().contains(clip)) {
+        return;
+    }
     // a clip saved just now: the recorder / Save copy makes its picture itself (and the file may still be written)
     let fresh = std::fs::metadata(clip).ok().and_then(|m| m.modified().ok()).and_then(|t| t.elapsed().ok()).is_none_or(|e| e < Duration::from_secs(20));
     if fresh || !TRIED.with(|t| t.borrow_mut().insert(clip.to_path_buf())) {
@@ -37,7 +40,7 @@ fn start() -> Sender<(usize, PathBuf, PathBuf)> {
     let (tx, rx) = std::sync::mpsc::channel::<(usize, PathBuf, PathBuf)>();
     std::thread::spawn(move || {
         let Some(ff) = crate::sheets::ffmpeg() else { return };
-        // QA 11 Nov 2026: newest request first. First-come order made the cards on screen wait behind every card a
+        // 11 Nov 2026: newest request first. First-come order made the cards on screen wait behind every card a
         // fast scroll passed (1000 clips: still blank after a minute); the skipped ones come next, nothing is dropped.
         let mut stack: Vec<(usize, PathBuf, PathBuf)> = Vec::new();
         loop {
@@ -49,13 +52,16 @@ fn start() -> Sender<(usize, PathBuf, PathBuf)> {
             }
             stack.extend(rx.try_iter());
             let Some((idx, clip, thumbs)) = stack.pop() else { continue };
+            let had = thumbs.join(format!("{}.jpg", clip.file_stem().unwrap_or_default().to_string_lossy())).exists();
             let (ok, dur) = make(&ff, &clip, &thumbs);
-            crate::lib_net::log_line(&format!("library: card picture for {} {}", clip.file_name().unwrap_or_default().to_string_lossy(), if ok { "made (it was missing)" } else { "couldn't be made" }));
+            if !had {
+                crate::lib_net::log_line(&format!("library: card picture for {} {}", clip.file_name().unwrap_or_default().to_string_lossy(), if ok { "made (it was missing)" } else { "couldn't be made" }));
+            }
             if !ok && dur.is_none() {
                 continue;
             }
             let _ = slint::invoke_from_event_loop(move || {
-                if ok {
+                if ok && dur.is_some() {
                     // made: may be asked again (deleted, then back with Undo - its picture went with the delete)
                     TRIED.with(|t| t.borrow_mut().remove(&clip));
                 }
@@ -124,7 +130,7 @@ const FIXED: &[&str] = &[
     "a0.m4a", "a1.m4a", "a2.m4a", "a3.m4a", "a4.m4a", "a5.m4a", "a6.m4a", "a7.m4a",
     "marks.json", "levels.json", "words.json", "project.json",
 ];
-/// made by the user (chosen picture moment, bookmarks, editor project) or slow to make (captions): a delete keeps
+/// made by you (chosen picture moment, bookmarks, editor project) or slow to make (captions): a delete keeps
 /// them so Undo (undo.rs, back from the Trash) brings the clip back as it was; its picture is made again (above)
 const KEEP_ON_DELETE: &[&str] = &["thumbt", "marks.json", "project.json", "words.json"];
 

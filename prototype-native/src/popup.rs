@@ -1,4 +1,4 @@
-//! Chat A: in-game "Clip saved" popup = Echo's toast()/toast_keeper()/make_toast() (src-tauri main.rs) as a Slint
+//! in-game "Clip saved" popup = Echo's toast()/toast_keeper()/make_toast() (src-tauri main.rs) as a Slint
 //! window (ui/popup.slint). Windows: never takes focus (WS_EX_NOACTIVATE + TOOLWINDOW + TOPMOST from Echo's
 //! winutil::make_overlay; first show with SW_SHOWNOACTIVATE via the winit "active: false" attribute), top right of
 //! the main monitor, ~2.6 s. Kept alive while a game ran < 30 s ago or a popup < 60 s ago, else destroyed (memory).
@@ -224,7 +224,7 @@ static GL_LOGGED: AtomicBool = AtomicBool::new(false);
 static PLACE_LOGGED: AtomicBool = AtomicBool::new(false);
 
 /// Windows: put the popup top right of the main monitor and cut the window to the card's rounded rectangle.
-/// 11 Nov 2026: on a friend's PC (AMD, Echo 2.0.4) the see-through part of the popup drew BLACK - a box around and
+/// 11 Nov 2026: on a tester's PC (AMD, Echo 2.0.4) the see-through part of the popup drew BLACK - a box around and
 /// left of the card (the window was 360x84 for a 220-340 x 58 card). See-through on Windows = winit's DWM blur-behind
 /// + an OpenGL surface with alpha; whether DWM honours the alpha depends on the GPU driver's OpenGL present path.
 /// With the window region (SetWindowRgn, physical pixels) nothing outside the card is drawn at all, see-through or not.
@@ -318,6 +318,7 @@ fn ensure() -> Option<(crate::PopupWin, isize)> {
     }
     let w = crate::PopupWin::new().ok()?;
     crate::uiscale::hook_popup(&w);
+    crate::i18n::hook_popup(&w);
     #[cfg(windows)]
     RETRIED.with(|r| r.set(false));
     // log which OpenGL driver draws the popup (once per run): see-through depends on it

@@ -38,7 +38,7 @@ finish-args:
   - --filesystem=xdg-run/discord-ipc-0             # Discord status ("Playing Echo"), Settings > App
   - --filesystem=xdg-run/app/com.discordapp.Discord     # same, for Flatpak Discord
   - --filesystem=xdg-run/app/dev.vencord.Vesktop        # same, for Flatpak Vesktop
-  # window stopped redrawing after Alt+Tab (WebKitGTK's dma-buf swap chain in the sandbox, chat 25): keep the GPU
+  # window stopped redrawing after Alt+Tab (WebKitGTK's dma-buf swap chain in the sandbox): keep the GPU
   # compositor, hand finished frames over through shared memory. Test without: flatpak run --unset-env=WEBKIT_DMABUF_RENDERER_FORCE_SHM link.echoclip.Echo
   - --env=WEBKIT_DMABUF_RENDERER_FORCE_SHM=1
   # VAAPI drivers: the GL extension's Mesa drivers (+ the Intel driver path), same list as Flathub's GPU Screen Recorder
@@ -227,7 +227,7 @@ modules:
         --enable-libdav1d
         $FFMPEG_NV
       - make -j$FLATPAK_BUILDER_N_JOBS
-      # libdav1d (from the runtime): AV1 decoding - thumbnails/strips of AV1 clips + the AV1 encoder test (chat 30)
+      # libdav1d (from the runtime): AV1 decoding - thumbnails/strips of AV1 clips + the AV1 encoder test
       - make install
     cleanup:
       - /share/ffmpeg
@@ -354,6 +354,5 @@ modules:
           - prototype-native/proto.log
           - prototype-native/osd-debug.log
           - Echo
-          - Claude outputs
           - cloud
       - cargo-sources.json

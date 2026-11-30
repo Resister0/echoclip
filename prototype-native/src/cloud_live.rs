@@ -1,9 +1,9 @@
-//! gaps-cloud (10 Nov 2026, NATIVE_GAPS rows 5, 6, 24, 26): the cloud things that run by themselves, ported from
+//! 10 Nov 2026: the cloud things that run by themselves, ported from
 //! Echo's ui/index.html:
 //! - the player while a cloud-only clip streams in: "Loading from the cloud…" / "Starting the stream…" /
 //!   "<size> clip · buffering" with a bar; a broken stream or no picture after 15 s = "Couldn't stream this clip -
 //!   downloading it instead", the download's progress inside the video, then the local copy plays (cloudLoading)
-//! - background uploads (auto uploads, favourites, Upload to the cloud): the card's bar + "☁ Uploading 40%", one box
+//! - background uploads (auto uploads, favourites, Save in the cloud): the card's bar + "☁ Uploading 40%", one box
 //!   at the bottom with ETA + Cancel, the player's "☁ Uploading 40% · 1 min left", the cloud badge when done
 //!   (Echo's cloud_up_progress poll)
 //! - "Echo Cloud is almost full" / "Echo Cloud is full" popups with Echo's timing rules (ecFullCheck) and the
@@ -72,6 +72,15 @@ pub fn set_play(f: Rc<dyn Fn(i32)>) {
     PLAY.with(|p| *p.borrow_mut() = Some(f));
 }
 
+/// 29 Nov 2026: the Storage window's small player - this clip in the player (its library row when it has one)
+pub fn play_idx(idx: usize) {
+    let Some(l) = lib() else { return };
+    let row = l.view_row_of(idx).unwrap_or(crate::library::STORE_BASE + idx);
+    if let Some(f) = PLAY.with(|p| p.borrow().clone()) {
+        f(row as i32);
+    }
+}
+
 /// the clip open in the player right now (None = closed)
 pub fn open_clip() -> Option<usize> {
     OPEN.with(|o| o.get())
@@ -101,7 +110,7 @@ fn overlay_off(pl: &Play) {
     }
 }
 
-// ---------- row 5: the player and cloud-only clips ----------
+// ---------- the player and cloud-only clips ----------
 /// 4x a second from main.rs (after mpv's events are read): the cloud overlay, the stream fallback, the read-only title
 pub fn player_tick(a: &AppWindow, m: Option<&crate::mpv::Mpv>, open: Option<usize>) {
     OPEN.with(|o| o.set(open));
@@ -130,10 +139,10 @@ pub fn player_tick(a: &AppWindow, m: Option<&crate::mpv::Mpv>, open: Option<usiz
         PS.with(|s| *s.borrow_mut() = None);
         return;
     }
-    crate::cloud::keep_stream_alive(); // r2-threads (L6): Echo's 2-minute ensureBase while it's open
+    crate::cloud::keep_stream_alive(); // Echo's 2-minute ensureBase while it's open
     let fresh = PS.with(|s| s.borrow().as_ref().is_none_or(|x| x.idx != idx));
     if fresh {
-        // r2-threads (L6): the stream address is worked out on a worker (rclone start-up) - until then this box
+        // the stream address is worked out on a worker (rclone start-up) - until then this box
         let w = a.as_weak();
         if !crate::cloud::play_ready(&c.path, move || if let Some(a) = w.upgrade() { a.window().request_redraw() }) {
             overlay(&pl, "Loading from the cloud…", "Starting the stream…", -1.0);
@@ -205,8 +214,8 @@ pub fn player_tick(a: &AppWindow, m: Option<&crate::mpv::Mpv>, open: Option<usiz
     }
 }
 
-// ---------- row 6: background upload progress ----------
-/// av1-upload-fix (10 Nov 2026): what happens before the upload itself (UpProgress.stage), for the boxes.
+// ---------- background upload progress ----------
+/// 10 Nov 2026: what happens before the upload itself (UpProgress.stage), for the boxes.
 /// `dest` = the cloud ("Google Drive"). None = no such step (uploading / getting ready).
 pub fn stage_text(stage: &str, dest: &str) -> Option<String> {
     match stage {
@@ -281,7 +290,7 @@ fn up_tick(a: &AppWindow) {
         pl.set_up_on(false);
         return;
     }
-    // av1-upload-fix (10 Nov 2026): while a copy is made the bar shows how far that is (it sat at 0 % for ~40 s
+    // 10 Nov 2026: while a copy is made the bar shows how far that is (it sat at 0 % for ~40 s
     // as "Getting ready (22 s)…", which looked like a slow server)
     let making = p.got == 0 && stage_text(&p.stage, "").is_some();
     let f = if making {
@@ -395,7 +404,7 @@ fn up_tick(a: &AppWindow) {
     }
 }
 
-// ---------- row 24: Echo Cloud space warnings ----------
+// ---------- Echo Cloud space warnings ----------
 fn now_ms() -> u64 {
     std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_millis() as u64).unwrap_or(0)
 }
@@ -454,7 +463,7 @@ fn full_check(a: &AppWindow) {
             ),
             &[("Not now", "", ""), ("Manage space", "go", "primary")],
             None,
-            "", // L47: Echo's choiceBox - Enter does nothing on purpose
+            "", // Echo's choiceBox - Enter does nothing on purpose
             |a, v, _| {
                 if v == "go" {
                     crate::cloud::open_settings(a);
@@ -486,7 +495,7 @@ fn over_plan(a: &AppWindow) {
     });
 }
 
-// ---------- row 26: the sidebar's extra health lines ----------
+// ---------- the sidebar's extra health lines ----------
 /// (kind 0 ok / 1 warn, text): "GPU busy - N% of frames late …", "☁ <busy> NN%", "☁ 3.1 GB of 10 GB in the cloud"
 pub fn health_lines(a: &AppWindow, r: &Recorder) -> Vec<(i32, String)> {
     let mut out = vec![];
@@ -507,7 +516,7 @@ pub fn health_lines(a: &AppWindow, r: &Recorder) -> Vec<(i32, String)> {
     let busy = r.cloud_busy.lock().map(|b| b.clone()).unwrap_or_default();
     if !busy.is_empty() {
         let p = UP_PROGRESS.lock().map(|p| p.clone()).unwrap_or_default();
-        // av1-upload-fix: while the copy is made, how far that is (it said 0 %)
+        // while the copy is made, how far that is (it said 0 %)
         let pct = if !p.rel.is_empty() && p.got == 0 && stage_text(&p.stage, "").is_some() {
             format!(" - {} {}%", stage_short(&p.stage).to_lowercase(), (p.stage_f * 100.0).round())
         } else if !p.rel.is_empty() && p.total > 0 {

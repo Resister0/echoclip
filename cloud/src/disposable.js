@@ -1,4 +1,4 @@
-// Throwaway / temporary email domains that can't sign up for Echo Cloud (chat 28).
+// Throwaway / temporary email domains that can't sign up for Echo Cloud.
 // Source: github.com/disposable-email-domains/disposable-email-domains (disposable_email_blocklist.conf), 10143 domains, fetched 6 Nov 2026.
 // It only lists throwaway services - normal providers and custom domains are not on it. To refresh: replace the
 // list below with the current file (one domain per line, joined with spaces).

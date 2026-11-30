@@ -183,7 +183,7 @@ impl Editor {
         let main_expr = if main_off.is_empty() { "1".to_string() } else { format!("if(gt({},0),0,1)", main_off.join("+")) };
         let mut by_track: std::collections::BTreeMap<u32, Vec<String>> = Default::default();
         for a in &items {
-            by_track.entry(a.track).or_default().push(format!("{:.3}*{}", a.vol.clamp(0.0, 4.0), win(a.start, a.end)));
+            by_track.entry(a.track).or_default().push(format!("{:.3}*{}", a.vol.clamp(0.0, 5.0), win(a.start, a.end)));
         }
         let mut g: Vec<String> = vec!["[vid1]null[vo]".into()];
         let uses0 = by_track.contains_key(&0);
@@ -1181,7 +1181,7 @@ impl Editor {
                 let ms = (a.at.max(0.0) * 1000.0).round() as u64;
                 let k = inp(a.extra.get("src").and_then(|x| x.as_str()).filter(|x| !x.is_empty()));
                 g.push(format!("[{k}:a:{}]atrim=start={:.3}:end={:.3},asetpts=PTS-STARTPTS,{},volume={:.3},{AF}{},adelay={ms}:all=1[x{i}]",
-                    if k > 0 { 0 } else { a.track }, a.start, a.end, atempo(sp), a.vol.clamp(0.0, 4.0), fades("afade", a.fi, a.fo, (a.end - a.start) / sp)));
+                    if k > 0 { 0 } else { a.track }, a.start, a.end, atempo(sp), a.vol.clamp(0.0, 5.0), fades("afade", a.fi, a.fo, (a.end - a.start) / sp)));
                 mix += &format!("[x{i}]");
             }
             // layers with "Include its sound": their part of the file's (first) audio, delayed to their spot (Echo)
@@ -1204,7 +1204,7 @@ impl Editor {
                 "am".to_string()
             };
             let norm = if self.normalize { ",loudnorm=I=-14:TP=-1.5:LRA=11,aresample=48000" } else { "" };
-            g.push(format!("[{main}]volume={:.3}{norm}[ao]", self.p.volume.clamp(0.0, 4.0)));
+            g.push(format!("[{main}]volume={:.3}{norm}[ao]", self.p.volume.clamp(0.0, 5.0)));
         }
         Ok((g.join(";"), last, audio, total))
     }
@@ -1296,6 +1296,52 @@ pub fn track_levels(ff: &Path, clip: &Path, tracks: u32) -> Vec<f64> {
             .stdin(Stdio::null()).stdout(Stdio::null()).output();
         o.ok().and_then(|o| String::from_utf8_lossy(&o.stderr).lines().find_map(|l| l.split("mean_volume:").nth(1).and_then(|v| v.trim().trim_end_matches("dB").trim().parse::<f64>().ok()))).unwrap_or(-91.0)
     }).collect()
+}
+
+/// Loudness (power) of one audio track, one number per half second.
+fn half_seconds(ff: &Path, clip: &Path, track: u32) -> Vec<f64> {
+    let o = hidden_cmd(ff).args(["-hide_banner", "-nostats", "-loglevel", "error", "-i"]).arg(clip)
+        .args(["-map", &format!("0:a:{track}"), "-vn", "-sn", "-af",
+            "aresample=48000,asetnsamples=24000,astats=metadata=1:reset=1:measure_perchannel=none:measure_overall=RMS_level,ametadata=mode=print:key=lavfi.astats.Overall.RMS_level:file=-",
+            "-f", "null", "-"])
+        .stdin(Stdio::null()).stderr(Stdio::null()).output();
+    let Ok(o) = o else { return vec![] };
+    String::from_utf8_lossy(&o.stdout).lines().filter_map(|l| l.split_once("RMS_level="))
+        .map(|(_, v)| v.trim().parse::<f64>().ok().filter(|x| x.is_finite()).map_or(0.0, |x| 10f64.powf(x / 10.0))).collect()
+}
+
+/// Does the desktop track (1) hold sound that is on none of the app tracks (3-6), e.g. a notification or an app Echo
+/// doesn't know? At least a second in all where it is clearly louder than those together.
+pub fn other_sound(ff: &Path, clip: &Path, levels: &[f64]) -> bool {
+    if levels.len() < 7 || levels[1] <= -70.0 {
+        return false;
+    }
+    let apps: Vec<Vec<f64>> = (3..7).filter(|&t| levels[t as usize] > -70.0).map(|t| half_seconds(ff, clip, t)).collect();
+    louder_parts(&half_seconds(ff, clip, 1), &apps) >= 2
+}
+
+/// How many half seconds of `all` are above -50 dB and 6 dB louder than the apps together. The neighbours count too:
+/// the tracks can start a few hundredths of a second apart.
+fn louder_parts(all: &[f64], apps: &[Vec<f64>]) -> usize {
+    let near = |i: usize| apps.iter().map(|t| (i.saturating_sub(1)..=i + 1).filter_map(|k| t.get(k).copied()).fold(0.0, f64::max)).sum::<f64>();
+    all.iter().enumerate().filter(|(i, p)| **p > 1e-5 && **p > 4.0 * near(*i)).count()
+}
+
+/// The apps a clip's tracks were recorded from ("Voice chat: Discord" -> "Discord"), "" where the clip doesn't say.
+pub fn track_apps(ff: &Path, clip: &Path) -> Vec<String> {
+    hidden_cmd(&ffprobe(ff))
+        .args(["-v", "error", "-select_streams", "a", "-show_entries", "stream=index:stream_tags=handler_name", "-of", "csv=p=0"])
+        .arg(clip)
+        .stdin(Stdio::null())
+        .output()
+        .map(|o| String::from_utf8_lossy(&o.stdout).lines().map(parse_track_app).collect())
+        .unwrap_or_default()
+}
+
+/// One line of ffprobe's "index,handler_name".
+pub fn parse_track_app(line: &str) -> String {
+    let name = line.split_once(',').map_or("", |x| x.1).trim().trim_matches('"');
+    ["Voice chat: ", "Browser: ", "Music: "].iter().find_map(|p| name.strip_prefix(p)).unwrap_or("").to_string()
 }
 
 /// (width, height, has audio, audio track count) of a clip
@@ -1459,7 +1505,7 @@ pub fn discord_mb() -> f64 {
 
 impl Editor {
     pub fn export_plan(&self, ff: &Path, preset: &str) -> Result<ExportPlan, String> {
-        // r2-threads (L30): the size / sound tracks ffprobe found when the editor opened (on a worker); probed again
+        // the size / sound tracks ffprobe found when the editor opened (on a worker); probed again
         // only when that failed (the Export click ran ffprobe on the UI thread)
         let (w, h, has_audio, _) = if self.w > 16 && self.h > 16 { (self.w, self.h, self.tracks > 0, self.tracks) } else { probe(ff, &self.clip) };
         let (w, h) = if w > 0 && h > 0 { (w, h) } else { (self.w.max(16), self.h.max(16)) };
@@ -1631,12 +1677,12 @@ fn whisper_dir() -> PathBuf {
     if let Ok(d) = std::env::var("ECHO_WHISPER_DIR") {
         return PathBuf::from(d);
     }
-    // r2-threads (L31): echo_core's folder on every system ($APPDATA/EchoClip/whisper, was Clipper - on Linux
+    // echo_core's folder on every system ($APPDATA/EchoClip/whisper, was Clipper - on Linux
     // rec_core::early_env sets APPDATA = ~/.config), so captions_ready and the download Echo made match what transcribe uses
     echo_core::settings::data_dir().join("whisper")
 }
 
-/// r2-threads (L31): where this app downloaded whisper on Linux before (~/.local/share/Clipper/whisper) - still
+/// where this app downloaded whisper on Linux before (~/.local/share/Clipper/whisper) - still
 /// looked in, so an earlier download isn't fetched again
 #[cfg(not(windows))]
 fn old_whisper_dir() -> PathBuf {
@@ -1674,10 +1720,10 @@ pub fn whisper_cli() -> Option<PathBuf> {
         }
     }
     // whisper-cli first in EVERY folder: in new releases main.exe (same folder, sorts first) is only a stub that
-    // prints "deprecated" and exits - that was the empty "whisper failed:" on Windows (native chat 6)
+    // prints "deprecated" and exits - that was the empty "whisper failed:" on Windows
     let found = find_file(&whisper_dir(), &["whisper-cli.exe", "whisper-cli"], 3).or_else(|| find_file(&whisper_dir(), &["main.exe"], 3));
     #[cfg(not(windows))]
-    let found = found.or_else(|| find_file(&old_whisper_dir(), &["whisper-cli"], 3)); // r2-threads (L31)
+    let found = found.or_else(|| find_file(&old_whisper_dir(), &["whisper-cli"], 3));
     found
 }
 
@@ -1689,7 +1735,7 @@ pub fn whisper_model() -> Option<PathBuf> {
     let found = ["ggml-small.bin", "ggml-base.bin"].iter().map(|n| m.join(n)).find(|p| p.exists());
     #[cfg(not(windows))]
     let found = found.or_else(|| {
-        let m = old_whisper_dir().join("models"); // r2-threads (L31): an earlier download of this app
+        let m = old_whisper_dir().join("models"); // an earlier download of this app
         ["ggml-small.bin", "ggml-base.bin"].iter().map(|n| m.join(n)).find(|p| p.exists())
     });
     found
@@ -1939,6 +1985,14 @@ pub fn describe(e: &Editor) -> String {
 mod sound_only_tests {
     use crate::editor::{Editor, Sel};
     use std::path::{Path, PathBuf};
+
+    #[test]
+    fn sound_of_other_apps() {
+        let game = vec![vec![0.01, 0.01, 0.0, 0.0, 0.0, 0.01]];
+        assert_eq!(super::louder_parts(&[0.011, 0.01, 0.01, 0.0, 0.0, 0.01], &game), 0, "only the game, a little later");
+        assert_eq!(super::louder_parts(&[0.01, 0.01, 0.0, 0.02, 0.02, 0.06], &game), 2, "something else while the game is quiet or much louder than it");
+        assert_eq!(super::louder_parts(&[1e-6; 6], &[]), 0, "noise");
+    }
 
     /// 18 Nov 2026: U, then Delete = the picture goes, the sound rows stay; Export > Sound only writes an MP3 / WAV
     #[test]

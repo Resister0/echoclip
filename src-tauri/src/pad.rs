@@ -4,7 +4,7 @@ use std::time::{Duration, Instant};
 
 /// Wanted combo (XInput button bits; LT = 0x0400, RT = 0x0800). 0 = off.
 static COMBO: AtomicU16 = AtomicU16::new(0);
-/// Settings "Set" button: record the next combo the user presses.
+/// Settings "Set" button: record the next combo you press.
 static CAPTURE: AtomicBool = AtomicBool::new(false);
 static CAPTURED: AtomicU16 = AtomicU16::new(0);
 
@@ -22,7 +22,7 @@ pub fn names(bits: u16) -> String {
     N.iter().filter(|(b, _)| bits & b != 0).map(|(_, n)| *n).collect::<Vec<_>>().join(" + ")
 }
 
-/// Waits (max ~10 s) until the user presses and releases buttons; returns the combo held (0 = nothing).
+/// Waits (max ~10 s) until you press and release buttons; returns the combo held (0 = nothing).
 pub fn capture() -> u16 {
     CAPTURED.store(0, Ordering::Relaxed);
     CAPTURE.store(true, Ordering::Relaxed);
