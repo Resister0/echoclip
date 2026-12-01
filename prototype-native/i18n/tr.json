@@ -2243,7 +2243,9 @@
   "Starts again when the game window is open": "Oyun penceresi açılınca yeniden başlar",
   "The game is minimised": "Oyun simge durumunda",
   "While a game is open": "Bir oyun açıkken",
-  "the game is minimised": "oyun simge durumunda"
+  "the game is minimised": "oyun simge durumunda",
+  "Marks a moment - it shows as a yellow marker on the next clip or recording you save": "Bir anı işaretler - kaydettiğin sonraki klipte veya kayıtta sarı bir işaret olarak görünür",
+  "{} in the recording · shows when you save it": "Kayıtta {} işaret · kaydettiğinde görünür"
  },
- "version": 12
+ "version": 13
 }

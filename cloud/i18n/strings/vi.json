@@ -119,7 +119,7 @@
 "5113c2e53a": "<b>Ảnh chụp màn hình</b><small>Lưu PNG độ phân giải đầy đủ vào thư mục clip › Screenshots</small>",
 "51197def52": "Ứng dụng clip dựa trên gpu-screen-recorder: một phím lưu những phút vừa qua, rồi có thư viện xếp theo game, trình chỉnh sửa (cắt, văn bản, phụ đề), Sao chép cho Discord giúp thu nhỏ clip cho vừa, và liên kết chia sẻ. Game, Discord và micro trên rãnh riêng. AppImage hoặc Flatpak.",
 "51613e1a79": "Đưa chuột lên clip để thấy các nút, giống trong Echo: Sao chép chọn kích thước vừa với Discord, nút cloud tạo liên kết chia sẻ. Cài đặt cũng mở được. <a class=\"ec-link-ink\" href=\"/screenshots/library.webp?v=4\">Mở ảnh chụp đầy đủ</a>.",
-"52dc044835": "<b>Đánh dấu</b><small>Đánh dấu một khoảnh khắc trong bộ đệm; nó hiện thành dấu vàng trên clip bạn lưu tiếp theo</small>",
+"0c6bb3df8e": "<b>Đánh dấu</b><small>Đánh dấu một khoảnh khắc - nó hiện thành dấu vàng trên clip hoặc bản ghi tiếp theo bạn lưu</small>",
 "5301648dcf": "Chỉnh sửa",
 "530f9ce7ea": "Windows và Linux cần gì, và tìm trợ giúp ở đâu khi có gì đó không chạy.",
 "534f9c72fa": "Dùng một trong hai, hoặc cả hai cùng lúc. Clip vẫn luôn ở trên PC của bạn.",

@@ -119,7 +119,7 @@
 "5113c2e53a": "<b>Screenshot</b><small>Salva un PNG a piena risoluzione nella cartella delle clip › Screenshots</small>",
 "51197def52": "Un'app per clip basata su gpu-screen-recorder: un tasto salva gli ultimi minuti, poi una libreria divisa per gioco, un editor (taglio, testo, sottotitoli), \"Copia per Discord\" che adatta le clip al limite e link da condividere. Gioco, Discord e microfono su tracce separate. AppImage o Flatpak.",
 "51613e1a79": "Passa il mouse su una clip per vedere i pulsanti, come in Echo: Copia sceglie una dimensione adatta a Discord, il pulsante del cloud crea un link. Si aprono anche le Impostazioni. <a class=\"ec-link-ink\" href=\"/screenshots/library.webp?v=4\">Apri lo screenshot intero</a>.",
-"52dc044835": "<b>Segnalibro</b><small>Segna un momento nel buffer: appare come segno giallo nella prossima clip che salvi</small>",
+"0c6bb3df8e": "<b>Segnalibro</b><small>Segna un momento: compare come segnaposto giallo nella prossima clip o registrazione che salvi</small>",
 "5301648dcf": "Modifica",
 "530f9ce7ea": "Cosa serve su Windows e Linux, e dove chiedere aiuto quando qualcosa non va.",
 "534f9c72fa": "Usa uno dei due o entrambi insieme. Le clip restano comunque anche sul tuo PC.",

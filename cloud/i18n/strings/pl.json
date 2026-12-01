@@ -119,7 +119,7 @@
 "5113c2e53a": "<b>Zrzut ekranu</b><small>Zapisuje PNG w pełnej rozdzielczości w folderze klipów › Screenshots</small>",
 "51197def52": "Aplikacja do klipów oparta na gpu-screen-recorder: jeden klawisz zapisuje ostatnie minuty, do tego biblioteka podzielona na gry, edytor (przycinanie, tekst, napisy), „Kopiuj dla Discorda”, które dopasowuje rozmiar klipu, i linki do udostępniania. Gra, Discord i mikrofon na osobnych ścieżkach. AppImage lub Flatpak.",
 "51613e1a79": "Najedź na klip, żeby zobaczyć przyciski, tak jak w Echo: Kopiuj wybiera rozmiar pasujący do Discorda, a przycisk chmury tworzy link. Ustawienia też się otwierają. <a class=\"ec-link-ink\" href=\"/screenshots/library.webp?v=4\">Otwórz cały zrzut ekranu</a>.",
-"52dc044835": "<b>Zakładka</b><small>Zaznacza moment w buforze - pokaże się jako żółty znacznik na następnym zapisanym klipie</small>",
+"0c6bb3df8e": "<b>Zakładka</b><small>Oznacza moment - pojawia się jako żółty znacznik na następnym zapisanym klipie lub nagraniu</small>",
 "5301648dcf": "Edytuj",
 "530f9ce7ea": "Czego potrzebują Windows i Linux i gdzie szukać pomocy, gdy coś nie działa.",
 "534f9c72fa": "Używaj jednego albo obu naraz. Klipy zawsze zostają też na twoim komputerze.",

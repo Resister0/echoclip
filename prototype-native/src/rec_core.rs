@@ -948,7 +948,10 @@ fn do_bookmark() {
         m.len()
     };
     recorder::play_sound(Sound::Mark, &cfg, false);
-    toast("Bookmarked", &format!("{n} in the buffer · shows on the next saved clip"), true);
+    match rec.session_mark(now) {
+        Some(n) => toast("Bookmarked", &format!("{n} in the recording · shows when you save it"), true),
+        None => toast("Bookmarked", &format!("{n} in the buffer · shows on the next saved clip"), true),
+    }
 }
 
 pub fn do_mic_mute() {

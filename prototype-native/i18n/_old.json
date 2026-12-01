@@ -23,5 +23,6 @@
   "How Echo behaves on your PC. File: {}{}",
   "Start with {}",
   "your PC",
-  "Game window when open"
+  "Game window when open",
+  "Marks a moment in the buffer - it shows as a yellow marker on the next clip you save"
 ]

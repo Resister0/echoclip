@@ -2243,7 +2243,9 @@
   "Starts again when the game window is open": "ゲームウィンドウが開くと再開します",
   "The game is minimised": "ゲームが最小化されています",
   "While a game is open": "ゲームが開いている間",
-  "the game is minimised": "ゲームが最小化されています"
+  "the game is minimised": "ゲームが最小化されています",
+  "Marks a moment - it shows as a yellow marker on the next clip or recording you save": "瞬間をマークします。次に保存するクリップまたは録画に黄色いマーカーとして表示されます",
+  "{} in the recording · shows when you save it": "録画内に{} · 保存すると表示されます"
  },
- "version": 12
+ "version": 13
 }

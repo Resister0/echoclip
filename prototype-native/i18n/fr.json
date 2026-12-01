@@ -2243,7 +2243,9 @@
   "Starts again when the game window is open": "Reprend quand la fenêtre du jeu est ouverte",
   "The game is minimised": "Le jeu est réduit",
   "While a game is open": "Quand un jeu est ouvert",
-  "the game is minimised": "le jeu est réduit"
+  "the game is minimised": "le jeu est réduit",
+  "Marks a moment - it shows as a yellow marker on the next clip or recording you save": "Marque un moment - il apparaît comme repère jaune sur le prochain clip ou enregistrement que tu sauvegardes",
+  "{} in the recording · shows when you save it": "{} dans l'enregistrement · apparaît quand tu le sauvegardes"
  },
- "version": 12
+ "version": 13
 }

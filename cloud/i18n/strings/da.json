@@ -119,7 +119,7 @@
 "5113c2e53a": "<b>Screenshot</b><small>Gemmer en PNG i fuld opløsning i din clipsmappe › Screenshots</small>",
 "51197def52": "En clip-app oven på gpu-screen-recorder: én tast gemmer de sidste minutter, og så får du et bibliotek sorteret efter spil, en editor (trim, tekst, undertekster), Kopiér til Discord, der gør clips små nok, og delingslinks. Spil, Discord og mic på hvert sit spor. AppImage eller Flatpak.",
 "51613e1a79": "Hold musen over et clip for at se knapperne, ligesom i Echo: Kopiér vælger en størrelse, der passer til Discord, og sky-knappen laver et delingslink. Indstillinger kan også åbnes. <a class=\"ec-link-ink\" href=\"/screenshots/library.webp?v=4\">Åbn hele screenshottet</a>.",
-"52dc044835": "<b>Bogmærke</b><small>Markerer et øjeblik i bufferen - det vises som en gul markør på det næste clip, du gemmer</small>",
+"0c6bb3df8e": "<b>Bogmærke</b><small>Markerer et øjeblik - det vises som en gul markør på det næste clip eller den næste optagelse, du gemmer</small>",
 "5301648dcf": "Redigér",
 "530f9ce7ea": "Hvad Windows og Linux skal bruge, og hvor du får hjælp, når noget ikke virker.",
 "534f9c72fa": "Brug den ene, den anden eller begge på én gang. Dine clips bliver også altid liggende på din pc.",

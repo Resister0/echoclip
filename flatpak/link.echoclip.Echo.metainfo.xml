@@ -98,6 +98,11 @@
 
   <!-- ci/build.yml adds a <release> for every publish to the public repo's copy of this file (newest first) -->
   <releases>
+    <release version="2.0.33" date="2026-12-01">
+      <description>
+        <p>The Bookmark key now also works while you Record: the moments you mark show as yellow markers on the recording.</p>
+      </description>
+    </release>
     <release version="2.0.32" date="2026-12-01">
       <description>
         <p>Fixed: the list on the left in Home and Library couldn't be clicked in 2.0.31.</p>
@@ -239,11 +244,6 @@
       </description>
     </release>
     <release version="1.0.64" date="2026-11-07">
-      <description>
-        <p>Bug fixes and improvements.</p>
-      </description>
-    </release>
-    <release version="1.0.63" date="2026-11-07">
       <description>
         <p>Bug fixes and improvements.</p>
       </description>

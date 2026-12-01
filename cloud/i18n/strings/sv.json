@@ -119,7 +119,7 @@
 "5113c2e53a": "<b>Skärmbild</b><small>Sparar en PNG i full upplösning i klippmappen › Screenshots</small>",
 "51197def52": "En klippapp ovanpå gpu-screen-recorder: en tangent sparar de sista minuterna, sedan ett bibliotek sorterat efter spel, en redigerare (trimma, text, bildtexter), Kopiera för Discord som krymper klipp så att de ryms, och delningslänkar. Spel, Discord och mikrofon på egna spår. AppImage eller Flatpak.",
 "51613e1a79": "Håll muspekaren över ett klipp för att se knapparna, precis som i Echo: Kopiera väljer en storlek som ryms i Discord, molnknappen gör en delningslänk. Inställningar går också att öppna. <a class=\"ec-link-ink\" href=\"/screenshots/library.webp?v=4\">Öppna hela skärmbilden</a>.",
-"52dc044835": "<b>Bokmärke</b><small>Markerar ett ögonblick i bufferten; det syns som en gul markering i nästa klipp du sparar</small>",
+"0c6bb3df8e": "<b>Bokmärke</b><small>Markerar en stund – den visas som en gul markör på nästa klipp eller inspelning du sparar</small>",
 "5301648dcf": "Redigera",
 "530f9ce7ea": "Vad Windows och Linux behöver, och var du får hjälp när något inte fungerar.",
 "534f9c72fa": "Använd det ena, eller båda samtidigt. Klippen finns alltid kvar på din dator också.",
