@@ -354,6 +354,5 @@ modules:
           - prototype-native/proto.log
           - prototype-native/osd-debug.log
           - Echo
-          - Claude outputs
           - cloud
       - cargo-sources.json

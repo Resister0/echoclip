@@ -418,7 +418,9 @@ fn snap_hook(app: &AppWindow) {
                 let (position, button) = (slint::LogicalPosition::new(*x, *y), if verb == "click" { B::Left } else { B::Right });
                 win.dispatch_event(E::PointerMoved { position });
                 win.dispatch_event(E::PointerPressed { position, button });
+                let t0 = std::time::Instant::now();
                 win.dispatch_event(E::PointerReleased { position, button });
+                eprintln!("click {x} {y}: {:.1} ms", t0.elapsed().as_secs_f64() * 1000.0);
             } else if let ("size", [w, h]) = (verb, &v[..]) {
                 // 13 Nov 2026: "size w h" = window size in physical px (ECHO_OFFSCREEN test copies)
                 win.set_size(slint::PhysicalSize::new(*w as u32, *h as u32));

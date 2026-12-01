@@ -111,6 +111,39 @@ fn is_edited(name: &str) -> bool {
     (w == "edit" || w == "trim") && (n.is_empty() || n.chars().all(|c| c.is_ascii_digit()))
 }
 
+/// The time in a clip's name ("FiveM 2026-11-26 11-59-35").
+fn name_time(name: &str) -> Option<SystemTime> {
+    let i = date_at(name)?;
+    let t = name.get(i + 1..i + 20)?;
+    let n = |r: std::ops::Range<usize>| t.get(r).and_then(|x| x.parse::<u32>().ok());
+    let t = chrono::NaiveDate::from_ymd_opt(n(0..4)? as i32, n(5..7)?, n(8..10)?)?.and_hms_opt(n(11..13)?, n(14..16)?, n(17..19)?)?;
+    let secs = t.and_local_timezone(chrono::Local).earliest()?.timestamp();
+    (secs > 0).then(|| SystemTime::UNIX_EPOCH + std::time::Duration::from_secs(secs as u64))
+}
+
+/// Where edits stand in the library: next to the clip they were made from, not at the day of the edit. The original's
+/// time - or, when that clip is gone, the time in the edit's name. (clip, its time, the edit's own time)
+fn edit_spots(all: &[&Clip]) -> HashMap<usize, (SystemTime, SystemTime)> {
+    let edits: Vec<(usize, String)> =
+        all.iter().enumerate().filter(|(_, c)| c.edited).filter_map(|(i, c)| crate::cleanup::edit_base(&c.name).map(|b| (i, b))).collect();
+    if edits.is_empty() {
+        return HashMap::new();
+    }
+    let mut orig: HashMap<&str, Vec<usize>> = HashMap::new();
+    for (i, c) in all.iter().enumerate().filter(|(_, c)| !c.edited) {
+        orig.entry(c.name.as_str()).or_default().push(i);
+    }
+    edits
+        .into_iter()
+        .filter_map(|(i, base)| {
+            // the same name in another folder: the one in the edit's own folder wins
+            let o = orig.get(base.as_str()).and_then(|v| v.iter().find(|&&o| all[o].folder == all[i].folder).or(v.first()));
+            let t = o.map(|&o| all[o].mtime).or_else(|| name_time(&base))?;
+            Some((i, (t, all[i].mtime)))
+        })
+        .collect()
+}
+
 pub fn scan(root: &Path) -> Vec<Clip> {
     let thumbs = root.join(".thumbs");
     let mut out = vec![];
@@ -748,6 +781,7 @@ pub struct LibModel {
     loading: Cell<bool>,
     pub thumbs_dir: PathBuf,
     view: RefCell<Vec<usize>>,
+    spots: RefCell<HashMap<usize, (SystemTime, SystemTime)>>, // edits that stand next to their original (edit_spots)
     cache: RefCell<HashMap<usize, (Image, u64)>>,
     pending: RefCell<HashSet<usize>>,
     tick: Cell<u64>,
@@ -884,6 +918,7 @@ impl LibModel {
             all,
             thumbs_dir,
             view: RefCell::new(view),
+            spots: Default::default(),
             cache: Default::default(),
             pending: Default::default(),
             tick: Cell::new(0),
@@ -1267,8 +1302,16 @@ impl LibModel {
                 })
             })
             .collect();
+        // Today / This week / Edited are about when something was made: edits keep their own time there
+        let spots = if matches!(nav.as_str(), "today" | "week" | "edited") {
+            HashMap::new()
+        } else {
+            edit_spots(&all.iter().map(|c| &**c).collect::<Vec<_>>())
+        };
+        let at = |i: usize| spots.get(&i).map_or(all[i].mtime, |s| s.0);
+        let after = |i: usize| spots.get(&i).map(|s| s.1);
         match self.sort.borrow().as_str() {
-            "old" => v.sort_by(|&a, &b| all[a].mtime.cmp(&all[b].mtime)),
+            "old" => v.sort_by(|&a, &b| at(a).cmp(&at(b)).then(after(a).cmp(&after(b)))),
             "big" => v.sort_by(|&a, &b| all[b].size.cmp(&all[a].size)),
             "long" => {
                 // clips without a .dur use the length ffprobe found (lib_prefs::probe_long)
@@ -1277,8 +1320,10 @@ impl LibModel {
                 v.sort_by(|&a, &b| d(b).total_cmp(&d(a)))
             }
             "name" => v.sort_by(|&a, &b| natural_cmp(&all[a].name, &all[b].name)),
-            _ => v.sort_by(|&a, &b| all[b].mtime.cmp(&all[a].mtime)),
+            // an edit comes right after its original either way
+            _ => v.sort_by(|&a, &b| at(b).cmp(&at(a)).then(after(a).cmp(&after(b)))),
         }
+        *self.spots.borrow_mut() = spots;
         *self.view.borrow_mut() = v;
         self.notify.reset();
         self.saving_expire();
@@ -1341,7 +1386,10 @@ impl LibModel {
                 "big" => "Largest first".to_string(),
                 "long" => "Longest first".to_string(),
                 "name" => "By name".to_string(),
-                _ => group_name(self.all.borrow()[ci].secs, d0),
+                _ => group_name(
+                    self.spots.borrow().get(&ci).map_or_else(|| self.all.borrow()[ci].secs, |s| s.0.duration_since(SystemTime::UNIX_EPOCH).map_or(0, |d| d.as_secs() as i64)),
+                    d0,
+                ),
             };
             match groups.last_mut() {
                 Some(g) if g.0 == name => g.2 += 1,
@@ -2652,6 +2700,9 @@ impl LibModel {
         } else if !has && !self.suspended.get() && c.cloud.is_none() && !c.gone.get() && !p.exists() {
             // 10 Nov: a clip on this PC with no card picture at all: make it (lib_thumbs; once per run)
             crate::lib_thumbs::missing(idx, &c.path, &c.thumbs);
+        } else if has && c.dur.is_none() && c.cloud.is_none() && !c.gone.get() && !self.suspended.get() && !self.probed.borrow().contains_key(&idx) {
+            // a picture but no length (exports from before the editor saved it): read it once
+            crate::lib_thumbs::missing(idx, &c.path, &c.thumbs);
         }
         let (in_cloud, shared) = self.cloud_flags(&c);
         let m = self.meta.borrow();
@@ -2671,7 +2722,7 @@ impl LibModel {
             title: SharedString::from(c.shown.as_str()),
             when: ago(c.mtime).into(),
             size: fmt_size(c.size).into(),
-            dur: c.dur.or_else(|| self.probed.borrow().get(&idx).copied()).map(fmt_dur).unwrap_or_default().into(),
+            dur: c.dur.or_else(|| self.probed.borrow().get(&idx).copied()).filter(|d| *d > 0.0).map(fmt_dur).unwrap_or_default().into(),
             // Echo's per-card job ("Waiting…" / "Making smaller 42%")
             job: job.as_ref().map(|j| j.0.as_str()).unwrap_or("").into(),
             job_pct: job.as_ref().map(|j| j.1).unwrap_or(0.0),
@@ -2855,6 +2906,46 @@ mod patch_tests {
         p
     }
 
+    #[test]
+    fn edits_stand_next_to_their_original() {
+        let t = |s: u64| SystemTime::UNIX_EPOCH + std::time::Duration::from_secs(s);
+        let clip = |name: &str, folder: &str, s: u64| {
+            let f = std::env::temp_dir().join("echo-spot-test");
+            std::fs::write(&f, b"x").unwrap();
+            let md = std::fs::metadata(&f).unwrap();
+            let mut c = make_clip(&PathBuf::from(format!("/nowhere/{name}.mp4")), folder, Path::new("/nowhere"), &md).unwrap();
+            (c.mtime, c.secs) = (t(s), s as i64);
+            c
+        };
+        let all = vec![
+            clip("A 2026-11-02 10-00-00 (Echo)", "A", 100),
+            clip("A 2026-11-02 10-00-00 (Echo) (trim)", "A", 900),
+            clip("A 2026-11-02 10-00-00 (Echo) (trim) (edit 2)", "A", 950),
+            clip("B 2026-11-03 10-00-00", "B", 300),
+            clip("Gone 2026-11-01 09-00-00 (edit)", "A", 990),
+            clip("no date (edit)", "A", 991),
+            clip("same", "B", 10),
+            clip("same", "A", 20),
+            clip("same (edit)", "A", 992),
+        ];
+        let s = edit_spots(&all.iter().collect::<Vec<_>>());
+        assert_eq!(s.get(&1), Some(&(t(100), t(900))));
+        assert_eq!(s.get(&2), Some(&(t(100), t(950))), "an edit of an edit");
+        assert_eq!(s.get(&4).map(|x| x.0), name_time("Gone 2026-11-01 09-00-00"), "the original is gone: the time in the name");
+        assert!(s.get(&4).is_some());
+        assert_eq!(s.get(&5), None, "no original and no time: where it was");
+        assert_eq!(s.get(&8), Some(&(t(20), t(992))), "the original in its own folder");
+        assert_eq!(s.len(), 4);
+        let order = |new: bool| {
+            let mut v: Vec<usize> = (0..4).collect();
+            let at = |i: usize| s.get(&i).map_or(all[i].mtime, |x| x.0);
+            let after = |i: usize| s.get(&i).map(|x| x.1);
+            v.sort_by(|&a, &b| if new { at(b).cmp(&at(a)) } else { at(a).cmp(&at(b)) }.then(after(a).cmp(&after(b))));
+            v
+        };
+        assert_eq!(order(true), [3, 0, 1, 2]);
+        assert_eq!(order(false), [0, 1, 2, 3]);
+    }
     #[test]
     fn same_rows_change_nothing() {
         // "Free up space" in All clips: the rows stay the same - nothing is touched, the ListView keeps every row

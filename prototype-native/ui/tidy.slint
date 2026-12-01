@@ -83,7 +83,7 @@ export component TidyLayer inherits Rectangle {
         x: (root.width - self.width) / 2;
         y: (root.height - self.height) / 2;
         background: T.panel;
-        border-radius: 16px;
+        border-radius: T.r-l;
         border-width: 1px;
         border-color: T.line;
         drop-shadow-blur: 80px;
@@ -105,14 +105,14 @@ export component TidyLayer inherits Rectangle {
                     spacing: 2px;
                     Text {
                         text: Tr.t("Tidy up");
-                        font-family: "Segoe UI Variable Display";
-                        font-size: 19px;
+                        font-family: "Cantarell";
+                        font-size: T.fs-xl;
                         font-weight: 700 + T.fw;
                         color: T.text;
                     }
                     Text {
                         text: Tr.t("Clips saved twice, very short clips, edits and their originals, the biggest ones and clips that are in the cloud too. Favourites are never listed, and deleted clips go to the " + Tidy.bin + ".");
-                        font-size: 13px;
+                        font-size: T.fs-s;
                         color: T.muted;
                         wrap: word-wrap;
                     }
@@ -134,7 +134,7 @@ export component TidyLayer inherits Rectangle {
                 preferred-height: Tidy.busy || Tidy.rows.length == 0 ? 120px : body.preferred-height;
                 if Tidy.busy || Tidy.rows.length == 0: Text {
                     text: Tr.t(Tidy.busy ? "Looking through your clips…" : "Nothing to tidy up - no clips saved twice, no very short ones.");
-                    font-size: 14px;
+                    font-size: T.fs-m;
                     color: T.muted;
                     horizontal-alignment: center;
                     vertical-alignment: center;
@@ -158,7 +158,7 @@ export component TidyLayer inherits Rectangle {
                                 alignment: start;
                                 Text {
                                     text: Tr.t(r.title);
-                                    font-size: 11px;
+                                    font-size: T.fs-xs;
                                     font-weight: 700 + T.fw;
                                     letter-spacing: 1px;
                                     color: T.dim;
@@ -166,7 +166,7 @@ export component TidyLayer inherits Rectangle {
                                 }
                                 Text {
                                     text: Tr.t(r.note);
-                                    font-size: 11px;
+                                    font-size: T.fs-xs;
                                     font-weight: 500 + T.fw;
                                     color: T.muted;
                                     vertical-alignment: center;
@@ -177,10 +177,10 @@ export component TidyLayer inherits Rectangle {
                             if r.kind == "clip": Rectangle {
                                 border-width: 1px;
                                 border-color: T.line;
-                                border-top-left-radius: r.first ? 12px : 0;
-                                border-top-right-radius: r.first ? 12px : 0;
-                                border-bottom-left-radius: r.last ? 12px : 0;
-                                border-bottom-right-radius: r.last ? 12px : 0;
+                                border-top-left-radius: r.first ? T.r-l : 0;
+                                border-top-right-radius: r.first ? T.r-l : 0;
+                                border-bottom-left-radius: r.last ? T.r-l : 0;
+                                border-bottom-right-radius: r.last ? T.r-l : 0;
                                 y: r.first ? 0 : -1px;
                                 height: parent.height + (r.first ? 0 : 1px);
                             }
@@ -189,7 +189,7 @@ export component TidyLayer inherits Rectangle {
                                 y: r.first ? 4px : 0;
                                 width: parent.width - 8px;
                                 height: 66px;
-                                border-radius: 9px;
+                                border-radius: T.r-m;
                                 HoverC { on: rta.has-hover; border-radius: parent.border-radius; }
                                 rta := TouchArea {
                                     mouse-cursor: pointer;
@@ -209,7 +209,7 @@ export component TidyLayer inherits Rectangle {
                                     Rectangle {
                                         width: 96px;
                                         height: 54px;
-                                        border-radius: 7px;
+                                        border-radius: T.r-s;
                                         background: #000;
                                         clip: true;
                                         Image {
@@ -232,14 +232,14 @@ export component TidyLayer inherits Rectangle {
                                             alignment: start;
                                             Text {
                                                 text: Tr.t(r.title);
-                                                font-size: 14px;
+                                                font-size: T.fs-m;
                                                 font-weight: 600 + T.fw;
                                                 color: T.text;
                                                 overflow: elide;
                                             }
                                             if r.tag != "": Text {
                                                 text: Tr.t(r.tag);
-                                                font-size: 11px;
+                                                font-size: T.fs-xs;
                                                 font-weight: 700 + T.fw;
                                                 color: r.keep ? #3ddc97 : T.dim;
                                                 vertical-alignment: center;
@@ -247,7 +247,7 @@ export component TidyLayer inherits Rectangle {
                                         }
                                         Text {
                                             text: Tr.t(r.note);
-                                            font-size: 12px;
+                                            font-size: T.fs-s;
                                             color: T.muted;
                                             overflow: elide;
                                         }
@@ -280,7 +280,7 @@ export component TidyLayer inherits Rectangle {
                         }
                         Text {
                             text: Tr.t("Also delete their cloud copies");
-                            font-size: 13px;
+                            font-size: T.fs-s;
                             color: T.text;
                             vertical-alignment: center;
                         }
@@ -295,7 +295,7 @@ export component TidyLayer inherits Rectangle {
                 }
                 Text {
                     text: Tr.t(Tidy.sum);
-                    font-size: 13px;
+                    font-size: T.fs-s;
                     color: T.muted;
                     vertical-alignment: center;
                 }

@@ -269,7 +269,12 @@ pub fn push(a: &AppWindow, e: &Editor) {
         g.set_aud_rows(lay.aud_rows.len() as i32);
         g.set_text_y(lay.text_y as f32);
         AUDS.with(|m| shape_eq(m, e.p.audio.iter().enumerate().map(|(i, a)| EdAud {
-            at: a.at as f32, len: a.len() as f32, label: format!("{}{} · {}%", if a.label.is_empty() { "Audio" } else { a.label.as_str() }, if a.mute { " (muted)" } else { "" }, (a.vol * 100.0).round()).into(),
+            at: a.at as f32, len: a.len() as f32, label: {
+                // the saved name stays English ("Game"), so it is translated here
+                let n = crate::i18n::tr(if a.label.is_empty() { "Audio" } else { a.label.as_str() });
+                let n = if a.mute { crate::i18n::tr(&format!("{n} (muted)")) } else { n };
+                format!("{n} · {}%", (a.vol * 100.0).round()).into()
+            },
             sel: e.is_sel(Sel::Aud(i)), row: lay.aud_rows.iter().position(|r| *r == a.track).unwrap_or(0) as i32, mute: a.mute, mic: a.track == 2,
             fi: a.fi as f32, fo: a.fo as f32,
         }).collect()));
@@ -722,13 +727,17 @@ fn open_rest(a: &AppWindow, p: &Rc<RefCell<Player>>, idx: usize, pj: Option<serd
     if let (Some(ff), true) = (ff.clone(), tracks >= 2) {
         let (clip, w) = (c.path.clone(), a.as_weak());
         std::thread::spawn(move || {
+            let apps = crate::edrender::track_apps(&ff, &clip);
             let lv = crate::edrender::track_levels(&ff, &clip, tracks);
+            let other = crate::edrender::other_sound(&ff, &clip, &lv);
             let _ = slint::invoke_from_event_loop(move || {
                 let Some(a) = w.upgrade() else { return };
                 let mut note = None;
                 with_ed(|e| {
                     if e.clip == clip {
                         e.levels = lv;
+                        e.apps = apps;
+                        e.other = other;
                         // U was pressed while this was measuring: now it makes the right lanes
                         if std::mem::take(&mut e.sep_wait) {
                             let (tr, lv) = (e.tracks, e.levels.clone());
@@ -2248,6 +2257,8 @@ fn export(a: &AppWindow, p: &Rc<RefCell<Player>>, preset: &str, root: &Path) {
             let _ = std::fs::create_dir_all(&tdir);
             let thumb = tdir.join(format!("{}.jpg", out.file_stem().unwrap_or_default().to_string_lossy()));
             let _ = crate::edrender::hidden_cmd(&plan.ff).args(["-hide_banner", "-loglevel", "error", "-y", "-ss", "0.5", "-i"]).arg(out).args(["-frames:v", "1", "-vf", "scale=480:-2", "-q:v", "4"]).arg(&thumb).stdin(std::process::Stdio::null()).output();
+            // saved too: kept only in memory, the card lost its length at the next start
+            let _ = std::fs::write(thumb.with_extension("dur"), format!("{:.3}", plan.total));
             (thumb, plan.total)
         });
         let _ = slint::invoke_from_event_loop(move || {

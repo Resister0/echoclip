@@ -128,7 +128,7 @@ def chains(expr):
 
 # ---------------------------------------------------------------- .rs
 SKIP_LINE = re.compile(r"log_line\(|\blog\(|elog\(|eprintln!|println!|panic!|unreachable!|\.expect\(|debug_assert|assert|#\[|"
-                       r"\blog_to\(|plog|ui_log\(|\bwlog|log::|tracing::")
+                       r"\blog_to\(|name\.strip_prefix|plog|ui_log\(|\bwlog|log::|tracing::")
 NOT_TEXT = re.compile(r"^[a-z0-9_.:/\\-]*$|^https?://|^[A-Z0-9_]+$|^\.|^[\w.-]+\.(json|png|svg|exe|dll|log|txt|mp4|ts|mkv|jpg|webp|ico|sig|tmp|desktop|so)$"
                       r"|^--|^-[a-z]|^\{[^}]|^#[0-9a-fA-F]|^[a-z]+:|^Mozilla/|^application/|^text/|^image/|^video/|^audio/")
 
@@ -180,14 +180,16 @@ def main():
     texts = set()
     for f in sorted(glob.glob(os.path.join(ROOT, "ui", "*.slint"))):
         texts.update(slint_texts(open(f, encoding="utf-8").read()))
-    rs = sorted(glob.glob(os.path.join(ROOT, "src", "*.rs"))) + sorted(glob.glob(os.path.join(ROOT, "..", "src-tauri", "src", "*.rs")))
+    # autoupd.rs only has log lines; its switch is in settings.rs
+    rs = sorted(f for f in glob.glob(os.path.join(ROOT, "src", "*.rs")) if not f.endswith("autoupd.rs")) + sorted(glob.glob(os.path.join(ROOT, "..", "src-tauri", "src", "*.rs")))
     for f in rs:
         if os.path.basename(f) in ("main.rs",) and "src-tauri" in f:
             continue  # the old Tauri app's main.rs (never edited, not used)
         texts.update(rs_texts(open(f, encoding="utf-8").read()))
     # sidebar section names from library.rs (all caps, so the filter above leaves them out)
     texts.update(EXTRA)
-    texts = sorted(t for t in texts if t.strip() and words(t))
+    # "dddd-dd-dd": the shape of a date in a clip's name (tidy.rs), not a text
+    texts = sorted(t for t in texts if t.strip() and words(t) and not t.startswith("dddd-"))
     json.dump(texts, open(os.path.join(HERE, "_en.json"), "w", encoding="utf-8"), ensure_ascii=False, indent=0)
     print(f"{len(texts)} texts, {sum(len(t) for t in texts)} characters -> i18n/_en.json")
 

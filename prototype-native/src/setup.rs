@@ -3,7 +3,7 @@
 //! Echo's server: GET /update/<windows|linux>/x86_64/<version> (204 = up to date, else {version, notes, url,
 //! signature}) + GET /changes?since=<version> for the updates someone skipped. "Restart Echo" downloads the
 //! installer, checks its minisign signature against Echo's updater key (tauri.conf.json) and runs it.
-//! Test hooks: ECHO_SETUP=1 opens the setup, ECHO_TOUR=1 starts the tour, ECHO_FAKE_VERSION=1.0.50 pretends to be
+//! Test hooks: ECHO_SETUP=1 opens the setup, ECHO_TOUR=1 starts the tour (2-6: at that step), ECHO_FAKE_VERSION=1.0.50 pretends to be
 //! that version (a hand-made build is 0.1.0 and never offers updates, like Echo).
 use crate::settings::Store;
 use crate::{AppWindow, LangItem, SBox, SRow, Su, SuStep, Tour, Upd, UpdOld};
@@ -47,10 +47,18 @@ thread_local! {
 }
 
 #[derive(Clone)]
-struct Update {
-    version: String,
-    url: String,
-    signature: String,
+pub struct Update {
+    pub version: String,
+    pub url: String,
+    pub signature: String,
+}
+
+/// the newer version the last check found
+pub fn pending() -> Option<Update> {
+    PENDING.with(|p| p.borrow().clone())
+}
+pub fn pending_version() -> Option<String> {
+    PENDING.with(|p| p.borrow().as_ref().map(|u| u.version.clone()))
 }
 
 /// the setup's rows follow every change (main.rs srefresh calls this)
@@ -172,6 +180,14 @@ pub fn open_setup(a: &AppWindow) {
 pub fn act(a: &AppWindow, store: &Rc<RefCell<Store>>, r: &Refresh, act: &str) -> bool {
     match act {
         "welcome" => open_setup(a),
+        // Settings > Quality, on PCs with slower built-in graphics
+        "light_quality" => {
+            let res = store.borrow_mut().write(&[("fps", serde_json::json!(30)), ("codec", serde_json::json!("h264"))]);
+            match res {
+                Ok(()) => r(),
+                Err(e) => crate::toast(a, e),
+            }
+        }
         "langpick" => open_langpick(a, true),
         "tour" => start_tour(a),
         "updates" => check_updates(a, true),
@@ -271,11 +287,14 @@ pub fn wire(app: &AppWindow, store: Rc<RefCell<Store>>, r: Refresh) {
             }
         });
     }
-    if std::env::var("ECHO_TOUR").is_ok() {
+    if let Ok(at) = std::env::var("ECHO_TOUR") {
         let w = app.as_weak();
         slint::Timer::single_shot(Duration::from_millis(1200), move || {
             if let Some(a) = w.upgrade() {
-                start_tour(&a);
+                match at.parse::<i32>() {
+                    Ok(n) if n > 1 => tour_go(&a, n - 1),
+                    _ => start_tour(&a),
+                }
             }
         });
     }
@@ -295,6 +314,8 @@ pub fn wire(app: &AppWindow, store: Rc<RefCell<Store>>, r: Refresh) {
     APP.with(|x| *x.borrow_mut() = Some(app.as_weak()));
     REFRESH.with(|x| *x.borrow_mut() = Some(r.clone()));
     wire_updates(app);
+    crate::autoupd::start(app);
+    crate::specs::warm();
     let w = app.as_weak();
     slint::Timer::single_shot(Duration::from_secs(8), {
         let w = w.clone();
@@ -598,7 +619,7 @@ mod ver_tests {
 }
 
 /// installed copy that can replace itself (Windows: next to uninstall.exe; Linux: the AppImage)
-fn can_self_update() -> bool {
+pub fn can_self_update() -> bool {
     #[cfg(windows)]
     {
         std::env::current_exe().ok().and_then(|p| p.parent().map(|d| d.join("uninstall.exe").exists())).unwrap_or(false)
@@ -894,6 +915,7 @@ pub fn check_updates(a: &AppWindow, by_hand: bool) {
             match r {
                 Ok(None) => {
                     crate::lib_net::log_line(&format!("update: up to date ({cur})"));
+                    crate::autoupd::none();
                     if by_hand {
                         set_upd_state("You have the newest version.");
                     }
@@ -920,6 +942,7 @@ pub fn check_updates(a: &AppWindow, by_hand: bool) {
                     PENDING.with(|p| {
                         *p.borrow_mut() = Some(Update { version: ver.clone(), url: v["url"].as_str().unwrap_or("").into(), signature: v["signature"].as_str().unwrap_or("").into() })
                     });
+                    crate::autoupd::found(&ver, v["pub_date"].as_str().unwrap_or(""));
                     // remembered for "What's new" after the restart, also when /changes can't be reached then
                     crate::lib_fx::ui_set("whatsnew", serde_json::json!({ "v": ver, "notes": notes }));
                     let u = a.global::<Upd>();
@@ -977,6 +1000,70 @@ fn verify(file: &std::path::Path, sig_b64: &str) -> Result<(), String> {
     pk.verify(&data, &sig, false).map_err(|e| e.to_string())
 }
 
+/// Download the update and check its signature; on Linux the new AppImage is in place afterwards. (a worker)
+pub fn fetch(u: &Update) -> Result<PathBuf, String> {
+    let name = u.url.rsplit('/').next().unwrap_or("echo-update").split('?').next().unwrap_or("echo-update").to_string();
+    let f = std::env::temp_dir().join(format!("echo-update-{}-{name}", u.version));
+    crate::lib_net::download(&u.url, &f)?;
+    if let Err(e) = verify(&f, &u.signature) {
+        let _ = std::fs::remove_file(&f);
+        crate::lib_net::log_line(&format!("update: signature check failed: {e}"));
+        return Err("The update's signature didn't match - not installed".into());
+    }
+    // the AppImage swap (a ~100 MB copy) runs here on the worker, not in the done step
+    #[cfg(not(windows))]
+    let f = {
+        let new = swap_appimage(&f);
+        let _ = std::fs::remove_file(&f);
+        new?
+    };
+    Ok(f)
+}
+
+/// Downloads of earlier updates (over 100 MB each, and /tmp is memory on many Linux PCs). One still in use stays.
+pub fn clear_old_downloads() {
+    let Ok(rd) = std::fs::read_dir(std::env::temp_dir()) else { return };
+    for e in rd.flatten() {
+        let name = e.file_name().to_string_lossy().to_string();
+        let old = e.metadata().and_then(|m| m.modified()).is_ok_and(|t| t.elapsed().is_ok_and(|d| d.as_secs() > 600));
+        if name.starts_with("echo-update-") && old && std::fs::remove_file(e.path()).is_ok() {
+            crate::lib_net::log_line(&format!("update: removed the old download {name}"));
+        }
+    }
+}
+
+/// Start the downloaded update. `quiet` = nobody clicked: no installer window; Echo stays until the installer closes it, so
+/// an installer that can't start leaves a running Echo behind. False = it couldn't start.
+pub fn run_update(f: &std::path::Path, quiet: bool) -> bool {
+    crate::lib_net::log_line(&format!("update: installing {}", f.display()));
+    #[cfg(windows)]
+    {
+        // the NSIS installer like Tauri's passive mode: progress only, reopens Echo when done; silent when quiet
+        // /UPDATE like Tauri's updater: shortcuts the person deleted aren't made again
+        if std::process::Command::new(f).args([if quiet { "/S" } else { "/P" }, "/R", "/UPDATE"]).spawn().is_err() {
+            return false;
+        }
+        if !quiet {
+            let _ = slint::quit_event_loop();
+            std::process::exit(0);
+        }
+        true
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = quiet;
+        // AppImage: the file was swapped on the worker (swap_appimage): start the new one
+        // 12 Nov 2026: else the new Echo keeps the old AppImage runtime alive (linux.rs)
+        #[cfg(target_os = "linux")]
+        crate::linux::no_inherit_fds();
+        if std::process::Command::new(f).spawn().is_ok() {
+            let _ = slint::quit_event_loop();
+            std::process::exit(0);
+        }
+        false
+    }
+}
+
 pub fn install(a: &AppWindow) {
     let Some(u) = PENDING.with(|p| p.borrow().clone()) else {
         check_updates(a, true);
@@ -1011,48 +1098,14 @@ pub fn install(a: &AppWindow) {
     crate::prog_set(id, None, None, Some(-1.0));
     let w = a.as_weak();
     crate::lib_net::bg(
-        move || -> Result<PathBuf, String> {
-            let name = u.url.rsplit('/').next().unwrap_or("echo-update").split('?').next().unwrap_or("echo-update").to_string();
-            let f = std::env::temp_dir().join(format!("echo-update-{}-{name}", u.version));
-            crate::lib_net::download(&u.url, &f)?;
-            if let Err(e) = verify(&f, &u.signature) {
-                let _ = std::fs::remove_file(&f);
-                crate::lib_net::log_line(&format!("update: signature check failed: {e}"));
-                return Err("The update's signature didn't match - not installed".into());
-            }
-            // the AppImage swap (a ~100 MB copy) runs here on the worker, not in the done step
-            #[cfg(not(windows))]
-            let f = swap_appimage(&f)?;
-            Ok(f)
-        },
+        move || fetch(&u),
         move |r| {
             let Some(a) = w.upgrade() else { return };
             crate::prog_done(id, 400);
             match r {
                 Err(e) => failed(&a, e),
                 Ok(f) => {
-                    crate::lib_net::log_line(&format!("update: installing {}", f.display()));
-                    #[cfg(windows)]
-                    {
-                        // the NSIS installer like Tauri's passive mode: progress only, reopens Echo when done ⚠
-                        // /UPDATE like Tauri's updater: shortcuts the person deleted aren't made again
-                        if std::process::Command::new(&f).args(["/P", "/R", "/UPDATE"]).spawn().is_ok() {
-                            let _ = slint::quit_event_loop();
-                            std::process::exit(0);
-                        }
-                        failed(&a, "The installer couldn't start - download Echo from echoclip.link".into());
-                    }
-                    #[cfg(not(windows))]
-                    {
-                        // AppImage: the file was swapped on the worker (swap_appimage): start the new one
-                        let target = f;
-                        // 12 Nov 2026: else the new Echo keeps the old AppImage runtime alive (linux.rs)
-                        #[cfg(target_os = "linux")]
-                        crate::linux::no_inherit_fds();
-                        if std::process::Command::new(&target).spawn().is_ok() {
-                            let _ = slint::quit_event_loop();
-                            std::process::exit(0);
-                        }
+                    if !run_update(&f, false) {
                         failed(&a, "The update couldn't be installed - download Echo from echoclip.link".into());
                     }
                 }

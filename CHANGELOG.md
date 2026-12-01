@@ -3,6 +3,26 @@
 Everything that changed in Echo, newest first. Each section is one published version (or a group of small
 internal builds). Release builds since the open-source switch come from this repository's GitHub Actions.
 
+## 2.0.31 - 1 Dec
+- Echo can update itself: a few hours after a new version is out, while it sits in the tray and no game, voice call or recording is running. It comes back in the tray. Switch: Settings > App Settings > "Update by itself"
+- Voice chat: the Discord track is now Voice chat - TeamSpeak, Mumble, Steam voice chat, Teams, WhatsApp and more land on it too, and the editor shows which app each track came from (clips saved from now on)
+- Settings > Games: one choice for what Echo records - desktop + games, games + voice calls, or games only
+- A lost-frames count next to Record while recording
+- PCs with built-in graphics: a lighter backup when the normal recording path fails, and a suggestion in Settings > Quality. PCs without a video encoder record at 720p / 30 FPS at most
+- Own fonts and one set of text sizes and corners in the whole app, so Windows and Linux look the same; Settings is sorted into clearer groups
+- Library: an edit stands next to its original
+- Settings sliders follow the mouse; Home shows its player bar at once; the AV1 copy for Discord shows real progress
+- Cloud menu: "Upload to the cloud" is now "Save in the cloud", and "Stop sharing" only shows when there is a link
+- Pages open at once: the profile, its pictures and the cloud space are kept instead of loaded again each time. Less memory when Echo sits in the tray with the editor open
+- Fixed: while Echo waited for a game or the privacy key was on, changing a setting could start recording anyway
+- Fixed: on Linux (Wayland) Echo never noticed that the PC was unused, so "Shrink old clips" and "Pause when idle" did nothing there
+- Fixed: the screen size was sometimes wrong at start on Linux, editor exports lost their length on the card, and missing dots in some icons
+- Fixed: the language list came back after an update although a language was already chosen, and rainbow accent colours and hidden tips were forgotten
+- Fixed: on Windows the Home video lay over the language list and other boxes
+- Fixed: Echo's own sounds were cut off at the start or end, and saving a recording played no sound
+- Fixed: the last two steps of the tour pointed at the wrong place
+- Fixed: texts that stayed English or had the wrong word form, and small layout slips in German, Russian and other long languages
+
 ## 2.0.30 - 30 Nov
 - The text in the upload and progress boxes no longer jumps up and down while the wheel turns
 

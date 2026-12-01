@@ -28,7 +28,7 @@ for id in echo-dev echo; do
   cat > ~/.local/share/applications/$id.desktop <<EOF
 [Desktop Entry]
 Type=Application
-Name=Echo (dev)
+Name=Echo (Dev)
 Comment=Your own build from this folder
 Exec=$PWD/Echo
 Path=$PWD

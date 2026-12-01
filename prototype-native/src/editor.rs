@@ -373,6 +373,10 @@ pub struct Editor {
     /// the clip's audio tracks + their mean volume (dB, measured in the background - empty until then)
     pub tracks: u32,
     pub levels: Vec<f64>,
+    /// the apps on each track, as the clip names them ("" = not named)
+    pub apps: Vec<String>,
+    /// the desktop track has sound that is on no app track (true until that is measured)
+    pub other: bool,
     /// U was pressed before the levels were measured: it runs as soon as they arrive (same lanes every time)
     pub sep_wait: bool,
     /// the clip's frame rate (0 = not known yet) + the one picked in the Export menu (0 = same as the clip)
@@ -635,6 +639,8 @@ impl Editor {
             hw_copied: false,
             tracks: 1,
             levels: vec![],
+            apps: vec![],
+            other: true,
             sep_wait: false,
             src_fps: 0,
             out_fps: 0,
@@ -658,6 +664,8 @@ impl Editor {
         e.normalize = self.normalize;
         e.tracks = self.tracks;
         e.levels = self.levels.clone();
+        e.apps = self.apps.clone();
+        e.other = self.other;
         e.src_fps = self.src_fps;
         e.out_fps = self.out_fps;
         e.srcs = self.srcs.clone();
@@ -1351,7 +1359,7 @@ impl Editor {
     }
 
     /// U: the selected piece's sound becomes its own rows (Echo's detachAudio): per-app tracks when the clip has
-    /// them (Game, Discord, Browser, Music - only the ones with sound - plus All desktop sound muted, and Mic),
+    /// them (Game, Voice chat, Browser, Music - only the ones with sound - plus All desktop sound muted, and Mic),
     /// Game + Mic for 3-track clips, every loud source for other apps' clips, else one Audio row. `levels` = mean
     /// volume (dB) per track (None = not measured yet: every track counts as loud).
     pub fn detach_audio(&mut self, tracks: u32, levels: &[f64]) -> Result<String, String> {
@@ -1372,7 +1380,10 @@ impl Editor {
         let loud = |t: u32| t < tracks && levels.get(t as usize).map_or(true, |&l| l > -70.0);
         let msg;
         if tracks >= 6 {
-            let rows: Vec<(u32, &str)> = [(3, "Game"), (4, "Discord"), (5, "Browser"), (6, "Music")].into_iter().filter(|(t, _)| loud(*t)).collect();
+            // a row says the app's name when the clip knows it ("Discord"), else what kind of sound it is
+            let apps = self.apps.clone();
+            let rows: Vec<(u32, &str)> = [(3, "Game"), (4, "Voice chat"), (5, "Browser"), (6, "Music")].into_iter().filter(|(t, _)| loud(*t))
+                .map(|(t, l)| (t, apps.get(t as usize).map(|a| a.as_str()).filter(|a| !a.is_empty()).unwrap_or(l))).collect();
             for (t, l) in &rows {
                 self.p.audio.push(base(*t, l, false));
             }
@@ -1381,8 +1392,8 @@ impl Editor {
             if mic {
                 self.p.audio.push(base(2, "Mic", false));
             }
-            let names: Vec<&str> = rows.iter().map(|r| r.1).chain(if mic { Some("Mic") } else { None }).collect();
-            msg = if rows.is_empty() { "No game / Discord / browser / music sound in this clip - split into Desktop and Mic".to_string() } else { format!("Split into {} (All desktop sound is muted - unmute it for other apps)", names.join(", ")) };
+            let names: Vec<String> = rows.iter().map(|r| r.1).chain(if mic { Some("Mic") } else { None }).map(crate::i18n::tr).collect();
+            msg = if rows.is_empty() { "No game / voice chat / browser / music sound in this clip - split into Desktop and Mic".to_string() } else if self.other { format!("Split into {} (All desktop sound is muted - unmute it for other apps)", names.join(", ")) } else { format!("Split into {}", names.join(", ")) };
         } else if tracks == 3 {
             self.p.audio.push(base(1, "Game", false));
             self.p.audio.push(base(2, "Mic", false));

@@ -571,9 +571,11 @@ impl Settings {
         for (n, v) in Self::SECRETS.iter().zip([&mut out.ec_token, &mut out.r2_key, &mut out.r2_secret, &mut out.rclone_pass]) {
             *v = secret::protect(n, v);
         }
+        let mut all = serde_json::to_value(&out).map_err(|e| e.to_string())?;
+        keep_other_keys(&mut all, &fs::read_to_string(&p).unwrap_or_default());
         // write next to it, then swap: a crash mid-write can't leave a half settings file
         let tmp = p.with_extension("json.tmp");
-        fs::write(&tmp, serde_json::to_string_pretty(&out).unwrap()).map_err(|e| e.to_string())?;
+        fs::write(&tmp, serde_json::to_string_pretty(&all).unwrap()).map_err(|e| e.to_string())?;
         secret::private_file(&tmp);
         fs::rename(&tmp, &p).or_else(|_| fs::copy(&tmp, &p).map(|_| ()).and_then(|_| fs::remove_file(&tmp))).map_err(|e| e.to_string())
     }
@@ -782,6 +784,18 @@ pub mod secret {
     }
 }
 
+/// The window keeps a few keys of its own in this file (lang_asked, theme_rgb, native_seen_version, ...). They aren't
+/// fields here, so every save from the recorder threw them away: the language list came back after an update and the
+/// rainbow colours were gone. Keys the file has and the new settings don't are carried over.
+fn keep_other_keys(new: &mut serde_json::Value, file: &str) {
+    let old = serde_json::from_str(file.trim_start_matches('\u{feff}'));
+    if let (Some(new), Ok(serde_json::Value::Object(old))) = (new.as_object_mut(), old) {
+        for (k, v) in old {
+            new.entry(k).or_insert(v);
+        }
+    }
+}
+
 #[cfg(test)]
 mod folder_tests {
     use super::*;
@@ -897,5 +911,14 @@ mod recording_tests {
         s.rec_kbps = 20_000;
         let r = s.for_recording();
         assert_eq!((r.rc.kbps, r.rc.max_kbps, r.bitrate_mbps), (20_000, 30_000, 30));
+    }
+
+    #[test]
+    fn saving_keeps_the_windows_own_keys() {
+        let mut v = serde_json::json!({"language": "de", "setup_done": true});
+        keep_other_keys(&mut v, r#"{"language": "", "lang_asked": true, "theme_rgb": ["accent"]}"#);
+        assert_eq!(v, serde_json::json!({"language": "de", "setup_done": true, "lang_asked": true, "theme_rgb": ["accent"]}));
+        keep_other_keys(&mut v, "not json");
+        assert_eq!(v["language"], "de");
     }
 }

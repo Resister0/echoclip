@@ -57,6 +57,9 @@ pub static ENCODER_NAME: std::sync::Mutex<String> = std::sync::Mutex::new(String
 /// Live counters for the health check: frames sent to the encoder, and frames that were late
 /// (the capture loop fell more than 2 frames behind real time, i.e. the GPU / game was too busy).
 pub static FRAMES: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+/// Frames the recording really lost: how far the capture loop fell behind, counted once per stall (LATE also counts
+/// every frame while it catches up).
+pub static LOST: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
 pub static LATE: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
 
 fn e<E: std::fmt::Display>(ctx: &'static str) -> impl FnOnce(E) -> String {
@@ -1879,6 +1882,7 @@ fn encode(cap: &mut impl FrameSrc, pool: usize, pipe: HANDLE, stop: &AtomicBool,
     let dur = 10_000_000i64 / fps as i64;
     let start = Instant::now();
     let mut n: u64 = 0;
+    let mut behind: u64 = 0;
     let mut out = Vec::with_capacity(1 << 20);
     while !stop.load(Ordering::Relaxed) {
         let ev = unsafe { enc.events.GetEvent(MF_EVENT_FLAG_NONE) }.map_err(e("GetEvent"))?;
@@ -1892,6 +1896,14 @@ fn encode(cap: &mut impl FrameSrc, pool: usize, pipe: HANDLE, stop: &AtomicBool,
             } else if now - due > frame * 2 {
                 LATE.fetch_add(1, Ordering::Relaxed);
             }
+            // more than 2 frames behind, and further than at the last frame: that many were lost (the first second is
+            // the encoder starting up)
+            let lag = (now.saturating_duration_since(due).as_secs_f64() * fps as f64) as u64;
+            let lag = if lag > 2 { lag } else { 0 };
+            if n > fps as u64 {
+                LOST.fetch_add(lag.saturating_sub(behind), Ordering::Relaxed);
+            }
+            behind = lag;
             FRAMES.fetch_add(1, Ordering::Relaxed);
             cap.grab();
             let tex = cap.convert((n as usize) % pool)?;
@@ -1943,6 +1955,138 @@ fn encode(cap: &mut impl FrameSrc, pool: usize, pipe: HANDLE, stop: &AtomicBool,
     if checks > 0 {
         log(&format!("gpu: {n} frames; dark-scene checks: {checks}, {:.0} us each (CPU)",
             check_time.as_secs_f64() * 1e6 / checks as f64));
+    }
+    Ok(())
+}
+
+/// Brings finished NV12 frames back from the graphics card, for the encoders that run in ffmpeg. A frame is read one
+/// frame later than it was copied: by then the card is done with it and nothing waits.
+struct ReadBack {
+    ring: [ID3D11Texture2D; 2],
+    w: usize,
+    h: usize,
+    /// frames copied so far
+    n: usize,
+    buf: Vec<u8>,
+}
+
+impl ReadBack {
+    unsafe fn new(device: &ID3D11Device, w: u32, h: u32) -> Result<Self, String> {
+        let td = D3D11_TEXTURE2D_DESC {
+            Width: w,
+            Height: h,
+            MipLevels: 1,
+            ArraySize: 1,
+            Format: DXGI_FORMAT_NV12,
+            SampleDesc: DXGI_SAMPLE_DESC { Count: 1, Quality: 0 },
+            Usage: D3D11_USAGE_STAGING,
+            BindFlags: 0,
+            CPUAccessFlags: D3D11_CPU_ACCESS_READ.0 as u32,
+            MiscFlags: 0,
+        };
+        let one = || -> Result<ID3D11Texture2D, String> {
+            let mut t = None;
+            device.CreateTexture2D(&td, None, Some(&mut t)).map_err(e("CreateTexture2D read back"))?;
+            t.ok_or_else(|| "no read back texture".to_string())
+        };
+        let (w, h) = (w as usize, h as usize);
+        Ok(ReadBack { ring: [one()?, one()?], w, h, n: 0, buf: vec![0; w * h * 3 / 2] })
+    }
+
+    unsafe fn push(&mut self, ctx: &ID3D11DeviceContext, frame: &ID3D11Texture2D) {
+        ctx.CopyResource(&self.ring[self.n % 2], frame);
+        self.n += 1;
+    }
+
+    /// The frame before the newest one (the newest itself while there is only one).
+    unsafe fn pull(&mut self, ctx: &ID3D11DeviceContext) -> Result<&[u8], String> {
+        let tex = &self.ring[if self.n < 2 { 0 } else { self.n % 2 }];
+        let mut m = D3D11_MAPPED_SUBRESOURCE::default();
+        ctx.Map(tex, 0, D3D11_MAP_READ, 0, Some(&mut m)).map_err(e("Map read back"))?;
+        // the colour rows come right after the brightness rows
+        for (y, row) in self.buf.chunks_exact_mut(self.w).take(self.h * 3 / 2).enumerate() {
+            std::ptr::copy_nonoverlapping((m.pData as *const u8).add(y * m.RowPitch as usize), row.as_mut_ptr(), self.w);
+        }
+        ctx.Unmap(tex, 0);
+        Ok(&self.buf)
+    }
+}
+
+/// The backup when no encoder takes frames on the graphics card: same capture (HDR, game window, pointer), the card
+/// still shrinks and converts the picture, and only that small NV12 picture goes through memory into `pipe`, for an
+/// encoder in ffmpeg. `size` gets the picture's size once a first frame really came back, or why not.
+pub fn run_raw(pipe: Pipe, stop: Arc<AtomicBool>, o: Opts, size: std::sync::mpsc::Sender<Result<(u32, u32), String>>, log: Log) {
+    let pipe = HANDLE(pipe.0 as _);
+    crate::recorder::PERF_TIDS[0].store(crate::recorder::os_thread_id(), Ordering::Relaxed);
+    let res = (|| -> Result<(), String> {
+        unsafe {
+            let _ = CoInitializeEx(None, COINIT_MULTITHREADED);
+        }
+        let mut cap = Capture::new(2, &o, log)?;
+        let ctx = cap.ctx.clone();
+        let mut back = unsafe { ReadBack::new(&cap.device, cap.out_w, cap.out_h)? };
+        cap.grab();
+        let first = unsafe {
+            let tex = cap.convert(0)?;
+            back.push(&ctx, tex);
+            back.pull(&ctx)?
+        };
+        // even a black picture is 16, not 0: some drivers hand back nothing at all
+        if first[..cap.out_w as usize * cap.out_h as usize].iter().all(|&b| b == 0) {
+            return Err("frames can't be read back on this graphics driver".into());
+        }
+        log(&format!("gpu: capturing {}x{} -> {}x{} @{}fps (read back for ffmpeg's encoder)", cap.width, cap.height, cap.out_w, cap.out_h, o.fps));
+        // nobody waits any more: another way is in use already
+        if size.send(Ok((cap.out_w, cap.out_h))).is_err() {
+            return Err("started too late".into());
+        }
+        raw_frames(&mut cap, &ctx, &mut back, pipe, &stop, o.fps)
+    })();
+    if let Err(err) = res {
+        log(&format!("gpu: read back failed: {err}"));
+        let _ = size.send(Err(err));
+    }
+    unsafe {
+        let _ = CloseHandle(pipe);
+    }
+}
+
+fn raw_frames(cap: &mut Capture, ctx: &ID3D11DeviceContext, back: &mut ReadBack, pipe: HANDLE, stop: &AtomicBool, fps: u32) -> Result<(), String> {
+    unsafe {
+        if let Err(err) = ConnectNamedPipe(pipe, None) {
+            if err.code() != ERROR_PIPE_CONNECTED.to_hresult() {
+                return Err(format!("ConnectNamedPipe: {err}"));
+            }
+        }
+    }
+    let frame = Duration::from_secs_f64(1.0 / fps as f64);
+    let start = Instant::now();
+    let mut n: u64 = 0;
+    while !stop.load(Ordering::Relaxed) {
+        let due = start + frame * n as u32;
+        let now = Instant::now();
+        if due > now {
+            std::thread::sleep(due - now);
+        } else if now - due > frame * 2 {
+            // too slow: those moments are left out (ffmpeg repeats the last picture), so sound and picture stay together
+            let lag = ((now - due).as_secs_f64() * fps as f64) as u64;
+            LATE.fetch_add(1, Ordering::Relaxed);
+            if n > fps as u64 {
+                LOST.fetch_add(lag, Ordering::Relaxed);
+            }
+            n += lag;
+        }
+        FRAMES.fetch_add(1, Ordering::Relaxed);
+        cap.grab();
+        let tex = cap.convert((n % 2) as usize)?;
+        let ok = unsafe {
+            back.push(ctx, tex);
+            write_all(pipe, back.pull(ctx)?)
+        };
+        if !ok {
+            break; // ffmpeg exited
+        }
+        n += 1;
     }
     Ok(())
 }

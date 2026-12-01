@@ -18,6 +18,9 @@ thread_local! {
 
 /// called while a card is drawn: `idx` = the library's clip index, `clip` = the file, `thumbs` = <clips>/.thumbs
 pub fn missing(idx: usize, clip: &Path, thumbs: &Path) {
+    if TRIED.with(|t| t.borrow().contains(clip)) {
+        return;
+    }
     // a clip saved just now: the recorder / Save copy makes its picture itself (and the file may still be written)
     let fresh = std::fs::metadata(clip).ok().and_then(|m| m.modified().ok()).and_then(|t| t.elapsed().ok()).is_none_or(|e| e < Duration::from_secs(20));
     if fresh || !TRIED.with(|t| t.borrow_mut().insert(clip.to_path_buf())) {
@@ -49,13 +52,16 @@ fn start() -> Sender<(usize, PathBuf, PathBuf)> {
             }
             stack.extend(rx.try_iter());
             let Some((idx, clip, thumbs)) = stack.pop() else { continue };
+            let had = thumbs.join(format!("{}.jpg", clip.file_stem().unwrap_or_default().to_string_lossy())).exists();
             let (ok, dur) = make(&ff, &clip, &thumbs);
-            crate::lib_net::log_line(&format!("library: card picture for {} {}", clip.file_name().unwrap_or_default().to_string_lossy(), if ok { "made (it was missing)" } else { "couldn't be made" }));
+            if !had {
+                crate::lib_net::log_line(&format!("library: card picture for {} {}", clip.file_name().unwrap_or_default().to_string_lossy(), if ok { "made (it was missing)" } else { "couldn't be made" }));
+            }
             if !ok && dur.is_none() {
                 continue;
             }
             let _ = slint::invoke_from_event_loop(move || {
-                if ok {
+                if ok && dur.is_some() {
                     // made: may be asked again (deleted, then back with Undo - its picture went with the delete)
                     TRIED.with(|t| t.borrow_mut().remove(&clip));
                 }

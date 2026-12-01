@@ -38,8 +38,12 @@ pub fn foreground_app() -> Option<(String, String)> {
     }
 }
 
+/// One sound after the other: a second PlaySound in the same program cuts the first one off.
+static PLAYING: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
 /// Play a mono 16-bit WAV held in memory; blocks, so call it from a worker thread.
 pub fn play_wav(wav: &[u8]) {
+    let _one = PLAYING.lock();
     unsafe {
         let _ = PlaySoundW(PCWSTR(wav.as_ptr() as *const u16), None, SND_MEMORY | SND_SYNC | SND_NODEFAULT);
     }
@@ -379,7 +383,7 @@ pub fn audio_sessions() -> Option<Vec<(u32, bool)>> {
 }
 
 /// 29 Nov 2026: process ids with an ACTIVE capture session (using a microphone right now) on any input device - for
-/// "Also record during Discord calls". None = COM failed.
+/// "Games + voice calls". None = COM failed.
 pub fn capture_session_pids() -> Option<Vec<u32>> {
     use windows::core::Interface;
     use windows::Win32::Media::Audio::{
@@ -477,6 +481,7 @@ pub fn pid_alive(pid: u32) -> bool {
 pub fn play_file(path: &str) {
     use windows::Win32::Media::Audio::SND_FILENAME;
     let w: Vec<u16> = path.encode_utf16().chain(std::iter::once(0)).collect();
+    let _one = PLAYING.lock();
     unsafe {
         let _ = PlaySoundW(PCWSTR(w.as_ptr()), None, SND_FILENAME | SND_SYNC | SND_NODEFAULT);
     }

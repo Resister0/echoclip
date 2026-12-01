@@ -25,7 +25,7 @@ export global Upd {
 
 component UpdLink inherits Text {
     callback clicked;
-    font-size: 12px;
+    font-size: T.fs-s;
     color: T.accent;
     wrap: word-wrap;
     lta := TouchArea {
@@ -46,7 +46,7 @@ export component UpdCard inherits Rectangle {
     // .updcard: accent gradient 15% -> 6%, accent border 40%, radius 12, padding 12 13, gap 6, margin-bottom 8
     in property <length> win-h;
     height: l.preferred-height;
-    border-radius: 12px;
+    border-radius: T.r-l;
     border-width: 1px;
     border-color: T.accent.with-alpha(0.4);
     background: @linear-gradient(135deg, T.accent.with-alpha(0.15) 0%, T.accent.with-alpha(0.06) 100%);
@@ -58,14 +58,14 @@ export component UpdCard inherits Rectangle {
         spacing: 6px;
         Text {
             text: Upd.title;
-            font-size: 13px;
+            font-size: T.fs-s;
             font-weight: 700 + T.fw;
             color: T.text;
         }
         // #updtext: -webkit-line-clamp 4
         Text {
             text: Upd.text;
-            font-size: 12px;
+            font-size: T.fs-s;
             color: T.muted;
             wrap: word-wrap;
             overflow: elide;
@@ -88,7 +88,7 @@ export component UpdCard inherits Rectangle {
                     for o in Upd.older: Text {
                         // .updold: version bold, then the notes
                         text: o.v + "  " + o.notes;
-                        font-size: 12px;
+                        font-size: T.fs-s;
                         color: T.muted;
                         wrap: word-wrap;
                     }

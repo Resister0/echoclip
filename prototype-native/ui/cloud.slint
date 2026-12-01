@@ -149,7 +149,7 @@ component Row inherits Rectangle {
     in property <CmItem> it;
     callback clicked;
     height: 34px;
-    border-radius: 8px;
+    border-radius: T.r-m;
     property <color> ink: root.it.kind == "warn" ? T.bad : T.text;
     HoverC { on: ta.has-hover; border-radius: parent.border-radius; }
     HorizontalLayout {
@@ -170,7 +170,7 @@ component Row inherits Rectangle {
         }
         Text {
             text: Tr.t(root.it.label);
-            font-size: 13.5px;
+            font-size: T.fs-m;
             font-weight: root.it.kind == "main" ? 600 + T.fw : 400 + T.fw;
             color: root.ink;
             vertical-alignment: center;
@@ -179,7 +179,7 @@ component Row inherits Rectangle {
         }
         if root.it.right != "": Text {
             text: root.it.right;
-            font-size: 12.5px;
+            font-size: T.fs-s;
             color: T.dim;
             vertical-alignment: center;
         }
@@ -198,14 +198,14 @@ component Seg inherits Rectangle {
     height: 24px;
     min-width: t.preferred-width + 12px;
     horizontal-stretch: 1;
-    border-radius: 6px;
+    border-radius: T.r-s;
     background: root.on ? T.panel : ta.has-hover ? T.text.with-alpha(0.05) : transparent;
     drop-shadow-blur: root.on ? 3px : 0px;
     drop-shadow-offset-y: root.on ? 1px : 0px;
     drop-shadow-color: #00000044;
     t := Text {
         text: root.text;
-        font-size: 12px;
+        font-size: T.fs-s;
         font-weight: (root.on ? 600 : 400) + T.fw;
         color: root.on || ta.has-hover ? T.text : T.muted;
         horizontal-alignment: center;
@@ -227,7 +227,7 @@ export component CloudMenuBody inherits Rectangle {
     width: 310px;
     height: col.preferred-height;
     background: T.panel;
-    border-radius: 12px;
+    border-radius: T.r-l;
     border-width: 1px;
     border-color: T.line;
     drop-shadow-blur: 40px;
@@ -247,7 +247,7 @@ export component CloudMenuBody inherits Rectangle {
             Rectangle {
                 width: 64px;
                 height: 36px;
-                border-radius: 7px;
+                border-radius: T.r-s;
                 background: #0a0a0c;
                 clip: true;
                 if Cm.has-thumb: Image {
@@ -257,7 +257,7 @@ export component CloudMenuBody inherits Rectangle {
                     image-fit: cover;
                 }
                 Rectangle {
-                    border-radius: 7px;
+                    border-radius: T.r-s;
                     border-width: 1px;
                     border-color: T.line;
                 }
@@ -267,7 +267,7 @@ export component CloudMenuBody inherits Rectangle {
                 spacing: 2px;
                 Text {
                     text: Tr.t(Cm.title);
-                    font-size: 13.5px;
+                    font-size: T.fs-m;
                     font-weight: 600 + T.fw;
                     color: T.text;
                     overflow: elide;
@@ -283,7 +283,7 @@ export component CloudMenuBody inherits Rectangle {
                     }
                     Text {
                         text: Tr.t(Cm.status);
-                        font-size: 11.5px;
+                        font-size: T.fs-xs;
                         color: T.dim;
                         overflow: elide;
                         horizontal-stretch: 1;
@@ -299,7 +299,7 @@ export component CloudMenuBody inherits Rectangle {
                 padding-left: 4px;
                 padding-right: 4px;
                 Rectangle {
-                    border-radius: 9px;
+                    border-radius: T.r-m;
                     background: lta.has-hover ? T.grad
                         : @linear-gradient(135deg, T.g0.mix(T.panel, 0.8) 0%, T.g1.mix(T.panel, 0.8) 55%, T.g2.mix(T.panel, 0.8) 100%);
                     drop-shadow-blur: 12px;
@@ -317,7 +317,7 @@ export component CloudMenuBody inherits Rectangle {
                         }
                         Text {
                             text: Tr.t(it.label);
-                            font-size: 13.5px;
+                            font-size: T.fs-m;
                             font-weight: 600 + T.fw;
                             color: T.on-accent;
                             vertical-alignment: center;
@@ -339,13 +339,13 @@ export component CloudMenuBody inherits Rectangle {
             spacing: 8px;
             Text {
                 text: Tr.t("Expires");
-                font-size: 11.5px;
+                font-size: T.fs-xs;
                 color: T.dim;
                 vertical-alignment: center;
             }
             Rectangle {
                 horizontal-stretch: 1;
-                border-radius: 9px;
+                border-radius: T.r-m;
                 background: T.text.with-alpha(0.05);
                 HorizontalLayout {
                     padding: 3px;
@@ -412,14 +412,14 @@ component Check inherits Rectangle {
     in property <bool> on;
     width: 18px;
     height: 18px;
-    border-radius: 5px;
+    border-radius: T.r-s;
     border-width: 1.5px;
     border-color: on ? T.accent : T.line;
     background: on ? T.accent : transparent;
     if root.on: Text {
         text: "✓";
         color: T.on-accent;
-        font-size: 12px;
+        font-size: T.fs-s;
         horizontal-alignment: center;
         vertical-alignment: center;
     }
@@ -434,7 +434,7 @@ component FootBtn inherits Rectangle {
     callback clicked;
     width: fl.preferred-width;
     height: 34px;
-    border-radius: 9px;
+    border-radius: T.r-m;
     border-width: 1px;
     property <color> fg: root.danger ? T.bad : T.text;
     border-color: root.danger ? T.bad.with-alpha(0.45) : T.line;
@@ -446,15 +446,15 @@ component FootBtn inherits Rectangle {
         spacing: 6px;
         Text {
             text: root.text;
-            font-size: 13px;
+            font-size: T.fs-s;
             font-weight: 600 + T.fw;
             color: root.fg;
             vertical-alignment: center;
         }
         if root.size != "": Text {
             text: "· " + root.size;
-            font-family: "Cascadia Mono";
-            font-size: 12px;
+            font-family: "JetBrains Mono";
+            font-size: T.fs-s;
             color: root.fg.with-alpha(0.85);
             vertical-alignment: center;
         }
@@ -535,7 +535,7 @@ export component SpaceLayer inherits Rectangle {
         width: min(1180px, root.width - 80px);
         height: min(root.height - 80px, body.preferred-height);
         background: T.panel;
-        border-radius: 14px;
+        border-radius: T.r-l;
         border-width: 1px;
         border-color: T.line;
         clip: true;
@@ -552,7 +552,7 @@ export component SpaceLayer inherits Rectangle {
                 padding-bottom: 14px;
                 Text {
                     text: Tr.t("Storage");
-                    font-size: 17px;
+                    font-size: T.fs-xl;
                     font-weight: 700 + T.fw;
                     color: T.text;
                     vertical-alignment: center;
@@ -597,7 +597,7 @@ export component SpaceLayer inherits Rectangle {
                             }
                             Text {
                                 text: Tr.t(pl.name);
-                                font-size: 13.5px;
+                                font-size: T.fs-m;
                                 font-weight: 600 + T.fw;
                                 color: T.text;
                                 horizontal-stretch: 1;
@@ -605,7 +605,7 @@ export component SpaceLayer inherits Rectangle {
                             }
                             if pl.view-only: Text {
                                 text: Tr.t("view only");
-                                font-size: 11.5px;
+                                font-size: T.fs-xs;
                                 color: T.dim;
                                 vertical-alignment: center;
                             }
@@ -613,7 +613,7 @@ export component SpaceLayer inherits Rectangle {
                         SlantTicks { frac: pl.frac; lit: pl.frac >= 0.9 ? #ffb84d : T.accent; }
                         Text {
                             text: Tr.t(pl.used);
-                            font-size: 12px;
+                            font-size: T.fs-s;
                             color: T.muted;
                             overflow: elide;
                         }
@@ -631,7 +631,7 @@ export component SpaceLayer inherits Rectangle {
                 spacing: 16px;
                 Text {
                     text: Tr.t(Ecm.view-text);
-                    font-size: 13px;
+                    font-size: T.fs-s;
                     color: T.muted;
                     vertical-alignment: center;
                     horizontal-stretch: 1;
@@ -642,7 +642,7 @@ export component SpaceLayer inherits Rectangle {
                     spacing: 6px;
                     Text {
                         text: Tr.t("Manage on " + Ecm.site-name);
-                        font-size: 13px;
+                        font-size: T.fs-s;
                         font-weight: 600 + T.fw;
                         color: sta.has-hover ? T.accent-text : T.text;
                         sta := TouchArea {
@@ -682,13 +682,13 @@ export component SpaceLayer inherits Rectangle {
                         spacing: 6px;
                         Text {
                             text: Tr.t(tb.label);
-                            font-size: 13px;
+                            font-size: T.fs-s;
                             color: on || tta.has-hover ? T.text : T.muted;
                             vertical-alignment: center;
                         }
                         if tb.n >= 0: Text {
                             text: tb.n;
-                            font-size: 11.5px;
+                            font-size: T.fs-xs;
                             color: T.dim;
                             vertical-alignment: center;
                         }
@@ -697,7 +697,7 @@ export component SpaceLayer inherits Rectangle {
                 Rectangle { horizontal-stretch: 1; }
                 if !root.view-only: Text {
                     text: Tr.t(Ecm.all-on ? "Select none" : "Select all");
-                    font-size: 12.5px;
+                    font-size: T.fs-s;
                     color: saa.has-hover ? T.text : T.muted;
                     vertical-alignment: center;
                     saa := TouchArea {
@@ -712,7 +712,7 @@ export component SpaceLayer inherits Rectangle {
                         spacing: 6px;
                         Text {
                             text: Tr.t(root.label-of(root.sort-keys, root.sort-labels, Ecm.sort));
-                            font-size: 12.5px;
+                            font-size: T.fs-s;
                             color: sra.has-hover || root.dd == "sort" ? T.text : T.muted;
                             vertical-alignment: center;
                         }
@@ -745,7 +745,7 @@ export component SpaceLayer inherits Rectangle {
                 padding-top: 14px;
                 padding-bottom: 4px;
                 Rectangle {
-                    border-radius: 10px;
+                    border-radius: T.r-m;
                     background: T.text.with-alpha(0.03);
                     border-width: 1px;
                     border-color: T.line;
@@ -766,7 +766,7 @@ export component SpaceLayer inherits Rectangle {
                                 }
                                 Text {
                                     text: Tr.t(tp.label);
-                                    font-size: 13px;
+                                    font-size: T.fs-s;
                                     color: T.text;
                                     vertical-alignment: center;
                                     horizontal-stretch: 1;
@@ -775,7 +775,7 @@ export component SpaceLayer inherits Rectangle {
                                 Btn {
                                     y: (parent.height - self.height) / 2;
                                     small: true;
-                                    text-size: 12.5px;
+                                    text-size: T.fs-s;
                                     text: Tr.t(Ecm.show == tp.key ? "Show all" : "Select them");
                                     clicked => { root.dd = ""; Ecm.cat(tp.key); }
                                 }
@@ -799,7 +799,7 @@ export component SpaceLayer inherits Rectangle {
                 clip: true;
                 if Ecm.empty != "": Text {
                     text: Tr.t(Ecm.empty);
-                    font-size: 13px;
+                    font-size: T.fs-s;
                     color: T.muted;
                     horizontal-alignment: center;
                     vertical-alignment: center;
@@ -816,7 +816,7 @@ export component SpaceLayer inherits Rectangle {
                         for r[i] in Ecm.rows: VerticalLayout {
                           Rectangle {
                             height: 66px;
-                            border-radius: 8px;
+                            border-radius: T.r-m;
                             background: Ecm.pv-row == i ? T.accent.with-alpha(0.09) : rta.has-hover ? T.text.with-alpha(0.045) : transparent;
                             // a click opens the clip in the small player (again = closes it); the tick box selects it
                             rta := TouchArea {
@@ -842,7 +842,7 @@ export component SpaceLayer inherits Rectangle {
                                     y: 6px;
                                     width: 96px;
                                     height: 54px;
-                                    border-radius: 6px;
+                                    border-radius: T.r-s;
                                     background: #0a0a0c;
                                     clip: true;
                                     if r.has-thumb: Image {
@@ -858,7 +858,7 @@ export component SpaceLayer inherits Rectangle {
                                     horizontal-stretch: 1;
                                     Text {
                                         text: r.name;
-                                        font-size: 13.5px;
+                                        font-size: T.fs-m;
                                         color: T.text;
                                         overflow: elide;
                                     }
@@ -876,13 +876,13 @@ export component SpaceLayer inherits Rectangle {
                                         }
                                         Text {
                                             text: Tr.t(r.st == "only" ? "Only in the cloud" : r.st == "pc" ? "Also on this PC" : r.st == "cp" ? "Share copy - its link stops" : r.st == "both" ? "Also in Echo Cloud" : "Only on this PC");
-                                            font-size: 12px;
+                                            font-size: T.fs-s;
                                             color: parent.wc;
                                             vertical-alignment: center;
                                         }
                                         if r.sub != "": Text {
                                             text: "·  " + Tr.t(r.sub);
-                                            font-size: 12px;
+                                            font-size: T.fs-s;
                                             color: T.muted;
                                             vertical-alignment: center;
                                             overflow: elide;
@@ -892,8 +892,8 @@ export component SpaceLayer inherits Rectangle {
                                 }
                                 Text {
                                     text: r.size-text;
-                                    font-family: "Cascadia Mono";
-                                    font-size: 12px;
+                                    font-family: "JetBrains Mono";
+                                    font-size: T.fs-s;
                                     color: T.muted;
                                     vertical-alignment: center;
                                 }
@@ -905,7 +905,7 @@ export component SpaceLayer inherits Rectangle {
                             padding-top: 4px;
                             padding-bottom: 10px;
                             Rectangle {
-                                border-radius: 10px;
+                                border-radius: T.r-m;
                                 background: T.text.with-alpha(0.035);
                                 HorizontalLayout {
                                     padding: 12px;
@@ -927,27 +927,27 @@ export component SpaceLayer inherits Rectangle {
                                         spacing: 6px;
                                         Text {
                                             text: r.name;
-                                            font-size: 14.5px;
+                                            font-size: T.fs-m;
                                             font-weight: 600 + T.fw;
                                             color: T.text;
                                             wrap: word-wrap;
                                         }
                                         Text {
                                             text: r.sub;
-                                            font-size: 12.5px;
+                                            font-size: T.fs-s;
                                             color: T.muted;
                                             wrap: word-wrap;
                                         }
                                         Text {
                                             text: r.size-text;
-                                            font-family: "Cascadia Mono";
-                                            font-size: 12px;
+                                            font-family: "JetBrains Mono";
+                                            font-size: T.fs-s;
                                             color: T.muted;
                                         }
                                         Rectangle { vertical-stretch: 1; }
                                         Text {
                                             text: Tr.t("Space plays or pauses · Esc closes");
-                                            font-size: 11.5px;
+                                            font-size: T.fs-xs;
                                             color: T.dim;
                                         }
                                         HorizontalLayout {
@@ -984,7 +984,7 @@ export component SpaceLayer inherits Rectangle {
                 spacing: 14px;
                 Text {
                     text: Tr.t(Ecm.sel-text);
-                    font-size: 12.5px;
+                    font-size: T.fs-s;
                     color: T.text;
                     vertical-alignment: center;
                 }
@@ -995,7 +995,7 @@ export component SpaceLayer inherits Rectangle {
                         Check { y: (parent.height - self.height) / 2; on: Ecm.dl-first; }
                         Text {
                             text: Tr.t("Download cloud-only ones first");
-                            font-size: 12.5px;
+                            font-size: T.fs-s;
                             color: T.muted;
                             vertical-alignment: center;
                         }
@@ -1008,7 +1008,7 @@ export component SpaceLayer inherits Rectangle {
                 Rectangle { horizontal-stretch: 1; }
                 Text {
                     text: Tr.t(Ecm.free-text);
-                    font-size: 12.5px;
+                    font-size: T.fs-s;
                     color: T.muted;
                     vertical-alignment: center;
                 }
@@ -1039,7 +1039,7 @@ export component SpaceLayer inherits Rectangle {
             x: min(root.dd-x, root.width - self.width - 8px);
             y: min(root.dd-y, root.height - self.height - 8px);
             background: T.panel;
-            border-radius: 12px;
+            border-radius: T.r-l;
             border-width: 1px;
             border-color: T.line;
             drop-shadow-blur: 30px;

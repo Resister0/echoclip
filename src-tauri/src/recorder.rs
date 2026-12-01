@@ -1,6 +1,7 @@
 //! Replay-buffer recorder.
 //! Video (mode "gpu"): own zero-copy pipeline in gpucap.rs -> H.264 over a named pipe.
-//! Video (mode "cpu"): ffmpeg ddagrab -> hwdownload -> AMF (fallback).
+//! Video (mode "cpu..."): the same capture, shrunk + converted on the graphics card, read back -> an encoder in ffmpeg
+//! (else ffmpeg ddagrab -> hwdownload). The backups, when the zero-copy encoder doesn't start.
 //! Audio: WASAPI loopback (+ optional mic) via cpal -> mixed, paced PCM into ffmpeg stdin -> AAC.
 //! Output: rolling 2s mpegts segments (video + raw s302m audio); save = concat last N seconds, video copied,
 //! audio encoded to AAC.
@@ -76,6 +77,17 @@ fn game_of_name(name: &str) -> Option<String> {
 /// graphics-card encoder failed. rec_core.rs warns about it; specs.rs reports it as "(CPU copy)".
 pub const SOFTWARE_MODE: &str = "cpu-x264";
 
+/// What the software encoder records with: 720p, 30 FPS and 8 Mbps at most.
+pub fn software_settings(cfg: &Settings) -> Settings {
+    let mut c = cfg.clone();
+    c.fps = c.fps.min(30);
+    if c.resolution.parse::<u32>().map_or(true, |h| h > 720) {
+        c.resolution = "720".into();
+    }
+    c.bitrate_mbps = c.bitrate_mbps.min(8);
+    c
+}
+
 /// 21 Nov 2026 (anonymous performance numbers, prototype-native perf.rs): who uses the CPU. Process ids of the
 /// recorder's own helper processes [ffmpeg, gpu-screen-recorder] (0 = none) - any other child process of Echo is a
 /// job (clip save, upload copy, thumbnails...). OS thread ids of the recorder's busy threads inside Echo's process
@@ -129,6 +141,9 @@ pub struct Recorder {
 struct Session {
     dir: PathBuf,
     started: Instant,
+    /// lost_total() when it started (None = this capture way has no counter)
+    lost0: Option<u64>,
+    fps: u64,
     stop: Arc<AtomicBool>,
     worker: Option<std::thread::JoinHandle<()>>,
 }
@@ -526,17 +541,19 @@ pub enum Sound {
     Stopped,
 }
 
-fn sound_wav(kind: Sound, volume: f32) -> Vec<u8> {
+pub fn sound_wav(kind: Sound, volume: f32) -> Vec<u8> {
     const RATE: u32 = 44100;
     // (frequency Hz, seconds, square-ish?)
     let notes: &[(f32, f32, bool)] = match kind {
         Sound::Saved => &[(880.0, 0.07, false), (1318.5, 0.13, false)],
         Sound::Failed => &[(311.0, 0.12, true), (220.0, 0.22, true)],
-        Sound::Mark => &[(1318.5, 0.06, false)],
+        Sound::Mark => &[(1318.5, 0.11, false)],
         Sound::Shot => &[(1046.5, 0.05, false), (1568.0, 0.09, false)],
         Sound::Stopped => &[(659.3, 0.12, false), (523.3, 0.12, false), (392.0, 0.28, false)],
     };
-    let mut pcm: Vec<i16> = Vec::new();
+    // quiet before and after: a sound device that was asleep swallows the first moment, and closing it the last
+    let gap = |secs: f32| vec![0i16; (secs * RATE as f32) as usize];
+    let mut pcm: Vec<i16> = gap(0.12);
     for &(f, secs, buzzy) in notes {
         let n = (secs * RATE as f32) as usize;
         for i in 0..n {
@@ -547,6 +564,7 @@ fn sound_wav(kind: Sound, volume: f32) -> Vec<u8> {
             pcm.push((w * env * volume.clamp(0.0, 1.0) * 0.5 * i16::MAX as f32) as i16);
         }
     }
+    pcm.extend(gap(0.2));
     let data_len = (pcm.len() * 2) as u32;
     let mut v = Vec::with_capacity(44 + data_len as usize);
     v.extend_from_slice(b"RIFF");
@@ -592,7 +610,7 @@ pub fn play_sound(kind: Sound, cfg: &Settings, force: bool) {
             let f = match custom {
                 Some(f) => PathBuf::from(f),
                 None => {
-                    let f = std::env::temp_dir().join(format!("echo_sound_{}.wav", std::process::id()));
+                    let f = std::env::temp_dir().join(format!("echo_sound_{}_{}.wav", std::process::id(), wav.len()));
                     if fs::write(&f, &wav).is_err() { return; }
                     f
                 }
@@ -966,7 +984,7 @@ fn game_name_raw(stem: &str, title: &str, fullscreen: bool) -> Option<String> {
         "systemsettings5", "gnome-shell", "nautilus", "gnome-terminal-server", "kitty", "alacritty", "wezterm", "foot",
         "vesktop", "webcord", "legcord", "lutris", "heroic", "bottles", "steam_webhelper", "xdg-desktop-portal-kde",
     ];
-    if IGNORE.contains(&s.as_str()) {
+    if IGNORE.contains(&s.as_str()) || is_call_app(&s) || VOICE_OTHER.contains(&s.as_str()) {
         return None;
     }
     const KNOWN: &[(&str, &str)] = &[
@@ -2298,24 +2316,110 @@ struct AppSrc {
     pid: u32,
     buf: Buf,
     stop: Arc<AtomicBool>,
+    /// what to call the app in the editor ("Discord")
+    name: String,
+    /// the last second (unix time) it was heard
+    heard: std::sync::atomic::AtomicU64,
 }
 /// All captures of one app track (e.g. several browsers on the Browser track).
 type Group = Arc<Mutex<Vec<AppSrc>>>;
 
-/// Extra tracks, in file order after mix/desktop/mic: a:3 game, a:4 Discord, a:5 browsers, a:6 music apps
+/// Extra tracks, in file order after mix/desktop/mic: a:3 game, a:4 voice chat, a:5 browsers, a:6 music apps
 /// (a:6 since early Nov 2026 - older clips have 6 tracks, the editor and self-test handle both).
-pub const APP_TRACKS: [&str; 4] = ["Game", "Discord", "Browser", "Music"];
+pub const APP_TRACKS: [&str; 4] = ["Game", "Voice chat", "Browser", "Music"];
 
-#[allow(dead_code)]
-const DISCORD_EXES: &[&str] = &["discord.exe", "discordcanary.exe", "discordptb.exe"];
-#[allow(dead_code)]
-const BROWSER_EXES: &[&str] = &["chrome.exe", "brave.exe", "msedge.exe", "firefox.exe", "opera.exe", "opera_gx.exe", "vivaldi.exe", "librewolf.exe", "zen.exe"];
+/// Voice chat apps made for playing together. Their sound goes on the voice chat track, and one of them with a
+/// microphone open counts as a call ("Games + voice calls"). Names are the program's, lower case, without ".exe".
+/// The app called Root is left out: the board game Root has the same program name.
+const VOICE_GAMING: &[&str] = &["discord", "discordcanary", "discordptb", "discorddevelopment", "discord-canary", "discord-ptb", "vesktop", "webcord",
+    "legcord", "armcord", "equibop", "goofcord", "dorion", "ts3client_win64", "ts3client_win32", "ts3client_linux_amd64", "ts3client_linux_x86", "teamspeak",
+    "teamspeak3", "teamspeak5", "teamspeak6", "mumble", "mumble-worker", "stoat", "stoat-desktop", "stoat-for-desktop", "revolt", "revolt-desktop", "fluxer", "fluxer-desktop",
+    "fluxer-canary", "kook", "ventrilo", "guilded", "element", "element-desktop", "element-nightly", "cinny"];
+/// Apps that also do calls. They are on the voice chat track only while they use the microphone (and CALL_TAIL after):
+/// a message ping, a video in a chat or Steam's own sounds have no place on it, nor in "Only the apps below".
+const VOICE_OTHER: &[&str] = &["teams", "ms-teams", "msteams", "teams-for-linux", "zoom", "slack", "skype", "telegram", "telegram-desktop", "ayugram", "64gram",
+    "signal", "signal-desktop", "whatsapp", "whatsapp.root", "zapzap", "viber", "line", "wechat", "weixin", "qq", "kakaotalk", "jami", "webex", "ciscocollabhost",
+    "steamwebhelper"];
+/// How long such an app stays on the track after it let go of the microphone: a muted call gives it back and takes it
+/// again, and the track must not come and go with that.
+pub const CALL_TAIL: Duration = Duration::from_secs(60);
+const BROWSER_APPS: &[&str] = &["firefox", "firefox-bin", "firefox-esr", "chrome", "google-chrome", "chromium", "chromium-browser", "brave", "brave-browser",
+    "msedge", "microsoft-edge", "opera", "opera_gx", "vivaldi", "vivaldi-bin", "librewolf", "zen", "zen-bin", "floorp", "waterfox", "thorium"];
 /// music / media players (Spotify etc.): their own track, so music can be cut out or kept in the editor
-#[allow(dead_code)]
-const MUSIC_EXES: &[&str] = &["spotify.exe", "applemusic.exe", "itunes.exe", "tidal.exe", "deezer.exe", "amazon music.exe",
-    "musicbee.exe", "foobar2000.exe", "aimp.exe", "winamp.exe", "vlc.exe", "youtube music.exe", "youtube music desktop app.exe"];
+const MUSIC_APPS: &[&str] = &["spotify", "applemusic", "itunes", "tidal", "tidal-hifi", "deezer", "qobuz", "amazon music", "musicbee", "foobar2000", "aimp", "winamp",
+    "vlc", "mpv", "youtube music", "youtube music desktop app", "youtube-music", "youtube-music-desktop-app", "plexamp", "rhythmbox", "elisa", "strawberry",
+    "clementine", "audacious", "amberol", "lollypop", "cider", "feishin", "spotube", "tauon", "quodlibet"];
 
-/// Every ~2 s: works out which processes are the game / Discord / browsers and starts or
+/// A program's name as people know it ("ts3client_win64.exe" -> "TeamSpeak").
+fn app_shown(program: &str) -> String {
+    let p = program.to_lowercase();
+    let p = p.trim_end_matches(".exe");
+    let known = [("discord", "Discord"), ("ts3client", "TeamSpeak"), ("teamspeak", "TeamSpeak"), ("mumble", "Mumble"), ("teams", "Teams"), ("ms-teams", "Teams"), ("msteams", "Teams"),
+        ("zoom", "Zoom"), ("telegram", "Telegram"), ("ayugram", "Telegram"), ("64gram", "Telegram"), ("signal", "Signal"), ("whatsapp", "WhatsApp"), ("zapzap", "WhatsApp"),
+        ("wechat", "WeChat"), ("weixin", "WeChat"), ("qq", "QQ"), ("kakaotalk", "KakaoTalk"), ("ciscocollabhost", "Webex"), ("steamwebhelper", "Steam"), ("element", "Element"),
+        ("stoat", "Stoat"), ("revolt", "Revolt"), ("fluxer", "Fluxer"), ("kook", "KOOK"), ("firefox", "Firefox"), ("google-chrome", "Chrome"), ("chrome", "Chrome"), ("chromium", "Chromium"),
+        ("brave", "Brave"), ("msedge", "Edge"), ("microsoft-edge", "Edge"), ("opera", "Opera"), ("vivaldi", "Vivaldi"), ("librewolf", "LibreWolf"), ("zen", "Zen"), ("applemusic", "Apple Music"),
+        ("itunes", "iTunes"), ("tidal", "Tidal"), ("musicbee", "MusicBee"), ("aimp", "AIMP"), ("vlc", "VLC"), ("mpv", "mpv"), ("youtube", "YouTube Music")];
+    if let Some((_, n)) = known.iter().find(|(k, _)| p == *k || p.strip_prefix(k).is_some_and(|r| r.starts_with(|c: char| !c.is_ascii_lowercase()) || *k == "discord")) {
+        return n.to_string();
+    }
+    let mut c = p.chars();
+    c.next().map(|f| f.to_uppercase().collect::<String>() + c.as_str()).unwrap_or_default()
+}
+
+/// When each app was heard on its track: (track, name) -> from-to times, joined over short pauses. A saved clip takes
+/// the names from here, so the editor can say "Discord" instead of "Voice chat".
+static HEARD: Mutex<std::collections::BTreeMap<(usize, String), Vec<(u64, u64)>>> = Mutex::new(std::collections::BTreeMap::new());
+
+fn note_heard(now: u64, k: usize, name: &str) {
+    let mut h = HEARD.lock().unwrap();
+    let v = h.entry((k, name.to_string())).or_default();
+    match v.last_mut() {
+        Some(l) if now <= l.1 + 20 => l.1 = l.1.max(now),
+        _ => v.push((now, now)),
+    }
+    // twelve hours: longer than any clip and any Record
+    v.retain(|r| r.1 + 12 * 3600 > now);
+}
+
+/// The apps heard on a track between two times, the one heard longest first (three at most).
+fn heard_names(k: usize, from: u64, to: u64) -> Vec<String> {
+    let h = HEARD.lock().unwrap();
+    let mut v: Vec<(u64, String)> = h.iter().filter(|((t, n), _)| *t == k && !n.is_empty())
+        .map(|((_, n), r)| (r.iter().filter(|r| r.1 >= from && r.0 <= to).map(|r| r.1.min(to) - r.0.max(from) + 1).sum(), n.clone()))
+        .filter(|(s, _)| *s > 0).collect();
+    v.sort_by(|a, b| b.0.cmp(&a.0).then(a.1.cmp(&b.1)));
+    v.into_iter().take(3).map(|(_, n)| n).collect()
+}
+
+/// Which app track a program belongs on (1 voice chat, 2 browsers, 3 music).
+fn app_group(program: &str) -> Option<usize> {
+    let p = program.to_lowercase();
+    let p = p.trim_end_matches(".exe");
+    if VOICE_GAMING.contains(&p) || VOICE_OTHER.contains(&p) {
+        Some(1)
+    } else if BROWSER_APPS.contains(&p) {
+        Some(2)
+    } else if MUSIC_APPS.contains(&p) {
+        Some(3)
+    } else {
+        None
+    }
+}
+
+/// Notes where an app track plays (OFF_AT / ON_AT), with a log line when that changes.
+#[allow(dead_code)]
+fn set_app_device(k: usize, off: bool, now: u64) {
+    let was = OFF_AT[k].load(Ordering::Relaxed) > ON_AT[k].load(Ordering::Relaxed);
+    (if off { &OFF_AT[k] } else { &ON_AT[k] }).store(now, Ordering::Relaxed);
+    if was != off {
+        log_line(&format!("audio: {} plays to {} - {}", APP_TRACKS[k],
+            if off { "another output device than the recorded default" } else { "the recorded default device" },
+            if off { "saved clips mix its track in" } else { "the mix has it already" }));
+    }
+}
+
+/// Every ~2 s: works out which processes are the game / voice chat / browsers and starts or
 /// stops a per-app loopback capture for each (whole process tree).
 #[cfg(windows)]
 fn app_supervisor(groups: [Group; 4], stop: Arc<AtomicBool>, rate: u32, ch: u16) {
@@ -2323,6 +2427,9 @@ fn app_supervisor(groups: [Group; 4], stop: Arc<AtomicBool>, rate: u32, ch: u16)
         let mut game: Option<u32> = None;
         let mut tick = 0u32;
         let mut failed: std::collections::HashSet<u32> = Default::default();
+        // when each call app (VOICE_OTHER) last used the microphone, and where each voice app plays
+        let mut called: std::collections::HashMap<u32, Instant> = Default::default();
+        let mut voice_at: std::collections::HashMap<u32, bool> = Default::default();
         while !stop.load(Ordering::Relaxed) {
             let procs = crate::winutil::processes();
             let alive = |pid: u32| procs.iter().any(|p| p.0 == pid);
@@ -2336,17 +2443,36 @@ fn app_supervisor(groups: [Group; 4], stop: Arc<AtomicBool>, rate: u32, ch: u16)
                 game = None;
             }
             // root processes of a set of exes (child processes are included by the capture)
-            let roots = |set: &[&str]| -> Vec<u32> {
+            let of: Vec<Option<usize>> = procs.iter().map(|p| app_group(&p.2)).collect();
+            let roots = |k: usize| -> Vec<u32> {
                 procs.iter()
-                    .filter(|p| set.contains(&p.2.as_str()))
-                    .filter(|p| !procs.iter().any(|q| q.0 == p.1 && set.contains(&q.2.as_str())))
+                    .zip(&of)
+                    .filter(|(_, g)| **g == Some(k))
+                    .map(|(p, _)| p)
+                    .filter(|p| !procs.iter().zip(&of).any(|(q, g)| q.0 == p.1 && *g == Some(k)))
                     .map(|p| p.0)
                     .collect()
             };
-            let mut want: [Vec<u32>; 4] = [game.into_iter().collect(), roots(DISCORD_EXES), roots(BROWSER_EXES), roots(MUSIC_EXES)];
-            // a music app that is also the game in front (unlikely) stays on the Game track only
+            let mut want: [Vec<u32>; 4] = [game.into_iter().collect(), roots(1), roots(2), roots(3)];
+            // call apps only while they are in a call
+            let mut call_only = want[1].clone();
+            call_only.retain(|r| procs.iter().any(|p| p.0 == *r && call_only_app(&p.2, "").is_some()));
+            if !call_only.is_empty() {
+                // every second round: Steam is always open on most gaming PCs
+                let mics = if tick % 2 == 0 { crate::winutil::capture_session_pids().unwrap_or_default() } else { vec![] };
+                for &r in &call_only {
+                    if !mics.is_empty() && process_tree(&procs, r).iter().any(|p| mics.contains(p)) {
+                        called.insert(r, Instant::now());
+                    }
+                }
+                want[1].retain(|r| !call_only.contains(r) || called.get(r).is_some_and(|t| t.elapsed() < CALL_TAIL));
+            }
+            called.retain(|r, _| call_only.contains(r));
+            // an app that is also the game in front (unlikely) stays on the Game track only
             let g0 = want[0].clone();
-            want[3].retain(|p| !g0.contains(p));
+            for w in &mut want[1..] {
+                w.retain(|p| !g0.contains(p));
+            }
             // which output device each app plays to: one look at the audio sessions every ~6 s (every 2 s until
             // each running app was heard once). Only while it plays - a quiet app keeps its last answer.
             tick = tick.wrapping_add(1);
@@ -2356,6 +2482,12 @@ fn app_supervisor(groups: [Group; 4], stop: Arc<AtomicBool>, rate: u32, ch: u16)
                     let now = now_ms();
                     for (k, roots) in want.iter().enumerate() {
                         if roots.is_empty() {
+                            continue;
+                        }
+                        if k == 1 {
+                            let apps: Vec<(u32, Vec<u32>)> = roots.iter().map(|r| (*r, process_tree(&procs, *r))).collect();
+                            let Some(off) = voice_off_device(&apps, &seen, &mut voice_at) else { continue };
+                            set_app_device(k, off, now);
                             continue;
                         }
                         // the app's whole process tree (Discord plays from a child process)
@@ -2372,13 +2504,7 @@ fn app_supervisor(groups: [Group; 4], stop: Arc<AtomicBool>, rate: u32, ch: u16)
                         if !on && !off {
                             continue;
                         }
-                        let was = OFF_AT[k].load(Ordering::Relaxed) > ON_AT[k].load(Ordering::Relaxed);
-                        (if off { &OFF_AT[k] } else { &ON_AT[k] }).store(now, Ordering::Relaxed);
-                        if was != off {
-                            log_line(&format!("audio: {} plays to {} - {}", APP_TRACKS[k],
-                                if off { "another output device than the recorded default" } else { "the recorded default device" },
-                                if off { "saved clips mix its track in" } else { "the mix has it already" }));
-                        }
+                        set_app_device(k, off, now);
                     }
                 }
             }
@@ -2395,9 +2521,9 @@ fn app_supervisor(groups: [Group; 4], stop: Arc<AtomicBool>, rate: u32, ch: u16)
                     if list.iter().any(|s| s.pid == pid) || failed.contains(&pid) {
                         continue;
                     }
-                    let src = AppSrc { pid, buf: Arc::new(Mutex::new(VecDeque::new())), stop: Arc::new(AtomicBool::new(false)) };
-                    let (b, st, all) = (src.buf.clone(), src.stop.clone(), stop.clone());
                     let name = procs.iter().find(|p| p.0 == pid).map(|p| p.2.clone()).unwrap_or_default();
+                    let src = AppSrc { pid, buf: Arc::new(Mutex::new(VecDeque::new())), stop: Arc::new(AtomicBool::new(false)), name: app_shown(&name), heard: Default::default() };
+                    let (b, st, all) = (src.buf.clone(), src.stop.clone(), stop.clone());
                     let what = APP_TRACKS[k];
                     log_line(&format!("audio: {what} track <- {name} (pid {pid})"));
                     std::thread::spawn(move || {
@@ -2442,6 +2568,7 @@ fn app_supervisor(groups: [Group; 4], stop: Arc<AtomicBool>, rate: u32, ch: u16)
     std::thread::spawn(move || {
         let mut said_missing = false;
         let mut logged: std::collections::HashSet<u32> = Default::default();
+        let mut called: std::collections::HashMap<String, Instant> = Default::default(); // call apps: last used the mic
         while !stop.load(Ordering::Relaxed) {
             let streams = linux_sink_inputs();
             if streams.is_none() && !said_missing {
@@ -2455,8 +2582,15 @@ fn app_supervisor(groups: [Group; 4], stop: Arc<AtomicBool>, rate: u32, ch: u16)
             // a Java game in a Flatpak launcher reports its sandbox pid (or none), so the pid can't match: go by "java"
             let java_game = game.as_ref().is_some_and(|(n, _, exe)| linux_is_java_game(n, exe));
             let mut want: [Vec<u32>; 4] = Default::default();
+            // call apps (VOICE_OTHER) only while they are in a call
+            if streams.iter().any(|s| call_only_app(&s.binary, &s.name).is_some()) {
+                for s in linux_mic_users() {
+                    if let Some(a) = call_only_app(&s.binary, &s.name) { called.insert(a, Instant::now()); }
+                }
+            }
             for s in &streams {
                 let k = if s.pid.is_some_and(|p| game_pids.contains(&p)) || (java_game && s.is_java()) { 0 } else if let Some(k) = linux_app_group(&s.binary, &s.name) { k } else { continue };
+                if k == 1 && call_only_app(&s.binary, &s.name).is_some_and(|a| !called.get(&a).is_some_and(|t| t.elapsed() < CALL_TAIL)) { continue; }
                 want[k].push(s.index);
                 if logged.insert(s.index) {
                     log_line(&format!("audio: {} track <- {} (stream {}{})", APP_TRACKS[k], if s.binary.is_empty() { &s.name } else { &s.binary }, s.index,
@@ -2472,7 +2606,8 @@ fn app_supervisor(groups: [Group; 4], stop: Arc<AtomicBool>, rate: u32, ch: u16)
                 });
                 for &idx in &want[k] {
                     if list.iter().any(|s| s.pid == idx) { continue; }
-                    let src = AppSrc { pid: idx, buf: Arc::new(Mutex::new(VecDeque::new())), stop: Arc::new(AtomicBool::new(false)) };
+                    let name = streams.iter().find(|s| s.index == idx).map(|s| app_shown(if app_group(&s.binary).is_some() || s.name.is_empty() { &s.binary } else { &s.name })).unwrap_or_default();
+                    let src = AppSrc { pid: idx, buf: Arc::new(Mutex::new(VecDeque::new())), stop: Arc::new(AtomicBool::new(false)), name, heard: Default::default() };
                     let (b, st, all) = (src.buf.clone(), src.stop.clone(), stop.clone());
                     std::thread::spawn(move || linux_stream_capture(idx, b, st, all, rate, ch));
                     list.push(src);
@@ -2518,14 +2653,22 @@ fn linux_sink_inputs() -> Option<Vec<LinuxStream>> {
     Some(parse_sink_inputs(&String::from_utf8_lossy(&o.stdout)))
 }
 
-/// 29 Nov 2026: Discord (or Vesktop & co) is in a voice call = it has a microphone open right now. For "Also record
-/// during Discord calls" (only_while_game). Linux: `pactl list source-outputs`; Windows: an active capture session
-/// of a discord*.exe. Cheap: one pactl call / one pass over the input devices.
+/// Programs that record from a microphone right now.
+#[cfg(target_os = "linux")]
+fn linux_mic_users() -> Vec<LinuxStream> {
+    match sys_cmd("pactl").env("LC_ALL", "C").args(["list", "source-outputs"]).stdin(Stdio::null()).stderr(Stdio::null()).output() {
+        Ok(o) if o.status.success() => parse_sink_inputs(&String::from_utf8_lossy(&o.stdout)),
+        _ => Vec::new(),
+    }
+}
+
+/// A voice chat app (Discord, TeamSpeak, Mumble...) is in a call = it has a microphone open right now. For
+/// "Games + voice calls" (only_while_game). Linux: `pactl list source-outputs`; Windows: an active capture session
+/// of one of them. Cheap: one pactl call / one pass over the input devices.
 pub fn discord_call() -> bool {
     #[cfg(target_os = "linux")]
     {
-        let Ok(o) = sys_cmd("pactl").env("LC_ALL", "C").args(["list", "source-outputs"]).stdin(Stdio::null()).stderr(Stdio::null()).output() else { return false };
-        o.status.success() && parse_sink_inputs(&String::from_utf8_lossy(&o.stdout)).iter().any(|s| linux_app_group(&s.binary, &s.name) == Some(1))
+        linux_mic_users().iter().any(|s| is_call_app(&s.binary) || is_call_name(&s.name) || call_only_app(&s.binary, &s.name).is_some())
     }
     #[cfg(windows)]
     {
@@ -2533,17 +2676,88 @@ pub fn discord_call() -> bool {
         if pids.is_empty() {
             return false;
         }
-        crate::winutil::processes().iter().any(|(pid, _, exe)| pids.contains(pid) && is_discord_exe(exe))
+        call_in(&crate::winutil::processes(), &pids)
     }
     #[cfg(not(any(windows, target_os = "linux")))]
     false
 }
-/// "discord.exe", "DiscordCanary.exe", "vesktop.exe"…
+/// "discord.exe", "DiscordCanary.exe", "ts3client_win64.exe", "mumble"…
 #[allow(dead_code)]
-fn is_discord_exe(exe: &str) -> bool {
-    let e = exe.to_lowercase();
-    let e = e.trim_end_matches(".exe");
-    e.starts_with("discord") || matches!(e, "vesktop" | "webcord" | "legcord" | "armcord" | "equibop")
+fn is_call_app(program: &str) -> bool {
+    let p = program.to_lowercase();
+    let p = p.trim_end_matches(".exe");
+    p.starts_with("discord") || p.starts_with("ts3client") || VOICE_GAMING.contains(&p)
+}
+/// An app of VOICE_OTHER (its key: the same app gives the same one for its sound and its microphone).
+#[allow(dead_code)]
+fn call_only_app(program: &str, name: &str) -> Option<String> {
+    let p = program.to_lowercase();
+    let p = p.trim_end_matches(".exe");
+    if VOICE_OTHER.contains(&p) {
+        return Some(p.to_string());
+    }
+    let n = name.to_lowercase();
+    ["zoom voiceengine", "telegram desktop", "telegram", "signal", "skype", "zapzap"].contains(&n.as_str()).then_some(n)
+}
+/// The processes of an app: `root` and everything it started.
+#[allow(dead_code)]
+fn process_tree(procs: &[(u32, u32, String)], root: u32) -> Vec<u32> {
+    let mut tree = vec![root];
+    let mut i = 0;
+    while i < tree.len() && tree.len() < 500 {
+        let p = tree[i];
+        for q in procs {
+            if q.1 == p && !tree.contains(&q.0) { tree.push(q.0); }
+        }
+        i += 1;
+    }
+    tree
+}
+/// Is one of the voice apps using the microphone? `mics` = the processes that do. An app's microphone can sit in a
+/// helper it started (WhatsApp and Teams use a web view), so the programs above it count too - except for browsers
+/// and games started from a chat app, which have a name of their own.
+#[allow(dead_code)]
+fn call_in(procs: &[(u32, u32, String)], mics: &[u32]) -> bool {
+    mics.iter().any(|&m| {
+        let Some(me) = procs.iter().find(|p| p.0 == m) else { return false };
+        if is_call_app(&me.2) || call_only_app(&me.2, "").is_some() {
+            return true;
+        }
+        if me.2 != "msedgewebview2.exe" {
+            return false;
+        }
+        let mut at = me.1;
+        for _ in 0..6 {
+            let Some(up) = procs.iter().find(|p| p.0 == at) else { return false };
+            if is_call_app(&up.2) || call_only_app(&up.2, "").is_some() {
+                return true;
+            }
+            at = up.1;
+        }
+        false
+    })
+}
+/// Does the voice chat track play to another device than the recorded one? `seen` = (process, on the recorded device)
+/// of everything playing now, `apps` = every voice app with its processes, `last` = each app's last answer (kept while
+/// it is quiet, gone with the app). One app off the recorded device is enough: a missing voice is worse than another
+/// app's sound twice. None = none of them was heard yet.
+#[allow(dead_code)]
+fn voice_off_device(apps: &[(u32, Vec<u32>)], seen: &[(u32, bool)], last: &mut std::collections::HashMap<u32, bool>) -> Option<bool> {
+    last.retain(|root, _| apps.iter().any(|a| a.0 == *root));
+    for (root, tree) in apps {
+        let on = seen.iter().any(|(pid, def)| *def && tree.contains(pid));
+        let off = !on && seen.iter().any(|(pid, def)| !*def && tree.contains(pid));
+        if on || off {
+            last.insert(*root, off);
+        }
+    }
+    (!last.is_empty()).then(|| last.values().any(|off| *off))
+}
+/// The same by the name an app gives its sound stream (Flatpak and Wine programs often hide their file name).
+#[allow(dead_code)]
+fn is_call_name(name: &str) -> bool {
+    let n = name.to_lowercase();
+    ["discord", "teamspeak", "ts3client", "mumble", "vesktop"].iter().any(|x| n.contains(x)) || ["stoat", "revolt", "fluxer", "element", "kook"].iter().any(|x| n == *x)
 }
 
 #[cfg(target_os = "linux")]
@@ -2571,20 +2785,18 @@ fn parse_sink_inputs(text: &str) -> Vec<LinuxStream> {
     out
 }
 
-/// Which app track a stream belongs on (1 Discord, 2 browsers, 3 music), from its binary or app name.
+/// Which app track a stream belongs on (1 voice chat, 2 browsers, 3 music), from its binary or app name.
 #[cfg(target_os = "linux")]
 fn linux_app_group(binary: &str, name: &str) -> Option<usize> {
-    let b = binary.to_lowercase();
-    let b = b.trim_end_matches(".exe");
     let n = name.to_lowercase();
-    const DISCORD: &[&str] = &["discord", "discordcanary", "discordptb", "discord-canary", "discord-ptb", "vesktop", "webcord", "legcord", "armcord", "equibop"];
-    const BROWSER: &[&str] = &["firefox", "firefox-bin", "firefox-esr", "chrome", "google-chrome", "chromium", "chromium-browser", "brave", "brave-browser",
-        "msedge", "microsoft-edge", "opera", "vivaldi", "vivaldi-bin", "librewolf", "zen", "zen-bin", "floorp", "waterfox", "thorium"];
-    const MUSIC: &[&str] = &["spotify", "tidal-hifi", "deezer", "vlc", "rhythmbox", "elisa", "strawberry", "clementine", "audacious", "amberol",
-        "lollypop", "youtube-music", "youtube-music-desktop-app", "cider", "feishin", "spotube", "tauon", "quodlibet", "musicbee", "foobar2000", "aimp"];
-    if DISCORD.contains(&b) || n.contains("discord") || n == "vesktop" || n == "webrtc voiceengine" && b.contains("discord") { return Some(1); }
-    if BROWSER.contains(&b) || ["firefox", "chromium", "google chrome", "brave", "microsoft edge", "vivaldi", "librewolf", "zen"].iter().any(|x| n == *x) { return Some(2); }
-    if MUSIC.contains(&b) || ["spotify", "vlc media player", "rhythmbox", "elisa", "strawberry", "tidal", "deezer", "cider", "amberol"].iter().any(|x| n == *x) { return Some(3); }
+    if is_call_app(binary) || is_call_name(&n) || call_only_app(binary, &n).is_some() {
+        return Some(1);
+    }
+    if let Some(k) = app_group(binary) {
+        return Some(k);
+    }
+    if ["firefox", "chromium", "google chrome", "brave", "microsoft edge", "vivaldi", "librewolf", "zen"].iter().any(|x| n == *x) { return Some(2); }
+    if ["spotify", "vlc media player", "rhythmbox", "elisa", "strawberry", "tidal", "deezer", "cider", "amberol"].iter().any(|x| n == *x) { return Some(3); }
     None
 }
 
@@ -2690,6 +2902,10 @@ pub static UP_SKIPPED: Mutex<Vec<String>> = Mutex::new(Vec::new());
 /// leaves them alone. 29 Nov 2026: a share sent a new clip to Echo Cloud while the sync sent the same clip to Google
 /// Drive at the same time (two uploads, the share's progress box said "Google Drive").
 static UP_BUSY: Mutex<Vec<(String, u32)>> = Mutex::new(Vec::new());
+/// any clip is on its way up right now
+pub fn upload_running() -> bool {
+    UP_BUSY.lock().is_ok_and(|b| !b.is_empty()) || UP_PROGRESS.lock().is_ok_and(|p| !p.rel.is_empty())
+}
 struct UpBusy(String);
 impl UpBusy {
     fn new(rel: &str) -> Self {
@@ -2978,10 +3194,16 @@ fn audio_thread(mut out: ChildStdin, stop: Arc<AtomicBool>, rate: u32, ch: u16, 
         }
         let mut g: Vec<Vec<f32>> = Vec::new();
         if apps {
+            let now_s = unix_secs(SystemTime::now());
             for (gi, grp) in groups.iter().enumerate() {
                 let mut a = vec![0.0f32; n];
                 let av = vd * f32::from_bits(APP_VOL[gi].load(Ordering::Relaxed));
                 for src in grp.lock().unwrap().iter() {
+                    // voice chat, browsers and music: remember which app was heard (one look a second is enough)
+                    if gi > 0 && src.heard.load(Ordering::Relaxed) != now_s && src.buf.lock().unwrap().iter().take(n).any(|x| x.abs() > 0.004) {
+                        src.heard.store(now_s, Ordering::Relaxed);
+                        note_heard(now_s, gi, &src.name);
+                    }
                     take(&src.buf, av, &mut a, &mut primed);
                 }
                 g.push(a);
@@ -3035,6 +3257,68 @@ fn audio_thread(mut out: ChildStdin, stop: Arc<AtomicBool>, rate: u32, ch: u16, 
 pub static VR_WINDOW: std::sync::atomic::AtomicIsize = std::sync::atomic::AtomicIsize::new(0);
 
 /// Starts the zero-copy capture thread; returns ffmpeg input args + pipe name.
+/// What the Windows capture gets from the settings.
+#[cfg(windows)]
+fn gpu_opts(cfg: &Settings, window: isize) -> crate::gpucap::Opts {
+    let vr = VR_WINDOW.load(Ordering::Relaxed);
+    if window != 0 && window == vr {
+        log_line("capture: VR game window, without the mouse pointer");
+    }
+    crate::gpucap::Opts {
+        fps: cfg.fps,
+        bitrate_mbps: cfg.bitrate_mbps,
+        gop: cfg.fps * SEG,
+        target_h: cfg.resolution.parse().unwrap_or(0),
+        monitor: cfg.monitor.clone(),
+        codec: cfg.codec.clone(),
+        window: if cfg.capture == "game" || (window != 0 && window == vr) { window } else { 0 },
+        smart_bitrate: cfg.smart_bitrate,
+        smart_quality: cfg.smart_quality,
+        rc: cfg.rc.clone(),
+        cursor: cfg.capture_cursor && !(window != 0 && window == vr),
+    }
+}
+
+/// The backup's video input: Echo's own capture, shrunk and converted on the graphics card, as plain pictures for an
+/// encoder in ffmpeg. None = the card can't hand pictures back (ffmpeg's own screen grab is used then).
+/// The pictures carry the time they arrive: 1000 is only the clock's step, `-r` + cfr give the real frame rate.
+#[cfg(windows)]
+fn raw_input(i: usize, stop: &Arc<AtomicBool>, cfg: &Settings, window: isize) -> Option<(Vec<String>, String)> {
+    let name = format!(r"\\.\pipe\clipper_r_{}_{}_{}", std::process::id(), i,
+        SystemTime::now().duration_since(SystemTime::UNIX_EPOCH).map(|d| d.as_millis()).unwrap_or(0));
+    let pipe = crate::gpucap::create_pipe(&name).map_err(|e| log_line(&format!("gpu: {e}"))).ok()?;
+    let (opts, s) = (gpu_opts(cfg, window), stop.clone());
+    let (tx, rx) = std::sync::mpsc::channel();
+    std::thread::spawn(move || {
+        let began = Instant::now();
+        crate::gpucap::run_raw(pipe, s.clone(), opts, tx, log_line);
+        if !s.load(Ordering::Relaxed) && began.elapsed() > Duration::from_secs(10) {
+            ask_restart("gpu: capture ended unexpectedly");
+        }
+    });
+    match rx.recv_timeout(Duration::from_secs(6)) {
+        Ok(Ok((w, h))) => Some((raw_args(&name, w, h), name)),
+        Ok(Err(_)) => None, // in the log already
+        Err(_) => {
+            log_line("gpu: read back didn't start in time");
+            None
+        }
+    }
+}
+#[cfg(not(windows))]
+fn raw_input(_: usize, _: &Arc<AtomicBool>, _: &Settings, _: isize) -> Option<(Vec<String>, String)> {
+    None
+}
+
+#[cfg_attr(not(windows), allow(dead_code))]
+fn raw_args(name: &str, w: u32, h: u32) -> Vec<String> {
+    // a short queue: one 1080p picture is 3 MB
+    let mut v: Vec<String> = ["-thread_queue_size", "8", "-use_wallclock_as_timestamps", "1", "-probesize", "32", "-analyzeduration", "0",
+        "-f", "rawvideo", "-pix_fmt", "nv12"].map(String::from).to_vec();
+    v.extend(["-video_size".into(), format!("{w}x{h}"), "-framerate".into(), "1000".into(), "-i".into(), name.into(), "-map".into(), "1:v".into()]);
+    v
+}
+
 #[cfg(windows)]
 fn gpu_input(i: usize, stop: &Arc<AtomicBool>, cfg: &Settings, window: isize) -> Option<(Vec<String>, String)> {
     let name = format!(r"\\.\pipe\clipper_v_{}_{}_{}", std::process::id(), i,
@@ -3047,23 +3331,7 @@ fn gpu_input(i: usize, stop: &Arc<AtomicBool>, cfg: &Settings, window: isize) ->
         }
     };
     let s = stop.clone();
-    let vr = VR_WINDOW.load(Ordering::Relaxed);
-    if window != 0 && window == vr {
-        log_line("capture: VR game window, without the mouse pointer");
-    }
-    let opts = crate::gpucap::Opts {
-        fps: cfg.fps,
-        bitrate_mbps: cfg.bitrate_mbps,
-        gop: cfg.fps * SEG,
-        target_h: cfg.resolution.parse().unwrap_or(0),
-        monitor: cfg.monitor.clone(),
-        codec: cfg.codec.clone(),
-        window: if cfg.capture == "game" || (window != 0 && window == vr) { window } else { 0 },
-        smart_bitrate: cfg.smart_bitrate,
-        smart_quality: cfg.smart_quality,
-        rc: cfg.rc.clone(),
-        cursor: cfg.capture_cursor && !(window != 0 && window == vr),
-    };
+    let opts = gpu_opts(cfg, window);
     let fps = cfg.fps;
     std::thread::spawn(move || {
         let began = Instant::now();
@@ -3108,6 +3376,34 @@ fn gsr_preset(p: &str) -> &'static str {
     }
 }
 
+/// Frames gpu-screen-recorder lost, from its own fps report (one line a second).
+#[cfg(target_os = "linux")]
+static GSR_LOST: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+
+/// "gsr info: update fps: 61, damage fps: 61" -> 61
+#[cfg(target_os = "linux")]
+fn gsr_frames(line: &str) -> Option<u64> {
+    line.split_once("update fps: ")?.1.split(',').next()?.trim().parse().ok()
+}
+
+/// Frames missing from a report that covers `secs`. One frame short is only timing.
+#[cfg(target_os = "linux")]
+fn gsr_lost(frames: u64, secs: f64, fps: u64) -> u64 {
+    let n = ((secs * fps as f64).round() as u64).saturating_sub(frames);
+    // the report's second is measured here, when its line arrives: up to 2 frames off
+    if n > 2 { n } else { 0 }
+}
+
+#[cfg(all(test, target_os = "linux"))]
+#[test]
+fn gsr_report_counts_lost_frames() {
+    assert_eq!(gsr_frames("gsr info: update fps: 61, damage fps: 60"), Some(61));
+    assert_eq!(gsr_frames("kms server info: connected"), None);
+    assert_eq!(gsr_lost(61, 1.02, 60), 0);
+    assert_eq!(gsr_lost(60, 1.02, 60), 0);
+    assert_eq!(gsr_lost(59, 2.97, 60), 119);
+}
+
 /// Linux: gpu-screen-recorder captures the screen and encodes on the GPU (VAAPI),
 /// writes MPEG-TS into a FIFO, ffmpeg copies it into the same segment buffer as on Windows.
 #[cfg(target_os = "linux")]
@@ -3134,8 +3430,8 @@ fn gpu_input(i: usize, stop: &Arc<AtomicBool>, cfg: &Settings, _window: isize) -
         "-f".into(), cfg.fps.to_string(), "-k".into(), codec.into(),
         "-c".into(), "mpegts".into(),
         "-keyint".into(), SEG.to_string(), "-cursor".into(), if cfg.capture_cursor { "yes" } else { "no" }.into(), "-fm".into(), "cfr".into(),
-        // no "update fps: 61, damage fps: 61" line every second: it filled the log and pushed out everything else
-        "-v".into(), "no".into(),
+        // its "update fps" line every second is read below for the lost frames and kept out of the log
+        "-v".into(), "yes".into(),
     ]);
     // rate control: CBR at the chosen bitrate; a recording's own VBR / QP (Settings > Quality > Recording) - this
     // gpu-screen-recorder takes only steps for those (medium / high / very_high / ultra), no numbers (29 Nov 2026)
@@ -3151,10 +3447,8 @@ fn gpu_input(i: usize, stop: &Arc<AtomicBool>, cfg: &Settings, _window: isize) -
     }
     a.extend(["-o".into(), name.to_string_lossy().into_owned()]);
     log_line(&format!("gsr: gpu-screen-recorder {}", a.join(" ")));
-    let log = fs::OpenOptions::new().create(true).append(true).open(log_path()).ok();
     let mut cmd = sys_cmd("gpu-screen-recorder");
-    cmd.args(&a).stdin(Stdio::null()).stdout(Stdio::null());
-    if let Some(l) = log { cmd.stderr(l); }
+    cmd.args(&a).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::piped());
     let mut child = match cmd.spawn() {
         Ok(c) => c,
         Err(e) => {
@@ -3164,6 +3458,30 @@ fn gpu_input(i: usize, stop: &Arc<AtomicBool>, cfg: &Settings, _window: isize) -
         }
     };
     PERF_PIDS[1].store(child.id(), Ordering::Relaxed);
+    if let Some(e) = child.stderr.take() {
+        let fps = cfg.fps as u64;
+        std::thread::spawn(move || {
+            use std::io::BufRead;
+            let mut last: Option<Instant> = None;
+            let mut r = std::io::BufReader::new(e);
+            let mut raw = vec![];
+            while r.read_until(b'\n', &mut raw).is_ok_and(|n| n > 0) {
+                let line = String::from_utf8_lossy(&raw).trim().to_string();
+                raw.clear();
+                match gsr_frames(&line) {
+                    Some(frames) => {
+                        let now = Instant::now();
+                        if let Some(t) = last {
+                            GSR_LOST.fetch_add(gsr_lost(frames, (now - t).as_secs_f64(), fps), Ordering::Relaxed);
+                        }
+                        last = Some(now);
+                    }
+                    None if !line.is_empty() => log_line(&line),
+                    None => {}
+                }
+            }
+        });
+    }
     let (s, n2) = (stop.clone(), name.clone());
     std::thread::spawn(move || {
         loop {
@@ -3278,6 +3596,10 @@ fn to_tv_range(src: &Path, out: &Path) -> bool {
         || run(&["-c:v", "libx264", "-preset", "veryfast", "-crf", "18"])
 }
 
+fn unix_secs(t: SystemTime) -> u64 {
+    t.duration_since(SystemTime::UNIX_EPOCH).map_or(0, |d| d.as_secs())
+}
+
 fn modified(p: &Path) -> Option<SystemTime> {
     fs::metadata(p).and_then(|m| m.modified()).ok()
 }
@@ -3374,11 +3696,6 @@ impl Recorder {
         let out_idx = crate::gpucap::output_index(&cfg.monitor);
         #[cfg(not(windows))]
         let out_idx = 0;
-        let grab = format!("ddagrab=output_idx={out_idx}:framerate={}:draw_mouse={}", cfg.fps, cfg.capture_cursor as u8);
-        let scale = match cfg.resolution.parse::<u32>() {
-            Ok(h) => format!(",scale=-2:{h}"),
-            Err(_) => String::new(),
-        };
         // Mode "gpu": own zero-copy pipeline (gpucap.rs). Mode "cpu": ffmpeg ddagrab + CPU copy + AMF.
         // ffmpeg-only zero-copy routes all fail on this PC (scale_d3d11, AMF hwmap/vpp_amf, h264_mf).
         // CPU fallback tries each vendor's encoder: AMD, NVIDIA, Intel.
@@ -3431,6 +3748,16 @@ impl Recorder {
                     }
                 }
             } else {
+                // the processor does the encoding: 720p at 30 FPS at most, whatever is set (full size at 60 takes most of a
+                // CPU away from the game). The settings stay as they are for the day an encoder works.
+                let small = (mode == SOFTWARE_MODE).then(|| software_settings(&cfg));
+                let cfg = small.as_ref().unwrap_or(&cfg);
+                let grab = format!("ddagrab=output_idx={out_idx}:framerate={}:draw_mouse={}", cfg.fps, cfg.capture_cursor as u8);
+                let scale = match cfg.resolution.parse::<u32>() {
+                    Ok(h) if mode == SOFTWARE_MODE => format!(",scale=-2:'min({h},trunc(ih/2)*2)'"),
+                    Ok(h) => format!(",scale=-2:{h}"),
+                    Err(_) => String::new(),
+                };
                 let c = match cfg.codec.as_str() { "hevc" => "hevc", "av1" => "av1", _ => "h264" };
                 // smart bitrate: constant quality with the bitrate setting as the ceiling (see gpucap.rs); else CBR
                 let peak = format!("{}M", cfg.bitrate_mbps);
@@ -3457,10 +3784,19 @@ impl Recorder {
                 let pct = if cfg.smart_quality <= 72 { 60 } else if cfg.smart_quality <= 82 { 75 } else { 90 };
                 let avg = if cfg.smart_bitrate { format!("{}k", cfg.bitrate_mbps * 10 * pct) } else { peak.clone() };
                 // explicit full-range RGB -> TV-range BT.709 conversion (else clips come out dark)
-                let mut v: Vec<String> = vec![
-                    "-filter_complex".into(), format!("{grab},hwdownload,format=bgra{scale},scale=in_range=pc:out_range=tv:out_color_matrix=bt709,format=nv12[v]"),
-                    "-map".into(), "[v]".into(),
-                ];
+                let mut v: Vec<String> = match raw_input(i, &stop, cfg, self.window.load(Ordering::Relaxed)) {
+                    Some((args, name)) => {
+                        pipe_name = Some(name);
+                        args
+                    }
+                    None => vec![
+                        "-filter_complex".into(), format!("{grab},hwdownload,format=bgra{scale},scale=in_range=pc:out_range=tv:out_color_matrix=bt709,format=nv12[v]"),
+                        "-map".into(), "[v]".into(),
+                    ],
+                };
+                if pipe_name.is_some() {
+                    v.extend(["-r".into(), cfg.fps.to_string(), "-fps_mode".into(), "cfr".into()]);
+                }
                 v.extend(enc);
                 v.extend(["-color_range", "tv", "-colorspace", "bt709", "-color_primaries", "bt709", "-color_trc", "bt709"].map(String::from));
                 v.extend(["-b:v".to_string(), avg, "-g".to_string(), (cfg.fps * SEG).to_string()]);
@@ -3468,7 +3804,8 @@ impl Recorder {
             };
             let t0 = SystemTime::now().duration_since(SystemTime::UNIX_EPOCH).map_err(err)?.as_secs_f64();
             let audio_start = Instant::now();
-            let offset = if mode == "gpu" { Some(t0) } else { None };
+            // video over a pipe carries the time of day, ffmpeg's own grab starts at 0
+            let offset = pipe_name.is_some().then_some(t0);
             let tracks = if cfg.app_tracks { 7 } else { 3 };
             let nr = if cfg.mic && cfg.mic_denoise {
                 Some(match denoise_model() {
@@ -3508,6 +3845,9 @@ impl Recorder {
                 REC_STARTED_MS.store(now_ms(), Ordering::Relaxed);
                 log_line(&format!("recording: {} ({} Hz, {} ch)",
                     match mode { "gpu" => "ZERO-COPY gpu pipeline", SOFTWARE_MODE => "SOFTWARE encoder x264 - no graphics encoder worked", _ => "cpu copy fallback" }, rate, ch));
+                if mode != "gpu" {
+                    log_line(if pipe_name.is_some() { "backup: the picture is shrunk and converted on the graphics card" } else { "backup: ffmpeg grabs the screen itself" });
+                }
                 return Ok(());
             }
             stop.store(true, Ordering::Relaxed);
@@ -3748,7 +4088,16 @@ impl Recorder {
         // 18 Nov 2026: apps that play to another output device than the recorded one (off_device_tracks) are mixed
         // into the mix track here, for the whole clip - the audio gets encoded here anyway, so it costs next to nothing
         let off: Vec<u32> = if cfg.app_tracks { off_device_tracks() } else { vec![] };
-        let run = |off: &[u32]| {
+        // the tracks' names: which apps were heard in these pieces (the editor shows them)
+        let (t0, t1) = (paths.first().and_then(|p| modified(p)), paths.last().and_then(|p| modified(p)));
+        let named: Vec<String> = match (t0, t1) {
+            (Some(a), Some(b)) if cfg.app_tracks => (1..4).filter_map(|k| {
+                let n = heard_names(k, unix_secs(a).saturating_sub(SEG as u64), unix_secs(b));
+                (!n.is_empty()).then(|| [format!("-metadata:s:a:{}", k + 3), format!("handler_name={}: {}", APP_TRACKS[k], n.join(" + "))])
+            }).flatten().collect(),
+            _ => vec![],
+        };
+        let run = |off: &[u32], named: &[String]| {
             let mut c = ffmpeg_save();
             c.args(["-hide_banner", "-loglevel", "error", "-y", "-f", "concat", "-safe", "0", "-i"]).arg(&list);
             if off.is_empty() {
@@ -3763,20 +4112,21 @@ impl Recorder {
             }
             c.args(["-c:v", "copy", "-c:a", "aac", "-b:a", "160k", "-ac", "2", "-movflags", "+faststart"])
                 .args(if self.hevc_tag() { &["-tag:v", "hvc1"][..] } else { &[][..] })
+                .args(named)
                 .args(["-f", "mp4"])
                 .arg(out)
                 .stdout(Stdio::null())
                 .stderr(Stdio::piped())
                 .output()
         };
-        let mut status = run(&off).map_err(err)?;
+        let mut status = run(&off, &named).map_err(err)?;
         if !off.is_empty() {
             if status.status.success() {
                 let names: Vec<&str> = off.iter().map(|&t| APP_TRACKS[(t - 3) as usize]).collect();
                 log_line(&format!("save: {} plays to another output device - mixed into the clip's main track", names.join(", ")));
             } else {
                 log_line(&format!("save: mixing the other-device app tracks in failed ({}) - saved without", String::from_utf8_lossy(&status.stderr).trim().lines().next().unwrap_or("")));
-                status = run(&[]).map_err(err)?;
+                status = run(&[], &[]).map_err(err)?;
             }
         }
         let msg = String::from_utf8_lossy(&status.stderr);
@@ -3796,7 +4146,7 @@ impl Recorder {
         // 2.0.6) and nothing mixed in: a clip that may stutter at a join beats no clip.
         let plain = concat_list_plain(&paths);
         if !ok && plain != body && fs::write(&list, &plain).is_ok() {
-            let st = run(&[]).map_err(err)?;
+            let st = run(&[], &[]).map_err(err)?;
             let m2 = String::from_utf8_lossy(&st.stderr).to_string();
             ok = st.status.success();
             if !ok && m2.contains("sample rate not set") {
@@ -3972,8 +4322,9 @@ impl Recorder {
         r.push(("Video".into(), vok, if vok {
             format!("{} {}x{} · {:.0} FPS (set: {}) · {:.1} s", get("codec_name").to_uppercase(), get("width"), get("height"), fps, cfg.fps, dur)
         } else { "No usable video in the test clip - see the log".into() }));
-        if vok && fps > 0.0 && fps < cfg.fps as f64 * 0.85 {
-            r.push(("Frame rate".into(), false, format!("Only {fps:.0} of {} FPS - try a lower resolution / FPS, or the GPU is very busy", cfg.fps)));
+        let set_fps = if self.mode.lock().map_or(false, |m| m.as_str() == SOFTWARE_MODE) { cfg.fps.min(30) } else { cfg.fps };
+        if vok && fps > 0.0 && fps < set_fps as f64 * 0.85 {
+            r.push(("Frame rate".into(), false, format!("Only {fps:.0} of {} FPS - try a lower resolution / FPS, or the GPU is very busy", set_fps)));
         }
         // a nearly black picture usually means the capture shows nothing (e.g. protected content / wrong monitor)
         let luma = ffmpeg().args(["-hide_banner", "-nostats", "-i"]).arg(&out)
@@ -3985,7 +4336,7 @@ impl Recorder {
             r.push(("Picture".into(), avg > 18.0, if avg > 18.0 { "Not black".into() } else { "The picture is (almost) black - wrong monitor, or the screen was dark".into() }));
         }
         // audio tracks
-        let names = ["Mix (what players hear)", "All desktop sound", "Microphone", "Game", "Discord", "Browsers", "Music apps"];
+        let names = ["Mix (what players hear)", "All desktop sound", "Microphone", "Game", "Voice chat", "Browsers", "Music apps"];
         let n = self.audio_tracks(&out.to_string_lossy());
         let want = if cfg.app_tracks { 7 } else { 3 };
         r.push(("Audio tracks".into(), n as usize == want, format!("{n} of {want}")));
@@ -4524,6 +4875,26 @@ impl Recorder {
         self.session.lock().unwrap().as_ref().map(|s| s.started.elapsed().as_secs())
     }
 
+    /// Frames lost since Echo started; None = this way of capturing has no counter.
+    fn lost_total(&self) -> Option<u64> {
+        #[cfg(windows)]
+        return (*self.mode.lock().unwrap() == "gpu").then(|| crate::gpucap::LOST.load(Ordering::Relaxed));
+        #[cfg(target_os = "linux")]
+        return Some(GSR_LOST.load(Ordering::Relaxed));
+        #[cfg(not(any(windows, target_os = "linux")))]
+        return None;
+    }
+
+    /// The long recording's (lost frames, all frames so far); None = not recording one, or no counter.
+    pub fn session_lost(&self) -> Option<(u64, u64)> {
+        let (l0, all) = {
+            let g = self.session.lock().unwrap();
+            let s = g.as_ref()?;
+            (s.lost0?, s.started.elapsed().as_millis() as u64 * s.fps / 1000)
+        };
+        Some((self.lost_total()?.saturating_sub(l0), all))
+    }
+
     /// Start a long (full-session) recording: finished buffer segments are copied aside until stop_session().
     /// With its own settings (Settings > Quality > Recording) the recorder first restarts once with them
     /// (REC_MODE); the buffer's older pieces (Clipping settings) are left out of the recording.
@@ -4589,13 +4960,17 @@ impl Recorder {
                 std::thread::sleep(Duration::from_millis(700));
             }
         });
-        *g = Some(Session { dir, started: Instant::now(), stop, worker: Some(worker) });
+        let fps = if REC_MODE.load(Ordering::Relaxed) { self.settings().for_recording().fps } else { self.settings().fps } as u64;
+        *g = Some(Session { dir, started: Instant::now(), lost0: self.lost_total(), fps, stop, worker: Some(worker) });
         log_line("session: manual recording started");
         Ok(())
     }
 
     /// Stop the long recording and join it into one clip. Returns the clip path.
     pub fn stop_session(&self) -> Result<String, String> {
+        if let Some((lost, all)) = self.session_lost() {
+            log_line(&format!("session: {lost} of {all} frames lost"));
+        }
         let mut s = self.session.lock().unwrap().take().ok_or("not recording")?;
         s.stop.store(true, Ordering::Relaxed);
         if let Some(w) = s.worker.take() {
@@ -10172,6 +10547,91 @@ mod discord_call_tests {
         let s = parse_sink_inputs(txt);
         assert_eq!(s.len(), 1, "Echo's own parec isn't an app");
         assert_eq!(linux_app_group(&s[0].binary, &s[0].name), Some(1));
-        assert!(is_discord_exe("DiscordCanary.exe") && is_discord_exe("vesktop") && !is_discord_exe("steam.exe"));
+        assert!(is_call_app("DiscordCanary.exe") && is_call_app("vesktop") && !is_call_app("steam.exe"));
+    }
+    /// Real streams on this PC, by hand (the "Sound tracks" checklist): start some players, then
+    /// `cargo test live_tracks -- --ignored --nocapture`. Prints each track's loudness every second.
+    #[test]
+    #[ignore]
+    fn live_tracks() {
+        let groups: [Group; 4] = Default::default();
+        let stop = Arc::new(AtomicBool::new(false));
+        app_supervisor(groups.clone(), stop.clone(), 48000, 2);
+        for t in 1..=std::env::var("ECHO_LIVE_SECS").ok().and_then(|s| s.parse().ok()).unwrap_or(14) {
+            std::thread::sleep(Duration::from_secs(1));
+            let peaks: Vec<String> = groups.iter().enumerate().map(|(k, g)| {
+                let mut p = 0.0f32;
+                for s in g.lock().unwrap().iter() { for x in s.buf.lock().unwrap().drain(..) { p = p.max(x.abs()); } }
+                format!("{} {p:.2}", APP_TRACKS[k])
+            }).collect();
+            println!("{t:2} s  {}  call {}", peaks.join("  "), discord_call());
+        }
+        stop.store(true, Ordering::Relaxed);
+        std::thread::sleep(Duration::from_millis(400));
+    }
+    #[test]
+    fn calls_are_found_in_helpers_too() {
+        let p: Vec<(u32, u32, String)> = [(10, 1, "ms-teams.exe"), (11, 10, "msedgewebview2.exe"), (12, 11, "msedgewebview2.exe"), (20, 1, "discord.exe"), (21, 20, "discord.exe"),
+            (22, 20, "somegame.exe"), (30, 1, "chrome.exe"), (40, 1, "msedgewebview2.exe"), (50, 1, "cs2.exe")].into_iter().map(|(a, b, n)| (a, b, n.to_string())).collect();
+        assert!(call_in(&p, &[12]), "Teams' microphone is in its web view");
+        assert!(call_in(&p, &[21]) && !call_in(&p, &[22]), "a game started from Discord is not a call");
+        assert!(!call_in(&p, &[30]) && !call_in(&p, &[40]) && !call_in(&p, &[50]) && !call_in(&p, &[999]) && !call_in(&p, &[]));
+        assert_eq!(process_tree(&p, 10), vec![10, 11, 12]);
+        // a loop in the process list (ids get reused) ends
+        let l: Vec<(u32, u32, String)> = vec![(1, 2, "a".into()), (2, 1, "b".into())];
+        assert_eq!(process_tree(&l, 1), vec![1, 2]);
+    }
+    #[test]
+    fn another_voice_app_never_takes_discord_out_of_the_clip() {
+        let mut last = Default::default();
+        let (discord, steam) = ((20, vec![20, 21]), (60, vec![60]));
+        let both = [discord.clone(), steam.clone()];
+        assert_eq!(voice_off_device(&both, &[], &mut last), None, "nothing heard yet");
+        assert_eq!(voice_off_device(&both, &[(21, false)], &mut last), Some(true), "Discord on the headset");
+        assert_eq!(voice_off_device(&both, &[(60, true)], &mut last), Some(true), "Discord quiet, Steam on the speakers");
+        assert_eq!(voice_off_device(&both, &[(21, false), (60, true)], &mut last), Some(true));
+        assert_eq!(voice_off_device(&both, &[(21, true), (60, true)], &mut last), Some(false), "Discord moved to the recorded device");
+        assert_eq!(voice_off_device(&both, &[(21, false)], &mut last), Some(true));
+        assert_eq!(voice_off_device(&[steam], &[(60, true)], &mut last), Some(false), "Discord closed");
+        assert_eq!(voice_off_device(&[discord], &[], &mut last), None);
+    }
+    #[test]
+    fn other_voice_apps() {
+        for a in ["ts3client_win64.exe", "TeamSpeak.exe", "TeamSpeak", "ts3client_linux_amd64", "mumble.exe", "stoat-desktop", "Fluxer.exe", "KOOK.exe", "Element.exe"] {
+            assert!(is_call_app(a) && app_group(a) == Some(1) && linux_app_group(a, "") == Some(1), "{a}");
+            assert_eq!(game_name_raw(a.trim_end_matches(".exe"), "x", true), None, "{a} is not a game");
+        }
+        for a in ["zoom.exe", "ms-teams.exe", "WhatsApp.Root.exe", "telegram-desktop"] {
+            assert!(!is_call_app(a) && app_group(a) == Some(1) && call_only_app(a, "").is_some(), "{a}: on the track while it uses the mic");
+        }
+        assert_eq!(linux_app_group("wine64-preloader", "TeamSpeak 3 Client"), Some(1));
+        assert_eq!(linux_app_group("chrome", "Google Chrome"), Some(2));
+        assert_eq!(app_group("Spotify.exe"), Some(3));
+        // what was on a track before still is
+        for (k, old) in [(1, "discord discordcanary discordptb discord-canary discord-ptb vesktop webcord legcord armcord equibop"),
+            (2, "chrome brave msedge firefox opera opera_gx vivaldi librewolf zen firefox-bin firefox-esr google-chrome chromium chromium-browser brave-browser microsoft-edge vivaldi-bin zen-bin floorp waterfox thorium"),
+            (3, "spotify applemusic itunes tidal deezer musicbee foobar2000 aimp winamp vlc tidal-hifi rhythmbox elisa strawberry clementine audacious amberol lollypop youtube-music youtube-music-desktop-app cider feishin spotube tauon quodlibet")] {
+            for a in old.split(' ') {
+                assert_eq!(app_group(a), Some(k), "{a}");
+                assert!(call_only_app(a, "").is_none(), "{a} never waits for a call");
+            }
+        }
+        for a in ["amazon music.exe", "youtube music.exe", "youtube music desktop app.exe"] { assert_eq!(app_group(a), Some(3)); }
+        // every app is on one track only
+        for a in VOICE_GAMING.iter().chain(VOICE_OTHER) { assert!(!BROWSER_APPS.contains(a) && !MUSIC_APPS.contains(a), "{a}"); }
+        for (p, n) in [("Discord.exe", "Discord"), ("DiscordCanary.exe", "Discord"), ("vesktop", "Vesktop"), ("ts3client_win64.exe", "TeamSpeak"), ("ms-teams.exe", "Teams"), ("chrome.exe", "Chrome"),
+            ("chromium-browser", "Chromium"), ("opera_gx", "Opera"), ("Spotify.exe", "Spotify"), ("WhatsApp.Root.exe", "WhatsApp"), ("zen-bin", "Zen"), ("deezer", "Deezer")] {
+            assert_eq!(app_shown(p), n);
+        }
+        note_heard(1000, 1, "Discord");
+        note_heard(1015, 1, "Discord");
+        note_heard(1200, 1, "TeamSpeak");
+        note_heard(1300, 2, "Firefox");
+        assert_eq!(heard_names(1, 990, 1010), ["Discord"]);
+        assert_eq!(heard_names(1, 990, 1210), ["Discord", "TeamSpeak"]);
+        assert!(heard_names(1, 1030, 1190).is_empty());
+        assert_eq!(app_group("Root.exe"), None);
+        assert_eq!(app_group("steam.exe"), None, "Steam itself starts the games: only its web helper is on the track");
+        assert!(game_name_raw("cs2", "Counter-Strike 2", true).is_some());
     }
 }

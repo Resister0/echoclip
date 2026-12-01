@@ -54,6 +54,66 @@
    "hreflang": "fo",
    "og": "fo_FO",
    "name": "Føroyskt"
+  },
+  {
+   "code": "pl",
+   "hreflang": "pl",
+   "og": "pl_PL",
+   "name": "Polski"
+  },
+  {
+   "code": "it",
+   "hreflang": "it",
+   "og": "it_IT",
+   "name": "Italiano"
+  },
+  {
+   "code": "nl",
+   "hreflang": "nl",
+   "og": "nl_NL",
+   "name": "Nederlands"
+  },
+  {
+   "code": "sv",
+   "hreflang": "sv",
+   "og": "sv_SE",
+   "name": "Svenska"
+  },
+  {
+   "code": "no",
+   "hreflang": "nb",
+   "og": "nb_NO",
+   "name": "Norsk"
+  },
+  {
+   "code": "ru",
+   "hreflang": "ru",
+   "og": "ru_RU",
+   "name": "Русский"
+  },
+  {
+   "code": "uk",
+   "hreflang": "uk",
+   "og": "uk_UA",
+   "name": "Українська"
+  },
+  {
+   "code": "lt",
+   "hreflang": "lt",
+   "og": "lt_LT",
+   "name": "Lietuvių"
+  },
+  {
+   "code": "lv",
+   "hreflang": "lv",
+   "og": "lv_LV",
+   "name": "Latviešu"
+  },
+  {
+   "code": "vi",
+   "hreflang": "vi",
+   "og": "vi_VN",
+   "name": "Tiếng Việt"
   }
  ]
 }

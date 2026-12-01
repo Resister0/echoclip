@@ -6,7 +6,10 @@ use crate::rec_core::rec;
 use crate::{AppWindow, PfClip, PfFriend, PfSwatch};
 use serde_json::{json, Value};
 use slint::{ComponentHandle, Image, Model, ModelRc, Rgba8Pixel, SharedPixelBuffer, VecModel};
+use std::cell::{Cell, RefCell};
+use std::collections::HashMap;
 use std::rc::Rc;
+use std::time::{Duration, Instant};
 
 const PF_COLORS: [&str; 8] = ["#7c5cff", "#2fa8e0", "#2fbf86", "#f07a1a", "#e0609e", "#d0505a", "#ffd23f", "#8a96a8"];
 const PAGE: &str = "https://echoclip.link/u/";
@@ -24,11 +27,31 @@ fn signed_in() -> bool {
         .is_some_and(|a| a.iter().any(|x| x["provider"] == "echocloud"))
 }
 
-/// a picture from the internet (decoded on the worker thread), then handed to the UI as RGBA
+thread_local! {
+    /// pictures already fetched, by address (a new profile picture gets a new address)
+    static PICS: RefCell<HashMap<String, Image>> = RefCell::new(HashMap::new());
+    /// the last answer of the server: whose it is, when it came
+    static LAST: RefCell<Option<(String, Instant, Value)>> = const { RefCell::new(None) };
+    static ASKING: Cell<bool> = const { Cell::new(false) };
+}
+/// opening the page again asks the server only after this long
+const FRESH: Duration = Duration::from_secs(60);
+
+/// a picture that was fetched before
+fn have(url: &str) -> Option<Image> {
+    PICS.with(|p| p.borrow().get(url).cloned())
+}
+
+/// a picture from the internet (decoded on the worker thread), then handed to the UI as RGBA; only fetched once
 fn fetch(url: String, done: impl FnOnce(Image) + 'static) {
     if url.is_empty() {
         return;
     }
+    if let Some(img) = have(&url) {
+        done(img);
+        return;
+    }
+    let key = url.clone();
     crate::lib_net::bg(
         move || {
             let b = crate::lib_net::get_bytes(&url).ok()?;
@@ -37,7 +60,15 @@ fn fetch(url: String, done: impl FnOnce(Image) + 'static) {
         },
         move |r| {
             if let Some((w, h, px)) = r {
-                done(Image::from_rgba8(SharedPixelBuffer::<Rgba8Pixel>::clone_from_slice(&px, w, h)));
+                let img = Image::from_rgba8(SharedPixelBuffer::<Rgba8Pixel>::clone_from_slice(&px, w, h));
+                PICS.with(|p| {
+                    let mut p = p.borrow_mut();
+                    if p.len() >= 64 {
+                        p.clear();
+                    }
+                    p.insert(key, img.clone());
+                });
+                done(img);
             }
         },
     );
@@ -94,53 +125,96 @@ pub fn wire(app: &AppWindow) {
 
 /// Settings > Echo Profile opened (main.rs S.pick hook)
 pub fn open(a: &AppWindow) {
-    load(a);
+    let me = account();
+    let last = LAST.with(|l| l.borrow().as_ref().filter(|x| x.0 == me).map(|x| (x.1.elapsed() < FRESH, x.2.clone())));
+    if let (true, Some((fresh, v))) = (signed_in(), last) {
+        fill(a, &v, true); // what we have, at once (clips may have moved since)
+        if fresh {
+            return;
+        }
+    }
+    if !ASKING.with(|x| x.get()) {
+        ask(a, false);
+    }
+}
+
+fn account() -> String {
+    rec().map(|r| r.settings().ec_email).unwrap_or_default()
 }
 
 fn load(a: &AppWindow) {
+    ask(a, true);
+}
+
+/// ask the server. `all`: fill the form again too (after a save, a new picture, ...); else only when something changed
+fn ask(a: &AppWindow, all: bool) {
     let p = a.global::<crate::Pf>();
     let Some(rc) = rec() else { return };
     if !signed_in() {
+        LAST.with(|l| *l.borrow_mut() = None);
         p.set_state("out".into());
         return;
     }
-    if p.get_state() != "ready" {
+    let me = account();
+    let mine = LAST.with(|l| l.borrow().as_ref().is_some_and(|x| x.0 == me));
+    if p.get_state() != "ready" || !mine {
         p.set_state("loading".into());
     }
     let w = a.as_weak();
+    ASKING.with(|x| x.set(true));
     crate::lib_net::bg(move || rc.ec_profile("GET", "/profile/me", None), move |res| {
+        ASKING.with(|x| x.set(false));
         let Some(a) = w.upgrade() else { return };
         let p = a.global::<crate::Pf>();
         let v = match res {
             Ok(v) => v,
+            // no internet for a moment: the page we have stays
+            Err(_) if !all && mine => return,
             Err(e) => {
                 p.set_err(e.into());
                 p.set_state("error".into());
                 return;
             }
         };
+        let same = !all && LAST.with(|l| l.borrow().as_ref().is_some_and(|x| x.0 == me && x.2 == v));
+        LAST.with(|l| *l.borrow_mut() = Some((me, Instant::now(), v.clone())));
+        if !same {
+            fill(&a, &v, false);
+        }
+    });
+}
+
+/// the page from the server's answer. `keep`: the form keeps what was typed
+fn fill(a: &AppWindow, v: &Value, keep: bool) {
+    {
+        let p = a.global::<crate::Pf>();
         let pr = &v["profile"];
         if pr.is_null() {
             p.set_state("new".into());
             return;
         }
+        let keep = keep && p.get_state() == "ready";
         let s = |k: &str| pr[k].as_str().unwrap_or("").to_string();
         let (name, handle, color) = (s("name"), s("handle"), if s("color").is_empty() { "#7c5cff".into() } else { s("color") });
         p.set_saved_name(name.clone().into());
         p.set_saved_handle(handle.clone().into());
-        p.set_name(name.clone().into());
-        p.set_handle(handle.clone().into());
-        p.set_bio(s("bio").into());
-        p.set_color(color.clone().into());
-        p.set_col(hex(&color));
-        p.set_own(!PF_COLORS.iter().any(|c| c.eq_ignore_ascii_case(&color)));
+        if !keep {
+            p.set_name(name.clone().into());
+            p.set_handle(handle.clone().into());
+            p.set_bio(s("bio").into());
+            p.set_color(color.clone().into());
+            p.set_col(hex(&color));
+            p.set_own(!PF_COLORS.iter().any(|c| c.eq_ignore_ascii_case(&color)));
+        }
         p.set_letter(name.chars().next().or_else(|| handle.chars().next()).unwrap_or('?').to_uppercase().to_string().into());
         let n = v["followers"].as_u64().unwrap_or(0);
         p.set_followers(format!("{n} follower{}", if n == 1 { "" } else { "s" }).into());
         p.set_pin_max(v["pin_max"].as_i64().unwrap_or(6) as i32);
         // picture
         let av = s("avatar");
-        p.set_has_pic(false);
+        if have(&av).is_none() {
+            p.set_has_pic(false);
+        }
         {
             let w = a.as_weak();
             fetch(av, move |img| {
@@ -179,9 +253,7 @@ fn load(a: &AppWindow) {
         let off: Vec<&Value> = shares.iter().filter(|x| !x["pinned"].as_bool().unwrap_or(false)).collect();
         let on_m = Rc::new(VecModel::from(on.iter().map(|x| clip(x)).collect::<Vec<_>>()));
         let off_m = Rc::new(VecModel::from(off.iter().map(|x| clip(x)).collect::<Vec<_>>()));
-        p.set_on_page(on_m.clone().into());
-        p.set_links(off_m.clone().into());
-        p.set_open_link(-1); // the list changed under it
+        let (on_m_ui, off_m_ui) = (on_m.clone(), off_m.clone());
         for (list, model) in [(on, on_m), (off, off_m)] {
             for (i, x) in list.iter().enumerate() {
                 let model = model.clone();
@@ -206,6 +278,10 @@ fn load(a: &AppWindow) {
                 });
             }
         }
+        // handed over with the pictures we already have in it
+        p.set_on_page(on_m_ui.into());
+        p.set_links(off_m_ui.into());
+        p.set_open_link(-1); // the list changed under it
         // following
         let fl = v["following"].as_array().cloned().unwrap_or_default();
         let fm = Rc::new(VecModel::from(
@@ -223,7 +299,6 @@ fn load(a: &AppWindow) {
                 })
                 .collect::<Vec<_>>(),
         ));
-        p.set_following(fm.clone().into());
         for (i, f) in fl.iter().enumerate() {
             let fm = fm.clone();
             fetch(f["avatar"].as_str().unwrap_or("").to_string(), move |img| {
@@ -234,8 +309,9 @@ fn load(a: &AppWindow) {
                 }
             });
         }
+        p.set_following(fm.into());
         p.set_state("ready".into());
-    });
+    }
 }
 
 /// one profile call on a worker thread; ok = toast (if any) + reload

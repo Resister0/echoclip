@@ -127,10 +127,13 @@ fn copy_av1(a: &AppWindow, path: PathBuf, mb: f64) {
     let src = path.to_string_lossy().to_string();
     crate::lib_net::bg(
         move || {
-            r.shareable(&src)
+            let prog = move |f: f64| {
+                let _ = slint::invoke_from_event_loop(move || prog_set(pb, None, Some(&format!("{:.0}%", f * 100.0)), Some((f * 100.0) as f32)));
+            };
+            r.shareable_with(&src, &prog, &|| false)
                 .and_then(|p| {
                     let big = std::fs::metadata(&p).map_or(0, |m| m.len()) as f64 > mb * 1e6;
-                    if mb > 0.0 && big { r.shrink_clip(&p, mb, &|_| {}) } else { Ok(p) }
+                    if mb > 0.0 && big { r.shrink_clip(&p, mb, &prog) } else { Ok(p) }
                 })
                 .and_then(|p| clipboard_file(Path::new(&p)).map(|_| std::fs::metadata(&p).map(|m| m.len()).unwrap_or(0)))
         },

@@ -185,7 +185,7 @@ export component SavingCard inherits Rectangle {
             }
             Text {
                 text: Tr.t(root.info.line);
-                font-size: small ? 12px : 13px;
+                font-size: small ? T.fs-s : T.fs-s;
                 color: T.muted;
                 horizontal-alignment: center;
             }
@@ -200,14 +200,14 @@ export component SavingCard inherits Rectangle {
         spacing: 3px;
         Text {
             text: Tr.t(root.info.done ? "Clip saved" : "Saving clip…");
-            font-size: 15px;
+            font-size: T.fs-l;
             font-weight: 600 + T.fw;
             color: T.text;
             overflow: elide;
         }
         Text {
             text: Tr.t(root.info.done ? "Opens in a moment" : "Long clips take a few seconds");
-            font-size: 12.5px;
+            font-size: T.fs-s;
             color: T.muted;
             overflow: elide;
         }
@@ -233,7 +233,7 @@ export component CtxRow inherits Rectangle { // exported for the folder menu (fo
     in property <bool> dead;        // shown, does nothing (Echo's "Already AV1" line)
     callback clicked;
     height: 30px;
-    border-radius: 7px;
+    border-radius: T.r-s;
     background: ta.has-hover && !root.dead ? T.panel2 : transparent;
     ta := TouchArea {
         mouse-cursor: root.dead ? MouseCursor.default : MouseCursor.pointer;
@@ -249,7 +249,7 @@ export component CtxRow inherits Rectangle { // exported for the folder menu (fo
         spacing: 10px;
         Text {
             text: root.text;
-            font-size: 13px;
+            font-size: T.fs-s;
             color: root.dead ? T.muted : root.warn ? #ff8a8a : T.text;
             vertical-alignment: center;
             overflow: elide;
@@ -257,7 +257,7 @@ export component CtxRow inherits Rectangle { // exported for the folder menu (fo
         }
         if root.right != "": Text {
             text: root.right;
-            font-size: 13px;
+            font-size: T.fs-s;
             color: T.muted;
             vertical-alignment: center;
         }
@@ -332,7 +332,7 @@ component CardMenu inherits Rectangle {
             width: min(360px, max(220px, vl.preferred-width));
             height: vl.preferred-height;
             background: T.panel;
-            border-radius: 10px;
+            border-radius: T.r-m;
             border-width: 1px;
             border-color: T.line;
             drop-shadow-blur: 40px;
@@ -425,7 +425,7 @@ component CardMenu inherits Rectangle {
                 if !root.moving && root.many: VerticalLayout {
                     Text {
                         text: Tr.t(Lib.menu-n + " clips selected");
-                        font-size: 11.5px;
+                        font-size: T.fs-xs;
                         color: T.dim;
                         height: 26px;
                         vertical-alignment: center;
@@ -625,7 +625,7 @@ component NameLine inherits Rectangle {
         width: min(self.preferred-width, parent.width);
         x: 0;
         text: data.title;
-        font-size: 15px;
+        font-size: T.fs-l;
         font-weight: 600 + T.fw;
         color: root.ink;
         overflow: elide;
@@ -652,7 +652,7 @@ component NameLine inherits Rectangle {
     if root.editing: Rectangle {
         x: -5px;
         width: parent.width + 5px;
-        border-radius: 5px;
+        border-radius: T.r-s;
         border-width: 1px;
         border-color: T.accent;
         background: T.bg;
@@ -661,7 +661,7 @@ component NameLine inherits Rectangle {
             x: 5px;
             width: parent.width - 10px;
             text: data.title;
-            font-size: 14.5px;
+            font-size: T.fs-m;
             font-weight: 600 + T.fw;
             color: T.text;
             vertical-alignment: center;
@@ -711,7 +711,7 @@ component TagChip inherits Rectangle {
         width: parent.width - 16px;
         height: parent.height;
         text: "#" + root.text;
-        font-size: 11px;
+        font-size: T.fs-xs;
         color: T.accent2;
         vertical-alignment: center;
         horizontal-alignment: center;
@@ -729,7 +729,7 @@ component PicTag inherits Rectangle {
     height: 18px;
     // an icon alone (the cloud mark) gets a small square
     width: root.text == "" ? 22px : (root.icon != "" ? 7px + 11px + 4px : 7px) + pt.preferred-width + 7px;
-    border-radius: 5px;
+    border-radius: T.r-s;
     // see-through white glass (NEW tinted with the theme colour) on the picture's soft dark fade
     background: root.tint ? T.accent.with-alpha(0.32) : #ffffff1f;
     border-width: 1px;
@@ -745,7 +745,7 @@ component PicTag inherits Rectangle {
         visible: root.text != "";
         x: root.icon != "" ? 7px + 11px + 4px : 7px;
         text: root.text;
-        font-size: 10px;
+        font-size: T.fs-xs;
         font-weight: 700 + T.fw;
         letter-spacing: 0.5px;
         color: white;
@@ -758,7 +758,7 @@ component ThumbTag inherits Rectangle {
     in property <length> max-w: 160px;
     height: 18px;
     width: min(tt.preferred-width + 14px, root.max-w);
-    border-radius: 5px;
+    border-radius: T.r-s;
     background: #ffffff1f;
     border-width: 1px;
     border-color: #ffffff40;
@@ -767,7 +767,7 @@ component ThumbTag inherits Rectangle {
         width: parent.width - 14px;
         height: parent.height;
         text: "#" + root.text;
-        font-size: 11px;
+        font-size: T.fs-xs;
         font-weight: 600 + T.fw;
         color: white;
         vertical-alignment: center;
@@ -837,6 +837,7 @@ component Thumb inherits Rectangle {
         x: parent.width - self.width - 9px;
         y: parent.height - self.height - 9px;
         text: data.dur;
+        mono: true;
         bg: #000000dd;
     }
     // bottom left: "Edited", then the tags (11 Nov 2026: a tag must not make the whole row of cards taller -
@@ -924,11 +925,11 @@ component Thumb inherits Rectangle {
             y: 6px;
             width: upl.preferred-width + 14px;
             height: 20px;
-            border-radius: 6px;
+            border-radius: T.r-s;
             background: #000000bb;
             upl := Text {
                 text: Tr.t(Lib.up-label);
-                font-size: 11px;
+                font-size: T.fs-xs;
                 font-weight: 600 + T.fw;
                 color: #4cc2ff;
                 vertical-alignment: center;
@@ -944,7 +945,7 @@ component Thumb inherits Rectangle {
         y: root.small ? 9px : 11px;
         width: root.small ? 18px : 22px;
         height: self.width;
-        border-radius: 6px;
+        border-radius: T.r-s;
         drop-shadow-blur: 3px;
         drop-shadow-offset-y: 1px;
         drop-shadow-color: #000000cc;
@@ -977,7 +978,7 @@ component Thumb inherits Rectangle {
             spacing: 5px;
             Text {
                 text: Tr.t(data.job);
-                font-size: 12px;
+                font-size: T.fs-s;
                 font-weight: 600 + T.fw;
                 color: data.job-wait ? T.muted : white;
             }
@@ -1003,7 +1004,9 @@ component CardButtons inherits HorizontalLayout {
     in property <bool> hov;
     in property <string> size-text;
     in property <bool> wide: true; // room for the word on Copy (a narrow grid card, e.g. at 1080p, shows the icon only)
-    spacing: 2px;
+    // a narrow card: smaller buttons without gaps, so the name keeps more room
+    property <length> bs: root.wide ? 34px : 30px;
+    spacing: root.wide ? 2px : 0px;
     alignment: end;
     // 11 Nov 2026: only as wide as the buttons (the name was cut with … far too early on a maximised window).
     // With the default stretch this layout took half of every spare pixel, so on big cards the name got only half.
@@ -1023,7 +1026,7 @@ component CardButtons inherits HorizontalLayout {
     }
     // 30 Nov 2026: Delete, Folder and Cloud slide out to the left of Edit on hover (the share link is in the Cloud menu)
     more := Rectangle {
-        width: root.open ? sml.preferred-width + 4px : 0px;
+        width: root.open ? sml.preferred-width : 0px;
         animate width { duration: Lib.ctrl-inst ? 0ms : 180ms; easing: ease; }
         opacity: root.open ? 1 : 0;
         animate opacity { duration: Lib.ctrl-inst ? 0ms : root.open ? 150ms : 120ms; delay: Lib.ctrl-inst || !root.open ? 0ms : 50ms; }
@@ -1032,9 +1035,10 @@ component CardButtons inherits HorizontalLayout {
         sml := HorizontalLayout {
         x: 0;
         width: self.preferred-width;
-        spacing: 2px;
+        spacing: root.wide ? 2px : 0px;
         IconBtn {
             y: (parent.height - self.height) / 2;
+            size: root.bs;
             icon: Ic.del;
             danger: true;
             tip: Tr.t("Delete");
@@ -1042,12 +1046,14 @@ component CardButtons inherits HorizontalLayout {
         }
         IconBtn {
             y: (parent.height - self.height) / 2;
+            size: root.bs;
             icon: Ic.folder;
             tip: Tr.t("Show in folder");
             clicked => { Lib.act(data.idx, "folder"); }
         }
         cloudbtn := IconBtn {
             y: (parent.height - self.height) / 2;
+            size: root.bs;
             icon: Ic.cloud;
             tip: Tr.t("Cloud: share link, upload, free up space, delete");
             // Rust fills the menu (Cm); shown here as this button's own drop-down instead of the centred layer
@@ -1101,6 +1107,7 @@ component CardButtons inherits HorizontalLayout {
     }
     IconBtn {
         y: (parent.height - self.height) / 2;
+        size: root.bs;
         icon: Ic.edit;
         tip: Tr.t("Trim, cut and add things in the editor");
         clicked => { Lib.act(data.idx, "edit"); }
@@ -1110,13 +1117,14 @@ component CardButtons inherits HorizontalLayout {
         y: (parent.height - self.height) / 2;
         width: cgl.preferred-width;
         height: 34px;
-        border-radius: 10px;
+        border-radius: T.r-m;
         border-width: 1px;
         border-color: cpb.hovered || cdb.hovered ? T.muted : T.line;
         animate border-color { duration: T.fade; enabled: !T.rgb-live; }
         cgl := HorizontalLayout {
             padding: 1px;
             cpb := IconBtn {
+                size: root.bs;
                 height: 32px;
                 icon: Ic.copy;
                 label: root.wide ? Tr.t("Copy") : "";
@@ -1196,6 +1204,7 @@ component CardButtons inherits HorizontalLayout {
     IconBtn {
         y: (parent.height - self.height) / 2;
         // the star's shape fills less of its box than the other icons, so it gets a bigger box to look the same size
+        size: root.bs;
         icon-size: 20px;
         icon: Ic.star;
         on: data.fav;
@@ -1286,7 +1295,7 @@ export component CardView inherits Rectangle {
                         spacing: 6px;
                         Text {
                             text: Tr.t(data.when);
-                            font-size: 12.5px;
+                            font-size: T.fs-s;
                             color: T.muted;
                             overflow: elide;
                         }
@@ -1299,7 +1308,7 @@ export component CardView inherits Rectangle {
                         }
                         Text {
                             text: data.size;
-                            font-size: 12.5px;
+                            font-size: T.fs-s;
                             color: T.muted;
                             horizontal-stretch: data.cloud-only ? 0 : 1;
                             overflow: elide;
@@ -1325,7 +1334,7 @@ export component CardView inherits Rectangle {
                             }
                             Text {
                                 text: Tr.t("Cloud only");
-                                font-size: 12.5px;
+                                font-size: T.fs-s;
                                 color: T.text;
                                 vertical-alignment: center;
                             }
@@ -1334,7 +1343,7 @@ export component CardView inherits Rectangle {
                     // (the tags are on the picture since 11 Nov 2026 - Thumb)
                     if data.note != "": Text {
                         text: Tr.t(data.note);
-                        font-size: 12px;
+                        font-size: T.fs-s;
                         color: T.muted;
                         overflow: elide;
                     }
@@ -1419,7 +1428,7 @@ export component ListCard inherits Rectangle {
                             spacing: 6px;
                             Text {
                                 text: Tr.t(data.when);
-                                font-size: 12.5px;
+                                font-size: T.fs-s;
                                 color: T.muted;
                             }
                             Rectangle {
@@ -1431,7 +1440,7 @@ export component ListCard inherits Rectangle {
                             }
                             Text {
                                 text: data.size;
-                                font-size: 12.5px;
+                                font-size: T.fs-s;
                                 color: T.muted;
                                 horizontal-stretch: data.cloud-only ? 0 : 1;
                             }
@@ -1456,7 +1465,7 @@ export component ListCard inherits Rectangle {
                                 }
                                 Text {
                                     text: Tr.t("Cloud only");
-                                    font-size: 12.5px;
+                                    font-size: T.fs-s;
                                     color: T.text;
                                     vertical-alignment: center;
                                 }
@@ -1498,7 +1507,7 @@ component FChip inherits Rectangle {
     callback clicked;
     height: 28px;
     width: hl.preferred-width;
-    border-radius: 8px;
+    border-radius: T.r-m;
     border-width: 1px;
     border-color: o.on ? T.accent.with-alpha(0.7) : ta.has-hover ? T.line : transparent;
     background: o.on ? T.accent.with-alpha(0.2) : T.panel2;
@@ -1520,13 +1529,13 @@ component FChip inherits Rectangle {
         }
         Text {
             text: Tr.t(o.label);
-            font-size: 12.5px;
+            font-size: T.fs-s;
             color: o.on || ta.has-hover ? T.text : T.muted;
             vertical-alignment: center;
         }
         Text {
             text: o.count;
-            font-size: 11px;
+            font-size: T.fs-xs;
             color: T.dim;
             vertical-alignment: center;
         }
@@ -1547,7 +1556,7 @@ export component FilterPanel inherits Rectangle {
     width: 520px;
     height: min(vl.preferred-height, 560px, root.max-h);
     background: T.panel;
-    border-radius: 14px;
+    border-radius: T.r-l;
     border-width: 1px;
     border-color: T.line;
     drop-shadow-blur: 50px;
@@ -1570,14 +1579,14 @@ export component FilterPanel inherits Rectangle {
             HorizontalLayout {
                 Text {
                     text: Tr.t("Filter clips");
-                    font-size: 14px;
+                    font-size: T.fs-m;
                     font-weight: 600 + T.fw;
                     color: T.text;
                     horizontal-stretch: 1;
                 }
                 Text {
                     text: Tr.t("Clear all");
-                    font-size: 12.5px;
+                    font-size: T.fs-s;
                     color: cta.has-hover ? T.text : T.muted;
                     cta := TouchArea {
                         mouse-cursor: pointer;
@@ -1591,7 +1600,7 @@ export component FilterPanel inherits Rectangle {
                 Rectangle {
                     y: 10px;
                     height: 34px;
-                    border-radius: 9px;
+                    border-radius: T.r-m;
                     background: T.panel2;
                     border-width: 1px;
                     border-color: fqi.has-focus ? T.accent : T.line;
@@ -1603,7 +1612,7 @@ export component FilterPanel inherits Rectangle {
                         x: 12px;
                         height: parent.height;
                         text: Tr.t("Search games and tags…");
-                        font-size: 13px;
+                        font-size: T.fs-s;
                         color: T.dim;
                         vertical-alignment: center;
                     }
@@ -1614,7 +1623,7 @@ export component FilterPanel inherits Rectangle {
                         text <=> root.query;
                         vertical-alignment: center;
                         single-line: true;
-                        font-size: 13px;
+                        font-size: T.fs-s;
                         color: T.text;
                         selection-background-color: T.accent.with-alpha(0.45);
                         edited => { root.search(self.text); }
@@ -1634,7 +1643,7 @@ export component FilterPanel inherits Rectangle {
                 padding-top: l.head != "" ? 12px : 6px;
                 if l.head != "": Text {
                     text: Tr.t(l.head);
-                    font-size: 11px;
+                    font-size: T.fs-xs;
                     font-weight: 600 + T.fw;
                     letter-spacing: 0.9px;
                     color: T.dim;
@@ -1675,13 +1684,13 @@ export component FPill inherits Rectangle {
         spacing: 6px;
         Text {
             text: root.head + ":";
-            font-size: 12.5px;
+            font-size: T.fs-s;
             color: T.muted;
             vertical-alignment: center;
         }
         Text {
             text: Tr.t(o.label);
-            font-size: 12.5px;
+            font-size: T.fs-s;
             color: T.text;
             vertical-alignment: center;
             overflow: elide;

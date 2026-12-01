@@ -300,15 +300,23 @@ fn fill<'a>(parts: &[String], s: &'a str) -> Option<Vec<&'a str>> {
     let body = &s[first.len()..s.len() - last.len()];
     let mut caps = Vec::new();
     let mut pos = 0;
-    for mid in &parts[1..parts.len() - 1] {
-        let i = body[pos..].find(mid.as_str())? + pos;
+    for (n, mid) in parts[1..parts.len() - 1].iter().enumerate() {
+        // two parts side by side ("clip{}{}"): the last one gets the text, a plural ending first takes its "s"
+        let i = if mid.is_empty() {
+            let rest = &body[pos..];
+            let s = suffix_slot(parts, n) && rest.starts_with('s') && !rest[1..].starts_with(char::is_alphabetic);
+            pos + s as usize
+        } else {
+            body[pos..].find(mid.as_str())? + pos
+        };
         caps.push(&body[pos..i]);
         pos = i + mid.len();
     }
     caps.push(&body[pos..]);
     // an empty filled-in part means it didn't really match ("{} clips" against " clips") - except a word ending:
-    // "Delete 1 clip?" is "Delete {} clip{}?" with an empty plural "s"
-    if caps.iter().enumerate().any(|(i, c)| c.is_empty() && !suffix_slot(parts, i)) {
+    // "Delete 1 clip?" is "Delete {} clip{}?" with an empty plural "s" - and parts side by side, some of them are often empty
+    let beside = |i: usize| (i > 0 && parts[i].is_empty()) || (i + 2 < parts.len() && parts[i + 1].is_empty());
+    if caps.iter().enumerate().any(|(i, c)| c.is_empty() && !suffix_slot(parts, i) && !beside(i)) {
         return None;
     }
     // a pattern with almost no words ("{} of {}", "{} MB") only takes numbers - else it would change any text with
@@ -375,5 +383,17 @@ mod tests {
         assert_eq!(tr("3 of 10"), "3 von 10");
         assert_eq!(tr("Best of Valorant"), "Best of Valorant");
         assert_eq!(tr("60 fps"), "60 BpS");
+        // parts side by side (30 Nov 2026: none of these texts ever found its translation)
+        load(&[("Added {} clip{}{}{}", "{} Clip{}{}{} hinzugefügt"), ("Moved {} clip{} to {}{}", "{} Clip{} nach {}{} verschoben"),
+                ("{}{} used · {} file{}.", "{1}{2} belegt · {3} Datei(en)."), ("Uploading {}{}", "Lade {}{} hoch"),
+                ("They will be moved to the {}.{}{}", "In den {} verschoben.{}{}"), ("Importing {} file{}{}…", "Importiere {1}{3}…")]);
+        assert_eq!(tr("Added 1 clip"), "1 Clip hinzugefügt");
+        assert_eq!(tr("Added 3 clips to Valorant"), "3 Clips to Valorant hinzugefügt");
+        assert_eq!(tr("Moved 3 clips to Valorant"), "3 Clips nach Valorant verschoben");
+        assert_eq!(tr("1.2 GB used · 4 files."), "1.2 GB belegt · 4 Datei(en).");
+        assert_eq!(tr("Uploading 40%"), "Lade 40% hoch");
+        assert_eq!(tr("They will be moved to the Trash."), "In den Trash verschoben.");
+        assert_eq!(tr("Importing 2 files…"), "Importiere 2…");
+        assert_eq!(tr("Importing 1 file - 5 s left…"), "Importiere 1 - 5 s left…");
     }
 }
