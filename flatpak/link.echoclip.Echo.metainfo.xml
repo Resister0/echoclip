@@ -98,6 +98,11 @@
 
   <!-- ci/build.yml adds a <release> for every publish to the public repo's copy of this file (newest first) -->
   <releases>
+    <release version="2.0.32" date="2026-12-01">
+      <description>
+        <p>Fixed: the list on the left in Home and Library couldn't be clicked in 2.0.31.</p>
+      </description>
+    </release>
     <release version="2.0.31" date="2026-12-01">
       <description>
         <p>Echo updates itself while it's in the tray, more voice apps on the voice chat track, a clearer choice of what Echo records, a lost-frames count, the same fonts on Windows and Linux, and many fixes.</p>
@@ -241,11 +246,6 @@
     <release version="1.0.63" date="2026-11-07">
       <description>
         <p>Bug fixes and improvements.</p>
-      </description>
-    </release>
-    <release version="1.0.62" date="2026-11-07">
-      <description>
-        <p>Discord status (Playing Echo / Clipping your game), cleaner captions, Space works in the editor on Linux, Google Drive and pCloud sign-in fixes.</p>
       </description>
     </release>
   </releases>

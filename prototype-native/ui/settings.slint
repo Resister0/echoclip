@@ -1658,12 +1658,13 @@ export component SettingsNav inherits Rectangle {
     public function focus-search() {
         sq.focus();
     }
-    // a click on an empty spot of the list leaves the search box (its outline goes) - Esc was the only way out
-    TouchArea {
-        clicked => { root.leave(); }
-    }
     // Settings is on show
     in property <bool> shown;
+    // a click on an empty spot of the list leaves the search box (its outline goes) - Esc was the only way out.
+    // Only in Settings: this list lies over the clips list, which couldn't be clicked with this there all the time.
+    if root.shown: TouchArea {
+        clicked => { root.leave(); }
+    }
     // only the list slides and fades as a group. Discord under it fades by its colours instead: in a group that
     // fades, its line and text are drawn onto a picture first and back off it at the end, and that switch flickers.
     property <float> fade: root.shown ? 1 : 0;
