@@ -3,6 +3,9 @@
 Everything that changed in Echo, newest first. Each section is one published version (or a group of small
 internal builds). Release builds since the open-source switch come from this repository's GitHub Actions.
 
+## 2.0.33 - 1 Dec
+- The Bookmark key also works for Record: the moments you mark show as yellow markers on the recording
+
 ## 2.0.32 - 1 Dec
 - Fixed: the list on the left in Home and Library couldn't be clicked in 2.0.31
 

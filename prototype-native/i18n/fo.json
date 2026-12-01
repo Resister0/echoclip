@@ -2243,7 +2243,9 @@
   "Starts again when the game window is open": "Byrjar aftur, tá ið spælvindeygað er opið",
   "The game is minimised": "Spælið er minkað",
   "While a game is open": "Meðan eitt spæl er opið",
-  "the game is minimised": "spælið er minkað"
+  "the game is minimised": "spælið er minkað",
+  "Marks a moment - it shows as a yellow marker on the next clip or recording you save": "Merkir eina løtu - hon sæst sum eitt gult merki á næsta klippinum ella næstu upptøkuni, tú goymir",
+  "{} in the recording · shows when you save it": "{} í upptøkuni · sæst, tá tú goymir hana"
  },
- "version": 12
+ "version": 13
 }

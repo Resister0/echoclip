@@ -2243,7 +2243,9 @@
   "Starts again when the game window is open": "Startar igen när spelfönstret är öppet",
   "The game is minimised": "Spelet är minimerat",
   "While a game is open": "Medan ett spel är öppet",
-  "the game is minimised": "spelet är minimerat"
+  "the game is minimised": "spelet är minimerat",
+  "Marks a moment - it shows as a yellow marker on the next clip or recording you save": "Markerar en stund – den visas som en gul markör på nästa klipp eller inspelning du sparar",
+  "{} in the recording · shows when you save it": "{} i inspelningen · visas när du sparar den"
  },
- "version": 13
+ "version": 14
 }

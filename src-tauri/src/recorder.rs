@@ -146,6 +146,34 @@ struct Session {
     fps: u64,
     stop: Arc<AtomicBool>,
     worker: Option<std::thread::JoinHandle<()>>,
+    /// bookmark key presses (unix seconds)
+    marks: Vec<f64>,
+    /// when each copied piece was finished (unix seconds), in the order of the copies
+    ends: Arc<Mutex<Vec<f64>>>,
+}
+
+/// Where bookmark presses (unix seconds) land in a recording, in seconds from its start. `ends` = when each of its pieces
+/// was finished. A hole between two pieces (the recorder was paused or restarted) isn't in the video, so it doesn't count.
+fn mark_times(ends: &[f64], presses: &[f64]) -> Vec<f64> {
+    let seg = SEG as f64;
+    let mut at = 0.0;
+    let mut spans: Vec<(f64, f64, f64)> = Vec::new(); // from, to (unix), to (in the video)
+    for (i, &end) in ends.iter().enumerate() {
+        let gap = if i == 0 { seg } else { end - ends[i - 1] };
+        let len = if gap <= 0.0 { 0.0 } else if gap > seg * 2.0 { seg } else { gap };
+        at += len;
+        spans.push((end - len, end, at));
+    }
+    let mut out: Vec<f64> = presses.iter().filter_map(|&t| {
+        let &(from, to, at) = spans.iter().find(|s| t <= s.1)?;
+        if spans.first().is_some_and(|f| t < f.0) {
+            return None;
+        }
+        // pressed in a hole: the first picture after it
+        Some(((at - (to - t.max(from))) * 100.0).round() / 100.0)
+    }).collect();
+    out.sort_by(|a, b| a.total_cmp(b));
+    out
 }
 
 #[derive(Serialize)]
@@ -4927,6 +4955,8 @@ impl Recorder {
         fs::create_dir_all(&dir).map_err(err)?;
         let stop = Arc::new(AtomicBool::new(false));
         let (st, d, buf) = (stop.clone(), dir.clone(), self.buf_dir.clone());
+        let ends = Arc::new(Mutex::new(Vec::new()));
+        let ends2 = ends.clone();
         let worker = std::thread::spawn(move || {
             let mut last = since;
             let mut n = 0u32;
@@ -4951,6 +4981,8 @@ impl Recorder {
                 for (t, p) in segs.into_iter().filter(|(t, _)| *t > from) {
                     if fs::copy(&p, d.join(format!("{n:06}.ts"))).is_ok() {
                         n += 1;
+                        let end = t.duration_since(SystemTime::UNIX_EPOCH).map(|x| x.as_secs_f64()).unwrap_or(0.0);
+                        ends2.lock().unwrap_or_else(|e| e.into_inner()).push(end);
                     }
                     last = t;
                 }
@@ -4961,9 +4993,18 @@ impl Recorder {
             }
         });
         let fps = if REC_MODE.load(Ordering::Relaxed) { self.settings().for_recording().fps } else { self.settings().fps } as u64;
-        *g = Some(Session { dir, started: Instant::now(), lost0: self.lost_total(), fps, stop, worker: Some(worker) });
+        *g = Some(Session { dir, started: Instant::now(), lost0: self.lost_total(), fps, stop, worker: Some(worker), marks: Vec::new(), ends });
         log_line("session: manual recording started");
         Ok(())
+    }
+
+    /// Bookmark key while a long recording runs: remembers the moment for it. Returns how many it has now, None = no
+    /// recording.
+    pub fn session_mark(&self, now: f64) -> Option<usize> {
+        let mut g = self.session.lock().unwrap();
+        let s = g.as_mut()?;
+        s.marks.push(now);
+        Some(s.marks.len())
     }
 
     /// Stop the long recording and join it into one clip. Returns the clip path.
@@ -5001,6 +5042,9 @@ impl Recorder {
         if let Some(i) = counts.iter().position(|&c| c == most).filter(|&i| i > 0 && most > 0) {
             log_line(&format!("session: first {i} piece(s) had fewer sound tracks ({counts:?}) - left out"));
             parts.drain(..i);
+            let mut e = s.ends.lock().unwrap_or_else(|e| e.into_inner());
+            let i = i.min(e.len());
+            e.drain(..i);
         } else {
             log_line(&format!("session: {} pieces, sound tracks in the first ones: {counts:?}", parts.len()));
         }
@@ -5023,6 +5067,11 @@ impl Recorder {
         let out = out.to_string_lossy().to_string();
         log_line(&format!("session: {} min -> {out}", s.started.elapsed().as_secs() / 60));
         let _ = self.thumb(&out);
+        let marks = mark_times(&s.ends.lock().unwrap_or_else(|e| e.into_inner()), &s.marks);
+        if !marks.is_empty() {
+            log_line(&format!("session: {} of {} bookmarks", marks.len(), s.marks.len()));
+            self.write_marks(&out, &marks);
+        }
         Ok(out)
     }
 
@@ -10633,5 +10682,22 @@ mod discord_call_tests {
         assert_eq!(app_group("Root.exe"), None);
         assert_eq!(app_group("steam.exe"), None, "Steam itself starts the games: only its web helper is on the track");
         assert!(game_name_raw("cs2", "Counter-Strike 2", true).is_some());
+    }
+}
+
+#[cfg(test)]
+mod mark_tests {
+    use super::mark_times;
+    #[test]
+    fn marks_follow_the_video() {
+        // pieces of 2 s from 100 to 106, a hole, then 206 to 210
+        let ends = [102.0, 104.0, 106.0, 208.0, 210.0];
+        assert_eq!(mark_times(&ends, &[101.0, 105.5]), vec![1.0, 5.5]);
+        assert_eq!(mark_times(&ends, &[150.0, 207.0, 209.0]), vec![6.0, 7.0, 9.0]);
+        // before the first and after the last piece: not in the video
+        assert!(mark_times(&ends, &[50.0, 211.0]).is_empty());
+        assert!(mark_times(&[], &[1.0]).is_empty());
+        // pieces that come a little late or early don't add up to a drift
+        assert_eq!(mark_times(&[102.0, 104.3, 106.0], &[106.0]), vec![6.0]);
     }
 }

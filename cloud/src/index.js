@@ -2832,8 +2832,14 @@ async function syncReleases(env) {
     const v = raw.ok ? (await raw.text()).trim() : "";
     if (!/^\d+\.\d+\.\d+$/.test(v)) continue;
     const notes = String((c.commit && c.commit.message) || "").split("\n")[0].trim().slice(0, 600);
+    // only the version file was set back, nothing was released
+    if (notes.includes("[skip ci]")) continue;
     const at = Math.floor(Date.parse((c.commit && c.commit.committer && c.commit.committer.date) || "") / 1000) || now();
-    await env.DB.prepare("INSERT OR REPLACE INTO releases (version, notes, at, sha) VALUES (?, ?, ?, ?)").bind(v, notes, at, c.sha).run();
+    // A version can have two commits (a cancelled build, then the real one): only a newer one changes the row, and a
+    // pause stays. With a plain replace the two took turns at every sync, and each turn cleared the pause.
+    await env.DB.prepare(`INSERT INTO releases (version, notes, at, sha) VALUES (?, ?, ?, ?)
+      ON CONFLICT(version) DO UPDATE SET notes = excluded.notes, at = excluded.at, sha = excluded.sha
+      WHERE excluded.at > releases.at OR releases.sha IS NULL`).bind(v, notes, at, c.sha).run();
   }
 }
 async function changes(env, since) {

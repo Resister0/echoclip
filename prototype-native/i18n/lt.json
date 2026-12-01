@@ -2243,7 +2243,9 @@
   "Starts again when the game window is open": "Vėl prasideda, kai žaidimo langas atidarytas",
   "The game is minimised": "Žaidimas sumažintas",
   "While a game is open": "Kol žaidimas atidarytas",
-  "the game is minimised": "žaidimas sumažintas"
+  "the game is minimised": "žaidimas sumažintas",
+  "Marks a moment - it shows as a yellow marker on the next clip or recording you save": "Pažymi akimirką - ji rodoma kaip geltona žymė kitame tavo išsaugotame klipe ar įraše",
+  "{} in the recording · shows when you save it": "{} įraše · rodoma, kai jį išsaugai"
  },
- "version": 13
+ "version": 14
 }

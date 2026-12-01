@@ -2243,7 +2243,9 @@
   "Starts again when the game window is open": "Starter igjen når spillvinduet er åpent",
   "The game is minimised": "Spillet er minimert",
   "While a game is open": "Mens et spill er åpent",
-  "the game is minimised": "spillet er minimert"
+  "the game is minimised": "spillet er minimert",
+  "Marks a moment - it shows as a yellow marker on the next clip or recording you save": "Markerer et øyeblikk - det vises som en gul markør på neste klipp eller opptak du lagrer",
+  "{} in the recording · shows when you save it": "{} i opptaket · vises når du lagrer det"
  },
- "version": 13
+ "version": 14
 }

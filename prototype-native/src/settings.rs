@@ -1005,7 +1005,7 @@ impl Store {
                     rows.push(r);
                 }
                 rows.push(self.hk("shot", "Screenshot", "Saves a full-resolution PNG to your clips folder › Screenshots", &self.s("screenshot_key")));
-                rows.push(self.hk("mark", "Bookmark", "Marks a moment in the buffer - it shows as a yellow marker on the next clip you save", &self.s("bookmark_key")));
+                rows.push(self.hk("mark", "Bookmark", "Marks a moment - it shows as a yellow marker on the next clip or recording you save", &self.s("bookmark_key")));
                 rows.push(self.hk("long", "Record", "Start / stop recording by hand (like the Record button) - saved as a clip when you stop", &self.s("session_key")));
                 let mut mic = vec![];
                 mic.push(self.hk("mute", "Mute mic", "Turns your mic off / on in recordings (a popup shows which)", &self.s("mic_mute_key")));

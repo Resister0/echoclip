@@ -119,7 +119,7 @@
 "5113c2e53a": "<b>Skjermbilde</b><small>Lagrer en PNG i full oppløsning i klippmappen › Screenshots</small>",
 "51197def52": "En klippeapp oppå gpu-screen-recorder: én tast lagrer de siste minuttene, så får du et bibliotek sortert etter spill, et redigeringsverktøy (trim, tekst, undertekster), Kopier for Discord som krymper klipp så de passer, og delingslenker. Spill, Discord og mikrofon på egne spor. AppImage eller Flatpak.",
 "51613e1a79": "Hold musen over et klipp for å se knappene, akkurat som i Echo: Kopier velger en størrelse som passer i Discord, skyknappen lager en delingslenke. Innstillinger kan også åpnes. <a class=\"ec-link-ink\" href=\"/screenshots/library.webp?v=4\">Åpne hele skjermbildet</a>.",
-"52dc044835": "<b>Bokmerke</b><small>Markerer et øyeblikk i bufferen; det vises som en gul markering på det neste klippet du lagrer</small>",
+"0c6bb3df8e": "<b>Bokmerke</b><small>Markerer et øyeblikk - det vises som en gul markør på neste klipp eller opptak du lagrer</small>",
 "5301648dcf": "Rediger",
 "530f9ce7ea": "Hva Windows og Linux trenger, og hvor du får hjelp når noe ikke virker.",
 "534f9c72fa": "Bruk den ene, eller begge samtidig. Klippene blir alltid værende på PC-en din også.",

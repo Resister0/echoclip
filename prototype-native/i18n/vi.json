@@ -2243,7 +2243,9 @@
   "Starts again when the game window is open": "Chạy lại khi cửa sổ game mở",
   "The game is minimised": "Game đang thu nhỏ",
   "While a game is open": "Khi có game đang mở",
-  "the game is minimised": "game đang thu nhỏ"
+  "the game is minimised": "game đang thu nhỏ",
+  "Marks a moment - it shows as a yellow marker on the next clip or recording you save": "Đánh dấu một khoảnh khắc - nó hiện thành dấu vàng trên clip hoặc bản ghi tiếp theo bạn lưu",
+  "{} in the recording · shows when you save it": "{} trong bản ghi · hiện khi bạn lưu nó"
  },
- "version": 10
+ "version": 11
 }

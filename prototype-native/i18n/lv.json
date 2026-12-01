@@ -2243,7 +2243,9 @@
   "Starts again when the game window is open": "Sākas atkal, kad spēles logs ir atvērts",
   "The game is minimised": "Spēle ir minimizēta",
   "While a game is open": "Kamēr spēle ir atvērta",
-  "the game is minimised": "spēle ir minimizēta"
+  "the game is minimised": "spēle ir minimizēta",
+  "Marks a moment - it shows as a yellow marker on the next clip or recording you save": "Atzīmē mirkli - tas parādās kā dzeltena atzīme uz nākamā klipa vai ieraksta, ko saglabā",
+  "{} in the recording · shows when you save it": "{} ierakstā · parādās, kad to saglabā"
  },
- "version": 12
+ "version": 13
 }

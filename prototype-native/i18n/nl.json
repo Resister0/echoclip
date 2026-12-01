@@ -2243,7 +2243,9 @@
   "Starts again when the game window is open": "Start weer als het gamevenster open is",
   "The game is minimised": "De game is geminimaliseerd",
   "While a game is open": "Terwijl een game open is",
-  "the game is minimised": "de game is geminimaliseerd"
+  "the game is minimised": "de game is geminimaliseerd",
+  "Marks a moment - it shows as a yellow marker on the next clip or recording you save": "Markeert een moment - het verschijnt als gele markering op de volgende clip of opname die je opslaat",
+  "{} in the recording · shows when you save it": "{} in de opname · verschijnt als je hem opslaat"
  },
- "version": 12
+ "version": 13
 }

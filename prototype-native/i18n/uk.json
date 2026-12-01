@@ -2243,7 +2243,9 @@
   "Starts again when the game window is open": "Знову запуститься, коли вікно гри буде відкрите",
   "The game is minimised": "Гру згорнуто",
   "While a game is open": "Поки гра відкрита",
-  "the game is minimised": "гру згорнуто"
+  "the game is minimised": "гру згорнуто",
+  "Marks a moment - it shows as a yellow marker on the next clip or recording you save": "Позначає момент - він відображається жовтою позначкою на наступному збереженому кліпі або записі",
+  "{} in the recording · shows when you save it": "{} у записі · показується, коли збережеш його"
  },
- "version": 13
+ "version": 14
 }
