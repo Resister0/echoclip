@@ -3,6 +3,9 @@
 Everything that changed in Echo, newest first. Each section is one published version (or a group of small
 internal builds). Release builds since the open-source switch come from this repository's GitHub Actions.
 
+## 2.0.32 - 1 Dec
+- Fixed: the list on the left in Home and Library couldn't be clicked in 2.0.31
+
 ## 2.0.31 - 1 Dec
 - Echo can update itself: a few hours after a new version is out, while it sits in the tray and no game, voice call or recording is running. It comes back in the tray. Switch: Settings > App Settings > "Update by itself"
 - Voice chat: the Discord track is now Voice chat - TeamSpeak, Mumble, Steam voice chat, Teams, WhatsApp and more land on it too, and the editor shows which app each track came from (clips saved from now on)
