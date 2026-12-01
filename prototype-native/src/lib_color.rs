@@ -6,7 +6,7 @@
 use crate::settings::Store;
 use crate::{AppWindow, Cp, T};
 use slint::{Color, ComponentHandle};
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 use std::time::{Duration, Instant};
 
@@ -83,6 +83,41 @@ fn apply_live(a: &AppWindow, st: &Store, over: &[(String, String)]) {
 }
 
 thread_local! {
+    /// RGB mode: how far the hues have turned (degrees)
+    static TURN: Cell<f32> = const { Cell::new(0.0) };
+    /// the colour being picked with the mouse (key, hex): RGB mode stands still meanwhile, so it doesn't fight the mouse
+    static DRAG: RefCell<Option<(String, String)>> = const { RefCell::new(None) };
+}
+
+/// the cycling colours as they are right now
+fn turned(st: &Store) -> Vec<(String, String)> {
+    let keys = if st.s("theme") == "custom" { rgb_keys(st) } else { Vec::new() };
+    let turn = TURN.with(|t| t.get());
+    keys.into_iter()
+        .map(|k| {
+            let (r, g, b) = parse(&st.s(&k));
+            let (h, s, v) = rgb_to_hsv(r, g, b);
+            let s = if s < 0.25 { 0.85 } else { s };
+            let (r, g, b) = hsv_to_rgb((h + turn) % 360.0, s, v.max(0.35));
+            let hx = to_hex(r, g, b);
+            (k, hx)
+        })
+        .collect()
+}
+
+/// the theme was just put in from the file: the cycling colours go on from where they were (they flashed back to the
+/// saved ones for a moment)
+pub fn keep_turning(a: &AppWindow, st: &Store) {
+    if a.global::<T>().get_rgb_live() {
+        let mut over = turned(st);
+        if let Some(d) = DRAG.with(|d| d.borrow().clone()) {
+            over.retain(|x| x.0 != d.0);
+            over.push(d);
+        }
+        if !over.is_empty() {
+            apply_live(a, st, &over);
+        }
+    }
 }
 
 const PF_KEY: &str = "pf_color";
@@ -141,9 +176,13 @@ pub fn wire(app: &AppWindow, store: Rc<RefCell<Store>>, r: Rc<dyn Fn()>) {
                 return;
             }
             if fin {
+                DRAG.with(|d| *d.borrow_mut() = None);
                 let _ = store.borrow_mut().set(&key, &hex);
                 r();
             } else {
+                // the cycling colours start again from the one picked, all together
+                TURN.with(|t| t.set(0.0));
+                DRAG.with(|d| *d.borrow_mut() = Some((key.clone(), hex.clone())));
                 apply_live(&a, &store.borrow(), &[(key, hex)]);
             }
         });
@@ -194,8 +233,7 @@ pub fn wire(app: &AppWindow, store: Rc<RefCell<Store>>, r: Rc<dyn Fn()>) {
     // steppy), T.rgb-live switches the colour fades off (1 step = 1 repaint), and nothing
     // turns while another window is in front (= while you play), minimized or hidden. The hue continues where it
     // stopped (it only moves while running), so coming back doesn't jump.
-    let hue = std::cell::Cell::new(0.0f32);
-    let last = std::cell::Cell::new(Instant::now());
+    let last = Cell::new(Instant::now());
     let t = slint::Timer::default();
     let w = app.as_weak();
     t.start(slint::TimerMode::Repeated, Duration::from_millis(33), move || {
@@ -217,18 +255,14 @@ pub fn wire(app: &AppWindow, store: Rc<RefCell<Store>>, r: Rc<dyn Fn()>) {
         if !live {
             return;
         }
-        hue.set((hue.get() + dt * 60.0) % 360.0); // one turn every 6 s
-        let turn = hue.get();
-        let over: Vec<(String, String)> = keys
-            .iter()
-            .map(|k| {
-                let (r, g, b) = parse(&st.s(k));
-                let (h, s, v) = rgb_to_hsv(r, g, b);
-                let s = if s < 0.25 { 0.85 } else { s };
-                let (r, g, b) = hsv_to_rgb((h + turn) % 360.0, s, v.max(0.35));
-                (k.clone(), to_hex(r, g, b))
-            })
-            .collect();
+        if DRAG.with(|d| d.borrow().is_some()) {
+            if a.global::<Cp>().get_open() {
+                return;
+            }
+            DRAG.with(|d| *d.borrow_mut() = None); // closed while the mouse was still down
+        }
+        TURN.with(|t| t.set((t.get() + dt * 60.0) % 360.0)); // one turn every 6 s
+        let over = turned(&st);
         apply_live(&a, &st, &over);
         // the open picker follows its colour
         let cp = a.global::<Cp>();

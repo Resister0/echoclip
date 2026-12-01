@@ -192,6 +192,11 @@ thread_local! {
     pub static LINKING: RefCell<HashSet<String>> = RefCell::new(HashSet::new());
 }
 
+/// no link, download, delete or free-up is running
+pub fn idle() -> bool {
+    LINKING.with(|s| s.borrow().is_empty()) && LOCAL_JOBS.with(|j| j.borrow().is_empty()) && BUSY.with(|b| b.borrow().is_empty())
+}
+
 /// Echo's cloudBusy: one cloud delete / free-up per clip at a time. false = already running (toast said so).
 fn busy_start(a: &AppWindow, rel: &str) -> bool {
     if !BUSY.with(|b| b.borrow_mut().insert(rel.to_lowercase())) {
@@ -340,9 +345,10 @@ pub fn menu(a: &AppWindow, idx: usize, only_link: bool) {
                 items.push(free);
                 warn = Some(item("Delete from the cloud", "delete", "warn"));
             } else {
-                items.push(item("Upload to the cloud", "upload", ""));
+                items.push(item("Save in the cloud", "upload", ""));
             }
-            if ((c.cloud.is_some() || l.in_cloud(idx) || shared) && has_ec()) || own_shared_rels().contains(&rel_of(&c).to_lowercase()) {
+            // only a clip that has a link - a backed up clip without one has nothing to stop
+            if (shared && has_ec()) || own_shared_rels().contains(&rel_of(&c).to_lowercase()) {
                 items.push(item("Stop sharing", "unshare", ""));
             }
             items.extend(warn);
@@ -1077,12 +1083,15 @@ pub fn views_of(rel: &str) -> u64 {
 
 fn refresh_views() {
     let Some(r) = rec() else { return };
-    if cfg().ec_token.is_empty() {
-        return;
+    if cfg().ec_token.is_empty() || !crate::UI.with(|u| u.borrow().as_ref().and_then(|w| w.upgrade())).is_some_and(|a| crate::on_screen(&a)) {
+        return; // signed out, or the window is hidden (nobody sees the numbers)
     }
     crate::lib_net::bg(move || r.share_views().unwrap_or_default(), |m| {
-        VIEWS.with(|v| *v.borrow_mut() = m.into_iter().map(|(k, n)| (k.replace('\\', "/").to_lowercase(), n)).collect());
-        if let Some(l) = lib() {
+        let m = m.into_iter().map(|(k, n)| (k.replace('\\', "/").to_lowercase(), n)).collect();
+        let changed = VIEWS.with(|v| *v.borrow() != m);
+        VIEWS.with(|v| *v.borrow_mut() = m);
+        // every card is drawn again, so only when a number changed
+        if let (true, Some(l)) = (changed, lib()) {
             l.changed_all();
         }
     });
@@ -1594,6 +1603,7 @@ pub fn wait_upgrade(a: &AppWindow) {
 pub fn load_info(a: &AppWindow) {
     let Some(r) = rec() else { return };
     let w = a.as_weak();
+    INFO_ASKED.with(|t| t.set(Some(Instant::now())));
     crate::lib_net::bg(move || serde_json::to_value(r.cloud_info()).unwrap_or_default(), move |v| {
         let Some(_a) = w.upgrade() else { return };
         INFO.with(|i| *i.borrow_mut() = Some(v.clone()));
@@ -1603,6 +1613,14 @@ pub fn load_info(a: &AppWindow) {
             f();
         }
     });
+}
+
+/// a Settings page that shows the space was opened: ask again only when the numbers are older than 30 s (every click
+/// asked every cloud)
+pub fn info_soon(a: &AppWindow) {
+    if INFO_ASKED.with(|t| t.get()).is_none_or(|t| t.elapsed() > Duration::from_secs(30)) {
+        load_info(a);
+    }
 }
 
 thread_local! {
@@ -1620,8 +1638,8 @@ pub fn usage_for_sidebar(a: &AppWindow) -> Option<(u64, u64)> {
     }
     let old = INFO_AT.with(|t| t.get()).is_none_or(|t| t.elapsed() > Duration::from_secs(600));
     let asked = INFO_ASKED.with(|t| t.get()).is_some_and(|t| t.elapsed() < Duration::from_secs(600));
-    if old && !asked {
-        INFO_ASKED.with(|t| t.set(Some(Instant::now())));
+    // not while Echo is hidden: nobody sees the numbers, and asking starts a program per cloud
+    if old && !asked && crate::on_screen(a) {
         load_info(a);
     }
     INFO.with(|i| {

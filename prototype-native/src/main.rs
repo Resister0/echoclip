@@ -66,6 +66,7 @@ thread_local! {
 }
 mod copy;
 mod dl_smooth; // 10 Nov: cloud download bars move evenly (rclone hands bytes over in 1 MiB lumps)
+mod autoupd;
 mod bgwork; //, blocking work moved off the UI thread
 // Echo's real recorder (echo-core), in-game popup, tray
 mod rec_core;
@@ -570,6 +571,11 @@ fn gs_next(lib: &library::LibModel) -> (Vec<bool>, Option<usize>) {
 }
 
 /// fill Home from the library (cheap; the big still is made once per latest clip in the background)
+/// the window is there to look at: not in the tray, not minimized
+pub fn on_screen(a: &AppWindow) -> bool {
+    a.window().is_visible() && !a.window().is_minimized()
+}
+
 fn home_fill(a: &AppWindow, lib: &Rc<library::LibModel>) {
     let h = a.global::<HomeState>();
     h.set_loading(lib.len() == 0 && lib.loading());
@@ -1443,8 +1449,8 @@ fn main() {
         st.monitors = settings::monitors();
         apply_theme(&app, &st);
     }
-    // text weight boost (theme.slint T.fw): Windows default 50 (Slint's text renders thinner than WebView2's)
-    let fw = std::env::var("ECHO_FONT_BOOST").ok().and_then(|v| v.parse::<i32>().ok()).unwrap_or(if cfg!(windows) { 50 } else { 0 });
+    // text weight boost (theme.slint T.fw). 0: Echo carries its own fonts, so every PC has the same weights
+    let fw = std::env::var("ECHO_FONT_BOOST").ok().and_then(|v| v.parse::<i32>().ok()).unwrap_or(0);
     app.global::<T>().set_fw(fw.clamp(-200, 300));
     app.global::<S>().set_nav(settings::nav());
     let sbox_model = Rc::new(VecModel::<SBox>::default());
@@ -1482,6 +1488,7 @@ fn main() {
             // the header pills follow the hotkeys
             a.set_hotkeys(ModelRc::new(VecModel::from(hotkey_pills(Some(&serde_json::Value::Object(st.v.clone()))))));
             apply_theme(&a, &st);
+            lib_color::keep_turning(&a, &st);
         })
     };
     hdr_home::wire(&app, srefresh.clone()); // 10 Nov: KDE keys re-read, "On this day" buttons
@@ -1497,7 +1504,7 @@ fn main() {
             if id == "cloud" || id == "profile" {
                 UI.with(|u| {
                     if let Some(a) = u.borrow().as_ref().and_then(|w| w.upgrade()) {
-                        cloud::load_info(&a); // space per cloud
+                        cloud::info_soon(&a); // space per cloud
                     }
                 });
             }
@@ -1522,7 +1529,7 @@ fn main() {
         app.global::<S>().on_set(move |k, v| {
             // the background effect lives in native_ui.json, not settings.json
             // ("Send anonymous performance numbers" too - perf.rs)
-            if lib_fx::set(&k, &v) || perf::set(&k, &v) || uiscale::set(&k, &v) {
+            if lib_fx::set(&k, &v) || perf::set(&k, &v) || autoupd::set(&k, &v) || uiscale::set(&k, &v) {
                 r();
                 return;
             }
@@ -2241,7 +2248,7 @@ fn main() {
             // closed it again 400 ms after it opened
             let want = shown && (local || (open && clip == idx && ps.get_inline_active()));
             // 30 Nov 2026: starting mpv takes 65-370 ms on this thread, so right after Home opens it froze the page;
-            // the player now waits until Home has been open 1.5 s, or the mouse is on the clip (the still shows meanwhile)
+            // the player now waits until Home has been open 0.4 s, or the mouse is on the clip (the still and IdleBar show meanwhile)
             let since = HOME_SINCE.with(|s| {
                 if !shown {
                     s.set(None);
@@ -2250,7 +2257,8 @@ fn main() {
                 }
                 s.get()
             });
-            let settled = a.global::<HomeState>().get_hero_hover() || since.is_some_and(|t| t.elapsed() >= Duration::from_millis(1500));
+            // mpv running already (Home again, after a clip): nothing to wait for
+            let settled = p.borrow().mpv.is_some() || a.global::<HomeState>().get_hero_hover() || since.is_some_and(|t| t.elapsed() >= Duration::from_millis(400));
             if !open {
                 if shown && local && settled {
                     hl(&a, false);
@@ -3290,7 +3298,7 @@ fn main() {
                                     po.set_picture(px.map(|b| (b.as_bytes(), b.width(), b.height())));
                                     let sf = a.window().scale_factor();
                                     let r = |v: f32| (v * sf).round() as i32;
-                                    po.place(r(a.get_video_x()), r(a.get_video_y()), r(a.get_video_w()), r(a.get_video_h()), r(11.0));
+                                    po.place(r(a.get_video_x()), r(a.get_video_y()), r(a.get_video_w()), r(a.get_video_h()), r(13.0));
                                     po.show(true);
                                 }
                                 // fullscreen (video window behind Slint's) / no poster window: hidden until the first picture
@@ -3367,7 +3375,7 @@ fn main() {
                                 });
                                 match target {
                                     Some((mw, mh)) => vw.place(0, 0, mw as i32, mh as i32, 0, vec![]),
-                                    None => vw.place(px(a.get_video_x()), px(a.get_video_y()), px(a.get_video_w()), px(a.get_video_h()), if full { 0 } else { px(11.0) }, holes),
+                                    None => vw.place(px(a.get_video_x()), px(a.get_video_y()), px(a.get_video_w()), px(a.get_video_h()), if full { 0 } else { px(13.0) }, holes),
                                 }
                                 let poster_up = pl.poster.as_ref().is_some_and(|po| po.is_shown());
                                 if let Some(po) = pl.poster.as_ref().filter(|_| poster_up) {
@@ -3375,7 +3383,7 @@ fn main() {
                                         // mpv's window shows THIS clip now: take the poster away
                                         po.show(false);
                                     } else {
-                                        po.place(px(a.get_video_x()), px(a.get_video_y()), px(a.get_video_w()), px(a.get_video_h()), px(11.0));
+                                        po.place(px(a.get_video_x()), px(a.get_video_y()), px(a.get_video_w()), px(a.get_video_h()), px(13.0));
                                     }
                                 }
                                 // with the poster on top, mpv's window can stay shown (no see-through gap); flip model:
@@ -3383,6 +3391,12 @@ fn main() {
                                 // a dialog is open (Leave editor? / Edit the project? / Delete?): the video window would cover
                                 // it (Slint can't draw over it) - park it meanwhile; parked, it keeps its picture
                                 let dlg = a.global::<Dlg>().get_open();
+                                // the layers over the whole window: setup, language list, tour, Tidy up, Storage (its own small player
+                                // shows the video itself), a screenshot, the box while files are dragged in
+                                let su = a.global::<Su>();
+                                let dlg = dlg || su.get_open() || su.get_pick_open() || a.global::<Tour>().get_step() >= 0 || a.global::<Tidy>().get_open();
+                                let dlg = dlg || (a.global::<Ecm>().get_open() && a.global::<Ecm>().get_pv_row() < 0);
+                                let dlg = dlg || a.global::<Shots>().get_view_open() || a.global::<DropG>().get_on();
                                 // also parked while the cloud overlay ("Loading from the cloud…") shows
                                 let dlg = dlg || a.global::<Play>().get_cl_on();
                                 // 11 Nov 2026: Edit from Home / Library loads the clip in the hidden player - no video over the page
@@ -3701,7 +3715,21 @@ fn main() {
             }
             // minimized for 20 s (and no clip open): let go of thumbnails + seek sheets, trim memory (like Echo's
             // low-memory mode in the tray). Everything comes back when the window is shown again.
-            if hidden && !p.open {
+            // the editor keeps the player open: hidden for a minute it gives its memory back too (the edit, the clip and
+            // the picture strip stay as they are)
+            let editing = p.open && a.global::<Ed>().get_open();
+            if hidden && editing {
+                let since = *hidden_since.get_or_insert_with(Instant::now);
+                if since.elapsed() > Duration::from_secs(60) && !lib.is_suspended() {
+                    lib.suspend();
+                    let t = memtrim::trim();
+                    log(&mut p, format!("memory: hidden 60 s with the editor open - thumbnails let go, memory trimmed{t}"));
+                } else if lib.is_suspended() {
+                    if let Some(m) = memtrim::hidden_tick() {
+                        log(&mut p, m);
+                    }
+                }
+            } else if hidden && !p.open {
                 let since = *hidden_since.get_or_insert_with(Instant::now);
                 if since.elapsed() > Duration::from_secs(20) && !lib.is_suspended() {
                     lib.suspend();

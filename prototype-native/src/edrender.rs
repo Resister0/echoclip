@@ -1298,6 +1298,52 @@ pub fn track_levels(ff: &Path, clip: &Path, tracks: u32) -> Vec<f64> {
     }).collect()
 }
 
+/// Loudness (power) of one audio track, one number per half second.
+fn half_seconds(ff: &Path, clip: &Path, track: u32) -> Vec<f64> {
+    let o = hidden_cmd(ff).args(["-hide_banner", "-nostats", "-loglevel", "error", "-i"]).arg(clip)
+        .args(["-map", &format!("0:a:{track}"), "-vn", "-sn", "-af",
+            "aresample=48000,asetnsamples=24000,astats=metadata=1:reset=1:measure_perchannel=none:measure_overall=RMS_level,ametadata=mode=print:key=lavfi.astats.Overall.RMS_level:file=-",
+            "-f", "null", "-"])
+        .stdin(Stdio::null()).stderr(Stdio::null()).output();
+    let Ok(o) = o else { return vec![] };
+    String::from_utf8_lossy(&o.stdout).lines().filter_map(|l| l.split_once("RMS_level="))
+        .map(|(_, v)| v.trim().parse::<f64>().ok().filter(|x| x.is_finite()).map_or(0.0, |x| 10f64.powf(x / 10.0))).collect()
+}
+
+/// Does the desktop track (1) hold sound that is on none of the app tracks (3-6), e.g. a notification or an app Echo
+/// doesn't know? At least a second in all where it is clearly louder than those together.
+pub fn other_sound(ff: &Path, clip: &Path, levels: &[f64]) -> bool {
+    if levels.len() < 7 || levels[1] <= -70.0 {
+        return false;
+    }
+    let apps: Vec<Vec<f64>> = (3..7).filter(|&t| levels[t as usize] > -70.0).map(|t| half_seconds(ff, clip, t)).collect();
+    louder_parts(&half_seconds(ff, clip, 1), &apps) >= 2
+}
+
+/// How many half seconds of `all` are above -50 dB and 6 dB louder than the apps together. The neighbours count too:
+/// the tracks can start a few hundredths of a second apart.
+fn louder_parts(all: &[f64], apps: &[Vec<f64>]) -> usize {
+    let near = |i: usize| apps.iter().map(|t| (i.saturating_sub(1)..=i + 1).filter_map(|k| t.get(k).copied()).fold(0.0, f64::max)).sum::<f64>();
+    all.iter().enumerate().filter(|(i, p)| **p > 1e-5 && **p > 4.0 * near(*i)).count()
+}
+
+/// The apps a clip's tracks were recorded from ("Voice chat: Discord" -> "Discord"), "" where the clip doesn't say.
+pub fn track_apps(ff: &Path, clip: &Path) -> Vec<String> {
+    hidden_cmd(&ffprobe(ff))
+        .args(["-v", "error", "-select_streams", "a", "-show_entries", "stream=index:stream_tags=handler_name", "-of", "csv=p=0"])
+        .arg(clip)
+        .stdin(Stdio::null())
+        .output()
+        .map(|o| String::from_utf8_lossy(&o.stdout).lines().map(parse_track_app).collect())
+        .unwrap_or_default()
+}
+
+/// One line of ffprobe's "index,handler_name".
+pub fn parse_track_app(line: &str) -> String {
+    let name = line.split_once(',').map_or("", |x| x.1).trim().trim_matches('"');
+    ["Voice chat: ", "Browser: ", "Music: "].iter().find_map(|p| name.strip_prefix(p)).unwrap_or("").to_string()
+}
+
 /// (width, height, has audio, audio track count) of a clip
 pub fn probe(ff: &Path, clip: &Path) -> (u32, u32, bool, u32) {
     let o = hidden_cmd(&ffprobe(ff))
@@ -1939,6 +1985,14 @@ pub fn describe(e: &Editor) -> String {
 mod sound_only_tests {
     use crate::editor::{Editor, Sel};
     use std::path::{Path, PathBuf};
+
+    #[test]
+    fn sound_of_other_apps() {
+        let game = vec![vec![0.01, 0.01, 0.0, 0.0, 0.0, 0.01]];
+        assert_eq!(super::louder_parts(&[0.011, 0.01, 0.01, 0.0, 0.0, 0.01], &game), 0, "only the game, a little later");
+        assert_eq!(super::louder_parts(&[0.01, 0.01, 0.0, 0.02, 0.02, 0.06], &game), 2, "something else while the game is quiet or much louder than it");
+        assert_eq!(super::louder_parts(&[1e-6; 6], &[]), 0, "noise");
+    }
 
     /// 18 Nov 2026: U, then Delete = the picture goes, the sound rows stay; Export > Sound only writes an MP3 / WAV
     #[test]

@@ -64,7 +64,7 @@ export component DialogLayer inherits Rectangle {
         width: 400px;
         height: col.preferred-height;
         background: T.panel;
-        border-radius: 14px;
+        border-radius: T.r-l;
         border-width: 1px;
         border-color: T.line;
         drop-shadow-blur: 60px;
@@ -76,8 +76,8 @@ export component DialogLayer inherits Rectangle {
             spacing: 0;
             Text {
                 text: Tr.t(Dlg.title);
-                font-family: "Segoe UI Variable Display";
-                font-size: 17px;
+                font-family: "Cantarell";
+                font-size: T.fs-xl;
                 font-weight: 700 + T.fw;
                 color: T.text;
                 wrap: word-wrap;
@@ -85,7 +85,7 @@ export component DialogLayer inherits Rectangle {
             Rectangle { height: 8px; }
             Text {
                 text: Tr.t(Dlg.msg);
-                font-size: 14px;
+                font-size: T.fs-m;
                 color: T.muted;
                 wrap: word-wrap;
             }
@@ -98,7 +98,7 @@ export component DialogLayer inherits Rectangle {
                     height: !Dlg.input ? 0px : Dlg.form ? 104px : 36px;
                     clip: true;
                     background: T.panel2;
-                    border-radius: 9px;
+                    border-radius: T.r-m;
                     border-width: 1px;
                     border-color: ti.has-focus ? T.accent : T.line;
                     if ti.text == "": Text {
@@ -108,7 +108,7 @@ export component DialogLayer inherits Rectangle {
                         width: parent.width - 20px;
                         vertical-alignment: TextVerticalAlignment.center;
                         text: Tr.t(Dlg.placeholder);
-                        font-size: Dlg.form ? 13px : 14px;
+                        font-size: Dlg.form ? T.fs-s : T.fs-m;
                         color: T.dim;
                         wrap: word-wrap;
                     }
@@ -120,7 +120,7 @@ export component DialogLayer inherits Rectangle {
                         vertical-alignment: Dlg.form ? TextVerticalAlignment.top : TextVerticalAlignment.center;
                         single-line: !Dlg.form;
                         wrap: Dlg.form ? TextWrap.word-wrap : TextWrap.no-wrap;
-                        font-size: Dlg.form ? 13px : 14px;
+                        font-size: Dlg.form ? T.fs-s : T.fs-m;
                         color: T.text;
                         input-type: Dlg.secret ? InputType.password : InputType.text;
                         text <=> Dlg.text;
@@ -146,7 +146,7 @@ export component DialogLayer inherits Rectangle {
                         height: 36px;
                         clip: true;
                         background: T.panel2;
-                        border-radius: 9px;
+                        border-radius: T.r-m;
                         border-width: 1px;
                         border-color: ti2.has-focus ? T.accent : T.line;
                         if ti2.text == "": Text {
@@ -154,7 +154,7 @@ export component DialogLayer inherits Rectangle {
                             height: parent.height;
                             vertical-alignment: center;
                             text: Tr.t(Dlg.placeholder2);
-                            font-size: 13px;
+                            font-size: T.fs-s;
                             color: T.dim;
                         }
                         ti2 := TextInput {
@@ -163,7 +163,7 @@ export component DialogLayer inherits Rectangle {
                             height: parent.height;
                             vertical-alignment: center;
                             single-line: true;
-                            font-size: 13px;
+                            font-size: T.fs-s;
                             color: T.text;
                             input-type: InputType.text;
                             text <=> Dlg.text2;
@@ -201,13 +201,13 @@ export component DialogLayer inherits Rectangle {
                         Text {
                             visible: Dlg.checked;
                             text: "✓";
-                            font-size: 11px;
+                            font-size: T.fs-xs;
                             color: T.on-accent;
                         }
                     }
                     Text {
                         text: Tr.t(Dlg.check-text);
-                        font-size: 12.5px;
+                        font-size: T.fs-s;
                         color: T.muted;
                         wrap: word-wrap;
                         horizontal-stretch: 1;

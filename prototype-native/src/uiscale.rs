@@ -37,6 +37,8 @@ thread_local! {
     static MAY_RESIZE: Cell<bool> = const { Cell::new(false) };
     /// the main window's first winit event came
     static SEEN: Cell<bool> = const { Cell::new(false) };
+    /// looks left for the window's screen while the desktop hasn't said which one it is
+    static LOOKS: Cell<u32> = const { Cell::new(20) };
 }
 
 /// SLINT_SCALE_FACTOR set by Echo itself (Windows, before the first show) - not by hand
@@ -185,6 +187,12 @@ pub fn main_event(win: &slint::Window, ev: &winit::event::WindowEvent) -> Option
             queue_main(false);
             None
         }
+        // the mouse or the focus came to the window: it may be on another screen than at the last look (Wayland sends
+        // no Moved)
+        winit::event::WindowEvent::CursorEntered { .. } | winit::event::WindowEvent::Focused(true) if other_screen(win) => {
+            queue_main(true);
+            None
+        }
         _ => {
             // first event, or Slint holds winit's own value again (Wayland makes the window anew on every show)
             if !SEEN.with(|s| s.replace(true)) || LAST.with(|l| l.get()).is_none_or(|(_, _, sf)| (sf - win.scale_factor()).abs() > 0.0005) {
@@ -234,6 +242,12 @@ fn screen_of(win: &slint::Window) -> Option<Screen> {
     })
 }
 
+/// the window is on another screen than the size was worked out for
+fn other_screen(win: &slint::Window) -> bool {
+    let Some(s) = screen_of(win) else { return false };
+    s.mon.is_some_and(|m| SCREEN.with(|x| x.get()).map(|(w, h, _)| (w, h)) != Some(m))
+}
+
 fn fit_main(a: &crate::AppWindow) {
     let win = a.window();
     let may_resize = MAY_RESIZE.with(|m| m.replace(false));
@@ -241,7 +255,19 @@ fn fit_main(a: &crate::AppWindow) {
     if let Some((w, h)) = s.mon {
         SCREEN.with(|x| x.set(Some((w, h, s.os))));
     }
-    let k = factor(&pick(), s.mon, s.os);
+    // Wayland says which screen the window is on only some time after it opened, and sends no event Echo gets for it:
+    // until then the last screen known, and another look soon (Auto stayed at 100 % on a 1440p screen)
+    let mon = s.mon.or(SCREEN.with(|x| x.get()).map(|(w, h, _)| (w, h)));
+    match s.mon {
+        Some(_) => LOOKS.with(|l| l.set(20)),
+        None => {
+            let left = LOOKS.with(|l| l.replace(l.get().saturating_sub(1)));
+            if left > 0 {
+                slint::Timer::single_shot(std::time::Duration::from_millis(100), || queue_main(true));
+            }
+        }
+    }
+    let k = factor(&pick(), mon, s.os);
     let have = win.scale_factor();
     let first = LAST.with(|l| l.get()).is_none();
     // Echo's size wanted before this: the window keeps its size in Echo's pixels when it changes (another screen)
@@ -312,6 +338,7 @@ fn dragging() -> Option<(i32, i32)> {
 }
 
 /// the main window's Echo size right now (for code that reads winit's scale instead of Slint's)
+#[cfg_attr(not(windows), allow(dead_code))]
 pub fn extra() -> f64 {
     LAST.with(|l| l.get()).map_or(1.0, |(os, _, sf)| sf as f64 / os)
 }

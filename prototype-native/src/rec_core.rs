@@ -21,6 +21,13 @@ static SYNC_SOON: AtomicBool = AtomicBool::new(false);
 /// last start error ("" = none) - the header says so instead of "Starting…"
 static START_ERR: Mutex<String> = Mutex::new(String::new());
 fn start_rec(r: &Recorder) {
+    // paused (waiting for a game, privacy mode, ...): a changed setting or the restart button must not record anyway.
+    // The watch loop clears the pause first and then starts it.
+    let paused = r.pause_reason();
+    if !paused.is_empty() {
+        recorder::log_line(&format!("recorder stays off ({paused})"));
+        return;
+    }
     let e = r.start().err().unwrap_or_default();
     if !e.is_empty() {
         recorder::log_line(&e);
@@ -341,7 +348,9 @@ pub fn wire(app: &AppWindow) {
                     r.stop();
                     start_rec(r);
                     let e = START_ERR.lock().unwrap_or_else(|x| x.into_inner()).clone();
-                    push(Ev::Toast(if e.is_empty() { "Recorder restarted".into() } else { e }));
+                    if r.pause_reason().is_empty() {
+                        push(Ev::Toast(if e.is_empty() { "Recorder restarted".into() } else { e }));
+                    }
                 }
             }
             _ => {}
@@ -518,7 +527,8 @@ pub fn run(app: &AppWindow) {
     let w = app.as_weak();
     app.window().on_close_requested(move || match w.upgrade() { Some(a) => close_requested(&a), None => slint::CloseRequestResponse::HideWindow });
     let autostarted = std::env::args().any(|a| a == "--autostart");
-    let tray_start = autostarted && crate::tray::exists() && rec().is_some_and(|r| { let c = r.settings(); c.start_minimized || c.close_to_tray });
+    // the restart after an update that installed itself comes back where Echo was: in the tray
+    let tray_start = crate::tray::exists() && (crate::autoupd::quiet_start() || autostarted && rec().is_some_and(|r| { let c = r.settings(); c.start_minimized || c.close_to_tray }));
     // test hook ECHO_OFFSCREEN=<w>x<h> (popup.rs): that size, never maximized (it would land on a real screen)
     let off = std::env::var("ECHO_OFFSCREEN").ok().and_then(|v| v.split_once('x').and_then(|(w, h)| Some((w.parse().ok()?, h.parse().ok()?))));
     if let Some((w, h)) = off {
@@ -609,7 +619,7 @@ fn draw_status(a: &AppWindow) {
     // 29 Nov 2026: paused on purpose is not a problem - the card and the top bar said "Restart recorder" while
     // Echo was only waiting for a game
     let pause_tip = match paused.as_str() {
-        "nogame" if cfg.record_discord_calls => "Starts by itself when a game opens or you join a Discord call",
+        "nogame" if cfg.record_discord_calls => "Starts by itself when a game opens or you join a voice call",
         "nogame" => "Starts by itself when a game opens",
         "idle" => "Starts again when you're back",
         "privacy" => "Press the privacy key again to record",
@@ -639,9 +649,9 @@ fn draw_status(a: &AppWindow) {
         "privacy" => "Privacy mode".to_string(),
         "idle" => "You're idle".to_string(),
         "game" => "This game isn't recorded".to_string(),
-        "nogame" if cfg.record_discord_calls => "Starts with a game or a Discord call".to_string(),
-        "nogame" => "Starts when a game opens".to_string(),
-        _ if on => format!("Last {} · {}", fmt_len(cfg.buffer_seconds()), if mode == "gpu" { "GPU" } else { "CPU" }),
+        // the hover box says what starts it
+        "nogame" => String::new(),
+        _ if on => format!("Last {} · {}", fmt_len(cfg.buffer_seconds()), match mode.as_str() { "gpu" => "GPU", recorder::SOFTWARE_MODE => "CPU 720p", _ => "CPU" }),
         _ if starting => String::new(),
         _ => "Settings → App → Restart recorder".to_string(),
     }.into());
@@ -741,10 +751,18 @@ fn draw_status(a: &AppWindow) {
     match r.session_secs() {
         Some(s) => {
             a.set_rec_long_on(true);
+            match r.session_lost() {
+                Some((lost, all)) => {
+                    a.set_rec_lost(lost as i32);
+                    a.set_rec_lost_tip(format!("{lost} of {all} frames lost ({:.1} %)", lost as f64 * 100.0 / all.max(1) as f64).into());
+                }
+                None => a.set_rec_lost(-1),
+            }
             a.set_rec_long(format!("Stop · {}:{:02}", s / 60, s % 60).into());
         }
         None => {
             a.set_rec_long_on(false);
+            a.set_rec_lost(-1);
             a.set_rec_long("Record".into());
         }
     }
@@ -976,6 +994,7 @@ pub fn do_session() -> Result<Option<String>, String> {
             Ok(Some(p)) => {
                 let _ = rec.thumb(p);
                 strip_soon(p);
+                recorder::play_sound(Sound::Mark, &cfg, false);
                 toast("Recording saved", &std::path::Path::new(p).file_stem().map(|s| s.to_string_lossy().to_string()).unwrap_or_default(), true);
             }
             Err(e) => toast("Recording failed", e, false),
@@ -1087,12 +1106,19 @@ pub fn apply_settings_now() -> bool {
 }
 
 // ---------- self-healing watch loop (Echo's main.rs, Windows + Linux in one) ----------
-/// "Also record during Discord calls": is Discord in a voice call now? Logs when that changes.
+/// "Games + voice calls": is a voice chat app in a call now? Logs when that changes.
+/// A call that just let go of the microphone (muted, switched headset) is still a call for a minute: every pause of the
+/// recorder empties the replay buffer.
 fn in_call(last: &mut bool) -> bool {
-    let now = recorder::discord_call();
+    static SEEN: Mutex<Option<Instant>> = Mutex::new(None);
+    let mut seen = SEEN.lock().unwrap_or_else(|e| e.into_inner());
+    if recorder::discord_call() {
+        *seen = Some(Instant::now());
+    }
+    let now = seen.is_some_and(|t| t.elapsed() < recorder::CALL_TAIL);
     if now != *last {
         *last = now;
-        recorder::log_line(if now { "discord call started - recording (no game needed)" } else { "discord call ended" });
+        recorder::log_line(if now { "voice call started - recording (no game needed)" } else { "voice call ended" });
     }
     now
 }
@@ -1103,7 +1129,7 @@ fn watch_loop() {
     #[cfg(windows)]
     let (mut game_hwnd, mut vr_hwnd, mut want_seen, mut admin_warned): (isize, isize, (isize, u32), std::collections::HashSet<String>) = (0, 0, (0, 0), Default::default());
     let mut down = 0u32;
-    let mut call = false; // Discord call seen on the last check (logs the change once)
+    let mut call = false; // voice call seen on the last check (logs the change once)
     let mut last_fix = Instant::now() - Duration::from_secs(120);
     let mut mtime = settings_mtime();
     // Linux: games seen before without an icon get one (background, once)

@@ -332,6 +332,11 @@ pub fn merge(key: &str, kind: Kind, add: usize, text: impl Fn(usize) -> String, 
     (id, total)
 }
 
+/// a box of a running job is showing
+pub fn working() -> bool {
+    NOTES.with(|n| n.borrow().model.iter().any(|r| r.prog))
+}
+
 /// Echo's progBox(): its own box per job. Returns the id for prog_set / prog_btn / prog_done / prog_finish.
 pub fn prog_box(title: &str) -> i32 {
     retire_errors(None); // a new job: earlier errors are put away (they never show up again next to its box)

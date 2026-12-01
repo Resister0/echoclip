@@ -4,7 +4,9 @@ Format: {"version": 1, "texts": {English: translation}}. A text with {} parts ke
 order), or numbers them {1} {2} ... to change the order (1 = the first {} in the English).
 A PLURAL ENDING = a {} right after a letter in the English ("Delete {} clip{}?": "s" for many, "" for one). With
 numbered parts it may be left out (write the plural yourself, or a form that fits both). Without numbers it stays, and
-Echo drops a plain "s" there unless the translation also puts it right after a Latin letter (src/i18n.rs)."""
+Echo drops a plain "s" there unless the translation also puts it right after a Latin letter (src/i18n.rs).
+_old.json = texts this Echo no longer has but released versions still show. They stay in the packs, because those
+versions download the same packs; leave one out once its version is too old to matter."""
 import json, os, re, sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -15,10 +17,11 @@ def main(code):
     bad = 0
     if not isinstance(pack.get("version"), int):
         print('the file needs "version": <number>'); bad += 1
+    old = set(json.load(open(os.path.join(HERE, "_old.json"), encoding="utf-8")))
     tr = pack.get("texts", {})
     for k in [k for k in en if k not in tr]:
         print(f"MISSING: {k[:90]!r}"); bad += 1
-    for k in [k for k in tr if k not in en]:
+    for k in [k for k in tr if k not in en and k not in old]:
         print(f"EXTRA (not in _en.json): {k[:90]!r}"); bad += 1
     for k in en:
         v = tr.get(k)

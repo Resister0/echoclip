@@ -184,6 +184,7 @@ const ECT = (s) => (window.ECHO_T && window.ECHO_T[s]) || s;
     free: "In Echo, this shrinks the clip to fit Discord's free upload limit, then copies it.",
     basic: "In Echo, this shrinks the clip to fit Nitro Basic, then copies it.",
     nitro: "In Echo, this copies the clip sized for Nitro.",
+    custom: "In Echo, this shrinks the clip to the size you type, then copies it.",
     link: "In Echo, this uploads the clip and copies a link that plays right inside Discord.",
     upload: "In Echo, this uploads the clip to Echo Cloud, so you can free up space on this PC.",
     edit: "In Echo, this opens the editor: trim, captions, zoom, stickers and more.",
@@ -210,13 +211,17 @@ const ECT = (s) => (window.ECHO_T && window.ECHO_T[s]) || s;
   };
   const out = (t) => { if (!t || t._gone) return; t._gone = true; t.classList.remove("on"); setTimeout(() => t.remove(), 220); };
   const menu = document.createElement("div"); menu.className = "mmenu"; menu.hidden = true;
+  const tile = (k, name, size, note, good, def) => `<button class="${def ? "def" : ""}" data-k="${k}"><span>${name}</span>${def ? `<em>${ECT("default")}</em>` : ""}<b>${size}</b><small class="${good ? "good" : ""}">${note}</small></button>`;
   // the app's two menus: the Cloud button's (cloud.rs) and Copy ▾ (the sizes for Discord)
   const MENU = {
-    cloud: '<button class="main" data-k="link">' + ICON.link + ECT("Create share link") + '</button>' +
-      '<div class="chips"><button data-k="link">' + ECT("Never") + '</button><button data-k="link">' + ECT("1 day") + '</button><button data-k="link" class="on">' + ECT("7 days") + '</button><button data-k="link">' + ECT("30 days") + '</button></div><hr>' +
-      '<button data-k="upload">' + ICON.cloud + ECT("Upload to the cloud") + '</button>',
-    copy: '<p>' + ECT("Copy the video") + '</p><button data-k="full">' + ECT("Full size") + '</button><button data-k="free">Discord Free<small>' + ECT("shrinks to fit") + '</small></button>' +
-      '<button data-k="basic">Nitro Basic<small>' + ECT("shrinks to fit") + '</small></button><button data-k="nitro">Nitro</button>',
+    cloud: (c) => '<div class="mhead"><img alt="" src="' + c.img + '"><span><b>' + c.name + '</b><small>' + ICON.cloud + ECT("Not backed up yet") + '</small></span></div>' +
+      '<button class="mlink" data-k="link">' + ICON.link + ECT("Create share link") + '</button>' +
+      '<div class="mexp"><span>' + ECT("Expires") + '</span><i class="on">' + ECT("Never") + '</i><i>' + ECT("1 day") + '</i><i>' + ECT("7 days") + '</i><i>' + ECT("30 days") + '</i></div><hr>' +
+      '<button data-k="upload">' + svg('<path d="M12 20V9 M7 14l5-5 5 5 M5 4h14"/>') + ECT("Save in the cloud") + '</button>',
+    copy: (c) => '<div class="mtitle"><b>' + ECT("Copy to clipboard") + '</b><small>' + c.size + '</small></div><div class="mtiles">' +
+      tile("full", ECT("Full size"), c.size, ECT("original"), true, true) + tile("free", "Discord Free", "20 MB", c.mb <= 20 ? ECT("fits") : ECT("smaller"), c.mb <= 20) +
+      tile("basic", "Nitro Basic", "50 MB", c.mb <= 50 ? ECT("fits") : ECT("smaller"), c.mb <= 50) + tile("nitro", "Nitro", "1 GB", ECT("fits"), true) +
+      '</div><div class="mown"><span>' + ECT("Custom size") + '</span><em>100 <small>MB</small></em><button data-k="custom">' + ECT("Copy") + '</button></div>',
   };
   app.appendChild(menu);
   let owner = null, from = null;
@@ -232,15 +237,31 @@ const ECT = (s) => (window.ECHO_T && window.ECHO_T[s]) || s;
     }
     act.insertBefore(more, edit);
   });
+  // the colour bar under the open page (echo.css .atabs::after): as wide as the word; it slides only on a switch
+  const tabs = app.querySelector(".atabs");
+  const placeBar = (slide) => {
+    const on = tabs && tabs.querySelector('.atab[data-v="' + app.dataset.view + '"]');
+    if (!on || !tabs.offsetWidth) return;   // the sidebar is hidden on narrow screens
+    const word = document.createRange(); word.selectNodeContents(on);
+    const w = word.getBoundingClientRect(), a = tabs.getBoundingClientRect(), z = a.width / tabs.offsetWidth || 1;   // zoomed page: see the menus below
+    tabs.classList.toggle("slide", !!slide);
+    tabs.style.setProperty("--bx", (w.left - a.left) / z + "px"); tabs.style.setProperty("--bw", w.width / z + "px");
+  };
+  placeBar();
+  if (tabs && window.ResizeObserver) new ResizeObserver(() => placeBar()).observe(tabs);
+  if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => placeBar());
   app.addEventListener("click", (e) => {
     const t = e.target;
     const tab = t.closest(".atab[data-v]");
-    if (tab) { closeMenu(); app.dataset.view = tab.dataset.v; return; }
+    if (tab) { closeMenu(); app.dataset.view = tab.dataset.v; placeBar(true); return; }
     const ch = t.closest(".mch, .mx[data-k='cloud']");
     if (ch) {
       const c = ch.closest(".mclip"); if (from === ch) return closeMenu();
       closeMenu(); owner = c; from = ch; c.classList.add("menu");
-      menu.innerHTML = MENU[ch.classList.contains("mch") ? "copy" : "cloud"];
+      const size = (c.querySelector(".mmeta small").textContent.split("·").pop() || "").trim();
+      const copy = ch.classList.contains("mch");
+      menu.innerHTML = MENU[copy ? "copy" : "cloud"]({ img: c.querySelector("img").getAttribute("src"), name: c.querySelector("strong").textContent, size, mb: parseFloat(size.replace(",", ".")) || 0 });
+      menu.classList.toggle("mmenu--copy", copy);
       const r = ch.getBoundingClientRect(), a = app.getBoundingClientRect();
       menu.hidden = false;
       // the page may be zoomed (big screens: echo-head.js): screen positions are scaled, style.left/top are not
@@ -250,6 +271,7 @@ const ECT = (s) => (window.ECHO_T && window.ECHO_T[s]) || s;
       menu.style.left = Math.max(8, left) + "px"; menu.style.top = top + "px";
       return;
     }
+    const exp = t.closest(".mexp i"); if (exp) { exp.parentNode.querySelectorAll("i").forEach((x) => x.classList.toggle("on", x === exp)); return; }
     const star = t.closest(".mstar"); if (star) { star.classList.toggle("on"); return; }
     const k = t.closest("[data-k]");
     if (k && SAY[k.dataset.k]) { closeMenu(); return toast(k.dataset.k); }

@@ -17,7 +17,7 @@ export component OtdBar inherits VerticalLayout {
     padding-bottom: 4px;
     Rectangle {
         height: 44px;
-        border-radius: 12px;
+        border-radius: T.r-l;
         background: @linear-gradient(90deg, T.accent.with-alpha(0.13) 0%, T.accent.with-alpha(0) 70%);
         border-width: 1px;
         border-color: T.accent.with-alpha(0.25);
@@ -27,7 +27,7 @@ export component OtdBar inherits VerticalLayout {
             spacing: 10px;
             Text {
                 text: Tr.t("ON THIS DAY");
-                font-size: 11px;
+                font-size: T.fs-xs;
                 font-weight: 700 + T.fw;
                 letter-spacing: 0.66px;
                 color: T.accent2;
@@ -35,7 +35,7 @@ export component OtdBar inherits VerticalLayout {
             }
             Text {
                 text: Tr.t(Otd.text);
-                font-size: 13px;
+                font-size: T.fs-s;
                 color: T.muted;
                 vertical-alignment: center;
                 overflow: elide;
@@ -63,7 +63,7 @@ export component OtdBar inherits VerticalLayout {
             close-policy: close-on-click-outside;
             Rectangle {
                 background: T.panel;
-                border-radius: 12px;
+                border-radius: T.r-l;
                 border-width: 1px;
                 border-color: T.line;
                 drop-shadow-blur: 40px;

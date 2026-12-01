@@ -6,7 +6,7 @@
 // through the same paths as before (Edit opens the editor directly; the picture is the sharp still).
 import { T, Ic, Icon, TipArea, CopyMenuBody } from "theme.slint";
 import { Card, CardView } from "library.slint";
-import { PlayBadge } from "playbadge.slint";
+import { PlayBadge, PlayGlyph } from "playbadge.slint";
 import { Play } from "player.slint"; // 11 Nov 2026: the clip plays inside the picture (Play.inline)
 import { Tr } from "i18n.slint"; // app languages (src/i18n.rs)
 
@@ -79,7 +79,7 @@ component KeyCap inherits Rectangle {
     in property <bool> on-accent;
     height: 20px;
     width: max(20px, kt.preferred-width + 12px);
-    border-radius: 5px;
+    border-radius: T.r-s;
     background: on-accent ? #ffffff2a : T.panel2;
     border-width: 1px;
     border-color: on-accent ? #ffffff47 : T.hover;
@@ -87,8 +87,8 @@ component KeyCap inherits Rectangle {
         y: parent.height - 2px;
         height: 2px;
         background: root.on-accent ? #ffffff47 : T.hover;
-        border-bottom-left-radius: 5px;
-        border-bottom-right-radius: 5px;
+        border-bottom-left-radius: T.r-s;
+        border-bottom-right-radius: T.r-s;
     }
     kt := Text {
         x: 0;
@@ -96,7 +96,7 @@ component KeyCap inherits Rectangle {
         width: parent.width;
         height: parent.height - 2px;
         text: root.k;
-        font-size: 11px;
+        font-size: T.fs-xs;
         font-weight: 600 + T.fw;
         color: root.on-accent ? T.on-accent : T.text;
         horizontal-alignment: center;
@@ -113,7 +113,7 @@ component PanelBtn inherits Rectangle {
     in property <length> h: 42px;
     callback clicked;
     height: h;
-    border-radius: 10px;
+    border-radius: T.r-m;
     border-width: 1px;
     border-color: ta.has-hover ? (danger ? T.bad.with-alpha(0.6) : T.hover) : T.line;
     background: ta.has-hover ? T.panel2 : T.panel2.with-alpha(0.6);
@@ -135,7 +135,7 @@ component PanelBtn inherits Rectangle {
         }
         Text {
             text: root.text;
-            font-size: 13.5px;
+            font-size: T.fs-m;
             font-weight: 600 + T.fw;
             color: root.danger ? T.bad : T.text;
             vertical-alignment: center;
@@ -157,7 +157,7 @@ component PagerBtn inherits Rectangle {
     callback clicked;
     width: 30px;
     height: 30px;
-    border-radius: 8px;
+    border-radius: T.r-m;
     border-width: 1px;
     border-color: T.line;
     background: ta.has-hover && root.enabled ? T.hover : T.panel2;
@@ -199,7 +199,7 @@ component Shelf inherits Rectangle {
     in property <image> p2;
     callback clicked;
     property <bool> pic: npics > 0;
-    border-radius: 12px;
+    border-radius: T.r-l;
     background: pic ? #000 : T.panel;
     clip: true;
     ta := TouchArea {
@@ -238,7 +238,7 @@ component Shelf inherits Rectangle {
                 y: (parent.height - self.height) / 2;
                 width: 26px;
                 height: 26px;
-                border-radius: 7px;
+                border-radius: T.r-s;
                 background: root.has-icon ? transparent : root.pic ? #ffffff26 : T.accent.with-alpha(0.18);
                 clip: true;
                 if root.has-icon: Image {
@@ -249,7 +249,7 @@ component Shelf inherits Rectangle {
                 }
                 if !root.has-icon && root.game: Text {
                     text: root.initial;
-                    font-size: 12.5px;
+                    font-size: T.fs-s;
                     font-weight: 700 + T.fw;
                     color: root.pic ? #ffffff : T.accent-text;
                 }
@@ -264,7 +264,7 @@ component Shelf inherits Rectangle {
                 alignment: center;
                 nm := Text {
                     text: root.name;
-                    font-size: 15px;
+                    font-size: T.fs-l;
                     font-weight: 600 + T.fw;
                     color: root.pic ? #ffffff : T.text;
                     wrap: word-wrap;
@@ -273,7 +273,7 @@ component Shelf inherits Rectangle {
                 }
                 Text {
                     text: Tr.t(root.sub);
-                    font-size: 12.5px;
+                    font-size: T.fs-s;
                     color: root.pic ? #ffffffb8 : T.muted;
                     overflow: elide;
                 }
@@ -282,7 +282,7 @@ component Shelf inherits Rectangle {
     }
     // the mouse: an accent edge, fading in
     Rectangle {
-        border-radius: 12px;
+        border-radius: T.r-l;
         border-width: 2px;
         border-color: T.accent;
         opacity: ta.has-hover ? 1 : 0;
@@ -296,7 +296,7 @@ component MoreShelf inherits Rectangle {
     in property <int> n;
     in property <string> names;
     callback clicked;
-    border-radius: 12px;
+    border-radius: T.r-l;
     background: @linear-gradient(90deg, T.text.mix(T.bg, ta.has-hover ? 0.08 : 0.05) 0%, T.bg 100%);
     ta := TouchArea {
         mouse-cursor: pointer;
@@ -312,15 +312,15 @@ component MoreShelf inherits Rectangle {
         alignment: center;
         Text {
             text: Tr.t("+" + root.n + " more");
-            font-family: "Segoe UI Variable Display";
-            font-size: 22px;
+            font-family: "Cantarell";
+            font-size: T.fs-h2;
             font-weight: 700 + T.fw;
             color: T.text;
         }
         Rectangle { height: 6px; }
         Text {
             text: root.names;
-            font-size: 12.5px;
+            font-size: T.fs-s;
             color: T.muted;
             wrap: word-wrap;
             overflow: elide;
@@ -328,9 +328,90 @@ component MoreShelf inherits Rectangle {
         }
     }
     Rectangle {
-        border-radius: 12px;
+        border-radius: T.r-l;
         border-width: ta.has-hover ? 2px : 0px;
         border-color: T.accent;
+    }
+}
+
+// The player's strip + bar before its clip is loaded (same places and sizes as player.slint), so Home's picture has
+// its bar from the first moment; the real one covers it. A click plays, the mouse over it loads the player.
+component IdleBar inherits Rectangle {
+    in property <string> dur;
+    out property <bool> hovered: ta.has-hover;
+    background: T.text == #16161c
+        ? @linear-gradient(180deg, #f4f4f7 0%, #ffffff 45%, T.accent.mix(#ffffff, 0.06) 100%)
+        : @linear-gradient(180deg, #15151b 0%, #0e0e12 45%, T.accent.mix(#0d0d10, 0.14) 100%);
+    Rectangle { y: 0; height: 1px; background: #ffffff14; }
+    Rectangle {
+        x: 18px;
+        y: 14px;
+        width: parent.width - 36px;
+        height: 46px;
+        border-radius: T.r-m;
+        background: T.text == #16161c ? #dcdce3 : #2a2a32;
+    }
+    HorizontalLayout {
+        y: 66px;
+        height: 57px;
+        padding-left: 12px;
+        padding-right: 12px;
+        padding-top: 10px;
+        padding-bottom: 10px;
+        spacing: 4px;
+        Rectangle {
+            width: 36px;
+            height: 36px;
+            PlayGlyph { width: 22px; height: 22px; paused: false; colour: T.text; }
+        }
+        Rectangle { width: 6px; }
+        HorizontalLayout {
+            Text { text: "0:00"; font-family: "JetBrains Mono"; font-size: T.fs-m; font-weight: 600 + T.fw; color: T.text; vertical-alignment: center; }
+            Text { text: root.dur == "" ? "" : " / " + root.dur; font-family: "JetBrains Mono"; font-size: T.fs-m; color: T.muted; vertical-alignment: center; }
+        }
+        Rectangle { horizontal-stretch: 1; }
+        Rectangle {
+            width: max(34px, sp.preferred-width + 16px);
+            height: 34px;
+            sp := HorizontalLayout {
+                alignment: center;
+                spacing: 6px;
+                if root.width > 390px + w1.preferred-width + w2.preferred-width: Text { text: Tr.t("SPEED"); font-size: T.fs-xs; font-weight: 600 + T.fw; letter-spacing: 1.4px; color: T.muted; vertical-alignment: center; }
+                Text { text: Play.speed.to-fixed(2) + "×"; font-family: "JetBrains Mono"; font-size: T.fs-s; font-weight: 600 + T.fw; color: Play.speed != 1 ? T.accent2 : T.text.with-alpha(0.92); vertical-alignment: center; }
+            }
+        }
+        Rectangle { width: 10px; }
+        Rectangle {
+            width: vl.preferred-width + 8px;
+            height: 34px;
+            vl := Text { x: 4px; text: Tr.t(Play.muted ? "MUTED" : "VOL"); font-size: T.fs-xs; font-weight: 600 + T.fw; letter-spacing: 1.4px; color: Play.muted ? T.accent2 : T.muted; vertical-alignment: center; }
+        }
+        Rectangle {
+            width: 71px;
+            for i in 10: Path {
+                x: i * 7px;
+                y: (parent.height - 12px) / 2;
+                width: 7.9px;
+                height: 12px;
+                viewbox-width: 7.9;
+                viewbox-height: 12;
+                commands: "M3.9 0H7.9L4 12H0Z";
+                fill: T.text.with-alpha(!Play.muted && (i + 0.5) / 10 < Play.volume ? 0.92 : 0.18);
+                stroke-width: 0px;
+            }
+        }
+        Rectangle { width: 8px; }
+        Rectangle {
+            width: 34px;
+            height: 34px;
+            Icon { width: 20px; height: 20px; commands: "M4 9V6.5A2.5 2.5 0 0 1 6.5 4H9 M15 4h2.5A2.5 2.5 0 0 1 20 6.5V9 M20 15v2.5a2.5 2.5 0 0 1-2.5 2.5H15 M9 20H6.5A2.5 2.5 0 0 1 4 17.5V15"; stroke: T.text.with-alpha(0.82); }
+        }
+    }
+    w1 := Text { visible: false; text: Tr.t("SPEED"); font-size: T.fs-xs; font-weight: 600 + T.fw; letter-spacing: 1.4px; }
+    w2 := Text { visible: false; text: Tr.t("VOL"); font-size: T.fs-xs; font-weight: 600 + T.fw; letter-spacing: 1.4px; }
+    ta := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { HomeState.act("play"); }
     }
 }
 
@@ -417,7 +498,7 @@ export component HomePage inherits Rectangle {
                 spacing: 0;
                 Text {
                     text: Tr.t("NEW CLIPS");
-                    font-size: 11px;
+                    font-size: T.fs-xs;
                     font-weight: 700 + T.fw;
                     letter-spacing: 1px;
                     color: T.dim;
@@ -425,15 +506,15 @@ export component HomePage inherits Rectangle {
                 Rectangle { height: 6px; }
                 Text {
                     text: Tr.t("Nothing here yet");
-                    font-family: "Segoe UI Variable Display";
-                    font-size: 26px;
+                    font-family: "Cantarell";
+                    font-size: T.fs-h1;
                     font-weight: 700 + T.fw;
                     color: T.text;
                 }
                 Rectangle { height: 16px; }
                 Rectangle {
                     height: min(360px, max(220px, root.height - 300px));
-                    border-radius: 14px;
+                    border-radius: T.r-l;
                     border-width: 1px;
                     border-color: T.line;
                     background: T.panel;
@@ -445,7 +526,7 @@ export component HomePage inherits Rectangle {
                             Rectangle {
                                 height: 48px;
                                 width: ek.preferred-width + 36px;
-                                border-radius: 10px;
+                                border-radius: T.r-m;
                                 background: T.panel2;
                                 border-width: 1px;
                                 border-color: T.hover;
@@ -453,13 +534,13 @@ export component HomePage inherits Rectangle {
                                     y: parent.height - 5px;
                                     height: 5px;
                                     background: T.hover;
-                                    border-bottom-left-radius: 10px;
-                                    border-bottom-right-radius: 10px;
+                                    border-bottom-left-radius: T.r-m;
+                                    border-bottom-right-radius: T.r-m;
                                 }
                                 ek := Text {
                                     y: 8px;
                                     text: HomeState.empty-key;
-                                    font-size: 20px;
+                                    font-size: T.fs-h3;
                                     font-weight: 600 + T.fw;
                                     color: T.text;
                                 }
@@ -467,7 +548,7 @@ export component HomePage inherits Rectangle {
                         }
                         Text {
                             text: Tr.t("Play a game, press the key when something happens");
-                            font-size: 17px;
+                            font-size: T.fs-xl;
                             font-weight: 700 + T.fw;
                             color: T.text;
                             horizontal-alignment: center;
@@ -475,7 +556,7 @@ export component HomePage inherits Rectangle {
                         }
                         Text {
                             text: Tr.t("Echo already keeps the last minutes. Your clip shows up here with big buttons to send it, trim it or throw it away.");
-                            font-size: 13.5px;
+                            font-size: T.fs-m;
                             color: T.muted;
                             horizontal-alignment: center;
                             wrap: word-wrap;
@@ -485,15 +566,15 @@ export component HomePage inherits Rectangle {
                 Rectangle { height: 28px; }
                 Text {
                     text: Tr.t("Your games");
-                    font-family: "Segoe UI Variable Display";
-                    font-size: 15px;
+                    font-family: "Cantarell";
+                    font-size: T.fs-l;
                     font-weight: 700 + T.fw;
                     color: T.text;
                 }
                 Rectangle { height: 8px; }
                 Text {
                     text: Tr.t("Each game you clip gets a shelf here, with pictures from its clips.");
-                    font-size: 13px;
+                    font-size: T.fs-s;
                     color: T.muted;
                     wrap: word-wrap;
                 }
@@ -512,7 +593,7 @@ export component HomePage inherits Rectangle {
                         alignment: start;
                         Text {
                             text: Tr.t(HomeState.label);
-                            font-size: 11px;
+                            font-size: T.fs-xs;
                             font-weight: 700 + T.fw;
                             letter-spacing: 1px;
                             color: T.dim;
@@ -522,8 +603,8 @@ export component HomePage inherits Rectangle {
                     Rectangle { height: 6px; }
                     Text {
                         text: HomeState.cards[0].title;
-                        font-family: "Segoe UI Variable Display";
-                        font-size: 26px;
+                        font-family: "Cantarell";
+                        font-size: T.fs-h1;
                         font-weight: 700 + T.fw;
                         color: T.text;
                         overflow: elide;
@@ -541,7 +622,7 @@ export component HomePage inherits Rectangle {
                         }
                         Text {
                             text: Tr.t(HomeState.hero-meta);
-                            font-size: 13px;
+                            font-size: T.fs-s;
                             color: T.muted;
                             vertical-alignment: center;
                             overflow: elide;
@@ -558,7 +639,7 @@ export component HomePage inherits Rectangle {
                         width: root.vw;
                         height: root.sh;
                         y: 0;
-                        border-radius: 14px;
+                        border-radius: T.r-l;
                         background: #0a0a0c;
                         clip: true;
                         init => {
@@ -585,11 +666,17 @@ export component HomePage inherits Rectangle {
                         // 11 Nov 2026: this takes the mouse over
                         // the picture, so the card under it never starts its hover preview; a click plays it here
                         pta := TouchArea {
-                            changed has-hover => { HomeState.hero-hover = self.has-hover; }
+                            changed has-hover => { HomeState.hero-hover = self.has-hover || idle.hovered; }
                             height: root.vh;
                             y: 0;
                             mouse-cursor: pointer;
                             clicked => { HomeState.act("play"); }
+                        }
+                        idle := IdleBar {
+                            y: root.vh;
+                            height: root.strip-h;
+                            dur: HomeState.det-v.length > 0 ? HomeState.det-v[0] : "";
+                            changed hovered => { HomeState.hero-hover = self.hovered || pta.has-hover; }
                         }
                         // Echo's shared play button (playbadge.slint): shows while the mouse is on the picture
                         PlayBadge {
@@ -606,7 +693,7 @@ export component HomePage inherits Rectangle {
                         width: root.aw;
                         height: max(root.sh, pl.preferred-height);
                         y: 0;
-                        border-radius: 14px;
+                        border-radius: T.r-l;
                         border-width: 1px;
                         border-color: T.line;
                         background: T.panel;
@@ -641,13 +728,14 @@ export component HomePage inherits Rectangle {
                                         spacing: 4px;
                                         Text {
                                             text: Tr.t((HomeState.pos + 1) + " of " + HomeState.count);
-                                            font-size: 14px;
+                                            font-size: T.fs-m;
                                             font-weight: 700 + T.fw;
                                             color: T.text;
                                         }
                                         if HomeState.new-mode: Text {
                                             text: Tr.t("new");
-                                            font-size: 13px;
+                                            font-size: T.fs-s;
+                                            vertical-alignment: bottom;
                                             color: T.muted;
                                         }
                                     }
@@ -657,7 +745,8 @@ export component HomePage inherits Rectangle {
                                         spacing: 4px;
                                         padding-top: 2px;
                                         for d in HomeState.dots: Rectangle {
-                                            width: 16px;
+                                            // nine lines of 16px pushed the next button out of a narrow panel
+                                            width: min(16px, (root.aw - 32px - 76px) / HomeState.dots.length - 4px);
                                             height: 2px;
                                             background: d == 1 ? T.accent : d == 0 ? T.accent.with-alpha(0.45) : T.text.with-alpha(0.14);
                                         }
@@ -685,8 +774,8 @@ export component HomePage inherits Rectangle {
                                         height: root.btn-h + 8px;
                                         Rectangle {
                                             horizontal-stretch: 1;
-                                            border-top-left-radius: 10px;
-                                            border-bottom-left-radius: 10px;
+                                            border-top-left-radius: T.r-m;
+                                            border-bottom-left-radius: T.r-m;
                                             background: cta.has-hover ? T.accent.brighter(0.12) : T.accent;
                                             cta := TouchArea {
                                                 mouse-cursor: pointer;
@@ -700,12 +789,12 @@ export component HomePage inherits Rectangle {
                                                     y: (parent.height - self.height) / 2;
                                                     width: 18px;
                                                     height: 18px;
-                                                    commands: "M8 9h.01M16 9h.01 M5 5h14a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2h-5l-4 3v-3H5a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2z";
+                                                    commands: "M8 9h.1M16 9h.1 M5 5h14a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2h-5l-4 3v-3H5a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2z";
                                                     stroke: T.on-accent;
                                                 }
                                                 Text {
                                                     text: Tr.t("Copy for Discord");
-                                                    font-size: 14.5px;
+                                                    font-size: T.fs-m;
                                                     font-weight: 600 + T.fw;
                                                     color: T.on-accent;
                                                     vertical-alignment: center;
@@ -722,8 +811,8 @@ export component HomePage inherits Rectangle {
                                         }
                                         Rectangle {
                                             width: 38px;
-                                            border-top-right-radius: 10px;
-                                            border-bottom-right-radius: 10px;
+                                            border-top-right-radius: T.r-m;
+                                            border-bottom-right-radius: T.r-m;
                                             background: ata.has-hover ? T.accent.brighter(0.12) : T.accent;
                                             Rectangle {
                                                 x: 0;
@@ -805,7 +894,7 @@ export component HomePage inherits Rectangle {
                                     }
                                     if root.tier == 0: Text {
                                         text: Tr.t(HomeState.new-mode ? "Keep = star it, then the next new clip. → skips it." : "Keep = star it, then the next clip.");
-                                        font-size: 12px;
+                                        font-size: T.fs-s;
                                         color: T.muted;
                                         wrap: word-wrap;
                                     }
@@ -820,7 +909,7 @@ export component HomePage inherits Rectangle {
                                 Rectangle { height: root.tier == 0 ? 14px : 10px; }
                                 Text {
                                     text: Tr.t("CLIP DETAILS");
-                                    font-size: 11px;
+                                    font-size: T.fs-xs;
                                     font-weight: 700 + T.fw;
                                     letter-spacing: 1px;
                                     color: T.dim;
@@ -846,13 +935,13 @@ export component HomePage inherits Rectangle {
                                     }
                                     Text {
                                         text: l;
-                                        font-size: 12.5px;
+                                        font-size: T.fs-s;
                                         color: T.muted;
                                         vertical-alignment: center;
                                     }
                                     Text {
                                         text: root.tier == 0 ? HomeState.det-v[i] : HomeState.det-sv[i];
-                                        font-size: 12.5px;
+                                        font-size: T.fs-s;
                                         font-weight: 600 + T.fw;
                                         color: T.text;
                                         horizontal-alignment: right;
@@ -883,7 +972,7 @@ export component HomePage inherits Rectangle {
                                     y: upn.gap * 2 + 1px;
                                     height: 15px;
                                     text: Tr.t("UP NEXT");
-                                    font-size: 11px;
+                                    font-size: T.fs-xs;
                                     font-weight: 700 + T.fw;
                                     letter-spacing: 1px;
                                     color: T.dim;
@@ -895,7 +984,7 @@ export component HomePage inherits Rectangle {
                                     y: upn.head + (i - 1) * (upn.row-h + 8px) - 4px;
                                     width: upn.width + 8px;
                                     height: upn.row-h + 8px;
-                                    border-radius: 9px;
+                                    border-radius: T.r-m;
                                     background: uta.has-hover ? T.text.with-alpha(0.045) : transparent;
                                     uta := TouchArea {
                                         mouse-cursor: pointer;
@@ -906,7 +995,7 @@ export component HomePage inherits Rectangle {
                                         spacing: 12px;
                                         Rectangle {
                                             width: upn.row-h * 16 / 9;
-                                            border-radius: 6px;
+                                            border-radius: T.r-s;
                                             clip: true;
                                             background: T.panel2;
                                             if c.has-thumb: Image {
@@ -927,8 +1016,8 @@ export component HomePage inherits Rectangle {
                                                     width: self.preferred-width;
                                                     height: parent.height;
                                                     text: c.dur;
-                                                    font-family: "Cascadia Mono";
-                                                    font-size: 10.5px;
+                                                    font-family: "JetBrains Mono";
+                                                    font-size: T.fs-xs;
                                                     color: #ffffff;
                                                     vertical-alignment: center;
                                                 }
@@ -939,14 +1028,14 @@ export component HomePage inherits Rectangle {
                                             spacing: 2px;
                                             Text {
                                                 text: c.title;
-                                                font-size: 13px;
+                                                font-size: T.fs-s;
                                                 font-weight: 600 + T.fw;
                                                 color: T.text;
                                                 overflow: elide;
                                             }
                                             Text {
                                                 text: c.game != "" ? c.game + " · " + c.when : c.when;
-                                                font-size: 12px;
+                                                font-size: T.fs-s;
                                                 color: T.muted;
                                                 overflow: elide;
                                             }
@@ -963,8 +1052,8 @@ export component HomePage inherits Rectangle {
                     height: 20px;
                     Text {
                         text: Tr.t("Your games");
-                        font-family: "Segoe UI Variable Display";
-                        font-size: 15px;
+                        font-family: "Cantarell";
+                        font-size: T.fs-l;
                         font-weight: 700 + T.fw;
                         color: T.text;
                         horizontal-stretch: 1;
@@ -972,7 +1061,7 @@ export component HomePage inherits Rectangle {
                     }
                     Text {
                         text: Tr.t("Library →");
-                        font-size: 12.5px;
+                        font-size: T.fs-s;
                         color: lba.has-hover ? T.accent2 : T.accent;
                         vertical-alignment: center;
                         lba := TouchArea {
@@ -985,7 +1074,7 @@ export component HomePage inherits Rectangle {
                 if HomeState.sh-id.length == 0: Text {
                     height: root.shelf-h;
                     text: Tr.t("Each game you clip gets a shelf here, with pictures from its clips.");
-                    font-size: 13px;
+                    font-size: T.fs-s;
                     color: T.muted;
                     vertical-alignment: top;
                     wrap: word-wrap;

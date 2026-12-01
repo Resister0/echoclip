@@ -14,6 +14,31 @@ struct Hw {
 
 static HW: OnceLock<Hw> = OnceLock::new();
 
+/// read the hardware on a worker, so the Settings page never waits for it
+pub fn warm() {
+    std::thread::spawn(|| {
+        HW.get_or_init(read_hw);
+    });
+}
+
+/// Does this PC record with the slower graphics built into its processor? (false until the hardware was read)
+/// ECHO_FAKE_GPU=<name> pretends (pictures).
+pub fn slow_graphics() -> bool {
+    if let Ok(g) = std::env::var("ECHO_FAKE_GPU") {
+        return slow_gpu(&g);
+    }
+    HW.get().is_some_and(|h| slow_gpu(&h.gpu))
+}
+
+/// Intel HD / UHD and the Radeon parts of AMD processors; Iris Xe, Arc, 680M / 780M and real cards manage 60 FPS easily.
+fn slow_gpu(name: &str) -> bool {
+    let n = name.to_lowercase();
+    let w: Vec<&str> = n.split_whitespace().collect();
+    (w.contains(&"intel") && (w.contains(&"uhd") || w.contains(&"hd")))
+        || w.windows(2).any(|p| p == ["radeon", "graphics"])
+        || (w.contains(&"vega") && w.last() == Some(&"graphics"))
+}
+
 /// "&cpu=..&gpu=..&ram=..&os=..&res=..&fps=..&enc=.." (URL-encoded; empty values left out)
 pub fn q() -> String {
     // the recorder's settings + the capture mode it started with ("" = not started / another Echo records)
@@ -384,6 +409,16 @@ mod tests {
 
     /// prints the whole update-check URL this PC would send, with its real settings.json (read only) and the recorder
     /// in its zero-copy mode (cargo test --bin echo-native-proto specs -- --nocapture)
+    #[test]
+    fn graphics_built_into_processors() {
+        for g in ["Intel UHD Graphics 620", "Intel HD Graphics 4600", "AMD Radeon Graphics", "AMD Radeon Vega 8 Graphics", "AMD Radeon RX Vega 11 Graphics"] {
+            assert!(super::slow_gpu(g), "{g}");
+        }
+        for g in ["Intel Iris Xe Graphics", "Intel Arc A770 Graphics", "AMD Radeon 780M", "AMD Radeon RX 9070 XT", "Radeon RX Vega", "NVIDIA GeForce GTX 1650", ""] {
+            assert!(!super::slow_gpu(g), "{g}");
+        }
+    }
+
     #[test]
     fn this_pc() {
         let cfg: Settings = std::fs::read_to_string(Settings::path()).ok().and_then(|s| serde_json::from_str(&s).ok()).unwrap_or_default();

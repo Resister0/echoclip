@@ -3,7 +3,7 @@
 //! - the player while a cloud-only clip streams in: "Loading from the cloud…" / "Starting the stream…" /
 //!   "<size> clip · buffering" with a bar; a broken stream or no picture after 15 s = "Couldn't stream this clip -
 //!   downloading it instead", the download's progress inside the video, then the local copy plays (cloudLoading)
-//! - background uploads (auto uploads, favourites, Upload to the cloud): the card's bar + "☁ Uploading 40%", one box
+//! - background uploads (auto uploads, favourites, Save in the cloud): the card's bar + "☁ Uploading 40%", one box
 //!   at the bottom with ETA + Cancel, the player's "☁ Uploading 40% · 1 min left", the cloud badge when done
 //!   (Echo's cloud_up_progress poll)
 //! - "Echo Cloud is almost full" / "Echo Cloud is full" popups with Echo's timing rules (ecFullCheck) and the

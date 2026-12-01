@@ -147,7 +147,7 @@ component TagChip inherits Rectangle {
         spacing: 3px;
         Text {
             text: "#" + root.text;
-            font-size: 12px;
+            font-size: T.fs-s;
             color: T.accent2;
             vertical-alignment: center;
         }
@@ -281,7 +281,7 @@ component BarPlay inherits Rectangle {
 component SpeedMenu inherits Rectangle {
     callback picked;
     background: T.panel;
-    border-radius: 12px;
+    border-radius: T.r-l;
     border-width: 1px;
     border-color: T.line;
     drop-shadow-blur: 30px;
@@ -294,7 +294,7 @@ component SpeedMenu inherits Rectangle {
         spacing: 1px;
         Text {
             text: Tr.t("   SPEED");
-            font-size: 11px;
+            font-size: T.fs-xs;
             font-weight: 600 + T.fw;
             letter-spacing: 0.9px;
             color: T.dim;
@@ -303,7 +303,7 @@ component SpeedMenu inherits Rectangle {
         }
         for s in [0.25, 0.5, 0.75, 1, 1.25, 1.5, 2]: Rectangle {
             height: 30px;
-            border-radius: 8px;
+            border-radius: T.r-m;
             background: Play.speed == s ? T.accent.with-alpha(0.18) : rta.has-hover ? T.text.with-alpha(0.07) : transparent;
             rta := TouchArea {
                 mouse-cursor: pointer;
@@ -316,14 +316,14 @@ component SpeedMenu inherits Rectangle {
             Text {
                 x: 12px;
                 text: s + "×";
-                font-size: 13px;
+                font-size: T.fs-s;
                 font-weight: (Play.speed == s ? 600 : 400) + T.fw;
                 color: T.text;
             }
             if s == 1: Text {
                 x: parent.width - self.width - 12px;
                 text: Tr.t("normal");
-                font-size: 12px;
+                font-size: T.fs-s;
                 color: T.muted;
             }
         }
@@ -331,6 +331,11 @@ component SpeedMenu inherits Rectangle {
 }
 // "1x": plain text, no box (hover only); opens the speed menu
 component SpeedTxt inherits Rectangle {
+    // a narrow bar with long words leaves out the word SPEED, so the fullscreen button stays inside the bar
+    in property <length> bar: 10000px;
+    property <length> words: w1.preferred-width + w2.preferred-width;
+    w1 := Text { visible: false; text: Tr.t("SPEED"); font-size: T.fs-xs; font-weight: 600 + T.fw; letter-spacing: 1.4px; }
+    w2 := Text { visible: false; text: Tr.t("VOL"); font-size: T.fs-xs; font-weight: 600 + T.fw; letter-spacing: 1.4px; }
     property <color> fg: Play.full ? #ffffff : T.text;
     width: max(34px, st.preferred-width + 16px);
     height: 34px;
@@ -348,9 +353,9 @@ component SpeedTxt inherits Rectangle {
     st := HorizontalLayout {
         alignment: center;
         spacing: 6px;
-        Text {
+        if root.bar > 390px + root.words: Text {
             text: Tr.t("SPEED");
-            font-size: 10px;
+            font-size: T.fs-xs;
             font-weight: 600 + T.fw;
             letter-spacing: 1.4px;
             color: Play.full ? #bbbbbb : T.muted;
@@ -358,8 +363,8 @@ component SpeedTxt inherits Rectangle {
         }
         Text {
             text: Play.speed.to-fixed(2) + "×";
-            font-family: "Cascadia Mono";
-            font-size: 13px;
+            font-family: "JetBrains Mono";
+            font-size: T.fs-s;
             font-weight: 600 + T.fw;
             color: Play.speed != 1 ? T.accent2 : ta.has-hover ? root.fg : root.fg.with-alpha(0.92);
             vertical-alignment: center;
@@ -392,7 +397,7 @@ component VolLbl inherits Rectangle {
     t := Text {
         x: 4px;
         text: Tr.t(Play.muted ? "MUTED" : "VOL");
-        font-size: 10px;
+        font-size: T.fs-xs;
         font-weight: 600 + T.fw;
         letter-spacing: 1.4px;
         color: Play.muted ? T.accent2 : ta.has-hover ? (Play.full ? #ffffff : T.text) : (Play.full ? #bbbbbb : T.muted);
@@ -412,7 +417,7 @@ component DinField inherits Rectangle {
     callback focus-out(string);     // the field lost focus (Tags: the typed tag is added, like Echo's onblur)
     public function open-box() { ti.focus(); } // "+ Tag" / "+ Add a note" open the box
     background: T.panel2;
-    border-radius: 9px;
+    border-radius: T.r-m;
     border-width: 1px;
     border-color: ti.has-focus ? T.accent : T.line;
     height: multi ? 110px : 36px;
@@ -425,7 +430,7 @@ component DinField inherits Rectangle {
         x: 11px;
         y: 9px;
         text: root.placeholder;
-        font-size: 13.5px;
+        font-size: T.fs-m;
         color: T.dim;
     }
     ti := TextInput {
@@ -437,7 +442,7 @@ component DinField inherits Rectangle {
         read-only: root.read-only;
         single-line: !root.multi;
         wrap: root.multi ? word-wrap : no-wrap;
-        font-size: 13.5px;
+        font-size: T.fs-m;
         color: T.text;
         selection-background-color: T.accent.with-alpha(0.45);
         selection-foreground-color: T.text;
@@ -480,7 +485,7 @@ component Check inherits Rectangle {
         }
         Text {
             text: root.text;
-            font-size: 12.5px;
+            font-size: T.fs-s;
             color: T.muted;
             vertical-alignment: center;
         }
@@ -524,7 +529,7 @@ component AddChip inherits Rectangle {
         }
         Text {
             text: root.text;
-            font-size: 12px;
+            font-size: T.fs-s;
             color: T.muted;
             vertical-alignment: center;
         }
@@ -535,7 +540,7 @@ component AddRow inherits Rectangle {
     in property <string> text;
     callback clicked;
     height: 26px;
-    border-radius: 7px;
+    border-radius: T.r-s;
     background: ta.has-hover ? T.text.with-alpha(0.06) : transparent;
     ta := TouchArea {
         mouse-cursor: pointer;
@@ -553,7 +558,7 @@ component AddRow inherits Rectangle {
         }
         Text {
             text: root.text;
-            font-size: 12.5px;
+            font-size: T.fs-s;
             color: ta.has-hover ? T.text : T.muted;
             vertical-alignment: center;
         }
@@ -568,7 +573,7 @@ component InfoChip inherits Rectangle {
     background: T.text.with-alpha(0.05);
     it := Text {
         text: root.text;
-        font-size: 11.5px;
+        font-size: T.fs-xs;
         color: T.muted;
         vertical-alignment: center;
     }
@@ -585,10 +590,10 @@ component PanelBtn inherits Rectangle {
     callback clicked;
     min-width: 26px;
     height: 36px;
-    border-top-left-radius: root.part == "right" ? 3px : 9px;
-    border-bottom-left-radius: root.part == "right" ? 3px : 9px;
-    border-top-right-radius: root.part == "left" ? 3px : 9px;
-    border-bottom-right-radius: root.part == "left" ? 3px : 9px;
+    border-top-left-radius: root.part == "right" ? 3px : T.r-m;
+    border-bottom-left-radius: root.part == "right" ? 3px : T.r-m;
+    border-top-right-radius: root.part == "left" ? 3px : T.r-m;
+    border-bottom-right-radius: root.part == "left" ? 3px : T.r-m;
     background: root.primary ? (ta.pressed ? T.accent.darker(0.12) : ta.has-hover ? T.accent2 : T.accent) : (ta.pressed ? T.text.with-alpha(0.14) : ta.has-hover ? T.text.with-alpha(0.11) : T.text.with-alpha(0.07));
     animate background { duration: 100ms; }
     ta := TouchArea {
@@ -616,7 +621,7 @@ component PanelBtn inherits Rectangle {
         }
         if root.text != "": Text {
             text: root.text;
-            font-size: 13px;
+            font-size: T.fs-s;
             font-weight: 600 + T.fw;
             color: root.primary ? T.on-accent : T.text;
             vertical-alignment: center;
@@ -634,7 +639,7 @@ component ActTile inherits Rectangle {
     property <color> fg: root.red ? #ff6b6b : root.active ? T.hi-text : T.text;
     min-width: 36px;
     height: 52px;
-    border-radius: 9px;
+    border-radius: T.r-m;
     border-width: root.active ? 1px : 0px;
     border-color: T.hi-text.with-alpha(0.6);
     background: ta.pressed ? T.text.with-alpha(0.12) : ta.has-hover ? T.text.with-alpha(0.09) : T.text.with-alpha(0.04);
@@ -658,7 +663,7 @@ component ActTile inherits Rectangle {
         y: 31px;
         width: parent.width;
         text: root.text;
-        font-size: 10.5px;
+        font-size: T.fs-xs;
         color: root.red ? #ff6b6b : root.active ? T.hi-text : ta.has-hover ? T.text : T.muted;
         horizontal-alignment: center;
     }
@@ -864,7 +869,7 @@ export component PlayerView inherits Rectangle {
         spacing: 6px;
         Text {
             text: Play.title;
-            font-size: 15px;
+            font-size: T.fs-l;
             font-weight: 600 + T.fw;
             color: #f5f5f7;
             overflow: elide;
@@ -886,7 +891,7 @@ export component PlayerView inherits Rectangle {
         spacing: 6px;
         Text {
             text: Play.title;
-            font-size: 15px;
+            font-size: T.fs-l;
             font-weight: 600 + T.fw;
             // 11 Nov 2026: it sits on the dark dim layer in every theme - near-black (the Light theme's
             // text colour) melted into the dimmed page header behind it
@@ -1042,7 +1047,7 @@ export component PlayerView inherits Rectangle {
             close-policy: close-on-click-outside;
             Rectangle {
                 background: T.panel;
-                border-radius: 12px;
+                border-radius: T.r-l;
                 border-width: 1px;
                 border-color: T.line;
                 drop-shadow-blur: 40px;
@@ -1109,7 +1114,7 @@ export component PlayerView inherits Rectangle {
         // like Medal: a faint white outline so the popup's edges read clearly against the dimmed library -
         // one outline around video + strip + controls (no separate video / bar boxes)
         border-color: #ffffff26;
-        border-radius: Play.full ? 0 : 12px;
+        border-radius: Play.full ? 0 : T.r-l;
         // softer (11 Nov 2026): 80 % black pushed 20 px down read as a hard black band under the player
         drop-shadow-blur: Play.full || inl ? 0 : 36px;
         drop-shadow-offset-y: Play.full ? 0 : 8px;
@@ -1124,7 +1129,7 @@ export component PlayerView inherits Rectangle {
         height: root.vh;
         background: Play.full && Play.video-window ? transparent : black;
         // one radius for all corners: a per-corner radius + clip draws through a cached layer -> stale/black video
-        border-radius: Play.full ? 0 : 11px;
+        border-radius: Play.full ? 0 : T.r-l - 1px;
         clip: true;
         Image {
             x: 0;
@@ -1157,14 +1162,14 @@ export component PlayerView inherits Rectangle {
                 spacing: 10px;
                 Text {
                     text: Tr.t(Play.cl-title);
-                    font-size: 16px;
+                    font-size: T.fs-l;
                     font-weight: 700 + T.fw;
                     color: #ffffff;
                     horizontal-alignment: center;
                 }
                 Text {
                     text: Tr.t(Play.cl-sub);
-                    font-size: 14px;
+                    font-size: T.fs-m;
                     color: #a1a1aa;
                     horizontal-alignment: center;
                 }
@@ -1244,7 +1249,7 @@ export component PlayerView inherits Rectangle {
         height: root.vh + 2px;
         border-width: 1px;
         border-color: #ffffff30; // toned down (asked: "a bit less on the actual player")
-        border-radius: 12px;
+        border-radius: T.r-l;
     }
     if Play.has-prev && !Play.full && !inl: NavArrow {
         // next to the video, not on the dimmed sidebar
@@ -1294,8 +1299,8 @@ export component PlayerView inherits Rectangle {
             y: root.bar-y;
             width: root.vw;
             height: root.strip-h + root.ctl-h;
-            border-bottom-left-radius: 11px;
-            border-bottom-right-radius: 11px;
+            border-bottom-left-radius: T.r-l - 1px;
+            border-bottom-right-radius: T.r-m;
             background: T.text == #16161c
                 ? @linear-gradient(180deg, #f4f4f7 0%, #ffffff 45%, T.accent.mix(#ffffff, 0.06) 100%)
                 : @linear-gradient(180deg, #15151b 0%, #0e0e12 45%, T.accent.mix(#0d0d10, 0.14) 100%);
@@ -1331,7 +1336,7 @@ export component PlayerView inherits Rectangle {
             y: root.bar-y + 14px;
             width: root.vw - 36px;
             height: 46px;
-            border-radius: 10px;
+            border-radius: T.r-m;
             background: T.text == #16161c && !Play.full ? #dcdce3 : #2a2a32; // Light: light grey behind the pictures
             clip: true;
             property <string> drag: "";   // "" / "seek" / "t0" / "t1"
@@ -1455,8 +1460,8 @@ export component PlayerView inherits Rectangle {
             Rectangle {
                 x: parent.width * Play.t0;
                 width: 12px;
-                border-top-left-radius: 7px;
-                border-bottom-left-radius: 7px;
+                border-top-left-radius: T.r-s;
+                border-bottom-left-radius: T.r-s;
                 // white like the line along the kept part (was the highlight colour)
                 background: #ffffffd9;
                 Rectangle {
@@ -1471,8 +1476,8 @@ export component PlayerView inherits Rectangle {
             Rectangle {
                 x: parent.width * Play.t1 - 12px;
                 width: 12px;
-                border-top-right-radius: 7px;
-                border-bottom-right-radius: 7px;
+                border-top-right-radius: T.r-s;
+                border-bottom-right-radius: T.r-s;
                 // white like the line along the kept part (was the highlight colour)
                 background: #ffffffd9;
                 Rectangle {
@@ -1486,7 +1491,7 @@ export component PlayerView inherits Rectangle {
             }
             // outline
             Rectangle {
-                border-radius: 10px;
+                border-radius: T.r-m;
                 border-width: 1px;
                 border-color: #ffffff2e;
             }
@@ -1587,7 +1592,7 @@ export component PlayerView inherits Rectangle {
             y: root.preview-y;
             width: root.pw;
             height: root.ph;
-            border-radius: 9px;
+            border-radius: T.r-m;
             border-width: 2px;
             border-color: #ffffffd9;
             background: black;
@@ -1609,7 +1614,7 @@ export component PlayerView inherits Rectangle {
             Text {
                 y: parent.height - 24px;
                 text: Fmt.t0(f * Play.duration);
-                font-size: 12.5px;
+                font-size: T.fs-s;
                 font-weight: 600 + T.fw;
                 color: white;
                 horizontal-alignment: center;
@@ -1625,8 +1630,8 @@ export component PlayerView inherits Rectangle {
             height: root.ctl-h;
             // (outside fullscreen: the one background above the strip - no second colour, no seam)
             background: Play.full ? #000000aa : transparent;
-            border-bottom-left-radius: Play.full ? 0 : 11px;
-            border-bottom-right-radius: Play.full ? 0 : 11px;
+            border-bottom-left-radius: Play.full ? 0 : T.r-l - 1px;
+            border-bottom-right-radius: Play.full ? 0 : T.r-l - 1px;
             HorizontalLayout {
                 padding-left: 12px;
                 padding-right: 12px;
@@ -1641,16 +1646,16 @@ export component PlayerView inherits Rectangle {
                     // the editor's mono font
                     Text {
                         text: Play.time-text;
-                        font-family: "Cascadia Mono";
-                        font-size: 14px;
+                        font-family: "JetBrains Mono";
+                        font-size: T.fs-m;
                         font-weight: 600 + T.fw;
                         color: Play.full ? #ffffff : T.text;
                         vertical-alignment: center;
                     }
                     Text {
                         text: " / " + Play.dur-text;
-                        font-family: "Cascadia Mono";
-                        font-size: 14px;
+                        font-family: "JetBrains Mono";
+                        font-size: T.fs-m;
                         color: Play.full ? #bbbbbb : T.muted;
                         vertical-alignment: center;
                     }
@@ -1659,7 +1664,7 @@ export component PlayerView inherits Rectangle {
                     // prototype stats (where Echo has nothing): codec, decoder, frames
                     // Echo's #puplbl "☁ Uploading 40% · 1 min left" while this clip uploads
                     text: Play.trimming ? "" : Play.up-on ? Play.up-text : !Play.show-stats ? "" : Play.stats;
-                    font-size: Play.up-on ? 12px : 11.5px;
+                    font-size: Play.up-on ? T.fs-s : T.fs-xs;
                     font-weight: Play.up-on ? 600 + T.fw : 400 + T.fw;
                     color: Play.up-on ? #4cc2ff : T.dim;
                     vertical-alignment: center;
@@ -1672,14 +1677,14 @@ export component PlayerView inherits Rectangle {
                     spacing: 8px;
                     Text {
                         text: Fmt.t1(Play.t0 * Play.duration) + " – " + Fmt.t1(Play.t1 * Play.duration);
-                        font-size: 12.5px;
+                        font-size: T.fs-s;
                         font-weight: 600 + T.fw;
                         color: T.text;
                         vertical-alignment: center;
                     }
                     Text {
                         text: "· " + round(max(0, Play.t1 - Play.t0 - Play.cut-sum) * Play.duration * 10) / 10 + "s";
-                        font-size: 12.5px;
+                        font-size: T.fs-s;
                         color: T.muted;
                         vertical-alignment: center;
                     }
@@ -1724,7 +1729,7 @@ export component PlayerView inherits Rectangle {
                         }
                     }
                 }
-                if !Play.trimming: SpeedTxt { }
+                if !Play.trimming: SpeedTxt { bar: root.vw; }
                 Rectangle { width: 10px; }
                 // "VOL" (click = mute), then 10 slanted ticks: one click = mute / unmute, click + drag =
                 // set the volume (fine, not whole ticks: the last lit tick fills partly). Muted: the level stays faint.
@@ -1822,14 +1827,14 @@ export component PlayerView inherits Rectangle {
         Kbd { text: "→"; }
         Text {
             text: Tr.t(" skip 5 s (");
-            font-size: 12px;
+            font-size: T.fs-s;
             color: T.dim;
             vertical-alignment: center;
         }
         Kbd { text: "Ctrl"; }
         Text {
             text: " 2.5 s) · ";
-            font-size: 12px;
+            font-size: T.fs-s;
             color: T.dim;
             vertical-alignment: center;
         }
@@ -1837,21 +1842,21 @@ export component PlayerView inherits Rectangle {
         Kbd { text: "L"; }
         Text {
             text: " 10 s · ";
-            font-size: 12px;
+            font-size: T.fs-s;
             color: T.dim;
             vertical-alignment: center;
         }
         Kbd { text: "M"; }
         Text {
             text: Tr.t(" mute · ");
-            font-size: 12px;
+            font-size: T.fs-s;
             color: T.dim;
             vertical-alignment: center;
         }
         Kbd { text: "Shift"; }
         Text {
             text: "+";
-            font-size: 12px;
+            font-size: T.fs-s;
             color: T.dim;
             vertical-alignment: center;
         }
@@ -1859,14 +1864,14 @@ export component PlayerView inherits Rectangle {
         Kbd { text: "→"; }
         Text {
             text: Tr.t(" previous / next clip · drag the ends of the strip to trim · ");
-            font-size: 12px;
+            font-size: T.fs-s;
             color: T.dim;
             vertical-alignment: center;
         }
         Kbd { text: "Esc"; }
         Text {
             text: Tr.t(" close");
-            font-size: 12px;
+            font-size: T.fs-s;
             color: T.dim;
             vertical-alignment: center;
         }
@@ -1882,7 +1887,7 @@ export component PlayerView inherits Rectangle {
         width: root.side-w;
         height: sv.preferred-height;
         background: T.panel;
-        border-radius: 12px;
+        border-radius: T.r-l;
         border-width: 1px;
         border-color: #ffffff1f;
         drop-shadow-blur: 36px;
@@ -1910,7 +1915,7 @@ export component PlayerView inherits Rectangle {
                 // playing from the same spot), Esc puts the old name back
                 Rectangle {
                     background: T.panel2;
-                    border-radius: 9px;
+                    border-radius: T.r-m;
                     border-width: 1px;
                     border-color: tt.has-focus ? T.accent : T.line;
                     height: tt.preferred-height + 18px;
@@ -1926,7 +1931,7 @@ export component PlayerView inherits Rectangle {
                         read-only: Play.cloud-only; // Echo's #sname.readOnly for cloud clips
                         single-line: false;
                         wrap: word-wrap;
-                        font-size: 13.5px;
+                        font-size: T.fs-m;
                         font-weight: 600 + T.fw;
                         color: T.text;
                         selection-background-color: T.accent.with-alpha(0.45);
@@ -2001,14 +2006,14 @@ export component PlayerView inherits Rectangle {
                     if card.tag-open && Play.tag-hints.length > 0 && tagin.text != "": Rectangle {
                         height: hl.preferred-height;
                         background: T.panel2;
-                        border-radius: 9px;
+                        border-radius: T.r-m;
                         border-width: 1px;
                         border-color: T.line;
                         hl := VerticalLayout {
                             padding: 4px;
                             for h in Play.tag-hints: Rectangle {
                                 height: 26px;
-                                border-radius: 6px;
+                                border-radius: T.r-s;
                                 background: hta.has-hover ? T.panel : transparent;
                                 hta := TouchArea {
                                     mouse-cursor: pointer;
@@ -2021,7 +2026,7 @@ export component PlayerView inherits Rectangle {
                                 Text {
                                     x: 8px;
                                     text: "#" + h;
-                                    font-size: 12.5px;
+                                    font-size: T.fs-s;
                                     color: T.accent2;
                                     vertical-alignment: center;
                                 }
@@ -2228,7 +2233,7 @@ export component PlayerView inherits Rectangle {
             close-policy: close-on-click-outside;
             Rectangle {
                 background: T.panel;
-                border-radius: 12px;
+                border-radius: T.r-l;
                 border-width: 1px;
                 border-color: T.line;
                 drop-shadow-blur: 40px;

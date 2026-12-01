@@ -1,3 +1,4 @@
+import { T } from "theme.slint";
 import { Tr } from "i18n.slint"; // app languages (src/i18n.rs)
 // the in-game "Clip saved" popup (Echo's toast.html): its own small always-on-top window that never takes
 // focus (Windows: WS_EX_NOACTIVATE via Echo's winutil::make_overlay, shown with SW_SHOWNOACTIVATE). src/popup.rs.
@@ -30,7 +31,7 @@ export component PopupWin inherits Window {
         height: 58px;
         opacity: root.on ? 1 : 0;
         animate opacity { duration: 200ms; }
-        border-radius: 14px;
+        border-radius: T.r-l;
         background: #141418f2;
         border-width: 1px;
         border-color: #ffffff1c;
@@ -45,7 +46,7 @@ export component PopupWin inherits Window {
                 y: 12px;
                 width: 34px;
                 height: 34px;
-                border-radius: 10px;
+                border-radius: T.r-m;
                 background: root.has-icon ? #ffffff14 : root.ok ? @linear-gradient(135deg, root.grad-a 0%, root.grad-b 100%) : #fb5c7c;
                 if root.has-icon: Image {
                     width: 30px;
@@ -92,18 +93,18 @@ export component PopupWin inherits Window {
                 spacing: 1px;
                 Text {
                     text: Tr.t(root.head);
-                    font-size: 14px;
+                    font-size: T.fs-m;
                     font-weight: 600;
                     color: #f5f5f7;
-                    font-family: "Segoe UI Variable Text";
+                    font-family: "Cantarell";
                 }
                 Text {
                     text: Tr.t(root.sub);
-                    font-size: 12px;
+                    font-size: T.fs-s;
                     color: #a0a0ab;
                     overflow: elide;
                     max-width: 260px;
-                    font-family: "Segoe UI Variable Text";
+                    font-family: "Cantarell";
                 }
             }
         }

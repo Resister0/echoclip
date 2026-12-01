@@ -1,0 +1,185 @@
+<!DOCTYPE html>
+
+<html data-buttons="arrow" data-ground="sage" data-home="/sv/" data-motion="" data-radius="round" data-type="software" lang="sv">
+<head>
+<meta charset="utf-8"/>
+<meta content="width=device-width,initial-scale=1" name="viewport"/>
+<title>Så gör du spelklipp på Linux och Steam Deck - alternativen för replay buffer</title>
+<meta content="Fyra gratis sätt att spara de sista minuterna av ett spel på Linux och Steam Deck: Steam Game Recording, OBS replay buffer, gpu-screen-recorder och Echo. Se vilket som passar dig." name="description"/>
+<meta content="#7c5cff" name="theme-color"/>
+<!-- made by cloud/i18n/build.py from ../clip-games-on-linux.html - don't edit this file -->
+<link href="https://echoclip.link/sv/clip-games-on-linux" rel="canonical"/>
+<meta content="https://echoclip.link/sv/clip-games-on-linux" property="og:url"/>
+<meta content="Så gör du spelklipp på Linux och Steam Deck - alternativen för replay buffer" property="og:title"/>
+<meta content="Fyra gratis sätt att spara de sista minuterna av ett spel på Linux och Steam Deck: Steam Game Recording, OBS replay buffer, gpu-screen-recorder och Echo. Se vilket som passar dig." property="og:description"/>
+<meta content="Echo" property="og:site_name"/>
+<meta content="website" property="og:type"/>
+<meta content="sv_SE" property="og:locale"/>
+<meta content="https://echoclip.link/og.png?v=6" property="og:image"/>
+<meta content="1200" property="og:image:width"/>
+<meta content="630" property="og:image:height"/>
+<meta content="EchoClip - otroligt lätt klippapp för Windows och Linux. ~81 MB RAM när den spelar in i bakgrunden, Kopiera för Discord krymper klipp så att de ryms, ingen reklam och inget konto." property="og:image:alt"/>
+<meta content="summary_large_image" name="twitter:card"/>
+<link href="/favicon.ico?v=2" rel="icon" sizes="48x48"/>
+<link href="/favicon.svg?v=2" rel="icon" type="image/svg+xml"/>
+<link href="/apple-touch-icon.png?v=2" rel="apple-touch-icon"/>
+<link href="/site.webmanifest" rel="manifest"/>
+<script type="application/ld+json">{"@context": "https://schema.org", "@graph": [{"@type": "WebPage", "@id": "https://echoclip.link/clip-games-on-linux#page", "url": "https://echoclip.link/clip-games-on-linux", "name": "Så gör du spelklipp på Linux och Steam Deck - alternativen för replay buffer", "description": "Fyra gratis sätt att spara de sista minuterna av ett spel på Linux och Steam Deck: Steam Game Recording, OBS replay buffer, gpu-screen-recorder och Echo. Se vilket som passar dig.", "isPartOf": {"@id": "https://echoclip.link/#site"}, "about": {"@id": "https://echoclip.link/#app"}}, {"@type": "BreadcrumbList", "itemListElement": [{"@type": "ListItem", "position": 1, "name": "Echo", "item": "https://echoclip.link/"}, {"@type": "ListItem", "position": 2, "name": "Spelklipp på Linux", "item": "https://echoclip.link/clip-games-on-linux"}]}]}</script>
+<!-- /seo -->
+<!-- i18n:head -->
+<link rel="alternate" hreflang="en" href="https://echoclip.link/clip-games-on-linux">
+<link rel="alternate" hreflang="pt-BR" href="https://echoclip.link/pt/clip-games-on-linux">
+<link rel="alternate" hreflang="de" href="https://echoclip.link/de/clip-games-on-linux">
+<link rel="alternate" hreflang="es" href="https://echoclip.link/es/clip-games-on-linux">
+<link rel="alternate" hreflang="fr" href="https://echoclip.link/fr/clip-games-on-linux">
+<link rel="alternate" hreflang="tr" href="https://echoclip.link/tr/clip-games-on-linux">
+<link rel="alternate" hreflang="ja" href="https://echoclip.link/ja/clip-games-on-linux">
+<link rel="alternate" hreflang="da" href="https://echoclip.link/da/clip-games-on-linux">
+<link rel="alternate" hreflang="fo" href="https://echoclip.link/fo/clip-games-on-linux">
+<link rel="alternate" hreflang="pl" href="https://echoclip.link/pl/clip-games-on-linux">
+<link rel="alternate" hreflang="it" href="https://echoclip.link/it/clip-games-on-linux">
+<link rel="alternate" hreflang="nl" href="https://echoclip.link/nl/clip-games-on-linux">
+<link rel="alternate" hreflang="sv" href="https://echoclip.link/sv/clip-games-on-linux">
+<link rel="alternate" hreflang="nb" href="https://echoclip.link/no/clip-games-on-linux">
+<link rel="alternate" hreflang="ru" href="https://echoclip.link/ru/clip-games-on-linux">
+<link rel="alternate" hreflang="uk" href="https://echoclip.link/uk/clip-games-on-linux">
+<link rel="alternate" hreflang="lt" href="https://echoclip.link/lt/clip-games-on-linux">
+<link rel="alternate" hreflang="lv" href="https://echoclip.link/lv/clip-games-on-linux">
+<link rel="alternate" hreflang="vi" href="https://echoclip.link/vi/clip-games-on-linux">
+<link rel="alternate" hreflang="x-default" href="https://echoclip.link/clip-games-on-linux">
+<!-- /i18n:head -->
+<meta content="software" name="site-kind"/>
+<meta content="software" name="page-type"/>
+<link href="/fonts/fonts.css" rel="stylesheet"/>
+<link href="/assets/system.css" rel="stylesheet"/>
+<link href="/assets/motion/motion.css" rel="stylesheet"/>
+<link href="/assets/layout/layout.css" rel="stylesheet"/>
+<link href="/echo.css" rel="stylesheet"/>
+<link href="/sub.css" rel="stylesheet"/>
+<script>try{var t=localStorage.getItem("echo-theme");if(t)document.documentElement.dataset.theme=t}catch(e){}</script>
+<script src="/echo-head.js"></script>
+</head>
+<body>
+<header class="nav">
+<div class="wrap nav__bar">
+<a class="skip-link" href="#top">Hoppa till innehållet</a>
+<a class="nav__logo" href="/sv/"><span class="ec-logo"><svg aria-hidden="true" viewbox="0 0 64 64"><g opacity=".72"><path d="M11.8 40 A21.75 21.75 0 1 1 35.6 53.5 A1.75 1.75 0 0 1 35 50 A18.25 18.25 0 1 0 15 38.7 A1.75 1.75 0 0 1 11.8 40Z" fill="#fff" stroke-width="0"></path><path d="M18 16.7 L9.4 21.2 L17.7 26.4Z" fill="#fff" stroke="#fff" stroke-linejoin="round" stroke-width="2"></path></g><path d="M27.6 21.4 L43.2 31.9 L27.6 42.4Z" fill="#fff" stroke="#fff" stroke-linejoin="round" stroke-width="2"></path></svg></span>Echo</a>
+<nav aria-label="Huvudmeny" class="nav__links">
+<div class="nav__item">
+<a class="nav__link" href="/sv/#features">Funktioner <svg aria-hidden="true" class="chev" viewbox="0 0 12 12"><path d="M3 4.5l3 3 3-3" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5"></path></svg></a>
+<div class="nav__menu">
+<div class="wrap grid">
+<a class="menu-card span-4" href="/sv/#library">
+<div class="panel"><img alt="En segerskärm i Overwatch 2 sparad som klipp" class="frame__img" height="228" loading="lazy" sizes="(max-width: 1023px) 46vw, 30vw" src="/img/clip-ow1.webp" srcset="/img/clip-ow1-128.webp 128w, /img/clip-ow1-300.webp 300w, /img/clip-ow1.webp 405w, /img/clip-ow1-810.webp 810w, /img/clip-ow1-1216.webp 1216w" width="405"/></div>
+<span class="t-card">Klippbibliotek</span>
+<span class="t-small muted">Alla klipp sorterade efter spel, redo att delas</span>
+</a>
+<a class="menu-card span-4" href="/sv/#moments">
+<div class="panel"><img alt="Ett Star Wars Battlefront II-klipp av en brinnande öken" class="frame__img" height="228" loading="lazy" sizes="(max-width: 1023px) 46vw, 30vw" src="/img/clip-sw2.webp" srcset="/img/clip-sw2-128.webp 128w, /img/clip-sw2-300.webp 300w, /img/clip-sw2.webp 405w, /img/clip-sw2-810.webp 810w, /img/clip-sw2-1216.webp 1216w" width="405"/></div>
+<span class="t-card">Missa aldrig ögonblicket</span>
+<span class="t-small muted">Spara, markera och behåll varje spår</span>
+</a>
+<a class="menu-card span-4" href="/sv/#switch">
+<div aria-label="Klipp som hämtats från Medal hamnar i mars 2025, dagen de spelades in, inte i dag" class="panel ec-imp" role="img"><div class="ec-imp__row"><p>Den här veckan</p><img alt="" height="72" loading="lazy" sizes="(max-width: 1023px) 15vw, 10vw" src="/img/clip-mc2-128.webp" srcset="/img/clip-mc2-128.webp 128w, /img/clip-mc2-300.webp 300w, /img/clip-mc2.webp 405w, /img/clip-mc2-810.webp 810w, /img/clip-mc2-1216.webp 1216w" width="128"/><img alt="" height="72" loading="lazy" sizes="(max-width: 1023px) 15vw, 10vw" src="/img/clip-cs1-128.webp" srcset="/img/clip-cs1-128.webp 128w, /img/clip-cs1-300.webp 300w, /img/clip-cs1.webp 405w, /img/clip-cs1-810.webp 810w, /img/clip-cs1-1216.webp 1216w" width="128"/><img alt="" height="72" loading="lazy" sizes="(max-width: 1023px) 15vw, 10vw" src="/img/clip-ow1-128.webp" srcset="/img/clip-ow1-128.webp 128w, /img/clip-ow1-300.webp 300w, /img/clip-ow1.webp 405w, /img/clip-ow1-810.webp 810w, /img/clip-ow1-1216.webp 1216w" width="128"/></div><div class="ec-imp__row ec-imp__in"><p>Mars 2025</p><img alt="" height="72" loading="lazy" sizes="(max-width: 1023px) 15vw, 10vw" src="/img/clip-gi1-128.webp" srcset="/img/clip-gi1-128.webp 128w, /img/clip-gi1-300.webp 300w, /img/clip-gi1.webp 405w, /img/clip-gi1-810.webp 810w, /img/clip-gi1-1216.webp 1216w" width="128"/><img alt="" height="72" loading="lazy" sizes="(max-width: 1023px) 15vw, 10vw" src="/img/clip-sw1-128.webp" srcset="/img/clip-sw1-128.webp 128w, /img/clip-sw1-300.webp 300w, /img/clip-sw1.webp 405w, /img/clip-sw1-810.webp 810w, /img/clip-sw1-1216.webp 1216w" width="128"/><img alt="" height="72" loading="lazy" sizes="(max-width: 1023px) 15vw, 10vw" src="/img/clip-eve-128.webp" srcset="/img/clip-eve-128.webp 128w, /img/clip-eve-300.webp 300w, /img/clip-eve.webp 405w, /img/clip-eve-810.webp 810w, /img/clip-eve-1216.webp 1216w" width="128"/></div></div>
+<span class="t-card">Ta med gamla klipp</span>
+<span class="t-small muted">De hamnar på dagen de spelades in</span>
+</a>
+</div>
+</div>
+</div>
+<div class="nav__item"><a class="nav__link" href="/sv/#storage">Lagring</a></div>
+<div class="nav__item"><a class="nav__link" href="/sv/pricing">Echo Cloud</a></div>
+<div class="nav__item"><a class="nav__link" href="/changelog">Ändringslogg</a></div>
+<div class="nav__item"><a class="nav__link" href="https://discord.gg/JPVewEfUQs">Discord</a></div>
+</nav>
+<div class="nav__actions">
+<!-- i18n:pick -->
+<div class="langpick" translate="no"><button class="langbtn" type="button" aria-expanded="false" aria-haspopup="true" aria-label="Language: Svenska" title="Svenska"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.5 2.7 3.8 5.7 3.8 9s-1.3 6.3-3.8 9c-2.5-2.7-3.8-5.7-3.8-9S9.5 5.7 12 3z"/></svg><span>SV</span></button><div class="langpop" hidden><a href="/clip-games-on-linux" hreflang="en" lang="en">English</a><a href="/pt/clip-games-on-linux" hreflang="pt" lang="pt">Português (Brasil)</a><a href="/de/clip-games-on-linux" hreflang="de" lang="de">Deutsch</a><a href="/es/clip-games-on-linux" hreflang="es" lang="es">Español</a><a href="/fr/clip-games-on-linux" hreflang="fr" lang="fr">Français</a><a href="/tr/clip-games-on-linux" hreflang="tr" lang="tr">Türkçe</a><a href="/ja/clip-games-on-linux" hreflang="ja" lang="ja">日本語</a><a href="/da/clip-games-on-linux" hreflang="da" lang="da">Dansk</a><a href="/fo/clip-games-on-linux" hreflang="fo" lang="fo">Føroyskt</a><a href="/pl/clip-games-on-linux" hreflang="pl" lang="pl">Polski</a><a href="/it/clip-games-on-linux" hreflang="it" lang="it">Italiano</a><a href="/nl/clip-games-on-linux" hreflang="nl" lang="nl">Nederlands</a><a href="/sv/clip-games-on-linux" hreflang="sv" lang="sv" aria-current="true">Svenska</a><a href="/no/clip-games-on-linux" hreflang="no" lang="no">Norsk</a><a href="/ru/clip-games-on-linux" hreflang="ru" lang="ru">Русский</a><a href="/uk/clip-games-on-linux" hreflang="uk" lang="uk">Українська</a><a href="/lt/clip-games-on-linux" hreflang="lt" lang="lt">Lietuvių</a><a href="/lv/clip-games-on-linux" hreflang="lv" lang="lv">Latviešu</a><a href="/vi/clip-games-on-linux" hreflang="vi" lang="vi">Tiếng Việt</a></div></div>
+<!-- /i18n:pick -->
+<button aria-expanded="false" aria-label="Tema" class="themebtn" id="themebtn" title="Tema" type="button"><svg viewbox="0 0 24 24"><path d="M12 3a9 9 0 1 0 0 18c1.1 0 1.6-.8 1.6-1.6 0-.5-.2-.8-.4-1.1-.3-.3-.4-.7-.4-1.1 0-.9.7-1.6 1.6-1.6H16a5 5 0 0 0 5-5C21 6.6 17 3 12 3z"></path><circle cx="7.5" cy="11" r="1"></circle><circle cx="10" cy="7" r="1"></circle><circle cx="14.5" cy="7" r="1"></circle><circle cx="17" cy="11" r="1"></circle></svg></button>
+<div class="themes" hidden="" id="themes"><p>Tema</p></div>
+<a class="btn btn--primary" href="/sv/download">Ladda ner Echo</a>
+</div>
+<button aria-expanded="false" aria-label="Meny" class="nav__toggle" type="button">
+<svg aria-hidden="true" height="18" viewbox="0 0 18 18" width="18"><path d="M2 5h14M2 13h14" stroke="currentColor" stroke-linecap="round" stroke-width="1.6"></path></svg>
+</button>
+</div>
+</header>
+<main class="sub sub--guide" id="top">
+<section class="sub-hero">
+<canvas aria-hidden="true" id="sky"></canvas>
+<div class="wrap">
+<h1>Så gör du spelklipp på Linux och Steam Deck</h1>
+<p class="lead">Medal, NVIDIAs ShadowPlay och Outplayed finns bara för Windows. På Linux och Steam Deck finns fyra bra gratis sätt att ha kvar de sista minuterna av ett spel och spara dem med en tangent.</p>
+<div class="dl"><a class="btn btn--primary primary" href="#options">Se alternativen</a>
+<a class="btn btn--secondary" href="#pick">Vilket ska du välja</a></div>
+</div>
+</section>
+<section id="options">
+<div class="wrap">
+<h2>De fyra alternativen</h2>
+<div class="grid grid--2">
+<div class="card"><h3>Steam Game Recording</h3><p>Inbyggt i Steam. Slå på bakgrundsinspelning i Steams inställningar (Game Recording) så sparas de sista minuterna av varje spel du startar via Steam, även på Steam Deck i spelläge. Klippen stannar i Steam tills du exporterar eller delar dem.</p></div>
+<div class="card"><h3>Replay buffer i OBS Studio</h3><p>I OBS: Inställningar → Utmatning → Replay buffer, välj sedan en snabbtangent för att spara och starta bufferten. Mycket flexibelt, men du ställer in scen, källor och ljud själv och får vanliga videofiler.</p></div>
+<div class="card"><h3>gpu-screen-recorder</h3><p>En liten, snabb inspelare som använder grafikkortet och har ett replay-läge. Spara-tangenter fungerar i KDE Plasma och Hyprland; i andra skrivbordsmiljöer kopplar du en tangent till <code>killall -SIGUSR1 gpu-screen-recorder</code>. Du får vanliga videofiler.</p></div>
+<div class="card"><h3>Echo</h3><p>En klippapp ovanpå gpu-screen-recorder: en tangent sparar de sista minuterna, sedan ett bibliotek sorterat efter spel, en redigerare (trimma, text, bildtexter), Kopiera för Discord som krymper klipp så att de ryms, och delningslänkar. Spel, Discord och mikrofon på egna spår. AppImage eller Flatpak.</p></div>
+</div>
+</div>
+</section>
+<section id="pick">
+<div class="wrap">
+<h2>Vilket ska du välja</h2>
+<div class="grid grid--2">
+<div class="card"><h3>Steam Deck i spelläge</h3><p>Steam Game Recording. Det finns redan där och behöver inte ställas in.</p></div>
+<div class="card"><h3>Du streamar eller vill styra allt själv</h3><p>OBS. Du har det nog redan inställt, och replay buffer är bara en inställning till.</p></div>
+<div class="card"><h3>Lättast möjliga, och terminalen är inget problem</h3><p>Bara gpu-screen-recorder.</p></div>
+<div class="card"><h3>Klipp, trimma och skicka till kompisar</h3><p>Echo. Den ligger närmast Medal eller ShadowPlay på Windows: klippen på ett ställe, redo att klistras in i Discord.</p></div>
+</div>
+<p class="fine">Steam, OBS Studio och gpu-screen-recorder är gratis och gjorda av andra; Echo har ingen koppling till dem. Echo är testad på KDE Plasma (Wayland). Använder du något annat och något inte fungerar? Berätta i <a href="https://discord.gg/JPVewEfUQs">Echos Discord</a>.</p>
+</div>
+</section>
+<section id="echo-linux">
+<div class="wrap">
+<h2>Echo på Linux</h2>
+<ol class="ec-steps">
+<li><b>Steam Deck, Bazzite eller "jag vill bara att det funkar":</b> Flatpak. Den öppnas i Discover, GNOME Software eller Bazaar och har med sig allt som behövs.</li>
+<li><b>Alla andra distributioner:</b> AppImage. Gör den körbar och öppna den; den uppdaterar sig själv. Den använder gpu-screen-recorder och ffmpeg från systemet.</li>
+<li><b>Första starten:</b> välj din spara-tangent och var klippen ska hamna. Sedan är det bara att spela.</li>
+</ol>
+<p class="sub">Echo är gratis och öppen källkod (GPL-3.0), utan reklam och utan konto.</p>
+<div class="dl"><a class="btn btn--primary primary" href="/sv/download">Ladda ner Echo för Linux</a>
+<a class="btn btn--secondary" href="/sv/#features">Se vad Echo gör</a></div>
+</div>
+</section>
+</main>
+<footer class="footer closing footer--dark ec-subfoot">
+<div class="wrap">
+<div class="closing__links">
+<div class="grid">
+<div class="span-4 stack-4">
+<a class="nav__logo" href="/sv/"><span class="ec-logo"><svg aria-hidden="true" viewbox="0 0 64 64"><g opacity=".72"><path d="M11.8 40 A21.75 21.75 0 1 1 35.6 53.5 A1.75 1.75 0 0 1 35 50 A18.25 18.25 0 1 0 15 38.7 A1.75 1.75 0 0 1 11.8 40Z" fill="#fff" stroke-width="0"></path><path d="M18 16.7 L9.4 21.2 L17.7 26.4Z" fill="#fff" stroke="#fff" stroke-linejoin="round" stroke-width="2"></path></g><path d="M27.6 21.4 L43.2 31.9 L27.6 42.4Z" fill="#fff" stroke="#fff" stroke-linejoin="round" stroke-width="2"></path></svg></span>EchoClip</a>
+<p class="footer__lede">En gratis inspelare för spelklipp med öppen källkod för Windows och Linux.</p>
+</div>
+<div class="span-2 footer__col"><h3>Echo</h3><ul><li><a href="/sv/#features">Funktioner</a></li><li><a href="/sv/#extras">Små extrasaker</a></li><li><a href="/sv/pricing">Echo Cloud</a></li><li><a href="/changelog">Ändringslogg</a></li><li><a href="/sv/vs-medal">Echo vs Medal</a></li><li><a href="/sv/clip-games-on-linux">Spelklipp på Linux</a></li><li><a href="/medalencoder-exe">MedalEncoder.exe</a></li></ul></div>
+<div class="span-2 footer__col"><h3>Hjälp</h3><ul><li><a href="https://discord.gg/JPVewEfUQs">Discord</a></li><li><a href="mailto:support@echoclip.link">Hjälp via e-post</a></li></ul></div>
+<div class="span-2 footer__col"><h3>Källkod</h3><ul><li><a href="https://github.com/Resister0/echoclip">GitHub</a></li><li><a href="/code-signing">Policy för kodsignering</a></li></ul></div>
+<div class="span-2 footer__col"><h3>Juridik</h3><ul><li><a href="/terms">Villkor</a></li><li><a href="/privacy">Integritet</a></li><li><a href="/status">Status</a></li></ul></div>
+</div>
+<div aria-label="Mer från Sonela" class="ec-more"><a class="ec-more__brand" href="https://sonela.app/"><img alt="" height="32" loading="lazy" src="/icons/sonela.svg" width="32"/><span><b>Mer från Sonela</b><small>Echo är en del av Sonela: små gratisappar för PC-spelare</small></span></a>
+<a class="ec-more__app" href="https://sonela.app/aimdot"><img alt="" height="32" loading="lazy" src="/icons/aimdot.svg" width="32"/><span><b>Aimdot</b><small>Sikte på skärmen · ute nu</small></span></a>
+<a class="ec-more__app" href="https://sonela.app/lasso"><img alt="" height="32" loading="lazy" src="/icons/lasso.svg" width="32"/><span><b>Lasso</b><small>Skärmbilder · ute nu</small></span></a>
+<a class="ec-more__link" href="https://sonela.app/">sonela.app</a></div>
+<!-- i18n:langs -->
+<nav class="ec-langs" aria-label="Language" translate="no"><a href="/clip-games-on-linux" hreflang="en" lang="en">English</a> <a href="/pt/clip-games-on-linux" hreflang="pt" lang="pt">Português (Brasil)</a> <a href="/de/clip-games-on-linux" hreflang="de" lang="de">Deutsch</a> <a href="/es/clip-games-on-linux" hreflang="es" lang="es">Español</a> <a href="/fr/clip-games-on-linux" hreflang="fr" lang="fr">Français</a> <a href="/tr/clip-games-on-linux" hreflang="tr" lang="tr">Türkçe</a> <a href="/ja/clip-games-on-linux" hreflang="ja" lang="ja">日本語</a> <a href="/da/clip-games-on-linux" hreflang="da" lang="da">Dansk</a> <a href="/fo/clip-games-on-linux" hreflang="fo" lang="fo">Føroyskt</a> <a href="/pl/clip-games-on-linux" hreflang="pl" lang="pl">Polski</a> <a href="/it/clip-games-on-linux" hreflang="it" lang="it">Italiano</a> <a href="/nl/clip-games-on-linux" hreflang="nl" lang="nl">Nederlands</a> <a href="/sv/clip-games-on-linux" hreflang="sv" lang="sv" aria-current="page">Svenska</a> <a href="/no/clip-games-on-linux" hreflang="no" lang="no">Norsk</a> <a href="/ru/clip-games-on-linux" hreflang="ru" lang="ru">Русский</a> <a href="/uk/clip-games-on-linux" hreflang="uk" lang="uk">Українська</a> <a href="/lt/clip-games-on-linux" hreflang="lt" lang="lt">Lietuvių</a> <a href="/lv/clip-games-on-linux" hreflang="lv" lang="lv">Latviešu</a> <a href="/vi/clip-games-on-linux" hreflang="vi" lang="vi">Tiếng Việt</a></nav>
+<!-- /i18n:langs -->
+<div class="footer__legal"><span>© 2026 EchoClip · "Echo" till vardags · Öppen källkod (GPL-3.0)</span>
+<span>Discord, Medal, Windows och andra produktnamn tillhör sina ägare. EchoClip har ingen koppling till dem.</span></div>
+</div>
+</div>
+</footer>
+<script src="/i18n/sv.js"></script>
+<script src="/site.js"></script>
+<script src="/assets/system.js" type="module"></script>
+<script src="/assets/motion/motion.js" type="module"></script>
+</body>
+</html>

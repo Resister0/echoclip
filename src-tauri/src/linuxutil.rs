@@ -42,13 +42,109 @@ pub fn listen_show(cb: impl Fn() + Send + 'static) {
     });
 }
 
-/// Seconds since the last keyboard / mouse input (KDE / freedesktop screensaver D-Bus; 0 if unknown).
+/// Seconds since the last keyboard / mouse input (0 if unknown).
 pub fn idle_seconds() -> u64 {
+    if let Some(t) = wl_idle::seconds() {
+        return t;
+    }
+    // X11 desktops, and GNOME's own counter
     use dbus::blocking::Connection;
     let Ok(c) = Connection::new_session() else { return 0 };
-    let p = c.with_proxy("org.freedesktop.ScreenSaver", "/org/freedesktop/ScreenSaver", std::time::Duration::from_secs(2));
-    let r: Result<(u32,), _> = p.method_call("org.freedesktop.ScreenSaver", "GetSessionIdleTime", ());
-    r.map(|(ms,)| ms as u64 / 1000).unwrap_or(0)
+    let ask = std::time::Duration::from_secs(2);
+    let r: Result<(u32,), _> = c
+        .with_proxy("org.freedesktop.ScreenSaver", "/org/freedesktop/ScreenSaver", ask)
+        .method_call("org.freedesktop.ScreenSaver", "GetSessionIdleTime", ());
+    if let Ok((ms,)) = r {
+        return ms as u64 / 1000;
+    }
+    let r: Result<(u64,), _> = c
+        .with_proxy("org.gnome.Mutter.IdleMonitor", "/org/gnome/Mutter/IdleMonitor/Core", ask)
+        .method_call("org.gnome.Mutter.IdleMonitor", "GetIdletime", ());
+    r.map(|(ms,)| ms / 1000).unwrap_or(0)
+}
+
+/// Time without input on Wayland (ext-idle-notify: KDE, wlroots). KDE answers the D-Bus question above with "not supported"
+/// there, so idle was always 0 and nothing that waits for an unused PC ever ran.
+mod wl_idle {
+    use std::sync::atomic::{AtomicBool, AtomicU64, Ordering::Relaxed};
+    use std::time::{Duration, SystemTime, UNIX_EPOCH};
+    use wayland_client::globals::{registry_queue_init, GlobalListContents};
+    use wayland_client::protocol::{wl_registry, wl_seat::WlSeat};
+    use wayland_client::{Connection, Dispatch, Proxy, QueueHandle};
+    use wayland_protocols::ext::idle_notify::v1::client::ext_idle_notification_v1::{Event, ExtIdleNotificationV1};
+    use wayland_protocols::ext::idle_notify::v1::client::ext_idle_notifier_v1::ExtIdleNotifierV1;
+
+    /// the desktop speaks up after this long without input
+    const AFTER: u64 = 60;
+    /// unix time of the last input, 0 = the PC is in use
+    static SINCE: AtomicU64 = AtomicU64::new(0);
+    static RUNS: AtomicBool = AtomicBool::new(false);
+    /// when it last failed to start: asked again after ten minutes (the desktop restarted, X11 has none)
+    static FAILED: AtomicU64 = AtomicU64::new(0);
+
+    fn unix() -> u64 {
+        SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0)
+    }
+
+    /// None = not Wayland, or a desktop without it
+    pub fn seconds() -> Option<u64> {
+        std::env::var_os("WAYLAND_DISPLAY")?;
+        let now = unix();
+        if !RUNS.load(Relaxed) {
+            if now.saturating_sub(FAILED.load(Relaxed)) < 600 {
+                return None;
+            }
+            let (tx, rx) = std::sync::mpsc::channel();
+            std::thread::spawn(move || run(tx));
+            if !rx.recv_timeout(Duration::from_secs(2)).unwrap_or(false) {
+                FAILED.store(now, Relaxed);
+                return None;
+            }
+        }
+        Some(match SINCE.load(Relaxed) {
+            0 => 0,
+            t => now.saturating_sub(t),
+        })
+    }
+
+    struct St;
+
+    /// Waits for the desktop's "idle" / "in use" until the connection ends; no wake-ups in between.
+    fn run(started: std::sync::mpsc::Sender<bool>) {
+        let Ok(conn) = Connection::connect_to_env() else { return };
+        let Ok((globals, mut queue)) = registry_queue_init::<St>(&conn) else { return };
+        let qh = queue.handle();
+        let Ok(seat) = globals.bind::<WlSeat, _, _>(&qh, 1..=1, ()) else { return };
+        let Ok(n) = globals.bind::<ExtIdleNotifierV1, _, _>(&qh, 1..=1, ()) else { return };
+        let _note = n.get_idle_notification((AFTER * 1000) as u32, &seat, &qh, ());
+        if queue.roundtrip(&mut St).is_err() || RUNS.swap(true, Relaxed) {
+            return;
+        }
+        SINCE.store(0, Relaxed);
+        let _ = started.send(true);
+        while queue.blocking_dispatch(&mut St).is_ok() {}
+        SINCE.store(0, Relaxed);
+        RUNS.store(false, Relaxed);
+    }
+
+    impl Dispatch<ExtIdleNotificationV1, ()> for St {
+        fn event(_: &mut Self, _: &ExtIdleNotificationV1, e: Event, _: &(), _: &Connection, _: &QueueHandle<Self>) {
+            match e {
+                Event::Idled => SINCE.store(unix().saturating_sub(AFTER), Relaxed),
+                Event::Resumed => SINCE.store(0, Relaxed),
+                _ => {}
+            }
+        }
+    }
+    impl Dispatch<wl_registry::WlRegistry, GlobalListContents> for St {
+        fn event(_: &mut Self, _: &wl_registry::WlRegistry, _: wl_registry::Event, _: &GlobalListContents, _: &Connection, _: &QueueHandle<Self>) {}
+    }
+    impl Dispatch<WlSeat, ()> for St {
+        fn event(_: &mut Self, _: &WlSeat, _: <WlSeat as Proxy>::Event, _: &(), _: &Connection, _: &QueueHandle<Self>) {}
+    }
+    impl Dispatch<ExtIdleNotifierV1, ()> for St {
+        fn event(_: &mut Self, _: &ExtIdleNotifierV1, _: <ExtIdleNotifierV1 as Proxy>::Event, _: &(), _: &Connection, _: &QueueHandle<Self>) {}
+    }
 }
 
 /// Free bytes on the drive that holds `dir`.

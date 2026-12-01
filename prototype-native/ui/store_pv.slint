@@ -23,7 +23,7 @@ export component StorePlayer inherits Rectangle {
             vid := Rectangle {
                 y: 0;
                 height: 252px;
-                border-radius: 8px;
+                border-radius: T.r-m;
                 background: black;
                 clip: true;
                 Image {
@@ -113,8 +113,8 @@ export component StorePlayer inherits Rectangle {
                 }
                 Text {
                     text: Play.time-text + " / " + Play.dur-text;
-                    font-family: "Cascadia Mono";
-                    font-size: 12.5px;
+                    font-family: "JetBrains Mono";
+                    font-size: T.fs-s;
                     color: T.text;
                     vertical-alignment: center;
                 }

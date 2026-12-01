@@ -189,7 +189,16 @@ pub fn soon() {
 pub fn start() {
     slint::Timer::single_shot(Duration::from_secs(30), soon);
     let t = slint::Timer::default();
-    t.start(slint::TimerMode::Repeated, Duration::from_secs(300), soon);
+    t.start(slint::TimerMode::Repeated, Duration::from_secs(300), || {
+        // in the tray every 30 minutes is enough
+        thread_local!(static SKIPPED: std::cell::Cell<u32> = const { std::cell::Cell::new(0) });
+        let shown = crate::UI.with(|u| u.borrow().as_ref().and_then(|w| w.upgrade())).is_some_and(|a| crate::on_screen(&a));
+        let n = SKIPPED.with(|s| s.replace(s.get() + 1));
+        if shown || n >= 5 {
+            SKIPPED.with(|s| s.set(0));
+            soon();
+        }
+    });
     TIMER.with(|x| *x.borrow_mut() = Some(t));
 }
 

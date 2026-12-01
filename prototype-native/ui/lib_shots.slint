@@ -120,7 +120,7 @@ export component ShotViewer inherits Rectangle {
         height: root.bh * root.s;
         // rounded corners only at the fitted size too: a rounded clip draws the WHOLE zoomed picture into an
         // offscreen copy (about 15000 px wide at 8x) at every zoom step, which still lagged far in; square = cheap clip (24 Nov 2026)
-        border-radius: root.s > 1 ? 0 : 8px;
+        border-radius: root.s > 1 ? 0 : T.r-m;
         clip: true;
         drop-shadow-blur: 60px;
         drop-shadow-offset-y: 20px;
@@ -247,14 +247,14 @@ component ShotCard inherits Rectangle {
             spacing: 2px;
             Text {
                 text: s.name;
-                font-size: 14px;
+                font-size: T.fs-m;
                 font-weight: 600 + T.fw;
                 color: T.text;
                 overflow: elide;
             }
             Text {
                 text: Tr.t(s.when);
-                font-size: 12px;
+                font-size: T.fs-s;
                 color: T.muted;
                 overflow: elide;
             }
@@ -298,7 +298,7 @@ export component ShotsPage inherits Rectangle {
             spacing: 12px;
             Text {
                 text: Tr.t(Shots.count);
-                font-size: 14px;
+                font-size: T.fs-m;
                 color: T.muted;
                 vertical-alignment: center;
                 horizontal-stretch: 1;
@@ -306,8 +306,8 @@ export component ShotsPage inherits Rectangle {
             // Echo's toolbar search (by name) on this page
             Rectangle {
                 width: 260px;
-                border-radius: 10px;
-                background: T.panel;
+                border-radius: T.r-m;
+                background: T.panel.with-alpha(0.4); // the page shows through a bit
                 border-width: 1px;
                 border-color: qi.has-focus ? T.accent : T.line;
                 TouchArea {
@@ -326,7 +326,7 @@ export component ShotsPage inherits Rectangle {
                     x: 34px;
                     height: parent.height;
                     text: Tr.t("Search clips…");
-                    font-size: 14px;
+                    font-size: T.fs-m;
                     color: T.dim;
                     vertical-alignment: center;
                 }
@@ -337,7 +337,7 @@ export component ShotsPage inherits Rectangle {
                     text <=> Shots.query;
                     vertical-alignment: center;
                     single-line: true;
-                    font-size: 14px;
+                    font-size: T.fs-m;
                     color: T.text;
                     selection-background-color: T.accent.with-alpha(0.45);
                     edited => { Shots.search(self.text); }
@@ -374,7 +374,7 @@ export component ShotsPage inherits Rectangle {
         if Shots.items.length == 0: Text {
             vertical-stretch: 1;
             text: Tr.t("No screenshots yet - press your screenshot hotkey in a game, or P in the player.");
-            font-size: 14px;
+            font-size: T.fs-m;
             color: T.muted;
             horizontal-alignment: center;
             vertical-alignment: center;
@@ -401,7 +401,7 @@ export component ShotsPage inherits Rectangle {
         width: sbl.preferred-width;
         height: 54px;
         background: T.panel2;
-        border-radius: 12px;
+        border-radius: T.r-l;
         border-width: 1px;
         border-color: T.accent;
         drop-shadow-blur: 40px;
@@ -416,7 +416,7 @@ export component ShotsPage inherits Rectangle {
             spacing: 8px;
             Text {
                 text: Tr.t(Shots.picked-n + " screenshot" + (Shots.picked-n == 1 ? "" : "s") + " selected");
-                font-size: 14px;
+                font-size: T.fs-m;
                 font-weight: 700 + T.fw;
                 color: T.text;
                 vertical-alignment: center;

@@ -76,7 +76,7 @@ component PBox inherits VerticalLayout {
         padding-bottom: 10px;
         Text {
             text: root.title;
-            font-size: 11px;
+            font-size: T.fs-xs;
             font-weight: 700 + T.fw;
             letter-spacing: 1px;
             color: T.dim;
@@ -84,7 +84,7 @@ component PBox inherits VerticalLayout {
         }
         if root.right != "": Text {
             text: root.right;
-            font-size: 11.5px;
+            font-size: T.fs-xs;
             font-weight: 500 + T.fw;
             color: T.dim;
         }
@@ -108,7 +108,7 @@ component DIn inherits Rectangle {
     height: root.multi ? 58px : 36px;
     max-width: 420px;
     background: T.panel2;
-    border-radius: 9px;
+    border-radius: T.r-m;
     border-width: 1px;
     border-color: ti.has-focus ? T.accent : T.line;
     TouchArea {
@@ -119,14 +119,18 @@ component DIn inherits Rectangle {
         x: 10px;
         y: 9px;
         text: "@";
-        font-size: 13.5px;
+        font-size: T.fs-m;
         color: T.dim;
     }
     if ti.text == "": Text {
         x: ti.x;
         y: 9px;
+        width: ti.width;
+        height: root.height - 18px;
+        wrap: root.multi ? word-wrap : no-wrap;
+        overflow: elide;
         text: root.placeholder;
-        font-size: 13.5px;
+        font-size: T.fs-m;
         color: T.dim;
     }
     ti := TextInput {
@@ -137,7 +141,7 @@ component DIn inherits Rectangle {
         vertical-alignment: root.multi ? top : center;
         single-line: !root.multi;
         wrap: root.multi ? word-wrap : no-wrap;
-        font-size: 13.5px;
+        font-size: T.fs-m;
         color: T.text;
         selection-background-color: T.accent.with-alpha(0.45);
         text <=> root.text;
@@ -170,7 +174,7 @@ component Avatar inherits Rectangle {
     }
     if !root.has-pic: Text {
         text: root.letter;
-        font-size: root.size > 40px ? 26px : 14px;
+        font-size: root.size > 40px ? T.fs-h1 : T.fs-m;
         font-weight: 700;
         color: white;
         horizontal-alignment: center;
@@ -180,7 +184,7 @@ component Avatar inherits Rectangle {
         background: #000000aa;
         Text {
             text: Tr.t("Change");
-            font-size: 11.5px;
+            font-size: T.fs-xs;
             font-weight: 600;
             color: white;
         }
@@ -206,14 +210,14 @@ component PRow inherits HorizontalLayout {
         spacing: 4px;
         if root.label != "": Text {
             text: root.label;
-            font-size: 14px;
+            font-size: T.fs-m;
             font-weight: 600 + T.fw;
             color: T.text;
             wrap: word-wrap;
         }
         if root.sub != "": Text {
             text: root.sub;
-            font-size: 12.5px;
+            font-size: T.fs-s;
             color: root.sub-color;
             wrap: word-wrap;
         }
@@ -223,7 +227,7 @@ component PRow inherits HorizontalLayout {
 
 component Label inherits Text {
     width: 110px;
-    font-size: 13px;
+    font-size: T.fs-s;
     color: T.muted;
     vertical-alignment: center;
 }
@@ -242,7 +246,7 @@ component Slots inherits Rectangle {
             spacing: 0;
             Rectangle {
                 height: root.cw * 9 / 16;
-                border-radius: 8px;
+                border-radius: T.r-m;
                 clip: true;
                 background: spot.filled ? T.panel2 : T.text.with-alpha(0.035);
                 border-width: spot.filled ? 0 : 1px;
@@ -255,7 +259,7 @@ component Slots inherits Rectangle {
                 }
                 if !spot.filled: Text {
                     text: Tr.t("Free spot");
-                    font-size: 12px;
+                    font-size: T.fs-s;
                     color: T.dim;
                     horizontal-alignment: center;
                     vertical-alignment: center;
@@ -265,11 +269,11 @@ component Slots inherits Rectangle {
                     Rectangle {
                         width: rt.preferred-width + 20px;
                         height: 26px;
-                        border-radius: 7px;
+                        border-radius: T.r-s;
                         background: ra.has-hover ? T.bad : #000000c0;
                         rt := Text {
                             text: Tr.t("Remove");
-                            font-size: 12px;
+                            font-size: T.fs-s;
                             font-weight: 600;
                             color: white;
                         }
@@ -284,7 +288,7 @@ component Slots inherits Rectangle {
             Text {
                 height: 26px;
                 text: spot.filled ? Pf.on-page[i].title : "";
-                font-size: 12px;
+                font-size: T.fs-s;
                 color: T.muted;
                 overflow: elide;
                 vertical-alignment: center;
@@ -320,7 +324,7 @@ component LinkRow inherits TouchArea {
             y: 8px;
             width: 84px;
             height: 47px;
-            border-radius: 6px;
+            border-radius: T.r-s;
             clip: true;
             background: @linear-gradient(135deg, T.accent.with-alpha(0.25) 0%, T.panel 100%);
             if root.c.has-thumb: Image {
@@ -336,14 +340,14 @@ component LinkRow inherits TouchArea {
             spacing: 3px;
             Text {
                 text: root.c.title;
-                font-size: 13.5px;
+                font-size: T.fs-m;
                 font-weight: 500 + T.fw;
                 color: T.text;
                 overflow: elide;
             }
             Text {
                 text: root.c.sub;
-                font-size: 12px;
+                font-size: T.fs-s;
                 color: T.muted;
                 overflow: elide;
             }
@@ -351,8 +355,8 @@ component LinkRow inherits TouchArea {
         Text {
             width: 74px;
             text: root.c.views + (root.c.views == 1 ? " view" : " views");
-            font-family: "Cascadia Mono";
-            font-size: 12px;
+            font-family: "JetBrains Mono";
+            font-size: T.fs-s;
             color: T.muted;
             horizontal-alignment: right;
             vertical-alignment: center;
@@ -396,7 +400,7 @@ component LinkOpen inherits Rectangle {
         Rectangle {
             width: 400px;
             height: 225px;
-            border-radius: 10px;
+            border-radius: T.r-m;
             clip: true;
             background: @linear-gradient(135deg, T.accent.with-alpha(0.25) 0%, T.panel 100%);
             if root.c.has-thumb: Image {
@@ -443,14 +447,14 @@ component LinkOpen inherits Rectangle {
                 spacing: 3px;
                 Text {
                     text: root.c.title;
-                    font-size: 16px;
+                    font-size: T.fs-l;
                     font-weight: 600 + T.fw;
                     color: T.text;
                     overflow: elide;
                 }
                 if root.c.len != "": Text {
                     text: root.c.len;
-                    font-size: 12.5px;
+                    font-size: T.fs-s;
                     color: T.muted;
                 }
             }
@@ -462,14 +466,14 @@ component LinkOpen inherits Rectangle {
                     spacing: 2px;
                     Text {
                         text: i == 0 ? root.c.views : i == 1 ? root.c.when : root.c.ends;
-                        font-family: "Cascadia Mono";
-                        font-size: 17px;
+                        font-family: "JetBrains Mono";
+                        font-size: T.fs-xl;
                         font-weight: 600;
                         color: i == 0 ? T.accent-text : T.text;
                     }
                     Text {
                         text: Tr.t(i == 0 ? (root.c.views == 1 ? "view" : "views") : i == 1 ? "shared" : "expires");
-                        font-size: 11.5px;
+                        font-size: T.fs-xs;
                         color: T.dim;
                     }
                 }
@@ -499,7 +503,7 @@ component LinkOpen inherits Rectangle {
             Rectangle {
                 height: 34px;
                 max-width: 420px;
-                border-radius: 8px;
+                border-radius: T.r-m;
                 background: T.panel;
                 border-width: 1px;
                 border-color: T.line;
@@ -507,8 +511,8 @@ component LinkOpen inherits Rectangle {
                     x: 10px;
                     width: parent.width - 20px;
                     text: root.c.url;
-                    font-family: "Cascadia Mono";
-                    font-size: 12px;
+                    font-family: "JetBrains Mono";
+                    font-size: T.fs-s;
                     color: T.muted;
                     overflow: elide;
                     vertical-alignment: center;
@@ -523,13 +527,13 @@ component LinkOpen inherits Rectangle {
                     alignment: center;
                     Text {
                         text: Tr.t("On my page");
-                        font-size: 13px;
+                        font-size: T.fs-s;
                         font-weight: 500 + T.fw;
                         color: T.text;
                     }
                     Text {
                         text: root.full ? Tr.t("Your page is full - remove a clip there first") : Tr.t("People who open your page see it");
-                        font-size: 12px;
+                        font-size: T.fs-s;
                         color: T.muted;
                     }
                 }
@@ -548,24 +552,24 @@ component LinkOpen inherits Rectangle {
             spacing: 6px;
             Text {
                 text: Tr.t("When you post it in Discord");
-                font-size: 11.5px;
+                font-size: T.fs-xs;
                 color: T.dim;
             }
             Rectangle {
                 height: dc.preferred-height;
-                border-radius: 6px;
+                border-radius: T.r-s;
                 background: #2b2d31;
-                Rectangle { x: 0; width: 4px; border-top-left-radius: 6px; border-bottom-left-radius: 6px; background: T.accent; }
+                Rectangle { x: 0; width: 4px; border-top-left-radius: T.r-s; border-bottom-left-radius: T.r-s; background: T.accent; }
                 dc := VerticalLayout {
                     padding: 12px;
                     padding-left: 16px;
                     spacing: 5px;
-                    Text { text: "echoclip.link"; font-size: 11.5px; color: #b5bac1; }
-                    Text { text: root.c.title; font-size: 13.5px; font-weight: 600; color: #00a8fc; overflow: elide; }
-                    Text { text: (root.c.len != "" ? root.c.len + " · " : "") + "Shared with Echo"; font-size: 12px; color: #dbdee1; }
+                    Text { text: "echoclip.link"; font-size: T.fs-xs; color: #b5bac1; }
+                    Text { text: root.c.title; font-size: T.fs-m; font-weight: 600; color: #00a8fc; overflow: elide; }
+                    Text { text: (root.c.len != "" ? root.c.len + " · " : "") + "Shared with Echo"; font-size: T.fs-s; color: #dbdee1; }
                     Rectangle {
                         height: (270px - 28px) * 9 / 16;
-                        border-radius: 4px;
+                        border-radius: T.r-s;
                         clip: true;
                         background: #1e1f22;
                         if root.c.has-thumb: Image {
@@ -586,7 +590,7 @@ export component ProfilePanel inherits VerticalLayout {
     // Echo: the second <p> of #sec-profile, above #profbody
     Text {
         text: Tr.t("Your own little page at echoclip.link/u/yourname: a name, picture, a few words and up to 6 clips you're proud of. Share links show who clipped them. Follow friends to keep their pages one click away. Optional, and no feeds.");
-        font-size: 14px;
+        font-size: T.fs-m;
         color: T.muted;
         wrap: word-wrap;
     }
@@ -662,7 +666,7 @@ export component ProfilePanel inherits VerticalLayout {
                     Rectangle {
                         height: pv.preferred-height;
                         background: T.panel;
-                        border-radius: 12px;
+                        border-radius: T.r-l;
                         border-width: 1px;
                         border-color: T.line;
                         pv := VerticalLayout {
@@ -683,7 +687,7 @@ export component ProfilePanel inherits VerticalLayout {
                             Rectangle { height: 6px; }
                             Text {
                                 text: Pf.saved-name;
-                                font-size: 15px;
+                                font-size: T.fs-l;
                                 font-weight: 700 + T.fw;
                                 color: T.text;
                                 horizontal-alignment: center;
@@ -691,7 +695,7 @@ export component ProfilePanel inherits VerticalLayout {
                             }
                             Text {
                                 text: "@" + Pf.saved-handle + " · " + Pf.followers;
-                                font-size: 12px;
+                                font-size: T.fs-s;
                                 color: T.muted;
                                 horizontal-alignment: center;
                                 overflow: elide;
@@ -707,7 +711,7 @@ export component ProfilePanel inherits VerticalLayout {
                                     y: floor(i / 3) * (parent.chh + 4px);
                                     width: parent.cw;
                                     height: parent.chh;
-                                    border-radius: 4px;
+                                    border-radius: T.r-s;
                                     clip: true;
                                     background: T.text.with-alpha(0.05);
                                     if i < Pf.on-page.length && Pf.on-page[i].has-thumb: Image {
@@ -721,7 +725,7 @@ export component ProfilePanel inherits VerticalLayout {
                             Rectangle { height: 8px; }
                             Text {
                                 text: "echoclip.link/u/" + Pf.saved-handle;
-                                font-size: 12px;
+                                font-size: T.fs-s;
                                 color: lka.has-hover ? T.text : T.accent-text;
                                 horizontal-alignment: center;
                                 overflow: elide;
@@ -736,6 +740,8 @@ export component ProfilePanel inherits VerticalLayout {
                 // the form
                 VerticalLayout {
                     horizontal-stretch: 1;
+                    // the same width with and without the "Remove picture" button
+                    preferred-width: 460px;
                     max-width: 640px;
                     spacing: 10px;
                     HorizontalLayout {
@@ -816,7 +822,7 @@ export component ProfilePanel inherits VerticalLayout {
                                 }
                                 if !Pf.own: Text {
                                     text: "+";
-                                    font-size: 13px;
+                                    font-size: T.fs-s;
                                     font-weight: 800;
                                     color: white;
                                     horizontal-alignment: center;
@@ -838,7 +844,7 @@ export component ProfilePanel inherits VerticalLayout {
                         padding-top: 6px;
                         Text {
                             text: Tr.t("Changes show on your page right away.");
-                            font-size: 12.5px;
+                            font-size: T.fs-s;
                             color: T.dim;
                             vertical-alignment: center;
                             horizontal-stretch: 1;
@@ -923,13 +929,13 @@ export component ProfilePanel inherits VerticalLayout {
                         alignment: center;
                         Text {
                             text: f.name;
-                            font-size: 14px;
+                            font-size: T.fs-m;
                             font-weight: 700 + T.fw;
                             color: T.text;
                         }
                         Text {
                             text: "@" + f.handle;
-                            font-size: 12.5px;
+                            font-size: T.fs-s;
                             color: T.muted;
                         }
                     }
