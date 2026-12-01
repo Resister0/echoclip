@@ -157,6 +157,11 @@ pub fn foreground_hwnd() -> isize {
 pub fn window_alive(hwnd: isize) -> bool {
     unsafe { windows::Win32::UI::WindowsAndMessaging::IsWindow(HWND(hwnd as _)).as_bool() }
 }
+pub fn window_pid(hwnd: isize) -> u32 {
+    let mut pid = 0u32;
+    unsafe { GetWindowThreadProcessId(HWND(hwnd as _), Some(&mut pid)) };
+    pid
+}
 
 /// (pid, exe file stem, window title) of the foreground window.
 pub fn foreground_pid() -> Option<(u32, String, String)> {

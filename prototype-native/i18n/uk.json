@@ -2235,7 +2235,15 @@
   "✓ Everything works - you're ready to clip.": "✓ Усе працює - ти готовий кліпувати.",
   "✓ Healthy": "✓ Усе гаразд",
   "✓ Healthy · {} free": "✓ Усе гаразд · вільно {}",
-  "✓ Your mic works (loudest {} dB).": "✓ Твій мікрофон працює (найгучніше {} dB)."
+  "✓ Your mic works (loudest {} dB).": "✓ Твій мікрофон працює (найгучніше {} dB).",
+  "Only the game window": "Лише вікно гри",
+  "Paused · the game is minimised": "На паузі · гру згорнуто",
+  "Records only the game's own window, so overlays and your desktop stay out of the clip. Echo pauses while the game is minimised.": "Записує лише вікно гри, тож оверлеї та робочий стіл не потрапляють у кліп. Поки гру згорнуто, Echo стоїть на паузі.",
+  "Records only the game's own window, so overlays stay out of the clip. Echo pauses while the game is minimised; in a voice call it records the whole monitor then.": "Записує лише вікно гри, тож оверлеї не потрапляють у кліп. Поки гру згорнуто, Echo стоїть на паузі; під час голосового дзвінка тоді записує весь монітор.",
+  "Starts again when the game window is open": "Знову запуститься, коли вікно гри буде відкрите",
+  "The game is minimised": "Гру згорнуто",
+  "While a game is open": "Поки гра відкрита",
+  "the game is minimised": "гру згорнуто"
  },
- "version": 12
+ "version": 13
 }

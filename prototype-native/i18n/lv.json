@@ -2235,7 +2235,15 @@
   "✓ Everything works - you're ready to clip.": "✓ Viss darbojas - esi gatavs klipošanai.",
   "✓ Healthy": "✓ Kārtībā",
   "✓ Healthy · {} free": "✓ Kārtībā · {} brīvi",
-  "✓ Your mic works (loudest {} dB).": "✓ Tavs mikrofons darbojas (skaļākais {} dB)."
+  "✓ Your mic works (loudest {} dB).": "✓ Tavs mikrofons darbojas (skaļākais {} dB).",
+  "Only the game window": "Tikai spēles logs",
+  "Paused · the game is minimised": "Apturēts · spēle ir minimizēta",
+  "Records only the game's own window, so overlays and your desktop stay out of the clip. Echo pauses while the game is minimised.": "Ieraksta tikai spēles logu, lai pārklājumi un darbvirsma nenonāk klipā. Kamēr spēle ir minimizēta, Echo aptur ierakstīšanu.",
+  "Records only the game's own window, so overlays stay out of the clip. Echo pauses while the game is minimised; in a voice call it records the whole monitor then.": "Ieraksta tikai spēles logu, lai pārklājumi nenonāk klipā. Kamēr spēle ir minimizēta, Echo aptur ierakstīšanu; balss zvanā tas tad ieraksta visu monitoru.",
+  "Starts again when the game window is open": "Sākas atkal, kad spēles logs ir atvērts",
+  "The game is minimised": "Spēle ir minimizēta",
+  "While a game is open": "Kamēr spēle ir atvērta",
+  "the game is minimised": "spēle ir minimizēta"
  },
- "version": 11
+ "version": 12
 }

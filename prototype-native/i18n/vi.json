@@ -2235,7 +2235,15 @@
   "✓ Everything works - you're ready to clip.": "✓ Mọi thứ đều hoạt động - bạn đã sẵn sàng để clip.",
   "✓ Healthy": "✓ Tốt",
   "✓ Healthy · {} free": "✓ Tốt · còn trống {}",
-  "✓ Your mic works (loudest {} dB).": "✓ Mic của bạn hoạt động (lớn nhất {} dB)."
+  "✓ Your mic works (loudest {} dB).": "✓ Mic của bạn hoạt động (lớn nhất {} dB).",
+  "Only the game window": "Chỉ cửa sổ game",
+  "Paused · the game is minimised": "Đã tạm dừng · game đang thu nhỏ",
+  "Records only the game's own window, so overlays and your desktop stay out of the clip. Echo pauses while the game is minimised.": "Chỉ ghi cửa sổ của game, để các lớp phủ và màn hình desktop không lọt vào clip. Echo tạm dừng khi game đang thu nhỏ.",
+  "Records only the game's own window, so overlays stay out of the clip. Echo pauses while the game is minimised; in a voice call it records the whole monitor then.": "Chỉ ghi cửa sổ của game, để các lớp phủ không lọt vào clip. Echo tạm dừng khi game đang thu nhỏ; nếu đang trong cuộc gọi thoại thì khi đó ghi toàn bộ màn hình.",
+  "Starts again when the game window is open": "Chạy lại khi cửa sổ game mở",
+  "The game is minimised": "Game đang thu nhỏ",
+  "While a game is open": "Khi có game đang mở",
+  "the game is minimised": "game đang thu nhỏ"
  },
- "version": 9
+ "version": 10
 }

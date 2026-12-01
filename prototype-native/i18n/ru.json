@@ -2235,7 +2235,15 @@
   "✓ Everything works - you're ready to clip.": "✓ Всё работает - можно сохранять клипы.",
   "✓ Healthy": "✓ В порядке",
   "✓ Healthy · {} free": "✓ В порядке · свободно {}",
-  "✓ Your mic works (loudest {} dB).": "✓ Ваш микрофон работает (самый громкий звук {} dB)."
+  "✓ Your mic works (loudest {} dB).": "✓ Ваш микрофон работает (самый громкий звук {} dB).",
+  "Only the game window": "Только окно игры",
+  "Paused · the game is minimised": "Приостановлено · игра свёрнута",
+  "Records only the game's own window, so overlays and your desktop stay out of the clip. Echo pauses while the game is minimised.": "Записывает только окно игры, чтобы оверлеи и рабочий стол не попадали в клип. Пока игра свёрнута, Echo приостанавливает запись.",
+  "Records only the game's own window, so overlays stay out of the clip. Echo pauses while the game is minimised; in a voice call it records the whole monitor then.": "Записывает только окно игры, чтобы оверлеи не попадали в клип. Пока игра свёрнута, Echo приостанавливает запись; во время голосового звонка тогда записывается весь монитор.",
+  "Starts again when the game window is open": "Снова запустится, когда окно игры будет открыто",
+  "The game is minimised": "Игра свёрнута",
+  "While a game is open": "Пока открыта игра",
+  "the game is minimised": "игра свёрнута"
  },
- "version": 12
+ "version": 13
 }

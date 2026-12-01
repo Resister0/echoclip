@@ -2235,7 +2235,15 @@
   "✓ Everything works - you're ready to clip.": "✓ Tudo funciona - você está pronto para clipar.",
   "✓ Healthy": "✓ Tudo certo",
   "✓ Healthy · {} free": "✓ Tudo certo · {} livres",
-  "✓ Your mic works (loudest {} dB).": "✓ Seu mic funciona (mais alto {} dB)."
+  "✓ Your mic works (loudest {} dB).": "✓ Seu mic funciona (mais alto {} dB).",
+  "Only the game window": "Só a janela do jogo",
+  "Paused · the game is minimised": "Pausado · o jogo está minimizado",
+  "Records only the game's own window, so overlays and your desktop stay out of the clip. Echo pauses while the game is minimised.": "Grava só a janela do jogo, assim overlays e sua área de trabalho ficam fora do clipe. O Echo pausa enquanto o jogo está minimizado.",
+  "Records only the game's own window, so overlays stay out of the clip. Echo pauses while the game is minimised; in a voice call it records the whole monitor then.": "Grava só a janela do jogo, assim overlays ficam fora do clipe. O Echo pausa enquanto o jogo está minimizado; em uma chamada de voz, grava então o monitor inteiro.",
+  "Starts again when the game window is open": "Volta quando a janela do jogo estiver aberta",
+  "The game is minimised": "O jogo está minimizado",
+  "While a game is open": "Enquanto um jogo está aberto",
+  "the game is minimised": "o jogo está minimizado"
  },
- "version": 11
+ "version": 12
 }

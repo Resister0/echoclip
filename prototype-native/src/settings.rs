@@ -1136,16 +1136,6 @@ impl Store {
                     mons.push(opt(&curmon, &format!("{curmon} (not connected)")));
                 }
                 let mut cap = vec![self.sel("monitor", "Monitor", "HDR monitors are converted to normal colours automatically.", mons)];
-                if cfg!(windows) {
-                    cap.push(self.seg(
-                        "capture",
-                        "Record",
-                        vec![
-                            opth("screen", "Whole monitor", "Records everything on the monitor, including Discord or anything else on top."),
-                            opth("game", "Game window when open", "Switches to just the game window while a game is open, so overlays on top stay out of the clip. Switching takes a few seconds and starts a fresh buffer."),
-                        ],
-                    ));
-                }
                 cap.push(self.sw("capture_cursor", "Mouse pointer", "Show the pointer in clips, e.g. in menus, phones and inventories. Games that hide it while you play stay clean."));
                 cap.push(self.seg(
                     "codec",
@@ -1255,7 +1245,7 @@ impl Store {
                 )
             }
             "games" => {
-                let when = vec![
+                let mut when = vec![
                     {
                         // one choice instead of two switches that hung together
                         let value = match (self.b("only_while_game"), self.b("record_discord_calls")) {
@@ -1283,6 +1273,22 @@ impl Store {
                         "After a clip is saved the replay buffer starts empty, so the next clip never repeats the same moments.",
                     ),
                 ];
+                // right under what it belongs to; on the Quality page it looked like a second answer to the same question
+                if cfg!(windows) {
+                    let only = match (self.b("only_while_game"), self.b("record_discord_calls")) {
+                        (false, _) => "Switches to just the game window while a game is open, so overlays on top stay out of the clip. Switching takes a few seconds and starts a fresh buffer.",
+                        (true, false) => "Records only the game's own window, so overlays and your desktop stay out of the clip. Echo pauses while the game is minimised.",
+                        (true, true) => "Records only the game's own window, so overlays stay out of the clip. Echo pauses while the game is minimised; in a voice call it records the whole monitor then.",
+                    };
+                    when.insert(1, self.seg(
+                        "capture",
+                        "While a game is open",
+                        vec![
+                            opth("screen", "Whole monitor", "Records everything on the monitor, including Discord or anything else on top."),
+                            opth("game", "Only the game window", only),
+                        ],
+                    ));
+                }
                 let rules = self.v.get("games").and_then(|x| x.as_array()).cloned().unwrap_or_default();
                 let rule = |n: &str| {
                     rules
