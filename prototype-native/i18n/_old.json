@@ -22,5 +22,6 @@
   "Echo keeps the last {} in a rolling buffer (your longest hotkey).",
   "How Echo behaves on your PC. File: {}{}",
   "Start with {}",
-  "your PC"
+  "your PC",
+  "Game window when open"
 ]

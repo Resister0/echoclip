@@ -2235,7 +2235,15 @@
   "✓ Everything works - you're ready to clip.": "✓ Alt fungerer - du er klar til å klippe.",
   "✓ Healthy": "✓ Frisk",
   "✓ Healthy · {} free": "✓ Frisk · {} ledig",
-  "✓ Your mic works (loudest {} dB).": "✓ Mikrofonen din fungerer (høyeste {} dB)."
+  "✓ Your mic works (loudest {} dB).": "✓ Mikrofonen din fungerer (høyeste {} dB).",
+  "Only the game window": "Bare spillvinduet",
+  "Paused · the game is minimised": "På pause · spillet er minimert",
+  "Records only the game's own window, so overlays and your desktop stay out of the clip. Echo pauses while the game is minimised.": "Tar bare opp spillets eget vindu, så overlegg og skrivebordet holdes utenfor klippet. Echo tar pause mens spillet er minimert.",
+  "Records only the game's own window, so overlays stay out of the clip. Echo pauses while the game is minimised; in a voice call it records the whole monitor then.": "Tar bare opp spillets eget vindu, så overlegg holdes utenfor klippet. Echo tar pause mens spillet er minimert; i en talesamtale tar den da opp hele skjermen.",
+  "Starts again when the game window is open": "Starter igjen når spillvinduet er åpent",
+  "The game is minimised": "Spillet er minimert",
+  "While a game is open": "Mens et spill er åpent",
+  "the game is minimised": "spillet er minimert"
  },
- "version": 12
+ "version": 13
 }

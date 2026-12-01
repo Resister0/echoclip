@@ -2235,7 +2235,15 @@
   "✓ Everything works - you're ready to clip.": "✓ すべて正常です。クリップの準備ができました。",
   "✓ Healthy": "✓ 正常",
   "✓ Healthy · {} free": "✓ 正常 · 空き{}",
-  "✓ Your mic works (loudest {} dB).": "✓ マイクは正常です（最大 {} dB）。"
+  "✓ Your mic works (loudest {} dB).": "✓ マイクは正常です（最大 {} dB）。",
+  "Only the game window": "ゲームウィンドウだけ",
+  "Paused · the game is minimised": "一時停止中 · ゲームが最小化されています",
+  "Records only the game's own window, so overlays and your desktop stay out of the clip. Echo pauses while the game is minimised.": "ゲームのウィンドウだけを録画するので、オーバーレイやデスクトップはクリップに入りません。ゲームが最小化されている間は一時停止します。",
+  "Records only the game's own window, so overlays stay out of the clip. Echo pauses while the game is minimised; in a voice call it records the whole monitor then.": "ゲームのウィンドウだけを録画するので、オーバーレイはクリップに入りません。ゲームが最小化されている間は一時停止します。ボイス通話中はその間モニター全体を録画します。",
+  "Starts again when the game window is open": "ゲームウィンドウが開くと再開します",
+  "The game is minimised": "ゲームが最小化されています",
+  "While a game is open": "ゲームが開いている間",
+  "the game is minimised": "ゲームが最小化されています"
  },
- "version": 11
+ "version": 12
 }

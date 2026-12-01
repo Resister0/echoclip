@@ -2235,7 +2235,15 @@
   "✓ Everything works - you're ready to clip.": "✓ Her şey çalışıyor - kliplemeye hazırsın.",
   "✓ Healthy": "✓ Sağlıklı",
   "✓ Healthy · {} free": "✓ Sağlıklı · {} boş",
-  "✓ Your mic works (loudest {} dB).": "✓ Mikrofonun çalışıyor (en yüksek {} dB)."
+  "✓ Your mic works (loudest {} dB).": "✓ Mikrofonun çalışıyor (en yüksek {} dB).",
+  "Only the game window": "Sadece oyun penceresi",
+  "Paused · the game is minimised": "Duraklatıldı · oyun simge durumunda",
+  "Records only the game's own window, so overlays and your desktop stay out of the clip. Echo pauses while the game is minimised.": "Sadece oyunun kendi penceresini kaydeder, böylece üstteki katmanlar ve masaüstün klibe girmez. Oyun simge durumuna küçültülmüşken Echo duraklar.",
+  "Records only the game's own window, so overlays stay out of the clip. Echo pauses while the game is minimised; in a voice call it records the whole monitor then.": "Sadece oyunun kendi penceresini kaydeder, böylece üstteki katmanlar klibe girmez. Oyun simge durumuna küçültülmüşken Echo duraklar; sesli aramadayken o sırada tüm monitörü kaydeder.",
+  "Starts again when the game window is open": "Oyun penceresi açılınca yeniden başlar",
+  "The game is minimised": "Oyun simge durumunda",
+  "While a game is open": "Bir oyun açıkken",
+  "the game is minimised": "oyun simge durumunda"
  },
- "version": 11
+ "version": 12
 }

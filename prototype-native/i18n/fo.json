@@ -2235,7 +2235,15 @@
   "✓ Everything works - you're ready to clip.": "✓ Alt virkar - nú kanst tú klippa.",
   "✓ Healthy": "✓ Í lagi",
   "✓ Healthy · {} free": "✓ Í lagi · {} leyst",
-  "✓ Your mic works (loudest {} dB).": "✓ Mikrofonin virkar (hægst {} dB)."
+  "✓ Your mic works (loudest {} dB).": "✓ Mikrofonin virkar (hægst {} dB).",
+  "Only the game window": "Bara spælvindeygað",
+  "Paused · the game is minimised": "Steðgað · spælið er minkað",
+  "Records only the game's own window, so overlays and your desktop stay out of the clip. Echo pauses while the game is minimised.": "Tekur bara upp vindeygað hjá spælinum, so yvirlegg og títt skriviborð ikki koma við í klippið. Echo steðgar, meðan spælið er minkað.",
+  "Records only the game's own window, so overlays stay out of the clip. Echo pauses while the game is minimised; in a voice call it records the whole monitor then.": "Tekur bara upp vindeygað hjá spælinum, so yvirlegg ikki koma við í klippið. Echo steðgar, meðan spælið er minkað; í eini talusamrøðu tekur tað tá allan skíggjan upp.",
+  "Starts again when the game window is open": "Byrjar aftur, tá ið spælvindeygað er opið",
+  "The game is minimised": "Spælið er minkað",
+  "While a game is open": "Meðan eitt spæl er opið",
+  "the game is minimised": "spælið er minkað"
  },
- "version": 11
+ "version": 12
 }

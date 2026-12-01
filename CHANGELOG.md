@@ -7,6 +7,7 @@ internal builds). Release builds since the open-source switch come from this rep
 - Echo can update itself: a few hours after a new version is out, while it sits in the tray and no game, voice call or recording is running. It comes back in the tray. Switch: Settings > App Settings > "Update by itself"
 - Voice chat: the Discord track is now Voice chat - TeamSpeak, Mumble, Steam voice chat, Teams, WhatsApp and more land on it too, and the editor shows which app each track came from (clips saved from now on)
 - Settings > Games: one choice for what Echo records - desktop + games, games + voice calls, or games only
+- Windows: "Record" moved from Settings > Quality to Settings > Games and is now "While a game is open": the whole monitor, or only the game window. With Games only and Only the game window the desktop is no longer recorded: Echo pauses while the game is minimised
 - A lost-frames count next to Record while recording
 - PCs with built-in graphics: a lighter backup when the normal recording path fails, and a suggestion in Settings > Quality. PCs without a video encoder record at 720p / 30 FPS at most
 - Own fonts and one set of text sizes and corners in the whole app, so Windows and Linux look the same; Settings is sorted into clearer groups

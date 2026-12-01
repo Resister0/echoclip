@@ -607,6 +607,7 @@ fn draw_status(a: &AppWindow) {
         "idle" => "Paused · you're idle".to_string(),
         "game" => "Paused · this game isn't recorded".to_string(),
         "nogame" => "Waiting for a game".to_string(),
+        "window" => "Paused · the game is minimised".to_string(),
         _ if on => format!("Recording · last {}", fmt_len(cfg.buffer_seconds())),
         _ if !START_ERR.lock().map_or(true, |e| e.is_empty()) => "Recorder didn't start".to_string(),
         _ if r.mode.lock().map_or(true, |m| m.is_empty()) => "Starting…".to_string(),
@@ -621,6 +622,7 @@ fn draw_status(a: &AppWindow) {
     let pause_tip = match paused.as_str() {
         "nogame" if cfg.record_discord_calls => "Starts by itself when a game opens or you join a voice call",
         "nogame" => "Starts by itself when a game opens",
+        "window" => "Starts again when the game window is open",
         "idle" => "Starts again when you're back",
         "privacy" => "Press the privacy key again to record",
         "game" => "This game is set to not record",
@@ -639,7 +641,7 @@ fn draw_status(a: &AppWindow) {
     // the theme colour while it records
     let starting = r.mode.lock().map_or(true, |m| m.is_empty()) && err.is_empty();
     a.set_rail_state(match paused.as_str() {
-        "privacy" | "idle" | "game" => "Paused".to_string(),
+        "privacy" | "idle" | "game" | "window" => "Paused".to_string(),
         "nogame" => "Waiting for a game".to_string(),
         _ if on => "Ready to clip".to_string(),
         _ if starting => "Starting…".to_string(),
@@ -649,6 +651,7 @@ fn draw_status(a: &AppWindow) {
         "privacy" => "Privacy mode".to_string(),
         "idle" => "You're idle".to_string(),
         "game" => "This game isn't recorded".to_string(),
+        "window" => "The game is minimised".to_string(),
         // the hover box says what starts it
         "nogame" => String::new(),
         _ if on => format!("Last {} · {}", fmt_len(cfg.buffer_seconds()), match mode.as_str() { "gpu" => "GPU", recorder::SOFTWARE_MODE => "CPU 720p", _ => "CPU" }),
@@ -862,7 +865,7 @@ pub fn do_save(seconds: Option<u32>) -> Result<String, String> {
     }
     let paused = rec.pause_reason();
     if !paused.is_empty() {
-        let why = match paused.as_str() { "privacy" => "privacy mode is on", "idle" => "you were away", "game" => "this game is set to not record", _ => "no game is running" };
+        let why = match paused.as_str() { "privacy" => "privacy mode is on", "idle" => "you were away", "game" => "this game is set to not record", "window" => "the game is minimised", _ => "no game is running" };
         recorder::play_sound(Sound::Failed, &cfg, false);
         toast("Not recording", &format!("Paused - {why}"), false);
         let e: Result<String, String> = Err(format!("Recording is paused ({why})"));
@@ -1210,6 +1213,40 @@ fn watch_loop() {
         #[cfg(not(any(windows, target_os = "linux")))]
         let idle_now = || 0u64;
         let idle = if cfg.idle_pause_min > 0 { idle_now() } else { 0 };
+        // the window to record, 0 = the whole monitor
+        #[cfg(windows)]
+        let (want, only_window) = {
+            use echo_core::winutil;
+            // "Games only" (or "Games + voice calls") with "Only the game window": the desktop is never recorded
+            let only = cfg.capture == "game" && cfg.only_while_game && game.is_some();
+            let mut want = if cfg.capture == "game" { game_hwnd } else if vr_hwnd != 0 && !winutil::window_alive(vr_hwnd) { 0 } else { vr_hwnd };
+            let big = |h: isize| {
+                let (ww, wh) = winutil::window_size(h); // a minimised window is about 160 x 28
+                ww >= 800 && wh >= 450
+            };
+            if (want == 0 || want != vr_hwnd) && !big(want) {
+                let now = rec.window.load(Ordering::Relaxed);
+                let (ww, wh) = winutil::window_size(want);
+                want = if only && now != 0 && big(now) && game.as_ref().is_some_and(|g| winutil::window_pid(now) == g.1) {
+                    now // a small window of the same game in front (an error box, its launcher)
+                } else if only && ww >= 320 && wh >= 240 {
+                    want // a game in a small window: without it nothing at all would be recorded
+                } else {
+                    0
+                };
+            }
+            want_seen = if want_seen.0 == want { (want, want_seen.1 + 1) } else { (want, 1) };
+            (want, only)
+        };
+        // the monitor (or a window that is gone) is being recorded: at once. A window that only got small may be
+        // switching to full screen: the second look in a row
+        #[cfg(windows)]
+        let no_window = only_window && want == 0 && !(cfg.record_discord_calls && in_call(&mut call)) && {
+            let now = rec.window.load(Ordering::Relaxed);
+            want_seen.1 >= 2 || now == 0 || !echo_core::winutil::window_alive(now) || !rec.pause_reason().is_empty()
+        };
+        #[cfg(not(windows))]
+        let no_window = false;
         let reason = if PRIVACY_ON.load(Ordering::Relaxed) {
             "privacy"
         } else if cfg.idle_pause_min > 0 && idle >= cfg.idle_pause_min as u64 * 60 {
@@ -1218,12 +1255,14 @@ fn watch_loop() {
             "game"
         } else if cfg.only_while_game && game.is_none() && !(cfg.record_discord_calls && in_call(&mut call)) {
             "nogame"
+        } else if no_window {
+            "window"
         } else {
             ""
         };
         let cur = rec.pause_reason();
         // audio/video clocks split (PC slept, clock jumped): a fresh start fixes the clips
-        if cur.is_empty() && !rec.busy() && rec.session_secs().is_none() && recorder::RESTART_REC.swap(false, Ordering::Relaxed) {
+        if cur.is_empty() && reason.is_empty() && !rec.busy() && rec.session_secs().is_none() && recorder::RESTART_REC.swap(false, Ordering::Relaxed) {
             recorder::log_line("restarting the recorder (clock jump)");
             start_rec(rec);
             down = 0;
@@ -1234,9 +1273,15 @@ fn watch_loop() {
                 recorder::log_line(&format!("pausing recorder ({reason}; idle {idle}s)"));
                 rec.set_pause(reason);
                 rec.stop();
+                recorder::RESTART_REC.store(false, Ordering::Relaxed); // it starts fresh afterwards anyway
             } else if reason.is_empty() {
                 recorder::log_line(&format!("resuming recorder (was {cur})"));
                 rec.set_pause("");
+                // straight on the game's window, not a few seconds of the monitor first
+                #[cfg(windows)]
+                if only_window {
+                    rec.window.store(want, Ordering::Relaxed);
+                }
                 start_rec(rec);
             } else {
                 rec.set_pause(reason);
@@ -1248,16 +1293,9 @@ fn watch_loop() {
         // same target was asked for twice in a row (~6 s) - each switch empties the replay buffer
         #[cfg(windows)]
         {
-            use echo_core::winutil;
-            let mut want = if cfg.capture == "game" { game_hwnd } else if vr_hwnd != 0 && !winutil::window_alive(vr_hwnd) { 0 } else { vr_hwnd };
-            if want != 0 && want != vr_hwnd {
-                let (ww, wh) = winutil::window_size(want);
-                if ww < 800 || wh < 450 {
-                    want = 0;
-                }
-            }
-            want_seen = if want_seen.0 == want { (want, want_seen.1 + 1) } else { (want, 1) };
-            if cur.is_empty() && want != rec.window.load(Ordering::Relaxed) && want_seen.1 >= 2 && rec.session_secs().is_none() && !rec.busy() && !FPS_TESTING.load(Ordering::Relaxed) {
+            let now = rec.window.load(Ordering::Relaxed);
+            let sure = want_seen.1 >= 2 || (only_window && now == 0);
+            if cur.is_empty() && want != now && sure && rec.session_secs().is_none() && !rec.busy() && !FPS_TESTING.load(Ordering::Relaxed) {
                 rec.window.store(want, Ordering::Relaxed);
                 recorder::log_line(if want != 0 { "capture: switching to the game window" } else { "capture: back to the whole monitor" });
                 start_rec(rec);

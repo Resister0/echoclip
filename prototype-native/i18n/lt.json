@@ -1561,7 +1561,7 @@
   "Swedish": "Švedų",
   "Switch plans on the Polar page that opens - your space changes right after": "Pakeisk planą atsidariusiame Polar puslapyje - tavo vieta pasikeis iškart po to",
   "Switch to your game now and play normally": "Dabar persijunk į žaidimą ir žaisk kaip įprasta",
-  "Switches to just the game window while a game is open, so overlays on top stay out of the clip. Switching takes a few seconds and starts a fresh buffer.": "Kol žaidimas atidarytas, įrašo tik žaidimo langą, todėl viršuje esantys perdangos nepatenka į klipą. Perjungimas užtrunka kelias sekundes ir pradeda naują buferį.",
+  "Switches to just the game window while a game is open, so overlays on top stay out of the clip. Switching takes a few seconds and starts a fresh buffer.": "Kol žaidimas atidarytas, įrašo tik žaidimo langą, todėl viršuje esančios perdangos nepatenka į klipą. Perjungimas užtrunka kelias sekundes ir pradeda naują buferį.",
   "Sync": "Sinchronizuoti",
   "Sync now": "Sinchronizuoti dabar",
   "Syncing…": "Sinchronizuojama…",
@@ -2235,7 +2235,15 @@
   "✓ Everything works - you're ready to clip.": "✓ Viskas veikia - esi pasiruošęs klipuoti.",
   "✓ Healthy": "✓ Tvarkoje",
   "✓ Healthy · {} free": "✓ Tvarkoje · laisva {}",
-  "✓ Your mic works (loudest {} dB).": "✓ Tavo mikrofonas veikia (garsiausiai {} dB)."
+  "✓ Your mic works (loudest {} dB).": "✓ Tavo mikrofonas veikia (garsiausiai {} dB).",
+  "Only the game window": "Tik žaidimo langas",
+  "Paused · the game is minimised": "Pristabdyta · žaidimas sumažintas",
+  "Records only the game's own window, so overlays and your desktop stay out of the clip. Echo pauses while the game is minimised.": "Įrašo tik žaidimo langą, todėl perdangos ir darbalaukis nepatenka į klipą. Kol žaidimas sumažintas, Echo pristabdo įrašymą.",
+  "Records only the game's own window, so overlays stay out of the clip. Echo pauses while the game is minimised; in a voice call it records the whole monitor then.": "Įrašo tik žaidimo langą, todėl perdangos nepatenka į klipą. Kol žaidimas sumažintas, Echo pristabdo įrašymą; balso skambučio metu tada įrašo visą monitorių.",
+  "Starts again when the game window is open": "Vėl prasideda, kai žaidimo langas atidarytas",
+  "The game is minimised": "Žaidimas sumažintas",
+  "While a game is open": "Kol žaidimas atidarytas",
+  "the game is minimised": "žaidimas sumažintas"
  },
- "version": 12
+ "version": 13
 }

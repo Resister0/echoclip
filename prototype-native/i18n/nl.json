@@ -2235,7 +2235,15 @@
   "✓ Everything works - you're ready to clip.": "✓ Alles werkt - je kunt gaan clippen.",
   "✓ Healthy": "✓ In orde",
   "✓ Healthy · {} free": "✓ In orde · {} vrij",
-  "✓ Your mic works (loudest {} dB).": "✓ Je microfoon werkt (luidste {} dB)."
+  "✓ Your mic works (loudest {} dB).": "✓ Je microfoon werkt (luidste {} dB).",
+  "Only the game window": "Alleen het gamevenster",
+  "Paused · the game is minimised": "Gepauzeerd · de game is geminimaliseerd",
+  "Records only the game's own window, so overlays and your desktop stay out of the clip. Echo pauses while the game is minimised.": "Neemt alleen het venster van de game op, zodat overlays en je bureaublad buiten de clip blijven. Echo pauzeert terwijl de game geminimaliseerd is.",
+  "Records only the game's own window, so overlays stay out of the clip. Echo pauses while the game is minimised; in a voice call it records the whole monitor then.": "Neemt alleen het venster van de game op, zodat overlays buiten de clip blijven. Echo pauzeert terwijl de game geminimaliseerd is; in een spraakgesprek neemt het dan de hele monitor op.",
+  "Starts again when the game window is open": "Start weer als het gamevenster open is",
+  "The game is minimised": "De game is geminimaliseerd",
+  "While a game is open": "Terwijl een game open is",
+  "the game is minimised": "de game is geminimaliseerd"
  },
- "version": 11
+ "version": 12
 }
