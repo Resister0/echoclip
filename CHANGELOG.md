@@ -3,6 +3,20 @@
 Everything that changed in Echo, newest first. Each section is one published version (or a group of small
 internal builds). Release builds since the open-source switch come from this repository's GitHub Actions.
 
+## 2.0.34 - 2 Dec
+- Auto-clips (Settings > Auto-clips, off until you switch it on): Counter-Strike 2, Dota 2, Rocket League, Minecraft (Java) and Steam achievements save a clip by themselves on kills, goals and other big moments, or only mark them. Echo uses the games' own interfaces; it never reads a game's memory or screen
+- Settings > Echo Profile: badges, a ring and a second colour, and your numbers
+- Editor: Ctrl+V pastes a copied picture as a sticker, and copied files go onto the timeline like dropped ones
+- Editor: stickers stay sharp at full size and move smoothly while you drag them
+- Editor: a piece whose picture you removed shows as an empty frame, and the frames and handles on the video use your accent colour instead of yellow
+- Share links and Echo Cloud uploads are faster: the copy already goes up while Echo is still making it (all but very short clips)
+- Echo Premium: "1440p in Echo Cloud" in Settings > Cloud keeps 1440p in uploads and share links, instead of 1080p
+- Clip cards: a long name runs up to the first button
+- Fixed: Echo could fill the memory while its sound recording was stuck
+- Library with 2 clips per row: a piece of a third card no longer sticks out at the edge
+- Clip cards: the word Copy is as big as its icon
+- The Copy button's hover fills its half cleanly, its tooltips are gone, and the size menu no longer shifts when you pick another default.
+
 ## 2.0.33 - 1 Dec
 - The Bookmark key also works for Record: the moments you mark show as yellow markers on the recording
 

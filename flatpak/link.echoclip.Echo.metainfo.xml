@@ -98,6 +98,11 @@
 
   <!-- ci/build.yml adds a <release> for every publish to the public repo's copy of this file (newest first) -->
   <releases>
+    <release version="2.0.34" date="2026-12-02">
+      <description>
+        <p>Auto-clips (off until you switch them on in Settings): CS2, Dota 2, Rocket League, Minecraft and Steam achievements can save a clip by themselves. New Echo Profile page with badges and colours, Ctrl+V for pictures in the editor, sharp stickers, and faster share links and uploads.</p>
+      </description>
+    </release>
     <release version="2.0.33" date="2026-12-01">
       <description>
         <p>The Bookmark key now also works while you Record: the moments you mark show as yellow markers on the recording.</p>
@@ -239,11 +244,6 @@
       </description>
     </release>
     <release version="1.0.65" date="2026-11-07">
-      <description>
-        <p>Bug fixes and improvements.</p>
-      </description>
-    </release>
-    <release version="1.0.64" date="2026-11-07">
       <description>
         <p>Bug fixes and improvements.</p>
       </description>

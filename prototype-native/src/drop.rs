@@ -150,20 +150,25 @@ fn dropped(a: &AppWindow) {
     }
     // the editor: into the timeline (not the library); pictures / GIFs become stickers
     if a.get_player_open() && a.global::<crate::Ed>().get_open() {
-        for p in paths {
-            let ext = p.extension().map(|x| x.to_string_lossy().to_lowercase()).unwrap_or_default();
-            if PICS.contains(&ext.as_str()) {
-                crate::edui::add_sticker(a, p);
-            } else {
-                crate::edui::add_media_file(a, p);
-            }
-        }
+        editor_files(a, paths);
         return;
     }
     let Some(lib) = crate::LIB.with(|l| l.borrow().clone()) else { return };
     // Echo: the sidebar folder under the mouse, else the folder being viewed, else none
     let folder = if hit { row_folder } else { lib.nav.borrow().strip_prefix("game:").unwrap_or("").to_string() };
     import(a, paths, folder);
+}
+
+/// files for the editor (dropped or pasted): pictures / GIFs become stickers, the rest goes onto the timeline
+pub(crate) fn editor_files(a: &AppWindow, paths: Vec<PathBuf>) {
+    for p in paths {
+        let ext = p.extension().map(|x| x.to_string_lossy().to_lowercase()).unwrap_or_default();
+        if PICS.contains(&ext.as_str()) {
+            crate::edui::add_sticker(a, p);
+        } else {
+            crate::edui::add_media_file(a, p);
+        }
+    }
 }
 
 fn s(n: usize) -> &'static str {

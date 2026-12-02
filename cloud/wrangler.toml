@@ -36,7 +36,10 @@ BUCKET_NAME = "echo-cloud"
 # sender of the sign-in emails (needs a domain verified in Resend)
 MAIL_FROM = "Echo <noreply@echoclip.link>"
 # plans: free quota in GB
-FREE_GB = "10"
+FREE_GB = "5"
+# games Echo may show in Settings > Auto-clips that wait for the game maker's OK, comma-separated ("lol" = League,
+# only after Riot approved the product registration). Changing it needs only a deploy, no new Echo.
+FLAGS = ""
 # storage keys from /creds are read-only: uploads, deletes and moves go through the server (/upload, /delete, /move),
 # so nobody can write past their plan with the keys (newer Echo builds; "rw" = old behaviour)
 UPLOAD_KEYS = "ro"

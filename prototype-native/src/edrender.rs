@@ -1,10 +1,21 @@
 //! Editor part 2: the ASS overlay mpv draws over the preview, mouse on the video, playback over the piece list,
 //! and the export (ffmpeg - same filter graph as Echo's recorder.rs render_edit: pieces, other files, layers,
 //! zoom / blur / colour boxes, stickers, texts, separated audio + layer sound).
+
 use crate::editor::{ass_k, fmt_t, text_em, BoxFx, Drag, Editor, Ovl, Sel, Txt};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::time::{Duration, Instant};
+
+thread_local! {
+    /// the accent as an ASS colour (&HBBGGRR&) for the frames and handles drawn over the preview
+    static SEL_COLOR: std::cell::RefCell<String> = std::cell::RefCell::new("&HFF5C7C&".into());
+}
+
+/// the theme changed (or the editor opened): frames and handles follow its accent
+pub fn set_sel_color(c: slint::Color) {
+    SEL_COLOR.with(|s| *s.borrow_mut() = format!("&H{:02X}{:02X}{:02X}&", c.blue(), c.green(), c.red()));
+}
 
 thread_local! {
     /// last mouse-wheel notch on a layer (one undo step per wheel burst)
@@ -343,7 +354,9 @@ impl Editor {
         }
         let mut ev: Vec<String> = vec![];
         let black = "&H000000&";
-        let yellow = "&H3FD2FF&";
+        // frames and handles on the video take the theme's accent (they were a fixed yellow from the first version)
+        let sel = SEL_COLOR.with(|c| c.borrow().clone());
+        let yellow = sel.as_str();
         if self.gap || self.p.segs.get(self.cur).is_some_and(|s| s.vhide()) {
             ev.push(rect(g.cx, g.cy, g.cw, g.ch, black, 0));
         } else if let Some(s) = self.p.segs.get(self.cur) {
@@ -394,7 +407,7 @@ impl Editor {
                 _ => {}
             }
             if is_sel {
-                let col = if b.kind == "zoom" { "&HFFA24F&" } else { "&H3FD2FF&" }; // Echo: yellow handles (.ebx)
+                let col = if b.kind == "zoom" { "&HFFA24F&" } else { yellow };
                 ev.push(outline(x, y, w, h, col, 1.5 * g.sf));
                 let hs = 8.0 * g.sf;
                 for (hx, hy) in [(x, y), (x + w, y), (x, y + h), (x + w, y + h)] {
@@ -1125,7 +1138,7 @@ impl Editor {
             let en = format!("enable='between(t,{:.3},{:.3})'", b.start.max(0.0), b.end);
             if b.kind == "image" {
                 let k = 1 + files.len() + sticks.iter().position(|s| std::ptr::eq(*s, b)).unwrap_or(0);
-                g.push(format!("[{k}:v]scale={bw}:{bh},format=rgba,colorchannelmixer=aa={:.2}[im{i}]", b.opacity.clamp(0.0, 1.0)));
+                g.push(format!("[{k}:v]scale={bw}:{bh}:flags=lanczos,format=rgba,colorchannelmixer=aa={:.2}[im{i}]", b.opacity.clamp(0.0, 1.0)));
                 g.push(format!("[{last}][im{i}]overlay=x={bx}:y={by}:eof_action=pass:{en}[bx{i}]"));
             } else if b.kind == "blur" {
                 let sg = b.blur.clamp(1.0, 200.0);

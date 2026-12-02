@@ -36,7 +36,7 @@ fn defaults() -> Value {
         "sound_files": {}, "session_key": "", "mic_mute_key": "", "show_key": "", "privacy_key": "", "clear_after_clip": false, "language": "", "push_to_talk": false, "ptt_key": "",
         "mic_denoise": true, "cleanup_days": 0, "lib_view": "grid",
         "shrink_old": false, "shrink_days": 30, "shrink_av1": true, "smart_bitrate": true, "capture_cursor": true,
-        "share_watermark": true, "smart_quality": 72, "pad_buttons": 0, "pad_seconds": 0, "watermark_style": "link",
+        "share_watermark": true, "cloud_1440": false, "smart_quality": 72, "pad_buttons": 0, "pad_seconds": 0, "watermark_style": "link",
         "theme": if cfg!(target_os = "linux") { "system" } else { "" }, "theme_accent": "", "theme_bg": "", "theme_hi": "",
         "monitor": "", "mix_mode": "all", "vol_game": 1.0, "vol_discord": 1.0, "vol_browser": 1.0, "vol_music": 1.0,
         "mix_game": true, "mix_discord": true, "mix_browser": false, "mix_music": false, "mic_mono": false,
@@ -45,7 +45,9 @@ fn defaults() -> Value {
         // Quality > Recording: "" = the same as Clipping; the tab shown last. Without them here set() said "unknown setting".
         "quality_tab": "", "rec_resolution": "", "rec_rc": "", "rec_preset": "very_high",
         // the library grid: clips per row (fewer when the window is narrow), play a clip under the mouse
-        "lib_cols": "4", "hover_play": true
+        "lib_cols": "4", "hover_play": true,
+        "auto_clips": false, "auto_do": "clip", "auto_before": 15, "auto_after": 5, "auto_max": 20,
+        "auto_gap": 0, "auto_pause": 0, "auto_skip_own": true, "auto_tag": true, "auto_popup": "on", "auto_sound": "auto", "auto_volume": 0.5
     })
 }
 
@@ -105,6 +107,12 @@ impl Store {
             for (k, dv) in d {
                 v.entry(k).or_insert(dv);
             }
+        }
+        // the games are off until they're picked, their events have their own starting value
+        for s in &crate::autoclip::SOURCES {
+            v.entry(s.key).or_insert(Value::Bool(false));
+            v.entry(format!("{}_do", s.key)).or_insert(Value::String(String::new()));
+            for e in s.events { v.entry(e.0).or_insert(Value::Bool(e.2)); }
         }
         Store { file, v, found, listening: String::new(), sec: "hotkeys".into(), query: String::new(), games: vec![], usage: vec![], total: 0, monitors: vec![], mics: vec![], mic_test: String::new(), mic_default: String::new() }
     }
@@ -479,11 +487,12 @@ fn rec_mbps(at60: f64, fps: f64, top: f64) -> u32 {
 
 const SECOND_KEY: &str = "Handy for clips of another length: a short one for quick moments, a long one for whole rounds.";
 
-pub const NAV: [(&str, &str, &str, &str); 9] = [
+pub const NAV: [(&str, &str, &str, &str); 10] = [
     ("hotkeys", "Capture Hotkeys", "RECORDING", "M4 6h16a2 2 0 0 1 2 2v8a2 2 0 0 1 -2 2h-16a2 2 0 0 1 -2 -2v-8a2 2 0 0 1 2 -2z M6 10h.1M10 10h.1M14 10h.1M18 10h.1M7 14h10"),
     ("quality", "Quality", "", "M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12M20 18h0 M14 6a2 2 0 1 0 4 0a2 2 0 1 0 -4 0z M8 12a2 2 0 1 0 4 0a2 2 0 1 0 -4 0z M16 18a2 2 0 1 0 4 0a2 2 0 1 0 -4 0z"),
     ("audio", "Audio", "", "M4 9v6h4l5 4V5L8 9z M16 9a4 4 0 0 1 0 6M19 6a8 8 0 0 1 0 12"),
     ("games", "Games", "", "M7 7h10a5 5 0 0 1 5 5v1a5 5 0 0 1 -5 5h-10a5 5 0 0 1 -5 -5v-1a5 5 0 0 1 5 -5z M7 11v3M5.5 12.5h3 M15.2 11.5a0.8 0.8 0 1 0 1.6 0a0.8 0.8 0 1 0 -1.6 0z M17.2 13.5a0.8 0.8 0 1 0 1.6 0a0.8 0.8 0 1 0 -1.6 0z"),
+    ("auto", "Auto-clips", "", "M13 3L5 13.5h6L10 21l8-10.5h-6z"),
     ("storage", "Clips & Storage", "STORAGE", "M5 4h14a2 2 0 0 1 2 2v3a2 2 0 0 1 -2 2h-14a2 2 0 0 1 -2 -2v-3a2 2 0 0 1 2 -2z M5 13h14a2 2 0 0 1 2 2v3a2 2 0 0 1 -2 2h-14a2 2 0 0 1 -2 -2v-3a2 2 0 0 1 2 -2z M7 7.5h.1M7 16.5h.1"),
     ("cloud", "Cloud", "", "M7 19a5 5 0 0 1-.7-9.95A6 6 0 0 1 18 9a4.5 4.5 0 0 1 0 10z"),
     ("profile", "Echo Profile", "APP", "M8 8a4 4 0 1 0 8 0a4 4 0 1 0 -8 0z M4 21a8 8 0 0 1 16 0"),
@@ -1331,6 +1340,78 @@ impl Store {
                     String::new(),
                 )
             }
+            "auto" => {
+                let dim = |mut r: R, off: bool, why: &str| {
+                    r.dep = off;
+                    r.why = if off { why.into() } else { String::new() };
+                    r
+                };
+                let on = self.b("auto_clips");
+                let why = "Auto-clips are off";
+                let mut main = vec![self.sw("auto_clips", "Auto-clips", "Echo saves a clip by itself when a game says something happened. It only listens to what the game or Steam offers on this PC.")];
+                main.push(dim(
+                    self.seg(
+                        "auto_do",
+                        "When something happens",
+                        vec![
+                            opth("clip", "Save a clip", "Saved like any other clip, with a tag that says what happened. Your own clip keys still have the whole buffer."),
+                            opth("mark", "Only mark it", "Shows as a yellow marker on the next clip or recording you save. Nothing is saved by itself."),
+                        ],
+                    ),
+                    !on,
+                    why,
+                ));
+                let clip = on && self.s("auto_do") != "mark";
+                let why2 = if on { "Nothing is saved by itself" } else { why };
+                main.push(dim(self.sel("auto_before", "Before the moment", "How much of what you played before it is in the clip", days_opts(&[(5, "5 s"), (10, "10 s"), (15, "15 s"), (30, "30 s"), (60, "1 min")])), !clip, why2));
+                main.push(dim(self.sel("auto_after", "After the moment", "How long the clip keeps going", days_opts(&[(2, "2 s"), (5, "5 s"), (10, "10 s"), (20, "20 s")])), !clip, why2));
+                let mut limits = vec![];
+                limits.push(dim(self.sel("auto_gap", "Moments close together", "One clip when the next one comes this soon after; the clip then runs that long after the last one. Kills of one round are one clip anyway", days_opts(&[(0, "Own clips"), (10, "Within 10 s"), (20, "Within 20 s"), (40, "Within 40 s")])), !clip, why2));
+                limits.push(dim(self.sel("auto_pause", "Pause between clips", "After an auto-clip, wait this long before the next one", days_opts(&[(0, "None"), (30, "30 s"), (60, "1 min"), (180, "3 min"), (600, "10 min")])), !clip, why2));
+                limits.push(dim(self.sel("auto_max", "Most clips per game", "So a long evening doesn't fill your library. Half an hour without one starts over", days_opts(&[(5, "5"), (10, "10"), (20, "20"), (50, "50"), (100, "100"), (0, "No limit")])), !clip, why2));
+                limits.push(dim(self.sw("auto_skip_own", "Not what you already clipped", "Your own key was quicker and the moment is in that clip: no second one"), !clip, why2));
+                limits.push(dim(self.sw("auto_tag", "Tag with what happened", "\"Ace\", \"Goal\", \"Achievement\": find them in the library by tag"), !clip, why2));
+                let mut tell = vec![];
+                let mut snd = self.sel("auto_sound", "Sound", "Played when a moment is saved or marked", vec![opt("auto", "Its own sound"), opt("saved", "Same as my clips"), opt("off", "No sound")]);
+                if self.s("auto_sound") != "off" {
+                    snd.btn = "Preview".into();
+                    snd.act = "sound:auto".into();
+                }
+                tell.push(dim(snd, !on, why));
+                tell.push(dim(self.pct_slider("auto_volume", "Volume", "Apart from Echo's other sounds", 1.0, None), !on || self.s("auto_sound") == "off", if on { "The sound is off" } else { why }));
+                let own = self.v.get("sound_files").and_then(|f| f.get("auto")).and_then(|f| f.as_str()).unwrap_or("").to_string();
+                tell.push(dim(R {
+                    kind: "soundfiles",
+                    label: "Your own sound".into(),
+                    sub: "A .wav file instead of it (the volume slider doesn't change it)".into(),
+                    opts: vec![opth("auto", "Auto-clip", own.rsplit(['\\', '/']).next().unwrap_or(""))],
+                    ..Default::default()
+                }, !on || self.s("auto_sound") != "auto", if on { "Pick \"Its own sound\" first" } else { why }));
+                tell.push(dim(self.sel("auto_popup", "Notice in the corner", "The small popup over the game", vec![opt("on", "Every time"), opt("limit", "Only when it stops saving"), opt("off", "Never")]), !on || !self.b("show_overlay"), if on { "In-game popup is off (Settings > App)" } else { why }));
+                let mut games = vec![];
+                let mut boxes = vec![];
+                for s in crate::autoclip::SOURCES.iter().filter(|s| crate::autoclip::shown(s)) {
+                    let here = on && self.b(s.key);
+                    let st = if here { crate::autoclip::status(s.src) } else { String::new() };
+                    let sub = if st.is_empty() { crate::i18n::tr(s.sub) } else { format!("{} · {}", crate::i18n::tr(&st), crate::i18n::tr(s.sub)) };
+                    games.push(dim(R { icon: game_icon_file(s.name), ..self.sw(s.key, s.name, &sub) }, !on, why));
+                    if here {
+                        let mut rows: Vec<R> = if s.events.len() > 1 { s.events.iter().map(|e| self.sw(e.0, e.1, "")).collect() } else { vec![] };
+                        rows.push(self.sel(&format!("{}_do", s.key), "In this game", "", vec![opt("", "As set above"), opt("clip", "Save a clip"), opt("mark", "Only mark it")]));
+                        boxes.push(bx(s.name, rows));
+                    }
+                }
+                boxes.insert(0, bx("What to save", main));
+                boxes.insert(1, bx("How many", limits));
+                boxes.insert(2, bx("Sound and notice", tell));
+                boxes.insert(3, bx("Games", games));
+                (
+                    "Auto-clips".into(),
+                    "Kills, goals and achievements save themselves. Off until you turn it on.".into(),
+                    boxes,
+                    "A clip is never longer than your replay buffer (your longest hotkey).".into(),
+                )
+            }
             "storage" => {
                 let mut acc = 0.0;
                 let starts: Vec<String> = self
@@ -1462,7 +1543,7 @@ impl Store {
                 let ec = accs.iter().find(|a| a["provider"] == "echocloud");
                 let size = |b: u64| crate::library::fmt_size(b);
                 let ec_rows = match ec {
-                    None => vec![self.button("Sign in with your email", "10 GB free, nothing to set up. You get a 6-digit code by email - no password.", "Sign in", "ecsignin")],
+                    None => vec![self.button("Sign in with your email", "5 GB free, nothing to set up. You get a 6-digit code by email - no password.", "Sign in", "ecsignin")],
                     // Echo's drawEc: "Signed in · email", "X of Y used" + .ecbar, Upgrade / Manage plan (paid),
                     // Manage space, Sign out, Delete account… - one row; plan cards (#ecplans) right under it
                     Some(a) => {
@@ -1601,7 +1682,10 @@ impl Store {
                 free.dep = matches!(self.s("cloud_upload").as_str(), "" | "off");
                 free.why = if free.dep { "Nothing is uploaded automatically".into() } else { String::new() };
                 sync.push(free);
-                let links = vec![
+                let mut p1440 = self.sw("cloud_1440", "1440p in Echo Cloud", "Clips recorded in 1440p or more keep 1440p in Echo Cloud and in their share links, instead of 1080p. They take more of your space. Counts for new uploads.");
+                p1440.dep = echo_core::recorder::ec_premium() != Some(true);
+                p1440.why = if p1440.dep { "Part of Echo Premium".into() } else { String::new() };
+                let mut links = vec![
                     // the "Original quality in Echo Cloud" switch was removed (10 Nov 2026): Echo Cloud always
                     // gets the smaller copy
                     self.sel(
@@ -1617,6 +1701,7 @@ impl Store {
                     ),
                     self.sw("auto_copy_link", "Copy the link after uploading", "When you upload a clip yourself, its share link lands on your clipboard"),
                 ];
+                if accs.iter().any(|a| a["provider"] == "echocloud") { links.insert(1, p1440); }
                 let others = vec![
                     self.sw("cloud_download", "Get clips from my other PCs", "New clips uploaded by Echo on another PC (or Linux) download here by themselves. Off: they stay in the cloud and play from there"),
                     self.button("Sync now", "Syncs every 5 minutes and right after you save a clip", "Sync now", "syncnow"),
@@ -1636,7 +1721,7 @@ impl Store {
                 let rows: Vec<R> = self.section("cloud").2.into_iter().next().map(|b| b.rows).unwrap_or_default();
                 (
                     "Echo Profile".into(),
-                    "One free account for everything: your profile page, share links with view counts and 10 GB of Echo Cloud backup. Signing in here also signs you in under Cloud, and the other way round.".into(),
+                    "One free account for everything: your profile page, share links with view counts and 5 GB of Echo Cloud backup. Signing in here also signs you in under Cloud, and the other way round.".into(),
                     vec![bx("Sign in", rows)], // the profile itself: lib_profile.slint (ProfilePanel) under it
                     String::new(),
                 )
@@ -1780,7 +1865,7 @@ impl Store {
                     r
                 };
                 let files = self.v.get("sound_files").and_then(|x| x.as_object()).cloned().unwrap_or_default();
-                let names = [("saved", "Clip saved"), ("failed", "Failed"), ("mark", "Bookmark"), ("shot", "Screenshot"), ("stopped", "Recorder stopped")];
+                let names = [("saved", "Clip saved"), ("failed", "Failed"), ("mark", "Bookmark"), ("shot", "Screenshot"), ("stopped", "Recorder stopped"), ("auto", "Auto-clip")];
                 let sounds = vec![
                     self.pct_slider("sound_volume", "Volume", "", 1.0, None),
                     snd("sound_on_save", "Clip saved", "Short chime, also while you're in a fullscreen game", "saved"),

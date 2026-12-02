@@ -1,0 +1,233 @@
+// Public clips, likes and comments. A clip is public only when its owner says so; a share link stays what it was, a link
+// for the people who have it. Writing needs a profile, an age of 13 or more and an account that isn't suspended.
+import { checkComment, checkPublicTitle, suspendedText, suspension } from "./mod.js";
+const now = () => Math.floor(Date.now() / 1000);
+const DAY = 86400;
+export const AGE = 13;
+export const TEXT_MAX = 500;
+const PAGE = 24;
+/// from this many public clips on, the site links to /clips and search engines may show it
+const ENOUGH = 20;
+
+export const SOCIAL_TABLES = [
+  "CREATE TABLE IF NOT EXISTS likes (share_id TEXT NOT NULL, user_id TEXT NOT NULL, at INTEGER NOT NULL, PRIMARY KEY (share_id, user_id))",
+  "CREATE INDEX IF NOT EXISTS likes_user ON likes (user_id)",
+  // parent = the comment it answers (0 = none); hidden = a moderator took it down
+  "CREATE TABLE IF NOT EXISTS comments (id INTEGER PRIMARY KEY AUTOINCREMENT, share_id TEXT NOT NULL, user_id TEXT NOT NULL, parent INTEGER NOT NULL DEFAULT 0, text TEXT NOT NULL, at INTEGER NOT NULL, "
+    + "hidden INTEGER NOT NULL DEFAULT 0, hidden_why TEXT, likes INTEGER NOT NULL DEFAULT 0)",
+  "CREATE INDEX IF NOT EXISTS comments_share ON comments (share_id, parent)",
+  "CREATE INDEX IF NOT EXISTS comments_user ON comments (user_id)",
+  "CREATE TABLE IF NOT EXISTS comment_likes (comment_id INTEGER NOT NULL, user_id TEXT NOT NULL, at INTEGER NOT NULL, PRIMARY KEY (comment_id, user_id))",
+  "CREATE INDEX IF NOT EXISTS comment_likes_user ON comment_likes (user_id)",
+  // whoever somebody blocked can't like or comment on their clips
+  "CREATE TABLE IF NOT EXISTS blocks (user_id TEXT NOT NULL, blocked TEXT NOT NULL, at INTEGER NOT NULL, PRIMARY KEY (user_id, blocked))",
+];
+/// public: 1 = on the Clips page, 0 = not, -1 = a moderator took it off. talk = comments allowed
+export const SOCIAL_COLUMNS = [["public", "INTEGER NOT NULL DEFAULT 0"], ["public_at", "INTEGER NOT NULL DEFAULT 0"], ["game", "TEXT"],
+  ["talk", "INTEGER NOT NULL DEFAULT 1"], ["likes", "INTEGER NOT NULL DEFAULT 0"], ["comments", "INTEGER NOT NULL DEFAULT 0"]];
+export const SOCIAL_INDEX = "CREATE INDEX IF NOT EXISTS shares_public ON shares (public, public_at)";
+export const USER_COLUMNS = [["age_at", "INTEGER NOT NULL DEFAULT 0"]];
+
+const bad = (error, status = 400, more = {}) => ({ error, status, ...more });
+const rowsOf = async (env, sql, ...v) => ((await env.DB.prepare(sql).bind(...v).all()).results) || [];
+/// a public clip that can be seen right now; one "?" = the time
+const LIVE = "s.public = 1 AND s.hidden = 0 AND s.gate IS NULL AND s.kind != 'image' AND (s.expires = 0 OR s.expires > ?)";
+export const isPublic = (row) => row.public === 1 && !row.hidden && !row.gate;
+const CARD = "s.id, s.slug, s.title, s.key, s.game, s.dur, s.thumb, s.views, s.likes, s.comments, s.public_at, p.handle, p.name AS pname, p.avatar, p.color";
+const FROM = "FROM shares s JOIN profiles p ON p.user_id = s.user_id";
+
+// ----- the Clips page -----
+export const games = (env) => rowsOf(env, `SELECT s.game, COUNT(*) AS n, MAX(CASE WHEN s.thumb THEN s.id END) AS pic ${FROM} WHERE ${LIVE} AND s.game != '' GROUP BY s.game ORDER BY n DESC, s.game LIMIT 12`, now());
+/// sort: "new", "top" (all time) or "week"
+export async function list(env, { sort = "new", game = "", page = 1, limit = PAGE, user = "", not = "" } = {}) {
+  const where = [LIVE], args = [now()];
+  if (game) { where.push("s.game = ?"); args.push(game); }
+  if (user) { where.push("s.user_id = ?"); args.push(user); }
+  if (not) { where.push("s.id != ?"); args.push(not); }
+  if (sort === "week") { where.push("s.public_at > ?"); args.push(now() - 7 * DAY); }
+  const by = sort === "new" ? "s.public_at DESC" : "s.views + s.likes * 5 DESC, s.public_at DESC";
+  return rowsOf(env, `SELECT ${CARD} ${FROM} WHERE ${where.join(" AND ")} ORDER BY ${by} LIMIT ? OFFSET ?`, ...args, limit + 1, (page - 1) * limit);
+}
+export const following = (env, userId) => rowsOf(env, `SELECT ${CARD} ${FROM} JOIN follows f ON f.followee = s.user_id WHERE f.follower = ? AND ${LIVE} ORDER BY s.public_at DESC LIMIT 60`, userId, now());
+let open = null, openAt = 0;
+/// are there enough public clips to link to the page?
+export async function enough(env) {
+  if (open !== null && now() - openAt < 600) return open;
+  const r = await env.DB.prepare(`SELECT COUNT(*) AS n FROM shares s WHERE ${LIVE}`).bind(now()).first();
+  open = ((r && r.n) || 0) >= ENOUGH; openAt = now();
+  return open;
+}
+
+// ----- what somebody has to be before they can write something other people see -----
+const named = (env, id) => env.DB.prepare("SELECT handle FROM profiles WHERE user_id = ?").bind(id).first();
+async function mayWrite(env, user) {
+  const paused = await suspension(env, user.id);
+  if (paused) return bad(suspendedText(paused), 403);
+  if (!(await named(env, user.id))) return bad("You need a profile first. Make one in Echo, under Settings → Profile.", 403, { need: "profile" });
+  if (!user.age_at) return bad(`Are you ${AGE} or older?`, 403, { need: "age" });
+  return null;
+}
+export async function setAge(env, user) {
+  await env.DB.prepare("UPDATE users SET age_at = ? WHERE id = ? AND age_at = 0").bind(now(), user.id).run();
+  return { ok: true };
+}
+const blockedBy = (env, owner, other) => env.DB.prepare("SELECT 1 AS x FROM blocks WHERE user_id = ? AND blocked = ?").bind(owner, other).first();
+export async function setBlock(env, user, handle, on) {
+  const p = await env.DB.prepare("SELECT user_id FROM profiles WHERE handle = ?").bind(handle).first();
+  if (!p) return bad("Nobody has that @name", 404);
+  if (p.user_id === user.id) return bad("That's you");
+  if (on === false) await env.DB.prepare("DELETE FROM blocks WHERE user_id = ? AND blocked = ?").bind(user.id, p.user_id).run();
+  else await env.DB.batch([
+    env.DB.prepare("INSERT OR IGNORE INTO blocks (user_id, blocked, at) VALUES (?, ?, ?)").bind(user.id, p.user_id, now()),
+    env.DB.prepare("DELETE FROM follows WHERE follower = ? AND followee = ?").bind(p.user_id, user.id),
+  ]);
+  return { ok: true };
+}
+
+// ----- making a clip public -----
+/// b = { id, public?, talk? }; game = the game's name from the clip's folder
+export async function setPublic(env, user, b, gameOf, allow) {
+  const row = await env.DB.prepare("SELECT * FROM shares WHERE id = ? AND user_id = ? AND kind != 'image'").bind(String(b.id || ""), user.id).first();
+  if (!row || (row.expires && row.expires < now())) return bad("That link is gone", 404);
+  if (b.talk !== undefined) await env.DB.prepare("UPDATE shares SET talk = ? WHERE id = ?").bind(b.talk ? 1 : 0, row.id).run();
+  if (b.public === false && row.public === 1) await env.DB.prepare("UPDATE shares SET public = 0 WHERE id = ?").bind(row.id).run();
+  if (b.public === true && row.public !== 1) {
+    if (row.public < 0) return bad("A moderator took this clip off the Clips page. Questions: support@echoclip.link", 403);
+    if (row.hidden) return bad("This link was taken down", 403);
+    if (row.gate) return bad("A link with a password or a number of views can't be public. Take that off first");
+    const no = (await mayWrite(env, user)) || (await checkPublicTitle(env, row.id, row.title));
+    if (no) return typeof no === "string" ? bad(no) : no;
+    if (!(await allow(env, `public:${user.id}`, 25, DAY))) return bad("That's a lot of clips for one day. Try again tomorrow", 429);
+    await env.DB.prepare("UPDATE shares SET public = 1, public_at = CASE WHEN public_at = 0 THEN ? ELSE public_at END, game = ? WHERE id = ?").bind(now(), String(gameOf(row) || "").slice(0, 60), row.id).run();
+    open = null;
+  }
+  const r = await env.DB.prepare("SELECT public, talk FROM shares WHERE id = ?").bind(row.id).first();
+  return { ok: true, public: r.public === 1, talk: !!r.talk };
+}
+
+// ----- likes -----
+const clip = (env, id) => env.DB.prepare(`SELECT s.* ${FROM} WHERE s.id = ? AND ${LIVE}`).bind(id, now()).first();
+export async function like(env, user, id, on) {
+  const row = await clip(env, id);
+  if (!row) return bad("This clip isn't public (anymore)", 404);
+  const paused = await suspension(env, user.id);
+  if (paused) return bad(suspendedText(paused), 403);
+  if (on !== false && (await blockedBy(env, row.user_id, user.id))) return bad("You can't do that here", 403);
+  if (on === false) await env.DB.prepare("DELETE FROM likes WHERE share_id = ? AND user_id = ?").bind(id, user.id).run();
+  else await env.DB.prepare("INSERT OR IGNORE INTO likes (share_id, user_id, at) VALUES (?, ?, ?)").bind(id, user.id, now()).run();
+  await env.DB.prepare("UPDATE shares SET likes = (SELECT COUNT(*) FROM likes WHERE share_id = shares.id) WHERE id = ?").bind(id).run();
+  const r = await env.DB.prepare("SELECT likes FROM shares WHERE id = ?").bind(id).first();
+  return { ok: true, liked: on !== false, likes: r.likes };
+}
+export async function commentLike(env, user, cid, on) {
+  const c = await env.DB.prepare("SELECT share_id FROM comments WHERE id = ? AND hidden = 0").bind(cid).first(), row = c && (await clip(env, c.share_id));
+  if (!row) return bad("That comment is gone", 404);
+  const paused = await suspension(env, user.id);
+  if (paused) return bad(suspendedText(paused), 403);
+  if (on === false) await env.DB.prepare("DELETE FROM comment_likes WHERE comment_id = ? AND user_id = ?").bind(cid, user.id).run();
+  else await env.DB.prepare("INSERT OR IGNORE INTO comment_likes (comment_id, user_id, at) VALUES (?, ?, ?)").bind(cid, user.id, now()).run();
+  await env.DB.prepare("UPDATE comments SET likes = (SELECT COUNT(*) FROM comment_likes WHERE comment_id = comments.id) WHERE id = ?").bind(cid).run();
+  return { ok: true };
+}
+
+// ----- comments -----
+const LINK = /https?:|www\.|\b[a-z0-9-]{2,}\.(com|net|org|gg|ru|xyz|link|io|tv|me|shop|site|online|info|top|cc|app|dev|dk|de|uk)\b/i;
+const recount = (env, id) => env.DB.prepare("UPDATE shares SET comments = (SELECT COUNT(*) FROM comments c JOIN profiles p ON p.user_id = c.user_id WHERE c.share_id = shares.id AND c.hidden = 0) WHERE id = ?").bind(id).run();
+const clean = (t) => String(t || "").replace(/\r/g, "").replace(/[\u0000-\u0009\u000b-\u001f\u007f​-‏‪-‮⁦-⁩]/g, "").replace(/[ \t]+\n/g, "\n").replace(/\n{3,}/g, "\n\n").trim();
+export async function comment(env, user, id, b, allow) {
+  const row = await clip(env, id);
+  if (!row) return bad("This clip isn't public (anymore)", 404);
+  if (!row.talk) return bad("Comments are off for this clip", 403);
+  const no = await mayWrite(env, user);
+  if (no) return no;
+  if (await blockedBy(env, row.user_id, user.id)) return bad("You can't do that here", 403);
+  const text = clean(b.text);
+  if (!text) return bad("Write something first");
+  if (text.length > TEXT_MAX) return bad(`Up to ${TEXT_MAX} letters`);
+  if (LINK.test(text)) return bad("Links aren't allowed in comments");
+  let parent = Math.round(Number(b.parent) || 0);
+  if (parent) {
+    const p = await env.DB.prepare("SELECT id, parent FROM comments WHERE id = ? AND share_id = ? AND hidden = 0").bind(parent, id).first();
+    if (!p) return bad("The comment you answer is gone", 404);
+    parent = p.parent || p.id;   // one level deep
+  }
+  const same = await env.DB.prepare("SELECT 1 AS x FROM comments WHERE user_id = ? AND text = ? AND at > ?").bind(user.id, text, now() - 600).first();
+  if (same) return bad("You wrote that already");
+  if (!(await allow(env, `cm1:${user.id}`, 5, 60)) || !(await allow(env, `cm:${user.id}`, 40, 3600))) return bad("Slow down a little - try again in a while", 429);
+  const word = await checkComment(env, text);
+  if (word.no) return bad(word.no);
+  const r = await env.DB.prepare("INSERT INTO comments (share_id, user_id, parent, text, at) VALUES (?, ?, ?, ?, ?)").bind(id, user.id, parent, text, now()).run();
+  const cid = (r.meta || r).last_row_id;
+  if (word.flag) await word.flag(cid);
+  await recount(env, id);
+  return { ok: true, id: cid };
+}
+/// its writer or the owner of the clip
+export async function commentRemove(env, user, cid) {
+  const c = await env.DB.prepare("SELECT c.id, c.user_id, c.share_id, s.user_id AS owner FROM comments c JOIN shares s ON s.id = c.share_id WHERE c.id = ?").bind(cid).first();
+  if (!c) return bad("That comment is gone", 404);
+  if (c.user_id !== user.id && c.owner !== user.id) return bad("Not your comment", 403);
+  await env.DB.prepare("DELETE FROM comments WHERE id = ? OR parent = ?").bind(cid, cid).run();
+  await recount(env, c.share_id);
+  return { ok: true };
+}
+/// everything clip.js shows around a clip. user = who asks (null = nobody signed in)
+export async function talk(env, id, user) {
+  const row = await env.DB.prepare("SELECT * FROM shares WHERE id = ? AND kind != 'image' AND (expires = 0 OR expires > ?)").bind(id, now()).first();
+  if (!row || row.hidden) return bad("gone", 404);
+  const owner = !!user && row.user_id === user.id, pub = isPublic(row);
+  const out = { public: pub, talk: !!row.talk, owner, ...(owner ? { locked: row.public < 0, gate: !!row.gate } : {}) };
+  if (!pub) return out;
+  const me = user ? user.id : "", t = now();
+  const list = row.talk ? await rowsOf(env, `SELECT c.id, c.parent, c.text, c.at, c.likes, c.hidden, c.hidden_why, c.user_id, p.handle, p.name, p.avatar, p.color,
+      ((u.polar_sub IS NOT NULL AND u.sub_cents != 0) OR EXISTS (SELECT 1 FROM supporters x WHERE x.user_id = u.id AND x.gone = 0)) AS sup,
+      EXISTS (SELECT 1 FROM badges b WHERE b.user_id = u.id AND b.badge = 'team') AS team,
+      EXISTS (SELECT 1 FROM comment_likes l WHERE l.comment_id = c.id AND l.user_id = ?) AS liked
+      FROM comments c JOIN profiles p ON p.user_id = c.user_id JOIN users u ON u.id = c.user_id
+      LEFT JOIN suspended z ON z.user_id = c.user_id AND z.hide = 1 AND (z.until = 0 OR z.until > ?)
+      WHERE c.share_id = ? AND z.user_id IS NULL AND (c.hidden = 0 OR c.user_id = ?) ORDER BY c.at DESC LIMIT 400`, me, t, id, me) : [];
+  return { ...out, likes: row.likes, liked: !!user && !!(await env.DB.prepare("SELECT 1 AS x FROM likes WHERE share_id = ? AND user_id = ?").bind(id, user.id).first()),
+    comments: list.map((c) => ({ id: c.id, parent: c.parent, text: c.text, at: c.at, likes: c.likes, liked: !!c.liked, mine: c.user_id === me,
+      ...(c.hidden ? { hidden: c.hidden_why || "Taken down" } : {}),
+      by: { handle: c.handle, name: c.name || c.handle, color: c.color, avatar: c.avatar ? `/u/${c.handle}/avatar.jpg?v=${c.avatar}` : "", owner: c.user_id === row.user_id, sup: !!c.sup, team: !!c.team } })) };
+}
+
+// ----- cleaning up -----
+/// everything one account wrote or liked (its profile or the whole account goes)
+export async function dropSocial(env, userId) {
+  const touched = await rowsOf(env, "SELECT DISTINCT share_id AS id FROM comments WHERE user_id = ?1 UNION SELECT share_id FROM likes WHERE user_id = ?1 LIMIT 500", userId);
+  await env.DB.batch([
+    env.DB.prepare("DELETE FROM comments WHERE user_id = ?1 OR parent IN (SELECT id FROM comments WHERE user_id = ?1)").bind(userId),
+    env.DB.prepare("DELETE FROM likes WHERE user_id = ?").bind(userId),
+    env.DB.prepare("DELETE FROM comment_likes WHERE user_id = ?").bind(userId),
+    env.DB.prepare("DELETE FROM blocks WHERE user_id = ?1 OR blocked = ?1").bind(userId),
+    env.DB.prepare("UPDATE shares SET public = 0 WHERE user_id = ? AND public = 1").bind(userId),
+  ]);
+  for (const r of touched) await env.DB.prepare("UPDATE shares SET likes = (SELECT COUNT(*) FROM likes WHERE share_id = shares.id) WHERE id = ?").bind(r.id).run().then(() => recount(env, r.id));
+}
+/// daily: what belonged to links that are gone
+export async function cleanSocial(env) {
+  await env.DB.batch([
+    env.DB.prepare("DELETE FROM comments WHERE share_id NOT IN (SELECT id FROM shares)"),
+    env.DB.prepare("DELETE FROM likes WHERE share_id NOT IN (SELECT id FROM shares)"),
+    env.DB.prepare("DELETE FROM comment_likes WHERE comment_id NOT IN (SELECT id FROM comments)"),
+  ]);
+}
+
+// ----- moderators -----
+/// a comment for the report page and /mod
+export const commentOf = (env, id) => env.DB.prepare("SELECT c.*, p.handle, s.title, s.slug FROM comments c LEFT JOIN profiles p ON p.user_id = c.user_id LEFT JOIN shares s ON s.id = c.share_id WHERE c.id = ?").bind(Number(id) || 0).first();
+export async function commentHide(env, id, why) {
+  const c = await commentOf(env, id);
+  if (!c) return null;
+  await env.DB.prepare("UPDATE comments SET hidden = ?, hidden_why = ? WHERE id = ?").bind(why ? 1 : 0, why || null, c.id).run();
+  await recount(env, c.share_id);
+  return c;
+}
+export const commentsBy = (env, userId) => rowsOf(env, "SELECT id, share_id, text, at, hidden, hidden_why FROM comments WHERE user_id = ? ORDER BY at DESC LIMIT 40", userId);
+/// takes a clip off the Clips page for good; its link keeps working
+export async function unlist(env, id) {
+  const r = await env.DB.prepare("UPDATE shares SET public = -1 WHERE id = ? AND kind != 'image'").bind(id).run();
+  open = null;
+  return ((r.meta || r).changes || 0) > 0;
+}

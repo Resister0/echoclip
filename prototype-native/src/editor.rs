@@ -1109,7 +1109,11 @@ impl Editor {
             }
             Some(Sel::Seg(i)) if i < self.p.segs.len() => {
                 if self.p.segs.len() < 2 {
-                    return Err(if self.p.segs[i].vhide() { "That's the last piece - its sound is still used" } else { "Can't delete the last piece - press U first to keep only its sound" });
+                    // the last piece's picture is already gone: its sound is what's left of the clip, so it stays
+                    if self.p.segs[i].vhide() {
+                        return Ok("Video removed - its sound stays (Export > Sound only saves an MP3 / WAV)");
+                    }
+                    return Err("Can't delete the last piece - press U first to keep only its sound");
                 }
                 self.push_hist();
                 self.delete_seg(i, ripple);

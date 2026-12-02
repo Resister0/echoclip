@@ -4,6 +4,8 @@ const ECT = (s) => (window.ECHO_T && window.ECHO_T[s]) || s;
 // anonymous counts for Echo's stats page: page views and a few button clicks (no cookies, nothing stored in the browser)
 (() => {
   if (!/^https?:$/.test(location.protocol) || /^(localhost|127\.)/.test(location.hostname)) return;
+  // clip and profile pages aren't visits to the site: they're counted as link views on their own
+  if (/^\/[su]\//.test(location.pathname)) return;
   const send = (o) => { try {
     const b = JSON.stringify(o);
     if (!(navigator.sendBeacon && navigator.sendBeacon("/hit", new Blob([b], { type: "text/plain" })))) fetch("/hit", { method: "POST", body: b, keepalive: true }).catch(() => {});
@@ -41,6 +43,14 @@ const ECT = (s) => (window.ECHO_T && window.ECHO_T[s]) || s;
     const sub = document.getElementById("dlsub");
     if (sub) sub.textContent = ECT("The AppImage is the easy choice. The Flatpak brings everything it needs - best for Steam Deck and Bazzite.");
   }
+  // /linux: the copy button next to a command
+  document.querySelectorAll(".ec-cmd [data-copy]").forEach((b) => b.addEventListener("click", async () => {
+    try { await navigator.clipboard.writeText(b.parentElement.querySelector("code").textContent); } catch { return; }
+    const svg = b.innerHTML;
+    if (b.classList.contains("done")) return;
+    b.classList.add("done"); b.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>';
+    setTimeout(() => { b.classList.remove("done"); b.innerHTML = svg; }, 1600);
+  }));
   // /download: the latest version under the buttons
   const dv = document.getElementById("dlver");
   if (dv) fetch("/changes").then((r) => r.json()).then((j) => {
@@ -48,13 +58,12 @@ const ECT = (s) => (window.ECHO_T && window.ECHO_T[s]) || s;
     const d = new Date(x.at * 1000).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" });
     dv.innerHTML = `Echo ${String(x.version).replace(/[^0-9.]/g, "")} · ${d} · ${ECT("Windows 10/11 and Linux")} · <a href="/changelog">${ECT("What's new")}</a>`;
   }).catch(() => {});
-  // /changelog: newest version as a big card, the rest grouped by day; each "What changed?" text is split
+  // /changelog: the versions grouped by day, the newest one marked; each "What changed?" text is split
   // into its parts (commas) and every part gets a tag (New / Fix / Linux / Windows) that the filter buttons use
   const box = document.getElementById("changes");
   if (box) fetch("/changes").then((r) => r.json()).then((j) => {
     const esc = (t) => String(t).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
     const day = (t) => new Date(t * 1000).toLocaleDateString(undefined, { weekday: "long", day: "numeric", month: "long", year: "numeric" });
-    const short = (t) => new Date(t * 1000).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" });
     const list = j.releases || [];
     if (!list.length) { box.innerHTML = '<p class="sub">No versions listed yet.</p>'; return; }
     // split on commas + sentence ends that aren't inside quotes or brackets; first letter up. A comma right after
@@ -74,16 +83,14 @@ const ECT = (s) => (window.ECHO_T && window.ECHO_T[s]) || s;
       return g; };
     const NAME = { new: "New", fix: "Fix", linux: "Linux", windows: "Windows" };
     const items = (n) => `<ul>${parts(n).map((p) => { const g = tags(p);
-      return `<li data-t="${g.join(" ")}">${g.map((x) => `<span class="tg ${x}">${NAME[x]}</span>`).join("")}<span>${esc(p)}</span></li>`; }).join("")}</ul>`;
-    const [first, ...rest] = list;
+      return `<li data-t="${g.join(" ")}">${g.map((x) => `<span class="tg ${x}">${NAME[x]}</span>`).join("")}<span>${esc(g[0] === "fix" ? p.replace(/^Fixed: (.)/, (_, c) => c.toUpperCase()) : p)}</span></li>`; }).join("")}</ul>`;
     let html = `<div class="cfilter" role="group" aria-label="Show">${["all", "new", "fix", "linux", "windows"].map((f, i) =>
-      `<button type="button" data-f="${f}"${i ? "" : ' class="on"'}>${f === "all" ? "Everything" : f === "fix" ? "Fixes" : NAME[f]}</button>`).join("")}</div>
-      <article class="clatest"><div class="chead"><b>Echo ${esc(first.version)}</b><span class="new">Latest</span><time>${short(first.at)}</time></div>${items(first.notes)}</article>`;
+      `<button type="button" data-f="${f}"${i ? "" : ' class="on"'}>${f === "all" ? "Everything" : f === "fix" ? "Fixes" : NAME[f]}</button>`).join("")}</div>`;
     let lastDay = "";
-    for (const x of rest) {
+    for (const x of list) {
       const d = day(x.at);
       if (d !== lastDay) { html += `<h3 class="cday">${esc(d)}</h3>`; lastDay = d; }
-      html += `<article class="crel"><div class="chead"><b>${esc(x.version)}</b></div>${items(x.notes)}</article>`;
+      html += `<article class="crel${x === list[0] ? " clatest" : ""}"><div class="chead"><b>${esc(x.version)}</b>${x === list[0] ? `<span class="new">Latest</span>` : ""}</div>${items(x.notes)}</article>`;
     }
     html += `<p class="sub cnote">Missing version numbers were internal test builds that never went out.</p>`;
     box.innerHTML = html;
@@ -115,12 +122,20 @@ const ECT = (s) => (window.ECHO_T && window.ECHO_T[s]) || s;
     for (const [t, name, col] of THEMES) {
       const b = document.createElement("button");
       b.type = "button"; b.dataset.t = t;
-      b.innerHTML = `<i style="background:linear-gradient(135deg,${col},${col}88)"></i>${ECT(name)}`;
+      b.innerHTML = `<i style="background:${col}"></i>${ECT(name)}`;
       b.onclick = () => set(t);
       box.appendChild(b);
     }
     set(current());
-    btn.onclick = (e) => { e.stopPropagation(); box.hidden = !box.hidden; btn.setAttribute("aria-expanded", String(!box.hidden)); };
+    btn.onclick = (e) => {
+      e.stopPropagation();
+      box.hidden = !box.hidden;
+      btn.setAttribute("aria-expanded", String(!box.hidden));
+      // the list opens under the button (it used to line up with the right end of the whole button row);
+      // in the phone menu the stylesheet places it above the bar instead
+      const wide = matchMedia("(min-width: 1024px)").matches, row = box.offsetParent;
+      box.style.right = wide && row ? `${Math.round(row.getBoundingClientRect().right - btn.getBoundingClientRect().right)}px` : "";
+    };
     document.addEventListener("click", (e) => { if (!box.hidden && !box.contains(e.target)) { box.hidden = true; btn.setAttribute("aria-expanded", "false"); } });
     document.addEventListener("keydown", (e) => { if (e.key === "Escape") box.hidden = true; });
   }
@@ -165,7 +180,7 @@ const ECT = (s) => (window.ECHO_T && window.ECHO_T[s]) || s;
 
 // homepage app preview: hover shows a clip's buttons like in Echo 2.0.28 (Delete, Show in folder and Cloud slide out
 // left of Edit), the Cloud button opens the cloud menu (share link + how long it lasts, upload), Copy ▾ the Discord
-// sizes, the Settings tab opens one Settings page; pressing anything explains what it does in Echo and points to the
+// sizes, the Settings tab opens the Settings pages; pressing anything else explains what it does in Echo and points to the
 // download - nothing actually happens. Icons = the app's own (theme.slint Ic.*)
 (() => {
   const app = document.querySelector(".app"); if (!app) return;
@@ -194,7 +209,6 @@ const ECT = (s) => (window.ECHO_T && window.ECHO_T[s]) || s;
     rec: "In Echo, this starts recording by hand, like a normal recorder.",
     home: "In Echo, Home shows your newest clip, ready to copy or share.",
     hotkey: "In Echo, you click a hotkey and press the keys you want.",
-    setpage: "This preview has one Settings page - the rest are in Echo.",
   };
   const box = document.createElement("div"); box.className = "atoasts"; (app.querySelector(".amain") || app).appendChild(box);
   const toast = (k) => {
@@ -250,6 +264,57 @@ const ECT = (s) => (window.ECHO_T && window.ECHO_T[s]) || s;
   placeBar();
   if (tabs && window.ResizeObserver) new ResizeObserver(() => placeBar()).observe(tabs);
   if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => placeBar());
+  // the search words end in "…" where they are too long, like in the app
+  app.querySelectorAll(".asearch").forEach((s) => [...s.childNodes].forEach((n) => {
+    if (n.nodeType !== 3 || !n.textContent.trim()) return;
+    const u = document.createElement("span"); u.className = "stx"; n.replaceWith(u); u.append(n);
+  }));
+  // the Settings pages: Capture Hotkeys is in the page, the others come with preview-settings.js when one is opened,
+  // in the app's own words (its language pack). Switches, choices and sliders work; nothing is saved.
+  const IDS = ["hotkeys", "quality", "audio", "games", "storage", "cloud", "profile", "appearance", "app"];
+  const first = app.querySelector(".amain .vset");
+  let setPage = null, TX = null, want = "";
+  const tx = (s) => (TX && TX[s]) || s;
+  const esc = (s) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;");
+  const PCT = (n) => `<span class="ec-sl" style="--v:${n / 100}"><b></b></span><em class="spct">${n}%</em>`;
+  const ROW = {
+    sw: (v) => `<span class="ec-sw${v ? " on" : ""}"></span>`,
+    seg: (v) => `<span class="sseg">${v[0].map((x, i) => `<i${i === v[1] ? ' class="on"' : ""}>${esc(tx(x))}</i>`).join("")}</span>`,
+    sel: (v) => `<span class="hlen ssel" data-o="${esc(v.map(tx).join("|")).replace(/"/g, "&quot;")}"><u>${esc(tx(v[0]))}</u>${svg('<path d="M6 9l6 6 6-6"/>')}</span>`,
+    sl: PCT,
+  };
+  const draw = (id) => {
+    const [head, sub, rows] = window.ECHO_SET[id];
+    if (!setPage) { setPage = document.createElement("div"); setPage.className = "vset vpage"; first.after(setPage); }
+    setPage.innerHTML = `<h3 class="shead">${esc(tx(head))}</h3>${sub ? `<p class="ssub">${esc(tx(sub))}</p>` : ""}` + rows.map((r) => r.length === 1 ? `<p class="alab salab">${esc(tx(r[0]))}</p>` :
+      `<div class="hrow srow"><div><b>${esc(tx(r[1]))}</b>${r[2] ? `<small>${esc(tx(r[2]))}</small>` : ""}</div>${ROW[r[0]](r[3])}</div>`).join("");
+    setPage.hidden = false; first.hidden = true; setPage.parentNode.scrollTop = 0;
+  };
+  const load = () => Promise.all([
+    window.ECHO_SET ? 0 : new Promise((ok, no) => { const s = document.createElement("script"); s.src = "/preview-settings.js"; s.onload = ok; s.onerror = no; document.head.appendChild(s); }),
+    TX || (document.documentElement.lang || "en").startsWith("en") ? 0 : fetch(`/app-lang/${document.documentElement.lang.slice(0, 2)}.json`).then((r) => r.json()).then((j) => { TX = j.texts; }).catch(() => {}),
+  ]);
+  const openSet = (nav) => {
+    const all = [...app.querySelectorAll(".arail .aset")], id = IDS[all.indexOf(nav)];
+    all.forEach((x) => x.classList.toggle("on", x === nav));
+    want = id;
+    if (id === "hotkeys") { first.hidden = false; if (setPage) setPage.hidden = true; return; }
+    load().then(() => { if (want === id) draw(id); }, () => {});
+  };
+  const turn = (t) => {
+    const row = t.closest(".srow"); if (!row) return false;
+    const i = t.closest(".sseg i"), o = t.closest(".ssel"), w = row.querySelector(".ec-sw");
+    if (i) i.parentNode.querySelectorAll("i").forEach((x) => x.classList.toggle("on", x === i));
+    else if (o) { const l = o.dataset.o.split("|"), u = o.querySelector("u"); u.textContent = l[(l.indexOf(u.textContent) + 1) % l.length]; }
+    else if (w) w.classList.toggle("on");
+    return true;
+  };
+  app.addEventListener("pointerdown", (e) => {
+    const s = e.target.closest(".vpage .ec-sl"); if (!s) return;
+    const set = (x) => { const r = s.getBoundingClientRect(), n = Math.round(Math.max(0, Math.min(1, (x - r.left) / r.width)) * 100); s.style.setProperty("--v", n / 100); s.nextElementSibling.textContent = n + "%"; };
+    set(e.clientX); s.setPointerCapture(e.pointerId); e.preventDefault();
+    s.onpointermove = (m) => set(m.clientX); s.onpointerup = s.onpointercancel = () => { s.onpointermove = null; };
+  });
   app.addEventListener("click", (e) => {
     const t = e.target;
     const tab = t.closest(".atab[data-v]");
@@ -273,6 +338,8 @@ const ECT = (s) => (window.ECHO_T && window.ECHO_T[s]) || s;
     }
     const exp = t.closest(".mexp i"); if (exp) { exp.parentNode.querySelectorAll("i").forEach((x) => x.classList.toggle("on", x === exp)); return; }
     const star = t.closest(".mstar"); if (star) { star.classList.toggle("on"); return; }
+    const nav = t.closest(".arail .aset"); if (nav) { closeMenu(); openSet(nav); return; }
+    if (setPage && setPage.contains(t) && turn(t)) return;
     const k = t.closest("[data-k]");
     if (k && SAY[k.dataset.k]) { closeMenu(); return toast(k.dataset.k); }
     if (t.closest(".mcopy")) { closeMenu(); return toast("copy"); }
@@ -374,4 +441,10 @@ if (document.querySelector(".plan .price[data-month]")) (() => {
     }
     show();
   }).catch(() => {});
+})();
+
+// the account button in the header (account.js). Its texts stand here too, so they're translated with the rest.
+(() => {
+  [ECT("Sign in"), ECT("Sign out"), ECT("Your profile"), ECT("No profile yet")].length;
+  const s = document.createElement("script"); s.src = "/account.js"; document.head.append(s);
 })();

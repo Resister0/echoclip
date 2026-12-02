@@ -22,6 +22,7 @@ export struct EdSeg {
     down: bool,     // layers only: being dragged below row 1 = drops back onto the main track (faded)
     rev: bool,      // Play backwards: no trim handles (Echo's isMan)
     tr: bool,       // a transition from the piece before: "⇄" mark (Echo's .etr)
+    novid: bool,    // its picture was removed (Delete after U): an empty frame, only its sound plays
 }
 
 // one row of the captions list (Echo's .caprow)
@@ -1165,6 +1166,7 @@ export component EditorView inherits Rectangle {
                     TipLine { parts: [{ t: "Ctrl", k: true }, { t: "+", k: false }, { t: "D", k: true }, { t: "duplicate ·", k: false }, { t: "Ctrl", k: true }, { t: "+", k: false }, { t: "A", k: true }, { t: "select all", k: false }]; }
                     TipLine { parts: [{ t: "I", k: true }, { t: "/", k: false }, { t: "O", k: true }, { t: "highlight from / up to the playhead ·", k: false }, { t: "X", k: true }]; }
                     TipLine { parts: [{ t: "cuts the highlight", k: false }]; }
+                    TipLine { parts: [{ t: "Ctrl", k: true }, { t: "+", k: false }, { t: "V", k: true }, { t: "paste a picture as a sticker", k: false }]; }
                     TipLine { parts: [{ t: "T", k: true }, { t: "add text", k: false }]; }
                     TipLine { parts: [{ t: "B", k: true }, { t: "blur / colour box (hide names, chat…)", k: false }]; }
                     TipLine { parts: [{ t: "Z", k: true }, { t: "zoom in on a spot", k: false }]; }
@@ -1678,14 +1680,14 @@ export component EditorView inherits Rectangle {
             width: max(4px, s.len * tl.pps * 1px - 2px);
             height: 64px;
             border-radius: T.r-m;
-            background: s.other ? #2a3346 : #333333;
+            background: s.novid ? #ffffff08 : s.other ? #2a3346 : #333333;
             drop-shadow-blur: s.drag ? 18px : s.sel ? 18px : 0;
             drop-shadow-offset-y: s.drag ? 8px : 0;
             drop-shadow-color: s.drag ? #000000b0 : T.hi.with-alpha(0.25);
             property <length> tw: 64px * 16 / 9;
             // 9 Nov: only the tiles in view (was the first 200 - past ~22000 px, zoomed in, the strip went grey)
             property <int> k0: max(0, floor((root.lp - self.x) / self.tw));
-            property <int> n: Ed.tiles.length > 0 && !s.other ? max(0, min(ceil((tl.width - root.lp) / self.tw) + 2, ceil(self.width / self.tw) - self.k0)) : 0;
+            property <int> n: Ed.tiles.length > 0 && !s.other && !s.novid ? max(0, min(ceil((tl.width - root.lp) / self.tw) + 2, ceil(self.width / self.tw) - self.k0)) : 0;
             Rectangle {
                 border-radius: T.r-m;
                 clip: true;
@@ -1741,7 +1743,7 @@ export component EditorView inherits Rectangle {
             Rectangle {
                 border-radius: T.r-m;
                 border-width: s.sel ? 2px : 1px;
-                border-color: s.sel ? T.hi : #ffffff30;
+                border-color: s.sel ? T.hi : s.novid ? #ffffff1c : #ffffff30;
             }
         }
         // video layers above the main track (Echo's .eov: filmstrip, accent border, "Layer 1" chip; yellow when

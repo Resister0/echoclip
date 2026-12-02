@@ -1201,7 +1201,7 @@ pub fn act(a: &AppWindow, store: &Rc<RefCell<crate::settings::Store>>, r: &Rc<dy
 fn ec_email(a: &AppWindow, prefill: Option<String>, reload: Rc<dyn Fn()>) {
     let Some(rc) = rec() else { return };
     let prefill = prefill.unwrap_or_else(|| cfg().ec_email.trim().to_string());
-    crate::ask(a, "Sign in to Echo Cloud", "10 GB free, nothing to set up. You get a 6-digit code by email - no password.", &[("Cancel", "", ""), ("Send code", "ok", "primary")], Some("you@email.com"), "ok", move |a, v, email| {
+    crate::ask(a, "Sign in to Echo Cloud", "5 GB free, nothing to set up. You get a 6-digit code by email - no password.", &[("Cancel", "", ""), ("Send code", "ok", "primary")], Some("you@email.com"), "ok", move |a, v, email| {
         if v != "ok" {
             return;
         }

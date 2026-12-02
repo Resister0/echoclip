@@ -130,6 +130,8 @@ pub enum Ev {
     /// "Saving clip…" box + a "Saving clip…" card in the library: save id, seconds, folder the clip goes to (Echo's
     /// save_target). 24 Nov 2026: one card per save - two quick saves showed only one (and the 2nd replaced the 1st)
     Saving(u64, u32, String),
+    /// a clip got a tag from Echo itself (auto-clips): its name without the extension, the tag
+    Tag(String, String),
     /// Settings changed on disk: header hotkey chips
     Settings,
     /// tray / second launch: bring the window up
@@ -377,6 +379,11 @@ fn handle(a: &AppWindow, e: Ev) {
             if let Some(l) = crate::LIB.with(|l| l.borrow().clone()) {
                 l.saving.borrow_mut().push(crate::library::SavingPh { id, secs, at: Instant::now(), folder, path: None });
                 saving_card(a, &l);
+            }
+        }
+        Ev::Tag(name, tag) => {
+            if let Some(l) = crate::LIB.with(|l| l.borrow().clone()) {
+                let _ = l.set_meta(&name, vec![tag], String::new());
             }
         }
         Ev::Saved(id, r) => {
@@ -851,6 +858,11 @@ pub fn toast(title: &str, sub: &str, ok: bool) {
     crate::popup::show(title, sub, ok, "");
 }
 
+/// Start and end of the last clip saved with a key or button.
+static OWN: Mutex<(f64, f64)> = Mutex::new((0.0, 0.0));
+pub fn own_clip() -> (f64, f64) { *OWN.lock().unwrap_or_else(|e| e.into_inner()) }
+pub fn buffer_secs() -> f64 { rec_for_recording().map_or(60.0, |r| r.settings().buffer_seconds() as f64) }
+
 pub fn do_save(seconds: Option<u32>) -> Result<String, String> {
     let Some(rec) = rec_for_recording() else { return Err("The recorder isn't running".into()) };
     let pressed = now_secs();
@@ -883,6 +895,7 @@ pub fn do_save(seconds: Option<u32>) -> Result<String, String> {
         Ok(p) => {
             let dur = rec.thumb(p).map(|t| t.duration).unwrap_or(secs as f64);
             let start = pressed - dur;
+            *OWN.lock().unwrap_or_else(|e| e.into_inner()) = (start, pressed);
             let marks: Vec<f64> = MARKS.lock().unwrap_or_else(|e| e.into_inner()).iter().filter(|t| **t >= start && **t <= pressed).map(|t| ((t - start) * 100.0).round() / 100.0).collect();
             if !marks.is_empty() {
                 rec.write_marks(p, &marks);
@@ -909,6 +922,64 @@ pub fn do_save(seconds: Option<u32>) -> Result<String, String> {
     }
     push(Ev::Saved(Some(id), r.clone()));
     r
+}
+
+/// A long recording is running or nothing is recorded: no clip can be made of this moment.
+fn auto_ready(rec: &Recorder, marks: &[f64]) -> bool {
+    if rec.session_secs().is_some() || recorder::REC_MODE.load(Ordering::Relaxed) {
+        for t in marks { let _ = rec.session_mark(*t); }
+        return false;
+    }
+    rec.pause_reason().is_empty() && rec.is_recording()
+}
+
+/// Auto-clips, "Only mark it": yellow markers on the next clip or recording.
+pub fn auto_mark(label: &str, marks: &[f64], popup: bool) {
+    let Some(rec) = rec_for_recording() else { return };
+    if auto_ready(rec, marks) { add_marks(rec, marks); }
+    recorder::play_sound(Sound::Auto, &rec.settings(), false);
+    if popup { toast("Marked", label, true); }
+}
+
+fn add_marks(rec: &Recorder, marks: &[f64]) {
+    let keep = rec.settings().buffer_seconds() as f64 + 30.0;
+    let now = now_secs();
+    let mut m = MARKS.lock().unwrap_or_else(|e| e.into_inner());
+    m.retain(|t| now - *t < keep);
+    m.extend_from_slice(marks);
+    m.sort_by(f64::total_cmp);
+}
+
+/// Auto-clips: the moment becomes a clip of its own. The buffer stays as it is, "Start fresh after each clip" too: the
+/// player's own key must still have everything.
+pub fn auto_save(mo: &crate::autoclip::Moment, before: f64, tag: bool, popup: bool) {
+    let Some(rec) = rec_for_recording() else { return };
+    if !auto_ready(rec, &mo.marks) { return; }
+    let cfg = rec.settings();
+    add_marks(rec, &mo.marks);
+    let pressed = now_secs();
+    let secs = mo.seconds(pressed, before, cfg.buffer_seconds());
+    let id = SAVE_ID.fetch_add(1, Ordering::Relaxed);
+    push(Ev::Saving(id, secs, rec.save_target(secs)));
+    let r = rec.save(Some(secs));
+    match &r {
+        Ok(p) => {
+            let dur = rec.thumb(p).map(|t| t.duration).unwrap_or(secs as f64);
+            let start = pressed - dur;
+            let marks: Vec<f64> = mo.marks.iter().filter(|t| **t >= start && **t <= pressed).map(|t| ((t - start) * 100.0).round() / 100.0).collect();
+            if !marks.is_empty() { rec.write_marks(p, &marks); }
+            let name = std::path::Path::new(p).file_stem().map(|s| s.to_string_lossy().to_string()).unwrap_or_default();
+            let (game, icon) = recorder::toast_game(&name);
+            if tag { push(Ev::Tag(name, mo.label.clone())); }
+            recorder::play_sound(Sound::Auto, &cfg, false);
+            if popup { crate::popup::show("Auto-clip saved", &match game { Some(g) => format!("{} · {g}", mo.label), None => mo.label.clone() }, true, &icon); }
+            crate::discord::CLIPS.fetch_add(1, Ordering::Relaxed);
+            strip_soon(p);
+            SYNC_SOON.store(true, Ordering::Relaxed);
+        }
+        Err(e) => recorder::log_line(&format!("auto-clips: {}: not saved: {e}", mo.label)),
+    }
+    push(Ev::Saved(Some(id), r));
 }
 
 fn strip_soon(p: &str) {
@@ -1341,6 +1412,7 @@ fn watch_loop() {
 /// Echo's other background loops: cloud sync (5 min / soon after a save), cleanup of old clips (6 h), shrink old
 /// clips while idle (10 min, off by default).
 fn background_loops() {
+    crate::autoclip::init();
     std::thread::spawn(|| {
         let mut last = Instant::now();
         loop {

@@ -108,7 +108,10 @@ pub struct Settings {
     pub sound_on_shot: bool,
     /// warning sound when the recorder stops by itself
     pub sound_on_stop: bool,
-    /// custom .wav per event ("saved", "failed", "mark", "shot", "stopped"); missing = built-in sound
+    /// auto-clips: "auto" (a sound of their own), "saved" (the one of a clip), "off"; with a volume of its own
+    pub auto_sound: String,
+    pub auto_volume: f32,
+    /// custom .wav per event ("saved", "failed", "mark", "shot", "stopped", "auto"); missing = built-in sound
     pub sound_files: std::collections::BTreeMap<String, String>,
     /// hotkey that starts / stops a long (full-session) recording ("" = off)
     pub session_key: String,
@@ -182,6 +185,8 @@ pub struct Settings {
     pub cloud_free_after: bool,
     /// cloud share links expire after this many days (0 = never)
     pub link_days: u32,
+    /// Echo Premium: copies in Echo Cloud keep up to 1440 lines (off = 1080)
+    pub cloud_1440: bool,
     /// with several clouds: where new uploads go. "" = the one with the most free space (old behaviour),
     /// "echocloud" = Echo Cloud while it has room (Discord share links), or a cloud account id ("3")
     pub cloud_target: String,
@@ -307,6 +312,8 @@ impl Default for Settings {
             sound_on_mark: true,
             sound_on_shot: true,
             sound_on_stop: true,
+            auto_sound: "auto".into(),
+            auto_volume: 0.5,
             sound_files: Default::default(),
             session_key: String::new(),
             r2_account: String::new(),
@@ -357,6 +364,7 @@ impl Default for Settings {
             mic_mono: false,
             cloud_free_after: false,
             link_days: 0,
+            cloud_1440: false,
             cloud_target: String::new(),
             auto_copy_link: false,
             link_v: 1,

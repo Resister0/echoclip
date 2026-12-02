@@ -1,5 +1,14 @@
 import { DISPOSABLE } from "./disposable.js";
 import { CLIP_THUMB_TABLES, thumbsHave, thumbsGet, thumbsPut, dropClipThumbs, moveClipThumb, dropUserThumbs } from "./clip_thumbs.js";
+import { BADGE_TABLES, PINS_SUPPORTER, PROFILE_COLUMNS, SUPPORTER_COLUMNS, badgeSet, badgesOf, orderEvent, supporterOf } from "./badges.js";
+import { MOD_COLUMNS, MOD_TABLES, NO_MAIL, SHARE_COLUMNS, allowedTo, checkProfile, checkTitle, liftOld, modMore, reported, suspendedText, suspension } from "./mod.js";
+import { LINK_COLUMNS, LINK_INDEX, LINK_TABLES, SHARE_NAME, cleanNumbers, countDay, linkNumbers, linkSave, myLinks, openLink, opened, usedUp } from "./links.js";
+import { USER_COLUMNS, SOCIAL_COLUMNS, SOCIAL_INDEX, SOCIAL_TABLES, cleanSocial, comment, commentLike, commentOf, commentRemove, dropSocial, enough, following, isPublic, like, list, setAge, setBlock, setPublic, talk } from "./social.js";
+import { FOOTER as SHELL_FOOTER, HEAD as SHELL_HEAD, HEADER as SHELL_HEADER } from "./site-shell.js";
+import { CARD_CSS, SIDE_CSS, ago, clipCard, clipSide, clipsPage, short } from "./feed.js";
+/// pages the Worker makes with the site's own header and footer: its stylesheets, its scripts and the theme line before them
+const SITE_CSP = "default-src 'none'; script-src 'self' 'sha256-ixmgL8FRSqbaZ57vH9PG6ncXs4GVVUtMnUxtOdfhEv4='; connect-src 'self'; media-src 'self' blob:; img-src 'self' data: blob:; font-src 'self' data:; style-src 'self' 'unsafe-inline'; manifest-src 'self'; base-uri 'none'; form-action 'none'";
+import { gateHtml, goneHtml, messageHtml, reportForm, reportResult, thanksPlan } from "./pages.js";
 import { WorkerEntrypoint } from "cloudflare:workers";
 // Echo Cloud server: sign in with an email code, usage / quota, and short-lived R2 keys that only
 // reach the account's own folder (u/<id>/) in the bucket. Echo then talks to R2 directly (rclone s3).
@@ -20,7 +29,7 @@ import { WorkerEntrypoint } from "cloudflare:workers";
 // Plans are the Polar products with metadata quota_gb; paying sets the account's quota, ending it goes back to free.
 
 const GB = 1e9; // decimal GB, like Echo shows sizes
-const PLANS = { free: 10 * GB, plus: 250 * GB, pro: 1024 * GB };
+const PLANS = { free: 5 * GB, plus: 250 * GB, pro: 1024 * GB };
 const CODE_MINUTES = 10;
 const CREDS_SECONDS = 3600;     // short: upload keys can't be taken back, so an account can only overshoot its plan this long
 const USAGE_CACHE_SECONDS = 300;
@@ -217,14 +226,15 @@ async function authVerify(req, env) {
   // the account of this address - for Gmail also of the same inbox written differently (dots / +tag / googlemail)
   let user = await accountFor(env, email);
   if (!user && emailProblem(email)) return fail(emailProblem(email));
-  if (!user && b.mod) return fail("Wrong code");   // the /mod page never makes accounts
+  // the website never makes accounts, only Echo and Lasso do
+  if (!user && (b.mod || b.site)) return fail("There's no Echo account with this email yet. Make one in Echo, under Settings → Cloud.");
   if (b.admin && !isAdminEmail(env, email)) return fail("Wrong code");
   if (!user) {
     // one person making lots of free accounts: at most 3 new accounts per network per day
     if (!(await allow(env, `newacc:${ipOf(req)}`, Number(env.NEW_ACCOUNTS_PER_DAY || 3), 86400)))
       return fail("Too many new Echo Cloud accounts from this network today - try again tomorrow", 429);
     const id = randomId();
-    const quota = Number(env.FREE_GB || 10) * GB;
+    const quota = Number(env.FREE_GB || 5) * GB;
     await env.DB.prepare(
       "INSERT INTO users (id, email, plan, quota_bytes, used_bytes, used_at, created) VALUES (?, ?, 'free', ?, 0, 0, ?)"
     ).bind(id, email, quota, now()).run();
@@ -232,7 +242,8 @@ async function authVerify(req, env) {
   }
   // admin page sessions start with "adm_" (hash covers the prefix): an app sign-in token of the same account can't open /admin
   // the admin signing in on /mod also gets an admin session (modFrom lets it in)
-  const token = (b.admin || (b.mod && isAdminEmail(env, email)) ? "adm_" : "") + randomHex(32);
+  // a sign-in on the website starts with "site_": it reads the moderator pages, never /admin
+  const token = (b.admin || (b.mod && isAdminEmail(env, email)) ? "adm_" : b.site ? "site_" : "") + randomHex(32);
   await env.DB.prepare("INSERT INTO sessions (token_hash, user_id, created, last_seen) VALUES (?, ?, ?, ?)")
     .bind(await sha256(token), user.id, now(), now()).run();
   return json({ token, ...me(user, await usage(env, user)) });
@@ -300,7 +311,7 @@ async function creds(user, env) {
     read_only: full,
     keys_read_only: readOnly,
     writes: "server",   // this server has /upload, /delete, /move (newer Echo uses them)
-    ...me(user, used),
+    ...me(user, used), premium: premium(env, user),
   });
 }
 
@@ -502,7 +513,8 @@ async function uploadCheck(req, user, env) {
   const dup = await sameContent(env, user, hash, key);
   // moved_from: that copy was moved there by an earlier dedup from this very path - Echo then keeps it as it is
   // share_first: this server knows "share first, shrink after" (Echo checks before it uses it)
-  return json({ dup: dup ? userPath(user, dup.key) : null, moved_from: dup && dup.moved_from ? userPath(user, dup.moved_from) : null, share_first: true });
+  // parts: it takes a file in pieces while Echo is still making it (see "uploads in parts")
+  return json({ dup: dup ? userPath(user, dup.key) : null, moved_from: dup && dup.moved_from ? userPath(user, dup.moved_from) : null, share_first: true, parts: true });
 }
 
 /// POST /keep {paths}: these clips are backed up on purpose now (favourite, auto upload, removed from the PC):
@@ -600,13 +612,20 @@ async function upload(req, user, env) {
   const after = used + pending - (old ? old.size : 0) + size;
   if (after > user.quota_bytes)
     return json({ error: `Echo Cloud is full - this clip needs ${(size / GB).toFixed(2)} GB but only ${(Math.max(0, user.quota_bytes - used - pending) / GB).toFixed(2)} GB is left`, full: true, used: used + pending, quota: user.quota_bytes }, 413);
-  const k = await tempKeys(env, "object-read-write", [target], UPLOAD_SECONDS);
-  if (!k) return fail("Echo Cloud couldn't prepare the upload - try again later", 502);
-  const url = await presign({
-    method: "PUT", host: `${env.ACCOUNT_ID}.r2.cloudflarestorage.com`, path: `/${env.BUCKET_NAME}/${target}`,
-    accessKey: k.accessKeyId, secretKey: k.secretAccessKey, sessionToken: k.sessionToken,
-    expires: UPLOAD_SECONDS, headers: { "content-length": size },
-  });
+  // parts: the file comes in pieces (uploadPart), no link to R2 needed. `size` is then the most it can become.
+  const inParts = !!b.parts && !first && !isLassoKey(key);
+  const part = Math.floor(Number(b.part));
+  if (inParts && !(part >= PART_MIN && part <= PART_MAX)) return fail("Bad part size");
+  let url = "";
+  if (!inParts) {
+    const k = await tempKeys(env, "object-read-write", [target], UPLOAD_SECONDS);
+    if (!k) return fail("Echo Cloud couldn't prepare the upload - try again later", 502);
+    url = await presign({
+      method: "PUT", host: `${env.ACCOUNT_ID}.r2.cloudflarestorage.com`, path: `/${env.BUCKET_NAME}/${target}`,
+      accessKey: k.accessKeyId, secretKey: k.secretAccessKey, sessionToken: k.sessionToken,
+      expires: UPLOAD_SECONDS, headers: { "content-length": size },
+    });
+  }
   await env.DB.prepare("INSERT OR REPLACE INTO uploads (key, user_id, size, expires) VALUES (?, ?, ?, ?)")
     .bind(target, user.id, size, now() + UPLOAD_SECONDS).run();
   // many /upload calls at the same moment (a self-built client) could all pass the check above before
@@ -639,7 +658,66 @@ async function upload(req, user, env) {
     .bind(key, user.id, hash, shareOnly, fmt).run();
   // Lasso: when the picture's upload started (the daily orphan cleanup only takes ones older than a day)
   if (isLassoKey(key)) await env.DB.prepare("UPDATE objects SET uploaded_at = ? WHERE key = ?").bind(now(), key).run();
+  if (inParts) {
+    // one unfinished upload in parts per clip: an earlier one (cancelled, broken off) goes
+    for (const m of (await env.DB.prepare("SELECT * FROM multi WHERE key = ?").bind(target).all()).results || []) await dropMulti(env, m);
+    const mp = await env.BUCKET.createMultipartUpload(target, { httpMetadata: { contentType: "video/mp4" } });
+    const id = `${randomId()}${randomId()}`;
+    await env.DB.prepare("INSERT INTO multi (id, key, user_id, upload_id, size, part, created) VALUES (?, ?, ?, ?, ?, ?, ?)")
+      .bind(id, target, user.id, mp.uploadId, size, part, now()).run();
+    return json({ id, part, size, share_only: !!shareOnly });
+  }
   return json({ url, size, expires: now() + UPLOAD_SECONDS, share_only: !!shareOnly, ...(first ? { swap: userPath(user, target) } : {}) });
+}
+
+// ----- uploads in parts (1 Dec 2026, Echo 2.0.34+) -----
+// Echo sends its smaller copy while it is still making it: POST /upload {parts: true, part: <bytes>} gives an id, then
+// PUT /upload/part?id=&n= (1, 2, ... in any order, all `part` bytes but the last; the first comes last, it holds the
+// video's index) and POST /upload/done {id, parts: [{n, etag}]}. Nothing is at the clip's key until done; /upload/abort
+// throws it away. The pieces go through this Worker (R2 multipart), so the number and size of them are checked here.
+const PART_MIN = 5 * 1024 * 1024, PART_MAX = 64 * 1024 * 1024;
+const multiOf = (env, user, id) => env.DB.prepare("SELECT * FROM multi WHERE id = ? AND user_id = ?").bind(String(id || ""), user.id).first();
+async function dropMulti(env, m) {
+  await env.BUCKET.resumeMultipartUpload(m.key, m.upload_id).abort().catch(() => { });   // gone already
+  await env.DB.prepare("DELETE FROM multi WHERE id = ?").bind(m.id).run();
+}
+async function uploadPart(req, user, env, url) {
+  const m = await multiOf(env, user, url.searchParams.get("id"));
+  if (!m) return fail("That upload is gone", 404);
+  const n = Number(url.searchParams.get("n")), len = Number(req.headers.get("content-length"));
+  if (!Number.isInteger(n) || n < 1 || n > Math.ceil(m.size / m.part)) return fail("Bad part number");
+  if (!(len > 0) || len > m.part || !req.body) return fail("Bad part size");
+  const p = await env.BUCKET.resumeMultipartUpload(m.key, m.upload_id).uploadPart(n, req.body);
+  return json({ n, etag: p.etag });
+}
+async function uploadDone(req, user, env) {
+  const b = await body(req);
+  const m = await multiOf(env, user, b.id);
+  if (!m) return fail("That upload is gone", 404);
+  const parts = (Array.isArray(b.parts) ? b.parts : []).slice(0, 10000).map((p) => ({ partNumber: Number(p.n), etag: String(p.etag || "") }))
+    .filter((p) => p.partNumber >= 1 && p.etag).sort((x, y) => x.partNumber - y.partNumber);
+  if (!parts.length) return fail("No parts");
+  const o = await env.BUCKET.resumeMultipartUpload(m.key, m.upload_id).complete(parts);
+  await env.DB.batch([
+    env.DB.prepare("DELETE FROM multi WHERE id = ?").bind(m.id),
+    env.DB.prepare("DELETE FROM uploads WHERE key = ? AND user_id = ?").bind(m.key, user.id),
+    env.DB.prepare("UPDATE users SET used_at = 0 WHERE id = ?").bind(user.id),   // counted again next time
+  ]);
+  return json({ ok: true, size: o.size });
+}
+async function uploadAbort(req, user, env) {
+  const m = await multiOf(env, user, (await body(req)).id);
+  if (!m) return json({ ok: true });
+  await dropMulti(env, m);
+  await env.DB.prepare("DELETE FROM uploads WHERE key = ? AND user_id = ?").bind(m.key, user.id).run();
+  return json({ ok: true });
+}
+/// daily: parts of uploads that were never finished (R2 itself drops them after a week)
+async function cleanupMulti(env) {
+  await migrate(env);
+  const rows = (await env.DB.prepare("SELECT * FROM multi WHERE created < ? LIMIT 500").bind(now() - 86400).all()).results || [];
+  for (const m of rows) await dropMulti(env, m);
+  if (rows.length) console.log("cleanup: unfinished uploads in parts dropped", rows.length);
 }
 
 async function deleteKeys(env, user, keys) {
@@ -778,7 +856,7 @@ async function unshare(req, user, env) {
     return json({ ok: true, removed: rows.length, copy_deleted: false });
   }
   for (const r of rows) await env.BUCKET.delete([`thumbs/${r.id}.jpg`, `pv/${r.id}.mp4`]);
-  await env.DB.prepare("DELETE FROM shares WHERE key = ? AND user_id = ?").bind(key, user.id).run();
+  await env.DB.prepare("DELETE FROM shares WHERE key = ? AND user_id = ? AND hidden = 0").bind(key, user.id).run();
   let copyDeleted = false;
   if (isShareCopy(key) && (await env.BUCKET.head(key))) {
     await env.BUCKET.delete(key);
@@ -1158,6 +1236,7 @@ async function deleteAccount(req, user, env) {
   }
   const left = await env.BUCKET.list({ prefix: `u/${user.id}/`, limit: 1 });
   if (left.objects.length) return json({ done: false, deleted: n });
+  await dropSocial(env, user.id);
   await dropUserThumbs(env, user.id);   // clip card pictures (clip_thumbs.js)
   const shares = (await env.DB.prepare("SELECT id FROM shares WHERE user_id = ?").bind(user.id).all()).results || [];
   for (let i = 0; i < shares.length; i += 500) await env.BUCKET.delete(shares.slice(i, i + 500).flatMap((r) => [`thumbs/${r.id}.jpg`, `pv/${r.id}.mp4`]));
@@ -1166,12 +1245,17 @@ async function deleteAccount(req, user, env) {
     env.DB.prepare("DELETE FROM sessions WHERE user_id = ?").bind(user.id),
     env.DB.prepare("DELETE FROM codes WHERE email = ?").bind(user.email),
     env.DB.prepare("DELETE FROM uploads WHERE user_id = ?").bind(user.id),
+    env.DB.prepare("DELETE FROM multi WHERE user_id = ?").bind(user.id),
     env.DB.prepare("DELETE FROM objects WHERE user_id = ?").bind(user.id),
     env.DB.prepare("DELETE FROM swaps WHERE user_id = ?").bind(user.id),
     env.DB.prepare("DELETE FROM users WHERE id = ?").bind(user.id),
     env.DB.prepare("DELETE FROM pins WHERE user_id = ?").bind(user.id),
     env.DB.prepare("DELETE FROM follows WHERE follower = ? OR followee = ?").bind(user.id, user.id),
     env.DB.prepare("DELETE FROM profiles WHERE user_id = ?").bind(user.id),
+    env.DB.prepare("DELETE FROM badges WHERE user_id = ?").bind(user.id),
+    env.DB.prepare("DELETE FROM mod_notes WHERE user_id = ?").bind(user.id),
+    env.DB.prepare("DELETE FROM suspended WHERE user_id = ?").bind(user.id),
+    env.DB.prepare("DELETE FROM supporters WHERE user_id = ? OR mail = ?").bind(user.id, await mailKey(user.email)),
     env.DB.prepare("DELETE FROM game_icons WHERE user_id = ?").bind(user.id),
   ]);
   console.log("account deleted", user.id);
@@ -1182,7 +1266,8 @@ async function deleteAccount(req, user, env) {
 // The pages are static files, so site.js pings POST /hit {t:"view",p,r} or {t:"click",k}; downloads are counted
 // in /download. Unique visitors: a scrambled code of day + IP + browser (kept 2 days in uv, only to not count anyone twice).
 const BOT_UA = /bot|crawl|spider|slurp|preview|facebookexternalhit|embed|curl|wget|python|go-http|headless|lighthouse|monitor|scan/i;
-const SITE_PAGES = new Set(["/", "/download", "/vs-medal", "/pricing", "/changelog", "/privacy", "/terms", "/code-signing", "/clip-games-on-linux", "/medalencoder-exe"]);
+const SITE_PAGES = new Set(["/", "/download", "/vs-medal", "/pricing", "/changelog", "/privacy", "/terms", "/code-signing", "/clip-games-on-linux", "/medalencoder-exe", "/low-end-pc", "/linux", "/medal-alternative", "/medal-on-linux", "/shadowplay-on-linux", "/steam-recording", "/guidelines", "/clips",
+  "/features", "/help", "/guides", "/help/black-or-frozen", "/help/clip-stutters", "/help/game-name", "/help/key-does-nothing", "/help/no-sound", "/help/upload-or-link", "/help/voice-twice", "/help/where-are-my-clips", "/help/windows-protected-your-pc", "/guides/apex-legends", "/guides/clip-on-pc", "/guides/clips-for-tiktok", "/guides/counter-strike-2", "/guides/discord-without-nitro", "/guides/fortnite", "/guides/game-and-voice-apart", "/guides/genshin-impact", "/guides/gta-5-fivem", "/guides/league-of-legends", "/guides/minecraft", "/guides/overwatch-2", "/guides/roblox", "/guides/rocket-league", "/guides/star-wars-battlefront-2", "/guides/valorant"]);
 const SITE_CLICKS = new Set(["plans", "storage", "features", "discord", "changelog", "github", "download"]);
 const utcDay = (t = now()) => new Date(t * 1000).toISOString().slice(0, 10);
 const isBot = (req) => { const ua = req.headers.get("user-agent") || ""; return !ua || BOT_UA.test(ua); };
@@ -1503,31 +1588,53 @@ function publicProfile(origin, p, extra = {}) {
   return { handle: p.handle, name: p.name || p.handle, bio: p.bio || "", color: p.color || "#7c5cff", avatar: avatarUrl(origin, p),
     url: `${origin}/u/${p.handle}`, ...extra };
 }
+/// the address the way the supporters table keeps it
+const mailKey = (email) => sha256("supporter:" + canonEmail(String(email || "").toLowerCase()));
+const supporter = async (env, user) => supporterOf(env, user, user.email ? await mailKey(user.email) : "");
+/// views of all clips somebody shares, and how many there are
+const viewsOf = (env, userId, t) => env.DB.prepare("SELECT COUNT(*) AS n, SUM(views) AS views FROM shares WHERE user_id = ? AND kind != 'image' AND hidden = 0 AND (expires = 0 OR expires > ?)").bind(userId, t).first();
 async function profileMe(user, env, origin) {
   const p = await profileOf(env, user.id);
+  const sup = await supporter(env, user);
   const t = now();
-  const shares = ((await env.DB.prepare(`SELECT s.id, s.title, s.key, s.created, s.expires, s.thumb, s.dur, p.pos FROM shares s
+  const shares = ((await env.DB.prepare(`SELECT s.id, s.title, s.key, s.created, s.expires, s.thumb, s.dur, s.hidden, s.hidden_why, p.pos FROM shares s
       LEFT JOIN pins p ON p.share_id = s.id AND p.user_id = s.user_id
       WHERE s.user_id = ? AND (s.expires = 0 OR s.expires > ?) ORDER BY s.created DESC LIMIT 200`).bind(user.id, t).all()).results) || [];
   const following = ((await env.DB.prepare(`SELECT p.* FROM follows f JOIN profiles p ON p.user_id = f.followee
       WHERE f.follower = ? ORDER BY f.created DESC LIMIT 500`).bind(user.id).all()).results) || [];
   const fc = await env.DB.prepare("SELECT COUNT(*) AS n FROM follows WHERE followee = ?").bind(user.id).first();
+  const total = await viewsOf(env, user.id, t);
+  const paused = await suspension(env, user.id);
   return json({
-    profile: p ? publicProfile(origin, p) : null,
+    ...(paused ? { paused: suspendedText(paused) } : {}),
+    profile: p ? publicProfile(origin, p, { color2: p.color2 || "", ring: !!p.ring, created: p.created, badges: await badgesOf(env, p, sup) }) : null,
+    supporter: sup.on, supporter_since: sup.since, views: (total && total.views) || 0, clips: (total && total.n) || 0,
     followers: (fc && fc.n) || 0,
     following: following.map((f) => publicProfile(origin, f)),
     shares: shares.map((x) => ({ id: x.id, title: x.title || x.key.split("/").pop().replace(/\.mp4$/i, ""), created: x.created, expires: x.expires,
-      thumb: x.thumb ? `${origin}/s/${x.id}.jpg` : "", dur: x.dur || 0, pinned: x.pos != null, url: `${origin}/s/${x.id}`,
+      thumb: x.thumb ? `${origin}/s/${x.id}.jpg` : "", dur: x.dur || 0, pinned: x.pos != null, url: `${origin}/s/${x.id}`, ...(x.hidden ? { hidden: x.hidden_why || "Taken down" } : {}),
       // 10 Nov 2026: the clip's cloud key, so the app can show its own picture when the share has none (owner only)
       key: x.key })),
-    pin_max: PIN_MAX,
+    pin_max: sup.on ? PINS_SUPPORTER : PIN_MAX,
   });
+}
+/// GET /account: who's signed in on the website, for the menu in the header; ?u=<@name> also says whether they follow that person
+async function account(req, user, env, url) {
+  const p = await profileOf(env, user.id), mod = await modFrom(req, env);
+  const open = mod ? await env.DB.prepare("SELECT COUNT(DISTINCT kind || target) AS n FROM reports WHERE status = 'open'").first() : null;
+  const u = handleOf(url.searchParams.get("u"));
+  const f = u ? await env.DB.prepare("SELECT 1 AS x FROM follows f JOIN profiles p ON p.user_id = f.followee WHERE f.follower = ? AND p.handle = ?").bind(user.id, u).first() : null;
+  const bl = u ? await env.DB.prepare("SELECT 1 AS x FROM blocks b JOIN profiles p ON p.user_id = b.blocked WHERE b.user_id = ? AND p.handle = ?").bind(user.id, u).first() : null;
+  return json({ clips: await enough(env), email: user.email, name: (p && (p.name || p.handle)) || "", handle: (p && p.handle) || "", color: cleanColor(p && p.color),
+    avatar: p && p.avatar ? `/u/${p.handle}/avatar.jpg?v=${p.avatar}` : "", level: mod ? (mod.label === "admin" ? "admin" : mod.level) : "", open: (open && open.n) || 0, ...(u ? { follows: !!f, blocked: !!bl } : {}) });
 }
 async function profileSave(req, user, env, origin) {
   if (!(await allow(env, `prof:${user.id}`, 40, 3600))) return fail("Slow down a little - try again in a while", 429);
   const b = await body(req);
   const handle = String(b.handle || "").trim().toLowerCase().replace(/^@/, "");
   if (!HANDLE_RE.test(handle)) return fail("Your @name needs 3-20 letters, numbers or _");
+  const paused = await suspension(env, user.id);
+  if (paused) return fail(suspendedText(paused), 403);
   const old = await profileOf(env, user.id);
   // a reserved @name given by the admin can be kept when saving other changes
   const mine = old && old.handle === handle;
@@ -1536,13 +1643,25 @@ async function profileSave(req, user, env, origin) {
   const taken = await env.DB.prepare("SELECT user_id FROM profiles WHERE handle = ?").bind(handle).first();
   if (taken && taken.user_id !== user.id) return fail("That @name is taken - pick another", 409);
   const name = cleanText(b.name, 32) || handle, bio = cleanText(b.bio, 160), color = cleanColor(b.color), t = now();
+  const no = await checkProfile(env, { handle, old: mine, name, bio });
+  if (no) return fail(no);
   if (old) await env.DB.prepare("UPDATE profiles SET handle = ?, name = ?, bio = ?, color = ?, updated = ? WHERE user_id = ?").bind(handle, name, bio, color, t, user.id).run();
-  else await env.DB.prepare("INSERT INTO profiles (user_id, handle, name, bio, color, avatar, created, updated) VALUES (?, ?, ?, ?, ?, 0, ?, ?)").bind(user.id, handle, name, bio, color, t, t).run();
+  // reports follow somebody who changes their @name
+  if (old && !mine) await env.DB.prepare("UPDATE reports SET target = ? WHERE kind = 'u' AND target = ?").bind(handle, old.handle).run();
+  if (!old) await env.DB.prepare("INSERT INTO profiles (user_id, handle, name, bio, color, avatar, created, updated) VALUES (?, ?, ?, ?, ?, 0, ?, ?)").bind(user.id, handle, name, bio, color, t, t).run();
+  // the second banner colour and the ring are for supporters
+  if (b.color2 !== undefined || b.ring !== undefined) {
+    const sup = await supporter(env, user);
+    const c2 = sup.on && /^#[0-9a-f]{6}$/i.test(String(b.color2 || "")) ? String(b.color2).toLowerCase() : "";
+    await env.DB.prepare("UPDATE profiles SET color2 = ?, ring = ? WHERE user_id = ?").bind(c2, sup.on && b.ring ? 1 : 0, user.id).run();
+  }
   return json({ ok: true, profile: publicProfile(origin, await profileOf(env, user.id)) });
 }
 async function profileAvatar(req, user, env, origin) {
   const p = await profileOf(env, user.id);
   if (!p) return fail("Make your profile first");
+  const paused = await suspension(env, user.id);
+  if (paused) return fail(suspendedText(paused), 403);
   if (!(await allow(env, `avatar:${user.id}`, 20, 3600))) return fail("Slow down a little - try again in a while", 429);
   const b = await body(req);
   if (b.remove) {
@@ -1560,12 +1679,16 @@ async function profileAvatar(req, user, env, origin) {
 }
 async function profilePin(req, user, env) {
   const b = await body(req), id = String(b.id || "");
-  const s = await env.DB.prepare("SELECT id FROM shares WHERE id = ? AND user_id = ?").bind(id, user.id).first();
+  const paused = await suspension(env, user.id);
+  if (paused && b.on) return fail(suspendedText(paused), 403);
+  const s = await env.DB.prepare("SELECT id, gate FROM shares WHERE id = ? AND user_id = ? AND hidden = 0").bind(id, user.id).first();
   if (!s) return fail("That share link isn't yours or is gone", 404);
+  if (b.on && s.gate) return fail("That clip's link has a password or a number of views, so it can't be on your profile");
   if (!b.on) { await env.DB.prepare("DELETE FROM pins WHERE user_id = ? AND share_id = ?").bind(user.id, id).run(); return json({ ok: true }); }
   const c = await env.DB.prepare(`SELECT COUNT(*) AS n, MAX(p.pos) AS m FROM pins p JOIN shares s ON s.id = p.share_id
       WHERE p.user_id = ? AND (s.expires = 0 OR s.expires > ?)`).bind(user.id, now()).first();
-  if ((c.n || 0) >= PIN_MAX) return fail(`You can pin up to ${PIN_MAX} clips - unpin one first`);
+  const max = (await supporter(env, user)).on ? PINS_SUPPORTER : PIN_MAX;
+  if ((c.n || 0) >= max) return fail(`You can pin up to ${max} clips - unpin one first`);
   await env.DB.prepare("INSERT OR IGNORE INTO pins (user_id, share_id, pos) VALUES (?, ?, ?)").bind(user.id, id, (c.m || 0) + 1).run();
   return json({ ok: true });
 }
@@ -1580,6 +1703,7 @@ async function followSet(req, user, env, origin) {
   return json({ ok: true, profile: publicProfile(origin, p) });
 }
 async function profileDelete(user, env) {
+  await dropSocial(env, user.id);
   await env.BUCKET.delete(`avatars/${user.id}.jpg`);
   await env.DB.batch([
     env.DB.prepare("DELETE FROM pins WHERE user_id = ?").bind(user.id),
@@ -1595,25 +1719,57 @@ async function avatarFile(env, handle) {
   return new Response(o.body, { headers: { "content-type": "image/jpeg", "cache-control": "public, max-age=31536000, immutable", "x-content-type-options": "nosniff" } });
 }
 
+/// the first two badges as small icons, for the line "by ..." on a share page
+async function smallBadges(env, prof) {
+  if (!prof) return "";
+  const owner = await env.DB.prepare("SELECT id, email, polar_sub, sub_cents FROM users WHERE id = ?").bind(prof.user_id).first();
+  if (!owner) return "";
+  return (await badgesOf(env, prof, await supporter(env, owner))).slice(0, 2)
+    .map((m) => `<b class="bd" style="background:${m.color}" title="${esc(m.name)}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="${m.icon}"/></svg></b>`).join("");
+}
+
 /// echoclip.link/u/<handle>: the public profile page
+/// black or white, whichever reads better on this colour
+const inkOn = (hex) => {
+  const [r, g, b] = [1, 3, 5].map((i) => { const v = parseInt(hex.slice(i, i + 2), 16) / 255; return v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; });
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b > 0.2 ? "#0a0a0a" : "#fff";
+};
 async function profilePage(req, env, handle) {
   const p = await env.DB.prepare("SELECT * FROM profiles WHERE handle = ?").bind(handle).first();
   if (!p) return notFound(req, env);
+  const paused = await suspension(env, p.user_id);
+  if (paused && paused.hide) return notFound(req, env);
   const origin = new URL(req.url).origin, t = now();
   const fc = await env.DB.prepare("SELECT COUNT(*) AS n FROM follows WHERE followee = ?").bind(p.user_id).first();
   const pins = ((await env.DB.prepare(`SELECT s.* FROM pins x JOIN shares s ON s.id = x.share_id
-      WHERE x.user_id = ? AND s.user_id = x.user_id AND (s.expires = 0 OR s.expires > ?) ORDER BY x.pos LIMIT ?`).bind(p.user_id, t, PIN_MAX).all()).results) || [];
-  const color = cleanColor(p.color), name = p.name || p.handle, followers = (fc && fc.n) || 0;
+      WHERE x.user_id = ? AND s.user_id = x.user_id AND s.hidden = 0 AND s.gate IS NULL AND (s.expires = 0 OR s.expires > ?) ORDER BY x.pos LIMIT ?`).bind(p.user_id, t, PINS_SUPPORTER).all()).results) || [];
+  const owner = await env.DB.prepare("SELECT id, email, polar_sub, sub_cents FROM users WHERE id = ?").bind(p.user_id).first();
+  const sup = owner ? await supporter(env, owner) : { on: false, since: 0, early: false };
+  if (!sup.on) pins.length = Math.min(pins.length, PIN_MAX);
+  const marks = await badgesOf(env, p, sup);
+  const total = await viewsOf(env, p.user_id, t);
+  const color2 = sup.on && p.color2 ? cleanColor(p.color2) : "", ring = sup.on && p.ring;
+  const short = (n) => (n >= 1e6 ? `${(n / 1e6).toFixed(1).replace(/\.0$/, "")}M` : n >= 10000 ? `${Math.round(n / 1000)}k` : n >= 1000 ? `${(n / 1000).toFixed(1).replace(/\.0$/, "")}k` : String(n));
+  const since = new Date(p.created * 1000).toLocaleDateString("en-GB", { month: "long", year: "numeric", timeZone: "UTC" });
+  const badgeHtml = marks.map((m) => {
+    const about = /supporter/.test(m.id) && sup.since ? `${m.about}, since ${new Date(sup.since * 1000).toLocaleDateString("en-GB", { month: "long", year: "numeric", timeZone: "UTC" })}` : m.about;
+    return `<span class="bd${/supporter/.test(m.id) ? " shine" : ""}" tabindex="0" style="--b:${m.color}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="${m.icon}"/></svg><span class="tip" role="tooltip"><b>${esc(m.name)}</b>${esc(about)}</span><span class="sr">${esc(m.name)}</span></span>`;
+  }).join("");
+  const color = cleanColor(p.color), ink = inkOn(color), name = p.name || p.handle, followers = (fc && fc.n) || 0;
   const av = p.avatar ? `/u/${p.handle}/avatar.jpg?v=${p.avatar}` : "";
-  const avatar = av ? `<img class="av" src="${av}" alt="">` : `<span class="av">${esc(name[0].toUpperCase())}</span>`;
+  const face = av ? `<img class="av" src="${av}" alt="">` : `<span class="av">${esc(name[0].toUpperCase())}</span>`;
+  const avatar = ring ? `<span class="ring">${face}</span>` : face;
   const len = (d) => (d ? `${Math.floor(d / 60)}:${String(Math.round(d % 60)).padStart(2, "0")}` : "");
   const cards = pins.map((s) => {
     const title = (s.title || s.key.split("/").pop().replace(/\.mp4$/i, "")).trim() || "Clip", game = shareGame(s);
     return `<a class="clip" href="/s/${s.id}"><span class="th">${s.thumb ? `<img src="/s/${s.id}.jpg" alt="" loading="lazy">` : ""}<span class="play"><svg viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg></span>${s.dur ? `<b>${len(s.dur)}</b>` : ""}</span>
 <span class="ct"><strong>${esc(title)}</strong>${game ? `<small>${esc(game)}</small>` : ""}</span></a>`;
   }).join("");
+  const open = (await list(env, { user: p.user_id, limit: 60 })).slice(0, 60), byGame = new Map();
+  for (const s of open) if (s.game) byGame.set(s.game, (byGame.get(s.game) || 0) + 1);
+  const chips = byGame.size > 1 ? `<div class="gm" id="gm"><button class="on" data-g="">All games</button>${[...byGame].sort((a, b) => b[1] - a[1]).slice(0, 8).map(([g, n]) => `<button data-g="${esc(g)}">${esc(g)} <em>${n}</em></button>`).join("")}</div>` : "";
   const desc = p.bio || `${name} clips with Echo, the lightweight, ad-free game clipper.`;
-  const html = `<!doctype html><html lang="en"><head><meta charset="utf-8">
+  const html = `<!doctype html><html lang="en" data-type="software" data-radius="round" data-ground="sage" data-buttons="arrow" data-motion><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>${esc(name)} (@${esc(p.handle)}) - Echo</title>
 <meta name="description" content="${esc(desc)}">
@@ -1626,59 +1782,67 @@ async function profilePage(req, env, handle) {
 <meta property="og:image" content="${av ? origin + av : origin + "/og.png"}">
 <meta name="twitter:card" content="summary">
 <link rel="icon" href="/favicon.svg?v=2" type="image/svg+xml">
+${SHELL_HEAD}
 <style>
-@font-face{font-family:"Host Grotesk";font-weight:400 700;font-display:swap;src:url(/fonts/host-grotesk.woff2) format("woff2")}
-*{box-sizing:border-box;margin:0}
-body{min-height:100vh;background:#0a0a0a;color:#efefef;font:16px/1.5 "Host Grotesk",system-ui,-apple-system,"Segoe UI",sans-serif;-webkit-font-smoothing:antialiased}
-a{color:inherit;text-decoration:none}
-header{max-width:1280px;margin:0 auto 32px;padding:0 24px;height:72px;display:flex;align-items:center;gap:12px;border-bottom:1px solid #ffffff14}
-.brand{display:flex;align-items:center;gap:10px;font-weight:500;font-size:20px;letter-spacing:-.02em}
-.logo{width:30px;height:30px;border-radius:9px;background:#7c5cff;display:grid;place-items:center}
-.top{margin-left:auto;font-size:14px;color:#c4c4c4}.top:hover{color:#efefef}
-main{max-width:960px;margin:0 auto;padding:0 20px 40px}
-.banner{height:150px;border-radius:18px;background:radial-gradient(500px 200px at 20% 0%,${color}cc,transparent 70%),radial-gradient(600px 220px at 90% 120%,${color}66,transparent 70%),#16161a;border:1px solid #26262c}
-.head{display:flex;align-items:flex-end;gap:18px;padding:0 24px;margin-top:-52px;flex-wrap:wrap}
-.av{width:112px;height:112px;border-radius:50%;object-fit:cover;border:5px solid #0d0d10;background:${color};display:grid;place-items:center;font-size:44px;font-weight:700;color:#fff;flex:none}
+main.xp{--g:24px;max-width:1440px;margin:0 auto;padding:calc(var(--nav,72px) + 24px) var(--g) 72px}@media(min-width:640px){main.xp{--g:48px}}@media(min-width:1024px){main.xp{--g:80px}}main.xp>section{height:auto!important;min-height:0!important;padding-top:12px!important;padding-bottom:12px!important}main.xp a{color:inherit;text-decoration:none}
+.banner{height:clamp(140px,16vw,220px);border-radius:20px;background:radial-gradient(60% 130% at 20% 0%,${color}cc,transparent 70%),radial-gradient(60% 130% at 92% 120%,${color2 || color}${color2 ? "b3" : "66"},transparent 70%),#16161a;border:1px solid #26262c}
+.head{display:flex;align-items:flex-end;gap:20px;padding:0 32px;margin-top:-58px;flex-wrap:wrap}
+.av{width:128px;height:128px;border-radius:50%;object-fit:cover;border:5px solid #0a0a0a;background:${color};display:grid;place-items:center;font-size:44px;font-weight:700;color:#fff;flex:none}
 .who{padding-bottom:8px;min-width:0}
 h1{font-weight:500;font-size:32px;line-height:1.1;letter-spacing:-.03em;word-break:break-word}
 .handle{color:#a0a0ab;font-size:15px}
 .meta{margin-left:auto;padding-bottom:12px;display:flex;gap:10px;align-items:center}
-.count{color:#a0a0ab;font-size:14px}.count b{color:#f5f5f7}
-.fbtn{height:38px;padding:0 18px;border-radius:11px;border:0;font:inherit;font-weight:600;color:#fff;background:${color};cursor:pointer}
-.fbtn:hover{filter:brightness(1.1)}
-.bio{margin:16px 24px 0;color:#c9c9d1;white-space:pre-wrap;max-width:640px}
-h2{font-size:20px;font-weight:500;letter-spacing:-.01em;color:#efefef;margin:40px 0 16px}
-.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(270px,1fr));gap:14px}
-.clip{background:#16161a;border:1px solid #26262c;border-radius:14px;overflow:hidden;transition:transform .15s,border-color .15s}
-.clip:hover{transform:translateY(-3px);border-color:${color}99}
-.th{position:relative;display:block;aspect-ratio:16/9;background:linear-gradient(135deg,${color}33,#1e1e23)}
-.th img{width:100%;height:100%;object-fit:cover;display:block}
+.count{color:#a0a0ab;font-size:13px;margin-right:12px}.meta .count:has(+[hidden]){margin-right:0}.count b{display:block;color:#f5f5f7;font-size:18px;font-weight:500;line-height:1.2}
+.nm{display:flex;align-items:center;gap:10px;flex-wrap:wrap}.bds{display:flex;gap:5px}
+.bd{position:relative;width:26px;height:26px;border-radius:8px;display:grid;place-items:center;background:var(--b);cursor:default}
+.bd svg{width:16px;height:16px;fill:none;stroke:#fff;stroke-width:2.1;stroke-linecap:round;stroke-linejoin:round}
+.bd.shine:before{content:"";position:absolute;inset:0;border-radius:8px;background:linear-gradient(110deg,transparent 35%,#fff8 50%,transparent 65%) no-repeat -40px 0/26px 26px;animation:sh 5s infinite}@keyframes sh{0%,70%{background-position:-40px 0}85%,100%{background-position:40px 0}}
+.tip{position:absolute;left:50%;bottom:calc(100% + 9px);transform:translate(-50%,4px);width:max-content;max-width:220px;padding:8px 12px;border-radius:10px;background:#232327;border:1px solid #ffffff2b;font-size:13px;line-height:1.4;color:#b5b5bd;opacity:0;pointer-events:none;transition:.15s;z-index:5}.tip b{display:block;color:#f5f5f7;font-weight:600}.bd:hover .tip,.bd:focus .tip{opacity:1;transform:translate(-50%,0)}.bd:focus-visible{outline:2px solid ${color};outline-offset:2px}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+@property --a{syntax:"<angle>";inherits:false;initial-value:0deg}@keyframes ring{to{--a:360deg}}
+.ring{padding:4px;border-radius:50%;background:conic-gradient(from var(--a),${color},${color2 || "#ffffffb0"} 35%,${color} 70%,${color2 || color}aa,${color});animation:ring 6s linear infinite;flex:none}.ring .av{border-color:#0a0a0a}
+@media(prefers-reduced-motion:reduce){.ring,.bd.shine:before{animation:none}}
+.fbtn{height:44px;padding:0 24px;border-radius:999px;border:0;font:inherit;font-weight:500;color:${ink};background:${color};cursor:pointer;transition:filter .15s,transform .15s}
+.fbtn:hover{filter:brightness(1.1)}.fbtn:active{transform:scale(.98)}
+.bio{margin:20px 32px 0;color:#d6d6d6;white-space:pre-wrap;overflow-wrap:anywhere;max-width:70ch}
+h2{font-size:24px;font-weight:500;letter-spacing:-.02em;color:#efefef;margin:48px 0 20px}
+.pgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(270px,100%),1fr));gap:24px 20px}
+.clip{display:block;transition:transform .2s cubic-bezier(.2,.8,.2,1)}.clip:hover{transform:translateY(-2px)}
+.th{position:relative;display:block;overflow:hidden;border-radius:14px;box-shadow:0 0 0 1px #ffffff1f;aspect-ratio:16/9;background:linear-gradient(135deg,${color}33,#1e1e23)}
+.th img{width:100%;height:100%;object-fit:cover;display:block;transition:transform .5s cubic-bezier(.2,.8,.2,1)}.clip:hover img{transform:scale(1.03)}.clip:hover .th{box-shadow:0 0 0 1px ${color}}
 .th b{position:absolute;right:8px;bottom:8px;font-size:12px;background:#000c;padding:1px 6px;border-radius:6px}
 .play{position:absolute;left:50%;top:50%;width:46px;height:46px;margin:-23px 0 0 -23px;border-radius:50%;background:#0009;display:grid;place-items:center;opacity:0;transition:opacity .15s}
 .clip:hover .play{opacity:1}.play svg{width:22px;height:22px;fill:#fff;margin-left:2px}
-.ct{display:block;padding:12px 14px}.ct strong{display:block;font-size:15px;font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.ct small{color:#a3a3a3;font-size:13px}
-.empty{color:#6b6b76}
+.ct{display:block;padding:12px 2px 0}.ct strong{display:block;font-size:15px;font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.ct small{color:#a3a3a3;font-size:13px}
+.empty{color:#c4c4c4;padding:32px;border-radius:20px;border:1px dashed #ffffff2b}
 .note{position:fixed;left:50%;bottom:24px;width:min(560px,calc(100vw - 32px));transform:translateX(-50%) translateY(20px);opacity:0;transition:.2s;background:#1e1e23;border:1px solid #26262c;border-radius:12px;padding:12px 16px;font-size:14px;color:#a0a0ab;max-width:92vw;box-shadow:0 10px 30px #000a}
 .note.on{opacity:1;transform:translateX(-50%)}.note b{color:#f5f5f7}.note a{color:${color};font-weight:600}
-footer{max-width:960px;margin:0 auto;padding:16px 20px 40px;color:#a3a3a3;font-size:14px}footer a{color:#c4c4c4}
-@media(max-width:640px){.head{padding:0 8px}.meta{margin-left:0;width:100%}.bio{margin:14px 8px 0}.top{display:none}}
+.xp-foot{margin-top:64px;color:#a3a3a3;font-size:14px}.xp-foot a{color:#c4c4c4!important}.xp-foot button{font:inherit;color:#c4c4c4;background:none;border:0;padding:0;margin-left:6px;cursor:pointer}.xp-foot button::before{content:"· ";color:#a3a3a3}.xp-foot button:hover{color:#efefef}
+${CARD_CSS}.cc:hover .th{box-shadow:0 0 0 1px ${color}}.cc[hidden]{display:none}
+.hr{display:flex;flex-wrap:wrap;gap:12px 24px;align-items:center;justify-content:space-between;margin:48px 0 20px}.hr h2{margin:0}.gm{display:flex;flex-wrap:wrap;gap:8px}.gm button{font:inherit;font-size:14px;min-height:36px;padding:0 14px;border-radius:99px;border:1px solid #ffffff2b;background:none;color:#c4c4c4;cursor:pointer}.gm button.on{color:#efefef;border-color:${color};background:#151515}.gm em{font-style:normal;color:#a3a3a3;margin-left:3px}
+:focus-visible{outline:2px solid #a996ff;outline-offset:3px}
+@media(prefers-reduced-motion:reduce){.clip,.th img,.get,.fbtn{transition:none}.clip:hover,.clip:hover img{transform:none}}
+@media(max-width:860px){.meta{margin-left:0;width:100%;padding-bottom:0}.meta .fbtn{margin-left:auto}}
+@media(max-width:640px){.head{padding:0 8px}.bio{margin:16px 8px 0}}
 </style></head><body>
-<header><a class="brand" href="/"><span class="logo"><svg viewBox="0 0 64 64" width="20" height="20" aria-hidden="true"><g opacity=".72"><path d="M11.8 40 A21.75 21.75 0 1 1 35.6 53.5 A1.75 1.75 0 0 1 35 50 A18.25 18.25 0 1 0 15 38.7 A1.75 1.75 0 0 1 11.8 40Z" fill="#fff" stroke-width="0"/><path d="M18 16.7 L9.4 21.2 L17.7 26.4Z" fill="#fff" stroke="#fff" stroke-width="2" stroke-linejoin="round"/></g><path d="M27.6 21.4 L43.2 31.9 L27.6 42.4Z" fill="#fff" stroke="#fff" stroke-width="2" stroke-linejoin="round"/></svg></span>Echo</a><a class="top" href="/download">Get Echo - free, no ads</a></header>
-<main>
+${SHELL_HEADER}
+<main id="top" class="xp">
 <div class="banner"></div>
-<div class="head">${avatar}<div class="who"><h1>${esc(name)}</h1><div class="handle">@${esc(p.handle)}</div></div>
-<div class="meta"><span class="count"><b>${followers}</b> follower${followers === 1 ? "" : "s"}</span><button class="fbtn" id="fbtn" data-h="${esc(p.handle)}">Follow</button></div></div>
+<div class="head">${avatar}<div class="who"><div class="nm"><h1>${esc(name)}</h1>${badgeHtml ? `<div class="bds">${badgeHtml}</div>` : ""}</div><div class="handle">@${esc(p.handle)} · here since ${since}</div></div>
+<div class="meta"><span class="count"><b>${short(followers)}</b>follower${followers === 1 ? "" : "s"}</span><span class="count"><b>${short((total && total.views) || 0)}</b>view${total && total.views === 1 ? "" : "s"}</span>${open.length ? `<span class="count"><b>${open.length >= 60 ? "60+" : open.length}</b>clip${open.length === 1 ? "" : "s"}</span>` : ""}<button class="fbtn" id="fbtn" data-h="${esc(p.handle)}">Follow</button></div></div>
 ${p.bio ? `<p class="bio">${esc(p.bio)}</p>` : ""}
-<h2>Pinned clips</h2>
-${cards ? `<div class="grid">${cards}</div>` : `<p class="empty">No pinned clips yet.</p>`}
+${cards ? `<h2>Pinned clips</h2><div class="pgrid">${cards}</div>` : ""}
+${open.length ? `<div class="hr"><h2>Clips</h2>${chips}</div><div class="pgrid" id="clips">${open.map((s) => clipCard(s, true).replace('<article class="cc"', `<article class="cc" data-g="${esc(s.game || "")}"`)).join("")}</div>` : ""}
+${cards || open.length ? "" : `<p class="empty">No clips here yet.</p>`}
+<p class="xp-foot">Echo profile · <a href="/terms">Terms</a> · <a href="/report?u=${esc(p.handle)}">Report this profile</a><button id="bl" hidden></button></p>
 </main>
 <div class="note" id="note"><b>@${esc(p.handle)} copied.</b> To follow, open Echo → Settings → Profile and paste it under Following · <a href="/download">Get Echo</a></div>
-<footer>Echo profile · <a href="/terms">Terms</a> · <a href="/report?u=${esc(p.handle)}">Report this profile</a></footer>
+${SHELL_FOOTER}
 <script src="/profile.js" defer></script>
 </body></html>`;
   return new Response(req.method === "HEAD" ? null : html, { headers: {
     "content-type": "text/html; charset=utf-8", "cache-control": "public, max-age=60",
-    "content-security-policy": "default-src 'none'; script-src 'self'; img-src 'self'; font-src 'self'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'",
+    "content-security-policy": SITE_CSP,
     "x-content-type-options": "nosniff", "referrer-policy": "strict-origin-when-cross-origin",
   } });
 }
@@ -1730,7 +1894,8 @@ async function adminStats(req, env) {
   const profs = await one("SELECT COUNT(*) AS n, SUM(created > ?) AS d7 FROM profiles", t - 7 * d);
   const fl = await one("SELECT COUNT(*) AS n FROM follows");
   const profList = await all(`SELECT p.handle, p.name, p.created, u.email, (SELECT COUNT(*) FROM follows f WHERE f.followee = p.user_id) AS followers,
-      (SELECT COUNT(*) FROM pins x WHERE x.user_id = p.user_id) AS pins FROM profiles p LEFT JOIN users u ON u.id = p.user_id ORDER BY p.created DESC LIMIT 100`);
+      (SELECT COUNT(*) FROM pins x WHERE x.user_id = p.user_id) AS pins,
+      (SELECT GROUP_CONCAT(badge) FROM badges b WHERE b.user_id = p.user_id) AS badges FROM profiles p LEFT JOIN users u ON u.id = p.user_id ORDER BY p.created DESC LIMIT 100`);
   // income: what each subscription really pays per month after discounts (stored by the Polar webhook);
   // subscriptions from before that (sub_cents -1) are counted as "unknown", not guessed
   const paidRows = await all("SELECT sub_cents, sub_currency FROM users WHERE polar_sub IS NOT NULL");
@@ -1779,7 +1944,7 @@ async function profileRemove(env, handle, block) {
   const owner = await env.DB.prepare("SELECT email FROM users WHERE id = ?").bind(p.user_id).first();
   await profileDelete({ id: p.user_id }, env);
   console.log("profile takedown", handle, block ? "(blocked)" : "");
-  return { handle, removed: true, blocked: !!block, owner: owner ? owner.email : null };
+  return { handle, user: p.user_id, removed: true, blocked: !!block, owner: owner ? owner.email : null };
 }
 /// The admin removes a reported profile: POST /admin/profile-takedown {handle, block?} with header x-admin-key.
 async function profileTakedown(req, env) {
@@ -1825,11 +1990,12 @@ async function handleChange(env, who, toIn, blockOld) {
   const resetName = !String(toIn || "").trim() ? 1 : 0;
   if (p) await env.DB.prepare("UPDATE profiles SET handle = ?, name = CASE WHEN name = handle OR ? = 1 THEN ? ELSE name END, updated = ? WHERE user_id = ?").bind(to, resetName, to, t, userId).run();
   else await env.DB.prepare("INSERT INTO profiles (user_id, handle, name, bio, color, avatar, created, updated) VALUES (?, ?, ?, '', '#7c5cff', 0, ?, ?)").bind(userId, to, to, t, t).run();
+  if (from && from !== to) await env.DB.prepare("UPDATE reports SET target = ? WHERE kind = 'u' AND target = ?").bind(to, from).run();
   const blocked = !!(blockOld && from && from !== to);
   if (blocked) await env.DB.prepare("INSERT OR IGNORE INTO banned_handles (handle, at) VALUES (?, ?)").bind(from, t).run();
   const owner = await env.DB.prepare("SELECT email FROM users WHERE id = ?").bind(userId).first();
   console.log("profile handle", from, "->", to, blocked ? "(old blocked)" : "");
-  return { from, to, blocked, owner: owner ? owner.email : null };
+  return { from, to, blocked, user: userId, owner: owner ? owner.email : null };
 }
 /// The admin changes someone's @name: POST /admin/profile-handle {who, to, block_old?} with header x-admin-key
 /// (reserved names allowed, e.g. "echo" for the developer).
@@ -1838,8 +2004,8 @@ async function profileHandle(req, env) {
   const b = await body(req);
   const r = await handleChange(env, b.who, b.to, !!b.block_old);
   if (r.error) return fail(r.error, r.status);
-  if (r.from) await closeReports(env, "u", r.from, "admin");
-  await modLog(env, "admin", "changed @name" + (r.blocked ? " (+ blocked old)" : ""), "@" + (r.from || "?") + " -> @" + r.to);
+  if (r.from) await closeReports(env, "u", r.to, "admin");
+  await modLog(env, "admin", "changed @name" + (r.blocked ? " (+ blocked old)" : ""), "@" + (r.from || "?") + " -> @" + r.to, "", r.user);
   return json({ ok: true, ...r });
 }
 
@@ -1852,13 +2018,13 @@ async function shareTakedown(env, id, deleteClip) {
   await env.DB.prepare("DELETE FROM shares WHERE id = ?").bind(id).run();
   if (deleteClip) { await env.BUCKET.delete(row.key); await dropSwap(env, row.key); await env.DB.prepare("DELETE FROM shares WHERE key = ?").bind(row.key).run(); await dropClipThumbs(env, row.user_id, [row.key]); }
   console.log("takedown", id, row.key, deleteClip ? "(clip deleted)" : "");
-  return { id, clip: row.key, owner: owner ? owner.email : null, clip_deleted: !!deleteClip };
+  return { id, user: row.user_id, clip: row.key, owner: owner ? owner.email : null, clip_deleted: !!deleteClip };
 }
 /// The admin removes a reported link: POST /admin/takedown {id, delete_clip?} with header x-admin-key
 async function takedown(req, env) {
   const denied = await adminDenied(req, env); if (denied) return denied;
   const b = await body(req);
-  const r = await shareTakedown(env, shareIdOf(b.id), !!b.delete_clip);
+  const r = await shareTakedown(env, await realId(env, b.id), !!b.delete_clip);
   if (r.error) return fail(r.error, r.status);
   await closeReports(env, "s", r.id, "admin");
   await modLog(env, "admin", r.clip_deleted ? "removed share link + clip" : "removed share link", "/s/" + r.id);
@@ -1875,6 +2041,8 @@ async function migrate(env) {
     env.DB.prepare("CREATE TABLE IF NOT EXISTS limits (k TEXT PRIMARY KEY, n INTEGER NOT NULL, reset INTEGER NOT NULL)"),
     // upload links handed out but not finished yet (they count toward the plan until done or expired)
     env.DB.prepare("CREATE TABLE IF NOT EXISTS uploads (key TEXT PRIMARY KEY, user_id TEXT NOT NULL, size INTEGER NOT NULL, expires INTEGER NOT NULL)"),
+    // 1 Dec 2026: uploads in parts that aren't finished yet (upload_id = R2's)
+    env.DB.prepare("CREATE TABLE IF NOT EXISTS multi (id TEXT PRIMARY KEY, key TEXT NOT NULL, user_id TEXT NOT NULL, upload_id TEXT NOT NULL, size INTEGER NOT NULL, part INTEGER NOT NULL, created INTEGER NOT NULL)"),
     env.DB.prepare("CREATE TABLE IF NOT EXISTS stats (day TEXT NOT NULL, k TEXT NOT NULL, n INTEGER NOT NULL, PRIMARY KEY (day, k))"),
     // 10 Nov 2026: per clip in R2 - the SHA-256 of the clip on the PC (same clip uploaded twice
     // after a rename is stored once), share_only = uploaded only for an expiring share link (goes when the link
@@ -1890,6 +2058,9 @@ async function migrate(env) {
     env.DB.prepare("CREATE TABLE IF NOT EXISTS game_icons (user_id TEXT NOT NULL, k TEXT NOT NULL, name TEXT NOT NULL, hash TEXT NOT NULL, png TEXT NOT NULL, updated INTEGER NOT NULL, PRIMARY KEY (user_id, k))"),
     // 12 Nov 2026: the card picture of each clip in Echo Cloud (clip_thumbs.js)
     ...CLIP_THUMB_TABLES.map((q) => env.DB.prepare(q)),
+    ...BADGE_TABLES.map((q) => env.DB.prepare(q)),
+    ...LINK_TABLES.map((q) => env.DB.prepare(q)),
+    ...SOCIAL_TABLES.map((q) => env.DB.prepare(q)),
     // light profiles: a name, picture, bio and colour, up to 6 pinned share links, and who you follow
     env.DB.prepare("CREATE TABLE IF NOT EXISTS profiles (user_id TEXT PRIMARY KEY, handle TEXT NOT NULL UNIQUE, name TEXT, bio TEXT, color TEXT, avatar INTEGER NOT NULL DEFAULT 0, created INTEGER NOT NULL, updated INTEGER NOT NULL)"),
     env.DB.prepare("CREATE TABLE IF NOT EXISTS pins (user_id TEXT NOT NULL, share_id TEXT NOT NULL, pos INTEGER NOT NULL, PRIMARY KEY (user_id, share_id))"),
@@ -1915,7 +2086,7 @@ async function migrate(env) {
     env.DB.prepare("DELETE FROM perf WHERE day < ?").bind(utcDay(now() - 180 * 86400)),
     env.DB.prepare("DELETE FROM limits WHERE reset < ?").bind(now() - 86400),
     // quotas used to be counted in GiB (10 GB showed as 10.74 GB)
-    env.DB.prepare("UPDATE users SET quota_bytes = ? WHERE plan = 'free' AND quota_bytes = ?").bind(Number(env.FREE_GB || 10) * GB, Number(env.FREE_GB || 10) * 1024 ** 3),
+    env.DB.prepare("UPDATE users SET quota_bytes = ? WHERE plan = 'free' AND quota_bytes = ?").bind(Number(env.FREE_GB || 5) * GB, Number(env.FREE_GB || 5) * 1024 ** 3),
   ]);
   // paid plans (Polar): which subscription gave the quota, and until when it's paid
   const cols = new Set(((await env.DB.prepare("PRAGMA table_info(users)").all()).results || []).map((c) => c.name));
@@ -1923,9 +2094,13 @@ async function migrate(env) {
     // over the plan: since when (0 = not), which email went out (1 = warning, 2 = reminder, 3 = removing), files removed so far
     ["over_since", "INTEGER NOT NULL DEFAULT 0"], ["over_stage", "INTEGER NOT NULL DEFAULT 0"], ["over_removed", "INTEGER NOT NULL DEFAULT 0"],
     // what the subscription really pays per month after discounts, in cents (-1 = not known yet: older subscription)
-    ["sub_cents", "INTEGER NOT NULL DEFAULT -1"], ["sub_currency", "TEXT"]]) {
+    ["sub_cents", "INTEGER NOT NULL DEFAULT -1"], ["sub_currency", "TEXT"], ...USER_COLUMNS]) {
     if (!cols.has(c)) await env.DB.prepare(`ALTER TABLE users ADD COLUMN ${c} ${type}`).run();
   }
+  const sucols = new Set(((await env.DB.prepare("PRAGMA table_info(supporters)").all()).results || []).map((c) => c.name));
+  for (const [c, type] of SUPPORTER_COLUMNS) if (!sucols.has(c)) await env.DB.prepare(`ALTER TABLE supporters ADD COLUMN ${c} ${type}`).run();
+  const prcols = new Set(((await env.DB.prepare("PRAGMA table_info(profiles)").all()).results || []).map((c) => c.name));
+  for (const [c, type] of PROFILE_COLUMNS) if (!prcols.has(c)) await env.DB.prepare(`ALTER TABLE profiles ADD COLUMN ${c} ${type}`).run();
   // share pages (Discord / browser embeds): clip title, size, length and whether a thumbnail was uploaded
   const scols = new Set(((await env.DB.prepare("PRAGMA table_info(shares)").all()).results || []).map((c) => c.name));
   for (const [c, type] of [["title", "TEXT"], ["w", "INTEGER NOT NULL DEFAULT 0"], ["h", "INTEGER NOT NULL DEFAULT 0"], ["dur", "REAL NOT NULL DEFAULT 0"], ["thumb", "INTEGER NOT NULL DEFAULT 0"], ["wm", "TEXT"],
@@ -1934,9 +2109,11 @@ async function migrate(env) {
     // Lasso (13 Nov 2026): kind = clip / image, once = view-once link, mime = what the picture really is
     ["kind", "TEXT NOT NULL DEFAULT 'clip'"], ["once", "INTEGER NOT NULL DEFAULT 0"], ["mime", "TEXT"],
     // view-once: when a viewer pressed "View" (0 = not yet); from then on the link's short window can't be reset
-    ["viewed_at", "INTEGER NOT NULL DEFAULT 0"]]) {
+    ["viewed_at", "INTEGER NOT NULL DEFAULT 0"], ...SHARE_COLUMNS, ...LINK_COLUMNS, ...SOCIAL_COLUMNS]) {
     if (!scols.has(c)) await env.DB.prepare(`ALTER TABLE shares ADD COLUMN ${c} ${type}`).run();
   }
+  if (!scols.has("slug")) await env.DB.prepare(LINK_INDEX).run();
+  if (!scols.has("public")) await env.DB.prepare(SOCIAL_INDEX).run();
   // 10 Nov 2026: what Echo was doing in those minutes; rows from before = "mixed"
   const pcols = new Set(((await env.DB.prepare("PRAGMA table_info(perf)").all()).results || []).map((c) => c.name));
   if (!pcols.has("state")) await env.DB.prepare("ALTER TABLE perf ADD COLUMN state TEXT NOT NULL DEFAULT 'mixed'").run();
@@ -1992,6 +2169,8 @@ async function share(req, user, env, origin) {
     if (seen && seen.expires > now()) return json({ url: `${imageOrigin(env)}/s/${seen.id}`, id: seen.id, expires: seen.expires, viewed: true });
     if (seen) await env.DB.prepare("DELETE FROM shares WHERE id = ?").bind(seen.id).run();
   }
+  const paused = await suspension(env, user.id);
+  if (paused) return fail(suspendedText(paused), 403);
   let days = Math.max(0, Math.min(3650, Number(b.days) || 0));
   if (user.plan === "device") {
     if (!image) return fail("Sign in to Echo Cloud to share clips", 403);
@@ -2000,7 +2179,8 @@ async function share(req, user, env, origin) {
     if (!(await allow(env, `devshare:${user.id}`, Number(env.DEVICE_SHARES_PER_DAY || 100), 86400))) return fail("That's a lot of links today - try again tomorrow", 429);
   }
   const expires = days ? now() + days * 86400 : 0;
-  const old = await env.DB.prepare("SELECT id FROM shares WHERE key = ? AND user_id = ?").bind(key, user.id).first();
+  const old = await env.DB.prepare("SELECT id, hidden, hidden_why FROM shares WHERE key = ? AND user_id = ?").bind(key, user.id).first();
+  if (old && old.hidden) return fail(`This clip's link was taken down: ${old.hidden_why || "it broke the rules"}. Questions: support@echoclip.link`, 403);
   let id = old && old.id;
   if (id) {
     await env.DB.prepare("UPDATE shares SET expires = ? WHERE id = ?").bind(expires, id).run();
@@ -2009,6 +2189,7 @@ async function share(req, user, env, origin) {
     await env.DB.prepare("INSERT INTO shares (id, user_id, key, created, expires) VALUES (?, ?, ?, ?, ?)")
       .bind(id, user.id, key, now(), expires).run();
   }
+  await checkTitle(env, id, String(b.title || ""));
   // what the share page and Discord show: name, video size, length and a small thumbnail (all optional)
   const title = String(b.title || "").replace(/[\u0000-\u001f]/g, " ").trim().slice(0, 120);
   const w = Math.max(0, Math.min(8192, Math.round(Number(b.width) || 0)));
@@ -2041,15 +2222,16 @@ const BOTS = /discordbot|twitterbot|facebookexternalhit|slackbot|telegrambot|wha
 /// /s/<id> in a browser or a chat app's link preview: a small player page with Open Graph tags
 /// (Discord plays og:video inline, like Medal links). Video players and downloads use /s/<id>.mp4.
 /// the game of a shared clip: its folder in Echo (Echo/<year>/<month>/<day>/<game>/<clip>.mp4), if it isn't a date
-function shareGame(row) {
-  const parts = row.key.split("/"), folder = parts.length > 2 ? parts[parts.length - 2] : "";
+const shareGame = (row) => row.game || gameFolder(row.key);
+function gameFolder(key) {
+  const parts = key.split("/"), folder = parts.length > 2 ? parts[parts.length - 2] : "";
   return folder && !folder.startsWith(".") && !/^\d|^(january|february|march|april|may|june|july|august|september|october|november|december)\b/i.test(folder) && folder !== "Echo" ? folder : "";
 }
 /// oEmbed for a share link: Discord shows provider_name as the small line on top and author_name under it
 /// (like Medal's "Medal - Record what just happened…" / "player · game")
 async function shareOembed(req, env, id) {
   const row = await env.DB.prepare("SELECT * FROM shares WHERE id = ?").bind(id).first();
-  if (!row || (row.expires && row.expires < now())) return json({ error: "gone" }, 404);
+  if (!row || row.hidden || row.gate || (row.expires && row.expires < now())) return json({ error: "gone" }, 404);
   const origin = new URL(req.url).origin, prof = await profileOf(env, row.user_id);
   const name = (row.title || row.key.split("/").pop().replace(/\.mp4$/i, "")).trim() || "Echo clip";
   return new Response(JSON.stringify({
@@ -2070,10 +2252,33 @@ async function shareView(req, env, id) {
     const h = (await sha256(`${utcDay()}|${ipOf(req)}|${req.headers.get("user-agent")}|v:${id}|${env.ADMIN_KEY || "echo"}`)).slice(0, 24);
     const r = await env.DB.prepare("INSERT OR IGNORE INTO uv (day, h) VALUES (?, ?)").bind(utcDay(), h).run();
     if (((r && r.meta) ? r.meta.changes : r && r.changes) > 0)
-    { await env.DB.prepare("UPDATE shares SET views = views + 1 WHERE id = ? AND (expires = 0 OR expires > ?)").bind(id, now()).run(); await bump(env, "sview"); }
+    {
+      const up = await env.DB.prepare("UPDATE shares SET views = views + 1 WHERE id = ? AND (expires = 0 OR expires > ?)").bind(id, now()).run();
+      if ((up.meta || up).changes > 0) await countDay(env, id, (await req.text()).slice(0, 100));
+      await bump(env, "sview");
+    }
   } catch (e) { console.log("view count error", e && e.message); }
   return done;
 }
+/// POST /s/<id>/open: the page in front of a private link. A form (goes back to the link), or a call with a sign-in:
+/// the owner and moderators get in without the password.
+async function shareOpen(req, env, id) {
+  const form = /form/.test(req.headers.get("content-type") || "");
+  const f = form ? await req.formData().catch(() => null) : null;
+  let pass = false;
+  if (!form) {
+    const who = await userFromToken(req, env).catch(() => null);
+    const row = who && (await env.DB.prepare("SELECT user_id FROM shares WHERE id = ?").bind(id).first());
+    pass = !!who && ((row && row.user_id === who.id) || !!(await modFrom(req, env)));
+    if (!pass) return fail("Not your clip", 403);
+  }
+  const r = await openLink(env, allow, req, id, f && f.get("pw"), ipOf(req), pass);
+  const h = { "cache-control": "no-store", ...(r.cookie ? { "set-cookie": r.cookie } : {}) };
+  if (!form) return new Response(JSON.stringify({ ok: !!r.ok }), { status: r.ok ? 200 : 410, headers: { ...h, "content-type": "application/json" } });
+  return new Response(null, { status: 303, headers: { ...h, location: `/s/${id}${r.ok ? "" : `?no=${r.no}`}` } });
+}
+/// Echo Premium = a paid plan. The admin has it too, to try things.
+const premium = (env, user) => !!user.polar_sub || isAdminEmail(env, user.email);
 /// POST /shares/views {ids} -> {views: {id: n}} for the caller's own links (Echo shows them on its clip cards)
 async function shareViews(req, user, env) {
   const b = await body(req);
@@ -2124,8 +2329,8 @@ async function sharePreview(req, user, env) {
 /// orig (faster-share-links): the link plays a share-first original right now - the player keeps asking for that one
 /// size (bytes, link previews only): over SHARE_EMBED_MAX the preview has no video (see there)
 /// pv: the link preview plays the Discord-size copy (sharePreview) instead of the clip
-function sharePage(req, row, id, prof, orig = false, size = 0, pv = false) {
-  const u = new URL(req.url), base = `${u.origin}/s/${id}`;
+function sharePage(req, row, id, prof, orig = false, size = 0, pv = false, marks = "", side = "", fans = 0) {
+  const u = new URL(req.url), base = `${u.origin}/s/${id}`, link = row.slug ? `${u.origin}/s/${row.slug}` : base;
   const vid = `${base}.mp4${pv ? "?v=pv" : orig ? "?v=o" : ""}`;
   if (pv) size = 0;
   const name = (row.title || row.key.split("/").pop().replace(/\.mp4$/i, "")).trim() || "Echo clip";
@@ -2135,7 +2340,7 @@ function sharePage(req, row, id, prof, orig = false, size = 0, pv = false) {
   const game = shareGame(row);
   const desc = [mins, game, "Clipped with Echo, the lightweight clipping app"].filter(Boolean).join(" · ");
   const logo = `<svg viewBox="0 0 64 64" width="20" height="20" aria-hidden="true"><g opacity=".72"><path d="M11.8 40 A21.75 21.75 0 1 1 35.6 53.5 A1.75 1.75 0 0 1 35 50 A18.25 18.25 0 1 0 15 38.7 A1.75 1.75 0 0 1 11.8 40Z" fill="#fff" stroke-width="0"/><path d="M18 16.7 L9.4 21.2 L17.7 26.4Z" fill="#fff" stroke="#fff" stroke-width="2" stroke-linejoin="round"/></g><path d="M27.6 21.4 L43.2 31.9 L27.6 42.4Z" fill="#fff" stroke="#fff" stroke-width="2" stroke-linejoin="round"/></svg>`;
-  const html = `<!doctype html><html lang="en"><head><meta charset="utf-8">
+  const html = `<!doctype html><html lang="en" data-type="software" data-radius="round" data-ground="sage" data-buttons="arrow" data-motion><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>${esc(name)} - Echo</title>
 <meta name="description" content="${esc(desc)}">
@@ -2144,12 +2349,12 @@ function sharePage(req, row, id, prof, orig = false, size = 0, pv = false) {
 <meta property="og:title" content="${esc(name)}">
 <meta property="og:description" content="${esc(desc)}">
 ${size > SHARE_EMBED_MAX ? `<meta property="og:type" content="website">
-<meta property="og:url" content="${base}">
+<meta property="og:url" content="${link}">
 <meta property="og:image" content="${img}">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="twitter:title" content="${esc(name)}">
 <meta name="twitter:image" content="${img}">` : `<meta property="og:type" content="video.other">
-<meta property="og:url" content="${base}">
+<meta property="og:url" content="${link}">
 <meta property="og:image" content="${img}">
 <meta property="og:video" content="${vid}">
 <meta property="og:video:url" content="${vid}">
@@ -2165,36 +2370,37 @@ ${size > SHARE_EMBED_MAX ? `<meta property="og:type" content="website">
 <meta name="twitter:player:height" content="${h}">`}
 <link rel="icon" href="/favicon.svg?v=2" type="image/svg+xml">
 <link rel="alternate" type="application/json+oembed" href="${u.origin}/oembed/${id}" title="${esc(name)}">
+${SHELL_HEAD}
 <style>
-@font-face{font-family:"Host Grotesk";font-weight:400 700;font-display:swap;src:url(/fonts/host-grotesk.woff2) format("woff2")}
-*{box-sizing:border-box;margin:0}
-body{min-height:100vh;background:#0a0a0a;color:#efefef;font:16px/1.5 "Host Grotesk",system-ui,-apple-system,"Segoe UI",sans-serif;-webkit-font-smoothing:antialiased}
-a{color:#efefef;text-decoration:underline;text-underline-offset:3px;text-decoration-color:#efefef44}a:hover{text-decoration-color:currentColor}
-header{max-width:1280px;margin:0 auto;padding:0 24px;height:72px;display:flex;align-items:center;gap:12px;border-bottom:1px solid #ffffff14}
-.brand{display:flex;align-items:center;gap:10px;color:#efefef;font-weight:500;font-size:20px;letter-spacing:-.02em;text-decoration:none}
+main.xp>section{height:auto!important;min-height:0!important;padding-top:12px!important;padding-bottom:12px!important}main.xp a{color:#efefef;text-decoration:underline;text-underline-offset:3px;text-decoration-color:#efefef44}main.xp a:hover{text-decoration-color:currentColor}
 .logo{width:30px;height:30px;border-radius:9px;background:#7c5cff;display:grid;place-items:center}
-.top{margin-left:auto;font-size:14px;color:#c4c4c4}
-main{max-width:1280px;margin:0 auto;padding:32px 24px 48px}
+main.xp{--g:24px;max-width:1440px;margin:0 auto;padding:calc(var(--nav,72px) + 32px) var(--g) 72px}@media(min-width:640px){main.xp{--g:48px}}@media(min-width:1024px){main.xp{--g:80px}}
 .player{position:relative;border-radius:20px;overflow:hidden;background:#000;border:1px solid #ffffff1f}
 video{width:100%;aspect-ratio:${w}/${h};max-height:76vh;display:block;background:#000}
 .wm{position:absolute;right:2.5%;bottom:3.5%;height:7.5%;max-height:64px;pointer-events:none;user-select:none}
 .player:fullscreen .wm,.player:-webkit-full-screen .wm{max-height:none}
 .info{display:flex;gap:16px;flex-wrap:wrap;align-items:flex-start;justify-content:space-between;margin-top:18px}
 h1{font-weight:500;font-size:30px;line-height:1.15;letter-spacing:-.03em;word-break:break-word}
-.chips{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px}
-.chip{font-size:13px;font-weight:500;padding:3px 10px;border-radius:99px;background:#151515;border:1px solid #ffffff1f;color:#c4c4c4}
-.chip.g{color:#cdbfff;background:#7c5cff26;border-color:#7c5cff66}
-.acts{display:flex;gap:8px}
-.btn{display:inline-flex;align-items:center;gap:8px;height:44px;padding:0 20px;border-radius:999px;font-weight:500;border:1px solid #ffffff33;background:transparent;color:#efefef;text-decoration:none;transition:transform .15s,filter .15s}
-.btn svg{width:17px;height:17px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
-.btn.p{background:#6a4cf5;border-color:transparent;color:#fff}
-.btn:hover{text-decoration:none;transform:translateY(-1px);filter:brightness(1.1)}
+.fa{color:#a3a3a3;font-size:15px;margin-top:6px}.fa a{color:#c4c4c4}
+.who{display:flex;gap:12px 16px;flex-wrap:wrap;align-items:center;margin-top:18px}.acts{display:flex;gap:8px;flex-wrap:wrap;margin-left:auto}
+main.xp button.btn{font:inherit;font-weight:500;cursor:pointer}main.xp .btn.sq{width:44px;padding:0;justify-content:center}main.xp .btn.on{border-color:#7c5cff;background:#7c5cff26;color:#cdbfff}main.xp .btn.on svg{fill:currentColor}[hidden]{display:none!important}
+.own{display:flex;flex-wrap:wrap;gap:12px 20px;align-items:center;margin-top:20px;padding:16px 20px;border-radius:16px;background:#151515;border:1px solid #ffffff1f}.own p{flex:1;min-width:240px;color:#c4c4c4;font-size:15px}.own p b{display:block;color:#efefef;font-weight:500}.own .btn.p:hover{filter:brightness(1.1)}
+.sw{display:inline-flex;gap:10px;align-items:center;font-size:15px;cursor:pointer}.sw input{appearance:none;width:40px;height:24px;border-radius:99px;background:#ffffff2b;position:relative;cursor:pointer;transition:background .15s;margin:0;flex:none}.sw input::after{content:"";position:absolute;left:3px;top:3px;width:18px;height:18px;border-radius:50%;background:#fff;transition:transform .15s}.sw input:checked{background:#6a4cf5}.sw input:checked::after{transform:translateX(16px)}
+.talk{margin-top:36px;padding-top:28px;border-top:1px solid #ffffff14}.lay.one .talk{max-width:860px}.talk h2{display:flex;align-items:center;font-size:22px;font-weight:500;letter-spacing:-.02em;margin-bottom:18px}.talk h2 button{margin-left:auto;font:inherit;font-size:14px;letter-spacing:0;font-weight:400;min-height:36px;padding:0 14px;border-radius:99px;border:1px solid #ffffff2b;background:none;color:#c4c4c4;cursor:pointer}.talk h2 button:hover{color:#efefef;background:#ffffff12}.talk h2 small{color:#a3a3a3;font-size:18px;font-weight:400;margin-left:6px}
+.c{display:flex;gap:14px;padding:12px 0}.c>div{flex:1;min-width:0}.c .c{padding:10px 0 0}.c .fc{width:36px;height:36px;border-radius:50%;object-fit:cover;flex:none;display:grid;place-items:center;color:#fff;font-style:normal;font-size:15px;font-weight:500}.c .c .fc{width:28px;height:28px;font-size:12px}.c>a{flex:none;text-decoration:none}
+.c .t{display:flex;flex-wrap:wrap;gap:4px 8px;align-items:center;font-size:14px;color:#a3a3a3}.c .t a{color:#efefef;font-weight:500;text-decoration:none}.c .t a:hover{text-decoration:underline}.c .t em{font-style:normal;font-size:12px;padding:0 8px;border-radius:99px;border:1px solid #7c5cff66;color:#cdbfff}.c .t .bd{width:18px;height:18px;border-radius:5px;display:grid;place-items:center;background:#ff5c9a}.c .t .bd.tm{background:#7c5cff}.c .t .bd svg{width:12px;height:12px;fill:none;stroke:#fff;stroke-width:2.3;stroke-linecap:round;stroke-linejoin:round}
+.c p{white-space:pre-wrap;overflow-wrap:anywhere;margin-top:2px}.c p.off{color:#ff8b84;font-size:14px}.c .a{display:flex;flex-wrap:wrap;gap:2px 4px;margin:2px 0 0 -8px}.c .a :is(button,a){font:inherit;font-size:13px;color:#a3a3a3;background:none;border:0;border-radius:8px;min-height:32px;padding:0 8px;cursor:pointer;text-decoration:none;display:inline-flex;align-items:center}.c .a :is(button,a):hover{color:#efefef;background:#ffffff12}.c .a .on{color:#cdbfff}.c .a .red{color:#ff8b84}
+.say{display:grid;gap:10px}.say textarea{width:100%;min-height:48px;padding:11px 16px;border-radius:14px;border:1px solid #ffffff2b;background:#151515;color:#efefef;font:inherit;resize:vertical;color-scheme:dark}.say textarea:focus{outline:2px solid #7c5cff;outline-offset:-1px;min-height:92px}.say .r{display:flex;gap:8px 12px;align-items:center;flex-wrap:wrap}.say .r small{color:#a3a3a3;font-size:13px;margin-right:auto}.say .er{color:#ff8b84;font-size:14px}.say .er:empty{display:none}
+main.xp .btn{display:inline-flex;align-items:center;gap:8px;height:44px;padding:0 20px;border-radius:999px;font-weight:500;border:1px solid #ffffff33;background:transparent;color:#efefef;text-decoration:none;transition:transform .15s,filter .15s}
+main.xp .btn svg{width:17px;height:17px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+main.xp .btn.p{background:#6a4cf5;border-color:transparent;color:#fff}
+main.xp .btn:hover{text-decoration:none;transform:translateY(-1px);filter:brightness(1.1)}
 .promo{margin-top:40px;display:flex;gap:20px;align-items:center;flex-wrap:wrap;background:#151515;border:1px solid #ffffff1f;border-radius:20px;padding:24px}
 .promo .logo{width:46px;height:46px;border-radius:13px;flex:none}.promo .logo svg{width:28px;height:28px}
 .promo b{display:block;font-size:18px;font-weight:500}.promo p{color:#c4c4c4;font-size:15px;margin-top:2px}
 .promo .btn{margin-left:auto}
 .pts{display:flex;gap:10px;flex-wrap:wrap;margin-top:6px;color:#a3a3a3;font-size:14px}.pts span+span::before{content:"·";margin-right:10px}
-footer{max-width:1280px;margin:0 auto;padding:16px 24px 40px;color:#a3a3a3;font-size:14px}
+.xp-foot{margin-top:48px;color:#a3a3a3;font-size:14px}
 .ep video{cursor:pointer}
 .epui{position:absolute;inset:0;pointer-events:none}
 .epbig{position:absolute;left:50%;top:50%;width:76px;height:76px;margin:-38px 0 0 -38px;border-radius:50%;background:#7c5cffd9;display:grid;place-items:center;pointer-events:auto;cursor:pointer;opacity:0;transform:scale(.85);transition:opacity .2s,transform .2s;box-shadow:0 10px 40px #6a4cf580}
@@ -2228,27 +2434,37 @@ footer{max-width:1280px;margin:0 auto;padding:16px 24px 40px;color:#a3a3a3;font-
 .ep.touch .epvol input{display:none}.ep.touch .eptip{display:none}
 .ep:-webkit-full-screen{border-radius:0;border:0;width:100%;height:100%}
 .ep:-webkit-full-screen video{max-height:none;height:100vh}
-.by{display:inline-flex;align-items:center;gap:8px;margin-top:8px;color:#f5f5f7;font-weight:600;font-size:14px}.by:hover{text-decoration:none}.by:hover span{text-decoration:underline}
-.by img,.by i{width:26px;height:26px;border-radius:50%;object-fit:cover;flex:none}.by i{display:grid;place-items:center;font-style:normal;font-size:12px;color:#fff}.by small{color:#a0a0ab;font-weight:500}
-@media(max-width:640px){h1{font-size:21px}.acts{width:100%}.acts .btn{flex:1;justify-content:center}.promo .btn{margin-left:0;width:100%;justify-content:center}.top{display:none}}
+.by{display:inline-flex;align-items:center;gap:12px;color:#f5f5f7;text-decoration:none}.by:hover{text-decoration:none}.by:hover span>b:first-child{text-decoration:underline;text-underline-offset:3px}.by span{min-width:0}.by span>b:first-child{font-weight:500}.by .bd{width:18px;height:18px;border-radius:5px;display:inline-grid;place-items:center;vertical-align:-3px;margin-left:6px}.by .bd svg{width:12px;height:12px;fill:none;stroke:#fff;stroke-width:2.3;stroke-linecap:round;stroke-linejoin:round}
+.by img,.by i{width:44px;height:44px;border-radius:50%;object-fit:cover;flex:none}.by i{display:grid;place-items:center;font-style:normal;font-size:18px;color:#fff}.by small{display:block;color:#a3a3a3;font-size:14px}
+@media(max-width:640px){main.xp{padding-top:calc(var(--nav,72px) + 16px)}h1{font-size:21px}.acts{width:100%}.acts .btn:not(.sq){flex:1;justify-content:center;padding:0 12px;white-space:nowrap}.acts .dl.dl{flex:none;width:44px;padding:0}.acts .dl span{display:none}.promo .btn{margin-left:0;width:100%;justify-content:center}.top{display:none}}
+${SIDE_CSS}
 </style></head><body>
-<header><a class="brand" href="https://echoclip.link/"><span class="logo">${logo}</span>Echo</a><span class="top">Lightweight game clipping for any PC</span></header>
-<main>
-<div class="player"><video src="${vid}" ${row.thumb ? `poster="${base}.jpg"` : ""} controls autoplay playsinline preload="metadata"></video>${row.wm === "kimbo" || row.wm === "echo" || row.wm === "link" ? `<img class="wm" src="/wm/${row.wm}.png" alt="">` : ""}</div>
-<div class="info"><div><h1>${esc(name)}</h1>${prof ? `<a class="by" href="/u/${prof.handle}">${prof.avatar ? `<img src="/u/${prof.handle}/avatar.jpg?v=${prof.avatar}" alt="">` : `<i style="background:${cleanColor(prof.color)}">${esc((prof.name || prof.handle)[0].toUpperCase())}</i>`}<span>${esc(prof.name || prof.handle)} <small>@${esc(prof.handle)}</small></span></a>` : ""}<div class="chips">${mins ? `<span class="chip">${mins}</span>` : ""}${game ? `<span class="chip g">${esc(game)}</span>` : ""}${row.views > 0 ? `<span class="chip">${row.views} view${row.views === 1 ? "" : "s"}</span>` : ""}<span class="chip">Shared with Echo</span></div></div>
-<div class="acts"><a class="btn" href="${vid}" download><svg viewBox="0 0 24 24"><path d="M12 4v11m0 0-4-4m4 4 4-4M5 20h14"/></svg>Download</a></div></div>
+${SHELL_HEADER}
+<main id="top" class="xp">
+<div class="lay${side ? "" : " one"}"><div>
+<div class="player" data-id="${id}"${isPublic(row) ? ' data-public="1"' : ""}><video src="${vid}" ${row.thumb ? `poster="${base}.jpg"` : ""} controls autoplay playsinline preload="metadata"></video>${row.wm === "kimbo" || row.wm === "echo" || row.wm === "link" ? `<img class="wm" src="/wm/${row.wm}.png" alt="">` : ""}</div>
+<div class="info"><div class="tx"><h1>${esc(name)}</h1><p class="fa">${[game ? (isPublic(row) ? `<a href="/clips?game=${encodeURIComponent(game)}">${esc(game)}</a>` : esc(game)) : "", row.views > 0 ? `${short(row.views)} view${row.views === 1 ? "" : "s"}` : "", ago(isPublic(row) ? row.public_at : row.created)].filter(Boolean).join(" · ")}</p></div></div>
+<div class="who">${prof ? `<a class="by" href="/u/${prof.handle}">${prof.avatar ? `<img src="/u/${prof.handle}/avatar.jpg?v=${prof.avatar}" alt="">` : `<i style="background:${cleanColor(prof.color)}">${esc((prof.name || prof.handle)[0].toUpperCase())}</i>`}<span><b>${esc(prof.name || prof.handle)}</b>${marks}<small>${fans ? `${short(fans)} follower${fans === 1 ? "" : "s"}` : `@${esc(prof.handle)}`}</small></span></a><button class="btn" id="fo" data-h="${esc(prof.handle)}" hidden>Follow</button>` : ""}
+<div class="acts">${isPublic(row) ? `<button class="btn" id="li" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20S4 15.2 4 9.6A4.3 4.3 0 0 1 12 7.3a4.3 4.3 0 0 1 8 2.3C20 15.2 12 20 12 20z"/></svg><span>${row.likes || "Like"}</span></button>` : ""}<button class="btn" id="cp" data-u="${link}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 14a4 4 0 0 0 5.66 0l3-3a4 4 0 0 0-5.66-5.66l-1 1 M14 10a4 4 0 0 0-5.66 0l-3 3a4 4 0 0 0 5.66 5.66l1-1"/></svg><span>Copy link</span></button><a class="btn dl" href="${vid}" download title="Download"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11m0 0-4-4m4 4 4-4M5 20h14"/></svg><span>Download</span></a><a class="btn sq" href="/report?s=${id}" title="Report" aria-label="Report this clip"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 21V4 M6 5c4-2.5 8 2 12 0v8.5c-4 2-8-2.5-12 0"/></svg></a></div></div>
+<div id="own" hidden></div>
+${isPublic(row) ? `<section class="talk" id="talk" aria-label="Comments"></section>` : ""}
+</div>${side ? `<aside class="side">${side}` : ""}
 <div class="promo"><span class="logo">${logo.replace('width="20" height="20"', 'width="28" height="28"')}</span>
 <div><b>Clip your own moments with Echo</b><p>Free and light enough for low-end PCs. Press one key to save what just happened.</p>
 <div class="pts"><span>No ads</span><span>No account needed</span><span>Copy straight into Discord</span><span>Windows &amp; Linux</span></div></div>
 <a class="btn p" href="https://echoclip.link/download">Get Echo, it's free</a></div>
+${side ? "</aside>" : ""}</div>
+<p class="xp-foot">Shared with <a href="/">Echo</a> · <a href="/guidelines">Guidelines</a> · <a href="/terms">Terms</a> · <a href="/report?s=${id}">Report this clip</a></p>
 </main>
-<footer>Shared with <a href="https://echoclip.link/">Echo</a> · <a href="https://echoclip.link/terms">Terms</a> · <a href="https://echoclip.link/report?s=${id}">Report this clip</a></footer>
+${SHELL_FOOTER}
 <script src="/player.js" defer></script>
+<script src="/ask.js" defer></script>
+<script src="/clip.js" defer></script>
 </body></html>`;
   return new Response(req.method === "HEAD" ? null : html, { headers: {
-    "content-type": "text/html; charset=utf-8", "cache-control": "public, max-age=300",
+    "content-type": "text/html; charset=utf-8", "cache-control": row.gate ? "private, no-store" : `public, max-age=${isPublic(row) ? 60 : 300}`,
     // only our own player script (/player.js); the video and poster come from this site
-    "content-security-policy": "default-src 'none'; script-src 'self'; connect-src 'self'; media-src 'self'; img-src 'self'; font-src 'self'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'",
+    "content-security-policy": SITE_CSP,
     "x-content-type-options": "nosniff", "referrer-policy": "no-referrer",
   } });
 }
@@ -2302,7 +2518,7 @@ async function checkout(req, user, env, origin) {
     external_customer_id: user.id,
     customer_email: user.email,
     metadata: { echo_user: user.id },
-    success_url: `${origin}/thanks`,
+    success_url: `${origin}/thanks?gb=${p.gb}`,
   });
   return json({ url: j.url });
 }
@@ -2330,6 +2546,7 @@ async function polarWebhook(req, env) {
   let ev;
   try { ev = JSON.parse(raw); } catch { return fail("bad json"); }
   const type = String(ev.type || ""), s = ev.data || {};
+  if (type.startsWith("order.")) { await orderEvent(env, type, s, mailKey); return json({ ok: true }, 202); }
   if (!type.startsWith("subscription.")) return json({ ok: true }, 202);
   const uid = (s.customer && s.customer.external_id) || (s.metadata && s.metadata.echo_user);
   const user = uid && (await env.DB.prepare("SELECT * FROM users WHERE id = ?").bind(uid).first());
@@ -2361,17 +2578,11 @@ async function polarWebhook(req, env) {
     console.log("polar:", type, uid, "->", planName(gb));
   } else if (!live && (!user.polar_sub || user.polar_sub === s.id)) {
     await env.DB.prepare("UPDATE users SET plan = 'free', quota_bytes = ?, polar_sub = NULL, plan_until = 0, sub_cents = -1, sub_currency = NULL WHERE id = ?")
-      .bind(Number(env.FREE_GB || 10) * GB, uid).run();
+      .bind(Number(env.FREE_GB || 5) * GB, uid).run();
     console.log("polar:", type, uid, "-> free");
   }
   return json({ ok: true }, 202);
 }
-
-const page = (title, text) => new Response(
-  `<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${title}</title>`
-  + `<body style="margin:0;min-height:100vh;display:grid;place-items:center;background:#0e0f13;color:#e8e8ee;font-family:system-ui,Segoe UI,Arial,sans-serif">`
-  + `<div style="max-width:420px;padding:24px;text-align:center"><h1 style="font-size:26px">${title}</h1><p style="color:#a0a3ad;line-height:1.5">${text}</p></div>`,
-  { headers: { "content-type": "text/html; charset=utf-8" } });
 
 // ----- downloads: the GitHub repo is private, so /download/<what> redirects to a short-lived signed GitHub link -----
 // Secret GITHUB_TOKEN = fine-grained token, only repo Resister0/echo, permission "Contents: Read-only".
@@ -2594,7 +2805,7 @@ async function download(env, what, from) {
   if (DOWNLOADS[what] || what === "flatpak" || what === "flatpakref") {
     const v = relVersion(await releaseOf(env, publicRepo(env), true).catch(() => null));
     if (v && (v === "2.0.72" || !newer(v, "1.99.99"))) {
-      return page("Echo 2.0 is almost here", "Downloads are paused for a moment while Echo 2.0 gets its finishing touches. Check back soon.");
+      return messageHtml("Echo 2.0 is almost here", "Downloads are paused for a moment while Echo 2.0 gets its finishing touches. Check back soon.", [["Go to the home page", "/"]], 503);
     }
   }
   // Linux Flatpak: the single-file bundle echo.flatpak from Echo's own Flatpak repo (ci/flatpak-repo.sh in the public
@@ -2612,10 +2823,10 @@ async function download(env, what, from) {
   let rel = await release(env, file, false, from);
   if (!rel) {
     releaseCache.clear();
-    return page("Download not available", "This build isn't ready right now - a new version may be building. Try again in about 10 minutes.");
+    return messageHtml("This download isn't ready", "A new version may be building. Try again in about 10 minutes, or take the last one from GitHub.", [["Get it from GitHub", "https://github.com/Resister0/echoclip/releases/latest"], ["See all downloads", "/download"]], 503);
   }
   const to = await assetLink(env, rel, rel.assets.find((a) => a.name === file));
-  if (!to) return page("Download not available", "Try again in a few minutes.");
+  if (!to) return messageHtml("This download isn't ready", "Try again in a few minutes, or take it from GitHub.", [["Get it from GitHub", "https://github.com/Resister0/echoclip/releases/latest"], ["See all downloads", "/download"]], 503);
   return new Response(null, { status: 302, headers: { location: to, "cache-control": "no-store" } });
 }
 
@@ -2892,8 +3103,10 @@ async function notFound(req, env) {
   return fail("not found", 404);
 }
 
-function gone() {
-  return new Response("This clip link has expired or the clip was removed.", { status: 404, headers: { "content-type": "text/plain; charset=utf-8" } });
+/// `ext` = asked for the video or picture itself (a player, Discord): one plain line, they don't show a page
+function gone(ext) {
+  if (!ext) return goneHtml();
+  return new Response("This clip link has expired or the clip was removed.", { status: 404, headers: { "content-type": "text/plain; charset=utf-8", "cache-control": "no-store" } });
 }
 
 // ----- Lasso picture links (13 Nov 2026) -----
@@ -2926,7 +3139,7 @@ async function serveImage(req, env, row, id, ext, ctx) {
     // "Update link" puts a fixed picture under the same link: browsers / Discord fetch it again after a few minutes
     "cache-control": row.once ? "no-store" : "public, max-age=300",
     "content-disposition": `${u.searchParams.has("dl") ? "attachment" : "inline"}; filename="Lasso ${id}.${fext}"`,
-    "access-control-allow-origin": "*",
+    ...(row.gate ? {} : { "access-control-allow-origin": "*" }),
     // users upload whatever they like: never let a browser run it as a page
     "x-content-type-options": "nosniff",
     "content-security-policy": "sandbox",
@@ -2951,9 +3164,9 @@ async function serveImage(req, env, row, id, ext, ctx) {
 /// POST /s/<id>: a viewer pressed "View" on a view-once picture page. The first one starts the short window (or
 /// keeps the link's own expiry if that is sooner); later ones change nothing. A plain GET never gets here.
 async function startOnce(env, id) {
-  const row = await env.DB.prepare("SELECT kind, once, expires, viewed_at FROM shares WHERE id = ?").bind(id).first();
+  const row = await env.DB.prepare("SELECT kind, once, expires, viewed_at, hidden FROM shares WHERE id = ?").bind(id).first();
   const t = now();
-  if (!row || row.kind !== "image" || !row.once || (row.expires && row.expires < t)) return json({ error: "This screenshot is gone." }, 410);
+  if (!row || row.hidden || row.kind !== "image" || !row.once || (row.expires && row.expires < t)) return json({ error: "This screenshot is gone." }, 410);
   if (!row.viewed_at) {
     const end = t + IMAGE_ONCE_SECONDS;
     await env.DB.prepare("UPDATE shares SET viewed_at = ?, expires = CASE WHEN expires > 0 AND expires < ? THEN expires ELSE ? END WHERE id = ? AND viewed_at = 0")
@@ -2987,7 +3200,7 @@ function imagePage(req, row, id, origin, fext, bot) {
 <meta property="og:title" content="${esc(name)}">
 <meta property="og:description" content="${esc(desc)}">
 <meta property="og:type" content="website">
-<meta property="og:url" content="${base}">
+<meta property="og:url" content="${link}">
 ${og}
 <meta name="twitter:card" content="${hidden ? "summary" : "summary_large_image"}">
 <meta name="twitter:title" content="${esc(name)}">
@@ -3085,16 +3298,22 @@ async function cleanupLassoOrphans(env) {
 }
 
 async function serveShare(req, env, id, ext, ctx) {
-  const row = await env.DB.prepare("SELECT * FROM shares WHERE id = ?").bind(id).first();
+  const row = await env.DB.prepare("SELECT * FROM shares WHERE id = ? OR slug = ?").bind(id, id).first();
   const u = new URL(req.url);
-  if (!row || (row.expires && row.expires < now())) return SONELA_HOSTS.has(u.hostname) ? imageGone() : gone();
+  if (row) id = row.id;   // the link may be its own name
+  if (!row || row.hidden || (row.expires && row.expires < now())) return SONELA_HOSTS.has(u.hostname) ? imageGone() : gone(ext);
   if (row.kind === "image") return await serveImage(req, env, row, id, ext, ctx);
   // an Echo clip opened on sonela.app: its home is echoclip.link
   if (SONELA_HOSTS.has(u.hostname)) return Response.redirect(`https://echoclip.link${u.pathname}${u.search}`, 301);
+  // a password or a number of views: the page in front of it. A link preview shows that there's a clip, nothing of it.
+  if (!(await opened(req, row))) {
+    if (ext) return new Response("This clip is private.", { status: 403, headers: { "content-type": "text/plain; charset=utf-8", "cache-control": "no-store" } });
+    return gateHtml(id, { pw: !!row.pw, views: row.max_views > 0, left: Math.max(0, row.max_views - row.opens), used: usedUp(row), why: u.searchParams.get("no") || "" });
+  }
   if (ext === ".jpg") {
     const t = row.thumb && (await env.BUCKET.get(`thumbs/${id}.jpg`));
     if (!t) return new Response("no thumbnail", { status: 404 });
-    return new Response(req.method === "HEAD" ? null : t.body, { headers: { "content-type": "image/jpeg", "cache-control": "public, max-age=86400", "x-content-type-options": "nosniff" } });
+    return new Response(req.method === "HEAD" ? null : t.body, { headers: { "content-type": "image/jpeg", "cache-control": row.gate ? "private, no-store" : "public, max-age=86400", "x-content-type-options": "nosniff" } });
   }
   // while the smaller copy is made the link plays the hidden original; "?v=o" (what the share page
   // asked for while that was so) keeps getting it for SWAP_GRACE after the swap, so nobody's playback breaks
@@ -3112,7 +3331,9 @@ async function serveShare(req, env, id, ext, ctx) {
     if (BOTS.test(ua) || (acc.includes("text/html") && !req.headers.has("range"))) {
       const size = BOTS.test(ua) ? ((await env.BUCKET.head(key)) || {}).size || 0 : 0;
       const pv = size > SHARE_EMBED_MAX && !!(await env.BUCKET.head(`pv/${id}.mp4`));
-      return sharePage(req, row, id, await profileOf(env, row.user_id), key !== row.key, size, pv);
+      const prof = await profileOf(env, row.user_id);
+      const pub = isPublic(row) && !BOTS.test(ua), fans = prof && !BOTS.test(ua) ? ((await env.DB.prepare("SELECT COUNT(*) AS n FROM follows WHERE followee = ?").bind(prof.user_id).first()) || {}).n || 0 : 0;
+      return sharePage(req, row, id, prof, key !== row.key, size, pv, await smallBadges(env, prof), pub ? await clipSide(env, row, prof) : "", fans);
     }
   }
   const name = row.key.split("/").pop();
@@ -3121,7 +3342,7 @@ async function serveShare(req, env, id, ext, ctx) {
     "content-type": "video/mp4",
     "accept-ranges": "bytes",
     // the same address can play another file after a swap: not kept by browsers / caches then
-    "cache-control": sw ? "no-store" : "public, max-age=3600",
+    "cache-control": sw || row.gate ? "private, no-store" : "public, max-age=3600",
     "content-disposition": `inline; filename="${ascii}"; filename*=UTF-8''${encodeURIComponent(name)}`,
     "access-control-allow-origin": "*",
     // users upload whatever they like: never let a browser run it as a page on echoclip.link
@@ -3131,7 +3352,7 @@ async function serveShare(req, env, id, ext, ctx) {
   });
   if (req.method === "HEAD") {
     const o = await env.BUCKET.head(key);
-    if (!o) return gone();
+    if (!o) return gone(ext);
     h.set("content-length", String(o.size));
     h.set("etag", o.httpEtag);
     return new Response(null, { headers: h });
@@ -3145,7 +3366,7 @@ async function serveShare(req, env, id, ext, ctx) {
   let o;
   try { o = await env.BUCKET.get(key, wantsRange ? { range: req.headers } : {}); }
   catch { o = await env.BUCKET.get(key); }
-  if (!o) return gone();
+  if (!o) return gone(ext);
   h.set("etag", o.httpEtag);
   const r = wantsRange && o.range;
   if (r) {
@@ -3162,8 +3383,8 @@ async function serveShare(req, env, id, ext, ctx) {
 
 /// what clip_thumbs.js uses from here
 const THUMB_LIB = { body, allow, userKey, randomId };
-const AUTHED = new Set(["GET /profile/me", "POST /profile", "POST /profile/avatar", "POST /profile/pin", "POST /profile/delete", "POST /follow", "GET /me", "POST /creds", "POST /share", "POST /share/preview", "POST /shares/views", "POST /checkout", "POST /portal", "POST /auth/logout",
-  "POST /upload", "POST /upload/check", "POST /upload/swap", "POST /objects/fmt", "POST /objects/mark", "POST /keep", "POST /touch", "POST /delete", "POST /move", "POST /share/remove", "POST /account/delete",
+const AUTHED = new Set(["GET /account", "GET /my/links", "GET /my/numbers", "POST /my/links", "POST /my/public", "POST /my/age", "GET /my/feed", "POST /block", "GET /profile/me", "POST /profile", "POST /profile/avatar", "POST /profile/pin", "POST /profile/delete", "POST /follow", "GET /me", "POST /creds", "POST /share", "POST /share/preview", "POST /shares/views", "POST /checkout", "POST /portal", "POST /auth/logout",
+  "POST /upload", "PUT /upload/part", "POST /upload/done", "POST /upload/abort", "POST /upload/check", "POST /upload/swap", "POST /objects/fmt", "POST /objects/mark", "POST /keep", "POST /touch", "POST /delete", "POST /move", "POST /share/remove", "POST /account/delete",
   "GET /games", "POST /games/icons", "POST /games/icon", "POST /thumbs/have", "POST /thumbs/get", "POST /thumbs/put"]);
 
 /// sonela.app/admin (Worker "sonela-hub") = this same admin page (site/admin.html + admin.js) with an app switcher. The hub
@@ -3196,8 +3417,8 @@ export default {
         return new Response('<html>\n    <head>\n        <meta http-equiv="Content-Type" content="text/html; charset=UTF-8">\n    </head>\n    <body>Verification: d540c03a9a2e3c57</body>\n</html>\n',
           { headers: { "content-type": "text/html; charset=utf-8" } });
       await migrate(env);
-      const sm = url.pathname.match(/^\/s\/([a-z0-9]{6,20})(\.mp4|\.jpg|\.jpeg|\.png|\.webp)?\/?$/);
-      if (sm && (req.method === "GET" || req.method === "HEAD")) return await serveShare(req, env, sm[1], sm[2] || "", ctx);
+      const sm = url.pathname.match(new RegExp(`^/s/(${SHARE_NAME})(\\.mp4|\\.jpg|\\.jpeg|\\.png|\\.webp)?/?$`, "i"));
+      if (sm && (req.method === "GET" || req.method === "HEAD")) return await serveShare(req, env, sm[1].toLowerCase(), (sm[2] || "").toLowerCase(), ctx);
       // Lasso view-once: "View" on the picture page (the only thing that uses the view up)
       if (sm && !sm[2] && req.method === "POST") return await startOnce(env, sm[1]);
       // GET / and the other website pages come from site/ (static assets, answered before this code runs)
@@ -3215,6 +3436,16 @@ export default {
       if (route === "POST /hit") return await hit(req, env);
       const vm = url.pathname.match(/^\/s\/([a-z0-9]{6,20})\/view\/?$/);
       if (vm && req.method === "POST") return await shareView(req, env, vm[1]);
+      const tk = url.pathname.match(/^\/s\/([a-z0-9]{6,20})\/talk\/?$/);
+      if (tk && req.method === "GET") {
+        const r = await talk(env, tk[1], req.headers.has("authorization") ? await userFromToken(req, env).catch(() => null) : null);
+        const x = r.error ? fail(r.error, r.status) : json(r);
+        x.headers.set("cache-control", "no-store");
+        return x;
+      }
+      if (route === "GET /clips" || route === "HEAD /clips") return await clipsPage(req, env);
+      const opm = url.pathname.match(/^\/s\/([a-z0-9]{6,20})\/open\/?$/);
+      if (opm && req.method === "POST") return await shareOpen(req, env, opm[1]);
       const pm = url.pathname.match(/^\/u\/([a-z0-9_]{3,20})(\/avatar\.jpg)?\/?$/);
       if (pm && (req.method === "GET" || req.method === "HEAD")) return pm[2] ? await avatarFile(env, pm[1]) : await profilePage(req, env, pm[1]);
       const om = url.pathname.match(/^\/oembed\/([a-z0-9]{6,20})\/?$/);
@@ -3236,18 +3467,26 @@ export default {
         // live language packs (29 Nov 2026): Echo sends ?lang=de&lv=<its pack version>; a newer pack rides along as
         // "lang" (with no update the answer is 200 {lang} instead of 204). Older Echos never send lang = unchanged.
         const lang = await langOffer(env, url);
-        if (lang) {
+        // 2 Dec 2026: Echo 2.0.34+ sends fl=1 and gets "flags" = the games the server allows (FLAGS in wrangler.toml,
+        // e.g. "lol" once Riot approved League auto-clips); the answer is then always 200, never 204
+        const flags = url.searchParams.get("fl") === "1" ? String(env.FLAGS || "").split(",").map((x) => x.trim()).filter(Boolean) : null;
+        if (lang || flags) {
           const body = res.status === 200 ? await res.json() : {};
-          body.lang = lang;
+          if (lang) body.lang = lang;
+          if (flags) body.flags = flags;
           return json(body);
         }
         return res;
       }
-      if (route === "GET /thanks") return page("Thanks for upgrading!", "Your Echo Cloud space goes up within a minute. You can close this tab and go back to Echo.");
+      if (route === "GET /thanks") {
+        const gb = Number(url.searchParams.get("gb"));
+        return thanksPlan([250, 500, 1000].includes(gb) ? planName(gb) : "");
+      }
       if (route === "GET /changes") {
         const since = (url.searchParams.get("since") || "").match(/^\d+\.\d+\.\d+$/);
         return await changes(env, since ? since[0] : "");
       }
+      if (route === "GET /support") return Response.redirect(`${url.origin}/pricing#extras`, 302);
       if (route === "GET /plans") return json({ plans: await plans(env) });
       if (route === "POST /polar/webhook") return await polarWebhook(req, env);
       if (route === "POST /auth/start") return await authStart(req, env);
@@ -3258,6 +3497,7 @@ export default {
       if (route === "POST /admin/takedown") return await takedown(req, env);
       if (route === "POST /admin/release") return await adminRelease(req, env);
       if (route === "POST /admin/profile-takedown") return await profileTakedown(req, env);
+      if (route === "POST /admin/badge") { const no = await adminDenied(req, env); if (no) return no; const r = await badgeSet(env, await body(req)); return r.error ? fail(r.error, r.status) : json(r); }
       if (route === "POST /admin/profile-handle") return await profileHandle(req, env);
       if (route === "GET /admin/mods" || route === "POST /admin/mods") { const r = await adminMods(req, env); r.headers.set("cache-control", "no-store"); return r; }
       if (route === "GET /report") return await reportPage(req, env);
@@ -3273,13 +3513,45 @@ export default {
         ? fail("Signed out - sign in to Echo Cloud again", 401) : await notFound(req, env);
       // a Lasso device account (no sign-in): only its picture links
       if (user.plan === "device" && !DEVICE_OK.has(route)) return fail("Sign in to Echo Cloud for this", 403);
-      if (route === "GET /me") return json(me(user, await usage(env, user, url.searchParams.has("fresh"))));
+      if (route === "GET /account") { const r = await account(req, user, env, url); r.headers.set("cache-control", "no-store"); return r; }
+      if (route === "GET /me") return json({ ...me(user, await usage(env, user, url.searchParams.has("fresh"))), premium: premium(env, user) });
       if (route === "POST /creds") return await creds(user, env);
       if (route === "POST /share") return await share(req, user, env, url.origin);
       if (route === "POST /share/preview") return await sharePreview(req, user, env);
       if (route === "POST /share/remove") return await unshare(req, user, env);
       if (route === "POST /shares/views") return await shareViews(req, user, env);
+      if (route === "GET /my/links") { const r = json(await myLinks(env, user, premium(env, user))); r.headers.set("cache-control", "no-store"); return r; }
+      if (route === "GET /my/numbers") { const r = await linkNumbers(env, user, premium(env, user), url.searchParams.get("id") || ""); return r.error ? fail(r.error, r.status) : json(r); }
+      if (route === "POST /my/age") return json(await setAge(env, user));
+      if (route === "GET /my/feed") { const r = json({ html: (await following(env, user.id)).map((s) => clipCard(s)).join("") }); r.headers.set("cache-control", "no-store"); return r; }
+      const said = (r) => (r.error ? json({ error: r.error, ...(r.need ? { need: r.need } : {}) }, r.status || 400) : json(r));
+      if (route === "POST /block") { const b = await body(req); return said(await setBlock(env, user, handleOf(b.handle), b.on)); }
+      if (route === "POST /my/public") {
+        if (!(await allow(env, `links:${user.id}`, 120, 3600))) return fail("Slow down a little - try again in a while", 429);
+        return said(await setPublic(env, user, await body(req), (row) => gameFolder(row.key), allow));
+      }
+      const tm = url.pathname.match(/^\/s\/([a-z0-9]{6,20})\/(like|comment)\/?$/);
+      if (tm && req.method === "POST") {
+        const b = await body(req);
+        if (tm[2] === "comment") return said(await comment(env, user, tm[1], b, allow));
+        if (!(await allow(env, `like:${user.id}`, 200, 3600))) return fail("Slow down a little - try again in a while", 429);
+        return said(await like(env, user, tm[1], b.on));
+      }
+      const cm = url.pathname.match(/^\/c\/(\d{1,12})\/(like|remove)\/?$/);
+      if (cm && req.method === "POST") {
+        if (cm[2] === "remove") return said(await commentRemove(env, user, Number(cm[1])));
+        if (!(await allow(env, `like:${user.id}`, 200, 3600))) return fail("Slow down a little - try again in a while", 429);
+        return said(await commentLike(env, user, Number(cm[1]), (await body(req)).on));
+      }
+      if (route === "POST /my/links") {
+        if (!(await allow(env, `links:${user.id}`, 120, 3600))) return fail("Slow down a little - try again in a while", 429);
+        const r = await linkSave(env, user, premium(env, user), await body(req), RESERVED);
+        return r.error ? fail(r.error, r.status || 400) : json(r);
+      }
       if (route === "POST /upload") return await upload(req, user, env);
+      if (route === "PUT /upload/part") return await uploadPart(req, user, env, url);
+      if (route === "POST /upload/done") return await uploadDone(req, user, env);
+      if (route === "POST /upload/abort") return await uploadAbort(req, user, env);
       if (route === "POST /upload/check") return await uploadCheck(req, user, env);
       if (route === "POST /upload/swap") return await uploadSwap(req, user, env);
       if (route === "POST /objects/fmt") return await objectsFmt(req, user, env);
@@ -3319,6 +3591,10 @@ export default {
     ctx.waitUntil(cleanupExpired(env).then(() => cleanupSwaps(env)).then(() => cleanupStrayCopies(env)).then(() => cleanupLassoOrphans(env)).then(() => tierObjects(env)).catch((e) => console.log("cleanup error", e && e.stack)));
     ctx.waitUntil(backupDb(env).catch((e) => console.log("backup error", e && e.stack)));
     ctx.waitUntil(syncReleases(env).catch((e) => console.log("changes sync error", e && e.stack)));
+    ctx.waitUntil(liftOld(env).catch((e) => console.log("suspensions error", e && e.stack)));
+    ctx.waitUntil(cleanSocial(env).catch((e) => console.log("comments cleanup error", e && e.stack)));
+    ctx.waitUntil(cleanNumbers(env).catch((e) => console.log("numbers cleanup error", e && e.stack)));
+    ctx.waitUntil(cleanupMulti(env).catch((e) => console.log("parts cleanup error", e && e.stack)));
     ctx.waitUntil(cleanupLogs(env).catch((e) => console.log("logs cleanup error", e && e.stack)));
     ctx.waitUntil(cleanupStats(env).catch((e) => console.log("stats cleanup error", e && e.stack)));
     ctx.waitUntil(enforceQuota(env).catch((e) => console.log("quota error", e && e.stack)));
@@ -3389,10 +3665,12 @@ async function gamesIconSave(req, user, env) {
 // ----- moderators + reports -----
 // The admin adds moderators in /admin (by the email of an existing Echo Cloud account). They sign in at echoclip.link/mod
 // with the normal Echo sign-in code (no account is made there) and can: see reports people sent from share pages and
-// profiles, remove share links (not the clip itself), remove profiles, change @names (not to reserved names).
+// profiles, remove share links (not the clip itself), remove profiles, change @names (not to reserved names); the rest
+// (hide, clear, suspend, notes, words) is in mod.js.
 // Everything a moderator does is written to mod_log (shown in /admin). Moderators never see account emails.
-const REPORT_REASONS = { stolen: "Not theirs / copyright", hate: "Hate or harassment", sexual: "Sexual content", gore: "Violence or gore",
-  spam: "Spam or scam", other: "Something else" };
+const REPORT_REASONS = { stolen: "Not theirs / copyright", hate: "Hate or harassment", sexual: "Sexual content", minor: "Harms a child",
+  gore: "Violence or gore", privacy: "Shows private information", fake: "Pretends to be someone else", spam: "Spam or scam", other: "Something else" };
+const URGENT = "minor"; // always on top of the list
 
 async function modTables(env) {
   await env.DB.batch([
@@ -3401,11 +3679,16 @@ async function modTables(env) {
     env.DB.prepare("CREATE TABLE IF NOT EXISTS reports (id INTEGER PRIMARY KEY AUTOINCREMENT, kind TEXT NOT NULL, target TEXT NOT NULL, reason TEXT NOT NULL, "
       + "details TEXT, contact TEXT, created INTEGER NOT NULL, h TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'open', handled_by TEXT, handled_at INTEGER NOT NULL DEFAULT 0)"),
     env.DB.prepare("CREATE INDEX IF NOT EXISTS reports_open ON reports (status, kind, target)"),
+    ...MOD_TABLES.map((q) => env.DB.prepare(q)),
   ]);
+  for (const table of new Set(MOD_COLUMNS.map((c) => c[0]))) {
+    const have = new Set(((await env.DB.prepare(`PRAGMA table_info(${table})`).all()).results || []).map((c) => c.name));
+    for (const [t, c, type] of MOD_COLUMNS) if (t === table && !have.has(c)) await env.DB.prepare(`ALTER TABLE ${t} ADD COLUMN ${c} ${type}`).run();
+  }
 }
 
-async function modLog(env, who, action, target, detail = "") {
-  await env.DB.prepare("INSERT INTO mod_log (at, who, action, target, detail) VALUES (?, ?, ?, ?, ?)").bind(now(), who, action, target, String(detail).slice(0, 300)).run();
+async function modLog(env, who, action, target, detail = "", userId = null) {
+  await env.DB.prepare("INSERT INTO mod_log (at, who, action, target, detail, user_id) VALUES (?, ?, ?, ?, ?, ?)").bind(now(), who, action, target, String(detail).slice(0, 300), userId).run();
 }
 /// open reports about something are closed when a moderator / the admin acts on it
 async function closeReports(env, kind, target, who, status = "done") {
@@ -3413,124 +3696,130 @@ async function closeReports(env, kind, target, who, status = "done") {
     .bind(status, who, now(), kind, target).run();
 }
 const shareIdOf = (v) => String(v || "").replace(/^.*\/s\//, "").replace(/\.(mp4|jpg)$/, "").replace(/[/?#].*$/, "").trim().toLowerCase();
+/// the same for a link with a name of its own
+const realId = async (env, v) => {
+  const id = shareIdOf(v), r = id && (await env.DB.prepare("SELECT id FROM shares WHERE id = ? OR slug = ?").bind(id, id).first());
+  return r ? r.id : id;
+};
+/// what a report is about: "s" a share link, "c" a comment, "u" a profile
+const reportKey = (kind, target) => (kind === "s" ? ["s", shareIdOf(target)] : kind === "c" ? ["c", String(target || "").replace(/\D/g, "")] : ["u", handleOf(target)]);
 const handleOf = (v) => String(v || "").trim().toLowerCase().replace(/^.*\/u\//, "").replace(/^@/, "").replace(/[/?#].*$/, "");
 
 /// The moderator behind this request (session token from /mod), or null.
 async function modFrom(req, env) {
   const user = await userFromToken(req, env).catch(() => null);
   if (!user) return null;
-  // the admin (admin session) can use /mod too, logged as "admin"
-  if ((req.headers.get("authorization") || "").startsWith("Bearer adm_") && isAdminEmail(env, user.email)) return { user, label: "admin" };
+  // the admin (signed in on the website or on /admin) can use /mod too, logged as "admin"; the app's own token can't
+  if (/^Bearer (adm_|site_)/.test(req.headers.get("authorization") || "") && isAdminEmail(env, user.email)) return { user, label: "admin" };
   const m = await env.DB.prepare("SELECT * FROM mods WHERE user_id = ?").bind(user.id).first();
-  return m ? { user, label: user.email.split("@")[0] } : null;
+  if (!m) return null;
+  // the @name, never a piece of the email address: the other moderators read it in the log
+  const p = await profileOf(env, user.id);
+  return { user, label: p ? "@" + p.handle : "moderator " + user.id.slice(0, 4), level: m.level || "mod" };
 }
 
 // --- the report page: /report?s=<share id> or /report?u=<@name>, plain HTML form (works without JavaScript) ---
-function reportHtml(title, inner) {
-  return new Response(`<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<meta name="robots" content="noindex"><title>${esc(title)} - Echo</title><style>
-:root{--bg:#0e0f13;--card:#16181d;--line:#2a2d35;--text:#e8e8ee;--muted:#a0a3ad;--accent:#8b7cf6;--bad:#e5534b}
-@media (prefers-color-scheme:light){:root{--bg:#f6f7f9;--card:#fff;--line:#e3e6eb;--text:#16181d;--muted:#5b6270;--accent:#6d5ce8;--bad:#c93a32}}
-*{box-sizing:border-box}body{margin:0;min-height:100vh;display:grid;place-items:center;background:var(--bg);color:var(--text);font:15px/1.5 system-ui,Segoe UI,Arial,sans-serif;padding:16px}
-.box{width:100%;max-width:460px;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:22px}
-h1{font-size:20px;margin:0 0 4px}.sub{color:var(--muted);font-size:13.5px}label.r{display:flex;gap:10px;align-items:center;padding:8px 10px;border:1px solid var(--line);border-radius:9px;margin-top:8px;cursor:pointer}
-textarea,input[type=email]{width:100%;font:inherit;color:var(--text);background:var(--bg);border:1px solid var(--line);border-radius:9px;padding:9px 11px;margin-top:6px}
-textarea{min-height:80px;resize:vertical}.f{margin-top:14px;font-size:13.5px;color:var(--muted)}
-button{margin-top:16px;width:100%;font:inherit;font-weight:600;color:#fff;background:var(--accent);border:0;border-radius:9px;padding:10px;cursor:pointer}
-a{color:var(--accent)}.err{color:var(--bad);margin-top:10px}</style></head><body><div class="box">${inner}</div></body></html>`,
-    { headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store",
-      "content-security-policy": "default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'",
-      "x-content-type-options": "nosniff", "referrer-policy": "same-origin" } });
-}
 async function reportTarget(env, kind, target) {
   if (kind === "s") {
     if (!/^[a-z0-9]{6,20}$/.test(target)) return null;
-    const r = await env.DB.prepare("SELECT id, title, kind FROM shares WHERE id = ?").bind(target).first();
-    if (r && r.kind === "image") return { what: "this screenshot", name: r.title || "a shared screenshot", back: `/s/${r.id}` };
-    return r ? { what: "this clip", name: r.title || "a shared clip", back: `/s/${r.id}` } : null;
+    const r = await env.DB.prepare("SELECT id, title, kind, thumb, hidden FROM shares WHERE id = ?").bind(target).first();
+    if (r && r.kind === "image") return { what: "this screenshot", name: r.title || "A shared screenshot", back: `/s/${r.id}` };
+    return r ? { what: "this clip", name: r.title || "A shared clip", back: `/s/${r.id}`, thumb: r.thumb && !r.hidden ? `/s/${r.id}.jpg` : "" } : null;
+  }
+  if (kind === "c") {
+    const c = await commentOf(env, target);
+    return c && !c.hidden ? { what: "this comment", kind: "comment", name: c.text, back: `/s/${c.slug || c.share_id}` } : null;
   }
   if (!HANDLE_RE.test(target)) return null;
-  const p = await env.DB.prepare("SELECT handle, name FROM profiles WHERE handle = ?").bind(target).first();
-  return p ? { what: "this profile", name: `${p.name || p.handle} (@${p.handle})`, back: `/u/${p.handle}` } : null;
+  const p = await env.DB.prepare("SELECT handle, name, avatar, color FROM profiles WHERE handle = ?").bind(target).first();
+  return p ? { what: "this profile", kind: "profile", name: `${p.name || p.handle} (@${p.handle})`, back: `/u/${p.handle}`, color: cleanColor(p.color),
+    avatar: p.avatar ? `/u/${p.handle}/avatar.jpg?v=${p.avatar}` : "" } : null;
 }
 async function reportPage(req, env) {
   const u = new URL(req.url);
-  const kind = u.searchParams.get("s") ? "s" : "u";
-  const target = kind === "s" ? shareIdOf(u.searchParams.get("s")) : handleOf(u.searchParams.get("u"));
+  const kind = u.searchParams.get("s") ? "s" : u.searchParams.get("c") ? "c" : "u";
+  const target = kind === "s" ? await realId(env, u.searchParams.get("s")) : reportKey(kind, u.searchParams.get(kind))[1];
   const t = await reportTarget(env, kind, target);
-  if (!t) return reportHtml("Not found", `<h1>Nothing to report here</h1><p class="sub">This link or profile doesn't exist anymore.</p><p><a href="/">echoclip.link</a></p>`);
-  const reasons = Object.entries(REPORT_REASONS).map(([k, v], i) => `<label class="r"><input type="radio" name="reason" value="${k}"${i ? "" : " required"}> ${esc(v)}</label>`).join("");
-  return reportHtml("Report", `<h1>Report ${t.what}</h1><div class="sub">${esc(t.name)}</div>
-<form method="post" action="/report"><input type="hidden" name="kind" value="${kind}"><input type="hidden" name="target" value="${esc(target)}">
-<div class="f">What's wrong?</div>${reasons}
-<div class="f">More details (optional)</div><textarea name="details" maxlength="1000" placeholder="e.g. this is my clip, posted without asking"></textarea>
-<div class="f">Your email (optional - only if you want an answer)</div><input type="email" name="contact" maxlength="200" autocomplete="email">
-<button type="submit">Send report</button></form>
-<p class="sub" style="margin-top:14px">Reports go to Echo's moderators. <a href="${t.back}">Back</a></p>`);
+  if (!t) return reportResult("Nothing to report here", "This link or profile doesn't exist anymore.", [["Go to the home page", "/"]], 404);
+  return reportForm(kind, target, t, Object.entries(REPORT_REASONS).filter(([k]) => kind === "u" || k !== "fake"));
 }
 async function reportSend(req, env) {
   let f;
-  try { f = await req.formData(); } catch { return reportHtml("Report", `<h1>Something went wrong</h1><p class="sub">Please try again.</p>`); }
-  const kind = f.get("kind") === "s" ? "s" : "u";
-  const target = kind === "s" ? shareIdOf(f.get("target")) : handleOf(f.get("target"));
+  try { f = await req.formData(); } catch { return reportResult("The report didn't arrive", "Go back and try again.", [["Go to the home page", "/"]], 400); }
+  const [kind, target] = reportKey(f.get("kind"), f.get("target"));
   const reason = REPORT_REASONS[f.get("reason")] ? String(f.get("reason")) : "";
   const t = await reportTarget(env, kind, target);
-  if (!t || !reason) return reportHtml("Report", `<h1>Couldn't send that</h1><p class="sub">Pick what's wrong and try again.</p><p class="sub">Go back and try again.</p>`);
-  const thanks = reportHtml("Thanks", `<h1>Thanks - report sent</h1><p class="sub">Echo's moderators will look at ${t.what}.</p><p><a href="${t.back}">Back</a></p>`);
+  if (!t || !reason) return reportResult("The report wasn't sent", t ? "Pick what's wrong, then send it again." : "This link or profile doesn't exist anymore.", [t ? ["Try again", `/report?${kind}=${encodeURIComponent(target)}`] : ["Go to the home page", "/"]], 400);
+  const thanks = reportResult("Report sent, thank you", `Echo's moderators will look at ${t.what}.`, [[`Back to ${t.what}`, t.back], ["Read the guidelines", "/guidelines"]]);
+  if (kind !== "u" && ["fake"].includes(reason)) return reportResult("The report wasn't sent", "That reason is for profiles. Pick another one.", [["Try again", `/report?${kind}=${encodeURIComponent(target)}`]], 400);
   // one report per person (network) per thing per day; limited per network and in total so nobody can flood the list
   const h = await sha256(`${new Date().toISOString().slice(0, 10)}:${ipOf(req)}:${kind}:${target}`);
   if (await env.DB.prepare("SELECT 1 AS x FROM reports WHERE h = ?").bind(h).first()) return thanks;
   if (!(await allow(env, `rep:${ipOf(req)}`, 10, 3600)) || !(await allow(env, "rep:day", 300, 86400)))
-    return reportHtml("Report", `<h1>Too many reports</h1><p class="sub">Try again later, or email support@echoclip.link.</p>`);
+    return reportResult("Too many reports for now", "Try again later, or email support@echoclip.link.", [[`Back to ${t.what}`, t.back]], 429);
   await env.DB.prepare("INSERT INTO reports (kind, target, reason, details, contact, created, h) VALUES (?, ?, ?, ?, ?, ?, ?)")
     .bind(kind, target, reason, String(f.get("details") || "").replace(/\r/g, "").trim().slice(0, 1000), cleanEmail(f.get("contact")), now(), h).run();
+  await reported(env, { kind, target, reason: REPORT_REASONS[reason], urgent: reason === URGENT }, modLog).catch((e) => console.log("report follow-up", e && e.message));
   return thanks;
 }
 
 // --- moderator API (/mod/*, session token of a moderator's account) ---
 async function modReports(env, withContact) {
   const all = async (sql, ...v) => ((await env.DB.prepare(sql).bind(...v).all()).results) || [];
-  const open = await all(`SELECT kind, target, COUNT(*) AS n, MIN(created) AS first, MAX(created) AS last FROM reports WHERE status = 'open'
-      GROUP BY kind, target ORDER BY n DESC, last DESC LIMIT 100`);
+  const open = await all(`SELECT kind, target, COUNT(*) AS n, MIN(created) AS first, MAX(created) AS last, MAX(taken_by) AS taken, MAX(reason = 'minor') AS urgent FROM reports WHERE status = 'open'
+      GROUP BY kind, target ORDER BY urgent DESC, n DESC, last DESC LIMIT 100`);
   for (const o of open) {
     o.items = (await all("SELECT reason, details, created" + (withContact ? ", contact" : "") + " FROM reports WHERE status = 'open' AND kind = ? AND target = ? ORDER BY created DESC LIMIT 10", o.kind, o.target))
       .map((x) => ({ ...x, reason: REPORT_REASONS[x.reason] || x.reason }));
     if (o.kind === "s") {
-      const s = await env.DB.prepare("SELECT title, views, created FROM shares WHERE id = ?").bind(o.target).first();
-      o.exists = !!s; if (s) { o.title = s.title || ""; o.views = s.views || 0; }
+      const s = await env.DB.prepare("SELECT s.title, s.views, s.created, s.hidden, s.thumb, s.dur, s.kind AS type, p.handle FROM shares s LEFT JOIN profiles p ON p.user_id = s.user_id WHERE s.id = ?").bind(o.target).first();
+      o.exists = !!s; if (s) { o.title = s.title || ""; o.views = s.views || 0; o.hidden = s.hidden; o.thumb = s.thumb; o.dur = s.dur; o.type = s.type; o.by = s.handle || ""; }
+    } else if (o.kind === "c") {
+      const c = await commentOf(env, o.target);
+      o.exists = !!c; if (c) { o.title = c.text; o.hidden = c.hidden; o.by = c.handle || ""; o.on = c.share_id; o.clip = c.title || ""; }
     } else {
-      const p = await env.DB.prepare("SELECT name, bio FROM profiles WHERE handle = ?").bind(o.target).first();
-      o.exists = !!p; if (p) { o.title = p.name || ""; o.bio = p.bio || ""; }
+      const p = await env.DB.prepare("SELECT name, bio, avatar FROM profiles WHERE handle = ?").bind(o.target).first();
+      o.exists = !!p; if (p) { o.title = p.name || ""; o.bio = p.bio || ""; o.avatar = p.avatar || 0; }
     }
   }
-  const log = await all("SELECT at, who, action, target, detail FROM mod_log ORDER BY at DESC LIMIT 40");
-  return { open, log };
+  // who's a moderator is logged with the address: only the admin reads those lines
+  const log = await all(`SELECT at, who, action, target, detail FROM mod_log ${withContact ? "" : `WHERE ${NO_MAIL}`} ORDER BY at DESC LIMIT 40`);
+  const week = await env.DB.prepare("SELECT COUNT(*) AS n, SUM(status != 'open') AS done, SUM(status = 'dismissed') AS fine, AVG(CASE WHEN status != 'open' THEN handled_at - created END) AS wait FROM reports WHERE created > ?").bind(now() - 7 * 86400).first();
+  return { open, log, week: { reports: week.n || 0, done: week.done || 0, fine: week.fine || 0, wait: Math.round(week.wait || 0) } };
 }
 async function modApi(req, env, route) {
   const mod = await modFrom(req, env);
-  if (!mod) return fail(req.headers.has("authorization") ? "This account isn't a moderator (anymore)" : "Sign in first", 403);
+  if (!mod) return (await userFromToken(req, env).catch(() => null)) ? fail("This account isn't a moderator (anymore)", 403) : fail("Sign in first", 401);
   if (!(await allow(env, `modact:${mod.user.id}`, 300, 3600))) return fail("Slow down a little", 429);
-  const who = mod.label;
-  if (route === "GET /mod/me") return json({ name: who, ...(await modReports(env, false)) });
-  const b = await body(req);
+  const who = mod.label, what = route.replace(/^\w+ \/mod\//, "");
+  if (route === "GET /mod/me") return json({ name: who, level: who === "admin" ? "admin" : mod.level, ...(await modReports(env, false)) });
+  if (!allowedTo(mod, what)) return fail("Only moderators can do that - ask one", 403);
+  const b = req.method === "POST" ? await body(req) : {};
+  const more = await modMore({ reportKey, shareIdOf, realId, handleOf, modLog, closeReports, badgesOf, badgeSet, REASONS: REPORT_REASONS, isAdminUser: (u) => !!u && isAdminEmail(env, u.email),
+    mailUser: async (e, id, subject, text) => {
+      const u = await e.DB.prepare("SELECT email, plan FROM users WHERE id = ?").bind(id).first();
+      if (!u || !u.email || u.plan === "device" || !(await allow(e, "mail:mod", 25, 86400))) return false;
+      return plainMail(e, u.email, subject, `Hi,\n\n${text}\n\nThink this is wrong? Answer this mail.\n\nEcho`);
+    } }, env, mod, what, b, new URL(req.url));
+  if (more) return more.error ? fail(more.error, more.status) : json(more);
   if (route === "POST /mod/dismiss") {
-    const kind = b.kind === "s" ? "s" : "u", target = kind === "s" ? shareIdOf(b.target) : handleOf(b.target);
+    const [kind, target] = reportKey(b.kind, b.target);
     await closeReports(env, kind, target, who, "dismissed");
-    await modLog(env, who, "dismissed reports", (kind === "s" ? "/s/" : "@") + target, b.note || "");
+    await modLog(env, who, "dismissed reports", (kind === "s" ? "/s/" : kind === "c" ? "comment " : "@") + target, b.note || "");
     return json({ ok: true });
   }
   if (route === "POST /mod/takedown") {
     const r = await shareTakedown(env, shareIdOf(b.id), false);
     if (r.error) return fail(r.error, r.status);
     await closeReports(env, "s", r.id, who);
-    await modLog(env, who, "removed share link", "/s/" + r.id, b.note || "");
+    await modLog(env, who, "removed share link", "/s/" + r.id, b.note || "", r.user);
     return json({ ok: true, id: r.id });
   }
   if (route === "POST /mod/profile-takedown") {
     const r = await profileRemove(env, handleOf(b.handle), !!b.block);
     if (r.error) return fail(r.error, r.status);
     await closeReports(env, "u", r.handle, who);
-    await modLog(env, who, "removed profile" + (r.blocked ? " (+ blocked @name)" : ""), "@" + r.handle, b.note || "");
+    await modLog(env, who, "removed profile" + (r.blocked ? " (+ blocked @name)" : ""), "@" + r.handle, b.note || "", r.user || null);
     return json({ ok: true, handle: r.handle, blocked: r.blocked });
   }
   if (route === "POST /mod/profile-handle") {
@@ -3539,8 +3828,8 @@ async function modApi(req, env, route) {
     if (to && RESERVED.has(to)) return fail("That @name is reserved");
     const r = await handleChange(env, String(b.who || ""), to, !!b.block_old);
     if (r.error) return fail(r.error, r.status);
-    if (r.from) await closeReports(env, "u", r.from, who);
-    await modLog(env, who, "changed @name" + (r.blocked ? " (+ blocked old)" : ""), "@" + (r.from || "?") + " -> @" + r.to, b.note || "");
+    if (r.from) await closeReports(env, "u", r.to, who);
+    await modLog(env, who, "changed @name" + (r.blocked ? " (+ blocked old)" : ""), "@" + (r.from || "?") + " -> @" + r.to, b.note || "", r.user);
     return json({ ok: true, from: r.from, to: r.to, blocked: r.blocked });
   }
   return fail("Unknown", 404);
@@ -3559,10 +3848,11 @@ async function adminMods(req, env) {
     } else {
       const u = await accountFor(env, email);
       if (!u) return fail("No Echo Cloud account with that email - they need to sign in to Echo Cloud once first", 404);
-      await env.DB.prepare("INSERT OR REPLACE INTO mods (user_id, email, added) VALUES (?, ?, ?)").bind(u.id, u.email, now()).run();
-      await modLog(env, "admin", "added moderator", u.email);
+      const level = b.level === "helper" ? "helper" : "mod", had = await env.DB.prepare("SELECT added FROM mods WHERE user_id = ?").bind(u.id).first();
+      await env.DB.prepare("INSERT OR REPLACE INTO mods (user_id, email, added, level) VALUES (?, ?, ?, ?)").bind(u.id, u.email, had ? had.added : now(), level).run();
+      await modLog(env, "admin", had ? `made ${level === "helper" ? "helper" : "moderator"}` : `added ${level === "helper" ? "helper" : "moderator"}`, u.email);
     }
   }
-  const mods = ((await env.DB.prepare("SELECT m.email, m.added, (SELECT MAX(last_seen) FROM sessions s WHERE s.user_id = m.user_id) AS seen FROM mods m ORDER BY m.added").all()).results) || [];
+  const mods = ((await env.DB.prepare("SELECT m.email, m.added, m.level, (SELECT MAX(last_seen) FROM sessions s WHERE s.user_id = m.user_id) AS seen FROM mods m ORDER BY m.added").all()).results) || [];
   return json({ mods, ...(await modReports(env, true)) });
 }

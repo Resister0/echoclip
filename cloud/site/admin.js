@@ -910,8 +910,8 @@ function draw(j) {
       <label class="sub"><input type="checkbox" id="hblock"> block the old @name so nobody can take it again (inappropriate names)</label>
       <div class="sub" style="margin-top:6px">Reserved names (echo, support…) are allowed here. Empty = a random @name, and their display name is reset too; it stays until they pick a new one in Echo.</div>
       <div style="margin-top:10px"><button id="hgo">Change @name</button> <span class="sub" id="hmsg"></span></div></div>
-    <div class="wrap"><table><tr><th>@name</th><th>Name</th><th>Email</th><th class="n">Followers</th><th class="n">Pinned</th><th>Made</th><th></th></tr>
-      ${rows((j.profiles && j.profiles.list) || [], (q) => `<tr><td><a href="${SITE}/u/${esc(q.handle)}" target="_blank" rel="noopener">@${esc(q.handle)}</a></td><td>${esc(q.name || "")}</td><td>${esc(q.email || "")}</td><td class="n">${q.followers}</td><td class="n">${q.pins}</td><td>${ago(q.created)}</td><td><button class="hpick" data-h="${esc(q.handle)}">Change</button></td></tr>`)}</table></div>
+    <div class="wrap"><table><tr><th>@name</th><th>Name</th><th>Email</th><th class="n">Followers</th><th class="n">Pinned</th><th>Made</th><th>Badges</th><th></th></tr>
+      ${rows((j.profiles && j.profiles.list) || [], (q) => `<tr><td><a href="${SITE}/u/${esc(q.handle)}" target="_blank" rel="noopener">@${esc(q.handle)}</a></td><td>${esc(q.name || "")}</td><td>${esc(q.email || "")}</td><td class="n">${q.followers}</td><td class="n">${q.pins}</td><td>${ago(q.created)}</td><td>${["tester", "clipper", "booster", "team"].map((k) => { const on = String(q.badges || "").split(",").includes(k); return `<button class="bpick" data-h="${esc(q.handle)}" data-b="${k}" data-on="${on ? 1 : 0}" title="${on ? "Take the badge away" : "Give the badge"}" style="${on ? "" : "opacity:.45"}">${k}</button>`; }).join(" ")}</td><td><button class="hpick" data-h="${esc(q.handle)}">Change</button></td></tr>`)}</table></div>
 
     <h2>Remove something</h2>
     <div class="two">
@@ -966,6 +966,15 @@ function draw(j) {
   if (has.mod) {
   $("#rmsharego").onclick = () => { const v = $("#rmshare").value.trim(); if (v && confirm("Remove this share link?")) post("/admin/takedown", { id: v, delete_clip: $("#rmclip").checked }, $("#rmsharemsg")); };
   $("#rmprofgo").onclick = () => { const v = $("#rmprof").value.trim(); if (v && confirm("Remove this profile?")) post("/admin/profile-takedown", { handle: v, block: $("#rmblock").checked }, $("#rmprofmsg")); };
+  // badges that are given by hand; the others (supporter, early) come by themselves
+  document.querySelectorAll(".bpick").forEach((b) => b.onclick = async () => {
+    const on = b.dataset.on !== "1";
+    b.disabled = true;
+    const r = await fetch(API + "/admin/badge", { method: "POST", headers: auth({ "content-type": "application/json" }), body: JSON.stringify({ handle: b.dataset.h, badge: b.dataset.b, on }) }).catch(() => null);
+    b.disabled = false;
+    if (!r || !r.ok) { b.textContent = "didn't work"; return; }
+    b.dataset.on = on ? "1" : "0"; b.style.opacity = on ? "" : ".45"; b.title = on ? "Take the badge away" : "Give the badge";
+  });
   document.querySelectorAll(".hpick").forEach((b) => b.onclick = () => { $("#hwho").value = "@" + b.dataset.h; $("#hto").focus(); $("#hwho").scrollIntoView({ block: "center" }); });
   $("#hgo").onclick = async () => {
     const who = $("#hwho").value.trim(), to = $("#hto").value.trim(), out = $("#hmsg");
@@ -998,8 +1007,8 @@ async function modsPost(b, ask) {
 }
 function drawMods(m) {
   const box = $("#modsec"); if (!box) return;
-  const mods = m.mods.length ? m.mods.map((x) => `<tr><td>${esc(x.email)}</td><td>${ago(x.added)}</td><td>${x.seen ? ago(x.seen) : "-"}</td><td><button class="rmmod" data-e="${esc(x.email)}">Remove</button></td></tr>`).join("")
-    : `<tr><td colspan="4" class="sub">No moderators yet</td></tr>`;
+  const mods = m.mods.length ? m.mods.map((x) => `<tr><td>${esc(x.email)}</td><td><select class="lvmod" data-e="${esc(x.email)}"><option value="mod">Moderator</option><option value="helper"${x.level === "helper" ? " selected" : ""}>Helper</option></select></td><td>${ago(x.added)}</td><td>${x.seen ? ago(x.seen) : "-"}</td><td><button class="rmmod" data-e="${esc(x.email)}">Remove</button></td></tr>`).join("")
+    : `<tr><td colspan="5" class="sub">No moderators yet</td></tr>`;
   const reps = m.open.length ? m.open.map((o) => `<tr><td><a href="${SITE}${o.kind === "s" ? "/s/" : "/u/"}${esc(o.target)}" target="_blank" rel="noopener">${o.kind === "s" ? "/s/" : "@"}${esc(o.target)}</a>${o.exists ? "" : ' <span class="sub">(gone)</span>'}</td>
       <td class="n">${o.n}</td><td>${o.items.map((i) => esc(i.reason) + (i.details ? ": " + esc(i.details) : "") + (i.contact ? ` <span class="sub">(${esc(i.contact)})</span>` : "")).join("<br>")}</td><td>${ago(o.last)}</td></tr>`).join("")
     : `<tr><td colspan="4" class="sub">No open reports</td></tr>`;
@@ -1008,13 +1017,14 @@ function drawMods(m) {
   // the Overview's "Needs attention" list learns about open reports here (they load after the page)
   const am = $("#attmod"); if (am && m.open.length) { am.hidden = false; am.querySelector(".att-t").textContent = `${m.open.length} open report${m.open.length === 1 ? "" : "s"} to look at`; const ok = $("#attok"); if (ok) ok.hidden = true; }
   box.innerHTML = `<h2>Moderators and reports</h2>
-    <p class="sub" style="margin:-6px 0 10px">Moderators sign in at <a href="${SITE}/mod" target="_blank" rel="noopener">echoclip.link/mod</a> with their Echo Cloud email. They can handle reports, remove share links and profiles and change @names - not delete clips or accounts, and they never see emails.</p>
-    <div class="two"><div><div class="wrap"><table><tr><th>Moderator</th><th>Added</th><th>Last active</th><th></th></tr>${mods}</table></div>
+    <p class="sub" style="margin:-6px 0 10px">Moderators sign in at <a href="${SITE}/mod" target="_blank" rel="noopener">echoclip.link/mod</a> with their Echo Cloud email. Helpers handle reports, hide links and clear parts of a profile. Moderators also remove links and profiles, change @names, suspend (up to 30 days), warn by mail, keep the word list and give the Clipper and Tester badges. Nobody but you deletes clips or accounts or sees emails.</p>
+    <div class="two"><div><div class="wrap"><table><tr><th>Moderator</th><th>Can</th><th>Added</th><th>Last active</th><th></th></tr>${mods}</table></div>
       <div style="display:flex;gap:8px;margin-top:10px"><input id="modem" placeholder="email of their Echo Cloud account" style="flex:1"><button id="modadd">Add</button></div><div class="sub" id="modmsg"></div></div>
     <div><div class="wrap"><table><tr><th>When</th><th>Who</th><th>What</th><th>On</th></tr>${log}</table></div></div></div>
     <h2>Open reports (${m.open.length})</h2>
     <div class="wrap"><table><tr><th>What</th><th class="n">Reports</th><th>Why (reporter's email if given)</th><th>Last</th></tr>${reps}</table></div>`;
   $("#modadd").onclick = () => { const e = $("#modem").value.trim(); if (e) modsPost({ email: e }); };
+  box.querySelectorAll(".lvmod").forEach((x) => x.onchange = () => modsPost({ email: x.dataset.e, level: x.value }));
   box.querySelectorAll(".rmmod").forEach((b) => b.onclick = () => modsPost({ email: b.dataset.e, remove: true }, `Remove ${b.dataset.e} as moderator?`));
 }
 load();

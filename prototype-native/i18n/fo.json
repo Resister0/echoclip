@@ -1584,7 +1584,6 @@
   "That folder isn't there": "Mappan er ikki har",
   "That folder name is reserved": "Mappunavnið er frátikið",
   "That's a system folder - pick a folder of your own, e.g. Videos/EchoClips": "Hetta er ein kervismappa - vel eina egna mappu, t.d. Videos/EchoClips",
-  "That's the last piece - its sound is still used": "Hetta er seinasti parturin - ljóðið í honum verður enn brúkt",
   "That's your clips folder (or holds it) - pick the other app's folder": "Hetta er klippmappan hjá tær (ella hevur hana) - vel mappuna hjá hinum forritinum",
   "That's {} clips saved with Echo. Nice.": "Tað eru {} klipp goymd við Echo. Flott.",
   "The FPS test is already running": "FPS-roynd koyrir longu",
@@ -1730,7 +1729,7 @@
   "Valorant": "Valorant",
   "Variable bitrate: an average, and more in busy moments up to a maximum.": "Broytilig bitrata: eitt miðal, og meira í ørindamiklum løtum upp til eitt hámark.",
   "Variable bitrate: changes with the picture, at a quality step.": "Broytilig bitrata: fylgir myndini, á einum góðskustigi.",
-  "Vertical 9:16 - drag the yellow frame to choose what stays in view": "Standandi 9:16 - drag gula karmin fyri at velja, hvat skal vera í mynd",
+  "Vertical 9:16 - drag the frame to choose what stays in view": "Standandi 9:16 - drag karmin fyri at velja, hvat skal vera í mynd",
   "Vertical 9:16 for TikTok / Shorts - drag the frame on the video": "Standandi 9:16 til TikTok / Shorts - drag karmin á videoinum",
   "Very high": "Sera høg",
   "Very short": "Munandi stutt",
@@ -2245,7 +2244,15 @@
   "While a game is open": "Meðan eitt spæl er opið",
   "the game is minimised": "spælið er minkað",
   "Marks a moment - it shows as a yellow marker on the next clip or recording you save": "Merkir eina løtu - hon sæst sum eitt gult merki á næsta klippinum ella næstu upptøkuni, tú goymir",
-  "{} in the recording · shows when you save it": "{} í upptøkuni · sæst, tá tú goymir hana"
+  "{} in the recording · shows when you save it": "{} í upptøkuni · sæst, tá tú goymir hana",
+  "5 GB free, nothing to set up. You get a 6-digit code by email - no password.": "5 GB ókeypis, einki at seta upp. Tú fært eina 6-sifraða kotu við telduposti - einki loyniorð.",
+  "One free account for everything: your profile page, share links with view counts and 5 GB of Echo Cloud backup. Signing in here also signs you in under Cloud, and the other way round.": "Ein ókeypis konta til alt: vangasíðan hjá tær, deilileinki við tali av áskoðanum og 5 GB av trygdarriti í Echo Cloud. Innritanin her galdar eisini undir Skýggj, og øvugt.",
+  "profile page, link views, 5 GB backup": "vangasíða, áskoðanir av leinkjum, 5 GB trygdarrit",
+  "1440p in Echo Cloud": "1440p í Echo Cloud",
+  "Clips recorded in 1440p or more keep 1440p in Echo Cloud and in their share links, instead of 1080p. They take more of your space. Counts for new uploads.": "Klipp tikin upp í 1440p ella meira varðveita 1440p í Echo Cloud og í deilileinkjunum í staðin fyri 1080p. Tey fylla meira av plássinum hjá tær. Galdandi fyri nýggjar uppsendingar.",
+  "Part of Echo Premium": "Partur av Echo Premium",
+  "Nothing to paste - copy a picture or a file first": "Einki at seta inn - avrita fyrst eina mynd ella eina fílu",
+  "Pasting needs wl-clipboard (sudo dnf install wl-clipboard)": "At seta inn krevur wl-clipboard (sudo dnf install wl-clipboard)"
  },
- "version": 13
+ "version": 15
 }
