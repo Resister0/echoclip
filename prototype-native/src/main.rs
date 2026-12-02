@@ -5,6 +5,7 @@
 
 slint::include_modules!();
 
+mod autoclip;
 mod icons;
 mod i18n; // 29 Nov 2026: app languages (Tr.t in the .slint files, tr() in Rust)
 mod import;
@@ -20,6 +21,7 @@ mod lib_prefs; // remembered sort / view / filters, "Longest" probes lengths
 mod lib_thumbs; // 10 Nov: card pictures that were never made (black card)
 mod lib_merge; // folder right-click "Merge into …"
 mod drop; // drag and drop files onto the window (import / editor)
+mod paste; // Ctrl+V in the editor: pictures and files from the clipboard
 #[cfg(target_os = "linux")]
 mod wl_dnd; // drag and drop on Linux Wayland (winit 0.30 has none there): feeds drop.rs
 mod lib_shots;
@@ -536,7 +538,7 @@ thread_local! {
 const GS_STEPS: [(&str, &str, &str, &str); 5] = [
     ("clip", "save your first clip", "press your clip hotkey in a game", ""),
     ("edit", "trim or edit a clip", "cut it down to the good part", "Open the editor"),
-    ("account", "create a free Echo account", "profile page, link views, 10 GB backup", "Create account"),
+    ("account", "create a free Echo account", "profile page, link views, 5 GB backup", "Create account"),
     ("share", "share a clip", "copy one into Discord or make a link", "Copy for Discord"),
     ("backup", "back up your clips", "to Echo Cloud or your own storage", "Set up"),
 ];
@@ -1114,6 +1116,8 @@ fn main() {
     }
     {
         let lib = lib.clone();
+        // the grid may have its final column count already (2 per row), then no change comes any more
+        lib.set_cols(app.get_grid_cols().max(1) as usize);
         app.on_set_cols(move |n| lib.set_cols(n.max(1) as usize));
     }
     over::init(&app);

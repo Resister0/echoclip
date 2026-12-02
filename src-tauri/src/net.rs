@@ -1,6 +1,6 @@
 //! Echo's own internet requests. These used to go through hidden curl.exe processes, which antivirus
 //! programs treat as suspicious (a hidden downloader). Same TLS stack the auto-updater already uses.
-use std::{path::Path, time::Duration};
+use std::{path::Path, sync::{atomic::{AtomicBool, AtomicU64, Ordering}, Arc}, time::Duration};
 
 const UA: &str = "Echo";
 
@@ -114,6 +114,47 @@ pub fn put_file(url: &str, path: &Path, progress: impl Fn(u64, u64) + Send + 'st
         }
         Ok(())
     })
+}
+
+/// One connection for the parts of an upload (partup.rs; never used on an async thread).
+pub struct PartClient(reqwest::blocking::Client);
+
+/// A part is 8 MB or a little more: one that takes 20 minutes is stuck.
+pub fn part_client() -> Result<PartClient, String> {
+    client(Some(Duration::from_secs(1200))).map(PartClient)
+}
+
+impl PartClient {
+    /// Sends `data` and gives back the answer. Every counter in `sent` grows with what went into the line; `stop` true =
+    /// break off.
+    pub fn put(&self, url: &str, token: &str, data: Vec<u8>, sent: [Arc<AtomicU64>; 2], stop: impl Fn() -> bool) -> Result<String, String> {
+        // the body has to own what it reads, so stopping goes over a flag
+        struct Body { data: std::io::Cursor<Vec<u8>>, sent: [Arc<AtomicU64>; 2], halt: Arc<AtomicBool> }
+        impl std::io::Read for Body {
+            fn read(&mut self, buf: &mut [u8]) -> std::io::Result<usize> {
+                if self.halt.load(Ordering::Relaxed) { return Err(std::io::Error::other("cancelled")); }
+                let n = std::io::Read::read(&mut self.data, buf)?;
+                for c in &self.sent { c.fetch_add(n as u64, Ordering::Relaxed); }
+                Ok(n)
+            }
+        }
+        let (len, halt) = (data.len() as u64, Arc::new(AtomicBool::new(false)));
+        let body = reqwest::blocking::Body::sized(Body { data: std::io::Cursor::new(data), sent, halt: halt.clone() }, len);
+        let req = self.0.put(url).header("authorization", format!("Bearer {token}")).header("content-type", "application/octet-stream")
+            .header("content-length", len.to_string()).body(body);
+        let t = std::thread::spawn(move || {
+            let r = req.send().map_err(describe)?;
+            let code = r.status().as_u16();
+            let text = r.text().unwrap_or_default();
+            if code >= 300 { return Err(format!("part answered {code}: {}", text.chars().take(200).collect::<String>())); }
+            Ok(text)
+        });
+        while !t.is_finished() {
+            if stop() { halt.store(true, Ordering::Relaxed); }
+            std::thread::sleep(Duration::from_millis(20));
+        }
+        t.join().unwrap_or_else(|_| Err("network request crashed".into()))
+    }
 }
 
 /// Short reason for the log (DNS, TLS, timeout…).

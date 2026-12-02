@@ -1119,7 +1119,7 @@ component CardButtons inherits HorizontalLayout {
         height: 34px;
         border-radius: T.r-m;
         border-width: 1px;
-        border-color: cpb.hovered || cdb.hovered ? T.muted : T.line;
+        border-color: cpb.hovered || cdb.hovered ? T.hover : T.line;
         animate border-color { duration: T.fade; enabled: !T.rgb-live; }
         cgl := HorizontalLayout {
             padding: 1px;
@@ -1128,7 +1128,9 @@ component CardButtons inherits HorizontalLayout {
                 height: 32px;
                 icon: Ic.copy;
                 label: root.wide ? Tr.t("Copy") : "";
-                tip: Tr.t("Copy to clipboard (Ctrl+click: choose size)");
+                half: "left";
+                // the word says it all; Ctrl+click still opens the sizes
+                tip: root.wide ? "" : Tr.t("Copy to clipboard");
                 clicked => {
                     if (self.ctrl) {
                         Lib.menu-idx = data.idx;
@@ -1141,18 +1143,21 @@ component CardButtons inherits HorizontalLayout {
             }
             Rectangle {
                 width: 1px;
+                // the whole height next to a lit half
                 Rectangle {
-                    y: 8px;
-                    height: parent.height - 16px;
+                    property <bool> full: cpb.hovered || cdb.hovered;
+                    y: self.full ? 0px : 8px;
+                    height: self.full ? parent.height : parent.height - 16px;
                     background: T.line;
                 }
             }
             cdb := IconBtn {
+                half: "right";
                 width: 23px;
                 height: 32px;
                 icon: Ic.down;
                 icon-size: 12px;
-                tip: Tr.t("Copy smaller for Discord");
+                tip: root.wide ? "" : Tr.t("Copy smaller for Discord");
                 clicked => {
                     Lib.menu-idx = data.idx;
                     Lib.menu-closing = false;
@@ -1282,7 +1287,8 @@ export component CardView inherits Rectangle {
                 padding-right: 10px;
                 padding-top: 8px; // 30 Nov 2026: 4 px less above and below (was 12)
                 padding-bottom: 8px;
-                spacing: 10px;
+                // the first button's icon has 9 px of air of its own, so the name may run right up to the button
+                spacing: 2px;
                 VerticalLayout {
                     horizontal-stretch: 1;
                     spacing: 3px;

@@ -33,6 +33,14 @@ export struct PfFriend {
     has-pic: bool,
 }
 
+// a badge, as the server sends it (a new one needs no new Echo)
+export struct PfBadge {
+    name: string,
+    about: string,
+    icon: string,
+    col: color,
+}
+
 export global Pf {
     in property <string> state;          // "" / "out" / "loading" / "error" / "new" / "ready"
     in property <string> err;
@@ -53,6 +61,15 @@ export global Pf {
     in property <[PfSwatch]> swatches;  // Echo's PF_COLORS (Rust fills them)
     in-out property <color> col: #7c5cff; // the picked colour (avatar background)
     in-out property <bool> own;          // the colour isn't one of the swatches (set with the colour picker)
+    in property <[PfBadge]> badges;
+    in property <string> since;          // "here since November 2026"
+    in property <[string]> numbers;      // followers, views, shared clips: "12", "1.2k", "34"
+    in property <bool> supporter;
+    in-out property <string> color2;     // the banner's second colour ("" = none)
+    in-out property <color> col2;
+    in-out property <bool> own2;
+    in-out property <bool> ring;
+    callback pick-color2(length, length);
     in-out property <int> open-link: -1;  // the share link whose details are open
     in property <string> letter;         // first letter of the name (no picture)
     // "save" / "make" / "pic" / "pic-x" / "view" / "pin" id / "unpin" id / "follow" / "unfollow" h / "open" h / "delete" / "retry"
@@ -225,6 +242,233 @@ component PRow inherits HorizontalLayout {
     @children
 }
 
+// the colours to pick from; "none" first when there may be no colour, the rainbow "+" opens the picker
+component Swatches inherits HorizontalLayout {
+    in property <string> hex;
+    in property <color> shade;
+    in property <bool> own;
+    in property <bool> none;
+    callback pick(string, color);
+    callback other(length, length);
+    spacing: 8px;
+    alignment: start;
+    if root.none: Rectangle {
+        y: (parent.height - self.height) / 2;
+        width: 22px;
+        height: 22px;
+        border-radius: 11px;
+        border-width: 2px;
+        border-color: root.hex == "" ? T.text : T.line;
+        Icon {
+            width: 10px;
+            height: 10px;
+            commands: "M5 5l14 14 M19 5L5 19";
+            stroke: T.muted;
+        }
+        na := TouchArea {
+            mouse-cursor: pointer;
+            clicked => { root.pick("", transparent); }
+        }
+        TipArea { text: Tr.t("No second colour"); hover: na.has-hover; }
+    }
+    for c in Pf.swatches: Rectangle {
+        y: (parent.height - self.height) / 2;
+        width: 22px;
+        height: 22px;
+        border-radius: 11px;
+        border-width: 2px;
+        border-color: c.hex == root.hex ? T.text : transparent;
+        Rectangle {
+            x: 4px;
+            y: 4px;
+            width: 14px;
+            height: 14px;
+            border-radius: 7px;
+            background: c.c;
+            // not picked: the dot fills the ring
+            states [
+                full when c.hex != root.hex: { x: 1px; y: 1px; width: 20px; height: 20px; border-radius: 10px; }
+            ]
+        }
+        TouchArea {
+            mouse-cursor: pointer;
+            clicked => { root.pick(c.hex, c.c); }
+        }
+    }
+    // your own colour; once picked it shows that colour
+    own-dot := Rectangle {
+        y: (parent.height - self.height) / 2;
+        width: 22px;
+        height: 22px;
+        border-radius: 11px;
+        border-width: 2px;
+        border-color: root.own ? T.text : transparent;
+        Rectangle {
+            x: root.own ? 4px : 1px;
+            y: root.own ? 4px : 1px;
+            width: root.own ? 14px : 20px;
+            height: self.width;
+            border-radius: self.width / 2;
+            background: root.own ? root.shade : @conic-gradient(#ff4d4d 0deg, #ffb84d 50deg, #f2e94d 100deg, #4dff88 150deg, #4dd2ff 200deg, #6a4dff 260deg, #ff4dd8 310deg, #ff4d4d 360deg);
+        }
+        if !root.own: Text {
+            text: "+";
+            font-size: T.fs-s;
+            font-weight: 800;
+            color: white;
+            horizontal-alignment: center;
+            vertical-alignment: center;
+        }
+        owa := TouchArea {
+            mouse-cursor: pointer;
+            clicked => { root.other(own-dot.absolute-position.x, own-dot.absolute-position.y + 30px); }
+        }
+        TipArea { text: Tr.t("Your own colour"); hover: owa.has-hover; }
+    }
+}
+
+// the top of the page as others see it: banner, picture, name, badges, numbers (index.js profilePage)
+component Head inherits Rectangle {
+    property <color> second: Pf.supporter && Pf.color2 != "" ? Pf.col2 : Pf.col;
+    property <float> second-a: Pf.supporter && Pf.color2 != "" ? 0.7 : 0.4;
+    height: 214px;
+    border-radius: T.r-l;
+    border-width: 1px;
+    border-color: T.line;
+    background: T.panel;
+    clip: true;
+    Rectangle {
+        x: 0;
+        y: 0;
+        width: parent.width;
+        height: 112px;
+        background: T.panel2;
+        clip: true;
+        Rectangle {
+            x: parent.width * 0.2 - self.width / 2;
+            y: -self.height / 2;
+            width: 760px;
+            height: 300px;
+            background: @radial-gradient(circle, Pf.col.with-alpha(0.8) 0%, Pf.col.with-alpha(0.0) 70%);
+        }
+        Rectangle {
+            x: parent.width * 0.9 - self.width / 2;
+            y: parent.height * 1.2 - self.height / 2;
+            width: 820px;
+            height: 320px;
+            background: @radial-gradient(circle, root.second.with-alpha(root.second-a) 0%, root.second.with-alpha(0.0) 70%);
+        }
+    }
+    // the ring, the gap, the picture
+    Rectangle {
+        x: 22px;
+        y: 62px;
+        width: 104px;
+        height: 104px;
+        border-radius: 52px;
+        background: !(Pf.supporter && Pf.ring) ? T.panel : @conic-gradient(Pf.col 0deg, root.second 126deg, Pf.col 252deg, root.second 320deg, Pf.col 360deg);
+        Rectangle {
+            width: 98px;
+            height: 98px;
+            border-radius: 49px;
+            background: T.panel;
+        }
+        Avatar {
+            size: 90px;
+            pic: Pf.pic;
+            has-pic: Pf.has-pic;
+            letter: Pf.letter;
+            tint: Pf.col;
+            changeable: true;
+            clicked => { Pf.act("pic", ""); }
+        }
+    }
+    HorizontalLayout {
+        x: 142px;
+        y: 118px;
+        width: parent.width - 142px - 20px;
+        height: 84px;
+        spacing: 18px;
+        VerticalLayout {
+            horizontal-stretch: 1;
+            alignment: start;
+            spacing: 3px;
+            HorizontalLayout {
+                spacing: 10px;
+                alignment: start;
+                height: 30px;
+                Text {
+                    text: Pf.saved-name;
+                    font-size: T.fs-h2;
+                    font-weight: 600 + T.fw;
+                    color: T.text;
+                    vertical-alignment: center;
+                    overflow: elide;
+                }
+                for b in Pf.badges: Rectangle {
+                    width: 22px;
+                    Rectangle {
+                        y: (parent.height - self.height) / 2;
+                        width: 22px;
+                        height: 22px;
+                        border-radius: T.r-s;
+                        background: b.col;
+                        Icon {
+                            width: 14px;
+                            height: 14px;
+                            commands: b.icon;
+                            stroke: white;
+                            stroke-width: 1.4px;
+                        }
+                        ba := TouchArea { }
+                        TipArea { text: b.name + " - " + b.about; hover: ba.has-hover; }
+                    }
+                }
+            }
+            Text {
+                text: "@" + Pf.saved-handle + (Pf.since == "" ? "" : " · " + Pf.since);
+                font-size: T.fs-s;
+                color: T.muted;
+                overflow: elide;
+            }
+            Text {
+                text: "echoclip.link/u/" + Pf.saved-handle;
+                font-size: T.fs-s;
+                color: lka.has-hover ? T.text : T.accent-text;
+                overflow: elide;
+                lka := TouchArea {
+                    mouse-cursor: pointer;
+                    clicked => { Pf.act("view", ""); }
+                }
+            }
+        }
+        for n[i] in Pf.numbers: VerticalLayout {
+            alignment: start;
+            padding-top: 6px;
+            Text {
+                text: n;
+                font-family: "JetBrains Mono";
+                font-size: T.fs-l;
+                font-weight: 600;
+                color: T.text;
+            }
+            Text {
+                text: i == 0 ? Tr.t(n == "1" ? "follower" : "followers") : i == 1 ? Tr.t(n == "1" ? "view" : "views") : Tr.t(n == "1" ? "shared clip" : "shared clips");
+                font-size: T.fs-xs;
+                color: T.dim;
+            }
+        }
+        VerticalLayout {
+            alignment: start;
+            padding-top: 4px;
+            Btn {
+                text: Tr.t("Open page");
+                clicked => { Pf.act("view", ""); }
+            }
+        }
+    }
+}
+
 component Label inherits Text {
     width: 110px;
     font-size: T.fs-s;
@@ -232,13 +476,14 @@ component Label inherits Text {
     vertical-alignment: center;
 }
 
-// the page's 6 spots in a row: a clip (its picture + name; under the mouse "Remove") or a faint empty spot
+// the page's spots, 6 in a row: a clip (its picture + name; under the mouse "Remove") or a faint empty spot
 component Slots inherits Rectangle {
     property <length> cw: (root.width - 5 * 10px) / 6;
-    height: self.cw * 9 / 16 + 26px + 14px + 10px;
-    for i in 6: spot := Rectangle {
-        x: i * (root.cw + 10px);
-        y: 14px;
+    property <length> rh: self.cw * 9 / 16 + 26px;
+    height: ceil(Pf.pin-max / 6) * (self.rh + 14px) + 10px;
+    for i in Pf.pin-max: spot := Rectangle {
+        x: mod(i, 6) * (root.cw + 10px);
+        y: 14px + floor(i / 6) * (root.rh + 14px);
         width: root.cw;
         height: root.cw * 9 / 16 + 26px;
         property <bool> filled: i < Pf.on-page.length;
@@ -655,88 +900,13 @@ export component ProfilePanel inherits VerticalLayout {
         spacing: 8px;
         PBox {
             title: Tr.t("YOUR PROFILE");
-            HorizontalLayout {
-                padding-top: 16px;
+            VerticalLayout {
+                padding-top: 14px;
                 padding-bottom: 8px;
-                spacing: 22px;
+                spacing: 18px;
+                Head { }
+            HorizontalLayout {
                 alignment: start;
-                // how the page looks: picture (click = change), name, @name · followers, the 6 spots, the address
-                VerticalLayout {
-                    width: 230px;
-                    Rectangle {
-                        height: pv.preferred-height;
-                        background: T.panel;
-                        border-radius: T.r-l;
-                        border-width: 1px;
-                        border-color: T.line;
-                        pv := VerticalLayout {
-                            padding: 18px;
-                            spacing: 4px;
-                            HorizontalLayout {
-                                alignment: center;
-                                Avatar {
-                                    size: 64px;
-                                    pic: Pf.pic;
-                                    has-pic: Pf.has-pic;
-                                    letter: Pf.letter;
-                                    tint: Pf.col;
-                                    changeable: true;
-                                    clicked => { Pf.act("pic", ""); }
-                                }
-                            }
-                            Rectangle { height: 6px; }
-                            Text {
-                                text: Pf.saved-name;
-                                font-size: T.fs-l;
-                                font-weight: 700 + T.fw;
-                                color: T.text;
-                                horizontal-alignment: center;
-                                overflow: elide;
-                            }
-                            Text {
-                                text: "@" + Pf.saved-handle + " · " + Pf.followers;
-                                font-size: T.fs-s;
-                                color: T.muted;
-                                horizontal-alignment: center;
-                                overflow: elide;
-                            }
-                            Rectangle { height: 10px; }
-                            // the 6 spots: a clip's picture, or a faint empty one
-                            Rectangle {
-                                height: 2 * ((pv.width - 36px - 8px) / 3 * 9 / 16) + 4px;
-                                property <length> cw: (self.width - 8px) / 3;
-                                property <length> chh: self.cw * 9 / 16;
-                                for i in 6: Rectangle {
-                                    x: mod(i, 3) * (parent.cw + 4px);
-                                    y: floor(i / 3) * (parent.chh + 4px);
-                                    width: parent.cw;
-                                    height: parent.chh;
-                                    border-radius: T.r-s;
-                                    clip: true;
-                                    background: T.text.with-alpha(0.05);
-                                    if i < Pf.on-page.length && Pf.on-page[i].has-thumb: Image {
-                                        width: parent.width;
-                                        height: parent.height;
-                                        source: Pf.on-page[i].thumb;
-                                        image-fit: cover;
-                                    }
-                                }
-                            }
-                            Rectangle { height: 8px; }
-                            Text {
-                                text: "echoclip.link/u/" + Pf.saved-handle;
-                                font-size: T.fs-s;
-                                color: lka.has-hover ? T.text : T.accent-text;
-                                horizontal-alignment: center;
-                                overflow: elide;
-                                lka := TouchArea {
-                                    mouse-cursor: pointer;
-                                    clicked => { Pf.act("view", ""); }
-                                }
-                            }
-                        }
-                    }
-                }
                 // the form
                 VerticalLayout {
                     horizontal-stretch: 1;
@@ -773,69 +943,58 @@ export component ProfilePanel inherits VerticalLayout {
                         spacing: 12px;
                         height: 30px;
                         Label { width: 70px; text: Tr.t("Colour"); }
-                        HorizontalLayout {
-                            spacing: 8px;
-                            alignment: start;
-                            for c in Pf.swatches: Rectangle {
-                                y: (parent.height - self.height) / 2;
-                                width: 22px;
-                                height: 22px;
-                                border-radius: 11px;
-                                border-width: 2px;
-                                border-color: c.hex == Pf.color ? T.text : transparent;
-                                Rectangle {
-                                    x: 4px;
-                                    y: 4px;
-                                    width: 14px;
-                                    height: 14px;
-                                    border-radius: 7px;
-                                    background: c.c;
-                                    // not picked: the dot fills the ring
-                                    states [
-                                        full when c.hex != Pf.color: { x: 1px; y: 1px; width: 20px; height: 20px; border-radius: 10px; }
-                                    ]
-                                }
-                                swa := TouchArea {
-                                    mouse-cursor: pointer;
-                                    clicked => {
-                                        Pf.color = c.hex;
-                                        Pf.col = c.c;
-                                        Pf.own = false;
-                                    }
-                                }
+                        Swatches {
+                            hex: Pf.color;
+                            shade: Pf.col;
+                            own: Pf.own;
+                            pick(h, c) => { Pf.color = h; Pf.col = c; Pf.own = false; }
+                            other(x, y) => { Pf.pick-color(x, y); }
+                        }
+                    }
+                    if Pf.supporter: HorizontalLayout {
+                        spacing: 12px;
+                        height: 30px;
+                        Label { width: 70px; text: Tr.t("Second"); }
+                        Swatches {
+                            none: true;
+                            hex: Pf.color2;
+                            shade: Pf.col2;
+                            own: Pf.own2;
+                            pick(h, c) => { Pf.color2 = h; Pf.col2 = c; Pf.own2 = false; }
+                            other(x, y) => { Pf.pick-color2(x, y); }
+                        }
+                    }
+                    if Pf.supporter: HorizontalLayout {
+                        spacing: 12px;
+                        height: 30px;
+                        Label { width: 70px; text: Tr.t("Ring"); }
+                        Text {
+                            horizontal-stretch: 1;
+                            text: Tr.t("Around your picture, in your two colours");
+                            font-size: T.fs-s;
+                            color: T.muted;
+                            vertical-alignment: center;
+                            overflow: elide;
+                        }
+                        Rectangle {
+                            y: (parent.height - self.height) / 2;
+                            width: 40px;
+                            height: 22px;
+                            border-radius: T.r-s;
+                            background: Pf.ring ? T.accent : T.panel2;
+                            border-width: Pf.ring ? 0 : 1px;
+                            border-color: T.line;
+                            Rectangle {
+                                x: Pf.ring ? 21px : 3px;
+                                y: 3px;
+                                width: 16px;
+                                height: 16px;
+                                border-radius: T.r-s - 2px;
+                                background: Pf.ring ? white : T.muted;
                             }
-                            // your own colour: a rainbow "+" that opens the picker; once picked it shows that colour
-                            own := Rectangle {
-                                y: (parent.height - self.height) / 2;
-                                width: 22px;
-                                height: 22px;
-                                border-radius: 11px;
-                                border-width: 2px;
-                                border-color: Pf.own ? T.text : transparent;
-                                Rectangle {
-                                    x: Pf.own ? 4px : 1px;
-                                    y: Pf.own ? 4px : 1px;
-                                    width: Pf.own ? 14px : 20px;
-                                    height: self.width;
-                                    border-radius: self.width / 2;
-                                    background: Pf.own ? Pf.col : @conic-gradient(#ff4d4d 0deg, #ffb84d 50deg, #f2e94d 100deg, #4dff88 150deg, #4dd2ff 200deg, #6a4dff 260deg, #ff4dd8 310deg, #ff4d4d 360deg);
-                                }
-                                if !Pf.own: Text {
-                                    text: "+";
-                                    font-size: T.fs-s;
-                                    font-weight: 800;
-                                    color: white;
-                                    horizontal-alignment: center;
-                                    vertical-alignment: center;
-                                }
-                                owa := TouchArea {
-                                    mouse-cursor: pointer;
-                                    clicked => { Pf.pick-color(own.absolute-position.x, own.absolute-position.y + 30px); }
-                                }
-                                TipArea {
-                                    text: Tr.t("Your own colour");
-                                    hover: owa.has-hover;
-                                }
+                            TouchArea {
+                                mouse-cursor: pointer;
+                                clicked => { Pf.ring = !Pf.ring; }
                             }
                         }
                     }
@@ -861,8 +1020,9 @@ export component ProfilePanel inherits VerticalLayout {
                     }
                 }
             }
+            }
         }
-        // the 6 spots on the page
+        // the spots on the page
         PBox {
             title: Tr.t("ON YOUR PAGE");
             right: Pf.on-page.length + " / " + Pf.pin-max;

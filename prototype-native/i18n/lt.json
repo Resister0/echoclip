@@ -1584,7 +1584,6 @@
   "That folder isn't there": "Tokio aplanko nėra",
   "That folder name is reserved": "Šis aplanko pavadinimas rezervuotas",
   "That's a system folder - pick a folder of your own, e.g. Videos/EchoClips": "Tai sistemos aplankas - pasirink savo aplanką, pvz., Videos/EchoClips",
-  "That's the last piece - its sound is still used": "Tai paskutinė dalis - jos garsas vis dar naudojamas",
   "That's your clips folder (or holds it) - pick the other app's folder": "Tai tavo klipų aplankas (arba jį talpina) - pasirink kitos programos aplanką",
   "That's {} clips saved with Echo. Nice.": "Su Echo jau išsaugota klipų: {}. Šaunu.",
   "The FPS test is already running": "FPS testas jau vykdomas",
@@ -1730,7 +1729,7 @@
   "Valorant": "Valorant",
   "Variable bitrate: an average, and more in busy moments up to a maximum.": "Kintamas bitrate: vidurkis, o įtemptais momentais daugiau iki maksimumo.",
   "Variable bitrate: changes with the picture, at a quality step.": "Kintamas bitrate: keičiasi priklausomai nuo vaizdo, esant pasirinktam kokybės lygiui.",
-  "Vertical 9:16 - drag the yellow frame to choose what stays in view": "Vertikalus 9:16 - tempk geltoną rėmelį, kad pasirinktum, kas lieka matoma",
+  "Vertical 9:16 - drag the frame to choose what stays in view": "Vertikalus 9:16 - tempk rėmelį, kad pasirinktum, kas lieka matoma",
   "Vertical 9:16 for TikTok / Shorts - drag the frame on the video": "Vertikalus 9:16 TikTok / Shorts - tempk rėmelį ant vaizdo įrašo",
   "Very high": "Labai aukšta",
   "Very short": "Labai trumpi",
@@ -2245,7 +2244,15 @@
   "While a game is open": "Kol žaidimas atidarytas",
   "the game is minimised": "žaidimas sumažintas",
   "Marks a moment - it shows as a yellow marker on the next clip or recording you save": "Pažymi akimirką - ji rodoma kaip geltona žymė kitame tavo išsaugotame klipe ar įraše",
-  "{} in the recording · shows when you save it": "{} įraše · rodoma, kai jį išsaugai"
+  "{} in the recording · shows when you save it": "{} įraše · rodoma, kai jį išsaugai",
+  "5 GB free, nothing to set up. You get a 6-digit code by email - no password.": "5 GB nemokamai, nieko nereikia nustatyti. Gausi 6 skaitmenų kodą el. paštu - jokio slaptažodžio.",
+  "One free account for everything: your profile page, share links with view counts and 5 GB of Echo Cloud backup. Signing in here also signs you in under Cloud, and the other way round.": "Viena nemokama paskyra viskam: tavo profilio puslapis, bendrinimo nuorodos su peržiūrų skaičiumi ir 5 GB Echo Cloud atsarginių kopijų. Prisijungus čia, prisijungi ir skiltyje Debesis, ir atvirkščiai.",
+  "profile page, link views, 5 GB backup": "profilio puslapis, nuorodų peržiūros, 5 GB atsarginių kopijų",
+  "1440p in Echo Cloud": "1440p Echo Cloud",
+  "Clips recorded in 1440p or more keep 1440p in Echo Cloud and in their share links, instead of 1080p. They take more of your space. Counts for new uploads.": "Klipai, įrašyti 1440p ar didesne raiška, lieka 1440p Echo Cloud ir bendrinimo nuorodose, o ne 1080p. Jie užima daugiau tavo vietos. Galioja naujiems įkėlimams.",
+  "Part of Echo Premium": "Echo Premium dalis",
+  "Nothing to paste - copy a picture or a file first": "Nėra ką įklijuoti - pirma nukopijuok paveikslėlį arba failą",
+  "Pasting needs wl-clipboard (sudo dnf install wl-clipboard)": "Įklijuoti reikia wl-clipboard (sudo dnf install wl-clipboard)"
  },
- "version": 14
+ "version": 16
 }

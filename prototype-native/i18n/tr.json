@@ -1584,7 +1584,6 @@
   "That folder isn't there": "O klasör yok",
   "That folder name is reserved": "O klasör adı ayrılmış",
   "That's a system folder - pick a folder of your own, e.g. Videos/EchoClips": "Bu bir sistem klasörü - kendine ait bir klasör seç, örn. Videos/EchoClips",
-  "That's the last piece - its sound is still used": "Bu son parça - sesi hâlâ kullanılıyor",
   "That's your clips folder (or holds it) - pick the other app's folder": "Bu senin klip klasörün (ya da onu içeriyor) - diğer uygulamanın klasörünü seç",
   "That's {} clips saved with Echo. Nice.": "Echo ile kaydedilmiş {} klip. Güzel.",
   "The FPS test is already running": "FPS testi zaten çalışıyor",
@@ -1730,7 +1729,7 @@
   "Valorant": "Valorant",
   "Variable bitrate: an average, and more in busy moments up to a maximum.": "Değişken bit hızı: bir ortalama, hareketli anlarda bir üst sınıra kadar daha fazlası.",
   "Variable bitrate: changes with the picture, at a quality step.": "Değişken bit hızı: görüntüye göre değişir, bir kalite seviyesinde.",
-  "Vertical 9:16 - drag the yellow frame to choose what stays in view": "Dikey 9:16 - görünümde ne kalacağını seçmek için sarı çerçeveyi sürükle",
+  "Vertical 9:16 - drag the frame to choose what stays in view": "Dikey 9:16 - görünümde ne kalacağını seçmek için çerçeveyi sürükle",
   "Vertical 9:16 for TikTok / Shorts - drag the frame on the video": "TikTok / Shorts için dikey 9:16 - videoda çerçeveyi sürükle",
   "Very high": "Çok yüksek",
   "Very short": "Çok kısa",
@@ -2245,7 +2244,15 @@
   "While a game is open": "Bir oyun açıkken",
   "the game is minimised": "oyun simge durumunda",
   "Marks a moment - it shows as a yellow marker on the next clip or recording you save": "Bir anı işaretler - kaydettiğin sonraki klipte veya kayıtta sarı bir işaret olarak görünür",
-  "{} in the recording · shows when you save it": "Kayıtta {} işaret · kaydettiğinde görünür"
+  "{} in the recording · shows when you save it": "Kayıtta {} işaret · kaydettiğinde görünür",
+  "5 GB free, nothing to set up. You get a 6-digit code by email - no password.": "5 GB ücretsiz, kurulacak bir şey yok. E-postayla 6 haneli bir kod alırsın - şifre yok.",
+  "One free account for everything: your profile page, share links with view counts and 5 GB of Echo Cloud backup. Signing in here also signs you in under Cloud, and the other way round.": "Her şey için tek bir ücretsiz hesap: profil sayfan, izlenme sayılı paylaşım linkleri ve 5 GB Echo Cloud yedeği. Burada giriş yapmak Bulut'ta da giriş yapar, tersi de geçerli.",
+  "profile page, link views, 5 GB backup": "profil sayfası, link izlenmeleri, 5 GB yedek",
+  "1440p in Echo Cloud": "Echo Cloud'da 1440p",
+  "Clips recorded in 1440p or more keep 1440p in Echo Cloud and in their share links, instead of 1080p. They take more of your space. Counts for new uploads.": "1440p veya üstünde kaydedilen klipler Echo Cloud'da ve paylaşım bağlantılarında 1080p yerine 1440p kalır. Alanından daha çok yer kaplarlar. Yeni yüklemeler için geçerli.",
+  "Part of Echo Premium": "Echo Premium'un parçası",
+  "Nothing to paste - copy a picture or a file first": "Yapıştırılacak bir şey yok - önce bir resim ya da dosya kopyala",
+  "Pasting needs wl-clipboard (sudo dnf install wl-clipboard)": "Yapıştırmak için wl-clipboard gerekli (sudo dnf install wl-clipboard)"
  },
- "version": 13
+ "version": 15
 }

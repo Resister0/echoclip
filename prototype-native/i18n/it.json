@@ -1584,7 +1584,6 @@
   "That folder isn't there": "Quella cartella non esiste",
   "That folder name is reserved": "Quel nome di cartella è riservato",
   "That's a system folder - pick a folder of your own, e.g. Videos/EchoClips": "È una cartella di sistema: scegli una cartella tua, ad es. Videos/EchoClips",
-  "That's the last piece - its sound is still used": "È l'ultima parte: il suo audio viene comunque usato",
   "That's your clips folder (or holds it) - pick the other app's folder": "È la tua cartella delle clip (o la contiene): scegli la cartella dell'altra app",
   "That's {} clips saved with Echo. Nice.": "Sono {} clip salvate con Echo. Ottimo.",
   "The FPS test is already running": "Il test FPS è già in corso",
@@ -1730,7 +1729,7 @@
   "Valorant": "Valorant",
   "Variable bitrate: an average, and more in busy moments up to a maximum.": "Bitrate variabile: una media, e di più nei momenti intensi fino a un massimo.",
   "Variable bitrate: changes with the picture, at a quality step.": "Bitrate variabile: cambia con l'immagine, a un dato livello di qualità.",
-  "Vertical 9:16 - drag the yellow frame to choose what stays in view": "Verticale 9:16: trascina il riquadro giallo per scegliere cosa resta inquadrato",
+  "Vertical 9:16 - drag the frame to choose what stays in view": "Verticale 9:16: trascina il riquadro per scegliere cosa resta inquadrato",
   "Vertical 9:16 for TikTok / Shorts - drag the frame on the video": "Verticale 9:16 per TikTok / Shorts: trascina il riquadro sul video",
   "Very high": "Altissima",
   "Very short": "Molto brevi",
@@ -2245,7 +2244,15 @@
   "While a game is open": "Mentre un gioco è aperto",
   "the game is minimised": "il gioco è ridotto a icona",
   "Marks a moment - it shows as a yellow marker on the next clip or recording you save": "Segna un momento: compare come segnaposto giallo nella prossima clip o registrazione che salvi",
-  "{} in the recording · shows when you save it": "{} nella registrazione · compare quando la salvi"
+  "{} in the recording · shows when you save it": "{} nella registrazione · compare quando la salvi",
+  "5 GB free, nothing to set up. You get a 6-digit code by email - no password.": "5 GB gratis, niente da configurare. Ricevi un codice a 6 cifre via email, senza password.",
+  "One free account for everything: your profile page, share links with view counts and 5 GB of Echo Cloud backup. Signing in here also signs you in under Cloud, and the other way round.": "Un solo account gratuito per tutto: la tua pagina del profilo, i link di condivisione con il conteggio delle visualizzazioni e 5 GB di backup su Echo Cloud. Accedere qui ti fa accedere anche in Cloud, e viceversa.",
+  "profile page, link views, 5 GB backup": "pagina del profilo, visualizzazioni dei link, 5 GB di backup",
+  "1440p in Echo Cloud": "1440p in Echo Cloud",
+  "Clips recorded in 1440p or more keep 1440p in Echo Cloud and in their share links, instead of 1080p. They take more of your space. Counts for new uploads.": "Le clip registrate in 1440p o più restano in 1440p in Echo Cloud e nei loro link di condivisione, invece di 1080p. Occupano più del tuo spazio. Vale per i nuovi caricamenti.",
+  "Part of Echo Premium": "Fa parte di Echo Premium",
+  "Nothing to paste - copy a picture or a file first": "Niente da incollare: copia prima un'immagine o un file",
+  "Pasting needs wl-clipboard (sudo dnf install wl-clipboard)": "Per incollare serve wl-clipboard (sudo dnf install wl-clipboard)"
  },
- "version": 14
+ "version": 16
 }

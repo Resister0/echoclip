@@ -1584,7 +1584,6 @@
   "That folder isn't there": "Такой папки нет",
   "That folder name is reserved": "Это название папки зарезервировано",
   "That's a system folder - pick a folder of your own, e.g. Videos/EchoClips": "Это системная папка - выберите свою, например Videos/EchoClips",
-  "That's the last piece - its sound is still used": "Это последний фрагмент - его звук всё ещё используется",
   "That's your clips folder (or holds it) - pick the other app's folder": "Это ваша папка клипов (или она её содержит) - выберите папку другого приложения",
   "That's {} clips saved with Echo. Nice.": "Вы сохранили {} клипов с Echo. Отлично.",
   "The FPS test is already running": "Тест FPS уже выполняется",
@@ -1730,7 +1729,7 @@
   "Valorant": "Valorant",
   "Variable bitrate: an average, and more in busy moments up to a maximum.": "Переменный битрейт: среднее значение и больше в напряжённые моменты, до максимума.",
   "Variable bitrate: changes with the picture, at a quality step.": "Переменный битрейт: меняется вместе с картинкой при заданном уровне качества.",
-  "Vertical 9:16 - drag the yellow frame to choose what stays in view": "Вертикальное 9:16 - перетащите жёлтую рамку, чтобы выбрать, что останется в кадре",
+  "Vertical 9:16 - drag the frame to choose what stays in view": "Вертикальное 9:16 - перетащите рамку, чтобы выбрать, что останется в кадре",
   "Vertical 9:16 for TikTok / Shorts - drag the frame on the video": "Вертикальное 9:16 для TikTok / Shorts - перетащите рамку на видео",
   "Very high": "Очень высокое",
   "Very short": "Очень короткие",
@@ -2245,7 +2244,15 @@
   "While a game is open": "Пока открыта игра",
   "the game is minimised": "игра свёрнута",
   "Marks a moment - it shows as a yellow marker on the next clip or recording you save": "Отмечает момент - он будет виден жёлтой меткой на следующем сохранённом клипе или записи",
-  "{} in the recording · shows when you save it": "{} в записи · появится, когда сохранишь её"
+  "{} in the recording · shows when you save it": "{} в записи · появится, когда сохранишь её",
+  "5 GB free, nothing to set up. You get a 6-digit code by email - no password.": "5 GB бесплатно, ничего настраивать не нужно. Вы получаете 6-значный код по эл. почте - без пароля.",
+  "One free account for everything: your profile page, share links with view counts and 5 GB of Echo Cloud backup. Signing in here also signs you in under Cloud, and the other way round.": "Один бесплатный аккаунт для всего: страница профиля, ссылки со счётчиком просмотров и 5 GB резервного хранилища Echo Cloud. Вход здесь также выполняет вход в разделе «Облако» и наоборот.",
+  "profile page, link views, 5 GB backup": "страница профиля, просмотры ссылок, 5 GB резервной копии",
+  "1440p in Echo Cloud": "1440p в Echo Cloud",
+  "Clips recorded in 1440p or more keep 1440p in Echo Cloud and in their share links, instead of 1080p. They take more of your space. Counts for new uploads.": "Клипы, записанные в 1440p и выше, остаются в 1440p в Echo Cloud и в ссылках на них, а не 1080p. Они занимают больше места. Действует для новых загрузок.",
+  "Part of Echo Premium": "Входит в Echo Premium",
+  "Nothing to paste - copy a picture or a file first": "Нечего вставить - сначала скопируйте картинку или файл",
+  "Pasting needs wl-clipboard (sudo dnf install wl-clipboard)": "Для вставки нужен wl-clipboard (sudo dnf install wl-clipboard)"
  },
- "version": 14
+ "version": 16
 }

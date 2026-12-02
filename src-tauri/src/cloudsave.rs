@@ -1,7 +1,8 @@
 //! Echo Cloud savings (cloud-savings session, 10 Nov 2026, approved by the developer). A child module of recorder.rs,
 //! so it can use the recorder's private cloud helpers.
 //!
-//! - Smaller Echo Cloud copy: what goes up to Echo Cloud is a GPU re-encode (H.264, constant quality, max 1080p,
+//! - Smaller Echo Cloud copy: what goes up to Echo Cloud is a GPU re-encode (H.264, constant quality, max 1080p
+//!   (with Echo Premium 1440p if it's switched on),
 //!   only the mix track, +faststart). The clip on the PC is never touched. Skipped when it saves less than 15 %.
 //!   Always on: the "Original quality in Echo Cloud" switch was removed (10 Nov 2026; an old settings.json
 //!   key "cloud_original" is ignored). Your own clouds get the original.
@@ -45,6 +46,14 @@ const Q_X264_DARK: &str = "21";
 /// cap for very busy scenes (the recorder's peak is about 20 Mbps)
 const MAX_RATE: &str = "16M";
 const BUF: &str = "32M";
+/// the same for a copy with more than 1080 lines
+const MAX_RATE_1440: &str = "28M";
+const BUF_1440: &str = "56M";
+
+/// What would go up without a smaller copy: the clip itself, an AV1 clip as its H.264 copy (about twice the size).
+fn copy_base(path: &str, size: u64) -> u64 { if is_av1(path) { size * 2 } else { size } }
+/// A copy bigger than this saves too little.
+fn copy_limit(path: &str, size: u64) -> u64 { (copy_base(path, size) as f64 * (1.0 - MIN_SAVING)) as u64 }
 
 /// Width and height of a clip's video (0, 0 when ffprobe can't read it).
 fn probe_size(src: &Path) -> (u32, u32) {
@@ -76,10 +85,12 @@ impl Recorder {
     /// The file that goes up to Echo Cloud for `path`, and whether it is a temporary copy (deleted after the upload).
     /// `rel` only names the log lines. Falls back to the clip itself (AV1: its H.264 copy) when converting fails
     /// or doesn't save at least 15 %. `stage` gets ("smaller" | "h264", 0..1) while a copy is made (progress box).
-    pub(super) fn cloud_copy(&self, path: &str, rel: &str, stage: &dyn Fn(&str, f64)) -> Result<(String, bool), String> {
+    /// `plan`: the copy may already go up while it is made; `live` is then that upload (the caller finishes it).
+    pub(super) fn cloud_copy(&self, path: &str, rel: &str, stage: &dyn Fn(&str, f64), plan: Option<super::partup::PartPlan>,
+                             live: &mut Option<super::partup::PartUp>) -> Result<(String, bool), String> {
         let cancel = || UP_CANCEL.load(Ordering::Relaxed);
         let h264 = |f: f64| stage("h264", f);
-        match self.small_copy(path, rel, stage, &cancel) {
+        match self.small_copy(path, rel, stage, &cancel, plan, live) {
             Ok(Some(p)) => Ok((p.to_string_lossy().to_string(), true)),
             Ok(None) => self.shareable_with(path, &h264, &cancel).map(|p| (p, false)),
             Err(e) => {
@@ -95,6 +106,19 @@ impl Recorder {
         }
     }
 
+    /// What an upload in parts of this clip's copy needs (None = not this way).
+    pub(super) fn part_plan(&self, cfg: &crate::settings::Settings, path: &str, req: serde_json::Value) -> Option<super::partup::PartPlan> {
+        super::partup::PartPlan::new(ec_api(cfg), cfg.ec_token.clone(), req, Path::new(path), copy_limit(path, fs::metadata(path).ok()?.len()))
+    }
+
+    /// The most lines a copy keeps: 1440 with Echo Premium and the switch in Settings > Cloud, else 1080.
+    fn copy_lines(&self) -> u32 {
+        let cfg = self.settings();
+        if !cfg.cloud_1440 || cfg.ec_token.is_empty() { return 1080; }
+        if super::ec_premium().is_none() { let _ = self.echocloud_me(); }
+        if super::ec_premium() == Some(true) { 1440 } else { 1080 }
+    }
+
     /// Where the Echo Cloud copy of `rel` is kept: (copy, "no gain" marker, the copy's .sig, the clip's size:time).
     fn copy_files(&self, path: &str, rel: &str) -> Result<(PathBuf, PathBuf, PathBuf, String), String> {
         let src = PathBuf::from(path);
@@ -104,13 +128,15 @@ impl Recorder {
         // named after the clip's place in the library: two clips with the same name in different folders must never
         // share a copy (the file name in Echo Cloud comes from the clip itself, not from this copy)
         let name = format!("{}.mp4", rel.trim_end_matches(".mp4").trim_end_matches(".MP4").replace(['/', '\\'], "~"));
-        Ok((dir.join(&name), dir.join(format!("{name}.orig")), dir.join(format!("{name}.sig")), format!("{}:{}", sm.len(), mtime_secs(&src))))
+        Ok((dir.join(&name), dir.join(format!("{name}.orig")), dir.join(format!("{name}.sig")), format!("{}:{}{}", sm.len(), mtime_secs(&src), if self.copy_lines() > 1080 { ":1440" } else { "" })))
     }
 
     /// The smaller Echo Cloud copy of `path` (made now, or made before for the same clip). Ok(None) = upload the clip
     /// itself: under 3 MB, it doesn't save 15 %, or no encoder could make it. Err only when `cancel` said stop
     /// (or the clip can't be read). Doesn't touch the upload box's Cancel state (the background swap uses it too).
-    pub(super) fn small_copy(&self, path: &str, rel: &str, stage: &dyn Fn(&str, f64), cancel: &dyn Fn() -> bool) -> Result<Option<PathBuf>, String> {
+    pub(super) fn small_copy(&self, path: &str, rel: &str, stage: &dyn Fn(&str, f64), cancel: &dyn Fn() -> bool,
+                             plan: Option<super::partup::PartPlan>, live: &mut Option<super::partup::PartUp>) -> Result<Option<PathBuf>, String> {
+        let plan = plan.map(std::sync::Arc::new);
         let src = PathBuf::from(path);
         let sm = fs::metadata(&src).map_err(err)?;
         let (out, no_gain, copy_sig, sig) = self.copy_files(path, rel)?;
@@ -138,43 +164,72 @@ impl Recorder {
         if height == 0 {
             return Ok(None);
         }
-        let scale = height > 1080;
-        // the width that keeps the shape at 1080 lines (even) - the GPU scalers want plain numbers
-        let w1080 = ((width as f64 * 1080.0 / height as f64 / 2.0).round() as u32 * 2).max(2);
+        let lines = self.copy_lines();
+        let scale = height > lines;
+        // the width that keeps the shape at that many lines (even) - the GPU scalers want plain numbers
+        let wide = ((width as f64 * lines as f64 / height as f64 / 2.0).round() as u32 * 2).max(2);
+        let cpu_scale = format!("scale=-2:{lines}:flags=bicubic");
+        let (max_rate, buf) = if height.min(lines) > 1080 { (MAX_RATE_1440, BUF_1440) } else { (MAX_RATE, BUF) };
         let tmp = dir.join(format!("{name}.tmp"));
         let t0 = Instant::now();
         let dur = self.thumb(path).map(|t| t.duration).unwrap_or(0.0).max(1.0);
         stage("smaller", 0.0);
         let how = std::cell::RefCell::new(String::new());
-        // `hw` = decode (and scale) on the GPU too: the input options and the GPU scaler for clips over 1080p.
-        // None = decode on the CPU (as before), then the encoder.
-        let run = |venc: &[&str], vaapi: bool, hw: Option<(&[&str], String)>| -> bool {
+        let upping = std::cell::RefCell::new(live);
+        // `hw` = decode (and scale) on the GPU too: the input options and the GPU scaler for clips over that.
+        // None = decode on the CPU (as before), then the encoder. `parts` = send it while it's made.
+        let try_one = |venc: &[&str], vaapi: bool, hw: &Option<(&[&str], String)>, parts: bool, got: &std::cell::Cell<f64>| -> bool {
             if skip_enc(venc) || cancel() { return false; }
+            let plan = plan.as_ref().filter(|_| parts);
             let mut c = ffmpeg();
             c.args(["-hide_banner", "-loglevel", "error", "-progress", "pipe:1", "-nostats", "-y"]);
             if vaapi {
                 let Some(d) = vaapi_device() else { return false };
                 c.args(["-vaapi_device", &d]);
             }
-            if let Some((pre, _)) = &hw { c.args(*pre); }
+            if let Some((pre, _)) = hw { c.args(*pre); }
             // the mix track only (what players hear; the share page plays it too), copied as it is
             // passthrough: every frame keeps its own time (the recorder's clips have uneven frame times; the default
             // made them even by doubling / dropping frames)
             c.arg("-i").arg(&src).args(["-map", "0:v:0", "-map", "0:a:0?", "-c:a", "copy", "-sn", "-dn", "-fps_mode", "passthrough"]);
             let mut vf: Vec<&str> = Vec::new();
-            match &hw {
+            match hw {
                 Some((_, gpu_scale)) => if scale { vf.push(gpu_scale.as_str()); },
-                None => if scale { vf.push("scale=-2:1080:flags=bicubic"); },
+                None => if scale { vf.push(cpu_scale.as_str()); },
             }
             if vaapi { vf.push("format=nv12,hwupload"); }
             if !vf.is_empty() { c.args(["-vf", &vf.join(",")]); }
-            c.args(venc).args(["-movflags", "+faststart", "-f", "mp4"]).arg(&tmp).stderr(Stdio::null());
+            let room = plan.map(|p| p.room.to_string());
+            match &room {
+                Some(r) => c.args(venc).args(["-moov_size", r]),
+                None => c.args(venc).args(["-movflags", "+faststart"]),
+            };
+            c.args(["-f", "mp4"]).arg(&tmp).stderr(Stdio::null());
+            // the parts start with ffmpeg's first bytes (an older copy must be gone before that)
+            let _ = fs::remove_file(&tmp);
+            let up: std::cell::RefCell<Option<super::partup::PartUp>> = Default::default();
             // "Cancel" in the upload box stops the conversion too; its progress shows in the box
-            let ok = ffmpeg_watch(&mut c, dur, &|f| stage("smaller", f), cancel) && fs::metadata(&tmp).map_or(false, |m| m.len() > 0)
+            let ok = ffmpeg_watch(&mut c, dur, &|f| {
+                stage("smaller", f);
+                got.set(f);
+                if let Some(p) = plan {
+                    let mut u = up.borrow_mut();
+                    if u.is_none() && tmp.exists() { *u = super::partup::PartUp::start(p.clone(), &tmp, || UP_CANCEL.load(Ordering::Relaxed)); }
+                    if let Some(u) = u.as_ref() { u.made(f); }
+                }
+            }, cancel) && fs::metadata(&tmp).map_or(false, |m| m.len() > 0)
                 // a GPU decoder that gave up part way must not cut the clip short
                 && (hw.is_none() || video_secs(&tmp) >= video_secs(&src) * 0.97);
+            // a try that failed takes its upload with it
+            if ok { **upping.borrow_mut() = up.into_inner(); }
             if ok { *how.borrow_mut() = format!("{}, {} decode", venc.get(1).unwrap_or(&""), if hw.is_some() { "GPU" } else { "CPU" }); }
             ok
+        };
+        let run = |venc: &[&str], vaapi: bool, hw: Option<(&[&str], String)>| -> bool {
+            let got = std::cell::Cell::new(0.0);
+            if try_one(venc, vaapi, &hw, true, &got) { return true; }
+            // it broke off at the very end: the index didn't fit into its room. The encoder is fine, so the same again
+            plan.is_some() && got.get() > 0.9 && !cancel() && try_one(venc, vaapi, &hw, false, &got)
         };
         // GPU decoding (faster-share-links, 11 Nov 2026, measured on an RX 9070 XT): only for AV1 clips. This ffmpeg
         // decodes AV1 on the CPU with libaom (slow): the GPU halved those encodes. H.264 clips were FASTER with the
@@ -182,18 +237,18 @@ impl Recorder {
         let gpu_dec = is_av1(path);
         // AMF: vpp_amf scales on the GPU - bicubic: its default (bilinear) lost 5 VMAF points on a 1440p clip
         // (d3d11va + scale_d3d11 couldn't be used here: "Could not create the texture")
-        let amf_hw: (&[&str], String) = (&AMF_DEC, format!("vpp_amf=w={w1080}:h=1080:scale_type=bicubic"));
+        let amf_hw: (&[&str], String) = (&AMF_DEC, format!("vpp_amf=w={wide}:h={lines}:scale_type=bicubic"));
         // ⚠ NVENC / QSV GPU decoding: not tried on a real NVIDIA / Intel PC (this PC is AMD only)
-        let nv_hw: (&[&str], String) = (&["-hwaccel", "cuda", "-hwaccel_output_format", "cuda", "-extra_hw_frames", "24"], format!("scale_cuda={w1080}:1080:interp_algo=bicubic"));
-        let qsv_hw: (&[&str], String) = (&["-hwaccel", "qsv", "-hwaccel_output_format", "qsv", "-extra_hw_frames", "24"], format!("scale_qsv=w={w1080}:h=1080:mode=hq"));
+        let nv_hw: (&[&str], String) = (&["-hwaccel", "cuda", "-hwaccel_output_format", "cuda", "-extra_hw_frames", "24"], format!("scale_cuda={wide}:{lines}:interp_algo=bicubic"));
+        let qsv_hw: (&[&str], String) = (&["-hwaccel", "qsv", "-hwaccel_output_format", "qsv", "-extra_hw_frames", "24"], format!("scale_qsv=w={wide}:h={lines}:mode=hq"));
         let dark = clip_is_dark(&ffmpeg, &src);
         if dark { log_line(&format!("echo cloud: {rel} is mostly dark - its smaller copy keeps more detail")); }
         let (qa, qn, qq, qv, qx) = if dark { (QP_AMF_DARK, Q_NVENC_DARK, Q_QSV_DARK, Q_VAAPI_DARK, Q_X264_DARK) } else { (QP_AMF, Q_NVENC, Q_QSV, Q_VAAPI, Q_X264) };
         let amf = ["-c:v", "h264_amf", "-quality", "speed", "-rc", "cqp", "-qp_i", qa[0], "-qp_p", qa[1], "-qp_b", qa[2]];
         // ⚠ p4 (was p5): a bit faster, about the same size at the same -cq - not measured (no NVIDIA here)
-        let nv = ["-c:v", "h264_nvenc", "-preset", "p4", "-rc", "vbr", "-cq", qn, "-b:v", "0", "-maxrate", MAX_RATE, "-bufsize", BUF];
+        let nv = ["-c:v", "h264_nvenc", "-preset", "p4", "-rc", "vbr", "-cq", qn, "-b:v", "0", "-maxrate", max_rate, "-bufsize", buf];
         let nv_cpu = [&nv[..], &["-pix_fmt", "yuv420p"]].concat();
-        let qsv = ["-c:v", "h264_qsv", "-global_quality", qq, "-maxrate", MAX_RATE, "-bufsize", BUF];
+        let qsv = ["-c:v", "h264_qsv", "-global_quality", qq, "-maxrate", max_rate, "-bufsize", buf];
         // each GPU path falls back to its CPU-decoding one (old drivers, odd formats, a GPU that can't decode it);
         // the recorder may be using the GPU encoder at the same moment: AMF then sometimes fails at once - so AMF
         // gets two more tries
@@ -201,8 +256,10 @@ impl Recorder {
             || (gpu_dec && run(&nv, false, Some(nv_hw))) || run(&nv_cpu, false, None)
             || (gpu_dec && run(&qsv, false, Some(qsv_hw))) || run(&qsv, false, None)
             || (cfg!(target_os = "linux") && run(&["-c:v", "h264_vaapi", "-rc_mode", "CQP", "-qp", qv], true, None))
-            || run(&["-c:v", "libx264", "-preset", "veryfast", "-crf", qx, "-maxrate", MAX_RATE, "-bufsize", BUF, "-pix_fmt", "yuv420p"], false, None);
+            || run(&["-c:v", "libx264", "-preset", "veryfast", "-crf", qx, "-maxrate", max_rate, "-bufsize", buf, "-pix_fmt", "yuv420p"], false, None);
+        let live = upping.into_inner();
         if cancel() {
+            *live = None;
             let _ = fs::remove_file(&tmp);
             return Err("Upload cancelled".into());
         }
@@ -214,8 +271,9 @@ impl Recorder {
         let small = fs::metadata(&tmp).map(|m| m.len()).unwrap_or(0);
         // compared with what would go up otherwise: the clip itself, an AV1 clip as its H.264 copy (about twice the
         // size - shareable() gives H.264 twice AV1's bitrate; not made here just to compare)
-        let base = if is_av1(path) { sm.len() * 2 } else { sm.len() };
-        if small as f64 > base as f64 * (1.0 - MIN_SAVING) {
+        let base = copy_base(path, sm.len());
+        if small > copy_limit(path, sm.len()) {
+            *live = None;
             let _ = fs::remove_file(&tmp);
             let _ = fs::write(&no_gain, &sig);
             log_line(&format!("echo cloud: smaller copy of {rel} would save only {:.0} % - uploading the clip itself",
@@ -223,12 +281,17 @@ impl Recorder {
             return Ok(None);
         }
         let _ = fs::remove_file(&out);
-        fs::rename(&tmp, &out).map_err(err)?;
+        if let Err(e) = fs::rename(&tmp, &out) {
+            *live = None;
+            return Err(err(e));
+        }
+        if let Some(u) = live.as_ref() { u.complete(small); }
         let _ = fs::write(&copy_sig, &sig);
         self.note_speed(None, Some((dur, t0.elapsed().as_secs_f64())));
         log_line(&format!("echo cloud: copy of {rel} for Echo Cloud: {:.1} MB -> {:.1} MB ({:.0} % smaller{}) in {:.0} s ({})",
             base as f64 / 1e6, small as f64 / 1e6, 100.0 - small as f64 * 100.0 / base.max(1) as f64,
-            if scale { ", 1080p" } else { "" }, t0.elapsed().as_secs_f32(), how.borrow()));
+            if scale { format!(", {lines}p") } else { String::new() }, t0.elapsed().as_secs_f32(), how.borrow()));
+        if let Some(u) = live.as_ref().filter(|u| u.sent() > 0) { log_line(&format!("echo cloud: {:.1} MB of it are up already", u.sent() as f64 / 1e6)); }
         Ok(Some(out))
     }
 
@@ -270,6 +333,7 @@ impl Recorder {
         let j = ec_call(&ec_api(cfg), "POST", "/upload/check", &cfg.ec_token, Some(serde_json::json!({ "path": ec_key, "hash": hash }))).ok()?;
         // faster-share-links: the server knows "share first, shrink after" (an older one doesn't say so)
         SHARE_FIRST_OK.store(j["share_first"].as_bool().unwrap_or(false), Ordering::Relaxed);
+        super::partup::PARTS_OK.store(j["parts"].as_bool().unwrap_or(false), Ordering::Relaxed);
         let dup = j["dup"].as_str().filter(|d| *d != ec_key)?.to_string();
         let other_cp = dup.strip_prefix("Echo/")?.to_string();
         let other_rel = strip_date(&other_cp);
@@ -770,7 +834,9 @@ impl Recorder {
         let sp = self.speeds();
         if sp.up > 0.0 {
             let first = sm.len() as f64 / sp.up;
-            let old = dur * if sp.enc > 0.0 { sp.enc } else { 0.15 } + sm.len() as f64 * 0.35 / sp.up;
+            let (make, send) = (dur * if sp.enc > 0.0 { sp.enc } else { 0.15 }, sm.len() as f64 * 0.35 / sp.up);
+            // a server that takes parts gets the copy while it's made: the longer of the two counts
+            let old = if super::partup::PARTS_OK.load(Ordering::Relaxed) { make.max(send) } else { make + send };
             if first > old {
                 log_line(&format!("echo cloud: {rel}: smaller copy first - quicker here ({:.1} MB/s upload: {first:.0} s for the clip vs about {old:.0} s)", sp.up / 1e6));
                 return None;
@@ -903,7 +969,7 @@ impl Recorder {
             Err(e) => return Err(e),                               // offline...: again later
         }
         let same = fs::metadata(&job.path).ok().map(|m| format!("{}:{}", m.len(), mtime_secs(Path::new(&job.path)))) == Some(job.sig.clone());
-        let small = if same { self.small_copy(&job.path, &job.rel, &|_, _| {}, &|| false)? } else { None };
+        let small = if same { self.small_copy(&job.path, &job.rel, &|_, _| {}, &|| false, None, &mut None)? } else { None };
         let Some(small) = small else {
             // keep = on purpose (no gain / tiny); else the original stays for now and the daily sweep tries again
             let keep = same && self.orig_fmt(&job.path, &job.rel) == "keep";
@@ -1009,7 +1075,7 @@ impl Recorder {
             let hash = self.clip_hash(p, rel);
             // the cloud knows this clip's fingerprint: it must be this very clip
             if let Some(h) = i["hash"].as_str() { if hash.as_deref() != Some(h) { skipped += 1; continue; } }
-            let small = match self.small_copy(&path, rel, &|_, _| {}, &|| !calm()) {
+            let small = match self.small_copy(&path, rel, &|_, _| {}, &|| !calm(), None, &mut None) {
                 Ok(s) => s,
                 Err(_) => break,   // the PC got busy: next time
             };
@@ -1082,7 +1148,7 @@ mod cloud_copy_tests {
         for src in &clips {
             let rel = src.file_name().unwrap().to_string_lossy().to_string();
             let t = Instant::now();
-            let r = rec.cloud_copy(&src.to_string_lossy(), &rel, &|_, _| {});
+            let r = rec.cloud_copy(&src.to_string_lossy(), &rel, &|_, _| {}, None, &mut None);
             let secs = t.elapsed().as_secs_f32();
             let last = fs::read_to_string(log_path()).unwrap_or_default().lines().rev().find(|l| l.contains(&rel)).unwrap_or("").to_string();
             match r {
@@ -1191,6 +1257,94 @@ mod cloud_copy_tests {
         assert_eq!(n, 0, "short clip: no swap");
         assert!(served(&url) < fs::metadata(&short).unwrap().len(), "short clip: smaller copy");
         println!("PASS short clip: old way, link in {:.1} s", t.elapsed().as_secs_f32());
+    }
+
+    /// Uploads in parts end to end against the local test server (harness.mjs). Needs ECHO_CLOUD_API, ECHO_SF_DIR (big.mp4 =
+    /// an H.264 clip under 2 min whose copy is over 30 MB, flat.mp4 = one whose copy saves nothing), APPDATA + TEMP in scratch.
+    /// cargo test -p echo-core --release --lib parts_end_to_end -- --ignored --nocapture
+    #[test]
+    #[ignore]
+    fn parts_end_to_end() {
+        let (Ok(dir), Ok(api)) = (std::env::var("ECHO_SF_DIR"), std::env::var("ECHO_CLOUD_API")) else { return };
+        let mut cfg = crate::settings::Settings::default();
+        cfg.clips_dir = dir.clone();
+        cfg.cloud = "echocloud".into();
+        cfg.cloud_accounts = vec![crate::settings::CloudAccount { id: 1, provider: "echocloud".into(), label: "Echo Cloud".into(), root: String::new() }];
+        cfg.ec_token = "tok_harness_test".into();
+        cfg.ec_api = api.clone();
+        let rec = Recorder::new(cfg.clone());
+        let get = |p: &str| crate::net::get_json(&format!("{api}{p}")).unwrap();
+        let call = |p: &str| { crate::net::request("GET", &format!("{api}{p}"), vec![], None, 10).unwrap(); };
+        let log = || fs::read_to_string(log_path()).unwrap_or_default();
+        let stored = |end: &str| get("/__state")["r2"].as_array().unwrap().iter().find(|o| o["key"].as_str().unwrap().ends_with(end)).map(|o| (o["key"].as_str().unwrap().to_string(), o["size"].as_u64().unwrap()));
+        let fetch = |key: &str, to: &Path| crate::net::download(&format!("{api}/__r2get/{}", key.replace('/', "%2F")), to).unwrap();
+        let whole = |p: &Path| hidden("ffmpeg").args(["-v", "error", "-xerror", "-i"]).arg(p).args(["-f", "null", "-"]).status().unwrap().success();
+        let src = Path::new(&dir).join("big.mp4");
+
+        // 1. the normal case, with two parts refused once
+        call("/__failparts?n=2");
+        let t = Instant::now();
+        rec.upload_and_link(&src.to_string_lossy(), Some(7), &|_| {}).expect("link");
+        let secs = t.elapsed().as_secs_f32();
+        let s = get("/__state");
+        let parts = s["partLog"].as_array().unwrap().clone();
+        let (key, size) = stored("big.mp4").expect("stored");
+        println!("link in {secs:.1} s, {:.1} MB in {} parts: {:?}", size as f64 / 1e6, parts.len(), parts.iter().map(|p| p["n"].as_u64().unwrap()).collect::<Vec<_>>());
+        println!("{}", log().lines().filter(|l| l.contains("big.mp4") || l.contains("up already")).collect::<Vec<_>>().join("\n"));
+        assert!(parts.len() >= 3, "it went up in parts");
+        assert_eq!(parts.last().unwrap()["n"], 1, "the first part last");
+        assert!(log().contains("up already"), "some of it while it was made");
+        let back = Path::new(&dir).join("back.tmp.mp4");
+        fetch(&key, &back);
+        assert!(whole(&back), "the uploaded file plays to the end");
+        let head = fs::read(&back).unwrap();
+        assert_eq!(&head[36..40], b"moov", "the index is at the front");
+        assert!((video_secs(&back) - video_secs(&src)).abs() < 0.2);
+        assert!(s["multi"].as_array().unwrap().is_empty() && s["uploads"].as_array().unwrap().is_empty() && s["multis"] == 0, "nothing open: {s}");
+        let left: Vec<_> = fs::read_dir(rec.thumbs_dir().join("cloudup")).unwrap().flatten().map(|e| e.file_name()).filter(|n| n.to_string_lossy().contains("big")).collect();
+        assert!(left.is_empty(), "the copy is gone from the PC: {left:?}");
+        println!("PASS parts while it's made, retries, plays, cleaned up");
+
+        // 2. the index doesn't fit into its room: made once more the plain way
+        let req = serde_json::json!({ "path": "Echo/2026/12/01/room.mp4", "allow_dup": true, "fmt": "small" });
+        let mut plan = rec.part_plan(&cfg, &src.to_string_lossy(), req.clone()).expect("plan");
+        let real = plan.room;
+        plan.room = 2000;
+        let mut live = None;
+        let (p, temp) = rec.cloud_copy(&src.to_string_lossy(), "room.mp4", &|_, _| {}, Some(plan), &mut live).unwrap();
+        assert!(temp && live.is_none() && whole(Path::new(&p)), "a plain copy instead");
+        assert_eq!(get("/__state")["multis"], 0, "the broken one was thrown away");
+        println!("PASS too little room for the index (normally {real} bytes)");
+
+        // 3. the parts keep failing: the finished copy goes up as one file
+        call("/__r2del?prefix=big");
+        call("/__failparts?n=1000");
+        rec.save_cloud_state(&Default::default());
+        rec.upload_inner(&src.to_string_lossy(), true, false).expect("as one file");
+        call("/__failparts?n=0");
+        assert!(stored("big.mp4").is_some() && log().contains("couldn't go up in parts"), "old way");
+        assert_eq!(get("/__state")["multis"], 0);
+        println!("PASS parts refused: one file");
+
+        // 4. cancelled in the middle
+        call("/__r2del?prefix=big");
+        rec.save_cloud_state(&Default::default());
+        let stop = std::thread::spawn(|| { std::thread::sleep(Duration::from_secs(4)); UP_CANCEL.store(true, Ordering::Relaxed); });
+        let r = rec.upload_inner(&src.to_string_lossy(), true, false);
+        stop.join().unwrap();
+        println!("cancelled: {r:?}");
+        assert!(r.is_err() && stored("big.mp4").is_none());
+        let s = get("/__state");
+        assert!(s["multis"] == 0 && s["multi"].as_array().unwrap().is_empty() && s["uploads"].as_array().unwrap().is_empty(), "{s}");
+        println!("PASS cancel leaves nothing");
+
+        // 5. a copy that saves too little: the clip itself, nothing half-sent
+        let flat = Path::new(&dir).join("flat.mp4");
+        rec.upload_inner(&flat.to_string_lossy(), true, false).expect("flat");
+        assert_eq!(stored("flat.mp4").map(|s| s.1), Some(fs::metadata(&flat).unwrap().len()), "the clip itself");
+        assert_eq!(get("/__state")["multis"], 0);
+        println!("PASS no gain: the clip itself");
+        let _ = fs::remove_file(&back);
     }
 
     /// faster-share-links: resume after Echo was closed / offline, and the daily sweep - end to end against the local

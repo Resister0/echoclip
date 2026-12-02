@@ -24,7 +24,7 @@
 <link href="/favicon.svg?v=2" rel="icon" type="image/svg+xml"/>
 <link href="/apple-touch-icon.png?v=2" rel="apple-touch-icon"/>
 <link href="/site.webmanifest" rel="manifest"/>
-<script type="application/ld+json">{"@context": "https://schema.org", "@graph": [{"@type": "WebSite", "@id": "https://echoclip.link/#site", "name": "EchoClip", "alternateName": "Echo", "url": "https://echoclip.link/", "publisher": {"@id": "https://echoclip.link/#org"}}, {"@type": "Organization", "@id": "https://echoclip.link/#org", "name": "EchoClip", "url": "https://echoclip.link/", "logo": "https://echoclip.link/icon-512.png", "email": "support@echoclip.link", "sameAs": ["https://github.com/Resister0/echoclip", "https://sourceforge.net/projects/echoclip/", "https://discord.gg/JPVewEfUQs"]}, {"@type": "SoftwareApplication", "@id": "https://echoclip.link/#app", "name": "EchoClip", "alternateName": "Echo", "applicationCategory": "MultimediaApplication", "applicationSubCategory": "Game clip recorder", "operatingSystem": "Windows 10, Windows 11, Linux", "description": "Kostenlose Open-Source-Software zum Clippen von Spielen, die deine Games nicht ausbremst. Eine Taste speichert die letzten Momente. Leichter als Medal, keine Werbung, kein Konto. Windows & Linux.", "url": "https://echoclip.link/", "downloadUrl": "https://echoclip.link/download", "image": "https://echoclip.link/og.png?v=6", "screenshot": "https://echoclip.link/screenshots/library.png", "license": "https://www.gnu.org/licenses/gpl-3.0.html", "isAccessibleForFree": true, "offers": {"@type": "Offer", "price": "0", "priceCurrency": "EUR"}, "publisher": {"@id": "https://echoclip.link/#org"}}, {"@type": "FAQPage", "@id": "https://echoclip.link/#faq", "mainEntity": [{"@type": "Question", "name": "Ist Echo kostenlos?", "acceptedAnswer": {"@type": "Answer", "text": "Ja. Die App ist kostenlos, ein Echo Cloud-Konto mit 10 GB auch. Du zahlst nur, wenn du mehr Cloud-Speicher willst."}}, {"@type": "Question", "name": "Bremst es meine Spiele aus?", "acceptedAnswer": {"@type": "Answer", "text": "Echo nimmt mit dem Video-Encoder deiner Grafikkarte auf (NVIDIA, AMD oder Intel; unter Linux über gpu-screen-recorder), der genau dafür gebaut ist – deshalb merkt deine Framerate kaum etwas davon."}}, {"@type": "Question", "name": "Warum braucht Echo auf meinem Laptop mehr CPU?", "acceptedAnswer": {"@type": "Answer", "text": "Auf Laptops und PCs ohne eigene Grafikkarte teilen sich Bildschirmaufnahme und Video-Encoder die integrierte Grafik des Prozessors, deshalb braucht Echo dort etwas mehr: etwa 3-4 % der CPU beim Aufnehmen, gegenüber etwa 1 % auf Gaming-PCs mit eigener Grafikkarte. Dein Spiel behält so oder so seine Frames, und wir arbeiten daran, Echo auf integrierter Grafik leichter zu machen."}}, {"@type": "Question", "name": "Kann ich meine Clips aus Medal oder einer anderen App mitnehmen?", "acceptedAnswer": {"@type": "Answer", "text": "Ja. Öffne in Echo Einstellungen → Clips & Speicher → Clips aus anderen Apps holen. Echo findet Medal-, SteelSeries Moments- und Outplayed-Ordner von selbst; für alles andere, etwa NVIDIA- oder OBS-Aufnahmen, wählst du den Ordner aus. Es kopiert die Clips mit ihrem ursprünglichen Datum und ihren Spielordnern rüber. Die Dateien deiner alten App bleiben, wo sie sind."}}, {"@type": "Question", "name": "Brauche ich Echo Cloud?", "acceptedAnswer": {"@type": "Answer", "text": "Nein. Clips werden immer auf deinem PC gespeichert. Für Backups kannst du stattdessen Google Drive, MEGA, pCloud, Filen, deinen eigenen WebDAV/SFTP/S3-Server oder ein NAS verbinden, alle mit kostenlosen Optionen. Wenn du deine eigene Cloud verbunden hast, gehen die Backups dorthin – Echo Cloud wird dann nur für die Share-Links genutzt, die in Discord laufen."}}, {"@type": "Question", "name": "Warum warnt Windows vor Echo?", "acceptedAnswer": {"@type": "Answer", "text": "Meistens nicht mehr: Seit Echo 2.0 sind der Installer und EchoClip.exe mit einem Certum-Open-Source-Code-Signing-Zertifikat signiert. Das Zertifikat ist neu, deshalb kann Windows SmartScreen auf manchen PCs noch melden, dass es deinen PC geschützt hat – so lange, bis das Zertifikat genug Vertrauen aufgebaut hat – klick auf „Weitere Informationen“ und dann auf „Trotzdem ausführen“. Echo ist Open Source, jeder kann also nachprüfen, was es tut – falls dein Virenscanner es mal meldet, ist das ein Fehlalarm; sag uns im Discord Bescheid."}}, {"@type": "Question", "name": "Was brauche ich für Echo?", "acceptedAnswer": {"@type": "Answer", "text": "Windows: Windows 10 (Version 1903 oder neuer) oder Windows 11, 64-Bit, und eine Grafikkarte mit Video-Encoder – praktisch jede NVIDIA-, AMD- oder Intel-GPU der letzten acht Jahre. Linux: eine aktuelle 64-Bit-Distribution; für volle Kompatibilität eine neuere als Ubuntu 22.04. Das Flatpak bringt alles mit, was es braucht; das AppImage nutzt gpu-screen-recorder und ffmpeg von deinem System. Der Replay-Buffer braucht etwas Speicherplatz: etwa 1.5 GB für 10 Minuten in Standardqualität."}}, {"@type": "Question", "name": "Wo bekomme ich Hilfe oder kann etwas vorschlagen?", "acceptedAnswer": {"@type": "Answer", "text": "Im Echo Discord gibt es ein Hilfe-Forum, einen Platz für Ideen und einen Kanal für neue Versionen. In Echo gibt dir Einstellungen → App → Log senden einen Link, den du dort einfügst, damit Probleme schnell gefunden werden."}}, {"@type": "Question", "name": "Ist Echo Open Source?", "acceptedAnswer": {"@type": "Answer", "text": "Ja. Echo ist freie Software unter der GPL-3.0-Lizenz. Die App, der Echo Cloud-Server und diese Website liegen alle auf GitHub, du kannst also nachsehen, was es tut, es selbst bauen oder Änderungen vorschlagen."}}, {"@type": "Question", "name": "Warum ist Echo so klein?", "acceptedAnswer": {"@type": "Answer", "text": "Die meisten Clipping-Apps sind mit Electron gebaut, das einen ganzen Chromium-Browser mitbringt. Echo 2.0 ist eine native Rust-App: Unter Windows zeichnet es seine Oberfläche selbst und spielt Clips mit mpv ab, ganz ohne Browser-Engine. (Unter Linux leiht es sich vorerst noch den Web-View, den dein System schon hat.)"}}, {"@type": "Question", "name": "Welche Linux-Distributionen funktionieren?", "acceptedAnswer": {"@type": "Answer", "text": "Die meisten aktuellen 64-Bit-Distributionen; am meisten getestet ist Echo auf Fedora / Nobara mit KDE Plasma. Es gibt zwei Wege: Das Flatpak bringt gpu-screen-recorder und ffmpeg mit und ist deshalb das Richtige für Steam Deck, Bazzite und andere Systeme, auf denen du nicht einfach zusätzliche Programme installieren kannst – es wird über Discover, GNOME Software oder Bazaar aktualisiert. Das AppImage ist eine einzelne Datei, die fast überall läuft und sich selbst aktualisiert, braucht aber gpu-screen-recorder und ffmpeg aus deiner Distribution. Beides gibt's auf der Download-Seite."}}]}]}</script>
+<script type="application/ld+json">{"@context": "https://schema.org", "@graph": [{"@type": "WebSite", "@id": "https://echoclip.link/#site", "name": "EchoClip", "alternateName": "Echo", "url": "https://echoclip.link/", "publisher": {"@id": "https://echoclip.link/#org"}}, {"@type": "Organization", "@id": "https://echoclip.link/#org", "name": "EchoClip", "url": "https://echoclip.link/", "logo": "https://echoclip.link/icon-512.png", "email": "support@echoclip.link", "sameAs": ["https://github.com/Resister0/echoclip", "https://sourceforge.net/projects/echoclip/", "https://discord.gg/JPVewEfUQs"]}, {"@type": "SoftwareApplication", "@id": "https://echoclip.link/#app", "name": "EchoClip", "alternateName": "Echo", "applicationCategory": "MultimediaApplication", "applicationSubCategory": "Game clip recorder", "operatingSystem": "Windows 10, Windows 11, Linux", "description": "Kostenlose Open-Source-Software zum Clippen von Spielen, die deine Games nicht ausbremst. Eine Taste speichert die letzten Momente. Leichter als Medal, keine Werbung, kein Konto. Windows & Linux.", "url": "https://echoclip.link/", "downloadUrl": "https://echoclip.link/download", "image": "https://echoclip.link/og.png?v=6", "screenshot": "https://echoclip.link/screenshots/library.png", "license": "https://www.gnu.org/licenses/gpl-3.0.html", "isAccessibleForFree": true, "offers": {"@type": "Offer", "price": "0", "priceCurrency": "EUR"}, "publisher": {"@id": "https://echoclip.link/#org"}}, {"@type": "FAQPage", "@id": "https://echoclip.link/#faq", "mainEntity": [{"@type": "Question", "name": "Ist Echo kostenlos?", "acceptedAnswer": {"@type": "Answer", "text": "Ja. Die App ist kostenlos, ein Echo Cloud-Konto mit 5 GB auch. Du zahlst nur, wenn du mehr Cloud-Speicher willst."}}, {"@type": "Question", "name": "Bremst es meine Spiele aus?", "acceptedAnswer": {"@type": "Answer", "text": "Echo nimmt mit dem Video-Encoder deiner Grafikkarte auf (NVIDIA, AMD oder Intel; unter Linux über gpu-screen-recorder), der genau dafür gebaut ist – deshalb merkt deine Framerate kaum etwas davon."}}, {"@type": "Question", "name": "Warum braucht Echo auf meinem Laptop mehr CPU?", "acceptedAnswer": {"@type": "Answer", "text": "Auf Laptops und PCs ohne eigene Grafikkarte teilen sich Bildschirmaufnahme und Video-Encoder die integrierte Grafik des Prozessors, deshalb braucht Echo dort etwas mehr: etwa 3-4 % der CPU beim Aufnehmen, gegenüber etwa 1 % auf Gaming-PCs mit eigener Grafikkarte. Dein Spiel behält so oder so seine Frames, und wir arbeiten daran, Echo auf integrierter Grafik leichter zu machen."}}, {"@type": "Question", "name": "Kann ich meine Clips aus Medal oder einer anderen App mitnehmen?", "acceptedAnswer": {"@type": "Answer", "text": "Ja. Öffne in Echo Einstellungen → Clips & Speicher → Clips aus anderen Apps holen. Echo findet Medal-, SteelSeries Moments- und Outplayed-Ordner von selbst; für alles andere, etwa NVIDIA- oder OBS-Aufnahmen, wählst du den Ordner aus. Es kopiert die Clips mit ihrem ursprünglichen Datum und ihren Spielordnern rüber. Die Dateien deiner alten App bleiben, wo sie sind."}}, {"@type": "Question", "name": "Brauche ich Echo Cloud?", "acceptedAnswer": {"@type": "Answer", "text": "Nein. Clips werden immer auf deinem PC gespeichert. Für Backups kannst du stattdessen Google Drive, MEGA, pCloud, Filen, deinen eigenen WebDAV/SFTP/S3-Server oder ein NAS verbinden, alle mit kostenlosen Optionen. Wenn du deine eigene Cloud verbunden hast, gehen die Backups dorthin – Echo Cloud wird dann nur für die Share-Links genutzt, die in Discord laufen."}}, {"@type": "Question", "name": "Warum warnt Windows vor Echo?", "acceptedAnswer": {"@type": "Answer", "text": "Meistens nicht mehr: Seit Echo 2.0 sind der Installer und EchoClip.exe mit einem Certum-Open-Source-Code-Signing-Zertifikat signiert. Das Zertifikat ist neu, deshalb kann Windows SmartScreen auf manchen PCs noch melden, dass es deinen PC geschützt hat – so lange, bis das Zertifikat genug Vertrauen aufgebaut hat – klick auf „Weitere Informationen“ und dann auf „Trotzdem ausführen“. Echo ist Open Source, jeder kann also nachprüfen, was es tut – falls dein Virenscanner es mal meldet, ist das ein Fehlalarm; sag uns im Discord Bescheid."}}, {"@type": "Question", "name": "Was brauche ich für Echo?", "acceptedAnswer": {"@type": "Answer", "text": "Windows: Windows 10 (Version 1903 oder neuer) oder Windows 11, 64-Bit, und eine Grafikkarte mit Video-Encoder – praktisch jede NVIDIA-, AMD- oder Intel-GPU der letzten acht Jahre. Linux: eine aktuelle 64-Bit-Distribution; für volle Kompatibilität eine neuere als Ubuntu 22.04. Das Flatpak bringt alles mit, was es braucht; das AppImage nutzt gpu-screen-recorder und ffmpeg von deinem System. Der Replay-Buffer braucht etwas Speicherplatz: etwa 1.5 GB für 10 Minuten in Standardqualität."}}, {"@type": "Question", "name": "Wo bekomme ich Hilfe oder kann etwas vorschlagen?", "acceptedAnswer": {"@type": "Answer", "text": "Im Echo Discord gibt es ein Hilfe-Forum, einen Platz für Ideen und einen Kanal für neue Versionen. In Echo gibt dir Einstellungen → App → Log senden einen Link, den du dort einfügst, damit Probleme schnell gefunden werden."}}, {"@type": "Question", "name": "Ist Echo Open Source?", "acceptedAnswer": {"@type": "Answer", "text": "Ja. Echo ist freie Software unter der GPL-3.0-Lizenz. Die App, der Echo Cloud-Server und diese Website liegen alle auf GitHub, du kannst also nachsehen, was es tut, es selbst bauen oder Änderungen vorschlagen."}}, {"@type": "Question", "name": "Warum ist Echo so klein?", "acceptedAnswer": {"@type": "Answer", "text": "Die meisten Clipping-Apps sind mit Electron gebaut, das einen ganzen Chromium-Browser mitbringt. Echo 2.0 ist eine native Rust-App: Unter Windows zeichnet es seine Oberfläche selbst und spielt Clips mit mpv ab, ganz ohne Browser-Engine. (Unter Linux leiht es sich vorerst noch den Web-View, den dein System schon hat.)"}}, {"@type": "Question", "name": "Welche Linux-Distributionen funktionieren?", "acceptedAnswer": {"@type": "Answer", "text": "Die meisten aktuellen 64-Bit-Distributionen; am meisten getestet ist Echo auf Fedora / Nobara mit KDE Plasma. Es gibt zwei Wege: Das Flatpak bringt gpu-screen-recorder und ffmpeg mit und ist deshalb das Richtige für Steam Deck, Bazzite und andere Systeme, auf denen du nicht einfach zusätzliche Programme installieren kannst – es wird über Discover, GNOME Software oder Bazaar aktualisiert. Das AppImage ist eine einzelne Datei, die fast überall läuft und sich selbst aktualisiert, braucht aber gpu-screen-recorder und ffmpeg aus deiner Distribution. Beides gibt's auf der Download-Seite."}}]}]}</script>
 <!-- /seo -->
 <!-- i18n:head -->
 <link rel="alternate" hreflang="en" href="https://echoclip.link/">
@@ -82,38 +82,18 @@
 <a class="skip-link" href="#top">Zum Inhalt springen</a>
 <a class="nav__logo" href="/de/"><span class="ec-logo"><svg aria-hidden="true" viewbox="0 0 64 64"><g opacity=".72"><path d="M11.8 40 A21.75 21.75 0 1 1 35.6 53.5 A1.75 1.75 0 0 1 35 50 A18.25 18.25 0 1 0 15 38.7 A1.75 1.75 0 0 1 11.8 40Z" fill="#fff" stroke-width="0"></path><path d="M18 16.7 L9.4 21.2 L17.7 26.4Z" fill="#fff" stroke="#fff" stroke-linejoin="round" stroke-width="2"></path></g><path d="M27.6 21.4 L43.2 31.9 L27.6 42.4Z" fill="#fff" stroke="#fff" stroke-linejoin="round" stroke-width="2"></path></svg></span>Echo</a>
 <nav aria-label="Hauptnavigation" class="nav__links">
-<div class="nav__item">
-<a class="nav__link" href="/de/#features">Funktionen <svg aria-hidden="true" class="chev" viewbox="0 0 12 12"><path d="M3 4.5l3 3 3-3" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5"></path></svg></a>
-<div class="nav__menu">
-<div class="wrap grid">
-<a class="menu-card span-4" href="/de/#library">
-<div class="panel"><img alt="Ein Overwatch 2-Siegesbildschirm, als Clip gespeichert" class="frame__img" height="228" loading="lazy" sizes="(max-width: 1023px) 46vw, 30vw" src="/img/clip-ow1.webp" srcset="/img/clip-ow1-128.webp 128w, /img/clip-ow1-300.webp 300w, /img/clip-ow1.webp 405w, /img/clip-ow1-810.webp 810w, /img/clip-ow1-1216.webp 1216w" width="405"/></div>
-<span class="t-card">Clip-Bibliothek</span>
-<span class="t-small muted">Jeder Clip nach Spiel sortiert, bereit zum Teilen</span>
-</a>
-<a class="menu-card span-4" href="/de/#moments">
-<div class="panel"><img alt="Ein Star Wars Battlefront II-Clip von einer brennenden Wüste" class="frame__img" height="228" loading="lazy" sizes="(max-width: 1023px) 46vw, 30vw" src="/img/clip-sw2.webp" srcset="/img/clip-sw2-128.webp 128w, /img/clip-sw2-300.webp 300w, /img/clip-sw2.webp 405w, /img/clip-sw2-810.webp 810w, /img/clip-sw2-1216.webp 1216w" width="405"/></div>
-<span class="t-card">Verpass keinen Moment</span>
-<span class="t-small muted">Speichern, markieren und jede Spur behalten</span>
-</a>
-<a class="menu-card span-4" href="/de/#switch">
-<div aria-label="Aus Medal geholte Clips landen im März 2025, am Tag ihrer Aufnahme, nicht unter heute" class="panel ec-imp" role="img"><div class="ec-imp__row"><p>Diese Woche</p><img alt="" height="72" loading="lazy" sizes="(max-width: 1023px) 15vw, 10vw" src="/img/clip-mc2-128.webp" srcset="/img/clip-mc2-128.webp 128w, /img/clip-mc2-300.webp 300w, /img/clip-mc2.webp 405w, /img/clip-mc2-810.webp 810w, /img/clip-mc2-1216.webp 1216w" width="128"/><img alt="" height="72" loading="lazy" sizes="(max-width: 1023px) 15vw, 10vw" src="/img/clip-cs1-128.webp" srcset="/img/clip-cs1-128.webp 128w, /img/clip-cs1-300.webp 300w, /img/clip-cs1.webp 405w, /img/clip-cs1-810.webp 810w, /img/clip-cs1-1216.webp 1216w" width="128"/><img alt="" height="72" loading="lazy" sizes="(max-width: 1023px) 15vw, 10vw" src="/img/clip-ow1-128.webp" srcset="/img/clip-ow1-128.webp 128w, /img/clip-ow1-300.webp 300w, /img/clip-ow1.webp 405w, /img/clip-ow1-810.webp 810w, /img/clip-ow1-1216.webp 1216w" width="128"/></div><div class="ec-imp__row ec-imp__in"><p>März 2025</p><img alt="" height="72" loading="lazy" sizes="(max-width: 1023px) 15vw, 10vw" src="/img/clip-gi1-128.webp" srcset="/img/clip-gi1-128.webp 128w, /img/clip-gi1-300.webp 300w, /img/clip-gi1.webp 405w, /img/clip-gi1-810.webp 810w, /img/clip-gi1-1216.webp 1216w" width="128"/><img alt="" height="72" loading="lazy" sizes="(max-width: 1023px) 15vw, 10vw" src="/img/clip-sw1-128.webp" srcset="/img/clip-sw1-128.webp 128w, /img/clip-sw1-300.webp 300w, /img/clip-sw1.webp 405w, /img/clip-sw1-810.webp 810w, /img/clip-sw1-1216.webp 1216w" width="128"/><img alt="" height="72" loading="lazy" sizes="(max-width: 1023px) 15vw, 10vw" src="/img/clip-eve-128.webp" srcset="/img/clip-eve-128.webp 128w, /img/clip-eve-300.webp 300w, /img/clip-eve.webp 405w, /img/clip-eve-810.webp 810w, /img/clip-eve-1216.webp 1216w" width="128"/></div></div>
-<span class="t-card">Bring deine alten Clips mit</span>
-<span class="t-small muted">Sie landen am Tag ihrer Aufnahme</span>
-</a>
-</div>
-</div>
-</div>
-<div class="nav__item"><a class="nav__link" href="/de/#storage">Speicher</a></div>
-<div class="nav__item"><a class="nav__link" href="/de/pricing">Echo Cloud</a></div>
-<div class="nav__item"><a class="nav__link" href="/changelog">Changelog</a></div>
+<div class="nav__item"><a class="nav__link" href="/features">Funktionen <svg aria-hidden="true" class="chev" viewbox="0 0 12 12"><path d="M3 4.5l3 3 3-3" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5"></path></svg></a><div class="nav__menu"><div class="wrap grid"><div class="menu-col span-3"><span class="t-label">Aufnehmen</span><a href="/de/#features">Mit einer Taste speichern</a><a href="/de/#sound">Tonspuren</a><a href="/features#recording">Screenshots und Lesezeichen</a></div><div class="menu-col span-3"><span class="t-label">Schneiden</span><a href="/de/#edit">Schneiden und Untertitel</a><a href="/features#editor">Hochkant-Clips, Montagen, GIFs</a></div><div class="menu-col span-3"><span class="t-label">Teilen</span><a href="/de/#share">Für Discord kopieren</a><a href="/features#sharing">Share-Links</a></div><div class="menu-col span-3"><span class="t-label">Behalten</span><a href="/de/#switch">Alte Clips holen</a><a href="/de/#storage">In deiner eigenen Cloud sichern</a><a href="/features">Alle Funktionen</a></div></div></div></div>
+<div class="nav__item"><a class="nav__link" href="/guides">Anleitungen <svg aria-hidden="true" class="chev" viewbox="0 0 12 12"><path d="M3 4.5l3 3 3-3" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5"></path></svg></a><div class="nav__menu"><div class="wrap grid"><div class="menu-col span-3"><span class="t-label">Spiele</span><a href="/guides/counter-strike-2">Counter-Strike 2</a><a href="/guides/minecraft">Minecraft</a><a href="/guides/fortnite">Fortnite</a><a href="/guides/roblox">Roblox</a><a href="/guides#games">Alle Spiele</a></div><div class="menu-col span-3"><span class="t-label">Hier anfangen</span><a href="/guides/clip-on-pc">So clippst du am PC</a><a href="/de/clip-games-on-linux">Clips unter Linux</a><a href="/low-end-pc">Clippen auf einem schwachen PC</a></div><div class="menu-col span-3"><span class="t-label">Teilen</span><a href="/guides/discord-without-nitro">Clips in Discord ohne Nitro</a><a href="/guides/clips-for-tiktok">Clips für TikTok und Shorts</a></div><div class="menu-col span-3"><span class="t-label">Vergleiche</span><a href="/de/vs-medal">Echo vs Medal</a><a href="/medal-alternative">Alternativen zu Medal</a><a href="/steam-recording">Steam-Aufnahme</a></div></div></div></div>
+<div class="nav__item"><a class="nav__link" href="/clips">Clips</a></div>
+<div class="nav__item"><a class="nav__link" href="/de/pricing">Echo Premium</a></div>
+<div class="nav__item"><a class="nav__link" href="/help">Hilfe</a></div>
 <div class="nav__item"><a class="nav__link" href="https://discord.gg/JPVewEfUQs">Discord</a></div>
 </nav>
 <div class="nav__actions">
 <!-- i18n:pick -->
 <div class="langpick" translate="no"><button class="langbtn" type="button" aria-expanded="false" aria-haspopup="true" aria-label="Language: Deutsch" title="Deutsch"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.5 2.7 3.8 5.7 3.8 9s-1.3 6.3-3.8 9c-2.5-2.7-3.8-5.7-3.8-9S9.5 5.7 12 3z"/></svg><span>DE</span></button><div class="langpop" hidden><a href="/" hreflang="en" lang="en">English</a><a href="/pt/" hreflang="pt" lang="pt">Português (Brasil)</a><a href="/de/" hreflang="de" lang="de" aria-current="true">Deutsch</a><a href="/es/" hreflang="es" lang="es">Español</a><a href="/fr/" hreflang="fr" lang="fr">Français</a><a href="/tr/" hreflang="tr" lang="tr">Türkçe</a><a href="/ja/" hreflang="ja" lang="ja">日本語</a><a href="/da/" hreflang="da" lang="da">Dansk</a><a href="/fo/" hreflang="fo" lang="fo">Føroyskt</a><a href="/pl/" hreflang="pl" lang="pl">Polski</a><a href="/it/" hreflang="it" lang="it">Italiano</a><a href="/nl/" hreflang="nl" lang="nl">Nederlands</a><a href="/sv/" hreflang="sv" lang="sv">Svenska</a><a href="/no/" hreflang="no" lang="no">Norsk</a><a href="/ru/" hreflang="ru" lang="ru">Русский</a><a href="/uk/" hreflang="uk" lang="uk">Українська</a><a href="/lt/" hreflang="lt" lang="lt">Lietuvių</a><a href="/lv/" hreflang="lv" lang="lv">Latviešu</a><a href="/vi/" hreflang="vi" lang="vi">Tiếng Việt</a></div></div>
 <!-- /i18n:pick -->
-<button aria-expanded="false" aria-label="Design" class="themebtn" id="themebtn" title="Design" type="button"><svg viewbox="0 0 24 24"><path d="M12 3a9 9 0 1 0 0 18c1.1 0 1.6-.8 1.6-1.6 0-.5-.2-.8-.4-1.1-.3-.3-.4-.7-.4-1.1 0-.9.7-1.6 1.6-1.6H16a5 5 0 0 0 5-5C21 6.6 17 3 12 3z"></path><circle cx="7.5" cy="11" r="1"></circle><circle cx="10" cy="7" r="1"></circle><circle cx="14.5" cy="7" r="1"></circle><circle cx="17" cy="11" r="1"></circle></svg></button>
+<button aria-expanded="false" aria-label="Design" class="themebtn" id="themebtn" title="Design" type="button"><svg aria-hidden="true" viewbox="0 0 24 24"><path d="M12 3a9 9 0 1 0 0 18c.9 0 1.5-.7 1.5-1.5 0-.4-.2-.8-.4-1.1-.3-.3-.4-.6-.4-1 0-.8.7-1.5 1.5-1.5H16a5 5 0 0 0 5-5c0-4.4-4-7.9-9-7.9z"></path><circle cx="7.6" cy="11.2" fill="#2fa8e0" r="1.7" stroke="none"></circle><circle cx="10.2" cy="7.4" fill="#7c5cff" r="1.7" stroke="none"></circle><circle cx="14.6" cy="7.4" fill="#f07a1a" r="1.7" stroke="none"></circle><circle cx="17.1" cy="11.2" fill="#2fbf86" r="1.7" stroke="none"></circle></svg></button>
 <div class="themes" hidden="" id="themes"><p>Design</p></div>
 <a class="btn btn--primary" href="/de/download">Echo herunterladen</a>
 </div>
@@ -180,7 +160,7 @@
 <span class="aset" data-k="setpage"><span class="ati"><svg viewbox="0 0 24 24"><path class="nf" d="M9 12a2 2 0 1 0 0-4 2 2 0 0 0 0 4z M5.8 16c.6-1.6 1.8-2.3 3.2-2.3s2.6.7 3.2 2.3z"></path><path d="M4 5h16a1.5 1.5 0 0 1 1.5 1.5v11A1.5 1.5 0 0 1 20 19H4a1.5 1.5 0 0 1-1.5-1.5v-11A1.5 1.5 0 0 1 4 5z M9 12a2 2 0 1 0 0-4 2 2 0 0 0 0 4z M5.8 16c.6-1.6 1.8-2.3 3.2-2.3s2.6.7 3.2 2.3 M15 9.5h3.5 M15 13h2.5"></path></svg></span>Echo-Profil</span>
 <span class="aset" data-k="setpage"><span class="ati"><svg viewbox="0 0 24 24"><path class="nf" d="M12 3a9 9 0 0 1 0 18z"></path><path d="M12 3a9 9 0 1 1 0 18 9 9 0 0 1 0-18z M12 3v18"></path></svg></span>Aussehen</span>
 <span class="aset" data-k="setpage"><span class="ati"><svg viewbox="0 0 24 24"><path class="nf" d="M14.5 10.2a2.2 2.2 0 1 0 0-4.4 2.2 2.2 0 0 0 0 4.4z M9.5 18.2a2.2 2.2 0 1 0 0-4.4 2.2 2.2 0 0 0 0 4.4z"></path><path d="M3.5 8h8.5 M17 8h3.5 M3.5 16h3.5 M12 16h8.5 M14.5 10.2a2.2 2.2 0 1 0 0-4.4 2.2 2.2 0 0 0 0 4.4z M9.5 18.2a2.2 2.2 0 1 0 0-4.4 2.2 2.2 0 0 0 0 4.4z"></path></svg></span>App-Einstellungen</span>
-<span class="adisc" data-k="setpage"><svg viewbox="0 0 24 24"><path d="M 20.317 4.3698 a 19.7913 19.7913 0 0 0 -4.8851 -1.5152 .0741 .0741 0 0 0 -.0785 .0371 c -.211 .3753 -.4447 .8648 -.6083 1.2495 -1.8447 -.2762 -3.68 -.2762 -5.4868 0 -.1636 -.3933 -.4058 -.8742 -.6177 -1.2495 a .077 .077 0 0 0 -.0785 -.037 19.7363 19.7363 0 0 0 -4.8852 1.515 .0699 .0699 0 0 0 -.0321 .0277 C .5334 9.0458 -.319 13.5799 .0992 18.0578 a .0824 .0824 0 0 0 .0312 .0561 c 2.0528 1.5076 4.0413 2.4228 5.9929 3.0294 a .0777 .0777 0 0 0 .0842 -.0276 c .4616 -.6304 .8731 -1.2952 1.226 -1.9942 a .076 .076 0 0 0 -.0416 -.1057 c -.6528 -.2476 -1.2743 -.5495 -1.8722 -.8923 a .077 .077 0 0 1 -.0076 -.1277 c .1258 -.0943 .2517 -.1923 .3718 -.2914 a .0743 .0743 0 0 1 .0776 -.0105 c 3.9278 1.7933 8.18 1.7933 12.0614 0 a .0739 .0739 0 0 1 .0785 .0095 c .1202 .099 .246 .1981 .3728 .2924 a .077 .077 0 0 1 -.0066 .1276 12.2986 12.2986 0 0 1 -1.873 .8914 .0766 .0766 0 0 0 -.0407 .1067 c .3604 .698 .7719 1.3628 1.225 1.9932 a .076 .076 0 0 0 .0842 .0286 c 1.961 -.6067 3.9495 -1.5219 6.0023 -3.0294 a .077 .077 0 0 0 .0313 -.0552 c .5004 -5.177 -.8382 -9.6739 -3.5485 -13.6604 a .061 .061 0 0 0 -.0312 -.0286 z M 8.02 15.3312 c -1.1825 0 -2.1569 -1.0857 -2.1569 -2.419 0 -1.3332 .9555 -2.4189 2.157 -2.4189 1.2108 0 2.1757 1.0952 2.1568 2.419 0 1.3332 -.9555 2.4189 -2.1569 2.4189 z m 7.9748 0 c -1.1825 0 -2.1569 -1.0857 -2.1569 -2.419 0 -1.3332 .9554 -2.4189 2.1569 -2.4189 1.2108 0 2.1757 1.0952 2.1568 2.419 0 1.3332 -.946 2.4189 -2.1568 2.4189 Z"></path></svg>Komm auf den Discord<svg viewbox="0 0 24 24"><path d="M7 17L17 7M8 7h9v9"></path></svg></span>
+<a class="adisc" href="https://discord.gg/JPVewEfUQs" rel="noopener" target="_blank"><svg viewbox="0 0 24 24"><path d="M 20.317 4.3698 a 19.7913 19.7913 0 0 0 -4.8851 -1.5152 .0741 .0741 0 0 0 -.0785 .0371 c -.211 .3753 -.4447 .8648 -.6083 1.2495 -1.8447 -.2762 -3.68 -.2762 -5.4868 0 -.1636 -.3933 -.4058 -.8742 -.6177 -1.2495 a .077 .077 0 0 0 -.0785 -.037 19.7363 19.7363 0 0 0 -4.8852 1.515 .0699 .0699 0 0 0 -.0321 .0277 C .5334 9.0458 -.319 13.5799 .0992 18.0578 a .0824 .0824 0 0 0 .0312 .0561 c 2.0528 1.5076 4.0413 2.4228 5.9929 3.0294 a .0777 .0777 0 0 0 .0842 -.0276 c .4616 -.6304 .8731 -1.2952 1.226 -1.9942 a .076 .076 0 0 0 -.0416 -.1057 c -.6528 -.2476 -1.2743 -.5495 -1.8722 -.8923 a .077 .077 0 0 1 -.0076 -.1277 c .1258 -.0943 .2517 -.1923 .3718 -.2914 a .0743 .0743 0 0 1 .0776 -.0105 c 3.9278 1.7933 8.18 1.7933 12.0614 0 a .0739 .0739 0 0 1 .0785 .0095 c .1202 .099 .246 .1981 .3728 .2924 a .077 .077 0 0 1 -.0066 .1276 12.2986 12.2986 0 0 1 -1.873 .8914 .0766 .0766 0 0 0 -.0407 .1067 c .3604 .698 .7719 1.3628 1.225 1.9932 a .076 .076 0 0 0 .0842 .0286 c 1.961 -.6067 3.9495 -1.5219 6.0023 -3.0294 a .077 .077 0 0 0 .0313 -.0552 c .5004 -5.177 -.8382 -9.6739 -3.5485 -13.6604 a .061 .061 0 0 0 -.0312 -.0286 z M 8.02 15.3312 c -1.1825 0 -2.1569 -1.0857 -2.1569 -2.419 0 -1.3332 .9555 -2.4189 2.157 -2.4189 1.2108 0 2.1757 1.0952 2.1568 2.419 0 1.3332 -.9555 2.4189 -2.1569 2.4189 z m 7.9748 0 c -1.1825 0 -2.1569 -1.0857 -2.1569 -2.419 0 -1.3332 .9554 -2.4189 2.1569 -2.4189 1.2108 0 2.1757 1.0952 2.1568 2.419 0 1.3332 -.946 2.4189 -2.1568 2.4189 Z"></path></svg>Komm auf den Discord<svg viewbox="0 0 24 24"><path d="M7 17L17 7M8 7h9v9"></path></svg></a>
 </div>
 <div class="astat"><b>Bereit zum Clippen<em>3:00</em></b><small>Letzte 3 min · GPU</small><span class="apc"><small>Dieser PC</small><span class="abar"><i></i></span><small>999.2 MB</small></span><span class="aprof"><small>Echo-Profil</small><b>Los geht's →</b></span></div>
 </div>
@@ -214,116 +194,58 @@
 </div>
 </div>
 </section>
-<section aria-labelledby="features-h" class="section g2" id="features">
+<section aria-labelledby="features-h" class="section dx" id="features">
 <div class="wrap">
-<div class="group">
-<div class="section-head">
-<h2 id="features-h">Und danach? Macht Echo weiter. <span class="muted">Speichern, schneiden und teilen ohne eine andere App.</span></h2>
+<div class="dx__t">
+<p class="dx__v"><i aria-hidden="true">1</i><span>Aufnehmen</span></p>
+<h2 id="features-h">Etwas passiert? Drück eine Taste.</h2>
+<p class="dx__p">Eine Clutch-Runde, eine Verfolgungsjagd in FiveM, die aus dem Ruder läuft, irgendein Quatsch mit Freunden. Echo hält bis zu 20 Minuten bereit; speicher 30 Sekunden oder alles, jeweils mit eigener Taste.</p>
+<ul><li><svg aria-hidden="true" viewbox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"></path></svg><span>Tastatur oder Controller</span></li><li><svg aria-hidden="true" viewbox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"></path></svg><span>Lesezeichen-Taste für den genauen Moment</span></li><li><svg aria-hidden="true" viewbox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"></path></svg><span>Screenshot-Taste in voller Auflösung</span></li></ul>
 </div>
-<div class="grid">
-<article class="card card--row span-6">
-<h3>Speichert die letzten Minuten mit einer Taste</h3>
-<p>Drück deine Speichern-Taste oder eine Controller-Kombi. Echo speichert bis zu 20 Minuten rückwirkend, aufgenommen auf deiner Grafikkarte.</p>
-<div class="panel panel--flush">
-<div class="stage stage--fade-b"><div class="at-rise fit ec-mid" style="--fit-max:425px;--ax:max(24px, 50% - 212px);--ay:max(24px, 50% - 122px);--ay-sm:53px">
-<div aria-label="Echos Popups im Spiel: Clip gespeichert, Lesezeichen gesetzt und Screenshot gespeichert" class="ec-real ec-toasts" role="img">
-<div class="ec-toast"><span class="ec-toast__ico"><svg aria-hidden="true" viewbox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"></path></svg></span><span class="ec-toast__txt"><b>Clip gespeichert</b><small>Overwatch 2 · 3:00</small></span></div>
-<div class="ec-toast"><span class="ec-toast__ico"><svg aria-hidden="true" viewbox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"></path></svg></span><span class="ec-toast__txt"><b>Lesezeichen gesetzt</b><small>1 im Buffer · erscheint im nächsten gespeicherten Clip</small></span></div>
-<div class="ec-toast"><span class="ec-toast__ico"><svg aria-hidden="true" viewbox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"></path></svg></span><span class="ec-toast__txt"><b>Screenshot gespeichert</b><small>Clip-Ordner › Screenshots</small></span></div>
-</div>
-</div></div>
-</div>
-</article>
-<article class="card card--row span-6">
-<h3>Schneiden, Untertitel drauf, fertig</h3>
-<p>Schneide den Clip, füg Text und Untertitel hinzu, mach aus mehreren Clips einen und exportiere. Echo kann die Untertitel sogar selbst schreiben, aus dem, was gesagt wird.</p>
-<div class="panel panel--flush">
-<div class="stage stage--fade-b"><div class="at-rise fit ec-mid" style="--fit-max:440px;--ax:max(24px, 50% - 220px);--ay:max(24px, 50% - 223px);--ay-sm:24px">
-<div aria-label="Echos Editor: ein Counter-Strike 2-Clip mit Untertiteln, die Werkzeuge und die Timeline mit drei Teilen" class="ec-real ec-ed" role="img">
-<div class="ec-ed__top"><span class="ec-ed__btn"><svg aria-hidden="true" viewbox="0 0 24 24"><path d="M15 5l-7 7 7 7"></path></svg>Zurück</span><b>Counter-Strike 2 2026-11-05 22-41</b><span class="ec-ed__btn ec-ed__btn--p"><svg aria-hidden="true" viewbox="0 0 24 24"><path d="M12 3v12 M7 10l5 5 5-5 M5 21h14"></path></svg>Exportieren</span></div>
-<div class="ec-ed__vid"><img alt="" height="169" loading="lazy" sizes="(max-width: 639px) 330px, 430px" src="/img/clip-cs1-300.webp" srcset="/img/clip-cs1-128.webp 128w, /img/clip-cs1-300.webp 300w, /img/clip-cs1.webp 405w, /img/clip-cs1-810.webp 810w, /img/clip-cs1-1216.webp 1216w" width="300"/><span class="ec-ed__cap">one tap, two down</span></div>
-<div class="ec-ed__tools"><span><svg aria-hidden="true" viewbox="0 0 24 24"><path d="M6 3a3 3 0 1 0 0 6a3 3 0 1 0 0-6z M6 15a3 3 0 1 0 0 6a3 3 0 1 0 0-6z M20 4L8.1 15.9 M14.5 14.5L20 20 M8.1 8.1L12 12"></path></svg>Trennen</span><span><svg aria-hidden="true" viewbox="0 0 24 24"><path d="M5 5h14a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2z M10 10.5a2 2 0 1 0 0 3 M17 10.5a2 2 0 1 0 0 3"></path></svg>Untertitel</span><span><svg aria-hidden="true" viewbox="0 0 24 24"><path d="M5 6V4h14v2 M12 4v16 M9 20h6"></path></svg>Text</span><span><svg aria-hidden="true" viewbox="0 0 24 24"><path d="M12 2v20 M4 7l16 10 M20 7L4 17"></path></svg>Standbild</span></div>
-<div class="ec-ed__tl">
-<div class="ec-ed__track"><i style="--w:28%"></i><i class="sel" style="--w:40%"></i><i style="--w:24%"></i></div>
-<div class="ec-ed__caps"><em style="--l:31%;--w:18%">one tap</em><em style="--l:51%;--w:16%">two down</em></div>
-<u aria-hidden="true" class="ec-ed__ph"></u>
-</div>
-</div>
-</div></div>
-</div>
-</article>
-</div>
-</div>
-<div class="grid">
-<article class="card card--row span-6">
-<h3>Kopiert Clips direkt in Discord</h3>
-<p>Füg einen Clip in jeden Chat ein. Zu groß für Discords Upload-Limit? Echo verkleinert eine Kopie passend.</p>
-<div class="panel panel--flush">
-<div class="stage stage--fade-b"><div class="at-rise fit ec-mid" style="--fit-max:392px;--ax:max(24px, 50% - 196px);--ay:max(24px, 50% - 138px);--ay-sm:40px">
-<div aria-label="Echos Kopieren-Menü für einen 46-MB-Clip: Volle Größe, Discord Free 20 MB, Nitro Basic 50 MB passt, Nitro 1 GB passt, eigene Größe" class="ec-real ec-copy" role="img">
-<p><b>In die Zwischenablage kopieren</b><small>Clip ist 46.3 MB</small></p>
-<div class="hov"><span>Volle Größe</span><em>Standard</em><b>46.3 MB</b><small>Original</small></div>
-<div><span>Discord Free</span><b>20 MB</b></div>
-<div><span>Nitro Basic</span><b>50 MB</b><small>passt</small></div>
-<div><span>Nitro</span><b>1 GB</b><small>passt</small></div>
-<div class="ec-copy__own"><span>Eigene Größe</span><input aria-hidden="true" readonly="" tabindex="-1" value="100"/><small>MB</small><i>Kopieren</i></div>
-</div>
-</div></div>
-</div>
-</article>
-<article class="card card--row span-6">
-<h3>Share-Links, die direkt in Discord laufen</h3>
-<p>Kopier einen Share-Link, und der Clip läuft direkt im Chat, ohne Upload-Limit. Deine Freunde brauchen keine App und kein Konto.</p>
-<div class="panel panel--flush">
-<div class="stage stage--fade-b"><div class="at-rise fit ec-mid" style="--fit-max:420px;--ax:max(24px, 50% - 210px);--ay:max(24px, 50% - 173px);--ay-sm:24px">
-<div aria-label="Eine Chatnachricht mit einem echoclip.link-Share-Link: Der Clip läuft direkt im Chat" class="ec-chat" role="img">
-<span aria-hidden="true" class="ec-chat__av"></span>
-<div class="ec-chat__msg">
-<p class="ec-chat__who"><b>alex</b><time>21:14</time></p>
-<p class="ec-chat__link">https://echoclip.link/s/k3f9xq2m7a</p>
-<div class="ec-chat__embed">
-<small>alex (@alex) on Echo · lightweight, ad-free clipping</small>
-<b>Overwatch 2 2026-11-03 20-11-42</b>
-<span class="ec-chat__vid"><img alt="" height="169" loading="lazy" sizes="(max-width: 639px) 260px, 380px" src="/img/clip-ow2-300.webp" srcset="/img/clip-ow2-128.webp 128w, /img/clip-ow2-300.webp 300w, /img/clip-ow2.webp 405w, /img/clip-ow2-810.webp 810w, /img/clip-ow2-1216.webp 1216w" width="300"/><i aria-hidden="true"></i><span class="ec-chat__wm"><span class="ec-logo"><svg aria-hidden="true" viewbox="0 0 64 64"><g opacity=".72"><path d="M11.8 40 A21.75 21.75 0 1 1 35.6 53.5 A1.75 1.75 0 0 1 35 50 A18.25 18.25 0 1 0 15 38.7 A1.75 1.75 0 0 1 11.8 40Z" fill="#fff" stroke-width="0"></path><path d="M18 16.7 L9.4 21.2 L17.7 26.4Z" fill="#fff" stroke="#fff" stroke-linejoin="round" stroke-width="2"></path></g><path d="M27.6 21.4 L43.2 31.9 L27.6 42.4Z" fill="#fff" stroke="#fff" stroke-linejoin="round" stroke-width="2"></path></svg></span>Echo</span>
-</span></div>
-</div>
-</div>
-</div></div>
-</div>
-</article>
-</div>
+<div class="dx__s"><div class="dx__app"><img alt="" height="468" loading="lazy" src="/img/app-hotkeys.webp" width="810"/></div></div>
 </div>
 </section>
-<section aria-labelledby="features-more-h" class="section" id="features-more" style="--hm: 2">
+<section aria-labelledby="edit-h" class="section dx dx--flip" id="edit">
 <div class="wrap">
-<div class="section-head">
-<h2 id="features-more-h">Sauberer Sound und ein ordentlicher Clip-Ordner</h2>
+<div class="dx__t">
+<p class="dx__v"><i aria-hidden="true">2</i><span>Schneiden</span></p>
+<h2 id="edit-h">Schneid ihn und füg Untertitel hinzu.</h2>
+<p class="dx__p">Schneide den Clip, füg Text und Untertitel hinzu, mach aus mehreren Clips einen und exportiere. Echo kann die Untertitel sogar selbst schreiben, aus dem, was gesagt wird.</p>
+<ul><li><svg aria-hidden="true" viewbox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"></path></svg><span>Untertitel werden auf deinem PC geschrieben</span></li><li><svg aria-hidden="true" viewbox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"></path></svg><span>Hochkant für TikTok und Shorts</span></li><li><svg aria-hidden="true" viewbox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"></path></svg><span>Mach aus einem Moment ein GIF</span></li></ul>
 </div>
-<div class="grid fill">
-<article class="card card--row span-6">
-<h3>Nimmt Spiel, Voice und Mikro getrennt auf</h3>
-<p>Spiel, Sprachchat, Browser und Musik-Apps bekommen jeweils eine eigene Spur und Lautstärke. Dein Mikro bekommt Push-to-Talk und Entfernung von Hintergrundgeräuschen.</p>
-<div class="panel panel--flush">
-<div class="stage stage--fade-b"><div class="at-rise fit ec-mid" style="--fit-max:460px;--ax:max(24px, 50% - 230px);--ay:48px;--ay-sm:24px">
-<div aria-label="Echos Audio-Einstellungen: Mikrofon auf 100% mit Geräuschentfernung, und der Mix mit Spiel 100%, Sprachchat 80%, Browser aus und Musik-Apps 40%" class="ec-real ec-au" role="img">
-<p>Quellen</p>
-<div class="ec-au__row"><span>Mikrofon</span><i class="ec-sl" style="--v:0.5"><b></b></i><em>100%</em><u class="ec-sw on"></u></div>
-<div class="ec-au__row"><span>Hintergrundgeräusche vom Mikro entfernen</span><u class="ec-sw on"></u></div>
-<p>Mix (was Videoplayer abspielen)</p>
-<div class="ec-au__row"><span>Spiel</span><i class="ec-sl" style="--v:0.5"><b></b></i><em>100%</em><u class="ec-sw on"></u></div>
-<div class="ec-au__row ec-au__live"><span>Sprachchat</span><i class="ec-sl" style="--v:0.4"><b></b></i><em>80%</em><u class="ec-sw on"></u></div>
-<div class="ec-au__row off"><span>Browser</span><i class="ec-sl" style="--v:0.25"><b></b></i><em>50%</em><u class="ec-sw"></u></div>
-<div class="ec-au__row"><span>Musik-Apps</span><i class="ec-sl" style="--v:0.2"><b></b></i><em>40%</em><u class="ec-sw on"></u></div>
+<div class="dx__s"><div class="dx__app"><img alt="" height="780" loading="lazy" src="/img/app-edit.webp" width="1290"/></div></div>
 </div>
-</div></div>
+</section>
+<section aria-labelledby="share-h" class="section dx" id="share">
+<div class="wrap">
+<div class="dx__t">
+<p class="dx__v"><i aria-hidden="true">3</i><span>Teilen</span></p>
+<h2 id="share-h">Füg ihn in Discord ein.</h2>
+<p class="dx__p">Füg einen Clip in jeden Chat ein. Zu groß für Discords Upload-Limit? Echo verkleinert eine Kopie passend.</p>
+<ul><li><svg aria-hidden="true" viewbox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"></path></svg><span>Discord Free 20 MB · Nitro Basic 50 MB · Nitro 1 GB</span></li><li><svg aria-hidden="true" viewbox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"></path></svg><span>Oder ein Link, der im Chat läuft, ohne Upload-Limit</span></li><li><svg aria-hidden="true" viewbox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"></path></svg><span>Freunde brauchen keine App und kein Konto</span></li></ul>
 </div>
-</article>
-<article class="card card--row span-6">
-<h3>Hält deinen Clip-Ordner ordentlich</h3>
-<p>Speicher findet doppelt gespeicherte Clips, sehr kurze und die größten. Alte Clips lassen sich auf etwa die Hälfte verkleinern, während dein PC nichts zu tun hat. Favoriten bleiben.</p>
-<div class="panel panel--flush">
-<div class="stage stage--fade-b"><div class="at-rise fit ec-mid" style="--fit-max:420px;--ax:max(24px, 50% - 210px);--ay:48px;--ay-sm:24px">
-<div aria-label="Echos Speicher-Fenster: ein doppelt gespeicherter und ein sehr kurzer Clip sind angehakt, die neueste Kopie bleibt" class="ec-real ec-td" role="img">
+<div class="dx__s"><div class="dx__app"><img alt="" height="498" loading="lazy" src="/img/app-share.webp" width="770"/></div></div>
+</div>
+</section>
+<section aria-labelledby="sound-h" class="section dx dx--flip" id="sound">
+<div class="wrap">
+<div class="dx__t">
+<p class="dx__v"><i aria-hidden="true">4</i><span>Sound</span></p>
+<h2 id="sound-h">Zu laut im Call? Mach es nachher leiser.</h2>
+<p class="dx__p">Spiel, Sprachchat, Browser und Musik-Apps bekommen jeweils eine eigene Spur und Lautstärke. Dein Mikro bekommt Push-to-Talk und Entfernung von Hintergrundgeräuschen.</p>
+<ul><li><svg aria-hidden="true" viewbox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"></path></svg><span>Lass deine Freunde im Clip oder nimm sie raus</span></li><li><svg aria-hidden="true" viewbox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"></path></svg><span>Discord, TeamSpeak, Mumble, Steam und mehr</span></li><li><svg aria-hidden="true" viewbox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"></path></svg><span>Ändere jede Lautstärke, nachdem der Clip gespeichert ist</span></li></ul>
+</div>
+<div class="dx__s"><div class="dx__app"><img alt="" height="385" loading="lazy" src="/img/app-audio.webp" width="760"/></div></div>
+</div>
+</section>
+<section aria-labelledby="tidy-h" class="section dx" id="tidy">
+<div class="wrap">
+<div class="dx__t">
+<p class="dx__v"><i aria-hidden="true">5</i><span>Behalten</span></p>
+<h2 id="tidy-h">Hält deinen Clip-Ordner ordentlich</h2>
+<p class="dx__p">Speicher findet doppelt gespeicherte Clips, sehr kurze und die größten. Alte Clips lassen sich auf etwa die Hälfte verkleinern, während dein PC nichts zu tun hat. Favoriten bleiben.</p>
+</div>
+<div class="dx__s"><div class="dx__app"><div aria-label="Echos Speicher-Fenster: ein doppelt gespeicherter und ein sehr kurzer Clip sind angehakt, die neueste Kopie bleibt" class="ec-real ec-td" role="img">
 <div class="ec-td__top"><b>Speicher</b><small>Dieser PC · 18.9 GB</small></div>
 <div class="ec-td__tabs"><span class="on">Alle <i>69</i></span><span>Doppelt gespeichert <i>2</i></span><span>Sehr kurz <i>1</i></span></div>
 <p class="ec-td__tip">1 Clip wurde doppelt gespeichert – der neueste bleibt. Gibt 20 MB frei.</p>
@@ -332,67 +254,10 @@
 <div class="ec-td__row on"><u class="ec-td__ck"></u><img alt="" height="72" loading="lazy" sizes="72px" src="/img/clip-cs3-128.webp" srcset="/img/clip-cs3-128.webp 128w, /img/clip-cs3-300.webp 300w" width="128"/><span><b>Counter-Strike 2 2026-11-05 22-40-58</b><small><svg aria-hidden="true" viewbox="0 0 24 24"><path d="M3 5h18v11H3z M8 20h8 M12 16v4"></path></svg>Nur auf diesem PC · 0:08</small></span><em>20.1 MB</em></div>
 <div class="ec-td__row on"><u class="ec-td__ck"></u><img alt="" height="72" loading="lazy" sizes="72px" src="/img/clip-mc1-128.webp" srcset="/img/clip-mc1-128.webp 128w, /img/clip-mc1-300.webp 300w" width="128"/><span><b>Minecraft 2026-11-05 23-14-02</b><small><svg aria-hidden="true" viewbox="0 0 24 24"><path d="M3 5h18v11H3z M8 20h8 M12 16v4"></path></svg>Nur auf diesem PC · 0:03</small></span><em>10.8 MB</em></div>
 <div class="ec-td__foot"><small>2 ausgewählt</small><span class="ec-td__btn">Löschen 2 · 31 MB</span></div>
-</div>
-</div>
-</div></div>
-</article></div>
-
-</div>
-
-</section>
-<section aria-labelledby="extras-h" class="section" id="extras" style="--hm: 2">
-<div class="wrap">
-<div class="grid grid--top">
-<h2 class="span-5" id="extras-h">Die kleinen Dinge, die Echo für dich erledigt</h2>
-<p class="span-6 start-7 ec-soft">Kleine Extras, die dir den Umweg über eine andere App sparen.</p>
-</div>
-<ul class="ec-extras">
-<li><span aria-hidden="true" class="ec-ico"><svg viewbox="0 0 24 24"><path d="M11 9h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2h-8a2 2 0 0 1-2-2v-8a2 2 0 0 1 2-2z M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path></svg></span><span><b>Direkt in Discord kopieren</b><span>Füg einen Clip in jeden Chat ein. Zu groß? Echo verkleinert eine Kopie passend für Free, Nitro Basic oder Nitro.</span></span></li>
-<li><span aria-hidden="true" class="ec-ico"><svg viewbox="0 0 24 24"><path class="nf" d="M6.5 8.6a2.1 2.1 0 1 0 0-4.2 2.1 2.1 0 0 0 0 4.2z M6.5 19.6a2.1 2.1 0 1 0 0-4.2 2.1 2.1 0 0 0 0 4.2z"></path><path d="M6.5 8.6a2.1 2.1 0 1 0 0-4.2 2.1 2.1 0 0 0 0 4.2z M6.5 19.6a2.1 2.1 0 1 0 0-4.2 2.1 2.1 0 0 0 0 4.2z M8.2 7.6L20 16.8 M8.2 16.4L20 7.2"></path></svg></span><span><b>Editor eingebaut</b><span>Schneiden, Text und Untertitel hinzufügen, Clips zu einer Montage verbinden oder einen Moment in ein GIF verwandeln, ohne Echo zu verlassen.</span></span></li>
-<li><span aria-hidden="true" class="ec-ico"><svg viewbox="0 0 24 24"><path class="sf" d="M6.5 6h11L12 14.5z"></path><path d="M3 18h18"></path></svg></span><span><b>Lesezeichen-Taste</b><span>Drück während der Runde eine Taste, und der Moment erscheint als Markierung im nächsten Clip, den du speicherst.</span></span></li>
-<li><span aria-hidden="true" class="ec-ico"><svg viewbox="0 0 24 24"><path d="M5 5h14a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2z M10 10.5a2 2 0 1 0 0 3 M17 10.5a2 2 0 1 0 0 3"></path></svg></span><span><b>Automatische Untertitel</b><span>Das Untertitel-Werkzeug im Editor hört deinem Mikro und dem Sprachchat zu und schreibt die Untertitel für dich, direkt auf deinem PC.</span></span></li>
-<li><span aria-hidden="true" class="ec-ico"><svg viewbox="0 0 24 24"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z M10 13h6 M13 10l3 3-3 3"></path></svg></span><span><b>Bring deine alten Clips mit</b><span>Import aus Medal, SteelSeries Moments, Outplayed oder jedem anderen Ordner, mit dem ursprünglichen Datum.</span></span></li>
-<li><span aria-hidden="true" class="ec-ico"><svg viewbox="0 0 24 24"><path d="M4 20h16 M7 20l2-9h6l2 9 M12 11V4"></path></svg></span><span><b>Räumt hinter sich auf</b><span>Alte Clips automatisch löschen oder auf etwa die halbe Größe verkleinern, während dein PC nichts zu tun hat. Favoriten bleiben.</span></span></li>
-<li><span aria-hidden="true" class="ec-ico"><svg viewbox="0 0 24 24"><path class="nf" d="M12 16.5a3.2 3.2 0 1 0 0-6.4 3.2 3.2 0 0 0 0 6.4z"></path><path d="M4.5 7.5h2.8l1.8-2.5h5.8l1.8 2.5h2.8a1.5 1.5 0 0 1 1.5 1.5v9a1.5 1.5 0 0 1-1.5 1.5h-15A1.5 1.5 0 0 1 3 18V9a1.5 1.5 0 0 1 1.5-1.5z M12 16.5a3.2 3.2 0 1 0 0-6.4 3.2 3.2 0 0 0 0 6.4z"></path></svg></span><span><b>Screenshots auch</b><span>Eine eigene Taste speichert einen Screenshot des Spiels in voller Auflösung.</span></span></li>
-<li><span aria-hidden="true" class="ec-ico"><svg viewbox="0 0 24 24"><path d="M4 20h4L19 9l-4-4L4 16z M14 6l4 4"></path></svg></span><span><b>Tags und Notizen</b><span>Versieh Clips mit Tags, schreib eine Notiz dazu, markier Favoriten mit Stern und filtere nach Spiel oder Ordner.</span></span></li>
-<li><span aria-hidden="true" class="ec-ico"><svg viewbox="0 0 24 24"><path class="nf" d="M7 19a5 5 0 0 1-.7-9.95A6 6 0 0 1 17.8 9 4.5 4.5 0 0 1 17.5 19z"></path><path d="M7 19a5 5 0 0 1-.7-9.95A6 6 0 0 1 17.8 9 4.5 4.5 0 0 1 17.5 19z"></path></svg></span><span><b>Auf jedem PC weitermachen</b><span>Clips, die du auf einem PC speicherst, tauchen auf deinen anderen auf – über Echo Cloud oder deinen eigenen Speicher.</span></span></li>
-<li><span aria-hidden="true" class="ec-ico"><svg viewbox="0 0 24 24"><path class="nf" d="M7.5 7h9a5.5 5.5 0 0 1 5.2 7.3l-.9 2.6a2.2 2.2 0 0 1-3.7.7L15 15.5H9l-2.1 2.1a2.2 2.2 0 0 1-3.7-.7l-.9-2.6A5.5 5.5 0 0 1 7.5 7z"></path><path d="M7.5 7h9a5.5 5.5 0 0 1 5.2 7.3l-.9 2.6a2.2 2.2 0 0 1-3.7.7L15 15.5H9l-2.1 2.1a2.2 2.2 0 0 1-3.7-.7l-.9-2.6A5.5 5.5 0 0 1 7.5 7z M8 9.8v3.4 M6.3 11.5h3.4 M15.5 11h.1 M17.5 12.5h.1"></path></svg></span><span><b>Geht auch mit Controller</b><span>Speicher einen Clip mit einer Tastenkombi auf einem Controller im Xbox-Stil.</span></span></li>
-<li><span aria-hidden="true" class="ec-ico"><svg viewbox="0 0 24 24"><path d="M12 3a3 3 0 0 0-3 3v5a3 3 0 0 0 6 0V6a3 3 0 0 0-3-3z M5 11a7 7 0 0 0 14 0 M12 18v3"></path></svg></span><span><b>Mikro, wie es sein soll</b><span>Push-to-Talk, eine Stummschalt-Taste und Entfernung von Hintergrundgeräuschen, alles direkt in der Aufnahme.</span></span></li>
-<li><span aria-hidden="true" class="ec-ico"><svg viewbox="0 0 24 24"><path d="M7 4h4v16H7z M14 4h4v16h-4z"></path></svg></span><span><b>Pause, wenn du weg bist</b><span>Pausier den Buffer, während du nicht am PC bist, oder nimm nur auf, während ein Spiel läuft.</span></span></li>
-</ul>
+</div></div></div>
 </div>
 </section>
-<section aria-labelledby="moments-h" class="section" data-moment="pinned-chapters" id="moments" style="--h: 2; --hm: 2">
-<div class="wrap mo-pc__grid">
-<div class="mo-pc__text">
-<h2 id="moments-h">Verpass keinen Moment</h2>
-<ol class="mo-pc__steps">
-<li class="mo-pc__step">
-<h3>Der ganze Moment, nicht nur das Ende</h3>
-<p>Eine Clutch-Runde, eine Verfolgungsjagd in FiveM, die aus dem Ruder läuft, irgendein Quatsch mit Freunden. Echo hält bis zu 20 Minuten bereit; speicher 30 Sekunden oder alles, jeweils mit eigener Taste.</p>
-<figure class="mo-pc__visual ec-frame"><img alt="Eine Counter-Strike 2-Runde mit Echos Popup: Clip gespeichert" height="228" loading="lazy" sizes="(max-width: 1023px) 92vw, 46vw" src="/img/clip-cs1.webp" srcset="/img/clip-cs1-128.webp 128w, /img/clip-cs1-300.webp 300w, /img/clip-cs1.webp 405w, /img/clip-cs1-810.webp 810w, /img/clip-cs1-1216.webp 1216w" width="405"/><div class="ec-toast ec-toast--on"><span class="ec-toast__ico"><svg aria-hidden="true" viewbox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"></path></svg></span><span class="ec-toast__txt"><b>Clip gespeichert</b><small>Counter-Strike 2 · 3:00</small></span></div></figure>
-</li>
-<li class="mo-pc__step">
-<h3>Markier die Stelle, während sie passiert</h3>
-<p>Tipp mitten im Spiel auf die Lesezeichen-Taste und spring später direkt zu diesem Moment im Clip.</p>
-<figure class="mo-pc__visual ec-frame"><img alt="Ein Overwatch 2-Match mit Echos Popup: Lesezeichen gesetzt" height="228" loading="lazy" sizes="(max-width: 1023px) 92vw, 46vw" src="/img/clip-ow1.webp" srcset="/img/clip-ow1-128.webp 128w, /img/clip-ow1-300.webp 300w, /img/clip-ow1.webp 405w, /img/clip-ow1-810.webp 810w, /img/clip-ow1-1216.webp 1216w" width="405"/><div class="ec-toast ec-toast--on"><span class="ec-toast__ico"><svg aria-hidden="true" viewbox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"></path></svg></span><span class="ec-toast__txt"><b>Lesezeichen gesetzt</b><small>1 im Buffer · erscheint im nächsten gespeicherten Clip</small></span></div></figure>
-</li>
-<li class="mo-pc__step">
-<h3>Spiel, Voice und Mikro auf eigenen Spuren</h3>
-<p>Spielsound, Sprachchat und dein Mikro werden getrennt aufgenommen, so kannst du deine Freunde im Clip lassen oder rausschneiden.</p>
-<figure class="mo-pc__visual ec-frame"><img alt="Ein Star Wars Battlefront II-Match mit Echos Popup: Speichere Clip" height="228" loading="lazy" sizes="(max-width: 1023px) 92vw, 46vw" src="/img/clip-sw1.webp" srcset="/img/clip-sw1-128.webp 128w, /img/clip-sw1-300.webp 300w, /img/clip-sw1.webp 405w, /img/clip-sw1-810.webp 810w, /img/clip-sw1-1216.webp 1216w" width="405"/><div class="ec-toast ec-toast--on"><span class="ec-toast__ico"><svg aria-hidden="true" viewbox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"></path></svg></span><span class="ec-toast__txt"><b>Speichere Clip…</b><small>Letzte 3 min</small></span></div></figure>
-</li>
-<li class="mo-pc__step">
-<h3>Leicht neben einem schweren Spiel</h3>
-<p>Große Spiele und gemoddete Server fordern deinen PC schon genug. Echo nimmt mit dem Encoder deiner Grafikkarte auf und bleibt im Hintergrund.</p>
-<figure class="mo-pc__visual ec-frame"><img alt="Ein Minecraft-Server mit Echos Popup: Screenshot gespeichert" height="228" loading="lazy" sizes="(max-width: 1023px) 92vw, 46vw" src="/img/clip-mc1.webp" srcset="/img/clip-mc1-128.webp 128w, /img/clip-mc1-300.webp 300w, /img/clip-mc1.webp 405w, /img/clip-mc1-810.webp 810w, /img/clip-mc1-1216.webp 1216w" width="405"/><div class="ec-toast ec-toast--on"><span class="ec-toast__ico"><svg aria-hidden="true" viewbox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"></path></svg></span><span class="ec-toast__txt"><b>Screenshot gespeichert</b><small>Clip-Ordner › Screenshots</small></span></div></figure>
-</li>
-</ol>
-</div>
-<div class="mo-pc__visuals frame"></div>
-</div>
-</section>
-<section aria-labelledby="light-h" class="section" id="light">
+<section aria-labelledby="light-h" class="section dx-auto" id="light">
 <div class="wrap">
 <div class="section-head" data-moment="liquid-type" style="max-width:none">
 <h2 class="mo-lt__type" id="light-h">~81 MB im Hintergrund</h2>
@@ -400,6 +265,10 @@
 <div class="grid grid--top">
 <div class="span-5 stack-4">
 <p class="t-lead">Echo 2.0 ist eine native Rust-App ohne mitgelieferten Browser. Es nimmt mit dem Encoder deiner Grafikkarte auf, deine Spiele behalten also ihre Frames – auch auf schwachen PCs.</p>
+<div aria-hidden="true" class="ec-bars" translate="no">
+<p><b>Echo</b><i style="--w:17.2%"></i><em>~81 MB</em></p>
+<p><b>Medal</b><i style="--w:100%"></i><em>~470 MB</em></p>
+</div>
 </div>
 <div class="span-6 start-7" id="vs-medal">
 <table class="ec-measure">
@@ -416,25 +285,7 @@
 </div>
 </div>
 </section>
-<section aria-labelledby="built-h" class="section" id="built" style="--hm: 2">
-<div class="wrap">
-<div class="grid grid--top ec-built">
-<div class="span-6">
-<h2 id="built-h">Womit Echo gebaut ist</h2>
-<dl class="ec-spec">
-<div><dt>App</dt><dd>Eine native Rust-App; unter Windows ist die Oberfläche mit Slint gebaut, einem leichten nativen UI-Toolkit. Kein Web-View, kein mitgelieferter Browser.</dd></div>
-<div><dt>Wiedergabe</dt><dd>Clips werden mit mpv hardwarebeschleunigt abgespielt; FFmpeg ist für Video mit dabei.</dd></div>
-<div><dt>Aufnahme</dt><dd>Der Encoder deiner Grafikkarte (NVIDIA, AMD oder Intel); unter Linux über gpu-screen-recorder.</dd></div>
-<div><dt>Linux</dt><dd>Wayland (KDE), PipeWire oder PulseAudio; als Flatpak oder AppImage.</dd></div>
-<div><dt>Lizenz</dt><dd>Open Source unter GPL-3.0, <a class="ec-link-ink" href="https://github.com/Resister0/echoclip">auf GitHub</a>.</dd></div>
-<div><dt>Electron-Clipper</dt><dd>Bringen ihr eigenes Chromium mit (oft 100 MB oder mehr) und starten mehrere zusätzliche Browser-Prozesse; viele wollen ein Konto und laufen nur unter Windows.</dd></div>
-</dl>
-</div>
-<div class="panel ec-hub span-6 start-7"><div class="dg" data-diagram=""><script type="application/json">{"layout":"hub","alt":"Echo is built with Rust and Slint, plays clips with mpv and FFmpeg, records with NVIDIA, AMD or Intel encoders, and runs on Windows and Linux.","center":{"label":"Echo","icon":"echo"},"spokes":[{"label":"Rust","icon":"rust"},{"label":"mpv","icon":"si:mpv"},{"label":"FFmpeg","icon":"logos:ffmpeg-icon"},{"label":"NVIDIA","icon":"nvidia"},{"label":"AMD","icon":"amd"},{"label":"Intel","icon":"intel"},{"label":"Linux","icon":"linux-tux"},{"label":"Windows","icon":"windows"}]}</script></div></div>
-</div>
-</div>
-</section>
-<section aria-labelledby="switch-h" class="section" id="switch">
+<section aria-labelledby="switch-h" class="section dx-auto" id="switch">
 <div class="wrap">
 <div class="grid grid--top">
 <div class="span-5 stack-4">
@@ -457,7 +308,7 @@
 </div>
 </div>
 </section>
-<section aria-labelledby="storage-h" class="section" id="storage">
+<section aria-labelledby="storage-h" class="section dx-auto" id="storage">
 <div class="wrap">
 <div class="grid grid--top">
 <h2 class="span-5" id="storage-h">Kostenlos in deine eigene Cloud sichern</h2>
@@ -474,14 +325,39 @@
 <div class="ec-cmp__row" role="row"><span role="rowheader">Sichert deine Clips</span><span role="cell"><span aria-label="Ja" class="ec-yes"><svg aria-hidden="true" viewbox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"></path></svg></span></span><span role="cell"><span aria-label="Ja" class="ec-yes"><svg aria-hidden="true" viewbox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"></path></svg></span></span></div>
 <div class="ec-cmp__row" role="row"><span role="rowheader">Synchronisiert Clips zwischen deinen PCs</span><span role="cell"><span aria-label="Ja" class="ec-yes"><svg aria-hidden="true" viewbox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"></path></svg></span></span><span role="cell"><span aria-label="Ja" class="ec-yes"><svg aria-hidden="true" viewbox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"></path></svg></span></span></div>
 <div class="ec-cmp__row" role="row"><span role="rowheader">Schafft Platz auf deinem PC</span><span role="cell"><span aria-label="Ja" class="ec-yes"><svg aria-hidden="true" viewbox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"></path></svg></span></span><span role="cell"><span aria-label="Ja" class="ec-yes"><svg aria-hidden="true" viewbox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"></path></svg></span></span></div>
-<div class="ec-cmp__row" role="row"><span role="rowheader">Speicherplatz</span><span role="cell">10 GB kostenlos, mehr ab €4.95 im Monat</span><span role="cell">Was dein Plan hergibt, kostenlose Pläne inklusive</span></div>
+<div class="ec-cmp__row" role="row"><span role="rowheader">Speicherplatz</span><span role="cell">5 GB kostenlos, mehr ab €4.95 im Monat</span><span role="cell">Was dein Plan hergibt, kostenlose Pläne inklusive</span></div>
 <div class="ec-cmp__row" role="row"><span role="rowheader">Einrichtung</span><span role="cell">Nichts einzurichten</span><span role="cell">Mit ein paar Klicks verbunden</span></div>
 <div class="ec-cmp__row" role="row"><span role="rowheader">Share-Links, die direkt in Discord laufen</span><span role="cell"><span aria-label="Ja" class="ec-yes"><svg aria-hidden="true" viewbox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"></path></svg></span></span><span role="cell"><span aria-label="Nein" class="ec-no">–</span><small>braucht Echo Cloud</small></span></div>
 </div>
 <p class="ec-vslink"><a href="/de/pricing">Mehr über Echo Cloud</a></p>
 </div>
 </section>
-<section aria-labelledby="faq-h" class="section" id="faq" style="--hm: 2">
+<section aria-labelledby="games-h" class="section dx dx--w" id="games">
+<div class="wrap">
+<h2 id="games-h">So clippst du dein Spiel</h2>
+<div class="gd-games"><a class="gd-game" href="/guides/counter-strike-2"><img alt="" height="228" loading="lazy" sizes="(max-width: 639px) 92vw, 30vw" src="/img/clip-cs3.webp" srcset="/img/clip-cs3-300.webp 300w, /img/clip-cs3.webp 405w, /img/clip-cs3-810.webp 810w" width="405"/><b translate="no">Counter-Strike 2</b></a><a class="gd-game" href="/guides/overwatch-2"><img alt="" height="228" loading="lazy" sizes="(max-width: 639px) 92vw, 30vw" src="/img/clip-ow1.webp" srcset="/img/clip-ow1-300.webp 300w, /img/clip-ow1.webp 405w, /img/clip-ow1-810.webp 810w" width="405"/><b translate="no">Overwatch 2</b></a><a class="gd-game" href="/guides/minecraft"><img alt="" height="228" loading="lazy" sizes="(max-width: 639px) 92vw, 30vw" src="/img/clip-mc1.webp" srcset="/img/clip-mc1-300.webp 300w, /img/clip-mc1.webp 405w, /img/clip-mc1-810.webp 810w" width="405"/><b translate="no">Minecraft</b></a><a class="gd-game" href="/guides/star-wars-battlefront-2"><img alt="" height="228" loading="lazy" sizes="(max-width: 639px) 92vw, 30vw" src="/img/clip-sw3.webp" srcset="/img/clip-sw3-300.webp 300w, /img/clip-sw3.webp 405w, /img/clip-sw3-810.webp 810w" width="405"/><b translate="no">Star Wars Battlefront II</b></a><a class="gd-game" href="/guides/genshin-impact"><img alt="" height="228" loading="lazy" sizes="(max-width: 639px) 92vw, 30vw" src="/img/clip-gi1.webp" srcset="/img/clip-gi1-300.webp 300w, /img/clip-gi1.webp 405w, /img/clip-gi1-810.webp 810w" width="405"/><b translate="no">Genshin Impact</b></a><div class="gd-more"><b>Mehr Spiele</b><p translate="no"><a href="/guides/fortnite">Fortnite</a> <a href="/guides/roblox">Roblox</a> <a href="/guides/valorant">Valorant</a> <a href="/guides/league-of-legends">League of Legends</a> <a href="/guides/rocket-league">Rocket League</a> <a href="/guides/gta-5-fivem">GTA V, FiveM</a> <a href="/guides/apex-legends">Apex Legends</a></p></div></div>
+</div>
+</section>
+<section aria-labelledby="extras-h" class="section dx dx--w" id="extras">
+<div class="wrap">
+<div class="grid grid--top">
+<h2 class="span-5" id="extras-h">Die kleinen Dinge, die Echo für dich erledigt</h2>
+<p class="span-6 start-7 ec-soft">Kleine Extras, die dir den Umweg über eine andere App sparen.</p>
+</div>
+<ul class="ec-extras">
+<li><span aria-hidden="true" class="ec-ico"><svg viewbox="0 0 24 24"><path class="nf" d="M12 16.5a3.2 3.2 0 1 0 0-6.4 3.2 3.2 0 0 0 0 6.4z"></path><path d="M4.5 7.5h2.8l1.8-2.5h5.8l1.8 2.5h2.8a1.5 1.5 0 0 1 1.5 1.5v9a1.5 1.5 0 0 1-1.5 1.5h-15A1.5 1.5 0 0 1 3 18V9a1.5 1.5 0 0 1 1.5-1.5z M12 16.5a3.2 3.2 0 1 0 0-6.4 3.2 3.2 0 0 0 0 6.4z"></path></svg></span><span><b>Screenshots auch</b><span>Eine eigene Taste speichert einen Screenshot des Spiels in voller Auflösung.</span></span></li>
+<li><span aria-hidden="true" class="ec-ico"><svg viewbox="0 0 24 24"><path d="M4 20h4L19 9l-4-4L4 16z M14 6l4 4"></path></svg></span><span><b>Tags und Notizen</b><span>Versieh Clips mit Tags, schreib eine Notiz dazu, markier Favoriten mit Stern und filtere nach Spiel oder Ordner.</span></span></li>
+<li><span aria-hidden="true" class="ec-ico"><svg viewbox="0 0 24 24"><path class="nf" d="M7 19a5 5 0 0 1-.7-9.95A6 6 0 0 1 17.8 9 4.5 4.5 0 0 1 17.5 19z"></path><path d="M7 19a5 5 0 0 1-.7-9.95A6 6 0 0 1 17.8 9 4.5 4.5 0 0 1 17.5 19z"></path></svg></span><span><b>Auf jedem PC weitermachen</b><span>Clips, die du auf einem PC speicherst, tauchen auf deinen anderen auf – über Echo Cloud oder deinen eigenen Speicher.</span></span></li>
+<li><span aria-hidden="true" class="ec-ico"><svg viewbox="0 0 24 24"><path d="M12 3a3 3 0 0 0-3 3v5a3 3 0 0 0 6 0V6a3 3 0 0 0-3-3z M5 11a7 7 0 0 0 14 0 M12 18v3"></path></svg></span><span><b>Mikro, wie es sein soll</b><span>Push-to-Talk, eine Stummschalt-Taste und Entfernung von Hintergrundgeräuschen, alles direkt in der Aufnahme.</span></span></li>
+<li><span aria-hidden="true" class="ec-ico"><svg viewbox="0 0 24 24"><path d="M7 4h4v16H7z M14 4h4v16h-4z"></path></svg></span><span><b>Pause, wenn du weg bist</b><span>Pausier den Buffer, während du nicht am PC bist, oder nimm nur auf, während ein Spiel läuft.</span></span></li>
+<li><span aria-hidden="true" class="ec-ico"><svg viewbox="0 0 24 24"><path d="M12 3a9 9 0 1 0 0 18a9 9 0 1 0 0-18z M3.5 9h17 M3.5 15h17 M12 3c-2.4 2.5-3.6 5.5-3.6 9s1.2 6.5 3.6 9 M12 3c2.4 2.5 3.6 5.5 3.6 9s-1.2 6.5-3.6 9"></path></svg></span><span><b>In 19 Sprachen</b><span>Die App und diese Website, passend zu deinem System.</span></span></li>
+<li><span aria-hidden="true" class="ec-ico"><svg viewbox="0 0 24 24"><path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"></path></svg></span><span><b>Open Source und signiert</b><span>Jeder kann den Code auf GitHub lesen. Die Windows-Dateien tragen ein Zertifikat.</span></span></li>
+<li><span aria-hidden="true" class="ec-ico"><svg viewbox="0 0 24 24"><path d="M6.5 11h11A1.5 1.5 0 0 1 19 12.5v7a1.5 1.5 0 0 1-1.5 1.5h-11A1.5 1.5 0 0 1 5 19.5v-7A1.5 1.5 0 0 1 6.5 11z M8 11V7.5a4 4 0 0 1 8 0V11"></path></svg></span><span><b>Kein Konto nötig</b><span>Clips bleiben auf deinem PC, bis du einen teilst.</span></span></li>
+</ul>
+<p class="dx__all"><a class="ec-link-ink" href="/features">Alle Funktionen</a></p>
+</div>
+</section>
+<section aria-labelledby="faq-h" class="section dx-auto" id="faq">
 <div class="wrap">
 <div class="grid grid--top">
 <h2 class="span-5" id="faq-h">Fragen zu Echo</h2>
@@ -489,7 +365,7 @@
 </div>
 <div class="grid grid--top ec-faq">
 <div class="faq span-6">
-<details open=""><summary>Ist Echo kostenlos?</summary><p>Ja. Die App ist kostenlos, ein Echo Cloud-Konto mit 10 GB auch. Du zahlst nur, wenn du mehr Cloud-Speicher willst.</p></details>
+<details open=""><summary>Ist Echo kostenlos?</summary><p>Ja. Die App ist kostenlos, ein Echo Cloud-Konto mit 5 GB auch. Du zahlst nur, wenn du mehr Cloud-Speicher willst.</p></details>
 <details open=""><summary>Bremst es meine Spiele aus?</summary><p>Echo nimmt mit dem Video-Encoder deiner Grafikkarte auf (NVIDIA, AMD oder Intel; unter Linux über gpu-screen-recorder), der genau dafür gebaut ist – deshalb merkt deine Framerate kaum etwas davon.</p></details>
 <details open=""><summary>Warum braucht Echo auf meinem Laptop mehr CPU?</summary><p>Auf Laptops und PCs ohne eigene Grafikkarte teilen sich Bildschirmaufnahme und Video-Encoder die integrierte Grafik des Prozessors, deshalb braucht Echo dort etwas mehr: etwa 3-4 % der CPU beim Aufnehmen, gegenüber etwa 1 % auf Gaming-PCs mit eigener Grafikkarte. Dein Spiel behält so oder so seine Frames, und wir arbeiten daran, Echo auf integrierter Grafik leichter zu machen.</p></details>
 <details open=""><summary>Kann ich meine Clips aus Medal oder einer anderen App mitnehmen?</summary><p>Ja. Öffne in Echo Einstellungen → Clips &amp; Speicher → <b>Clips aus anderen Apps holen</b>. Echo findet Medal-, SteelSeries Moments- und Outplayed-Ordner von selbst; für alles andere, etwa NVIDIA- oder OBS-Aufnahmen, wählst du den Ordner aus. Es kopiert die Clips mit ihrem ursprünglichen Datum und ihren Spielordnern rüber. Die Dateien deiner alten App bleiben, wo sie sind.</p></details>
@@ -502,7 +378,7 @@
 </div>
 </div>
 </section>
-<section aria-labelledby="faq-setup-h" class="section" id="faq-setup" style="--hm: 2">
+<section aria-labelledby="faq-setup-h" class="section dx-auto" id="faq-setup">
 <div class="wrap">
 <div class="grid grid--top">
 <h2 class="span-5" id="faq-setup-h">Echo auf Windows, Linux und Steam Deck</h2>
@@ -535,18 +411,19 @@
 <p class="t-small muted">Kostenlos für Windows 10/11 und Linux, ohne Werbung und ohne Konto.</p>
 </div>
 <a class="btn btn--primary ec-closebtn" href="/de/download">Echo herunterladen</a>
-<p class="ec-cloudline">Willst du Backups und Share-Links, die in Discord laufen? <a href="/de/pricing">Echo Cloud startet mit 10 GB kostenlos</a></p>
+<p class="ec-cloudline">Willst du Backups und Share-Links, die in Discord laufen? <a href="/de/pricing">Echo Cloud startet mit 5 GB kostenlos</a></p>
 </div>
 <div class="closing__links">
-<div class="grid">
-<div class="span-4 stack-4">
+<div class="ec-fcols">
+<div class="stack-4">
 <a class="nav__logo" href="/de/"><span class="ec-logo"><svg aria-hidden="true" viewbox="0 0 64 64"><g opacity=".72"><path d="M11.8 40 A21.75 21.75 0 1 1 35.6 53.5 A1.75 1.75 0 0 1 35 50 A18.25 18.25 0 1 0 15 38.7 A1.75 1.75 0 0 1 11.8 40Z" fill="#fff" stroke-width="0"></path><path d="M18 16.7 L9.4 21.2 L17.7 26.4Z" fill="#fff" stroke="#fff" stroke-linejoin="round" stroke-width="2"></path></g><path d="M27.6 21.4 L43.2 31.9 L27.6 42.4Z" fill="#fff" stroke="#fff" stroke-linejoin="round" stroke-width="2"></path></svg></span>EchoClip</a>
 <p class="footer__lede">Ein kostenloser Open-Source-Clip-Recorder für Spiele unter Windows und Linux.</p>
 </div>
-<div class="span-2 footer__col"><h3>Echo</h3><ul><li><a href="/de/#features">Funktionen</a></li><li><a href="/de/#extras">Kleine Extras</a></li><li><a href="/de/pricing">Echo Cloud</a></li><li><a href="/changelog">Changelog</a></li><li><a href="/de/vs-medal">Echo vs Medal</a></li><li><a href="/de/clip-games-on-linux">Clips unter Linux</a></li><li><a href="/medalencoder-exe">MedalEncoder.exe</a></li></ul></div>
-<div class="span-2 footer__col"><h3>Hilfe</h3><ul><li><a href="https://discord.gg/JPVewEfUQs">Discord</a></li><li><a href="mailto:support@echoclip.link">Support per E-Mail</a></li></ul></div>
-<div class="span-2 footer__col"><h3>Quellcode</h3><ul><li><a href="https://github.com/Resister0/echoclip">GitHub</a></li><li><a href="/code-signing">Code-Signing-Richtlinie</a></li></ul></div>
-<div class="span-2 footer__col"><h3>Rechtliches</h3><ul><li><a href="/terms">Nutzungsbedingungen</a></li><li><a href="/privacy">Datenschutz</a></li><li><a href="/status">Status</a></li></ul></div>
+<div class="footer__col"><h3>Echo</h3><ul><li><a href="/features">Funktionen</a></li><li><a href="/clips">Clips</a></li><li><a href="/de/download">Echo herunterladen</a></li><li><a href="/de/pricing">Echo Premium</a></li><li><a href="/changelog">Changelog</a></li><li><a href="/linux">Echo für Linux</a></li></ul></div>
+<div class="footer__col"><h3>Anleitungen</h3><ul><li><a href="/guides">Alle Anleitungen</a></li><li><a href="/guides#games">So clippst du dein Spiel</a></li><li><a href="/de/clip-games-on-linux">Clips unter Linux</a></li><li><a href="/low-end-pc">Clippen auf einem schwachen PC</a></li><li><a href="/de/#switch">Alte Clips holen</a></li></ul></div>
+<div class="footer__col"><h3>Vergleiche</h3><ul><li><a href="/de/vs-medal">Echo vs Medal</a></li><li><a href="/medal-alternative">Alternativen zu Medal</a></li><li><a href="/medal-on-linux">Medal unter Linux</a></li><li><a href="/shadowplay-on-linux">ShadowPlay unter Linux</a></li><li><a href="/steam-recording">Steam-Aufnahme</a></li><li><a href="/medalencoder-exe">MedalEncoder.exe</a></li></ul></div>
+<div class="footer__col"><h3>Hilfe</h3><ul><li><a href="/help">Hilfe und Lösungen</a></li><li><a href="https://discord.gg/JPVewEfUQs">Discord</a></li><li><a href="mailto:support@echoclip.link">Support per E-Mail</a></li><li><a href="/status">Status</a></li></ul></div>
+<div class="footer__col"><h3>Projekt</h3><ul><li><a href="https://github.com/Resister0/echoclip">GitHub</a></li><li><a href="/code-signing">Code-Signing-Richtlinie</a></li><li><a href="/guidelines">Richtlinien</a></li><li><a href="/terms">Nutzungsbedingungen</a></li><li><a href="/privacy">Datenschutz</a></li></ul></div>
 </div>
 <div aria-label="Mehr von Sonela" class="ec-more"><a class="ec-more__brand" href="https://sonela.app/"><img alt="" height="32" loading="lazy" src="/icons/sonela.svg" width="32"/><span><b>Mehr von Sonela</b><small>Echo gehört zu Sonela: kleine, kostenlose Apps für PC-Gamer</small></span></a>
 <a class="ec-more__app" href="https://sonela.app/aimdot"><img alt="" height="32" loading="lazy" src="/icons/aimdot.svg" width="32"/><span><b>Aimdot</b><small>Crosshair-Overlay · jetzt verfügbar</small></span></a>

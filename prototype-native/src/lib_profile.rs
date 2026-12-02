@@ -3,7 +3,7 @@
 //! /profile/avatar (picture, remove), /profile/pin, /follow, /profile/delete. Pictures (avatar, share thumbnails,
 //! friends) are fetched in the background and filled in when they arrive. UI: ui/lib_profile.slint (global Pf).
 use crate::rec_core::rec;
-use crate::{AppWindow, PfClip, PfFriend, PfSwatch};
+use crate::{AppWindow, PfBadge, PfClip, PfFriend, PfSwatch};
 use serde_json::{json, Value};
 use slint::{ComponentHandle, Image, Model, ModelRc, Rgba8Pixel, SharedPixelBuffer, VecModel};
 use std::cell::{Cell, RefCell};
@@ -116,6 +116,12 @@ pub fn wire(app: &AppWindow) {
         }
     });
     let w = app.as_weak();
+    p.on_pick_color2(move |x, y| {
+        if let Some(a) = w.upgrade() {
+            a.global::<crate::Cp>().invoke_open_at("pf_color2".into(), x, y);
+        }
+    });
+    let w = app.as_weak();
     p.on_act(move |what, arg| {
         if let Some(a) = w.upgrade() {
             act(&a, what.as_str(), arg.to_string());
@@ -205,7 +211,31 @@ fn fill(a: &AppWindow, v: &Value, keep: bool) {
             p.set_color(color.clone().into());
             p.set_col(hex(&color));
             p.set_own(!PF_COLORS.iter().any(|c| c.eq_ignore_ascii_case(&color)));
+            let second = s("color2");
+            p.set_col2(if second.is_empty() { slint::Color::default() } else { hex(&second) });
+            p.set_own2(!second.is_empty() && !PF_COLORS.iter().any(|c| c.eq_ignore_ascii_case(&second)));
+            p.set_color2(second.into());
+            p.set_ring(pr["ring"].as_bool().unwrap_or(false));
         }
+        p.set_supporter(v["supporter"].as_bool().unwrap_or(false));
+        p.set_badges(ModelRc::new(VecModel::from(
+            pr["badges"].as_array().cloned().unwrap_or_default().iter()
+                .map(|b| {
+                    let t = |k: &str| b[k].as_str().unwrap_or("").to_string();
+                    PfBadge { name: crate::i18n::tr(&t("name")).into(), about: crate::i18n::tr(&t("about")).into(), icon: icon_path(&t("icon")).into(), col: hex(&t("color")) }
+                })
+                .collect::<Vec<_>>(),
+        )));
+        p.set_since(match pr["created"].as_i64().unwrap_or(0) {
+            0 => String::new(),
+            t => chrono::DateTime::from_timestamp(t, 0).map(|d| crate::i18n::tr("here since {}").replace("{}", &d.with_timezone(&chrono::Local).format("%B %Y").to_string())).unwrap_or_default(),
+        }.into());
+        // a server without these numbers yet shows only the followers
+        let mut numbers = vec![short(v["followers"].as_u64().unwrap_or(0))];
+        for k in ["views", "clips"] {
+            if let Some(n) = v[k].as_u64() { numbers.push(short(n)); }
+        }
+        p.set_numbers(ModelRc::new(VecModel::from(numbers.into_iter().map(slint::SharedString::from).collect::<Vec<_>>())));
         p.set_letter(name.chars().next().or_else(|| handle.chars().next()).unwrap_or('?').to_uppercase().to_string().into());
         let n = v["followers"].as_u64().unwrap_or(0);
         p.set_followers(format!("{n} follower{}", if n == 1 { "" } else { "s" }).into());
@@ -314,6 +344,22 @@ fn fill(a: &AppWindow, v: &Value, keep: bool) {
     }
 }
 
+/// 950, 1.2k, 34k, 1.5M
+fn short(n: u64) -> String {
+    let one = |x: f64, u: &str| format!("{x:.1}").trim_end_matches(".0").to_string() + u;
+    match n {
+        0..=999 => n.to_string(),
+        1000..=9999 => one((n / 100) as f64 / 10.0, "k"),
+        10_000..=999_999 => format!("{}k", n / 1000),
+        _ => one((n / 100_000) as f64 / 10.0, "M"),
+    }
+}
+
+/// Only what a drawing is made of: the server's path goes into the window as it is.
+fn icon_path(d: &str) -> String {
+    if d.len() < 600 && d.chars().all(|c| c.is_ascii_digit() || " .,-MmLlHhVvCcSsQqTtAaZz".contains(c)) { d.into() } else { String::new() }
+}
+
 /// one profile call on a worker thread; ok = toast (if any) + reload
 fn call(a: &AppWindow, method: &'static str, path: &'static str, body: Value, ok: impl FnOnce(&AppWindow, &Value) + 'static) {
     let Some(rc) = rec() else { return };
@@ -340,7 +386,7 @@ fn act(a: &AppWindow, what: &str, arg: String) {
                 crate::toast(a, "Profile made - add a picture and pin some clips")
             });
         }
-        "save" => call(a, "POST", "/profile", json!({ "handle": p.get_handle().as_str(), "name": p.get_name().as_str(), "bio": p.get_bio().as_str(), "color": p.get_color().as_str() }), |a, _| {
+        "save" => call(a, "POST", "/profile", json!({ "handle": p.get_handle().as_str(), "name": p.get_name().as_str(), "bio": p.get_bio().as_str(), "color": p.get_color().as_str(), "color2": p.get_color2().as_str(), "ring": p.get_ring() }), |a, _| {
             crate::toast(a, "Profile saved")
         }),
         "pic" => {
@@ -428,4 +474,18 @@ fn day_of(t: i64) -> String {
         return String::new();
     }
     chrono::DateTime::from_timestamp(t, 0).map(|d| d.with_timezone(&chrono::Local).format("%-d %b").to_string()).unwrap_or_default()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn numbers_stay_short() {
+        for (n, t) in [(0, "0"), (999, "999"), (1000, "1k"), (1234, "1.2k"), (9999, "9.9k"), (10_500, "10k"), (1_550_000, "1.5M")] { assert_eq!(short(n), t); }
+    }
+    #[test]
+    fn only_drawings() {
+        assert_eq!(icon_path("M4 14v-2a8 8 0 0 1 16 0z"), "M4 14v-2a8 8 0 0 1 16 0z");
+        assert_eq!(icon_path("M4 <script>"), "");
+    }
 }

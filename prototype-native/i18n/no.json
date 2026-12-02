@@ -1584,7 +1584,6 @@
   "That folder isn't there": "Den mappen finnes ikke",
   "That folder name is reserved": "Det mappenavnet er reservert",
   "That's a system folder - pick a folder of your own, e.g. Videos/EchoClips": "Det er en systemmappe - velg en egen mappe, f.eks. Videos/EchoClips",
-  "That's the last piece - its sound is still used": "Det er den siste delen - lyden brukes fortsatt",
   "That's your clips folder (or holds it) - pick the other app's folder": "Det er klippmappen din (eller inneholder den) - velg mappen til den andre appen",
   "That's {} clips saved with Echo. Nice.": "Det er {} klipp lagret med Echo. Flott.",
   "The FPS test is already running": "FPS-testen kjører allerede",
@@ -1730,7 +1729,7 @@
   "Valorant": "Valorant",
   "Variable bitrate: an average, and more in busy moments up to a maximum.": "Variabel bitrate: et gjennomsnitt, og mer i travle øyeblikk opptil et maksimum.",
   "Variable bitrate: changes with the picture, at a quality step.": "Variabel bitrate: endres med bildet, ved et kvalitetstrinn.",
-  "Vertical 9:16 - drag the yellow frame to choose what stays in view": "Vertikal 9:16 - dra den gule rammen for å velge hva som blir i bildet",
+  "Vertical 9:16 - drag the frame to choose what stays in view": "Vertikal 9:16 - dra rammen for å velge hva som blir i bildet",
   "Vertical 9:16 for TikTok / Shorts - drag the frame on the video": "Vertikal 9:16 for TikTok / Shorts - dra rammen på videoen",
   "Very high": "Veldig høy",
   "Very short": "Veldig kort",
@@ -2245,7 +2244,15 @@
   "While a game is open": "Mens et spill er åpent",
   "the game is minimised": "spillet er minimert",
   "Marks a moment - it shows as a yellow marker on the next clip or recording you save": "Markerer et øyeblikk - det vises som en gul markør på neste klipp eller opptak du lagrer",
-  "{} in the recording · shows when you save it": "{} i opptaket · vises når du lagrer det"
+  "{} in the recording · shows when you save it": "{} i opptaket · vises når du lagrer det",
+  "5 GB free, nothing to set up. You get a 6-digit code by email - no password.": "5 GB gratis, ingenting å sette opp. Du får en 6-sifret kode på e-post - ikke noe passord.",
+  "One free account for everything: your profile page, share links with view counts and 5 GB of Echo Cloud backup. Signing in here also signs you in under Cloud, and the other way round.": "Én gratis konto til alt: profilsiden din, delingslenker med visningstall og 5 GB Echo Cloud-sikkerhetskopi. Å logge inn her logger deg også inn under Sky, og omvendt.",
+  "profile page, link views, 5 GB backup": "profilside, lenkevisninger, 5 GB sikkerhetskopi",
+  "1440p in Echo Cloud": "1440p i Echo Cloud",
+  "Clips recorded in 1440p or more keep 1440p in Echo Cloud and in their share links, instead of 1080p. They take more of your space. Counts for new uploads.": "Klipp tatt opp i 1440p eller mer beholder 1440p i Echo Cloud og i delingslenkene, i stedet for 1080p. De tar mer av plassen din. Gjelder nye opplastinger.",
+  "Part of Echo Premium": "Del av Echo Premium",
+  "Nothing to paste - copy a picture or a file first": "Ingenting å lime inn - kopier et bilde eller en fil først",
+  "Pasting needs wl-clipboard (sudo dnf install wl-clipboard)": "Innliming krever wl-clipboard (sudo dnf install wl-clipboard)"
  },
- "version": 14
+ "version": 16
 }

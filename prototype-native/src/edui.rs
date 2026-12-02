@@ -231,7 +231,7 @@ pub fn push(a: &AppWindow, e: &Editor) {
                 .into_iter().filter(|x| !x.is_empty()).collect();
             EdSeg { at: s.at as f32, len: s.len() as f32, start: s.start as f32, speed: if s.freeze() { 0.0 } else { s.speed as f32 }, sel: e.is_sel(Sel::Seg(i)), fi: s.fi as f32, fo: s.fo as f32,
                 label: if let Some(f) = s.src() { let n = Path::new(f).file_name().unwrap_or_default().to_string_lossy().to_string(); if lab.is_empty() { n } else { format!("{n} · {}", lab.join(" · ")) } } else { lab.join(" · ") }.into(),
-                drag: dragging == Some(i), other: s.src().is_some(), row: 0, down: false, rev: s.rev() && !s.freeze(), tr: i > 0 && !s.tr().is_empty() }
+                drag: dragging == Some(i), other: s.src().is_some(), row: 0, down: false, rev: s.rev() && !s.freeze(), tr: i > 0 && !s.tr().is_empty(), novid: s.vhide() }
         }).collect());
         let lay = e.layout();
         // layers: a dragged block below row 1 will drop back onto the main track (faded, Echo)
@@ -244,7 +244,7 @@ pub fn push(a: &AppWindow, e: &Editor) {
             let label = [Some(format!("Layer {}", o.row)), name, (o.speed != 1.0).then(|| format!("{}x", o.speed)), (!o.sound).then(|| "no sound".to_string())]
                 .into_iter().flatten().collect::<Vec<_>>().join(" · ");
             EdSeg { at: o.at as f32, len: o.len() as f32, start: o.start as f32, speed: o.speed as f32, sel: e.is_sel(Sel::Ov(i)), fi: 0.0, fo: 0.0, label: label.into(),
-                drag: lay_drag == Some(i), other: o.src().is_some(), row: (lay.ov_rows as i32 - o.row as i32).max(0), down: lay_drag == Some(i) && lay_down, rev: false, tr: false }
+                drag: lay_drag == Some(i), other: o.src().is_some(), row: (lay.ov_rows as i32 - o.row as i32).max(0), down: lay_drag == Some(i) && lay_down, rev: false, tr: false, novid: false }
         }).collect()));
         g.set_ov_rows(lay.ov_rows as i32);
         g.set_video_y(lay.video_y as f32);
@@ -528,6 +528,7 @@ pub fn overlay_frame(a: &AppWindow, m: &crate::mpv::Mpv) {
         }
         crate::pl_layer::overlay(e, m); // video layers (PiP) - mpv bitmaps 3..9, under the stickers
         crate::pl_sticker::overlay(e, m);
+        crate::edrender::set_sel_color(a.global::<crate::T>().get_accent());
         let ov = e.overlay();
         let key = format!("{ow}x{oh}|{ov}");
         if key != e.last_ov {
@@ -1155,6 +1156,23 @@ pub(crate) fn add_sticker(a: &AppWindow, p: PathBuf) {
     );
 }
 
+/// Ctrl+V: a copied picture becomes a sticker, copied files go in like dropped ones
+fn paste(a: &AppWindow) {
+    let w = a.as_weak();
+    crate::lib_net::bg(crate::paste::read, move |got| {
+        let Some(a) = w.upgrade() else { return };
+        match got {
+            crate::paste::Got::Picture(b, ext) => match crate::paste::save(&b, ext) {
+                Ok(p) => add_sticker(&a, p),
+                Err(x) => toast(&a, &x),
+            },
+            crate::paste::Got::Files(f) => crate::drop::editor_files(&a, f),
+            crate::paste::Got::Nothing => toast(&a, "Nothing to paste - copy a picture or a file first"),
+            crate::paste::Got::NoTool => toast(&a, "Pasting needs wl-clipboard (sudo dnf install wl-clipboard)"),
+        }
+    });
+}
+
 /// Media: pick a video or a sound (file dialog on a worker thread), then it goes onto the timeline
 fn media_pick(a: &AppWindow) {
     let Some(ff) = sheets::ffmpeg() else {
@@ -1399,6 +1417,10 @@ fn act(a: &AppWindow, p: &Rc<RefCell<Player>>, cmd: &str, root: &Path, play: &Rc
         media_pick(a);
         return;
     }
+    if cmd == "paste" {
+        paste(a);
+        return;
+    }
     if cmd == "sticker" {
         let g = a.global::<Ed>();
         if g.get_emoji().row_count() == 0 {
@@ -1493,7 +1515,7 @@ fn act(a: &AppWindow, p: &Rc<RefCell<Player>>, cmd: &str, root: &Path, play: &Rc
                 e.p.vertical = if e.p.vertical.is_some() { None } else { Some(0.5) };
                 e.rechunk_caps();
                 if e.p.vertical.is_some() {
-                    msg = Some("Vertical 9:16 - drag the yellow frame to choose what stays in view".into());
+                    msg = Some("Vertical 9:16 - drag the frame to choose what stays in view".into());
                 }
                 reseek = false;
             }
@@ -2057,6 +2079,8 @@ fn key(a: &AppWindow, p: &Rc<RefCell<Player>>, t: &str, ctrl: bool, shift: bool,
         if shift { "redo" } else { "undo" }
     } else if ctrl && lower == "y" {
         "redo"
+    } else if ctrl && lower == "v" {
+        "paste"
     } else if ctrl {
         return false;
     } else if t == " " {

@@ -1584,7 +1584,6 @@
   "That folder isn't there": "Šīs mapes nav",
   "That folder name is reserved": "Šis mapes nosaukums ir rezervēts",
   "That's a system folder - pick a folder of your own, e.g. Videos/EchoClips": "Šī ir sistēmas mape - izvēlies savu mapi, piem., Videos/EchoClips",
-  "That's the last piece - its sound is still used": "Šis ir pēdējais gabals - tā skaņa joprojām tiek izmantota",
   "That's your clips folder (or holds it) - pick the other app's folder": "Šī ir tava klipu mape (vai tā to satur) - izvēlies otras lietotnes mapi",
   "That's {} clips saved with Echo. Nice.": "Ar Echo saglabāti {} klipi. Lieliski.",
   "The FPS test is already running": "FPS tests jau darbojas",
@@ -1730,7 +1729,7 @@
   "Valorant": "Valorant",
   "Variable bitrate: an average, and more in busy moments up to a maximum.": "Mainīgs bitrate: vidējais, un rosīgos brīžos vairāk, līdz maksimumam.",
   "Variable bitrate: changes with the picture, at a quality step.": "Mainīgs bitrate: mainās līdzi attēlam, ar izvēlētu kvalitātes līmeni.",
-  "Vertical 9:16 - drag the yellow frame to choose what stays in view": "Vertikāls 9:16 - velc dzelteno rāmi, lai izvēlētos, kas paliek redzamajā daļā",
+  "Vertical 9:16 - drag the frame to choose what stays in view": "Vertikāls 9:16 - velc rāmi, lai izvēlētos, kas paliek redzamajā daļā",
   "Vertical 9:16 for TikTok / Shorts - drag the frame on the video": "Vertikāls 9:16 priekš TikTok / Shorts - velc rāmi uz video",
   "Very high": "Ļoti augsts",
   "Very short": "Ļoti īss",
@@ -2245,7 +2244,15 @@
   "While a game is open": "Kamēr spēle ir atvērta",
   "the game is minimised": "spēle ir minimizēta",
   "Marks a moment - it shows as a yellow marker on the next clip or recording you save": "Atzīmē mirkli - tas parādās kā dzeltena atzīme uz nākamā klipa vai ieraksta, ko saglabā",
-  "{} in the recording · shows when you save it": "{} ierakstā · parādās, kad to saglabā"
+  "{} in the recording · shows when you save it": "{} ierakstā · parādās, kad to saglabā",
+  "5 GB free, nothing to set up. You get a 6-digit code by email - no password.": "5 GB bez maksas, nekas nav jāiestata. E-pastā saņem 6 ciparu kodu - bez paroles.",
+  "One free account for everything: your profile page, share links with view counts and 5 GB of Echo Cloud backup. Signing in here also signs you in under Cloud, and the other way round.": "Viens bezmaksas konts visam: tava profila lapa, kopīgošanas saites ar skatījumu skaitu un 5 GB Echo Cloud dublējumu. Pieteikšanās šeit pieteic tevi arī sadaļā Mākonis, un otrādi.",
+  "profile page, link views, 5 GB backup": "profila lapa, saišu skatījumi, 5 GB dublējums",
+  "1440p in Echo Cloud": "1440p Echo Cloud",
+  "Clips recorded in 1440p or more keep 1440p in Echo Cloud and in their share links, instead of 1080p. They take more of your space. Counts for new uploads.": "Klipi, kas ierakstīti 1440p vai vairāk, paliek 1440p Echo Cloud un kopīgošanas saitēs, nevis 1080p. Tie aizņem vairāk tavas vietas. Attiecas uz jaunām augšupielādēm.",
+  "Part of Echo Premium": "Daļa no Echo Premium",
+  "Nothing to paste - copy a picture or a file first": "Nav ko ielīmēt - vispirms nokopē attēlu vai failu",
+  "Pasting needs wl-clipboard (sudo dnf install wl-clipboard)": "Ielīmēšanai vajag wl-clipboard (sudo dnf install wl-clipboard)"
  },
- "version": 13
+ "version": 15
 }

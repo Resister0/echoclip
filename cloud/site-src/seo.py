@@ -21,20 +21,33 @@ ROOT = pathlib.Path(__file__).resolve().parent          # cloud/site-src
 SITE = ROOT.parent / "site"
 ORIGIN = "https://echoclip.link"
 OG_IMAGE = f"{ORIGIN}/og.png?v=6"   # Discord caches images per URL: bump v when og.png changes
-OG_ALT = "Echo - incredibly lightweight clipper for Windows and Linux. ~81 MB of RAM while recording in the background, Copy for Discord shrinks clips to fit the limit, no ads and no account."
+OG_ALT = "EchoClip - incredibly lightweight clipper for Windows and Linux. ~81 MB of RAM while recording in the background, Copy for Discord shrinks clips to fit the limit, no ads and no account."
 
 # page file -> public path (the Worker serves download.html at /download etc.). Order = sitemap order.
 PAGES = {
     "index.html": "/",
     "download.html": "/download",
     "vs-medal.html": "/vs-medal",
+    "medal-alternative.html": "/medal-alternative",
+    "linux.html": "/linux",
     "clip-games-on-linux.html": "/clip-games-on-linux",
+    "medal-on-linux.html": "/medal-on-linux",
+    "shadowplay-on-linux.html": "/shadowplay-on-linux",
+    "steam-recording.html": "/steam-recording",
     "medalencoder-exe.html": "/medalencoder-exe",
+    "low-end-pc.html": "/low-end-pc",
     "pricing.html": "/pricing",
     "changelog.html": "/changelog",
     "code-signing.html": "/code-signing",
     "privacy.html": "/privacy",
     "terms.html": "/terms",
+    "guidelines.html": "/guidelines",
+}
+# question pages: page file -> its name in the breadcrumb
+GUIDES = {
+    "clip-games-on-linux.html": "Clip games on Linux", "medalencoder-exe.html": "MedalEncoder.exe", "low-end-pc.html": "Clipping on a low-end PC",
+    "linux.html": "Echo for Linux", "medal-alternative.html": "Medal alternatives", "medal-on-linux.html": "Medal on Linux",
+    "shadowplay-on-linux.html": "ShadowPlay on Linux", "steam-recording.html": "Steam Game Recording and Echo",
 }
 NOINDEX = ["404.html"]
 PRIORITY = {"/": "1.0", "/download": "0.9", "/vs-medal": "0.7", "/pricing": "0.7", "/changelog": "0.6"}
@@ -97,6 +110,15 @@ def jsonld(name, page, desc):
                   "isPartOf": {"@id": f"{ORIGIN}/#site"}, "about": {"@id": f"{ORIGIN}/#app"}},
                  {"@type": "BreadcrumbList", "itemListElement": [{"@type": "ListItem", "position": 1, "name": "Echo", "item": f"{ORIGIN}/"},
                                                                 {"@type": "ListItem", "position": 2, "name": "Echo vs Medal", "item": f"{ORIGIN}/vs-medal"}]}]
+    elif name in GUIDES:
+        u = ORIGIN + PAGES[name]
+        graph = [{"@type": "WebPage", "@id": f"{u}#page", "url": u, "name": text(head_info(page)[0]), "description": text(desc),
+                  "isPartOf": {"@id": f"{ORIGIN}/#site"}, "about": {"@id": f"{ORIGIN}/#app"}},
+                 {"@type": "BreadcrumbList", "itemListElement": [{"@type": "ListItem", "position": 1, "name": "Echo", "item": f"{ORIGIN}/"},
+                                                                {"@type": "ListItem", "position": 2, "name": GUIDES[name], "item": u}]}]
+        q = faq(page)
+        if q:
+            graph.append({"@type": "FAQPage", "@id": f"{u}#faq", "mainEntity": q})
     else:
         return ""
     data = json.dumps({"@context": "https://schema.org", "@graph": graph}, ensure_ascii=False, separators=(",", ":"))

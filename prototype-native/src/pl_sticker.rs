@@ -189,13 +189,15 @@ struct Decoded {
 thread_local! {
     /// file -> decoded (None = being decoded / failed)
     static CACHE: RefCell<HashMap<String, Option<Rc<Decoded>>>> = RefCell::new(HashMap::new());
-    /// overlay id -> (what it shows, its pixels - must stay alive while mpv shows them)
-    static SHOWN: RefCell<HashMap<usize, (String, Vec<u8>)>> = RefCell::new(HashMap::new());
+    /// overlay id -> (what it shows, where, its pixels - must stay alive while mpv shows them)
+    static SHOWN: RefCell<HashMap<usize, (String, (i32, i32), Vec<u8>)>> = RefCell::new(HashMap::new());
 }
 
 fn decode(ff: PathBuf, src: String) -> Option<(u32, u32, Vec<Vec<u8>>)> {
     let (w0, h0) = picture_size(&ff, Path::new(&src));
-    let k = (512.0 / w0.max(h0) as f64).min(1.0);
+    // a still keeps up to 2048 px, so a big screenshot stays sharp at full size; a GIF has up to 200 frames, so 512
+    let cap = if is_gif(&src) { 512.0 } else { 2048.0 };
+    let k = (cap / w0.max(h0) as f64).min(1.0);
     let (w, h) = (((w0 as f64 * k).round() as u32).max(1), ((h0 as f64 * k).round() as u32).max(1));
     let mut c = crate::edrender::hidden_cmd(&ff);
     c.args(["-v", "error", "-i", &src, "-vf", &format!("{}scale={w}:{h}:flags=bicubic,format=rgba", if is_gif(&src) { format!("fps={GIF_FPS}:round=down,") } else { String::new() })]);
@@ -256,8 +258,11 @@ pub fn overlay(e: &Editor, m: &crate::mpv::Mpv) {
         }
         let fi = if d.frames.len() > 1 { (((e.t - b.start) * GIF_FPS) as usize) % d.frames.len() } else { 0 };
         let op = b.opacity.clamp(0.0, 1.0);
-        let key = format!("{src}|{fi}|{:.0},{:.0},{w}x{h}|{op:.2}", x, y);
-        want.insert(FIRST_ID + n, (key, x.round() as i32, y.round() as i32, w, h, d, fi, op));
+        // the pixels only change with the picture, frame, size, opacity and the part cut off at the left / top;
+        // moving it is just a new position for the same pixels (redrawing on every mouse move made dragging lag)
+        let (xi, yi) = (x.round() as i32, y.round() as i32);
+        let key = format!("{src}|{fi}|{w}x{h}|{op:.2}|{},{}", (-xi).max(0), (-yi).max(0));
+        want.insert(FIRST_ID + n, (key, xi, yi, w, h, d, fi, op));
         n += 1;
     }
     SHOWN.with(|s| {
@@ -268,7 +273,13 @@ pub fn overlay(e: &Editor, m: &crate::mpv::Mpv) {
             s.remove(&id);
         }
         for (id, (key, x, y, w, h, d, fi, op)) in want {
-            if s.get(&id).is_some_and(|v| v.0 == key) {
+            if let Some(v) = s.get_mut(&id).filter(|v| v.0 == key) {
+                if v.1 != (x, y) {
+                    let (vw, vh) = (w - (-x).max(0) as u32, h - (-y).max(0) as u32);
+                    let addr = v.2.as_ptr() as usize;
+                    m.command(&["overlay-add", &id.to_string(), &x.max(0).to_string(), &y.max(0).to_string(), &format!("&{addr}"), "0", "bgra", &vw.to_string(), &vh.to_string(), &(vw * 4).to_string()]);
+                    v.1 = (x, y);
+                }
                 continue;
             }
             // mpv refuses a bitmap that starts outside the OSD: crop the part that sticks out on the left / top
@@ -279,7 +290,7 @@ pub fn overlay(e: &Editor, m: &crate::mpv::Mpv) {
             let (vw, vh) = (w - cx, h - cy);
             let Some(mut pm) = tiny_skia::Pixmap::new(vw, vh) else { continue };
             let tr = tiny_skia::Transform::from_scale(w as f32 / d.w as f32, h as f32 / d.h as f32).post_translate(-(cx as f32), -(cy as f32));
-            let paint = tiny_skia::PixmapPaint { opacity: op as f32, quality: tiny_skia::FilterQuality::Bilinear, ..Default::default() };
+            let paint = tiny_skia::PixmapPaint { opacity: op as f32, quality: tiny_skia::FilterQuality::Bicubic, ..Default::default() };
             pm.draw_pixmap(0, 0, d.frames[fi].as_ref(), &paint, tr, None);
             // tiny-skia is RGBA, mpv wants BGRA (both premultiplied)
             let mut buf = pm.take();
@@ -289,7 +300,7 @@ pub fn overlay(e: &Editor, m: &crate::mpv::Mpv) {
             let addr = buf.as_ptr() as usize;
             m.command(&["overlay-add", &id.to_string(), &x.max(0).to_string(), &y.max(0).to_string(), &format!("&{addr}"), "0", "bgra", &vw.to_string(), &vh.to_string(), &(vw * 4).to_string()]);
             // the old pixels may only go once mpv has the new ones
-            s.insert(id, (key, buf));
+            s.insert(id, (key, (x, y), buf));
         }
     });
 }

@@ -1584,7 +1584,6 @@
   "That folder isn't there": "Die map bestaat niet",
   "That folder name is reserved": "Die mapnaam is gereserveerd",
   "That's a system folder - pick a folder of your own, e.g. Videos/EchoClips": "Dat is een systeemmap - kies een eigen map, bijv. Videos/EchoClips",
-  "That's the last piece - its sound is still used": "Dat is het laatste stuk - het geluid wordt nog gebruikt",
   "That's your clips folder (or holds it) - pick the other app's folder": "Dat is je clipmap (of bevat hem) - kies de map van de andere app",
   "That's {} clips saved with Echo. Nice.": "Dat zijn {} clips opgeslagen met Echo. Mooi.",
   "The FPS test is already running": "De FPS-test loopt al",
@@ -1730,7 +1729,7 @@
   "Valorant": "Valorant",
   "Variable bitrate: an average, and more in busy moments up to a maximum.": "Variabele bitrate: een gemiddelde, en meer in drukke momenten tot een maximum.",
   "Variable bitrate: changes with the picture, at a quality step.": "Variabele bitrate: verandert met het beeld, bij een vast kwaliteitsniveau.",
-  "Vertical 9:16 - drag the yellow frame to choose what stays in view": "Verticaal 9:16 - sleep het gele kader om te kiezen wat in beeld blijft",
+  "Vertical 9:16 - drag the frame to choose what stays in view": "Verticaal 9:16 - sleep het kader om te kiezen wat in beeld blijft",
   "Vertical 9:16 for TikTok / Shorts - drag the frame on the video": "Verticaal 9:16 voor TikTok / Shorts - sleep het kader op de video",
   "Very high": "Zeer hoog",
   "Very short": "Heel kort",
@@ -2245,7 +2244,15 @@
   "While a game is open": "Terwijl een game open is",
   "the game is minimised": "de game is geminimaliseerd",
   "Marks a moment - it shows as a yellow marker on the next clip or recording you save": "Markeert een moment - het verschijnt als gele markering op de volgende clip of opname die je opslaat",
-  "{} in the recording · shows when you save it": "{} in de opname · verschijnt als je hem opslaat"
+  "{} in the recording · shows when you save it": "{} in de opname · verschijnt als je hem opslaat",
+  "5 GB free, nothing to set up. You get a 6-digit code by email - no password.": "5 GB gratis, niets in te stellen. Je krijgt een code van 6 cijfers per e-mail - geen wachtwoord.",
+  "One free account for everything: your profile page, share links with view counts and 5 GB of Echo Cloud backup. Signing in here also signs you in under Cloud, and the other way round.": "Eén gratis account voor alles: je profielpagina, deellinks met weergavetellers en 5 GB Echo Cloud-back-up. Hier inloggen logt je ook in onder Cloud, en andersom.",
+  "profile page, link views, 5 GB backup": "profielpagina, linkweergaven, 5 GB back-up",
+  "1440p in Echo Cloud": "1440p in Echo Cloud",
+  "Clips recorded in 1440p or more keep 1440p in Echo Cloud and in their share links, instead of 1080p. They take more of your space. Counts for new uploads.": "Clips die in 1440p of meer zijn opgenomen, houden 1440p in Echo Cloud en in hun deellinks, in plaats van 1080p. Ze nemen meer van je ruimte in. Geldt voor nieuwe uploads.",
+  "Part of Echo Premium": "Onderdeel van Echo Premium",
+  "Nothing to paste - copy a picture or a file first": "Niets om te plakken - kopieer eerst een afbeelding of een bestand",
+  "Pasting needs wl-clipboard (sudo dnf install wl-clipboard)": "Plakken heeft wl-clipboard nodig (sudo dnf install wl-clipboard)"
  },
- "version": 13
+ "version": 15
 }

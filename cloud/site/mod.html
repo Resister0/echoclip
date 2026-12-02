@@ -1,61 +1,127 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" data-type="software" data-radius="round" data-ground="sage" data-buttons="arrow" data-motion>
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Moderation - Echo</title>
+<meta name="description" content="Echo's moderators' page.">
+<meta name="theme-color" content="#7c5cff">
 <meta name="robots" content="noindex, nofollow">
-<title>Echo moderation</title>
+<link rel="icon" href="/favicon.ico?v=2" sizes="48x48">
+<link rel="icon" href="/favicon.svg?v=2" type="image/svg+xml">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png?v=2">
+<meta name="site-kind" content="software">
+<meta name="page-type" content="software">
+<link rel="stylesheet" href="/fonts/fonts.css">
+<link rel="stylesheet" href="/assets/system.css">
+<link rel="stylesheet" href="/assets/motion/motion.css">
+<link rel="stylesheet" href="/assets/layout/layout.css">
+<link rel="stylesheet" href="/echo.css">
+<link rel="stylesheet" href="/sub.css">
+<script>try{var t=localStorage.getItem("echo-theme");if(t)document.documentElement.dataset.theme=t}catch(e){}</script>
+<script src="/echo-head.js"></script>
 <style>
-  :root { --bg:#0e0f12; --card:#16181d; --line:#262a31; --text:#eceef2; --muted:#9097a3; --faint:#5e6570; --good:#3fb27f; --bad:#e5534b; --accent:#8b7cf6; }
-  @media (prefers-color-scheme: light) { :root { --bg:#f6f7f9; --card:#fff; --line:#e3e6eb; --text:#16181d; --muted:#5b6270; --faint:#8a919c; --good:#1f8a5b; --bad:#c93a32; --accent:#6d5ce8; } }
-  * { box-sizing:border-box; }
-  body { margin:0; background:var(--bg); color:var(--text); font:14px/1.45 system-ui,Segoe UI,Arial,sans-serif; }
-  main { max-width:1080px; margin:0 auto; padding:28px 16px 60px; }
-  h1 { font-size:22px; margin:0; } h2 { font-size:13px; text-transform:uppercase; letter-spacing:.06em; color:var(--muted); margin:28px 0 10px; font-weight:600; }
-  .top { display:flex; align-items:center; gap:12px; flex-wrap:wrap; } .top .sp { flex:1; }
-  .sub { color:var(--muted); font-size:13px; }
-  button, input, textarea { font:inherit; color:var(--text); background:var(--card); border:1px solid var(--line); border-radius:8px; padding:7px 12px; }
-  button { cursor:pointer; } button:hover { border-color:var(--muted); }
-  .grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(170px,1fr)); gap:10px; }
-  .tile { background:var(--card); border:1px solid var(--line); border-radius:12px; padding:14px 16px; }
-  .tile .k { color:var(--muted); font-size:12.5px; } .tile .v { font-size:26px; font-weight:650; margin-top:4px; font-variant-numeric:tabular-nums; }
-  .tile .s { color:var(--faint); font-size:12px; margin-top:2px; }
-  .hero { grid-column:span 2; } .hero .v { font-size:32px; }
-  .pill { display:inline-block; font-size:12px; font-weight:600; padding:2px 8px; border-radius:99px; margin-left:6px; vertical-align:middle; }
-  .pill.good { color:var(--good); background:color-mix(in srgb,var(--good) 14%,transparent); }
-  .pill.bad { color:var(--bad); background:color-mix(in srgb,var(--bad) 14%,transparent); }
-  table { width:100%; border-collapse:collapse; background:var(--card); border:1px solid var(--line); border-radius:12px; overflow:hidden; font-size:13px; }
-  th, td { text-align:left; padding:8px 12px; border-bottom:1px solid var(--line); white-space:nowrap; }
-  th { color:var(--muted); font-weight:600; font-size:12px; } tr:last-child td { border-bottom:0; }
-  td.n, th.n { text-align:right; font-variant-numeric:tabular-nums; }
-  .wrap { overflow-x:auto; border-radius:12px; }
-  .bar { height:6px; border-radius:3px; background:var(--line); width:90px; display:inline-block; vertical-align:middle; margin-left:8px; }
-  .bar i { display:block; height:100%; border-radius:3px; background:var(--accent); }
-  .bar i.full { background:var(--bad); }
-  .login { max-width:420px; margin:80px auto; background:var(--card); border:1px solid var(--line); border-radius:14px; padding:22px; }
-  .login input { width:100%; margin:12px 0; }
-  textarea { resize:vertical; line-height:1.4; }
-  details.sec > summary { cursor:pointer; list-style:none; display:flex; align-items:center; gap:8px; }
-  details.sec > summary::-webkit-details-marker { display:none; }
-  details.sec > summary h2 { margin:0; } details.sec > summary::after { content:"▸"; color:var(--muted); }
-  details.sec[open] > summary::after { content:"▾"; } details.sec { margin:28px 0 8px; }
-  .err { color:var(--bad); margin-top:8px; } .note { color:var(--faint); font-size:12px; margin-top:24px; }
-  .two { display:grid; grid-template-columns:1fr 1fr; gap:10px; } @media (max-width:720px) { .two { grid-template-columns:1fr; } }
-  .chart { background:var(--card); border:1px solid var(--line); border-radius:12px; padding:14px 16px 8px; margin-top:10px; }
-  .chart svg { width:100%; height:150px; display:block; } .chart .lg { color:var(--muted); font-size:12px; display:flex; gap:14px; margin-bottom:6px; }
-  .chart .lg i { display:inline-block; width:10px; height:10px; border-radius:2px; margin-right:5px; vertical-align:-1px; }
-  .chart .ax { display:flex; justify-content:space-between; color:var(--faint); font-size:11px; margin-top:4px; }
-  a { color:var(--accent); }
-  .rep { background:var(--card); border:1px solid var(--line); border-radius:12px; padding:14px 16px; margin-bottom:10px; }
-  .rep .hd { display:flex; gap:10px; align-items:center; flex-wrap:wrap; } .rep .hd a { font-weight:600; } .rep .hd .sp { flex:1; }
-  .rep ul { margin:8px 0 0; padding-left:18px; color:var(--muted); font-size:13px; } .rep li b { color:var(--text); font-weight:600; }
-  .rep .act { display:flex; gap:8px; flex-wrap:wrap; margin-top:10px; align-items:center; }
-  button.danger { color:var(--bad); } .gone { color:var(--faint); font-style:italic; }
-  @media (max-width:520px) { .hero { grid-column:span 1; } }
+#app { --md-bg:#0a0a0a; --md-card:#151515; --md-line:#ffffff1f; --md-text:#efefef; --md-muted:#b5b5bb; --md-bad:#ff8b84; --md-warn:#e0b25a; --md-accent:#7c5cff; --md-link:#c3b5ff; min-height:60vh; font-size:16px; line-height:1.5; color-scheme:dark;
+h1 { font-size:clamp(34px,2vw + 22px,48px); font-weight:500; letter-spacing:-.04em; line-height:1.05; margin:0; max-width:none; } h2 { font-size:24px; font-weight:500; letter-spacing:-.02em; margin:0; } h3 { font-size:18px; font-weight:500; margin:28px 0 10px; }
+a { color:var(--md-link); } p { margin:0 0 10px; }
+.sub { color:var(--md-muted); font-size:13.5px; } .err { color:var(--md-bad); min-height:1.2em; font-size:13.5px; margin:6px 0 0; }
+.top, .hd, .act, .find, .flt { display:flex; align-items:center; gap:8px; flex-wrap:wrap; } .sp { flex:1; }
+button, input, select { font:inherit; color:var(--md-text); background:var(--md-card); border:1px solid var(--md-line); border-radius:999px; padding:7px 18px; min-height:44px; }
+button { cursor:pointer; } button:hover { border-color:var(--md-muted); } button:disabled { opacity:.5; cursor:default; }
+button.go { background:#6a4cf5; border-color:#6a4cf5; color:#fff; } button.go:hover { background:#7c5cff; } button.danger { color:var(--md-bad); }
+button.quiet { background:none; border-color:transparent; color:var(--md-muted); min-height:30px; padding:3px 8px; } button.quiet:hover { color:var(--md-text); border-color:var(--md-line); }
+:focus-visible { outline:2px solid var(--md-accent); outline-offset:2px; }
+.top { gap:14px; }
+.tabs { display:flex; flex-wrap:nowrap; gap:4px; margin:20px 0 18px; border-bottom:1px solid var(--md-line); overflow-x:auto; scrollbar-width:none; }
+.tabs button { flex:none; background:none; border:0; border-bottom:2px solid transparent; border-radius:0; color:var(--md-muted); white-space:nowrap; }
+.tabs button:hover { color:var(--md-text); } .tabs [aria-selected=true] { color:var(--md-text); border-bottom-color:var(--md-accent); }
+.tabs b { background:#e0483f; color:#fff; border-radius:99px; padding:0 7px; font-size:12px; margin-left:4px; }
+.nums { display:grid; grid-template-columns:repeat(4,1fr); gap:1px; background:var(--md-line); border:1px solid var(--md-line); border-radius:12px; overflow:hidden; margin-bottom:14px; }
+.nums div { background:var(--md-card); padding:12px 16px; color:var(--md-muted); font-size:13px; } .nums b { display:block; font-size:22px; color:var(--md-text); font-variant-numeric:tabular-nums; }
+.flt { margin-bottom:12px; } .flt button { min-height:32px; padding:3px 12px; border-radius:99px; color:var(--md-muted); } .flt [aria-pressed=true] { color:var(--md-text); border-color:var(--md-muted); }
+.tile, .rep { background:var(--md-card); border:1px solid var(--md-line); border-radius:16px; padding:16px 18px; margin-bottom:12px; }
+.rep { display:flex; gap:16px; } .rep.urgent { border-color:var(--md-bad); } .rep .in { flex:1; min-width:0; } .rep .pic:empty { display:none; }
+.rep .pic img { width:160px; aspect-ratio:16/9; object-fit:cover; border-radius:8px; background:var(--md-line); display:block; } .rep .pic img.av { width:72px; aspect-ratio:1; border-radius:50%; }
+.rep .hd a { font-weight:600; overflow-wrap:anywhere; } .rep ul { margin:8px 0 0; padding-left:18px; color:var(--md-muted); font-size:13.5px; } .rep li b { color:var(--md-text); font-weight:600; } .rep .act { margin-top:12px; }
+.pill { font-size:12px; font-weight:600; padding:2px 9px; border-radius:99px; color:var(--md-muted); background:color-mix(in srgb,var(--md-muted) 16%,transparent); white-space:nowrap; }
+.pill.bad { color:var(--md-bad); background:color-mix(in srgb,var(--md-bad) 15%,transparent); }
+.find { margin-bottom:14px; } .find input { flex:1; min-width:180px; } .note { margin-bottom:8px; }
+.warn { border:1px solid var(--md-warn); color:var(--md-warn); border-radius:10px; padding:10px 14px; margin-bottom:14px; }
+.who { display:flex; gap:16px; align-items:center; margin:6px 0 14px; } .who .face { width:64px; height:64px; border-radius:50%; flex:none; display:grid; place-items:center; color:#fff; font-weight:700; font-size:24px; overflow:hidden; } .who .face img { width:100%; height:100%; object-fit:cover; } .who + .act { margin-bottom:8px; }
+.two { display:grid; grid-template-columns:1fr 1fr; gap:24px; } .two > * { min-width:0; }
+.ln { list-style:none; margin:0; padding:0; } .ln li { padding:7px 0; border-bottom:1px solid var(--md-line); overflow-wrap:anywhere; } .ln li:last-child { border-bottom:0; }
+.shares { display:grid; grid-template-columns:repeat(auto-fill,minmax(200px,1fr)); gap:14px; } .sh { display:grid; gap:3px; align-content:start; min-width:0; } .sh a { position:relative; display:block; aspect-ratio:16/9; border-radius:8px; overflow:hidden; background:var(--md-line); } .sh img { width:100%; height:100%; object-fit:cover; display:block; } .sh a span { position:absolute; right:6px; bottom:6px; background:#000a; color:#fff; font-size:12px; border-radius:5px; padding:0 5px; } .sh a span:empty { display:none; } .sh b { font-weight:600; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; } .sh button { margin-top:4px; justify-self:start; min-height:32px; padding:3px 12px; } .sh.off a { opacity:.45; }
+.tw { overflow-x:auto; border:1px solid var(--md-line); border-radius:12px; } table { width:100%; border-collapse:collapse; background:var(--md-card); font-size:13.5px; }
+th, td { text-align:left; padding:8px 12px; border-bottom:1px solid var(--md-line); white-space:nowrap; } td.wide { white-space:normal; min-width:180px; } th { color:var(--md-muted); font-weight:600; } tr:last-child td { border-bottom:0; } td.n, th.n { text-align:right; font-variant-numeric:tabular-nums; }
+.chips { display:flex; flex-wrap:wrap; gap:8px; } .chip { display:inline-flex; align-items:center; border:1px solid var(--md-line); border-radius:99px; padding-left:12px; } .chip.block { border-color:var(--md-bad); } .chip button { border:0; background:none; min-height:32px; padding:0 10px; color:var(--md-muted); } .chip button:hover { color:var(--md-text); }
+@media (max-width:720px) { .two { grid-template-columns:1fr; gap:0; } .nums { grid-template-columns:1fr 1fr; } .rep { flex-direction:column; gap:10px; } }
+input { border-radius:14px; }
+.no { max-width:56ch; padding:40px 0 80px; } .no p { margin-top:16px; font-size:18px; color:#d6d6d6; }
+}
+.rep blockquote{margin:8px 0;padding:8px 14px;border-left:3px solid #7c5cff;background:#ffffff0a;border-radius:0 10px 10px 0;white-space:pre-wrap;overflow-wrap:anywhere}
 </style>
 </head>
 <body>
-<main id="app"></main>
-<script src="/mod.js"></script>
+<header class="nav">
+  <div class="wrap nav__bar">
+    <a class="skip-link" href="#top">Skip to content</a>
+    <a class="nav__logo" href="/"><span class="ec-logo"><svg viewBox="0 0 64 64" aria-hidden="true"><g opacity=".72"><path d="M11.8 40 A21.75 21.75 0 1 1 35.6 53.5 A1.75 1.75 0 0 1 35 50 A18.25 18.25 0 1 0 15 38.7 A1.75 1.75 0 0 1 11.8 40Z" fill="#fff" stroke-width="0"/><path d="M18 16.7 L9.4 21.2 L17.7 26.4Z" fill="#fff" stroke="#fff" stroke-width="2" stroke-linejoin="round"/></g><path d="M27.6 21.4 L43.2 31.9 L27.6 42.4Z" fill="#fff" stroke="#fff" stroke-width="2" stroke-linejoin="round"/></svg></span>Echo</a>
+    <nav class="nav__links" aria-label="Main">
+      <div class="nav__item"><a class="nav__link" href="/features">Features <svg class="chev" viewBox="0 0 12 12" aria-hidden="true"><path d="M3 4.5l3 3 3-3" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg></a><div class="nav__menu"><div class="wrap grid"><div class="menu-col span-3"><span class="t-label">Record</span><a href="/#features">Save with one key</a><a href="/#sound">Sound tracks</a><a href="/features#recording">Screenshots and bookmarks</a></div><div class="menu-col span-3"><span class="t-label">Edit</span><a href="/#edit">Trim and captions</a><a href="/features#editor">Vertical clips, montages, GIFs</a></div><div class="menu-col span-3"><span class="t-label">Share</span><a href="/#share">Copy for Discord</a><a href="/features#sharing">Share links</a></div><div class="menu-col span-3"><span class="t-label">Keep</span><a href="/#switch">Bring in old clips</a><a href="/#storage">Back up to your own cloud</a><a href="/features">All features</a></div></div></div></div>
+      <div class="nav__item"><a class="nav__link" href="/guides">Guides <svg class="chev" viewBox="0 0 12 12" aria-hidden="true"><path d="M3 4.5l3 3 3-3" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg></a><div class="nav__menu"><div class="wrap grid"><div class="menu-col span-3"><span class="t-label">Games</span><a href="/guides/counter-strike-2">Counter-Strike 2</a><a href="/guides/minecraft">Minecraft</a><a href="/guides/fortnite">Fortnite</a><a href="/guides/roblox">Roblox</a><a href="/guides#games">All games</a></div><div class="menu-col span-3"><span class="t-label">Start here</span><a href="/guides/clip-on-pc">How to clip on PC</a><a href="/clip-games-on-linux">Clipping on Linux</a><a href="/low-end-pc">Clipping on a low-end PC</a></div><div class="menu-col span-3"><span class="t-label">Share</span><a href="/guides/discord-without-nitro">Clips on Discord without Nitro</a><a href="/guides/clips-for-tiktok">Clips for TikTok and Shorts</a></div><div class="menu-col span-3"><span class="t-label">Compare</span><a href="/vs-medal">Echo vs Medal</a><a href="/medal-alternative">Medal alternatives</a><a href="/steam-recording">Steam recording</a></div></div></div></div>
+      <div class="nav__item"><a class="nav__link" href="/clips">Clips</a></div>
+      <div class="nav__item"><a class="nav__link" href="/pricing">Echo Premium</a></div>
+      <div class="nav__item"><a class="nav__link" href="/help">Help</a></div>
+      <div class="nav__item"><a class="nav__link" href="https://discord.gg/JPVewEfUQs">Discord</a></div>
+    </nav>
+    <div class="nav__actions">
+      <!-- i18n:pick -->
+<div class="langpick" translate="no"><button class="langbtn" type="button" aria-expanded="false" aria-haspopup="true" aria-label="Language: English" title="English"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.5 2.7 3.8 5.7 3.8 9s-1.3 6.3-3.8 9c-2.5-2.7-3.8-5.7-3.8-9S9.5 5.7 12 3z"/></svg><span>EN</span></button><div class="langpop" hidden><a href="/" hreflang="en" lang="en" aria-current="true">English</a><a href="/pt/" hreflang="pt" lang="pt">Português (Brasil)</a><a href="/de/" hreflang="de" lang="de">Deutsch</a><a href="/es/" hreflang="es" lang="es">Español</a><a href="/fr/" hreflang="fr" lang="fr">Français</a><a href="/tr/" hreflang="tr" lang="tr">Türkçe</a><a href="/ja/" hreflang="ja" lang="ja">日本語</a><a href="/da/" hreflang="da" lang="da">Dansk</a><a href="/fo/" hreflang="fo" lang="fo">Føroyskt</a><a href="/pl/" hreflang="pl" lang="pl">Polski</a><a href="/it/" hreflang="it" lang="it">Italiano</a><a href="/nl/" hreflang="nl" lang="nl">Nederlands</a><a href="/sv/" hreflang="sv" lang="sv">Svenska</a><a href="/no/" hreflang="no" lang="no">Norsk</a><a href="/ru/" hreflang="ru" lang="ru">Русский</a><a href="/uk/" hreflang="uk" lang="uk">Українська</a><a href="/lt/" hreflang="lt" lang="lt">Lietuvių</a><a href="/lv/" hreflang="lv" lang="lv">Latviešu</a><a href="/vi/" hreflang="vi" lang="vi">Tiếng Việt</a></div></div>
+<!-- /i18n:pick -->
+      <button class="themebtn" id="themebtn" type="button" title="Theme" aria-label="Theme" aria-expanded="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3a9 9 0 1 0 0 18c.9 0 1.5-.7 1.5-1.5 0-.4-.2-.8-.4-1.1-.3-.3-.4-.6-.4-1 0-.8.7-1.5 1.5-1.5H16a5 5 0 0 0 5-5c0-4.4-4-7.9-9-7.9z"/><circle cx="7.6" cy="11.2" r="1.7" fill="#2fa8e0" stroke="none"/><circle cx="10.2" cy="7.4" r="1.7" fill="#7c5cff" stroke="none"/><circle cx="14.6" cy="7.4" r="1.7" fill="#f07a1a" stroke="none"/><circle cx="17.1" cy="11.2" r="1.7" fill="#2fbf86" stroke="none"/></svg></button>
+      <div class="themes" id="themes" hidden><p>Theme</p></div>
+      <a class="btn btn--primary" href="/download">Download Echo</a>
+    </div>
+    <button class="nav__toggle" type="button" aria-expanded="false" aria-label="Menu">
+      <svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true"><path d="M2 5h14M2 13h14" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
+    </button>
+  </div>
+</header>
+<main id="top" class="sub sub--mod">
+<section>
+  <div class="wrap"><div id="app"></div></div>
+</section>
+</main>
+<footer class="footer closing footer--dark ec-subfoot">
+  <div class="wrap">
+    <div class="closing__links">
+      <div class="ec-fcols">
+        <div class="stack-4">
+          <a class="nav__logo" href="/"><span class="ec-logo"><svg viewBox="0 0 64 64" aria-hidden="true"><g opacity=".72"><path d="M11.8 40 A21.75 21.75 0 1 1 35.6 53.5 A1.75 1.75 0 0 1 35 50 A18.25 18.25 0 1 0 15 38.7 A1.75 1.75 0 0 1 11.8 40Z" fill="#fff" stroke-width="0"/><path d="M18 16.7 L9.4 21.2 L17.7 26.4Z" fill="#fff" stroke="#fff" stroke-width="2" stroke-linejoin="round"/></g><path d="M27.6 21.4 L43.2 31.9 L27.6 42.4Z" fill="#fff" stroke="#fff" stroke-width="2" stroke-linejoin="round"/></svg></span>EchoClip</a>
+          <p class="footer__lede">A free, open-source game clip recorder for Windows and Linux.</p>
+        </div>
+        <div class="footer__col"><h3>Echo</h3><ul><li><a href="/features">Features</a></li><li><a href="/clips">Clips</a></li><li><a href="/download">Download Echo</a></li><li><a href="/pricing">Echo Premium</a></li><li><a href="/changelog">Changelog</a></li><li><a href="/linux">Echo for Linux</a></li></ul></div>
+        <div class="footer__col"><h3>Guides</h3><ul><li><a href="/guides">All guides</a></li><li><a href="/guides#games">How to clip your game</a></li><li><a href="/clip-games-on-linux">Clipping on Linux</a></li><li><a href="/low-end-pc">Clipping on a low-end PC</a></li><li><a href="/#switch">Bring in old clips</a></li></ul></div>
+        <div class="footer__col"><h3>Compare</h3><ul><li><a href="/vs-medal">Echo vs Medal</a></li><li><a href="/medal-alternative">Medal alternatives</a></li><li><a href="/medal-on-linux">Medal on Linux</a></li><li><a href="/shadowplay-on-linux">ShadowPlay on Linux</a></li><li><a href="/steam-recording">Steam recording</a></li><li><a href="/medalencoder-exe">MedalEncoder.exe</a></li></ul></div>
+        <div class="footer__col"><h3>Help</h3><ul><li><a href="/help">Help and fixes</a></li><li><a href="https://discord.gg/JPVewEfUQs">Discord</a></li><li><a href="mailto:support@echoclip.link">Email support</a></li><li><a href="/status">Status</a></li></ul></div>
+        <div class="footer__col"><h3>Project</h3><ul><li><a href="https://github.com/Resister0/echoclip">GitHub</a></li><li><a href="/code-signing">Code signing policy</a></li><li><a href="/guidelines">Guidelines</a></li><li><a href="/terms">Terms</a></li><li><a href="/privacy">Privacy</a></li></ul></div>
+      </div>
+      <div class="ec-more" aria-label="More from Sonela">
+        <a class="ec-more__brand" href="https://sonela.app/"><img src="/icons/sonela.svg" alt="" width="32" height="32" loading="lazy"><span><b>More from Sonela</b><small>Echo is part of Sonela: small, free apps for PC gamers</small></span></a>
+        <a class="ec-more__app" href="https://sonela.app/aimdot"><img src="/icons/aimdot.svg" alt="" width="32" height="32" loading="lazy"><span><b>Aimdot</b><small>Crosshair overlay · out now</small></span></a>
+        <a class="ec-more__app" href="https://sonela.app/lasso"><img src="/icons/lasso.svg" alt="" width="32" height="32" loading="lazy"><span><b>Lasso</b><small>Screenshot tool · out now</small></span></a>
+        <a class="ec-more__link" href="https://sonela.app/">sonela.app</a>
+      </div>
+      <div class="footer__legal">
+        <span>&copy; 2026 EchoClip · "Echo" for short · Open source (GPL-3.0)</span>
+        <span>Discord, Medal, Windows and other product names belong to their owners. EchoClip isn't connected to them.</span>
+      </div>
+    </div>
+  </div>
+</footer>
+<script src="/site.js"></script>
+<script type="module" src="/mod.js"></script>
+<script type="module" src="/assets/system.js"></script>
+<script type="module" src="/assets/motion/motion.js"></script>
 </body>
 </html>

@@ -4,7 +4,7 @@ import { T, Ic, Icon, Tip, TipArea, TipLayer, Toast, Notes, Note, ToastLayer, Ic
 export { CopyCfg } // Copy menu sizes + default (copy.rs)
 import { Card, GridRow, FOpt, FLine, Flip, HoverVid, Lib, CDrag, CardView, ListCard, SavingCard, FilterPanel, FPill } from "library.slint";
 import { Play, PlayerView } from "player.slint";
-import { Pf, PfClip, PfFriend, PfSwatch } from "lib_profile.slint"; // Echo Profile
+import { Pf, PfBadge, PfClip, PfFriend, PfSwatch } from "lib_profile.slint"; // Echo Profile
 import { Fx, FxPart, FxLayer } from "lib_fx.slint"; // background effect
 import { SDrop, SDropLayer } from "settings.slint"; // shared Settings dropdown list
 import { S, Cp, EcPlans, EcPlan, SOpt, SRow, SBox, SNav, ThemeCard, SettingsPage, SettingsNav, TopGlow } from "settings.slint";
@@ -43,7 +43,7 @@ import "fonts/JetBrainsMono-Regular.ttf";
 import "fonts/JetBrainsMono-SemiBold.ttf";
 export { Focus }
 
-export { Fx, FxPart, Pf, PfClip, PfFriend, PfSwatch }
+export { Fx, FxPart, Pf, PfBadge, PfClip, PfFriend, PfSwatch }
 export { Card, GridRow, FOpt, FLine, Flip, HoverVid, Lib, CDrag, Tidy, TRow, Shots, Shot, Play, Toast, Notes, Note, S, SOpt, SRow, SBox, SNav, ThemeCard, T, Dlg, DChoice, HomeState, Upd, UpdOld, Su, SuStep, LangItem, Tour, Cp, EcPlans, EcPlan, Cm, CmItem, Ecm, EcmRow, Ed, EdSeg, EdTxt, EdTick, EdAud, EdMenu }
 
 export struct NavItem {
@@ -653,6 +653,7 @@ export component AppWindow inherits Window {
     callback pick-filter(string);
     callback search(string);
     callback set-cols(int);
+    out property <int> grid-cols: 4;    // the last set-cols: the first one comes before Rust listens
     callback set-sort(string);
     callback set-view(bool);
     callback fsearch(string);
@@ -2133,11 +2134,15 @@ export component AppWindow inherits Window {
                         // the picture, then the name + details (52 px) and a row of buttons (42 px) under it
                         property <length> card-h: card-w * 9 / 16 + 2px + 60px;
                         init => {
+                            root.grid-cols = self.cols;
                             root.set-cols(self.cols);
                             Over.grid-card-w(self.card-w);
                         }
                         changed card-w => { Over.grid-card-w(self.card-w); }
-                        changed cols => { root.set-cols(self.cols); }
+                        changed cols => {
+                            root.grid-cols = self.cols;
+                            root.set-cols(self.cols);
+                        }
                         // 10 Nov 2026: back to the top when another folder / filter opens - the ListView kept the old
                         // scroll position, so a short list (one clip) sat scrolled half out of view until it re-measured.
                         // Rust bumps lib-top-seq AFTER the new rows are in, and once more when they're measured.

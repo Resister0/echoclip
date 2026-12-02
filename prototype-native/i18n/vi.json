@@ -1584,7 +1584,6 @@
   "That folder isn't there": "Thư mục đó không tồn tại",
   "That folder name is reserved": "Tên thư mục đó đã được dành riêng",
   "That's a system folder - pick a folder of your own, e.g. Videos/EchoClips": "Đó là thư mục hệ thống - hãy chọn thư mục riêng của bạn, ví dụ Videos/EchoClips",
-  "That's the last piece - its sound is still used": "Đó là đoạn cuối cùng - âm thanh của nó vẫn được dùng",
   "That's your clips folder (or holds it) - pick the other app's folder": "Đó là thư mục clip của bạn (hoặc chứa nó) - hãy chọn thư mục của ứng dụng kia",
   "That's {} clips saved with Echo. Nice.": "Bạn đã lưu {} clip với Echo. Tuyệt!",
   "The FPS test is already running": "Bài kiểm tra FPS đang chạy rồi",
@@ -1730,7 +1729,7 @@
   "Valorant": "Valorant",
   "Variable bitrate: an average, and more in busy moments up to a maximum.": "Bitrate biến thiên: một mức trung bình, và cao hơn trong cảnh động tới mức tối đa.",
   "Variable bitrate: changes with the picture, at a quality step.": "Bitrate biến thiên: thay đổi theo hình ảnh, ở một mức chất lượng cố định.",
-  "Vertical 9:16 - drag the yellow frame to choose what stays in view": "Dọc 9:16 - kéo khung màu vàng để chọn phần nào được giữ lại",
+  "Vertical 9:16 - drag the frame to choose what stays in view": "Dọc 9:16 - kéo khung để chọn phần nào được giữ lại",
   "Vertical 9:16 for TikTok / Shorts - drag the frame on the video": "Dọc 9:16 cho TikTok / Shorts - kéo khung trên video",
   "Very high": "Rất cao",
   "Very short": "Rất ngắn",
@@ -2245,7 +2244,15 @@
   "While a game is open": "Khi có game đang mở",
   "the game is minimised": "game đang thu nhỏ",
   "Marks a moment - it shows as a yellow marker on the next clip or recording you save": "Đánh dấu một khoảnh khắc - nó hiện thành dấu vàng trên clip hoặc bản ghi tiếp theo bạn lưu",
-  "{} in the recording · shows when you save it": "{} trong bản ghi · hiện khi bạn lưu nó"
+  "{} in the recording · shows when you save it": "{} trong bản ghi · hiện khi bạn lưu nó",
+  "5 GB free, nothing to set up. You get a 6-digit code by email - no password.": "Miễn phí 5 GB, không cần thiết lập gì. Bạn nhận mã 6 chữ số qua email - không cần mật khẩu.",
+  "One free account for everything: your profile page, share links with view counts and 5 GB of Echo Cloud backup. Signing in here also signs you in under Cloud, and the other way round.": "Một tài khoản miễn phí cho mọi thứ: trang hồ sơ của bạn, liên kết chia sẻ có đếm lượt xem và 5 GB sao lưu Echo Cloud. Đăng nhập ở đây cũng sẽ đăng nhập bạn trong mục Cloud, và ngược lại.",
+  "profile page, link views, 5 GB backup": "trang hồ sơ, lượt xem liên kết, sao lưu 5 GB",
+  "1440p in Echo Cloud": "1440p trong Echo Cloud",
+  "Clips recorded in 1440p or more keep 1440p in Echo Cloud and in their share links, instead of 1080p. They take more of your space. Counts for new uploads.": "Clip quay ở 1440p trở lên giữ 1440p trong Echo Cloud và trong liên kết chia sẻ, thay vì 1080p. Chúng chiếm nhiều dung lượng của bạn hơn. Áp dụng cho các lượt tải lên mới.",
+  "Part of Echo Premium": "Thuộc Echo Premium",
+  "Nothing to paste - copy a picture or a file first": "Không có gì để dán - hãy sao chép một ảnh hoặc một tệp trước",
+  "Pasting needs wl-clipboard (sudo dnf install wl-clipboard)": "Muốn dán cần wl-clipboard (sudo dnf install wl-clipboard)"
  },
- "version": 11
+ "version": 13
 }

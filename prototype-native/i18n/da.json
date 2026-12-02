@@ -1584,7 +1584,6 @@
   "That folder isn't there": "Den mappe er der ikke",
   "That folder name is reserved": "Det mappenavn er reserveret",
   "That's a system folder - pick a folder of your own, e.g. Videos/EchoClips": "Det er en systemmappe - vælg en mappe, der er din egen, f.eks. Videos/EchoClips",
-  "That's the last piece - its sound is still used": "Det er det sidste stykke - dets lyd bruges stadig",
   "That's your clips folder (or holds it) - pick the other app's folder": "Det er din clipsmappe (eller den ligger i den) - vælg den anden apps mappe",
   "That's {} clips saved with Echo. Nice.": "Det er {} clips gemt med Echo. Nice.",
   "The FPS test is already running": "FPS-testen kører allerede",
@@ -1730,7 +1729,7 @@
   "Valorant": "Valorant",
   "Variable bitrate: an average, and more in busy moments up to a maximum.": "Variabel bitrate: et gennemsnit, og mere i hektiske øjeblikke op til et maksimum.",
   "Variable bitrate: changes with the picture, at a quality step.": "Variabel bitrate: følger billedet, på et kvalitetstrin.",
-  "Vertical 9:16 - drag the yellow frame to choose what stays in view": "Lodret 9:16 - træk i den gule ramme for at vælge, hvad der skal være i billedet",
+  "Vertical 9:16 - drag the frame to choose what stays in view": "Lodret 9:16 - træk i rammen for at vælge, hvad der skal være i billedet",
   "Vertical 9:16 for TikTok / Shorts - drag the frame on the video": "Lodret 9:16 til TikTok / Shorts - træk rammen på videoen",
   "Very high": "Meget høj",
   "Very short": "Meget korte",
@@ -2245,7 +2244,15 @@
   "While a game is open": "Mens et spil er åbent",
   "the game is minimised": "spillet er minimeret",
   "Marks a moment - it shows as a yellow marker on the next clip or recording you save": "Markerer et øjeblik - det vises som en gul markør på det næste clip eller den næste optagelse, du gemmer",
-  "{} in the recording · shows when you save it": "{} i optagelsen · vises, når du gemmer den"
+  "{} in the recording · shows when you save it": "{} i optagelsen · vises, når du gemmer den",
+  "5 GB free, nothing to set up. You get a 6-digit code by email - no password.": "5 GB gratis, intet at sætte op. Du får en 6-cifret kode på mail - ingen adgangskode.",
+  "One free account for everything: your profile page, share links with view counts and 5 GB of Echo Cloud backup. Signing in here also signs you in under Cloud, and the other way round.": "Én gratis konto til det hele: din profilside, delingslinks med visningstal og 5 GB backup i Echo Cloud. Logger du ind her, logger du også ind under Sky, og omvendt.",
+  "profile page, link views, 5 GB backup": "profilside, linkvisninger, 5 GB backup",
+  "1440p in Echo Cloud": "1440p i Echo Cloud",
+  "Clips recorded in 1440p or more keep 1440p in Echo Cloud and in their share links, instead of 1080p. They take more of your space. Counts for new uploads.": "Klip optaget i 1440p eller mere beholder 1440p i Echo Cloud og i deres delingslinks i stedet for 1080p. De fylder mere af din plads. Gælder nye uploads.",
+  "Part of Echo Premium": "Del af Echo Premium",
+  "Nothing to paste - copy a picture or a file first": "Intet at indsætte - kopiér først et billede eller en fil",
+  "Pasting needs wl-clipboard (sudo dnf install wl-clipboard)": "Indsætning kræver wl-clipboard (sudo dnf install wl-clipboard)"
  },
- "version": 14
+ "version": 16
 }

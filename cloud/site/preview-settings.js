@@ -1,0 +1,72 @@
+// The other Settings pages of the homepage preview, loaded when one is opened. Names and lines are the app's own
+// (settings.rs), so its language packs (/app-lang) translate them. A row: kind, name, line under it, value.
+// sw = switch (on?), seg = [choices, chosen], sel = choices a click goes through, sl = slider (%), keys of a group in [].
+window.ECHO_SET = {
+  quality: ["Quality", "How sharp and smooth your clips are, and how much space they take.", [
+    ["Recording"],
+    ["seg", "Resolution", "", [["720p", "1080p", "1440p", "4K"], 1]],
+    ["seg", "Frame rate", "", [["30", "60", "120"], 1]],
+    ["sw", "Smart bitrate", "Busy moments (running, driving, fights) can go well above the bitrate, calm moments use much less. Clips stay about the same size, but action looks sharper.", 1],
+    ["Capture"],
+    ["sel", "Monitor", "HDR monitors are converted to normal colours automatically.", ["Monitor 1", "Monitor 2"]],
+    ["sw", "Mouse pointer", "Show the pointer in clips, e.g. in menus, phones and inventories. Games that hide it while you play stay clean.", 1],
+    ["seg", "Video format", "", [["H.264", "HEVC", "AV1"], 0]],
+  ]],
+  audio: ["Audio", "What gets recorded into your clips. Volume changes apply instantly.", [
+    ["Microphone"],
+    ["sl", "Microphone", "", 100],
+    ["sw", "Remove mic background noise", "Filters out keyboard clicks, fans and hum from your mic (AI noise filter, light on the CPU)", 1],
+    ["sw", "Push-to-talk", "Only record your mic while you hold the push-to-talk key (set it under Hotkeys)", 0],
+    ["Mix (what players hear)"],
+    ["sl", "Game", "", 100],
+    ["sl", "Voice chat", "", 80],
+    ["sl", "Music", "", 35],
+    ["sw", "Per-app tracks", "Also record the game, voice chat (Discord, TeamSpeak…), your browser (YouTube, Twitch…) and music apps (Spotify…) on their own tracks, so you can mute or lower each one in the editor", 1],
+  ]],
+  games: ["Games", "Choose per game whether Echo records it and gives it its own folder. Games show up here after you've played them with Echo running.", [
+    ["When to record"],
+    ["sel", "Pause when idle", "Pause background recording while you're away from the PC; it starts again on your next key or mouse move", ["Never", "After 5 min", "After 10 min", "After 30 min"]],
+    ["sw", "Start fresh after each clip", "After a clip is saved the replay buffer starts empty, so the next clip never repeats the same moments.", 0],
+    ["Your games"],
+    ["sw", "Overwatch 2", "", 1], ["sw", "Counter-Strike 2", "", 1], ["sw", "Minecraft", "", 1], ["sw", "EVE Online", "", 0],
+  ]],
+  storage: ["Clips & Storage", "Where clips are saved and how much space they may use.", [
+    ["Storage"],
+    ["sel", "Storage limit", "", ["100 GB", "200 GB", "500 GB"]],
+    ["sw", "Shrink with AV1", "", 1],
+    ["Names and folders"],
+    ["sw", "Name clips after the game", "", 1],
+    ["sw", "Game folders", "", 1],
+    ["Copying clips"],
+    ["sel", "Copy button copies", "Clips bigger than the size are shrunk (cached copy, the original is kept). The small arrow next to Copy, or Ctrl+click, lets you pick each time.", ["Full size", "Discord Free", "Nitro Basic", "Nitro"]],
+  ]],
+  cloud: ["Cloud", "Keep clips in the cloud, watch them from anywhere, free up space on this PC, and get clips from your other PCs (Windows / Linux) automatically.", [
+    ["Uploading"],
+    ["sel", "Upload automatically", "Anything else: the cloud button on a clip, or Upload in the player", ["Nothing", "Favourites", "Every new clip, right away"]],
+    ["sw", "Free up space after uploading", "", 0],
+    ["Share links"],
+    ["sel", "Share links expire", "", ["Never", "1 day", "7 days", "30 days"]],
+    ["sw", "Copy the link after uploading", "When you upload a clip yourself, its share link lands on your clipboard", 1],
+    ["Your other PCs"],
+    ["sw", "Get clips from my other PCs", "", 1],
+  ]],
+  profile: ["Echo Profile", "One free account for everything: your profile page, share links with view counts and 5 GB of Echo Cloud backup. Signing in here also signs you in under Cloud, and the other way round.", [
+    ["Sign in"],
+    ["sel", "Email", "Sign in above with your email - free, no card, no password.", ["you@example.com"]],
+  ]],
+  appearance: ["Appearance", "Pick a look for Echo - the cards show a tiny preview of the app in each theme. Seasonal themes are at the end.", [
+    ["Language"],
+    ["sel", "Language", "", ["English", "Deutsch", "Español", "Français", "日本語"]],
+    ["Library"],
+    ["seg", "Clips per row", "", [["2", "3", "4", "5", "6"], 2]],
+    ["sw", "\"On this day\"", "Shows a clip from the same date in an earlier year above your library", 1],
+    ["sw", "Play clips under the mouse", "A clip starts playing, muted, when you rest the mouse on it in the library.", 1],
+  ]],
+  app: ["App Settings", "", [
+    ["sw", "Start with your PC", "Starts quietly in the tray and begins buffering", 1],
+    ["sw", "Start minimized", "When Echo starts with your PC it stays in the tray (opening Echo yourself always shows the window)", 1],
+    ["sw", "Close to tray", "The X button hides Echo; it keeps recording. Quit from the tray icon.", 1],
+    ["sw", "In-game popup", "A small \"Clip saved\" notice in the top-right corner (works in borderless / windowed games)", 1],
+    ["sw", "Show in Discord", "Your Discord status shows \"Playing Echo\" and the game you're clipping, with a Get Echo button.", 1],
+  ]],
+};

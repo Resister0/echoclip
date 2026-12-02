@@ -10,6 +10,9 @@ use crate::settings::Settings;
 // smaller Echo Cloud copies, no duplicate uploads, share-only uploads, reads for the server (cloud-savings)
 #[path = "cloudsave.rs"]
 mod cloudsave;
+// Echo Cloud uploads in parts, while the copy is being made
+#[path = "partup.rs"]
+mod partup;
 use cpal::traits::{DeviceTrait, HostTrait, StreamTrait};
 use serde::{Deserialize, Serialize};
 use std::{
@@ -567,6 +570,8 @@ pub enum Sound {
     Mark,
     Shot,
     Stopped,
+    /// a clip Echo saved by itself
+    Auto,
 }
 
 pub fn sound_wav(kind: Sound, volume: f32) -> Vec<u8> {
@@ -577,6 +582,8 @@ pub fn sound_wav(kind: Sound, volume: f32) -> Vec<u8> {
         Sound::Failed => &[(311.0, 0.12, true), (220.0, 0.22, true)],
         Sound::Mark => &[(1318.5, 0.11, false)],
         Sound::Shot => &[(1046.5, 0.05, false), (1568.0, 0.09, false)],
+        // low and short: heard many times in a game, and not the sound of your own key
+        Sound::Auto => &[(523.3, 0.05, false), (392.0, 0.05, false), (784.0, 0.14, false)],
         Sound::Stopped => &[(659.3, 0.12, false), (523.3, 0.12, false), (392.0, 0.28, false)],
     };
     // quiet before and after: a sound device that was asleep swallows the first moment, and closing it the last
@@ -615,18 +622,22 @@ pub fn sound_wav(kind: Sound, volume: f32) -> Vec<u8> {
 
 /// Play a feedback sound on a background thread (if enabled in settings).
 pub fn play_sound(kind: Sound, cfg: &Settings, force: bool) {
+    let volume = if matches!(kind, Sound::Auto) { cfg.auto_volume } else { cfg.sound_volume };
     let (on, key) = match kind {
         Sound::Saved => (cfg.sound_on_save, "saved"),
         Sound::Failed => (cfg.sound_on_fail, "failed"),
         Sound::Mark => (cfg.sound_on_mark, "mark"),
         Sound::Shot => (cfg.sound_on_shot, "shot"),
         Sound::Stopped => (cfg.sound_on_stop, "stopped"),
+        Sound::Auto => (cfg.auto_sound != "off", "auto"),
     };
-    if !(force || on) || cfg.sound_volume <= 0.0 {
+    if !(force || on) || volume <= 0.0 {
         return;
     }
+    // auto-clips can sound like a clip of your own
+    let (kind, key) = if key == "auto" && cfg.auto_sound == "saved" { (Sound::Saved, "saved") } else { (kind, key) };
     let custom = cfg.sound_files.get(key).filter(|f| !f.is_empty() && Path::new(f).is_file()).cloned();
-    let wav = sound_wav(kind, cfg.sound_volume);
+    let wav = sound_wav(kind, volume);
     std::thread::spawn(move || {
         #[cfg(windows)]
         match custom {
@@ -1953,18 +1964,26 @@ fn loopback_format() -> Result<(u32, u16), String> {
 
 type Buf = Arc<Mutex<VecDeque<f32>>>;
 
+/// What a queue may hold at most: 2 s. The audio writer empties it every 10 ms; while it is stuck (ffmpeg not reading)
+/// or gone, the microphone would fill the memory, 23 MB a minute (7 GB in five hours on a tester's PC).
+fn cap_queue(q: &mut VecDeque<f32>, rate: u32, ch: usize) {
+    let cap = rate as usize * ch * 2;
+    if q.len() > cap { let d = q.len() - cap; q.drain(..d); }
+}
+
 /// Linear resampler + channel mapper (mics often run at 16/44.1 kHz and mono).
 struct Resampler {
     step: f64,
     t: f64,
     cin: usize,
     cout: usize,
+    out_rate: u32,
     prev: Vec<f32>,
 }
 
 impl Resampler {
     fn new(in_rate: u32, out_rate: u32, cin: usize, cout: usize) -> Self {
-        Resampler { step: in_rate as f64 / out_rate as f64, t: 0.0, cin: cin.max(1), cout, prev: vec![0.0; cout] }
+        Resampler { step: in_rate as f64 / out_rate as f64, t: 0.0, cin: cin.max(1), cout, out_rate, prev: vec![0.0; cout] }
     }
     fn push(&mut self, input: &[f32], q: &mut VecDeque<f32>) {
         let mut cur = vec![0.0f32; self.cout];
@@ -1991,6 +2010,7 @@ impl Resampler {
             self.t -= 1.0;
             self.prev.copy_from_slice(&cur);
         }
+        cap_queue(q, self.out_rate, self.cout);
     }
 }
 
@@ -2125,6 +2145,7 @@ fn linux_mic(mic_name: String, buf: Buf, stop: Arc<AtomicBool>, rate: u32, ch: u
         {
             let mut q = buf.lock().unwrap();
             for c in rest[..whole].chunks_exact(4) { q.push_back(f32::from_le_bytes([c[0], c[1], c[2], c[3]])); }
+            cap_queue(&mut q, rate, ch as usize);
         }
         rest.drain(..whole);
     }
@@ -2153,6 +2174,7 @@ fn linux_desktop_audio(buf: Buf, stop: Arc<AtomicBool>, rate: u32, ch: u16) {
         {
             let mut q = buf.lock().unwrap();
             for c in rest[..whole].chunks_exact(4) { q.push_back(f32::from_le_bytes([c[0], c[1], c[2], c[3]])); }
+            cap_queue(&mut q, rate, ch as usize);
         }
         rest.drain(..whole);
     }
@@ -2558,7 +2580,9 @@ fn app_supervisor(groups: [Group; 4], stop: Arc<AtomicBool>, rate: u32, ch: u16)
                         let st2 = st.clone();
                         let r = crate::winutil::app_loopback(pid, rate, ch, st.clone(), |x| {
                             if all.load(Ordering::Relaxed) { st2.store(true, Ordering::Relaxed); }
-                            b.lock().unwrap().extend(x.iter().copied());
+                            let mut q = b.lock().unwrap();
+                            q.extend(x.iter().copied());
+                            cap_queue(&mut q, rate, ch as usize);
                         });
                         if let Err(e) = r {
                             log_line(&format!("audio: {what} capture of pid {pid} failed: {e}"));
@@ -2876,9 +2900,7 @@ fn linux_stream_capture(idx: u32, buf: Buf, st: Arc<AtomicBool>, all: Arc<Atomic
             {
                 let mut q = b2.lock().unwrap();
                 for c in rest[..whole].chunks_exact(4) { q.push_back(f32::from_le_bytes([c[0], c[1], c[2], c[3]])); }
-                // nobody reading (should not happen): keep at most ~2 s
-                let cap = rate as usize * ch as usize * 2;
-                if q.len() > cap { let d = q.len() - cap; q.drain(..d); }
+                cap_queue(&mut q, rate, ch as usize);
             }
             rest.drain(..whole);
         }
@@ -7917,6 +7939,12 @@ struct EcState {
     quota: u64,
 }
 static EC: Mutex<Option<EcState>> = Mutex::new(None);
+/// has the account Echo Premium? 0 = not known yet, 1 = no, 2 = yes
+static EC_PREMIUM: std::sync::atomic::AtomicU8 = std::sync::atomic::AtomicU8::new(0);
+/// None = the server wasn't asked yet
+pub fn ec_premium() -> Option<bool> {
+    match EC_PREMIUM.load(Ordering::Relaxed) { 0 => None, n => Some(n == 2) }
+}
 /// new keys were written: the streaming server must restart to use them
 static EC_NEW_KEYS: AtomicBool = AtomicBool::new(false);
 /// Echo's Google Drive login (see cloud_connect "gdrive")
@@ -7962,6 +7990,10 @@ fn ec_call(api: &str, method: &str, path: &str, token: &str, body: Option<serde_
     }
     if code >= 300 {
         return Err(format!("Echo Cloud answered {code}"));
+    }
+    // both answers say what the account has
+    if path.starts_with("/me") || path == "/creds" {
+        if let Some(p) = v["premium"].as_bool().or(v["paid"].as_bool()) { EC_PREMIUM.store(1 + p as u8, Ordering::Relaxed); }
     }
     Ok(v)
 }
@@ -8471,6 +8503,7 @@ impl Recorder {
 
     fn ec_sign_out(&self) {
         let cfg = self.settings();
+        EC_PREMIUM.store(0, Ordering::Relaxed);
         if !cfg.ec_token.is_empty() {
             let _ = ec_call(&ec_api(&cfg), "POST", "/auth/logout", &cfg.ec_token, Some(serde_json::json!({})));
         }
@@ -8773,7 +8806,18 @@ impl Recorder {
         // Echo Cloud gets a smaller copy (cloudsave.rs); your own clouds always get the clip itself, AV1 too
         // (10 Nov 2026 - they used to get an AV1 clip's H.264 copy; its share link now plays an H.264 share
         // copy next to it instead, cloudsave.rs link_via_own_copy)
-        let made_copy = if to_ec { self.cloud_copy(path, &rel, &stage) } else { Ok((path.to_string(), false)) };
+        // the copy already goes up in parts while it's made (partup.rs)
+        let mut live: Option<partup::PartUp> = None;
+        let made_copy = if to_ec {
+            let plan = {
+                let mut req = serde_json::json!({ "path": ec_key, "allow_dup": true, "fmt": "small" });
+                if let Some(h) = &hash { req["hash"] = serde_json::json!(h); }
+                if share_only { req["share_only"] = serde_json::json!(true); }
+                // without the fingerprint nobody asked /upload/check, and it's the one that says the server takes parts
+                hash.as_ref().and_then(|_| self.part_plan(&cfg, path, req))
+            };
+            self.cloud_copy(path, &rel, &stage, plan, &mut live)
+        } else { Ok((path.to_string(), false)) };
         let (up, temp) = match made_copy {
             Ok(x) => x,
             Err(e) => {
@@ -8808,7 +8852,18 @@ impl Recorder {
         let mut r: Result<(), String> = Err(String::new());
         let mut via_server = false;
         let mut kept_share_only = false;
-        if to_ec {
+        if let Some(l) = live.take() {
+            match l.finish(&|b, t| { let mut p = UP_PROGRESS.lock().unwrap(); if p.rel == rel { p.got = b; p.total = t; } }) {
+                Ok(Some((bytes, secs))) => {
+                    (via_server, kept_share_only, r) = (true, share_only, Ok(()));
+                    self.note_speed(Some((bytes, secs)), None);
+                }
+                Ok(None) => {}
+                Err(_) if UP_CANCEL.load(Ordering::Relaxed) => (via_server, r) = (true, Err("Upload cancelled".into())),
+                Err(e) => log_line(&format!("echo cloud: {rel} couldn't go up in parts ({e}) - sending it as one file")),
+            }
+        }
+        if to_ec && !via_server {
             let mut req = serde_json::json!({ "path": ec_key, "size": fsize });
             // allow_dup: /upload/check above already said there's no other copy (or it couldn't be moved)
             if let Some(h) = &hash { req["hash"] = serde_json::json!(h); req["allow_dup"] = serde_json::json!(true); }
@@ -10699,5 +10754,18 @@ mod mark_tests {
         assert!(mark_times(&[], &[1.0]).is_empty());
         // pieces that come a little late or early don't add up to a drift
         assert_eq!(mark_times(&[102.0, 104.3, 106.0], &[106.0]), vec![6.0]);
+    }
+}
+
+#[cfg(test)]
+mod queue_tests {
+    use super::*;
+
+    #[test]
+    fn nobody_reads_the_microphone_and_it_stays_small() {
+        let mut q = VecDeque::new();
+        let mut rs = Resampler::new(44_100, 48_000, 1, 2);
+        for _ in 0..600 { rs.push(&vec![0.1; 44_100], &mut q); }
+        assert_eq!(q.len(), 48_000 * 2 * 2);
     }
 }

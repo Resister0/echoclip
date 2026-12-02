@@ -7,12 +7,15 @@
   v.controls = false;
   box.classList.add("ep");
   // one view once the video has really played for a second (the server counts each viewer once a day)
-  const vid = (location.pathname.match(/^\/s\/([a-z0-9]{6,20})/) || [])[1];
+  const vid = box.dataset.id || (location.pathname.match(/^\/s\/([a-z0-9]{6,20})$/) || [])[1];
   if (vid) {
     const seen = () => {
       if (v.currentTime < 1) return;
       v.removeEventListener("timeupdate", seen);
-      try { navigator.sendBeacon ? navigator.sendBeacon(`/s/${vid}/view`) : fetch(`/s/${vid}/view`, { method: "POST", keepalive: true }); } catch {}
+      // only the name of the site somebody came from (Discord, Reddit ...), never the address
+      let from = "";
+      try { from = document.referrer ? new URL(document.referrer).hostname : ""; } catch {}
+      try { navigator.sendBeacon ? navigator.sendBeacon(`/s/${vid}/view`, from) : fetch(`/s/${vid}/view`, { method: "POST", body: from, keepalive: true }); } catch {}
     };
     v.addEventListener("timeupdate", seen);
   }

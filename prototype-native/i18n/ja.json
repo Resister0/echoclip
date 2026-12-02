@@ -1584,7 +1584,6 @@
   "That folder isn't there": "そのフォルダーはありません",
   "That folder name is reserved": "そのフォルダー名は予約されています",
   "That's a system folder - pick a folder of your own, e.g. Videos/EchoClips": "それはシステムフォルダーです。自分のフォルダー（例：Videos/EchoClips）を選んでください",
-  "That's the last piece - its sound is still used": "これが最後のパーツです。その音声はまだ使われています",
   "That's your clips folder (or holds it) - pick the other app's folder": "それはクリップフォルダー（またはそれを含むフォルダー）です。ほかのアプリのフォルダーを選んでください",
   "That's {} clips saved with Echo. Nice.": "Echoで保存したクリップが{}本になりました。すごい！",
   "The FPS test is already running": "FPSテストはすでに実行中です",
@@ -1730,7 +1729,7 @@
   "Valorant": "Valorant",
   "Variable bitrate: an average, and more in busy moments up to a maximum.": "可変ビットレート：平均値で、激しい場面では最大値まで増えます。",
   "Variable bitrate: changes with the picture, at a quality step.": "可変ビットレート：映像に合わせて変わり、品質の段階で指定します。",
-  "Vertical 9:16 - drag the yellow frame to choose what stays in view": "縦型 9:16 - 黄色い枠をドラッグして映す範囲を選んでください",
+  "Vertical 9:16 - drag the frame to choose what stays in view": "縦型 9:16 - 枠をドラッグして映す範囲を選んでください",
   "Vertical 9:16 for TikTok / Shorts - drag the frame on the video": "TikTok / ショート向けの縦型 9:16 - 動画上の枠をドラッグ",
   "Very high": "最高",
   "Very short": "とても短い",
@@ -2245,7 +2244,15 @@
   "While a game is open": "ゲームが開いている間",
   "the game is minimised": "ゲームが最小化されています",
   "Marks a moment - it shows as a yellow marker on the next clip or recording you save": "瞬間をマークします。次に保存するクリップまたは録画に黄色いマーカーとして表示されます",
-  "{} in the recording · shows when you save it": "録画内に{} · 保存すると表示されます"
+  "{} in the recording · shows when you save it": "録画内に{} · 保存すると表示されます",
+  "5 GB free, nothing to set up. You get a 6-digit code by email - no password.": "5 GB無料、設定は不要です。メールで6桁のコードが届きます（パスワードなし）。",
+  "One free account for everything: your profile page, share links with view counts and 5 GB of Echo Cloud backup. Signing in here also signs you in under Cloud, and the other way round.": "すべてに使える無料アカウント1つで、プロフィールページ、再生数付きの共有リンク、5 GBのEcho Cloudバックアップが使えます。ここでサインインするとクラウドでもサインインされ、その逆も同じです。",
+  "profile page, link views, 5 GB backup": "プロフィールページ、リンクの再生数、5 GBのバックアップ",
+  "1440p in Echo Cloud": "Echo Cloudで1440p",
+  "Clips recorded in 1440p or more keep 1440p in Echo Cloud and in their share links, instead of 1080p. They take more of your space. Counts for new uploads.": "1440p以上で録画したクリップは、Echo Cloudと共有リンクで1080pではなく1440pのまま残ります。そのぶん容量を多く使います。新しいアップロードから有効です。",
+  "Part of Echo Premium": "Echo Premiumの特典",
+  "Nothing to paste - copy a picture or a file first": "貼り付けるものがありません。先に画像かファイルをコピーしてください",
+  "Pasting needs wl-clipboard (sudo dnf install wl-clipboard)": "貼り付けには wl-clipboard が必要です（sudo dnf install wl-clipboard）"
  },
- "version": 13
+ "version": 15
 }

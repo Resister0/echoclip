@@ -15,6 +15,7 @@ Disallow: /thanks$
 Disallow: /thanks/
 Disallow: /me$
 Disallow: /me/
+Disallow: /my/
 Disallow: /creds$
 Disallow: /creds/
 Disallow: /plans$

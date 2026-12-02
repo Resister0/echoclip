@@ -907,7 +907,6 @@ export component PlayerView inherits Rectangle {
                 text: Tr.t("Copy");
                 icon: Ic.copy;
                 left-half: true;
-                tip: Tr.t("Copy (Ctrl+click: choose size)");
                 clicked => {
                     if (self.ctrl) {
                         cm.show();
@@ -919,7 +918,6 @@ export component PlayerView inherits Rectangle {
             Btn {
                 icon: Ic.down;
                 right-half: true;
-                tip: Tr.t("Copy smaller for Discord");
                 clicked => { cm.show(); }
             }
             cm := PopupWindow {
@@ -2075,7 +2073,6 @@ export component PlayerView inherits Rectangle {
                             primary: true;
                             part: "left";
                             horizontal-stretch: 1;
-                            tip: Tr.t("Copy (Ctrl+click: choose size)");
                             clicked => {
                                 if (self.ctrl) {
                                     cm2.show();
@@ -2089,7 +2086,6 @@ export component PlayerView inherits Rectangle {
                             primary: true;
                             part: "right";
                             width: 26px;
-                            tip: Tr.t("Copy smaller for Discord");
                             clicked => { cm2.show(); }
                         }
                     }

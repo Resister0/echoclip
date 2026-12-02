@@ -877,6 +877,8 @@ pub fn check_updates(a: &AppWindow, by_hand: bool) {
             }
             // live language packs (29 Nov 2026): the language in use + its pack version ride along; the server adds
             // "lang" to its answer only when it has a newer pack (no extra call otherwise)
+            // "fl=1": the answer lists which games the server allows (auto-clips that wait for a game maker's OK)
+            url.push_str(if url.contains('?') { "&fl=1" } else { "?fl=1" });
             let lang = crate::i18n::current();
             if lang != "en" {
                 url.push_str(if url.contains('?') { "&" } else { "?" });
@@ -895,6 +897,9 @@ pub fn check_updates(a: &AppWindow, by_hand: bool) {
             let v: serde_json::Value = serde_json::from_str(&body).map_err(|e| e.to_string())?;
             if let Some(l) = v.get("lang") {
                 lang_pack(l);
+            }
+            if let Some(f) = v.get("flags").and_then(|x| x.as_array()) {
+                crate::autoclip::set_flags(f.iter().filter_map(|x| x.as_str().map(String::from)).collect());
             }
             // only a language pack, no new Echo
             if v.get("version").and_then(|x| x.as_str()).unwrap_or("").is_empty() {
