@@ -53,6 +53,8 @@ struct UpState {
     idx: Option<usize>,
     /// UpProgress.stage last seen: a new step restarts the "(N s)" count and the time-left guess
     stage: String,
+    /// this clip had a copy made first: the bar is then one line for both (copy 0-80 %, upload the rest)
+    copied: bool,
 }
 
 thread_local! {
@@ -258,6 +260,7 @@ fn up_tick(a: &AppWindow) {
             u.last = p.rel.clone();
             u.t0 = Some(Instant::now());
             u.idx = None;
+            u.copied = false;
         }
         if p.stage != u.stage {
             u.stage = p.stage.clone();
@@ -301,6 +304,11 @@ fn up_tick(a: &AppWindow) {
         0.0
     };
     let pc = (f * 100.0).round();
+    // 3 Dec 2026: the card's and the player's bar is ONE line for copy + upload (it ran 0-100 % for the copy and then
+    // started again from 0 for the upload); the box text keeps each step's own numbers
+    let copied = UP.with(|u| { let mut u = u.borrow_mut(); u.copied |= making; u.copied });
+    let bar = if making { f * 0.8 } else if copied { 0.8 + f * 0.2 } else { f };
+    let bpc = (bar * 100.0).round();
     let secs = t0.elapsed().as_secs_f64();
     let left = (f > 0.03).then(|| secs * (1.0 - f) / f).filter(|l| *l > 1.0);
     let name = p.rel.rsplit('/').next().unwrap_or(&p.rel);
@@ -349,12 +357,12 @@ fn up_tick(a: &AppWindow) {
         .unwrap_or(-1);
     lb.set_up_row(row);
     lb.set_up_home(home);
-    lb.set_up_pct(f as f32);
+    lb.set_up_pct(bar as f32);
     lb.set_up_label(
         if p.got > 0 {
-            format!("☁ Uploading {pc:.0}%")
+            format!("☁ Uploading {bpc:.0}%")
         } else if making {
-            format!("☁ {} {pc:.0}%", stage_short(&p.stage))
+            format!("☁ {} {bpc:.0}%", stage_short(&p.stage))
         } else {
             "☁ Getting ready…".to_string()
         }
@@ -392,12 +400,12 @@ fn up_tick(a: &AppWindow) {
     let here = a.get_player_open() && idx.is_some() && open_clip() == idx;
     pl.set_up_on(here);
     if here {
-        pl.set_up_pct(f as f32);
+        pl.set_up_pct(bar as f32);
         pl.set_up_text(
             if making {
-                format!("☁ {} {pc:.0}%", stage_short(&p.stage))
+                format!("☁ {} {bpc:.0}%", stage_short(&p.stage))
             } else {
-                format!("☁ Uploading {pc:.0}%{}", left.map(|l| format!(" · {} left", left_text(l))).unwrap_or_default())
+                format!("☁ Uploading {bpc:.0}%{}", left.map(|l| format!(" · {} left", left_text(l))).unwrap_or_default())
             }
             .into(),
         );

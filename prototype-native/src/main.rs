@@ -6,6 +6,7 @@
 slint::include_modules!();
 
 mod autoclip;
+mod pcinfo; // 3 Dec 2026: the "this PC" part of a sent log
 mod icons;
 mod i18n; // 29 Nov 2026: app languages (Tr.t in the .slint files, tr() in Rust)
 mod import;

@@ -5,6 +5,9 @@
 
 use super::*;
 
+/// the Discord-size copy of a link (Discord plays videos up to about 100 MB)
+const DISCORD_MB: f64 = 90.0;
+
 /// Percent-encode one URL path segment.
 pub(super) fn url_part(s: &str) -> String {
     s.bytes().map(|b| match b {
@@ -28,8 +31,44 @@ impl Recorder {
     /// cloud-savings: with an expiring link the upload is share-only - Echo Cloud deletes it when the link expires,
     /// unless the clip gets backed up on purpose later (favourite / auto upload / "Remove from PC").
     pub fn upload_and_link(&self, path: &str, days: Option<u32>, progress: &dyn Fn(f64)) -> Result<String, String> {
-        let url = self.upload_and_link_core(path, days, progress)?;
-        self.discord_preview(path, &url, progress);
+        // 3 Dec 2026: a clip whose link will surely want a Discord copy (over 100 MB after its smaller copy: AV1 over
+        // 100 MB, anything over 250 MB) gets it made NEXT to the upload instead of after it (33 s at the end before).
+        // shrink_clip keeps it, so discord_preview finds it ready; not needed after all = thrown away.
+        let size = fs::metadata(path).map(|m| m.len()).unwrap_or(0);
+        let early = !self.settings().ec_token.is_empty() && (size > 250_000_000 || (is_av1(path) && size > 100_000_000));
+        // its progress fills the end of the bar (90-98 %) when the link is ready before it
+        let made = std::sync::atomic::AtomicU32::new(0);
+        // a Discord copy running next to the upload stops with "Cancel" too
+        LINK_STAGE.store(early, Ordering::Relaxed);
+        let (url, early_copy) = std::thread::scope(|sc| {
+            let h = early.then(|| sc.spawn(|| self.shrink_clip(path, DISCORD_MB, &|f| made.store((f as f32).to_bits(), Ordering::Relaxed)).ok()));
+            let url = self.upload_and_link_core(path, days, progress);
+            if url.is_ok() { LINK_STAGE.store(true, Ordering::Relaxed); }
+            if let (Some(h), true) = (&h, url.is_ok()) {
+                while !h.is_finished() {
+                    progress(0.9 + f32::from_bits(made.load(Ordering::Relaxed)) as f64 * 0.08);
+                    std::thread::sleep(Duration::from_millis(100));
+                }
+            }
+            (url, h.and_then(|h| h.join().ok().flatten()))
+        });
+        let url = match url { Ok(u) => u, Err(e) => { LINK_STAGE.store(false, Ordering::Relaxed); return Err(e); } };
+        let wanted = !UP_CANCEL.load(Ordering::Relaxed) && self.discord_preview(path, &url, progress);
+        LINK_STAGE.store(false, Ordering::Relaxed);
+        if !wanted {
+            if let Some(c) = early_copy.filter(|c| c.as_str() != path) {
+                let _ = fs::remove_file(&c);
+                let _ = fs::remove_file(format!("{c}.sig"));
+            }
+        }
+        // cancelled while the Discord copy was made: the link is taken back (a share-only upload goes with it)
+        if UP_CANCEL.swap(false, Ordering::Relaxed) {
+            if let Some(rel) = self.rel_of(path) {
+                if let Err(e) = self.cloud_unshare(&rel) { log_line(&format!("share: couldn't take back the link of {rel} after cancel ({e})")); }
+            }
+            log_line("share: cancelled while the Discord copy was made - link taken back");
+            return Err("Upload cancelled".into());
+        }
         progress(1.0);
         Ok(url)
     }
@@ -38,27 +77,33 @@ impl Recorder {
     /// The server (POST /share/preview) says when the link wants a Discord-size copy; Echo makes one (~90 MB, the
     /// Copy for Discord encoder) and uploads it before the link is handed out, so the preview plays when it's pasted.
     /// Anything going wrong = the link still works, with the picture card. An older server: 404, nothing happens.
-    fn discord_preview(&self, path: &str, url: &str, progress: &dyn Fn(f64)) {
-        const MB: f64 = 90.0;
+    /// true = the link wanted a Discord copy (it was made, maybe not uploaded)
+    fn discord_preview(&self, path: &str, url: &str, progress: &dyn Fn(f64)) -> bool {
+        const MB: f64 = DISCORD_MB;
         let cfg = self.settings();
         let size = fs::metadata(path).map(|m| m.len()).unwrap_or(0);
         // the Echo Cloud file is never much bigger than the clip (an AV1 clip's H.264 share copy can be a bit bigger)
         if cfg.ec_token.is_empty() || size < 50_000_000 {
-            return;
+            return false;
         }
-        let Some(key) = self.links().into_values().find(|e| e.url == url && !e.key.is_empty()).map(|e| e.key) else { return };
+        let Some(key) = self.links().into_values().find(|e| e.url == url && !e.key.is_empty()).map(|e| e.key) else { return false };
         let need = ec_call(&ec_api(&cfg), "POST", "/share/preview", &cfg.ec_token, Some(serde_json::json!({ "path": key })));
         if !need.as_ref().is_ok_and(|j| j["need"].as_bool() == Some(true)) {
-            return;
+            return false;
         }
         let t0 = Instant::now();
-        let copy = match self.shrink_clip(path, MB, &|f| progress(0.95 + f * 0.03)) {
+        let copy = match self.shrink_clip(path, MB, &|f| progress(0.9 + f * 0.08)) {
             Ok(c) => PathBuf::from(c),
-            Err(e) => { log_line(&format!("share: no Discord copy for {key} ({e}) - the link shows a picture in Discord")); return; }
+            Err(e) => { log_line(&format!("share: no Discord copy for {key} ({e}) - the link shows a picture in Discord")); return true; }
         };
         let csize = fs::metadata(&copy).map(|m| m.len()).unwrap_or(0);
-        let r = ec_call(&ec_api(&cfg), "POST", "/share/preview", &cfg.ec_token, Some(serde_json::json!({ "path": key, "size": csize })))
+        let r = ec_call(&ec_api(&cfg), "POST", "/share/preview", &cfg.ec_token, Some(serde_json::json!({ "path": key, "size": csize, "parts": true, "part": partup::FILE_PART })))
             .and_then(|j| {
+                // in parts (a server since 2.0.36); OLD-ECHO: an older server gives the upload link
+                if let Some(id) = j["id"].as_str() {
+                    let plan = partup::PartPlan::started(ec_api(&cfg), cfg.ec_token.clone(), id.to_string(), j["part"].as_u64().unwrap_or(partup::FILE_PART));
+                    return partup::send_file(plan, &copy, || false, &|b, t| progress(0.98 + b as f64 / t.max(1) as f64 * 0.019)).map(|_| ());
+                }
                 let put = j["url"].as_str().unwrap_or("").to_string();
                 if put.is_empty() { return Err("no upload link".into()); }
                 crate::net::put_file(&put, &copy, |_, _| {}, || false)
@@ -72,6 +117,7 @@ impl Recorder {
             let _ = fs::remove_file(&copy);
             let _ = fs::remove_file(format!("{}.sig", copy.to_string_lossy()));
         }
+        true
     }
 
     fn upload_and_link_core(&self, path: &str, days: Option<u32>, progress: &dyn Fn(f64)) -> Result<String, String> {
@@ -85,9 +131,12 @@ impl Recorder {
             return Ok(u);
         }
         let share_only = days.map(|d| d.min(3650)).unwrap_or(cfg.link_days) > 0;
-        // a share copy (watermark / AV1) is all the link needs: the whole clip doesn't have to go up first
-        // (on your own clouds too - cloud_link_new makes it)
-        if !is_av1(path) && !self.cloud_state().files.iter().any(|f| f.rel == rel) {
+        // own clouds only: an AV1 clip's link plays an H.264 share copy, so the whole AV1 clip doesn't go up first
+        // (cloud_link_new makes the copy). 3 Dec 2026: with Echo Cloud an AV1 clip goes the same way as any other -
+        // its smaller H.264 copy is made AND sent in parts at the same time, and the link plays that copy. It used to
+        // make a full-size share copy first (186 MB for a 3 min clip, 42 s), upload it after (134 s), then a third
+        // copy for Discord (103 s).
+        if (!is_av1(path) || has_ec) && !self.cloud_state().files.iter().any(|f| f.rel == rel) {
             let fsize = fs::metadata(path).map(|m| m.len()).unwrap_or(0);
             let to_ec = upload_target(&cfg, fsize, true).map_or(cfg.cloud_accounts.len() == 1, |a| a.provider == "echocloud");
             if has_ec && !to_ec {
@@ -98,21 +147,22 @@ impl Recorder {
                 // the upload's progress shows on the card as "Making link N%" (it used to sit at 0% until the link)
                 let r = std::thread::scope(|sc| {
                     let h = sc.spawn(|| self.upload_inner(path, true, share_only));
-                    // a copy made first (AV1 -> H.264 / Echo Cloud's smaller copy) is the first half; a copy given up
-                    // part way leaves the bar where it stands and the upload fills the rest
+                    // a copy made first (AV1 -> H.264 / Echo Cloud's smaller copy) is most of the bar: its parts go up
+                    // while it's made, so the upload after it is short (3 Dec 2026: half / half made the bar crawl to
+                    // 50 % and jump to 90 %); a copy given up part way leaves the bar where it stands
                     let mut from = 0.0f64;
                     while !h.is_finished() {
                         let f = {
                             let p = UP_PROGRESS.lock().unwrap();
                             if p.rel != rel { None }
-                            else if p.got == 0 && matches!(p.stage.as_str(), "h264" | "smaller") { from = p.stage_f as f64 * 0.5; Some(from) }
+                            else if p.got == 0 && matches!(p.stage.as_str(), "h264" | "smaller") { from = p.stage_f as f64 * 0.8; Some(from) }
                             else if p.total > 0 {
                                 let f = (p.got as f64 / p.total as f64).min(1.0);
-                                Some(from + f * (0.95 - from))
+                                Some(from + f * (0.9 - from))
                             }
                             else { None }
                         };
-                        if let Some(f) = f { progress(f.min(0.95)); }
+                        if let Some(f) = f { progress(f.min(0.9)); }
                         std::thread::sleep(Duration::from_millis(250));
                     }
                     h.join().unwrap_or_else(|_| Err("upload crashed".into()))
@@ -266,7 +316,25 @@ impl Recorder {
             if share_only { req["share_only"] = serde_json::json!(true); }
             // faster-share-links: what this file is, for the server (the daily sweep looks for originals)
             req["fmt"] = serde_json::json!(if temp { "small" } else if is_copy { "keep" } else { self.orig_fmt(&orig, &rel) });
-            match ec_call(&ec_api(&cfg), "POST", "/upload", &cfg.ec_token, Some(req)) {
+            // a big file goes up in parts: one dropped connection only repeats its part, not the whole clip
+            if let Some(plan) = partup::PartPlan::for_file(ec_api(&cfg), cfg.ec_token.clone(), req.clone()) {
+                let rel2 = rel.clone();
+                let tp = Instant::now();
+                let prog = move |b: u64, t: u64| { let mut p = UP_PROGRESS.lock().unwrap(); if p.rel == rel2 { p.got = b; p.total = t; } };
+                match partup::send_file(plan, Path::new(path), || UP_CANCEL.load(Ordering::Relaxed), &prog) {
+                    Ok(Some((bytes, secs))) => {
+                        (via_server, kept_share_only, r) = (true, share_only, Ok(()));
+                        self.note_speed(Some((bytes, secs.max(tp.elapsed().as_secs_f64() * 0.5))), None);
+                    }
+                    Ok(None) => {}
+                    Err(_) if UP_CANCEL.load(Ordering::Relaxed) => (via_server, r) = (true, Err("Upload cancelled".into())),
+                    Err(e) => {
+                        log_line(&format!("echo cloud: upload of {rel} in parts failed: {e}"));
+                        (via_server, r) = (true, Err(format!("Upload to Echo Cloud failed: {e}")));
+                    }
+                }
+            }
+            if !via_server { match ec_call(&ec_api(&cfg), "POST", "/upload", &cfg.ec_token, Some(req)) {
                 Ok(j) => {
                     via_server = true;
                     kept_share_only = j["share_only"].as_bool().unwrap_or(false);
@@ -286,7 +354,7 @@ impl Recorder {
                 // older server without /upload: the keys still work
                 Err(e) if e.contains("not found") => log_line("echo cloud: server has no /upload yet - uploading with keys"),
                 Err(e) => r = Err(e),
-            }
+            } }
         }
         if !via_server && (r.as_ref().err().map_or(true, |e| e.is_empty())) {
             let dst = target.as_ref()
@@ -488,6 +556,14 @@ impl Recorder {
         let cfg = self.settings();
         let size = fs::metadata(file).map_err(err)?.len();
         let t0 = Instant::now();
+        // in parts where the server takes them: faster than one request, and a dropped connection repeats one part
+        if let Some(plan) = partup::PartPlan::for_file(ec_api(&cfg), cfg.ec_token.clone(), serde_json::json!({ "path": key })) {
+            if partup::send_file(plan, file, || false, &|b, t| progress(b as f64 / t.max(1) as f64))
+                .map_err(|e| format!("Upload to Echo Cloud failed: {e}"))?.is_some() {
+                log_line(&format!("echo cloud: put {key} ({:.0} MB, in parts) in {:.0}s", size as f64 / 1e6, t0.elapsed().as_secs_f32()));
+                return Ok(());
+            }
+        }
         match ec_call(&ec_api(&cfg), "POST", "/upload", &cfg.ec_token, Some(serde_json::json!({ "path": key, "size": size }))) {
             Ok(j) => {
                 // the upload runs on its own thread; this one passes its progress on

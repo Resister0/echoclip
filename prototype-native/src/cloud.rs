@@ -134,7 +134,7 @@ pub fn job(a: &AppWindow, title: &str, rel: Option<String>, work: impl FnOnce(&d
 /// audit (9 Nov): Echo's cloud_upload_cancel - a Cancel on upload boxes (stops the upload that's running)
 fn cancel_upload_btn(id: i32) {
     crate::prog_btn(id, "Cancel", || {
-        if !echo_core::recorder::UP_PROGRESS.lock().map(|p| p.rel.is_empty()).unwrap_or(true) {
+        if echo_core::recorder::LINK_STAGE.load(Ordering::Relaxed) || !echo_core::recorder::UP_PROGRESS.lock().map(|p| p.rel.is_empty()).unwrap_or(true) {
             echo_core::recorder::UP_CANCEL.store(true, Ordering::Relaxed);
         }
     });

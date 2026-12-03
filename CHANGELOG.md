@@ -3,7 +3,17 @@
 Everything that changed in Echo, newest first. Each section is one published version (or a group of small
 internal builds). Release builds since the open-source switch come from this repository's GitHub Actions.
 
-## 2.0.35 - 3 Dec
+## 2.0.36 - 3 Dec
+- Fixed: on laptops with two graphics chips Echo couldn't record when Windows ran it on the NVIDIA / AMD card (every mode failed); it now records the screen with Windows Graphics Capture there
+- Fixed: on some Linux PCs with the system's ffmpeg every recording mode failed ("thread_queue_size cannot be applied to input"); Echo now leaves that option out where ffmpeg doesn't know it
+- Fixed: short gaps in the sound on some PCs when ffmpeg read the sound slowly for a moment; Echo now keeps up to 8 seconds waiting instead of dropping it
+- Share links of AV1 clips with Echo Cloud are much faster: the smaller H.264 copy is made and uploaded at the same time, like any other clip (it used to convert the whole clip first, then upload it, then make a third copy for Discord)
+- Uploads to Echo Cloud are much faster and survive a dropped connection: big clips, share copies, long clips shared right away and the Discord-size copy now go up in parts, three at a time, and a part that fails is simply sent again (a 465 MB clip used to go up in one piece at a few Mbit/s and fail at 66 %)
+- Share links of AV1 and 120 fps clips: the copy is made once and sent while it's made (Echo used to give up on it part way and make a second, bigger one), the Discord-size copy is made at the same time on the graphics card, and the progress bar moves smoothly instead of crawling and jumping
+- Cancel works at every step of making a share link, also while the Discord-size copy is made (the link is taken back)
+- New: Settings > Cloud > Upload speed - keep uploads and share links under 5 to 100 Mbit/s so games and calls stay smooth (Unlimited by default)
+- Error messages no longer show the upload link
+- A sent log now says more about the PC (every graphics chip and its monitors, refresh rate, battery or plugged in, which ffmpeg) and has a performance line every 10 minutes
 - Editor: Ctrl+C / Ctrl+V copies texts, captions, boxes and pictures, at the playhead
 - Editor: texts and captions stay on top of a pasted picture, in the same font as everywhere else
 - Editor: drag on empty timeline space to select what the box touches (Ctrl adds); text pieces keep the row you put them in

@@ -291,15 +291,16 @@ export component ProgLine inherits Rectangle {
     height: 8px;
     clip: true;
     property <int> count: floor(self.width / 5px);
-    // the bar glides to each new value over the 250 ms until the next one comes (it hopped before); a slider follows
+    // the bar glides to each new value (a jump of many percent too, eased out instead of hopping); a slider follows
     // the mouse at once
     property <float> shown: clamp(pct, 0, 100);
-    animate shown { duration: root.knob < 0 ? 250ms : 0ms; easing: linear; }
-    // slants covered by the bar (0 = none yet)
-    property <int> k: ceil(self.width * root.shown / 100 / 5px);
-    // the front edge on the k-th slant's line (2.4 px over 8 px), half a stroke to its right
-    property <length> top-x: min(self.width, (k * 5 + 3.2 - 0.3 * 2 + 0.75) * 1px);
-    property <length> bot-x: min(self.width, (k * 5 + 3.2 - 0.3 * 6 + 0.75) * 1px);
+    animate shown { duration: root.knob < 0 ? 600ms : 0ms; easing: ease-out; }
+    // 3 Dec 2026: the front moves pixel by pixel (it went one slant = 5 px at a time); k = slants it has passed
+    property <length> front: self.width * root.shown / 100;
+    property <int> k: root.shown > 0 ? ceil(root.front / 5px) : 0;
+    // the front edge leans like the slants (2.4 px over 4 px of height)
+    property <length> top-x: min(self.width, root.front + 1.2px);
+    property <length> bot-x: min(self.width, max(0px, root.front - 1.2px));
     // the body is a plain rectangle on whole pixels (a Path's half-pixel edges came out jagged in places)
     if root.knob >= 0 || root.k > 0: Rectangle {
         x: 0;
@@ -323,7 +324,7 @@ export component ProgLine inherits Rectangle {
         commands: "M0 0 H" + (self.width / 1px) + " L0.5 4 H0 Z";
     }
     for i in root.count: Path {
-        visible: root.knob >= 0 ? i * 5px > root.knob + 6px : root.k == 0 || i >= root.k + 1;
+        visible: root.knob >= 0 ? i * 5px > root.knob + 6px : i * 5px > root.front + 1px;
         x: i * 5px;
         y: 0;
         width: 4px;

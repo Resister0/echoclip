@@ -110,7 +110,7 @@ struct OutputSel {
     idx: u32,
 }
 
-fn wide(s: &[u16]) -> String {
+pub(crate) fn wide(s: &[u16]) -> String {
     let n = s.iter().position(|&c| c == 0).unwrap_or(s.len());
     String::from_utf16_lossy(&s[..n])
 }
@@ -766,15 +766,36 @@ unsafe fn in_view(vdev: &ID3D11VideoDevice, venum: &ID3D11VideoProcessorEnumerat
 /// Start capturing one window with Windows.Graphics.Capture.
 unsafe fn window_source(device: &ID3D11Device, hwnd: isize, hdr: bool, cursor: bool) -> Result<(Source, u32, u32), String> {
     use windows::Graphics::Capture::*;
-    use windows::Graphics::DirectX::DirectXPixelFormat;
-    use windows::Graphics::DirectX::Direct3D11::IDirect3DDevice;
-    use windows::Win32::System::WinRT::Direct3D11::CreateDirect3D11DeviceFromDXGIDevice;
     use windows::Win32::System::WinRT::Graphics::Capture::IGraphicsCaptureItemInterop;
     if !GraphicsCaptureSession::IsSupported().unwrap_or(false) {
         return Err("window capture needs Windows 10 1903 or newer".into());
     }
     let interop = windows::core::factory::<GraphicsCaptureItem, IGraphicsCaptureItemInterop>().map_err(e("capture interop"))?;
     let item: GraphicsCaptureItem = interop.CreateForWindow(HWND(hwnd as _)).map_err(e("CreateForWindow"))?;
+    item_source(device, item, hdr, cursor)
+}
+
+/// Start capturing a whole monitor with Windows.Graphics.Capture - for when Desktop Duplication refuses: on laptops with
+/// two graphics chips it only works from the chip the screen is wired to, and Windows may run Echo on the other one
+/// (a log from 3 Dec 2026: RTX 3050 Ti laptop, every mode "DuplicateOutput failed"). This way works across both.
+unsafe fn monitor_source(device: &ID3D11Device, output: &IDXGIOutput1, hdr: bool, cursor: bool) -> Result<(Source, u32, u32), String> {
+    use windows::Graphics::Capture::*;
+    use windows::Win32::System::WinRT::Graphics::Capture::IGraphicsCaptureItemInterop;
+    if !GraphicsCaptureSession::IsSupported().unwrap_or(false) {
+        return Err("needs Windows 10 1903 or newer".into());
+    }
+    let mon = output.GetDesc().map_err(e("output desc"))?.Monitor;
+    let interop = windows::core::factory::<GraphicsCaptureItem, IGraphicsCaptureItemInterop>().map_err(e("capture interop"))?;
+    let item: GraphicsCaptureItem = interop.CreateForMonitor(mon).map_err(e("CreateForMonitor"))?;
+    item_source(device, item, hdr, cursor)
+}
+
+/// the frame pool and session for a window or a monitor
+unsafe fn item_source(device: &ID3D11Device, item: windows::Graphics::Capture::GraphicsCaptureItem, hdr: bool, cursor: bool) -> Result<(Source, u32, u32), String> {
+    use windows::Graphics::Capture::*;
+    use windows::Graphics::DirectX::DirectXPixelFormat;
+    use windows::Graphics::DirectX::Direct3D11::IDirect3DDevice;
+    use windows::Win32::System::WinRT::Direct3D11::CreateDirect3D11DeviceFromDXGIDevice;
     let dxgi: IDXGIDevice = device.cast().map_err(e("IDXGIDevice"))?;
     let d3d: IDirect3DDevice = CreateDirect3D11DeviceFromDXGIDevice(&dxgi).map_err(e("WinRT device"))?.cast().map_err(e("IDirect3DDevice"))?;
     let size = item.Size().map_err(e("item size"))?;
@@ -826,6 +847,20 @@ impl Capture {
                         height = h;
                     }
                     Err(err) => log(&format!("gpu: window capture failed ({err}) - recording the whole monitor")),
+                }
+            }
+            // the whole monitor: Desktop Duplication, or Windows.Graphics.Capture when Windows refuses it
+            if src.is_none() {
+                if let Err(err) = sel.output.DuplicateOutput(&device) {
+                    match monitor_source(&device, &sel.output, sel.hdr, o.cursor) {
+                        Ok((s, w, h)) => {
+                            log(&format!("gpu: Desktop Duplication refused ({err}) - recording the monitor with Windows Graphics Capture ({w}x{h})"));
+                            src = Some(s);
+                            width = w;
+                            height = h;
+                        }
+                        Err(err2) => log(&format!("gpu: Desktop Duplication refused ({err}) and Windows Graphics Capture too ({err2})")),
+                    }
                 }
             }
             let src = match src {

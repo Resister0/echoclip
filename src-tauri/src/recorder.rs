@@ -823,6 +823,9 @@ pub struct UpProgress {
 pub static UP_PROGRESS: Mutex<UpProgress> = Mutex::new(UpProgress { rel: String::new(), dest: String::new(), got: 0, total: 0, idx: 0, count: 0, stage: String::new(), stage_f: 0.0 });
 /// "Cancel" on the upload box: stops the running upload (rclone is stopped, an Echo Cloud upload is aborted)
 pub static UP_CANCEL: AtomicBool = AtomicBool::new(false);
+/// the link is made and its Discord copy is on its way: "Cancel" in the box still counts (it stops the copy and
+/// takes the link back), though nothing is uploading any more
+pub static LINK_STAGE: AtomicBool = AtomicBool::new(false);
 /// clips whose upload was cancelled: the background sync leaves them alone until Echo restarts
 /// (uploading one by hand takes it off the list)
 pub static UP_SKIPPED: Mutex<Vec<String>> = Mutex::new(Vec::new());
@@ -1212,7 +1215,7 @@ impl Recorder {
     }
 
     /// Frames lost since Echo started; None = this way of capturing has no counter.
-    fn lost_total(&self) -> Option<u64> {
+    pub fn lost_total(&self) -> Option<u64> {
         #[cfg(windows)]
         return (*self.mode.lock().unwrap() == "gpu").then(|| crate::gpucap::LOST.load(Ordering::Relaxed));
         #[cfg(target_os = "linux")]
@@ -1573,7 +1576,12 @@ impl Recorder {
         // start-up facts (libraries, Flatpak, webview) - a long run pushes them out of the last 400 lines
         {
             let s = fs::read_to_string(log_path()).unwrap_or_default();
-            let keep: Vec<&str> = s.lines().filter(|l| ["linux: libraries", "flatpak:", "webview:", "hotkey:", "update:"].iter().any(|k| l.contains(k))).take(40).collect();
+            // 3 Dec 2026: + how each recording started (capture way, encoder, monitor) and sound that fell behind - the
+            // last 60 of those, a long run repeats them at every game
+            let keys = ["linux: libraries", "flatpak:", "webview:", "hotkey:", "update:", "recording:", "gpu: capturing", "gpu: Desktop Duplication",
+                "gsr: gpu-screen-recorder", "gsr info: the monitor", "audio: ffmpeg", "audio: writer fell behind", "ffmpeg: this ffmpeg"];
+            let all: Vec<&str> = s.lines().filter(|l| keys.iter().any(|k| l.contains(k))).collect();
+            let keep = &all[all.len().saturating_sub(60)..];
             if !keep.is_empty() { out += &format!("\n--- start-up ---\n{}\n", keep.join("\n")); }
         }
         out += &format!("\n--- log ---\n{}\n", tail(log_path()));

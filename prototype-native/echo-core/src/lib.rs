@@ -27,6 +27,9 @@ pub mod gameicon_linux;
 #[path = "../../../src-tauri/src/gpucap.rs"]
 pub mod gpucap;
 #[cfg(windows)]
+#[path = "../../../src-tauri/src/gpuinfo.rs"]
+pub mod gpuinfo;
+#[cfg(windows)]
 #[path = "../../../src-tauri/src/winutil.rs"]
 pub mod winutil;
 #[cfg(windows)]

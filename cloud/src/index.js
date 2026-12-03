@@ -12,6 +12,7 @@ const SITE_CSP = "default-src 'none'; script-src 'self' 'sha256-ixmgL8FRSqbaZ57v
 import { DISCORD_COLUMNS, DISCORD_TABLES, botDone, botLink, botPending, botRoles, discordOf, discordStart, discordUnlink } from "./discord.js";
 import { HAND_TABLES, handMake, handPage, handUse } from "./hand.js";
 import { gateHtml, goneHtml, messageHtml, reportForm, reportResult, thanksPlan } from "./pages.js";
+import { oldEcho, startParts } from "./upkeep.js";
 import { WorkerEntrypoint } from "cloudflare:workers";
 // Echo Cloud server: sign in with an email code, usage / quota, and short-lived R2 keys that only
 // reach the account's own folder (u/<id>/) in the bucket. Echo then talks to R2 directly (rclone s3).
@@ -656,11 +657,12 @@ async function upload(req, user, env) {
   const after = used + pending - (old ? old.size : 0) + size;
   if (after > user.quota_bytes)
     return json({ error: `Echo Cloud is full - this clip needs ${(size / GB).toFixed(2)} GB but only ${(Math.max(0, user.quota_bytes - used - pending) / GB).toFixed(2)} GB is left`, full: true, used: used + pending, quota: user.quota_bytes }, 413);
-  // parts: the file comes in pieces (uploadPart), no link to R2 needed. `size` is then the most it can become.
-  const inParts = !!b.parts && !first && !isLassoKey(key);
+  // parts: the file comes in pieces (uploadPart), no link to R2 needed (a share-first original too). `size` = the most it can become.
+  const inParts = !!b.parts && !isLassoKey(key);
   const part = Math.floor(Number(b.part));
   if (inParts && !(part >= PART_MIN && part <= PART_MAX)) return fail("Bad part size");
   let url = "";
+  if (first && !inParts) await oldEcho(req, env, bump, "share-first-link");   // OLD-ECHO before 2.0.36: one-request original
   if (!inParts) {
     const k = await tempKeys(env, "object-read-write", [target], UPLOAD_SECONDS);
     if (!k) return fail("Echo Cloud couldn't prepare the upload - try again later", 502);
@@ -703,13 +705,8 @@ async function upload(req, user, env) {
   // Lasso: when the picture's upload started (the daily orphan cleanup only takes ones older than a day)
   if (isLassoKey(key)) await env.DB.prepare("UPDATE objects SET uploaded_at = ? WHERE key = ?").bind(now(), key).run();
   if (inParts) {
-    // one unfinished upload in parts per clip: an earlier one (cancelled, broken off) goes
-    for (const m of (await env.DB.prepare("SELECT * FROM multi WHERE key = ?").bind(target).all()).results || []) await dropMulti(env, m);
-    const mp = await env.BUCKET.createMultipartUpload(target, { httpMetadata: { contentType: "video/mp4" } });
-    const id = `${randomId()}${randomId()}`;
-    await env.DB.prepare("INSERT INTO multi (id, key, user_id, upload_id, size, part, created) VALUES (?, ?, ?, ?, ?, ?, ?)")
-      .bind(id, target, user.id, mp.uploadId, size, part, now()).run();
-    return json({ id, part, size, share_only: !!shareOnly });
+    const id = await startParts(env, user, target, size, part, dropMulti);
+    return json({ id, part, size, share_only: !!shareOnly, ...(first ? { swap: userPath(user, target) } : {}) });
   }
   return json({ url, size, expires: now() + UPLOAD_SECONDS, share_only: !!shareOnly, ...(first ? { swap: userPath(user, target) } : {}) });
 }
@@ -757,11 +754,13 @@ async function uploadDone(req, user, env) {
     env.DB.prepare("DELETE FROM uploads WHERE key = ? AND user_id = ?").bind(m.key, user.id),
     env.DB.prepare("UPDATE users SET used_at = 0 WHERE id = ?").bind(user.id),   // counted again next time
   ]);
+  await bump(env, m.key.startsWith("pv/") ? "up:discord copy done" : "up:done").catch(() => { });
   return json({ ok: true, size: o.size });
 }
 async function uploadAbort(req, user, env) {
   const m = await multiOf(env, user, (await body(req)).id);
   if (!m) return json({ ok: true });
+  await bump(env, "up:given up")   // next to the finished ones on the admin page.catch(() => { });
   await dropMulti(env, m);
   await env.DB.prepare("DELETE FROM uploads WHERE key = ? AND user_id = ?").bind(m.key, user.id).run();
   return json({ ok: true });
@@ -2423,6 +2422,13 @@ async function sharePreview(req, user, env) {
   if (!o || o.size <= SHARE_EMBED_MAX) return fail("This clip plays in Discord as it is");
   if (await env.BUCKET.head(pv)) return fail("This link has its Discord copy already", 409);
   if (!(await allow(env, `pv:${user.id}`, 60, 86400))) return fail("That's a lot of Discord copies today - try again tomorrow", 429);
+  // {parts: true, part} (Echo 2.0.36+): the copy comes in parts like a clip (one request to R2 was slow); older Echo: the link
+  if (b.parts) {
+    const part = Math.floor(Number(b.part));
+    if (!(part >= PART_MIN && part <= PART_MAX)) return fail("Bad part size");
+    return json({ id: await startParts(env, user, pv, size, part, dropMulti), part, size });
+  }
+  await oldEcho(req, env, bump, "discord-copy-link");   // OLD-ECHO before 2.0.36: the Discord copy in one request
   const k = await tempKeys(env, "object-read-write", [pv], UPLOAD_SECONDS);
   if (!k) return fail("Echo Cloud couldn't prepare the upload - try again later", 502);
   const url = await presign({

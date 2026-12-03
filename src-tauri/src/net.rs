@@ -2,14 +2,18 @@
 //! programs treat as suspicious (a hidden downloader). Same TLS stack the auto-updater already uses.
 use std::{path::Path, sync::{atomic::{AtomicBool, AtomicU64, Ordering}, Arc}, time::Duration};
 
-const UA: &str = "Echo";
+/// "Echo/2.0.36" - the server counts requests that only older versions still make (old:<what>:<version>), so it
+/// knows when their old code can go. A hand build says "Echo/0.1.0".
+fn ua() -> String {
+    format!("Echo/{}", option_env!("ECHO_VERSION").unwrap_or(env!("CARGO_PKG_VERSION")))
+}
 
 fn client(timeout: Option<Duration>) -> Result<reqwest::blocking::Client, String> {
     if rustls::crypto::CryptoProvider::get_default().is_none() {
         let _ = rustls::crypto::ring::default_provider().install_default();
     }
     reqwest::blocking::Client::builder()
-        .user_agent(UA)
+        .user_agent(ua())
         .connect_timeout(Duration::from_secs(15))
         .timeout(timeout)
         .build()
@@ -83,6 +87,29 @@ fn fetch(c: &reqwest::blocking::Client, url: &str, to: &Path) -> Result<(), Stri
     Ok(())
 }
 
+/// Settings > Cloud > "Upload speed": at most this many Mbit/s for all uploads together (0 = no limit)
+static UP_LIMIT: AtomicU64 = AtomicU64::new(0);
+pub fn set_up_limit(mbps: u32) { UP_LIMIT.store(mbps as u64, Ordering::Relaxed); }
+pub fn up_limit() -> u32 { UP_LIMIT.load(Ordering::Relaxed) as u32 }
+
+/// Holds an upload back so that all of them together stay under the limit: one shared budget that fills at the limit's
+/// speed (at most a quarter second of it saved up), and every `n` bytes sent are taken from it first.
+pub fn throttle(n: usize) {
+    let mbps = UP_LIMIT.load(Ordering::Relaxed);
+    if mbps == 0 || n == 0 { return; }
+    let rate = mbps as f64 * 125_000.0;
+    static BUDGET: std::sync::Mutex<Option<(std::time::Instant, f64)>> = std::sync::Mutex::new(None);
+    let wait = {
+        let mut b = BUDGET.lock().unwrap_or_else(|e| e.into_inner());
+        let (t, have) = b.get_or_insert((std::time::Instant::now(), 0.0));
+        let now = std::time::Instant::now();
+        *have = (*have + now.duration_since(*t).as_secs_f64() * rate).min(rate / 4.0) - n as f64;
+        *t = now;
+        if *have < 0.0 { -*have / rate } else { 0.0 }
+    };
+    if wait > 0.0 { std::thread::sleep(Duration::from_secs_f64(wait)); }
+}
+
 /// Upload a file with a plain HTTP PUT (Echo Cloud: a presigned link for exactly this file and size).
 /// `progress(sent, total)` is called while sending. No overall timeout: big clips on slow connections take long.
 /// `stop`: asked while sending; true = abort (the half upload is thrown away by the server)
@@ -96,6 +123,7 @@ pub fn put_file(url: &str, path: &Path, progress: impl Fn(u64, u64) + Send + 'st
             fn read(&mut self, buf: &mut [u8]) -> std::io::Result<usize> {
                 if (self.stop)() { return Err(std::io::Error::new(std::io::ErrorKind::Interrupted, "cancelled")); }
                 let n = self.inner.read(buf)?;
+                throttle(n);
                 self.sent += n as u64;
                 if self.sent - self.last >= 1 << 20 || self.sent == self.total {
                     self.last = self.sent;
@@ -134,6 +162,7 @@ impl PartClient {
             fn read(&mut self, buf: &mut [u8]) -> std::io::Result<usize> {
                 if self.halt.load(Ordering::Relaxed) { return Err(std::io::Error::other("cancelled")); }
                 let n = std::io::Read::read(&mut self.data, buf)?;
+                throttle(n);
                 for c in &self.sent { c.fetch_add(n as u64, Ordering::Relaxed); }
                 Ok(n)
             }
@@ -160,6 +189,8 @@ impl PartClient {
 /// Short reason for the log (DNS, TLS, timeout…).
 fn describe(e: reqwest::Error) -> String {
     use std::error::Error;
+    // never the address: an upload link carries its signature, and the error ends up on screen and in sent logs
+    let e = e.without_url();
     let mut s = e.to_string();
     let mut src = e.source();
     while let Some(x) = src {

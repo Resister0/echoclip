@@ -1472,7 +1472,7 @@ export component PlayerView inherits Rectangle {
                 Rectangle {
                     x: 0;
                     width: parent.width * min(1, Play.up-pct);
-                    animate width { duration: 400ms; }
+                    animate width { duration: 600ms; easing: ease-out; }
                     background: #4cc2ff;
                 }
             }
