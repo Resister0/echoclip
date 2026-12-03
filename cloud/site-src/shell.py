@@ -36,7 +36,7 @@ GUIDES = [
     ("Compare", [("Echo vs Medal", "/vs-medal"), ("Medal alternatives", "/medal-alternative"), ("Steam recording", "/steam-recording")]),
 ]
 FOOTER = [
-    ("Echo", [("Features", "/features"), ("Clips", "/clips"), ("Download Echo", "/download"), ("Echo Premium", "/pricing"), ("Changelog", "/changelog"), ("Echo for Linux", "/linux")]),
+    ("Echo", [("Features", "/features"), ("Community", "/clips"), ("Download Echo", "/download"), ("Echo Premium", "/pricing"), ("Changelog", "/changelog"), ("Echo for Linux", "/linux")]),
     ("Guides", [("All guides", "/guides"), ("How to clip your game", "/guides#games"), ("Clipping on Linux", "/clip-games-on-linux"), ("Clipping on a low-end PC", "/low-end-pc"), ("Bring in old clips", "/#switch")]),
     ("Compare", [("Echo vs Medal", "/vs-medal"), ("Medal alternatives", "/medal-alternative"), ("Medal on Linux", "/medal-on-linux"), ("ShadowPlay on Linux", "/shadowplay-on-linux"), ("Steam recording", "/steam-recording"), ("MedalEncoder.exe", "/medalencoder-exe")]),
     ("Help", [("Help and fixes", "/help"), ("Discord", DISCORD), ("Email support", "mailto:support@echoclip.link"), ("Status", "/status")]),
@@ -56,7 +56,7 @@ def nav(page):
         return f'<div class="nav__item"><a class="nav__link" href="{url}"{cur}>{name}{" " + CHEV if sub else ""}</a>{sub}</div>'
     return ('<nav class="nav__links" aria-label="Main">\n      '
             + "\n      ".join([item("Features", "/features", menu(FEATURES)), item("Guides", "/guides", menu(GUIDES)),
-                               item("Clips", "/clips"), item("Echo Premium", "/pricing"), item("Help", "/help"), item("Discord", DISCORD)])
+                               item("Community", "/clips"), item("Support Echo", "/pricing"), item("Help", "/help"), item("Discord", DISCORD)])
             + "\n    </nav>")
 
 def footer_cols(old):

@@ -29,10 +29,6 @@ fn use_window() -> bool {
 /// Pick the winit backend with one hook: the popup window is made inactive (never steals focus from a game) and
 /// see-through. Every other window keeps its attributes untouched. Call first thing in main().
 pub fn select_backend() {
-    // test hook: ECHO_PLAIN_BACKEND=1 = Slint's default selection (to compare video behaviour)
-    if std::env::var("ECHO_PLAIN_BACKEND").is_ok() {
-        return;
-    }
     let r = slint::BackendSelector::new()
         .with_winit_window_attributes_hook(|attrs| {
             if POPUP_NEXT.swap(false, Ordering::SeqCst) {

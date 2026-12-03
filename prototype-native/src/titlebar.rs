@@ -140,9 +140,6 @@ pub fn wire(app: &AppWindow) {
     app.on_win_act(move |what| {
         let Some(a) = w.upgrade() else { return };
         let win = a.window();
-        if std::env::var("ECHO_DEBUG_BAR").is_ok() {
-            eprintln!("titlebar: {what}");
-        }
         match what.as_str() {
             "min" => win.set_minimized(true),
             "max" => {

@@ -90,6 +90,8 @@ pub struct Txt {
     pub words: Vec<Word>,
     pub hl: String,
     pub anim: String,
+    /// the timeline row it was dragged to (kept while nothing else is there at its time); None = the first free row
+    pub lane: Option<u32>,
 }
 
 /// A box over the video for a while (Echo's ed.boxes): "blur" (hide names / chat), "color" (solid fill), "zoom"
@@ -277,7 +279,8 @@ pub enum Drag {
     /// a separated-audio clip: 'm' move (snaps to piece edges), 'l' / 'r' trim
     AudDrag { i: usize, mode: char, orig: Aud, x0: f64, pushed: bool },
     /// a text block on the text track: 'm' / 'l' / 'r'
-    TextTime { i: usize, mode: char, start0: f64, end0: f64, x0: f64, pushed: bool, bx: bool },
+    /// up / down moves a text to another row (y0 / lane0: where the drag started, window y)
+    TextTime { i: usize, mode: char, start0: f64, end0: f64, x0: f64, pushed: bool, bx: bool, y0: f64, lane0: usize },
     /// the playhead (ruler / empty timeline)
     Head,
     /// texts on the video, moved by the drag distance (no jump on grab)
@@ -292,10 +295,11 @@ pub enum Drag {
     BoxMove { i: usize, x0: f64, y0: f64, bx0: f64, by0: f64, pushed: bool },
     /// a box's corner: the opposite corner stays put
     BoxSize { i: usize, corner: (bool, bool), orig: BoxFx, pushed: bool },
-    /// plain drag on empty timeline = yellow range (v2); a click without moving = playhead
+    /// Shift+drag on empty timeline (or the ruler) = highlighted range; a click without moving = playhead
     Range { x0: f64, moved: bool },
-    /// Ctrl+drag on empty timeline: a box that selects everything it touches (content coordinates)
-    Marq { x0: f64, y0: f64, x1: f64, y1: f64, moved: bool },
+    /// drag on empty timeline: a box that selects everything it touches, only in the lanes it covers (like
+    /// selecting files on a desktop; content coordinates). `add` (Ctrl): keeps what was already selected
+    Marq { x0: f64, y0: f64, x1: f64, y1: f64, moved: bool, add: bool },
     /// dragging a block that is part of a multi-selection moves the whole selection
     Group { x0: f64, orig: Proj, items: Vec<Sel>, pushed: bool, min_t: f64, key: Sel },
 }
@@ -487,6 +491,7 @@ impl Txt {
             words,
             hl: s(v, "hl"),
             anim: s(v, "anim"),
+            lane: v.get("lane").and_then(|x| x.as_u64()).map(|x| x.min(20) as u32),
         }
     }
     pub fn to_json(&self) -> Value {
@@ -505,6 +510,9 @@ impl Txt {
         }
         if !self.anim.is_empty() {
             o["anim"] = json!(self.anim);
+        }
+        if let Some(l) = self.lane {
+            o["lane"] = json!(l);
         }
         o
     }
@@ -550,6 +558,34 @@ impl Proj {
     }
 }
 
+/// the timeline row of every text, and how many rows there are (Editor::layout)
+pub fn text_rows(texts: &[Txt]) -> (Vec<usize>, usize) {
+    let mut order: Vec<usize> = (0..texts.len()).collect();
+    order.sort_by(|&a, &b| texts[a].start.partial_cmp(&texts[b].start).unwrap_or(std::cmp::Ordering::Equal));
+    let mut rows: Vec<Vec<(f64, f64)>> = vec![];
+    let free = |rows: &Vec<Vec<(f64, f64)>>, l: usize, s: f64, e: f64| rows.get(l).is_none_or(|r| r.iter().all(|&(a, b)| b <= s + 0.001 || a >= e - 0.001));
+    let mut lane = vec![usize::MAX; texts.len()];
+    for pass in 0..2 {
+        for &i in &order {
+            let t = &texts[i];
+            if lane[i] != usize::MAX {
+                continue;
+            }
+            let l = match (pass, t.lane) {
+                (0, Some(w)) if free(&rows, w as usize, t.start, t.end) => w as usize,
+                (0, _) => continue,
+                _ => (0..).find(|&l| free(&rows, l, t.start, t.end)).unwrap_or(0),
+            };
+            while rows.len() <= l {
+                rows.push(vec![]);
+            }
+            rows[l].push((t.start, t.end));
+            lane[i] = l;
+        }
+    }
+    (lane, rows.len().max(1))
+}
+
 pub fn fmt_t(t: f64) -> String {
     let t = t.max(0.0);
     let ds = (t * 10.0).floor() as u64;
@@ -558,20 +594,78 @@ pub fn fmt_t(t: f64) -> String {
 
 // ---------- text width (for caption line breaks + hit testing on the video) ----------
 thread_local! {
-    static FONT: Option<(ab_glyph::FontVec, f64)> = crate::osd::load_font(&["segoeuib.ttf", "segoeui.ttf"]).map(|fv| {
+    static FONT: Option<(ab_glyph::FontVec, f64, f64)> = ass_font().or_else(|| crate::osd::load_font(&["segoeuib.ttf", "segoeui.ttf"])).map(|fv| {
         use ab_glyph::Font;
         let upem = fv.units_per_em().unwrap_or(2048.0) as f64;
         // libass sizes a font by its line height (ascent + descent), CSS / Echo's preview by the em: this factor
         // turns Echo's "size" (an em, as a fraction of the video height) into an ASS \fs
-        let k = ((fv.ascent_unscaled() - fv.descent_unscaled()) as f64 / upem).clamp(1.0, 1.6);
-        (fv, k)
+        let hhea = (fv.ascent_unscaled() - fv.descent_unscaled()) as f64;
+        let k = (hhea / upem).clamp(1.0, 1.6);
+        // libass takes that line height from the OS/2 table's Windows ascent + descent, ab_glyph from hhea. Noto Sans
+        // Bold: 1519 against 1362, so the texts drawn as pictures came out 11 % bigger than the ASS ones.
+        let win = win_height(fv.as_slice()).unwrap_or(0.0);
+        let bmp = if win > 0.0 && hhea > 0.0 { (hhea / win).clamp(0.6, 1.4) } else { 1.0 };
+        crate::lib_net::log_line(&format!("editor font: upem {upem}, hhea height {hhea}, Windows height {win}, ASS size x{k:.3}, picture text x{bmp:.3}"));
+        (fv, k, bmp)
     });
+}
+
+/// the font family the editor's ASS texts ask for. Windows: Segoe UI. Linux: Segoe UI when it's installed, else the
+/// family of the bold sans font fontconfig gives (Noto Sans here) - asked for by name, because for a missing "Segoe UI"
+/// libass took Noto Sans Arabic first: it has no Latin letters, so the letters came from Noto Sans but the spaces and
+/// the line's height from the Arabic font, and the texts got narrower than the ones drawn as pictures.
+pub fn ass_family() -> &'static str {
+    static FAM: std::sync::OnceLock<String> = std::sync::OnceLock::new();
+    FAM.get_or_init(|| {
+        #[cfg(target_os = "linux")]
+        {
+            let fam = |pat: &str| -> Option<String> {
+                let out = std::process::Command::new("fc-match").args(["-f", "%{family}", pat]).output().ok()?;
+                Some(String::from_utf8(out.stdout).ok()?.split(',').next()?.trim().to_string()).filter(|f| !f.is_empty())
+            };
+            match fam("Segoe UI:bold") {
+                Some(f) if f.eq_ignore_ascii_case("Segoe UI") => "Segoe UI".to_string(),
+                _ => fam("sans-serif:bold").unwrap_or_else(|| "Segoe UI".to_string()),
+            }
+        }
+        #[cfg(not(target_os = "linux"))]
+        {
+            "Segoe UI".to_string()
+        }
+    })
+}
+
+/// on Linux the font libass really uses for the texts' bold "Segoe UI", so widths and the texts drawn as pictures
+/// match the ASS ones. Without Segoe UI installed libass takes the default sans font (Noto Sans Bold here), not
+/// fontconfig's first answer for "Segoe UI" (Adwaita Sans: bigger and wider, so texts jumped when a picture came on).
+#[cfg(target_os = "linux")]
+fn ass_font() -> Option<ab_glyph::FontVec> {
+    use ab_glyph::VariableFont;
+    let ask = |pat: &str| -> Option<(String, String)> {
+        let out = std::process::Command::new("fc-match").args(["-f", "%{family}|%{file}", pat]).output().ok()?;
+        let t = String::from_utf8(out.stdout).ok()?;
+        let (fam, file) = t.split_once('|')?;
+        Some((fam.to_string(), file.trim().to_string()))
+    };
+    let path = match ask("Segoe UI:bold") {
+        Some((fam, file)) if fam.split(',').any(|f| f.trim().eq_ignore_ascii_case("Segoe UI")) => file,
+        _ => ask("sans-serif:bold")?.1,
+    };
+    crate::lib_net::log_line(&format!("editor font: texts drawn as pictures use {}", path.trim()));
+    let mut f = ab_glyph::FontVec::try_from_vec(std::fs::read(path.trim()).ok()?).ok()?;
+    // a variable font (one file for every weight) is set to bold; a plain one ignores this
+    f.set_variation(b"wght", 700.0);
+    Some(f)
+}
+#[cfg(not(target_os = "linux"))]
+fn ass_font() -> Option<ab_glyph::FontVec> {
+    None
 }
 
 /// width of `s` in em (font size = 1); bold Segoe UI like the captions (DejaVu Sans where it's missing)
 pub fn text_em(s: &str) -> f64 {
     FONT.with(|f| match f {
-        Some((fv, _)) => {
+        Some((fv, _, _)) => {
             use ab_glyph::Font;
             let upem = fv.units_per_em().unwrap_or(2048.0) as f64;
             s.chars().map(|c| fv.h_advance_unscaled(fv.glyph_id(c)) as f64 / upem).sum::<f64>() * 1.04
@@ -580,9 +674,34 @@ pub fn text_em(s: &str) -> f64 {
     })
 }
 
+/// the texts' font, for drawing them as pictures (ed_textbmp)
+pub fn with_font<R>(f: impl FnOnce(&ab_glyph::FontVec) -> R) -> Option<R> {
+    FONT.with(|x| x.as_ref().map(|(fv, _, _)| f(fv)))
+}
+
 /// ASS font size for an em size (see FONT)
 pub fn ass_k() -> f64 {
     FONT.with(|f| f.as_ref().map(|x| x.1).unwrap_or(1.33))
+}
+
+/// usWinAscent + usWinDescent from a font file's OS/2 table (font units)
+fn win_height(b: &[u8]) -> Option<f64> {
+    let u16_at = |o: usize| b.get(o..o + 2).map(|x| u16::from_be_bytes([x[0], x[1]]));
+    let u32_at = |o: usize| b.get(o..o + 4).map(|x| u32::from_be_bytes([x[0], x[1], x[2], x[3]]));
+    let n = u16_at(4)? as usize;
+    for i in 0..n {
+        let e = 12 + 16 * i;
+        if b.get(e..e + 4)? == b"OS/2" {
+            let off = u32_at(e + 8)? as usize;
+            return Some(u16_at(off + 74)? as f64 + u16_at(off + 76)? as f64);
+        }
+    }
+    None
+}
+
+/// how much smaller a text drawn as a picture (ab_glyph) has to be to match libass's size for the same \fs (see FONT)
+pub fn bmp_k() -> f64 {
+    FONT.with(|f| f.as_ref().map(|x| x.2).unwrap_or(1.0))
 }
 
 fn cap_join(ws: &[Word], raw: bool) -> String {
@@ -956,7 +1075,7 @@ impl Editor {
         true
     }
 
-    fn sort_texts(&mut self) {
+    pub(crate) fn sort_texts(&mut self) {
         let cur = self.sel_txt().map(|i| self.p.texts[i].clone());
         self.p.texts.sort_by(|a, b| a.start.partial_cmp(&b.start).unwrap_or(std::cmp::Ordering::Equal));
         if let Some(c) = cur {
@@ -1086,6 +1205,7 @@ impl Editor {
             self.p.texts = texts;
             self.p.boxes = boxes;
             self.p.audio = audio;
+            self.drop_empty(ripple);
             let mut kept = false;
             for i in segs {
                 if self.p.segs.len() > 1 && i < self.p.segs.len() {
@@ -1100,11 +1220,22 @@ impl Editor {
             return Ok(if kept { "Deleted - the last piece stays" } else { "" });
         }
         match self.sel {
-            // 18 Nov 2026: its audio is separated (U) - Delete takes away only the picture, the sound rows keep playing
-            // (a sound-only edit: Export > Sound only). Delete again removes the piece like before.
+            // its audio is separated (U): Delete removes the picture for good and the sound rows keep playing. The clip's
+            // last piece can't go (the timeline is built on it), so its picture is hidden instead: nothing to see or click.
             Some(Sel::Seg(i)) if i < self.p.segs.len() && self.p.segs[i].amute() && !self.p.segs[i].vhide() && !self.p.segs[i].freeze() => {
                 self.push_hist();
-                self.p.segs[i].extra.insert("vhide".into(), json!(true));
+                if self.p.segs.len() > 1 {
+                    // only the picture: its sound rows and the captions of what's said stay exactly where they are,
+                    // and nothing slides (the sound still fills that time, so there's no gap to close)
+                    let (audio, texts) = (std::mem::take(&mut self.p.audio), std::mem::take(&mut self.p.texts));
+                    self.delete_seg(i, false);
+                    self.p.audio = audio;
+                    self.p.texts = texts;
+                } else {
+                    self.p.segs[i].extra.insert("vhide".into(), json!(true));
+                }
+                self.sel = None;
+                self.t = self.t.min(self.total());
                 Ok("Video removed - its sound stays (Export > Sound only saves an MP3 / WAV)")
             }
             Some(Sel::Seg(i)) if i < self.p.segs.len() => {
@@ -1134,9 +1265,15 @@ impl Editor {
                 Ok("")
             }
             Some(Sel::Aud(i)) if i < self.p.audio.len() => {
+                // the picture is gone and this is the last sound: nothing of the clip would be left
+                if self.p.audio.len() == 1 && self.p.segs.iter().all(|g| g.vhide()) && self.p.over.is_empty() {
+                    return Err("That's all that's left of the clip - it stays (undo brings the picture back)");
+                }
                 self.push_hist();
                 self.p.audio.remove(i);
+                self.drop_empty(ripple);
                 self.sel = None;
+                self.t = self.t.min(self.total());
                 Ok("")
             }
             Some(Sel::Ov(i)) if i < self.p.over.len() => {
@@ -1147,6 +1284,27 @@ impl Editor {
                 Ok("")
             }
             _ => Err("Select a piece or text first"),
+        }
+    }
+
+    /// A piece whose picture was deleted lives on only through its sound rows. Once the last of them is gone it has
+    /// nothing left to show or play, so it goes too (a gap like any deleted piece; Shift+Del closes it). The rows only
+    /// copy the piece's times, so "its rows" = rows that still overlap the piece on the timeline. The clip's last
+    /// piece stays, as with Delete.
+    fn drop_empty(&mut self, ripple: bool) {
+        let eps = 0.01;
+        let mut i = self.p.segs.len();
+        while i > 0 {
+            i -= 1;
+            let g = &self.p.segs[i];
+            if !g.vhide() || self.p.segs.len() < 2 {
+                continue;
+            }
+            let (a0, a1) = (g.at, g.at + g.len());
+            if self.p.audio.iter().any(|a| a.at < a1 - eps && a.at + a.len() > a0 + eps) {
+                continue;
+            }
+            self.delete_seg(i, ripple);
         }
     }
 
@@ -1358,7 +1516,7 @@ impl Editor {
         self.push_hist();
         let tt = self.total();
         let start = self.t.min((tt - 1.0).max(0.0));
-        self.p.texts.push(Txt { text: "Text".into(), raw: "Text".into(), start, end: (self.t + 3.0).min(tt).max(start + 0.5), x: 0.5, y: 0.2, size: 0.08, color: "ffffff".into(), cap: false, own: false, words: vec![], hl: String::new(), anim: String::new() });
+        self.p.texts.push(Txt { text: "Text".into(), raw: "Text".into(), start, end: (self.t + 3.0).min(tt).max(start + 0.5), x: 0.5, y: 0.2, size: 0.08, color: "ffffff".into(), cap: false, own: false, words: vec![], hl: String::new(), anim: String::new(), lane: None });
         self.sel = Some(Sel::Txt(self.p.texts.len() - 1));
     }
 
@@ -1502,7 +1660,7 @@ impl Editor {
         self.push_hist();
         self.p.texts.retain(|t| !t.cap);
         let (a, z) = (wt[0].start, wt[wt.len() - 1].end);
-        self.p.texts.push(Txt { text: String::new(), raw: String::new(), start: a, end: z, x: 0.5, y: 0.83, size: 0.065, color: "ffffff".into(), cap: true, own: false, words: wt, hl: String::new(), anim: String::new() });
+        self.p.texts.push(Txt { text: String::new(), raw: String::new(), start: a, end: z, x: 0.5, y: 0.83, size: 0.065, color: "ffffff".into(), cap: true, own: false, words: wt, hl: String::new(), anim: String::new(), lane: None });
         let st = self.cap_style.clone();
         self.apply_cap_style(&st);
         self.rechunk_caps();
@@ -1715,7 +1873,7 @@ impl Editor {
         let st = cap_style(&self.cap_style);
         let tt = self.t;
         let c = Txt { text: if st.upper { "CAPTION".into() } else { "Caption".into() }, raw: "Caption".into(), start: tt, end: (tt + 1.5).min(self.total().max(tt + 0.5)),
-            x: 0.5, y: 0.83, size: st.size, color: st.color.into(), cap: true, own: false, words: vec![], hl: String::new(), anim: String::new() };
+            x: 0.5, y: 0.83, size: st.size, color: st.color.into(), cap: true, own: false, words: vec![], hl: String::new(), anim: String::new(), lane: None };
         self.p.texts.push(c.clone());
         self.msel.clear();
         self.sel = Some(Sel::Txt(self.p.texts.len() - 1));
@@ -1730,7 +1888,7 @@ impl Editor {
         let st = cap_style(&self.cap_style);
         let gap_y = t.size * 1.25 * (1.0 + (t.text.split('\n').count() as f64 - 1.0) * 0.5);
         let c = Txt { text: if st.upper { "CAPTION".into() } else { "Caption".into() }, raw: "Caption".into(), start: t.start, end: t.end, x: t.x, y: (t.y + dir * gap_y).clamp(0.03, 0.97),
-            size: t.size, color: t.color.clone(), cap: true, own: true, words: vec![], hl: String::new(), anim: t.anim.clone() };
+            size: t.size, color: t.color.clone(), cap: true, own: true, words: vec![], hl: String::new(), anim: t.anim.clone(), lane: None };
         self.p.texts[i].own = true;
         self.p.texts.push(c);
         self.msel.clear();
@@ -1805,23 +1963,10 @@ impl Editor {
         t
     }
 
-    /// Echo's text lanes: texts / captions showing at the same time get their own row (greedy by start)
+    /// Echo's text lanes: texts / captions showing at the same time get their own row. A text dragged to a row keeps
+    /// it while that row is free at its time; the rest take the first free row (by start)
     pub fn layout(&self) -> TlLayout {
-        let mut order: Vec<usize> = (0..self.p.texts.len()).collect();
-        order.sort_by(|&a, &b| self.p.texts[a].start.partial_cmp(&self.p.texts[b].start).unwrap_or(std::cmp::Ordering::Equal));
-        let mut lane = vec![0; self.p.texts.len()];
-        let mut ends: Vec<f64> = vec![];
-        for i in order {
-            let t = &self.p.texts[i];
-            let l = ends.iter().position(|&e| e <= t.start + 0.001).unwrap_or(ends.len());
-            if l == ends.len() {
-                ends.push(t.end);
-            } else {
-                ends[l] = t.end;
-            }
-            lane[i] = l;
-        }
-        let lanes = ends.len().max(1);
+        let (lane, lanes) = text_rows(&self.p.texts);
         let mut aud_rows: Vec<u32> = self.p.audio.iter().map(|a| a.track).collect();
         aud_rows.sort();
         aud_rows.dedup();
@@ -1852,7 +1997,8 @@ impl Editor {
         }
         if y >= lay.video_y && y < lay.video_y + 64.0 {
             for (i, s) in self.p.segs.iter().enumerate() {
-                if t >= s.at && t < s.at + s.len() {
+                // a deleted picture (the clip's last piece, kept only for its length) can't be clicked or dragged
+                if t >= s.at && t < s.at + s.len() && !s.vhide() {
                     // a reversed piece has no trim handles (Echo: isMan)
                     return Some(('s', i, if s.rev() { 'm' } else { part(s.at, s.at + s.len()) }));
                 }
@@ -2069,7 +2215,9 @@ impl Editor {
                             if let Some(p) = v.iter().position(|s| *s == key) { v.remove(p); } else { v.push(key); }
                             self.set_msel(v);
                         }
-                        None => self.drag = Some(Drag::Marq { x0: x, y0: y, x1: x, y1: y, moved: false }),
+                        // Shift+drag on empty space highlights a range, Ctrl+drag adds a box to the selection
+                        None if kind == "sdown" => self.drag = Some(Drag::Range { x0: x, moved: false }),
+                        None => self.drag = Some(Drag::Marq { x0: x, y0: y, x1: x, y1: y, moved: false, add: true }),
                     }
                     return (true, false);
                 }
@@ -2102,8 +2250,8 @@ impl Editor {
                         let (lo, hi) = (o.at - 0.01, o.at + o.len() + 0.01);
                         let follow = self.p.texts.iter().enumerate().filter(|(_, t)| t.cap && t.start >= lo && t.end <= hi)
                             .map(|(k, t)| (k, t.start, t.end, t.words.iter().map(|w| (w.start, w.end)).collect())).collect();
-                        // separated audio of this piece follows it too
-                        let fa = self.p.audio.iter().enumerate().filter(|(_, a)| a.at >= lo && a.at + a.len() <= hi).map(|(k, a)| (k, a.at)).collect();
+                        // separated audio (U) is on its own from then on: the picture and the sound rows are dragged apart
+                        let fa = vec![];
                         self.drag = Some(Drag::Piece { i, mode: part, orig: o.clone(), x0: x, y0: ay, pushed: false, follow, fa });
                         (true, false)
                     }
@@ -2120,19 +2268,19 @@ impl Editor {
                     Some(('b', i, part)) => {
                         self.sel = Some(Sel::Box(i));
                         let bx = &self.p.boxes[i];
-                        self.drag = Some(Drag::TextTime { i, mode: part, start0: bx.start, end0: bx.end, x0: x, pushed: false, bx: true });
+                        self.drag = Some(Drag::TextTime { i, mode: part, start0: bx.start, end0: bx.end, x0: x, pushed: false, bx: true, y0: ay, lane0: 0 });
                         (true, false)
                     }
                     Some((_, i, part)) => {
                         self.sel = Some(Sel::Txt(i));
                         let t = &self.p.texts[i];
-                        self.drag = Some(Drag::TextTime { i, mode: part, start0: t.start, end0: t.end, x0: x, pushed: false, bx: false });
+                        self.drag = Some(Drag::TextTime { i, mode: part, start0: t.start, end0: t.end, x0: x, pushed: false, bx: false, y0: ay, lane0: self.layout().lane[i] });
                         (true, false)
                     }
                     None => {
-                        // empty timeline: a drag highlights a range, a click moves the playhead (and clears the range)
+                        // empty timeline: a drag selects what the box touches, a click moves the playhead
                         self.sel = None;
-                        self.drag = Some(Drag::Range { x0: x, moved: false });
+                        self.drag = Some(Drag::Marq { x0: x, y0: y, x1: x, y1: y, moved: false, add: false });
                         (true, false)
                     }
                 }
@@ -2140,9 +2288,9 @@ impl Editor {
             "move" => {
                 let Some(d) = self.drag.clone() else { return (false, false) };
                 match d {
-                    Drag::Marq { x0, y0, moved, .. } => {
+                    Drag::Marq { x0, y0, moved, add, .. } => {
                         let moved = moved || (x - x0).abs() > 4.0 || (y - y0).abs() > 4.0;
-                        self.drag = Some(Drag::Marq { x0, y0, x1: x, y1: y, moved });
+                        self.drag = Some(Drag::Marq { x0, y0, x1: x, y1: y, moved, add });
                         (moved, false)
                     }
                     Drag::Group { x0, orig, items, pushed, min_t, key } => {
@@ -2297,13 +2445,23 @@ impl Editor {
                         }
                         (true, false)
                     }
-                    Drag::TextTime { i, mode, start0, end0, x0, pushed, bx } => {
-                        if !pushed && (x - x0).abs() < 3.0 {
+                    Drag::TextTime { i, mode, start0, end0, x0, pushed, bx, y0, lane0 } => {
+                        if !pushed && (x - x0).abs() < 3.0 && (ay - y0).abs() < 6.0 {
                             return (false, false);
                         }
                         if !pushed {
                             self.push_hist();
-                            self.drag = Some(Drag::TextTime { i, mode, start0, end0, x0, pushed: true, bx });
+                            self.drag = Some(Drag::TextTime { i, mode, start0, end0, x0, pushed: true, bx, y0, lane0 });
+                        }
+                        // up / down: another row (one more than there are makes a new one)
+                        if mode == 'm' && !bx {
+                            let rows = self.layout().lanes;
+                            let nl = (lane0 as f64 + ((ay - y0) / LANE_H).round()).clamp(0.0, rows as f64) as u32;
+                            if let Some(t) = self.p.texts.get_mut(i) {
+                                if nl as usize != lane0 || t.lane.is_some() {
+                                    t.lane = Some(nl);
+                                }
+                            }
                         }
                         let dx = (x - x0) / self.pps;
                         let tt = self.total();
@@ -2345,15 +2503,21 @@ impl Editor {
             _ => {
                 // up
                 let d = self.drag.take();
-                if let Some(Drag::Marq { x0, y0, x1, y1, moved }) = d {
+                if let Some(Drag::Marq { x0, y0, x1, y1, moved, add }) = d {
                     if !moved {
-                        // a Ctrl+click on empty space: playhead there, nothing selected
+                        // a click on empty space: playhead there, nothing selected, no highlight
                         self.set_msel(vec![]);
+                        self.rng = None;
                         self.t = ((x0 - LP) / self.pps).clamp(0.0, self.total());
                         return (true, true);
                     }
                     let (ax, bx, ay, by) = (x0.min(x1), x0.max(x1), y0.min(y1), y0.max(y1));
-                    let hit: Vec<Sel> = self.block_rects().into_iter().filter(|r| r.2 > ax && r.1 < bx && r.4 > ay && r.3 < by).map(|r| r.0).collect();
+                    let mut hit: Vec<Sel> = if add { self.msel.iter().cloned().chain(self.sel.clone()).collect() } else { vec![] };
+                    for r in self.block_rects().into_iter().filter(|r| r.2 > ax && r.1 < bx && r.4 > ay && r.3 < by) {
+                        if !hit.contains(&r.0) {
+                            hit.push(r.0);
+                        }
+                    }
                     self.set_msel(hit);
                     return (true, false);
                 }
@@ -2481,6 +2645,16 @@ mod export_choice_tests {
     }
 
     #[test]
+    fn text_rows_keep_a_dragged_row() {
+        let mk = |a: f64, b: f64, lane: Option<u32>| Txt { text: "x".into(), raw: "x".into(), start: a, end: b, x: 0.5, y: 0.5, size: 0.08, color: "ffffff".into(), cap: false, own: false, words: vec![], hl: String::new(), anim: String::new(), lane };
+        // two at the same time stack; one later goes back to the top row
+        assert_eq!(text_rows(&[mk(0.0, 2.0, None), mk(1.0, 3.0, None), mk(4.0, 5.0, None)]), (vec![0, 1, 0], 2));
+        // dragged to row 1 on its own: it stays there
+        assert_eq!(text_rows(&[mk(0.0, 2.0, None), mk(4.0, 5.0, Some(1))]), (vec![0, 1], 2));
+        // its row is taken at that time by another dragged one: it takes the first free row instead
+        assert_eq!(text_rows(&[mk(0.0, 2.0, Some(0)), mk(1.0, 3.0, Some(0))]), (vec![0, 1], 2));
+    }
+    #[test]
     fn frame_rate_never_goes_above_the_clip() {
         assert_eq!(fps_choices(144), vec![144, 120, 60, 30]);
         assert_eq!(fps_choices(120), vec![120, 60, 30]);
@@ -2541,5 +2715,95 @@ mod export_choice_tests {
             std::fs::remove_file(out).unwrap();
         }
         let _ = std::fs::remove_dir_all(&dir);
+    }
+}
+
+/// separated sound (U) and Delete, in every order: the picture goes for good, the sound rows stay and move on their own
+#[cfg(test)]
+mod separated_tests {
+    use super::*;
+
+    /// a 10 s clip cut into two pieces at 5 s, the first one's sound separated into its rows
+    fn two() -> Editor {
+        let mut e = Editor::new(PathBuf::from("clip.mp4"), "clip".into(), 10.0, 1920, 1080);
+        e.tracks = 7;
+        e.t = 5.0;
+        e.split().unwrap();
+        e.sel = Some(Sel::Seg(0));
+        e.detach_audio(7, &[-20.0; 7]).unwrap();
+        e
+    }
+    fn mid_y(e: &Editor) -> f64 { e.layout().video_y + 30.0 }
+
+    #[test]
+    fn deleting_the_picture_removes_the_piece_and_keeps_its_sound() {
+        let mut e = two();
+        let rows: Vec<(u32, f64)> = e.p.audio.iter().map(|a| (a.track, a.at)).collect();
+        assert!(!rows.is_empty());
+        e.sel = Some(Sel::Seg(0));
+        e.delete_sel(false).unwrap();
+        assert_eq!(e.p.segs.len(), 1, "no empty piece is left behind");
+        assert!(!e.p.segs[0].vhide());
+        assert_eq!(e.p.audio.iter().map(|a| (a.track, a.at)).collect::<Vec<_>>(), rows, "the sound rows stay where they were");
+    }
+
+    #[test]
+    fn the_last_piece_is_hidden_unclickable_and_keeps_its_last_sound() {
+        let mut e = Editor::new(PathBuf::from("clip.mp4"), "clip".into(), 10.0, 1920, 1080);
+        e.tracks = 7;
+        e.sel = Some(Sel::Seg(0));
+        e.detach_audio(7, &[-20.0; 7]).unwrap();
+        e.sel = Some(Sel::Seg(0));
+        e.delete_sel(false).unwrap();
+        assert!(e.p.segs[0].vhide());
+        let x = LP + 2.0 * e.pps;
+        assert!(!matches!(e.tl_hit(x, mid_y(&e)), Some(('s', _, _))), "the hidden picture can't be clicked");
+        while e.p.audio.len() > 1 {
+            e.sel = Some(Sel::Aud(0));
+            e.delete_sel(false).unwrap();
+        }
+        e.sel = Some(Sel::Aud(0));
+        assert!(e.delete_sel(false).is_err(), "the clip's last sound stays");
+        assert_eq!(e.p.audio.len(), 1);
+    }
+
+    #[test]
+    fn a_piece_without_picture_goes_with_its_last_sound_row() {
+        // a "no video" piece from before (2.0.34 dev builds hid the picture of any piece)
+        let mut e = two();
+        e.p.segs[0].extra.insert("vhide".into(), json!(true));
+        let n = e.p.audio.len();
+        for k in 0..n {
+            e.sel = Some(Sel::Aud(0));
+            e.delete_sel(false).unwrap();
+            assert_eq!(e.p.segs.len(), if k + 1 < n { 2 } else { 1 }, "after row {}", k + 1);
+        }
+        assert!(!e.p.segs[0].vhide(), "the piece with a picture is the one left");
+        // Shift+Del on the last row closes the gap too
+        let mut e = two();
+        e.p.segs[0].extra.insert("vhide".into(), json!(true));
+        while e.p.audio.len() > 1 {
+            e.sel = Some(Sel::Aud(0));
+            e.delete_sel(false).unwrap();
+        }
+        e.sel = Some(Sel::Aud(0));
+        e.delete_sel(true).unwrap();
+        assert_eq!((e.p.segs.len(), e.p.segs[0].at), (1, 0.0));
+    }
+
+    #[test]
+    fn picture_and_sound_are_dragged_apart() {
+        let mut e = two();
+        let rows: Vec<f64> = e.p.audio.iter().map(|a| a.at).collect();
+        let (x, y) = (LP + 2.5 * e.pps, mid_y(&e));
+        e.tl_mouse("down", x, y);
+        e.tl_mouse("move", x + 3.0 * e.pps, y);
+        e.tl_mouse("up", x + 3.0 * e.pps, y);
+        assert_eq!(e.p.audio.iter().map(|a| a.at).collect::<Vec<_>>(), rows, "the sound rows didn't move with the picture");
+        // and a sound row moves without the picture
+        let at0: Vec<f64> = e.p.segs.iter().map(|s| s.at).collect();
+        e.sel = Some(Sel::Aud(0));
+        e.p.audio[0].at += 1.0;
+        assert_eq!(e.p.segs.iter().map(|s| s.at).collect::<Vec<_>>(), at0);
     }
 }

@@ -2,7 +2,6 @@
 "021710fa78": "mēn.",
 "0289d2225e": "Lietotnē Echo šī poga samazina klipu, lai tas ietilptu Nitro Basic, un nokopē to.",
 "0655cae27a": "Saglabāt mākonī",
-"08ecbfaf90": "Apgriez, rediģē, pievieno parakstus un kopīgo bez citas programmas. Saites atskaņojas tieši Discord.",
 "0a4cb13c05": "Rādīt mapē",
 "0a7cef6ed4": "Lietotnē Echo šī poga parāda klipu tā mapē.",
 "0a8dd6adce": "7 dienas",
@@ -24,6 +23,7 @@
 "5301648dcf": "Rediģēt",
 "5865ecb926": "Lietotnē Echo šī poga nokopē klipu pilnā kvalitātē.",
 "68e8b75b19": "Viss, kas notiek pēc tam",
+"6bb0b36839": "Manas saites",
 "6d745b302e": "Nē, paldies",
 "6e14f4c5ee": "Paņem vecos klipus",
 "74254f5cf2": "Lietotnē Echo šī poga nokopē klipu. Ielīmē to Discord vai jebkur citur.",
@@ -39,6 +39,7 @@
 "8cf50df2fb": "Lejupielādēt Echo →",
 "90e40d5043": "Sākt",
 "9c3c295f07": "mazāks",
+"9c3e2e1023": "Pielāgo savu lapu",
 "a68e7a59e9": "Pielāgots izmērs",
 "a99be3da0c": "Beidzas",
 "ada2e9e96f": "Pieteikties",
@@ -68,5 +69,9 @@
 "f1e9233837": "~81 MB atmiņas, ierakstot fonā: īsta (native) Rust lietotne bez līdzi nākoša pārlūka. Echo ieraksta fonā un neatņem kadrus arī vājākos datoros.",
 "f2b57f770d": "Lietotnē Echo šī poga augšupielādē klipu uz Echo Cloud, lai varētu atbrīvot vietu šajā datorā.",
 "f6fdbe48dc": "Dzēst",
-"fbc7985b7b": "Lietotnē Echo noklikšķini uz taustiņa un nospied vēlamos taustiņus."
+"fbc7985b7b": "Lietotnē Echo noklikšķini uz taustiņa un nospied vēlamos taustiņus.",
+"38d2eab449": "Echo Premium",
+"553c112351": "Apgriez klipu, pievieno tekstu un parakstus, apvieno vairākus klipus vienā un eksportē. Echo pat pati prot uzrakstīt parakstus no teiktā.",
+"7454924842": "Par skaļu zvanā? Pieklusini vēlāk.",
+"567747056c": "Spēlei, balss čatam, pārlūkiem un mūzikas lietotnēm katram ir savs celiņš un skaļums. Mikrofonam ir runāšana, turot taustiņu, un fona trokšņa noņemšana."
 }

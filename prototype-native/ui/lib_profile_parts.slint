@@ -1,0 +1,168 @@
+// Pieces both Echo Profile files use: the share link row data, a Settings-like group, the input, a text-and-buttons
+// row and the form label (lib_profile.slint = the profile, lib_profile_page.slint = Your page).
+import { T } from "theme.slint";
+
+export struct PfClip {
+    id: string,
+    title: string,
+    thumb: image,
+    has-thumb: bool,
+    url: string,     // the share link (Copy link)
+    sub: string,     // "Shared 24 Nov · 0:48 · never expires"
+    rel: string,     // the clip's place in the cloud (Remove link)
+    idx: int,        // the clip in the library, -1 = not on this PC / not found (Open in the player)
+    views: int,
+    when: string,    // "24 Nov"
+    ends: string,    // "Never" / "3 Dec"
+    len: string,     // "0:48"
+    tags: string,    // "Password · 3 views left · On the Community page" - set on echoclip.link/links
+    locked: bool,    // a password or a number of views: Discord shows no picture or video
+}
+
+// a group like the other Settings pages: its title (+ a note on the right), a hairline, then the content - no box
+export component PBox inherits VerticalLayout {
+    in property <string> title;
+    in property <string> right;
+    padding-bottom: 8px;
+    spacing: 0;
+    if root.title != "": HorizontalLayout {
+        padding-left: 12px;
+        padding-right: 12px;
+        padding-top: 18px;
+        padding-bottom: 10px;
+        Text {
+            text: root.title;
+            font-size: T.fs-xs;
+            font-weight: 700 + T.fw;
+            letter-spacing: 1px;
+            color: T.dim;
+            horizontal-stretch: 1;
+        }
+        if root.right != "": Text {
+            text: root.right;
+            font-size: T.fs-xs;
+            font-weight: 500 + T.fw;
+            color: T.dim;
+        }
+    }
+    Rectangle { height: 1px; background: T.line.mix(T.bg, 0.6); }
+    VerticalLayout {
+        padding-left: 12px;
+        padding-right: 12px;
+        @children
+    }
+}
+
+// Echo's .din input
+export component DIn inherits Rectangle {
+    in-out property <string> text;
+    in property <string> placeholder;
+    in property <bool> multi;
+    in property <bool> at;               // .pfat: a dim "@" in front
+    callback edited(string);
+    callback enter();
+    height: root.multi ? 58px : 36px;
+    max-width: 420px;
+    background: T.panel2;
+    border-radius: T.r-m;
+    border-width: 1px;
+    border-color: ti.has-focus ? T.accent : T.line;
+    TouchArea {
+        mouse-cursor: MouseCursor.text;
+        clicked => { ti.focus(); }
+    }
+    if root.at: Text {
+        x: 10px;
+        y: 9px;
+        text: "@";
+        font-size: T.fs-m;
+        color: T.dim;
+    }
+    if ti.text == "": Text {
+        x: ti.x;
+        y: 9px;
+        width: ti.width;
+        height: root.height - 18px;
+        wrap: root.multi ? word-wrap : no-wrap;
+        overflow: elide;
+        text: root.placeholder;
+        font-size: T.fs-m;
+        color: T.dim;
+    }
+    ti := TextInput {
+        x: root.at ? 24px : 10px;
+        y: root.multi ? 8px : 0px;
+        width: parent.width - self.x - 10px;
+        height: root.multi ? parent.height - 16px : parent.height;
+        vertical-alignment: root.multi ? top : center;
+        single-line: !root.multi;
+        wrap: root.multi ? word-wrap : no-wrap;
+        font-size: T.fs-m;
+        color: T.text;
+        selection-background-color: T.accent.with-alpha(0.45);
+        selection-foreground-color: T.text;
+        text <=> root.text;
+        edited => { root.edited(self.text); }
+        accepted => { root.enter(); }
+    }
+}
+
+// .row: text left, buttons right
+export component PRow inherits HorizontalLayout {
+    in property <string> label;
+    in property <string> sub;
+    in property <color> sub-color: T.muted;
+    padding-top: 14px;
+    padding-bottom: 14px;
+    spacing: 14px;
+    VerticalLayout {
+        horizontal-stretch: 1;
+        alignment: center;
+        spacing: 4px;
+        if root.label != "": Text {
+            text: root.label;
+            font-size: T.fs-m;
+            font-weight: 600 + T.fw;
+            color: T.text;
+            wrap: word-wrap;
+        }
+        if root.sub != "": Text {
+            text: root.sub;
+            font-size: T.fs-s;
+            color: root.sub-color;
+            wrap: word-wrap;
+        }
+    }
+    @children
+}
+
+export component Label inherits Text {
+    width: 110px;
+    font-size: T.fs-s;
+    color: T.muted;
+    vertical-alignment: center;
+}
+
+// the on / off switch of the Settings rows
+export component PSwitch inherits Rectangle {
+    in property <bool> on;
+    callback toggled(bool);
+    width: 40px;
+    height: 22px;
+    border-radius: T.r-s;
+    background: on ? T.accent : swa.has-hover ? T.text.with-alpha(0.14) : T.text.with-alpha(0.10);
+    animate background { duration: 150ms; enabled: !T.rgb-live; }
+    Rectangle {
+        x: root.on ? 21px : 3px;
+        y: 3px;
+        width: 16px;
+        height: 16px;
+        border-radius: 4px;
+        background: root.on ? T.on-accent : T.muted;
+        animate x { duration: 150ms; easing: ease-out; }
+    }
+    swa := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.toggled(!root.on); }
+    }
+}

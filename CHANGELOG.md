@@ -3,6 +3,23 @@
 Everything that changed in Echo, newest first. Each section is one published version (or a group of small
 internal builds). Release builds since the open-source switch come from this repository's GitHub Actions.
 
+## 2.0.35 - 3 Dec
+- Editor: Ctrl+C / Ctrl+V copies texts, captions, boxes and pictures, at the playhead
+- Editor: texts and captions stay on top of a pasted picture, in the same font as everywhere else
+- Editor: drag on empty timeline space to select what the box touches (Ctrl adds); text pieces keep the row you put them in
+- Editor: drag captions in the list to reorder them; clicking a caption on the timeline scrolls the list to it; changing the size of a selected caption changes only that one
+- Editor: a "sticker" is now called an Image, and dragging an image or text on a paused video is smooth; blur boxes are drawn on the graphics card
+- Editor: separated sound and picture are fully apart
+- Player: a new speed menu - steps, a fine line from 0.1x to 4x and a box to type any speed (on share pages too)
+- Echo Profile: name, @name, picture, bio and Setup from this PC in the app; Customise opens your page's settings on the website, already signed in
+- Echo Cloud: a cancelled plan shows its end day, Echo reminds you a week before, and Settings > Cloud gets Download all for clips only in the cloud
+- Share links: a smaller copy that isn't getting smaller is given up early, so the link is ready sooner
+- Clip names can have quotes in them
+- Fixed: logins for your own clouds are encrypted again (since 2.0 a second Echo window could open and the logins stayed unencrypted)
+- Fixed: the self-test works in "Discord + games" mode without a game open
+- Echo in Hungarian, and every language complete; Dutch reads less formal
+- Hover previews start at normal speed
+
 ## 2.0.34 - 2 Dec
 - Auto-clips (Settings > Auto-clips, off until you switch it on): Counter-Strike 2, Dota 2, Rocket League, Minecraft (Java) and Steam achievements save a clip by themselves on kills, goals and other big moments, or only mark them. Echo uses the games' own interfaces; it never reads a game's memory or screen
 - Settings > Echo Profile: badges, a ring and a second colour, and your numbers

@@ -55,7 +55,7 @@ pub fn fade_gain(at: f64, len: f64, fi: f64, fo: f64, t: f64) -> f64 {
 }
 
 /// animation state at time t (same formulas as Echo's preview): (opacity, scale x, scale y, y offset as part of h)
-fn anim_state(t: &Txt, now: f64) -> (f64, f64, f64, f64) {
+pub(crate) fn anim_state(t: &Txt, now: f64) -> (f64, f64, f64, f64) {
     if t.anim.is_empty() || now < t.start || now > t.end {
         return (1.0, 1.0, 1.0, 0.0);
     }
@@ -158,10 +158,7 @@ impl Editor {
             if en.is_empty() {
                 continue;
             }
-            let bw = ((b.w.min(1.0) * w).round() as i64).max(4) / 2 * 2;
-            let bh = ((b.h.min(1.0) * h).round() as i64).max(4) / 2 * 2;
-            let bx = (((b.x - b.w / 2.0).max(0.0) * w).round() as i64).min(w as i64 - bw).max(0);
-            let by = (((b.y - b.h / 2.0).max(0.0) * h).round() as i64).min(h as i64 - bh).max(0);
+            let (bx, by, bw, bh) = crate::blur_gpu::rect(b, w, h);
             let src = if last.is_empty() { String::new() } else { format!("[{last}]") };
             g.push(format!("{src}split[m{i}][s{i}]"));
             g.push(format!("[s{i}]crop={bw}:{bh}:{bx}:{by},gblur=sigma={:.1}[b{i}]", b.blur.clamp(1.0, 200.0)));
@@ -216,7 +213,24 @@ impl Editor {
 
     /// colour + zoom of the preview at the playhead (mpv's video equalizer + video-zoom / pan); a selected zoom box
     /// shows the whole picture (so its area can be placed), like Echo
-    pub fn preview_fx(&mut self, m: &crate::mpv::Mpv) {
+    /// the blur boxes on the video at the playhead, for the GPU blur: (rect in clip pixels, strength). None when
+    /// the filter has to do it (too many boxes).
+    fn blurs_now(&self) -> Option<Vec<((i64, i64, i64, i64), f64)>> {
+        let (w, h) = (self.w.max(16) as f64, self.h.max(16) as f64);
+        let all: Vec<&BoxFx> = self.p.boxes.iter().filter(|b| b.kind == "blur" && b.end - b.start >= 0.05 && b.w > 0.0 && b.h > 0.0).collect();
+        if all.len() > crate::blur_gpu::MAX {
+            return None;
+        }
+        // like the filter: not on a frozen frame or a special piece, not in a gap
+        let seg_ok = !self.gap && self.p.segs.get(self.cur).is_some_and(|s| !s.freeze() && !s.special());
+        if self.loaded.is_some() || !seg_ok {
+            return Some(vec![]);
+        }
+        Some(all.into_iter().filter(|b| self.t >= b.start && self.t <= b.end).map(|b| (crate::blur_gpu::rect(b, w, h), b.blur)).collect())
+    }
+
+    /// brightness / looks / zoom and the blur boxes in the preview. True when mpv should draw its picture again.
+    pub fn preview_fx(&mut self, m: &crate::mpv::Mpv) -> bool {
         let mut fx = [0.0f64; 7];
         fx[4] = 0.0;
         if let Some(s) = self.p.segs.get(self.cur).filter(|_| !self.gap) {
@@ -255,7 +269,19 @@ impl Editor {
                 fx[6] = (0.5 - cy).clamp(-lim, lim);
             }
         }
-        let vf = if self.loaded.is_some() { String::new() } else { self.blur_vf() };
+        // blur boxes: on the graphics card when mpv draws there (moving one is instant), else mpv's filter
+        let mut redraw = false;
+        let gpu = if crate::blur_gpu::gpu() { self.blurs_now() } else { None };
+        if let Some(on) = gpu.as_ref() {
+            if !on.is_empty() || crate::blur_gpu::loaded() {
+                let (w, h) = (self.w.max(16) as f64, self.h.max(16) as f64);
+                redraw = crate::blur_gpu::apply(m, &crate::blur_gpu::shader(on, w, h));
+            }
+        } else if crate::blur_gpu::loaded() {
+            crate::blur_gpu::off(m);
+            redraw = true;
+        }
+        let vf = if self.loaded.is_some() || gpu.is_some() { String::new() } else { self.blur_vf() };
         if vf != self.last_vf {
             if !vf.is_empty() && !self.hw_copied {
                 // filters work on frames in memory: hardware decoding switches to its copy-back form while editing
@@ -283,9 +309,10 @@ impl Editor {
             }
             self.last_fx = fx;
         }
+        redraw
     }
 
-    fn text_event(&self, t: &Txt, now: f64, dim: bool) -> String {
+    pub(crate) fn text_event(&self, t: &Txt, now: f64, dim: bool) -> String {
         let g = self.geo;
         let (fx, fw, fh) = g.frame(self.p.vertical);
         let px = t.size * fh;
@@ -301,8 +328,9 @@ impl Editor {
         let a3 = (0x50 as f64 + (255.0 - 0x50 as f64) * (1.0 - op)).round().clamp(0.0, 255.0) as u8;
         let base = ass_color(&t.color);
         let (x, y) = (fx + t.x * fw, g.cy + (t.y + dy) * fh);
+        let fam = crate::editor::ass_family();
         let head = format!(
-            "{{\\an5\\pos({x:.1},{y:.1})\\fnSegoe UI\\b1\\fs{fs:.1}\\bord{bord:.1}\\blur{blur:.1}\\shad0\\1c{base}\\3c&H000000&\\1a&H{a1:02X}&\\3a&H{a3:02X}&\\fscx{:.0}\\fscy{:.0}\\q2}}",
+            "{{\\an5\\pos({x:.1},{y:.1})\\fn{fam}\\b1\\fs{fs:.1}\\bord{bord:.1}\\blur{blur:.1}\\shad0\\1c{base}\\3c&H000000&\\1a&H{a1:02X}&\\3a&H{a3:02X}&\\fscx{:.0}\\fscy{:.0}\\q2}}",
             sx * 100.0,
             sy * 100.0
         );
@@ -346,8 +374,9 @@ impl Editor {
         head + &body
     }
 
-    /// everything mpv draws over the preview, as ASS events (one per line); "" = nothing
-    pub fn overlay(&self) -> String {
+    /// everything mpv draws over the preview, as ASS events (one per line); "" = nothing. `pics`: the texts are drawn
+    /// as pictures on top (text_pics), so they're left out here
+    pub fn overlay(&self, pics: bool) -> String {
         let g = self.geo;
         if g.cw < 2.0 || g.ch < 2.0 {
             return String::new();
@@ -415,12 +444,13 @@ impl Editor {
                 }
                 if b.kind == "zoom" {
                     let lbl = format!("Zoom {:.1}×", (1.0 / b.w.max(b.h)).clamp(1.0, 5.0));
-                    ev.push(format!("{{\\an1\\pos({:.1},{:.1})\\fnSegoe UI\\b1\\fs{:.1}\\bord{:.1}\\shad0\\1c&HFFA24F&\\3c&H000000&\\3a&H40&\\q2}}{lbl}", x, y - 4.0 * g.sf, 12.0 * g.sf * ass_k(), 1.5 * g.sf));
+                    let fam = crate::editor::ass_family();
+                    ev.push(format!("{{\\an1\\pos({:.1},{:.1})\\fn{fam}\\b1\\fs{:.1}\\bord{:.1}\\shad0\\1c&HFFA24F&\\3c&H000000&\\3a&H40&\\q2}}{lbl}", x, y - 4.0 * g.sf, 12.0 * g.sf * ass_k(), 1.5 * g.sf));
                 }
             }
         }
         let sel = self.sel_txt();
-        for (i, t) in self.p.texts.iter().enumerate() {
+        for (i, t) in self.p.texts.iter().enumerate().filter(|_| !pics) {
             let is_sel = sel == Some(i) || self.msel.contains(&Sel::Txt(i));
             let inside = self.t >= t.start && self.t <= t.end;
             if (!is_sel || t.cap) && !inside {
@@ -452,9 +482,10 @@ impl Editor {
             for (hx, hy) in [(x, y), (x + w, y), (x, y + h), (x + w, y + h), (x + w / 2.0, y), (x + w / 2.0, y + h), (x, y + h / 2.0), (x + w, y + h / 2.0)] {
                 ev.push(rect(hx - hs / 2.0, hy - hs / 2.0, hs, hs, yellow, 0));
             }
+            let fam = crate::editor::ass_family();
             let lbl = format!("Caption box · {}% wide · {} line{}", (self.p.cap_w * 100.0).round(), self.p.cap_lines, if self.p.cap_lines > 1 { "s" } else { "" });
             ev.push(format!(
-                "{{\\an1\\pos({:.1},{:.1})\\fnSegoe UI\\b1\\fs{:.1}\\bord{:.1}\\shad0\\1c{yellow}\\3c&H000000&\\3a&H40&\\q2}}{lbl}",
+                "{{\\an1\\pos({:.1},{:.1})\\fn{fam}\\b1\\fs{:.1}\\bord{:.1}\\shad0\\1c{yellow}\\3c&H000000&\\3a&H40&\\q2}}{lbl}",
                 x,
                 y - 4.0 * g.sf,
                 12.0 * g.sf * ass_k(),
@@ -650,10 +681,17 @@ impl Editor {
                             let d0 = ((x0 - cx).powi(2) + (y0 - cy).powi(2)).sqrt().max(1.0);
                             let k = ((x - cx).powi(2) + (y - cy).powi(2)).sqrt() / d0;
                             let ns = (s0 * k).clamp(0.025, 0.2);
-                            for t in self.p.texts.iter_mut().filter(|t| t.cap) {
+                            if let Some(i) = self.sel_txt().filter(|&i| self.p.texts[i].cap) {
+                                // a selected caption: only that one grows or shrinks
+                                let t = &mut self.p.texts[i];
                                 t.size = ns;
+                                t.own = true;
+                            } else {
+                                for t in self.p.texts.iter_mut().filter(|t| t.cap) {
+                                    t.size = ns;
+                                }
+                                self.p.cap_w = (w0 * ns / s0).clamp(0.15, 1.0);
                             }
-                            self.p.cap_w = (w0 * ns / s0).clamp(0.15, 1.0);
                         } else if e == "l" || e == "r" {
                             self.p.cap_w = ((x - cx).abs() * 2.0 / fw).clamp(0.15, 1.0);
                         } else if e == "t" || e == "b" {
@@ -668,7 +706,8 @@ impl Editor {
                                 }
                             }
                         }
-                        if !e.is_empty() {
+                        let one = e.len() == 2 && self.sel_txt().is_some_and(|i| self.p.texts[i].cap);
+                        if !e.is_empty() && !one {
                             self.rechunk_caps();
                         }
                         self.drag = Some(Drag::CapBox { edge, x0, y0, starts, s0, w0, cx, cy, pushed: true });
@@ -881,10 +920,11 @@ impl Editor {
     // ---------- export ----------
     /// all texts as an ASS script for libass (ffmpeg's subtitles filter) - the same drawing as the preview
     pub fn export_ass(&self, w: u32, h: u32) -> String {
+        let fam = crate::editor::ass_family();
         let mut out = format!(
             "[Script Info]\nScriptType: v4.00+\nPlayResX: {w}\nPlayResY: {h}\nScaledBorderAndShadow: yes\nWrapStyle: 2\n\n\
             [V4+ Styles]\nFormat: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding\n\
-            Style: C,Segoe UI,48,&H00FFFFFF,&H00FFFFFF,&H40000000,&H00000000,-1,0,0,0,100,100,0,0,1,3,0,5,0,0,0,1\n\n\
+            Style: C,{fam},48,&H00FFFFFF,&H00FFFFFF,&H40000000,&H00000000,-1,0,0,0,100,100,0,0,1,3,0,5,0,0,0,1\n\n\
             [Events]\nFormat: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text\n"
         );
         let ms = |s: f64| (s * 1000.0).round() as i64;

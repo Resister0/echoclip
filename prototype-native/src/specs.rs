@@ -30,6 +30,12 @@ pub fn slow_graphics() -> bool {
     HW.get().is_some_and(|h| slow_gpu(&h.gpu))
 }
 
+/// a real (PCI) graphics adapter was found - false while the hardware isn't read yet, and on Windows PCs with only
+/// Microsoft's Basic Display driver
+pub fn has_gpu() -> bool {
+    HW.get().is_some_and(|h| !h.gpu.is_empty())
+}
+
 /// Intel HD / UHD and the Radeon parts of AMD processors; Iris Xe, Arc, 680M / 780M and real cards manage 60 FPS easily.
 fn slow_gpu(name: &str) -> bool {
     let n = name.to_lowercase();
@@ -37,6 +43,41 @@ fn slow_gpu(name: &str) -> bool {
     (w.contains(&"intel") && (w.contains(&"uhd") || w.contains(&"hd")))
         || w.windows(2).any(|p| p == ["radeon", "graphics"])
         || (w.contains(&"vega") && w.last() == Some(&"graphics"))
+}
+
+/// what Echo fills into the Setup box of the profile page: processor, graphics card and "1440p 60 fps, AV1"
+pub fn setup_names() -> (String, String, String) {
+    let hw = HW.get_or_init(read_hw);
+    let records = crate::rec_core::rec()
+        .map(|r| {
+            let cfg = r.settings();
+            let (res, fps, _) = recording(&cfg, "");
+            let h: String = res.split('x').nth(1).unwrap_or("").chars().take_while(|c| c.is_ascii_digit()).collect();
+            let mut s = String::new();
+            if !h.is_empty() {
+                s += &format!("{h}p ");
+            }
+            if fps > 0 {
+                s += &format!("{fps} fps, ");
+            }
+            s + codec_name(&cfg.codec)
+        })
+        .unwrap_or_default();
+    // "AMD 1002:744c" is only the card's number (no name list in the Flatpak): better nothing than that
+    let gpu = if hw.gpu.contains(':') { String::new() } else { hw.gpu.clone() };
+    // "AMD Ryzen 7 9800X3D 8-Core Processor" -> "AMD Ryzen 7 9800X3D"
+    let mut cpu = hw.cpu.clone();
+    for tail in [" with Radeon Graphics", " Processor"] {
+        if let Some(i) = cpu.find(tail) {
+            cpu.truncate(i);
+        }
+    }
+    if let Some((front, last)) = cpu.rsplit_once(' ') {
+        if last.ends_with("-Core") {
+            cpu = front.to_string();
+        }
+    }
+    (cpu, gpu, records.trim().trim_end_matches(',').to_string())
 }
 
 /// "&cpu=..&gpu=..&ram=..&os=..&res=..&fps=..&enc=.." (URL-encoded; empty values left out)

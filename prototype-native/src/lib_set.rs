@@ -799,7 +799,7 @@ pub fn self_test(a: &AppWindow, refresh: &Refresh) {
             std::thread::sleep(Duration::from_secs(9));
             vec![("Recorder running".into(), true, "pretend run".into()), ("Audio: Microphone".into(), false, "Silent - say something while testing".into())]
         } else {
-            rc.self_test()
+            crate::rec_core::self_test(rc)
         };
         let res = if rows.is_empty() { Err("The self-test couldn't run - see the log".to_string()) } else { Ok(rows) };
         if let Err(e) = slint::invoke_from_event_loop(move || self_test_done(run, res)) {

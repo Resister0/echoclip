@@ -340,6 +340,7 @@ export component ShotsPage inherits Rectangle {
                     font-size: T.fs-m;
                     color: T.text;
                     selection-background-color: T.accent.with-alpha(0.45);
+                    selection-foreground-color: T.text;
                     edited => { Shots.search(self.text); }
                     key-pressed(e) => {
                         if (e.text == Key.Escape) {

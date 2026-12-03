@@ -2,7 +2,6 @@
 "021710fa78": "mese",
 "0289d2225e": "In Echo questo pulsante riduce la clip per Nitro Basic e poi la copia.",
 "0655cae27a": "Salva nel cloud",
-"08ecbfaf90": "Taglia, modifica, sottotitola e condividi senza altri programmi. I link si riproducono direttamente in Discord.",
 "0a4cb13c05": "Mostra nella cartella",
 "0a7cef6ed4": "In Echo questo pulsante mostra la clip nella sua cartella.",
 "0a8dd6adce": "7 giorni",
@@ -24,6 +23,7 @@
 "5301648dcf": "Modifica",
 "5865ecb926": "In Echo questo pulsante copia la clip in piena qualità.",
 "68e8b75b19": "Tutto quello che viene dopo",
+"6bb0b36839": "I miei link",
 "6d745b302e": "No, grazie",
 "6e14f4c5ee": "Porta le vecchie clip",
 "74254f5cf2": "In Echo questo pulsante copia la clip: incollala in Discord o dove vuoi.",
@@ -39,6 +39,7 @@
 "8cf50df2fb": "Scarica Echo →",
 "90e40d5043": "Inizia",
 "9c3c295f07": "più piccola",
+"9c3e2e1023": "Personalizza la tua pagina",
 "a68e7a59e9": "Dimensione personalizzata",
 "a99be3da0c": "Scade",
 "ada2e9e96f": "Accedi",
@@ -68,5 +69,9 @@
 "f1e9233837": "~81 MB di memoria mentre registra in background: un'app nativa in Rust senza browser incluso. Echo registra in background senza costarti FPS, nemmeno sui PC più modesti.",
 "f2b57f770d": "In Echo questo pulsante carica la clip su Echo Cloud, così puoi liberare spazio su questo PC.",
 "f6fdbe48dc": "Elimina",
-"fbc7985b7b": "In Echo clicchi una scorciatoia e premi i tasti che vuoi."
+"fbc7985b7b": "In Echo clicchi una scorciatoia e premi i tasti che vuoi.",
+"38d2eab449": "Echo Premium",
+"553c112351": "Taglia la clip, aggiungi testo e sottotitoli, unisci più clip in una ed esporta. Echo può perfino scrivere i sottotitoli da quello che è stato detto.",
+"7454924842": "Troppo forte in chiamata? Abbassa dopo.",
+"567747056c": "Gioco, chat vocale, browser e app musicali hanno ognuno la propria traccia e il proprio volume. Il microfono ha push-to-talk e rimozione del rumore di fondo."
 }

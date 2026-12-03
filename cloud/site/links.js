@@ -1,4 +1,5 @@
-// echoclip.link/links: the share links of the account that's signed in. Names, passwords, a number of views and the
+// echoclip.link/links: the share links of the account that's signed in. Each row has the link to copy and one "more"
+// menu (open, copy, Community page, comments, settings, stop sharing). Names, passwords, a number of views and the
 // numbers are Echo Premium; without it the page shows the links and says what it would add.
 (() => {
   const $ = (id) => document.getElementById(id), KEY = "echo_site_token";
@@ -18,7 +19,7 @@
     copy: '<path d="M11 9h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2h-8a2 2 0 0 1-2-2v-8a2 2 0 0 1 2-2z M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/>',
     ok: '<path d="M5 12.5l4.5 4.5L19 7.5"/>',
     lock: '<path d="M6.5 11h11A1.5 1.5 0 0 1 19 12.5v7a1.5 1.5 0 0 1-1.5 1.5h-11A1.5 1.5 0 0 1 5 19.5v-7A1.5 1.5 0 0 1 6.5 11z M8 11V7.5a4 4 0 0 1 8 0V11"/>',
-    down: '<path d="M6 9l6 6 6-6"/>',
+    dots: '<path d="M5 12h.1 M12 12h.1 M19 12h.1" style="stroke-width:3"/>',
   };
   const svg = (k) => `<svg viewBox="0 0 24 24" aria-hidden="true">${IC[k]}</svg>`;
   const num = (n) => Number(n || 0).toLocaleString();
@@ -42,7 +43,7 @@
     if (!sum) return "";
     return `<div class="lk-from"><h3>Where they came from</h3>${list.slice(0, 6).map((r) => `<p><span>${FROM[r.host] || FROM.other}</span><i style="--w:${Math.max(2, Math.round(r.n / sum * 100))}%"></i><b>${num(r.n)}</b></p>`).join("")}</div>`;
   }
-  const state = (l) => [l.public ? `<span class="lk-tag pub">On the Clips page</span>` : "", l.password ? `<span class="lk-tag">${svg("lock")}Password</span>` : "",
+  const state = (l) => [l.public ? `<span class="lk-tag pub">On the Community page</span>` : "", l.password ? `<span class="lk-tag">${svg("lock")}Password</span>` : "",
     l.max_views ? `<span class="lk-tag${l.opens >= l.max_views ? " bad" : ""}">${l.opens >= l.max_views ? "No views left" : `${num(l.max_views - l.opens)} of ${many(l.max_views, "view", "views")} left`}</span>` : "",
     l.hidden ? `<span class="lk-tag bad">Taken down</span>` : "", l.expires ? `<span class="lk-tag">Until ${day(l.expires)}</span>` : ""].join("");
   const row = (l) => `<article class="lk-row" data-id="${l.id}">
@@ -50,17 +51,15 @@
       <div class="lk-what"><h3><a href="/s/${esc(l.name || l.id)}">${esc(l.title)}</a></h3><p>${[l.game, day(l.created)].filter(Boolean).map(esc).join(" · ")}</p><div class="lk-tags">${state(l)}</div></div>
       <button class="lk-url" type="button" data-a="copy" title="Copy the link"><span>${esc(addr(l))}</span>${svg("copy")}</button>
       <p class="lk-n"><b>${num(l.views)}</b>${l.views === 1 ? "view" : "views"}</p>
-      <button class="lk-edit" type="button" data-a="edit" aria-expanded="false">Change ${svg("down")}</button>
+      <button class="lk-more" type="button" aria-label="More for this link">${svg("dots")}</button>
       <div class="lk-box" hidden></div></article>`;
   // without Premium what's set can still be taken off
   const lock = (set) => (premium || set ? "" : " disabled");
   function box(l) {
-    return `<div class="lk-pub"><label class="sw"><input type="checkbox" data-p="public"${l.public ? " checked" : ""}${l.locked || l.hidden || l.password || l.max_views ? " disabled" : ""}><span>Show on the Clips page<small>${l.locked ? "A moderator took it off. Questions: support@echoclip.link" : l.password || l.max_views ? "Not with a password or a number of views." : "Everybody can find it, like it and comment. Off: only people with the link see it."}</small></span></label>
-      <label class="sw"${l.public ? "" : " hidden"}><input type="checkbox" data-p="talk"${l.talk ? " checked" : ""}><span>Comments<small>${l.likes} like${l.likes === 1 ? "" : "s"}, ${l.comments} comment${l.comments === 1 ? "" : "s"} so far.</small></span></label><p class="lk-msg" role="status"></p></div>
-      <form class="lk-form"><label>Name of the link<span class="lk-in"><span>${esc(location.host)}/s/</span><input name="name" maxlength="40" value="${esc(l.name)}" placeholder="${esc(l.id)}" autocomplete="off" spellcheck="false"${lock(l.name)}></span><small>The old address keeps working too.</small></label>
+    return `<form class="lk-form"><label>Name of the link<span class="lk-in"><span>${esc(location.host)}/s/</span><input name="name" maxlength="40" value="${esc(l.name)}" placeholder="${esc(l.id)}" autocomplete="off" spellcheck="false"${lock(l.name)}></span><small>The old address keeps working too.</small></label>
       <label>Password<span class="lk-in"><input name="password" type="text" maxlength="64" autocomplete="off" spellcheck="false" placeholder="${l.password ? "A new password" : "None"}"${lock()}></span>${l.password ? `<label class="lk-off"><input type="checkbox" name="nopw">Take the password off</label>` : "<small>Asked once per browser, then again after 6 hours.</small>"}</label>
       <label>Number of views<span class="lk-in"><input name="views" type="number" min="0" max="10000" inputmode="numeric" value="${l.max_views || ""}" placeholder="No limit"${lock(l.max_views)}></span><small>${l.max_views ? `${many(l.opens, "view", "views")} used so far.` : "The link stops after that many."}${l.max_views && premium ? " A new number starts from 0." : ""}</small></label>
-      <div class="lk-go">${premium || l.name || l.password || l.max_views ? `<button class="btn btn--primary" type="submit">Save</button>` : `<a class="btn btn--primary" href="/pricing">See Echo Premium</a>`}<button class="lk-stop" type="button" data-a="stop">Stop sharing</button><p class="lk-msg" role="status">${premium ? "" : l.name || l.password || l.max_views ? "Without Echo Premium you can take these off, but not set new ones." : "Names, passwords, a number of views and the numbers of a clip are part of Echo Premium."}</p></div></form>
+      <div class="lk-go">${premium || l.name || l.password || l.max_views ? `<button class="btn btn--primary" type="submit">Save</button>` : `<a class="btn btn--primary" href="/pricing">See Echo Premium</a>`}<button class="btn btn--secondary" type="button" data-a="close">Close</button><p class="lk-msg" role="status">${premium ? "" : l.name || l.password || l.max_views ? "Without Echo Premium you can take these off, but not set new ones." : "Names, passwords, a number of views and the numbers of a clip are part of Echo Premium."}</p></div></form>
       <p class="fine lk-warn">A link with a password or a number of views shows no preview in Discord and can't be pinned to your profile. What Discord already loaded, it may keep showing.</p>
       ${premium ? `<div class="lk-nums" data-nums><p class="fine">Loading the numbers.</p></div>` : ""}`;
   }
@@ -71,6 +70,7 @@
     else if (by === "name") list.sort((a, b) => a.title.localeCompare(b.title));
     else list.sort((a, b) => b.created - a.created);
     $("lk-list").innerHTML = list.map(row).join("") || (links.length ? `<p class="lk-none">No link matches that.</p>` : "");
+    list.forEach((l) => menuOf(l));
     if (open) { const l = links.find((x) => x.id === open); if (l) show(l); }
   }
   const art = (id) => document.querySelector(`.lk-row[data-id="${id}"]`);
@@ -80,16 +80,7 @@
     open = l.id;
     const b = a.querySelector(".lk-box");
     b.hidden = false; b.innerHTML = box(l);
-    a.classList.add("on"); a.querySelector(".lk-edit").setAttribute("aria-expanded", "true");
-    const pm = b.querySelector(".lk-pub .lk-msg");
-    b.querySelectorAll("[data-p]").forEach((c) => c.onchange = async () => {
-      const k = c.dataset.p, r = await echoWrite(api, "/my/public", { id: l.id, [k]: c.checked });
-      if (r.no !== undefined) { c.checked = !c.checked; pm.className = "lk-msg bad"; pm.textContent = r.no; return; }
-      const el = document.createElement("div");
-      l.public = r.x.public; l.talk = r.x.talk;
-      el.innerHTML = row(l); a.replaceWith(el.firstElementChild);
-      show(l);
-    });
+    a.classList.add("on");
     const f = b.querySelector("form"), msg = f.querySelector(".lk-msg");
     f.onsubmit = async (e) => {
       e.preventDefault();
@@ -104,6 +95,7 @@
       Object.assign(l, r.x.link);
       const keep = row(l), el = document.createElement("div");
       el.innerHTML = keep; a.replaceWith(el.firstElementChild);
+      menuOf(l);
       await show(l);
       const m = art(l.id).querySelector(".lk-form .lk-msg");
       m.textContent = "Saved.";
@@ -117,7 +109,7 @@
   function shut(id) {
     const a = art(id); open = "";
     if (!a) return;
-    a.classList.remove("on"); a.querySelector(".lk-edit").setAttribute("aria-expanded", "false");
+    a.classList.remove("on");
     const b = a.querySelector(".lk-box"); b.hidden = true; b.innerHTML = "";
   }
   $("lk-list").addEventListener("click", async (e) => {
@@ -128,18 +120,50 @@
       try { await navigator.clipboard.writeText("https://" + addr(l)); } catch { return; }
       const s = b.querySelector("svg"); b.classList.add("done"); s.outerHTML = svg("ok");
       setTimeout(() => { b.classList.remove("done"); b.querySelector("svg").outerHTML = svg("copy"); }, 1600);
-    } else if (b.dataset.a === "edit") {
-      const was = open; if (open) shut(open);
-      if (was !== l.id) show(l);
-    } else if (b.dataset.a === "stop") {
-      // the second press does it
-      if (!b.classList.contains("sure")) { b.classList.add("sure"); b.textContent = "Stop it: the link dies for everyone"; setTimeout(() => { b.classList.remove("sure"); b.textContent = "Stop sharing"; }, 5000); return; }
-      b.disabled = true;
-      const r = await api("POST", "/share/remove", { path: l.path });
-      if (r.no) { b.disabled = false; a.querySelector(".lk-form .lk-msg").textContent = r.no; return; }
-      links = links.filter((x) => x !== l); open = ""; head(); draw();
-    }
+    } else if (b.dataset.a === "close") shut(l.id);
   });
+  // one menu per row, the same as on clip and profile pages
+  const IC2 = {
+    open: "M7 17L17 7M8 7h9v9",
+    link: "M10 14a4 4 0 0 0 5.66 0l3-3a4 4 0 0 0-5.66-5.66l-1 1 M14 10a4 4 0 0 0-5.66 0l-3 3a4 4 0 0 0 5.66 5.66l1-1",
+    pub: "M12 3a9 9 0 1 0 0 18a9 9 0 1 0 0-18z M3.5 9h17 M3.5 15h17 M12 3c-2.4 2.5-3.6 5.5-3.6 9s1.2 6.5 3.6 9 M12 3c2.4 2.5 3.6 5.5 3.6 9s-1.2 6.5-3.6 9",
+    talk: "M5 5h14a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2h-5l-4 3v-3H5a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2z",
+    edit: "M4 20h4L19 9l-4-4L4 16z M14 6l4 4",
+    del: "M3 6h18 M8 6V4h8v2 M19 6l-1 14H6L5 6",
+  };
+  function menuOf(l) {
+    const a = art(l.id), btn = a && a.querySelector(".lk-more");
+    if (!btn) return;
+    const m = echoMenu(btn), say = (t, bad) => { m.note("own", bad ? `<b class="bad">${esc(t)}</b>` : esc(t)); m.open(true); };
+    const can = !(l.locked || l.hidden || l.password || l.max_views);
+    const sw = (k) => async (it) => {
+      const on = it.getAttribute("aria-checked") !== "true";
+      it.setAttribute("aria-checked", String(on));
+      const r = await echoWrite(api, "/my/public", { id: l.id, [k]: on });
+      if (r.no !== undefined) { it.setAttribute("aria-checked", String(!on)); if (r.no) say(r.no, true); return; }
+      l.public = r.x.public; l.talk = r.x.talk;
+      a.querySelector(".lk-tags").innerHTML = state(l);
+      parts();
+    };
+    const parts = () => {
+      m.part("main", { items: [
+        { label: "Open the clip page", icon: IC2.open, href: `/s/${l.name || l.id}` },
+        { label: "Copy the link", icon: IC2.link, act: async () => { try { await navigator.clipboard.writeText("https://" + addr(l)); m.note("main", "<b>Copied.</b>"); } catch { m.note("main", `<b class="bad">Couldn't copy.</b>`); } m.open(true); setTimeout(() => m.note("main", ""), 1600); } },
+      ] });
+      m.part("own", { title: "This link", note: can ? "" : esc(l.locked ? "A moderator took it off the Community page. Questions: support@echoclip.link" : l.hidden ? "A moderator took this link down." : "With a password or a number of views it can't be on the Community page."), items: [
+        { label: "On the Community page", icon: IC2.pub, check: !!l.public, off: !can && !l.public, act: sw("public") },
+        l.public && { label: "Comments", icon: IC2.talk, check: !!l.talk, act: sw("talk") },
+        { label: premium ? "Name, password, views and numbers" : "Name, password and views", icon: IC2.edit, act: () => { const was = open; if (open) shut(open); if (was !== l.id) { show(l); a.scrollIntoView({ block: "nearest", behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" }); } } },
+      ] });
+      m.part("safe", { items: [{ label: "Stop sharing", icon: IC2.del, danger: true, act: async () => {
+        if (await echoAsk("Stop sharing this clip?", "The link stops working for everybody and the copy on Echo Cloud is deleted. What Discord already loaded, it may keep showing for a while.", ["Cancel", "Stop sharing"]) !== 1) return;
+        const r = await api("POST", "/share/remove", { path: l.path });
+        if (r.no) { m.note("safe", `<b class="bad">${esc(r.no)}</b>`); m.open(true); return; }
+        links = links.filter((x) => x !== l); if (open === l.id) open = ""; head(); draw();
+      } }] });
+    };
+    parts();
+  }
   $("lk-q").oninput = draw; $("lk-sort").onchange = draw;
   let all = null;
   function head() {

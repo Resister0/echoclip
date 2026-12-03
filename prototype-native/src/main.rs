@@ -11,6 +11,10 @@ mod i18n; // 29 Nov 2026: app languages (Tr.t in the .slint files, tr() in Rust)
 mod import;
 mod scroll_bench;
 mod edrender;
+mod ed_clipboard; // editor Ctrl+C / Ctrl+V of texts, captions, boxes and layers
+mod ed_capmove; // 3 Dec 2026: captions list - drag a caption to another place in the order
+mod ed_textbmp; // 3 Dec 2026: editor texts over pasted pictures / layers in the preview
+mod web_hand; // 3 Dec 2026: open echoclip.link pages signed in (one-time code)
 mod editor;
 mod ed_bench; // 11 Nov 2026: test hook ECHO_TL_BENCH - timeline scrolling, measured
 mod edui;
@@ -39,14 +43,19 @@ mod cloud_live; // cloud player overlay, background upload progress, space warni
 mod setup;
 mod lib_color;
 mod lib_fx; // Settings > Appearance > Background effect
+mod file_name; // a clip's new name as a file name (quotes become curly ones)
 mod lib_profile; // Settings > Echo Profile editing
+mod lib_profile_look; // Echo Profile > Your page (featured clip, boxes, links, ...)
+mod profile_look; // the look's data and actions (no window code)
 mod mpv;
 mod osd;
 mod pl_media;
+mod blur_gpu; // editor blur boxes in the preview, as a GPU shader
 mod pl_layer; // editor video layers (PiP) in the preview
 mod pl_sticker;
 mod pl_actions;
 mod pl_cuts; // 9 Nov: cut out parts on the player's strip (Shift+drag, X)
+mod speed; // 2 Dec 2026: the SPEED menu's ticks and typed values
 mod pl_seek; // 10 Nov: paced, non-blocking seeks while dragging on the strip / the trim ends
 mod perf; // 9 Nov: memory / CPU averages for the admin panel (sent with the update check)
 mod gpumem; // 12 Nov 2026: Echo's graphics-card memory for those numbers (Windows)
@@ -288,6 +297,7 @@ struct Player {
     real_frame: bool,
     /// Windows flip model: the video window was already showing a clip when the next one was loaded (prev/next) -
     /// it stays, and the new clip's first picture simply replaces the old one
+    #[cfg_attr(not(windows), allow(dead_code))]
     swap: bool,
     /// this mode didn't work: switch to the next one at the next draw (needs the GL context for Texture)
     fail: Option<String>,
@@ -882,7 +892,13 @@ fn unhandled(what: &str) {
 }
 
 fn main() {
-    rec_core::early_env();
+    rec_core::early_env(); // APPDATA on Linux: the settings file is found through it
+    // rclone asks Echo itself for the cloud logins' password while it encrypts them (recorder.rs secure_cloud_conf):
+    // answer and quit before any window. Without this a second Echo window opened and rclone waited until it was closed.
+    if std::env::args().any(|a| a == "--rclone-pass") {
+        echo_core::recorder::print_rclone_pass();
+        return;
+    }
     popup::select_backend(); // popup window never takes focus
     if popup::test_hook() {
         return; // ECHO_POPUP_TEST=1: only the in-game popup, nothing else (popup.rs)
@@ -903,9 +919,9 @@ fn main() {
             let v = n.get() + 1;
             n.set(v);
             let pct = (v as f32 * 0.21).min(100.0);
-            // the same text the real box builds (cloud.rs job: stage text + percent)
+            // the same text the real box builds (cloud.rs job: stage text; the percent is on the right)
             let what = "Making a smaller copy for Echo Cloud";
-            prog_set(id, None, Some(&format!("{what}… {}%", pct.round())), Some(pct));
+            prog_set(id, None, Some(&format!("{what}…")), Some(pct));
         });
     } else if std::env::var("ECHO_NOTES_TEST").is_ok() {
         let shrink = prog_box("Making it fit Discord (10 MB)");
@@ -2515,6 +2531,15 @@ fn main() {
         let (w, p, sn) = (app.as_weak(), player.clone(), save_note.clone());
         pl.on_close(move || {
             let mut p = p.borrow_mut();
+            // the editor plays through this player: closing it unloaded the clip under the editor (black, Space did
+            // nothing). The callers skip it while the editor is open, but not while it's still opening (ffprobe).
+            if let Some(a) = w.upgrade() {
+                let ed = a.global::<Ed>();
+                if ed.get_open() || ed.get_opening() {
+                    log(&mut p, format!("player: not closed - the editor is {}", if ed.get_open() { "open" } else { "opening" }));
+                    return;
+                }
+            }
             sn(&mut p);
             let p = &mut *p;
             if let Some(m) = p.mpv.as_ref() {
@@ -2873,10 +2898,19 @@ fn main() {
                 a.invoke_focus_library();
                 return;
             }
-            // the bar's SPEED menu (11 Nov 2026)
-            if let Some(sp) = what.as_str().strip_prefix("speed:") {
-                if let Some(m) = p.borrow().mpv.as_ref() {
-                    m.set("speed", sp);
+            // the bar's SPEED menu (11 Nov 2026): a step, the ticks or a typed value (speed.rs)
+            if what.as_str().starts_with("speed") {
+                if let Some(x) = speed::parse(what.as_str()) {
+                    let ps = a.global::<Play>();
+                    ps.set_speed(x as f32);
+                    ps.set_speed_pos(speed::pos(x));
+                    if let Some(m) = p.borrow().mpv.as_ref() {
+                        m.set("speed", &format!("{x}"));
+                    }
+                } else {
+                    // nothing usable typed: the box shows the speed again
+                    let ps = a.global::<Play>();
+                    ps.set_speed_text_seq(ps.get_speed_text_seq() + 1);
                 }
                 return;
             }
@@ -3118,7 +3152,11 @@ fn main() {
             match state {
                 RenderingState::RenderingSetup => {
                     if let GraphicsAPI::NativeOpenGL { get_proc_address } = api {
-                        *gl_slot.borrow_mut() = Some(unsafe { glow::Context::from_loader_function_cstr(|s| get_proc_address(s)) });
+                        let gl = unsafe { glow::Context::from_loader_function_cstr(|s| get_proc_address(s)) };
+                        let r = unsafe { gl.get_parameter_string(glow::RENDERER) };
+                        blur_gpu::set_renderer(&r);
+                        log(pl, format!("player: OpenGL '{r}'{}", if blur_gpu::soft_renderer(&r) { " (draws on the processor: editor blur boxes use mpv's filter)" } else { "" }));
+                        *gl_slot.borrow_mut() = Some(gl);
                     }
                     #[cfg(windows)]
                     if pl.mode == Mode::Window {
@@ -3133,6 +3171,7 @@ fn main() {
                     }
                 }
                 RenderingState::BeforeRendering => {
+                    ed_bench::note("before", 0.0);
                     if scroll_bench::on() {
                         scroll_bench::drawing();
                     }
@@ -3443,8 +3482,9 @@ fn main() {
                             if just_shown && m.get("pause").as_deref() == Some("yes") {
                                 m.command(&["seek", "0", "relative+exact"]);
                             }
-                            if new_tex || flags & mpv::UPDATE_FRAME != 0 {
+                            if new_tex || flags & mpv::UPDATE_FRAME != 0 || edui::take_new() {
                                 let ms = unsafe { draw_mpv(gl, m, &pl.gpu, want) };
+                                ed_bench::note("mpv", ms);
                                 if ms > pl.render_ms_max {
                                     pl.render_ms_max = ms;
                                 }
@@ -3467,7 +3507,7 @@ fn main() {
                         }
                         Mode::Software => {
                             let flags = m.update();
-                            if flags & mpv::UPDATE_FRAME != 0 {
+                            if flags & mpv::UPDATE_FRAME != 0 || edui::take_new() {
                                 // CPU drawing: at most 1280 wide (Slint scales it up)
                                 let sf = a.window().scale_factor();
                                 let vw = ((a.get_video_w() * sf) as i32).clamp(64, 1280) & !15;
@@ -3495,6 +3535,8 @@ fn main() {
                     }
                     // editor: texts, captions, selection boxes, gaps + fades over the video = one ASS overlay mpv draws
                     // (all modes; nothing when the editor is closed). Not part of the fullscreen code below.
+                    // Windows' window mode is mpv's own Direct3D: a real adapter is needed (OpenGL's name doesn't say)
+                    blur_gpu::set_gpu(pl.mode != Mode::Software && (pl.mode != Mode::Window || specs::has_gpu()));
                     if let Some(m) = pl.mpv.as_ref() {
                         edui::overlay_frame(&a, m);
                     }
@@ -3814,9 +3856,6 @@ fn main() {
             let pos = m.get_f64("time-pos").unwrap_or(0.0);
             let dur = m.get_f64("duration").unwrap_or(p.duration);
             let paused = m.get("pause").as_deref() == Some("yes") || m.get("eof-reached").as_deref() == Some("yes");
-            if std::env::var("ECHO_DEBUG_STATE").is_ok() {
-                eprintln!("state: pos {pos:.2} pause {:?} eof {:?} idle {:?} seeking {:?} ab {:?}-{:?} paused-for-cache {:?}", m.get("pause"), m.get("eof-reached"), m.get("core-idle"), m.get("seeking"), m.get("ab-loop-a"), m.get("ab-loop-b"), m.get("paused-for-cache"));
-            }
             let pl = a.global::<Play>();
             if dur > 0.0 {
                 p.duration = dur;
@@ -3885,6 +3924,9 @@ fn main() {
             }
             app.set_view("settings".into());
             srefresh();
+            if sec == "profile" {
+                lib_profile::open(&app); // with ECHO_PROFILE_FROM: a made-up profile, no account
+            }
         } else if pg == "library" {
             app.set_view("library".into()); // ECHO_PAGE=library (uiscale screenshots)
         }

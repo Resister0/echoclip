@@ -474,7 +474,8 @@ fn full_check(a: &AppWindow) {
     });
 }
 
-/// Echo Cloud over the plan (a paid plan ended): the server removes the oldest clips on delete_at - say so once a day
+/// Echo Cloud over the plan (a paid plan ended): the server removes the oldest clips on delete_at - say so once a day.
+/// A plan that ends within a week and clips that are only in the cloud: the same, pointing at Download all.
 fn over_plan(a: &AppWindow) {
     let Some(r) = crate::rec_core::rec() else { return };
     if !crate::cloud::has_ec() {
@@ -483,7 +484,11 @@ fn over_plan(a: &AppWindow) {
     let w = a.as_weak();
     crate::lib_net::bg(move || r.echocloud_me().ok(), move |me| {
         let (Some(a), Some(me)) = (w.upgrade(), me) else { return };
-        let Some(at) = me["delete_at"].as_i64().filter(|t| *t > 0) else { return };
+        crate::cloud::ME.with(|m| *m.borrow_mut() = Some(me.clone()));
+        let now = chrono::Utc::now().timestamp();
+        let over = me["delete_at"].as_i64().filter(|t| *t > 0);
+        let ends = me["ends"].as_i64().filter(|t| *t > now && *t - now < 7 * 86400 && crate::cloud::cloud_only_sum().0 > 0);
+        let Some(at) = over.or(ends) else { return };
         let today = chrono::Local::now().format("%Y-%m-%d").to_string();
         if crate::lib_fx::ui_get("overwarn").as_str() == Some(today.as_str()) {
             return;
@@ -491,7 +496,11 @@ fn over_plan(a: &AppWindow) {
         crate::lib_fx::ui_set("overwarn", serde_json::json!(today));
         let Some(d) = chrono::DateTime::from_timestamp(at, 0) else { return };
         let d = d.with_timezone(&chrono::Local).format("%-d %B").to_string();
-        crate::toast(&a, format!("Echo Cloud is over your plan - oldest clips are removed on {d}. See Settings → Cloud."));
+        crate::toast(&a, if over.is_some() {
+            format!("Echo Cloud is over your plan - oldest clips are removed on {d}. See Settings → Cloud.")
+        } else {
+            format!("Your Echo Cloud plan ends on {d}. Some clips are only in the cloud - Settings → Cloud → Download all.")
+        });
     });
 }
 

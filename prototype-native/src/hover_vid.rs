@@ -102,7 +102,16 @@ pub fn start(a: &AppWindow, row: i32, clip: PathBuf, (w_px, h_px): (u32, u32)) {
         .name("hover-video".into())
         .spawn(move || {
             let mut buf = vec![0u8; (w_px * h_px * 3) as usize];
+            // ffmpeg's -re still reads the first half second as fast as it can (newer ffmpeg: 20 frames in the first
+            // 0.25 s), so the preview started sped up. Each frame waits for its own time: frame n at n / 30 s.
+            let t0 = std::time::Instant::now();
+            let mut n: u32 = 0;
             while GEN.load(Ordering::SeqCst) == gen && out.read_exact(&mut buf).is_ok() {
+                let due = t0 + std::time::Duration::from_secs_f64(n as f64 / 30.0);
+                n += 1;
+                if let Some(wait) = due.checked_duration_since(std::time::Instant::now()) {
+                    std::thread::sleep(wait);
+                }
                 // the UI hasn't drawn the last frame yet: skip this one
                 if busy.swap(true, Ordering::SeqCst) {
                     continue;

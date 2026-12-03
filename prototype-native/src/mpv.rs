@@ -351,7 +351,8 @@ impl Mpv {
             return Err(format!("mpv_initialize: {}", m.err(r)));
         }
         if let Some(f) = m.api.request_log {
-            unsafe { f(m.h, cs("error").as_ptr()) };
+            // "v" for libass's font choices (written to proto.log once each); only errors become last_err
+            unsafe { f(m.h, cs("v").as_ptr()) };
         }
         Ok(m)
     }
@@ -470,7 +471,16 @@ impl Mpv {
                     EV_LOG_MESSAGE if !(*e).data.is_null() => {
                         let l = &*((*e).data as *const LogMessage);
                         let part = |p: *const c_char| if p.is_null() { String::new() } else { CStr::from_ptr(p).to_string_lossy().trim().to_string() };
-                        *self.last_err.borrow_mut() = format!("{}: {}", part(l.prefix), part(l.text));
+                        let (prefix, level, text) = (part(l.prefix), part(l.level), part(l.text));
+                        if level == "error" || level == "fatal" {
+                            *self.last_err.borrow_mut() = format!("{prefix}: {text}");
+                        } else if text.contains("fontselect") {
+                            // which font file libass really draws the editor texts with, once per answer
+                            thread_local!(static SEEN: std::cell::RefCell<std::collections::HashSet<String>> = Default::default());
+                            if SEEN.with(|s| s.borrow_mut().insert(text.clone())) {
+                                crate::lib_net::log_line(&format!("libass: {text}"));
+                            }
+                        }
                     }
                     // the data is mpv_event_end_file (reason, error). Error: the cloud overlay's fallback (`failed`)
                     // and the player's "can't play" message (`load_error`) both need it.

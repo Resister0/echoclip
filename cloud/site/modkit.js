@@ -58,10 +58,10 @@ export function kit(me) {
     rmshare: (id, done) => ask("Remove this link for good", "Can't be undone. Hiding is usually enough.", [], "Remove link", true, () => then(done)(post("/mod/takedown", { id }))),
     hidec: (id, done) => ask("Hide this comment", "Nobody but its writer sees it. You can bring it back.", [why(), mail], "Hide comment", true, (v) => then(done)(post("/mod/hidec", { id, ...v }))),
     showc: (id, done) => ask("Bring this comment back", "", [why(false)], "Bring back", false, (v) => then(done)(post("/mod/showc", { id, ...v }))),
-    unlist: (id, done) => ask("Take off the Clips page", "Its owner can't put it back. The link keeps working for the people who have it.", [why(), mail], "Take it off", true, (v) => then(done)(post("/mod/unlist", { id, ...v }))),
-    clean: (who, done, on) => ask(`Clear parts of @${who}`, "", [["picture", "Picture"], ["name", "Name (becomes the @name)"], ["bio", "Text"], ["color", "Colours"], ["pins", "Clips on the page"]]
+    unlist: (id, done) => ask("Take off the Community page", "Its owner can't put it back. The link keeps working for the people who have it.", [why(), mail], "Take it off", true, (v) => then(done)(post("/mod/unlist", { id, ...v }))),
+    clean: (who, done, on) => ask(`Clear parts of @${who}`, "", [["picture", "Picture"], ["name", "Name (becomes the @name)"], ["bio", "Text"], ["color", "Colours"], ["pins", "Clips on the page"], ["look", "Background, banner, moving picture and boxes"]]
       .map(([k, label]) => ({ k, label, type: "check", on: on === k })).concat([why(), mail]), "Clear", true,
-      (v) => then(done)(post("/mod/clean", { who, parts: ["picture", "name", "bio", "color", "pins"].filter((k) => v[k]), why: v.why, mail: v.mail }))),
+      (v) => then(done)(post("/mod/clean", { who, parts: ["picture", "name", "bio", "color", "pins", "look"].filter((k) => v[k]), why: v.why, mail: v.mail }))),
     suspend: (who, done, name) => ask(`Suspend ${name}`, "They can't share clips or change their profile. Recording, their clips and their Echo Cloud space keep working.", [
       { k: "days", label: "For", type: "select", options: [["1", "1 day"], ["3", "3 days"], ["7", "7 days"], ["14", "14 days"], ["30", "30 days"]].concat(me.level === "admin" ? [["-1", "For good"]] : []) },
       why(), { k: "hide", type: "check", label: "Hide all their links and their profile until then" }, mail], "Suspend", true, (v) => then(done)(post("/mod/suspend", { who, ...v }))),
@@ -69,6 +69,24 @@ export function kit(me) {
     warn: (who, done, name) => ask(`Write to ${name}`, "A mail from Echo's moderators. You don't see the address; answers go to Echo's support.", [{ k: "why", label: "Message", ph: "What it's about" }], "Send", false, (v) => then(done)(post("/mod/warn", { who, ...v }))),
     rename: (who, done) => ask(`Change @${who}`, "", [{ k: "to", label: "New @name", ph: "empty = a random one (user_123456)", max: 21 }, { k: "block_old", type: "check", label: `Nobody can take @${who} again`, on: true }], "Change @name", false, (v) => then(() => done(v.to))(post("/mod/profile-handle", { who, ...v }))),
     rmprof: (who, done) => ask(`Remove @${who}'s profile`, "Page, picture, pins and follows are gone. Their clips and links stay.", [{ k: "block", type: "check", label: `Nobody can take @${who} again`, on: true }], "Remove profile", true, (v) => then(done)(post("/mod/profile-takedown", { handle: who, ...v }))),
+    // the badges this moderator may give (the admin: all of them), ticked = they have it; only the changed ones are sent
+    badges: async (who, done) => {
+      const r = await api("GET", "/mod/person?who=" + encodeURIComponent(who));
+      if (!r.ok) return ask("Badges", r.x.error || "Couldn't load them", [], "OK", false, () => "");
+      const has = new Set(r.x.given || []), list = r.x.givable || [];
+      ask(`Badges of ${who}`, "Shown on their profile, in Echo and on their name card.", list.map(([k, label]) => ({ k, label, type: "check", on: has.has(k) })), "Save", false, async (v) => {
+        for (const [k] of list) if (v[k] !== has.has(k)) { const no = await post("/mod/badge", { who, badge: k, on: v[k] }); if (no) return no; }
+        done();
+        return "";
+      });
+    },
+    // admin only: moderator, helper (reports and small fixes) or neither
+    role: async (who, done) => {
+      const r = await api("GET", "/mod/person?who=" + encodeURIComponent(who)), now = (r.ok && r.x.role) || "";
+      const opts = [["", "No role"], ["helper", "Helper: reports, hiding, notes"], ["mod", "Moderator: also suspends, renames, removes"]];
+      ask(`Role of ${who}`, "They see the moderation bar and /mod while they have one.", [{ k: "role", label: "Role", type: "select", options: [opts.find((o) => o[0] === now), ...opts.filter((o) => o[0] !== now)] }], "Save", false,
+        (v) => then(done)(post("/mod/role", { who, role: v.role })));
+    },
   };
   return { api, post, then, ask, ACT };
 }

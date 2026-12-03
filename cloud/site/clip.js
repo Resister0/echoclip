@@ -1,10 +1,11 @@
-// A clip's page: like, copy the link, follow, comments, and for the owner whether it's on the Clips page.
+// A clip's page: like, copy the link, follow, comments. Everything else is in the clip's "more" menu (report; for the owner
+// the Community page and comments; for moderators their part, added by account.js).
 (() => {
   const box = document.querySelector(".player[data-id]");
   if (!box) return;
   const id = box.dataset.id, $ = (x) => document.getElementById(x);
   const esc = (t) => String(t ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
-  const HEART = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20S4 15.2 4 9.6A4.3 4.3 0 0 1 12 7.3a4.3 4.3 0 0 1 8 2.3C20 15.2 12 20 12 20z"/></svg>';
+  const GEM = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4h10l4 5-9 11L3 9z M3 9h18 M12 20L8.5 9 10 4 M12 20l3.5-11L14 4"/></svg>';
   const SHIELD = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l7 3v5c0 4.6-3 8.3-7 10-4-1.7-7-5.4-7-10V6z"/></svg>';
   let me = null, api = null, x = null, token = "", newest = true;
   try { token = localStorage.getItem("echo_site_token") || ""; } catch { /* private window */ }
@@ -54,34 +55,41 @@
     };
   }
 
-  // ----- the owner -----
+  // ----- the "more" menu -----
+  const FLAG = "M6 21V4 M6 5c4-2.5 8 2 12 0v8.5c-4 2-8-2.5-12 0";
+  const more = $("more") && window.echoMenu ? echoMenu($("more")) : null;
+  if (more) more.part("safe", { items: [{ label: "Report this clip", icon: FLAG, href: `/report?s=${id}` }] });
+
+  // ----- the owner: where the clip stands is one more word in the line under the title; the switches are in the menu -----
   function own() {
-    const o = $("own");
-    if (!o || !x || !x.owner) return;
-    o.hidden = false; o.className = "own";
-    o.innerHTML = x.public ? `<p><b>On the Clips page</b>Everybody can find it, like it and comment.</p><label class="sw"><input type="checkbox" id="tk"${x.talk ? " checked" : ""}>Comments</label><button class="btn" id="pb">Take it off</button>`
-      : x.locked ? `<p><b>Off the Clips page</b>A moderator took it off. Questions: support@echoclip.link. The link keeps working.</p>`
-      : x.gate ? `<p><b>Private link</b>It has a password or a number of views, so it can't be on the Clips page.</p><a class="btn" href="/links">My links</a>`
-      : `<p><b>Only people with the link see this clip</b>Put it on the Clips page and everybody can find it, like it and comment.</p><button class="btn p" id="pb">Show on the Clips page</button>`;
-    const pb = $("pb"), tk = $("tk"), say = (t) => { const p = o.querySelector("p"); p.lastChild.textContent = t; };
-    if (pb) pb.onclick = async () => {
-      pb.disabled = true;
-      const r = await write("/my/public", { id, public: !x.public });
-      pb.disabled = false;
-      if (r.no !== undefined) { if (r.no) say(r.no); return; }
-      location.replace(location.pathname + "?" + Date.now());   // past the copy the browser keeps of the page
-    };
-    if (tk) tk.onchange = async () => {
-      const r = await call("POST", "/my/public", { id, talk: tk.checked });
-      if (r.no) { tk.checked = !tk.checked; say(r.no); } else { x.talk = tk.checked; load(); }
-    };
+    if (!x || !x.owner || !more) return;
+    more.part("safe", null);
+    const fa = document.querySelector(".tx .fa");
+    if (fa && !fa.querySelector(".st")) fa.insertAdjacentHTML("beforeend", `${fa.textContent.trim() ? " · " : ""}<span class="st"></span>`);
+    const st = fa && fa.querySelector(".st");
+    if (st) { st.textContent = x.public ? "On the Community page" : x.locked ? "Taken off the Community page" : x.gate ? "Private link" : "Only people with the link"; st.classList.toggle("bad", !!x.locked); }
+    const say = (t) => { more.note("own", `<b class="bad">${esc(t)}</b>`); more.open(true); };
+    more.part("own", { title: "Your clip", note: x.locked ? "A moderator took it off the Community page. The link keeps working. Questions: support@echoclip.link" : x.gate ? "With a password or a number of views it can't be on the Community page." : "", items: [
+      !x.locked && !x.gate && { label: x.public ? "Take it off the Community page" : "Show on the Community page", icon: x.public ? "M5 12h14" : "M12 5v14 M5 12h14", act: async () => {
+        const r = await write("/my/public", { id, public: !x.public });
+        if (r.no !== undefined) { if (r.no) say(r.no); return; }
+        location.replace(location.pathname + "?" + Date.now());   // past the copy the browser keeps of the page
+      } },
+      x.public && { label: "Comments", icon: "M5 5h14a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2h-5l-4 3v-3H5a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2z", check: !!x.talk, act: async (b) => {
+        const on = !x.talk;
+        b.setAttribute("aria-checked", String(on));
+        const r = await call("POST", "/my/public", { id, talk: on });
+        if (r.no) { b.setAttribute("aria-checked", String(!on)); say(r.no); } else { x.talk = on; own(); draw(); }
+      } },
+      { label: "Name, password and numbers", icon: "M4 20h4L19 9l-4-4L4 16z M14 6l4 4", href: "/links" },
+    ] });
   }
 
   // ----- comments -----
   const face = (b) => (b.avatar ? `<img class="fc" src="${esc(b.avatar)}" alt="">` : `<i class="fc" style="background:${/^#[0-9a-f]{6}$/i.test(b.color) ? b.color : "#7c5cff"}">${esc(b.name[0].toUpperCase())}</i>`);
-  const one = (c, deep) => `<div class="c" data-c="${c.id}"><a href="/u/${esc(c.by.handle)}" tabindex="-1" aria-hidden="true">${face(c.by)}</a><div><div class="t"><a href="/u/${esc(c.by.handle)}">${esc(c.by.name)}</a>${c.by.team ? `<span class="bd tm" title="Echo team">${SHIELD}</span>` : ""}${c.by.sup ? `<span class="bd" title="Supporter">${HEART}</span>` : ""}${c.by.owner ? "<em>made this clip</em>" : ""}<span>${ago(c.at)}</span></div>
+  const one = (c, deep) => `<div class="c" data-c="${c.id}"><a href="/u/${esc(c.by.handle)}" tabindex="-1" aria-hidden="true">${face(c.by)}</a><div><div class="t"><a href="/u/${esc(c.by.handle)}">${esc(c.by.name)}</a>${c.by.team ? `<span class="bd tm" title="Echo team">${SHIELD}</span>` : ""}${c.by.sup ? `<span class="bd" title="Echo Premium">${GEM}</span>` : ""}${c.by.owner ? "<em>made this clip</em>" : ""}<span>${ago(c.at)}</span></div>
       <p>${esc(c.text)}</p>${c.hidden ? `<p class="off">Taken down by a moderator: ${esc(c.hidden)}. Only you see this. Wrong? support@echoclip.link</p>` : ""}
-      <div class="a">${c.hidden ? "" : `<button data-a="like"${c.liked ? ' class="on"' : ""}>${c.liked ? "Liked" : "Like"}${c.likes ? ` · ${c.likes}` : ""}</button><button data-a="answer">Answer</button>`}${c.mine || x.owner ? `<button data-a="del">Delete</button>` : ""}${!c.mine && x.owner && !c.by.team ? `<button data-a="block">Block</button>` : ""}${c.mine ? "" : `<a href="/report?c=${c.id}">Report</a>`}${me && me.level && !c.mine ? `<button data-a="hide" class="red">Hide</button>` : ""}</div>
+      <div class="a">${c.hidden ? "" : `<button data-a="like"${c.liked ? ' class="on"' : ""}>${c.liked ? "Liked" : "Like"}${c.likes ? ` · ${c.likes}` : ""}</button><button data-a="answer">Answer</button>`}<button data-a="more" class="mb--flat" aria-label="More for this comment"><svg viewBox="0 0 24 24" aria-hidden="true" style="stroke-width:3"><path d="M5 12h.1 M12 12h.1 M19 12h.1"/></svg></button></div>
       <div class="an"></div>${deep ? "" : (x.comments.filter((k) => k.parent === c.id).sort((a, b) => a.at - b.at)).map((k) => one(k, true)).join("")}</div></div>`;
   const form = (parent, hint) => `<form class="say" data-p="${parent}"><textarea maxlength="500" rows="1" placeholder="${hint}" aria-label="${hint}"></textarea><div class="er" role="alert"></div><div class="r"><small>${parent ? "" : "Be nice. No links."}</small>${parent ? '<button class="btn" type="button" data-x>Cancel</button>' : ""}<button class="btn p" type="submit">${parent ? "Answer" : "Comment"}</button></div></form>`;
   function draw() {
@@ -113,7 +121,7 @@
   }
   async function act(b) {
     const el = b.closest(".c"), c = x.comments.find((k) => String(k.id) === el.dataset.c), a = b.dataset.a;
-    if (!token && a !== "answer") return signIn();
+    if (!token && a !== "answer" && a !== "more") return signIn();
     if (a === "like") {
       const r = await call("POST", `/c/${c.id}/like`, { on: !c.liked });
       if (!r.no) { c.liked = !c.liked; c.likes += c.liked ? 1 : -1; draw(); }
@@ -123,17 +131,29 @@
       if (an.firstChild) { an.innerHTML = ""; return; }
       an.innerHTML = form(c.id, `Answer ${esc(c.by.name)}`);
       wire(an.firstChild); an.querySelector("textarea").focus();
-    } else if (a === "del") {
-      // the second press does it
-      if (b.dataset.sure) { const r = await call("POST", `/c/${c.id}/remove`); if (r.no) b.textContent = r.no; else load(); }
-      else { b.dataset.sure = "1"; b.textContent = "Delete it?"; b.classList.add("red"); setTimeout(() => { if (b.isConnected) { delete b.dataset.sure; b.textContent = "Delete"; b.classList.remove("red"); } }, 4000); }
-    } else if (a === "block") {
-      const i = await ask(`Block ${c.by.name}?`, "They can't like or comment on your clips anymore and stop following you. You can undo it on their profile page.", ["Cancel", "Block"]);
-      if (i === 1) { const r = await call("POST", "/block", { handle: c.by.handle }); b.textContent = r.no || "Blocked"; b.disabled = true; }
-    } else if (a === "hide") {
+    } else if (a === "more") commentMenu(b, c);
+  }
+  // a comment's menu: delete (mine, or on my clip), block (on my clip), report, and for moderators hide
+  function commentMenu(b, c) {
+    const m = echoMenu(b), fail = (r) => { if (r.no) { m.note("main", `<b class="bad">${esc(r.no)}</b>`); m.open(true); } };
+    m.part("main", { items: [
+      (c.mine || x.owner) && { label: "Delete", icon: "M3 6h18 M8 6V4h8v2 M19 6l-1 14H6L5 6", danger: true, act: async () => {
+        if (await ask("Delete this comment?", c.mine ? "It's gone for everybody, answers to it too." : `${esc(c.by.name)}'s comment is gone for everybody, answers to it too.`, ["Cancel", "Delete"]) !== 1) return;
+        const r = await call("POST", `/c/${c.id}/remove`); r.no ? fail(r) : load();
+      } },
+    ] });
+    m.part("safe", { items: [
+      !c.mine && x.owner && !c.by.team && token && { label: `Block ${c.by.name}`, icon: "M5.6 5.6l12.8 12.8 M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18z", act: async () => {
+        if (await ask(`Block ${c.by.name}?`, "They can't like or comment on your clips anymore and stop following you. You can undo it on their profile page.", ["Cancel", "Block"]) !== 1) return;
+        fail(await call("POST", "/block", { handle: c.by.handle }));
+      } },
+      !c.mine && { label: "Report", icon: FLAG, href: `/report?c=${c.id}` },
+    ] });
+    if (me && me.level && !c.mine) m.part("mod", { title: "Moderation", items: [{ label: "Hide this comment…", icon: "M3 3l18 18 M10.6 5.1A10 10 0 0 1 12 5c6.5 0 10 7 10 7a17 17 0 0 1-3.2 4.2 M6.6 6.6A17 17 0 0 0 2 12s3.5 7 10 7a9.6 9.6 0 0 0 5.4-1.6 M9.9 9.9a3 3 0 0 0 4.2 4.2", danger: true, act: async () => {
       const { kit } = await import("/modkit.js");
       kit({ token, level: me.level }).ACT.hidec(String(c.id), load);
-    }
+    } }] });
+    m.open(true);
   }
 
   async function load() {

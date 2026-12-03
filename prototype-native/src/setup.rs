@@ -128,6 +128,7 @@ fn english_name(code: &str) -> &'static str {
         "lt" => "Lithuanian",
         "lv" => "Latvian",
         "vi" => "Vietnamese",
+        "hu" => "Hungarian",
         _ => "",
     }
 }

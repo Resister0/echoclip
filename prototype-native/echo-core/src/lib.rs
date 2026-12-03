@@ -2,7 +2,7 @@
 //! The modules below are Echo's own files from src-tauri/src, compiled UNCHANGED via #[path]: one source of truth,
 //! so every recorder / settings / hotkey / cloud fix made for Echo is in the native app too. None of them use Tauri.
 //! When the Tauri app is retired, move these files here and drop the #[path] lines.
-#![allow(dead_code, unused_imports, unused_variables, unused_mut, clippy::all)]
+#![allow(unused_imports, unused_variables, unused_mut, clippy::all)]
 
 #[path = "../../../src-tauri/src/net.rs"]
 pub mod net;

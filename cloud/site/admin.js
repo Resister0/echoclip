@@ -397,7 +397,8 @@ function peopleMoney(j, I) {
   ].join("");
   return `<div class="two pm"><div><h2>People ${VIS.some((x) => x[0] === "cloud") ? '<a class="h2a" href="#cloud">Echo Cloud →</a>' : ""}</h2><div class="card lst">${people}</div></div>
     <div><h2>Money per month</h2><div class="card lst">${money_}</div>
-    <h2>Kept on the server</h2><div class="card lst">${lrow("Logs on file", 'sent with "Send log", kept 14 days', j.logs || 0, j.backup ? "last backup " + esc(j.backup.replace("backups/db-", "").replace(".json.gz", "")) : "no backup yet")}</div></div></div>`;
+    <h2>Kept on the server</h2><div class="card lst">${lrow("Logs on file", 'sent with "Send log", kept 14 days', j.logs || 0, j.backup ? "last backup " + esc(j.backup.replace("backups/db-", "").replace(".json.gz", "")) : "no backup yet")}</div>
+    ${keptLogs(j.log_list)}</div></div>`;
 }
 // the bar itself (drawn again with every change)
 function rangeBar(w) {
@@ -759,11 +760,37 @@ function perf(P, top) {
 }
 // 28 Nov 2026 (Echo 2.0.28+): the recorder's failed encoder tries before it settled on a CPU copy / the software encoder -
 // ffmpeg's first error lines per try ("gpu: ... | cpu: ..."), so the reason is known without asking that player for a log
+// The logs on file, closed until opened: each opens the log itself (the same page as the link people paste)
+function keptLogs(list) {
+  if (!list || !list.length) return "";
+  const kb = (n) => n >= 1e6 ? (n / 1e6).toFixed(1) + " MB" : Math.max(1, Math.round(n / 1e3)) + " KB";
+  return `<details class="more"><summary>Show the ${list.length} logs</summary><div class="wrap"><table><tr><th>Sent</th><th>Echo</th><th>System</th><th class="n">Size</th></tr>
+    ${list.map((l) => `<tr><td><a href="${SITE}/log/${esc(l.id)}" target="_blank" rel="noopener">${ago(l.at)}</a></td><td>${esc(l.v || "?")}</td><td>${esc(l.os || "?")}</td><td class="n">${kb(l.size)}</td></tr>`).join("")}</table></div></details>`;
+}
+// Every account, closed until opened; the search box hides the rows that don't match (email, @name or plan).
+function everyoneList(list) {
+  if (!list) return "";
+  const row = (u) => `<tr data-q="${esc([u.email, u.handle ? "@" + u.handle : "", u.plan].join(" ").toLowerCase())}"><td>${esc(u.email)}</td><td>${u.handle ? `<a href="${SITE}/u/${esc(u.handle)}" target="_blank" rel="noopener">@${esc(u.handle)}</a>` : ""}</td><td>${esc(u.plan)}</td><td class="n">${gb(u.used || 0)}</td><td>${ago(u.seen)}</td><td>${day(u.created)}</td></tr>`;
+  return `<details class="more" id="evd"><summary>Everyone signed up (${list.length})</summary>
+    <input id="evq" type="search" placeholder="Search email, @name or plan" style="width:100%;max-width:360px;margin:8px 0">
+    <span class="sub" id="evn"></span>
+    <div class="wrap"><table id="evt"><tr><th>Email</th><th>@name</th><th>Plan</th><th class="n">Stored</th><th>Last seen</th><th>Joined</th></tr>
+      ${list.length ? list.map(row).join("") : `<tr><td colspan="6" class="sub">None</td></tr>`}</table></div></details>`;
+}
+
+// Echo up to 2.0.34 also sent the sound threads' log lines that happened to come at the same moment: left out here
+function encErr(err) {
+  return String(err || "").split(" | ").map((part) => {
+    const m = part.match(/^([a-z-]+): ([\s\S]*)$/), label = m ? m[1] + ": " : "", text = m ? m[2] : part;
+    const kept = text.split(" / ").filter((x) => !/^audio:/.test(x.trim()));
+    return label + (kept.length ? kept.join(" / ") : "no error text (only sound lines)");
+  }).join("\n");
+}
 function encFails(rows) {
   if (!rows || !rows.length) return `<h3>Why the graphics encoder failed</h3><p class="sub">No failed encoder starts reported yet (Echo 2.0.28+ sends them).</p>`;
   const tr = rows.map((r) => `<tr><td class="sub">${ago(r.at)}</td><td>${esc(r.gpu || "?")}<div class="sub">${esc(r.cpu || "?")} · ${esc(r.osname || "")} · ${esc(r.ver || "")}</div></td>
     <td class="sub">${esc(r.enc || "nothing worked")}</td><td class="n">${r.pcs}</td>
-    <td style="font-family:ui-monospace,monospace;font-size:12px;white-space:pre-wrap;word-break:break-word">${esc(r.err).split(" | ").join("\n")}</td></tr>`).join("");
+    <td style="font-family:ui-monospace,monospace;font-size:12px;white-space:pre-wrap;word-break:break-word">${esc(encErr(r.err))}</td></tr>`).join("");
   return `<h3>Why the graphics encoder failed</h3><p class="sub">Last 30 days. Each failed try at the recorder's start with ffmpeg's first error lines (no file paths); "Ended on" = what it records with now.</p>
     <div class="wrap"><table><tr><th>Last</th><th>Graphics card</th><th>Ended on</th><th class="n">PC-days</th><th>What failed</th></tr>${tr}</table></div>`;
 }
@@ -897,12 +924,22 @@ function draw(j) {
     <div class="wrap"><table><tr><th>Email</th><th>Plan</th><th>Joined</th><th></th></tr>
       ${rows(j.newest, (n) => `<tr><td>${esc(n.email)}</td><td>${esc(n.plan)}</td><td>${ago(n.created)}</td><td><button class="mkmod" data-e="${esc(n.email)}">Make moderator</button></td></tr>`)}</table></div>
 
+    ${everyoneList(j.everyone)}
+
     ${shareStats(j.shares, j.site)}`) : ""}
 
     ${has.mod ? sec("mod", `
     <div id="modsec"><h2>Moderators and reports</h2><div class="sub">Loading…</div></div>
 
     <h2>Profiles</h2>
+    <div class="tile" style="margin-bottom:12px"><div class="k">Give Echo Premium</div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;margin:8px 0">
+        <input id="pwho" placeholder="their @name, /u/ link or email" style="flex:1;min-width:200px">
+        <select id="pgb"><option value="250">250 GB</option><option value="500" selected>500 GB</option><option value="1000">1 TB</option></select>
+        <select id="pdays"><option value="0">until I take it away</option><option value="30">1 month</option><option value="90">3 months</option><option value="365">1 year</option></select></div>
+      <div class="sub">Works like a paid plan (space, badge, every extra) without Polar. Somebody who already pays keeps their plan. Written to the moderation log.</div>
+      <div style="margin-top:10px"><button id="pgo">Give Premium</button> <span class="sub" id="pmsg"></span></div>
+      <div id="plist" class="sub" style="margin-top:12px"></div></div>
     <div class="tile" style="margin-bottom:12px"><div class="k">Change an @name</div>
       <div style="display:flex;gap:8px;flex-wrap:wrap;margin:8px 0">
         <input id="hwho" placeholder="their @name, /u/ link or email" style="flex:1;min-width:200px">
@@ -911,7 +948,7 @@ function draw(j) {
       <div class="sub" style="margin-top:6px">Reserved names (echo, support…) are allowed here. Empty = a random @name, and their display name is reset too; it stays until they pick a new one in Echo.</div>
       <div style="margin-top:10px"><button id="hgo">Change @name</button> <span class="sub" id="hmsg"></span></div></div>
     <div class="wrap"><table><tr><th>@name</th><th>Name</th><th>Email</th><th class="n">Followers</th><th class="n">Pinned</th><th>Made</th><th>Badges</th><th></th></tr>
-      ${rows((j.profiles && j.profiles.list) || [], (q) => `<tr><td><a href="${SITE}/u/${esc(q.handle)}" target="_blank" rel="noopener">@${esc(q.handle)}</a></td><td>${esc(q.name || "")}</td><td>${esc(q.email || "")}</td><td class="n">${q.followers}</td><td class="n">${q.pins}</td><td>${ago(q.created)}</td><td>${["tester", "clipper", "booster", "team"].map((k) => { const on = String(q.badges || "").split(",").includes(k); return `<button class="bpick" data-h="${esc(q.handle)}" data-b="${k}" data-on="${on ? 1 : 0}" title="${on ? "Take the badge away" : "Give the badge"}" style="${on ? "" : "opacity:.45"}">${k}</button>`; }).join(" ")}</td><td><button class="hpick" data-h="${esc(q.handle)}">Change</button></td></tr>`)}</table></div>
+      ${rows((j.profiles && j.profiles.list) || [], (q) => `<tr><td><a href="${SITE}/u/${esc(q.handle)}" target="_blank" rel="noopener">@${esc(q.handle)}</a></td><td>${esc(q.name || "")}</td><td>${esc(q.email || "")}</td><td class="n">${q.followers}</td><td class="n">${q.pins}</td><td>${ago(q.created)}</td><td>${["founder", "admin", "mod", "team", "supporter", "tester", "clipper", "booster"].map((k) => { const on = String(q.badges || "").split(",").includes(k); return `<button class="bpick" data-h="${esc(q.handle)}" data-b="${k}" data-on="${on ? 1 : 0}" title="${on ? "Take the badge away" : "Give the badge"}" style="${on ? "" : "opacity:.45"}">${k}</button>`; }).join(" ")}</td><td><button class="hpick" data-h="${esc(q.handle)}">Change</button></td></tr>`)}</table></div>
 
     <h2>Remove something</h2>
     <div class="two">
@@ -966,7 +1003,7 @@ function draw(j) {
   if (has.mod) {
   $("#rmsharego").onclick = () => { const v = $("#rmshare").value.trim(); if (v && confirm("Remove this share link?")) post("/admin/takedown", { id: v, delete_clip: $("#rmclip").checked }, $("#rmsharemsg")); };
   $("#rmprofgo").onclick = () => { const v = $("#rmprof").value.trim(); if (v && confirm("Remove this profile?")) post("/admin/profile-takedown", { handle: v, block: $("#rmblock").checked }, $("#rmprofmsg")); };
-  // badges that are given by hand; the others (supporter, early) come by themselves
+  // badges that are given by hand; the others (Premium, early, years) come by themselves
   document.querySelectorAll(".bpick").forEach((b) => b.onclick = async () => {
     const on = b.dataset.on !== "1";
     b.disabled = true;
@@ -975,6 +1012,27 @@ function draw(j) {
     if (!r || !r.ok) { b.textContent = "didn't work"; return; }
     b.dataset.on = on ? "1" : "0"; b.style.opacity = on ? "" : ".45"; b.title = on ? "Take the badge away" : "Give the badge";
   });
+  // Echo Premium given by hand: the list of who has it, each with Take away
+  const gifts = (x) => {
+    const g = (x && x.gifts) || [];
+    $("#plist").innerHTML = g.length ? `Given by hand: ${g.map((q) => `<span style="display:inline-flex;gap:6px;align-items:center;margin:4px 12px 4px 0">${esc(q.handle ? "@" + q.handle : q.email)} · ${esc(q.plan)} · ${q.until ? "until " + new Date(q.until * 1000).toISOString().slice(0, 10) : "no end"} <button class="pdrop" data-w="${esc(q.handle ? "@" + q.handle : q.email)}">Take away</button></span>`).join("")}` : "Nobody has Premium given by hand.";
+    document.querySelectorAll(".pdrop").forEach((b) => b.onclick = () => { if (confirm(`Take Echo Premium away from ${b.dataset.w}? Their space goes back to the free 5 GB.`)) give({ who: b.dataset.w, gb: 0 }); });
+  };
+  const give = async (b) => {
+    const out = $("#pmsg");
+    out.textContent = "…";
+    try {
+      const r = await fetch(API + "/admin/premium", { method: "POST", headers: auth({ "content-type": "application/json" }), body: JSON.stringify(b) });
+      const x = await r.json().catch(() => ({}));
+      out.textContent = r.ok ? (b.gb ? "Given" : "Taken away") : x.error || "Error " + r.status;
+      if (r.ok) gifts(x);
+    } catch { out.textContent = "Couldn't reach echoclip.link"; }
+  };
+  $("#pgo").onclick = () => {
+    const who = $("#pwho").value.trim(), gb = +$("#pgb").value, days = +$("#pdays").value;
+    if (who && confirm(`Give ${who} Echo Premium ${gb >= 1000 ? "1 TB" : gb + " GB"} ${days ? `for ${days} days` : "until you take it away"}?`)) give({ who, gb, days });
+  };
+  fetch(API + "/admin/premium", { headers: auth({}) }).then((r) => (r.ok ? r.json() : null)).then(gifts).catch(() => {});
   document.querySelectorAll(".hpick").forEach((b) => b.onclick = () => { $("#hwho").value = "@" + b.dataset.h; $("#hto").focus(); $("#hwho").scrollIntoView({ block: "center" }); });
   $("#hgo").onclick = async () => {
     const who = $("#hwho").value.trim(), to = $("#hto").value.trim(), out = $("#hmsg");
@@ -985,6 +1043,12 @@ function draw(j) {
       const x = await r.json().catch(() => ({}));
       out.textContent = r.ok ? `Done: ${x.from ? "@" + x.from + " → " : ""}@${x.to}${x.blocked ? " · old @name blocked" : ""}${x.owner ? " · " + x.owner : ""}` : (x.error || "Error " + r.status);
     } catch { out.textContent = "Couldn't reach echoclip.link"; }
+  };
+  const evq = document.getElementById("evq");
+  if (evq) evq.oninput = () => {
+    const q = evq.value.trim().toLowerCase(); let n = 0;
+    document.querySelectorAll("#evt tr[data-q]").forEach((r) => { const on = !q || r.dataset.q.includes(q); r.hidden = !on; if (on) n++; });
+    document.getElementById("evn").textContent = q ? `${n} found` : "";
   };
   document.querySelectorAll(".mkmod").forEach((b) => b.onclick = () => modsPost({ email: b.dataset.e }, `Make ${b.dataset.e} a moderator?`));
   loadMods();

@@ -38,7 +38,7 @@
 "135bbdf478": "<kbd>Alt</kbd><kbd>F10</kbd>",
 "13774a79f5": "Medido no mesmo PC",
 "14a39a9514": "<a href=\"/privacy\">Privacidade</a>",
-"175420138d": "<span class=\"t-label\">Guardar</span><a href=\"/#switch\">Trazer clipes antigos</a><a href=\"/#storage\">Backup na sua própria nuvem</a><a href=\"/features\">Todos os recursos</a>",
+"175420138d": "<span class=\"t-label\">Manter</span><a href=\"/#switch\">Trazer clipes antigos</a><a href=\"/#storage\">Backup na sua própria nuvem</a><a href=\"/features\">Todos os recursos</a>",
 "17bc46ed2a": "<span class=\"t-label\">Compartilhar</span><a href=\"/guides/discord-without-nitro\">Clipes no Discord sem Nitro</a><a href=\"/guides/clips-for-tiktok\">Clipes para TikTok e Shorts</a>",
 "180dfe3be8": "A janela Armazenamento do Echo: um clipe salvo duas vezes e um clipe muito curto estão marcados, a cópia mais recente é mantida",
 "180e7a4ad2": "Echo - gravador de clipes de jogos grátis para Windows & Linux",
@@ -225,7 +225,7 @@
 "95a7c880dc": "Deixe seus amigos no clipe ou tire eles",
 "96c5c92585": "Medal, o ShadowPlay da NVIDIA e o Outplayed são só para Windows. No Linux e no Steam Deck existem quatro bons jeitos grátis de guardar os últimos minutos de uma partida e salvar com uma tecla.",
 "978e8c3322": "Editado",
-"978fb1acfa": "<i aria-hidden=\"true\">5</i><span>Guardar</span>",
+"978fb1acfa": "<i aria-hidden=\"true\">5</i><span>Manter</span>",
 "989fbfda53": "Visualizações por dia e de onde as pessoas vieram.",
 "9a6f37a7bf": "Buscar configurações",
 "9a9b1edb41": "<a href=\"/changelog\">Novidades</a>",
@@ -322,7 +322,7 @@
 "d6caa244d7": "Mesmo PC (Ryzen 7 9800X3D, Radeon RX 9070 XT, 32 GB), FiveM rodando, cada app com o buffer de replay ligado, 60 segundos, 9 de novembro de 2026. Memória é o private working set de todos os processos do app no Gerenciador de Tarefas, encoder incluído. Seus números vão variar.",
 "d6fbc9d2bd": "Importar",
 "d7855cb7f0": "<i aria-hidden=\"true\">1</i><span>Gravar</span>",
-"d81a10645d": "<span class=\"on\">Todos <i>69</i></span><span>Repetidos <i>2</i></span><span>Muito curtos <i>1</i></span>",
+"d81a10645d": "<span class=\"on\">Todos <i>69</i></span><span>Salvo duas vezes <i>2</i></span><span>Muito curtos <i>1</i></span>",
 "d8522f9c1f": "<b>Outplayed: 12 clipes (1.4 GB)</b><small>Videos\\Overwolf\\Outplayed</small>",
 "da59f5a7ad": "Período de cobrança",
 "da6c5c1d4b": "Mais da Sonela",
@@ -394,6 +394,8 @@
 "ffd8e3bf99": "Links de compartilhamento que tocam direto no Discord",
 "ada381859e": "Discord Free 20 MB · Nitro Basic 50 MB · Nitro 1 GB",
 "965b420942": "<img alt=\"\" height=\"228\" loading=\"lazy\" sizes=\"(max-width: 639px) 92vw, 30vw\" src=\"/img/clip-sw3.webp\" srcset=\"/img/clip-sw3-300.webp 300w, /img/clip-sw3.webp 405w, /img/clip-sw3-810.webp 810w\" width=\"405\"/><b translate=\"no\">Star Wars Battlefront II</b>",
-"9688635ed5": "<a href=\"/clips\">Clipes</a>",
-"b03b262273": "<a class=\"nav__link\" href=\"/clips\">Clipes</a>"
+"bf999cb51f": "<a href=\"/clips\">Comunidade</a>",
+"c15b64b2dc": "<a class=\"nav__link\" href=\"/clips\">Comunidade</a>",
+"427296e30f": "<a class=\"nav__link\" href=\"/pricing\">Apoie o Echo</a>",
+"d6f405967e": "<a aria-current=\"page\" class=\"nav__link\" href=\"/pricing\">Apoie o Echo</a>"
 }

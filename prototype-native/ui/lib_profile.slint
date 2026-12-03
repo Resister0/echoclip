@@ -1,36 +1,16 @@
 // 9 Nov: Settings > Echo Profile = Echo's renderProfile (ui/index.html #profbody) - make a
-// profile, picture, name / @name / bio / colour, clips on your page (pins), your share links, following, delete.
+// profile, picture, name / @name / bio / colour, clips on your page (pins), your share links, delete. Following,
+// likes and comments live on the website now.
 // Rust: src/lib_profile.rs (all through Echo's own ec_profile / profile_avatar). Styles = Echo's .pf* CSS.
-import { T, Btn, Icon, TipArea } from "theme.slint";
+import { T, Btn, Icon, TipArea, Ic } from "theme.slint";
 import { Tr } from "i18n.slint"; // app languages (src/i18n.rs)
-
-export struct PfClip {
-    id: string,
-    title: string,
-    thumb: image,
-    has-thumb: bool,
-    url: string,     // the share link (Copy link)
-    sub: string,     // "Shared 24 Nov · 0:48 · never expires"
-    rel: string,     // the clip's place in the cloud (Remove link)
-    idx: int,        // the clip in the library, -1 = not on this PC / not found (Open in the player)
-    views: int,
-    when: string,    // "24 Nov"
-    ends: string,    // "Never" / "3 Dec"
-    len: string,     // "0:48"
-}
+import { PfClip, PBox, DIn, PRow, Label, PSwitch } from "lib_profile_parts.slint";
+import { Pp } from "lib_profile_page.slint";
+export { PfClip } from "lib_profile_parts.slint";
 
 export struct PfSwatch {
     hex: string,
     c: color,
-}
-
-export struct PfFriend {
-    handle: string,
-    name: string,
-    initial: string,
-    col: color,
-    pic: image,
-    has-pic: bool,
 }
 
 // a badge, as the server sends it (a new one needs no new Echo)
@@ -50,21 +30,26 @@ export global Pf {
     in-out property <string> color: "#7c5cff";
     in property <string> saved-handle;   // @name as saved (header + page link)
     in property <string> saved-name;
+    // what's saved, so the bar at the bottom knows when something was changed
+    in property <string> saved-bio;
+    in property <string> saved-color;
+    in property <string> saved-color2;
+    in property <bool> saved-ring;
+    out property <bool> dirty: state == "ready" && (name != saved-name || handle != saved-handle || bio != saved-bio
+        || color != saved-color || color2 != saved-color2 || ring != saved-ring);
     in property <image> pic;
     in property <bool> has-pic;
     in property <string> followers;      // "3 followers"
     in property <[PfClip]> on-page;
     in property <[PfClip]> links;
     in property <int> pin-max: 6;
-    in property <[PfFriend]> following;
-    in-out property <string> follow-text;
     in property <[PfSwatch]> swatches;  // Echo's PF_COLORS (Rust fills them)
     in-out property <color> col: #7c5cff; // the picked colour (avatar background)
     in-out property <bool> own;          // the colour isn't one of the swatches (set with the colour picker)
     in property <[PfBadge]> badges;
     in property <string> since;          // "here since November 2026"
     in property <[string]> numbers;      // followers, views, shared clips: "12", "1.2k", "34"
-    in property <bool> supporter;
+    in property <bool> premium;
     in-out property <string> color2;     // the banner's second colour ("" = none)
     in-out property <color> col2;
     in-out property <bool> own2;
@@ -72,99 +57,12 @@ export global Pf {
     callback pick-color2(length, length);
     in-out property <int> open-link: -1;  // the share link whose details are open
     in property <string> letter;         // first letter of the name (no picture)
-    // "save" / "make" / "pic" / "pic-x" / "view" / "pin" id / "unpin" id / "follow" / "unfollow" h / "open" h / "delete" / "retry"
+    // "save" / "make" / "pic" / "pic-x" / "view" / "pin" id / "unpin" id / "links" / "customize" / "setup" / "delete" / "retry"
     callback act(string, string);
     // @name: lower case, a-z 0-9 _ only (Echo cleans it while you type)
     pure callback clean(string) -> string;
     // the rainbow swatch: open the colour picker under it (window position)
     callback pick-color(length, length);
-}
-
-// a group like the other Settings pages: its title (+ a note on the right), a hairline, then the content - no box
-component PBox inherits VerticalLayout {
-    in property <string> title;
-    in property <string> right;
-    padding-bottom: 8px;
-    spacing: 0;
-    if root.title != "": HorizontalLayout {
-        padding-left: 12px;
-        padding-right: 12px;
-        padding-top: 18px;
-        padding-bottom: 10px;
-        Text {
-            text: root.title;
-            font-size: T.fs-xs;
-            font-weight: 700 + T.fw;
-            letter-spacing: 1px;
-            color: T.dim;
-            horizontal-stretch: 1;
-        }
-        if root.right != "": Text {
-            text: root.right;
-            font-size: T.fs-xs;
-            font-weight: 500 + T.fw;
-            color: T.dim;
-        }
-    }
-    Rectangle { height: 1px; background: T.line.mix(T.bg, 0.6); }
-    VerticalLayout {
-        padding-left: 12px;
-        padding-right: 12px;
-        @children
-    }
-}
-
-// Echo's .din input
-component DIn inherits Rectangle {
-    in-out property <string> text;
-    in property <string> placeholder;
-    in property <bool> multi;
-    in property <bool> at;               // .pfat: a dim "@" in front
-    callback edited(string);
-    callback enter();
-    height: root.multi ? 58px : 36px;
-    max-width: 420px;
-    background: T.panel2;
-    border-radius: T.r-m;
-    border-width: 1px;
-    border-color: ti.has-focus ? T.accent : T.line;
-    TouchArea {
-        mouse-cursor: MouseCursor.text;
-        clicked => { ti.focus(); }
-    }
-    if root.at: Text {
-        x: 10px;
-        y: 9px;
-        text: "@";
-        font-size: T.fs-m;
-        color: T.dim;
-    }
-    if ti.text == "": Text {
-        x: ti.x;
-        y: 9px;
-        width: ti.width;
-        height: root.height - 18px;
-        wrap: root.multi ? word-wrap : no-wrap;
-        overflow: elide;
-        text: root.placeholder;
-        font-size: T.fs-m;
-        color: T.dim;
-    }
-    ti := TextInput {
-        x: root.at ? 24px : 10px;
-        y: root.multi ? 8px : 0px;
-        width: parent.width - self.x - 10px;
-        height: root.multi ? parent.height - 16px : parent.height;
-        vertical-alignment: root.multi ? top : center;
-        single-line: !root.multi;
-        wrap: root.multi ? word-wrap : no-wrap;
-        font-size: T.fs-m;
-        color: T.text;
-        selection-background-color: T.accent.with-alpha(0.45);
-        text <=> root.text;
-        edited => { root.edited(self.text); }
-        accepted => { root.enter(); }
-    }
 }
 
 // Echo's .pfav: round picture, or the first letter on the profile colour; hover = "Change"
@@ -213,124 +111,11 @@ component Avatar inherits Rectangle {
     }
 }
 
-// .row: text left, buttons right
-component PRow inherits HorizontalLayout {
-    in property <string> label;
-    in property <string> sub;
-    in property <color> sub-color: T.muted;
-    padding-top: 14px;
-    padding-bottom: 14px;
-    spacing: 14px;
-    VerticalLayout {
-        horizontal-stretch: 1;
-        alignment: center;
-        spacing: 4px;
-        if root.label != "": Text {
-            text: root.label;
-            font-size: T.fs-m;
-            font-weight: 600 + T.fw;
-            color: T.text;
-            wrap: word-wrap;
-        }
-        if root.sub != "": Text {
-            text: root.sub;
-            font-size: T.fs-s;
-            color: root.sub-color;
-            wrap: word-wrap;
-        }
-    }
-    @children
-}
-
-// the colours to pick from; "none" first when there may be no colour, the rainbow "+" opens the picker
-component Swatches inherits HorizontalLayout {
-    in property <string> hex;
-    in property <color> shade;
-    in property <bool> own;
-    in property <bool> none;
-    callback pick(string, color);
-    callback other(length, length);
-    spacing: 8px;
-    alignment: start;
-    if root.none: Rectangle {
-        y: (parent.height - self.height) / 2;
-        width: 22px;
-        height: 22px;
-        border-radius: 11px;
-        border-width: 2px;
-        border-color: root.hex == "" ? T.text : T.line;
-        Icon {
-            width: 10px;
-            height: 10px;
-            commands: "M5 5l14 14 M19 5L5 19";
-            stroke: T.muted;
-        }
-        na := TouchArea {
-            mouse-cursor: pointer;
-            clicked => { root.pick("", transparent); }
-        }
-        TipArea { text: Tr.t("No second colour"); hover: na.has-hover; }
-    }
-    for c in Pf.swatches: Rectangle {
-        y: (parent.height - self.height) / 2;
-        width: 22px;
-        height: 22px;
-        border-radius: 11px;
-        border-width: 2px;
-        border-color: c.hex == root.hex ? T.text : transparent;
-        Rectangle {
-            x: 4px;
-            y: 4px;
-            width: 14px;
-            height: 14px;
-            border-radius: 7px;
-            background: c.c;
-            // not picked: the dot fills the ring
-            states [
-                full when c.hex != root.hex: { x: 1px; y: 1px; width: 20px; height: 20px; border-radius: 10px; }
-            ]
-        }
-        TouchArea {
-            mouse-cursor: pointer;
-            clicked => { root.pick(c.hex, c.c); }
-        }
-    }
-    // your own colour; once picked it shows that colour
-    own-dot := Rectangle {
-        y: (parent.height - self.height) / 2;
-        width: 22px;
-        height: 22px;
-        border-radius: 11px;
-        border-width: 2px;
-        border-color: root.own ? T.text : transparent;
-        Rectangle {
-            x: root.own ? 4px : 1px;
-            y: root.own ? 4px : 1px;
-            width: root.own ? 14px : 20px;
-            height: self.width;
-            border-radius: self.width / 2;
-            background: root.own ? root.shade : @conic-gradient(#ff4d4d 0deg, #ffb84d 50deg, #f2e94d 100deg, #4dff88 150deg, #4dd2ff 200deg, #6a4dff 260deg, #ff4dd8 310deg, #ff4d4d 360deg);
-        }
-        if !root.own: Text {
-            text: "+";
-            font-size: T.fs-s;
-            font-weight: 800;
-            color: white;
-            horizontal-alignment: center;
-            vertical-alignment: center;
-        }
-        owa := TouchArea {
-            mouse-cursor: pointer;
-            clicked => { root.other(own-dot.absolute-position.x, own-dot.absolute-position.y + 30px); }
-        }
-        TipArea { text: Tr.t("Your own colour"); hover: owa.has-hover; }
-    }
-}
 
 // the top of the page as others see it: banner, picture, name, badges, numbers (index.js profilePage)
 component Head inherits Rectangle {
-    property <color> second: Pf.supporter && Pf.color2 != "" ? Pf.col2 : Pf.col;
-    property <float> second-a: Pf.supporter && Pf.color2 != "" ? 0.7 : 0.4;
+    property <color> second: Pf.premium && Pf.color2 != "" ? Pf.col2 : Pf.col;
+    property <float> second-a: Pf.premium && Pf.color2 != "" ? 0.7 : 0.4;
     height: 214px;
     border-radius: T.r-l;
     border-width: 1px;
@@ -366,7 +151,7 @@ component Head inherits Rectangle {
         width: 104px;
         height: 104px;
         border-radius: 52px;
-        background: !(Pf.supporter && Pf.ring) ? T.panel : @conic-gradient(Pf.col 0deg, root.second 126deg, Pf.col 252deg, root.second 320deg, Pf.col 360deg);
+        background: !(Pf.premium && Pf.ring) ? T.panel : @conic-gradient(Pf.col 0deg, root.second 126deg, Pf.col 252deg, root.second 320deg, Pf.col 360deg);
         Rectangle {
             width: 98px;
             height: 98px;
@@ -461,19 +246,26 @@ component Head inherits Rectangle {
         VerticalLayout {
             alignment: start;
             padding-top: 4px;
-            Btn {
-                text: Tr.t("Open page");
-                clicked => { Pf.act("view", ""); }
+            HorizontalLayout {
+                spacing: 6px;
+                Btn {
+                    primary: true;
+                    text: Tr.t("Open my page");
+                    clicked => { Pf.act("view", ""); }
+                }
+                // names, passwords, view limits and the Community page are set on the website
+                // colours, boxes, backgrounds and the rest of the page are set on the website
+                Btn {
+                    text: Tr.t("Customise");
+                    clicked => { Pf.act("customize", ""); }
+                }
+                Btn {
+                    text: Tr.t("Manage links");
+                    clicked => { Pf.act("links", ""); }
+                }
             }
         }
     }
-}
-
-component Label inherits Text {
-    width: 110px;
-    font-size: T.fs-s;
-    color: T.muted;
-    vertical-alignment: center;
 }
 
 // the page's spots, 6 in a row: a clip (its picture + name; under the mouse "Remove") or a faint empty spot
@@ -590,11 +382,21 @@ component LinkRow inherits TouchArea {
                 color: T.text;
                 overflow: elide;
             }
-            Text {
-                text: root.c.sub;
-                font-size: T.fs-s;
-                color: T.muted;
-                overflow: elide;
+            HorizontalLayout {
+                spacing: 8px;
+                alignment: start;
+                Text {
+                    text: root.c.sub;
+                    font-size: T.fs-s;
+                    color: T.muted;
+                    overflow: elide;
+                }
+                if root.c.tags != "": Text {
+                    text: root.c.tags;
+                    font-size: T.fs-s;
+                    color: T.accent-text;
+                    overflow: elide;
+                }
             }
         }
         Text {
@@ -641,9 +443,12 @@ component LinkOpen inherits Rectangle {
         padding: 14px;
         padding-left: 12px;
         spacing: 22px;
-        // the picture
+        // the picture: narrower in a smaller window, so the Discord preview always fits beside it
         Rectangle {
-            width: 400px;
+            min-width: 180px;
+            preferred-width: 400px;
+            max-width: 400px;
+            horizontal-stretch: 1;
             height: 225px;
             border-radius: T.r-m;
             clip: true;
@@ -763,6 +568,33 @@ component LinkOpen inherits Rectangle {
                     vertical-alignment: center;
                 }
             }
+            // what's set on the website: a name, a password, a number of views, the Community page
+            HorizontalLayout {
+                spacing: 12px;
+                max-width: 420px;
+                VerticalLayout {
+                    horizontal-stretch: 1;
+                    alignment: center;
+                    Text {
+                        text: Tr.t("Name, password, views");
+                        font-size: T.fs-s;
+                        font-weight: 500 + T.fw;
+                        color: T.text;
+                    }
+                    Text {
+                        text: root.c.tags != "" ? root.c.tags : Tr.t("None set - open to anyone with the link");
+                        font-size: T.fs-s;
+                        color: root.c.tags != "" ? T.accent-text : T.muted;
+                        wrap: word-wrap;
+                    }
+                }
+                Btn {
+                    y: (parent.height - self.height) / 2;
+                    small: true;
+                    text: Tr.t("Change on echoclip.link");
+                    clicked => { Pf.act("links", ""); }
+                }
+            }
             // on my page
             HorizontalLayout {
                 spacing: 12px;
@@ -793,8 +625,12 @@ component LinkOpen inherits Rectangle {
         }
         // how it looks in Discord (an embed: a coloured edge, the site, the title as a link, the line, the picture)
         VerticalLayout {
-            width: 270px;
+            min-width: 200px;
+            preferred-width: 270px;
+            max-width: 270px;
+            horizontal-stretch: 1;
             spacing: 6px;
+            alignment: start;
             Text {
                 text: Tr.t("When you post it in Discord");
                 font-size: T.fs-xs;
@@ -810,9 +646,10 @@ component LinkOpen inherits Rectangle {
                     padding-left: 16px;
                     spacing: 5px;
                     Text { text: "echoclip.link"; font-size: T.fs-xs; color: #b5bac1; }
-                    Text { text: root.c.title; font-size: T.fs-m; font-weight: 600; color: #00a8fc; overflow: elide; }
-                    Text { text: (root.c.len != "" ? root.c.len + " · " : "") + "Shared with Echo"; font-size: T.fs-s; color: #dbdee1; }
-                    Rectangle {
+                    Text { text: root.c.locked ? "A private clip - Echo" : root.c.title; font-size: T.fs-m; font-weight: 600; color: #00a8fc; overflow: elide; }
+                    if !root.c.locked: Text { text: (root.c.len != "" ? root.c.len + " · " : "") + "Shared with Echo"; font-size: T.fs-s; color: #dbdee1; }
+                    if root.c.locked: Text { text: Tr.t("Locked: Discord shows no picture or video"); font-size: T.fs-s; color: #dbdee1; wrap: word-wrap; }
+                    if !root.c.locked: Rectangle {
                         height: (270px - 28px) * 9 / 16;
                         border-radius: T.r-s;
                         clip: true;
@@ -834,7 +671,7 @@ export component ProfilePanel inherits VerticalLayout {
     spacing: 16px;
     // Echo: the second <p> of #sec-profile, above #profbody
     Text {
-        text: Tr.t("Your own little page at echoclip.link/u/yourname: a name, picture, a few words and up to 6 clips you're proud of. Share links show who clipped them. Follow friends to keep their pages one click away. Optional, and no feeds.");
+        text: Tr.t("Your own little page at echoclip.link/u/yourname: a name, picture, a few words and up to 6 clips you're proud of. Share links show who clipped them. Following people, likes and comments are on the website.");
         font-size: T.fs-m;
         color: T.muted;
         wrap: word-wrap;
@@ -916,12 +753,12 @@ export component ProfilePanel inherits VerticalLayout {
                     spacing: 10px;
                     HorizontalLayout {
                         spacing: 12px;
-                        Label { width: 70px; text: Tr.t("Name"); }
+                        Label { width: 100px; text: Tr.t("Name"); }
                         DIn { max-width: 100000px; text <=> Pf.name; }
                     }
                     HorizontalLayout {
                         spacing: 12px;
-                        Label { width: 70px; text: "@name"; }
+                        Label { width: 100px; text: "@name"; }
                         DIn {
                             max-width: 100000px;
                             at: true;
@@ -931,7 +768,7 @@ export component ProfilePanel inherits VerticalLayout {
                     }
                     HorizontalLayout {
                         spacing: 12px;
-                        Label { width: 70px; text: Tr.t("Bio"); vertical-alignment: top; y: 9px; }
+                        Label { width: 100px; text: Tr.t("Bio"); vertical-alignment: top; y: 9px; }
                         DIn {
                             max-width: 100000px;
                             multi: true;
@@ -939,87 +776,29 @@ export component ProfilePanel inherits VerticalLayout {
                             text <=> Pf.bio;
                         }
                     }
-                    HorizontalLayout {
-                        spacing: 12px;
-                        height: 30px;
-                        Label { width: 70px; text: Tr.t("Colour"); }
-                        Swatches {
-                            hex: Pf.color;
-                            shade: Pf.col;
-                            own: Pf.own;
-                            pick(h, c) => { Pf.color = h; Pf.col = c; Pf.own = false; }
-                            other(x, y) => { Pf.pick-color(x, y); }
-                        }
-                    }
-                    if Pf.supporter: HorizontalLayout {
-                        spacing: 12px;
-                        height: 30px;
-                        Label { width: 70px; text: Tr.t("Second"); }
-                        Swatches {
-                            none: true;
-                            hex: Pf.color2;
-                            shade: Pf.col2;
-                            own: Pf.own2;
-                            pick(h, c) => { Pf.color2 = h; Pf.col2 = c; Pf.own2 = false; }
-                            other(x, y) => { Pf.pick-color2(x, y); }
-                        }
-                    }
-                    if Pf.supporter: HorizontalLayout {
-                        spacing: 12px;
-                        height: 30px;
-                        Label { width: 70px; text: Tr.t("Ring"); }
-                        Text {
-                            horizontal-stretch: 1;
-                            text: Tr.t("Around your picture, in your two colours");
-                            font-size: T.fs-s;
-                            color: T.muted;
-                            vertical-alignment: center;
-                            overflow: elide;
-                        }
-                        Rectangle {
-                            y: (parent.height - self.height) / 2;
-                            width: 40px;
-                            height: 22px;
-                            border-radius: T.r-s;
-                            background: Pf.ring ? T.accent : T.panel2;
-                            border-width: Pf.ring ? 0 : 1px;
-                            border-color: T.line;
-                            Rectangle {
-                                x: Pf.ring ? 21px : 3px;
-                                y: 3px;
-                                width: 16px;
-                                height: 16px;
-                                border-radius: T.r-s - 2px;
-                                background: Pf.ring ? white : T.muted;
-                            }
-                            TouchArea {
-                                mouse-cursor: pointer;
-                                clicked => { Pf.ring = !Pf.ring; }
-                            }
-                        }
-                    }
-                    HorizontalLayout {
-                        spacing: 8px;
+                    // saving is the bar at the bottom (ProfileBar); the picture is saved as soon as it's picked
+                    if Pf.has-pic: HorizontalLayout {
+                        alignment: end;
                         padding-top: 6px;
-                        Text {
-                            text: Tr.t("Changes show on your page right away.");
-                            font-size: T.fs-s;
-                            color: T.dim;
-                            vertical-alignment: center;
-                            horizontal-stretch: 1;
-                        }
-                        if Pf.has-pic: Btn {
+                        Btn {
                             text: Tr.t("Remove picture");
                             clicked => { Pf.act("pic-x", ""); }
-                        }
-                        Btn {
-                            primary: true;
-                            text: Tr.t("Save");
-                            clicked => { Pf.act("save", ""); }
                         }
                     }
                 }
             }
+            }
+        }
+        // the one part of the page only Echo can fill: the PC's graphics card and processor
+        if Pf.premium: PBox {
+            PRow {
+                label: Tr.t("Setup");
+                sub: Tr.t("What you play on. Fill in takes the graphics card, processor and how Echo records from this PC.");
+                Btn {
+                    y: (parent.height - self.height) / 2;
+                    text: Tr.t("Fill in from this PC");
+                    clicked => { Pf.act("setup", ""); }
+                }
             }
         }
         // the spots on the page
@@ -1050,72 +829,6 @@ export component ProfilePanel inherits VerticalLayout {
             }
         }
         PBox {
-            title: Tr.t("FOLLOWING");
-            HorizontalLayout {
-                padding-top: 14px;
-                padding-bottom: 14px;
-                spacing: 8px;
-                DIn {
-                    max-width: 340px;
-                    placeholder: Tr.t("@name or their echoclip.link/u/ link");
-                    text <=> Pf.follow-text;
-                    enter => { Pf.act("follow", ""); }
-                }
-                Btn {
-                    primary: true;
-                    text: Tr.t("Follow");
-                    clicked => { Pf.act("follow", ""); }
-                }
-                Rectangle { horizontal-stretch: 1; }
-            }
-            for f[i] in Pf.following: VerticalLayout {
-                Rectangle {
-                    height: 1px;
-                    background: #ffffff0d;
-                }
-                HorizontalLayout {
-                    padding-top: 10px;
-                    padding-bottom: 10px;
-                    spacing: 10px;
-                    Avatar {
-                        size: 34px;
-                        pic: f.pic;
-                        has-pic: f.has-pic;
-                        letter: f.initial;
-                        tint: f.col;
-                    }
-                    VerticalLayout {
-                        horizontal-stretch: 1;
-                        alignment: center;
-                        Text {
-                            text: f.name;
-                            font-size: T.fs-m;
-                            font-weight: 700 + T.fw;
-                            color: T.text;
-                        }
-                        Text {
-                            text: "@" + f.handle;
-                            font-size: T.fs-s;
-                            color: T.muted;
-                        }
-                    }
-                    Btn {
-                        y: (parent.height - self.height) / 2;
-                        text: Tr.t("Open page");
-                        clicked => { Pf.act("open", f.handle); }
-                    }
-                    Btn {
-                        y: (parent.height - self.height) / 2;
-                        text: Tr.t("Unfollow");
-                        clicked => { Pf.act("unfollow", f.handle); }
-                    }
-                }
-            }
-            if Pf.following.length == 0: PRow {
-                sub: Tr.t("Nobody yet. Friends' pages are at echoclip.link/u/theirname - their \"Follow\" button copies the name for you.");
-            }
-        }
-        PBox {
             PRow {
                 label: Tr.t("Delete profile");
                 sub: Tr.t("Removes your page, picture, pins and follows. Your clips and share links stay.");
@@ -1125,6 +838,50 @@ export component ProfilePanel inherits VerticalLayout {
                     text: Tr.t("Delete profile");
                     clicked => { Pf.act("delete", ""); }
                 }
+            }
+        }
+    }
+}
+
+// the bar at the bottom of Settings > Echo Profile while something isn't saved yet: Discard / Save
+export component ProfileBar inherits Rectangle {
+    // as big as the Settings page (nothing here catches clicks); the bar sits at its bottom
+    property <bool> show: Pf.dirty || Pp.dirty;
+    if root.show: Rectangle {
+        width: min(root.width - 32px, hl.preferred-width + 8px);
+        height: 52px;
+        x: (root.width - self.width) / 2;
+        y: root.height - self.height - 18px;
+        background: T.panel;
+        border-radius: T.r-l;
+        border-width: 1px;
+        border-color: T.line;
+        drop-shadow-blur: 30px;
+        drop-shadow-offset-y: 10px;
+        drop-shadow-color: #00000088;
+        TouchArea { }   // a click on the bar doesn't reach the page under it
+        hl := HorizontalLayout {
+            padding-left: 18px;
+            padding-right: 8px;
+            spacing: 8px;
+            alignment: center;
+            Text {
+                text: Tr.t("Changes not saved yet");
+                font-size: T.fs-m;
+                color: T.text;
+                vertical-alignment: center;
+            }
+            Rectangle { width: 8px; }
+            Btn {
+                y: (parent.height - self.height) / 2;
+                text: Tr.t("Discard");
+                clicked => { Pf.act("discard", ""); }
+            }
+            Btn {
+                y: (parent.height - self.height) / 2;
+                primary: true;
+                text: Tr.t("Save");
+                clicked => { Pf.act("save", ""); }
             }
         }
     }

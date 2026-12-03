@@ -38,6 +38,7 @@
 .themebtn { width: 44px; height: 44px; border-radius: var(--r-btn); border: 1px solid var(--line-strong); background: transparent; color: var(--muted); display: grid; place-items: center; cursor: pointer; }
 .themebtn:hover { color: var(--ink); }
 .themebtn svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.themepick { position: relative; display: flex; }
 .themes { position: absolute; right: 0; top: calc(100% + 12px); z-index: 60; width: 200px; display: grid; gap: 2px; padding: 6px; background: var(--p-surface); border: 1px solid var(--line); border-radius: var(--r-md); box-shadow: 0 18px 50px #0008; }
 .themes[hidden] { display: none; }
 /* the language button: a globe + the language's short code, its list drops down like the theme list */
@@ -82,6 +83,10 @@
 .astat b i { width: 7px; height: 7px; border-radius: 50%; background: var(--a-ok); }
 .astat small { color: var(--a-muted); font-size: 11px; } .astat .ok { color: var(--a-ok); }
 .amain { padding: 14px 16px 16px; min-width: 0; min-height: 0; overflow: hidden; position: relative; }
+/* the app's soft accent light at the top of the page area (TopGlow in the app): the same ellipse (900 x 380, to its far corner) centred at
+   70 % across and 120 px above the top, 11 % of the theme colour fading out by 70 %. Behind the content, never over it */
+.amain { isolation: isolate; }
+.amain::before { content: ""; position: absolute; inset: 0; z-index: -1; pointer-events: none; background: radial-gradient(1273px 537px at 70% -120px, rgba(var(--accent-rgb), .11), rgba(var(--accent-rgb), 0) 70%); }
 .atop, .atool { display: flex; align-items: center; gap: 8px; }
 .atop { grid-column: 1 / -1; padding: 8px 10px 8px 12px; border-bottom: 1px solid var(--a-line); background: #0b0b0e; }
 .atop .atitle { display: flex; align-items: center; gap: 8px; font-size: 15px; font-weight: 500; margin: 0 2px 0 0; padding-right: 10px; border-right: 1px solid var(--a-line); }
@@ -90,7 +95,7 @@
 .awin i { display: grid; place-items: center; width: 26px; height: 24px; } .awin svg { width: 12px; height: 12px; }
 .apill { display: flex; align-items: center; gap: 5px; border: 1px solid var(--a-line); border-radius: 99px; padding: 3px 9px; color: var(--a-muted); font-size: 11px; white-space: nowrap; }
 .apill i { width: 6px; height: 6px; border-radius: 50%; background: var(--a-ok); }
-.app kbd { font: 500 10px/1 var(--font-text); background: var(--a-panel2); border: 1px solid var(--a-line); border-radius: 4px; padding: 2px 4px; color: #f5f5f7; }
+.app kbd { font: 600 10px/1 "Cantarell", "Segoe UI", "Noto Sans", system-ui, sans-serif; background: var(--a-panel2); border: 1px solid #34343c; border-bottom-width: 2px; border-radius: 5px; padding: 2px 5px 1px; color: #f5f5f7; }
 .agrow { flex: 1; }
 .abtn { display: flex; align-items: center; gap: 6px; border: 1px solid var(--a-line); background: var(--a-panel); border-radius: 8px; padding: 5px 10px; font-weight: 500; white-space: nowrap; cursor: pointer; }
 .abtn .rec { width: 7px; height: 7px; border-radius: 50%; background: #fb5c7c; }
@@ -240,7 +245,7 @@
 .ec-step .ec-ui h4 { margin: 0 0 12px; font-size: 15px; font-weight: 500; }
 .ec-keyrow { display: flex; align-items: center; gap: 8px; padding: 10px 0; border-top: 1px solid #26262c; color: #a0a0ab; }
 .ec-keyrow b { color: #f5f5f7; font-weight: 500; margin-right: auto; }
-.ec-keyrow kbd { font: 500 12px/1 var(--font-text); background: #1e1e23; border: 1px solid #26262c; border-radius: 5px; padding: 4px 6px; color: #f5f5f7; }
+.ec-keyrow kbd { font: 600 12px/1 "Cantarell", "Segoe UI", "Noto Sans", system-ui, sans-serif; background: #1e1e23; border: 1px solid #34343c; border-bottom-width: 2px; border-radius: 6px; padding: 4px 7px 3px; color: #f5f5f7; }
 .ec-install { display: grid; justify-items: center; gap: 14px; text-align: center; }
 .ec-install img { width: 112px; height: 112px; border-radius: 26px; }
 .ec-install b { font-size: 17px; font-weight: 500; }
@@ -286,10 +291,10 @@
 .faq a, .ec-link-ink { color: var(--ink); text-decoration: underline; text-underline-offset: 3px; text-decoration-color: var(--line-strong); }
 
 /* ---------------------------------------------------------------- the first-visit tour (site.js), in the new look */
-.wtinv { position: fixed; left: 50%; bottom: 22px; transform: translate(-50%, 20px); opacity: 0; z-index: 80; display: flex; align-items: center; gap: 10px; background: var(--p-surface); border: 1px solid var(--line-strong); border-radius: var(--r-md); padding: 10px 10px 10px 16px; font-size: 14px; transition: .3s; color: var(--p-ink); }
+.wtinv { position: fixed; left: 50%; bottom: 22px; transform: translate(-50%, 20px); opacity: 0; z-index: 80; display: flex; align-items: center; gap: 10px; background: var(--p-surface); border: 1px solid var(--line-strong); border-radius: var(--r-md); padding: 10px 10px 10px 16px; font-size: 14px; transition: .3s; color: var(--p-ink); width: max-content; max-width: calc(100vw - 32px); }
 .wtinv.on { opacity: 1; transform: translate(-50%, 0); }
 .wtinv i { font-style: normal; color: var(--p-muted); }
-.wtinv button { border: 0; border-radius: var(--r-btn); height: 36px; padding: 0 14px; font: inherit; font-weight: 500; cursor: pointer; }
+.wtinv button { flex: none; white-space: nowrap; border: 0; border-radius: var(--r-btn); height: 36px; padding: 0 14px; font: inherit; font-weight: 500; cursor: pointer; }
 .wtgo, .wtbtns .wtnext { background: var(--p-action); color: var(--p-action-ink); }
 .wtno { background: none; color: var(--p-muted); }
 .wtour { position: fixed; inset: 0; z-index: 90; pointer-events: none; }
@@ -748,7 +753,16 @@ html:not([data-motion="off"]) .menu-card > .panel.ec-imp .ec-imp__in img:nth-of-
 html .themebtn { width: 40px; height: 40px; border: 0; border-radius: var(--r-btn); background: transparent; color: var(--muted); }
 html .themebtn:hover, html .themebtn[aria-expanded="true"] { color: var(--ink); }
 html .themebtn svg { display: block; width: 20px; height: 20px; stroke-width: 1.6; }
+/* the filled half shows the colour picked (the same drawing as Appearance in the app) */
+html .themebtn svg .tf { fill: var(--p-accent); stroke: none; }
 html .themebtn:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+/* the three small header controls: one height, one icon size, even gaps between what you see (the boxes' own padding counted) */
+@media (min-width: 1024px) {
+  html .nav__actions { gap: 6px; } html .nav__actions > .btn { margin-left: 10px; }
+  html .nav__actions .langbtn { height: 40px; padding: 0 8px; } html .nav__actions .langbtn svg { width: 18px; height: 18px; }
+  html .nav__actions .themebtn { width: 36px; height: 40px; } html .nav__actions .themebtn svg { width: 18px; height: 18px; }
+  html .nav__actions .ac > a, html .nav__actions .ac > button { width: 40px; height: 40px; } html .nav__actions .ac i { width: 28px; height: 28px; font-size: 13px; }
+}
 
 /* 11 Nov 2026: Echo Cloud reachable at the very end - one quiet line under the last Download button */
 .ec-cloudline { margin: var(--s-4) 0 0; font-size: var(--t-small); color: #c4c4c4; }
@@ -908,7 +922,7 @@ html:not([data-motion="off"]) .ec-copy > div.hov { background: #1b1b20; }
 #library .mthumb b, #library .astat em, #library .apc > small:last-child, #library .ahome em, .ec-au__row em, .ec-td__row em { font-family: "JetBrains Mono", monospace; font-variant-ligatures: none; }
 .ec-ico .nf { fill: currentColor; stroke: none; opacity: .3; } .ec-ico .sf { fill: currentColor; stroke: none; }
 .abtn svg .sf { fill: currentColor; }
-#library .app kbd { font: 600 11px/18px "Cantarell", "Segoe UI", "Noto Sans", system-ui, sans-serif; padding: 0 5px; border-radius: 5px; border-color: #34343c; border-bottom-width: 2px; }
+#library .app kbd { font: 600 11px/18px "Cantarell", "Segoe UI", "Noto Sans", system-ui, sans-serif; padding: 0 6px; border-radius: 6px; border-color: #34343c; border-bottom-width: 2px; }
 #library .astat b, #library .aprof b { font-weight: 600; }
 #library .astat b { font-size: 13.5px; } #library .astat small { font-size: 12px; }
 #library .alab { font-size: 11.5px; font-weight: 600; letter-spacing: .9px; text-transform: uppercase; }
@@ -1086,7 +1100,9 @@ html:not([data-motion="off"]) .ec-ed__cap { animation: ec-ed-cap 6s ease infinit
   .nav__actions { gap: 4px; }
   .langbtn { padding: 0 8px; }
   .langbtn span { display: none; }
-  html:not([lang="en"]) .nav__links > .nav__item:last-child { display: none; }
+  /* which words fit is worked out in site.js (long languages drop Discord, then Support Echo) */
+  html:not([lang="en"]) .nav__link { padding: 0 6px; }
+  html:not([lang="en"]) .nav__link::before, html:not([lang="en"]) .nav__link[aria-current="page"]::after { left: 6px; right: 6px; }
   .nav__bar { gap: var(--s-4); }
 }
 
@@ -1136,7 +1152,7 @@ main > section.section.dx--flip:not(.dx--w) > .wrap { grid-template-columns: min
 
 /* in the phone menu the buttons sit at the bottom of the screen, so their lists open upwards, as wide as the bar */
 @media (max-width: 1023px) {
-  .nav.is-open .langpick { position: static; }
+  .nav.is-open :is(.langpick, .themepick) { position: static; }
   .nav.is-open :is(.langpop, .themes) { top: auto; bottom: calc(100% + 8px); left: var(--gut); right: var(--gut); width: auto; max-height: calc(100vh - 220px); overflow-y: auto; }
   .nav.is-open .langpop { grid-template-rows: repeat(10, auto); }
 }

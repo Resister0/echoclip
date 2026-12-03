@@ -1,0 +1,755 @@
+//! Recording the replay buffer: starting and stopping the recorder (`start`, `spawn`), the video input - Windows' own
+//! zero-copy GPU capture or ddagrab, gpu-screen-recorder on Linux with its lost-frame count - the encoder options,
+//! the health check that restarts a stuck recorder or follows a changed sound device, and the self-test. The sound
+//! side is audio.rs. A child module of recorder.rs: the same `impl Recorder`, and it sees the recorder's private helpers.
+
+use super::*;
+
+/// The window of the VR game running right now (0 = none), set by main's game loop. Recorded even in "whole
+/// screen" mode, and never with the mouse pointer: the desktop pointer sits on the VR mirror window although
+/// the player never sees it (Blade & Sorcery clip had a pointer in the middle)
+#[allow(dead_code)]
+pub static VR_WINDOW: std::sync::atomic::AtomicIsize = std::sync::atomic::AtomicIsize::new(0);
+
+/// Starts the zero-copy capture thread; returns ffmpeg input args + pipe name.
+/// What the Windows capture gets from the settings.
+#[cfg(windows)]
+fn gpu_opts(cfg: &Settings, window: isize) -> crate::gpucap::Opts {
+    let vr = VR_WINDOW.load(Ordering::Relaxed);
+    if window != 0 && window == vr {
+        log_line("capture: VR game window, without the mouse pointer");
+    }
+    crate::gpucap::Opts {
+        fps: cfg.fps,
+        bitrate_mbps: cfg.bitrate_mbps,
+        gop: cfg.fps * SEG,
+        target_h: cfg.resolution.parse().unwrap_or(0),
+        monitor: cfg.monitor.clone(),
+        codec: cfg.codec.clone(),
+        window: if cfg.capture == "game" || (window != 0 && window == vr) { window } else { 0 },
+        smart_bitrate: cfg.smart_bitrate,
+        smart_quality: cfg.smart_quality,
+        rc: cfg.rc.clone(),
+        cursor: cfg.capture_cursor && !(window != 0 && window == vr),
+    }
+}
+
+/// The backup's video input: Echo's own capture, shrunk and converted on the graphics card, as plain pictures for an
+/// encoder in ffmpeg. None = the card can't hand pictures back (ffmpeg's own screen grab is used then).
+/// The pictures carry the time they arrive: 1000 is only the clock's step, `-r` + cfr give the real frame rate.
+#[cfg(windows)]
+fn raw_input(i: usize, stop: &Arc<AtomicBool>, cfg: &Settings, window: isize) -> Option<(Vec<String>, String)> {
+    let name = format!(r"\\.\pipe\clipper_r_{}_{}_{}", std::process::id(), i,
+        SystemTime::now().duration_since(SystemTime::UNIX_EPOCH).map(|d| d.as_millis()).unwrap_or(0));
+    let pipe = crate::gpucap::create_pipe(&name).map_err(|e| log_line(&format!("gpu: {e}"))).ok()?;
+    let (opts, s) = (gpu_opts(cfg, window), stop.clone());
+    let (tx, rx) = std::sync::mpsc::channel();
+    std::thread::spawn(move || {
+        let began = Instant::now();
+        crate::gpucap::run_raw(pipe, s.clone(), opts, tx, log_line);
+        if !s.load(Ordering::Relaxed) && began.elapsed() > Duration::from_secs(10) {
+            ask_restart("gpu: capture ended unexpectedly");
+        }
+    });
+    match rx.recv_timeout(Duration::from_secs(6)) {
+        Ok(Ok((w, h))) => Some((raw_args(&name, w, h), name)),
+        Ok(Err(_)) => None, // in the log already
+        Err(_) => {
+            log_line("gpu: read back didn't start in time");
+            None
+        }
+    }
+}
+
+#[cfg(not(windows))]
+fn raw_input(_: usize, _: &Arc<AtomicBool>, _: &Settings, _: isize) -> Option<(Vec<String>, String)> {
+    None
+}
+
+#[cfg_attr(not(windows), allow(dead_code))]
+fn raw_args(name: &str, w: u32, h: u32) -> Vec<String> {
+    // a short queue: one 1080p picture is 3 MB
+    let mut v: Vec<String> = ["-thread_queue_size", "8", "-use_wallclock_as_timestamps", "1", "-probesize", "32", "-analyzeduration", "0",
+        "-f", "rawvideo", "-pix_fmt", "nv12"].map(String::from).to_vec();
+    v.extend(["-video_size".into(), format!("{w}x{h}"), "-framerate".into(), "1000".into(), "-i".into(), name.into(), "-map".into(), "1:v".into()]);
+    v
+}
+
+#[cfg(windows)]
+fn gpu_input(i: usize, stop: &Arc<AtomicBool>, cfg: &Settings, window: isize) -> Option<(Vec<String>, String)> {
+    let name = format!(r"\\.\pipe\clipper_v_{}_{}_{}", std::process::id(), i,
+        SystemTime::now().duration_since(SystemTime::UNIX_EPOCH).map(|d| d.as_millis()).unwrap_or(0));
+    let pipe = match crate::gpucap::create_pipe(&name) {
+        Ok(p) => p,
+        Err(e) => {
+            log_line(&format!("gpu: {e}"));
+            return None;
+        }
+    };
+    let s = stop.clone();
+    let opts = gpu_opts(cfg, window);
+    let fps = cfg.fps;
+    std::thread::spawn(move || {
+        let began = Instant::now();
+        crate::gpucap::run(pipe, s.clone(), opts, log_line);
+        // ended without being stopped (encoder error, capture failed): ffmpeg would go on with audio only.
+        // Only after it ran a while: a failure during start() is handled there (next mode / CPU fallback).
+        if !s.load(Ordering::Relaxed) && began.elapsed() > Duration::from_secs(10) {
+            ask_restart("gpu: capture ended unexpectedly");
+        }
+    });
+    let args = vec![
+        "-thread_queue_size".into(), "1024".into(),
+        "-use_wallclock_as_timestamps".into(), "1".into(),
+        "-probesize".into(), "1000000".into(), "-analyzeduration".into(), "0".into(),
+        "-f".into(), match cfg.codec.as_str() { "hevc" => "hevc", "av1" => "obu", _ => "h264" }.into(), "-framerate".into(), fps.to_string(),
+        "-i".into(), name.clone(),
+        "-map".into(), "1:v".into(),
+        "-c:v".into(), "copy".into(),
+    ];
+    Some((args, name))
+}
+
+/// gpu-screen-recorder runs constant bitrate: with smart bitrate on, cfg.bitrate_mbps is the Windows encoder's
+/// MAXIMUM (average / 0.6 etc.), so Linux records at the average instead (before: 33 Mbps CBR for "20 avg")
+#[cfg(target_os = "linux")]
+fn linux_kbps(cfg: &Settings) -> u32 {
+    // gpu-screen-recorder runs a CONSTANT bitrate: it can't go up in busy scenes like Windows' smart bitrate does,
+    // so the old "60-90 % of the maximum" (12 Mbps for 20) starved fast motion / foliage = blocky clips.
+    // Linux records at the full bitrate you picked.
+    let _ = (cfg.smart_bitrate, cfg.smart_quality);
+    (cfg.bitrate_mbps * 1000).max(1000) as u32
+}
+
+/// gpu-screen-recorder's quality steps for VBR / QP; anything else = very_high (its default)
+#[cfg(target_os = "linux")]
+fn gsr_preset(p: &str) -> &'static str {
+    match p {
+        "medium" => "medium",
+        "high" => "high",
+        "ultra" => "ultra",
+        _ => "very_high",
+    }
+}
+
+/// Frames gpu-screen-recorder lost, from its own fps report (one line a second).
+#[cfg(target_os = "linux")]
+pub(super) static GSR_LOST: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+
+/// "gsr info: update fps: 61, damage fps: 61" -> 61
+#[cfg(target_os = "linux")]
+fn gsr_frames(line: &str) -> Option<u64> {
+    line.split_once("update fps: ")?.1.split(',').next()?.trim().parse().ok()
+}
+
+/// Frames missing from a report that covers `secs`. One frame short is only timing.
+#[cfg(target_os = "linux")]
+fn gsr_lost(frames: u64, secs: f64, fps: u64) -> u64 {
+    let n = ((secs * fps as f64).round() as u64).saturating_sub(frames);
+    // the report's second is measured here, when its line arrives: up to 2 frames off
+    if n > 2 { n } else { 0 }
+}
+
+#[cfg(all(test, target_os = "linux"))]
+#[test]
+fn gsr_report_counts_lost_frames() {
+    assert_eq!(gsr_frames("gsr info: update fps: 61, damage fps: 60"), Some(61));
+    assert_eq!(gsr_frames("kms server info: connected"), None);
+    assert_eq!(gsr_lost(61, 1.02, 60), 0);
+    assert_eq!(gsr_lost(60, 1.02, 60), 0);
+    assert_eq!(gsr_lost(59, 2.97, 60), 119);
+}
+
+/// Linux: gpu-screen-recorder captures the screen and encodes on the GPU (VAAPI),
+/// writes MPEG-TS into a FIFO, ffmpeg copies it into the same segment buffer as on Windows.
+#[cfg(target_os = "linux")]
+fn gpu_input(i: usize, stop: &Arc<AtomicBool>, cfg: &Settings, _window: isize) -> Option<(Vec<String>, String)> {
+    let _ = sys_cmd("pkill").args(["-f", "gpu-screen-recorder.*clipper_v_"]).status();
+    // a new name every start: the previous run's clean-up (below) deleted the pipe of the NEXT start when both had
+    // the same name ("Error opening input … No such file" right after a restart)
+    static RUN: AtomicU32 = AtomicU32::new(0);
+    let name = std::env::temp_dir().join(format!("clipper_v_{}_{}_{}.ts", std::process::id(), i, RUN.fetch_add(1, Ordering::Relaxed)));
+    let _ = fs::remove_file(&name);
+    let ok = sys_cmd("mkfifo").arg(&name).status().map(|s| s.success()).unwrap_or(false);
+    if !ok {
+        log_line("gsr: could not create the video pipe (mkfifo)");
+        return None;
+    }
+    let codec = match cfg.codec.as_str() { "hevc" => "hevc", "av1" => "av1", _ => "h264" };
+    // Flatpak: no KMS capture (needs root rights the sandbox can't have) - the desktop's screen-share portal
+    // instead (KDE/GNOME ask once which screen; "-restore-portal-session" remembers the answer)
+    let target: Vec<String> = if crate::linuxutil::in_flatpak() {
+        vec!["-w".into(), "portal".into(), "-restore-portal-session".into(), "yes".into()]
+    } else { vec!["-w".into(), "screen".into()] };
+    let mut a: Vec<String> = target;
+    a.extend::<Vec<String>>(vec![
+        "-f".into(), cfg.fps.to_string(), "-k".into(), codec.into(),
+        "-c".into(), "mpegts".into(),
+        "-keyint".into(), SEG.to_string(), "-cursor".into(), if cfg.capture_cursor { "yes" } else { "no" }.into(), "-fm".into(), "cfr".into(),
+        // its "update fps" line every second is read below for the lost frames and kept out of the log
+        "-v".into(), "yes".into(),
+    ]);
+    // rate control: CBR at the chosen bitrate; a recording's own VBR / QP (Settings > Quality > Recording) - this
+    // gpu-screen-recorder takes only steps for those (medium / high / very_high / ultra), no numbers (29 Nov 2026)
+    let (bm, q) = match cfg.rc.mode.as_str() {
+        "cbr" => ("cbr", cfg.rc.kbps.max(1000).to_string()),
+        "vbr" | "cqp" | "cq" => (if cfg.rc.mode == "vbr" { "vbr" } else { "qp" }, gsr_preset(&cfg.rc.preset).to_string()),
+        _ => ("cbr", linux_kbps(cfg).to_string()),
+    };
+    log_line(&format!("gsr: rate control {bm} {q}"));
+    a.extend(["-bm".into(), bm.into(), "-q".into(), q]);
+    if let Ok(h) = cfg.resolution.parse::<u32>() {
+        a.extend(["-s".into(), format!("{}x{h}", h * 16 / 9)]);
+    }
+    a.extend(["-o".into(), name.to_string_lossy().into_owned()]);
+    log_line(&format!("gsr: gpu-screen-recorder {}", a.join(" ")));
+    let mut cmd = sys_cmd("gpu-screen-recorder");
+    cmd.args(&a).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::piped());
+    let mut child = match cmd.spawn() {
+        Ok(c) => c,
+        Err(e) => {
+            log_line(&format!("gsr: could not start gpu-screen-recorder (sudo dnf install gpu-screen-recorder): {e}"));
+            let _ = fs::remove_file(&name);
+            return None;
+        }
+    };
+    PERF_PIDS[1].store(child.id(), Ordering::Relaxed);
+    if let Some(e) = child.stderr.take() {
+        let fps = cfg.fps as u64;
+        std::thread::spawn(move || {
+            use std::io::BufRead;
+            let mut last: Option<Instant> = None;
+            let mut r = std::io::BufReader::new(e);
+            let mut raw = vec![];
+            while r.read_until(b'\n', &mut raw).is_ok_and(|n| n > 0) {
+                let line = String::from_utf8_lossy(&raw).trim().to_string();
+                raw.clear();
+                match gsr_frames(&line) {
+                    Some(frames) => {
+                        let now = Instant::now();
+                        if let Some(t) = last {
+                            GSR_LOST.fetch_add(gsr_lost(frames, (now - t).as_secs_f64(), fps), Ordering::Relaxed);
+                        }
+                        last = Some(now);
+                    }
+                    None if !line.is_empty() => log_line(&line),
+                    None => {}
+                }
+            }
+        });
+    }
+    let (s, n2) = (stop.clone(), name.clone());
+    std::thread::spawn(move || {
+        loop {
+            if s.load(Ordering::Relaxed) { break; }
+            if let Ok(Some(st)) = child.try_wait() { log_line(&format!("gsr: exited ({st})")); break; }
+            std::thread::sleep(Duration::from_millis(200));
+        }
+        let _ = sys_cmd("kill").args(["-INT", &child.id().to_string()]).status();
+        for _ in 0..25 {
+            if matches!(child.try_wait(), Ok(Some(_))) { break; }
+            std::thread::sleep(Duration::from_millis(100));
+        }
+        let _ = child.kill();
+        let _ = child.wait();
+        let _ = fs::remove_file(&n2);
+    });
+    let args = vec![
+        "-thread_queue_size".into(), "1024".into(),
+        "-use_wallclock_as_timestamps".into(), "1".into(),
+        "-probesize".into(), "2000000".into(), "-analyzeduration".into(), "1000000".into(),
+        "-f".into(), "mpegts".into(),
+        "-i".into(), name.to_string_lossy().into_owned(),
+        "-map".into(), "1:v".into(),
+        "-c:v".into(), "copy".into(),
+        // Wall-clock stamps (arrival time from the pipe) jitter - big keyframes arrive late, which left a one-frame
+        // hole after some keyframes = a hitch every 2 s. gpu-screen-recorder runs at a constant frame
+        // rate (-fm cfr), so keep the wall-clock time of the FIRST frame (A/V sync) and number the rest evenly.
+        "-bsf:v".into(), format!("setts=ts=STARTPTS+N/({}*TB)", cfg.fps.max(1)),
+    ];
+    Some((args, name.to_string_lossy().into_owned()))
+}
+
+#[cfg(not(any(windows, target_os = "linux")))]
+fn gpu_input(_: usize, _: &Arc<AtomicBool>, _: &Settings, _: isize) -> Option<(Vec<String>, String)> {
+    None
+}
+
+impl Recorder {
+    pub fn start(&self) -> Result<(), String> {
+        // Flatpak first start: the screen-share dialog waits for the Welcome screen + shortcut dialog
+        // (main.rs starts recording once they're done)
+        #[cfg(target_os = "linux")]
+        if !crate::linuxutil::flatpak_may_record() { return Ok(()); }
+        let _life = self.life.lock().unwrap_or_else(|e| e.into_inner());
+        self.stop_inner();
+        let rec_mode = REC_MODE.load(Ordering::Relaxed);
+        let cfg = if rec_mode { self.settings().for_recording() } else { self.settings() };
+        fs::create_dir_all(&cfg.clips_dir).map_err(err)?;
+        // keep the previous session's log for troubleshooting - only on the first start of this Echo run:
+        // recorder restarts (device changed, unhealthy, settings) keep writing to the same log, so the reason
+        // for a restart isn't pushed out of it
+        AUDIO_WROTE_AT.store(0, Ordering::Relaxed);
+        static ROTATED: AtomicBool = AtomicBool::new(false);
+        // (or when it grew past 5 MB, Echo running for weeks)
+        if !ROTATED.swap(true, Ordering::Relaxed) || fs::metadata(log_path()).map_or(false, |m| m.len() > 5_000_000) {
+            let _ = fs::rename(log_path(), log_path().with_extension("prev.log"));
+            REC_LOG_POS.store(0, Ordering::Relaxed);
+        }
+        log_line(&format!("start: {}", chrono::Local::now().format("%Y-%m-%d %H:%M:%S")));
+        ensure_ffmpeg();
+        kill_leftovers();
+        let (rate, ch) = loopback_format().unwrap_or((48000, 2));
+        // Echo's tracks are mono or stereo. Surround speakers (virtual 7.1 headsets like the Logitech G733
+        // report 8 channels) used to build "pan=stereo|c0=c0|…|c7=c7" -> ffmpeg refused, the recorder
+        // couldn't start at all (seen on a GTX 1660 Super PC). Record stereo; the capture mixes surround down.
+        if ch > 2 {
+            log_line(&format!("audio: speakers have {ch} channels (surround) - recording stereo"));
+        }
+        let ch = ch.min(2);
+        #[cfg(windows)]
+        let out_idx = crate::gpucap::output_index(&cfg.monitor);
+        #[cfg(not(windows))]
+        let out_idx = 0;
+        // Mode "gpu": own zero-copy pipeline (gpucap.rs). Mode "cpu": ffmpeg ddagrab + CPU copy + AMF.
+        // ffmpeg-only zero-copy routes all fail on this PC (scale_d3d11, AMF hwmap/vpp_amf, h264_mf).
+        // CPU fallback tries each vendor's encoder: AMD, NVIDIA, Intel.
+        // 18 Nov 2026: then the software encoder (libx264) as the very last resort - a PC whose graphics drivers' encoders
+        // all fail (a user's log: Intel MFT "ActivateObject: Unspecified error", QSV "MFX session -9", no nvEncodeAPI64.dll)
+        // recorded NOTHING. Costs far more CPU, so it's never moved up the list and Echo says so (rec_core.rs).
+        #[cfg(windows)]
+        let all = ["gpu", "cpu", "cpu-nvenc", "cpu-qsv", SOFTWARE_MODE];
+        #[cfg(not(windows))]
+        let all = ["gpu"];
+        let mode_file = std::env::temp_dir().join("clipper_mode_v7.txt");
+        let last: usize = fs::read_to_string(&mode_file).ok().and_then(|s| s.trim().parse().ok()).unwrap_or(0);
+        // always try the zero-copy GPU path first; among the fallbacks, start with the one that worked last
+        let mut order: Vec<usize> = (0..all.len()).collect();
+        // the graphics card's own encoder first among the fallbacks (Intel -> Quick Sync, NVIDIA -> NVENC)
+        #[cfg(windows)]
+        {
+            let first = match crate::gpucap::monitor_vendor(&cfg.monitor) { 0x10DE => Some(2), 0x8086 => Some(3), _ => None };
+            if let Some(f) = first {
+                order.retain(|&i| i != f);
+                order.insert(1, f);
+            }
+        }
+        if last > 0 && last < all.len() && all[last] != SOFTWARE_MODE {
+            order.retain(|&i| i != last);
+            order.insert(1, last);
+        }
+        let mut fails: Vec<String> = Vec::new();
+        let note_fail = |fails: &mut Vec<String>, mode: &str, pos: u64| {
+            fails.push(format!("{mode}: {}", enc_fail_reason(pos)));
+            if let Ok(mut f) = ENC_FAILS.lock() { *f = fails.join(" | ").chars().take(900).collect(); }
+        };
+        if let Ok(mut f) = ENC_FAILS.lock() { f.clear(); }
+        for i in order {
+            let mode = all[i];
+            let try_pos = fs::metadata(log_path()).map(|m| m.len()).unwrap_or(0);
+            let _ = fs::remove_dir_all(&self.buf_dir);
+            fs::create_dir_all(&self.buf_dir).map_err(err)?;
+            let stop = Arc::new(AtomicBool::new(false));
+            let mut pipe_name = None;
+            let video: Vec<String> = if mode == "gpu" {
+                match gpu_input(i, &stop, &cfg, self.window.load(Ordering::Relaxed)) {
+                    Some((args, name)) => {
+                        pipe_name = Some(name);
+                        args
+                    }
+                    None => {
+                        note_fail(&mut fails, mode, try_pos);
+                        continue;
+                    }
+                }
+            } else {
+                // the processor does the encoding: 720p at 30 FPS at most, whatever is set (full size at 60 takes most of a
+                // CPU away from the game). The settings stay as they are for the day an encoder works.
+                let small = (mode == SOFTWARE_MODE).then(|| software_settings(&cfg));
+                let cfg = small.as_ref().unwrap_or(&cfg);
+                let grab = format!("ddagrab=output_idx={out_idx}:framerate={}:draw_mouse={}", cfg.fps, cfg.capture_cursor as u8);
+                let scale = match cfg.resolution.parse::<u32>() {
+                    Ok(h) if mode == SOFTWARE_MODE => format!(",scale=-2:'min({h},trunc(ih/2)*2)'"),
+                    Ok(h) => format!(",scale=-2:{h}"),
+                    Err(_) => String::new(),
+                };
+                let c = match cfg.codec.as_str() { "hevc" => "hevc", "av1" => "av1", _ => "h264" };
+                // smart bitrate: constant quality with the bitrate setting as the ceiling (see gpucap.rs); else CBR
+                let peak = format!("{}M", cfg.bitrate_mbps);
+                let buf = format!("{}M", cfg.bitrate_mbps * 2);
+                let rc: Vec<&str> = match (mode, cfg.smart_bitrate) {
+                    // libx264: constant quality under the ceiling (crf wins over -b:v), or the bitrate with the same ceiling
+                    (SOFTWARE_MODE, true) => vec!["-crf", "21", "-maxrate", &peak, "-bufsize", &buf],
+                    (SOFTWARE_MODE, false) => vec!["-maxrate", &peak, "-bufsize", &buf],
+                    ("cpu-nvenc", true) => vec!["-rc", "vbr", "-maxrate", &peak, "-bufsize", &buf],
+                    ("cpu-qsv", true) => vec!["-maxrate", &peak, "-bufsize", &buf],
+                    (_, true) => vec!["-rc", "vbr_peak", "-maxrate", &peak],
+                    ("cpu-nvenc", false) | (_, false) if mode != "cpu-qsv" => vec!["-rc", "cbr"],
+                    _ => vec![],
+                };
+                let mut enc: Vec<String> = match mode {
+                    "cpu-nvenc" => vec!["-c:v".into(), format!("{c}_nvenc"), "-preset".into(), "p3".into(), "-tune".into(), "ll".into()],
+                    "cpu-qsv" => vec!["-c:v".into(), format!("{c}_qsv"), "-preset".into(), "veryfast".into()],
+                    // always H.264, whatever the codec setting (x265 / AV1 in software are far too slow live); the fastest preset
+                    SOFTWARE_MODE => ["-c:v", "libx264", "-preset", "ultrafast", "-tune", "zerolatency"].map(String::from).to_vec(),
+                    _ => vec!["-c:v".into(), format!("{c}_amf"), "-quality".into(), "speed".into()],
+                };
+                enc.extend(rc.iter().map(|x| x.to_string()));
+                // smart bitrate: average target below the hard ceiling (-maxrate), see gpucap.rs
+                let pct = if cfg.smart_quality <= 72 { 60 } else if cfg.smart_quality <= 82 { 75 } else { 90 };
+                let avg = if cfg.smart_bitrate { format!("{}k", cfg.bitrate_mbps * 10 * pct) } else { peak.clone() };
+                // explicit full-range RGB -> TV-range BT.709 conversion (else clips come out dark)
+                let mut v: Vec<String> = match raw_input(i, &stop, cfg, self.window.load(Ordering::Relaxed)) {
+                    Some((args, name)) => {
+                        pipe_name = Some(name);
+                        args
+                    }
+                    None => vec![
+                        "-filter_complex".into(), format!("{grab},hwdownload,format=bgra{scale},scale=in_range=pc:out_range=tv:out_color_matrix=bt709,format=nv12[v]"),
+                        "-map".into(), "[v]".into(),
+                    ],
+                };
+                if pipe_name.is_some() {
+                    v.extend(["-r".into(), cfg.fps.to_string(), "-fps_mode".into(), "cfr".into()]);
+                }
+                v.extend(enc);
+                v.extend(["-color_range", "tv", "-colorspace", "bt709", "-color_primaries", "bt709", "-color_trc", "bt709"].map(String::from));
+                v.extend(["-b:v".to_string(), avg, "-g".to_string(), (cfg.fps * SEG).to_string()]);
+                v
+            };
+            let t0 = SystemTime::now().duration_since(SystemTime::UNIX_EPOCH).map_err(err)?.as_secs_f64();
+            let audio_start = Instant::now();
+            // video over a pipe carries the time of day, ffmpeg's own grab starts at 0
+            let offset = pipe_name.is_some().then_some(t0);
+            let tracks = if cfg.app_tracks { 7 } else { 3 };
+            let nr = if cfg.mic && cfg.mic_denoise {
+                Some(match denoise_model() {
+                    Some(p) => format!("arnndn=m='{}':mix=0.9", ff_path(&p)),
+                    None => "afftdn=nf=-25".into(),
+                })
+            } else { None };
+            // The noise filter can output NaN (ffmpeg 8/9 arnndn: on silence and at the end; tested).
+            // One NaN stops that track's AAC encoder for good -> mix + mic tracks empty/dead, clips can't save.
+            // aeval turns NaN/Inf into 0 (cheap: 4 s of audio in 0.13 s).
+            // (9 Nov 2026: a mono noise filter - average of both sides - halved its cost but made the developer's HyperX mic
+            // ~5 dB quieter in clips, hard to hear under game sound: reverted, stereo as before)
+            let nr = nr.map(|f| {
+                let e = (0..if ch == 1 { 1 } else { 2 }).map(|i| format!("if(isnan(val({i}))+isinf(val({i})),0,val({i}))")).collect::<Vec<_>>().join("|");
+                format!("{f},aeval=exprs='{e}'")
+            });
+            MIX_NO_MIC.store(nr.is_some(), Ordering::Relaxed);
+            if let Ok(mut a) = AUDIO_SETUP.lock() {
+                let filt = match &nr { Some(f) if f.starts_with("arnndn") => "RNNoise mic filter", Some(_) => "FFT mic filter", None => "no mic filter" };
+                *a = format!("{rate} Hz, {ch} ch, {tracks} tracks, {filt}");
+            }
+            // a recording only needs the newest pieces in the buffer - the session worker copies them aside
+            let mut child = self.spawn(video, offset, rate, ch, if rec_mode { 30 } else { cfg.buffer_seconds() }, tracks, nr)?;
+            if let Some(stdin) = child.stdin.take() {
+                let (s, v) = (stop.clone(), self.volumes.clone());
+                let (d, m, mn, apps) = (cfg.desktop_audio, cfg.mic, cfg.mic_device.clone(), cfg.app_tracks);
+                std::thread::spawn(move || audio_thread(stdin, s, rate, ch, audio_start, d, m, mn, v, apps));
+            }
+            std::thread::sleep(Duration::from_secs(3));
+            if matches!(child.try_wait(), Ok(None)) {
+                PERF_PIDS[0].store(child.id(), Ordering::Relaxed);
+                *self.child.lock().unwrap() = Some(child);
+                *self.audio_stop.lock().unwrap() = stop;
+                *self.mode.lock().unwrap() = mode.into();
+                let _ = fs::write(&mode_file, i.to_string());
+                REC_LOG_POS.store(fs::metadata(log_path()).map(|m| m.len()).unwrap_or(0), Ordering::Relaxed);
+                REC_STARTED_MS.store(now_ms(), Ordering::Relaxed);
+                log_line(&format!("recording: {} ({} Hz, {} ch)",
+                    match mode { "gpu" => "ZERO-COPY gpu pipeline", SOFTWARE_MODE => "SOFTWARE encoder x264 - no graphics encoder worked", _ => "cpu copy fallback" }, rate, ch));
+                if mode != "gpu" {
+                    log_line(if pipe_name.is_some() { "backup: the picture is shrunk and converted on the graphics card" } else { "backup: ffmpeg grabs the screen itself" });
+                }
+                return Ok(());
+            }
+            stop.store(true, Ordering::Relaxed);
+            // unblock a capture thread still waiting for ffmpeg to connect
+            if let Some(n) = pipe_name {
+                let _ = fs::OpenOptions::new().read(true).open(n);
+            }
+            // a moment for ffmpeg's last error lines to reach the log
+            std::thread::sleep(Duration::from_millis(200));
+            note_fail(&mut fails, mode, try_pos);
+            log_line(&format!("--- {mode} mode failed, trying next ---"));
+        }
+        Err("Recorder failed to start: no video encoder worked on this PC - update your graphics drivers (NVIDIA / AMD / Intel) and restart the PC".into())
+    }
+
+    fn spawn(&self, video: Vec<String>, audio_offset: Option<f64>, rate: u32, ch: u16, buffer_secs: u32, tracks: usize,
+             denoise: Option<String>) -> Result<Child, String> {
+        let log = fs::OpenOptions::new().create(true).append(true).open(log_path()).map_err(err)?;
+        // generous spare segments: a long save reads the oldest ones while recording continues
+        let wrap = buffer_secs / SEG + 20;
+        let mut args: Vec<String> = vec![
+            "-hide_banner".into(), "-nostdin".into(), "-loglevel".into(), "error".into(), "-y".into(),
+            // input 0: audio from our stdin pipe
+            "-thread_queue_size".into(), "8192".into(),
+            "-f".into(), "s16le".into(), "-ar".into(), rate.to_string(), "-ac".into(), (ch as usize * tracks).to_string(),
+        ];
+        if let Some(t0) = audio_offset {
+            // gpu mode: video carries wall-clock timestamps; put audio on the same clock.
+            args.extend(["-itsoffset".into(), format!("{t0:.6}")]);
+        }
+        args.extend(["-i".into(), "pipe:0".into()]);
+        // audio tracks: 0 = mix (what players play), 1 = all desktop sound, 2 = mic, (3 = game, 4 = Discord, 5 = browsers)
+        let c = ch as usize;
+        let pan = |o: usize| (0..c).map(|i| format!("c{i}=c{}", o + i)).collect::<Vec<_>>().join("|");
+        let lay = if c == 1 { "mono" } else { "stereo" };
+        let mut fc = (0..tracks).map(|t| format!("[0:a]pan={lay}|{}[a{t}]", pan(t * c))).collect::<Vec<_>>().join(";");
+        if let Some(nr) = denoise {
+            // mic cleaned by the noise filter; the mix track is rebuilt from desktop + cleaned mic
+            fc = format!("[0:a]asplit={tracks}{}", (0..tracks).map(|t| format!("[s{t}]")).collect::<String>());
+            // track 0 from the app arrives WITHOUT the mic here (MIX_NO_MIC): add the cleaned mic to it
+            for t in 0..tracks {
+                fc += &format!(";[s{t}]pan={lay}|{}", pan(t * c));
+                match t {
+                    0 => fc += "[dm]",
+                    1 => fc += "[a1]",
+                    2 => fc += &format!("[m1];[m1]{nr},asplit[a2][mm]"),
+                    _ => fc += &format!("[a{t}]"),
+                }
+            }
+            fc += ";[dm][mm]amix=inputs=2:normalize=0:duration=longest[a0]";
+        }
+        let mut tail: Vec<String> = vec!["-filter_complex".into(), fc];
+        for t in 0..tracks {
+            tail.extend(["-map".into(), format!("[a{t}]")]);
+        }
+        tail.extend::<Vec<String>>(vec![
+            // RAW audio in the buffer (SMPTE 302M = PCM inside MPEG-TS), AAC only when a clip is saved (join):
+            // the 7 live AAC encoders were ~90 % of the recorder's audio CPU (9 Nov 2026, real FiveM audio:
+            // 7.05 -> 0.68 % of a core, ffmpeg 27 -> 21 MB). Costs: a save encodes (~2 s per clip minute) and the
+            // buffer writes ~1.6 MB/s more to disk. Clip files are the same AAC 160k as before.
+            "-c:a".into(), "s302m".into(), "-strict".into(), "-2".into(), "-ac".into(), "2".into(),
+            "-f".into(), "segment".into(),
+            "-segment_time".into(), SEG.to_string(),
+            "-segment_wrap".into(), wrap.to_string(),
+            "-reset_timestamps".into(), "1".into(),
+            "-segment_format".into(), "mpegts".into(),
+        ]);
+        ffmpeg()
+            .args(&args)
+            .args(&video)
+            .args(&tail)
+            .arg(self.buf_dir.join("seg_%04d.ts"))
+            .stdin(Stdio::piped())
+            .stdout(Stdio::null())
+            .stderr(log)
+            .spawn()
+            .map_err(|e| format!("Could not start ffmpeg (is it installed?): {e}"))
+    }
+
+    pub fn stop(&self) {
+        let _life = self.life.lock().unwrap_or_else(|e| e.into_inner());
+        self.stop_inner();
+    }
+
+    /// Echo is quitting or updating: also stop the helpers that outlive the recorder (the cloud streaming
+    /// server). Left running, it kept tools\rclone.exe locked so the installer couldn't replace it.
+    pub fn shutdown(&self) {
+        self.stop();
+        self.stop_serve();
+    }
+
+    fn stop_inner(&self) {
+        self.audio_stop.lock().unwrap().store(true, Ordering::Relaxed);
+        if let Some(mut c) = self.child.lock().unwrap().take() {
+            let _ = c.kill(); // mpegts segments are safe to cut
+            let _ = c.wait();
+        }
+    }
+
+    /// Recorder runs but is broken: no new buffer segment for 20 s (ffmpeg stuck), or an encoder inside ffmpeg
+    /// stopped (e.g. "Input contains NaN" -> "Terminating thread"; ffmpeg itself keeps running, so the
+    /// "stopped unexpectedly" watchdog never sees it). Called by main's 3 s loop.
+    pub fn health(&self) -> Option<String> {
+        if !self.is_recording() {
+            return None;
+        }
+        if let Some(age) = self.buffer_age() {
+            if age > 20.0 {
+                return Some(format!("no new recording data for {age:.0} s"));
+            }
+        }
+        let wrote = AUDIO_WROTE_AT.load(Ordering::Relaxed);
+        if wrote > 0 && now_ms().saturating_sub(wrote) > 15_000 {
+            return Some(format!("ffmpeg stopped taking audio {} s ago", now_ms().saturating_sub(wrote) / 1000));
+        }
+        #[cfg(windows)]
+        if let Some(why) = self.device_changed() {
+            return Some(why);
+        }
+        use std::io::{Read, Seek, SeekFrom};
+        let pos = REC_LOG_POS.load(Ordering::Relaxed);
+        let mut f = fs::File::open(log_path()).ok()?;
+        let len = f.metadata().ok()?.len();
+        if len < pos {
+            REC_LOG_POS.store(len, Ordering::Relaxed); // log was rotated
+            return None;
+        }
+        let mut new = Vec::new();
+        f.seek(SeekFrom::Start(pos.max(len.saturating_sub(256 * 1024)))).ok()?;
+        f.take(256 * 1024).read_to_end(&mut new).ok()?;
+        REC_LOG_POS.store(len, Ordering::Relaxed);
+        let t = String::from_utf8_lossy(&new);
+        // only the recorder's ffmpeg writes straight into the log; exports etc. go through log_line (counted there):
+        // an export failing on an encoder restarted the recorder over and over ("Recorder stopped" spam)
+        let seen: u64 = REC_FAIL_MARKS.iter().map(|m| t.matches(m).count() as u64).sum();
+        let other = LOGGED_MARKS.swap(0, Ordering::Relaxed);
+        if seen > other {
+            return Some("an encoder inside ffmpeg stopped".into());
+        }
+        None
+    }
+
+    /// Every 10 s: is Echo still capturing the devices Windows uses now? Desktop sound follows the default
+    /// output (headset back on -> Windows switches to it, Echo was still on the speakers = silent clips);
+    /// the mic follows the default input, or the chosen mic once it's plugged in again.
+    #[cfg(windows)]
+    fn device_changed(&self) -> Option<String> {
+        let now = now_unix();
+        if now.saturating_sub(DEV_CHECKED.load(Ordering::Relaxed)) < 10 {
+            return None;
+        }
+        DEV_CHECKED.store(now, Ordering::Relaxed);
+        let cfg = self.settings();
+        let cur = CAP_DEV.lock().unwrap().clone();
+        let host = cpal::default_host();
+        if cfg.desktop_audio {
+            if let Some(n) = host.default_output_device().and_then(|d| d.name().ok()) {
+                if n != cur[0] {
+                    return Some(format!("default speakers are now '{n}' (was '{}')", cur[0]));
+                }
+            }
+        }
+        if cfg.mic && !MIC_MUTED.load(Ordering::Relaxed) {
+            let want = if cfg.mic_device.is_empty() {
+                host.default_input_device().and_then(|d| d.name().ok())
+            } else if cur[1] != cfg.mic_device {
+                // the chosen mic was missing at start: is it back?
+                host.input_devices().ok().and_then(|mut it| it.find(|d| d.name().map_or(false, |n| n == cfg.mic_device)))
+                    .map(|_| cfg.mic_device.clone())
+            } else { None };
+            if let Some(n) = want {
+                if n != cur[1] {
+                    return Some(format!("microphone is now '{n}' (was '{}')", cur[1]));
+                }
+            }
+        }
+        None
+    }
+
+    /// Seconds since ffmpeg last wrote to the replay buffer (None = no buffer yet).
+    pub fn buffer_age(&self) -> Option<f64> {
+        let newest = fs::read_dir(&self.buf_dir).ok()?
+            .filter_map(|e| e.ok().map(|e| e.path()))
+            .filter(|p| p.extension().map_or(false, |x| x == "ts"))
+            .filter_map(|p| modified(&p))
+            .max()?;
+        Some(SystemTime::now().duration_since(newest).map(|d| d.as_secs_f64()).unwrap_or(0.0))
+    }
+
+    /// Records a short test clip (outside the library) and checks video + every audio track.
+    /// Returns (check, ok, detail) rows. Needs the recorder running.
+    pub fn self_test(&self) -> Vec<(String, bool, String)> {
+        let mut r: Vec<(String, bool, String)> = Vec::new();
+        let cfg = self.settings();
+        let mode = self.mode.lock().unwrap().clone();
+        if !self.is_recording() {
+            r.push(("Recorder running".into(), false, "Not recording - press Restart recorder, then try again".into()));
+            return r;
+        }
+        r.push(("Recorder running".into(), true, match mode.as_str() {
+            "gpu" => "Zero-copy GPU capture".into(),
+            SOFTWARE_MODE => "Software encoder (x264) - no graphics encoder worked: update your graphics drivers. Costs a lot more CPU".into(),
+            m => format!("CPU fallback ({m}) - works, but costs more performance"),
+        }));
+        log_line("selftest: recording 6 s");
+        std::thread::sleep(Duration::from_secs(6));
+        let out = std::env::temp_dir().join("clipper_selftest.mp4");
+        let _ = fs::remove_file(&out);
+        if let Err(e) = self.save_to(Some(5), Some(out.clone())) {
+            r.push(("Save a clip".into(), false, e));
+            return r;
+        }
+        r.push(("Save a clip".into(), true, format!("{:.1} MB for ~5 s", fs::metadata(&out).map(|m| m.len()).unwrap_or(0) as f64 / 1e6)));
+        // video
+        let probe = hidden("ffprobe")
+            .args(["-v", "error", "-select_streams", "v:0", "-show_entries", "stream=codec_name,width,height,avg_frame_rate:format=duration", "-of", "default=nw=1"])
+            .arg(&out).output().map(|o| String::from_utf8_lossy(&o.stdout).to_string()).unwrap_or_default();
+        let get = |k: &str| probe.lines().find_map(|l| l.strip_prefix(&format!("{k}="))).unwrap_or("").to_string();
+        let fps = { let f = get("avg_frame_rate"); let mut it = f.split('/'); let a: f64 = it.next().and_then(|x| x.parse().ok()).unwrap_or(0.0); let b: f64 = it.next().and_then(|x| x.parse().ok()).unwrap_or(1.0); if b > 0.0 { a / b } else { 0.0 } };
+        let dur: f64 = get("duration").parse().unwrap_or(0.0);
+        let vok = !get("codec_name").is_empty() && dur >= 3.0;
+        r.push(("Video".into(), vok, if vok {
+            format!("{} {}x{} · {:.0} FPS (set: {}) · {:.1} s", get("codec_name").to_uppercase(), get("width"), get("height"), fps, cfg.fps, dur)
+        } else { "No usable video in the test clip - see the log".into() }));
+        let set_fps = if self.mode.lock().map_or(false, |m| m.as_str() == SOFTWARE_MODE) { cfg.fps.min(30) } else { cfg.fps };
+        if vok && fps > 0.0 && fps < set_fps as f64 * 0.85 {
+            r.push(("Frame rate".into(), false, format!("Only {fps:.0} of {} FPS - try a lower resolution / FPS, or the GPU is very busy", set_fps)));
+        }
+        // a nearly black picture usually means the capture shows nothing (e.g. protected content / wrong monitor)
+        let luma = ffmpeg().args(["-hide_banner", "-nostats", "-i"]).arg(&out)
+            .args(["-vf", "signalstats,metadata=print:key=lavfi.signalstats.YAVG", "-frames:v", "30", "-f", "null", "-"])
+            .output().map(|o| String::from_utf8_lossy(&o.stderr).to_string()).unwrap_or_default();
+        let ys: Vec<f64> = luma.lines().filter_map(|l| l.split("YAVG=").nth(1).and_then(|v| v.trim().parse().ok())).collect();
+        if !ys.is_empty() {
+            let avg = ys.iter().sum::<f64>() / ys.len() as f64;
+            r.push(("Picture".into(), avg > 18.0, if avg > 18.0 { "Not black".into() } else { "The picture is (almost) black - wrong monitor, or the screen was dark".into() }));
+        }
+        // audio tracks
+        let names = ["Mix (what players hear)", "All desktop sound", "Microphone", "Game", "Voice chat", "Browsers", "Music apps"];
+        let n = self.audio_tracks(&out.to_string_lossy());
+        let want = if cfg.app_tracks { 7 } else { 3 };
+        r.push(("Audio tracks".into(), n as usize == want, format!("{n} of {want}")));
+        for t in 0..n.min(7) {
+            let o = ffmpeg().args(["-hide_banner", "-nostats", "-i"]).arg(&out)
+                .args(["-map", &format!("0:a:{t}"), "-af", "volumedetect", "-f", "null", "-"])
+                .output().map(|o| String::from_utf8_lossy(&o.stderr).to_string()).unwrap_or_default();
+            let max: f64 = o.lines().find_map(|l| l.split("max_volume:").nth(1)).and_then(|v| v.trim().trim_end_matches("dB").trim().parse().ok()).unwrap_or(-91.0);
+            let silent = max <= -60.0;
+            let name = names[t as usize];
+            // apps that aren't running are silent on purpose; desktop + mic should have sound if they're on
+            let expect = match t { 1 => cfg.desktop_audio, 2 => cfg.mic && !MIC_MUTED.load(Ordering::Relaxed) && !PTT_ON.load(Ordering::Relaxed), 0 => cfg.desktop_audio || cfg.mic, _ => false };
+            let detail = if silent {
+                match t {
+                    1 => "Silent - play some sound while testing".to_string(),
+                    2 => "Silent - say something while testing (or check the mic device)".to_string(),
+                    0 => "Silent".to_string(),
+                    _ => "Silent (fine if that app isn't running / playing)".to_string(),
+                }
+            } else { format!("Sound (peak {max:.0} dB)") };
+            r.push((format!("Audio: {name}"), !(silent && expect), detail));
+        }
+        // silent desktop/mic: write what the recorder is really doing to the log (one PC had
+        // all 6 tracks empty, not reproducible elsewhere)
+        if r.iter().any(|(a, ok, _)| !ok && a.starts_with("Audio")) {
+            let wrote = AUDIO_WROTE_AT.load(Ordering::Relaxed);
+            log_line(&format!("selftest: audio writer last wrote {} ms ago, recorder running {} s",
+                if wrote > 0 { now_ms().saturating_sub(wrote) as i64 } else { -1 },
+                now_ms().saturating_sub(REC_STARTED_MS.load(Ordering::Relaxed)) / 1000));
+            let mut segs: Vec<(SystemTime, PathBuf)> = fs::read_dir(&self.buf_dir).into_iter().flatten()
+                .filter_map(|e| e.ok().map(|e| e.path()))
+                .filter(|p| p.extension().map_or(false, |x| x == "ts"))
+                .filter_map(|p| modified(&p).map(|t| (t, p))).collect();
+            segs.sort();
+            let v = ffmpeg().arg("-version").output().map(|o| String::from_utf8_lossy(&o.stdout).lines().next().unwrap_or("").to_string()).unwrap_or_default();
+            log_line(&format!("selftest: {v}"));
+            // the newest finished segment (the very newest is still being written)
+            if let Some((_, seg)) = segs.iter().rev().nth(1) {
+                let o = hidden("ffprobe").args(["-v", "error", "-count_packets", "-show_entries",
+                    "stream=index,codec_type,sample_rate,start_time,nb_read_packets", "-of", "csv=p=0"]).arg(seg)
+                    .output().map(|o| format!("{} {}", String::from_utf8_lossy(&o.stdout), String::from_utf8_lossy(&o.stderr)))
+                    .unwrap_or_default();
+                log_line(&format!("selftest: {} -> {}", seg.file_name().unwrap_or_default().to_string_lossy(),
+                    o.split_whitespace().collect::<Vec<_>>().join(" ")));
+            }
+        }
+        let _ = fs::remove_file(&out);
+        log_line(&format!("selftest: {}", r.iter().map(|(a, ok, b)| format!("{a}={}{}", if *ok { "ok" } else { "FAIL " }, if *ok { String::new() } else { b.clone() })).collect::<Vec<_>>().join(", ")));
+        r
+    }
+}

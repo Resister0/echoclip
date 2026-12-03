@@ -127,24 +127,56 @@ const ECT = (s) => (window.ECHO_T && window.ECHO_T[s]) || s;
       box.appendChild(b);
     }
     set(current());
+    // the button and its list share one small box, like the language button: the list's right edge is the button's,
+    // with nothing measured (working it out from the row's width put it 115 px off in one browser)
+    if (!btn.parentElement.classList.contains("themepick")) {
+      const pick = document.createElement("div");
+      pick.className = "themepick";
+      btn.before(pick);
+      pick.append(btn, box);
+    }
     btn.onclick = (e) => {
       e.stopPropagation();
       box.hidden = !box.hidden;
       btn.setAttribute("aria-expanded", String(!box.hidden));
-      // the list opens under the button (it used to line up with the right end of the whole button row);
-      // in the phone menu the stylesheet places it above the bar instead
-      const wide = matchMedia("(min-width: 1024px)").matches, row = box.offsetParent;
-      box.style.right = wide && row ? `${Math.round(row.getBoundingClientRect().right - btn.getBoundingClientRect().right)}px` : "";
+      if (!box.hidden) document.dispatchEvent(new CustomEvent("echo-popup", { detail: box }));
     };
+    // one menu at a time: whichever opens tells the others (the buttons keep their clicks to themselves)
+    document.addEventListener("echo-popup", (e) => { if (e.detail !== box && !box.hidden) { box.hidden = true; btn.setAttribute("aria-expanded", "false"); } });
     document.addEventListener("click", (e) => { if (!box.hidden && !box.contains(e.target)) { box.hidden = true; btn.setAttribute("aria-expanded", "false"); } });
     document.addEventListener("keydown", (e) => { if (e.key === "Escape") box.hidden = true; });
+  }
+
+  // the menu never runs into the buttons on its right: when it would, Discord leaves first, then Support Echo (both are
+  // in the footer, Support Echo in the account menu too). Worked out again when the window or the buttons change size.
+  const navLinks = document.querySelector(".nav__links"), navActs = document.querySelector(".nav__actions");
+  if (navLinks && navActs) {
+    const items = [...navLinks.children];
+    const drop = [items.find((i) => i.querySelector('a[href^="https://discord"]')), items.find((i) => i.querySelector('a[href$="/pricing"]'))].filter(Boolean);
+    const wide = matchMedia("(min-width: 1024px)");
+    const fit = () => {
+      drop.forEach((i) => { i.style.display = ""; });
+      if (!wide.matches || document.querySelector(".nav.is-open")) return;
+      for (const i of drop) {
+        const shown = items.filter((x) => x.offsetWidth);
+        const last = shown[shown.length - 1];
+        if (!last || navActs.getBoundingClientRect().left - last.getBoundingClientRect().right >= 12) break;
+        i.style.display = "none";
+      }
+    };
+    const ro = new ResizeObserver(() => requestAnimationFrame(fit));
+    ro.observe(navActs); ro.observe(navLinks);
+    addEventListener("resize", fit); addEventListener("load", fit);
+    if (document.fonts) document.fonts.ready.then(fit);
+    fit();
   }
 
   // the language button in the header: a list of the site's languages, closed by a click elsewhere or Esc
   for (const pick of document.querySelectorAll(".langpick")) {
     const lb = pick.querySelector(".langbtn"), pop = pick.querySelector(".langpop");
     const shut = () => { pop.hidden = true; lb.setAttribute("aria-expanded", "false"); };
-    lb.onclick = (e) => { e.stopPropagation(); pop.hidden = !pop.hidden; lb.setAttribute("aria-expanded", String(!pop.hidden)); };
+    lb.onclick = (e) => { e.stopPropagation(); pop.hidden = !pop.hidden; lb.setAttribute("aria-expanded", String(!pop.hidden)); if (!pop.hidden) document.dispatchEvent(new CustomEvent("echo-popup", { detail: pop })); };
+    document.addEventListener("echo-popup", (e) => { if (e.detail !== pop && !pop.hidden) shut(); });
     document.addEventListener("click", (e) => { if (!pop.hidden && !pick.contains(e.target)) shut(); });
     document.addEventListener("keydown", (e) => { if (e.key === "Escape") shut(); });
   }
@@ -357,7 +389,8 @@ const ECT = (s) => (window.ECHO_T && window.ECHO_T[s]) || s;
   if (seen || innerWidth < 900 || matchMedia("(prefers-reduced-motion: reduce)").matches) return;
   const STEPS = [
     ["#library .app", ECT("Try it right here"), ECT("This is the real app layout - click around. One key saves the last moments; Copy ▾ shrinks a clip to fit Discord and copies it.")],
-    ["#features", ECT("Everything after the moment"), ECT("Trim, edit, caption and share without another program. Share links play right inside Discord.")],
+    ["#edit", ECT("Everything after the moment"), ECT("Cut the clip, add text and captions, mix several clips into one and export. Echo can even write captions from what was said.")],
+    ["#sound", ECT("Too loud in the call? Turn it down later."), ECT("Game, voice chat, browsers and music apps each get their own track and volume. Your mic gets push-to-talk and background noise removal.")],
     ["#light", ECT("Tiny and light"), ECT("~81 MB of memory while it records in the background: a native Rust app with no bundled browser. Echo records in the background without costing you frames, even on low-end PCs.")],
     ["#switch", ECT("Bring your old clips"), ECT("Coming from Medal or another app? Echo finds your clips and copies them in, dates and game folders kept.")],
     ["#storage", ECT("Your clips, your storage"), ECT("Echo Cloud, or your own Google Drive, NAS or server for free. No ads, no account needed to clip.")],
@@ -445,6 +478,6 @@ if (document.querySelector(".plan .price[data-month]")) (() => {
 
 // the account button in the header (account.js). Its texts stand here too, so they're translated with the rest.
 (() => {
-  [ECT("Sign in"), ECT("Sign out"), ECT("Your profile"), ECT("No profile yet")].length;
+  [ECT("Sign in"), ECT("Sign out"), ECT("Your profile"), ECT("No profile yet"), ECT("My links"), ECT("Customise your page"), ECT("Echo Premium"), ECT("ends")].length;
   const s = document.createElement("script"); s.src = "/account.js"; document.head.append(s);
 })();

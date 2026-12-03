@@ -11,6 +11,7 @@ use std::time::{Duration, Instant};
 thread_local! {
     pub static ED: RefCell<Option<Editor>> = const { RefCell::new(None) };
     static OV_SHOWN: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+    static OV_NEW: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
     /// the mpv start (Player::mpv_gen) the editor last handed its preview state to; `true` = a fresh one is waiting
     /// for its file before it gets it
     static ED_GEN: std::cell::Cell<(u32, bool)> = const { std::cell::Cell::new((0, false)) };
@@ -257,7 +258,7 @@ pub fn push(a: &AppWindow, e: &Editor) {
         let mut rows: Vec<EdTxt> = e.p.texts.iter().enumerate().map(|(i, t)| EdTxt { start: t.start as f32, len: (t.end - t.start) as f32, label: { let l = t.text.split('\n').next().unwrap_or("").to_string(); if l.is_empty() { "Text".into() } else { l.into() } },
             sel: e.is_sel(Sel::Txt(i)), kind: if t.cap { 1 } else { 0 }, lane: lay.lane[i] as i32 }).collect();
         rows.extend(e.p.boxes.iter().enumerate().map(|(i, b)| EdTxt { start: b.start as f32, len: (b.end - b.start) as f32,
-            label: match b.kind.as_str() { "image" => "Sticker".into(), "blur" => "Blur".into(), "zoom" => format!("Zoom {:.1}×", (1.0 / b.w.max(b.h)).clamp(1.0, 5.0)).into(), _ => "Box".into() },
+            label: match b.kind.as_str() { "image" => "Image".into(), "blur" => "Blur".into(), "zoom" => format!("Zoom {:.1}×", (1.0 / b.w.max(b.h)).clamp(1.0, 5.0)).into(), _ => "Box".into() },
             sel: e.is_sel(Sel::Box(i)), kind: 2, lane: 0 }));
         shape_eq(mt, rows);
         // the ruler only changes with zoom / length
@@ -300,7 +301,8 @@ pub fn push(a: &AppWindow, e: &Editor) {
     {
         let idx = e.cap_idx();
         g.set_cap_count(idx.len() as i32);
-        let first = idx.first().map(|&i| &e.p.texts[i]);
+        // the selected caption's size when one is selected (the slider then changes only that one)
+        let first = e.sel_txt().filter(|&i| e.p.texts[i].cap).or_else(|| idx.first().copied()).map(|i| &e.p.texts[i]);
         g.set_cap_size(first.map(|t| t.size).unwrap_or(0.065) as f32);
         g.set_cap_show_box(e.cap_show_box);
         let rows: Vec<EdCap> = idx.iter().map(|&i| {
@@ -334,7 +336,7 @@ pub fn push(a: &AppWindow, e: &Editor) {
     g.set_zoom_frac(((e.pps / 2.0).ln() / 400f64.ln()).clamp(0.0, 1.0) as f32);
     // Ctrl+drag box on the timeline
     match &e.drag {
-        Some(crate::editor::Drag::Marq { x0, y0, x1, y1, moved: true }) => {
+        Some(crate::editor::Drag::Marq { x0, y0, x1, y1, moved: true, .. }) => {
             g.set_marq(true);
             g.set_marq_x(x0.min(*x1) as f32);
             g.set_marq_y(y0.min(*y1) as f32);
@@ -495,12 +497,25 @@ fn seek(p: &Rc<RefCell<Player>>, e: &mut Editor, exact: bool) {
 }
 
 /// the ASS overlay for this frame (render hook, all drawing modes). Nothing when the editor is closed.
+/// every editor overlay handed to mpv goes through here: mpv doesn't redraw a paused video for a new overlay by itself
+/// (a 5 s drag: 1,284 window frames, 59 mpv redraws), so the next frame draws mpv's picture again (take_new)
+pub fn ov(m: &crate::mpv::Mpv, args: &[&str]) {
+    m.command(args);
+    OV_NEW.with(|o| o.set(true));
+}
+
+/// true once after an overlay changed: draw mpv's picture again even though mpv didn't flag a new frame
+pub fn take_new() -> bool {
+    OV_NEW.with(|o| o.replace(false))
+}
+
 pub fn overlay_frame(a: &AppWindow, m: &crate::mpv::Mpv) {
+    crate::ed_bench::note("hook", 0.0);
     ED.with(|ed| {
         let mut ed = ed.borrow_mut();
         let Some(e) = ed.as_mut() else {
             if OV_SHOWN.with(|o| o.replace(false)) {
-                m.command(&["osd-overlay", crate::editor::OVERLAY_ID, "none", ""]);
+                crate::edui::ov(m, &["osd-overlay", crate::editor::OVERLAY_ID, "none", ""]);
             }
             return;
         };
@@ -516,7 +531,9 @@ pub fn overlay_frame(a: &AppWindow, m: &crate::mpv::Mpv) {
         let ar = if e.h > 0 { e.w as f64 / e.h as f64 } else { 16.0 / 9.0 };
         let (cw, ch) = if ow / oh > ar { (oh * ar, oh) } else { (ow, ow / ar) };
         e.geo = crate::editor::Geo { ow, oh, cx: (ow - cw) / 2.0, cy: (oh - ch) / 2.0, cw, ch, sf: if vw > 0.0 { ow / vw } else { 1.0 } };
-        e.preview_fx(m);
+        if e.preview_fx(m) {
+            OV_NEW.with(|o| o.set(true));
+        }
         // separated audio: mpv mixes the tracks (applied when nothing is being dragged - each change reloads it)
         if e.drag.is_none() && LIVE.with(|l| l.borrow().is_none()) && e.loaded.is_none() {
             let af = e.audio_lavfi();
@@ -528,19 +545,23 @@ pub fn overlay_frame(a: &AppWindow, m: &crate::mpv::Mpv) {
         }
         crate::pl_layer::overlay(e, m); // video layers (PiP) - mpv bitmaps 3..9, under the stickers
         crate::pl_sticker::overlay(e, m);
+        crate::ed_textbmp::overlay(e, m); // texts over those pictures, like the export
         crate::edrender::set_sel_color(a.global::<crate::T>().get_accent());
-        let ov = e.overlay();
+        let ov = e.overlay(e.pics_on());
         let key = format!("{ow}x{oh}|{ov}");
         if key != e.last_ov {
             e.last_ov = key;
             if ov.is_empty() {
-                m.command(&["osd-overlay", crate::editor::OVERLAY_ID, "none", ""]);
+                crate::edui::ov(m, &["osd-overlay", crate::editor::OVERLAY_ID, "none", ""]);
             } else {
-                m.command(&["osd-overlay", crate::editor::OVERLAY_ID, "ass-events", &ov, &format!("{}", ow as i64), &format!("{}", oh as i64), "0", "no", "no"]);
+                crate::edui::ov(m, &["osd-overlay", crate::editor::OVERLAY_ID, "ass-events", &ov, &format!("{}", ow as i64), &format!("{}", oh as i64), "0", "no", "no"]);
             }
             OV_SHOWN.with(|o| o.set(true));
         }
     });
+    if OV_NEW.with(|o| o.get()) {
+        a.window().request_redraw();
+    }
 }
 
 /// open the editor on a clip (the player opens it first if needed). `play` = main.rs's open-in-player.
@@ -859,6 +880,7 @@ pub fn close(a: &AppWindow, p: &Rc<RefCell<Player>>, force: bool) {
         for k in ["brightness", "contrast", "saturation", "gamma", "video-zoom", "video-pan-x", "video-pan-y"] {
             m.set(k, "0");
         }
+        crate::blur_gpu::off(m);
         if had_af {
             let pos = m.get_f64("time-pos").unwrap_or(0.0);
             m.set("lavfi-complex", "");
@@ -885,14 +907,16 @@ pub fn close(a: &AppWindow, p: &Rc<RefCell<Player>>, force: bool) {
         m.set("volume", &format!("{:.0}", (ps.get_volume() * 100.0).clamp(0.0, 100.0)));
         m.set("mute", if ps.get_muted() { "yes" } else { "no" });
         if OV_SHOWN.with(|o| o.replace(false)) {
-            m.command(&["osd-overlay", crate::editor::OVERLAY_ID, "none", ""]);
+            crate::edui::ov(m, &["osd-overlay", crate::editor::OVERLAY_ID, "none", ""]);
         }
         crate::pl_sticker::clear(Some(m));
         crate::pl_layer::clear(Some(m));
+        crate::ed_textbmp::clear(Some(m));
     }
     crate::pl_layer::clear(None); // the layers' picture strips in %TEMP% go too
     a.global::<Ed>().set_sticker_menu(false);
     a.global::<Ed>().set_open(false);
+    a.global::<Ed>().set_opening(false);
     a.global::<Ed>().set_tiles(ModelRc::default()); // the filmstrip pictures go with the editor
     a.global::<Play>().set_paused(true);
     // like Echo's closeEditor - leaving the editor goes back to the library / Home, never to the player
@@ -1063,8 +1087,12 @@ pub fn setup(app: &AppWindow, player: Rc<RefCell<Player>>, play: Rc<dyn Fn(i32)>
                 }
                 e.stage_mouse(kind.as_str(), x as f64 * k, y as f64 * k)
             });
+            crate::ed_bench::drag(kind.as_str(), changed == Some(true));
             if changed == Some(true) {
                 with_ed(|e| push(&a, e));
+                // what moved (a picture, a text, a frame) is drawn by mpv, not by Slint: nothing on the Slint side
+                // changes, so without this the window wasn't redrawn and the picture jumped along with other redraws
+                a.window().request_redraw();
             }
         });
     }
@@ -1115,6 +1143,7 @@ pub fn setup(app: &AppWindow, player: Rc<RefCell<Player>>, play: Rc<dyn Fn(i32)>
                 }).is_some() {
                     OV_SHOWN.with(|o| o.set(false));
                     crate::pl_sticker::clear(None);
+                    crate::ed_textbmp::clear(None);
                     crate::pl_layer::forget_shown();
                     elog("editor: preview handed to the restarted player".into());
                 }
@@ -1151,9 +1180,14 @@ pub(crate) fn add_sticker(a: &AppWindow, p: PathBuf) {
                 e.add_sticker(&p, iw, ih);
                 push(&a, e);
             });
-            toast(&a, "Sticker added - drag it on the video, corners to resize, its block on the timeline sets when");
+            toast(&a, "Image added - drag it on the video, corners to resize, its block on the timeline sets when");
         },
     );
+}
+
+thread_local! {
+    /// what Ctrl+C copied in the editor (ed_clipboard.rs)
+    static COPIED: RefCell<Option<crate::ed_clipboard::Copied>> = const { RefCell::new(None) };
 }
 
 /// Ctrl+V: a copied picture becomes a sticker, copied files go in like dropped ones
@@ -1167,7 +1201,20 @@ fn paste(a: &AppWindow) {
                 Err(x) => toast(&a, &x),
             },
             crate::paste::Got::Files(f) => crate::drop::editor_files(&a, f),
-            crate::paste::Got::Nothing => toast(&a, "Nothing to paste - copy a picture or a file first"),
+            // no picture or file copied since: the parts copied in the editor (Ctrl+C)
+            crate::paste::Got::Nothing => {
+                let c = COPIED.with(|x| x.borrow().clone());
+                match c {
+                    Some(c) if !c.is_empty() => {
+                        with_ed(|e| {
+                            let at = e.t;
+                            e.paste_copied(&c, at);
+                            push(&a, e);
+                        });
+                    }
+                    _ => toast(&a, "Nothing to paste - copy a picture or a file first"),
+                }
+            }
             crate::paste::Got::NoTool => toast(&a, "Pasting needs wl-clipboard (sudo dnf install wl-clipboard)"),
         }
     });
@@ -1419,6 +1466,18 @@ fn act(a: &AppWindow, p: &Rc<RefCell<Player>>, cmd: &str, root: &Path, play: &Rc
     }
     if cmd == "paste" {
         paste(a);
+        return;
+    }
+    if cmd == "copy" {
+        let c = with_ed(|e| e.copy_sel()).unwrap_or_default();
+        if c.is_empty() {
+            toast(a, "Select a text, caption, box or picture first");
+            return;
+        }
+        // the words go on the system clipboard too: that also replaces a picture copied earlier, so Ctrl+V pastes
+        // these parts and not that picture
+        let _ = crate::lib_net::copy_text(&c.words());
+        COPIED.with(|x| *x.borrow_mut() = Some(c));
         return;
     }
     if cmd == "sticker" {
@@ -1717,10 +1776,17 @@ fn set(a: &AppWindow, p: &Rc<RefCell<Player>>, key: &str, val: &str) {
             // ----- the captions panel (Echo's capPanel) -----
             "cap-size-live" | "cap-size" => {
                 live(e);
-                for t in e.p.texts.iter_mut().filter(|t| t.cap) {
+                // a selected caption: only that one, kept as it is (no new split of the words); none: all of them
+                if let Some(i) = e.sel_txt().filter(|&i| e.p.texts[i].cap) {
+                    let t = &mut e.p.texts[i];
                     t.size = num.clamp(0.03, 0.15);
+                    t.own = true;
+                } else {
+                    for t in e.p.texts.iter_mut().filter(|t| t.cap) {
+                        t.size = num.clamp(0.03, 0.15);
+                    }
+                    e.rechunk_caps();
                 }
-                e.rechunk_caps();
                 if key == "cap-size" {
                     commit(e);
                 }
@@ -1771,6 +1837,16 @@ fn set(a: &AppWindow, p: &Rc<RefCell<Player>>, key: &str, val: &str) {
                     let base = base.or_else(|| CAP_BASE.with(|c| c.borrow().as_ref().map(|x| x.2.clone())));
                     e.set_cap_text(i, txt, base);
                     CAPS_SOFT.with(|c| c.set(true));
+                }
+            }
+            "cap-move" => {
+                // a caption dragged up / down in the list by this many places
+                if let Some((i, n)) = row().filter(|(i, _)| cap_ok(e, *i)).and_then(|(i, n)| n.parse::<i64>().ok().map(|n| (i, n))) {
+                    if let Some(k) = e.move_caption(i, n) {
+                        e.sel = Some(Sel::Txt(k));
+                        e.msel.clear();
+                    }
+                    CAPS.with(|m| m.set_vec(vec![]));
                 }
             }
             "cap-start" | "cap-end" => {
@@ -2081,6 +2157,8 @@ fn key(a: &AppWindow, p: &Rc<RefCell<Player>>, t: &str, ctrl: bool, shift: bool,
         "redo"
     } else if ctrl && lower == "v" {
         "paste"
+    } else if ctrl && lower == "c" {
+        "copy"
     } else if ctrl {
         return false;
     } else if t == " " {

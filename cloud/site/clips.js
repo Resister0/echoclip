@@ -1,4 +1,52 @@
-// echoclip.link/clips: the clips of the people somebody follows (only their own session knows who that is).
+// echoclip.link/clips: the search box's suggestions, and the clips of the people somebody follows (only their own
+// session knows who that is).
+(() => {
+  const form = document.querySelector(".cl-find");
+  if (!form) return;
+  const input = form.querySelector("input"), list = form.querySelector(".cl-sug");
+  const esc = (t) => String(t ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
+  const many = (n, a, b) => `${n} ${n === 1 ? a : b}`;
+  let timer = 0, asked = "", shown = "";
+  const rows = () => [...list.querySelectorAll("a")];
+  const close = () => { list.hidden = true; input.setAttribute("aria-expanded", "false"); };
+  const all = (q) => `/clips?q=${encodeURIComponent(q)}`;
+  const draw = (x) => {
+    if (x.q !== input.value.trim()) return;
+    shown = x.q;
+    const part = (title, items, row) => (items.length ? `<p>${title}</p>${items.map(row).join("")}` : "");
+    const html = part("Games", x.games, (g) => `<a href="${esc(g.href)}">${g.html}<span><b>${esc(g.name)}</b></span><em>${many(g.n, "clip", "clips")}</em></a>`)
+      + part("People", x.people, (p) => `<a href="${esc(p.href)}">${p.html}<span><b>${esc(p.name)}</b><small>@${esc(p.handle)}</small></span><em>${p.n ? many(p.n, "clip", "clips") : ""}</em></a>`)
+      + part("Clips", x.clips, (c) => `<a class="cs" href="${esc(c.href)}">${c.thumb ? `<img src="${esc(c.thumb)}" alt="" loading="lazy">` : "<i></i>"}<span><b>${esc(c.name)}</b><small>${esc([c.by, c.game].filter(Boolean).join(" · "))}</small></span></a>`);
+    list.innerHTML = html ? `${html}<a class="all" href="${esc(all(x.q))}">See everything for “${esc(x.q)}”</a>` : `<div class="none">Nothing found for “${esc(x.q)}”.</div>`;
+    list.hidden = false;
+    input.setAttribute("aria-expanded", "true");
+  };
+  const ask = () => {
+    const q = input.value.trim();
+    if (q.length < 2) { close(); return; }
+    if (q === shown) { list.hidden = false; return; }
+    if (q === asked) return;
+    asked = q;
+    fetch(`/clips/find?q=${encodeURIComponent(q)}`).then((r) => (r.ok ? r.json() : null)).then((x) => { if (x) draw(x); }).catch(() => {});
+  };
+  input.setAttribute("aria-expanded", "false");
+  input.addEventListener("input", () => { clearTimeout(timer); timer = setTimeout(ask, 180); });
+  input.addEventListener("focus", () => { if (input.value.trim().length >= 2) ask(); });
+  input.addEventListener("keydown", (e) => {
+    const r = rows(), at = r.findIndex((a) => a.classList.contains("on"));
+    if (e.key === "Escape") { if (!list.hidden) { e.preventDefault(); close(); } return; }
+    if ((e.key === "ArrowDown" || e.key === "ArrowUp") && !list.hidden && r.length) {
+      e.preventDefault();
+      const next = e.key === "ArrowDown" ? (at + 1) % r.length : (at <= 0 ? r.length : at) - 1;
+      r.forEach((a, i) => a.classList.toggle("on", i === next));
+      r[next].scrollIntoView({ block: "nearest" });
+    } else if (e.key === "Enter" && at >= 0 && !list.hidden) { e.preventDefault(); location.href = r[at].href; }
+  });
+  form.addEventListener("submit", (e) => { if (input.value.trim().length < 2) e.preventDefault(); });
+  document.addEventListener("pointerdown", (e) => { if (!form.contains(e.target)) close(); });
+  form.addEventListener("focusout", (e) => { if (!form.contains(e.relatedTarget)) close(); });
+})();
+
 (() => {
   const box = document.getElementById("follow");
   if (!box) return;

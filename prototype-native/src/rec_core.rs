@@ -44,6 +44,30 @@ static SOFT_WARNED: AtomicBool = AtomicBool::new(false);
 fn is_software(r: &Recorder) -> bool {
     r.mode.lock().map_or(false, |m| m.as_str() == recorder::SOFTWARE_MODE)
 }
+/// The self-test runs: the watch loop leaves the recorder alone (it would pause it again while it waits for a game)
+static SELFTEST_ON: AtomicBool = AtomicBool::new(false);
+
+/// Settings > Self-test. With "Only while a game runs" (or games + voice calls) and no game open, an idle pause or
+/// "Game window only" without a game window the recorder is off, and the test only said "Not recording" - so it
+/// starts the recorder for itself and the watch loop pauses it again afterwards. Privacy mode and a game set to
+/// "don't record" stay off.
+pub fn self_test(rec: &Recorder) -> Vec<(String, bool, String)> {
+    let paused = rec.pause_reason();
+    if !matches!(paused.as_str(), "nogame" | "idle" | "window") || SELFTEST_ON.swap(true, Ordering::Relaxed) {
+        return rec.self_test();
+    }
+    recorder::log_line(&format!("selftest: starting the recorder for the test (it waited: {paused})"));
+    rec.set_pause("");
+    start_rec(rec);
+    let t = Instant::now();
+    while !rec.is_recording() && t.elapsed() < Duration::from_secs(10) {
+        std::thread::sleep(Duration::from_millis(200));
+    }
+    let rows = rec.self_test();
+    SELFTEST_ON.store(false, Ordering::Relaxed);
+    rows
+}
+
 /// Echo's FPS_TESTING: the watch loop leaves the recorder alone while the FPS test pauses it
 pub static FPS_TESTING: AtomicBool = AtomicBool::new(false);
 
@@ -1334,6 +1358,9 @@ fn watch_loop() {
         } else {
             ""
         };
+        if SELFTEST_ON.load(Ordering::Relaxed) {
+            continue;
+        }
         let cur = rec.pause_reason();
         // audio/video clocks split (PC slept, clock jumped): a fresh start fixes the clips
         if cur.is_empty() && reason.is_empty() && !rec.busy() && rec.session_secs().is_none() && recorder::RESTART_REC.swap(false, Ordering::Relaxed) {

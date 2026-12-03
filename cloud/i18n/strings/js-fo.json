@@ -2,7 +2,6 @@
 "021710fa78": "mánað",
 "0289d2225e": "Í Echo ger hesin knøttur klippið nóg lítið til Nitro Basic og avritar tað.",
 "0655cae27a": "Goym í skýggið",
-"08ecbfaf90": "Sker til, rætta, set undirtekstir á og deil uttan annað forrit. Deilileinki spæla beint inni í Discord.",
 "0a4cb13c05": "Vís í mappu",
 "0a7cef6ed4": "Í Echo vísir hesin knøttur klippið í mappuni, har tað liggur.",
 "0a8dd6adce": "7 dagar",
@@ -24,6 +23,7 @@
 "5301648dcf": "Rætta",
 "5865ecb926": "Í Echo avritar hesin knøttur klippið í fullari góðsku.",
 "68e8b75b19": "Alt, sum kemur aftaná",
+"6bb0b36839": "Míni leinki",
 "6d745b302e": "Nei takk",
 "6e14f4c5ee": "Tak gomlu klippini við",
 "74254f5cf2": "Í Echo avritar hesin knøttur klippið - set tað beint inn í Discord ella hvar sum helst.",
@@ -39,6 +39,7 @@
 "8cf50df2fb": "Tak Echo niður →",
 "90e40d5043": "Kom í gongd",
 "9c3c295f07": "minni",
+"9c3e2e1023": "Tillaga síðuna hjá tær",
 "a68e7a59e9": "Egin stødd",
 "a99be3da0c": "Gongur út",
 "ada2e9e96f": "Rita inn",
@@ -68,5 +69,9 @@
 "f1e9233837": "~81 MB av minni, meðan tað tekur upp í bakgrundini: eitt natívt Rust-forrit uttan innbygdan kaga. Echo tekur upp í bakgrundini, uttan at tú missir myndir, sjálvt á veikum teldum.",
 "f2b57f770d": "Í Echo sendir hesin knøttur klippið upp í Echo Cloud, so tú kanst fáa meiri pláss á hesi teldu.",
 "f6fdbe48dc": "Strika",
-"fbc7985b7b": "Í Echo trýstir tú á ein snarknapp og trýstir á knøttarnar, tú vilt hava."
+"fbc7985b7b": "Í Echo trýstir tú á ein snarknapp og trýstir á knøttarnar, tú vilt hava.",
+"38d2eab449": "Echo Premium",
+"553c112351": "Sker klippið til, legg tekst og undirtekstir afturat, set fleiri klipp saman í eitt og flyt út. Echo kann enntá skriva undirtekstir út frá tí, sum varð sagt.",
+"7454924842": "Ov hart í samtaluni? Skrúva niður aftaná.",
+"567747056c": "Spæl, talusamrøða, kagar og tónleikaforrit fáa hvørt sítt spor og sín ljóðstyrki. Mikrofonin fær trýst-fyri-at-tosa og burturbeining av bakgrundsljóði."
 }

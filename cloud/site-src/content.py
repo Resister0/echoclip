@@ -21,7 +21,8 @@ HELP = [
   [("Run the self-test", ["Open **Settings → App Settings** and press **Run self-test**.", "Play some sound and say something while it runs.", "It lists the picture and every audio track, and says which one is almost silent."]),
    ("The whole clip is silent", ["Look at **Settings → Audio → Mix (what players hear)**. A source that is switched off there isn't in the clip.", "Is your headset another device than the system default? Pick it under **Desktop audio**.", "The clip you share was cut in the editor: a lane that is muted there stays silent in the export."]),
    ("Only my voice is missing", ["Pick your headset under **Settings → Audio → Microphone device**. The default can be a controller with a microphone in it.", "Push-to-talk only records while its key is held.", "The mute key may still be on. Echo shows it while your voice isn't recorded.", "On Windows: Settings → Privacy & security → Microphone must allow desktop apps."]),
-   ("Only the voice chat is missing", ["Discord and other voice apps have a track of their own. Open the clip, press [[U]] and look at the **Voice chat** track.", "An app that wasn't open has a silent track. That is normal."])],
+   ("Only the voice chat is missing", ["Discord and other voice apps have a track of their own. Open the clip, press [[U]] and look at the **Voice chat** track.", "An app that wasn't open has a silent track. That is normal."]),
+   ("On Linux", ['Echo records through PipeWire (or PulseAudio). The self-test works the same.', 'Pick the devices under **Settings → Audio**: the same ones Volume Control (pavucontrol) lists. Its **Recording** tab shows whether Echo gets sound.', "No sound at all: type <code>pactl info</code> in a terminal. If it doesn't answer, the sound server isn't running.", 'The Flatpak has sound and the microphone built in; nothing to allow.'])],
   [("Why does another player play only part of the sound?", "A clip has several audio tracks. The first one is the mix of everything, and most players use that one. If yours lets you choose, pick the first track."),
    ("Can I bring a sound back that was muted in the mix?", "Often yes. With Per-app tracks on, each app is also saved on its own track. Open the clip in Echo and press U.")]),
  ("key-does-nothing", "set-hotkeys", "The save key does nothing", "Another program has it, or the game runs as administrator.",
@@ -30,7 +31,7 @@ HELP = [
   "Look at the top of Echo's window. It says whether it is recording, and if not, why.",
   [("Is Echo recording?", ["**Waiting for a game**: Settings → Games is set to Games only and Echo doesn't see one.", "**Paused**: privacy mode is on, you were away from the PC, the game is minimised, or this game is switched off.", "**Recording**: go on with the next point."]),
    ("Another program uses the same key", ["Echo starts with [[Alt]] [[F10]] (30 seconds) and [[Alt]] [[F11]] (3 minutes).", "NVIDIA's overlay uses [[Alt]] [[F10]] too, to save its own replay. AMD, Steam and other recorders have keys of their own.", "Change one of the two: in Echo under **Settings → Capture Hotkeys**, click the key and press another."]),
-   ("The game runs as administrator", ["Windows keeps normal programs from seeing keys pressed in such a game. Echo says so when it notices.", "Start the game normally, or start Echo as administrator too."]),
+   ("The game runs as administrator (Windows)", ["Windows keeps normal programs from seeing keys pressed in such a game. Echo says so when it notices.", "Start the game normally, or start Echo as administrator too."]),
    ("On Linux", ["The AppImage reads the keyboard when your user is in the **input** group. Then you set the key in Echo.", "Otherwise, and always in the Flatpak, the keys are in your desktop's shortcut settings under Echo."]),
    ("With a controller", ["Set a button combo under **Settings → Capture Hotkeys → Controller**. It works with Xbox-style pads; PlayStation pads need Steam Input or DS4Windows."])],
   [("Can I use more than one key?", "Yes. Every key saves its own length, for example 30 seconds on one and 3 minutes on the other. Add hotkey is under the list."),
@@ -51,7 +52,8 @@ HELP = [
   "Start with the Standard preset. If that is smooth, turn things up one at a time.",
   [("Lower one thing at a time", ["**Settings → Quality → Standard**: 1080p, 60 FPS, 12 Mbps. **Low** is 720p, 30 FPS, 6 Mbps.", "Don't record faster than the game runs: at 80 frames a second, 60 looks smoother than 120.", "Set **Video format** to H.264. HEVC and AV1 are more work for an older card.", "**Built-in graphics?** Use the button for 30 FPS and H.264 that the Quality page shows there."]),
    ("Give the game room", ["A game that uses the whole graphics card leaves nothing for recording. Cap its frame rate a little below what it reaches.", "Put the clips folder on an SSD. A slow hard drive can stutter when a long clip is saved.", "Only one recorder at a time: turn off the one in the graphics driver."]),
-   ("See whether frames are lost", ["While you use **Record**, the count of lost frames stands next to the time.", "Save a clip, open it in Echo and go through it with the arrow keys. If it is smooth there, the player you used before was too slow."])],
+   ("See whether frames are lost", ["While you use **Record**, the count of lost frames stands next to the time.", "Save a clip, open it in Echo and go through it with the arrow keys. If it is smooth there, the player you used before was too slow."]),
+   ("On Linux", ["Echo records with the graphics card's encoder: VAAPI on AMD and Intel, NVENC on NVIDIA.", 'Fedora leaves H.264 and HEVC out of its graphics drivers: install **mesa-va-drivers-freeworld** from RPM Fusion. Nobara and most other systems have it already.', "NVIDIA needs its own driver; the open nouveau driver can't encode."])],
   [("The game runs fine, only the clip stutters", "Then the recording is too much for the card at these settings. Go to 60 FPS and H.264 first."),
    ("The game itself got slower", "Pick Low in Settings → Quality, and cap the game's frame rate.")]),
  ("game-name", "ai-game", "My game isn't recognised", "How Echo names games, and what to do about a wrong name.",
@@ -60,7 +62,8 @@ HELP = [
   "Echo can record without knowing the game. The name is only for the file and the folder.",
   [("Record anyway", ["**Settings → Games → Desktop + games** records all the time, whatever is open.", "**Games only** waits for a game. Use the other choice if a game is missed."]),
    ("How Echo finds a game", ["It knows many games by their program, for example Counter-Strike 2, Fortnite, Roblox, FiveM, Valorant and League of Legends.", "Minecraft is found by its window, so modded launchers work too.", "Any other program that fills the screen counts as a game and gets the name of its window."]),
-   ("A wrong name", ["Everything Echo has seen is listed under **Settings → Games**, once you have played it.", "Not a game? **Remove it** there, and Echo leaves it alone.", "Switch **Record** off for a game you don't want in clips, or turn **Own folder** off to keep its clips in the main folder."])],
+   ("A wrong name", ["Everything Echo has seen is listed under **Settings → Games**, once you have played it.", "Not a game? **Remove it** there, and Echo leaves it alone.", "Switch **Record** off for a game you don't want in clips, or turn **Own folder** off to keep its clips in the main folder."]),
+   ("On Linux", ['The AppImage finds Steam games by their folder, Proton, Lutris and Heroic games by their .exe, and Minecraft. With several open, it takes the one using the most memory.', "The Flatpak can't see other programs. It notices a game once it plays sound, so a quiet menu screen isn't found yet."])],
   [("My game plays in a small window", "Then Echo may not count it as a game. Make it borderless fullscreen, or use Desktop + games."),
    ("Can a game be added for everyone?", "Yes, tell us its name in the Discord or with Send feedback.")]),
  ("where-are-my-clips", "folder", "Where are my clips?", "The folder, moved clips and the Trash.",
@@ -69,7 +72,8 @@ HELP = [
   "In one normal folder on your PC, as MP4 files. Echo's library shows what is in it.",
   [("Open the folder", ["**Settings → Clips & Storage → Clips folder** shows it and opens it.", "On a clip card, the **Folder** button shows that clip.", "With a folder per game on, clips lie in a folder named after the game."]),
    ("You changed the folder", ["Clips you already have stay where they were. Move them into the new folder, or bring them in with **Bring in clips from other apps**.", "A clips folder on an unplugged drive looks empty until the drive is back."]),
-   ("A clip is gone", ["Deleted clips are in the Recycle Bin or Trash of your system.", "**Auto-delete old clips** and **Shrink old clips** are off until you turn them on in **Settings → Clips & Storage**. Favourites are always kept.", "**Cloud only** means the file was moved to your cloud to free up space. Download it on its card."])],
+   ("A clip is gone", ["Deleted clips are in the Recycle Bin or Trash of your system.", "**Auto-delete old clips** and **Shrink old clips** are off until you turn them on in **Settings → Clips & Storage**. Favourites are always kept.", "**Cloud only** means the file was moved to your cloud to free up space. Download it on its card."]),
+   ("On Linux", ['The folder is <b>~/Videos/EchoClips</b> unless you picked another.', 'The Flatpak can use folders under Videos by itself. For a folder somewhere else, allow it with Flatseal or <code>flatpak override</code>.'])],
   [("Can I play the files without Echo?", "Yes, they are normal MP4 files. Copy them wherever you want."),
    ("Are my clips deleted when I uninstall Echo?", "No. Your clips folder isn't touched.")]),
  ("voice-twice", "mic", "My voice is there twice", "Sidetone, Listen to this device, virtual cables.",
@@ -78,7 +82,8 @@ HELP = [
   "Something on your PC plays your microphone back to you, and that sound is recorded too.",
   [("Turn off what plays it back", ["**Windows**: Sound settings → your microphone → Properties → Listen → **Listen to this device** off.", "**Headset software** (SteelSeries Sonar, Elgato Wave Link, Logitech G HUB): sidetone or microphone monitoring off.", "**Voicemeeter or a virtual cable**: don't send your microphone to an output that you listen to.", "**OBS**: Audio monitoring of the microphone off."]),
    ("Friends hear themselves", ["Then their voices come out of your speakers and into your microphone. Use a headset, or turn on **Remove mic background noise** in **Settings → Audio**."]),
-   ("Save a clip you already have", ["Open it, press [[U]] and turn down the track where the second voice is. Each source has its own."])],
+   ("Save a clip you already have", ["Open it, press [[U]] and turn down the track where the second voice is. Each source has its own."]),
+   ("On Linux", ['A loopback plays the microphone back: <code>pactl list modules short | grep loopback</code> shows it, <code>pactl unload-module module-loopback</code> stops it.', '**EasyEffects** or a headset tool: monitoring of the microphone off.'])],
   [("Can Echo take it out by itself?", "No. Once the voice plays through an output it is the same sound as everything else there. It has to be turned off where it starts.")]),
  ("windows-protected-your-pc", "so-shield", "Windows protected your PC", "Why the blue box can show, and what to press.",
   "Windows protected your PC", "\"Windows protected your PC\" when installing Echo",
@@ -99,6 +104,8 @@ HELP = [
   [("How long does a link last?", "As long as you choose on the clip, or until you stop sharing."),
    ("Do friends need an account?", "No, and no app either.")]),
 ]
+
+RARE = '<p class="gd-rare">Installing on Windows and a blue box says Windows protected your PC? <a href="/help/windows-protected-your-pc">What to press</a></p>'
 
 # ---------- games ----------
 # slug, name, picture, lead, what Echo does with it, settings, moments, questions
@@ -200,11 +207,11 @@ GUIDE = [
 # ---------- features: every group, every line ----------
 FEATURES = [
  ("recording", "Recording", [
-  ("One key", "Saves what just happened. Each key has its own length, from 10 seconds up."), ("Up to 20 minutes back", "Or any length you type, up to 30 minutes."), ("Record", "Films from the moment you press it, with its own quality."), ("Bookmark key", "Marks a moment while you play. The marker is on the next clip or recording."), ("Screenshot key", "A picture in full resolution, next to your clips."), ("Controller", "A button combo on an Xbox-style pad saves a clip."), ("On the graphics card", "NVIDIA, AMD and Intel encoders; H.264, HEVC or AV1."), ("30 to 165 FPS", "720p, 1080p, 1440p or your screen's own resolution."), ("HDR", "Turned into normal colours by itself."), ("Whole monitor or game window", "On Windows, only the game's own window if you like."), ("Desktop + games, or games only", "Plus games and voice calls. You choose when Echo records."), ("Privacy key", "Pauses and empties the buffer."), ("Quiet when you're away", "Pauses while you're idle, and goes on when you're back."), ("Self-test", "Checks the picture and every audio track in 6 seconds.")]),
+  ("One key", "Saves what just happened. Each key has its own length, from 10 seconds up."), ("Up to 20 minutes back", "Or any length you type, up to 30 minutes."), ("Record", "Films from the moment you press it, with its own quality."), ("Bookmark key", "Marks a moment while you play. The marker is on the next clip or recording."), ("Screenshot key", "A picture in full resolution, next to your clips."), ("Controller", "A button combo on an Xbox-style pad saves a clip."), ("Auto-clips", "Off until you switch them on. CS2, Dota 2, Rocket League, Minecraft and Steam achievements save a clip by themselves on kills, goals and other big moments. Each game's own interface, never its memory or the screen."), ("On the graphics card", "NVIDIA, AMD and Intel encoders; H.264, HEVC or AV1."), ("30 to 165 FPS", "720p, 1080p, 1440p or your screen's own resolution."), ("HDR", "Turned into normal colours by itself."), ("Whole monitor or game window", "On Windows, only the game's own window if you like."), ("Desktop + games, or games only", "Plus games and voice calls. You choose when Echo records."), ("Privacy key", "Pauses and empties the buffer."), ("Quiet when you're away", "Pauses while you're idle, and goes on when you're back."), ("Self-test", "Checks the picture and every audio track in 6 seconds.")]),
  ("sound", "Sound", [
   ("Seven tracks", "The mix, desktop, microphone, game, voice chat, browser and music."), ("Any voice chat", "Discord, TeamSpeak, Mumble, Steam and more."), ("Microphone", "Push-to-talk, a mute key and noise removal."), ("The mix", "How loud each source is in a clip, before you save."), ("Afterwards", "Every track from silent to 500 % in the editor.")]),
  ("editor", "Editor", [
-  ("Trim and cut out", "Keep the moment, or take pieces out of the middle."), ("Auto captions", "Written on your PC from your voice and the voice chat."), ("Text, boxes, blur, stickers", "On the picture, as long as you want."), ("Vertical 9:16", "For TikTok, Shorts and Reels. Drag the frame to what matters."), ("Montages", "Several clips, music and text in one video."), ("GIF", "Turns a moment into a moving picture."), ("Speed, freeze and zoom", "Slow down or hold the second that counts."), ("Undo", "And the original stays as it is.")]),
+  ("Trim and cut out", "Keep the moment, or take pieces out of the middle."), ("Auto captions", "Written on your PC from your voice and the voice chat."), ("Text, boxes, blur, images", "On the picture, as long as you want."), ("Vertical 9:16", "For TikTok, Shorts and Reels. Drag the frame to what matters."), ("Montages", "Several clips, music and text in one video."), ("GIF", "Turns a moment into a moving picture."), ("Speed, freeze and zoom", "Slow down or hold the second that counts."), ("Undo", "And the original stays as it is.")]),
  ("library", "Library", [
   ("Sorted by game", "Clips get the game's name, and a folder of their own if you like."), ("Favourites, tags and notes", "Filter by any of them, or search."), ("Clips saved twice", "Found, with the very short and the biggest ones."), ("Shrink old clips", "To about half the size while your PC is idle."), ("Auto-delete", "Off until you turn it on. Favourites always stay."), ("Bring in old clips", "From Medal, SteelSeries Moments, Outplayed or any folder, with their dates.")]),
  ("sharing", "Sharing", [
@@ -238,7 +245,8 @@ def build(make, icon, CHECK):
     strip = lambda Q: [(a, kb(b)) for a, b in Q]
 
     # help
-    hub = rows([(h[1], h[2], h[3], f"/help/{h[0]}") for h in HELP])
+    # "Windows protected your PC" hardly shows since Echo is signed: a line under the list, not a card in it
+    hub = rows([(h[1], h[2], h[3], f"/help/{h[0]}") for h in HELP if h[0] != "windows-protected-your-pc"]) + RARE
     common = [("Is Echo free?", "Yes. The app is free, and so is an Echo Cloud account with 5 GB. You only pay if you want more cloud space."),
               ("What do I need to run Echo?", "Windows 10 (version 1903 or newer) or Windows 11, 64-bit, or a current 64-bit Linux. And a graphics card with a video encoder: practically every NVIDIA, AMD or Intel card from the last eight years. More on <a href=\"/download\">the download page</a> and on <a href=\"/linux\">Echo for Linux</a>."),
               ("Are my clips uploaded?", "No. They stay on your PC until you make a link, or turn on a cloud."),

@@ -44,7 +44,7 @@
 "180e7a4ad2": "Echo – kostenloser Game-Clip-Recorder für Windows & Linux",
 "18a4d11390": "<span class=\"t-label\">Aufnehmen</span><a href=\"/#features\">Mit einer Taste speichern</a><a href=\"/#sound\">Tonspuren</a><a href=\"/features#recording\">Screenshots und Lesezeichen</a>",
 "1b7b3e7cb7": "<b>Erster Start:</b> Wähl deine Speichern-Taste und wo die Clips landen. Dann spiel los.",
-"1bfd9f2451": "<span class=\"t-label\">Schneiden</span><a href=\"/#edit\">Schneiden und Untertitel</a><a href=\"/features#editor\">Hochkant-Clips, Montagen, GIFs</a>",
+"1bfd9f2451": "<span class=\"t-label\">Bearbeiten</span><a href=\"/#edit\">Schneiden und Untertitel</a><a href=\"/features#editor\">Hochkant-Clips, Montagen, GIFs</a>",
 "1ede42a7ef": "Fragen zu Echo",
 "1eef3b7a53": "<a href=\"/vs-medal\">Der ganze Vergleich: Echo vs Medal</a>",
 "1f59723013": "Echo – kostenloser Game-Clip-Recorder für Windows &amp; Linux",
@@ -182,7 +182,7 @@
 "7aa6de3c15": "Angaben zu Medal aus Medals eigenen Support- und Premium-Seiten, geprüft am 11. November 2026. Medal ist eine Marke ihres Inhabers; Echo steht in keiner Verbindung dazu.",
 "7b3440ac2e": "<b>Medal</b><small>Kostenloser Plan</small>",
 "7b72883e07": "Diese Woche",
-"7bfed49601": "<i aria-hidden=\"true\">2</i><span>Schneiden</span>",
+"7bfed49601": "<i aria-hidden=\"true\">2</i><span>Bearbeiten</span>",
 "7d4048f2f2": "Hotkeys <span class=\"sadd\" data-k=\"hotkey\">+ Hotkey hinzufügen</span>",
 "7eb7e16fcd": "<a href=\"/guides\">Alle Anleitungen</a>",
 "7ee263150e": "Clips & Speicher",
@@ -394,6 +394,8 @@
 "ffd8e3bf99": "Share-Links, die direkt in Discord laufen",
 "ada381859e": "Discord Free 20 MB · Nitro Basic 50 MB · Nitro 1 GB",
 "965b420942": "<img alt=\"\" height=\"228\" loading=\"lazy\" sizes=\"(max-width: 639px) 92vw, 30vw\" src=\"/img/clip-sw3.webp\" srcset=\"/img/clip-sw3-300.webp 300w, /img/clip-sw3.webp 405w, /img/clip-sw3-810.webp 810w\" width=\"405\"/><b translate=\"no\">Star Wars Battlefront II</b>",
-"9688635ed5": "<a href=\"/clips\">Clips</a>",
-"b03b262273": "<a class=\"nav__link\" href=\"/clips\">Clips</a>"
+"bf999cb51f": "<a href=\"/clips\">Community</a>",
+"c15b64b2dc": "<a class=\"nav__link\" href=\"/clips\">Community</a>",
+"427296e30f": "<a class=\"nav__link\" href=\"/pricing\">Echo unterstützen</a>",
+"d6f405967e": "<a aria-current=\"page\" class=\"nav__link\" href=\"/pricing\">Echo unterstützen</a>"
 }

@@ -658,6 +658,8 @@ component NameLine inherits Rectangle {
         background: T.bg;
         property <bool> done;
         ti := TextInput {
+            selection-background-color: T.accent.with-alpha(0.45);
+            selection-foreground-color: T.text;
             x: 5px;
             width: parent.width - 10px;
             text: data.title;
@@ -1632,6 +1634,7 @@ export component FilterPanel inherits Rectangle {
                         font-size: T.fs-s;
                         color: T.text;
                         selection-background-color: T.accent.with-alpha(0.45);
+                        selection-foreground-color: T.text;
                         edited => { root.search(self.text); }
                         key-pressed(e) => {
                             if (e.text == Key.Escape) {

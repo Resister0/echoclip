@@ -269,7 +269,7 @@ pub fn overlay(e: &Editor, m: &crate::mpv::Mpv) {
         let mut s = s.borrow_mut();
         let gone: Vec<usize> = s.keys().filter(|k| !want.contains_key(k)).copied().collect();
         for id in gone {
-            m.command(&["overlay-remove", &id.to_string()]);
+            crate::edui::ov(m, &["overlay-remove", &id.to_string()]);
             s.remove(&id);
         }
         for (id, (key, x, y, w, h, d, fi, op)) in want {
@@ -277,7 +277,7 @@ pub fn overlay(e: &Editor, m: &crate::mpv::Mpv) {
                 if v.1 != (x, y) {
                     let (vw, vh) = (w - (-x).max(0) as u32, h - (-y).max(0) as u32);
                     let addr = v.2.as_ptr() as usize;
-                    m.command(&["overlay-add", &id.to_string(), &x.max(0).to_string(), &y.max(0).to_string(), &format!("&{addr}"), "0", "bgra", &vw.to_string(), &vh.to_string(), &(vw * 4).to_string()]);
+                    crate::edui::ov(m, &["overlay-add", &id.to_string(), &x.max(0).to_string(), &y.max(0).to_string(), &format!("&{addr}"), "0", "bgra", &vw.to_string(), &vh.to_string(), &(vw * 4).to_string()]);
                     v.1 = (x, y);
                 }
                 continue;
@@ -298,7 +298,7 @@ pub fn overlay(e: &Editor, m: &crate::mpv::Mpv) {
                 p.swap(0, 2);
             }
             let addr = buf.as_ptr() as usize;
-            m.command(&["overlay-add", &id.to_string(), &x.max(0).to_string(), &y.max(0).to_string(), &format!("&{addr}"), "0", "bgra", &vw.to_string(), &vh.to_string(), &(vw * 4).to_string()]);
+            crate::edui::ov(m, &["overlay-add", &id.to_string(), &x.max(0).to_string(), &y.max(0).to_string(), &format!("&{addr}"), "0", "bgra", &vw.to_string(), &vh.to_string(), &(vw * 4).to_string()]);
             // the old pixels may only go once mpv has the new ones
             s.insert(id, (key, (x, y), buf));
         }
@@ -311,7 +311,7 @@ pub fn clear(m: Option<&crate::mpv::Mpv>) {
         let mut s = s.borrow_mut();
         if let Some(m) = m {
             for id in s.keys() {
-                m.command(&["overlay-remove", &id.to_string()]);
+                crate::edui::ov(m, &["overlay-remove", &id.to_string()]);
             }
         }
         s.clear();

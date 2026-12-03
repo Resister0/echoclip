@@ -122,7 +122,7 @@ pub fn keep_turning(a: &AppWindow, st: &Store) {
 
 // the Echo Profile's own colours: they live in the profile form (saved with Save), not in the settings
 const PF_KEY: &str = "pf_color";
-const PF_KEY2: &str = "pf_color2"; // the banner's second colour (supporters)
+const PF_KEY2: &str = "pf_color2"; // the banner's second colour (Echo Premium)
 
 fn is_pf(key: &str) -> bool {
     key == PF_KEY || key == PF_KEY2
