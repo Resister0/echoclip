@@ -4,7 +4,8 @@ import { T, Ic, Icon, Tip, TipArea, TipLayer, Toast, Notes, Note, ToastLayer, Ic
 export { CopyCfg } // Copy menu sizes + default (copy.rs)
 import { Card, GridRow, FOpt, FLine, Flip, HoverVid, Lib, CDrag, CardView, ListCard, SavingCard, FilterPanel, FPill } from "library.slint";
 import { Play, PlayerView } from "player.slint";
-import { Pf, PfBadge, PfClip, PfFriend, PfSwatch } from "lib_profile.slint"; // Echo Profile
+import { Pf, PfBadge, PfClip, PfSwatch } from "lib_profile.slint"; // Echo Profile
+import { Pp, PpOpt, PpBox, PpLink, PpMoment, PpField } from "lib_profile_page.slint"; // Echo Profile > Your page
 import { Fx, FxPart, FxLayer } from "lib_fx.slint"; // background effect
 import { SDrop, SDropLayer } from "settings.slint"; // shared Settings dropdown list
 import { S, Cp, EcPlans, EcPlan, SOpt, SRow, SBox, SNav, ThemeCard, SettingsPage, SettingsNav, TopGlow } from "settings.slint";
@@ -43,7 +44,7 @@ import "fonts/JetBrainsMono-Regular.ttf";
 import "fonts/JetBrainsMono-SemiBold.ttf";
 export { Focus }
 
-export { Fx, FxPart, Pf, PfBadge, PfClip, PfFriend, PfSwatch }
+export { Fx, FxPart, Pf, PfBadge, PfClip, PfSwatch, Pp, PpOpt, PpBox, PpLink, PpMoment, PpField }
 export { Card, GridRow, FOpt, FLine, Flip, HoverVid, Lib, CDrag, Tidy, TRow, Shots, Shot, Play, Toast, Notes, Note, S, SOpt, SRow, SBox, SNav, ThemeCard, T, Dlg, DChoice, HomeState, Upd, UpdOld, Su, SuStep, LangItem, Tour, Cp, EcPlans, EcPlan, Cm, CmItem, Ecm, EcmRow, Ed, EdSeg, EdTxt, EdTick, EdAud, EdMenu }
 
 export struct NavItem {
@@ -127,7 +128,6 @@ component NavBtn inherits Rectangle {
     in property <string> folder;
     in property <bool> drag-ok;
     in property <string> drop;
-    in property <string> label-edit;      // rename box text to start with
     in property <bool> menu-ok;           // folder rows: right-click menu
     in property <bool> menu-real;         // a real folder (not only a name prefix)
     in property <bool> menu-empty;        // no clips inside: Delete is offered
@@ -323,6 +323,8 @@ component NavBtn inherits Rectangle {
             background: T.bg;
             property <bool> done;
             rn := TextInput {
+                selection-background-color: T.accent.with-alpha(0.45);
+                selection-foreground-color: T.text;
                 x: 8px;
                 width: parent.width - 16px;
                 text: root.label;
@@ -392,6 +394,8 @@ component NewFolderBox inherits Rectangle {
             width: parent.width - 16px;
         }
         nfi := TextInput {
+            selection-background-color: T.accent.with-alpha(0.45);
+            selection-foreground-color: T.text;
             x: 8px;
             width: parent.width - 16px;
             font-size: T.fs-m;
@@ -1943,68 +1947,75 @@ export component AppWindow inherits Window {
                             }
                             }
                             // .searchbox (the Ctrl F keys on its right, like the Settings search)
-                            Rectangle {
+                            // the box's edge lights up a little under the mouse, like the site's copy of the app
+                            shov := TouchArea {
                                 width: 250px;
                                 height: 36px;
-                                border-radius: T.r-m;
-                                // solid and without a glow: a glow behind a see-through box filled it with violet
-                                background: T.panel;
-                                border-width: 1px;
-                                border-color: sti.has-focus ? T.accent : T.line;
-                                sta := TouchArea {
-                                    mouse-cursor: MouseCursor.text;
-                                    clicked => { sti.focus(); }
-                                }
-                                Icon {
-                                    x: 11px;
-                                    y: 10px;
-                                    width: 16px;
-                                    height: 16px;
-                                    commands: Ic.search;
-                                    stroke: T.dim;
-                                }
-                                if sti.text == "" && !sti.has-focus: HorizontalLayout {
-                                    x: parent.width - self.preferred-width - 7px;
-                                    spacing: 3px;
-                                    Kbd { y: (parent.height - self.height) / 2; text: "Ctrl"; }
-                                    Kbd { y: (parent.height - self.height) / 2; text: "F"; }
-                                }
-                                if sti.text == "": Text {
-                                    x: 34px;
-                                    text: Tr.t("Search clips…");
-                                    font-size: T.fs-m;
-                                    color: T.dim;
-                                    vertical-alignment: center;
-                                    height: parent.height;
-                                }
-                                sti := TextInput {
-                                    x: 34px;
-                                    width: parent.width - 46px;
-                                    height: parent.height;
-                                    vertical-alignment: center;
-                                    single-line: true;
-                                    font-size: T.fs-m;
-                                    color: T.text;
-                                    selection-background-color: T.accent.with-alpha(0.45);
-                                    edited => { root.search(self.text); }
-                                    // Echo: Esc in the search box empties it and leaves it
-                                    key-pressed(e) => {
-                                        if (e.text == Key.Escape) {
-                                            // Echo's Esc also clears a selection (the selection bar's Clear)
-                                            if (root.picked-n > 0) {
-                                                root.pick-clear();
+                                Rectangle {
+                                    width: 250px;
+                                    height: 36px;
+                                    border-radius: T.r-m;
+                                    // solid and without a glow: a glow behind a see-through box filled it with violet
+                                    background: T.panel;
+                                    border-width: 1px;
+                                    border-color: sti.has-focus ? T.accent : shov.has-hover ? T.line.mix(T.text, 0.9) : T.line;
+                                    animate border-color { duration: 120ms; }
+                                    sta := TouchArea {
+                                        mouse-cursor: MouseCursor.text;
+                                        clicked => { sti.focus(); }
+                                    }
+                                    Icon {
+                                        x: 11px;
+                                        y: 10px;
+                                        width: 16px;
+                                        height: 16px;
+                                        commands: Ic.search;
+                                        stroke: T.dim;
+                                    }
+                                    if sti.text == "" && !sti.has-focus: HorizontalLayout {
+                                        x: parent.width - self.preferred-width - 7px;
+                                        spacing: 3px;
+                                        Kbd { y: (parent.height - self.height) / 2; text: "Ctrl"; }
+                                        Kbd { y: (parent.height - self.height) / 2; text: "F"; }
+                                    }
+                                    if sti.text == "": Text {
+                                        x: 34px;
+                                        text: Tr.t("Search clips…");
+                                        font-size: T.fs-m;
+                                        color: T.dim;
+                                        vertical-alignment: center;
+                                        height: parent.height;
+                                    }
+                                    sti := TextInput {
+                                        x: 34px;
+                                        width: parent.width - 46px;
+                                        height: parent.height;
+                                        vertical-alignment: center;
+                                        single-line: true;
+                                        font-size: T.fs-m;
+                                        color: T.text;
+                                        selection-background-color: T.accent.with-alpha(0.45);
+                                        selection-foreground-color: T.text;
+                                        edited => { root.search(self.text); }
+                                        // Echo: Esc in the search box empties it and leaves it
+                                        key-pressed(e) => {
+                                            if (e.text == Key.Escape) {
+                                                // Echo's Esc also clears a selection (the selection bar's Clear)
+                                                if (root.picked-n > 0) {
+                                                    root.pick-clear();
+                                                }
+                                                self.text = "";
+                                                root.search("");
+                                                keys.focus();
+                                                return accept;
                                             }
-                                            self.text = "";
-                                            root.search("");
-                                            keys.focus();
-                                            return accept;
+                                            // shortcuts stay out of the box - F2 went up to `keys` and renamed the
+                                            // hovered card
+                                            if (e.text == Key.F2) {
+                                                return accept;
+                                            }
+                                            reject
                                         }
-                                        // shortcuts stay out of the box - F2 went up to `keys` and renamed the
-                                        // hovered card
-                                        if (e.text == Key.F2) {
-                                            return accept;
-                                        }
-                                        reject
                                     }
                                 }
                             }
@@ -2413,6 +2424,8 @@ export component AppWindow inherits Window {
                                     vertical-alignment: center;
                                 }
                                 nf := TextInput {
+                                    selection-background-color: T.accent.with-alpha(0.45);
+                                    selection-foreground-color: T.text;
                                     x: 8px;
                                     width: parent.width - 16px;
                                     font-size: T.fs-s;

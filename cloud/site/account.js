@@ -1,4 +1,5 @@
-// Signed in on the website: the account button in the header, and for moderators a bar on clip and profile pages.
+// Signed in on the website: the account button in the header, and for moderators their part of the "more" menu on clip
+// and profile pages.
 // The session stays in this browser (localStorage), nothing is asked from the server while nobody is signed in.
 (() => {
   const KEY = "echo_site_token", T = (s) => (window.ECHO_T && window.ECHO_T[s]) || s;
@@ -21,18 +22,13 @@ header .bar>.ac{margin-left:auto}header .bar>.top+.ac{margin-left:8px}@media(max
 .ac i{position:relative;display:grid;place-items:center;width:30px;height:30px;border-radius:50%;color:#fff;font-style:normal;font-size:14px;font-weight:500}
 .ac i img{width:100%;height:100%;border-radius:50%;object-fit:cover}
 .ac i[data-n]::after{content:attr(data-n);position:absolute;right:-7px;top:-6px;min-width:18px;height:18px;padding:0 5px;border-radius:9px;background:#e0483f;color:#fff;font-size:12px;line-height:18px;text-align:center;box-shadow:0 0 0 2px #0a0a0a}
-.ac__pop{position:absolute;right:0;top:calc(100% + 10px);z-index:60;width:max-content;min-width:210px;max-width:min(300px,calc(100vw - 40px));padding:8px;border-radius:16px;background:#151515;border:1px solid #ffffff1f;box-shadow:0 20px 60px #000a;font-size:15px}
+.ac__pop{position:absolute;right:0;top:calc(100% + 8px);z-index:60;width:max-content;min-width:240px;max-width:min(320px,calc(100vw - 32px));padding:6px;border-radius:14px;background:#18181b;border:1px solid #ffffff24;box-shadow:0 18px 50px #000a;font-size:15px;text-align:left}
 .ac__pop[hidden]{display:none}
-.ac__pop p{margin:0;padding:8px 12px 10px;color:#efefef;font-weight:500;overflow-wrap:anywhere}.ac__pop p small{display:block;color:#a8a8ad;font-size:13px;font-weight:400}
-.ac__pop :is(a,button){display:flex;align-items:center;gap:8px;width:100%;min-height:44px;padding:0 12px;border:0;border-radius:10px;background:none;color:#efefef;font:inherit;text-align:left;text-decoration:none;cursor:pointer}
-.ac__pop :is(a,button):hover{background:#ffffff12}.ac__pop b{margin-left:auto;padding:0 8px;border-radius:99px;background:#e0483f;font-size:13px;font-weight:500}
+.ac__pop p{margin:0 0 4px;padding:8px 12px 10px;border-bottom:1px solid #ffffff14;color:#efefef;font-weight:500;overflow-wrap:anywhere}.ac__pop p small{display:block;color:#a8a8ad;font-size:13px;font-weight:400}
+.ac__pop :is(a,button){display:flex;align-items:center;gap:10px;width:100%;min-height:40px;padding:0 12px;border:0;border-radius:9px;background:none;color:#efefef;font:inherit;font-size:14.5px;text-align:left;text-decoration:none!important;cursor:pointer}
+.ac__pop :is(a,button) svg{width:18px;height:18px;flex:none;color:#a0a0ab}.ac__pop :is(a,button):hover,.ac__pop :is(a,button):focus-visible{background:#ffffff12;outline:none}.ac__pop .off{margin-top:4px;border-top:1px solid #ffffff14;border-radius:0 0 9px 9px}.ac__pop em{margin-left:auto;padding-left:12px;color:#a8a8ad;font-size:13px;font-style:normal;white-space:nowrap}.ac__pop em.mn{font-family:"JetBrains Mono",ui-monospace,monospace;font-size:12.5px}.ac__pop b{margin-left:auto;padding:0 8px;border-radius:99px;background:#e0483f;font-size:13px;font-weight:500}
 @media(max-width:1023px){.nav.is-open .nav__actions{grid-template-columns:auto auto 1fr;align-items:center}.nav.is-open .nav__actions>.btn{grid-column:1/-1}.nav.is-open .ac__pop{top:auto;bottom:calc(100% + 10px)}.nav.is-open .ac{justify-self:end}}
-.ac :focus-visible{outline:2px solid #a996ff;outline-offset:2px}
-.mb{display:flex;flex-wrap:wrap;align-items:center;gap:10px 12px;margin:20px 0 0;padding:12px 12px 12px 18px;border-radius:16px;background:#151515;border:1px solid #ffffff1f;font-size:15px}
-.mb svg{width:20px;height:20px;flex:none;fill:none;stroke:#a996ff;stroke-width:1.8;stroke-linejoin:round}
-.mb span{margin-right:auto;min-width:0;color:#c4c4c4}.mb span b{color:#efefef;font-weight:500}.mb .bad{color:#ff8b84}
-.mb :is(a,button){display:inline-flex;align-items:center;min-height:40px;padding:0 16px;border-radius:999px;border:1px solid #ffffff2b;background:none;color:#efefef;font:inherit;font-weight:500;text-decoration:none;cursor:pointer}
-.mb :is(a,button):hover{background:#ffffff12}.mb .danger{color:#ff8b84}`;
+.ac :focus-visible{outline:2px solid #a996ff;outline-offset:2px}`;
   document.head.append(css);
 
   // where the button goes: before Download on the site's pages, at the end of the header on clip and profile pages
@@ -66,41 +62,52 @@ header .bar>.ac{margin-left:auto}header .bar>.top+.ac{margin-left:8px}@media(max
     try { sessionStorage.setItem("echo_site_me", JSON.stringify({ at: Date.now(), x: r.x })); } catch { /* fine */ }
     return r.x;
   }
+  const I = {"star": "M12 3.5l2.6 5.3 5.9.9-4.3 4.1 1 5.8L12 16.9l-5.2 2.7 1-5.8-4.3-4.1 5.9-.9z", "acc": "M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8z M4.5 20c1-3.6 4-5.5 7.5-5.5s6.5 1.9 7.5 5.5", "look": "M12 3a9 9 0 1 1 0 18 9 9 0 0 1 0-18z M12 3v18", "link": "M10 14a4 4 0 0 0 5.66 0l3-3a4 4 0 0 0-5.66-5.66l-1 1 M14 10a4 4 0 0 0-5.66 0l-3 3a4 4 0 0 0 5.66 5.66l1-1", "lib": "M5 5h14a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2z M10 9.2v5.6l4.6-2.8z", "shield": "M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z", "set": "M3.5 8h8.5 M17 8h3.5 M3.5 16h3.5 M12 16h8.5 M14.5 10.2a2.2 2.2 0 1 0 0-4.4 2.2 2.2 0 0 0 0 4.4z M9.5 18.2a2.2 2.2 0 1 0 0-4.4 2.2 2.2 0 0 0 0 4.4z", "off": "M12 3v8M6.3 6.3a8 8 0 1 0 11.4 0"};
+  const ic = (d) => `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${d}"/></svg>`;
   function menu(m) {
     const name = m.name || m.email;
     box.innerHTML = `<button type="button" aria-haspopup="true" aria-expanded="false" aria-label="${esc(name)}"><i style="background:${esc(m.color)}"${m.open ? ` data-n="${m.open > 99 ? "99+" : m.open}"` : ""}>${m.avatar ? `<img src="${esc(m.avatar)}" alt="">` : esc(name[0].toUpperCase())}</i></button>
       <div class="ac__pop" hidden><p>${esc(name)}<small>${m.handle ? "@" + esc(m.handle) : T("No profile yet")}</small></p>
-      ${m.handle ? `<a href="/u/${esc(m.handle)}">${T("Your profile")}</a>` : ""}<a href="/links">${T("My links")}</a>${m.clips ? `<a href="/clips">${T("Clips")}</a>` : ""}${m.level ? `<a href="/mod">Moderation${m.open ? `<b>${m.open}</b>` : ""}</a>` : ""}${m.level === "admin" ? `<a href="/admin">Admin</a>` : ""}
-      <button type="button" class="off">${T("Sign out")}</button></div>`;
+      ${m.handle ? `<a href="/u/${esc(m.handle)}">${ic(I.acc)}${T("Your profile")}</a><a href="/customize">${ic(I.look)}${T("Customise your page")}</a>` : ""}<a href="/links">${ic(I.link)}${T("My links")}</a><a href="/pricing">${ic(I.star)}${T("Echo Premium")}${m.ends ? `<em>${esc(T("ends"))} ${new Date(m.ends * 1000).toLocaleDateString((document.documentElement.lang || "en").replace(/^en$/, "en-GB"), { day: "numeric", month: "short" })}</em>` : m.plan && m.plan !== "on" ? `<em class="mn">${esc(m.plan)}</em>` : ""}</a>${m.clips ? `<a href="/clips">${ic(I.lib)}${T("Clips")}</a>` : ""}${m.level ? `<a href="/mod">${ic(I.shield)}Moderation${m.open ? `<b>${m.open}</b>` : ""}</a>` : ""}${m.level === "admin" ? `<a href="/admin">${ic(I.set)}Admin</a>` : ""}
+      <button type="button" class="off">${ic(I.off)}${T("Sign out")}</button></div>`;
     const b = box.querySelector("button"), pop = box.querySelector(".ac__pop");
     const shut = () => { pop.hidden = true; b.setAttribute("aria-expanded", "false"); };
-    b.onclick = (e) => { e.stopPropagation(); pop.hidden = !pop.hidden; b.setAttribute("aria-expanded", String(!pop.hidden)); };
+    b.onclick = (e) => { e.stopPropagation(); pop.hidden = !pop.hidden; b.setAttribute("aria-expanded", String(!pop.hidden)); if (!pop.hidden) document.dispatchEvent(new CustomEvent("echo-popup", { detail: pop })); };
+    // one menu at a time (language, theme, this one, the "more" menus)
+    document.addEventListener("echo-popup", (e) => { if (e.detail !== pop && !pop.hidden) shut(); });
     document.addEventListener("click", (e) => { if (!pop.hidden && !pop.contains(e.target)) shut(); });
     document.addEventListener("keydown", (e) => { if (e.key === "Escape" && !pop.hidden) { shut(); b.focus(); } });
     box.querySelector(".off").onclick = async () => { try { await api("POST", "/auth/logout"); } catch { /* the session runs out by itself */ } forget(); location.href = location.pathname === "/mod" ? "/" : location.pathname; };
   }
+  // moderation is a part of the page's "more" menu (the red number on it = open reports), not buttons in everybody's view
   async function modBar(m) {
-    const kind = page[1], target = page[2];
+    // this file is added by site.js, so it can run before the page's own scripts (ask.js brings the menu)
+    if (document.readyState === "loading") await new Promise((done) => document.addEventListener("DOMContentLoaded", done, { once: true }));
+    const kind = page[1], target = page[2], btn = document.getElementById("more");
+    if (!btn || !window.echoMenu) return;
     const r = await api("GET", `/mod/about?kind=${kind}&target=${encodeURIComponent(target)}`);
     if (!r.ok) return;
     const { kit } = await import("/modkit.js");
     const { ACT, post } = kit({ token, level: m.level });
-    const x = r.x, full = m.level !== "helper", el = document.createElement("section"), self = x.handle && x.handle === m.handle;
-    el.className = "mb"; el.setAttribute("aria-label", "Moderation");
-    el.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/></svg>
-      <span>${x.suspended ? `<b class="bad">Suspended.</b> ` : ""}${x.open ? `<b>${x.open} report${x.open === 1 ? "" : "s"}:</b> ${esc(x.reasons.join(", "))}` : "<b>No reports</b>"}</span>
-      ${x.open ? `<button data-a="dismiss">Nothing wrong</button>` : ""}${kind === "s" ? `<button class="danger" data-a="hide">Hide link</button>${clip && clip.dataset.public ? `<button class="danger" data-a="unlist">Off the Clips page</button>` : ""}` : `<button class="danger" data-a="clean">Clear parts</button>`}
-      ${full && !self && x.handle ? `<button class="danger" data-a="${x.suspended ? "lift" : "suspend"}">${x.suspended ? "Lift suspension" : "Suspend"}</button>` : ""}<a href="/mod?who=${encodeURIComponent(kind === "s" ? "/s/" + target : "@" + target)}">Who is it?</a>`;
-    document.querySelector(kind === "s" ? ".info" : ".head").after(el);
-    const again = () => location.reload();
-    el.querySelectorAll("[data-a]").forEach((b) => b.onclick = async () => {
-      const a = b.dataset.a;
-      if (a === "dismiss") { const no = await post("/mod/dismiss", { kind, target }); if (no) b.textContent = no; else { el.remove(); modBar(m); } }
-      else if (a === "hide") ACT.hide(target, () => { location.href = "/mod?who=" + encodeURIComponent("/s/" + target); });
-      else if (a === "unlist") ACT.unlist(target, again);
-      else if (a === "clean") ACT.clean(target, again);
-      else ACT[a]("@" + x.handle, again, "@" + x.handle);
-    });
+    const x = r.x, full = m.level !== "helper", self = x.handle && x.handle === m.handle, admin = m.level === "admin";
+    const who = kind === "s" ? "/s/" + target : "@" + target, again = () => location.reload();
+    const menu = echoMenu(btn);
+    const status = `${x.suspended ? `<b class="bad">Suspended.</b> ` : ""}${x.open ? `<b>${x.open} open report${x.open === 1 ? "" : "s"}:</b> ${esc(x.reasons.join(", "))}` : "No open reports."}`;
+    menu.part("mod", { title: "Moderation", note: status, items: [
+      x.open && { label: "Nothing wrong with it", icon: "M5 12.5l4.5 4.5L19 7.5", act: async () => {
+        const no = await post("/mod/dismiss", { kind, target });
+        if (no) { menu.note("mod", `<b class="bad">${esc(no)}</b>`); menu.open(true); } else modBar(m);
+      } },
+      kind === "u" && full && x.handle && { label: "Badges…", icon: "M12 3.5l2.6 5.3 5.9.9-4.3 4.1 1 5.8L12 16.9l-5.2 2.7 1-5.8-4.3-4.1 5.9-.9z", act: () => ACT.badges("@" + x.handle, again) },
+      kind === "u" && admin && x.handle && !self && { label: "Role…", icon: "M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z", act: () => ACT.role("@" + x.handle, again) },
+      { label: "Everything about them", icon: "M7 17L17 7M8 7h9v9", href: "/mod?who=" + encodeURIComponent(who) },
+      kind === "s" && !self && { label: "Hide the link…", icon: "M3 3l18 18 M10.6 5.1A10 10 0 0 1 12 5c6.5 0 10 7 10 7a17 17 0 0 1-3.2 4.2 M6.6 6.6A17 17 0 0 0 2 12s3.5 7 10 7a9.6 9.6 0 0 0 5.4-1.6 M9.9 9.9a3 3 0 0 0 4.2 4.2", danger: true, act: () => ACT.hide(target, () => { location.href = "/mod?who=" + encodeURIComponent("/s/" + target); }) },
+      kind === "s" && !self && clip && clip.dataset.public && { label: "Take it off the Community page…", icon: "M5 12h14", danger: true, act: () => ACT.unlist(target, again) },
+      kind === "u" && { label: "Clear parts of the profile…", icon: "M4 20h16 M7 20l2-9h6l2 9 M12 11V4", danger: true, act: () => ACT.clean(target, again) },
+      full && !self && x.handle && (x.suspended ? { label: "Lift the suspension…", icon: "M5 12.5l4.5 4.5L19 7.5", act: () => ACT.lift("@" + x.handle, again, "@" + x.handle) }
+        : { label: "Suspend…", icon: "M5.6 5.6l12.8 12.8 M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18z", danger: true, act: () => ACT.suspend("@" + x.handle, again, "@" + x.handle) }),
+    ] });
+    menu.count(x.open);
   }
   me().then((m) => {
     if (!m) return;

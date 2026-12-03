@@ -2,7 +2,6 @@
 "021710fa78": "månad",
 "0289d2225e": "I Echo krymper den här knappen klippet så att det ryms i Nitro Basic och kopierar det sedan.",
 "0655cae27a": "Spara i molnet",
-"08ecbfaf90": "Trimma, redigera, texta och dela utan ett annat program. Delningslänkar spelas direkt i Discord.",
 "0a4cb13c05": "Visa i mappen",
 "0a7cef6ed4": "I Echo visar den här knappen klippet i sin mapp.",
 "0a8dd6adce": "7 dagar",
@@ -24,6 +23,7 @@
 "5301648dcf": "Redigera",
 "5865ecb926": "I Echo kopierar den här knappen klippet i full kvalitet.",
 "68e8b75b19": "Allt som händer efteråt",
+"6bb0b36839": "Mina länkar",
 "6d745b302e": "Nej tack",
 "6e14f4c5ee": "Ta med gamla klipp",
 "74254f5cf2": "I Echo kopierar den här knappen klippet. Klistra in det i Discord eller var du vill.",
@@ -39,6 +39,7 @@
 "8cf50df2fb": "Ladda ner Echo →",
 "90e40d5043": "Kom igång",
 "9c3c295f07": "mindre",
+"9c3e2e1023": "Anpassa din sida",
 "a68e7a59e9": "Anpassad storlek",
 "a99be3da0c": "Går ut",
 "ada2e9e96f": "Logga in",
@@ -68,5 +69,9 @@
 "f1e9233837": "~81 MB minne när den spelar in i bakgrunden: en native-app i Rust utan medföljande webbläsare. Echo spelar in i bakgrunden utan att kosta bildfrekvens, även på svagare datorer.",
 "f2b57f770d": "I Echo laddar den här knappen upp klippet till Echo Cloud, så att du kan frigöra plats på den här datorn.",
 "f6fdbe48dc": "Ta bort",
-"fbc7985b7b": "I Echo klickar du på en snabbtangent och trycker på de tangenter du vill ha."
+"fbc7985b7b": "I Echo klickar du på en snabbtangent och trycker på de tangenter du vill ha.",
+"38d2eab449": "Echo Premium",
+"553c112351": "Trimma klippet, lägg till text och bildtexter, sätt ihop flera klipp till ett och exportera. Echo kan till och med skriva bildtexter av det som sades.",
+"7454924842": "För högt i samtalet? Sänk det efteråt.",
+"567747056c": "Spel, röstchatt, webbläsare och musikappar får var sitt spår och sin volym. Mikrofonen får tryck för att tala och borttagning av bakgrundsbrus."
 }

@@ -1,4 +1,4 @@
-//! Helper processes that must not outlive Echo (download-bar session, 10 Nov 2026). The cloud streaming server
+//! Helper processes that must not outlive Echo (10 Nov 2026). The cloud streaming server
 //! (`rclone serve http`, ~40-80 MB RAM) was left running after Echo quit or was restarted: three of them from
 //! 16:31-16:47 were still alive at 18:45 (parent = systemd), and each Echo start added one more.
 //! - Linux: the child gets PR_SET_PDEATHSIG = SIGTERM, so the kernel ends it as soon as Echo is gone (quit, crash,

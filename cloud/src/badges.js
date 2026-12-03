@@ -1,24 +1,29 @@
-// Badges on profiles, and who supports Echo. A supporter has paid for a plan (Echo Premium). They get a badge, a ring around the picture, a second banner colour and more pins.
+// Badges on profiles, and who has Echo Premium. Premium = a plan (paid, or a code); it gives the Premium badge while it runs, a ring around
+// the picture, a second banner colour and more pins. Supporter is a badge the admin gives to people who help out (testing, translating, answering).
 const now = () => Math.floor(Date.now() / 1000);
-/// supporting before this day gives the Early Supporter badge for good
+/// paying for Premium before this day gives the Early Premium badge for good
 export const EARLY_SUPPORT = Date.UTC(2027, 6, 1) / 1000;
 /// a profile made before this day has the Early badge
 export const EARLY_PROFILE = Date.UTC(2027, 0, 1) / 1000;
-export const PINS_SUPPORTER = 12;
+export const PINS_PREMIUM = 12;
 
 // id: [name, what it means, icon path (24 px, stroke), colour]. The app draws what it gets here.
 export const BADGES = {
+  founder: ["Founder", "Started Echo", "M4 17.5L3 7.5l5 4 4-6.5 4 6.5 5-4-1 10z M4 20.5h16", "#e3b341"],
+  admin: ["Admin", "Runs Echo and its community", "M8.5 9.5a6 6 0 1 0 12 0 6 6 0 1 0-12 0z M10.3 13.7L3.5 20.5 M5.5 18.5l2 2 M8 16l2 2", "#e0483f"],
+  mod: ["Moderator", "Keeps the Echo community safe", "M11 6l4-3 6 6-3 4z M13.5 10.5L4.5 19.5 M12 21h9", "#2fa8e0"],
   team: ["Echo team", "Works on Echo", "M12 3l7 3v5c0 4.6-3 8.3-7 10-4-1.7-7-5.4-7-10V6z M9 12l2.2 2.2L15.5 10", "#7c5cff"],
-  early_supporter: ["Early Supporter", "Bought from Echo when it was new", "M12 20S4 15.2 4 9.6A4.3 4.3 0 0 1 12 7.3a4.3 4.3 0 0 1 8 2.3C20 15.2 12 20 12 20z M12 10v4 M10 12h4", "#d8901f"],
-  supporter: ["Supporter", "Has paid for Echo Premium", "M12 20S4 15.2 4 9.6A4.3 4.3 0 0 1 12 7.3a4.3 4.3 0 0 1 8 2.3C20 15.2 12 20 12 20z", "#ff5c9a"],
-  years: ["Year of support", "Has paid for Echo for a whole year", "M8 13.5L6.5 21l5.5-2.5 5.5 2.5-1.5-7.5 M12 15a6 6 0 1 0 0-12 6 6 0 0 0 0 12z M10.5 7.5L12 6.5v5", "#0fa3b1"],
+  early_premium: ["Early Premium", "Had Echo Premium when Echo was new", "M7 4h10l4 5-9 11L3 9z M3 9h18 M12 20L8.5 9 10 4 M12 20l3.5-11L14 4", "#d8901f"],
+  premium: ["Echo Premium", "Has Echo Premium", "M7 4h10l4 5-9 11L3 9z M3 9h18 M12 20L8.5 9 10 4 M12 20l3.5-11L14 4", "#ff5c9a"],
+  years: ["Year of Premium", "Has had Echo Premium for a whole year", "M8 13.5L6.5 21l5.5-2.5 5.5 2.5-1.5-7.5 M12 15a6 6 0 1 0 0-12 6 6 0 0 0 0 12z M10.5 7.5L12 6.5v5", "#0fa3b1"],
+  supporter: ["Supporter", "Helps Echo out: testing, translating, answering questions", "M12 20S4 15.2 4 9.6A4.3 4.3 0 0 1 12 7.3a4.3 4.3 0 0 1 8 2.3C20 15.2 12 20 12 20z", "#f07c3f"],
   tester: ["Tester", "Runs the beta builds and reports bugs", "M9.5 3h5 M10.5 3v6L5 18.5A1.7 1.7 0 0 0 6.5 21h11a1.7 1.7 0 0 0 1.5-2.5L13.5 9V3 M8 15h8", "#17a673"],
   clipper: ["Clipper of the week", "Won clip of the week in the Echo Discord", "M8 4h8v5a4 4 0 0 1-8 0z M8 5.5H5a3 3 0 0 0 3 4 M16 5.5h3a3 3 0 0 1-3 4 M12 13v4 M8.5 20h7 M12 17v3", "#3f7cf0"],
   booster: ["Booster", "Boosts the Echo Discord", "M13 3L5 13.5h6L10 21l8-10.5h-6z", "#c13df0"],
   early: ["Early", "Made a profile in Echo's first year", "M12 3.5l2.6 5.3 5.9.9-4.2 4.1 1 5.8L12 16.8l-5.3 2.8 1-5.8L3.5 9.7l5.9-.9z", "#8a8f9c"],
 };
 /// the ones an admin gives; the others come by themselves
-export const GIVEN = ["team", "tester", "clipper", "booster"];
+export const GIVEN = ["founder", "admin", "mod", "team", "supporter", "tester", "clipper", "booster"];
 
 export const BADGE_TABLES = [
   "CREATE TABLE IF NOT EXISTS badges (user_id TEXT NOT NULL, badge TEXT NOT NULL, at INTEGER NOT NULL, PRIMARY KEY (user_id, badge))",
@@ -31,24 +36,27 @@ export const BADGE_TABLES = [
 export const SUPPORTER_COLUMNS = [["months", "INTEGER NOT NULL DEFAULT 0"]];
 export const PROFILE_COLUMNS = [["color2", "TEXT"], ["ring", "INTEGER NOT NULL DEFAULT 0"]];
 
-/// { on, since, early, years } for an account. user = row of users (polar_sub, sub_cents), mail = its scrambled address
+/// { on, since, early, years } for an account. on = has Echo Premium now (any plan, a code too); since, early and years
+/// come from real payments only (the supporters table keeps one row per payment). user = row of users, mail = its scrambled address
 export async function supporterOf(env, user, mail) {
   const r = await env.DB.prepare("SELECT MIN(at) AS since, SUM(months) AS months FROM supporters WHERE gone = 0 AND (user_id = ? OR (mail = ? AND mail != ''))").bind(user.id, mail || "").first();
-  // a plan that costs nothing (a 100 % code) doesn't count
   const paying = !!user.polar_sub && user.sub_cents !== 0;
   const since = (r && r.since) || (paying ? Math.min(now(), EARLY_SUPPORT - 1) : 0);
-  return { on: !!((r && r.since) || paying), since, early: since > 0 && since < EARLY_SUPPORT, years: Math.floor(((r && r.months) || 0) / 12) };
+  // a plan given by hand that has run out is over even before the daily job sets it back to free
+  const over = String(user.polar_sub || "").startsWith("gift:") && user.plan_until > 0 && user.plan_until < now();
+  return { on: !!user.polar_sub && !over, since, early: since > 0 && since < EARLY_SUPPORT, years: Math.floor(((r && r.months) || 0) / 12) };
 }
 
 /// the badges of a profile, in the order they're shown: [{ id, name, about, icon, color }]
 export async function badgesOf(env, p, sup) {
   const given = ((await env.DB.prepare("SELECT badge FROM badges WHERE user_id = ?").bind(p.user_id).all()).results || []).map((r) => r.badge);
   const has = new Set(given);
-  if (sup.early) has.add("early_supporter");
-  else if (sup.on) has.add("supporter");
+  // Early Premium stays for good; the plain Premium badge only while the plan runs
+  if (sup.early) has.add("early_premium");
+  else if (sup.on) has.add("premium");
   if (sup.years > 0) has.add("years");
   if (p.created < EARLY_PROFILE) has.add("early");
-  const text = (k) => (k === "years" && sup.years > 1 ? [`${sup.years} years of support`, `Has paid for Echo for ${sup.years} years`] : BADGES[k]);
+  const text = (k) => (k === "years" && sup.years > 1 ? [`${sup.years} years of Premium`, `Has had Echo Premium for ${sup.years} years`] : BADGES[k]);
   return Object.keys(BADGES).filter((k) => has.has(k)).map((k) => ({ id: k, name: text(k)[0], about: text(k)[1], icon: BADGES[k][2], color: BADGES[k][3] }));
 }
 

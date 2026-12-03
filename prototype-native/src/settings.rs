@@ -1583,6 +1583,10 @@ impl Store {
                         if crate::cloud::plans_state() != "" {
                             rows.push(R { kind: "ecplans", ..Default::default() });
                         }
+                        // a plan that ends or is over: the clips that are only in the cloud, with one button to keep them
+                        if let Some((t, sub)) = crate::cloud::plan_end_note() {
+                            rows.push(self.button(&t, &sub, "Download all", "ecdlall"));
+                        }
                         rows
                     }
                 };

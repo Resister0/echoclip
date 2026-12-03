@@ -2,7 +2,6 @@
 "021710fa78": "Monat",
 "0289d2225e": "In Echo verkleinert das den Clip passend für Nitro Basic und kopiert ihn dann.",
 "0655cae27a": "In der Cloud speichern",
-"08ecbfaf90": "Schneiden, bearbeiten, untertiteln und teilen ohne ein anderes Programm. Share-Links laufen direkt in Discord.",
 "0a4cb13c05": "Im Ordner zeigen",
 "0a7cef6ed4": "In Echo zeigt das den Clip in seinem Ordner.",
 "0a8dd6adce": "7 Tage",
@@ -24,6 +23,7 @@
 "5301648dcf": "Bearbeiten",
 "5865ecb926": "In Echo kopiert das den Clip in voller Qualität.",
 "68e8b75b19": "Alles, was danach kommt",
+"6bb0b36839": "Meine Links",
 "6d745b302e": "Nein, danke",
 "6e14f4c5ee": "Bring deine alten Clips mit",
 "74254f5cf2": "In Echo kopiert das den Clip – füg ihn direkt in Discord oder sonst wo ein.",
@@ -39,6 +39,7 @@
 "8cf50df2fb": "Hol dir Echo →",
 "90e40d5043": "Los geht's",
 "9c3c295f07": "kleiner",
+"9c3e2e1023": "Deine Seite anpassen",
 "a68e7a59e9": "Eigene Größe",
 "a99be3da0c": "Läuft ab",
 "ada2e9e96f": "Anmelden",
@@ -68,5 +69,9 @@
 "f1e9233837": "~81 MB Arbeitsspeicher, während es im Hintergrund aufnimmt: eine native Rust-App ohne mitgelieferten Browser. Echo nimmt im Hintergrund auf, ohne dich Frames zu kosten – auch auf schwachen PCs.",
 "f2b57f770d": "In Echo lädt das den Clip in Echo Cloud hoch, damit du auf diesem PC Platz schaffen kannst.",
 "f6fdbe48dc": "Löschen",
-"fbc7985b7b": "In Echo klickst du auf einen Hotkey und drückst die Tasten, die du willst."
+"fbc7985b7b": "In Echo klickst du auf einen Hotkey und drückst die Tasten, die du willst.",
+"38d2eab449": "Echo Premium",
+"553c112351": "Schneide den Clip, füg Text und Untertitel hinzu, mach aus mehreren Clips einen und exportiere. Echo kann die Untertitel sogar selbst schreiben, aus dem, was gesagt wird.",
+"7454924842": "Zu laut im Call? Mach es nachher leiser.",
+"567747056c": "Spiel, Sprachchat, Browser und Musik-Apps bekommen jeweils eine eigene Spur und Lautstärke. Dein Mikro bekommt Push-to-Talk und Entfernung von Hintergrundgeräuschen."
 }

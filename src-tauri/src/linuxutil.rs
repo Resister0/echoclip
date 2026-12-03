@@ -374,35 +374,6 @@ pub fn portal_screenshot(out: &std::path::Path) -> bool {
     ok && std::fs::metadata(out).map_or(false, |m| m.len() > 0)
 }
 
-/// Flatpak: what the player's video engine has to work with, once at start (the player ran 16-19 fps at 1440p
-/// in the sandbox): GPU decode needs GStreamer's "va" plugin + a VA-API driver + /dev/dri.
-pub fn flatpak_video_report() {
-    std::thread::spawn(|| {
-        let mut dirs: Vec<String> = std::env::var("GST_PLUGIN_SYSTEM_PATH").unwrap_or_default()
-            .split(':').filter(|d| !d.is_empty()).map(String::from).collect();
-        for d in ["/usr/lib/x86_64-linux-gnu/gstreamer-1.0", "/usr/lib/aarch64-linux-gnu/gstreamer-1.0", "/usr/lib/gstreamer-1.0",
-                  "/app/lib/gstreamer-1.0", "/usr/lib/extensions/gstreamer-1.0"] {
-            if !dirs.iter().any(|x| x == d) { dirs.push(d.into()); }
-        }
-        let has = |f: &str| dirs.iter().find(|d| std::path::Path::new(d).join(f).exists()).cloned();
-        let plug: Vec<String> = [("va", "libgstva.so"), ("vaapi", "libgstvaapi.so"), ("libav", "libgstlibav.so"), ("openh264", "libgstopenh264.so")]
-            .iter().map(|(n, f)| format!("{n} {}", has(f).map_or("no".to_string(), |d| format!("yes ({d})")))).collect();
-        let mut drv: Vec<String> = Vec::new();
-        for d in std::env::var("LIBVA_DRIVERS_PATH").unwrap_or_default().split(':').filter(|d| !d.is_empty()) {
-            if let Ok(rd) = std::fs::read_dir(d) {
-                for e in rd.flatten() {
-                    let n = e.file_name().to_string_lossy().to_string();
-                    if n.ends_with("_drv_video.so") { drv.push(format!("{n} in {d}")); }
-                }
-            }
-        }
-        let render = std::fs::read_dir("/dev/dri").map(|rd| rd.flatten().filter(|e| e.file_name().to_string_lossy().starts_with("renderD")).count()).unwrap_or(0);
-        crate::recorder::log_line(&format!("flatpak: player video - GStreamer plugins: {}; VA-API drivers: {}; GPU render nodes: {render}; WEBKIT_DMABUF_RENDERER_FORCE_SHM={}",
-            plug.join(", "), if drv.is_empty() { "none found".to_string() } else { drv.join(", ") },
-            std::env::var("WEBKIT_DMABUF_RENDERER_FORCE_SHM").unwrap_or_else(|_| "(not set)".into())));
-    });
-}
-
 /// "Show in folder": the file manager opens the clip's folder with the clip selected. Straight over D-Bus
 /// (FileManager1 - Dolphin, Nautilus…; dbus-send isn't in the Flatpak = the folder button did nothing there),
 /// then the Flatpak's OpenURI portal (OpenDirectory). false = the caller falls back to xdg-open.
@@ -436,24 +407,4 @@ pub fn show_in_folder(path: &std::path::Path) -> bool {
     })();
     if let Some(h) = &how { crate::recorder::log_line(&format!("folder: shown ({h})")); }
     how.is_some()
-}
-
-/// Which WebKitGTK + Mesa (graphics driver) this Echo runs on, once ~8 s after start: the Flatpak brings its
-/// own (GNOME runtime + Flathub's Mesa), the normal build uses the system's - to compare when only one freezes.
-pub fn lib_report() {
-    std::thread::spawn(|| {
-        std::thread::sleep(std::time::Duration::from_secs(8));
-        let maps = std::fs::read_to_string("/proc/self/maps").unwrap_or_default();
-        let mut libs: Vec<String> = Vec::new();
-        for l in maps.lines() {
-            let Some(path) = l.split_whitespace().nth(5) else { continue };
-            let name = path.rsplit('/').next().unwrap_or("");
-            if (name.starts_with("libwebkit2gtk") || name.starts_with("libgallium") || name.contains("radeonsi") || name.starts_with("libEGL_mesa")
-                || name.starts_with("libgtk-3") || name.starts_with("libgstreamer-1.0")) && !libs.iter().any(|x| x == path) {
-                libs.push(path.to_string());
-            }
-        }
-        crate::recorder::log_line(&format!("linux: libraries ({}): {}", if in_flatpak() { "Flatpak" } else { "system" },
-            if libs.is_empty() { "none found".into() } else { libs.join(", ") }));
-    });
 }

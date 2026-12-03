@@ -93,8 +93,11 @@ export async function thumbsPut(req, user, env, lib) {
   const old = await env.DB.prepare("SELECT id, hash FROM clip_thumbs WHERE key = ? AND user_id = ?").bind(key, user.id).first();
   if (old && old.hash === hash) return json({ ok: true, hash, same: true });
   // the clip itself is in Echo Cloud (or a share-first upload of it is: its original sits under a hidden name)
-  if (!(await env.BUCKET.head(key)) && !(await env.DB.prepare("SELECT 1 FROM swaps WHERE key = ? AND user_id = ?").bind(key, user.id).first()))
+  const clip = await env.BUCKET.head(key);
+  if (!clip && !(await env.DB.prepare("SELECT 1 FROM swaps WHERE key = ? AND user_id = ?").bind(key, user.id).first()))
     return fail("That clip isn't in Echo Cloud", 404);
+  // pictures don't count against the plan: a picture far bigger than its clip (a 1-byte "clip") was free storage
+  if (clip && clip.size < bytes.length * 10) return fail("Bad picture");
   if (!(await lib.allow(env, `cthumb:${user.id}`, PUTS_PER_HOUR, 3600))) return fail("Too many pictures - try again later", 429);
   const id = old ? old.id : lib.randomId() + lib.randomId();
   await env.BUCKET.put(r2Key(user.id, id), bytes, { httpMetadata: { contentType: "image/jpeg" } });

@@ -3,7 +3,7 @@
 
 Where texts come from (see src/i18n.rs for how they're shown):
 - ui/*.slint: the string literals inside Tr.t(...). "Storage limit: " + x becomes the template "Storage limit: {}".
-- src/*.rs and ../src-tauri/src/*.rs: string literals that look like words for people (a capital or a space, at
+- src/*.rs, ../src-tauri/src/*.rs and ../src-tauri/src/recorder/*.rs: string literals that look like words for people (a capital or a space, at
   least two letters), not in log lines, tests or comments. format!("{n} clips") becomes "{} clips".
 Collecting a few strings that never show is fine (they just sit in the pack); missing one = it stays English.
 A language file i18n/<code>.json = {"version": n, "texts": {English: translation}}; check.py <code> checks it.
@@ -42,6 +42,12 @@ def slint_texts(src):
                 depth -= 1
             j += 1
         out += chains(src[i:j - 1])
+    # the editor's shortcut lines: KeyRow translates each { t: "...", k: false } part itself (Tr.t(p.t))
+    for m in re.finditer(r'\{\s*t:\s*"((?:[^"\\]|\\.)*)",\s*k:\s*false\s*\}', src):
+        out.append(unescape(m.group(1)))
+    # KeyRow { keys: [...]; text: "..."; } translates its text itself (Tr.t(root.text))
+    for m in re.finditer(r'KeyRow \{[^\n]*?\btext:\s*"((?:[^"\\]|\\.)*)"', src):
+        out.append(unescape(m.group(1)))
     return out
 
 def chains(expr):
@@ -128,18 +134,26 @@ def chains(expr):
 
 # ---------------------------------------------------------------- .rs
 SKIP_LINE = re.compile(r"log_line\(|\blog\(|elog\(|eprintln!|println!|panic!|unreachable!|\.expect\(|debug_assert|assert|#\[|"
-                       r"\blog_to\(|name\.strip_prefix|plog|ui_log\(|\bwlog|log::|tracing::")
+                       r"\blog_to\(|name\.strip_prefix|plog|ui_log\(|\bwlog|log::|tracing::|Command::new\(|:bold|eq_ignore_ascii_case\(.Segoe")
 NOT_TEXT = re.compile(r"^[a-z0-9_.:/\\-]*$|^https?://|^[A-Z0-9_]+$|^\.|^[\w.-]+\.(json|png|svg|exe|dll|log|txt|mp4|ts|mkv|jpg|webp|ico|sig|tmp|desktop|so)$"
                       r"|^--|^-[a-z]|^\{[^}]|^#[0-9a-fA-F]|^[a-z]+:|^Mozilla/|^application/|^text/|^image/|^video/|^audio/")
 
 def rs_texts(src):
     out = []
-    in_test = False
+    # a #[cfg(test)] block is left out up to its closing brace (3 Dec 2026: it used to skip the whole rest of the file,
+    # so most of recorder.rs - whose first test block sat in the middle - was never collected)
+    in_test, depth, opened = False, 0, False
     for line in src.split("\n"):
         s = line.strip()
-        if s.startswith("#[cfg(test)]"):
-            in_test = True
+        if s.startswith("#[cfg(test)]") or s.startswith("#[cfg(all(test"):
+            in_test, depth, opened = True, 0, False
         if in_test:
+            bare = re.sub(r'"(?:[^"\\]|\\.)*"', '""', re.sub(r"//.*", "", line))
+            depth += bare.count("{") - bare.count("}")
+            opened = opened or "{" in bare
+            # the block closed, or the attribute was on a one-line item (`use ...;`)
+            if (opened and depth <= 0) or (not opened and not s.startswith("#[") and bare.rstrip().endswith(";")):
+                in_test = False
             continue
         if s.startswith("//") or SKIP_LINE.search(line):
             continue
@@ -169,6 +183,9 @@ def rs_texts(src):
             # code-looking strings: CamelCase identifiers, key=value, file filters
             if re.fullmatch(r"[A-Z][a-z]+[A-Z]\w*", t) or re.search(r"\w=\w|;\s*\w+=|\*\.\w", t):
                 continue
+            # shader code, HTML pages and lists of program names (recorder app lists, the cloud sign-in page)
+            if re.search(r"//!|\bvec\d\(|_tex\(|</?(div|p|h1|svg|path|g|style|title|head|meta|br|body|html|span)\b|/>|^\s*[<>]|\{ \.|\{ if ", t) or (re.fullmatch(r"[a-z0-9_.-]+( [a-z0-9_.-]+){5,}", t.strip()) and re.search(r"\b(discord|chrome|firefox|spotify|teams|zoom)\b", t)):
+                continue
             out.append(t)
     return out
 
@@ -187,6 +204,8 @@ def main():
         texts.update(slint_texts(open(f, encoding="utf-8").read()))
     # autoupd.rs only has log lines; its switch is in settings.rs
     rs = sorted(f for f in glob.glob(os.path.join(ROOT, "src", "*.rs")) if not f.endswith("autoupd.rs")) + sorted(glob.glob(os.path.join(ROOT, "..", "src-tauri", "src", "*.rs")))
+    # the recorder's topic files (recorder.rs was split into recorder/*.rs on 3 Dec 2026)
+    rs += sorted(glob.glob(os.path.join(ROOT, "..", "src-tauri", "src", "recorder", "*.rs")))
     for f in rs:
         if os.path.basename(f) in ("main.rs",) and "src-tauri" in f:
             continue  # the old Tauri app's main.rs (never edited, not used)

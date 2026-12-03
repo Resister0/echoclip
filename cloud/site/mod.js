@@ -82,13 +82,13 @@ async function find() {
   let r; try { r = await api("GET", "/mod/person?who=" + encodeURIComponent(last)); } catch { box.innerHTML = `<p class="err">Couldn't reach echoclip.link</p>`; return; }
   if (!r.ok) { box.innerHTML = `<p class="err">${esc(r.x.error || "Error " + r.status)}</p>`; return; }
   const p = r.x, who = p.handle || last, name = p.handle ? "@" + p.handle : "this account", s = p.suspended;
-  const acts = [p.handle && ["clean", "Clear parts", 1], full() && (s ? ["lift", "Lift suspension"] : ["suspend", "Suspend", 1]), full() && ["warn", "Write to them"], full() && p.handle && ["rename", "Change @name"], full() && p.handle && ["rmprof", "Remove profile", 1]].filter(Boolean);
+  const acts = [p.handle && ["clean", "Clear parts", 1], full() && (s ? ["lift", "Lift suspension"] : ["suspend", "Suspend", 1]), full() && ["warn", "Write to them"], full() && p.handle && ["rename", "Change @name"], full() && p.handle && ["rmprof", "Remove profile", 1], me.level === "admin" && p.handle && ["role", p.role ? `Role: ${p.role === "helper" ? "helper" : "moderator"}` : "Make moderator"]].filter(Boolean);
   const list = (rows, empty) => (rows.length ? `<ul class="ln">${rows.join("")}</ul>` : `<p class="sub">${empty}</p>`);
   box.innerHTML = `${s ? `<div class="warn">Suspended ${s.until ? "until " + new Date(s.until * 1000).toLocaleDateString() : "for good"} by ${esc(s.who)}: ${esc(s.why)}${s.hide ? " (links and profile hidden)" : ""}</div>` : ""}
     <div class="who"><span class="face" style="background:${/^#[0-9a-f]{6}$/i.test(p.color) ? p.color : "#555"}">${p.avatar ? `<img src="${esc(p.avatar)}" alt="">` : esc((p.name || "?")[0].toUpperCase())}</span>
       <div><h2>${p.handle ? `<a href="/u/${esc(p.handle)}" target="_blank" rel="noopener">${esc(p.name || p.handle)}</a>` : "No profile"}</h2><div class="sub">${p.handle ? "@" + esc(p.handle) + " · " : ""}here since ${new Date(p.since * 1000).toLocaleDateString()}${p.badges.length ? " · " + p.badges.map((b) => esc(b.name)).join(", ") : ""}</div>${p.bio ? `<div>${esc(p.bio)}</div>` : ""}</div></div>
     <div class="act">${acts.map(([a, t, d]) => `<button data-a="${a}"${d ? ' class="danger"' : ""}>${t}</button>`).join("")}</div>
-    ${full() && p.handle ? `<div class="act">${[["clipper", "Clipper of the week"], ["tester", "Tester"]].map(([k, t]) => `<button data-b="${k}" data-on="${p.given.includes(k) ? 1 : 0}" aria-pressed="${p.given.includes(k)}">${p.given.includes(k) ? "Take badge: " : "Give badge: "}${t}</button>`).join("")}<span class="sub msg"></span></div>` : ""}
+    ${full() && p.handle ? `<div class="act">${(p.givable || []).map(([k, t]) => `<button data-b="${k}" data-on="${p.given.includes(k) ? 1 : 0}" aria-pressed="${p.given.includes(k)}">${p.given.includes(k) ? "Take badge: " : "Give badge: "}${t}</button>`).join("")}<span class="sub msg"></span></div>` : ""}
     <div class="two"><div><h3>Notes</h3><form class="find note"><input maxlength="600" placeholder="Only moderators see notes"><button>Add</button></form>
       ${list(p.notes.map((n) => `<li>${esc(n.text)}<span class="sub"> ${esc(n.who)}, ${ago(n.at)}</span>${n.who === me.name || me.level === "admin" ? ` <button class="quiet" data-n="${n.id}">Delete</button>` : ""}</li>`), "No notes.")}</div>
     <div><h3>What was done</h3>${list(p.log.map((l) => `<li>${esc(l.action)} <span class="sub">${esc(l.target)} · ${esc(l.who)}, ${ago(l.at)}${l.detail ? " · " + esc(l.detail) : ""}</span></li>`), "Nothing yet.")}</div></div>
@@ -101,6 +101,7 @@ async function find() {
     if (a === "rename") return ACT.rename(who, (to) => { last = to ? "@" + to.replace(/^@/, "") : ""; frame(); });
     if (a === "rmprof") return ACT.rmprof(who, () => { last = p.shares.length ? "/s/" + p.shares[0].id : ""; frame(); });
     if (a === "clean") return ACT.clean(who, again);
+    if (a === "role") return ACT.role("@" + p.handle, again);
     ACT[a](who, again, name);
   });
   box.querySelectorAll("[data-b]").forEach((b) => b.onclick = async () => { const no = await post("/mod/badge", { who, badge: b.dataset.b, on: b.dataset.on !== "1" }); if (no) $(".msg", b.parentNode).textContent = no; else again(); });

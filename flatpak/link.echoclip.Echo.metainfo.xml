@@ -98,6 +98,11 @@
 
   <!-- ci/build.yml adds a <release> for every publish to the public repo's copy of this file (newest first) -->
   <releases>
+    <release version="2.0.35" date="2026-12-03">
+      <description>
+        <p>Editor: Ctrl+C / Ctrl+V for texts, captions and pictures, box select on the timeline, captions reordered by dragging and texts on top of pictures. A new speed menu with any speed from 0.1x to 4x, Echo in Hungarian, and Customise opens your profile on the website.</p>
+      </description>
+    </release>
     <release version="2.0.34" date="2026-12-02">
       <description>
         <p>Auto-clips (off until you switch them on in Settings): CS2, Dota 2, Rocket League, Minecraft and Steam achievements can save a clip by themselves. New Echo Profile page with badges and colours, Ctrl+V for pictures in the editor, sharp stickers, and faster share links and uploads.</p>
@@ -241,11 +246,6 @@
     <release version="1.0.66" date="2026-11-07">
       <description>
         <p>Choose when Echo shows in your Discord status.</p>
-      </description>
-    </release>
-    <release version="1.0.65" date="2026-11-07">
-      <description>
-        <p>Bug fixes and improvements.</p>
       </description>
     </release>
   </releases>

@@ -161,7 +161,7 @@
 "6cc3364a24": "Open source",
 "6dce62c0b3": "AppImage voor Linux",
 "6ee1d35ea2": "Deellinks die in Discord spelen",
-"6f68db256b": "<a class=\"nav__link\" href=\"/help\">Hulp</a>",
+"6f68db256b": "<a class=\"nav__link\" href=\"/help\">Help</a>",
 "6fce63f9f8": "Eén bestand dat op de meeste distributies werkt. Werkt zichzelf bij, net als op Windows.",
 "6fd03d09fa": "<a href=\"/code-signing\">Beleid voor codeondertekening</a>",
 "7302e824e4": "Een huidige 64-bits distributie; voor volledige compatibiliteit nieuwer dan Ubuntu 22.04. Voor de AppImage moeten ook gpu-screen-recorder en ffmpeg geïnstalleerd zijn; de Flatpak heeft ze bij zich.",
@@ -394,6 +394,8 @@
 "ffd8e3bf99": "Deellinks die gewoon in Discord spelen",
 "ada381859e": "Discord Free 20 MB · Nitro Basic 50 MB · Nitro 1 GB",
 "965b420942": "<img alt=\"\" height=\"228\" loading=\"lazy\" sizes=\"(max-width: 639px) 92vw, 30vw\" src=\"/img/clip-sw3.webp\" srcset=\"/img/clip-sw3-300.webp 300w, /img/clip-sw3.webp 405w, /img/clip-sw3-810.webp 810w\" width=\"405\"/><b translate=\"no\">Star Wars Battlefront II</b>",
-"9688635ed5": "<a href=\"/clips\">Clips</a>",
-"b03b262273": "<a class=\"nav__link\" href=\"/clips\">Clips</a>"
+"bf999cb51f": "<a href=\"/clips\">Community</a>",
+"c15b64b2dc": "<a class=\"nav__link\" href=\"/clips\">Community</a>",
+"427296e30f": "<a class=\"nav__link\" href=\"/pricing\">Steun Echo</a>",
+"d6f405967e": "<a aria-current=\"page\" class=\"nav__link\" href=\"/pricing\">Steun Echo</a>"
 }

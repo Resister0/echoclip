@@ -20,7 +20,7 @@ import datetime, html, json, pathlib, re, subprocess, sys
 ROOT = pathlib.Path(__file__).resolve().parent          # cloud/site-src
 SITE = ROOT.parent / "site"
 ORIGIN = "https://echoclip.link"
-OG_IMAGE = f"{ORIGIN}/og.png?v=6"   # Discord caches images per URL: bump v when og.png changes
+OG_IMAGE = f"{ORIGIN}/og.png?v=7"   # Discord caches images per URL: bump v when og.png changes
 OG_ALT = "EchoClip - incredibly lightweight clipper for Windows and Linux. ~81 MB of RAM while recording in the background, Copy for Discord shrinks clips to fit the limit, no ads and no account."
 
 # page file -> public path (the Worker serves download.html at /download etc.). Order = sitemap order.

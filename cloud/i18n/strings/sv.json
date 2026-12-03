@@ -394,6 +394,8 @@
 "ffd8e3bf99": "Delningslänkar som spelas direkt i Discord",
 "ada381859e": "Discord Free 20 MB · Nitro Basic 50 MB · Nitro 1 GB",
 "965b420942": "<img alt=\"\" height=\"228\" loading=\"lazy\" sizes=\"(max-width: 639px) 92vw, 30vw\" src=\"/img/clip-sw3.webp\" srcset=\"/img/clip-sw3-300.webp 300w, /img/clip-sw3.webp 405w, /img/clip-sw3-810.webp 810w\" width=\"405\"/><b translate=\"no\">Star Wars Battlefront II</b>",
-"9688635ed5": "<a href=\"/clips\">Klipp</a>",
-"b03b262273": "<a class=\"nav__link\" href=\"/clips\">Klipp</a>"
+"bf999cb51f": "<a href=\"/clips\">Gemenskap</a>",
+"c15b64b2dc": "<a class=\"nav__link\" href=\"/clips\">Gemenskap</a>",
+"427296e30f": "<a class=\"nav__link\" href=\"/pricing\">Stöd Echo</a>",
+"d6f405967e": "<a aria-current=\"page\" class=\"nav__link\" href=\"/pricing\">Stöd Echo</a>"
 }

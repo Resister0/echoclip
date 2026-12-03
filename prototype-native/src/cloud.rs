@@ -92,19 +92,24 @@ pub fn job(a: &AppWindow, title: &str, rel: Option<String>, work: impl FnOnce(&d
     t.start(slint::TimerMode::Repeated, Duration::from_millis(250), move || {
         let v = p2.load(Ordering::Relaxed);
         if v != u32::MAX {
-            let making = rel.as_ref().and_then(|r| {
+            // the percent stands on the right of the box already: the line under the bar says what is happening
+            let (making, sending) = rel.as_ref().and_then(|r| {
                 let p = echo_core::recorder::UP_PROGRESS.lock().ok()?;
-                (p.got == 0 && p.rel.to_lowercase() == *r).then(|| crate::cloud_live::stage_text(&p.stage, &p.dest).map(|t| (t, p.stage != "convert")))?
-            });
-            let txt = match making {
-                Some((what, can_cancel)) => {
+                (p.rel.to_lowercase() == *r).then(|| {
+                    let making = if p.got == 0 { crate::cloud_live::stage_text(&p.stage, &p.dest).map(|t| (t, p.stage != "convert")) } else { None };
+                    (making, (p.got > 0).then(|| p.dest.clone()))
+                })
+            }).unwrap_or_default();
+            let txt = match (making, sending) {
+                (Some((what, can_cancel)), _) => {
                     // the steps that can be stopped (Echo Cloud's share copy converts without a stop)
                     if can_cancel && !cancel_shown.replace(true) {
                         cancel_upload_btn(id);
                     }
-                    format!("{what}… {}%", v / 10)
+                    format!("{what}…")
                 }
-                None => format!("{}%", v / 10),
+                (None, Some(d)) if !d.is_empty() => format!("Uploading to {d}…"),
+                _ => String::new(),
             };
             crate::prog_set(id, None, Some(&txt), Some(v as f32 / 10.0));
         }
@@ -137,7 +142,9 @@ fn cancel_upload_btn(id: i32) {
 
 /// a quick job without a box (toast first)
 pub fn quick(a: &AppWindow, msg: &str, work: impl FnOnce() -> Result<String, String> + Send + 'static, done: impl FnOnce(&AppWindow, Result<String, String>) + 'static) {
-    crate::toast(a, msg);
+    if !msg.is_empty() {
+        crate::toast(a, msg);
+    }
     let w = a.as_weak();
     crate::lib_net::bg(work, move |r| {
         if let Some(a) = w.upgrade() {
@@ -470,11 +477,11 @@ fn menu_pick(a: &AppWindow, v: &str) {
             }
             let auto = cfg().auto_copy_link;
             let rel2 = rel.clone();
-            // like Echo, a toast only - the upload's own box (progress, ETA, Cancel) comes from
-            // the background upload poll (cloud_live.rs), so there aren't two boxes for one upload
+            // no note of its own: the upload's box (progress, ETA, Cancel) comes from the background upload
+            // poll (cloud_live.rs) within a moment - an "Uploading…" note on top of it was two for one upload
             quick(
                 a,
-                "Uploading…",
+                "",
                 move || {
                     r.cloud_upload(&path)?;
                     if auto {
@@ -772,7 +779,8 @@ fn fetch(a: &AppWindow, idx: usize, done_msg: &'static str, then: Then) {
                             }
                         });
                     }
-                    None => crate::toast(&a, done_msg),
+                    None if !done_msg.is_empty() => crate::toast(&a, done_msg),
+                    None => {}
                 }
                 // the clip turned into a normal clip in place (library sync_disk); look it up by its file to be sure
                 let at = lib().and_then(|l| l.index_of_path(Path::new(&p)).or_else(|| (!cloud_only(&l.clip(idx))).then_some(idx)));
@@ -782,9 +790,73 @@ fn fetch(a: &AppWindow, idx: usize, done_msg: &'static str, then: Then) {
                     }
                 }
             }
-            Err(e) => crate::toast(&a, e),
+            Err(e) => {
+                DL_ALL.with(|d| d.set(false));
+                crate::toast(&a, e)
+            }
         }
     });
+}
+
+// ---------- Download all (a plan ends, or Echo Cloud is over the plan) ----------
+/// (count, bytes) of the clips that are only in the cloud
+pub fn cloud_only_sum() -> (usize, u64) {
+    let Some(l) = lib() else { return (0, 0) };
+    (0..l.len()).map(|i| l.clip(i)).filter(|c| cloud_only(c)).fold((0, 0), |(n, b), c| (n + 1, b + c.size))
+}
+
+/// Settings > Cloud's warning line: (title, text) when the plan ends or is over and clips are only in the cloud
+pub fn plan_end_note() -> Option<(String, String)> {
+    let (n, bytes) = cloud_only_sum();
+    if n == 0 {
+        return None;
+    }
+    let day = |t: i64| chrono::DateTime::from_timestamp(t, 0).map(|d| d.with_timezone(&chrono::Local).format("%-d %B").to_string());
+    let only = format!("{} {} ({}) only in Echo Cloud.", n, if n == 1 { "clip is" } else { "clips are" }, crate::library::fmt_size(bytes));
+    let me = ME.with(|m| m.borrow().clone())?;
+    let now = chrono::Utc::now().timestamp();
+    if let Some(d) = me["delete_at"].as_i64().filter(|t| *t > 0).and_then(day) {
+        return Some(("Echo Cloud is over your plan".into(), format!("{only} The oldest are removed on {d} - download them to keep them.")));
+    }
+    let d = me["ends"].as_i64().filter(|t| *t > now).and_then(day)?;
+    Some((format!("Your plan ends on {d}"), format!("{only} Above the free 5 GB, the oldest are removed 30 days after that.")))
+}
+
+/// downloads every cloud-only clip, one after another (the bottom box shows each one)
+pub fn download_all(a: &AppWindow) {
+    if DL_ALL.with(|d| d.get()) {
+        return;
+    }
+    let Some(l) = lib() else { return };
+    let rels: std::collections::VecDeque<String> = (0..l.len()).map(|i| l.clip(i)).filter(|c| cloud_only(c)).map(|c| rel_of(&c)).collect();
+    if rels.is_empty() {
+        crate::toast(a, "Every clip is on this PC already");
+        return;
+    }
+    DL_ALL.with(|d| d.set(true));
+    crate::toast(a, format!("Downloading {} {}…", rels.len(), if rels.len() == 1 { "clip" } else { "clips" }));
+    dl_next(a, rels);
+}
+
+fn dl_next(a: &AppWindow, mut left: std::collections::VecDeque<String>) {
+    loop {
+        let Some(rel) = left.pop_front() else {
+            DL_ALL.with(|d| d.set(false));
+            crate::toast(a, "Every clip is on this PC now");
+            if let Some(f) = REFRESH.with(|r| r.borrow().clone()) {
+                f();
+            }
+            return;
+        };
+        let Some(l) = lib() else { break };
+        // looked up by file each time: the list changes as clips arrive
+        if let Some(i) = (0..l.len()).find(|&i| cloud_only(&l.clip(i)) && rel_of(&l.clip(i)).eq_ignore_ascii_case(&rel)) {
+            // a failed download shows its error and stops here; pressing again goes on with what's left
+            fetch(a, i, "", Box::new(move |a, _| dl_next(a, left)));
+            return;
+        }
+    }
+    DL_ALL.with(|d| d.set(false));
 }
 
 // ---------- delete / move hooks ----------
@@ -1127,6 +1199,7 @@ pub fn act(a: &AppWindow, store: &Rc<RefCell<crate::settings::Store>>, r: &Rc<dy
         }
         // Echo's ecPlans: Upgrade toggles the plan cards under the account line
         "ecplans" => toggle_plans(a),
+        "ecdlall" => download_all(a),
         // Echo's #ecdel: type your email to confirm, then everything in Echo Cloud is deleted for good
         "ecdelete" => {
             let email = cfg().ec_email.trim().to_string();
@@ -1604,9 +1677,11 @@ pub fn load_info(a: &AppWindow) {
     let Some(r) = rec() else { return };
     let w = a.as_weak();
     INFO_ASKED.with(|t| t.set(Some(Instant::now())));
-    crate::lib_net::bg(move || serde_json::to_value(r.cloud_info()).unwrap_or_default(), move |v| {
+    let ec = has_ec();
+    crate::lib_net::bg(move || (serde_json::to_value(r.cloud_info()).unwrap_or_default(), if ec { r.echocloud_me().ok() } else { None }), move |(v, me)| {
         let Some(_a) = w.upgrade() else { return };
         INFO.with(|i| *i.borrow_mut() = Some(v.clone()));
+        ME.with(|m| *m.borrow_mut() = me);
         INFO_AT.with(|t| t.set(Some(Instant::now())));
         // (the "almost full" / "full" popup moved to cloud_live.rs with Echo's timing rules)
         if let Some(f) = REFRESH.with(|r| r.borrow().clone()) {
@@ -1625,6 +1700,10 @@ pub fn info_soon(a: &AppWindow) {
 
 thread_local! {
     pub static INFO: RefCell<Option<serde_json::Value>> = const { RefCell::new(None) };
+    /// Echo Cloud's last /me (plan, when it ends, when clips over the plan are removed)
+    pub static ME: RefCell<Option<serde_json::Value>> = const { RefCell::new(None) };
+    /// "Download all" is going through the cloud-only clips
+    static DL_ALL: Cell<bool> = const { Cell::new(false) };
     static INFO_AT: Cell<Option<Instant>> = const { Cell::new(None) };
     static INFO_ASKED: Cell<Option<Instant>> = const { Cell::new(None) };
     static REFRESH: RefCell<Option<Rc<dyn Fn()>>> = const { RefCell::new(None) };

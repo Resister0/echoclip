@@ -44,7 +44,7 @@
 "180e7a4ad2": "Echo - enregistreur de clips de jeu gratuit pour Windows & Linux",
 "18a4d11390": "<span class=\"t-label\">Enregistrer</span><a href=\"/#features\">Enregistrer avec une touche</a><a href=\"/#sound\">Pistes audio</a><a href=\"/features#recording\">Captures et marque-pages</a>",
 "1b7b3e7cb7": "<b>Premier lancement :</b> choisis ta touche et le dossier de tes clips. Ensuite, joue.",
-"1bfd9f2451": "<span class=\"t-label\">Monter</span><a href=\"/#edit\">Couper et sous-titrer</a><a href=\"/features#editor\">Clips verticaux, montages, GIF</a>",
+"1bfd9f2451": "<span class=\"t-label\">Modifier</span><a href=\"/#edit\">Couper et sous-titrer</a><a href=\"/features#editor\">Clips verticaux, montages, GIF</a>",
 "1ede42a7ef": "Questions sur Echo",
 "1eef3b7a53": "<a href=\"/vs-medal\">Comparaison complète : Echo vs Medal</a>",
 "1f59723013": "Echo - enregistreur de clips de jeu gratuit pour Windows &amp; Linux",
@@ -182,7 +182,7 @@
 "7aa6de3c15": "Infos sur Medal tirées des pages d'assistance et Premium de Medal, vérifiées le 11 novembre 2026. Medal est une marque de son propriétaire ; Echo n'a aucun lien avec lui.",
 "7b3440ac2e": "<b>Medal</b><small>Offre gratuite</small>",
 "7b72883e07": "Cette semaine",
-"7bfed49601": "<i aria-hidden=\"true\">2</i><span>Monter</span>",
+"7bfed49601": "<i aria-hidden=\"true\">2</i><span>Modifier</span>",
 "7d4048f2f2": "Raccourcis <span class=\"sadd\" data-k=\"hotkey\">+ Ajouter un raccourci</span>",
 "7eb7e16fcd": "<a href=\"/guides\">Tous les guides</a>",
 "7ee263150e": "Clips et stockage",
@@ -322,7 +322,7 @@
 "d6caa244d7": "Même PC (Ryzen 7 9800X3D, Radeon RX 9070 XT, 32 GB), FiveM lancé, chaque appli avec son tampon de relecture activé, 60 secondes, 9 novembre 2026. La mémoire est le jeu de travail privé du Gestionnaire des tâches pour tous les processus de l'appli, encodeur compris. Tes chiffres seront différents.",
 "d6fbc9d2bd": "Import",
 "d7855cb7f0": "<i aria-hidden=\"true\">1</i><span>Enregistrer</span>",
-"d81a10645d": "<span class=\"on\">Tout <i>69</i></span><span>En double <i>2</i></span><span>Très courts <i>1</i></span>",
+"d81a10645d": "<span class=\"on\">Tout <i>69</i></span><span>Enregistré deux fois <i>2</i></span><span>Très courts <i>1</i></span>",
 "d8522f9c1f": "<b>Outplayed : 12 clips (1.4 GB)</b><small>Videos\\Overwolf\\Outplayed</small>",
 "da59f5a7ad": "Période de facturation",
 "da6c5c1d4b": "Plus d'applis Sonela",
@@ -394,6 +394,8 @@
 "ffd8e3bf99": "Des liens de partage qui se lisent directement dans Discord",
 "ada381859e": "Discord Free 20 MB · Nitro Basic 50 MB · Nitro 1 GB",
 "965b420942": "<img alt=\"\" height=\"228\" loading=\"lazy\" sizes=\"(max-width: 639px) 92vw, 30vw\" src=\"/img/clip-sw3.webp\" srcset=\"/img/clip-sw3-300.webp 300w, /img/clip-sw3.webp 405w, /img/clip-sw3-810.webp 810w\" width=\"405\"/><b translate=\"no\">Star Wars Battlefront II</b>",
-"9688635ed5": "<a href=\"/clips\">Clips</a>",
-"b03b262273": "<a class=\"nav__link\" href=\"/clips\">Clips</a>"
+"bf999cb51f": "<a href=\"/clips\">Communauté</a>",
+"c15b64b2dc": "<a class=\"nav__link\" href=\"/clips\">Communauté</a>",
+"427296e30f": "<a class=\"nav__link\" href=\"/pricing\">Soutenir Echo</a>",
+"d6f405967e": "<a aria-current=\"page\" class=\"nav__link\" href=\"/pricing\">Soutenir Echo</a>"
 }

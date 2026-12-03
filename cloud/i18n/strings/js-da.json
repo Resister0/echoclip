@@ -2,7 +2,6 @@
 "021710fa78": "måned",
 "0289d2225e": "I Echo gør knappen clippet lille nok til Nitro Basic og kopierer det.",
 "0655cae27a": "Gem i skyen",
-"08ecbfaf90": "Trim, redigér, tilføj undertekster og del uden et andet program. Delingslinks afspilles direkte i Discord.",
 "0a4cb13c05": "Vis i mappe",
 "0a7cef6ed4": "I Echo viser knappen clippet i dets mappe.",
 "0a8dd6adce": "7 dage",
@@ -24,6 +23,7 @@
 "5301648dcf": "Redigér",
 "5865ecb926": "I Echo kopierer knappen clippet i fuld kvalitet.",
 "68e8b75b19": "Alt det, der kommer bagefter",
+"6bb0b36839": "Mine links",
 "6d745b302e": "Nej tak",
 "6e14f4c5ee": "Tag dine gamle clips med",
 "74254f5cf2": "I Echo kopierer knappen clippet - sæt det direkte ind i Discord eller hvor som helst.",
@@ -39,6 +39,7 @@
 "8cf50df2fb": "Hent Echo →",
 "90e40d5043": "Kom i gang",
 "9c3c295f07": "mindre",
+"9c3e2e1023": "Tilpas din side",
 "a68e7a59e9": "Egen størrelse",
 "a99be3da0c": "Udløber",
 "ada2e9e96f": "Log ind",
@@ -68,5 +69,9 @@
 "f1e9233837": "~81 MB hukommelse, mens den optager i baggrunden: en native Rust-app uden indbygget browser. Echo optager i baggrunden uden at koste dig FPS, også på svage pc'er.",
 "f2b57f770d": "I Echo uploader knappen clippet til Echo Cloud, så du kan frigøre plads på denne pc.",
 "f6fdbe48dc": "Slet",
-"fbc7985b7b": "I Echo klikker du på en genvej og trykker på de taster, du vil have."
+"fbc7985b7b": "I Echo klikker du på en genvej og trykker på de taster, du vil have.",
+"38d2eab449": "Echo Premium",
+"553c112351": "Trim clippet, tilføj tekst og undertekster, sæt flere clips sammen til ét, og eksportér. Echo kan endda skrive undertekster ud fra det, der bliver sagt.",
+"7454924842": "For højt i opkaldet? Skru ned bagefter.",
+"567747056c": "Spil, voicechat, browsere og musikapps får hver deres eget spor og egen lydstyrke. Din mic får push-to-talk og fjernelse af baggrundsstøj."
 }

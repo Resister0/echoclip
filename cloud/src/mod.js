@@ -2,6 +2,8 @@
 // clear parts of a profile, suspend somebody, notes, word lists, badges. Nobody here sees an account's email address.
 // Two levels: helpers handle reports, hide links and clear profiles; moderators do everything.
 import { commentHide, commentsBy, unlist } from "./social.js";
+import { lookClear } from "./look.js";
+import { BADGES, GIVEN } from "./badges.js";
 const now = () => Math.floor(Date.now() / 1000);
 const DAY = 86400;
 
@@ -23,7 +25,7 @@ const HELPER = new Set(["hidec", "showc", "unlist", "dismiss", "take", "reopen",
 export const allowedTo = (mod, what) => mod.label === "admin" || mod.level !== "helper" || HELPER.has(what);
 /// badges a moderator may give (the others are the admin's)
 export const MOD_BADGES = ["clipper", "tester"];
-const CLEAN = { picture: "picture", name: "name", bio: "bio", color: "colours", pins: "pinned clips" };
+const CLEAN = { picture: "picture", name: "name", bio: "bio", color: "colours", pins: "pinned clips", look: "background, banner, moving picture and boxes" };
 
 // ----- suspended accounts -----
 /// the running suspension of an account, or null
@@ -90,11 +92,11 @@ export async function checkLinkName(env, id, name) {
   await autoReport(env, "s", id, `Word list: ${hit.word}`);
   return "";
 }
-/// a clip's title before it goes on the Clips page: an error text, or ""
+/// a clip's title before it goes on the Community page: an error text, or ""
 export async function checkPublicTitle(env, id, title) {
   const list = await wordList(env), hit = title && list.length ? findWord(list, title, false) : null;
   if (!hit) return "";
-  if (hit.level === "block") return "The clip's name has a word that isn't allowed on the Clips page. Rename it in Echo and share it again";
+  if (hit.level === "block") return "The clip's name has a word that isn't allowed on the Community page. Rename it in Echo and share it again";
   await autoReport(env, "s", id, `Word list: ${hit.word}`);
   return "";
 }
@@ -217,8 +219,8 @@ export async function modMore(d, env, mod, what, b, url) {
     if (!(await unlist(env, id))) return bad("No share link with that id", 404);
     const s = await env.DB.prepare("SELECT user_id, title FROM shares WHERE id = ?").bind(id).first();
     await d.closeReports(env, "s", id, who);
-    await d.modLog(env, who, "took off the Clips page", "/s/" + id, why, s.user_id);
-    if (b.mail) await d.mailUser(env, s.user_id, "A clip of yours is off the Clips page", `Echo's moderators took your clip "${s.title || id}" (https://echoclip.link/s/${id}) off the public Clips page. The link itself still works.\n\nWhy: ${why}`);
+    await d.modLog(env, who, "took off the Community page", "/s/" + id, why, s.user_id);
+    if (b.mail) await d.mailUser(env, s.user_id, "A clip of yours is off the Community page", `Echo's moderators took your clip "${s.title || id}" (https://echoclip.link/s/${id}) off the public Community page. The link itself still works.\n\nWhy: ${why}`);
     return { ok: true };
   }
   if (what === "clean") {
@@ -233,6 +235,7 @@ export async function modMore(d, env, mod, what, b, url) {
     if (parts.includes("bio")) await env.DB.prepare("UPDATE profiles SET bio = '' WHERE user_id = ?").bind(id).run();
     if (parts.includes("color")) await env.DB.prepare("UPDATE profiles SET color = '#7c5cff', color2 = '' WHERE user_id = ?").bind(id).run();
     if (parts.includes("pins")) await env.DB.prepare("DELETE FROM pins WHERE user_id = ?").bind(id).run();
+    if (parts.includes("look")) await lookClear(env, id);
     await d.closeReports(env, "u", p.handle, who);
     const list = parts.map((x) => CLEAN[x]).join(", ");
     await d.modLog(env, who, `cleared ${list}`, "@" + p.handle, why, id);
@@ -283,7 +286,8 @@ export async function modMore(d, env, mod, what, b, url) {
     return { ok: true };
   }
   if (what === "badge") {
-    if (!MOD_BADGES.includes(String(b.badge || ""))) return bad("Only the developer gives that badge", 403);
+    // moderators give Tester and Clipper of the week; the admin gives every badge that's given by hand
+    if (!(who === "admin" ? GIVEN : MOD_BADGES).includes(String(b.badge || ""))) return bad("Only the admin gives that badge", 403);
     const r = await d.badgeSet(env, { handle: d.handleOf(b.who), badge: b.badge, on: b.on });
     if (r.error) return r;
     await d.modLog(env, who, `${b.on === false ? "took" : "gave"} badge ${b.badge}`, "@" + d.handleOf(b.who));
@@ -300,7 +304,23 @@ export async function modMore(d, env, mod, what, b, url) {
   if (what === "person") {
     const id = await userOf();
     if (!id) return bad("Nobody found - use a @name, a profile link or a share link", 404);
-    return person(env, id, d.badgesOf, d.REASONS);
+    const p = await person(env, id, d.badgesOf, d.REASONS);
+    // the badges this moderator may give, with their names; the admin also sees and sets the person's role
+    const role = await env.DB.prepare("SELECT level FROM mods WHERE user_id = ?").bind(id).first();
+    return { ...p, givable: (who === "admin" ? GIVEN : MOD_BADGES).map((k) => [k, BADGES[k][0]]), ...(who === "admin" ? { role: role ? role.level : "" } : {}) };
+  }
+  // admin: make someone a moderator or helper, or take it away. { who, role: "mod" | "helper" | "" }
+  if (what === "role") {
+    if (who !== "admin") return bad("Only the admin changes roles", 403);
+    const id = await userOf();
+    if (!id) return bad("Nobody found", 404);
+    const u = await env.DB.prepare("SELECT id, email FROM users WHERE id = ?").bind(id).first();
+    if (!u) return bad("That account is gone", 404);
+    const role = ["mod", "helper"].includes(b.role) ? b.role : "", had = await env.DB.prepare("SELECT added FROM mods WHERE user_id = ?").bind(id).first();
+    if (!role) await env.DB.prepare("DELETE FROM mods WHERE user_id = ?").bind(id).run();
+    else await env.DB.prepare("INSERT OR REPLACE INTO mods (user_id, email, added, level) VALUES (?, ?, ?, ?)").bind(id, u.email, had ? had.added : now(), role).run();
+    await d.modLog(env, who, !role ? "removed moderator" : `made ${role === "helper" ? "helper" : "moderator"}`, await label(id));
+    return { ok: true, role };
   }
   if (what === "closed") {
     const rows = await all("SELECT kind, target, status, handled_by, MAX(handled_at) AS at, COUNT(*) AS n, GROUP_CONCAT(DISTINCT reason) AS reasons FROM reports WHERE status != 'open' GROUP BY kind, target, status ORDER BY at DESC LIMIT 60");

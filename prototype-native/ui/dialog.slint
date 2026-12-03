@@ -125,6 +125,7 @@ export component DialogLayer inherits Rectangle {
                         input-type: Dlg.secret ? InputType.password : InputType.text;
                         text <=> Dlg.text;
                         selection-background-color: T.accent.with-alpha(0.45);
+                        selection-foreground-color: T.text;
                         key-pressed(e) => {
                             if (e.text == Key.Escape) {
                                 Dlg.answer("");
@@ -168,6 +169,7 @@ export component DialogLayer inherits Rectangle {
                             input-type: InputType.text;
                             text <=> Dlg.text2;
                             selection-background-color: T.accent.with-alpha(0.45);
+                            selection-foreground-color: T.text;
                             key-pressed(e) => {
                                 if (e.text == Key.Escape) {
                                     Dlg.answer("");

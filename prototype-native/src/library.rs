@@ -2146,7 +2146,7 @@ impl LibModel {
         if c.gone.get() {
             return Err("that clip isn't there any more".into());
         }
-        let mut name: String = name.trim().chars().filter(|ch| !r#"\/:*?"<>|"#.contains(*ch)).collect();
+        let mut name = crate::file_name::clean(name);
         name = name.trim().trim_end_matches('.').trim().to_string();
         if name.is_empty() {
             return Err("The name can't be empty".into());

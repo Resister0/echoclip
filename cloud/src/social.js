@@ -22,7 +22,7 @@ export const SOCIAL_TABLES = [
   // whoever somebody blocked can't like or comment on their clips
   "CREATE TABLE IF NOT EXISTS blocks (user_id TEXT NOT NULL, blocked TEXT NOT NULL, at INTEGER NOT NULL, PRIMARY KEY (user_id, blocked))",
 ];
-/// public: 1 = on the Clips page, 0 = not, -1 = a moderator took it off. talk = comments allowed
+/// public: 1 = on the Community page, 0 = not, -1 = a moderator took it off. talk = comments allowed
 export const SOCIAL_COLUMNS = [["public", "INTEGER NOT NULL DEFAULT 0"], ["public_at", "INTEGER NOT NULL DEFAULT 0"], ["game", "TEXT"],
   ["talk", "INTEGER NOT NULL DEFAULT 1"], ["likes", "INTEGER NOT NULL DEFAULT 0"], ["comments", "INTEGER NOT NULL DEFAULT 0"]];
 export const SOCIAL_INDEX = "CREATE INDEX IF NOT EXISTS shares_public ON shares (public, public_at)";
@@ -36,8 +36,36 @@ export const isPublic = (row) => row.public === 1 && !row.hidden && !row.gate;
 const CARD = "s.id, s.slug, s.title, s.key, s.game, s.dur, s.thumb, s.views, s.likes, s.comments, s.public_at, p.handle, p.name AS pname, p.avatar, p.color";
 const FROM = "FROM shares s JOIN profiles p ON p.user_id = s.user_id";
 
-// ----- the Clips page -----
-export const games = (env) => rowsOf(env, `SELECT s.game, COUNT(*) AS n, MAX(CASE WHEN s.thumb THEN s.id END) AS pic ${FROM} WHERE ${LIVE} AND s.game != '' GROUP BY s.game ORDER BY n DESC, s.game LIMIT 12`, now());
+// ----- the Community page -----
+/// icon = the game's own icon (from the game's program, sent by Echo for Echo Cloud): the one most people with public clips of
+/// that game have; pic = a clip's picture when nobody's Echo sent an icon
+export const games = (env) => rowsOf(env, `SELECT s.game, COUNT(*) AS n, MAX(CASE WHEN s.thumb THEN s.id END) AS pic,
+  (SELECT gi.hash FROM game_icons gi WHERE gi.k = lower(trim(s.game)) AND gi.user_id IN (SELECT x.user_id FROM shares x WHERE x.public = 1 AND x.hidden = 0 AND x.game = s.game)
+    GROUP BY gi.hash ORDER BY COUNT(*) DESC, MIN(gi.updated) LIMIT 1) AS icon
+  ${FROM} WHERE ${LIVE} AND s.game != '' GROUP BY s.game ORDER BY n DESC, s.game LIMIT 12`, now());
+// ----- search on the Community page -----
+// a LIKE pattern that finds the words anywhere; %, _ and \ in what was typed are just letters
+const likeOf = (q) => `%${q.replace(/[\\%_]/g, (c) => "\\" + c)}%`;
+const SHOWN = "NOT EXISTS (SELECT 1 FROM suspended u WHERE u.user_id = p.user_id AND (u.until IS NULL OR u.until = 0 OR u.until > ?))";
+/// people (name or @name), clips (title, or the file's name when it has none) and games for what somebody typed.
+/// Only what the Community page could show anyway: public clips, people who aren't suspended.
+export async function find(env, q, { people = 8, clips = 24, games = 6 } = {}) {
+  q = String(q || "").trim().slice(0, 60);
+  if (q.length < 2) return { q, games: [], people: [], clips: [] };
+  const w = likeOf(q), h = likeOf(q.replace(/^@/, "")), low = q.replace(/^@/, "").toLowerCase(), t = now();
+  const [g, p, c] = await Promise.all([
+    rowsOf(env, `SELECT s.game, COUNT(*) AS n, MAX(CASE WHEN s.thumb THEN s.id END) AS pic,
+      (SELECT gi.hash FROM game_icons gi WHERE gi.k = lower(trim(s.game)) AND gi.user_id IN (SELECT x.user_id FROM shares x WHERE x.public = 1 AND x.hidden = 0 AND x.game = s.game)
+        GROUP BY gi.hash ORDER BY COUNT(*) DESC, MIN(gi.updated) LIMIT 1) AS icon
+      ${FROM} WHERE ${LIVE} AND s.game LIKE ? ESCAPE '\\' GROUP BY s.game ORDER BY n DESC, s.game LIMIT ?`, t, w, games),
+    rowsOf(env, `SELECT p.handle, p.name AS pname, p.avatar, p.color, (SELECT COUNT(*) FROM shares s WHERE s.user_id = p.user_id AND ${LIVE}) AS n
+      FROM profiles p WHERE (p.handle LIKE ? ESCAPE '\\' OR p.name LIKE ? ESCAPE '\\') AND ${SHOWN}
+      ORDER BY p.handle = ? DESC, lower(p.name) = ? DESC, n DESC, p.handle LIMIT ?`, t, h, w, t, low, low, people),
+    rowsOf(env, `SELECT ${CARD} ${FROM} WHERE ${LIVE} AND ${SHOWN} AND (s.title LIKE ? ESCAPE '\\' OR (COALESCE(s.title, '') = '' AND s.key LIKE ? ESCAPE '\\'))
+      ORDER BY s.views + s.likes * 5 DESC, s.public_at DESC LIMIT ?`, t, t, w, w, clips),
+  ]);
+  return { q, games: g, people: p, clips: c };
+}
 /// sort: "new", "top" (all time) or "week"
 export async function list(env, { sort = "new", game = "", page = 1, limit = PAGE, user = "", not = "" } = {}) {
   const where = [LIVE], args = [now()];
@@ -48,6 +76,21 @@ export async function list(env, { sort = "new", game = "", page = 1, limit = PAG
   const by = sort === "new" ? "s.public_at DESC" : "s.views + s.likes * 5 DESC, s.public_at DESC";
   return rowsOf(env, `SELECT ${CARD} ${FROM} WHERE ${where.join(" AND ")} ORDER BY ${by} LIMIT ? OFFSET ?`, ...args, limit + 1, (page - 1) * limit);
 }
+const NOT_SUSPENDED = "NOT EXISTS (SELECT 1 FROM suspended u WHERE u.user_id = c.user_id AND (u.until IS NULL OR u.until = 0 OR u.until > ?))";
+/// the newest comments on public clips for the Community page: comments on, not taken down, writer not suspended
+export const talkNow = (env, { game = "", limit = 6 } = {}) => rowsOf(env, `SELECT c.id, c.text, c.at, c.parent, s.id AS sid, s.slug, s.title, s.key, p.handle, p.name AS pname, p.avatar, p.color
+  FROM comments c JOIN shares s ON s.id = c.share_id JOIN profiles p ON p.user_id = c.user_id
+  WHERE c.hidden = 0 AND s.talk = 1 AND ${LIVE} AND ${NOT_SUSPENDED}${game ? " AND s.game = ?" : ""}
+  ORDER BY c.at DESC LIMIT ?`, now(), now(), ...(game ? [game] : []), limit);
+/// who made the most-liked public clips in the last 7 days (in one game, or all)
+export const activeWeek = (env, { game = "", limit = 5 } = {}) => rowsOf(env, `SELECT p.handle, p.name AS pname, p.avatar, p.color, COUNT(*) AS n, SUM(s.likes) AS likes ${FROM}
+  WHERE ${LIVE} AND s.public_at > ?${game ? " AND s.game = ?" : ""} GROUP BY s.user_id ORDER BY SUM(s.likes) DESC, COUNT(*) DESC LIMIT ?`, now(), now() - 7 * DAY, ...(game ? [game] : []), limit);
+/// the clips people are talking about: the newest comment first, like the threads of a forum
+export const talked = (env, { game = "", limit = 6 } = {}) => rowsOf(env, `SELECT ${CARD}, MAX(c.at) AS last, COUNT(c.id) AS said, COUNT(DISTINCT c.user_id) AS people ${FROM}
+  JOIN comments c ON c.share_id = s.id AND c.hidden = 0
+  WHERE ${LIVE} AND s.talk = 1 AND ${NOT_SUSPENDED}${game ? " AND s.game = ?" : ""} GROUP BY s.id ORDER BY last DESC LIMIT ?`, now(), now(), ...(game ? [game] : []), limit);
+/// how many clips and people a game has on the Community page
+export const gameSize = (env, game) => env.DB.prepare(`SELECT COUNT(*) AS n, COUNT(DISTINCT s.user_id) AS people, SUM(s.comments) AS said FROM shares s WHERE ${LIVE} AND s.game = ?`).bind(now(), game).first();
 export const following = (env, userId) => rowsOf(env, `SELECT ${CARD} ${FROM} JOIN follows f ON f.followee = s.user_id WHERE f.follower = ? AND ${LIVE} ORDER BY s.public_at DESC LIMIT 60`, userId, now());
 let open = null, openAt = 0;
 /// are there enough public clips to link to the page?
@@ -92,7 +135,7 @@ export async function setPublic(env, user, b, gameOf, allow) {
   if (b.talk !== undefined) await env.DB.prepare("UPDATE shares SET talk = ? WHERE id = ?").bind(b.talk ? 1 : 0, row.id).run();
   if (b.public === false && row.public === 1) await env.DB.prepare("UPDATE shares SET public = 0 WHERE id = ?").bind(row.id).run();
   if (b.public === true && row.public !== 1) {
-    if (row.public < 0) return bad("A moderator took this clip off the Clips page. Questions: support@echoclip.link", 403);
+    if (row.public < 0) return bad("A moderator took this clip off the Community page. Questions: support@echoclip.link", 403);
     if (row.hidden) return bad("This link was taken down", 403);
     if (row.gate) return bad("A link with a password or a number of views can't be public. Take that off first");
     const no = (await mayWrite(env, user)) || (await checkPublicTitle(env, row.id, row.title));
@@ -180,7 +223,7 @@ export async function talk(env, id, user) {
   if (!pub) return out;
   const me = user ? user.id : "", t = now();
   const list = row.talk ? await rowsOf(env, `SELECT c.id, c.parent, c.text, c.at, c.likes, c.hidden, c.hidden_why, c.user_id, p.handle, p.name, p.avatar, p.color,
-      ((u.polar_sub IS NOT NULL AND u.sub_cents != 0) OR EXISTS (SELECT 1 FROM supporters x WHERE x.user_id = u.id AND x.gone = 0)) AS sup,
+      (u.polar_sub IS NOT NULL) AS sup,
       EXISTS (SELECT 1 FROM badges b WHERE b.user_id = u.id AND b.badge = 'team') AS team,
       EXISTS (SELECT 1 FROM comment_likes l WHERE l.comment_id = c.id AND l.user_id = ?) AS liked
       FROM comments c JOIN profiles p ON p.user_id = c.user_id JOIN users u ON u.id = c.user_id
@@ -225,7 +268,7 @@ export async function commentHide(env, id, why) {
   return c;
 }
 export const commentsBy = (env, userId) => rowsOf(env, "SELECT id, share_id, text, at, hidden, hidden_why FROM comments WHERE user_id = ? ORDER BY at DESC LIMIT 40", userId);
-/// takes a clip off the Clips page for good; its link keeps working
+/// takes a clip off the Community page for good; its link keeps working
 export async function unlist(env, id) {
   const r = await env.DB.prepare("UPDATE shares SET public = -1 WHERE id = ? AND kind != 'image'").bind(id).run();
   open = null;

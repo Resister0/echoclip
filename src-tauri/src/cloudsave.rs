@@ -1,4 +1,4 @@
-//! Echo Cloud savings (cloud-savings session, 10 Nov 2026, approved by the developer). A child module of recorder.rs,
+//! Echo Cloud savings (10 Nov 2026). A child module of recorder.rs,
 //! so it can use the recorder's private cloud helpers.
 //!
 //! - Smaller Echo Cloud copy: what goes up to Echo Cloud is a GPU re-encode (H.264, constant quality, max 1080p
@@ -176,10 +176,15 @@ impl Recorder {
         stage("smaller", 0.0);
         let how = std::cell::RefCell::new(String::new());
         let upping = std::cell::RefCell::new(live);
+        // A copy that is on its way to being as big as the clip (a clip from the editor, or one that is already
+        // small) is given up after a quarter, so the clip itself goes up at once instead of after a whole copy.
+        let limit = copy_limit(path, sm.len());
+        let give_up = std::cell::Cell::new(false);
+        let stop = || cancel() || give_up.get();
         // `hw` = decode (and scale) on the GPU too: the input options and the GPU scaler for clips over that.
         // None = decode on the CPU (as before), then the encoder. `parts` = send it while it's made.
         let try_one = |venc: &[&str], vaapi: bool, hw: &Option<(&[&str], String)>, parts: bool, got: &std::cell::Cell<f64>| -> bool {
-            if skip_enc(venc) || cancel() { return false; }
+            if skip_enc(venc) || stop() { return false; }
             let plan = plan.as_ref().filter(|_| parts);
             let mut c = ffmpeg();
             c.args(["-hide_banner", "-loglevel", "error", "-progress", "pipe:1", "-nostats", "-y"]);
@@ -212,12 +217,17 @@ impl Recorder {
             let ok = ffmpeg_watch(&mut c, dur, &|f| {
                 stage("smaller", f);
                 got.set(f);
+                // the room kept for the index at the front isn't video: left out of the guess
+                if f >= 0.25 {
+                    let made = fs::metadata(&tmp).map_or(0, |m| m.len()).saturating_sub(plan.map_or(0, |p| p.room));
+                    if made as f64 / f > limit as f64 * 1.15 { give_up.set(true); }
+                }
                 if let Some(p) = plan {
                     let mut u = up.borrow_mut();
                     if u.is_none() && tmp.exists() { *u = super::partup::PartUp::start(p.clone(), &tmp, || UP_CANCEL.load(Ordering::Relaxed)); }
                     if let Some(u) = u.as_ref() { u.made(f); }
                 }
-            }, cancel) && fs::metadata(&tmp).map_or(false, |m| m.len() > 0)
+            }, &stop) && fs::metadata(&tmp).map_or(false, |m| m.len() > 0)
                 // a GPU decoder that gave up part way must not cut the clip short
                 && (hw.is_none() || video_secs(&tmp) >= video_secs(&src) * 0.97);
             // a try that failed takes its upload with it
@@ -229,7 +239,7 @@ impl Recorder {
             let got = std::cell::Cell::new(0.0);
             if try_one(venc, vaapi, &hw, true, &got) { return true; }
             // it broke off at the very end: the index didn't fit into its room. The encoder is fine, so the same again
-            plan.is_some() && got.get() > 0.9 && !cancel() && try_one(venc, vaapi, &hw, false, &got)
+            plan.is_some() && got.get() > 0.9 && !stop() && try_one(venc, vaapi, &hw, false, &got)
         };
         // GPU decoding (faster-share-links, 11 Nov 2026, measured on an RX 9070 XT): only for AV1 clips. This ffmpeg
         // decodes AV1 on the CPU with libaom (slow): the GPU halved those encodes. H.264 clips were FASTER with the
@@ -262,6 +272,13 @@ impl Recorder {
             *live = None;
             let _ = fs::remove_file(&tmp);
             return Err("Upload cancelled".into());
+        }
+        if give_up.get() {
+            *live = None;
+            let _ = fs::remove_file(&tmp);
+            let _ = fs::write(&no_gain, &sig);
+            log_line(&format!("echo cloud: smaller copy of {rel} would be about as big as the clip - stopped after a quarter, uploading the clip itself"));
+            return Ok(None);
         }
         if !ok {
             let _ = fs::remove_file(&tmp);
@@ -446,11 +463,6 @@ impl Recorder {
 }
 
 impl Recorder {
-    /// The cloud copy of this clip is the smaller Echo Cloud copy (not the original).
-    pub fn cloud_smaller(&self, path: &str) -> bool {
-        self.rel_of(path).map_or(false, |rel| self.cloud_state().smaller.contains_key(&rel))
-    }
-
     /// What the cloud holds of this clip: "smaller" (Echo Cloud's smaller copy), "h264" (an AV1 clip's H.264 copy,
     /// plays everywhere) or "" (the clip itself). (10 Nov 2026)
     pub fn cloud_copy_kind(&self, path: &str) -> &'static str {

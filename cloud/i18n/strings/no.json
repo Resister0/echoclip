@@ -38,7 +38,7 @@
 "135bbdf478": "<kbd>Alt</kbd><kbd>F10</kbd>",
 "13774a79f5": "Målt på samme PC",
 "14a39a9514": "<a href=\"/privacy\">Personvern</a>",
-"175420138d": "<span class=\"t-label\">Ta vare på</span><a href=\"/#switch\">Hent inn gamle klipp</a><a href=\"/#storage\">Sikkerhetskopi i din egen sky</a><a href=\"/features\">Alle funksjoner</a>",
+"175420138d": "<span class=\"t-label\">Behold</span><a href=\"/#switch\">Hent inn gamle klipp</a><a href=\"/#storage\">Sikkerhetskopi i din egen sky</a><a href=\"/features\">Alle funksjoner</a>",
 "17bc46ed2a": "<span class=\"t-label\">Del</span><a href=\"/guides/discord-without-nitro\">Klipp på Discord uten Nitro</a><a href=\"/guides/clips-for-tiktok\">Klipp til TikTok og Shorts</a>",
 "180dfe3be8": "Lagringsvinduet i Echo: et klipp som er lagret to ganger og et veldig kort klipp er krysset av, den nyeste kopien beholdes",
 "180e7a4ad2": "Echo - gratis opptak av spillklipp for Windows og Linux",
@@ -225,7 +225,7 @@
 "95a7c880dc": "Behold vennene i klippet, eller ta dem ut",
 "96c5c92585": "Medal, NVIDIAs ShadowPlay og Outplayed finnes bare for Windows. På Linux og Steam Deck er det fire gode gratis måter å ha de siste minuttene av et spill klare og lagre dem med én tast.",
 "978e8c3322": "Redigert",
-"978fb1acfa": "<i aria-hidden=\"true\">5</i><span>Ta vare på</span>",
+"978fb1acfa": "<i aria-hidden=\"true\">5</i><span>Behold</span>",
 "989fbfda53": "Visninger per dag, og hvor folk kom fra.",
 "9a6f37a7bf": "Søk i innstillinger",
 "9a9b1edb41": "<a href=\"/changelog\">Endringslogg</a>",
@@ -394,6 +394,8 @@
 "ffd8e3bf99": "Delingslenker som spilles av rett i Discord",
 "ada381859e": "Discord Free 20 MB · Nitro Basic 50 MB · Nitro 1 GB",
 "965b420942": "<img alt=\"\" height=\"228\" loading=\"lazy\" sizes=\"(max-width: 639px) 92vw, 30vw\" src=\"/img/clip-sw3.webp\" srcset=\"/img/clip-sw3-300.webp 300w, /img/clip-sw3.webp 405w, /img/clip-sw3-810.webp 810w\" width=\"405\"/><b translate=\"no\">Star Wars Battlefront II</b>",
-"9688635ed5": "<a href=\"/clips\">Klipp</a>",
-"b03b262273": "<a class=\"nav__link\" href=\"/clips\">Klipp</a>"
+"bf999cb51f": "<a href=\"/clips\">Fellesskap</a>",
+"c15b64b2dc": "<a class=\"nav__link\" href=\"/clips\">Fellesskap</a>",
+"427296e30f": "<a class=\"nav__link\" href=\"/pricing\">Støtt Echo</a>",
+"d6f405967e": "<a aria-current=\"page\" class=\"nav__link\" href=\"/pricing\">Støtt Echo</a>"
 }

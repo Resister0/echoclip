@@ -2,7 +2,7 @@
 // .qhero, .preset, .hk, .themegrid). Rust (settings.rs) builds the rows; this file only draws them.
 import { T, Ic, Icon, TipArea, Btn, IconBtn, MenuRow, Kbd, ProgLine } from "theme.slint";
 import { Focus } from "focus.slint";
-import { ProfilePanel } from "lib_profile.slint";
+import { ProfilePanel, ProfileBar } from "lib_profile.slint";
 import { Login } from "cloud.slint"; // the inline cloud login row
 import { FxLayer } from "lib_fx.slint"; // 11 Nov 2026: the background effect behind the page content
 import { Tr } from "i18n.slint"; // app languages (src/i18n.rs)
@@ -488,6 +488,8 @@ component SField inherits Rectangle {
     border-color: ti.has-focus ? T.accent : T.line;
     background: T.bg;
     ti := TextInput {
+        selection-background-color: T.accent.with-alpha(0.45);
+        selection-foreground-color: T.text;
         x: 10px;
         width: parent.width - 20px;
         text: root.value;
@@ -895,6 +897,8 @@ export component RowView inherits TouchArea {
                         overflow: elide;
                     }
                     ti := TextInput {
+                        selection-background-color: T.accent.with-alpha(0.45);
+                        selection-foreground-color: T.text;
                         x: 10px;
                         width: parent.width - 20px;
                         text: f.value;
@@ -1591,6 +1595,8 @@ component ColorPop inherits Rectangle {
             border-width: 1px;
             border-color: #ffffff40;
             ti := TextInput {
+                selection-background-color: T.accent.with-alpha(0.45);
+                selection-foreground-color: T.text;
                 x: 4px;
                 width: parent.width - 8px;
                 text: c;
@@ -1711,57 +1717,64 @@ export component SettingsNav inherits Rectangle {
             padding-bottom: 2px;
             spacing: 2px;
             // search: a magnifier, and the real Ctrl F keys (29 Nov 2026)
-            Rectangle {
+            // the edge lights up a little under the mouse, like the library's search
+            sqh := TouchArea {
                 height: 34px;
-                border-radius: T.r-m;
-                border-width: 1px;
-                border-color: sq.has-focus ? T.accent : T.line;
-                background: T.panel;
-                Icon {
-                    x: 10px;
-                    y: (parent.height - self.height) / 2;
-                    width: 15px;
-                    height: 15px;
-                    commands: Ic.search;
-                    stroke: T.dim;
-                }
-                if sq.text == "": Text {
-                    x: 33px;
-                    // a long word stops before the keys
-                    width: parent.width - 33px - (sq.has-focus ? 8px : 66px);
-                    overflow: elide;
-                    text: Tr.t("Search settings");
-                    font-size: T.fs-s;
-                    color: T.dim;
-                    vertical-alignment: center;
-                }
-                if sq.text == "" && !sq.has-focus: HorizontalLayout {
-                    x: parent.width - self.preferred-width - 7px;
-                    width: self.preferred-width;
-                    spacing: 3px;
-                    Kbd { y: (parent.height - self.height) / 2; text: "Ctrl"; }
-                    Kbd { y: (parent.height - self.height) / 2; text: "F"; }
-                }
-                sq := TextInput {
-                    x: 33px;
-                    width: parent.width - 44px;
-                    text <=> S.query;
-                    font-size: T.fs-s;
-                    color: T.text;
-                    vertical-alignment: center;
-                    single-line: true;
-                    edited => { S.search(self.text); }
-                    key-pressed(e) => {
-                        // Echo's Esc empties the box and leaves it (also when it's already empty)
-                        if (e.text == Key.Escape) {
-                            if (self.text != "") {
-                                self.text = "";
-                                S.search("");
+                Rectangle {
+                    height: 34px;
+                    border-radius: T.r-m;
+                    border-width: 1px;
+                    border-color: sq.has-focus ? T.accent : sqh.has-hover ? T.line.mix(T.text, 0.9) : T.line;
+                    animate border-color { duration: 120ms; }
+                    background: T.panel;
+                    Icon {
+                        x: 10px;
+                        y: (parent.height - self.height) / 2;
+                        width: 15px;
+                        height: 15px;
+                        commands: Ic.search;
+                        stroke: T.dim;
+                    }
+                    if sq.text == "": Text {
+                        x: 33px;
+                        // a long word stops before the keys
+                        width: parent.width - 33px - (sq.has-focus ? 8px : 66px);
+                        overflow: elide;
+                        text: Tr.t("Search settings");
+                        font-size: T.fs-s;
+                        color: T.dim;
+                        vertical-alignment: center;
+                    }
+                    if sq.text == "" && !sq.has-focus: HorizontalLayout {
+                        x: parent.width - self.preferred-width - 7px;
+                        width: self.preferred-width;
+                        spacing: 3px;
+                        Kbd { y: (parent.height - self.height) / 2; text: "Ctrl"; }
+                        Kbd { y: (parent.height - self.height) / 2; text: "F"; }
+                    }
+                    sq := TextInput {
+                        selection-background-color: T.accent.with-alpha(0.45);
+                        selection-foreground-color: T.text;
+                        x: 33px;
+                        width: parent.width - 44px;
+                        text <=> S.query;
+                        font-size: T.fs-s;
+                        color: T.text;
+                        vertical-alignment: center;
+                        single-line: true;
+                        edited => { S.search(self.text); }
+                        key-pressed(e) => {
+                            // Echo's Esc empties the box and leaves it (also when it's already empty)
+                            if (e.text == Key.Escape) {
+                                if (self.text != "") {
+                                    self.text = "";
+                                    S.search("");
+                                }
+                                root.leave();
+                                return accept;
                             }
-                            root.leave();
-                            return accept;
+                            reject
                         }
-                        reject
                     }
                 }
             }
@@ -2132,6 +2145,8 @@ export component SettingsPage inherits Rectangle {
             }
         }
     }
+    // Echo Profile: Discard / Save while something isn't saved (lib_profile.slint)
+    if S.sec == "profile": ProfileBar { }
     // "Press keys…" - clicking anywhere else cancels (Echo); the wheel still scrolls under it
     if S.listening: TouchArea {
         clicked => { S.cancel-listen(); }

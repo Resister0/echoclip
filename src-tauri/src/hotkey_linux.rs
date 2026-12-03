@@ -374,11 +374,6 @@ fn portal_loop() -> Result<(), String> {
     }
 }
 
-#[allow(dead_code)]
-pub fn using_portal() -> bool {
-    PORTAL.load(Ordering::Relaxed)
-}
-
 /// While Echo's settings wait for a new key combo, hotkeys must not fire (else picking an
 /// existing save key saves a clip). Auto-expires after 20 s in case the UI never says "done".
 static PAUSED_AT: Mutex<Option<std::time::Instant>> = Mutex::new(None);

@@ -2,7 +2,6 @@
 "021710fa78": "mėn.",
 "0289d2225e": "Echo programoje šis mygtukas sumažina klipą, kad tilptų į Nitro Basic, ir jį nukopijuoja.",
 "0655cae27a": "Išsaugoti debesyje",
-"08ecbfaf90": "Apkirpk, redaguok, pridėk subtitrus ir dalykis be kitos programos. Nuorodos paleidžiamos tiesiai Discord.",
 "0a4cb13c05": "Rodyti aplanke",
 "0a7cef6ed4": "Echo programoje šis mygtukas parodo klipą jo aplanke.",
 "0a8dd6adce": "7 dienos",
@@ -24,6 +23,7 @@
 "5301648dcf": "Redaguoti",
 "5865ecb926": "Echo programoje šis mygtukas nukopijuoja visos kokybės klipą.",
 "68e8b75b19": "Viskas, kas vyksta po to",
+"6bb0b36839": "Mano nuorodos",
 "6d745b302e": "Ne, ačiū",
 "6e14f4c5ee": "Atsinešk senus klipus",
 "74254f5cf2": "Echo programoje šis mygtukas nukopijuoja klipą. Įklijuok jį į Discord ar bet kur kitur.",
@@ -39,6 +39,7 @@
 "8cf50df2fb": "Atsisiųsti Echo →",
 "90e40d5043": "Pradėti",
 "9c3c295f07": "mažesnis",
+"9c3e2e1023": "Pritaikyk savo puslapį",
 "a68e7a59e9": "Pasirinktinis dydis",
 "a99be3da0c": "Galioja iki",
 "ada2e9e96f": "Prisijungti",
@@ -68,5 +69,9 @@
 "f1e9233837": "~81 MB atminties įrašant fone: savoji Rust programa be pridėtos naršyklės. Echo įrašo fone ir neatima kadrų net silpnesniuose kompiuteriuose.",
 "f2b57f770d": "Echo programoje šis mygtukas įkelia klipą į Echo Cloud, kad galėtum atlaisvinti vietos šiame kompiuteryje.",
 "f6fdbe48dc": "Ištrinti",
-"fbc7985b7b": "Echo programoje spusteli spartųjį klavišą ir paspaudi norimus klavišus."
+"fbc7985b7b": "Echo programoje spusteli spartųjį klavišą ir paspaudi norimus klavišus.",
+"38d2eab449": "Echo Premium",
+"553c112351": "Apkirpk klipą, pridėk tekstą ir subtitrus, sujunk kelis klipus į vieną ir eksportuok. Echo netgi pati gali parašyti subtitrus iš to, kas buvo pasakyta.",
+"7454924842": "Per garsu pokalbyje? Pritildyk vėliau.",
+"567747056c": "Žaidimas, balso pokalbiai, naršyklės ir muzikos programos turi savo takelį ir garsumą. Mikrofonui yra kalbėjimas paspaudus ir foninio triukšmo šalinimas."
 }
