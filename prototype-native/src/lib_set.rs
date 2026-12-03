@@ -697,6 +697,7 @@ fn send_log(a: &AppWindow, st: &Store) {
                 let native = crate::lib_net::redact_emails(&crate::lib_net::log_tail(400, 120_000));
                 if let Ok(mut fh) = std::fs::OpenOptions::new().append(true).open(&f) {
                     use std::io::Write;
+                    let _ = write!(fh, "\n--- this PC ---\n{}", crate::pcinfo::summary());
                     let _ = write!(fh, "\n--- native app log (Echo {} native) ---\n{native}\n", app_version());
                 }
                 match r.upload_log(&f) {

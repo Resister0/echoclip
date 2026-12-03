@@ -17,10 +17,12 @@ pub const FIT_REUSE: f64 = 0.80;
 const FIT_PASSES: usize = 3;
 
 /// H.264 encoders for the size-fitting copies, tried in this order (CBR: the size follows the bitrate)
-pub const FIT_ENCS: [&[&str]; 4] = [
+/// (VA-API: Linux AMD / Intel - the copy took 33 s on the processor with libx264 on a 9800X3D, 3 Dec 2026)
+pub const FIT_ENCS: [&[&str]; 5] = [
     &["-c:v", "h264_amf", "-quality", "quality", "-rc", "cbr"],
     &["-c:v", "h264_nvenc", "-preset", "p5", "-rc", "cbr"],
     &["-c:v", "h264_qsv"],
+    &["-c:v", "h264_vaapi", "-rc_mode", "CBR"],
     &["-c:v", "libx264", "-preset", "veryfast"],
 ];
 
@@ -48,6 +50,18 @@ pub fn dark_aq(venc: &[&str]) -> &'static [&'static str] {
     }
 }
 
+/// A clip's frame rate (avg_frame_rate; 0 = unknown). Copies of 120 / 144 fps clips keep at most 60: at twice the
+/// frames a 1440p copy came out as big as the clip (3 Dec 2026), so Echo Cloud's smaller copy gave up.
+pub fn src_fps(clip: &Path) -> f64 {
+    let o = hidden("ffprobe").args(["-v", "error", "-select_streams", "v:0", "-show_entries", "stream=avg_frame_rate", "-of", "csv=p=0"]).arg(clip).output();
+    let s = o.map(|o| String::from_utf8_lossy(&o.stdout).trim().to_string()).unwrap_or_default();
+    let mut it = s.split('/').map(|x| x.trim().parse::<f64>().unwrap_or(0.0));
+    match (it.next(), it.next()) { (Some(a), Some(b)) if b > 0.0 => a / b, (Some(a), None) => a, _ => 0.0 }
+}
+
+/// "Cancel" on a share link whose Discord copy is being made (shares.rs upload_and_link)
+fn link_cancelled() -> bool { LINK_STAGE.load(Ordering::Relaxed) && UP_CANCEL.load(Ordering::Relaxed) }
+
 /// a clip's length in seconds, from the file itself
 pub fn probe_len(clip: &Path) -> Option<f64> {
     let o = hidden("ffprobe").args(["-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0"]).arg(clip).output().ok()?;
@@ -66,6 +80,7 @@ pub fn fit_to_size(ff: &dyn Fn() -> Command, src: &Path, tmp: &Path, out: &Path,
     let name = src.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default();
     let aim = limit as f64 * FIT_AIM;
     let dark = clip_is_dark(ff, src);
+    let fast = src_fps(src) > 65.0;
     let mut dur = dur;
     let (mut scale, mut enc, mut best, mut passes, mut prev) = (1.0f64, None::<usize>, 0u64, 0usize, None::<(f64, u64)>);
     let t0 = Instant::now();
@@ -86,19 +101,28 @@ pub fn fit_to_size(ff: &dyn Fn() -> Command, src: &Path, tmp: &Path, out: &Path,
         let th = if v_kbps >= 8000.0 { h } else if v_kbps >= 4000.0 { 1080 } else if v_kbps >= 1800.0 { 720 } else if v_kbps >= 800.0 { 540 } else { 360 }.min(h);
         let mut vf: Vec<String> = Vec::new();
         if th < h { vf.push(format!("scale=-2:{th}")); }
-        if v_kbps < 1800.0 { vf.push("fps=30".into()); }
+        if v_kbps < 1800.0 { vf.push("fps=30".into()); } else if fast { vf.push("fps=60".into()); }
         vf.push(TV_YUV.into());
         let ek = v_kbps * fit_under();
         let (b, buf, ab) = (format!("{}k", ek as u64), format!("{}k", (ek * 2.0) as u64), format!("{}k", a_kbps as u64));
         let run = |venc: &[&str], aq: &[&str]| -> Result<bool, String> {
             if skip_enc(venc) { return Ok(false); }
+            // VA-API: the frames go up to the graphics card after the filters, and no -pix_fmt (they're on the card)
+            let vaapi = venc.get(1) == Some(&"h264_vaapi");
+            let dev = if vaapi { match vaapi_device() { Some(d) if cfg!(target_os = "linux") => Some(d), _ => return Ok(false) } } else { None };
             let mut c = ff();
-            c.args(["-hide_banner", "-loglevel", "error", "-y", "-i"]).arg(src).args(["-map", "0:v:0", "-map", "0:a:0?"]);
+            c.args(["-hide_banner", "-loglevel", "error", "-y"]);
+            if let Some(d) = &dev { c.args(["-vaapi_device", d]); }
+            c.arg("-i").arg(src).args(["-map", "0:v:0", "-map", "0:a:0?"]);
+            let up = if vaapi { ",format=nv12,hwupload" } else { "" };
             match wm(th) {
-                Some(w) => { c.args(["-vf", &format!("[in]{}[v0];{w}", vf.join(","))]); }
-                None => { c.args(["-vf", &vf.join(",")]); }
+                // the watermark graph ends in its named pad: the upload to the graphics card goes after it
+                Some(w) => { c.args(["-vf", &format!("[in]{}[v0];{w}{}", vf.join(","), if vaapi { ";[out]format=nv12,hwupload" } else { "" })]); }
+                None => { c.args(["-vf", &format!("{}{up}", vf.join(","))]); }
             }
-            c.args(venc).args(aq).args(["-b:v", &b, "-maxrate", &b, "-bufsize", &buf, "-pix_fmt", "yuv420p"]).args(TV_TAGS);
+            c.args(venc).args(aq).args(["-b:v", &b, "-maxrate", &b, "-bufsize", &buf]);
+            if !vaapi { c.args(["-pix_fmt", "yuv420p"]); }
+            c.args(TV_TAGS);
             if audio { c.args(["-c:a", "aac", "-b:a", &ab, "-ac", "2"]); }
             let mut child = c.args(["-movflags", "+faststart", "-progress", "pipe:1", "-nostats", "-f", "mp4"]).arg(tmp)
                 .stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::null()).spawn().map_err(err)?;
@@ -110,9 +134,11 @@ pub fn fit_to_size(ff: &dyn Fn() -> Command, src: &Path, tmp: &Path, out: &Path,
                         let f = (v / 1e6 / dur).clamp(0.0, 1.0);
                         progress(((attempt as f64 + f) / (attempt as f64 + 1.0)).min(0.99));
                     }
+                    if link_cancelled() { let _ = child.kill(); break; }
                 }
             }
             let st = child.wait().map_err(err)?;
+            if link_cancelled() { return Err("Upload cancelled".into()); }
             Ok(st.success() && fs::metadata(tmp).map_or(false, |m| m.len() > 0))
         };
         // the encoder that worked first comes first again (same encoder = the miss is a good correction)
@@ -699,7 +725,7 @@ mod fit_size_tests {
         let Ok(dir) = std::env::var("ECHO_FIT_DIR") else { return };
         let mbs: Vec<f64> = std::env::var("ECHO_FIT_MB").unwrap_or("20,50,100".into()).split(',').filter_map(|x| x.trim().parse().ok()).collect();
         let encs: Vec<(&str, usize)> = std::env::var("ECHO_FIT_ENC").unwrap_or("amf,x264".into()).split(',')
-            .filter_map(|e| match e.trim() { "amf" => Some(("amf", 0)), "nvenc" => Some(("nvenc", 1)), "qsv" => Some(("qsv", 2)), "x264" => Some(("x264", 3)), _ => None }).collect();
+            .filter_map(|e| match e.trim() { "amf" => Some(("amf", 0)), "nvenc" => Some(("nvenc", 1)), "qsv" => Some(("qsv", 2)), "vaapi" => Some(("vaapi", 3)), "x264" => Some(("x264", 4)), _ => None }).collect();
         let out_dir = Path::new(&dir).join("out");
         let _ = fs::create_dir_all(&out_dir);
         let mut clips: Vec<PathBuf> = fs::read_dir(&dir).unwrap().flatten().map(|e| e.path()).filter(|p| p.extension().is_some_and(|x| x == "mp4")).collect();

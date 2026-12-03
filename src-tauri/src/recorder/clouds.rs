@@ -446,7 +446,12 @@ pub(super) fn rclone_out(args: &[&str]) -> Result<String, String> {
 /// rclone with live byte counts: JSON stats every 0.5 s on stderr -> on_bytes(sent, total)
 pub(super) fn rclone_progress(args: &[&str], on_bytes: impl Fn(u64, u64)) -> Result<(), String> {
     use std::io::BufRead;
-    let mut ch = rclone_cmd()?.args(args).args(["--use-json-log", "--stats", "500ms", "-v"])
+    let mut c = rclone_cmd()?;
+    c.args(args);
+    // the upload speed limit (Settings > Cloud); downloads stay free ("up:down")
+    let lim = crate::net::up_limit();
+    if lim > 0 { c.arg("--bwlimit").arg(format!("{}k:off", lim as u64 * 122)); }
+    let mut ch = c.args(["--use-json-log", "--stats", "500ms", "-v"])
         .stdout(Stdio::null()).stderr(Stdio::piped()).spawn().map_err(err)?;
     let mut last_err = String::new();
     let mut logged = 0;

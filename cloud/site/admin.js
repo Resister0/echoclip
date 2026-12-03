@@ -608,7 +608,13 @@ function website(s) {
     <div class="two" style="margin-top:10px">
       <div class="wrap"><table>${head("Page")}${list("view:", (x) => x.slice(5) === "other" ? "other / unknown" : x.slice(5))}</table></div>
       <div class="wrap"><table>${head("Came from")}${list("ref:")}</table></div>
-    </div>`;
+    </div>
+    ${Object.keys(k).some((x) => x.startsWith("up:")) ? `<h2>Uploads in parts</h2>
+    <p class="sub">Finished next to given up (failed or cancelled) - a rising share of given up = uploads break somewhere.</p>
+    <div class="wrap"><table>${head("Uploads")}${list("up:", (x) => x.slice(3))}</table></div>` : ""}
+    ${Object.keys(k).some((x) => x.startsWith("old:")) ? `<h2>Old Echo versions</h2>
+    <p class="sub">Requests that only an older Echo still makes, by what and which version. At 0 for 30 days = that old code can go.</p>
+    <div class="wrap"><table>${head("What · version")}${list("old:", (x) => x.slice(4).replace(":", " · "))}</table></div>` : ""}`;
 }
 
 // ----- Echo apps: copies that asked for updates, per UTC day (Flatpak copies update through flatpak - not counted) -----

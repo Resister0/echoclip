@@ -185,6 +185,8 @@ pub struct Settings {
     pub cloud_free_after: bool,
     /// cloud share links expire after this many days (0 = never)
     pub link_days: u32,
+    /// uploads (cloud, share links) use at most this many Mbit/s; 0 = as fast as the line goes
+    pub up_limit: u32,
     /// Echo Premium: copies in Echo Cloud keep up to 1440 lines (off = 1080)
     pub cloud_1440: bool,
     /// with several clouds: where new uploads go. "" = the one with the most free space (old behaviour),
@@ -364,6 +366,7 @@ impl Default for Settings {
             mic_mono: false,
             cloud_free_after: false,
             link_days: 0,
+            up_limit: 0,
             cloud_1440: false,
             cloud_target: String::new(),
             auto_copy_link: false,
@@ -567,10 +570,12 @@ impl Settings {
             s.shot_key_v = 1;
             let _ = s.save();
         }
+        crate::net::set_up_limit(s.up_limit);
         s
     }
 
     pub fn save(&self) -> Result<(), String> {
+        crate::net::set_up_limit(self.up_limit);
         let p = Self::path();
         if let Some(d) = p.parent() {
             fs::create_dir_all(d).map_err(|e| e.to_string())?;

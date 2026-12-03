@@ -190,6 +190,70 @@ static AGG: Mutex<Option<[Agg; 4]>> = Mutex::new(None);
 fn record(state: State, mem: f64, x: Split, vram: Option<f64>, rec: bool) {
     let mut g = AGG.lock().unwrap();
     g.get_or_insert_with(Default::default)[state as usize].add_split(mem, x, vram, rec);
+    drop(g);
+    ten_minutes(state, mem, x, vram, rec);
+}
+
+/// 3 Dec 2026: the last 10 minutes and how many minutes each state had - one line in the log every 10 minutes, so
+/// a sent log shows what Echo used while the problem happened (PCs with graphics built into the processor used 3-4 %
+/// on the admin page, and nothing said when or on what)
+static TEN: Mutex<Option<(Agg, [u32; 4], Option<u64>)>> = Mutex::new(None);
+
+fn ten_minutes(state: State, mem: f64, x: Split, vram: Option<f64>, rec: bool) {
+    let mut g = TEN.lock().unwrap_or_else(|e| e.into_inner());
+    let lost_now = crate::rec_core::rec().and_then(|r| r.lost_total());
+    let (agg, states, lost0) = g.get_or_insert_with(|| (Agg::default(), [0; 4], lost_now));
+    agg.add_split(mem, x, vram, rec);
+    states[state as usize] += 1;
+    if agg.n < 10 {
+        return;
+    }
+    let lost = match (lost_now, *lost0) {
+        (Some(a), Some(b)) if a >= b => format!(", {} frames lost", a - b),
+        _ => String::new(),
+    };
+    echo_core::recorder::log_line(&format!("perf: last 10 min - {}{lost}", ten_line(agg, states)));
+    *g = Some((Agg::default(), [0; 4], lost_now));
+}
+
+/// "tray 8, active 2 min, recording 10 - CPU 1.2 % avg / 3.4 peak (Echo 0.5: window 0.1, capture 0.2, audio 0.1;
+/// recorder 0.6, jobs 0.0), memory 81 MB avg / 90 peak, VRAM 120 MB"
+fn ten_line(a: &Agg, states: &[u32; 4]) -> String {
+    let n = a.n.max(1) as f64;
+    let st: Vec<String> = STATES.iter().filter(|s| states[**s as usize] > 0).map(|s| format!("{} {}", NAMES[*s as usize], states[*s as usize])).collect();
+    let vram = a.vram().map_or(String::new(), |(v, _)| format!(", VRAM {v:.0} MB"));
+    format!(
+        "{} min, recording {} - CPU {:.1} % avg / {:.1} peak (Echo {:.1}: window {:.1}, capture {:.1}, audio {:.1}; recorder {:.1}, jobs {:.1}), memory {:.0} MB avg / {:.0} peak{vram}",
+        st.join(", "),
+        a.rn,
+        a.cpu_sum / n,
+        a.cpu_peak,
+        a.self_sum / n,
+        a.ui_sum / n,
+        a.cap_sum / n,
+        a.aud_sum / n,
+        a.rec_sum / n,
+        a.job_sum / n,
+        a.mem_sum / n,
+        a.mem_peak,
+    )
+}
+
+/// the numbers since the last report, one line per state, for a sent log (pcinfo.rs) - doesn't reset them
+pub fn summary() -> String {
+    let g = AGG.lock().unwrap_or_else(|e| e.into_inner());
+    let Some(st) = g.as_ref() else { return String::new() };
+    let mut o = String::new();
+    for s in STATES {
+        let a = &st[s as usize];
+        if a.n == 0 {
+            continue;
+        }
+        let mut states = [0; 4];
+        states[s as usize] = a.n;
+        o += &format!("  {}\n", ten_line(a, &states));
+    }
+    o
 }
 
 /// Programs Echo runs for its own work. A browser, a file manager or a game that was opened from Echo is also its child
@@ -645,6 +709,18 @@ fn sample() -> Option<Reading> {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn ten_minute_line() {
+        let mut a = super::Agg::default();
+        for _ in 0..8 {
+            a.add(80.0, 1.0, None, true);
+        }
+        a.add(90.0, 3.0, None, false);
+        a.add(70.0, 1.0, None, false);
+        let l = super::ten_line(&a, &[8, 0, 2, 0]);
+        assert!(l.starts_with("tray 8, active 2 min, recording 8 - CPU 1.2 % avg / 3.0 peak"), "{l}");
+        assert!(l.contains("memory 80 MB avg / 90 peak"), "{l}");
+    }
     use super::*;
 
     fn agg(n: u32, mem_sum: f64, mem_peak: f64, cpu_sum: f64, cpu_peak: f64, rn: u32, rmem_sum: f64, rcpu_sum: f64) -> Agg {

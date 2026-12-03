@@ -11,13 +11,16 @@ use std::collections::BTreeMap;
 use std::sync::atomic::{AtomicU32, AtomicU64};
 
 const MIB: u64 = 1024 * 1024;
-const PART: u64 = 8 * MIB;
+pub(super) const PART: u64 = 8 * MIB;
 /// the server takes parts up to 64 MiB
 const PART_MAX: u64 = 64 * MIB;
-/// parts sent at the same time
-const LANES: usize = 3;
-/// how often one part is tried
-const TRIES: u32 = 3;
+/// parts sent at the same time - 3 Dec 2026: 3 lanes of 8 MB moved about 140 Mbit/s on a 1 Gbit/s line (each part
+/// pays its own start-up time); 6 lanes keep the line full
+const LANES: usize = 6;
+/// a complete file goes in bigger parts (fewer start-ups); the copy that is still being made keeps PART
+pub(super) const FILE_PART: u64 = 16 * MIB;
+/// how often one part is tried (2, 4, 6, 8 s apart: a dropped Wi-Fi or a router restart is over by then)
+const TRIES: u32 = 5;
 
 /// the server's last /upload/check said it takes uploads in parts
 pub(super) static PARTS_OK: AtomicBool = AtomicBool::new(false);
@@ -50,6 +53,8 @@ pub(super) struct PartPlan {
     part: u64,
     /// the copy must stay under this, else it saves too little and the clip itself goes up
     limit: u64,
+    /// the server's id when the upload was asked for already (share first, the Discord copy)
+    id: String,
 }
 
 impl PartPlan {
@@ -58,8 +63,37 @@ impl PartPlan {
         let room = index_room(src);
         let part = PART.max((room + MIB).div_ceil(MIB) * MIB);
         if room == 0 || part > PART_MAX { return None; }
-        Some(PartPlan { api, token, req, room, part, limit })
+        Some(PartPlan { api, token, req, room, part, limit, id: String::new() })
     }
+
+    /// A file that is already complete (the clip itself, when its smaller copy saved too little): plain 8 MB parts.
+    pub fn for_file(api: String, token: String, req: serde_json::Value) -> Option<PartPlan> {
+        if !PARTS_OK.load(Ordering::Relaxed) { return None; }
+        Some(PartPlan { api, token, req, room: 0, part: FILE_PART, limit: u64::MAX, id: String::new() })
+    }
+
+    /// An upload in parts the server already gave out (its answer had an "id" instead of a link).
+    pub fn started(api: String, token: String, id: String, part: u64) -> PartPlan {
+        PartPlan { api, token, req: serde_json::Value::Null, room: 0, part, limit: u64::MAX, id }
+    }
+}
+
+/// Sends a complete file in parts, three at a time, each part tried again on its own. 3 Dec 2026: a 465 MB clip went up
+/// as one request and a dropped connection at 66 % lost all of it. Ok(None) = too small for parts (send it as one file).
+pub(super) fn send_file(plan: PartPlan, path: &Path, cancel: fn() -> bool, progress: &dyn Fn(u64, u64)) -> Result<Option<(u64, f64)>, String> {
+    let size = fs::metadata(path).map_err(err)?.len();
+    if size < 2 * plan.part && plan.id.is_empty() { return Ok(None); }
+    let t0 = Instant::now();
+    let up = PartUp::start(Arc::new(plan), path, cancel).ok_or("couldn't open the clip")?;
+    up.made(1.0);
+    up.complete(size);
+    let r = up.finish(progress);
+    // the line's real speed, so a slow upload can be told from a slow conversion in a sent log
+    if let Ok(Some((bytes, _))) = &r {
+        let s = t0.elapsed().as_secs_f64().max(0.001);
+        log_line(&format!("echo cloud: {:.0} MB sent in parts in {s:.1}s ({:.0} Mbit/s, {LANES} at a time)", *bytes as f64 / 1e6, *bytes as f64 * 8.0 / s / 1e6));
+    }
+    r
 }
 
 #[derive(Default)]
@@ -102,7 +136,7 @@ impl PartUp {
     pub fn start(plan: Arc<PartPlan>, tmp: &Path, cancel: fn() -> bool) -> Option<PartUp> {
         let file = fs::File::open(tmp).ok()?;
         let sh = Arc::new(Shared {
-            plan, file, st: Mutex::new(St { next: 2, ..Default::default() }), sent: Default::default(), made: AtomicU32::new(0),
+            st: Mutex::new(St { next: 2, id: plan.id.clone(), ..Default::default() }), plan, file, sent: Default::default(), made: AtomicU32::new(0),
             size: AtomicU64::new(0), stop: AtomicBool::new(false), cancel, busy: Mutex::new((0, Instant::now(), 0.0)),
         });
         let lanes = (0..LANES).map(|_| { let sh = sh.clone(); std::thread::spawn(move || lane(&sh)) }).collect();
@@ -234,7 +268,7 @@ fn lane(sh: &Shared) {
         let url = format!("{}/upload/part?id={id}&n={n}", p.api);
         let mut r = Err(String::new());
         for t in 0..TRIES {
-            if t > 0 { std::thread::sleep(Duration::from_secs(t as u64)); }
+            if t > 0 { std::thread::sleep(Duration::from_secs(2 * t as u64)); }
             if gone() { break; }
             let counted = Arc::new(AtomicU64::new(0));
             r = send_part(sh, &client, &url, n, bytes, &counted);

@@ -363,6 +363,15 @@ fn gpu_linux() -> (u32, String) {
     (ven, name)
 }
 
+/// "AMD Radeon RX 7900 XT" from "1002:744c" (the PCI list's name; the number when it isn't there) - pcinfo.rs
+#[cfg(target_os = "linux")]
+pub fn pci_label(id: &str) -> String {
+    let (v, d) = id.split_once(':').unwrap_or((id, ""));
+    let (ven, dev) = (u32::from_str_radix(v, 16).unwrap_or(0), u32::from_str_radix(d, 16).unwrap_or(0));
+    let model = pci_name(ven, dev).unwrap_or_default();
+    format!("{} {model}", vendor_name(ven)).trim().to_string()
+}
+
 #[cfg(not(windows))]
 fn pci_name(ven: u32, dev: u32) -> Option<String> {
     let ids = ["/usr/share/hwdata/pci.ids", "/usr/share/misc/pci.ids", "/run/host/usr/share/hwdata/pci.ids"].iter().map(|p| read(p)).find(|s| !s.is_empty())?;

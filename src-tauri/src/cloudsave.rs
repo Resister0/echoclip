@@ -52,8 +52,11 @@ const BUF_1440: &str = "56M";
 
 /// What would go up without a smaller copy: the clip itself, an AV1 clip as its H.264 copy (about twice the size).
 fn copy_base(path: &str, size: u64) -> u64 { if is_av1(path) { size * 2 } else { size } }
-/// A copy bigger than this saves too little.
-fn copy_limit(path: &str, size: u64) -> u64 { (copy_base(path, size) as f64 * (1.0 - MIN_SAVING)) as u64 }
+/// A copy bigger than this saves too little. An AV1 clip is never given up (3 Dec 2026): its link needs H.264 anyway,
+/// and giving up only meant a second, full-size H.264 copy after it (120 fps 1440p: a quarter thrown away, then 518 MB
+/// in 53 s, sent only once done). Its limit is just the room the upload in parts reserves on the server (H.264 at
+/// about 2x AV1 here; 3x leaves room - "no limit" asked for more than the server takes and nothing went up early).
+fn copy_limit(path: &str, size: u64) -> u64 { if is_av1(path) { size.saturating_mul(3).clamp(50_000_000, 4_900_000_000) } else { (copy_base(path, size) as f64 * (1.0 - MIN_SAVING)) as u64 } }
 
 /// Width and height of a clip's video (0, 0 when ffprobe can't read it).
 fn probe_size(src: &Path) -> (u32, u32) {
@@ -220,7 +223,7 @@ impl Recorder {
                 // the room kept for the index at the front isn't video: left out of the guess
                 if f >= 0.25 {
                     let made = fs::metadata(&tmp).map_or(0, |m| m.len()).saturating_sub(plan.map_or(0, |p| p.room));
-                    if made as f64 / f > limit as f64 * 1.15 { give_up.set(true); }
+                    if !is_av1(path) && made as f64 / f > limit as f64 * 1.15 { give_up.set(true); }
                 }
                 if let Some(p) = plan {
                     let mut u = up.borrow_mut();
@@ -289,7 +292,7 @@ impl Recorder {
         // compared with what would go up otherwise: the clip itself, an AV1 clip as its H.264 copy (about twice the
         // size - shareable() gives H.264 twice AV1's bitrate; not made here just to compare)
         let base = copy_base(path, sm.len());
-        if small > copy_limit(path, sm.len()) {
+        if !is_av1(path) && small > copy_limit(path, sm.len()) {
             *live = None;
             let _ = fs::remove_file(&tmp);
             let _ = fs::write(&no_gain, &sig);
@@ -862,22 +865,31 @@ impl Recorder {
         if self.cloud_state().files.iter().any(|f| f.rel == rel) { return None; }
         let cfg = self.settings();
         let t0 = Instant::now();
-        let mut req = serde_json::json!({ "path": ec_key, "size": sm.len(), "hash": hash, "allow_dup": true, "share_first": true });
+        let mut req = serde_json::json!({ "path": ec_key, "size": sm.len(), "hash": hash, "allow_dup": true, "share_first": true, "parts": true, "part": super::partup::FILE_PART });
         if share_only { req["share_only"] = serde_json::json!(true); }
         let j = match ec_call(&ec_api(&cfg), "POST", "/upload", &cfg.ec_token, Some(req)) {
             Ok(j) => j,
             // e.g. full: the smaller copy may still fit - the old way decides
             Err(e) => { log_line(&format!("echo cloud: share first for {rel} not possible ({e}) - making the smaller copy first")); return None; }
         };
-        if j["swap"].as_str().is_none() { return None; }
+        if j["swap"].as_str().is_none() {
+            // already in Echo Cloud: a normal upload instead - the parts upload it gave out isn't needed
+            if let Some(id) = j["id"].as_str() { let _ = ec_call(&ec_api(&cfg), "POST", "/upload/abort", &cfg.ec_token, Some(serde_json::json!({ "id": id }))); }
+            return None;
+        }
         let url = j["url"].as_str().unwrap_or("").to_string();
         { let mut p = UP_PROGRESS.lock().unwrap(); if p.rel == rel { p.total = sm.len(); p.stage = "send".into(); p.stage_f = 0.0; } }
         let rel2 = rel.to_string();
         let tp = Instant::now();
-        let r = crate::net::put_file(&url, Path::new(path), move |b, t| {
-            let mut p = UP_PROGRESS.lock().unwrap();
-            if p.rel == rel2 { p.got = b; p.total = t; }
-        }, || UP_CANCEL.load(Ordering::Relaxed));
+        let prog = move |b: u64, t: u64| { let mut p = UP_PROGRESS.lock().unwrap(); if p.rel == rel2 { p.got = b; p.total = t; } };
+        // a server since 2.0.36 answers with parts (an id); OLD-ECHO: an older server with a link
+        let r = match j["id"].as_str() {
+            Some(id) => {
+                let plan = super::partup::PartPlan::started(ec_api(&cfg), cfg.ec_token.clone(), id.to_string(), j["part"].as_u64().unwrap_or(super::partup::FILE_PART));
+                super::partup::send_file(plan, Path::new(path), || UP_CANCEL.load(Ordering::Relaxed), &prog).map(|_| ())
+            }
+            None => crate::net::put_file(&url, Path::new(path), prog, || UP_CANCEL.load(Ordering::Relaxed)),
+        };
         if r.is_ok() { self.note_speed(Some((sm.len(), tp.elapsed().as_secs_f64())), None); }
         if let Err(e) = r {
             // (the server forgets the half-done upload by itself: its daily job)

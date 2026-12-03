@@ -531,8 +531,8 @@ impl Recorder {
             "-segment_format".into(), "mpegts".into(),
         ]);
         ffmpeg()
-            .args(&args)
-            .args(&video)
+            .args(no_tqs(args))
+            .args(no_tqs(video))
             .args(&tail)
             .arg(self.buf_dir.join("seg_%04d.ts"))
             .stdin(Stdio::piped())
@@ -752,4 +752,32 @@ impl Recorder {
         log_line(&format!("selftest: {}", r.iter().map(|(a, ok, b)| format!("{a}={}{}", if *ok { "ok" } else { "FAIL " }, if *ok { String::new() } else { b.clone() })).collect::<Vec<_>>().join(", ")));
         r
     }
+}
+
+/// Some ffmpeg builds on Linux (logs from 25 Nov and 1 Dec 2026, Fedora with the system ffmpeg) only know
+/// -thread_queue_size as an output option and refuse to start ("cannot be applied to input url pipe:0"), so every
+/// mode failed. I ask ffmpeg once whether it has the input one, and leave the option out where it doesn't.
+fn no_tqs(args: Vec<String>) -> Vec<String> {
+    static OK: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    let ok = *OK.get_or_init(|| {
+        let out = ffmpeg().args(["-hide_banner", "-h", "long"]).output();
+        let ok = out.map_or(true, |o| String::from_utf8_lossy(&o.stdout).contains("queued packets from the demuxer"));
+        if !ok {
+            log_line("ffmpeg: this ffmpeg has no -thread_queue_size for inputs - left out");
+        }
+        ok
+    });
+    if ok {
+        return args;
+    }
+    let mut out = Vec::with_capacity(args.len());
+    let mut it = args.into_iter();
+    while let Some(a) = it.next() {
+        if a == "-thread_queue_size" {
+            it.next();
+        } else {
+            out.push(a);
+        }
+    }
+    out
 }

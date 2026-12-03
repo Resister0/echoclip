@@ -960,7 +960,98 @@ pub(super) fn denoise_model() -> Option<PathBuf> {
     }
 }
 
-pub(super) fn audio_thread(mut out: ChildStdin, stop: Arc<AtomicBool>, rate: u32, ch: u16, start: Instant,
+/// Hands the sound to ffmpeg on its own thread. Before, the loop that collects the sound also wrote it, so when ffmpeg
+/// read slowly for a moment (a log from 1 Dec 2026, RTX 4060: up to 4 s, over 300 times in an hour) the loop stood
+/// still, its 0.3 s queues overflowed and the clips got gaps. Now up to MAX_WAIT seconds wait here and nothing is lost.
+struct Writer {
+    q: Arc<(Mutex<(VecDeque<Vec<u8>>, usize, bool)>, std::sync::Condvar)>,
+    cap: usize,
+    bps: usize,
+}
+
+impl Writer {
+    const MAX_WAIT: usize = 8;
+
+    fn new(mut out: ChildStdin, bytes_per_sec: usize) -> Writer {
+        let q: Arc<(Mutex<(VecDeque<Vec<u8>>, usize, bool)>, std::sync::Condvar)> = Arc::new((Mutex::new((VecDeque::new(), 0, false)), std::sync::Condvar::new()));
+        let q2 = q.clone();
+        std::thread::spawn(move || {
+            let (m, cv) = &*q2;
+            let mut slow_since: Option<Instant> = None;
+            let mut worst = 0usize;
+            let mut last_log = Instant::now() - Duration::from_secs(60);
+            loop {
+                let chunk = {
+                    let mut g = m.lock().unwrap();
+                    while g.0.is_empty() && !g.2 {
+                        g = cv.wait(g).unwrap();
+                    }
+                    if g.2 && g.0.is_empty() {
+                        return;
+                    }
+                    let waiting = g.1;
+                    worst = worst.max(waiting);
+                    let c = g.0.pop_front().unwrap();
+                    g.1 -= c.len();
+                    // more than half a second waiting = ffmpeg reads slowly; said once per 10 s with the worst wait
+                    if waiting > bytes_per_sec / 2 {
+                        slow_since.get_or_insert_with(Instant::now);
+                    } else if let Some(t) = slow_since.take() {
+                        if last_log.elapsed() > Duration::from_secs(10) {
+                            log_line(&format!("audio: ffmpeg read the sound slowly for {:.1} s (up to {} ms waiting, kept - nothing lost)",
+                                t.elapsed().as_secs_f64(), worst * 1000 / bytes_per_sec.max(1)));
+                            last_log = Instant::now();
+                        }
+                        worst = 0;
+                    }
+                    c
+                };
+                if out.write_all(&chunk).is_err() {
+                    let mut g = m.lock().unwrap();
+                    g.2 = true; // ffmpeg exited
+                    return;
+                }
+                AUDIO_WROTE_AT.store(now_ms(), Ordering::Relaxed);
+            }
+        });
+        Writer { q, cap: bytes_per_sec * Self::MAX_WAIT, bps: bytes_per_sec.max(1) }
+    }
+
+    /// false once ffmpeg is gone
+    fn push(&mut self, chunk: Vec<u8>) -> bool {
+        let (m, cv) = &*self.q;
+        let mut g = m.lock().unwrap();
+        if g.2 {
+            return false;
+        }
+        g.1 += chunk.len();
+        g.0.push_back(chunk);
+        // ffmpeg stuck for longer than MAX_WAIT: the oldest sound goes, so memory stays small (the restart check
+        // in the recorder notices a real hang)
+        let mut gone = 0;
+        while g.1 > self.cap && g.0.len() > 1 {
+            let c = g.0.pop_front().unwrap();
+            g.1 -= c.len();
+            gone += c.len();
+        }
+        drop(g);
+        cv.notify_one();
+        if gone > 0 {
+            log_line(&format!("audio: ffmpeg didn't read the sound for over {} s - {} ms dropped", Self::MAX_WAIT, gone * 1000 / self.bps));
+        }
+        true
+    }
+}
+
+impl Drop for Writer {
+    fn drop(&mut self) {
+        let (m, cv) = &*self.q;
+        m.lock().unwrap().2 = true;
+        cv.notify_one();
+    }
+}
+
+pub(super) fn audio_thread(out: ChildStdin, stop: Arc<AtomicBool>, rate: u32, ch: u16, start: Instant,
                 desktop: bool, mic: bool, mic_name: String, vols: Arc<[AtomicU32; 2]>, apps: bool) {
     PERF_TIDS[1].store(os_thread_id(), Ordering::Relaxed);
     let bd: Buf = Arc::new(Mutex::new(VecDeque::new()));
@@ -976,6 +1067,8 @@ pub(super) fn audio_thread(mut out: ChildStdin, stop: Arc<AtomicBool>, rate: u32
         app_supervisor(groups.clone(), stop.clone(), rate, ch);
     }
     let ch = ch as usize;
+    // 16-bit samples: mix, desktop, mic, and the four app tracks when they're on
+    let mut writer = Writer::new(out, rate as usize * ch * (3 + if apps { 4 } else { 0 }) * 2);
     let max_buffered = rate as usize * 3 / 10 * ch; // keep at most 300 ms queued (whole frames)
     let mut last_slow_log = Instant::now() - Duration::from_secs(60);
     let mut written: u64 = 0; // frames
@@ -1102,10 +1195,9 @@ pub(super) fn audio_thread(mut out: ChildStdin, stop: Arc<AtomicBool>, rate: u32
                 for i in r.clone() { put(&mut chunk, a[i]); }
             }
         }
-        if out.write_all(&chunk).is_err() {
+        if !writer.push(chunk) {
             break; // ffmpeg exited
         }
-        AUDIO_WROTE_AT.store(now_ms(), Ordering::Relaxed);
         written = target;
     }
 }
