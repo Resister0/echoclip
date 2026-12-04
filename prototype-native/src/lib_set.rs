@@ -133,7 +133,7 @@ pub fn act(a: &AppWindow, store: &Rc<RefCell<Store>>, r: &Refresh, act: &str) ->
             crate::ask(
                 a,
                 "Update channel",
-                "Stable is the normal Echo. Beta gets new versions a little earlier. Dev is for testers and needs a code from the developer.\n\nGoing back to Stable: you keep the version you have until Stable gets a newer one.",
+                "Stable is the normal Echo.\nBeta gets updates a bit sooner, but expect bugs.\nDev is for testers and needs a code.\n\nIf you go back to Stable, you keep your version until Stable has a newer one.",
                 &[("Cancel", "", ""), ("Stable", "stable", ""), ("Beta", "beta", ""), ("Dev…", "dev", "primary")],
                 None,
                 "",
