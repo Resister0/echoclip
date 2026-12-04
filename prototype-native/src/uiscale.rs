@@ -183,6 +183,9 @@ pub fn main_event(win: &slint::Window, ev: &winit::event::WindowEvent) -> Option
             None
         }
         // a smaller / bigger window: the size may step down / back up (capped), the window itself stays
+        // Minimized, Windows reports the window as 160x28: working out a size for that rebuilt the whole UI at 100 %
+        // and again on the way back, right when the window came back from the taskbar.
+        winit::event::WindowEvent::Resized(_) if minimized(win) => None,
         winit::event::WindowEvent::Resized(_) => {
             queue_main(false);
             None
@@ -201,6 +204,11 @@ pub fn main_event(win: &slint::Window, ev: &winit::event::WindowEvent) -> Option
             None
         }
     }
+}
+
+/// the window sits in the taskbar (Slint's own flag, or winit's where it knows)
+fn minimized(win: &slint::Window) -> bool {
+    win.is_minimized() || win.with_winit_window(|w| w.is_minimized() == Some(true)).unwrap_or(false)
 }
 
 /// after this event: never change sizes from inside winit's callback. `may_resize`: see MAY_RESIZE

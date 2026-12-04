@@ -347,6 +347,7 @@ impl Recorder {
         for i in order {
             let mode = all[i];
             let try_pos = fs::metadata(log_path()).map(|m| m.len()).unwrap_or(0);
+            *crate::recorder::FIRST_PICTURE.lock().unwrap() = None;
             let _ = fs::remove_dir_all(&self.buf_dir);
             fs::create_dir_all(&self.buf_dir).map_err(err)?;
             let stop = Arc::new(AtomicBool::new(false));
@@ -411,6 +412,11 @@ impl Recorder {
                 };
                 if pipe_name.is_some() {
                     v.extend(["-r".into(), cfg.fps.to_string(), "-fps_mode".into(), "cfr".into()]);
+                    // The card already made these frames TV-range BT.709. Raw frames carry no such label, so the
+                    // "-colorspace bt709" below made ffmpeg convert every frame again on the processor: most of this
+                    // path's CPU (5.5 s instead of 0.07 s for 10 s of 1080p60, ffmpeg 8) and brighter/shifted colours.
+                    // setparams only labels them.
+                    v.extend(["-vf".into(), "setparams=range=tv:colorspace=bt709:color_primaries=bt709:color_trc=bt709".into()]);
                 }
                 v.extend(enc);
                 v.extend(["-color_range", "tv", "-colorspace", "bt709", "-color_primaries", "bt709", "-color_trc", "bt709"].map(String::from));
@@ -447,7 +453,9 @@ impl Recorder {
             if let Some(stdin) = child.stdin.take() {
                 let (s, v) = (stop.clone(), self.volumes.clone());
                 let (d, m, mn, apps) = (cfg.desktop_audio, cfg.mic, cfg.mic_device.clone(), cfg.app_tracks);
-                std::thread::spawn(move || audio_thread(stdin, s, rate, ch, audio_start, d, m, mn, v, apps));
+                // Windows stamps every picture with the time of day: the sound has to count on the same clock
+                let wall = cfg!(windows) && offset.is_some();
+                std::thread::spawn(move || audio_thread(stdin, s, rate, ch, audio_start, wall, d, m, mn, v, apps));
             }
             std::thread::sleep(Duration::from_secs(3));
             if matches!(child.try_wait(), Ok(None)) {
@@ -465,13 +473,19 @@ impl Recorder {
                 }
                 return Ok(());
             }
+            // the exit code says a lot when ffmpeg printed nothing (-1094995529 = invalid data, -1073741819 = it crashed)
+            match child.try_wait() {
+                Ok(Some(st)) => log_line(&format!("ffmpeg quit with exit code {}", st.code().map_or("none".into(), |c| c.to_string()))),
+                _ => log_line("ffmpeg quit, exit code unknown"),
+            }
             stop.store(true, Ordering::Relaxed);
             // unblock a capture thread still waiting for ffmpeg to connect
+            let piped = pipe_name.is_some();
             if let Some(n) = pipe_name {
                 let _ = fs::OpenOptions::new().read(true).open(n);
             }
-            // a moment for ffmpeg's last error lines to reach the log
-            std::thread::sleep(Duration::from_millis(200));
+            // a moment for ffmpeg's last error lines (and the capture thread's) to reach the log
+            std::thread::sleep(Duration::from_millis(if piped { 600 } else { 200 }));
             note_fail(&mut fails, mode, try_pos);
             log_line(&format!("--- {mode} mode failed, trying next ---"));
         }

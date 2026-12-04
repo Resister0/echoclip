@@ -111,6 +111,9 @@ pub fn software_settings(cfg: &Settings) -> Settings {
 /// player and the graphics driver's / encoder's own threads.
 pub static PERF_PIDS: [AtomicU32; 2] = [AtomicU32::new(0), AtomicU32::new(0)];
 pub static PERF_TIDS: [AtomicU32; 2] = [AtomicU32::new(0), AtomicU32::new(0)];
+/// When the picture's first packet went to ffmpeg (Windows, picture over a pipe). ffmpeg starts each input's clock at
+/// its own first packet, so the sound counts from this same moment (recorder/audio.rs).
+pub static FIRST_PICTURE: Mutex<Option<Instant>> = Mutex::new(None);
 
 /// the calling thread's OS id (Windows thread id / Linux tid), for PERF_TIDS; 0 if unknown
 pub fn os_thread_id() -> u32 {
@@ -891,9 +894,8 @@ fn ask_restart(why: &str) {
 /// and memory addresses taken out (enc_fail_reason). Empty = the first try (zero-copy) worked.
 pub static ENC_FAILS: Mutex<String> = Mutex::new(String::new());
 
-/// The recorder log's new lines since `pos` (one failed encoder try), boiled down to its first few distinct error lines:
-/// ffmpeg runs with "-loglevel error", so its lines are errors; the first ones are the specific reason ("CreateComponent
-/// ... failed"), the later ones generic ("Conversion failed!"). Paths (could hold the Windows user name) become "<path>".
+/// The recorder log's new lines since `pos` (one failed encoder try), boiled down to the few lines that say why
+/// (failtext.rs).
 fn enc_fail_reason(pos: u64) -> String {
     use std::io::{Read, Seek, SeekFrom};
     let mut text = String::new();
@@ -902,48 +904,7 @@ fn enc_fail_reason(pos: u64) -> String {
             let _ = f.take(64 * 1024).read_to_string(&mut text);
         }
     }
-    boil_errors(&text)
-}
-
-fn boil_errors(text: &str) -> String {
-    let mut seen: Vec<String> = Vec::new();
-    for line in text.lines() {
-        let l = line.trim();
-        if l.is_empty() || l.starts_with("---") || l.starts_with("start:") || l.starts_with("capture:")
-            // the sound threads write into the same log at the same moment; their lines aren't why the encoder failed
-            || l.starts_with("audio:") { continue; }
-        let clean = l.split_whitespace().filter_map(|w| {
-            let bare = w.trim_matches(|c: char| matches!(c, '\'' | '"' | ',' | ']' | '[' | '(' | ')' | ':'));
-            // memory addresses ("[h264_amf @ 000001d2c3e4f5a0]", "0x55d0c1a2b3c4") go; error codes ("0x80004005") stay
-            let hex = bare.trim_start_matches("0x");
-            if hex.len() >= 12 && hex.chars().all(|c| c.is_ascii_hexdigit()) { return if w.ends_with(']') { Some("]".into()) } else { None }; }
-            if w.contains('\\') || bare.starts_with('/') || bare.starts_with("~/") || w.contains(":/") { return Some("<path>".to_string()); }
-            Some(w.chars().map(|c| if c.is_ascii_graphic() { c } else { '?' }).collect())
-        }).collect::<Vec<String>>().join(" ").replace(" @ ]", "]").replace(" @]", "]");
-        let clean: String = clean.chars().take(140).collect();
-        if !clean.is_empty() && !seen.contains(&clean) { seen.push(clean); }
-        if seen.len() >= 3 { break; }
-    }
-    if seen.is_empty() { "no error text".into() } else { seen.join(" / ") }
-}
-
-#[cfg(test)]
-mod enc_fail_tests {
-    #[test]
-    fn boil_errors_keeps_reasons_drops_paths_and_addresses() {
-        let log = "start: 2026-11-28 10:00:00\n\
-            [h264_amf @ 000001d2c3e4f5a0] CreateComponent(AMFVideoEncoderVCE_AVC) failed with error 30\n\
-            [vost#0:0/h264_amf @ 000001d2c3e4f5b0] Error while opening encoder - maybe incorrect parameters\n\
-            [h264_amf @ 000001d2c3e4f5a0] CreateComponent(AMFVideoEncoderVCE_AVC) failed with error 30\n\
-            Error opening output file C:\\Users\\Someone\\AppData\\Local\\Temp\\clipper_buffer\\seg_%04d.ts.\n\
-            Conversion failed!\n";
-        let r = super::boil_errors(log);
-        assert_eq!(r, "[h264_amf] CreateComponent(AMFVideoEncoderVCE_AVC) failed with error 30 / \
-            [vost#0:0/h264_amf] Error while opening encoder - maybe incorrect parameters / Error opening output file <path>");
-        assert!(super::boil_errors("gpu: MFT ActivateObject failed: 0x80004005 Unspecified error").contains("0x80004005"));
-        assert!(super::boil_errors("open /home/someone/x.ts failed").contains("<path>"));
-        assert_eq!(super::boil_errors("--- gpu mode failed, trying next ---\n"), "no error text");
-    }
+    crate::failtext::boil(&text)
 }
 
 /// Filter tail for re-encodes: convert whatever came in to BT.709 TV-range yuv420p (players everywhere expect that).

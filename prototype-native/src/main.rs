@@ -42,6 +42,7 @@ mod lib_net;
 mod lib_set;
 mod cloud;
 mod link_gate;
+mod idle_rule;
 mod cloud_live; // cloud player overlay, background upload progress, space warnings
 mod setup;
 mod lib_color;

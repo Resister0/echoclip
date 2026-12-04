@@ -1051,7 +1051,7 @@ impl Drop for Writer {
     }
 }
 
-pub(super) fn audio_thread(out: ChildStdin, stop: Arc<AtomicBool>, rate: u32, ch: u16, start: Instant,
+pub(super) fn audio_thread(out: ChildStdin, stop: Arc<AtomicBool>, rate: u32, ch: u16, start: Instant, wall_paced: bool,
                 desktop: bool, mic: bool, mic_name: String, vols: Arc<[AtomicU32; 2]>, apps: bool) {
     PERF_TIDS[1].store(os_thread_id(), Ordering::Relaxed);
     let bd: Buf = Arc::new(Mutex::new(VecDeque::new()));
@@ -1071,19 +1071,48 @@ pub(super) fn audio_thread(out: ChildStdin, stop: Arc<AtomicBool>, rate: u32, ch
     let mut writer = Writer::new(out, rate as usize * ch * (3 + if apps { 4 } else { 0 }) * 2);
     let max_buffered = rate as usize * 3 / 10 * ch; // keep at most 300 ms queued (whole frames)
     let mut last_slow_log = Instant::now() - Duration::from_secs(60);
+    let skipped = std::cell::Cell::new(0usize); // frames skipped by backlog_skip since the last log line
+    let mut last_skip_log = Instant::now();
+    let mut last_drift_log = Instant::now() - Duration::from_secs(600);
     let mut written: u64 = 0; // frames
     let mut gain = 1.0f32; // mic gate, ramped to avoid clicks
     let mut primed: std::collections::HashMap<usize, bool> = std::collections::HashMap::new();
     let prime = rate as usize * ch as usize * 40 / 1000; // 40 ms
+    // ffmpeg starts the picture's clock at its first packet and the sound's at its first sample, so the sound counts
+    // from that first packet. Before (up to 2.0.38-beta.3), the time the encoder took to start stayed in every clip as
+    // sound after the picture until the next restart: ~0.3 s on most PCs, a whole second on a GTX 1660 Super.
+    let mut start = start;
+    if wall_paced {
+        let waited = Instant::now();
+        start = loop {
+            if stop.load(Ordering::Relaxed) { return; }
+            if let Some(t) = *super::FIRST_PICTURE.lock().unwrap() { break t; }
+            if waited.elapsed() > Duration::from_secs(15) {
+                log_line("audio: no picture after 15 s - the sound starts without it");
+                break Instant::now();
+            }
+            std::thread::sleep(Duration::from_millis(5));
+        };
+        // what the sources caught before that is older than the first picture
+        bd.lock().unwrap().clear();
+        bm.lock().unwrap().clear();
+        for g in &groups { for s in g.lock().unwrap().iter() { s.buf.lock().unwrap().clear(); } }
+        log_line(&format!("audio: first picture {} ms after the recorder started - the sound counts from there",
+            start.saturating_duration_since(waited).as_millis()));
+    }
     // video is stamped with the wall clock, audio is paced by `start` (monotonic): they must stay together
     let wall0 = SystemTime::now();
     let mono0 = Instant::now();
     while !stop.load(Ordering::Relaxed) {
         std::thread::sleep(Duration::from_millis(10));
-        let target = (start.elapsed().as_secs_f64() * rate as f64) as u64;
-        let behind = target.saturating_sub(written);
         let wall = SystemTime::now().duration_since(wall0).map(|d| d.as_secs_f64()).unwrap_or(-1e9);
         let drift = wall - mono0.elapsed().as_secs_f64();
+        let target = sound_target(start.elapsed().as_secs_f64(), if wall_paced { drift } else { 0.0 }, rate);
+        let behind = target.saturating_sub(written);
+        if wall_paced && drift.abs() > 0.1 && last_drift_log.elapsed() > Duration::from_secs(600) {
+            log_line(&format!("audio: the time of day is {drift:+.2} s off the PC's timer since the start - the sound follows the time of day, like the picture"));
+            last_drift_log = Instant::now();
+        }
         // A real clock jump / PC sleep: wall clock and monotonic clock disagree, or we're absurdly far behind
         // (sleep). ffmpeg only being busy for a few seconds (heavy game on a mid-range PC: 2-9 s stalls
         // on a GTX 1660 Super) is NOT one: restarting threw the replay buffer away every minute. Then
@@ -1099,6 +1128,13 @@ pub(super) fn audio_thread(out: ChildStdin, stop: Arc<AtomicBool>, rate: u32, ch
             // writing to ffmpeg took long (it read our audio slowly) - only logged, handled below
             log_line(&format!("audio: writer fell behind by {} ms", n / ch * 1000 / rate as usize));
             last_slow_log = Instant::now();
+        }
+        if last_skip_log.elapsed() > Duration::from_secs(300) {
+            if skipped.get() > 0 {
+                log_line(&format!("audio: sound was waiting too long, caught up {} ms in 5 min", skipped.get() * 1000 / rate as usize));
+            }
+            skipped.set(0);
+            last_skip_log = Instant::now();
         }
         let vd = f32::from_bits(vols[0].load(Ordering::Relaxed));
         let vm = f32::from_bits(vols[1].load(Ordering::Relaxed));
@@ -1116,6 +1152,12 @@ pub(super) fn audio_thread(out: ChildStdin, stop: Arc<AtomicBool>, rate: u32, ch
                 }
                 *p = true;
             }
+            // A sound card whose clock runs a little fast fills this queue up to the 300 ms limit within minutes,
+            // and from then on every clip had its sound that much after the picture (Windows, Dec 2026). Sound
+            // waiting longer than needed is skipped a few samples at a time, too little to hear.
+            let skip = backlog_skip(q.len(), into.len(), prime, ch);
+            q.drain(..skip);
+            skipped.set(skipped.get() + skip / ch);
             // play what is queued (a big catch-up after a slow write is filled at its end, so the newest
             // sound lines up with "now"); only when the queue runs completely dry wait for 40 ms again
             let k = q.len().min(into.len());
@@ -1199,6 +1241,57 @@ pub(super) fn audio_thread(out: ChildStdin, stop: Arc<AtomicBool>, rate: u32, ch
             break; // ffmpeg exited
         }
         written = target;
+    }
+}
+
+/// Frames of sound that should be written by now. The picture on Windows carries the time of day, which Windows
+/// keeps nudging (time sync) while the PC's timer runs on: counted by the timer alone, the sound slid up to 3 s away
+/// from the picture over a long session (4 h on a tester's PC, Dec 2026). `drift` = time of day minus timer.
+fn sound_target(elapsed: f64, drift: f64, rate: u32) -> u64 {
+    ((elapsed + drift).max(0.0) * rate as f64) as u64
+}
+
+/// How many of the oldest samples to skip from a queue holding `queued` samples, when `want` are played now and
+/// `keep` may stay waiting (the jitter buffer). At most 1 % of `want` per call, in whole frames of `ch` samples:
+/// a speed-up nobody hears instead of a jump.
+fn backlog_skip(queued: usize, want: usize, keep: usize, ch: usize) -> usize {
+    let ch = ch.max(1);
+    let over = queued.saturating_sub(want + keep);
+    let most = (want / 100 / ch).max(1) * ch;
+    over.min(most) / ch * ch
+}
+
+#[cfg(test)]
+mod backlog_tests {
+    use super::backlog_skip;
+    #[test]
+    fn only_the_extra_wait_goes_a_little_at_a_time() {
+        assert_eq!(backlog_skip(960 + 3840, 960, 3840, 2), 0, "the jitter buffer itself stays");
+        assert_eq!(backlog_skip(960 + 3840 + 2, 960, 3840, 2), 2);
+        assert_eq!(backlog_skip(28800, 960, 3840, 2), 8, "1 % of 960 samples, whole frames");
+        assert_eq!(backlog_skip(28800, 96000, 3840, 2), 0, "a big catch-up has nothing extra waiting");
+        assert_eq!(backlog_skip(5000, 960, 3840, 1), 9);
+        assert_eq!(backlog_skip(5000, 960, 3840, 2) % 2, 0);
+    }
+    #[test]
+    fn the_sound_follows_the_time_of_day() {
+        use super::sound_target;
+        assert_eq!(sound_target(10.0, 0.0, 48000), 480000);
+        assert_eq!(sound_target(10.0, -0.5, 48000), 456000, "a clock that runs behind holds the sound back too");
+        assert_eq!(sound_target(10.0, 0.25, 48000), 492000);
+        assert_eq!(sound_target(0.1, -1.0, 48000), 0);
+    }
+    #[test]
+    fn a_full_queue_is_back_to_normal_within_a_minute() {
+        // 300 ms queued at 48 kHz stereo, 10 ms played per round, the card 0.1 % fast (1 frame more per round)
+        let (want, keep) = (960, 3840);
+        let mut q = 28800usize;
+        for _ in 0..6000 {
+            q += want + 2;
+            q -= backlog_skip(q, want, keep, 2);
+            q -= want.min(q);
+        }
+        assert!(q <= keep + 2, "{q} samples still waiting");
     }
 }
 

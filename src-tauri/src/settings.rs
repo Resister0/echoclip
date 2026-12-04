@@ -223,6 +223,9 @@ pub struct Settings {
     /// 0 = file from before the Linux screenshot key moved off Shift+F10 (migrated once in load())
     #[serde(default)]
     pub shot_key_v: u32,
+    /// 0 = file from before "Pause when idle" was on by default (migrated once in load())
+    #[serde(default)]
+    pub idle_v: u32,
     /// password of the encrypted rclone cloud config (echo.conf, Windows); made by Echo, never shown
     pub rclone_pass: String,
     /// controller combo that saves a clip (XInput bits, 0 = off) and its length (0 = first hotkey's length)
@@ -299,10 +302,11 @@ impl Default for Settings {
             // Linux: Shift+F10 opens context menus in GTK/KDE apps and clashed with the developer's screenshot tool
             screenshot_key: if cfg!(target_os = "linux") { "Alt+F12" } else { "Shift+F10" }.into(),
             shot_key_v: 1,
+            idle_v: 1,
             bookmark_key: "Shift+F9".into(),
             show_overlay: true,
             on_this_day: true,
-            idle_pause_min: 0,
+            idle_pause_min: 10,
             copy_default: "full".into(),
             discord_free_mb: 20.0,
             discord_basic_mb: 50.0,
@@ -568,6 +572,15 @@ impl Settings {
                 s.screenshot_key = "Alt+F12".into();
             }
             s.shot_key_v = 1;
+            let _ = s.save();
+        }
+        // Dec 2026: "Pause when idle" after 10 min for everyone who had left it at Never (the default then): a PC left on
+        // with Echo kept writing the buffer all day. It never pauses during a game or a voice call.
+        if s.idle_v < 1 {
+            if s.idle_pause_min == 0 {
+                s.idle_pause_min = 10;
+            }
+            s.idle_v = 1;
             let _ = s.save();
         }
         crate::net::set_up_limit(s.up_limit);
