@@ -409,8 +409,13 @@ main.sub .gd-list a:not(.btn):hover { border-color: var(--line-strong); transfor
 .gd-list b { display: block; font-weight: 500; }
 .gd-list span span { color: #c4c4c4; font-size: var(--t-small); line-height: 1.5; }
 main.sub .gd-chips { display: flex; flex-wrap: wrap; gap: var(--s-2); margin: 0; }
-main.sub .gd-chips a:not(.btn) { padding: 9px 16px; border: 1px solid var(--line-strong); border-radius: 999px; text-decoration: none; font-size: var(--t-small); }
+/* no drawn text-link line here: it ran along the pill's bottom edge */
+main.sub .gd-chips a:not(.btn) { padding: 9px 16px; border: 1px solid var(--line-strong); border-radius: 999px; text-decoration: none; font-size: var(--t-small); background-image: none; }
 main.sub .gd-chips a:not(.btn):hover { background: var(--p-surface); }
+/* the features page's jump row: plain words with the site's drawn underline, so it doesn't read as a row of buttons */
+main.sub .gd-jump { display: flex; flex-wrap: wrap; gap: var(--s-3) var(--s-6); margin: 0; font-size: var(--t-small); }
+main.sub .gd-jump a { color: var(--muted); }
+main.sub .gd-jump a:is(:hover, :focus-visible) { color: var(--ink); }
 .gd-secs { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--s-8) var(--s-9); }
 main.sub .gd-secs h2 { font-size: clamp(24px, 1vw + 16px, 32px); }
 .gd-steps { margin: 0; padding: 0; list-style: none; display: grid; gap: var(--s-3); color: #dcdcdc; line-height: 1.6; counter-reset: s; }

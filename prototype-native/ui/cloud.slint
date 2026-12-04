@@ -199,10 +199,8 @@ component Seg inherits Rectangle {
     min-width: t.preferred-width + 12px;
     horizontal-stretch: 1;
     border-radius: T.r-s;
-    background: root.on ? T.panel : ta.has-hover ? T.text.with-alpha(0.05) : transparent;
-    drop-shadow-blur: root.on ? 3px : 0px;
-    drop-shadow-offset-y: root.on ? 1px : 0px;
-    drop-shadow-color: #00000044;
+    // the picked one: a soft accent tint (a raised box in the menu's own colour looked like a hole)
+    background: root.on ? T.accent.with-alpha(0.2) : ta.has-hover ? T.text.with-alpha(0.05) : transparent;
     t := Text {
         text: root.text;
         font-size: T.fs-s;
@@ -346,7 +344,8 @@ export component CloudMenuBody inherits Rectangle {
             Rectangle {
                 horizontal-stretch: 1;
                 border-radius: T.r-m;
-                background: T.text.with-alpha(0.05);
+                border-width: 1phx;
+                border-color: T.line;
                 HorizontalLayout {
                     padding: 3px;
                     spacing: 2px;

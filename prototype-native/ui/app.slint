@@ -2027,7 +2027,11 @@ export component AppWindow inherits Window {
                                 chevron: true;
                                 clicked => { spop.show(); }
                             }
-                            Rectangle { y: (parent.height - self.height) / 2; width: 1px; height: 18px; background: T.line.with-alpha(0.55); }
+                            // y: on a layout's own child is ignored (the line sat at the top): the line goes one level down
+                            Rectangle {
+                                width: 1phx;
+                                Rectangle { y: (parent.height - self.height) / 2; width: 1phx; height: 18px; background: T.line.with-alpha(0.55); }
+                            }
                             // grid / list: two equal halves in one soft box; the open one is a raised chip (like
                             // the Expires switch in the share menu)
                             Rectangle {
@@ -2063,7 +2067,11 @@ export component AppWindow inherits Window {
                                     }
                                 }
                             }
-                            Rectangle { y: (parent.height - self.height) / 2; width: 1px; height: 18px; background: T.line.with-alpha(0.55); }
+                            // y: on a layout's own child is ignored (the line sat at the top): the line goes one level down
+                            Rectangle {
+                                width: 1phx;
+                                Rectangle { y: (parent.height - self.height) / 2; width: 1phx; height: 18px; background: T.line.with-alpha(0.55); }
+                            }
                             // the Storage window (This PC's checks there = what Tidy up found) and the clips folder
                             FlatBtn {
                                 y: (parent.height - self.height) / 2;

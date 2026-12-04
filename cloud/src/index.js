@@ -5,7 +5,7 @@ import { WALL_COLUMNS, wallTalk, wallWrite } from "./wall.js";
 import { SONG_FRAMES } from "./song.js";
 import { LOOKS, lookKeys } from "./interest.js";
 import { LOOK_COLUMNS, lookCard, lookDrop, lookFile, lookMe, lookMedia, lookPage, lookSave } from "./look.js";
-import { BADGE_TABLES, PINS_PREMIUM, PROFILE_COLUMNS, SUPPORTER_COLUMNS, badgeSet, badgesOf, orderEvent, supporterOf, teamLevel } from "./badges.js";
+import { BADGE_TABLES, PINS_PREMIUM, PROFILE_COLUMNS, SUPPORTER_COLUMNS, BADGE_TIP_CSS, badgeHtml as badgeHtml1, badgeSet, badgesOf, orderEvent, supporterOf, teamLevel } from "./badges.js";
 import { MOD_COLUMNS, MOD_TABLES, NO_MAIL, SHARE_COLUMNS, allowedTo, checkProfile, checkTitle, liftOld, modMore, reported, suspendedText, suspension } from "./mod.js";
 import { LINK_COLUMNS, LINK_INDEX, LINK_TABLES, SHARE_NAME, cleanNumbers, countDay, linkNumbers, linkSave, myLinks, openLink, opened, usedUp } from "./links.js";
 import { COMMENT_COLUMNS, USER_COLUMNS, SOCIAL_COLUMNS, SOCIAL_INDEX, SOCIAL_TABLES, cleanSocial, comment, commentLike, commentOf, commentRemove, dropSocial, enough, following, isPublic, like, list, setAge, setBlock, setPublic, talk } from "./social.js";
@@ -1805,8 +1805,8 @@ async function smallBadges(env, prof) {
   if (!prof) return "";
   const owner = await env.DB.prepare("SELECT id, email, polar_sub, sub_cents FROM users WHERE id = ?").bind(prof.user_id).first();
   if (!owner) return "";
-  return (await badgesOf(env, prof, await supporter(env, owner)))
-    .map((m) => `<b class="bd" style="background:${m.color}" title="${esc(m.name)}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="${m.icon}"/></svg></b>`).join("");
+  const sup = await supporter(env, owner);
+  return (await badgesOf(env, prof, sup)).map((m) => badgeHtml1(m, sup.since, prof.created)).join("");
 }
 
 /// echoclip.link/u/<handle>: the public profile page
@@ -1830,10 +1830,7 @@ async function profilePage(req, env, handle) {
   const color2 = pro && p.color2 ? cleanColor(p.color2) : "", ring = pro && p.ring;
   const short = (n) => (n >= 1e6 ? `${(n / 1e6).toFixed(1).replace(/\.0$/, "")}M` : n >= 10000 ? `${Math.round(n / 1000)}k` : n >= 1000 ? `${(n / 1000).toFixed(1).replace(/\.0$/, "")}k` : String(n));
   const since = new Date(p.created * 1000).toLocaleDateString("en-GB", { month: "long", year: "numeric", timeZone: "UTC" });
-  const badgeHtml = marks.map((m) => {
-    const mon = (t) => new Date(t * 1000).toLocaleDateString("en-GB", { month: "long", year: "numeric", timeZone: "UTC" }), when = /premium/.test(m.id) && sup.since ? `Since ${mon(sup.since)}` : m.at ? `Given ${mon(m.at)}` : m.id === "early" ? `Here since ${since}` : "";
-    return `<span class="bd${/premium/.test(m.id) ? " shine" : ""}" tabindex="0" style="--b:${m.color}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="${m.icon}"/></svg><span class="tip" role="tooltip"><i class="ti"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="${m.icon}"/></svg></i><span><b>${esc(m.name)}</b>${esc(m.about)}${when ? `<em>${esc(when)}</em>` : ""}</span></span><span class="sr">${esc(m.name)}</span></span>`;
-  }).join("");
+  const badgeHtml = marks.map((m) => badgeHtml1(m, sup.since, p.created)).join("");
   const color = cleanColor(p.color), ink = inkOn(color), name = p.name || p.handle, followers = (fc && fc.n) || 0;
   const av = p.avatar ? `/u/${p.handle}/avatar.jpg?v=${p.avatar}` : "";
   const face = av ? `<img class="av" src="${av}" alt="">` : `<span class="av">${esc(name[0].toUpperCase())}</span>`;
@@ -1881,8 +1878,7 @@ h1{font-weight:500;font-size:clamp(28px,3vw,38px);line-height:1.1;letter-spacing
 .bd{position:relative;width:26px;height:26px;border-radius:8px;display:grid;place-items:center;background:var(--b);cursor:default;transition:transform .2s cubic-bezier(.2,1.5,.4,1),box-shadow .2s}.bd:hover,.bd:focus{transform:translateY(-2px);box-shadow:0 6px 16px color-mix(in srgb,var(--b) 55%,transparent);z-index:6}
 .bd svg{width:16px;height:16px;fill:none;stroke:#fff;stroke-width:2.1;stroke-linecap:round;stroke-linejoin:round}
 .bd.shine:before{content:"";position:absolute;inset:0;border-radius:8px;background:linear-gradient(110deg,transparent 35%,#fff8 50%,transparent 65%) no-repeat -40px 0/26px 26px;animation:sh 5s infinite}@keyframes sh{0%,70%{background-position:-40px 0}85%,100%{background-position:40px 0}}
-.tip{position:absolute;left:50%;bottom:calc(100% + 13px);transform:translate(-50%,8px) scale(.94);transform-origin:50% 100%;display:flex;gap:12px;align-items:center;width:max-content;max-width:270px;padding:12px 16px 12px 12px;border-radius:14px;background:linear-gradient(155deg,color-mix(in srgb,var(--b) 24%,#1c1c20),#17171a 62%);border:1px solid color-mix(in srgb,var(--b) 45%,#ffffff1c);box-shadow:0 14px 34px #000b,0 0 30px color-mix(in srgb,var(--b) 28%,transparent);font-size:13px;line-height:1.4;color:#b8b8c0;text-align:left;opacity:0;pointer-events:none;transition:opacity .16s,transform .26s cubic-bezier(.2,1.45,.4,1);z-index:5}.tip:after{content:"";position:absolute;left:50%;top:100%;width:11px;height:11px;background:#17171a;border:solid color-mix(in srgb,var(--b) 45%,#ffffff1c);border-width:0 1px 1px 0;transform:translate(-50%,-6px) rotate(45deg)}.tip b{display:block;color:#f5f5f7;font-weight:650;font-size:14.5px}.tip em{display:block;margin-top:5px;font-style:normal;font-size:11.5px;font-weight:600;letter-spacing:.03em;color:color-mix(in srgb,var(--b) 55%,#e4e4ea)}.ti{flex:none;width:42px;height:42px;border-radius:12px;display:grid;place-items:center;background:var(--b);box-shadow:0 6px 18px color-mix(in srgb,var(--b) 55%,transparent),inset 0 1px 0 #ffffff47}.bd .ti svg{width:24px;height:24px}.bd:hover .tip,.bd:focus .tip{opacity:1;transform:translate(-50%,0) scale(1)}@media(max-width:600px){.tip{left:-6px;transform-origin:10% 100%;transform:translateY(8px) scale(.94)}.tip:after{left:19px}.bd:hover .tip,.bd:focus .tip{transform:none}}.bd:focus-visible{outline:2px solid var(--pc);outline-offset:2px}
-.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+${BADGE_TIP_CSS}
 @property --a{syntax:"<angle>";inherits:false;initial-value:0deg}@keyframes ring{to{--a:360deg}}
 .ring{padding:4px;border-radius:50%;background:conic-gradient(from var(--a),var(--pc),var(--ring2) 35%,var(--pc) 70%,var(--ring4),var(--pc));animation:ring 6s linear infinite;flex:none}.ring .av{border-color:#0a0a0a}
 @media(prefers-reduced-motion:reduce){.ring,.bd.shine:before{animation:none}.bd,.tip{transition:opacity .15s}}
@@ -2573,7 +2569,7 @@ main.xp .btn:hover{text-decoration:none;transform:translateY(-1px);filter:bright
 .ep.touch .epvol .eptk{display:none}.ep.touch .eptip{display:none}
 .ep:-webkit-full-screen{border-radius:0;border:0;width:100%;height:100%}
 .ep:-webkit-full-screen video{max-height:none;height:100vh}
-.by{display:inline-flex;align-items:center;gap:12px;color:#f5f5f7;text-decoration:none}main.xp .by a{color:inherit;text-decoration:none}.by>a{display:flex;border-radius:50%}.by>a :is(img,i){transition:box-shadow .15s}.by>a:hover :is(img,i){box-shadow:0 0 0 2px #0a0a0a,0 0 0 4px #7c5cff}main.xp .by .by__n:hover{text-decoration:underline;text-underline-offset:3px}.by span{min-width:0}.by__n{font-weight:500}.by .bd{width:18px;height:18px;border-radius:5px;display:inline-grid;place-items:center;vertical-align:-3px;margin-left:6px}.by .bd svg{width:12px;height:12px;fill:none;stroke:#fff;stroke-width:2.3;stroke-linecap:round;stroke-linejoin:round}
+.by{display:inline-flex;align-items:center;gap:12px;color:#f5f5f7;text-decoration:none}main.xp .by a{color:inherit;text-decoration:none}.by>a{display:flex;border-radius:50%}.by>a :is(img,i){transition:box-shadow .15s}.by>a:hover :is(img,i){box-shadow:0 0 0 2px #0a0a0a,0 0 0 4px #7c5cff}main.xp .by .by__n:hover{text-decoration:underline;text-underline-offset:3px}.by span{min-width:0}.by__n{font-weight:500}.by .bd{position:relative;width:18px;height:18px;border-radius:5px;display:inline-grid;place-items:center;vertical-align:-3px;margin-left:6px;background:var(--b);cursor:default}.by .bd svg{width:12px;height:12px;fill:none;stroke:#fff;stroke-width:2.3;stroke-linecap:round;stroke-linejoin:round}${BADGE_TIP_CSS}.by .bd .ti{width:42px;height:42px;border-radius:12px}.by .bd .tip span{min-width:auto}
 .by img,.by i{width:44px;height:44px;border-radius:50%;object-fit:cover;flex:none}.by i{display:grid;place-items:center;font-style:normal;font-size:18px;color:#fff}.by small{display:block;color:#a3a3a3;font-size:14px}
 @media(max-width:640px){main.xp{padding-top:calc(var(--nav,72px) + 16px)}h1{font-size:21px}.acts{width:100%}.acts .btn:not(.sq){flex:1;justify-content:center;padding:0 12px;white-space:nowrap}.acts .dl.dl{flex:none;width:44px;padding:0}.acts .dl span{display:none}.promo .btn{margin-left:0;width:100%;justify-content:center}.top{display:none}}
 ${SIDE_CSS}

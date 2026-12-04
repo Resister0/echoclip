@@ -74,6 +74,20 @@ export async function badgesOf(env, p, sup) {
   return Object.keys(BADGES).filter((k) => has.has(k)).map((k) => ({ id: k, name: text(k)[0], about: text(k)[1], icon: BADGES[k][2], color: BADGES[k][3], ...(at[k] ? { at: at[k] } : {}) }));
 }
 
+const escB = (t) => String(t ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
+const monthOf = (t) => new Date(t * 1000).toLocaleDateString("en-GB", { month: "long", year: "numeric", timeZone: "UTC" });
+
+/// One badge with its hover box (name, what it's for, since when). The profile page and the "by ..." line on a share
+/// page draw the same one. premiumSince: when the plan started (0 = unknown), created: when the profile was made.
+export function badgeHtml(m, premiumSince, created) {
+  const when = /premium/.test(m.id) && premiumSince ? `Since ${monthOf(premiumSince)}` : m.at ? `Given ${monthOf(m.at)}` : m.id === "early" && created ? `Here since ${monthOf(created)}` : "";
+  const icon = `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${m.icon}"/></svg>`;
+  return `<span class="bd${/premium/.test(m.id) ? " shine" : ""}" tabindex="0" style="--b:${m.color}">${icon}<span class="tip" role="tooltip"><i class="ti">${icon}</i><span><b>${escB(m.name)}</b>${escB(m.about)}${when ? `<em>${escB(when)}</em>` : ""}</span></span><span class="sr">${escB(m.name)}</span></span>`;
+}
+
+/// The hover box's look (needs .bd to be position: relative). --bs = the badge's size: the box sits above it.
+export const BADGE_TIP_CSS = `.bd .tip{position:absolute;left:50%;bottom:calc(100% + 13px);transform:translate(-50%,8px) scale(.94);transform-origin:50% 100%;display:flex;gap:12px;align-items:center;width:max-content;max-width:270px;padding:12px 16px 12px 12px;border-radius:14px;background:linear-gradient(155deg,color-mix(in srgb,var(--b) 24%,#1c1c20),#17171a 62%);border:1px solid color-mix(in srgb,var(--b) 45%,#ffffff1c);box-shadow:0 14px 34px #000b,0 0 30px color-mix(in srgb,var(--b) 28%,transparent);font-size:13px;line-height:1.4;color:#b8b8c0;text-align:left;font-weight:400;letter-spacing:0;white-space:normal;opacity:0;pointer-events:none;transition:opacity .16s,transform .26s cubic-bezier(.2,1.45,.4,1);z-index:5}.bd .tip:after{content:"";position:absolute;left:50%;top:100%;width:11px;height:11px;background:#17171a;border:solid color-mix(in srgb,var(--b) 45%,#ffffff1c);border-width:0 1px 1px 0;transform:translate(-50%,-6px) rotate(45deg)}.bd .tip b{display:block;color:#f5f5f7;font-weight:650;font-size:14.5px}.bd .tip em{display:block;margin-top:5px;font-style:normal;font-size:11.5px;font-weight:600;letter-spacing:.03em;color:color-mix(in srgb,var(--b) 55%,#e4e4ea)}.bd .ti{flex:none;width:42px;height:42px;border-radius:12px;display:grid;place-items:center;background:var(--b);box-shadow:0 6px 18px color-mix(in srgb,var(--b) 55%,transparent),inset 0 1px 0 #ffffff47}.bd .ti svg{width:24px;height:24px}.bd:hover .tip,.bd:focus .tip{opacity:1;transform:translate(-50%,0) scale(1)}@media(max-width:600px){.bd .tip{left:-6px;transform-origin:10% 100%;transform:translateY(8px) scale(.94)}.bd .tip:after{left:19px}.bd:hover .tip,.bd:focus .tip{transform:none}}.bd:focus-visible{outline:2px solid var(--pc,#a78bfa);outline-offset:2px}.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}`;
+
 /// order.paid / order.refunded of Polar. only plans count.
 export async function orderEvent(env, type, o, scramble) {
   const meta = (o.product && o.product.metadata) || {};
