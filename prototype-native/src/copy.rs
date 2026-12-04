@@ -1,4 +1,4 @@
-//! Chat C: Copy for Discord (Echo's copySized / shrink_clip / copy_to_clipboard). Copy ▾ sizes: Full size (the file
+//! Copy for Discord (Echo's copySized / shrink_clip / copy_to_clipboard). Copy ▾ sizes: Full size (the file
 //! itself) or Discord Free / Nitro Basic / Nitro / Custom (settings.json discord_<k>_mb): a clip bigger than the size
 //! is re-encoded to fit (BT.709 TV range + tags = the "too dark in Discord" fix, only the first audio track), cached
 //! in <clips>/.thumbs/discord/<MB>/ like Echo, then the FILE goes on the clipboard (Windows CF_HDROP through user32 /
@@ -10,7 +10,7 @@ use std::path::{Path, PathBuf};
 use std::process::Stdio;
 
 /// MB for a Copy size key ("full" / unknown = 0 = the original file); `key` "" = the Copy button's own size
-/// (settings copy_default). r2-threads (L4): one read of settings.json for both.
+/// (settings copy_default). one read of settings.json for both.
 fn size_mb(key: &str) -> f64 {
     let st = crate::library::echo_settings().unwrap_or_default();
     let def = default_in(&st);
@@ -30,15 +30,15 @@ fn default_in(st: &serde_json::Value) -> String {
     st.get("copy_default").and_then(|v| v.as_str()).unwrap_or("full").to_string()
 }
 
-/// Echo's fmtMb: a Copy size target, whole MB / GB ("20 MB", "1 GB") - PORT_LEFTOVERS L25
+/// Echo's fmtMb: a Copy size target, whole MB / GB ("20 MB", "1 GB")
 fn fmt_mb(mb: f64) -> String {
     if mb >= 1000.0 { format!("{} GB", mb / 1000.0) } else { format!("{mb} MB") }
 }
 
 thread_local! {
-    /// r2-threads (L24): clips being copied right now (Echo's `sizing`: a 2nd start used to fight the 1st one)
+    /// clips being copied right now (Echo's `sizing`: a 2nd start used to fight the 1st one)
     static SIZING: std::cell::RefCell<std::collections::HashSet<PathBuf>> = Default::default();
-    /// r2-threads (L4): Home's "Share a clip" step is written once per run, not on every click
+    /// Home's "Share a clip" step is written once per run, not on every click
     static COPIED: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
 }
 
@@ -57,7 +57,7 @@ enum Step {
 }
 
 /// Copy ▾ / the Copy button: `key` "" = the default size. Runs the shrink on a worker thread with a progress box.
-/// r2-threads (L4): the size check, the AV1 ffprobe and the clipboard run on a worker too.
+/// the size check, the AV1 ffprobe and the clipboard run on a worker too.
 pub fn copy_clip_ui(a: &AppWindow, path: PathBuf, thumbs: PathBuf, key: &str) {
     if SIZING.with(|s| s.borrow().contains(&path)) {
         toast(a, "This clip is already being copied - one moment");
@@ -114,7 +114,7 @@ pub fn copy_clip_ui(a: &AppWindow, path: PathBuf, thumbs: PathBuf, key: &str) {
 }
 
 /// the clip fits but is AV1: Echo's shareable() makes an H.264 copy, that goes on the clipboard. With a size (`mb`
-/// > 0) an H.264 copy over it is shrunk to the size first (QA 11 Nov 2026: a 7.8 MB AV1 clip came out as a 31.8 MB
+/// > 0) an H.264 copy over it is shrunk to the size first (11 Nov 2026: a 7.8 MB AV1 clip came out as a 31.8 MB
 /// H.264 copy for a 10 MB limit - Discord refuses it)
 fn copy_av1(a: &AppWindow, path: PathBuf, mb: f64) {
     let Some(r) = crate::rec_core::rec() else {
@@ -127,10 +127,13 @@ fn copy_av1(a: &AppWindow, path: PathBuf, mb: f64) {
     let src = path.to_string_lossy().to_string();
     crate::lib_net::bg(
         move || {
-            r.shareable(&src)
+            let prog = move |f: f64| {
+                let _ = slint::invoke_from_event_loop(move || prog_set(pb, None, Some(&format!("{:.0}%", f * 100.0)), Some((f * 100.0) as f32)));
+            };
+            r.shareable_with(&src, &prog, &|| false)
                 .and_then(|p| {
                     let big = std::fs::metadata(&p).map_or(0, |m| m.len()) as f64 > mb * 1e6;
-                    if mb > 0.0 && big { r.shrink_clip(&p, mb, &|_| {}) } else { Ok(p) }
+                    if mb > 0.0 && big { r.shrink_clip(&p, mb, &prog) } else { Ok(p) }
                 })
                 .and_then(|p| clipboard_file(Path::new(&p)).map(|_| std::fs::metadata(&p).map(|m| m.len()).unwrap_or(0)))
         },
@@ -189,7 +192,7 @@ pub fn shrink(ff: &Path, src: &Path, thumbs: &Path, target_mb: f64, progress: &d
     let dir = thumbs.join("discord").join(format!("{}", target_mb.round() as u64));
     std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
     let out = dir.join(&name);
-    // QA 11 Nov 2026: cached by file name only - a clip with the same name in another folder got this one's copy;
+    // 11 Nov 2026: cached by file name only - a clip with the same name in another folder got this one's copy;
     // reuse only a copy made from this exact file (echo-core shrink_clip's .sig)
     let sig = echo_core::recorder::shrink_sig(src, &src_meta);
     let sig_file = PathBuf::from(format!("{}.sig", out.to_string_lossy()));
@@ -221,7 +224,7 @@ pub fn clipboard_file(p: &Path) -> Result<(), String> {
     {
         let s = abs.to_string_lossy().trim_start_matches(r"\\?\").to_string();
         // ECHO_CLIP_OUT=<file>: test hook - writes the path instead of using the clipboard (a test copy on Windows
-        // put its files on the real clipboard, QA 11 Nov 2026)
+        // put its files on the real clipboard, 11 Nov 2026)
         if let Ok(f) = std::env::var("ECHO_CLIP_OUT") {
             return std::fs::write(f, &s).map_err(|e| e.to_string());
         }
@@ -318,10 +321,10 @@ mod win {
     }
 }
 
-/// Chat A: the Copy menus' sizes ("20 MB", "1 GB") and the default badge from Echo's settings.
+/// the Copy menus' sizes ("20 MB", "1 GB") and the default badge from Echo's settings.
 pub fn fill_menu(a: &AppWindow) {
     let c = a.global::<crate::CopyCfg>();
-    let st = crate::library::echo_settings().unwrap_or_default(); // r2-threads: read once, not 9 times
+    let st = crate::library::echo_settings().unwrap_or_default(); // read once, not 9 times
     let size_mb = |k: &str| mb_in(&st, k);
     let f = |k: &str| {
         let mb = size_mb(k);
@@ -332,7 +335,7 @@ pub fn fill_menu(a: &AppWindow) {
     c.set_basic(f("basic").into());
     c.set_nitro(f("nitro").into());
     c.set_custom(f("custom").into());
-    // gaps-player (row 14): the numbers too, for the "· fits" hints and the Custom box
+    // the numbers too, for the "· fits" hints and the Custom box
     c.set_free_mb(size_mb("free") as f32);
     c.set_basic_mb(size_mb("basic") as f32);
     c.set_nitro_mb(size_mb("nitro") as f32);
@@ -378,4 +381,30 @@ pub fn wire(a: &AppWindow) {
             Err(e) => toast(&a, e),
         }
     });
+}
+
+// ---------- before a share link (link_gate.rs decides) ----------
+/// runs `go` when a link can be made now; otherwise a box first (or only the box)
+pub fn link_gate(a: &AppWindow, go: impl FnOnce(&AppWindow) + 'static) {
+    let providers: Vec<String> = crate::rec_core::rec().map(|r| r.settings().cloud_accounts.into_iter().map(|x| x.provider).collect()).unwrap_or_default();
+    match crate::link_gate::decide(&providers, !crate::lib_fx::ui_get("ownlink_ok").is_null()) {
+        crate::link_gate::Gate::Go => go(a),
+        crate::link_gate::Gate::NoCloud => crate::ask(a, "Sign in to make share links", "Share links need Echo Cloud or a cloud of your own, and you aren't signed in to either. Echo Cloud is free.", &[("Cancel", "", ""), ("Sign in", "in", "primary")], None, "in", |a, v, _| {
+            if v == "in" {
+                crate::cloud::open_settings(a)
+            }
+        }),
+        crate::link_gate::Gate::OwnFirst(p) => {
+            let name = crate::cloud::provider_name(&p);
+            let msg = format!("You aren't signed in to Echo Cloud, so this will be a {name} share link. It opens on {name}'s page instead of playing in Discord, and it has no view count. Echo Cloud links play right in Discord, and Echo Cloud is free.");
+            crate::ask(a, &format!("Share with {name}?"), &msg, &[("Cancel", "", ""), ("Sign in to Echo Cloud", "in", ""), ("Make the link", "ok", "primary")], None, "ok", move |a, v, _| {
+                if v == "ok" {
+                    crate::lib_fx::ui_set("ownlink_ok", serde_json::json!(true));
+                    go(a)
+                } else if v == "in" {
+                    crate::cloud::open_settings(a)
+                }
+            });
+        }
+    }
 }

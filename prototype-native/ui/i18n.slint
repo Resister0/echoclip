@@ -1,0 +1,10 @@
+// App languages (29 Nov 2026, src/i18n.rs): every visible English text in the .slint files is written Tr.t("...").
+// Rust answers raw() from the language table; reading `rev` makes every Tr.t() binding depend on it, so bumping it
+// (a new language picked, a live pack arrived) redraws all texts in the new language without a restart.
+export global Tr {
+    in property <int> rev;
+    pure callback raw(string) -> string;
+    public pure function t(s: string) -> string {
+        return rev >= 0 ? raw(s) : s;
+    }
+}

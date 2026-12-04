@@ -11,6 +11,7 @@ use std::sync::{
     Arc,
 };
 use std::time::{Duration, Instant};
+use crate::darkcap::DarkCap;
 
 use windows::core::{Interface, GUID, HSTRING};
 use windows::Win32::Foundation::*;
@@ -57,6 +58,9 @@ pub static ENCODER_NAME: std::sync::Mutex<String> = std::sync::Mutex::new(String
 /// Live counters for the health check: frames sent to the encoder, and frames that were late
 /// (the capture loop fell more than 2 frames behind real time, i.e. the GPU / game was too busy).
 pub static FRAMES: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+/// Frames the recording really lost: how far the capture loop fell behind, counted once per stall (LATE also counts
+/// every frame while it catches up).
+pub static LOST: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
 pub static LATE: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
 
 fn e<E: std::fmt::Display>(ctx: &'static str) -> impl FnOnce(E) -> String {
@@ -79,6 +83,8 @@ pub struct Opts {
     pub smart_bitrate: bool,
     /// 0-100, higher = sharper
     pub smart_quality: u32,
+    /// a recording's own rate control (Settings > Quality > Recording); mode "" = smart bitrate / CBR as above
+    pub rc: crate::settings::RateCtl,
     /// window to record (HWND as isize); 0 = whole monitor
     pub window: isize,
     /// draw the mouse pointer into the video (Desktop Duplication leaves it out; games that hide it stay clean)
@@ -105,7 +111,7 @@ struct OutputSel {
     idx: u32,
 }
 
-fn wide(s: &[u16]) -> String {
+pub(crate) fn wide(s: &[u16]) -> String {
     let n = s.iter().position(|&c| c == 0).unwrap_or(s.len());
     String::from_utf16_lossy(&s[..n])
 }
@@ -380,7 +386,7 @@ struct CursorDraw {
     visible: bool,
     buf: Vec<u8>,
     /// screen size + since when the pointer sits (still) in the middle: games that lock a visible pointer to the
-    /// centre while you play (mouse-look) shouldn't show it (chat 21)
+    /// centre while you play (mouse-look) shouldn't show it
     sw: i32,
     sh: i32,
     mid_since: Option<std::time::Instant>,
@@ -620,6 +626,113 @@ struct Capture {
     /// mouse pointer drawn on top (whole-monitor capture only; window capture lets Windows draw it)
     cursor: Option<CursorDraw>,
     log: Log,
+    /// whole-monitor capture: the stuck-picture guard's clock (StaleGuard), how often the duplication was made
+    /// again because no new picture came, and when a failed one may be tried again
+    stale: StaleGuard,
+    stale_redups: u32,
+    retry_at: std::time::Instant,
+    /// lock watch (24 Nov 2026): when the input desktop was last looked at, whether it's the lock screen / a secure
+    /// desktop now, and a second "make it again" shortly after unlocking
+    desk_check: std::time::Instant,
+    desk_locked: bool,
+    redo_at: Option<std::time::Instant>,
+    /// duplication errors other than "nothing new" (access lost...), for the log
+    dup_errors: u32,
+    /// how long making the capture again took (last, slowest) in ms - in the log lines, so a Send log from a slow PC
+    /// shows the real cost (24 Nov 2026: 0.3 ms average on an RX 9070 XT)
+    redo_ms: (f64, f64),
+}
+
+/// No new picture from the whole-monitor capture for this long = make the duplication again (cheap; a fresh one
+/// hands over the current screen at once). 22 Nov 2026: a user's clips showed the Windows lock screen from the day
+/// before - the capture stayed stuck on that frame after unlocking until Echo restarted.
+/// 24 Nov 2026 (Windows 11, RX 9070 XT): still stuck after a 10 s lock - frozen on the frame before the lock
+/// for ~40 s after unlocking, then on a lock-screen frame until the save, and the guard never ran: it only counted
+/// "nothing new at all" answers, but every mouse move is a pointer-only answer. Now it counts any answer without a new
+/// picture, and the lock itself is watched (input_desktop_normal).
+const STALE_REDUP: std::time::Duration = std::time::Duration::from_secs(5);
+/// Longest wait between two re-makes while the screen stays still (24 Nov 2026, cheaper before it
+/// ships): 5, 10, 20, 40, 60, 60... s - an hour of still desktop = ~60 re-makes, not 720. Locks
+/// don't wait for this (input_desktop_normal re-makes at once).
+const STALE_MAX: std::time::Duration = std::time::Duration::from_secs(60);
+/// A failed re-make (Windows refuses a new duplication, e.g. mid mode switch) is tried again at most this often
+/// (was every frame, 60 times a second)
+const RETRY_EVERY: std::time::Duration = std::time::Duration::from_millis(200);
+
+/// The stuck-picture guard's clock: when the screen last gave a real new picture, how long to wait before making the
+/// capture again, and whether the next picture is just the one a fresh capture always hands over (that one doesn't
+/// prove the screen changed, so it doesn't reset the wait).
+#[derive(Debug, Clone, Copy)]
+struct StaleGuard {
+    last_new: std::time::Instant,
+    wait: std::time::Duration,
+    just_redone: bool,
+}
+
+impl StaleGuard {
+    fn new(now: std::time::Instant) -> Self {
+        StaleGuard { last_new: now, wait: STALE_REDUP, just_redone: false }
+    }
+
+    /// a picture with new content came
+    fn picture(&mut self, now: std::time::Instant) {
+        self.last_new = now;
+        if self.just_redone {
+            self.just_redone = false;
+        } else {
+            self.wait = STALE_REDUP;
+        }
+    }
+
+    /// time to make the capture again?
+    fn due(&self, now: std::time::Instant) -> bool {
+        now.duration_since(self.last_new) >= self.wait
+    }
+
+    /// the capture was made again because nothing new came: wait twice as long next time
+    fn redone_stale(&mut self, now: std::time::Instant) {
+        self.last_new = now;
+        self.just_redone = true;
+        self.wait = (self.wait * 2).min(STALE_MAX);
+    }
+
+    /// made again for another reason (unlock, lost access): start counting again, keep the wait
+    fn redone(&mut self, now: std::time::Instant) {
+        self.last_new = now;
+        self.just_redone = true;
+    }
+
+    /// unlocked: back to the short wait
+    fn reset(&mut self, now: std::time::Instant) {
+        self.redone(now);
+        self.wait = STALE_REDUP;
+    }
+}
+
+/// The desktop that gets the keyboard and mouse is the normal one ("Default") - not the lock screen, the sign-in
+/// screen or a UAC prompt ("Winlogon", which a normal program can't even open). Desktop Duplication can't see those.
+fn input_desktop_normal() -> bool {
+    use windows::Win32::System::StationsAndDesktops::*;
+    unsafe {
+        let Ok(h) = OpenInputDesktop(DESKTOP_CONTROL_FLAGS(0), false, DESKTOP_READOBJECTS) else { return false };
+        let mut name = [0u16; 64];
+        let mut need = 0u32;
+        let ok = GetUserObjectInformationW(
+            windows::Win32::Foundation::HANDLE(h.0),
+            UOI_NAME,
+            Some(name.as_mut_ptr() as *mut _),
+            (name.len() * 2) as u32,
+            Some(&mut need),
+        )
+        .is_ok();
+        let _ = CloseDesktop(h);
+        if !ok {
+            // can't tell: count it as normal, the stuck-picture guard still runs
+            return true;
+        }
+        let n = String::from_utf16_lossy(&name);
+        n.trim_end_matches('\0').eq_ignore_ascii_case("default")
+    }
 }
 
 unsafe fn bgra_tex(device: &ID3D11Device, w: u32, h: u32) -> Result<ID3D11Texture2D, String> {
@@ -654,15 +767,36 @@ unsafe fn in_view(vdev: &ID3D11VideoDevice, venum: &ID3D11VideoProcessorEnumerat
 /// Start capturing one window with Windows.Graphics.Capture.
 unsafe fn window_source(device: &ID3D11Device, hwnd: isize, hdr: bool, cursor: bool) -> Result<(Source, u32, u32), String> {
     use windows::Graphics::Capture::*;
-    use windows::Graphics::DirectX::DirectXPixelFormat;
-    use windows::Graphics::DirectX::Direct3D11::IDirect3DDevice;
-    use windows::Win32::System::WinRT::Direct3D11::CreateDirect3D11DeviceFromDXGIDevice;
     use windows::Win32::System::WinRT::Graphics::Capture::IGraphicsCaptureItemInterop;
     if !GraphicsCaptureSession::IsSupported().unwrap_or(false) {
         return Err("window capture needs Windows 10 1903 or newer".into());
     }
     let interop = windows::core::factory::<GraphicsCaptureItem, IGraphicsCaptureItemInterop>().map_err(e("capture interop"))?;
     let item: GraphicsCaptureItem = interop.CreateForWindow(HWND(hwnd as _)).map_err(e("CreateForWindow"))?;
+    item_source(device, item, hdr, cursor)
+}
+
+/// Start capturing a whole monitor with Windows.Graphics.Capture - for when Desktop Duplication refuses: on laptops with
+/// two graphics chips it only works from the chip the screen is wired to, and Windows may run Echo on the other one
+/// (a log from 3 Dec 2026: RTX 3050 Ti laptop, every mode "DuplicateOutput failed"). This way works across both.
+unsafe fn monitor_source(device: &ID3D11Device, output: &IDXGIOutput1, hdr: bool, cursor: bool) -> Result<(Source, u32, u32), String> {
+    use windows::Graphics::Capture::*;
+    use windows::Win32::System::WinRT::Graphics::Capture::IGraphicsCaptureItemInterop;
+    if !GraphicsCaptureSession::IsSupported().unwrap_or(false) {
+        return Err("needs Windows 10 1903 or newer".into());
+    }
+    let mon = output.GetDesc().map_err(e("output desc"))?.Monitor;
+    let interop = windows::core::factory::<GraphicsCaptureItem, IGraphicsCaptureItemInterop>().map_err(e("capture interop"))?;
+    let item: GraphicsCaptureItem = interop.CreateForMonitor(mon).map_err(e("CreateForMonitor"))?;
+    item_source(device, item, hdr, cursor)
+}
+
+/// the frame pool and session for a window or a monitor
+unsafe fn item_source(device: &ID3D11Device, item: windows::Graphics::Capture::GraphicsCaptureItem, hdr: bool, cursor: bool) -> Result<(Source, u32, u32), String> {
+    use windows::Graphics::Capture::*;
+    use windows::Graphics::DirectX::DirectXPixelFormat;
+    use windows::Graphics::DirectX::Direct3D11::IDirect3DDevice;
+    use windows::Win32::System::WinRT::Direct3D11::CreateDirect3D11DeviceFromDXGIDevice;
     let dxgi: IDXGIDevice = device.cast().map_err(e("IDXGIDevice"))?;
     let d3d: IDirect3DDevice = CreateDirect3D11DeviceFromDXGIDevice(&dxgi).map_err(e("WinRT device"))?.cast().map_err(e("IDirect3DDevice"))?;
     let size = item.Size().map_err(e("item size"))?;
@@ -714,6 +848,20 @@ impl Capture {
                         height = h;
                     }
                     Err(err) => log(&format!("gpu: window capture failed ({err}) - recording the whole monitor")),
+                }
+            }
+            // the whole monitor: Desktop Duplication, or Windows.Graphics.Capture when Windows refuses it
+            if src.is_none() {
+                if let Err(err) = sel.output.DuplicateOutput(&device) {
+                    match monitor_source(&device, &sel.output, sel.hdr, o.cursor) {
+                        Ok((s, w, h)) => {
+                            log(&format!("gpu: Desktop Duplication refused ({err}) - recording the monitor with Windows Graphics Capture ({w}x{h})"));
+                            src = Some(s);
+                            width = w;
+                            height = h;
+                        }
+                        Err(err2) => log(&format!("gpu: Desktop Duplication refused ({err}) and Windows Graphics Capture too ({err2})")),
+                    }
                 }
             }
             let src = match src {
@@ -810,6 +958,8 @@ impl Capture {
             let mut c = Capture {
                 device, ctx, src, luid: adesc.AdapterLuid, vendor: adesc.VendorId, hdr, width, height, out_w, out_h, bgra,
                 vdev, vctx, venum, vproc, in_view: in_v, nv12, cursor, log,
+                stale: StaleGuard::new(std::time::Instant::now()), stale_redups: 0, retry_at: std::time::Instant::now(),
+                desk_check: std::time::Instant::now(), desk_locked: false, redo_at: None, dup_errors: 0, redo_ms: (0.0, 0.0),
             };
             if let Source::Dup { .. } = c.src {
                 c.reduplicate();
@@ -828,7 +978,7 @@ impl Capture {
             let (iw, ih, ow, oh) = (self.width as f64, self.height as f64, self.out_w as f64, self.out_h as f64);
             // whole monitor: always fill the picture. A game that switches the screen to a stretched mode
             // (Fortnite / CS2 "stretched res", e.g. 1440x1080 on a 1920x1080 screen) is shown stretched on the
-            // monitor, so the clip looks the same (chat 21). One window: keep its shape (black bars)
+            // monitor, so the clip looks the same. One window: keep its shape (black bars)
             let s = (ow / iw).min(oh / ih);
             if matches!(self.src, Source::Dup { .. }) {
                 let dst = RECT { left: 0, top: 0, right: self.out_w as i32, bottom: self.out_h as i32 };
@@ -892,47 +1042,123 @@ impl Capture {
         }
     }
 
+    /// Drop the whole-monitor duplication and make a new one (the old one must be gone first)
+    fn redo_dup(&mut self) {
+        let t = std::time::Instant::now();
+        if let Source::Dup { dup, .. } = &mut self.src {
+            *dup = None;
+        }
+        self.reduplicate();
+        let now = std::time::Instant::now();
+        let ms = now.duration_since(t).as_secs_f64() * 1000.0;
+        self.redo_ms = (ms, self.redo_ms.1.max(ms));
+        self.retry_at = now + RETRY_EVERY;
+    }
+
+    /// " (took 0.3 ms, slowest 1.0 ms)" for the log lines
+    fn redo_took(&self) -> String {
+        format!(" (took {:.1} ms, slowest {:.1} ms)", self.redo_ms.0, self.redo_ms.1)
+    }
+
+    /// Whole-monitor capture: the newest screen picture into `bgra` if there is one (otherwise keep the last one).
+    fn grab_dup(&mut self, hdr: bool) {
+        let now = std::time::Instant::now();
+        // the lock screen / a UAC prompt: Desktop Duplication can't see it and may stay stuck afterwards. Looked at
+        // twice a second; back on the normal desktop = make the capture again at once and once more 2 s later.
+        if now.duration_since(self.desk_check) >= std::time::Duration::from_millis(500) {
+            self.desk_check = now;
+            let normal = input_desktop_normal();
+            if !normal && !self.desk_locked {
+                self.desk_locked = true;
+                (self.log)("gpu: screen locked (or a sign-in / UAC screen) - the clip holds the last picture until it's back");
+            } else if normal && self.desk_locked {
+                self.desk_locked = false;
+                self.redo_dup();
+                self.stale.reset(now);
+                (self.log)(&format!("gpu: screen unlocked - capture made again{}", self.redo_took()));
+                self.redo_at = Some(now + std::time::Duration::from_secs(2));
+                return;
+            }
+        }
+        if self.redo_at.is_some_and(|t| now >= t) {
+            self.redo_at = None;
+            self.redo_dup();
+            self.stale.redone(now);
+            return;
+        }
+        let Source::Dup { dup, .. } = &self.src else { return };
+        let Some(d) = dup.clone() else {
+            // Windows refused the last one: try again a few times a second, not every frame; while locked not at
+            // all (the unlock makes it)
+            if !self.desk_locked && now >= self.retry_at {
+                self.redo_dup();
+                self.stale.redone(now);
+            }
+            return;
+        };
+        let mut stale = false;
+        unsafe {
+            let mut info = DXGI_OUTDUPL_FRAME_INFO::default();
+            let mut res: Option<IDXGIResource> = None;
+            match d.AcquireNextFrame(0, &mut info, &mut res) {
+                Ok(()) => {
+                    if info.LastPresentTime != 0 {
+                        self.stale.picture(now);
+                        if let Some(tex) = res.and_then(|r| r.cast::<ID3D11Texture2D>().ok()) {
+                            // the screen changed resolution (a game's own / stretched mode): new input size,
+                            // scaled to the recording size (before: only the top-left part was copied)
+                            let mut td = D3D11_TEXTURE2D_DESC::default();
+                            tex.GetDesc(&mut td);
+                            if !hdr && (td.Width != self.width || td.Height != self.height) && td.Width >= 320 && td.Height >= 240 {
+                                self.screen_resized(td.Width, td.Height);
+                            }
+                            self.put(&tex, hdr);
+                        }
+                    }
+                    // the pointer moved / changed shape (only valid until ReleaseFrame)
+                    if let Some(cur) = self.cursor.as_mut() {
+                        cur.update(&self.device, &d, &info);
+                    }
+                    let _ = d.ReleaseFrame();
+                }
+                Err(err) if err.code() == DXGI_ERROR_WAIT_TIMEOUT => {}
+                Err(err) => {
+                    // access lost (resolution change, UAC, lock, fullscreen switch...) - recreate
+                    self.dup_errors += 1;
+                    drop(d);
+                    self.redo_dup();
+                    self.stale.redone(now);
+                    if matches!(self.dup_errors, 1 | 10 | 100 | 1000) {
+                        (self.log)(&format!("gpu: screen capture lost ({:#x}) - made again ({} times){}", err.code().0, self.dup_errors, self.redo_took()));
+                    }
+                    return;
+                }
+            }
+            // no new picture for a while - also when only the pointer moved (a pointer-only answer kept the old
+            // guard from ever running): a still desktop, or a duplication that silently stopped (seen after the
+            // lock screen). Making it again costs ~0.3 ms and gives the current screen at once; the wait grows
+            // 5 -> 60 s while the screen stays still (StaleGuard)
+            if !self.desk_locked && self.stale.due(now) {
+                stale = true;
+            }
+        }
+        if stale {
+            self.stale_redups += 1;
+            let waited = self.stale.wait.as_secs();
+            drop(d);
+            self.redo_dup();
+            self.stale.redone_stale(now);
+            if matches!(self.stale_redups, 1 | 10 | 100 | 1000) {
+                (self.log)(&format!("gpu: no new screen picture for {waited} s - capture made again ({} times){}", self.stale_redups, self.redo_took()));
+            }
+        }
+    }
+
     /// Grab the newest frame into `bgra` if there is one (otherwise keep the last one).
     fn grab(&mut self) {
         let hdr = self.hdr.is_some();
-        if let Source::Dup { dup, .. } = &self.src {
-            let Some(d) = dup.clone() else {
-                self.reduplicate();
-                return;
-            };
-            unsafe {
-                let mut info = DXGI_OUTDUPL_FRAME_INFO::default();
-                let mut res: Option<IDXGIResource> = None;
-                match d.AcquireNextFrame(0, &mut info, &mut res) {
-                    Ok(()) => {
-                        if info.LastPresentTime != 0 {
-                            if let Some(tex) = res.and_then(|r| r.cast::<ID3D11Texture2D>().ok()) {
-                                // the screen changed resolution (a game's own / stretched mode): new input size,
-                                // scaled to the recording size (before: only the top-left part was copied)
-                                let mut td = D3D11_TEXTURE2D_DESC::default();
-                                tex.GetDesc(&mut td);
-                                if !hdr && (td.Width != self.width || td.Height != self.height) && td.Width >= 320 && td.Height >= 240 {
-                                    self.screen_resized(td.Width, td.Height);
-                                }
-                                self.put(&tex, hdr);
-                            }
-                        }
-                        // the pointer moved / changed shape (only valid until ReleaseFrame)
-                        if let Some(cur) = self.cursor.as_mut() {
-                            cur.update(&self.device, &d, &info);
-                        }
-                        let _ = d.ReleaseFrame();
-                    }
-                    Err(err) if err.code() == DXGI_ERROR_WAIT_TIMEOUT => {}
-                    Err(_) => {
-                        // access lost (resolution change, UAC, fullscreen switch...) - recreate
-                        if let Source::Dup { dup, .. } = &mut self.src {
-                            *dup = None;
-                        }
-                        self.reduplicate();
-                    }
-                }
-            }
+        if matches!(self.src, Source::Dup { .. }) {
+            self.grab_dup(hdr);
             return;
         }
         // one window (Windows.Graphics.Capture)
@@ -1027,6 +1253,7 @@ impl Capture {
 }
 
 // ---- Dark scenes (12 Nov 2026) ----
+// The cap itself (when to lower the maximum QP, when to let go) is in darkcap.rs, with its tests.
 // Smart bitrate = peak-limited VBR with an average below the ceiling. The AMD encoder keeps that average over a long
 // window: busy scenes go above it and calm scenes pay the debt back. Night scenes look "calm" to it, so they fell to
 // ~1 Mbps at QP ~22 (FiveM night drive: smeared road, blocky sky) while dark low-contrast detail needs a FINER
@@ -1123,75 +1350,90 @@ fn dark_share(rows: &[&[u8]]) -> Option<u32> {
     Some(dark * 100 / cells)
 }
 
-/// The encoder's maximum QP for dark scenes; 51 = no cap.
-struct DarkCap {
-    cap: u32,
-    floor: u32,
-    /// lowest cap allowed in this dark stretch: raised above a cap that pushed the output to the ceiling, so a busy
-    /// night scene doesn't pump (cap on -> over the ceiling -> off -> starved -> on ...; seen at a 6 Mbps max)
-    low: u32,
-    /// the average bitrate the encoder aims for and its ceiling (bits/s)
-    mean: u64,
-    peak: u64,
-}
-
-impl DarkCap {
-    fn new(mean: u32, peak: u32, quality: u32) -> Self {
-        let floor = if quality <= 72 { 16 } else if quality <= 82 { 15 } else { 14 };
-        DarkCap { cap: 51, floor, low: floor, mean: mean as u64, peak: peak as u64 }
-    }
-
-    /// Revise the cap from the dark share and the encoder's output over the last second; Some(new cap) on a change.
-    fn step(&mut self, dark_pct: Option<u32>, rate_bps: u64) -> Option<u32> {
-        let old = self.cap;
-        self.cap = if dark_pct.map_or(true, |p| p < 60) {
-            self.low = self.floor;
-            51
-        } else if rate_bps * 5 > self.peak * 4 {
-            // close to the ceiling: busy enough without help - and never this low again in this dark stretch
-            if self.cap < 51 { self.low = self.low.max(self.cap + 2); }
-            51
-        } else if rate_bps * 2 < self.mean {
-            if self.low >= 28 { 51 } else if self.cap > 24 { 24.max(self.low) } else { (self.cap - 1).max(self.low) }
-        } else if rate_bps > self.mean {
-            if self.cap >= 28 { 51 } else { self.cap + 2 }
-        } else {
-            self.cap
-        };
-        (self.cap != old).then_some(self.cap)
-    }
-}
-
 #[cfg(test)]
 mod dark_tests {
     use super::*;
 
-    /// A busy night scene whose output grows as the cap goes down: the cap must settle, not pump on and off.
+    /// Still screen: re-makes at 5, 15, 35, 75, 135, 195 s (waits 5, 10, 20, 40, 60, 60); the picture each fresh
+    /// capture hands over doesn't reset the wait, a real change does; unlocking goes back to 5 s.
     #[test]
-    fn busy_dark_scene_settles() {
-        let (mean, peak) = (3_600_000u32, 6_000_000u32);
-        let mut d = DarkCap::new(mean, peak, 72);
-        // output of this scene at a cap: 1 Mbps uncapped, +0.6 Mbps per step below 24
-        let rate = |cap: u32| if cap >= 24 { 1_000_000u64 } else { 1_000_000 + (24 - cap as u64) * 600_000 };
-        let mut offs = 0;
-        for _ in 0..200 {
-            let r = rate(d.cap);
-            if let Some(51) = d.step(Some(95), r) { offs += 1; }
+    fn stale_guard_backs_off_on_a_still_screen() {
+        use std::time::Duration as D;
+        let t0 = std::time::Instant::now();
+        let at = |s: u64| t0 + D::from_secs(s);
+        let mut g = StaleGuard::new(t0);
+        let mut redos = vec![];
+        for s in 0..=200u64 {
+            if g.due(at(s)) {
+                redos.push(s);
+                g.redone_stale(at(s));
+                // the fresh capture's first picture comes a moment later
+                g.picture(at(s));
+            }
         }
-        assert!(offs <= 2, "cap switched off {offs} times");
-        assert!(d.cap < 24 && rate(d.cap) * 5 <= peak as u64 * 4, "settled at {} ({} bps)", d.cap, rate(d.cap));
-        // the scene turns bright: no cap, and the next dark stretch starts from the normal floor again
-        assert_eq!(d.step(Some(10), 1_000_000), Some(51));
-        assert_eq!(d.low, d.floor);
+        assert_eq!(redos, vec![5, 15, 35, 75, 135, 195]);
+        assert_eq!(g.wait, STALE_MAX);
+        // the screen really changes: back to 5 s
+        g.picture(at(201));
+        assert!(!g.due(at(205)) && g.due(at(206)));
+        // long still again, then an unlock: 5 s again
+        g.redone_stale(at(206));
+        g.redone_stale(at(216));
+        assert_eq!(g.wait, D::from_secs(20));
+        g.reset(at(220));
+        assert!(g.due(at(225)));
+        // a game drawing every frame never makes it due
+        let mut g = StaleGuard::new(t0);
+        for ms in (0..60_000u64).step_by(16) {
+            let now = t0 + D::from_millis(ms);
+            assert!(!g.due(now));
+            g.picture(now);
+        }
     }
 
-    /// A starved dark scene that stays cheap goes down to the floor and stays there.
+    /// What the stuck-picture guard's "make the capture again" costs on this PC (24 Nov 2026), and the lock check.
+    /// cargo test -p echo-core --release --lib redup_cost -- --ignored --nocapture
     #[test]
-    fn starved_dark_scene_reaches_floor() {
-        let mut d = DarkCap::new(12_000_000, 20_000_000, 72);
-        for _ in 0..40 { d.step(Some(95), 2_000_000); }
-        assert_eq!(d.cap, 16);
+    #[ignore]
+    fn redup_cost() {
+        unsafe {
+            let sel = pick_output("").unwrap();
+            let mut device = None;
+            D3D11CreateDevice(&sel.adapter, D3D_DRIVER_TYPE_UNKNOWN, HMODULE::default(), D3D11_CREATE_DEVICE_BGRA_SUPPORT,
+                Some(&[D3D_FEATURE_LEVEL_11_1, D3D_FEATURE_LEVEL_11_0]), D3D11_SDK_VERSION, Some(&mut device), None, None).unwrap();
+            let device = device.unwrap();
+            let (mut dup_ms, mut first_ms, mut worst) = (0.0f64, 0.0f64, 0.0f64);
+            let n = 30;
+            for _ in 0..n {
+                let t0 = std::time::Instant::now();
+                let d = sel.output.DuplicateOutput(&device).unwrap();
+                let t1 = std::time::Instant::now();
+                let mut info = DXGI_OUTDUPL_FRAME_INFO::default();
+                let mut res: Option<IDXGIResource> = None;
+                if d.AcquireNextFrame(200, &mut info, &mut res).is_ok() {
+                    let _ = d.ReleaseFrame();
+                }
+                let t2 = std::time::Instant::now();
+                drop(d);
+                let a = (t1 - t0).as_secs_f64() * 1000.0;
+                dup_ms += a;
+                first_ms += (t2 - t1).as_secs_f64() * 1000.0;
+                worst = worst.max(a);
+            }
+            let t = std::time::Instant::now();
+            for _ in 0..1000 {
+                let _ = input_desktop_normal();
+            }
+            let desk_us = t.elapsed().as_secs_f64() * 1000.0;
+            println!(
+                "{}x{}: DuplicateOutput {:.2} ms average ({:.2} worst), first picture after it {:.2} ms, lock check {:.1} us",
+                sel.width, sel.height, dup_ms / n as f64, worst, first_ms / n as f64, desk_us
+            );
+        }
     }
+
+
+
 
     #[test]
     fn dark_share_counts_dark_cells_and_rejects_zeros() {
@@ -1268,6 +1510,49 @@ unsafe fn set_codec(api: &ICodecAPI, key: &GUID, v: u32) {
     let _ = api.SetValue(key, &VARIANT::from(v));
 }
 
+/// A recording's own rate control (Settings > Quality > Recording). Returns the average bitrate to put in the output
+/// type, or None when the encoder refused the mode (the caller then sets up CBR / smart bitrate as usual).
+unsafe fn set_own_rc(api: &ICodecAPI, rc: &crate::settings::RateCtl, log: impl Fn(&str)) -> Option<u32> {
+    let bps = rc.kbps.saturating_mul(1000);
+    let ok = match rc.mode.as_str() {
+        "cbr" => {
+            let ok = try_rate_mode(api, eAVEncCommonRateControlMode_CBR);
+            set_codec(api, &CODECAPI_AVEncCommonMeanBitRate, bps);
+            ok.then(|| format!("CBR {} kbps", rc.kbps))
+        }
+        "vbr" => {
+            let max = rc.max_kbps.saturating_mul(1000);
+            let ok = try_rate_mode(api, eAVEncCommonRateControlMode_PeakConstrainedVBR);
+            set_codec(api, &CODECAPI_AVEncCommonMeanBitRate, bps);
+            set_codec(api, &CODECAPI_AVEncCommonMaxBitRate, max);
+            ok.then(|| format!("VBR average {} kbps, max {} kbps", rc.kbps, rc.max_kbps))
+        }
+        "cqp" => {
+            // CODECAPI_AVEncVideoEncodeQP is a UINT64 of 16-bit QPs (default / I / P / B by driver): the same in all four
+            let q = rc.qp.min(51) as u64;
+            let ok = try_rate_mode(api, eAVEncCommonRateControlMode_Quality)
+                && api.SetValue(&CODECAPI_AVEncVideoEncodeQP, &VARIANT::from(q | q << 16 | q << 32 | q << 48)).is_ok();
+            ok.then(|| format!("CQP {}", rc.qp))
+        }
+        "cq" => {
+            let ok = try_rate_mode(api, eAVEncCommonRateControlMode_Quality)
+                && api.SetValue(&CODECAPI_AVEncCommonQuality, &VARIANT::from(rc.cq.clamp(1, 100))).is_ok();
+            ok.then(|| format!("quality {}", rc.cq))
+        }
+        _ => None,
+    };
+    match ok {
+        Some(m) => {
+            log(&format!("gpu: rate control {m} (Recording settings)"));
+            Some(bps)
+        }
+        None => {
+            log(&format!("gpu: this encoder refused rate control '{}' - using the usual one", rc.mode));
+            None
+        }
+    }
+}
+
 /// Set a rate control mode and read it back: some encoders accept the call but keep their old mode.
 unsafe fn try_rate_mode(api: &ICodecAPI, m: eAVEncCommonRateControlMode) -> bool {
     api.SetValue(&CODECAPI_AVEncCommonRateControlMode, &VARIANT::from(m.0 as u32)).is_ok()
@@ -1275,7 +1560,7 @@ unsafe fn try_rate_mode(api: &ICodecAPI, m: eAVEncCommonRateControlMode) -> bool
 }
 
 impl Encoder {
-    fn new(cap: &impl FrameSrc, fps: u32, bitrate: u32, gop: u32, codec: &str, smart: bool, quality: u32, log: Log) -> Result<Self, String> {
+    fn new(cap: &impl FrameSrc, fps: u32, bitrate: u32, gop: u32, codec: &str, smart: bool, quality: u32, rc: &crate::settings::RateCtl, log: Log) -> Result<Self, String> {
         unsafe {
             let (subtype, cname) = match codec {
                 "hevc" => (MFVideoFormat_HEVC, "HEVC"),
@@ -1365,10 +1650,16 @@ impl Encoder {
             // average the encoder aims for: the full bitrate for CBR, lower for smart bitrate (some encoders, e.g. AMD,
             // take their target from the output type's MF_MT_AVG_BITRATE rather than from ICodecAPI)
             let mut avg_target = bitrate;
-            if let Some(api) = &api {
+            // the recording's own mode (29 Nov 2026): set, read back, CBR when the driver refuses it
+            let own = if let (Some(api), false) = (&api, rc.mode.is_empty()) { set_own_rc(api, rc, log) } else { None };
+            if let Some(t) = own {
+                avg_target = t;
+                set_codec(api.as_ref().unwrap(), &CODECAPI_AVEncMPVGOPSize, gop);
+                set_codec(api.as_ref().unwrap(), &CODECAPI_AVEncMPVDefaultBPictureCount, 0);
+            } else if let Some(api) = &api {
                 // Smart bitrate: peak-limited VBR. The bitrate setting is a hard ceiling (never bigger than the old CBR clips);
                 // the average target follows the quality level (72 -> 60%, 82 -> 75%, 90 -> 90%), and calm moments fall far
-                // below it. (MF "Quality" mode was tried in chat 15: AMD ignored MaxBitRate there - 88 Mbps at a 12 Mbps cap.)
+                // below it. (MF "Quality" mode was tried: AMD ignored MaxBitRate there - 88 Mbps at a 12 Mbps cap.)
                 let pct = if quality <= 72 { 60 } else if quality <= 82 { 75 } else { 90 };
                 let mean = bitrate / 100 * pct;
                 let vbr = smart && try_rate_mode(api, eAVEncCommonRateControlMode_PeakConstrainedVBR);
@@ -1408,7 +1699,9 @@ impl Encoder {
             }
             mft.SetOutputType(0, &ot, 0).map_err(e("SetOutputType"))?;
             // setting the output type can reset rate control on some drivers: apply it again
-            if let (Some(api), true) = (&api, avg_target != bitrate) {
+            if let (Some(api), true) = (&api, own.is_some()) {
+                let _ = set_own_rc(api, rc, |_| {});
+            } else if let (Some(api), true) = (&api, avg_target != bitrate) {
                 if try_rate_mode(api, eAVEncCommonRateControlMode_PeakConstrainedVBR) {
                     set_codec(&api, &CODECAPI_AVEncCommonMeanBitRate, avg_target);
                     set_codec(&api, &CODECAPI_AVEncCommonMaxBitRate, bitrate);
@@ -1433,7 +1726,8 @@ impl Encoder {
             let events: IMFMediaEventGenerator = mft.cast().map_err(e("event generator"))?;
             mft.ProcessMessage(MFT_MESSAGE_NOTIFY_BEGIN_STREAMING, 0).map_err(e("BEGIN_STREAMING"))?;
             mft.ProcessMessage(MFT_MESSAGE_NOTIFY_START_OF_STREAM, 0).map_err(e("START_OF_STREAM"))?;
-            let max_qp = api.as_ref().map_or(false, |a| a.IsSupported(&CODECAPI_AVEncVideoMaxQP).is_ok());
+            // (the dark-scene cap changes the max QP: not with a recording's own rate control)
+            let max_qp = own.is_none() && api.as_ref().map_or(false, |a| a.IsSupported(&CODECAPI_AVEncVideoMaxQP).is_ok());
             Ok(Encoder { mft, api, events, _mgr: mgr, mean_bps: avg_target, max_qp })
         }
     }
@@ -1512,6 +1806,8 @@ fn write_all(pipe: HANDLE, mut data: &[u8]) -> bool {
 /// Runs until `stop` is set or ffmpeg goes away. Call on its own thread.
 pub fn run(pipe: Pipe, stop: Arc<AtomicBool>, o: Opts, log: Log) {
     let pipe = HANDLE(pipe.0 as _);
+    // 21 Nov 2026: this thread = capture + encoder feeding, kept apart in the performance numbers (recorder.rs PERF_TIDS)
+    crate::recorder::PERF_TIDS[0].store(crate::recorder::os_thread_id(), Ordering::Relaxed);
     let res = (|| -> Result<(), String> {
         unsafe {
             let _ = CoInitializeEx(None, COINIT_MULTITHREADED);
@@ -1535,7 +1831,7 @@ pub fn run(pipe: Pipe, stop: Arc<AtomicBool>, o: Opts, log: Log) {
 fn encode(cap: &mut impl FrameSrc, pool: usize, pipe: HANDLE, stop: &AtomicBool, o: &Opts, log: Log) -> Result<(), String> {
     let fps = o.fps;
     let gop = o.gop;
-    let enc = Encoder::new(cap, fps, o.bitrate_mbps * 1_000_000, gop, &o.codec, o.smart_bitrate, o.smart_quality, log)?;
+    let enc = Encoder::new(cap, fps, o.bitrate_mbps * 1_000_000, gop, &o.codec, o.smart_bitrate, o.smart_quality, &o.rc, log)?;
     // dark scenes get a lower max QP while the encoder starves them (see DarkProbe)
     let mut probe = if enc.max_qp { unsafe { DarkProbe::new(cap.device(), cap.out_w(), cap.out_h()) } } else { None };
     if probe.is_none() {
@@ -1560,6 +1856,7 @@ fn encode(cap: &mut impl FrameSrc, pool: usize, pipe: HANDLE, stop: &AtomicBool,
     let dur = 10_000_000i64 / fps as i64;
     let start = Instant::now();
     let mut n: u64 = 0;
+    let mut behind: u64 = 0;
     let mut out = Vec::with_capacity(1 << 20);
     while !stop.load(Ordering::Relaxed) {
         let ev = unsafe { enc.events.GetEvent(MF_EVENT_FLAG_NONE) }.map_err(e("GetEvent"))?;
@@ -1573,6 +1870,14 @@ fn encode(cap: &mut impl FrameSrc, pool: usize, pipe: HANDLE, stop: &AtomicBool,
             } else if now - due > frame * 2 {
                 LATE.fetch_add(1, Ordering::Relaxed);
             }
+            // more than 2 frames behind, and further than at the last frame: that many were lost (the first second is
+            // the encoder starting up)
+            let lag = (now.saturating_duration_since(due).as_secs_f64() * fps as f64) as u64;
+            let lag = if lag > 2 { lag } else { 0 };
+            if n > fps as u64 {
+                LOST.fetch_add(lag.saturating_sub(behind), Ordering::Relaxed);
+            }
+            behind = lag;
             FRAMES.fetch_add(1, Ordering::Relaxed);
             cap.grab();
             let tex = cap.convert((n as usize) % pool)?;
@@ -1624,6 +1929,138 @@ fn encode(cap: &mut impl FrameSrc, pool: usize, pipe: HANDLE, stop: &AtomicBool,
     if checks > 0 {
         log(&format!("gpu: {n} frames; dark-scene checks: {checks}, {:.0} us each (CPU)",
             check_time.as_secs_f64() * 1e6 / checks as f64));
+    }
+    Ok(())
+}
+
+/// Brings finished NV12 frames back from the graphics card, for the encoders that run in ffmpeg. A frame is read one
+/// frame later than it was copied: by then the card is done with it and nothing waits.
+struct ReadBack {
+    ring: [ID3D11Texture2D; 2],
+    w: usize,
+    h: usize,
+    /// frames copied so far
+    n: usize,
+    buf: Vec<u8>,
+}
+
+impl ReadBack {
+    unsafe fn new(device: &ID3D11Device, w: u32, h: u32) -> Result<Self, String> {
+        let td = D3D11_TEXTURE2D_DESC {
+            Width: w,
+            Height: h,
+            MipLevels: 1,
+            ArraySize: 1,
+            Format: DXGI_FORMAT_NV12,
+            SampleDesc: DXGI_SAMPLE_DESC { Count: 1, Quality: 0 },
+            Usage: D3D11_USAGE_STAGING,
+            BindFlags: 0,
+            CPUAccessFlags: D3D11_CPU_ACCESS_READ.0 as u32,
+            MiscFlags: 0,
+        };
+        let one = || -> Result<ID3D11Texture2D, String> {
+            let mut t = None;
+            device.CreateTexture2D(&td, None, Some(&mut t)).map_err(e("CreateTexture2D read back"))?;
+            t.ok_or_else(|| "no read back texture".to_string())
+        };
+        let (w, h) = (w as usize, h as usize);
+        Ok(ReadBack { ring: [one()?, one()?], w, h, n: 0, buf: vec![0; w * h * 3 / 2] })
+    }
+
+    unsafe fn push(&mut self, ctx: &ID3D11DeviceContext, frame: &ID3D11Texture2D) {
+        ctx.CopyResource(&self.ring[self.n % 2], frame);
+        self.n += 1;
+    }
+
+    /// The frame before the newest one (the newest itself while there is only one).
+    unsafe fn pull(&mut self, ctx: &ID3D11DeviceContext) -> Result<&[u8], String> {
+        let tex = &self.ring[if self.n < 2 { 0 } else { self.n % 2 }];
+        let mut m = D3D11_MAPPED_SUBRESOURCE::default();
+        ctx.Map(tex, 0, D3D11_MAP_READ, 0, Some(&mut m)).map_err(e("Map read back"))?;
+        // the colour rows come right after the brightness rows
+        for (y, row) in self.buf.chunks_exact_mut(self.w).take(self.h * 3 / 2).enumerate() {
+            std::ptr::copy_nonoverlapping((m.pData as *const u8).add(y * m.RowPitch as usize), row.as_mut_ptr(), self.w);
+        }
+        ctx.Unmap(tex, 0);
+        Ok(&self.buf)
+    }
+}
+
+/// The backup when no encoder takes frames on the graphics card: same capture (HDR, game window, pointer), the card
+/// still shrinks and converts the picture, and only that small NV12 picture goes through memory into `pipe`, for an
+/// encoder in ffmpeg. `size` gets the picture's size once a first frame really came back, or why not.
+pub fn run_raw(pipe: Pipe, stop: Arc<AtomicBool>, o: Opts, size: std::sync::mpsc::Sender<Result<(u32, u32), String>>, log: Log) {
+    let pipe = HANDLE(pipe.0 as _);
+    crate::recorder::PERF_TIDS[0].store(crate::recorder::os_thread_id(), Ordering::Relaxed);
+    let res = (|| -> Result<(), String> {
+        unsafe {
+            let _ = CoInitializeEx(None, COINIT_MULTITHREADED);
+        }
+        let mut cap = Capture::new(2, &o, log)?;
+        let ctx = cap.ctx.clone();
+        let mut back = unsafe { ReadBack::new(&cap.device, cap.out_w, cap.out_h)? };
+        cap.grab();
+        let first = unsafe {
+            let tex = cap.convert(0)?;
+            back.push(&ctx, tex);
+            back.pull(&ctx)?
+        };
+        // even a black picture is 16, not 0: some drivers hand back nothing at all
+        if first[..cap.out_w as usize * cap.out_h as usize].iter().all(|&b| b == 0) {
+            return Err("frames can't be read back on this graphics driver".into());
+        }
+        log(&format!("gpu: capturing {}x{} -> {}x{} @{}fps (read back for ffmpeg's encoder)", cap.width, cap.height, cap.out_w, cap.out_h, o.fps));
+        // nobody waits any more: another way is in use already
+        if size.send(Ok((cap.out_w, cap.out_h))).is_err() {
+            return Err("started too late".into());
+        }
+        raw_frames(&mut cap, &ctx, &mut back, pipe, &stop, o.fps)
+    })();
+    if let Err(err) = res {
+        log(&format!("gpu: read back failed: {err}"));
+        let _ = size.send(Err(err));
+    }
+    unsafe {
+        let _ = CloseHandle(pipe);
+    }
+}
+
+fn raw_frames(cap: &mut Capture, ctx: &ID3D11DeviceContext, back: &mut ReadBack, pipe: HANDLE, stop: &AtomicBool, fps: u32) -> Result<(), String> {
+    unsafe {
+        if let Err(err) = ConnectNamedPipe(pipe, None) {
+            if err.code() != ERROR_PIPE_CONNECTED.to_hresult() {
+                return Err(format!("ConnectNamedPipe: {err}"));
+            }
+        }
+    }
+    let frame = Duration::from_secs_f64(1.0 / fps as f64);
+    let start = Instant::now();
+    let mut n: u64 = 0;
+    while !stop.load(Ordering::Relaxed) {
+        let due = start + frame * n as u32;
+        let now = Instant::now();
+        if due > now {
+            std::thread::sleep(due - now);
+        } else if now - due > frame * 2 {
+            // too slow: those moments are left out (ffmpeg repeats the last picture), so sound and picture stay together
+            let lag = ((now - due).as_secs_f64() * fps as f64) as u64;
+            LATE.fetch_add(1, Ordering::Relaxed);
+            if n > fps as u64 {
+                LOST.fetch_add(lag, Ordering::Relaxed);
+            }
+            n += lag;
+        }
+        FRAMES.fetch_add(1, Ordering::Relaxed);
+        cap.grab();
+        let tex = cap.convert((n % 2) as usize)?;
+        let ok = unsafe {
+            back.push(ctx, tex);
+            write_all(pipe, back.pull(ctx)?)
+        };
+        if !ok {
+            break; // ffmpeg exited
+        }
+        n += 1;
     }
     Ok(())
 }

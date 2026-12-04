@@ -1,6 +1,24 @@
 fn main() {
     let cfg = slint_build::CompilerConfiguration::new().with_style("fluent-dark".into());
     slint_build::compile_with_config("ui/app.slint", cfg).unwrap();
+    // app languages (src/i18n.rs): every i18n/<code>.json is built in
+    println!("cargo:rerun-if-changed=i18n");
+    let mut packs = String::from("static PACKS: &[(&str, &str)] = &[\n");
+    if let Ok(dir) = std::fs::read_dir("i18n") {
+        let mut files: Vec<_> = dir.flatten().map(|e| e.path()).filter(|p| p.extension().is_some_and(|x| x == "json")).collect();
+        files.sort();
+        for p in files {
+            let code = p.file_stem().unwrap().to_string_lossy().to_string();
+            if code == "en" || code.starts_with('_') {
+                continue;
+            }
+            println!("cargo:rerun-if-changed={}", p.display());
+            let abs = std::fs::canonicalize(&p).unwrap();
+            packs += &format!("    ({code:?}, include_str!({:?})),\n", abs.display().to_string());
+        }
+    }
+    packs += "];\n";
+    std::fs::write(std::path::Path::new(&std::env::var("OUT_DIR").unwrap()).join("packs.rs"), packs).unwrap();
     // Windows: Echo's icon + version info in the exe (Explorer, taskbar, Properties > Details) - same fields as the
     // Tauri build's EchoClip.exe. An exe without them looks more suspicious to antivirus heuristics.
     println!("cargo:rerun-if-env-changed=ECHO_VERSION");

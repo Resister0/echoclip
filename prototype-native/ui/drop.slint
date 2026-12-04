@@ -1,7 +1,8 @@
-// gaps-library row 1 (10 Nov 2026): Echo's #dropov - files dragged onto the window from Explorer / Discord /
+// 10 Nov 2026: Echo's #dropov - files dragged onto the window from Explorer / Discord /
 // browser downloads. Rust (src/drop.rs) sets these from winit's HoveredFile / DroppedFile; the sidebar folder rows
 // (app.slint NavBtn) say which folder is under the mouse.
 import { T } from "theme.slint";
+import { Tr } from "i18n.slint"; // app languages (src/i18n.rs)
 
 export global DropG {
     in-out property <bool> on;           // files are being dragged over the window
@@ -20,13 +21,13 @@ export component DropOverlay inherits Rectangle {
         y: 12px;
         width: parent.width - 24px;
         height: parent.height - 24px;
-        border-radius: 16px;
+        border-radius: T.r-l;
         border-width: 3px;
         border-color: T.hi;
         background: #000000aa;
         Text {
-            text: DropG.editor ? "Drop videos, sounds, pictures or GIFs to add them" : "Drop videos or sounds (.wav, .mp3…) to add them";
-            font-size: 26px;
+            text: Tr.t(DropG.editor ? "Drop videos, sounds, pictures or GIFs to add them" : "Drop videos or sounds (.wav, .mp3…) to add them");
+            font-size: T.fs-h1;
             font-weight: 700;
             color: T.hi-text;
             horizontal-alignment: center;

@@ -75,7 +75,7 @@ impl VideoWindow {
     }
 
     /// true = fullscreen placement: own borderless window right behind Slint's (Slint draws see-through over it)
-    #[allow(dead_code)] // kept on purpose: the fullscreen-behind path (FRAGILE section of the handoff), unused today
+    #[allow(dead_code)] // kept on purpose: the fullscreen-behind path (fragile, unused today)
     pub fn set_behind(&self, on: bool) {
         if self.behind.get() == on {
             return;

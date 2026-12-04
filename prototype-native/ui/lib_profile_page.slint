@@ -1,0 +1,466 @@
+// Settings > Echo Profile > YOUR PAGE: what echoclip.link/customize sets, here too - the featured clip, the boxes and
+// their order, and with Echo Premium the name in two colours, ring style, links, Best moments and Setup. Pictures
+// (background, banner, moving picture) are made on the website. Rust: src/lib_profile_look.rs (global Pp).
+import { T, Btn, Icon, IconBtn, MenuRow, Ic } from "theme.slint";
+import { Tr } from "i18n.slint"; // app languages (src/i18n.rs)
+import { PfClip, PBox, DIn, PRow, Label, PSwitch } from "lib_profile_parts.slint";
+
+export struct PpOpt { value: string, label: string }
+export struct PpBox { key: string, name: string, on: bool }
+export struct PpLink { site: string, site-name: string, name: string }
+export struct PpMoment { clip: string, clip-name: string, word: string }
+export struct PpField { key: string, name: string, value: string }
+
+export global Pp {
+    in property <bool> dirty;            // something here differs from what's saved
+    in property <string> featured;       // the featured clip's id ("" = none)
+    in property <[PfClip]> clips;        // share links that can be shown (no password, no view limit)
+    in property <[PpOpt]> clip-opts;     // "No clip" + the same clips, for the Best moments lists
+    in property <[PpBox]> boxes;
+    in property <bool> grad;
+    in property <string> ring: "turn";
+    in property <[PpLink]> links;
+    in property <[PpOpt]> sites;
+    in property <int> link-max: 6;
+    in property <[PpMoment]> moments;    // always 4 rows
+    in property <[PpOpt]> words;
+    in property <[PpField]> setup;
+    in property <string> media;          // which pictures the page has, in words
+    in property <bool> discord-ready;
+    in property <string> discord;        // the linked Discord name ("" = not linked)
+    in property <string> discord-sub;    // the line under it (Rust: it has the name in it)
+    in property <bool> ad-hidden;        // the Echo Premium note was closed (it comes back on a click on a Premium control)
+    // the change, as profile_look.rs's LookAct::parse reads it; also "media" / "plans" / "discord" / "discord-x"
+    callback act(string, string);
+}
+
+// a <select>: its list opens under it
+component PSelect inherits Rectangle {
+    in property <[PpOpt]> opts;
+    in property <string> value;
+    in property <string> label;
+    in property <bool> enabled: true;
+    callback picked(string);
+    height: 36px;
+    border-radius: T.r-m;
+    border-width: 1px;
+    border-color: ta.has-hover && root.enabled ? T.hover : T.line;
+    background: T.panel2;
+    opacity: root.enabled ? 1 : 0.55;
+    Text {
+        x: 12px;
+        width: parent.width - 40px;
+        text: root.label;
+        font-size: T.fs-m;
+        color: T.text;
+        vertical-alignment: center;
+        overflow: elide;
+    }
+    Icon {
+        x: parent.width - 26px;
+        width: 14px;
+        height: 14px;
+        commands: Ic.down;
+        stroke: T.muted;
+        stroke-width: 2.2px;
+    }
+    ta := TouchArea {
+        enabled: root.enabled;
+        mouse-cursor: pointer;
+        clicked => { pop.show(); }
+    }
+    pop := PopupWindow {
+        x: 0;
+        y: root.height + 4px;
+        width: max(root.width, 200px);
+        height: min(lay.preferred-height, 300px);
+        Rectangle {
+            background: T.panel;
+            border-radius: T.r-l;
+            border-width: 1px;
+            border-color: T.line;
+            drop-shadow-blur: 30px;
+            drop-shadow-offset-y: 10px;
+            drop-shadow-color: #000000aa;
+            Flickable {
+                content-height: lay.preferred-height;
+                lay := VerticalLayout {
+                    padding: 6px;
+                    for o in root.opts: MenuRow {
+                        text: o.label;
+                        tick-room: true;
+                        on: o.value == root.value;
+                        clicked => {
+                            pop.close();
+                            root.picked(o.value);
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+// a part's name and its note
+component Part inherits VerticalLayout {
+    in property <string> title;
+    in property <string> note;
+    padding-top: 16px;
+    padding-bottom: 6px;
+    spacing: 3px;
+    Text {
+        text: root.title;
+        font-size: T.fs-m;
+        font-weight: 600 + T.fw;
+        color: T.text;
+    }
+    if root.note != "": Text {
+        text: root.note;
+        font-size: T.fs-s;
+        color: T.muted;
+        wrap: word-wrap;
+    }
+}
+
+// the clips to feature: "None" first, then each clip's picture and name; the picked one has the violet edge
+component ClipGrid inherits Rectangle {
+    in property <[PfClip]> clips;
+    in property <string> value;
+    callback picked(string);
+    property <int> cols: root.width > 640px ? 5 : 4;
+    property <length> gap: 10px;
+    property <length> cw: (root.width - (root.cols - 1) * root.gap) / root.cols;
+    property <length> ph: root.cw * 9 / 16;
+    property <length> rh: root.ph + 26px;
+    height: ceil((root.clips.length + 1) / root.cols) * (root.rh + root.gap);
+    for i in root.clips.length + 1: Rectangle {
+        property <bool> on: i == 0 ? root.value == "" : root.clips[i - 1].id == root.value;
+        property <PfClip> c: root.clips[i - 1];
+        x: mod(i, root.cols) * (root.cw + root.gap);
+        y: floor(i / root.cols) * (root.rh + root.gap);
+        width: root.cw;
+        height: root.rh;
+        Rectangle {
+            y: 0;
+            height: root.ph;
+            border-radius: T.r-m;
+            clip: true;
+            background: T.panel2;
+            if i > 0 && c.has-thumb: Image {
+                width: parent.width;
+                height: parent.height;
+                source: c.thumb;
+                image-fit: cover;
+            }
+            if i == 0: Icon {
+                width: 18px;
+                height: 18px;
+                commands: Ic.x;
+                stroke: T.dim;
+                stroke-width: 1.8px;
+            }
+        }
+        // the edge on top of the picture, so it isn't cut by it
+        Rectangle {
+            y: 0;
+            height: root.ph;
+            border-radius: T.r-m;
+            border-width: on ? 2px : 1px;
+            border-color: on ? T.accent : ta.has-hover ? T.hover : T.line;
+        }
+        if on: Rectangle {
+            x: parent.width - 26px;
+            y: 6px;
+            width: 20px;
+            height: 20px;
+            border-radius: 10px;
+            background: T.accent;
+            Icon {
+                width: 12px;
+                height: 12px;
+                commands: Ic.check;
+                stroke: T.on-accent;
+                stroke-width: 2.4px;
+            }
+        }
+        Text {
+            y: root.ph + 6px;
+            width: parent.width;
+            text: i == 0 ? Tr.t("None") : c.title;
+            font-size: T.fs-s;
+            color: on ? T.text : T.muted;
+            overflow: elide;
+        }
+        ta := TouchArea {
+            mouse-cursor: pointer;
+            clicked => { root.picked(i == 0 ? "" : c.id); }
+        }
+    }
+}
+
+export component PagePanel inherits PBox {
+    in property <bool> premium;
+    in property <bool> ring-on;          // the profile's Ring switch (the style only matters with it on)
+    title: Tr.t("YOUR PAGE");
+    // as wide as the profile form above it
+    HorizontalLayout {
+        alignment: start;
+        VerticalLayout {
+            horizontal-stretch: 1;
+            max-width: 760px;
+            Part {
+                title: Tr.t("Featured clip");
+                note: Tr.t("Shown big at the top of your page. Links with a password or a view limit can't be featured.");
+            }
+            if Pp.clips.length == 0: Text {
+                text: Tr.t("No share links yet. Share a clip from Echo first.");
+                font-size: T.fs-s;
+                color: T.dim;
+            }
+            if Pp.clips.length > 0: ClipGrid {
+                clips: Pp.clips;
+                value: Pp.featured;
+                picked(id) => { Pp.act("featured", id); }
+            }
+            Part {
+                title: Tr.t("Boxes");
+                note: Tr.t("Pick which boxes show and in what order. Empty boxes are hidden.");
+            }
+            for b[i] in Pp.boxes: HorizontalLayout {
+                height: 40px;
+                spacing: 12px;
+                PSwitch {
+                    y: (parent.height - self.height) / 2;
+                    on: b.on;
+                    toggled(v) => { Pp.act("box-on", b.key + "|" + (v ? "1" : "0")); }
+                }
+                Text {
+                    horizontal-stretch: 1;
+                    text: Tr.t(b.name);
+                    font-size: T.fs-m;
+                    color: b.on ? T.text : T.muted;
+                    vertical-alignment: center;
+                    overflow: elide;
+                }
+                IconBtn {
+                    y: (parent.height - self.height) / 2;
+                    icon: Ic.up;
+                    tip: Tr.t("Move up");
+                    enabled: i > 0;
+                    clicked => { Pp.act("box-move", b.key + "|-1"); }
+                }
+                IconBtn {
+                    y: (parent.height - self.height) / 2;
+                    icon: Ic.down;
+                    tip: Tr.t("Move down");
+                    enabled: i < Pp.boxes.length - 1;
+                    clicked => { Pp.act("box-move", b.key + "|1"); }
+                }
+            }
+            // without Echo Premium: a small closable note, and the Premium controls quietly dimmed; a click on one
+            // brings the note back (it stays closed otherwise)
+            if !root.premium && !Pp.ad-hidden: HorizontalLayout {
+                spacing: 8px;
+                PRow {
+                    horizontal-stretch: 1;
+                    label: Tr.t("More with Echo Premium");
+                    sub: Tr.t("A background and banner, a moving picture, a second colour and ring styles, links, Best moments and Setup, and 12 clips on your page.");
+                    Btn {
+                        y: (parent.height - self.height) / 2;
+                        text: Tr.t("See the plans");
+                        clicked => { Pp.act("plans", ""); }
+                    }
+                }
+                IconBtn {
+                    y: 14px;
+                    icon: Ic.x;
+                    tip: Tr.t("Close");
+                    clicked => { Pp.act("ad-x", ""); }
+                }
+            }
+            if !root.premium: Text {
+                text: Tr.t("With Echo Premium");
+                font-size: T.fs-xs;
+                color: T.dim;
+            }
+            Rectangle {
+                height: pro.preferred-height;
+                opacity: root.premium ? 1 : 0.45;
+                pro := VerticalLayout {
+                    width: parent.width;
+                        Part {
+                            title: Tr.t("Name and ring");
+                        }
+                        HorizontalLayout {
+                            height: 40px;
+                            spacing: 12px;
+                            PSwitch {
+                                y: (parent.height - self.height) / 2;
+                                on: Pp.grad;
+                                toggled(v) => { Pp.act("grad", v ? "1" : "0"); }
+                            }
+                            Text {
+                                horizontal-stretch: 1;
+                                text: Tr.t("Name in your two colours");
+                                font-size: T.fs-m;
+                                color: T.text;
+                                vertical-alignment: center;
+                                overflow: elide;
+                            }
+                        }
+                        if root.ring-on: HorizontalLayout {
+                            height: 44px;
+                            spacing: 12px;
+                            alignment: start;
+                            Label { width: 52px; text: Tr.t("Ring"); }
+                            Rectangle {
+                                y: (parent.height - self.height) / 2;
+                                height: 36px;
+                                width: seg.preferred-width;
+                                background: T.bg;
+                                border-radius: T.r-m;
+                                border-width: 1px;
+                                border-color: T.line;
+                                seg := HorizontalLayout {
+                                    padding: 3px;
+                                    spacing: 2px;
+                                    for o in [{ v: "turn", n: Tr.t("Turns slowly") }, { v: "still", n: Tr.t("Still") }, { v: "glow", n: Tr.t("Glows") }]: Rectangle {
+                                        width: st.preferred-width + 28px;
+                                        border-radius: T.r-s;
+                                        background: Pp.ring == o.v ? T.panel2 : transparent;
+                                        st := Text {
+                                            text: o.n;
+                                            font-size: T.fs-s;
+                                            font-weight: 500 + T.fw;
+                                            color: Pp.ring == o.v || sta.has-hover ? T.text : T.muted;
+                                        }
+                                        sta := TouchArea {
+                                            mouse-cursor: pointer;
+                                            clicked => { Pp.act("ring", o.v); }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                        Part {
+                            title: Tr.t("Links");
+                            note: Tr.t("Shown under your text. Only names on these sites: paste a full address and Echo takes the name from it.");
+                        }
+                        VerticalLayout {
+                            spacing: 8px;
+                            for l[i] in Pp.links: HorizontalLayout {
+                                spacing: 8px;
+                                PSelect {
+                                    width: 150px;
+                                    opts: Pp.sites;
+                                    value: l.site;
+                                    label: l.site == "" ? Tr.t("Site") : l.site-name;
+                                    picked(v) => { Pp.act("link-site", i + "|" + v); }
+                                }
+                                DIn {
+                                    max-width: 100000px;
+                                    text: l.name;
+                                    placeholder: Tr.t("Name on that site");
+                                    edited(t) => { Pp.act("link-name", i + "|" + t); }
+                                }
+                                IconBtn {
+                                    y: (parent.height - self.height) / 2;
+                                    icon: Ic.x;
+                                    tip: Tr.t("Remove");
+                                    clicked => { Pp.act("link-remove", i); }
+                                }
+                            }
+                            if Pp.links.length < Pp.link-max: HorizontalLayout {
+                                alignment: start;
+                                Btn {
+                                    small: true;
+                                    text: Pp.links.length == 0 ? Tr.t("+ Add a link") : Tr.t("+ Another link");
+                                    clicked => { Pp.act("link-add", ""); }
+                                }
+                            }
+                        }
+                        Part {
+                            title: Tr.t("Best moments");
+                            note: Tr.t("Up to 4 clips, each with a word on it.");
+                        }
+                        VerticalLayout {
+                            spacing: 8px;
+                            for m[i] in Pp.moments: HorizontalLayout {
+                                spacing: 8px;
+                                PSelect {
+                                    horizontal-stretch: 1;
+                                    opts: Pp.clip-opts;
+                                    value: m.clip;
+                                    label: m.clip == "" ? Tr.t("No clip") : m.clip-name;
+                                    picked(v) => { Pp.act("moment-clip", i + "|" + v); }
+                                }
+                                PSelect {
+                                    width: 150px;
+                                    enabled: m.clip != "";
+                                    opts: Pp.words;
+                                    value: m.word;
+                                    label: m.clip == "" ? "" : m.word;   // the page shows these words in English, so the list does too
+                                    picked(v) => { Pp.act("moment-word", i + "|" + v); }
+                                }
+                            }
+                        }
+                        Part {
+                            title: Tr.t("Setup");
+                            note: Tr.t("What you play on. Fill in takes the graphics card, processor and how Echo records from this PC.");
+                        }
+                        Rectangle {
+                            property <length> cw: (self.width - 12px) / 2;
+                            height: ceil(Pp.setup.length / 2) * 64px;
+                            for f[i] in Pp.setup: VerticalLayout {
+                                x: mod(i, 2) * (parent.cw + 12px);
+                                y: floor(i / 2) * 64px;
+                                width: parent.cw;
+                                height: 58px;
+                                spacing: 4px;
+                                Text {
+                                    text: Tr.t(f.name);
+                                    font-size: T.fs-s;
+                                    color: T.muted;
+                                }
+                                DIn {
+                                    max-width: 100000px;
+                                    text: f.value;
+                                    edited(t) => { Pp.act("setup", f.key + "|" + t); }
+                                }
+                            }
+                        }
+                        HorizontalLayout {
+                            alignment: start;
+                            padding-top: 4px;
+                            Btn {
+                                small: true;
+                                text: Tr.t("Fill in from this PC");
+                                clicked => { Pp.act("setup-fill", ""); }
+                            }
+                        }
+                        PRow {
+                            label: Tr.t("Background, banner and moving picture");
+                            sub: Pp.media;
+                            Btn {
+                                y: (parent.height - self.height) / 2;
+                                text: Tr.t("Change on echoclip.link");
+                                clicked => { Pp.act("media", ""); }
+                            }
+                        }
+                }
+                if !root.premium: TouchArea {
+                    clicked => { Pp.act("premium-only", ""); }
+                }
+            }
+            if Pp.discord-ready: PRow {
+                label: "Discord";
+                sub: Pp.discord-sub;
+                Btn {
+                    y: (parent.height - self.height) / 2;
+                    text: Pp.discord != "" ? Tr.t("Unlink") : Tr.t("Link Discord");
+                    clicked => { Pp.act(Pp.discord != "" ? "discord-x" : "discord", ""); }
+                }
+            }
+        }
+    }
+}

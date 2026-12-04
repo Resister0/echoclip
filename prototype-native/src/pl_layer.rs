@@ -1,4 +1,4 @@
-//! Chat C: the editor's video layers (Echo's ed.over, PiP) in the preview. mpv plays only the main track, so each
+//! the editor's video layers (Echo's ed.over, PiP) in the preview. mpv plays only the main track, so each
 //! layer's span is decoded once by ffmpeg into a small picture strip on disk (384..640 px wide, 15 pictures a second,
 //! raw RGBA in %TEMP%\echo-proto-layers) and the picture for the playhead is handed to mpv as a bitmap overlay
 //! (`overlay-add` ids 3..9, under the stickers). Low-res on purpose: it's a preview - the export uses the real video.
@@ -124,7 +124,7 @@ pub fn overlay(e: &Editor, m: &crate::mpv::Mpv) {
         let mut s = s.borrow_mut();
         let gone: Vec<usize> = s.keys().filter(|k| !want.contains_key(k)).copied().collect();
         for id in gone {
-            m.command(&["overlay-remove", &id.to_string()]);
+            crate::edui::ov(m, &["overlay-remove", &id.to_string()]);
             s.remove(&id);
         }
         for (id, (k, x, y, w, h, st, fi)) in want {
@@ -146,19 +146,23 @@ pub fn overlay(e: &Editor, m: &crate::mpv::Mpv) {
                 p.swap(0, 2);
             }
             let addr = buf.as_ptr() as usize;
-            m.command(&["overlay-add", &id.to_string(), &x.max(0).to_string(), &y.max(0).to_string(), &format!("&{addr}"), "0", "bgra", &vw.to_string(), &vh.to_string(), &(vw * 4).to_string()]);
+            crate::edui::ov(m, &["overlay-add", &id.to_string(), &x.max(0).to_string(), &y.max(0).to_string(), &format!("&{addr}"), "0", "bgra", &vw.to_string(), &vh.to_string(), &(vw * 4).to_string()]);
             s.insert(id, (k, buf));
         }
     });
 }
 
 /// editor closed: layer pictures off the video, their strips deleted
+/// a fresh mpv has none of the layer pictures: they're sent again (the strips stay)
+pub fn forget_shown() {
+    SHOWN.with(|s| s.borrow_mut().clear());
+}
 pub fn clear(m: Option<&crate::mpv::Mpv>) {
     SHOWN.with(|s| {
         let mut s = s.borrow_mut();
         if let Some(m) = m {
             for id in s.keys() {
-                m.command(&["overlay-remove", &id.to_string()]);
+                crate::edui::ov(m, &["overlay-remove", &id.to_string()]);
             }
         }
         s.clear();

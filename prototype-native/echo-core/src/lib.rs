@@ -1,8 +1,8 @@
-//! echo-core: Echo's REAL backend for the native app (decision Chat A, 9 Nov).
+//! echo-core: Echo's REAL backend for the native app (9 Nov).
 //! The modules below are Echo's own files from src-tauri/src, compiled UNCHANGED via #[path]: one source of truth,
 //! so every recorder / settings / hotkey / cloud fix made for Echo is in the native app too. None of them use Tauri.
 //! When the Tauri app is retired, move these files here and drop the #[path] lines.
-#![allow(dead_code, unused_imports, unused_variables, unused_mut, clippy::all)]
+#![allow(unused_imports, unused_variables, unused_mut, clippy::all)]
 
 #[path = "../../../src-tauri/src/net.rs"]
 pub mod net;
@@ -14,6 +14,8 @@ pub mod childtie; // helper processes end with Echo (10 Nov 2026)
 pub mod settings;
 #[path = "../../../src-tauri/src/pad.rs"]
 pub mod pad;
+#[path = "../../../src-tauri/src/darkcap.rs"]
+pub mod darkcap; // dark-scene quality cap, used by gpucap (Windows); tests run everywhere
 #[cfg(target_os = "linux")]
 #[path = "../../../src-tauri/src/keyring_linux.rs"]
 pub mod keyring_linux;
@@ -26,6 +28,9 @@ pub mod gameicon_linux;
 #[cfg(windows)]
 #[path = "../../../src-tauri/src/gpucap.rs"]
 pub mod gpucap;
+#[cfg(windows)]
+#[path = "../../../src-tauri/src/gpuinfo.rs"]
+pub mod gpuinfo;
 #[cfg(windows)]
 #[path = "../../../src-tauri/src/winutil.rs"]
 pub mod winutil;

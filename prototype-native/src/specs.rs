@@ -1,4 +1,4 @@
-//! r2-perf (10 Nov 2026): the PC behind the performance numbers (perf.rs). The developer wants to see Echo's CPU / memory
+//! 10 Nov 2026: the PC behind the performance numbers (perf.rs). I want to see Echo's CPU / memory
 //! next to the hardware it ran on. Model names and recording settings only - nothing about the person, no ID.
 //! Hardware (CPU, RAM, GPU, OS) is read once and cached; the recording settings (resolution, fps, encoder) are read
 //! at each report, they change with Settings > Video. perf::query() appends `q()` to the update check.
@@ -13,6 +13,72 @@ struct Hw {
 }
 
 static HW: OnceLock<Hw> = OnceLock::new();
+
+/// read the hardware on a worker, so the Settings page never waits for it
+pub fn warm() {
+    std::thread::spawn(|| {
+        HW.get_or_init(read_hw);
+    });
+}
+
+/// Does this PC record with the slower graphics built into its processor? (false until the hardware was read)
+/// ECHO_FAKE_GPU=<name> pretends (pictures).
+pub fn slow_graphics() -> bool {
+    if let Ok(g) = std::env::var("ECHO_FAKE_GPU") {
+        return slow_gpu(&g);
+    }
+    HW.get().is_some_and(|h| slow_gpu(&h.gpu))
+}
+
+/// a real (PCI) graphics adapter was found - false while the hardware isn't read yet, and on Windows PCs with only
+/// Microsoft's Basic Display driver
+pub fn has_gpu() -> bool {
+    HW.get().is_some_and(|h| !h.gpu.is_empty())
+}
+
+/// Intel HD / UHD and the Radeon parts of AMD processors; Iris Xe, Arc, 680M / 780M and real cards manage 60 FPS easily.
+fn slow_gpu(name: &str) -> bool {
+    let n = name.to_lowercase();
+    let w: Vec<&str> = n.split_whitespace().collect();
+    (w.contains(&"intel") && (w.contains(&"uhd") || w.contains(&"hd")))
+        || w.windows(2).any(|p| p == ["radeon", "graphics"])
+        || (w.contains(&"vega") && w.last() == Some(&"graphics"))
+}
+
+/// what Echo fills into the Setup box of the profile page: processor, graphics card and "1440p 60 fps, AV1"
+pub fn setup_names() -> (String, String, String) {
+    let hw = HW.get_or_init(read_hw);
+    let records = crate::rec_core::rec()
+        .map(|r| {
+            let cfg = r.settings();
+            let (res, fps, _) = recording(&cfg, "");
+            let h: String = res.split('x').nth(1).unwrap_or("").chars().take_while(|c| c.is_ascii_digit()).collect();
+            let mut s = String::new();
+            if !h.is_empty() {
+                s += &format!("{h}p ");
+            }
+            if fps > 0 {
+                s += &format!("{fps} fps, ");
+            }
+            s + codec_name(&cfg.codec)
+        })
+        .unwrap_or_default();
+    // "AMD 1002:744c" is only the card's number (no name list in the Flatpak): better nothing than that
+    let gpu = if hw.gpu.contains(':') { String::new() } else { hw.gpu.clone() };
+    // "AMD Ryzen 7 9800X3D 8-Core Processor" -> "AMD Ryzen 7 9800X3D"
+    let mut cpu = hw.cpu.clone();
+    for tail in [" with Radeon Graphics", " Processor"] {
+        if let Some(i) = cpu.find(tail) {
+            cpu.truncate(i);
+        }
+    }
+    if let Some((front, last)) = cpu.rsplit_once(' ') {
+        if last.ends_with("-Core") {
+            cpu = front.to_string();
+        }
+    }
+    (cpu, gpu, records.trim().trim_end_matches(',').to_string())
+}
 
 /// "&cpu=..&gpu=..&ram=..&os=..&res=..&fps=..&enc=.." (URL-encoded; empty values left out)
 pub fn q() -> String {
@@ -47,7 +113,32 @@ fn q_with(rec: Option<(&Settings, &str)>) -> String {
         let name = echo_core::gpucap::ENCODER_NAME.lock().map(|n| n.clone()).unwrap_or_default();
         add("encn", &name);
     }
+    // 22 Nov 2026: the recorder ffmpeg's audio work (rate, channels, tracks, mic filter) - its CPU on some PCs
+    if rec.is_some_and(|(_, mode)| !mode.is_empty()) {
+        add("aud", &echo_core::recorder::AUDIO_SETUP.lock().map(|a| a.clone()).unwrap_or_default());
+    }
+    // 21 Nov 2026: how the player decoded the last clip it opened (main.rs)
+    add("pdec", &PLAYER_DECODE.lock().map(|d| d.clone()).unwrap_or_default());
+    // 28 Nov 2026: why the graphics card's encoders failed at the recorder's start (recorder.rs ENC_FAILS: ffmpeg's error
+    // lines, no paths) - the PCs that end on the software encoder / a CPU copy, so the next fix can be found without a log
+    if rec.is_some_and(|(_, mode)| !mode.is_empty()) {
+        let f = echo_core::recorder::ENC_FAILS.lock().map(|f| f.clone()).unwrap_or_default();
+        if !f.trim().is_empty() {
+            out.push_str("&encf=");
+            out.push_str(&enc(&f.trim().chars().take(600).collect::<String>()));
+        }
+    }
     out
+}
+
+/// 21 Nov 2026: how the player decoded the last clip it opened: mpv's hwdec-current + the codec, "d3d11va h264", or
+/// "no hevc" = on the processor. Playing clips cost about one core on Intel HD / UHD PCs (admin page, 21 Nov 2026);
+/// this tells whether their graphics chip decoded them.
+pub static PLAYER_DECODE: std::sync::Mutex<String> = std::sync::Mutex::new(String::new());
+pub fn set_player_decode(hwdec: &str, codec: &str) {
+    if let Ok(mut d) = PLAYER_DECODE.lock() {
+        *d = format!("{} {codec}", if hwdec.is_empty() { "no" } else { hwdec });
+    }
 }
 
 /// percent-encoding for a query value (RFC 3986 unreserved characters stay)
@@ -272,6 +363,15 @@ fn gpu_linux() -> (u32, String) {
     (ven, name)
 }
 
+/// "AMD Radeon RX 7900 XT" from "1002:744c" (the PCI list's name; the number when it isn't there) - pcinfo.rs
+#[cfg(target_os = "linux")]
+pub fn pci_label(id: &str) -> String {
+    let (v, d) = id.split_once(':').unwrap_or((id, ""));
+    let (ven, dev) = (u32::from_str_radix(v, 16).unwrap_or(0), u32::from_str_radix(d, 16).unwrap_or(0));
+    let model = pci_name(ven, dev).unwrap_or_default();
+    format!("{} {model}", vendor_name(ven)).trim().to_string()
+}
+
 #[cfg(not(windows))]
 fn pci_name(ven: u32, dev: u32) -> Option<String> {
     let ids = ["/usr/share/hwdata/pci.ids", "/usr/share/misc/pci.ids", "/run/host/usr/share/hwdata/pci.ids"].iter().map(|p| read(p)).find(|s| !s.is_empty())?;
@@ -347,8 +447,28 @@ mod tests {
         assert_eq!(tidy("Intel(R) Core(TM) i7-9700K CPU @ 3.60GHz  "), "Intel Core i7-9700K CPU @ 3.60GHz");
     }
 
+    /// the recorder's audio setup goes along while it records (22 Nov 2026), not before it started
+    #[test]
+    fn audio_setup_while_recording() {
+        *echo_core::recorder::AUDIO_SETUP.lock().unwrap() = "48000 Hz, 2 ch, 3 tracks, RNNoise mic filter".into();
+        let cfg = Settings::default();
+        assert!(q_with(Some((&cfg, "gpu"))).contains("&aud=48000%20Hz%2C%202%20ch%2C%203%20tracks%2C%20RNNoise%20mic%20filter"));
+        assert!(!q_with(Some((&cfg, ""))).contains("&aud="));
+        assert!(!q_with(None).contains("&aud="));
+    }
+
     /// prints the whole update-check URL this PC would send, with its real settings.json (read only) and the recorder
     /// in its zero-copy mode (cargo test --bin echo-native-proto specs -- --nocapture)
+    #[test]
+    fn graphics_built_into_processors() {
+        for g in ["Intel UHD Graphics 620", "Intel HD Graphics 4600", "AMD Radeon Graphics", "AMD Radeon Vega 8 Graphics", "AMD Radeon RX Vega 11 Graphics"] {
+            assert!(super::slow_gpu(g), "{g}");
+        }
+        for g in ["Intel Iris Xe Graphics", "Intel Arc A770 Graphics", "AMD Radeon 780M", "AMD Radeon RX 9070 XT", "Radeon RX Vega", "NVIDIA GeForce GTX 1650", ""] {
+            assert!(!super::slow_gpu(g), "{g}");
+        }
+    }
+
     #[test]
     fn this_pc() {
         let cfg: Settings = std::fs::read_to_string(Settings::path()).ok().and_then(|s| serde_json::from_str(&s).ok()).unwrap_or_default();

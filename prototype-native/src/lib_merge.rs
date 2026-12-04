@@ -1,4 +1,4 @@
-//! gaps-library row 29 (10 Nov 2026): the sidebar folder's right-click "Merge into <folder>" and "Merge into the
+//! 10 Nov 2026: the sidebar folder's right-click "Merge into <folder>" and "Merge into the
 //! main folder" (Echo's mergeFolder: asks "Merge folders?" first).
 use crate::library::LibModel;
 use crate::AppWindow;
@@ -12,7 +12,7 @@ pub fn merge_ui(a: &AppWindow, lib: Rc<LibModel>, g: String, to: String, sync: R
     crate::confirm_box(a, "Merge folders?", &msg, "Merge", move |a| {
         // a hover preview / the player keeps a file open: Windows then refuses the move
         crate::hover_vid::stop(a);
-        // r2-threads (L13): the files move on a worker
+        // the files move on a worker
         let (w, l2, g2, to2) = (a.as_weak(), lib.clone(), g.clone(), to.clone());
         let done = move |r: Result<(), String>| {
             let Some(a) = w.upgrade() else { return };

@@ -6,6 +6,7 @@
 //! off; it includes reading the picture back, the same for every run). Logged per zoom ("tl-bench:" in the proto log).
 //! Zoom suffixes: "150s" = draw without scrolling, "150n" = scroll with the filmstrip hidden. ECHO_TL_SNAP=<x.png> saves
 //! the last frame of each zoom as x-<n>.png.
+//! Also always on: one "drag:" line in the log for each longer drag on the video (DragStats below).
 use crate::AppWindow;
 use slint::ComponentHandle;
 use std::cell::RefCell;
@@ -188,4 +189,68 @@ fn find_spot(a: &AppWindow) -> Option<f32> {
         y -= 15.0;
     }
     None
+}
+
+thread_local! {
+    static DRAG: RefCell<Option<DragStats>> = const { RefCell::new(None) };
+}
+
+// One line in the log per drag on the video (longer than half a second): mouse moves in, window frames drawn, how
+// many of them reached mpv. Cheap enough to stay on; it shows where a choppy drag gets stuck on a real screen.
+struct DragStats {
+    t0: Instant,
+    moves: u32,
+    changed: u32,
+    frames: u32,
+    hooks: u32,
+    mpv: u32,
+    mpv_ms: f64,
+    gap: f64,
+    last: Option<Instant>,
+}
+
+pub fn drag(kind: &str, changed: bool) {
+    DRAG.with(|d| {
+        let mut d = d.borrow_mut();
+        if kind.ends_with("down") {
+            *d = Some(DragStats { t0: Instant::now(), moves: 0, changed: 0, frames: 0, hooks: 0, mpv: 0, mpv_ms: 0.0, gap: 0.0, last: None });
+            return;
+        }
+        let Some(s) = d.as_mut() else { return };
+        s.moves += 1;
+        s.changed += changed as u32;
+        if kind == "up" {
+            let secs = s.t0.elapsed().as_secs_f64();
+            if secs > 0.5 {
+                log(format!(
+                    "drag: {secs:.1} s, {} mouse moves ({} moved something), {} window frames, {} reached the editor, {} mpv redraws (slowest {:.1} ms), longest gap {:.0} ms",
+                    s.moves, s.changed, s.frames, s.hooks, s.mpv, s.mpv_ms, s.gap
+                ));
+            }
+            *d = None;
+        }
+    });
+}
+
+/// one moment from the render hook for the drag line: "before" (a window frame), "hook" (the editor drew), "mpv" (redraw)
+pub fn note(kind: &str, ms: f64) {
+    DRAG.with(|d| {
+        if let Some(d) = d.borrow_mut().as_mut() {
+            match kind {
+                "before" => {
+                    d.frames += 1;
+                    let now = Instant::now();
+                    if let Some(l) = d.last.replace(now) {
+                        d.gap = d.gap.max((now - l).as_secs_f64() * 1000.0);
+                    }
+                }
+                "hook" => d.hooks += 1,
+                "mpv" => {
+                    d.mpv += 1;
+                    d.mpv_ms = d.mpv_ms.max(ms);
+                }
+                _ => {}
+            }
+        }
+    });
 }

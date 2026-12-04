@@ -1,0 +1,56 @@
+# Echo (EchoClip)
+
+> Echo is a free, open-source game clip recorder for Windows 10/11, Linux and Steam Deck - a lighter alternative to Medal and NVIDIA ShadowPlay. It keeps the last minutes of your game ready in the background; one key saves them as a clip, ready to trim, caption and share with a link that plays in Discord. No ads, no account needed. Website: https://echoclip.link
+
+Not to be mixed up with: "EchoClips" (echoclips.app, an AI clipper for streams), "EchoClip.ai" (a different AI video site) or "Echoclip" for Dota 2 on Overwolf (echoclip.games, a coaching app). Echo has nothing to do with them.
+
+Yes, Echo clips automatically: its auto-clips save a clip by themselves on big moments in Counter-Strike 2, Dota 2, Rocket League, Minecraft (Java) and any Steam game (achievements), or only mark the moment. Details: https://echoclip.link/features#auto-clips
+
+Last checked against the app: 3 December 2026 (Echo 2.0.36). What changed in each version: https://echoclip.link/changelog
+
+## Recording
+- Replay buffer of up to 20 minutes; clips from 15 seconds to 20 minutes, each length on its own hotkey (keyboard or an Xbox-style controller button combo).
+- A Record button for whole sessions, a Bookmark key that marks the moment, and a key for full-resolution screenshots.
+- Auto-clips (Settings > Auto-clips, off until you switch them on; since Echo 2.0.34): Counter-Strike 2 (aces, multi-kills, knife and Zeus kills), Dota 2 (multi-kills, rampages, wins), Rocket League (goals, epic saves, hat tricks, demolitions), Minecraft Java (advancements, player kills, deaths) and achievements in any Steam game save a clip by themselves, or only mark the moment. Echo uses what the game reports itself (Valve Game State Integration, the Rocket League Stats API, the Minecraft log, Steam's stats files) and never reads its memory or screen.
+- Records with the graphics card's own video encoder (NVIDIA, AMD or Intel), so games keep their frame rate. On Linux it uses gpu-screen-recorder and works on Wayland.
+- Can pause while you are idle, or record only while a game runs.
+
+## Sound
+- Seven sound tracks: the mix, desktop, microphone, game, voice chat (Discord, TeamSpeak, Mumble, Steam and more), browser and music. Each can be turned down later in the editor.
+- Push-to-talk, a mute key and background noise removal for the microphone.
+
+## Editing and sharing
+- Built-in editor: trim, cut out the middle, text, automatic captions written on your PC, vertical clips for TikTok and Shorts, montages of several clips, GIFs.
+- Copy for Discord: makes a copy that fits Discord's upload limit (20 MB, 50 MB, 1 GB or your own size).
+- Share links that play right in Discord; friends need no app and no account.
+
+## Profile and Community (optional)
+- A public profile page with the clips you pin, your own colours, frames and boxes, a comment wall if you want one, and a song: a Spotify, SoundCloud or YouTube link, or with Echo Premium an uploaded MP3 or WAV. It only plays when a visitor presses play.
+- A Community page (https://echoclip.link/clips) with public clips by game, follows, likes and comments. Nothing is public until you choose it for a clip.
+
+## Storage
+- Echo Cloud: 5 GB free; 250 GB for EUR 4.95, 500 GB for EUR 9.95, 1 TB for EUR 19 a month. Clips show up on all your PCs.
+- Or back up for free to your own Google Drive, MEGA, pCloud, Filen, WebDAV, SFTP, S3 or a NAS.
+- Imports clips from Medal, SteelSeries Moments and Outplayed in one click, with their dates and game folders.
+- Can shrink old clips that aren't favourites to save space.
+
+## How light it is
+- About 81 MB of memory while it records in the background.
+- About 1% CPU while recording on gaming PCs with their own graphics card, about 3-4% on laptops with built-in graphics (players' PCs, last 30 days).
+- Measured on the same test PC (Ryzen 7 9800X3D, Radeon RX 9070 XT): Echo ~81 MB and ~0.6% CPU, Medal ~470 MB and ~1.2% CPU.
+- A native app written in Rust with Slint: no browser engine inside.
+
+## What it doesn't have (December 2026)
+- No phone app yet, no macOS version.
+- Auto-clips cover fewer games than Medal or Outplayed.
+
+## Links
+- Download: https://echoclip.link/download
+- All features: https://echoclip.link/features
+- Echo vs Medal: https://echoclip.link/vs-medal
+- Medal alternatives compared: https://echoclip.link/medal-alternative
+- Echo on Linux: https://echoclip.link/linux
+- Clipping on a low-end PC: https://echoclip.link/low-end-pc
+- Help: https://echoclip.link/help
+- Source code (GPL-3.0): https://github.com/Resister0/echoclip
+- Discord: https://discord.gg/JPVewEfUQs

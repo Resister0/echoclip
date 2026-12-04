@@ -1,4 +1,4 @@
-//! Chat D - the Screenshots page (sidebar "Screenshots"): every picture in <clips>/Screenshots, newest first.
+//! the Screenshots page (sidebar "Screenshots"): every picture in <clips>/Screenshots, newest first.
 //! Small previews are made with ffmpeg into the prototype's own temp folder (%TEMP%\echo-proto-shots, by name +
 //! file time) - Echo's .thumbs is never written. Click = open in the system viewer; Show in folder; Delete =
 //! Recycle Bin / Trash after Echo's confirm.
@@ -13,7 +13,7 @@ const EXTS: [&str; 5] = ["png", "jpg", "jpeg", "webp", "bmp"];
 thread_local! {
     static LIST: std::cell::RefCell<Vec<PathBuf>> = const { std::cell::RefCell::new(vec![]) };
     static GEN: std::cell::Cell<u64> = const { std::cell::Cell::new(0) };
-    /// gaps-library row 12: the selected screenshots (by file) and the page's search text
+    /// the selected screenshots (by file) and the page's search text
     static PICKED: std::cell::RefCell<std::collections::HashSet<PathBuf>> = std::cell::RefCell::new(Default::default());
     static QUERY: std::cell::RefCell<String> = const { std::cell::RefCell::new(String::new()) };
 }
@@ -22,7 +22,7 @@ fn shots_dir(clips: &Path) -> PathBuf {
     clips.join("Screenshots")
 }
 
-/// gaps-library row 19: the sidebar's Screenshots count (Echo's n-shots)
+/// the sidebar's Screenshots count (Echo's n-shots)
 pub fn count(clips: &Path) -> usize {
     std::fs::read_dir(shots_dir(clips))
         .map(|rd| rd.flatten().filter(|e| EXTS.contains(&e.path().extension().map(|x| x.to_string_lossy().to_lowercase()).unwrap_or_default().as_str())).count())
@@ -79,7 +79,7 @@ pub fn show(a: &AppWindow, clips: &Path) {
 }
 
 pub fn refresh(a: &AppWindow, clips: &Path) {
-    // gaps-library row 12: Echo's renderShots - the search box filters by name; files that went drop out of the selection
+    // Echo's renderShots - the search box filters by name; files that went drop out of the selection
     let mut v = list(clips);
     PICKED.with(|p| p.borrow_mut().retain(|x| x.exists()));
     let q = QUERY.with(|q| q.borrow().trim().to_lowercase());
@@ -140,7 +140,7 @@ fn path_at(i: i32) -> Option<PathBuf> {
     LIST.with(|l| l.borrow().get(i as usize).cloned())
 }
 
-// ---------- gaps-library row 12: selection (Echo's picked on the Screenshots page) ----------
+// ---------- selection (Echo's picked on the Screenshots page) ----------
 /// the bar's "N screenshots selected"
 fn s_picks(a: &AppWindow) {
     a.global::<Shots>().set_picked_n(PICKED.with(|p| p.borrow().len()) as i32);
@@ -181,13 +181,14 @@ fn delete_picked(a: &AppWindow, clips: PathBuf) {
     let n = sel.len();
     let hidden = LIST.with(|l| sel.iter().filter(|p| !l.borrow().contains(p)).count());
     let hid_note = if hidden > 0 {
-        format!(" {hidden} of them {} in the view you're looking at (other folders / filters).", if hidden == 1 { "isn't" } else { "aren't" })
+        // whole sentences, so each language can say it its own way (29 Nov 2026)
+        if hidden == 1 { "1 of them isn't in the view you're looking at (other folders / filters).".to_string() } else { format!("{hidden} of them aren't in the view you're looking at (other folders / filters).") }
     } else {
         String::new()
     };
     let title = format!("Delete {n} screenshot{}?", if n == 1 { "" } else { "s" });
-    crate::confirm_box(a, &title, &format!("They will be moved to the {}.{hid_note}", bin()), "Delete", move |a| {
-        // r2-threads (L5): the Recycle Bin / Trash runs on a worker
+    crate::confirm_box(a, &title, &format!("They will be moved to the {}.{}{hid_note}", bin(), if hid_note.is_empty() { "" } else { " " }), "Delete", move |a| {
+        // the Recycle Bin / Trash runs on a worker
         let w = a.as_weak();
         crate::lib_net::bg(
             move || {
@@ -217,7 +218,7 @@ fn delete_picked(a: &AppWindow, clips: PathBuf) {
     });
 }
 
-/// the sidebar's Screenshots count follows (row 19)
+/// the sidebar's Screenshots count follows
 fn sidebar(_a: &AppWindow) {
     crate::UI_SYNC.with(|f| {
         if let Some(f) = f.borrow().as_ref() {
@@ -257,7 +258,7 @@ pub fn wire(app: &AppWindow, clips: PathBuf) {
             #[cfg(windows)]
             let _ = std::process::Command::new("explorer").arg(&d).spawn();
             #[cfg(not(windows))]
-            let _ = crate::bgwork::spawn_reaped(std::process::Command::new("xdg-open").arg(&d)); // r2-threads (L52): reaped
+            let _ = crate::bgwork::spawn_reaped(std::process::Command::new("xdg-open").arg(&d)); // reaped
         });
     }
     {
@@ -268,7 +269,7 @@ pub fn wire(app: &AppWindow, clips: PathBuf) {
                 crate::show_in_folder(&p);
                 return;
             }
-            // gaps-library row 12: Echo's Copy (copy_clip: the file goes on the clipboard, Discord takes it as a picture)
+            // Echo's Copy (copy_clip: the file goes on the clipboard, Discord takes it as a picture)
             if what == "copy" {
                 match crate::copy::clipboard_file(&p) {
                     Ok(()) => crate::toast(&a, "Screenshot copied - paste it into Discord or anywhere"),
@@ -289,7 +290,7 @@ pub fn wire(app: &AppWindow, clips: PathBuf) {
             });
         });
     }
-    // gaps-library row 12: select (tick / Ctrl+Shift+click / Ctrl+A), Clear / Esc, batch Delete, search, Grid / List
+    // select (tick / Ctrl+Shift+click / Ctrl+A), Clear / Esc, batch Delete, search, Grid / List
     {
         let w = app.as_weak();
         app.global::<Shots>().on_pick(move |i| {

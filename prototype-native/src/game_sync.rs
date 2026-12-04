@@ -1,4 +1,4 @@
-//! cloud-games (12 Nov 2026): a game with clips in Echo Cloud shows under Folders on every PC signed in to that
+//! 12 Nov 2026: a game with clips in Echo Cloud shows under Folders on every PC signed in to that
 //! account, with its icon - also on a PC that never ran the game. The folder itself already comes with the cloud
 //! listing (clips are stored as Echo/<folder>/<clip>.mp4, so a cloud-only clip makes its folder, and the folder goes
 //! when its last cloud clip does). What a 2nd PC was missing is the icon: it only lived in this PC's
@@ -171,7 +171,16 @@ pub fn soon() {
         return;
     }
     crate::lib_net::bg(
-        move || run(&token),
+        move || {
+            let changed = run(&token);
+            // the account's share links, once per sign-in (signing out had emptied them on this PC)
+            if let Some(r) = crate::rec_core::rec() {
+                if let Err(e) = r.ec_links_restore() {
+                    crate::lib_net::log_line(&format!("cloud: share links not read back: {e}"));
+                }
+            }
+            changed
+        },
         |changed| {
             BUSY.with(|b| b.set(false));
             if changed {
@@ -189,7 +198,16 @@ pub fn soon() {
 pub fn start() {
     slint::Timer::single_shot(Duration::from_secs(30), soon);
     let t = slint::Timer::default();
-    t.start(slint::TimerMode::Repeated, Duration::from_secs(300), soon);
+    t.start(slint::TimerMode::Repeated, Duration::from_secs(300), || {
+        // in the tray every 30 minutes is enough
+        thread_local!(static SKIPPED: std::cell::Cell<u32> = const { std::cell::Cell::new(0) });
+        let shown = crate::UI.with(|u| u.borrow().as_ref().and_then(|w| w.upgrade())).is_some_and(|a| crate::on_screen(&a));
+        let n = SKIPPED.with(|s| s.replace(s.get() + 1));
+        if shown || n >= 5 {
+            SKIPPED.with(|s| s.set(0));
+            soon();
+        }
+    });
     TIMER.with(|x| *x.borrow_mut() = Some(t));
 }
 

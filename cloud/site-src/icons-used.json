@@ -1,0 +1,18 @@
+{
+"ai-game": "<svg aria-hidden=\"true\" viewBox=\"0 0 24 24\"><path d=\"M6 9h12a3 3 0 0 1 3 3v3a3 3 0 0 1-5 2l-1-1H9l-1 1a3 3 0 0 1-5-2v-3a3 3 0 0 1 3-3z M8 11v3 M6.5 12.5h3 M16 12h.1 M17.5 13.5h.1\"/></svg>",
+"ai-import": "<svg aria-hidden=\"true\" viewBox=\"0 0 24 24\"><path d=\"M12 4v12 M7 11l5 5 5-5 M4 20h16\"/></svg>",
+"clock": "<svg aria-hidden=\"true\" viewBox=\"0 0 24 24\"><path d=\"M12 3a9 9 0 1 0 0 18a9 9 0 1 0 0-18z M12 7v5l3 2\"/></svg>",
+"cloud": "<svg aria-hidden=\"true\" viewBox=\"0 0 24 24\"><path d=\"M7 19a5 5 0 0 1-.7-9.95A6 6 0 0 1 18 9a4.5 4.5 0 0 1 0 10z\"/></svg>",
+"discord-chat": "<svg aria-hidden=\"true\" viewBox=\"0 0 24 24\"><path d=\"M8 9h.1M16 9h.1 M5 5h14a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2h-5l-4 3v-3H5a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2z\"/></svg>",
+"ed-export": "<svg aria-hidden=\"true\" viewBox=\"0 0 24 24\"><path d=\"M12 3v12 M7 10l5 5 5-5 M5 21h14\"/></svg>",
+"ed-vertical": "<svg aria-hidden=\"true\" viewBox=\"0 0 24 24\"><path d=\"M7 3h10a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2z\"/></svg>",
+"folder": "<svg aria-hidden=\"true\" viewBox=\"0 0 24 24\"><path d=\"M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z\"/></svg>",
+"frame": "<svg aria-hidden=\"true\" viewBox=\"0 0 24 24\"><path d=\"M5 5h14a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2z M12 9a3 3 0 1 0 0 6a3 3 0 1 0 0-6z\"/></svg>",
+"globe": "<svg aria-hidden=\"true\" viewBox=\"0 0 24 24\"><path d=\"M12 3a9 9 0 1 0 0 18a9 9 0 1 0 0-18z M3.5 9h17 M3.5 15h17 M12 3c-2.4 2.5-3.6 5.5-3.6 9s1.2 6.5 3.6 9 M12 3c2.4 2.5 3.6 5.5 3.6 9s-1.2 6.5-3.6 9\"/></svg>",
+"headset": "<svg aria-hidden=\"true\" viewBox=\"0 0 24 24\"><path d=\"M4 14v-2a8 8 0 0 1 16 0v2 M4 14.5a2 2 0 0 1 2-2h1v6H6a2 2 0 0 1-2-2z M20 14.5a2 2 0 0 0-2-2h-1v6h1a2 2 0 0 0 2-2z\"/></svg>",
+"mic": "<svg aria-hidden=\"true\" viewBox=\"0 0 24 24\"><path d=\"M12 3a3 3 0 0 0-3 3v5a3 3 0 0 0 6 0V6a3 3 0 0 0-3-3z M5 11a7 7 0 0 0 14 0 M12 18v3\"/></svg>",
+"mute": "<svg aria-hidden=\"true\" viewBox=\"0 0 24 24\"><path d=\"M4 9h4l5-4v14l-5-4H4z M17 9.5l5 5 M22 9.5l-5 5\"/></svg>",
+"save-clip": "<svg aria-hidden=\"true\" viewBox=\"0 0 24 24\"><path class=\"solid\" d=\"M10.4 9.4v5.2l4.3-2.6z\"/><path d=\"M4 12a8 8 0 1 0 2.4-5.7 M6.4 2.8v3.5h3.5\"/></svg>",
+"set-hotkeys": "<svg aria-hidden=\"true\" viewBox=\"0 0 24 24\"><path class=\"nf\" d=\"M4.5 6h15A2.5 2.5 0 0 1 22 8.5v6H2v-6A2.5 2.5 0 0 1 4.5 6z\"/><path d=\"M4.5 6h15A2.5 2.5 0 0 1 22 8.5v7a2.5 2.5 0 0 1-2.5 2.5h-15A2.5 2.5 0 0 1 2 15.5v-7A2.5 2.5 0 0 1 4.5 6z M2 14.5h20 M9 10.5h6\"/></svg>",
+"so-shield": "<svg aria-hidden=\"true\" viewBox=\"0 0 24 24\"><path d=\"M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z\"/></svg>"
+}
