@@ -39,6 +39,8 @@ thread_local! {
     static SEEN: Cell<bool> = const { Cell::new(false) };
     /// looks left for the window's screen while the desktop hasn't said which one it is
     static LOOKS: Cell<u32> = const { Cell::new(20) };
+    /// the window went to the taskbar: the log notes how it comes back
+    static WAS_MIN: Cell<bool> = const { Cell::new(false) };
 }
 
 /// SLINT_SCALE_FACTOR set by Echo itself (Windows, before the first show) - not by hand
@@ -183,6 +185,9 @@ pub fn main_event(win: &slint::Window, ev: &winit::event::WindowEvent) -> Option
             None
         }
         // a smaller / bigger window: the size may step down / back up (capped), the window itself stays
+        // Minimized, Windows reports the window as 160x28: working out a size for that rebuilt the whole UI at 100 %
+        // and again on the way back, right when the window came back from the taskbar.
+        winit::event::WindowEvent::Resized(_) if minimized(win) => None,
         winit::event::WindowEvent::Resized(_) => {
             queue_main(false);
             None
@@ -200,6 +205,87 @@ pub fn main_event(win: &slint::Window, ev: &winit::event::WindowEvent) -> Option
             }
             None
         }
+    }
+}
+
+/// the window sits in the taskbar: Slint's own flag, winit's, Windows' own (IsIconic), or the tiny size Windows
+/// gives a minimized window (160x28). 2.0.38 only asked the first two from Resized, and the Moved that comes with
+/// minimizing still rebuilt the UI at 160x28.
+fn minimized(win: &slint::Window) -> bool {
+    let s = win.size();
+    win.is_minimized() || win.with_winit_window(|w| w.is_minimized() == Some(true)).unwrap_or(false) || iconic(win) || taskbar_size(s.width, s.height)
+}
+
+/// a size only a minimized window has: Echo's own window can't get that small
+fn taskbar_size(w: u32, h: u32) -> bool {
+    // 0x0 = not shown yet (the first fit must still run then)
+    w > 0 && h > 0 && w < 300 && h < 100
+}
+
+#[cfg(windows)]
+fn hwnd(win: &slint::Window) -> Option<windows_sys::Win32::Foundation::HWND> {
+    match raw_window_handle::HasWindowHandle::window_handle(&win.window_handle()).ok()?.as_raw() {
+        raw_window_handle::RawWindowHandle::Win32(h) => Some(h.hwnd.get() as windows_sys::Win32::Foundation::HWND),
+        _ => None,
+    }
+}
+
+#[cfg(windows)]
+fn iconic(win: &slint::Window) -> bool {
+    hwnd(win).is_some_and(|h| unsafe { windows_sys::Win32::UI::WindowsAndMessaging::IsIconic(h) } != 0)
+}
+
+#[cfg(not(windows))]
+fn iconic(_win: &slint::Window) -> bool {
+    false
+}
+
+/// The window as Slint sees it next to what winit and Windows say, for the log after it came back from the taskbar:
+/// clicks that land in the wrong place (a tester's Save clip started a window drag after that) show up as two
+/// different sizes or scales here.
+fn window_state(win: &slint::Window) -> String {
+    let s = win.size();
+    let mut out = format!("Slint {}x{} at {:.3}", s.width, s.height, win.scale_factor());
+    if let Some(w) = win.with_winit_window(|w| {
+        let i = w.inner_size();
+        let p = w.outer_position().map(|p| format!("{},{}", p.x, p.y)).unwrap_or_else(|_| "?".into());
+        format!(", winit {}x{} at {:.3}, at {p}, maximized {}, fullscreen {}", i.width, i.height, w.scale_factor(), w.is_maximized(), w.fullscreen().is_some())
+    }) {
+        out.push_str(&w);
+    }
+    #[cfg(windows)]
+    if let Some(h) = hwnd(win) {
+        use windows_sys::Win32::Foundation::{POINT, RECT};
+        use windows_sys::Win32::Graphics::Gdi::ClientToScreen;
+        use windows_sys::Win32::UI::WindowsAndMessaging::{GetClientRect, GetForegroundWindow, IsZoomed};
+        let mut r: RECT = unsafe { std::mem::zeroed() };
+        let mut o = POINT { x: 0, y: 0 };
+        unsafe {
+            GetClientRect(h, &mut r);
+            ClientToScreen(h, &mut o);
+        }
+        out.push_str(&format!(
+            ", Windows inside {}x{} at {},{}, zoomed {}, in front {}",
+            r.right - r.left,
+            r.bottom - r.top,
+            o.x,
+            o.y,
+            unsafe { IsZoomed(h) } != 0,
+            unsafe { GetForegroundWindow() } == h
+        ));
+    }
+    out
+}
+
+/// right after the window came back and once more a few seconds later (whatever was still settling)
+fn log_back(win: &slint::Window) {
+    echo_core::recorder::log_line(&format!("window: back from the taskbar - {}", window_state(win)));
+    for ms in [600u64, 4000] {
+        slint::Timer::single_shot(std::time::Duration::from_millis(ms), move || {
+            if let Some(a) = APP.with(|a| a.borrow().as_ref().and_then(|w| w.upgrade())) {
+                echo_core::recorder::log_line(&format!("window: {ms} ms after coming back - {}", window_state(a.window())));
+            }
+        });
     }
 }
 
@@ -250,6 +336,14 @@ fn other_screen(win: &slint::Window) -> bool {
 
 fn fit_main(a: &crate::AppWindow) {
     let win = a.window();
+    // in the taskbar: no size for that (Windows reports 160x28); the window keeps the one it had
+    if minimized(win) {
+        WAS_MIN.with(|m| m.set(true));
+        return;
+    }
+    if WAS_MIN.with(|m| m.replace(false)) {
+        log_back(win);
+    }
     let may_resize = MAY_RESIZE.with(|m| m.replace(false));
     let Some(s) = screen_of(win) else { return };
     if let Some((w, h)) = s.mon {
@@ -456,6 +550,14 @@ mod tests {
         assert_eq!(factor("auto", None, 1.0), 1.0);
         assert_eq!(factor("150", Some((1920, 1080)), 1.0), 1.5);
         assert_eq!(factor("90", Some((2560, 1440)), 1.0), 0.9);
+    }
+
+    #[test]
+    fn taskbar_size_is_only_the_minimized_one() {
+        assert!(taskbar_size(160, 28)); // Windows, minimized
+        assert!(!taskbar_size(1920, 1032));
+        assert!(!taskbar_size(200, 150)); // the smallest Echo ever makes its window
+        assert!(!taskbar_size(0, 0)); // not shown yet
     }
 
     #[test]
