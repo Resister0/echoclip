@@ -332,7 +332,7 @@ def build(make, icon, CHECK):
 
     # features
     body = hero("Everything Echo does", "A free clip recorder for Windows and Linux. Press one key and the last minutes become a clip to cut and share.")
-    body += '\n<section><div class="wrap"><p class="gd-chips">' + " ".join(f'<a href="#{i}">{H.escape(t)}</a>' for i, t, _ in FEATURES) + "</p></div></section>"
+    body += '\n<section><div class="wrap"><nav class="gd-jump" aria-label="Sections">' + " ".join(f'<a class="m-link m-link--bare" href="#{i}">{H.escape(t)}</a>' for i, t, _ in FEATURES) + "</nav></div></section>"
     for i, t, L in FEATURES:
         body += f'\n<section id="{i}"><div class="wrap"><h2>{H.escape(t)}</h2><div class="gd-feat">' + "".join(f"<div><h3>{H.escape(a)}</h3><p>{H.escape(b)}</p></div>" for a, b in L) + "</div></div></section>"
     body += '\n<section><div class="wrap"><div class="dl"><a class="btn btn--primary primary" href="/download">Download Echo</a><a class="btn btn--secondary" href="/changelog">What\'s new</a></div></div></section>'

@@ -199,7 +199,7 @@ fn gpu_input(i: usize, stop: &Arc<AtomicBool>, cfg: &Settings, _window: isize) -
     log_line(&format!("gsr: rate control {bm} {q}"));
     a.extend(["-bm".into(), bm.into(), "-q".into(), q]);
     if let Ok(h) = cfg.resolution.parse::<u32>() {
-        a.extend(["-s".into(), format!("{}x{h}", h * 16 / 9)]);
+        a.extend(["-s".into(), gsr_size_limit(h)]);
     }
     a.extend(["-o".into(), name.to_string_lossy().into_owned()]);
     log_line(&format!("gsr: gpu-screen-recorder {}", a.join(" ")));
@@ -794,4 +794,22 @@ fn no_tqs(args: Vec<String>) -> Vec<String> {
         }
     }
     out
+}
+
+/// gpu-screen-recorder's -s is a box the picture is shrunk into, shape kept. A 16:9 box made an ultrawide screen
+/// (3440x1440 at "1080") come out 1920x804; a box four times as wide as tall lets the height decide on any screen.
+/// Never wider than 4096: H.264 encoders stop there (outsize.rs), a 5120x1440 screen then records at 4096x1152.
+#[cfg_attr(not(target_os = "linux"), allow(dead_code))]
+pub(crate) fn gsr_size_limit(h: u32) -> String {
+    format!("{}x{h}", (h * 4).min(4096))
+}
+
+#[cfg(test)]
+mod size_tests {
+    #[test]
+    fn the_height_decides() {
+        assert_eq!(super::gsr_size_limit(1080), "4096x1080");
+        assert_eq!(super::gsr_size_limit(720), "2880x720");
+        assert_eq!(super::gsr_size_limit(1440), "4096x1440");
+    }
 }

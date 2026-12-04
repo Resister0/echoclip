@@ -239,6 +239,7 @@ fn move_old_folder() {
 
 /// Called once from main() after the window exists.
 pub fn wire(app: &AppWindow) {
+    crate::diskwatch::start();
     // audit (9 Nov): Echo's av1_support. Echo's WebView reports whether AV1 plays in hardware; without it Echo never
     // makes AV1 files (Settings "Shrink with AV1" silently did nothing here). Our player is mpv with hardware decoding
     // (d3d11va / auto-safe), and av1_ready() also needs a GPU that ENCODES AV1 - every such GPU decodes it in hardware.
@@ -629,7 +630,9 @@ pub fn set_acct_hidden(on: bool) {
 }
 
 fn draw_status(a: &AppWindow) {
-    let Some(r) = rec_for_recording() else { return };
+    // ECHO_TEST_STATUS: a test copy (no recorder, never the lock) still draws the status card, for pictures of it
+    let test = || std::env::var("ECHO_TEST_STATUS").is_ok().then(|| REC.get()).flatten();
+    let Some(r) = rec_for_recording().or_else(test) else { return };
     let cfg = r.settings();
     let on = r.is_recording();
     let paused = r.pause_reason();
@@ -700,6 +703,15 @@ fn draw_status(a: &AppWindow) {
     } else {
         "Settings → App → Restart recorder".to_string()
     }.into());
+    // 4 Dec 2026: a full drive stops the recorder without a word - the card says it while there's too little room
+    let disk = crate::diskwatch::current();
+    if !disk.is_empty() && paused.is_empty() {
+        a.set_rec_state("Drive almost full".into());
+        a.set_rail_state("Drive almost full".into());
+        a.set_rail_sub(crate::diskwatch::headline(&disk).into());
+        a.set_rail_mode(disk.clone().into());
+        a.set_rec_tip(disk.into());
+    }
     // 10 Nov: compact status card - "GPU" / "CPU" on the right, the cloud's usage in the bar
     a.set_rail_tag(if !on { "" } else if mode == "gpu" { "GPU" } else { "CPU" }.into());
     // 10 Nov: each connected cloud on its own (they were added together): the card shows the first one

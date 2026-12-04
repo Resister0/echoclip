@@ -987,8 +987,8 @@ html:not([data-motion="off"]) .ec-copy > div.hov { background: #1b1b20; }
 .mhead small { display: flex; align-items: center; gap: 5px; font-size: 11.5px; color: var(--a-dim); } .mhead small svg { width: 12px; height: 12px; }
 .mmenu .mlink { justify-content: center; width: calc(100% - 8px); margin: 0 4px; height: 36px; border-radius: 9px; font-weight: 600; color: #fff; background: linear-gradient(135deg, #735ad2, #6a4ad8 55%, #4366d1); }
 .mmenu .mlink:hover { background: linear-gradient(135deg, #8b6cff, #7c5cff 55%, #4f7bff); }
-.mexp { display: flex; align-items: center; gap: 2px; margin: 8px 4px 2px; padding: 3px; border-radius: 8px; background: var(--a-panel2); font-size: 12px; color: var(--a-muted); }
-.mexp span { padding: 0 8px; color: var(--a-dim); } .mexp i { flex: 1; font-style: normal; text-align: center; line-height: 24px; border-radius: 6px; padding: 0 4px; white-space: nowrap; cursor: pointer; } .mexp i.on { background: var(--a-panel); color: #f5f5f7; font-weight: 600; }
+.mexp { display: flex; align-items: center; gap: 2px; margin: 8px 4px 2px; padding: 3px; border-radius: 8px; border: 1px solid var(--a-line); font-size: 12px; color: var(--a-muted); }
+.mexp span { padding: 0 8px; color: var(--a-dim); } .mexp i { flex: 1; font-style: normal; text-align: center; line-height: 24px; border-radius: 6px; padding: 0 4px; white-space: nowrap; cursor: pointer; } .mexp i.on { background: rgba(var(--accent-rgb), .2); color: #f5f5f7; font-weight: 600; }
 .mtitle { display: flex; align-items: center; justify-content: space-between; height: 34px; padding: 0 6px; } .mtitle b { font-size: 13px; font-weight: 600; } .mtitle small { font-size: 12px; color: var(--a-dim); }
 .mtiles { display: grid; grid-template-columns: 1fr 1fr; gap: 5px; padding: 2px 2px 6px; }
 .mmenu .mtiles button { display: grid; grid-template-columns: 1fr auto; gap: 2px 6px; align-items: baseline; padding: 9px 10px; border: 1px solid #ffffff17; border-radius: 9px; }

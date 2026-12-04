@@ -20,6 +20,10 @@ pub mod darkcap; // dark-scene quality cap, used by gpucap (Windows); tests run 
 pub mod outsize; // the recording size on Windows (encoder limits), used by gpucap; tests run everywhere
 #[path = "../../../src-tauri/src/failtext.rs"]
 pub mod failtext; // why an encoder try failed, for the admin page
+#[path = "../../../src-tauri/src/diskcheck.rs"]
+pub mod diskcheck; // room for the replay buffer and the next clip
+#[path = "../../../src-tauri/src/notifystate.rs"]
+pub mod notifystate; // may the "Clip saved" popup show (not over exclusive fullscreen games)
 #[cfg(target_os = "linux")]
 #[path = "../../../src-tauri/src/keyring_linux.rs"]
 pub mod keyring_linux;
