@@ -2933,9 +2933,9 @@
   "Records": "Spelar in",
   "See the plans": "Se planerna",
   "Shown big at the top of your page. Links with a password or a view limit can't be featured.": "Visas stort överst på din sida. Länkar med lösenord eller visningsgräns kan inte väljas.",
-  "Shown under your text. Names on these sites only (paste a whole address and the name is taken from it), so nobody can hide a bad link in a profile.": "Visas under din text. Bara namn på de här sidorna (klistra in en hel adress så tas namnet från den), så ingen kan gömma en dålig länk i en profil.",
+  "Shown under your text. Only names on these sites: paste a full address and Echo takes the name from it.": "Visas under din text. Bara namn på de här sidorna (klistra in en hel adress så tas namnet från den), så ingen kan gömma en dålig länk i en profil.",
   "Site": "Sida",
-  "Their order on your page, and which ones show. A box with nothing in it stays away by itself.": "Deras ordning på din sida, och vilka som visas. En tom ruta håller sig borta av sig själv.",
+  "Pick which boxes show and in what order. Empty boxes are hidden.": "Deras ordning på din sida, och vilka som visas. En tom ruta håller sig borta av sig själv.",
   "Top games": "Toppspel",
   "Turns slowly": "Snurrar långsamt",
   "Unlink": "Koppla bort",
@@ -2943,7 +2943,19 @@
   "What you play on. Fill in takes the graphics card, processor and how Echo records from this PC.": "Vad du spelar på. Fyll i hämtar grafikkort, processor och hur Echo spelar in från den här datorn.",
   "YOUR PAGE": "DIN SIDA",
   "With Echo Premium": "Med Echo Premium",
-  "Select a text, caption, box or picture first": "Välj först en text, en bildtext, en ruta eller en bild"
+  "Select a text, caption, box or picture first": "Välj först en text, en bildtext, en ruta eller en bild",
+  "Use Discord": "Använd Discord",
+  "Finish in your browser": "Slutför i webbläsaren",
+  "Allow Echo on Discord's page in your browser. Echo signs in by itself as soon as you're done.": "Ge Echo lov på Discords sida i webbläsaren. Echo loggar in själv så fort du är klar.",
+  "Signing in with Discord isn't available yet. Use your email for now.": "Inloggning med Discord fungerar inte än. Använd din e-post så länge.",
+  "Signing in with Discord took too long. Try again.": "Inloggningen med Discord tog för lång tid. Försök igen.",
+  "Continue with Discord": "Fortsätt med Discord",
+  "Sign in with email": "Logga in med e-post",
+  "5 GB free. No password needed.": "5 GB gratis. Inget lösenord behövs.",
+  "Your free Echo account. It's the same one as in Settings > Cloud.": "Ditt gratis Echo-konto. Det är samma som i Inställningar > Moln.",
+  "Your page at echoclip.link/u/yourname, with your name, a picture, a short bio and up to 6 clips.": "Din sida på echoclip.link/u/dittnamn, med ditt namn, en bild, en kort text och upp till 6 klipp.",
+  "Sign in to set up your page": "Logga in för att göra din sida",
+  "Use Discord or your email above.": "Använd Discord eller din e-post ovanför."
  },
- "version": 22
+ "version": 23
 }

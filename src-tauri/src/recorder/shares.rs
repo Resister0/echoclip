@@ -713,7 +713,7 @@ impl Recorder {
     }
 
     /// Size + change time of the clip (or its cloud copy): a link made for an older version isn't reused.
-    fn link_sig(&self, rel: &str) -> String {
+    pub(super) fn link_sig(&self, rel: &str) -> String {
         let local = self.clips_dir().join(rel);
         if let Ok(md) = fs::metadata(&local) {
             let t = md.modified().ok().and_then(|t| t.duration_since(SystemTime::UNIX_EPOCH).ok()).map(|d| d.as_secs()).unwrap_or(0);
@@ -766,7 +766,8 @@ impl Recorder {
             log_line(&format!("cloud: same link as before for {rel}"));
             return Ok(e.url);
         }
-        if e.key.is_empty() { return Err(false); }
+        // a link that came back from the account (linkback.rs) has no page details: made again in full
+        if e.key.is_empty() || e.meta.is_null() { return Err(false); }
         let mut req = e.meta.clone();
         if !req.is_object() { req = serde_json::json!({}); }
         req["path"] = serde_json::json!(e.key);

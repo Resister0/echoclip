@@ -48,10 +48,10 @@ export async function discordStart(env, user) {
 /// the bot: someone typed /link <code>. Keeps their Discord id + name and gives the badges their roles stand for.
 export async function botLink(env, code, discordId, name, roles, premiumOf) {
   code = String(code || "").trim().toUpperCase();
-  if (!/^[A-Z0-9]{6,8}$/.test(code) || !/^\d{5,25}$/.test(String(discordId))) return { ok: false, error: "That code didn't work. Get a new one on echoclip.link/customize." };
+  if (!/^[A-Z0-9]{6,8}$/.test(code) || !/^\d{5,25}$/.test(String(discordId))) return { ok: false, error: "That code didn't work. Get a new one on echoclip.link/settings." };
   const h = await hash(code);
   const row = await env.DB.prepare("DELETE FROM discord_states WHERE state = ? RETURNING user_id, at").bind(h).first();
-  if (!row || row.at < now() - CODE_SECONDS) return { ok: false, error: "That code is old or already used. Get a new one on echoclip.link/customize." };
+  if (!row || row.at < now() - CODE_SECONDS) return { ok: false, error: "That code is old or already used. Get a new one on echoclip.link/settings." };
   const clean = String(name || "").replace(/[\u0000-\u001f]/g, "").slice(0, 40);
   // one Echo account per Discord account: linking it here unlinks it from another Echo account (and its badges from roles)
   const old = (await env.DB.prepare("SELECT id FROM users WHERE discord_id = ? AND id != ?").bind(discordId, row.user_id).all()).results || [];

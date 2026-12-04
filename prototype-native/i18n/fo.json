@@ -2933,9 +2933,9 @@
   "Records": "Tekur upp",
   "See the plans": "Sí ætlanirnar",
   "Shown big at the top of your page. Links with a password or a view limit can't be featured.": "Víst stórt ovast á tíni síðu. Leinkjur við loyniorði ella markið fyri sýningum kunnu ikki framhevjast.",
-  "Shown under your text. Names on these sites only (paste a whole address and the name is taken from it), so nobody can hide a bad link in a profile.": "Víst undir tínum teksti. Bert navn á hesum síðum (set inn eina heila adressu, so verður navnið tikið úr henni), so eingin kann fjala eina ringa leinki í einum vanga.",
+  "Shown under your text. Only names on these sites: paste a full address and Echo takes the name from it.": "Víst undir tínum teksti. Bert navn á hesum síðum (set inn eina heila adressu, so verður navnið tikið úr henni), so eingin kann fjala eina ringa leinki í einum vanga.",
   "Site": "Síða",
-  "Their order on your page, and which ones show. A box with nothing in it stays away by itself.": "Raðfylgjan á tíni síðu, og hvørjir verða vístir. Ein tómur kassi heldur seg burtur av sær sjálvum.",
+  "Pick which boxes show and in what order. Empty boxes are hidden.": "Raðfylgjan á tíni síðu, og hvørjir verða vístir. Ein tómur kassi heldur seg burtur av sær sjálvum.",
   "Top games": "Toppspøl",
   "Turns slowly": "Snarar seint",
   "Unlink": "Slít",
@@ -2943,7 +2943,19 @@
   "What you play on. Fill in takes the graphics card, processor and how Echo records from this PC.": "Hvat tú spælir á. Fyll út tekur skíggjakortið, teldueindina og hvussu Echo tekur upp frá hesi teldu.",
   "YOUR PAGE": "TÍN SÍÐA",
   "With Echo Premium": "Við Echo Premium",
-  "Select a text, caption, box or picture first": "Vel fyrst ein tekst, ein undirtekst, ein kassa ella eina mynd"
+  "Select a text, caption, box or picture first": "Vel fyrst ein tekst, ein undirtekst, ein kassa ella eina mynd",
+  "Use Discord": "Brúka Discord",
+  "Finish in your browser": "Ger lidugt í kaganum",
+  "Allow Echo on Discord's page in your browser. Echo signs in by itself as soon as you're done.": "Loyv Echo á síðuni hjá Discord í kaganum. Echo ritar inn av sær sjálvum, so skjótt sum tú ert liðugur.",
+  "Signing in with Discord isn't available yet. Use your email for now.": "Innritan við Discord riggar ikki enn. Brúka teldupostin í løtuni.",
+  "Signing in with Discord took too long. Try again.": "Innritanin við Discord tók ov langa tíð. Royn aftur.",
+  "Continue with Discord": "Halt fram við Discord",
+  "Sign in with email": "Rita inn við telduposti",
+  "5 GB free. No password needed.": "5 GB ókeypis. Einki loyniorð.",
+  "Your free Echo account. It's the same one as in Settings > Cloud.": "Tín ókeypis Echo-konta. Hon er tann sama sum í Stillingar > Cloud.",
+  "Your page at echoclip.link/u/yourname, with your name, a picture, a short bio and up to 6 clips.": "Tín síða á echoclip.link/u/títtnavn við tínum navni, einari mynd, stuttum teksti og upp til 6 klippum.",
+  "Sign in to set up your page": "Rita inn fyri at gera tína síðu",
+  "Use Discord or your email above.": "Brúka Discord ella teldupostin omanfyri."
  },
- "version": 21
+ "version": 22
 }

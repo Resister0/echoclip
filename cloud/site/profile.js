@@ -33,7 +33,7 @@
     if (!more) return;
     const name = document.querySelector("h1") ? document.querySelector("h1").textContent : "@" + h;
     more.part("safe", { items: [{ label: is ? `Unblock ${name}` : `Block ${name}`, icon: "M5.6 5.6l12.8 12.8 M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18z", act: async () => {
-      if (!is && await echoAsk(`Block ${name}?`, "They can't like or comment on your clips anymore and stop following you. You can undo it here.", ["Cancel", "Block"]) !== 1) return;
+      if (!is && await echoAsk(`Block ${name}?`, "They can't like or comment on your clips or your wall anymore and stop following you. You can undo it here.", ["Cancel", "Block"]) !== 1) return;
       const r = await api("POST", "/block", { handle: h, on: !is }).catch(() => ({ ok: false }));
       if (r.ok) block(!is); else { more.note("safe", `<b class="bad">That didn't work. Try again in a moment.</b>`); more.open(true); }
     } }, report] });
@@ -62,6 +62,26 @@
     gm.querySelectorAll("button").forEach((x) => x.classList.toggle("on", x === g));
     document.querySelectorAll("#clips .cc").forEach((c) => { c.hidden = !!g.dataset.g && c.dataset.g !== g.dataset.g; });
   };
+  // the wall: comments on this page (talk.js; the owner turns it on under Customise)
+  const wall = document.getElementById("wall");
+  if (wall && window.echoTalk) {
+    let token = "";
+    try { token = localStorage.getItem("echo_site_token") || ""; } catch { /* private window */ }
+    const call = async (method, path, body) => {
+      try {
+        const r = await fetch(path, { method, headers: { "content-type": "application/json", ...(token ? { authorization: "Bearer " + token } : {}) }, body: body ? JSON.stringify(body) : undefined });
+        const y = await r.json().catch(() => ({}));
+        return r.ok ? { y } : { no: y.error || "That didn't work. Try again in a moment.", need: y.need, status: r.status };
+      } catch { return { no: "Couldn't reach echoclip.link. Try again in a moment." }; }
+    };
+    const path = `/u/${wall.dataset.h}/wall`;
+    const load = async () => { const r = await call("GET", path); if (!r.no) talk.show(r.y); };
+    const talk = echoTalk({ el: wall, call, token, post: path, hash: "#wall", title: "Wall", ownerWord: "page owner", sendWord: "Post",
+      hint: "Write something on the wall", where: "on the wall", emptyText: "Nothing here yet. Say hi.", offText: "The wall is closed.",
+      closedText: `Only people @${wall.dataset.h} follows can write here.`, reload: load });
+    document.addEventListener("echo-account", (e) => talk.setMe(e.detail.me));
+    load();
+  }
   b.addEventListener("click", async () => {
     if (api) {
       b.disabled = true;
@@ -77,5 +97,28 @@
     }
     // not signed in: sign in first, then back here to press Follow (following lives on the site, not in the app)
     location.href = "/signin?next=" + encodeURIComponent(location.pathname);
+  });
+})();
+
+// The song: nothing loads until the visitor presses play. A link becomes its site's player, an uploaded song a plain player.
+(() => {
+  const row = document.querySelector(".song");
+  if (!row) return;
+  row.querySelector(".song__b").addEventListener("click", () => {
+    const name = row.querySelector("b").textContent;
+    if (row.dataset.file) {
+      const a = document.createElement("audio");
+      a.controls = true; a.autoplay = true; a.src = row.dataset.file; a.setAttribute("aria-label", name);
+      // the plain player has no title of its own, so the name stays above it
+      const t = document.createElement("b");
+      t.textContent = name;
+      row.replaceChildren(t, a);
+    } else {
+      const f = document.createElement("iframe"), h = Number(row.dataset.h) || 0;
+      f.src = row.dataset.frame; f.title = name; f.allow = "autoplay; encrypted-media"; f.referrerPolicy = "strict-origin-when-cross-origin";
+      f.style.height = h ? `${h}px` : ""; if (!h) f.style.aspectRatio = "16 / 9";
+      row.replaceChildren(f);
+    }
+    row.classList.add("on");
   });
 })();

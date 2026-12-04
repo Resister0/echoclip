@@ -11,6 +11,29 @@ const ECT = (s) => (window.ECHO_T && window.ECHO_T[s]) || s;
     if (!(navigator.sendBeacon && navigator.sendBeacon("/hit", new Blob([b], { type: "text/plain" })))) fetch("/hit", { method: "POST", body: b, keepalive: true }).catch(() => {});
   } catch { /* never mind */ } };
   send({ t: "view", p: location.pathname, r: document.referrer });
+  // the Echo Premium page: which parts people rest the mouse on, tap or scroll to (server: interest.js). Each part counts
+  // once per visit; the list goes out once, when the page is left.
+  const parts = document.querySelectorAll("[data-look]");
+  if (parts.length) {
+    const seen = new Set(["view"]), page = location.pathname.replace(/^\/[a-z]{2}(?=\/)/, "").replace(/\.html$/, "");
+    for (const el of parts) {
+      const k = el.dataset.look;
+      // the wait starts when the mouse moves over it: a part that only scrolls under a still mouse doesn't count
+      let t = 0;
+      el.addEventListener("pointermove", (e) => { if (e.pointerType === "mouse" && !t && !seen.has(k)) t = setTimeout(() => seen.add(k), 700); });
+      el.addEventListener("pointerleave", () => { clearTimeout(t); t = 0; });
+      el.addEventListener("click", () => seen.add(k));
+    }
+    if ("IntersectionObserver" in window) {
+      const io = new IntersectionObserver((es) => es.forEach((e) => { if (e.isIntersecting) { seen.add(e.target.dataset.seen); io.unobserve(e.target); } }), { threshold: 0.35 });
+      document.querySelectorAll("[data-seen]").forEach((el) => io.observe(el));
+    }
+    // only what's new since the last time it was sent (someone can switch tabs and come back)
+    const done = new Set();
+    const out = () => { const k = [...seen].filter((x) => !done.has(x)); if (!k.length) return; k.forEach((x) => done.add(x)); send({ t: "look", p: page, k }); };
+    document.addEventListener("visibilitychange", () => { if (document.visibilityState === "hidden") out(); });
+    addEventListener("pagehide", out);
+  }
   document.addEventListener("click", (e) => {
     const a = e.target.closest && e.target.closest("a[href]");
     if (!a) return;
@@ -303,23 +326,29 @@ const ECT = (s) => (window.ECHO_T && window.ECHO_T[s]) || s;
   }));
   // the Settings pages: Capture Hotkeys is in the page, the others come with preview-settings.js when one is opened,
   // in the app's own words (its language pack). Switches, choices and sliders work; nothing is saved.
-  const IDS = ["hotkeys", "quality", "audio", "games", "storage", "cloud", "profile", "appearance", "app"];
+  const IDS = ["hotkeys", "quality", "audio", "games", "auto", "storage", "cloud", "profile", "appearance", "app"];
   const first = app.querySelector(".amain .vset");
   let setPage = null, TX = null, want = "";
   const tx = (s) => (TX && TX[s]) || s;
   const esc = (s) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;");
-  const PCT = (n) => `<span class="ec-sl" style="--v:${n / 100}"><b></b></span><em class="spct">${n}%</em>`;
+  // a slider: n %, or [n, its own value text] ("12 Mbps")
+  const PCT = (n) => { const [v, t] = Array.isArray(n) ? n : [n, n + "%"]; return `<span class="ec-sl" style="--v:${v / 100}"><b></b></span><em class="spct">${esc(t)}</em>`; };
+  const BTN = (t) => `<span class="sadd sbtn">${esc(tx(t))}</span>`;
   const ROW = {
     sw: (v) => `<span class="ec-sw${v ? " on" : ""}"></span>`,
     seg: (v) => `<span class="sseg">${v[0].map((x, i) => `<i${i === v[1] ? ' class="on"' : ""}>${esc(tx(x))}</i>`).join("")}</span>`,
     sel: (v) => `<span class="hlen ssel" data-o="${esc(v.map(tx).join("|")).replace(/"/g, "&quot;")}"><u>${esc(tx(v[0]))}</u>${svg('<path d="M6 9l6 6 6-6"/>')}</span>`,
     sl: PCT,
+    btn: BTN,
+    // a value with a button next to it: [value, button] (Language: English · Change)
+    val: (v) => `<span class="sval">${esc(tx(v[0]))}</span>${v[1] ? BTN(v[1]) : ""}`,
   };
   const draw = (id) => {
-    const [head, sub, rows] = window.ECHO_SET[id];
+    const [head, sub, rows, note] = window.ECHO_SET[id];
     if (!setPage) { setPage = document.createElement("div"); setPage.className = "vset vpage"; first.after(setPage); }
-    setPage.innerHTML = `<h3 class="shead">${esc(tx(head))}</h3>${sub ? `<p class="ssub">${esc(tx(sub))}</p>` : ""}` + rows.map((r) => r.length === 1 ? `<p class="alab salab">${esc(tx(r[0]))}</p>` :
-      `<div class="hrow srow"><div><b>${esc(tx(r[1]))}</b>${r[2] ? `<small>${esc(tx(r[2]))}</small>` : ""}</div>${ROW[r[0]](r[3])}</div>`).join("");
+    setPage.innerHTML = `<h3 class="shead">${esc(tx(head))}</h3>${sub ? `<p class="ssub">${esc(tx(sub))}</p>` : ""}` + rows.map((r) => r.length === 1 ? `<p class="alab salab">${esc(tx(r[0]))}</p>` : r[0] === "info" ? `<p class="sinfo">${esc(tx(r[1]))}</p>` :
+      `<div class="hrow srow"><div><b>${esc(tx(r[1]))}</b>${r[2] ? `<small>${esc(tx(r[2]))}</small>` : ""}</div>${ROW[r[0]](r[3])}</div>`).join("")
+      + (note ? `<p class="snote">${esc(tx(note))}</p>` : "");
     setPage.hidden = false; first.hidden = true; setPage.parentNode.scrollTop = 0;
   };
   const load = () => Promise.all([
@@ -478,6 +507,6 @@ if (document.querySelector(".plan .price[data-month]")) (() => {
 
 // the account button in the header (account.js). Its texts stand here too, so they're translated with the rest.
 (() => {
-  [ECT("Sign in"), ECT("Sign out"), ECT("Your profile"), ECT("No profile yet"), ECT("My links"), ECT("Customise your page"), ECT("Echo Premium"), ECT("ends")].length;
+  [ECT("Sign in"), ECT("Sign out"), ECT("Your profile"), ECT("No profile yet"), ECT("My links"), ECT("Customise your page"), ECT("Settings"), ECT("Echo Premium"), ECT("ends")].length;
   const s = document.createElement("script"); s.src = "/account.js"; document.head.append(s);
 })();

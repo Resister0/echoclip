@@ -2933,9 +2933,9 @@
   "Records": "録画",
   "See the plans": "プランを見る",
   "Shown big at the top of your page. Links with a password or a view limit can't be featured.": "ページの一番上に大きく表示されます。パスワードや再生回数の制限があるリンクは選べません。",
-  "Shown under your text. Names on these sites only (paste a whole address and the name is taken from it), so nobody can hide a bad link in a profile.": "テキストの下に表示されます。これらのサイトの名前だけです（アドレスをまるごと貼ると名前だけが使われます）。プロフィールに悪いリンクを隠せないようにするためです。",
+  "Shown under your text. Only names on these sites: paste a full address and Echo takes the name from it.": "テキストの下に表示されます。これらのサイトの名前だけです（アドレスをまるごと貼ると名前だけが使われます）。プロフィールに悪いリンクを隠せないようにするためです。",
   "Site": "サイト",
-  "Their order on your page, and which ones show. A box with nothing in it stays away by itself.": "ページでの並び順と、どれを表示するか。中身のないボックスは自動で表示されません。",
+  "Pick which boxes show and in what order. Empty boxes are hidden.": "ページでの並び順と、どれを表示するか。中身のないボックスは自動で表示されません。",
   "Top games": "トップゲーム",
   "Turns slowly": "ゆっくり回る",
   "Unlink": "連携を解除",
@@ -2943,7 +2943,19 @@
   "What you play on. Fill in takes the graphics card, processor and how Echo records from this PC.": "何でプレイしているか。「入力」でこのPCのグラフィックカード、プロセッサー、Echoの録画方法が入ります。",
   "YOUR PAGE": "あなたのページ",
   "With Echo Premium": "Echo Premiumで",
-  "Select a text, caption, box or picture first": "先にテキスト、字幕、ボックス、画像のどれかを選んでください"
+  "Select a text, caption, box or picture first": "先にテキスト、字幕、ボックス、画像のどれかを選んでください",
+  "Use Discord": "Discordを使う",
+  "Finish in your browser": "ブラウザーで続けてください",
+  "Allow Echo on Discord's page in your browser. Echo signs in by itself as soon as you're done.": "ブラウザーのDiscordのページでEchoを許可してください。終わればEchoが自動でサインインします。",
+  "Signing in with Discord isn't available yet. Use your email for now.": "Discordでのサインインはまだ使えません。今はメールを使ってください。",
+  "Signing in with Discord took too long. Try again.": "Discordでのサインインに時間がかかりすぎました。もう一度お試しください。",
+  "Continue with Discord": "Discordで続ける",
+  "Sign in with email": "メールでサインイン",
+  "5 GB free. No password needed.": "5 GB無料。パスワードは不要です。",
+  "Your free Echo account. It's the same one as in Settings > Cloud.": "無料のEchoアカウントです。設定 > クラウドと同じアカウントです。",
+  "Your page at echoclip.link/u/yourname, with your name, a picture, a short bio and up to 6 clips.": "echoclip.link/u/あなたの名前 にあるあなたのページ。名前、画像、短い自己紹介、最大6本のクリップを載せられます。",
+  "Sign in to set up your page": "サインインしてページを作りましょう",
+  "Use Discord or your email above.": "上のDiscordかメールを使ってください。"
  },
- "version": 21
+ "version": 22
 }

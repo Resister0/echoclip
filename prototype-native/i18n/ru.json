@@ -2933,9 +2933,9 @@
   "Records": "Запись",
   "See the plans": "Посмотреть планы",
   "Shown big at the top of your page. Links with a password or a view limit can't be featured.": "Крупно вверху вашей страницы. Ссылки с паролем или лимитом просмотров нельзя сделать главными.",
-  "Shown under your text. Names on these sites only (paste a whole address and the name is taken from it), so nobody can hide a bad link in a profile.": "Под вашим текстом. Только имена на этих сайтах (вставьте адрес целиком, и имя возьмётся из него), чтобы никто не спрятал плохую ссылку в профиле.",
+  "Shown under your text. Only names on these sites: paste a full address and Echo takes the name from it.": "Под вашим текстом. Только имена на этих сайтах (вставьте адрес целиком, и имя возьмётся из него), чтобы никто не спрятал плохую ссылку в профиле.",
   "Site": "Сайт",
-  "Their order on your page, and which ones show. A box with nothing in it stays away by itself.": "Их порядок на вашей странице и какие видны. Пустой блок сам не показывается.",
+  "Pick which boxes show and in what order. Empty boxes are hidden.": "Их порядок на вашей странице и какие видны. Пустой блок сам не показывается.",
   "Top games": "Топ игр",
   "Turns slowly": "Медленно вращается",
   "Unlink": "Отвязать",
@@ -2943,7 +2943,19 @@
   "What you play on. Fill in takes the graphics card, processor and how Echo records from this PC.": "На чём вы играете. «Заполнить» берёт видеокарту, процессор и то, как Echo записывает, с этого ПК.",
   "YOUR PAGE": "ВАША СТРАНИЦА",
   "With Echo Premium": "С Echo Premium",
-  "Select a text, caption, box or picture first": "Сначала выберите текст, субтитр, блок или картинку"
+  "Select a text, caption, box or picture first": "Сначала выберите текст, субтитр, блок или картинку",
+  "Use Discord": "Через Discord",
+  "Finish in your browser": "Завершите в браузере",
+  "Allow Echo on Discord's page in your browser. Echo signs in by itself as soon as you're done.": "Разрешите Echo на странице Discord в браузере. Echo войдёт сам, как только вы закончите.",
+  "Signing in with Discord isn't available yet. Use your email for now.": "Вход через Discord пока недоступен. Пока используйте почту.",
+  "Signing in with Discord took too long. Try again.": "Вход через Discord занял слишком много времени. Попробуйте ещё раз.",
+  "Continue with Discord": "Продолжить через Discord",
+  "Sign in with email": "Войти по эл. почте",
+  "5 GB free. No password needed.": "5 GB бесплатно. Пароль не нужен.",
+  "Your free Echo account. It's the same one as in Settings > Cloud.": "Ваш бесплатный аккаунт Echo. Тот же, что в Настройки > Облако.",
+  "Your page at echoclip.link/u/yourname, with your name, a picture, a short bio and up to 6 clips.": "Ваша страница echoclip.link/u/вашеимя: имя, картинка, пара слов о себе и до 6 клипов.",
+  "Sign in to set up your page": "Войдите, чтобы настроить свою страницу",
+  "Use Discord or your email above.": "Войдите выше через Discord или по почте."
  },
- "version": 22
+ "version": 23
 }

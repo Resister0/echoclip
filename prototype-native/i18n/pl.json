@@ -2933,9 +2933,9 @@
   "Records": "Nagrywa w",
   "See the plans": "Zobacz plany",
   "Shown big at the top of your page. Links with a password or a view limit can't be featured.": "Duży na górze twojej strony. Linków z hasłem lub limitem wyświetleń nie można wyróżnić.",
-  "Shown under your text. Names on these sites only (paste a whole address and the name is taken from it), so nobody can hide a bad link in a profile.": "Pod twoim tekstem. Tylko nazwy na tych stronach (wklej cały adres, a nazwa zostanie z niego wzięta), żeby nikt nie ukrył złego linku w profilu.",
+  "Shown under your text. Only names on these sites: paste a full address and Echo takes the name from it.": "Pod twoim tekstem. Tylko nazwy na tych stronach (wklej cały adres, a nazwa zostanie z niego wzięta), żeby nikt nie ukrył złego linku w profilu.",
   "Site": "Strona",
-  "Their order on your page, and which ones show. A box with nothing in it stays away by itself.": "Ich kolejność na twojej stronie i które są widoczne. Puste pole samo się chowa.",
+  "Pick which boxes show and in what order. Empty boxes are hidden.": "Ich kolejność na twojej stronie i które są widoczne. Puste pole samo się chowa.",
   "Top games": "Top gry",
   "Turns slowly": "Obraca się powoli",
   "Unlink": "Odłącz",
@@ -2943,7 +2943,19 @@
   "What you play on. Fill in takes the graphics card, processor and how Echo records from this PC.": "Na czym grasz. Wypełnij bierze kartę graficzną, procesor i sposób nagrywania Echo z tego PC.",
   "YOUR PAGE": "TWOJA STRONA",
   "With Echo Premium": "Z Echo Premium",
-  "Select a text, caption, box or picture first": "Najpierw zaznacz tekst, napis, pole lub obrazek"
+  "Select a text, caption, box or picture first": "Najpierw zaznacz tekst, napis, pole lub obrazek",
+  "Use Discord": "Użyj Discorda",
+  "Finish in your browser": "Dokończ w przeglądarce",
+  "Allow Echo on Discord's page in your browser. Echo signs in by itself as soon as you're done.": "Zezwól Echo na stronie Discorda w przeglądarce. Echo zaloguje się samo, gdy tylko skończysz.",
+  "Signing in with Discord isn't available yet. Use your email for now.": "Logowanie przez Discorda nie jest jeszcze dostępne. Na razie użyj e-maila.",
+  "Signing in with Discord took too long. Try again.": "Logowanie przez Discorda trwało za długo. Spróbuj ponownie.",
+  "Continue with Discord": "Kontynuuj z Discordem",
+  "Sign in with email": "Zaloguj się e-mailem",
+  "5 GB free. No password needed.": "5 GB za darmo. Bez hasła.",
+  "Your free Echo account. It's the same one as in Settings > Cloud.": "Twoje darmowe konto Echo. To samo co w Ustawienia > Chmura.",
+  "Your page at echoclip.link/u/yourname, with your name, a picture, a short bio and up to 6 clips.": "Twoja strona pod echoclip.link/u/twojanazwa, z nazwą, zdjęciem, krótkim opisem i maksymalnie 6 klipami.",
+  "Sign in to set up your page": "Zaloguj się, żeby założyć swoją stronę",
+  "Use Discord or your email above.": "Użyj Discorda albo e-maila powyżej."
  },
- "version": 22
+ "version": 23
 }

@@ -146,6 +146,10 @@ GAMES = [
   [("2 or 3 minutes", "The setup before the fight is half of the clip."), ("60 FPS is plenty", "The camera moves slowly, so a longer clip is worth more than a higher rate."), ("Bookmark", "Mark the steal when it happens and cut it later.")],
   ["A pentakill", "A Baron steal", "A one against two under tower", "A fight turned around with one flash", "The base race"],
   [("Echo recorded the client", "The client and the game are two programs. Only the game's window counts as League of Legends.")]),
+ ("dota-2", "Dota 2", "", "Forty minutes of farming and one teamfight. Echo keeps the last minutes ready, and auto-clips can save the triple kill for you.",
+  [("2 minutes", "A teamfight with the smoke and the setup before it fits."), ("Bookmark", "Mark the Roshan steal when it happens and cut it later."), ("Voice chat apart", "Keep the shouting, turn the rest of the party down afterwards.")],
+  ["A Rampage", "A Black Hole that wins the fight", "A Roshan steal", "A buyback that saves the throne", "The comeback from a 20k gold deficit"],
+  [("Echo recorded the launcher", "Echo names a clip after the game's own window. Start a match and look again: it's found as Dota 2.")]),
  ("rocket-league", "Rocket League", "", "Goals, saves and own goals. Echo keeps them ready, and a button combo on the controller saves them.",
   [("30 seconds", "A goal with its build-up fits."), ("Use the controller", "Settings → Capture Hotkeys → Controller: a combo saves a clip without touching the keyboard."), ("60 FPS", "Fast ball, fast camera.")],
   ["A ceiling shot", "An epic save on the line", "A flip reset that went in", "The zero-second goal", "The perfect pass to nobody"],
@@ -160,12 +164,25 @@ GAMES = [
   [("Can I clip with a controller?", "Yes, with a button combo. Set it in Settings → Capture Hotkeys → Controller.")]),
 ]
 
+# ---------- auto-clips ----------
+# slug: (what Echo saves by itself, what to do once, the same in a few words for the question). Same words as Settings > Auto-clips in the app (autoclip/*.rs).
+AUTO = {
+ "counter-strike-2": (["An ace, 4 or 3 kills in one round", "Knife and Zeus kills", "Every kill or 2 in a round, if you switch them on"],
+   "Echo puts a small file into the game's cfg folder (Valve's Game State Integration). Restart the game once.", "an ace, 3 or 4 kills in a round, and knife and Zeus kills"),
+ "dota-2": (["Rampage, Ultra kill and Triple kill", "Victory", "Double kills or every kill, if you switch them on"],
+   "Echo puts a small file into the game's cfg folder. Add -gamestateintegration to Dota 2's launch options in Steam once.", "a Rampage, Ultra kill or Triple kill, and a victory"),
+ "rocket-league": (["Goals, epic saves and hat tricks", "Every save, assists and demolitions, if you switch them on"],
+   "Echo switches on the game's own Stats API in its settings file. Restart the game once. Steam or Epic on Windows, Steam (Proton) on Linux.", "goals, epic saves and hat tricks"),
+ "minecraft": (["Challenges and goals reached", "Killing another player", "Every advancement, or when you die, if you switch them on"],
+   "Read from the Java Edition log, with the game in English. Bedrock isn't covered.", "challenges, goals reached and killing another player (Java Edition)"),
+}
+
 # ---------- other guides ----------
 GUIDE = [
  ("clip-on-pc", "save-clip", "How to clip on PC", "Install, play, press one key. Windows and Linux.",
   "How to clip on PC", "How to clip on PC: save what just happened with one key",
   "How to clip games on a PC: a recorder that keeps the last minutes ready, one key to save them, then trim and share. Step by step with Echo, and what else there is.",
-  "Clipping means saving what already happened. For that, something has to keep the last minutes ready while you play. That is what Echo does.",
+  "Clipping means saving something that already happened. Echo keeps the last minutes ready while you play, so one key can save them.",
   [("Set it up once", 1, ["<a href=\"/download\">Download Echo</a> for Windows or Linux and start it. It needs no account.", "The short setup asks for your save key, microphone and quality. Standard is right for most PCs.", "Leave **Start with your PC** on, so it's there when something happens."]),
    ("Clip", 1, ["Play. Echo records in the background with your graphics card.", "Something happened? Press [[Alt]] [[F10]] for the last 30 seconds or [[Alt]] [[F11]] for the last 3 minutes.", "A popup says Clip saved. The clip is in Echo's library, sorted by game."]),
    ("Cut and send", 1, ["Open the clip and cut it to the moment. Add captions or make it vertical if you like.", "**Copy** puts it on the clipboard in a size that fits Discord. Paste it into a chat.", "Or make a **share link**. It plays right in the chat, and friends need no app."]),
@@ -176,7 +193,7 @@ GUIDE = [
    ("Is there a watermark?", "Clips and full-size copies are clean. A small Echo logo is on editor exports, Discord-size copies and share links, and you can turn it off.")]),
  ("discord-without-nitro", "discord-chat", "Clips on Discord without Nitro", "What fits in 20 MB, and what a link does instead.",
   "Clips on Discord without Nitro", "How to send clips on Discord without Nitro",
-  "Discord takes 20 MB without Nitro. How long a clip can be, how to shrink one to fit, and when a link that plays in the chat is better.",
+  "Clip too big for Discord? Without Nitro it takes files up to 20 MB. How long a clip can be, how to shrink one to fit, and when a link that plays in the chat is better.",
   "Without Nitro, Discord takes files up to 20 MB. A 1080p clip of 30 seconds has about 45 MB. Two ways around it:",
   [("Copy a version that fits", 1, ["In Echo's library, press the arrow next to **Copy**.", "Pick **Discord Free** (20 MB). Nitro Basic is 50 MB, Nitro 1 GB, and you can type any other size.", "Paste it into the chat. Your original clip stays as it is."]),
    ("Or send a link", 1, ["Press the cloud button on the clip and **Create share link**.", "Paste the link. The clip plays in the chat, with no upload limit.", "The clip is uploaded to Echo Cloud: 5 GB are free."]),
@@ -207,15 +224,15 @@ GUIDE = [
 # ---------- features: every group, every line ----------
 FEATURES = [
  ("recording", "Recording", [
-  ("One key", "Saves what just happened. Each key has its own length, from 10 seconds up."), ("Up to 20 minutes back", "Or any length you type, up to 30 minutes."), ("Record", "Films from the moment you press it, with its own quality."), ("Bookmark key", "Marks a moment while you play. The marker is on the next clip or recording."), ("Screenshot key", "A picture in full resolution, next to your clips."), ("Controller", "A button combo on an Xbox-style pad saves a clip."), ("Auto-clips", "Off until you switch them on. CS2, Dota 2, Rocket League, Minecraft and Steam achievements save a clip by themselves on kills, goals and other big moments. Each game's own interface, never its memory or the screen."), ("On the graphics card", "NVIDIA, AMD and Intel encoders; H.264, HEVC or AV1."), ("30 to 165 FPS", "720p, 1080p, 1440p or your screen's own resolution."), ("HDR", "Turned into normal colours by itself."), ("Whole monitor or game window", "On Windows, only the game's own window if you like."), ("Desktop + games, or games only", "Plus games and voice calls. You choose when Echo records."), ("Privacy key", "Pauses and empties the buffer."), ("Quiet when you're away", "Pauses while you're idle, and goes on when you're back."), ("Self-test", "Checks the picture and every audio track in 6 seconds.")]),
+  ("One key", "Saves what just happened. Each key has its own length, from 10 seconds up."), ("Up to 20 minutes back", "Or any length you type, up to 30 minutes."), ("Record", "Films from the moment you press it, with its own quality."), ("Bookmark key", "Marks a moment while you play. The marker is on the next clip or recording."), ("Screenshot key", "A picture in full resolution, next to your clips."), ("Controller", "A button combo on an Xbox-style pad saves a clip."), ("Auto-clips", "Off until you switch them on. CS2, Dota 2, Rocket League, Minecraft and Steam achievements save a clip by themselves on kills, goals and other big moments. They use what the game reports itself and never read its memory."), ("On the graphics card", "NVIDIA, AMD and Intel encoders; H.264, HEVC or AV1."), ("30 to 165 FPS", "720p, 1080p, 1440p or your screen's own resolution."), ("HDR", "Echo turns it into normal colours by itself."), ("Whole monitor or game window", "On Windows, only the game's own window if you like."), ("Desktop + games, or games only", "Record all the time, or only while a game or a voice call is on."), ("Privacy key", "Pauses and empties the buffer."), ("Quiet when you're away", "Pauses while you're idle, and goes on when you're back."), ("Self-test", "Checks the picture and every audio track in 6 seconds.")]),
  ("sound", "Sound", [
   ("Seven tracks", "The mix, desktop, microphone, game, voice chat, browser and music."), ("Any voice chat", "Discord, TeamSpeak, Mumble, Steam and more."), ("Microphone", "Push-to-talk, a mute key and noise removal."), ("The mix", "How loud each source is in a clip, before you save."), ("Afterwards", "Every track from silent to 500 % in the editor.")]),
  ("editor", "Editor", [
-  ("Trim and cut out", "Keep the moment, or take pieces out of the middle."), ("Auto captions", "Written on your PC from your voice and the voice chat."), ("Text, boxes, blur, images", "On the picture, as long as you want."), ("Vertical 9:16", "For TikTok, Shorts and Reels. Drag the frame to what matters."), ("Montages", "Several clips, music and text in one video."), ("GIF", "Turns a moment into a moving picture."), ("Speed, freeze and zoom", "Slow down or hold the second that counts."), ("Undo", "And the original stays as it is.")]),
+  ("Trim and cut out", "Keep the moment, or take pieces out of the middle."), ("Auto captions", "Written on your PC from your voice and the voice chat."), ("Text, boxes, blur, images", "On the picture, as long as you want."), ("Vertical 9:16", "For TikTok, Shorts and Reels. Drag the frame to what matters."), ("Montages", "Several clips, music and text in one video."), ("GIF", "Turns a moment into a moving picture."), ("Speed, freeze and zoom", "Slow down or hold the second that counts."), ("Undo", "Undo any step. The original clip is never changed.")]),
  ("library", "Library", [
-  ("Sorted by game", "Clips get the game's name, and a folder of their own if you like."), ("Favourites, tags and notes", "Filter by any of them, or search."), ("Clips saved twice", "Found, with the very short and the biggest ones."), ("Shrink old clips", "To about half the size while your PC is idle."), ("Auto-delete", "Off until you turn it on. Favourites always stay."), ("Bring in old clips", "From Medal, SteelSeries Moments, Outplayed or any folder, with their dates.")]),
+  ("Sorted by game", "Clips get the game's name, and a folder of their own if you like."), ("Favourites, tags and notes", "Filter by any of them, or search."), ("Clips saved twice", "Echo finds them, plus very short clips and the biggest ones."), ("Shrink old clips", "To about half the size while your PC is idle."), ("Auto-delete", "Off until you turn it on. Favourites always stay."), ("Bring in old clips", "From Medal, SteelSeries Moments, Outplayed or any folder, with their dates.")]),
  ("sharing", "Sharing", [
-  ("Copy for Discord", "20 MB, 50 MB, 1 GB or your own size."), ("Share links", "Play right in Discord. Friends need no app and no account."), ("Public clips", "Off until you choose it for a clip. With likes and comments."), ("Profile", "A page with the clips you pin."), ("Link extras", "Own name, password, view limit and numbers with Echo Premium.")]),
+  ("Copy for Discord", "20 MB, 50 MB, 1 GB or your own size."), ("Share links", "Play right in Discord. Friends need no app and no account."), ("Public clips", "Off until you choose it for a clip. With likes and comments."), ("Profile", "Your own page with the clips you pin, your own colours, frames and boxes, a song visitors can play, and a comment wall if you want one."), ("Community", "Browse public clips by game, follow people and comment. Only what you make public shows up."), ("Link extras", "Own name, password, view limit and numbers with Echo Premium.")]),
  ("cloud", "Cloud", [
   ("Echo Cloud", "5 GB free. Clips from one PC show up on your others."), ("Your own cloud", "Google Drive, MEGA, pCloud, Filen, WebDAV, SFTP, S3 or a NAS, for free."), ("Several at once", "New clips go where there's room."), ("Free up space", "Keeps the clip in the cloud and the card in your library.")]),
  ("app", "The app", [
@@ -254,9 +271,9 @@ def build(make, icon, CHECK):
               ("How do I delete my account?", "In Echo: Settings → Cloud → Delete account. Your links and cloud copies go with it. The clips on your PC stay."),
               ("How does Echo update?", "The Windows installer and the AppImage update themselves. The Flatpak updates through your software store.")]
     ways = ('\n<section id="ask"><div class="wrap"><h2>Still stuck?</h2><div class="grid">'
-            '<div class="card"><h3>Send it from Echo</h3><p>Settings → App Settings → Send feedback. It can attach Echo\'s log, so nobody has to look for it. Passwords, keys and email addresses are left out.</p></div>'
-            f'<div class="card"><h3>Ask in the Discord</h3><p>There is a help forum. Often someone had the same problem. <a href="{DISCORD}">Join the Echo Discord</a></p></div>'
-            '<div class="card"><h3>Write an email</h3><p><a href="mailto:support@echoclip.link">support@echoclip.link</a>. A person reads it, so give it a day or two.</p></div></div></div></section>')
+            '<div class="card"><h3>Send it from Echo</h3><p>Settings → App Settings → Send feedback. You can attach Echo\'s log to it. Passwords, keys and email addresses are taken out first.</p></div>'
+            f'<div class="card"><h3>Ask in the Discord</h3><p>The help forum there is a good place to ask, and someone may have had the same problem. <a href="{DISCORD}">Join the Echo Discord</a></p></div>'
+            '<div class="card"><h3>Write an email</h3><p><a href="mailto:support@echoclip.link">support@echoclip.link</a>. We usually answer within a day or two.</p></div></div></div></section>')
     make("help.html", "Help and fixes - Echo", "Help for Echo: no sound, a key that does nothing, black or stuttering clips, games that aren't recognised, where clips are, and how to reach us.",
          hero("Help", "Something isn't working? Pick what you see. Each page starts with the most likely cause.", btn=False)
          + f'\n<section id="fix"><div class="wrap"><h2>Fix a problem</h2>{hub}</div></section>' + faq(common, "Common questions") + ways,
@@ -279,7 +296,7 @@ def build(make, icon, CHECK):
     general = rows([(g[1], g[2], g[3], f"/guides/{g[0]}") for g in GUIDE] + [("ed-export", "Clipping on a low-end PC", "The lightest settings, and what each one costs.", "/low-end-pc"), ("globe", "Clipping on Linux", "Four tools, and which one to pick.", "/clip-games-on-linux")])
     other = rows([("ai-import", "Echo vs Medal", "Measured on the same PC.", "/vs-medal"), ("ai-import", "Medal alternatives", "What each one is good at.", "/medal-alternative"), ("ai-import", "Steam recording", "What it does, and what it keeps inside Steam.", "/steam-recording"),
                   ("ai-import", "Medal on Linux", "What works there instead.", "/medal-on-linux"), ("ai-import", "ShadowPlay on Linux", "Instant replay on any card.", "/shadowplay-on-linux"), ("ai-import", "MedalEncoder.exe", "What it is and why it uses the CPU.", "/medalencoder-exe")])
-    make("guides.html", "Guides: clip, edit and share your games - Echo", "How to clip on PC and Linux, guides for twelve games, clips for Discord and TikTok, separate sound tracks, and other recorders compared.",
+    make("guides.html", "Guides: clip, edit and share your games - Echo", f"How to clip on PC and Linux, guides for {len(GAMES)} games, clips for Discord and TikTok, separate sound tracks, and other recorders compared.",
          hero("Guides", "How to record, cut and share clips. One page per question.", btn=False)
          + f'\n<section id="start"><div class="wrap"><h2>Start here</h2>{general}</div></section>\n<section id="games"><div class="wrap"><h2>How to clip your game</h2>{grid}</div></section>\n<section id="compare"><div class="wrap"><h2>Other recorders</h2>{other}</div></section>',
          crumbs=[("Guides", "/guides")], updated="")
@@ -287,23 +304,30 @@ def build(make, icon, CHECK):
     for slug, ic, ht, hl, h1, title, desc, lead, secs, Q in GUIDE:
         body = hero(h1, lead, '<a href="/guides">Guides</a>')
         body += '\n<section id="steps"><div class="wrap"><div class="gd-secs">' + "".join(f"<div><h2>{H.escape(t)}</h2>{steps(L, n)}</div>" for t, n, L in secs) + "</div></div></section>" + faq(strip(Q))
-        body += f'\n<section id="other"><div class="wrap"><h2>More guides</h2>{rows([(g[1], g[2], g[3], f"/guides/{g[0]}") for g in GUIDE if g[0] != slug] + [("ai-game", "How to clip your game", "Twelve games, with settings that suit them.", "/guides#games")])}</div></section>'
+        body += f'\n<section id="other"><div class="wrap"><h2>More guides</h2>{rows([(g[1], g[2], g[3], f"/guides/{g[0]}") for g in GUIDE if g[0] != slug] + [("ai-game", "How to clip your game", f"{len(GAMES)} games, with settings that suit them.", "/guides#games")])}</div></section>'
         make(f"guides/{slug}.html", title + " - Echo", desc, body, faq=strip(Q), crumbs=[("Guides", "/guides"), (h1, f"/guides/{slug}")])
         done(f"guides/{slug}.html", "0.6")
     for slug, name, pic, lead, sets, moments, Q in GAMES:
         Q = strip(Q) + [("Does Echo change anything in the game?", "No. It records the screen and the sound from outside and puts nothing into the game."),
                         ("The clip is too big for Discord", 'Press the arrow next to Copy and pick your limit, 20 MB without Nitro. More: <a href="/guides/discord-without-nitro">Clips on Discord without Nitro</a>.')]
+        auto = AUTO.get(slug)
+        if auto:
+            Q.insert(0, (f"Can Echo clip {name} by itself?", f"Yes. Switch on Settings → Auto-clips → {name}, and Echo saves a clip when the game reports it: {auto[2]}. Echo only reads what the game reports and never touches its memory or screen."))
         if not any("frames" in q[0] for q in Q):
             Q.append(("Does it cost frames?", "Very few. Echo records with your graphics card's encoder: about 1 % CPU on gaming PCs, about 3-4 % on built-in graphics."))
         body = hero(f"How to clip {name}", lead, '<a href="/guides">Guides</a> / <a href="/guides#games">Games</a>', pic)
         body += ('\n<section id="steps"><div class="wrap"><h2>In four steps</h2><div class="gd-four">'
                  f'<div><i>1</i><h3>Install Echo</h3><p>Free on Windows and Linux, without an account. It sits in the tray.</p></div><div><i>2</i><h3>Play</h3><p>Echo records in the background. Clips get the name {H.escape(name.split(" and ")[-1])}.</p></div>'
-                 '<div><i>3</i><h3>Press your key</h3><p>The moment you just played is saved, not the one that comes next.</p><p class="gd-key"><kbd>Alt</kbd><kbd>F10</kbd> 30 seconds</p></div><div><i>4</i><h3>Cut and send</h3><p>Copy a size that fits Discord, or make a link that plays in the chat.</p></div></div></div></section>')
+                 '<div><i>3</i><h3>Press your key</h3><p>Press it after the moment. It saves what just happened.</p><p class="gd-key"><kbd>Alt</kbd><kbd>F10</kbd> 30 seconds</p></div><div><i>4</i><h3>Cut and send</h3><p>Copy a size that fits Discord, or make a link that plays in the chat.</p></div></div></div></section>')
+        if auto:
+            body += ('\n<section id="auto"><div class="wrap"><h2>Or let Echo clip it</h2><p class="lead">Auto-clips save a clip by themselves when the game reports a big moment. '
+                     'They are off until you switch them on in <b>Settings → Auto-clips</b>.</p><ul class="gd-mom">' + "".join(f"<li>{CHECK}{H.escape(m)}</li>" for m in auto[0])
+                     + f'</ul><p class="fine">{H.escape(auto[1])}</p></div></section>')
         body += '\n<section id="settings"><div class="wrap"><h2>Settings that suit it</h2><div class="grid">' + "".join(f'<div class="card"><h3>{H.escape(a)}</h3><p>{H.escape(b)}</p></div>' for a, b in sets) + "</div></div></section>"
         body += '\n<section id="moments"><div class="wrap"><h2>Worth a clip</h2><ul class="gd-mom">' + "".join(f"<li>{CHECK}{H.escape(m)}</li>" for m in moments) + "</ul></div></section>" + faq(Q)
         body += '\n<section id="other"><div class="wrap"><h2>Other games</h2><p class="gd-chips">' + " ".join(f'<a href="/guides/{g[0]}">{H.escape(g[1])}</a>' for g in GAMES if g[0] != slug) + "</p></div></section>"
-        make(f"guides/{slug}.html", f"How to clip {name} on PC - Echo", f"How to clip {name} on PC with Echo, free on Windows and Linux: the save key, settings that suit the game, sound tracks, and sending clips on Discord.",
-             body, faq=Q, crumbs=[("Guides", "/guides"), (f"How to clip {name}", f"/guides/{slug}")])
+        make(f"guides/{slug}.html", f"How to clip {name} on PC - Echo", f"How to clip {name} on PC with Echo, free on Windows and Linux: the save key{', auto-clips that save the big moments by themselves' if auto else ''}, settings that suit the game, sound tracks, and sending clips on Discord.",
+             body, faq=Q, crumbs=[("Guides", "/guides"), (f"How to clip {name}", f"/guides/{slug}")], **({"updated": "3 December 2026"} if auto else {}))
         done(f"guides/{slug}.html", "0.5")
 
     # features

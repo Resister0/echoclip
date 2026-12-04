@@ -14,6 +14,8 @@ pub mod childtie; // helper processes end with Echo (10 Nov 2026)
 pub mod settings;
 #[path = "../../../src-tauri/src/pad.rs"]
 pub mod pad;
+#[path = "../../../src-tauri/src/darkcap.rs"]
+pub mod darkcap; // dark-scene quality cap, used by gpucap (Windows); tests run everywhere
 #[cfg(target_os = "linux")]
 #[path = "../../../src-tauri/src/keyring_linux.rs"]
 pub mod keyring_linux;

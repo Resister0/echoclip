@@ -1,0 +1,114 @@
+// "Continue with Discord": which account a Discord account opens, the website never makes one, a token made for another
+// app is refused, Echo gets its token once, and a link from the Customise page never takes a Discord account away from
+// another Echo account.
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { authorizeUrl, DISCORD_APP, discordDone, discordGo, discordLinkStart, discordPoll, pickAccount, sha256 } from "../src/discordauth.js";
+
+test("which account", () => {
+  const a = { id: "a" }, b = { id: "b" };
+  assert.equal(pickAccount({ byDiscord: a, byEmail: b, email: "x@y.dk", verified: true }).user, a);
+  assert.equal(pickAccount({ byEmail: b, email: "x@y.dk", verified: true }).user, b);
+  // an unverified Discord email never opens an account that has that email
+  assert.ok(pickAccount({ byEmail: b, email: "x@y.dk", verified: false }).none);
+  assert.ok(pickAccount({ email: "x@y.dk", verified: true, app: false }).none);
+  assert.ok(pickAccount({ email: "x@y.dk", verified: true, app: true }).make);
+  assert.ok(pickAccount({ email: "x@y.dk", verified: false, app: true }).error);
+});
+
+test("Discord's page: Echo's app, the registered way back, only id + email, no secret", () => {
+  const u = new URL(authorizeUrl("https://echoclip.link", "s"));
+  assert.equal(u.searchParams.get("client_id"), DISCORD_APP);
+  assert.equal(u.searchParams.get("redirect_uri"), "https://echoclip.link/discord/back");
+  assert.equal(u.searchParams.get("scope"), "identify email");
+  assert.equal(u.searchParams.get("response_type"), "token");
+});
+
+// a small stand-in for the tables this uses
+function fakeEnv(users) {
+  const auth = new Map(), sessions = [];
+  const run = (sql, a) => {
+    if (/^DELETE FROM discord_auth WHERE at </.test(sql)) return null;
+    if (/^INSERT INTO discord_auth \(state, next, app, at, link\)/.test(sql)) { auth.set(a[0], { state: a[0], next: a[1], app: a[2], at: a[3], link: a[4] }); return null; }
+    if (/^INSERT INTO discord_auth \(state, next, app, at, token, user_id\)/.test(sql)) { auth.set(a[0], { state: a[0], next: "", app: a[1], at: a[2], token: a[3], user_id: a[4] }); return null; }
+    if (/^SELECT \* FROM discord_auth WHERE state/.test(sql)) return auth.get(a[0]) || null;
+    if (/^SELECT \* FROM discord_auth WHERE app/.test(sql)) return [...auth.values()].find((r) => r.app === a[0]) || null;
+    if (/^DELETE FROM discord_auth WHERE state = \? AND token/.test(sql)) { const r = auth.get(a[0]); if (!r || !r.token) return null; auth.delete(a[0]); return { token: r.token, user_id: r.user_id }; }
+    if (/^DELETE FROM discord_auth WHERE state/.test(sql)) { auth.delete(a[0]); return null; }
+    if (/^INSERT INTO sessions/.test(sql)) { sessions.push(a); return null; }
+    if (/^SELECT \* FROM users WHERE discord_id/.test(sql)) return users.find((u) => u.discord_id === a[0]) || null;
+    if (/^SELECT \* FROM users WHERE id/.test(sql)) return users.find((u) => u.id === a[0]) || null;
+    if (/^SELECT 1 AS x FROM users WHERE discord_id = \? AND id !=/.test(sql)) return users.find((u) => u.discord_id === a[0] && u.id !== a[1]) ? { x: 1 } : null;
+    if (/^SELECT 1 AS x FROM users WHERE discord_id/.test(sql)) return users.find((u) => u.discord_id === a[0]) ? { x: 1 } : null;
+    if (/^UPDATE users SET discord_id/.test(sql)) { const u = users.find((x) => x.id === a[2]); if (u && (!/IS NULL/.test(sql) || !u.discord_id)) Object.assign(u, { discord_id: a[0], discord_name: a[1] }); return null; }
+    throw new Error("unknown sql: " + sql);
+  };
+  const stmt = (sql) => ({ args: [], bind(...a) { return { ...this, args: a }; },
+    async first() { return run(sql, this.args); }, async run() { run(sql, this.args); return {}; } });
+  return { auth, sessions, DB: { prepare: stmt, async batch(l) { for (const s of l) await s.run(); } } };
+}
+const L = (users) => ({
+  cleanEmail: (e) => e.toLowerCase(), emailProblem: () => "", allow: async () => true, netOf: () => "n",
+  accountFor: async (env, e) => users.find((u) => u.email === e) || null,
+  makeAccount: async (env, email) => { const u = { id: "new", email }; users.push(u); return u; },
+  meOf: async (env, user) => ({ id: user.id, email: user.email }),
+});
+// Discord's answers for a token: which app it was made for, and the person
+const discord = (who, app = DISCORD_APP) => async (u) => (u.endsWith("/oauth2/@me")
+  ? new Response(JSON.stringify({ application: { id: app }, scopes: ["identify", "email"] })) : new Response(JSON.stringify(who)));
+const start = async (env, q) => new URL((await discordGo(env, new URL(`https://echoclip.link/auth/discord?${q}`), (n) => n || "/customize")).headers.get("location")).searchParams.get("state");
+const come = (env, state, users, who, app) => discordDone(new Request("https://echoclip.link/"), env, { state, token: "t" }, L(users), discord(who, app));
+
+test("the website: the email's account, a website session, and the Discord account gets linked", async () => {
+  const users = [{ id: "a", email: "x@y.dk" }], env = fakeEnv(users);
+  const r = await come(env, await start(env, "next=/clips"), users, { id: "55555", username: "x", email: "X@y.dk", verified: true });
+  assert.match(r.token, /^site_[0-9a-f]{64}$/);
+  assert.equal(r.next, "/clips");
+  assert.equal(users[0].discord_id, "55555");
+  assert.equal(env.auth.size, 0);
+});
+
+test("a token another app got for the same person is refused", async () => {
+  const users = [{ id: "a", email: "x@y.dk" }], env = fakeEnv(users);
+  const r = await come(env, await start(env, "next=/"), users, { id: "55555", email: "x@y.dk", verified: true }, "999999999");
+  assert.equal(r.status, 502);
+  assert.equal(r.token, undefined);
+});
+
+test("the website never makes an account", async () => {
+  const users = [], env = fakeEnv(users);
+  const r = await come(env, await start(env, "next=/"), users, { id: "55555", email: "new@y.dk", verified: true });
+  assert.equal(r.status, 404);
+  assert.equal(users.length, 0);
+});
+
+test("Echo: a new account, and its token handed out once", async () => {
+  const users = [], env = fakeEnv(users), secret = "ab".repeat(32);
+  const state = await start(env, `app=${await sha256(secret)}`);
+  assert.deepEqual(await discordPoll(env, secret, L(users)), { waiting: true });
+  const r = await come(env, state, users, { id: "66666", email: "new@y.dk", verified: true });
+  assert.equal(r.status, 200);
+  assert.equal(r.token, undefined);
+  const got = await discordPoll(env, secret, L(users));
+  assert.equal(got.id, "new");
+  assert.match(got.token, /^[0-9a-f]{64}$/);
+  assert.equal((await discordPoll(env, secret, L(users))).status, 410);
+});
+
+test("a used or unknown way back doesn't sign in", async () => {
+  const users = [{ id: "a", email: "x@y.dk" }], env = fakeEnv(users);
+  const state = await start(env, "next=/");
+  await come(env, state, users, { id: "55555", email: "x@y.dk", verified: true });
+  assert.equal((await come(env, state, users, { id: "55555", email: "x@y.dk", verified: true })).status, 410);
+  assert.equal((await come(env, "f".repeat(32), users, { id: "55555", email: "x@y.dk", verified: true })).status, 410);
+});
+
+test("Link Discord: links when free, never takes it from another Echo account", async () => {
+  const users = [{ id: "a", email: "a@y.dk" }, { id: "b", email: "b@y.dk", discord_id: "77777" }], env = fakeEnv(users);
+  const go = async (user) => new URL((await discordLinkStart(env, user, "https://echoclip.link")).url).searchParams.get("state");
+  assert.equal((await come(env, await go(users[0]), users, { id: "77777", verified: true })).status, 409);
+  assert.equal(users[0].discord_id, undefined);
+  const r = await come(env, await go(users[0]), users, { id: "88888", username: "a", verified: false });
+  assert.equal(r.go, "/settings");
+  assert.equal(users[0].discord_id, "88888");
+});

@@ -706,10 +706,13 @@ impl Recorder {
                     return Err("You're already signed in to Echo Cloud".into());
                 }
                 let email = user.trim().to_lowercase();
-                need(&email, "email")?; need(code, "code from the email")?;
                 let api = ec_api(&self.settings());
-                let v = ec_call(&api, "POST", "/auth/verify", "", Some(serde_json::json!({ "email": email, "code": code.trim() })))?;
-                let token = v["token"].as_str().unwrap_or("").to_string();
+                // "Continue with Discord" brings its token in `pass` (echocloud.rs); the email code comes in `code`
+                let token = if !pass.is_empty() && code.is_empty() { pass.to_string() } else {
+                    need(&email, "email")?; need(code, "code from the email")?;
+                    let v = ec_call(&api, "POST", "/auth/verify", "", Some(serde_json::json!({ "email": email, "code": code.trim() })))?;
+                    v["token"].as_str().unwrap_or("").to_string()
+                };
                 if token.is_empty() { return Err("Echo Cloud didn't sign you in - try again".into()); }
                 {
                     let mut c = self.cfg.lock().unwrap();

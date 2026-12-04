@@ -35,7 +35,7 @@
 .mb__menu{position:absolute;right:0;top:calc(100% + 8px);z-index:60;display:grid;width:max-content;min-width:240px;max-width:min(320px,calc(100vw - 32px));padding:6px;border-radius:14px;background:#18181b;border:1px solid #ffffff24;box-shadow:0 18px 50px #000a;text-align:left;font:15px/1.4 "Host Grotesk",system-ui,sans-serif}
 .mb__menu.up{top:auto;bottom:calc(100% + 8px)}.mb__menu.left{right:auto;left:0}
 .mb__menu[hidden]{display:none}
-.mb__part+.mb__part{margin-top:4px;padding-top:4px;border-top:1px solid #ffffff14}
+.mb__part+.mb__part{margin-top:6px;padding-top:6px;border-top:1px solid #ffffff24}
 .mb__menu h4{margin:0;padding:8px 12px 2px;font-size:12px;font-weight:500;letter-spacing:.04em;text-transform:uppercase;color:#8b8b95}
 .mb__menu p{margin:0;padding:4px 12px 8px;font-size:13.5px;line-height:1.4;color:#a0a0ab;overflow-wrap:anywhere}.mb__menu p b{color:#efefef;font-weight:500}.mb__menu p .bad{color:#ff8b84}
 .mb__menu :is(a,button){display:flex;align-items:center;gap:10px;width:100%;min-height:40px;padding:0 12px;border:0;border-radius:9px;background:none;color:#efefef;font:inherit;font-size:14.5px;text-align:left;text-decoration:none!important;cursor:pointer}

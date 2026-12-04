@@ -2933,9 +2933,9 @@
   "Records": "Kayıt",
   "See the plans": "Planlara bak",
   "Shown big at the top of your page. Links with a password or a view limit can't be featured.": "Sayfanın en üstünde büyük gösterilir. Şifreli veya izlenme sınırlı linkler öne çıkarılamaz.",
-  "Shown under your text. Names on these sites only (paste a whole address and the name is taken from it), so nobody can hide a bad link in a profile.": "Metninin altında gösterilir. Sadece bu sitelerdeki isimler (tam bir adres yapıştır, isim oradan alınır), böylece kimse bir profile kötü bir link saklayamaz.",
+  "Shown under your text. Only names on these sites: paste a full address and Echo takes the name from it.": "Metninin altında gösterilir. Sadece bu sitelerdeki isimler (tam bir adres yapıştır, isim oradan alınır), böylece kimse bir profile kötü bir link saklayamaz.",
   "Site": "Site",
-  "Their order on your page, and which ones show. A box with nothing in it stays away by itself.": "Sayfandaki sıraları ve hangilerinin görüneceği. Boş bir kutu kendiliğinden görünmez.",
+  "Pick which boxes show and in what order. Empty boxes are hidden.": "Sayfandaki sıraları ve hangilerinin görüneceği. Boş bir kutu kendiliğinden görünmez.",
   "Top games": "En çok oynananlar",
   "Turns slowly": "Yavaşça döner",
   "Unlink": "Bağlantıyı kaldır",
@@ -2943,7 +2943,19 @@
   "What you play on. Fill in takes the graphics card, processor and how Echo records from this PC.": "Ne üzerinde oynuyorsun. Doldur, bu bilgisayardaki ekran kartını, işlemciyi ve Echo'nun nasıl kaydettiğini alır.",
   "YOUR PAGE": "SAYFAN",
   "With Echo Premium": "Echo Premium ile",
-  "Select a text, caption, box or picture first": "Önce bir metin, altyazı, kutu veya resim seç"
+  "Select a text, caption, box or picture first": "Önce bir metin, altyazı, kutu veya resim seç",
+  "Use Discord": "Discord kullan",
+  "Finish in your browser": "Tarayıcıda tamamla",
+  "Allow Echo on Discord's page in your browser. Echo signs in by itself as soon as you're done.": "Tarayıcındaki Discord sayfasında Echo'ya izin ver. İşin biter bitmez Echo kendiliğinden giriş yapar.",
+  "Signing in with Discord isn't available yet. Use your email for now.": "Discord ile giriş henüz kullanılamıyor. Şimdilik e-postanı kullan.",
+  "Signing in with Discord took too long. Try again.": "Discord ile giriş çok uzun sürdü. Tekrar dene.",
+  "Continue with Discord": "Discord ile devam et",
+  "Sign in with email": "E-postayla giriş yap",
+  "5 GB free. No password needed.": "5 GB ücretsiz. Şifre gerekmez.",
+  "Your free Echo account. It's the same one as in Settings > Cloud.": "Ücretsiz Echo hesabın. Ayarlar > Bulut'takiyle aynı hesap.",
+  "Your page at echoclip.link/u/yourname, with your name, a picture, a short bio and up to 6 clips.": "echoclip.link/u/adın adresindeki sayfan: adın, bir resim, kısa bir tanıtım ve en fazla 6 klip.",
+  "Sign in to set up your page": "Sayfanı hazırlamak için giriş yap",
+  "Use Discord or your email above.": "Yukarıdan Discord ya da e-postanla giriş yap."
  },
- "version": 21
+ "version": 22
 }

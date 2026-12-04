@@ -1,4 +1,5 @@
 // echoclip.link/clips, the cards of public clips, and what stands next to a clip on its own page.
+import { nameLook } from "./theme.js";
 import { activeWeek, enough, find, gameSize, games, list, talked, talkNow } from "./social.js";
 import { FOOTER, HEAD, HEADER } from "./site-shell.js";
 const esc = (t) => String(t ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
@@ -11,6 +12,8 @@ export const ago = (t) => {
     : new Date(t * 1000).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
 };
 const color = (c) => (/^#[0-9a-f]{6}$/i.test(c || "") ? c : "#7c5cff");
+// the name in its owner's colour or gradient, like on their profile page (theme.js; colours only, so no Premium check here)
+const nm = (p) => { const st = nameLook(p, false).name; return st ? ` style="${st}"` : ""; };
 export const face = (p) => (p.avatar ? `<img class="fc" src="/u/${p.handle}/avatar.jpg?v=${p.avatar}" alt="" loading="lazy">` : `<i class="fc" style="background:${color(p.color)}">${esc((p.pname || p.name || p.handle)[0].toUpperCase())}</i>`);
 export const titleOf = (s) => (s.title || s.key.split("/").pop().replace(/\.mp4$/i, "")).trim() || "Clip";
 const href = (s) => `/s/${esc(s.slug || s.id)}`;
@@ -19,7 +22,7 @@ const counts = (s) => [many(s.views || 0, "view", "views"), s.likes ? many(s.lik
 const facts = (s) => [s.game, many(s.views || 0, "view", "views"), s.likes ? many(s.likes, "like", "likes") : ""].filter(Boolean).map(esc).join(" · ");
 /// a clip as a card: picture, name, who made it. own = on that person's page, where everything is theirs;
 /// "game" = on a game's board, where every clip is that game
-export const clipCard = (s, own) => `<article class="cc"><a class="cc__p" href="${href(s)}" tabindex="-1" aria-hidden="true">${pic(s)}</a><div class="cc__t">${own === true ? "" : `<a href="/u/${s.handle}" tabindex="-1" aria-hidden="true">${face(s)}</a>`}<div><a class="cc__n" href="${href(s)}">${esc(titleOf(s))}</a><p>${[own === true ? "" : `<a class="cc__by" href="/u/${s.handle}">${esc(s.pname || s.handle)}</a>`, own === "game" ? "" : esc(s.game || "")].filter(Boolean).join(" · ")}</p><p>${counts(s)}</p></div></div></article>`;
+export const clipCard = (s, own) => `<article class="cc"><a class="cc__p" href="${href(s)}" tabindex="-1" aria-hidden="true">${pic(s)}</a><div class="cc__t">${own === true ? "" : `<a href="/u/${s.handle}" tabindex="-1" aria-hidden="true">${face(s)}</a>`}<div><a class="cc__n" href="${href(s)}">${esc(titleOf(s))}</a><p>${[own === true ? "" : `<a class="cc__by" href="/u/${s.handle}"${nm(s)}>${esc(s.pname || s.handle)}</a>`, own === "game" ? "" : esc(s.game || "")].filter(Boolean).join(" · ")}</p><p>${counts(s)}</p></div></div></article>`;
 
 export const CARD_CSS = `
 .th{position:relative;display:block;overflow:hidden;border-radius:14px;box-shadow:0 0 0 1px #ffffff1f;aspect-ratio:16/9;background:linear-gradient(135deg,#7c5cff33,#1e1e23)}
@@ -104,12 +107,12 @@ const svg = (k) => `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${I[k]}
 // what people say and who is clipping (all games, or one): the side column on wide screens, under the clips on smaller ones
 async function sideOf(env, game) {
   const [said, people] = await Promise.all([talkNow(env, { game }), activeWeek(env, { game })]);
-  const talk = said.length ? `<section><h2>Latest comments</h2>${said.map((c) => `<div class="cl-c"><a href="/u/${esc(c.handle)}" tabindex="-1" aria-hidden="true">${face(c)}</a><span><a href="/u/${esc(c.handle)}">${esc(c.pname || c.handle)}</a> · <small>${ago(c.at)}</small></span><q>${esc(c.text)}</q><span class="on">${c.parent ? "answered" : "on"} <a href="${href({ id: c.sid, slug: c.slug })}">${esc(titleOf(c))}</a></span></div>`).join("")}</section>` : "";
-  const who = people.length ? `<section><h2>Clipping this week</h2>${people.map((p) => `<a class="cl-pp" href="/u/${esc(p.handle)}">${face(p)}<span><b>${esc(p.pname || p.handle)}</b><small>@${esc(p.handle)}</small></span><em>${p.likes ? many(p.likes, "like", "likes") : many(p.n, "clip", "clips")}</em></a>`).join("")}</section>` : "";
+  const talk = said.length ? `<section><h2>Latest comments</h2>${said.map((c) => `<div class="cl-c"><a href="/u/${esc(c.handle)}" tabindex="-1" aria-hidden="true">${face(c)}</a><span><a href="/u/${esc(c.handle)}"${nm(c)}>${esc(c.pname || c.handle)}</a> · <small>${ago(c.at)}</small></span><q>${esc(c.text)}</q><span class="on">${c.parent ? "answered" : "on"} <a href="${href({ id: c.sid, slug: c.slug })}">${esc(titleOf(c))}</a></span></div>`).join("")}</section>` : "";
+  const who = people.length ? `<section><h2>Clipping this week</h2>${people.map((p) => `<a class="cl-pp" href="/u/${esc(p.handle)}">${face(p)}<span><b${nm(p)}>${esc(p.pname || p.handle)}</b><small>@${esc(p.handle)}</small></span><em>${p.likes ? many(p.likes, "like", "likes") : many(p.n, "clip", "clips")}</em></a>`).join("")}</section>` : "";
   return talk || who ? `<aside class="cl-talk" aria-label="Talk">${talk}${who}</aside>` : "";
 }
 // one person in a list: picture, name, @name and how many public clips
-const person = (p) => `<a class="cl-pp" href="/u/${esc(p.handle)}">${face(p)}<span><b>${esc(p.pname || p.handle)}</b><small>@${esc(p.handle)}</small></span><em>${p.n ? many(p.n, "clip", "clips") : ""}</em></a>`;
+const person = (p) => `<a class="cl-pp" href="/u/${esc(p.handle)}">${face(p)}<span><b${nm(p)}>${esc(p.pname || p.handle)}</b><small>@${esc(p.handle)}</small></span><em>${p.n ? many(p.n, "clip", "clips") : ""}</em></a>`;
 const searchBox = (q) => `<form class="cl-find" action="/clips" method="get" role="search" autocomplete="off"><label>${svg("find")}<input type="search" name="q" value="${esc(q)}" placeholder="Search people, clips and games" aria-label="Search the Community page" maxlength="60" spellcheck="false"></label><div class="cl-sug" hidden></div></form>`;
 /// the search box's suggestions while typing: a few of each, as JSON
 export async function findJson(env, q) {
@@ -118,14 +121,14 @@ export async function findJson(env, q) {
     q: r.q,
     games: r.games.map((g) => ({ name: g.game, n: g.n, href: `/clips?game=${encodeURIComponent(g.game)}`, html: gameIcon(g, true) })),
     people: r.people.map((p) => ({ name: p.pname || p.handle, handle: p.handle, n: p.n, href: `/u/${p.handle}`, html: face(p) })),
-    clips: r.clips.map((c) => ({ name: titleOf(c), by: c.pname || c.handle, game: c.game || "", href: `/s/${c.slug || c.id}`, thumb: c.thumb ? `/s/${c.id}.jpg` : "" })),
+    clips: r.clips.map((c) => ({ id: c.id, name: titleOf(c), dur: c.dur || 0, by: c.pname || c.handle, game: c.game || "", href: `/s/${c.slug || c.id}`, thumb: c.thumb ? `/s/${c.id}.jpg` : "" })),
   };
 }
 // the clips people are talking about, as the rows of a forum: newest comment first, with that comment
 async function threads(env, game) {
   const rows = await talked(env, { game });
   if (!rows.length) return "";
-  const last = await Promise.all(rows.map((r) => env.DB.prepare("SELECT c.text, p.name AS pname, p.handle FROM comments c JOIN profiles p ON p.user_id = c.user_id WHERE c.share_id = ? AND c.hidden = 0 AND NOT EXISTS (SELECT 1 FROM suspended u WHERE u.user_id = c.user_id AND (u.until IS NULL OR u.until = 0 OR u.until > ?)) ORDER BY c.at DESC LIMIT 1").bind(r.id, Math.floor(Date.now() / 1000)).first()));
+  const last = await Promise.all(rows.map((r) => env.DB.prepare("SELECT c.text, p.name AS pname, p.handle FROM comments c JOIN profiles p ON p.user_id = c.user_id WHERE c.share_id = ? AND c.hidden = 0 AND c.text != '' AND NOT EXISTS (SELECT 1 FROM suspended u WHERE u.user_id = c.user_id AND (u.until IS NULL OR u.until = 0 OR u.until > ?)) ORDER BY c.at DESC LIMIT 1").bind(r.id, Math.floor(Date.now() / 1000)).first()));
   return `<h2>Talked about</h2><div class="cl-ts">${rows.map((r, i) => `<a class="cl-t" href="${href(r)}">${pic(r)}<span><strong>${esc(titleOf(r))}</strong><small>${[esc(r.pname || r.handle), game ? "" : esc(r.game || "")].filter(Boolean).join(" · ")}</small>${last[i] ? `<q><b>${esc(last[i].pname || last[i].handle)}:</b> ${esc(last[i].text)}</q>` : ""}</span><span><b>${short(r.said)}</b><small>${r.said === 1 ? "comment" : "comments"} · ${ago(r.last)}</small></span></a>`).join("")}</div>`;
 }
 export async function clipsPage(req, env) {
@@ -150,7 +153,7 @@ export async function clipsPage(req, env) {
   else if (!sort && !game) {
     title = "Community clips";
     const week = await list(env, { sort: "week", limit: 7 }), fresh = await list(env, { sort: "new", limit: 12 }), top = week[0];
-    const spot = top ? `<a class="spot" href="${href(top)}">${pic(top)}<div><small>Clip of the week</small><strong>${esc(titleOf(top))}</strong><span class="by">${face(top)}<span>${esc(top.pname || top.handle)}<br><small>${facts(top)}</small></span></span><span class="cl-btn">Watch</span></div></a>` : "";
+    const spot = top ? `<a class="spot" href="${href(top)}">${pic(top)}<div><small>Clip of the week</small><strong>${esc(titleOf(top))}</strong><span class="by">${face(top)}<span><span${nm(top)}>${esc(top.pname || top.handle)}</span><br><small>${facts(top)}</small></span></span><span class="cl-btn">Watch</span></div></a>` : "";
     const others = week.slice(1, 7), seen = new Set(week.slice(0, 7).map((x) => x.id)), rest = fresh.filter((x) => !seen.has(x.id)).slice(0, 12);
     const [side, talk] = await Promise.all([sideOf(env, ""), threads(env, "")]);
     main = `<div class="cl-home"><h1>${title}</h1>${side}<div>${spot}${others.length ? `<h2>This week</h2><div class="cl-grid">${others.map(clipCard).join("")}</div>` : ""}${talk}${rest.length ? `<h2>New</h2><div class="cl-grid">${rest.map(clipCard).join("")}</div>` : ""}`

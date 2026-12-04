@@ -485,6 +485,25 @@ jobs:
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with:
           path: out
+      - name: Fixed copy of this version (for winget, Scoop, Chocolatey, AUR)
+        # Package managers pin a file's hash, and "latest" is overwritten every release, so each Stable version also
+        # gets its own release vX.Y.Z with the two Windows files, the Linux tar.gz and SHA256SUMS.txt. It runs BEFORE
+        # "latest" is made: the server's fallback (releaseFromWeb) only trusts the releases feed when its newest entry is
+        # "latest". --latest=false keeps GitHub's own "Latest" mark on "latest". Internal "#" builds and beta / dev get
+        # none. Can't stop a release.
+        if: env.CHANNEL == 'stable'
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          msg=$(git log -1 --pretty=%s); case "$msg" in "#"*) echo "internal build - no fixed copy"; exit 0;; esac
+          V=$(cat ci/version.txt 2>/dev/null | tr -d ' \r\n'); [ -n "$V" ] || exit 0
+          files=$(find out -type f \( -name 'Echo-Setup.exe' -o -name 'Echo-Windows-portable.zip' -o -name 'Echo-linux-x86_64.tar.gz' \))
+          [ -n "$files" ] || { echo "no files (both builds failed?)"; exit 0; }
+          (for f in $files; do (cd "$(dirname "$f")" && sha256sum "$(basename "$f")"); done) > SHA256SUMS.txt
+          cat SHA256SUMS.txt
+          gh release view "v$V" >/dev/null 2>&1 && { echo "v$V exists already"; exit 0; }
+          gh release create "v$V" $files SHA256SUMS.txt --latest=false --target "$GITHUB_SHA" --title "Echo $V (fixed download)" --notes "The files of Echo $V at an address that never changes, for package managers. For a normal download, take the latest release: https://github.com/${{ github.repository }}/releases/latest"
       - name: Publish as the channel's release ("latest" = stable, "beta", "dev")
         env:
           GH_TOKEN: ${{ github.token }}

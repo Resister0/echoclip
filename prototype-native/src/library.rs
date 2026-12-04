@@ -121,6 +121,13 @@ fn name_time(name: &str) -> Option<SystemTime> {
     (secs > 0).then(|| SystemTime::UNIX_EPOCH + std::time::Duration::from_secs(secs as u64))
 }
 
+/// Newest or oldest first by (time, the edit's own time). An edit counts as made right after its original: with Newest
+/// first it stands just before it (the newest edit first), with Oldest first just after it.
+fn time_order(a: (SystemTime, Option<SystemTime>), b: (SystemTime, Option<SystemTime>), new: bool) -> std::cmp::Ordering {
+    let o = a.0.cmp(&b.0).then(a.1.cmp(&b.1));
+    if new { o.reverse() } else { o }
+}
+
 /// Where edits stand in the library: next to the clip they were made from, not at the day of the edit. The original's
 /// time - or, when that clip is gone, the time in the edit's name. (clip, its time, the edit's own time)
 fn edit_spots(all: &[&Clip]) -> HashMap<usize, (SystemTime, SystemTime)> {
@@ -1308,10 +1315,9 @@ impl LibModel {
         } else {
             edit_spots(&all.iter().map(|c| &**c).collect::<Vec<_>>())
         };
-        let at = |i: usize| spots.get(&i).map_or(all[i].mtime, |s| s.0);
-        let after = |i: usize| spots.get(&i).map(|s| s.1);
+        let at = |i: usize| (spots.get(&i).map_or(all[i].mtime, |s| s.0), spots.get(&i).map(|s| s.1));
         match self.sort.borrow().as_str() {
-            "old" => v.sort_by(|&a, &b| at(a).cmp(&at(b)).then(after(a).cmp(&after(b)))),
+            "old" => v.sort_by(|&a, &b| time_order(at(a), at(b), false)),
             "big" => v.sort_by(|&a, &b| all[b].size.cmp(&all[a].size)),
             "long" => {
                 // clips without a .dur use the length ffprobe found (lib_prefs::probe_long)
@@ -1320,8 +1326,7 @@ impl LibModel {
                 v.sort_by(|&a, &b| d(b).total_cmp(&d(a)))
             }
             "name" => v.sort_by(|&a, &b| natural_cmp(&all[a].name, &all[b].name)),
-            // an edit comes right after its original either way
-            _ => v.sort_by(|&a, &b| at(b).cmp(&at(a)).then(after(a).cmp(&after(b)))),
+            _ => v.sort_by(|&a, &b| time_order(at(a), at(b), true)),
         }
         *self.spots.borrow_mut() = spots;
         *self.view.borrow_mut() = v;
@@ -2938,12 +2943,11 @@ mod patch_tests {
         assert_eq!(s.len(), 4);
         let order = |new: bool| {
             let mut v: Vec<usize> = (0..4).collect();
-            let at = |i: usize| s.get(&i).map_or(all[i].mtime, |x| x.0);
-            let after = |i: usize| s.get(&i).map(|x| x.1);
-            v.sort_by(|&a, &b| if new { at(b).cmp(&at(a)) } else { at(a).cmp(&at(b)) }.then(after(a).cmp(&after(b))));
+            let at = |i: usize| (s.get(&i).map_or(all[i].mtime, |x| x.0), s.get(&i).map(|x| x.1));
+            v.sort_by(|&a, &b| time_order(at(a), at(b), new));
             v
         };
-        assert_eq!(order(true), [3, 0, 1, 2]);
+        assert_eq!(order(true), [3, 2, 1, 0], "Newest: the edits just before their original, the newest edit first");
         assert_eq!(order(false), [0, 1, 2, 3]);
     }
     #[test]

@@ -17,4 +17,4 @@ clipper_ffmpeg.log
 /flatpak/flathub/
 
 # design tool state - never commit or deploy
-cloud/site/.taste-skill/
+.taste-skill/

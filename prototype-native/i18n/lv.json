@@ -2933,9 +2933,9 @@
   "Records": "Ieraksta",
   "See the plans": "Skatīt plānus",
   "Shown big at the top of your page. Links with a password or a view limit can't be featured.": "Liels tavas lapas augšā. Saites ar paroli vai skatījumu limitu nevar izcelt.",
-  "Shown under your text. Names on these sites only (paste a whole address and the name is taken from it), so nobody can hide a bad link in a profile.": "Zem tava teksta. Tikai vārdi šajās vietnēs (ielīmē visu adresi, un vārds tiks paņemts no tās), lai neviens nevarētu paslēpt sliktu saiti profilā.",
+  "Shown under your text. Only names on these sites: paste a full address and Echo takes the name from it.": "Zem tava teksta. Tikai vārdi šajās vietnēs (ielīmē visu adresi, un vārds tiks paņemts no tās), lai neviens nevarētu paslēpt sliktu saiti profilā.",
   "Site": "Vietne",
-  "Their order on your page, and which ones show. A box with nothing in it stays away by itself.": "To secība tavā lapā un kuri redzami. Tukšs bloks paslēpjas pats.",
+  "Pick which boxes show and in what order. Empty boxes are hidden.": "To secība tavā lapā un kuri redzami. Tukšs bloks paslēpjas pats.",
   "Top games": "Top spēles",
   "Turns slowly": "Lēni griežas",
   "Unlink": "Atsaistīt",
@@ -2943,7 +2943,19 @@
   "What you play on. Fill in takes the graphics card, processor and how Echo records from this PC.": "Uz kā tu spēlē. Aizpildīt paņem videokarti, procesoru un to, kā Echo ieraksta šajā datorā.",
   "YOUR PAGE": "TAVA LAPA",
   "With Echo Premium": "Ar Echo Premium",
-  "Select a text, caption, box or picture first": "Vispirms izvēlies tekstu, parakstu, bloku vai attēlu"
+  "Select a text, caption, box or picture first": "Vispirms izvēlies tekstu, parakstu, bloku vai attēlu",
+  "Use Discord": "Izmantot Discord",
+  "Finish in your browser": "Pabeidz pārlūkā",
+  "Allow Echo on Discord's page in your browser. Echo signs in by itself as soon as you're done.": "Atļauj Echo Discord lapā savā pārlūkā. Echo pieslēgsies pats, tiklīdz būsi beidzis.",
+  "Signing in with Discord isn't available yet. Use your email for now.": "Pieslēgšanās ar Discord vēl nav pieejama. Pagaidām izmanto savu e-pastu.",
+  "Signing in with Discord took too long. Try again.": "Pieslēgšanās ar Discord aizņēma pārāk ilgu laiku. Mēģini vēlreiz.",
+  "Continue with Discord": "Turpināt ar Discord",
+  "Sign in with email": "Pieteikties ar e-pastu",
+  "5 GB free. No password needed.": "5 GB bez maksas. Parole nav vajadzīga.",
+  "Your free Echo account. It's the same one as in Settings > Cloud.": "Tavs bezmaksas Echo konts. Tas pats, kas Iestatījumi > Mākonis.",
+  "Your page at echoclip.link/u/yourname, with your name, a picture, a short bio and up to 6 clips.": "Tava lapa echoclip.link/u/tavsvārds ar tavu vārdu, attēlu, īsu aprakstu un līdz 6 klipiem.",
+  "Sign in to set up your page": "Piesakies, lai izveidotu savu lapu",
+  "Use Discord or your email above.": "Izmanto Discord vai savu e-pastu augstāk."
  },
- "version": 21
+ "version": 22
 }

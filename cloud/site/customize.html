@@ -55,9 +55,9 @@
   </div>
 </section>
 <section id="cz">
-  <div class="wrap cz-grid"><div class="cz" id="cz-body"></div><aside class="cz-pv" id="cz-pv" hidden aria-label="Preview"><p>Your page <span>· shows what's saved</span></p><div class="cz-pvw"><iframe id="cz-pvf" title="Your page" tabindex="-1"></iframe></div></aside></div>
+  <div class="wrap cz-grid"><div class="cz" id="cz-body"></div><aside class="cz-pv" id="cz-pv" hidden aria-label="Preview"><p>Your page <span>· changes show here before you save. Click a part to change it</span></p><div class="cz-pvw"><iframe id="cz-pvf" title="Your page" tabindex="-1"></iframe></div></aside></div>
 </section>
-<div class="cz-bar" id="cz-bar" hidden><span id="cz-msg" role="status"></span><button class="cz-b ghost" id="cz-undo" type="button">Discard</button><button class="cz-b primary" id="cz-save" type="button">Save</button></div>
+<div class="cz-bar" id="cz-bar" hidden><span id="cz-msg" role="status"></span><button class="cz-b ghost cz-step" id="cz-back" type="button" title="Step back (Ctrl+Z)" aria-label="Step back" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 14L4 9l5-5 M4 9h10a6 6 0 0 1 0 12h-3"/></svg></button><button class="cz-b ghost cz-step" id="cz-fwd" type="button" title="Step forward (Ctrl+Shift+Z)" aria-label="Step forward" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 14l5-5-5-5 M20 9H10a6 6 0 0 0 0 12h3"/></svg></button><button class="cz-b ghost" id="cz-undo" type="button">Discard</button><button class="cz-b primary" id="cz-save" type="button">Save</button></div>
 </main>
 <footer class="footer closing footer--dark ec-subfoot">
   <div class="wrap">
@@ -88,6 +88,7 @@
 </footer>
 <script src="/site.js"></script>
 <script src="/ask.js" defer></script>
+<script src="/customize-theme.js" defer></script>
 <script src="/customize.js" defer></script>
 <script type="module" src="/assets/system.js"></script>
 <script type="module" src="/assets/motion/motion.js"></script>

@@ -15,6 +15,7 @@ mod edrender;
 mod ed_clipboard; // editor Ctrl+C / Ctrl+V of texts, captions, boxes and layers
 mod ed_capmove; // 3 Dec 2026: captions list - drag a caption to another place in the order
 mod ed_textbmp; // 3 Dec 2026: editor texts over pasted pictures / layers in the preview
+mod discord_signin;
 mod web_hand; // 3 Dec 2026: open echoclip.link pages signed in (one-time code)
 mod editor;
 mod ed_bench; // 11 Nov 2026: test hook ECHO_TL_BENCH - timeline scrolling, measured
@@ -40,6 +41,7 @@ mod lib_sound;
 mod lib_net;
 mod lib_set;
 mod cloud;
+mod link_gate;
 mod cloud_live; // cloud player overlay, background upload progress, space warnings
 mod setup;
 mod lib_color;

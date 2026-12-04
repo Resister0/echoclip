@@ -2933,9 +2933,9 @@
   "Records": "Grava em",
   "See the plans": "Ver os planos",
   "Shown big at the top of your page. Links with a password or a view limit can't be featured.": "Aparece grande no topo da sua página. Links com senha ou limite de visualizações não podem ficar em destaque.",
-  "Shown under your text. Names on these sites only (paste a whole address and the name is taken from it), so nobody can hide a bad link in a profile.": "Aparecem abaixo do seu texto. Só nomes nesses sites (cole um endereço inteiro e o nome é tirado dele), para ninguém esconder um link ruim num perfil.",
+  "Shown under your text. Only names on these sites: paste a full address and Echo takes the name from it.": "Aparecem abaixo do seu texto. Só nomes nesses sites (cole um endereço inteiro e o nome é tirado dele), para ninguém esconder um link ruim num perfil.",
   "Site": "Site",
-  "Their order on your page, and which ones show. A box with nothing in it stays away by itself.": "A ordem delas na sua página e quais aparecem. Uma caixa vazia some sozinha.",
+  "Pick which boxes show and in what order. Empty boxes are hidden.": "A ordem delas na sua página e quais aparecem. Uma caixa vazia some sozinha.",
   "Top games": "Jogos top",
   "Turns slowly": "Gira devagar",
   "Unlink": "Desvincular",
@@ -2943,7 +2943,19 @@
   "What you play on. Fill in takes the graphics card, processor and how Echo records from this PC.": "No que você joga. Preencher pega a placa de vídeo, o processador e como o Echo grava neste PC.",
   "YOUR PAGE": "SUA PÁGINA",
   "With Echo Premium": "Com o Echo Premium",
-  "Select a text, caption, box or picture first": "Selecione primeiro um texto, uma legenda, uma caixa ou uma imagem"
+  "Select a text, caption, box or picture first": "Selecione primeiro um texto, uma legenda, uma caixa ou uma imagem",
+  "Use Discord": "Usar Discord",
+  "Finish in your browser": "Termine no navegador",
+  "Allow Echo on Discord's page in your browser. Echo signs in by itself as soon as you're done.": "Permita o Echo na página do Discord no seu navegador. O Echo entra sozinho assim que você terminar.",
+  "Signing in with Discord isn't available yet. Use your email for now.": "Entrar com o Discord ainda não está disponível. Use seu e-mail por enquanto.",
+  "Signing in with Discord took too long. Try again.": "Entrar com o Discord demorou demais. Tente de novo.",
+  "Continue with Discord": "Continuar com o Discord",
+  "Sign in with email": "Entrar com e-mail",
+  "5 GB free. No password needed.": "5 GB grátis. Sem senha.",
+  "Your free Echo account. It's the same one as in Settings > Cloud.": "Sua conta grátis do Echo. É a mesma de Configurações > Nuvem.",
+  "Your page at echoclip.link/u/yourname, with your name, a picture, a short bio and up to 6 clips.": "Sua página em echoclip.link/u/seunome, com seu nome, uma foto, uma bio curta e até 6 clipes.",
+  "Sign in to set up your page": "Entre para montar sua página",
+  "Use Discord or your email above.": "Use o Discord ou seu e-mail acima."
  },
- "version": 21
+ "version": 22
 }

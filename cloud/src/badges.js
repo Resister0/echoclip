@@ -47,17 +47,31 @@ export async function supporterOf(env, user, mail) {
   return { on: !!user.polar_sub && !over, since, early: since > 0 && since < EARLY_SUPPORT, years: Math.floor(((r && r.months) || 0) / 12) };
 }
 
+/// "mod" or "helper" for someone on the moderation team (Admin > Moderation), "" for everyone else. The team gets Echo
+/// Premium's profile extras, and moderators the Moderator badge while they're on it (3 Dec 2026).
+export async function teamLevel(env, userId) {
+  try {
+    const r = await env.DB.prepare("SELECT level FROM mods WHERE user_id = ?").bind(userId).first();
+    return r ? r.level || "mod" : "";
+  } catch {
+    // no mods table yet: nobody is on the team
+    return "";
+  }
+}
+
 /// the badges of a profile, in the order they're shown: [{ id, name, about, icon, color }]
 export async function badgesOf(env, p, sup) {
-  const given = ((await env.DB.prepare("SELECT badge FROM badges WHERE user_id = ?").bind(p.user_id).all()).results || []).map((r) => r.badge);
+  const rows = (await env.DB.prepare("SELECT badge, at FROM badges WHERE user_id = ?").bind(p.user_id).all()).results || [];
+  const given = rows.map((r) => r.badge), at = Object.fromEntries(rows.map((r) => [r.badge, r.at]));
   const has = new Set(given);
   // Early Premium stays for good; the plain Premium badge only while the plan runs
   if (sup.early) has.add("early_premium");
   else if (sup.on) has.add("premium");
   if (sup.years > 0) has.add("years");
   if (p.created < EARLY_PROFILE) has.add("early");
+  if ((await teamLevel(env, p.user_id)) === "mod") has.add("mod");
   const text = (k) => (k === "years" && sup.years > 1 ? [`${sup.years} years of Premium`, `Has had Echo Premium for ${sup.years} years`] : BADGES[k]);
-  return Object.keys(BADGES).filter((k) => has.has(k)).map((k) => ({ id: k, name: text(k)[0], about: text(k)[1], icon: BADGES[k][2], color: BADGES[k][3] }));
+  return Object.keys(BADGES).filter((k) => has.has(k)).map((k) => ({ id: k, name: text(k)[0], about: text(k)[1], icon: BADGES[k][2], color: BADGES[k][3], ...(at[k] ? { at: at[k] } : {}) }));
 }
 
 /// order.paid / order.refunded of Polar. only plans count.

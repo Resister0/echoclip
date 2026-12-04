@@ -381,3 +381,58 @@ impl Recorder {
         Err("Deleting is taking long - try again, it continues where it stopped".into())
     }
 }
+
+/// "Continue with Discord" (3 Dec 2026): Echo keeps a secret, the browser gets only its SHA-256, and Echo asks
+/// /auth/discord/poll with the secret until the server has a session for it. The token never passes the browser.
+fn discord_secret() -> Result<(String, String), String> {
+    use ring::rand::SecureRandom;
+    let mut b = [0u8; 32];
+    ring::rand::SystemRandom::new().fill(&mut b).map_err(|_| "Couldn't make a sign-in key".to_string())?;
+    let hex = |x: &[u8]| x.iter().map(|v| format!("{v:02x}")).collect::<String>();
+    let secret = hex(&b);
+    let hash = hex(ring::digest::digest(&ring::digest::SHA256, secret.as_bytes()).as_ref());
+    Ok((secret, hash))
+}
+
+/// the poll's answer: Some((token, email)) once signed in, None while the browser isn't done
+fn discord_answer(v: &serde_json::Value) -> Option<(String, String)> {
+    let token = v["token"].as_str().filter(|t| t.len() >= 32 && t.chars().all(|c| c.is_ascii_hexdigit()))?;
+    Some((token.to_string(), v["email"].as_str().unwrap_or("").trim().to_lowercase()))
+}
+
+impl Recorder {
+    /// Discord sign-in step 1: (the address to open in the browser, the secret to poll with)
+    pub fn echocloud_discord_begin(&self) -> Result<(String, String), String> {
+        let api = ec_api(&self.settings());
+        if !ec_call(&api, "GET", "/auth/discord/ready", "", None)?["ready"].as_bool().unwrap_or(false) {
+            return Err("Signing in with Discord isn't available yet. Use your email for now.".into());
+        }
+        let (secret, hash) = discord_secret()?;
+        Ok((format!("{api}/auth/discord?app={hash}"), secret))
+    }
+
+    /// Discord sign-in step 2, every few seconds: Some((token, email)) once the browser is done
+    pub fn echocloud_discord_poll(&self, secret: &str) -> Result<Option<(String, String)>, String> {
+        let v = ec_call(&ec_api(&self.settings()), "POST", "/auth/discord/poll", "", Some(serde_json::json!({ "secret": secret })))?;
+        Ok(discord_answer(&v))
+    }
+}
+
+#[cfg(test)]
+mod discord_tests {
+    use super::{discord_answer, discord_secret};
+    use serde_json::json;
+    #[test]
+    fn the_browser_gets_only_the_hash() {
+        let (s, h) = discord_secret().unwrap();
+        assert_eq!((s.len(), h.len()), (64, 64));
+        assert_ne!(s, h);
+    }
+    #[test]
+    fn waiting_until_a_real_token_comes() {
+        assert_eq!(discord_answer(&json!({ "waiting": true })), None);
+        assert_eq!(discord_answer(&json!({ "token": "short" })), None);
+        let t = "a".repeat(64);
+        assert_eq!(discord_answer(&json!({ "token": t, "email": " Me@X.dk " })), Some((t.clone(), "me@x.dk".into())));
+    }
+}
