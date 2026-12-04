@@ -1136,7 +1136,7 @@
   "Path=": "Path=",
   "Pause": "Pauzeren",
   "Pause (Space)": "Pauzeren (Spatie)",
-  "Pause background recording while you're away from the PC; it starts again on your next key or mouse move": "Pauzeer het opnemen op de achtergrond terwijl je niet bij de pc bent; het start weer bij je volgende toetsaanslag of muisbeweging",
+  "Pause recording while you're away from the PC (never during a game or a voice call). It starts again on your next key or mouse move.": "Pauzeert de opname terwijl je niet achter de pc zit (nooit tijdens een game of een spraakgesprek). Hij start weer bij je volgende toets of muisbeweging.",
   "Pause when idle": "Pauzeren bij inactiviteit",
   "Paused": "Gepauzeerd",
   "Paused - {}": "Gepauzeerd - {}",

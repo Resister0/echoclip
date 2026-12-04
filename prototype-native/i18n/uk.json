@@ -1136,7 +1136,7 @@
   "Path=": "Path=",
   "Pause": "Пауза",
   "Pause (Space)": "Пауза (Space)",
-  "Pause background recording while you're away from the PC; it starts again on your next key or mouse move": "Ставити фоновий запис на паузу, поки тебе немає за ПК; він знову запуститься, щойно ти натиснеш клавішу чи поворушиш мишею",
+  "Pause recording while you're away from the PC (never during a game or a voice call). It starts again on your next key or mouse move.": "Ставить запис на паузу, поки ти не за ПК (ніколи під час гри чи голосового дзвінка). Він продовжиться при наступному натисканні клавіші або русі миші.",
   "Pause when idle": "Пауза під час простою",
   "Paused": "На паузі",
   "Paused - {}": "На паузі - {}",

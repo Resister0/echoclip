@@ -1136,7 +1136,7 @@
   "Path=": "Path=",
   "Pause": "Duraklat",
   "Pause (Space)": "Duraklat (Space)",
-  "Pause background recording while you're away from the PC; it starts again on your next key or mouse move": "PC'den uzaktayken arka plan kaydını duraklat; bir sonraki tuş ya da fare hareketinde yeniden başlar",
+  "Pause recording while you're away from the PC (never during a game or a voice call). It starts again on your next key or mouse move.": "Bilgisayarın başında değilken kaydı duraklatır (oyun veya sesli arama sırasında asla). Bir sonraki tuşa basışında veya fare hareketinde yeniden başlar.",
   "Pause when idle": "Boştayken duraklat",
   "Paused": "Duraklatıldı",
   "Paused - {}": "Duraklatıldı - {}",

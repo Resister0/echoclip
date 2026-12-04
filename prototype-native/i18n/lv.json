@@ -1136,7 +1136,7 @@
   "Path=": "Path=",
   "Pause": "Pauze",
   "Pause (Space)": "Pauze (Space)",
-  "Pause background recording while you're away from the PC; it starts again on your next key or mouse move": "Apturēt ierakstīšanu fonā, kamēr esi prom no datora; tā atsākas, kad nākamreiz nospied taustiņu vai pakustini peli",
+  "Pause recording while you're away from the PC (never during a game or a voice call). It starts again on your next key or mouse move.": "Aptur ierakstu, kamēr neesi pie datora (nekad spēles vai balss zvana laikā). Tas atsāksies ar tavu nākamo taustiņu vai peles kustību.",
   "Pause when idle": "Apturēt dīkstāvē",
   "Paused": "Apturēts",
   "Paused - {}": "Apturēts - {}",

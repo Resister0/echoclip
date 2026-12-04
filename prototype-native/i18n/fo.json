@@ -1136,7 +1136,7 @@
   "Path=": "Path=",
   "Pause": "Steðga",
   "Pause (Space)": "Steðga (Space)",
-  "Pause background recording while you're away from the PC; it starts again on your next key or mouse move": "Steðga upptøkuni í bakgrundini, meðan tú ert burtur frá telduni; hon byrjar aftur, tá ið tú næst trýstir á ein knapp ella flytur músina",
+  "Pause recording while you're away from the PC (never during a game or a voice call). It starts again on your next key or mouse move.": "Steðga upptøkuni, meðan tú ert burtur frá telduni (ongantíð undir einum spæli ella einum talusamtali). Hon byrjar aftur við tínum næsta knapptrýsti ella músarrørslu.",
   "Pause when idle": "Steðga, tá ið tú ert burtur",
   "Paused": "Steðgað",
   "Paused - {}": "Steðgað - {}",

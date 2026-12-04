@@ -502,11 +502,14 @@ function appsRange(j, w) {
     newest ? ["On the newest version", onNew, `${pct(onNew)} · newest is ${esc(newest)}`] : ["On the newest version", "-", "no release out yet"],
     ...(newest ? [["Outdated", old, old ? `${pct(old)} haven't updated yet` : "everyone is up to date"]] : []),
     [`${lite ? "In use" : "PCs"} per day`, n1(avgOf(w.days, pcsOf)), w.s === 1 ? "the day picked" : `average over the ${w.s} days picked`]];
-  const dbox = `<div class="dbox">${box.map(([l, v, s]) => `<div><div class="k">${l}</div><div class="v">${typeof v === "number" ? v.toLocaleString() : v}</div><div class="s">${s}</div></div>`).join("")}</div>`;
   // versions for the range: different PCs where the server still knows them (15 days), else computer-days
   const U = A.uniq;
   const uk = U && U.since ? (w.s === 1 ? (U[w.end] ? w.end : null) : w.end === SRV && (w.s === 7 || w.s === 14) ? String(w.s) : null) : null;
   const lbl = w.s === 1 ? dayName(w.end) : `${shortDay(w.start)} – ${shortDay(w.end)}`;
+  // 4 Dec 2026: how many PCs are on each update channel, up top (the table under the versions was easy to miss)
+  const chs = uk && U[uk].ch, chN = (k) => (chs && chs[k] ? chs[k].windows + chs[k].linux : 0);
+  if (chs) box.splice(box.length - 1, 0, ["Beta / Dev", `${chN("beta")} / ${chN("dev")}`, `update channels · Stable ${chN("stable").toLocaleString()}${chN("") ? ` · not known ${chN("")}` : ""}`]);
+  const dbox = `<div class="dbox">${box.map(([l, v, s]) => `<div><div class="k">${l}</div><div class="v">${typeof v === "number" ? v.toLocaleString() : v}</div><div class="s">${s}</div></div>`).join("")}</div>`;
   const per = {}; for (const d of w.days) per[d] = at(d);
   const vnote = uk ? `each computer counted once, under its newest version${U.since > w.start ? ` · counting different PCs since ${esc(shortDay(U.since))} - older days aren't in it` : ""}`
     : w.s === 1 ? "the copies that checked in that day" : "over several days: computer-days (a computer counts once per day it checked in) - different PCs are only kept for the last 15 days, and only for today, yesterday, 7 and 14 days";
