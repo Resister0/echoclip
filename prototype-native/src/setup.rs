@@ -600,6 +600,39 @@ fn ver_key(s: &str) -> (u32, u32, u32, u32) {
     (n.first().copied().unwrap_or(0), n.get(1).copied().unwrap_or(0), n.get(2).copied().unwrap_or(0), pre)
 }
 
+/// Linux: Echo installed by a package manager (the AUR package puts it under /opt, owned by root). The package manager
+/// updates it there; Echo can't and shouldn't replace its own program file. owner = the program folder's owner, me = mine.
+fn managed(owner: Option<u32>, me: Option<u32>) -> bool {
+    owner == Some(0) && me.is_some_and(|u| u != 0)
+}
+
+fn pkg_managed() -> bool {
+    #[cfg(target_os = "linux")]
+    {
+        use std::os::unix::fs::MetadataExt;
+        let owner = std::env::current_exe().ok().and_then(|p| p.parent().and_then(|d| std::fs::metadata(d).ok())).map(|m| m.uid());
+        let me = std::fs::metadata("/proc/self").ok().map(|m| m.uid());
+        !can_self_update() && !echo_core::linuxutil::in_flatpak() && managed(owner, me)
+    }
+    #[cfg(not(target_os = "linux"))]
+    {
+        let _ = managed;
+        false
+    }
+}
+
+#[cfg(test)]
+mod managed_tests {
+    use super::managed;
+    #[test]
+    fn root_owned_folder_is_the_package_managers() {
+        assert!(managed(Some(0), Some(1000)));
+        assert!(!managed(Some(1000), Some(1000)));
+        assert!(!managed(Some(0), Some(0)));
+        assert!(!managed(None, Some(1000)));
+    }
+}
+
 #[cfg(test)]
 mod ver_tests {
     use super::ver_gt;
@@ -645,7 +678,7 @@ fn linux_update_cmd() -> Option<String> {
         let flatpak = echo_core::linuxutil::in_flatpak();
         #[cfg(not(target_os = "linux"))]
         let flatpak = false;
-        if flatpak || can_self_update() {
+        if flatpak || can_self_update() || pkg_managed() {
             return None;
         }
         let exe = std::env::current_exe().ok()?;
@@ -666,6 +699,8 @@ fn linux_update_cmd() -> Option<String> {
 fn install_label() -> &'static str {
     if can_self_update() {
         "Restart Echo"
+    } else if pkg_managed() {
+        "How to update"
     } else if linux_update_cmd().is_some() {
         "Copy update command"
     } else {
@@ -1075,6 +1110,10 @@ pub fn install(a: &AppWindow) {
         check_updates(a, true);
         return;
     };
+    if pkg_managed() {
+        crate::toast(a, crate::i18n::tr("Echo came from your package manager. Update it there, for example with yay -Syu."));
+        return;
+    }
     if !can_self_update() || u.url.is_empty() {
         // Echo's update_install for the Linux tar.gz build: the command goes on the clipboard
         if let Some(cmd) = linux_update_cmd() {

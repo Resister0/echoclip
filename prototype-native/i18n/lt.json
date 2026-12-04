@@ -2933,9 +2933,9 @@
   "Records": "Įrašo",
   "See the plans": "Peržiūrėti planus",
   "Shown big at the top of your page. Links with a password or a view limit can't be featured.": "Didelis tavo puslapio viršuje. Nuorodų su slaptažodžiu ar peržiūrų riba negalima rodyti.",
-  "Shown under your text. Names on these sites only (paste a whole address and the name is taken from it), so nobody can hide a bad link in a profile.": "Po tavo tekstu. Tik vardai šiose svetainėse (įklijuok visą adresą ir vardas bus paimtas iš jo), kad niekas neįslėptų blogos nuorodos profilyje.",
+  "Shown under your text. Only names on these sites: paste a full address and Echo takes the name from it.": "Po tavo tekstu. Tik vardai šiose svetainėse (įklijuok visą adresą ir vardas bus paimtas iš jo), kad niekas neįslėptų blogos nuorodos profilyje.",
   "Site": "Svetainė",
-  "Their order on your page, and which ones show. A box with nothing in it stays away by itself.": "Jų tvarka tavo puslapyje ir kurie rodomi. Tuščias blokas pasislepia pats.",
+  "Pick which boxes show and in what order. Empty boxes are hidden.": "Jų tvarka tavo puslapyje ir kurie rodomi. Tuščias blokas pasislepia pats.",
   "Top games": "Top žaidimai",
   "Turns slowly": "Lėtai sukasi",
   "Unlink": "Atsieti",
@@ -2943,7 +2943,19 @@
   "What you play on. Fill in takes the graphics card, processor and how Echo records from this PC.": "Ant ko žaidi. Užpildyti paima vaizdo plokštę, procesorių ir kaip Echo įrašo šiame kompiuteryje.",
   "YOUR PAGE": "TAVO PUSLAPIS",
   "With Echo Premium": "Su Echo Premium",
-  "Select a text, caption, box or picture first": "Pirmiau pasirink tekstą, subtitrą, bloką ar paveikslėlį"
+  "Select a text, caption, box or picture first": "Pirmiau pasirink tekstą, subtitrą, bloką ar paveikslėlį",
+  "Use Discord": "Naudoti Discord",
+  "Finish in your browser": "Užbaikite naršyklėje",
+  "Allow Echo on Discord's page in your browser. Echo signs in by itself as soon as you're done.": "Leiskite Echo Discord puslapyje savo naršyklėje. Echo prisijungs pats, kai tik baigsite.",
+  "Signing in with Discord isn't available yet. Use your email for now.": "Prisijungimas per Discord dar neveikia. Kol kas naudokite el. paštą.",
+  "Signing in with Discord took too long. Try again.": "Prisijungimas per Discord užtruko per ilgai. Bandykite dar kartą.",
+  "Continue with Discord": "Tęsti su Discord",
+  "Sign in with email": "Prisijunk el. paštu",
+  "5 GB free. No password needed.": "5 GB nemokamai. Slaptažodžio nereikia.",
+  "Your free Echo account. It's the same one as in Settings > Cloud.": "Tavo nemokama Echo paskyra. Ta pati, kaip Nustatymai > Debesis.",
+  "Your page at echoclip.link/u/yourname, with your name, a picture, a short bio and up to 6 clips.": "Tavo puslapis adresu echoclip.link/u/tavovardas su tavo vardu, nuotrauka, trumpu aprašymu ir iki 6 klipų.",
+  "Sign in to set up your page": "Prisijunk, kad susikurtum puslapį",
+  "Use Discord or your email above.": "Naudok Discord arba savo el. paštą viršuje."
  },
- "version": 22
+ "version": 23
 }

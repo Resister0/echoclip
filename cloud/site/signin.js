@@ -26,6 +26,7 @@
   const first = [$("si-h").textContent, $("si-lead").textContent];
   const step = (code) => {
     $("si-mail").hidden = $("si-new").hidden = code; $("si-code").hidden = $("si-again").hidden = !code; err();
+    $("si-dc").hidden = code || !discordOn;
     $("si-h").textContent = code ? "Type the code" : first[0];
     $("si-lead").textContent = code ? `Six numbers, on their way to ${email}. Good for 10 minutes.` : first[1];
     cd.value = ""; $(code ? "cd" : "em").focus(); draw();
@@ -37,6 +38,16 @@
     if (r.no) { err(r.no); return false; }
     return true;
   };
+  let discordOn = false;
+  // "Continue with Discord" only once the server has it set up (server: discordauth.js); it comes back signed in
+  fetch("/auth/discord/ready").then((r) => r.json()).then((x) => {
+    if (!x.ready) return;
+    $("si-dc-a").href = `/auth/discord?next=${encodeURIComponent(next)}`;
+    $("si-dc").hidden = !$("si-code").hidden;
+    first[1] = "Use your Discord account, or we send you a code by email. There is no password to remember or lose.";
+    if ($("si-code").hidden) $("si-lead").textContent = first[1];
+    discordOn = true;
+  }).catch(() => {});
   $("si-mail").onsubmit = async (e) => { e.preventDefault(); email = $("em").value.trim(); if (await ask()) step(true); };
   let going = false;
   $("si-code").onsubmit = async (e) => {

@@ -91,56 +91,56 @@
 
     <div class="toggle" role="group" aria-label="Billing period">
       <button type="button" class="on" data-int="month">Monthly</button>
-      <button type="button" data-int="year">Yearly <em>2 months free</em></button>
+      <button type="button" data-int="year" data-look="yearly">Yearly <em>2 months free</em></button>
     </div>
 
     <div class="plans" id="plans">
-      <div class="plan">
+      <div class="plan" data-look="plan-free">
         <div class="tag"></div>
         <h3>5 GB</h3>
         <div class="price">Free</div>
         <ul><li>Automatic backup of new clips</li><li>Share links that play in Discord</li><li>Clips on all your PCs</li></ul>
       </div>
       <!-- paid plans are filled in from /plans (the live prices in Polar); these are the fallback -->
-      <div class="plan best" data-gb="250"><div class="tag">Most popular</div><h3>250 GB</h3>
+      <div class="plan best" data-gb="250" data-look="plan-250"><div class="tag">Most popular</div><h3>250 GB</h3>
         <div class="price" data-month="€4.95" data-year="€47.95">€4.95 <small>/ month</small></div>
         <ul><li>Everything in Free</li><li>Room for a big clip library</li><li>All the extras below</li><li>Cancel any time</li></ul></div>
-      <div class="plan" data-gb="500"><div class="tag"></div><h3>500 GB</h3>
+      <div class="plan" data-gb="500" data-look="plan-500"><div class="tag"></div><h3>500 GB</h3>
         <div class="price" data-month="€9.95" data-year="€95.95">€9.95 <small>/ month</small></div>
         <ul><li>Everything in Free</li><li>For daily clippers</li><li>All the extras below</li><li>Cancel any time</li></ul></div>
-      <div class="plan" data-gb="1000"><div class="tag"></div><h3>1 TB</h3>
+      <div class="plan" data-gb="1000" data-look="plan-1000"><div class="tag"></div><h3>1 TB</h3>
         <div class="price" data-month="€19" data-year="€189">€19 <small>/ month</small></div>
         <ul><li>Everything in Free</li><li>Keep (almost) everything</li><li>All the extras below</li><li>Cancel any time</li></ul></div>
     </div>
 
-    <p class="fine" style="margin-top:28px;font-size:15px;color:var(--muted)">Don't want to pay? Echo also backs up to Google Drive, MEGA, pCloud, Filen, your own server or a NAS, for free.
+    <p class="fine" data-look="own-cloud" style="margin-top:28px;font-size:15px;color:var(--muted)">Don't want to pay? Echo also backs up to Google Drive, MEGA, pCloud, Filen, your own server or a NAS, for free.
       Everything works except share links that play in Discord. <a href="/#storage">See your options</a>.</p>
-    <p class="fine">How to upgrade: in Echo open <b>Settings → Cloud</b>, sign in to Echo Cloud and click <b>Upgrade</b>.<br>
+    <p class="fine" data-look="how">How to upgrade: in Echo open <b>Settings → Cloud</b>, sign in to Echo Cloud and click <b>Upgrade</b>.<br>
       Payments are handled by <a href="https://polar.sh" rel="noopener">Polar</a>, our merchant of record. Tax may be added at checkout depending on your country.
       Cancelling keeps your plan until the end of the period you paid for. See the <a href="/terms">terms</a>.</p>
   </div>
 </section>
 
-<section id="extras">
+<section id="extras" data-seen="sec-extras">
   <div class="wrap">
     <h2>What every paid plan adds</h2>
     <p class="sub">The three plans have the same extras, monthly and yearly. They only differ in space.</p>
     <div class="grid">
-      <div class="card"><h3>A name for your link</h3><p>echoclip.link/s/my-ace instead of a random code.</p></div>
-      <div class="card"><h3>Private links</h3><p>A password, or a number of views after which the link stops.</p></div>
-      <div class="card"><h3>Numbers for every clip</h3><p>Views per day, and where people came from.</p></div>
-      <div class="card"><h3>Links in 1440p</h3><p>Clips recorded in 1440p or more keep it in Echo Cloud, instead of 1080p. From Echo 2.0.34.</p></div>
-      <div class="card"><h3>A page that looks like you</h3><p>A background from one of your clips or a picture, a banner, a moving profile picture, a second colour and ring styles.</p></div>
-      <div class="card"><h3>More on your page</h3><p>The Echo Premium badge, links to Twitch, YouTube and more, Best moments and Setup, 12 pinned clips instead of 6, and a badge for every whole year.</p></div>
+      <div class="card" data-look="x-name"><h3>A name for your link</h3><p>echoclip.link/s/my-ace instead of a random code.</p></div>
+      <div class="card" data-look="x-private"><h3>Private links</h3><p>A password, or a number of views after which the link stops.</p></div>
+      <div class="card" data-look="x-numbers"><h3>Numbers for every clip</h3><p>Views per day, and where people came from.</p></div>
+      <div class="card" data-look="x-1440"><h3>Links in 1440p</h3><p>Clips recorded in 1440p or more keep it in Echo Cloud, instead of 1080p. From Echo 2.0.34.</p></div>
+      <div class="card" data-look="x-look"><h3>A page that looks like you</h3><p>A background from one of your clips or a picture, a banner, a moving profile picture, a second colour and ring styles.</p></div>
+      <div class="card" data-look="x-page"><h3>More on your page</h3><p>The Echo Premium badge, links to Twitch, YouTube and more, Best moments and Setup, 12 pinned clips instead of 6, and a badge for every whole year.</p></div>
     </div>
   </div>
 </section>
 
-<section id="compare">
+<section id="compare" data-seen="sec-compare">
   <div class="wrap">
     <h2>Echo Cloud or your own cloud</h2>
     <p class="sub">Use either, or both at once. Your clips always stay on your PC too.</p>
-    <div class="ec-cmp" role="table" aria-label="Echo Cloud compared with your own cloud">
+    <div class="ec-cmp" data-look="cmp" role="table" aria-label="Echo Cloud compared with your own cloud">
         <div class="ec-cmp__row ec-cmp__head" role="row">
           <span role="columnheader"><span class="sr-only">What you get</span></span>
           <div role="columnheader" class="ec-cmp__col">
@@ -159,8 +159,8 @@
         <div class="ec-cmp__row" role="row"><span role="rowheader">Setup</span><span role="cell">Nothing to set up</span><span role="cell">Connect it in a few clicks</span></div>
         <div class="ec-cmp__row" role="row"><span role="rowheader">Share links that play right inside Discord</span><span role="cell"><span class="ec-yes" aria-label="Yes"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></span></span><span role="cell"><span class="ec-no" aria-label="No">–</span><small>needs Echo Cloud</small></span></div>
       </div>
-    <h3 class="ec-q">Do I need Echo Cloud?</h3>
-    <p class="sub">No. Clips are always saved on your PC. For backups you can connect Google Drive, MEGA, pCloud, Filen, your own WebDAV/SFTP/S3 server or a NAS instead, all with free options. When you've connected your own cloud, backups go there - Echo Cloud is only used for the share links that play inside Discord.</p>
+    <h3 class="ec-q" data-look="q-need">Do I need Echo Cloud?</h3>
+    <p class="sub" data-look="q-need">No. Clips are always saved on your PC. For backups you can connect Google Drive, MEGA, pCloud, Filen, your own WebDAV/SFTP/S3 server or a NAS instead, all with free options. When you've connected your own cloud, backups go there - Echo Cloud is only used for the share links that play inside Discord.</p>
   </div>
 </section>
 

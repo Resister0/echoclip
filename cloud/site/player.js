@@ -20,7 +20,7 @@
     v.addEventListener("timeupdate", seen);
   }
   const I = {
-    play: '<path d="M8 5.5v13l11-6.5z"/>',
+    play: '<path d="M8.7 5.5v13l11-6.5z"/>',
     pause: '<path d="M7 5h3.5v14H7zM13.5 5H17v14h-3.5z"/>',
     vol: '<path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z"/><path class="w" d="M15.5 9a4 4 0 0 1 0 6M18 6.5a7.5 7.5 0 0 1 0 11"/>',
     mute: '<path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z"/><path class="w" d="M16 9.5l5 5M21 9.5l-5 5"/>',

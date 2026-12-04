@@ -2933,9 +2933,9 @@
   "Records": "Ghi hình",
   "See the plans": "Xem các gói",
   "Shown big at the top of your page. Links with a password or a view limit can't be featured.": "Hiện lớn ở đầu trang của bạn. Liên kết có mật khẩu hoặc giới hạn lượt xem không thể làm nổi bật.",
-  "Shown under your text. Names on these sites only (paste a whole address and the name is taken from it), so nobody can hide a bad link in a profile.": "Hiện dưới phần chữ của bạn. Chỉ tên trên các trang này (dán cả địa chỉ, tên sẽ được lấy từ đó), để không ai giấu được liên kết xấu trong hồ sơ.",
+  "Shown under your text. Only names on these sites: paste a full address and Echo takes the name from it.": "Hiện dưới phần chữ của bạn. Chỉ tên trên các trang này (dán cả địa chỉ, tên sẽ được lấy từ đó), để không ai giấu được liên kết xấu trong hồ sơ.",
   "Site": "Trang",
-  "Their order on your page, and which ones show. A box with nothing in it stays away by itself.": "Thứ tự của chúng trên trang của bạn và ô nào hiện. Ô trống tự ẩn đi.",
+  "Pick which boxes show and in what order. Empty boxes are hidden.": "Thứ tự của chúng trên trang của bạn và ô nào hiện. Ô trống tự ẩn đi.",
   "Top games": "Game hàng đầu",
   "Turns slowly": "Xoay chậm",
   "Unlink": "Gỡ liên kết",
@@ -2943,7 +2943,19 @@
   "What you play on. Fill in takes the graphics card, processor and how Echo records from this PC.": "Bạn chơi trên máy gì. Điền lấy card đồ họa, bộ xử lý và cách Echo ghi hình từ PC này.",
   "YOUR PAGE": "TRANG CỦA BẠN",
   "With Echo Premium": "Với Echo Premium",
-  "Select a text, caption, box or picture first": "Hãy chọn một chữ, phụ đề, ô hoặc ảnh trước"
+  "Select a text, caption, box or picture first": "Hãy chọn một chữ, phụ đề, ô hoặc ảnh trước",
+  "Use Discord": "Dùng Discord",
+  "Finish in your browser": "Hoàn tất trong trình duyệt",
+  "Allow Echo on Discord's page in your browser. Echo signs in by itself as soon as you're done.": "Cho phép Echo trên trang của Discord trong trình duyệt. Echo sẽ tự đăng nhập ngay khi bạn xong.",
+  "Signing in with Discord isn't available yet. Use your email for now.": "Đăng nhập bằng Discord chưa dùng được. Tạm thời hãy dùng email của bạn.",
+  "Signing in with Discord took too long. Try again.": "Đăng nhập bằng Discord mất quá lâu. Hãy thử lại.",
+  "Continue with Discord": "Tiếp tục với Discord",
+  "Sign in with email": "Đăng nhập bằng email",
+  "5 GB free. No password needed.": "Miễn phí 5 GB. Không cần mật khẩu.",
+  "Your free Echo account. It's the same one as in Settings > Cloud.": "Tài khoản Echo miễn phí của bạn. Đây cũng là tài khoản trong Cài đặt > Đám mây.",
+  "Your page at echoclip.link/u/yourname, with your name, a picture, a short bio and up to 6 clips.": "Trang của bạn tại echoclip.link/u/tenban, với tên, ảnh, vài dòng giới thiệu và tối đa 6 clip.",
+  "Sign in to set up your page": "Đăng nhập để tạo trang của bạn",
+  "Use Discord or your email above.": "Dùng Discord hoặc email ở trên."
  },
- "version": 19
+ "version": 20
 }

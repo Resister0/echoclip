@@ -671,15 +671,15 @@ export component ProfilePanel inherits VerticalLayout {
     spacing: 16px;
     // Echo: the second <p> of #sec-profile, above #profbody
     Text {
-        text: Tr.t("Your own little page at echoclip.link/u/yourname: a name, picture, a few words and up to 6 clips you're proud of. Share links show who clipped them. Following people, likes and comments are on the website.");
+        text: Tr.t("Your page at echoclip.link/u/yourname, with your name, a picture, a short bio and up to 6 clips.");
         font-size: T.fs-m;
         color: T.muted;
         wrap: word-wrap;
     }
     if Pf.state == "out": PBox {
         PRow {
-            label: Tr.t("Your profile appears here once you're signed in");
-            sub: Tr.t("Sign in above with your email - free, no card, no password.");
+            label: Tr.t("Sign in to set up your page");
+            sub: Tr.t("Use Discord or your email above.");
         }
     }
     if Pf.state == "loading": PBox {

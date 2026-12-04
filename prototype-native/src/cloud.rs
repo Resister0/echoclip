@@ -380,11 +380,6 @@ pub fn unshare_rel(a: &AppWindow, rel: String, done: impl FnOnce(&AppWindow, boo
 }
 
 pub fn quick_link(a: &AppWindow, idx: usize) {
-    if !on() {
-        crate::toast(a, "Set up the cloud first (Settings → Cloud)");
-        open_settings(a);
-        return;
-    }
     copy_link(a, idx, None);
 }
 
@@ -396,7 +391,12 @@ pub fn open_settings(a: &AppWindow) {
     a.global::<crate::S>().invoke_pick("cloud".into());
 }
 
+/// link_gate.rs first: no cloud = a box that says so, only your own cloud = what kind of link it makes (once)
 pub fn copy_link(a: &AppWindow, idx: usize, days: Option<u32>) {
+    crate::copy::link_gate(a, move |a| copy_link_now(a, idx, days));
+}
+
+fn copy_link_now(a: &AppWindow, idx: usize, days: Option<u32>) {
     let (Some(l), Some(r)) = (lib(), rec()) else { return };
     let c = l.clip(idx);
     let rel = rel_of(&c);
@@ -464,7 +464,7 @@ fn menu_pick(a: &AppWindow, v: &str) {
     let rel = rel_of(&c);
     let path = c.path.to_string_lossy().to_string();
     match v {
-        "setup" => open_settings(a),
+        "setup" => crate::copy::link_gate(a, |_| {}),
         // a new link gets the lifetime picked in the menu (picking one there only chooses it, it uploads nothing)
         "link" => {
             let days = if a.global::<Cm>().get_has_link() { None } else { Some(a.global::<Cm>().get_def_days().max(0) as u32) };
@@ -1180,8 +1180,14 @@ pub fn act(a: &AppWindow, store: &Rc<RefCell<crate::settings::Store>>, r: &Rc<dy
             r();
         }
     };
+    if let Some(how) = crate::discord_signin::SignIn::parse(act) {
+        match how {
+            crate::discord_signin::SignIn::Email => ec_email(a, None, Rc::new(reload)),
+            crate::discord_signin::SignIn::Discord => ec_discord(a, Rc::new(reload)),
+        }
+        return true;
+    }
     match act {
-        "ecsignin" => ec_email(a, None, Rc::new(reload)),
         "ecsignout" => {
             let id = cfg().cloud_accounts.iter().find(|x| x.provider == "echocloud").map(|x| x.id);
             crate::confirm_box(a, "Sign out of Echo Cloud?", "Your clips stay in Echo Cloud - sign in again with the same email to get them back.", "Sign out", move |a| {
@@ -1194,6 +1200,7 @@ pub fn act(a: &AppWindow, store: &Rc<RefCell<crate::settings::Store>>, r: &Rc<dy
                     crate::rec_core::sync_soon();
                     reload();
                     sync_ui(a);
+                    crate::lib_profile::open(a); // the Echo Profile page shows "signed out" at once
                 });
             });
         }
@@ -1316,19 +1323,32 @@ fn ec_code(a: &AppWindow, email: String, reload: Rc<dyn Fn()>) {
         }
         let e2 = email.clone();
         quick(a, "Signing in…", move || rc.cloud_connect("echocloud", &e2, "", &code, &Default::default()).map(|_| String::new()), move |a, res| match res {
-            Ok(_) => {
-                crate::toast(a, "Signed in to Echo Cloud");
-                crate::rec_core::sync_soon();
-                reload();
-                load_info(a);
-                crate::game_sync::soon(); // cloud-games: this account's game icons
-                crate::clip_thumbs::soon(); // clip-thumbs: this PC's card pictures to the account
-            }
+            Ok(_) => signed_in(a, &reload),
             Err(e) => {
                 crate::toast(a, e);
                 ec_code(a, email, reload);
             }
         });
+    });
+}
+
+fn signed_in(a: &AppWindow, reload: &Rc<dyn Fn()>) {
+    crate::toast(a, "Signed in to Echo Cloud");
+    crate::rec_core::sync_soon(); reload(); load_info(a);
+    crate::game_sync::soon(); crate::clip_thumbs::soon(); // this account's game icons, this PC's card pictures to it
+    crate::lib_profile::open(a); // this account's profile, also when Echo Profile is the page on show
+}
+
+/// "Continue with Discord": the waiting box; discord_signin.rs asks the server and closes it once signed in
+fn ec_discord(a: &AppWindow, reload: Rc<dyn Fn()>) {
+    let (secret, stop) = match crate::discord_signin::open() { Ok(x) => x, Err(e) => return crate::toast(a, e) };
+    let cancel = stop.clone();
+    // only Cancel stops it: a click next to the box (coming back from the browser) just closes it, and Echo still
+    // signs in by itself once the browser is done
+    crate::ask(a, crate::discord_signin::TITLE, crate::discord_signin::MSG, &[("Cancel", "cancel", "")], None, "", move |_, v, _| if v == "cancel" { cancel.store(true, std::sync::atomic::Ordering::Relaxed) });
+    quick(a, "", move || crate::discord_signin::wait(&secret, &stop), move |a, res| {
+        let d = a.global::<crate::Dlg>(); if d.get_open() && d.get_title() == crate::discord_signin::TITLE { d.invoke_answer("done".into()); }
+        match res { Ok(_) => signed_in(a, &reload), Err(e) if !e.is_empty() => crate::toast(a, e), Err(_) => {} }
     });
 }
 

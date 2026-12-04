@@ -1543,7 +1543,12 @@ impl Store {
                 let ec = accs.iter().find(|a| a["provider"] == "echocloud");
                 let size = |b: u64| crate::library::fmt_size(b);
                 let ec_rows = match ec {
-                    None => vec![self.button("Sign in with your email", "5 GB free, nothing to set up. You get a 6-digit code by email - no password.", "Sign in", "ecsignin")],
+                    // Discord's blue button first (it needs no typing), email next to it - both skip passwords
+                    None => vec![R {
+                        btn2: "Sign in with email".into(),
+                        act2: "ecsignin".into(),
+                        ..self.button("Sign in to Echo Cloud", "5 GB free. No password needed.", "Continue with Discord", "ecdiscord")
+                    }],
                     // Echo's drawEc: "Signed in · email", "X of Y used" + .ecbar, Upgrade / Manage plan (paid),
                     // Manage space, Sign out, Delete account… - one row; plan cards (#ecplans) right under it
                     Some(a) => {
@@ -1731,7 +1736,7 @@ impl Store {
                 let rows: Vec<R> = self.section("cloud").2.into_iter().next().map(|b| b.rows).unwrap_or_default();
                 (
                     "Echo Profile".into(),
-                    "One free account for everything: your profile page, share links with view counts and 5 GB of Echo Cloud backup. Signing in here also signs you in under Cloud, and the other way round.".into(),
+                    "Your free Echo account. It's the same one as in Settings > Cloud.".into(),
                     vec![bx("Sign in", rows)], // the profile itself: lib_profile.slint (ProfilePanel) under it
                     String::new(),
                 )

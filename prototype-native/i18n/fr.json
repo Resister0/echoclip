@@ -2933,9 +2933,9 @@
   "Records": "Enregistre en",
   "See the plans": "Voir les offres",
   "Shown big at the top of your page. Links with a password or a view limit can't be featured.": "Affiché en grand en haut de ta page. Les liens avec mot de passe ou limite de vues ne peuvent pas être mis à la une.",
-  "Shown under your text. Names on these sites only (paste a whole address and the name is taken from it), so nobody can hide a bad link in a profile.": "Affichés sous ton texte. Seulement des noms sur ces sites (colle une adresse entière et le nom en est tiré), pour que personne ne puisse cacher un mauvais lien dans un profil.",
+  "Shown under your text. Only names on these sites: paste a full address and Echo takes the name from it.": "Affichés sous ton texte. Seulement des noms sur ces sites (colle une adresse entière et le nom en est tiré), pour que personne ne puisse cacher un mauvais lien dans un profil.",
   "Site": "Site",
-  "Their order on your page, and which ones show. A box with nothing in it stays away by itself.": "Leur ordre sur ta page, et lesquels s'affichent. Un bloc vide disparaît tout seul.",
+  "Pick which boxes show and in what order. Empty boxes are hidden.": "Leur ordre sur ta page, et lesquels s'affichent. Un bloc vide disparaît tout seul.",
   "Top games": "Jeux favoris",
   "Turns slowly": "Tourne lentement",
   "Unlink": "Délier",
@@ -2943,7 +2943,19 @@
   "What you play on. Fill in takes the graphics card, processor and how Echo records from this PC.": "Sur quoi tu joues. Remplir prend la carte graphique, le processeur et la façon dont Echo enregistre sur ce PC.",
   "YOUR PAGE": "TA PAGE",
   "With Echo Premium": "Avec Echo Premium",
-  "Select a text, caption, box or picture first": "Sélectionne d'abord un texte, un sous-titre, un bloc ou une image"
+  "Select a text, caption, box or picture first": "Sélectionne d'abord un texte, un sous-titre, un bloc ou une image",
+  "Use Discord": "Utiliser Discord",
+  "Finish in your browser": "Terminez dans votre navigateur",
+  "Allow Echo on Discord's page in your browser. Echo signs in by itself as soon as you're done.": "Autorisez Echo sur la page de Discord dans votre navigateur. Echo se connecte tout seul dès que vous avez fini.",
+  "Signing in with Discord isn't available yet. Use your email for now.": "La connexion avec Discord n'est pas encore disponible. Utilisez votre e-mail pour l'instant.",
+  "Signing in with Discord took too long. Try again.": "La connexion avec Discord a pris trop de temps. Réessayez.",
+  "Continue with Discord": "Continuer avec Discord",
+  "Sign in with email": "Connexion par e-mail",
+  "5 GB free. No password needed.": "5 GB gratuits. Pas de mot de passe.",
+  "Your free Echo account. It's the same one as in Settings > Cloud.": "Ton compte Echo gratuit. C'est le même que dans Réglages > Cloud.",
+  "Your page at echoclip.link/u/yourname, with your name, a picture, a short bio and up to 6 clips.": "Ta page sur echoclip.link/u/tonnom, avec ton nom, une photo, une courte bio et jusqu'à 6 clips.",
+  "Sign in to set up your page": "Connecte-toi pour créer ta page",
+  "Use Discord or your email above.": "Utilise Discord ou ton e-mail ci-dessus."
  },
- "version": 21
+ "version": 22
 }

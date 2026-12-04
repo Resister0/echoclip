@@ -2933,9 +2933,9 @@
   "Records": "Neemt op in",
   "See the plans": "Bekijk de abonnementen",
   "Shown big at the top of your page. Links with a password or a view limit can't be featured.": "Groot bovenaan je pagina. Links met een wachtwoord of weergavelimiet kunnen niet uitgelicht worden.",
-  "Shown under your text. Names on these sites only (paste a whole address and the name is taken from it), so nobody can hide a bad link in a profile.": "Onder je tekst. Alleen namen op deze sites (plak een heel adres en de naam wordt eruit gehaald), zodat niemand een slechte link in een profiel kan verstoppen.",
+  "Shown under your text. Only names on these sites: paste a full address and Echo takes the name from it.": "Onder je tekst. Alleen namen op deze sites (plak een heel adres en de naam wordt eruit gehaald), zodat niemand een slechte link in een profiel kan verstoppen.",
   "Site": "Site",
-  "Their order on your page, and which ones show. A box with nothing in it stays away by itself.": "Hun volgorde op je pagina, en welke te zien zijn. Een leeg blok blijft vanzelf weg.",
+  "Pick which boxes show and in what order. Empty boxes are hidden.": "Hun volgorde op je pagina, en welke te zien zijn. Een leeg blok blijft vanzelf weg.",
   "Top games": "Topgames",
   "Turns slowly": "Draait langzaam",
   "Unlink": "Ontkoppelen",
@@ -2943,7 +2943,19 @@
   "What you play on. Fill in takes the graphics card, processor and how Echo records from this PC.": "Waarop je speelt. Invullen neemt de videokaart, processor en hoe Echo opneemt van deze pc.",
   "YOUR PAGE": "JOUW PAGINA",
   "With Echo Premium": "Met Echo Premium",
-  "Select a text, caption, box or picture first": "Selecteer eerst een tekst, ondertitel, blok of afbeelding"
+  "Select a text, caption, box or picture first": "Selecteer eerst een tekst, ondertitel, blok of afbeelding",
+  "Use Discord": "Discord gebruiken",
+  "Finish in your browser": "Maak het af in je browser",
+  "Allow Echo on Discord's page in your browser. Echo signs in by itself as soon as you're done.": "Geef Echo toestemming op de pagina van Discord in je browser. Echo logt zelf in zodra je klaar bent.",
+  "Signing in with Discord isn't available yet. Use your email for now.": "Inloggen met Discord werkt nog niet. Gebruik voorlopig je e-mail.",
+  "Signing in with Discord took too long. Try again.": "Inloggen met Discord duurde te lang. Probeer het opnieuw.",
+  "Continue with Discord": "Doorgaan met Discord",
+  "Sign in with email": "Aanmelden met e-mail",
+  "5 GB free. No password needed.": "5 GB gratis. Geen wachtwoord nodig.",
+  "Your free Echo account. It's the same one as in Settings > Cloud.": "Je gratis Echo-account. Het is dezelfde als in Instellingen > Cloud.",
+  "Your page at echoclip.link/u/yourname, with your name, a picture, a short bio and up to 6 clips.": "Je pagina op echoclip.link/u/jouwnaam, met je naam, een foto, een korte bio en tot 6 clips.",
+  "Sign in to set up your page": "Meld je aan om je pagina te maken",
+  "Use Discord or your email above.": "Gebruik hierboven Discord of je e-mail."
  },
- "version": 21
+ "version": 22
 }

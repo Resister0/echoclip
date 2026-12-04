@@ -35,9 +35,9 @@ function frame() {
 }
 
 function reportCard(o) {
-  const link = esc(o.kind === "s" ? `/s/${o.target}` : o.kind === "c" ? `/s/${o.on}` : `/u/${o.target}`);
+  const link = esc(o.kind === "s" ? `/s/${o.target}` : o.kind === "c" ? (o.wall ? `/u/${o.wall}#wall` : `/s/${o.on}`) : `/u/${o.target}`);
   const thumb = o.kind === "s" ? (o.thumb && !o.hidden ? `<img src="/s/${esc(o.target)}.jpg" alt="" loading="lazy">` : "") : o.avatar ? `<img class="av" src="/u/${esc(o.target)}/avatar.jpg?v=${o.avatar}" alt="">` : "";
-  const name = o.kind === "s" ? `${esc(o.title || "Shared clip")}` : o.kind === "c" ? `Comment under ${esc(o.clip || "a clip")}` : `@${esc(o.target)}${o.title && o.title !== o.target ? ` (${esc(o.title)})` : ""}`;
+  const name = o.kind === "s" ? `${esc(o.title || "Shared clip")}` : o.kind === "c" ? (o.wall ? `Comment on @${esc(o.wall)}'s wall` : `Comment under ${esc(o.clip || "a clip")}`) : `@${esc(o.target)}${o.title && o.title !== o.target ? ` (${esc(o.title)})` : ""}`;
   const facts = [o.kind === "s" ? (o.type === "image" ? "picture" : "clip") : o.kind === "c" ? "comment" : "profile", o.kind === "s" && clock(o.dur), o.kind === "s" && o.exists && `${o.views} view${o.views === 1 ? "" : "s"}`, o.by && `by <a href="#" data-p="@${esc(o.by)}">@${esc(o.by)}</a>`, `last report ${ago(o.last)}`].filter(Boolean).join(" · ");
   const mine = o.taken && o.taken === me.name;
   const acts = !o.exists ? `<button data-a="dismiss">Close</button>`
@@ -93,7 +93,7 @@ async function find() {
       ${list(p.notes.map((n) => `<li>${esc(n.text)}<span class="sub"> ${esc(n.who)}, ${ago(n.at)}</span>${n.who === me.name || me.level === "admin" ? ` <button class="quiet" data-n="${n.id}">Delete</button>` : ""}</li>`), "No notes.")}</div>
     <div><h3>What was done</h3>${list(p.log.map((l) => `<li>${esc(l.action)} <span class="sub">${esc(l.target)} · ${esc(l.who)}, ${ago(l.at)}${l.detail ? " · " + esc(l.detail) : ""}</span></li>`), "Nothing yet.")}</div></div>
     <h3>Reports about them</h3>${list(p.reports.map((x) => `<li>${esc(x.kind === "s" ? "/s/" + x.target : x.kind === "c" ? "a comment" : "@" + x.target)}: ${esc(x.reason)} <span class="sub">${ago(x.created)} · ${x.status === "open" ? "open" : x.status === "dismissed" ? "nothing wrong" : "done"}${x.handled_by ? ", " + esc(x.handled_by) : ""}${x.details ? " · " + esc(x.details) : ""}</span></li>`), "None.")}
-    <h3>Their comments</h3>${list((p.comments || []).map((c) => `<li>${esc(c.text)} <span class="sub"><a href="/s/${esc(c.share_id)}" target="_blank" rel="noopener">under this clip</a>, ${ago(c.at)}${c.hidden ? " · hidden: " + esc(c.hidden_why || "") : ""}</span> <button class="quiet" data-cc="${c.id}" data-h="${c.hidden ? 1 : 0}">${c.hidden ? "Bring back" : "Hide"}</button></li>`), "None.")}
+    <h3>Their comments</h3>${list((p.comments || []).map((c) => `<li>${esc(c.text)} <span class="sub">${c.wall ? `<a href="/u/${esc(c.wall)}#wall" target="_blank" rel="noopener">on @${esc(c.wall)}'s wall</a>` : `<a href="/s/${esc(c.share_id)}" target="_blank" rel="noopener">under this clip</a>`}, ${ago(c.at)}${c.hidden ? " · hidden: " + esc(c.hidden_why || "") : ""}</span> <button class="quiet" data-cc="${c.id}" data-h="${c.hidden ? 1 : 0}">${c.hidden ? "Bring back" : "Hide"}</button></li>`), "None.")}
     <h3>Their links (${p.shares.length})</h3><div class="shares">${p.shares.map((x) => `<div class="sh${x.hidden ? " off" : ""}" data-i="${x.id}"><a href="/s/${x.id}" target="_blank" rel="noopener">${x.thumb && !x.hidden ? `<img src="/s/${x.id}.jpg" alt="" loading="lazy">` : ""}<span>${clock(x.dur)}</span></a><b>${esc(x.title || (x.kind === "image" ? "Picture" : "Clip"))}</b><span class="sub">${x.hidden ? "Hidden: " + esc(x.hidden_why || "") : `${x.views} view${x.views === 1 ? "" : "s"} · ${ago(x.created)}`}</span><button data-a="${x.hidden ? "restore" : "hide"}"${x.hidden === 2 ? " disabled" : ""}>${x.hidden ? "Bring back" : "Hide"}</button></div>`).join("") || `<p class="sub">No links.</p>`}</div>`;
   const again = () => find();
   box.querySelectorAll(".act > [data-a]").forEach((b) => b.onclick = () => {

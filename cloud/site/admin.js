@@ -3,26 +3,30 @@ const $ = (s) => document.querySelector(s);
 const esc = (t) => String(t ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
 const gb = (b) => { b = b || 0; return b >= 1e12 ? (b / 1e12).toFixed(2) + " TB" : b >= 1e9 ? (b / 1e9).toFixed(b >= 100e9 ? 0 : 1) + " GB" : (b / 1e6).toFixed(0) + " MB"; };
 // time zone for every clock time and date on the page (26 Nov 2026): Denmark (CET / CEST by itself), US Eastern (EST / EDT
-// by itself) or UTC, picked top right and remembered in this browser. Day totals stay UTC days - the server counts per UTC
-// day - so only the "day starts at" text follows the choice.
+// by itself) or UTC, picked top right and remembered in this browser. 4 Dec 2026: the server counts every day three times
+// (UTC, Denmark, US Eastern), so the day totals follow the choice too: ?tz= asks for that zone's days. Days from before
+// the zone counting started are still UTC days.
 const TZS = [["Europe/Copenhagen", "Denmark"], ["America/New_York", "US Eastern"], ["UTC", "UTC"]];
+const TZQ = { "Europe/Copenhagen": "cph", "America/New_York": "ny" };
+let ZONED = "", TZFROM = ""; // the zone the last answer is in ("" = UTC) and its first day (that one and older = UTC days)
 let TZ = (() => { let s = ""; try { s = localStorage.getItem("sonela_admin_tz") || ""; } catch { } return TZS.some((z) => z[0] === s) ? s : TZS[0][0]; })();
 // "CET" / "CEST" need en-GB, "EST" / "EDT" need en-US (each spells the other's zone as "GMT+1")
 const tzAbbr = (d) => new Intl.DateTimeFormat(TZ.startsWith("America/") ? "en-US" : "en-GB", { timeZone: TZ, timeZoneName: "short" }).formatToParts(d).find((x) => x.type === "timeZoneName").value;
 const when = (t) => { const d = new Date(t * 1000); return d.toLocaleString(undefined, { timeZone: TZ, day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" }) + " " + tzAbbr(d); };
-// 27 Nov 2026: "today" = the UTC day with the chosen zone's date (US Eastern after 19:00: the UTC day that just ended,
-// not the one that just began - the numbers are counted per UTC day, so that's the closest there is). Never later
-// than the server's UTC day (Denmark 0:00-1:00).
-const viewDay = (utcToday) => { const loc = new Date().toLocaleDateString("en-CA", { timeZone: TZ }); return loc < utcToday ? loc : utcToday; };
+// "today" = the server's today in the zone the answer came in. Without zone days (an older server, or UTC): the UTC
+// day with the chosen zone's date, never later than the server's UTC day (Denmark 0:00-1:00).
+const viewDay = (srvToday) => { if (ZONED) return srvToday; const loc = new Date().toLocaleDateString("en-CA", { timeZone: TZ }); return loc < srvToday ? loc : srvToday; };
+const zoneDay = (d) => !!ZONED && !!TZFROM && d > TZFROM;
 const dayStart = (day) => {
   const d = new Date((day || new Date().toISOString().slice(0, 10)) + "T00:00:00Z");
   const date = d.toLocaleDateString("en-GB", { timeZone: "UTC", day: "numeric", month: "short" });
+  if (zoneDay(day)) return `${date} · midnight to midnight ${tzAbbr(new Date(d.getTime() + 12 * 3600e3))}`;
   if (TZ === "UTC") return `${date} · UTC day`;
   const hm = d.toLocaleTimeString("en-GB", { timeZone: TZ, hour: "numeric", minute: "2-digit" });
   const before = d.toLocaleDateString("en-CA", { timeZone: TZ }) < d.toISOString().slice(0, 10);
   return `${date} · UTC day, ${hm} ${tzAbbr(d)}${before ? " the evening before" : ""} to ${hm} ${tzAbbr(d)}${before ? "" : " the next day"}`;
 };
-const ago = (t) => { if (!t) return "-"; const d = Date.now() / 1000 - t; return `<span title="${esc(when(t))}">${d < 3600 ? Math.round(d / 60) + " min ago" : d < 86400 ? Math.round(d / 3600) + " h ago" : Math.round(d / 86400) + " days ago"}</span>`; };
+const ago = (t) => { if (!t) return "-"; const d = Date.now() / 1000 - t; return `<span title="${esc(when(t))}">${d < 3600 ? Math.round(d / 60) + " min ago" : d < 86400 ? Math.round(d / 3600) + " h ago" : Math.round(d / 86400) === 1 ? "1 day ago" : Math.round(d / 86400) + " days ago"}</span>`; };
 const day = (t) => t ? new Date(t * 1000).toLocaleDateString(undefined, { timeZone: TZ, day: "numeric", month: "short", year: "numeric" }) : "-";
 const money = (v, c) => (v || 0).toLocaleString(undefined, { style: "currency", currency: c || "EUR" });
 // signed in with the email code (the admin address only): a session token like the app's, kept in this browser until
@@ -123,7 +127,7 @@ async function load(manual) {
   let r;
   const u = statsUrl();
   LOADING = true;
-  try { r = await fetch(u + (u.includes("?") ? "&" : "?") + "days=" + SPAN, { headers: auth() }); } catch { LOADING = false; return login("Couldn't reach echoclip.link"); }
+  try { r = await fetch(u + (u.includes("?") ? "&" : "?") + "days=" + SPAN + "&tz=" + (TZQ[TZ] || "utc"), { headers: auth() }); } catch { LOADING = false; return login("Couldn't reach echoclip.link"); }
   LOADING = false;
   if (r.status === 403) { const j = await r.json().catch(() => ({})); try { localStorage.removeItem("echo_admin_token"); } catch { } key = ""; return login((j.error || "Signed out - sign in again")); }
   if (!r.ok) return login("Error " + r.status);
@@ -328,6 +332,26 @@ document.addEventListener("pointermove", (e) => {
   const tr = tip.getBoundingClientRect();
   tip.style.left = Math.min(window.innerWidth - tr.width - 8, e.clientX + 14) + "px"; tip.style.top = Math.max(8, e.clientY - tr.height - 12) + "px";
 });
+// the Returning tile's hover box (4 Dec 2026): of that day's PCs, how many were there the day before (the tile's number),
+// how many came back after 2-14 days away, and how many weren't seen in the 14 days before. Same box as the charts'.
+function backTip(tile, tip) {
+  const d = tile.dataset.back, x = J && J.apps && J.apps.uniq && J.apps.uniq.back && J.apps.uniq.back[d];
+  if (!x || !tip) return;
+  const ret = +tile.dataset.ret || 0, all = +tile.dataset.all || 0, away = Math.max(0, all - ret - x.b);
+  const el = (tag, cls, txt) => { const e = document.createElement(tag); if (cls) e.className = cls; if (txt != null) e.textContent = txt; return e; };
+  const row = (n, t, key, cls) => { const r = el("div", "tt-r" + (cls ? " " + cls : "")); r.append(el("i", key || ""), el("b", "", n.toLocaleString()), el("span", "", t)); return r; };
+  tip.replaceChildren(el("div", "tt-h", `Back within 14 days · ${dayName(d)}`),
+    row(ret, "also there the day before", "s1"), row(x.b, "back after 2–14 days away", "s2"),
+    row(ret + x.b, "back within 14 days", "", "tt-t"), row(away, "not seen in the 14 days before (new, or away longer)"),
+    el("div", "tt-n", x.k < 14 ? `only ${x.k} days before this one are known` : `of ${all.toLocaleString()} PCs that day · told apart by internet address + system`));
+  tip.hidden = false;
+  const r = tile.getBoundingClientRect(), tr = tip.getBoundingClientRect();
+  tip.style.left = Math.max(8, Math.min(window.innerWidth - tr.width - 8, r.left)) + "px";
+  tip.style.top = (r.bottom + 6 + tr.height > window.innerHeight ? Math.max(8, r.top - tr.height - 6) : r.bottom + 6) + "px";
+}
+// after the chart and line tips (they hide the box first), so the tile's box wins anywhere on the tile but its line
+document.addEventListener("pointermove", (e) => { const t = e.target.closest && !e.target.closest(".spark2") && e.target.closest(".tile[data-back]"); if (t) backTip(t, $("#cctip")); });
+document.addEventListener("focusin", (e) => { const t = e.target.closest && e.target.closest(".tile[data-back]"); if (t) backTip(t, $("#cctip")); });
 // a headline tile: the range's number, the change against the days before, a line, and a click opens its tab
 function rtile(k, v, cmp, s, sp, go) {
   const t = TABS.find((x) => x[0] === go), on = VIS.some((x) => x[0] === go);
@@ -339,7 +363,9 @@ function headTiles(j, w, I) {
   if (j.apps) {
     out.push(rtile(`PCs with ${nm}${many ? " a day" : ""}`, pc(pcsOf), cmpLine(w, pcsOf, true),
       `${pc((x) => x.win)} Windows · ${pc((x) => x.lin)} Linux${many ? " · average per day" : ""}`, spark2(w, pcsOf, lite ? "in use" : "PCs"), "apps"));
-    if (!lite) out.push(rtile(`Returning${many ? " a day" : ""}`, pc((x) => x.ret), cmpLine(w, (x) => x.ret, true), "also checked in the day before", spark2(w, (x) => x.ret, "returning"), "apps"));
+    // one day: hovering the tile shows who came back within 14 days (backTip)
+    const bk = !many && j.apps.uniq && j.apps.uniq.back && j.apps.uniq.back[w.end] ? ` data-back="${w.end}" data-ret="${sumOf(w.days, (x) => x.ret)}" data-all="${sumOf(w.days, pcsOf)}"` : "";
+    if (!lite) out.push(rtile(`Returning${many ? " a day" : ""}`, pc((x) => x.ret), cmpLine(w, (x) => x.ret, true), "also checked in the day before", spark2(w, (x) => x.ret, "returning"), "apps").replace('class="tile rt"', 'class="tile rt"' + bk));
   }
   const inst = j.apps ? sumOf(w.days, (x) => x.inst) : I.d1;
   out.push(rtile("New installs", inst.toLocaleString(), j.apps ? cmpLine(w, (x) => x.inst) : "", lite ? `${I.total.toLocaleString()} in all` : `${I.total.toLocaleString()} since 10 Nov 2026`, j.apps ? spark2(w, (x) => x.inst, "new installs") : "", "apps"));
@@ -403,7 +429,7 @@ function peopleMoney(j, I) {
 // the bar itself (drawn again with every change)
 function rangeBar(w) {
   const lab = w.s === 1 ? dayName(w.end) : `${shortDay(w.start)} – ${shortDay(w.end)}`;
-  const sub = w.s === 1 ? dayStart(w.end) : `${w.s} UTC days`;
+  const sub = w.s === 1 ? dayStart(w.end) : `${w.s} ${zoneDay(w.start) ? "" : "UTC "}days`;
   const old = !FIRST || w.start <= FIRST;
   return `<button class="rarr" data-pg="-1" title="Further back (←)" aria-label="Further back"${old ? " disabled" : ""}>‹</button>
     <div class="rseg" role="group" aria-label="Date range">${RANGES.map(([r, l]) => `<button data-rg="${r}" aria-pressed="${r === RG}">${l}</button>`).join("")}</div>
@@ -487,14 +513,15 @@ function appsRange(j, w) {
   // update speed: the 7 days up to the range's end
   const s7 = [...Array(7)].map((_, i) => dayAdd(w.end, i - 6));
   const onNewDay = (d) => { let a = 0, t = 0; for (const v in at(d).v) { const n = at(d).v[v].windows + at(d).v[v].linux; t += n; if (isNew(v)) a += n; } return t ? Math.round(a / t * 100) + "%" : "-"; };
-  const speed = `<div class="wrap" style="margin-top:10px"><table><tr><th>Day</th>${s7.map((d) => `<th class="n">${d.slice(5)}</th>`).join("")}</tr>
+  const speed = `<div class="wrap"><table><tr><th>Day</th>${s7.map((d) => `<th class="n">${d.slice(5)}</th>`).join("")}</tr>
     <tr><td>On newest</td>${s7.map((d) => `<td class="n">${onNewDay(d)}</td>`).join("")}</tr>
     <tr><td>${lite ? "Apps in use" : "Apps checked in"}</td>${s7.map((d) => `<td class="n">${pcsOf(at(d))}</td>`).join("")}</tr>
     <tr><td>Website downloads</td>${s7.map((d) => `<td class="n">${at(d).dl}</td>`).join("")}</tr></table></div>`;
   return `<div class="card cc">${chart}${dbox}</div>
-    <h2>Versions <span class="h2n">${esc(lbl)}</span></h2>
+    <h2>Versions <span class="sub">${esc(lbl)}</span></h2>
+    <p class="sub" style="margin:-4px 0 10px">${vnote}</p>
     <div class="wrap">${verTable(per, w.days, isNew, lbl, uk ? U[uk] : null)}</div>
-    <p class="sub" style="margin:6px 0 0">${vnote}</p>
+    <h2>Update speed <span class="sub">the 7 days up to ${esc(dayName(w.end))}</span></h2>
     ${speed}`;
 }
 // the parts of the Apps tab that don't follow the date bar: the update check's answers (today / 7 / 30 days)
@@ -507,7 +534,7 @@ function appsFixed(A, site) {
   const updRows = `<tr><td>Offered an update</td><td class="n">${U("offered")[0]}</td><td class="n">${U("offered")[1]}</td><td class="n">${U("offered")[2]}</td></tr>` +
     (badNo.length ? badNo.map((k) => `<tr><td>Told "up to date" but outdated: ${esc(WHY[k])}</td><td class="n">${U(k)[0]}</td><td class="n">${U(k)[1]}</td><td class="n">${U(k)[2]}</td></tr>`).join("")
       : `<tr><td colspan="4" class="sub">Nobody was told "up to date" while a newer version existed</td></tr>`);
-  return lite ? "" : `<div class="wrap" style="margin-top:10px"><table><tr><th>Update check answers (PCs per day, added up)</th><th class="n">Today</th><th class="n">7 days</th><th class="n">30 days</th></tr>${updRows}</table></div>`;
+  return lite ? "" : `<h2>Update check answers <span class="sub">PCs per day, added up</span></h2><div class="wrap"><table><tr><th>Answer</th><th class="n">Today</th><th class="n">7 days</th><th class="n">30 days</th></tr>${updRows}</table></div>`;
 }
 // ----- "updated 3 min ago" that keeps itself current; a quiet refresh every 5 minutes while the page is in front
 function tickUpdated() {
@@ -539,7 +566,7 @@ const sortKey = (td) => {
 };
 document.addEventListener("click", (e) => {
   const th = e.target.closest && e.target.closest("th"); if (!th) return;
-  const table = th.closest("table"); if (!table || table.id === "rels" || table.querySelector("input,textarea")) return;
+  const table = th.closest("table"); if (!table || table.id === "rels" || table.id === "ptab" || table.querySelector("input,textarea")) return;
   const head = th.parentElement, col = [...head.children].indexOf(th);
   const rows = [...table.querySelectorAll("tr")].filter((r) => r !== head && r.children.length === head.children.length && !r.querySelector("td[colspan]") && !/^(All versions|In all)$/.test((r.children[0].textContent || "").trim()));
   if (rows.length < 2) return;
@@ -573,68 +600,98 @@ function crashes(k) {
     <p class="sub" style="margin:-6px 0 10px">Logs sent with "Send log" in the last 30 days, and how many contain an Echo crash ("APP CRASH").</p>
     <div class="wrap"><table><tr><th>Version</th><th>System</th><th class="n">Logs</th><th class="n">With a crash</th></tr>${rows}</table></div>`;
 }
-function website(s) {
-  if (!s) return "";
-  const k = s.keys || {}, g = (n) => k[n] || [0, 0, 0];
+// ----- Website (4 Dec 2026, in the People tab's look): chips pick the time span for the tiles and the list, and which
+// list is shown (buttons, pages, where people came from, the pricing page, uploads, old Echo versions)
+let WEB = null, webP = 2, webV = "clicks";
+const WSPAN = ["Today", "7 days", "30 days"];
+function website(s) { if (!s) return ""; WEB = s; return `<div id="webbox">${webBody()}</div>`; }
+function webBody() {
+  const s = WEB, k = s.keys || {}, g = (n) => k[n] || [0, 0, 0], P = webP, has = (pre) => Object.keys(k).some((x) => x.startsWith(pre));
   const sum = (pre) => Object.keys(k).filter((x) => x.startsWith(pre)).reduce((a, x) => a.map((v, i) => v + k[x][i]), [0, 0, 0]);
   const vis = g("visitors"), views = sum("view:"), dls = sum("dl:");
   // 17 Nov 2026: the developer's own local test pages (127.0.0.1 / localhost) aren't visitors from another site
-  const list = (pre, names) => Object.keys(k).filter((x) => x.startsWith(pre) && !/^ref:(127\.|localhost|\[::1\])/.test(x)).sort((a, b) => k[b][2] - k[a][2])
-    .map((x) => `<tr><td>${esc(names ? names(x) : x.slice(pre.length))}</td><td class="n">${k[x][0]}</td><td class="n">${k[x][1]}</td><td class="n">${k[x][2]}</td></tr>`).join("")
-    || `<tr><td colspan="4" class="sub">Nothing yet</td></tr>`;
-  const head = (n) => `<tr><th>${n}</th><th class="n">Today</th><th class="n">7 days</th><th class="n">30 days</th></tr>`;
-  const cMax = Math.max(1, ...Object.keys(CLICK_NAMES).map((x) => g(x)[2]));
-  const used = Object.keys(CLICK_NAMES).filter((x) => g(x)[2] > 0).sort((a, b) => g(b)[2] - g(a)[2]), unused = Object.keys(CLICK_NAMES).filter((x) => !(g(x)[2] > 0));
-  const clicks = used.map((x) => `<tr><td>${CLICK_NAMES[x]}</td><td class="n">${g(x)[0]}</td><td class="n">${g(x)[1]}</td><td class="n">${g(x)[2]}<span class="mini" style="width:${Math.round(g(x)[2] / cMax * 80)}px"></span></td></tr>`).join("")
-    + (unused.length ? `<tr class="zero"><td colspan="4">No clicks in 30 days: ${unused.map((x) => esc(CLICK_NAMES[x])).join(" · ")}</td></tr>` : "");
+  const of = (pre, name) => Object.keys(k).filter((x) => x.startsWith(pre) && !/^ref:(127\.|localhost|\[::1\])/.test(x)).map((x) => ({ n: name ? name(x) : x.slice(pre.length), v: k[x] }));
+  const V = [["clicks", "Buttons and downloads", "Button", Object.keys(CLICK_NAMES).map((x) => ({ n: CLICK_NAMES[x], v: g(x) })), "Clicks on the site's buttons, the download buttons included."],
+    ["pages", "Pages", "Page", of("view:", (x) => x.slice(5) === "other" ? "other / unknown" : x.slice(5)), "Page views per page, every language together."],
+    ["refs", "Came from", "Website", of("ref:"), "Other websites people came from (Discord, Reddit, Google…). Direct visits aren't listed."],
+    s.looks && has("look:") && ["looks", "Pricing page", "Part", Object.keys(s.looks).filter((x) => x !== "view").map((x) => ({ n: s.looks[x], v: g("look:" + x) })),
+      `A part counts once per visit when the mouse rests on it, it's tapped or scrolled into view. ${g("look:view")[2]} pricing page visits in 30 days.`],
+    has("up:") && ["up", "Uploads in parts", "Uploads", of("up:"), "Finished next to given up (failed or cancelled). A rising share of given up = uploads break somewhere."],
+    has("old:") && ["old", "Old Echo versions", "What · version", of("old:", (x) => x.slice(4).replace(":", " · ")), "Requests only an older Echo still makes. At 0 for 30 days = that old code can go."]].filter(Boolean);
+  if (!V.some((v) => v[0] === webV)) webV = "clicks";
+  const [, , col, items, about] = V.find((v) => v[0] === webV);
+  items.sort((a, b) => b.v[P] - a.v[P] || b.v[2] - a.v[2]);
+  const mx = Math.max(1, ...items.map((x) => x.v[P]));
+  const rows = items.map((x) => `<tr${x.v[P] ? "" : ' class="zero"'}><td>${esc(x.n)}</td>${[0, 1, 2].map((i) => `<td class="n${i === P ? " hl" : ""}">${x.v[i]}${i === P ? `<span class="bar"><i style="width:${(x.v[i] / mx * 100).toFixed(0)}%"></i></span>` : ""}</td>`).join("")}</tr>`).join("");
   // 18 Nov 2026: visitors and downloads each get their own chart (on one scale the downloads were slivers)
-  const d = (s.daily || []).slice(-30), labels = d.map((x) => x.day);   // the answer can hold more days (date bar); this tab shows 30
+  const d = (s.daily || []).slice(-30), labels = d.map((x) => x.day), split = d.some((x) => x.dlw != null);
   const visChart = colChart({ title: "Visitors", sub: "unique per day, last 30 days", labels, series: [{ name: "Visitors", c: 1, vals: d.map((x) => x.visitors) }] });
-  const hasSplit = d.some((x) => x.dlw != null);
   const dlChart = colChart({ title: "Downloads", sub: "download button clicks per day, last 30 days", labels,
-    series: hasSplit ? [{ name: "Windows", c: 1, vals: d.map((x) => x.dlw || 0) }, { name: "Linux", c: 2, vals: d.map((x) => x.dll || 0) }] : [{ name: "Downloads", c: 1, vals: d.map((x) => x.downloads) }] });
-  return `
-    <h2>Website</h2>
-    <div class="grid">
-      ${stat("Visitors today", vis[0], `${vis[1]} this week · ${vis[2]} in 30 days`, d.map((x) => x.visitors))}
-      ${stat("Page views today", views[0], `${views[1]} this week · ${views[2]} in 30 days`, d.map((x) => x.views))}
-      ${stat("Downloads today", dls[0], `${dls[1]} this week · ${dls[2]} in 30 days` + (vis[2] ? ` · about 1 per ${Math.max(1, Math.round(vis[2] / Math.max(1, dls[2])))} visits` : ""), d.map((x) => x.downloads))}
-      ${tile("Clicked “See plans”", g("click:plans")[2], `in 30 days · ${g("click:plans")[0]} today`)}
-      ${tile("Clicked “Storage”", g("click:storage")[2], `in 30 days · ${g("click:storage")[0]} today`)}
-    </div>
+    series: split ? [{ name: "Windows", c: 1, vals: d.map((x) => x.dlw || 0) }, { name: "Linux", c: 2, vals: d.map((x) => x.dll || 0) }] : [{ name: "Downloads", c: 1, vals: d.map((x) => x.downloads) }] });
+  const other = (v) => WSPAN.map((n, i) => i === P ? "" : `${v[i]} ${i ? "in " + n : "today"}`).filter(Boolean).join(" · ");
+  return `<h2>Website <span class="sub">echoclip.link · counted without cookies · days are UTC</span></h2>
+    <div class="pchips">${WSPAN.map((n, i) => `<button class="pchip" data-span="${i}" aria-pressed="${i === P}" title="${vis[i]} visitors">${n}<b>${vis[i]}</b></button>`).join("")}</div>
+    <div class="grid">${stat("Visitors", vis[P], other(vis), d.map((x) => x.visitors))}${stat("Page views", views[P], other(views), d.map((x) => x.views))}${stat("Downloads", dls[P], other(dls), d.map((x) => x.downloads))}
+      ${tile("Visits per download", dls[P] ? "1 in " + Math.max(1, Math.round(vis[P] / dls[P])) : "-", WSPAN[P].toLowerCase())}${tile("Clicked “See plans”", g("click:plans")[P], `“Storage” ${g("click:storage")[P]} · ${WSPAN[P].toLowerCase()}`)}</div>
     <div class="charts">${visChart}${dlChart}</div>
-    <h2>Clicks and downloads</h2>
-    <div class="wrap"><table>${head("Button")}${clicks}</table></div>
-    <div class="two" style="margin-top:10px">
-      <div class="wrap"><table>${head("Page")}${list("view:", (x) => x.slice(5) === "other" ? "other / unknown" : x.slice(5))}</table></div>
-      <div class="wrap"><table>${head("Came from")}${list("ref:")}</table></div>
-    </div>
-    ${Object.keys(k).some((x) => x.startsWith("up:")) ? `<h2>Uploads in parts</h2>
-    <p class="sub">Finished next to given up (failed or cancelled) - a rising share of given up = uploads break somewhere.</p>
-    <div class="wrap"><table>${head("Uploads")}${list("up:", (x) => x.slice(3))}</table></div>` : ""}
-    ${Object.keys(k).some((x) => x.startsWith("old:")) ? `<h2>Old Echo versions</h2>
-    <p class="sub">Requests that only an older Echo still makes, by what and which version. At 0 for 30 days = that old code can go.</p>
-    <div class="wrap"><table>${head("What · version")}${list("old:", (x) => x.slice(4).replace(":", " · "))}</table></div>` : ""}`;
+    <h2>What people do <span class="sub">${WSPAN[P].toLowerCase()}</span></h2>
+    <div class="pchips">${V.map(([id, n, , l]) => `<button class="pchip" data-wv="${id}" aria-pressed="${id === webV}">${n}<b>${l.filter((x) => x.v[P]).length}</b></button>`).join("")}</div>
+    <p class="sub" style="margin:-2px 0 10px">${esc(about)}</p>
+    <div class="wrap"><table><tr><th>${esc(col)}</th>${WSPAN.map((n, i) => `<th class="n${i === P ? " hl" : ""}">${n}</th>`).join("")}</tr>${rows || none(4, "Nothing yet")}</table></div>`;
+}
+function webPick() {
+  const box = $("#webbox"); if (!box) return;
+  box.onclick = (e) => { const b = e.target.closest("[data-span],[data-wv]"); if (!b) return;
+    if (b.dataset.span) webP = +b.dataset.span; else webV = b.dataset.wv; box.innerHTML = webBody(); };
+}
+
+// ----- Echo Cloud (4 Dec 2026, in the People tab's look): tiles, then one list at a time; people look as on the People
+// tab and open their panel there
+let CJ = null, cloudV = "new", cloudN = 25;
+const pCell = (email, h) => { const p = email ? pFind(email) : PPL.list.find((x) => x.handle === h);
+  if (!p) return email ? esc(email) : h ? "@" + esc(h) : '<span class="sub">-</span>';
+  return `<div class="pwho" data-pe="${esc(p.email)}">${pAvatar(p, 26)}<div><b>${p.handle ? "@" + esc(p.handle) : '<span class="sub">no profile</span>'}</b><div class="sub">${esc(p.email)}</div></div></div>`; };
+const pBar = (p) => `<span class="bar"><i class="${p > 1 ? "full" : ""}" style="width:${Math.min(100, p * 100).toFixed(0)}%"></i></span>`;
+function cloudTab(j) { CJ = j; return `<div id="cloudbox">${cloudBody()}</div>`; }
+function cloudBody() {
+  const j = CJ, U = j.users || {}, sh = j.shares || {}, k = (j.site && j.site.keys) || {}, g = (n) => k[n] || [0, 0, 0];
+  const tiles = tile("Accounts", (U.total || 0).toLocaleString(), `+${U.new_7d || 0} in 7 days · +${U.new_30d || 0} in 30`) + tile("Paying", U.paid || 0, `${U.total ? Math.round((U.paid || 0) / U.total * 100) : 0} % of accounts`)
+    + tile("Given Premium", PPL.list.filter((p) => p.pay === "gift").length, "by hand, on the People tab") + tile("Stored", gb((j.storage && j.storage.used_bytes) || 0), "in R2, Lasso pictures included")
+    + tile("Over their plan", U.over || 0, U.over ? "clips go 30 days after the warning" : "nobody") + tile("Live share links", sh.live || 0, `+${sh.new_7d || 0} in 7 days${sh.lasso ? ` · ${sh.lasso} Lasso` : ""}`)
+    + tile("Link views", g("sview")[2], `in 30 days · ${g("sview")[0]} today`) + tile("Discord previews", g("sembed:discord")[2], `links pasted, 30 days · ${g("sembed:other")[2]} in other apps`);
+  // newest first, from the People list (every account, not only the biggest); 25 at a time
+  const fresh = [...PPL.list].sort((a, b) => (b.created || 0) - (a.created || 0));
+  const V = [["new", "Newest accounts", fresh], ["top", "Biggest accounts", j.top || []], ["over", "Over their plan", j.over || []], ["links", "Most watched links", sh.top || []], ["plans", "Plans", j.plans || []]];
+  const all = (V.find((v) => v[0] === cloudV) || V[0])[2], list = cloudV === "new" ? all.slice(0, cloudN) : all;
+  const vmax = Math.max(1, ...(sh.top || []).map((x) => x.views || 0)), pmax = Math.max(1, ...(j.plans || []).map((p) => p.n || 0));
+  const now = Date.now() / 1000;
+  const T = {
+    new: [["Person", "Plan", "n:Stored", "Profile", "Last seen", "Joined"], (p) => { const q = p.quota ? p.used / p.quota : 0;
+      return `<tr class="pk" data-pe="${esc(p.email)}"><td>${pCell(p.email)}</td><td>${pPlan(p)}</td><td class="n">${gb(p.used)}${pBar(q)}</td><td>${p.handle ? (p.listed ? "public" : '<span class="pt">hidden from search</span>') : '<span class="sub">none yet</span>'}${p.discord ? ' <span class="pt">Discord</span>' : ""}</td><td>${ago(p.seen)}</td><td>${ago(p.created)}</td></tr>`; }],
+    top: [["Person", "Plan", "n:Stored", "n:Of plan", "Last counted", "Joined"], (t) => { const p = pFind(t.email), q = t.quota ? t.used / t.quota : 0;
+      return `<tr class="pk" data-pe="${esc(t.email)}"><td>${pCell(t.email)}</td><td>${p ? pPlan(p) : esc(t.plan)}</td><td class="n">${gb(t.used)}</td><td class="n">${Math.round(q * 100)} %${pBar(q)}</td><td>${ago(t.used_at)}</td><td>${day(t.created)}</td></tr>`; }],
+    over: [["Person", "n:Stored", "n:Plan", "Warned", "Clips go"], (o) => { const end = o.over_since + 30 * 86400;
+      return `<tr class="pk" data-pe="${esc(o.email)}"><td>${pCell(o.email)}</td><td class="n">${gb(o.used)}</td><td class="n">${gb(o.quota)}</td><td>${day(o.over_since)}${o.over_stage >= 2 ? ' <span class="pt">+ reminder</span>' : ""}</td><td>${day(end)} <span class="sub">${end > now ? "in " + Math.ceil((end - now) / 86400) + " days" : "due"}</span></td></tr>`; }],
+    links: [["Link", "Owner", "n:Views", "Made", ""], (x) => `<tr><td><a href="${SITE}/s/${esc(x.id)}" target="_blank" rel="noopener">${esc(String(x.key || "").split("/").pop() || x.id)}</a><div class="sub">/s/${esc(x.id)}</div></td><td>${pCell(x.email)}</td>
+      <td class="n">${x.views}<span class="bar"><i style="width:${(x.views / vmax * 100).toFixed(0)}%"></i></span></td><td>${ago(x.created)}</td><td class="racts"><button class="ract bad" data-a="rmlink" data-k="s" data-t="${esc(x.id)}">Remove</button></td></tr>`],
+    plans: [["Plan", "n:Accounts", "n:Stored"], (p) => `<tr><td><span class="pp">${esc(p.plan)}</span></td><td class="n">${p.n}<span class="bar"><i style="width:${(p.n / pmax * 100).toFixed(0)}%"></i></span></td><td class="n">${gb(p.used)}</td></tr>`],
+  }[cloudV] || [[], () => ""];
+  return `<h2>Echo Cloud</h2><div class="grid g4">${tiles}</div>
+    <h2>Accounts and links</h2>
+    <div class="pchips">${V.map(([id, n, l]) => `<button class="pchip" data-cv="${id}" aria-pressed="${id === cloudV}">${n}<b>${l.length}</b></button>`).join("")}</div>
+    <div class="wrap"><table><tr>${T[0].map((h) => h.startsWith("n:") ? `<th class="n">${h.slice(2)}</th>` : `<th>${h}</th>`).join("")}</tr>${list.map(T[1]).join("") || none(T[0].length, "Nobody")}</table></div>
+    ${all.length > list.length ? `<button data-cmore="1" style="margin-top:10px">Show ${Math.min(25, all.length - list.length)} more</button>` : ""}`;
+}
+function cloudPick() {
+  const box = $("#cloudbox"); if (!box) return;
+  box.onclick = (e) => { const b = e.target.closest("[data-cv],[data-cmore]"); if (!b) return;
+    if (b.dataset.cmore) cloudN += 25; else { cloudV = b.dataset.cv; cloudN = 25; } box.innerHTML = cloudBody(); };
 }
 
 // ----- Echo apps: copies that asked for updates, per UTC day (Flatpak copies update through flatpak - not counted) -----
 // 10 Nov 2026: the 2.0.72 test build counts as older than 2.0.0 (like the server's update()), not "newest"
 const vnum = (v) => (String(v) === "2.0.72" ? "1.99.0" : String(v)).split(".").map((x) => parseInt(x, 10) || 0);
 const vcmp = (a, b) => { const x = vnum(a), y = vnum(b); for (let i = 0; i < 3; i++) if (x[i] !== y[i]) return x[i] - y[i]; return 0; };
-// share links: views on echoclip.link/s/... (people watching), link previews fetched by Discord & co (= links pasted), most watched
-function shareStats(sh, site) {
-  if (!sh) return "";
-  const k = (site && site.keys) || {}, g = (n) => k[n] || [0, 0, 0];
-  const top = (sh.top || []).map((x) => `<tr><td><a href="${SITE}/s/${esc(x.id)}" target="_blank" rel="noopener">${esc(x.id)}</a></td><td>${esc(String(x.key || "").split("/").pop())}</td><td>${esc(x.email || "")}</td><td class="n">${x.views}</td><td>${ago(x.created)}</td></tr>`).join("")
-    || `<tr><td colspan="5" class="sub">No views yet</td></tr>`;
-  return `<h2>Share links</h2>
-    <div class="grid">
-      ${tile("Link views today", g("sview")[0], `${g("sview")[1]} this week · ${g("sview")[2]} in 30 days`)}
-      ${tile("Discord previews", g("sembed:discord")[2], `link previews fetched in 30 days (a paste can count more than once) · ${g("sembed:discord")[0]} today · ${g("sembed:other")[2]} other apps`)}
-      ${tile("Live links", sh.live, `+${sh.new_7d} in 7 days · Echo clips${sh.lasso ? ` · Lasso pictures: ${sh.lasso}` : ""}`)}
-    </div>
-    <div class="wrap" style="margin-top:10px"><table><tr><th>Link</th><th>Clip</th><th>Owner</th><th class="n">Views</th><th>Made</th></tr>${top}</table></div>`;
-}
 const flag = (cc) => /^[A-Z]{2}$/.test(cc) ? String.fromCodePoint(...[...cc].map((c) => 0x1f1e6 + c.charCodeAt(0) - 65)) : "";
 // the version table for a set of days (12 Nov 2026: Today / Yesterday / 7 days / 14 days). Over several days a number
 // is computer-days: a computer that checked in on 3 of the days counts 3 (the server only keeps per-day counts).
@@ -690,82 +747,6 @@ const PSTATE = {
   player: ["Playing a clip", "a clip open in the player or the editor"],
   mixed: ["Mixed (older Echo)", "reports from before the split - all states together"],
 };
-function perf(P, top) {
-  if (!P) return top || "";
-  const T = P.total || {}, S = P.by_state || {};
-  const pc = (v) => v == null ? "-" : (+v).toFixed(v < 10 ? 2 : 1) + " %";
-  const mb = (v) => v == null ? "-" : Math.round(v) + " MB";
-  const hrs = (m) => !m ? "0 h" : m < 120 ? m + " min" : (m / 60).toFixed(m < 6000 ? 1 : 0) + " h";
-  // 2.0.11+: how much of the CPU is Echo itself (capture + encoder on Windows) and how much its ffmpeg (audio, muxing)
-  const split = (own, tot) => own == null || tot == null ? "" : `<div class="sub" title="only PCs on 2.0.11+ report Echo's own share, so this can differ from the total above">2.0.11+: Echo ${pc(own)} · ffmpeg ${pc(Math.max(0, tot - own))}</div>`;
-  // 21 Nov 2026 (newer Echo only): where the CPU goes. Inside Echo: its window, the capture + encoder thread (Windows),
-  // the audio mixer, and the rest (graphics driver / hardware encoder threads, the clip player). Outside: the recorder's
-  // ffmpeg / gpu-screen-recorder and other jobs (clip saves, upload copies, thumbnails)
-  const parts = (r) => r.p_all == null || r.p_own == null ? "" : `<div class="sub" title="only Echo versions that report these parts; out of ${pc(r.p_all)} for those PCs">window ${pc(r.p_ui)} · capture ${pc(r.p_cap)} · audio ${pc(r.p_aud)} · driver/player ${pc(Math.max(0, r.p_own - r.p_ui - r.p_cap - r.p_aud))} · recorder ${pc(r.p_rec)} · jobs ${pc(r.p_job)}</div>`;
-  const table = (title, rows) => `<div class="wrap" style="margin-top:10px"><table>
-    <tr><th>${title}</th><th class="n" title="PC-days: one PC on one day = 1">PC-days</th><th class="n">Recording CPU</th><th class="n">Recording memory</th><th class="n">CPU overall</th><th class="n">Memory overall</th><th class="n">Peak memory</th><th class="n">VRAM</th><th class="n">VRAM peak</th><th class="n">Measured</th></tr>
-    ${rows && rows.length ? rows.map((r) => `<tr><td>${esc(r.k || "unknown")}</td><td class="n">${r.pcs}</td><td class="n">${pc(r.rcpu)}${split(r.rcpu_self, r.rcpu_split)}</td><td class="n">${mb(r.rmem)}</td>
-      <td class="n">${pc(r.cpu)}${split(r.cpu_self, r.cpu_split)}${parts(r)}</td><td class="n">${mb(r.mem)}</td><td class="n">${mb(r.mem_peak)}</td><td class="n">${mb(r.vram)}</td><td class="n">${mb(r.vram_peak)}</td><td class="n">${hrs(r.mins)}</td></tr>`).join("")
-      : `<tr><td colspan="10" class="sub">No reports yet</td></tr>`}</table></div>`;
-  // the small text under the recording tiles: how much of the time was recorded, and a warning when it's too little
-  // to trust (21 Nov 2026: recording = the minutes
-  // the replay buffer ran, in any state: in the tray = playing with Echo hidden, in use = in Echo while it records)
-  const recNote = (t, mem) => !t.rmins ? "nothing recorded in these minutes"
-    : `average in the ${hrs(t.rmins)} recorded (${t.mins ? Math.round(t.rmins * 100 / t.mins) : 0} % of the time)${t.rmins < 60 ? " · too little to trust yet" : ""}`;
-  // tiles + the six tables for one state (or all of them)
-  const block = (st, X) => { const t = X.total || {};
-    return `<div class="pst" data-st="${st}"${st === "all" ? "" : ' style="display:none"'}>
-    <div class="grid">
-      ${st === "all" && P.median_rcpu != null ? tile("Recording CPU, typical PC", pc(P.median_rcpu), `the middle PC-day (half are lower) · overall ${pc(P.median_cpu)}`) : ""}
-      ${tile("Recording CPU", t.rmins ? pc(t.rcpu) : "-", recNote(t))}
-      ${tile("Recording memory", t.rmins ? mb(t.rmem) : "-", recNote(t, true))}
-      ${tile("CPU overall", pc(t.cpu), `recording or not · peak ${t.cpu_peak == null ? "-" : t.cpu_peak + " %"}`)}
-      ${tile("Memory overall", mb(t.mem), `recording or not · peak ${mb(t.mem_peak)}`)}
-      ${tile("VRAM (graphics memory)", mb(t.vram), `peak ${mb(t.vram_peak)} · Windows, Echo 2.0.7+`)}
-      ${tile("Measured", hrs(t.mins), `${t.pcs || 0} PC-days (1 PC on 1 day = 1) · ${esc(PSTATE[st][1])}`)}
-    </div>
-    <div class="charts">${cpuBars("Recording CPU by graphics card", X.gpu)}${cpuBars("Recording CPU by encoder", X.enc)}</div>
-    <h3>Breakdown</h3>
-    <div class="seg">${PDIMS.filter(([d]) => d !== "path" || st === "all").map(([d, l]) => `<button class="pdim" data-dim="${d}" aria-pressed="${d === perfDim}">${l}</button>`).join("")}</div>
-    ${PDIMS.filter(([d]) => d !== "path" || st === "all").map(([d, l]) => `<div class="pdt" data-dim="${d}"${d === perfDim ? "" : " hidden"}>${table(l, d === "path" ? P.path : X[d])}</div>`).join("")}</div>`; };
-  // 18 Nov 2026: the same rows as bars (sorted, PC-days beside each name) - the table below keeps every number
-  const cpuBars = (title, rows) => hbars({ title, sub: "average while recording · share of the whole PC, like Task Manager", unit: " %",
-    rows: (rows || []).filter((r) => r.rcpu != null && r.rmins > 0).sort((a, b) => b.rcpu - a.rcpu).slice(0, 8)
-      .map((r) => ({ k: r.k || "unknown", v: r.rcpu, c: 1, note: r.pcs + (r.pcs === 1 ? " PC-day" : " PC-days") })) });
-  const states = (P.states || []).filter((s) => S[s]);
-  // one compact row per state: where the minutes went, and what each costs
-  const srows = states.map((s) => { const t = S[s].total || {};
-    return `<tr><td><b>${esc(PSTATE[s] ? PSTATE[s][0] : s)}</b><div class="sub">${esc(PSTATE[s] ? PSTATE[s][1] : "")}</div></td><td class="n">${t.pcs || 0}</td>
-      <td class="n">${hrs(t.mins)}<div class="sub">${T.mins ? Math.round((t.mins || 0) * 100 / T.mins) + " % of all" : ""}</div></td>
-      <td class="n">${t.mins ? Math.round((t.rmins || 0) * 100 / t.mins) + " %" : "-"}<div class="sub">${hrs(t.rmins)}</div></td>
-      <td class="n">${mb(t.mem)}</td><td class="n">${pc(t.cpu)}</td><td class="n">${t.rmins ? mb(t.rmem) : "-"}</td><td class="n">${t.rmins ? pc(t.rcpu) : "-"}</td><td class="n">${mb(t.mem_peak)}</td>
-      <td class="n">${mb(t.vram)}</td><td class="n">${mb(t.vram_peak)}</td></tr>`; }).join("");
-  const picker = ["all", ...states].map((s) => `<button class="pstb" data-st="${s}"${s === "all" ? ' style="border-color:var(--accent)"' : ""}>${esc(PSTATE[s] ? PSTATE[s][0] : s)}</button>`).join(" ");
-  const recent = (P.recent || []).map((r) => `<tr><td class="sub">${ago(r.at)}</td><td>${esc(PSTATE[r.state] ? PSTATE[r.state][0] : r.state || "Mixed (older Echo)")}</td><td>${esc(r.ver)} · ${esc(r.osname || r.os)}${r.cc ? " · " + flag(r.cc) : ""}</td>
-      <td>${esc(r.cpu || "?")}${r.cores ? ` <span class="sub">(${r.cores} threads)</span>` : ""}<div class="sub">${esc(r.gpu || "?")} · ${r.ram ? r.ram + " GB" : "?"}</div></td>
-      <td class="sub">${esc(r.res || "?")}${r.fps ? " @ " + r.fps : ""}${r.enc ? "<br>" + esc(r.enc) : ""}${r.encn ? "<br>" + esc(r.encn) : ""}${r.pdec ? "<br>player: " + esc(r.pdec) : ""}${r.aud ? "<br>audio: " + esc(r.aud) : ""}</td>
-      <td class="n">${r.rn ? pc(r.rc / 10) : "-"}${r.rn && r.rce != null ? split(r.rce / 10, r.rc / 10) : ""}</td><td class="n">${r.rn ? mb(r.rm) : "-"}</td><td class="n">${pc(r.c / 10)}${r.xr != null && r.ce != null ? parts({ p_all: r.c / 10, p_own: r.ce / 10, p_ui: r.xu / 10, p_cap: r.xc / 10, p_aud: r.xa / 10, p_rec: r.xr / 10, p_job: r.xj / 10 }) : ""}</td><td class="n">${mb(r.m)}</td>
-      <td class="n">${mb(r.g)}${r.gp != null ? `<div class="sub">peak ${mb(r.gp)}</div>` : ""}</td><td class="n">${hrs(r.n)}</td></tr>`).join("");
-  const recentRows = recent.split("</tr>").filter((x) => x.trim()).map((x) => x + "</tr>");
-  return `<details class="sec" open><summary><h2>Performance on people's PCs</h2><span class="sub">last 30 days · Echo ${P.min_ver || "2.0.6"}+ · ${T.pcs || 0} PC-days</span></summary>
-    ${top || ""}
-    <details class="about"><summary>How these numbers are counted</summary><p class="sub">Echo + its encoder, measured once a minute on each PC (CPU = share of the whole PC, like Task Manager). Sent with the update check, anonymous: numbers and hardware names only. "Recording" = only the minutes Echo's replay buffer was running (a game being recorded), whatever the window was doing; "overall" = every minute, recording or not.
-      Each minute counts under what Echo was doing then (the state it was in most of that minute).
-      VRAM = Echo's share of the graphics card's own memory (what a game next to it can't use), Windows only, from Echo 2.0.7 - "-" = not measured.
-      Only Echo 2.0.11+ (older versions mixed old problems into the averages). "GPU encoder" = the graphics card encodes the video itself (zero-copy), plus minutes when nothing was recorded; "CPU encoder" = the recorder's fallbacks, where the picture goes through the processor (ffmpeg's CPU copy into the card's encoder, or the software x264 encoder) - they cost far more CPU, so they're kept apart. "Capture path" shows both side by side. "Typical PC" = the median PC-day; the averages lean towards the PCs that ran the longest.</p></details>
-    <p class="sub" style="margin:8px 0">The window's state and recording are separate: <b>recording</b> = the minutes Echo's replay buffer ran (a game being recorded), whatever the window was doing. "In the tray" + recording = someone playing with Echo hidden - the usual case.</p>
-    <div class="wrap"><table><tr><th>What Echo's window was doing</th><th class="n" title="PC-days: one PC on one day = 1">PC-days</th><th class="n">Measured</th><th class="n" title="share of these minutes when the replay buffer ran">Recording</th><th class="n">Memory</th><th class="n">CPU</th><th class="n">Memory while recording</th><th class="n">CPU while recording</th><th class="n">Peak memory</th><th class="n">VRAM</th><th class="n">VRAM peak</th></tr>
-      ${srows || `<tr><td colspan="11" class="sub">No reports yet</td></tr>`}</table></div>
-    <div id="pstpick" style="margin:12px 0 10px;display:flex;flex-wrap:wrap;gap:6px;align-items:center"><span class="sub">Tiles and tables below for:</span> ${picker}</div>
-    ${block("all", P)}${states.map((s) => block(s, S[s])).join("")}
-    <h3>Newest reports</h3>
-    <div class="wrap"><table><tr><th>When</th><th>State</th><th>Echo · system</th><th>Hardware</th><th>Recording at</th><th class="n">Rec CPU</th><th class="n">Rec memory</th><th class="n">CPU</th><th class="n">Memory</th><th class="n">VRAM</th><th class="n">Measured</th></tr>
-      ${recentRows.slice(0, 10).join("") || `<tr><td colspan="11" class="sub">No reports yet</td></tr>`}</table></div>
-    ${recentRows.length > 10 ? `<details class="more"><summary>Show ${recentRows.length - 10} older reports</summary><div class="wrap"><table>${recentRows.slice(10).join("")}</table></div></details>` : ""}
-    ${encFails(P.enc_fails)}</details>`;
-}
-// 28 Nov 2026 (Echo 2.0.28+): the recorder's failed encoder tries before it settled on a CPU copy / the software encoder -
-// ffmpeg's first error lines per try ("gpu: ... | cpu: ..."), so the reason is known without asking that player for a log
 // The logs on file, closed until opened: each opens the log itself (the same page as the link people paste)
 function keptLogs(list) {
   if (!list || !list.length) return "";
@@ -773,17 +754,275 @@ function keptLogs(list) {
   return `<details class="more"><summary>Show the ${list.length} logs</summary><div class="wrap"><table><tr><th>Sent</th><th>Echo</th><th>System</th><th class="n">Size</th></tr>
     ${list.map((l) => `<tr><td><a href="${SITE}/log/${esc(l.id)}" target="_blank" rel="noopener">${ago(l.at)}</a></td><td>${esc(l.v || "?")}</td><td>${esc(l.os || "?")}</td><td class="n">${kb(l.size)}</td></tr>`).join("")}</table></div></details>`;
 }
-// Every account, closed until opened; the search box hides the rows that don't match (email, @name or plan).
-function everyoneList(list) {
-  if (!list) return "";
-  const row = (u) => `<tr data-q="${esc([u.email, u.handle ? "@" + u.handle : "", u.plan].join(" ").toLowerCase())}"><td>${esc(u.email)}</td><td>${u.handle ? `<a href="${SITE}/u/${esc(u.handle)}" target="_blank" rel="noopener">@${esc(u.handle)}</a>` : ""}</td><td>${esc(u.plan)}</td><td class="n">${gb(u.used || 0)}</td><td>${ago(u.seen)}</td><td>${day(u.created)}</td></tr>`;
-  return `<details class="more" id="evd"><summary>Everyone signed up (${list.length})</summary>
-    <input id="evq" type="search" placeholder="Search email, @name or plan" style="width:100%;max-width:360px;margin:8px 0">
-    <span class="sub" id="evn"></span>
-    <div class="wrap"><table id="evt"><tr><th>Email</th><th>@name</th><th>Plan</th><th class="n">Stored</th><th>Last seen</th><th>Joined</th></tr>
-      ${list.length ? list.map(row).join("") : `<tr><td colspan="6" class="sub">None</td></tr>`}</table></div></details>`;
+// ----- People (4 Dec 2026): every account in one list. A row opens a panel with everything I can do for that person:
+// badges, Premium, @name, role, suspension, mails, notes, their links, privacy, sign-out and deleting. -----
+let PPL = { list: [], badges: [] }, pOpen = "", pModData = null, relOpen = "";
+const pState = { q: "", f: "all", badge: "", sort: "created", dir: -1, n: 150 };
+const bmap = () => Object.fromEntries(PPL.badges.map((b) => [b.id, b]));
+const bIcon = (b, s) => `<svg viewBox="0 0 24 24" width="${s}" height="${s}" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${esc(b.icon)}"/></svg>`;
+const pInitial = (p) => esc((String(p.name || p.handle || p.email || "?").replace(/^@/, "")[0] || "?").toUpperCase());
+const pAvatar = (p, s) => p.avatar ? `<img class="pav" src="${SITE}${esc(p.avatar)}" alt="" width="${s}" height="${s}" loading="lazy">`
+  : `<span class="pav" style="width:${s}px;height:${s}px;font-size:${Math.round(s * 0.42)}px">${pInitial(p)}</span>`;
+const DAY_S = 86400;
+const PFILTERS = [["all", "Everyone", () => true], ["new", "New this week", (p) => p.created > Date.now() / 1000 - 7 * DAY_S],
+  ["active", "Active this week", (p) => p.seen > Date.now() / 1000 - 7 * DAY_S], ["paid", "Paying", (p) => p.pay === "paid"],
+  ["gift", "Given Premium", (p) => p.pay === "gift"], ["profile", "Has a profile", (p) => !!p.handle], ["noprofile", "No profile", (p) => !p.handle],
+  ["mods", "Moderators", (p) => !!p.mod], ["susp", "Suspended", (p) => p.susp != null], ["over", "Over their plan", (p) => p.over > 0],
+  ["discord", "Discord linked", (p) => !!p.discord], ["hidden", "Hidden from search", (p) => !!p.handle && !p.listed]];
+const PSORTS = [["created", "Joined"], ["seen", "Last seen"], ["used", "Stored"], ["followers", "Followers"], ["links", "Live links"], ["name", "@name"]];
+const pFind = (email) => PPL.list.find((p) => p.email === email);
+// an @name as a link to their People panel (a plain profile link when the account isn't in the list)
+const personLink = (h) => { const p = PPL.list.find((x) => x.handle === h); return p ? `<a href="#people" data-pe="${esc(p.email)}">@${esc(h)}</a>` : `<a href="${SITE}/u/${esc(h)}" target="_blank" rel="noopener">@${esc(h)}</a>`; };
+// the buttons on report and share-link rows (Moderation and Echo Cloud tabs)
+async function reportAct(b) {
+  const a = b.dataset.a, k = b.dataset.k, t = b.dataset.t;
+  const go = async (path, body, ask) => {
+    if (ask && !confirm(ask)) return;
+    b.disabled = true;
+    try {
+      const r = await fetch(API + path, { method: "POST", headers: auth({ "content-type": "application/json" }), body: JSON.stringify(body) });
+      const x = await r.json().catch(() => ({}));
+      if (!r.ok) { b.disabled = false; alert(x.error || "Error " + r.status); return; }
+      b.textContent = "Done"; loadMods();
+    } catch { b.disabled = false; alert("Couldn't reach echoclip.link"); }
+  };
+  if (a === "dismiss") return go("/mod/dismiss", { kind: k, target: t, note: "nothing wrong" });
+  if (a === "rmlink") return go("/admin/takedown", { id: t, delete_clip: false }, `Remove the share link /s/${t}? The clip stays in their Echo Cloud.`);
+  if (a === "rmprof") return go("/admin/profile-takedown", { handle: t, block: true }, `Remove the profile @${t} and block the @name?`);
+  if (a === "hide" || a === "hidec") { const why = prompt("Why? They read it."); if (why) return go(a === "hide" ? "/mod/hide" : "/mod/hidec", { id: t, why }); }
+}
+document.addEventListener("click", (e) => { const b = e.target.closest && e.target.closest("#app .ract, #pdraw .ract"); if (b) reportAct(b); });
+function pRows() {
+  const f = (PFILTERS.find((x) => x[0] === pState.f) || PFILTERS[0])[2], q = pState.q.trim().toLowerCase().replace(/^@/, "");
+  const l = PPL.list.filter((p) => f(p) && (!pState.badge || p.badges[pState.badge]) && (!q || [p.email, p.handle, p.name, p.plan, p.discord].join(" ").toLowerCase().includes(q)));
+  const k = pState.sort, d = pState.dir;
+  return l.sort((a, b) => k === "name" ? d * String(a.handle || "~" + a.email).localeCompare(String(b.handle || "~" + b.email)) : d * ((a[k] || 0) - (b[k] || 0)));
+}
+const pPlan = (p) => `<span class="pp ${p.pay || "free"}">${esc(p.plan)}${p.pay === "gift" ? " · given" : ""}</span>`;
+const pBadges = (p) => { const m = bmap(); return Object.keys(p.badges).filter((k) => m[k]).map((k) => `<span class="pb" style="--b:${m[k].color}" title="${esc(m[k].name)} · since ${esc(day(p.badges[k]))}">${bIcon(m[k], 12)}</span>`).join(""); };
+function pRow(p) {
+  const pct = p.quota ? p.used / p.quota : 0;
+  return `<tr data-pe="${esc(p.email)}"${pOpen === p.email ? ' class="on"' : ""}><td><div class="pwho">${pAvatar(p, 30)}<div><b>${p.handle ? "@" + esc(p.handle) : '<span class="sub">no profile</span>'}${p.mod ? ` <span class="pt mod">${p.mod === "helper" ? "helper" : "mod"}</span>` : ""}${p.susp != null ? ' <span class="pt bad">suspended</span>' : ""}</b><div class="sub">${esc(p.email)}</div></div></div></td>
+    <td>${pPlan(p)}</td><td class="n">${gb(p.used)}<span class="bar"><i class="${pct > 1 ? "full" : ""}" style="width:${Math.min(100, pct * 100).toFixed(0)}%"></i></span></td>
+    <td><div class="pbs">${pBadges(p)}</div></td><td class="n">${p.followers}</td><td class="n">${p.links}</td><td>${ago(p.seen)}</td><td>${day(p.created)}</td></tr>`;
+}
+function peopleTab(P) {
+  PPL = P || { list: [], badges: [] };
+  return `<h2>People</h2>
+    <div class="pchips" id="pchips"></div>
+    <div class="ptools"><input id="pq" type="search" placeholder="Search email, @name, name, plan or Discord" value="${esc(pState.q)}" aria-label="Search people">
+      <select id="pbadge" aria-label="Badge"><option value="">Any badge</option>${PPL.badges.map((b) => `<option value="${b.id}"${pState.badge === b.id ? " selected" : ""}>${esc(b.name)} (${PPL.list.filter((p) => p.badges[b.id]).length})</option>`).join("")}</select>
+      <select id="psort" aria-label="Sort">${PSORTS.map(([k, n]) => `<option value="${k}"${pState.sort === k ? " selected" : ""}>Sort: ${n}</option>`).join("")}</select>
+      <button id="pdir" title="Other way round" aria-label="Other way round">${pState.dir < 0 ? "↓" : "↑"}</button><span class="sub" id="pn"></span></div>
+    <div class="wrap"><table id="ptab"></table></div><div id="pmore"></div>`;
+}
+function pDraw() {
+  const t = $("#ptab"); if (!t) return;
+  const l = pRows();
+  $("#pchips").innerHTML = PFILTERS.map(([id, n, f]) => `<button class="pchip" data-f="${id}" aria-pressed="${pState.f === id}">${n}<b>${PPL.list.filter(f).length}</b></button>`).join("");
+  t.innerHTML = `<tr><th data-k="name">Person</th><th>Plan</th><th class="n" data-k="used">Stored</th><th>Badges</th><th class="n" data-k="followers">Followers</th><th class="n" data-k="links">Links</th><th data-k="seen">Last seen</th><th data-k="created">Joined</th></tr>`
+    + (l.length ? l.slice(0, pState.n).map(pRow).join("") : `<tr><td colspan="8" class="sub">Nobody matches</td></tr>`);
+  const th = t.querySelector(`th[data-k="${pState.sort}"]`); if (th) th.dataset.sort = pState.dir < 0 ? "desc" : "asc";
+  $("#pn").textContent = `${l.length} of ${PPL.list.length}`;
+  $("#pdir").textContent = pState.dir < 0 ? "↓" : "↑";
+  $("#pmore").innerHTML = l.length > pState.n ? `<button id="pmoreb" style="margin-top:10px">Show ${Math.min(150, l.length - pState.n)} more</button>` : "";
+}
+function pWire() {
+  if (!$("#ptab")) return;
+  pDraw();
+  $("#pchips").onclick = (e) => { const b = e.target.closest(".pchip"); if (!b) return; pState.f = b.dataset.f; pState.n = 150; pDraw(); };
+  $("#pq").oninput = (e) => { pState.q = e.target.value; pState.n = 150; pDraw(); };
+  $("#pbadge").onchange = (e) => { pState.badge = e.target.value; pState.n = 150; pDraw(); };
+  $("#psort").onchange = (e) => { pState.sort = e.target.value; pState.dir = pState.sort === "name" ? 1 : -1; pDraw(); };
+  $("#pdir").onclick = () => { pState.dir = -pState.dir; pDraw(); };
+  $("#ptab").onclick = (e) => {
+    const th = e.target.closest("th[data-k]");
+    if (th) { const k = th.dataset.k; if (pState.sort === k) pState.dir = -pState.dir; else { pState.sort = k; pState.dir = k === "name" ? 1 : -1; } $("#psort").value = k; pDraw(); }
+  };
+  $("#pmore").onclick = (e) => { if (e.target.id === "pmoreb") { pState.n += 150; pDraw(); } };
+  if (pOpen) { if (pFind(pOpen)) pShow(pOpen, true); else pClose(); }
+}
+// any email or row with data-pe (People rows, Biggest accounts, Over their plan, moderators) opens that person's panel
+document.addEventListener("click", (e) => {
+  const el = e.target.closest && e.target.closest("[data-pe]");
+  if (!el || e.target.closest("a[href]:not([data-pe]),button,input,select") || !pFind(el.dataset.pe)) return;
+  e.preventDefault(); pShow(el.dataset.pe);
+});
+document.addEventListener("keydown", (e) => { if (e.key === "Escape" && (pOpen || relOpen || sideOpen) && !e.target.closest?.("#pdraw input,#pdraw textarea")) pClose(); });
+
+function pPanelEl() {
+  let d = $("#pdraw");
+  if (!d) {
+    const bk = document.createElement("div"); bk.id = "pback"; bk.onclick = pClose; document.body.append(bk);
+    d = document.createElement("aside"); d.id = "pdraw"; d.setAttribute("aria-label", "Person"); document.body.append(d);
+    d.addEventListener("click", pAct); d.addEventListener("change", pAct);
+  }
+  return d;
+}
+function pClose() { pOpen = ""; relOpen = ""; sideOpen = ""; document.body.classList.remove("pdon"); document.querySelectorAll("#app tr.on").forEach((r) => r.classList.remove("on")); }
+// anything else in the same panel (a performance row, a report, an explanation): key marks its row
+let sideOpen = "";
+function sideShow(html, key) {
+  const d = pPanelEl(), again = sideOpen === key; pOpen = ""; relOpen = ""; sideOpen = key;
+  const y = again ? d.scrollTop : 0; d.innerHTML = html + '<div class="pd-msg" id="pd-msg" role="status"></div>'; d.scrollTop = y;
+  document.body.classList.add("pdon");
+  document.querySelectorAll("#app tr.on").forEach((r) => r.classList.remove("on"));
+  document.querySelectorAll("#app tr[data-pr]").forEach((r) => r.classList.toggle("on", r.dataset.pr === key));
+}
+function pShow(email, keep) {
+  const p = pFind(email); if (!p) return;
+  const d = pPanelEl(), y = keep ? d.scrollTop : 0, again = pOpen === email;
+  pOpen = email; relOpen = ""; sideOpen = ""; if (!again) pModData = null;
+  d.innerHTML = pPanel(p); d.scrollTop = y;
+  document.body.classList.add("pdon");
+  document.querySelectorAll("#ptab tr").forEach((r) => r.classList.toggle("on", r.dataset.pe === email));
+  if (p.handle) { if (pModData && pModData.handle === p.handle) pModDraw(); else pModLoad(p); }
+}
+const pFact = (k, v) => `<div><span>${k}</span><b>${v}</b></div>`;
+function pPanel(p) {
+  const H = p.handle, E = esc(p.email), pct = p.quota ? p.used / p.quota : 0;
+  const sel = (id, opts, v) => `<select id="${id}">${opts.map(([k, n]) => `<option value="${k}"${String(k) === String(v) ? " selected" : ""}>${n}</option>`).join("")}</select>`;
+  return `<div class="pd-h">${pAvatar(p, 56)}<div class="pd-n"><b>${esc(p.name || (H ? "@" + H : p.email))}</b>
+      <div class="sub">${H ? `<a href="${SITE}/u/${esc(H)}" target="_blank" rel="noopener">@${esc(H)} ↗</a> · ` : ""}${E} <button class="pd-link" data-a="copy">Copy</button></div>
+      <div class="pd-tags">${pPlan(p)}${p.mod ? `<span class="pt mod">${p.mod === "helper" ? "Helper" : "Moderator"}</span>` : ""}${p.susp != null ? `<span class="pt bad">Suspended ${p.susp < 0 ? "for good" : "until " + esc(day(p.susp))}</span>` : ""}${H && !p.listed ? '<span class="pt">Hidden from search</span>' : ""}${p.over ? `<span class="pt bad">Over plan since ${esc(day(p.over))}</span>` : ""}</div></div>
+      <button class="pd-close" data-a="close" aria-label="Close">×</button></div>
+    <div class="pd-facts">${pFact("Stored", `${gb(p.used)} <small>of ${gb(p.quota)}</small><span class="bar"><i class="${pct > 1 ? "full" : ""}" style="width:${Math.min(100, pct * 100).toFixed(0)}%"></i></span>`)}${pFact("Joined", day(p.created))}${pFact("Last seen", ago(p.seen))}${pFact("Followers", p.followers)}${pFact("Live links", p.links)}${pFact("Discord", esc(p.discord) || "-")}</div>
+
+    <section class="pd-s"><h3>Badges</h3>${H ? `<div class="pd-bdg">${PPL.badges.map((b) => { const on = !!p.badges[b.id]; return `<button class="pd-b${on ? " on" : ""}" style="--b:${b.color}" data-a="badge" data-b="${b.id}" aria-pressed="${on}" title="${esc(b.about)}${on ? " · given " + esc(day(p.badges[b.id])) : ""}">${bIcon(b, 15)}<span>${esc(b.name)}</span></button>`; }).join("")}</div>
+      <p class="sub">Click to give or take away - it shows on their profile at once. Any number of people can have the same badge.</p>` : `<p class="sub">Badges need a profile, and they haven't made one.</p>`}</section>
+
+    <section class="pd-s"><h3>Echo Premium</h3>
+      ${p.pay === "paid" ? `<p class="sub">Pays through Polar (${esc(p.plan)})${p.until ? " · ends " + esc(day(p.until)) : ""}. Change, cancel or refund it in Polar.</p>`
+        : `${p.pay === "gift" ? `<p>Given by hand: <b>${esc(p.plan)}</b> · ${p.until ? "until " + esc(day(p.until)) : "no end"} <button class="pd-link" data-a="untake">Take away</button></p>` : ""}
+      <div class="pd-row">${sel("pd-gb", [[250, "250 GB"], [500, "500 GB"], [1000, "1 TB"]], 500)}${sel("pd-days", [[0, "until I take it away"], [30, "1 month"], [90, "3 months"], [365, "1 year"]], 0)}<button data-a="premium">${p.pay === "gift" ? "Change" : "Give Premium"}</button></div>`}</section>
+
+    <section class="pd-s"><h3>Role</h3><div class="pd-row">${sel("pd-role", [["", "Normal account"], ["helper", "Helper"], ["mod", "Moderator"]], p.mod)}<button data-a="role">Save</button></div>
+      <p class="sub">They sign in at echoclip.link/mod. Helpers handle reports and hide links; moderators also remove things, suspend for up to 30 days and give Clipper and Tester.</p></section>
+
+    ${H ? `<section class="pd-s"><h3>@name</h3><div class="pd-row"><input id="pd-to" placeholder="new @name (empty = random user_123456)"><button data-a="handle">Change</button></div>
+      <label class="sub"><input type="checkbox" id="pd-hblock"> block the old @name so nobody takes it again</label></section>
+    <div id="pd-mod"><section class="pd-s"><h3>Moderation</h3><p class="sub">Loading…</p></section></div>` : ""}
+
+    <section class="pd-s"><h3>Account</h3>
+      ${H ? `<label class="pd-sw"><input type="checkbox" data-a="listed"${p.listed ? " checked" : ""}> Found in Community search, "active this week" and search engines</label>
+      <label class="pd-sw"><input type="checkbox" data-a="counts"${p.counts ? " checked" : ""}> Followers and views shown on their page</label>` : ""}
+      <div class="pd-row"><button data-a="signout">Sign out everywhere</button>${p.discord ? '<button data-a="discord">Unlink Discord</button>' : ""}${H ? `<a class="pd-btn" href="${SITE}/mod?who=@${esc(H)}" target="_blank" rel="noopener">Open in /mod ↗</a>` : ""}</div></section>
+
+    <section class="pd-s pd-danger"><h3>Danger zone</h3>
+      ${H ? `<div class="pd-row"><button class="bad" data-a="rmprof">Remove profile</button><label class="sub"><input type="checkbox" id="pd-rmblock" checked> block the @name</label></div>` : ""}
+      <div class="pd-row"><input id="pd-confirm" placeholder="type ${E} to delete" autocomplete="off"><button class="bad" data-a="delete">Delete account</button></div>
+      <p class="sub">Deletes their clips in Echo Cloud, share links, profile and account. Can't be undone. A running paid plan has to end or be cancelled first.</p></section>
+    <div class="pd-msg" id="pd-msg" role="status"></div>`;
+}
+function pMsg(t, bad) { const m = $("#pd-msg"); if (!m) return; m.textContent = t; m.className = "pd-msg" + (t ? " show" : "") + (bad ? " bad" : ""); clearTimeout(pMsg.t); if (t && t !== "…") pMsg.t = setTimeout(() => { m.className = "pd-msg"; }, 4000); }
+async function pCall(path, b, get) {
+  pMsg("…");
+  try {
+    const r = await fetch(API + path, get ? { headers: auth() } : { method: "POST", headers: auth({ "content-type": "application/json" }), body: JSON.stringify(b) });
+    const x = await r.json().catch(() => ({}));
+    if (!r.ok) { pMsg(x.error || "Error " + r.status, true); return null; }
+    return x;
+  } catch { pMsg("Couldn't reach echoclip.link", true); return null; }
+}
+const pRedraw = (p, said) => { pDraw(); pShow(p.email, true); if (said) pMsg(said); };
+async function pModLoad(p) {
+  const x = await pCall("/mod/person?who=" + encodeURIComponent("@" + p.handle), null, true);
+  if (pOpen !== p.email) return;
+  pMsg("");
+  pModData = x ? { ...x, handle: p.handle } : { handle: p.handle, failed: true };
+  if (x) p.susp = x.suspended ? (x.suspended.until || -1) : null;
+  pModDraw();
+}
+function pModDraw() {
+  const box = $("#pd-mod"), x = pModData; if (!box || !x) return;
+  if (x.failed) { box.innerHTML = `<section class="pd-s"><h3>Moderation</h3><p class="sub">Couldn't load - <a href="${SITE}/mod?who=@${esc(x.handle)}" target="_blank" rel="noopener">open it in /mod</a>.</p></section>`; return; }
+  const s = x.suspended, list = (a, f, none) => a && a.length ? a.map(f).join("") : `<div class="sub">${none}</div>`;
+  box.innerHTML = `<section class="pd-s"><h3>Suspension</h3>
+      ${s ? `<p><b>Suspended ${s.until ? "until " + esc(day(s.until)) : "for good"}</b>: ${esc(s.why)} <span class="sub">(${esc(s.who)})</span></p><button data-a="lift">Lift suspension</button>`
+        : `<div class="pd-row"><select id="pd-sdays"><option value="1">1 day</option><option value="3">3 days</option><option value="7" selected>7 days</option><option value="30">30 days</option><option value="365">1 year</option><option value="-1">for good</option></select><input id="pd-swhy" placeholder="why (they read it)"></div>
+      <div class="pd-row"><label class="sub"><input type="checkbox" id="pd-shide"> hide their links too</label><label class="sub"><input type="checkbox" id="pd-smail" checked> mail them</label><button data-a="suspend">Suspend</button></div>
+      <p class="sub">Pauses sharing, comments and profile changes. Clips and storage stay.</p>`}</section>
+    <section class="pd-s"><h3>Mail them</h3><textarea id="pd-warn" rows="3" placeholder="A message from Echo's moderators - plain text, they can answer it"></textarea><div class="pd-row"><button data-a="warn">Send mail</button></div></section>
+    <section class="pd-s"><h3>Notes <span class="sub">only moderators see these</span></h3>
+      <div class="pd-list">${list(x.notes, (n) => `<div class="pd-li"><span>${esc(n.text)} <span class="sub">· ${esc(n.who)} · ${ago(n.at)}</span></span><button class="pd-link" data-a="unnote" data-id="${n.id}" aria-label="Delete note">×</button></div>`, "No notes")}</div>
+      <div class="pd-row"><input id="pd-note" placeholder="Add a note"><button data-a="note">Add</button></div></section>
+    <section class="pd-s"><h3>Clear parts of the profile</h3><div class="pd-checks">${[["picture", "Picture"], ["name", "Name"], ["bio", "Bio"], ["color", "Colours"], ["pins", "Pinned clips"], ["look", "Background, banner, boxes"]].map(([k, n]) => `<label><input type="checkbox" class="pd-cl" value="${k}"> ${n}</label>`).join("")}</div>
+      <div class="pd-row"><input id="pd-clwhy" placeholder="why (optional)"><label class="sub"><input type="checkbox" id="pd-clmail"> mail them</label><button data-a="clean">Clear</button></div></section>
+    <section class="pd-s"><h3>Their links (${(x.shares || []).length})</h3><div class="pd-list">${list((x.shares || []).slice(0, 12), (l) => `<div class="pd-li"><span><a href="${SITE}/s/${esc(l.id)}" target="_blank" rel="noopener">${esc(l.title || l.id)}</a> <span class="sub">· ${l.views || 0} views · ${ago(l.created)}${l.hidden ? ` · <b class="bad">hidden</b>${l.hidden_why ? ": " + esc(l.hidden_why) : ""}` : ""}</span></span>${l.hidden === 2 ? "" : `<button class="pd-link" data-a="${l.hidden ? "restore" : "hide"}" data-id="${esc(l.id)}">${l.hidden ? "Bring back" : "Hide"}</button>`}</div>`, "No live links")}</div></section>
+    <section class="pd-s"><h3>Reports and log</h3><div class="pd-list">${list((x.reports || []).slice(0, 6), (r) => `<div class="pd-li"><span>${esc(r.reason)}${r.details ? ": " + esc(r.details) : ""} <span class="sub">· ${esc(r.status)} · ${ago(r.created)}</span></span></div>`, "No reports")}
+      ${list((x.log || []).slice(0, 8), (l) => `<div class="pd-li"><span>${esc(l.action)} <span class="sub">· ${esc(l.who)} · ${ago(l.at)}${l.detail ? " · " + esc(l.detail) : ""}</span></span></div>`, "Nothing in the log")}</div></section>`;
+}
+async function pAct(e) {
+  const el = e.target.closest("[data-a]"); if (!el) return;
+  const isBox = el.type === "checkbox";
+  if ((e.type === "change") !== isBox) return;
+  if (el.dataset.a === "close") return pClose();
+  if (sideOpen) return; // its buttons are report buttons (.ract), handled below
+  if (relOpen) return relAct(el.dataset.a);
+  const p = pFind(pOpen); if (!p) return;
+  const a = el.dataset.a, v = (id) => (($("#" + id) || {}).value || "").trim(), ck = (id) => !!($("#" + id) || {}).checked, at = "@" + p.handle;
+  if (a === "close") return pClose();
+  if (a === "copy") { navigator.clipboard.writeText(p.email).then(() => pMsg("Email copied"), () => pMsg("Couldn't copy", true)); return; }
+  if (a === "badge") {
+    const b = el.dataset.b, on = !p.badges[b];
+    if (!(await pCall("/admin/badge", { handle: p.handle, badge: b, on }))) return;
+    if (on) p.badges[b] = Math.floor(Date.now() / 1000); else delete p.badges[b];
+    return pRedraw(p, `${on ? "Gave" : "Took away"} ${bmap()[b].name}`);
+  }
+  if (a === "premium" || a === "untake") {
+    const g = a === "premium" ? +v("pd-gb") : 0, days = +v("pd-days") || 0;
+    if (!confirm(g ? `Give ${p.handle ? at : p.email} Echo Premium ${g >= 1000 ? "1 TB" : g + " GB"} ${days ? `for ${days} days` : "until you take it away"}?` : `Take Echo Premium away from ${p.email}? Their space goes back to the free 5 GB.`)) return;
+    const x = await pCall("/admin/premium", { who: p.email, gb: g, days }); if (!x) return;
+    const q = (x.gifts || []).find((z) => z.email === p.email || (p.handle && z.handle === p.handle));
+    if (g && q) Object.assign(p, { pay: "gift", plan: q.plan, until: q.until || 0, quota: g * 1e9 }); else if (!g) Object.assign(p, { pay: "", plan: "free", until: 0, quota: 5e9 });
+    return pRedraw(p, g ? "Premium given" : "Premium taken away");
+  }
+  if (a === "role") {
+    const r = v("pd-role");
+    if (!confirm(r ? `Make ${p.email} a ${r === "helper" ? "helper" : "moderator"}?` : `Make ${p.email} a normal account again?`)) return;
+    const x = await pCall("/admin/mods", r ? { email: p.email, level: r } : { email: p.email, remove: true }); if (!x) return;
+    p.mod = r; drawMods(x); return pRedraw(p, "Saved");
+  }
+  if (a === "handle") {
+    const to = v("pd-to").replace(/^@/, "");
+    if (!confirm(to ? `Change ${at} to @${to}?` : `Give ${at} a random @name?`)) return;
+    const x = await pCall("/admin/profile-handle", { who: at, to, block_old: ck("pd-hblock") }); if (!x) return;
+    if (p.avatar) p.avatar = p.avatar.replace(`/u/${p.handle}/`, `/u/${x.to}/`);
+    p.handle = x.to; pModData = null;
+    return pRedraw(p, `Now @${x.to}${x.blocked ? " · old @name blocked" : ""}`);
+  }
+  if (a === "listed" || a === "counts") {
+    if (!(await pCall("/admin/person", { who: p.email, what: "privacy", [a]: el.checked }))) { el.checked = !el.checked; return; }
+    p[a] = el.checked; return pRedraw(p, "Saved");
+  }
+  if (a === "signout") { if (!confirm(`Sign ${p.email} out of every browser and Echo?`)) return; const x = await pCall("/admin/person", { who: p.email, what: "signout" }); if (x) pMsg(`Signed out of ${x.gone} place${x.gone === 1 ? "" : "s"}`); return; }
+  if (a === "discord") { if (!confirm(`Unlink ${p.discord} from ${p.email}?`)) return; if (!(await pCall("/admin/person", { who: p.email, what: "discord" }))) return; p.discord = ""; return pRedraw(p, "Discord unlinked"); }
+  if (a === "rmprof") {
+    if (!confirm(`Remove the profile ${at}? Their page, pins and look go; the account and clips stay.`)) return;
+    if (!(await pCall("/admin/profile-takedown", { handle: p.handle, block: ck("pd-rmblock") }))) return;
+    Object.assign(p, { handle: "", name: "", avatar: "", badges: {}, followers: 0 }); pModData = null;
+    return pRedraw(p, "Profile removed");
+  }
+  if (a === "delete") {
+    if (v("pd-confirm").toLowerCase() !== p.email) return pMsg("Type their email first", true);
+    if (!confirm(`Delete ${p.email} and everything in it? This can't be undone.`)) return;
+    const x = await pCall("/admin/person", { who: p.email, what: "delete", confirm: p.email }); if (!x) return;
+    if (!x.done) return pMsg(`Deleted ${x.deleted} files - press Delete again to finish`);
+    PPL.list = PPL.list.filter((z) => z !== p); pClose(); pDraw(); return;
+  }
+  // the ones /mod does (they need a profile)
+  const mod = async (what, b, said) => { if (!(await pCall("/mod/" + what, { who: at, ...b }))) return; pMsg(said); await pModLoad(p); pDraw(); pShow(p.email, true); pMsg(said); };
+  if (a === "suspend") { const why = v("pd-swhy"); if (!why) return pMsg("Say why - they read it", true); const d = +v("pd-sdays"); if (!confirm(`Suspend ${at} ${d < 0 ? "for good" : `for ${d} day${d === 1 ? "" : "s"}`}?`)) return; return mod("suspend", { days: d, why, hide: ck("pd-shide"), mail: ck("pd-smail") }, "Suspended"); }
+  if (a === "lift") return mod("suspend", { days: 0 }, "Suspension lifted");
+  if (a === "warn") { const why = v("pd-warn"); if (!why) return pMsg("Write the mail first", true); if (!confirm(`Send this mail to ${at}?`)) return; return mod("warn", { why }, "Mail sent"); }
+  if (a === "note") { const text = v("pd-note"); if (!text) return; return mod("note", { text }, "Note added"); }
+  if (a === "unnote") return mod("note", { remove: +el.dataset.id }, "Note deleted");
+  if (a === "clean") { const parts = [...document.querySelectorAll(".pd-cl:checked")].map((x) => x.value); if (!parts.length) return pMsg("Tick what to clear", true); if (!confirm(`Clear ${parts.join(", ")} on ${at}?`)) return; return mod("clean", { parts, why: v("pd-clwhy"), mail: ck("pd-clmail") }, "Cleared"); }
+  if (a === "hide") { const why = prompt("Why is this link hidden? They read it."); if (!why) return; return mod("hide", { id: el.dataset.id, why }, "Link hidden"); }
+  if (a === "restore") return mod("restore", { id: el.dataset.id }, "Link is back");
 }
 
+// 28 Nov 2026 (Echo 2.0.28+): the recorder's failed encoder tries, ffmpeg's first error lines per try ("gpu: ... | cpu: ...").
 // Echo up to 2.0.34 also sent the sound threads' log lines that happened to come at the same moment: left out here
 function encErr(err) {
   return String(err || "").split(" | ").map((part) => {
@@ -792,60 +1031,155 @@ function encErr(err) {
     return label + (kept.length ? kept.join(" / ") : "no error text (only sound lines)");
   }).join("\n");
 }
-function encFails(rows) {
-  if (!rows || !rows.length) return `<h3>Why the graphics encoder failed</h3><p class="sub">No failed encoder starts reported yet (Echo 2.0.28+ sends them).</p>`;
-  const tr = rows.map((r) => `<tr><td class="sub">${ago(r.at)}</td><td>${esc(r.gpu || "?")}<div class="sub">${esc(r.cpu || "?")} · ${esc(r.osname || "")} · ${esc(r.ver || "")}</div></td>
-    <td class="sub">${esc(r.enc || "nothing worked")}</td><td class="n">${r.pcs}</td>
-    <td style="font-family:ui-monospace,monospace;font-size:12px;white-space:pre-wrap;word-break:break-word">${esc(encErr(r.err))}</td></tr>`).join("");
-  return `<h3>Why the graphics encoder failed</h3><p class="sub">Last 30 days. Each failed try at the recorder's start with ffmpeg's first error lines (no file paths); "Ended on" = what it records with now.</p>
-    <div class="wrap"><table><tr><th>Last</th><th>Graphics card</th><th>Ended on</th><th class="n">PC-days</th><th>What failed</th></tr>${tr}</table></div>`;
-}
-// 18 Nov 2026: Echo 2.0.11+ only (server), split by who encodes the video: the graphics card (zero-copy) or the
-// recorder's CPU fallbacks (CPU copy / software x264) - the second costs far more CPU, so the two never mix.
-let perfCpu = false, perfSt = "all", perfData = null, perfDim = "gpu";
-// the breakdown tables (one shown at a time, 18 Nov 2026 - seven stacked tables made the tab ~6000 px tall)
+// ----- Performance (4 Dec 2026, in the People tab's look): chips pick the encoder and what the window was doing; tiles,
+// bars and tables follow them, and any row opens all of its numbers in the side panel
+let perfCpu = false, perfSt = "all", perfData = null, perfDim = "gpu", perfN = 10, perfAll = false, PROWS = {};
 const PDIMS = [["gpu", "Graphics card"], ["enc", "Encoder"], ["cpu", "Processor"], ["ram", "System memory"], ["res", "Recording at"], ["os", "Windows / Linux"], ["ver", "Echo version"], ["path", "Capture path"]];
+const ppc = (v) => v == null ? "-" : (+v).toFixed(v < 10 ? 2 : 1) + " %";
+const pmb = (v) => v == null ? "-" : Math.round(v) + " MB";
+const phrs = (m) => !m ? "0 h" : m < 120 ? m + " min" : (m / 60).toFixed(m < 6000 ? 1 : 0) + " h";
+const stName = (s) => PSTATE[s] ? PSTATE[s][0] : s || "Mixed (older Echo)";
+const none = (n, t) => `<tr><td colspan="${n}" class="sub">${t}</td></tr>`;
+function perfSec(j) { perfData = j; return `<div id="perfbox">${perfBody()}</div>`; }
 function perfBody() {
   const j = perfData || {}, P = perfCpu && j.perf_cpu ? j.perf_cpu : j.perf;
-  const b = (v, label) => `<button class="pverb" data-cpu="${v ? 1 : 0}"${perfCpu === v ? ' style="border-color:var(--accent)"' : ""}>${label}</button>`;
-  return perf(P, `<div id="perfver" style="margin:10px 0 0;display:flex;flex-wrap:wrap;gap:6px;align-items:center">${b(false, "GPU encoder")} ${b(true, "CPU encoder")}
-    <span class="sub">GPU = the graphics card encodes (zero-copy) · CPU = a fallback where the picture goes through the processor</span></div>`);
+  if (!P) return "";
+  const S = P.by_state || {}, states = (P.states || []).filter((s) => S[s]), T = P.total || {};
+  if (!S[perfSt]) perfSt = "all";
+  const X = perfSt === "all" ? P : S[perfSt], t = X.total || {};
+  PROWS = {};
+  const chip = (attr, on, label, n) => `<button class="pchip" ${attr} aria-pressed="${on}" title="${n} PC-days (one PC on one day = 1)">${esc(label)}<b>${n}</b></button>`;
+  const encs = [false, true].filter((v) => v ? j.perf_cpu : j.perf).map((v) => chip(`data-cpu="${+v}"`, perfCpu === v, v ? "CPU encoder" : "GPU encoder", (((v ? j.perf_cpu : j.perf) || {}).total || {}).pcs || 0)).join("");
+  const sts = ["all", ...states].map((s) => chip(`data-st="${s}"`, perfSt === s, s === "all" ? "Every state" : stName(s), ((s === "all" ? P : S[s]).total || {}).pcs || 0)).join("");
+  const rec = !t.rmins ? "nothing recorded" : `${phrs(t.rmins)} recorded${t.rmins < 60 ? " · too little to trust" : ""}`;
+  const tiles = (perfSt === "all" && P.median_rcpu != null ? tile("Typical recording CPU", ppc(P.median_rcpu), "the middle PC-day") : "")
+    + tile("Recording CPU", t.rmins ? ppc(t.rcpu) : "-", "average · " + rec) + tile("Recording memory", t.rmins ? pmb(t.rmem) : "-", "average · " + rec)
+    + tile("CPU overall", ppc(t.cpu), `peak ${t.cpu_peak == null ? "-" : t.cpu_peak + " %"}`) + tile("Memory overall", pmb(t.mem), `peak ${pmb(t.mem_peak)}`)
+    + tile("VRAM", pmb(t.vram), `peak ${pmb(t.vram_peak)}`);
+  // where the minutes went; a row picks that state, like its chip
+  const srows = states.map((s) => { const x = S[s].total || {}, sh = T.mins ? (x.mins || 0) / T.mins : 0;
+    return `<tr class="pk${perfSt === s ? " sel" : ""}" data-st="${s}"><td><b>${esc(stName(s))}</b><div class="sub">${esc(PSTATE[s] ? PSTATE[s][1] : "")}</div></td>
+      <td class="n" title="${phrs(x.mins)} measured">${Math.round(sh * 100)} %<span class="bar"><i style="width:${(sh * 100).toFixed(0)}%"></i></span></td>
+      <td class="n" title="${phrs(x.rmins)} recorded">${x.mins ? Math.round((x.rmins || 0) * 100 / x.mins) + " %" : "-"}</td><td class="n">${x.rmins ? ppc(x.rcpu) : "-"}</td><td class="n">${x.rmins ? pmb(x.rmem) : "-"}</td><td class="n">${ppc(x.cpu)}</td><td class="n">${pmb(x.mem)}</td></tr>`; }).join("");
+  const cpuBars = (title, rows) => hbars({ title, sub: "average while recording · share of the whole PC, like Task Manager", unit: " %",
+    rows: (rows || []).filter((r) => r.rcpu != null && r.rmins > 0).sort((a, b) => b.rcpu - a.rcpu).slice(0, 8).map((r) => ({ k: r.k || "unknown", v: r.rcpu, c: 1, note: r.pcs + (r.pcs === 1 ? " PC-day" : " PC-days") })) });
+  const dims = PDIMS.filter(([d]) => d !== "path" || perfSt === "all");
+  if (!dims.some(([d]) => d === perfDim)) perfDim = "gpu";
+  const brows = (perfDim === "path" ? P.path : X[perfDim]) || [], bmax = Math.max(1, ...brows.map((r) => r.pcs || 0));
+  const btab = brows.slice(0, perfAll ? 999 : 12).map((r, i) => { PROWS["b" + i] = { kind: "b", r }; return `<tr class="pk" data-pr="b${i}"><td>${esc(r.k || "unknown")}</td><td class="n">${r.pcs}<span class="bar"><i style="width:${(r.pcs / bmax * 100).toFixed(0)}%"></i></span></td>
+    <td class="n">${r.rmins ? ppc(r.rcpu) : "-"}</td><td class="n">${r.rmins ? pmb(r.rmem) : "-"}</td><td class="n">${ppc(r.cpu)}</td><td class="n">${pmb(r.mem)}</td><td class="n">${pmb(r.vram)}</td><td class="n">${phrs(r.mins)}</td></tr>`; }).join("");
+  const recs = (P.recent || []).filter((r) => perfSt === "all" || r.state === perfSt);
+  const rtab = recs.slice(0, perfN).map((r, i) => { PROWS["r" + i] = { kind: "r", r }; return `<tr class="pk" data-pr="r${i}"><td>${ago(r.at)}</td><td>${esc(stName(r.state))}</td><td>${esc(r.ver)} · ${esc(r.osname || r.os)}${r.cc ? " " + flag(r.cc) : ""}</td>
+    <td class="pcut">${esc(r.gpu || "?")}</td><td class="sub">${esc(r.res || "?")}${r.fps ? " @ " + r.fps : ""}</td><td class="n">${r.rn ? ppc(r.rc / 10) : "-"}</td><td class="n">${pmb(r.m)}</td><td class="n">${phrs(r.n)}</td></tr>`; }).join("");
+  const ftab = (P.enc_fails || []).map((r, i) => { PROWS["f" + i] = { kind: "f", r }; return `<tr class="pk" data-pr="f${i}"><td>${ago(r.at)}</td><td class="pcut">${esc(r.gpu || "?")}</td><td>${esc(r.enc || "nothing worked")}</td><td class="n">${r.pcs}</td><td class="pcut sub">${esc(encErr(r.err).split("\n")[0])}</td></tr>`; }).join("");
+  return `<h2>Performance on players' PCs <span class="sub">last 30 days · Echo ${esc(P.min_ver || "2.0.11")}+ · ${phrs(T.mins)} measured</span><button class="pd-link" data-perf="how">How it's counted</button></h2>
+    <div class="pchips">${encs}<span class="pcsep"></span>${sts}</div>
+    <div class="grid">${tiles}</div>
+    ${srows ? `<h2>Where the time goes <span class="sub">click a row to see only that state</span></h2>
+    <div class="wrap"><table><tr><th>What the window was doing</th><th class="n">Of the time</th><th class="n" title="share of these minutes when the replay buffer ran">Recording</th><th class="n">Rec CPU</th><th class="n">Rec memory</th><th class="n">CPU</th><th class="n">Memory</th></tr>${srows}</table></div>` : ""}
+    <div class="charts">${cpuBars("Recording CPU by graphics card", X.gpu)}${cpuBars("Recording CPU by encoder", X.enc)}</div>
+    <h2>Breakdown <span class="sub">click a row for every number</span></h2>
+    <div class="pchips">${dims.map(([d, l]) => `<button class="pchip" data-dim="${d}" aria-pressed="${d === perfDim}">${l}<b>${((d === "path" ? P.path : X[d]) || []).length}</b></button>`).join("")}</div>
+    <div class="wrap"><table><tr><th>${esc((dims.find(([d]) => d === perfDim) || [0, ""])[1])}</th><th class="n" title="PC-days: one PC on one day = 1">PC-days</th><th class="n">Rec CPU</th><th class="n">Rec memory</th><th class="n">CPU</th><th class="n">Memory</th><th class="n">VRAM</th><th class="n">Measured</th></tr>${btab || none(8, "No reports yet")}</table></div>
+    ${brows.length > 12 && !perfAll ? `<button data-more="all" style="margin-top:10px">Show all ${brows.length}</button>` : ""}
+    <h2>Newest reports <span class="sub">${recs.length}</span></h2>
+    <div class="wrap"><table><tr><th>When</th><th>Window</th><th>Echo · system</th><th>Graphics card</th><th>Recording at</th><th class="n">Rec CPU</th><th class="n">Memory</th><th class="n">Measured</th></tr>${rtab || none(8, "No reports yet")}</table></div>
+    ${recs.length > perfN ? `<button data-more="1" style="margin-top:10px">Show ${Math.min(20, recs.length - perfN)} more</button>` : ""}
+    <h2>Why the graphics encoder failed <span class="sub">${(P.enc_fails || []).length} · Echo 2.0.28+</span></h2>
+    <div class="wrap"><table><tr><th>Last</th><th>Graphics card</th><th>Ended on</th><th class="n">PC-days</th><th>First error</th></tr>${ftab || none(5, "No failed encoder starts reported")}</table></div>`;
 }
-function perfSec(j) { perfData = j; return `<div id="perfbox">${perfBody()}</div>`; }
-// the state buttons above the tiles: show that state's tiles + tables; the version buttons redraw the section
+// a breakdown row, a report or a failed encoder start with everything that's known about it
+function perfShow(id) {
+  const x = PROWS[id]; if (!x && id !== "how") return;
+  const f = pFact, li = (k, v) => v ? `<div class="pd-li"><span class="sub">${k}</span><span>${v}</span></div>` : "";
+  const tag = (s) => esc(String(s || "?").replace(/^(NVIDIA|AMD|Intel)\s+(GeForce|Radeon)?\s*/i, "").replace(/[^A-Za-z0-9]/g, "").slice(0, 3).toUpperCase() || "?");
+  const split = (own, tot) => own == null || tot == null ? "" : `<section class="pd-s"><h3>Who uses the CPU</h3><p class="sub">Echo itself ${ppc(own)} · its ffmpeg ${ppc(Math.max(0, tot - own))} (only Echo 2.0.11+ says)</p></section>`;
+  const parts = (r) => r.p_all == null || r.p_own == null ? "" : `<section class="pd-s"><h3>Where the CPU goes <span class="sub">of ${ppc(r.p_all)}, newer Echo only</span></h3><div class="pd-facts">${f("Window", ppc(r.p_ui))}${f("Capture", ppc(r.p_cap))}${f("Audio", ppc(r.p_aud))}${f("Driver / player", ppc(Math.max(0, r.p_own - r.p_ui - r.p_cap - r.p_aud)))}${f("Recorder", ppc(r.p_rec))}${f("Jobs", ppc(r.p_job))}</div></section>`;
+  let h, body;
+  if (id === "how") {
+    h = ["i", "How these numbers are counted", "Performance & PCs"];
+    body = `<section class="pd-s"><p>Echo and its encoder are measured once a minute on each PC (CPU = share of the whole PC, like Task Manager) and sent with the update check: numbers and hardware names only, nothing that says who.</p>
+      <p><b>Recording</b> = only the minutes Echo's replay buffer ran (a game being recorded), whatever the window did. <b>Overall</b> = every minute, recording or not. Each minute counts under what the window was doing most of it; "In the tray" + recording = someone playing with Echo hidden, the usual case.</p>
+      <p><b>GPU encoder</b> = the graphics card encodes the video itself (zero-copy), plus minutes when nothing was recorded. <b>CPU encoder</b> = the recorder's fallbacks, where the picture goes through the processor; they cost far more CPU, so they're kept apart.</p>
+      <p><b>VRAM</b> = Echo's share of the graphics card's own memory (what a game next to it can't use), Windows only, Echo 2.0.7+. <b>Typical PC</b> = the middle PC-day; averages lean towards the PCs that ran longest. Only Echo 2.0.11+ is counted.</p></section>`;
+  } else if (x.kind === "b") {
+    const r = x.r; h = [tag(r.k), r.k || "unknown", `${r.pcs} PC-days · ${phrs(r.mins)} measured · ${esc(stName(perfSt))}`];
+    body = `<div class="pd-facts">${f("Rec CPU", r.rmins ? ppc(r.rcpu) : "-")}${f("Rec memory", r.rmins ? pmb(r.rmem) : "-")}${f("Recorded", phrs(r.rmins))}${f("CPU", ppc(r.cpu))}${f("Memory", pmb(r.mem))}${f("Peak memory", pmb(r.mem_peak))}${f("VRAM", pmb(r.vram))}${f("VRAM peak", pmb(r.vram_peak))}${f("PC-days", r.pcs)}</div>${split(r.rcpu_self, r.rcpu_split)}${parts(r)}`;
+  } else if (x.kind === "r") {
+    const r = x.r; h = [tag(r.gpu), r.gpu || "Unknown graphics card", `${esc(when(r.at))} · ${esc(stName(r.state))}`];
+    body = `<div class="pd-facts">${f("Rec CPU", r.rn ? ppc(r.rc / 10) : "-")}${f("Rec memory", r.rn ? pmb(r.rm) : "-")}${f("Measured", phrs(r.n))}${f("CPU", ppc(r.c / 10))}${f("Memory", pmb(r.m))}${f("VRAM", pmb(r.g) + (r.gp != null ? ` <small>peak ${pmb(r.gp)}</small>` : ""))}</div>
+      <section class="pd-s"><h3>The PC</h3><div class="pd-list">${li("Echo", esc(r.ver))}${li("System", esc(r.osname || r.os) + (r.cc ? " · " + flag(r.cc) + " " + esc(r.cc) : ""))}${li("Processor", esc(r.cpu || "?") + (r.cores ? ` (${r.cores} threads)` : ""))}${li("Graphics card", esc(r.gpu || "?"))}${li("Memory", r.ram ? r.ram + " GB" : "?")}
+        ${li("Recording at", esc(r.res || "?") + (r.fps ? " @ " + r.fps : ""))}${li("Encoder", esc([r.enc, r.encn].filter(Boolean).join(" · ")))}${li("Player", esc(r.pdec))}${li("Audio", esc(r.aud))}</div></section>
+      ${r.rn && r.rce != null ? split(r.rce / 10, r.rc / 10) : ""}${r.xr != null && r.ce != null ? parts({ p_all: r.c / 10, p_own: r.ce / 10, p_ui: r.xu / 10, p_cap: r.xc / 10, p_aud: r.xa / 10, p_rec: r.xr / 10, p_job: r.xj / 10 }) : ""}`;
+  } else {
+    const r = x.r; h = [tag(r.gpu), r.gpu || "Unknown graphics card", `last ${esc(when(r.at))}`];
+    body = `<div class="pd-facts">${f("Ended on", esc(r.enc || "nothing worked"))}${f("PC-days", r.pcs)}${f("Echo", esc(r.ver || "?"))}</div>
+      <section class="pd-s"><h3>The PC</h3><div class="pd-list">${li("Processor", esc(r.cpu || "?"))}${li("System", esc(r.osname || "?"))}</div></section>
+      <section class="pd-s"><h3>What ffmpeg said</h3><pre class="pd-pre">${esc(encErr(r.err))}</pre></section>`;
+  }
+  sideShow(`<div class="pd-h"><span class="pav relav">${h[0]}</span><div class="pd-n"><b>${esc(h[1])}</b><div class="sub">${h[2]}</div></div><button class="pd-close" data-a="close" aria-label="Close">×</button></div>${body}`, id);
+}
 function perfPick() {
-  const vb = $("#perfver");
-  if (vb) vb.onclick = (e) => { const b = e.target.closest(".pverb"); if (!b || !$("#perfbox")) return;
-    perfCpu = b.dataset.cpu === "1"; $("#perfbox").innerHTML = perfBody(); perfPick();
-    const s = document.querySelector(`.pstb[data-st="${perfSt}"]`); if (s) s.click(); };
-  const pb = $("#perfbox");
-  if (pb) pb.onclick = (e) => { const b = e.target.closest(".pdim"); if (!b) return; perfDim = b.dataset.dim;
-    document.querySelectorAll(".pdim").forEach((x) => x.setAttribute("aria-pressed", String(x.dataset.dim === perfDim)));
-    document.querySelectorAll(".pdt").forEach((x) => x.hidden = x.dataset.dim !== perfDim); };
-  const box = $("#pstpick"); if (!box) return;
-  box.onclick = (e) => { const b = e.target.closest(".pstb"); if (!b) return; perfSt = b.dataset.st;
-    document.querySelectorAll(".pstb").forEach((x) => x.style.borderColor = x === b ? "var(--accent)" : "");
-    document.querySelectorAll(".pst").forEach((d) => d.style.display = d.dataset.st === b.dataset.st ? "" : "none"); };
+  const box = $("#perfbox"); if (!box) return;
+  box.onclick = (e) => {
+    const b = e.target.closest("[data-cpu],[data-st],[data-dim],[data-pr],[data-perf],[data-more]"); if (!b) return;
+    if (b.dataset.pr || b.dataset.perf) return perfShow(b.dataset.pr || b.dataset.perf);
+    if (b.dataset.cpu) perfCpu = b.dataset.cpu === "1"; else if (b.dataset.st) { perfSt = b.dataset.st; perfN = 10; } else if (b.dataset.dim) { perfDim = b.dataset.dim; perfAll = false; } else if (b.dataset.more === "all") perfAll = true; else perfN += 20;
+    box.innerHTML = perfBody();
+  };
 }
 
 // ----- releases: fix the "What changed?" text, hide a release, pause it as an update -----
+// Releases (4 Dec 2026): a short list; a version opens in the side panel (text, update offer, hide)
+let RELS = [];
+const relHidden = (r) => { const n = String(r.notes || "").trim(); return !n || n.startsWith("#"); };
+const relPills = (r) => (r.out === false ? '<span class="pill">building</span>' : "") + (relHidden(r) ? `<span class="pill bad">${String(r.notes || "").trim().startsWith("#") ? "internal" : "hidden"}</span>` : "")
+  + (r.paused ? '<span class="pill bad">updates paused</span>' : "") + (!relHidden(r) && !r.paused && r.out !== false ? '<span class="pill good">live</span>' : "");
 function releases(list) {
-  if (!list || !list.length) return "";
-  const rows = list.map((r) => { const hid = !String(r.notes || "").trim() || String(r.notes).trim().startsWith("#");
-    return `<tr data-v="${esc(r.version)}"><td><b>${esc(r.version)}</b><div class="sub">${day(r.at)}</div></td>
-      <td style="width:55%"><textarea class="rnotes" rows="2" style="width:100%">${esc(r.notes || "")}</textarea></td>
-      <td style="white-space:nowrap">${r.out === false ? '<span class="pill">building - or the build failed</span>' : ""}${hid ? '<span class="pill bad">hidden</span>' : ""}${r.paused ? '<span class="pill bad">updates paused</span>' : ""}</td>
-      <td style="white-space:nowrap"><button class="rsave">Save</button> <button class="rhide">${hid ? "Hidden" : "Hide"}</button>
-        <button class="rpause">${r.paused ? "Resume updates" : "Pause updates"}</button><div class="sub rmsg"></div></td></tr>`; }).join("");
-  const building = list.some((r) => r.out === false);
-  return `<details class="sec"${building ? " open" : ""}><summary><h2>Releases</h2><span class="sub">${list.length} versions${building ? " · one is building" : ""}</span></summary>
-    <p class="sub" style="margin:10px 0 10px">The text shows on echoclip.link/changelog, in Echo's "What's new" and in the update offer. Empty or starting with # = hidden.
-      New releases are offered as an update right away; fixing the text later still updates it everywhere. "Pause updates" stops a version from being offered (downloads on the website still work) - a new version shows up here within a minute of publishing, so you can pause it while GitHub is still building it.</p>
-    <div class="wrap"><table id="rels"><tr><th>Version</th><th>What changed</th><th></th><th></th></tr>${rows}</table></div></details>`;
+  RELS = list || [];
+  if (!RELS.length) return "";
+  const rows = RELS.map((r, i) => { const n = String(r.notes || "").trim();
+    return `<tr data-rel="${esc(r.version)}"${i >= 8 ? ' class="relx" hidden' : ""}><td><b>${esc(r.version)}</b></td><td class="sub">${day(r.at)}</td>
+      <td class="relt">${relHidden(r) ? `<span class="sub">${n ? esc(n) : "no text"}</span>` : esc(n)}</td><td class="relp">${relPills(r)}</td></tr>`; }).join("");
+  const building = RELS.some((r) => r.out === false);
+  return `<h2>Releases <span class="sub">${RELS.length} versions${building ? " · one is building" : ""}</span></h2>
+    <p class="sub" style="margin:-4px 0 10px">Click a version to change its text (changelog, Echo's What's new, the update offer), pause its update or hide it.</p>
+    <div class="wrap"><table id="rels"><tr><th>Version</th><th>Out</th><th>What changed</th><th></th></tr>${rows}</table></div>
+    ${RELS.length > 8 ? `<button id="relall" style="margin-top:10px">Show all ${RELS.length}</button>` : ""}`;
+}
+function relShow(v, keep) {
+  const r = RELS.find((x) => x.version === v); if (!r) return;
+  const d = pPanelEl(), y = keep ? d.scrollTop : 0;
+  pOpen = ""; relOpen = v; sideOpen = "";
+  d.innerHTML = `<div class="pd-h"><span class="pav relav">${esc(String(v).split(".").slice(-1)[0])}</span><div class="pd-n"><b>Echo ${esc(v)}</b><div class="sub">Out ${esc(when(r.at))}</div><div class="pd-tags">${relPills(r)}</div></div>
+      <button class="pd-close" data-a="close" aria-label="Close">×</button></div>
+    <section class="pd-s"><h3>What changed</h3><textarea id="rel-notes" rows="9">${esc(r.notes || "")}</textarea>
+      <div class="pd-row"><button data-a="rsave">Save text</button></div>
+      <p class="sub">Shows on echoclip.link/changelog, in Echo's "What's new" and in the update offer - a fix here updates all three. Empty or starting with # = hidden.</p></section>
+    <section class="pd-s"><h3>Update offer</h3><p class="sub">${r.paused ? "Paused: Echo doesn't offer this version. Downloads on the website still work." : relHidden(r) ? "Not offered while it's hidden." : "Offered to everyone on an older version."}</p>
+      <div class="pd-row"><button data-a="rpause">${r.paused ? "Resume updates" : "Pause updates"}</button></div>
+      <p class="sub">A new version shows up here within a minute of publishing, so it can be paused while GitHub is still building it.</p></section>
+    <section class="pd-s pd-danger"><h3>Hide</h3><p class="sub">Takes it off the changelog and out of the update offer (the text is emptied).</p><div class="pd-row"><button class="bad" data-a="rhide">Hide ${esc(v)}</button></div></section>
+    <div class="pd-msg" id="pd-msg" role="status"></div>`;
+  d.scrollTop = y;
+  document.body.classList.add("pdon");
+  document.querySelectorAll("#rels tr").forEach((x) => x.classList.toggle("on", x.dataset.rel === v));
+}
+async function relAct(a) {
+  const r = RELS.find((x) => x.version === relOpen); if (!r) return;
+  let b = null;
+  if (a === "rsave") b = { version: r.version, notes: ($("#rel-notes") || {}).value || "" };
+  else if (a === "rhide") { if (!confirm(`Hide ${r.version} from the changelog and updates?`)) return; b = { version: r.version, notes: "" }; }
+  else if (a === "rpause") b = { version: r.version, paused: !r.paused };
+  if (!b) return;
+  if (!(await pCall("/admin/release", b))) return;
+  if ("notes" in b) r.notes = b.notes; if ("paused" in b) r.paused = b.paused;
+  await load();
+  pMsg(a === "rsave" ? "Saved" : a === "rhide" ? "Hidden" : b.paused ? "Updates paused" : "Updates on again");
 }
 
 // ----- tabs (11 Nov 2026): the chosen tab is in the address (#apps, ...) so a link opens it, and remembered in this browser -----
-const TABS = [["overview", "Overview"], ["apps", "Apps & versions"], ["perf", "Performance & PCs"], ["web", "Website"], ["cloud", "Echo Cloud"], ["mod", "Moderation"]];
+const TABS = [["overview", "Overview"], ["people", "People"], ["apps", "Apps & versions"], ["perf", "Performance & PCs"], ["web", "Website"], ["cloud", "Echo Cloud"], ["mod", "Moderation"]];
 let VIS = TABS; // the tabs the shown app has numbers for (draw sets it)
 const isTab = (t) => VIS.some((x) => x[0] === t);
 function curTab() {
@@ -873,7 +1207,7 @@ function draw(j) {
   // lite = an app counted by the Sonela hub (sonela.app/admin): daily downloads, installs, users and versions - no
   // Echo Cloud, money, performance, website or moderation parts (their tabs are hidden)
   const lite = !!j.lite;
-  const has = { overview: true, apps: !!j.apps, perf: !!j.perf, web: !!j.site && !lite, cloud: !!j.users, mod: !!j.users };
+  const has = { overview: true, apps: !!j.apps, perf: !!j.perf, web: !!j.site && !lite, cloud: !!j.users, mod: !!j.users, people: !!j.people };
   VIS = TABS.filter(([t]) => has[t]);
   // costs are in USD (Cloudflare bills USD); shown next to EUR income, close enough for a glance (peopleMoney)
   // Echo installs, all time (10 Nov 2026): Echo 2.0.1+ sends a one-time "new install" with its first update check
@@ -885,7 +1219,7 @@ function draw(j) {
   // the date bar's data: every day the answer has, the server's UTC day, the day "Today" shows (viewDay), the first counted day
   J = j; D = dayData(j); spN = 0;
   SRV = (j.apps && j.apps.today) || new Date(j.at * 1000).toISOString().slice(0, 10);
-  VDAY = viewDay(SRV);
+  ZONED = j.tz || ""; TZFROM = j.tz_from || ""; VDAY = viewDay(SRV);
   const known = Object.keys(D).filter((d) => { const x = D[d]; return x.win + x.lin + x.inst + x.dl + x.vis > 0; }).sort();
   FIRST = [(j.apps && j.apps.first) || "", (j.site && j.site.first) || ""].filter(Boolean).sort()[0] || known[0] || "";
   $("#app").innerHTML = `
@@ -902,71 +1236,21 @@ function draw(j) {
     ${peopleMoney(j, I)}`)}
 
     ${sec("apps", `${j.apps ? `<h2>${esc(appName())} apps</h2>
-    <p class="sub" style="margin:-6px 0 10px">${lite ? esc(j.apps.note || "") : "PCs with Echo: copies that checked for updates, each PC once a day (a UTC day). Told apart by internet address + system, so roughly one per PC."}</p>` : ""}
+    <p class="sub" style="margin:-6px 0 10px">${lite ? esc(j.apps.note || "") : "PCs with Echo: copies that checked for updates, each PC once a day (midnight to midnight in the time zone picked top right). Told apart by internet address + system, so roughly one per PC."}</p>` : ""}
     <div id="aprange"></div>
     ${appsFixed(j.apps, j.site)}
     ${lite ? "" : crashes(SK)}
     ${releases(j.releases)}`)}
 
+    ${has.people ? sec("people", peopleTab(j.people)) : ""}
+
     ${has.perf ? sec("perf", perfSec(j)) : ""}
 
     ${has.web ? sec("web", website(j.site)) : ""}
 
-    ${has.cloud ? sec("cloud", `
-    <h2>Plans</h2>
-    <div class="wrap"><table><tr><th>Plan</th><th class="n">Accounts</th><th class="n">Stored</th></tr>
-      ${rows(j.plans, (p) => `<tr><td>${esc(p.plan)}</td><td class="n">${p.n}</td><td class="n">${gb(p.used)}</td></tr>`)}</table></div>
+    ${has.cloud ? sec("cloud", cloudTab(j)) : ""}
 
-    <h2>Biggest accounts</h2>
-    <div class="wrap"><table><tr><th>Email</th><th>Plan</th><th class="n">Stored</th><th>Of plan</th><th>Last counted</th><th>Joined</th></tr>
-      ${rows(j.top, (t) => { const p = t.quota ? t.used / t.quota : 0; return `<tr><td>${esc(t.email)}</td><td>${esc(t.plan)}</td><td class="n">${gb(t.used)}</td>
-        <td>${Math.round(p * 100)}%<span class="bar"><i class="${p > 1 ? "full" : ""}" style="width:${Math.min(100, p * 100).toFixed(0)}%"></i></span></td><td>${ago(t.used_at)}</td><td>${day(t.created)}</td></tr>`; })}</table></div>
-
-    <h2>Over their plan</h2>
-    <div class="wrap"><table><tr><th>Email</th><th class="n">Stored</th><th class="n">Plan</th><th>Warned</th><th>Clips removed on</th></tr>
-      ${rows(j.over, (o) => `<tr><td>${esc(o.email)}</td><td class="n">${gb(o.used)}</td><td class="n">${gb(o.quota)}</td><td>${day(o.over_since)}${o.over_stage >= 2 ? " + reminder" : ""}</td><td>${day(o.over_since + 30 * 86400)}</td></tr>`)}</table></div>
-
-    <h2>Newest accounts</h2>
-    <div class="wrap"><table><tr><th>Email</th><th>Plan</th><th>Joined</th><th></th></tr>
-      ${rows(j.newest, (n) => `<tr><td>${esc(n.email)}</td><td>${esc(n.plan)}</td><td>${ago(n.created)}</td><td><button class="mkmod" data-e="${esc(n.email)}">Make moderator</button></td></tr>`)}</table></div>
-
-    ${everyoneList(j.everyone)}
-
-    ${shareStats(j.shares, j.site)}`) : ""}
-
-    ${has.mod ? sec("mod", `
-    <div id="modsec"><h2>Moderators and reports</h2><div class="sub">Loading…</div></div>
-
-    <h2>Profiles</h2>
-    <div class="tile" style="margin-bottom:12px"><div class="k">Give Echo Premium</div>
-      <div style="display:flex;gap:8px;flex-wrap:wrap;margin:8px 0">
-        <input id="pwho" placeholder="their @name, /u/ link or email" style="flex:1;min-width:200px">
-        <select id="pgb"><option value="250">250 GB</option><option value="500" selected>500 GB</option><option value="1000">1 TB</option></select>
-        <select id="pdays"><option value="0">until I take it away</option><option value="30">1 month</option><option value="90">3 months</option><option value="365">1 year</option></select></div>
-      <div class="sub">Works like a paid plan (space, badge, every extra) without Polar. Somebody who already pays keeps their plan. Written to the moderation log.</div>
-      <div style="margin-top:10px"><button id="pgo">Give Premium</button> <span class="sub" id="pmsg"></span></div>
-      <div id="plist" class="sub" style="margin-top:12px"></div></div>
-    <div class="tile" style="margin-bottom:12px"><div class="k">Change an @name</div>
-      <div style="display:flex;gap:8px;flex-wrap:wrap;margin:8px 0">
-        <input id="hwho" placeholder="their @name, /u/ link or email" style="flex:1;min-width:200px">
-        <input id="hto" placeholder="new @name (empty = random user_123456)" style="flex:1;min-width:200px"></div>
-      <label class="sub"><input type="checkbox" id="hblock"> block the old @name so nobody can take it again (inappropriate names)</label>
-      <div class="sub" style="margin-top:6px">Reserved names (echo, support…) are allowed here. Empty = a random @name, and their display name is reset too; it stays until they pick a new one in Echo.</div>
-      <div style="margin-top:10px"><button id="hgo">Change @name</button> <span class="sub" id="hmsg"></span></div></div>
-    <div class="wrap"><table><tr><th>@name</th><th>Name</th><th>Email</th><th class="n">Followers</th><th class="n">Pinned</th><th>Made</th><th>Badges</th><th></th></tr>
-      ${rows((j.profiles && j.profiles.list) || [], (q) => `<tr><td><a href="${SITE}/u/${esc(q.handle)}" target="_blank" rel="noopener">@${esc(q.handle)}</a></td><td>${esc(q.name || "")}</td><td>${esc(q.email || "")}</td><td class="n">${q.followers}</td><td class="n">${q.pins}</td><td>${ago(q.created)}</td><td>${["founder", "admin", "mod", "team", "supporter", "tester", "clipper", "booster"].map((k) => { const on = String(q.badges || "").split(",").includes(k); return `<button class="bpick" data-h="${esc(q.handle)}" data-b="${k}" data-on="${on ? 1 : 0}" title="${on ? "Take the badge away" : "Give the badge"}" style="${on ? "" : "opacity:.45"}">${k}</button>`; }).join(" ")}</td><td><button class="hpick" data-h="${esc(q.handle)}">Change</button></td></tr>`)}</table></div>
-
-    <h2>Remove something</h2>
-    <div class="two">
-      <div class="tile"><div class="k">Reported share link</div>
-        <input id="rmshare" placeholder="https://echoclip.link/s/…" style="width:100%;margin:8px 0">
-        <label class="sub"><input type="checkbox" id="rmclip"> also delete the clip itself</label>
-        <div style="margin-top:10px"><button id="rmsharego">Remove link</button> <span class="sub" id="rmsharemsg"></span></div></div>
-      <div class="tile"><div class="k">Reported profile</div>
-        <input id="rmprof" placeholder="@name or https://echoclip.link/u/…" style="width:100%;margin:8px 0">
-        <label class="sub"><input type="checkbox" id="rmblock" checked> block the @name so nobody can take it again</label>
-        <div style="margin-top:10px"><button id="rmprofgo">Remove profile</button> <span class="sub" id="rmprofmsg"></span></div></div>
-    </div>`) : ""}
+    ${has.mod ? sec("mod", `<div id="modsec"><h2>Moderation</h2><div class="sub">Loading…</div></div>`) : ""}
 
     ${lite ? `<details class="about note"><summary>How these numbers are counted</summary>${esc(j.note || "")}</details>` : `<details class="about note"><summary>How these numbers are counted</summary>Only Echo Cloud accounts are counted (people who only record or use their own cloud aren't visible here).
       Storage is the last count per account. Income is what each subscription pays per month after discounts (yearly plans divided by 12), before Polar's fee and VAT;
@@ -976,89 +1260,17 @@ function draw(j) {
   drawRange();
   showTab(curTab());
   $("#re").onclick = () => load(true);
-  $("#tz").onchange = (e) => { TZ = e.target.value; try { localStorage.setItem("sonela_admin_tz", TZ); } catch { } draw(j); };
-  perfPick();
-  if (perfSt !== "all") { const b = document.querySelector(`.pstb[data-st="${perfSt}"]`); if (b) b.click(); }
+  $("#tz").onchange = (e) => { TZ = e.target.value; try { localStorage.setItem("sonela_admin_tz", TZ); } catch { } draw(j); load(); }; // drawn at once, then the zone's own day numbers
+  perfPick(); webPick(); cloudPick();
   tickUpdated();
-  // takedowns: the owner's email comes back so you can write to them if needed
-  const post = async (path, b, out) => {
-    out.textContent = "…";
-    try {
-      const r = await fetch(API + path, { method: "POST", headers: auth({ "content-type": "application/json" }), body: JSON.stringify(b) });
-      const x = await r.json().catch(() => ({}));
-      out.textContent = r.ok ? `Done${x.owner ? " · owner " + x.owner : ""}${x.blocked ? " · @name blocked" : ""}` : (x.error || "Error " + r.status);
-    } catch { out.textContent = "Couldn't reach echoclip.link"; }
-  };
-  // releases
+  // releases: a row opens it in the side panel
   const rels = $("#rels");
-  if (rels) rels.addEventListener("click", async (e) => {
-    const btn = e.target.closest("button"); if (!btn) return;
-    const tr = btn.closest("tr"), v = tr.dataset.v, out = tr.querySelector(".rmsg"), ta = tr.querySelector(".rnotes");
-    let b = null;
-    if (btn.classList.contains("rsave")) b = { version: v, notes: ta.value };
-    else if (btn.classList.contains("rhide")) { if (!confirm(`Hide ${v} from the changelog and updates?`)) return; b = { version: v, notes: "" }; }
-    else if (btn.classList.contains("rpause")) b = { version: v, paused: btn.textContent.startsWith("Pause") };
-    if (!b) return;
-    out.textContent = "…";
-    try {
-      const r = await fetch(API + "/admin/release", { method: "POST", headers: auth({ "content-type": "application/json" }), body: JSON.stringify(b) });
-      const x = await r.json().catch(() => ({}));
-      if (r.ok) load(); else out.textContent = x.error || "Error " + r.status;
-    } catch { out.textContent = "Couldn't reach echoclip.link"; }
-  });
-  if (has.mod) {
-  $("#rmsharego").onclick = () => { const v = $("#rmshare").value.trim(); if (v && confirm("Remove this share link?")) post("/admin/takedown", { id: v, delete_clip: $("#rmclip").checked }, $("#rmsharemsg")); };
-  $("#rmprofgo").onclick = () => { const v = $("#rmprof").value.trim(); if (v && confirm("Remove this profile?")) post("/admin/profile-takedown", { handle: v, block: $("#rmblock").checked }, $("#rmprofmsg")); };
-  // badges that are given by hand; the others (Premium, early, years) come by themselves
-  document.querySelectorAll(".bpick").forEach((b) => b.onclick = async () => {
-    const on = b.dataset.on !== "1";
-    b.disabled = true;
-    const r = await fetch(API + "/admin/badge", { method: "POST", headers: auth({ "content-type": "application/json" }), body: JSON.stringify({ handle: b.dataset.h, badge: b.dataset.b, on }) }).catch(() => null);
-    b.disabled = false;
-    if (!r || !r.ok) { b.textContent = "didn't work"; return; }
-    b.dataset.on = on ? "1" : "0"; b.style.opacity = on ? "" : ".45"; b.title = on ? "Take the badge away" : "Give the badge";
-  });
-  // Echo Premium given by hand: the list of who has it, each with Take away
-  const gifts = (x) => {
-    const g = (x && x.gifts) || [];
-    $("#plist").innerHTML = g.length ? `Given by hand: ${g.map((q) => `<span style="display:inline-flex;gap:6px;align-items:center;margin:4px 12px 4px 0">${esc(q.handle ? "@" + q.handle : q.email)} · ${esc(q.plan)} · ${q.until ? "until " + new Date(q.until * 1000).toISOString().slice(0, 10) : "no end"} <button class="pdrop" data-w="${esc(q.handle ? "@" + q.handle : q.email)}">Take away</button></span>`).join("")}` : "Nobody has Premium given by hand.";
-    document.querySelectorAll(".pdrop").forEach((b) => b.onclick = () => { if (confirm(`Take Echo Premium away from ${b.dataset.w}? Their space goes back to the free 5 GB.`)) give({ who: b.dataset.w, gb: 0 }); });
-  };
-  const give = async (b) => {
-    const out = $("#pmsg");
-    out.textContent = "…";
-    try {
-      const r = await fetch(API + "/admin/premium", { method: "POST", headers: auth({ "content-type": "application/json" }), body: JSON.stringify(b) });
-      const x = await r.json().catch(() => ({}));
-      out.textContent = r.ok ? (b.gb ? "Given" : "Taken away") : x.error || "Error " + r.status;
-      if (r.ok) gifts(x);
-    } catch { out.textContent = "Couldn't reach echoclip.link"; }
-  };
-  $("#pgo").onclick = () => {
-    const who = $("#pwho").value.trim(), gb = +$("#pgb").value, days = +$("#pdays").value;
-    if (who && confirm(`Give ${who} Echo Premium ${gb >= 1000 ? "1 TB" : gb + " GB"} ${days ? `for ${days} days` : "until you take it away"}?`)) give({ who, gb, days });
-  };
-  fetch(API + "/admin/premium", { headers: auth({}) }).then((r) => (r.ok ? r.json() : null)).then(gifts).catch(() => {});
-  document.querySelectorAll(".hpick").forEach((b) => b.onclick = () => { $("#hwho").value = "@" + b.dataset.h; $("#hto").focus(); $("#hwho").scrollIntoView({ block: "center" }); });
-  $("#hgo").onclick = async () => {
-    const who = $("#hwho").value.trim(), to = $("#hto").value.trim(), out = $("#hmsg");
-    if (!who || !confirm(to ? `Change ${who} to @${to.replace(/^@/, "")}?` : `Give ${who} a random @name?`)) return;
-    out.textContent = "…";
-    try {
-      const r = await fetch(API + "/admin/profile-handle", { method: "POST", headers: auth({ "content-type": "application/json" }), body: JSON.stringify({ who, to, block_old: $("#hblock").checked }) });
-      const x = await r.json().catch(() => ({}));
-      out.textContent = r.ok ? `Done: ${x.from ? "@" + x.from + " → " : ""}@${x.to}${x.blocked ? " · old @name blocked" : ""}${x.owner ? " · " + x.owner : ""}` : (x.error || "Error " + r.status);
-    } catch { out.textContent = "Couldn't reach echoclip.link"; }
-  };
-  const evq = document.getElementById("evq");
-  if (evq) evq.oninput = () => {
-    const q = evq.value.trim().toLowerCase(); let n = 0;
-    document.querySelectorAll("#evt tr[data-q]").forEach((r) => { const on = !q || r.dataset.q.includes(q); r.hidden = !on; if (on) n++; });
-    document.getElementById("evn").textContent = q ? `${n} found` : "";
-  };
-  document.querySelectorAll(".mkmod").forEach((b) => b.onclick = () => modsPost({ email: b.dataset.e }, `Make ${b.dataset.e} a moderator?`));
-  loadMods();
-  }
+  if (rels) rels.onclick = (e) => { const tr = e.target.closest("tr[data-rel]"); if (tr) relShow(tr.dataset.rel); };
+  const relall = $("#relall");
+  if (relall) relall.onclick = () => { document.querySelectorAll("#rels tr.relx").forEach((x) => x.hidden = false); relall.remove(); };
+  if (relOpen) relShow(relOpen, true);
+  if (has.mod) loadMods();
+  pWire();
   $("#out").onclick = () => { fetch(API + "/auth/logout", { method: "POST", headers: auth() }).catch(() => { }); try { localStorage.removeItem("echo_admin_token"); } catch { } key = ""; login(); };
 }
 // ----- moderators: they sign in at echoclip.link/mod with their Echo Cloud email -----
@@ -1075,26 +1287,89 @@ async function modsPost(b, ask) {
     if (r.ok) drawMods(x); else if (out) out.textContent = x.error || "Error " + r.status; else alert(x.error || "Error " + r.status);
   } catch { if (out) out.textContent = "Couldn't reach echoclip.link"; }
 }
+// ----- Moderation (4 Dec 2026, in the People tab's look): chips for the reports, the moderators, the log and removing
+// by link; a report opens in the side panel with every reason
+let MODS = null, modV = "reports", modQ = "";
+const KIND = { s: "Link", c: "Comment", u: "Profile" };
 function drawMods(m) {
-  const box = $("#modsec"); if (!box) return;
-  const mods = m.mods.length ? m.mods.map((x) => `<tr><td>${esc(x.email)}</td><td><select class="lvmod" data-e="${esc(x.email)}"><option value="mod">Moderator</option><option value="helper"${x.level === "helper" ? " selected" : ""}>Helper</option></select></td><td>${ago(x.added)}</td><td>${x.seen ? ago(x.seen) : "-"}</td><td><button class="rmmod" data-e="${esc(x.email)}">Remove</button></td></tr>`).join("")
-    : `<tr><td colspan="5" class="sub">No moderators yet</td></tr>`;
-  const reps = m.open.length ? m.open.map((o) => `<tr><td><a href="${SITE}${o.kind === "s" ? "/s/" : "/u/"}${esc(o.target)}" target="_blank" rel="noopener">${o.kind === "s" ? "/s/" : "@"}${esc(o.target)}</a>${o.exists ? "" : ' <span class="sub">(gone)</span>'}</td>
-      <td class="n">${o.n}</td><td>${o.items.map((i) => esc(i.reason) + (i.details ? ": " + esc(i.details) : "") + (i.contact ? ` <span class="sub">(${esc(i.contact)})</span>` : "")).join("<br>")}</td><td>${ago(o.last)}</td></tr>`).join("")
-    : `<tr><td colspan="4" class="sub">No open reports</td></tr>`;
-  const log = m.log.length ? m.log.slice(0, 15).map((l) => `<tr><td>${ago(l.at)}</td><td>${esc(l.who)}</td><td>${esc(l.action)}</td><td>${esc(l.target)}</td></tr>`).join("") : `<tr><td colspan="4" class="sub">Nothing yet</td></tr>`;
+  if (m) MODS = m; m = MODS; const box = $("#modsec"); if (!box || !m) return;
   const cnt = $("#modcnt"); if (cnt) { cnt.textContent = m.open.length; cnt.hidden = !m.open.length; }
   // the Overview's "Needs attention" list learns about open reports here (they load after the page)
   const am = $("#attmod"); if (am && m.open.length) { am.hidden = false; am.querySelector(".att-t").textContent = `${m.open.length} open report${m.open.length === 1 ? "" : "s"} to look at`; const ok = $("#attok"); if (ok) ok.hidden = true; }
-  box.innerHTML = `<h2>Moderators and reports</h2>
-    <p class="sub" style="margin:-6px 0 10px">Moderators sign in at <a href="${SITE}/mod" target="_blank" rel="noopener">echoclip.link/mod</a> with their Echo Cloud email. Helpers handle reports, hide links and clear parts of a profile. Moderators also remove links and profiles, change @names, suspend (up to 30 days), warn by mail, keep the word list and give the Clipper and Tester badges. Nobody but you deletes clips or accounts or sees emails.</p>
-    <div class="two"><div><div class="wrap"><table><tr><th>Moderator</th><th>Can</th><th>Added</th><th>Last active</th><th></th></tr>${mods}</table></div>
-      <div style="display:flex;gap:8px;margin-top:10px"><input id="modem" placeholder="email of their Echo Cloud account" style="flex:1"><button id="modadd">Add</button></div><div class="sub" id="modmsg"></div></div>
-    <div><div class="wrap"><table><tr><th>When</th><th>Who</th><th>What</th><th>On</th></tr>${log}</table></div></div></div>
-    <h2>Open reports (${m.open.length})</h2>
-    <div class="wrap"><table><tr><th>What</th><th class="n">Reports</th><th>Why (reporter's email if given)</th><th>Last</th></tr>${reps}</table></div>`;
-  $("#modadd").onclick = () => { const e = $("#modem").value.trim(); if (e) modsPost({ email: e }); };
-  box.querySelectorAll(".lvmod").forEach((x) => x.onchange = () => modsPost({ email: x.dataset.e, level: x.value }));
-  box.querySelectorAll(".rmmod").forEach((b) => b.onclick = () => modsPost({ email: b.dataset.e, remove: true }, `Remove ${b.dataset.e} as moderator?`));
+  const V = [["reports", "Open reports", m.open.length], ["mods", "Moderators", m.mods.length], ["log", "Log", m.log.length], ["remove", "Remove by link", ""]];
+  let body = "";
+  if (modV === "reports") body = `<div class="wrap"><table id="reptab"><tr><th>Kind</th><th>What</th><th>Whose</th><th class="n">Reports</th><th>Why</th><th>Last</th><th></th></tr>
+    ${m.open.map((o, i) => { const who = o.kind === "u" ? o.target : o.by || "", first = o.items[0] || {};
+      return `<tr class="pk" data-rep="${i}" data-pr="rep${o.kind}${esc(o.target)}"><td><span class="pt">${KIND[o.kind] || o.kind}</span>${o.exists ? "" : ' <span class="pt bad">gone</span>'}${o.hidden ? ' <span class="pt">hidden</span>' : ""}</td><td class="pwide">${repWhat(o)}</td>
+        <td>${who ? pCell("", who) : '<span class="sub">-</span>'}</td><td class="n">${o.n}</td><td class="pwide">${esc(first.reason || "")}${first.details ? ": " + esc(String(first.details).slice(0, 90)) : ""}${o.items.length > 1 ? ` <span class="sub">+${o.items.length - 1} more</span>` : ""}</td>
+        <td>${ago(o.last)}</td><td class="racts">${repActs(o)}</td></tr>`; }).join("") || none(7, "No open reports - nothing to do")}</table></div>`;
+  else if (modV === "mods") body = `<div class="ptools"><input id="modem" placeholder="Email of their Echo Cloud account" aria-label="New moderator"><button id="modadd">Add moderator</button><span class="sub" id="modmsg"></span></div>
+    <div class="wrap"><table><tr><th>Moderator</th><th>Can</th><th>Added</th><th>Last active</th><th></th></tr>${m.mods.map((x) => `<tr><td>${pCell(x.email)}</td>
+      <td><select class="lvmod" data-e="${esc(x.email)}"><option value="mod">Moderator</option><option value="helper"${x.level === "helper" ? " selected" : ""}>Helper</option></select></td><td>${ago(x.added)}</td><td>${x.seen ? ago(x.seen) : "-"}</td>
+      <td class="racts"><button class="rmmod" data-e="${esc(x.email)}">Remove</button></td></tr>`).join("") || none(5, "No moderators yet")}</table></div>`;
+  else if (modV === "log") body = `<div class="ptools"><input id="modq" type="search" placeholder="Search who, what or on" value="${esc(modQ)}" aria-label="Search the log"><span class="sub" id="modn"></span></div>
+    <div class="wrap"><table id="modlog"></table></div>`;
+  else body = `<div class="two"><div class="card"><div class="cc-t">Reported share link</div><input id="rmshare" placeholder="https://echoclip.link/s/…" style="width:100%;margin:10px 0 8px">
+      <label class="sub"><input type="checkbox" id="rmclip"> also delete the clip itself</label><div class="pd-row"><button class="bad" id="rmsharego">Remove link</button><span class="sub" id="rmsharemsg"></span></div></div>
+    <div class="card"><div class="cc-t">Reported profile</div><input id="rmprof" placeholder="@name or https://echoclip.link/u/…" style="width:100%;margin:10px 0 8px">
+      <label class="sub"><input type="checkbox" id="rmblock" checked> block the @name so nobody can take it again</label><div class="pd-row"><button class="bad" id="rmprofgo">Remove profile</button><span class="sub" id="rmprofmsg"></span></div></div></div>`;
+  box.innerHTML = `<h2>Moderation <span class="sub">moderators sign in at <a href="${SITE}/mod" target="_blank" rel="noopener">echoclip.link/mod</a></span><button class="pd-link" data-mv="roles">Who can do what</button></h2>
+    <div class="pchips">${V.map(([id, n, c]) => `<button class="pchip" data-mv="${id}" aria-pressed="${id === modV}">${n}${c === "" ? "" : `<b>${c}</b>`}</button>`).join("")}</div>${body}`;
+  box.onclick = (e) => {
+    const c = e.target.closest("[data-mv]"); if (c) { if (c.dataset.mv === "roles") return modRoles(); modV = c.dataset.mv; return drawMods(); }
+    const tr = e.target.closest("tr[data-rep]"); if (tr && !e.target.closest("[data-pe],a,button,select,input")) repShow(+tr.dataset.rep);
+  };
+  if (modV === "mods") {
+    $("#modadd").onclick = () => { const e = $("#modem").value.trim(); if (e) modsPost({ email: e }); };
+    box.querySelectorAll(".lvmod").forEach((x) => x.onchange = () => modsPost({ email: x.dataset.e, level: x.value }));
+    box.querySelectorAll(".rmmod").forEach((b) => b.onclick = () => modsPost({ email: b.dataset.e, remove: true }, `Remove ${b.dataset.e} as moderator?`));
+  }
+  if (modV === "log") { const q = $("#modq"); q.oninput = () => { modQ = q.value; modLog(); }; modLog(); }
+  if (modV === "remove") {
+    $("#rmsharego").onclick = () => { const v = $("#rmshare").value.trim(); if (v && confirm("Remove this share link?")) takeDown("/admin/takedown", { id: v, delete_clip: $("#rmclip").checked }, $("#rmsharemsg")); };
+    $("#rmprofgo").onclick = () => { const v = $("#rmprof").value.trim(); if (v && confirm("Remove this profile?")) takeDown("/admin/profile-takedown", { handle: v, block: $("#rmblock").checked }, $("#rmprofmsg")); };
+  }
+  if (sideOpen.startsWith("rep")) { const i = MODS.open.findIndex((o) => "rep" + o.kind + o.target === sideOpen); if (i >= 0) repShow(i, true); else pClose(); }
 }
+const repWhat = (o) => o.kind === "s" ? `<a href="${SITE}/s/${esc(o.target)}" target="_blank" rel="noopener">${esc(o.title || "/s/" + o.target)}</a>`
+  : o.kind === "c" ? `“${esc(String(o.title || "").slice(0, 120))}”${o.on ? `<div class="sub">on <a href="${SITE}/s/${esc(o.on)}" target="_blank" rel="noopener">/s/${esc(o.on)}</a></div>` : ""}`
+  : `<a href="${SITE}/u/${esc(o.target)}" target="_blank" rel="noopener">@${esc(o.target)}</a>`;
+function repActs(o) {
+  const act = (a, n, cls) => `<button class="ract${cls ? " " + cls : ""}" data-a="${a}" data-k="${o.kind}" data-t="${esc(o.target)}">${n}</button>`;
+  return !o.exists ? act("dismiss", "Dismiss") : o.kind === "s" ? act("hide", o.hidden ? "Hidden" : "Hide") + act("rmlink", "Remove link", "bad") + act("dismiss", "Dismiss")
+    : o.kind === "c" ? act("hidec", o.hidden ? "Hidden" : "Hide comment") + act("dismiss", "Dismiss") : act("rmprof", "Remove profile", "bad") + act("dismiss", "Dismiss");
+}
+// one report in the side panel: every reason with the reporter's note and email, the person, the same buttons
+function repShow(i) {
+  const o = MODS.open[i]; if (!o) return;
+  const who = o.kind === "u" ? o.target : o.by || "";
+  sideShow(`<div class="pd-h"><span class="pav relav">${esc((KIND[o.kind] || "?")[0])}</span><div class="pd-n"><b>${esc(KIND[o.kind] || "Report")} reported ${o.n} time${o.n === 1 ? "" : "s"}</b><div class="sub">last ${ago(o.last)}</div>
+      <div class="pd-tags">${o.exists ? "" : '<span class="pt bad">gone</span>'}${o.hidden ? '<span class="pt">hidden</span>' : ""}</div></div><button class="pd-close" data-a="close" aria-label="Close">×</button></div>
+    <section class="pd-s"><h3>What</h3><p>${repWhat(o)}</p></section>
+    ${who ? `<section class="pd-s"><h3>Whose</h3>${pCell("", who)}</section>` : ""}
+    <section class="pd-s"><h3>Why <span class="sub">${o.items.length}</span></h3><div class="pd-list">${o.items.map((x) => `<div class="pd-li"><span><b>${esc(x.reason)}</b>${x.details ? `<div class="sub">${esc(x.details)}</div>` : ""}</span><span class="sub">${esc(x.contact || "")}</span></div>`).join("")}</div></section>
+    <section class="pd-s"><h3>Do</h3><div class="pd-row">${repActs(o)}</div></section>`, "rep" + o.kind + o.target);
+}
+function modLog() {
+  const q = modQ.trim().toLowerCase(), l = MODS.log.filter((x) => !q || [x.who, x.action, x.target, x.detail].join(" ").toLowerCase().includes(q));
+  const name = (t) => /^@[a-z0-9_.-]+$/i.test(t || "") ? personLink(t.slice(1)) : pFind(t) ? `<a href="#people" data-pe="${esc(t)}">${esc(t)}</a>` : esc(t);
+  $("#modlog").innerHTML = `<tr><th>When</th><th>Who</th><th>What</th><th>On</th><th>Detail</th></tr>` + (l.map((x) => `<tr><td>${ago(x.at)}</td><td>${name(x.who)}</td><td>${esc(x.action)}</td><td>${name(x.target)}</td><td class="pwide sub">${esc(x.detail || "")}</td></tr>`).join("") || none(5, "Nothing matches"));
+  $("#modn").textContent = `${l.length} of ${MODS.log.length} · newest first`;
+}
+function modRoles() {
+  sideShow(`<div class="pd-h"><span class="pav relav">M</span><div class="pd-n"><b>Who can do what</b><div class="sub">at echoclip.link/mod, signed in with their Echo Cloud email</div></div><button class="pd-close" data-a="close" aria-label="Close">×</button></div>
+    <section class="pd-s"><h3>Helper</h3><p class="sub">Handles reports, hides links and comments, clears parts of a profile.</p></section>
+    <section class="pd-s"><h3>Moderator</h3><p class="sub">Everything a helper does, and removes links and profiles, changes @names, suspends for up to 30 days, warns by mail, keeps the word list and gives the Clipper and Tester badges.</p></section>
+    <section class="pd-s"><h3>Only you</h3><p class="sub">Deleting clips and accounts, seeing emails, Echo Premium and every other badge. A person's role is set in their panel on the People tab.</p></section>`, "roles");
+}
+// takedowns: the owner's email comes back so you can write to them if needed
+async function takeDown(path, b, out) {
+  out.textContent = "…";
+  try {
+    const r = await fetch(API + path, { method: "POST", headers: auth({ "content-type": "application/json" }), body: JSON.stringify(b) });
+    const x = await r.json().catch(() => ({}));
+    out.textContent = r.ok ? `Done${x.owner ? " · owner " + x.owner : ""}${x.blocked ? " · @name blocked" : ""}` : (x.error || "Error " + r.status);
+  } catch { out.textContent = "Couldn't reach echoclip.link"; }
+}
+
 load();

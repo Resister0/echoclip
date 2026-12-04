@@ -2889,9 +2889,9 @@
   "Records": "Felvétel",
   "See the plans": "Csomagok megtekintése",
   "Shown big at the top of your page. Links with a password or a view limit can't be featured.": "Nagyban az oldalad tetején. Jelszavas vagy megtekintéskorlátos linket nem lehet kiemelni.",
-  "Shown under your text. Names on these sites only (paste a whole address and the name is taken from it), so nobody can hide a bad link in a profile.": "A szöveged alatt. Csak nevek ezeken az oldalakon (illessz be egy teljes címet, és a név abból lesz kivéve), hogy senki ne rejthessen rossz linket egy profilba.",
+  "Shown under your text. Only names on these sites: paste a full address and Echo takes the name from it.": "A szöveged alatt. Csak nevek ezeken az oldalakon (illessz be egy teljes címet, és a név abból lesz kivéve), hogy senki ne rejthessen rossz linket egy profilba.",
   "Site": "Oldal",
-  "Their order on your page, and which ones show. A box with nothing in it stays away by itself.": "A sorrendjük az oldaladon, és melyik látszik. Egy üres doboz magától elmarad.",
+  "Pick which boxes show and in what order. Empty boxes are hidden.": "A sorrendjük az oldaladon, és melyik látszik. Egy üres doboz magától elmarad.",
   "Top games": "Kedvenc játékok",
   "Turns slowly": "Lassan forog",
   "Unlink": "Leválasztás",
@@ -2899,7 +2899,19 @@
   "What you play on. Fill in takes the graphics card, processor and how Echo records from this PC.": "Min játszol. A Kitöltés átveszi a videokártyát, a processzort és azt, hogyan vesz fel az Echo ezen a gépen.",
   "YOUR PAGE": "AZ OLDALAD",
   "With Echo Premium": "Echo Premiummal",
-  "Select a text, caption, box or picture first": "Előbb jelölj ki egy szöveget, feliratot, dobozt vagy képet"
+  "Select a text, caption, box or picture first": "Előbb jelölj ki egy szöveget, feliratot, dobozt vagy képet",
+  "Use Discord": "Discord használata",
+  "Finish in your browser": "Fejezd be a böngészőben",
+  "Allow Echo on Discord's page in your browser. Echo signs in by itself as soon as you're done.": "Engedélyezd az Echót a Discord oldalán a böngésződben. Az Echo magától bejelentkezik, amint végeztél.",
+  "Signing in with Discord isn't available yet. Use your email for now.": "A Discordos bejelentkezés még nem érhető el. Egyelőre használd az e-mail-címedet.",
+  "Signing in with Discord took too long. Try again.": "A Discordos bejelentkezés túl sokáig tartott. Próbáld újra.",
+  "Continue with Discord": "Folytatás Discorddal",
+  "Sign in with email": "Bejelentkezés e-maillel",
+  "5 GB free. No password needed.": "5 GB ingyen. Jelszó nem kell.",
+  "Your free Echo account. It's the same one as in Settings > Cloud.": "Az ingyenes Echo-fiókod. Ugyanaz, mint a Beállítások > Felhő alatt.",
+  "Your page at echoclip.link/u/yourname, with your name, a picture, a short bio and up to 6 clips.": "Az oldalad az echoclip.link/u/neved címen, a neveddel, egy képpel, egy rövid bemutatkozással és legfeljebb 6 klippel.",
+  "Sign in to set up your page": "Jelentkezz be az oldalad beállításához",
+  "Use Discord or your email above.": "Használd fent a Discordot vagy az e-mail-címedet."
  },
- "version": 5
+ "version": 6
 }

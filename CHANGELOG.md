@@ -3,6 +3,14 @@
 Everything that changed in Echo, newest first. Each section is one published version (or a group of small
 internal builds). Release builds since the open-source switch come from this repository's GitHub Actions.
 
+## 2.0.37 - 4 Dec
+- New: sign in to Echo Cloud with Discord in the app too (Settings > Cloud > Continue with Discord), like on the website
+- Making a share link without Echo Cloud now says once that it will be a link from your own cloud (Google Drive, ...), and with no cloud at all a box says why there is no link
+- After signing in again, your clips get their share links back (Stop sharing and Copy share link show again, with the same link)
+- Library: an edited clip sits right next to its original (with Newest first just before it) instead of at the top
+- Windows: in night scenes that are about half dark the picture no longer jumps between sharp and soft every second or two
+- Linux: an Echo installed by a package manager (the AUR) says to update it there instead of showing a command that can't work
+
 ## 2.0.36 - 3 Dec
 - Fixed: on laptops with two graphics chips Echo couldn't record when Windows ran it on the NVIDIA / AMD card (every mode failed); it now records the screen with Windows Graphics Capture there
 - Fixed: on some Linux PCs with the system's ffmpeg every recording mode failed ("thread_queue_size cannot be applied to input"); Echo now leaves that option out where ffmpeg doesn't know it

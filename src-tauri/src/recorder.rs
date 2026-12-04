@@ -33,6 +33,9 @@ pub use echocloud::*;
 #[path = "recorder/shares.rs"]
 mod shares;
 pub use shares::*;
+// share links back from the account after signing in again
+#[path = "recorder/linkback.rs"]
+mod linkback;
 // the user's own clouds through rclone: accounts, library, downloads, streaming, sync
 #[path = "recorder/clouds.rs"]
 mod clouds;

@@ -1,5 +1,6 @@
 // Public clips, likes and comments. A clip is public only when its owner says so; a share link stays what it was, a link
 // for the people who have it. Writing needs a profile, an age of 13 or more and an account that isn't suspended.
+import { nameLook } from "./theme.js";
 import { checkComment, checkPublicTitle, suspendedText, suspension } from "./mod.js";
 const now = () => Math.floor(Date.now() / 1000);
 const DAY = 86400;
@@ -27,13 +28,15 @@ export const SOCIAL_COLUMNS = [["public", "INTEGER NOT NULL DEFAULT 0"], ["publi
   ["talk", "INTEGER NOT NULL DEFAULT 1"], ["likes", "INTEGER NOT NULL DEFAULT 0"], ["comments", "INTEGER NOT NULL DEFAULT 0"]];
 export const SOCIAL_INDEX = "CREATE INDEX IF NOT EXISTS shares_public ON shares (public, public_at)";
 export const USER_COLUMNS = [["age_at", "INTEGER NOT NULL DEFAULT 0"]];
+/// clip = a public clip shown with the comment (picked from a list: a typed link is still refused)
+export const COMMENT_COLUMNS = [["clip", "TEXT"]];
 
 const bad = (error, status = 400, more = {}) => ({ error, status, ...more });
 const rowsOf = async (env, sql, ...v) => ((await env.DB.prepare(sql).bind(...v).all()).results) || [];
 /// a public clip that can be seen right now; one "?" = the time
 const LIVE = "s.public = 1 AND s.hidden = 0 AND s.gate IS NULL AND s.kind != 'image' AND (s.expires = 0 OR s.expires > ?)";
 export const isPublic = (row) => row.public === 1 && !row.hidden && !row.gate;
-const CARD = "s.id, s.slug, s.title, s.key, s.game, s.dur, s.thumb, s.views, s.likes, s.comments, s.public_at, p.handle, p.name AS pname, p.avatar, p.color";
+const CARD = "s.id, s.slug, s.title, s.key, s.game, s.dur, s.thumb, s.views, s.likes, s.comments, s.public_at, p.handle, p.name AS pname, p.avatar, p.color, p.color2, p.grad, p.theme";
 const FROM = "FROM shares s JOIN profiles p ON p.user_id = s.user_id";
 
 // ----- the Community page -----
@@ -58,8 +61,8 @@ export async function find(env, q, { people = 8, clips = 24, games = 6 } = {}) {
       (SELECT gi.hash FROM game_icons gi WHERE gi.k = lower(trim(s.game)) AND gi.user_id IN (SELECT x.user_id FROM shares x WHERE x.public = 1 AND x.hidden = 0 AND x.game = s.game)
         GROUP BY gi.hash ORDER BY COUNT(*) DESC, MIN(gi.updated) LIMIT 1) AS icon
       ${FROM} WHERE ${LIVE} AND s.game LIKE ? ESCAPE '\\' GROUP BY s.game ORDER BY n DESC, s.game LIMIT ?`, t, w, games),
-    rowsOf(env, `SELECT p.handle, p.name AS pname, p.avatar, p.color, (SELECT COUNT(*) FROM shares s WHERE s.user_id = p.user_id AND ${LIVE}) AS n
-      FROM profiles p WHERE (p.handle LIKE ? ESCAPE '\\' OR p.name LIKE ? ESCAPE '\\') AND ${SHOWN}
+    rowsOf(env, `SELECT p.handle, p.name AS pname, p.avatar, p.color, p.color2, p.grad, p.theme, (SELECT COUNT(*) FROM shares s WHERE s.user_id = p.user_id AND ${LIVE}) AS n
+      FROM profiles p WHERE (p.handle LIKE ? ESCAPE '\\' OR p.name LIKE ? ESCAPE '\\') AND p.listed = 1 AND ${SHOWN}
       ORDER BY p.handle = ? DESC, lower(p.name) = ? DESC, n DESC, p.handle LIMIT ?`, t, h, w, t, low, low, people),
     rowsOf(env, `SELECT ${CARD} ${FROM} WHERE ${LIVE} AND ${SHOWN} AND (s.title LIKE ? ESCAPE '\\' OR (COALESCE(s.title, '') = '' AND s.key LIKE ? ESCAPE '\\'))
       ORDER BY s.views + s.likes * 5 DESC, s.public_at DESC LIMIT ?`, t, t, w, w, clips),
@@ -78,13 +81,13 @@ export async function list(env, { sort = "new", game = "", page = 1, limit = PAG
 }
 const NOT_SUSPENDED = "NOT EXISTS (SELECT 1 FROM suspended u WHERE u.user_id = c.user_id AND (u.until IS NULL OR u.until = 0 OR u.until > ?))";
 /// the newest comments on public clips for the Community page: comments on, not taken down, writer not suspended
-export const talkNow = (env, { game = "", limit = 6 } = {}) => rowsOf(env, `SELECT c.id, c.text, c.at, c.parent, s.id AS sid, s.slug, s.title, s.key, p.handle, p.name AS pname, p.avatar, p.color
+export const talkNow = (env, { game = "", limit = 6 } = {}) => rowsOf(env, `SELECT c.id, c.text, c.at, c.parent, s.id AS sid, s.slug, s.title, s.key, p.handle, p.name AS pname, p.avatar, p.color, p.color2, p.grad, p.theme
   FROM comments c JOIN shares s ON s.id = c.share_id JOIN profiles p ON p.user_id = c.user_id
-  WHERE c.hidden = 0 AND s.talk = 1 AND ${LIVE} AND ${NOT_SUSPENDED}${game ? " AND s.game = ?" : ""}
+  WHERE c.hidden = 0 AND c.text != '' AND s.talk = 1 AND ${LIVE} AND ${NOT_SUSPENDED}${game ? " AND s.game = ?" : ""}
   ORDER BY c.at DESC LIMIT ?`, now(), now(), ...(game ? [game] : []), limit);
 /// who made the most-liked public clips in the last 7 days (in one game, or all)
-export const activeWeek = (env, { game = "", limit = 5 } = {}) => rowsOf(env, `SELECT p.handle, p.name AS pname, p.avatar, p.color, COUNT(*) AS n, SUM(s.likes) AS likes ${FROM}
-  WHERE ${LIVE} AND s.public_at > ?${game ? " AND s.game = ?" : ""} GROUP BY s.user_id ORDER BY SUM(s.likes) DESC, COUNT(*) DESC LIMIT ?`, now(), now() - 7 * DAY, ...(game ? [game] : []), limit);
+export const activeWeek = (env, { game = "", limit = 5 } = {}) => rowsOf(env, `SELECT p.handle, p.name AS pname, p.avatar, p.color, p.color2, p.grad, p.theme, COUNT(*) AS n, SUM(s.likes) AS likes ${FROM}
+  WHERE ${LIVE} AND p.listed = 1 AND s.public_at > ?${game ? " AND s.game = ?" : ""} GROUP BY s.user_id ORDER BY SUM(s.likes) DESC, COUNT(*) DESC LIMIT ?`, now(), now() - 7 * DAY, ...(game ? [game] : []), limit);
 /// the clips people are talking about: the newest comment first, like the threads of a forum
 export const talked = (env, { game = "", limit = 6 } = {}) => rowsOf(env, `SELECT ${CARD}, MAX(c.at) AS last, COUNT(c.id) AS said, COUNT(DISTINCT c.user_id) AS people ${FROM}
   JOIN comments c ON c.share_id = s.id AND c.hidden = 0
@@ -122,8 +125,10 @@ export async function setBlock(env, user, handle, on) {
   if (on === false) await env.DB.prepare("DELETE FROM blocks WHERE user_id = ? AND blocked = ?").bind(user.id, p.user_id).run();
   else await env.DB.batch([
     env.DB.prepare("INSERT OR IGNORE INTO blocks (user_id, blocked, at) VALUES (?, ?, ?)").bind(user.id, p.user_id, now()),
-    env.DB.prepare("DELETE FROM follows WHERE follower = ? AND followee = ?").bind(p.user_id, user.id),
+    env.DB.prepare("DELETE FROM follows WHERE (follower = ?1 AND followee = ?2) OR (follower = ?2 AND followee = ?1)").bind(p.user_id, user.id),
   ]);
+  // their comments on my clips are hidden from now on (commentList), so the numbers on my clips change too
+  for (const r of await rowsOf(env, "SELECT DISTINCT c.share_id AS id FROM comments c JOIN shares s ON s.id = c.share_id WHERE c.user_id = ? AND s.user_id = ? LIMIT 200", p.user_id, user.id)) await recount(env, r.id);
   return { ok: true };
 }
 
@@ -162,8 +167,18 @@ export async function like(env, user, id, on) {
   const r = await env.DB.prepare("SELECT likes FROM shares WHERE id = ?").bind(id).first();
   return { ok: true, liked: on !== false, likes: r.likes };
 }
+/// where a comment can be: a public clip (its id) or a profile wall ("@" + the owner's user id, see wall.js).
+/// { owner, talk } or null when it's gone
+export async function placeOf(env, at) {
+  if (String(at).startsWith("@")) {
+    const p = await env.DB.prepare("SELECT user_id, wall FROM profiles WHERE user_id = ?").bind(at.slice(1)).first();
+    return p ? { owner: p.user_id, talk: (p.wall || 0) > 0, wall: p.wall || 0 } : null;
+  }
+  const row = await clip(env, at);
+  return row ? { owner: row.user_id, talk: !!row.talk, row } : null;
+}
 export async function commentLike(env, user, cid, on) {
-  const c = await env.DB.prepare("SELECT share_id FROM comments WHERE id = ? AND hidden = 0").bind(cid).first(), row = c && (await clip(env, c.share_id));
+  const c = await env.DB.prepare("SELECT share_id FROM comments WHERE id = ? AND hidden = 0").bind(cid).first(), row = c && (await placeOf(env, c.share_id));
   if (!row) return bad("That comment is gone", 404);
   const paused = await suspension(env, user.id);
   if (paused) return bad(suspendedText(paused), 403);
@@ -175,17 +190,30 @@ export async function commentLike(env, user, cid, on) {
 
 // ----- comments -----
 const LINK = /https?:|www\.|\b[a-z0-9-]{2,}\.(com|net|org|gg|ru|xyz|link|io|tv|me|shop|site|online|info|top|cc|app|dev|dk|de|uk)\b/i;
-const recount = (env, id) => env.DB.prepare("UPDATE shares SET comments = (SELECT COUNT(*) FROM comments c JOIN profiles p ON p.user_id = c.user_id WHERE c.share_id = shares.id AND c.hidden = 0) WHERE id = ?").bind(id).run();
+const recount = (env, id) => env.DB.prepare("UPDATE shares SET comments = (SELECT COUNT(*) FROM comments c JOIN profiles p ON p.user_id = c.user_id WHERE c.share_id = shares.id AND c.hidden = 0 AND c.user_id NOT IN (SELECT blocked FROM blocks WHERE user_id = shares.user_id)) WHERE id = ?").bind(id).run();
 const clean = (t) => String(t || "").replace(/\r/g, "").replace(/[\u0000-\u0009\u000b-\u001f\u007f​-‏‪-‮⁦-⁩]/g, "").replace(/[ \t]+\n/g, "\n").replace(/\n{3,}/g, "\n\n").trim();
 export async function comment(env, user, id, b, allow) {
   const row = await clip(env, id);
   if (!row) return bad("This clip isn't public (anymore)", 404);
   if (!row.talk) return bad("Comments are off for this clip", 403);
+  if (!(await mayComment(env, row.user_id, user.id))) return bad("Only people the clip's owner follows can comment here", 403);
+  return addComment(env, user, id, row.user_id, b, allow);
+}
+/// the owner's "who can comment on my clips": everybody (1, the start), people they follow (2) or nobody (0)
+const clipMode = async (env, owner) => { const p = await env.DB.prepare("SELECT clipcm FROM profiles WHERE user_id = ?").bind(owner).first(); return p && p.clipcm !== undefined && p.clipcm !== null ? p.clipcm : 1; };
+async function mayComment(env, owner, writer) {
+  const m = await clipMode(env, owner);
+  return writer === owner || m === 1 || (m === 2 && !!(await env.DB.prepare("SELECT 1 AS x FROM follows WHERE follower = ? AND followee = ?").bind(owner, writer).first()));
+}
+/// writes a comment at `at` (a clip id or a wall), after every check that's the same for both
+export async function addComment(env, user, at, owner, b, allow) {
+  const id = at;
   const no = await mayWrite(env, user);
   if (no) return no;
-  if (await blockedBy(env, row.user_id, user.id)) return bad("You can't do that here", 403);
-  const text = clean(b.text);
-  if (!text) return bad("Write something first");
+  if (await blockedBy(env, owner, user.id)) return bad("You can't do that here", 403);
+  const text = clean(b.text), kid = String(b.clip || "");
+  if (kid && (!/^[a-z0-9]{6,20}$/.test(kid) || !(await clip(env, kid)))) return bad("That clip isn't public (anymore)", 404);
+  if (!text && !kid) return bad("Write something first");
   if (text.length > TEXT_MAX) return bad(`Up to ${TEXT_MAX} letters`);
   if (LINK.test(text)) return bad("Links aren't allowed in comments");
   let parent = Math.round(Number(b.parent) || 0);
@@ -194,20 +222,21 @@ export async function comment(env, user, id, b, allow) {
     if (!p) return bad("The comment you answer is gone", 404);
     parent = p.parent || p.id;   // one level deep
   }
-  const same = await env.DB.prepare("SELECT 1 AS x FROM comments WHERE user_id = ? AND text = ? AND at > ?").bind(user.id, text, now() - 600).first();
+  const same = await env.DB.prepare("SELECT 1 AS x FROM comments WHERE user_id = ? AND text = ? AND COALESCE(clip, '') = ? AND at > ?").bind(user.id, text, kid, now() - 600).first();
   if (same) return bad("You wrote that already");
   if (!(await allow(env, `cm1:${user.id}`, 5, 60)) || !(await allow(env, `cm:${user.id}`, 40, 3600))) return bad("Slow down a little - try again in a while", 429);
-  const word = await checkComment(env, text);
+  const word = text ? await checkComment(env, text) : {};
   if (word.no) return bad(word.no);
-  const r = await env.DB.prepare("INSERT INTO comments (share_id, user_id, parent, text, at) VALUES (?, ?, ?, ?, ?)").bind(id, user.id, parent, text, now()).run();
+  const r = await env.DB.prepare("INSERT INTO comments (share_id, user_id, parent, text, at, clip) VALUES (?, ?, ?, ?, ?, ?)").bind(id, user.id, parent, text, now(), kid || null).run();
   const cid = (r.meta || r).last_row_id;
   if (word.flag) await word.flag(cid);
   await recount(env, id);
   return { ok: true, id: cid };
 }
-/// its writer or the owner of the clip
+/// its writer or the owner of the clip / the wall
 export async function commentRemove(env, user, cid) {
-  const c = await env.DB.prepare("SELECT c.id, c.user_id, c.share_id, s.user_id AS owner FROM comments c JOIN shares s ON s.id = c.share_id WHERE c.id = ?").bind(cid).first();
+  const c = await env.DB.prepare(`SELECT c.id, c.user_id, c.share_id, COALESCE(s.user_id, CASE WHEN c.share_id LIKE '@%' THEN substr(c.share_id, 2) END) AS owner
+    FROM comments c LEFT JOIN shares s ON s.id = c.share_id WHERE c.id = ?`).bind(cid).first();
   if (!c) return bad("That comment is gone", 404);
   if (c.user_id !== user.id && c.owner !== user.id) return bad("Not your comment", 403);
   await env.DB.prepare("DELETE FROM comments WHERE id = ? OR parent = ?").bind(cid, cid).run();
@@ -219,20 +248,30 @@ export async function talk(env, id, user) {
   const row = await env.DB.prepare("SELECT * FROM shares WHERE id = ? AND kind != 'image' AND (expires = 0 OR expires > ?)").bind(id, now()).first();
   if (!row || row.hidden) return bad("gone", 404);
   const owner = !!user && row.user_id === user.id, pub = isPublic(row);
-  const out = { public: pub, talk: !!row.talk, owner, ...(owner ? { locked: row.public < 0, gate: !!row.gate } : {}) };
+  const mode = await clipMode(env, row.user_id);
+  const out = { public: pub, talk: !!row.talk && mode !== 0, owner, ...(mode === 2 && user && !owner ? { can: await mayComment(env, row.user_id, user.id) } : {}), ...(owner ? { locked: row.public < 0, gate: !!row.gate } : {}) };
   if (!pub) return out;
-  const me = user ? user.id : "", t = now();
-  const list = row.talk ? await rowsOf(env, `SELECT c.id, c.parent, c.text, c.at, c.likes, c.hidden, c.hidden_why, c.user_id, p.handle, p.name, p.avatar, p.color,
+  return { ...out, likes: row.likes, liked: !!user && !!(await env.DB.prepare("SELECT 1 AS x FROM likes WHERE share_id = ? AND user_id = ?").bind(id, user.id).first()),
+    comments: out.talk ? await commentList(env, id, user, row.user_id) : [] };
+}
+/// the comments at a clip or a wall, as clip.js / talk.js show them; the writer sees their own taken-down ones
+export async function commentList(env, at, user, owner) {
+  const id = at, me = user ? user.id : "", t = now();
+  const list = await rowsOf(env, `SELECT c.id, c.parent, c.text, c.at, c.likes, c.clip, c.hidden, c.hidden_why, c.user_id, p.handle, p.name, p.avatar, p.color, p.color2, p.grad, p.ring, p.ringstyle, p.theme,
       (u.polar_sub IS NOT NULL) AS sup,
       EXISTS (SELECT 1 FROM badges b WHERE b.user_id = u.id AND b.badge = 'team') AS team,
       EXISTS (SELECT 1 FROM comment_likes l WHERE l.comment_id = c.id AND l.user_id = ?) AS liked
       FROM comments c JOIN profiles p ON p.user_id = c.user_id JOIN users u ON u.id = c.user_id
       LEFT JOIN suspended z ON z.user_id = c.user_id AND z.hide = 1 AND (z.until = 0 OR z.until > ?)
-      WHERE c.share_id = ? AND z.user_id IS NULL AND (c.hidden = 0 OR c.user_id = ?) ORDER BY c.at DESC LIMIT 400`, me, t, id, me) : [];
-  return { ...out, likes: row.likes, liked: !!user && !!(await env.DB.prepare("SELECT 1 AS x FROM likes WHERE share_id = ? AND user_id = ?").bind(id, user.id).first()),
-    comments: list.map((c) => ({ id: c.id, parent: c.parent, text: c.text, at: c.at, likes: c.likes, liked: !!c.liked, mine: c.user_id === me,
+      WHERE c.share_id = ? AND z.user_id IS NULL AND (c.hidden = 0 OR c.user_id = ?)
+        AND (c.user_id = ? OR c.user_id NOT IN (SELECT blocked FROM blocks WHERE user_id = ?)) ORDER BY c.at DESC LIMIT 400`, me, t, id, me, me, owner || "");
+  // the clips shown with comments: only while they're still public
+  const ids = [...new Set(list.map((c) => c.clip).filter(Boolean))].slice(0, 100), clips = {};
+  if (ids.length) for (const k of await rowsOf(env, `SELECT s.id, s.slug, s.title, s.key, s.game, s.dur, s.thumb, p.handle, p.name AS pname ${FROM} WHERE ${LIVE} AND s.id IN (${ids.map(() => "?").join(",")})`, t, ...ids))
+    clips[k.id] = { id: k.id, href: `/s/${k.slug || k.id}`, title: (k.title || k.key.split("/").pop().replace(/\.mp4$/i, "")).trim() || "Clip", game: k.game || "", dur: k.dur || 0, thumb: k.thumb ? `/s/${k.id}.jpg` : "", by: k.pname || k.handle };
+  return list.map((c) => ({ ...(c.clip ? { clip: clips[c.clip] || { gone: true } } : {}), id: c.id, parent: c.parent, text: c.text, at: c.at, likes: c.likes, liked: !!c.liked, mine: c.user_id === me,
       ...(c.hidden ? { hidden: c.hidden_why || "Taken down" } : {}),
-      by: { handle: c.handle, name: c.name || c.handle, color: c.color, avatar: c.avatar ? `/u/${c.handle}/avatar.jpg?v=${c.avatar}` : "", owner: c.user_id === row.user_id, sup: !!c.sup, team: !!c.team } })) };
+      by: { handle: c.handle, name: c.name || c.handle, color: c.color, avatar: c.avatar ? `/u/${c.handle}/avatar.jpg?v=${c.avatar}` : "", owner: c.user_id === owner, sup: !!c.sup, team: !!c.team, look: nameLook(c, !!c.sup) } }));
 }
 
 // ----- cleaning up -----
@@ -240,7 +279,7 @@ export async function talk(env, id, user) {
 export async function dropSocial(env, userId) {
   const touched = await rowsOf(env, "SELECT DISTINCT share_id AS id FROM comments WHERE user_id = ?1 UNION SELECT share_id FROM likes WHERE user_id = ?1 LIMIT 500", userId);
   await env.DB.batch([
-    env.DB.prepare("DELETE FROM comments WHERE user_id = ?1 OR parent IN (SELECT id FROM comments WHERE user_id = ?1)").bind(userId),
+    env.DB.prepare("DELETE FROM comments WHERE user_id = ?1 OR share_id = '@' || ?1 OR parent IN (SELECT id FROM comments WHERE user_id = ?1)").bind(userId),
     env.DB.prepare("DELETE FROM likes WHERE user_id = ?").bind(userId),
     env.DB.prepare("DELETE FROM comment_likes WHERE user_id = ?").bind(userId),
     env.DB.prepare("DELETE FROM blocks WHERE user_id = ?1 OR blocked = ?1").bind(userId),
@@ -251,7 +290,9 @@ export async function dropSocial(env, userId) {
 /// daily: what belonged to links that are gone
 export async function cleanSocial(env) {
   await env.DB.batch([
-    env.DB.prepare("DELETE FROM comments WHERE share_id NOT IN (SELECT id FROM shares)"),
+    env.DB.prepare("DELETE FROM comments WHERE share_id NOT LIKE '@%' AND share_id NOT IN (SELECT id FROM shares)"),
+    // a wall whose profile is gone
+    env.DB.prepare("DELETE FROM comments WHERE share_id LIKE '@%' AND substr(share_id, 2) NOT IN (SELECT user_id FROM profiles)"),
     env.DB.prepare("DELETE FROM likes WHERE share_id NOT IN (SELECT id FROM shares)"),
     env.DB.prepare("DELETE FROM comment_likes WHERE comment_id NOT IN (SELECT id FROM comments)"),
   ]);
@@ -259,7 +300,9 @@ export async function cleanSocial(env) {
 
 // ----- moderators -----
 /// a comment for the report page and /mod
-export const commentOf = (env, id) => env.DB.prepare("SELECT c.*, p.handle, s.title, s.slug FROM comments c LEFT JOIN profiles p ON p.user_id = c.user_id LEFT JOIN shares s ON s.id = c.share_id WHERE c.id = ?").bind(Number(id) || 0).first();
+/// wall = the @name whose wall it's on (empty under a clip)
+export const commentOf = (env, id) => env.DB.prepare(`SELECT c.*, p.handle, s.title, s.slug, w.handle AS wall FROM comments c LEFT JOIN profiles p ON p.user_id = c.user_id
+  LEFT JOIN shares s ON s.id = c.share_id LEFT JOIN profiles w ON c.share_id LIKE '@%' AND w.user_id = substr(c.share_id, 2) WHERE c.id = ?`).bind(Number(id) || 0).first();
 export async function commentHide(env, id, why) {
   const c = await commentOf(env, id);
   if (!c) return null;
@@ -267,7 +310,8 @@ export async function commentHide(env, id, why) {
   await recount(env, c.share_id);
   return c;
 }
-export const commentsBy = (env, userId) => rowsOf(env, "SELECT id, share_id, text, at, hidden, hidden_why FROM comments WHERE user_id = ? ORDER BY at DESC LIMIT 40", userId);
+export const commentsBy = (env, userId) => rowsOf(env, `SELECT c.id, c.share_id, c.text, c.at, c.hidden, c.hidden_why, w.handle AS wall FROM comments c
+  LEFT JOIN profiles w ON c.share_id LIKE '@%' AND w.user_id = substr(c.share_id, 2) WHERE c.user_id = ? ORDER BY c.at DESC LIMIT 40`, userId);
 /// takes a clip off the Community page for good; its link keeps working
 export async function unlist(env, id) {
   const r = await env.DB.prepare("UPDATE shares SET public = -1 WHERE id = ? AND kind != 'image'").bind(id).run();

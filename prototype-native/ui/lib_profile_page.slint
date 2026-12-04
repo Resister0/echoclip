@@ -224,7 +224,7 @@ export component PagePanel inherits PBox {
             }
             Part {
                 title: Tr.t("Boxes");
-                note: Tr.t("Their order on your page, and which ones show. A box with nothing in it stays away by itself.");
+                note: Tr.t("Pick which boxes show and in what order. Empty boxes are hidden.");
             }
             for b[i] in Pp.boxes: HorizontalLayout {
                 height: 40px;
@@ -344,7 +344,7 @@ export component PagePanel inherits PBox {
                         }
                         Part {
                             title: Tr.t("Links");
-                            note: Tr.t("Shown under your text. Names on these sites only (paste a whole address and the name is taken from it), so nobody can hide a bad link in a profile.");
+                            note: Tr.t("Shown under your text. Only names on these sites: paste a full address and Echo takes the name from it.");
                         }
                         VerticalLayout {
                             spacing: 8px;

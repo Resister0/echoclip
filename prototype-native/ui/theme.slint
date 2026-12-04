@@ -62,6 +62,8 @@ export global T {
 
 // 24x24 stroke icons, the same paths as Echo's ui/index.html
 export global Ic {
+    // Discord's own mark, filled (Path fill), never drawn as a line
+    out property <string> discord-logo: "M 20.317 4.3698 a 19.7913 19.7913 0 0 0 -4.8851 -1.5152 .0741 .0741 0 0 0 -.0785 .0371 c -.211 .3753 -.4447 .8648 -.6083 1.2495 -1.8447 -.2762 -3.68 -.2762 -5.4868 0 -.1636 -.3933 -.4058 -.8742 -.6177 -1.2495 a .077 .077 0 0 0 -.0785 -.037 19.7363 19.7363 0 0 0 -4.8852 1.515 .0699 .0699 0 0 0 -.0321 .0277 C .5334 9.0458 -.319 13.5799 .0992 18.0578 a .0824 .0824 0 0 0 .0312 .0561 c 2.0528 1.5076 4.0413 2.4228 5.9929 3.0294 a .0777 .0777 0 0 0 .0842 -.0276 c .4616 -.6304 .8731 -1.2952 1.226 -1.9942 a .076 .076 0 0 0 -.0416 -.1057 c -.6528 -.2476 -1.2743 -.5495 -1.8722 -.8923 a .077 .077 0 0 1 -.0076 -.1277 c .1258 -.0943 .2517 -.1923 .3718 -.2914 a .0743 .0743 0 0 1 .0776 -.0105 c 3.9278 1.7933 8.18 1.7933 12.0614 0 a .0739 .0739 0 0 1 .0785 .0095 c .1202 .099 .246 .1981 .3728 .2924 a .077 .077 0 0 1 -.0066 .1276 12.2986 12.2986 0 0 1 -1.873 .8914 .0766 .0766 0 0 0 -.0407 .1067 c .3604 .698 .7719 1.3628 1.225 1.9932 a .076 .076 0 0 0 .0842 .0286 c 1.961 -.6067 3.9495 -1.5219 6.0023 -3.0294 a .077 .077 0 0 0 .0313 -.0552 c .5004 -5.177 -.8382 -9.6739 -3.5485 -13.6604 a .061 .061 0 0 0 -.0312 -.0286 z M 8.02 15.3312 c -1.1825 0 -2.1569 -1.0857 -2.1569 -2.419 0 -1.3332 .9555 -2.4189 2.157 -2.4189 1.2108 0 2.1757 1.0952 2.1568 2.419 0 1.3332 -.9555 2.4189 -2.1569 2.4189 z m 7.9748 0 c -1.1825 0 -2.1569 -1.0857 -2.1569 -2.419 0 -1.3332 .9554 -2.4189 2.1569 -2.4189 1.2108 0 2.1757 1.0952 2.1568 2.419 0 1.3332 -.946 2.4189 -2.1568 2.4189 Z";
     out property <string> star: "M12 3.5l2.6 5.3 5.9.9-4.3 4.1 1 5.8L12 16.9l-5.2 2.7 1-5.8-4.3-4.1 5.9-.9z";
     out property <string> folder: "M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z";
     out property <string> move: "M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z M10 13h6 M13 10l3 3-3 3";
@@ -784,6 +786,9 @@ export component Btn inherits Rectangle {
     in property <color> badge-color: #a78bfa;
     // Echo's button:disabled - opacity .55, default cursor, no hover; a click does nothing (and isn't passed on)
     in property <bool> enabled: true;
+    // a brand button (Continue with Discord): that brand's colour, white text, a filled logo in front
+    in property <color> brand: transparent;
+    in property <string> logo;
     out property <bool> ctrl;       // Ctrl was held on the last press (Copy: Ctrl+click = the size menu)
     callback clicked;
     property <bool> hov: ta.has-hover && root.enabled;
@@ -797,16 +802,16 @@ export component Btn inherits Rectangle {
     border-bottom-left-radius: right-half ? 0 : T.r-m;
     border-top-right-radius: left-half ? 0 : T.r-m;
     border-bottom-right-radius: left-half ? 0 : T.r-m;
-    border-width: primary ? 0 : 1px;
+    border-width: primary || brand != transparent ? 0 : 1px;
     // 29 Nov 2026: outline buttons get an accent edge + a faint accent fill (mixed into
     // the panel, so it follows any custom theme), delete ones a red fill, the main one a stronger glow + a soft ring
     border-color: edge != transparent ? edge : delb ? (hov ? #ff7590 : T.bad) : active ? T.hi-text : danger && hov ? T.bad : hov ? T.accent.mix(T.line, 0.6) : T.line;
-    background: primary ? T.grad : delb ? (hov ? #ff7590 : T.bad) : !hov ? T.panel : danger ? T.bad.mix(T.panel, 0.14) : T.accent.mix(T.panel, 0.08);
+    background: brand != transparent ? (hov ? brand.darker(0.2) : brand) : primary ? T.grad : delb ? (hov ? #ff7590 : T.bad) : !hov ? T.panel : danger ? T.bad.mix(T.panel, 0.14) : T.accent.mix(T.panel, 0.08);
     drop-shadow-blur: primary && !flat ? 20px : 0;
     drop-shadow-offset-y: primary ? 6px : 0;
     drop-shadow-color: T.accent.with-alpha(primary && hov ? 0.45 : 0.25);
     animate background, border-color { duration: T.fade; enabled: !T.rgb-live; }
-    property <color> fg: text-color != transparent ? text-color : primary ? T.on-accent : active ? T.hi-text : danger && hov ? T.bad : T.text;
+    property <color> fg: text-color != transparent ? text-color : brand != transparent ? white : primary ? T.on-accent : active ? T.hi-text : danger && hov ? T.bad : T.text;
     // Tab reaches the button (never a click: the page keeps the keys), Enter / Space press it, Echo's
     // :focus-visible ring (2 px accent2, 2 px out)
     fs := FocusScope {
@@ -882,6 +887,15 @@ export component Btn inherits Rectangle {
             background: root.dot;
             opacity: root.blink-dot && T.blink ? 0.2 : 1;
         }
+        if root.logo != "": Path {
+            y: (parent.height - self.height) / 2;
+            width: 18px;
+            height: 18px;
+            viewbox-width: 24;
+            viewbox-height: 24;
+            fill: root.fg;
+            commands: root.logo;
+        }
         if root.icon != "": Icon {
             y: (parent.height - self.height) / 2;
             width: root.right-half ? 13px : 16px;
@@ -894,7 +908,7 @@ export component Btn inherits Rectangle {
             text: root.text;
             vertical-alignment: center;
             font-size: root.text-size > 0 ? root.text-size : root.small ? T.fs-s : T.fs-m;
-            font-weight: (root.primary || root.delb ? 600 : 500) + T.fw;
+            font-weight: (root.primary || root.delb || root.brand != transparent ? 600 : 500) + T.fw;
             color: root.primary ? T.on-accent : root.delb ? white : root.fg;
         }
         if root.text != "" && root.badge != "": Text {

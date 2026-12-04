@@ -1020,7 +1020,7 @@ html:not([data-motion="off"]) .ec-copy > div.hov { background: #1b1b20; }
   #library .arail .vset { gap: 2px; flex: 1; }
   #library .arail .vset .alab { margin: 12px 0 0; padding: 10px 10px 6px; border-radius: 8px 0 0 0; position: relative; }
   #library .arail .vset .alab::before { content: ""; position: absolute; z-index: 0; left: 0; right: 0; top: 0; height: calc(100% + var(--n) * 34px + 4px); border-radius: 8px; background: linear-gradient(90deg, #f5f5f70a, transparent 95%); pointer-events: none; }
-  #library .vset .alab:nth-of-type(1) { --n: 4; } #library .vset .alab:nth-of-type(2) { --n: 2; } #library .vset .alab:nth-of-type(3) { --n: 3; }
+  #library .vset .alab:nth-of-type(1) { --n: 5; } #library .vset .alab:nth-of-type(2) { --n: 2; } #library .vset .alab:nth-of-type(3) { --n: 3; }
   #library .arail .vset .aset { padding: 0 12px; position: relative; }
   #library .arail .vset .adisc { display: flex; align-items: center; gap: 10px; height: 40px; margin: auto -12px 0; padding: 0 16px 0 20px; border-top: 1px solid var(--a-line); font-size: 13px; color: var(--a-muted); cursor: pointer; }
   #library .adisc:hover, #library .adisc:focus-visible { color: #f5f5f7; } #library .adisc svg { transition: color .12s; } #library .adisc:hover svg:first-child { color: #5865f2; } #library .adisc svg { width: 16px; height: 16px; fill: currentColor; stroke: none; } #library .adisc svg + svg, #library .adisc svg:last-child { margin-left: auto; width: 13px; height: 13px; fill: none; stroke: currentColor; }
@@ -1067,10 +1067,16 @@ html:not([data-motion="off"]) .ec-copy > div.hov { background: #1b1b20; }
 .sseg { display: flex; gap: 2px; padding: 3px; border: 1px solid var(--a-line); border-radius: 10px; flex: none; }
 .sseg i { font-style: normal; font-size: 12.5px; padding: 5px 12px; border-radius: 7px; color: var(--a-muted); cursor: pointer; } .sseg i.on { background: #ffffff14; color: #f5f5f7; } .sseg i:hover { color: #f5f5f7; }
 .ssel { min-width: 112px; justify-content: space-between; padding: 7px 10px !important; } .ssel u { text-decoration: none; }
-.spct { font: 500 12.5px "JetBrains Mono", monospace; width: 44px; text-align: right; color: #9d85ff; }
+.spct { font: 500 12.5px "JetBrains Mono", monospace; min-width: 44px; white-space: nowrap; text-align: right; color: #9d85ff; }
 .vpage .ec-sw.on, .vpage .ec-sl::after { background: rgb(var(--accent-rgb)); }
+/* buttons and values in a row, an info line, and the line under a page (like the app's) */
+.sbtn { flex: none; font-size: 12px; padding: 6px 12px; } .sval { color: var(--a-muted); font-size: 12.5px; margin-right: 10px; white-space: nowrap; }
+.sinfo { color: var(--a-muted); font-size: 12px; margin: 8px 2px 4px; line-height: 1.45; }
+.snote { color: var(--a-muted); font-size: 12px; margin: 14px 2px 6px; line-height: 1.45; }
 #library .vpage .salab { padding-top: 16px; } #library .vpage .ssub + .salab { padding-top: 4px; }
-@media (min-width: 1024px) { #library .amain:has(> .vpage:not([hidden])) { overflow-y: auto; scrollbar-width: thin; scrollbar-color: #ffffff2b transparent; } #library .app[data-view="library"] .amain:has(> .vpage) { overflow: hidden; } }
+@media (min-width: 1024px) { #library .app[data-view="settings"] .amain, #library .amain:has(> .vpage:not([hidden])) { overflow-y: auto; scrollbar-width: thin; scrollbar-color: #ffffff2b transparent; } #library .app[data-view="library"] .amain:has(> .vpage) { overflow: hidden; } }
+/* the fade at the bottom scrolls with a scrolling page and sat over its middle rows: none on the Settings pages */
+@media (min-width: 1024px) { #library .app[data-view="settings"] .amain::after { display: none; } }
 
 /* feature cards that play through what they show: the link turns into a clip, doubles are ticked and deleted, the caption comes when the playhead reaches it */
 @keyframes ec-ch-link { 0%, 5% { opacity: 0; } 7%, 97% { opacity: 1; } 100% { opacity: 0; } }

@@ -382,3 +382,29 @@ pub fn wire(a: &AppWindow) {
         }
     });
 }
+
+// ---------- before a share link (link_gate.rs decides) ----------
+/// runs `go` when a link can be made now; otherwise a box first (or only the box)
+pub fn link_gate(a: &AppWindow, go: impl FnOnce(&AppWindow) + 'static) {
+    let providers: Vec<String> = crate::rec_core::rec().map(|r| r.settings().cloud_accounts.into_iter().map(|x| x.provider).collect()).unwrap_or_default();
+    match crate::link_gate::decide(&providers, !crate::lib_fx::ui_get("ownlink_ok").is_null()) {
+        crate::link_gate::Gate::Go => go(a),
+        crate::link_gate::Gate::NoCloud => crate::ask(a, "Sign in to make share links", "Share links need Echo Cloud or a cloud of your own, and you aren't signed in to either. Echo Cloud is free.", &[("Cancel", "", ""), ("Sign in", "in", "primary")], None, "in", |a, v, _| {
+            if v == "in" {
+                crate::cloud::open_settings(a)
+            }
+        }),
+        crate::link_gate::Gate::OwnFirst(p) => {
+            let name = crate::cloud::provider_name(&p);
+            let msg = format!("You aren't signed in to Echo Cloud, so this will be a {name} share link. It opens on {name}'s page instead of playing in Discord, and it has no view count. Echo Cloud links play right in Discord, and Echo Cloud is free.");
+            crate::ask(a, &format!("Share with {name}?"), &msg, &[("Cancel", "", ""), ("Sign in to Echo Cloud", "in", ""), ("Make the link", "ok", "primary")], None, "ok", move |a, v, _| {
+                if v == "ok" {
+                    crate::lib_fx::ui_set("ownlink_ok", serde_json::json!(true));
+                    go(a)
+                } else if v == "in" {
+                    crate::cloud::open_settings(a)
+                }
+            });
+        }
+    }
+}
