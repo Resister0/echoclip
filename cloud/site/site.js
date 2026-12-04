@@ -419,7 +419,7 @@ const ECT = (s) => (window.ECHO_T && window.ECHO_T[s]) || s;
   const STEPS = [
     ["#library .app", ECT("Try it right here"), ECT("This is the real app layout - click around. One key saves the last moments; Copy ▾ shrinks a clip to fit Discord and copies it.")],
     ["#edit", ECT("Everything after the moment"), ECT("Cut the clip, add text and captions, mix several clips into one and export. Echo can even write captions from what was said.")],
-    ["#sound", ECT("Too loud in the call? Turn it down later."), ECT("Game, voice chat, browsers and music apps each get their own track and volume. Your mic gets push-to-talk and background noise removal.")],
+    ["#sound", ECT("Too loud in the call? Turn it down later."), ECT("Seven tracks, each with its own volume: the mix, all desktop sound, the game, voice chat, browsers, music apps and your mic. The mic gets push-to-talk and background noise removal.")],
     ["#light", ECT("Tiny and light"), ECT("~81 MB of memory while it records in the background: a native Rust app with no bundled browser. Echo records in the background without costing you frames, even on low-end PCs.")],
     ["#switch", ECT("Bring your old clips"), ECT("Coming from Medal or another app? Echo finds your clips and copies them in, dates and game folders kept.")],
     ["#storage", ECT("Your clips, your storage"), ECT("Echo Cloud, or your own Google Drive, NAS or server for free. No ads, no account needed to clip.")],

@@ -4,10 +4,14 @@ Everything that changed in Echo, newest first. Each section is one published ver
 internal builds). Release builds since the open-source switch come from this repository's GitHub Actions.
 
 ## Next
+- Coming back from the taskbar really no longer rebuilds Echo's whole window (2.0.38 still did it from a second event), and Echo notes in its log how the window came back, for the window that stops taking clicks after that on some PCs
+
+## 2.0.38 - 4 Dec
 - Settings > Pause when idle is now on (after 10 min) unless you changed it: a PC left on no longer records an empty desktop all day. It never pauses while a game is open or you're in a voice call, so playing with a controller keeps recording
 - Fixed: on PCs where Echo can't record straight on the graphics card (the backup way, about 1 in 20 PCs), it used several times more processor than needed and clips came out with the brightness and colours slightly off
 - Fixed: on Windows the sound in clips came after the picture, the whole clip through: by the time the graphics card's encoder took to start (about 0.3 s on most PCs, up to a second on some). The sound now starts with the first picture. Long sessions also no longer let the two slide apart
 - Fixed: very wide monitors (5120x1440 and up) with H.264 fell back to the slower backup recording on NVIDIA cards. Echo now records them a little smaller (4096 wide), which the encoder can take
+- Coming back from the taskbar no longer rebuilds Echo's whole window twice (it worked out a size for the tiny minimized window). A tester's window froze right there after minimizing it full screen
 - When recording can't start on the graphics card, Echo now notes why in more detail, so those PCs can be fixed
 
 ## 2.0.37 - 4 Dec
