@@ -26,6 +26,7 @@ mod lib_del; // Echo's delete dialogs + progress
 mod lib_prefs; // remembered sort / view / filters, "Longest" probes lengths
 mod lib_thumbs; // 10 Nov: card pictures that were never made (black card)
 mod lib_merge; // folder right-click "Merge into …"
+mod diskwatch; // room on the buffer / clips drive (warning on the status card)
 mod drop; // drag and drop files onto the window (import / editor)
 mod paste; // Ctrl+V in the editor: pictures and files from the clipboard
 #[cfg(target_os = "linux")]

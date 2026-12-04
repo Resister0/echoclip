@@ -98,6 +98,11 @@
 
   <!-- ci/build.yml adds a <release> for every publish to the public repo's copy of this file (newest first) -->
   <releases>
+    <release version="2.0.39" date="2026-12-04">
+      <description>
+        <p>Fixes: saving a clip no longer throws games in exclusive fullscreen back to the desktop, Echo's window no longer comes back from the taskbar with Windows' own title bar and dead clicks, and Echo now warns you when your drive is too full to keep recording (before, clips just quietly stopped saving). Linux: ultrawide screens record at the height you picked.</p>
+      </description>
+    </release>
     <release version="2.0.38" date="2026-12-04">
       <description>
         <p>Fixed: on Windows the sound in clips came a little after the picture (up to a second on some PCs), now they start together. Echo pauses recording after 10 minutes of an idle PC (never during a game or a voice call; change it in Settings), uses much less processor on PCs that record the backup way, records very wide monitors on the graphics card again, and no longer rebuilds its whole window when it comes back from the taskbar.</p>
@@ -241,11 +246,6 @@
     <release version="1.0.70" date="2026-11-07">
       <description>
         <p>AV1 clips play in the Linux AppImage, Windows: Echo no longer shows as the game ECHO in Discord, Uses less memory while Echo waits in the tray, Security fixes.</p>
-      </description>
-    </release>
-    <release version="1.0.69" date="2026-11-07">
-      <description>
-        <p>Bug fixes and improvements.</p>
       </description>
     </release>
   </releases>

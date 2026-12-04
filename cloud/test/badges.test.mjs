@@ -39,3 +39,15 @@ test("moderators get the badge, helpers and others don't", async () => {
   assert.deepEqual(await ids(env, "b"), []);
   assert.deepEqual(await ids(env, "x"), []);
 });
+
+// The share page and the profile draw the same hover box: name, what it's for, and since when.
+test("a badge carries its hover box", async () => {
+  const { badgeHtml } = await import("../src/badges.js");
+  const given = badgeHtml({ id: "admin", name: "Admin", about: "Runs Echo & its community", icon: "M1 1", color: "#e0483f", at: Date.UTC(2026, 11, 2) / 1000 }, 0, 0);
+  assert.match(given, /class="tip"/);
+  assert.match(given, /<b>Admin<\/b>Runs Echo &amp; its community<em>Given December 2026<\/em>/);
+  const prem = badgeHtml({ id: "premium", name: "Echo Premium", about: "Has Echo Premium", icon: "M1 1", color: "#ff5c9a" }, Date.UTC(2026, 10, 5) / 1000, 0);
+  assert.match(prem, /bd shine/);
+  assert.match(prem, /Since November 2026/);
+  assert.doesNotMatch(badgeHtml({ id: "tester", name: "Tester", about: "x", icon: "M1 1", color: "#000" }, 0, 0), /<em>/);
+});

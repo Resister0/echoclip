@@ -137,6 +137,11 @@ pub fn make_overlay(hwnd: isize) {
     }
 }
 
+/// What Windows says the user is doing (SHQueryUserNotificationState as a number, see notifystate.rs; 0 = no answer)
+pub fn notify_state() -> i32 {
+    unsafe { windows::Win32::UI::Shell::SHQueryUserNotificationState().map(|q| q.0).unwrap_or(0) }
+}
+
 /// Show without activating (keeps the game focused), or hide.
 pub fn overlay_visible(hwnd: isize, on: bool) {
     use windows::Win32::UI::WindowsAndMessaging::*;

@@ -3,6 +3,16 @@
 Everything that changed in Echo, newest first. Each section is one published version (or a group of small
 internal builds). Release builds since the open-source switch come from this repository's GitHub Actions.
 
+## 2.0.39 - 4 Dec
+- Fixed: Echo maximized, minimized and opened again could come back with Windows' own title bar above Echo's and take no clicks until it was un-maximized. Echo now has Windows work out the window's frame again when it comes back
+- Coming back from the taskbar really no longer rebuilds Echo's whole window (2.0.38 still did it from a second event), and Echo notes in its log how the window came back
+- The share menu's "Expires" choice shows the picked lifetime as a soft violet chip instead of a dark box, and menu rows no longer show a small line at their left edge on mouse-over
+- Library: the thin lines between the buttons at the top sit in the middle again instead of near the top
+- Fixed: on Windows, saving a clip in a game running in exclusive fullscreen threw you back to the desktop. Echo no longer shows its "Clip saved" popup over those games; the save sound tells you instead
+- Echo now warns when the drive its replay buffer lives on runs out of space (on Windows always drive C:, wherever your clips go): the status card says "Drive almost full" and how much is free. Before, the recorder just stopped and clips quietly stopped saving
+- Linux: ultrawide and other wider-than-16:9 screens now record at the height you picked (a 3440x1440 screen at 1080 came out 1920x804)
+- A sent log now says the size Echo really records at and the newest clip's size and frame rate, not only the setting
+
 ## 2.0.38 - 4 Dec
 - Settings > Pause when idle is now on (after 10 min) unless you changed it: a PC left on no longer records an empty desktop all day. It never pauses while a game is open or you're in a voice call, so playing with a controller keeps recording
 - Fixed: on PCs where Echo can't record straight on the graphics card (the backup way, about 1 in 20 PCs), it used several times more processor than needed and clips came out with the brightness and colours slightly off
