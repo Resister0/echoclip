@@ -472,13 +472,19 @@ impl Recorder {
                 }
                 return Ok(());
             }
+            // the exit code says a lot when ffmpeg printed nothing (-1094995529 = invalid data, -1073741819 = it crashed)
+            match child.try_wait() {
+                Ok(Some(st)) => log_line(&format!("ffmpeg quit with exit code {}", st.code().map_or("none".into(), |c| c.to_string()))),
+                _ => log_line("ffmpeg quit, exit code unknown"),
+            }
             stop.store(true, Ordering::Relaxed);
             // unblock a capture thread still waiting for ffmpeg to connect
+            let piped = pipe_name.is_some();
             if let Some(n) = pipe_name {
                 let _ = fs::OpenOptions::new().read(true).open(n);
             }
-            // a moment for ffmpeg's last error lines to reach the log
-            std::thread::sleep(Duration::from_millis(200));
+            // a moment for ffmpeg's last error lines (and the capture thread's) to reach the log
+            std::thread::sleep(Duration::from_millis(if piped { 600 } else { 200 }));
             note_fail(&mut fails, mode, try_pos);
             log_line(&format!("--- {mode} mode failed, trying next ---"));
         }

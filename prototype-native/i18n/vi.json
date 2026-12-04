@@ -1136,7 +1136,7 @@
   "Path=": "Path=",
   "Pause": "Tạm dừng",
   "Pause (Space)": "Tạm dừng (Space)",
-  "Pause background recording while you're away from the PC; it starts again on your next key or mouse move": "Tạm dừng ghi nền khi bạn rời khỏi PC; nó sẽ chạy lại khi bạn nhấn phím hoặc di chuột",
+  "Pause recording while you're away from the PC (never during a game or a voice call). It starts again on your next key or mouse move.": "Tạm dừng ghi khi bạn rời khỏi máy (không bao giờ khi đang chơi game hoặc gọi thoại). Ghi lại tiếp khi bạn nhấn phím hoặc di chuột.",
   "Pause when idle": "Tạm dừng khi rảnh",
   "Paused": "Đã tạm dừng",
   "Paused - {}": "Đã tạm dừng - {}",

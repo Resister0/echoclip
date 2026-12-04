@@ -1136,7 +1136,7 @@
   "Path=": "Path=",
   "Pause": "一時停止",
   "Pause (Space)": "一時停止（Space）",
-  "Pause background recording while you're away from the PC; it starts again on your next key or mouse move": "PCから離れている間はバックグラウンド録画を一時停止し、次にキーやマウスを動かすと再開します",
+  "Pause recording while you're away from the PC (never during a game or a voice call). It starts again on your next key or mouse move.": "PC から離れている間は録画を一時停止します（ゲーム中やボイスチャット中は止めません）。次にキーを押すかマウスを動かすと再開します。",
   "Pause when idle": "アイドル時に一時停止",
   "Paused": "一時停止中",
   "Paused - {}": "一時停止中 - {}",

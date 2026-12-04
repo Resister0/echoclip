@@ -868,12 +868,8 @@ impl Capture {
                 Some(s) => s,
                 None => Source::Dup { output: sel.output.clone(), dup: None },
             };
-            // output size: the source size (even), scaled down to the chosen height
-            let (out_w, out_h) = if o.target_h == 0 || o.target_h >= height {
-                (width & !1, height & !1)
-            } else {
-                (((width as u64 * o.target_h as u64 / height as u64) as u32) & !1, o.target_h & !1)
-            };
+            // output size: the source size (even), scaled down to the chosen height and to what the encoder takes
+            let (out_w, out_h) = crate::outsize::out_size(width, height, o.target_h, &o.codec);
 
             let bgra = bgra_tex(&device, width, height)?;
             let hdr = if sel.hdr {
@@ -1858,6 +1854,7 @@ fn encode(cap: &mut impl FrameSrc, pool: usize, pipe: HANDLE, stop: &AtomicBool,
     let mut n: u64 = 0;
     let mut behind: u64 = 0;
     let mut out = Vec::with_capacity(1 << 20);
+    let mut sent: u64 = 0;
     while !stop.load(Ordering::Relaxed) {
         let ev = unsafe { enc.events.GetEvent(MF_EVENT_FLAG_NONE) }.map_err(e("GetEvent"))?;
         let kind = unsafe { ev.GetType() }.map_err(e("GetType"))?;
@@ -1921,9 +1918,15 @@ fn encode(cap: &mut impl FrameSrc, pool: usize, pipe: HANDLE, stop: &AtomicBool,
             out.clear();
             enc.drain(&mut out)?;
             win.add(out.len());
+            if sent == 0 && !out.is_empty() && o.codec != "av1" {
+                // ffmpeg needs the SPS first; when it quits at once this line says whether the encoder sent it
+                log(&format!("gpu: first packet {} bytes, NAL types {:?}", out.len(), crate::failtext::nal_types(&out, o.codec == "hevc", 6)));
+            }
             if !out.is_empty() && !write_all(pipe, &out) {
+                if !stop.load(Ordering::Relaxed) { log(&format!("gpu: ffmpeg stopped reading after {n} frames ({} KB sent)", sent / 1024)); }
                 break; // ffmpeg exited
             }
+            sent += out.len() as u64;
         }
     }
     if checks > 0 {

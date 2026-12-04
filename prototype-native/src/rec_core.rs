@@ -1347,7 +1347,7 @@ fn watch_loop() {
         let no_window = false;
         let reason = if PRIVACY_ON.load(Ordering::Relaxed) {
             "privacy"
-        } else if cfg.idle_pause_min > 0 && idle >= cfg.idle_pause_min as u64 * 60 {
+        } else if crate::idle_rule::pauses(cfg.idle_pause_min, idle, game.is_some(), || in_call(&mut call)) {
             "idle"
         } else if game.as_ref().is_some_and(|g| !cfg.game_rule(&g.0).record) {
             "game"

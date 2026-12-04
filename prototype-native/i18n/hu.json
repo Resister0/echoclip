@@ -1411,7 +1411,7 @@
   "Path=": "Path=",
   "Pause": "Pause",
   "Pause (Space)": "Pause (Space)",
-  "Pause background recording while you're away from the PC; it starts again on your next key or mouse move": "Szünetelteti a háttérfelvételt, amíg nem vagy a PC-nél; a következő billentyűnél vagy egérmozdulatnál újraindul",
+  "Pause recording while you're away from the PC (never during a game or a voice call). It starts again on your next key or mouse move.": "Szünetelteti a felvételt, amíg nem vagy a gépnél (játék vagy hanghívás közben soha). A következő billentyűnél vagy egérmozdulatnál újraindul.",
   "Pause between clips": "Szünet a klipek között",
   "Pause when idle": "Szünet tétlenségkor",
   "Paused": "Szüneteltetve",

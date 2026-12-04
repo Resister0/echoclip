@@ -1136,7 +1136,7 @@
   "Path=": "Path=",
   "Pause": "Pristabdyti",
   "Pause (Space)": "Pristabdyti (Space)",
-  "Pause background recording while you're away from the PC; it starts again on your next key or mouse move": "Pristabdyti įrašymą fone, kol esi toli nuo kompiuterio; jis vėl prasideda paspaudus klavišą ar pajudinus pelę",
+  "Pause recording while you're away from the PC (never during a game or a voice call). It starts again on your next key or mouse move.": "Pristabdo įrašymą, kol esi toli nuo kompiuterio (niekada žaidimo ar balso skambučio metu). Vėl pradeda, kai paspausi klavišą ar pajudinsi pelę.",
   "Pause when idle": "Pristabdyti, kai neveikiama",
   "Paused": "Pristabdyta",
   "Paused - {}": "Pristabdyta - {}",

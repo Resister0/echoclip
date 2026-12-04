@@ -16,6 +16,10 @@ pub mod settings;
 pub mod pad;
 #[path = "../../../src-tauri/src/darkcap.rs"]
 pub mod darkcap; // dark-scene quality cap, used by gpucap (Windows); tests run everywhere
+#[path = "../../../src-tauri/src/outsize.rs"]
+pub mod outsize; // the recording size on Windows (encoder limits), used by gpucap; tests run everywhere
+#[path = "../../../src-tauri/src/failtext.rs"]
+pub mod failtext; // why an encoder try failed, for the admin page
 #[cfg(target_os = "linux")]
 #[path = "../../../src-tauri/src/keyring_linux.rs"]
 pub mod keyring_linux;

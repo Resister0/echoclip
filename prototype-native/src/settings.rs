@@ -30,7 +30,7 @@ fn defaults() -> Value {
         "sound_on_save": true, "sound_on_fail": true, "sound_volume": 0.6,
         "name_by_game": true, "game_folders": true, "caption_model": "base",
         "screenshot_key": if cfg!(target_os = "linux") { "Alt+F12" } else { "Shift+F10" },
-        "bookmark_key": "Shift+F9", "show_overlay": true, "on_this_day": true, "idle_pause_min": 0,
+        "bookmark_key": "Shift+F9", "show_overlay": true, "on_this_day": true, "idle_pause_min": 10,
         "copy_default": "full", "discord_free_mb": 20.0, "discord_basic_mb": 50.0, "discord_nitro_mb": 1000.0, "discord_custom_mb": 100.0,
         "games": [], "only_while_game": false, "record_discord_calls": false, "sound_on_mark": true, "sound_on_shot": true, "sound_on_stop": true,
         "sound_files": {}, "session_key": "", "mic_mute_key": "", "show_key": "", "privacy_key": "", "clear_after_clip": false, "language": "", "push_to_talk": false, "ptt_key": "",
@@ -1273,7 +1273,7 @@ impl Store {
                     self.sel(
                         "idle_pause_min",
                         "Pause when idle",
-                        "Pause background recording while you're away from the PC; it starts again on your next key or mouse move",
+                        "Pause recording while you're away from the PC (never during a game or a voice call). It starts again on your next key or mouse move.",
                         days_opts(&[(0, "Never"), (5, "After 5 min"), (10, "After 10 min"), (20, "After 20 min"), (30, "After 30 min")]),
                     ),
                     self.sw(

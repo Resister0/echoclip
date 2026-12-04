@@ -1136,7 +1136,7 @@
   "Path=": "Path=",
   "Pause": "Pausa",
   "Pause (Space)": "Pausa (Space)",
-  "Pause background recording while you're away from the PC; it starts again on your next key or mouse move": "Metti in pausa la registrazione in background mentre sei lontano dal PC; riparte al prossimo tasto o movimento del mouse",
+  "Pause recording while you're away from the PC (never during a game or a voice call). It starts again on your next key or mouse move.": "Mette in pausa la registrazione mentre sei lontano dal PC (mai durante un gioco o una chiamata vocale). Riparte al prossimo tasto o movimento del mouse.",
   "Pause when idle": "Pausa quando inattivo",
   "Paused": "In pausa",
   "Paused - {}": "In pausa - {}",
