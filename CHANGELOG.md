@@ -4,7 +4,10 @@ Everything that changed in Echo, newest first. Each section is one published ver
 internal builds). Release builds since the open-source switch come from this repository's GitHub Actions.
 
 ## Next
-- Coming back from the taskbar really no longer rebuilds Echo's whole window (2.0.38 still did it from a second event), and Echo notes in its log how the window came back, for the window that stops taking clicks after that on some PCs
+- Fixed: Echo maximized, minimized and opened again could come back with Windows' own title bar above Echo's and take no clicks until it was un-maximized. Echo now has Windows work out the window's frame again when it comes back
+- Coming back from the taskbar really no longer rebuilds Echo's whole window (2.0.38 still did it from a second event), and Echo notes in its log how the window came back
+- The share menu's "Expires" choice shows the picked lifetime as a soft violet chip instead of a dark box, and menu rows no longer show a small line at their left edge on mouse-over
+- Library: the thin lines between the buttons at the top sit in the middle again instead of near the top
 
 ## 2.0.38 - 4 Dec
 - Settings > Pause when idle is now on (after 10 min) unless you changed it: a PC left on no longer records an empty desktop all day. It never pauses while a game is open or you're in a voice call, so playing with a controller keeps recording

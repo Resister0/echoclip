@@ -1051,19 +1051,12 @@ export global CopyCfg {
 }
 
 // one line in a menu (copy sizes, sort)
-// The gray mouse-over for list rows (menus, dropdowns, list items): a gray fade from the left + a short gray line.
+// The gray mouse-over for list rows (menus, dropdowns, list items).
 // Put it first in the row (under the row's content) with the row's own corners.
 export component HoverC inherits Rectangle {
     in property <bool> on;
-    background: root.on ? @linear-gradient(90deg, T.text.with-alpha(0.08) 0%, T.text.with-alpha(0.0) 100%) : transparent;
-    if root.on: Rectangle {
-        x: 0;
-        y: min(8px, parent.height * 0.25);
-        width: 2px;
-        height: parent.height - 2 * self.y;
-        border-radius: 1px;
-        background: T.hover;
-    }
+    // one plain soft fill: the old fade with a bar at the left edge showed the bar first
+    background: root.on ? T.text.with-alpha(0.06) : transparent;
 }
 
 export component MenuRow inherits Rectangle {

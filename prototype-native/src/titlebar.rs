@@ -15,8 +15,31 @@ fn fix_maximized_overhang(app: &AppWindow) {
     use windows_sys::Win32::Foundation::{HWND, LPARAM, LRESULT, RECT, WPARAM};
     use windows_sys::Win32::Graphics::Gdi::{GetMonitorInfoW, MonitorFromWindow, MONITORINFO, MONITOR_DEFAULTTONEAREST};
     use windows_sys::Win32::UI::Shell::{DefSubclassProc, SetWindowSubclass};
-    use windows_sys::Win32::UI::WindowsAndMessaging::{GetWindowLongW, IsZoomed, GWL_STYLE, NCCALCSIZE_PARAMS, WM_NCCALCSIZE, WS_THICKFRAME};
+    use windows_sys::Win32::UI::WindowsAndMessaging::{
+        GetWindowLongW, IsZoomed, PostMessageW, SetWindowPos, GWL_STYLE, NCCALCSIZE_PARAMS, SIZE_MAXIMIZED, SIZE_MINIMIZED, SIZE_RESTORED, SWP_FRAMECHANGED, SWP_NOACTIVATE,
+        SWP_NOMOVE, SWP_NOSIZE, SWP_NOZORDER, WM_APP, WM_NCCALCSIZE, WM_SIZE, WS_THICKFRAME,
+    };
+    use std::sync::atomic::{AtomicBool, Ordering};
+    /// Coming back from the taskbar MAXIMIZED, Windows works out the frame while the window is still minimized (so
+    /// not "zoomed" yet, and the fix below doesn't apply) and keeps that: its own title bar showed above Echo's,
+    /// Echo's picture slid down under it and no click or hover reached Echo until the window was un-maximized and
+    /// maximized again (a tester's video, 4 Dec 2026). Once it's back, I ask Windows for the frame again.
+    static WAS_MIN: AtomicBool = AtomicBool::new(false);
+    const REFRAME: u32 = WM_APP + 0x4E;
     unsafe extern "system" fn proc(h: HWND, msg: u32, wp: WPARAM, lp: LPARAM, _id: usize, _data: usize) -> LRESULT {
+        if msg == WM_SIZE {
+            if wp == SIZE_MINIMIZED as usize {
+                WAS_MIN.store(true, Ordering::Relaxed);
+            } else if (wp == SIZE_MAXIMIZED as usize || wp == SIZE_RESTORED as usize) && WAS_MIN.swap(false, Ordering::Relaxed) {
+                // not from inside WM_SIZE: a frame change right here would send WM_SIZE again
+                PostMessageW(h, REFRAME, 0, 0);
+            }
+        }
+        if msg == REFRAME {
+            SetWindowPos(h, std::ptr::null_mut(), 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE | SWP_FRAMECHANGED);
+            echo_core::recorder::log_line(&format!("window: back from the taskbar ({}), frame worked out again", if IsZoomed(h) != 0 { "maximized" } else { "normal" }));
+            return 0;
+        }
         // only a normal maximized window (still resizable): player fullscreen drops WS_THICKFRAME and must keep
         // the whole monitor (no taskbar gap)
         let sizable = (GetWindowLongW(h, GWL_STYLE) as u32 & WS_THICKFRAME) != 0;
