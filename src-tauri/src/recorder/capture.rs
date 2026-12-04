@@ -347,6 +347,7 @@ impl Recorder {
         for i in order {
             let mode = all[i];
             let try_pos = fs::metadata(log_path()).map(|m| m.len()).unwrap_or(0);
+            *crate::recorder::FIRST_PICTURE.lock().unwrap() = None;
             let _ = fs::remove_dir_all(&self.buf_dir);
             fs::create_dir_all(&self.buf_dir).map_err(err)?;
             let stop = Arc::new(AtomicBool::new(false));

@@ -6,7 +6,7 @@ internal builds). Release builds since the open-source switch come from this rep
 ## Next
 - Settings > Pause when idle is now on (after 10 min) unless you changed it: a PC left on no longer records an empty desktop all day. It never pauses while a game is open or you're in a voice call, so playing with a controller keeps recording
 - Fixed: on PCs where Echo can't record straight on the graphics card (the backup way, about 1 in 20 PCs), it used several times more processor than needed and clips came out with the brightness and colours slightly off
-- Fixed: on some Windows PCs the sound in clips came after the picture, the whole clip through. Two causes: the sound card's clock running slightly fast, and Windows adjusting the time of day while Echo had been recording for hours. Echo now keeps the sound on the picture's clock
+- Fixed: on Windows the sound in clips came after the picture, the whole clip through: by the time the graphics card's encoder took to start (about 0.3 s on most PCs, up to a second on some). The sound now starts with the first picture. Long sessions also no longer let the two slide apart
 - Fixed: very wide monitors (5120x1440 and up) with H.264 fell back to the slower backup recording on NVIDIA cards. Echo now records them a little smaller (4096 wide), which the encoder can take
 - When recording can't start on the graphics card, Echo now notes why in more detail, so those PCs can be fixed
 

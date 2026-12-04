@@ -1922,6 +1922,10 @@ fn encode(cap: &mut impl FrameSrc, pool: usize, pipe: HANDLE, stop: &AtomicBool,
                 // ffmpeg needs the SPS first; when it quits at once this line says whether the encoder sent it
                 log(&format!("gpu: first packet {} bytes, NAL types {:?}", out.len(), crate::failtext::nal_types(&out, o.codec == "hevc", 6)));
             }
+            if sent == 0 && !out.is_empty() {
+                // the sound counts from this moment (ffmpeg starts the picture's clock here)
+                crate::recorder::FIRST_PICTURE.lock().unwrap().get_or_insert_with(Instant::now);
+            }
             if !out.is_empty() && !write_all(pipe, &out) {
                 if !stop.load(Ordering::Relaxed) { log(&format!("gpu: ffmpeg stopped reading after {n} frames ({} KB sent)", sent / 1024)); }
                 break; // ffmpeg exited
@@ -2058,7 +2062,10 @@ fn raw_frames(cap: &mut Capture, ctx: &ID3D11DeviceContext, back: &mut ReadBack,
         let tex = cap.convert((n % 2) as usize)?;
         let ok = unsafe {
             back.push(ctx, tex);
-            write_all(pipe, back.pull(ctx)?)
+            let frame = back.pull(ctx)?;
+            // the sound counts from the first picture (ffmpeg starts the picture's clock here)
+            crate::recorder::FIRST_PICTURE.lock().unwrap().get_or_insert_with(Instant::now);
+            write_all(pipe, frame)
         };
         if !ok {
             break; // ffmpeg exited

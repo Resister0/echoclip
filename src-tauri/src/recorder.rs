@@ -111,6 +111,9 @@ pub fn software_settings(cfg: &Settings) -> Settings {
 /// player and the graphics driver's / encoder's own threads.
 pub static PERF_PIDS: [AtomicU32; 2] = [AtomicU32::new(0), AtomicU32::new(0)];
 pub static PERF_TIDS: [AtomicU32; 2] = [AtomicU32::new(0), AtomicU32::new(0)];
+/// When the picture's first packet went to ffmpeg (Windows, picture over a pipe). ffmpeg starts each input's clock at
+/// its own first packet, so the sound counts from this same moment (recorder/audio.rs).
+pub static FIRST_PICTURE: Mutex<Option<Instant>> = Mutex::new(None);
 
 /// the calling thread's OS id (Windows thread id / Linux tid), for PERF_TIDS; 0 if unknown
 pub fn os_thread_id() -> u32 {
