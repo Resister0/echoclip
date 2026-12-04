@@ -68,12 +68,38 @@ pub fn show(title: &str, sub: &str, ok: bool, icon: &str) {
         return;
     }
     AT.store(now(), Ordering::Relaxed);
+    if !allowed_now() {
+        // the popup window made ahead of time goes too: showing nothing over the game is the point
+        let _ = slint::invoke_from_event_loop(|| {
+            if let Some((w, _)) = WIN.with(|w| w.borrow_mut().take()) {
+                let _ = w.hide();
+            }
+        });
+        return;
+    }
     if !use_window() {
         #[cfg(target_os = "linux")]
         echo_core::linuxutil::notify(title, sub, ok);
         return;
     }
     show_window(title, sub, ok, icon);
+}
+
+/// Windows: no popup over a game in exclusive fullscreen - any window shown over it throws the game back to the
+/// desktop (echo_core::notifystate). The log says what Windows answered each time it changes.
+fn allowed_now() -> bool {
+    #[cfg(windows)]
+    {
+        static LAST: std::sync::atomic::AtomicI32 = std::sync::atomic::AtomicI32::new(-1);
+        let q = echo_core::winutil::notify_state();
+        if LAST.swap(q, Ordering::Relaxed) != q {
+            let what = if echo_core::notifystate::popup_allowed(q) { "popups shown" } else { "no popups, the sound tells you instead" };
+            echo_core::recorder::log_line(&format!("popup: Windows says {} - {what}", echo_core::notifystate::name(q)));
+        }
+        echo_core::notifystate::popup_allowed(q)
+    }
+    #[cfg(not(windows))]
+    true
 }
 
 /// test hook: ECHO_POPUP_TEST=1 runs ONLY the popup (no main window, recorder, hotkeys or tray - safe next to a
@@ -405,7 +431,8 @@ pub fn keeper() {
         let Some(r) = rec() else { return };
         let game = r.last_game.lock().unwrap_or_else(|e| e.into_inner()).as_ref().is_some_and(|(_, t)| t.elapsed().as_secs() < 30);
         let recent = now().saturating_sub(AT.load(Ordering::Relaxed)) < 60;
-        let want = r.settings().show_overlay && (game || recent);
+        // nothing made ahead of time over a game in exclusive fullscreen either
+        let want = r.settings().show_overlay && (game || recent) && allowed_now();
         let _ = slint::invoke_from_event_loop(move || {
             let has = WIN.with(|w| w.borrow().is_some());
             if want && !has {

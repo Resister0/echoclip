@@ -8,6 +8,7 @@ internal builds). Release builds since the open-source switch come from this rep
 - Coming back from the taskbar really no longer rebuilds Echo's whole window (2.0.38 still did it from a second event), and Echo notes in its log how the window came back
 - The share menu's "Expires" choice shows the picked lifetime as a soft violet chip instead of a dark box, and menu rows no longer show a small line at their left edge on mouse-over
 - Library: the thin lines between the buttons at the top sit in the middle again instead of near the top
+- Fixed: on Windows, saving a clip in a game running in exclusive fullscreen threw you back to the desktop. Echo no longer shows its "Clip saved" popup over those games; the save sound tells you instead
 
 ## 2.0.38 - 4 Dec
 - Settings > Pause when idle is now on (after 10 min) unless you changed it: a PC left on no longer records an empty desktop all day. It never pauses while a game is open or you're in a voice call, so playing with a controller keeps recording
