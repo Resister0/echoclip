@@ -411,6 +411,11 @@ impl Recorder {
                 };
                 if pipe_name.is_some() {
                     v.extend(["-r".into(), cfg.fps.to_string(), "-fps_mode".into(), "cfr".into()]);
+                    // The card already made these frames TV-range BT.709. Raw frames carry no such label, so the
+                    // "-colorspace bt709" below made ffmpeg convert every frame again on the processor: most of this
+                    // path's CPU (5.5 s instead of 0.07 s for 10 s of 1080p60, ffmpeg 8) and brighter/shifted colours.
+                    // setparams only labels them.
+                    v.extend(["-vf".into(), "setparams=range=tv:colorspace=bt709:color_primaries=bt709:color_trc=bt709".into()]);
                 }
                 v.extend(enc);
                 v.extend(["-color_range", "tv", "-colorspace", "bt709", "-color_primaries", "bt709", "-color_trc", "bt709"].map(String::from));

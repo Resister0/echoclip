@@ -1931,7 +1931,7 @@
 "Split the clip first - the main track needs at least one piece",
 "Stable",
 "Stable - the normal Echo everyone gets.",
-"Stable is the normal Echo. Beta gets new versions a little earlier. Dev is for testers and needs a code from the developer.\n\nGoing back to Stable: you keep the version you have until Stable gets a newer one.",
+"Stable is the normal Echo.\nBeta gets updates a bit sooner, but expect bugs.\nDev is for testers and needs a code.\n\nIf you go back to Stable, you keep your version until Stable has a newer one.",
 "Stalled - no new video for {} s (Settings → App → Restart)",
 "Standard",
 "Standard suits most PCs. Higher looks sharper but takes more space.",

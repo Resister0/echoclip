@@ -1512,7 +1512,7 @@
   "Split the clip first - the main track needs at least one piece": "Спершу розріж кліп - на основній доріжці має бути принаймні один фрагмент",
   "Stable": "Stable",
   "Stable - the normal Echo everyone gets.": "Stable - звичайний Echo, який отримують усі.",
-  "Stable is the normal Echo. Beta gets new versions a little earlier. Dev is for testers and needs a code from the developer.\n\nGoing back to Stable: you keep the version you have until Stable gets a newer one.": "Stable - це звичайний Echo. Beta отримує нові версії трохи раніше. Dev - для тестувальників і потребує коду від розробника.\n\nПовернення до Stable: у тебе лишається поточна версія, доки в Stable не з'явиться новіша.",
+  "Stable is the normal Echo.\nBeta gets updates a bit sooner, but expect bugs.\nDev is for testers and needs a code.\n\nIf you go back to Stable, you keep your version until Stable has a newer one.": "Stable — звичайний Echo.\nBeta отримує оновлення трохи раніше, але будь готовий до помилок.\nDev — для тестувальників, потрібен код.\n\nЯкщо повернешся на Stable, твоя версія залишиться, доки в Stable не вийде новіша.",
   "Stalled - no new video for {} s (Settings → App → Restart)": "Завис - немає нового відео {} с (Налаштування → Програма → Перезапустити)",
   "Standard": "Стандартна",
   "Standard suits most PCs. Higher looks sharper but takes more space.": "Стандартна підходить для більшості ПК. Вища виглядає чіткіше, але займає більше місця.",

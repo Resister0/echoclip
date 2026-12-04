@@ -1512,7 +1512,7 @@
   "Split the clip first - the main track needs at least one piece": "Del klippet først - hovedsporet trenger minst én del",
   "Stable": "Stabil",
   "Stable - the normal Echo everyone gets.": "Stabil - den vanlige Echo som alle får.",
-  "Stable is the normal Echo. Beta gets new versions a little earlier. Dev is for testers and needs a code from the developer.\n\nGoing back to Stable: you keep the version you have until Stable gets a newer one.": "Stabil er den vanlige Echo. Beta får nye versjoner litt tidligere. Dev er for testere og krever en kode fra utvikleren.\n\nGår du tilbake til Stabil, beholder du versjonen du har til Stabil får en nyere.",
+  "Stable is the normal Echo.\nBeta gets updates a bit sooner, but expect bugs.\nDev is for testers and needs a code.\n\nIf you go back to Stable, you keep your version until Stable has a newer one.": "Stable er det vanlige Echo.\nBeta får oppdateringer litt før, men regn med feil.\nDev er for testere og krever en kode.\n\nGår du tilbake til Stable, beholder du versjonen din til Stable har en nyere.",
   "Stalled - no new video for {} s (Settings → App → Restart)": "Står fast - ingen ny video på {} s (Innstillinger → App → Start på nytt)",
   "Standard": "Standard",
   "Standard suits most PCs. Higher looks sharper but takes more space.": "Standard passer for de fleste PC-er. Høyere ser skarpere ut, men tar mer plass.",
