@@ -4,6 +4,7 @@ Everything that changed in Echo, newest first. Each section is one published ver
 internal builds). Release builds since the open-source switch come from this repository's GitHub Actions.
 
 ## Next
+- Fixed: on PCs where Echo can't record straight on the graphics card (the backup way, about 1 in 20 PCs), it used several times more processor than needed and clips came out with the brightness and colours slightly off
 - Fixed: on some Windows PCs the sound in clips came after the picture, the whole clip through. Two causes: the sound card's clock running slightly fast, and Windows adjusting the time of day while Echo had been recording for hours. Echo now keeps the sound on the picture's clock
 
 ## 2.0.37 - 4 Dec

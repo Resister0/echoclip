@@ -1512,7 +1512,7 @@
   "Split the clip first - the main track needs at least one piece": "Splits de clip eerst - het hoofdspoor heeft minstens één stuk nodig",
   "Stable": "Stabiel",
   "Stable - the normal Echo everyone gets.": "Stabiel - de gewone Echo die iedereen krijgt.",
-  "Stable is the normal Echo. Beta gets new versions a little earlier. Dev is for testers and needs a code from the developer.\n\nGoing back to Stable: you keep the version you have until Stable gets a newer one.": "Stabiel is de gewone Echo. Beta krijgt nieuwe versies iets eerder. Dev is voor testers en heeft een code van de ontwikkelaar nodig.\n\nTerug naar Stabiel: je houdt de versie die je hebt tot Stabiel een nieuwere krijgt.",
+  "Stable is the normal Echo.\nBeta gets updates a bit sooner, but expect bugs.\nDev is for testers and needs a code.\n\nIf you go back to Stable, you keep your version until Stable has a newer one.": "Stable is de normale Echo.\nBeta krijgt updates iets eerder, maar reken op fouten.\nDev is voor testers en heeft een code nodig.\n\nGa je terug naar Stable, dan houd je je versie tot Stable een nieuwere heeft.",
   "Stalled - no new video for {} s (Settings → App → Restart)": "Vastgelopen - al {} s geen nieuwe video (Instellingen → App → Opnieuw starten)",
   "Standard": "Standaard",
   "Standard suits most PCs. Higher looks sharper but takes more space.": "Standaard past bij de meeste pc's. Hoger ziet er scherper uit maar neemt meer ruimte in.",

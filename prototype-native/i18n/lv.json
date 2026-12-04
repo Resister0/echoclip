@@ -1512,7 +1512,7 @@
   "Split the clip first - the main track needs at least one piece": "Vispirms sadali klipu - galvenajam celiņam vajag vismaz vienu gabalu",
   "Stable": "Stabila",
   "Stable - the normal Echo everyone gets.": "Stabila - parastais Echo, ko saņem visi.",
-  "Stable is the normal Echo. Beta gets new versions a little earlier. Dev is for testers and needs a code from the developer.\n\nGoing back to Stable: you keep the version you have until Stable gets a newer one.": "Stabila ir parastais Echo. Beta saņem jaunās versijas mazliet agrāk. Dev ir testētājiem, un tam vajag kodu no izstrādātāja.\n\nAtgriežoties pie Stabilās: paliek tava pašreizējā versija, līdz Stabilā iegūst jaunāku.",
+  "Stable is the normal Echo.\nBeta gets updates a bit sooner, but expect bugs.\nDev is for testers and needs a code.\n\nIf you go back to Stable, you keep your version until Stable has a newer one.": "Stable ir parastais Echo.\nBeta atjauninājumus saņem nedaudz agrāk, bet rēķinies ar kļūdām.\nDev ir testētājiem, un tam vajag kodu.\n\nJa atgriezīsies pie Stable, paturēsi savu versiju, līdz Stable būs jaunāka.",
   "Stalled - no new video for {} s (Settings → App → Restart)": "Iestrēdzis - nav jauna video {} s (Iestatījumi → Lietotne → Restartēt)",
   "Standard": "Standarta",
   "Standard suits most PCs. Higher looks sharper but takes more space.": "Standarta der vairumam datoru. Augstāks izskatās asāks, bet aizņem vairāk vietas.",

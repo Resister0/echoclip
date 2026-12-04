@@ -1512,7 +1512,7 @@
   "Split the clip first - the main track needs at least one piece": "Divida o clipe primeiro - a faixa principal precisa de pelo menos uma parte",
   "Stable": "Estável",
   "Stable - the normal Echo everyone gets.": "Estável - o Echo normal que todo mundo recebe.",
-  "Stable is the normal Echo. Beta gets new versions a little earlier. Dev is for testers and needs a code from the developer.\n\nGoing back to Stable: you keep the version you have until Stable gets a newer one.": "Estável é o Echo normal. Beta recebe versões novas um pouco antes. Dev é para testadores e precisa de um código do desenvolvedor.\n\nVoltando para Estável: você fica com a versão que tem até o Estável ganhar uma mais nova.",
+  "Stable is the normal Echo.\nBeta gets updates a bit sooner, but expect bugs.\nDev is for testers and needs a code.\n\nIf you go back to Stable, you keep your version until Stable has a newer one.": "Stable é o Echo normal.\nBeta recebe atualizações um pouco antes, mas conta com bugs.\nDev é para testadores e precisa de um código.\n\nSe voltares para Stable, ficas com a tua versão até o Stable ter uma mais nova.",
   "Stalled - no new video for {} s (Settings → App → Restart)": "Travado - nenhum vídeo novo há {} s (Configurações → App → Reiniciar)",
   "Standard": "Padrão",
   "Standard suits most PCs. Higher looks sharper but takes more space.": "O padrão serve para a maioria dos PCs. Mais alto fica mais nítido, mas ocupa mais espaço.",
