@@ -16,7 +16,7 @@ env:
   CHANNEL: ${{ github.ref_name == 'beta' && 'beta' || github.ref_name == 'dev' && 'dev' || 'stable' }}
   RELEASE_TAG: ${{ github.ref_name == 'beta' && 'beta' || github.ref_name == 'dev' && 'dev' || 'latest' }}
 # one publish at a time: two runs side by side both delete + re-create the "latest" release and the last one to
-# finish wins (chat 31: "# AppImage update info" overtook "Light themes" and 1.0.68 was never offered). Queued, not cancelled.
+# finish wins ("# AppImage update info" overtook "Light themes" and 1.0.68 was never offered). Queued, not cancelled.
 concurrency:
   group: publish
   cancel-in-progress: false
@@ -25,7 +25,7 @@ jobs:
     if: github.repository == 'Resister0/echoclip'
     runs-on: windows-latest
     env:
-      # Echo's Google Drive login (read by echo-core's build.rs, prototype-native/echo-core/build.rs; not in the code - chat 29)
+      # Echo's Google Drive login (read by echo-core's build.rs, prototype-native/echo-core/build.rs; not in the code)
       ECHO_GDRIVE_SECRET: ${{ secrets.ECHO_GDRIVE_SECRET }}
       # Certum code signing (9 Nov 2026): only WHETHER it's set up - the secrets themselves go to the signing step
       # alone, never into the job (build scripts of dependencies must not be able to read them)
@@ -52,7 +52,7 @@ jobs:
       - name: Native app
         # 10 Nov 2026: Echo 2.0 = the native app ONLY (prototype-native: Slint + mpv, Echo's recorder via
         # echo-core). The old Tauri app is no longer built and there is no fallback to it: if this fails, the run fails.
-        # EchoClip.exe, not Echo.exe (chat 31): Discord's own game detection showed "Playing ECHO" (a 2017 game) for Echo.exe.
+        # EchoClip.exe, not Echo.exe: Discord's own game detection showed "Playing ECHO" (a 2017 game) for Echo.exe.
         # The Installer step packs it with Tauri's NSIS bundler (a packing tool only - `tauri bundle` builds nothing),
         # so the install folder, uninstaller, hooks.nsh and the /P /R /UPDATE handling are exactly what 1.0.x's updater
         # expects (tested on the developer's PC: update over 1.0.71 installed + relaunched it).
@@ -114,9 +114,9 @@ jobs:
             echo "::warning::Not code-signed (Certum secrets not set or the login failed)"
           fi
           # ffmpeg + ffprobe + rclone go inside the installer (tools/ next to EchoClip.exe)
-          # ffmpeg 9.0.2, NOT 8.0: with 8.0 every audio track came out empty on a friend's PC (chat 18)
+          # ffmpeg 9.0.2, NOT 8.0: with 8.0 every audio track came out empty on a tester's PC
           mkdir -p tools dl
-          # pinned versions + fingerprints (chat 28): what goes into the (signed) installer is exactly these files
+          # pinned versions + fingerprints: what goes into the (signed) installer is exactly these files
           curl -fsSL --retry 3 -o dl/ff.zip https://github.com/GyanD/codexffmpeg/releases/download/9.0.2/ffmpeg-9.0.2-essentials_build.zip
           curl -fsSL --retry 3 -o dl/rc.zip https://github.com/rclone/rclone/releases/download/v1.75.2/rclone-v1.75.2-windows-amd64.zip
           echo "60f467265b1e312373dbcd92200c2618a74850f98d3d078e94296bb3fa2047ba  dl/ff.zip" | sha256sum -c -
@@ -166,7 +166,7 @@ jobs:
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       - name: System libraries
-        # a slow Ubuntu mirror once hung here for 40+ minutes (chat 21): give up a stuck download after 30 s
+        # a slow Ubuntu mirror once hung here for 40+ minutes: give up a stuck download after 30 s
         # and retry it, and stop the step after 30 min (15 wasn't enough on 6 Nov: the Azure Ubuntu mirror crawled, 1.0.60 had no Linux build)
         timeout-minutes: 30
         run: |
@@ -205,7 +205,7 @@ jobs:
           ldd target/release/echo-native-proto
       # whisper-cli for captions in the AppImage / plain Linux build (Fedora's whisper-cpp package has no command-line
       # tool). Built once per whisper version (cached), uploaded as a release file; Echo downloads it on first use and
-      # checks GitHub's SHA-256 of it. Same version as the Flatpak module (flatpak/link.echoclip.Echo.yml). (chat 28)
+      # checks GitHub's SHA-256 of it. Same version as the Flatpak module (flatpak/link.echoclip.Echo.yml).
       - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
         with:
           path: whisper-bin
@@ -254,7 +254,7 @@ jobs:
         # without them (AppImageHub's test system lacks them, 10 Nov 2026); found through echo-clips' RUNPATH ($ORIGIN/../lib).
         # Plus linuxdeploy's own excludelist (glibc, libstdc++, GL/EGL, X11, ALSA, fontconfig...).
         # Built as Echo-native.AppImage + .sig and only renamed at the very end. No fallback to the old Tauri AppImage
-        # (10 Nov 2026): if this fails, the run fails.
+        # 10 Nov 2026: if this fails, the run fails.
         id: appimage
         env:
           APPIMAGE_EXTRACT_AND_RUN: 1
@@ -336,7 +336,7 @@ jobs:
           ls -la Echo-x86_64.AppImage*
       - name: AppImage update info (.zsync)
         # Tauri's AppImage tooling ignores LDAI_UPDATE_INFORMATION, so the AppImage is re-packed here with appimagetool -u
-        # (AppImageHub bot, chat 30). The native AppImage already has it (packed with -u): then this only makes the .zsync.
+        # (AppImageHub bot). The native AppImage already has it (packed with -u): then this only makes the .zsync.
         # Built as Echo-new.AppImage, re-signed for Echo's own updater, and only then swapped in -
         # if anything fails, the original AppImage + .sig are released unchanged.
         continue-on-error: true
@@ -430,7 +430,7 @@ jobs:
           echo "349ac8fba6ff65d6247043f1750cdcb518ec5d500ef91463a10d37c0ccdf3702  /tmp/rclone.zip" | sha256sum -c -
           unzip -q -j /tmp/rclone.zip '*/rclone' -d /tmp/rclone && sudo install -m 755 /tmp/rclone/rclone /usr/local/bin/rclone
           rclone version | head -1
-          # Ubuntu 24.04 blocks the user namespaces flatpak-builder's sandbox needs
+          # Ubuntu 24.04 blocks the unprivileged namespaces flatpak-builder's sandbox needs
           sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0 || true
           flatpak remote-add --user --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
           flatpak-builder --version
@@ -452,6 +452,29 @@ jobs:
         if: steps.ok.outputs.go
         run: bash ci/flatpak-repo.sh
 
+  update-test:
+    # Echo installs its own updates from the tray: tried here with the installer that was just built (ci/test-update.ps1).
+    # Runs next to the release and doesn't hold it up - red = pause updates on the admin page and look.
+    needs: [windows]
+    if: github.repository == 'Resister0/echoclip'
+    runs-on: windows-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: windows
+          path: out
+      - name: Echo updates itself from the tray
+        shell: pwsh
+        run: ./ci/test-update.ps1 out
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        if: always()
+        with:
+          name: update-test-pictures
+          path: out/pictures
+          if-no-files-found: ignore
+
   release:
     # publishes whatever built (one OS failing doesn't block the other)
     needs: [windows, linux]
@@ -462,6 +485,25 @@ jobs:
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with:
           path: out
+      - name: Fixed copy of this version (for winget, Scoop, Chocolatey, AUR)
+        # Package managers pin a file's hash, and "latest" is overwritten every release, so each Stable version also
+        # gets its own release vX.Y.Z with the two Windows files, the Linux tar.gz and SHA256SUMS.txt. It runs BEFORE
+        # "latest" is made: the server's fallback (releaseFromWeb) only trusts the releases feed when its newest entry is
+        # "latest". --latest=false keeps GitHub's own "Latest" mark on "latest". Internal "#" builds and beta / dev get
+        # none. Can't stop a release.
+        if: env.CHANNEL == 'stable'
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          msg=$(git log -1 --pretty=%s); case "$msg" in "#"*) echo "internal build - no fixed copy"; exit 0;; esac
+          V=$(cat ci/version.txt 2>/dev/null | tr -d ' \r\n'); [ -n "$V" ] || exit 0
+          files=$(find out -type f \( -name 'Echo-Setup.exe' -o -name 'Echo-Windows-portable.zip' -o -name 'Echo-linux-x86_64.tar.gz' \))
+          [ -n "$files" ] || { echo "no files (both builds failed?)"; exit 0; }
+          (for f in $files; do (cd "$(dirname "$f")" && sha256sum "$(basename "$f")"); done) > SHA256SUMS.txt
+          cat SHA256SUMS.txt
+          gh release view "v$V" >/dev/null 2>&1 && { echo "v$V exists already"; exit 0; }
+          gh release create "v$V" $files SHA256SUMS.txt --latest=false --target "$GITHUB_SHA" --title "Echo $V (fixed download)" --notes "The files of Echo $V at an address that never changes, for package managers. For a normal download, take the latest release: https://github.com/${{ github.repository }}/releases/latest"
       - name: Publish as the channel's release ("latest" = stable, "beta", "dev")
         env:
           GH_TOKEN: ${{ github.token }}

@@ -38,8 +38,12 @@ pub fn foreground_app() -> Option<(String, String)> {
     }
 }
 
+/// One sound after the other: a second PlaySound in the same program cuts the first one off.
+static PLAYING: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
 /// Play a mono 16-bit WAV held in memory; blocks, so call it from a worker thread.
 pub fn play_wav(wav: &[u8]) {
+    let _one = PLAYING.lock();
     unsafe {
         let _ = PlaySoundW(PCWSTR(wav.as_ptr() as *const u16), None, SND_MEMORY | SND_SYNC | SND_NODEFAULT);
     }
@@ -152,6 +156,11 @@ pub fn foreground_hwnd() -> isize {
 }
 pub fn window_alive(hwnd: isize) -> bool {
     unsafe { windows::Win32::UI::WindowsAndMessaging::IsWindow(HWND(hwnd as _)).as_bool() }
+}
+pub fn window_pid(hwnd: isize) -> u32 {
+    let mut pid = 0u32;
+    unsafe { GetWindowThreadProcessId(HWND(hwnd as _), Some(&mut pid)) };
+    pid
 }
 
 /// (pid, exe file stem, window title) of the foreground window.
@@ -378,6 +387,39 @@ pub fn audio_sessions() -> Option<Vec<(u32, bool)>> {
     }
 }
 
+/// 29 Nov 2026: process ids with an ACTIVE capture session (using a microphone right now) on any input device - for
+/// "Games + voice calls". None = COM failed.
+pub fn capture_session_pids() -> Option<Vec<u32>> {
+    use windows::core::Interface;
+    use windows::Win32::Media::Audio::{
+        eCapture, AudioSessionStateActive, IAudioSessionControl2, IAudioSessionManager2, IMMDeviceEnumerator, MMDeviceEnumerator,
+        DEVICE_STATE_ACTIVE,
+    };
+    use windows::Win32::System::Com::{CoCreateInstance, CoInitializeEx, CLSCTX_ALL, COINIT_MULTITHREADED};
+    unsafe {
+        let _ = CoInitializeEx(None, COINIT_MULTITHREADED);
+        let en: IMMDeviceEnumerator = CoCreateInstance(&MMDeviceEnumerator, None, CLSCTX_ALL).ok()?;
+        let coll = en.EnumAudioEndpoints(eCapture, DEVICE_STATE_ACTIVE).ok()?;
+        let mut v = Vec::new();
+        for i in 0..coll.GetCount().unwrap_or(0) {
+            let Ok(dev) = coll.Item(i) else { continue };
+            let Ok(mgr) = dev.Activate::<IAudioSessionManager2>(CLSCTX_ALL, None) else { continue };
+            let Ok(list) = mgr.GetSessionEnumerator() else { continue };
+            for j in 0..list.GetCount().unwrap_or(0) {
+                let Ok(ctl) = list.GetSession(j) else { continue };
+                if ctl.GetState().ok() != Some(AudioSessionStateActive) {
+                    continue;
+                }
+                let Ok(c2) = ctl.cast::<IAudioSessionControl2>() else { continue };
+                if let Ok(pid) = c2.GetProcessId() {
+                    v.push(pid);
+                }
+            }
+        }
+        Some(v)
+    }
+}
+
 /// Full exe path of a process.
 pub fn exe_path(pid: u32) -> Option<String> {
     unsafe {
@@ -390,7 +432,7 @@ pub fn exe_path(pid: u32) -> Option<String> {
     }
 }
 
-/// The exe's version info says it is Echo (ProductName "Echo", set by prototype-native/build.rs) - QA E19, 11 Nov 2026:
+/// The exe's version info says it is Echo (ProductName "Echo", set by prototype-native/build.rs) -, 11 Nov 2026:
 /// a copy of Echo under another file name (a test copy, a renamed portable exe) was taken for a game when maximised.
 pub fn exe_is_echo(exe: &str) -> bool {
     use windows::Win32::Storage::FileSystem::{GetFileVersionInfoSizeW, GetFileVersionInfoW, VerQueryValueW};
@@ -444,6 +486,7 @@ pub fn pid_alive(pid: u32) -> bool {
 pub fn play_file(path: &str) {
     use windows::Win32::Media::Audio::SND_FILENAME;
     let w: Vec<u16> = path.encode_utf16().chain(std::iter::once(0)).collect();
+    let _one = PLAYING.lock();
     unsafe {
         let _ = PlaySoundW(PCWSTR(w.as_ptr()), None, SND_FILENAME | SND_SYNC | SND_NODEFAULT);
     }

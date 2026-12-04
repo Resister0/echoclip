@@ -1,4 +1,4 @@
-# Security headers for the static website (Cloudflare Workers static assets read this file). Chat 28 security pass.
+# Security headers for the static website (Cloudflare Workers static assets read this file). Added in a security pass.
 # Pages run only script FILES from echoclip.link; the one inline line (theme) is allowed by its hash - if that line
 # ever changes on the pages, its new hash must go here (it's printed by: echo -n '<line>' | openssl dgst -sha256 -binary | base64).
 /*
@@ -28,6 +28,11 @@
   Cache-Control: public, max-age=86400
 /apple-touch-icon.png
   Cache-Control: public, max-age=86400
+
+# fonts: kept 30 days, so moving between pages never shows the fallback font while the browser asks again (it did with
+# max-age=0). A changed font gets a new file name.
+/fonts/*
+  Cache-Control: public, max-age=2592000
 
 # the 404 page is also reachable at /404.html: keep it out of search results
 /404.html

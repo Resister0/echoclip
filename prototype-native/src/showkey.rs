@@ -33,7 +33,7 @@ pub fn pressed() {
 }
 
 /// What the key does now (pure, for the tests): true = hide, false = show.
-/// `has_keys` = Echo (or one of its own windows) has the keyboard; `on_top` = Echo's window is what the user sees
+/// `has_keys` = Echo (or one of its own windows) has the keyboard; `on_top` = Echo's window is what you see
 /// in the middle of it (nothing else covers it).
 fn wants_hide(visible: bool, minimized: bool, has_keys: bool, on_top: bool) -> bool {
     visible && !minimized && (has_keys || on_top)

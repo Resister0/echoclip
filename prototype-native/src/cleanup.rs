@@ -72,7 +72,7 @@ pub fn edit_pairs(named: &[(usize, String)]) -> Vec<Vec<usize>> {
 /// cloud.json's list: rel (lower-case, "/") -> size of the cloud copy
 pub fn cloud_sizes(thumbs: &Path) -> HashMap<String, u64> {
     let v = read(&thumbs.join("cloud.json"));
-    // av1-upload-fix (10 Nov 2026): a cloud copy that isn't the clip itself (Echo Cloud's smaller copy, an AV1
+    // 10 Nov 2026: a cloud copy that isn't the clip itself (Echo Cloud's smaller copy, an AV1
     // clip's H.264 copy) is complete when it's the one Echo uploaded: "smaller" = {rel: [cloud size, PC size]}
     let copy = |rel: &str, size: u64| {
         v["smaller"][rel].as_array().and_then(|a| (a.first()?.as_u64()? == size).then(|| a.get(1)?.as_u64()).flatten()).unwrap_or(size)
@@ -217,7 +217,7 @@ pub fn ecm_cats(files: &[Value], thumbs: &Path, live: Option<&HashSet<String>>, 
     for g in edit_pairs(&named) {
         let orig = clips[g[0]]["name"].as_str().unwrap_or("").to_string();
         for (k, &i) in g.iter().enumerate() {
-            let note = if k == 0 { format!("original - {} in Echo Cloud too", if g.len() > 2 { "its edits are" } else { "its edit is" }) } else { format!("edit of “{orig}”") };
+            let note = if k == 0 { if g.len() > 2 { "original - its edits are in Echo Cloud too".to_string() } else { "original - its edit is in Echo Cloud too".to_string() } } else { format!("edit of “{orig}”") };
             add(clips[i]["path"].as_str().unwrap_or(""), Why { cat: "pair", safe: false, note });
         }
     }

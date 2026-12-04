@@ -37,12 +37,14 @@ thread_local! {
     static MAY_RESIZE: Cell<bool> = const { Cell::new(false) };
     /// the main window's first winit event came
     static SEEN: Cell<bool> = const { Cell::new(false) };
+    /// looks left for the window's screen while the desktop hasn't said which one it is
+    static LOOKS: Cell<u32> = const { Cell::new(20) };
 }
 
-/// SLINT_SCALE_FACTOR set by Echo itself (Windows, before the first show) - not by the user
+/// SLINT_SCALE_FACTOR set by Echo itself (Windows, before the first show) - not by hand
 static OWN_ENV: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
-/// the user set SLINT_SCALE_FACTOR: Slint's fixed scale wins, Echo adds nothing
+/// SLINT_SCALE_FACTOR set by hand: Slint's fixed scale wins, Echo adds nothing
 fn user_fixed() -> bool {
     !OWN_ENV.load(std::sync::atomic::Ordering::Relaxed) && std::env::var_os("SLINT_SCALE_FACTOR").is_some()
 }
@@ -71,7 +73,7 @@ pub fn factor(pick: &str, mon: Option<(u32, u32)>, os: f64) -> f64 {
     }
 }
 
-/// the least room Echo's pages get, logical px. 11 Nov 2026 (QA B10): 150 % in a 1500x900 window left 1000x600 -
+/// the least room Echo's pages get, logical px. 11 Nov 2026: 150 % in a 1500x900 window left 1000x600 -
 /// Library's 2nd card column, the 2nd hotkey chip and the sidebar's last rows ran off the edges. Below this room the
 /// size steps down (in 5 % steps, never under 100 %) until the window is bigger again.
 const ROOM: (f64, f64) = (1280.0, 720.0);
@@ -95,7 +97,7 @@ fn auto(mon: Option<(u32, u32)>, os: f64) -> f64 {
     if r <= 1.0 {
         return 1.0; // smaller screens: as before (Echo was made for 1920x1080)
     }
-    // 11 Nov 2026 (William): the full ratio (1440p -> 133 %) was too big, 100 % too small: grow half of it (1440p -> 115 %)
+    // 11 Nov 2026: the full ratio (1440p -> 133 %) was too big, 100 % too small: grow half of it (1440p -> 115 %)
     let r = 1.0 + (r - 1.0) * 0.5;
     STEPS.iter().copied().min_by(|a, b| (a - r).abs().total_cmp(&(b - r).abs())).unwrap_or(1.0)
 }
@@ -185,6 +187,12 @@ pub fn main_event(win: &slint::Window, ev: &winit::event::WindowEvent) -> Option
             queue_main(false);
             None
         }
+        // the mouse or the focus came to the window: it may be on another screen than at the last look (Wayland sends
+        // no Moved)
+        winit::event::WindowEvent::CursorEntered { .. } | winit::event::WindowEvent::Focused(true) if other_screen(win) => {
+            queue_main(true);
+            None
+        }
         _ => {
             // first event, or Slint holds winit's own value again (Wayland makes the window anew on every show)
             if !SEEN.with(|s| s.replace(true)) || LAST.with(|l| l.get()).is_none_or(|(_, _, sf)| (sf - win.scale_factor()).abs() > 0.0005) {
@@ -234,6 +242,12 @@ fn screen_of(win: &slint::Window) -> Option<Screen> {
     })
 }
 
+/// the window is on another screen than the size was worked out for
+fn other_screen(win: &slint::Window) -> bool {
+    let Some(s) = screen_of(win) else { return false };
+    s.mon.is_some_and(|m| SCREEN.with(|x| x.get()).map(|(w, h, _)| (w, h)) != Some(m))
+}
+
 fn fit_main(a: &crate::AppWindow) {
     let win = a.window();
     let may_resize = MAY_RESIZE.with(|m| m.replace(false));
@@ -241,7 +255,19 @@ fn fit_main(a: &crate::AppWindow) {
     if let Some((w, h)) = s.mon {
         SCREEN.with(|x| x.set(Some((w, h, s.os))));
     }
-    let k = factor(&pick(), s.mon, s.os);
+    // Wayland says which screen the window is on only some time after it opened, and sends no event Echo gets for it:
+    // until then the last screen known, and another look soon (Auto stayed at 100 % on a 1440p screen)
+    let mon = s.mon.or(SCREEN.with(|x| x.get()).map(|(w, h, _)| (w, h)));
+    match s.mon {
+        Some(_) => LOOKS.with(|l| l.set(20)),
+        None => {
+            let left = LOOKS.with(|l| l.replace(l.get().saturating_sub(1)));
+            if left > 0 {
+                slint::Timer::single_shot(std::time::Duration::from_millis(100), || queue_main(true));
+            }
+        }
+    }
+    let k = factor(&pick(), mon, s.os);
     let have = win.scale_factor();
     let first = LAST.with(|l| l.get()).is_none();
     // Echo's size wanted before this: the window keeps its size in Echo's pixels when it changes (another screen)
@@ -312,6 +338,7 @@ fn dragging() -> Option<(i32, i32)> {
 }
 
 /// the main window's Echo size right now (for code that reads winit's scale instead of Slint's)
+#[cfg_attr(not(windows), allow(dead_code))]
 pub fn extra() -> f64 {
     LAST.with(|l| l.get()).map_or(1.0, |(os, _, sf)| sf as f64 / os)
 }
@@ -350,7 +377,7 @@ pub fn hint() -> String {
     } else {
         format!("{pct:.0} % on every screen. Auto would pick {:.0} % here ({screen}).", (factor("auto", mon, os) * 100.0).round())
     };
-    // QA B10: a small window steps the size down so everything still fits - say so
+    // a small window steps the size down so everything still fits - say so
     let win = APP.with(|a| a.borrow().as_ref().and_then(|w| w.upgrade())).map(|a| a.window().size());
     if let Some(w) = win.filter(|w| w.width > 0) {
         let ke = capped(k, (w.width, w.height), os);
@@ -433,7 +460,7 @@ mod tests {
 
     #[test]
     fn small_window_steps_down() {
-        assert_eq!(capped(1.5, (1500, 900), 1.0), 1.15); // QA B10: was 1000x600 of room, now 1304x783
+        assert_eq!(capped(1.5, (1500, 900), 1.0), 1.15); // was 1000x600 of room, now 1304x783
         assert_eq!(capped(1.5, (1920, 1080), 1.0), 1.5); // full 1080p screen: 1280x720 of room
         assert_eq!(capped(1.25, (1280, 720), 1.0), 1.0); // never under 100 %
         assert_eq!(capped(1.33, (1996, 1198), 1.0), 1.33); // 1440p Auto, Echo's first window

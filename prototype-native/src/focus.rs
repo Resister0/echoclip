@@ -1,4 +1,4 @@
-//! Port leftovers L2 (10 Nov): hand the keyboard back after a rename, overlay, dropdown or dialog closes.
+//! 10 Nov: hand the keyboard back after a rename, overlay, dropdown or dialog closes.
 //! Echo's key handlers sat on the document, so Ctrl+F / Ctrl+A / Esc / Space / Del kept working after any of those.
 //! In Slint the focus stays on the hidden or destroyed item and every key is dropped until the next click.
 use crate::{AppWindow, Dlg, Ed, Focus, Su, Tidy, Tour};
@@ -14,7 +14,7 @@ pub fn back(a: &AppWindow) {
         // the setup wizard has no keys of its own (only hotkey capture, which focuses itself): don't wake the
         // library's keys behind it
     } else if a.global::<Ed>().get_open() {
-        // the editor keeps the player "open" but hidden: check it first (L2 "Leave editor?" → Cancel)
+        // the editor keeps the player "open" but hidden: check it first ("Leave editor?" → Cancel)
         a.invoke_focus_editor();
     } else if a.global::<Tidy>().get_open() {
         a.invoke_focus_tidy();

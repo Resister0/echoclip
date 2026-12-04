@@ -12,6 +12,10 @@ routes = [{ pattern = "echoclip.link", custom_domain = true }]
 [assets]
 directory = "./site"
 binding = "ASSETS"
+# 21 Nov 2026: the admin page lives at sonela.app/admin now (all apps, Echo included) - /admin runs the script first,
+# which sends echoclip.link/admin there. The file itself stays: sonela.app reads it through HubStats.adminFiles().
+# /changelog runs the script first too, so the versions are in the page itself (src/changelog.js).
+run_worker_first = ["/admin", "/admin.html", "/changelog", "/changelog.html"]
 
 # once a day: expired share links lose their share copy (frees Echo Cloud space) and clips uploaded only for that
 # link; clips nobody watched for 60 days move to R2 Infrequent Access (tierObjects in src/index.js)
@@ -33,7 +37,10 @@ BUCKET_NAME = "echo-cloud"
 # sender of the sign-in emails (needs a domain verified in Resend)
 MAIL_FROM = "Echo <noreply@echoclip.link>"
 # plans: free quota in GB
-FREE_GB = "10"
+FREE_GB = "5"
+# games Echo may show in Settings > Auto-clips that wait for the game maker's OK, comma-separated ("lol" = League,
+# only after Riot approved the product registration). Changing it needs only a deploy, no new Echo.
+FLAGS = ""
 # storage keys from /creds are read-only: uploads, deletes and moves go through the server (/upload, /delete, /move),
-# so nobody can write past their plan with the keys (Echo from chat 16 on; "rw" = old behaviour)
+# so nobody can write past their plan with the keys (newer Echo builds; "rw" = old behaviour)
 UPLOAD_KEYS = "ro"

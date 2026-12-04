@@ -1,4 +1,4 @@
-//! wayland-dnd (10 Nov 2026): drag and drop from Dolphin (or any Wayland app) onto Echo's window on Linux Wayland.
+//! 10 Nov 2026: drag and drop from Dolphin (or any Wayland app) onto Echo's window on Linux Wayland.
 //! winit 0.30 has no Wayland drag and drop (only X11 / Windows send HoveredFile / DroppedFile), and Slint 1.18 is
 //! still on winit 0.30. So Echo listens itself: a wl_data_device on the SAME Wayland connection as the window
 //! (raw-window-handle gives the wl_display), on its own event queue + thread. Nothing else in Echo has a

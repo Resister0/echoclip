@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=Echo
+GenericName=Game Clip Recorder
+Comment=Save game highlights with one key
+Exec=/opt/echoclip/Echo
+Icon=echoclip
+Terminal=false
+Categories=AudioVideo;Video;Recorder;
+Keywords=clip;clipping;clips;replay;instant replay;replay buffer;highlights;game recording;game recorder;screen recorder;record gameplay;gameplay;capture;share clips;
+SingleMainWindow=true

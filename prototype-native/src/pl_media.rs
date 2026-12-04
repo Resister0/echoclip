@@ -1,4 +1,4 @@
-//! Chat C: things the editor (and later the player) needs from the outside world - a file picker, a file's length,
+//! things the editor (and later the player) needs from the outside world - a file picker, a file's length,
 //! and the editor's extra sound files played next to the video (each one its own small audio-only mpv).
 //! No Tauri, no extra crates: Windows' file dialog comes from comdlg32.dll through libloading.
 use std::cell::RefCell;
@@ -120,7 +120,7 @@ thread_local! {
     static SOUNDS: RefCell<HashMap<(usize, PathBuf), crate::mpv::Mpv>> = RefCell::new(HashMap::new());
 }
 
-/// keys of the layers' sound players (Chat C layers): LAYER_KEY + the layer's index
+/// keys of the layers' sound players: LAYER_KEY + the layer's index
 const LAYER_KEY: usize = 1_000_000;
 
 /// called ~60x a second by the editor: sound clips from other files play while the playhead is over them, and so

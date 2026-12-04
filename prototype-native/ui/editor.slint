@@ -1,10 +1,11 @@
-// The video editor (Echo's #editor, native chat 5). Rust (editor.rs / edrender.rs) owns the edit and does all the
+// The video editor (Echo's #editor). Rust (editor.rs / edrender.rs) owns the edit and does all the
 // hit testing; this file only draws, following Echo's CSS (.ebar, .etools/.tgrp/.tb, .etl/.eruler/.etrack/.eseg/
 // .etb, .einsp). The video itself is mpv's (Windows: its own window at the stage rectangle); texts, captions,
 // boxes, selection handles, gaps and fades over it are an ASS overlay drawn by mpv.
-import { T, Ic, Icon, TipArea, Btn, Kbd } from "theme.slint";
+import { T, Ic, Icon, TipArea, Btn, Kbd, HoverC } from "theme.slint";
 import { Play } from "player.slint";
-import { Over, OverStill } from "over.slint"; // r2-layout: menus over the video, clicks that go on (L1, L39)
+import { Over, OverStill } from "over.slint"; // menus over the video, clicks that go on
+import { Tr } from "i18n.slint"; // app languages (src/i18n.rs)
 
 export struct EdSeg {
     at: float,
@@ -21,6 +22,7 @@ export struct EdSeg {
     down: bool,     // layers only: being dragged below row 1 = drops back onto the main track (faded)
     rev: bool,      // Play backwards: no trim handles (Echo's isMan)
     tr: bool,       // a transition from the piece before: "⇄" mark (Echo's .etr)
+    novid: bool,    // its picture was removed (Delete after U on the clip's last piece): not drawn, only its sound plays
 }
 
 // one row of the captions list (Echo's .caprow)
@@ -90,7 +92,7 @@ export global Ed {
     in-out property <[EdSeg]> segs;
     in-out property <[EdTxt]> texts;
     in-out property <[EdTick]> ticks;
-    in-out property <[float]> marks;       // Chat A: Echo's bookmarks on the ruler (output seconds)
+    in-out property <[float]> marks;       // Echo's bookmarks on the ruler (output seconds)
     in-out property <int> lanes: 1;         // text lanes
     in-out property <[EdAud]> auds;         // separated audio (U)
     in-out property <int> aud-rows;         // audio rows (one per source track; 0 = no Audio track)
@@ -168,7 +170,10 @@ export global Ed {
     in-out property <float> export-pct;     // the Export button fills (Echo)
     in-out property <string> dc-text: "One export that fits your Discord size";
     in-out property <bool> normalize;
-    in-out property <float> volume: 1;      // the edit's volume (0..2) + mute (Clip panel)
+    // Export menu: the clip's frame rate and the lower ones (empty = nothing to pick), and the picked one
+    in-out property <[int]> fps-opts;
+    in-out property <int> out-fps;
+    in-out property <float> volume: 1;      // the edit's volume (0..5) + mute (Clip panel)
     in-out property <bool> mute;
     in-out property <float> zoom-frac: 0.3; // timeline zoom slider 0..1
     in-out property <bool> export-menu;
@@ -183,7 +188,7 @@ export global Ed {
     in-out property <int> text-focus;       // bumped by Rust: focus the inspector's text box
     in-out property <bool> sticker-menu;    // Sticker button's menu: emoji grid + "Picture or GIF from your PC…"
     in-out property <[image]> emoji;
-    in-out property <bool> marq;            // Ctrl+drag selection box on the timeline (content coordinates)
+    in-out property <bool> marq;            // drag selection box on the timeline (content coordinates)
     in-out property <float> marq-x;
     in-out property <float> marq-y;
     in-out property <float> marq-w;
@@ -204,14 +209,14 @@ component Chip inherits Rectangle {
     height: 30px;
     min-width: lb.preferred-width + 18px;
     horizontal-stretch: 1;
-    border-radius: 8px;
+    border-radius: T.r-m;
     border-width: 1px;
     border-color: on ? T.text : ta.has-hover ? T.hover : T.line;
     background: on ? T.text : ta.has-hover ? T.panel2 : transparent;
     animate background, border-color { duration: T.fade; enabled: !T.rgb-live; }
     lb := Text {
         text: root.text;
-        font-size: 12.5px;
+        font-size: T.fs-s;
         font-weight: (root.on ? 600 : 500) + T.fw;
         color: root.on ? #111 : T.muted;
         horizontal-alignment: center;
@@ -256,10 +261,20 @@ component ESlider inherits Rectangle {
     callback moved(float);
     callback commit(float);
     callback reset;     // double-click (Echo: Brightness / Contrast / Saturation back to normal)
-    in property <string> tip; // L35 (the timeline zoom: "Timeline zoom")
+    in property <string> tip; // the timeline zoom: "Timeline zoom"
     changed value => { self.v = self.value; }
     height: 22px;
-    property <float> frac: root.hi > root.lo ? clamp((root.v - root.lo) / (root.hi - root.lo), 0, 1) : 0;
+    // the knob follows the mouse smoothly; the value still goes in steps, and the knob glides onto its step when let go
+    property <bool> drag;
+    property <bool> settle;
+    property <float> raw;
+    property <float> frac: root.drag ? root.raw : root.hi > root.lo ? clamp((root.v - root.lo) / (root.hi - root.lo), 0, 1) : 0;
+    animate frac { duration: root.settle ? 120ms : 0ms; easing: ease-out; }
+    Timer {
+        running: root.settle;
+        interval: 200ms;
+        triggered => { root.settle = false; }
+    }
     Rectangle {
         y: 9px;
         height: 4px;
@@ -285,14 +300,21 @@ component ESlider inherits Rectangle {
     ta := TouchArea {
         mouse-cursor: pointer;
         function at(px: length) {
+            root.raw = clamp((px - 8px) / max(1px, root.width - 16px), 0, 1);
             root.v = clamp(round(((px - 8px) / max(1px, root.width - 16px) * (root.hi - root.lo) + root.lo) / root.step) * root.step, root.lo, root.hi);
             root.moved(root.v);
         }
         pointer-event(e) => {
             if (e.kind == PointerEventKind.down) {
                 self.at(self.mouse-x);
+                root.settle = false;
+                root.drag = true;
             } else if (e.kind == PointerEventKind.up) {
+                root.settle = true;
+                root.drag = false;
                 root.commit(root.v);
+            } else if (e.kind == PointerEventKind.cancel) {
+                root.drag = false;
             }
         }
         moved => {
@@ -310,7 +332,7 @@ component ESlider inherits Rectangle {
 
 // Echo's .einsp label
 component Label inherits Text {
-    font-size: 12.5px;
+    font-size: T.fs-s;
     color: T.muted;
 }
 
@@ -320,7 +342,7 @@ component H3 inherits VerticalLayout {
     spacing: 12px;
     Text {
         text: root.text;
-        font-size: 15px;
+        font-size: T.fs-l;
         font-weight: 700 + T.fw;
         color: T.text;
     }
@@ -356,33 +378,50 @@ component SwitchRow inherits HorizontalLayout {
     in property <bool> on;
     callback toggled;
     height: 30px;
-    Text { text: root.text; font-size: 13px; font-weight: 600 + T.fw; color: T.text; vertical-alignment: center; horizontal-stretch: 1; }
+    Text { text: root.text; font-size: T.fs-s; font-weight: 600 + T.fw; color: T.text; vertical-alignment: center; horizontal-stretch: 1; }
     Rectangle {
         width: 38px;
         Toggle { y: 4px; on: root.on; toggled => { root.toggled(); } }
     }
 }
 
-// one line of Echo's shortcut tips: words + <kbd> keys (line-height 1.9 = 24 px)
-component TipLine inherits HorizontalLayout {
-    in property <[TipPart]> parts;
-    spacing: 3px;
-    alignment: start;
-    height: 24px;
-    for p in root.parts: Rectangle {
-        width: p.k ? kb.width : tx.preferred-width;
-        kb := Kbd {
-            visible: p.k;
-            y: 2px;
-            text: p.t;
+// one shortcut: the keys in a column of their own, what they do next to them (wraps instead of running on)
+component KeyRow inherits Rectangle {
+    in property <[TipPart]> keys;
+    in property <string> text;
+    // a long text (or a long language) wraps and the row grows with it
+    height: max(24px, txt.preferred-height + 6px);
+    HorizontalLayout {
+        x: 0;
+        y: 0;
+        width: 84px;
+        height: 24px;
+        spacing: 3px;
+        alignment: start;
+        for p in root.keys: Rectangle {
+            width: p.k ? kb.width : tx.preferred-width;
+            kb := Kbd {
+                visible: p.k;
+                y: 2px;
+                text: Tr.t(p.t);
+            }
+            tx := Text {
+                visible: !p.k;
+                text: Tr.t(p.t);
+                font-size: T.fs-s;
+                color: T.dim;
+                vertical-alignment: center;
+            }
         }
-        tx := Text {
-            visible: !p.k;
-            text: p.t;
-            font-size: 12.5px;
-            color: T.muted;
-            vertical-alignment: center;
-        }
+    }
+    txt := Text {
+        x: 92px;
+        y: 4px;
+        width: root.width - 92px;
+        text: Tr.t(root.text);
+        font-size: T.fs-s;
+        color: T.muted;
+        wrap: word-wrap;
     }
 }
 
@@ -396,7 +435,7 @@ component Tool inherits Rectangle {
     callback clicked;
     height: 30px;
     width: hl.preferred-width;
-    border-radius: 7px;
+    border-radius: T.r-s;
     background: on ? T.hi.with-alpha(0.08) : ta.has-hover && enabled ? #ffffff12 : transparent;
     opacity: enabled ? 1 : 0.35;
     animate background { duration: T.fade; enabled: !T.rgb-live; }
@@ -425,7 +464,7 @@ component Tool inherits Rectangle {
         if root.text != "": Text {
             text: root.text;
             vertical-alignment: center;
-            font-size: 12.5px;
+            font-size: T.fs-s;
             font-weight: 500 + T.fw;
             color: root.fg;
         }
@@ -437,7 +476,7 @@ component Group inherits Rectangle {
     background: T.panel2;
     border-width: 1px;
     border-color: T.line;
-    border-radius: 10px;
+    border-radius: T.r-m;
     height: 38px;
     width: gl.preferred-width;
     gl := HorizontalLayout {
@@ -452,7 +491,7 @@ component Field inherits Rectangle {
     in property <int> focus-seq;
     callback edited(string);
     background: T.bg;
-    border-radius: 9px;
+    border-radius: T.r-m;
     border-width: 1px;
     border-color: ti.has-focus ? T.accent : T.line;
     height: 76px;
@@ -473,7 +512,7 @@ component Field inherits Rectangle {
         text <=> root.text;
         single-line: false;
         wrap: word-wrap;
-        font-size: 13.5px;
+        font-size: T.fs-m;
         color: T.text;
         selection-background-color: T.accent.with-alpha(0.45);
         selection-foreground-color: T.text;
@@ -497,7 +536,7 @@ component TimeBox inherits Rectangle {
     height: 30px;
     min-width: 40px;
     horizontal-stretch: 1;
-    border-radius: 7px;
+    border-radius: T.r-s;
     background: T.bg;
     border-width: 1px;
     border-color: ti.has-focus ? T.accent : T.line;
@@ -505,6 +544,11 @@ component TimeBox inherits Rectangle {
         mouse-cursor: MouseCursor.text;
         clicked => { ti.focus(); }
         scroll-event(e) => {
+            // only while you type in it: otherwise the wheel scrolls the captions list (a time changed under the
+            // mouse while scrolling past)
+            if (!ti.has-focus) {
+                return reject;
+            }
             // one wheel notch arrives as small glide steps adding up to 160 px (main.rs)
             Ed.set("cap-nudge", root.idx + "|" + (root.end ? "end" : "start") + "|" + (e.delta-y / 160px * (e.modifiers.shift ? 0.1 : 0.01)));
             return accept;
@@ -516,7 +560,7 @@ component TimeBox inherits Rectangle {
             vertical-alignment: center;
             single-line: true;
             text: root.value;
-            font-size: 12px;
+            font-size: T.fs-s;
             color: T.text;
             selection-background-color: T.accent.with-alpha(0.45);
             selection-foreground-color: T.text;
@@ -547,7 +591,7 @@ component CapText inherits Rectangle {
     in property <bool> sel;
     in property <int> focus-seq;
     height: max(32px, ti.preferred-height + 14px);
-    border-radius: 7px;
+    border-radius: T.r-s;
     background: T.bg;
     border-width: 1px;
     border-color: ti.has-focus ? T.accent : T.line;
@@ -567,7 +611,7 @@ component CapText inherits Rectangle {
             single-line: false;
             wrap: word-wrap;
             text: root.value;
-            font-size: 13px;
+            font-size: T.fs-s;
             color: T.text;
             selection-background-color: T.accent.with-alpha(0.45);
             selection-foreground-color: T.text;
@@ -588,20 +632,42 @@ component CapText inherits Rectangle {
         if ti.text == "": Text {
             x: 8px;
             y: 7px;
-            text: "Caption text (Shift+Enter = new line)";
-            font-size: 13px;
+            text: Tr.t("Caption text (Shift+Enter = new line)");
+            font-size: T.fs-s;
             color: T.dim;
         }
     }
 }
 
+// the selected caption row tells the panel where it is, so the panel scrolls it into sight (a click on a caption in
+// the timeline selects it)
+global CapScroll {
+    in-out property <length> want: -1px;
+    in-out property <length> h;
+}
+
 component CapRow inherits Rectangle {
     in property <EdCap> c;
-    border-radius: 9px;
-    border-width: 1px;
-    border-color: c.sel ? T.hi : c.on ? #3a3a46 : transparent;
-    background: c.on || ta.has-hover ? T.panel2 : transparent;
+    property <bool> is-sel: root.c.sel;
+    changed is-sel => {
+        if (self.is-sel) {
+            CapScroll.h = self.height;
+            CapScroll.want = self.absolute-position.y;
+        }
+    }
+    // dragged by its handle: the row follows the mouse, and on release it moves that many places (row + gap = one)
+    property <length> dy: 0;
     height: lay.preferred-height;
+    Rectangle {
+        y: root.dy;
+        height: root.height;
+        border-radius: T.r-m;
+        border-width: 1px;
+        border-color: root.c.sel || ga.pressed ? T.hi : root.c.on ? #3a3a46 : transparent;
+        background: root.c.on || ta.has-hover || ga.pressed ? T.panel2 : transparent;
+        drop-shadow-blur: ga.pressed ? 14px : 0px;
+        drop-shadow-offset-y: ga.pressed ? 4px : 0px;
+        drop-shadow-color: #00000066;
     ta := TouchArea {
         mouse-cursor: pointer;
         clicked => { Ed.act("cap-row:" + root.c.i); }
@@ -612,32 +678,50 @@ component CapRow inherits Rectangle {
         HorizontalLayout {
             spacing: 5px;
             Rectangle {
+                width: 18px;
+                Icon { width: 18px; height: 18px; stroke-width: 3px; commands: Ic.grip; stroke: ga.has-hover || ga.pressed ? T.text : T.dim; }
+                ga := TouchArea {
+                    mouse-cursor: ga.pressed ? MouseCursor.grabbing : MouseCursor.grab;
+                    moved => { root.dy = self.mouse-y - self.pressed-y; }
+                    pointer-event(e) => {
+                        if (e.kind == PointerEventKind.up) {
+                            if (abs(root.dy) > (root.height + 4px) / 2) {
+                                Ed.set("cap-move", root.c.i + "|" + round(root.dy / (root.height + 4px)));
+                            }
+                            root.dy = 0;
+                        }
+                    }
+                }
+                TipArea { text: Tr.t("Drag to change the order"); hover: ga.has-hover && !ga.pressed; }
+            }
+            Rectangle {
                 width: 28px;
-                border-radius: 7px;
+                border-radius: T.r-s;
                 background: pa.has-hover ? T.hover : transparent;
                 Icon { width: 13px; height: 13px; commands: Ic.play; fill: pa.has-hover ? T.text : T.muted; stroke: transparent; }
                 pa := TouchArea {
                     mouse-cursor: pointer;
                     clicked => { Ed.act("cap-play:" + root.c.i); }
                 }
-                TipArea { text: "Play from here"; hover: pa.has-hover && !pa.pressed; }
+                TipArea { text: Tr.t("Play from here"); hover: pa.has-hover && !pa.pressed; }
             }
             TimeBox { value: root.c.a; idx: root.c.i; end: false; }
             Text { width: 10px; text: "–"; color: T.dim; horizontal-alignment: center; vertical-alignment: center; }
             TimeBox { value: root.c.b; idx: root.c.i; end: true; }
             Rectangle {
                 width: 28px;
-                border-radius: 7px;
+                border-radius: T.r-s;
                 background: xa.has-hover ? T.hover : transparent;
                 Icon { width: 13px; height: 13px; stroke-width: 2px; commands: Ic.x; stroke: xa.has-hover ? #ff5c7a : T.muted; }
                 xa := TouchArea {
                     mouse-cursor: pointer;
                     clicked => { Ed.act("cap-del:" + root.c.i); }
                 }
-                TipArea { text: "Delete caption"; hover: xa.has-hover && !xa.pressed; }
+                TipArea { text: Tr.t("Delete caption"); hover: xa.has-hover && !xa.pressed; }
             }
         }
         CapText { value: root.c.text; idx: root.c.i; sel: root.c.sel; focus-seq: Ed.text-focus; }
+    }
     }
 }
 
@@ -649,37 +733,37 @@ component CapPanel inherits VerticalLayout {
         HorizontalLayout {
             spacing: 6px;
             alignment: start;
-            Text { text: "Captions"; font-size: 15px; font-weight: 700 + T.fw; color: T.text; }
-            Text { text: Ed.cap-count; font-size: 12.5px; color: T.dim; vertical-alignment: bottom; }
+            Text { text: Tr.t("Captions"); font-size: T.fs-l; font-weight: 700 + T.fw; color: T.text; }
+            Text { text: Ed.cap-count; font-size: T.fs-s; color: T.dim; vertical-alignment: bottom; }
         }
         Rectangle { height: 1px; background: T.line; }
     }
     HorizontalLayout {
         spacing: 4px;
-        Chip { text: "Classic"; on: Ed.cap-style == "classic"; clicked => { Ed.set("cap-style", "classic"); } }
-        Chip { text: "Yellow"; on: Ed.cap-style == "yellow"; clicked => { Ed.set("cap-style", "yellow"); } }
-        Chip { text: "LOUD"; on: Ed.cap-style == "loud"; clicked => { Ed.set("cap-style", "loud"); } }
+        Chip { text: Tr.t("Classic"); on: Ed.cap-style == "classic"; clicked => { Ed.set("cap-style", "classic"); } }
+        Chip { text: Tr.t("Yellow"); on: Ed.cap-style == "yellow"; clicked => { Ed.set("cap-style", "yellow"); } }
+        Chip { text: Tr.t("LOUD"); on: Ed.cap-style == "loud"; clicked => { Ed.set("cap-style", "loud"); } }
     }
-    Label { text: "Size " + round(Ed.cap-size * 1000) / 10 + "%"; }
+    Label { text: Tr.t("Size " + round(Ed.cap-size * 1000) / 10 + "%"); }
     ESlider { value: Ed.cap-size; lo: 0.03; hi: 0.15; step: 0.005; moved(v) => { Ed.set("cap-size-live", v); } commit(v) => { Ed.set("cap-size", v); } }
-    SwitchRow { text: "Show caption box"; on: Ed.cap-show-box; toggled => { Ed.set("cap-box", Ed.cap-show-box ? "0" : "1"); } }
-    Label { text: "Box width " + round(Ed.cap-w * 100) + "%"; }
+    SwitchRow { text: Tr.t("Show caption box"); on: Ed.cap-show-box; toggled => { Ed.set("cap-box", Ed.cap-show-box ? "0" : "1"); } }
+    Label { text: Tr.t("Box width " + round(Ed.cap-w * 100) + "%"); }
     ESlider { value: Ed.cap-w; lo: 0.15; hi: 1; step: 0.01; moved(v) => { Ed.set("cap-w-live", v); } commit(v) => { Ed.set("cap-w", v); } }
-    Label { text: "Lines"; }
+    Label { text: Tr.t("Lines"); }
     HorizontalLayout {
         spacing: 4px;
         Chip { text: "1"; on: Ed.cap-lines == 1; clicked => { Ed.set("cap-lines", "1"); } }
         Chip { text: "2"; on: Ed.cap-lines == 2; clicked => { Ed.set("cap-lines", "2"); } }
         Chip { text: "3"; on: Ed.cap-lines == 3; clicked => { Ed.set("cap-lines", "3"); } }
     }
-    Label { text: "Position"; }
+    Label { text: Tr.t("Position"); }
     HorizontalLayout {
         spacing: 4px;
-        Chip { text: "Top"; clicked => { Ed.set("cap-pos", "0.12"); } }
-        Chip { text: "Middle"; clicked => { Ed.set("cap-pos", "0.5"); } }
-        Chip { text: "Bottom"; clicked => { Ed.set("cap-pos", "0.83"); } }
+        Chip { text: Tr.t("Top"); clicked => { Ed.set("cap-pos", "0.12"); } }
+        Chip { text: Tr.t("Middle"); clicked => { Ed.set("cap-pos", "0.5"); } }
+        Chip { text: Tr.t("Bottom"); clicked => { Ed.set("cap-pos", "0.83"); } }
     }
-    SwitchRow { text: "Highlight spoken word"; on: Ed.cap-hl; toggled => { Ed.set("cap-hl", Ed.cap-hl ? "0" : "1"); } }
+    SwitchRow { text: Tr.t("Highlight spoken word"); on: Ed.cap-hl; toggled => { Ed.set("cap-hl", Ed.cap-hl ? "0" : "1"); } }
     HorizontalLayout {
         spacing: 7px;
         alignment: start;
@@ -696,10 +780,10 @@ component CapPanel inherits VerticalLayout {
     }
     HorizontalLayout {
         spacing: 6px;
-        Btn { text: "+ Add at playhead"; small: true; horizontal-stretch: 1; clicked => { Ed.act("cap-add"); } }
-        Btn { text: "Remove all"; small: true; danger: true; horizontal-stretch: 1; clicked => { Ed.act("cap-clear"); } }
+        Btn { text: Tr.t("+ Add at playhead"); small: true; horizontal-stretch: 1; clicked => { Ed.act("cap-add"); } }
+        Btn { text: Tr.t("Remove all"); small: true; danger: true; horizontal-stretch: 1; clicked => { Ed.act("cap-clear"); } }
     }
-    Btn { text: "Save captions as text (.txt)"; small: true; tip: "A .txt file with every caption and its time, next to the clip"; clicked => { Ed.act("cap-txt"); } }
+    Btn { text: Tr.t("Save captions as text (.txt)"); small: true; tip: Tr.t("A .txt file with every caption and its time, next to the clip"); clicked => { Ed.act("cap-txt"); } }
 }
 
 // "Any colour" (Echo's <input type=color>): a saturation / brightness square, a hue bar and the hex code
@@ -712,7 +796,7 @@ component ColorPick inherits VerticalLayout {
     }
     Rectangle {
         height: 120px;
-        border-radius: 7px;
+        border-radius: T.r-s;
         clip: true;
         background: hsv(Ed.pick-h, 1, 1);
         Rectangle { background: @linear-gradient(90deg, #ffffff 0%, #ffffff00 100%); }
@@ -784,21 +868,23 @@ component ColorPick inherits VerticalLayout {
     }
     HorizontalLayout {
         spacing: 6px;
-        Text { text: "#"; font-size: 13px; color: T.muted; vertical-alignment: center; }
+        Text { text: "#"; font-size: T.fs-s; color: T.muted; vertical-alignment: center; }
         Rectangle {
             height: 28px;
-            border-radius: 7px;
+            border-radius: T.r-s;
             background: T.bg;
             border-width: 1px;
             border-color: hti.has-focus ? T.accent : T.line;
             hti := TextInput {
+                selection-background-color: T.accent.with-alpha(0.45);
+                selection-foreground-color: T.text;
                 x: 8px;
                 width: parent.width - 16px;
                 height: parent.height;
                 vertical-alignment: center;
                 single-line: true;
                 text: Ed.pick-hex;
-                font-size: 13px;
+                font-size: T.fs-s;
                 color: T.text;
                 accepted => {
                     Ed.set("color", self.text);
@@ -839,7 +925,7 @@ component TrackLabel inherits Rectangle {
         }
         Text {
             text: root.text;
-            font-size: 11.5px;
+            font-size: T.fs-xs;
             font-weight: 600 + T.fw;
             color: T.muted;
             vertical-alignment: center;
@@ -860,7 +946,7 @@ export component EditorView inherits Rectangle {
     property <length> insp-w: 324px;
     property <length> tl-h: clamp(Ed.tl-content * 1px, 170px, root.height * 0.45);
     property <length> tools-h: 52px;
-    // QA E8 (11 Nov 2026): under ~1500 px (logical) the tool row ran off the window (1100 px: Captions, Snap and the zoom
+    // 11 Nov 2026: under ~1500 px (logical) the tool row ran off the window (1100 px: Captions, Snap and the zoom
     // buttons out of reach) - narrower windows get icon-only tools (each keeps its tip) and a shorter zoom slider
     property <bool> tools-compact: root.width < 1520px; // the full row needs ~1475 px
     property <length> top-h: 60px;
@@ -931,60 +1017,60 @@ export component EditorView inherits Rectangle {
             height: 38px;
             spacing: 8px;
             Btn {
-                text: "Back";
+                text: Tr.t("Back");
                 icon: Ic.prev;
-                tip: "Back (Esc)";
+                tip: Tr.t("Back (Esc)");
                 clicked => { Ed.act("back"); }
             }
             Text {
                 text: Ed.name;
                 vertical-alignment: center;
-                font-size: 14.5px;
+                font-size: T.fs-m;
                 font-weight: 600 + T.fw;
                 color: T.text;
                 overflow: elide;
                 horizontal-stretch: 1;
             }
             if Ed.rng-on: Text {
-                text: Ed.rng-text;
+                text: Tr.t(Ed.rng-text);
                 vertical-alignment: center;
-                font-size: 12px;
+                font-size: T.fs-s;
                 color: T.hi-text;
             }
             if Ed.rng-on: Btn {
-                text: "Cut range";
-                tip: "Remove the highlighted part (X)";
+                text: Tr.t("Cut range");
+                tip: Tr.t("Remove the highlighted part (X)");
                 clicked => { Ed.act("rng-cut"); }
             }
             if Ed.rng-on: Btn {
-                text: "Export range";
-                tip: "Export only the highlighted part";
-                enabled: !Ed.busy; // L14/L15: Echo disables it while an export runs
+                text: Tr.t("Export range");
+                tip: Tr.t("Export only the highlighted part");
+                enabled: !Ed.busy; // Echo disables it while an export runs
                 clicked => { Ed.act("export:range"); }
             }
             if Ed.rng-on: Btn {
                 icon: Ic.x;
-                tip: "Clear highlight (Esc)";
+                tip: Tr.t("Clear highlight (Esc)");
                 clicked => { Ed.act("rng-clear"); }
             }
             Btn {
-                text: "Undo";
+                text: Tr.t("Undo");
                 icon: "M9 14 4 9l5-5 M4 9h11a5 5 0 0 1 0 10h-3";
-                tip: "Undo (Ctrl+Z)";
+                tip: Tr.t("Undo (Ctrl+Z)");
                 clicked => { Ed.act("undo"); }
             }
             Btn {
                 text: "9:16";
                 icon: "M7 3h10a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2z";
                 active: Ed.vertical;
-                tip: "Vertical 9:16 for TikTok / Shorts - drag the frame on the video";
+                tip: Tr.t("Vertical 9:16 for TikTok / Shorts - drag the frame on the video");
                 clicked => { Ed.act("vertical"); }
             }
             expbtn := Btn {
-                text: Ed.busy ? (Ed.export-pct > 0.5 ? "Exporting " + round(Ed.export-pct) + "%" : "Exporting…") : "Export";
+                text: Tr.t(Ed.busy ? (Ed.export-pct > 0.5 ? "Exporting " + round(Ed.export-pct) + "%" : "Exporting…") : "Export");
                 icon: "M12 3v12 M7 10l5 5 5-5 M5 21h14";
                 primary: true;
-                enabled: !Ed.busy; // L15: Echo's disabled Export while it runs
+                enabled: !Ed.busy; // Echo's disabled Export while it runs
                 clicked => {
                     if (!Ed.busy) {
                         Ed.export-menu = !Ed.export-menu;
@@ -1001,7 +1087,7 @@ export component EditorView inherits Rectangle {
         width: root.vw;
         height: root.vh;
         background: black;
-        border-radius: 6px;
+        border-radius: T.r-s;
         clip: true;
         if Ed.open: Image {
             width: parent.width - (Play.tick ? 0px : 0.01px);
@@ -1009,7 +1095,7 @@ export component EditorView inherits Rectangle {
             source: Play.frame;
             image-fit: fill;
         }
-        // r2-layout (L1): Windows - the video window is parked while a menu covers it; its picture stays here
+        // Windows - the video window is parked while a menu covers it; its picture stays here
         if Ed.open: OverStill { }
         sta := TouchArea {
             mouse-cursor: default;
@@ -1052,11 +1138,26 @@ export component EditorView inherits Rectangle {
         }
         TouchArea { }
         // scrolls when the window is short (Flickable sized from outside, body from its own preferred height)
-        Flickable {
+        // wheel only: a drag in here is for the controls (the captions' handles, sliders), not for scrolling
+        insp := Flickable {
             x: 1px;
             width: parent.width - 1px;
             height: parent.height;
             content-height: ib.preferred-height;
+            interactive: false;
+            property <length> want: CapScroll.want;
+            changed want => {
+                if (self.want >= 0) {
+                    // (want - my top) = where the row is now, seen from the top of this panel
+                    if (self.want - self.absolute-position.y < 0) {
+                        self.content-y = min(0px, self.content-y - (self.want - self.absolute-position.y) + 12px);
+                    } else if (self.want - self.absolute-position.y + CapScroll.h > self.height) {
+                        self.content-y = max(self.height - self.content-height,
+                            self.content-y - (self.want - self.absolute-position.y + CapScroll.h - self.height) - 12px);
+                    }
+                    CapScroll.want = -1px;
+                }
+            }
         ib := VerticalLayout {
             width: parent.width;
             height: self.preferred-height;
@@ -1067,19 +1168,19 @@ export component EditorView inherits Rectangle {
             // ----- nothing selected: the clip + Echo's tips -----
             if Ed.sel-kind == "": VerticalLayout {
                 spacing: 8px;
-                H3 { text: "Clip"; }
+                H3 { text: Tr.t("Clip"); }
                 Rectangle { height: 6px; }
-                Label { text: "Volume " + round(Ed.volume * 100) + "%"; }
+                Label { text: Tr.t("Volume " + round(Ed.volume * 100) + "%"); }
                 ESlider {
                     value: Ed.volume;
                     lo: 0;
-                    hi: 2;
+                    hi: 5; // up to 500 % (29 Nov 2026)
                     step: 0.05;
                     moved(v) => { Ed.set("volume-live", v); }
                     commit(v) => { Ed.set("volume", v); }
                 }
                 Rectangle { height: 14px; }
-                SwitchRow { text: "Mute audio"; on: Ed.mute; toggled => { Ed.set("mute", Ed.mute ? "0" : "1"); } }
+                SwitchRow { text: Tr.t("Mute audio"); on: Ed.mute; toggled => { Ed.set("mute", Ed.mute ? "0" : "1"); } }
                 Rectangle { height: 14px; }
             }
             // ----- the captions panel: in the Clip panel when there are captions (Echo's #capwrap), and for a
@@ -1090,20 +1191,20 @@ export component EditorView inherits Rectangle {
                 if Ed.sel-kind == "cap": VerticalLayout {
                     spacing: 8px;
                     Rectangle { height: 4px; }
-                    H3 { text: "This caption"; }
-                    Label { text: "Height " + round((1 - Ed.cap-y) * 100) + "%"; }
+                    H3 { text: Tr.t("This caption"); }
+                    Label { text: Tr.t("Height " + round((1 - Ed.cap-y) * 100) + "%"); }
                     ESlider { value: 1 - Ed.cap-y; lo: 0.03; hi: 0.97; step: 0.005; moved(v) => { Ed.set("cap-y-live", 1 - v); } commit(v) => { Ed.set("cap-y", 1 - v); } }
                     HorizontalLayout {
                         spacing: 6px;
-                        Btn { text: "+ Line above"; small: true; horizontal-stretch: 1; tip: "A second caption at the same time, one line above this one"; clicked => { Ed.act("cap-above"); } }
-                        Btn { text: "+ Line below"; small: true; horizontal-stretch: 1; tip: "A second caption at the same time, one line below this one"; clicked => { Ed.act("cap-below"); } }
+                        Btn { text: Tr.t("+ Line above"); small: true; horizontal-stretch: 1; tip: Tr.t("A second caption at the same time, one line above this one"); clicked => { Ed.act("cap-above"); } }
+                        Btn { text: Tr.t("+ Line below"); small: true; horizontal-stretch: 1; tip: Tr.t("A second caption at the same time, one line below this one"); clicked => { Ed.act("cap-below"); } }
                     }
                     Rectangle {
                         height: bk.preferred-height;
                         opacity: Ed.cap-own ? 1 : 0.4;
                         bk := Btn {
                             width: parent.width;
-                            text: "Back to the other captions' spot";
+                            text: Tr.t("Back to the other captions' spot");
                             small: true;
                             clicked => {
                                 if (Ed.cap-own) {
@@ -1112,20 +1213,20 @@ export component EditorView inherits Rectangle {
                             }
                         }
                     }
-                    Label { text: "Caption animation (all captions)"; }
+                    Label { text: Tr.t("Caption animation (all captions)"); }
                     HorizontalLayout {
                         spacing: 4px;
-                        Chip { text: "None"; on: Ed.cap-anim == ""; clicked => { Ed.set("cap-anim", ""); } }
+                        Chip { text: Tr.t("None"); on: Ed.cap-anim == ""; clicked => { Ed.set("cap-anim", ""); } }
                         Chip { text: "Fade"; on: Ed.cap-anim == "fade"; clicked => { Ed.set("cap-anim", "fade"); } }
-                        Chip { text: "Pop"; on: Ed.cap-anim == "pop"; clicked => { Ed.set("cap-anim", "pop"); } }
+                        Chip { text: Tr.t("Pop"); on: Ed.cap-anim == "pop"; clicked => { Ed.set("cap-anim", "pop"); } }
                     }
                     HorizontalLayout {
                         spacing: 4px;
-                        Chip { text: "Slide up"; on: Ed.cap-anim == "slide"; clicked => { Ed.set("cap-anim", "slide"); } }
-                        Chip { text: "Bounce"; on: Ed.cap-anim == "bounce"; clicked => { Ed.set("cap-anim", "bounce"); } }
+                        Chip { text: Tr.t("Slide up"); on: Ed.cap-anim == "slide"; clicked => { Ed.set("cap-anim", "slide"); } }
+                        Chip { text: Tr.t("Bounce"); on: Ed.cap-anim == "bounce"; clicked => { Ed.set("cap-anim", "bounce"); } }
                     }
                     Label {
-                        text: "Tip: drag a caption on the video to move just that one; drag the caption box to move all of them. Shift+Enter in a caption's text starts a 2nd line. Scroll on a time to nudge it by 10 ms (Shift: 100 ms).";
+                        text: Tr.t("Tip: drag a caption on the video to move just that one; drag the caption box to move all of them. Shift+Enter in a caption's text starts a 2nd line. Scroll on a time to nudge it by 10 ms (Shift: 100 ms).");
                         wrap: word-wrap;
                         color: T.dim;
                     }
@@ -1135,47 +1236,52 @@ export component EditorView inherits Rectangle {
             if Ed.sel-kind == "": VerticalLayout {
                 spacing: 8px;
                 Rectangle { height: 8px; }
-                Text { text: "Shortcuts"; font-size: 12.5px; font-weight: 700 + T.fw; color: T.text; }
+                Text { text: Tr.t("Shortcuts"); font-size: T.fs-s; font-weight: 700 + T.fw; color: T.text; }
                 VerticalLayout {
-                    TipLine { parts: [{ t: "Space", k: true }, { t: "play / pause ·", k: false }, { t: "←", k: true }, { t: "→", k: true }, { t: "2 s (", k: false }, { t: "Shift", k: true }, { t: ": 0.1 s)", k: false }]; }
-                    TipLine { parts: [{ t: "S", k: true }, { t: "split at playhead", k: false }]; }
-                    TipLine { parts: [{ t: "Del", k: true }, { t: "delete (leaves a gap) ·", k: false }, { t: "Shift", k: true }, { t: "+", k: false }, { t: "Del", k: true }, { t: "ripple", k: false }]; }
-                    TipLine { parts: [{ t: "delete", k: false }]; }
-                    TipLine { parts: [{ t: "Ctrl", k: true }, { t: "+", k: false }, { t: "D", k: true }, { t: "duplicate ·", k: false }, { t: "Ctrl", k: true }, { t: "+", k: false }, { t: "A", k: true }, { t: "select all", k: false }]; }
-                    TipLine { parts: [{ t: "I", k: true }, { t: "/", k: false }, { t: "O", k: true }, { t: "highlight from / up to the playhead ·", k: false }, { t: "X", k: true }]; }
-                    TipLine { parts: [{ t: "cuts the highlight", k: false }]; }
-                    TipLine { parts: [{ t: "T", k: true }, { t: "add text", k: false }]; }
-                    TipLine { parts: [{ t: "B", k: true }, { t: "blur / colour box (hide names, chat…)", k: false }]; }
-                    TipLine { parts: [{ t: "Z", k: true }, { t: "zoom in on a spot", k: false }]; }
-                    TipLine { parts: [{ t: "U", k: true }, { t: "separate audio of a piece", k: false }]; }
-                    TipLine { parts: [{ t: "F", k: true }, { t: "freeze frame", k: false }]; }
-                    TipLine { parts: [{ t: "C", k: true }, { t: "auto captions from your mic", k: false }]; }
-                    TipLine { parts: [{ t: "Ctrl", k: true }, { t: "+", k: false }, { t: "Z", k: true }, { t: "undo ·", k: false }, { t: "Ctrl", k: true }, { t: "+", k: false }, { t: "Y", k: true }, { t: "redo", k: false }]; }
-                    TipLine { parts: [{ t: "Esc", k: true }, { t: "deselect / clear the highlight", k: false }]; }
+                    spacing: 2px;
+                    KeyRow { keys: [{ t: "Space", k: true }]; text: "play / pause"; }
+                    KeyRow { keys: [{ t: "←", k: true }, { t: "→", k: true }]; text: "2 s back / forward"; }
+                    KeyRow { keys: [{ t: "Shift", k: true }, { t: "+", k: false }, { t: "←", k: true }]; text: "0.1 s back / forward"; }
+                    KeyRow { keys: [{ t: "S", k: true }]; text: "split at playhead"; }
+                    KeyRow { keys: [{ t: "Del", k: true }]; text: "delete (leaves a gap)"; }
+                    KeyRow { keys: [{ t: "Shift", k: true }, { t: "+", k: false }, { t: "Del", k: true }]; text: "ripple delete"; }
+                    KeyRow { keys: [{ t: "Ctrl", k: true }, { t: "+", k: false }, { t: "D", k: true }]; text: "duplicate"; }
+                    KeyRow { keys: [{ t: "Ctrl", k: true }, { t: "+", k: false }, { t: "A", k: true }]; text: "select all"; }
+                    KeyRow { keys: [{ t: "I", k: true }, { t: "/", k: false }, { t: "O", k: true }]; text: "highlight from / to the playhead"; }
+                    KeyRow { keys: [{ t: "X", k: true }]; text: "cuts the highlight"; }
+                    KeyRow { keys: [{ t: "Ctrl", k: true }, { t: "+", k: false }, { t: "V", k: true }]; text: "paste a picture onto the video"; }
+                    KeyRow { keys: [{ t: "T", k: true }]; text: "add text"; }
+                    KeyRow { keys: [{ t: "B", k: true }]; text: "blur / colour box (hide names, chat…)"; }
+                    KeyRow { keys: [{ t: "Z", k: true }]; text: "zoom in on a spot"; }
+                    KeyRow { keys: [{ t: "U", k: true }]; text: "separate audio of a piece"; }
+                    KeyRow { keys: [{ t: "F", k: true }]; text: "freeze frame"; }
+                    KeyRow { keys: [{ t: "C", k: true }]; text: "auto captions from your mic"; }
+                    KeyRow { keys: [{ t: "Ctrl", k: true }, { t: "+", k: false }, { t: "Z", k: true }]; text: "undo"; }
+                    KeyRow { keys: [{ t: "Ctrl", k: true }, { t: "+", k: false }, { t: "Y", k: true }]; text: "redo"; }
+                    KeyRow { keys: [{ t: "Esc", k: true }]; text: "deselect / clear the highlight"; }
                 }
                 Rectangle { height: 22px; }
-                Text { text: "Mouse"; font-size: 12.5px; font-weight: 700 + T.fw; color: T.text; }
+                Text { text: Tr.t("Mouse"); font-size: T.fs-s; font-weight: 700 + T.fw; color: T.text; }
                 VerticalLayout {
-                    TipLine { parts: [{ t: "Click a piece for colour, transitions and", k: false }]; }
-                    TipLine { parts: [{ t: "reverse.", k: false }]; }
-                    TipLine { parts: [{ t: "Right-click the timeline for more", k: false }]; }
-                    TipLine { parts: [{ t: "(close gaps, speed…).", k: false }]; }
-                    TipLine { parts: [{ t: "Drag piece edges to trim them.", k: false }]; }
-                    TipLine { parts: [{ t: "Drag a piece anywhere - gaps play as black.", k: false }]; }
-                    TipLine { parts: [{ t: "Drag a piece up to put it on a layer (PiP).", k: false }]; }
-                    TipLine { parts: [{ t: "Drag on empty timeline space to highlight a part", k: false }]; }
-                    TipLine { parts: [{ t: "(yellow).", k: false }]; }
-                    TipLine { parts: [{ t: "Ctrl", k: true }, { t: "+click / drag on empty space: select several.", k: false }]; }
-                    TipLine { parts: [{ t: "Ctrl", k: true }, { t: "+scroll to zoom the timeline.", k: false }]; }
+                    spacing: 2px;
+                    KeyRow { keys: [{ t: "Click", k: false }]; text: "a piece: colour, transitions, reverse"; }
+                    KeyRow { keys: [{ t: "Right-click", k: false }]; text: "more (close gaps, speed…)"; }
+                    KeyRow { keys: [{ t: "Drag", k: false }]; text: "move a piece (gaps play as black)"; }
+                    KeyRow { keys: [{ t: "Drag up", k: false }]; text: "put a piece on a layer (PiP)"; }
+                    KeyRow { keys: [{ t: "Drag edge", k: false }]; text: "trim a piece"; }
+                    KeyRow { keys: [{ t: "Drag", k: false }]; text: "on empty space: select what the box touches"; }
+                    KeyRow { keys: [{ t: "Ctrl", k: true }, { t: "+ drag", k: false }]; text: "add to the selection"; }
+                    KeyRow { keys: [{ t: "Shift", k: true }, { t: "+ drag", k: false }]; text: "highlight a part of the time"; }
+                    KeyRow { keys: [{ t: "Ctrl", k: true }, { t: "+ scroll", k: false }]; text: "zoom the timeline"; }
                 }
             }
             // ----- a piece -----
             if Ed.sel-kind == "seg": VerticalLayout {
                 spacing: 8px;
-                H3 { text: Ed.sel-freeze ? "Freeze frame" : "Clip piece"; }
+                H3 { text: Tr.t(Ed.sel-freeze ? "Freeze frame" : "Clip piece"); }
                 if Ed.sel-freeze: VerticalLayout {
                     spacing: 8px;
-                    Label { text: "Hold " + round(Ed.sel-hold * 10) / 10 + "s"; }
+                    Label { text: Tr.t("Hold " + round(Ed.sel-hold * 10) / 10 + "s"); }
                     ESlider {
                         value: Ed.sel-hold;
                         lo: 0.5;
@@ -1187,7 +1293,7 @@ export component EditorView inherits Rectangle {
                 }
                 if !Ed.sel-freeze: VerticalLayout {
                     spacing: 8px;
-                    Label { text: "Speed"; }
+                    Label { text: Tr.t("Speed"); }
                     HorizontalLayout {
                         spacing: 4px;
                         Chip { text: "0.25x"; on: abs(Ed.sel-speed - 0.25) < 0.01; clicked => { Ed.set("speed", "0.25"); } }
@@ -1202,8 +1308,8 @@ export component EditorView inherits Rectangle {
                     }
                 }
                 Label { text: Ed.sel-info; wrap: word-wrap; }
-                if !Ed.sel-freeze: SwitchRow { text: "Play backwards"; on: Ed.sel-rev; toggled => { Ed.set("rev", Ed.sel-rev ? "0" : "1"); } }
-                Label { text: "Fade in " + round(Ed.sel-fi * 10) / 10 + "s"; }
+                if !Ed.sel-freeze: SwitchRow { text: Tr.t("Play backwards"); on: Ed.sel-rev; toggled => { Ed.set("rev", Ed.sel-rev ? "0" : "1"); } }
+                Label { text: Tr.t("Fade in " + round(Ed.sel-fi * 10) / 10 + "s"); }
                 ESlider {
                     value: Ed.sel-fi;
                     hi: Ed.sel-fmax;
@@ -1211,7 +1317,7 @@ export component EditorView inherits Rectangle {
                     moved(v) => { Ed.set("fi-live", v); }
                     commit(v) => { Ed.set("fi", v); }
                 }
-                Label { text: "Fade out " + round(Ed.sel-fo * 10) / 10 + "s"; }
+                Label { text: Tr.t("Fade out " + round(Ed.sel-fo * 10) / 10 + "s"); }
                 ESlider {
                     value: Ed.sel-fo;
                     hi: Ed.sel-fmax;
@@ -1222,63 +1328,63 @@ export component EditorView inherits Rectangle {
                 // Echo: the transition from the piece before (2nd piece on), its length when it isn't a cut
                 if Ed.sel-has-prev: VerticalLayout {
                     spacing: 8px;
-                    Label { text: "Transition from the piece before" + (Ed.sel-near ? "" : " (only when they touch)"); wrap: word-wrap; }
+                    Label { text: Tr.t("Transition from the piece before" + (Ed.sel-near ? "" : " (only when they touch)")); wrap: word-wrap; }
                     HorizontalLayout {
                         spacing: 4px;
-                        Chip { text: "Cut"; on: Ed.sel-tr == ""; clicked => { Ed.set("tr", ""); } }
-                        Chip { text: "Crossfade"; on: Ed.sel-tr == "fade"; clicked => { Ed.set("tr", "fade"); } }
-                        Chip { text: "Fade to black"; on: Ed.sel-tr == "fadeblack"; clicked => { Ed.set("tr", "fadeblack"); } }
+                        Chip { text: Tr.t("Cut"); on: Ed.sel-tr == ""; clicked => { Ed.set("tr", ""); } }
+                        Chip { text: Tr.t("Crossfade"); on: Ed.sel-tr == "fade"; clicked => { Ed.set("tr", "fade"); } }
+                        Chip { text: Tr.t("Fade to black"); on: Ed.sel-tr == "fadeblack"; clicked => { Ed.set("tr", "fadeblack"); } }
                     }
                     HorizontalLayout {
                         spacing: 4px;
-                        Chip { text: "Wipe"; on: Ed.sel-tr == "wipeleft"; clicked => { Ed.set("tr", "wipeleft"); } }
-                        Chip { text: "Slide"; on: Ed.sel-tr == "slideleft"; clicked => { Ed.set("tr", "slideleft"); } }
-                        Chip { text: "Circle"; on: Ed.sel-tr == "circleopen"; clicked => { Ed.set("tr", "circleopen"); } }
+                        Chip { text: Tr.t("Wipe"); on: Ed.sel-tr == "wipeleft"; clicked => { Ed.set("tr", "wipeleft"); } }
+                        Chip { text: Tr.t("Slide"); on: Ed.sel-tr == "slideleft"; clicked => { Ed.set("tr", "slideleft"); } }
+                        Chip { text: Tr.t("Circle"); on: Ed.sel-tr == "circleopen"; clicked => { Ed.set("tr", "circleopen"); } }
                     }
                     HorizontalLayout {
                         spacing: 4px;
-                        Chip { text: "Zoom"; on: Ed.sel-tr == "zoomin"; clicked => { Ed.set("tr", "zoomin"); } }
-                        Chip { text: "Pixels"; on: Ed.sel-tr == "pixelize"; clicked => { Ed.set("tr", "pixelize"); } }
+                        Chip { text: Tr.t("Zoom"); on: Ed.sel-tr == "zoomin"; clicked => { Ed.set("tr", "zoomin"); } }
+                        Chip { text: Tr.t("Pixels"); on: Ed.sel-tr == "pixelize"; clicked => { Ed.set("tr", "pixelize"); } }
                     }
                     if Ed.sel-tr != "": VerticalLayout {
                         spacing: 8px;
-                        Label { text: "Transition length " + round(Ed.sel-td * 10) / 10 + "s"; }
+                        Label { text: Tr.t("Transition length " + round(Ed.sel-td * 10) / 10 + "s"); }
                         ESlider { value: Ed.sel-td; lo: 0.2; hi: 2; step: 0.1; moved(v) => { Ed.set("td-live", v); } commit(v) => { Ed.set("td", v); } }
                     }
                 }
-                Label { text: "Colour"; }
+                Label { text: Tr.t("Colour"); }
                 HorizontalLayout {
                     spacing: 4px;
-                    Chip { text: "None"; on: Ed.sel-look == ""; clicked => { Ed.set("look", ""); } }
-                    Chip { text: "Vivid"; on: Ed.sel-look == "vivid"; clicked => { Ed.set("look", "vivid"); } }
-                    Chip { text: "Punchy"; on: Ed.sel-look == "punch"; clicked => { Ed.set("look", "punch"); } }
-                    Chip { text: "Warm"; on: Ed.sel-look == "warm"; clicked => { Ed.set("look", "warm"); } }
+                    Chip { text: Tr.t("None"); on: Ed.sel-look == ""; clicked => { Ed.set("look", ""); } }
+                    Chip { text: Tr.t("Vivid"); on: Ed.sel-look == "vivid"; clicked => { Ed.set("look", "vivid"); } }
+                    Chip { text: Tr.t("Punchy"); on: Ed.sel-look == "punch"; clicked => { Ed.set("look", "punch"); } }
+                    Chip { text: Tr.t("Warm"); on: Ed.sel-look == "warm"; clicked => { Ed.set("look", "warm"); } }
                 }
                 HorizontalLayout {
                     spacing: 4px;
-                    Chip { text: "Cool"; on: Ed.sel-look == "cool"; clicked => { Ed.set("look", "cool"); } }
-                    Chip { text: "Cinema"; on: Ed.sel-look == "cinema"; tip: "Cinematic"; clicked => { Ed.set("look", "cinema"); } }
-                    Chip { text: "B&W"; on: Ed.sel-look == "bw"; clicked => { Ed.set("look", "bw"); } }
-                    Chip { text: "Vintage"; on: Ed.sel-look == "vintage"; clicked => { Ed.set("look", "vintage"); } }
+                    Chip { text: Tr.t("Cool"); on: Ed.sel-look == "cool"; clicked => { Ed.set("look", "cool"); } }
+                    Chip { text: Tr.t("Cinema"); on: Ed.sel-look == "cinema"; tip: Tr.t("Cinematic"); clicked => { Ed.set("look", "cinema"); } }
+                    Chip { text: Tr.t("B&W"); on: Ed.sel-look == "bw"; clicked => { Ed.set("look", "bw"); } }
+                    Chip { text: Tr.t("Vintage"); on: Ed.sel-look == "vintage"; clicked => { Ed.set("look", "vintage"); } }
                 }
-                Label { text: "Brightness " + round(Ed.sel-bri * 100); }
+                Label { text: Tr.t("Brightness " + round(Ed.sel-bri * 100)); }
                 ESlider { value: Ed.sel-bri; lo: -0.6; hi: 0.6; step: 0.02; moved(v) => { Ed.set("bri-live", v); } commit(v) => { Ed.set("bri", v); } reset => { Ed.set("bri", 0); } }
-                Label { text: "Contrast " + round(Ed.sel-con * 100) + "%"; }
+                Label { text: Tr.t("Contrast " + round(Ed.sel-con * 100) + "%"); }
                 ESlider { value: Ed.sel-con; lo: 0.5; hi: 1.8; step: 0.02; moved(v) => { Ed.set("con-live", v); } commit(v) => { Ed.set("con", v); } reset => { Ed.set("con", 1); } }
-                Label { text: "Saturation " + round(Ed.sel-sat * 100) + "%"; }
+                Label { text: Tr.t("Saturation " + round(Ed.sel-sat * 100) + "%"); }
                 ESlider { value: Ed.sel-sat; lo: 0; hi: 2; step: 0.02; moved(v) => { Ed.set("sat-live", v); } commit(v) => { Ed.set("sat", v); } reset => { Ed.set("sat", 1); } }
-                // 11 Nov 2026 (William: untidy): one grid - two rows of two, every button 30 px and half the width
+                // 11 Nov 2026 (it looked untidy): one grid - two rows of two, every button 30 px and half the width
                 // (Btn has a fixed width, so horizontal-stretch alone didn't fill the row)
                 HorizontalLayout {
                     spacing: 6px;
-                    Btn { text: "Colour on all pieces"; small: true; width: (parent.width - 6px) / 2; clicked => { Ed.act("color-all"); } }
-                    Btn { text: "Reset colour"; small: true; width: (parent.width - 6px) / 2; clicked => { Ed.act("color-reset"); } }
+                    Btn { text: Tr.t("Colour on all pieces"); small: true; width: (parent.width - 6px) / 2; clicked => { Ed.act("color-all"); } }
+                    Btn { text: Tr.t("Reset colour"); small: true; width: (parent.width - 6px) / 2; clicked => { Ed.act("color-reset"); } }
                 }
                 HorizontalLayout {
                     spacing: 6px;
                     // Echo: the piece's own Separate audio / Delete buttons
                     if !Ed.sel-freeze && !Ed.sel-amute: Btn {
-                        text: "Separate audio (U)";
+                        text: Tr.t("Separate audio (U)");
                         small: true;
                         width: (parent.width - 6px) / 2;
                         clicked => { Ed.act("audio-sep"); }
@@ -1287,7 +1393,7 @@ export component EditorView inherits Rectangle {
                     if !Ed.sel-freeze && Ed.sel-amute: Rectangle {
                         width: (parent.width - 6px) / 2;
                         height: 30px;
-                        border-radius: 10px;
+                        border-radius: T.r-m;
                         border-width: 1px;
                         border-color: T.line;
                         HorizontalLayout {
@@ -1302,15 +1408,15 @@ export component EditorView inherits Rectangle {
                                 stroke: T.ok;
                             }
                             Text {
-                                text: "Audio separated";
-                                font-size: 13px;
+                                text: Tr.t("Audio separated");
+                                font-size: T.fs-s;
                                 color: T.muted;
                                 vertical-alignment: center;
                             }
                         }
                     }
                     Btn {
-                        text: "Delete piece";
+                        text: Tr.t("Delete piece");
                         small: true;
                         width: Ed.sel-freeze ? parent.width : (parent.width - 6px) / 2;
                         clicked => { Ed.act("del"); }
@@ -1321,30 +1427,30 @@ export component EditorView inherits Rectangle {
             if Ed.sel-kind == "aud": VerticalLayout {
                 spacing: 8px;
                 H3 { text: Ed.aud-label; }
-                Label { text: "Volume " + round(Ed.aud-vol * 100) + "%"; }
-                ESlider { value: Ed.aud-vol; lo: 0; hi: 2; step: 0.05; moved(v) => { Ed.set("aud-vol-live", v); } commit(v) => { Ed.set("aud-vol", v); } }
-                SwitchRow { text: "Mute"; on: Ed.aud-mute; toggled => { Ed.set("aud-mute", Ed.aud-mute ? "0" : "1"); } }
-                Label { text: "Fade in " + round(Ed.sel-fi * 10) / 10 + "s"; }
+                Label { text: Tr.t("Volume " + round(Ed.aud-vol * 100) + "%"); }
+                ESlider { value: Ed.aud-vol; lo: 0; hi: 5; step: 0.05; moved(v) => { Ed.set("aud-vol-live", v); } commit(v) => { Ed.set("aud-vol", v); } }
+                SwitchRow { text: Tr.t("Mute"); on: Ed.aud-mute; toggled => { Ed.set("aud-mute", Ed.aud-mute ? "0" : "1"); } }
+                Label { text: Tr.t("Fade in " + round(Ed.sel-fi * 10) / 10 + "s"); }
                 ESlider { value: Ed.sel-fi; hi: Ed.sel-fmax; step: 0.1; moved(v) => { Ed.set("fi-live", v); } commit(v) => { Ed.set("fi", v); } }
-                Label { text: "Fade out " + round(Ed.sel-fo * 10) / 10 + "s"; }
+                Label { text: Tr.t("Fade out " + round(Ed.sel-fo * 10) / 10 + "s"); }
                 ESlider { value: Ed.sel-fo; hi: Ed.sel-fmax; step: 0.1; moved(v) => { Ed.set("fo-live", v); } commit(v) => { Ed.set("fo", v); } }
                 Label { text: Ed.sel-info; wrap: word-wrap; }
-                Label { text: "Drag it to move it (it sticks to piece edges), drag its ends to trim. S cuts it at the playhead."; wrap: word-wrap; color: T.dim; }
-                Btn { text: "Delete audio"; clicked => { Ed.act("del"); } }
+                Label { text: Tr.t("Drag it to move it (it sticks to piece edges), drag its ends to trim. S cuts it at the playhead."); wrap: word-wrap; color: T.dim; }
+                Btn { text: Tr.t("Delete audio"); clicked => { Ed.act("del"); } }
             }
             // ----- a layer piece (Echo's layer panel) -----
             if Ed.sel-kind == "ov": VerticalLayout {
                 spacing: 8px;
-                H3 { text: "Layer " + Ed.lay-row; }
-                Label { text: "Size " + round(Ed.lay-scale * 100) + "%"; }
+                H3 { text: Tr.t("Layer " + Ed.lay-row); }
+                Label { text: Tr.t("Size " + round(Ed.lay-scale * 100) + "%"); }
                 ESlider { value: Ed.lay-scale; lo: 0.15; hi: 1; step: 0.01; moved(v) => { Ed.set("lay-scale-live", v); } commit(v) => { Ed.set("lay-scale", v); } }
                 HorizontalLayout {
                     spacing: 4px;
-                    Chip { text: "Full frame"; on: Ed.lay-scale > 0.995; clicked => { Ed.set("lay-full", ""); } }
-                    Chip { text: "Corner (PiP)"; on: abs(Ed.lay-scale - 0.36) < 0.005; clicked => { Ed.set("lay-pip", ""); } }
+                    Chip { text: Tr.t("Full frame"); on: Ed.lay-scale > 0.995; clicked => { Ed.set("lay-full", ""); } }
+                    Chip { text: Tr.t("Corner (PiP)"); on: abs(Ed.lay-scale - 0.36) < 0.005; clicked => { Ed.set("lay-pip", ""); } }
                 }
-                SwitchRow { text: "Include its sound"; on: Ed.lay-sound; toggled => { Ed.set("lay-sound", Ed.lay-sound ? "0" : "1"); } }
-                Label { text: "Speed"; }
+                SwitchRow { text: Tr.t("Include its sound"); on: Ed.lay-sound; toggled => { Ed.set("lay-sound", Ed.lay-sound ? "0" : "1"); } }
+                Label { text: Tr.t("Speed"); }
                 HorizontalLayout {
                     spacing: 4px;
                     Chip { text: "0.25x"; on: abs(Ed.sel-speed - 0.25) < 0.01; clicked => { Ed.set("speed", "0.25"); } }
@@ -1358,49 +1464,49 @@ export component EditorView inherits Rectangle {
                     Chip { text: "2x"; on: abs(Ed.sel-speed - 2) < 0.01; clicked => { Ed.set("speed", "2"); } }
                 }
                 Label { text: Ed.sel-info; wrap: word-wrap; }
-                Label { text: "Drag it on the video to move it, scroll on it to resize. Drag its block down onto the main track to put it back."; wrap: word-wrap; color: T.dim; }
-                Btn { text: "Delete layer piece"; clicked => { Ed.act("del"); } }
+                Label { text: Tr.t("Drag it on the video to move it, scroll on it to resize. Drag its block down onto the main track to put it back."); wrap: word-wrap; color: T.dim; }
+                Btn { text: Tr.t("Delete layer piece"); clicked => { Ed.act("del"); } }
             }
             // ----- a box (blur / colour / zoom) -----
             // ----- several things (Ctrl+click / Ctrl+drag / Ctrl+A) -----
             if Ed.sel-kind == "multi": VerticalLayout {
                 spacing: 8px;
-                H3 { text: "Selection"; }
+                H3 { text: Tr.t("Selection"); }
                 Label { text: Ed.sel-info; wrap: word-wrap; }
-                Label { text: "Drag one of them to move them all together."; wrap: word-wrap; }
+                Label { text: Tr.t("Drag one of them to move them all together."); wrap: word-wrap; }
                 HorizontalLayout {
                     spacing: 6px;
                     alignment: start;
-                    Btn { text: "Delete"; tip: "Delete all of them (Del)"; clicked => { Ed.act("del"); } }
-                    Btn { text: "Ripple delete"; tip: "Delete and close the gaps (Shift+Del)"; clicked => { Ed.act("ripple"); } }
+                    Btn { text: Tr.t("Delete"); tip: Tr.t("Delete all of them (Del)"); clicked => { Ed.act("del"); } }
+                    Btn { text: Tr.t("Ripple delete"); tip: Tr.t("Delete and close the gaps (Shift+Del)"); clicked => { Ed.act("ripple"); } }
                 }
             }
             if Ed.sel-kind == "box": VerticalLayout {
                 spacing: 8px;
-                H3 { text: Ed.box-kind == "blur" ? "Blur box" : Ed.box-kind == "zoom" ? "Zoom" : Ed.box-kind == "image" ? "Sticker" : "Colour box"; }
+                H3 { text: Ed.box-kind == "blur" ? Tr.t("Blur box") : Ed.box-kind == "zoom" ? Tr.t("Zoom") : Ed.box-kind == "image" ? Tr.t("Image") : Tr.t("Colour box"); }
                 if Ed.box-kind == "image": VerticalLayout {
                     spacing: 8px;
-                    Label { text: "Opacity " + round(Ed.box-opacity * 100) + "%"; }
+                    Label { text: Tr.t("Opacity " + round(Ed.box-opacity * 100) + "%"); }
                     ESlider { value: Ed.box-opacity; lo: 0.1; hi: 1; step: 0.05; moved(v) => { Ed.set("box-opacity-live", v); } commit(v) => { Ed.set("box-opacity", v); } }
                 }
                 if Ed.box-kind != "image": HorizontalLayout {
                     spacing: 4px;
-                    Chip { text: "Blur"; on: Ed.box-kind == "blur"; clicked => { Ed.set("box-kind", "blur"); } }
-                    Chip { text: "Colour"; on: Ed.box-kind == "color"; clicked => { Ed.set("box-kind", "color"); } }
-                    Chip { text: "Zoom"; on: Ed.box-kind == "zoom"; clicked => { Ed.set("box-kind", "zoom"); } }
+                    Chip { text: Tr.t("Blur"); on: Ed.box-kind == "blur"; clicked => { Ed.set("box-kind", "blur"); } }
+                    Chip { text: Tr.t("Colour"); on: Ed.box-kind == "color"; clicked => { Ed.set("box-kind", "color"); } }
+                    Chip { text: Tr.t("Zoom"); on: Ed.box-kind == "zoom"; clicked => { Ed.set("box-kind", "zoom"); } }
                 }
                 if Ed.box-kind == "zoom": Label {
-                    text: "Zooms in " + Ed.box-zoom + "× on the blue area (smaller box = closer). It eases in and out; click elsewhere to preview.";
+                    text: Tr.t("Zooms in " + Ed.box-zoom + "× on the blue area (smaller box = closer). It eases in and out; click elsewhere to preview.");
                     wrap: word-wrap;
                 }
                 if Ed.box-kind == "blur": VerticalLayout {
                     spacing: 8px;
-                    Label { text: "Blur strength " + round(Ed.box-blur); }
+                    Label { text: Tr.t("Blur strength " + round(Ed.box-blur)); }
                     ESlider { value: Ed.box-blur; lo: 2; hi: 80; step: 1; moved(v) => { Ed.set("box-blur-live", v); } commit(v) => { Ed.set("box-blur", v); } }
                 }
                 if Ed.box-kind == "color": VerticalLayout {
                     spacing: 8px;
-                    Label { text: "Colour"; }
+                    Label { text: Tr.t("Colour"); }
                     HorizontalLayout {
                         spacing: 7px;
                         alignment: start;
@@ -1411,24 +1517,24 @@ export component EditorView inherits Rectangle {
                         Swatch { c: #ffd23f; on: Ed.box-color == "ffd23f"; clicked => { Ed.set("box-color", "ffd23f"); } }
                         Swatch { c: #4cc2ff; on: Ed.box-color == "4cc2ff"; clicked => { Ed.set("box-color", "4cc2ff"); } }
                     }
-                    Label { text: "Opacity " + round(Ed.box-opacity * 100) + "%"; }
+                    Label { text: Tr.t("Opacity " + round(Ed.box-opacity * 100) + "%"); }
                     ESlider { value: Ed.box-opacity; lo: 0.1; hi: 1; step: 0.05; moved(v) => { Ed.set("box-opacity-live", v); } commit(v) => { Ed.set("box-opacity", v); } }
                 }
                 Label { text: Ed.sel-info; wrap: word-wrap; }
-                Btn { text: Ed.box-kind == "image" ? "Delete sticker" : "Delete box"; clicked => { Ed.act("del"); } }
+                Btn { text: Ed.box-kind == "image" ? Tr.t("Delete image") : Tr.t("Delete box"); clicked => { Ed.act("del"); } }
             }
             // ----- a text (a caption is edited in the captions list above) -----
             if Ed.sel-kind == "txt": VerticalLayout {
                 spacing: 8px;
-                H3 { text: "Text"; }
+                H3 { text: Tr.t("Text"); }
                 Field {
-                    text: Ed.sel-text;
+                    text: Tr.t(Ed.sel-text);
                     focus-seq: Ed.text-focus;
                     edited(s) => { Ed.set("text", s); }
                 }
                 VerticalLayout {
                     spacing: 8px;
-                    Label { text: "Size " + round(Ed.sel-size * 1000) / 10 + "% · or drag a corner / scroll on the text"; wrap: word-wrap; }
+                    Label { text: Tr.t("Size " + round(Ed.sel-size * 1000) / 10 + "% · or drag a corner / scroll on the text"); wrap: word-wrap; }
                     ESlider {
                         value: Ed.sel-size;
                         lo: 0.02;
@@ -1437,7 +1543,7 @@ export component EditorView inherits Rectangle {
                         moved(v) => { Ed.set("size-live", v); }
                         commit(v) => { Ed.set("size", v); }
                     }
-                    Label { text: "Color"; }
+                    Label { text: Tr.t("Color"); }
                     HorizontalLayout {
                         spacing: 7px;
                         alignment: start;
@@ -1453,7 +1559,7 @@ export component EditorView inherits Rectangle {
                             property <bool> own: Ed.sel-color != "ffffff" && Ed.sel-color != "ffd23f" && Ed.sel-color != "ff5c7a" && Ed.sel-color != "3ddc97" && Ed.sel-color != "4cc2ff" && Ed.sel-color != "b388ff" && Ed.sel-color != "000000";
                             width: 30px;
                             height: 26px;
-                            border-radius: 7px;
+                            border-radius: T.r-s;
                             border-width: self.own || Ed.pick-open ? 2px : 1px;
                             border-color: self.own || Ed.pick-open ? T.accent : T.line;
                             background: @linear-gradient(90deg, #ff5c7a 0%, #ffd23f 33%, #3ddc97 66%, #4cc2ff 100%);
@@ -1463,7 +1569,7 @@ export component EditorView inherits Rectangle {
                                 y: 6px;
                                 width: parent.width - 12px;
                                 height: parent.height - 12px;
-                                border-radius: 4px;
+                                border-radius: T.r-s;
                                 visible: parent.own;
                                 background: Ed.pick-hex != "" && parent.own ? hsv(Ed.pick-h, Ed.pick-s, Ed.pick-v) : transparent;
                             }
@@ -1471,25 +1577,25 @@ export component EditorView inherits Rectangle {
                                 mouse-cursor: pointer;
                                 clicked => { Ed.act("pick"); }
                             }
-                            TipArea { text: "Any colour"; hover: aca.has-hover && !aca.pressed; }
+                            TipArea { text: Tr.t("Any colour"); hover: aca.has-hover && !aca.pressed; }
                         }
                     }
                     if Ed.pick-open: ColorPick { }
-                    Label { text: "Animation"; }
+                    Label { text: Tr.t("Animation"); }
                     HorizontalLayout {
                         spacing: 4px;
-                        Chip { text: "None"; on: Ed.sel-anim == ""; clicked => { Ed.set("anim", ""); } }
+                        Chip { text: Tr.t("None"); on: Ed.sel-anim == ""; clicked => { Ed.set("anim", ""); } }
                         Chip { text: "Fade"; on: Ed.sel-anim == "fade"; clicked => { Ed.set("anim", "fade"); } }
-                        Chip { text: "Pop"; on: Ed.sel-anim == "pop"; clicked => { Ed.set("anim", "pop"); } }
+                        Chip { text: Tr.t("Pop"); on: Ed.sel-anim == "pop"; clicked => { Ed.set("anim", "pop"); } }
                     }
                     HorizontalLayout {
                         spacing: 4px;
-                        Chip { text: "Slide up"; on: Ed.sel-anim == "slide"; clicked => { Ed.set("anim", "slide"); } }
-                        Chip { text: "Bounce"; on: Ed.sel-anim == "bounce"; clicked => { Ed.set("anim", "bounce"); } }
-                        Chip { text: "Typewriter"; on: Ed.sel-anim == "type"; clicked => { Ed.set("anim", "type"); } }
+                        Chip { text: Tr.t("Slide up"); on: Ed.sel-anim == "slide"; clicked => { Ed.set("anim", "slide"); } }
+                        Chip { text: Tr.t("Bounce"); on: Ed.sel-anim == "bounce"; clicked => { Ed.set("anim", "bounce"); } }
+                        Chip { text: Tr.t("Typewriter"); on: Ed.sel-anim == "type"; clicked => { Ed.set("anim", "type"); } }
                     }
-                    Label { text: Ed.sel-info + " · Ctrl+D duplicates"; wrap: word-wrap; }
-                    Btn { text: "Delete text"; clicked => { Ed.act("del"); } }
+                    Label { text: Tr.t(Ed.sel-info + " · Ctrl+D duplicates"); wrap: word-wrap; }
+                    Btn { text: Tr.t("Delete text"); clicked => { Ed.act("del"); } }
                 }
             }
         }
@@ -1514,7 +1620,7 @@ export component EditorView inherits Rectangle {
                     width: 18px;
                     height: 18px;
                     commands: Ed.playing ? Ic.pause : Ic.play;
-                    fill: pta.has-hover ? T.accent2 : T.text; // QA 11 Nov 2026: was white - invisible on the Light theme
+                    fill: pta.has-hover ? T.accent2 : T.text; // 11 Nov 2026: was white - invisible on the Light theme
                     stroke: transparent;
                 }
                 pta := TouchArea {
@@ -1522,53 +1628,52 @@ export component EditorView inherits Rectangle {
                     clicked => { Ed.act("play"); }
                 }
                 TipArea {
-                    text: "Play / pause (Space)";
+                    text: Tr.t("Play / pause (Space)");
                     hover: pta.has-hover;
                 }
             }
             Text {
                 text: Ed.time-text;
                 vertical-alignment: center;
-                font-size: 14px;
+                font-size: T.fs-m;
                 font-weight: 600 + T.fw;
-                font-family: "Cascadia Mono";
+                font-family: "JetBrains Mono";
                 color: T.text;
                 min-width: 136px;
             }
             Group {
-                Tool { icon: "M9 14L4 9l5-5 M4 9h10a6 6 0 0 1 0 12h-3"; tip: "Undo (Ctrl+Z)"; enabled: Ed.can-undo; clicked => { Ed.act("undo"); } }
-                Tool { icon: "M15 14l5-5-5-5 M20 9H10a6 6 0 0 0 0 12h3"; tip: "Redo (Ctrl+Y)"; enabled: Ed.can-redo; clicked => { Ed.act("redo"); } }
+                Tool { icon: "M9 14L4 9l5-5 M4 9h10a6 6 0 0 1 0 12h-3"; tip: Tr.t("Undo (Ctrl+Z)"); enabled: Ed.can-undo; clicked => { Ed.act("undo"); } }
+                Tool { icon: "M15 14l5-5-5-5 M20 9H10a6 6 0 0 0 0 12h3"; tip: Tr.t("Redo (Ctrl+Y)"); enabled: Ed.can-redo; clicked => { Ed.act("redo"); } }
             }
             Group {
-                Tool { icon: Ic.scissors; text: root.tools-compact ? "" : "Split"; tip: "Split at playhead (S)"; clicked => { Ed.act("split"); } }
-                Tool { icon: "M3 6h18 M8 6V4h8v2 M19 6l-1 14H6L5 6"; text: root.tools-compact ? "" : "Delete"; tip: "Delete - leaves a gap (Del)"; clicked => { Ed.act("del"); } }
-                Tool { icon: "M3 6h11 M8 6V4h4v2 M13 6l-1 14H5L4 6 M17 12h5 M19 9l3 3-3 3"; text: root.tools-compact ? "" : "Ripple"; tip: "Ripple delete - closes the gap (Shift+Del)"; clicked => { Ed.act("ripple"); } }
-                Tool { icon: "M3 6v12 M21 6v12 M7 12h10 M7 12l3-3 M7 12l3 3 M17 12l-3-3 M17 12l-3 3"; text: root.tools-compact ? "" : "Close gaps"; tip: "Close all gaps on the video track"; clicked => { Ed.act("gaps"); } }
+                Tool { icon: Ic.scissors; text: Tr.t(root.tools-compact ? "" : "Split"); tip: Tr.t("Split at playhead (S)"); clicked => { Ed.act("split"); } }
+                Tool { icon: Ic.del; text: Tr.t(root.tools-compact ? "" : "Delete"); tip: Tr.t("Delete - leaves a gap (Del)"); clicked => { Ed.act("del"); } }
+                Tool { icon: "M3 6h11 M8 6V4h4v2 M13 6l-1 14H5L4 6 M17 12h5 M19 9l3 3-3 3"; text: Tr.t(root.tools-compact ? "" : "Ripple"); tip: Tr.t("Ripple delete - closes the gap (Shift+Del)"); clicked => { Ed.act("ripple"); } }
+                Tool { icon: "M3 6v12 M21 6v12 M7 12h10 M7 12l3-3 M7 12l3 3 M17 12l-3-3 M17 12l-3 3"; text: Tr.t(root.tools-compact ? "" : "Close gaps"); tip: Tr.t("Close all gaps on the video track"); clicked => { Ed.act("gaps"); } }
             }
             Group {
-                Tool { icon: "M5 5h11a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2z M16 10l5-3v10l-5-3 M9.5 9v6 M6.5 12h6"; text: root.tools-compact ? "" : "Media"; tip: "Add another video or a sound to the timeline"; clicked => { Ed.act("media"); } }
-                Tool { icon: "M5 6V4h14v2 M12 4v16 M9 20h6"; text: root.tools-compact ? "" : "Text"; tip: "Add text (T)"; clicked => { Ed.act("text"); } }
-                Tool { icon: "M6 6h12a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2z"; text: root.tools-compact ? "" : "Box"; tip: "Blur or colour box over part of the video (B)"; clicked => { Ed.act("box"); } }
-                Tool { icon: "M11 5a6 6 0 1 0 0 12a6 6 0 1 0 0-12z M20 20l-4.5-4.5 M11 8v6 M8 11h6"; text: root.tools-compact ? "" : "Zoom"; tip: "Zoom in on a spot (Z)"; clicked => { Ed.act("zoomfx"); } }
-                stkbtn := Tool { icon: "M14 3H6a3 3 0 0 0-3 3v12a3 3 0 0 0 3 3h8l7-7V6a3 3 0 0 0-3-3z M14 21v-4a3 3 0 0 1 3-3h4"; text: root.tools-compact ? "" : "Sticker"; tip: "Sticker, emoji or picture on the video"; clicked => { Ed.act("sticker"); } }
-                Tool { icon: "M12 2v20 M4 7l16 10 M20 7L4 17"; text: root.tools-compact ? "" : "Freeze"; tip: "Freeze frame at the playhead (F)"; clicked => { Ed.act("freeze"); } }
+                Tool { icon: "M5 5h11a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2z M16 10l5-3v10l-5-3 M9.5 9v6 M6.5 12h6"; text: Tr.t(root.tools-compact ? "" : "Media"); tip: Tr.t("Add another video or a sound to the timeline"); clicked => { Ed.act("media"); } }
+                Tool { icon: "M5 6V4h14v2 M12 4v16 M9 20h6"; text: Tr.t(root.tools-compact ? "" : "Text"); tip: Tr.t("Add text (T)"); clicked => { Ed.act("text"); } }
+                Tool { icon: "M6 6h12a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2z"; text: Tr.t(root.tools-compact ? "" : "Box"); tip: Tr.t("Blur or colour box over part of the video (B)"); clicked => { Ed.act("box"); } }
+                Tool { icon: "M11 5a6 6 0 1 0 0 12a6 6 0 1 0 0-12z M20 20l-4.5-4.5 M11 8v6 M8 11h6"; text: Tr.t(root.tools-compact ? "" : "Zoom"); tip: Tr.t("Zoom in on a spot (Z)"); clicked => { Ed.act("zoomfx"); } }
+                stkbtn := Tool { icon: "M14 3H6a3 3 0 0 0-3 3v12a3 3 0 0 0 3 3h8l7-7V6a3 3 0 0 0-3-3z M14 21v-4a3 3 0 0 1 3-3h4"; text: root.tools-compact ? "" : Tr.t("Image"); tip: Tr.t("An emoji, a picture or a GIF on the video"); clicked => { Ed.act("sticker"); } }
+                Tool { icon: "M12 2v20 M4 7l16 10 M20 7L4 17"; text: Tr.t(root.tools-compact ? "" : "Freeze"); tip: Tr.t("Freeze frame at the playhead (F)"); clicked => { Ed.act("freeze"); } }
                 Tool {
                     icon: "M5 5h14a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2z M10 10.5a2 2 0 1 0 0 3 M17 10.5a2 2 0 1 0 0 3";
-                    text: root.tools-compact ? "" : Ed.listening ? "Listening…" : "Captions";
-                    tip: "Auto captions from your mic and Discord (C)";
+                    text: Tr.t(root.tools-compact ? "" : Ed.listening ? "Listening…" : "Captions");
+                    tip: Tr.t("Auto captions from your mic and Discord (C)");
                     enabled: !Ed.listening;
                     clicked => { Ed.act("cap"); }
                 }
             }
             Rectangle { horizontal-stretch: 1; }
             Rectangle {
-                y: 4px;
                 width: snt.width;
-                height: 30px;
-                snt := Tool { icon: "M6 3v8a6 6 0 0 0 12 0V3h-4v8a2 2 0 0 1-4 0V3z"; text: root.tools-compact ? "" : "Snap"; on: Ed.snap; tip: "Snapping: pieces stick to the playhead and to each other"; clicked => { Ed.act("snap"); } }
+                // in the middle of the bar like the groups next to it
+                snt := Tool { y: (parent.height - 30px) / 2; icon: "M6 3v8a6 6 0 0 0 12 0V3h-4v8a2 2 0 0 1-4 0V3z"; text: Tr.t(root.tools-compact ? "" : "Snap"); on: Ed.snap; tip: Tr.t("Snapping: pieces stick to the playhead and to each other"); clicked => { Ed.act("snap"); } }
             }
             Group {
-                Tool { icon: "M5 12h14"; tip: "Zoom out (Ctrl+scroll)"; clicked => { Ed.act("zoom-out"); } }
+                Tool { icon: "M5 12h14"; tip: Tr.t("Zoom out (Ctrl+scroll)"); clicked => { Ed.act("zoom-out"); } }
                 Rectangle {
                     width: root.tools-compact ? 64px : 110px;
                     ESlider {
@@ -1577,11 +1682,11 @@ export component EditorView inherits Rectangle {
                         thumb: T.accent;
                         value: Ed.zoom-frac;
                         step: 0.01;
-                        tip: "Timeline zoom"; // L35
+                        tip: Tr.t("Timeline zoom");
                         moved(v) => { Ed.set("zoom", v); }
                     }
                 }
-                Tool { icon: "M12 5v14 M5 12h14"; tip: "Zoom in (Ctrl+scroll)"; clicked => { Ed.act("zoom-in"); } }
+                Tool { icon: Ic.plus; tip: Tr.t("Zoom in (Ctrl+scroll)"); clicked => { Ed.act("zoom-in"); } }
             }
         }
     }
@@ -1623,12 +1728,12 @@ export component EditorView inherits Rectangle {
                 y: 5px;
                 width: 60px;
                 horizontal-alignment: center;
-                text: k.label;
-                font-size: 11px;
+                text: Tr.t(k.label);
+                font-size: T.fs-xs;
                 color: T.dim;
             }
         }
-        // Chat A: bookmarks (yellow triangles on the ruler, like Echo's)
+        // bookmarks (yellow triangles on the ruler, like Echo's)
         for m in Ed.marks: Path {
             x: root.lp + m * tl.pps * 1px - tl.sx - 6px;
             y: 0;
@@ -1649,6 +1754,8 @@ export component EditorView inherits Rectangle {
         if Ed.fx-y >= 0: Rectangle { x: root.lp; y: Ed.fx-y * 1px; height: 34px; background: #ffffff05; }
         // pieces (Echo's .eseg)
         for s in Ed.segs: pc := Rectangle {
+            // a deleted picture (the clip's last piece, kept only for its length) isn't drawn at all
+            visible: !s.novid;
             // other pieces slide when the dragged one pushes them (eased); the dragged one follows the mouse exactly
             property <float> av: s.at;
             animate av { duration: 170ms; easing: ease-out; }
@@ -1657,17 +1764,17 @@ export component EditorView inherits Rectangle {
             animate y { duration: s.drag ? 0ms : 120ms; easing: ease-out; }
             width: max(4px, s.len * tl.pps * 1px - 2px);
             height: 64px;
-            border-radius: 8px;
-            background: s.other ? #2a3346 : #333333;
+            border-radius: T.r-m;
+            background: s.novid ? #ffffff08 : s.other ? #2a3346 : #333333;
             drop-shadow-blur: s.drag ? 18px : s.sel ? 18px : 0;
             drop-shadow-offset-y: s.drag ? 8px : 0;
             drop-shadow-color: s.drag ? #000000b0 : T.hi.with-alpha(0.25);
             property <length> tw: 64px * 16 / 9;
             // 9 Nov: only the tiles in view (was the first 200 - past ~22000 px, zoomed in, the strip went grey)
             property <int> k0: max(0, floor((root.lp - self.x) / self.tw));
-            property <int> n: Ed.tiles.length > 0 && !s.other ? max(0, min(ceil((tl.width - root.lp) / self.tw) + 2, ceil(self.width / self.tw) - self.k0)) : 0;
+            property <int> n: Ed.tiles.length > 0 && !s.other && !s.novid ? max(0, min(ceil((tl.width - root.lp) / self.tw) + 2, ceil(self.width / self.tw) - self.k0)) : 0;
             Rectangle {
-                border-radius: 8px;
+                border-radius: T.r-m;
                 clip: true;
                 for k in pc.n: Image {
                     x: (pc.k0 + k) * pc.tw;
@@ -1695,11 +1802,11 @@ export component EditorView inherits Rectangle {
                     y: 6px;
                     width: spt.preferred-width + 12px;
                     height: 19px;
-                    border-radius: 5px;
+                    border-radius: T.r-s;
                     background: #000000cc;
                     spt := Text {
-                        text: s.label;
-                        font-size: 11.5px;
+                        text: Tr.t(s.label);
+                        font-size: T.fs-xs;
                         font-weight: 600;
                         color: T.text;
                     }
@@ -1715,13 +1822,13 @@ export component EditorView inherits Rectangle {
                     height: 18px;
                     border-radius: 9px;
                     background: T.accent;
-                    Text { text: "⇄"; font-size: 11px; font-weight: 700; color: T.on-accent; horizontal-alignment: center; vertical-alignment: center; }
+                    Text { text: "⇄"; font-size: T.fs-xs; font-weight: 700; color: T.on-accent; horizontal-alignment: center; vertical-alignment: center; }
                 }
             }
             Rectangle {
-                border-radius: 8px;
+                border-radius: T.r-m;
                 border-width: s.sel ? 2px : 1px;
-                border-color: s.sel ? T.hi : #ffffff30;
+                border-color: s.sel ? T.hi : s.novid ? #ffffff1c : #ffffff30;
             }
         }
         // video layers above the main track (Echo's .eov: filmstrip, accent border, "Layer 1" chip; yellow when
@@ -1731,7 +1838,7 @@ export component EditorView inherits Rectangle {
             y: 38px + o.row * 72px;
             width: max(8px, o.len * tl.pps * 1px - 2px);
             height: 64px;
-            border-radius: 7px;
+            border-radius: T.r-s;
             background: o.other ? #2a3346 : #333333;
             opacity: o.down ? 0.5 : 1;
             drop-shadow-blur: o.drag ? 18px : 0;
@@ -1741,7 +1848,7 @@ export component EditorView inherits Rectangle {
             property <int> k0: max(0, floor((root.lp - self.x) / self.tw));
             property <int> n: Ed.tiles.length > 0 && !o.other ? max(0, min(ceil((tl.width - root.lp) / self.tw) + 2, ceil(self.width / self.tw) - self.k0)) : 0;
             Rectangle {
-                border-radius: 7px;
+                border-radius: T.r-s;
                 clip: true;
                 for k in lc.n: Image {
                     x: (lc.k0 + k) * lc.tw;
@@ -1757,12 +1864,12 @@ export component EditorView inherits Rectangle {
                     y: 6px;
                     width: min(parent.width - 12px, lpt.preferred-width + 12px);
                     height: 19px;
-                    border-radius: 5px;
+                    border-radius: T.r-s;
                     background: #000000cc;
                     clip: true;
                     lpt := Text {
-                        text: o.label;
-                        font-size: 11px;
+                        text: Tr.t(o.label);
+                        font-size: T.fs-xs;
                         font-weight: 600;
                         color: T.text;
                     }
@@ -1771,7 +1878,7 @@ export component EditorView inherits Rectangle {
                 if o.sel: Rectangle { x: parent.width - 10px; width: 10px; background: T.hi; }
             }
             Rectangle {
-                border-radius: 7px;
+                border-radius: T.r-s;
                 border-width: 2px;
                 border-color: o.sel ? T.hi : T.accent2;
             }
@@ -1782,7 +1889,7 @@ export component EditorView inherits Rectangle {
             y: tl.ay + a.row * 44px;
             width: max(8px, a.len * tl.pps * 1px - 2px);
             height: 40px;
-            border-radius: 7px;
+            border-radius: T.r-s;
             background: a.mic ? #1f4f7a : #1f6f55;
             border-width: a.sel ? 2px : 1px;
             border-color: a.sel ? T.hi : a.mic ? #3b8fd6 : #2fa57d;
@@ -1799,8 +1906,8 @@ export component EditorView inherits Rectangle {
             Text {
                 x: 12px;
                 width: parent.width - 16px;
-                text: a.label;
-                font-size: 12px;
+                text: Tr.t(a.label);
+                font-size: T.fs-s;
                 font-weight: 600 + T.fw;
                 color: white;
                 vertical-alignment: center;
@@ -1816,7 +1923,7 @@ export component EditorView inherits Rectangle {
             animate y { duration: 140ms; easing: ease-out; }
             width: max(8px, x.len * tl.pps * 1px);
             height: 32px;
-            border-radius: 7px;
+            border-radius: T.r-s;
             background: x.kind == 1 ? #2b2b33 : x.kind == 2 ? #1f4d5c : #4a3b8f;
             border-width: x.sel ? 2px : 1px;
             border-color: x.sel ? T.hi : x.kind == 1 ? #55556a : x.kind == 2 ? #2f8fa8 : #6d5bd0;
@@ -1824,8 +1931,8 @@ export component EditorView inherits Rectangle {
             Text {
                 x: 12px;
                 width: parent.width - 16px;
-                text: x.label;
-                font-size: 12px;
+                text: Tr.t(x.label);
+                font-size: T.fs-s;
                 font-weight: 600 + T.fw;
                 color: white;
                 vertical-alignment: center;
@@ -1878,12 +1985,12 @@ export component EditorView inherits Rectangle {
         // track names (sticky, Echo's .tlab)
         Rectangle { x: 0; y: 26px; width: 96px; height: tl.height - 26px; background: T.rail; Rectangle { x: parent.width - 1px; width: 1px; background: T.line; } }
         TrackLabel { x: 0; y: 0; height: 26px; text: ""; }
-        Text { x: 10px; y: 0; height: 26px; vertical-alignment: center; text: Ed.t-text; font-size: 12px; font-weight: 600; color: T.text; }
-        if Ed.ov-rows > 0: TrackLabel { x: 0; y: 38px; height: Ed.ov-rows * 72px - 8px; icon: "M12 3l9 5-9 5-9-5z M3 13l9 5 9-5"; text: "Layers"; }
-        TrackLabel { x: 0; y: tl.vy; height: 64px; icon: "M5 5h10a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2z M17 10l4-2v8l-4-2"; text: "Video"; }
-        if Ed.aud-rows > 0: TrackLabel { x: 0; y: tl.ay; height: Ed.aud-rows * 44px - 4px; icon: "M4 9v6h4l5 4V5L8 9z M16 9a4 4 0 0 1 0 6"; text: "Audio"; }
-        TrackLabel { x: 0; y: tl.ty; height: Ed.lanes * 34px; icon: "M5 6V4h14v2 M12 4v16 M9 20h6"; text: "Text"; animate height { duration: 140ms; easing: ease-out; } }
-        if Ed.fx-y >= 0: TrackLabel { x: 0; y: Ed.fx-y * 1px; height: 34px; icon: "M6 6h12a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2z M12 9.5a2.5 2.5 0 1 0 0 5a2.5 2.5 0 1 0 0-5z"; text: "Effects"; }
+        Text { x: 10px; y: 0; height: 26px; vertical-alignment: center; text: Ed.t-text; font-size: T.fs-s; font-weight: 600; color: T.text; }
+        if Ed.ov-rows > 0: TrackLabel { x: 0; y: 38px; height: Ed.ov-rows * 72px - 8px; icon: "M12 3l9 5-9 5-9-5z M3 13l9 5 9-5"; text: Tr.t("Layers"); }
+        TrackLabel { x: 0; y: tl.vy; height: 64px; icon: "M5 5h10a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2z M17 10l4-2v8l-4-2"; text: Tr.t("Video"); }
+        if Ed.aud-rows > 0: TrackLabel { x: 0; y: tl.ay; height: Ed.aud-rows * 44px - 4px; icon: "M4 9v6h4l5 4V5L8 9z M16 9a4 4 0 0 1 0 6"; text: Tr.t("Audio"); }
+        TrackLabel { x: 0; y: tl.ty; height: Ed.lanes * 34px; icon: "M5 6V4h14v2 M12 4v16 M9 20h6"; text: Tr.t("Text"); animate height { duration: 140ms; easing: ease-out; } }
+        if Ed.fx-y >= 0: TrackLabel { x: 0; y: Ed.fx-y * 1px; height: 34px; icon: "M6 6h12a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2z M12 9.5a2.5 2.5 0 1 0 0 5a2.5 2.5 0 1 0 0-5z"; text: Tr.t("Effects"); }
         Rectangle { y: 0; height: 1px; background: T.line; }
         tla := TouchArea {
             mouse-cursor: Ed.cursor == "ew" ? MouseCursor.ew-resize : Ed.cursor == "move" ? MouseCursor.grab : MouseCursor.default;
@@ -1938,7 +2045,7 @@ export component EditorView inherits Rectangle {
                 y: sbta.has-hover || sbta.pressed ? 4px : 6px;
                 width: sbar.tw;
                 height: sbta.has-hover || sbta.pressed ? 9px : 6px;
-                border-radius: 4px;
+                border-radius: T.r-s;
                 background: sbta.pressed ? T.muted : sbta.has-hover ? T.dim : T.hover;
                 animate y, height, background { duration: 120ms; }
             }
@@ -1964,10 +2071,10 @@ export component EditorView inherits Rectangle {
             y: 3px;
             width: 20px;
             height: 20px;
-            border-radius: 6px;
+            border-radius: T.r-s;
             background: T.hi;
             opacity: rxa.has-hover ? 1 : 0.85;
-            Text { text: "✕"; font-size: 11px; font-weight: 700; color: black; horizontal-alignment: center; vertical-alignment: center; }
+            Text { text: "✕"; font-size: T.fs-xs; font-weight: 700; color: black; horizontal-alignment: center; vertical-alignment: center; }
             rxa := TouchArea {
                 mouse-cursor: pointer;
                 clicked => { Ed.act("rng-clear"); }
@@ -1976,7 +2083,7 @@ export component EditorView inherits Rectangle {
     }
 
     // ---------- export menu ----------
-    // r2-layout (L39): any press outside closes it and goes on to what's under it (Echo) - the inspector, tools,
+    // any press outside closes it and goes on to what's under it (Echo) - the inspector, tools,
     // Undo, 9:16 too; on the Export button it only closes (the button toggles)
     if Ed.export-menu: TouchArea {
         pointer-event(e) => {
@@ -1997,7 +2104,7 @@ export component EditorView inherits Rectangle {
         width: 350px; // room for "Vertical 1080×1920 (centre crop - use 9:16 to place it)"
         height: em.preferred-height;
         background: T.panel;
-        border-radius: 12px;
+        border-radius: T.r-l;
         border-width: 1px;
         border-color: T.line;
         drop-shadow-blur: 30px;
@@ -2009,14 +2116,14 @@ export component EditorView inherits Rectangle {
             spacing: 2px;
             for p in [
                 { k: "", n: "Export", d: "Same size as the clip" },
-                { k: "yt", n: "YouTube", d: "1080p, 60 FPS" },
+                { k: "yt", n: "YouTube", d: "1080p, up to 60 FPS" },
                 { k: "tt", n: "TikTok / Shorts / Reels", d: Ed.vertical ? "Vertical 1080×1920" : "Vertical 1080×1920 (centre crop - use 9:16 to place it)" },
                 { k: "dc", n: "Discord", d: Ed.dc-text },
                 { k: "mp3", n: "Sound only - MP3", d: "Just the audio, into the Audio folder" },
                 { k: "wav", n: "Sound only - WAV", d: "16-bit 48 kHz, for sound effects" },
             ]: Rectangle {
                 height: 48px;
-                border-radius: 8px;
+                border-radius: T.r-m;
                 background: pa.has-hover ? T.panel2 : transparent;
                 pa := TouchArea {
                     mouse-cursor: pointer;
@@ -2029,8 +2136,48 @@ export component EditorView inherits Rectangle {
                     padding-left: 12px;
                     alignment: center;
                     spacing: 2px;
-                    Text { text: p.n; font-size: 13.5px; font-weight: 600 + T.fw; color: T.text; }
-                    Text { text: p.d; font-size: 11.5px; color: T.muted; }
+                    Text { text: p.n; font-size: T.fs-m; font-weight: 600 + T.fw; color: T.text; }
+                    Text { text: p.d; font-size: T.fs-xs; color: T.muted; }
+                }
+            }
+            if Ed.fps-opts.length > 1: Rectangle {
+                height: 56px;
+                Rectangle { y: 0; height: 1px; background: T.line; }
+                HorizontalLayout {
+                    padding-left: 12px;
+                    padding-right: 12px;
+                    spacing: 8px;
+                    VerticalLayout {
+                        alignment: center;
+                        horizontal-stretch: 1;
+                        Text { text: Tr.t("Frame rate"); font-size: T.fs-s; color: T.text; }
+                        Text { text: Tr.t("Presets stop at 60 FPS"); font-size: T.fs-xs; color: T.dim; }
+                    }
+                    VerticalLayout {
+                        alignment: center;
+                        HorizontalLayout {
+                            spacing: 4px;
+                            for f in Ed.fps-opts: Rectangle {
+                                width: 38px;
+                                height: 28px;
+                                border-radius: T.r-s;
+                                background: Ed.out-fps == f ? T.accent : fa.has-hover ? T.hover : T.panel2;
+                                fa := TouchArea {
+                                    mouse-cursor: pointer;
+                                    clicked => {
+                                        Ed.out-fps = f;
+                                        Ed.set("out-fps", "\{f}");
+                                    }
+                                }
+                                Text {
+                                    text: "\{f}";
+                                    font-size: T.fs-s;
+                                    font-weight: 600 + T.fw;
+                                    color: Ed.out-fps == f ? T.on-accent : T.text;
+                                }
+                            }
+                        }
+                    }
                 }
             }
             Rectangle {
@@ -2043,8 +2190,8 @@ export component EditorView inherits Rectangle {
                     VerticalLayout {
                         alignment: center;
                         horizontal-stretch: 1;
-                        Text { text: "Even out loudness"; font-size: 13px; color: T.text; }
-                        Text { text: "Quiet and loud clips end up equally loud"; font-size: 11px; color: T.dim; wrap: word-wrap; }
+                        Text { text: Tr.t("Even out loudness"); font-size: T.fs-s; color: T.text; }
+                        Text { text: Tr.t("Quiet and loud clips end up equally loud"); font-size: T.fs-xs; color: T.dim; wrap: word-wrap; }
                     }
                     Rectangle {
                         width: 38px;
@@ -2064,19 +2211,19 @@ export component EditorView inherits Rectangle {
         pointer-event(e) => {
             if (e.kind == PointerEventKind.down) {
                 Ed.sticker-menu = false;
-                // r2-layout (L39): the click goes on to what's under it (Echo)
+                // the click goes on to what's under it (Echo)
                 Over.pass(self.absolute-position.x + self.mouse-x, self.absolute-position.y + self.mouse-y, Over.btn-no(e.button));
             }
         }
     }
     if Ed.sticker-menu: Rectangle {
-        // r2-layout (L19): Echo's #estk - above the Sticker button, at its left edge, kept inside the window
+        // Echo's #estk - above the Sticker button, at its left edge, kept inside the window
         x: max(8px, min(stkbtn.absolute-position.x - root.absolute-position.x, root.width - self.width - 8px));
         y: max(8px, stkbtn.absolute-position.y - root.absolute-position.y - self.height - 8px);
         width: 9 * 40px + 2 * 10px;
         height: 4 * 40px + 2 * 10px + 46px;
         background: T.panel;
-        border-radius: 12px;
+        border-radius: T.r-l;
         border-width: 1px;
         border-color: T.line;
         drop-shadow-blur: 30px;
@@ -2088,7 +2235,7 @@ export component EditorView inherits Rectangle {
             y: 10px + floor(k / 9) * 40px;
             width: 38px;
             height: 38px;
-            border-radius: 8px;
+            border-radius: T.r-m;
             background: ea.has-hover ? T.panel2 : transparent;
             Image { width: 28px; height: 28px; source: im; image-fit: contain; }
             ea := TouchArea {
@@ -2103,7 +2250,7 @@ export component EditorView inherits Rectangle {
             x: 10px;
             y: parent.height - 42px;
             width: parent.width - 20px;
-            text: "Picture or GIF from your PC…";
+            text: Tr.t("Picture or GIF from your PC…");
             clicked => {
                 Ed.sticker-menu = false;
                 Ed.act("sticker-pic");
@@ -2117,7 +2264,7 @@ export component EditorView inherits Rectangle {
         pointer-event(e) => {
             if (e.kind == PointerEventKind.down) {
                 Ed.menu-open = false;
-                // r2-layout (L39): ...and goes on to what's under it (Echo), e.g. a right-click opens the menu there
+                // ...and goes on to what's under it (Echo), e.g. a right-click opens the menu there
                 Over.pass(self.absolute-position.x + self.mouse-x, self.absolute-position.y + self.mouse-y, Over.btn-no(e.button));
             }
         }
@@ -2128,7 +2275,7 @@ export component EditorView inherits Rectangle {
         width: 230px;
         height: ml.preferred-height;
         background: T.panel;
-        border-radius: 10px;
+        border-radius: T.r-m;
         border-width: 1px;
         border-color: T.line;
         drop-shadow-blur: 40px;
@@ -2139,14 +2286,14 @@ export component EditorView inherits Rectangle {
             padding: 5px;
             for it in Ed.menu-items: Rectangle {
                 height: it.sep ? 9px : 32px;
-                border-radius: 7px;
-                background: !it.sep && !it.off && mia.has-hover ? T.panel2 : transparent;
+                border-radius: T.r-s;
+                if !it.sep && !it.off: HoverC { on: mia.has-hover; border-radius: T.r-s; }
                 if it.sep: Rectangle { x: 2px; y: 4px; width: parent.width - 4px; height: 1px; background: T.line; }
                 if !it.sep: HorizontalLayout {
                     padding-left: 10px;
                     padding-right: 10px;
                     opacity: it.off ? 0.35 : 1;
-                    Text { text: it.label; font-size: 13px; color: T.text; vertical-alignment: center; horizontal-stretch: 1; }
+                    Text { text: it.label; font-size: T.fs-s; color: T.text; vertical-alignment: center; horizontal-stretch: 1; }
                     if it.key != "": Kbd { y: 6px; text: it.key; }
                 }
                 mia := TouchArea {

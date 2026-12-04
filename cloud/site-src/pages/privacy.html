@@ -1,7 +1,7 @@
 <!-- title: Privacy policy - Echo | desc: What data the Echo app and Echo Cloud collect, why, how long it's kept and your rights. Echo doesn't sell your data, show ads or use tracking cookies. -->
 <article class="doc">
   <h1>Privacy Policy</h1>
-  <p class="updated">Last updated: 10 November 2026</p>
+  <p class="updated">Last updated: 3 December 2026</p>
 
   <p>This policy explains what personal data Echo collects and why. Echo is run from Denmark and is the data controller for Echo Cloud.
     Contact: <a href="mailto:support@echoclip.link">support@echoclip.link</a>.</p>
@@ -20,7 +20,7 @@
       you a private link to paste to whoever helps you. Anyone with that link can read the log. It is deleted after 14 days.</li>
   </ul>
   <p>The one automatic connection: an installed Echo asks echoclip.link every few hours whether a newer version exists.
-    That request contains Echo's version number, your system type (Windows or Linux) and a few anonymous performance numbers: how much memory and processor time Echo itself used on average and at most since the last check (also while recording), how many minutes that was measured over, split by what Echo was doing in those minutes (in the tray, open, in use, or playing a clip), and what it ran on - the model names of your processor and graphics card, how much memory (RAM) and how many processor cores the PC has, your Windows or Linux version (on Linux also the desktop, like KDE Plasma on Wayland), and your recording settings (resolution, frame rate and encoder). There is no ID in it, and nothing about you, your PC's name, your files or your games. We use these totals to keep Echo light on all kinds of PCs and to show how light it is. You can turn the performance numbers off in Settings → App Settings → "Send anonymous performance numbers"; the update check then only contains the version number and system type. Like any web request it also reveals your IP address,
+    That request contains Echo's version number, your system type (Windows or Linux) and a few anonymous performance numbers: how much memory and processor time Echo itself used on average and at most since the last check (also while recording), how many minutes that was measured over, split by what Echo was doing in those minutes (in the tray, open, in use, or playing a clip) and by which part of Echo used the processor time (its window, the screen capture, the sound, the recorder, other background work like saving clips), and what it ran on - the model names of your processor and graphics card, how much memory (RAM) and how many processor cores the PC has, your Windows or Linux version (on Linux also the desktop, like KDE Plasma on Wayland), your recording settings (resolution, frame rate and encoder), whether the clip player decoded the last clip on the graphics card, and how the recorder handles sound (sample rate, number of channels and tracks, and whether the microphone noise filter is on), and - only when the graphics card's video encoder fails to start - the short error messages of that try, with file and folder names taken out. There is no ID in it, and nothing about you, your PC's name, your files or your games. We use these totals to keep Echo light on all kinds of PCs and to show how light it is. You can turn the performance numbers off in Settings → App Settings → "Send anonymous performance numbers"; the update check then only contains the version number and system type. Like any web request it also reveals your IP address,
     which our hosting provider may keep in short-lived logs. We count how many copies of each Echo version check in per day; so the same
     computer isn't counted twice that day, we keep a scrambled code made from your IP address for two days - never the address itself. We also note the country
     the check came from (as our hosting provider reports it), only the country. The first time a new install checks, it also sends a one-time "new install" signal so we can count how many times Echo is installed; nothing that identifies you is kept.</p>
@@ -30,17 +30,18 @@
   <div class="tablewrap"><table>
     <tr><th>Data</th><th>Why</th><th>How long</th></tr>
     <tr><td>Your email address</td><td>To create your account and send sign-in codes</td><td>Until you close your account</td></tr>
-    <tr><td>Sign-in sessions (stored only as a scrambled hash)</td><td>To keep you signed in in Echo</td><td>Until you sign out, or 180 days without use</td></tr>
+    <tr><td>Sign-in sessions (stored only as a scrambled hash)</td><td>To keep you signed in in Echo and on this website</td><td>Until you sign out, or 180 days without use</td></tr>
     <tr><td>Your clips and their file names</td><td>To store them, sync them to your PCs and serve your share links</td><td>Until you delete them or close your account</td></tr>
     <tr><td>Share links you create</td><td>So the link plays your clip</td><td>Until the link expires, you remove the clip, or close your account</td></tr>
+    <tr><td>Supporter pack and plan payments: amount, date, your account, and your email address as a scrambled code (not readable)</td><td>To give your profile its badge</td><td>Until you close your account or the payment is refunded; a payment without an account: as long as Echo runs, so the badge can be found later</td></tr>
     <tr><td>Your plan, storage used, and Polar subscription ID</td><td>To give you the right amount of space</td><td>Until you close your account (payment records: see Polar)</td></tr>
     <tr><td>IP address</td><td>To stop abuse, like sign-in code spam (rate limits)</td><td>About 1-2 days</td></tr>
     <tr><td>Server logs (errors, sign-in and payment events)</td><td>To fix problems</td><td>A few days</td></tr>
     <tr><td>Backups of the account data above (not your clips)</td><td>To recover from a server failure</td><td>14 days, then deleted automatically</td></tr>
   </table></div>
   <p>The legal basis is the contract with you (to provide Echo Cloud) and our legitimate interest in keeping the service safe (rate limits, logs).
-    We do not sell your data, show ads or use tracking cookies. The website uses no cookies at all.
-    It only counts page views, downloads and clicks on a few buttons, plus which website sent you here, as daily totals.
+    We do not sell your data, show ads or use tracking cookies. The website uses no cookies at all. If you sign in here, your browser keeps the session in its own storage until you sign out.
+    It only counts page views, downloads and clicks on a few buttons, plus which website sent you here, as daily totals. On the Echo Premium page it also counts which plans and extras people rest the mouse on, tap or scroll to, in the same daily totals.
     To count each visitor once per day it uses a scrambled code of your IP address and browser that can't be turned back
     and is deleted after 2 days; no IP addresses are stored.</p>
 
@@ -48,16 +49,17 @@
   <ul>
     <li><b>Cloudflare</b> - hosts the website and server, and stores clips (R2) and account data (D1). Data may be processed outside the EU; Cloudflare uses the EU Standard Contractual Clauses and the EU-US Data Privacy Framework.</li>
     <li><b>Resend</b> - sends the sign-in code emails and the feedback you send from Echo (EU region).</li>
-    <li><b>Polar</b> - handles payments as merchant of record, together with its payment provider Stripe. When you buy a plan, Polar receives your payment details and billing information under its own privacy policy (see <a href="https://polar.sh" rel="noopener">polar.sh</a>). We never see your card details.</li>
+    <li><b>Polar</b> - handles payments as merchant of record, together with its payment provider Stripe. When you buy a plan or the Supporter pack, Polar receives your payment details and billing information under its own privacy policy (see <a href="https://polar.sh" rel="noopener">polar.sh</a>). We never see your card details.</li>
   </ul>
 
   <h2>Share links</h2>
   <p>Anyone with a share link can watch that clip. The link contains a random code, so it can't be guessed, but anyone you send it to can pass it on.</p>
 
   <h2>Profiles (optional)</h2>
-  <p>If you make a profile in Echo (Settings → Profile), its @name, name, picture, bio, colour, the clips you pin and how many followers you have are public at echoclip.link/u/yourname, and your share links show your name. Who you follow, and who follows you, is never shown - only the count. Deleting the profile removes all of it; your clips and share links stay.</p>
+  <p>If you make a profile in Echo (Settings → Profile), its @name, name, picture, bio, colour, the clips you pin, your badges, the month you made it, how many followers you have and how often your shared clips were watched are public at echoclip.link/u/yourname, and your share links show your name. Who you follow, and who follows you, is never shown - only the count. Deleting the profile removes all of it; your clips and share links stay.</p>
+  <p>A profile can have a song from Spotify, SoundCloud or YouTube. Its player loads from that site only when a visitor presses play, and from then on that site's own privacy policy applies to it. Before the press, those sites get nothing from the profile page.</p>
   <h2>Reports and moderation</h2>
-  <p>Anyone can report a share link or profile with the "Report" link on its page. We keep what was reported, the reason, the details you write and - only if you give it - your email, so a moderator can act on it and we can answer you. We don't keep your IP address with it (only a one-day code that stops the same report being sent twice). Reports are seen by Echo's moderators (volunteers chosen by us) and by us; moderators never see account emails. Reports are kept as long as needed to handle them and to show what was done.</p>
+  <p>Anyone can report a share link or profile with the "Report" link on its page. We keep what was reported, the reason, the details you write and - only if you give it - your email, so a moderator can act on it and we can answer you. We don't keep your IP address with it (only a one-day code that stops the same report being sent twice). Reports are seen by Echo's moderators (volunteers chosen by us) and by us; moderators never see account emails. Reports are kept as long as needed to handle them and to show what was done. If sharing is paused for an account, we keep the reason and until when; moderators can write short notes about an account. Both go when the account is deleted.</p>
 
   <h2>Your rights</h2>
   <p>You can ask to see, correct, download or delete your data, or object to how we use it. Email
@@ -69,5 +71,5 @@
   <p>Echo Cloud is not meant for children under 13, and we don't knowingly create accounts for them.</p>
 
   <h2>Changes</h2>
-  <p>If this policy changes in an important way, we will email Echo Cloud users before the change takes effect.</p>
+  <p>We may update this policy. The date at the top says when, and the policy on this page counts from then on.</p>
 </article>

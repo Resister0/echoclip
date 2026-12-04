@@ -2,7 +2,7 @@
 document.documentElement.classList.add('m-enter', 'mo-js');
 setTimeout(() => document.documentElement.classList.add('m-enter-done'), 700);
 setTimeout(() => document.documentElement.classList.add('mo-safe'), 2500);
-// big screens (11 Nov 2026, the user: 1080p and 1440p must look like the same design): the page is laid out for a
+// big screens (11 Nov 2026: 1080p and 1440p must look like the same design): the page is laid out for a
 // 1600x900 screen and scaled up from there, so 1920x1080 and 2560x1440 show the same page, only sharper.
 // zoom = the smaller of width/1600 and height/900, never under 1 (laptops and phones keep the normal layout)
 (() => {

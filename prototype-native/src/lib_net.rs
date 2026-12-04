@@ -1,4 +1,4 @@
-//! Chat B: Echo's internet requests (src-tauri net.rs: reqwest blocking + rustls, same TLS stack), the Echo Cloud
+//! Echo's internet requests (src-tauri net.rs: reqwest blocking + rustls, same TLS stack), the Echo Cloud
 //! server call (ec_call), the log (proto.log next to the exe), text clipboard, and Echo's secrets in settings.json
 //! (Windows DPAPI "enc:<hex>" via crypt32.dll at run time; Linux "ks:" = desktop keyring via secret-tool).
 //! Anyone may use these: crate::lib_net::request / ec_call / log_line / copy_text / secret_get.
@@ -52,7 +52,16 @@ pub fn request(method: &str, url: &str, headers: Vec<(String, String)>, body: Op
 
 /// A small file into memory (profile pictures, share-page thumbnails); 15 s timeout, one try
 pub fn get_bytes(url: &str) -> Result<Vec<u8>, String> {
-    let c = client(Some(Duration::from_secs(15)))?;
+    // one client for all of them: a page's pictures come over the same connection, not a new one (with its own
+    // secure handshake) per picture
+    static C: std::sync::OnceLock<reqwest::blocking::Client> = std::sync::OnceLock::new();
+    let c = match C.get() {
+        Some(c) => c,
+        None => {
+            let c = client(Some(Duration::from_secs(15)))?;
+            C.get_or_init(|| c)
+        }
+    };
     let resp = c.get(url).send().map_err(describe)?;
     if !resp.status().is_success() {
         return Err(format!("{url} answered {}", resp.status().as_u16()));
@@ -158,8 +167,25 @@ pub fn bg<T: Send + 'static>(work: impl FnOnce() -> T + Send + 'static, done: im
 }
 
 // ---------- log ----------
+/// proto.log next to the exe where that folder can be written to, else the temp folder (22 Nov 2026: an AppImage's
+/// own folder is read-only, so the "native app log" part of a sent log was always empty on Linux)
 pub fn log_path() -> PathBuf {
-    std::env::current_exe().ok().and_then(|e| e.parent().map(|p| p.join("proto.log"))).unwrap_or_else(|| std::env::temp_dir().join("echo-native.log"))
+    static P: std::sync::OnceLock<PathBuf> = std::sync::OnceLock::new();
+    P.get_or_init(|| {
+        let next = std::env::current_exe().ok().and_then(|e| e.parent().map(|p| p.join("proto.log")));
+        match next {
+            Some(p) if std::fs::OpenOptions::new().create(true).append(true).open(&p).is_ok() => p,
+            _ => {
+                // /tmp is RAM on many Linux PCs: never let it grow past 2 MB (started fresh at the next start)
+                let t = std::env::temp_dir().join("echo-native.log");
+                if std::fs::metadata(&t).map(|m| m.len() > 2_000_000).unwrap_or(false) {
+                    let _ = std::fs::remove_file(&t);
+                }
+                t
+            }
+        }
+    })
+    .clone()
 }
 
 pub fn log_line(msg: &str) {

@@ -42,13 +42,109 @@ pub fn listen_show(cb: impl Fn() + Send + 'static) {
     });
 }
 
-/// Seconds since the last keyboard / mouse input (KDE / freedesktop screensaver D-Bus; 0 if unknown).
+/// Seconds since the last keyboard / mouse input (0 if unknown).
 pub fn idle_seconds() -> u64 {
+    if let Some(t) = wl_idle::seconds() {
+        return t;
+    }
+    // X11 desktops, and GNOME's own counter
     use dbus::blocking::Connection;
     let Ok(c) = Connection::new_session() else { return 0 };
-    let p = c.with_proxy("org.freedesktop.ScreenSaver", "/org/freedesktop/ScreenSaver", std::time::Duration::from_secs(2));
-    let r: Result<(u32,), _> = p.method_call("org.freedesktop.ScreenSaver", "GetSessionIdleTime", ());
-    r.map(|(ms,)| ms as u64 / 1000).unwrap_or(0)
+    let ask = std::time::Duration::from_secs(2);
+    let r: Result<(u32,), _> = c
+        .with_proxy("org.freedesktop.ScreenSaver", "/org/freedesktop/ScreenSaver", ask)
+        .method_call("org.freedesktop.ScreenSaver", "GetSessionIdleTime", ());
+    if let Ok((ms,)) = r {
+        return ms as u64 / 1000;
+    }
+    let r: Result<(u64,), _> = c
+        .with_proxy("org.gnome.Mutter.IdleMonitor", "/org/gnome/Mutter/IdleMonitor/Core", ask)
+        .method_call("org.gnome.Mutter.IdleMonitor", "GetIdletime", ());
+    r.map(|(ms,)| ms / 1000).unwrap_or(0)
+}
+
+/// Time without input on Wayland (ext-idle-notify: KDE, wlroots). KDE answers the D-Bus question above with "not supported"
+/// there, so idle was always 0 and nothing that waits for an unused PC ever ran.
+mod wl_idle {
+    use std::sync::atomic::{AtomicBool, AtomicU64, Ordering::Relaxed};
+    use std::time::{Duration, SystemTime, UNIX_EPOCH};
+    use wayland_client::globals::{registry_queue_init, GlobalListContents};
+    use wayland_client::protocol::{wl_registry, wl_seat::WlSeat};
+    use wayland_client::{Connection, Dispatch, Proxy, QueueHandle};
+    use wayland_protocols::ext::idle_notify::v1::client::ext_idle_notification_v1::{Event, ExtIdleNotificationV1};
+    use wayland_protocols::ext::idle_notify::v1::client::ext_idle_notifier_v1::ExtIdleNotifierV1;
+
+    /// the desktop speaks up after this long without input
+    const AFTER: u64 = 60;
+    /// unix time of the last input, 0 = the PC is in use
+    static SINCE: AtomicU64 = AtomicU64::new(0);
+    static RUNS: AtomicBool = AtomicBool::new(false);
+    /// when it last failed to start: asked again after ten minutes (the desktop restarted, X11 has none)
+    static FAILED: AtomicU64 = AtomicU64::new(0);
+
+    fn unix() -> u64 {
+        SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0)
+    }
+
+    /// None = not Wayland, or a desktop without it
+    pub fn seconds() -> Option<u64> {
+        std::env::var_os("WAYLAND_DISPLAY")?;
+        let now = unix();
+        if !RUNS.load(Relaxed) {
+            if now.saturating_sub(FAILED.load(Relaxed)) < 600 {
+                return None;
+            }
+            let (tx, rx) = std::sync::mpsc::channel();
+            std::thread::spawn(move || run(tx));
+            if !rx.recv_timeout(Duration::from_secs(2)).unwrap_or(false) {
+                FAILED.store(now, Relaxed);
+                return None;
+            }
+        }
+        Some(match SINCE.load(Relaxed) {
+            0 => 0,
+            t => now.saturating_sub(t),
+        })
+    }
+
+    struct St;
+
+    /// Waits for the desktop's "idle" / "in use" until the connection ends; no wake-ups in between.
+    fn run(started: std::sync::mpsc::Sender<bool>) {
+        let Ok(conn) = Connection::connect_to_env() else { return };
+        let Ok((globals, mut queue)) = registry_queue_init::<St>(&conn) else { return };
+        let qh = queue.handle();
+        let Ok(seat) = globals.bind::<WlSeat, _, _>(&qh, 1..=1, ()) else { return };
+        let Ok(n) = globals.bind::<ExtIdleNotifierV1, _, _>(&qh, 1..=1, ()) else { return };
+        let _note = n.get_idle_notification((AFTER * 1000) as u32, &seat, &qh, ());
+        if queue.roundtrip(&mut St).is_err() || RUNS.swap(true, Relaxed) {
+            return;
+        }
+        SINCE.store(0, Relaxed);
+        let _ = started.send(true);
+        while queue.blocking_dispatch(&mut St).is_ok() {}
+        SINCE.store(0, Relaxed);
+        RUNS.store(false, Relaxed);
+    }
+
+    impl Dispatch<ExtIdleNotificationV1, ()> for St {
+        fn event(_: &mut Self, _: &ExtIdleNotificationV1, e: Event, _: &(), _: &Connection, _: &QueueHandle<Self>) {
+            match e {
+                Event::Idled => SINCE.store(unix().saturating_sub(AFTER), Relaxed),
+                Event::Resumed => SINCE.store(0, Relaxed),
+                _ => {}
+            }
+        }
+    }
+    impl Dispatch<wl_registry::WlRegistry, GlobalListContents> for St {
+        fn event(_: &mut Self, _: &wl_registry::WlRegistry, _: wl_registry::Event, _: &GlobalListContents, _: &Connection, _: &QueueHandle<Self>) {}
+    }
+    impl Dispatch<WlSeat, ()> for St {
+        fn event(_: &mut Self, _: &WlSeat, _: <WlSeat as Proxy>::Event, _: &(), _: &Connection, _: &QueueHandle<Self>) {}
+    }
+    impl Dispatch<ExtIdleNotifierV1, ()> for St {
+        fn event(_: &mut Self, _: &ExtIdleNotifierV1, _: <ExtIdleNotifierV1 as Proxy>::Event, _: &(), _: &Connection, _: &QueueHandle<Self>) {}
+    }
 }
 
 /// Free bytes on the drive that holds `dir`.
@@ -76,7 +172,7 @@ pub fn notify(title: &str, sub: &str, ok: bool) {
             let c = dbus::blocking::Connection::new_session().ok()?;
             let p = c.with_proxy("org.freedesktop.Notifications", "/org/freedesktop/Notifications", std::time::Duration::from_secs(3));
             // KDE turns on Do Not Disturb by itself while the screen is shared - and the Flatpak records THROUGH screen
-            // sharing, so nothing pops up (chat 26). Remember it: the window shows a one-time tip (desktop_dnd).
+            // sharing, so nothing pops up. Remember it: the window shows a one-time tip (desktop_dnd).
             // ("critical" urgency gets past DND, but KDE keeps those up until clicked away - rejected.)
             use dbus::blocking::stdintf::org_freedesktop_dbus::Properties;
             if let Ok(on) = p.get::<bool>("org.freedesktop.Notifications", "Inhibited") { DND.store(if on { 2 } else { 1 }, Ordering::Relaxed); }
@@ -92,7 +188,7 @@ pub fn notify(title: &str, sub: &str, ok: bool) {
                     if !SAID.swap(true, Ordering::Relaxed) { crate::recorder::log_line(&format!("notify: the desktop refused the notification: {e}")); } }).ok()?;
             Some(id)
         })();
-        // every notification in the log (chat 25: none showed in the Flatpak, no error either)
+        // every notification in the log (none showed in the Flatpak, no error either)
         crate::recorder::log_line(&format!("notify: \"{title}\" -> {}", sent.map_or("not sent (no session bus?) - trying notify-send".to_string(), |id| format!("shown as #{id}{}",
             match DND.load(Ordering::Relaxed) { 2 => " - but the desktop's Do Not Disturb is ON (popups only in the history)", 1 => " (Do Not Disturb off)", _ => "" }))));
         match sent {
@@ -199,7 +295,7 @@ pub fn portal_pick(title: &str, filter: Option<(&str, &str)>, folder: bool) -> O
 }
 
 /// Start with the computer, Flatpak style: the Background portal writes the autostart entry for us
-/// (~/.config/autostart is outside the sandbox). Fire and forget - the desktop may ask the user once.
+/// (~/.config/autostart is outside the sandbox). Fire and forget - the desktop may ask you once.
 pub fn portal_autostart(on: bool) {
     std::thread::spawn(move || {
         use dbus::arg::{PropMap, RefArg, Variant};
@@ -229,13 +325,13 @@ pub fn portal_autostart(on: bool) {
 
 // ---------------- Flatpak first start: one dialog at a time ----------------
 // The sandbox asks the desktop for everything: shortcuts (KDE dialog) and screen recording (screen-share
-// dialog). All of them at once on top of the Welcome screen was a mess (chat 25): the shortcut dialog
+// dialog). All of them at once on top of the Welcome screen was a mess: the shortcut dialog
 // waits for the Welcome screen, the screen-share dialog waits for the shortcut dialog.
 
 static PORTALS_OPEN: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 static SHORTCUTS_SETTLED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
-/// May the shortcut portal ask the user yet? (always outside the Flatpak)
+/// May the shortcut portal ask you yet? (always outside the Flatpak)
 pub fn portals_open() -> bool {
     !in_flatpak() || PORTALS_OPEN.load(std::sync::atomic::Ordering::Relaxed)
 }
@@ -278,35 +374,6 @@ pub fn portal_screenshot(out: &std::path::Path) -> bool {
     ok && std::fs::metadata(out).map_or(false, |m| m.len() > 0)
 }
 
-/// Flatpak: what the player's video engine has to work with, once at start (the player ran 16-19 fps at 1440p
-/// in the sandbox, chat 25): GPU decode needs GStreamer's "va" plugin + a VA-API driver + /dev/dri.
-pub fn flatpak_video_report() {
-    std::thread::spawn(|| {
-        let mut dirs: Vec<String> = std::env::var("GST_PLUGIN_SYSTEM_PATH").unwrap_or_default()
-            .split(':').filter(|d| !d.is_empty()).map(String::from).collect();
-        for d in ["/usr/lib/x86_64-linux-gnu/gstreamer-1.0", "/usr/lib/aarch64-linux-gnu/gstreamer-1.0", "/usr/lib/gstreamer-1.0",
-                  "/app/lib/gstreamer-1.0", "/usr/lib/extensions/gstreamer-1.0"] {
-            if !dirs.iter().any(|x| x == d) { dirs.push(d.into()); }
-        }
-        let has = |f: &str| dirs.iter().find(|d| std::path::Path::new(d).join(f).exists()).cloned();
-        let plug: Vec<String> = [("va", "libgstva.so"), ("vaapi", "libgstvaapi.so"), ("libav", "libgstlibav.so"), ("openh264", "libgstopenh264.so")]
-            .iter().map(|(n, f)| format!("{n} {}", has(f).map_or("no".to_string(), |d| format!("yes ({d})")))).collect();
-        let mut drv: Vec<String> = Vec::new();
-        for d in std::env::var("LIBVA_DRIVERS_PATH").unwrap_or_default().split(':').filter(|d| !d.is_empty()) {
-            if let Ok(rd) = std::fs::read_dir(d) {
-                for e in rd.flatten() {
-                    let n = e.file_name().to_string_lossy().to_string();
-                    if n.ends_with("_drv_video.so") { drv.push(format!("{n} in {d}")); }
-                }
-            }
-        }
-        let render = std::fs::read_dir("/dev/dri").map(|rd| rd.flatten().filter(|e| e.file_name().to_string_lossy().starts_with("renderD")).count()).unwrap_or(0);
-        crate::recorder::log_line(&format!("flatpak: player video - GStreamer plugins: {}; VA-API drivers: {}; GPU render nodes: {render}; WEBKIT_DMABUF_RENDERER_FORCE_SHM={}",
-            plug.join(", "), if drv.is_empty() { "none found".to_string() } else { drv.join(", ") },
-            std::env::var("WEBKIT_DMABUF_RENDERER_FORCE_SHM").unwrap_or_else(|_| "(not set)".into())));
-    });
-}
-
 /// "Show in folder": the file manager opens the clip's folder with the clip selected. Straight over D-Bus
 /// (FileManager1 - Dolphin, Nautilus…; dbus-send isn't in the Flatpak = the folder button did nothing there),
 /// then the Flatpak's OpenURI portal (OpenDirectory). false = the caller falls back to xdg-open.
@@ -340,24 +407,4 @@ pub fn show_in_folder(path: &std::path::Path) -> bool {
     })();
     if let Some(h) = &how { crate::recorder::log_line(&format!("folder: shown ({h})")); }
     how.is_some()
-}
-
-/// Which WebKitGTK + Mesa (graphics driver) this Echo runs on, once ~8 s after start: the Flatpak brings its
-/// own (GNOME runtime + Flathub's Mesa), the normal build uses the system's - to compare when only one freezes.
-pub fn lib_report() {
-    std::thread::spawn(|| {
-        std::thread::sleep(std::time::Duration::from_secs(8));
-        let maps = std::fs::read_to_string("/proc/self/maps").unwrap_or_default();
-        let mut libs: Vec<String> = Vec::new();
-        for l in maps.lines() {
-            let Some(path) = l.split_whitespace().nth(5) else { continue };
-            let name = path.rsplit('/').next().unwrap_or("");
-            if (name.starts_with("libwebkit2gtk") || name.starts_with("libgallium") || name.contains("radeonsi") || name.starts_with("libEGL_mesa")
-                || name.starts_with("libgtk-3") || name.starts_with("libgstreamer-1.0")) && !libs.iter().any(|x| x == path) {
-                libs.push(path.to_string());
-            }
-        }
-        crate::recorder::log_line(&format!("linux: libraries ({}): {}", if in_flatpak() { "Flatpak" } else { "system" },
-            if libs.is_empty() { "none found".into() } else { libs.join(", ") }));
-    });
 }

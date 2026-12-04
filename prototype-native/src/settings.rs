@@ -1,6 +1,6 @@
 //! Settings page: Echo's settings.json, read and written key by key.
 //!
-//! The file is Echo's own (%APPDATA%\Clipper\settings.json). The prototype only ever changes the keys you touch:
+//! The file is Echo's own (%APPDATA%\EchoClip\settings.json, was Clipper). The prototype only ever changes the keys you touch:
 //! it re-reads the file, replaces that one key, and swaps the file in atomically (tmp + rename) - every other
 //! field, including the encrypted secrets ("enc:..."), stays byte-for-byte what Echo wrote.
 //! Note: a RUNNING Echo keeps its own copy in memory and writes it back on its next save (it doesn't watch the
@@ -32,21 +32,27 @@ fn defaults() -> Value {
         "screenshot_key": if cfg!(target_os = "linux") { "Alt+F12" } else { "Shift+F10" },
         "bookmark_key": "Shift+F9", "show_overlay": true, "on_this_day": true, "idle_pause_min": 0,
         "copy_default": "full", "discord_free_mb": 20.0, "discord_basic_mb": 50.0, "discord_nitro_mb": 1000.0, "discord_custom_mb": 100.0,
-        "games": [], "only_while_game": false, "sound_on_mark": true, "sound_on_shot": true, "sound_on_stop": true,
-        "sound_files": {}, "session_key": "", "mic_mute_key": "", "show_key": "", "push_to_talk": false, "ptt_key": "",
+        "games": [], "only_while_game": false, "record_discord_calls": false, "sound_on_mark": true, "sound_on_shot": true, "sound_on_stop": true,
+        "sound_files": {}, "session_key": "", "mic_mute_key": "", "show_key": "", "privacy_key": "", "clear_after_clip": false, "language": "", "push_to_talk": false, "ptt_key": "",
         "mic_denoise": true, "cleanup_days": 0, "lib_view": "grid",
         "shrink_old": false, "shrink_days": 30, "shrink_av1": true, "smart_bitrate": true, "capture_cursor": true,
-        "share_watermark": true, "smart_quality": 72, "pad_buttons": 0, "pad_seconds": 0, "watermark_style": "link",
+        "share_watermark": true, "cloud_1440": false, "smart_quality": 72, "pad_buttons": 0, "pad_seconds": 0, "watermark_style": "link",
         "theme": if cfg!(target_os = "linux") { "system" } else { "" }, "theme_accent": "", "theme_bg": "", "theme_hi": "",
         "monitor": "", "mix_mode": "all", "vol_game": 1.0, "vol_discord": 1.0, "vol_browser": 1.0, "vol_music": 1.0,
         "mix_game": true, "mix_discord": true, "mix_browser": false, "mix_music": false, "mic_mono": false,
-        "cloud_free_after": false, "link_days": 0, "auto_copy_link": false, "cloud_upload": "favs", "cloud_download": false, "dl_v": 1,
-        "capture": "screen", "codec": "h264", "ec_email": "", "cloud_accounts": [], "cloud_target": ""
+        "cloud_free_after": false, "link_days": 0, "up_limit": 0, "auto_copy_link": false, "cloud_upload": "favs", "cloud_download": false, "dl_v": 1,
+        "capture": "screen", "codec": "h264", "ec_email": "", "cloud_accounts": [], "cloud_target": "",
+        // Quality > Recording: "" = the same as Clipping; the tab shown last. Without them here set() said "unknown setting".
+        "quality_tab": "", "rec_resolution": "", "rec_rc": "", "rec_preset": "very_high",
+        // the library grid: clips per row (fewer when the window is narrow), play a clip under the mouse
+        "lib_cols": "4", "hover_play": true,
+        "auto_clips": false, "auto_do": "clip", "auto_before": 15, "auto_after": 5, "auto_max": 20,
+        "auto_gap": 0, "auto_pause": 0, "auto_skip_own": true, "auto_tag": true, "auto_popup": "on", "auto_sound": "auto", "auto_volume": 0.5
     })
 }
 
 /// Echo's settings file: ECHO_SETTINGS (test hook), else exactly the file Echo's own settings.rs uses (echo-core:
-/// %APPDATA%\Clipper\settings.json; on Linux rec_core points APPDATA at ~/.config) - Chat B: one file for both
+/// %APPDATA%\EchoClip\settings.json, was Clipper; on Linux rec_core points APPDATA at ~/.config) - one file for both
 pub fn path() -> PathBuf {
     if let Ok(p) = std::env::var("ECHO_SETTINGS") {
         return p.into();
@@ -55,7 +61,7 @@ pub fn path() -> PathBuf {
 }
 
 fn read_file(p: &PathBuf) -> Option<Map<String, Value>> {
-    let s = crate::library::read_text(p)?; // QA 11 Nov 2026: without a UTF-8 byte-order mark
+    let s = crate::library::read_text(p)?; // 11 Nov 2026: without a UTF-8 byte-order mark
     match serde_json::from_str::<Value>(&s).ok()? {
         Value::Object(m) => Some(m),
         _ => None,
@@ -77,10 +83,10 @@ pub struct Store {
     pub usage: Vec<(String, u64)>,
     pub total: u64,
     pub monitors: Vec<(String, String)>,
-    /// Chat B: microphones (name, label) found at start (lib_setup), and the last mic test's result
+    /// microphones (name, label) found at start (lib_setup), and the last mic test's result
     pub mics: Vec<(String, String)>,
     pub mic_test: String,
-    /// gaps-settings: the device "Windows default" / "System default" is now (Echo's list_mics default)
+    /// the device "Windows default" / "System default" is now (Echo's list_mics default)
     pub mic_default: String,
 }
 
@@ -102,10 +108,16 @@ impl Store {
                 v.entry(k).or_insert(dv);
             }
         }
+        // the games are off until they're picked, their events have their own starting value
+        for s in &crate::autoclip::SOURCES {
+            v.entry(s.key).or_insert(Value::Bool(false));
+            v.entry(format!("{}_do", s.key)).or_insert(Value::String(String::new()));
+            for e in s.events { v.entry(e.0).or_insert(Value::Bool(e.2)); }
+        }
         Store { file, v, found, listening: String::new(), sec: "hotkeys".into(), query: String::new(), games: vec![], usage: vec![], total: 0, monitors: vec![], mics: vec![], mic_test: String::new(), mic_default: String::new() }
     }
 
-    /// Chat B: settings.json changed behind our back (Echo's recorder saved the cloud sign-in): read it again
+    /// settings.json changed behind our back (Echo's recorder saved the cloud sign-in): read it again
     pub fn reload(&mut self) {
         let fresh = Store::load();
         self.v = fresh.v;
@@ -167,6 +179,7 @@ impl Store {
                 let max = (avg / self.smart_pct()).round().clamp(4.0, 80.0);
                 self.write(&[("bitrate_mbps", json!(max as u64))])
             }
+            "rec_when" => self.write(&[("only_while_game", json!(val != "all")), ("record_discord_calls", json!(val == "calls"))]),
             // switching smart bitrate keeps the average where it was
             "smart_bitrate" => {
                 let on = val == "true";
@@ -184,6 +197,28 @@ impl Store {
                     k.push(("smart_quality", json!(72)));
                 }
                 self.write(&k)
+            }
+            // Settings > Quality > Recording: typed values are kept in range (for_recording() clamps the same way)
+            "rec_fps" => {
+                let v = num(val)?.round().clamp(10.0, 360.0);
+                self.write(&[("rec_fps", json!(v as u64))])
+            }
+            // the slider moves in Mbps, the file keeps kbps; typed values stay in range
+            "rec_kbps_mbps" => {
+                let v = (num(val)?.round() * 1000.0).clamp(1000.0, 500_000.0);
+                self.write(&[("rec_kbps", json!(v as u64))])
+            }
+            "rec_kbps" | "rec_max_kbps" => {
+                let v = num(&val.replace([',', '.', ' '], ""))?.round().clamp(1000.0, 800_000.0);
+                self.write(&[(key, json!(v as u64))])
+            }
+            "rec_qp" => {
+                let v = num(val)?.round().clamp(0.0, 51.0);
+                self.write(&[("rec_qp", json!(v as u64))])
+            }
+            "rec_cq" => {
+                let v = num(val)?.round().clamp(1.0, 100.0);
+                self.write(&[("rec_cq", json!(v as u64))])
             }
             "hk_add" => {
                 let mut hk = self.hotkeys();
@@ -222,13 +257,13 @@ impl Store {
                 g[i][field] = json!(val == "true");
                 self.write(&[("games", Value::Array(g))])
             }
-            // Chat D (chat 28 rule): never a whole drive, the home folder itself or a system folder
+            // never a whole drive, the home folder itself or a system folder
             "clips_dir" => {
                 let p = val.trim().trim_matches('"').trim_end_matches(['\\', '/']).to_string();
                 if let Some(e) = bad_clips_dir(&p) {
                     return Some(e);
                 }
-                // QA 11 Nov 2026: a typed folder that doesn't exist yet is made now - the library only opens a clips
+                // 11 Nov 2026: a typed folder that doesn't exist yet is made now - the library only opens a clips
                 // folder that exists (library.rs find_clips_dir), so after the restart it showed Videos\EchoClips
                 // while new clips went to the typed folder
                 if std::fs::create_dir_all(&p).is_err() {
@@ -279,9 +314,9 @@ impl Store {
             }
         };
         match r {
-            // gaps-settings (Echo's changed()): applied at once + "Settings saved" (theme changes quietly)
+            // applied at once + "Settings saved" (theme changes quietly)
             Ok(()) => {
-                crate::lib_set::changed(key.starts_with("theme"));
+                crate::lib_set::changed(key.starts_with("theme") || key == "quality_tab"); // (switching the Quality tab: no "Settings saved")
                 None
             }
             Err(e) => Some(e),
@@ -307,6 +342,7 @@ impl Store {
             "long" => Some("session_key"),
             "mute" => Some("mic_mute_key"),
             "show" => Some("show_key"),
+            "privacy" => Some("privacy_key"),
             _ => None,
         };
         let names = |i: &str| match i {
@@ -315,6 +351,7 @@ impl Store {
             "long" => "Record",
             "mute" => "Mute mic",
             "show" => "Show / hide Echo",
+            "privacy" => "Privacy",
             _ => "another save key",
         };
         let mut hk = self.hotkeys();
@@ -348,7 +385,7 @@ impl Store {
         if let Err(e) = self.write(&w) {
             return Some(e);
         }
-        // gaps-settings: the new key works right away (not on the recorder's next 3 s look at the file)
+        // the new key works right away (not on the recorder's next 3 s look at the file)
         crate::lib_set::changed(false);
         msg
     }
@@ -376,12 +413,15 @@ impl Store {
 
     /// quality hero: big line, GPU line, per minute, per clip, clip label
     pub fn hero(&self) -> (String, String, String, String, String) {
-        let res = match self.s("resolution").as_str() {
+        // the Recording tab shows what Record records with, per hour (29 Nov 2026)
+        let rec = self.s("quality_tab") == "rec";
+        let pick = |own: &str, clip: &str| if rec && self.n(own) > 0.0 || rec && matches!(self.v.get(own), Some(Value::String(x)) if !x.is_empty()) { self.s(own) } else { self.s(clip) };
+        let res = match pick("rec_resolution", "resolution").as_str() {
             "native" => "Native".to_string(),
             r => format!("{r}p"),
         };
-        let fps = self.s("fps");
-        let br = self.n("bitrate_mbps");
+        let fps = pick("rec_fps", "fps");
+        let br: f64 = if rec && self.n("rec_kbps") > 0.0 { self.n("rec_kbps") / 1000.0 } else { self.n("bitrate_mbps") };
         let big = if self.smart_on() {
             format!("{res}  ·  {fps} fps  ·  avg {} Mbps", (br * self.smart_pct()).round())
         } else {
@@ -394,6 +434,32 @@ impl Store {
         };
         let sub = format!("Zero-copy GPU pipeline (hardware {codec})");
         let mb_min = br * 60.0 / 8.0 * self.smart_pct() + 2.0;
+        if rec {
+            // the Recording tab's own rate control
+            let rc = self.s("rec_rc");
+            let kb = (br * 1000.0).round() as u64;
+            let kbs = if kb >= 1000 { format!("{},{:03} kbps", kb / 1000, kb % 1000) } else { format!("{kb} kbps") };
+            let step = match self.s("rec_preset").as_str() { "medium" => "Medium", "high" => "High", "ultra" => "Ultra", _ => "Very high" };
+            let tail = match rc.as_str() {
+                "cbr" => format!("CBR {kbs}"),
+                "vbr" if cfg!(windows) => format!("VBR {kbs}"),
+                "vbr" => format!("VBR {step}"),
+                "cqp" if cfg!(windows) => format!("CQP {}", self.s("rec_qp")),
+                "cqp" => format!("CQP {step}"),
+                "cq" => format!("Quality {}", self.s("rec_cq")),
+                _ => String::new(),
+            };
+            if !tail.is_empty() {
+                let big = format!("{res}  ·  {fps} fps  ·  {tail}");
+                if matches!(rc.as_str(), "cbr") || (rc == "vbr" && cfg!(windows)) {
+                    let mb_min = br * 60.0 / 8.0 + 2.0;
+                    return (big, sub, format!("≈ {}", crate::library::fmt_size((mb_min * 1e6) as u64)), format!("≈ {}", crate::library::fmt_size((mb_min * 60e6) as u64)), "per hour".into());
+                }
+                // constant quality: the size follows the picture
+                return (big, sub, "size varies".into(), String::new(), String::new());
+            }
+            return (big, sub, format!("≈ {}", crate::library::fmt_size((mb_min * 1e6) as u64)), format!("≈ {}", crate::library::fmt_size((mb_min * 60e6) as u64)), "per hour".into());
+        }
         let secs = self.hotkeys().first().and_then(|h| h["seconds"].as_f64()).unwrap_or(60.0);
         (
             big,
@@ -413,20 +479,30 @@ const PRESETS: [(&str, &str, &str, u32, u32, &str); 4] = [
 ];
 const LENGTHS: [u64; 9] = [15, 30, 60, 120, 180, 300, 600, 900, 1200];
 
-pub const NAV: [(&str, &str, &str, &str); 9] = [
-    ("hotkeys", "Capture Hotkeys", "RECORDING", "M4 6h16a2 2 0 0 1 2 2v8a2 2 0 0 1 -2 2h-16a2 2 0 0 1 -2 -2v-8a2 2 0 0 1 2 -2z M6 10h.01M10 10h.01M14 10h.01M18 10h.01M7 14h10"),
+/// The bitrate the Quality page suggests: `at60` Mbps at 60 fps, more at higher fps but not in proportion (frames
+/// that close together look alike). Even numbers, never above what the slider can reach.
+fn rec_mbps(at60: f64, fps: f64, top: f64) -> u32 {
+    ((at60 * (fps.max(15.0) + 30.0) / 180.0).round() * 2.0).min(top) as u32
+}
+
+const SECOND_KEY: &str = "Handy for clips of another length: a short one for quick moments, a long one for whole rounds.";
+
+pub const NAV: [(&str, &str, &str, &str); 10] = [
+    ("hotkeys", "Capture Hotkeys", "RECORDING", "M4 6h16a2 2 0 0 1 2 2v8a2 2 0 0 1 -2 2h-16a2 2 0 0 1 -2 -2v-8a2 2 0 0 1 2 -2z M6 10h.1M10 10h.1M14 10h.1M18 10h.1M7 14h10"),
     ("quality", "Quality", "", "M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12M20 18h0 M14 6a2 2 0 1 0 4 0a2 2 0 1 0 -4 0z M8 12a2 2 0 1 0 4 0a2 2 0 1 0 -4 0z M16 18a2 2 0 1 0 4 0a2 2 0 1 0 -4 0z"),
     ("audio", "Audio", "", "M4 9v6h4l5 4V5L8 9z M16 9a4 4 0 0 1 0 6M19 6a8 8 0 0 1 0 12"),
     ("games", "Games", "", "M7 7h10a5 5 0 0 1 5 5v1a5 5 0 0 1 -5 5h-10a5 5 0 0 1 -5 -5v-1a5 5 0 0 1 5 -5z M7 11v3M5.5 12.5h3 M15.2 11.5a0.8 0.8 0 1 0 1.6 0a0.8 0.8 0 1 0 -1.6 0z M17.2 13.5a0.8 0.8 0 1 0 1.6 0a0.8 0.8 0 1 0 -1.6 0z"),
-    ("storage", "Clips & Storage", "STORAGE", "M5 4h14a2 2 0 0 1 2 2v3a2 2 0 0 1 -2 2h-14a2 2 0 0 1 -2 -2v-3a2 2 0 0 1 2 -2z M5 13h14a2 2 0 0 1 2 2v3a2 2 0 0 1 -2 2h-14a2 2 0 0 1 -2 -2v-3a2 2 0 0 1 2 -2z M7 7.5h.01M7 16.5h.01"),
+    ("auto", "Auto-clips", "", "M13 3L5 13.5h6L10 21l8-10.5h-6z"),
+    ("storage", "Clips & Storage", "STORAGE", "M5 4h14a2 2 0 0 1 2 2v3a2 2 0 0 1 -2 2h-14a2 2 0 0 1 -2 -2v-3a2 2 0 0 1 2 -2z M5 13h14a2 2 0 0 1 2 2v3a2 2 0 0 1 -2 2h-14a2 2 0 0 1 -2 -2v-3a2 2 0 0 1 2 -2z M7 7.5h.1M7 16.5h.1"),
     ("cloud", "Cloud", "", "M7 19a5 5 0 0 1-.7-9.95A6 6 0 0 1 18 9a4.5 4.5 0 0 1 0 10z"),
     ("profile", "Echo Profile", "APP", "M8 8a4 4 0 1 0 8 0a4 4 0 1 0 -8 0z M4 21a8 8 0 0 1 16 0"),
     ("appearance", "Appearance", "", "M12 3a9 9 0 1 0 0 18c1.1 0 1.6-.8 1.6-1.6 0-.5-.2-.8-.4-1.1-.3-.3-.4-.7-.4-1.1 0-.9.7-1.6 1.6-1.6H16a5 5 0 0 0 5-5C21 6.6 17 3 12 3z M6.5 11a1 1 0 1 0 2 0a1 1 0 1 0 -2 0z M9 7a1 1 0 1 0 2 0a1 1 0 1 0 -2 0z M13.5 7a1 1 0 1 0 2 0a1 1 0 1 0 -2 0z"),
     ("app", "App Settings", "", "M9 12a3 3 0 1 0 6 0a3 3 0 1 0 -6 0z M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M4.9 19.1L7 17M17 7l2.1-2.1"),
 ];
 
+/// English here; ui/settings.slint shows them through Tr.t, so a language switch changes them at once
 pub fn nav() -> ModelRc<SNav> {
-    let v: Vec<SNav> = NAV.iter().map(|(id, label, head, icon)| SNav { id: (*id).into(), label: (*label).into(), head: (*head).into(), icon: (*icon).into() }).collect();
+    let v: Vec<SNav> = NAV.iter().enumerate().map(|(i, (id, label, head, icon))| SNav { rows: 1 + NAV[i + 1..].iter().take_while(|n| n.2.is_empty()).count() as i32, id: (*id).into(), label: (*label).into(), head: (*head).into(), icon: (*icon).into() }).collect();
     ModelRc::new(VecModel::from(v))
 }
 
@@ -458,7 +534,7 @@ struct R {
     why: String,
     listen: bool,
     col: bool,
-    /// gaps-settings: a picture file shown in the row (a game's icon)
+    /// a picture file shown in the row (a game's icon)
     icon: String,
 }
 
@@ -480,7 +556,7 @@ fn days_opts(v: &[(u32, &str)]) -> Vec<(String, String, String)> {
 }
 
 /// KeyboardEvent.code names -> what Echo shows (KeyC -> C, Digit1 -> 1, Control -> Ctrl)
-/// Chat D: Echo's clips-folder rule (chat 28) - refuse a drive root, the home folder itself and system folders
+/// Echo's clips-folder rule - refuse a drive root, the home folder itself and system folders
 pub fn bad_clips_dir(p: &str) -> Option<String> {
     if p.is_empty() {
         return Some("Pick a folder for your clips".into());
@@ -510,7 +586,7 @@ pub fn bad_clips_dir(p: &str) -> Option<String> {
     None
 }
 
-/// gaps-settings: the self-test's button + result lines (lib_set keeps the state). Settings = Echo's #stres (every
+/// the self-test's button + result lines (lib_set keeps the state). Settings = Echo's #stres (every
 /// check + a summary); setup = Echo's #sutest (only the problems in red, or one green line). opts: (kind, name, detail)
 fn self_test_row(r: &mut R, setup: bool) {
     let (running, res) = crate::lib_set::self_test_state();
@@ -547,14 +623,16 @@ fn self_test_row(r: &mut R, setup: bool) {
     };
 }
 
-/// gaps-settings: Echo's game icon file (<Echo's data folder>/icons/<safe name>.png, recorder.rs safe_name), "" = none
+/// Echo's game icon file (<Echo's data folder>/icons/<safe name>.png, recorder.rs safe_name), "" = none
 fn game_icon_file(name: &str) -> String {
     let safe: String = name.chars().map(|c| if c.is_alphanumeric() || c == '-' || c == '_' || c == '.' { c } else { '_' }).collect();
     let p = echo_core::recorder::app_dir_pub().join("icons").join(format!("{safe}.png"));
     if p.is_file() {
         p.to_string_lossy().into_owned()
     } else {
-        String::new()
+        // 29 Nov 2026: FiveM showed a plain "F" though the library has its icon (from a game whose clips go there,
+        // or the account's icon of it)
+        crate::library::LibModel::game_icon_path(name).map(|p| p.to_string_lossy().into_owned()).unwrap_or_default()
     }
 }
 
@@ -630,11 +708,137 @@ impl Store {
             ..Default::default()
         }
     }
+    /// Settings > Quality > Recording (29 Nov 2026): what the Record button records with ("" / 0 = Clipping's)
+    fn rec_rows(&self) -> Vec<R> {
+        let own = |k: &str| if self.n(k) > 0.0 || matches!(self.v.get(k), Some(Value::String(x)) if !x.is_empty()) { self.s(k) } else { String::new() };
+        let res = Some(own("rec_resolution")).filter(|x| !x.is_empty()).unwrap_or_else(|| self.s("resolution"));
+        let fps = Some(own("rec_fps")).filter(|x| !x.is_empty()).unwrap_or_else(|| self.s("fps"));
+        let kbps = if self.n("rec_kbps") > 0.0 { self.n("rec_kbps") } else { self.n("bitrate_mbps") * 1000.0 };
+        let rc = self.s("rec_rc");
+        let same = own("rec_resolution").is_empty() && own("rec_fps").is_empty() && own("rec_kbps").is_empty() && rc.is_empty();
+        let smart = self.smart_on();
+        let fpsn: f64 = fps.parse().unwrap_or(60.0);
+        let at60 = match res.as_str() { "720" => 8.0, "1080" => 12.0, _ => 20.0 };
+        let plenty = rec_mbps(at60, fpsn, 500.0);
+        let what = if res == "native" { "native resolution".to_string() } else { format!("{res}p") };
+        let k = |n: f64| { let n = n.round() as u64; if n >= 1000 { format!("{},{:03}", n / 1000, n % 1000) } else { n.to_string() } };
+        let mut rows = vec![
+            R {
+                kind: "info",
+                sub: "Used by the Record button. Pressing Record restarts the recorder with these (about a second); Stop goes back to the Clipping settings. Clips are off while it records, and the replay buffer starts empty afterwards.".into(),
+                ..Default::default()
+            },
+            {
+                let mut r = self.seg("rec_resolution", "Resolution", vec![opt("native", "Native"), opt("1440", "1440p"), opt("1080", "1080p"), opt("720", "720p")]);
+                r.value = res.clone();
+                r.sub = "Scaled on the GPU, never upscaled".into();
+                r
+            },
+            {
+                let mut r = self.seg("rec_fps", "Frame rate", vec![opt("30", "30"), opt("60", "60"), opt("120", "120"), opt("144", "144"), opt("165", "165"), opt("240", "240")]);
+                r.value = fps.clone();
+                r.sub = String::new();
+                r
+            },
+            R {
+                kind: "numbers",
+                label: "Custom frame rate".into(),
+                sub: "Any frame rate from 10 to 360. Your monitor and graphics card have to keep up.".into(),
+                opts: vec![opt("rec_fps", &fps)],
+                ..Default::default()
+            },
+        ];
+        // rate control (29 Nov 2026: CBR / VBR / CQP, each with its own number). Windows: the graphics card's own
+        // modes (a driver can refuse one - then Echo uses the usual one and says so in the log). Linux: CBR takes a
+        // number, VBR / CQP only quality steps (gpu-screen-recorder).
+        let mut modes = vec![
+            opth("", "Like Clipping", if cfg!(windows) { "Smart bitrate or a fixed bitrate, the same way as your clips." } else { "A fixed bitrate, the same way as your clips." }),
+            opth("cbr", "CBR", "Constant bitrate: always the same amount of data. Even file sizes, best for streaming and uploads."),
+            opth("vbr", "VBR", if cfg!(windows) { "Variable bitrate: an average, and more in busy moments up to a maximum." } else { "Variable bitrate: changes with the picture, at a quality step." }),
+            opth("cqp", "CQP", if cfg!(windows) { "Constant quantizer: the same quality everywhere, the size follows the picture. Lower = sharper and bigger." } else { "Constant quality: the size follows the picture, at a quality step." }),
+        ];
+        if cfg!(windows) {
+            modes.push(opth("cq", "Quality", "Constant quality from 1 to 100: the graphics card picks the bitrate. Higher = sharper and bigger."));
+        }
+        let mut m = self.seg("rec_rc", "Rate control", modes);
+        m.value = rc.clone();
+        rows.push(m);
+        let bitrate_rows = |rows: &mut Vec<R>, label: &str| {
+            rows.push(R {
+                kind: "slider",
+                key: "rec_kbps_mbps".into(),
+                label: label.into(),
+                sub: if smart && rc.is_empty() {
+                    format!("The most it uses in busy moments (Smart bitrate is on). About {plenty} Mbps is plenty for {what} at {fps} fps.")
+                } else {
+                    format!("About {plenty} Mbps is plenty for {what} at {fps} fps.")
+                },
+                num: (kbps / 1000.0) as f32,
+                min: 2.0,
+                max: 200.0,
+                step: 1.0,
+                vtext: format!("{} kbps", k(kbps)),
+                ..Default::default()
+            });
+            rows.push(R {
+                kind: "numbers",
+                label: "Bitrate (kbps)".into(),
+                sub: "Any bitrate from 1,000 to 500,000 kbps (1,000 kbps = 1 Mbps). Higher = sharper and bigger files.".into(),
+                opts: vec![opt("rec_kbps", &(kbps.round() as u64).to_string())],
+                ..Default::default()
+            });
+        };
+        let preset = || {
+            let mut r = self.seg(
+                "rec_preset",
+                "Quality step",
+                vec![opt("medium", "Medium"), opt("high", "High"), opt("very_high", "Very high"), opt("ultra", "Ultra")],
+            );
+            r.sub = "gpu-screen-recorder on Linux has these steps for VBR and CQP, no numbers.".into();
+            if r.value.is_empty() {
+                r.value = "very_high".into();
+            }
+            r
+        };
+        match rc.as_str() {
+            "" | "cbr" => bitrate_rows(&mut rows, "Bitrate"),
+            "vbr" if cfg!(windows) => {
+                bitrate_rows(&mut rows, "Average bitrate");
+                let max = if self.n("rec_max_kbps") > 0.0 { self.n("rec_max_kbps").max(kbps) } else { kbps * 1.5 };
+                rows.push(R {
+                    kind: "numbers",
+                    label: "Max bitrate (kbps)".into(),
+                    sub: "The most it uses in busy moments. Empty or lower than the average = 1.5x the average.".into(),
+                    opts: vec![opt("rec_max_kbps", &(max.round() as u64).to_string())],
+                    ..Default::default()
+                });
+            }
+            "cqp" if cfg!(windows) => rows.push(R {
+                kind: "numbers",
+                label: "QP (0-51)".into(),
+                sub: "Lower = sharper and bigger files. Most people use 18-23; 0 is lossless and huge.".into(),
+                opts: vec![opt("rec_qp", &self.s("rec_qp"))],
+                ..Default::default()
+            }),
+            "cq" => rows.push(R {
+                kind: "numbers",
+                label: "Quality (1-100)".into(),
+                sub: "Higher = sharper and bigger files. About 70-85 looks great for most games.".into(),
+                opts: vec![opt("rec_cq", &self.s("rec_cq"))],
+                ..Default::default()
+            }),
+            _ => rows.push(preset()),
+        }
+        if !same {
+            rows.push(self.button("Same as Clipping", "Record with the Clipping settings again (no restart when you press Record).", "Use Clipping settings", "recsame"));
+        }
+        rows
+    }
     fn button(&self, label: &str, sub: &str, btn: &str, act: &str) -> R {
         R { kind: "button", label: label.into(), sub: sub.into(), btn: btn.into(), act: act.into(), ..Default::default() }
     }
     fn hk(&self, id: &str, label: &str, sub: &str, keys: &str) -> R {
-        // gaps (10 Nov): Linux with KDE's portal - the key KDE really uses (Echo's keyShow; not for Mute mic / PTT)
+        // 10 Nov: Linux with KDE's portal - the key KDE really uses (Echo's keyShow; not for Mute mic / PTT)
         let kde = if id == "mute" || id == "ptt" { None } else { crate::hdr_home::kde_show(keys) };
         R {
             kind: "hotkey",
@@ -649,26 +853,55 @@ impl Store {
         }
     }
 
+    /// the Quality presets row (Low / Standard / High / Ultra), the current one picked. Also the setup's Quality step,
+    /// whichever Quality tab was open last.
+    fn presets_row(&self) -> R {
+        let smart = self.smart_on();
+        let br = self.n("bitrate_mbps");
+        let cur = PRESETS
+            .iter()
+            .find(|p| {
+                let max = if smart { (p.4 as f64 / 0.6).round() } else { p.4 as f64 };
+                self.s("resolution") == p.2 && self.n("fps") as u32 == p.3 && br == max && (!smart || self.n("smart_quality") as u32 == 72)
+            })
+            .map(|p| p.0)
+            .unwrap_or("");
+        R { kind: "presets", key: "preset".into(), value: cur.into(), opts: PRESETS.iter().map(|p| opth(p.0, p.1, p.5)).collect(), ..Default::default() }
+    }
+
     /// title, intro text, boxes, footnote
     fn section(&self, sec: &str) -> (String, String, Vec<B>, String) {
         let bx = |title: &str, rows: Vec<R>| B { title: title.into(), btn: String::new(), act: String::new(), rows };
         match sec {
             "setup" => {
                 let find = |sec: &str, f: &dyn Fn(&R) -> bool| -> Option<R> { self.section(sec).2.into_iter().flat_map(|b| b.rows).find(|r| f(r)) };
-                let mut out = vec![];
+                // 29 Nov 2026: one step at a time (ui/setup.slint); the box titles are the step names.
+                // Language is drawn by the setup itself (its own list), so its box has no rows.
+                let mut out = vec![bx("Language", vec![])];
                 if let Some(mut hk) = find("hotkeys", &|r| r.kind == "hotkey") {
                     hk.label = "Save key".into();
                     hk.act.clear();
                     hk.sub = "Press it in a game to save what just happened. Click it to pick another key. More keys and lengths: Settings › Capture Hotkeys.".into();
-                    out.push(bx("1 · Save key", vec![hk]));
+                    let mut keys = vec![hk];
+                    // a second key for another length
+                    if let Some(mut k2) = find("hotkeys", &|r| r.key == "hk:1") {
+                        k2.label = "Second save key".into();
+                        k2.sub = SECOND_KEY.into();
+                        keys.push(k2);
+                    } else {
+                        keys.push(self.button("Second save key", SECOND_KEY, "Add key", "hkadd"));
+                    }
+                    out.push(bx("Save key", keys));
                 }
                 let mut mic = vec![];
+                // the switch on its own row, then the mic to use (greyed out while the switch is off)
+                mic.push(self.sw("mic", "Record my mic", "Off = your voice isn't in clips."));
                 if let Some(mut m) = find("audio", &|r| r.key == "mic_device") {
-                    m.dep = false;
+                    m.label = "Microphone".into();
+                    m.sub = "Pick your headset if the default is something else.".into();
+                    m.key2.clear();
                     m.why.clear();
-                    m.key2 = "mic".into();
-                    m.on2 = self.b("mic");
-                    m.sub = "Record my mic (switch) - pick your headset if the default is something else.".into();
+                    m.dep = !self.b("mic");
                     mic.push(m);
                 }
                 let mut t = self.button("Mic test", "Say something during the 3 seconds.", "Test mic", "mictest");
@@ -676,21 +909,57 @@ impl Store {
                     t.sub = self.mic_test.clone();
                 }
                 mic.push(t);
-                out.push(bx("2 · Microphone", mic));
-                if let Some(p) = find("quality", &|r| r.kind == "presets") {
-                    out.push(bx("3 · Quality", vec![p]));
-                }
+                out.push(bx("Microphone", mic));
+                // the setup's own list (ui/setup.slint QualityRow): one row per preset - what it suits, what it records,
+                // about how big a 30 s clip gets (Mbps x 30 / 8; with Smart bitrate that's the average, busy moments more)
+                let cur = self.presets_row().value;
+                let mut q: Vec<R> = PRESETS
+                    .iter()
+                    .map(|p| R {
+                        kind: "qopt",
+                        key: "preset".into(),
+                        key2: p.0.into(),
+                        on: cur == p.0,
+                        label: p.1.into(),
+                        sub: match p.0 {
+                            "low" => "For older PCs and laptops.",
+                            "std" => "Smooth and sharp on most PCs.",
+                            "high" => "Your screen's full sharpness, for a good graphics card.",
+                            _ => "The most detail, for a strong graphics card.",
+                        }
+                        .into(),
+                        vtext: if p.2 == "native" { format!("Your screen's resolution · {} FPS", p.3) } else { format!("{}p · {} FPS", p.2, p.3) },
+                        value: format!("{} MB", p.4 * 30 / 8),
+                        // translated here, then in capitals (the text list skips words written in capitals)
+                        why: if p.0 == "std" { crate::i18n::tr("Recommended").to_uppercase() } else { String::new() },
+                        ..Default::default()
+                    })
+                    .collect();
+                let note = if cur.is_empty() {
+                    "You have your own quality settings now - picking one here replaces them. Bitrate, FPS and the encoder can be fine-tuned in Settings › Quality."
+                } else {
+                    "Bitrate, FPS and the encoder can be fine-tuned in Settings › Quality."
+                };
+                q.push(R { kind: "qnote", sub: note.into(), ..Default::default() });
+                out.push(bx("Quality", q));
                 if let Some(p) = find("hotkeys", &|r| r.act == "padset") {
-                    out.push(bx("4 · Controller (optional)", vec![p]));
+                    out.push(bx("Controller", vec![p]));
                 }
-                out.push(bx(
-                    "5 · Save disk space (optional)",
-                    vec![self.sw("shrink_old", "Shrink old clips", "Shrink clips older than 30 days to about half their size while the PC is idle. Favourites stay as they are.")],
-                ));
-                // gaps-settings: Echo's step "6 · Test it" (setupTest): only the problems in red, or one green line
+                // the same rows as Settings > Clips & Storage: shrink (when + switch), AV1 when the card can, limit, auto-delete
+                let disk: Vec<R> = ["shrink_days", "shrink_av1", "max_storage_gb", "cleanup_days"]
+                    .iter()
+                    .filter_map(|k| find("storage", &|r| r.key == *k))
+                    .map(|mut r| {
+                        r.btn.clear();
+                        r.act.clear();
+                        r
+                    })
+                    .collect();
+                out.push(bx("Disk space", disk));
+                // Echo's step "6 · Test it" (setupTest): only the problems in red, or one green line
                 let mut test = self.button("", "Play some sound and say something while it runs.", "Run self-test", "selftest");
                 self_test_row(&mut test, true);
-                out.push(bx("6 · Test it", vec![test]));
+                out.push(bx("Test it", vec![test]));
                 // Echo's drawSetupImport: the text, the apps found, then "Somewhere else?" / "Nothing found
                 // automatically." + [Choose folder…] [Remind me later]
                 let mut imp: Vec<R> = vec![R {
@@ -708,12 +977,14 @@ impl Store {
                 more.btn2 = if crate::lib_set::import_reminder_set() { "Will remind you".into() } else { "Remind me later".into() };
                 more.act2 = "impremind".into();
                 imp.push(more);
-                out.push(bx("7 · Clips from another app (optional)", imp));
+                // bringing old clips along matters to most people moving over, so it comes right after the basics
+                let at = out.iter().position(|b| b.title == "Quality").map_or(out.len(), |i| i + 1);
+                out.insert(at, bx("Old clips", imp));
                 ("Welcome to Echo".into(), String::new(), out, String::new())
             }
             "hotkeys" => {
                 let mut rows = vec![];
-                // gaps (10 Nov): Linux with KDE's shortcut portal (Echo's renderHotkeys)
+                // 10 Nov: Linux with KDE's shortcut portal (Echo's renderHotkeys)
                 if crate::hdr_home::kde_on() {
                     rows.push(R {
                         kind: "info",
@@ -722,24 +993,39 @@ impl Store {
                         ..Default::default()
                     });
                 }
-                for (i, h) in self.hotkeys().iter().enumerate() {
-                    let mut r = self.hk(&format!("hk:{i}"), "Clip", "Save the previous moments of gameplay", h["keys"].as_str().unwrap_or(""));
-                    r.opts = LENGTHS.iter().map(|s| opt(&s.to_string(), &crate::library::fmt_len(*s))).collect();
-                    r.value = h["seconds"].as_u64().unwrap_or(30).to_string();
+                // 29 Nov 2026: with two or more clip keys the shortest is "Short clip", the longest "Long clip"
+                let hks = self.hotkeys();
+                let lens: Vec<u64> = hks.iter().map(|h| h["seconds"].as_u64().unwrap_or(30)).collect();
+                let (lo, hi) = (lens.iter().min().copied().unwrap_or(0), lens.iter().max().copied().unwrap_or(0));
+                for (i, h) in hks.iter().enumerate() {
+                    let name = if lo == hi { "Clip" } else if lens[i] == lo { "Short clip" } else if lens[i] == hi { "Long clip" } else { "Clip" };
+                    let mut r = self.hk(&format!("hk:{i}"), name, "Saves what you just played", h["keys"].as_str().unwrap_or(""));
+                    // 29 Nov 2026: a custom length (1m 30s) shows in the list too, and "Custom…" asks for one (hk_len.rs)
+                    let secs = h["seconds"].as_u64().unwrap_or(30);
+                    let mut lens = LENGTHS.to_vec();
+                    if !lens.contains(&secs) {
+                        lens.push(secs);
+                        lens.sort();
+                    }
+                    r.opts = lens.iter().map(|s| opt(&s.to_string(), &crate::library::fmt_len(*s))).chain([opt("custom", "Custom…")]).collect();
+                    r.value = secs.to_string();
                     r.key2 = format!("hk_secs:{i}");
                     r.act = format!("hkdel:{i}");
                     rows.push(r);
                 }
                 rows.push(self.hk("shot", "Screenshot", "Saves a full-resolution PNG to your clips folder › Screenshots", &self.s("screenshot_key")));
-                rows.push(self.hk("mark", "Bookmark", "Marks a moment in the buffer - it shows as a yellow marker on the next clip you save", &self.s("bookmark_key")));
+                rows.push(self.hk("mark", "Bookmark", "Marks a moment - it shows as a yellow marker on the next clip or recording you save", &self.s("bookmark_key")));
                 rows.push(self.hk("long", "Record", "Start / stop recording by hand (like the Record button) - saved as a clip when you stop", &self.s("session_key")));
-                rows.push(self.hk("mute", "Mute mic", "Turns your mic off / on in recordings (a popup shows which)", &self.s("mic_mute_key")));
-                rows.push(self.hk("show", "Show / hide Echo", "Brings Echo up over your game, or back to the tray - no alt-tab", &self.s("show_key")));
+                let mut mic = vec![];
+                mic.push(self.hk("mute", "Mute mic", "Turns your mic off / on in recordings (a popup shows which)", &self.s("mic_mute_key")));
+                let mut own = vec![];
+                own.push(self.hk("show", "Show / hide Echo", "Brings Echo up over your game, or back to the tray - no alt-tab", &self.s("show_key")));
+                own.push(self.hk("privacy", "Privacy", "Pauses recording and empties the replay buffer, e.g. before you type a password. Press again to record again", &self.s("privacy_key")));
                 let ptt_sub = format!(
                     "{} - a single key (e.g. V, Caps Lock, Left Alt)",
                     if self.b("push_to_talk") { "Hold it to record your mic" } else { "Turn on Push-to-talk under Audio to use it" }
                 );
-                rows.push(self.hk("ptt", "Push-to-talk key", &ptt_sub, &self.s("ptt_key")));
+                mic.push(self.hk("ptt", "Push-to-talk key", &ptt_sub, &self.s("ptt_key")));
                 let mut hkbox = bx("Hotkeys", rows);
                 hkbox.btn = "+ Add hotkey".into();
                 hkbox.act = "hkadd".into();
@@ -753,9 +1039,17 @@ impl Store {
                     }
                     .into(),
                     vtext: pad_name(self.n("pad_buttons") as u64),
-                    btn: if crate::lib_set::pad_busy() { "Press the combo…".into() } else { "Set…".into() },
+                    // whole words ("Set…" read as cut off); "Turn off" only once a combo is set (the text already
+                    // says Off when none is)
+                    btn: if crate::lib_set::pad_busy() {
+                        "Press the combo…".into()
+                    } else if self.n("pad_buttons") as u64 == 0 {
+                        "Set combo".into()
+                    } else {
+                        "Change combo".into()
+                    },
                     act: "padset".into(),
-                    btn2: "Off".into(),
+                    btn2: if self.n("pad_buttons") as u64 == 0 { String::new() } else { "Turn off".into() },
                     act2: "padoff".into(),
                     ..Default::default()
                 };
@@ -769,43 +1063,32 @@ impl Store {
                 (
                     "Capture Hotkeys".into(),
                     "Each hotkey saves a different amount of the moments you just played. Click a hotkey to change it.".into(),
-                    vec![hkbox, bx("Controller", vec![pad, padlen])],
-                    format!("Echo keeps the last {} in a rolling buffer (your longest hotkey).", crate::library::fmt_len(buf)),
+                    vec![hkbox, bx("Microphone", mic), bx("Echo's window and privacy", own), bx("Controller", vec![pad, padlen])],
+                    format!("Echo keeps the last {} in the replay buffer (your longest hotkey).", crate::library::fmt_len(buf)),
                 )
             }
             "quality" => {
                 let smart = self.smart_on();
                 let pct = self.smart_pct();
                 let br = self.n("bitrate_mbps");
-                let cur = PRESETS
-                    .iter()
-                    .find(|p| {
-                        let max = if smart { (p.4 as f64 / 0.6).round() } else { p.4 as f64 };
-                        self.s("resolution") == p.2 && self.n("fps") as u32 == p.3 && br == max && (!smart || self.n("smart_quality") as u32 == 72)
-                    })
-                    .map(|p| p.0)
-                    .unwrap_or("");
-                let presets = R {
-                    kind: "presets",
-                    key: "preset".into(),
-                    value: cur.into(),
-                    opts: PRESETS.iter().map(|p| opth(p.0, p.1, p.5)).collect(),
-                    ..Default::default()
-                };
+                let presets = self.presets_row();
                 let res = self.s("resolution");
+                let top = (80.0 * pct).floor();
+                let fps = self.n("fps");
+                let mbps = |at60| rec_mbps(at60, fps, top);
                 let rec = match res.as_str() {
-                    "720" => "6-8",
-                    "1080" => "12",
-                    "1440" => "20",
-                    "native" => "20 (1440p) or 40 (4K)",
-                    _ => "20",
+                    "720" => mbps(8.0).to_string(),
+                    "1080" => mbps(12.0).to_string(),
+                    "native" => format!("{} (1440p) or {} (4K)", mbps(20.0), mbps(40.0)),
+                    _ => mbps(20.0).to_string(),
                 };
-                let rec_txt = format!(
-                    "About {rec} Mbps {}is plenty for {} at {} fps.",
-                    if smart { "average " } else { "" },
-                    if res == "native" { "native resolution".to_string() } else { format!("{res}p") },
-                    self.s("fps")
-                );
+                // two whole sentences (an empty "{}" can't be matched for a translation)
+                let what = if res == "native" { "native resolution".to_string() } else { format!("{res}p") };
+                let rec_txt = if smart {
+                    format!("About {rec} Mbps average is plenty for {what} at {} fps.", self.s("fps"))
+                } else {
+                    format!("About {rec} Mbps is plenty for {what} at {} fps.", self.s("fps"))
+                };
                 let avg = (br * pct).round() as f32;
                 let bitrate = R {
                     kind: "slider",
@@ -814,7 +1097,7 @@ impl Store {
                     sub: if smart { format!("Average. Busy moments can use up to {br} Mbps. {rec_txt}") } else { rec_txt },
                     num: avg,
                     min: 4.0,
-                    max: (80.0 * pct).floor() as f32,
+                    max: top as f32,
                     step: 1.0,
                     vtext: format!("{avg} Mbps"),
                     ..Default::default()
@@ -827,6 +1110,14 @@ impl Store {
                 ];
                 // Resolution's own hint (Echo shows it in the label line)
                 q[1].sub = "Scaled on the GPU, never upscaled".into();
+                if crate::specs::slow_graphics() && (fps > 30.0 || self.s("codec") != "h264") {
+                    q.insert(1, self.button(
+                        "Built-in graphics",
+                        "This PC records with the graphics built into its processor. 30 FPS and H.264 leave the most for your game.",
+                        "Use 30 FPS + H.264",
+                        "light_quality",
+                    ));
+                }
                 if cfg!(windows) {
                     q.push(self.sw(
                         "smart_bitrate",
@@ -854,16 +1145,6 @@ impl Store {
                     mons.push(opt(&curmon, &format!("{curmon} (not connected)")));
                 }
                 let mut cap = vec![self.sel("monitor", "Monitor", "HDR monitors are converted to normal colours automatically.", mons)];
-                if cfg!(windows) {
-                    cap.push(self.seg(
-                        "capture",
-                        "Record",
-                        vec![
-                            opth("screen", "Whole monitor", "Records everything on the monitor, including Discord or anything else on top."),
-                            opth("game", "Game window when open", "Switches to just the game window while a game is open, so overlays on top stay out of the clip. Switching takes a few seconds and starts a fresh buffer."),
-                        ],
-                    ));
-                }
                 cap.push(self.sw("capture_cursor", "Mouse pointer", "Show the pointer in clips, e.g. in menus, phones and inventories. Games that hide it while you play stay clean."));
                 cap.push(self.seg(
                     "codec",
@@ -875,7 +1156,25 @@ impl Store {
                     ],
                 ));
                 cap.push(R { kind: "info", sub: "Edited and shrunk copies are always H.264.".into(), ..Default::default() });
-                ("Quality".into(), "How sharp and smooth your clips are, and how much space they take.".into(), vec![bx("Preset", q), bx("Capture", cap)], String::new())
+                // 29 Nov 2026: split like OBS - Clipping (hotkeys + replay buffer) and Recording (Record button)
+                let rec_tab = self.s("quality_tab") == "rec";
+                let mut tab = self.seg(
+                    "quality_tab",
+                    if rec_tab { "Recording" } else { "Clipping" },
+                    vec![
+                        opth("clip", "Clipping", "Your clip hotkeys and the replay buffer."),
+                        opth("rec", "Recording", "The Record button: longer recordings, can use a higher frame rate and bitrate."),
+                    ],
+                );
+                tab.value = if rec_tab { "rec" } else { "clip" }.into();
+                tab.sub = if rec_tab { "The Record button: longer recordings, can use a higher frame rate and bitrate." } else { "Your clip hotkeys and the replay buffer." }.into();
+                let boxes = if rec_tab {
+                    cap.insert(0, R { kind: "info", sub: "Monitor, mouse pointer and video format are the same for Clipping and Recording.".into(), ..Default::default() });
+                    vec![bx("Settings for", vec![tab]), bx("Recording", self.rec_rows()), bx("Capture", cap)]
+                } else {
+                    vec![bx("Settings for", vec![tab]), bx("Preset", q), bx("Capture", cap)]
+                };
+                ("Quality".into(), "How sharp and smooth your clips are, and how much space they take.".into(), boxes, String::new())
             }
             "audio" => {
                 let mic_off = !self.b("mic");
@@ -901,6 +1200,8 @@ impl Store {
                 let src = vec![
                     self.pct_slider("desktop_volume", "Desktop audio", "Everything playing on your default output device", 2.0, Some("desktop_audio")),
                     self.pct_slider("mic_volume", "Microphone", if cfg!(windows) { "Your default Windows input device" } else { "Your default input device" }, 2.0, Some("mic")),
+                ];
+                let micbox = vec![
                     dim(self.sel("mic_device", "Microphone device", if cfg!(windows) { "Pick your headset mic if Windows' default is something else (like a controller)" } else { "Pick your headset mic if the default is something else (like a controller)" }, mics), mic_off, mic_why),
                     dim(self.sw("mic_denoise", "Remove mic background noise", "Filters out keyboard clicks, fans and hum from your mic (AI noise filter, light on the CPU)"), mic_off, mic_why),
                     dim(self.sw("mic_mono", "Mono microphone", "Turn on if your voice is only in one ear in clips"), mic_off, mic_why),
@@ -916,7 +1217,7 @@ impl Store {
                 let mixrow = |key: &str, sw: &str, label: &str, orig: &str, own: &str| {
                     let mut r = self.pct_slider(key, label, &app_lbl(orig, own), 2.0, Some(sw));
                     r.dep = !apps;
-                    r.why = if !apps { "Needs Per-app tracks (below) - sets the volume of that app's own track".into() } else { String::new() };
+                    r.why = if !apps { "Needs Per-app tracks - sets the volume of that app's own track".into() } else { String::new() };
                     // the switch alone is dimmed when the mix has everything on the PC
                     r.step = 0.05;
                     if apps && !mix_apps {
@@ -925,6 +1226,11 @@ impl Store {
                     r
                 };
                 let mix = vec![
+                    self.sw(
+                        "app_tracks",
+                        "Per-app tracks",
+                        "Also record the game, voice chat (Discord, TeamSpeak…), your browser (YouTube, Twitch…) and music apps (Spotify…) on their own tracks, so you can mute or lower each one in the editor",
+                    ),
                     dim(
                         self.sel(
                             "mix_mode",
@@ -933,31 +1239,65 @@ impl Store {
                             vec![opt("all", "Everything on the PC + mic"), opt("apps", "Only the apps below + mic")],
                         ),
                         !apps,
-                        "Turn on Per-app tracks (below) to choose which apps are in the mix",
+                        "Turn on Per-app tracks to choose which apps are in the mix",
                     ),
                     mixrow("vol_game", "mix_game", "Game", "In the mix (when \"only the apps below\") · volume", "Volume of its own track (the mix has everything on the PC)"),
-                    mixrow("vol_discord", "mix_discord", "Discord", "In the mix · volume", "Volume of its own track (the mix has everything on the PC)"),
+                    mixrow("vol_discord", "mix_discord", "Voice chat", "In the mix · volume (Discord, TeamSpeak, Mumble, Teams…)", "Volume of its own track (Discord, TeamSpeak, Mumble, Teams…)"),
                     mixrow("vol_browser", "mix_browser", "Browsers", "In the mix · volume (Chrome, Brave, Edge, Firefox, Opera)", "Volume of its own track (Chrome, Brave, Edge, Firefox, Opera)"),
                     mixrow("vol_music", "mix_music", "Music apps", "In the mix · volume (Spotify, Apple Music, TIDAL, Deezer, VLC…)", "Volume of its own track (Spotify, Apple Music, TIDAL, Deezer, VLC…)"),
                 ];
-                let tracks = vec![self.sw(
-                    "app_tracks",
-                    "Per-app tracks",
-                    "Also record the game, Discord, your browser (YouTube, Twitch…) and music apps (Spotify…) on their own tracks, so you can mute or lower each one in the editor",
-                )];
                 (
                     "Audio".into(),
                     "What gets recorded into your clips. Volume changes apply instantly.".into(),
-                    vec![bx("Sources", src), bx("Mix (what players hear)", mix), bx("Separate tracks", tracks)],
+                    vec![bx("Sources", src), bx("Microphone", micbox), bx("Mix (what players hear)", mix)],
                     "Clips also store Mic and each app as separate tracks - press U in the editor to split them. Any microphone works (it's resampled automatically).".into(),
                 )
             }
             "games" => {
-                let when = vec![self.sw(
-                    "only_while_game",
-                    "Only record while a game is running",
-                    "Echo waits until a game is open (handy if you don't want desktop clips). Starts a few seconds after the game appears.",
-                )];
+                let mut when = vec![
+                    {
+                        // one choice instead of two switches that hung together
+                        let value = match (self.b("only_while_game"), self.b("record_discord_calls")) {
+                            (false, _) => "all",
+                            (true, true) => "calls",
+                            (true, false) => "games",
+                        };
+                        let opts = vec![
+                            opth("all", "Desktop + games", "Always ready to clip, also on the desktop with no game open."),
+                            opth("calls", "Games + voice calls", "Records while a game is open or you're in a voice call (Discord, TeamSpeak, Teams, WhatsApp…). Not on the desktop alone."),
+                            opth("games", "Games only", "Records only while a game is open. Starts a few seconds after the game appears."),
+                        ];
+                        let sub = opts.iter().find(|o| o.0 == value).map(|o| o.2.clone()).unwrap_or_default();
+                        R { kind: "seg", key: "rec_when".into(), label: "What Echo records".into(), sub, value: value.into(), opts, col: true, ..Default::default() }
+                    },
+                    self.sel(
+                        "idle_pause_min",
+                        "Pause when idle",
+                        "Pause background recording while you're away from the PC; it starts again on your next key or mouse move",
+                        days_opts(&[(0, "Never"), (5, "After 5 min"), (10, "After 10 min"), (20, "After 20 min"), (30, "After 30 min")]),
+                    ),
+                    self.sw(
+                        "clear_after_clip",
+                        "Start fresh after each clip",
+                        "After a clip is saved the replay buffer starts empty, so the next clip never repeats the same moments.",
+                    ),
+                ];
+                // right under what it belongs to; on the Quality page it looked like a second answer to the same question
+                if cfg!(windows) {
+                    let only = match (self.b("only_while_game"), self.b("record_discord_calls")) {
+                        (false, _) => "Switches to just the game window while a game is open, so overlays on top stay out of the clip. Switching takes a few seconds and starts a fresh buffer.",
+                        (true, false) => "Records only the game's own window, so overlays and your desktop stay out of the clip. Echo pauses while the game is minimised.",
+                        (true, true) => "Records only the game's own window, so overlays stay out of the clip. Echo pauses while the game is minimised; in a voice call it records the whole monitor then.",
+                    };
+                    when.insert(1, self.seg(
+                        "capture",
+                        "While a game is open",
+                        vec![
+                            opth("screen", "Whole monitor", "Records everything on the monitor, including Discord or anything else on top."),
+                            opth("game", "Only the game window", only),
+                        ],
+                    ));
+                }
                 let rules = self.v.get("games").and_then(|x| x.as_array()).cloned().unwrap_or_default();
                 let rule = |n: &str| {
                     rules
@@ -981,7 +1321,7 @@ impl Store {
                     .map(|n| {
                         let (rec, fol) = rule(n);
                         let mut r = R { kind: "game", key: n.clone(), label: n.clone(), value: n.chars().next().unwrap_or('?').to_uppercase().to_string(), on: rec, on2: fol, act: format!("gameremove:{n}"), ..Default::default() };
-                        // gaps-settings: Echo's game icon (g.icon) and, for GTA V clips, [Move to FiveM]
+                        // Echo's game icon (g.icon) and, for GTA V clips, [Move to FiveM]
                         r.icon = game_icon_file(n);
                         if n == "GTA V" && !crate::lib_set::gta_clips().is_empty() {
                             r.btn = "Move to FiveM".into();
@@ -998,6 +1338,78 @@ impl Store {
                     "Choose per game whether Echo records it and gives it its own folder. Games show up here after you've played them with Echo running.".into(),
                     vec![bx("When to record", when), bx("Your games", list)],
                     String::new(),
+                )
+            }
+            "auto" => {
+                let dim = |mut r: R, off: bool, why: &str| {
+                    r.dep = off;
+                    r.why = if off { why.into() } else { String::new() };
+                    r
+                };
+                let on = self.b("auto_clips");
+                let why = "Auto-clips are off";
+                let mut main = vec![self.sw("auto_clips", "Auto-clips", "Echo saves a clip by itself when a game says something happened. It only listens to what the game or Steam offers on this PC.")];
+                main.push(dim(
+                    self.seg(
+                        "auto_do",
+                        "When something happens",
+                        vec![
+                            opth("clip", "Save a clip", "Saved like any other clip, with a tag that says what happened. Your own clip keys still have the whole buffer."),
+                            opth("mark", "Only mark it", "Shows as a yellow marker on the next clip or recording you save. Nothing is saved by itself."),
+                        ],
+                    ),
+                    !on,
+                    why,
+                ));
+                let clip = on && self.s("auto_do") != "mark";
+                let why2 = if on { "Nothing is saved by itself" } else { why };
+                main.push(dim(self.sel("auto_before", "Before the moment", "How much of what you played before it is in the clip", days_opts(&[(5, "5 s"), (10, "10 s"), (15, "15 s"), (30, "30 s"), (60, "1 min")])), !clip, why2));
+                main.push(dim(self.sel("auto_after", "After the moment", "How long the clip keeps going", days_opts(&[(2, "2 s"), (5, "5 s"), (10, "10 s"), (20, "20 s")])), !clip, why2));
+                let mut limits = vec![];
+                limits.push(dim(self.sel("auto_gap", "Moments close together", "One clip when the next one comes this soon after; the clip then runs that long after the last one. Kills of one round are one clip anyway", days_opts(&[(0, "Own clips"), (10, "Within 10 s"), (20, "Within 20 s"), (40, "Within 40 s")])), !clip, why2));
+                limits.push(dim(self.sel("auto_pause", "Pause between clips", "After an auto-clip, wait this long before the next one", days_opts(&[(0, "None"), (30, "30 s"), (60, "1 min"), (180, "3 min"), (600, "10 min")])), !clip, why2));
+                limits.push(dim(self.sel("auto_max", "Most clips per game", "So a long evening doesn't fill your library. Half an hour without one starts over", days_opts(&[(5, "5"), (10, "10"), (20, "20"), (50, "50"), (100, "100"), (0, "No limit")])), !clip, why2));
+                limits.push(dim(self.sw("auto_skip_own", "Not what you already clipped", "Your own key was quicker and the moment is in that clip: no second one"), !clip, why2));
+                limits.push(dim(self.sw("auto_tag", "Tag with what happened", "\"Ace\", \"Goal\", \"Achievement\": find them in the library by tag"), !clip, why2));
+                let mut tell = vec![];
+                let mut snd = self.sel("auto_sound", "Sound", "Played when a moment is saved or marked", vec![opt("auto", "Its own sound"), opt("saved", "Same as my clips"), opt("off", "No sound")]);
+                if self.s("auto_sound") != "off" {
+                    snd.btn = "Preview".into();
+                    snd.act = "sound:auto".into();
+                }
+                tell.push(dim(snd, !on, why));
+                tell.push(dim(self.pct_slider("auto_volume", "Volume", "Apart from Echo's other sounds", 1.0, None), !on || self.s("auto_sound") == "off", if on { "The sound is off" } else { why }));
+                let own = self.v.get("sound_files").and_then(|f| f.get("auto")).and_then(|f| f.as_str()).unwrap_or("").to_string();
+                tell.push(dim(R {
+                    kind: "soundfiles",
+                    label: "Your own sound".into(),
+                    sub: "A .wav file instead of it (the volume slider doesn't change it)".into(),
+                    opts: vec![opth("auto", "Auto-clip", own.rsplit(['\\', '/']).next().unwrap_or(""))],
+                    ..Default::default()
+                }, !on || self.s("auto_sound") != "auto", if on { "Pick \"Its own sound\" first" } else { why }));
+                tell.push(dim(self.sel("auto_popup", "Notice in the corner", "The small popup over the game", vec![opt("on", "Every time"), opt("limit", "Only when it stops saving"), opt("off", "Never")]), !on || !self.b("show_overlay"), if on { "In-game popup is off (Settings > App)" } else { why }));
+                let mut games = vec![];
+                let mut boxes = vec![];
+                for s in crate::autoclip::SOURCES.iter().filter(|s| crate::autoclip::shown(s)) {
+                    let here = on && self.b(s.key);
+                    let st = if here { crate::autoclip::status(s.src) } else { String::new() };
+                    let sub = if st.is_empty() { crate::i18n::tr(s.sub) } else { format!("{} · {}", crate::i18n::tr(&st), crate::i18n::tr(s.sub)) };
+                    games.push(dim(R { icon: game_icon_file(s.name), ..self.sw(s.key, s.name, &sub) }, !on, why));
+                    if here {
+                        let mut rows: Vec<R> = if s.events.len() > 1 { s.events.iter().map(|e| self.sw(e.0, e.1, "")).collect() } else { vec![] };
+                        rows.push(self.sel(&format!("{}_do", s.key), "In this game", "", vec![opt("", "As set above"), opt("clip", "Save a clip"), opt("mark", "Only mark it")]));
+                        boxes.push(bx(s.name, rows));
+                    }
+                }
+                boxes.insert(0, bx("What to save", main));
+                boxes.insert(1, bx("How many", limits));
+                boxes.insert(2, bx("Sound and notice", tell));
+                boxes.insert(3, bx("Games", games));
+                (
+                    "Auto-clips".into(),
+                    "Kills, goals and achievements save themselves. Off until you turn it on.".into(),
+                    boxes,
+                    "A clip is never longer than your replay buffer (your longest hotkey).".into(),
                 )
             }
             "storage" => {
@@ -1059,7 +1471,7 @@ impl Store {
                     cleanup,
                     shrink,
                 ];
-                // gaps-settings: Echo's #av1row, only when the graphics card makes AV1 (av1_ready, probed 15 s after start)
+                // Echo's #av1row, only when the graphics card makes AV1 (av1_ready, probed 15 s after start)
                 if crate::lib_set::av1_ok() {
                     st.push(self.sw(
                         "shrink_av1",
@@ -1067,7 +1479,7 @@ impl Store {
                         "Your graphics card can make AV1 files: the same quality at about half the size. Copies, share links and cloud uploads still go out as H.264, so they play on every phone and PC.",
                     ));
                 }
-                st.extend([
+                let names = vec![
                     self.sw("name_by_game", "Name clips after the game", "\"Valorant 2026-10-31 …\" instead of \"Clip 2026-10-31 …\", based on the window in front when you press the hotkey"),
                     self.sw("game_folders", "Game folders", "Save each game's clips in its own folder (…\\Valorant\\…). Clips outside a game stay in the main folder."),
                     self.button(
@@ -1076,21 +1488,30 @@ impl Store {
                         "Sort clips",
                         "sortclips",
                     ),
+                ];
+                let copying = vec![
                     self.sel(
                         "copy_default",
                         "Copy button copies",
                         "Clips bigger than the size are shrunk (cached copy, the original is kept). The small arrow next to Copy, or Ctrl+click, lets you pick each time.",
                         vec![opt("full", "Full size"), opt("free", "Discord Free"), opt("basic", "Nitro Basic"), opt("nitro", "Nitro"), opt("custom", "Custom")],
                     ),
-                    self.sel(
+                    limits,
+                    {
+                        // a saved "kimbo" (the old "By Kimbo" style, gone since 30 Nov 2026) is drawn as echoclip.link
+                        let mut w = self.sel(
                         "watermark_style",
                         "Watermark",
                         "An animated Echo logo in the bottom-right corner of editor exports, Discord-size copies, montages and GIFs, and on share link pages. Your recorded clips and full-size copies stay clean.",
-                        vec![opt("link", "Echo · echoclip.link"), opt("kimbo", "Echo · By Kimbo"), opt("echo", "Echo"), opt("off", "Off")],
-                    ),
-                    limits,
-                    R { kind: "button", label: "Currently used".into(), vtext: crate::library::fmt_size(self.total), ..Default::default() },
-                ]);
+                        vec![opt("link", "Echo · echoclip.link"), opt("echo", "Echo"), opt("off", "Off")],
+                    );
+                        if w.value == "kimbo" {
+                            w.value = "link".into();
+                        }
+                        w
+                    },
+                ];
+                let used = R { kind: "button", label: "Currently used".into(), vtext: crate::library::fmt_size(self.total), ..Default::default() };
                 // other apps' clip folders, read again each time (counts must follow clips deleted there)
                 let mut imp: Vec<R> = crate::import::lines(std::path::Path::new(&self.s("clips_dir")))
                     .into_iter()
@@ -1106,17 +1527,28 @@ impl Store {
                 (
                     "Clips & Storage".into(),
                     "Where clips are saved and how much space they may use.".into(),
-                    vec![bx("What's using space", vec![usage]), bx("Storage", st), bx("Bring in clips from other apps", imp)],
+                    vec![
+                        bx("What's using space", vec![usage, used]),
+                        bx("Storage", st),
+                        bx("Names and folders", names),
+                        bx("Copying clips", copying),
+                        bx("Bring in clips from other apps", imp),
+                    ],
                     String::new(),
                 )
             }
             "cloud" => {
-                // Chat B: real (cloud.rs + Echo's cloud code). Space per account comes from cloud::load_info.
+                // real (cloud.rs + Echo's cloud code). Space per account comes from cloud::load_info.
                 let accs: Vec<Value> = self.v.get("cloud_accounts").and_then(|x| x.as_array()).cloned().unwrap_or_default();
                 let ec = accs.iter().find(|a| a["provider"] == "echocloud");
                 let size = |b: u64| crate::library::fmt_size(b);
                 let ec_rows = match ec {
-                    None => vec![self.button("Sign in with your email", "10 GB free, nothing to set up. You get a 6-digit code by email - no password.", "Sign in", "ecsignin")],
+                    // Discord's blue button first (it needs no typing), email next to it - both skip passwords
+                    None => vec![R {
+                        btn2: "Sign in with email".into(),
+                        act2: "ecsignin".into(),
+                        ..self.button("Sign in to Echo Cloud", "5 GB free. No password needed.", "Continue with Discord", "ecdiscord")
+                    }],
                     // Echo's drawEc: "Signed in · email", "X of Y used" + .ecbar, Upgrade / Manage plan (paid),
                     // Manage space, Sign out, Delete account… - one row; plan cards (#ecplans) right under it
                     Some(a) => {
@@ -1155,6 +1587,10 @@ impl Store {
                         }];
                         if crate::cloud::plans_state() != "" {
                             rows.push(R { kind: "ecplans", ..Default::default() });
+                        }
+                        // a plan that ends or is over: the clips that are only in the cloud, with one button to keep them
+                        if let Some((t, sub)) = crate::cloud::plan_end_note() {
+                            rows.push(self.button(&t, &sub, "Download all", "ecdlall"));
                         }
                         rows
                     }
@@ -1217,11 +1653,11 @@ impl Store {
                     opts: vec![opt("cloud:filen", "Filen"), opt("cloud:gdrive", "Google Drive"), opt("cloud:mega", "MEGA"), opt("cloud:pcloud", "pCloud"), opt("cloud:own", "Own server…")],
                     ..Default::default()
                 });
-                // r2-texts L42: Echo's #megarow - the login fields of the cloud being added (cloud.rs open_form)
+                // Echo's #megarow - the login fields of the cloud being added (cloud.rs open_form)
                 if let Some((t, h)) = crate::cloud::login_info() {
                     own.push(R { kind: "login", label: t, sub: h, ..Default::default() });
                 }
-                // gaps-settings: Echo's drawCloudLock (the health line points here) - above the cloud list
+                // Echo's drawCloudLock (the health line points here) - above the cloud list
                 if echo_core::recorder::CLOUD_LOCKED.load(std::sync::atomic::Ordering::Relaxed) {
                     let mut lock = self.button(
                         "Echo can't unlock your cloud logins",
@@ -1251,8 +1687,14 @@ impl Store {
                     }
                     sync.push(self.sel("cloud_target", "Upload new clips to", "With several clouds. Echo Cloud first gives you share links that play in Discord; when it's full, clips go to your other clouds.", o));
                 }
-                sync.extend([
-                    self.sw("cloud_free_after", "Free up space after uploading", "Automatic uploads are removed from this PC once they're safely in the cloud (they stay in your library and play from the cloud - from Echo Cloud as its smaller copy)"),
+                let mut free = self.sw("cloud_free_after", "Free up space after uploading", "Automatic uploads are removed from this PC once they're safely in the cloud (they stay in your library and play from the cloud - from Echo Cloud as its smaller copy)");
+                free.dep = matches!(self.s("cloud_upload").as_str(), "" | "off");
+                free.why = if free.dep { "Nothing is uploaded automatically".into() } else { String::new() };
+                sync.push(free);
+                let mut p1440 = self.sw("cloud_1440", "1440p in Echo Cloud", "Clips recorded in 1440p or more keep 1440p in Echo Cloud and in their share links, instead of 1080p. They take more of your space. Counts for new uploads.");
+                p1440.dep = echo_core::recorder::ec_premium() != Some(true);
+                p1440.why = if p1440.dep { "Part of Echo Premium".into() } else { String::new() };
+                let mut links = vec![
                     // the "Original quality in Echo Cloud" switch was removed (10 Nov 2026): Echo Cloud always
                     // gets the smaller copy
                     self.sel(
@@ -1267,30 +1709,45 @@ impl Store {
                         "The share page shows the Echo logo over the video, and it's on the preview picture in Discord (style under Clips & Storage). The clip itself is uploaded as it is, so links are quick.",
                     ),
                     self.sw("auto_copy_link", "Copy the link after uploading", "When you upload a clip yourself, its share link lands on your clipboard"),
+                    self.sel(
+                        "up_limit",
+                        "Upload speed",
+                        "Uploads and share links never use more than this, so games and calls stay smooth while a clip goes up",
+                        days_opts(&[(0, "Unlimited"), (100, "100 Mbit/s"), (50, "50 Mbit/s"), (25, "25 Mbit/s"), (10, "10 Mbit/s"), (5, "5 Mbit/s")]),
+                    ),
+                ];
+                if accs.iter().any(|a| a["provider"] == "echocloud") { links.insert(1, p1440); }
+                let others = vec![
                     self.sw("cloud_download", "Get clips from my other PCs", "New clips uploaded by Echo on another PC (or Linux) download here by themselves. Off: they stay in the cloud and play from there"),
                     self.button("Sync now", "Syncs every 5 minutes and right after you save a clip", "Sync now", "syncnow"),
-                ]);
+                ];
                 (
                     "Cloud".into(),
                     "Keep clips in the cloud, watch them from anywhere, free up space on this PC, and get clips from your other PCs (Windows / Linux) automatically.".into(),
-                    vec![bx("Echo Cloud", ec_rows), bx("Use your own storage instead", own), bx("Sync", sync)],
+                    vec![bx("Echo Cloud", ec_rows), bx("Uploading", sync), bx("Share links", links), bx("Your other PCs", others), bx("Use your own storage instead", own)],
                     "\"Remove from PC\" on a clip keeps it only in the cloud: it stays in your library with a cloud badge, plays straight from the cloud, and downloads again when you edit it.".into(),
                 )
             }
             "profile" => {
-                // gaps-settings: Echo moves its whole Echo Cloud box here (chat 30, h3 "Sign in"): email-code sign-in,
+                // Echo moves its whole Echo Cloud box here (h3 "Sign in"): email-code sign-in,
                 // usage bar, Upgrade / Manage plan, Manage space, Sign out, Delete account…, plan cards. Same rows as
                 // Settings > Cloud (taken from there, so both stay one box). The section keeps the name the developer picked,
                 // "Echo Profile".
                 let rows: Vec<R> = self.section("cloud").2.into_iter().next().map(|b| b.rows).unwrap_or_default();
                 (
                     "Echo Profile".into(),
-                    "One free account for everything: your profile page, share links with view counts and 10 GB of Echo Cloud backup. Signing in here also signs you in under Cloud, and the other way round.".into(),
+                    "Your free Echo account. It's the same one as in Settings > Cloud.".into(),
                     vec![bx("Sign in", rows)], // the profile itself: lib_profile.slint (ProfilePanel) under it
                     String::new(),
                 )
             }
             "appearance" => {
+                // 29 Nov 2026: the app's language (src/i18n.rs); names in their own language, never translated.
+                // 30 Nov 2026: Change opens the same list as the setup (search, the PC's own language marked) - a
+                // dropdown of 19 languages was too long.
+                let cur = crate::i18n::current();
+                let cur_name = crate::i18n::LANGS.iter().find(|(c, _)| *c == cur).map(|(_, n)| *n).unwrap_or("English");
+                let lang = R { kind: "button", label: "Language".into(), vtext: cur_name.into(), btn: "Change".into(), act: "langpick".into(), ..Default::default() };
                 let mut rows = vec![R { kind: "themes", ..Default::default() }];
                 if self.s("theme") == "custom" {
                     rows.push(R {
@@ -1302,13 +1759,13 @@ impl Store {
                             opt("theme_bg", &self.s("theme_bg")),
                             opt("theme_hi", &self.s("theme_hi")),
                         ],
-                        // gaps-settings: Echo's themeReset (theme + the three colours cleared)
+                        // Echo's themeReset (theme + the three colours cleared)
                         btn: "Reset".into(),
                         act: "themereset".into(),
                         ..Default::default()
                     });
                 }
-                // Chat B (night): real (lib_fx.rs) - Echo's select + "Still" checkbox, kept per PC in native_ui.json
+                // real (lib_fx.rs) - Echo's select + "Still" checkbox, kept per PC in native_ui.json
                 let (fx, still) = crate::lib_fx::state();
                 rows.push(R {
                     kind: "selectchk",
@@ -1332,20 +1789,33 @@ impl Store {
                     col: true,
                     ..Default::default()
                 };
+                let cols = self.seg(
+                    "lib_cols",
+                    "Clips per row",
+                    ["2", "3", "4", "5", "6"]
+                        .iter()
+                        .map(|n| {
+                            let hint = if *n == "4" { "The default. Fewer fit when the window is narrow.".to_string() } else { format!("Up to {n} clips across. Fewer fit when the window is narrow.") };
+                            (n.to_string(), n.to_string(), hint)
+                        })
+                        .collect(),
+                );
+                let otd = self.sw("on_this_day", "\"On this day\"", "Shows a clip from the same date in an earlier year above your library");
+                let hover = self.sw("hover_play", "Play clips under the mouse", "A clip starts playing, muted, when you rest the mouse on it in the library.");
                 (
                     "Appearance".into(),
                     "Pick a look for Echo - the cards show a tiny preview of the app in each theme. Seasonal themes are at the end.".into(),
-                    vec![bx("Theme", rows), bx("Size", vec![size])],
+                    vec![bx("Language", vec![lang]), bx("Theme", rows), bx("Size", vec![size]), bx("Library", vec![cols, hover, otd])],
                     String::new(),
                 )
             }
             _ => {
-                // gaps-settings: Echo's #updstate under the version ("Checking…", "You have the newest version.", …)
+                // Echo's #updstate under the version ("Checking…", "You have the newest version.", …)
                 let (upd_sub, upd_btn) = crate::setup::upd_state();
                 // update channels (17 Nov 2026): the version line says which channel, the row below changes it
                 let ch = match self.s("update_channel").as_str() { "beta" => "beta", "dev" => "dev", _ => "stable" };
                 let ver = if ch == "stable" { format!("Echo {}", crate::lib_set::app_version()) } else { format!("Echo {} · {}", crate::lib_set::app_version(), crate::setup::channel_label(ch)) };
-                let about = vec![
+                let mut about = vec![
                     self.button(&ver, &upd_sub, &upd_btn, "updates"),
                     self.button(
                         "Update channel",
@@ -1357,17 +1827,15 @@ impl Store {
                         crate::setup::channel_label(ch),
                         "channel",
                     ),
-                    // r2-perf: lives in native_ui.json (perf.rs), not settings.json
+                    // lives in native_ui.json (perf.rs), not settings.json
                     R {
                         kind: "switch",
                         key: "send_perf".into(),
                         label: "Send anonymous performance numbers".into(),
-                        sub: "With the update check: how much CPU and memory Echo used, your PC's model names (processor, graphics card, RAM, system) and recording settings. No ID, nothing about you.".into(),
+                        sub: "With the update check: how much CPU and memory Echo used, your PC's model names (processor, graphics card, RAM, system), recording settings, and the error messages if the graphics card's encoder fails to start. No ID, nothing about you.".into(),
                         on: crate::perf::enabled(),
                         ..Default::default()
                     },
-                    self.button("New to Echo?", "A quick walk past the most useful buttons.", "Show me around", "tour"),
-                    self.button("Something wrong, or an idea?", "Goes straight to the person who makes Echo. You can attach Echo's log so problems are easier to find.", "Send feedback", "feedback"),
                     R {
                         kind: "button",
                         label: "Echo community".into(),
@@ -1379,27 +1847,32 @@ impl Store {
                         ..Default::default()
                     },
                 ];
-                let os = if cfg!(windows) { "Windows" } else { "your PC" };
-                let mut beh = vec![
-                    self.sw("start_with_windows", &format!("Start with {}", if cfg!(windows) { "Windows" } else { "your PC" }), "Starts quietly in the tray and begins buffering"),
-                    self.sw("start_minimized", "Start minimized", "When Echo starts with your PC it stays in the tray (opening Echo yourself always shows the window)"),
-                    self.sw("on_this_day", "\"On this day\"", "Shows a clip from the same date in an earlier year above your library"),
-                    self.sw("show_overlay", "In-game popup", "A small \"Clip saved\" notice in the top-right corner (works in borderless / windowed games)"),
-                    self.sel(
-                        "idle_pause_min",
-                        "Pause when idle",
-                        "Pause background recording while you're away from the PC; it starts again on your next key or mouse move",
-                        days_opts(&[(0, "Never"), (5, "After 5 min"), (10, "After 10 min"), (20, "After 20 min"), (30, "After 30 min")]),
-                    ),
+                // only where Echo can replace itself; lives in native_ui.json (autoupd.rs)
+                if crate::setup::can_self_update() {
+                    about.insert(2, R {
+                        kind: "switch",
+                        key: "auto_update".into(),
+                        label: "Update by itself".into(),
+                        sub: "A few hours after a new version is out, while Echo is in the tray and no game, voice call or recording is running. Echo comes back in the tray.".into(),
+                        on: crate::autoupd::enabled(),
+                        ..Default::default()
+                    });
+                }
+                let mut min = self.sw("start_minimized", "Start minimized", "When Echo starts with your PC it stays in the tray (opening Echo yourself always shows the window)");
+                min.dep = !self.b("start_with_windows");
+                let start = vec![
+                    self.sw("start_with_windows", if cfg!(windows) { "Start with Windows" } else { "Start with your PC" }, "Starts quietly in the tray and begins buffering"),
+                    min,
                     self.sw("close_to_tray", "Close to tray", "The X button hides Echo; it keeps recording. Quit from the tray icon."),
-                    self.sw("discord_presence", "Show in Discord", "Your Discord status shows \"Playing Echo\" and the game you're clipping, with a Get Echo button."),
                 ];
                 let mut dg = self.sw("discord_game_only", "Only while playing", "Show the Discord status only while Echo sees a game running.");
                 dg.dep = !self.b("discord_presence");
                 dg.why = if dg.dep { "Show in Discord is off".into() } else { String::new() };
-                beh.push(dg);
-                beh.push(self.button("Home tips", "Bring back the \"Get started\" line on Home and the Echo Profile box in the sidebar after hiding them.", "Show again", "hometips"));
-                let _ = os;
+                let play = vec![
+                    self.sw("show_overlay", "In-game popup", "A small \"Clip saved\" notice in the top-right corner (works in borderless / windowed games)"),
+                    self.sw("discord_presence", "Show in Discord", "Your Discord status shows \"Playing Echo\" and the game you're clipping, with a Get Echo button."),
+                    dg,
+                ];
                 let snd = |k: &str, label: &str, sub: &str, ev: &str| {
                     let mut r = self.sw(k, label, sub);
                     r.btn = "Preview".into();
@@ -1407,8 +1880,9 @@ impl Store {
                     r
                 };
                 let files = self.v.get("sound_files").and_then(|x| x.as_object()).cloned().unwrap_or_default();
-                let names = [("saved", "Clip saved"), ("failed", "Failed"), ("mark", "Bookmark"), ("shot", "Screenshot"), ("stopped", "Recorder stopped")];
+                let names = [("saved", "Clip saved"), ("failed", "Failed"), ("mark", "Bookmark"), ("shot", "Screenshot"), ("stopped", "Recorder stopped"), ("auto", "Auto-clip")];
                 let sounds = vec![
+                    self.pct_slider("sound_volume", "Volume", "", 1.0, None),
                     snd("sound_on_save", "Clip saved", "Short chime, also while you're in a fullscreen game", "saved"),
                     snd("sound_on_fail", "Saving failed", "Low buzz if a clip couldn't be saved", "failed"),
                     snd("sound_on_mark", "Bookmark", "Tick when you drop a bookmark or start / stop recording", "mark"),
@@ -1430,7 +1904,6 @@ impl Store {
                             .collect(),
                         ..Default::default()
                     },
-                    self.pct_slider("sound_volume", "Volume", "", 1.0, None),
                 ];
                 let caps = vec![self.sel(
                     "caption_model",
@@ -1438,10 +1911,17 @@ impl Store {
                     "Runs offline on your PC. Downloaded the first time you use Captions in the editor.",
                     vec![opt("base", "Fast (~150 MB)"), opt("small", "Accurate (~470 MB)")],
                 )];
-                // gaps-settings: Echo's #stres - the results under the row instead of a dialog
+                // Echo's #stres - the results under the row instead of a dialog
                 let mut test = self.button("Self-test", "Records about 6 seconds and checks the video and every audio track. Play some sound and say something while it runs.", "Run self-test", "selftest");
                 self_test_row(&mut test, false);
+                let help = vec![
+                    self.button("New to Echo?", "A quick walk past the most useful buttons.", "Show me around", "tour"),
+                    self.button("Something wrong, or an idea?", "Goes straight to the person who makes Echo. You can attach Echo's log so problems are easier to find.", "Send feedback", "feedback"),
+                    self.button("Home tips", "Bring back the \"Get started\" line on Home and the Echo Profile box in the sidebar after hiding them.", "Show again", "hometips"),
+                    self.button("Welcome setup", "The quick setup shown on the first start", "Show again", "welcome"),
+                ];
                 let mut tr = vec![
+                    self.button("Restart recorder", "", "Restart", "restartrec"),
                     test,
                     self.button(
                         "Send log",
@@ -1461,12 +1941,22 @@ impl Store {
                         "fpstest",
                     ));
                 }
-                tr.push(self.button("Welcome setup", "The quick setup shown on the first start", "Show again", "welcome"));
-                tr.push(self.button("Restart recorder", "", "Restart", "restartrec"));
                 (
                     "App Settings".into(),
-                    format!("How Echo behaves on your PC. File: {}{}", self.file.display(), if self.found { "" } else { " (not found yet - the first change creates it)" }),
-                    vec![bx("About", about), bx("Behaviour", beh), bx("Sounds", sounds), bx("Auto captions", caps), bx("Troubleshooting", tr)],
+                    {
+                        // one part only: a text with an empty part has no translation
+                        let file = format!("{}{}", self.file.display(), if self.found { String::new() } else { crate::i18n::tr(" (not found yet - the first change creates it)") });
+                        format!("How Echo behaves on your PC. File: {file}")
+                    },
+                    vec![
+                        bx("Starting and closing", start),
+                        bx("While you play", play),
+                        bx("Sounds", sounds),
+                        bx("Auto captions", caps),
+                        bx("Help", help),
+                        bx("Troubleshooting", tr),
+                        bx("About", about),
+                    ],
                     String::new(),
                 )
             }
@@ -1474,9 +1964,13 @@ impl Store {
     }
 
     /// what the page shows now: (title, intro, boxes, note). With a search: matching rows of every section.
-    /// Chat B: one section's boxes ready for Slint (the setup dialog draws section "setup" with these)
+    /// one section's boxes ready for Slint (the setup dialog draws section "setup" with these)
     pub fn boxes_of(&self, sec: &str) -> Vec<PBox> {
         to_boxes(self.section(sec).2)
+    }
+    /// the boxes' titles as written in the code (boxes_of gives them translated and in capitals)
+    pub fn titles_of(&self, sec: &str) -> Vec<String> {
+        self.section(sec).2.into_iter().map(|b| b.title).collect()
     }
 
     pub fn page(&self) -> (String, String, Vec<PBox>, String) {
@@ -1518,8 +2012,8 @@ fn to_boxes(b: Vec<B>) -> Vec<PBox> {
     b.into_iter()
         .map(|b| {
             (
-                b.title.to_uppercase().into(),
-                b.btn.into(),
+                crate::i18n::tr(&b.title).to_uppercase().into(),
+                crate::i18n::tr(&b.btn).into(),
                 b.act.into(),
                 b.rows
                     .into_iter()
@@ -1534,8 +2028,9 @@ fn to_boxes(b: Vec<B>) -> Vec<PBox> {
                         kind: r.kind.into(),
                         key: r.key.into(),
                         key2: r.key2.into(),
-                        label: r.label.into(),
-                        sub: r.sub.into(),
+                        // 29 Nov 2026: the texts in the picked language (src/i18n.rs); game rows keep their names
+                        label: if r.kind == "game" { r.label.into() } else { crate::i18n::tr(&r.label).into() },
+                        sub: crate::i18n::tr(&r.sub).into(),
                         on: r.on,
                         on2: r.on2,
                         value: r.value.into(),
@@ -1543,15 +2038,15 @@ fn to_boxes(b: Vec<B>) -> Vec<PBox> {
                         min: r.min,
                         max: r.max,
                         step: r.step,
-                        vtext: r.vtext.into(),
-                        opts: ModelRc::new(VecModel::from(r.opts.into_iter().map(|(v, l, s)| SOpt { value: v.into(), label: l.into(), sub: s.into() }).collect::<Vec<_>>())),
+                        vtext: crate::i18n::tr(&r.vtext).into(),
+                        opts: ModelRc::new(VecModel::from(r.opts.into_iter().map(|(v, l, s)| SOpt { value: v.into(), label: crate::i18n::tr(&l).into(), sub: crate::i18n::tr(&s).into() }).collect::<Vec<_>>())),
                         keys: ModelRc::new(VecModel::from(r.keys.into_iter().map(SharedString::from).collect::<Vec<_>>())),
-                        btn: r.btn.into(),
+                        btn: crate::i18n::tr(&r.btn).into(),
                         act: r.act.into(),
-                        btn2: r.btn2.into(),
+                        btn2: crate::i18n::tr(&r.btn2).into(),
                         act2: r.act2.into(),
                         dep: r.dep,
-                        why: r.why.into(),
+                        why: crate::i18n::tr(&r.why).into(),
                         listen: r.listen,
                         col: r.col,
                         icon: icon_image(&r.icon),
@@ -1615,13 +2110,16 @@ pub struct Palette {
     pub hi: Color,
     pub grad: [Color; 3],
     /// 11 Nov 2026: text / icons drawn ON the accent or its gradient (Save clip, Done, switches, chips): near-black
-    /// on a light accent, white on a dark one (William: white text on a #ffffff accent was invisible)
+    /// on a light accent, white on a dark one
     pub on_accent: Color,
     /// the same for things filled with the highlight colour
     pub on_hi: Color,
     /// the highlight used AS text / icon on the panels (selected chips, active buttons): the highlight itself when it
-    /// reads well there, else moved toward the text colour until it has 3:1 (William's #613849 on #1a1a1e: 1.8:1)
+    /// reads well there, else moved toward the text colour until it has 3:1 (#613849 on #1a1a1e was only 1.8:1)
     pub hi_text: Color,
+    /// 29 Nov 2026: the accent used AS text / icon on the panels (open menu item, outline button on hover): accent2,
+    /// moved toward the text colour until it has 3:1 there - a dark custom accent (#301060) was near invisible
+    pub accent_text: Color,
     pub accent_hex: String,
     pub bg_hex: String,
 }
@@ -1722,7 +2220,7 @@ fn col(h: &str) -> Color {
     Color::from_rgb_u8(r as u8, g as u8, b as u8)
 }
 
-/// Chat B: does the desktop use a light theme? (Windows: AppsUseLightTheme; Linux: GNOME color-scheme / KDE
+/// does the desktop use a light theme? (Windows: AppsUseLightTheme; Linux: GNOME color-scheme / KDE
 /// colour scheme name). Asked once per minute at most.
 pub fn system_light() -> bool {
     use std::sync::Mutex;
@@ -1732,7 +2230,7 @@ pub fn system_light() -> bool {
         if t.elapsed().as_secs() < 60 {
             return v;
         }
-        // PORT_LEFTOVERS L54: on Linux the check runs gsettings / kreadconfig (processes): after the first answer
+        //on Linux the check runs gsettings / kreadconfig (processes): after the first answer
         // it runs on a worker - the UI keeps the last answer and the theme follows when the desktop changed
         if cfg!(not(windows)) {
             *g = Some((std::time::Instant::now(), v));
@@ -1799,7 +2297,7 @@ fn ask_light() -> bool {
 
 /// Echo's themeVars(): the whole palette from a theme id (+ custom colours)
 pub fn theme_vars(id: &str, accent: &str, bg: &str, hi_c: &str) -> Palette {
-    // "Match system" (Chat B): the desktop's light / dark setting -> Light / Violet, like Echo
+    // "Match system": the desktop's light / dark setting -> Light / Violet, like Echo
     let id = if id == "system" { if system_light() { "light" } else { "" } } else { id };
     let t = THEMES.iter().find(|t| t.0 == id && id != "system");
     let (a, a2, g, b) = match t {
@@ -1816,7 +2314,9 @@ pub fn theme_vars(id: &str, accent: &str, bg: &str, hi_c: &str) -> Palette {
             (a.clone(), mix(&a, "#ffffff", 0.3), [mix(&a, "#ffffff", 0.15), a.clone(), mix(&a, "#000000", 0.25)], b)
         }
     };
-    let hi = if id == "custom" && parse_hex(hi_c).is_some() { hi_c.to_string() } else { "#ffd23f".into() };
+    // the highlight: a slightly darker accent (the old fixed yellow looked off next to most accents); a highlight
+    // someone picked for their custom theme stays
+    let hi = if id == "custom" && parse_hex(hi_c).is_some() { hi_c.to_string() } else { mix(&a, "#000000", 0.15) };
     let light = lum(&b) > 0.5;
     let (rail, panel, panel2, line, hover, text, muted, dim) = if light {
         (mix(&b, "#000000", 0.035), "#ffffff".into(), mix(&b, "#000000", 0.045), mix(&b, "#000000", 0.11), mix(&b, "#000000", 0.18), "#16161c", "#55555f", "#86868f")
@@ -1840,6 +2340,7 @@ pub fn theme_vars(id: &str, accent: &str, bg: &str, hi_c: &str) -> Palette {
         on_accent: col(on_colour(&a)),
         on_hi: col(on_colour(&hi)),
         hi_text: col(&readable(&hi, &panel, text)),
+        accent_text: col(&readable(&a2, &panel, text)),
         accent_hex: a,
         bg_hex: b,
     }
@@ -1945,6 +2446,16 @@ pub fn monitors() -> Vec<(String, String)> {
 #[cfg(test)]
 mod show_key_tests {
     use super::*;
+
+    #[test]
+    fn suggested_bitrate_follows_fps() {
+        let at = |base| [30.0, 60.0, 120.0, 144.0].map(|f| rec_mbps(base, f, 80.0));
+        assert_eq!(at(8.0), [6, 8, 14, 16]); // 720p
+        assert_eq!(at(12.0), [8, 12, 20, 24]); // 1080p
+        assert_eq!(at(20.0), [14, 20, 34, 38]); // 1440p
+        assert_eq!(at(40.0), [26, 40, 66, 78]); // 4K
+        assert_eq!(rec_mbps(40.0, 144.0, 48.0), 48); // never above the slider's end
+    }
 
     fn store(name: &str) -> Store {
         let file = std::env::temp_dir().join(format!("echo-showkey-test-{}-{name}.json", std::process::id()));

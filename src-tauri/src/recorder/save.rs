@@ -1,0 +1,414 @@
+//! Saving a clip: the last N seconds of the replay buffer's 2 s parts joined into one file (`save_to`, `join`) -
+//! the video copied, the 7 sound tracks encoded, an exact concat list with the plain one as a fallback, silence where a
+//! part has no sound, and the HEVC tag. Sound track rules: Echo's CLAUDE.md checklist. A child module of recorder.rs:
+//! the same `impl Recorder`, and it sees the recorder's private helpers.
+
+use super::*;
+
+/// ffmpeg for saving a clip: since the buffer holds raw audio (9 Nov 2026) a save ENCODES the AAC tracks - a few
+/// seconds of full CPU. Below-normal priority on Windows so a game running at the same time never waits for it.
+fn ffmpeg_save() -> Command {
+    #[allow(unused_mut)]
+    let mut c = sys_cmd("ffmpeg");
+    c.arg("-nostdin");
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        c.creation_flags(0x0800_0000 | 0x0000_4000); // CREATE_NO_WINDOW | BELOW_NORMAL_PRIORITY_CLASS
+    }
+    c
+}
+
+/// Video timing of one buffer segment (mpegts), read straight from the file's PES headers (no ffprobe):
+/// (first video PTS - first PTS of any stream, video length incl. its last frame), both in seconds.
+/// The concat demuxer otherwise steps from segment to segment by the LONGEST stream (audio runs a few ms
+/// past the video), which left a one-frame hole in the video at every 2 s segment join = clips looked choppy.
+fn ts_video_timing(path: &std::path::Path) -> Option<(f64, f64)> {
+    let d = std::fs::read(path).ok()?;
+    let pts_of = |p: &[u8]| -> u64 {
+        (((p[0] as u64 >> 1) & 7) << 30) | ((p[1] as u64) << 22) | (((p[2] as u64) >> 1) << 15) | ((p[3] as u64) << 7) | ((p[4] as u64) >> 1)
+    };
+    let (mut vmin, mut vmax, mut smin) = (u64::MAX, 0u64, u64::MAX);
+    let mut vpts: Vec<u64> = Vec::new();
+    let mut i = 0;
+    while i + 188 <= d.len() {
+        let pk = &d[i..i + 188];
+        i += 188;
+        if pk[0] != 0x47 || pk[1] & 0x40 == 0 { continue; } // only packets that start a PES
+        let afc = (pk[3] >> 4) & 3;
+        if afc & 1 == 0 { continue; }
+        let mut o = 4;
+        if afc & 2 != 0 { o += 1 + pk[4] as usize; }
+        if o + 14 > 188 { continue; }
+        let p = &pk[o..];
+        if p[0] != 0 || p[1] != 0 || p[2] != 1 { continue; }
+        let sid = p[3];
+        if p[7] & 0x80 == 0 { continue; } // no PTS
+        let pts = pts_of(&p[9..14]);
+        smin = smin.min(pts);
+        if (0xE0..=0xEF).contains(&sid) { vmin = vmin.min(pts); vmax = vmax.max(pts); vpts.push(pts); }
+    }
+    if vpts.len() < 2 || smin == u64::MAX { return None; }
+    vpts.sort_unstable();
+    let mut deltas: Vec<u64> = vpts.windows(2).map(|w| w[1] - w[0]).filter(|&x| x > 0).collect();
+    if deltas.is_empty() { return None; }
+    deltas.sort_unstable();
+    let frame = deltas[deltas.len() / 2];
+    Some(((vmin - smin) as f64 / 90000.0, (vmax - vmin + frame) as f64 / 90000.0))
+}
+
+/// Major version of the ffmpeg Echo runs (Windows: the bundled 9.x; Linux AppImage: the system's; Flatpak: 9.0),
+/// read once from "ffmpeg -version". Git builds ("N-112345-g…") count as new; unreadable = 0 (old, safe path).
+fn ffmpeg_major() -> u32 {
+    static V: std::sync::OnceLock<u32> = std::sync::OnceLock::new();
+    *V.get_or_init(|| {
+        let out = ffmpeg().arg("-version").stdout(Stdio::piped()).stderr(Stdio::null()).output()
+            .map(|o| String::from_utf8_lossy(&o.stdout).lines().next().unwrap_or("").to_string()).unwrap_or_default();
+        let v = out.split_whitespace().nth(2).unwrap_or("");
+        let major = if v.starts_with("N-") { 99 } else {
+            v.trim_start_matches('n').split(|c: char| !c.is_ascii_digit()).next().and_then(|d| d.parse().ok()).unwrap_or(0)
+        };
+        log_line(&format!("ffmpeg: '{}' -> version {major}{}", out.trim(), if major >= 5 { " (fast saves)" } else { " (saves read every segment fully)" }));
+        major
+    })
+}
+
+/// concat list for the segments: with "duration" lines so the VIDEO of each segment joins the next one exactly
+/// (falls back to plain "file" lines if a segment can't be read).
+fn concat_list(segs: &[std::path::PathBuf]) -> String {
+    let t: Vec<Option<(f64, f64)>> = segs.iter().map(|p| ts_video_timing(p)).collect();
+    let all = t.iter().all(|x| x.is_some());
+    let mut body = String::new();
+    for (k, p) in segs.iter().enumerate() {
+        body += &format!("file '{}'\n", p.to_string_lossy().replace('\\', "/").replace('\'', "'\\''"));
+        // no stream probing per segment: the stream types are in each segment's header, and probing the raw
+        // (s302m) audio of every 2 s segment made a save ~5x slower (9 Nov 2026: 2.0 -> 0.43 s per 24 s of clip).
+        // "option" lines need ffmpeg 5+: the Linux AppImage uses the system's ffmpeg (Ubuntu 22.04 = 4.4 would
+        // fail every save with them), so only when this PC's ffmpeg is new enough
+        // skip_estimate_duration_from_pts: ffmpeg otherwise reads the END of each segment to guess its length, and a
+        // frame from there could come out first on the real read. Every later frame of that segment then got squashed
+        // behind it = a ~1.9 s freeze at some joins, in 120/144 fps clips (24 Nov 2026). The "duration" lines cover it.
+        if ffmpeg_major() >= 5 {
+            body += "option analyzeduration 0\noption probesize 65536\noption skip_estimate_duration_from_pts 1\n";
+        }
+        if all && k + 1 < segs.len() {
+            let (lead, vdur) = t[k].unwrap();
+            let (next_lead, _) = t[k + 1].unwrap();
+            // next segment's video must start right where this one's video ends
+            let dur = vdur + lead - next_lead;
+            if dur > 0.0 { body += &format!("duration {dur:.6}\n"); }
+        }
+    }
+    body
+}
+
+/// The fallback list (24 Nov 2026): only "file" lines - no option lines, no exact joins. Works with any ffmpeg.
+fn concat_list_plain(segs: &[std::path::PathBuf]) -> String {
+    segs.iter().map(|p| format!("file '{}'\n", p.to_string_lossy().replace('\\', "/").replace('\'', "'\\''"))).collect()
+}
+
+impl Recorder {
+    /// Save the last `seconds` (default: first hotkey's length).
+    pub fn save(&self, seconds: Option<u32>) -> Result<String, String> {
+        self.save_to(seconds, None)
+    }
+
+    /// Where a clip saved now goes, for the library's "Saving clip…" card (only shown in the folder it lands in):
+    /// the clip's folder, else its game name (name_by_game), else "" (no folder / game). Same rules as save_to.
+    pub fn save_target(&self, seconds: u32) -> String {
+        let cfg = self.settings();
+        let game = detect_game().or_else(|| {
+            self.last_game.lock().unwrap().as_ref()
+                .filter(|(_, t)| t.elapsed().as_secs() <= seconds as u64 + 30)
+                .map(|(g, _)| g.clone())
+        });
+        let folder = game.as_ref().map(|g| cfg.game_folder(g)).filter(|g| !g.is_empty() && cfg.game_folders && cfg.game_rule(g).folder && !RESERVED_DIRS.iter().any(|r| r.eq_ignore_ascii_case(g)));
+        match folder {
+            Some(f) => f.trim_end_matches('.').to_string(),
+            None => if cfg.name_by_game { game.unwrap_or_default() } else { String::new() },
+        }
+    }
+
+    /// `to`: write the clip there instead of the library (self-test); no thumbnail / storage check then.
+    pub(super) fn save_to(&self, seconds: Option<u32>, to: Option<PathBuf>) -> Result<String, String> {
+        let cfg = self.settings();
+        let seconds = seconds.unwrap_or_else(|| cfg.hotkeys.first().map(|h| h.seconds).unwrap_or(30));
+        let _one_at_a_time = self.save_lock.lock().unwrap_or_else(|e| e.into_inner());
+        let t0 = Instant::now();
+        let list = || -> Result<Vec<(SystemTime, PathBuf)>, String> {
+            let mut v: Vec<(SystemTime, PathBuf)> = fs::read_dir(&self.buf_dir)
+                .map_err(err)?
+                .filter_map(|e| e.ok().map(|e| e.path()))
+                .filter(|p| p.extension().map_or(false, |x| x == "ts"))
+                .filter_map(|p| modified(&p).map(|t| (t, p)))
+                .collect();
+            v.sort();
+            Ok(v)
+        };
+        let mut segs = list()?;
+        if segs.is_empty() {
+            // 17 Nov 2026: in the Flatpak the usual cause is the screen-share dialog, often hidden behind Echo
+            #[cfg(target_os = "linux")]
+            if crate::linuxutil::in_flatpak() {
+                return Err("Buffer is empty - recording hasn't started. Look for the \"share your screen\" dialog (it can be behind Echo's window), pick a screen and press Share.".into());
+            }
+            return Err("Buffer is empty - recording isn't running. Check the ffmpeg log.".into());
+        }
+        // The newest segment is still being written (ffmpeg holds back its last second or so).
+        // Wait until ffmpeg moves on to the next file, so the clip reaches the moment of the keypress.
+        let live = segs.last().unwrap().1.clone();
+        if self.is_recording() {
+            let wait = Instant::now();
+            while wait.elapsed() < Duration::from_millis(SEG as u64 * 1000 * 2 + 1500) {
+                std::thread::sleep(Duration::from_millis(100));
+                let now = list()?;
+                if now.last().map_or(false, |(_, p)| *p != live) {
+                    segs = now;
+                    // keep everything up to (and including) the segment that was live at the keypress
+                    if let Some(i) = segs.iter().position(|(_, p)| *p == live) {
+                        segs.truncate(i + 1);
+                    }
+                    break;
+                }
+            }
+        }
+        let need = (seconds / SEG + 1) as usize;
+        let start = segs.len().saturating_sub(need);
+
+        fs::create_dir_all(&cfg.clips_dir).map_err(err)?;
+        // game in front now, else the last game seen during this clip
+        let game = detect_game().or_else(|| {
+            self.last_game.lock().unwrap().as_ref()
+                .filter(|(_, t)| t.elapsed().as_secs() <= seconds as u64 + 30)
+                .map(|(g, _)| g.clone())
+        });
+        let prefix = if cfg.name_by_game { game.clone() } else { None }.unwrap_or_else(|| "Clip".into());
+        // " (Echo)" only in the file name (Discord shows it when the file is pasted); the library hides it
+        let name = format!("{prefix} {}", chrono::Local::now().format("%Y-%m-%d %H-%M-%S (Echo).mp4"));
+        let dir = match game.map(|g| cfg.game_folder(&g)).filter(|g| !g.is_empty() && cfg.game_folders && cfg.game_rule(g).folder && !RESERVED_DIRS.iter().any(|r| r.eq_ignore_ascii_case(g))) {
+            Some(g) => PathBuf::from(&cfg.clips_dir).join(g.trim_end_matches('.')),
+            None => PathBuf::from(&cfg.clips_dir),
+        };
+        fs::create_dir_all(&dir).map_err(err)?;
+        let test = to.is_some();
+        let out = to.unwrap_or_else(|| dir.join(name));
+        // write next to it under a temp name: the library never shows a half-written (black) clip
+        let fin = out.clone();
+        let out = out.with_extension("saving.tmp");
+        // Try with the newest (still-being-written) segment; if that breaks the join, drop it.
+        // Still failing: drop the oldest segments one by one (up to 3 = 6 s) - a broken oldest segment
+        // (e.g. half overwritten by the buffer wrap) shouldn't lose the whole clip. (An audio track without
+        // any data is handled inside join() with a silent track.)
+        let mut ok = false;
+        'tries: for skip in 0..=3usize {
+            for end in [segs.len(), segs.len().saturating_sub(1)] {
+                if end <= start + skip {
+                    break 'tries;
+                }
+                if self.join(&segs[start + skip..end], &out)? {
+                    if skip > 0 {
+                        log_line(&format!("save: worked without the oldest {skip} segment(s)"));
+                    }
+                    ok = true;
+                    break 'tries;
+                }
+            }
+        }
+        if !ok {
+            return Err("ffmpeg failed to join the clip".into());
+        }
+        fs::rename(&out, &fin).map_err(err)?;
+        let out = fin.to_string_lossy().to_string();
+        log_line(&format!("save: {seconds}s -> {out} in {:.1}s", t0.elapsed().as_secs_f32()));
+        if test {
+            return Ok(out);
+        }
+        if let Ok(t) = self.thumb(&out) {
+            // a clip far longer than asked for = audio and video timestamps split apart: restart for the next one
+            if t.duration > seconds as f64 + 60.0 {
+                log_line(&format!("save: clip is {:.0} s long, wanted {seconds} s - timestamps broke, restarting the recorder", t.duration));
+                RESTART_REC.store(true, Ordering::Relaxed);
+            }
+        }
+        self.enforce_storage(&cfg);
+        Ok(out)
+    }
+
+    /// HEVC clips get the "hvc1" tag (plays on Apple / in browsers). Not when the software fallback recorded H.264 anyway.
+    fn hevc_tag(&self) -> bool {
+        self.settings().codec == "hevc" && self.mode.lock().map_or(true, |m| m.as_str() != SOFTWARE_MODE)
+    }
+
+    pub(super) fn join(&self, segs: &[(SystemTime, PathBuf)], out: &PathBuf) -> Result<bool, String> {
+        let list = self.buf_dir.join(format!("list_{}.txt", std::process::id()));
+        let paths: Vec<PathBuf> = segs.iter().map(|(_, p)| p.clone()).collect();
+        let body = concat_list(&paths);
+        fs::write(&list, &body).map_err(err)?;
+        let cfg = self.settings();
+        // video copied, the buffer's raw audio (s302m) encoded to AAC here - the same tracks clips always had.
+        // 18 Nov 2026: apps that play to another output device than the recorded one (off_device_tracks) are mixed
+        // into the mix track here, for the whole clip - the audio gets encoded here anyway, so it costs next to nothing
+        let off: Vec<u32> = if cfg.app_tracks { off_device_tracks() } else { vec![] };
+        // the tracks' names: which apps were heard in these pieces (the editor shows them)
+        let (t0, t1) = (paths.first().and_then(|p| modified(p)), paths.last().and_then(|p| modified(p)));
+        let named: Vec<String> = match (t0, t1) {
+            (Some(a), Some(b)) if cfg.app_tracks => (1..4).filter_map(|k| {
+                let n = heard_names(k, unix_secs(a).saturating_sub(SEG as u64), unix_secs(b));
+                (!n.is_empty()).then(|| [format!("-metadata:s:a:{}", k + 3), format!("handler_name={}: {}", APP_TRACKS[k], n.join(" + "))])
+            }).flatten().collect(),
+            _ => vec![],
+        };
+        let run = |off: &[u32], named: &[String]| {
+            let mut c = ffmpeg_save();
+            c.args(["-hide_banner", "-loglevel", "error", "-y", "-f", "concat", "-safe", "0", "-i"]).arg(&list);
+            if off.is_empty() {
+                c.args(["-map", "0:v", "-map", "0:a"]);
+            } else {
+                let ins: String = off.iter().map(|t| format!("[0:a:{t}]")).collect();
+                c.args(["-filter_complex".to_string(), format!("[0:a:0]{ins}amix=inputs={}:normalize=0:duration=first[mix]", off.len() + 1)]);
+                c.args(["-map", "0:v", "-map", "[mix]"]);
+                for t in 1..7 {
+                    c.args(["-map".to_string(), format!("0:a:{t}")]);
+                }
+            }
+            c.args(["-c:v", "copy", "-c:a", "aac", "-b:a", "160k", "-ac", "2", "-movflags", "+faststart"])
+                .args(if self.hevc_tag() { &["-tag:v", "hvc1"][..] } else { &[][..] })
+                .args(named)
+                .args(["-f", "mp4"])
+                .arg(out)
+                .stdout(Stdio::null())
+                .stderr(Stdio::piped())
+                .output()
+        };
+        let mut status = run(&off, &named).map_err(err)?;
+        if !off.is_empty() {
+            if status.status.success() {
+                let names: Vec<&str> = off.iter().map(|&t| APP_TRACKS[(t - 3) as usize]).collect();
+                log_line(&format!("save: {} plays to another output device - mixed into the clip's main track", names.join(", ")));
+            } else {
+                log_line(&format!("save: mixing the other-device app tracks in failed ({}) - saved without", String::from_utf8_lossy(&status.stderr).trim().lines().next().unwrap_or("")));
+                status = run(&[], &[]).map_err(err)?;
+            }
+        }
+        let msg = String::from_utf8_lossy(&status.stderr);
+        if !msg.trim().is_empty() {
+            log_line(&format!("save: ffmpeg: {}", msg.trim().lines().take(5).collect::<Vec<_>>().join(" | ")));
+        }
+        let mut ok = status.status.success();
+        // An audio track with NO packets in these segments has no sample rate, and the mp4 can't be written
+        // at all ("sample rate not set", seen in a self-test on 2 Nov). Put a silent track in its place so the
+        // clip still saves with all its tracks, and log which track was empty.
+        if !ok && msg.contains("sample rate not set") {
+            ok = self.join_with_silence(&list, segs.len(), out).unwrap_or(false);
+        }
+        // 24 Nov 2026: the list's newer lines ("option ..." for ffmpeg 5+,
+        // exact "duration" joins) are what keep 120/144 fps clips from freezing at joins - but an ffmpeg that chokes on
+        // them must never cost the clip. Still failing = once more with only "file" lines (how every save worked before
+        // 2.0.6) and nothing mixed in: a clip that may stutter at a join beats no clip.
+        let plain = concat_list_plain(&paths);
+        if !ok && plain != body && fs::write(&list, &plain).is_ok() {
+            let st = run(&[], &[]).map_err(err)?;
+            let m2 = String::from_utf8_lossy(&st.stderr).to_string();
+            ok = st.status.success();
+            if !ok && m2.contains("sample rate not set") {
+                ok = self.join_with_silence(&list, segs.len(), out).unwrap_or(false);
+            }
+            log_line(&format!("save: failed with the exact joins - plain list {} ({})", if ok { "worked" } else { "failed too" },
+                m2.trim().lines().next().unwrap_or("no error text")));
+        }
+        let _ = fs::remove_file(&list);
+        Ok(ok)
+    }
+
+    fn join_with_silence(&self, list: &PathBuf, n_segs: usize, out: &PathBuf) -> Result<bool, String> {
+        let probe = hidden("ffprobe")
+            .args(["-v", "error", "-f", "concat", "-safe", "0", "-i"]).arg(list)
+            .args(["-select_streams", "a", "-count_packets", "-show_entries", "stream=nb_read_packets", "-of", "csv=p=0"])
+            .output().map_err(err)?;
+        let counts: Vec<u64> = String::from_utf8_lossy(&probe.stdout).lines()
+            .map(|l| l.trim().parse().unwrap_or(0)).collect();
+        if counts.is_empty() || !counts.iter().any(|&c| c == 0) {
+            return Ok(false);
+        }
+        let names = ["mix", "desktop", "mic", "game", "Discord", "browsers", "music"];
+        let empty: Vec<String> = counts.iter().enumerate().filter(|(_, c)| **c == 0)
+            .map(|(i, _)| names.get(i).map(|n| n.to_string()).unwrap_or_else(|| format!("#{i}"))).collect();
+        log_line(&format!("save: audio track(s) {} had no sound data at all - saved with silence there", empty.join(", ")));
+        let secs = (n_segs as u32 * SEG + 4).to_string();
+        let mut cmd = ffmpeg_save();
+        cmd.args(["-hide_banner", "-loglevel", "error", "-y", "-f", "concat", "-safe", "0", "-i"]).arg(list)
+            .args(["-f", "lavfi", "-t", &secs, "-i", "anullsrc=r=48000:cl=stereo", "-map", "0:v"]);
+        for (i, &c) in counts.iter().enumerate() {
+            if c == 0 { cmd.args(["-map", "1:a"]); } else { cmd.args(["-map".to_string(), format!("0:a:{i}")]); }
+        }
+        // raw buffer audio -> AAC (see join); the silent stand-in tracks small
+        cmd.args(["-c:v", "copy", "-c:a", "aac", "-b:a", "160k", "-ac", "2"]);
+        for (i, &c) in counts.iter().enumerate() {
+            if c == 0 { cmd.args([format!("-b:a:{i}"), "32k".into()]); }
+        }
+        cmd.args(["-shortest", "-movflags", "+faststart"])
+            .args(if self.hevc_tag() { &["-tag:v", "hvc1"][..] } else { &[][..] })
+            .args(["-f", "mp4"]).arg(out)
+            .stdout(Stdio::null()).stderr(Stdio::piped());
+        let o = cmd.output().map_err(err)?;
+        let m = String::from_utf8_lossy(&o.stderr);
+        if !m.trim().is_empty() {
+            log_line(&format!("save: ffmpeg (with silence): {}", m.trim().lines().take(3).collect::<Vec<_>>().join(" | ")));
+        }
+        Ok(o.status.success())
+    }
+}
+
+#[cfg(test)]
+mod save_list_tests {
+    use super::*;
+
+    /// 24 Nov 2026 ("ensure it works no matter what"): a save that fails with the exact-joins list is tried again with
+    /// the plain one. Real ffmpeg (skipped without one): three 2 s buffer-like segments (H.264 + s302m audio in TS)
+    /// saved with the full list, the plain list, and a list with a broken line - the plain list must always save.
+    #[test]
+    fn plain_list_saves_when_the_exact_one_cannot() {
+        let ff = std::env::var("ECHO_TEST_FFMPEG").unwrap_or_else(|_| "ffmpeg".into());
+        if Command::new(&ff).arg("-version").stdout(Stdio::null()).stderr(Stdio::null()).status().map(|s| !s.success()).unwrap_or(true) {
+            eprintln!("no ffmpeg here - skipped");
+            return;
+        }
+        let dir = std::env::temp_dir().join(format!("echo-save-list-{}", std::process::id()));
+        let _ = fs::create_dir_all(&dir);
+        let mut segs = vec![];
+        for i in 0..3 {
+            let p = dir.join(format!("seg_{i}.ts"));
+            let ok = Command::new(&ff)
+                .args(["-hide_banner", "-loglevel", "error", "-y", "-f", "lavfi", "-i", "testsrc=s=320x240:r=120:d=2",
+                    "-f", "lavfi", "-i", "sine=f=440:d=2:r=48000", "-c:v", "libx264", "-g", "240", "-c:a", "s302m", "-strict", "-2", "-ac", "2",
+                    "-output_ts_offset", &format!("{}", i * 2), "-f", "mpegts"])
+                .arg(&p).output();
+            let ok = match &ok { Ok(o) if o.status.success() => true, Ok(o) => { eprintln!("{}", String::from_utf8_lossy(&o.stderr)); false } Err(e) => { eprintln!("{e}"); false } };
+            if !ok {
+                eprintln!("this ffmpeg can't make test segments - skipped");
+                return;
+            }
+            segs.push(p);
+        }
+        let save = |list: &str, name: &str| {
+            let l = dir.join(format!("{name}.txt"));
+            fs::write(&l, list).unwrap();
+            let out = dir.join(format!("{name}.mp4"));
+            let st = Command::new(&ff).args(["-hide_banner", "-loglevel", "error", "-y", "-f", "concat", "-safe", "0", "-i"]).arg(&l)
+                .args(["-map", "0:v", "-map", "0:a", "-c:v", "copy", "-c:a", "aac", "-b:a", "160k", "-ac", "2", "-f", "mp4"]).arg(&out)
+                .output().unwrap();
+            (st.status.success() && fs::metadata(&out).map(|m| m.len() > 1000).unwrap_or(false), String::from_utf8_lossy(&st.stderr).to_string())
+        };
+        let plain = concat_list_plain(&segs);
+        assert!(plain.lines().all(|l| l.starts_with("file '")), "{plain}");
+        assert!(save(&plain, "plain").0, "the plain list must save with any ffmpeg");
+        let full = concat_list(&segs);
+        let (ok_full, e_full) = save(&full, "full");
+        eprintln!("exact list: {} {}", if ok_full { "saved" } else { "FAILED" }, e_full.trim());
+        // a line this ffmpeg can't take: the first try may fail, the plain list is what join() then uses
+        let broken = full.replacen("file '", "option no_such_option_here 1\nfile '", 1).replace("duration ", "duraton ");
+        let (ok_broken, e_broken) = save(&broken, "broken");
+        eprintln!("broken list: {} {}", if ok_broken { "saved anyway" } else { "failed (plain list takes over)" }, e_broken.trim().lines().next().unwrap_or(""));
+        let _ = fs::remove_dir_all(&dir);
+    }
+}

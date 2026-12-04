@@ -1,4 +1,4 @@
-//! Discord Rich Presence (chat 30): "Playing Echo" + "Clipping <game>" / "N clips saved", elapsed timer, Echo logo,
+//! Discord Rich Presence: "Playing Echo" + "Clipping <game>" / "N clips saved", elapsed timer, Echo logo,
 //! "Get Echo" button. Talks to the local Discord app over its IPC socket (no crate, no login, no token):
 //! Linux $XDG_RUNTIME_DIR/discord-ipc-N (+ Flatpak/Snap Discord paths), Windows \\.\pipe\discord-ipc-N.
 //! Frame = op (u32 LE) + length (u32 LE) + JSON. op 0 = handshake, op 1 = command, op 2 = close.

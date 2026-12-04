@@ -1,7 +1,7 @@
-//! gaps-library (10 Nov 2026):
-//! - row 20: the Library's sort, Grid/List and filter picks are remembered across restarts (Echo's localStorage
+//! 10 Nov 2026:
+//! - the Library's sort, Grid/List and filter picks are remembered across restarts (Echo's localStorage
 //!   "sort" / "libview" / "echo_filters"; here native_ui.json via lib_fx::ui_set)
-//! - row 44: sort "Longest" first finds the length of every clip without a .dur file (Echo's thumb call), so all
+//! - sort "Longest" first finds the length of every clip without a .dur file (Echo's thumb call), so all
 //!   clips sort correctly
 use crate::library::LibModel;
 use crate::AppWindow;
@@ -17,7 +17,7 @@ thread_local! {
 
 const SORTS: [&str; 5] = ["new", "old", "big", "long", "name"];
 
-/// once at start: the remembered picks + the filter panel's search box (row 21)
+/// once at start: the remembered picks + the filter panel's search box
 pub fn wire(a: &AppWindow, lib: &Rc<LibModel>, sync: Rc<dyn Fn(bool)>) {
     {
         let (w, lib) = (a.as_weak(), lib.clone());
@@ -39,7 +39,7 @@ fn restore(a: &AppWindow, lib: &Rc<LibModel>, sync: Rc<dyn Fn(bool)>) {
     }
     if let Some(v) = crate::lib_fx::ui_get("lib_view").as_bool() {
         a.set_list_view(v);
-        // QA 11 Nov 2026: the list's 1-per-row never reached Rust (the grid's `cols` is 1 from its first layout, so
+        // 11 Nov 2026: the list's 1-per-row never reached Rust (the grid's `cols` is 1 from its first layout, so
         // no `changed cols` fires) - rows stayed built 4 cards to a row and the list showed every 4th clip
         if v {
             lib.set_cols(1);

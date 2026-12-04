@@ -50,6 +50,6 @@ exit /b 0
 
 :fail
 echo.
-echo SETUP FAILED at the step above - send Claude a screenshot.
+echo SETUP FAILED at the step above.
 pause
 exit /b 1

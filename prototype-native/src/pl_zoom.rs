@@ -1,4 +1,4 @@
-//! Chat A (queue item 8): player extras - mouse-wheel zoom toward the mouse up to 8x + drag to pan (mpv video-zoom /
+//! player extras - mouse-wheel zoom toward the mouse up to 8x + drag to pan (mpv video-zoom /
 //! video-pan-x/y, reset per clip), bookmarks from Echo's <thumbs>/<stem>.marks.json (yellow triangles on the seek bar).
 use std::cell::Cell;
 

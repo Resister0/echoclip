@@ -1,4 +1,4 @@
-//! gaps-library row 1 (10 Nov 2026): Echo's drag & drop - videos / sounds dragged from Explorer, Discord or the
+//! 10 Nov 2026: Echo's drag & drop - videos / sounds dragged from Explorer, Discord or the
 //! browser's downloads onto the window are imported as clips (Echo's tauri://drag-drop handler):
 //! - while dragging: the overlay "Drop videos or sounds (.wav, .mp3…) to add them" (ui/drop.slint)
 //! - the target folder = the sidebar folder under the mouse, else the folder being viewed, else the main folder
@@ -150,20 +150,25 @@ fn dropped(a: &AppWindow) {
     }
     // the editor: into the timeline (not the library); pictures / GIFs become stickers
     if a.get_player_open() && a.global::<crate::Ed>().get_open() {
-        for p in paths {
-            let ext = p.extension().map(|x| x.to_string_lossy().to_lowercase()).unwrap_or_default();
-            if PICS.contains(&ext.as_str()) {
-                crate::edui::add_sticker(a, p);
-            } else {
-                crate::edui::add_media_file(a, p);
-            }
-        }
+        editor_files(a, paths);
         return;
     }
     let Some(lib) = crate::LIB.with(|l| l.borrow().clone()) else { return };
-    // Echo (chat 30): the sidebar folder under the mouse, else the folder being viewed, else none
+    // Echo: the sidebar folder under the mouse, else the folder being viewed, else none
     let folder = if hit { row_folder } else { lib.nav.borrow().strip_prefix("game:").unwrap_or("").to_string() };
     import(a, paths, folder);
+}
+
+/// files for the editor (dropped or pasted): pictures / GIFs become stickers, the rest goes onto the timeline
+pub(crate) fn editor_files(a: &AppWindow, paths: Vec<PathBuf>) {
+    for p in paths {
+        let ext = p.extension().map(|x| x.to_string_lossy().to_lowercase()).unwrap_or_default();
+        if PICS.contains(&ext.as_str()) {
+            crate::edui::add_sticker(a, p);
+        } else {
+            crate::edui::add_media_file(a, p);
+        }
+    }
 }
 
 fn s(n: usize) -> &'static str {
@@ -174,7 +179,7 @@ fn s(n: usize) -> &'static str {
     }
 }
 
-/// "2 of 5: name · 40%", with what the import is doing (r2-import, 10 Nov 2026 - the box sat on a silent 0% while
+/// "2 of 5: name · 40%", with what the import is doing (10 Nov 2026 - the box sat on a silent 0% while
 /// the video was checked): "2 of 5: name · Checking the video…", then "2 of 5: name · Converting… 40%" / "Copying… 40%"
 fn progress_text(i: usize, total: usize, name: &str, stage: &str, f: f64) -> String {
     let pct = (f * 100.0).floor() as u32;

@@ -1,10 +1,21 @@
 //! Editor part 2: the ASS overlay mpv draws over the preview, mouse on the video, playback over the piece list,
 //! and the export (ffmpeg - same filter graph as Echo's recorder.rs render_edit: pieces, other files, layers,
 //! zoom / blur / colour boxes, stickers, texts, separated audio + layer sound).
+
 use crate::editor::{ass_k, fmt_t, text_em, BoxFx, Drag, Editor, Ovl, Sel, Txt};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::time::{Duration, Instant};
+
+thread_local! {
+    /// the accent as an ASS colour (&HBBGGRR&) for the frames and handles drawn over the preview
+    static SEL_COLOR: std::cell::RefCell<String> = std::cell::RefCell::new("&HFF5C7C&".into());
+}
+
+/// the theme changed (or the editor opened): frames and handles follow its accent
+pub fn set_sel_color(c: slint::Color) {
+    SEL_COLOR.with(|s| *s.borrow_mut() = format!("&H{:02X}{:02X}{:02X}&", c.blue(), c.green(), c.red()));
+}
 
 thread_local! {
     /// last mouse-wheel notch on a layer (one undo step per wheel burst)
@@ -44,7 +55,7 @@ pub fn fade_gain(at: f64, len: f64, fi: f64, fo: f64, t: f64) -> f64 {
 }
 
 /// animation state at time t (same formulas as Echo's preview): (opacity, scale x, scale y, y offset as part of h)
-fn anim_state(t: &Txt, now: f64) -> (f64, f64, f64, f64) {
+pub(crate) fn anim_state(t: &Txt, now: f64) -> (f64, f64, f64, f64) {
     if t.anim.is_empty() || now < t.start || now > t.end {
         return (1.0, 1.0, 1.0, 0.0);
     }
@@ -147,10 +158,7 @@ impl Editor {
             if en.is_empty() {
                 continue;
             }
-            let bw = ((b.w.min(1.0) * w).round() as i64).max(4) / 2 * 2;
-            let bh = ((b.h.min(1.0) * h).round() as i64).max(4) / 2 * 2;
-            let bx = (((b.x - b.w / 2.0).max(0.0) * w).round() as i64).min(w as i64 - bw).max(0);
-            let by = (((b.y - b.h / 2.0).max(0.0) * h).round() as i64).min(h as i64 - bh).max(0);
+            let (bx, by, bw, bh) = crate::blur_gpu::rect(b, w, h);
             let src = if last.is_empty() { String::new() } else { format!("[{last}]") };
             g.push(format!("{src}split[m{i}][s{i}]"));
             g.push(format!("[s{i}]crop={bw}:{bh}:{bx}:{by},gblur=sigma={:.1}[b{i}]", b.blur.clamp(1.0, 200.0)));
@@ -183,7 +191,7 @@ impl Editor {
         let main_expr = if main_off.is_empty() { "1".to_string() } else { format!("if(gt({},0),0,1)", main_off.join("+")) };
         let mut by_track: std::collections::BTreeMap<u32, Vec<String>> = Default::default();
         for a in &items {
-            by_track.entry(a.track).or_default().push(format!("{:.3}*{}", a.vol.clamp(0.0, 4.0), win(a.start, a.end)));
+            by_track.entry(a.track).or_default().push(format!("{:.3}*{}", a.vol.clamp(0.0, 5.0), win(a.start, a.end)));
         }
         let mut g: Vec<String> = vec!["[vid1]null[vo]".into()];
         let uses0 = by_track.contains_key(&0);
@@ -205,7 +213,24 @@ impl Editor {
 
     /// colour + zoom of the preview at the playhead (mpv's video equalizer + video-zoom / pan); a selected zoom box
     /// shows the whole picture (so its area can be placed), like Echo
-    pub fn preview_fx(&mut self, m: &crate::mpv::Mpv) {
+    /// the blur boxes on the video at the playhead, for the GPU blur: (rect in clip pixels, strength). None when
+    /// the filter has to do it (too many boxes).
+    fn blurs_now(&self) -> Option<Vec<((i64, i64, i64, i64), f64)>> {
+        let (w, h) = (self.w.max(16) as f64, self.h.max(16) as f64);
+        let all: Vec<&BoxFx> = self.p.boxes.iter().filter(|b| b.kind == "blur" && b.end - b.start >= 0.05 && b.w > 0.0 && b.h > 0.0).collect();
+        if all.len() > crate::blur_gpu::MAX {
+            return None;
+        }
+        // like the filter: not on a frozen frame or a special piece, not in a gap
+        let seg_ok = !self.gap && self.p.segs.get(self.cur).is_some_and(|s| !s.freeze() && !s.special());
+        if self.loaded.is_some() || !seg_ok {
+            return Some(vec![]);
+        }
+        Some(all.into_iter().filter(|b| self.t >= b.start && self.t <= b.end).map(|b| (crate::blur_gpu::rect(b, w, h), b.blur)).collect())
+    }
+
+    /// brightness / looks / zoom and the blur boxes in the preview. True when mpv should draw its picture again.
+    pub fn preview_fx(&mut self, m: &crate::mpv::Mpv) -> bool {
         let mut fx = [0.0f64; 7];
         fx[4] = 0.0;
         if let Some(s) = self.p.segs.get(self.cur).filter(|_| !self.gap) {
@@ -244,7 +269,19 @@ impl Editor {
                 fx[6] = (0.5 - cy).clamp(-lim, lim);
             }
         }
-        let vf = if self.loaded.is_some() { String::new() } else { self.blur_vf() };
+        // blur boxes: on the graphics card when mpv draws there (moving one is instant), else mpv's filter
+        let mut redraw = false;
+        let gpu = if crate::blur_gpu::gpu() { self.blurs_now() } else { None };
+        if let Some(on) = gpu.as_ref() {
+            if !on.is_empty() || crate::blur_gpu::loaded() {
+                let (w, h) = (self.w.max(16) as f64, self.h.max(16) as f64);
+                redraw = crate::blur_gpu::apply(m, &crate::blur_gpu::shader(on, w, h));
+            }
+        } else if crate::blur_gpu::loaded() {
+            crate::blur_gpu::off(m);
+            redraw = true;
+        }
+        let vf = if self.loaded.is_some() || gpu.is_some() { String::new() } else { self.blur_vf() };
         if vf != self.last_vf {
             if !vf.is_empty() && !self.hw_copied {
                 // filters work on frames in memory: hardware decoding switches to its copy-back form while editing
@@ -272,9 +309,10 @@ impl Editor {
             }
             self.last_fx = fx;
         }
+        redraw
     }
 
-    fn text_event(&self, t: &Txt, now: f64, dim: bool) -> String {
+    pub(crate) fn text_event(&self, t: &Txt, now: f64, dim: bool) -> String {
         let g = self.geo;
         let (fx, fw, fh) = g.frame(self.p.vertical);
         let px = t.size * fh;
@@ -290,8 +328,9 @@ impl Editor {
         let a3 = (0x50 as f64 + (255.0 - 0x50 as f64) * (1.0 - op)).round().clamp(0.0, 255.0) as u8;
         let base = ass_color(&t.color);
         let (x, y) = (fx + t.x * fw, g.cy + (t.y + dy) * fh);
+        let fam = crate::editor::ass_family();
         let head = format!(
-            "{{\\an5\\pos({x:.1},{y:.1})\\fnSegoe UI\\b1\\fs{fs:.1}\\bord{bord:.1}\\blur{blur:.1}\\shad0\\1c{base}\\3c&H000000&\\1a&H{a1:02X}&\\3a&H{a3:02X}&\\fscx{:.0}\\fscy{:.0}\\q2}}",
+            "{{\\an5\\pos({x:.1},{y:.1})\\fn{fam}\\b1\\fs{fs:.1}\\bord{bord:.1}\\blur{blur:.1}\\shad0\\1c{base}\\3c&H000000&\\1a&H{a1:02X}&\\3a&H{a3:02X}&\\fscx{:.0}\\fscy{:.0}\\q2}}",
             sx * 100.0,
             sy * 100.0
         );
@@ -335,15 +374,18 @@ impl Editor {
         head + &body
     }
 
-    /// everything mpv draws over the preview, as ASS events (one per line); "" = nothing
-    pub fn overlay(&self) -> String {
+    /// everything mpv draws over the preview, as ASS events (one per line); "" = nothing. `pics`: the texts are drawn
+    /// as pictures on top (text_pics), so they're left out here
+    pub fn overlay(&self, pics: bool) -> String {
         let g = self.geo;
         if g.cw < 2.0 || g.ch < 2.0 {
             return String::new();
         }
         let mut ev: Vec<String> = vec![];
         let black = "&H000000&";
-        let yellow = "&H3FD2FF&";
+        // frames and handles on the video take the theme's accent (they were a fixed yellow from the first version)
+        let sel = SEL_COLOR.with(|c| c.borrow().clone());
+        let yellow = sel.as_str();
         if self.gap || self.p.segs.get(self.cur).is_some_and(|s| s.vhide()) {
             ev.push(rect(g.cx, g.cy, g.cw, g.ch, black, 0));
         } else if let Some(s) = self.p.segs.get(self.cur) {
@@ -394,7 +436,7 @@ impl Editor {
                 _ => {}
             }
             if is_sel {
-                let col = if b.kind == "zoom" { "&HFFA24F&" } else { "&H3FD2FF&" }; // Echo: yellow handles (.ebx)
+                let col = if b.kind == "zoom" { "&HFFA24F&" } else { yellow };
                 ev.push(outline(x, y, w, h, col, 1.5 * g.sf));
                 let hs = 8.0 * g.sf;
                 for (hx, hy) in [(x, y), (x + w, y), (x, y + h), (x + w, y + h)] {
@@ -402,12 +444,13 @@ impl Editor {
                 }
                 if b.kind == "zoom" {
                     let lbl = format!("Zoom {:.1}×", (1.0 / b.w.max(b.h)).clamp(1.0, 5.0));
-                    ev.push(format!("{{\\an1\\pos({:.1},{:.1})\\fnSegoe UI\\b1\\fs{:.1}\\bord{:.1}\\shad0\\1c&HFFA24F&\\3c&H000000&\\3a&H40&\\q2}}{lbl}", x, y - 4.0 * g.sf, 12.0 * g.sf * ass_k(), 1.5 * g.sf));
+                    let fam = crate::editor::ass_family();
+                    ev.push(format!("{{\\an1\\pos({:.1},{:.1})\\fn{fam}\\b1\\fs{:.1}\\bord{:.1}\\shad0\\1c&HFFA24F&\\3c&H000000&\\3a&H40&\\q2}}{lbl}", x, y - 4.0 * g.sf, 12.0 * g.sf * ass_k(), 1.5 * g.sf));
                 }
             }
         }
         let sel = self.sel_txt();
-        for (i, t) in self.p.texts.iter().enumerate() {
+        for (i, t) in self.p.texts.iter().enumerate().filter(|_| !pics) {
             let is_sel = sel == Some(i) || self.msel.contains(&Sel::Txt(i));
             let inside = self.t >= t.start && self.t <= t.end;
             if (!is_sel || t.cap) && !inside {
@@ -439,9 +482,10 @@ impl Editor {
             for (hx, hy) in [(x, y), (x + w, y), (x, y + h), (x + w, y + h), (x + w / 2.0, y), (x + w / 2.0, y + h), (x, y + h / 2.0), (x + w, y + h / 2.0)] {
                 ev.push(rect(hx - hs / 2.0, hy - hs / 2.0, hs, hs, yellow, 0));
             }
+            let fam = crate::editor::ass_family();
             let lbl = format!("Caption box · {}% wide · {} line{}", (self.p.cap_w * 100.0).round(), self.p.cap_lines, if self.p.cap_lines > 1 { "s" } else { "" });
             ev.push(format!(
-                "{{\\an1\\pos({:.1},{:.1})\\fnSegoe UI\\b1\\fs{:.1}\\bord{:.1}\\shad0\\1c{yellow}\\3c&H000000&\\3a&H40&\\q2}}{lbl}",
+                "{{\\an1\\pos({:.1},{:.1})\\fn{fam}\\b1\\fs{:.1}\\bord{:.1}\\shad0\\1c{yellow}\\3c&H000000&\\3a&H40&\\q2}}{lbl}",
                 x,
                 y - 4.0 * g.sf,
                 12.0 * g.sf * ass_k(),
@@ -637,10 +681,17 @@ impl Editor {
                             let d0 = ((x0 - cx).powi(2) + (y0 - cy).powi(2)).sqrt().max(1.0);
                             let k = ((x - cx).powi(2) + (y - cy).powi(2)).sqrt() / d0;
                             let ns = (s0 * k).clamp(0.025, 0.2);
-                            for t in self.p.texts.iter_mut().filter(|t| t.cap) {
+                            if let Some(i) = self.sel_txt().filter(|&i| self.p.texts[i].cap) {
+                                // a selected caption: only that one grows or shrinks
+                                let t = &mut self.p.texts[i];
                                 t.size = ns;
+                                t.own = true;
+                            } else {
+                                for t in self.p.texts.iter_mut().filter(|t| t.cap) {
+                                    t.size = ns;
+                                }
+                                self.p.cap_w = (w0 * ns / s0).clamp(0.15, 1.0);
                             }
-                            self.p.cap_w = (w0 * ns / s0).clamp(0.15, 1.0);
                         } else if e == "l" || e == "r" {
                             self.p.cap_w = ((x - cx).abs() * 2.0 / fw).clamp(0.15, 1.0);
                         } else if e == "t" || e == "b" {
@@ -655,7 +706,8 @@ impl Editor {
                                 }
                             }
                         }
-                        if !e.is_empty() {
+                        let one = e.len() == 2 && self.sel_txt().is_some_and(|i| self.p.texts[i].cap);
+                        if !e.is_empty() && !one {
                             self.rechunk_caps();
                         }
                         self.drag = Some(Drag::CapBox { edge, x0, y0, starts, s0, w0, cx, cy, pushed: true });
@@ -868,10 +920,11 @@ impl Editor {
     // ---------- export ----------
     /// all texts as an ASS script for libass (ffmpeg's subtitles filter) - the same drawing as the preview
     pub fn export_ass(&self, w: u32, h: u32) -> String {
+        let fam = crate::editor::ass_family();
         let mut out = format!(
             "[Script Info]\nScriptType: v4.00+\nPlayResX: {w}\nPlayResY: {h}\nScaledBorderAndShadow: yes\nWrapStyle: 2\n\n\
             [V4+ Styles]\nFormat: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding\n\
-            Style: C,Segoe UI,48,&H00FFFFFF,&H00FFFFFF,&H40000000,&H00000000,-1,0,0,0,100,100,0,0,1,3,0,5,0,0,0,1\n\n\
+            Style: C,{fam},48,&H00FFFFFF,&H00FFFFFF,&H40000000,&H00000000,-1,0,0,0,100,100,0,0,1,3,0,5,0,0,0,1\n\n\
             [Events]\nFormat: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text\n"
         );
         let ms = |s: f64| (s * 1000.0).round() as i64;
@@ -970,7 +1023,9 @@ impl Editor {
         // stickers: inputs after the other files (looping pictures / GIFs - Echo's render_edit)
         let sticks: Vec<&BoxFx> = self.sticker_boxes();
         let fit = |k: usize| if k == 0 { String::new() } else { format!("scale={w}:{h}:force_original_aspect_ratio=decrease,pad={w}:{h}:(ow-iw)/2:(oh-ih)/2,") };
-        const VF: &str = "fps=60,setsar=1,format=yuv420p";
+        let out_fps = self.export_fps(preset);
+        #[allow(non_snake_case)]
+        let VF = format!("fps={out_fps},setsar=1,format=yuv420p");
         const AF: &str = "aformat=sample_fmts=fltp:sample_rates=48000:channel_layouts=stereo";
         let audio = has_audio && !self.p.mute;
         // reversed pieces: files made before the export (run_export), inputs after the stickers (Echo's reverse_piece)
@@ -1096,7 +1151,7 @@ impl Editor {
                 cx += &format!("+{:.4}*{ramp}", b.x.clamp(0.0, 1.0) - 0.5);
                 cy += &format!("+{:.4}*{ramp}", b.y.clamp(0.0, 1.0) - 0.5);
             }
-            g.push(format!("[vc]zoompan=z='{z}':x='clip(({cx})*iw-iw/zoom/2\\,0\\,iw-iw/zoom)':y='clip(({cy})*ih-ih/zoom/2\\,0\\,ih-ih/zoom)':d=1:s={w}x{h}:fps=60,setsar=1[vz]"));
+            g.push(format!("[vc]zoompan=z='{z}':x='clip(({cx})*iw-iw/zoom/2\\,0\\,iw-iw/zoom)':y='clip(({cy})*ih-ih/zoom/2\\,0\\,ih-ih/zoom)':d=1:s={w}x{h}:fps={out_fps},setsar=1[vz]"));
             last = "vz".into();
         }
         // video layers (Echo's overlay graph): each piece timed to its spot, scaled to `scale` of the width, centred
@@ -1123,7 +1178,7 @@ impl Editor {
             let en = format!("enable='between(t,{:.3},{:.3})'", b.start.max(0.0), b.end);
             if b.kind == "image" {
                 let k = 1 + files.len() + sticks.iter().position(|s| std::ptr::eq(*s, b)).unwrap_or(0);
-                g.push(format!("[{k}:v]scale={bw}:{bh},format=rgba,colorchannelmixer=aa={:.2}[im{i}]", b.opacity.clamp(0.0, 1.0)));
+                g.push(format!("[{k}:v]scale={bw}:{bh}:flags=lanczos,format=rgba,colorchannelmixer=aa={:.2}[im{i}]", b.opacity.clamp(0.0, 1.0)));
                 g.push(format!("[{last}][im{i}]overlay=x={bx}:y={by}:eof_action=pass:{en}[bx{i}]"));
             } else if b.kind == "blur" {
                 let sg = b.blur.clamp(1.0, 200.0);
@@ -1179,7 +1234,7 @@ impl Editor {
                 let ms = (a.at.max(0.0) * 1000.0).round() as u64;
                 let k = inp(a.extra.get("src").and_then(|x| x.as_str()).filter(|x| !x.is_empty()));
                 g.push(format!("[{k}:a:{}]atrim=start={:.3}:end={:.3},asetpts=PTS-STARTPTS,{},volume={:.3},{AF}{},adelay={ms}:all=1[x{i}]",
-                    if k > 0 { 0 } else { a.track }, a.start, a.end, atempo(sp), a.vol.clamp(0.0, 4.0), fades("afade", a.fi, a.fo, (a.end - a.start) / sp)));
+                    if k > 0 { 0 } else { a.track }, a.start, a.end, atempo(sp), a.vol.clamp(0.0, 5.0), fades("afade", a.fi, a.fo, (a.end - a.start) / sp)));
                 mix += &format!("[x{i}]");
             }
             // layers with "Include its sound": their part of the file's (first) audio, delayed to their spot (Echo)
@@ -1202,7 +1257,7 @@ impl Editor {
                 "am".to_string()
             };
             let norm = if self.normalize { ",loudnorm=I=-14:TP=-1.5:LRA=11,aresample=48000" } else { "" };
-            g.push(format!("[{main}]volume={:.3}{norm}[ao]", self.p.volume.clamp(0.0, 4.0)));
+            g.push(format!("[{main}]volume={:.3}{norm}[ao]", self.p.volume.clamp(0.0, 5.0)));
         }
         Ok((g.join(";"), last, audio, total))
     }
@@ -1296,6 +1351,52 @@ pub fn track_levels(ff: &Path, clip: &Path, tracks: u32) -> Vec<f64> {
     }).collect()
 }
 
+/// Loudness (power) of one audio track, one number per half second.
+fn half_seconds(ff: &Path, clip: &Path, track: u32) -> Vec<f64> {
+    let o = hidden_cmd(ff).args(["-hide_banner", "-nostats", "-loglevel", "error", "-i"]).arg(clip)
+        .args(["-map", &format!("0:a:{track}"), "-vn", "-sn", "-af",
+            "aresample=48000,asetnsamples=24000,astats=metadata=1:reset=1:measure_perchannel=none:measure_overall=RMS_level,ametadata=mode=print:key=lavfi.astats.Overall.RMS_level:file=-",
+            "-f", "null", "-"])
+        .stdin(Stdio::null()).stderr(Stdio::null()).output();
+    let Ok(o) = o else { return vec![] };
+    String::from_utf8_lossy(&o.stdout).lines().filter_map(|l| l.split_once("RMS_level="))
+        .map(|(_, v)| v.trim().parse::<f64>().ok().filter(|x| x.is_finite()).map_or(0.0, |x| 10f64.powf(x / 10.0))).collect()
+}
+
+/// Does the desktop track (1) hold sound that is on none of the app tracks (3-6), e.g. a notification or an app Echo
+/// doesn't know? At least a second in all where it is clearly louder than those together.
+pub fn other_sound(ff: &Path, clip: &Path, levels: &[f64]) -> bool {
+    if levels.len() < 7 || levels[1] <= -70.0 {
+        return false;
+    }
+    let apps: Vec<Vec<f64>> = (3..7).filter(|&t| levels[t as usize] > -70.0).map(|t| half_seconds(ff, clip, t)).collect();
+    louder_parts(&half_seconds(ff, clip, 1), &apps) >= 2
+}
+
+/// How many half seconds of `all` are above -50 dB and 6 dB louder than the apps together. The neighbours count too:
+/// the tracks can start a few hundredths of a second apart.
+fn louder_parts(all: &[f64], apps: &[Vec<f64>]) -> usize {
+    let near = |i: usize| apps.iter().map(|t| (i.saturating_sub(1)..=i + 1).filter_map(|k| t.get(k).copied()).fold(0.0, f64::max)).sum::<f64>();
+    all.iter().enumerate().filter(|(i, p)| **p > 1e-5 && **p > 4.0 * near(*i)).count()
+}
+
+/// The apps a clip's tracks were recorded from ("Voice chat: Discord" -> "Discord"), "" where the clip doesn't say.
+pub fn track_apps(ff: &Path, clip: &Path) -> Vec<String> {
+    hidden_cmd(&ffprobe(ff))
+        .args(["-v", "error", "-select_streams", "a", "-show_entries", "stream=index:stream_tags=handler_name", "-of", "csv=p=0"])
+        .arg(clip)
+        .stdin(Stdio::null())
+        .output()
+        .map(|o| String::from_utf8_lossy(&o.stdout).lines().map(parse_track_app).collect())
+        .unwrap_or_default()
+}
+
+/// One line of ffprobe's "index,handler_name".
+pub fn parse_track_app(line: &str) -> String {
+    let name = line.split_once(',').map_or("", |x| x.1).trim().trim_matches('"');
+    ["Voice chat: ", "Browser: ", "Music: "].iter().find_map(|p| name.strip_prefix(p)).unwrap_or("").to_string()
+}
+
 /// (width, height, has audio, audio track count) of a clip
 pub fn probe(ff: &Path, clip: &Path) -> (u32, u32, bool, u32) {
     let o = hidden_cmd(&ffprobe(ff))
@@ -1321,6 +1422,31 @@ pub fn probe(ff: &Path, clip: &Path) -> (u32, u32, bool, u32) {
         }
     }
     r
+}
+
+/// the frame rate from ffprobe's "r_frame_rate,avg_frame_rate" line, rounded: the average first (the "r" rate of a
+/// variable-rate file can be a huge number). 0 = can't tell.
+pub fn parse_fps(line: &str) -> u32 {
+    let rate = |x: &str| -> u32 {
+        let mut p = x.trim().split('/');
+        let n: f64 = p.next().and_then(|v| v.parse().ok()).unwrap_or(0.0);
+        let d: f64 = p.next().and_then(|v| v.parse().ok()).unwrap_or(1.0);
+        let f = if d > 0.0 { (n / d).round() } else { 0.0 };
+        if (1.0..=1000.0).contains(&f) { f as u32 } else { 0 }
+    };
+    let mut parts = line.trim().trim_end_matches(',').split(',');
+    let (r, avg) = (parts.next().map_or(0, rate), parts.next().map_or(0, rate));
+    if avg > 0 { avg } else { r }
+}
+
+/// frame rate of the clip's picture (0 = can't tell)
+pub fn probe_fps(ff: &Path, clip: &Path) -> u32 {
+    hidden_cmd(&ffprobe(ff))
+        .args(["-v", "error", "-select_streams", "v:0", "-show_entries", "stream=r_frame_rate,avg_frame_rate", "-of", "csv=p=0"])
+        .arg(clip)
+        .stdin(Stdio::null())
+        .output()
+        .map_or(0, |o| parse_fps(String::from_utf8_lossy(&o.stdout).lines().next().unwrap_or("")))
 }
 
 pub struct ExportPlan {
@@ -1432,7 +1558,7 @@ pub fn discord_mb() -> f64 {
 
 impl Editor {
     pub fn export_plan(&self, ff: &Path, preset: &str) -> Result<ExportPlan, String> {
-        // r2-threads (L30): the size / sound tracks ffprobe found when the editor opened (on a worker); probed again
+        // the size / sound tracks ffprobe found when the editor opened (on a worker); probed again
         // only when that failed (the Export click ran ffprobe on the UI thread)
         let (w, h, has_audio, _) = if self.w > 16 && self.h > 16 { (self.w, self.h, self.tracks > 0, self.tracks) } else { probe(ff, &self.clip) };
         let (w, h) = if w > 0 && h > 0 { (w, h) } else { (self.w.max(16), self.h.max(16)) };
@@ -1604,13 +1730,12 @@ fn whisper_dir() -> PathBuf {
     if let Ok(d) = std::env::var("ECHO_WHISPER_DIR") {
         return PathBuf::from(d);
     }
-    // r2-threads (L31): echo_core's folder on every system ($APPDATA/Clipper/whisper - on Linux rec_core::early_env
-    // sets APPDATA = ~/.config), so captions_ready and the download Echo made match what transcribe uses
-    let base = std::env::var("APPDATA").map(PathBuf::from).unwrap_or_else(|_| std::env::temp_dir());
-    base.join("Clipper").join("whisper")
+    // echo_core's folder on every system ($APPDATA/EchoClip/whisper, was Clipper - on Linux
+    // rec_core::early_env sets APPDATA = ~/.config), so captions_ready and the download Echo made match what transcribe uses
+    echo_core::settings::data_dir().join("whisper")
 }
 
-/// r2-threads (L31): where this app downloaded whisper on Linux before (~/.local/share/Clipper/whisper) - still
+/// where this app downloaded whisper on Linux before (~/.local/share/Clipper/whisper) - still
 /// looked in, so an earlier download isn't fetched again
 #[cfg(not(windows))]
 fn old_whisper_dir() -> PathBuf {
@@ -1648,10 +1773,10 @@ pub fn whisper_cli() -> Option<PathBuf> {
         }
     }
     // whisper-cli first in EVERY folder: in new releases main.exe (same folder, sorts first) is only a stub that
-    // prints "deprecated" and exits - that was the empty "whisper failed:" on Windows (native chat 6)
+    // prints "deprecated" and exits - that was the empty "whisper failed:" on Windows
     let found = find_file(&whisper_dir(), &["whisper-cli.exe", "whisper-cli"], 3).or_else(|| find_file(&whisper_dir(), &["main.exe"], 3));
     #[cfg(not(windows))]
-    let found = found.or_else(|| find_file(&old_whisper_dir(), &["whisper-cli"], 3)); // r2-threads (L31)
+    let found = found.or_else(|| find_file(&old_whisper_dir(), &["whisper-cli"], 3));
     found
 }
 
@@ -1663,7 +1788,7 @@ pub fn whisper_model() -> Option<PathBuf> {
     let found = ["ggml-small.bin", "ggml-base.bin"].iter().map(|n| m.join(n)).find(|p| p.exists());
     #[cfg(not(windows))]
     let found = found.or_else(|| {
-        let m = old_whisper_dir().join("models"); // r2-threads (L31): an earlier download of this app
+        let m = old_whisper_dir().join("models"); // an earlier download of this app
         ["ggml-small.bin", "ggml-base.bin"].iter().map(|n| m.join(n)).find(|p| p.exists())
     });
     found
@@ -1913,6 +2038,14 @@ pub fn describe(e: &Editor) -> String {
 mod sound_only_tests {
     use crate::editor::{Editor, Sel};
     use std::path::{Path, PathBuf};
+
+    #[test]
+    fn sound_of_other_apps() {
+        let game = vec![vec![0.01, 0.01, 0.0, 0.0, 0.0, 0.01]];
+        assert_eq!(super::louder_parts(&[0.011, 0.01, 0.01, 0.0, 0.0, 0.01], &game), 0, "only the game, a little later");
+        assert_eq!(super::louder_parts(&[0.01, 0.01, 0.0, 0.02, 0.02, 0.06], &game), 2, "something else while the game is quiet or much louder than it");
+        assert_eq!(super::louder_parts(&[1e-6; 6], &[]), 0, "noise");
+    }
 
     /// 18 Nov 2026: U, then Delete = the picture goes, the sound rows stay; Export > Sound only writes an MP3 / WAV
     #[test]

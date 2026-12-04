@@ -1,9 +1,9 @@
-//! gaps-cloud (10 Nov 2026, NATIVE_GAPS rows 5, 6, 24, 26): the cloud things that run by themselves, ported from
+//! 10 Nov 2026: the cloud things that run by themselves, ported from
 //! Echo's ui/index.html:
 //! - the player while a cloud-only clip streams in: "Loading from the cloud…" / "Starting the stream…" /
 //!   "<size> clip · buffering" with a bar; a broken stream or no picture after 15 s = "Couldn't stream this clip -
 //!   downloading it instead", the download's progress inside the video, then the local copy plays (cloudLoading)
-//! - background uploads (auto uploads, favourites, Upload to the cloud): the card's bar + "☁ Uploading 40%", one box
+//! - background uploads (auto uploads, favourites, Save in the cloud): the card's bar + "☁ Uploading 40%", one box
 //!   at the bottom with ETA + Cancel, the player's "☁ Uploading 40% · 1 min left", the cloud badge when done
 //!   (Echo's cloud_up_progress poll)
 //! - "Echo Cloud is almost full" / "Echo Cloud is full" popups with Echo's timing rules (ecFullCheck) and the
@@ -53,6 +53,8 @@ struct UpState {
     idx: Option<usize>,
     /// UpProgress.stage last seen: a new step restarts the "(N s)" count and the time-left guess
     stage: String,
+    /// this clip had a copy made first: the bar is then one line for both (copy 0-80 %, upload the rest)
+    copied: bool,
 }
 
 thread_local! {
@@ -70,6 +72,15 @@ thread_local! {
 /// main.rs hands over its play(row) once
 pub fn set_play(f: Rc<dyn Fn(i32)>) {
     PLAY.with(|p| *p.borrow_mut() = Some(f));
+}
+
+/// 29 Nov 2026: the Storage window's small player - this clip in the player (its library row when it has one)
+pub fn play_idx(idx: usize) {
+    let Some(l) = lib() else { return };
+    let row = l.view_row_of(idx).unwrap_or(crate::library::STORE_BASE + idx);
+    if let Some(f) = PLAY.with(|p| p.borrow().clone()) {
+        f(row as i32);
+    }
 }
 
 /// the clip open in the player right now (None = closed)
@@ -101,7 +112,7 @@ fn overlay_off(pl: &Play) {
     }
 }
 
-// ---------- row 5: the player and cloud-only clips ----------
+// ---------- the player and cloud-only clips ----------
 /// 4x a second from main.rs (after mpv's events are read): the cloud overlay, the stream fallback, the read-only title
 pub fn player_tick(a: &AppWindow, m: Option<&crate::mpv::Mpv>, open: Option<usize>) {
     OPEN.with(|o| o.set(open));
@@ -130,10 +141,10 @@ pub fn player_tick(a: &AppWindow, m: Option<&crate::mpv::Mpv>, open: Option<usiz
         PS.with(|s| *s.borrow_mut() = None);
         return;
     }
-    crate::cloud::keep_stream_alive(); // r2-threads (L6): Echo's 2-minute ensureBase while it's open
+    crate::cloud::keep_stream_alive(); // Echo's 2-minute ensureBase while it's open
     let fresh = PS.with(|s| s.borrow().as_ref().is_none_or(|x| x.idx != idx));
     if fresh {
-        // r2-threads (L6): the stream address is worked out on a worker (rclone start-up) - until then this box
+        // the stream address is worked out on a worker (rclone start-up) - until then this box
         let w = a.as_weak();
         if !crate::cloud::play_ready(&c.path, move || if let Some(a) = w.upgrade() { a.window().request_redraw() }) {
             overlay(&pl, "Loading from the cloud…", "Starting the stream…", -1.0);
@@ -205,8 +216,8 @@ pub fn player_tick(a: &AppWindow, m: Option<&crate::mpv::Mpv>, open: Option<usiz
     }
 }
 
-// ---------- row 6: background upload progress ----------
-/// av1-upload-fix (10 Nov 2026): what happens before the upload itself (UpProgress.stage), for the boxes.
+// ---------- background upload progress ----------
+/// 10 Nov 2026: what happens before the upload itself (UpProgress.stage), for the boxes.
 /// `dest` = the cloud ("Google Drive"). None = no such step (uploading / getting ready).
 pub fn stage_text(stage: &str, dest: &str) -> Option<String> {
     match stage {
@@ -249,6 +260,7 @@ fn up_tick(a: &AppWindow) {
             u.last = p.rel.clone();
             u.t0 = Some(Instant::now());
             u.idx = None;
+            u.copied = false;
         }
         if p.stage != u.stage {
             u.stage = p.stage.clone();
@@ -281,7 +293,7 @@ fn up_tick(a: &AppWindow) {
         pl.set_up_on(false);
         return;
     }
-    // av1-upload-fix (10 Nov 2026): while a copy is made the bar shows how far that is (it sat at 0 % for ~40 s
+    // 10 Nov 2026: while a copy is made the bar shows how far that is (it sat at 0 % for ~40 s
     // as "Getting ready (22 s)…", which looked like a slow server)
     let making = p.got == 0 && stage_text(&p.stage, "").is_some();
     let f = if making {
@@ -292,6 +304,11 @@ fn up_tick(a: &AppWindow) {
         0.0
     };
     let pc = (f * 100.0).round();
+    // 3 Dec 2026: the card's and the player's bar is ONE line for copy + upload (it ran 0-100 % for the copy and then
+    // started again from 0 for the upload); the box text keeps each step's own numbers
+    let copied = UP.with(|u| { let mut u = u.borrow_mut(); u.copied |= making; u.copied });
+    let bar = if making { f * 0.8 } else if copied { 0.8 + f * 0.2 } else { f };
+    let bpc = (bar * 100.0).round();
     let secs = t0.elapsed().as_secs_f64();
     let left = (f > 0.03).then(|| secs * (1.0 - f) / f).filter(|l| *l > 1.0);
     let name = p.rel.rsplit('/').next().unwrap_or(&p.rel);
@@ -340,12 +357,12 @@ fn up_tick(a: &AppWindow) {
         .unwrap_or(-1);
     lb.set_up_row(row);
     lb.set_up_home(home);
-    lb.set_up_pct(f as f32);
+    lb.set_up_pct(bar as f32);
     lb.set_up_label(
         if p.got > 0 {
-            format!("☁ Uploading {pc:.0}%")
+            format!("☁ Uploading {bpc:.0}%")
         } else if making {
-            format!("☁ {} {pc:.0}%", stage_short(&p.stage))
+            format!("☁ {} {bpc:.0}%", stage_short(&p.stage))
         } else {
             "☁ Getting ready…".to_string()
         }
@@ -383,19 +400,19 @@ fn up_tick(a: &AppWindow) {
     let here = a.get_player_open() && idx.is_some() && open_clip() == idx;
     pl.set_up_on(here);
     if here {
-        pl.set_up_pct(f as f32);
+        pl.set_up_pct(bar as f32);
         pl.set_up_text(
             if making {
-                format!("☁ {} {pc:.0}%", stage_short(&p.stage))
+                format!("☁ {} {bpc:.0}%", stage_short(&p.stage))
             } else {
-                format!("☁ Uploading {pc:.0}%{}", left.map(|l| format!(" · {} left", left_text(l))).unwrap_or_default())
+                format!("☁ Uploading {bpc:.0}%{}", left.map(|l| format!(" · {} left", left_text(l))).unwrap_or_default())
             }
             .into(),
         );
     }
 }
 
-// ---------- row 24: Echo Cloud space warnings ----------
+// ---------- Echo Cloud space warnings ----------
 fn now_ms() -> u64 {
     std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_millis() as u64).unwrap_or(0)
 }
@@ -454,7 +471,7 @@ fn full_check(a: &AppWindow) {
             ),
             &[("Not now", "", ""), ("Manage space", "go", "primary")],
             None,
-            "", // L47: Echo's choiceBox - Enter does nothing on purpose
+            "", // Echo's choiceBox - Enter does nothing on purpose
             |a, v, _| {
                 if v == "go" {
                     crate::cloud::open_settings(a);
@@ -465,7 +482,8 @@ fn full_check(a: &AppWindow) {
     });
 }
 
-/// Echo Cloud over the plan (a paid plan ended): the server removes the oldest clips on delete_at - say so once a day
+/// Echo Cloud over the plan (a paid plan ended): the server removes the oldest clips on delete_at - say so once a day.
+/// A plan that ends within a week and clips that are only in the cloud: the same, pointing at Download all.
 fn over_plan(a: &AppWindow) {
     let Some(r) = crate::rec_core::rec() else { return };
     if !crate::cloud::has_ec() {
@@ -474,7 +492,11 @@ fn over_plan(a: &AppWindow) {
     let w = a.as_weak();
     crate::lib_net::bg(move || r.echocloud_me().ok(), move |me| {
         let (Some(a), Some(me)) = (w.upgrade(), me) else { return };
-        let Some(at) = me["delete_at"].as_i64().filter(|t| *t > 0) else { return };
+        crate::cloud::ME.with(|m| *m.borrow_mut() = Some(me.clone()));
+        let now = chrono::Utc::now().timestamp();
+        let over = me["delete_at"].as_i64().filter(|t| *t > 0);
+        let ends = me["ends"].as_i64().filter(|t| *t > now && *t - now < 7 * 86400 && crate::cloud::cloud_only_sum().0 > 0);
+        let Some(at) = over.or(ends) else { return };
         let today = chrono::Local::now().format("%Y-%m-%d").to_string();
         if crate::lib_fx::ui_get("overwarn").as_str() == Some(today.as_str()) {
             return;
@@ -482,11 +504,15 @@ fn over_plan(a: &AppWindow) {
         crate::lib_fx::ui_set("overwarn", serde_json::json!(today));
         let Some(d) = chrono::DateTime::from_timestamp(at, 0) else { return };
         let d = d.with_timezone(&chrono::Local).format("%-d %B").to_string();
-        crate::toast(&a, format!("Echo Cloud is over your plan - oldest clips are removed on {d}. See Settings → Cloud."));
+        crate::toast(&a, if over.is_some() {
+            format!("Echo Cloud is over your plan - oldest clips are removed on {d}. See Settings → Cloud.")
+        } else {
+            format!("Your Echo Cloud plan ends on {d}. Some clips are only in the cloud - Settings → Cloud → Download all.")
+        });
     });
 }
 
-// ---------- row 26: the sidebar's extra health lines ----------
+// ---------- the sidebar's extra health lines ----------
 /// (kind 0 ok / 1 warn, text): "GPU busy - N% of frames late …", "☁ <busy> NN%", "☁ 3.1 GB of 10 GB in the cloud"
 pub fn health_lines(a: &AppWindow, r: &Recorder) -> Vec<(i32, String)> {
     let mut out = vec![];
@@ -507,7 +533,7 @@ pub fn health_lines(a: &AppWindow, r: &Recorder) -> Vec<(i32, String)> {
     let busy = r.cloud_busy.lock().map(|b| b.clone()).unwrap_or_default();
     if !busy.is_empty() {
         let p = UP_PROGRESS.lock().map(|p| p.clone()).unwrap_or_default();
-        // av1-upload-fix: while the copy is made, how far that is (it said 0 %)
+        // while the copy is made, how far that is (it said 0 %)
         let pct = if !p.rel.is_empty() && p.got == 0 && stage_text(&p.stage, "").is_some() {
             format!(" - {} {}%", stage_short(&p.stage).to_lowercase(), (p.stage_f * 100.0).round())
         } else if !p.rel.is_empty() && p.total > 0 {

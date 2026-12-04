@@ -304,7 +304,7 @@ pub fn before_move(lib: &LibModel, ids: &[usize]) -> Vec<Was> {
 
 /// the move finished: Echo's "Moved N clips to X" (+ the last error after it) with Undo
 pub fn moved(a: &AppWindow, lib: &Rc<LibModel>, was: Vec<Was>, n: usize, to: &str, err: Option<String>) {
-    let dest = if to.is_empty() { "the main folder".to_string() } else { to.to_string() }; // Echo: no quotes (r2-texts L48)
+    let dest = if to.is_empty() { "the main folder".to_string() } else { to.to_string() }; // no quotes around the folder name
     let msg = format!("Moved {n} clip{} to {dest}{}", s(n), err.map(|e| format!(" - {e}")).unwrap_or_default());
     // only the clips that really went (a clash / a locked file keeps some where they were)
     let was: Vec<Was> = was.into_iter().filter(|(i, name, from)| *i < lib.len() && lib.clip(*i).name == *name && lib.clip(*i).folder != *from).collect();

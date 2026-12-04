@@ -1,4 +1,4 @@
-//! Helper processes that must not outlive Echo (download-bar session, 10 Nov 2026). The cloud streaming server
+//! Helper processes that must not outlive Echo (10 Nov 2026). The cloud streaming server
 //! (`rclone serve http`, ~40-80 MB RAM) was left running after Echo quit or was restarted: three of them from
 //! 16:31-16:47 were still alive at 18:45 (parent = systemd), and each Echo start added one more.
 //! - Linux: the child gets PR_SET_PDEATHSIG = SIGTERM, so the kernel ends it as soon as Echo is gone (quit, crash,
@@ -27,7 +27,7 @@ pub fn spawn(c: Command) -> std::io::Result<Child> {
 }
 
 /// Stop `rclone serve` processes that an earlier Echo started with this config file and left behind (their Echo is
-/// gone: parent = init / the user's systemd). A server of a running Echo is never touched. Returns how many.
+/// gone: parent = init / the session's systemd). A server of a running Echo is never touched. Returns how many.
 pub fn reap_orphans(config: &std::path::Path) -> usize {
     #[cfg(target_os = "linux")]
     {
@@ -110,7 +110,7 @@ mod linux {
             && args.windows(2).any(|w| w[0] == "--config" && w[1] == config)
     }
 
-    /// its Echo is gone: the process was handed to init or to the user's service manager (a "subreaper")
+    /// its Echo is gone: the process was handed to init or to the session's service manager (a "subreaper")
     pub(super) fn orphaned(ppid: i32, parent_comm: Option<&str>) -> bool {
         ppid <= 1 || matches!(parent_comm, None | Some("systemd") | Some("init"))
     }

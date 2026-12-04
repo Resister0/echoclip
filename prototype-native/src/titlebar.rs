@@ -1,4 +1,4 @@
-//! Chat A: Echo's own title bar (pick "B": title bar + header in one 52 px row). No Windows frame:
+//! Echo's own title bar (title bar + header in one 52 px row). No Windows frame:
 //! empty bar space drags the window (native move = Windows snap / Aero shake still work), double-click maximizes,
 //! own minimize / maximize / close (close = rec_core's close-to-tray rule), 5 px invisible edges resize.
 //! ECHO_NATIVE_FRAME=1 brings the normal frame back (fallback if something misbehaves on a PC).
@@ -140,9 +140,6 @@ pub fn wire(app: &AppWindow) {
     app.on_win_act(move |what| {
         let Some(a) = w.upgrade() else { return };
         let win = a.window();
-        if std::env::var("ECHO_DEBUG_BAR").is_ok() {
-            eprintln!("titlebar: {what}");
-        }
         match what.as_str() {
             "min" => win.set_minimized(true),
             "max" => {

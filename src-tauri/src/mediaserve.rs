@@ -6,7 +6,7 @@ use std::net::{TcpListener, TcpStream};
 use std::sync::OnceLock;
 
 static BASE: OnceLock<String> = OnceLock::new();
-/// folders (and single files the user picked) the server may hand out - nothing else on the PC (chat 28)
+/// folders (and single files you picked) the server may hand out - nothing else on the PC
 static ROOTS: std::sync::Mutex<Vec<std::path::PathBuf>> = std::sync::Mutex::new(Vec::new());
 static FILES: std::sync::Mutex<Vec<std::path::PathBuf>> = std::sync::Mutex::new(Vec::new());
 
@@ -155,7 +155,7 @@ fn handle(s: TcpStream, token: &str) -> std::io::Result<()> {
 }
 
 /// MP4 files whose video "btrt" box says average bitrate 0 (Echo's own exports: libx264 CRF + maxrate) make
-/// WebKitGTK's player (GStreamer) stop after the first frames - for some files every time (chat 24: "(edit 2)"
+/// WebKitGTK's player (GStreamer) stop after the first frames - for some files every time ("(edit 2)"
 /// froze, the same file with only that field filled in played). The file on disk is not touched: the server
 /// hands out the maximum bitrate in that field instead. Returns (file offset, 4 bytes) to patch; cached per file.
 fn btrt_fix(path: &str, f: &mut std::fs::File, len: u64) -> Vec<(u64, [u8; 4])> {
@@ -214,7 +214,7 @@ fn btrt_fix(path: &str, f: &mut std::fs::File, len: u64) -> Vec<(u64, [u8; 4])> 
 }
 
 /// Linux cloud clips: WebKitGTK plays them from here instead of straight from rclone's server (streaming straight
-/// from there froze the whole window, chat 23). Ranges are passed through; the start of the file gets the same
+/// from there froze the whole window). Ranges are passed through; the start of the file gets the same
 /// average-bitrate fix as local clips (btrt avg 0 -> max, see btrt_fix).
 fn proxy(url: &str, range: Option<String>, head: bool, mut w: TcpStream, cors: &str) -> std::io::Result<()> {
     let rest = url.trim_start_matches("http://");

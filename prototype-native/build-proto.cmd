@@ -14,7 +14,7 @@ tar -xf mpv-dev.7z libmpv-2.dll
 if not exist "libmpv-2.dll" (echo Windows could not unpack the .7z: open mpv-dev.7z in Explorer and copy libmpv-2.dll into this folder. & pause & exit /b 1)
 del mpv-dev.7z
 :build
-cargo build --release || (echo BUILD FAILED - copy the red error lines to Claude & pause & exit /b 1)
+cargo build --release || (echo BUILD FAILED - the errors are above & pause & exit /b 1)
 taskkill /f /im EchoProto.exe >nul 2>&1
 copy /y "target\release\echo-native-proto.exe" "EchoProto.exe" >nul
 echo.

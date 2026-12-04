@@ -88,7 +88,7 @@ mod tests {
     #[cfg(windows)]
     #[test]
     fn hotkey_finds_it() {
-        // the user's keys as saved in Settings; a press in Echo's window must find each one (Show / hide included)
+        // the keys as saved in Settings; a press in Echo's window must find each one (Show / hide included)
         let show = crate::showkey::SHOW;
         assert!(echo_core::hotkey::set(&[("Alt+F12".into(), show), ("Alt+F10".into(), 30), ("Shift+F11".into(), 60), ("Control+Shift+KeyC".into(), 90)]).is_empty());
         let f = |c, a, s, k| echo_core::hotkey::find(&combo(c, a, s, false, k).unwrap());
