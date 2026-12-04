@@ -1078,6 +1078,28 @@ pub(super) fn audio_thread(out: ChildStdin, stop: Arc<AtomicBool>, rate: u32, ch
     let mut gain = 1.0f32; // mic gate, ramped to avoid clicks
     let mut primed: std::collections::HashMap<usize, bool> = std::collections::HashMap::new();
     let prime = rate as usize * ch as usize * 40 / 1000; // 40 ms
+    // ffmpeg starts the picture's clock at its first packet and the sound's at its first sample, so the sound counts
+    // from that first packet. Before (up to 2.0.38-beta.3), the time the encoder took to start stayed in every clip as
+    // sound after the picture until the next restart: ~0.3 s on most PCs, a whole second on a GTX 1660 Super.
+    let mut start = start;
+    if wall_paced {
+        let waited = Instant::now();
+        start = loop {
+            if stop.load(Ordering::Relaxed) { return; }
+            if let Some(t) = *super::FIRST_PICTURE.lock().unwrap() { break t; }
+            if waited.elapsed() > Duration::from_secs(15) {
+                log_line("audio: no picture after 15 s - the sound starts without it");
+                break Instant::now();
+            }
+            std::thread::sleep(Duration::from_millis(5));
+        };
+        // what the sources caught before that is older than the first picture
+        bd.lock().unwrap().clear();
+        bm.lock().unwrap().clear();
+        for g in &groups { for s in g.lock().unwrap().iter() { s.buf.lock().unwrap().clear(); } }
+        log_line(&format!("audio: first picture {} ms after the recorder started - the sound counts from there",
+            start.saturating_duration_since(waited).as_millis()));
+    }
     // video is stamped with the wall clock, audio is paced by `start` (monotonic): they must stay together
     let wall0 = SystemTime::now();
     let mono0 = Instant::now();
