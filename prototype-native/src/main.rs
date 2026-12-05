@@ -12,6 +12,7 @@ mod i18n; // 29 Nov 2026: app languages (Tr.t in the .slint files, tr() in Rust)
 mod import;
 mod scroll_bench;
 mod edrender;
+mod edseek; // where an export starts reading the clip
 mod ed_clipboard; // editor Ctrl+C / Ctrl+V of texts, captions, boxes and layers
 mod ed_capmove; // 3 Dec 2026: captions list - drag a caption to another place in the order
 mod ed_textbmp; // 3 Dec 2026: editor texts over pasted pictures / layers in the preview
@@ -81,11 +82,13 @@ thread_local! {
     static WIN_FOCUSED: std::cell::Cell<bool> = const { std::cell::Cell::new(true) };
 }
 mod copy;
+mod copynote; // says what a size-fitted copy gave up to fit
 mod dl_smooth; // 10 Nov: cloud download bars move evenly (rclone hands bytes over in 1 MiB lumps)
 mod autoupd;
 mod bgwork; //, blocking work moved off the UI thread
 // Echo's real recorder (echo-core), in-game popup, tray
 mod rec_core;
+mod autorec; // Record whole games: starts with a game, saves when it closes
 mod showkey; // 2.0.2: Show / hide Echo hotkey (tray <-> in front, over a game)
 mod ownkeys; // 13 Nov 2026: hotkeys pressed inside Echo's own window (the keyboard hook misses those)
 mod titlebar;

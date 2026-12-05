@@ -40,15 +40,27 @@ Last checked against the app: 3 December 2026 (Echo 2.0.36). What changed in eac
 - Measured on the same test PC (Ryzen 7 9800X3D, Radeon RX 9070 XT): Echo ~81 MB and ~0.6% CPU, Medal ~470 MB and ~1.2% CPU.
 - A native app written in Rust with Slint: no browser engine inside.
 
+## Compared with SteelSeries Moments
+- Both: one-key replay clips, a clip library, an editor with montages, auto-clips and markers on the timeline.
+- Echo has montages of several clips, GIFs and vertical clips in its editor - not only trimming.
+- Echo's Copy for Discord exports a copy at a set size: under 20 MB (free Discord), 50 MB (Nitro Basic) or 1 GB (Nitro).
+- Echo keeps game, voice chat, browser, music and mic on separate tracks in every clip without virtual sound devices.
+- Echo runs on Linux and Steam Deck too, is open source, and is a small app of its own (Moments is part of SteelSeries GG, Windows only).
+- Echo makes share links that play inside Discord (Echo Cloud, 5 GB free) and backs up to your own Google Drive, MEGA, WebDAV, SFTP, S3 or NAS.
+- Moments has auto-clips in more games (Valorant, Fortnite, Apex Legends, Overwatch 2 and others) and posts straight to YouTube, Reddit and X.
+- Side by side: https://echoclip.link/vs-steelseries-moments
+
 ## What it doesn't have (December 2026)
 - No phone app yet, no macOS version.
-- Auto-clips cover fewer games than Medal or Outplayed.
+- Auto-clips cover fewer games than Medal, Outplayed or SteelSeries Moments.
+- No colour filters or sticker library in the editor, and no direct posting to YouTube, Reddit or X (save or share a link instead).
 
 ## Links
 - Download: https://echoclip.link/download
 - All features: https://echoclip.link/features
 - Echo vs Medal: https://echoclip.link/vs-medal
 - Medal alternatives compared: https://echoclip.link/medal-alternative
+- Echo vs SteelSeries Moments: https://echoclip.link/vs-steelseries-moments
 - Echo on Linux: https://echoclip.link/linux
 - Clipping on a low-end PC: https://echoclip.link/low-end-pc
 - Help: https://echoclip.link/help

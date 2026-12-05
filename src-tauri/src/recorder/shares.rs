@@ -535,8 +535,8 @@ impl Recorder {
             child.wait().map_or(false, |s| s.success()) && fs::metadata(&tmp).map_or(false, |m| m.len() > 0)
                 && (!hw || cloudsave::video_secs(&tmp) >= cloudsave::video_secs(src) * 0.97)
         };
-        let ok = (gpu && run(&["-c:v", "h264_amf", "-quality", "speed"], true))
-            || run(&["-c:v", "h264_amf", "-quality", "speed"], false)
+        let ok = (gpu && run(&["-c:v", "h264_amf", "-frame_skipping", "0", "-quality", "speed"], true))
+            || run(&["-c:v", "h264_amf", "-frame_skipping", "0", "-quality", "speed"], false)
             || run(&["-c:v", "h264_nvenc", "-preset", "p3"], false)
             || run(&["-c:v", "h264_qsv", "-preset", "veryfast"], false)
             || run(&["-c:v", "libx264", "-preset", "superfast", "-pix_fmt", "yuv420p"], false);

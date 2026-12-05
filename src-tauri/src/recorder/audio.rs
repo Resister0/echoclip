@@ -1187,6 +1187,8 @@ pub(super) fn audio_thread(out: ChildStdin, stop: Arc<AtomicBool>, rate: u32, ch
                 f[1] = v;
             }
         }
+        // the "When you shout" auto-clip reads how loud this was (after mute / push-to-talk)
+        if mic { crate::loudness::feed_mic(&m); }
         let mut g: Vec<Vec<f32>> = Vec::new();
         if apps {
             let now_s = unix_secs(SystemTime::now());

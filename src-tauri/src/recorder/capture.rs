@@ -75,6 +75,23 @@ fn raw_args(name: &str, w: u32, h: u32) -> Vec<String> {
     v
 }
 
+
+/// Timestamps for the Windows video pipe (see gpu_input): one frame after the previous one, pulled only 0.5 % towards
+/// the arrival time and at most 1 s from it; a frame with no arrival time is just one frame later. The frame step is
+/// 1/fps, unless the clip's own average from its first frame (after 5 s) is more than 3 % off it - a PC that can't
+/// feed the full frame rate then still gets even steps instead of a gap every few frames.
+#[cfg_attr(not(windows), allow(dead_code))]
+fn steady_ts(fps: u32) -> String {
+    let d0 = format!("1/({}*TB)", fps.max(1));
+    let step = |avg: &str| {
+        let c = format!("clip({avg}\\,{d0}/2\\,2*{d0})");
+        format!("if(lt(N\\,300)\\,{d0}\\,if(gt(abs({c}/({d0})-1)\\,0.03)\\,{c}\\,{d0}))")
+    };
+    let (d_in, d_out) = (step("(PTS-STARTPTS)/N"), step("(PREV_OUTPTS-STARTPTS)/(N-1)"));
+    let x = format!("if(eq(PREV_OUTPTS\\,NOPTS)\\,PTS\\,if(eq(PTS\\,NOPTS)\\,PREV_OUTPTS+{d_out}\\,\
+        max(PREV_OUTPTS+1\\,clip(PREV_OUTPTS+{d_in}+0.005*(PTS-PREV_OUTPTS-{d_in})\\,PTS-1/TB\\,PTS+1/TB))))");
+    format!("setts=pts={x}:dts={x}")
+}
 #[cfg(windows)]
 fn gpu_input(i: usize, stop: &Arc<AtomicBool>, cfg: &Settings, window: isize) -> Option<(Vec<String>, String)> {
     let name = format!(r"\\.\pipe\clipper_v_{}_{}_{}", std::process::id(), i,
@@ -106,6 +123,14 @@ fn gpu_input(i: usize, stop: &Arc<AtomicBool>, cfg: &Settings, window: isize) ->
         "-i".into(), name.clone(),
         "-map".into(), "1:v".into(),
         "-c:v".into(), "copy".into(),
+        // Arrival time alone isn't the frame's time: AMD encoders (an RX 580, Dec 2026) hand frames back in twos and
+        // fours, so they got stamps a few ticks apart (or none: a frame read together with the one before has no
+        // time) and the clip played in jerks. Each frame now comes one frame after the one before, pulled slowly towards
+        // its arrival time - even steps, and on average the same A/V sync as the arrival times. Counting from the first
+        // frame instead put the picture late by the encoder's start-up time, and a pull of 5 % a frame followed an
+        // encoder that held frames back for up to half a second in a 1.4 s rhythm, so its clips (an RX 580 and an
+        // RTX 4060) still had a gap or a doubled frame every few frames for half of the time.
+        "-bsf:v".into(), steady_ts(fps),
     ];
     Some((args, name))
 }
@@ -393,7 +418,9 @@ impl Recorder {
                     "cpu-qsv" => vec!["-c:v".into(), format!("{c}_qsv"), "-preset".into(), "veryfast".into()],
                     // always H.264, whatever the codec setting (x265 / AV1 in software are far too slow live); the fastest preset
                     SOFTWARE_MODE => ["-c:v", "libx264", "-preset", "ultrafast", "-tune", "zerolatency"].map(String::from).to_vec(),
-                    _ => vec!["-c:v".into(), format!("{c}_amf"), "-quality".into(), "speed".into()],
+                    // AMD skips frames under its bitrate cap unless told not to (half the frames gone in dark scenes, Dec 2026)
+                    _ => vec!["-c:v".into(), format!("{c}_amf"), "-quality".into(), "speed".into(),
+                        (if c == "h264" { "-frame_skipping" } else { "-skip_frame" }).into(), "0".into()],
                 };
                 enc.extend(rc.iter().map(|x| x.to_string()));
                 // smart bitrate: average target below the hard ceiling (-maxrate), see gpucap.rs
@@ -449,7 +476,7 @@ impl Recorder {
                 *a = format!("{rate} Hz, {ch} ch, {tracks} tracks, {filt}");
             }
             // a recording only needs the newest pieces in the buffer - the session worker copies them aside
-            let mut child = self.spawn(video, offset, rate, ch, if rec_mode { 30 } else { cfg.buffer_seconds() }, tracks, nr)?;
+            let mut child = self.spawn(video, offset, rate, ch, if rec_mode { self.settings().rec_buffer_seconds() } else { cfg.buffer_seconds() }, tracks, nr)?;
             if let Some(stdin) = child.stdin.take() {
                 let (s, v) = (stop.clone(), self.volumes.clone());
                 let (d, m, mn, apps) = (cfg.desktop_audio, cfg.mic, cfg.mic_device.clone(), cfg.app_tracks);
@@ -802,6 +829,59 @@ fn no_tqs(args: Vec<String>) -> Vec<String> {
 #[cfg_attr(not(target_os = "linux"), allow(dead_code))]
 pub(crate) fn gsr_size_limit(h: u32) -> String {
     format!("{}x{h}", (h * 4).min(4096))
+}
+
+#[cfg(test)]
+mod ts_tests {
+    /// ffmpeg takes the rule, and a steady 60 fps stream comes out with every step exactly one frame
+    #[test]
+    fn steady_ts_keeps_a_steady_stream_even() {
+        use std::process::Command;
+        let dir = std::env::temp_dir().join(format!("echo-ts-{}", std::process::id()));
+        let _ = std::fs::create_dir_all(&dir);
+        let src = dir.join("src.h264");
+        let ok = Command::new("ffmpeg").args(["-v", "error", "-y", "-f", "lavfi", "-i", "testsrc2=s=160x90:r=60:d=2", "-c:v", "libx264", "-bf", "0"])
+            .arg(&src).status().map(|s| s.success()).unwrap_or(false);
+        if !ok {
+            eprintln!("no ffmpeg with libx264 here - skipped");
+            return;
+        }
+        let out = Command::new("ffmpeg").args(["-v", "error", "-f", "h264", "-framerate", "60", "-i"]).arg(&src)
+            .args(["-c:v", "copy", "-bsf:v", &super::steady_ts(60), "-f", "framecrc", "-"]).output().unwrap();
+        let text = String::from_utf8_lossy(&out.stdout);
+        let pts: Vec<i64> = text.lines().filter(|l| !l.starts_with('#')).filter_map(|l| l.split(',').nth(2)?.trim().parse().ok()).collect();
+        assert!(pts.len() >= 119, "{}", String::from_utf8_lossy(&out.stderr));
+        let steps: std::collections::BTreeSet<i64> = pts.windows(2).map(|w| w[1] - w[0]).collect();
+        assert_eq!(steps.len(), 1, "steps {steps:?}");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// an encoder that holds frames back up to 0.6 s in a 1.4 s rhythm (arrival steps from 0 to 33 ms): the clip still
+    /// gets even steps, no gaps and no doubled frames
+    #[test]
+    fn steady_ts_smooths_an_encoder_that_holds_frames_back() {
+        use std::process::Command;
+        let dir = std::env::temp_dir().join(format!("echo-ts2-{}", std::process::id()));
+        let _ = std::fs::create_dir_all(&dir);
+        let src = dir.join("swing.ts");
+        let ok = Command::new("ffmpeg").args(["-v", "error", "-y", "-f", "lavfi", "-i", "testsrc2=s=160x90:r=60:d=30", "-c:v", "libx264", "-preset", "ultrafast", "-bf", "0",
+            "-bsf:v", "setts=ts=(N/60+0.6*abs(mod(N/84\\,1)*2-1))/TB", "-f", "mpegts"])
+            .arg(&src).status().map(|s| s.success()).unwrap_or(false);
+        if !ok {
+            eprintln!("no ffmpeg with libx264 here - skipped");
+            return;
+        }
+        let out = Command::new("ffmpeg").args(["-v", "error", "-i"]).arg(&src)
+            .args(["-c:v", "copy", "-bsf:v", &super::steady_ts(60), "-f", "framecrc", "-"]).output().unwrap();
+        let text = String::from_utf8_lossy(&out.stdout);
+        let mut pts: Vec<i64> = text.lines().filter(|l| !l.starts_with('#')).filter_map(|l| l.split(',').nth(2)?.trim().parse().ok()).collect();
+        pts.sort();
+        assert!(pts.len() >= 1790, "{}", String::from_utf8_lossy(&out.stderr));
+        // framecrc counts in 1/90000 here: one frame = 1500
+        let (gaps, doubles) = pts.windows(2).map(|w| w[1] - w[0]).fold((0, 0), |(g, d), s| (g + (s > 2250) as u32, d + (s < 750) as u32));
+        assert_eq!((gaps, doubles), (0, 0));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
 }
 
 #[cfg(test)]

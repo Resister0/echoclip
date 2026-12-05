@@ -3,6 +3,18 @@
 Everything that changed in Echo, newest first. Each section is one published version (or a group of small
 internal builds). Release builds since the open-source switch come from this repository's GitHub Actions.
 
+## 2.0.40 - 5 Dec
+- New: Settings > Quality > Recording > "Record whole games" (off until you turn it on). Record starts by itself when a game opens and saves when the game closes. A Record you start yourself is never stopped by it, and if you stop one it started, it waits until the game closes
+- Your clip keys now work while Record runs, also when Record uses its own quality settings (before, clips were off then), so you get the whole game and the clips. Auto-clips save their clip during a Record too, and still drop a bookmark in the recording
+- New auto-clip: "When you shout" (Settings > Auto-clips, off until you turn it on). A sudden yell or big laugh into your microphone while a game is open saves the moment, in any game. Echo learns how loud you usually talk, so normal talking, coughs and desk knocks don't count, and a muted mic never does
+- Exporting a part from late in a long clip or Record no longer sits at 0% first: the editor jumps straight to your cut instead of reading the whole video up to it (a cut 7 minutes into a 10-minute 1440p 120 fps Record waited about 30 s)
+- Fixed: on Windows, clips could play in jerks even though the game ran at 60 fps (seen on an RX 580 and an RTX 4060): the graphics card hands finished frames back in bunches and sometimes holds them for up to half a second, and Echo gave each frame the time it arrived. Frames now get even times that follow when they really came only slowly, so clips play smooth and the sound stays in sync
+- Fixed: on Windows with a 60 Hz monitor, recordings of the whole screen missed a picture and showed the one before twice, many times a minute (a tester's clip had 17 % repeated frames, with the game well over 60 fps). Echo's capture now keeps its timing between the monitor's refreshes, so every refresh is caught once. 144 Hz monitors weren't affected
+- "Send log" now says how evenly the frames of your newest clip come, and Echo's log notes it after every save and Discord-size copy, so a choppy clip can be looked into without sending the file
+- On AMD cards Echo also tells the encoder never to drop frames in Discord-size copies, edits, share links and cloud copies, and Discord copies made before are made again once
+- When a Discord-size copy has to come out at a lower resolution or frame rate to fit, the "Copied" message says so (for example "at 720p and 30 fps to fit 10 MB") and that trimming the clip or a bigger size keeps full quality
+- Settings > Echo Profile: the banner and your name now show the colours you picked on the website's Customise page
+
 ## 2.0.39 - 4 Dec
 - Fixed: Echo maximized, minimized and opened again could come back with Windows' own title bar above Echo's and take no clicks until it was un-maximized. Echo now has Windows work out the window's frame again when it comes back
 - Coming back from the taskbar really no longer rebuilds Echo's whole window (2.0.38 still did it from a second event), and Echo notes in its log how the window came back
