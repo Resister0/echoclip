@@ -27,6 +27,10 @@ pub fn summary() -> String {
     }
     line("Power", power());
     line("Recording", [get("res"), fps(&get("fps")), get("enc")].iter().filter(|s| !s.is_empty()).cloned().collect::<Vec<_>>().join(", "));
+    // 4 Dec 2026: the setting above is what was asked for; these are what really gets recorded
+    let log = std::fs::read_to_string(echo_core::recorder::log_path()).unwrap_or_default();
+    line("Captured", last_capture(&log));
+    line("Newest clip", newest_clip());
     line("Capture mode", crate::rec_core::rec().map(|r| r.mode.lock().map(|m| m.clone()).unwrap_or_default()).unwrap_or_default());
     line("Encoder", get("encn"));
     line("Sound", get("aud"));
@@ -283,6 +287,45 @@ fn ffmpeg() -> String {
     format!("{v} ({place})")
 }
 
+/// "2560x1440 -> 1920x1080 @144fps" from the recorder log's newest "capturing" line (Windows; "" when there is none)
+fn last_capture(log: &str) -> String {
+    log.lines()
+        .rev()
+        .find_map(|l| l.split_once("gpu: capturing ").map(|(_, r)| r.split(" (").next().unwrap_or(r).trim().to_string()))
+        .unwrap_or_default()
+}
+
+/// size and frame rate of the newest clip in the clips folder (and its game folders): "1920x1080, 60 fps"
+fn newest_clip() -> String {
+    let dir = crate::library::find_clips_dir();
+    let mut best: Option<(std::time::SystemTime, std::path::PathBuf)> = None;
+    let mut look = |d: &std::path::Path| {
+        for e in std::fs::read_dir(d).into_iter().flatten().flatten() {
+            let p = e.path();
+            if p.extension().is_some_and(|x| x.eq_ignore_ascii_case("mp4")) {
+                if let Ok(t) = e.metadata().and_then(|m| m.modified()) {
+                    if best.as_ref().map_or(true, |(b, _)| t > *b) {
+                        best = Some((t, p));
+                    }
+                }
+            }
+        }
+    };
+    look(&dir);
+    for e in std::fs::read_dir(&dir).into_iter().flatten().flatten() {
+        if e.file_type().is_ok_and(|t| t.is_dir()) {
+            look(&e.path());
+        }
+    }
+    let (Some((_, clip)), Some(ff)) = (best, crate::sheets::ffmpeg()) else { return String::new() };
+    let (w, h, _, _) = crate::edrender::probe(&ff, &clip);
+    if w == 0 {
+        return String::new();
+    }
+    let fps = crate::edrender::probe_fps(&ff, &clip);
+    if fps > 0 { format!("{w}x{h}, {fps} fps") } else { format!("{w}x{h}") }
+}
+
 fn first_line(exe: &str, args: &[&str]) -> String {
     let mut c = std::process::Command::new(exe);
     c.args(args);
@@ -296,6 +339,13 @@ fn first_line(exe: &str, args: &[&str]) -> String {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn the_newest_capture_line() {
+        let log = "gpu: capturing 2560x1440 -> 2560x1440 @60fps (zero-copy)\nsomething else\ngpu: capturing 3440x1440 -> 2580x1080 @144fps (read back for ffmpeg's encoder)\nsaved\n";
+        assert_eq!(super::last_capture(log), "3440x1440 -> 2580x1080 @144fps");
+        assert_eq!(super::last_capture("nothing here"), "");
+    }
+
     #[test]
     fn decodes_the_specs_query() {
         let d = super::decode("&cpu=AMD%20Ryzen%207&fps=60&enc=AV1+hw&bad=%zz");

@@ -257,7 +257,7 @@ impl Recorder {
         let dark = clip_is_dark(&ffmpeg, &src);
         if dark { log_line(&format!("echo cloud: {rel} is mostly dark - its smaller copy keeps more detail")); }
         let (qa, qn, qq, qv, qx) = if dark { (QP_AMF_DARK, Q_NVENC_DARK, Q_QSV_DARK, Q_VAAPI_DARK, Q_X264_DARK) } else { (QP_AMF, Q_NVENC, Q_QSV, Q_VAAPI, Q_X264) };
-        let amf = ["-c:v", "h264_amf", "-quality", "speed", "-rc", "cqp", "-qp_i", qa[0], "-qp_p", qa[1], "-qp_b", qa[2]];
+        let amf = ["-c:v", "h264_amf", "-frame_skipping", "0", "-quality", "speed", "-rc", "cqp", "-qp_i", qa[0], "-qp_p", qa[1], "-qp_b", qa[2]];
         // ⚠ p4 (was p5): a bit faster, about the same size at the same -cq - not measured (no NVIDIA here)
         let nv = ["-c:v", "h264_nvenc", "-preset", "p4", "-rc", "vbr", "-cq", qn, "-b:v", "0", "-maxrate", max_rate, "-bufsize", buf];
         let nv_cpu = [&nv[..], &["-pix_fmt", "yuv420p"]].concat();

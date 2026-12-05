@@ -62,7 +62,7 @@ fn venc_chain(src: &Path, dur: f64) -> Vec<Vec<String>> {
         || ["/usr/lib64/libcuda.so.1", "/usr/lib/x86_64-linux-gnu/libcuda.so.1", "/usr/lib/libcuda.so.1", "/usr/lib64/nvidia/libcuda.so.1"].iter().any(|p| Path::new(p).exists());
     let mut v: Vec<Vec<&str>> = vec![];
     if cfg!(windows) {
-        v.push(vec!["-c:v", "h264_amf", "-quality", "quality", "-b:v", &b, "-maxrate", &b]);
+        v.push(vec!["-c:v", "h264_amf", "-frame_skipping", "0", "-quality", "quality", "-b:v", &b, "-maxrate", &b]);
     }
     if cuda {
         v.push(vec!["-c:v", "h264_nvenc", "-preset", "p5", "-b:v", &b, "-maxrate", &b]);

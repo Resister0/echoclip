@@ -1020,6 +1020,9 @@ impl Editor {
         // other files (Media): ffmpeg inputs 1.. in other_files() order; their pictures are fitted into the clip's size
         let files = self.other_files();
         let inp = |f: Option<&str>| f.and_then(|f| files.iter().position(|x| x == f)).map(|k| k + 1).unwrap_or(0);
+        // ffmpeg starts reading the clip (input 0) at `seek` (edseek.rs): its times count from there
+        let seek = self.export_seek();
+        let at = |k: usize, t: f64| if k == 0 { t - seek } else { t };
         // stickers: inputs after the other files (looping pictures / GIFs - Echo's render_edit)
         let sticks: Vec<&BoxFx> = self.sticker_boxes();
         let fit = |k: usize| if k == 0 { String::new() } else { format!("scale={w}:{h}:force_original_aspect_ratio=decrease,pad={w}:{h}:(ow-iw)/2:(oh-ih)/2,") };
@@ -1079,7 +1082,7 @@ impl Editor {
                 g.push(format!("color=c=black:s={w}x{h}:r=60:d={total:.3},{VF}{vf}[v{i}]"));
                 silent = true;
             } else if s.freeze() {
-                g.push(format!("[{k}:v]trim=start={:.3}:duration=0.25,setpts=PTS-STARTPTS,{}{VF},trim=end_frame=1,tpad=stop_mode=clone:stop_duration={total:.3},trim=duration={total:.3},setpts=PTS-STARTPTS{gr}{vf}[v{i}]", s.start, fit(k)));
+                g.push(format!("[{k}:v]trim=start={:.3}:duration=0.25,setpts=PTS-STARTPTS,{}{VF},trim=end_frame=1,tpad=stop_mode=clone:stop_duration={total:.3},trim=duration={total:.3},setpts=PTS-STARTPTS{gr}{vf}[v{i}]", at(k, s.start), fit(k)));
                 silent = true;
             } else if let Some(r) = s.rev().then(|| rev_inp(s)).flatten() {
                 let pad = if ext > 0.0 { format!(",tpad=stop_mode=clone:stop_duration={ext:.3}") } else { String::new() };
@@ -1096,11 +1099,11 @@ impl Editor {
                 let end2 = if s_dur > 0.0 { (s.end + ext * sp).min(s_dur.max(s.end)) } else { s.end + ext * sp };
                 let short = ext - (end2 - s.end) / sp;
                 let pad = if short > 0.01 { format!(",tpad=stop_mode=clone:stop_duration={short:.3}") } else { String::new() };
-                g.push(format!("[{k}:v]trim=start={:.3}:end={end2:.3},setpts=(PTS-STARTPTS)/{sp:.4},{}{VF}{pad}{gr}{vf}[v{i}]", s.start, fit(k)));
+                g.push(format!("[{k}:v]trim=start={:.3}:end={:.3},setpts=(PTS-STARTPTS)/{sp:.4},{}{VF}{pad}{gr}{vf}[v{i}]", at(k, s.start), at(k, end2), fit(k)));
                 if audio && !silent {
                     // another file's sound can be a little shorter than its picture: padded to the exact length
                     let ap = if ext > 0.0 || k > 0 { format!(",apad=whole_dur={total:.3},atrim=duration={total:.3}") } else { String::new() };
-                    g.push(format!("[{k}:a:0]atrim=start={:.3}:end={end2:.3},asetpts=PTS-STARTPTS,{},{AF}{ap}{af}[a{i}]", s.start, atempo(sp)));
+                    g.push(format!("[{k}:a:0]atrim=start={:.3}:end={:.3},asetpts=PTS-STARTPTS,{},{AF}{ap}{af}[a{i}]", at(k, s.start), at(k, end2), atempo(sp)));
                 }
             }
             if audio && silent {
@@ -1163,7 +1166,7 @@ impl Editor {
             let len = (o.end - o.start) / sp;
             let k = inp(o.src());
             let sc = if k > 0 { format!("scale={w}*{:.4}:-2", o.scale.clamp(0.05, 1.0)) } else { format!("scale=iw*{:.4}:-2", o.scale.clamp(0.05, 1.0)) };
-            g.push(format!("[{k}:v]trim=start={:.3}:end={:.3},setpts=(PTS-STARTPTS)/{sp:.4}+{:.3}/TB,{sc},setsar=1[ov{i}]", o.start, o.end, o.at.max(0.0)));
+            g.push(format!("[{k}:v]trim=start={:.3}:end={:.3},setpts=(PTS-STARTPTS)/{sp:.4}+{:.3}/TB,{sc},setsar=1[ov{i}]", at(k, o.start), at(k, o.end), o.at.max(0.0)));
             g.push(format!(
                 "[{last}][ov{i}]overlay=x=main_w*{:.4}-overlay_w/2:y=main_h*{:.4}-overlay_h/2:eof_action=pass:enable='between(t,{:.3},{:.3})'[vo{i}]",
                 o.x, o.y, o.at.max(0.0), o.at.max(0.0) + len));
@@ -1234,7 +1237,7 @@ impl Editor {
                 let ms = (a.at.max(0.0) * 1000.0).round() as u64;
                 let k = inp(a.extra.get("src").and_then(|x| x.as_str()).filter(|x| !x.is_empty()));
                 g.push(format!("[{k}:a:{}]atrim=start={:.3}:end={:.3},asetpts=PTS-STARTPTS,{},volume={:.3},{AF}{},adelay={ms}:all=1[x{i}]",
-                    if k > 0 { 0 } else { a.track }, a.start, a.end, atempo(sp), a.vol.clamp(0.0, 5.0), fades("afade", a.fi, a.fo, (a.end - a.start) / sp)));
+                    if k > 0 { 0 } else { a.track }, at(k, a.start), at(k, a.end), atempo(sp), a.vol.clamp(0.0, 5.0), fades("afade", a.fi, a.fo, (a.end - a.start) / sp)));
                 mix += &format!("[x{i}]");
             }
             // layers with "Include its sound": their part of the file's (first) audio, delayed to their spot (Echo)
@@ -1246,7 +1249,7 @@ impl Editor {
                 }
                 let sp = o.speed.clamp(0.1, 4.0);
                 let ms = (o.at.max(0.0) * 1000.0).round() as u64;
-                g.push(format!("[{k}:a:0]atrim=start={:.3}:end={:.3},asetpts=PTS-STARTPTS,{},{AF},adelay={ms}:all=1[x{n_mix}]", o.start, o.end, atempo(sp)));
+                g.push(format!("[{k}:a:0]atrim=start={:.3}:end={:.3},asetpts=PTS-STARTPTS,{},{AF},adelay={ms}:all=1[x{n_mix}]", at(k, o.start), at(k, o.end), atempo(sp)));
                 mix += &format!("[x{n_mix}]");
                 n_mix += 1;
             }
@@ -1468,6 +1471,8 @@ pub struct ExportPlan {
     pub revs: Vec<RevJob>,
     /// 18 Nov 2026: "mp3" / "wav" = only the sound is written (Export > Sound only)
     pub sound: Option<String>,
+    /// where ffmpeg starts reading the clip (edseek.rs; the graph's times for it count from here)
+    pub seek: f64,
 }
 
 /// a piece played backwards, rendered to its own file before the export (Echo's reverse_piece)
@@ -1622,7 +1627,7 @@ impl Editor {
         for r in &revs {
             inputs.push((vec![], r.out.clone()));
         }
-        Ok(ExportPlan { ff: ff.to_path_buf(), src: self.clip.clone(), inputs, out, graph_ass, graph_plain: (gp, lp), ass_file, ass_text, audio, total, kbps, sized, revs, sound })
+        Ok(ExportPlan { ff: ff.to_path_buf(), src: self.clip.clone(), inputs, out, graph_ass, graph_plain: (gp, lp), ass_file, ass_text, audio, total, kbps, sized, revs, sound, seek: self.export_seek() })
     }
 }
 
@@ -1644,7 +1649,11 @@ pub fn run_export(plan: &ExportPlan, progress: &dyn Fn(f64), log: &dyn Fn(String
             return false;
         }
         let mut c = hidden_cmd(&plan.ff);
-        c.args(["-hide_banner", "-loglevel", "error", "-y", "-i"]).arg(&plan.src);
+        c.args(["-hide_banner", "-loglevel", "error", "-y"]);
+        if plan.seek > 0.0 {
+            c.args(["-ss", &format!("{:.3}", plan.seek)]);
+        }
+        c.arg("-i").arg(&plan.src);
         for (args, f) in &plan.inputs {
             c.args(args).arg("-i").arg(f);
         }
@@ -1690,7 +1699,7 @@ pub fn run_export(plan: &ExportPlan, progress: &dyn Fn(f64), log: &dyn Fn(String
     };
     let encode = |graph: &str, last: &str| -> bool {
         run(graph, last, &["-c:v", "h264_nvenc", "-preset", "p5", "-b:v", &b, "-maxrate", &b])
-            || run(graph, last, &["-c:v", "h264_amf", "-quality", "quality", "-b:v", &b, "-maxrate", &b])
+            || run(graph, last, &["-c:v", "h264_amf", "-frame_skipping", "0", "-quality", "quality", "-b:v", &b, "-maxrate", &b])
             || run(graph, last, &["-c:v", "h264_qsv", "-b:v", &b, "-maxrate", &b])
             || (plan.sized && run(graph, last, &["-c:v", "libx264", "-preset", "veryfast", "-b:v", &b, "-maxrate", &b, "-bufsize", &b]))
             || (!plan.sized && run(graph, last, &["-c:v", "libx264", "-preset", "veryfast", "-crf", "18"]))

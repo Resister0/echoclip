@@ -1,5 +1,5 @@
 //! Auto-clips: Echo saves (or marks) a moment by itself when the game says something happened: a triple kill, a goal,
-//! an achievement. Off until it's switched on. Only what a game or Steam offers to other programs on this PC is used
+//! an achievement - or when you shout into the mic (shout.rs, from Echo's own mic recording). Off until it's switched on. Only what a game or Steam offers to other programs on this PC is used
 //! (a local interface, a log or a file), never a game's memory or the screen, and nothing leaves the PC.
 //! A source (cs2.rs, lol.rs, ...) turns that into hits; here they are grouped into one moment and saved.
 mod cs2;
@@ -7,6 +7,7 @@ mod dota;
 mod lol;
 mod minecraft;
 mod rocket;
+mod shout;
 mod steam;
 
 use crate::settings::Store;
@@ -16,7 +17,7 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, SystemTime};
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub enum Src { Cs2, Dota, Lol, Rocket, Minecraft, Steam }
+pub enum Src { Cs2, Dota, Lol, Rocket, Minecraft, Steam, Shout }
 
 /// (settings key, what it's called, on from the start)
 pub type Event = (&'static str, &'static str, bool);
@@ -30,13 +31,14 @@ pub struct Source {
     pub events: &'static [Event],
 }
 
-pub const SOURCES: [Source; 6] = [
+pub const SOURCES: [Source; 7] = [
     Source { src: Src::Cs2, key: "auto_cs2", name: "Counter-Strike 2", sub: "Through Valve's Game State Integration. Echo puts a small file into the game's cfg folder; restart the game once.", events: cs2::EVENTS },
     Source { src: Src::Dota, key: "auto_dota", name: "Dota 2", sub: "Through Valve's Game State Integration. Echo puts a small file into the game's cfg folder; add -gamestateintegration to the game's launch options in Steam once.", events: dota::EVENTS },
     Source { src: Src::Lol, key: "auto_lol", name: "League of Legends", sub: "Through the game's own live data on this PC. Nothing to set up.", events: lol::EVENTS },
     Source { src: Src::Rocket, key: "auto_rl", name: "Rocket League", sub: "Through the game's Stats API. Echo switches it on in the game's settings file; restart the game once.", events: rocket::EVENTS },
     Source { src: Src::Minecraft, key: "auto_mc", name: "Minecraft", sub: "From the Java Edition log file, with the game in English.", events: minecraft::EVENTS },
     Source { src: Src::Steam, key: "auto_steam", name: "Steam achievements", sub: "Any Steam game, from the achievements Steam keeps on this PC.", events: steam::EVENTS },
+    Source { src: Src::Shout, key: "auto_shout", name: "When you shout", sub: "A sudden yell or big laugh into your microphone while a game is open, in any game. A muted mic never counts.", events: shout::EVENTS },
 ];
 
 /// Games that need the maker's OK before a public build may use them (League: Riot's product registration) only show
@@ -243,6 +245,7 @@ fn start(src: Src) -> Stop {
         Src::Rocket => rocket::run(s),
         Src::Minecraft => minecraft::run(s),
         Src::Steam => steam::run(s),
+        Src::Shout => shout::run(s),
     });
     stop
 }

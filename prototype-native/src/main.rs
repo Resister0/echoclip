@@ -12,6 +12,7 @@ mod i18n; // 29 Nov 2026: app languages (Tr.t in the .slint files, tr() in Rust)
 mod import;
 mod scroll_bench;
 mod edrender;
+mod edseek; // where an export starts reading the clip
 mod ed_clipboard; // editor Ctrl+C / Ctrl+V of texts, captions, boxes and layers
 mod ed_capmove; // 3 Dec 2026: captions list - drag a caption to another place in the order
 mod ed_textbmp; // 3 Dec 2026: editor texts over pasted pictures / layers in the preview
@@ -26,6 +27,7 @@ mod lib_del; // Echo's delete dialogs + progress
 mod lib_prefs; // remembered sort / view / filters, "Longest" probes lengths
 mod lib_thumbs; // 10 Nov: card pictures that were never made (black card)
 mod lib_merge; // folder right-click "Merge into …"
+mod diskwatch; // room on the buffer / clips drive (warning on the status card)
 mod drop; // drag and drop files onto the window (import / editor)
 mod paste; // Ctrl+V in the editor: pictures and files from the clipboard
 #[cfg(target_os = "linux")]
