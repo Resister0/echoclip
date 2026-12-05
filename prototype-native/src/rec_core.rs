@@ -175,7 +175,7 @@ pub fn rec() -> Option<&'static Recorder> {
 pub fn can_record() -> bool {
     REC.get().is_some() && !OTHER_ECHO.load(Ordering::Relaxed)
 }
-fn rec_for_recording() -> Option<&'static Recorder> {
+pub fn rec_for_recording() -> Option<&'static Recorder> {
     can_record().then(|| REC.get()).flatten()
 }
 fn now_secs() -> f64 {
@@ -903,14 +903,6 @@ pub fn do_save(seconds: Option<u32>) -> Result<String, String> {
     let Some(rec) = rec_for_recording() else { return Err("The recorder isn't running".into()) };
     let pressed = now_secs();
     let cfg = rec.settings();
-    // Record with its own settings (Settings > Quality > Recording): the buffer holds the recording, no clips
-    if recorder::REC_MODE.load(Ordering::Relaxed) {
-        recorder::play_sound(Sound::Failed, &cfg, false);
-        toast("Recording", "Clips are off while Record runs - stop it to clip again", false);
-        let e: Result<String, String> = Err("Clips are off while Record runs".into());
-        push(Ev::Saved(None, e.clone()));
-        return e;
-    }
     let paused = rec.pause_reason();
     if !paused.is_empty() {
         let why = match paused.as_str() { "privacy" => "privacy mode is on", "idle" => "you were away", "game" => "this game is set to not record", "window" => "the game is minimised", _ => "no game is running" };
@@ -960,12 +952,9 @@ pub fn do_save(seconds: Option<u32>) -> Result<String, String> {
     r
 }
 
-/// A long recording is running or nothing is recorded: no clip can be made of this moment.
+/// Nothing is recorded: no clip can be made of this moment. A running Record gets the moment as a bookmark too.
 fn auto_ready(rec: &Recorder, marks: &[f64]) -> bool {
-    if rec.session_secs().is_some() || recorder::REC_MODE.load(Ordering::Relaxed) {
-        for t in marks { let _ = rec.session_mark(*t); }
-        return false;
-    }
+    for t in marks { let _ = rec.session_mark(*t); }
     rec.pause_reason().is_empty() && rec.is_recording()
 }
 
@@ -1121,7 +1110,7 @@ pub fn do_session() -> Result<Option<String>, String> {
             Ok(_) => {
                 recorder::play_sound(Sound::Mark, &cfg, false);
                 if recorder::REC_MODE.load(Ordering::Relaxed) {
-                    toast("Recording", "With the Recording settings - press the key again (or Stop in Echo) to save it. Clips are off until then.", true);
+                    toast("Recording", "With the Recording settings - press the key again (or Stop in Echo) to save it", true);
                 } else {
                     toast("Recording", "Press the key again (or Stop in Echo) to save it", true);
                 }
@@ -1245,6 +1234,7 @@ fn watch_loop() {
     let mut call = false; // voice call seen on the last check (logs the change once)
     let mut last_fix = Instant::now() - Duration::from_secs(120);
     let mut mtime = settings_mtime();
+    let mut auto = crate::autorec::AutoRec::default();
     // Linux: games seen before without an icon get one (background, once)
     recorder::backfill_game_icons();
     loop {
@@ -1373,6 +1363,8 @@ fn watch_loop() {
         if SELFTEST_ON.load(Ordering::Relaxed) {
             continue;
         }
+        let ready = reason.is_empty() && rec.pause_reason().is_empty() && rec.is_recording();
+        crate::autorec::act(auto.step(cfg.auto_record, game.as_ref().map(|g| g.0.as_str()), ready, rec.session_secs().is_some()));
         let cur = rec.pause_reason();
         // audio/video clocks split (PC slept, clock jumped): a fresh start fixes the clips
         if cur.is_empty() && reason.is_empty() && !rec.busy() && rec.session_secs().is_none() && recorder::RESTART_REC.swap(false, Ordering::Relaxed) {

@@ -247,6 +247,8 @@ pub struct Settings {
     /// Settings > Quality > Recording (29 Nov 2026): what the Record button records with. ""/0 = the same as
     /// Clipping. A recording restarts the recorder once with these (recorder.rs REC_MODE) and back on Stop.
     pub rec_resolution: String,
+    /// Record starts by itself when a game opens and saves when it closes (autorec.rs in the app)
+    pub auto_record: bool,
     pub rec_fps: u32,
     /// bitrate in kbps (CBR / VBR average); 0 = Clipping's
     pub rec_kbps: u32,
@@ -390,6 +392,7 @@ impl Default for Settings {
             channel_pass: String::new(),
             rec_resolution: String::new(),
             rec_fps: 0,
+            auto_record: false,
             rec_kbps: 0,
             rec_rc: String::new(),
             rec_max_kbps: 0,
@@ -609,6 +612,13 @@ impl Settings {
     /// Longest clip any hotkey can ask for = how much the buffer must hold.
     pub fn buffer_seconds(&self) -> u32 {
         self.hotkeys.iter().map(|h| h.seconds).max().unwrap_or(30).clamp(10, 1800)
+    }
+
+    /// The replay buffer while Record runs with its own settings: clips still work, but the buffer takes no more space
+    /// than the Clipping one (a 200 Mbps Record with a 5 min buffer would be 7.5 GB, in RAM on Linux) - at least 30 s.
+    pub fn rec_buffer_seconds(&self) -> u32 {
+        let (secs, clip, rec) = (self.buffer_seconds(), self.bitrate_mbps.max(1), self.for_recording().bitrate_mbps.max(1));
+        (secs as u64 * clip as u64 / rec as u64).clamp(30.min(secs as u64), secs as u64) as u32
     }
 
     /// Folder a game's clips go into (after renames / merges); "" = main folder.
@@ -937,6 +947,22 @@ mod recording_tests {
         s.rec_kbps = 20_000;
         let r = s.for_recording();
         assert_eq!((r.rc.kbps, r.rc.max_kbps, r.bitrate_mbps), (20_000, 30_000, 30));
+
+    }
+
+    #[test]
+    fn record_buffer_takes_no_more_space_than_the_clip_one() {
+        let mut s = Settings::default();
+        s.hotkeys.truncate(1);
+        s.hotkeys[0].seconds = 300;
+        s.bitrate_mbps = 20;
+        assert_eq!(s.rec_buffer_seconds(), 300, "same bitrate: the whole buffer");
+        s.rec_kbps = 200_000;
+        assert_eq!(s.rec_buffer_seconds(), 30, "ten times the bitrate: a tenth, at least 30 s");
+        s.rec_kbps = 40_000;
+        assert_eq!(s.rec_buffer_seconds(), 150);
+        s.hotkeys[0].seconds = 20;
+        assert_eq!(s.rec_buffer_seconds(), 20, "never longer than the clip buffer");
     }
 
     #[test]

@@ -33,7 +33,7 @@ fn defaults() -> Value {
         "bookmark_key": "Shift+F9", "show_overlay": true, "on_this_day": true, "idle_pause_min": 10,
         "copy_default": "full", "discord_free_mb": 20.0, "discord_basic_mb": 50.0, "discord_nitro_mb": 1000.0, "discord_custom_mb": 100.0,
         "games": [], "only_while_game": false, "record_discord_calls": false, "sound_on_mark": true, "sound_on_shot": true, "sound_on_stop": true,
-        "sound_files": {}, "session_key": "", "mic_mute_key": "", "show_key": "", "privacy_key": "", "clear_after_clip": false, "language": "", "push_to_talk": false, "ptt_key": "",
+        "sound_files": {}, "session_key": "", "mic_mute_key": "", "show_key": "", "privacy_key": "", "clear_after_clip": false, "auto_record": false, "language": "", "push_to_talk": false, "ptt_key": "",
         "mic_denoise": true, "cleanup_days": 0, "lib_view": "grid",
         "shrink_old": false, "shrink_days": 30, "shrink_av1": true, "smart_bitrate": true, "capture_cursor": true,
         "share_watermark": true, "cloud_1440": false, "smart_quality": 72, "pad_buttons": 0, "pad_seconds": 0, "watermark_style": "link",
@@ -725,9 +725,10 @@ impl Store {
         let mut rows = vec![
             R {
                 kind: "info",
-                sub: "Used by the Record button. Pressing Record restarts the recorder with these (about a second); Stop goes back to the Clipping settings. Clips are off while it records, and the replay buffer starts empty afterwards.".into(),
+                sub: "Used by the Record button. Pressing Record restarts the recorder with these (about a second); Stop goes back to the Clipping settings. Your clip keys keep working while it records, and the replay buffer starts empty afterwards.".into(),
                 ..Default::default()
             },
+            self.sw("auto_record", "Record whole games", "Record starts by itself when a game opens and saves when the game closes."),
             {
                 let mut r = self.seg("rec_resolution", "Resolution", vec![opt("native", "Native"), opt("1440", "1440p"), opt("1080", "1080p"), opt("720", "720p")]);
                 r.value = res.clone();

@@ -75,6 +75,15 @@ fn raw_args(name: &str, w: u32, h: u32) -> Vec<String> {
     v
 }
 
+
+/// Timestamps for the Windows video pipe (see gpu_input): one frame after the previous one, pulled 5 % towards the
+/// arrival time, at most 0.25 s from it; a frame with no arrival time is just one frame later.
+#[cfg_attr(not(windows), allow(dead_code))]
+fn steady_ts(fps: u32) -> String {
+    let d = format!("1/({}*TB)", fps.max(1));
+    let x = format!("if(eq(PREV_OUTPTS\\,NOPTS)\\,PTS\\,if(eq(PTS\\,NOPTS)\\,PREV_OUTPTS+{d}\\,max(PREV_OUTPTS+1\\,clip(PREV_OUTPTS+{d}+0.05*(PTS-PREV_OUTPTS-{d})\\,PTS-0.25/TB\\,PTS+0.25/TB))))");
+    format!("setts=pts={x}:dts={x}")
+}
 #[cfg(windows)]
 fn gpu_input(i: usize, stop: &Arc<AtomicBool>, cfg: &Settings, window: isize) -> Option<(Vec<String>, String)> {
     let name = format!(r"\\.\pipe\clipper_v_{}_{}_{}", std::process::id(), i,
@@ -107,10 +116,11 @@ fn gpu_input(i: usize, stop: &Arc<AtomicBool>, cfg: &Settings, window: isize) ->
         "-map".into(), "1:v".into(),
         "-c:v".into(), "copy".into(),
         // Arrival time alone isn't the frame's time: AMD encoders (an RX 580, Dec 2026) hand frames back in twos and
-        // fours, so they got stamps a few ticks apart and the clip played in jerks at about 30 fps. The loop feeds
-        // exactly fps frames a second, so I number them evenly from the first frame's clock time (A/V sync) and only
-        // let the count drift 0.2 s from the clock, in case the encoder ever loses frames.
-        "-bsf:v".into(), format!("setts=ts=clip(STARTPTS+N/({}*TB)\\,PTS-0.2/TB\\,PTS+0.2/TB)", fps.max(1)),
+        // fours, so they got stamps a few ticks apart (or none: a frame read together with the one before has no
+        // time) and the clip played in jerks. Each frame now comes one frame after the one before, pulled 5 % towards
+        // its arrival time, never more than 0.25 s from it - even steps, and on average the same A/V sync as the
+        // arrival times. Counting from the first frame instead put the picture late by the encoder's start-up time.
+        "-bsf:v".into(), steady_ts(fps),
     ];
     Some((args, name))
 }
@@ -456,7 +466,7 @@ impl Recorder {
                 *a = format!("{rate} Hz, {ch} ch, {tracks} tracks, {filt}");
             }
             // a recording only needs the newest pieces in the buffer - the session worker copies them aside
-            let mut child = self.spawn(video, offset, rate, ch, if rec_mode { 30 } else { cfg.buffer_seconds() }, tracks, nr)?;
+            let mut child = self.spawn(video, offset, rate, ch, if rec_mode { self.settings().rec_buffer_seconds() } else { cfg.buffer_seconds() }, tracks, nr)?;
             if let Some(stdin) = child.stdin.take() {
                 let (s, v) = (stop.clone(), self.volumes.clone());
                 let (d, m, mn, apps) = (cfg.desktop_audio, cfg.mic, cfg.mic_device.clone(), cfg.app_tracks);
@@ -809,6 +819,32 @@ fn no_tqs(args: Vec<String>) -> Vec<String> {
 #[cfg_attr(not(target_os = "linux"), allow(dead_code))]
 pub(crate) fn gsr_size_limit(h: u32) -> String {
     format!("{}x{h}", (h * 4).min(4096))
+}
+
+#[cfg(test)]
+mod ts_tests {
+    /// ffmpeg takes the rule, and a steady 60 fps stream comes out with every step exactly one frame
+    #[test]
+    fn steady_ts_keeps_a_steady_stream_even() {
+        use std::process::Command;
+        let dir = std::env::temp_dir().join(format!("echo-ts-{}", std::process::id()));
+        let _ = std::fs::create_dir_all(&dir);
+        let src = dir.join("src.h264");
+        let ok = Command::new("ffmpeg").args(["-v", "error", "-y", "-f", "lavfi", "-i", "testsrc2=s=160x90:r=60:d=2", "-c:v", "libx264", "-bf", "0"])
+            .arg(&src).status().map(|s| s.success()).unwrap_or(false);
+        if !ok {
+            eprintln!("no ffmpeg with libx264 here - skipped");
+            return;
+        }
+        let out = Command::new("ffmpeg").args(["-v", "error", "-f", "h264", "-framerate", "60", "-i"]).arg(&src)
+            .args(["-c:v", "copy", "-bsf:v", &super::steady_ts(60), "-f", "framecrc", "-"]).output().unwrap();
+        let text = String::from_utf8_lossy(&out.stdout);
+        let pts: Vec<i64> = text.lines().filter(|l| !l.starts_with('#')).filter_map(|l| l.split(',').nth(2)?.trim().parse().ok()).collect();
+        assert!(pts.len() >= 119, "{}", String::from_utf8_lossy(&out.stderr));
+        let steps: std::collections::BTreeSet<i64> = pts.windows(2).map(|w| w[1] - w[0]).collect();
+        assert_eq!(steps.len(), 1, "steps {steps:?}");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
 }
 
 #[cfg(test)]
