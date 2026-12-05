@@ -3,7 +3,8 @@
 Everything that changed in Echo, newest first. Each section is one published version (or a group of small
 internal builds). Release builds since the open-source switch come from this repository's GitHub Actions.
 
-## 2.0.41 - 5 Dec
+## 2.0.42 - 5 Dec
+- Fixed: on some Windows PCs (seen on an AMD RX 9060 XT) Echo recorded nothing at all: the graphics card's encoder took the pictures and never gave any back, and Echo kept restarting the same way. Now a way of recording only counts as working once the first picture really arrives, and otherwise Echo moves on to the next one within about 13 seconds (the same graphics card's encoder, reached another way) and goes straight to that one for the rest of the session
 - Fixed: on Windows, playing a clip in fullscreen could show only a black screen, flickering now and then, while the normal window worked (seen on an AMD RX 580). The graphics driver took over Echo's fullscreen window like a game's and stopped showing the video in it; the window now sits one pixel past the bottom of the screen, so it stays a normal window. This also stops the "GPU busy" warning and lost frames it caused in a recording running at the same time
 
 ## 2.0.40 - 5 Dec

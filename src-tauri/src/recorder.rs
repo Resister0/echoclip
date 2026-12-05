@@ -1541,9 +1541,11 @@ impl Recorder {
         {
             let s = fs::read_to_string(log_path()).unwrap_or_default();
             // 3 Dec 2026: + how each recording started (capture way, encoder, monitor) and sound that fell behind - the
-            // last 60 of those, a long run repeats them at every game
+            // last 60 of those, a long run repeats them at every game. Dec 2026: + the encoder's first seconds (which one,
+            // its first packet or why none came)
             let keys = ["linux: libraries", "flatpak:", "webview:", "hotkey:", "update:", "recording:", "gpu: capturing", "gpu: Desktop Duplication",
-                "gsr: gpu-screen-recorder", "gsr info: the monitor", "audio: ffmpeg", "audio: writer fell behind", "ffmpeg: this ffmpeg"];
+                "gsr: gpu-screen-recorder", "gsr info: the monitor", "audio: ffmpeg", "audio: writer fell behind", "ffmpeg: this ffmpeg",
+                "encoder '", "gpu: first packet", "gpu: no picture", "no picture from the encoder", "gpu: failed", "mode failed", "gpu: skipped"];
             let all: Vec<&str> = s.lines().filter(|l| keys.iter().any(|k| l.contains(k))).collect();
             let keep = &all[all.len().saturating_sub(60)..];
             if !keep.is_empty() { out += &format!("\n--- start-up ---\n{}\n", keep.join("\n")); }
