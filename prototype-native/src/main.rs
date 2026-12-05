@@ -3142,7 +3142,7 @@ fn main() {
             pl.set_ui_on(true);
             {
                 use slint::winit_030::WinitWindowAccessor;
-                let mon = if on { a.window().with_winit_window(|w| w.current_monitor().map(|m| (m.size().width, m.size().height))).flatten() } else { None };
+                let mon = if on { a.window().with_winit_window(|w| w.current_monitor().map(|m| (m.size().width, m.size().height + titlebar::fs_extra()))).flatten() } else { None };
                 FS_ENTER.with(|c| c.set(if on { Some((Instant::now(), mon)) } else { None }));
             }
             a.window().set_fullscreen(on);
