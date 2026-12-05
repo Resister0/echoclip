@@ -106,6 +106,11 @@ fn gpu_input(i: usize, stop: &Arc<AtomicBool>, cfg: &Settings, window: isize) ->
         "-i".into(), name.clone(),
         "-map".into(), "1:v".into(),
         "-c:v".into(), "copy".into(),
+        // Arrival time alone isn't the frame's time: AMD encoders (an RX 580, Dec 2026) hand frames back in twos and
+        // fours, so they got stamps a few ticks apart and the clip played in jerks at about 30 fps. The loop feeds
+        // exactly fps frames a second, so I number them evenly from the first frame's clock time (A/V sync) and only
+        // let the count drift 0.2 s from the clock, in case the encoder ever loses frames.
+        "-bsf:v".into(), format!("setts=ts=clip(STARTPTS+N/({}*TB)\\,PTS-0.2/TB\\,PTS+0.2/TB)", fps.max(1)),
     ];
     Some((args, name))
 }
