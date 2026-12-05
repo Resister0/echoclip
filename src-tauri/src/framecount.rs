@@ -11,10 +11,27 @@ pub static NEW_PICS: AtomicU64 = AtomicU64::new(0);
 /// frames the encoder gave back
 pub static ENCODED: AtomicU64 = AtomicU64::new(0);
 
+/// frames that came out under 4 ms after the one before (the encoder handing them back together), the longest pause
+/// between two, and when the last one came (microseconds since the first)
+pub static BUNCHED: AtomicU64 = AtomicU64::new(0);
+pub static LONGEST_US: AtomicU64 = AtomicU64::new(0);
+static LAST_US: AtomicU64 = AtomicU64::new(0);
+const BUNCH_US: u64 = 4000;
+
 /// one encoder answer with data in it
 pub fn encoded(out: &[u8]) {
     if !out.is_empty() {
         ENCODED.fetch_add(1, Ordering::Relaxed);
+        static T0: std::sync::OnceLock<Instant> = std::sync::OnceLock::new();
+        let now = T0.get_or_init(Instant::now).elapsed().as_micros() as u64 + 1;
+        let prev = LAST_US.swap(now, Ordering::Relaxed);
+        if prev > 0 {
+            let gap = now.saturating_sub(prev);
+            if gap < BUNCH_US {
+                BUNCHED.fetch_add(1, Ordering::Relaxed);
+            }
+            LONGEST_US.fetch_max(gap, Ordering::Relaxed);
+        }
     }
 }
 
@@ -24,6 +41,7 @@ pub struct Report {
     fed: u64,
     pics: u64,
     enc: u64,
+    bunched: u64,
     at: Option<Instant>,
 }
 
@@ -46,8 +64,10 @@ impl Report {
     /// `fed` = frames the loop has fed so far. The line to log, or None when nothing was fed.
     pub fn line(&mut self, fed: u64, secs: f64) -> Option<String> {
         let (pics, enc) = (NEW_PICS.load(Ordering::Relaxed), ENCODED.load(Ordering::Relaxed));
-        let r = text(fed - self.fed, pics - self.pics, enc - self.enc, secs);
-        (self.fed, self.pics, self.enc) = (fed, pics, enc);
+        let bunched = BUNCHED.load(Ordering::Relaxed);
+        let longest = LONGEST_US.swap(0, Ordering::Relaxed);
+        let r = text(fed - self.fed, pics - self.pics, enc - self.enc, secs).map(|t| t + &bunch_text(bunched - self.bunched, enc - self.enc, longest));
+        (self.fed, self.pics, self.enc, self.bunched) = (fed, pics, enc, bunched);
         r
     }
 }
@@ -65,9 +85,23 @@ pub fn text(fed: u64, pics: u64, enc: u64, secs: f64) -> Option<String> {
     Some(s)
 }
 
+/// how the frames came out of the encoder: evenly, or handed back together with pauses between
+pub fn bunch_text(bunched: u64, enc: u64, longest_us: u64) -> String {
+    if enc == 0 {
+        return String::new();
+    }
+    format!("; {:.0} % came out together with the one before, longest pause {:.0} ms", bunched as f64 * 100.0 / enc as f64, longest_us as f64 / 1000.0)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn says_how_bunched_the_encoder_was() {
+        assert_eq!(bunch_text(1800, 3600, 70_000), "; 50 % came out together with the one before, longest pause 70 ms");
+        assert_eq!(bunch_text(0, 0, 0), "");
+    }
 
     #[test]
     fn says_who_lost_frames() {

@@ -228,6 +228,18 @@ fn fill(a: &AppWindow, v: &Value, keep: bool) {
             p.set_ring(pr["ring"].as_bool().unwrap_or(false));
         }
         p.set_premium(v["premium"].as_bool().or(v["supporter"].as_bool()).unwrap_or(false));
+        // the banner and the name follow the theme set on the website's Customise page
+        let pro = p.get_premium();
+        let hp = crate::profile_look::head_paint(&v["look"]["theme"], &color, if pro { pr["color2"].as_str().unwrap_or("") } else { "" });
+        p.set_head1(hex(&hp.c1));
+        p.set_head2(hex(&hp.c2));
+        p.set_head2_a(hp.c2_alpha);
+        p.set_name_n(hp.name.len() as i32);
+        let stop = |i: usize| hp.name.get(i).map(|c| hex(c)).unwrap_or_default();
+        p.set_name1(stop(0));
+        p.set_name2(stop(1));
+        p.set_name3(stop(2));
+        p.set_name_angle(hp.angle);
         p.set_badges(ModelRc::new(VecModel::from(
             pr["badges"].as_array().cloned().unwrap_or_default().iter()
                 .map(|b| {

@@ -166,6 +166,9 @@ pub fn fit_to_size(ff: &dyn Fn() -> Command, src: &Path, tmp: &Path, out: &Path,
         log_line(&format!("shrink: {name} -> {:.1} MB ({:.0} % of {mb} MB, {v_kbps:.0} kbps, {th}p, {}{}, pass {passes}{}) in {:.1}s",
             got as f64 / 1e6, got as f64 * 100.0 / limit as f64, enc.map_or("?", |i| encs[i][1]), if dark { ", dark clip" } else { "" },
             real.map_or(String::new(), |r| format!(", length {dur:.1}s was wrong: {r:.1}s")), t0.elapsed().as_secs_f32()));
+        if let Some(t) = crate::framesteps::clip_timing(ff(), tmp, 30) {
+            log_line(&format!("shrink: frames {t}"));
+        }
         if got <= limit && got > best {
             let _ = fs::remove_file(out);
             if let Err(e) = fs::rename(tmp, out) { return done(Err(err(e))); }
