@@ -3,7 +3,7 @@
 Everything that changed in Echo, newest first. Each section is one published version (or a group of small
 internal builds). Release builds since the open-source switch come from this repository's GitHub Actions.
 
-## Next
+## 2.0.40 - 5 Dec
 - New: Settings > Quality > Recording > "Record whole games" (off until you turn it on). Record starts by itself when a game opens and saves when the game closes. A Record you start yourself is never stopped by it, and if you stop one it started, it waits until the game closes
 - Your clip keys now work while Record runs, also when Record uses its own quality settings (before, clips were off then), so you get the whole game and the clips. Auto-clips save their clip during a Record too, and still drop a bookmark in the recording
 - New auto-clip: "When you shout" (Settings > Auto-clips, off until you turn it on). A sudden yell or big laugh into your microphone while a game is open saves the moment, in any game. Echo learns how loud you usually talk, so normal talking, coughs and desk knocks don't count, and a muted mic never does
@@ -13,6 +13,7 @@ internal builds). Release builds since the open-source switch come from this rep
 - "Send log" now says how evenly the frames of your newest clip come, and Echo's log notes it after every save and Discord-size copy, so a choppy clip can be looked into without sending the file
 - On AMD cards Echo also tells the encoder never to drop frames in Discord-size copies, edits, share links and cloud copies, and Discord copies made before are made again once
 - When a Discord-size copy has to come out at a lower resolution or frame rate to fit, the "Copied" message says so (for example "at 720p and 30 fps to fit 10 MB") and that trimming the clip or a bigger size keeps full quality
+- Settings > Echo Profile: the banner and your name now show the colours you picked on the website's Customise page
 
 ## 2.0.39 - 4 Dec
 - Fixed: Echo maximized, minimized and opened again could come back with Windows' own title bar above Echo's and take no clicks until it was un-maximized. Echo now has Windows work out the window's frame again when it comes back
