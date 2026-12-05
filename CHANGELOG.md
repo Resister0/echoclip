@@ -3,6 +3,9 @@
 Everything that changed in Echo, newest first. Each section is one published version (or a group of small
 internal builds). Release builds since the open-source switch come from this repository's GitHub Actions.
 
+## 2.0.41 - 5 Dec
+- Fixed: on Windows, playing a clip in fullscreen could show only a black screen, flickering now and then, while the normal window worked (seen on an AMD RX 580). The graphics driver took over Echo's fullscreen window like a game's and stopped showing the video in it; the window now sits one pixel past the bottom of the screen, so it stays a normal window. This also stops the "GPU busy" warning and lost frames it caused in a recording running at the same time
+
 ## 2.0.40 - 5 Dec
 - New: Settings > Quality > Recording > "Record whole games" (off until you turn it on). Record starts by itself when a game opens and saves when the game closes. A Record you start yourself is never stopped by it, and if you stop one it started, it waits until the game closes
 - Your clip keys now work while Record runs, also when Record uses its own quality settings (before, clips were off then), so you get the whole game and the clips. Auto-clips save their clip during a Record too, and still drop a bookmark in the recording
