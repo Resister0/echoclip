@@ -10,6 +10,11 @@ use slint::ComponentHandle;
 /// edge (the bottom 8 px under the taskbar, the bar's top cut). Standard fix: while maximized, WM_NCCALCSIZE makes the
 /// client area exactly the monitor's work area (the overhang becomes non-client, off screen). Subclass = runs before
 /// winit's own window procedure; everything else is passed on unchanged.
+/// how much taller than the monitor the player's fullscreen window is (see the window procedure below)
+pub fn fs_extra() -> u32 {
+    u32::from(cfg!(windows) && std::env::var("ECHO_FS_EXACT").is_err())
+}
+
 #[cfg(windows)]
 fn fix_maximized_overhang(app: &AppWindow) {
     use windows_sys::Win32::Foundation::{HWND, LPARAM, LRESULT, RECT, WPARAM};
@@ -17,7 +22,7 @@ fn fix_maximized_overhang(app: &AppWindow) {
     use windows_sys::Win32::UI::Shell::{DefSubclassProc, SetWindowSubclass};
     use windows_sys::Win32::UI::WindowsAndMessaging::{
         GetWindowLongW, IsZoomed, PostMessageW, SetWindowPos, GWL_STYLE, NCCALCSIZE_PARAMS, SIZE_MAXIMIZED, SIZE_MINIMIZED, SIZE_RESTORED, SWP_FRAMECHANGED, SWP_NOACTIVATE,
-        SWP_NOMOVE, SWP_NOSIZE, SWP_NOZORDER, WM_APP, WM_NCCALCSIZE, WM_SIZE, WS_THICKFRAME,
+        SWP_NOMOVE, SWP_NOSIZE, SWP_NOZORDER, WINDOWPOS, WM_APP, WM_NCCALCSIZE, WM_SIZE, WM_WINDOWPOSCHANGING, WS_THICKFRAME,
     };
     use std::sync::atomic::{AtomicBool, Ordering};
     /// Coming back from the taskbar MAXIMIZED, Windows works out the frame while the window is still minimized (so
@@ -26,6 +31,7 @@ fn fix_maximized_overhang(app: &AppWindow) {
     /// maximized again (a tester's video, 4 Dec 2026). Once it's back, I ask Windows for the frame again.
     static WAS_MIN: AtomicBool = AtomicBool::new(false);
     const REFRAME: u32 = WM_APP + 0x4E;
+    static FS_LOGGED: AtomicBool = AtomicBool::new(false);
     unsafe extern "system" fn proc(h: HWND, msg: u32, wp: WPARAM, lp: LPARAM, _id: usize, _data: usize) -> LRESULT {
         if msg == WM_SIZE {
             if wp == SIZE_MINIMIZED as usize {
@@ -56,6 +62,26 @@ fn fix_maximized_overhang(app: &AppWindow) {
                 (*p).rgrc[0] = RECT { left: mi.rcWork.left, top: mi.rcWork.top, right: mi.rcWork.right, bottom: mi.rcWork.bottom };
                 return 0;
             }
+        }
+        // Player fullscreen: a window that covers the monitor exactly is taken over by some drivers like a game in
+        // fullscreen, and the video window inside it isn't shown any more - on an RX 580 the screen went black while
+        // a recording of it still had the video (Dec 2026). One pixel taller than the monitor, off the bottom edge,
+        // and it stays a normal window. ECHO_FS_EXACT=1 = exactly the monitor again.
+        if msg == WM_WINDOWPOSCHANGING && !sizable && fs_extra() == 1 {
+            let res = DefSubclassProc(h, msg, wp, lp);
+            let p = &mut *(lp as *mut WINDOWPOS);
+            let mut mi: MONITORINFO = std::mem::zeroed();
+            mi.cbSize = std::mem::size_of::<MONITORINFO>() as u32;
+            if p.flags & SWP_NOSIZE == 0 && GetMonitorInfoW(MonitorFromWindow(h, MONITOR_DEFAULTTONEAREST), &mut mi) != 0 {
+                let m = mi.rcMonitor;
+                if (p.x, p.y, p.cx, p.cy) == (m.left, m.top, m.right - m.left, m.bottom - m.top) {
+                    p.cy += 1;
+                    if !FS_LOGGED.swap(true, Ordering::Relaxed) {
+                        echo_core::recorder::log_line(&format!("window: fullscreen {}x{} (1 px taller than the monitor)", p.cx, p.cy));
+                    }
+                }
+            }
+            return res;
         }
         DefSubclassProc(h, msg, wp, lp)
     }

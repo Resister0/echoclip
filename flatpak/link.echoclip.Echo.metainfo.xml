@@ -98,6 +98,11 @@
 
   <!-- ci/build.yml adds a <release> for every publish to the public repo's copy of this file (newest first) -->
   <releases>
+    <release version="2.0.41" date="2026-12-05">
+      <description>
+        <p>Fixed: playing a clip in fullscreen could show only a black screen on some AMD graphics cards.</p>
+      </description>
+    </release>
     <release version="2.0.40" date="2026-12-05">
       <description>
         <p>Smoother clips on Windows: no more hitches every second or so on AMD and NVIDIA cards, and on 60 Hz monitors every frame the game draws is caught. New: Record whole games (Record starts when a game opens and saves when it closes, and your clip keys keep working during it), and a When you shout auto-clip.</p>
@@ -241,11 +246,6 @@
     <release version="2.0.0" date="2026-11-10">
       <description>
         <p>Echo 2.0 - the biggest update yet: Echo is rebuilt from scratch as a native app. It uses less than half the memory (about 150 MB vs 340+ MB, Medal ~470 MB) and half the CPU while recording, so your game gets more of your PC. New video player that's instant and smooth, clips play when you hover them, cut parts out right in the player, a new Home, drag and drop to import, 60-80 % smaller Echo Cloud uploads, and a signed installer. Linux runs the same new app. Everything from 1.0 is still here - just faster and lighter.</p>
-      </description>
-    </release>
-    <release version="1.0.71" date="2026-11-07">
-      <description>
-        <p>The library uses less memory when you have lots of clips.</p>
       </description>
     </release>
   </releases>
