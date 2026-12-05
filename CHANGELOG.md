@@ -4,9 +4,11 @@ Everything that changed in Echo, newest first. Each section is one published ver
 internal builds). Release builds since the open-source switch come from this repository's GitHub Actions.
 
 ## Next
+- New: Settings > Quality > Recording > "Record whole games" (off until you turn it on). Record starts by itself when a game opens and saves when the game closes. A Record you start yourself is never stopped by it, and if you stop one it started, it waits until the game closes
+- Your clip keys now work while Record runs, also when Record uses its own quality settings (before, clips were off then), so you get the whole game and the clips. Auto-clips save their clip during a Record too, and still drop a bookmark in the recording
 - New auto-clip: "When you shout" (Settings > Auto-clips, off until you turn it on). A sudden yell or big laugh into your microphone while a game is open saves the moment, in any game. Echo learns how loud you usually talk, so normal talking, coughs and desk knocks don't count, and a muted mic never does
 - Exporting a part from late in a long clip or Record no longer sits at 0% first: the editor jumps straight to your cut instead of reading the whole video up to it (a cut 7 minutes into a 10-minute 1440p 120 fps Record waited about 30 s)
-- Fixed: on Windows with some AMD graphics cards (seen on an RX 580), clips played in jerks at about 30 fps even though the game ran at 60: the card hands finished frames back in bunches, and Echo gave each frame the time it arrived instead of its real time. Frames now get their real, even times, so clips play smooth
+- Fixed: on Windows with some AMD graphics cards (seen on an RX 580), clips played in jerks even though the game ran at 60 fps: the card hands finished frames back in bunches, and Echo gave each frame the time it arrived. Frames now get even times that follow when they really came, so clips play smooth and the sound stays in sync
 - On AMD cards Echo also tells the encoder never to drop frames in Discord-size copies, edits, share links and cloud copies, and Discord copies made before are made again once
 - When a Discord-size copy has to come out at a lower resolution or frame rate to fit, the "Copied" message says so (for example "at 720p and 30 fps to fit 10 MB") and that trimming the clip or a bigger size keeps full quality
 
