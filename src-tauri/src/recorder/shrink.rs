@@ -18,8 +18,10 @@ const FIT_PASSES: usize = 3;
 
 /// H.264 encoders for the size-fitting copies, tried in this order (CBR: the size follows the bitrate)
 /// (VA-API: Linux AMD / Intel - the copy took 33 s on the processor with libx264 on a 9800X3D, 3 Dec 2026)
+/// AMD's -frame_skipping 0 (everywhere Echo uses AMF): left to the driver it dropped 3 of every 5 frames to stay under
+/// the bitrate, and a 60 fps Discord copy played like 12 fps on an RX 580 (5 Dec 2026)
 pub const FIT_ENCS: [&[&str]; 5] = [
-    &["-c:v", "h264_amf", "-quality", "quality", "-rc", "cbr"],
+    &["-c:v", "h264_amf", "-frame_skipping", "0", "-quality", "quality", "-rc", "cbr"],
     &["-c:v", "h264_nvenc", "-preset", "p5", "-rc", "cbr"],
     &["-c:v", "h264_qsv"],
     &["-c:v", "h264_vaapi", "-rc_mode", "CBR"],
@@ -251,7 +253,9 @@ pub fn av1_ready() -> bool {
 /// which clip file a cached Discord-size copy was made from (11 Nov 2026): full path + size + time
 pub fn shrink_sig(src: &Path, meta: &fs::Metadata) -> String {
     let t = meta.modified().ok().and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok()).map_or(0, |d| d.as_secs());
-    format!("{}|{}:{}", src.to_string_lossy(), meta.len(), t)
+    // "|keep-frames": copies made before AMD's frame skipping was turned off (5 Dec 2026) could be choppy - each is
+    // made again once
+    format!("{}|{}:{}|keep-frames", src.to_string_lossy(), meta.len(), t)
 }
 
 /// AV1 in MP4 without temporal delimiter (2) and padding (15) OBUs - older GStreamer (AppImage) choked on them
@@ -553,7 +557,7 @@ impl Recorder {
         };
         // Linux: VA-API (AMD / Intel GPU) like Echo Cloud's copy (cloudsave.rs, constant QP 23 there too) - libx264 on
         // the CPU took 51 s for a 3 min 1080p clip, VA-API 31 s and 40 % smaller (10 Nov 2026)
-        let amf = ["-c:v", "h264_amf", "-quality", "quality", "-b:v", &b, "-maxrate", &b];
+        let amf = ["-c:v", "h264_amf", "-frame_skipping", "0", "-quality", "quality", "-b:v", &b, "-maxrate", &b];
         let ok = (cfg!(windows) && run(&amf, false, true)) || run(&amf, false, false)
             || run(&["-c:v", "h264_nvenc", "-preset", "p5", "-b:v", &b, "-maxrate", &b], false, false)
             || run(&["-c:v", "h264_qsv", "-b:v", &b, "-maxrate", &b], false, false)
@@ -620,20 +624,20 @@ impl Recorder {
         let orig = format!("{}k", (before as f64 * 8.0 / dur / 1000.0) as u64);
         let orig2 = format!("{}k", (before as f64 * 16.0 / dur / 1000.0) as u64);
         let ok = if quality {
-            run(&["-c:v", "h264_amf", "-quality", "quality", "-rc", "qvbr", "-qvbr_quality_level", "27", "-b:v", &orig, "-maxrate", &orig])
+            run(&["-c:v", "h264_amf", "-frame_skipping", "0", "-quality", "quality", "-rc", "qvbr", "-qvbr_quality_level", "27", "-b:v", &orig, "-maxrate", &orig])
                 || run(&["-c:v", "h264_nvenc", "-preset", "p5", "-rc", "vbr", "-cq", "27", "-b:v", "0", "-maxrate", &orig, "-bufsize", &orig2])
                 || run(&["-c:v", "h264_qsv", "-global_quality", "27"])
                 || run(&["-c:v", "libx264", "-preset", "veryfast", "-crf", "24", "-maxrate", &orig, "-bufsize", &orig2, "-pix_fmt", "yuv420p"])
         } else { match enc {
             // AV1_PACK: no temporal delimiters / padding OBUs in the MP4 (as the AV1-in-MP4 spec asks) - older GStreamer
             // (the AppImage) showed such clips black
-            Some("av1_amf") => run(&["-c:v", "av1_amf", "-quality", "quality", "-rc", "vbr_peak", "-b:v", &b, "-maxrate", &peak, "-pix_fmt", "yuv420p", "-bsf:v", AV1_PACK]),
+            Some("av1_amf") => run(&["-c:v", "av1_amf", "-skip_frame", "0", "-quality", "quality", "-rc", "vbr_peak", "-b:v", &b, "-maxrate", &peak, "-pix_fmt", "yuv420p", "-bsf:v", AV1_PACK]),
             Some("av1_nvenc") => run(&["-c:v", "av1_nvenc", "-preset", "p5", "-rc", "vbr", "-b:v", &b, "-maxrate", &peak, "-pix_fmt", "yuv420p", "-bsf:v", AV1_PACK]),
             // Linux VA-API: frames go up to the GPU (format=nv12,hwupload); peak-limited VBR like the others
             Some("av1_vaapi") => { let dev = vaapi_device().unwrap_or_else(|| "/dev/dri/renderD128".into());
                 run(&["-vaapi_device", &dev, "-vf", "format=nv12,hwupload", "-c:v", "av1_vaapi", "-rc_mode", "VBR", "-b:v", &b, "-maxrate", &peak, "-bsf:v", AV1_PACK]) }
             Some(e) => run(&["-c:v", e, "-b:v", &b, "-maxrate", &peak, "-pix_fmt", "yuv420p", "-bsf:v", AV1_PACK]),
-            None => run(&["-c:v", "h264_amf", "-quality", "quality", "-b:v", &b, "-maxrate", &b])
+            None => run(&["-c:v", "h264_amf", "-frame_skipping", "0", "-quality", "quality", "-b:v", &b, "-maxrate", &b])
                 || run(&["-c:v", "h264_nvenc", "-preset", "p5", "-b:v", &b, "-maxrate", &b])
                 || run(&["-c:v", "h264_qsv", "-b:v", &b, "-maxrate", &b])
                 || run(&["-c:v", "libx264", "-preset", "veryfast", "-b:v", &b, "-maxrate", &b, "-bufsize", &b]),

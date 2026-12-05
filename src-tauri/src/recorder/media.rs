@@ -378,7 +378,7 @@ impl Recorder {
             // "balanced", not "quality" (10 Nov 2026): the encoder was the bottleneck - a 30 s 1440p clip
             // took 16.0 s, now 9.4 s, picture 0.13 dB PSNR lower (not visible), file 1.6 % bigger. An all-GPU path
             // (AMF decode + vpp_amf colour) was slower (18.7 s) and came out darker, so the colour stays on the CPU.
-            || run(&[&["-c:v", "h264_amf", "-quality", "balanced", "-rc", "qvbr", "-qvbr_quality_level", "22"][..], &aenc[..]].concat())
+            || run(&[&["-c:v", "h264_amf", "-frame_skipping", "0", "-quality", "balanced", "-rc", "qvbr", "-qvbr_quality_level", "22"][..], &aenc[..]].concat())
             || run(&[&["-c:v", "h264_nvenc", "-preset", "p5", "-cq", "22"][..], &aenc[..]].concat())
             || run(&[&["-c:v", "h264_qsv", "-global_quality", "22"][..], &aenc[..]].concat())
             // Linux: the GPU through VA-API (AMD/Intel) before the much slower CPU encoder
@@ -528,7 +528,7 @@ impl Recorder {
         let b = format!("{kb}k");
         let mut last = String::new();
         let encs: [&[&str]; 4] = [
-            &["-c:v", "h264_amf", "-quality", "quality", "-b:v", b.as_str(), "-maxrate", b.as_str()],
+            &["-c:v", "h264_amf", "-frame_skipping", "0", "-quality", "quality", "-b:v", b.as_str(), "-maxrate", b.as_str()],
             &["-c:v", "h264_nvenc", "-preset", "p5", "-b:v", b.as_str(), "-maxrate", b.as_str()],
             &["-c:v", "h264_qsv", "-b:v", b.as_str(), "-maxrate", b.as_str()],
             &["-c:v", "libx264", "-preset", "veryfast", "-crf", "20"],

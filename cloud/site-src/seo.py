@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""SEO upkeep for echoclip.link. Run after changing a page's <title>, description or the homepage FAQ:
+"""SEO upkeep for echoclip.link. Careful: out of date since the translated pages (Dec 2026): a full run drops /de/... from
+sitemap.xml and moves head blocks - add a new page's block and sitemap line by hand, or fix this first. Run after changing a page's <title>, description or the homepage FAQ:
 
     python3 cloud/site-src/seo.py          # update site/*.html heads + site/sitemap.xml, print a short report
     python3 cloud/site-src/seo.py --check  # change nothing; exit 1 if something is out of date
@@ -29,6 +30,7 @@ PAGES = {
     "download.html": "/download",
     "vs-medal.html": "/vs-medal",
     "medal-alternative.html": "/medal-alternative",
+    "vs-steelseries-moments.html": "/vs-steelseries-moments",
     "linux.html": "/linux",
     "clip-games-on-linux.html": "/clip-games-on-linux",
     "medal-on-linux.html": "/medal-on-linux",
@@ -46,7 +48,7 @@ PAGES = {
 # question pages: page file -> its name in the breadcrumb
 GUIDES = {
     "clip-games-on-linux.html": "Clip games on Linux", "medalencoder-exe.html": "MedalEncoder.exe", "low-end-pc.html": "Clipping on a low-end PC",
-    "linux.html": "Echo for Linux", "medal-alternative.html": "Medal alternatives", "medal-on-linux.html": "Medal on Linux",
+    "linux.html": "Echo for Linux", "medal-alternative.html": "Medal alternatives", "vs-steelseries-moments.html": "Echo vs SteelSeries Moments", "medal-on-linux.html": "Medal on Linux",
     "shadowplay-on-linux.html": "ShadowPlay on Linux", "steam-recording.html": "Steam Game Recording and Echo",
 }
 NOINDEX = ["404.html"]
