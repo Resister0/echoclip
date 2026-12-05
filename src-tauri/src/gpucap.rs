@@ -1853,6 +1853,7 @@ fn encode(cap: &mut impl FrameSrc, pool: usize, pipe: HANDLE, stop: &AtomicBool,
         }
     }
     log("gpu: ffmpeg connected, encoding");
+    crate::encwatch::start(log);
 
     let frame = Duration::from_secs_f64(1.0 / fps as f64);
     let dur = 10_000_000i64 / fps as i64;
@@ -1866,6 +1867,7 @@ fn encode(cap: &mut impl FrameSrc, pool: usize, pipe: HANDLE, stop: &AtomicBool,
     while !stop.load(Ordering::Relaxed) {
         let ev = unsafe { enc.events.GetEvent(MF_EVENT_FLAG_NONE) }.map_err(e("GetEvent"))?;
         let kind = unsafe { ev.GetType() }.map_err(e("GetType"))?;
+        crate::encwatch::event(kind, unsafe { ev.GetStatus() }.map(|h| h.0).unwrap_or(0));
         if kind == METransformNeedInput.0 as u32 {
             // pace to real time
             let due = start + frame * n as u32 + vlock.shift;
@@ -1923,12 +1925,14 @@ fn encode(cap: &mut impl FrameSrc, pool: usize, pipe: HANDLE, stop: &AtomicBool,
                 enc.force_key();
             }
             enc.feed(tex, n as i64 * dur, dur)?;
+            crate::encwatch::fed();
             n += 1;
         } else if kind == METransformHaveOutput.0 as u32 {
             out.clear();
             enc.drain(&mut out)?;
             win.add(out.len());
             crate::framecount::encoded(&out);
+            crate::encwatch::output(out.len());
             if sent == 0 && !out.is_empty() && o.codec != "av1" {
                 // ffmpeg needs the SPS first; when it quits at once this line says whether the encoder sent it
                 log(&format!("gpu: first packet {} bytes, NAL types {:?}", out.len(), crate::failtext::nal_types(&out, o.codec == "hevc", 6)));

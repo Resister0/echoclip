@@ -9,6 +9,8 @@ use super::*;
 /// screen" mode, and never with the mouse pointer: the desktop pointer sits on the VR mirror window although
 /// the player never sees it (Blade & Sorcery clip had a pointer in the middle)
 #[allow(dead_code)]
+/// The zero-copy mode once started and never gave a picture: later starts in this run skip it (each try costs 13 s).
+static GPU_NO_PICTURE: AtomicBool = AtomicBool::new(false);
 pub static VR_WINDOW: std::sync::atomic::AtomicIsize = std::sync::atomic::AtomicIsize::new(0);
 
 /// Starts the zero-copy capture thread; returns ffmpeg input args + pipe name.
@@ -371,6 +373,10 @@ impl Recorder {
         if let Ok(mut f) = ENC_FAILS.lock() { f.clear(); }
         for i in order {
             let mode = all[i];
+            if mode == "gpu" && GPU_NO_PICTURE.load(Ordering::Relaxed) {
+                log_line("gpu: skipped - it gave no picture earlier in this run");
+                continue;
+            }
             let try_pos = fs::metadata(log_path()).map(|m| m.len()).unwrap_or(0);
             *crate::recorder::FIRST_PICTURE.lock().unwrap() = None;
             let _ = fs::remove_dir_all(&self.buf_dir);
@@ -485,6 +491,17 @@ impl Recorder {
                 std::thread::spawn(move || audio_thread(stdin, s, rate, ch, audio_start, wall, d, m, mn, v, apps));
             }
             std::thread::sleep(Duration::from_secs(3));
+            // Over a pipe, a running ffmpeg isn't proof: it also keeps running while it waits for a picture that never
+            // comes. On an RX 9060 XT (Dec 2026) the card's encoder took frames and gave nothing back, ffmpeg waited,
+            // the health check restarted it 15 s later, the same mode was picked again, and nothing was ever recorded.
+            // So a piped mode also needs its first encoded picture, within 10 s, or the next mode is tried. Windows only:
+            // on Linux gpu-screen-recorder writes the pipe and nothing marks its first picture.
+            if cfg!(windows) && pipe_name.is_some() && !first_picture_within(&mut child, Duration::from_secs(10)) && matches!(child.try_wait(), Ok(None)) {
+                log_line(&format!("{mode}: no picture from the encoder after 13 s - this mode doesn't work here"));
+                GPU_NO_PICTURE.store(mode == "gpu", Ordering::Relaxed);
+                let _ = child.kill();
+                let _ = child.wait();
+            }
             if matches!(child.try_wait(), Ok(None)) {
                 PERF_PIDS[0].store(child.id(), Ordering::Relaxed);
                 *self.child.lock().unwrap() = Some(child);
@@ -891,5 +908,21 @@ mod size_tests {
         assert_eq!(super::gsr_size_limit(1080), "4096x1080");
         assert_eq!(super::gsr_size_limit(720), "2880x720");
         assert_eq!(super::gsr_size_limit(1440), "4096x1440");
+    }
+}
+
+#[cfg_attr(not(windows), allow(dead_code))]
+/// Waits until the capture thread wrote its first encoded picture to ffmpeg (true), or until `limit` passed or ffmpeg
+/// quit (false).
+fn first_picture_within(child: &mut std::process::Child, limit: Duration) -> bool {
+    let t = Instant::now();
+    loop {
+        if crate::recorder::FIRST_PICTURE.lock().map(|p| p.is_some()).unwrap_or(false) {
+            return true;
+        }
+        if t.elapsed() >= limit || !matches!(child.try_wait(), Ok(None)) {
+            return false;
+        }
+        std::thread::sleep(Duration::from_millis(100));
     }
 }
