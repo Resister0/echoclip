@@ -135,18 +135,26 @@ fn copy_av1(a: &AppWindow, path: PathBuf, mb: f64) {
                     let big = std::fs::metadata(&p).map_or(0, |m| m.len()) as f64 > mb * 1e6;
                     if mb > 0.0 && big { r.shrink_clip(&p, mb, &prog) } else { Ok(p) }
                 })
-                .and_then(|p| clipboard_file(Path::new(&p)).map(|_| std::fs::metadata(&p).map(|m| m.len()).unwrap_or(0)))
+                .and_then(|p| {
+                    let shapes = crate::sheets::ffmpeg().map(|ff| (shape(&ff, Path::new(&src)), shape(&ff, Path::new(&p)))).unwrap_or_default();
+                    clipboard_file(Path::new(&p)).map(|_| (std::fs::metadata(&p).map(|m| m.len()).unwrap_or(0), shapes))
+                })
         },
         move |res| {
             sizing_end(&path);
             prog_done(pb, 300);
             let Some(a) = w.upgrade() else { return };
             match res {
-                Ok(sz) => toast(&a, format!("Copied ({}) - paste it into Discord or anywhere", crate::library::fmt_size(sz))),
+                Ok((sz, (s, o))) => toast(&a, crate::copynote::copied_text(&crate::library::fmt_size(sz), mb, s, o)),
                 Err(e) => toast(&a, e),
             }
         },
     );
+}
+
+/// (height, fps) of a clip's picture, for the "Copied" message (0 = can't tell)
+fn shape(ff: &Path, p: &Path) -> (u32, u32) {
+    (crate::edrender::probe(ff, p).1, crate::edrender::probe_fps(ff, p))
 }
 
 /// too big for the size: Echo's shrink_clip on a worker with a progress box
@@ -169,13 +177,13 @@ fn copy_shrunk(a: &AppWindow, path: PathBuf, thumbs: PathBuf, mb: f64) {
             Some(rec) => rec.shrink_clip(&path.to_string_lossy(), mb, &prog).map(PathBuf::from),
             None => shrink(&ff, &path, &thumbs, mb, &prog),
         }
-        .and_then(|out| clipboard_file(&out).map(|_| std::fs::metadata(&out).map(|m| m.len()).unwrap_or(0)));
+        .and_then(|out| clipboard_file(&out).map(|_| (std::fs::metadata(&out).map(|m| m.len()).unwrap_or(0), shape(&ff, &path), shape(&ff, &out))));
         let _ = slint::invoke_from_event_loop(move || {
             sizing_end(&path);
             prog_done(pb, 400);
             let Some(a) = w.upgrade() else { return };
             match r {
-                Ok(sz) => toast(&a, format!("Copied ({}) - paste it into Discord or anywhere", crate::library::fmt_size(sz))),
+                Ok((sz, src, out)) => toast(&a, crate::copynote::copied_text(&crate::library::fmt_size(sz), mb, src, out)),
                 Err(e) => toast(&a, e),
             }
         });

@@ -150,7 +150,7 @@ fn import_one(ff: &Path, src: &Path, dir: &Path, prog: &dyn Fn(f64), stop: &Atom
     let enc = |v: &[&str]| -> Vec<String> { v.iter().chain(aenc.iter()).map(|s| s.to_string()).collect() };
     let tries: Vec<Vec<String>> = vec![
         enc(&["-c:v", "h264_nvenc", "-preset", "p5", "-cq", "22"]),
-        enc(&["-c:v", "h264_amf", "-quality", "quality", "-rc", "qvbr", "-qvbr_quality_level", "22"]),
+        enc(&["-c:v", "h264_amf", "-frame_skipping", "0", "-quality", "quality", "-rc", "qvbr", "-qvbr_quality_level", "22"]),
         enc(&["-c:v", "h264_qsv", "-global_quality", "22"]),
         enc(&["-c:v", "libx264", "-preset", "veryfast", "-crf", "20", "-pix_fmt", "yuv420p"]),
     ];

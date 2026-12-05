@@ -54,6 +54,15 @@ export global Pf {
     in-out property <color> col2;
     in-out property <bool> own2;
     in-out property <bool> ring;
+    // the header as the website draws it (profile_look::head_paint): banner glows, the name's colour or gradient
+    in property <color> head1: #7c5cff;
+    in property <color> head2: #7c5cff;
+    in property <float> head2-a: 0.4;
+    in property <int> name-n;            // 0 = the app's text colour, 1 = plain, 2-3 = gradient
+    in property <color> name1;
+    in property <color> name2;
+    in property <color> name3;
+    in property <float> name-angle: 90;
     callback pick-color2(length, length);
     in-out property <int> open-link: -1;  // the share link whose details are open
     in property <string> letter;         // first letter of the name (no picture)
@@ -115,7 +124,6 @@ component Avatar inherits Rectangle {
 // the top of the page as others see it: banner, picture, name, badges, numbers (index.js profilePage)
 component Head inherits Rectangle {
     property <color> second: Pf.premium && Pf.color2 != "" ? Pf.col2 : Pf.col;
-    property <float> second-a: Pf.premium && Pf.color2 != "" ? 0.7 : 0.4;
     height: 214px;
     border-radius: T.r-l;
     border-width: 1px;
@@ -134,14 +142,14 @@ component Head inherits Rectangle {
             y: -self.height / 2;
             width: 760px;
             height: 300px;
-            background: @radial-gradient(circle, Pf.col.with-alpha(0.8) 0%, Pf.col.with-alpha(0.0) 70%);
+            background: @radial-gradient(circle, Pf.head1.with-alpha(0.8) 0%, Pf.head1.with-alpha(0.0) 70%);
         }
         Rectangle {
             x: parent.width * 0.9 - self.width / 2;
             y: parent.height * 1.2 - self.height / 2;
             width: 820px;
             height: 320px;
-            background: @radial-gradient(circle, root.second.with-alpha(root.second-a) 0%, root.second.with-alpha(0.0) 70%);
+            background: @radial-gradient(circle, Pf.head2.with-alpha(Pf.head2-a) 0%, Pf.head2.with-alpha(0.0) 70%);
         }
     }
     // the ring, the gap, the picture
@@ -186,7 +194,9 @@ component Head inherits Rectangle {
                     text: Pf.saved-name;
                     font-size: T.fs-h2;
                     font-weight: 600 + T.fw;
-                    color: T.text;
+                    color: Pf.name-n == 0 ? T.text : Pf.name-n == 1 ? Pf.name1
+                        : Pf.name-n == 2 ? @linear-gradient(Pf.name-angle * 1deg, Pf.name1 0%, Pf.name2 100%)
+                        : @linear-gradient(Pf.name-angle * 1deg, Pf.name1 0%, Pf.name2 50%, Pf.name3 100%);
                     vertical-alignment: center;
                     overflow: elide;
                 }

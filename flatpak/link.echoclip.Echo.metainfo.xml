@@ -98,6 +98,11 @@
 
   <!-- ci/build.yml adds a <release> for every publish to the public repo's copy of this file (newest first) -->
   <releases>
+    <release version="2.0.40" date="2026-12-05">
+      <description>
+        <p>Smoother clips on Windows: no more hitches every second or so on AMD and NVIDIA cards, and on 60 Hz monitors every frame the game draws is caught. New: Record whole games (Record starts when a game opens and saves when it closes, and your clip keys keep working during it), and a When you shout auto-clip.</p>
+      </description>
+    </release>
     <release version="2.0.39" date="2026-12-04">
       <description>
         <p>Fixes: saving a clip no longer throws games in exclusive fullscreen back to the desktop, Echo's window no longer comes back from the taskbar with Windows' own title bar and dead clicks, and Echo now warns you when your drive is too full to keep recording (before, clips just quietly stopped saving). Linux: ultrawide screens record at the height you picked.</p>
@@ -241,11 +246,6 @@
     <release version="1.0.71" date="2026-11-07">
       <description>
         <p>The library uses less memory when you have lots of clips.</p>
-      </description>
-    </release>
-    <release version="1.0.70" date="2026-11-07">
-      <description>
-        <p>AV1 clips play in the Linux AppImage, Windows: Echo no longer shows as the game ECHO in Discord, Uses less memory while Echo waits in the tray, Security fixes.</p>
       </description>
     </release>
   </releases>
