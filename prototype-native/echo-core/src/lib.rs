@@ -18,6 +18,8 @@ pub mod pad;
 pub mod darkcap; // dark-scene quality cap, used by gpucap (Windows); tests run everywhere
 #[path = "../../../src-tauri/src/outsize.rs"]
 pub mod outsize; // the recording size on Windows (encoder limits), used by gpucap; tests run everywhere
+#[path = "../../../src-tauri/src/framecount.rs"]
+pub mod framecount; // where frames go missing on Windows (screen vs encoder), used by gpucap; tests run everywhere
 #[path = "../../../src-tauri/src/failtext.rs"]
 pub mod failtext; // why an encoder try failed, for the admin page
 #[path = "../../../src-tauri/src/diskcheck.rs"]

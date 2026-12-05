@@ -7,6 +7,7 @@ internal builds). Release builds since the open-source switch come from this rep
 - New auto-clip: "When you shout" (Settings > Auto-clips, off until you turn it on). A sudden yell or big laugh into your microphone while a game is open saves the moment, in any game. Echo learns how loud you usually talk, so normal talking, coughs and desk knocks don't count, and a muted mic never does
 - Exporting a part from late in a long clip or Record no longer sits at 0% first: the editor jumps straight to your cut instead of reading the whole video up to it (a cut 7 minutes into a 10-minute 1440p 120 fps Record waited about 30 s)
 - Fixed: on AMD graphics cards, Discord-size copies (and edits, share links and cloud copies made on the card) could play choppy, like 12 fps: the encoder dropped frames to stay under the size. Echo now tells it to keep every frame. This covers every Discord size (free, Basic, Nitro and your own size), and Discord copies made before are made again once
+- When a Discord-size copy has to come out at a lower resolution or frame rate to fit, the "Copied" message says so (for example "at 720p and 30 fps to fit 10 MB") and that trimming the clip or a bigger size keeps full quality
 
 ## 2.0.39 - 4 Dec
 - Fixed: Echo maximized, minimized and opened again could come back with Windows' own title bar above Echo's and take no clicks until it was un-maximized. Echo now has Windows work out the window's frame again when it comes back

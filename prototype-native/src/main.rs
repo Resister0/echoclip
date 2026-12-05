@@ -82,6 +82,7 @@ thread_local! {
     static WIN_FOCUSED: std::cell::Cell<bool> = const { std::cell::Cell::new(true) };
 }
 mod copy;
+mod copynote; // says what a size-fitted copy gave up to fit
 mod dl_smooth; // 10 Nov: cloud download bars move evenly (rclone hands bytes over in 1 MiB lumps)
 mod autoupd;
 mod bgwork; //, blocking work moved off the UI thread

@@ -1199,6 +1199,7 @@ impl Capture {
 
     /// Copy a captured texture into `bgra` (through the HDR converter when needed). Sizes may differ (window).
     unsafe fn put(&self, tex: &ID3D11Texture2D, hdr: bool) {
+        crate::framecount::NEW_PICS.fetch_add(1, Ordering::Relaxed);
         let mut d = D3D11_TEXTURE2D_DESC::default();
         tex.GetDesc(&mut d);
         let target: &ID3D11Texture2D = match (&self.hdr, hdr) {
@@ -1853,6 +1854,7 @@ fn encode(cap: &mut impl FrameSrc, pool: usize, pipe: HANDLE, stop: &AtomicBool,
     let start = Instant::now();
     let mut n: u64 = 0;
     let mut behind: u64 = 0;
+    let mut rep = crate::framecount::Report::new(start);
     let mut out = Vec::with_capacity(1 << 20);
     let mut sent: u64 = 0;
     while !stop.load(Ordering::Relaxed) {
@@ -1876,6 +1878,7 @@ fn encode(cap: &mut impl FrameSrc, pool: usize, pipe: HANDLE, stop: &AtomicBool,
             }
             behind = lag;
             FRAMES.fetch_add(1, Ordering::Relaxed);
+            rep.tick(n, now, log); // once a minute: fed / new screen pictures / encoded
             cap.grab();
             let tex = cap.convert((n as usize) % pool)?;
             if n % DARK_EVERY == 0 {
@@ -1918,6 +1921,7 @@ fn encode(cap: &mut impl FrameSrc, pool: usize, pipe: HANDLE, stop: &AtomicBool,
             out.clear();
             enc.drain(&mut out)?;
             win.add(out.len());
+            crate::framecount::encoded(&out);
             if sent == 0 && !out.is_empty() && o.codec != "av1" {
                 // ffmpeg needs the SPS first; when it quits at once this line says whether the encoder sent it
                 log(&format!("gpu: first packet {} bytes, NAL types {:?}", out.len(), crate::failtext::nal_types(&out, o.codec == "hevc", 6)));
