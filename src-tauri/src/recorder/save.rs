@@ -223,6 +223,9 @@ impl Recorder {
         if test {
             return Ok(out);
         }
+        if let Some(t) = crate::framesteps::clip_timing(ffmpeg(), Path::new(&out), 30) {
+            log_line(&format!("save: frames {t}"));
+        }
         if let Ok(t) = self.thumb(&out) {
             // a clip far longer than asked for = audio and video timestamps split apart: restart for the next one
             if t.duration > seconds as f64 + 60.0 {

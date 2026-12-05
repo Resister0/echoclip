@@ -323,7 +323,19 @@ fn newest_clip() -> String {
         return String::new();
     }
     let fps = crate::edrender::probe_fps(&ff, &clip);
-    if fps > 0 { format!("{w}x{h}, {fps} fps") } else { format!("{w}x{h}") }
+    let base = if fps > 0 { format!("{w}x{h}, {fps} fps") } else { format!("{w}x{h}") };
+    // how evenly the frames come: a clip that plays in jerks shows it here without sending the file
+    #[cfg_attr(not(windows), allow(unused_mut))]
+    let mut c = std::process::Command::new(&ff);
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        c.creation_flags(0x0800_0000);
+    }
+    match echo_core::framesteps::clip_timing(c, &clip, 20) {
+        Some(t) => format!("{base}; {t}"),
+        None => base,
+    }
 }
 
 fn first_line(exe: &str, args: &[&str]) -> String {

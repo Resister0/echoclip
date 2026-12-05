@@ -638,6 +638,7 @@ struct Capture {
     redo_at: Option<std::time::Instant>,
     /// duplication errors other than "nothing new" (access lost...), for the log
     dup_errors: u32,
+    wait_ms: u32, waited: Option<Duration>, // a look may wait this long for a refresh (vsynclock.rs); how long it did
     /// how long making the capture again took (last, slowest) in ms - in the log lines, so a Send log from a slow PC
     /// shows the real cost (24 Nov 2026: 0.3 ms average on an RX 9070 XT)
     redo_ms: (f64, f64),
@@ -955,7 +956,7 @@ impl Capture {
                 device, ctx, src, luid: adesc.AdapterLuid, vendor: adesc.VendorId, hdr, width, height, out_w, out_h, bgra,
                 vdev, vctx, venum, vproc, in_view: in_v, nv12, cursor, log,
                 stale: StaleGuard::new(std::time::Instant::now()), stale_redups: 0, retry_at: std::time::Instant::now(),
-                desk_check: std::time::Instant::now(), desk_locked: false, redo_at: None, dup_errors: 0, redo_ms: (0.0, 0.0),
+                desk_check: std::time::Instant::now(), desk_locked: false, redo_at: None, dup_errors: 0, wait_ms: 0, waited: None, redo_ms: (0.0, 0.0),
             };
             if let Source::Dup { .. } = c.src {
                 c.reduplicate();
@@ -1096,9 +1097,11 @@ impl Capture {
         unsafe {
             let mut info = DXGI_OUTDUPL_FRAME_INFO::default();
             let mut res: Option<IDXGIResource> = None;
-            match d.AcquireNextFrame(0, &mut info, &mut res) {
+            let t0 = std::time::Instant::now();
+            match d.AcquireNextFrame(self.wait_ms, &mut info, &mut res) {
                 Ok(()) => {
                     if info.LastPresentTime != 0 {
+                        if self.wait_ms > 0 && t0.elapsed() >= Duration::from_micros(200) { self.waited = Some(t0.elapsed()); } // came just before a refresh
                         self.stale.picture(now);
                         if let Some(tex) = res.and_then(|r| r.cast::<ID3D11Texture2D>().ok()) {
                             // the screen changed resolution (a game's own / stretched mode): new input size,
@@ -1473,6 +1476,7 @@ trait FrameSrc {
     fn out_h(&self) -> u32;
     /// take the newest frame
     fn grab(&mut self);
+    fn grab_waiting(&mut self, _ms: u32) -> Option<Duration> { self.grab(); None } // may wait _ms for a refresh: how long it did
     /// that frame as NV12 in pool slot `i`
     fn convert(&self, i: usize) -> Result<&ID3D11Texture2D, String>;
 }
@@ -1485,6 +1489,7 @@ impl FrameSrc for Capture {
     fn out_w(&self) -> u32 { self.out_w }
     fn out_h(&self) -> u32 { self.out_h }
     fn grab(&mut self) { Capture::grab(self) }
+    fn grab_waiting(&mut self, ms: u32) -> Option<Duration> { (self.wait_ms, self.waited) = (ms, None); Capture::grab(self); self.wait_ms = 0; self.waited.take() }
     fn convert(&self, i: usize) -> Result<&ID3D11Texture2D, String> { Capture::convert(self, i) }
 }
 
@@ -1855,6 +1860,7 @@ fn encode(cap: &mut impl FrameSrc, pool: usize, pipe: HANDLE, stop: &AtomicBool,
     let mut n: u64 = 0;
     let mut behind: u64 = 0;
     let mut rep = crate::framecount::Report::new(start);
+    let mut vlock = crate::vsynclock::VsyncLock::default(); // looks between the monitor's refreshes: none missed or repeated
     let mut out = Vec::with_capacity(1 << 20);
     let mut sent: u64 = 0;
     while !stop.load(Ordering::Relaxed) {
@@ -1862,7 +1868,7 @@ fn encode(cap: &mut impl FrameSrc, pool: usize, pipe: HANDLE, stop: &AtomicBool,
         let kind = unsafe { ev.GetType() }.map_err(e("GetType"))?;
         if kind == METransformNeedInput.0 as u32 {
             // pace to real time
-            let due = start + frame * n as u32;
+            let due = start + frame * n as u32 + vlock.shift;
             let now = Instant::now();
             if due > now {
                 std::thread::sleep(due - now);
@@ -1879,7 +1885,8 @@ fn encode(cap: &mut impl FrameSrc, pool: usize, pipe: HANDLE, stop: &AtomicBool,
             behind = lag;
             FRAMES.fetch_add(1, Ordering::Relaxed);
             rep.tick(n, now, log); // once a minute: fed / new screen pictures / encoded
-            cap.grab();
+            let (pics, waited) = (crate::framecount::NEW_PICS.load(Ordering::Relaxed), cap.grab_waiting(vlock.wait_ms()));
+            vlock.after(crate::framecount::NEW_PICS.load(Ordering::Relaxed) != pics, waited, frame);
             let tex = cap.convert((n as usize) % pool)?;
             if n % DARK_EVERY == 0 {
                 let mut off = None;

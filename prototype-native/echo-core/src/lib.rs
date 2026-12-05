@@ -20,6 +20,10 @@ pub mod darkcap; // dark-scene quality cap, used by gpucap (Windows); tests run 
 pub mod outsize; // the recording size on Windows (encoder limits), used by gpucap; tests run everywhere
 #[path = "../../../src-tauri/src/framecount.rs"]
 pub mod framecount; // where frames go missing on Windows (screen vs encoder), used by gpucap; tests run everywhere
+#[path = "../../../src-tauri/src/framesteps.rs"]
+pub mod framesteps; // how evenly a clip's frames come, for the log after save / copy and in Send log
+#[path = "../../../src-tauri/src/vsynclock.rs"]
+pub mod vsynclock; // keeps the Windows screen capture between the monitor's refreshes (gpucap); tests run everywhere
 #[path = "../../../src-tauri/src/failtext.rs"]
 pub mod failtext; // why an encoder try failed, for the admin page
 #[path = "../../../src-tauri/src/diskcheck.rs"]
