@@ -664,18 +664,18 @@ function cloudBody() {
     + tile("Link views", g("sview")[2], `in 30 days · ${g("sview")[0]} today`) + tile("Discord previews", g("sembed:discord")[2], `links pasted, 30 days · ${g("sembed:other")[2]} in other apps`);
   // newest first, from the People list (every account, not only the biggest); 25 at a time
   const fresh = [...PPL.list].sort((a, b) => (b.created || 0) - (a.created || 0));
-  const V = [["new", "Newest accounts", fresh], ["top", "Biggest accounts", j.top || []], ["over", "Over their plan", j.over || []], ["links", "Most watched links", sh.top || []], ["plans", "Plans", j.plans || []]];
-  const all = (V.find((v) => v[0] === cloudV) || V[0])[2], list = cloudV === "new" ? all.slice(0, cloudN) : all;
+  const V = [["new", "Newest accounts", fresh], ["top", "Biggest accounts", j.top || []], ["over", "Over their plan", j.over || []], ["links", "Share links", [...(sh.top || [])].sort((a, b) => (b.created || 0) - (a.created || 0))], ["plans", "Plans", j.plans || []]];
+  const all = (V.find((v) => v[0] === cloudV) || V[0])[2], list = cloudV === "new" || cloudV === "links" ? all.slice(0, cloudN) : all;
   const vmax = Math.max(1, ...(sh.top || []).map((x) => x.views || 0)), pmax = Math.max(1, ...(j.plans || []).map((p) => p.n || 0));
   const now = Date.now() / 1000;
   const T = {
     new: [["Person", "Plan", "n:Stored", "Profile", "Last seen", "Joined"], (p) => { const q = p.quota ? p.used / p.quota : 0;
-      return `<tr class="pk" data-pe="${esc(p.email)}"><td>${pCell(p.email)}</td><td>${pPlan(p)}</td><td class="n">${gb(p.used)}${pBar(q)}</td><td>${p.handle ? (p.listed ? "public" : '<span class="pt">hidden from search</span>') : '<span class="sub">none yet</span>'}${p.discord ? ' <span class="pt">Discord</span>' : ""}</td><td>${ago(p.seen)}</td><td>${ago(p.created)}</td></tr>`; }],
+      return `<tr class="pk" data-pe="${esc(p.email)}"><td>${pCell(p.email)}</td><td>${pPlan(p)}</td><td class="n">${gb(p.used)}${pBar(q)}</td><td>${p.handle ? (p.listed ? "public" : '<span class="pt">hidden from search</span>') : '<span class="sub">none yet</span>'}${pDiscord(p)}</td><td>${ago(p.seen)}</td><td>${ago(p.created)}</td></tr>`; }],
     top: [["Person", "Plan", "n:Stored", "n:Of plan", "Last counted", "Joined"], (t) => { const p = pFind(t.email), q = t.quota ? t.used / t.quota : 0;
       return `<tr class="pk" data-pe="${esc(t.email)}"><td>${pCell(t.email)}</td><td>${p ? pPlan(p) : esc(t.plan)}</td><td class="n">${gb(t.used)}</td><td class="n">${Math.round(q * 100)} %${pBar(q)}</td><td>${ago(t.used_at)}</td><td>${day(t.created)}</td></tr>`; }],
     over: [["Person", "n:Stored", "n:Plan", "Warned", "Clips go"], (o) => { const end = o.over_since + 30 * 86400;
       return `<tr class="pk" data-pe="${esc(o.email)}"><td>${pCell(o.email)}</td><td class="n">${gb(o.used)}</td><td class="n">${gb(o.quota)}</td><td>${day(o.over_since)}${o.over_stage >= 2 ? ' <span class="pt">+ reminder</span>' : ""}</td><td>${day(end)} <span class="sub">${end > now ? "in " + Math.ceil((end - now) / 86400) + " days" : "due"}</span></td></tr>`; }],
-    links: [["Link", "Owner", "n:Views", "Made", ""], (x) => `<tr><td><a href="${SITE}/s/${esc(x.id)}" target="_blank" rel="noopener">${esc(String(x.key || "").split("/").pop() || x.id)}</a><div class="sub">/s/${esc(x.id)}</div></td><td>${pCell(x.email)}</td>
+    links: [["Link", "Owner", "n:Views", "Made", ""], (x) => `<tr><td><a href="${SITE}/s/${esc(x.id)}" target="_blank" rel="noopener">${esc(x.title || String(x.key || "").split("/").pop() || x.id)}</a><div class="sub">/s/${esc(x.id)}</div></td><td>${pCell(x.email)}</td>
       <td class="n">${x.views}<span class="bar"><i style="width:${(x.views / vmax * 100).toFixed(0)}%"></i></span></td><td>${ago(x.created)}</td><td class="racts"><button class="ract bad" data-a="rmlink" data-k="s" data-t="${esc(x.id)}">Remove</button></td></tr>`],
     plans: [["Plan", "n:Accounts", "n:Stored"], (p) => `<tr><td><span class="pp">${esc(p.plan)}</span></td><td class="n">${p.n}<span class="bar"><i style="width:${(p.n / pmax * 100).toFixed(0)}%"></i></span></td><td class="n">${gb(p.used)}</td></tr>`],
   }[cloudV] || [[], () => ""];
@@ -769,7 +769,7 @@ const pAvatar = (p, s) => p.avatar ? `<img class="pav" src="${SITE}${esc(p.avata
 const DAY_S = 86400;
 const PFILTERS = [["all", "Everyone", () => true], ["new", "New this week", (p) => p.created > Date.now() / 1000 - 7 * DAY_S],
   ["active", "Active this week", (p) => p.seen > Date.now() / 1000 - 7 * DAY_S], ["paid", "Paying", (p) => p.pay === "paid"],
-  ["gift", "Given Premium", (p) => p.pay === "gift"], ["profile", "Has a profile", (p) => !!p.handle], ["noprofile", "No profile", (p) => !p.handle],
+  ["gift", "Given Premium", (p) => p.pay === "gift" || p.given > 0], ["profile", "Has a profile", (p) => !!p.handle], ["noprofile", "No profile", (p) => !p.handle],
   ["mods", "Moderators", (p) => !!p.mod], ["susp", "Suspended", (p) => p.susp != null], ["over", "Over their plan", (p) => p.over > 0],
   ["discord", "Discord linked", (p) => !!p.discord], ["hidden", "Hidden from search", (p) => !!p.handle && !p.listed]];
 const PSORTS = [["created", "Joined"], ["seen", "Last seen"], ["used", "Stored"], ["followers", "Followers"], ["links", "Live links"], ["name", "@name"]];
@@ -801,11 +801,13 @@ function pRows() {
   const k = pState.sort, d = pState.dir;
   return l.sort((a, b) => k === "name" ? d * String(a.handle || "~" + a.email).localeCompare(String(b.handle || "~" + b.email)) : d * ((a[k] || 0) - (b[k] || 0)));
 }
-const pPlan = (p) => `<span class="pp ${p.pay || "free"}">${esc(p.plan)}${p.pay === "gift" ? " · given" : ""}</span>`;
+// Discord linked (name on hover); "joined with Discord" when the account was made by signing in with it (6 Dec 2026 on)
+const pDiscord = (p) => p.discord ? ` <span class="pt" title="Discord: ${esc(p.discord)}">${p.dmade ? "joined with Discord" : "Discord"}</span>` : "";
+const pPlan = (p) => `<span class="pp ${p.pay || "free"}">${esc(p.plan)}${p.pay === "gift" ? " · given" : ""}${p.given ? ` · ${p.given >= 1000 ? p.given / 1000 + " TB" : p.given + " GB"} given too` : ""}</span>`;
 const pBadges = (p) => { const m = bmap(); return Object.keys(p.badges).filter((k) => m[k]).map((k) => `<span class="pb" style="--b:${m[k].color}" title="${esc(m[k].name)} · since ${esc(day(p.badges[k]))}">${bIcon(m[k], 12)}</span>`).join(""); };
 function pRow(p) {
   const pct = p.quota ? p.used / p.quota : 0;
-  return `<tr data-pe="${esc(p.email)}"${pOpen === p.email ? ' class="on"' : ""}><td><div class="pwho">${pAvatar(p, 30)}<div><b>${p.handle ? "@" + esc(p.handle) : '<span class="sub">no profile</span>'}${p.mod ? ` <span class="pt mod">${p.mod === "helper" ? "helper" : "mod"}</span>` : ""}${p.susp != null ? ' <span class="pt bad">suspended</span>' : ""}</b><div class="sub">${esc(p.email)}</div></div></div></td>
+  return `<tr data-pe="${esc(p.email)}"${pOpen === p.email ? ' class="on"' : ""}><td><div class="pwho">${pAvatar(p, 30)}<div><b>${p.handle ? "@" + esc(p.handle) : '<span class="sub">no profile</span>'}${p.mod ? ` <span class="pt mod">${p.mod === "helper" ? "helper" : "mod"}</span>` : ""}${p.susp != null ? ' <span class="pt bad">suspended</span>' : ""}${pDiscord(p)}</b><div class="sub">${esc(p.email)}</div></div></div></td>
     <td>${pPlan(p)}</td><td class="n">${gb(p.used)}<span class="bar"><i class="${pct > 1 ? "full" : ""}" style="width:${Math.min(100, pct * 100).toFixed(0)}%"></i></span></td>
     <td><div class="pbs">${pBadges(p)}</div></td><td class="n">${p.followers}</td><td class="n">${p.links}</td><td>${ago(p.seen)}</td><td>${day(p.created)}</td></tr>`;
 }

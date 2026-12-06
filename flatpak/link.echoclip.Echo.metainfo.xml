@@ -98,6 +98,11 @@
 
   <!-- ci/build.yml adds a <release> for every publish to the public repo's copy of this file (newest first) -->
   <releases>
+    <release version="2.0.47" date="2026-12-06">
+      <description>
+        <p>Clips save again on Linux with older ffmpeg (Ubuntu 24.04); in the editor: more layer lanes (right-click the timeline, drag a piece of the video into any lane), Ctrl+C / Ctrl+V copies pieces of the video, and texts, boxes and the 9:16 frame snap to the middle and edges with Centre buttons.</p>
+      </description>
+    </release>
     <release version="2.0.46" date="2026-12-06">
       <description>
         <p>Fixed: clips recorded in AV1 couldn't be saved on Windows ("ffmpeg failed to join the clip"). AV1 clips save again.</p>
@@ -241,11 +246,6 @@
     <release version="2.0.6" date="2026-11-12">
       <description>
         <p>Echo 2.0.6: a new logo, Home with the player built in, much less graphics memory, a sharper hover preview, steadier menus over videos, and fixes for Home, Copy for Discord and Echo Cloud.</p>
-      </description>
-    </release>
-    <release version="2.0.5" date="2026-11-11">
-      <description>
-        <p>Echo 2.0.5: a new Home and a new player, smooth editor scrolling, the same size on 1080p and 1440p, much faster Echo Cloud sharing, Copy for Discord that hits its size, less memory in the tray, and lots of fixes.</p>
       </description>
     </release>
   </releases>

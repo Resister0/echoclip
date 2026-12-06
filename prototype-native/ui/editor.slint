@@ -109,7 +109,9 @@ export global Ed {
     in-out property <string> aud-label;
     in-out property <float> aud-vol: 1;
     in-out property <bool> aud-mute;
-    in-out property <float> fx-y: -1;       // Effects track top (-1 = no boxes, no track)
+    in-out property <string> lanes-label: "Text"; // name of the text + box lanes (Text / Effects / Overlays)
+    in-out property <[int]> empty-lanes;    // layer rows with nothing on them, counted from the top (0 = top row)
+    in-out property <int> drop-row: -1;     // the layer row a piece being dragged up would land in (-1 = none)
     in-out property <float> tl-content: 170; // timeline content height
     in-out property <bool> can-undo;
     in-out property <bool> can-redo;
@@ -207,7 +209,8 @@ component Chip inherits Rectangle {
     in property <string> tip;
     callback clicked;
     height: 30px;
-    min-width: lb.preferred-width + 18px;
+    // a very long word ends in "…" instead of pushing the row past the panel's edge
+    min-width: min(lb.preferred-width, 120px) + 18px;
     horizontal-stretch: 1;
     border-radius: T.r-m;
     border-width: 1px;
@@ -221,6 +224,9 @@ component Chip inherits Rectangle {
         color: root.on ? #111 : T.muted;
         horizontal-alignment: center;
         vertical-alignment: center;
+        x: 9px;
+        width: parent.width - 18px;
+        overflow: elide;
     }
     ta := TouchArea {
         mouse-cursor: pointer;
@@ -334,6 +340,18 @@ component ESlider inherits Rectangle {
 component Label inherits Text {
     font-size: T.fs-s;
     color: T.muted;
+}
+
+// the Centre buttons (ed_snap.rs): the selected text, box or layer to the middle of the frame (the 9:16 frame when it's on)
+component AlignRow inherits VerticalLayout {
+    spacing: 6px;
+    Label { text: Tr.t("Centre in the frame"); }
+    HorizontalLayout {
+        spacing: 4px;
+        Chip { text: Tr.t("Both"); tip: Tr.t("Middle of the frame"); clicked => { Ed.act("align:both"); } }
+        Chip { text: Tr.t("Left-right"); tip: Tr.t("Middle from left to right"); clicked => { Ed.act("align:across"); } }
+        Chip { text: Tr.t("Top-bottom"); tip: Tr.t("Middle from top to bottom"); clicked => { Ed.act("align:updown"); } }
+    }
 }
 
 // Echo's .einsp h3 (15 px, line under it)
@@ -1181,6 +1199,7 @@ export component EditorView inherits Rectangle {
                 }
                 Rectangle { height: 14px; }
                 SwitchRow { text: Tr.t("Mute audio"); on: Ed.mute; toggled => { Ed.set("mute", Ed.mute ? "0" : "1"); } }
+                if Ed.vertical: Chip { text: Tr.t("Centre the 9:16 frame"); clicked => { Ed.act("align:across"); } }
                 Rectangle { height: 14px; }
             }
             // ----- the captions panel: in the Clip panel when there are captions (Echo's #capwrap), and for a
@@ -1273,6 +1292,7 @@ export component EditorView inherits Rectangle {
                     KeyRow { keys: [{ t: "Ctrl", k: true }, { t: "+ drag", k: false }]; text: "add to the selection"; }
                     KeyRow { keys: [{ t: "Shift", k: true }, { t: "+ drag", k: false }]; text: "highlight a part of the time"; }
                     KeyRow { keys: [{ t: "Ctrl", k: true }, { t: "+ scroll", k: false }]; text: "zoom the timeline"; }
+                    KeyRow { keys: [{ t: "Alt", k: true }, { t: "+ drag", k: false }]; text: "on the video: place without snapping"; }
                 }
             }
             // ----- a piece -----
@@ -1463,6 +1483,7 @@ export component EditorView inherits Rectangle {
                     Chip { text: "1.5x"; on: abs(Ed.sel-speed - 1.5) < 0.01; clicked => { Ed.set("speed", "1.5"); } }
                     Chip { text: "2x"; on: abs(Ed.sel-speed - 2) < 0.01; clicked => { Ed.set("speed", "2"); } }
                 }
+                AlignRow { }
                 Label { text: Ed.sel-info; wrap: word-wrap; }
                 Label { text: Tr.t("Drag it on the video to move it, scroll on it to resize. Drag its block down onto the main track to put it back."); wrap: word-wrap; color: T.dim; }
                 Btn { text: Tr.t("Delete layer piece"); clicked => { Ed.act("del"); } }
@@ -1520,6 +1541,7 @@ export component EditorView inherits Rectangle {
                     Label { text: Tr.t("Opacity " + round(Ed.box-opacity * 100) + "%"); }
                     ESlider { value: Ed.box-opacity; lo: 0.1; hi: 1; step: 0.05; moved(v) => { Ed.set("box-opacity-live", v); } commit(v) => { Ed.set("box-opacity", v); } }
                 }
+                if Ed.box-kind != "zoom": AlignRow { }
                 Label { text: Ed.sel-info; wrap: word-wrap; }
                 Btn { text: Ed.box-kind == "image" ? Tr.t("Delete image") : Tr.t("Delete box"); clicked => { Ed.act("del"); } }
             }
@@ -1587,14 +1609,16 @@ export component EditorView inherits Rectangle {
                         Chip { text: Tr.t("None"); on: Ed.sel-anim == ""; clicked => { Ed.set("anim", ""); } }
                         Chip { text: "Fade"; on: Ed.sel-anim == "fade"; clicked => { Ed.set("anim", "fade"); } }
                         Chip { text: Tr.t("Pop"); on: Ed.sel-anim == "pop"; clicked => { Ed.set("anim", "pop"); } }
+                        Chip { text: Tr.t("Bounce"); on: Ed.sel-anim == "bounce"; clicked => { Ed.set("anim", "bounce"); } }
                     }
+                    // the two long words share a row: "Nach oben schieben / Hüpfen / Schreibmaschine" stuck out of the panel
                     HorizontalLayout {
                         spacing: 4px;
                         Chip { text: Tr.t("Slide up"); on: Ed.sel-anim == "slide"; clicked => { Ed.set("anim", "slide"); } }
-                        Chip { text: Tr.t("Bounce"); on: Ed.sel-anim == "bounce"; clicked => { Ed.set("anim", "bounce"); } }
                         Chip { text: Tr.t("Typewriter"); on: Ed.sel-anim == "type"; clicked => { Ed.set("anim", "type"); } }
                     }
                     Label { text: Tr.t(Ed.sel-info + " · Ctrl+D duplicates"); wrap: word-wrap; }
+                    AlignRow { }
                     Btn { text: Tr.t("Delete text"); clicked => { Ed.act("del"); } }
                 }
             }
@@ -1751,7 +1775,12 @@ export component EditorView inherits Rectangle {
         Rectangle { x: root.lp; y: tl.vy; height: 64px; background: #ffffff05; }
         if Ed.aud-rows > 0: Rectangle { x: root.lp; y: tl.ay; height: Ed.aud-rows * 44px - 4px; background: #ffffff05; }
         Rectangle { x: root.lp; y: tl.ty; height: Ed.lanes * 34px; background: #ffffff05; animate height { duration: 140ms; easing: ease-out; } }
-        if Ed.fx-y >= 0: Rectangle { x: root.lp; y: Ed.fx-y * 1px; height: 34px; background: #ffffff05; }
+        // empty layer lanes: a row to drop a piece in; the row a dragged piece would land in lights up
+        for r in Ed.empty-lanes: Rectangle {
+            x: root.lp; y: 38px + r * 72px; height: 64px; background: #ffffff05; border-radius: T.r-s; border-width: 1phx; border-color: #ffffff14;
+            Text { x: 12px; vertical-alignment: center; text: Tr.t("Empty lane - drag a piece of the video here"); font-size: T.fs-s; color: T.muted; }
+        }
+        if Ed.drop-row >= 0: Rectangle { x: root.lp; y: 38px + Ed.drop-row * 72px; height: 64px; border-radius: T.r-s; background: T.hi.with-alpha(0.10); border-width: 1px; border-color: T.hi; }
         // pieces (Echo's .eseg)
         for s in Ed.segs: pc := Rectangle {
             // a deleted picture (the clip's last piece, kept only for its length) isn't drawn at all
@@ -1916,10 +1945,10 @@ export component EditorView inherits Rectangle {
             if a.sel: Rectangle { x: 0; width: 10px; background: T.hi; }
             if a.sel: Rectangle { x: parent.width - 10px; width: 10px; background: T.hi; }
         }
-        // texts, captions (Text track, in lanes) and boxes (Effects track) - Echo's .etb / .etb.cap / .etb.bx
+        // texts, captions and boxes, stacked in one set of lanes - Echo's .etb / .etb.cap / .etb.bx
         for x in Ed.texts: Rectangle {
             x: root.lp + x.start * tl.pps * 1px - tl.sx;
-            y: x.kind == 2 ? Ed.fx-y * 1px : tl.ty + x.lane * 34px;
+            y: tl.ty + x.lane * 34px;
             animate y { duration: 140ms; easing: ease-out; }
             width: max(8px, x.len * tl.pps * 1px);
             height: 32px;
@@ -1989,8 +2018,7 @@ export component EditorView inherits Rectangle {
         if Ed.ov-rows > 0: TrackLabel { x: 0; y: 38px; height: Ed.ov-rows * 72px - 8px; icon: "M12 3l9 5-9 5-9-5z M3 13l9 5 9-5"; text: Tr.t("Layers"); }
         TrackLabel { x: 0; y: tl.vy; height: 64px; icon: "M5 5h10a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2z M17 10l4-2v8l-4-2"; text: Tr.t("Video"); }
         if Ed.aud-rows > 0: TrackLabel { x: 0; y: tl.ay; height: Ed.aud-rows * 44px - 4px; icon: "M4 9v6h4l5 4V5L8 9z M16 9a4 4 0 0 1 0 6"; text: Tr.t("Audio"); }
-        TrackLabel { x: 0; y: tl.ty; height: Ed.lanes * 34px; icon: "M5 6V4h14v2 M12 4v16 M9 20h6"; text: Tr.t("Text"); animate height { duration: 140ms; easing: ease-out; } }
-        if Ed.fx-y >= 0: TrackLabel { x: 0; y: Ed.fx-y * 1px; height: 34px; icon: "M6 6h12a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2z M12 9.5a2.5 2.5 0 1 0 0 5a2.5 2.5 0 1 0 0-5z"; text: Tr.t("Effects"); }
+        TrackLabel { x: 0; y: tl.ty; height: Ed.lanes * 34px; icon: "M5 6V4h14v2 M12 4v16 M9 20h6"; text: Ed.lanes-label; animate height { duration: 140ms; easing: ease-out; } }
         Rectangle { y: 0; height: 1px; background: T.line; }
         tla := TouchArea {
             mouse-cursor: Ed.cursor == "ew" ? MouseCursor.ew-resize : Ed.cursor == "move" ? MouseCursor.grab : MouseCursor.default;

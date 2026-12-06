@@ -22,6 +22,7 @@ export struct EcPlan {
     ytext: string,
     save: string,    // "-17%" ("" = none)
     current: bool,   // 10 Nov: the plan this account pays for now (paid users see the cards too)
+    given: bool,     // 6 Dec 2026: Echo gave the plan by hand - nothing to manage on Polar, a paid plan can still be bought
 }
 export global EcPlans {
     in-out property <[EcPlan]> plans;
@@ -1342,18 +1343,18 @@ export component RowView inherits TouchArea {
                         }
                     }
                     // the plan you have: managed on Polar (cancel, card, invoices)
-                    if p.current: Btn {
+                    if p.current && !p.given: Btn {
                         text: Tr.t("Manage plan");
                         clicked => { S.act("ecmanage"); }
                     }
-                    if p.mid != "" && !p.current: Btn {
+                    if p.mid != "" && (!p.current || p.given): Btn {
                         primary: true;
                         text: Tr.t(EcPlans.busy == p.mid ? "Opening…" : p.mtext);
                         clicked => { EcPlans.buy(p.mid); }
                     }
                     // Echo's .save: purple "-17%" right after the year price, centered together (was pinned to the
                     // right edge on top of the price -> cut off on narrow cards)
-                    if p.yid != "" && !p.current: Btn {
+                    if p.yid != "" && (!p.current || p.given): Btn {
                         text: Tr.t(EcPlans.busy == p.yid ? "Opening…" : p.ytext);
                         badge: EcPlans.busy == p.yid ? "" : p.save;
                         clicked => { EcPlans.buy(p.yid); }

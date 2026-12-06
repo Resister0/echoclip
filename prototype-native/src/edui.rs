@@ -259,7 +259,7 @@ pub fn push(a: &AppWindow, e: &Editor) {
             sel: e.is_sel(Sel::Txt(i)), kind: if t.cap { 1 } else { 0 }, lane: lay.lane[i] as i32 }).collect();
         rows.extend(e.p.boxes.iter().enumerate().map(|(i, b)| EdTxt { start: b.start as f32, len: (b.end - b.start) as f32,
             label: match b.kind.as_str() { "image" => "Image".into(), "blur" => "Blur".into(), "zoom" => format!("Zoom {:.1}×", (1.0 / b.w.max(b.h)).clamp(1.0, 5.0)).into(), _ => "Box".into() },
-            sel: e.is_sel(Sel::Box(i)), kind: 2, lane: 0 }));
+            sel: e.is_sel(Sel::Box(i)), kind: 2, lane: lay.box_lane[i] as i32 }));
         shape_eq(mt, rows);
         // the ruler only changes with zoom / length
         let key = (e.pps.to_bits(), (e.total() * 10.0).round() as i64);
@@ -279,7 +279,11 @@ pub fn push(a: &AppWindow, e: &Editor) {
             sel: e.is_sel(Sel::Aud(i)), row: lay.aud_rows.iter().position(|r| *r == a.track).unwrap_or(0) as i32, mute: a.mute, mic: a.track == 2,
             fi: a.fi as f32, fo: a.fo as f32,
         }).collect()));
-        g.set_fx_y(lay.fx.map(|f| f.0 as f32).unwrap_or(-1.0));
+        g.set_lanes_label(crate::i18n::tr(e.lanes_label()).into());
+        // empty video lanes (shown as rows to drop a piece in) and the lane a dragged piece would land in, as rows from the top
+        let top = |r: u32| lay.ov_rows as i32 - r as i32;
+        g.set_empty_lanes(ModelRc::new(VecModel::from(e.empty_lanes().into_iter().map(top).collect::<Vec<i32>>())));
+        g.set_drop_row(e.drop_lane().map(top).unwrap_or(-1));
         g.set_tl_content(lay.h as f32);
     });
     crate::pl_zoom::ed_marks(&g, e); // bookmarks on the ruler
@@ -942,6 +946,7 @@ pub fn setup(app: &AppWindow, player: Rc<RefCell<Player>>, play: Rc<dyn Fn(i32)>
     }
     {
         let (w, p) = (app.as_weak(), player.clone());
+        let ds = crate::ed_play::head_seeker(player.clone());
         g.on_tl(move |kind, x, y| {
             let Some(a) = w.upgrade() else { return };
             let vw = view_w(&a);
@@ -1011,6 +1016,7 @@ pub fn setup(app: &AppWindow, player: Rc<RefCell<Player>>, play: Rc<dyn Fn(i32)>
                                         items.push(item(&format!("Speed {v}x"), "", format!("speed:{v}"), false));
                                     }
                                 }
+                                if matches!(k, 's' | 'o') { items.push(sep()); items.extend(e.lane_menu(y as f64).into_iter().map(|(l, k)| item(l, "", k, false))); }
                                 if k == 'a' {
                                     items.push(sep());
                                     items.push(item(if e.p.audio[i].mute { "Unmute" } else { "Mute" }, "", "audmute".into(), false));
@@ -1022,6 +1028,7 @@ pub fn setup(app: &AppWindow, player: Rc<RefCell<Player>>, play: Rc<dyn Fn(i32)>
                             None if { let vy = e.layout().video_y; y as f64 >= vy && (y as f64) < vy + 64.0 } => {
                                 items.push(item("Close this gap", "", format!("closegap:{t:.3}"), false));
                                 items.push(item("Close all gaps", "", "gaps".into(), false));
+                                items.extend(e.lane_menu(y as f64).into_iter().map(|(l, k)| item(l, "", k, false)));
                                 items.push(sep());
                                 items.push(item("Move playhead here", "", format!("seek:{t:.3}"), false));
                             }
@@ -1030,6 +1037,8 @@ pub fn setup(app: &AppWindow, player: Rc<RefCell<Player>>, play: Rc<dyn Fn(i32)>
                                 items.push(item("Add text here", "T", format!("seekthen:{t:.3}:text"), false));
                                 items.push(item("Add blur box here", "B", format!("seekthen:{t:.3}:box"), false));
                                 items.push(item("Add zoom here", "Z", format!("seekthen:{t:.3}:zoomfx"), false));
+                                items.push(sep());
+                                items.extend(e.lane_menu(y as f64).into_iter().map(|(l, k)| item(l, "", k, false)));
                             }
                         }
                         let g = a.global::<Ed>();
@@ -1053,12 +1062,15 @@ pub fn setup(app: &AppWindow, player: Rc<RefCell<Player>>, play: Rc<dyn Fn(i32)>
             });
             if let Some((ui, sk)) = r {
                 with_ed(|e| {
-                    if sk {
-                        let dragging = matches!(e.drag, Some(crate::editor::Drag::Head));
-                        seek(&p, e, !dragging || kind == "up");
-                    }
+                    // a play head drag: a quick seek, and only the clock is updated on screen (ed_play.rs)
+                    let head = crate::ed_play::head_moved(&ds, &p, e, &kind, sk);
                     if ui {
-                        push(&a, e);
+                        if head {
+                            time(&a, e);
+                            a.window().request_redraw();
+                        } else {
+                            push(&a, e);
+                        }
                     }
                 });
             }
@@ -1421,6 +1433,7 @@ fn act(a: &AppWindow, p: &Rc<RefCell<Player>>, cmd: &str, root: &Path, play: &Rc
         });
         return;
     }
+    if let Some(l) = crate::ed_lanes::LaneAct::parse(cmd) { with_ed(|e| { e.lane_act(l); push(a, e); }); return; }
     if let Some(t) = cmd.strip_prefix("closegap:").and_then(|v| v.parse::<f64>().ok()) {
         let r = with_ed(|e| {
             let r = e.close_gap(t);
@@ -1559,6 +1572,7 @@ fn act(a: &AppWindow, p: &Rc<RefCell<Player>>, cmd: &str, root: &Path, play: &Rc
                 }
                 reseek = false;
             }
+            c if c.starts_with("align:") => msg = e.align_cmd(c).map(String::from), // the Centre buttons (ed_snap.rs)
             "snap" => {
                 e.snap = !e.snap;
                 msg = Some(if e.snap { "Snapping on".into() } else { "Snapping off".into() });

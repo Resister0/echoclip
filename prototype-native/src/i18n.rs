@@ -222,6 +222,12 @@ pub fn tr(s: &str) -> String {
     out
 }
 
+/// a settings search hit: q (lower case) in the English words or in the picked language's.
+/// 6 Dec 2026: the search only looked at the English, so a Russian word found nothing.
+pub fn finds(s: &str, q: &str) -> bool {
+    s.to_lowercase().contains(q) || tr(s).to_lowercase().contains(q)
+}
+
 fn lookup(t: &Table, s: &str, depth: u8) -> String {
     if let Some(x) = t.exact.get(s) {
         return x.clone();
@@ -344,6 +350,14 @@ mod tests {
         }
         t.templates.sort_by_key(|(p, _)| std::cmp::Reverse(p.iter().map(|x| x.len()).sum::<usize>()));
         *table() = t;
+    }
+
+    #[test]
+    fn search_finds_english_and_translated_words() {
+        load(&[("When you shout", "Когда вы кричите")]);
+        assert!(finds("When you shout", "shout"));
+        assert!(finds("When you shout", "кричите"));
+        assert!(!finds("When you shout", "запись"));
     }
 
     #[test]

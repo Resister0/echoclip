@@ -17,6 +17,7 @@ import { peopleList, peopleRoutes } from "./people.js";
 import { DISCORD_COLUMNS, DISCORD_TABLES, botDone, botLink, botPending, botRoles, discordOf, discordStart, discordUnlink } from "./discord.js";
 import { HAND_TABLES, handMake, handPage, handUse, safeNext } from "./hand.js";
 import { DISCORD_AUTH_TABLES, discordRoutes } from "./discordauth.js";
+import { PLAN_BACKFILL, PLAN_COLUMNS, planName, settle } from "./planstate.js";
 import { SETTINGS_COLUMNS, settingsRoutes } from "./settings.js";
 import { gateHtml, goneHtml, messageHtml, reportForm, reportResult, shell, thanksPlan } from "./pages.js";
 import { oldEcho, startParts } from "./upkeep.js";
@@ -191,10 +192,11 @@ async function usage(env, user, fresh = false) {
 function me(user, used) {
   // over_since > 0: over the plan, clips above it go on delete_at (Echo shows a warning)
   const since = user.over_since || 0;
-  return { id: user.id, email: user.plan === "device" ? "" : user.email, plan: user.plan, paid: !!user.polar_sub, until: user.plan_until || 0, used, quota: user.quota_bytes,
+  // gift = given by hand (6 Dec 2026): Echo then sells a plan instead of opening Polar's subscription page
+  return { id: user.id, email: user.plan === "device" ? "" : user.email, plan: user.plan, paid: !!user.polar_sub, gift: isGift(user), until: user.plan_until || 0, used, quota: user.quota_bytes,
     over_since: since, delete_at: since ? since + OVER_GRACE_DAYS * 86400 : 0,
     // the plan stops on this day (cancelled, or given by hand until then): Echo offers to download the cloud-only clips
-    ends: isGift(user) ? user.plan_until || 0 : user.plan_ends || 0 };
+    ends: user.plan_ends || 0 };
 }
 
 async function authStart(req, env) {
@@ -1972,8 +1974,9 @@ async function adminStats(req, env) {
   // Echo clip links only; Lasso's picture links (kind = image) are counted apart (21 Nov 2026 review)
   const shares = await one("SELECT COUNT(*) AS total, SUM(created > ?) AS d7, SUM(expires = 0 OR expires > ?) AS live FROM shares WHERE kind != 'image'", t - 7 * d, t);
   const lassoLive = await one("SELECT COUNT(*) AS n FROM shares WHERE kind = 'image' AND (expires = 0 OR expires > ?)", t);
-  const topShares = await all(`SELECT s.id, s.key, s.views, s.created, u.email FROM shares s LEFT JOIN users u ON u.id = s.user_id
-      WHERE (s.expires = 0 OR s.expires > ?) AND s.views > 0 AND s.kind != 'image' ORDER BY s.views DESC LIMIT 10`, t);
+  // every live Echo link with its views, newest first (6 Dec 2026: was only the 10 most watched)
+  const topShares = await all(`SELECT s.id, s.key, s.title, s.views, s.created, u.email FROM shares s LEFT JOIN users u ON u.id = s.user_id
+      WHERE (s.expires = 0 OR s.expires > ?) AND s.kind != 'image' ORDER BY s.created DESC LIMIT 2000`, t);
   const profs = await one("SELECT COUNT(*) AS n, SUM(created > ?) AS d7 FROM profiles", t - 7 * d);
   const fl = await one("SELECT COUNT(*) AS n FROM follows");
   // income: what each subscription really pays per month after discounts (stored by the Polar webhook);
@@ -2188,9 +2191,10 @@ async function migrate(env) {
     // what the subscription really pays per month after discounts, in cents (-1 = not known yet: older subscription)
     ["sub_cents", "INTEGER NOT NULL DEFAULT -1"], ["sub_currency", "TEXT"],
     // a cancelled plan: the day it stops (0 = it renews)
-    ["plan_ends", "INTEGER NOT NULL DEFAULT 0"], ...USER_COLUMNS, ...DISCORD_COLUMNS]) {
+    ["plan_ends", "INTEGER NOT NULL DEFAULT 0"], ...USER_COLUMNS, ...DISCORD_COLUMNS, ...PLAN_COLUMNS]) {
     if (!cols.has(c)) await env.DB.prepare(`ALTER TABLE users ADD COLUMN ${c} ${type}`).run();
   }
+  for (const q of PLAN_BACKFILL) await env.DB.prepare(q).run();
   const sucols = new Set(((await env.DB.prepare("PRAGMA table_info(supporters)").all()).results || []).map((c) => c.name));
   for (const [c, type] of SUPPORTER_COLUMNS) if (!sucols.has(c)) await env.DB.prepare(`ALTER TABLE supporters ADD COLUMN ${c} ${type}`).run();
   const prcols = new Set(((await env.DB.prepare("PRAGMA table_info(profiles)").all()).results || []).map((c) => c.name));
@@ -2620,15 +2624,14 @@ async function polar(env, method, path, b) {
   try { return JSON.parse(t); } catch { return {}; }
 }
 
-const planName = (gb) => (gb >= 1000 ? `${gb / 1000} TB` : `${gb} GB`);
 
 // ----- Echo Premium given by hand (admin page) -----
-// It fills the same columns a Polar plan does (plan, quota, polar_sub, plan_until), with polar_sub = "gift:admin", so
-// everything that asks "has Premium?" gives the same answer. plan_until = 0: until it's taken away. A Polar plan bought
-// later simply replaces it; a gift never replaces a plan somebody pays for.
+// It lives in its own columns (gift_gb, gift_until; 0 = until taken away) next to a Polar plan's (paid_*), and
+// planstate.js works out the plan from both: the bigger one counts, and when one ends the other is still there.
+// polar_sub = "gift:admin" while the given plan is the only one, so everything that asks "has Premium?" gives the same answer.
 const isGift = (user) => String((user && user.polar_sub) || "").startsWith("gift:");
 const giftOver = (user) => isGift(user) && user.plan_until > 0 && user.plan_until < now();
-const FREE_PLAN = "UPDATE users SET plan = 'free', quota_bytes = ?, polar_sub = NULL, plan_until = 0, plan_ends = 0, sub_cents = -1, sub_currency = NULL WHERE id = ?";
+const freeBytes = (env) => Number(env.FREE_GB || 5) * GB;
 async function userOfWho(env, who) {
   who = String(who || "").trim();
   if (who.includes("@") && who.indexOf("@") > 0) return env.DB.prepare("SELECT * FROM users WHERE email = ?").bind(who.toLowerCase()).first();
@@ -2641,31 +2644,34 @@ async function premiumGive(env, b) {
   const gb = Math.round(Number(b.gb) || 0), days = Math.max(0, Math.min(3650, Math.round(Number(b.days) || 0)));
   const p = await profileOf(env, u.id), name = p ? `@${p.handle}` : u.email;
   if (!gb) {
-    if (!isGift(u)) return { error: u.polar_sub ? "That's a plan they pay for - it ends on Polar" : "They don't have Echo Premium", status: 409 };
-    await env.DB.prepare(FREE_PLAN).bind(Number(env.FREE_GB || 5) * GB, u.id).run();
-    await modLog(env, "admin", "took Echo Premium away", name, u.plan, u.id);
+    if (!(u.gift_gb > 0)) return { error: u.polar_sub ? "That's a plan they pay for - it ends on Polar" : "They don't have Echo Premium", status: 409 };
+    await env.DB.prepare("UPDATE users SET gift_gb = 0, gift_until = 0 WHERE id = ?").bind(u.id).run();
+    const s = await settle(env, u.id, freeBytes(env));
+    await modLog(env, "admin", "took Echo Premium away", name, `${planName(u.gift_gb)}${s && s.gb ? ` · ${s.plan} paid plan stays` : ""}`, u.id);
     return { ok: true };
   }
   if (![250, 500, 1000].includes(gb)) return { error: "Pick 250 GB, 500 GB or 1 TB" };
-  // a plan from a 100 % code costs nothing: a given plan may take its place (the webhook below then leaves it alone)
-  if (u.polar_sub && !isGift(u) && u.sub_cents !== 0) return { error: "They pay for a plan already - change it on Polar, or give this after it ends", status: 409 };
+  // next to a paid plan it only counts while it's bigger; the paid plan is never touched (it ends on Polar)
   const until = days ? now() + days * 86400 : 0;
-  await env.DB.prepare("UPDATE users SET plan = ?, quota_bytes = ?, polar_sub = 'gift:admin', plan_until = ?, plan_ends = 0, over_since = 0, over_stage = 0, over_removed = 0, sub_cents = 0, sub_currency = NULL WHERE id = ?")
-    .bind(planName(gb), gb * GB, until, u.id).run();
-  await modLog(env, "admin", `gave Echo Premium ${planName(gb)}`, name, until ? `until ${new Date(until * 1000).toISOString().slice(0, 10)}` : "until taken away", u.id);
+  await env.DB.prepare("UPDATE users SET gift_gb = ?, gift_until = ? WHERE id = ?").bind(gb, until, u.id).run();
+  await settle(env, u.id, freeBytes(env));
+  await modLog(env, "admin", `gave Echo Premium ${planName(gb)}`, name, (until ? `until ${new Date(until * 1000).toISOString().slice(0, 10)}` : "until taken away") + (u.paid_sub ? ` · they also pay for ${planName(u.paid_gb)}` : ""), u.id);
   return { ok: true };
 }
 /// who has Echo Premium given by hand right now
 async function premiumGifts(env) {
-  const r = await env.DB.prepare("SELECT u.email, u.plan, u.plan_until, p.handle FROM users u LEFT JOIN profiles p ON p.user_id = u.id WHERE u.polar_sub LIKE 'gift:%' ORDER BY u.email LIMIT 200").all();
-  return (r.results || []).map((x) => ({ email: x.email, handle: x.handle || "", plan: x.plan, until: x.plan_until || 0 }));
+  const r = await env.DB.prepare("SELECT u.email, u.gift_gb, u.gift_until, p.handle FROM users u LEFT JOIN profiles p ON p.user_id = u.id WHERE u.gift_gb > 0 ORDER BY u.email LIMIT 200").all();
+  return (r.results || []).map((x) => ({ email: x.email, handle: x.handle || "", plan: planName(x.gift_gb), until: x.gift_until || 0 }));
 }
-/// once a day: given plans whose time is up go back to free (the files then follow the free limit, like an ended paid plan)
+/// once a day: given plans whose time is up end - back to a paid plan if there is one, else free (the files then
+/// follow the new limit, like an ended paid plan)
 async function endGifts(env) {
-  const r = await env.DB.prepare("SELECT id FROM users WHERE polar_sub LIKE 'gift:%' AND plan_until > 0 AND plan_until < ?").bind(now()).all();
+  await migrate(env);   // the daily job can come before any visit has added the plan columns
+  const r = await env.DB.prepare("SELECT id, gift_gb FROM users WHERE gift_gb > 0 AND gift_until > 0 AND gift_until < ?").bind(now()).all();
   for (const u of r.results || []) {
-    await env.DB.prepare(FREE_PLAN).bind(Number(env.FREE_GB || 5) * GB, u.id).run();
-    await modLog(env, "server", "Echo Premium ran out", u.id, "", u.id);
+    await env.DB.prepare("UPDATE users SET gift_gb = 0, gift_until = 0 WHERE id = ?").bind(u.id).run();
+    const s = await settle(env, u.id, freeBytes(env));
+    await modLog(env, "server", "Echo Premium ran out", u.id, `${planName(u.gift_gb)} -> ${s ? s.plan : "free"}`, u.id);
   }
 }
 let plansCache = null, plansAt = 0;
@@ -2756,15 +2762,15 @@ async function polarWebhook(req, env) {
       else if (dc.type === "fixed") cents = Math.max(0, cents - (Number((dc.amounts && dc.amounts[cur]) ?? dc.amount) || 0));
     }
     if (s.recurring_interval === "year") cents = Math.round(cents / 12);
-    // a plan given by hand stays over a free (100 % code) plan's renewals; a plan somebody pays for replaces it
-    if (isGift(user) && !cents) { console.log("polar:", type, uid, "free plan, given plan kept"); return json({ ok: true }, 202); }
-    await env.DB.prepare("UPDATE users SET plan = ?, quota_bytes = ?, polar_sub = ?, plan_until = ?, plan_ends = ?, over_since = 0, over_stage = 0, over_removed = 0, sub_cents = ?, sub_currency = ? WHERE id = ?")
-      .bind(planName(gb), gb * GB, s.id, until, s.cancel_at_period_end ? until : 0, cents, cur.toUpperCase(), uid).run();
-    console.log("polar:", type, uid, "->", planName(gb));
-  } else if (!live && (!user.polar_sub || user.polar_sub === s.id)) {   // a given plan has its own polar_sub, so an ending Polar plan leaves it
-    await env.DB.prepare("UPDATE users SET plan = 'free', quota_bytes = ?, polar_sub = NULL, plan_until = 0, plan_ends = 0, sub_cents = -1, sub_currency = NULL WHERE id = ?")
-      .bind(Number(env.FREE_GB || 5) * GB, uid).run();
-    console.log("polar:", type, uid, "-> free");
+    // the paid plan goes in its own place; a given plan next to it stays (planstate.js: the bigger one counts)
+    await env.DB.prepare("UPDATE users SET paid_sub = ?, paid_gb = ?, paid_until = ?, paid_ends = ?, sub_cents = ?, sub_currency = ? WHERE id = ?")
+      .bind(s.id, gb, until, s.cancel_at_period_end ? until : 0, cents, cur.toUpperCase(), uid).run();
+    const p = await settle(env, uid, freeBytes(env));
+    console.log("polar:", type, uid, "paid", planName(gb), "->", p && p.plan);
+  } else if (!live && (user.paid_sub === s.id || (!user.paid_sub && user.polar_sub === s.id))) {   // another subscription ending leaves this one
+    await env.DB.prepare("UPDATE users SET paid_sub = NULL, paid_gb = 0, paid_until = 0, paid_ends = 0, sub_cents = -1, sub_currency = NULL WHERE id = ?").bind(uid).run();
+    const p = await settle(env, uid, freeBytes(env));
+    console.log("polar:", type, uid, "paid plan over ->", p && p.plan);
   }
   return json({ ok: true }, 202);
 }

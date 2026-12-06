@@ -40,6 +40,7 @@ function fakeEnv(users) {
     if (/^SELECT \* FROM users WHERE id/.test(sql)) return users.find((u) => u.id === a[0]) || null;
     if (/^SELECT 1 AS x FROM users WHERE discord_id = \? AND id !=/.test(sql)) return users.find((u) => u.discord_id === a[0] && u.id !== a[1]) ? { x: 1 } : null;
     if (/^SELECT 1 AS x FROM users WHERE discord_id/.test(sql)) return users.find((u) => u.discord_id === a[0]) ? { x: 1 } : null;
+    if (/^UPDATE users SET discord_made = 1 WHERE id/.test(sql)) { const u = users.find((x) => x.id === a[0]); if (u) u.discord_made = 1; return null; }
     if (/^UPDATE users SET discord_id/.test(sql)) { const u = users.find((x) => x.id === a[2]); if (u && (!/IS NULL/.test(sql) || !u.discord_id)) Object.assign(u, { discord_id: a[0], discord_name: a[1] }); return null; }
     throw new Error("unknown sql: " + sql);
   };
@@ -91,6 +92,7 @@ test("Echo: a new account, and its token handed out once", async () => {
   assert.equal(r.token, undefined);
   const got = await discordPoll(env, secret, L(users));
   assert.equal(got.id, "new");
+  assert.equal(users[0].discord_made, 1, "marked as made with Discord");
   assert.match(got.token, /^[0-9a-f]{64}$/);
   assert.equal((await discordPoll(env, secret, L(users))).status, 410);
 });

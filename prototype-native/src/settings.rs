@@ -1567,7 +1567,8 @@ impl Store {
                             Some(_) => ("Clips you upload go here".into(), -1.0, false),
                             None => ("Checking space…".into(), -1.0, false),
                         };
-                        let paid = matches!(info, Some((_, t, _)) if t as f64 > 10.5e9);
+                        // a plan given by hand has nothing to manage: Upgrade opens the cards to buy one
+                        let paid = matches!(info, Some((_, t, _)) if t as f64 > 10.5e9) && !crate::ec_plan::gift();
                         let mut rows = vec![R {
                             kind: "ecacct",
                             label: format!("Signed in · {email}"),
@@ -1989,19 +1990,22 @@ impl Store {
         for (id, label, _, _) in NAV {
             let (_, _, boxes, _) = self.section(id);
             for b in boxes {
-                let box_hit = b.title.to_lowercase().contains(&q) || label.to_lowercase().contains(&q);
+                let hit = |x: &str| crate::i18n::finds(x, &q);
+                let box_hit = hit(&b.title) || hit(label);
                 let rows: Vec<R> = b
                     .rows
                     .into_iter()
                     .filter(|r| {
                         box_hit
-                            || r.label.to_lowercase().contains(&q)
-                            || r.sub.to_lowercase().contains(&q)
-                            || r.opts.iter().any(|o| o.1.to_lowercase().contains(&q))
+                            || hit(&r.label)
+                            || hit(&r.sub)
+                            || r.opts.iter().any(|o| hit(&o.1))
                     })
                     .collect();
                 if !rows.is_empty() {
-                    out.push(B { title: format!("{label} · {}", b.title), btn: b.btn, act: b.act, rows });
+                    // the path line in the picked language too ("AUTO-CLIPS · GAMES" stayed English)
+                    let title = format!("{} · {}", crate::i18n::tr(label), crate::i18n::tr(&b.title));
+                    out.push(B { title, btn: b.btn, act: b.act, rows });
                 }
             }
         }

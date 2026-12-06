@@ -11,6 +11,8 @@ use super::*;
 #[allow(dead_code)]
 /// The zero-copy mode once started and never gave a picture: later starts in this run skip it (each try costs 13 s).
 static GPU_NO_PICTURE: AtomicBool = AtomicBool::new(false);
+// gpu-screen-recorder isn't installed: the start's last error says so instead of "update your graphics drivers"
+static GSR_MISSING: AtomicBool = AtomicBool::new(false);
 pub static VR_WINDOW: std::sync::atomic::AtomicIsize = std::sync::atomic::AtomicIsize::new(0);
 
 /// Starts the zero-copy capture thread; returns ffmpeg input args + pipe name.
@@ -236,6 +238,7 @@ fn gpu_input(i: usize, stop: &Arc<AtomicBool>, cfg: &Settings, _window: isize) -
         Ok(c) => c,
         Err(e) => {
             log_line(&format!("gsr: could not start gpu-screen-recorder (sudo dnf install gpu-screen-recorder): {e}"));
+            GSR_MISSING.store(e.kind() == std::io::ErrorKind::NotFound, Ordering::Relaxed);
             let _ = fs::remove_file(&name);
             return None;
         }
@@ -300,6 +303,15 @@ fn gpu_input(i: usize, stop: &Arc<AtomicBool>, cfg: &Settings, _window: isize) -
 #[cfg(not(any(windows, target_os = "linux")))]
 fn gpu_input(_: usize, _: &Arc<AtomicBool>, _: &Settings, _: isize) -> Option<(Vec<String>, String)> {
     None
+}
+
+/// Can this ffmpeg take the sound on the time-of-day clock (-itsoffset)? Only 8+: it starts the encoded sound at 0
+/// again, next to the video. ffmpeg 7 and older (Ubuntu 24.04 = 6.1, the AppImage uses the system's) keep the sound
+/// ~1.8 billion seconds after the video, so the muxer waits for ever: no sound in any piece, ffmpeg stops reading the
+/// sound after a few seconds and every save failed with "Cannot determine format of input stream 0:1" (6 Dec 2026,
+/// reproduced with 7.1). Without the offset both start at 0 - what 8+ ends up writing anyway.
+pub(super) fn wall_clock_audio_ok(ffmpeg_major: u32) -> bool {
+    ffmpeg_major >= 8
 }
 
 impl Recorder {
@@ -371,6 +383,7 @@ impl Recorder {
             log_line(&format!("encoder GPU: {} picked in Settings - {m} first", cfg.encoder_gpu));
             if let Some(i) = all.iter().position(|x| *x == m) { order.retain(|&x| x != i); order.insert(0, i); }
         }
+        GSR_MISSING.store(false, Ordering::Relaxed);
         let mut fails: Vec<String> = Vec::new();
         let note_fail = |fails: &mut Vec<String>, mode: &str, pos: u64| {
             fails.push(format!("{mode}: {}", enc_fail_reason(pos)));
@@ -544,6 +557,9 @@ impl Recorder {
             note_fail(&mut fails, mode, try_pos);
             log_line(&format!("--- {mode} mode failed, trying next ---"));
         }
+        if GSR_MISSING.swap(false, Ordering::Relaxed) {
+            return Err("Recorder failed to start: gpu-screen-recorder isn't installed - install it from your software store, then restart Echo".into());
+        }
         Err("Recorder failed to start: no video encoder worked on this PC - update your graphics drivers (NVIDIA / AMD / Intel) and restart the PC".into())
     }
 
@@ -558,7 +574,7 @@ impl Recorder {
             "-thread_queue_size".into(), "8192".into(),
             "-f".into(), "s16le".into(), "-ar".into(), rate.to_string(), "-ac".into(), (ch as usize * tracks).to_string(),
         ];
-        if let Some(t0) = audio_offset {
+        if let Some(t0) = audio_offset.filter(|_| wall_clock_audio_ok(super::save::ffmpeg_major())) {
             // gpu mode: video carries wall-clock timestamps; put audio on the same clock.
             args.extend(["-itsoffset".into(), format!("{t0:.6}")]);
         }
@@ -879,6 +895,13 @@ pub(crate) fn gsr_size_limit(h: u32) -> String {
 
 #[cfg(test)]
 mod ts_tests {
+    /// Ubuntu 24.04's ffmpeg 6.1 (and 7.x) got no sound into the buffer with the time-of-day offset
+    #[test]
+    fn old_ffmpeg_gets_the_sound_without_the_time_of_day_offset() {
+        assert!(!super::wall_clock_audio_ok(6) && !super::wall_clock_audio_ok(7) && !super::wall_clock_audio_ok(0));
+        assert!(super::wall_clock_audio_ok(8) && super::wall_clock_audio_ok(9) && super::wall_clock_audio_ok(99));
+    }
+
     /// ffmpeg takes the rule, and a steady 60 fps stream comes out with every step exactly one frame
     #[test]
     fn steady_ts_keeps_a_steady_stream_even() {

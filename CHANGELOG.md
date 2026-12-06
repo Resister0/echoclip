@@ -3,6 +3,15 @@
 Everything that changed in Echo, newest first. Each section is one published version (or a group of small
 internal builds). Release builds since the open-source switch come from this repository's GitHub Actions.
 
+## 2.0.47 - 6 Dec
+- Fixed on Linux: with ffmpeg 7 or older (Ubuntu 24.04 and others) no sound reached the replay buffer and every clip failed to save. Clips save again there. If gpu-screen-recorder isn't installed, Echo now says so instead of a vague "Recorder failed to start"
+- New in the editor: more than one layer lane. Right-click the timeline for a new lane, and drag a piece of the video up into any lane (the lane lights up while you drag). Blur, zoom and picture boxes share the lanes with texts and captions instead of a separate Effects row, and get a new lane when they overlap
+- New in the editor: Ctrl+C / Ctrl+V copies pieces of the video. The copy goes right after the piece under the play head
+- Editor: texts, boxes, layers and the 9:16 frame snap to the middle, the edges and each other with guide lines (hold Alt to place freely), and Centre buttons put them in the middle at once. Space no longer jumps to the end of the clip, and dragging the play head is smooth again
+- The ring around your profile picture uses the same frame colours as the website
+- Settings search finds the words in your own language, not only the English ones, and the editor's animation buttons no longer stick out of the panel in longer languages
+- Every new text is translated in all 19 languages
+
 ## 2.0.46 - 6 Dec
 - Fixed: clips recorded in AV1 (Settings > Quality > Video format) couldn't be saved on Windows - every save failed with "ffmpeg failed to join the clip". AV1 clips save again, just as smooth at 120 and 144 fps as H.264 and HEVC
 

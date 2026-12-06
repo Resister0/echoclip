@@ -12,9 +12,11 @@ export function personOf(u, x) {
   return {
     email: u.email, plan: u.plan, used: u.used || 0, quota: u.quota || 0, created: u.created, seen: u.seen || 0,
     handle: u.handle || "", name: u.name || "", avatar: u.handle && u.avatar ? `/u/${u.handle}/avatar.jpg?v=${u.avatar}` : "",
-    listed: u.handle ? u.listed !== 0 : true, counts: u.counts !== 0, followers: u.followers || 0, links: u.links || 0, discord: u.discord_name || "",
+    listed: u.handle ? u.listed !== 0 : true, counts: u.counts !== 0, followers: u.followers || 0, links: u.links || 0, discord: u.discord_name || "", dmade: u.discord_made === 1,
     // paid = a running Polar subscription; gift = Premium given by hand (until = its end, 0 = until taken away)
     pay: gift ? "gift" : sub && u.plan !== "free" ? "paid" : "", until: gift ? u.plan_until || 0 : u.plan_ends || 0,
+    // a plan given by hand next to a paid one (planstate.js): its GB while it's on, 0 = none
+    given: !gift && u.gift_gb > 0 && (!u.gift_until || u.gift_until > now()) ? u.gift_gb : 0,
     over: u.over_since || 0, badges: x.badges || {}, mod: x.mod || "", susp: x.susp === undefined ? null : x.susp,
   };
 }
@@ -23,7 +25,7 @@ export function personOf(u, x) {
 export async function peopleList(env) {
   const t = now();
   const list = await rows(env, `SELECT u.id, u.email, u.plan, u.used_bytes AS used, u.quota_bytes AS quota, u.created, u.polar_sub, u.plan_until,
-      u.plan_ends, u.over_since, u.discord_name, p.handle, p.name, p.avatar, p.listed, p.counts,
+      u.plan_ends, u.over_since, u.discord_name, u.discord_made, u.gift_gb, u.gift_until, p.handle, p.name, p.avatar, p.listed, p.counts,
       (SELECT MAX(last_seen) FROM sessions s WHERE s.user_id = u.id) AS seen,
       (SELECT COUNT(*) FROM follows f WHERE f.followee = u.id) AS followers,
       (SELECT COUNT(*) FROM shares s WHERE s.user_id = u.id AND (s.expires = 0 OR s.expires > ?)) AS links

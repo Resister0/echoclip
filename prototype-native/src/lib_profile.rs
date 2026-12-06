@@ -240,6 +240,11 @@ fn fill(a: &AppWindow, v: &Value, keep: bool) {
         p.set_name2(stop(1));
         p.set_name3(stop(2));
         p.set_name_angle(hp.angle);
+        let ring = |i: usize| hex(&hp.ring[i].0).with_alpha(hp.ring[i].1);
+        p.set_ring1(ring(0));
+        p.set_ring2(ring(1));
+        p.set_ring3(ring(2));
+        p.set_ring_square(hp.square);
         p.set_badges(ModelRc::new(VecModel::from(
             pr["badges"].as_array().cloned().unwrap_or_default().iter()
                 .map(|b| {

@@ -1210,7 +1210,7 @@ pub fn act(a: &AppWindow, store: &Rc<RefCell<crate::settings::Store>>, r: &Rc<dy
         // Echo's #ecdel: type your email to confirm, then everything in Echo Cloud is deleted for good
         "ecdelete" => {
             let email = cfg().ec_email.trim().to_string();
-            let paid = cfg().cloud_accounts.iter().find(|x| x.provider == "echocloud").and_then(|x| space_of(x.id)).is_some_and(|(_, t, _)| t as f64 > 10.5e9);
+            let paid = cfg().cloud_accounts.iter().find(|x| x.provider == "echocloud").and_then(|x| space_of(x.id)).is_some_and(|(_, t, _)| t as f64 > 10.5e9) && !crate::ec_plan::gift();
             let text = format!(
                 "Everything in Echo Cloud is deleted for good: all clips, share links and the account itself. Clips on this PC stay. {}Type your email address to confirm.",
                 if paid { "Cancel your plan under Manage plan first. " } else { "" }
@@ -1584,6 +1584,7 @@ fn plan_cards(v: &serde_json::Value) -> Vec<crate::EcPlan> {
                 save: if save > 0 { format!("-{save}%") } else { String::new() }.into(),
                 // 10 Nov: paid users see the cards too - their own size is marked
                 current: ec_paid_total().is_some_and(|t| (t as f64 - gb as f64 * 1e9).abs() < gb as f64 * 1e9 * 0.02),
+                given: crate::ec_plan::gift(),
             }
         })
         .collect()
@@ -1633,7 +1634,7 @@ fn buy(a: &AppWindow, product: String) {
     let Some(rc) = rec() else { return };
     // 10 Nov: someone who already pays changes plans on Polar's subscription page - a new checkout would
     // start a SECOND subscription
-    if ec_paid_total().is_some() {
+    if ec_paid_total().is_some() && !crate::ec_plan::gift() {
         crate::toast(a, "Switch plans on the Polar page that opens - your space changes right after");
         quick(a, "Opening your subscription…", move || rc.echocloud_manage().map(|_| String::new()), |a, res| {
             if let Err(e) = res {
@@ -2467,3 +2468,4 @@ pub fn wire(app: &AppWindow, srefresh: Rc<dyn Fn()>) {
     });
     TIMERS.with(|x| x.borrow_mut().extend([t, t2]));
 }
+

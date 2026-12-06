@@ -1,11 +1,13 @@
-//! Editor Ctrl+C / Ctrl+V: the selected texts, captions, boxes and picture / video layers are copied and pasted at the
-//! playhead, keeping their places and the time between them. A pasted caption keeps its words as they are (it isn't
-//! split again with the others).
+//! Editor Ctrl+C / Ctrl+V: the selected pieces of the video, texts, captions, boxes and picture / video layers are
+//! copied and pasted at the playhead, keeping their places and the time between them. Pasted pieces of the video go
+//! into the main track right after the piece under the playhead (never cutting it); everything after moves on.
+//! A pasted caption keeps its words as they are (it isn't split again with the others).
 
-use crate::editor::{BoxFx, Editor, Ovl, Sel, Txt};
+use crate::editor::{BoxFx, Editor, Ovl, Seg, Sel, Txt};
 
 #[derive(Clone, Default)]
 pub struct Copied {
+    pub segs: Vec<Seg>,
     pub texts: Vec<Txt>,
     pub boxes: Vec<BoxFx>,
     pub over: Vec<Ovl>,
@@ -13,11 +15,11 @@ pub struct Copied {
 
 impl Copied {
     pub fn is_empty(&self) -> bool {
-        self.texts.is_empty() && self.boxes.is_empty() && self.over.is_empty()
+        self.segs.is_empty() && self.texts.is_empty() && self.boxes.is_empty() && self.over.is_empty()
     }
     /// the earliest start on the timeline (the part that lands on the playhead)
     fn first(&self) -> f64 {
-        self.texts.iter().map(|t| t.start).chain(self.boxes.iter().map(|b| b.start)).chain(self.over.iter().map(|o| o.at)).fold(f64::MAX, f64::min)
+        self.segs.iter().map(|g| g.at).chain(self.texts.iter().map(|t| t.start)).chain(self.boxes.iter().map(|b| b.start)).chain(self.over.iter().map(|o| o.at)).fold(f64::MAX, f64::min)
     }
     /// what goes on the system clipboard too: the texts' words, one per line
     pub fn words(&self) -> String {
@@ -32,6 +34,7 @@ impl Editor {
         let all: Vec<Sel> = if self.msel.is_empty() { self.sel.iter().cloned().collect() } else { self.msel.clone() };
         for s in all {
             match s {
+                Sel::Seg(i) => c.segs.extend(self.p.segs.get(i).cloned()),
                 Sel::Txt(i) => c.texts.extend(self.p.texts.get(i).cloned()),
                 Sel::Box(i) => c.boxes.extend(self.p.boxes.get(i).cloned()),
                 Sel::Ov(i) => c.over.extend(self.p.over.get(i).cloned()),
@@ -47,8 +50,27 @@ impl Editor {
             return 0;
         }
         self.push_hist();
+        // pieces of the video need room on the main track; everything else lands where they land
+        let mut segs: Vec<Seg> = c.segs.clone();
+        segs.sort_by(|a, b| a.at.total_cmp(&b.at));
+        let at = match (segs.first(), segs.iter().map(|g| g.at + g.len()).reduce(f64::max)) {
+            // past the clip's end: right after it, not after a gap
+            (Some(g0), Some(end)) => self.open_room(at.min(self.total()), end - g0.at),
+            _ => at,
+        };
         let d = at - c.first();
         let mut new: Vec<Sel> = vec![];
+        let placed: Vec<f64> = segs.iter().map(|g| g.at + d).collect();
+        for mut g in segs {
+            g.at += d;
+            // a crossfade into the piece before belongs to where it was copied from
+            g.extra.remove("tr");
+            self.p.segs.push(g);
+        }
+        if !placed.is_empty() {
+            self.normalize_segs();
+            new.extend(placed.iter().filter_map(|t| self.p.segs.iter().position(|g| (g.at - t).abs() < 1e-6).map(Sel::Seg)));
+        }
         for t in &c.texts {
             let mut t = t.clone();
             t.start += d;
@@ -87,6 +109,41 @@ impl Editor {
         self.msel = if n > 1 { new } else { vec![] };
         n
     }
+
+    /// `d` seconds of room on the main track at `t`, never inside a piece: with the playhead on a piece the room
+    /// comes right after that piece (right before it when the playhead is at its very start). Everything from there
+    /// on (pieces, texts, boxes, sound, layers) moves `d` later. Returns where the room starts.
+    pub(crate) fn open_room(&mut self, t: f64, d: f64) -> f64 {
+        let (i, src, gap) = self.locate(t);
+        let mut t = t;
+        // 6 Dec 2026: it used to cut the piece at the playhead and paste into the hole - nobody expects that
+        if let Some(s) = self.p.segs.get(i).filter(|_| !gap) {
+            t = if !s.man() && src - s.start < 0.05 { s.at } else { s.at + s.len() };
+        }
+        let from = t - 0.01;
+        for g in self.p.segs.iter_mut().filter(|g| g.at >= from) {
+            g.at += d;
+        }
+        for tx in self.p.texts.iter_mut().filter(|tx| tx.start >= from) {
+            tx.start += d;
+            tx.end += d;
+            for w in tx.words.iter_mut() {
+                w.start += d;
+                w.end += d;
+            }
+        }
+        for bx in self.p.boxes.iter_mut().filter(|bx| bx.start >= from) {
+            bx.start += d;
+            bx.end += d;
+        }
+        for a in self.p.audio.iter_mut().filter(|a| a.at >= from) {
+            a.at += d;
+        }
+        for o in self.p.over.iter_mut().filter(|o| o.at >= from) {
+            o.at += d;
+        }
+        t
+    }
 }
 
 #[cfg(test)]
@@ -114,5 +171,40 @@ mod tests {
         e.sel = None;
         e.msel.clear();
         assert!(e.copy_sel().is_empty());
+    }
+
+    /// 6 Dec 2026: Ctrl+C on a piece of the video copied nothing, so Ctrl+V pasted whatever was copied before
+    #[test]
+    fn a_piece_of_the_video_is_copied_and_pasted_into_the_main_track_at_the_playhead() {
+        let mut e = Editor::new(PathBuf::from("clip.mp4"), "clip".into(), 30.0, 1920, 1080);
+        e.p.texts = vec![txt("later", 20.0, 22.0, false)];
+        e.sel = Some(Sel::Seg(0));
+        let c = e.copy_sel();
+        assert_eq!(c.segs.len(), 1, "the piece is copied");
+        e.sel = None;
+        assert_eq!(e.paste_copied(&c, 10.0), 1);
+        // the playhead is inside the piece: the copy goes right after it, the piece isn't cut
+        let segs: Vec<(f64, f64, f64)> = e.p.segs.iter().map(|g| (g.start, g.end, g.at)).collect();
+        assert_eq!(segs, vec![(0.0, 30.0, 0.0), (0.0, 30.0, 30.0)]);
+        assert_eq!(e.total(), 60.0);
+        assert_eq!(e.p.texts[0].start, 20.0, "the text over the first piece stays where it was");
+        assert_eq!(e.sel, Some(Sel::Seg(1)), "the pasted piece is selected");
+        // undo puts it back as it was
+        e.undo();
+        assert_eq!(e.p.segs.len(), 1);
+        assert_eq!(e.total(), 30.0);
+    }
+
+    #[test]
+    fn pasting_at_the_start_or_after_the_end_doesnt_cut_anything() {
+        let mut e = Editor::new(PathBuf::from("clip.mp4"), "clip".into(), 30.0, 1920, 1080);
+        e.sel = Some(Sel::Seg(0));
+        let c = e.copy_sel();
+        e.paste_copied(&c, 0.0);
+        let ats: Vec<f64> = e.p.segs.iter().map(|g| g.at).collect();
+        assert_eq!(ats, vec![0.0, 30.0]);
+        e.paste_copied(&c, 99.0);
+        assert_eq!(e.p.segs.len(), 3);
+        assert_eq!(e.total(), 90.0, "after the end: added at the end, no gap");
     }
 }
