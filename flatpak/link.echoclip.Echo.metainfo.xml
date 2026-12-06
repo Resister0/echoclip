@@ -98,6 +98,11 @@
 
   <!-- ci/build.yml adds a <release> for every publish to the public repo's copy of this file (newest first) -->
   <releases>
+    <release version="2.0.44" date="2026-12-06">
+      <description>
+        <p>New: Run as administrator (Settings &gt; App) for games that run as admin, and Recording GPU (Settings &gt; Quality) on PCs with two graphics cards. Fixed: the Auto-clips switches didn't stay on, and choppy clips with "GPU busy" when a game keeps the graphics card full.</p>
+      </description>
+    </release>
     <release version="2.0.43" date="2026-12-06">
       <description>
         <p>New: Run as administrator (Settings &gt; App), so your keys work in games that run as admin. Fixed: the Auto-clips switches didn't stay on, and choppy clips with "GPU busy" when a game keeps the graphics card full.</p>
@@ -241,11 +246,6 @@
     <release version="2.0.3" date="2026-11-10">
       <description>
         <p>Echo 2.0.3: smooth trimming (no more lag while dragging the trim ends), clip previews open instantly the second time, and the Linux AppImage starts on more systems.</p>
-      </description>
-    </release>
-    <release version="2.0.2" date="2026-11-10">
-      <description>
-        <p>Echo 2.0.2: a new Show / hide Echo hotkey, clearer notifications with Undo, AV1 clips upload and share properly, Stop sharing works for Google Drive links, smoother download bars, and real game icons on Linux.</p>
       </description>
     </release>
   </releases>

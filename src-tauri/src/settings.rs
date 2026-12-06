@@ -146,6 +146,8 @@ pub struct Settings {
     pub lib_view: String,
     /// monitor to record (device name like "\\.\DISPLAY2"; "" = primary)
     pub monitor: String,
+    /// Windows: the graphics card that encodes, by maker ("10de"; "" = Auto, the monitor's card) - encgpu.rs
+    pub encoder_gpu: String,
     /// "screen" = whole monitor, "game" = only the game window while a game runs
     pub capture: String,
     /// "h264" (plays everywhere), "hevc" (smaller), "av1" (smallest, newest GPUs)
@@ -363,6 +365,7 @@ impl Default for Settings {
             theme_bg: String::new(),
             theme_hi: String::new(),
             monitor: String::new(),
+            encoder_gpu: String::new(),
             mix_mode: "all".into(),
             vol_game: 1.0,
             vol_discord: 1.0,
@@ -689,6 +692,7 @@ impl Settings {
             || self.app_tracks != new.app_tracks
             || self.mic_denoise != new.mic_denoise
             || self.monitor != new.monitor
+            || self.encoder_gpu != new.encoder_gpu
             || self.capture != new.capture
             || self.codec != new.codec
             || self.buffer_seconds() != new.buffer_seconds()

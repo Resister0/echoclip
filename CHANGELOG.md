@@ -3,7 +3,8 @@
 Everything that changed in Echo, newest first. Each section is one published version (or a group of small
 internal builds). Release builds since the open-source switch come from this repository's GitHub Actions.
 
-## 2.0.43 - 6 Dec
+## 2.0.44 - 6 Dec
+- New on Windows with two graphics cards: Settings > Quality > Recording GPU. Auto records with the card the monitor is on, as before; pick the other card (for example an NVIDIA card next to the processor's Radeon graphics) and Echo records with that card's encoder. If it doesn't work there, Echo falls back to the usual way by itself
 - New on Windows: Settings > App > "Run as administrator". Games that run as administrator never got Echo's key presses, so the save keys did nothing in them. Turned on, Echo starts again with administrator rights (Windows asks once), and Start with Windows then starts it that way without asking
 - Fixed: the switches in Settings > Auto-clips (each game, "When you shout" and their events) didn't stay on and said "unknown setting"
 - Windows: Echo asks for its graphics work to run ahead of the game's. With a game that keeps the graphics card full (seen at 4K on an RTX 5080), recording waited behind the game for seconds, and clips came out choppy with "GPU busy". Echo also no longer waits for the card in its dark-scene check, and the once-a-minute recording line in the log is right again after the recorder restarts
