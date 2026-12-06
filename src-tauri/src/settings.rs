@@ -65,6 +65,8 @@ pub struct Settings {
     /// 0 = unlimited
     pub max_storage_gb: u32,
     pub start_with_windows: bool,
+    /// Windows: Echo runs as administrator, so its keys reach games that do (adminrun.rs)
+    pub run_as_admin: bool,
     pub start_minimized: bool,
     pub close_to_tray: bool,
     /// Discord status "Playing Echo / Clipping <game>" (discord.rs)
@@ -291,6 +293,7 @@ impl Default for Settings {
             clips_dir: PathBuf::from(home).join("Videos").join("EchoClips").to_string_lossy().into(),
             max_storage_gb: 0,
             start_with_windows: false,
+            run_as_admin: false,
             start_minimized: false,
             close_to_tray: true,
             discord_presence: true,

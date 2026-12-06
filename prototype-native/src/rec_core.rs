@@ -249,6 +249,8 @@ pub fn wire(app: &AppWindow) {
     let cfg = Settings::load();
     recorder::set_rclone_pass(&cfg.rclone_pass);
     let _ = REC.set(Recorder::new(cfg.clone()));
+    #[cfg(windows)]
+    crate::adminrun::wait_for_old();
     if !take_instance_lock() {
         // release (9 Nov): the installed Echo behaves like the old one - a 2nd launch brings the running Echo to the
         // front and quits (the window isn't shown yet here). Prototype builds keep opening a clips-only window.
@@ -298,7 +300,7 @@ pub fn wire(app: &AppWindow) {
             let secs = if c.pad_seconds > 0 { c.pad_seconds } else { c.hotkeys.first().map_or(60, |k| k.seconds) };
             let _ = do_save(Some(secs));
         }));
-        autostart(cfg.start_with_windows);
+        autostart(cfg.start_with_windows && !admin_task(&cfg));
         std::thread::spawn(|| {
             let Some(r) = rec() else { return };
             r.secure_cloud();
@@ -1136,6 +1138,14 @@ pub fn is_release_exe() -> bool {
     matches!(name.as_str(), "echo" | "echoclip" | "echo-clips")
 }
 
+/// "Run as administrator": true = its scheduled task starts Echo with Windows, so the Run entry stays off
+fn admin_task(c: &Settings) -> bool {
+    #[cfg(windows)]
+    return crate::adminrun::apply(c.run_as_admin, c.start_with_windows);
+    #[cfg(not(windows))]
+    return { let _ = c; false };
+}
+
 fn autostart(on: bool) {
     let exe = std::env::current_exe().unwrap_or_default();
     if !is_release_exe() {
@@ -1189,7 +1199,7 @@ fn settings_changed(rec: &Recorder) -> bool {
     let new = Settings::load();
     register_hotkeys(&new);
     echo_core::pad::set_combo(new.pad_buttons);
-    autostart(new.start_with_windows);
+    autostart(new.start_with_windows && !admin_task(&new));
     SYNC_SOON.store(true, Ordering::Relaxed);
     let restart = rec.apply(new);
     if restart {
@@ -1256,7 +1266,7 @@ fn watch_loop() {
                 if echo_core::hotkey::key_age() > 60 && winutil::idle_seconds() < 10 && !admin_warned.contains(&name) && winutil::elevated_vs_echo(pid) {
                     admin_warned.insert(name.clone());
                     recorder::log_line(&format!("hotkey: {name} runs as administrator - its keys don't reach Echo"));
-                    toast("Save keys can't reach this game", &format!("{name} runs as administrator. Start Echo as administrator too, or the game normally."), false);
+                    toast("Save keys can't reach this game", &format!("{name} runs as administrator. Turn on Settings > App > Run as administrator."), false);
                 }
                 game = Some((name, pid));
                 game_hwnd = winutil::foreground_hwnd();
