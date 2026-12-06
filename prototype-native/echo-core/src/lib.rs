@@ -20,6 +20,8 @@ pub mod darkcap; // dark-scene quality cap, used by gpucap (Windows); tests run 
 pub mod outsize; // the recording size on Windows (encoder limits), used by gpucap; tests run everywhere
 #[path = "../../../src-tauri/src/framecount.rs"]
 pub mod framecount; // where frames go missing on Windows (screen vs encoder), used by gpucap; tests run everywhere
+#[path = "../../../src-tauri/src/gpuprio.rs"]
+pub mod gpuprio; // Echo's graphics work ahead of a game that keeps the card full
 #[path = "../../../src-tauri/src/encwatch.rs"]
 pub mod encwatch; // what the Windows encoder did when no picture came out in its first 5 s
 #[path = "../../../src-tauri/src/framesteps.rs"]

@@ -92,6 +92,7 @@ mod autorec; // Record whole games: starts with a game, saves when it closes
 mod showkey; // 2.0.2: Show / hide Echo hotkey (tray <-> in front, over a game)
 mod ownkeys; // 13 Nov 2026: hotkeys pressed inside Echo's own window (the keyboard hook misses those)
 mod titlebar;
+mod adminrun; // Windows: Settings > App > Run as administrator (keys reach games that run as admin)
 mod pl_zoom;
 mod popup;
 mod uiscale; // 11 Nov 2026: 1080p / 1440p look the same (Echo's own size on top of the system's scale)

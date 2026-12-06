@@ -25,7 +25,7 @@ fn defaults() -> Value {
         "desktop_audio": true, "desktop_volume": 1.0, "mic": true, "mic_volume": 1.0, "mic_device": "",
         "app_tracks": true,
         "clips_dir": PathBuf::from(home).join("Videos").join("EchoClips").to_string_lossy(),
-        "max_storage_gb": 0, "start_with_windows": false, "start_minimized": false, "close_to_tray": true,
+        "max_storage_gb": 0, "start_with_windows": false, "run_as_admin": false, "start_minimized": false, "close_to_tray": true,
         "discord_presence": true, "discord_game_only": false,
         "sound_on_save": true, "sound_on_fail": true, "sound_volume": 0.6,
         "name_by_game": true, "game_folders": true, "caption_model": "base",
@@ -301,9 +301,10 @@ impl Store {
                 self.write(&[(key, json!(h.to_lowercase()))])
             }
             _ => {
-                // plain keys: the type comes from Echo's default (bool / whole number / decimal / text)
+                // plain keys: the type comes from Echo's default, or from load()'s value (the auto-clip games and their
+                // events aren't in defaults(): their switches said "unknown setting" from 1 Dec 2026)
                 let d = defaults();
-                let v = match d.get(key) {
+                let v = match d.get(key).or_else(|| self.v.get(key)) {
                     Some(Value::Bool(_)) => json!(val == "true"),
                     Some(Value::Number(n)) if n.is_f64() => json!((num(val)? * 1000.0).round() / 1000.0),
                     Some(Value::Number(_)) => json!(num(val)?.round().max(0.0) as u64),
@@ -1866,6 +1867,8 @@ impl Store {
                     min,
                     self.sw("close_to_tray", "Close to tray", "The X button hides Echo; it keeps recording. Quit from the tray icon."),
                 ];
+                #[cfg(windows)]
+                let start = [start, vec![self.sw("run_as_admin", "Run as administrator", "For games that run as administrator: without it your keys don't reach them. Windows asks once; starting with Windows then needs no question.")]].concat();
                 let mut dg = self.sw("discord_game_only", "Only while playing", "Show the Discord status only while Echo sees a game running.");
                 dg.dep = !self.b("discord_presence");
                 dg.why = if dg.dep { "Show in Discord is off".into() } else { String::new() };
@@ -2443,6 +2446,10 @@ pub fn monitors() -> Vec<(String, String)> {
 pub fn monitors() -> Vec<(String, String)> {
     vec![]
 }
+
+#[cfg(test)]
+#[path = "settings_auto_tests.rs"]
+mod auto_tests;
 
 #[cfg(test)]
 mod show_key_tests {
