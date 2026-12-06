@@ -587,18 +587,26 @@ impl Recorder {
         for t in 0..tracks {
             tail.extend(["-map".into(), format!("[a{t}]")]);
         }
+        // RAW audio in the buffer (SMPTE 302M = PCM inside MPEG-TS), AAC only when a clip is saved (join):
+        // the 7 live AAC encoders were ~90 % of the recorder's audio CPU (9 Nov 2026, real FiveM audio:
+        // 7.05 -> 0.68 % of a core, ffmpeg 27 -> 21 MB). Costs: a save encodes (~2 s per clip minute) and the
+        // buffer writes ~1.6 MB/s more to disk. Clip files are the same AAC 160k as before.
+        let (acodec, container) = buffer_format(&video);
         tail.extend::<Vec<String>>(vec![
-            // RAW audio in the buffer (SMPTE 302M = PCM inside MPEG-TS), AAC only when a clip is saved (join):
-            // the 7 live AAC encoders were ~90 % of the recorder's audio CPU (9 Nov 2026, real FiveM audio:
-            // 7.05 -> 0.68 % of a core, ffmpeg 27 -> 21 MB). Costs: a save encodes (~2 s per clip minute) and the
-            // buffer writes ~1.6 MB/s more to disk. Clip files are the same AAC 160k as before.
-            "-c:a".into(), "s302m".into(), "-strict".into(), "-2".into(), "-ac".into(), "2".into(),
+            "-c:a".into(), acodec.into(), "-strict".into(), "-2".into(), "-ac".into(), "2".into(),
             "-f".into(), "segment".into(),
             "-segment_time".into(), SEG.to_string(),
             "-segment_wrap".into(), wrap.to_string(),
             "-reset_timestamps".into(), "1".into(),
-            "-segment_format".into(), "mpegts".into(),
+            "-segment_format".into(), container.into(),
         ]);
+        if container == "matroska" {
+            // each finished piece's video cut times, for exact joins (save.rs listed_lengths)
+            tail.extend::<Vec<String>>(vec![
+                "-segment_list".into(), self.buf_dir.join(super::save::PIECE_LIST).to_string_lossy().into_owned(),
+                "-segment_list_type".into(), "csv".into(), "-segment_list_size".into(), wrap.to_string(),
+            ]);
+        }
         ffmpeg()
             .args(no_tqs(args))
             .args(no_tqs(video))
@@ -851,6 +859,16 @@ fn no_tqs(args: Vec<String>) -> Vec<String> {
     out
 }
 
+/// The buffer pieces' audio codec and container for this video. MPEG-TS can't carry AV1 for ffmpeg: it writes the
+/// picture as unnamed data and reads it back as no video at all, so every AV1 save failed with "ffmpeg failed to join
+/// the clip" (GitHub issue #3, Dec 2026, an RTX 5080). AV1 goes into Matroska with plain PCM (s302m only exists in
+/// MPEG-TS). The files keep their .ts name - ffmpeg finds the format from what's inside, and everything that lists
+/// the buffer looks for .ts.
+fn buffer_format(video: &[String]) -> (&'static str, &'static str) {
+    let av1 = video.windows(2).any(|w| (w[0] == "-f" && w[1] == "obu") || (w[0] == "-c:v" && w[1].starts_with("av1")));
+    if av1 { ("pcm_s16le", "matroska") } else { ("s302m", "mpegts") }
+}
+
 /// gpu-screen-recorder's -s is a box the picture is shrunk into, shape kept. A 16:9 box made an ultrawide screen
 /// (3440x1440 at "1080") come out 1920x804; a box four times as wide as tall lets the height decide on any screen.
 /// Never wider than 4096: H.264 encoders stop there (outsize.rs), a 5120x1440 screen then records at 4096x1152.
@@ -919,6 +937,75 @@ mod size_tests {
         assert_eq!(super::gsr_size_limit(1080), "4096x1080");
         assert_eq!(super::gsr_size_limit(720), "2880x720");
         assert_eq!(super::gsr_size_limit(1440), "4096x1440");
+    }
+}
+
+#[cfg(test)]
+mod buffer_tests {
+    use super::buffer_format;
+    use std::process::{Command, Stdio};
+
+    fn v(a: &[&str]) -> Vec<String> {
+        a.iter().map(|s| s.to_string()).collect()
+    }
+
+    #[test]
+    fn av1_goes_into_matroska() {
+        assert_eq!(buffer_format(&v(&["-f", "h264", "-i", "x"])), ("s302m", "mpegts"));
+        assert_eq!(buffer_format(&v(&["-f", "hevc", "-i", "x"])), ("s302m", "mpegts"));
+        assert_eq!(buffer_format(&v(&["-f", "obu", "-i", "x"])), ("pcm_s16le", "matroska"));
+        assert_eq!(buffer_format(&v(&["-c:v", "av1_nvenc"])), ("pcm_s16le", "matroska"));
+        assert_eq!(buffer_format(&v(&["-c:v", "h264_amf"])), ("s302m", "mpegts"));
+    }
+
+    /// Real ffmpeg (skipped without one that encodes AV1): 144 fps AV1 pieces written the way the buffer writes them
+    /// (with the list of cut times), one cut short like the piece still being written, then joined the way a save joins
+    /// them - the clip must have its video, and no frame step at the joins longer than one and a half frames.
+    #[test]
+    fn av1_pieces_join_into_a_clip() {
+        let ff = std::env::var("ECHO_TEST_FFMPEG").unwrap_or_else(|_| "ffmpeg".into());
+        let dir = std::env::temp_dir().join(format!("echo-av1-buf-{}", std::process::id()));
+        let _ = std::fs::create_dir_all(&dir);
+        let (acodec, container) = buffer_format(&v(&["-c:v", "av1"]));
+        let made = Command::new(&ff)
+            .args(["-hide_banner", "-loglevel", "error", "-y", "-f", "lavfi", "-i", "testsrc2=s=320x240:r=144:d=6",
+                "-f", "lavfi", "-i", "sine=r=48000:d=6", "-map", "0:v", "-map", "1:a", "-map", "1:a",
+                "-c:v", "libsvtav1", "-preset", "12", "-g", "288", "-c:a", acodec, "-strict", "-2", "-ac", "2",
+                "-f", "segment", "-segment_time", "2", "-reset_timestamps", "1", "-segment_format", container,
+                "-segment_list_type", "csv", "-segment_list"])
+            .arg(dir.join(super::super::save::PIECE_LIST)).arg(dir.join("seg_%04d.ts")).stdout(Stdio::null()).stderr(Stdio::null()).status().is_ok_and(|s| s.success());
+        if !made {
+            eprintln!("this ffmpeg can't encode AV1 - skipped");
+            let _ = std::fs::remove_dir_all(&dir);
+            return;
+        }
+        let mut segs: Vec<_> = std::fs::read_dir(&dir).unwrap().flatten().map(|e| e.path())
+            .filter(|p| p.extension().is_some_and(|x| x == "ts")).collect();
+        segs.sort();
+        assert!(segs.len() >= 3, "{} pieces", segs.len());
+        let last = segs.last().unwrap();
+        let len = std::fs::metadata(last).unwrap().len();
+        std::fs::OpenOptions::new().write(true).open(last).unwrap().set_len(len * 6 / 10).unwrap();
+        let list = dir.join("list.txt");
+        std::fs::write(&list, super::super::save::concat_list(&segs)).unwrap();
+        let out = dir.join("clip.mp4");
+        let ok = Command::new(&ff)
+            .args(["-hide_banner", "-loglevel", "error", "-y", "-f", "concat", "-safe", "0", "-i"]).arg(&list)
+            .args(["-map", "0:v", "-map", "0:a", "-c:v", "copy", "-c:a", "aac", "-f", "mp4"]).arg(&out)
+            .stdout(Stdio::null()).stderr(Stdio::null()).status().is_ok_and(|s| s.success());
+        let probe = |what: &str| Command::new(ff.replace("ffmpeg", "ffprobe"))
+            .args(["-v", "error", "-select_streams", "v", "-show_entries", what, "-of", "csv=p=0"]).arg(&out).output()
+            .map(|o| String::from_utf8_lossy(&o.stdout).to_string());
+        let (codec, pts) = (probe("stream=codec_name"), probe("packet=pts_time"));
+        let _ = std::fs::remove_dir_all(&dir);
+        assert!(ok, "the AV1 pieces didn't join");
+        if let (Ok(codec), Ok(pts)) = (codec, pts) {
+            assert_eq!(codec.trim(), "av1");
+            let mut t: Vec<f64> = pts.lines().filter_map(|l| l.trim().parse().ok()).collect();
+            t.sort_by(|a, b| a.partial_cmp(b).unwrap());
+            let worst = t.windows(2).map(|w| w[1] - w[0]).fold(0.0, f64::max);
+            assert!(worst < 1.5 / 144.0, "a {:.1} ms step at a join", worst * 1000.0);
+        }
     }
 }
 

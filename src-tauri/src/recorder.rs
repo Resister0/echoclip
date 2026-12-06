@@ -1255,6 +1255,12 @@ impl Recorder {
                 let from = last;
                 for (t, p) in segs.into_iter().filter(|(t, _)| *t > from) {
                     if fs::copy(&p, d.join(format!("{n:06}.ts"))).is_ok() {
+                        // an AV1 piece's video length goes with it, so the Record joins as exactly as clips do
+                        if let Some(len) = p.file_name().and_then(|f| save::listed_lengths(&buf).get(f.to_str()?).copied()) {
+                            if let Ok(mut f) = fs::OpenOptions::new().create(true).append(true).open(d.join(save::PIECE_LIST)) {
+                                let _ = std::io::Write::write_all(&mut f, format!("{n:06}.ts,0,{len:.6}\n").as_bytes());
+                            }
+                        }
                         n += 1;
                         let end = t.duration_since(SystemTime::UNIX_EPOCH).map(|x| x.as_secs_f64()).unwrap_or(0.0);
                         ends2.lock().unwrap_or_else(|e| e.into_inner()).push(end);

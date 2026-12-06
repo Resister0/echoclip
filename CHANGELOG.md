@@ -3,6 +3,9 @@
 Everything that changed in Echo, newest first. Each section is one published version (or a group of small
 internal builds). Release builds since the open-source switch come from this repository's GitHub Actions.
 
+## 2.0.46 - 6 Dec
+- Fixed: clips recorded in AV1 (Settings > Quality > Video format) couldn't be saved on Windows - every save failed with "ffmpeg failed to join the clip". AV1 clips save again, just as smooth at 120 and 144 fps as H.264 and HEVC
+
 ## 2.0.44 - 6 Dec
 - New on Windows with two graphics cards: Settings > Quality > Recording GPU. Auto records with the card the monitor is on, as before; pick the other card (for example an NVIDIA card next to the processor's Radeon graphics) and Echo records with that card's encoder. If it doesn't work there, Echo falls back to the usual way by itself
 - New on Windows: Settings > App > "Run as administrator". Games that run as administrator never got Echo's key presses, so the save keys did nothing in them. Turned on, Echo starts again with administrator rights (Windows asks once), and Start with Windows then starts it that way without asking

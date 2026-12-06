@@ -25,6 +25,8 @@ fn ffmpeg_save() -> Command {
 /// past the video), which left a one-frame hole in the video at every 2 s segment join = clips looked choppy.
 fn ts_video_timing(path: &std::path::Path) -> Option<(f64, f64)> {
     let d = std::fs::read(path).ok()?;
+    // an AV1 piece is Matroska inside (capture.rs buffer_format): not this reader's
+    if d.first() != Some(&0x47) { return None; }
     let pts_of = |p: &[u8]| -> u64 {
         (((p[0] as u64 >> 1) & 7) << 30) | ((p[1] as u64) << 22) | (((p[2] as u64) >> 1) << 15) | ((p[3] as u64) << 7) | ((p[4] as u64) >> 1)
     };
@@ -57,6 +59,19 @@ fn ts_video_timing(path: &std::path::Path) -> Option<(f64, f64)> {
     Some(((vmin - smin) as f64 / 90000.0, (vmax - vmin + frame) as f64 / 90000.0))
 }
 
+/// Video length of each AV1 piece. They're Matroska (MPEG-TS can't hold AV1), so ts_video_timing can't read them;
+/// ffmpeg keeps a list of every finished piece's cut times next to them (capture.rs), and the cuts are the video's own
+/// keyframe times - the same exact joins TS pieces get. Lines are "seg_0003.ts,6.000000,8.000000".
+pub(super) const PIECE_LIST: &str = "pieces.csv";
+
+pub(super) fn listed_lengths(dir: &std::path::Path) -> std::collections::HashMap<String, f64> {
+    std::fs::read_to_string(dir.join(PIECE_LIST)).unwrap_or_default().lines().filter_map(|l| {
+        let mut f = l.trim().split(',');
+        let (name, a, b) = (f.next()?, f.next()?.parse::<f64>().ok()?, f.next()?.parse::<f64>().ok()?);
+        (b > a).then(|| (name.to_string(), b - a))
+    }).collect()
+}
+
 /// Major version of the ffmpeg Echo runs (Windows: the bundled 9.x; Linux AppImage: the system's; Flatpak: 9.0),
 /// read once from "ffmpeg -version". Git builds ("N-112345-g…") count as new; unreadable = 0 (old, safe path).
 fn ffmpeg_major() -> u32 {
@@ -75,8 +90,11 @@ fn ffmpeg_major() -> u32 {
 
 /// concat list for the segments: with "duration" lines so the VIDEO of each segment joins the next one exactly
 /// (falls back to plain "file" lines if a segment can't be read).
-fn concat_list(segs: &[std::path::PathBuf]) -> String {
-    let t: Vec<Option<(f64, f64)>> = segs.iter().map(|p| ts_video_timing(p)).collect();
+pub(super) fn concat_list(segs: &[std::path::PathBuf]) -> String {
+    let listed = segs.first().and_then(|p| p.parent()).map(listed_lengths).unwrap_or_default();
+    let t: Vec<Option<(f64, f64)>> = segs.iter().map(|p| ts_video_timing(p).or_else(|| {
+        listed.get(p.file_name()?.to_str()?).map(|len| (0.0, *len))
+    })).collect();
     let all = t.iter().all(|x| x.is_some());
     let mut body = String::new();
     for (k, p) in segs.iter().enumerate() {
