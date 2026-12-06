@@ -336,6 +336,18 @@ component Label inherits Text {
     color: T.muted;
 }
 
+// the Centre buttons (ed_snap.rs): the selected text, box or layer to the middle of the frame (the 9:16 frame when it's on)
+component AlignRow inherits VerticalLayout {
+    spacing: 6px;
+    Label { text: Tr.t("Centre in the frame"); }
+    HorizontalLayout {
+        spacing: 4px;
+        Chip { text: Tr.t("Both"); tip: Tr.t("Middle of the frame"); clicked => { Ed.act("align:both"); } }
+        Chip { text: Tr.t("Left-right"); tip: Tr.t("Middle from left to right"); clicked => { Ed.act("align:across"); } }
+        Chip { text: Tr.t("Top-bottom"); tip: Tr.t("Middle from top to bottom"); clicked => { Ed.act("align:updown"); } }
+    }
+}
+
 // Echo's .einsp h3 (15 px, line under it)
 component H3 inherits VerticalLayout {
     in property <string> text;
@@ -1181,6 +1193,7 @@ export component EditorView inherits Rectangle {
                 }
                 Rectangle { height: 14px; }
                 SwitchRow { text: Tr.t("Mute audio"); on: Ed.mute; toggled => { Ed.set("mute", Ed.mute ? "0" : "1"); } }
+                if Ed.vertical: Chip { text: Tr.t("Centre the 9:16 frame"); clicked => { Ed.act("align:across"); } }
                 Rectangle { height: 14px; }
             }
             // ----- the captions panel: in the Clip panel when there are captions (Echo's #capwrap), and for a
@@ -1273,6 +1286,7 @@ export component EditorView inherits Rectangle {
                     KeyRow { keys: [{ t: "Ctrl", k: true }, { t: "+ drag", k: false }]; text: "add to the selection"; }
                     KeyRow { keys: [{ t: "Shift", k: true }, { t: "+ drag", k: false }]; text: "highlight a part of the time"; }
                     KeyRow { keys: [{ t: "Ctrl", k: true }, { t: "+ scroll", k: false }]; text: "zoom the timeline"; }
+                    KeyRow { keys: [{ t: "Alt", k: true }, { t: "+ drag", k: false }]; text: "on the video: place without snapping"; }
                 }
             }
             // ----- a piece -----
@@ -1463,6 +1477,7 @@ export component EditorView inherits Rectangle {
                     Chip { text: "1.5x"; on: abs(Ed.sel-speed - 1.5) < 0.01; clicked => { Ed.set("speed", "1.5"); } }
                     Chip { text: "2x"; on: abs(Ed.sel-speed - 2) < 0.01; clicked => { Ed.set("speed", "2"); } }
                 }
+                AlignRow { }
                 Label { text: Ed.sel-info; wrap: word-wrap; }
                 Label { text: Tr.t("Drag it on the video to move it, scroll on it to resize. Drag its block down onto the main track to put it back."); wrap: word-wrap; color: T.dim; }
                 Btn { text: Tr.t("Delete layer piece"); clicked => { Ed.act("del"); } }
@@ -1520,6 +1535,7 @@ export component EditorView inherits Rectangle {
                     Label { text: Tr.t("Opacity " + round(Ed.box-opacity * 100) + "%"); }
                     ESlider { value: Ed.box-opacity; lo: 0.1; hi: 1; step: 0.05; moved(v) => { Ed.set("box-opacity-live", v); } commit(v) => { Ed.set("box-opacity", v); } }
                 }
+                if Ed.box-kind != "zoom": AlignRow { }
                 Label { text: Ed.sel-info; wrap: word-wrap; }
                 Btn { text: Ed.box-kind == "image" ? Tr.t("Delete image") : Tr.t("Delete box"); clicked => { Ed.act("del"); } }
             }
@@ -1595,6 +1611,7 @@ export component EditorView inherits Rectangle {
                         Chip { text: Tr.t("Typewriter"); on: Ed.sel-anim == "type"; clicked => { Ed.set("anim", "type"); } }
                     }
                     Label { text: Tr.t(Ed.sel-info + " · Ctrl+D duplicates"); wrap: word-wrap; }
+                    AlignRow { }
                     Btn { text: Tr.t("Delete text"); clicked => { Ed.act("del"); } }
                 }
             }

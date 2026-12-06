@@ -3,6 +3,19 @@
 Everything that changed in Echo, newest first. Each section is one published version (or a group of small
 internal builds). Release builds since the open-source switch come from this repository's GitHub Actions.
 
+## 2.0.46 - 6 Dec
+- Fixed: clips recorded in AV1 (Settings > Quality > Video format) couldn't be saved on Windows - every save failed with "ffmpeg failed to join the clip". AV1 clips save again, just as smooth at 120 and 144 fps as H.264 and HEVC
+
+## 2.0.44 - 6 Dec
+- New on Windows with two graphics cards: Settings > Quality > Recording GPU. Auto records with the card the monitor is on, as before; pick the other card (for example an NVIDIA card next to the processor's Radeon graphics) and Echo records with that card's encoder. If it doesn't work there, Echo falls back to the usual way by itself
+- New on Windows: Settings > App > "Run as administrator". Games that run as administrator never got Echo's key presses, so the save keys did nothing in them. Turned on, Echo starts again with administrator rights (Windows asks once), and Start with Windows then starts it that way without asking
+- Fixed: the switches in Settings > Auto-clips (each game, "When you shout" and their events) didn't stay on and said "unknown setting"
+- Windows: Echo asks for its graphics work to run ahead of the game's. With a game that keeps the graphics card full (seen at 4K on an RTX 5080), recording waited behind the game for seconds, and clips came out choppy with "GPU busy". Echo also no longer waits for the card in its dark-scene check, and the once-a-minute recording line in the log is right again after the recorder restarts
+
+## 2.0.42 - 5 Dec
+- Fixed: on some Windows PCs (seen on an AMD RX 9060 XT) Echo recorded nothing at all: the graphics card's encoder took the pictures and never gave any back, and Echo kept restarting the same way. Now a way of recording only counts as working once the first picture really arrives, and otherwise Echo moves on to the next one within about 13 seconds (the same graphics card's encoder, reached another way) and goes straight to that one for the rest of the session
+- Fixed: on Windows, playing a clip in fullscreen could show only a black screen, flickering now and then, while the normal window worked (seen on an AMD RX 580). The graphics driver took over Echo's fullscreen window like a game's and stopped showing the video in it; the window now sits one pixel past the bottom of the screen, so it stays a normal window. This also stops the "GPU busy" warning and lost frames it caused in a recording running at the same time
+
 ## 2.0.40 - 5 Dec
 - New: Settings > Quality > Recording > "Record whole games" (off until you turn it on). Record starts by itself when a game opens and saves when the game closes. A Record you start yourself is never stopped by it, and if you stop one it started, it waits until the game closes
 - Your clip keys now work while Record runs, also when Record uses its own quality settings (before, clips were off then), so you get the whole game and the clips. Auto-clips save their clip during a Record too, and still drop a bookmark in the recording

@@ -9,6 +9,8 @@ use super::*;
 /// screen" mode, and never with the mouse pointer: the desktop pointer sits on the VR mirror window although
 /// the player never sees it (Blade & Sorcery clip had a pointer in the middle)
 #[allow(dead_code)]
+/// The zero-copy mode once started and never gave a picture: later starts in this run skip it (each try costs 13 s).
+static GPU_NO_PICTURE: AtomicBool = AtomicBool::new(false);
 pub static VR_WINDOW: std::sync::atomic::AtomicIsize = std::sync::atomic::AtomicIsize::new(0);
 
 /// Starts the zero-copy capture thread; returns ffmpeg input args + pipe name.
@@ -363,6 +365,12 @@ impl Recorder {
             order.retain(|&i| i != last);
             order.insert(1, last);
         }
+        // Settings > Quality > Recording GPU: another card than the monitor's goes first, with its own encoder (encgpu.rs)
+        #[cfg(windows)]
+        if let crate::encgpu::Plan::First(m) = crate::encgpu::plan(&cfg.encoder_gpu, crate::gpucap::monitor_vendor(&cfg.monitor), &crate::encgpu::cards().iter().map(|c| c.0).collect::<Vec<_>>()) {
+            log_line(&format!("encoder GPU: {} picked in Settings - {m} first", cfg.encoder_gpu));
+            if let Some(i) = all.iter().position(|x| *x == m) { order.retain(|&x| x != i); order.insert(0, i); }
+        }
         let mut fails: Vec<String> = Vec::new();
         let note_fail = |fails: &mut Vec<String>, mode: &str, pos: u64| {
             fails.push(format!("{mode}: {}", enc_fail_reason(pos)));
@@ -371,6 +379,10 @@ impl Recorder {
         if let Ok(mut f) = ENC_FAILS.lock() { f.clear(); }
         for i in order {
             let mode = all[i];
+            if mode == "gpu" && GPU_NO_PICTURE.load(Ordering::Relaxed) {
+                log_line("gpu: skipped - it gave no picture earlier in this run");
+                continue;
+            }
             let try_pos = fs::metadata(log_path()).map(|m| m.len()).unwrap_or(0);
             *crate::recorder::FIRST_PICTURE.lock().unwrap() = None;
             let _ = fs::remove_dir_all(&self.buf_dir);
@@ -446,6 +458,11 @@ impl Recorder {
                     v.extend(["-vf".into(), "setparams=range=tv:colorspace=bt709:color_primaries=bt709:color_trc=bt709".into()]);
                 }
                 v.extend(enc);
+                // the AMD card picked in Settings (only with frames over the pipe: ffmpeg's own grab would take the device too)
+                #[cfg(windows)]
+                if let Some(n) = crate::encgpu::amf_device(&cfg.encoder_gpu).filter(|_| mode == "cpu" && pipe_name.is_some()) {
+                    v.extend(["-init_hw_device".to_string(), format!("d3d11va=amf:{n}")]);
+                }
                 v.extend(["-color_range", "tv", "-colorspace", "bt709", "-color_primaries", "bt709", "-color_trc", "bt709"].map(String::from));
                 v.extend(["-b:v".to_string(), avg, "-g".to_string(), (cfg.fps * SEG).to_string()]);
                 v
@@ -485,6 +502,17 @@ impl Recorder {
                 std::thread::spawn(move || audio_thread(stdin, s, rate, ch, audio_start, wall, d, m, mn, v, apps));
             }
             std::thread::sleep(Duration::from_secs(3));
+            // Over a pipe, a running ffmpeg isn't proof: it also keeps running while it waits for a picture that never
+            // comes. On an RX 9060 XT (Dec 2026) the card's encoder took frames and gave nothing back, ffmpeg waited,
+            // the health check restarted it 15 s later, the same mode was picked again, and nothing was ever recorded.
+            // So a piped mode also needs its first encoded picture, within 10 s, or the next mode is tried. Windows only:
+            // on Linux gpu-screen-recorder writes the pipe and nothing marks its first picture.
+            if cfg!(windows) && pipe_name.is_some() && !first_picture_within(&mut child, Duration::from_secs(10)) && matches!(child.try_wait(), Ok(None)) {
+                log_line(&format!("{mode}: no picture from the encoder after 13 s - this mode doesn't work here"));
+                GPU_NO_PICTURE.store(mode == "gpu", Ordering::Relaxed);
+                let _ = child.kill();
+                let _ = child.wait();
+            }
             if matches!(child.try_wait(), Ok(None)) {
                 PERF_PIDS[0].store(child.id(), Ordering::Relaxed);
                 *self.child.lock().unwrap() = Some(child);
@@ -559,18 +587,26 @@ impl Recorder {
         for t in 0..tracks {
             tail.extend(["-map".into(), format!("[a{t}]")]);
         }
+        // RAW audio in the buffer (SMPTE 302M = PCM inside MPEG-TS), AAC only when a clip is saved (join):
+        // the 7 live AAC encoders were ~90 % of the recorder's audio CPU (9 Nov 2026, real FiveM audio:
+        // 7.05 -> 0.68 % of a core, ffmpeg 27 -> 21 MB). Costs: a save encodes (~2 s per clip minute) and the
+        // buffer writes ~1.6 MB/s more to disk. Clip files are the same AAC 160k as before.
+        let (acodec, container) = buffer_format(&video);
         tail.extend::<Vec<String>>(vec![
-            // RAW audio in the buffer (SMPTE 302M = PCM inside MPEG-TS), AAC only when a clip is saved (join):
-            // the 7 live AAC encoders were ~90 % of the recorder's audio CPU (9 Nov 2026, real FiveM audio:
-            // 7.05 -> 0.68 % of a core, ffmpeg 27 -> 21 MB). Costs: a save encodes (~2 s per clip minute) and the
-            // buffer writes ~1.6 MB/s more to disk. Clip files are the same AAC 160k as before.
-            "-c:a".into(), "s302m".into(), "-strict".into(), "-2".into(), "-ac".into(), "2".into(),
+            "-c:a".into(), acodec.into(), "-strict".into(), "-2".into(), "-ac".into(), "2".into(),
             "-f".into(), "segment".into(),
             "-segment_time".into(), SEG.to_string(),
             "-segment_wrap".into(), wrap.to_string(),
             "-reset_timestamps".into(), "1".into(),
-            "-segment_format".into(), "mpegts".into(),
+            "-segment_format".into(), container.into(),
         ]);
+        if container == "matroska" {
+            // each finished piece's video cut times, for exact joins (save.rs listed_lengths)
+            tail.extend::<Vec<String>>(vec![
+                "-segment_list".into(), self.buf_dir.join(super::save::PIECE_LIST).to_string_lossy().into_owned(),
+                "-segment_list_type".into(), "csv".into(), "-segment_list_size".into(), wrap.to_string(),
+            ]);
+        }
         ffmpeg()
             .args(no_tqs(args))
             .args(no_tqs(video))
@@ -823,6 +859,16 @@ fn no_tqs(args: Vec<String>) -> Vec<String> {
     out
 }
 
+/// The buffer pieces' audio codec and container for this video. MPEG-TS can't carry AV1 for ffmpeg: it writes the
+/// picture as unnamed data and reads it back as no video at all, so every AV1 save failed with "ffmpeg failed to join
+/// the clip" (GitHub issue #3, Dec 2026, an RTX 5080). AV1 goes into Matroska with plain PCM (s302m only exists in
+/// MPEG-TS). The files keep their .ts name - ffmpeg finds the format from what's inside, and everything that lists
+/// the buffer looks for .ts.
+fn buffer_format(video: &[String]) -> (&'static str, &'static str) {
+    let av1 = video.windows(2).any(|w| (w[0] == "-f" && w[1] == "obu") || (w[0] == "-c:v" && w[1].starts_with("av1")));
+    if av1 { ("pcm_s16le", "matroska") } else { ("s302m", "mpegts") }
+}
+
 /// gpu-screen-recorder's -s is a box the picture is shrunk into, shape kept. A 16:9 box made an ultrawide screen
 /// (3440x1440 at "1080") come out 1920x804; a box four times as wide as tall lets the height decide on any screen.
 /// Never wider than 4096: H.264 encoders stop there (outsize.rs), a 5120x1440 screen then records at 4096x1152.
@@ -891,5 +937,90 @@ mod size_tests {
         assert_eq!(super::gsr_size_limit(1080), "4096x1080");
         assert_eq!(super::gsr_size_limit(720), "2880x720");
         assert_eq!(super::gsr_size_limit(1440), "4096x1440");
+    }
+}
+
+#[cfg(test)]
+mod buffer_tests {
+    use super::buffer_format;
+    use std::process::{Command, Stdio};
+
+    fn v(a: &[&str]) -> Vec<String> {
+        a.iter().map(|s| s.to_string()).collect()
+    }
+
+    #[test]
+    fn av1_goes_into_matroska() {
+        assert_eq!(buffer_format(&v(&["-f", "h264", "-i", "x"])), ("s302m", "mpegts"));
+        assert_eq!(buffer_format(&v(&["-f", "hevc", "-i", "x"])), ("s302m", "mpegts"));
+        assert_eq!(buffer_format(&v(&["-f", "obu", "-i", "x"])), ("pcm_s16le", "matroska"));
+        assert_eq!(buffer_format(&v(&["-c:v", "av1_nvenc"])), ("pcm_s16le", "matroska"));
+        assert_eq!(buffer_format(&v(&["-c:v", "h264_amf"])), ("s302m", "mpegts"));
+    }
+
+    /// Real ffmpeg (skipped without one that encodes AV1): 144 fps AV1 pieces written the way the buffer writes them
+    /// (with the list of cut times), one cut short like the piece still being written, then joined the way a save joins
+    /// them - the clip must have its video, and no frame step at the joins longer than one and a half frames.
+    #[test]
+    fn av1_pieces_join_into_a_clip() {
+        let ff = std::env::var("ECHO_TEST_FFMPEG").unwrap_or_else(|_| "ffmpeg".into());
+        let dir = std::env::temp_dir().join(format!("echo-av1-buf-{}", std::process::id()));
+        let _ = std::fs::create_dir_all(&dir);
+        let (acodec, container) = buffer_format(&v(&["-c:v", "av1"]));
+        let made = Command::new(&ff)
+            .args(["-hide_banner", "-loglevel", "error", "-y", "-f", "lavfi", "-i", "testsrc2=s=320x240:r=144:d=6",
+                "-f", "lavfi", "-i", "sine=r=48000:d=6", "-map", "0:v", "-map", "1:a", "-map", "1:a",
+                "-c:v", "libsvtav1", "-preset", "12", "-g", "288", "-c:a", acodec, "-strict", "-2", "-ac", "2",
+                "-f", "segment", "-segment_time", "2", "-reset_timestamps", "1", "-segment_format", container,
+                "-segment_list_type", "csv", "-segment_list"])
+            .arg(dir.join(super::super::save::PIECE_LIST)).arg(dir.join("seg_%04d.ts")).stdout(Stdio::null()).stderr(Stdio::null()).status().is_ok_and(|s| s.success());
+        if !made {
+            eprintln!("this ffmpeg can't encode AV1 - skipped");
+            let _ = std::fs::remove_dir_all(&dir);
+            return;
+        }
+        let mut segs: Vec<_> = std::fs::read_dir(&dir).unwrap().flatten().map(|e| e.path())
+            .filter(|p| p.extension().is_some_and(|x| x == "ts")).collect();
+        segs.sort();
+        assert!(segs.len() >= 3, "{} pieces", segs.len());
+        let last = segs.last().unwrap();
+        let len = std::fs::metadata(last).unwrap().len();
+        std::fs::OpenOptions::new().write(true).open(last).unwrap().set_len(len * 6 / 10).unwrap();
+        let list = dir.join("list.txt");
+        std::fs::write(&list, super::super::save::concat_list(&segs)).unwrap();
+        let out = dir.join("clip.mp4");
+        let ok = Command::new(&ff)
+            .args(["-hide_banner", "-loglevel", "error", "-y", "-f", "concat", "-safe", "0", "-i"]).arg(&list)
+            .args(["-map", "0:v", "-map", "0:a", "-c:v", "copy", "-c:a", "aac", "-f", "mp4"]).arg(&out)
+            .stdout(Stdio::null()).stderr(Stdio::null()).status().is_ok_and(|s| s.success());
+        let probe = |what: &str| Command::new(ff.replace("ffmpeg", "ffprobe"))
+            .args(["-v", "error", "-select_streams", "v", "-show_entries", what, "-of", "csv=p=0"]).arg(&out).output()
+            .map(|o| String::from_utf8_lossy(&o.stdout).to_string());
+        let (codec, pts) = (probe("stream=codec_name"), probe("packet=pts_time"));
+        let _ = std::fs::remove_dir_all(&dir);
+        assert!(ok, "the AV1 pieces didn't join");
+        if let (Ok(codec), Ok(pts)) = (codec, pts) {
+            assert_eq!(codec.trim(), "av1");
+            let mut t: Vec<f64> = pts.lines().filter_map(|l| l.trim().parse().ok()).collect();
+            t.sort_by(|a, b| a.partial_cmp(b).unwrap());
+            let worst = t.windows(2).map(|w| w[1] - w[0]).fold(0.0, f64::max);
+            assert!(worst < 1.5 / 144.0, "a {:.1} ms step at a join", worst * 1000.0);
+        }
+    }
+}
+
+#[cfg_attr(not(windows), allow(dead_code))]
+/// Waits until the capture thread wrote its first encoded picture to ffmpeg (true), or until `limit` passed or ffmpeg
+/// quit (false).
+fn first_picture_within(child: &mut std::process::Child, limit: Duration) -> bool {
+    let t = Instant::now();
+    loop {
+        if crate::recorder::FIRST_PICTURE.lock().map(|p| p.is_some()).unwrap_or(false) {
+            return true;
+        }
+        if t.elapsed() >= limit || !matches!(child.try_wait(), Ok(None)) {
+            return false;
+        }
+        std::thread::sleep(Duration::from_millis(100));
     }
 }

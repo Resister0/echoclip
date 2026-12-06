@@ -492,6 +492,7 @@ impl Editor {
                 1.5 * g.sf
             ));
         }
+        ev.extend(self.guide_events());
         ev.join("\n")
     }
 
@@ -514,6 +515,7 @@ impl Editor {
         match kind {
             "down" | "cdown" | "adown" => {
                 self.drag = None;
+                self.snap_start(kind == "adown");
                 // a plain click outside the selected texts ends the multi-selection
                 let had_msel = !self.msel.is_empty();
                 if kind != "cdown" && !text_hit(self).is_some_and(|i| self.msel.contains(&Sel::Txt(i))) {
@@ -648,19 +650,16 @@ impl Editor {
                         }
                         first(self, pushed);
                         let (dx, dy) = ((x - x0) / fw, (y - y0) / fh);
-                        let one = starts.len() == 1;
                         for &(i, sx, sy) in &starts {
                             if let Some(t) = self.p.texts.get_mut(i) {
                                 t.x = (sx + dx).clamp(0.0, 1.0);
                                 t.y = (sy + dy).clamp(0.0, 1.0);
-                                if one && !free && (t.x - 0.5).abs() < 0.012 {
-                                    t.x = 0.5; // snaps to the middle (hold Alt to place it freely)
-                                }
                                 if t.cap {
                                     t.own = true;
                                 }
                             }
                         }
+                        self.snap_texts(&starts, free);
                         self.drag = Some(Drag::TextMove { starts, x0, y0, pushed: true, free });
                         true
                     }
@@ -722,6 +721,7 @@ impl Editor {
                             b.x = (bx0 + (x - x0) / g.cw).clamp(b.w / 2.0, 1.0 - b.w / 2.0);
                             b.y = (by0 + (y - y0) / g.ch).clamp(b.h / 2.0, 1.0 - b.h / 2.0);
                         }
+                        self.snap_box(i);
                         self.drag = Some(Drag::BoxMove { i, x0, y0, bx0, by0, pushed: true });
                         true
                     }
@@ -756,12 +756,14 @@ impl Editor {
                             o.x = (ox + (x - x0) / g.cw.max(1.0)).clamp(0.0, 1.0);
                             o.y = (oy + (y - y0) / g.ch.max(1.0)).clamp(0.0, 1.0);
                         }
+                        self.snap_layer(i);
                         self.drag = Some(Drag::LayerMove { i, x0, y0, ox, oy, pushed: true });
                         true
                     }
                     Drag::Frame { v0, x0, pushed } => {
                         first(self, pushed);
                         self.p.vertical = Some((v0 + (x - x0) / g.cw.max(1.0)).clamp(0.0, 1.0));
+                        self.snap_frame();
                         self.drag = Some(Drag::Frame { v0, x0, pushed: true });
                         true
                     }
@@ -770,7 +772,7 @@ impl Editor {
             }
             "up" => {
                 let d = self.drag.take();
-                matches!(d, Some(Drag::CapBox { .. }) | Some(Drag::TextMove { .. }) | Some(Drag::BoxMove { .. }) | Some(Drag::BoxSize { .. }) | Some(Drag::LayerMove { .. }))
+                self.snap_end() || matches!(d, Some(Drag::CapBox { .. }) | Some(Drag::TextMove { .. }) | Some(Drag::BoxMove { .. }) | Some(Drag::BoxSize { .. }) | Some(Drag::LayerMove { .. }))
             }
             w => {
                 // "wheel:<px>" (up > 0). main.rs gives one wheel notch out as many small glide steps adding up to
@@ -891,9 +893,8 @@ impl Editor {
             return true;
         }
         let s = self.p.segs[self.cur.min(self.p.segs.len() - 1)].clone();
-        if self.seek_at.is_some_and(|t| t.elapsed() < Duration::from_millis(160)) {
-            self.t = (self.t + dt).min(s.at + s.len());
-            return true;
+        if self.settling(m, &s, dt) {
+            return true; // mpv isn't at the jump's spot yet (ed_play.rs)
         }
         let pos = m.get_f64("time-pos").unwrap_or(s.start);
         let eof = m.get("eof-reached").as_deref() == Some("yes");

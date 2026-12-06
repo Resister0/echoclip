@@ -942,6 +942,7 @@ pub fn setup(app: &AppWindow, player: Rc<RefCell<Player>>, play: Rc<dyn Fn(i32)>
     }
     {
         let (w, p) = (app.as_weak(), player.clone());
+        let ds = crate::ed_play::head_seeker(player.clone());
         g.on_tl(move |kind, x, y| {
             let Some(a) = w.upgrade() else { return };
             let vw = view_w(&a);
@@ -1053,12 +1054,15 @@ pub fn setup(app: &AppWindow, player: Rc<RefCell<Player>>, play: Rc<dyn Fn(i32)>
             });
             if let Some((ui, sk)) = r {
                 with_ed(|e| {
-                    if sk {
-                        let dragging = matches!(e.drag, Some(crate::editor::Drag::Head));
-                        seek(&p, e, !dragging || kind == "up");
-                    }
+                    // a play head drag: a quick seek, and only the clock is updated on screen (ed_play.rs)
+                    let head = crate::ed_play::head_moved(&ds, &p, e, &kind, sk);
                     if ui {
-                        push(&a, e);
+                        if head {
+                            time(&a, e);
+                            a.window().request_redraw();
+                        } else {
+                            push(&a, e);
+                        }
                     }
                 });
             }
@@ -1559,6 +1563,7 @@ fn act(a: &AppWindow, p: &Rc<RefCell<Player>>, cmd: &str, root: &Path, play: &Rc
                 }
                 reseek = false;
             }
+            c if c.starts_with("align:") => msg = e.align_cmd(c).map(String::from), // the Centre buttons (ed_snap.rs)
             "snap" => {
                 e.snap = !e.snap;
                 msg = Some(if e.snap { "Snapping on".into() } else { "Snapping off".into() });

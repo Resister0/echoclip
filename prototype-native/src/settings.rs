@@ -25,7 +25,7 @@ fn defaults() -> Value {
         "desktop_audio": true, "desktop_volume": 1.0, "mic": true, "mic_volume": 1.0, "mic_device": "",
         "app_tracks": true,
         "clips_dir": PathBuf::from(home).join("Videos").join("EchoClips").to_string_lossy(),
-        "max_storage_gb": 0, "start_with_windows": false, "start_minimized": false, "close_to_tray": true,
+        "max_storage_gb": 0, "start_with_windows": false, "run_as_admin": false, "start_minimized": false, "close_to_tray": true,
         "discord_presence": true, "discord_game_only": false,
         "sound_on_save": true, "sound_on_fail": true, "sound_volume": 0.6,
         "name_by_game": true, "game_folders": true, "caption_model": "base",
@@ -38,7 +38,7 @@ fn defaults() -> Value {
         "shrink_old": false, "shrink_days": 30, "shrink_av1": true, "smart_bitrate": true, "capture_cursor": true,
         "share_watermark": true, "cloud_1440": false, "smart_quality": 72, "pad_buttons": 0, "pad_seconds": 0, "watermark_style": "link",
         "theme": if cfg!(target_os = "linux") { "system" } else { "" }, "theme_accent": "", "theme_bg": "", "theme_hi": "",
-        "monitor": "", "mix_mode": "all", "vol_game": 1.0, "vol_discord": 1.0, "vol_browser": 1.0, "vol_music": 1.0,
+        "monitor": "", "encoder_gpu": "", "mix_mode": "all", "vol_game": 1.0, "vol_discord": 1.0, "vol_browser": 1.0, "vol_music": 1.0,
         "mix_game": true, "mix_discord": true, "mix_browser": false, "mix_music": false, "mic_mono": false,
         "cloud_free_after": false, "link_days": 0, "up_limit": 0, "auto_copy_link": false, "cloud_upload": "favs", "cloud_download": false, "dl_v": 1,
         "capture": "screen", "codec": "h264", "ec_email": "", "cloud_accounts": [], "cloud_target": "",
@@ -301,9 +301,10 @@ impl Store {
                 self.write(&[(key, json!(h.to_lowercase()))])
             }
             _ => {
-                // plain keys: the type comes from Echo's default (bool / whole number / decimal / text)
+                // plain keys: the type comes from Echo's default, or from load()'s value (the auto-clip games and their
+                // events aren't in defaults(): their switches said "unknown setting" from 1 Dec 2026)
                 let d = defaults();
-                let v = match d.get(key) {
+                let v = match d.get(key).or_else(|| self.v.get(key)) {
                     Some(Value::Bool(_)) => json!(val == "true"),
                     Some(Value::Number(n)) if n.is_f64() => json!((num(val)? * 1000.0).round() / 1000.0),
                     Some(Value::Number(_)) => json!(num(val)?.round().max(0.0) as u64),
@@ -1146,6 +1147,8 @@ impl Store {
                     mons.push(opt(&curmon, &format!("{curmon} (not connected)")));
                 }
                 let mut cap = vec![self.sel("monitor", "Monitor", "HDR monitors are converted to normal colours automatically.", mons)];
+                let gpus: Vec<_> = echo_core::encgpu::options(&echo_core::encgpu::cards()).into_iter().map(|(k, l)| opt(&k, &l)).collect();
+                if gpus.len() > 2 { cap.push(self.sel("encoder_gpu", "Recording GPU", "Which graphics card encodes your clips. Auto is the fastest; another card can cost less in games that need the first one.", gpus)); }
                 cap.push(self.sw("capture_cursor", "Mouse pointer", "Show the pointer in clips, e.g. in menus, phones and inventories. Games that hide it while you play stay clean."));
                 cap.push(self.seg(
                     "codec",
@@ -1866,6 +1869,8 @@ impl Store {
                     min,
                     self.sw("close_to_tray", "Close to tray", "The X button hides Echo; it keeps recording. Quit from the tray icon."),
                 ];
+                #[cfg(windows)]
+                let start = [start, vec![self.sw("run_as_admin", "Run as administrator", "For games that run as administrator: without it your keys don't reach them. Windows asks once; starting with Windows then needs no question.")]].concat();
                 let mut dg = self.sw("discord_game_only", "Only while playing", "Show the Discord status only while Echo sees a game running.");
                 dg.dep = !self.b("discord_presence");
                 dg.why = if dg.dep { "Show in Discord is off".into() } else { String::new() };
@@ -2443,6 +2448,10 @@ pub fn monitors() -> Vec<(String, String)> {
 pub fn monitors() -> Vec<(String, String)> {
     vec![]
 }
+
+#[cfg(test)]
+#[path = "settings_auto_tests.rs"]
+mod auto_tests;
 
 #[cfg(test)]
 mod show_key_tests {

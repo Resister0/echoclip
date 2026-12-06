@@ -1,0 +1,112 @@
+//! Settings > App > "Run as administrator" (Windows). Windows hides the keys pressed in a game that runs as administrator
+//! from a program that doesn't, so Echo's save keys did nothing there (a user's mail, Dec 2026). Turned on, Echo starts
+//! itself again with admin rights (Windows asks once) and the old copy quits; the new one waits for it (--wait-pid).
+//! "Start with Windows" then uses a scheduled task with the highest rights instead of the Run entry, because Windows
+//! skips Run entries that need admin rights without asking. Turned off, the task goes and the Run entry is back.
+
+/// the scheduled task's name
+#[cfg_attr(not(windows), allow(dead_code))]
+const TASK: &str = "Echo (administrator)";
+
+#[cfg_attr(not(windows), allow(dead_code))]
+/// `--wait-pid <pid>` from the command line
+pub fn wait_pid(args: &[String]) -> Option<u32> {
+    args.iter().position(|a| a == "--wait-pid").and_then(|i| args.get(i + 1)?.parse().ok())
+}
+
+#[cfg_attr(not(windows), allow(dead_code))]
+/// schtasks' arguments: make the task (at sign-in, highest rights, replaces an old one) or remove it
+pub fn task_args(exe: &str, on: bool) -> Vec<String> {
+    if on {
+        ["/Create", "/TN", TASK, "/TR", &format!("\"{exe}\" --autostart"), "/SC", "ONLOGON", "/RL", "HIGHEST", "/F"].map(String::from).to_vec()
+    } else {
+        ["/Delete", "/TN", TASK, "/F"].map(String::from).to_vec()
+    }
+}
+
+/// At start: a copy started by "Run as administrator" waits until the old one has quit (15 s at most), so it gets the
+/// single-instance lock instead of showing the old window and quitting.
+#[cfg(windows)]
+pub fn wait_for_old() {
+    let args: Vec<String> = std::env::args().collect();
+    let Some(pid) = wait_pid(&args) else { return };
+    let t = std::time::Instant::now();
+    while echo_core::winutil::pid_alive(pid) && t.elapsed().as_secs() < 15 {
+        std::thread::sleep(std::time::Duration::from_millis(200));
+    }
+}
+
+/// After the settings changed: start again with admin rights when asked and not there yet, and keep the task in step
+/// with the two switches. Returns true when the Run entry should be off (the task starts Echo).
+#[cfg(windows)]
+pub fn apply(on: bool, with_windows: bool) -> bool {
+    use std::sync::atomic::{AtomicBool, Ordering};
+    use echo_core::recorder::log_line;
+    use echo_core::winutil::{echo_elevated, run_elevated};
+    static ASKED: AtomicBool = AtomicBool::new(false);
+    let exe = std::env::current_exe().unwrap_or_default().to_string_lossy().to_string();
+    let admin = echo_elevated();
+    if on && !admin {
+        // this copy was started for it and still has no admin rights (a standard account): no second try, or it loops
+        let again = wait_pid(&std::env::args().collect::<Vec<_>>()).is_some();
+        if !ASKED.swap(true, Ordering::Relaxed) {
+            let pid = std::process::id();
+            if !again && run_elevated(&exe, &format!("--wait-pid {pid}"), false).is_some() {
+                log_line("admin: started again as administrator - this copy quits");
+                let _ = slint::invoke_from_event_loop(crate::rec_core::quit);
+            } else {
+                log_line("admin: Windows didn't allow it - the switch goes back off");
+                let mut s = echo_core::settings::Settings::load();
+                s.run_as_admin = false;
+                let _ = s.save();
+                ASKED.store(false, Ordering::Relaxed);
+                crate::rec_core::toast("Echo still runs normally", "Windows didn't give it administrator rights.", false);
+            }
+        }
+        return false;
+    }
+    let want = on && with_windows;
+    static DONE: std::sync::Mutex<Option<bool>> = std::sync::Mutex::new(None);
+    let mut done = DONE.lock().unwrap_or_else(|e| e.into_inner());
+    if *done != Some(want) {
+        let args = task_args(&exe, want);
+        // removing an admin task needs admin rights too: then Windows asks
+        let ok = if admin || want {
+            std::process::Command::new("schtasks").args(&args).stdout(std::process::Stdio::null()).stderr(std::process::Stdio::null())
+                .status().is_ok_and(|s| s.success())
+        } else {
+            task_exists() && run_elevated("schtasks", &format!("/Delete /TN \"{TASK}\" /F"), true) == Some(0)
+        };
+        if want || ok {
+            log_line(&format!("admin: start-with-Windows task {}", if want { if ok { "made" } else { "couldn't be made" } } else { "removed" }));
+        }
+        *done = Some(want);
+    }
+    want
+}
+
+#[cfg(windows)]
+fn task_exists() -> bool {
+    std::process::Command::new("schtasks").args(["/Query", "/TN", TASK]).stdout(std::process::Stdio::null()).stderr(std::process::Stdio::null())
+        .status().is_ok_and(|s| s.success())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn reads_the_old_copy_to_wait_for() {
+        let a = |v: &[&str]| v.iter().map(|s| s.to_string()).collect::<Vec<_>>();
+        assert_eq!(wait_pid(&a(&["echo.exe", "--wait-pid", "4242"])), Some(4242));
+        assert_eq!(wait_pid(&a(&["echo.exe", "--autostart"])), None);
+        assert_eq!(wait_pid(&a(&["echo.exe", "--wait-pid"])), None);
+    }
+
+    #[test]
+    fn the_task_starts_echo_at_sign_in_with_the_highest_rights() {
+        let on = task_args(r"C:\Echo\EchoClip.exe", true).join(" ");
+        assert!(on.contains(r#""C:\Echo\EchoClip.exe" --autostart"#) && on.contains("ONLOGON") && on.contains("HIGHEST"), "{on}");
+        assert_eq!(task_args("x", false), ["/Delete", "/TN", "Echo (administrator)", "/F"]);
+    }
+}
