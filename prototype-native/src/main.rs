@@ -13,6 +13,10 @@ mod import;
 mod scroll_bench;
 mod edrender;
 mod edseek; // where an export starts reading the clip
+#[cfg(test)]
+mod ed_export_tests; // real exports: a crossfade and a backwards piece
+mod ed_snap; // 6 Dec 2026: editor stage - snap guides and the Centre buttons
+mod ed_play; // 6 Dec 2026: editor play head - Space no longer jumps to the end, drags seek without lag
 mod ed_clipboard; // editor Ctrl+C / Ctrl+V of texts, captions, boxes and layers
 mod ed_capmove; // 3 Dec 2026: captions list - drag a caption to another place in the order
 mod ed_textbmp; // 3 Dec 2026: editor texts over pasted pictures / layers in the preview
@@ -92,6 +96,7 @@ mod autorec; // Record whole games: starts with a game, saves when it closes
 mod showkey; // 2.0.2: Show / hide Echo hotkey (tray <-> in front, over a game)
 mod ownkeys; // 13 Nov 2026: hotkeys pressed inside Echo's own window (the keyboard hook misses those)
 mod titlebar;
+mod adminrun; // Windows: Settings > App > Run as administrator (keys reach games that run as admin)
 mod pl_zoom;
 mod popup;
 mod uiscale; // 11 Nov 2026: 1080p / 1440p look the same (Echo's own size on top of the system's scale)

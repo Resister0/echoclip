@@ -1036,8 +1036,16 @@ impl Writer {
         }
         drop(g);
         cv.notify_one();
+        // once a minute with the total: a stuck ffmpeg wrote this line every few ms, and it pushed everything else
+        // out of a sent log (Dec 2026)
         if gone > 0 {
-            log_line(&format!("audio: ffmpeg didn't read the sound for over {} s - {} ms dropped", Self::MAX_WAIT, gone * 1000 / self.bps));
+            static DROPPED: (std::sync::atomic::AtomicU64, std::sync::atomic::AtomicU64) = (std::sync::atomic::AtomicU64::new(0), std::sync::atomic::AtomicU64::new(0));
+            let ms = DROPPED.0.fetch_add((gone * 1000 / self.bps) as u64, Ordering::Relaxed) + (gone * 1000 / self.bps) as u64;
+            if now_ms().saturating_sub(DROPPED.1.load(Ordering::Relaxed)) >= 60_000 {
+                DROPPED.1.store(now_ms(), Ordering::Relaxed);
+                DROPPED.0.store(0, Ordering::Relaxed);
+                log_line(&format!("audio: ffmpeg didn't read the sound for over {} s - {ms} ms dropped (written once a minute)", Self::MAX_WAIT));
+            }
         }
         true
     }

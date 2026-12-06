@@ -2955,6 +2955,8 @@ async function releasePush(req, env) {
   try {
     await env.DB.prepare("CREATE TABLE IF NOT EXISTS releases (version TEXT PRIMARY KEY, notes TEXT NOT NULL, at INTEGER NOT NULL, sha TEXT)").run();
     if (notes) await env.DB.prepare("INSERT OR IGNORE INTO releases (version, notes, at, sha) VALUES (?, ?, ?, NULL)").bind(v, notes, at).run();
+    await releaseCols(env);
+    await env.DB.prepare("UPDATE releases SET built = 1 WHERE version = ?").bind(v).run();   // it came out
   } catch {}
   console.log("release: pushed", v, assets.length, "files");
   return json({ ok: true, version: v, files: assets.length });
@@ -3211,10 +3213,16 @@ async function releaseCols(env) {
   if (releaseColsOk) return;
   await env.DB.prepare("CREATE TABLE IF NOT EXISTS releases (version TEXT PRIMARY KEY, notes TEXT NOT NULL, at INTEGER NOT NULL, sha TEXT)").run();
   try { await env.DB.prepare("ALTER TABLE releases ADD COLUMN paused INTEGER NOT NULL DEFAULT 0").run(); } catch { /* already there */ }
+  // built: 1 = the release job finished, 0 = only its version commit was seen (a cancelled build), NULL = from before
+  // Dec 2026 (all came out). 2.0.41 and 2.0.43 were cancelled builds that showed up in What's new.
+  try {
+    await env.DB.prepare("ALTER TABLE releases ADD COLUMN built INTEGER").run();
+    await env.DB.prepare("UPDATE releases SET built = 0 WHERE version IN ('2.0.41', '2.0.43')").run();
+  } catch { /* already there */ }
   releaseColsOk = true;
 }
 async function syncReleases(env) {
-  await env.DB.prepare("CREATE TABLE IF NOT EXISTS releases (version TEXT PRIMARY KEY, notes TEXT NOT NULL, at INTEGER NOT NULL, sha TEXT)").run();
+  await releaseCols(env);
   const repo = publicRepo(env);
   const url = `https://api.github.com/repos/${repo}/commits?path=ci/version.txt&per_page=25`;
   let r = await ghFetch(env, url, "application/vnd.github+json");
@@ -3233,7 +3241,7 @@ async function syncReleases(env) {
     const at = Math.floor(Date.parse((c.commit && c.commit.committer && c.commit.committer.date) || "") / 1000) || now();
     // A version can have two commits (a cancelled build, then the real one): only a newer one changes the row, and a
     // pause stays. With a plain replace the two took turns at every sync, and each turn cleared the pause.
-    await env.DB.prepare(`INSERT INTO releases (version, notes, at, sha) VALUES (?, ?, ?, ?)
+    await env.DB.prepare(`INSERT INTO releases (version, notes, at, sha, built) VALUES (?, ?, ?, ?, 0)
       ON CONFLICT(version) DO UPDATE SET notes = excluded.notes, at = excluded.at, sha = excluded.sha
       WHERE excluded.at > releases.at OR releases.sha IS NULL`).bind(v, notes, at, c.sha).run();
   }
@@ -3253,7 +3261,7 @@ async function changesList(env, since) {
     try { await syncReleases(env); } catch (e) { console.log("changes: sync failed", e && e.message); }
   }
   let rows = [];
-  try { rows = ((await env.DB.prepare("SELECT version, notes, at FROM releases ORDER BY at DESC LIMIT 200").all()).results) || []; } catch { /* table not there yet */ }
+  try { await releaseCols(env); rows = ((await env.DB.prepare("SELECT version, notes, at, built FROM releases ORDER BY at DESC LIMIT 200").all()).results) || []; } catch { /* table not there yet */ }
   // only versions that really came out (a build can fail after its commit)
   const latestRel = await releaseOf(env, publicRepo(env), true).catch(() => null);
   const latest = relVersion(latestRel);
@@ -3268,7 +3276,8 @@ async function changesList(env, since) {
   }
   // hidden from "What's new" / the changelog: an emptied text (D1: UPDATE releases SET notes='' WHERE version='…'),
   // or a "What changed?" text starting with "#" (internal builds)
-  let list = rows.filter((x) => x.notes && !String(x.notes).trim().startsWith("#") && (!latest || !newer(x.version, latest)));
+  // and not a build that was cancelled (built = 0; the newest release counts as built even if its job's call got lost)
+  let list = rows.filter((x) => x.notes && !String(x.notes).trim().startsWith("#") && (!latest || !newer(x.version, latest)) && (x.built !== 0 || x.version === latest));
   list.sort((a, b) => (newer(a.version, b.version) ? -1 : newer(b.version, a.version) ? 1 : 0));
   // the newest build is an internal "#" one (e.g. 1.0.69 right after 1.0.68) = the version people actually
   // have and download, with the newest real release's changes in it -> show those changes under that number

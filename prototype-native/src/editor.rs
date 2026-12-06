@@ -360,6 +360,10 @@ pub struct Editor {
     pub normalize: bool,
     pub drag: Option<Drag>,
     pub geo: Geo,
+    /// snap guide lines while something is dragged on the video: (vertical, OSD px) - ed_snap.rs
+    pub guides: Vec<(bool, f64)>,
+    /// Alt was held when the drag started: no snapping
+    pub snap_free: bool,
     /// last overlay handed to mpv (only sent again when it changes)
     pub last_ov: String,
     /// a seek was just sent: mpv's time-pos still shows the old spot for a moment
@@ -747,6 +751,8 @@ impl Editor {
             normalize: false,
             drag: None,
             geo: Geo::default(),
+            guides: Vec::new(),
+            snap_free: false,
             last_ov: String::new(),
             seek_at: None,
             last_tick: None,

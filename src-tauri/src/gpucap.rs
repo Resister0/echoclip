@@ -836,6 +836,7 @@ impl Capture {
             if let Ok(mt) = device.cast::<ID3D11Multithread>() {
                 let _ = mt.SetMultithreadProtected(true);
             }
+            crate::gpuprio::raise(&device, adesc.VendorId, log);
 
             // frame source: one window if asked (falls back to the monitor), else the monitor
             let mut src = None;
@@ -1274,6 +1275,7 @@ struct DarkProbe {
     w: u32,
     h: u32,
     pending: bool,
+    last: Option<u32>, // the last share read, used while the card is still busy with the next copy
 }
 
 impl DarkProbe {
@@ -1296,7 +1298,7 @@ impl DarkProbe {
         };
         let mut t = None;
         device.CreateTexture2D(&td, None, Some(&mut t)).ok()?;
-        Some(DarkProbe { tex: t?, w, h, pending: false })
+        Some(DarkProbe { tex: t?, w, h, pending: false, last: None })
     }
 
     unsafe fn sample(&mut self, ctx: &ID3D11DeviceContext, frame: &ID3D11Texture2D) {
@@ -1314,12 +1316,17 @@ impl DarkProbe {
             return None;
         }
         let mut m = D3D11_MAPPED_SUBRESOURCE::default();
-        ctx.Map(&self.tex, 0, D3D11_MAP_READ, 0, Some(&mut m)).ok()?;
+        if let Err(err) = ctx.Map(&self.tex, 0, D3D11_MAP_READ, D3D11_MAP_FLAG_DO_NOT_WAIT.0 as u32, Some(&mut m)) {
+            // the card hasn't got to the copy yet (a game keeping it full): never wait here, it held up feeding frames
+            self.pending = err.code() == windows::Win32::Graphics::Dxgi::DXGI_ERROR_WAS_STILL_DRAWING;
+            return if self.pending { self.last } else { None };
+        }
         let rows: Vec<&[u8]> = (0..(PROBE_STRIPES * PROBE_ROWS) as usize)
             .map(|y| std::slice::from_raw_parts((m.pData as *const u8).add(y * m.RowPitch as usize), self.w as usize))
             .collect();
         let r = dark_share(&rows);
         ctx.Unmap(&self.tex, 0);
+        self.last = r;
         r
     }
 }
@@ -1853,6 +1860,7 @@ fn encode(cap: &mut impl FrameSrc, pool: usize, pipe: HANDLE, stop: &AtomicBool,
         }
     }
     log("gpu: ffmpeg connected, encoding");
+    crate::encwatch::start(log);
 
     let frame = Duration::from_secs_f64(1.0 / fps as f64);
     let dur = 10_000_000i64 / fps as i64;
@@ -1866,6 +1874,7 @@ fn encode(cap: &mut impl FrameSrc, pool: usize, pipe: HANDLE, stop: &AtomicBool,
     while !stop.load(Ordering::Relaxed) {
         let ev = unsafe { enc.events.GetEvent(MF_EVENT_FLAG_NONE) }.map_err(e("GetEvent"))?;
         let kind = unsafe { ev.GetType() }.map_err(e("GetType"))?;
+        crate::encwatch::event(kind, unsafe { ev.GetStatus() }.map(|h| h.0).unwrap_or(0));
         if kind == METransformNeedInput.0 as u32 {
             // pace to real time
             let due = start + frame * n as u32 + vlock.shift;
@@ -1923,12 +1932,14 @@ fn encode(cap: &mut impl FrameSrc, pool: usize, pipe: HANDLE, stop: &AtomicBool,
                 enc.force_key();
             }
             enc.feed(tex, n as i64 * dur, dur)?;
+            crate::encwatch::fed();
             n += 1;
         } else if kind == METransformHaveOutput.0 as u32 {
             out.clear();
             enc.drain(&mut out)?;
             win.add(out.len());
             crate::framecount::encoded(&out);
+            crate::encwatch::output(out.len());
             if sent == 0 && !out.is_empty() && o.codec != "av1" {
                 // ffmpeg needs the SPS first; when it quits at once this line says whether the encoder sent it
                 log(&format!("gpu: first packet {} bytes, NAL types {:?}", out.len(), crate::failtext::nal_types(&out, o.codec == "hevc", 6)));

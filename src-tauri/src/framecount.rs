@@ -46,8 +46,13 @@ pub struct Report {
 }
 
 impl Report {
+    /// A new recorder start: counts from the totals as they are now, and the pause before it doesn't count (the first
+    /// line after a restart said "1332 new screen pictures/s" and a pause of 3 hours, Dec 2026).
     pub fn new(start: Instant) -> Report {
-        Report { at: Some(start), ..Default::default() }
+        LAST_US.store(0, Ordering::Relaxed);
+        LONGEST_US.store(0, Ordering::Relaxed);
+        let (pics, enc, bunched) = (NEW_PICS.load(Ordering::Relaxed), ENCODED.load(Ordering::Relaxed), BUNCHED.load(Ordering::Relaxed));
+        Report { at: Some(start), pics, enc, bunched, fed: 0 }
     }
 
     /// called for every frame fed: logs the line once a minute
@@ -118,5 +123,10 @@ mod tests {
         assert!(r.line(120, 2.0).unwrap().contains("60 frames/s fed, 50 new screen pictures/s, 60 encoded/s"));
         ENCODED.fetch_add(30, Ordering::Relaxed);
         assert!(r.line(240, 2.0).unwrap().contains("60 frames/s fed, 0 new screen pictures/s, 15 encoded/s - the encoder left out 75 %"));
+        // a restart counts from the totals it finds, not from zero
+        let mut r = Report::new(Instant::now());
+        NEW_PICS.fetch_add(60, Ordering::Relaxed);
+        ENCODED.fetch_add(60, Ordering::Relaxed);
+        assert!(r.line(60, 1.0).unwrap().contains("60 frames/s fed, 60 new screen pictures/s, 60 encoded/s"));
     }
 }
