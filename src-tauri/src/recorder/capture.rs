@@ -365,6 +365,12 @@ impl Recorder {
             order.retain(|&i| i != last);
             order.insert(1, last);
         }
+        // Settings > Quality > Recording GPU: another card than the monitor's goes first, with its own encoder (encgpu.rs)
+        #[cfg(windows)]
+        if let crate::encgpu::Plan::First(m) = crate::encgpu::plan(&cfg.encoder_gpu, crate::gpucap::monitor_vendor(&cfg.monitor), &crate::encgpu::cards().iter().map(|c| c.0).collect::<Vec<_>>()) {
+            log_line(&format!("encoder GPU: {} picked in Settings - {m} first", cfg.encoder_gpu));
+            if let Some(i) = all.iter().position(|x| *x == m) { order.retain(|&x| x != i); order.insert(0, i); }
+        }
         let mut fails: Vec<String> = Vec::new();
         let note_fail = |fails: &mut Vec<String>, mode: &str, pos: u64| {
             fails.push(format!("{mode}: {}", enc_fail_reason(pos)));
@@ -452,6 +458,11 @@ impl Recorder {
                     v.extend(["-vf".into(), "setparams=range=tv:colorspace=bt709:color_primaries=bt709:color_trc=bt709".into()]);
                 }
                 v.extend(enc);
+                // the AMD card picked in Settings (only with frames over the pipe: ffmpeg's own grab would take the device too)
+                #[cfg(windows)]
+                if let Some(n) = crate::encgpu::amf_device(&cfg.encoder_gpu).filter(|_| mode == "cpu" && pipe_name.is_some()) {
+                    v.extend(["-init_hw_device".to_string(), format!("d3d11va=amf:{n}")]);
+                }
                 v.extend(["-color_range", "tv", "-colorspace", "bt709", "-color_primaries", "bt709", "-color_trc", "bt709"].map(String::from));
                 v.extend(["-b:v".to_string(), avg, "-g".to_string(), (cfg.fps * SEG).to_string()]);
                 v

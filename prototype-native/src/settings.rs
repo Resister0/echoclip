@@ -38,7 +38,7 @@ fn defaults() -> Value {
         "shrink_old": false, "shrink_days": 30, "shrink_av1": true, "smart_bitrate": true, "capture_cursor": true,
         "share_watermark": true, "cloud_1440": false, "smart_quality": 72, "pad_buttons": 0, "pad_seconds": 0, "watermark_style": "link",
         "theme": if cfg!(target_os = "linux") { "system" } else { "" }, "theme_accent": "", "theme_bg": "", "theme_hi": "",
-        "monitor": "", "mix_mode": "all", "vol_game": 1.0, "vol_discord": 1.0, "vol_browser": 1.0, "vol_music": 1.0,
+        "monitor": "", "encoder_gpu": "", "mix_mode": "all", "vol_game": 1.0, "vol_discord": 1.0, "vol_browser": 1.0, "vol_music": 1.0,
         "mix_game": true, "mix_discord": true, "mix_browser": false, "mix_music": false, "mic_mono": false,
         "cloud_free_after": false, "link_days": 0, "up_limit": 0, "auto_copy_link": false, "cloud_upload": "favs", "cloud_download": false, "dl_v": 1,
         "capture": "screen", "codec": "h264", "ec_email": "", "cloud_accounts": [], "cloud_target": "",
@@ -1147,6 +1147,8 @@ impl Store {
                     mons.push(opt(&curmon, &format!("{curmon} (not connected)")));
                 }
                 let mut cap = vec![self.sel("monitor", "Monitor", "HDR monitors are converted to normal colours automatically.", mons)];
+                let gpus: Vec<_> = echo_core::encgpu::options(&echo_core::encgpu::cards()).into_iter().map(|(k, l)| opt(&k, &l)).collect();
+                if gpus.len() > 2 { cap.push(self.sel("encoder_gpu", "Recording GPU", "Which graphics card encodes your clips. Auto is the fastest; another card can cost less in games that need the first one.", gpus)); }
                 cap.push(self.sw("capture_cursor", "Mouse pointer", "Show the pointer in clips, e.g. in menus, phones and inventories. Games that hide it while you play stay clean."));
                 cap.push(self.seg(
                     "codec",
