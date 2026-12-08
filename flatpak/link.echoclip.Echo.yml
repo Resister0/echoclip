@@ -35,6 +35,7 @@ finish-args:
   - --talk-name=org.freedesktop.Notifications      # "Clip saved" popups (notify-send)
   - --talk-name=org.freedesktop.ScreenSaver        # idle time (pause recording when away)
   - --talk-name=org.freedesktop.FileManager1       # "Show in folder"
+  - --filesystem=xdg-data/Trash                    # Delete: the Trash portal of KDE PCs needs Trash/files + info at 700 (linux.rs private_trash_dirs)
   - --filesystem=xdg-run/discord-ipc-0             # Discord status ("Playing Echo"), Settings > App
   - --filesystem=xdg-run/app/com.discordapp.Discord     # same, for Flatpak Discord
   - --filesystem=xdg-run/app/dev.vencord.Vesktop        # same, for Flatpak Vesktop

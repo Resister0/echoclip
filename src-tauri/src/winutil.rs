@@ -217,6 +217,71 @@ pub fn processes() -> Vec<(u32, u32, String)> {
     out
 }
 
+/// 8 Dec 2026 (a player: "a way to record without the yellow border" - before, SetIsBorderRequired(false) failed
+/// quietly). Ask Windows once for capture without the yellow border (GraphicsCaptureAccessKind::Borderless; a desktop app gets it
+/// without a prompt). The answer is logged; refused or an older Windows = the border stays.
+pub fn borderless_capture_access() {
+    static ASKED: std::sync::Once = std::sync::Once::new();
+    ASKED.call_once(|| {
+        use windows::Graphics::Capture::{GraphicsCaptureAccess, GraphicsCaptureAccessKind};
+        let r = GraphicsCaptureAccess::RequestAccessAsync(GraphicsCaptureAccessKind::Borderless).and_then(|op| op.get());
+        match r {
+            Ok(s) => crate::recorder::log_line(&format!("gpu: borderless capture: {s:?}")),
+            Err(e) => crate::recorder::log_line(&format!("gpu: borderless capture: not available ({})", e.message())),
+        }
+    });
+}
+
+/// Programs with a window you can see or have minimised, for Settings > Games > Add a game: (pid, exe stem, title of
+/// its biggest window), one per program.
+pub fn open_windows() -> Vec<(u32, String, String)> {
+    use std::collections::HashMap;
+    use windows::Win32::Foundation::{BOOL, LPARAM, RECT};
+    use windows::Win32::UI::WindowsAndMessaging::{EnumWindows, GetWindowRect, IsIconic, IsWindowVisible};
+    // SAFETY: called by EnumWindows with the LPARAM below, a pointer to the live `wins` Vec
+    unsafe extern "system" fn each(h: HWND, l: LPARAM) -> BOOL {
+        let v = &mut *(l.0 as *mut Vec<(isize, u32, i64)>);
+        if IsWindowVisible(h).as_bool() {
+            let mut r = RECT::default();
+            let area = if GetWindowRect(h, &mut r).is_ok() { (r.right - r.left) as i64 * (r.bottom - r.top) as i64 } else { 0 };
+            // a minimised window is tiny but counts (the game behind Echo's window)
+            if area >= 320 * 240 || IsIconic(h).as_bool() {
+                let mut pid = 0u32;
+                GetWindowThreadProcessId(h, Some(&mut pid));
+                v.push((h.0 as isize, pid, area.max(1)));
+            }
+        }
+        BOOL(1)
+    }
+    let mut wins: Vec<(isize, u32, i64)> = Vec::new();
+    // SAFETY: `each` only casts the LPARAM back to this Vec, which outlives the EnumWindows call
+    unsafe {
+        let _ = EnumWindows(Some(each), LPARAM(&mut wins as *mut _ as isize));
+    }
+    let names: HashMap<u32, String> = processes().into_iter().map(|(p, _, n)| (p, n)).collect();
+    let mut best: HashMap<u32, (i64, isize)> = HashMap::new();
+    for (h, pid, area) in wins {
+        let e = best.entry(pid).or_insert((0, h));
+        if area > e.0 {
+            *e = (area, h);
+        }
+    }
+    let mut out = Vec::new();
+    for (pid, (_, h)) in best {
+        let Some(n) = names.get(&pid) else { continue };
+        let mut title = [0u16; 256];
+        // SAFETY: h came from EnumWindows just now; a window closed meanwhile only gives an empty title
+        let len = unsafe { GetWindowTextW(HWND(h as _), &mut title) };
+        let title = String::from_utf16_lossy(&title[..len.max(0) as usize]);
+        if title.trim().is_empty() {
+            continue; // tool windows and hidden helpers
+        }
+        let stem = n.strip_suffix(".exe").or_else(|| n.strip_suffix(".EXE")).unwrap_or(n).to_string();
+        out.push((pid, stem, title));
+    }
+    out
+}
+
 /// VR (Quest Link / Air Link, SteamVR, Virtual Desktop): the game draws into the headset and the monitor
 /// shows the desktop, but the game's own PC window shows the player's view (that's what Moments records).
 /// When a VR runtime runs: the biggest visible window of a process that loaded a VR library.

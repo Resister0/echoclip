@@ -5,6 +5,7 @@
 //!   every save, like Echo) - never favourites; its notes (what went, with Undo; a heads-up at 90 %) at the end
 //! - sound previews + your own .wav per sound (Choose / Reset)
 //! - Sort clips into game folders, Home tips again, Send feedback, Send log (Echo's server, lib_net).
+//! - Settings > Games > Add a game: its two dialogs (the logic is add_game.rs).
 use crate::settings::Store;
 use crate::AppWindow;
 use serde_json::{json, Value};
@@ -847,6 +848,49 @@ fn self_test_done(run: u64, res: Result<Vec<(String, bool, String)>, String>) {
     if let Some(r) = SELFTEST_REFRESH.with(|x| x.borrow().clone()) {
         r();
     }
+}
+
+/// Settings > Games > Add a game (8 Dec 2026): pick the game from the programs open now or type its program name,
+/// then name it - add_game.rs is the logic, echo-core's Recorder::add_game remembers it
+pub fn add_game_dialog(a: &AppWindow, store: Rc<RefCell<Store>>, refresh: Rc<dyn Fn()>) {
+    use slint::{ModelRc, VecModel};
+    let progs = echo_core::recorder::open_programs();
+    let rows = crate::add_game::rows(&progs);
+    crate::ask(a, "Add a game", crate::add_game::intro(progs.is_empty()), &[("Cancel", "", ""), ("Next", "typed", "primary")], Some("mygame.exe"), "typed", move |a, v, text| {
+        if let Some((exe, guess)) = crate::add_game::pick(&v, &text, &progs) {
+            name_game_dialog(a, exe, guess, store, refresh);
+        }
+    });
+    let items: Vec<crate::DItem> = rows.into_iter().map(|(l, s, v)| crate::DItem { label: l.into(), sub: s.into(), value: v.into() }).collect();
+    a.global::<crate::Dlg>().set_items(ModelRc::new(VecModel::from(items)));
+}
+
+/// Add a game, second step: the name clips and the folder get, filled in with Echo's guess
+fn name_game_dialog(a: &AppWindow, exe: String, guess: String, store: Rc<RefCell<Store>>, refresh: Rc<dyn Fn()>) {
+    crate::ask(a, "Name the game", "Clips of it get this name and their own folder.", &[("Cancel", "", ""), ("Add game", "ok", "primary")], Some("Game name"), "ok", move |a, v, text| {
+        if v != "ok" {
+            return;
+        }
+        let Some(rc) = crate::rec_core::rec() else {
+            crate::toast(a, "This window isn't the Echo that records - add the game there");
+            return;
+        };
+        match rc.add_game(&exe, &text) {
+            Ok(name) => {
+                {
+                    let mut st = store.borrow_mut();
+                    st.reload();
+                    if !st.games.iter().any(|g| g.eq_ignore_ascii_case(&name)) {
+                        st.games.push(name.clone());
+                    }
+                }
+                refresh();
+                crate::toast(a, format!("Added {name} - Echo treats it as a game from now on, also in a window"));
+            }
+            Err(e) => crate::toast(a, e),
+        }
+    });
+    a.global::<crate::Dlg>().set_text(guess.into());
 }
 
 #[cfg(test)]

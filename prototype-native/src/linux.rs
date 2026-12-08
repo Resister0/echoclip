@@ -261,7 +261,11 @@ pub fn trash(p: &Path) -> Result<(), String> {
     if gio.as_ref().is_ok_and(|s| s.success()) && gone(p) {
         return Ok(());
     }
-    let r = if linuxutil::in_flatpak() { portal_trash(p) } else { spec_trash(p) };
+    let r = if linuxutil::in_flatpak() {
+        portal_trash(p).or_else(|e| if private_trash_dirs() { portal_trash(p) } else { Err(e) })
+    } else {
+        spec_trash(p)
+    };
     match r {
         Ok(()) if gone(p) => Ok(()),
         Ok(()) => Err("Couldn't move it to the Trash - nothing was deleted".into()),
@@ -272,10 +276,31 @@ pub fn trash(p: &Path) -> Result<(), String> {
     }
 }
 
+/// 8 Dec 2026: xdg-desktop-portal up to 1.22 (Fedora 44, Bazzite, Nobara) trashes nothing unless ~/.local/share/Trash/
+/// files and info are mode 700, and KDE makes them 755 - every Delete in the Flatpak failed on KDE (newer portals drop
+/// the rule). The Flatpak may touch that folder (xdg-data/Trash in the manifest): make the two folders private, as the
+/// portal itself creates them. true = something changed, worth one more try.
+fn private_trash_dirs() -> bool {
+    use std::os::unix::fs::PermissionsExt;
+    let Some(home) = std::env::var_os("HOME") else { return false };
+    let mut changed = false;
+    for d in ["files", "info"] {
+        let p = Path::new(&home).join(".local/share/Trash").join(d);
+        let Ok(m) = std::fs::metadata(&p) else { continue };
+        if m.is_dir() && m.permissions().mode() & 0o777 != 0o700 && std::fs::set_permissions(&p, std::fs::Permissions::from_mode(0o700)).is_ok() {
+            log_line(&format!("trash: made {} private (700) - the Trash portal needs that", p.display()));
+            changed = true;
+        }
+    }
+    changed
+}
+
 /// The Flatpak's Trash portal (org.freedesktop.portal.Trash.TrashFile: 1 = done).
 fn portal_trash(p: &Path) -> Result<(), String> {
     use std::os::fd::IntoRawFd;
-    let f = std::fs::File::open(p).map_err(|e| e.to_string())?;
+    // 8 Dec 2026: read-write, like GLib's own Trash client - the portal won't trash a file the app only opened to read,
+    // and answered 0 ("said no") for every clip in the Flatpak (a Bazzite player couldn't delete anything)
+    let f = std::fs::OpenOptions::new().read(true).write(true).open(p).map_err(|e| e.to_string())?;
     let fd = unsafe { dbus::arg::OwnedFd::new(f.into_raw_fd()) };
     let c = dbus::blocking::Connection::new_session().map_err(|e| e.to_string())?;
     let px = c.with_proxy("org.freedesktop.portal.Desktop", "/org/freedesktop/portal/desktop", Duration::from_secs(20));

@@ -56,6 +56,10 @@ pub use audio::*;
 #[path = "recorder/games.rs"]
 mod games;
 pub use games::*;
+// games added by hand (Settings > Games > Add a game) and the open programs to pick one from
+#[path = "recorder/mygames.rs"]
+mod mygames;
+pub use mygames::{open_programs, program_key, Program};
 // the Record while it runs (video aside, sound encoded as it goes), saving it, and saving one cut off by a crash
 #[path = "recorder/recfeed.rs"]
 mod recfeed;

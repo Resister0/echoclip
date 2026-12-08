@@ -23,6 +23,16 @@ pub struct GameRule {
     pub folder: bool,
 }
 
+/// A game added by hand (Settings > Games > Add a game): its program, so Echo treats it as a game even in a window.
+#[derive(Serialize, Deserialize, Clone, PartialEq, Debug, Default)]
+#[serde(default)]
+pub struct MyGame {
+    /// the program's file name without ".exe", lower case ("mygame")
+    pub exe: String,
+    /// the name clips and the game folder get
+    pub name: String,
+}
+
 /// One cloud account: provider ("filen", "gdrive", "mega", "pcloud", "webdav", "sftp", "s3", "folder"),
 /// a label for the UI (email / server), and the folder inside it that holds Echo/.
 #[derive(Serialize, Deserialize, Clone, PartialEq, Debug, Default)]
@@ -210,6 +220,11 @@ pub struct Settings {
     pub folder_alias: std::collections::BTreeMap<String, String>,
     /// apps you removed from "Your games" and never wants treated as a game
     pub not_games: Vec<String>,
+    /// games added by hand (8 Dec 2026: a player's game was never noticed - not full screen, not on Echo's list)
+    pub my_games: Vec<MyGame>,
+    /// a full-screen program Echo doesn't know counts as a game (off = only Echo's known games + my_games; 8 Dec 2026,
+    /// a player: "annoyed that it starts recording anything that has been fullscreened")
+    pub fullscreen_games: bool,
     /// the first-start setup was shown
     pub setup_done: bool,
     /// re-encode clips older than shrink_days to about half their size while the PC is idle
@@ -352,6 +367,8 @@ impl Default for Settings {
             lib_view: "grid".into(),
             folder_alias: Default::default(),
             not_games: Vec::new(),
+            my_games: Vec::new(),
+            fullscreen_games: true,
             setup_done: false,
             shrink_old: false,
             shrink_days: 30,

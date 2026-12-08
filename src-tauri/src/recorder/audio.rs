@@ -932,6 +932,7 @@ pub static AUDIO_SETUP: Mutex<String> = Mutex::new(String::new());
 
 pub(super) fn set_mixer(c: &Settings) {
     *NOT_GAMES.lock().unwrap() = c.not_games.iter().map(|n| n.to_lowercase()).collect();
+    super::mygames::set_my_games(c);
     for (i, v) in [c.vol_game, c.vol_discord, c.vol_browser, c.vol_music].iter().enumerate() {
         APP_VOL[i].store(v.clamp(0.0, 2.0).to_bits(), Ordering::Relaxed);
     }

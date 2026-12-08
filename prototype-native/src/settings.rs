@@ -23,7 +23,7 @@ fn defaults() -> Value {
         "hotkeys": [{"keys": "Alt+F10", "seconds": 30}, {"keys": "Alt+F11", "seconds": 180}],
         "resolution": "native", "fps": 60, "bitrate_mbps": 33,
         "desktop_audio": true, "desktop_volume": 1.0, "mic": true, "mic_volume": 1.0, "mic_device": "",
-        "app_tracks": true,
+        "app_tracks": true, "fullscreen_games": true,
         "clips_dir": PathBuf::from(home).join("Videos").join("EchoClips").to_string_lossy(),
         "max_storage_gb": 0, "start_with_windows": false, "run_as_admin": false, "start_minimized": false, "close_to_tray": true,
         "discord_presence": true, "discord_game_only": false,
@@ -1277,6 +1277,11 @@ impl Store {
                         "Start fresh after each clip",
                         "After a clip is saved the replay buffer starts empty, so the next clip never repeats the same moments.",
                     ),
+                    self.sw(
+                        "fullscreen_games",
+                        "Full-screen apps count as games",
+                        "Off = only games Echo knows and the ones you add below are recorded as games.",
+                    ),
                 ];
                 // right under what it belongs to; on the Quality page it looked like a second answer to the same question
                 if cfg!(windows) {
@@ -1303,7 +1308,8 @@ impl Store {
                         .unwrap_or((true, true))
                 };
                 let mut names: Vec<String> = self.games.clone();
-                for r in &rules {
+                let mine = self.v.get("my_games").and_then(|x| x.as_array()).cloned().unwrap_or_default();
+                for r in rules.iter().chain(mine.iter()) {
                     if let Some(n) = r["name"].as_str() {
                         if !names.iter().any(|x| x.eq_ignore_ascii_case(n)) {
                             names.push(n.into());
@@ -1329,6 +1335,8 @@ impl Store {
                 if list.is_empty() {
                     list.push(R { kind: "info", sub: "No games yet - play something with Echo running.".into(), ..Default::default() });
                 }
+                // 8 Dec 2026: a game Echo doesn't notice by itself (in a window, not on its list) - add_game.rs
+                list.push(self.button("Add a game", "For a game Echo doesn't notice by itself, e.g. one you play in a window", "Add", "gameadd"));
                 (
                     "Games".into(),
                     "Choose per game whether Echo records it and gives it its own folder. Games show up here after you've played them with Echo running.".into(),

@@ -1144,14 +1144,17 @@ export component MenuRow inherits Rectangle {
     in property <bool> on;      // tick in front
     in property <bool> tick-room;
     in property <string> badge; // e.g. "default"
+    in property <bool> dim;     // greyed out and not clickable
     callback clicked;
     callback right-clicked;
     height: 36px;
+    opacity: dim ? 0.45 : 1;
     // a row sits 5 px inside its menu's r-m corner: a smaller corner keeps the gap even (U10)
     border-radius: T.r-s;
-    HoverC { on: ta.has-hover; border-radius: parent.border-radius; }
+    HoverC { on: ta.has-hover && !root.dim; border-radius: parent.border-radius; }
     ta := TouchArea {
-        mouse-cursor: pointer;
+        enabled: !root.dim;
+        mouse-cursor: root.dim ? default : pointer;
         clicked => { root.clicked(); }
         pointer-event(e) => {
             if (e.button == PointerEventButton.right && e.kind == PointerEventKind.up) {

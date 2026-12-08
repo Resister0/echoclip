@@ -43,6 +43,7 @@ mod wl_dnd; // drag and drop on Linux Wayland (winit 0.30 has none there): feeds
 mod lib_shots;
 mod lib_import;
 mod tidy;
+mod add_game; // Settings > Games > Add a game: the pick list and answers (dialogs in lib_set.rs)
 mod hk_len; // 29 Nov 2026: "Custom…" clip length for a hotkey (90, 1:30, 1m 30s)
 mod storage; // 29 Nov 2026: the Storage window - This PC + the places row (Echo Cloud's list is in cloud.rs)
 mod cleanup; // session cleanup: more Tidy up / Echo Cloud space categories
@@ -805,6 +806,7 @@ fn ask(a: &AppWindow, title: &str, msg: &str, choices: &[(&str, &str, &str)], in
     d.set_choices(ModelRc::new(VecModel::from(
         choices.iter().map(|(l, v, k)| DChoice { label: (*l).into(), value: (*v).into(), kind: (*k).into() }).collect::<Vec<_>>(),
     )));
+    d.set_items(Default::default()); // add_game.rs fills the pick list after ask()
     d.set_input(input.is_some());
     d.set_placeholder(input.unwrap_or("").into());
     d.set_text("".into());
@@ -1654,6 +1656,9 @@ fn main() {
             }
             // audit (9 Nov): Settings > Games Remove = Echo's two choices + Echo's own forget_game (games.json, its icon,
             // the per-game rule; "never" also adds it to not_games) - the native version only wrote not_games
+            if act == "gameadd" {
+                return lib_set::add_game_dialog(&a, store.clone(), r.clone());
+            }
             if let Some(g) = act.strip_prefix("gameremove:") {
                 let g = g.to_string();
                 let (store, r) = (store.clone(), r.clone());

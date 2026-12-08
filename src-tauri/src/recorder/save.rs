@@ -187,8 +187,13 @@ impl Recorder {
         let _one_at_a_time = self.save_lock.lock().unwrap_or_else(|e| e.into_inner());
         let t0 = Instant::now();
         let list = || -> Result<Vec<(SystemTime, PathBuf)>, String> {
-            let mut v: Vec<(SystemTime, PathBuf)> = fs::read_dir(&self.buf_dir)
-                .map_err(err)?
+            // 8 Dec 2026: no buffer folder at all = the recorder never started (a full /tmp on a Bazzite PC): say the
+            // buffer is empty, not "No such file or directory (os error 2)"
+            let dir = match fs::read_dir(&self.buf_dir) {
+                Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(Vec::new()),
+                r => r.map_err(err)?,
+            };
+            let mut v: Vec<(SystemTime, PathBuf)> = dir
                 .filter_map(|e| e.ok().map(|e| e.path()))
                 .filter(|p| p.extension().map_or(false, |x| x == "ts"))
                 .filter_map(|p| modified(&p).map(|t| (t, p)))

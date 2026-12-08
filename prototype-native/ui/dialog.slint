@@ -1,12 +1,19 @@
 // Echo's #confirm dialog (confirmBox / choiceBox / askText): dark blurred backdrop, .dlg 400 px panel, title 17 px,
 // muted message, buttons right-aligned. One global drives it; Rust opens it (main.rs ask()) and gets the answer.
-import { T, Btn } from "theme.slint";
+import { T, Btn, HoverC } from "theme.slint";
 import { Tr } from "i18n.slint"; // app languages (src/i18n.rs)
 
 export struct DChoice {
     label: string,
     value: string,   // what answer() gets ("" = same as closing)
     kind: string,    // "" / "primary" / "delb" (filled red)
+}
+
+// a row of the dialog's pick list (Settings > Games > Add a game): a click answers `value`
+export struct DItem {
+    label: string,
+    sub: string,
+    value: string,
 }
 
 export global Dlg {
@@ -19,6 +26,7 @@ export global Dlg {
     in-out property <string> text;         // the field's text (Rust reads it with the answer)
     in-out property <string> enter;        // the value Enter answers ("" = Enter does nothing - choiceBox)
     in-out property <bool> secret;         // the field hides what's typed (cloud passwords)
+    in-out property <[DItem]> items;       // a list to pick from under the message (empty = none); ask() clears it
     // Echo's sendFeedback form - the field takes several lines (Enter = new line), a second field
     // (email) and a checkbox under it. Rust sets these right after ask() and clears `form` with the answer.
     in-out property <bool> form;
@@ -88,6 +96,48 @@ export component DialogLayer inherits Rectangle {
                 font-size: T.fs-m;
                 color: T.muted;
                 wrap: word-wrap;
+            }
+            // the pick list: up to about 6 rows tall, then it scrolls
+            if Dlg.items.length > 0: Rectangle {
+                height: min(Dlg.items.length * 46px, 276px) + 2px + 12px;
+                Rectangle {
+                    y: 12px;
+                    height: parent.height - 12px;
+                    border-radius: T.r-m;
+                    border-width: 1phx;
+                    border-color: T.line;
+                    clip: true;
+                    Flickable {
+                        content-height: Dlg.items.length * 46px;
+                        VerticalLayout {
+                            for it in Dlg.items: Rectangle {
+                                height: 46px;
+                                HoverC { on: ita.has-hover; }
+                                VerticalLayout {
+                                    padding-left: 12px;
+                                    padding-right: 12px;
+                                    alignment: center;
+                                    Text {
+                                        text: it.label;
+                                        font-size: T.fs-m;
+                                        color: T.text;
+                                        overflow: elide;
+                                    }
+                                    if it.sub != "": Text {
+                                        text: it.sub;
+                                        font-size: T.fs-xs;
+                                        color: T.muted;
+                                        overflow: elide;
+                                    }
+                                }
+                                ita := TouchArea {
+                                    mouse-cursor: pointer;
+                                    clicked => { Dlg.answer(it.value); }
+                                }
+                            }
+                        }
+                    }
+                }
             }
             // always there (an `if` would hide its id from take-focus), collapsed when not asked for
             VerticalLayout {

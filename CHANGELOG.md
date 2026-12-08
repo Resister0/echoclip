@@ -11,6 +11,14 @@ internal builds). Release builds since the open-source switch come from this rep
 - The tips in the Copy menu and the speed menu show next to what you point at (they showed in the top-left corner, and the Copy menu's not at all)
 - Menus: rows fade their hover in and out and keep an even gap to the menu's corners; "Record whole games" in the Record menu is one row with Echo's switch, which no longer flips back for a moment after a click, and "Recording settings…" opens on the Recording tab
 - Record turns red with "Starting…" the moment you click it (with other Recording settings Echo restarts its recorder first, about a second) instead of greying out
+- Windows: sound is recorded at 48 kHz at most - a headset running at 96 kHz (like SteelSeries Sonar) made 4K 60 fps recording lose frames
+- Windows: no yellow border around the recorded window or screen (Echo now asks Windows for border-free capture)
+- Settings > Games: "Full-screen apps count as games" - turn it off and Echo records only the games it knows and the ones you add, not every full-screen app
+- Settings > Games has "Add a game": pick a game Echo doesn't notice by itself (for example one you play in a window) from the programs that are open, or type its program name, and Echo records it as that game from then on
+- Linux Flatpak: Delete works on KDE desktops (Bazzite, Nobara, Fedora KDE) - the clip goes to the Trash instead of "the desktop's Trash said no"
+- Linux AppImage on Bazzite, Silverblue or SteamOS without gpu-screen-recorder: Echo now says to use its Flatpak (it has the recorder built in) instead of a dnf command those systems can't run
+- Saving with nothing recorded yet says the buffer is empty instead of "No such file or directory"
+- The Record menu's "Pause recording" is a plain button now (Pause, or Resume while paused) that no longer flips back after a click, and it is greyed out while nothing records
 - Settings rows fade their hover light out as the mouse moves on, like on the website
 - Home's short freeze when it opens is much smaller, also coming back from Settings or the Library: the video player is kept ready while you use Echo's window (it's let go a few minutes later, or a minute after Echo goes behind other windows), and its library stays loaded
 - Home's "Up next": an older clip after the new ones now plays in Home's own player like the others (it opened the full player)

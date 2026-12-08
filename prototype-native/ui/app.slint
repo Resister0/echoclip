@@ -9,7 +9,7 @@ import { Pp, PpOpt, PpBox, PpLink, PpMoment, PpField } from "lib_profile_page.sl
 import { Fx, FxPart, FxLayer } from "lib_fx.slint"; // background effect
 import { SDrop, SDropLayer } from "settings.slint"; // shared Settings dropdown list
 import { S, Cp, EcPlans, EcPlan, SOpt, SRow, SBox, SNav, ThemeCard, SettingsPage, SettingsNav, TopGlow } from "settings.slint";
-import { Dlg, DChoice, DialogLayer } from "dialog.slint";
+import { Dlg, DChoice, DItem, DialogLayer } from "dialog.slint";
 import { Tidy, TRow, TidyLayer } from "tidy.slint";
 import { Shots, Shot, ShotsPage, ShotViewer } from "lib_shots.slint";
 import { DropG, DropOverlay } from "drop.slint"; // drag and drop files onto the window
@@ -45,7 +45,7 @@ import "fonts/JetBrainsMono-SemiBold.ttf";
 export { Focus }
 
 export { Fx, FxPart, Pf, PfBadge, PfClip, PfSwatch, Pp, PpOpt, PpBox, PpLink, PpMoment, PpField }
-export { Card, GridRow, FOpt, FLine, Flip, HoverVid, Lib, CDrag, Tidy, TRow, Shots, Shot, Play, Toast, Notes, Note, S, SOpt, SRow, SBox, SNav, ThemeCard, T, Dlg, DChoice, HomeState, Upd, UpdOld, Su, SuStep, LangItem, Tour, Cp, EcPlans, EcPlan, Cm, CmItem, Ecm, EcmRow, Ed, EdSeg, EdTxt, EdTick, EdAud, EdMenu }
+export { Card, GridRow, FOpt, FLine, Flip, HoverVid, Lib, CDrag, Tidy, TRow, Shots, Shot, Play, Toast, Notes, Note, S, SOpt, SRow, SBox, SNav, ThemeCard, T, Dlg, DChoice, DItem, HomeState, Upd, UpdOld, Su, SuStep, LangItem, Tour, Cp, EcPlans, EcPlan, Cm, CmItem, Ecm, EcmRow, Ed, EdSeg, EdTxt, EdTick, EdAud, EdMenu }
 
 export struct NavItem {
     id: string,      // "all" / "today" / "week" / "fav" / "edited" / "cloud" / "shots" / "game:<folder>" / "tag:<tag>"
@@ -714,6 +714,7 @@ export component AppWindow inherits Window {
     in property <bool> rec-busy; // Record is busy (starting / saving the recording): disabled look
     in-out property <bool> rec-auto; // Settings "Record whole games" (the Record button's menu)
     in-out property <bool> rec-paused; // Pause recording = privacy mode on (the Record button's menu, the tray, the privacy key)
+    in property <bool> rec-can-pause; // the menu's Pause works only while it records (or Resume while paused)
     in property <bool> combine-busy; // a montage is being made (rec_core::combine_ui)
     in property <bool> rec-mic-off;
     in property <string> rec-saving;
@@ -1225,12 +1226,14 @@ export component AppWindow inherits Window {
                                     S.set("auto_record", root.rec-auto ? "true" : "false");
                                 }
                             }
-                            // 8 Dec 2026: the on/off switch a tester asked for - the privacy key's pause, without a key
-                            MenuSwitchRow {
-                                on: root.rec-paused;
-                                text: Tr.t("Pause recording");
-                                sub: Tr.t("Nothing is recorded and the replay buffer is emptied until you turn it off.");
-                                toggled => {
+                            // 8 Dec 2026: the privacy key's pause, without a key - a plain button (was a switch: it could
+                            // be switched on with nothing recording, and it flicked back): Pause while it records,
+                            // Resume while paused, greyed out otherwise
+                            MenuRow {
+                                text: root.rec-paused ? Tr.t("Resume recording") : Tr.t("Pause recording");
+                                dim: !root.rec-can-pause;
+                                clicked => {
+                                    recmenu.close();
                                     root.rec-paused = !root.rec-paused;
                                     root.rec-act("pause");
                                 }

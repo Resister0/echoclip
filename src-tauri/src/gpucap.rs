@@ -806,7 +806,9 @@ unsafe fn item_source(device: &ID3D11Device, item: windows::Graphics::Capture::G
     let pool = Direct3D11CaptureFramePool::CreateFreeThreaded(&d3d, fmt, 2, size).map_err(e("frame pool"))?;
     let session = pool.CreateCaptureSession(&item).map_err(e("capture session"))?;
     let _ = session.SetIsCursorCaptureEnabled(cursor);
-    let _ = session.SetIsBorderRequired(false); // Windows 11 only - ignored elsewhere
+    // 8 Dec 2026: the border goes only for an app that asked for borderless capture first (winutil)
+    crate::winutil::borderless_capture_access();
+    let _ = session.SetIsBorderRequired(false); // Windows 11 / 10 2104+ - ignored elsewhere
     session.StartCapture().map_err(e("StartCapture"))?;
     let (w, h) = ((size.Width.max(2) as u32) & !1, (size.Height.max(2) as u32) & !1);
     Ok((Source::Win { _item: item, pool, _session: session, d3d, size }, w, h))

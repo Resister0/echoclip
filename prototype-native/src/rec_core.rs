@@ -666,7 +666,11 @@ fn draw_status(a: &AppWindow) {
     };
     a.set_rec_state(state.into());
     a.set_rec_on(on && paused.is_empty());
-    a.set_rec_paused(paused == "privacy");
+    // 8 Dec 2026: Echo's own flag, not the recorder's pause reason - after Resume the reason stays "privacy" until the
+    // watch loop restarts the recorder (up to ~3 s), and the menu flicked back to "paused" meanwhile
+    let privacy = PRIVACY_ON.load(Ordering::Relaxed);
+    a.set_rec_paused(privacy);
+    a.set_rec_can_pause(privacy || (on && paused.is_empty()));
     let mode = r.mode.lock().map(|m| m.clone()).unwrap_or_default();
     let err = START_ERR.lock().map(|e| e.clone()).unwrap_or_default();
     // 29 Nov 2026: paused on purpose is not a problem - the card and the top bar said "Restart recorder" while
@@ -676,7 +680,7 @@ fn draw_status(a: &AppWindow) {
         "nogame" => "Starts by itself when a game opens",
         "window" => "Starts again when the game window is open",
         "idle" => "Starts again when you're back",
-        "privacy" if cfg.privacy_key.is_empty() => "Turn Pause recording off to record again (the Record button's menu or the tray)",
+        "privacy" if cfg.privacy_key.is_empty() => "Press Resume recording to record again (the Record button's menu or the tray)",
         "privacy" => "Press the privacy key again to record",
         "game" => "This game is set to not record",
         _ => "Paused",
@@ -1101,7 +1105,7 @@ pub fn do_privacy() {
     let n = rec.wipe_buffer();
     recorder::log_line(&format!("privacy mode on: recorder paused, {n} buffer segments deleted"));
     recorder::play_sound(Sound::Stopped, &cfg, false);
-    toast("Privacy mode", if cfg.privacy_key.is_empty() { "Recording paused and the buffer is empty - turn Pause recording off to record again" } else { "Recording paused and the buffer is empty - press the key again to record" }, true);
+    toast("Privacy mode", if cfg.privacy_key.is_empty() { "Recording paused and the buffer is empty - press Resume recording to record again" } else { "Recording paused and the buffer is empty - press the key again to record" }, true);
 }
 
 /// Start or stop the long (full-session) recording.
