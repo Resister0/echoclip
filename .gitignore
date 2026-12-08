@@ -18,3 +18,4 @@ clipper_ffmpeg.log
 
 # design tool state - never commit or deploy
 .taste-skill/
+ci/lint/node_modules/

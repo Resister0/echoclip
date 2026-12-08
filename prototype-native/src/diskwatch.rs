@@ -45,7 +45,7 @@ fn check() {
     let (bs, cs) = (buf.to_string_lossy().into_owned(), clips.to_string_lossy().into_owned());
     let need = buffer_need(cfg.buffer_seconds(), cfg.bitrate_mbps, if cfg.app_tracks { 7 } else { 3 });
     let other = if same_drive(&bs, &cs, buf_free, clips_free) { None } else { Some(clips_free) };
-    let w = warning(&drive_name(&bs, "The temp folder's drive"), buf_free, need, other, &drive_name(&cs, "The drive with your clips"))
+    let w = warning(&drive_name(&bs, "The replay buffer's drive"), buf_free, need, other, &drive_name(&cs, "The drive with your clips"))
         .unwrap_or_default();
     let old = std::mem::replace(&mut *WARN.lock().unwrap_or_else(|e| e.into_inner()), w.clone());
     if old != w {

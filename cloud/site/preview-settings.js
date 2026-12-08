@@ -1,16 +1,20 @@
 // The other Settings pages of the homepage preview, loaded when one is opened. Names and lines are the app's own
 // (settings.rs), so its language packs (/app-lang) translate them. A row: kind, name, line under it, value.
 // sw = switch (on?), seg = [choices, chosen], sel = choices a click goes through, sl = slider (% or [%, text]),
-// btn = a button, val = [value, button]; ["info", text] = a line on its own; a box title is a row of one.
-// The 4th item of a page is the line under it. Brought up to date with Echo 2.0.36 on 3 Dec 2026.
+// val = [value, button]; ["info", text] = a line on its own; a box title is a row of one.
+// btn = a button, or [button, second button]. The 4th item of a page is the line under it. Brought up to date with
+// the Echo after 2.0.47 on 7 Dec 2026 (the rows settings.rs shows on Windows, signed out).
 window.ECHO_SET = {
   quality: ["Quality", "How sharp and smooth your clips are, and how much space they take.", [
+    // banner = the summary card: big line, GPU line, [number, what] x2 (Smart bitrate on: 20 Mbps top, 60 % average)
+    ["banner", "1080p  ·  60 fps  ·  avg 12 Mbps", "Zero-copy GPU pipeline (hardware H.264)", [["≈ 92.0 MB", "per minute"], ["≈ 46.0 MB", "per 30s clip"]]],
     ["Settings for"],
     ["seg", "Clipping", "Your clip hotkeys and the replay buffer.", [["Clipping", "Recording"], 0]],
     ["Preset"],
+    ["presets", [["Low", "720p · 30 FPS · 6 Mbps"], ["Standard", "1080p · 60 FPS · 12 Mbps"], ["High", "Native · 60 FPS · 20 Mbps"], ["Ultra", "Native · 60 FPS · 40 Mbps"], ["Custom", ""]], 1],
     ["seg", "Resolution", "Scaled on the GPU, never upscaled", [["Native", "1440p", "1080p", "720p"], 2]],
     ["seg", "Frame rate", "", [["30", "60", "120", "144"], 1]],
-    ["sl", "Bitrate", "Average. Busy moments can use up to 20 Mbps. About 12 Mbps average is plenty for 1080p at 60 fps.", [15, "12 Mbps"]],
+    ["sl", "Bitrate", "Average. Busy moments can use up to 20 Mbps. About 12 Mbps average is plenty for 1080p at 60 fps.", [18, "12 Mbps", 4, 48, "Mbps"]],
     ["sw", "Smart bitrate", "Busy moments (running, driving, fights) can go well above the bitrate, calm moments use much less. Clips stay about the same size, but action looks sharper.", 1],
     ["seg", "Smart bitrate quality", "Busy moments get up to 1.7x the bitrate. The presets use this.", [["Balanced", "High", "Very high"], 0]],
     ["Capture"],
@@ -40,7 +44,7 @@ window.ECHO_SET = {
     ["When to record"],
     ["seg", "What Echo records", "Always ready to clip, also on the desktop with no game open.", [["Desktop + games", "Games + voice calls", "Games only"], 0]],
     ["seg", "While a game is open", "", [["Whole monitor", "Only the game window"], 0]],
-    ["sel", "Pause when idle", "Pause background recording while you're away from the PC; it starts again on your next key or mouse move", ["Never", "After 5 min", "After 10 min", "After 20 min", "After 30 min"]],
+    ["sel", "Pause when idle", "Pause recording while you're away from the PC (never during a game or a voice call). It starts again on your next key or mouse move.", ["Never", "After 5 min", "After 10 min", "After 20 min", "After 30 min"]],
     ["sw", "Start fresh after each clip", "After a clip is saved the replay buffer starts empty, so the next clip never repeats the same moments.", 0],
     ["Your games"],
     ["sw", "Overwatch 2", "", 1], ["sw", "Counter-Strike 2", "", 1], ["sw", "Minecraft", "", 1], ["sw", "EVE Online", "", 0],
@@ -52,6 +56,7 @@ window.ECHO_SET = {
     ["sel", "Before the moment", "How much of what you played before it is in the clip", ["15 s", "30 s", "1 min", "5 s", "10 s"]],
     ["sel", "After the moment", "How long the clip keeps going", ["5 s", "10 s", "20 s", "2 s"]],
     ["How many"],
+    ["sel", "Moments close together", "One clip when the next one comes this soon after; the clip then runs that long after the last one. Kills of one round are one clip anyway", ["Own clips", "Within 10 s", "Within 20 s", "Within 40 s"]],
     ["sel", "Pause between clips", "After an auto-clip, wait this long before the next one", ["None", "30 s", "1 min", "3 min", "10 min"]],
     ["sel", "Most clips per game", "So a long evening doesn't fill your library. Half an hour without one starts over", ["20", "50", "100", "No limit", "5", "10"]],
     ["sw", "Not what you already clipped", "Your own key was quicker and the moment is in that clip: no second one", 1],
@@ -82,12 +87,14 @@ window.ECHO_SET = {
   ]],
   cloud: ["Cloud", "Keep clips in the cloud, watch them from anywhere, free up space on this PC, and get clips from your other PCs (Windows / Linux) automatically.", [
     ["Echo Cloud"],
-    ["btn", "Sign in with your email", "5 GB free, nothing to set up. You get a 6-digit code by email - no password.", "Sign in"],
+    ["btn", "Sign in to Echo Cloud", "5 GB free. No password needed.", ["Continue with Discord", "Sign in with email"]],
     ["Uploading"],
     ["sel", "Upload automatically", "Anything else: the cloud button on a clip, or Upload in the player", ["Favourites", "Every new clip, when the game closes", "Every new clip, right away", "Nothing"]],
     ["sw", "Free up space after uploading", "Automatic uploads are removed from this PC once they're safely in the cloud (they stay in your library and play from the cloud - from Echo Cloud as its smaller copy)", 0],
+    ["sw", "1440p in Echo Cloud", "Clips recorded in 1440p or more keep 1440p in Echo Cloud and in their share links, instead of 1080p. They take more of your space. Counts for new uploads.", 0],
     ["Share links"],
     ["sel", "Share links expire", "\"Copy share link\" on a clip in the cloud makes a link anyone can open", ["Never", "After 1 day", "After 7 days", "After 14 days", "After 30 days"]],
+    ["sw", "Watermark on share links", "The share page shows the Echo logo over the video, and it's on the preview picture in Discord (style under Clips & Storage). The clip itself is uploaded as it is, so links are quick.", 1],
     ["sw", "Copy the link after uploading", "When you upload a clip yourself, its share link lands on your clipboard", 1],
     ["sel", "Upload speed", "Uploads and share links never use more than this, so games and calls stay smooth while a clip goes up", ["Unlimited", "100 Mbit/s", "50 Mbit/s", "25 Mbit/s", "10 Mbit/s"]],
     ["Your other PCs"],
@@ -96,15 +103,16 @@ window.ECHO_SET = {
     ["Use your own storage instead"],
     ["sel", "Add a cloud", "You can add several accounts, also two of the same service", ["Filen", "Google Drive", "MEGA", "pCloud", "Own server…"]],
   ], "\"Remove from PC\" on a clip keeps it only in the cloud: it stays in your library with a cloud badge, plays straight from the cloud, and downloads again when you edit it."],
-  profile: ["Echo Profile", "One free account for everything: your profile page, share links with view counts and 5 GB of Echo Cloud backup. Signing in here also signs you in under Cloud, and the other way round.", [
+  profile: ["Echo Profile", "Your free Echo account. It's the same one as in Settings > Cloud.", [
     ["Sign in"],
-    ["btn", "Sign in with your email", "5 GB free, nothing to set up. You get a 6-digit code by email - no password.", "Sign in"],
+    ["btn", "Sign in to Echo Cloud", "5 GB free. No password needed.", ["Continue with Discord", "Sign in with email"]],
   ]],
   appearance: ["Appearance", "Pick a look for Echo - the cards show a tiny preview of the app in each theme. Seasonal themes are at the end.", [
     ["Language"],
     ["val", "Language", "", ["English", "Change"]],
     ["Theme"],
-    ["sel", "Background effect", "A light animation behind Echo. It pauses while Echo isn't in front (so it never costs your game anything) and hides in the player and editor.", ["Off", "Snow", "Stars", "Fireflies", "Embers", "Leaves", "Rain"]],
+    // the app's theme cards in its order (settings.rs THEMES: name, accent, background): clicking one only marks it here
+    ["themes", [["Violet", "#7c5cff", "#0d0d10"], ["Ocean", "#2fa8e0", "#0b0e12"], ["Ember", "#f07a1a", "#100d0b"], ["Emerald", "#2fbf86", "#0b100e"], ["Crimson", "#e03232", "#0d0d10"], ["Rosé", "#e0609e", "#100c0f"], ["Slate", "#8a96a8", "#0c0d0f"], ["Frost", "#4fb8f0", "#0a0e12"], ["Lime", "#8fcf3c", "#0c0f0a"], ["Gold", "#e0a93a", "#100e0a"], ["Midnight", "#6a6ff0", "#08080f"], ["Coral", "#ef6a4c", "#0d0d10"], ["Plum", "#c13fd6", "#140d16"], ["Mono", "#e4e4e7", "#0b0b0c"], ["Sand", "#d2b48c", "#14120e"], ["Christmas", "#e0484a", "#0a100c"], ["Autumn", "#e07a2a", "#110d09"], ["Halloween", "#f08a1a", "#0e0a12"], ["Winter", "#7cc4ec", "#0a0d12"], ["Rain", "#6f9bd1", "#0d1015"], ["Light", "#6a4cf5", "#f4f4f7"], ["Paper", "#c0602a", "#f6f2ea"], ["Match system", "#7c5cff", "#0d0d10"], ["Custom", "#7c5cff", "#0d0d10"]], 0],
     ["Size"],
     ["seg", "How big Echo looks", "", [["Auto", "90 %", "100 %", "115 %", "125 %", "150 %"], 0]],
     ["Library"],
@@ -117,6 +125,7 @@ window.ECHO_SET = {
     ["sw", "Start with Windows", "Starts quietly in the tray and begins buffering", 1],
     ["sw", "Start minimized", "When Echo starts with your PC it stays in the tray (opening Echo yourself always shows the window)", 1],
     ["sw", "Close to tray", "The X button hides Echo; it keeps recording. Quit from the tray icon.", 1],
+    ["sw", "Run as administrator", "For games that run as administrator: without it your keys don't reach them. Windows asks once; starting with Windows then needs no question.", 0],
     ["While you play"],
     ["sw", "In-game popup", "A small \"Clip saved\" notice in the top-right corner (works in borderless / windowed games)", 1],
     ["sw", "Show in Discord", "Your Discord status shows \"Playing Echo\" and the game you're clipping, with a Get Echo button.", 1],
@@ -133,9 +142,13 @@ window.ECHO_SET = {
     ["Help"],
     ["btn", "New to Echo?", "A quick walk past the most useful buttons.", "Show me around"],
     ["btn", "Something wrong, or an idea?", "Goes straight to the person who makes Echo. You can attach Echo's log so problems are easier to find.", "Send feedback"],
+    ["btn", "Home tips", "Bring back the \"Get started\" line on Home and the Echo Profile box in the sidebar after hiding them.", "Show again"],
+    ["btn", "Welcome setup", "The quick setup shown on the first start", "Show again"],
     ["Troubleshooting"],
     ["btn", "Restart recorder", "", "Restart"],
     ["btn", "Self-test", "Records about 6 seconds and checks the video and every audio track. Play some sound and say something while it runs.", "Run self-test"],
+    ["btn", "Send log", "Uploads Echo's log and settings (passwords, keys and email addresses left out) and copies a private link - paste it into Discord for whoever helps you. Links stop working after 14 days.", "Send log"],
+    ["btn", "FPS test", "How much does recording cost in your game? Open the game first, click Start, allow the Windows prompt, then switch to the game within 15 s and play normally for about a minute.", "Start"],
     ["About"],
     ["val", "Update channel", "Stable - the normal Echo everyone gets.", ["Stable"]],
     ["sw", "Update by itself", "A few hours after a new version is out, while Echo is in the tray and no game, voice call or recording is running. Echo comes back in the tray.", 1],

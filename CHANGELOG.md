@@ -3,6 +3,64 @@
 Everything that changed in Echo, newest first. Each section is one published version (or a group of small
 internal builds). Release builds since the open-source switch come from this repository's GitHub Actions.
 
+## 2.0.48 - 8 Dec
+- Recordings save much faster: the sound is now made while you record instead of all at the end, so stopping an hour-long recording only joins the files, and the recording takes about 40 % less space on the disk while it runs
+- A recording cut off by a crash or a power cut is no longer lost: Echo saves it the next time it starts, with its bookmarks
+- The Record button has a small menu (the arrow, or right-click) with "Record whole games" and the Recording settings
+- The clip menu no longer shows "Convert to AV1" for a moment on a clip that is already AV1
+- The tips in the Copy menu and the speed menu show next to what you point at (they showed in the top-left corner, and the Copy menu's not at all)
+- Menus: rows fade their hover in and out and keep an even gap to the menu's corners; "Record whole games" in the Record menu is one row with Echo's switch, which no longer flips back for a moment after a click, and "Recording settings…" opens on the Recording tab
+- Record turns red with "Starting…" the moment you click it (with other Recording settings Echo restarts its recorder first, about a second) instead of greying out
+- Windows: sound is recorded at 48 kHz at most - a headset running at 96 kHz (like SteelSeries Sonar) made 4K 60 fps recording lose frames
+- Windows: no yellow border around the recorded window or screen (Echo now asks Windows for border-free capture; if Windows doesn't answer within a second, Echo records with the border instead of waiting)
+- Settings > Games: "Full-screen apps count as games" - turn it off and Echo records only the games it knows and the ones you add, not every full-screen app
+- Settings > Games has "Add a game": pick a game Echo doesn't notice by itself (for example one you play in a window) from the programs that are open, or type its program name, and Echo records it as that game from then on
+- Linux Flatpak: Delete works on KDE desktops (Bazzite, Nobara, Fedora KDE) - the clip goes to the Trash instead of "the desktop's Trash said no"
+- Linux AppImage on Bazzite, Silverblue or SteamOS without gpu-screen-recorder: Echo now says to use its Flatpak (it has the recorder built in) instead of a dnf command those systems can't run
+- Saving with nothing recorded yet says the buffer is empty instead of "No such file or directory"
+- The Record menu's "Pause recording" is a plain button now (Pause, or Resume while paused) that no longer flips back after a click, and it is greyed out while nothing records
+- Settings rows fade their hover light out as the mouse moves on, like on the website
+- Home's short freeze when it opens is much smaller, also coming back from Settings or the Library: the video player is kept ready while you use Echo's window (it's let go a few minutes later, or a minute after Echo goes behind other windows), and its library stays loaded
+- Home's "Up next": an older clip after the new ones now plays in Home's own player like the others (it opened the full player)
+- A clip you copy, share, upload or edit from the Library no longer shows as "New since you last looked" on Home
+- Tidy up: deleted clips can be brought back with Undo, like everywhere else
+- Save clip is no longer glaringly bright under the mouse, and the Record button's menu arrow sits at its right edge without a line before it
+- The picked choice in a row of choices (Quality presets, segmented options, editor tools) sits the same distance from every edge
+- The Quality banner's colour fade no longer shows diagonal bands
+- Fixed in the editor: an exported edit kept only the mixed sound, so the separate tracks (game, voice chat, browser, music, mic) were gone. They now stay in the export, cut the same way as the video, after the mix (players and Discord still play the mix). A track you muted in the editor stays silent in the export too. YouTube, TikTok and Discord exports stay one track
+- Tidy up marks edits that only have the mixed sound while their original still has the separate tracks, so you don't delete the only copy by accident
+- Editor: a piece of a clip with separate sound tracks says how many it has and that Separate audio (U) puts each on its own row (they only showed after U, so they looked missing)
+- Windows: when the graphics card can't encode fast enough one frame at a time (4K at 60 fps on an RTX 5080 only managed about 40-49), Echo switches it to working on several frames at once while it records, keeping your frame rate and quality, and remembers that for next time
+- Player: a click on the volume ticks now sets the volume where you click, like other players (it used to mute; the VOL label and M still mute)
+- Long recordings: while one is saved, the library shows a "Saving recording…" card with how far it is and about how long is left (an hour-long recording used to show nothing until it was done). Recordings over 10 minutes are written once instead of twice, so they save much faster on hard drives
+- After a crash, Echo says once in its next update check that it crashed (only with "Send anonymous performance numbers" on), so a version that crashes more than the one before is noticed and held back
+- If a feature misbehaves in a release, it can be switched off from Echo's server until a fix is out, without a new version
+- Windows: the minute that stuttered most while recording is sent with the anonymous performance numbers, with the step that held it up, so stutters can be fixed without a log. Echo's own log says which step held the encoder each minute
+- Echo's log: rare recording problems (a stuck sound write, a server that can't be reached) are written once and then summed up every 10 minutes instead of on every try; moments where Echo's window was held up for a moment are noted, to find what causes them
+- Trim: Save and Replace show a progress bar while the clip is made, and a trim with a cut in it starts at the selection instead of first reading the clip from the start (much faster at the end of a long clip)
+- Linux: on PCs with a smaller processor (8 threads or fewer), trims that are re-encoded use the graphics card (AMD / Intel) instead of the processor
+- The bar under a cloud-only clip that's starting to stream glides smoothly (it jumped along like a slideshow)
+- Linux: clips no longer play slightly washed out (dark parts looked grey) with the graphics card decoding them - they now look the same as on Windows, in Discord and in the browser
+- Home's Share link opens the link menu under the button (copy, and how long the link lasts), like Share on a Library card - it made a link at once with no choice
+- The × that hides the Echo Profile prompt at the bottom left shows when you point at the row, so the row stays quiet
+- Settings > App > Sounds: each sound has its own Choose .wav button next to Preview, and Reset once you picked your own (it shows the file's name), instead of one big Your sounds button
+- On echoclip.link/settings you can change your account's email: a code goes to the new address, and Discord sign-in and your plan stay as they are
+- Storage limit (Settings > Storage): favourites are never sent to the Trash any more, Echo says when the oldest clips went (with Undo), and gives one heads-up when your clips reach 90 % of the limit
+- Linux: the replay buffer is kept on the disk (in Echo's cache folder) instead of /tmp, which is held in RAM on Fedora, Nobara, Arch and others - it took a few GB of memory away from your game there
+- Windows: alt-tab out of a game in exclusive fullscreen no longer empties the replay buffer - Echo keeps recording the game's window while it's minimised (the picture holds, the sound goes on) instead of pausing or switching to the whole screen
+- Pause recording: an on/off switch in the Record button's menu and "Pause / resume recording" in the tray menu - nothing is recorded and the replay buffer is emptied until you turn it off (the same as the Privacy key, which now needs no key)
+- Up to three push-to-talk keys (Settings > Hotkeys > Another push-to-talk key), e.g. a game's voice chat and its radio: your mic is recorded while any of them is held
+- Settings > Appearance > Animations: Auto / On / Off for Echo's own fades and slides, separate from the system's animation setting. Auto turns them off on a PC that draws without a graphics driver; progress bars keep moving either way
+- The self-test flags a microphone that is barely audible (peak under -40 dB) instead of calling it fine, and says how to turn it up
+- Dev channel: when the dev code changes, Echo moves itself back to Stable at its next update check and says so (it kept saying Dev while it already got Stable builds)
+- Linux: a thin edge round Echo's window, so it no longer blends into a dark desktop (not when maximised)
+- The messages at the bottom of the window (Downloading…, Clip deleted · Undo, ...) all have one width, grow from the bottom, and fade in and out smoothly - they jumped between widths and sizes before
+- The player's filmstrip: smooth round ends, and the white trim handles follow its corners; the bar under it no longer pokes out at the bottom-right corner
+- Windows 11: Echo's window has the normal soft shadow, thin edge and round corners again (it looked like it was floating on dark desktops); its own title bar stays
+- Settings > Quality: the line under Bitrate knows your screen's real size ("Native" was "1440p or 4K") and warns when the bitrate is low for the size and frame rate - dark and busy scenes break into blocks first - with the number that looks clean
+- Settings > Clips & Storage: "What's using space" shows the real numbers after clips were deleted, cleaned up or removed by the Storage limit (it kept the numbers from when Echo started)
+- All the new texts are in the 19 languages
+
 ## 2.0.47 - 6 Dec
 - Fixed on Linux: with ffmpeg 7 or older (Ubuntu 24.04 and others) no sound reached the replay buffer and every clip failed to save. Clips save again there. If gpu-screen-recorder isn't installed, Echo now says so instead of a vague "Recorder failed to start"
 - New in the editor: more than one layer lane. Right-click the timeline for a new lane, and drag a piece of the video up into any lane (the lane lights up while you drag). Blur, zoom and picture boxes share the lanes with texts and captions instead of a separate Effects row, and get a new lane when they overlap

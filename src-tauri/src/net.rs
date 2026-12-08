@@ -29,7 +29,9 @@ fn off_thread<T: Send + 'static>(f: impl FnOnce() -> Result<T, String> + Send + 
 /// One request. Ok((status, body)) for any HTTP answer; Err(reason) when the server couldn't be reached.
 pub fn request(method: &str, url: &str, headers: Vec<(String, String)>, body: Option<String>, timeout_s: u64) -> Result<(u16, String), String> {
     let (method, url) = (method.to_string(), url.to_string());
-    off_thread(move || {
+    // only the host goes in the log: some addresses carry a key
+    let host = reqwest::Url::parse(&url).ok().and_then(|u| u.host_str().map(str::to_string)).unwrap_or_default();
+    let r = off_thread(move || {
         let c = client(Some(Duration::from_secs(timeout_s)))?;
         let m = reqwest::Method::from_bytes(method.as_bytes()).map_err(|e| e.to_string())?;
         let mut r = c.request(m, &url);
@@ -43,7 +45,12 @@ pub fn request(method: &str, url: &str, headers: Vec<(String, String)>, body: Op
         let code = resp.status().as_u16();
         let text = resp.text().map_err(describe)?;
         Ok((code, text))
-    })
+    });
+    // a server that can't be reached: the first time in the log, then counted (hiccups.rs)
+    if let Err(e) = &r {
+        crate::hiccups::note("net", 1, 0, crate::recorder::log_line, || format!("net: {host} couldn't be reached ({e})"));
+    }
+    r
 }
 
 /// GET a JSON document (GitHub release info).

@@ -12,6 +12,7 @@ use std::sync::{
 };
 use std::time::{Duration, Instant};
 use crate::darkcap::DarkCap;
+use crate::encsteps::Step;
 
 use windows::core::{Interface, GUID, HSTRING};
 use windows::Win32::Foundation::*;
@@ -805,7 +806,9 @@ unsafe fn item_source(device: &ID3D11Device, item: windows::Graphics::Capture::G
     let pool = Direct3D11CaptureFramePool::CreateFreeThreaded(&d3d, fmt, 2, size).map_err(e("frame pool"))?;
     let session = pool.CreateCaptureSession(&item).map_err(e("capture session"))?;
     let _ = session.SetIsCursorCaptureEnabled(cursor);
-    let _ = session.SetIsBorderRequired(false); // Windows 11 only - ignored elsewhere
+    // 8 Dec 2026: the border goes only for an app that asked for borderless capture first (winutil)
+    crate::winutil::borderless_capture_access();
+    let _ = session.SetIsBorderRequired(false); // Windows 11 / 10 2104+ - ignored elsewhere
     session.StartCapture().map_err(e("StartCapture"))?;
     let (w, h) = ((size.Width.max(2) as u32) & !1, (size.Height.max(2) as u32) & !1);
     Ok((Source::Win { _item: item, pool, _session: session, d3d, size }, w, h))
@@ -1645,7 +1648,8 @@ impl Encoder {
 
             let attrs = mft.GetAttributes().map_err(e("GetAttributes"))?;
             attrs.SetUINT32(&MF_TRANSFORM_ASYNC_UNLOCK, 1).map_err(e("ASYNC_UNLOCK"))?;
-            let _ = attrs.SetUINT32(&MF_LOW_LATENCY, 1);
+            // one frame at a time, unless that couldn't keep up here (encqueue.rs)
+            let _ = attrs.SetUINT32(&MF_LOW_LATENCY, crate::encqueue::low_latency(&ENCODER_NAME.lock().map(|n| n.clone()).unwrap_or_default(), cap.out_w(), cap.out_h(), fps) as u32);
 
             let mut token = 0u32;
             let mut mgr = None;
@@ -1840,13 +1844,14 @@ pub fn run(pipe: Pipe, stop: Arc<AtomicBool>, o: Opts, log: Log) {
 fn encode(cap: &mut impl FrameSrc, pool: usize, pipe: HANDLE, stop: &AtomicBool, o: &Opts, log: Log) -> Result<(), String> {
     let fps = o.fps;
     let gop = o.gop;
-    let enc = Encoder::new(cap, fps, o.bitrate_mbps * 1_000_000, gop, &o.codec, o.smart_bitrate, o.smart_quality, &o.rc, log)?;
+    let mut enc = Encoder::new(cap, fps, o.bitrate_mbps * 1_000_000, gop, &o.codec, o.smart_bitrate, o.smart_quality, &o.rc, log)?;
     // dark scenes get a lower max QP while the encoder starves them (see DarkProbe)
     let mut probe = if enc.max_qp { unsafe { DarkProbe::new(cap.device(), cap.out_w(), cap.out_h()) } } else { None };
     if probe.is_none() {
         log(if enc.max_qp { "gpu: dark-scene boost off (no frame probe)" } else { "gpu: dark-scene boost off (encoder has no max QP)" });
     }
     let mut dark = DarkCap::new(enc.mean_bps, o.bitrate_mbps * 1_000_000, o.smart_quality);
+    let mut q = crate::encqueue::Queue::new(fps, log); // does the encoder keep up one frame at a time?
     let mut win = RateWin { buckets: [0; 4], i: 0 };
     let (mut dark_logs, mut unread) = (0u32, 0u32);
     // what the dark-scene checks cost (CPU time on this thread), logged when recording stops
@@ -1864,21 +1869,23 @@ fn encode(cap: &mut impl FrameSrc, pool: usize, pipe: HANDLE, stop: &AtomicBool,
 
     let frame = Duration::from_secs_f64(1.0 / fps as f64);
     let dur = 10_000_000i64 / fps as i64;
-    let start = Instant::now();
+    let mut start = Instant::now();
     let mut n: u64 = 0;
     let mut behind: u64 = 0;
-    let mut rep = crate::framecount::Report::new(start);
+    let mut rep = crate::framecount::Report::new(start); // + the step times (encsteps.rs), from zero
+    crate::encsteps::reset();
     let mut vlock = crate::vsynclock::VsyncLock::default(); // looks between the monitor's refreshes: none missed or repeated
     let mut out = Vec::with_capacity(1 << 20);
     let mut sent: u64 = 0;
     while !stop.load(Ordering::Relaxed) {
-        let ev = unsafe { enc.events.GetEvent(MF_EVENT_FLAG_NONE) }.map_err(e("GetEvent"))?;
+        let ev = crate::encsteps::time(Step::Wait, || unsafe { enc.events.GetEvent(MF_EVENT_FLAG_NONE) }).map_err(e("GetEvent"))?;
         let kind = unsafe { ev.GetType() }.map_err(e("GetType"))?;
         crate::encwatch::event(kind, unsafe { ev.GetStatus() }.map(|h| h.0).unwrap_or(0));
         if kind == METransformNeedInput.0 as u32 {
             // pace to real time
             let due = start + frame * n as u32 + vlock.shift;
             let now = Instant::now();
+            let late = due <= now;
             if due > now {
                 std::thread::sleep(due - now);
             } else if now - due > frame * 2 {
@@ -1894,9 +1901,10 @@ fn encode(cap: &mut impl FrameSrc, pool: usize, pipe: HANDLE, stop: &AtomicBool,
             behind = lag;
             FRAMES.fetch_add(1, Ordering::Relaxed);
             rep.tick(n, now, log); // once a minute: fed / new screen pictures / encoded
-            let (pics, waited) = (crate::framecount::NEW_PICS.load(Ordering::Relaxed), cap.grab_waiting(vlock.wait_ms()));
+            let (pics, waited) = (crate::framecount::NEW_PICS.load(Ordering::Relaxed), crate::encsteps::time(Step::Grab, || cap.grab_waiting(vlock.wait_ms())));
             vlock.after(crate::framecount::NEW_PICS.load(Ordering::Relaxed) != pics, waited, frame);
-            let tex = cap.convert((n as usize) % pool)?;
+            let c = &*cap;
+            let tex = crate::encsteps::time(Step::Convert, move || c.convert((n as usize) % pool))?;
             if n % DARK_EVERY == 0 {
                 let mut off = None;
                 if let Some(p) = probe.as_mut() {
@@ -1931,15 +1939,18 @@ fn encode(cap: &mut impl FrameSrc, pool: usize, pipe: HANDLE, stop: &AtomicBool,
             if n % gop as u64 == 0 {
                 enc.force_key();
             }
-            enc.feed(tex, n as i64 * dur, dur)?;
-            crate::encwatch::fed();
+            crate::encsteps::time(Step::Feed, || enc.feed(tex, n as i64 * dur, dur))?;
+            crate::encwatch::fed(); crate::encsteps::fed();
             n += 1;
+            if q.fed(late, Instant::now(), log) {
+                if let Some(new) = q.remake(log, || Encoder::new(&*cap, fps, o.bitrate_mbps * 1_000_000, gop, &o.codec, o.smart_bitrate, o.smart_quality, &o.rc, log)) { enc = new; dark = DarkCap::new(enc.mean_bps, o.bitrate_mbps * 1_000_000, o.smart_quality); start = Instant::now() - frame * n as u32; } // the clock starts here: no burst to catch up the frames it fell behind
+            }
         } else if kind == METransformHaveOutput.0 as u32 {
             out.clear();
-            enc.drain(&mut out)?;
+            crate::encsteps::time(Step::Drain, || enc.drain(&mut out))?;
             win.add(out.len());
             crate::framecount::encoded(&out);
-            crate::encwatch::output(out.len());
+            crate::encwatch::output(out.len()); if !out.is_empty() { crate::encsteps::out(); }
             if sent == 0 && !out.is_empty() && o.codec != "av1" {
                 // ffmpeg needs the SPS first; when it quits at once this line says whether the encoder sent it
                 log(&format!("gpu: first packet {} bytes, NAL types {:?}", out.len(), crate::failtext::nal_types(&out, o.codec == "hevc", 6)));
@@ -1948,7 +1959,7 @@ fn encode(cap: &mut impl FrameSrc, pool: usize, pipe: HANDLE, stop: &AtomicBool,
                 // the sound counts from this moment (ffmpeg starts the picture's clock here)
                 crate::recorder::FIRST_PICTURE.lock().unwrap().get_or_insert_with(Instant::now);
             }
-            if !out.is_empty() && !write_all(pipe, &out) {
+            if !out.is_empty() && !crate::encsteps::time(Step::Write, || write_all(pipe, &out)) {
                 if !stop.load(Ordering::Relaxed) { log(&format!("gpu: ffmpeg stopped reading after {n} frames ({} KB sent)", sent / 1024)); }
                 break; // ffmpeg exited
             }

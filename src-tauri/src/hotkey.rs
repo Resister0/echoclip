@@ -59,8 +59,10 @@ fn parse(keys: &str, seconds: u32) -> Combo {
     }
     c
 }
-/// push-to-talk key (virtual-key code, 0 = off)
-static PTT: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+/// push-to-talk keys (virtual-key codes, 0 = off): up to three since 8 Dec 2026 (a game's own voice chat and its radio,
+/// or Discord's key) - the mic is open while any of them is held (PTT_DOWN = one bit per key)
+static PTT: [std::sync::atomic::AtomicUsize; 3] = [const { std::sync::atomic::AtomicUsize::new(0) }; 3];
+static PTT_DOWN: std::sync::atomic::AtomicU8 = std::sync::atomic::AtomicU8::new(0);
 static CB: OnceLock<Box<dyn Fn(u32) + Send + Sync>> = OnceLock::new();
 
 /// KeyboardEvent.code name -> virtual-key code.
@@ -87,7 +89,17 @@ fn vk_of(code: &str) -> Option<usize> {
 
 /// Push-to-talk key (a single KeyboardEvent.code name, "" = off).
 pub fn set_ptt(code: &str) {
-    PTT.store(vk_of(code).unwrap_or(0), std::sync::atomic::Ordering::Relaxed);
+    set_ptt_keys(&[code]);
+}
+
+/// Push-to-talk keys (single KeyboardEvent.code names; the first three count, "" = none).
+pub fn set_ptt_keys(codes: &[&str]) {
+    use std::sync::atomic::Ordering::Relaxed;
+    for (i, p) in PTT.iter().enumerate() {
+        p.store(codes.get(i).and_then(|c| vk_of(c)).unwrap_or(0), Relaxed);
+    }
+    PTT_DOWN.store(0, Relaxed);
+    crate::recorder::PTT_HELD.store(false, Relaxed);
 }
 
 /// Replace the active hotkeys. Returns the ones that could not be parsed.
@@ -110,11 +122,13 @@ unsafe extern "system" fn hook(code: i32, w: WPARAM, l: LPARAM) -> LRESULT {
         let msg = w.0 as u32;
         let down = msg == WM_KEYDOWN || msg == WM_SYSKEYDOWN;
         let up = msg == WM_KEYUP || msg == WM_SYSKEYUP;
-        let p = PTT.load(std::sync::atomic::Ordering::Relaxed);
-        // the hook reports left/right modifier codes; generic Shift/Ctrl/Alt match either side
-        if p != 0 && (vk == p || matches!((p, vk), (0x10, 0xA0 | 0xA1) | (0x11, 0xA2 | 0xA3) | (0x12, 0xA4 | 0xA5))) {
-            if down { crate::recorder::PTT_HELD.store(true, std::sync::atomic::Ordering::Relaxed); }
-            if up { crate::recorder::PTT_HELD.store(false, std::sync::atomic::Ordering::Relaxed); }
+        for (i, p) in PTT.iter().enumerate() {
+            let p = p.load(std::sync::atomic::Ordering::Relaxed);
+            // the hook reports left/right modifier codes; generic Shift/Ctrl/Alt match either side
+            if p != 0 && (vk == p || matches!((p, vk), (0x10, 0xA0 | 0xA1) | (0x11, 0xA2 | 0xA3) | (0x12, 0xA4 | 0xA5))) && (down || up) {
+                let held = crate::recorder::ptt_bit(&PTT_DOWN, i, down);
+                crate::recorder::PTT_HELD.store(held, std::sync::atomic::Ordering::Relaxed);
+            }
         }
         if let (Ok(mut d), Ok(mut last)) = (DOWN.try_lock(), LAST.try_lock()) {
             let now = k.time;

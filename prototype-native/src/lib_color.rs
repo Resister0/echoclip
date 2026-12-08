@@ -165,6 +165,16 @@ fn show(a: &AppWindow, st: &Store, key: &str, h: f32, s: f32, v: f32) {
     cp.set_rgb(rgb_keys(st).iter().any(|k| k == key));
 }
 
+/// Settings > Appearance > Animations: T.motion follows motion.rs (the pick, and Auto's check of the driver)
+pub fn motion(app: &AppWindow) {
+    let w = app.as_weak();
+    crate::motion::install(Box::new(move |on| {
+        if let Some(a) = w.upgrade() {
+            a.global::<T>().set_motion(on);
+        }
+    }));
+}
+
 pub fn wire(app: &AppWindow, store: Rc<RefCell<Store>>, r: Rc<dyn Fn()>) {
     let cp = app.global::<Cp>();
     {

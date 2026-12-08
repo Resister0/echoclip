@@ -198,7 +198,7 @@ component Seg inherits Rectangle {
     height: 24px;
     min-width: t.preferred-width + 12px;
     horizontal-stretch: 1;
-    border-radius: T.r-s;
+    border-radius: T.r-in;
     // the picked one: a soft accent tint (a raised box in the menu's own colour looked like a hole)
     background: root.on ? T.accent.with-alpha(0.2) : ta.has-hover ? T.text.with-alpha(0.05) : transparent;
     t := Text {

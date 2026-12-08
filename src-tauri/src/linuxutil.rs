@@ -215,6 +215,16 @@ pub fn in_flatpak() -> bool {
     *F.get_or_init(|| std::env::var_os("FLATPAK_ID").is_some() || std::path::Path::new("/.flatpak-info").exists())
 }
 
+/// A system that doesn't install programs the usual way: Fedora Atomic (Silverblue, Kinoite, Bazzite, Bluefin: ostree)
+/// and SteamOS. There the Flatpak is the way to get Echo with its recorder.
+pub fn immutable_os() -> bool {
+    if std::path::Path::new("/run/ostree-booted").exists() {
+        return true;
+    }
+    let os = std::fs::read_to_string("/etc/os-release").unwrap_or_default();
+    os.lines().any(|l| matches!(l.trim(), "ID=steamos" | "ID=\"steamos\"" | "ID=bazzite" | "ID=\"bazzite\""))
+}
+
 /// Waits for an xdg-desktop-portal Request's "Response" signal: (0 = ok, results). `call` starts the request
 /// with the given handle_token and returns the request path the portal answered with.
 fn portal_request<F>(handle_token: &str, timeout: std::time::Duration, call: F) -> Option<(u32, dbus::arg::PropMap)>

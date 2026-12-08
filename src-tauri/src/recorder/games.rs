@@ -129,7 +129,10 @@ pub fn linux_game() -> Option<(String, u32, String)> {
         let exe = fs::read_link(e.path().join("exe")).map(|p| p.to_string_lossy().into_owned()).unwrap_or_default();
         let a0 = args.first().cloned().unwrap_or_default().replace('\\', "/");
         let mut found: Option<(String, String)> = None; // (stem, title hint)
-        if a0.to_lowercase().ends_with(".exe") {
+        let own = Path::new(if a0.to_lowercase().ends_with(".exe") { &a0 } else { &exe }).file_stem().map(|x| x.to_string_lossy().into_owned()).unwrap_or_default();
+        if super::mygames::my_game(&own).is_some() {
+            found = Some((own, String::new())); // added by hand (Settings > Games)
+        } else if a0.to_lowercase().ends_with(".exe") {
             // Wine / Proton: argv[0] is the Windows exe
             let stem = Path::new(&a0).file_stem().map(|x| x.to_string_lossy().into_owned()).unwrap_or_default();
             if !WINE_HELPERS.contains(&stem.to_lowercase().as_str()) {
@@ -149,7 +152,7 @@ pub fn linux_game() -> Option<(String, u32, String)> {
         let Some((stem, title)) = found else { continue };
         let Some(name) = game_name(&stem, &title, true) else { continue };
         let rss = fs::read_to_string(e.path().join("statm")).ok().and_then(|t| t.split_whitespace().nth(1).and_then(|x| x.parse::<u64>().ok())).unwrap_or(0);
-        if rss < 25_000 { continue; } // < ~100 MB: launchers / helpers, not the game
+        if rss < 25_000 && super::mygames::my_game(&stem).is_none() { continue; } // < ~100 MB: launchers / helpers, not the game
         if best.as_ref().map_or(true, |b| rss > b.0) {
             best = Some((rss, name, pid, if exe.is_empty() { a0.clone() } else { exe.clone() }));
         }
@@ -321,6 +324,10 @@ pub(super) fn game_name(stem: &str, title: &str, fullscreen: bool) -> Option<Str
 
 pub(super) fn game_name_raw(stem: &str, title: &str, fullscreen: bool) -> Option<String> {
     let s = stem.to_lowercase();
+    // a game you added by hand is one, in a window too, with the name you gave it
+    if let Some(n) = super::mygames::my_game(&s) {
+        return Some(n);
+    }
     const IGNORE: &[&str] = &[
         "explorer", "clipper", "applicationframehost", "searchhost", "searchapp", "shellexperiencehost", "startmenuexperiencehost",
         "lockapp", "taskmgr", "chrome", "msedge", "firefox", "brave", "opera", "opera_gx", "discord", "spotify", "steam",
@@ -360,7 +367,8 @@ pub(super) fn game_name_raw(stem: &str, title: &str, fullscreen: bool) -> Option
     if (s == "javaw" || s == "java") && title.to_lowercase().contains("minecraft") {
         return Some("Minecraft".into());
     }
-    if s == "javaw" || s == "java" || !fullscreen {
+    // Settings > Games "Full-screen apps count as games" off: only the known games above and the added ones
+    if s == "javaw" || s == "java" || !fullscreen || !super::mygames::fullscreen_games() {
         return None;
     }
     // unknown: short window title if it looks like a name, else a tidied exe name
@@ -479,6 +487,7 @@ impl Recorder {
         let mut c = self.cfg.lock().unwrap();
         c.games.retain(|g| !g.name.eq_ignore_ascii_case(name));
         c.not_games.retain(|g| !g.eq_ignore_ascii_case(name));
+        c.my_games.retain(|g| !g.name.eq_ignore_ascii_case(name));
         if never {
             c.not_games.push(name.to_string());
         }

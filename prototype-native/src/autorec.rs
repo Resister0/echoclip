@@ -77,6 +77,17 @@ pub fn act(a: Act) {
     }
 }
 
+/// At start: a Record that a crash or a power cut cut off is saved in the background (echo-core recfeed.rs), with a
+/// popup when there was one. 7 Dec 2026: before this, the next Record deleted it.
+pub fn recover_soon() {
+    std::thread::spawn(|| {
+        let Some(rec) = crate::rec_core::rec() else { return };
+        if !rec.recover_records().is_empty() {
+            crate::rec_core::toast("Recording saved", "Echo closed during a recording - it's in your library now", true);
+        }
+    });
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

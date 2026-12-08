@@ -606,3 +606,21 @@ pub fn wire(app: &AppWindow) {
         });
     }
 }
+
+/// Settings > Clips & Storage "What's using space": size per top folder (game, or "Main folder"), biggest first, at
+/// most 8 rows (the rest as "Other"), and the total
+pub fn usage(lib: &crate::library::LibModel) -> (Vec<(String, u64)>, u64) {
+    let mut per: std::collections::BTreeMap<String, u64> = Default::default();
+    for c in lib.all() {
+        *per.entry(if c.folder.is_empty() { "Main folder".to_string() } else { c.folder.split('/').next().unwrap_or("").to_string() }).or_default() += c.size;
+    }
+    let mut usage: Vec<(String, u64)> = per.into_iter().collect();
+    usage.sort_by(|a, b| b.1.cmp(&a.1));
+    if usage.len() > 8 {
+        let rest: u64 = usage[7..].iter().map(|x| x.1).sum();
+        usage.truncate(7);
+        usage.push(("Other".into(), rest));
+    }
+    let total = usage.iter().map(|x| x.1).sum();
+    (usage, total)
+}

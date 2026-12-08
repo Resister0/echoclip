@@ -52,8 +52,51 @@ fn run_ff(ff: &Path, args: &[&str], input: &Path, tail: &[&str], out: &Path) -> 
     }
 }
 
+/// run_ff with ffmpeg's progress: `tick` gets the seconds of output written so far (-progress on stdout). The errors
+/// are read on their own thread, so a chatty ffmpeg can't block on a full pipe.
+fn run_ff_prog(ff: &Path, args: &[&str], input: &Path, tail: &[&str], out: &Path, tick: &dyn Fn(f64)) -> Result<(), String> {
+    use std::io::{BufRead, Read};
+    let mut ch = crate::edrender::hidden_cmd(ff).args(["-hide_banner", "-loglevel", "error", "-y", "-progress", "pipe:1", "-nostats"]).args(args).arg("-i").arg(input).args(tail).arg(out)
+        .stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped()).spawn().map_err(|e| e.to_string())?;
+    let err = ch.stderr.take().map(|mut e| std::thread::spawn(move || {
+        let mut t = String::new();
+        let _ = e.read_to_string(&mut t);
+        t
+    }));
+    if let Some(o) = ch.stdout.take() {
+        for l in std::io::BufReader::new(o).lines().map_while(Result::ok) {
+            if let Some(us) = l.strip_prefix("out_time_us=").and_then(|v| v.trim().parse::<f64>().ok()) {
+                tick(us / 1e6);
+            }
+        }
+    }
+    let ok = ch.wait().is_ok_and(|x| x.success());
+    let e = err.and_then(|h| h.join().ok()).unwrap_or_default();
+    if ok && out.exists() {
+        Ok(())
+    } else {
+        Err(e.lines().last().unwrap_or("ffmpeg failed").to_string())
+    }
+}
+
+/// a progress box's bar, fed from a worker thread: `f` = 0..1, sent on only when the whole percent changes
+pub fn bar_ticker(pb: i32) -> impl Fn(f64) {
+    let last = std::sync::atomic::AtomicU32::new(u32::MAX);
+    move |f| {
+        let p = (f.clamp(0.0, 1.0) * 100.0) as u32;
+        if last.swap(p, std::sync::atomic::Ordering::Relaxed) != p {
+            let _ = slint::invoke_from_event_loop(move || prog_set(pb, None, None, Some(p as f32)));
+        }
+    }
+}
+
 /// Echo's trim_clip encoders (recorder.rs): AMF -> NVENC -> QSV -> libx264, at about the
-/// source bitrate (4-80 Mb/s), AAC 192k. Linux skips AMF / QSV, and NVENC without libcuda (recorder.rs skip_enc). ⚠ Linux
+/// source bitrate (4-80 Mb/s), AAC 192k. Linux skips AMF / QSV, and NVENC without libcuda (recorder.rs skip_enc).
+/// VAAPI (Linux, AMD / Intel) only on PCs with few CPU threads (`vaapi_first`): 7 Dec 2026, 30 s of a 1440p clip on a
+/// 9800X3D (16 threads) + RX 9070 XT: h264_vaapi 23-27 s (CPU or GPU decoding, async_depth 16 the same), libx264
+/// veryfast 6.5 s - a strong CPU wins, a weak one doesn't (libx264's speed goes with the cores). ⚠ VAAPI on Intel
+/// and older AMD, and a weak CPU, not measured. It needs a render node (`-vaapi_device`) and the frames uploaded
+/// (`format=nv12,hwupload` at the end of -vf), both added in encode_trim.
 fn venc_chain(src: &Path, dur: f64) -> Vec<Vec<String>> {
     let size = std::fs::metadata(src).map(|m| m.len()).unwrap_or(0) as f64;
     let kbps = if dur > 0.0 { ((size * 8.0 / dur / 1000.0) as u64).clamp(4000, 80000) } else { 20000 };
@@ -70,19 +113,48 @@ fn venc_chain(src: &Path, dur: f64) -> Vec<Vec<String>> {
     if cfg!(windows) {
         v.push(vec!["-c:v", "h264_qsv", "-b:v", &b, "-maxrate", &b]);
     }
+    let threads = std::thread::available_parallelism().map(|n| n.get()).unwrap_or(4);
+    if cfg!(target_os = "linux") && vaapi_first(threads) && vaapi_node().is_some() {
+        v.push(vec!["-c:v", "h264_vaapi", "-rc_mode", "VBR", "-b:v", &b, "-maxrate", &b]);
+    }
     v.push(vec!["-c:v", "libx264", "-preset", "veryfast", "-crf", "18"]);
     v.into_iter().map(|e| e.into_iter().map(String::from).collect()).collect()
 }
 
+/// the GPU encoder before libx264: on 8 CPU threads or fewer (4 cores), where libx264 is the slow one
+fn vaapi_first(threads: usize) -> bool {
+    threads <= 8
+}
+
+/// the first GPU render node (/dev/dri/renderD128 ...), as the recorder picks it (recorder.rs vaapi_device)
+fn vaapi_node() -> Option<String> {
+    echo_core::recorder::vaapi_device()
+}
+
 /// Save copy / Replace: [s0, s1] of `src` into `out`. Cuts (`keep` = the parts that stay) or Exact = re-encode through
 /// the encoder chain above; otherwise a stream copy (starts at the keyframe before s0). `dur` = the whole clip's length.
-pub fn encode_trim(ff: &Path, src: &Path, s0: f64, s1: f64, exact: bool, keep: &[(f64, f64)], has_cuts: bool, dur: f64, out: &Path) -> Result<(), String> {
+pub fn encode_trim(ff: &Path, src: &Path, s0: f64, s1: f64, exact: bool, keep: &[(f64, f64)], has_cuts: bool, dur: f64, out: &Path, tick: &dyn Fn(f64)) -> Result<(), String> {
     if let Some(d) = out.parent() {
         let _ = std::fs::create_dir_all(d);
     }
+    // 7 Dec 2026: with cuts ffmpeg starts at the first part that stays (-ss before -i seeks, then decodes exactly from
+    // there; the parts move by as much). Before, it decoded the whole clip from 0:00 up to the selection first, which
+    // took long on a long clip and showed no progress.
+    // 8 Dec 2026: the seek only on ffmpeg 8.1+, the version it was checked on (8.0.1, Ubuntu 26.04's and CI's, gave
+    // 9 s instead of 4 - its aselect kept all the sound; the cut is trim / concat now, pl_cuts::cut_graph). Older ffmpeg
+    // decodes from 0:00 as before.
+    let at = if seek_cuts_ok(ff) { keep.iter().map(|k| k.0).fold(f64::MAX, f64::min).max(0.0) } else { 0.0 };
+    let moved: Vec<(f64, f64)> = keep.iter().map(|&(a, b)| (a - at, b - at)).collect();
+    let total: f64 = if has_cuts { keep.iter().map(|k| k.1 - k.0).sum() } else { s1 - s0 };
+    let tick = |t: f64| if total > 0.0 { tick(t / total) };
     let (pre, mid): (Vec<String>, Vec<String>) = if has_cuts {
-        let ex = crate::pl_cuts::select_expr(keep);
-        (vec![], ["-map", "0:v:0", "-map", "0:a?", "-vf", &format!("select='{ex}',setpts=N/FRAME_RATE/TB"), "-af", &format!("aselect='{ex}',asetpts=N/SR/TB")].iter().map(|s| s.to_string()).collect())
+        // every sound track is cut too, and keeps its name (Game, Voice chat, ...)
+        let tracks = sound_tracks(ff, src);
+        let mut mid: Vec<String> = vec!["-filter_complex".into(), crate::pl_cuts::cut_graph(&moved, tracks), "-map".into(), "[v]".into()];
+        for j in 0..tracks {
+            mid.extend(["-map".to_string(), format!("[oa{j}]"), format!("-map_metadata:s:a:{j}"), format!("0:s:a:{j}")]);
+        }
+        (if at > 0.0 { vec!["-ss".into(), format!("{at:.3}")] } else { vec![] }, mid)
     } else {
         (vec!["-ss".into(), format!("{s0:.3}")], ["-t", &format!("{:.3}", s1 - s0), "-map", "0:v:0", "-map", "0:a?"].iter().map(|s| s.to_string()).collect())
     };
@@ -93,18 +165,31 @@ pub fn encode_trim(ff: &Path, src: &Path, s0: f64, s1: f64, exact: bool, keep: &
         let mut tail: Vec<&str> = mid.iter().map(String::as_str).collect();
         tail.extend(["-c", "copy", "-avoid_negative_ts", "make_zero"]);
         tail.extend(fast);
-        return run_ff(ff, &pre, src, &tail, out).inspect_err(|_| {
+        return run_ff_prog(ff, &pre, src, &tail, out, &tick).inspect_err(|_| {
             let _ = std::fs::remove_file(out);
         });
     }
     let mut last = String::from("ffmpeg failed");
     for enc in venc_chain(src, dur) {
+        let vaapi = enc[1] == "h264_vaapi";
+        let node = if vaapi { vaapi_node().unwrap_or_default() } else { String::new() };
+        let (mut pre, mut mid) = (pre.clone(), mid.clone());
+        if vaapi {
+            pre.splice(0..0, ["-vaapi_device", node.as_str()]);
+            match (mid.iter().position(|x| x == "-filter_complex"), mid.iter().position(|x| x == "-vf")) {
+                (Some(i), _) => mid[i + 1] = mid[i + 1].replace("[vc]null[v]", "[vc]format=nv12,hwupload[v]"),
+                (None, Some(i)) => mid[i + 1].push_str(",format=nv12,hwupload"),
+                (None, None) => mid.extend(["-vf".into(), "format=nv12,hwupload".into()]),
+            }
+        }
         let mut tail: Vec<&str> = mid.iter().map(String::as_str).collect();
         tail.extend(enc.iter().map(String::as_str));
         tail.extend(["-c:a", "aac", "-b:a", "192k"]);
         tail.extend(fast);
-        match run_ff(ff, &pre, src, &tail, out) {
-            Ok(()) if std::fs::metadata(out).is_ok_and(|m| m.len() > 0) => {
+        // a GPU encoder that gave up part way must not cut the clip short (the same check as Echo Cloud's copies)
+        let whole = || !vaapi || crate::pl_media::duration(ff, out).is_some_and(|d| d >= total * 0.97);
+        match run_ff_prog(ff, &pre, src, &tail, out, &tick) {
+            Ok(()) if std::fs::metadata(out).is_ok_and(|m| m.len() > 0) && whole() => {
                 crate::lib_net::log_line(&format!("trim: {} ({:.1}s) with {}", out.display(), s1 - s0, enc[1]));
                 return Ok(());
             }
@@ -114,6 +199,35 @@ pub fn encode_trim(ff: &Path, src: &Path, s0: f64, s1: f64, exact: bool, keep: &
     }
     let _ = std::fs::remove_file(out);
     Err(last)
+}
+
+/// how many sound tracks the clip has (ffprobe; 0 when it can't be read)
+fn sound_tracks(ff: &Path, src: &Path) -> usize {
+    crate::edrender::hidden_cmd(&crate::edrender::ffprobe(ff)).args(["-v", "error", "-select_streams", "a", "-show_entries", "stream=index", "-of", "csv=p=0"]).arg(src)
+        .stdin(Stdio::null()).stderr(Stdio::null()).output().map(|o| String::from_utf8_lossy(&o.stdout).lines().filter(|l| !l.trim().is_empty()).count()).unwrap_or(0)
+}
+
+/// the ffmpeg cuts with a seek before them (encode_trim): version 8.1 or newer, read once
+fn seek_cuts_ok(ff: &Path) -> bool {
+    static OK: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *OK.get_or_init(|| {
+        let v = crate::edrender::hidden_cmd(ff).arg("-version").stderr(Stdio::null()).output().map(|o| String::from_utf8_lossy(&o.stdout).to_string()).unwrap_or_default();
+        ff_version(&v) >= (8, 1)
+    })
+}
+
+/// "ffmpeg version 8.0.1-3ubuntu2 ..." -> (8, 0); "n7.1" -> (7, 1); a git build ("N-112345-g...") counts as new;
+/// unreadable = (0, 0)
+fn ff_version(version: &str) -> (u32, u32) {
+    let v = version.lines().next().unwrap_or("").split_whitespace().nth(2).unwrap_or("");
+    if v.starts_with("N-") {
+        return (99, 0);
+    }
+    let mut n = v.trim_start_matches('n').split(|c: char| !c.is_ascii_digit()).map(|d| d.parse::<u32>().ok());
+    match n.next().flatten() {
+        Some(major) => (major, n.next().flatten().unwrap_or(0)),
+        None => (0, 0),
+    }
 }
 
 /// the GIF on the clipboard + Echo's toast
@@ -343,11 +457,11 @@ fn replace(a: &AppWindow, p: &Rc<RefCell<Player>>, ff: PathBuf, src: PathBuf, th
     let _ = std::fs::create_dir_all(&thumbs);
     let tmp = thumbs.join(format!("{stem}.replace.{ext}"));
     let pb = prog_box(if exact || has_cuts { "Exporting (re-encoding)…" } else { "Exporting…" });
-    prog_set(pb, None, None, Some(-1.0));
+    prog_set(pb, None, None, Some(0.0));
     let w = a.as_weak();
     PL.with(|x| *x.borrow_mut() = Some(p.clone()));
     std::thread::spawn(move || {
-        let r = encode_trim(&ff, &src, s0, s1, exact, &keep, has_cuts, dur, &tmp);
+        let r = encode_trim(&ff, &src, s0, s1, exact, &keep, has_cuts, dur, &tmp, &bar_ticker(pb));
         let _ = slint::invoke_from_event_loop(move || {
             let Some(a) = w.upgrade() else { return };
             if let Err(e) = r {
@@ -535,5 +649,87 @@ pub fn wire_tags(a: &AppWindow, p: Rc<RefCell<Player>>) {
                 a.global::<Play>().invoke_add_tag(t);
             }
         });
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// a 12 s clip (picture + tone), cut down to 3-5 s and 8-10 s: 4 s left, and the bar's ticks climb towards 1
+    #[test]
+    fn a_trim_with_a_cut_seeks_to_its_first_part_and_reports_progress() {
+        let ff = Path::new("ffmpeg");
+        let dir = std::env::temp_dir().join(format!("echo-trim-test-{}", std::process::id()));
+        let _ = std::fs::create_dir_all(&dir);
+        let src = dir.join("in.mp4");
+        let made = std::process::Command::new(ff)
+            .args(["-hide_banner", "-loglevel", "error", "-y", "-f", "lavfi", "-i", "testsrc=size=320x180:rate=30:duration=12", "-f", "lavfi", "-i", "sine=duration=12", "-c:v", "libx264", "-g", "60", "-c:a", "aac", "-shortest"])
+            .arg(&src)
+            .status();
+        if !made.is_ok_and(|s| s.success()) {
+            eprintln!("no ffmpeg with libx264 here - skipped");
+            return;
+        }
+        let out = dir.join("out.mp4");
+        let ticks = std::cell::RefCell::new(vec![]);
+        let keep = [(3.0, 5.0), (8.0, 10.0)];
+        encode_trim(ff, &src, 3.0, 10.0, false, &keep, true, 12.0, &out, &|f| ticks.borrow_mut().push(f)).unwrap();
+        let d = crate::pl_media::duration(ff, &out).unwrap();
+        assert!((d - 4.0).abs() < 0.2, "length {d}");
+        let t = ticks.borrow();
+        assert!(t.iter().any(|&f| f > 0.9) && t.iter().all(|&f| f <= 1.05), "ticks {t:?}");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn the_cut_graph_cuts_the_picture_and_every_sound_track() {
+        use crate::pl_cuts::cut_graph;
+        let g = cut_graph(&[(3.0, 5.0), (8.0, 10.0)], 2);
+        assert!(g.starts_with("[0:v:0]split=2[v0][v1];[0:a:0]asplit=2[a0_0][a0_1];[0:a:1]asplit=2[a1_0][a1_1];"));
+        assert!(g.contains("[v1]trim=start=8.000:end=10.000,setpts=PTS-STARTPTS[tv1];"));
+        assert!(g.contains("[a1_0]atrim=start=3.000:end=5.000,asetpts=PTS-STARTPTS[ta1_0];"));
+        assert!(g.ends_with("[tv0][ta0_0][ta1_0][tv1][ta0_1][ta1_1]concat=n=2:v=1:a=2[vc][oa0][oa1];[vc]null[v]"));
+        assert!(cut_graph(&[(0.0, 1.0)], 0).ends_with("[tv0]concat=n=1:v=1:a=0[vc];[vc]null[v]"), "a clip without sound");
+    }
+
+    #[test]
+    fn the_ffmpeg_version_decides_the_seek_before_cuts() {
+        assert_eq!(ff_version("ffmpeg version 8.0.1-3ubuntu2 Copyright (c) 2000-2025"), (8, 0), "CI's: no seek");
+        assert_eq!(ff_version("ffmpeg version 8.1.3 Copyright (c) 2000-2026"), (8, 1));
+        assert_eq!(ff_version("ffmpeg version 9.0.2-essentials_build-www.gyan.dev"), (9, 0));
+        assert_eq!(ff_version("ffmpeg version n7.1 Copyright"), (7, 1));
+        assert_eq!(ff_version("ffmpeg version 6.1.1-3ubuntu5"), (6, 1));
+        assert_eq!(ff_version("ffmpeg version N-112345-gabc Copyright"), (99, 0));
+        assert_eq!(ff_version(""), (0, 0));
+        assert!(ff_version("ffmpeg version 8.0.1") < (8, 1) && ff_version("ffmpeg version 9.0.2") >= (8, 1));
+    }
+
+    /// Exact (re-encode, no cuts) through the encoder chain: the clip keeps its length
+    #[test]
+    fn an_exact_trim_goes_through_the_encoders_and_keeps_its_length() {
+        let ff = Path::new("ffmpeg");
+        let dir = std::env::temp_dir().join(format!("echo-trim-test2-{}", std::process::id()));
+        let _ = std::fs::create_dir_all(&dir);
+        let src = dir.join("in.mp4");
+        let made = std::process::Command::new(ff)
+            .args(["-hide_banner", "-loglevel", "error", "-y", "-f", "lavfi", "-i", "testsrc=size=640x360:rate=30:duration=8", "-f", "lavfi", "-i", "sine=duration=8", "-c:v", "libx264", "-g", "60", "-c:a", "aac", "-shortest"])
+            .arg(&src)
+            .status();
+        if !made.is_ok_and(|s| s.success()) {
+            eprintln!("no ffmpeg with libx264 here - skipped");
+            return;
+        }
+        let out = dir.join("out.mp4");
+        encode_trim(ff, &src, 1.0, 6.0, true, &[(1.0, 6.0)], false, 8.0, &out, &|_| {}).unwrap();
+        let d = crate::pl_media::duration(ff, &out).unwrap();
+        assert!((d - 5.0).abs() < 0.2, "length {d}");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn the_gpu_encoder_comes_first_only_on_a_weak_cpu() {
+        assert!(vaapi_first(4) && vaapi_first(8));
+        assert!(!vaapi_first(12) && !vaapi_first(16));
     }
 }

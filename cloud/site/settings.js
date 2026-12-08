@@ -1,4 +1,4 @@
-// echoclip.link/settings: the signed-in account. Account (email, plan, Discord, sign out elsewhere, delete), Privacy
+// echoclip.link/settings: the signed-in account. Account (email + Change email, plan, Discord, sign out elsewhere, delete), Privacy
 // (found in search, numbers on the page, who can comment on clips and write on the wall), the people I blocked, and
 // everything the account has as one file. The server side is src/settings.js.
 (() => {
@@ -33,7 +33,8 @@
     $("st-lead").textContent = `Signed in as ${m.email}.`;
     $("st-body").innerHTML = `
 <section class="cz-sec"><h2>Account</h2>
-  <dl class="st-dl"><dt>Email</dt><dd>${esc(m.email)}</dd><dt>Plan</dt><dd>${esc(plan)}</dd></dl>
+  <dl class="st-dl"><dt>Email</dt><dd>${esc(m.email)}${m.email ? `<button class="st-edit" type="button" id="st-email">Change</button>` : ""}</dd><dt>Plan</dt><dd>${esc(plan)}</dd></dl>
+  ${s.paying ? `<p class="cz-fine">A new email here doesn't change the one Polar sends your receipts to - change that under Change or cancel plan.</p>` : ""}
   <div class="st-row">${s.paying ? `<button class="cz-b" type="button" id="st-manage">Change or cancel plan</button>` : `<button class="cz-b${m.plan === "free" ? " primary" : ""}" type="button" id="st-plans">${m.plan === "free" ? "Get more space" : "Choose a paid plan"}</button>`}<a class="st-more" href="/pricing">What each plan gives</a></div>
   <p class="cz-fine">${s.paying ? "Opens your subscription with Polar, who handle the payments: a bigger or smaller plan, monthly or yearly, your card, or cancel." : "Pay by card with Polar, who handle the payments. Cancel any time."}</p>
   <div id="st-planlist" hidden></div></section>
@@ -46,6 +47,7 @@
 <section class="cz-sec"><h2>Privacy</h2>${p ? `
   <div class="st-opt">${tog("st-listed", "Show me in Community search and the weekly top list", p.listed)}<p class="cz-fine">Off: people find your page only through its link, and search engines leave it out. Clips you make public still show on the Community page.</p></div>
   <div class="st-opt">${tog("st-counts", "Show followers and views on my page", p.counts)}</div>
+  <div class="st-opt">${tog("st-follows", "Show me in follower lists", p.follows)}<p class="cz-fine">On: your profile is named in the follower list of every page you follow. Off: you're only counted there.</p></div>
   <div class="st-opt"><p class="st-q">Who can comment on my clips</p>${seg("st-clips", "Who can comment on my clips", p.clips)}<p class="cz-fine">Nobody turns comments off on every clip. You can still turn them off for one clip on its page.</p></div>
   <div class="st-opt"><p class="st-q">Who can write on my wall</p>${seg("st-wall", "Who can write on my wall", p.wall)}<p class="cz-fine">The wall is the comments at the bottom of <a href="/u/${esc(p.handle)}">your page</a>.</p></div>`
     : `<p class="cz-fine">You don't have a profile, so nobody can find you or write to you. <a href="/customize">Make a profile</a></p>`}</section>
@@ -73,6 +75,7 @@
     const ch = (id, key) => { const e = $(id); if (e) e.onchange = () => save({ [key]: e.checked }); };
     ch("st-listed", "listed");
     ch("st-counts", "counts");
+    ch("st-follows", "follows");
     document.querySelectorAll('input[name="st-clips"]').forEach((e) => e.onchange = () => save({ clips: e.value }));
     document.querySelectorAll('input[name="st-wall"]').forEach((e) => e.onchange = () => save({ wall: e.value }));
     on("st-dc", linkDiscord);
@@ -94,6 +97,7 @@
     on("st-manage", manage);
     on("st-plans", plansList);
     on("st-data", download);
+    on("st-email", changeEmail);
     on("st-del", remove);
   }
 
@@ -174,12 +178,43 @@
     b.disabled = false;
   }
 
+  // Change email (7 Dec 2026): the new address gets a code; typed in here, the account moves to it and the old
+  // address gets a note. Signed-in Echo apps and browsers stay signed in; Discord sign-in keeps working.
+  async function changeEmail() {
+    const bad = (t) => (t ? `<span class="st-bad">${esc(t)}</span>` : "");
+    // step 1: the new address (a refused one asks again, with the reason and what was typed)
+    let typed = "", why = "", sent = null;
+    while (!sent) {
+      const asked = ask("Change your email", `${bad(why)}A code goes to the new address. Your Echo apps stay signed in, and signing in with Discord keeps working.<span class="st-lab">Now</span><input class="st-confirm st-was" value="${esc(s.me.email)}" disabled aria-label="Your email now"><span class="st-lab">New</span><input class="st-confirm" id="st-newmail" type="email" autocomplete="email" spellcheck="false" placeholder="New email" aria-label="New email" value="${esc(typed)}">`, ["Cancel", "Send code"]);
+      const field = $("st-newmail");
+      if (field) { field.oninput = () => { typed = field.value; }; setTimeout(() => field.focus(), 0); }
+      if (await asked !== 1) return;
+      if (!typed.trim()) { why = "Type the new email first"; continue; }
+      const r = await call("POST", "/my/email", { email: typed.trim() });
+      if (r.no) why = r.no; else sent = r.x.email;
+    }
+    // step 2: the code from that mail; a wrong one asks again, expired / too many tries ends it
+    let wrong = "";
+    for (let i = 0; i < 5; i++) {
+      let code = "";
+      const asked = ask("Enter the code", `${bad(wrong)}We sent a 6-digit code to <b>${esc(sent)}</b>. It works for 15 minutes.<input class="st-confirm" id="st-code" inputmode="numeric" autocomplete="one-time-code" maxlength="7" placeholder="123456" aria-label="Code">`, ["Cancel", "Change email"]);
+      const field = $("st-code");
+      // 6 digits go ahead by themselves, like the sign-in page
+      if (field) { field.oninput = () => { code = field.value; if (/^\d{6}$/.test(code.trim())) field.closest("dialog")?.querySelector("[data-i]:last-child")?.click(); }; setTimeout(() => field.focus(), 0); }
+      if (await asked !== 1) return;
+      const v = await call("POST", "/my/email/verify", { code });
+      if (!v.no) { try { sessionStorage.removeItem("echo_site_me"); } catch { /* no storage */ } say("Email changed"); load(); return; }
+      if (!/^Wrong code/.test(v.no)) { say(v.no, true); return; }
+      wrong = v.no;
+    }
+  }
+
   async function remove() {
     const email = s.me.email;
     let typed = "";
     const asked = ask("Delete your account?", `Your clips in Echo Cloud, share links, profile and comments are deleted for good. Type <b>${esc(email)}</b> to confirm.<input class="st-confirm" id="st-confirm" autocomplete="off" spellcheck="false" aria-label="Your email address">`, ["Cancel", "Delete for good"]);
     const field = $("st-confirm");
-    if (field) { field.oninput = () => { typed = field.value; }; field.focus(); }
+    if (field) { field.oninput = () => { typed = field.value; }; setTimeout(() => field.focus(), 0); }
     if (await asked !== 1) return;
     if (typed.trim().toLowerCase() !== email.toLowerCase()) { say("The email didn't match, so nothing was deleted.", true); return; }
     say("Deleting…");

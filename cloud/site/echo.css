@@ -32,6 +32,10 @@
 .ec-logo svg { width: 20px; height: 20px; }
 :root[data-theme]:is([data-theme="ocean"], [data-theme="ember"], [data-theme="emerald"], [data-theme="rose"], [data-theme="slate"]) .ec-logo svg * { stroke: #0a0a0a; fill: #0a0a0a; }
 :root[data-theme]:is([data-theme="ocean"], [data-theme="ember"], [data-theme="emerald"], [data-theme="rose"], [data-theme="slate"]) .ec-logo svg circle { fill: none; }
+/* the site's top bar + footer: the full violet app icon (assets/icons/echo-violet.svg), bigger than the flat tile */
+.nav__logo .ec-logo { width: 38px; height: 38px; border-radius: 0; background: url(/icons/echo.svg?v=1) center / contain no-repeat; }
+.nav__logo .ec-logo svg { display: none; }
+@media (max-width: 639px) { .nav__logo .ec-logo { width: 32px; height: 32px; } }
 
 /* ---------------------------------------------------------------- theme picker (site.js fills #themes) */
 .nav__actions { position: relative; }
@@ -70,7 +74,7 @@
 #library .app.fill { min-height: 0; }
 .app { --a-panel: #16161a; --a-panel2: #1e1e23; --a-line: #26262c; --a-muted: #a0a0ab; --a-dim: #85858f; --a-ok: #34d399; }
 .app svg { width: 15px; height: 15px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; flex: none; }
-.app .ec-logo { width: 24px; height: 24px; border-radius: 7px; } .app .ec-logo svg { width: 16px; height: 16px; }
+.app .ec-logo { width: 24px; height: 24px; border-radius: 8px; background: linear-gradient(135deg, #8b6cff 0%, #6a4cf5 55%, #4f7bff 100%); box-shadow: 0 4px 14px #7c5cff54; } .app .ec-logo svg { width: 19px; height: 19px; }
 .arail { background: #0a0a0c; border-right: 1px solid var(--a-line); padding: 14px 10px; display: flex; flex-direction: column; gap: 2px; min-height: 0; overflow: hidden; }
 .anav, .aflt { display: flex; align-items: center; gap: 9px; padding: 7px 9px; border-radius: 8px; color: var(--a-muted); border: 1px solid transparent; position: relative; }
 .anav.on { background: rgba(var(--accent-rgb), .12); border-color: rgba(var(--accent-rgb), .26); color: #f5f5f7; }
@@ -86,7 +90,9 @@
 /* the app's soft accent light at the top of the page area (TopGlow in the app): the same ellipse (900 x 380, to its far corner) centred at
    70 % across and 120 px above the top, 11 % of the theme colour fading out by 70 %. Behind the content, never over it */
 .amain { isolation: isolate; }
-.amain::before { content: ""; position: absolute; inset: 0; z-index: -1; pointer-events: none; background: radial-gradient(1273px 537px at 70% -120px, rgba(var(--accent-rgb), .11), rgba(var(--accent-rgb), 0) 70%); }
+/* the app's TopGlow: an ellipse 900 x 380 px (a 380 px circle stretched 900 / 380), fading out at 70 % (7 Dec 2026: was
+   1273 x 537, the far corner of that circle, so the violet reached much further than in the app) */
+.amain::before { content: ""; position: absolute; inset: 0; z-index: -1; pointer-events: none; background: radial-gradient(900px 380px at 70% -120px, rgba(var(--accent-rgb), .11), rgba(var(--accent-rgb), 0) 70%); }
 .atop, .atool { display: flex; align-items: center; gap: 8px; }
 .atop { grid-column: 1 / -1; padding: 8px 10px 8px 12px; border-bottom: 1px solid var(--a-line); background: #0b0b0e; }
 .atop .atitle { display: flex; align-items: center; gap: 8px; font-size: 15px; font-weight: 500; margin: 0 2px 0 0; padding-right: 10px; border-right: 1px solid var(--a-line); }
@@ -100,6 +106,11 @@
 .abtn { display: flex; align-items: center; gap: 6px; border: 1px solid var(--a-line); background: var(--a-panel); border-radius: 8px; padding: 5px 10px; font-weight: 500; white-space: nowrap; cursor: pointer; }
 .abtn .rec { width: 7px; height: 7px; border-radius: 50%; background: #fb5c7c; }
 .abtn.pri { background: var(--p-accent); color: var(--p-accent-ink); border-color: transparent; }
+/* Record has its menu arrow at its right end, no line before it, like the app's Record button (7 Dec 2026) */
+.abtn--split { padding-right: 0; }
+.abtn--split .adrop { display: grid; place-items: center; align-self: stretch; margin: -5px 0 -5px 0; padding: 0 6px 0 2px; color: var(--a-muted); }
+.abtn--split .adrop:hover { color: inherit; }
+.abtn--split .adrop svg { width: 11px; height: 11px; }
 .atool { margin: 0 0 4px; color: var(--a-muted); font-size: 12px; } .atool > span { white-space: nowrap; }
 .aname { display: flex; align-items: center; gap: 4px; color: #f5f5f7; font-weight: 500; font-size: 14px; }
 .aname svg, .apill svg, .abtn svg { width: 12px; height: 12px; }
@@ -936,7 +947,7 @@ html:not([data-motion="off"]) .ec-copy > div.hov { background: #1b1b20; }
   #library .app.fill { min-height: 780px; }
   #library .atop { height: 52px; box-sizing: border-box; padding: 0 10px 0 16px; font-size: 13px; }
   #library .atop .atitle { width: 248px; margin: 0; font-size: 17px; font-weight: 700; }
-  #library .atop .ec-logo { width: 28px; height: 28px; }
+  #library .atop .ec-logo { width: 28px; height: 28px; border-radius: 10px; } #library .atop .ec-logo svg { width: 22px; height: 22px; }
   #library .atop .apill { font-size: 13px; }
   #library .atop .abtn { height: 36px; box-sizing: border-box; border-radius: 10px; font-size: 13.5px; font-weight: 600; min-width: 112px; justify-content: center; }
   #library .arail { padding: 18px 12px 14px; }
@@ -1042,9 +1053,11 @@ html:not([data-motion="off"]) .ec-copy > div.hov { background: #1b1b20; }
   #library .sadd { transition: background-color .12s, border-color .12s; } #library .sadd:hover { background: #f5f5f70d; border-color: #3a3a44; }
   /* hotkeys: a faint box around the key caps, no key turns violet. The box is drawn outside, so nothing moves */
   #library .hkeys, #library .hset { border-radius: 10px; transition: background-color .1s, box-shadow .1s, color .1s; }
-  #library .hkeys:hover { background: #f5f5f70a; box-shadow: 0 0 0 5px #f5f5f70a; outline: 1px solid #34343d; outline-offset: 5px; }
+  /* the app's HkBtn: a 10 px box under the mouse, made with padding (an outline's corner grew into a pill) */
+  #library .hkeys { padding: 4px; margin: -5px; border: 1px solid transparent; }
+  #library .hkeys:hover { background: #f5f5f70a; border-color: #34343d; }
   #library .hkeys:hover kbd { border-color: #34343d; }
-  #library .hset { padding: 0; } #library .hset:hover { color: var(--ec-link); background: #f5f5f70a; box-shadow: 0 0 0 8px #f5f5f70a; outline: 1px solid #34343d; outline-offset: 8px; }
+  #library .hset { padding: 8px 10px; margin: -9px -11px; border: 1px solid transparent; } #library .hset:hover { color: var(--ec-link); background: #f5f5f70a; border-color: #34343d; }
   #library .hlen { transition: background-color .12s, border-color .12s; } #library .hlen:hover { background: #f5f5f70d; border-color: #3a3a44; }
   #library .aprof b { transition: color .12s; cursor: pointer; } #library .aprof b:hover { color: var(--ec-link); }
 }
@@ -1062,15 +1075,16 @@ html:not([data-motion="off"]) .ec-copy > div.hov { background: #1b1b20; }
 /* the preview's other Settings pages (preview-settings.js) */
 .vset[hidden] { display: none !important; }
 .vpage .srow { cursor: default; } .vpage .srow .ec-sw, .vpage .srow .ec-sl { cursor: pointer; }
-.vpage .srow { position: relative; } .vpage .srow::before { content: ""; position: absolute; inset: 0; pointer-events: none; opacity: 0; background: #f5f5f70a; box-shadow: inset 2px 0 0 rgba(var(--accent-rgb), .9); transition: opacity .3s; }
-.vpage .srow:hover::before { opacity: 1; transition-duration: .07s; }
+.amain .vset .hrow { position: relative; } .amain .vset .hrow::before { content: ""; position: absolute; inset: 0; pointer-events: none; opacity: 0; background: #f5f5f70a; box-shadow: inset 2px 0 0 rgba(var(--accent-rgb), .9); transition: opacity .18s; }
+.amain .vset .hrow:hover::before { opacity: 1; transition-duration: .07s; }
+.amain .vset .spre::before, .amain .vset .sthm::before { display: none; }
 .sseg { display: flex; gap: 2px; padding: 3px; border: 1px solid var(--a-line); border-radius: 10px; flex: none; }
 .sseg i { font-style: normal; font-size: 12.5px; padding: 5px 12px; border-radius: 7px; color: var(--a-muted); cursor: pointer; } .sseg i.on { background: #ffffff14; color: #f5f5f7; } .sseg i:hover { color: #f5f5f7; }
 .ssel { min-width: 112px; justify-content: space-between; padding: 7px 10px !important; } .ssel u { text-decoration: none; }
 .spct { font: 500 12.5px "JetBrains Mono", monospace; min-width: 44px; white-space: nowrap; text-align: right; color: #9d85ff; }
 .vpage .ec-sw.on, .vpage .ec-sl::after { background: rgb(var(--accent-rgb)); }
 /* buttons and values in a row, an info line, and the line under a page (like the app's) */
-.sbtn { flex: none; font-size: 12px; padding: 6px 12px; } .sval { color: var(--a-muted); font-size: 12.5px; margin-right: 10px; white-space: nowrap; }
+.sbtn { flex: none; font-size: 12px; padding: 6px 12px; } .sbtn + .sbtn { margin-left: 8px; } .sbtn--dc { background: #5865f2; border-color: #5865f2; color: #fff; } .sval { color: var(--a-muted); font-size: 12.5px; margin-right: 10px; white-space: nowrap; }
 .sinfo { color: var(--a-muted); font-size: 12px; margin: 8px 2px 4px; line-height: 1.45; }
 .snote { color: var(--a-muted); font-size: 12px; margin: 14px 2px 6px; line-height: 1.45; }
 #library .vpage .salab { padding-top: 16px; } #library .vpage .ssub + .salab { padding-top: 4px; }
@@ -1161,4 +1175,45 @@ main > section.section.dx--flip:not(.dx--w) > .wrap { grid-template-columns: min
   .nav.is-open :is(.langpick, .themepick) { position: static; }
   .nav.is-open :is(.langpop, .themes) { top: auto; bottom: calc(100% + 8px); left: var(--gut); right: var(--gut); width: auto; max-height: calc(100vh - 220px); overflow-y: auto; }
   .nav.is-open .langpop { grid-template-rows: repeat(10, auto); }
+}
+
+/* Quality's summary card, the preset cards and Appearance's theme cards in the preview (the app's hero, .qseg and theme
+   cards; 7 Dec 2026). The picked preset / theme only changes here. */
+.sban { display: flex; align-items: center; gap: 28px; margin: 18px 0 8px; padding: 0 24px; height: 92px; box-sizing: border-box; border-radius: 14px; border: 1px solid rgba(var(--accent-rgb), .28); background: linear-gradient(135deg, rgba(var(--accent-rgb), .22) 0%, rgba(var(--accent-rgb), .04) 60%); }
+.sban > div { flex: 1; min-width: 0; } .sban b { display: block; font-size: 26px; font-weight: 700; color: #f5f5f7; white-space: pre; }
+.sban small { display: flex; align-items: center; gap: 7px; margin-top: 4px; font-size: 12.5px; color: var(--a-muted); }
+.sban small i { width: 7px; height: 7px; border-radius: 50%; background: var(--a-ok); }
+.sban .sbn { text-align: right; } .sban .sbn strong { display: block; font-size: 15px; color: #f5f5f7; } .sban .sbn small { display: block; margin-top: 2px; }
+.spre { display: grid !important; grid-template-columns: repeat(5, 1fr); gap: 2px; padding: 3px !important; margin: 10px 0; border: 1px solid var(--a-line); border-radius: 10px; }
+.spre i { font-style: normal; text-align: center; padding: 9px 4px; border-radius: 7px; cursor: pointer; color: var(--a-muted); }
+.spre i b { display: block; font-size: 12.5px; font-weight: 600; } .spre i small { display: block; margin-top: 2px; font-size: 11px; color: var(--a-dim); }
+.spre i.on { background: #ffffff14; color: #f5f5f7; } .spre i:hover { color: #f5f5f7; }
+.sthm { display: grid !important; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 12px; padding: 12px 0 !important; }
+.sthm i { font-style: normal; cursor: pointer; padding: 8px 8px 9px; border: 1px solid var(--a-line); border-radius: 12px; font-size: 12.5px; color: var(--a-muted); }
+.sthm i u { display: grid; grid-template-columns: 28% 1fr 1fr; gap: 6px; height: 72px; box-sizing: border-box; padding: 8px; margin-bottom: 8px; border-radius: 8px; background: var(--bg); }
+/* the sidebar: an accent bar over three grey lines; two panels, each with a line along its bottom (accent, grey) */
+.sthm i s { background: linear-gradient(var(--ac), var(--ac)) 0 0 / 100% 4px, linear-gradient(#ffffff17, #ffffff17) 0 10px / 100% 3px, linear-gradient(#ffffff17, #ffffff17) 0 17px / 100% 3px, linear-gradient(#ffffff17, #ffffff17) 0 24px / 100% 3px; background-repeat: no-repeat; border-radius: 2px; }
+.sthm i span { position: relative; margin-top: 6px; border-radius: 5px; background: #ffffff0d; }
+.sthm i span::after { content: ""; position: absolute; left: 22%; right: 22%; bottom: 8px; height: 3px; border-radius: 2px; background: #ffffff38; }
+.sthm i span:first-of-type::after { background: var(--ac); }
+.sthm i.lt u { box-shadow: inset 0 0 0 1px #00000014; } .sthm i.lt span { background: #fff; } .sthm i.lt s { background: linear-gradient(var(--ac), var(--ac)) 0 0 / 100% 4px, linear-gradient(#0000001a, #0000001a) 0 10px / 100% 3px, linear-gradient(#0000001a, #0000001a) 0 17px / 100% 3px; background-repeat: no-repeat; } .sthm i.lt span::after { background: #00000026; } .sthm i.lt span:first-of-type::after { background: var(--ac); }
+.sthm i:hover { color: #f5f5f7; border-color: #34343d; } .sthm i.on { color: #f5f5f7; border-color: rgba(var(--accent-rgb), .9); box-shadow: inset 0 0 0 1px rgba(var(--accent-rgb), .9); }
+
+
+/* the library toolbar like the app's (7 Dec 2026): a taller search box, the grid / list choice in its own box between
+   two thin lines, bigger icons and words */
+@media (min-width: 1024px) {
+  #library .atool { gap: 16px; }
+  #library .atool .asearch { height: 36px; min-width: 250px; border-radius: 10px; padding: 0 6px 0 12px; gap: 8px; font-size: 13.5px; background: #ffffff08; }
+  #library .atool .asearch svg { width: 14px; height: 14px; } #library .atool .asearch kbd { font-size: 11px; padding: 2px 6px; }
+  #library .atool .aplain2 { gap: 7px; font-size: 13.5px; } #library .atool .aplain2 svg { width: 15px; height: 15px; }
+  #library .atool .aseg { position: relative; margin: 0 10px; padding: 3px; gap: 2px; border-radius: 10px; background: #ffffff08; }
+  #library .atool .aseg::before, #library .atool .aseg::after { content: ""; position: absolute; top: 7px; bottom: 7px; width: 1px; background: var(--a-line); }
+  #library .atool .aseg::before { left: -14px; } #library .atool .aseg::after { right: -14px; }
+  #library .atool .aseg i { width: 34px; height: 28px; border-radius: 7px; } #library .atool .aseg svg { width: 15px; height: 15px; }
+  /* Capture Hotkeys: a column for the ✕ the app shows on the row under the mouse */
+  #library .amain .vset:not(.vpage) .hrow { padding-right: 46px; }
+  #library .amain .vset:not(.vpage) .hrow::after { content: ""; position: absolute; right: 18px; top: 50%; width: 12px; height: 12px; margin-top: -6px; opacity: 0; transition: opacity .18s;
+    background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M5 5l14 14M19 5L5 19' stroke='%23a0a0ab' stroke-width='2.4' stroke-linecap='round'/%3E%3C/svg%3E") center / contain no-repeat; }
+  #library .amain .vset:not(.vpage) .hrow:hover::after { opacity: 1; transition-duration: .07s; }
 }

@@ -70,3 +70,69 @@ fn a_crossfade_and_a_backwards_piece_export() {
     assert!(y_at(&out, 0.5) < 30.0);
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+/// how loud track `a` of a file is from `t` for `d` seconds (max dB; -91 = silence)
+fn loud(f: &Path, a: u32, t: f64, d: f64) -> f64 {
+    let o = Command::new(ff()).args(["-hide_banner", "-ss", &format!("{t:.2}"), "-t", &format!("{d:.2}"), "-i"]).arg(f)
+        .args(["-map", &format!("0:a:{a}"), "-af", "volumedetect", "-f", "null", "-"]).output().unwrap();
+    let s = String::from_utf8_lossy(&o.stderr).to_string();
+    s.lines().find_map(|l| l.split("max_volume:").nth(1)).and_then(|v| v.trim().trim_end_matches("dB").trim().parse().ok()).unwrap_or(-91.0)
+}
+
+/// 7 Dec 2026 (GitHub #5): the export kept only the mix. Now a clip's separate tracks stay, cut like the video, with
+/// their names; a row split off with U goes into its own track, and a muted row stays silent there.
+#[test]
+fn the_separate_tracks_stay_in_the_export_and_a_muted_row_stays_silent() {
+    let dir = std::env::temp_dir().join(format!("echo-edtracks-{}", std::process::id()));
+    let _ = std::fs::create_dir_all(&dir);
+    let c = dir.join("clip.mp4");
+    let ok = Command::new(ff())
+        .args(["-hide_banner", "-loglevel", "error", "-y", "-f", "lavfi", "-i", "nullsrc=s=64x64:r=30:d=12,geq=lum=60:cb=128:cr=128"])
+        .args(["-f", "lavfi", "-i", "sine=f=440:d=12:r=48000", "-f", "lavfi", "-i", "sine=f=1000:d=12:r=48000", "-f", "lavfi", "-i", "sine=f=2000:d=12:r=48000"])
+        .args(["-map", "0:v", "-map", "1:a", "-map", "2:a", "-map", "3:a", "-c:v", "libx264", "-c:a", "aac", "-ac", "2"])
+        .args(["-metadata:s:a:1", "handler_name=Game", "-metadata:s:a:2", "handler_name=Voice chat: Discord"])
+        .arg(&c).status().map(|s| s.success()).unwrap_or(false);
+    if !ok {
+        eprintln!("no ffmpeg here - skipped");
+        return;
+    }
+    let mut e = Editor::new(c, "clip".into(), 12.0, 64, 64);
+    e.tracks = 3;
+    // A: 0-3 s with its sound; B: 5-8 s with its sound split off (U): track 1 on, track 2 (the voice) muted
+    let mut b = e.p.segs[0].clone();
+    (e.p.segs[0].start, e.p.segs[0].end, e.p.segs[0].at) = (0.0, 3.0, 0.0);
+    (b.start, b.end, b.at) = (5.0, 8.0, 3.0);
+    b.extra.insert("amute".into(), serde_json::json!(true));
+    e.p.segs.push(b);
+    // C: 9-11 s crossfading in from B; D: 1-2 s played backwards (the backwards copy has only the mix)
+    let mut cc = e.p.segs[0].clone();
+    (cc.start, cc.end, cc.at) = (9.0, 11.0, 6.0);
+    cc.extra.insert("tr".into(), serde_json::json!("fade"));
+    cc.extra.insert("td".into(), serde_json::json!(0.5));
+    let mut d = e.p.segs[0].clone();
+    (d.start, d.end, d.at) = (1.0, 2.0, 8.0);
+    d.extra.insert("rev".into(), serde_json::json!(true));
+    e.p.segs.push(cc);
+    e.p.segs.push(d);
+    let row = |track: u32, mute: bool| crate::editor::Aud { start: 5.0, end: 8.0, speed: 1.0, at: 3.0, vol: 1.0, mute, track, label: String::new(), fi: 0.0, fo: 0.0, extra: Default::default() };
+    e.p.audio.push(row(1, false));
+    e.p.audio.push(row(2, true));
+    let out = export(&e, &dir);
+    let probe = Command::new("ffprobe").args(["-v", "error", "-select_streams", "a", "-show_entries", "stream=index:stream_tags=handler_name:stream_disposition=default", "-of", "csv=p=0"]).arg(&out).output().unwrap();
+    let streams = String::from_utf8_lossy(&probe.stdout).to_string();
+    assert_eq!(streams.lines().count(), 3, "the mix + 2 tracks: {streams}");
+    assert!(streams.contains("Voice chat: Discord"), "the track names come along: {streams}");
+    assert_eq!(crate::ed_tracks::sound_tracks(&out), Some(3));
+    let len = length(&out);
+    assert!(len > 8.2 && len < 9.3, "length {len}");
+    // piece A: every track has its sound; piece B: track 1 from its row, the muted voice row silent
+    assert!(loud(&out, 1, 0.5, 2.0) > -30.0 && loud(&out, 2, 0.5, 2.0) > -30.0);
+    assert!(loud(&out, 1, 3.5, 2.0) > -30.0, "track 1's row in piece B");
+    assert!(loud(&out, 2, 3.5, 2.0) < -60.0, "a muted row is silent in its track too: {}", loud(&out, 2, 3.5, 2.0));
+    // piece C after the crossfade has the voice again; the backwards piece D only has sound in the mix
+    assert!(loud(&out, 2, 6.2, 0.8) > -30.0, "piece C: {}", loud(&out, 2, 6.2, 0.8));
+    assert!(loud(&out, 2, len - 0.6, 0.5) < -60.0 && loud(&out, 0, len - 0.6, 0.5) > -30.0, "piece D");
+    // a Discord-sized export stays one track
+    assert_eq!(e.export_plan(&ff(), "dc").expect("plan").tracks, 0);
+    let _ = std::fs::remove_dir_all(&dir);
+}

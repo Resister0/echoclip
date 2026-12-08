@@ -63,6 +63,10 @@ fn fix_maximized_overhang(app: &AppWindow) {
                 return 0;
             }
         }
+        // player fullscreen: the whole window is picture. winit's shadow (window_edge) would keep a 1 px strip at the top
+        if msg == WM_NCCALCSIZE && wp != 0 && !sizable {
+            return 0;
+        }
         // Player fullscreen: a window that covers the monitor exactly is taken over by some drivers like a game in
         // fullscreen, and the video window inside it isn't shown any more - on an RX 580 the screen went black while
         // a recording of it still had the video (Dec 2026). One pixel taller than the monitor, off the bottom edge,
@@ -106,6 +110,23 @@ fn no_see_through(app: &AppWindow) {
     let bb = DWM_BLURBEHIND { dwFlags: DWM_BB_ENABLE, fEnable: 0, hRgnBlur: std::ptr::null_mut(), fTransitionOnMaximized: 0 };
     let hr = unsafe { DwmEnableBlurBehindWindow(hwnd, &bb) };
     echo_core::recorder::log_line(&format!("window: see-through off (hwnd {:?}, hr {hr:#x})", hwnd));
+}
+
+/// Windows 11: the soft shadow, thin edge and round corners every normal window has. A frameless window loses them,
+/// and Echo's dark window on a dark desktop looked like it was floating (a tester, 8 Dec 2026). Echo's own title bar
+/// stays; winit's shadow keeps a 1 px frame row at the top, which Windows draws as part of the edge. Maximized stays
+/// square and edge to edge (Windows doesn't round it); fullscreen has no frame (the window procedure above).
+/// ECHO_NO_SHADOW=1 = as before.
+#[cfg(windows)]
+fn window_edge(app: &AppWindow) {
+    use winit::platform::windows::{CornerPreference, WindowExtWindows};
+    if std::env::var("ECHO_NO_SHADOW").is_ok() {
+        return;
+    }
+    app.window().with_winit_window(|ww| {
+        ww.set_undecorated_shadow(true);
+        ww.set_corner_preference(CornerPreference::Round);
+    });
 }
 
 #[cfg(windows)]
@@ -160,6 +181,7 @@ fn end_grab(_a: &AppWindow) {
 pub fn wire(app: &AppWindow) {
     let custom = std::env::var("ECHO_NATIVE_FRAME").is_err();
     app.set_custom_frame(custom);
+    app.set_edge_line(custom && cfg!(not(windows)));
     app.set_drag_on_move(cfg!(not(windows)));
     // Windows hooks need the native window, which winit makes only after the event loop shows it (a 0 ms timer was
     // too early: both hooks silently did nothing). Try every 100 ms until it exists, then once.
@@ -177,6 +199,7 @@ pub fn wire(app: &AppWindow) {
                 no_see_through(&a);
                 if custom {
                     fix_maximized_overhang(&a);
+                    window_edge(&a);
                 }
                 big_icon(&a);
                 echo_core::recorder::log_line(&format!("window: hooks done after {} tries", tries.get()));

@@ -147,7 +147,7 @@ fn linux_kbps(cfg: &Settings) -> u32 {
     // so the old "60-90 % of the maximum" (12 Mbps for 20) starved fast motion / foliage = blocky clips.
     // Linux records at the full bitrate you picked.
     let _ = (cfg.smart_bitrate, cfg.smart_quality);
-    (cfg.bitrate_mbps * 1000).max(1000) as u32
+    (cfg.bitrate_mbps * 1000).max(1000)
 }
 
 /// gpu-screen-recorder's quality steps for VBR / QP; anything else = very_high (its default)
@@ -237,7 +237,7 @@ fn gpu_input(i: usize, stop: &Arc<AtomicBool>, cfg: &Settings, _window: isize) -
     let mut child = match cmd.spawn() {
         Ok(c) => c,
         Err(e) => {
-            log_line(&format!("gsr: could not start gpu-screen-recorder (sudo dnf install gpu-screen-recorder): {e}"));
+            log_line(&format!("gsr: could not start gpu-screen-recorder: {e}"));
             GSR_MISSING.store(e.kind() == std::io::ErrorKind::NotFound, Ordering::Relaxed);
             let _ = fs::remove_file(&name);
             return None;
@@ -310,6 +310,14 @@ fn gpu_input(_: usize, _: &Arc<AtomicBool>, _: &Settings, _: isize) -> Option<(V
 /// ~1.8 billion seconds after the video, so the muxer waits for ever: no sound in any piece, ffmpeg stops reading the
 /// sound after a few seconds and every save failed with "Cannot determine format of input stream 0:1" (6 Dec 2026,
 /// reproduced with 7.1). Without the offset both start at 0 - what 8+ ends up writing anyway.
+/// The sound rate Echo records at: the speakers' rate, at most 48 kHz (logged when it's lowered)
+pub(super) fn audio_rate(device: u32) -> u32 {
+    if device > 48000 {
+        log_line(&format!("audio: speakers run at {device} Hz - recording at 48000 Hz"));
+    }
+    device.clamp(8000, 48000)
+}
+
 pub(super) fn wall_clock_audio_ok(ffmpeg_major: u32) -> bool {
     ffmpeg_major >= 8
 }
@@ -346,6 +354,10 @@ impl Recorder {
             log_line(&format!("audio: speakers have {ch} channels (surround) - recording stereo"));
         }
         let ch = ch.min(2);
+        // 8 Dec 2026: at most 48 kHz. Echo recorded at the speakers' own rate: SteelSeries Sonar at 96 kHz x 7 tracks + the
+        // mic filter made ffmpeg too slow to take 4K60 video (GitHub #3: ~35 frames/s at any size, "write to ffmpeg"
+        // stalls); clips gain nothing above 48 kHz. Every source goes through the resampler already.
+        let rate = audio_rate(rate);
         #[cfg(windows)]
         let out_idx = crate::gpucap::output_index(&cfg.monitor);
         #[cfg(not(windows))]
@@ -399,6 +411,7 @@ impl Recorder {
             let try_pos = fs::metadata(log_path()).map(|m| m.len()).unwrap_or(0);
             *crate::recorder::FIRST_PICTURE.lock().unwrap() = None;
             let _ = fs::remove_dir_all(&self.buf_dir);
+            crate::diskcheck::drop_old_buffer(&self.buf_dir); // the /tmp one of older Echos (RAM on tmpfs)
             fs::create_dir_all(&self.buf_dir).map_err(err)?;
             let stop = Arc::new(AtomicBool::new(false));
             let mut pipe_name = None;
@@ -558,6 +571,12 @@ impl Recorder {
             log_line(&format!("--- {mode} mode failed, trying next ---"));
         }
         if GSR_MISSING.swap(false, Ordering::Relaxed) {
+            // 8 Dec 2026: Bazzite / Silverblue / SteamOS don't install programs like other distros (a Bazzite player's
+            // AppImage never recorded) - the Flatpak has gpu-screen-recorder inside
+            #[cfg(target_os = "linux")]
+            if crate::linuxutil::immutable_os() {
+                return Err("Recorder failed to start: gpu-screen-recorder isn't on this PC, and this system doesn't install programs the usual way - use Echo's Flatpak instead, it has it built in (echoclip.link/download)".into());
+            }
             return Err("Recorder failed to start: gpu-screen-recorder isn't installed - install it from your software store, then restart Echo".into());
         }
         Err("Recorder failed to start: no video encoder worked on this PC - update your graphics drivers (NVIDIA / AMD / Intel) and restart the PC".into())
@@ -798,6 +817,7 @@ impl Recorder {
         let n = self.audio_tracks(&out.to_string_lossy());
         let want = if cfg.app_tracks { 7 } else { 3 };
         r.push(("Audio tracks".into(), n as usize == want, format!("{n} of {want}")));
+        let mut peaks = vec![];
         for t in 0..n.min(7) {
             let o = ffmpeg().args(["-hide_banner", "-nostats", "-i"]).arg(&out)
                 .args(["-map", &format!("0:a:{t}"), "-af", "volumedetect", "-f", "null", "-"])
@@ -805,6 +825,7 @@ impl Recorder {
             let max: f64 = o.lines().find_map(|l| l.split("max_volume:").nth(1)).and_then(|v| v.trim().trim_end_matches("dB").trim().parse().ok()).unwrap_or(-91.0);
             let silent = max <= -60.0;
             let name = names[t as usize];
+            peaks.push((name, max));
             // apps that aren't running are silent on purpose; desktop + mic should have sound if they're on
             let expect = match t { 1 => cfg.desktop_audio, 2 => cfg.mic && !MIC_MUTED.load(Ordering::Relaxed) && !PTT_ON.load(Ordering::Relaxed), 0 => cfg.desktop_audio || cfg.mic, _ => false };
             let detail = if silent {
@@ -814,9 +835,14 @@ impl Recorder {
                     0 => "Silent".to_string(),
                     _ => "Silent (fine if that app isn't running / playing)".to_string(),
                 }
+            } else if t == 2 && expect && max < -40.0 {
+                // 8 Dec 2026: a mic at -45 dB passed as "Sound" while friends could barely hear the player
+                format!("Very quiet (peak {max:.0} dB) - say something while testing; if you did, turn the mic up (Settings > Audio > Microphone, or the device's own level) or pick another mic")
             } else { format!("Sound (peak {max:.0} dB)") };
-            r.push((format!("Audio: {name}"), !(silent && expect), detail));
+            let quiet = t == 2 && expect && !silent && max < -40.0;
+            r.push((format!("Audio: {name}"), !(silent && expect) && !quiet, detail));
         }
+        log_line(&format!("selftest: audio peaks: {}", peaks.iter().map(|(n, m)| format!("{n} {m:.0} dB")).collect::<Vec<_>>().join(", ")));
         // silent desktop/mic: write what the recorder is really doing to the log (one PC had
         // all 6 tracks empty, not reproducible elsewhere)
         if r.iter().any(|(a, ok, _)| !ok && a.starts_with("Audio")) {
@@ -960,6 +986,15 @@ mod size_tests {
         assert_eq!(super::gsr_size_limit(1080), "4096x1080");
         assert_eq!(super::gsr_size_limit(720), "2880x720");
         assert_eq!(super::gsr_size_limit(1440), "4096x1440");
+    }
+
+    #[test]
+    fn sound_at_most_48k() {
+        // GitHub #3: a 96 kHz headset made ffmpeg too slow for 4K60
+        assert_eq!(super::audio_rate(96000), 48000);
+        assert_eq!(super::audio_rate(192000), 48000);
+        assert_eq!(super::audio_rate(48000), 48000);
+        assert_eq!(super::audio_rate(44100), 44100);
     }
 }
 

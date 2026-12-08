@@ -4,7 +4,7 @@
 // Positions are absolute: Rust needs the exact video rectangle (Windows window mode puts its own video window there)
 // and the seek-preview rectangle (cut out of that window so the preview shows above the video).
 import { Cm, CloudMenuBody } from "cloud.slint";
-import { T, Ic, Icon, TipArea, IconBtn, Btn, Kbd, Toast, CopyMenuBody, MenuRow } from "theme.slint";
+import { T, Ic, Icon, TipArea, PopTip, IconBtn, Btn, Kbd, Toast, CopyMenuBody, MenuRow } from "theme.slint";
 import { OverStill } from "over.slint"; // still picture while a menu covers the video
 import { Focus } from "focus.slint";
 import { PlayGlyph } from "playbadge.slint"; // the play triangle shared with Home
@@ -189,7 +189,7 @@ component NavArrow inherits Rectangle {
     border-width: 1px;
     border-color: T.line;
     background: ta.has-hover ? #26262e : #17171ccc;
-    animate background { duration: T.fade; enabled: !T.rgb-live; }
+    animate background { duration: T.fade; enabled: T.motion && !T.rgb-live; }
     ta := TouchArea {
         mouse-cursor: pointer;
         clicked => { root.clicked(); }
@@ -204,7 +204,7 @@ component NavArrow inherits Rectangle {
         commands: root.icon;
         stroke: white;
         transform-scale: ta.pressed ? 0.85 : 1;
-        animate transform-scale { duration: 90ms; }
+        animate transform-scale { duration: 90ms; enabled: T.motion; }
     }
 }
 
@@ -229,7 +229,7 @@ component Cb inherits Rectangle {
     height: 34px;
     border-radius: 17px;
     background: ta.has-hover ? root.fg.with-alpha(0.08) : transparent;
-    animate background { duration: 120ms; }
+    animate background { duration: 120ms; enabled: T.motion; }
     ta := TouchArea {
         mouse-cursor: pointer;
         clicked => { root.clicked(); }
@@ -244,7 +244,7 @@ component Cb inherits Rectangle {
         commands: root.icon;
         stroke: root.on ? T.accent2 : ta.has-hover ? root.fg : root.fg.with-alpha(0.82);
         transform-scale: ta.pressed ? 0.88 : 1;
-        animate transform-scale { duration: 90ms; }
+        animate transform-scale { duration: 90ms; enabled: T.motion; }
     }
 }
 // play / pause: the shared glyph (Home's optically centred triangle) in the text colour, a soft round hover - no disc
@@ -254,7 +254,7 @@ component BarPlay inherits Rectangle {
     height: 36px;
     border-radius: 18px;
     background: ta.has-hover ? root.fg.with-alpha(0.08) : transparent;
-    animate background { duration: 120ms; }
+    animate background { duration: 120ms; enabled: T.motion; }
     ta := TouchArea {
         mouse-cursor: pointer;
         clicked => { Play.toggle-pause(); }
@@ -270,7 +270,7 @@ component BarPlay inherits Rectangle {
         paused: false;
         colour: root.fg;
         transform-scale: ta.pressed ? 0.88 : 1;
-        animate transform-scale { duration: 90ms; }
+        animate transform-scale { duration: 90ms; enabled: T.motion; }
     }
     if !Play.paused: Rectangle {
         width: 10px;
@@ -289,7 +289,7 @@ component SpeedRow inherits Rectangle {
     height: 32px;
     border-radius: T.r-m;
     background: sra.has-hover ? T.text.with-alpha(0.06) : transparent;
-    animate background { duration: T.fade; enabled: !T.rgb-live; }
+    animate background { duration: T.fade; enabled: T.motion && !T.rgb-live; }
     sra := TouchArea {
         mouse-cursor: pointer;
         clicked => {
@@ -470,11 +470,16 @@ component SpeedMenu inherits Rectangle {
                     }
                 }
             }
-            TipArea {
-                text: Tr.t("Drag: any speed from 0.1× to 4×");
-                hover: tta.has-hover;
-            }
         }
+    }
+    // the slider's tip, inside the menu (a TipArea's showed in the window's corner)
+    PopTip {
+        width: root.width;
+        height: root.height;
+        text: Tr.t("Drag: any speed from 0.1× to 4×");
+        hover: tta.has-hover && !tta.pressed;
+        cx: tta.absolute-position.x - root.absolute-position.x + tta.width / 2;
+        top: tta.absolute-position.y - root.absolute-position.y;
     }
 }
 // "1x": plain text, no box (hover only); opens the speed menu
@@ -743,7 +748,7 @@ component PanelBtn inherits Rectangle {
     border-top-right-radius: root.part == "left" ? 3px : T.r-m;
     border-bottom-right-radius: root.part == "left" ? 3px : T.r-m;
     background: root.primary ? (ta.pressed ? T.accent.darker(0.12) : ta.has-hover ? T.accent2 : T.accent) : (ta.pressed ? T.text.with-alpha(0.14) : ta.has-hover ? T.text.with-alpha(0.11) : T.text.with-alpha(0.07));
-    animate background { duration: 100ms; }
+    animate background { duration: 100ms; enabled: T.motion; }
     ta := TouchArea {
         mouse-cursor: pointer;
         pointer-event(e) => {
@@ -791,7 +796,7 @@ component ActTile inherits Rectangle {
     border-width: root.active ? 1px : 0px;
     border-color: T.hi-text.with-alpha(0.6);
     background: ta.pressed ? T.text.with-alpha(0.12) : ta.has-hover ? T.text.with-alpha(0.09) : T.text.with-alpha(0.04);
-    animate background { duration: 100ms; }
+    animate background { duration: 100ms; enabled: T.motion; }
     ta := TouchArea {
         mouse-cursor: pointer;
         clicked => { root.clicked(); }
@@ -1326,7 +1331,13 @@ export component PlayerView inherits Rectangle {
                 background: #ffffff1a;
                 clip: true;
                 Rectangle {
-                    property <float> run;
+                    // .ind: a 30 % piece sliding along while nothing is known, once every 1.4 s. 7 Dec 2026: it moved
+                    // from a 30 ms Timer in 2.7 % steps - ~60 px jumps on a wide player at most 33 times a second,
+                    // which looked like 5-10 fps (the window wasn't held: no slow mpv call, no stall in the log). Now
+                    // it's placed on every frame the screen draws. animation-tick() redraws the window at the
+                    // monitor's rate, which the spinners avoid - fine here: only while a stream starts (seconds, at
+                    // most 15 before Echo downloads instead), and the video under it isn't playing yet.
+                    property <float> run: Play.cl-pct < 0 ? Math.mod(animation-tick() / 1400ms, 1.0) : 0; // no tick for a known %
                     x: Play.cl-pct < 0 ? (self.run * 1.3 - 0.3) * parent.width : 0;
                     width: Play.cl-pct < 0 ? parent.width * 0.3 : parent.width * min(1, Play.cl-pct);
                     // one steady motion: the buffering bar gets a new value 4x a second (cloud_live.rs player_tick) - with
@@ -1334,12 +1345,6 @@ export component PlayerView inherits Rectangle {
                     // bytes - dl_smooth.rs) glide the same way, about a quarter second behind
                     animate width { duration: 250ms; easing: linear; }
                     background: T.accent;
-                    // .ind: a 30 % piece sliding along while nothing is known
-                    Timer {
-                        interval: 30ms;
-                        running: Play.cl-pct < 0;
-                        triggered => { parent.run = Math.mod(parent.run + 0.027, 1.0); }
-                    }
                 }
             }
         }
@@ -1421,7 +1426,7 @@ export component PlayerView inherits Rectangle {
         height: root.height;
         // mpv draws them (fullscreen, Windows window mode): invisible here, but still there for the mouse
         opacity: Play.mpv-osd ? 0 : root.show-ui ? 1 : 0;
-        animate opacity { duration: 250ms; }
+        animate opacity { duration: 250ms; enabled: T.motion; }
         visible: Play.mpv-osd ? root.show-ui : self.opacity > 0.01;
         // fullscreen: a soft fade above the strip; the controls area counts as "on the controls"
         if Play.full: Rectangle {
@@ -1445,8 +1450,10 @@ export component PlayerView inherits Rectangle {
             y: root.bar-y;
             width: root.vw;
             height: root.strip-h + root.ctl-h;
+            // both corners like the panel's outline (8 Dec 2026: the right one was the smaller r-m and stuck out
+            // past the outline's curve - a cut-off line and a stepped corner)
             border-bottom-left-radius: T.r-l - 1px;
-            border-bottom-right-radius: T.r-m;
+            border-bottom-right-radius: T.r-l - 1px;
             background: T.text == #16161c
                 ? @linear-gradient(180deg, #f4f4f7 0%, #ffffff 45%, T.accent.mix(#ffffff, 0.06) 100%)
                 : @linear-gradient(180deg, #15151b 0%, #0e0e12 45%, T.accent.mix(#0d0d10, 0.14) 100%);
@@ -1509,7 +1516,7 @@ export component PlayerView inherits Rectangle {
             // dimmed so it reads as UI, brighter on hover
             Rectangle {
                 background: sa.has-hover || seek.drag != "" ? #0000003b : #00000070;
-                animate background { duration: T.fade; enabled: !T.rgb-live; }
+                animate background { duration: T.fade; enabled: T.motion && !T.rgb-live; }
             }
             // outside the trim selection
             Rectangle {
@@ -1606,8 +1613,9 @@ export component PlayerView inherits Rectangle {
             Rectangle {
                 x: parent.width * Play.t0;
                 width: 12px;
-                border-top-left-radius: T.r-s;
-                border-bottom-left-radius: T.r-s;
+                // the strip's own corner (r-m): with the smaller r-s the strip cut a second curve into it (8 Dec 2026)
+                border-top-left-radius: T.r-m;
+                border-bottom-left-radius: T.r-m;
                 // white like the line along the kept part (was the highlight colour)
                 background: #ffffffd9;
                 Rectangle {
@@ -1622,8 +1630,8 @@ export component PlayerView inherits Rectangle {
             Rectangle {
                 x: parent.width * Play.t1 - 12px;
                 width: 12px;
-                border-top-right-radius: T.r-s;
-                border-bottom-right-radius: T.r-s;
+                border-top-right-radius: T.r-m;
+                border-bottom-right-radius: T.r-m;
                 // white like the line along the kept part (was the highlight colour)
                 background: #ffffffd9;
                 Rectangle {
@@ -1731,6 +1739,20 @@ export component PlayerView inherits Rectangle {
                     clicked => { Play.uncut(k); }
                 }
             }
+        }
+        // 8 Dec 2026: the strip's rounded cut (clip) is drawn without smoothing, so its corners came out as steps -
+        // most of all where the white trim handles sit (a tester at 115 %). A thin smoothed ring in the bar's own
+        // colour around it hides the steps. Not in fullscreen (the strip sits on the video there).
+        if !Play.full: Rectangle {
+            x: seek.x - 2px;
+            y: seek.y - 2px;
+            width: seek.width + 4px;
+            height: seek.height + 4px;
+            border-radius: T.r-m + 2px;
+            border-width: 2.5px;
+            border-color: T.text == #16161c
+                ? @linear-gradient(180deg, #f6f6f8 0%, #fefeff 100%)
+                : @linear-gradient(180deg, #141419 0%, #0f0e13 100%);
         }
         // hover / drag preview above the strip (#ptip)
         if root.preview-on && !Play.mpv-osd: Rectangle {
@@ -1877,15 +1899,14 @@ export component PlayerView inherits Rectangle {
                 }
                 if !Play.trimming: SpeedTxt { bar: root.vw; }
                 Rectangle { width: 10px; }
-                // "VOL" (click = mute), then 10 slanted ticks: one click = mute / unmute, click + drag =
-                // set the volume (fine, not whole ticks: the last lit tick fills partly). Muted: the level stays faint.
+                // "VOL" (click = mute), then 10 slanted ticks: a click or a drag sets the volume where the mouse is
+                // (fine, not whole ticks: the last lit tick fills partly). Muted: the level stays faint.
+                // 7 Dec 2026: a click on the ticks used to mute; every other player sets the volume there.
                 VolLbl { }
                 vol := Rectangle {
                     width: 10 * 7px + 1px;
                     property <color> fg: Play.full ? #ffffff : T.text;
                     property <bool> hot: vta.has-hover || vta.pressed;
-                    property <length> start-x;
-                    property <bool> dragging;
                     for i in 10: Path {
                         x: i * 7px;
                         y: (parent.height - 12px) / 2;
@@ -1916,29 +1937,24 @@ export component PlayerView inherits Rectangle {
                     }
                     vta := TouchArea {
                         mouse-cursor: pointer;
+                        function at(px: length) {
+                            Play.volume = clamp(px / self.width, 0, 1);
+                            Play.muted = false;
+                            Play.set-volume(Play.volume, false);
+                        }
                         pointer-event(e) => {
-                            if (e.kind == PointerEventKind.down) {
-                                vol.start-x = self.mouse-x;
-                                vol.dragging = false;
-                            } else if (e.kind == PointerEventKind.up && !vol.dragging) {
-                                Play.toggle-mute();
+                            if (e.kind == PointerEventKind.down && e.button == PointerEventButton.left) {
+                                self.at(self.mouse-x);
                             }
                         }
                         moved => {
                             if (self.pressed) {
-                                if (!vol.dragging && abs(self.mouse-x - vol.start-x) > 3px) {
-                                    vol.dragging = true;
-                                }
-                                if (vol.dragging) {
-                                    Play.volume = clamp(self.mouse-x / self.width, 0, 1);
-                                    Play.muted = false;
-                                    Play.set-volume(Play.volume, false);
-                                }
+                                self.at(self.mouse-x);
                             }
                         }
                     }
                     TipArea {
-                        text: Tr.t(vol.dragging ? round(Play.volume * 100) + " %" : Play.muted ? "Click: unmute · drag: volume" : "Click: mute · drag: volume");
+                        text: round(Play.volume * 100) + " %";
                         hover: vta.has-hover;
                     }
                 }
@@ -1962,7 +1978,7 @@ export component PlayerView inherits Rectangle {
         hint-ta := TouchArea { }
     Rectangle {
         opacity: hint-ta.has-hover ? 1 : 0;
-        animate opacity { duration: 160ms; }
+        animate opacity { duration: 160ms; enabled: T.motion; }
     HorizontalLayout {
         width: self.preferred-width;
         x: (parent.width - self.preferred-width) / 2;

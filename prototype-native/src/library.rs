@@ -844,12 +844,17 @@ pub struct SavingPh {
     pub folder: String,
     /// set once it is saved ("Clip saved · Opens in a moment")
     pub path: Option<PathBuf>,
+    /// a long recording being joined, and its line ("34 % · about 3 min left", saveprog.rs)
+    pub rec: bool,
+    pub progress: String,
 }
 
 /// a "Saving clip…" card's (done, text)
 fn saving_line(s: &SavingPh) -> (bool, String) {
     if s.path.is_some() {
         (true, "Almost ready…".into())
+    } else if s.rec {
+        (false, s.progress.clone())
     } else {
         (false, format!("Saving the last {}…", fmt_len(s.secs as u64)))
     }
@@ -1338,7 +1343,7 @@ impl LibModel {
     /// Echo's savingHere(): the cards whose clip belongs in what the library shows now, newest first (the newest
     /// save sits left, like the newest clip). Old Echo showed the card in ANY folder for a moment (seen in a folder
     /// unrelated to the game, until it fixed itself).
-    fn saving_shown(&self) -> Vec<(bool, String)> {
+    fn saving_shown(&self) -> Vec<(bool, String, bool)> {
         let nav = self.nav.borrow();
         let here = |s: &SavingPh| match nav.as_str() {
             "all" | "today" | "week" => true,
@@ -1348,7 +1353,7 @@ impl LibModel {
             }
             _ => false, // favourites, edited, cloud, tags: a new clip isn't in them
         };
-        self.saving.borrow().iter().rev().filter(|s| here(s)).map(saving_line).collect()
+        self.saving.borrow().iter().rev().filter(|s| here(s)).map(|s| { let (d, l) = saving_line(s); (d, l, s.rec) }).collect()
     }
 
     /// drops each card once its clip is in the list (disk sync, every 3 s) or is gone from the disk (a 2nd save that
@@ -1371,7 +1376,7 @@ impl LibModel {
 
     /// the cards' texts in the order they show (Echo: "Saving the last 3 min…" -> "Almost ready…")
     pub fn saving_infos(&self) -> Vec<crate::SavingInfo> {
-        self.saving_shown().into_iter().map(|(done, line)| crate::SavingInfo { line: line.into(), done }).collect()
+        self.saving_shown().into_iter().map(|(done, line, rec)| crate::SavingInfo { line: line.into(), done, rec }).collect()
     }
 
     /// a save that hasn't finished yet: the header line ("Saving the last 3 min…") shows the newest one

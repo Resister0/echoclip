@@ -141,7 +141,7 @@ fn make(kind: &str, w: f32, h: f32) -> Vec<P> {
                 "rain" => rnd(9.0, 14.0),
                 _ => rnd(0.4, 1.2),
             },
-            p: rnd(0.0, 6.28),
+            p: rnd(0.0, std::f32::consts::TAU),
             s: rnd(0.01, 0.04),
         })
         .collect()

@@ -1,6 +1,6 @@
 // Settings page, styled from Echo's ui/index.html (#page-settings: .snav, .sbody, .sec, .box, .row, .switch, .seg,
 // .qhero, .preset, .hk, .themegrid). Rust (settings.rs) builds the rows; this file only draws them.
-import { T, Ic, Icon, TipArea, Btn, IconBtn, MenuRow, Kbd, ProgLine } from "theme.slint";
+import { T, Ic, Icon, TipArea, Btn, IconBtn, MenuRow, Kbd, ProgLine, SSwitch } from "theme.slint";
 import { Focus } from "focus.slint";
 import { ProfilePanel, ProfileBar } from "lib_profile.slint";
 import { Login } from "cloud.slint"; // the inline cloud login row
@@ -134,30 +134,6 @@ export global Cp {
 
 // .switch: 42 x 24
 // a switch with the buttons' squarer corners; off = a faint track + a gray knob, on = the accent (theme colours only)
-component SSwitch inherits Rectangle {
-    in property <bool> on;
-    in property <bool> dim;
-    callback toggled(bool);
-    width: 40px;
-    height: 22px;
-    border-radius: T.r-s;
-    background: on ? T.accent : swa.has-hover ? T.text.with-alpha(0.14) : T.text.with-alpha(0.10);
-    opacity: dim ? 0.45 : 1;
-    animate background { duration: 150ms; enabled: !T.rgb-live; }
-    Rectangle {
-        x: root.on ? 21px : 3px;
-        y: 3px;
-        width: 16px;
-        height: 16px;
-        border-radius: 4px;
-        background: root.on ? T.on-accent : T.muted;
-        animate x { duration: 150ms; easing: ease-out; }
-    }
-    swa := TouchArea {
-        mouse-cursor: pointer;
-        clicked => { root.toggled(!root.on); }
-    }
-}
 
 // input[type=range]: the slanted ticks of the progress line, filled with the accent up to the value, and a ring knob
 // leaning like the ticks (a soft halo under the mouse); saves when let go (dragging keeps its own value)
@@ -177,7 +153,7 @@ component SSlider inherits Rectangle {
     property <bool> settle;
     property <float> raw;
     property <float> frac: root.drag ? root.raw : root.hi > root.lo ? clamp((root.v - root.lo) / (root.hi - root.lo), 0, 1) : 0;
-    animate frac { duration: root.settle ? 120ms : 0ms; easing: ease-out; }
+    animate frac { duration: root.settle ? 120ms : 0ms; easing: ease-out; enabled: T.motion; }
     Timer {
         running: root.settle;
         interval: 200ms;
@@ -381,13 +357,13 @@ component SSeg inherits Rectangle {
     border-width: 1px;
     border-color: T.line;
     hl := HorizontalLayout {
-        padding: 3px;
+        padding: T.inset;
         spacing: 2px;
         for o in root.opts: Rectangle {
             width: st.preferred-width + 28px;
-            border-radius: T.r-m;
+            border-radius: T.r-in;
             background: o.value == root.value ? T.panel2 : transparent;
-            animate background { duration: 150ms; enabled: !T.rgb-live; }
+            animate background { duration: 150ms; enabled: T.motion && !T.rgb-live; }
             st := Text {
                 text: o.label;
                 font-size: T.fs-s;
@@ -566,16 +542,20 @@ export component RowView inherits TouchArea {
     property <float> ts: 1.2;
     property <bool> plain: r.kind != "ecplans" && r.kind != "seg" && r.kind != "presets" && r.kind != "themes" && r.kind != "usage" && r.kind != "game" && r.kind != "path" && r.kind != "info";
     property <[color]> pal: [T.accent, #3ddc97, #4fb8f0, #f0a93a, #e0609e, #8a96a8, #f07a1a, #6a6ff0];
-    if root.hov: Rectangle {
+    // the hover light fades out over 180 ms (in over 70 ms), so moving down the list leaves a short trail - like the
+    // site's preview, a bit shorter (7 Dec 2026)
+    Rectangle {
         background: T.text.with-alpha(0.03);
-    }
-    if root.hov: Rectangle {
-        x: 0;
-        y: 10px;
-        width: 2px;
-        height: parent.height - 20px;
-        border-radius: 1px;
-        background: T.accent;
+        opacity: root.hov ? 1 : 0;
+        animate opacity { duration: root.hov ? 70ms : 180ms; enabled: T.motion; }
+        Rectangle {
+            x: 0;
+            y: 10px;
+            width: 2px;
+            height: parent.height - 20px;
+            border-radius: self.width / 2;
+            background: T.accent;
+        }
     }
     lay := VerticalLayout {
         padding-left: root.flat ? 12px : 0;
@@ -1058,13 +1038,13 @@ export component RowView inherits TouchArea {
             border-width: 1px;
             border-color: T.line;
             HorizontalLayout {
-                padding: 3px;
+                padding: T.inset;
                 spacing: 2px;
                 for o in root.r.opts: Rectangle {
                     horizontal-stretch: 1;
-                    border-radius: T.r-m;
+                    border-radius: T.r-in;
                     background: o.value == root.r.value ? T.panel2 : transparent;
-                    animate background { duration: 150ms; enabled: !T.rgb-live; }
+                    animate background { duration: 150ms; enabled: T.motion && !T.rgb-live; }
                     VerticalLayout {
                         alignment: center;
                         spacing: 2px;
@@ -1415,15 +1395,15 @@ component SNavBtn inherits Rectangle {
     property <bool> glow: !root.on && ta.has-hover;
     // the icon and the word fade back the same way
     property <color> ink: root.on ? T.accent-text : root.glow ? T.text : T.dim;
-    animate ink { duration: root.glow || root.on ? 70ms : 520ms; easing: ease-out; }
+    animate ink { duration: root.glow || root.on ? 70ms : 520ms; easing: ease-out; enabled: T.motion; }
     property <color> word: root.on || root.glow ? T.text : T.muted;
-    animate word { duration: root.glow || root.on ? 70ms : 520ms; easing: ease-out; }
+    animate word { duration: root.glow || root.on ? 70ms : 520ms; easing: ease-out; enabled: T.motion; }
     Rectangle {
         border-top-right-radius: T.r-m;
         border-bottom-right-radius: T.r-m;
         background: @linear-gradient(90deg, T.text.with-alpha(0.09) 0%, T.text.with-alpha(0) 100%);
         opacity: root.glow ? 1 : 0;
-        animate opacity { duration: root.glow ? 70ms : 520ms; easing: ease-out; }
+        animate opacity { duration: root.glow ? 70ms : 520ms; easing: ease-out; enabled: T.motion; }
     }
     if root.on: Rectangle {
         x: 0;
@@ -1437,7 +1417,7 @@ component SNavBtn inherits Rectangle {
         width: 2px;
         background: T.accent.with-alpha(0.4);
         opacity: root.glow ? 1 : 0;
-        animate opacity { duration: root.glow ? 70ms : 520ms; easing: ease-out; }
+        animate opacity { duration: root.glow ? 70ms : 520ms; easing: ease-out; enabled: T.motion; }
     }
     HorizontalLayout {
         padding-left: 12px;
@@ -1680,13 +1660,13 @@ export component SettingsNav inherits Rectangle {
     // only the list slides and fades as a group. Discord under it fades by its colours instead: in a group that
     // fades, its line and text are drawn onto a picture first and back off it at the end, and that switch flickers.
     property <float> fade: root.shown ? 1 : 0;
-    animate fade { duration: 180ms; easing: ease-out; }
+    animate fade { duration: 180ms; easing: ease-out; enabled: T.motion; }
     Rectangle {
         x: root.shown ? 0px : 10px;
         width: parent.width;
         height: parent.height;
         opacity: root.shown ? 1 : 0;
-        animate x, opacity { duration: 180ms; easing: ease-out; }
+        animate x, opacity { duration: 180ms; easing: ease-out; enabled: T.motion; }
         visible: self.opacity > 0.01;
         // a short window has no room for all rows: the list scrolls, Discord under it stays
         fl := Flickable {
@@ -1729,7 +1709,7 @@ export component SettingsNav inherits Rectangle {
                     border-radius: T.r-m;
                     border-width: 1px;
                     border-color: sq.has-focus ? T.accent : sqh.has-hover ? T.line.mix(T.text, 0.9) : T.line;
-                    animate border-color { duration: 120ms; }
+                    animate border-color { duration: 120ms; enabled: T.motion; }
                     background: T.panel;
                     Icon {
                         x: 10px;
@@ -2036,6 +2016,16 @@ export component SettingsPage inherits Rectangle {
                         border-width: 1px;
                         border-color: T.accent.with-alpha(0.28);
                         background: @linear-gradient(135deg, T.accent.with-alpha(0.22) 0%, T.accent.with-alpha(0.04) 60%);
+                        clip: true;
+                        // a faint tiled noise over the fade: without it the few colour steps of so faint a gradient
+                        // showed as diagonal bands across the wide box (7 Dec 2026)
+                        Image {
+                            width: parent.width;
+                            height: parent.height;
+                            source: @image-url("dither.png");
+                            horizontal-tiling: repeat;
+                            vertical-tiling: repeat;
+                        }
                         HorizontalLayout {
                             padding-left: 24px;
                             padding-right: 24px;

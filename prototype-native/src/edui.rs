@@ -380,6 +380,7 @@ pub fn push(a: &AppWindow, e: &Editor) {
             g.set_sel_has_prev(i > 0);
             g.set_sel_near(i > 0 && { let p = &e.p.segs[i - 1]; (p.at + p.len() - s.at).abs() < 0.03 });
             g.set_sel_amute(s.extra.get("amute").and_then(|x| x.as_bool()) == Some(true));
+            g.set_sep_hint(crate::ed_tracks::split_rows(e.tracks, &e.levels).map(|n| crate::i18n::tr(&format!("This clip has {n} separate sound tracks. Separate audio (U) puts each on its own row."))).unwrap_or_default().into());
             g.set_sel_info(if s.freeze() { format!("Shows the picture at {} of the clip", fmt_t(s.start)) } else { format!("Source {} – {} · plays {:.1}s", fmt_t(s.start), fmt_t(s.end), s.len()) }.into());
         }
         Some(Sel::Aud(i)) if i < e.p.audio.len() => {

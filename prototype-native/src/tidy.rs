@@ -368,14 +368,22 @@ fn fill(a: &AppWindow, lib: &LibModel, s: Sorted, durs: HashMap<usize, f64>) {
     // cleanup (10 Nov 2026): an edit and its original - keep one. Never ticked (and never both).
     if !pairs.is_empty() {
         let orig: Vec<usize> = pairs.iter().map(|g| g[0]).collect();
-        rows.push(head("EDIT AND ORIGINAL", format!("Not selected - keep the edit or the original. Keeping only the edits frees {}", sz(lib, &orig))));
+        // 7 Dec 2026: an edit with only the mixed sound while its original has the separate tracks (game, voice chat...)
+        // - edits made before the export kept them, or made for YouTube / TikTok / Discord. Its original is their only copy.
+        let tracks = |i: usize| crate::ed_tracks::sound_tracks(&lib.clip(i).path).unwrap_or(0);
+        let mixed: Vec<usize> = pairs.iter().filter(|g| tracks(g[0]) > 1).flat_map(|g| g[1..].iter().copied().filter(|&i| tracks(i) == 1)).collect();
+        rows.push(head("EDIT AND ORIGINAL", if mixed.is_empty() {
+            format!("Not selected - keep the edit or the original. Keeping only the edits frees {}", sz(lib, &orig))
+        } else {
+            format!("Not selected - keep the edit or the original. Keeping only the edits frees {}. Edits marked MIXED SOUND ONLY lost the separate tracks (game, voice chat…) - their original is the only copy", sz(lib, &orig))
+        }));
         for (pi, g) in pairs.iter().enumerate() {
             if pi > 0 {
                 rows.push(TRow { kind: "gap".into(), idx: -1, ..Default::default() });
             }
             for (k, &i) in g.iter().enumerate() {
                 let mut r = clip_row(i, false, false, k == 0, k + 1 == g.len());
-                r.tag = if k == 0 { "ORIGINAL" } else { "EDIT" }.into();
+                r.tag = if k == 0 { "ORIGINAL" } else if mixed.contains(&i) { "EDIT · MIXED SOUND ONLY" } else { "EDIT" }.into();
                 r.group = gid;
                 rows.push(r);
             }
@@ -486,6 +494,9 @@ pub fn wire(app: &AppWindow, lib: Rc<LibModel>) {
                 });
                 let (w, l2) = (a.as_weak(), lib.clone());
                 let only_n = only.len();
+                // 7 Dec 2026: "Clip deleted · Undo" like every other delete (Tidy up only said how many went)
+                let before = crate::undo::before_delete(&lib, &ids);
+                let kept_cloud = !also && cloud_n > 0;
                 lib.delete_clips_bg(
                     &ids,
                     move |i, total| {
@@ -493,7 +504,7 @@ pub fn wire(app: &AppWindow, lib: Rc<LibModel>) {
                             crate::prog_set(id, None, Some(&format!("{i} of {total}")), Some(i as f32 / total as f32 * 100.0));
                         }
                     },
-                    move |k, err| {
+                    move |_k, err| {
                         if let Some(id) = bx {
                             crate::prog_done(id, 300);
                         }
@@ -502,9 +513,13 @@ pub fn wire(app: &AppWindow, lib: Rc<LibModel>) {
                         if let Some(e) = err {
                             crate::toast(a, e);
                         }
-                        let k = k + only_n;
-                        crate::toast(a, format!("{k} clip{} deleted", if k == 1 { "" } else { "s" }));
+                        // clips only in the cloud can't come back: they keep the count, the rest get Undo
+                        if only_n > 0 {
+                            crate::toast(a, format!("{only_n} clip{} deleted", if only_n == 1 { "" } else { "s" }));
+                        }
                         l2.refresh();
+                        let went: Vec<_> = before.into_iter().filter(|g| !g.path.exists()).collect();
+                        crate::undo::deleted(a, &l2, went, kept_cloud);
                         crate::UI_SYNC.with(|f| {
                             if let Some(f) = f.borrow().as_ref() {
                                 f(true)

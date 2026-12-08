@@ -6,6 +6,8 @@
 slint::include_modules!();
 
 mod autoclip;
+mod motion; // 8 Dec 2026: Settings > Appearance > Animations
+mod uistall; // 7 Dec 2026: stalls of the window thread in the log
 mod pcinfo; // 3 Dec 2026: the "this PC" part of a sent log
 mod icons;
 mod i18n; // 29 Nov 2026: app languages (Tr.t in the .slint files, tr() in Rust)
@@ -16,6 +18,7 @@ mod edseek; // where an export starts reading the clip
 #[cfg(test)]
 mod ed_export_tests; // real exports: a crossfade and a backwards piece
 mod ed_snap; // 6 Dec 2026: editor stage - snap guides and the Centre buttons
+mod ed_tracks; // 7 Dec 2026: editor export keeps the separate sound tracks; MP4 sound-track count
 mod ed_play; // 6 Dec 2026: editor play head - Space no longer jumps to the end, drags seek without lag
 mod ed_lanes; // 6 Dec 2026: editor lanes - empty video lanes, drop a piece in any lane, boxes in the text lanes
 mod ed_clipboard; // editor Ctrl+C / Ctrl+V of texts, captions, boxes and layers
@@ -40,6 +43,7 @@ mod wl_dnd; // drag and drop on Linux Wayland (winit 0.30 has none there): feeds
 mod lib_shots;
 mod lib_import;
 mod tidy;
+mod add_game; // Settings > Games > Add a game: the pick list and answers (dialogs in lib_set.rs)
 mod hk_len; // 29 Nov 2026: "Custom…" clip length for a hotkey (90, 1:30, 1m 30s)
 mod storage; // 29 Nov 2026: the Storage window - This PC + the places row (Echo Cloud's list is in cloud.rs)
 mod cleanup; // session cleanup: more Tidy up / Echo Cloud space categories
@@ -108,8 +112,11 @@ mod linux; // ffmpeg lookup, Trash fallback, DnD tip, Flatpak first start, menu 
 mod settings;
 mod sheets;
 mod undo; // 2.0.2: Undo on the notes (deleted clips back from the Trash, moved clips back)
+mod bitratehint; // 8 Dec 2026: Settings > Quality's bitrate line (clean from about N Mbps, a warning below)
 mod notes; // 2.0.2: the notes at the bottom (kinds, Undo, finished-job buttons, speed + time left)
 mod over; // menus over the video, clicks that close a menu and go on
+mod crashmark; // 7 Dec 2026: a crash is counted in the next update check; server off-switches
+mod saveprog; // 7 Dec 2026: the long recording's "Saving recording…" card with its progress
 #[cfg(windows)]
 mod winvideo;
 #[cfg(windows)]
@@ -799,6 +806,7 @@ fn ask(a: &AppWindow, title: &str, msg: &str, choices: &[(&str, &str, &str)], in
     d.set_choices(ModelRc::new(VecModel::from(
         choices.iter().map(|(l, v, k)| DChoice { label: (*l).into(), value: (*v).into(), kind: (*k).into() }).collect::<Vec<_>>(),
     )));
+    d.set_items(Default::default()); // add_game.rs fills the pick list after ask()
     d.set_input(input.is_some());
     d.set_placeholder(input.unwrap_or("").into());
     d.set_text("".into());
@@ -922,6 +930,7 @@ fn main() {
     i18n::set_lang(&i18n::saved_lang());
     i18n::hook_app(&app);
     uiscale::install(&app); // 1080p vs 1440p: same size on every screen (before the window is shown)
+    lib_color::motion(&app); // Settings > Appearance > Animations (motion.rs)
     notes_init(&app);
     // test hook: ECHO_NOTES_TEST=1 shows two progress boxes + messages at start (the stack must never overlap)
     // ECHO_NOTES_TEST=upload: one share-link upload box counting up like a real one (every 250 ms)
@@ -1366,7 +1375,7 @@ fn main() {
         let (w, lib, sync) = (app.as_weak(), lib.clone(), sync.clone());
         app.on_folder_rename(move |folder, name| {
             let Some(a) = w.upgrade() else { return };
-            let (folder, leaf) = (folder.to_string(), library::clean_folder(&name.replace('/', " ").replace('\\', " ")));
+            let (folder, leaf) = (folder.to_string(), library::clean_folder(&name.replace(['/', '\\'], " ")));
             let old_leaf = folder.rsplit('/').next().unwrap_or(&folder).to_string();
             if leaf.is_empty() || leaf == old_leaf {
                 return;
@@ -1464,22 +1473,9 @@ fn main() {
     let store = Rc::new(RefCell::new(settings::Store::load()));
     {
         let mut st = store.borrow_mut();
-        // games = the library's game folders; usage = size per game (+ main folder), biggest first
-        let mut per: std::collections::BTreeMap<String, u64> = Default::default();
         // Your games: real games only (a hand-made folder isn't one) - library.rs game_names
         let games = lib.game_names();
-        for c in lib.all() {
-            *per.entry(if c.folder.is_empty() { "Main folder".to_string() } else { c.folder.split('/').next().unwrap_or("").to_string() }).or_default() += c.size;
-        }
-        let mut usage: Vec<(String, u64)> = per.into_iter().collect();
-        usage.sort_by(|a, b| b.1.cmp(&a.1));
-        if usage.len() > 8 {
-            let rest: u64 = usage[7..].iter().map(|x| x.1).sum();
-            usage.truncate(7);
-            usage.push(("Other".into(), rest));
-        }
-        st.total = usage.iter().map(|x| x.1).sum();
-        st.usage = usage;
+        (st.usage, st.total) = storage::usage(&lib);
         st.games = games;
         st.monitors = settings::monitors();
         apply_theme(&app, &st);
@@ -1492,9 +1488,13 @@ fn main() {
     app.global::<S>().set_boxes(ModelRc::from(sbox_model.clone()));
     let sbox_inner: Rc<RefCell<Vec<Rc<VecModel<SRow>>>>> = Default::default();
     let srefresh = {
-        let (w, store, m, inner) = (app.as_weak(), store.clone(), sbox_model.clone(), sbox_inner.clone());
+        let (w, store, m, inner, lib) = (app.as_weak(), store.clone(), sbox_model.clone(), sbox_inner.clone(), lib.clone());
         Rc::new(move || {
             let Some(a) = w.upgrade() else { return };
+            if store.borrow().sec == "storage" {
+                let u = storage::usage(&lib); // fresh after deletes, Clean up, the Storage limit (was the start's numbers)
+                (store.borrow_mut().usage, store.borrow_mut().total) = u;
+            }
             let st = store.borrow();
             let (title, intro, boxes, note) = st.page();
             let s = a.global::<S>();
@@ -1526,6 +1526,7 @@ fn main() {
             lib_color::keep_turning(&a, &st);
         })
     };
+    lib_set::keep_refresh(srefresh.clone()); // the Storage limit's clean-up redraws the page
     hdr_home::wire(&app, srefresh.clone()); // 10 Nov: KDE keys re-read, "On this day" buttons
     {
         let (store, r) = (store.clone(), srefresh.clone());
@@ -1564,7 +1565,7 @@ fn main() {
         app.global::<S>().on_set(move |k, v| {
             // the background effect lives in native_ui.json, not settings.json
             // ("Send anonymous performance numbers" too - perf.rs)
-            if lib_fx::set(&k, &v) || perf::set(&k, &v) || autoupd::set(&k, &v) || uiscale::set(&k, &v) {
+            if lib_fx::set(&k, &v) || perf::set(&k, &v) || autoupd::set(&k, &v) || uiscale::set(&k, &v) || motion::set(&k, &v) {
                 r();
                 return;
             }
@@ -1615,7 +1616,7 @@ fn main() {
     {
         let (w, store, r) = (app.as_weak(), store.clone(), srefresh.clone());
         app.global::<S>().on_key(move |text, ctrl, alt, shift, meta| {
-            let single = store.borrow().listening == "ptt";
+            let single = echo_core::settings::ptt_slot(&store.borrow().listening).is_some();
             let Some(c) = settings::combo(&text, ctrl, alt, shift, meta, single) else { return };
             let msg = store.borrow_mut().key(&c);
             r();
@@ -1655,6 +1656,9 @@ fn main() {
             }
             // audit (9 Nov): Settings > Games Remove = Echo's two choices + Echo's own forget_game (games.json, its icon,
             // the per-game rule; "never" also adds it to not_games) - the native version only wrote not_games
+            if act == "gameadd" {
+                return lib_set::add_game_dialog(&a, store.clone(), r.clone());
+            }
             if let Some(g) = act.strip_prefix("gameremove:") {
                 let g = g.to_string();
                 let (store, r) = (store.clone(), r.clone());
@@ -1699,7 +1703,7 @@ fn main() {
                         "mute" => "mic_mute_key",
                         "show" => "show_key",
                         "privacy" => "privacy_key",
-                        _ => "ptt_key",
+                        p => echo_core::settings::ptt_slot(p).unwrap_or("ptt_key"),
                     };
                     msg = st.set(k, "");
                 } else if act == "padoff" {
@@ -1781,6 +1785,7 @@ fn main() {
                     return;
                 }
                 if p == "Home" {
+                    uistall::mark("Home opened");
                     a.set_view("home".into());
                     if let Some(lib) = LIB.with(|l| l.borrow().clone()) {
                         home_fill(&a, &lib);
@@ -1846,9 +1851,7 @@ fn main() {
         let (w, lib) = (app.as_weak(), lib.clone());
         app.global::<Lib>().on_act(move |row, what| {
             let (Some(a), Some(c)) = (w.upgrade(), lib.clip_at(row as usize)) else { return };
-            if row as usize >= library::HOME_BASE && what.as_str() != "fav" {
-                home_inbox::touched(&lib); // 11 Nov 2026: the buttons on Home's picture count as looking at it
-            }
+            home_inbox::card_act(&lib, row as usize, what.as_str()); // sending / editing a clip = it's been looked at
             if cloud::card_needs_local(&a, row, what.as_str()) {
                 return; // a cloud-only clip is downloaded first, then this runs again
             }
@@ -2112,6 +2115,7 @@ fn main() {
             let c = lib.clip(idx);
             let quiet = HOME_QUIET.with(|q| q.get());
             if !quiet {
+                hdr_home::home_still_cancel(); // a clip played for real: Home's still waits no more
                 cleanup::opened(&lib.thumbs_dir, &c.name); // cleanup: "Not watched in 90+ days" needs the last play
             }
             let mut p = p.borrow_mut();
@@ -2218,9 +2222,7 @@ fn main() {
             if !start {
                 // 12 Nov 2026 (back on Home it showed 0:00 but kept the old spot): always a fresh load from the
                 // start - mpv itself is there; the time and the playhead only come from mpv (play() starts them at 0)
-                let mut pb = p.borrow_mut();
-                pb.pending = Some((c.path.clone(), home_still_at(c.dur.unwrap_or(0.0))));
-                pb.start_paused = true;
+                hdr_home::home_still_later(a, &p, c.path.clone(), home_still_at(c.dur.unwrap_or(0.0)));
                 a.global::<Play>().set_paused(true);
             }
         })
@@ -2409,7 +2411,7 @@ fn main() {
                 }
                 "link" => {
                     if let Some(i) = lib.index_at(library::HOME_BASE) {
-                        cloud::quick_link(&a, i);
+                        cloud::menu(&a, i, true); // the link menu like the Library's Share (was: a link at once)
                     }
                 }
                 "edit" | "cap" => {
@@ -3039,14 +3041,14 @@ fn main() {
             let tmp = root.join(".thumbs").join(format!("{base}.saving.{ext}"));
             let exact = pl.get_exact();
             pl.set_busy(true);
-            // its own progress box in the notes stack (spinner while ffmpeg runs)
+            // its own progress box in the notes stack (its bar follows ffmpeg's progress)
             let pb = prog_box(if has_cuts || exact { "Exporting (re-encoding)…" } else { "Exporting…" }); // Echo's texts
-            prog_set(pb, None, None, Some(-1.0));
+            prog_set(pb, None, None, Some(0.0));
             let (src, w2, root2) = (c.path.clone(), w.clone(), root.clone());
             let tdir = root.join(".thumbs");
             let job = move || -> Result<(PathBuf, PathBuf, Option<f64>), String> {
                 // Exact / cuts re-encode with Echo's chain (AMF -> NVENC -> QSV -> libx264)
-                pl_actions::encode_trim(&ff, &src, s0, s1, exact, &keep, has_cuts, d, &tmp)?;
+                pl_actions::encode_trim(&ff, &src, s0, s1, exact, &keep, has_cuts, d, &tmp, &pl_actions::bar_ticker(pb))?;
                 if let Err(e) = std::fs::rename(&tmp, &out) {
                     let _ = std::fs::remove_file(&tmp);
                     return Err(e.to_string());
@@ -3170,6 +3172,7 @@ fn main() {
                         let gl = unsafe { glow::Context::from_loader_function_cstr(|s| get_proc_address(s)) };
                         let r = unsafe { gl.get_parameter_string(glow::RENDERER) };
                         blur_gpu::set_renderer(&r);
+                        motion::renderer(&r);
                         log(pl, format!("player: OpenGL '{r}'{}", if blur_gpu::soft_renderer(&r) { " (draws on the processor: editor blur boxes use mpv's filter)" } else { "" }));
                         *gl_slot.borrow_mut() = Some(gl);
                     }
@@ -3307,6 +3310,7 @@ fn main() {
                                     if pl.mode == Mode::Software { "no" } else { pl.hwdec.as_str() }
                                 );
                                 log(pl, line);
+                                uistall::mark("player started");
                             }
                             Err(e) => {
                                 pl.mpv = None;
@@ -3323,6 +3327,7 @@ fn main() {
                     if let (Some(m), Some((path, at))) = (pl.mpv.as_ref(), pl.pending.take_if(|_| ready)) {
                         let path = cloud::play_path(&path); // cloud-only clips stream from Echo's rclone server
                         m.arm_first_frame();
+                        uistall::mark("clip loading");
                         if at > 0.5 {
                             m.command(&["loadfile", &path.to_string_lossy(), "replace", "-1", &format!("start={at:.3}")]);
                         } else {
@@ -3798,6 +3803,7 @@ fn main() {
                     a.global::<Flip>().set_sheet(slint::Image::default());
                     hover_vid::stop(&a);
                     a.global::<Flip>().set_row(-1);
+                    mpv::let_go(); // unloaded once mpv itself shuts down
                     let t = memtrim::trim();
                     log(&mut p, format!("memory: minimized 20 s - thumbnails let go, memory trimmed{t}"));
                 } else if let Some(m) = memtrim::hidden_tick() {
@@ -3807,7 +3813,10 @@ fn main() {
                 hidden_since = None;
                 if p.open || WIN_FOCUSED.with(|f| f.get()) {
                     memtrim::shown();
+                    mpv::warm(); // 7 Dec 2026: Home's player then starts without loading libmpv (the Home hitch)
+                    uistall::wake(hdr_home::stall_probe(&a));
                 } else if let Some(m) = memtrim::behind_tick() {
+                    mpv::let_go();
                     log(&mut p, m); // open behind a game for 60 s: trim (memtrim.rs)
                 }
                 if lib.is_suspended() {
@@ -3831,7 +3840,7 @@ fn main() {
                 }
             }
             // mpv unused for 60 s: shut it down (the render hook does it, with the GL context current)
-            if !p.open && p.mpv.is_some() && p.closed_at.is_some_and(|t| t.elapsed() > idle_after) {
+            if !p.open && p.mpv.is_some() && p.closed_at.is_some_and(|t| t.elapsed() > memtrim::player_idle(hdr_home::in_front(&a), idle_after)) {
                 p.closed_at = None;
                 // 13 Nov 2026: a hidden window (tray) never renders, so the render hook never shut mpv down and it
                 // kept its graphics memory (~130 MB+, more on AMD) for the whole gaming session. Without an OpenGL
@@ -3864,8 +3873,8 @@ fn main() {
                     return;
                 }
             }
-            // dragging on the strip / a trim end: no reads (each one waits for mpv's core, busy seeking)
-            if ds.busy() {
+            // dragging on the strip / a trim end, or a clip still opening: no reads (each one waits for mpv's core)
+            if ds.busy() || m.opening() {
                 return;
             }
             let pos = m.get_f64("time-pos").unwrap_or(0.0);

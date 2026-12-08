@@ -379,16 +379,17 @@ pub fn unshare_rel(a: &AppWindow, rel: String, done: impl FnOnce(&AppWindow, boo
     });
 }
 
-pub fn quick_link(a: &AppWindow, idx: usize) {
-    copy_link(a, idx, None);
+pub fn open_settings(a: &AppWindow) {
+    open_settings_at(a, "cloud");
 }
 
-pub fn open_settings(a: &AppWindow) {
+/// the Settings page at one section (the Record button's menu: "quality", where the Recording settings are)
+pub fn open_settings_at(a: &AppWindow, sec: &str) {
     if a.get_player_open() {
         a.global::<crate::Play>().invoke_close();
     }
     a.invoke_page("Settings".into());
-    a.global::<crate::S>().invoke_pick("cloud".into());
+    a.global::<crate::S>().invoke_pick(sec.into());
 }
 
 /// link_gate.rs first: no cloud = a box that says so, only your own cloud = what kind of link it makes (once)
@@ -1593,7 +1594,7 @@ fn plan_cards(v: &serde_json::Value) -> Vec<crate::EcPlan> {
 /// Upgrade: show the cards (loading first) or hide them again (Echo toggles)
 pub fn toggle_plans(a: &AppWindow) {
     let Some(rc) = rec() else { return };
-    if plans_state() != "" {
+    if !plans_state().is_empty() {
         set_plans(a, "");
         return;
     }

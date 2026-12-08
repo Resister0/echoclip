@@ -23,7 +23,7 @@ fn defaults() -> Value {
         "hotkeys": [{"keys": "Alt+F10", "seconds": 30}, {"keys": "Alt+F11", "seconds": 180}],
         "resolution": "native", "fps": 60, "bitrate_mbps": 33,
         "desktop_audio": true, "desktop_volume": 1.0, "mic": true, "mic_volume": 1.0, "mic_device": "",
-        "app_tracks": true,
+        "app_tracks": true, "fullscreen_games": true,
         "clips_dir": PathBuf::from(home).join("Videos").join("EchoClips").to_string_lossy(),
         "max_storage_gb": 0, "start_with_windows": false, "run_as_admin": false, "start_minimized": false, "close_to_tray": true,
         "discord_presence": true, "discord_game_only": false,
@@ -33,7 +33,7 @@ fn defaults() -> Value {
         "bookmark_key": "Shift+F9", "show_overlay": true, "on_this_day": true, "idle_pause_min": 10,
         "copy_default": "full", "discord_free_mb": 20.0, "discord_basic_mb": 50.0, "discord_nitro_mb": 1000.0, "discord_custom_mb": 100.0,
         "games": [], "only_while_game": false, "record_discord_calls": false, "sound_on_mark": true, "sound_on_shot": true, "sound_on_stop": true,
-        "sound_files": {}, "session_key": "", "mic_mute_key": "", "show_key": "", "privacy_key": "", "clear_after_clip": false, "auto_record": false, "language": "", "push_to_talk": false, "ptt_key": "",
+        "sound_files": {}, "session_key": "", "mic_mute_key": "", "show_key": "", "privacy_key": "", "clear_after_clip": false, "auto_record": false, "language": "", "push_to_talk": false, "ptt_key": "", "ptt_key2": "", "ptt_key3": "",
         "mic_denoise": true, "cleanup_days": 0, "lib_view": "grid",
         "shrink_old": false, "shrink_days": 30, "shrink_av1": true, "smart_bitrate": true, "capture_cursor": true,
         "share_watermark": true, "cloud_1440": false, "smart_quality": 72, "pad_buttons": 0, "pad_seconds": 0, "watermark_style": "link",
@@ -334,8 +334,8 @@ impl Store {
         if me.is_empty() {
             return None;
         }
-        if me == "ptt" {
-            return self.write(&[("ptt_key", json!(combo))]).err();
+        if let Some(k) = echo_core::settings::ptt_slot(&me) {
+            return self.write(&[(k, json!(combo))]).err();
         }
         let slot = |i: &str| match i {
             "shot" => Some("screenshot_key"),
@@ -480,11 +480,7 @@ const PRESETS: [(&str, &str, &str, u32, u32, &str); 4] = [
 ];
 const LENGTHS: [u64; 9] = [15, 30, 60, 120, 180, 300, 600, 900, 1200];
 
-/// The bitrate the Quality page suggests: `at60` Mbps at 60 fps, more at higher fps but not in proportion (frames
-/// that close together look alike). Even numbers, never above what the slider can reach.
-fn rec_mbps(at60: f64, fps: f64, top: f64) -> u32 {
-    ((at60 * (fps.max(15.0) + 30.0) / 180.0).round() * 2.0).min(top) as u32
-}
+use crate::bitratehint::rec_mbps; // the Quality page's suggested bitrate (moved there 8 Dec 2026)
 
 const SECOND_KEY: &str = "Handy for clips of another length: a short one for quick moments, a long one for whole rounds.";
 
@@ -841,7 +837,7 @@ impl Store {
     }
     fn hk(&self, id: &str, label: &str, sub: &str, keys: &str) -> R {
         // 10 Nov: Linux with KDE's portal - the key KDE really uses (Echo's keyShow; not for Mute mic / PTT)
-        let kde = if id == "mute" || id == "ptt" { None } else { crate::hdr_home::kde_show(keys) };
+        let kde = if id == "mute" || echo_core::settings::ptt_slot(id).is_some() { None } else { crate::hdr_home::kde_show(keys) };
         R {
             kind: "hotkey",
             key: id.into(),
@@ -1028,6 +1024,13 @@ impl Store {
                     if self.b("push_to_talk") { "Hold it to record your mic" } else { "Turn on Push-to-talk under Audio to use it" }
                 );
                 mic.push(self.hk("ptt", "Push-to-talk key", &ptt_sub, &self.s("ptt_key")));
+                // 8 Dec 2026: up to three (a game's voice chat + its radio); the next row shows once the one before is set
+                for (id, prev) in [("ptt2", "ptt_key"), ("ptt3", "ptt_key2")] {
+                    let me = echo_core::settings::ptt_slot(id).unwrap_or_default();
+                    if !self.s(prev).is_empty() || !self.s(me).is_empty() {
+                        mic.push(self.hk(id, "Another push-to-talk key", "Also records your mic while you hold it, e.g. a game's radio key", &self.s(me)));
+                    }
+                }
                 let mut hkbox = bx("Hotkeys", rows);
                 hkbox.btn = "+ Add hotkey".into();
                 hkbox.act = "hkadd".into();
@@ -1077,21 +1080,10 @@ impl Store {
                 let res = self.s("resolution");
                 let top = (80.0 * pct).floor();
                 let fps = self.n("fps");
-                let mbps = |at60| rec_mbps(at60, fps, top);
-                let rec = match res.as_str() {
-                    "720" => mbps(8.0).to_string(),
-                    "1080" => mbps(12.0).to_string(),
-                    "native" => format!("{} (1440p) or {} (4K)", mbps(20.0), mbps(40.0)),
-                    _ => mbps(20.0).to_string(),
-                };
-                // two whole sentences (an empty "{}" can't be matched for a translation)
-                let what = if res == "native" { "native resolution".to_string() } else { format!("{res}p") };
-                let rec_txt = if smart {
-                    format!("About {rec} Mbps average is plenty for {what} at {} fps.", self.s("fps"))
-                } else {
-                    format!("About {rec} Mbps is plenty for {what} at {} fps.", self.s("fps"))
-                };
                 let avg = (br * pct).round() as f32;
+                // what looks clean for this size / fps, a warning when well below (bitratehint.rs, 8 Dec 2026)
+                let have = if smart { avg as f64 } else { br };
+                let rec_txt = crate::bitratehint::line(&res, crate::bitratehint::native_height(&self.s("monitor")), fps, top, have, smart);
                 let bitrate = R {
                     kind: "slider",
                     key: "bitrate_avg".into(),
@@ -1285,13 +1277,18 @@ impl Store {
                         "Start fresh after each clip",
                         "After a clip is saved the replay buffer starts empty, so the next clip never repeats the same moments.",
                     ),
+                    self.sw(
+                        "fullscreen_games",
+                        "Full-screen apps count as games",
+                        "Off = only games Echo knows and the ones you add below are recorded as games.",
+                    ),
                 ];
                 // right under what it belongs to; on the Quality page it looked like a second answer to the same question
                 if cfg!(windows) {
                     let only = match (self.b("only_while_game"), self.b("record_discord_calls")) {
                         (false, _) => "Switches to just the game window while a game is open, so overlays on top stay out of the clip. Switching takes a few seconds and starts a fresh buffer.",
-                        (true, false) => "Records only the game's own window, so overlays and your desktop stay out of the clip. Echo pauses while the game is minimised.",
-                        (true, true) => "Records only the game's own window, so overlays stay out of the clip. Echo pauses while the game is minimised; in a voice call it records the whole monitor then.",
+                        (true, false) => "Records only the game's own window, so overlays and your desktop stay out of the clip. While the game is minimised, clips keep its last picture.",
+                        (true, true) => "Records only the game's own window, so overlays stay out of the clip. While the game is minimised, clips keep its last picture.",
                     };
                     when.insert(1, self.seg(
                         "capture",
@@ -1311,7 +1308,8 @@ impl Store {
                         .unwrap_or((true, true))
                 };
                 let mut names: Vec<String> = self.games.clone();
-                for r in &rules {
+                let mine = self.v.get("my_games").and_then(|x| x.as_array()).cloned().unwrap_or_default();
+                for r in rules.iter().chain(mine.iter()) {
                     if let Some(n) = r["name"].as_str() {
                         if !names.iter().any(|x| x.eq_ignore_ascii_case(n)) {
                             names.push(n.into());
@@ -1337,6 +1335,8 @@ impl Store {
                 if list.is_empty() {
                     list.push(R { kind: "info", sub: "No games yet - play something with Echo running.".into(), ..Default::default() });
                 }
+                // 8 Dec 2026: a game Echo doesn't notice by itself (in a window, not on its list) - add_game.rs
+                list.push(self.button("Add a game", "For a game Echo doesn't notice by itself, e.g. one you play in a window", "Add", "gameadd"));
                 (
                     "Games".into(),
                     "Choose per game whether Echo records it and gives it its own folder. Games show up here after you've played them with Echo running.".into(),
@@ -1469,7 +1469,7 @@ impl Store {
                     self.sel(
                         "max_storage_gb",
                         "Storage limit",
-                        if cfg!(windows) { "When full, the oldest clips go to the Recycle Bin" } else { "When full, the oldest clips go to the Trash" },
+                        if cfg!(windows) { "When full, the oldest clips go to the Recycle Bin. Favourites are kept." } else { "When full, the oldest clips go to the Trash. Favourites are kept." },
                         vec![opt("0", "Unlimited"), opt("25", "25 GB"), opt("50", "50 GB"), opt("100", "100 GB"), opt("250", "250 GB"), opt("500", "500 GB"), opt("1000", "1000 GB")],
                     ),
                     cleanup,
@@ -1590,7 +1590,7 @@ impl Store {
                             },
                             ..Default::default()
                         }];
-                        if crate::cloud::plans_state() != "" {
+                        if !crate::cloud::plans_state().is_empty() {
                             rows.push(R { kind: "ecplans", ..Default::default() });
                         }
                         // a plan that ends or is over: the clips that are only in the cloud, with one button to keep them
@@ -1783,6 +1783,8 @@ impl Store {
                     opts: vec![opt("", "Off"), opt("snow", "Snow"), opt("stars", "Stars"), opt("fireflies", "Fireflies"), opt("embers", "Embers"), opt("leaves", "Leaves"), opt("rain", "Rain")],
                     ..Default::default()
                 });
+                let (label, sub, value, opts) = ("Animations".into(), crate::motion::hint(), crate::motion::pick(), crate::motion::PICKS.iter().map(|(v, l)| opt(v, l)).collect());
+                rows.push(R { kind: "seg", key: "motion".into(), label, sub, value, opts, col: true, ..Default::default() }); // motion.rs, native_ui.json
                 // 11 Nov 2026 (1080p vs 1440p): Echo's size on top of the system's scale - uiscale.rs, native_ui.json
                 let size = R {
                     kind: "seg",
@@ -1818,7 +1820,9 @@ impl Store {
                 // Echo's #updstate under the version ("Checking…", "You have the newest version.", …)
                 let (upd_sub, upd_btn) = crate::setup::upd_state();
                 // update channels (17 Nov 2026): the version line says which channel, the row below changes it
-                let ch = match self.s("update_channel").as_str() { "beta" => "beta", "dev" => "dev", _ => "stable" };
+                // from the file, not this page's copy: the update check may have moved a Dev tester back to Stable
+                let (ch, _) = crate::setup::channel();
+                let ch = ch.as_str();
                 let ver = if ch == "stable" { format!("Echo {}", crate::lib_set::app_version()) } else { format!("Echo {} · {}", crate::lib_set::app_version(), crate::setup::channel_label(ch)) };
                 let mut about = vec![
                     self.button(&ver, &upd_sub, &upd_btn, "updates"),
@@ -1880,37 +1884,34 @@ impl Store {
                     self.sw("discord_presence", "Show in Discord", "Your Discord status shows \"Playing Echo\" and the game you're clipping, with a Get Echo button."),
                     dg,
                 ];
+                // 7 Dec 2026: each sound's own .wav is picked on its row (a second button) - was one tall "Your own sounds"
+                // row with six buttons, which lit up as one big block under the mouse
+                let files = self.v.get("sound_files").and_then(|x| x.as_object()).cloned().unwrap_or_default();
                 let snd = |k: &str, label: &str, sub: &str, ev: &str| {
+                    let own = files.get(ev).and_then(|f| f.as_str()).filter(|f| !f.is_empty()).map(|f| f.rsplit(['\\', '/']).next().unwrap_or(f).to_string());
                     let mut r = self.sw(k, label, sub);
                     r.btn = "Preview".into();
                     r.act = format!("sound:{ev}");
+                    match own {
+                        Some(f) => {
+                            r.sub = format!("{} · {f}", crate::i18n::tr(sub));
+                            r.btn2 = "Reset".into();
+                            r.act2 = format!("soundreset:{ev}");
+                        }
+                        None => {
+                            r.btn2 = "Choose .wav".into();
+                            r.act2 = format!("soundpick:{ev}");
+                        }
+                    }
                     r
                 };
-                let files = self.v.get("sound_files").and_then(|x| x.as_object()).cloned().unwrap_or_default();
-                let names = [("saved", "Clip saved"), ("failed", "Failed"), ("mark", "Bookmark"), ("shot", "Screenshot"), ("stopped", "Recorder stopped"), ("auto", "Auto-clip")];
                 let sounds = vec![
-                    self.pct_slider("sound_volume", "Volume", "", 1.0, None),
+                    self.pct_slider("sound_volume", "Volume", "Your own .wav sounds play at their own volume", 1.0, None),
                     snd("sound_on_save", "Clip saved", "Short chime, also while you're in a fullscreen game", "saved"),
                     snd("sound_on_fail", "Saving failed", "Low buzz if a clip couldn't be saved", "failed"),
                     snd("sound_on_mark", "Bookmark", "Tick when you drop a bookmark or start / stop recording", "mark"),
                     snd("sound_on_shot", "Screenshot", "Camera-style double chime", "shot"),
                     snd("sound_on_stop", "Recorder stopped", "Falling tones if recording stops by itself (Echo then tries to restart it)", "stopped"),
-                    // Echo's #sndfiles: a column of "Clip saved: built-in [Choose .wav]" lines on the right
-                    // (opts: value = key, label = "Clip saved", hint = file name or "" for built-in)
-                    R {
-                        kind: "soundfiles",
-                        label: "Your own sounds".into(),
-                        sub: "Use a .wav file instead of a built-in sound (custom sounds ignore the volume slider)".into(),
-                        opts: names
-                            .iter()
-                            .map(|(k, n)| opth(
-                                k,
-                                n,
-                                &files.get(*k).and_then(|f| f.as_str()).filter(|f| !f.is_empty()).map(|f| f.rsplit(['\\', '/']).next().unwrap_or(f).to_string()).unwrap_or_default(),
-                            ))
-                            .collect(),
-                        ..Default::default()
-                    },
                 ];
                 let caps = vec![self.sel(
                     "caption_model",
@@ -2387,11 +2388,11 @@ pub fn combo(text: &str, ctrl: bool, alt: bool, shift: bool, meta: bool, single:
     let mods: [(Key, &str); 7] = [
         (Key::Shift, "ShiftLeft"), (Key::ShiftR, "ShiftRight"), (Key::Control, "ControlLeft"), (Key::ControlR, "ControlRight"), (Key::Alt, "AltLeft"), (Key::AltGr, "AltRight"), (Key::Meta, "MetaLeft"),
     ];
-    if let Some((_, code)) = mods.iter().find(|(key, _)| k(key.clone()) == text) {
+    if let Some((_, code)) = mods.iter().find(|(key, _)| k(*key) == text) {
         // push-to-talk takes a modifier alone (Left Alt); other keys wait for the real key
         return if single { Some(code.to_string()) } else { None };
     }
-    let code = if let Some((_, c)) = named.iter().find(|(key, _)| k(key.clone()) == text) {
+    let code = if let Some((_, c)) = named.iter().find(|(key, _)| k(*key) == text) {
         c.to_string()
     } else {
         let ch = text.chars().next()?;
@@ -2460,16 +2461,6 @@ mod auto_tests;
 #[cfg(test)]
 mod show_key_tests {
     use super::*;
-
-    #[test]
-    fn suggested_bitrate_follows_fps() {
-        let at = |base| [30.0, 60.0, 120.0, 144.0].map(|f| rec_mbps(base, f, 80.0));
-        assert_eq!(at(8.0), [6, 8, 14, 16]); // 720p
-        assert_eq!(at(12.0), [8, 12, 20, 24]); // 1080p
-        assert_eq!(at(20.0), [14, 20, 34, 38]); // 1440p
-        assert_eq!(at(40.0), [26, 40, 66, 78]); // 4K
-        assert_eq!(rec_mbps(40.0, 144.0, 48.0), 48); // never above the slider's end
-    }
 
     fn store(name: &str) -> Store {
         let file = std::env::temp_dir().join(format!("echo-showkey-test-{}-{name}.json", std::process::id()));

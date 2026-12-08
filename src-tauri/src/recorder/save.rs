@@ -7,7 +7,7 @@ use super::*;
 
 /// ffmpeg for saving a clip: since the buffer holds raw audio (9 Nov 2026) a save ENCODES the AAC tracks - a few
 /// seconds of full CPU. Below-normal priority on Windows so a game running at the same time never waits for it.
-fn ffmpeg_save() -> Command {
+pub(super) fn ffmpeg_save() -> Command {
     #[allow(unused_mut)]
     let mut c = sys_cmd("ffmpeg");
     c.arg("-nostdin");
@@ -121,6 +121,39 @@ pub(super) fn concat_list(segs: &[std::path::PathBuf]) -> String {
 }
 
 /// The fallback list (24 Nov 2026): only "file" lines - no option lines, no exact joins. Works with any ffmpeg.
+/// "+faststart" (the file's index at the front, so a browser starts playing before it has all of it) makes ffmpeg write
+/// the whole file a SECOND time. 7 Dec 2026: an hour-long recording took many minutes to show up; anything over
+/// 10 minutes keeps the index at the end - players on the PC don't mind, and share links use their own copy.
+fn faststart(pieces: usize) -> bool {
+    pieces as u64 * SEG as u64 <= 600
+}
+
+/// ffmpeg's `-progress` lines: "out_time_us=12345678" (also "out_time_ms", which is microseconds too) -> seconds
+fn progress_secs(line: &str) -> Option<f64> {
+    let v = line.strip_prefix("out_time_us=").or_else(|| line.strip_prefix("out_time_ms="))?;
+    v.trim().parse::<f64>().ok().filter(|x| *x >= 0.0).map(|x| x / 1e6)
+}
+
+/// runs the save's ffmpeg like `output()`; with `progress` it also reads ffmpeg's progress lines while it works
+pub(super) fn run_reporting(mut c: Command, progress: Option<&dyn Fn(f64)>) -> std::io::Result<std::process::Output> {
+    let Some(on) = progress else {
+        return c.stdout(Stdio::null()).stderr(Stdio::piped()).output();
+    };
+    let mut child = c.args(["-progress", "pipe:1", "-nostats"]).stdout(Stdio::piped()).stderr(Stdio::piped()).spawn()?;
+    // stderr in its own thread: a full pipe would stop ffmpeg
+    let err = child.stderr.take().map(|mut e| std::thread::spawn(move || { let mut b = vec![]; let _ = std::io::Read::read_to_end(&mut e, &mut b); b }));
+    if let Some(o) = child.stdout.take() {
+        for line in std::io::BufRead::lines(std::io::BufReader::new(o)).map_while(Result::ok) {
+            if let Some(t) = progress_secs(&line) {
+                on(t);
+            }
+        }
+    }
+    let status = child.wait()?;
+    let stderr = err.and_then(|h| h.join().ok()).unwrap_or_default();
+    Ok(std::process::Output { status, stdout: vec![], stderr })
+}
+
 fn concat_list_plain(segs: &[std::path::PathBuf]) -> String {
     segs.iter().map(|p| format!("file '{}'\n", p.to_string_lossy().replace('\\', "/").replace('\'', "'\\''"))).collect()
 }
@@ -154,8 +187,13 @@ impl Recorder {
         let _one_at_a_time = self.save_lock.lock().unwrap_or_else(|e| e.into_inner());
         let t0 = Instant::now();
         let list = || -> Result<Vec<(SystemTime, PathBuf)>, String> {
-            let mut v: Vec<(SystemTime, PathBuf)> = fs::read_dir(&self.buf_dir)
-                .map_err(err)?
+            // 8 Dec 2026: no buffer folder at all = the recorder never started (a full /tmp on a Bazzite PC): say the
+            // buffer is empty, not "No such file or directory (os error 2)"
+            let dir = match fs::read_dir(&self.buf_dir) {
+                Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(Vec::new()),
+                r => r.map_err(err)?,
+            };
+            let mut v: Vec<(SystemTime, PathBuf)> = dir
                 .filter_map(|e| e.ok().map(|e| e.path()))
                 .filter(|p| p.extension().map_or(false, |x| x == "ts"))
                 .filter_map(|p| modified(&p).map(|t| (t, p)))
@@ -256,11 +294,16 @@ impl Recorder {
     }
 
     /// HEVC clips get the "hvc1" tag (plays on Apple / in browsers). Not when the software fallback recorded H.264 anyway.
-    fn hevc_tag(&self) -> bool {
+    pub(super) fn hevc_tag(&self) -> bool {
         self.settings().codec == "hevc" && self.mode.lock().map_or(true, |m| m.as_str() != SOFTWARE_MODE)
     }
 
     pub(super) fn join(&self, segs: &[(SystemTime, PathBuf)], out: &PathBuf) -> Result<bool, String> {
+        self.join_with(segs, out, None)
+    }
+
+    /// `join` that also says how far it is (seconds of the output written so far) - the long recording's card.
+    pub(super) fn join_with(&self, segs: &[(SystemTime, PathBuf)], out: &PathBuf, progress: Option<&dyn Fn(f64)>) -> Result<bool, String> {
         let list = self.buf_dir.join(format!("list_{}.txt", std::process::id()));
         let paths: Vec<PathBuf> = segs.iter().map(|(_, p)| p.clone()).collect();
         let body = concat_list(&paths);
@@ -292,14 +335,13 @@ impl Recorder {
                     c.args(["-map".to_string(), format!("0:a:{t}")]);
                 }
             }
-            c.args(["-c:v", "copy", "-c:a", "aac", "-b:a", "160k", "-ac", "2", "-movflags", "+faststart"])
+            c.args(["-c:v", "copy", "-c:a", "aac", "-b:a", "160k", "-ac", "2"])
+                .args(if faststart(segs.len()) { &["-movflags", "+faststart"][..] } else { &[][..] })
                 .args(if self.hevc_tag() { &["-tag:v", "hvc1"][..] } else { &[][..] })
                 .args(named)
                 .args(["-f", "mp4"])
-                .arg(out)
-                .stdout(Stdio::null())
-                .stderr(Stdio::piped())
-                .output()
+                .arg(out);
+            run_reporting(c, progress)
         };
         let mut status = run(&off, &named).map_err(err)?;
         if !off.is_empty() {
@@ -377,6 +419,49 @@ impl Recorder {
             log_line(&format!("save: ffmpeg (with silence): {}", m.trim().lines().take(3).collect::<Vec<_>>().join(" | ")));
         }
         Ok(o.status.success())
+    }
+}
+
+#[cfg(test)]
+mod progress_tests {
+    use super::*;
+
+    #[test]
+    fn progress_lines_are_read_in_seconds() {
+        assert_eq!(progress_secs("out_time_us=62500000"), Some(62.5));
+        assert_eq!(progress_secs("out_time_ms=1000000"), Some(1.0));
+        assert_eq!(progress_secs("out_time=00:01:02.500000"), None);
+        assert_eq!(progress_secs("out_time_us=N/A"), None);
+        assert_eq!(progress_secs("progress=continue"), None);
+    }
+
+    #[test]
+    fn real_ffmpeg_reports_its_progress_while_it_works() {
+        let ff = std::env::var("ECHO_TEST_FFMPEG").unwrap_or_else(|_| "ffmpeg".into());
+        if Command::new(&ff).arg("-version").stdout(Stdio::null()).stderr(Stdio::null()).status().map(|s| !s.success()).unwrap_or(true) {
+            eprintln!("no ffmpeg here - skipped");
+            return;
+        }
+        let out = std::env::temp_dir().join(format!("echo-progress-{}.mp4", std::process::id()));
+        let mut c = Command::new(&ff);
+        c.args(["-hide_banner", "-loglevel", "error", "-y", "-f", "lavfi", "-i", "testsrc=s=160x120:r=30:d=6", "-f", "lavfi", "-i",
+            "sine=f=440:d=6:r=48000", "-c:v", "libx264", "-c:a", "aac", "-f", "mp4"]).arg(&out);
+        let seen = std::sync::Mutex::new(vec![]);
+        let r = run_reporting(c, Some(&|t| seen.lock().unwrap().push(t))).unwrap();
+        let _ = fs::remove_file(&out);
+        assert!(r.status.success(), "{}", String::from_utf8_lossy(&r.stderr));
+        let v = seen.into_inner().unwrap();
+        assert!(!v.is_empty(), "no progress lines");
+        assert!(v.windows(2).all(|w| w[1] >= w[0]), "goes forward: {v:?}");
+        assert!((v.last().copied().unwrap_or(0.0) - 6.0).abs() < 0.5, "ends at the file's length: {v:?}");
+    }
+
+    #[test]
+    fn only_long_files_skip_the_second_write() {
+        assert!(faststart(30)); // a 1 min clip
+        assert!(faststart(300)); // 10 min
+        assert!(!faststart(301));
+        assert!(!faststart(1800)); // an hour
     }
 }
 

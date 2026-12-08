@@ -475,16 +475,81 @@ jobs:
           path: out/pictures
           if-no-files-found: ignore
 
+  # Smoke tests of the files about to be released (7 Dec 2026, standard R11): an OS whose files fail here is left out
+  # of the release (the release job drops its folder) - a broken or unsigned file never reaches anyone.
+  smoke-windows:
+    needs: [windows]
+    if: github.repository == 'Resister0/echoclip'
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: windows
+          path: out
+      - name: Signed (Authenticode) - the installer and the portable EchoClip.exe
+        shell: pwsh
+        run: |
+          Expand-Archive out/Echo-Windows-portable.zip -DestinationPath out/portable
+          $bad = 0
+          foreach ($f in @("out/Echo-Setup.exe", "out/portable/Echo/EchoClip.exe")) {
+            $s = Get-AuthenticodeSignature $f
+            Write-Host "$f : $($s.Status) $($s.SignerCertificate.Subject)"
+            if ($s.Status -ne "Valid") { Write-Host "::error::$f is not validly signed ($($s.Status))"; $bad = 1 }
+          }
+          exit $bad
+      - name: The update signature (.sig) matches the installer
+        shell: bash
+        run: |
+          choco install minisign -y --no-progress >/dev/null 2>&1 || true
+          bash ci/check-sig.sh out/Echo-Setup.exe
+
+  smoke-linux:
+    needs: [linux]
+    if: github.repository == 'Resister0/echoclip'
+    runs-on: ubuntu-22.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: linux
+          path: out
+      - name: The AppImage starts (headless, scratch home, no recording)
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq xvfb xauth libegl1 libgl1 libxkbcommon-x11-0 libfontconfig1 libxcursor1 libxi6 libxrandr2 >/dev/null
+          chmod +x out/Echo-x86_64.AppImage
+          H=$(mktemp -d)
+          # a whole home of its own (settings, clips, logs) - nothing of a real PC's Echo is near it
+          set +e
+          HOME=$H XDG_CONFIG_HOME=$H/.config XDG_DATA_HOME=$H/.local/share XDG_CACHE_HOME=$H/.cache TMPDIR=$H \
+            ECHO_NO_RECORDER=1 ECHO_MPV_OPTS=ao=null APPIMAGE_EXTRACT_AND_RUN=1 \
+            timeout 20 xvfb-run -a -s "-screen 0 1280x800x24" out/Echo-x86_64.AppImage > $H/out.txt 2>&1
+          rc=$?
+          set -e
+          # 124 = still running after 20 s (timeout stopped it) = it started; 0 = it quit cleanly
+          echo "exit code $rc"; tail -n 30 $H/out.txt; find $H -name "*.log" -size -2M -exec tail -n 20 {} \; 2>/dev/null | tail -n 40
+          if [ "$rc" != 124 ] && [ "$rc" != 0 ]; then echo "::error::the AppImage stopped by itself (exit $rc)"; exit 1; fi
+      - name: The update signature (.sig) matches the AppImage
+        run: |
+          sudo apt-get install -y -qq minisign >/dev/null 2>&1 || true
+          bash ci/check-sig.sh out/Echo-x86_64.AppImage
+
   release:
-    # publishes whatever built (one OS failing doesn't block the other)
-    needs: [windows, linux]
-    if: always() && (needs.windows.result == 'success' || needs.linux.result == 'success')
+    # publishes whatever built AND passed its smoke test (one OS failing doesn't block the other)
+    needs: [windows, linux, smoke-windows, smoke-linux]
+    if: always() && ((needs.windows.result == 'success' && needs.smoke-windows.result == 'success') || (needs.linux.result == 'success' && needs.smoke-linux.result == 'success'))
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with:
           path: out
+      - name: Leave out an OS whose smoke test failed
+        run: |
+          if [ "${{ needs.smoke-windows.result }}" != "success" ]; then echo "::warning::no Windows files in this release (smoke test: ${{ needs.smoke-windows.result }})"; rm -rf out/windows; fi
+          if [ "${{ needs.smoke-linux.result }}" != "success" ]; then echo "::warning::no Linux files in this release (smoke test: ${{ needs.smoke-linux.result }})"; rm -rf out/linux; fi
       - name: Fixed copy of this version (for winget, Scoop, Chocolatey, AUR)
         # Package managers pin a file's hash, and "latest" is overwritten every release, so each Stable version also
         # gets its own release vX.Y.Z with the two Windows files, the Linux tar.gz and SHA256SUMS.txt. It runs BEFORE
@@ -503,6 +568,8 @@ jobs:
           (for f in $files; do (cd "$(dirname "$f")" && sha256sum "$(basename "$f")"); done) > SHA256SUMS.txt
           cat SHA256SUMS.txt
           gh release view "v$V" >/dev/null 2>&1 && { echo "v$V exists already"; exit 0; }
+          # the first run that releases this version: only that one announces it (Announce on Discord)
+          echo "FIRST_OF_VERSION=1" >> "$GITHUB_ENV"
           gh release create "v$V" $files SHA256SUMS.txt --latest=false --target "$GITHUB_SHA" --title "Echo $V (fixed download)" --notes "The files of Echo $V at an address that never changes, for package managers. For a normal download, take the latest release: https://github.com/${{ github.repository }}/releases/latest"
       - name: Publish as the channel's release ("latest" = stable, "beta", "dev")
         env:
@@ -557,6 +624,9 @@ jobs:
         run: |
           [ -n "$DISCORD_WEBHOOK" ] || { echo "DISCORD_WEBHOOK not set - skipping"; exit 0; }
           [ "$CHANNEL" = "stable" ] || { echo "$CHANNEL build - no Discord post"; exit 0; }
+          # 7 Dec 2026: a force push of the history rebuilt 2.0.47 and posted it a second time. Only the run that made
+          # this version's fixed release (vX.Y.Z, step above) announces it; a rebuild of the same version stays quiet.
+          [ "$FIRST_OF_VERSION" = 1 ] || { echo "this version was released before - no second Discord post"; exit 0; }
           V=$(cat ci/version.txt 2>/dev/null | tr -d ' \r\n'); msg=$(git log -1 --pretty=%s)
           # "#..." = internal build (also hidden in Echo's What's new): no announcement
           case "$msg" in "#"*) echo "internal build - no Discord post"; exit 0 ;; esac

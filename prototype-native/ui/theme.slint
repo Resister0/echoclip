@@ -46,6 +46,11 @@ export global T {
     out property <length> r-s: 6px; // key caps, badges, small icon buttons
     out property <length> r-m: 10px; // buttons, fields, rows
     out property <length> r-l: 14px; // cards, menus, windows
+    // a pill inside an r-m box (segmented choices, presets): the same gap on every side, and a corner that follows the
+    // box's - outer corner minus the gap (U10). 7 Dec 2026: the pill had the box's own 10 px corner, so it looked
+    // pressed into the box's corners instead of sitting evenly inside it.
+    out property <length> inset: 3px;
+    out property <length> r-in: r-m - inset;
     out property <length> radius: 14px;
     // Echo uses .15 s for buttons and .18 s for cards; the glow/shadow is NOT animated (it smeared into a trail)
     out property <duration> fade: 150ms;
@@ -55,6 +60,9 @@ export global T {
     // the window redrew at the monitor's full rate nonstop (60-165 fps) instead of once per step. A 0 ms duration still
     // cost a 2nd frame per step; enabled: false doesn't. Opacity / movement fades stay.
     in-out property <bool> rgb-live;
+    // 8 Dec 2026: Settings > Appearance > Animations (Echo's own, not Windows'): false = fades, slides and grows are
+    // off (`enabled: T.motion`); progress bars and the seek bar still glide. Set from src/motion.rs.
+    in-out property <bool> motion: true;
     // the Record button's blinking dot: flipped every 0.5 s from Rust (rec_core.rs) while a long recording runs.
     // animation-tick() there redrew the whole window every frame for a dot that changes twice a second.
     in-out property <bool> blink;
@@ -164,6 +172,48 @@ export component TipArea {
     changed hover => {
         if (!self.hover && Tip.owner == self.id) {
             Tip.on = false;
+        }
+    }
+}
+
+// A hover tip drawn INSIDE a popup menu (7 Dec 2026). TipArea's tip lives in the window's own layer: positions inside a
+// PopupWindow count from the popup's corner, so it showed in the window's top-left corner, under the popup. Put this
+// last in the menu's body with the body's width and height (it doesn't take them by itself: 0 px wide in the Copy
+// menu); `cx` / `top` = the hovered thing's middle and top, measured from the body.
+export component PopTip {
+    in property <string> text;
+    in property <bool> hover;
+    in property <length> cx;
+    in property <length> top;
+    property <bool> on;
+    changed hover => { if (!self.hover) { self.on = false; } }
+    Timer {
+        interval: 500ms;
+        running: root.hover && !root.on && root.text != "";
+        triggered => { root.on = true; }
+    }
+    if root.on && root.hover: Rectangle {
+        property <length> w: min(ptt.preferred-width + 20px, root.width - 12px);
+        x: clamp(root.cx - self.w / 2, 6px, root.width - self.w - 6px);
+        y: max(2px, root.top - self.height - 6px);
+        width: self.w;
+        height: ptt.preferred-height + 12px;
+        background: T.panel2;
+        border-radius: T.r-s;
+        border-width: 1phx;
+        border-color: T.hover;
+        drop-shadow-blur: 12px;
+        drop-shadow-offset-y: 4px;
+        drop-shadow-color: #00000080;
+        ptt := Text {
+            x: 10px;
+            width: parent.width - 20px;
+            text: root.text;
+            font-size: T.fs-s;
+            color: T.text;
+            wrap: word-wrap;
+            horizontal-alignment: center;
+            vertical-alignment: center;
         }
     }
 }
@@ -378,9 +428,10 @@ component NoteView inherits Rectangle {
     property <bool> hovering: ta.has-hover || (btn-hov && n.btn != "");
     changed hovering => { Notes.hover(n.id, self.hovering); }
     opacity: on ? 1 : 0;
-    animate opacity { duration: 200ms; }
-    height: n.prog ? box.preferred-height : max(44px, mrow.preferred-height);
-    animate height { duration: 160ms; }
+    animate opacity { duration: 200ms; enabled: T.motion; }
+    // a message on its way out folds away while it fades (8 Dec 2026: removed 220 ms later, the panel snapped shorter)
+    height: n.out ? 0px : n.prog ? box.preferred-height : max(44px, mrow.preferred-height);
+    animate height { duration: 180ms; easing: ease-out; enabled: T.motion; }
     // the kind's soft fade from the left (opaque mix, so it follows any theme)
     Rectangle {
         background: @linear-gradient(90deg, root.k.mix(T.panel, 0.11) 0%, T.panel 40%);
@@ -532,30 +583,27 @@ component NoteView inherits Rectangle {
 
 export component ToastLayer {
     in property <length> lift;   // the selection bar is showing: Echo moves #notes up (bottom 84 instead of 24)
-    property <length> avail: min(440px, root.width * 0.92);
-    // one message on its own (not a progress box): only as wide as icon + text + its button (29 Nov 2026)
+    // 8 Dec 2026: ONE width for every message and box (it was fitted to a single short message, so the panel
+    // jumped between widths from one message to the next - a tester: "clunky")
+    property <length> pw: min(440px, root.width * 0.92);
+    // one message on its own (not a progress box): a short line before its button
     property <bool> one: Notes.items.length == 1 && !Notes.items[0].prog;
-    mt := Text {
-        visible: false;
-        text: Tr.t(Notes.items.length > 0 ? Notes.items[0].title : "");
-        font-size: T.fs-m;
-    }
-    mb := Text {
-        visible: false;
-        text: Tr.t(Notes.items.length > 0 ? Notes.items[0].btn : "");
-        font-size: T.fs-s;
-        font-weight: 600 + T.fw;
-    }
-    property <length> fit: 14px + 22px + 10px + mt.preferred-width + (mb.text != "" ? 10px + 1px + 10px + mb.preferred-width : 0px) + 18px + 2px;
-    property <length> pw: root.one ? min(root.avail, root.fit) : root.avail;
-    // ONE panel for every message and box, a thin line between rows (29 Nov 2026)
+    // the panel fades in, rises 8 px, and fades out together with its last message (it vanished in one frame)
+    property <bool> on: Notes.items.length > 1 || (Notes.items.length == 1 && !Notes.items[0].out);
+    property <length> rise: root.on ? 0px : 8px;
+    animate rise { duration: 200ms; easing: ease-out; enabled: T.motion; }
+    property <length> lift-a: root.lift;
+    animate lift-a { duration: 200ms; easing: ease-out; enabled: T.motion; }
+    // ONE panel for every message and box, a thin line between rows (29 Nov 2026). Its bottom stays put: it grows
+    // and shrinks upwards with its rows (before, the height jumped while the position slid 200 ms behind)
     panel := Rectangle {
         x: (root.width - root.pw) / 2;
         width: root.pw;
         height: col.preferred-height;
-        y: root.height - self.height - 24px - root.lift;
-        animate y { duration: 200ms; }
+        y: root.height - self.height - 24px - root.lift-a + root.rise;
         visible: Notes.items.length > 0;
+        opacity: root.on ? 1 : 0;
+        animate opacity { duration: 200ms; easing: ease-out; enabled: T.motion; }
         background: T.panel;
         border-radius: T.r-m;
         border-width: 1px;
@@ -596,7 +644,7 @@ export component IconBtn inherits Rectangle {
     property <bool> hov: ta.has-hover && root.enabled;
     out property <bool> hovered: root.hov; // the clip cards' outline around Edit / Copy darkens with it
     opacity: !root.enabled ? 0.55 : hov ? 1 : idle-opacity;
-    animate opacity { duration: T.fade; }
+    animate opacity { duration: T.fade; enabled: T.motion; }
     width: root.label == "" ? size : 10px + root.icon-size + 7px + lbl.preferred-width + 12px;
     height: size;
     border-radius: T.r-m;
@@ -611,7 +659,7 @@ export component IconBtn inherits Rectangle {
         border-top-right-radius: self.r;
         border-bottom-right-radius: self.r;
         background: !root.hov ? transparent : root.danger ? T.bad.with-alpha(root.dark ? 0.35 : 0.14) : root.dark ? #ffffff26 : T.text.with-alpha(0.08);
-        animate background { duration: T.fade; enabled: !T.rgb-live; }
+        animate background { duration: T.fade; enabled: T.motion && !T.rgb-live; }
     }
     // Tab reaches the button (never a click: the page keeps the keys), Enter / Space press it, Echo's
     // :focus-visible ring (2 px accent2, 2 px out)
@@ -675,7 +723,7 @@ export component IconBtn inherits Rectangle {
         stroke: root.on ? (root.dark ? T.hi.brighter(0.5) : T.hi-text) : root.danger && root.hov ? (root.dark ? #ffffff : T.bad) : root.dark ? (root.hov ? #ffffff : #ffffffcc) : root.hov ? T.text : root.icon-color;
         fill: root.on ? (root.dark ? T.hi.brighter(0.5) : T.hi-text) : transparent;
         transform-scale: ta.pressed && root.enabled ? 0.88 : 1;
-        animate transform-scale { duration: 90ms; }
+        animate transform-scale { duration: 90ms; enabled: T.motion; }
     }
 }
 
@@ -688,22 +736,28 @@ export component BarBtn inherits Rectangle {
     in property <bool> save;        // Save clip (else Record)
     in property <bool> on;          // Record: a recording runs
     in property <bool> enabled: true;
+    // 7 Dec 2026: Record gets a small arrow at its right end (and right-click) for its menu - "Record whole games"
+    // was only in Settings and a player had to ask whether Echo records whole sessions
+    in property <bool> menu;
     out property <length> natural-w: hl.preferred-width;
     callback clicked;
-    property <bool> hov: ta.has-hover && root.enabled;
+    callback menu-clicked;
+    property <bool> hov: (ta.has-hover || mta.has-hover) && root.enabled;
     property <color> red-text: T.bad.mix(T.text, 0.7);
     height: 36px;
     border-radius: T.r-m;
     border-width: 1px;
     opacity: root.enabled ? 1 : 0.55;
-    border-color: root.save ? (root.hov ? transparent : T.accent-text.with-alpha(0.8))
+    border-color: root.save ? T.accent-text.with-alpha(root.hov ? 1 : 0.8)
         : root.on ? T.bad.with-alpha(0.55) : T.text.with-alpha(root.hov ? 0.28 : 0.14);
-    // Record: a soft fill so it isn't an empty box; Save clip: a light tint of the theme gradient under its edge
+    // Record: a soft fill so it isn't an empty box; Save clip: a light tint of the theme gradient under its edge, a
+    // stronger tint under the mouse (7 Dec 2026: the full gradient on hover was far brighter than anything else in the bar)
     background: root.save
-        ? (root.hov ? T.grad : @linear-gradient(135deg, T.g0.with-alpha(0.26) 0%, T.g1.with-alpha(0.2) 55%, T.g2.with-alpha(0.24) 100%))
+        ? (root.hov ? @linear-gradient(135deg, T.g0.with-alpha(0.4) 0%, T.g1.with-alpha(0.32) 55%, T.g2.with-alpha(0.38) 100%)
+            : @linear-gradient(135deg, T.g0.with-alpha(0.26) 0%, T.g1.with-alpha(0.2) 55%, T.g2.with-alpha(0.24) 100%))
         : root.on ? T.bad.with-alpha(0.1) : T.text.with-alpha(root.hov ? 0.08 : 0.05);
-    animate border-color { duration: T.fade; enabled: !T.rgb-live; }
-    property <color> fg: root.save ? (root.hov ? T.on-accent : T.accent-text.mix(T.text, 0.75)) : root.on ? root.red-text : T.text;
+    animate border-color { duration: T.fade; enabled: T.motion && !T.rgb-live; }
+    property <color> fg: root.save ? (root.hov ? T.text : T.accent-text.mix(T.text, 0.75)) : root.on ? root.red-text : T.text;
     ta := TouchArea {
         mouse-cursor: root.enabled ? pointer : default;
         clicked => {
@@ -711,18 +765,32 @@ export component BarBtn inherits Rectangle {
                 root.clicked();
             }
         }
+        pointer-event(e) => {
+            if (root.menu && e.button == PointerEventButton.right && e.kind == PointerEventKind.up) {
+                root.menu-clicked();
+            }
+        }
+    }
+    // the arrow's own click area (on top of the button's)
+    mta := TouchArea {
+        x: parent.width - self.width;
+        width: root.menu ? 30px : 0px;
+        mouse-cursor: pointer;
+        clicked => { root.menu-clicked(); }
     }
     TipArea {
         text: root.tip;
-        hover: root.hov && !ta.pressed;
+        hover: ta.has-hover && root.enabled && !ta.pressed;
     }
     hl := HorizontalLayout {
         padding-left: 14px;
-        padding-right: 14px;
+        // Record's arrow sits outside the layout, at the right edge (7 Dec 2026: no line before it; inside the
+        // layout it was centred with the word and stood far from the edge)
+        padding-right: root.menu ? 32px : 14px;
         spacing: 8px;
         alignment: center;
         transform-scale: ta.pressed && root.enabled ? 0.96 : 1;
-        animate transform-scale { duration: 90ms; }
+        animate transform-scale { duration: 90ms; enabled: T.motion; }
         Rectangle {
             width: 16px;
             if !root.save: Rectangle {
@@ -756,6 +824,15 @@ export component BarBtn inherits Rectangle {
             font-weight: 600 + T.fw;
             color: root.fg;
         }
+    }
+    if root.menu: Icon {
+        x: parent.width - self.width - 11px;
+        y: (parent.height - self.height) / 2;
+        width: 12px;
+        height: 12px;
+        stroke-width: 1.8px;
+        commands: Ic.down;
+        stroke: root.fg.with-alpha(mta.has-hover ? 1 : 0.7);
     }
 }
 
@@ -793,7 +870,7 @@ export component Btn inherits Rectangle {
     callback clicked;
     property <bool> hov: ta.has-hover && root.enabled;
     opacity: !root.enabled ? 0.55 : hov ? 1 : idle-opacity;
-    animate opacity { duration: T.fade; }
+    animate opacity { duration: T.fade; enabled: T.motion; }
     height: small ? 30px : 36px;
     width: text == "" ? (right-half ? 30px : self.height) : hl.preferred-width;
     // the width the content wants (11 Nov 2026: Record + Save clip take the wider of the two, app.slint)
@@ -810,7 +887,7 @@ export component Btn inherits Rectangle {
     drop-shadow-blur: primary && !flat ? 20px : 0;
     drop-shadow-offset-y: primary ? 6px : 0;
     drop-shadow-color: T.accent.with-alpha(primary && hov ? 0.45 : 0.25);
-    animate background, border-color { duration: T.fade; enabled: !T.rgb-live; }
+    animate background, border-color { duration: T.fade; enabled: T.motion && !T.rgb-live; }
     property <color> fg: text-color != transparent ? text-color : brand != transparent ? white : primary ? T.on-accent : active ? T.hi-text : danger && hov ? T.bad : T.text;
     // Tab reaches the button (never a click: the page keeps the keys), Enter / Space press it, Echo's
     // :focus-visible ring (2 px accent2, 2 px out)
@@ -878,7 +955,7 @@ export component Btn inherits Rectangle {
         spacing: 8px;
         alignment: center;
         transform-scale: ta.pressed && root.enabled ? 0.96 : 1;
-        animate transform-scale { duration: 90ms; }
+        animate transform-scale { duration: 90ms; enabled: T.motion; }
         if root.dot != transparent: Rectangle {
             y: (parent.height - self.height) / 2;
             width: 9px;
@@ -1055,8 +1132,10 @@ export global CopyCfg {
 // Put it first in the row (under the row's content) with the row's own corners.
 export component HoverC inherits Rectangle {
     in property <bool> on;
-    // one plain soft fill: the old fade with a bar at the left edge showed the bar first
-    background: root.on ? T.text.with-alpha(0.06) : transparent;
+    // one plain soft fill: the old fade with a bar at the left edge showed the bar first. 7 Dec 2026: it fades in
+    // quickly and out a little slower, like the settings rows (switching at once felt clunky)
+    background: root.on ? T.text.with-alpha(0.06) : T.text.with-alpha(0);
+    animate background { duration: root.on ? 70ms : 160ms; enabled: T.motion; }
 }
 
 export component MenuRow inherits Rectangle {
@@ -1065,13 +1144,17 @@ export component MenuRow inherits Rectangle {
     in property <bool> on;      // tick in front
     in property <bool> tick-room;
     in property <string> badge; // e.g. "default"
+    in property <bool> dim;     // greyed out and not clickable
     callback clicked;
     callback right-clicked;
     height: 36px;
-    border-radius: T.r-m;
-    HoverC { on: ta.has-hover; border-radius: parent.border-radius; }
+    opacity: dim ? 0.45 : 1;
+    // a row sits 5 px inside its menu's r-m corner: a smaller corner keeps the gap even (U10)
+    border-radius: T.r-s;
+    HoverC { on: ta.has-hover && !root.dim; border-radius: parent.border-radius; }
     ta := TouchArea {
-        mouse-cursor: pointer;
+        enabled: !root.dim;
+        mouse-cursor: root.dim ? default : pointer;
         clicked => { root.clicked(); }
         pointer-event(e) => {
             if (e.button == PointerEventButton.right && e.kind == PointerEventKind.up) {
@@ -1122,9 +1205,81 @@ export component MenuRow inherits Rectangle {
     }
 }
 
+// Echo's switch (Settings rows, the Record menu): moved here from settings.slint 7 Dec 2026, so both are the same
+export component SSwitch inherits Rectangle {
+    in property <bool> on;
+    in property <bool> dim;
+    callback toggled(bool);
+    width: 40px;
+    height: 22px;
+    border-radius: T.r-s;
+    background: on ? T.accent : swa.has-hover ? T.text.with-alpha(0.14) : T.text.with-alpha(0.10);
+    opacity: dim ? 0.45 : 1;
+    animate background { duration: 150ms; enabled: T.motion && !T.rgb-live; }
+    Rectangle {
+        x: root.on ? 21px : 3px;
+        y: 3px;
+        width: 16px;
+        height: 16px;
+        border-radius: T.r-s - 3px; // the switch's corner minus the 3 px gap (U10)
+        background: root.on ? T.on-accent : T.muted;
+        animate x { duration: 150ms; easing: ease-out; enabled: T.motion; }
+    }
+    swa := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.toggled(!root.on); }
+    }
+}
+
+// A menu row that switches something on or off: the name with a line under it, a small switch at the right, the whole
+// block one hover (7 Dec 2026: the Record menu had a tick that was invisible while off and its line outside the row)
+export component MenuSwitchRow inherits Rectangle {
+    in property <string> text;
+    in property <string> sub;
+    in property <bool> on;
+    callback toggled;
+    height: mvl.preferred-height;
+    border-radius: T.r-s;
+    HoverC { on: ta.has-hover; border-radius: parent.border-radius; }
+    ta := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.toggled(); }
+    }
+    HorizontalLayout {
+        padding-left: 10px;
+        padding-right: 10px;
+        spacing: 12px;
+        mvl := VerticalLayout {
+            padding-top: 8px;
+            padding-bottom: 8px;
+            spacing: 2px;
+            Text {
+                text: root.text;
+                font-size: T.fs-m;
+                color: T.text;
+            }
+            if root.sub != "": Text {
+                text: root.sub;
+                font-size: T.fs-s;
+                color: T.dim;
+                wrap: word-wrap;
+            }
+        }
+        Rectangle {
+            width: 40px;
+            SSwitch {
+                y: 9px;
+                on: root.on;
+                toggled(v) => { root.toggled(); }
+            }
+        }
+    }
+}
+
 // one size in the Copy menu: its name, then the size with a short note (original / fits / smaller). The
 // default has a theme-coloured edge and says so in its corner; the others tell you how to make them the default.
 component CopyTile inherits Rectangle {
+    out property <bool> hov: ta.has-hover; // the menu draws its tip (CopyMenuBody)
     // both columns always as wide: with the widths left to the texts, the word "default" moved the middle of the box
     min-width: 0px;
     preferred-width: 10px;
@@ -1144,7 +1299,7 @@ component CopyTile inherits Rectangle {
     border-width: 1px;
     border-color: root.def ? T.accent.with-alpha(0.6) : T.text.with-alpha(0.09);
     background: root.def ? T.accent.with-alpha(0.09) : ta.has-hover ? T.text.with-alpha(0.05) : transparent;
-    animate background { duration: T.fade; enabled: !T.rgb-live; }
+    animate background { duration: T.fade; enabled: T.motion && !T.rgb-live; }
     ta := TouchArea {
         mouse-cursor: pointer;
         clicked => { root.clicked(); }
@@ -1153,11 +1308,6 @@ component CopyTile inherits Rectangle {
                 root.right-clicked();
             }
         }
-    }
-    TipArea {
-        text: Tr.t("Right-click: make this the default");
-        hover: ta.has-hover && !root.def;
-        above: true;
     }
     tl := VerticalLayout {
         padding-left: 10px;
@@ -1278,7 +1428,7 @@ export component CopyMenuBody inherits Rectangle {
             padding-bottom: 6px;
             spacing: 5px;
             Row {
-                CopyTile {
+                t1 := CopyTile {
                     name: Tr.t("Full size");
                     size: root.size-text != "" ? root.size-text : Tr.t("Original");
                     note: root.size-text != "" ? Tr.t("original") : "";
@@ -1287,7 +1437,7 @@ export component CopyMenuBody inherits Rectangle {
                     clicked => { root.picked("full"); }
                     right-clicked => { CopyCfg.set-default("full"); }
                 }
-                CopyTile {
+                t2 := CopyTile {
                     name: Tr.t("Discord Free");
                     size: CopyCfg.free;
                     note: root.note(CopyCfg.free-mb);
@@ -1298,7 +1448,7 @@ export component CopyMenuBody inherits Rectangle {
                 }
             }
             Row {
-                CopyTile {
+                t3 := CopyTile {
                     name: Tr.t("Nitro Basic");
                     size: CopyCfg.basic;
                     note: root.note(CopyCfg.basic-mb);
@@ -1307,7 +1457,7 @@ export component CopyMenuBody inherits Rectangle {
                     clicked => { root.picked("basic"); }
                     right-clicked => { CopyCfg.set-default("basic"); }
                 }
-                CopyTile {
+                t4 := CopyTile {
                     name: Tr.t("Nitro");
                     size: CopyCfg.nitro;
                     note: root.note(CopyCfg.nitro-mb);
@@ -1320,7 +1470,7 @@ export component CopyMenuBody inherits Rectangle {
         }
         // Echo's Custom size: one field with the number and "MB" in it - type a size, Enter or Copy copies
         // (saved to discord_custom_mb). Right-click the row = the default.
-        Rectangle {
+        crow := Rectangle {
             height: 40px;
             border-radius: T.r-m;
             border-width: 1px;
@@ -1333,11 +1483,6 @@ export component CopyMenuBody inherits Rectangle {
                         CopyCfg.set-default("custom");
                     }
                 }
-            }
-            TipArea {
-                text: Tr.t("Right-click: make this the default");
-                hover: cta.has-hover && CopyCfg.def != "custom" && !fta.has-hover && !gta.has-hover;
-                above: true;
             }
             HorizontalLayout {
                 padding-left: 10px;
@@ -1358,7 +1503,7 @@ export component CopyMenuBody inherits Rectangle {
                     vertical-alignment: center;
                 }
                 // the field: the number on the right, "MB" after it, both inside
-                Rectangle {
+                cfield := Rectangle {
                     y: (parent.height - self.height) / 2;
                     width: 84px;
                     height: 28px;
@@ -1414,10 +1559,6 @@ export component CopyMenuBody inherits Rectangle {
                             cin.select-all();
                         }
                     }
-                    TipArea {
-                        text: Tr.t("Type a size, then press Enter");
-                        hover: fta.has-hover;
-                    }
                 }
                 // Copy at the same height, a soft tint of the theme colour
                 Rectangle {
@@ -1426,7 +1567,7 @@ export component CopyMenuBody inherits Rectangle {
                     height: 28px;
                     border-radius: T.r-s;
                     background: T.accent.with-alpha(gta.has-hover ? 0.36 : 0.24);
-                    animate background { duration: T.fade; enabled: !T.rgb-live; }
+                    animate background { duration: T.fade; enabled: T.motion && !T.rgb-live; }
                     gt := Text {
                         text: Tr.t("Copy");
                         font-size: T.fs-s;
@@ -1445,5 +1586,27 @@ export component CopyMenuBody inherits Rectangle {
                 }
             }
         }
+    }
+    // 7 Dec 2026: the hover tips are drawn here, inside the menu. The window's own tip layer counted positions inside
+    // this popup from the popup's corner (the tip showed in the window's top-left corner) and sits under the popup.
+    property <int> hot: t1.hov && !t1.def ? 1 : t2.hov && !t2.def ? 2 : t3.hov && !t3.def ? 3 : t4.hov && !t4.def ? 4
+        : fta.has-hover ? 5 : cta.has-hover && CopyCfg.def != "custom" && !gta.has-hover ? 6 : 0;
+    pure function px(e: int) -> length {
+        return e == 1 ? t1.absolute-position.x + t1.width / 2 : e == 2 ? t2.absolute-position.x + t2.width / 2
+            : e == 3 ? t3.absolute-position.x + t3.width / 2 : e == 4 ? t4.absolute-position.x + t4.width / 2
+            : e == 5 ? cfield.absolute-position.x + cfield.width / 2 : crow.absolute-position.x + crow.width / 2;
+    }
+    pure function py(e: int) -> length {
+        return e == 1 ? t1.absolute-position.y : e == 2 ? t2.absolute-position.y : e == 3 ? t3.absolute-position.y
+            : e == 4 ? t4.absolute-position.y : e == 5 ? cfield.absolute-position.y : crow.absolute-position.y;
+    }
+    // the menu's whole size (7 Dec 2026: left without one it came out 0 px wide here and no tip showed)
+    PopTip {
+        width: root.width;
+        height: root.height;
+        text: root.hot == 5 ? Tr.t("Type a size, then press Enter") : Tr.t("Right-click: make this the default");
+        hover: root.hot != 0;
+        cx: root.px(root.hot) - root.absolute-position.x;
+        top: root.py(root.hot) - root.absolute-position.y;
     }
 }

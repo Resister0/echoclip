@@ -11,8 +11,10 @@ use std::time::{Duration, Instant};
 struct Combo { ctrl: bool, alt: bool, shift: bool, meta: bool, key: u16, seconds: u32, keys: String }
 
 static COMBOS: Mutex<Vec<Combo>> = Mutex::new(Vec::new());
-static PTT: AtomicU16 = AtomicU16::new(0);
-static PTT_CODE: Mutex<String> = Mutex::new(String::new());
+/// push-to-talk keys (evdev codes, 0 = off; up to three since 8 Dec 2026) and which are held (one bit each)
+static PTT: [AtomicU16; 3] = [const { AtomicU16::new(0) }; 3];
+static PTT_DOWN: std::sync::atomic::AtomicU8 = std::sync::atomic::AtomicU8::new(0);
+static PTT_CODE: Mutex<Vec<String>> = Mutex::new(Vec::new());
 static CB: OnceLock<Box<dyn Fn(u32) + Send + Sync>> = OnceLock::new();
 static FIRED: Mutex<Option<Instant>> = Mutex::new(None);
 static PORTAL: AtomicBool = AtomicBool::new(false);
@@ -142,9 +144,24 @@ fn trigger(keys: &str) -> Option<String> {
 }
 
 pub fn set_ptt(code: &str) {
-    PTT.store(key_of(code).unwrap_or(0), Ordering::Relaxed);
+    set_ptt_keys(&[code]);
+}
+
+/// Push-to-talk keys (single key names; the first three count, "" = none).
+pub fn set_ptt_keys(codes: &[&str]) {
+    let codes: Vec<String> = codes.iter().filter(|c| !c.is_empty()).take(3).map(|c| c.to_string()).collect();
+    for (i, p) in PTT.iter().enumerate() {
+        p.store(codes.get(i).and_then(|c| key_of(c)).unwrap_or(0), Ordering::Relaxed);
+    }
+    PTT_DOWN.store(0, Ordering::Relaxed);
+    crate::recorder::PTT_HELD.store(false, Ordering::Relaxed);
     let mut p = PTT_CODE.lock().unwrap();
-    if *p != code { *p = code.to_string(); PORTAL_DIRTY.store(true, Ordering::Relaxed); }
+    if *p != codes { *p = codes; PORTAL_DIRTY.store(true, Ordering::Relaxed); }
+}
+
+/// the portal's id for push-to-talk key `i` ("ptt" for the first: KDE keeps the key it already has)
+fn ptt_id(i: usize) -> String {
+    if i == 0 { "ptt".into() } else { format!("ptt{}", i + 1) }
 }
 
 /// Replace the active hotkeys. Returns the ones that could not be parsed.
@@ -239,11 +256,12 @@ fn read_dev(mut f: std::fs::File) {
 
 fn key_event(code: u16, val: i32) {
     // val: 1 down, 0 up, 2 autorepeat
-    let p = PTT.load(Ordering::Relaxed);
-    let pair = |a: u16, b: u16| (code == a || code == b) && (p == a || p == b);
-    if p != 0 && (code == p || pair(42, 54) || pair(29, 97) || pair(56, 100)) {
-        if val == 1 { crate::recorder::PTT_HELD.store(true, Ordering::Relaxed); }
-        if val == 0 { crate::recorder::PTT_HELD.store(false, Ordering::Relaxed); }
+    for (i, p) in PTT.iter().enumerate() {
+        let p = p.load(Ordering::Relaxed);
+        let pair = |a: u16, b: u16| (code == a || code == b) && (p == a || p == b);
+        if p != 0 && (code == p || pair(42, 54) || pair(29, 97) || pair(56, 100)) && (val == 0 || val == 1) {
+            crate::recorder::PTT_HELD.store(crate::recorder::ptt_bit(&PTT_DOWN, i, val == 1), Ordering::Relaxed);
+        }
     }
     let Ok(mut d) = DOWN.lock() else { return };
     let was = d[code as usize];
@@ -287,8 +305,8 @@ fn portal_loop() -> Result<(), String> {
                     let tok = o.as_ref().and_then(|o| o.get("activation_token")).and_then(|v| v.0.as_str().map(String::from));
                     *TOKEN.lock().unwrap_or_else(|e| e.into_inner()) = tok.filter(|t| !t.is_empty()).map(|t| (t, Instant::now()));
                 }
-                if id == "ptt" {
-                    crate::recorder::PTT_HELD.store(down, Ordering::Relaxed);
+                if let Some(i) = (0..3).find(|i| ptt_id(*i) == id) {
+                    crate::recorder::PTT_HELD.store(crate::recorder::ptt_bit(&PTT_DOWN, i, down), Ordering::Relaxed);
                 } else if down {
                     if let Some(s) = ids.lock().unwrap().get(&id) { fire(*s); }
                 }
@@ -351,13 +369,13 @@ fn portal_loop() -> Result<(), String> {
                 idk.insert(id.clone(), c.keys.clone());
                 list.push((id, m));
             }
-            let ptt = PTT_CODE.lock().unwrap().clone();
-            if !ptt.is_empty() {
+            for (i, ptt) in PTT_CODE.lock().unwrap().clone().into_iter().enumerate() {
                 let mut m = PropMap::new();
-                m.insert("description".into(), Variant(Box::new("Echo: push to talk".to_string()) as Box<dyn RefArg>));
+                let what = if i == 0 { "Echo: push to talk".to_string() } else { format!("Echo: push to talk ({})", i + 1) };
+                m.insert("description".into(), Variant(Box::new(what) as Box<dyn RefArg>));
                 if let Some(t) = trigger(&ptt) { m.insert("preferred_trigger".into(), Variant(Box::new(t) as Box<dyn RefArg>)); }
-                list.push(("ptt".into(), m));
-                idk.insert("ptt".into(), ptt.clone());
+                list.push((ptt_id(i), m));
+                idk.insert(ptt_id(i), ptt);
             }
             *ID_KEYS.lock().unwrap() = Some(idk);
             *ids.lock().unwrap() = map;

@@ -838,6 +838,9 @@ pub fn channel_label(ch: &str) -> &'static str {
     }
 }
 
+/// the server said the Dev code is wrong and Echo moved itself to Stable (set off the window's thread, told on it)
+static CH_RESET: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
 /// a downloaded language pack is waiting to be shown (set off the window's thread)
 static LANG_NEW: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
@@ -915,6 +918,10 @@ pub fn check_updates(a: &AppWindow, by_hand: bool) {
             // "lang" to its answer only when it has a newer pack (no extra call otherwise)
             // "fl=1": the answer lists which games the server allows (auto-clips that wait for a game maker's OK)
             url.push_str(if url.contains('?') { "&fl=1" } else { "?fl=1" });
+            // 7 Dec 2026: "cr=1" once after Echo crashed (crashmark.rs) - counted per version, no ID
+            if crate::crashmark::take(crate::perf::enabled()) {
+                url.push_str("&cr=1");
+            }
             let lang = crate::i18n::current();
             if lang != "en" {
                 url.push_str(if url.contains('?') { "&" } else { "?" });
@@ -937,6 +944,17 @@ pub fn check_updates(a: &AppWindow, by_hand: bool) {
             if let Some(f) = v.get("flags").and_then(|x| x.as_array()) {
                 crate::autoclip::set_flags(f.iter().filter_map(|x| x.as_str().map(String::from)).collect());
             }
+            // 8 Dec 2026: the Dev code isn't right (any more) - the admin page changed it. The server already answered
+            // for Stable; Echo moves itself there too, so Settings says Stable and it stops sending the old code
+            if v.get("channel_reset").and_then(|x| x.as_str()) == Some("stable") && channel().0 == "dev" {
+                match crate::settings::Store::load().write(&[("update_channel", serde_json::json!("")), ("channel_pass", serde_json::json!(""))]) {
+                    Ok(()) => {
+                        crate::lib_net::log_line("update: the dev code isn't valid any more - back on Stable");
+                        CH_RESET.store(true, std::sync::atomic::Ordering::Relaxed);
+                    }
+                    Err(e) => crate::lib_net::log_line(&format!("update: the dev code isn't valid, couldn't switch to Stable ({e})")),
+                }
+            }
             // only a language pack, no new Echo
             if v.get("version").and_then(|x| x.as_str()).unwrap_or("").is_empty() {
                 return Ok(None);
@@ -952,6 +970,10 @@ pub fn check_updates(a: &AppWindow, by_hand: bool) {
             // a newer language pack came: show it right away
             if LANG_NEW.swap(false, std::sync::atomic::Ordering::Relaxed) {
                 crate::i18n::apply(&a, &crate::i18n::saved_lang());
+            }
+            if CH_RESET.swap(false, std::sync::atomic::Ordering::Relaxed) {
+                crate::toast(&a, "Your Dev code has changed, so Echo is back on Stable. Ask the developer for the new code to get dev builds again");
+                crate::lib_set::refresh_page();
             }
             match r {
                 Ok(None) => {

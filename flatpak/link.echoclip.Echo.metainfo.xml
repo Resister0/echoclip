@@ -98,6 +98,11 @@
 
   <!-- ci/build.yml adds a <release> for every publish to the public repo's copy of this file (newest first) -->
   <releases>
+    <release version="2.0.48" date="2026-12-08">
+      <description>
+        <p>Add a game: pick a game Echo doesn't notice by itself (like one you play in a window) and Echo records it from then on; Pause recording from the Record menu or the tray; a recording cut off by a crash or a power cut is saved the next time Echo starts; long recordings save much faster; up to three push-to-talk keys; edits you export keep their separate sound tracks; Windows: no yellow border around what's recorded, and 4K 60 fps keeps up better; Linux Flatpak: Delete works on KDE.</p>
+      </description>
+    </release>
     <release version="2.0.47" date="2026-12-06">
       <description>
         <p>Clips save again on Linux with older ffmpeg (Ubuntu 24.04); in the editor: more layer lanes (right-click the timeline, drag a piece of the video into any lane), Ctrl+C / Ctrl+V copies pieces of the video, and texts, boxes and the 9:16 frame snap to the middle and edges with Centre buttons.</p>
@@ -241,11 +246,6 @@
     <release version="2.0.7" date="2026-11-12">
       <description>
         <p>Echo 2.0.7: opens maximized every time, cloud game folders with icons on every PC, real pictures for cloud-only clips, and the Home player stays below the top bar.</p>
-      </description>
-    </release>
-    <release version="2.0.6" date="2026-11-12">
-      <description>
-        <p>Echo 2.0.6: a new logo, Home with the player built in, much less graphics memory, a sharper hover preview, steadier menus over videos, and fixes for Home, Copy for Discord and Echo Cloud.</p>
       </description>
     </release>
   </releases>

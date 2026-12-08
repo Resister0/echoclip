@@ -100,6 +100,39 @@
   });
 })();
 
+// The follower count opens who follows this page: only people who chose to show up in follower lists (Settings > Privacy),
+// the others are counted below the names. Asked when it's opened, never kept.
+(() => {
+  const btn = document.getElementById("fl"), h = document.getElementById("fbtn")?.dataset.h;
+  if (!btn || !h) return;
+  const esc = (t) => String(t ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
+  const X = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>';
+  let me = null;
+  document.addEventListener("echo-account", (e) => { me = e.detail.me; });
+  btn.addEventListener("click", async () => {
+    const d = document.createElement("dialog");
+    d.className = "fls";
+    d.setAttribute("aria-label", "Followers");
+    d.innerHTML = `<h3>Followers<button type="button" aria-label="Close">${X}</button></h3><p>Loading…</p>`;
+    document.body.append(d);
+    d.querySelector("h3 button").onclick = () => d.close();
+    d.onclose = () => d.remove();
+    d.addEventListener("click", (e) => { if (e.target === d) d.close(); });
+    d.showModal();
+    let l = null;
+    try { const r = await fetch(`/u/${h}/followers`); if (r.ok) l = await r.json(); } catch { /* says so below */ }
+    const p = d.querySelector("p");
+    if (!l) { p.textContent = "Couldn't load the list. Try again in a moment."; return; }
+    const rows = l.people.map((x) => `<li><a href="/u/${esc(x.handle)}">${x.avatar ? `<img src="${esc(x.avatar)}" alt="" loading="lazy">` : `<span class="fav" style="background:${esc(x.color)}">${esc((x.name || "?")[0].toUpperCase())}</span>`}<span><b>${esc(x.name)}</b><small>@${esc(x.handle)}</small></span></a></li>`).join("");
+    if (rows) p.insertAdjacentHTML("beforebegin", `<ul>${rows}</ul>`);
+    const more = l.hidden ? `${l.people.length ? "And " : ""}${l.hidden} ${l.people.length ? "more" : (l.hidden === 1 ? "person" : "people")} who keep${l.hidden === 1 ? "s" : ""} it private.` : (l.people.length ? "" : "Nobody follows this page yet.");
+    // a signed-in visitor who isn't in lists yet sees where to change that
+    const self = me && me.handle && !me.inlists ? ` <a href="/settings">Show yourself in follower lists</a>` : "";
+    p.innerHTML = esc(more) + (me && me.handle && me.handle !== h ? self : "");
+    if (!p.innerHTML) p.remove();
+  });
+})();
+
 // The song: nothing loads until the visitor presses play. A link becomes its site's player, an uploaded song a plain player.
 (() => {
   const row = document.querySelector(".song");

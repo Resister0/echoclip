@@ -421,6 +421,21 @@ fn snap_hook(app: &AppWindow) {
                 let t0 = std::time::Instant::now();
                 win.dispatch_event(E::PointerReleased { position, button });
                 eprintln!("click {x} {y}: {:.1} ms", t0.elapsed().as_secs_f64() * 1000.0);
+            } else if let ("clickshot", [x, y, ms]) = (verb, &v[..]) {
+                // 7 Dec 2026: "clickshot x y ms" = a click, then a picture exactly ms later into shot-<ms>.png
+                // (what shows in the moment after a click - the 1.5 s pictures miss it)
+                use slint::platform::{PointerEventButton as B, WindowEvent as E};
+                let position = slint::LogicalPosition::new(*x, *y);
+                win.dispatch_event(E::PointerMoved { position });
+                win.dispatch_event(E::PointerPressed { position, button: B::Left });
+                win.dispatch_event(E::PointerReleased { position, button: B::Left });
+                let (w2, d2, ms) = (w.clone(), dir.clone(), *ms as u64);
+                slint::Timer::single_shot(Duration::from_millis(ms), move || {
+                    let Some(a) = w2.upgrade() else { return };
+                    if let Ok(b) = a.window().take_snapshot() {
+                        let _ = image::RgbaImage::from_raw(b.width(), b.height(), b.as_bytes().to_vec()).map(|im| im.save(d2.join(format!("shot-{ms}.png"))));
+                    }
+                });
             } else if let ("size", [w, h]) = (verb, &v[..]) {
                 // 13 Nov 2026: "size w h" = window size in physical px (ECHO_OFFSCREEN test copies)
                 win.set_size(slint::PhysicalSize::new(*w as u32, *h as u32));
@@ -480,7 +495,12 @@ pub fn wire(app: &AppWindow, lib: Rc<LibModel>, sync: Rc<dyn Fn(bool)>) {
             };
             l.set_menu_n(targets(&lib, idx).len() as i32);
             let c = lib.clip(idx);
-            let known = AV1_OF.with(|m| m.borrow().get(&c.path).copied());
+            // read from the file's header right here (no flash of the wrong rows); ffprobe below only for the rest
+            let known = AV1_OF.with(|m| m.borrow().get(&c.path).copied()).or_else(|| {
+                let is = c.cloud.is_none().then(|| recorder::av1_from_header(&c.path)).flatten()?;
+                AV1_OF.with(|m| m.borrow_mut().insert(c.path.clone(), is));
+                Some(is)
+            });
             l.set_menu_av1(known.unwrap_or(false));
             if known.is_none() && c.cloud.is_none() {
                 let (w, p) = (a.as_weak(), c.path.clone());

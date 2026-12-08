@@ -62,7 +62,7 @@ export function songHtml(song, file, esc) {
   return `<div class="song" ${data}><button type="button" class="song__b" aria-label="Play ${esc(name)}">${PLAY}</button><span><b>${esc(name)}</b><small>${file ? "Press play to listen" : `${SITES[s.site]} · loads when you press play`}</small></span></div>`;
 }
 
-export const SONG_CSS = `.song{display:flex;align-items:center;gap:14px;margin:18px 32px 0;max-width:520px;padding:10px 16px 10px 10px;border:1px solid #ffffff1c;border-radius:14px;background:#131316d9}
+export const SONG_CSS = `.song{display:flex;align-items:center;gap:14px;margin:28px 32px 0;max-width:520px;padding:10px 16px 10px 10px;border:1px solid #ffffff1c;border-radius:14px;background:#131316d9}
 .song__b{flex:none;width:44px;height:44px;border-radius:50%;border:0;background:var(--pc);color:var(--pc-ink);display:grid;place-items:center;cursor:pointer;transition:transform .15s}
 .song__b:hover{transform:scale(1.06)}.song__b:active{transform:scale(.96)}.song__b svg{width:20px;height:20px;fill:currentColor}
 .song span{min-width:0}.song b{display:block;font-weight:500;font-size:15px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.song small{color:#a0a0ab;font-size:12.5px}

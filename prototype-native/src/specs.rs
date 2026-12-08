@@ -127,6 +127,13 @@ fn q_with(rec: Option<(&Settings, &str)>) -> String {
             out.push_str("&encf=");
             out.push_str(&enc(&f.trim().chars().take(600).collect::<String>()));
         }
+        // 7 Dec 2026: the worst stuttering minute since the last report, with the step that held the encoder loop
+        // (encsteps.rs) - a 4K PC paused for seconds and only a log could say why
+        let slow = echo_core::encsteps::take_worst();
+        if !slow.is_empty() {
+            out.push_str("&slow=");
+            out.push_str(&enc(&slow.chars().take(600).collect::<String>()));
+        }
     }
     out
 }

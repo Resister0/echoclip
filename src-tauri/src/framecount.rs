@@ -71,8 +71,10 @@ impl Report {
         let (pics, enc) = (NEW_PICS.load(Ordering::Relaxed), ENCODED.load(Ordering::Relaxed));
         let bunched = BUNCHED.load(Ordering::Relaxed);
         let longest = LONGEST_US.swap(0, Ordering::Relaxed);
-        let r = text(fed - self.fed, pics - self.pics, enc - self.enc, secs).map(|t| t + &bunch_text(bunched - self.bunched, enc - self.enc, longest));
+        // + which step of the loop took longest (encsteps.rs): the pauses alone don't say what held the loop
+        let r = text(fed - self.fed, pics - self.pics, enc - self.enc, secs).map(|t| t + &bunch_text(bunched - self.bunched, enc - self.enc, longest) + &crate::encsteps::minute());
         (self.fed, self.pics, self.enc, self.bunched) = (fed, pics, enc, bunched);
+        if let Some(l) = &r { crate::encsteps::keep_worst(longest, l); }
         r
     }
 }
