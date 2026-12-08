@@ -190,7 +190,7 @@ fn gsr_report_counts_lost_frames() {
 }
 
 /// Linux: gpu-screen-recorder captures the screen and encodes on the GPU (VAAPI),
-/// writes MPEG-TS into a FIFO, ffmpeg copies it into the same segment buffer as on Windows.
+/// writes MPEG-TS (AV1: Matroska, `gsr_container`) into a FIFO, ffmpeg copies it into the same segment buffer as on Windows.
 #[cfg(target_os = "linux")]
 fn gpu_input(i: usize, stop: &Arc<AtomicBool>, cfg: &Settings, _window: isize) -> Option<(Vec<String>, String)> {
     let _ = sys_cmd("pkill").args(["-f", "gpu-screen-recorder.*clipper_v_"]).status();
@@ -205,6 +205,7 @@ fn gpu_input(i: usize, stop: &Arc<AtomicBool>, cfg: &Settings, _window: isize) -
         return None;
     }
     let codec = match cfg.codec.as_str() { "hevc" => "hevc", "av1" => "av1", _ => "h264" };
+    let container = gsr_container(codec);
     // Flatpak: no KMS capture (needs root rights the sandbox can't have) - the desktop's screen-share portal
     // instead (KDE/GNOME ask once which screen; "-restore-portal-session" remembers the answer)
     let target: Vec<String> = if crate::linuxutil::in_flatpak() {
@@ -213,7 +214,7 @@ fn gpu_input(i: usize, stop: &Arc<AtomicBool>, cfg: &Settings, _window: isize) -
     let mut a: Vec<String> = target;
     a.extend::<Vec<String>>(vec![
         "-f".into(), cfg.fps.to_string(), "-k".into(), codec.into(),
-        "-c".into(), "mpegts".into(),
+        "-c".into(), container.into(),
         "-keyint".into(), SEG.to_string(), "-cursor".into(), if cfg.capture_cursor { "yes" } else { "no" }.into(), "-fm".into(), "cfr".into(),
         // its "update fps" line every second is read below for the lost frames and kept out of the log
         "-v".into(), "yes".into(),
@@ -288,7 +289,7 @@ fn gpu_input(i: usize, stop: &Arc<AtomicBool>, cfg: &Settings, _window: isize) -
         "-thread_queue_size".into(), "1024".into(),
         "-use_wallclock_as_timestamps".into(), "1".into(),
         "-probesize".into(), "2000000".into(), "-analyzeduration".into(), "1000000".into(),
-        "-f".into(), "mpegts".into(),
+        "-f".into(), container.into(),
         "-i".into(), name.to_string_lossy().into_owned(),
         "-map".into(), "1:v".into(),
         "-c:v".into(), "copy".into(),
@@ -577,7 +578,8 @@ impl Recorder {
             if crate::linuxutil::immutable_os() {
                 return Err("Recorder failed to start: gpu-screen-recorder isn't on this PC, and this system doesn't install programs the usual way - use Echo's Flatpak instead, it has it built in (echoclip.link/download)".into());
             }
-            return Err("Recorder failed to start: gpu-screen-recorder isn't installed - install it from your software store, then restart Echo".into());
+            // 8 Dec 2026: "from your software store" sent an Ubuntu player looking for something Ubuntu doesn't have
+            return Err("Recorder failed to start: gpu-screen-recorder isn't installed - the easiest fix is Echo's Flatpak, it has it built in (echoclip.link/download). Or install gpu-screen-recorder yourself, then restart Echo".into());
         }
         Err("Recorder failed to start: no video encoder worked on this PC - update your graphics drivers (NVIDIA / AMD / Intel) and restart the PC".into())
     }
@@ -907,8 +909,17 @@ fn no_tqs(args: Vec<String>) -> Vec<String> {
 /// MPEG-TS). The files keep their .ts name - ffmpeg finds the format from what's inside, and everything that lists
 /// the buffer looks for .ts.
 fn buffer_format(video: &[String]) -> (&'static str, &'static str) {
-    let av1 = video.windows(2).any(|w| (w[0] == "-f" && w[1] == "obu") || (w[0] == "-c:v" && w[1].starts_with("av1")));
+    let av1 = video.windows(2).any(|w| (w[0] == "-f" && matches!(w[1].as_str(), "obu" | "matroska")) || (w[0] == "-c:v" && w[1].starts_with("av1")));
     if av1 { ("pcm_s16le", "matroska") } else { ("s302m", "mpegts") }
+}
+
+/// What gpu-screen-recorder writes into the pipe. 8 Dec 2026: AV1 in MPEG-TS is unnamed data for ffmpeg ("Stream map
+/// '' matches no streams"), so on Linux every start with AV1 failed and Echo said "no video encoder worked" (an RX 9070
+/// XT, CachyOS, gsr 6.2.1; the same on Nobara). AV1 goes through the pipe as Matroska, which ffmpeg reads from a pipe;
+/// H.264 / HEVC stay MPEG-TS as before.
+#[cfg(any(target_os = "linux", test))]
+fn gsr_container(codec: &str) -> &'static str {
+    if codec == "av1" { "matroska" } else { "mpegts" }
 }
 
 /// gpu-screen-recorder's -s is a box the picture is shrunk into, shape kept. A 16:9 box made an ultrawide screen
@@ -1000,7 +1011,7 @@ mod size_tests {
 
 #[cfg(test)]
 mod buffer_tests {
-    use super::buffer_format;
+    use super::{buffer_format, gsr_container};
     use std::process::{Command, Stdio};
 
     fn v(a: &[&str]) -> Vec<String> {
@@ -1014,6 +1025,11 @@ mod buffer_tests {
         assert_eq!(buffer_format(&v(&["-f", "obu", "-i", "x"])), ("pcm_s16le", "matroska"));
         assert_eq!(buffer_format(&v(&["-c:v", "av1_nvenc"])), ("pcm_s16le", "matroska"));
         assert_eq!(buffer_format(&v(&["-c:v", "h264_amf"])), ("s302m", "mpegts"));
+        // Linux AV1 from gpu-screen-recorder comes in as Matroska and stays Matroska
+        assert_eq!(gsr_container("av1"), "matroska");
+        assert_eq!(gsr_container("hevc"), "mpegts");
+        assert_eq!(buffer_format(&v(&["-f", gsr_container("av1"), "-i", "x", "-map", "1:v", "-c:v", "copy"])), ("pcm_s16le", "matroska"));
+        assert_eq!(buffer_format(&v(&["-f", gsr_container("h264"), "-i", "x", "-map", "1:v", "-c:v", "copy"])), ("s302m", "mpegts"));
     }
 
     /// Real ffmpeg (skipped without one that encodes AV1): 144 fps AV1 pieces written the way the buffer writes them

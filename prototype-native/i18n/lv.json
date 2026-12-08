@@ -416,7 +416,6 @@
   "Copy button copies": "Kopēšanas poga kopē",
   "Copy button now copies: {}": "Kopēšanas poga tagad kopē: {}",
   "Copy command": "Kopēt komandu",
-  "Copy failed - install wl-clipboard (sudo dnf install wl-clipboard)": "Kopēšana neizdevās - instalē wl-clipboard (sudo dnf install wl-clipboard)",
   "Copy for Discord": "Kopēt priekš Discord",
   "Copy link": "Kopēt saiti",
   "Copy share link": "Kopēt kopīgošanas saiti",
@@ -2244,7 +2243,6 @@
   "Clips recorded in 1440p or more keep 1440p in Echo Cloud and in their share links, instead of 1080p. They take more of your space. Counts for new uploads.": "Klipi, kas ierakstīti 1440p vai vairāk, paliek 1440p Echo Cloud un kopīgošanas saitēs, nevis 1080p. Tie aizņem vairāk tavas vietas. Attiecas uz jaunām augšupielādēm.",
   "Part of Echo Premium": "Daļa no Echo Premium",
   "Nothing to paste - copy a picture or a file first": "Nav ko ielīmēt - vispirms nokopē attēlu vai failu",
-  "Pasting needs wl-clipboard (sudo dnf install wl-clipboard)": "Ielīmēšanai vajag wl-clipboard (sudo dnf install wl-clipboard)",
   "Image": "Attēls",
   "Delete image": "Dzēst attēlu",
   "An emoji, a picture or a GIF on the video": "Emocijzīme, attēls vai GIF uz video",
@@ -2706,7 +2704,6 @@
   "clip is": "klips ir",
   "clips are": "klipi ir",
   "code from the email": "kods no e-pasta",
-  "copy failed - install wl-clipboard (sudo dnf install wl-clipboard)": "kopēšana neizdevās - instalē wl-clipboard (sudo dnf install wl-clipboard)",
   "could not build filmstrip": "neizdevās izveidot kadru joslu",
   "could not combine these clips": "neizdevās apvienot šos klipus",
   "could not convert this sound": "neizdevās konvertēt šo skaņu",
@@ -3024,7 +3021,6 @@
   "Quick Sync": "Quick Sync",
   "Record starts by itself when a game opens and saves when the game closes.": "Ieraksts sākas pats, kad atveras spēle, un saglabājas, kad spēle aizveras.",
   "Record whole games": "Ierakstīt veselas spēles",
-  "Recorder failed to start: gpu-screen-recorder isn't installed - install it from your software store, then restart Echo": "Ierakstītājs neieslēdzās: gpu-screen-recorder nav instalēts - instalē to no programmatūras veikala un restartē Echo",
   "Recording GPU": "Ierakstīšanas GPU",
   "Remove this lane": "Noņemt šo celiņu",
   "Run as administrator": "Palaist kā administratoru",
@@ -3165,7 +3161,18 @@
   "This window isn't the Echo that records - add the game there": "Šis logs nav tas Echo, kas ieraksta - pievieno spēli tur",
   "Type the game's program name, e.g. mygame.exe": "Ieraksti spēles programmas nosaukumu, piem., manaspele.exe",
   "Full-screen apps count as games": "Pilnekrāna lietotnes skaitās spēles",
-  "Off = only games Echo knows and the ones you add below are recorded as games.": "Izslēgts = kā spēles tiek ierakstītas tikai Echo zināmās spēles un tās, ko pievieno zemāk."
+  "Off = only games Echo knows and the ones you add below are recorded as games.": "Izslēgts = kā spēles tiek ierakstītas tikai Echo zināmās spēles un tās, ko pievieno zemāk.",
+  "Copy failed - install wl-clipboard ({})": "Kopēšana neizdevās - instalē wl-clipboard ({})",
+  "copy failed - install wl-clipboard ({})": "kopēšana neizdevās - instalē wl-clipboard ({})",
+  "Pasting needs wl-clipboard ({})": "Ielīmēšanai vajag wl-clipboard ({})",
+  "sudo apt install {}": "sudo apt install {}",
+  "sudo dnf install {}": "sudo dnf install {}",
+  "sudo pacman -S {}": "sudo pacman -S {}",
+  "sudo zypper install {}": "sudo zypper install {}",
+  "Log sent - copy the link from your browser's address bar and paste it into Discord": "Žurnāls nosūtīts - nokopē saiti no pārlūka adreses joslas un ielīmē to Discord",
+  "Recorder failed to start: gpu-screen-recorder isn't installed - the easiest fix is Echo's Flatpak, it has it built in (echoclip.link/download). Or install gpu-screen-recorder yourself, then restart Echo": "Ierakstītājs neieslēdzās: gpu-screen-recorder nav instalēts - vienkāršākais ir Echo Flatpak, tajā tas jau ir iekšā (echoclip.link/download). Vai instalē gpu-screen-recorder pats un restartē Echo",
+  "or use Echo's Flatpak": "vai izmanto Echo Flatpak",
+  "with your package manager": "ar savu pakotņu pārvaldnieku"
  },
- "version": 37
+ "version": 38
 }

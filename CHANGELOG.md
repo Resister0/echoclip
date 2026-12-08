@@ -4,6 +4,13 @@ Everything that changed in Echo, newest first. Each section is one published ver
 internal builds). Release builds since the open-source switch come from this repository's GitHub Actions.
 
 ## Next version (not out yet)
+- Storage and the confirm dialogs leave the top bar lit: you can move, maximise and close Echo while they're open, like with a clip open
+- Hovering a Library sidebar row or a button fades its icon and text in with the background, like the Settings sidebar
+- Linux: recording with AV1 works with gpu-screen-recorder (before, Echo said no video encoder worked)
+- Linux on GNOME (Ubuntu, Fedora Workstation) without the input group: hotkeys work through GNOME's shortcut service - it refused Echo because Echo hadn't said which app it is
+- Linux: when gpu-screen-recorder is missing, Echo points to its Flatpak, which has it built in (it said to install it from the software store, which Ubuntu and others don't offer)
+- Linux: Send log works without wl-clipboard - the log was sent, but Echo said it failed and showed no link. Now the link opens in your browser to copy from there
+- Linux: install hints show your system's own command (apt, dnf, pacman or zypper) instead of always Fedora's dnf
 - Windows: a microphone that gives Echo nothing but silence while other apps hear it (seen with Windows' own "High Definition Audio Device" driver) is recorded the way Discord opens it, as a voice-call stream. Echo only switches when that one really hears your voice and its own stream doesn't, so mics that work are never touched
 
 ## 2.0.48 - 8 Dec

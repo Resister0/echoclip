@@ -416,7 +416,6 @@
   "Copy button copies": "Nút Sao chép sẽ sao chép",
   "Copy button now copies: {}": "Nút Sao chép giờ sẽ sao chép: {}",
   "Copy command": "Sao chép lệnh",
-  "Copy failed - install wl-clipboard (sudo dnf install wl-clipboard)": "Sao chép thất bại - hãy cài wl-clipboard (sudo dnf install wl-clipboard)",
   "Copy for Discord": "Sao chép cho Discord",
   "Copy link": "Sao chép liên kết",
   "Copy share link": "Sao chép liên kết chia sẻ",
@@ -2244,7 +2243,6 @@
   "Clips recorded in 1440p or more keep 1440p in Echo Cloud and in their share links, instead of 1080p. They take more of your space. Counts for new uploads.": "Clip quay ở 1440p trở lên giữ 1440p trong Echo Cloud và trong liên kết chia sẻ, thay vì 1080p. Chúng chiếm nhiều dung lượng của bạn hơn. Áp dụng cho các lượt tải lên mới.",
   "Part of Echo Premium": "Thuộc Echo Premium",
   "Nothing to paste - copy a picture or a file first": "Không có gì để dán - hãy sao chép một ảnh hoặc một tệp trước",
-  "Pasting needs wl-clipboard (sudo dnf install wl-clipboard)": "Muốn dán cần wl-clipboard (sudo dnf install wl-clipboard)",
   "Image": "Hình ảnh",
   "Delete image": "Xóa hình ảnh",
   "An emoji, a picture or a GIF on the video": "Emoji, hình ảnh hoặc GIF trên video",
@@ -2706,7 +2704,6 @@
   "clip is": "clip",
   "clips are": "clip",
   "code from the email": "mã trong email",
-  "copy failed - install wl-clipboard (sudo dnf install wl-clipboard)": "sao chép thất bại - cài wl-clipboard (sudo dnf install wl-clipboard)",
   "could not build filmstrip": "không tạo được dải hình",
   "could not combine these clips": "không ghép được các clip này",
   "could not convert this sound": "không chuyển đổi được âm thanh này",
@@ -3024,7 +3021,6 @@
   "Quick Sync": "Quick Sync",
   "Record starts by itself when a game opens and saves when the game closes.": "Record tự bắt đầu khi một game mở và tự lưu khi game đóng.",
   "Record whole games": "Ghi trọn game",
-  "Recorder failed to start: gpu-screen-recorder isn't installed - install it from your software store, then restart Echo": "Không khởi động được trình ghi: chưa cài gpu-screen-recorder - hãy cài từ kho phần mềm rồi khởi động lại Echo",
   "Recording GPU": "GPU để ghi",
   "Remove this lane": "Xóa làn này",
   "Run as administrator": "Chạy với quyền quản trị",
@@ -3165,7 +3161,18 @@
   "This window isn't the Echo that records - add the game there": "Cửa sổ này không phải Echo đang ghi - hãy thêm trò chơi ở đó",
   "Type the game's program name, e.g. mygame.exe": "Nhập tên chương trình của trò chơi, ví dụ mygame.exe",
   "Full-screen apps count as games": "Ứng dụng toàn màn hình được tính là trò chơi",
-  "Off = only games Echo knows and the ones you add below are recorded as games.": "Tắt = chỉ những trò chơi Echo biết và những trò chơi bạn thêm bên dưới mới được ghi như trò chơi."
+  "Off = only games Echo knows and the ones you add below are recorded as games.": "Tắt = chỉ những trò chơi Echo biết và những trò chơi bạn thêm bên dưới mới được ghi như trò chơi.",
+  "Copy failed - install wl-clipboard ({})": "Sao chép thất bại - hãy cài wl-clipboard ({})",
+  "copy failed - install wl-clipboard ({})": "sao chép thất bại - cài wl-clipboard ({})",
+  "Pasting needs wl-clipboard ({})": "Muốn dán cần wl-clipboard ({})",
+  "sudo apt install {}": "sudo apt install {}",
+  "sudo dnf install {}": "sudo dnf install {}",
+  "sudo pacman -S {}": "sudo pacman -S {}",
+  "sudo zypper install {}": "sudo zypper install {}",
+  "Log sent - copy the link from your browser's address bar and paste it into Discord": "Đã gửi nhật ký - hãy sao chép liên kết từ thanh địa chỉ của trình duyệt rồi dán vào Discord",
+  "Recorder failed to start: gpu-screen-recorder isn't installed - the easiest fix is Echo's Flatpak, it has it built in (echoclip.link/download). Or install gpu-screen-recorder yourself, then restart Echo": "Không khởi động được trình ghi: chưa cài gpu-screen-recorder - cách dễ nhất là dùng bản Flatpak của Echo, đã có sẵn (echoclip.link/download). Hoặc tự cài gpu-screen-recorder rồi khởi động lại Echo",
+  "or use Echo's Flatpak": "hoặc dùng bản Flatpak của Echo",
+  "with your package manager": "bằng trình quản lý gói"
  },
- "version": 33
+ "version": 34
 }

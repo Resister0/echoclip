@@ -416,7 +416,6 @@
   "Copy button copies": "Kopieraknappen kopierar",
   "Copy button now copies: {}": "Kopieraknappen kopierar nu: {}",
   "Copy command": "Kopiera kommando",
-  "Copy failed - install wl-clipboard (sudo dnf install wl-clipboard)": "Kopieringen misslyckades – installera wl-clipboard (sudo dnf install wl-clipboard)",
   "Copy for Discord": "Kopiera för Discord",
   "Copy link": "Kopiera länk",
   "Copy share link": "Kopiera delningslänk",
@@ -2244,7 +2243,6 @@
   "Clips recorded in 1440p or more keep 1440p in Echo Cloud and in their share links, instead of 1080p. They take more of your space. Counts for new uploads.": "Klipp inspelade i 1440p eller mer behåller 1440p i Echo Cloud och i sina delningslänkar, i stället för 1080p. De tar mer av ditt utrymme. Gäller nya uppladdningar.",
   "Part of Echo Premium": "Ingår i Echo Premium",
   "Nothing to paste - copy a picture or a file first": "Inget att klistra in – kopiera en bild eller en fil först",
-  "Pasting needs wl-clipboard (sudo dnf install wl-clipboard)": "Att klistra in kräver wl-clipboard (sudo dnf install wl-clipboard)",
   "Image": "Bild",
   "Delete image": "Ta bort bild",
   "An emoji, a picture or a GIF on the video": "En emoji, en bild eller en GIF på videon",
@@ -2706,7 +2704,6 @@
   "clip is": "klipp finns",
   "clips are": "klipp finns",
   "code from the email": "kod från e-posten",
-  "copy failed - install wl-clipboard (sudo dnf install wl-clipboard)": "kopieringen misslyckades - installera wl-clipboard (sudo dnf install wl-clipboard)",
   "could not build filmstrip": "kunde inte skapa filmremsan",
   "could not combine these clips": "kunde inte slå ihop klippen",
   "could not convert this sound": "kunde inte konvertera ljudet",
@@ -3024,7 +3021,6 @@
   "Quick Sync": "Quick Sync",
   "Record starts by itself when a game opens and saves when the game closes.": "Spela in startar av sig själv när ett spel öppnas och sparar när spelet stängs.",
   "Record whole games": "Spela in hela spel",
-  "Recorder failed to start: gpu-screen-recorder isn't installed - install it from your software store, then restart Echo": "Inspelaren kunde inte starta: gpu-screen-recorder är inte installerat – installera det från din programbutik och starta sedan om Echo",
   "Recording GPU": "Inspelnings-GPU",
   "Remove this lane": "Ta bort det här spåret",
   "Run as administrator": "Kör som administratör",
@@ -3165,7 +3161,18 @@
   "This window isn't the Echo that records - add the game there": "Det här fönstret är inte den Echo som spelar in - lägg till spelet där",
   "Type the game's program name, e.g. mygame.exe": "Skriv spelets programnamn, t.ex. mittspel.exe",
   "Full-screen apps count as games": "Program i helskärm räknas som spel",
-  "Off = only games Echo knows and the ones you add below are recorded as games.": "Av = bara spel som Echo känner till och de du lägger till nedan spelas in som spel."
+  "Off = only games Echo knows and the ones you add below are recorded as games.": "Av = bara spel som Echo känner till och de du lägger till nedan spelas in som spel.",
+  "Copy failed - install wl-clipboard ({})": "Kopieringen misslyckades – installera wl-clipboard ({})",
+  "copy failed - install wl-clipboard ({})": "kopieringen misslyckades - installera wl-clipboard ({})",
+  "Pasting needs wl-clipboard ({})": "Att klistra in kräver wl-clipboard ({})",
+  "sudo apt install {}": "sudo apt install {}",
+  "sudo dnf install {}": "sudo dnf install {}",
+  "sudo pacman -S {}": "sudo pacman -S {}",
+  "sudo zypper install {}": "sudo zypper install {}",
+  "Log sent - copy the link from your browser's address bar and paste it into Discord": "Loggen skickades – kopiera länken från webbläsarens adressfält och klistra in den i Discord",
+  "Recorder failed to start: gpu-screen-recorder isn't installed - the easiest fix is Echo's Flatpak, it has it built in (echoclip.link/download). Or install gpu-screen-recorder yourself, then restart Echo": "Inspelaren kunde inte starta: gpu-screen-recorder är inte installerat – enklast är Echos Flatpak, där finns det inbyggt (echoclip.link/download). Eller installera gpu-screen-recorder själv och starta sedan om Echo",
+  "or use Echo's Flatpak": "eller använd Echos Flatpak",
+  "with your package manager": "med din pakethanterare"
  },
- "version": 37
+ "version": 38
 }

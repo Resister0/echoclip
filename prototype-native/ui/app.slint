@@ -184,6 +184,15 @@ component NavBtn inherits Rectangle {
     background: zone == "into" || card-over ? T.accent.with-alpha(0.16) : on ? T.text.with-alpha(0.05) : ta.has-hover && !FDrag.on ? T.text.with-alpha(0.035) : transparent;
     border-color: zone == "into" || card-over ? T.accent : transparent;
     animate background, border-color { duration: 200ms; enabled: T.motion && !T.rgb-live; }
+    // 8 Dec 2026: the tile, the icon and the word fade with the row's fill (they jumped while the fill faded),
+    // like the Settings sidebar
+    property <bool> hov: ta.has-hover;
+    property <color> ink: root.hov ? T.text : T.muted;
+    animate ink { duration: 200ms; easing: ease-out; enabled: T.motion && !T.rgb-live; }
+    property <color> word: root.on || root.hov ? T.text : T.muted;
+    animate word { duration: 200ms; easing: ease-out; enabled: T.motion && !T.rgb-live; }
+    property <color> tile-bg: root.hov ? T.text.with-alpha(0.10) : T.text.with-alpha(0.06);
+    animate tile-bg { duration: 200ms; easing: ease-out; enabled: T.motion && !T.rgb-live; }
     transform-scale: ta.pressed && !root.dragged ? 0.98 : 1;
     animate transform-scale { duration: 90ms; enabled: T.motion; }
     ta := TouchArea {
@@ -272,7 +281,7 @@ component NavBtn inherits Rectangle {
             Rectangle {
                 border-radius: T.r-s;
                 clip: true;
-                background: root.has-img || tile.glow ? transparent : tile.soft ? T.accent.with-alpha(0.24) : root.initial != "" ? T.panel2 : ta.has-hover ? T.text.with-alpha(0.10) : T.text.with-alpha(0.06);
+                background: root.has-img || tile.glow ? transparent : tile.soft ? T.accent.with-alpha(0.24) : root.initial != "" ? T.panel2 : root.tile-bg;
                 if root.has-img: Image {
                     width: 26px;
                     height: 26px;
@@ -285,14 +294,14 @@ component NavBtn inherits Rectangle {
                     viewbox-width: 24;
                     viewbox-height: 24;
                     commands: root.fill-icon;
-                    fill: (tile.glow ? T.on-accent : tile.soft ? T.accent-text : ta.has-hover ? T.text : T.muted).with-alpha(root.on ? 0.45 : 0.35);
+                    fill: (tile.glow ? T.on-accent : tile.soft ? T.accent-text : root.ink).with-alpha(root.on ? 0.45 : 0.35);
                     stroke-width: 0px;
                 }
                 if root.initial == "" && !root.has-img: Icon {
                     width: root.depth > 0 ? 15px : 16px;
                     height: self.width;
                     commands: root.icon;
-                    stroke: tile.glow ? T.on-accent : tile.soft ? T.accent-text : ta.has-hover ? T.text : T.muted;
+                    stroke: tile.glow ? T.on-accent : tile.soft ? T.accent-text : root.ink;
                 }
                 if root.initial != "" && !root.has-img: Text {
                     text: root.initial;
@@ -311,7 +320,7 @@ component NavBtn inherits Rectangle {
             font-weight: 500 + T.fw;
             overflow: elide;
             horizontal-stretch: 1;
-            color: (on || ta.has-hover) ? T.text : T.muted;
+            color: root.word;
         }
         if FEdit.rename == root.folder && root.folder != "": Rectangle {
             horizontal-stretch: 1;
@@ -449,6 +458,11 @@ component FlatBtn inherits Rectangle {
     border-radius: T.r-m;
     background: ta.has-hover || root.active ? T.text.mix(T.accent, 0.7).with-alpha(0.08) : transparent;
     animate background { duration: T.fade; enabled: T.motion && !T.rgb-live; }
+    // 8 Dec 2026: the icon and the word fade with the fill (they jumped while it faded), like the Settings sidebar
+    property <color> ink: ta.has-hover || root.active ? T.text : T.muted;
+    animate ink { duration: T.fade; enabled: T.motion && !T.rgb-live; }
+    property <color> word: ta.has-hover || root.active || root.pre != "" ? T.text : T.muted;
+    animate word { duration: T.fade; enabled: T.motion && !T.rgb-live; }
     ta := TouchArea {
         mouse-cursor: pointer;
         clicked => { root.clicked(); }
@@ -466,7 +480,7 @@ component FlatBtn inherits Rectangle {
             width: 16px;
             height: 16px;
             commands: root.icon;
-            stroke: ta.has-hover || root.active ? T.text : T.muted;
+            stroke: root.ink;
         }
         if root.pre != "": Text {
             text: root.pre;
@@ -478,7 +492,7 @@ component FlatBtn inherits Rectangle {
             text: root.text;
             font-size: T.fs-s;
             font-weight: 500 + T.fw;
-            color: ta.has-hover || root.active || root.pre != "" ? T.text : T.muted;
+            color: root.word;
             vertical-alignment: center;
         }
         if root.chevron: Icon {
@@ -2709,6 +2723,11 @@ export component AppWindow inherits Window {
         top-h: 52px; // the title bar above (stays lit, see player.slint dim-y)
     }
 
+    // 8 Dec 2026: Echo draws its own title bar, so it must keep the bar's abilities everywhere: the full-window
+    // layers (Storage, Tidy up, Screenshots, dialogs) start below it, like the player and the setup (top-h). Fullscreen
+    // has no bar, so there they cover everything as before.
+    property <length> top-bar-h: Play.full ? 0 : 52px;
+
     // ---------- editor (over the player; the player's video moves into its stage) ----------
     ev := EditorView {
         x: 0;
@@ -2723,10 +2742,11 @@ export component AppWindow inherits Window {
 
     // Tidy up (Echo z 120) - BELOW the dialog, so its delete confirm shows above it
     tdl := TidyLayer {
+        // 8 Dec 2026: starts below the title bar, which stays lit and live (move, maximise, close), like with a clip open
         x: 0;
-        y: 0;
+        y: root.top-bar-h;
         width: root.width;
-        height: root.height;
+        height: root.height - root.top-bar-h;
     }
     // first-run setup + "Show me around" tour (setup.slint)
     SetupLayer {
@@ -2763,10 +2783,11 @@ export component AppWindow inherits Window {
     }
     // cloud menu + Echo Cloud space manager (cloud.slint) - below the dialog, so their confirms show above
     SpaceLayer {
+        // 8 Dec 2026: starts below the title bar, which stays lit and live (move, maximise, close), like with a clip open (StorePlayer stays at 0,0: it gets window positions)
         x: 0;
-        y: 0;
+        y: root.top-bar-h;
         width: root.width;
-        height: root.height;
+        height: root.height - root.top-bar-h;
     }
     StorePlayer {
         x: 0;
@@ -2812,10 +2833,11 @@ export component AppWindow inherits Window {
         }
     }    // 9 Nov: Screenshots open in the app (Echo's openShot) - above the pages, below dialogs
     ShotViewer {
+        // 8 Dec 2026: starts below the title bar, which stays lit and live (move, maximise, close), like with a clip open
         x: 0;
-        y: 0;
+        y: root.top-bar-h;
         width: root.width;
-        height: root.height;
+        height: root.height - root.top-bar-h;
     }
     // Echo's #dropov while files are dragged over the window
     DropOverlay {
@@ -2834,10 +2856,11 @@ export component AppWindow inherits Window {
     }
     // Echo's #confirm (above the player, like Echo's z-index 400)
     dl := DialogLayer {
+        // 8 Dec 2026: starts below the title bar, which stays lit and live (move, maximise, close), like with a clip open
         x: 0;
-        y: 0;
+        y: root.top-bar-h;
         width: root.width;
-        height: root.height;
+        height: root.height - root.top-bar-h;
     }
 
     TipLayer {

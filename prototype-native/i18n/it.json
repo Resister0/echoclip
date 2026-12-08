@@ -416,7 +416,6 @@
   "Copy button copies": "Il pulsante Copia copia",
   "Copy button now copies: {}": "Ora il pulsante Copia copia: {}",
   "Copy command": "Copia comando",
-  "Copy failed - install wl-clipboard (sudo dnf install wl-clipboard)": "Copia non riuscita: installa wl-clipboard (sudo dnf install wl-clipboard)",
   "Copy for Discord": "Copia per Discord",
   "Copy link": "Copia link",
   "Copy share link": "Copia link di condivisione",
@@ -2244,7 +2243,6 @@
   "Clips recorded in 1440p or more keep 1440p in Echo Cloud and in their share links, instead of 1080p. They take more of your space. Counts for new uploads.": "Le clip registrate in 1440p o più restano in 1440p in Echo Cloud e nei loro link di condivisione, invece di 1080p. Occupano più del tuo spazio. Vale per i nuovi caricamenti.",
   "Part of Echo Premium": "Fa parte di Echo Premium",
   "Nothing to paste - copy a picture or a file first": "Niente da incollare: copia prima un'immagine o un file",
-  "Pasting needs wl-clipboard (sudo dnf install wl-clipboard)": "Per incollare serve wl-clipboard (sudo dnf install wl-clipboard)",
   "Image": "Immagine",
   "Delete image": "Elimina immagine",
   "An emoji, a picture or a GIF on the video": "Un’emoji, un’immagine o una GIF sul video",
@@ -2706,7 +2704,6 @@
   "clip is": "clip è",
   "clips are": "clip sono",
   "code from the email": "codice dall'email",
-  "copy failed - install wl-clipboard (sudo dnf install wl-clipboard)": "copia non riuscita - installa wl-clipboard (sudo dnf install wl-clipboard)",
   "could not build filmstrip": "impossibile creare la striscia di anteprime",
   "could not combine these clips": "impossibile unire queste clip",
   "could not convert this sound": "impossibile convertire questo audio",
@@ -3024,7 +3021,6 @@
   "Quick Sync": "Quick Sync",
   "Record starts by itself when a game opens and saves when the game closes.": "Registra parte da solo quando si apre un gioco e salva quando il gioco si chiude.",
   "Record whole games": "Registra partite intere",
-  "Recorder failed to start: gpu-screen-recorder isn't installed - install it from your software store, then restart Echo": "Il registratore non è partito: gpu-screen-recorder non è installato. Installalo dal tuo negozio di software, poi riavvia Echo",
   "Recording GPU": "GPU di registrazione",
   "Remove this lane": "Rimuovi questa traccia",
   "Run as administrator": "Esegui come amministratore",
@@ -3165,7 +3161,18 @@
   "This window isn't the Echo that records - add the game there": "Questa finestra non è l'Echo che registra - aggiungi il gioco lì",
   "Type the game's program name, e.g. mygame.exe": "Scrivi il nome del programma del gioco, ad es. miogioco.exe",
   "Full-screen apps count as games": "Le app a schermo intero contano come giochi",
-  "Off = only games Echo knows and the ones you add below are recorded as games.": "No = vengono registrati come giochi solo quelli che Echo conosce e quelli che aggiungi qui sotto."
+  "Off = only games Echo knows and the ones you add below are recorded as games.": "No = vengono registrati come giochi solo quelli che Echo conosce e quelli che aggiungi qui sotto.",
+  "Copy failed - install wl-clipboard ({})": "Copia non riuscita: installa wl-clipboard ({})",
+  "copy failed - install wl-clipboard ({})": "copia non riuscita - installa wl-clipboard ({})",
+  "Pasting needs wl-clipboard ({})": "Per incollare serve wl-clipboard ({})",
+  "sudo apt install {}": "sudo apt install {}",
+  "sudo dnf install {}": "sudo dnf install {}",
+  "sudo pacman -S {}": "sudo pacman -S {}",
+  "sudo zypper install {}": "sudo zypper install {}",
+  "Log sent - copy the link from your browser's address bar and paste it into Discord": "Log inviato: copia il link dalla barra degli indirizzi del browser e incollalo in Discord",
+  "Recorder failed to start: gpu-screen-recorder isn't installed - the easiest fix is Echo's Flatpak, it has it built in (echoclip.link/download). Or install gpu-screen-recorder yourself, then restart Echo": "Il registratore non è partito: gpu-screen-recorder non è installato. La soluzione più semplice è il Flatpak di Echo, che lo include già (echoclip.link/download). Oppure installa gpu-screen-recorder da solo, poi riavvia Echo",
+  "or use Echo's Flatpak": "oppure usa il Flatpak di Echo",
+  "with your package manager": "con il tuo gestore di pacchetti"
  },
- "version": 37
+ "version": 38
 }

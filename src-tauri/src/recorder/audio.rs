@@ -152,7 +152,7 @@ fn linux_sources() -> Vec<(String, String)> {
         }
         flush(&mut name, &mut desc, &mut monitor);
     } else {
-        log_line("audio: listing microphones needs pactl (sudo dnf install pulseaudio-utils)");
+        log_line(&format!("audio: listing microphones needs pactl ({})", crate::linuxutil::install_cmd("pulseaudio-utils")));
     }
     *SRC_DESC.lock().unwrap() = out.clone();
     out
@@ -182,7 +182,7 @@ fn linux_mic(mic_name: String, buf: Buf, stop: Arc<AtomicBool>, rate: u32, ch: u
         .stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::null()).spawn()
     {
         Ok(c) => c,
-        Err(e) => { log_line(&format!("audio: mic capture needs parec (sudo dnf install pulseaudio-utils): {e}")); return; }
+        Err(e) => { log_line(&format!("audio: mic capture needs parec ({}): {e}", crate::linuxutil::install_cmd("pulseaudio-utils"))); return; }
     };
     CAP_DEV.lock().unwrap()[1] = device.clone();
     log_line(&format!("audio: mic via parec {} (shared with other apps)",
@@ -216,7 +216,7 @@ fn linux_desktop_audio(buf: Buf, stop: Arc<AtomicBool>, rate: u32, ch: u16) {
         .stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::null()).spawn()
     {
         Ok(c) => c,
-        Err(e) => { log_line(&format!("audio: desktop capture needs parec (sudo dnf install pulseaudio-utils): {e}")); return; }
+        Err(e) => { log_line(&format!("audio: desktop capture needs parec ({}): {e}", crate::linuxutil::install_cmd("pulseaudio-utils"))); return; }
     };
     log_line("audio: desktop via parec @DEFAULT_MONITOR@");
     let mut out = child.stdout.take().unwrap();
@@ -337,7 +337,7 @@ fn spawn_capture(mic: bool, mic_name: String, buf: Buf, stop: Arc<AtomicBool>, r
                 let mut own = Some(_stream);
                 while !stop.load(Ordering::Relaxed) {
                     std::thread::sleep(Duration::from_millis(200));
-                    if watch.tick(got.load(Ordering::Relaxed), heard.load(Ordering::Relaxed), need.load(Ordering::Relaxed), &name, &buf, rate, ch) {
+                    if watch.tick((got.load(Ordering::Relaxed), heard.load(Ordering::Relaxed), need.load(Ordering::Relaxed)), &name, &buf, rate, ch) {
                         own = None; // the voice-call stream feeds the queue now
                     }
                 }
@@ -618,7 +618,7 @@ fn app_supervisor(groups: [Group; 4], stop: Arc<AtomicBool>, rate: u32, ch: u16)
             let streams = linux_sink_inputs();
             if streams.is_none() && !said_missing {
                 said_missing = true;
-                log_line("audio: per-app tracks need pactl + parec (sudo dnf install pulseaudio-utils)");
+                log_line(&format!("audio: per-app tracks need pactl + parec ({})", crate::linuxutil::install_cmd("pulseaudio-utils")));
             }
             let streams = streams.unwrap_or_default();
             // the game and everything it started (Wine / Proton games play sound from their own process)

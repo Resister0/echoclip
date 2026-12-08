@@ -1228,7 +1228,10 @@ fn paste(a: &AppWindow) {
                     _ => toast(&a, "Nothing to paste - copy a picture or a file first"),
                 }
             }
-            crate::paste::Got::NoTool => toast(&a, "Pasting needs wl-clipboard (sudo dnf install wl-clipboard)"),
+            #[cfg(target_os = "linux")]
+            crate::paste::Got::NoTool => toast(&a, format!("Pasting needs wl-clipboard ({})", echo_core::linuxutil::install_cmd("wl-clipboard"))),
+            #[cfg(not(target_os = "linux"))]
+            crate::paste::Got::NoTool => {}
         }
     });
 }

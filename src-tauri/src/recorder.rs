@@ -1694,7 +1694,7 @@ fn wl_copy(args: &[&str], data: &[u8]) -> Result<(), String> {
     if run("wl-copy", args.to_vec()) { return Ok(()); }
     let t = if args.len() == 2 { args[1] } else { "UTF8_STRING" };
     if run("xclip", vec!["-selection", "clipboard", "-t", t]) { return Ok(()); }
-    Err("copy failed - install wl-clipboard (sudo dnf install wl-clipboard)".into())
+    Err(format!("copy failed - install wl-clipboard ({})", crate::linuxutil::install_cmd("wl-clipboard")))
 }
 
 /// Remembered between runs (.thumbs/cloud.json).

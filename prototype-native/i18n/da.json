@@ -416,7 +416,6 @@
   "Copy button copies": "Kopiér-knappen kopierer",
   "Copy button now copies: {}": "Kopiér-knappen kopierer nu: {}",
   "Copy command": "Kopiér kommando",
-  "Copy failed - install wl-clipboard (sudo dnf install wl-clipboard)": "Kopiering mislykkedes - installér wl-clipboard (sudo dnf install wl-clipboard)",
   "Copy for Discord": "Kopiér til Discord",
   "Copy link": "Kopiér link",
   "Copy share link": "Kopiér delingslink",
@@ -2244,7 +2243,6 @@
   "Clips recorded in 1440p or more keep 1440p in Echo Cloud and in their share links, instead of 1080p. They take more of your space. Counts for new uploads.": "Klip optaget i 1440p eller mere beholder 1440p i Echo Cloud og i deres delingslinks i stedet for 1080p. De fylder mere af din plads. Gælder nye uploads.",
   "Part of Echo Premium": "Del af Echo Premium",
   "Nothing to paste - copy a picture or a file first": "Intet at indsætte - kopiér først et billede eller en fil",
-  "Pasting needs wl-clipboard (sudo dnf install wl-clipboard)": "Indsætning kræver wl-clipboard (sudo dnf install wl-clipboard)",
   "Image": "Billede",
   "Delete image": "Slet billede",
   "An emoji, a picture or a GIF on the video": "En emoji, et billede eller en GIF på videoen",
@@ -2706,7 +2704,6 @@
   "clip is": "clip er",
   "clips are": "clips er",
   "code from the email": "kode fra e-mailen",
-  "copy failed - install wl-clipboard (sudo dnf install wl-clipboard)": "kopiering mislykkedes - installér wl-clipboard (sudo dnf install wl-clipboard)",
   "could not build filmstrip": "kunne ikke lave filmstrimlen",
   "could not combine these clips": "kunne ikke sætte clippene sammen",
   "could not convert this sound": "kunne ikke konvertere lyden",
@@ -3024,7 +3021,6 @@
   "Quick Sync": "Quick Sync",
   "Record starts by itself when a game opens and saves when the game closes.": "Optag starter af sig selv, når et spil åbner, og gemmer, når spillet lukker.",
   "Record whole games": "Optag hele spil",
-  "Recorder failed to start: gpu-screen-recorder isn't installed - install it from your software store, then restart Echo": "Optageren kunne ikke starte: gpu-screen-recorder er ikke installeret – installér den fra din softwarebutik, og genstart så Echo",
   "Recording GPU": "Optage-GPU",
   "Remove this lane": "Fjern dette spor",
   "Run as administrator": "Kør som administrator",
@@ -3165,7 +3161,18 @@
   "This window isn't the Echo that records - add the game there": "Dette vindue er ikke den Echo, der optager - tilføj spillet dér",
   "Type the game's program name, e.g. mygame.exe": "Skriv spillets programnavn, fx mitspil.exe",
   "Full-screen apps count as games": "Programmer i fuld skærm tæller som spil",
-  "Off = only games Echo knows and the ones you add below are recorded as games.": "Fra = kun spil Echo kender og dem, du tilføjer nedenfor, optages som spil."
+  "Off = only games Echo knows and the ones you add below are recorded as games.": "Fra = kun spil Echo kender og dem, du tilføjer nedenfor, optages som spil.",
+  "Copy failed - install wl-clipboard ({})": "Kopiering mislykkedes - installér wl-clipboard ({})",
+  "copy failed - install wl-clipboard ({})": "kopiering mislykkedes - installér wl-clipboard ({})",
+  "Pasting needs wl-clipboard ({})": "Indsætning kræver wl-clipboard ({})",
+  "sudo apt install {}": "sudo apt install {}",
+  "sudo dnf install {}": "sudo dnf install {}",
+  "sudo pacman -S {}": "sudo pacman -S {}",
+  "sudo zypper install {}": "sudo zypper install {}",
+  "Log sent - copy the link from your browser's address bar and paste it into Discord": "Log sendt - kopiér linket fra browserens adresselinje, og sæt det ind i Discord",
+  "Recorder failed to start: gpu-screen-recorder isn't installed - the easiest fix is Echo's Flatpak, it has it built in (echoclip.link/download). Or install gpu-screen-recorder yourself, then restart Echo": "Optageren kunne ikke starte: gpu-screen-recorder er ikke installeret – det nemmeste er Echos Flatpak, den har det indbygget (echoclip.link/download). Eller installér gpu-screen-recorder selv, og genstart så Echo",
+  "or use Echo's Flatpak": "eller brug Echos Flatpak",
+  "with your package manager": "med din pakkehåndtering"
  },
- "version": 36
+ "version": 37
 }

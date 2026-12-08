@@ -416,7 +416,6 @@
   "Copy button copies": "Avrita-knøtturin avritar",
   "Copy button now copies: {}": "Avrita-knøtturin avritar nú: {}",
   "Copy command": "Avrita boð",
-  "Copy failed - install wl-clipboard (sudo dnf install wl-clipboard)": "Avriting miseydnaðist - legg wl-clipboard inn (sudo dnf install wl-clipboard)",
   "Copy for Discord": "Avrita til Discord",
   "Copy link": "Avrita leinki",
   "Copy share link": "Avrita deilileinki",
@@ -2244,7 +2243,6 @@
   "Clips recorded in 1440p or more keep 1440p in Echo Cloud and in their share links, instead of 1080p. They take more of your space. Counts for new uploads.": "Klipp tikin upp í 1440p ella meira varðveita 1440p í Echo Cloud og í deilileinkjunum í staðin fyri 1080p. Tey fylla meira av plássinum hjá tær. Galdandi fyri nýggjar uppsendingar.",
   "Part of Echo Premium": "Partur av Echo Premium",
   "Nothing to paste - copy a picture or a file first": "Einki at seta inn - avrita fyrst eina mynd ella eina fílu",
-  "Pasting needs wl-clipboard (sudo dnf install wl-clipboard)": "At seta inn krevur wl-clipboard (sudo dnf install wl-clipboard)",
   "Image": "Mynd",
   "Delete image": "Strika mynd",
   "An emoji, a picture or a GIF on the video": "Ein emoji, ein mynd ella ein GIF á videoinum",
@@ -2706,7 +2704,6 @@
   "clip is": "klipp er",
   "clips are": "klipp eru",
   "code from the email": "koda úr teldupostinum",
-  "copy failed - install wl-clipboard (sudo dnf install wl-clipboard)": "avriting miseydnaðist - legg wl-clipboard inn (sudo dnf install wl-clipboard)",
   "could not build filmstrip": "kundi ikki byggja filmsræmuna",
   "could not combine these clips": "kundi ikki savna hesi klippini",
   "could not convert this sound": "kundi ikki umskapa hetta ljóðið",
@@ -3024,7 +3021,6 @@
   "Quick Sync": "Quick Sync",
   "Record starts by itself when a game opens and saves when the game closes.": "Upptøka byrjar sjálv, tá eitt spæl verður opnað, og goymir, tá spælið verður latið aftur.",
   "Record whole games": "Tak heil spøl upp",
-  "Recorder failed to start: gpu-screen-recorder isn't installed - install it from your software store, then restart Echo": "Upptakarin kundi ikki byrja: gpu-screen-recorder er ikki innstallerað – innstallera tað úr forritabúðini hjá tær og byrja síðani Echo av nýggjum",
   "Recording GPU": "Upptøku-GPU",
   "Remove this lane": "Tak hetta sporið burtur",
   "Run as administrator": "Koyr sum umsitari",
@@ -3165,7 +3161,18 @@
   "This window isn't the Echo that records - add the game there": "Hetta vindeygað er ikki tann Echo, sum tekur upp - legg spælið afturat har",
   "Type the game's program name, e.g. mygame.exe": "Skriva forritsnavnið hjá spælinum, t.d. mittspael.exe",
   "Full-screen apps count as games": "Forrit í fullum skermi telja sum spøl",
-  "Off = only games Echo knows and the ones you add below are recorded as games.": "Sløkt = bert spøl, sum Echo kennir, og tey, tú leggur afturat niðanfyri, verða tikin upp sum spøl."
+  "Off = only games Echo knows and the ones you add below are recorded as games.": "Sløkt = bert spøl, sum Echo kennir, og tey, tú leggur afturat niðanfyri, verða tikin upp sum spøl.",
+  "Copy failed - install wl-clipboard ({})": "Avriting miseydnaðist - legg wl-clipboard inn ({})",
+  "copy failed - install wl-clipboard ({})": "avriting miseydnaðist - legg wl-clipboard inn ({})",
+  "Pasting needs wl-clipboard ({})": "At seta inn krevur wl-clipboard ({})",
+  "sudo apt install {}": "sudo apt install {}",
+  "sudo dnf install {}": "sudo dnf install {}",
+  "sudo pacman -S {}": "sudo pacman -S {}",
+  "sudo zypper install {}": "sudo zypper install {}",
+  "Log sent - copy the link from your browser's address bar and paste it into Discord": "Logg sendur - avrita leinkið úr adressulinjuni í kaganum og set tað inn í Discord",
+  "Recorder failed to start: gpu-screen-recorder isn't installed - the easiest fix is Echo's Flatpak, it has it built in (echoclip.link/download). Or install gpu-screen-recorder yourself, then restart Echo": "Upptakarin kundi ikki byrja: gpu-screen-recorder er ikki innstallerað – lættast er Flatpak útgávan av Echo, hon hevur tað innbygt (echoclip.link/download). Ella innstallera gpu-screen-recorder sjálvur og byrja síðani Echo av nýggjum",
+  "or use Echo's Flatpak": "ella brúka Flatpak útgávuna av Echo",
+  "with your package manager": "við tínum pakkaskipara"
  },
- "version": 36
+ "version": 37
 }

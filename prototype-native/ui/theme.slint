@@ -713,6 +713,8 @@ export component IconBtn inherits Rectangle {
         font-size: T.fs-m;
         font-weight: 600 + T.fw;
         color: root.dark ? (root.hov ? #ffffff : #ffffffdd) : root.hov ? T.text : T.muted;
+        // 8 Dec 2026: the word and the icon fade with the hover fill instead of jumping
+        animate color { duration: T.fade; enabled: T.motion && !T.rgb-live; }
         vertical-alignment: center;
     }
     Icon {
@@ -722,6 +724,7 @@ export component IconBtn inherits Rectangle {
         commands: root.icon;
         stroke: root.on ? (root.dark ? T.hi.brighter(0.5) : T.hi-text) : root.danger && root.hov ? (root.dark ? #ffffff : T.bad) : root.dark ? (root.hov ? #ffffff : #ffffffcc) : root.hov ? T.text : root.icon-color;
         fill: root.on ? (root.dark ? T.hi.brighter(0.5) : T.hi-text) : transparent;
+        animate stroke { duration: T.fade; enabled: T.motion && !T.rgb-live; }
         transform-scale: ta.pressed && root.enabled ? 0.88 : 1;
         animate transform-scale { duration: 90ms; enabled: T.motion; }
     }

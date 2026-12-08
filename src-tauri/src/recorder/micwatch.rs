@@ -58,12 +58,14 @@ impl Watch {
         Watch { on: mic && cfg!(windows) && !MIC_VOICE_OFF.load(Ordering::Relaxed), #[cfg(windows)] probe: None }
     }
 
-    /// true = from now on the voice-call stream feeds `buf`: close Echo's own stream
+    /// true = from now on the voice-call stream feeds `buf`: close Echo's own stream. `level` = (samples got, sound
+    /// heard, samples in 10 s), read from the callbacks' counters
     #[cfg_attr(not(windows), allow(unused_variables))]
-    pub(super) fn tick(&mut self, got: u64, heard: bool, need: u64, name: &str, buf: &Buf, rate: u32, ch: u16) -> bool {
+    pub(super) fn tick(&mut self, level: (u64, bool, u64), name: &str, buf: &Buf, rate: u32, ch: u16) -> bool {
         if !self.on {
             return false;
         }
+        let (got, heard, need) = level;
         #[cfg(windows)]
         {
             if heard {

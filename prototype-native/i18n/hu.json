@@ -521,7 +521,6 @@
   "Copy button copies": "A Másolás gomb ezt másolja",
   "Copy button now copies: {}": "A Másolás gomb most ezt másolja: {}",
   "Copy command": "Parancs másolása",
-  "Copy failed - install wl-clipboard (sudo dnf install wl-clipboard)": "A másolás nem sikerült - telepítsd a wl-clipboardot (sudo dnf install wl-clipboard)",
   "Copy for Discord": "Másolás Discordra",
   "Copy link": "Link másolása",
   "Copy share link": "Megosztási link másolása",
@@ -1406,7 +1405,6 @@
   "Part of Echo Premium": "Az Echo Premium része",
   "Password": "Jelszó",
   "Paste the folder of the other app (Medal, SteelSeries Moments, Outplayed…) or any folder with videos. Sub-folders become game folders.": "Illeszd be a másik app mappáját (Medal, SteelSeries Moments, Outplayed…) vagy bármelyik videókat tartalmazó mappát. Az almappákból játékmappák lesznek.",
-  "Pasting needs wl-clipboard (sudo dnf install wl-clipboard)": "A beillesztéshez wl-clipboard kell (sudo dnf install wl-clipboard)",
   "Path": "Útvonal",
   "Path=": "Path=",
   "Pause": "Pause",
@@ -2319,7 +2317,6 @@
   "clips are": "a klipek",
   "code from the email": "kód az e-mailből",
   "copy failed": "a másolás nem sikerült",
-  "copy failed - install wl-clipboard (sudo dnf install wl-clipboard)": "a másolás nem sikerült - telepítsd a wl-clipboardot (sudo dnf install wl-clipboard)",
   "copy one into Discord or make a link": "másolj egyet a Discordba, vagy készíts linket",
   "could not": "nem sikerült",
   "could not build filmstrip": "nem sikerült elkészíteni a filmszalagot",
@@ -2980,7 +2977,6 @@
   "Quick Sync": "Quick Sync",
   "Record starts by itself when a game opens and saves when the game closes.": "A Felvétel magától elindul, amikor egy játék megnyílik, és ment, amikor a játék bezárul.",
   "Record whole games": "Teljes játékok felvétele",
-  "Recorder failed to start: gpu-screen-recorder isn't installed - install it from your software store, then restart Echo": "A rögzítő nem indult el: a gpu-screen-recorder nincs telepítve - telepítsd a szoftverboltból, aztán indítsd újra az Echót",
   "Recording GPU": "Felvevő GPU",
   "Remove this lane": "Sáv eltávolítása",
   "Run as administrator": "Futtatás rendszergazdaként",
@@ -3121,7 +3117,18 @@
   "This window isn't the Echo that records - add the game there": "Ez az ablak nem az az Echo, amelyik felvesz - ott add hozzá a játékot",
   "Type the game's program name, e.g. mygame.exe": "Írd be a játék programjának nevét, pl. jatekom.exe",
   "Full-screen apps count as games": "A teljes képernyős alkalmazások játéknak számítanak",
-  "Off = only games Echo knows and the ones you add below are recorded as games.": "Ki = csak az Echo által ismert és az alább hozzáadott játékokat veszi fel játékként."
+  "Off = only games Echo knows and the ones you add below are recorded as games.": "Ki = csak az Echo által ismert és az alább hozzáadott játékokat veszi fel játékként.",
+  "Copy failed - install wl-clipboard ({})": "A másolás nem sikerült - telepítsd a wl-clipboardot ({})",
+  "copy failed - install wl-clipboard ({})": "a másolás nem sikerült - telepítsd a wl-clipboardot ({})",
+  "Pasting needs wl-clipboard ({})": "A beillesztéshez wl-clipboard kell ({})",
+  "sudo apt install {}": "sudo apt install {}",
+  "sudo dnf install {}": "sudo dnf install {}",
+  "sudo pacman -S {}": "sudo pacman -S {}",
+  "sudo zypper install {}": "sudo zypper install {}",
+  "Log sent - copy the link from your browser's address bar and paste it into Discord": "Napló elküldve - másold ki a linket a böngésző címsorából, és illeszd be a Discordba",
+  "Recorder failed to start: gpu-screen-recorder isn't installed - the easiest fix is Echo's Flatpak, it has it built in (echoclip.link/download). Or install gpu-screen-recorder yourself, then restart Echo": "A rögzítő nem indult el: a gpu-screen-recorder nincs telepítve - a legegyszerűbb az Echo Flatpak változata, abban benne van (echoclip.link/download). Vagy telepítsd magad a gpu-screen-recordert, aztán indítsd újra az Echót",
+  "or use Echo's Flatpak": "vagy használd az Echo Flatpak változatát",
+  "with your package manager": "a csomagkezelőddel"
  },
- "version": 19
+ "version": 20
 }

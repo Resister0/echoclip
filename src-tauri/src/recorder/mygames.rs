@@ -139,8 +139,7 @@ mod tests {
 
     #[test]
     fn added_games_win() {
-        let mut c = Settings::default();
-        c.my_games = vec![crate::settings::MyGame { exe: "tinygame".into(), name: "Tiny Game".into() }];
+        let mut c = Settings { my_games: vec![crate::settings::MyGame { exe: "tinygame".into(), name: "Tiny Game".into() }], ..Default::default() };
         set_my_games(&c);
         // not full screen, not on Echo's list - still a game, with the name you gave it
         assert_eq!(games::game_name_raw("TinyGame", "", false).as_deref(), Some("Tiny Game"));

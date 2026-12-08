@@ -416,7 +416,6 @@
   "Copy button copies": "Kopijavimo mygtukas kopijuoja",
   "Copy button now copies: {}": "Kopijavimo mygtukas dabar kopijuoja: {}",
   "Copy command": "Kopijuoti komandą",
-  "Copy failed - install wl-clipboard (sudo dnf install wl-clipboard)": "Nukopijuoti nepavyko - įdiek wl-clipboard (sudo dnf install wl-clipboard)",
   "Copy for Discord": "Kopijuoti Discord",
   "Copy link": "Kopijuoti nuorodą",
   "Copy share link": "Kopijuoti bendrinimo nuorodą",
@@ -2244,7 +2243,6 @@
   "Clips recorded in 1440p or more keep 1440p in Echo Cloud and in their share links, instead of 1080p. They take more of your space. Counts for new uploads.": "Klipai, įrašyti 1440p ar didesne raiška, lieka 1440p Echo Cloud ir bendrinimo nuorodose, o ne 1080p. Jie užima daugiau tavo vietos. Galioja naujiems įkėlimams.",
   "Part of Echo Premium": "Echo Premium dalis",
   "Nothing to paste - copy a picture or a file first": "Nėra ką įklijuoti - pirma nukopijuok paveikslėlį arba failą",
-  "Pasting needs wl-clipboard (sudo dnf install wl-clipboard)": "Įklijuoti reikia wl-clipboard (sudo dnf install wl-clipboard)",
   "Image": "Paveikslėlis",
   "Delete image": "Ištrinti paveikslėlį",
   "An emoji, a picture or a GIF on the video": "Jaustukas, paveikslėlis ar GIF ant vaizdo įrašo",
@@ -2706,7 +2704,6 @@
   "clip is": "klipas yra",
   "clips are": "klipai yra",
   "code from the email": "kodas iš el. laiško",
-  "copy failed - install wl-clipboard (sudo dnf install wl-clipboard)": "kopijuoti nepavyko - įdiek wl-clipboard (sudo dnf install wl-clipboard)",
   "could not build filmstrip": "nepavyko sukurti kadrų juostos",
   "could not combine these clips": "nepavyko sujungti šių klipų",
   "could not convert this sound": "nepavyko konvertuoti šio garso",
@@ -3024,7 +3021,6 @@
   "Quick Sync": "Quick Sync",
   "Record starts by itself when a game opens and saves when the game closes.": "Įrašymas prasideda pats, kai atsidaro žaidimas, ir išsaugomas, kai žaidimas užsidaro.",
   "Record whole games": "Įrašyti ištisus žaidimus",
-  "Recorder failed to start: gpu-screen-recorder isn't installed - install it from your software store, then restart Echo": "Įrašymo įrankio nepavyko paleisti: gpu-screen-recorder neįdiegtas - įdiek jį iš programų parduotuvės ir iš naujo paleisk Echo",
   "Recording GPU": "Įrašymo GPU",
   "Remove this lane": "Pašalinti šį takelį",
   "Run as administrator": "Paleisti kaip administratorių",
@@ -3165,7 +3161,18 @@
   "This window isn't the Echo that records - add the game there": "Šis langas nėra tas Echo, kuris įrašinėja - pridėk žaidimą ten",
   "Type the game's program name, e.g. mygame.exe": "Įrašyk žaidimo programos pavadinimą, pvz., manozaidimas.exe",
   "Full-screen apps count as games": "Viso ekrano programos laikomos žaidimais",
-  "Off = only games Echo knows and the ones you add below are recorded as games.": "Išjungta = žaidimais įrašomi tik Echo žinomi žaidimai ir tie, kuriuos pridėsi žemiau."
+  "Off = only games Echo knows and the ones you add below are recorded as games.": "Išjungta = žaidimais įrašomi tik Echo žinomi žaidimai ir tie, kuriuos pridėsi žemiau.",
+  "Copy failed - install wl-clipboard ({})": "Nukopijuoti nepavyko - įdiek wl-clipboard ({})",
+  "copy failed - install wl-clipboard ({})": "kopijuoti nepavyko - įdiek wl-clipboard ({})",
+  "Pasting needs wl-clipboard ({})": "Įklijuoti reikia wl-clipboard ({})",
+  "sudo apt install {}": "sudo apt install {}",
+  "sudo dnf install {}": "sudo dnf install {}",
+  "sudo pacman -S {}": "sudo pacman -S {}",
+  "sudo zypper install {}": "sudo zypper install {}",
+  "Log sent - copy the link from your browser's address bar and paste it into Discord": "Žurnalas išsiųstas - nukopijuok nuorodą iš naršyklės adreso juostos ir įklijuok ją į Discord",
+  "Recorder failed to start: gpu-screen-recorder isn't installed - the easiest fix is Echo's Flatpak, it has it built in (echoclip.link/download). Or install gpu-screen-recorder yourself, then restart Echo": "Įrašymo įrankio nepavyko paleisti: gpu-screen-recorder neįdiegtas - paprasčiausia naudoti Echo Flatpak, jame jis jau yra (echoclip.link/download). Arba pats įdiek gpu-screen-recorder ir iš naujo paleisk Echo",
+  "or use Echo's Flatpak": "arba naudok Echo Flatpak",
+  "with your package manager": "savo paketų tvarkykle"
  },
- "version": 38
+ "version": 39
 }

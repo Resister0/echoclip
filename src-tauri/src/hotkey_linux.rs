@@ -208,9 +208,16 @@ pub fn start(cb: Box<dyn Fn(u32) + Send + Sync>) {
     } else {
         crate::recorder::log_line("hotkey: no access to /dev/input (not in the 'input' group) - using the KDE shortcuts portal");
         PORTAL.store(true, Ordering::Relaxed);
-        std::thread::spawn(|| loop {
-            if let Err(e) = portal_loop() { crate::recorder::log_line(&format!("hotkey: portal: {e}")); }
-            std::thread::sleep(Duration::from_secs(5));
+        std::thread::spawn(|| {
+            // the same failure every 5 s filled a log with one line (GNOME, 8 Dec 2026): each new one is written once
+            let mut last = String::new();
+            loop {
+                if let Err(e) = portal_loop() {
+                    if e != last { crate::recorder::log_line(&format!("hotkey: portal: {e}")); }
+                    last = e;
+                }
+                std::thread::sleep(Duration::from_secs(5));
+            }
         });
     }
 }
@@ -282,6 +289,15 @@ fn key_event(code: u16, val: i32) {
 
 // ---------------- XDG GlobalShortcuts portal ----------------
 
+/// the portal asked who Echo is: the next try registers link.echoclip.Echo first
+static NEED_APP_ID: AtomicBool = AtomicBool::new(false);
+
+/// GNOME's refusal for an app without an id (and not any other failure)
+fn needs_app_id(err: &str) -> bool {
+    let e = err.to_lowercase();
+    e.contains("app id") || e.contains("app_id") || e.contains("application id")
+}
+
 fn portal_loop() -> Result<(), String> {
     use dbus::arg::{PropMap, RefArg, Variant};
     use dbus::blocking::Connection;
@@ -289,6 +305,17 @@ fn portal_loop() -> Result<(), String> {
     // Flatpak first start: no shortcut dialog on top of the Welcome screen
     while !crate::linuxutil::portals_open() { std::thread::sleep(Duration::from_millis(500)); }
     let conn = Connection::new_session().map_err(|e| e.to_string())?;
+    // GNOME's portal answers "An app id is required" to an app that didn't say who it is (an AppImage, a tar.gz):
+    // only then Echo names itself with the id of its menu entry, before any other portal call on this connection.
+    // KDE takes Echo without it, and its saved keys stay where they are (STANDARDS K7). 8 Dec 2026, Ubuntu 26.10.
+    if NEED_APP_ID.load(Ordering::Relaxed) {
+        let reg = conn.with_proxy("org.freedesktop.portal.Desktop", "/org/freedesktop/portal/desktop", Duration::from_secs(10));
+        let r: Result<(), _> = reg.method_call("org.freedesktop.host.portal.Registry", "Register", ("link.echoclip.Echo", PropMap::new()));
+        crate::recorder::log_line(&match r {
+            Ok(()) => "hotkey: portal: Echo named itself link.echoclip.Echo (the desktop asked for an app id)".to_string(),
+            Err(e) => format!("hotkey: portal: couldn't name Echo for the portal: {e}"),
+        });
+    }
     let sender = conn.unique_name().trim_start_matches(':').replace('.', "_");
     let proxy = conn.with_proxy("org.freedesktop.portal.Desktop", "/org/freedesktop/portal/desktop", Duration::from_secs(30));
     let iface = "org.freedesktop.portal.GlobalShortcuts";
@@ -349,7 +376,11 @@ fn portal_loop() -> Result<(), String> {
             let mut opt = PropMap::new();
             opt.insert("handle_token".into(), Variant(Box::new(format!("{tok}r")) as Box<dyn RefArg>));
             opt.insert("session_handle_token".into(), Variant(Box::new(tok.clone()) as Box<dyn RefArg>));
-            let _: (dbus::Path,) = proxy.method_call(iface, "CreateSession", (opt,)).map_err(|e| e.to_string())?;
+            let _: (dbus::Path,) = proxy.method_call(iface, "CreateSession", (opt,)).map_err(|e| {
+                let e = e.to_string();
+                if needs_app_id(&e) { NEED_APP_ID.store(true, Ordering::Relaxed); }
+                e
+            })?;
             let sp = dbus::Path::from(format!("/org/freedesktop/portal/desktop/session/{sender}/{tok}"));
             std::thread::sleep(Duration::from_millis(300));
             let mut list: Vec<(String, PropMap)> = Vec::new();
@@ -400,4 +431,15 @@ pub fn pause(on: bool) {
 }
 fn paused() -> bool {
     PAUSED_AT.lock().map_or(false, |p| p.map_or(false, |t| t.elapsed() < std::time::Duration::from_secs(20)))
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn only_the_app_id_refusal_registers() {
+        assert!(super::needs_app_id("An app id is required"));
+        assert!(super::needs_app_id("org.freedesktop.DBus.Error.AccessDenied: Application ID not specified"));
+        assert!(!super::needs_app_id("org.freedesktop.DBus.Error.ServiceUnknown: The name is not activatable"));
+        assert!(!super::needs_app_id("Timeout was reached"));
+    }
 }
