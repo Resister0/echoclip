@@ -15,11 +15,11 @@ pub(super) fn loopback_format() -> Result<(u32, u16), String> {
     Ok((cfg.sample_rate().0, cfg.channels()))
 }
 
-type Buf = Arc<Mutex<VecDeque<f32>>>;
+pub(super) type Buf = Arc<Mutex<VecDeque<f32>>>;
 
 /// What a queue may hold at most: 2 s. The audio writer empties it every 10 ms; while it is stuck (ffmpeg not reading)
 /// or gone, the microphone would fill the memory, 23 MB a minute (7 GB in five hours on a tester's PC).
-fn cap_queue(q: &mut VecDeque<f32>, rate: u32, ch: usize) {
+pub(super) fn cap_queue(q: &mut VecDeque<f32>, rate: u32, ch: usize) {
     let cap = rate as usize * ch * 2;
     if q.len() > cap { let d = q.len() - cap; q.drain(..d); }
 }
@@ -257,6 +257,9 @@ fn spawn_capture(mic: bool, mic_name: String, buf: Buf, stop: Arc<AtomicBool>, r
     }
     std::thread::spawn(move || {
         let what = if mic { "mic" } else { "desktop" };
+        // 8 Dec 2026: what the mic delivered - samples, whether any wasn't exactly 0, and how many make 10 s
+        let (got, heard, need) = (Arc::new(std::sync::atomic::AtomicU64::new(0)), Arc::new(AtomicBool::new(false)), Arc::new(std::sync::atomic::AtomicU64::new(u64::MAX)));
+        let (g, h) = (got.clone(), heard.clone());
         let res = (|| -> Result<cpal::Stream, String> {
             let host = cpal::default_host();
             let chosen = if mic && !mic_name.is_empty() {
@@ -279,6 +282,7 @@ fn spawn_capture(mic: bool, mic_name: String, buf: Buf, stop: Arc<AtomicBool>, r
             log_line(&format!("audio: {what} '{}' {:?} {}Hz {}ch",
                 dev.name().unwrap_or_default(), cfg.sample_format(), cfg.sample_rate().0, cfg.channels()));
             let (in_rate, cin, cout) = (cfg.sample_rate().0, cfg.channels() as usize, ch as usize);
+            need.store(in_rate as u64 * cin as u64 * 10, Ordering::Relaxed);
             if in_rate != rate {
                 log_line(&format!("audio: {what} resampling {in_rate} -> {rate} Hz"));
             }
@@ -296,13 +300,17 @@ fn spawn_capture(mic: bool, mic_name: String, buf: Buf, stop: Arc<AtomicBool>, r
             let s = match cfg.sample_format() {
                 cpal::SampleFormat::F32 => dev.build_input_stream(
                     &cfg.config(),
-                    move |d: &[f32], _: &cpal::InputCallbackInfo| rs.push(d, &mut b.lock().unwrap()),
+                    move |d: &[f32], _: &cpal::InputCallbackInfo| {
+                        super::micwatch::note_level(d, &g, &h);
+                        rs.push(d, &mut b.lock().unwrap())
+                    },
                     errf, None),
                 cpal::SampleFormat::I16 => dev.build_input_stream(
                     &cfg.config(),
                     move |d: &[i16], _: &cpal::InputCallbackInfo| {
                         tmp.clear();
                         tmp.extend(d.iter().map(|s| *s as f32 / 32768.0));
+                        super::micwatch::note_level(&tmp, &g, &h);
                         rs.push(&tmp, &mut b.lock().unwrap());
                     },
                     errf, None),
@@ -311,6 +319,7 @@ fn spawn_capture(mic: bool, mic_name: String, buf: Buf, stop: Arc<AtomicBool>, r
                     move |d: &[i32], _: &cpal::InputCallbackInfo| {
                         tmp.clear();
                         tmp.extend(d.iter().map(|s| *s as f32 / 2147483648.0));
+                        super::micwatch::note_level(&tmp, &g, &h);
                         rs.push(&tmp, &mut b.lock().unwrap());
                     },
                     errf, None),
@@ -323,9 +332,17 @@ fn spawn_capture(mic: bool, mic_name: String, buf: Buf, stop: Arc<AtomicBool>, r
         match res {
             Ok(_stream) => {
                 log_line(&format!("audio: {what} capture running"));
+                let mut watch = super::micwatch::Watch::new(mic);
+                let name = CAP_DEV.lock().unwrap()[1].clone();
+                let mut own = Some(_stream);
                 while !stop.load(Ordering::Relaxed) {
                     std::thread::sleep(Duration::from_millis(200));
+                    if watch.tick(got.load(Ordering::Relaxed), heard.load(Ordering::Relaxed), need.load(Ordering::Relaxed), &name, &buf, rate, ch) {
+                        own = None; // the voice-call stream feeds the queue now
+                    }
                 }
+                watch.end();
+                drop(own);
             }
             Err(e) => log_line(&format!("audio: {what} unavailable: {e}")),
         }
@@ -1289,6 +1306,7 @@ fn backlog_skip(queued: usize, want: usize, keep: usize, ch: usize) -> usize {
 #[cfg(test)]
 mod backlog_tests {
     use super::backlog_skip;
+
     #[test]
     fn only_the_extra_wait_goes_a_little_at_a_time() {
         assert_eq!(backlog_skip(960 + 3840, 960, 3840, 2), 0, "the jitter buffer itself stays");

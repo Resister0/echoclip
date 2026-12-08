@@ -223,11 +223,20 @@ pub fn processes() -> Vec<(u32, u32, String)> {
 pub fn borderless_capture_access() {
     static ASKED: std::sync::Once = std::sync::Once::new();
     ASKED.call_once(|| {
-        use windows::Graphics::Capture::{GraphicsCaptureAccess, GraphicsCaptureAccessKind};
-        let r = GraphicsCaptureAccess::RequestAccessAsync(GraphicsCaptureAccessKind::Borderless).and_then(|op| op.get());
-        match r {
-            Ok(s) => crate::recorder::log_line(&format!("gpu: borderless capture: {s:?}")),
-            Err(e) => crate::recorder::log_line(&format!("gpu: borderless capture: not available ({})", e.message())),
+        // 8 Dec 2026: asked on its own thread and waited for 1 s at most - nobody had seen Windows answer yet, and a
+        // question that never came back must not keep recording from starting (the border just stays then)
+        let (tx, rx) = std::sync::mpsc::channel();
+        std::thread::spawn(move || {
+            use windows::Graphics::Capture::{GraphicsCaptureAccess, GraphicsCaptureAccessKind};
+            let r = GraphicsCaptureAccess::RequestAccessAsync(GraphicsCaptureAccessKind::Borderless).and_then(|op| op.get());
+            match r {
+                Ok(s) => crate::recorder::log_line(&format!("gpu: borderless capture: {s:?}")),
+                Err(e) => crate::recorder::log_line(&format!("gpu: borderless capture: not available ({})", e.message())),
+            }
+            let _ = tx.send(());
+        });
+        if rx.recv_timeout(std::time::Duration::from_secs(1)).is_err() {
+            crate::recorder::log_line("gpu: borderless capture: no answer from Windows in 1 s - recording with the border");
         }
     });
 }
@@ -383,7 +392,6 @@ fn uses_vr(pid: u32) -> bool {
 /// processes into `push` as f32 interleaved at `rate`/`ch` until `stop` is set.
 pub fn app_loopback(pid: u32, rate: u32, ch: u16, stop: std::sync::Arc<std::sync::atomic::AtomicBool>,
                     mut push: impl FnMut(&[f32])) -> Result<(), String> {
-    use std::sync::atomic::Ordering;
     use wasapi::*;
     let _ = initialize_mta();
     let fmt = WaveFormat::new(32, 32, &SampleType::Float, rate as usize, ch as usize, None);
@@ -391,13 +399,107 @@ pub fn app_loopback(pid: u32, rate: u32, ch: u16, stop: std::sync::Arc<std::sync
     client
         .initialize_client(&fmt, &Direction::Capture, &StreamMode::EventsShared { autoconvert: true, buffer_duration_hns: 1_000_000 })
         .map_err(|e| e.to_string())?;
+    read_events(&client, &stop, 200, &mut push)
+}
+
+/// 8 Dec 2026: the microphone opened as a voice-call stream (Windows' Communications category), the way Discord
+/// opens it. A player's onboard mic (Windows 11 25H2) gave Echo's plain stream nothing but zeros while Discord heard
+/// it; Windows runs a voice-call stream through another processing chain. The stream opts out of Windows' "turn other
+/// sounds down during calls", so games stay as loud as they were. `name` = the device's name, "" = Windows' default
+/// voice-call mic. Pushes f32 at `rate`/`ch` until `stop`.
+pub fn mic_voice(name: &str, rate: u32, ch: u16, stop: &std::sync::atomic::AtomicBool, mut push: impl FnMut(&[f32])) -> Result<(), String> {
+    use std::sync::atomic::Ordering;
+    use windows::core::{Interface, HSTRING};
+    use windows::Win32::Media::Audio::*;
+    use windows::Win32::System::Com::{CoCreateInstance, CoInitializeEx, CLSCTX_ALL, COINIT_MULTITHREADED};
+    use windows::Win32::System::Threading::{CreateEventW, WaitForSingleObject};
+    let e = |e: windows::core::Error| e.message().to_string();
+    // the device's id through wasapi (it matches names the way cpal does), opened here with windows-rs
+    let id = if name.is_empty() {
+        None
+    } else {
+        let _ = wasapi::initialize_mta();
+        let d = wasapi::DeviceCollection::new(&wasapi::Direction::Capture).and_then(|c| c.get_device_with_name(name)).map_err(|e| e.to_string())?;
+        Some(d.get_id().map_err(|e| e.to_string())?)
+    };
+    // SAFETY: COM calls on this thread's own objects; the capture buffer is read only between GetBuffer and
+    // ReleaseBuffer, for the frames GetBuffer reported, in the 32-bit float format asked for in Initialize
+    unsafe {
+        let _ = CoInitializeEx(None, COINIT_MULTITHREADED);
+        let en: IMMDeviceEnumerator = CoCreateInstance(&MMDeviceEnumerator, None, CLSCTX_ALL).map_err(e)?;
+        let dev = match &id {
+            Some(id) => en.GetDevice(&HSTRING::from(id.as_str())).map_err(e)?,
+            None => en.GetDefaultAudioEndpoint(eCapture, eCommunications).map_err(e)?,
+        };
+        let client: IAudioClient2 = dev.Activate(CLSCTX_ALL, None).map_err(e)?;
+        let props = AudioClientProperties {
+            cbSize: std::mem::size_of::<AudioClientProperties>() as u32,
+            eCategory: AudioCategory_Communications,
+            ..Default::default()
+        };
+        client.SetClientProperties(&props).map_err(e)?;
+        let fmt = WAVEFORMATEX {
+            wFormatTag: 3, // WAVE_FORMAT_IEEE_FLOAT
+            nChannels: ch,
+            nSamplesPerSec: rate,
+            nAvgBytesPerSec: rate * ch as u32 * 4,
+            nBlockAlign: ch * 4,
+            wBitsPerSample: 32,
+            cbSize: 0,
+        };
+        let flags = AUDCLNT_STREAMFLAGS_EVENTCALLBACK | AUDCLNT_STREAMFLAGS_AUTOCONVERTPCM | AUDCLNT_STREAMFLAGS_SRC_DEFAULT_QUALITY;
+        client.Initialize(AUDCLNT_SHAREMODE_SHARED, flags, 1_000_000, 0, &fmt, None).map_err(e)?;
+        let ev = CreateEventW(None, false, false, None).map_err(e)?;
+        client.SetEventHandle(ev).map_err(e)?;
+        let cap: IAudioCaptureClient = client.GetService().map_err(e)?;
+        if let Ok(s2) = client.GetService::<IAudioSessionControl>().and_then(|s| s.cast::<IAudioSessionControl2>()) {
+            let _ = s2.SetDuckingPreference(true);
+        }
+        client.Start().map_err(e)?;
+        let mut samples: Vec<f32> = Vec::new();
+        let res = 'run: loop {
+            if stop.load(Ordering::Relaxed) {
+                break Ok(());
+            }
+            let _ = WaitForSingleObject(ev, 200);
+            loop {
+                match cap.GetNextPacketSize() {
+                    Ok(0) => break,
+                    Ok(_) => {}
+                    Err(x) => break 'run Err(e(x)),
+                }
+                let (mut p, mut frames, mut fl) = (std::ptr::null_mut::<u8>(), 0u32, 0u32);
+                if let Err(x) = cap.GetBuffer(&mut p, &mut frames, &mut fl, None, None) {
+                    break 'run Err(e(x));
+                }
+                let n = frames as usize * ch as usize;
+                samples.clear();
+                if fl & AUDCLNT_BUFFERFLAGS_SILENT.0 as u32 != 0 || p.is_null() {
+                    samples.resize(n, 0.0);
+                } else {
+                    samples.extend_from_slice(std::slice::from_raw_parts(p as *const f32, n));
+                }
+                let _ = cap.ReleaseBuffer(frames);
+                push(&samples);
+            }
+        };
+        let _ = client.Stop();
+        let _ = windows::Win32::Foundation::CloseHandle(ev);
+        res
+    }
+}
+
+/// The capture loop of app_loopback and mic_voice: waits for Windows' event, hands every packet to `push` as f32
+/// (a packet marked silent as zeros) until `stop` is set.
+fn read_events(client: &wasapi::AudioClient, stop: &std::sync::atomic::AtomicBool, wait_ms: u32, push: &mut impl FnMut(&[f32])) -> Result<(), String> {
+    use std::sync::atomic::Ordering;
     let ev = client.set_get_eventhandle().map_err(|e| e.to_string())?;
     let cap = client.get_audiocaptureclient().map_err(|e| e.to_string())?;
     client.start_stream().map_err(|e| e.to_string())?;
     let mut bytes: std::collections::VecDeque<u8> = std::collections::VecDeque::new();
     let mut samples: Vec<f32> = Vec::new();
     while !stop.load(Ordering::Relaxed) {
-        let _ = ev.wait_for_event(200); // no event while the app is silent - that's fine
+        let _ = ev.wait_for_event(wait_ms); // no event while the app is silent - that's fine
         loop {
             match cap.get_next_packet_size() {
                 Ok(Some(n)) if n > 0 => {}

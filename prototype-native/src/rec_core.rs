@@ -878,6 +878,7 @@ fn draw_game(a: &AppWindow, r: &Recorder, paused: &str, on: bool) {
 // ---------- hotkeys ----------
 fn register_hotkeys(cfg: &Settings) {
     recorder::PTT_ON.store(cfg.push_to_talk && !cfg.ptt_keys().is_empty(), Ordering::Relaxed);
+    recorder::MIC_VOICE_OFF.store(crate::crashmark::off("mic_voice"), Ordering::Relaxed); // STANDARDS K7: switchable
     #[cfg(any(windows, target_os = "linux"))]
     {
         let mut list: Vec<(String, u32)> = cfg.hotkeys.iter().map(|h| (h.keys.clone(), h.seconds)).collect();

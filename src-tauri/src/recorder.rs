@@ -52,6 +52,7 @@ pub use capture::*;
 #[path = "recorder/audio.rs"]
 mod audio;
 pub use audio::*;
+#[path = "recorder/micwatch.rs"] mod micwatch; pub use micwatch::MIC_VOICE_OFF; // a mic that only gives zeros: compared with a voice-call stream
 // game detection: the game in front, game names, the remembered games and their icons
 #[path = "recorder/games.rs"]
 mod games;
