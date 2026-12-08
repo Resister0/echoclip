@@ -232,6 +232,10 @@ pub struct HeadPaint {
     /// the name: empty = the app's text colour, one = a plain colour, two or three = a gradient
     pub name: Vec<String>,
     pub angle: f32,
+    /// the ring around the picture (theme.js "the frame around the picture"): its three colours with their opacity, in the
+    /// site's order (first, second at 35 %, first at 70 %, the third, first), and whether the frame is the rounded square
+    pub ring: [(String, f32); 3],
+    pub square: bool,
 }
 
 fn mix_white(c: &str, part: f32) -> String {
@@ -258,7 +262,15 @@ pub fn head_paint(theme: &Value, color: &str, color2: &str) -> HeadPaint {
     } else {
         c(&n["ink"]).into_iter().collect()
     };
-    HeadPaint { c1: h1.unwrap_or_else(|| color.to_string()), c2, c2_alpha, name, angle: n["angle"].as_f64().unwrap_or(90.0) as f32 }
+    // 6 Dec 2026: the ring kept the two old profile colours while the site uses the frame's own (Customise > Picture)
+    let av = &theme["av"];
+    let (r1, r2) = (c(&av["c1"]).unwrap_or_else(|| color.to_string()), c(&av["c2"]));
+    let ring = [
+        (r1.clone(), 1.0),
+        r2.clone().map(|x| (x, 1.0)).unwrap_or_else(|| if color2.is_empty() { ("#ffffff".into(), 0xb0 as f32 / 255.0) } else { (color2.to_string(), 1.0) }),
+        (r2.unwrap_or_else(|| r1.clone()), 0xaa as f32 / 255.0),
+    ];
+    HeadPaint { c1: h1.unwrap_or_else(|| color.to_string()), c2, c2_alpha, name, angle: n["angle"].as_f64().unwrap_or(90.0) as f32, ring, square: s(&av["frame"]) == "square" }
 }
 
 #[cfg(test)]
@@ -284,6 +296,21 @@ mod tests {
         // a plain name colour; a bad value is ignored
         assert_eq!(head_paint(&json!({ "name": { "ink": "#ffcc00" } }), "#000000", "").name, vec!["#ffcc00".to_string()]);
         assert!(head_paint(&json!({ "head": { "c1": "red" }, "name": { "ink": "url(x)" } }), "#000000", "").name.is_empty());
+    }
+
+    #[test]
+    fn the_ring_uses_the_frame_colours_from_the_website() {
+        let t = json!({ "av": { "frame": "ring", "c1": "#22e4ff", "c2": "#ff2bd6" } });
+        let p = head_paint(&t, "#3366ff", "#ff2222");
+        assert_eq!(p.ring[0], ("#22e4ff".to_string(), 1.0));
+        assert_eq!(p.ring[1], ("#ff2bd6".to_string(), 1.0));
+        assert_eq!(p.ring[2].0, "#ff2bd6");
+        assert!(!p.square);
+        // no frame colours: the profile colour, then the second colour - or see-through white without one, like the site
+        let p = head_paint(&json!({ "av": { "frame": "square" } }), "#3366ff", "");
+        assert_eq!((p.ring[0].0.as_str(), p.ring[1].0.as_str(), p.ring[2].0.as_str()), ("#3366ff", "#ffffff", "#3366ff"));
+        assert!(p.ring[1].1 < 0.7 && p.square);
+        assert_eq!(head_paint(&json!({}), "#3366ff", "#ff2222").ring[1].0, "#ff2222");
     }
 
     fn me() -> Value {

@@ -30,14 +30,14 @@ export component PopupWin inherits Window {
         width: min(max(hl.preferred-width, 220px), 340px);
         height: 58px;
         opacity: root.on ? 1 : 0;
-        animate opacity { duration: 200ms; }
+        animate opacity { duration: 200ms; enabled: T.motion; }
         border-radius: T.r-l;
         background: #141418f2;
         border-width: 1px;
         border-color: #ffffff1c;
         hl := HorizontalLayout {
             x: root.on ? 0px : 14px;
-            animate x { duration: 250ms; easing: cubic-bezier(0.2, 0.9, 0.3, 1.2); }
+            animate x { duration: 250ms; easing: cubic-bezier(0.2, 0.9, 0.3, 1.2); enabled: T.motion; }
             padding-left: 12px;
             padding-right: 16px;
             spacing: 12px;

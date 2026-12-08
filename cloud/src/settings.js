@@ -1,24 +1,26 @@
-// echoclip.link/settings: the account (sign-in ways, sign out elsewhere), privacy (found in search, numbers on the page,
+// echoclip.link/settings: the account (email - changed with a code to the new address -, sign-in ways, sign out elsewhere), privacy (found in search, numbers on the page,
 // who can comment on my clips) and the people I blocked, plus everything the account has as one file to download.
 // Deleting the account stays POST /account/delete and unlinking Discord POST /discord/unlink (index.js / discord.js).
 import { WALL_MODES, wallMode } from "./wall.js";
 
 const now = () => Math.floor(Date.now() / 1000);
 /// profiles: listed = found in Community search and "active this week", and search engines may show the page;
-/// counts = followers and views on the page; clipcm = who can comment on my public clips (numbers as the wall: 0 off, 1 all, 2 people I follow)
-export const SETTINGS_COLUMNS = [["listed", "INTEGER NOT NULL DEFAULT 1"], ["counts", "INTEGER NOT NULL DEFAULT 1"], ["clipcm", "INTEGER NOT NULL DEFAULT 1"]];
+/// counts = followers and views on the page; fshow = I show up in the follower lists of pages I follow (NULL = not asked yet,
+/// 0 = no / the notice closed, 1 = yes - followers.js); clipcm = who can comment on my public clips (numbers as the wall: 0 off, 1 all, 2 people I follow)
+export const SETTINGS_COLUMNS = [["listed", "INTEGER NOT NULL DEFAULT 1"], ["counts", "INTEGER NOT NULL DEFAULT 1"], ["clipcm", "INTEGER NOT NULL DEFAULT 1"], ["fshow", "INTEGER"]];
 const MODE_NAME = Object.fromEntries(Object.entries(WALL_MODES).map(([k, v]) => [v, k]));
 
 /// a profile row -> what the page shows (a missing column = the old behaviour: shown, counted, everybody comments)
 export function privacyOf(p) {
   const n = (v, d) => (v === undefined || v === null ? d : Number(v));
-  return { listed: !!n(p.listed, 1), counts: !!n(p.counts, 1), clips: MODE_NAME[n(p.clipcm, 1)] || "all", wall: MODE_NAME[n(p.wall, 0)] || "off" };
+  return { listed: !!n(p.listed, 1), counts: !!n(p.counts, 1), follows: n(p.fshow, 0) === 1, clips: MODE_NAME[n(p.clipcm, 1)] || "all", wall: MODE_NAME[n(p.wall, 0)] || "off" };
 }
 /// what the page sent -> the columns to change; only what's there and valid, anything else is left out
 export function privacyChanges(b) {
   const out = {};
   if (typeof b.listed === "boolean") out.listed = b.listed ? 1 : 0;
   if (typeof b.counts === "boolean") out.counts = b.counts ? 1 : 0;
+  if (typeof b.follows === "boolean") out.fshow = b.follows ? 1 : 0;
   if (wallMode(b.clips) !== null) out.clipcm = wallMode(b.clips);
   if (wallMode(b.wall) !== null) out.wall = wallMode(b.wall);
   return out;
@@ -42,7 +44,7 @@ export async function settingsGet(env, user, L) {
     blocks: (await blockList(env, user.id)).map((b) => ({ handle: b.handle, name: b.name || b.handle, avatar: b.avatar ? `/u/${b.handle}/avatar.jpg?v=${b.avatar}` : "", at: b.at })),
   };
 }
-/// POST /my/settings { listed?, counts?, clips?, wall? }
+/// POST /my/settings { listed?, counts?, follows?, clips?, wall? }
 export async function settingsSave(env, user, b) {
   const c = privacyChanges(b), keys = Object.keys(c);
   if (!keys.length) return { error: "Nothing to change", status: 400 };
@@ -77,7 +79,83 @@ export async function dataFile(env, user, origin) {
     "content-disposition": `attachment; filename="echo-account-${new Date().toISOString().slice(0, 10)}.json"` } });
 }
 
-/// the routes; L = what index.js lends (json, fail, body, meOf, sha256)
+// ----- Change email (7 Dec 2026) -----
+// A code goes to the NEW address (same limits as a sign-in code), the account switches when it's typed in, and the OLD
+// address gets a note - so a stolen session can't move the account away quietly. Sessions stay signed in. Discord
+// sign-in finds the account by its linked Discord id first, so it keeps working; Polar knows the account by its id.
+export const EMAIL_TABLES = ["CREATE TABLE IF NOT EXISTS email_change (user_id TEXT PRIMARY KEY, email TEXT NOT NULL, code_hash TEXT NOT NULL, expires INTEGER NOT NULL, tries INTEGER NOT NULL DEFAULT 0, sent INTEGER NOT NULL)"];
+const CHANGE_MINUTES = 15;
+
+/// why `email` can't become this account's address ("" = it can): `same` = it's the address now (any Gmail spelling),
+/// `taken` = another account has it, `admin` = the admin address (it opens /admin), `problem` = a throwaway / made-up
+/// address (emailProblem)
+export function emailChangeProblem({ email, same, taken, admin, problem }) {
+  if (!email) return "Enter a valid email address";
+  if (same) return "That's already your email";
+  if (taken || admin) return "Another Echo account uses that email";
+  return problem || "";
+}
+
+/// POST /my/email { email }: a code to the new address
+export async function emailStart(env, user, b, L, net) {
+  if (user.plan === "device") return { error: "This account has no email", status: 400 };
+  const email = L.cleanEmail(b.email);
+  const other = email ? await L.accountFor(env, email) : null;
+  const why = emailChangeProblem({ email, same: !!email && L.canonEmail(email) === L.canonEmail(user.email), taken: !!other && other.id !== user.id,
+    admin: !!email && L.isAdminEmail(env, email), problem: email ? L.emailProblem(email) : "" });
+  if (why) return { error: why, status: 400 };
+  // the same limits as a sign-up (authStart in index.js, same keys, so the two share them): per network an hour and a
+  // day, per inbox an hour; plus per account
+  if (!(await L.allow(env, `chg:${user.id}`, 5, 3600)) || !(await L.allow(env, `mail:${L.canonEmail(email)}`, 5, 3600))
+    || !(await L.allow(env, `ip:${net}`, 10, 3600)) || !(await L.allow(env, `ipday:${net}`, 20, 86400)))
+    return { error: "Too many codes - try again in an hour", status: 429 };
+  await env.DB.batch(EMAIL_TABLES.map((q) => env.DB.prepare(q)));
+  const old = await env.DB.prepare("SELECT sent FROM email_change WHERE user_id = ?").bind(user.id).first();
+  if (old && now() - old.sent < 45) return { error: "A code was just sent - wait a moment before asking again", status: 429 };
+  // the new address has no account, so it counts like a sign-up of a new one: two thirds of the day's mail at most
+  const dayMail = Number(env.MAIL_DAY_LIMIT || 90);
+  if (!(await L.allow(env, "mail:new", Math.floor((dayMail * 2) / 3), 86400)) || !(await L.allow(env, "mail:all", dayMail, 86400)))
+    return { error: "Echo can't send more emails today - try again tomorrow", status: 429 };
+  const code = L.sixDigits();
+  await env.DB.prepare("INSERT OR REPLACE INTO email_change (user_id, email, code_hash, expires, tries, sent) VALUES (?, ?, ?, ?, 0, ?)")
+    .bind(user.id, email, await L.sha256(`${user.id}:${email}:${code}`), now() + CHANGE_MINUTES * 60, now()).run();
+  const sent = await L.mail(env, email, `${code} is your code to change your Echo email`,
+    `Type ${code} on echoclip.link/settings to make this the email of your Echo account.\n\nIt works for ${CHANGE_MINUTES} minutes. If you didn't ask for it, ignore this email - nothing changes.`, code);
+  if (!sent) return { error: "Couldn't send the email - try again later", status: 502 };
+  return { ok: true, email };
+}
+
+/// POST /my/email/verify { code }: the account takes the new address; the old one gets a note
+export async function emailVerify(env, user, b, L, net) {
+  const code = String(b.code || "").replace(/\D/g, "");
+  if (code.length !== 6) return { error: "Enter the 6-digit code from the email", status: 400 };
+  if (!(await L.allow(env, `chgtry:${user.id}`, 10, 3600)) || !(await L.allow(env, `tryip:${net}`, 30, 3600))) return { error: "Too many tries - wait an hour and ask for a new code", status: 429 };
+  await env.DB.batch(EMAIL_TABLES.map((q) => env.DB.prepare(q)));
+  const row = await env.DB.prepare("SELECT * FROM email_change WHERE user_id = ?").bind(user.id).first();
+  if (!row || row.expires < now()) return { error: "The code expired - ask for a new one", status: 400 };
+  if (row.tries >= 5) return { error: "Too many wrong codes - ask for a new one", status: 400 };
+  if ((await L.sha256(`${user.id}:${row.email}:${code}`)) !== row.code_hash) {
+    await env.DB.prepare("UPDATE email_change SET tries = tries + 1 WHERE user_id = ?").bind(user.id).run();
+    return { error: "Wrong code", status: 400 };
+  }
+  // checked again like a sign-up's code: taken meanwhile (someone made an account with it after the code went out),
+  // or the throwaway list grew
+  const other = await L.accountFor(env, row.email);
+  const why = emailChangeProblem({ email: row.email, taken: !!other && other.id !== user.id, admin: L.isAdminEmail(env, row.email), problem: L.emailProblem(row.email) });
+  if (why) { await env.DB.prepare("DELETE FROM email_change WHERE user_id = ?").bind(user.id).run(); return { error: why, status: 400 }; }
+  try {
+    await env.DB.prepare("UPDATE users SET email = ? WHERE id = ?").bind(row.email, user.id).run();
+  } catch {
+    return { error: "Another Echo account uses that email", status: 400 };
+  }
+  await env.DB.prepare("DELETE FROM email_change WHERE user_id = ?").bind(user.id).run();
+  await L.mail(env, user.email, "The email of your Echo account was changed",
+    `The email of your Echo account was changed from ${user.email} to ${row.email} on echoclip.link.\n\nIf that was you, there's nothing to do. If it wasn't, reply to this email straight away so we can put it back.`);
+  return { ok: true, email: row.email };
+}
+
+/// the routes; L = what index.js lends (json, fail, body, meOf, sha256; for the email: cleanEmail, canonEmail,
+/// emailProblem, accountFor, isAdminEmail, allow, sixDigits, mail, netOf)
 export function settingsRoutes(L) {
   const said = (x) => (x.error ? L.fail(x.error, x.status || 400) : L.json(x));
   const bearer = (req) => (req.headers.get("authorization") || "").slice(7).trim();
@@ -90,5 +168,7 @@ export function settingsRoutes(L) {
     "POST /my/settings": async (req, env, url, user) => said(await settingsSave(env, user, await L.body(req))),
     "POST /my/signout-others": async (req, env, url, user) => said(await signOutOthers(env, user, bearer(req), L.sha256)),
     "GET /my/data": async (req, env, url, user) => dataFile(env, user, url.origin),
+    "POST /my/email": async (req, env, url, user) => said(await emailStart(env, user, await L.body(req), L, L.netOf(req))),
+    "POST /my/email/verify": async (req, env, url, user) => said(await emailVerify(env, user, await L.body(req), L, L.netOf(req))),
   };
 }

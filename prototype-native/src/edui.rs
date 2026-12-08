@@ -259,7 +259,7 @@ pub fn push(a: &AppWindow, e: &Editor) {
             sel: e.is_sel(Sel::Txt(i)), kind: if t.cap { 1 } else { 0 }, lane: lay.lane[i] as i32 }).collect();
         rows.extend(e.p.boxes.iter().enumerate().map(|(i, b)| EdTxt { start: b.start as f32, len: (b.end - b.start) as f32,
             label: match b.kind.as_str() { "image" => "Image".into(), "blur" => "Blur".into(), "zoom" => format!("Zoom {:.1}×", (1.0 / b.w.max(b.h)).clamp(1.0, 5.0)).into(), _ => "Box".into() },
-            sel: e.is_sel(Sel::Box(i)), kind: 2, lane: 0 }));
+            sel: e.is_sel(Sel::Box(i)), kind: 2, lane: lay.box_lane[i] as i32 }));
         shape_eq(mt, rows);
         // the ruler only changes with zoom / length
         let key = (e.pps.to_bits(), (e.total() * 10.0).round() as i64);
@@ -279,7 +279,11 @@ pub fn push(a: &AppWindow, e: &Editor) {
             sel: e.is_sel(Sel::Aud(i)), row: lay.aud_rows.iter().position(|r| *r == a.track).unwrap_or(0) as i32, mute: a.mute, mic: a.track == 2,
             fi: a.fi as f32, fo: a.fo as f32,
         }).collect()));
-        g.set_fx_y(lay.fx.map(|f| f.0 as f32).unwrap_or(-1.0));
+        g.set_lanes_label(crate::i18n::tr(e.lanes_label()).into());
+        // empty video lanes (shown as rows to drop a piece in) and the lane a dragged piece would land in, as rows from the top
+        let top = |r: u32| lay.ov_rows as i32 - r as i32;
+        g.set_empty_lanes(ModelRc::new(VecModel::from(e.empty_lanes().into_iter().map(top).collect::<Vec<i32>>())));
+        g.set_drop_row(e.drop_lane().map(top).unwrap_or(-1));
         g.set_tl_content(lay.h as f32);
     });
     crate::pl_zoom::ed_marks(&g, e); // bookmarks on the ruler
@@ -376,6 +380,7 @@ pub fn push(a: &AppWindow, e: &Editor) {
             g.set_sel_has_prev(i > 0);
             g.set_sel_near(i > 0 && { let p = &e.p.segs[i - 1]; (p.at + p.len() - s.at).abs() < 0.03 });
             g.set_sel_amute(s.extra.get("amute").and_then(|x| x.as_bool()) == Some(true));
+            g.set_sep_hint(crate::ed_tracks::split_rows(e.tracks, &e.levels).map(|n| crate::i18n::tr(&format!("This clip has {n} separate sound tracks. Separate audio (U) puts each on its own row."))).unwrap_or_default().into());
             g.set_sel_info(if s.freeze() { format!("Shows the picture at {} of the clip", fmt_t(s.start)) } else { format!("Source {} – {} · plays {:.1}s", fmt_t(s.start), fmt_t(s.end), s.len()) }.into());
         }
         Some(Sel::Aud(i)) if i < e.p.audio.len() => {
@@ -1012,6 +1017,7 @@ pub fn setup(app: &AppWindow, player: Rc<RefCell<Player>>, play: Rc<dyn Fn(i32)>
                                         items.push(item(&format!("Speed {v}x"), "", format!("speed:{v}"), false));
                                     }
                                 }
+                                if matches!(k, 's' | 'o') { items.push(sep()); items.extend(e.lane_menu(y as f64).into_iter().map(|(l, k)| item(l, "", k, false))); }
                                 if k == 'a' {
                                     items.push(sep());
                                     items.push(item(if e.p.audio[i].mute { "Unmute" } else { "Mute" }, "", "audmute".into(), false));
@@ -1023,6 +1029,7 @@ pub fn setup(app: &AppWindow, player: Rc<RefCell<Player>>, play: Rc<dyn Fn(i32)>
                             None if { let vy = e.layout().video_y; y as f64 >= vy && (y as f64) < vy + 64.0 } => {
                                 items.push(item("Close this gap", "", format!("closegap:{t:.3}"), false));
                                 items.push(item("Close all gaps", "", "gaps".into(), false));
+                                items.extend(e.lane_menu(y as f64).into_iter().map(|(l, k)| item(l, "", k, false)));
                                 items.push(sep());
                                 items.push(item("Move playhead here", "", format!("seek:{t:.3}"), false));
                             }
@@ -1031,6 +1038,8 @@ pub fn setup(app: &AppWindow, player: Rc<RefCell<Player>>, play: Rc<dyn Fn(i32)>
                                 items.push(item("Add text here", "T", format!("seekthen:{t:.3}:text"), false));
                                 items.push(item("Add blur box here", "B", format!("seekthen:{t:.3}:box"), false));
                                 items.push(item("Add zoom here", "Z", format!("seekthen:{t:.3}:zoomfx"), false));
+                                items.push(sep());
+                                items.extend(e.lane_menu(y as f64).into_iter().map(|(l, k)| item(l, "", k, false)));
                             }
                         }
                         let g = a.global::<Ed>();
@@ -1425,6 +1434,7 @@ fn act(a: &AppWindow, p: &Rc<RefCell<Player>>, cmd: &str, root: &Path, play: &Rc
         });
         return;
     }
+    if let Some(l) = crate::ed_lanes::LaneAct::parse(cmd) { with_ed(|e| { e.lane_act(l); push(a, e); }); return; }
     if let Some(t) = cmd.strip_prefix("closegap:").and_then(|v| v.parse::<f64>().ok()) {
         let r = with_ed(|e| {
             let r = e.close_gap(t);

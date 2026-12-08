@@ -9,6 +9,7 @@ import { Card, CardView } from "library.slint";
 import { PlayBadge, PlayGlyph } from "playbadge.slint";
 import { Play } from "player.slint"; // 11 Nov 2026: the clip plays inside the picture (Play.inline)
 import { Tr } from "i18n.slint"; // app languages (src/i18n.rs)
+import { Cm } from "cloud.slint"; // Share link opens the cloud menu under its button
 
 export global HomeState {
     in-out property <[Card]> cards;        // [0] = the clip on show
@@ -117,7 +118,7 @@ component PanelBtn inherits Rectangle {
     border-width: 1px;
     border-color: ta.has-hover ? (danger ? T.bad.with-alpha(0.6) : T.hover) : T.line;
     background: ta.has-hover ? T.panel2 : T.panel2.with-alpha(0.6);
-    animate background, border-color { duration: T.fade; enabled: !T.rgb-live; }
+    animate background, border-color { duration: T.fade; enabled: T.motion && !T.rgb-live; }
     ta := TouchArea {
         mouse-cursor: pointer;
         clicked => { root.clicked(); }
@@ -221,7 +222,7 @@ component Shelf inherits Rectangle {
     if root.pic: Rectangle {
         background: #ffffff;
         opacity: ta.has-hover ? 0.07 : 0;
-        animate opacity { duration: 180ms; easing: ease-out; }
+        animate opacity { duration: 180ms; easing: ease-out; enabled: T.motion; }
     }
     if root.pic: Rectangle {
         background: @linear-gradient(180deg, #00000000 30%, #000000d1 100%);
@@ -286,7 +287,7 @@ component Shelf inherits Rectangle {
         border-width: 2px;
         border-color: T.accent;
         opacity: ta.has-hover ? 1 : 0;
-        animate opacity { duration: 180ms; easing: ease-out; }
+        animate opacity { duration: 180ms; easing: ease-out; enabled: T.motion; }
     }
 }
 
@@ -684,7 +685,7 @@ export component HomePage inherits Rectangle {
                             hover: parent.hov;
                             y: (root.vh - self.height) / 2;
                             opacity: parent.hov || HomeState.test-hover ? 1 : 0;
-                            animate opacity { duration: 180ms; }
+                            animate opacity { duration: 180ms; enabled: T.motion; }
                         }
                     }
                     // ---------- the side panel: pager, buttons, details - as tall as the picture ----------
@@ -851,12 +852,22 @@ export component HomePage inherits Rectangle {
                                             }
                                         }
                                     }
-                                    PanelBtn {
+                                    sharebtn := PanelBtn {
                                         h: root.btn-h;
                                         text: Tr.t("Share link");
                                         icon: Ic.link;
                                         k: Play.inline-active ? "" : "L"; // playing: L = +10 s (player)
-                                        clicked => { HomeState.act("link"); }
+                                        // 7 Dec 2026: the link menu (copy, how long it lasts) drops down under the button, like a
+                                        // Library card's Share - it copied a link at once with no choice
+                                        clicked => {
+                                            Cm.ax = sharebtn.absolute-position.x;
+                                            Cm.ay = sharebtn.absolute-position.y + sharebtn.height + 4px;
+                                            Cm.atop = sharebtn.absolute-position.y;
+                                            HomeState.act("link");
+                                            if (!Cm.open) {
+                                                Cm.ax = -1px; // no menu (not signed in): the next one opens in the middle again
+                                            }
+                                        }
                                     }
                                     PanelBtn {
                                         h: root.btn-h;

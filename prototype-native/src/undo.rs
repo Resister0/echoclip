@@ -82,6 +82,16 @@ pub fn deleted(a: &AppWindow, lib: &Rc<LibModel>, items: Vec<Gone>, cloud: bool)
             format!("{t} clips deleted")
         }
     };
+    deleted_as(a, lib, items, key, text);
+}
+
+/// the same with its own note (`key` = which note repeats add up on, `text(t)` = its words for t clips): the
+/// Storage limit's "N oldest clips went to the Trash" (storagenote.rs)
+pub fn deleted_as(a: &AppWindow, lib: &Rc<LibModel>, items: Vec<Gone>, key: &'static str, text: impl Fn(usize) -> String + 'static) {
+    let n = items.len();
+    if n == 0 {
+        return;
+    }
     if !can_restore() {
         notes::merge(key, Kind::Done, n, text, None);
         return;

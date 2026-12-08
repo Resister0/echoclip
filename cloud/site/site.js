@@ -332,21 +332,34 @@ const ECT = (s) => (window.ECHO_T && window.ECHO_T[s]) || s;
   const tx = (s) => (TX && TX[s]) || s;
   const esc = (s) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;");
   // a slider: n %, or [n, its own value text] ("12 Mbps")
-  const PCT = (n) => { const [v, t] = Array.isArray(n) ? n : [n, n + "%"]; return `<span class="ec-sl" style="--v:${v / 100}"><b></b></span><em class="spct">${esc(t)}</em>`; };
-  const BTN = (t) => `<span class="sadd sbtn">${esc(tx(t))}</span>`;
+  // or [n, text, low, high, unit] = a slider in its own unit (Bitrate: 4-48 Mbps)
+  const PCT = (n) => {
+    const [v, t, lo, hi, u] = Array.isArray(n) ? n : [n, n + "%"];
+    const d = lo == null ? "" : ` data-lo="${lo}" data-hi="${hi}" data-u="${esc(u)}"`;
+    return `<span class="ec-sl" style="--v:${v / 100}"${d}><b></b></span><em class="spct">${esc(t)}</em>`;
+  };
+  const BTN = (t, cls = "") => `<span class="sadd sbtn${cls}">${esc(tx(t))}</span>`;
   const ROW = {
     sw: (v) => `<span class="ec-sw${v ? " on" : ""}"></span>`,
     seg: (v) => `<span class="sseg">${v[0].map((x, i) => `<i${i === v[1] ? ' class="on"' : ""}>${esc(tx(x))}</i>`).join("")}</span>`,
     sel: (v) => `<span class="hlen ssel" data-o="${esc(v.map(tx).join("|")).replace(/"/g, "&quot;")}"><u>${esc(tx(v[0]))}</u>${svg('<path d="M6 9l6 6 6-6"/>')}</span>`,
     sl: PCT,
-    btn: BTN,
+    // two buttons = Echo Cloud's sign-in: Discord's blue one first, like the app
+    btn: (v) => (Array.isArray(v) ? v.map((t, i) => BTN(t, i ? "" : " sbtn--dc")).join("") : BTN(v)),
     // a value with a button next to it: [value, button] (Language: English · Change)
     val: (v) => `<span class="sval">${esc(tx(v[0]))}</span>${v[1] ? BTN(v[1]) : ""}`,
+  };
+  // rows across the whole page, like the app's: the Quality summary, the preset cards, the theme cards
+  const WIDE = {
+    banner: (r) => `<div class="sban"><div><b>${esc(r[1])}</b><small><i></i>${esc(tx(r[2]))}</small></div>${r[3].map((x) => `<span class="sbn"><strong>${esc(x[0])}</strong><small>${esc(tx(x[1]))}</small></span>`).join("")}</div>`,
+    presets: (r) => `<div class="srow spre">${r[1].map((x, i) => `<i${i === r[2] ? ' class="on"' : ""}><b>${esc(tx(x[0]))}</b>${x[1] ? `<small>${esc(x[1])}</small>` : ""}</i>`).join("")}</div>`,
+    // a light background (Light, Paper) gets white panels, a dark one panels a little lighter than itself
+    themes: (r) => `<div class="srow sthm">${r[1].map((x, i) => `<i class="${i === r[2] ? "on" : ""}${parseInt(x[2].slice(1, 3), 16) > 128 ? " lt" : ""}" style="--ac:${x[1]};--bg:${x[2]}"><u><s></s><span></span><span></span></u>${esc(tx(x[0]))}</i>`).join("")}</div>`,
   };
   const draw = (id) => {
     const [head, sub, rows, note] = window.ECHO_SET[id];
     if (!setPage) { setPage = document.createElement("div"); setPage.className = "vset vpage"; first.after(setPage); }
-    setPage.innerHTML = `<h3 class="shead">${esc(tx(head))}</h3>${sub ? `<p class="ssub">${esc(tx(sub))}</p>` : ""}` + rows.map((r) => r.length === 1 ? `<p class="alab salab">${esc(tx(r[0]))}</p>` : r[0] === "info" ? `<p class="sinfo">${esc(tx(r[1]))}</p>` :
+    setPage.innerHTML = `<h3 class="shead">${esc(tx(head))}</h3>${sub ? `<p class="ssub">${esc(tx(sub))}</p>` : ""}` + rows.map((r) => r.length === 1 ? `<p class="alab salab">${esc(tx(r[0]))}</p>` : WIDE[r[0]] ? WIDE[r[0]](r) : r[0] === "info" ? `<p class="sinfo">${esc(tx(r[1]))}</p>` :
       `<div class="hrow srow"><div><b>${esc(tx(r[1]))}</b>${r[2] ? `<small>${esc(tx(r[2]))}</small>` : ""}</div>${ROW[r[0]](r[3])}</div>`).join("")
       + (note ? `<p class="snote">${esc(tx(note))}</p>` : "");
     setPage.hidden = false; first.hidden = true; setPage.parentNode.scrollTop = 0;
@@ -364,7 +377,7 @@ const ECT = (s) => (window.ECHO_T && window.ECHO_T[s]) || s;
   };
   const turn = (t) => {
     const row = t.closest(".srow"); if (!row) return false;
-    const i = t.closest(".sseg i"), o = t.closest(".ssel"), w = row.querySelector(".ec-sw");
+    const i = t.closest(".sseg i, .spre i, .sthm i"), o = t.closest(".ssel"), w = row.querySelector(".ec-sw");
     if (i) i.parentNode.querySelectorAll("i").forEach((x) => x.classList.toggle("on", x === i));
     else if (o) { const l = o.dataset.o.split("|"), u = o.querySelector("u"); u.textContent = l[(l.indexOf(u.textContent) + 1) % l.length]; }
     else if (w) w.classList.toggle("on");
@@ -372,7 +385,7 @@ const ECT = (s) => (window.ECHO_T && window.ECHO_T[s]) || s;
   };
   app.addEventListener("pointerdown", (e) => {
     const s = e.target.closest(".vpage .ec-sl"); if (!s) return;
-    const set = (x) => { const r = s.getBoundingClientRect(), n = Math.round(Math.max(0, Math.min(1, (x - r.left) / r.width)) * 100); s.style.setProperty("--v", n / 100); s.nextElementSibling.textContent = n + "%"; };
+    const set = (x) => { const r = s.getBoundingClientRect(), n = Math.round(Math.max(0, Math.min(1, (x - r.left) / r.width)) * 100); s.style.setProperty("--v", n / 100); const d = s.dataset; s.nextElementSibling.textContent = d.lo == null ? n + "%" : `${Math.round(+d.lo + n / 100 * (d.hi - d.lo))} ${d.u}`; };
     set(e.clientX); s.setPointerCapture(e.pointerId); e.preventDefault();
     s.onpointermove = (m) => set(m.clientX); s.onpointerup = s.onpointercancel = () => { s.onpointermove = null; };
   });

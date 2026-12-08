@@ -1032,6 +1032,7 @@ impl Editor {
         let VF = format!("fps={out_fps},setsar=1,format=yuv420p");
         const AF: &str = "aformat=sample_fmts=fltp:sample_rates=48000:channel_layouts=stereo";
         let audio = has_audio && !self.p.mute;
+        let mut keep = crate::ed_tracks::Keep::new(if audio { self.kept_tracks(preset, has_audio) } else { 0 });
         // reversed pieces: files made before the export (run_export), inputs after the stickers (Echo's reverse_piece)
         let revs = self.rev_jobs(has_audio);
         let rev_inp = |s: &crate::editor::Seg| revs.iter().position(|r| r.start == s.start && r.end == s.end && r.src == s.src().map(PathBuf::from).unwrap_or_else(|| self.clip.clone())).map(|r| 1 + files.len() + sticks.len() + r);
@@ -1058,7 +1059,7 @@ impl Editor {
             if gap > 0.02 {
                 g.push(format!("color=c=black:s={w}x{h}:r=60:d={gap:.3},{VF}[gv{i}]"));
                 if audio {
-                    g.push(format!("anullsrc=r=48000:cl=stereo,atrim=duration={gap:.3},{AF}[ga{i}]"));
+                    g.push(format!("anullsrc=r=48000:cl=stereo,atrim=duration={gap:.3},{AF}[ga{i}]")); keep.sil(&format!("ga{i}"), gap);
                 }
                 units.push((format!("gv{i}"), format!("ga{i}")));
                 unit_len = gap;
@@ -1090,7 +1091,7 @@ impl Editor {
                 g.push(format!("[{r}:v]setpts=(PTS-STARTPTS)/{sp:.4},{}{VF}{pad}{gr}{vf}[v{i}]", fit(k)));
                 if audio && !silent && revs[r - 1 - files.len() - sticks.len()].audio {
                     let ap = if ext > 0.0 { format!(",apad=whole_dur={total:.3},atrim=duration={total:.3}") } else { String::new() };
-                    g.push(format!("[{r}:a]asetpts=PTS-STARTPTS,{},{AF}{ap}{af}[a{i}]", atempo(sp)));
+                    g.push(format!("[{r}:a]asetpts=PTS-STARTPTS,{},{AF}{ap}{af}[a{i}]", atempo(sp))); keep.sil(&format!("a{i}"), total);
                 } else {
                     silent = true;
                 }
@@ -1104,11 +1105,13 @@ impl Editor {
                 if audio && !silent {
                     // another file's sound can be a little shorter than its picture: padded to the exact length
                     let ap = if ext > 0.0 || k > 0 { format!(",apad=whole_dur={total:.3},atrim=duration={total:.3}") } else { String::new() };
-                    g.push(format!("[{k}:a:0]atrim=start={:.3}:end={:.3},asetpts=PTS-STARTPTS,{},{AF}{ap}{af}[a{i}]", at(k, s.start), at(k, end2), atempo(sp)));
+                    let ch = format!("atrim=start={:.3}:end={:.3},asetpts=PTS-STARTPTS,{},{AF}{ap}{af}", at(k, s.start), at(k, end2), atempo(sp));
+                    g.push(format!("[{k}:a:0]{ch}[a{i}]"));
+                    keep.cut(&format!("a{i}"), k, &ch, total);
                 }
             }
             if audio && silent {
-                g.push(format!("anullsrc=r=48000:cl=stereo,atrim=duration={total:.3},{AF}[a{i}]"));
+                g.push(format!("anullsrc=r=48000:cl=stereo,atrim=duration={total:.3},{AF}[a{i}]")); keep.sil(&format!("a{i}"), total);
             }
             let td = tr_len(i, gap);
             if td > 0.0 && last_piece {
@@ -1117,7 +1120,7 @@ impl Editor {
                 let kind: String = s.tr().chars().filter(|c| c.is_ascii_alphanumeric()).collect();
                 g.push(format!("[{pv}][v{i}]xfade=transition={kind}:duration={td:.3}:offset={unit_len:.3}[xv{i}]"));
                 if audio {
-                    g.push(format!("[{pa}][a{i}]acrossfade=d={td:.3}:c1=tri:c2=tri[xa{i}]"));
+                    g.push(format!("[{pa}][a{i}]acrossfade=d={td:.3}:c1=tri:c2=tri[xa{i}]")); keep.xfade(&pa, &format!("a{i}"), &format!("xa{i}"), td);
                 }
                 units.push((format!("xv{i}"), format!("xa{i}")));
                 unit_len += slen;
@@ -1134,7 +1137,7 @@ impl Editor {
         if tail > 0.02 {
             g.push(format!("color=c=black:s={w}x{h}:r=60:d={tail:.3},{VF}[gvt]"));
             if audio {
-                g.push(format!("anullsrc=r=48000:cl=stereo,atrim=duration={tail:.3},{AF}[gat]"));
+                g.push(format!("anullsrc=r=48000:cl=stereo,atrim=duration={tail:.3},{AF}[gat]")); keep.sil("gat", tail);
             }
             units.push(("gvt".into(), "gat".into()));
         }
@@ -1142,6 +1145,7 @@ impl Editor {
         let n = units.len();
         let cat: String = units.iter().map(|(v, a)| if audio { format!("[{v}][{a}]") } else { format!("[{v}]") }).collect();
         g.push(format!("{cat}concat=n={n}:v=1:a={}[vc]{}", audio as u8, if audio { "[ac]" } else { "" }));
+        keep.concat(&units.iter().map(|u| u.1.as_str()).collect::<Vec<_>>());
  let mut last = "vc".to_string();
         // zoom boxes: zoompan over the video, eased in/out (0.4 s), centred on the box (Echo's graph)
         let zooms: Vec<&BoxFx> = self.p.boxes.iter().filter(|b| b.kind == "zoom" && b.end - b.start >= 0.2 && b.w > 0.0 && b.h > 0.0).collect();
@@ -1237,8 +1241,9 @@ impl Editor {
                 let sp = a.speed.clamp(0.1, 4.0);
                 let ms = (a.at.max(0.0) * 1000.0).round() as u64;
                 let k = inp(a.extra.get("src").and_then(|x| x.as_str()).filter(|x| !x.is_empty()));
-                g.push(format!("[{k}:a:{}]atrim=start={:.3}:end={:.3},asetpts=PTS-STARTPTS,{},volume={:.3},{AF}{},adelay={ms}:all=1[x{i}]",
-                    if k > 0 { 0 } else { a.track }, at(k, a.start), at(k, a.end), atempo(sp), a.vol.clamp(0.0, 5.0), fades("afade", a.fi, a.fo, (a.end - a.start) / sp)));
+                let ch = format!("atrim=start={:.3}:end={:.3},asetpts=PTS-STARTPTS,{},volume={:.3},{AF}{},adelay={ms}:all=1", at(k, a.start), at(k, a.end), atempo(sp), a.vol.clamp(0.0, 5.0), fades("afade", a.fi, a.fo, (a.end - a.start) / sp));
+                g.push(format!("[{k}:a:{}]{ch}[x{i}]", if k > 0 { 0 } else { a.track }));
+                if k == 0 { keep.row(a.track, ch); }
                 mix += &format!("[x{i}]");
             }
             // layers with "Include its sound": their part of the file's (first) audio, delayed to their spot (Echo)
@@ -1262,6 +1267,8 @@ impl Editor {
             };
             let norm = if self.normalize { ",loudnorm=I=-14:TP=-1.5:LRA=11,aresample=48000" } else { "" };
             g.push(format!("[{main}]volume={:.3}{norm}[ao]", self.p.volume.clamp(0.0, 5.0)));
+            keep.finish(self.p.volume.clamp(0.0, 5.0));
+            g.append(&mut keep.g);
         }
         Ok((g.join(";"), last, audio, total))
     }
@@ -1468,6 +1475,8 @@ pub struct ExportPlan {
     pub kbps: u64,
     /// Discord: the bitrate is a hard budget (also for libx264), audio 128k
     pub sized: bool,
+    /// the clip's sound tracks the export keeps after the mix (0 = only the mix) - ed_tracks.rs
+    pub tracks: u32,
     /// reversed pieces made before the export (their files are already in `inputs`)
     pub revs: Vec<RevJob>,
     /// 18 Nov 2026: "mp3" / "wav" = only the sound is written (Export > Sound only)
@@ -1628,7 +1637,7 @@ impl Editor {
         for r in &revs {
             inputs.push((vec![], r.out.clone()));
         }
-        Ok(ExportPlan { ff: ff.to_path_buf(), src: self.clip.clone(), inputs, out, graph_ass, graph_plain: (gp, lp), ass_file, ass_text, audio, total, kbps, sized, revs, sound, seek: self.export_seek() })
+        Ok(ExportPlan { ff: ff.to_path_buf(), src: self.clip.clone(), inputs, out, graph_ass, graph_plain: (gp, lp), ass_file, ass_text, audio, total, kbps, sized, revs, sound, seek: self.export_seek(), tracks: self.kept_tracks(preset, has_audio) })
     }
 }
 
@@ -1666,7 +1675,7 @@ pub fn run_export(plan: &ExportPlan, progress: &dyn Fn(f64), log: &dyn Fn(String
         } else {
         c.args(["-map", &format!("[{last}]")]);
         if plan.audio {
-            c.args(["-map", "[ao]", "-c:a", "aac", "-b:a", if plan.sized { "128k" } else { "192k" }]);
+            c.args(["-map", "[ao]", "-c:a", "aac", "-b:a", if plan.sized { "128k" } else { "192k" }]).args(crate::ed_tracks::map_args(plan.tracks));
         }
         c.args(venc).args(["-color_range", "tv", "-colorspace", "bt709", "-color_primaries", "bt709", "-color_trc", "bt709"]);
         c.args(["-movflags", "+faststart", "-progress", "pipe:1", "-nostats", "-f", "mp4"]).arg(&tmp_out);

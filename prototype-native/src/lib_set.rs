@@ -2,7 +2,7 @@
 //! - folder pickers: clips folder ("Choose…") and Import ("Choose folder…") - no more pasted paths
 //! - Clean up now (Echo's cleanup_old on the library model; the 6-hourly one runs in rec_core)
 //! - storage limit: picking a smaller limit removes the oldest clips right away (the recorder enforces it after
-//!   every save, like Echo)
+//!   every save, like Echo) - never favourites; its notes (what went, with Undo; a heads-up at 90 %) at the end
 //! - sound previews + your own .wav per sound (Choose / Reset)
 //! - Sort clips into game folders, Home tips again, Send feedback, Send log (Echo's server, lib_net).
 use crate::settings::Store;
@@ -49,6 +49,18 @@ thread_local! {
     static FPS_REFRESH: RefCell<Option<Refresh>> = const { RefCell::new(None) };
     /// controller "Set…" waiting for the combo
     static PAD_BUSY: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+    /// the Settings page's redraw (main.rs), for when the Storage limit removed clips
+    static PAGE_REFRESH: RefCell<Option<Refresh>> = const { RefCell::new(None) };
+}
+/// main.rs hands over the Settings page's redraw once
+pub fn keep_refresh(r: Refresh) {
+    PAGE_REFRESH.with(|p| *p.borrow_mut() = Some(r));
+}
+/// draw the Settings page again (something outside it changed a setting: the update check's channel reset)
+pub fn refresh_page() {
+    if let Some(f) = PAGE_REFRESH.with(|p| p.borrow().clone()) {
+        f();
+    }
 }
 /// for settings.rs: (running, progress / result line) of the FPS test
 pub fn fps_state() -> (bool, String) {
@@ -368,20 +380,28 @@ pub fn act(a: &AppWindow, store: &Rc<RefCell<Store>>, r: &Refresh, act: &str) ->
 pub fn after_set(a: &AppWindow, store: &Rc<RefCell<Store>>, key: &str) {
     match key {
         "clips_dir" => restart_offer(a),
+        // the Record menu's switch and Settings' row are one setting (hdr_home::first_auto)
+        "auto_record" => a.set_rec_auto(store.borrow().b("auto_record")),
         "lib_cols" | "hover_play" => crate::apply_theme(a, &store.borrow()),
         "max_storage_gb" => {
             let gb = store.borrow().n("max_storage_gb") as u64;
             if gb > 0 {
                 let (_, total) = over_limit(gb);
                 if total > gb * 1_000_000_000 {
-                    crate::toast(a, format!("Your clips use {} - the oldest go to the {} until they fit", crate::library::fmt_size(total), bin()));
+                    crate::toast(a, format!("Your clips use {} - the oldest go to the {} until they fit (favourites stay)", crate::library::fmt_size(total), bin()));
                     let w = a.as_weak();
                     slint::Timer::single_shot(Duration::from_secs(4), move || {
                         if let Some(a) = w.upgrade() {
                             let w2 = a.as_weak();
-                            enforce_storage(gb, move |n| {
-                                if let Some(a) = w2.upgrade().filter(|_| n > 0) {
-                                    lib_changed(&a);
+                            enforce_storage(gb, move |r| {
+                                if let Some(a) = w2.upgrade() {
+                                    if !r.gone.is_empty() {
+                                        lib_changed(&a);
+                                        if let Some(f) = PAGE_REFRESH.with(|p| p.borrow().clone()) {
+                                            f(); // "What's using space" with the new numbers
+                                        }
+                                    }
+                                    storage_note(&a, r); // what went, with Undo
                                 }
                             });
                         }
@@ -478,34 +498,33 @@ pub fn cleanup(days: u64, done: impl FnOnce(usize) + 'static) {
 fn over_limit(_gb: u64) -> (Vec<usize>, u64) {
     let Some(l) = lib() else { return (vec![], 0) };
     let mut ids: Vec<usize> = (0..l.len()).filter(|&i| !l.clip(i).gone.get()).collect();
-    ids.sort_by_key(|&i| l.clip(i).mtime);
+    ids.sort_by_key(|&i| std::cmp::Reverse(l.clip(i).mtime)); // newest first, like the recorder's list
     let total = ids.iter().map(|&i| l.clip(i).size).sum();
     (ids, total)
 }
 
-/// Echo's enforce_storage: the oldest clips go while the folder is over the limit (the newest always stays)
-/// the files go on a worker; `done(n)` on the UI thread
-pub fn enforce_storage(gb: u64, done: impl FnOnce(usize) + 'static) {
-    if gb == 0 {
-        return done(0);
-    }
-    let Some(l) = lib() else { return done(0) };
+/// Echo's enforce_storage when a smaller limit is picked: the oldest clips go while the folder is over it - never a
+/// favourite, never the newest (echo_core::storagecap::pick, the same as the recorder after a save). The files go on
+/// a worker; `done(report)` on the UI thread (storagenote.rs shows it).
+pub fn enforce_storage(gb: u64, done: impl FnOnce(echo_core::storagecap::Report) + 'static) {
+    use echo_core::storagecap::{pick, Clip, Report};
     let limit = gb * 1_000_000_000;
-    let (ids, mut total) = over_limit(gb);
-    let mut del = vec![];
-    for &i in ids.iter().take(ids.len().saturating_sub(1)) {
-        if total <= limit {
-            break;
-        }
-        total = total.saturating_sub(l.clip(i).size);
-        del.push(i);
-    }
+    let Some(l) = lib().filter(|_| gb > 0) else { return done(Report { limit, ..Default::default() }) };
+    let (ids, _) = over_limit(gb);
+    let favs = l.favs.borrow().clone();
+    let clips: Vec<Clip> = ids.iter().map(|&i| Clip { size: l.clip(i).size, fav: favs.contains(&l.clip(i).name) }).collect();
+    let (out, _) = pick(&clips, limit);
+    let del: Vec<usize> = out.iter().map(|&k| ids[k]).collect();
     if del.is_empty() {
-        return done(0);
+        let (_, total) = over_limit(gb);
+        return done(Report { gone: vec![], total, limit });
     }
+    let before = crate::undo::before_delete(&l, &del);
     l.delete_clips_bg(&del, |_, _| {}, move |n, _| {
-        crate::lib_net::log_line(&format!("storage: {n} oldest clips removed (limit {gb} GB)"));
-        done(n);
+        crate::lib_net::log_line(&format!("storage: {n} oldest clips removed (limit {gb} GB, favourites kept)"));
+        let gone = before.into_iter().filter(|g| !g.path.exists()).map(|g| (g.path.to_string_lossy().into_owned(), g.name)).collect();
+        let (_, total) = over_limit(gb);
+        done(Report { gone, total, limit });
     });
 }
 
@@ -845,4 +864,73 @@ mod tests {
         // the Flatpak keeps its own program
         assert_eq!(echo_to_start(Some("/x/Echo.AppImage".into()), true, exe.clone()), exe);
     }
+}
+
+// ---------------------------------------------------------------- the Storage limit's notes (7 Dec 2026)
+// "N oldest clips went to the Trash · Undo" after the limit made room (the recorder after a save, or a smaller
+// limit picked above), and one heads-up when the clips folder reaches 90 % of the limit or only favourites are left
+// over it. Which clips go and the levels: echo_core::storagecap.
+
+/// after a save (rec_core's Ev::Saved): what the recorder's limit check did
+pub fn storage_after_save(a: &AppWindow) {
+    if let Some(r) = echo_core::storagecap::take() {
+        storage_note(a, r);
+    }
+}
+
+/// one limit check on screen
+pub fn storage_note(a: &AppWindow, r: echo_core::storagecap::Report) {
+    let level = echo_core::storagecap::level(r.total, r.limit);
+    let gb = r.limit / 1_000_000_000;
+    if !r.gone.is_empty() {
+        let items: Vec<crate::undo::Gone> = r.gone.into_iter().map(|(path, name)| crate::undo::Gone { path: path.into(), name, fav: false }).collect();
+        let text = move |t: usize| {
+            if t == 1 {
+                format!("The oldest clip went to the {} - your clips reached the {gb} GB Storage limit", bin())
+            } else {
+                format!("The {t} oldest clips went to the {} - your clips reached the {gb} GB Storage limit", bin())
+            }
+        };
+        match crate::LIB.with(|l| l.borrow().clone()) {
+            Some(lib) => crate::undo::deleted_as(a, &lib, items, "cap", text),
+            None => {
+                crate::notes::merge("cap", crate::notes::Kind::Done, items.len(), text, None);
+            }
+        }
+        if level < 2 {
+            // the note just said it: no heads-up on top, and none again until the folder gets fuller
+            cap_remember(level);
+            return;
+        }
+    }
+    cap_heads_up(a, level, r.total, gb);
+}
+
+fn cap_remember(level: u8) {
+    crate::lib_fx::ui_set("capwarn", serde_json::json!(level));
+}
+
+/// once per step up (90 %, then over with only favourites left); a step down is remembered quietly, so the next
+/// time the folder fills up it says so again
+fn cap_heads_up(a: &AppWindow, level: u8, total: u64, gb: u64) {
+    let last = crate::lib_fx::ui_get("capwarn").as_u64().unwrap_or(0) as u8;
+    if level == last {
+        return;
+    }
+    cap_remember(level);
+    if level < last {
+        return;
+    }
+    let used = crate::library::fmt_size(total);
+    let msg = if level == 2 {
+        format!("Your favourites are over the {gb} GB Storage limit ({used}) - Echo keeps them. Raise the limit, or unstar clips you don't need")
+    } else {
+        format!("Your clips use {used} of the {gb} GB Storage limit - after that, the oldest go to the {} (favourites stay)", bin())
+    };
+    let w = a.as_weak();
+    crate::notes::say_act(crate::notes::Kind::Info, msg, "Settings", move || {
+        if let Some(a) = w.upgrade() {
+            crate::cloud::open_settings_at(&a, "storage");
+        }
+    });
 }

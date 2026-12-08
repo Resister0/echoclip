@@ -17,13 +17,22 @@ import { peopleList, peopleRoutes } from "./people.js";
 import { DISCORD_COLUMNS, DISCORD_TABLES, botDone, botLink, botPending, botRoles, discordOf, discordStart, discordUnlink } from "./discord.js";
 import { HAND_TABLES, handMake, handPage, handUse, safeNext } from "./hand.js";
 import { DISCORD_AUTH_TABLES, discordRoutes } from "./discordauth.js";
+import { PLAN_BACKFILL, PLAN_COLUMNS, planName, settle } from "./planstate.js";
 import { SETTINGS_COLUMNS, settingsRoutes } from "./settings.js";
 import { gateHtml, goneHtml, messageHtml, reportForm, reportResult, shell, thanksPlan } from "./pages.js";
 import { oldEcho, startParts } from "./upkeep.js";
+import { flagsFor, switchRoutes } from "./switches.js";
+import { channelFor, devCode, devCodeRoutes, sameSecret } from "./devcode.js";
+import { countCrash, runAlerts } from "./alerts.js";
+import { watched, runErrors, runBackupDrill, runWeekly } from "./watch.js";
+import { adminStatsRoutes } from "./adminstats.js";
+import { syncReleasesIn } from "./relsync.js";
+import { polarSigOk } from "./polarsig.js";
 import { changelogPage } from "./changelog.js";
 import { clipVideoData } from "./clipdata.js";
 import { indexNow } from "./indexnow.js";
 import { pcBack } from "./pcback.js";
+import { followersOf, FOLLOW_CSS } from "./followers.js";
 import { ZONES, ZONE_TABLES, bumpIn, unbumpIn, firstIn, cleanupZones, rowsIn, zoneOf, zoneFirst } from "./zonedays.js";
 import { WorkerEntrypoint } from "cloudflare:workers";
 // Echo Cloud server: sign in with an email code, usage / quota, and short-lived R2 keys that only
@@ -191,10 +200,11 @@ async function usage(env, user, fresh = false) {
 function me(user, used) {
   // over_since > 0: over the plan, clips above it go on delete_at (Echo shows a warning)
   const since = user.over_since || 0;
-  return { id: user.id, email: user.plan === "device" ? "" : user.email, plan: user.plan, paid: !!user.polar_sub, until: user.plan_until || 0, used, quota: user.quota_bytes,
+  // gift = given by hand (6 Dec 2026): Echo then sells a plan instead of opening Polar's subscription page
+  return { id: user.id, email: user.plan === "device" ? "" : user.email, plan: user.plan, paid: !!user.polar_sub, gift: isGift(user), until: user.plan_until || 0, used, quota: user.quota_bytes,
     over_since: since, delete_at: since ? since + OVER_GRACE_DAYS * 86400 : 0,
     // the plan stops on this day (cancelled, or given by hand until then): Echo offers to download the cloud-only clips
-    ends: isGift(user) ? user.plan_until || 0 : user.plan_ends || 0 };
+    ends: user.plan_ends || 0 };
 }
 
 async function authStart(req, env) {
@@ -1329,6 +1339,8 @@ async function deleteAccount(req, user, env) {
     env.DB.prepare("DELETE FROM supporters WHERE user_id = ? OR mail = ?").bind(user.id, await mailKey(user.email)),
     env.DB.prepare("DELETE FROM game_icons WHERE user_id = ?").bind(user.id),
   ]);
+  // a change of email waiting for its code (the table exists once anyone asked for one)
+  try { await env.DB.prepare("DELETE FROM email_change WHERE user_id = ?").bind(user.id).run(); } catch { /* no table yet */ }
   console.log("account deleted", user.id);
   return json({ done: true, deleted: n });
 }
@@ -1387,7 +1399,7 @@ async function countDownload(req, env, what) {
 // updates through flatpak) asks /update/<os>/<arch>/<version> every few hours. Counted once per computer per day:
 // a scrambled code of day + IP + OS goes into uv (kept 2 days, like the website's), never the IP itself.
 // Keys: app:<os> (copies that checked in that day) and appv:<os>:<version>.
-// 18 Nov 2026: channel = the update channel this check was answered for (channelOf: stable / beta / dev), kept with the
+// 18 Nov 2026: channel = the update channel this check was answered for (channelFor: stable / beta / dev), kept with the
 // 15-day "different PCs" code so the admin page can show how many PCs use each channel
 async function countApp(req, env, os, version, channel = "stable") {
   try {
@@ -1504,6 +1516,11 @@ async function countPerf(req, env, url, os, version) {
     const encf = String(q.get("encf") || "").replace(/[\u0000-\u001f\u007f]/g, " ").replace(/\s+/g, " ").trim().slice(0, 600);
     if (encf) await env.DB.prepare("INSERT OR IGNORE INTO encfail (at, day, h, os, ver, cpu, gpu, osname, enc, err) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)")
       .bind(at, utcDay(), h, os, String(version).slice(0, 30), str("cpu"), str("gpu"), str("os"), str("enc"), encf).run();
+    // 7 Dec 2026 (Echo 2.0.48+): the worst stuttering minute of the zero-copy recorder, with the step that held it
+    // (encsteps.rs) - same list, marked "slow:", so a 4K PC that pauses for seconds shows why without a log
+    const slow = String(q.get("slow") || "").replace(/[\u0000-\u001f\u007f]/g, " ").replace(/\s+/g, " ").trim().slice(0, 600);
+    if (slow) await env.DB.prepare("INSERT OR IGNORE INTO encfail (at, day, h, os, ver, cpu, gpu, osname, enc, err) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)")
+      .bind(at, utcDay(), h, os, String(version).slice(0, 30), str("cpu"), str("gpu"), str("os"), str("enc"), `slow: ${str("res") || "?"} ${int("fps", 1000) || "?"} fps - ${slow}`).run();
   } catch (e) { console.log("perf report error", e && e.message); }
 }
 
@@ -1578,13 +1595,17 @@ async function perfStats(env, path = "gpu") {
     // 28 Nov 2026: why the graphics encoder failed (Echo 2.0.28+), the same text on several PCs counted together
     qs.push(env.DB.prepare(`SELECT gpu, cpu, enc, err, COUNT(DISTINCT day || h) AS pcs, MAX(at) AS at, MAX(ver) AS ver, MAX(osname) AS osname
       FROM encfail WHERE day >= ? GROUP BY gpu, err ORDER BY at DESC LIMIT 40`).bind(from));
+    // 7 Dec 2026: PCs that use over 1 % CPU in the tray (an hour measured at least), the heaviest first - every number
+    // of the report, so a heavy setup shows why without the player sending a log (admin "Heavy in the tray")
+    qs.push(env.DB.prepare(`SELECT at, os, ver, cpu, gpu, ram, cores, osname, res, fps, enc, m, mp, c, cp, rm, rc, n, rn, g, gp, cc, state, ce, rce, encn, xr, xj, xu, xc, xa, pdec, aud
+      FROM perf WHERE day >= ? AND state = 'tray' AND c >= 10 AND n >= 60 ORDER BY c DESC LIMIT 40`).bind(from));
     const res = (await env.DB.batch(qs)).map((r) => (r && r.results) || []);
     const median = (xs) => { const v = xs.filter((x) => x != null).sort((a, b) => a - b); if (!v.length) return null;
       const m = v.length >> 1; return Math.round((v.length % 2 ? v[m] : (v[m - 1] + v[m]) / 2) * 100) / 100; };
     const b = Object.keys(cols).length * 2; // the totals etc. come after the per-column tables
     const out = { total: res[b][0] || {}, from, min_ver: PERF_MIN_VER, enc_path: path, states: ["tray", "idle", "active", "player", "mixed"], by_state: {}, recent: res[b + 2],
       path: res[b + 3], median_cpu: median(res[b + 4].map((r) => r.cpu)), median_rcpu: median(res[b + 4].map((r) => r.rcpu)),
-      soft_fixable: Number((res[b + 5][0] || {}).pcs || 0), enc_fails: res[b + 6] };
+      soft_fixable: Number((res[b + 5][0] || {}).pcs || 0), enc_fails: res[b + 6], tray_heavy: res[b + 7] };
     for (const t of res[b + 1]) out.by_state[t.st || "mixed"] = { total: t };
     Object.keys(cols).forEach((name, i) => {
       out[name] = res[i * 2];
@@ -1638,7 +1659,7 @@ async function siteStats(env, span = 30, Z = ZONES[0]) {
 }
 
 // ----- light profiles: echoclip.link/u/<handle> (name, picture, bio, colour, pinned clips, followers) -----
-// Uses the Echo Cloud account. Who follows whom stays private: pages only show counts. No feeds.
+// Uses the Echo Cloud account. Follower lists name only people who said yes (followers.js); the rest are counted. No feeds.
 const HANDLE_RE = /^[a-z0-9_]{3,20}$/;
 const RESERVED = new Set(["admin", "administrator", "echo", "echoclip", "echocloud", "support", "help", "api", "www", "staff", "mod",
   "moderator", "official", "team", "root", "system", "discord", "download", "downloads", "pricing", "privacy", "terms", "changelog",
@@ -1700,7 +1721,7 @@ async function account(req, user, env, url) {
   const u = handleOf(url.searchParams.get("u"));
   const f = u ? await env.DB.prepare("SELECT 1 AS x FROM follows f JOIN profiles p ON p.user_id = f.followee WHERE f.follower = ? AND p.handle = ?").bind(user.id, u).first() : null;
   const bl = u ? await env.DB.prepare("SELECT 1 AS x FROM blocks b JOIN profiles p ON p.user_id = b.blocked WHERE b.user_id = ? AND p.handle = ?").bind(user.id, u).first() : null;
-  return json({ clips: await enough(env), email: user.email, name: (p && (p.name || p.handle)) || "", handle: (p && p.handle) || "", color: cleanColor(p && p.color),
+  return json({ clips: await enough(env), email: user.email, name: (p && (p.name || p.handle)) || "", handle: (p && p.handle) || "", color: cleanColor(p && p.color), fask: !!(p && p.fshow == null), inlists: !!(p && p.fshow === 1),
     avatar: p && p.avatar ? `/u/${p.handle}/avatar.jpg?v=${p.avatar}` : "", level: mod ? (mod.label === "admin" ? "admin" : mod.level) : "", open: (open && open.n) || 0, ...(u ? { follows: !!f, blocked: !!bl } : {}),
     // the menu's Echo Premium row: the plan's size, and the day it stops when it won't renew
     ...(premium(env, user) ? { plan: /^[0-9.]+ [GT]B$/.test(user.plan) ? user.plan : "on", ends: me(user, 0).ends } : {}) });
@@ -1894,7 +1915,7 @@ h2{font-size:24px;font-weight:500;letter-spacing:-.02em;color:#efefef;margin:48p
 .play{position:absolute;left:50%;top:50%;width:46px;height:46px;margin:-23px 0 0 -23px;border-radius:50%;background:#0009;display:grid;place-items:center;opacity:0;transition:opacity .15s}
 .clip:hover .play{opacity:1}.play svg{width:22px;height:22px;fill:#fff;stroke:#fff;stroke-width:2;stroke-linejoin:round}
 .ct{display:block;padding:12px 2px 0}.ct strong{display:block;font-size:15px;font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.ct small{color:#a3a3a3;font-size:13px}
-.empty{color:#c4c4c4;padding:32px;border-radius:20px;border:1px dashed #ffffff2b}
+.empty{margin-top:24px;color:#c4c4c4;padding:32px;border-radius:20px;border:1px dashed #ffffff2b}
 .xp-foot{margin-top:64px;color:#a3a3a3;font-size:14px}.xp-foot a{color:#c4c4c4!important}.xp-foot button{font:inherit;color:#c4c4c4;background:none;border:0;padding:0;margin-left:6px;cursor:pointer}.xp-foot button::before{content:"· ";color:#a3a3a3}.xp-foot button:hover{color:#efefef}
 ${CARD_CSS}.cc:hover .th{box-shadow:0 0 0 1px var(--pc)}.cc[hidden]{display:none}
 .hr{display:flex;flex-wrap:wrap;gap:12px 24px;align-items:center;justify-content:space-between;margin:48px 0 20px}.hr h2{margin:0}.gm{display:flex;flex-wrap:wrap;gap:2px 22px}.gm button{font:inherit;font-size:14.5px;min-height:36px;padding:0;border:0;border-bottom:2px solid transparent;border-radius:0!important;background:none;color:#a0a0ab;cursor:pointer;transition:color .15s,border-color .15s}.gm button:hover{color:#efefef}.gm button.on{color:#efefef;border-color:var(--pc)}.gm em{font-style:normal;color:#8e8e98;margin-left:4px;font-size:13px}
@@ -1903,14 +1924,14 @@ ${CARD_CSS}.cc:hover .th{box-shadow:0 0 0 1px var(--pc)}.cc[hidden]{display:none
 @media(prefers-reduced-motion:reduce){.hcard{animation:none}.clip,.th img,.get,.fbtn{transition:none}.clip:hover,.clip:hover img{transform:none}}
 @media(max-width:860px){.meta{margin-left:0;width:100%;padding-bottom:0}.meta .fbtn{margin-left:auto}.count{text-align:left}.count:first-child{padding-left:0}}
 @media(max-width:640px){.head{padding:0 8px}.bio{margin:16px 8px 0}}
-${look.css}${new URL(req.url).searchParams.has("preview") ? "html{scrollbar-width:none}html::-webkit-scrollbar{display:none}" : ""}
+${look.css}${FOLLOW_CSS}${new URL(req.url).searchParams.has("preview") ? "html{scrollbar-width:none}html::-webkit-scrollbar{display:none}" : ""}
 </style><style id="look-theme">${look.theme}</style>${p.wall ? `<link rel="stylesheet" href="/talk.css">` : ""}</head><body>
 ${SHELL_HEADER}
 ${look.bg}
 <main id="top" class="xp">
 <div class="hcard"><div class="banner"></div>
 <div class="head">${look.avatar ? `<span class="ring">${look.avatar}</span>` : avatar}<div class="who"><div class="nm"><h1>${esc(name)}</h1>${badgeHtml ? `<div class="bds">${badgeHtml}</div>` : ""}</div><div class="handle">@${esc(p.handle)} · here since ${since}</div></div>
-<div class="meta">${p.counts === 0 ? "" : `<span class="count"><b>${short(followers)}</b>follower${followers === 1 ? "" : "s"}</span><span class="count"><b>${short((total && total.views) || 0)}</b>view${total && total.views === 1 ? "" : "s"}</span>${open.length ? `<span class="count"><b>${open.length >= 60 ? "60+" : open.length}</b>clip${open.length === 1 ? "" : "s"}</span>` : ""}`}<button class="fbtn" id="fbtn" data-h="${esc(p.handle)}">Follow</button><button id="more" type="button" aria-label="More"></button></div></div>
+<div class="meta">${p.counts === 0 ? "" : `<button type="button" class="count fl" id="fl" aria-haspopup="dialog"><b>${short(followers)}</b>follower${followers === 1 ? "" : "s"}</button><span class="count"><b>${short((total && total.views) || 0)}</b>view${total && total.views === 1 ? "" : "s"}</span>${open.length ? `<span class="count"><b>${open.length >= 60 ? "60+" : open.length}</b>clip${open.length === 1 ? "" : "s"}</span>` : ""}`}<button class="fbtn" id="fbtn" data-h="${esc(p.handle)}">Follow</button><button id="more" type="button" aria-label="More"></button></div></div>
 ${p.bio ? `<p class="bio">${esc(p.bio)}</p>` : ""}${look.links}${look.song}</div>
 ${look.boxes}
 ${cards ? `<h2>Pinned clips</h2><div class="pgrid">${cards}</div>` : ""}
@@ -1954,72 +1975,6 @@ async function adminDenied(req, env) {
 // 29 Nov 2026: ?days= = how many days of daily numbers the page wants (its date bar pages back); 14..400, default 30.
 // Both queries read the stats table by day (its primary key starts with day), so a longer range only reads those days.
 const statSpan = (req) => Math.min(400, Math.max(14, parseInt(new URL(req.url).searchParams.get("days") || "", 10) || 30));
-async function adminStats(req, env) {
-  const denied = await adminDenied(req, env); if (denied) return denied;
-  const t = now(), d = 86400, span = statSpan(req), Z = zoneOf(new URL(req.url).searchParams.get("tz"));
-  const one = async (sql, ...v) => (await env.DB.prepare(sql).bind(...v).first()) || {};
-  const all = async (sql, ...v) => ((await env.DB.prepare(sql).bind(...v).all()).results) || [];
-  const users = await one(`SELECT COUNT(*) AS total,
-      SUM(created > ?) AS d1, SUM(created > ?) AS d7, SUM(created > ?) AS d30,
-      SUM(polar_sub IS NOT NULL) AS paid, SUM(used_bytes) AS used, SUM(over_since > 0) AS over FROM users WHERE plan != 'device'`, t - d, t - 7 * d, t - 30 * d);
-  const active = await one(`SELECT COUNT(DISTINCT CASE WHEN last_seen > ? THEN user_id END) AS d1,
-      COUNT(DISTINCT CASE WHEN last_seen > ? THEN user_id END) AS d7, COUNT(DISTINCT CASE WHEN last_seen > ? THEN user_id END) AS d30 FROM sessions
-      WHERE user_id NOT IN (SELECT id FROM users WHERE plan = 'device')`,
-    t - d, t - 7 * d, t - 30 * d);
-  const byPlan = await all("SELECT plan, COUNT(*) AS n, SUM(used_bytes) AS used FROM users WHERE plan != 'device' GROUP BY plan ORDER BY n DESC");
-  const top = await all("SELECT email, plan, used_bytes AS used, quota_bytes AS quota, used_at, over_since, created FROM users WHERE plan != 'device' ORDER BY used_bytes DESC LIMIT 15");
-  const over = await all("SELECT email, used_bytes AS used, quota_bytes AS quota, over_since, over_stage FROM users WHERE over_since > 0 AND plan != 'device' ORDER BY over_since LIMIT 20");
-  // Echo clip links only; Lasso's picture links (kind = image) are counted apart (21 Nov 2026 review)
-  const shares = await one("SELECT COUNT(*) AS total, SUM(created > ?) AS d7, SUM(expires = 0 OR expires > ?) AS live FROM shares WHERE kind != 'image'", t - 7 * d, t);
-  const lassoLive = await one("SELECT COUNT(*) AS n FROM shares WHERE kind = 'image' AND (expires = 0 OR expires > ?)", t);
-  const topShares = await all(`SELECT s.id, s.key, s.views, s.created, u.email FROM shares s LEFT JOIN users u ON u.id = s.user_id
-      WHERE (s.expires = 0 OR s.expires > ?) AND s.views > 0 AND s.kind != 'image' ORDER BY s.views DESC LIMIT 10`, t);
-  const profs = await one("SELECT COUNT(*) AS n, SUM(created > ?) AS d7 FROM profiles", t - 7 * d);
-  const fl = await one("SELECT COUNT(*) AS n FROM follows");
-  // income: what each subscription really pays per month after discounts (stored by the Polar webhook);
-  // subscriptions from before that (sub_cents -1) are counted as "unknown", not guessed
-  const paidRows = await all("SELECT sub_cents, sub_currency FROM users WHERE polar_sub IS NOT NULL");
-  let gross = 0, cur = "EUR", paying = 0, free = 0, unknown = 0;
-  for (const u of paidRows) {
-    if (u.sub_cents < 0) { unknown++; continue; }
-    if (u.sub_cents === 0) { free++; continue; }
-    gross += u.sub_cents / 100; paying++; cur = (u.sub_currency || cur).toUpperCase();
-  }
-  // Polar keeps 5% + 0.50 per payment; prices include VAT, which Polar pays to the tax office (~20% in the EU)
-  const net = Math.max(0, gross / 1.2 * 0.95 - 0.5 * paying);
-  // storage cost: everything in R2, Lasso's no-account pictures included (users.used leaves device accounts out)
-  const allUsed = await one("SELECT SUM(used_bytes) AS b FROM users");
-  const usedGB = (allUsed.b || users.used || 0) / GB;
-  const r2 = Math.max(0, usedGB - 10) * 0.015;   // R2: first 10 GB free, then $0.015 per GB-month
-  const domain = 7.2 / 12;
-  // the logs people sent with "Send log", newest first, so I can read ones nobody pasted to me (3 Dec 2026)
-  let logs = 0, logList = [];
-  try {
-    const objs = (await env.BUCKET.list({ prefix: "logs/", limit: 1000, include: ["customMetadata"] })).objects;
-    logs = objs.length;
-    logList = objs.map((o) => ({ id: o.key.slice(5, -4), at: Math.floor(new Date(o.uploaded).getTime() / 1000), size: o.size, v: (o.customMetadata || {}).v || "", os: (o.customMetadata || {}).os || "" }))
-      .sort((x, y) => y.at - x.at).slice(0, 200);
-  } catch { /* ignore */ }
-  let backup = null;
-  try { const b = await env.BUCKET.list({ prefix: "backups/db-" }); backup = b.objects.map((o) => o.key).sort().pop() || null; } catch { /* ignore */ }
-  return json({
-    at: t,
-    users: { total: users.total || 0, new_1d: users.d1 || 0, new_7d: users.d7 || 0, new_30d: users.d30 || 0, paid: users.paid || 0, over: users.over || 0 },
-    active: { d1: active.d1 || 0, d7: active.d7 || 0, d30: active.d30 || 0 },
-    plans: byPlan,
-    storage: { used_bytes: allUsed.b || users.used || 0 },
-    money: { currency: cur, gross_month: +gross.toFixed(2), net_month: +net.toFixed(2), paying, discounted_free: free, unknown, r2_usd_month: +r2.toFixed(2), domain_usd_month: +domain.toFixed(2) },
-    shares: { total: shares.total || 0, live: shares.live || 0, new_7d: shares.d7 || 0, top: topShares, lasso: lassoLive.n || 0 },
-    logs, log_list: logList, backup, top, over, people: await peopleList(env),
-    profiles: { total: profs.n || 0, new_7d: profs.d7 || 0, follows: fl.n || 0 },
-    site: await siteStats(env, span, Z),
-    apps: await appStats(env, span, Z), tz: Z.z, tz_from: await zoneFirst(env, Z), // days after tz_from run midnight to midnight there
-    perf: await perfStats(env, "gpu"),
-    perf_cpu: await perfStats(env, "cpu"),
-    installs: await installStats(env),
-    releases: await releaseList(env),
-  });
-}
 
 /// Remove a profile (admin or a moderator): the page, picture, pins and follows go (clips and share links stay);
 /// block = the @name can't be used again. Returns {handle, removed, blocked, owner} or {error, status}.
@@ -2188,9 +2143,10 @@ async function migrate(env) {
     // what the subscription really pays per month after discounts, in cents (-1 = not known yet: older subscription)
     ["sub_cents", "INTEGER NOT NULL DEFAULT -1"], ["sub_currency", "TEXT"],
     // a cancelled plan: the day it stops (0 = it renews)
-    ["plan_ends", "INTEGER NOT NULL DEFAULT 0"], ...USER_COLUMNS, ...DISCORD_COLUMNS]) {
+    ["plan_ends", "INTEGER NOT NULL DEFAULT 0"], ...USER_COLUMNS, ...DISCORD_COLUMNS, ...PLAN_COLUMNS]) {
     if (!cols.has(c)) await env.DB.prepare(`ALTER TABLE users ADD COLUMN ${c} ${type}`).run();
   }
+  for (const q of PLAN_BACKFILL) await env.DB.prepare(q).run();
   const sucols = new Set(((await env.DB.prepare("PRAGMA table_info(supporters)").all()).results || []).map((c) => c.name));
   for (const [c, type] of SUPPORTER_COLUMNS) if (!sucols.has(c)) await env.DB.prepare(`ALTER TABLE supporters ADD COLUMN ${c} ${type}`).run();
   const prcols = new Set(((await env.DB.prepare("PRAGMA table_info(profiles)").all()).results || []).map((c) => c.name));
@@ -2605,11 +2561,17 @@ ${SHELL_FOOTER}
 
 
 // ----- paid plans through Polar (merchant of record: handles payment, VAT, invoices, cancelling) -----
+/// Polar's API version, pinned (7 Dec 2026): without the header Polar uses its current version, which moves on its
+/// own each quarter (2027-01 on 11 Jan 2027, with checkout changes). 2026-10 is what requests already got since 1 Oct,
+/// so pinning it changed nothing; Polar retires it in early July 2027 - move it on before then (Echo CLAUDE.md
+/// reminder). An unknown or retired version answers 404.
+const POLAR_VERSION = "2026-10";
+
 async function polar(env, method, path, b) {
   if (!env.POLAR_TOKEN) throw new Error("POLAR_TOKEN missing");
   const r = await fetch(`${env.POLAR_API || "https://api.polar.sh"}${path}`, {
     method,
-    headers: { authorization: `Bearer ${env.POLAR_TOKEN}`, "content-type": "application/json", accept: "application/json" },
+    headers: { authorization: `Bearer ${env.POLAR_TOKEN}`, "content-type": "application/json", accept: "application/json", "polar-version": POLAR_VERSION },
     body: b ? JSON.stringify(b) : undefined,
   });
   const t = await r.text();
@@ -2620,15 +2582,14 @@ async function polar(env, method, path, b) {
   try { return JSON.parse(t); } catch { return {}; }
 }
 
-const planName = (gb) => (gb >= 1000 ? `${gb / 1000} TB` : `${gb} GB`);
 
 // ----- Echo Premium given by hand (admin page) -----
-// It fills the same columns a Polar plan does (plan, quota, polar_sub, plan_until), with polar_sub = "gift:admin", so
-// everything that asks "has Premium?" gives the same answer. plan_until = 0: until it's taken away. A Polar plan bought
-// later simply replaces it; a gift never replaces a plan somebody pays for.
+// It lives in its own columns (gift_gb, gift_until; 0 = until taken away) next to a Polar plan's (paid_*), and
+// planstate.js works out the plan from both: the bigger one counts, and when one ends the other is still there.
+// polar_sub = "gift:admin" while the given plan is the only one, so everything that asks "has Premium?" gives the same answer.
 const isGift = (user) => String((user && user.polar_sub) || "").startsWith("gift:");
 const giftOver = (user) => isGift(user) && user.plan_until > 0 && user.plan_until < now();
-const FREE_PLAN = "UPDATE users SET plan = 'free', quota_bytes = ?, polar_sub = NULL, plan_until = 0, plan_ends = 0, sub_cents = -1, sub_currency = NULL WHERE id = ?";
+const freeBytes = (env) => Number(env.FREE_GB || 5) * GB;
 async function userOfWho(env, who) {
   who = String(who || "").trim();
   if (who.includes("@") && who.indexOf("@") > 0) return env.DB.prepare("SELECT * FROM users WHERE email = ?").bind(who.toLowerCase()).first();
@@ -2641,31 +2602,34 @@ async function premiumGive(env, b) {
   const gb = Math.round(Number(b.gb) || 0), days = Math.max(0, Math.min(3650, Math.round(Number(b.days) || 0)));
   const p = await profileOf(env, u.id), name = p ? `@${p.handle}` : u.email;
   if (!gb) {
-    if (!isGift(u)) return { error: u.polar_sub ? "That's a plan they pay for - it ends on Polar" : "They don't have Echo Premium", status: 409 };
-    await env.DB.prepare(FREE_PLAN).bind(Number(env.FREE_GB || 5) * GB, u.id).run();
-    await modLog(env, "admin", "took Echo Premium away", name, u.plan, u.id);
+    if (!(u.gift_gb > 0)) return { error: u.polar_sub ? "That's a plan they pay for - it ends on Polar" : "They don't have Echo Premium", status: 409 };
+    await env.DB.prepare("UPDATE users SET gift_gb = 0, gift_until = 0 WHERE id = ?").bind(u.id).run();
+    const s = await settle(env, u.id, freeBytes(env));
+    await modLog(env, "admin", "took Echo Premium away", name, `${planName(u.gift_gb)}${s && s.gb ? ` · ${s.plan} paid plan stays` : ""}`, u.id);
     return { ok: true };
   }
   if (![250, 500, 1000].includes(gb)) return { error: "Pick 250 GB, 500 GB or 1 TB" };
-  // a plan from a 100 % code costs nothing: a given plan may take its place (the webhook below then leaves it alone)
-  if (u.polar_sub && !isGift(u) && u.sub_cents !== 0) return { error: "They pay for a plan already - change it on Polar, or give this after it ends", status: 409 };
+  // next to a paid plan it only counts while it's bigger; the paid plan is never touched (it ends on Polar)
   const until = days ? now() + days * 86400 : 0;
-  await env.DB.prepare("UPDATE users SET plan = ?, quota_bytes = ?, polar_sub = 'gift:admin', plan_until = ?, plan_ends = 0, over_since = 0, over_stage = 0, over_removed = 0, sub_cents = 0, sub_currency = NULL WHERE id = ?")
-    .bind(planName(gb), gb * GB, until, u.id).run();
-  await modLog(env, "admin", `gave Echo Premium ${planName(gb)}`, name, until ? `until ${new Date(until * 1000).toISOString().slice(0, 10)}` : "until taken away", u.id);
+  await env.DB.prepare("UPDATE users SET gift_gb = ?, gift_until = ? WHERE id = ?").bind(gb, until, u.id).run();
+  await settle(env, u.id, freeBytes(env));
+  await modLog(env, "admin", `gave Echo Premium ${planName(gb)}`, name, (until ? `until ${new Date(until * 1000).toISOString().slice(0, 10)}` : "until taken away") + (u.paid_sub ? ` · they also pay for ${planName(u.paid_gb)}` : ""), u.id);
   return { ok: true };
 }
 /// who has Echo Premium given by hand right now
 async function premiumGifts(env) {
-  const r = await env.DB.prepare("SELECT u.email, u.plan, u.plan_until, p.handle FROM users u LEFT JOIN profiles p ON p.user_id = u.id WHERE u.polar_sub LIKE 'gift:%' ORDER BY u.email LIMIT 200").all();
-  return (r.results || []).map((x) => ({ email: x.email, handle: x.handle || "", plan: x.plan, until: x.plan_until || 0 }));
+  const r = await env.DB.prepare("SELECT u.email, u.gift_gb, u.gift_until, p.handle FROM users u LEFT JOIN profiles p ON p.user_id = u.id WHERE u.gift_gb > 0 ORDER BY u.email LIMIT 200").all();
+  return (r.results || []).map((x) => ({ email: x.email, handle: x.handle || "", plan: planName(x.gift_gb), until: x.gift_until || 0 }));
 }
-/// once a day: given plans whose time is up go back to free (the files then follow the free limit, like an ended paid plan)
+/// once a day: given plans whose time is up end - back to a paid plan if there is one, else free (the files then
+/// follow the new limit, like an ended paid plan)
 async function endGifts(env) {
-  const r = await env.DB.prepare("SELECT id FROM users WHERE polar_sub LIKE 'gift:%' AND plan_until > 0 AND plan_until < ?").bind(now()).all();
+  await migrate(env);   // the daily job can come before any visit has added the plan columns
+  const r = await env.DB.prepare("SELECT id, gift_gb FROM users WHERE gift_gb > 0 AND gift_until > 0 AND gift_until < ?").bind(now()).all();
   for (const u of r.results || []) {
-    await env.DB.prepare(FREE_PLAN).bind(Number(env.FREE_GB || 5) * GB, u.id).run();
-    await modLog(env, "server", "Echo Premium ran out", u.id, "", u.id);
+    await env.DB.prepare("UPDATE users SET gift_gb = 0, gift_until = 0 WHERE id = ?").bind(u.id).run();
+    const s = await settle(env, u.id, freeBytes(env));
+    await modLog(env, "server", "Echo Premium ran out", u.id, `${planName(u.gift_gb)} -> ${s ? s.plan : "free"}`, u.id);
   }
 }
 let plansCache = null, plansAt = 0;
@@ -2706,22 +2670,8 @@ async function checkout(req, user, env, origin) {
   return json({ url: j.url });
 }
 
-/// Standard Webhooks signature (Polar): HMAC-SHA256 of "<id>.<timestamp>.<body>"
-async function polarVerify(req, env, raw) {
-  const id = req.headers.get("webhook-id"), ts = req.headers.get("webhook-timestamp");
-  const given = (req.headers.get("webhook-signature") || "").split(" ").map((x) => x.split(",")[1]).filter(Boolean);
-  const secret = String(env.POLAR_WEBHOOK_SECRET || "").trim();
-  if (!id || !ts || !secret || !given.length || Math.abs(now() - Number(ts)) > 600) return false;
-  const keys = [new TextEncoder().encode(secret)]; // older Polar secrets: the whole whsec_ string
-  try { keys.unshift(Uint8Array.from(atob(secret.replace(/^whsec_/, "")), (c) => c.charCodeAt(0))); } catch { /* not base64 */ }
-  const msg = new TextEncoder().encode(`${id}.${ts}.${raw}`);
-  for (const k of keys) {
-    const key = await crypto.subtle.importKey("raw", k, { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
-    const sig = btoa(String.fromCharCode(...new Uint8Array(await crypto.subtle.sign("HMAC", key, msg))));
-    if (given.includes(sig)) return true;
-  }
-  return false;
-}
+/// Standard Webhooks signature (Polar): polarsig.js
+const polarVerify = (req, env, raw) => polarSigOk(req, env, raw, now());
 
 async function polarWebhook(req, env) {
   const raw = await req.text();
@@ -2756,15 +2706,15 @@ async function polarWebhook(req, env) {
       else if (dc.type === "fixed") cents = Math.max(0, cents - (Number((dc.amounts && dc.amounts[cur]) ?? dc.amount) || 0));
     }
     if (s.recurring_interval === "year") cents = Math.round(cents / 12);
-    // a plan given by hand stays over a free (100 % code) plan's renewals; a plan somebody pays for replaces it
-    if (isGift(user) && !cents) { console.log("polar:", type, uid, "free plan, given plan kept"); return json({ ok: true }, 202); }
-    await env.DB.prepare("UPDATE users SET plan = ?, quota_bytes = ?, polar_sub = ?, plan_until = ?, plan_ends = ?, over_since = 0, over_stage = 0, over_removed = 0, sub_cents = ?, sub_currency = ? WHERE id = ?")
-      .bind(planName(gb), gb * GB, s.id, until, s.cancel_at_period_end ? until : 0, cents, cur.toUpperCase(), uid).run();
-    console.log("polar:", type, uid, "->", planName(gb));
-  } else if (!live && (!user.polar_sub || user.polar_sub === s.id)) {   // a given plan has its own polar_sub, so an ending Polar plan leaves it
-    await env.DB.prepare("UPDATE users SET plan = 'free', quota_bytes = ?, polar_sub = NULL, plan_until = 0, plan_ends = 0, sub_cents = -1, sub_currency = NULL WHERE id = ?")
-      .bind(Number(env.FREE_GB || 5) * GB, uid).run();
-    console.log("polar:", type, uid, "-> free");
+    // the paid plan goes in its own place; a given plan next to it stays (planstate.js: the bigger one counts)
+    await env.DB.prepare("UPDATE users SET paid_sub = ?, paid_gb = ?, paid_until = ?, paid_ends = ?, sub_cents = ?, sub_currency = ? WHERE id = ?")
+      .bind(s.id, gb, until, s.cancel_at_period_end ? until : 0, cents, cur.toUpperCase(), uid).run();
+    const p = await settle(env, uid, freeBytes(env));
+    console.log("polar:", type, uid, "paid", planName(gb), "->", p && p.plan);
+  } else if (!live && (user.paid_sub === s.id || (!user.paid_sub && user.polar_sub === s.id))) {   // another subscription ending leaves this one
+    await env.DB.prepare("UPDATE users SET paid_sub = NULL, paid_gb = 0, paid_until = 0, paid_ends = 0, sub_cents = -1, sub_currency = NULL WHERE id = ?").bind(uid).run();
+    const p = await settle(env, uid, freeBytes(env));
+    console.log("polar:", type, uid, "paid plan over ->", p && p.plan);
   }
   return json({ ok: true }, 202);
 }
@@ -2794,32 +2744,18 @@ const privateRepo = (env) => env.GITHUB_REPO || "Resister0/echo";
 // ----- update channels (17 Nov 2026): stable (default) / beta / dev -----
 // stable = the release "latest" exactly as before. beta / dev = their own GitHub releases (tags "beta" / "dev",
 // built from the public repo's beta / dev branches) that the release job pushes here with {channel}. Echo asks
-// /update/...?ch=beta|dev; dev also needs the header x-echo-code = secret DEV_CODE. A wrong / missing code, an
-// unknown channel or no DEV_CODE set = stable, so nothing changes for anyone who doesn't opt in.
+// /update/...?ch=beta|dev; dev also needs the header x-echo-code = the dev code (devcode.js: the admin page's, else
+// secret DEV_CODE). A wrong / missing code, an unknown channel or no code set = stable.
 const CHANNELS = ["stable", "beta", "dev"];
 const CHANNEL_ROW = { stable: 1, beta: 2, dev: 3 };   // pushedrel.id (stable keeps id 1 = the old row)
 const CHANNEL_TAG = { stable: "latest", beta: "beta", dev: "dev" };
-function sameSecret(got, want) {
-  got = String(got || ""); want = String(want || "");
-  if (want.length < 6 || got.length !== want.length) return false;
-  let diff = 0;
-  for (let i = 0; i < want.length; i++) diff |= want.charCodeAt(i) ^ got.charCodeAt(i);
-  return diff === 0;
-}
-/// the channel this request may use: "beta" for anyone who asks, "dev" only with the right code, else "stable"
-function channelOf(req, url, env) {
-  const ch = String(url.searchParams.get("ch") || "").toLowerCase();
-  if (ch === "beta") return "beta";
-  if (ch === "dev" && sameSecret(req.headers.get("x-echo-code"), env.DEV_CODE)) return "dev";
-  return "stable";
-}
 /// the channels whose builds a channel is offered: each channel + every more stable one (nobody gets stuck behind)
 const channelsFor = (ch) => ch === "dev" ? ["dev", "beta"] : ch === "beta" ? ["beta"] : [];
 /// POST /channel/check {code} -> {ok} (Settings > Update channel checks the dev code before saving it)
 async function channelCheck(req, env) {
   if (!(await allow(env, `chcheck:${netOf(req)}`, 10, 3600))) return fail("Too many tries - wait an hour", 429);
   const b = await body(req);
-  return json({ ok: sameSecret(String(b.code || "").trim(), env.DEV_CODE) });
+  return json({ ok: sameSecret(String(b.code || "").trim(), await devCode(env)) });
 }
 
 /// the GitHub release "latest" of one repo (cached 2 min), or null
@@ -3018,12 +2954,16 @@ async function download(env, what, from) {
 }
 
 /// Releases for the stats page: every version with its text (also hidden ones) + whether updates to it are paused.
-async function releaseList(env) {
+async function releaseList(env, ctx) {
   try {
     await releaseCols(env);
     // pick up a just-published version (its commit) even if nobody opened the changelog yet - so it can be paused
-    // while GitHub is still building it
-    if (now() - changesSynced > 60) { changesSynced = now(); try { await syncReleases(env); } catch { /* GitHub down */ } }
+    // while GitHub is still building it. With ctx (the admin page) it runs after the answer: the page never waits on GitHub.
+    if (now() - changesSynced > 60) {
+      changesSynced = now();
+      const p = syncReleases(env).catch(() => { /* GitHub down */ });
+      if (ctx && ctx.waitUntil) ctx.waitUntil(p); else await p;
+    }
     const out = ((await env.DB.prepare("SELECT version, notes, at, paused FROM releases ORDER BY at DESC LIMIT 40").all()).results) || [];
     // newest version that really came out (signed files on GitHub); newer rows = still building, or the build failed
     const latest = relVersion(await releaseOf(env, publicRepo(env), true).catch(() => null));
@@ -3147,6 +3087,9 @@ async function update(env, target, current, channel = "stable") {
   const file = DOWNLOADS[what];
   const rel = await release(env, file, true, undefined, channel);   // still building / unsigned build -> not offered
   const version = relVersion(rel);
+  // 7 Dec 2026, the kill switch for every channel: the admin page's switch "hold-updates@<version>" stops offering that
+  // version within a minute (stable versions can also be paused on the releases list)
+  if (version && (await flagsFor(env, version)).includes("hold-updates")) return none("paused");
   // a beta / dev build: offered as it is (the changelog table, pause / hide and "#" internal texts are stable's)
   if (rel && rel.channel && rel.channel !== "stable" && newer(version, current)) {
     const sig = rel.assets.find((a) => a.name === `${file}.sig`);
@@ -3221,30 +3164,9 @@ async function releaseCols(env) {
   } catch { /* already there */ }
   releaseColsOk = true;
 }
-async function syncReleases(env) {
-  await releaseCols(env);
-  const repo = publicRepo(env);
-  const url = `https://api.github.com/repos/${repo}/commits?path=ci/version.txt&per_page=25`;
-  let r = await ghFetch(env, url, "application/vnd.github+json");
-  if (!r.ok && env.GITHUB_TOKEN) r = await ghFetch(env, url, "application/vnd.github+json", false);
-  if (!r.ok) { console.log("changes: commit list failed", r.status); return; }
-  const commits = await r.json();
-  const known = new Set((((await env.DB.prepare("SELECT sha FROM releases").all()).results) || []).map((x) => x.sha));
-  for (const c of commits) {
-    if (!c || !c.sha || known.has(c.sha)) continue;
-    const raw = await fetch(`https://raw.githubusercontent.com/${repo}/${c.sha}/ci/version.txt`);
-    const v = raw.ok ? (await raw.text()).trim() : "";
-    if (!/^\d+\.\d+\.\d+$/.test(v)) continue;
-    const notes = String((c.commit && c.commit.message) || "").split("\n")[0].trim().slice(0, 600);
-    // only the version file was set back, nothing was released
-    if (notes.includes("[skip ci]")) continue;
-    const at = Math.floor(Date.parse((c.commit && c.commit.committer && c.commit.committer.date) || "") / 1000) || now();
-    // A version can have two commits (a cancelled build, then the real one): only a newer one changes the row, and a
-    // pause stays. With a plain replace the two took turns at every sync, and each turn cleared the pause.
-    await env.DB.prepare(`INSERT INTO releases (version, notes, at, sha, built) VALUES (?, ?, ?, ?, 0)
-      ON CONFLICT(version) DO UPDATE SET notes = excluded.notes, at = excluded.at, sha = excluded.sha
-      WHERE excluded.at > releases.at OR releases.sha IS NULL`).bind(v, notes, at, c.sha).run();
-  }
+// the release rows from the public repo's version commits (relsync.js)
+function syncReleases(env) {
+  return syncReleasesIn(env, { releaseCols, publicRepo, ghFetch, now });
 }
 async function changes(env, since) {
   const { latest, list } = await changesList(env, since);
@@ -3591,8 +3513,13 @@ const LOOK_LIB = { body, allow, fail, json, profileOf, supporter, perks, suspens
 const { open: DISCORD_OPEN, signed: DISCORD_SIGNED } = discordRoutes({ cleanEmail, accountFor, emailProblem, allow, netOf, makeAccount, safeNext, shell, body, json, fail, meOf: async (env, u) => me(u, await usage(env, u)) });
 // /plans: Echo's and the pricing page's price list; a browser opening it as a page goes to /pricing (3 Dec 2026: the
 // redirect for typed addresses had caught Echo's list too)
-const ROUTES = { ...DISCORD_OPEN, ...peopleRoutes({ adminDenied, userFromToken, body, json, fail, modLog, discordUnlink, deleteAccount, isAdminEmail }), "GET /plans": async (req, env, url) => (/text\/html/.test(req.headers.get("accept") || "") ? Response.redirect(`${url.origin}/pricing`, 302) : json({ plans: await plans(env) })) };
-const SIGNED_ROUTES = { ...DISCORD_SIGNED, ...settingsRoutes({ body, json, fail, sha256, meOf: async (env, u) => me(u, await usage(env, u)) }) };
+// the admin page's code only goes out through sonela.app, to a signed-in admin (HubStats.adminFiles reads it directly)
+const ADMIN_JS_GONE = { "GET /admin.js": (req, env) => notFound(req, env), "HEAD /admin.js": (req, env) => notFound(req, env) };
+const ROUTES = { ...DISCORD_OPEN, ...ADMIN_JS_GONE, ...adminStatsRoutes({ adminDenied, migrate, statSpan, zoneOf, peopleList, siteStats, appStats, zoneFirst, perfStats, installStats, releaseList, json, GB }), ...switchRoutes({ adminDenied, body, json, fail }), ...devCodeRoutes({ adminDenied, body, json, fail }), ...peopleRoutes({ adminDenied, userFromToken, body, json, fail, modLog, discordUnlink, deleteAccount, isAdminEmail }), "GET /plans": async (req, env, url) => (/text\/html/.test(req.headers.get("accept") || "") ? Response.redirect(`${url.origin}/pricing`, 302) : json({ plans: await plans(env) })) };
+// the change-email mails: plainMail (reply goes to support); without RESEND_KEY (dev) a code is only logged and counts as sent
+const settingsMail = async (env, to, subject, text, code) => (!env.RESEND_KEY && code ? (console.log(`email change code for ${to}: ${code}`), true) : plainMail(env, to, subject, text));
+const SIGNED_ROUTES = { ...DISCORD_SIGNED, ...settingsRoutes({ body, json, fail, sha256, meOf: async (env, u) => me(u, await usage(env, u)),
+  cleanEmail, canonEmail, emailProblem, accountFor, isAdminEmail, allow, sixDigits, mail: settingsMail, netOf }) };
 const AUTHED = new Set([...Object.keys(SIGNED_ROUTES), "POST /auth/hand", "POST /discord/link", "POST /discord/unlink", "GET /account", "GET /my/links", "GET /my/numbers", "POST /my/links", "POST /my/public", "POST /my/age", "GET /my/feed", "POST /block", "GET /profile/me", "POST /profile", "POST /profile/avatar", "POST /profile/look", "POST /profile/media", "POST /profile/pin", "POST /profile/delete", "POST /follow", "GET /me", "POST /creds", "POST /share", "POST /share/preview", "POST /shares/views", "POST /checkout", "POST /portal", "POST /auth/logout",
   "POST /upload", "PUT /upload/part", "POST /upload/done", "POST /upload/abort", "POST /upload/check", "POST /upload/swap", "POST /objects/fmt", "POST /objects/mark", "POST /keep", "POST /touch", "POST /delete", "POST /move", "POST /share/remove", "POST /account/delete",
   "GET /games", "POST /games/icons", "POST /games/icon", "POST /thumbs/have", "POST /thumbs/get", "POST /thumbs/put"]);
@@ -3625,7 +3552,7 @@ export class BotLink extends WorkerEntrypoint {
   async done(discordId, on) { await migrate(this.env); return botDone(this.env, discordId, on); }
 }
 
-export default {
+const app = {
   async fetch(req, env, ctx) {
     const url = new URL(req.url);
     const route = `${req.method} ${url.pathname.replace(/\/+$/, "") || "/"}`;
@@ -3686,13 +3613,15 @@ export default {
       if (look_m && (req.method === "GET" || req.method === "HEAD")) return await lookFile(req, env, look_m[1], look_m[2]);
       const card_m = url.pathname.match(/^\/u\/([a-z0-9_]{3,20})\/card$/);
       if (card_m && req.method === "GET") return await lookCard(env, card_m[1], LOOK_LIB);
+      const fl_m = url.pathname.match(/^\/u\/([a-z0-9_]{3,20})\/followers$/);
+      if (fl_m && req.method === "GET") { const l = await followersOf(env, fl_m[1]); return l ? json(l) : fail("No list here", 404); }
       const pm = url.pathname.match(/^\/u\/([a-z0-9_]{3,20})(\/avatar\.jpg)?\/?$/);
       if (pm && (req.method === "GET" || req.method === "HEAD")) return pm[2] ? await avatarFile(env, pm[1]) : await profilePage(req, env, pm[1]);
       const om = url.pathname.match(/^\/oembed\/([a-z0-9]{6,20})\/?$/);
       if (om && req.method === "GET") return await shareOembed(req, env, om[1]);
       const um = url.pathname.match(/^\/update\/([a-z]+)\/([a-z0-9_]+)\/([0-9][0-9a-z.+-]{0,30})\/?$/);
       if (um && req.method === "GET") {
-        const ch = channelOf(req, url, env);
+        const { ch, reset } = await channelFor(req, url, env);
         // 29 Nov 2026: a check by hand (curl / wget / a script - the release checks, server tests) is answered but never
         // counted: a test for "9.9.9" showed up as a real Linux PC on the admin page. Echo sends "Echo", old Echos their
         // own updater's agent - none of these.
@@ -3701,6 +3630,8 @@ export default {
         await count(() => countApp(req, env, um[1], um[3], ch));
         if (url.searchParams.has("m")) await count(() => countPerf(req, env, url, um[1], um[3]));
         if (url.searchParams.get("first") === "1") await count(() => countInstall(req, env, um[1], um[3]));
+        // 7 Dec 2026: Echo 2.0.48+ sends cr=1 once after it crashed (crashmark.rs) - the crash-free rate per version
+        if (url.searchParams.get("cr") === "1") await count(() => countCrash(req, env, um[1], um[3], { bump, allow, netOf }));
         const res = await update(env, um[1], um[3], ch);
         const why = res.status === 200 ? "offered" : res.headers.get("x-echo-why") || "current";
         if (why !== "current") await count(() => countUpdAnswer(req, env, um[1], why));
@@ -3709,11 +3640,13 @@ export default {
         const lang = await langOffer(env, url);
         // 2 Dec 2026: Echo 2.0.34+ sends fl=1 and gets "flags" = the games the server allows (FLAGS in wrangler.toml,
         // e.g. "lol" once Riot approved League auto-clips); the answer is then always 200, never 204
-        const flags = url.searchParams.get("fl") === "1" ? String(env.FLAGS || "").split(",").map((x) => x.trim()).filter(Boolean) : null;
-        if (lang || flags) {
+        // 7 Dec 2026: + the admin page's switches, "off:<feature>" turns a feature off (switches.js)
+        const flags = url.searchParams.get("fl") === "1" ? await flagsFor(env, um[3]) : null;
+        if (lang || flags || reset) {
           const body = res.status === 200 ? await res.json() : {};
           if (lang) body.lang = lang;
           if (flags) body.flags = flags;
+          if (reset) body.channel_reset = "stable"; // 8 Dec 2026: a dev code that isn't right (any more) - Echo goes to Stable
           return json(body);
         }
         return res;
@@ -3763,7 +3696,6 @@ export default {
       if (route === "GET /report") return await reportPage(req, env);
       if (route === "POST /report") return await reportSend(req, env);
       if (route.startsWith("GET /mod/") || route.startsWith("POST /mod/")) { const r = await modApi(req, env, route); r.headers.set("cache-control", "no-store"); return r; }
-      if (route === "GET /admin/stats") { const r = await adminStats(req, env); r.headers.set("cache-control", "no-store"); return r; }
       if (route === "POST /log") return await logUpload(req, env, url.origin);
       const lm = url.pathname.match(/^\/log\/([a-z2-9]{14})\/?$/);
       if (lm && req.method === "GET") return await logRead(req, env, lm[1]);
@@ -3869,8 +3801,15 @@ export default {
     ctx.waitUntil(cleanupStats(env).catch((e) => console.log("stats cleanup error", e && e.stack)));
     ctx.waitUntil(endGifts(env).then(() => enforceQuota(env)).catch((e) => console.log("quota error", e && e.stack)));
     ctx.waitUntil(indexNow(env).catch((e) => console.log("indexnow error", e && e.stack)));
+    ctx.waitUntil(runAlerts(env).catch((e) => console.log("alerts error", e && e.stack)));
+    ctx.waitUntil(runErrors(env).catch((e) => console.log("errors alert error", e && e.stack)));
+    ctx.waitUntil(runBackupDrill(env).catch((e) => console.log("backup drill error", e && e.stack)));
+    ctx.waitUntil(runWeekly(env).catch((e) => console.log("weekly report error", e && e.stack)));
   },
 };
+
+// every 500+ answer is counted per route group for the daily error alert (watch.js)
+export default watched(app, (env, k) => bump(env, k, 1, [ZONES[0]]), () => fail("Echo Cloud had a problem - try again", 500));
 
 
 // ----- cloud games (12 Nov 2026) -----

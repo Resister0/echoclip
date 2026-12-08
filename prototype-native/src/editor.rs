@@ -17,7 +17,7 @@ pub const OVERLAY_ID: &str = "63";
 /// timeline: left gutter with the track names (Echo's LP)
 pub const LP: f64 = 104.0;
 /// timeline rows (y ranges inside the timeline area, logical px) - editor.slint draws the same numbers
-// Echo's timeline (.eruler 26 px, .etrack 64 px + 12 px gap, text lanes 34 px, Effects track only with boxes)
+// Echo's timeline (.eruler 26 px, .etrack 64 px + 12 px gap, text and box lanes 34 px)
 pub const ROW_RULER: (f64, f64) = (0.0, 26.0);
 pub const ROW_VIDEO: (f64, f64) = (38.0, 102.0);
 pub const AUD_Y: f64 = 114.0;
@@ -35,7 +35,8 @@ pub struct TlLayout {
     /// separated-audio rows: one per source track (Echo: rows by track), top of the Text track
     pub aud_rows: Vec<u32>,
     pub text_y: f64,
-    pub fx: Option<(f64, f64)>,
+    /// lane of every box (blur, zoom, picture): they share the text lanes (ed_lanes.rs)
+    pub box_lane: Vec<usize>,
     /// video layers above the main track (Echo's eotrack): rows, the main track's top, the audio track's top
     pub ov_rows: usize,
     pub video_y: f64,
@@ -399,6 +400,8 @@ pub struct Editor {
     pub layer_msg: Option<&'static str>,
     /// the timeline mouse's last y in WINDOW px (a dragged piece follows it upward - drag up = layer)
     pub mouse_y: f64,
+    /// video lanes shown at least (empty ones made from the right-click menu, ed_lanes.rs)
+    pub lanes_min: u32,
     /// the timeline's top in the window (logical px, editor.slint Ed.tl-top): it moves when layer rows come / go
     pub tl_top: f64,
     /// the file mpv has loaded for the preview when it isn't the clip (a piece from another file, Media)
@@ -563,33 +566,6 @@ impl Proj {
 }
 
 /// the timeline row of every text, and how many rows there are (Editor::layout)
-pub fn text_rows(texts: &[Txt]) -> (Vec<usize>, usize) {
-    let mut order: Vec<usize> = (0..texts.len()).collect();
-    order.sort_by(|&a, &b| texts[a].start.partial_cmp(&texts[b].start).unwrap_or(std::cmp::Ordering::Equal));
-    let mut rows: Vec<Vec<(f64, f64)>> = vec![];
-    let free = |rows: &Vec<Vec<(f64, f64)>>, l: usize, s: f64, e: f64| rows.get(l).is_none_or(|r| r.iter().all(|&(a, b)| b <= s + 0.001 || a >= e - 0.001));
-    let mut lane = vec![usize::MAX; texts.len()];
-    for pass in 0..2 {
-        for &i in &order {
-            let t = &texts[i];
-            if lane[i] != usize::MAX {
-                continue;
-            }
-            let l = match (pass, t.lane) {
-                (0, Some(w)) if free(&rows, w as usize, t.start, t.end) => w as usize,
-                (0, _) => continue,
-                _ => (0..).find(|&l| free(&rows, l, t.start, t.end)).unwrap_or(0),
-            };
-            while rows.len() <= l {
-                rows.push(vec![]);
-            }
-            rows[l].push((t.start, t.end));
-            lane[i] = l;
-        }
-    }
-    (lane, rows.len().max(1))
-}
-
 pub fn fmt_t(t: f64) -> String {
     let t = t.max(0.0);
     let ds = (t * 10.0).floor() as u64;
@@ -773,6 +749,7 @@ impl Editor {
             msel: vec![],
             layer_msg: None,
             mouse_y: 0.0,
+            lanes_min: 0,
             tl_top: 0.0,
             loaded: None,
             srcs: Default::default(),
@@ -1969,74 +1946,6 @@ impl Editor {
         t
     }
 
-    /// Echo's text lanes: texts / captions showing at the same time get their own row. A text dragged to a row keeps
-    /// it while that row is free at its time; the rest take the first free row (by start)
-    pub fn layout(&self) -> TlLayout {
-        let (lane, lanes) = text_rows(&self.p.texts);
-        let mut aud_rows: Vec<u32> = self.p.audio.iter().map(|a| a.track).collect();
-        aud_rows.sort();
-        aud_rows.dedup();
-        let ov_rows = self.p.over.iter().map(|o| o.row as usize).max().unwrap_or(0);
-        let video_y = ROW_VIDEO.0 + ov_rows as f64 * OV_H;
-        let aud_y = AUD_Y + ov_rows as f64 * OV_H;
-        let text_y = if aud_rows.is_empty() { aud_y } else { aud_y + aud_rows.len() as f64 * AUD_H - 4.0 + 12.0 };
-        let text_end = text_y + lanes as f64 * LANE_H;
-        let fx = if self.p.boxes.is_empty() { None } else { Some((text_end + 12.0, text_end + 12.0 + LANE_H)) };
-        let h = fx.map(|f| f.1).unwrap_or(text_end) + 16.0;
-        TlLayout { lane, lanes, aud_rows, text_y, fx, h, ov_rows, video_y, aud_y }
-    }
-
-    /// which piece / text block is at (x, y): (kind 's'/'t'/'b', index, part 'l'/'m'/'r')
-    pub fn tl_hit(&self, x: f64, y: f64) -> Option<(char, usize, char)> {
-        let t = (x - LP) / self.pps;
-        let edge = 9.0 / self.pps;
-        let lay = self.layout();
-        let part = |a: f64, z: f64| if z - a > 3.0 * edge && t - a < edge { 'l' } else if z - a > 3.0 * edge && z - t < edge { 'r' } else { 'm' };
-        // layers: row r sits (ov_rows - r) rows above the main track
-        if lay.ov_rows > 0 && y >= ROW_VIDEO.0 && y < lay.video_y {
-            let r = lay.ov_rows as u32 - ((y - ROW_VIDEO.0) / OV_H) as u32;
-            for (i, o) in self.p.over.iter().enumerate().rev() {
-                if o.row == r && t >= o.at && t < o.at + o.len().max(8.0 / self.pps) {
-                    return Some(('o', i, part(o.at, o.at + o.len())));
-                }
-            }
-        }
-        if y >= lay.video_y && y < lay.video_y + 64.0 {
-            for (i, s) in self.p.segs.iter().enumerate() {
-                // a deleted picture (the clip's last piece, kept only for its length) can't be clicked or dragged
-                if t >= s.at && t < s.at + s.len() && !s.vhide() {
-                    // a reversed piece has no trim handles (Echo: isMan)
-                    return Some(('s', i, if s.rev() { 'm' } else { part(s.at, s.at + s.len()) }));
-                }
-            }
-        }
-        if let Some(fx) = lay.fx.filter(|f| y >= f.0 && y < f.1) {
-            let _ = fx;
-            for (i, bx) in self.p.boxes.iter().enumerate().rev() {
-                if t >= bx.start && t < bx.end.max(bx.start + 6.0 / self.pps) {
-                    return Some(('b', i, part(bx.start, bx.end)));
-                }
-            }
-        }
-        if !lay.aud_rows.is_empty() && y >= lay.aud_y && y < lay.aud_y + lay.aud_rows.len() as f64 * AUD_H {
-            let r = ((y - lay.aud_y) / AUD_H) as usize;
-            for (i, a) in self.p.audio.iter().enumerate().rev() {
-                if lay.aud_rows.get(r) == Some(&a.track) && t >= a.at && t < a.at + a.len().max(8.0 / self.pps) {
-                    return Some(('a', i, part(a.at, a.at + a.len())));
-                }
-            }
-        }
-        if y >= lay.text_y && y < lay.text_y + lay.lanes as f64 * LANE_H {
-            let l = ((y - lay.text_y) / LANE_H) as usize;
-            for (i, tx) in self.p.texts.iter().enumerate().rev() {
-                if lay.lane[i] == l && t >= tx.start && t < tx.end.max(tx.start + 8.0 / self.pps) {
-                    return Some(('t', i, part(tx.start, tx.end)));
-                }
-            }
-        }
-        None
-    }
-
     fn follow_piece(&mut self, follow: &[(usize, f64, f64, Vec<(f64, f64)>)], d: f64) {
         for (k, s0, e0, ws) in follow {
             if let Some(t) = self.p.texts.get_mut(*k) {
@@ -2053,34 +1962,6 @@ impl Editor {
     /// selected, alone or as part of a multi-selection
     pub fn is_sel(&self, s: Sel) -> bool {
         self.sel == Some(s) || self.msel.contains(&s)
-    }
-
-    /// every block on the timeline with its rectangle (content x0, x1, y0, y1) - box-select hit test
-    pub fn block_rects(&self) -> Vec<(Sel, f64, f64, f64, f64)> {
-        let lay = self.layout();
-        let px = |t: f64| LP + t * self.pps;
-        let mut v = vec![];
-        for (i, g) in self.p.segs.iter().enumerate() {
-            v.push((Sel::Seg(i), px(g.at), px(g.at + g.len()), lay.video_y, lay.video_y + 64.0));
-        }
-        for (i, a) in self.p.audio.iter().enumerate() {
-            let r = lay.aud_rows.iter().position(|t| *t == a.track).unwrap_or(0) as f64;
-            v.push((Sel::Aud(i), px(a.at), px(a.at + a.len()).max(px(a.at) + 8.0), lay.aud_y + r * AUD_H, lay.aud_y + r * AUD_H + 40.0));
-        }
-        for (i, o) in self.p.over.iter().enumerate() {
-            let y = ROW_VIDEO.0 + (lay.ov_rows as f64 - o.row as f64) * OV_H;
-            v.push((Sel::Ov(i), px(o.at), px(o.at + o.len()).max(px(o.at) + 8.0), y, y + 64.0));
-        }
-        for (i, t) in self.p.texts.iter().enumerate() {
-            let y = lay.text_y + lay.lane[i] as f64 * LANE_H;
-            v.push((Sel::Txt(i), px(t.start), px(t.end).max(px(t.start) + 8.0), y, y + 32.0));
-        }
-        if let Some(fx) = lay.fx {
-            for (i, b) in self.p.boxes.iter().enumerate() {
-                v.push((Sel::Box(i), px(b.start), px(b.end).max(px(b.start) + 8.0), fx.0, fx.0 + 32.0));
-            }
-        }
-        v
     }
 
     /// every other file the edit uses (pieces + sounds), in a fixed order (export inputs 1..)
@@ -2274,7 +2155,7 @@ impl Editor {
                     Some(('b', i, part)) => {
                         self.sel = Some(Sel::Box(i));
                         let bx = &self.p.boxes[i];
-                        self.drag = Some(Drag::TextTime { i, mode: part, start0: bx.start, end0: bx.end, x0: x, pushed: false, bx: true, y0: ay, lane0: 0 });
+                        self.drag = Some(Drag::TextTime { i, mode: part, start0: bx.start, end0: bx.end, x0: x, pushed: false, bx: true, y0: ay, lane0: self.layout().box_lane[i] });
                         (true, false)
                     }
                     Some((_, i, part)) => {
@@ -2380,8 +2261,8 @@ impl Editor {
                         let dt = (x - x0) / self.pps;
                         // the source's length (the clip, or the other file it came from)
                         let src_len = orig.src().and_then(|f| self.srcs.get(f)).map(|x| x.1).filter(|d| *d > 0.0).unwrap_or(self.dur).max(orig.end);
-                        // at most one new row above the highest other layer
-                        let top = self.p.over.iter().enumerate().filter(|(k, _)| *k != i).map(|(_, o)| o.row).max().unwrap_or(0) + 1;
+                        // at most one new row above the highest other layer (or into an empty lane)
+                        let top = (self.p.over.iter().enumerate().filter(|(k, _)| *k != i).map(|(_, o)| o.row).max().unwrap_or(0) + 1).max(self.lanes_min);
                         let Some(o) = self.p.over.get_mut(i) else { return (false, false) };
                         match mode {
                             'l' => {
@@ -2460,10 +2341,12 @@ impl Editor {
                             self.drag = Some(Drag::TextTime { i, mode, start0, end0, x0, pushed: true, bx, y0, lane0 });
                         }
                         // up / down: another row (one more than there are makes a new one)
-                        if mode == 'm' && !bx {
+                        if mode == 'm' {
                             let rows = self.layout().lanes;
                             let nl = (lane0 as f64 + ((ay - y0) / LANE_H).round()).clamp(0.0, rows as f64) as u32;
-                            if let Some(t) = self.p.texts.get_mut(i) {
+                            if let Some(b) = self.p.boxes.get_mut(i).filter(|_| bx) {
+                                b.extra.insert("lane".into(), json!(nl));
+                            } else if let Some(t) = self.p.texts.get_mut(i).filter(|_| !bx) {
                                 if nl as usize != lane0 || t.lane.is_some() {
                                     t.lane = Some(nl);
                                 }
@@ -2535,7 +2418,7 @@ impl Editor {
                     return (true, true);
                 }
                 if let Some(Drag::Piece { i, mode: 'm', pushed: true, y0, orig, .. }) = &d {
-                    // dragged UP: becomes a layer above the main video (Echo)
+                    // dragged UP: becomes a layer in the lane it was dropped on (ed_lanes.rs piece_lane)
                     if ay - y0 < -40.0 && *i < self.p.segs.len() {
                         if self.p.segs.len() < 2 || orig.freeze() {
                             // back to how it was before the drag (its captions / audio followed it)
@@ -2554,7 +2437,7 @@ impl Editor {
                         let mut extra = serde_json::Map::new();
                         extra.insert("src".into(), json!(s.src().unwrap_or("")));
                         self.p.over.push(Ovl { start: s.start, end: s.end, speed: s.speed, at: s.at, x: 0.5, y: 0.5, scale: 1.0,
-                            sound: s.extra.get("amute").and_then(|x| x.as_bool()) != Some(true), row: 1, extra });
+                            sound: s.extra.get("amute").and_then(|x| x.as_bool()) != Some(true), row: self.piece_lane(*y0 - ay), extra });
                         self.sel = Some(Sel::Ov(self.p.over.len() - 1));
                         self.layer_msg = Some("Moved to a layer above - resize it in the panel or drag it on the video");
                         return (true, true);
@@ -2650,16 +2533,6 @@ mod export_choice_tests {
         Editor::new(PathBuf::from("clip.mp4"), "clip".into(), 10.0, 1920, 1080)
     }
 
-    #[test]
-    fn text_rows_keep_a_dragged_row() {
-        let mk = |a: f64, b: f64, lane: Option<u32>| Txt { text: "x".into(), raw: "x".into(), start: a, end: b, x: 0.5, y: 0.5, size: 0.08, color: "ffffff".into(), cap: false, own: false, words: vec![], hl: String::new(), anim: String::new(), lane };
-        // two at the same time stack; one later goes back to the top row
-        assert_eq!(text_rows(&[mk(0.0, 2.0, None), mk(1.0, 3.0, None), mk(4.0, 5.0, None)]), (vec![0, 1, 0], 2));
-        // dragged to row 1 on its own: it stays there
-        assert_eq!(text_rows(&[mk(0.0, 2.0, None), mk(4.0, 5.0, Some(1))]), (vec![0, 1], 2));
-        // its row is taken at that time by another dragged one: it takes the first free row instead
-        assert_eq!(text_rows(&[mk(0.0, 2.0, Some(0)), mk(1.0, 3.0, Some(0))]), (vec![0, 1], 2));
-    }
     #[test]
     fn frame_rate_never_goes_above_the_clip() {
         assert_eq!(fps_choices(144), vec![144, 120, 60, 30]);

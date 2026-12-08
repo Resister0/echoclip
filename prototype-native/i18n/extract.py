@@ -134,7 +134,7 @@ def chains(expr):
 
 # ---------------------------------------------------------------- .rs
 SKIP_LINE = re.compile(r"log_line\(|\blog\(|elog\(|eprintln!|println!|panic!|unreachable!|\.expect\(|debug_assert|assert|#\[|"
-                       r"\blog_to\(|name\.strip_prefix|plog|ui_log\(|\bwlog|log::|tracing::|Command::new\(|:bold|eq_ignore_ascii_case\(.Segoe")
+                       r"\blog_to\(|uistall::mark\(|to_raw\(|name\.strip_prefix|plog|ui_log\(|\bwlog|log::|tracing::|Command::new\(|:bold|eq_ignore_ascii_case\(.Segoe")
 NOT_TEXT = re.compile(r"^[a-z0-9_.:/\\-]*$|^https?://|^[A-Z0-9_]+$|^\.|^[\w.-]+\.(json|png|svg|exe|dll|log|txt|mp4|ts|mkv|jpg|webp|ico|sig|tmp|desktop|so)$"
                       r"|^--|^-[a-z]|^\{[^}]|^#[0-9a-fA-F]|^[a-z]+:|^Mozilla/|^application/|^text/|^image/|^video/|^audio/")
 
@@ -196,6 +196,8 @@ AUTOCLIP_LINE = re.compile(r'^\s*\("auto_|\bname: "|set_status\(|toast\(|return 
 LOG_ONLY = ["no answer for a part", "no upload id", "part answered {}: {}", "the copy is shorter than expected", "{} bytes sent, Echo Cloud has {}"]
 EXTRA = ["CLIPS", "FOLDERS", "TAGS", "RECORDING", "STORAGE", "APP", "Off - click to set"]
 # badge names and what they mean come from the server (cloud/src/badges.js)
+# the Tidy up tags (tidy.rs): one capital word each looks like a constant to NOT_TEXT, so they stayed English
+EXTRA += ["ORIGINAL", "EDIT"]
 EXTRA += ["Echo team", "Works on Echo", "Early Supporter", "Paid for Echo when it was new", "Supporter", "Helps pay for Echo", "Tester", "Runs the beta builds and reports bugs", "Clipper of the week", "Won clip of the week in the Echo Discord", "Booster", "Boosts the Echo Discord", "Early", "Made a profile in Echo's first year"]
 
 def main():

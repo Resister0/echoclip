@@ -243,6 +243,44 @@ pub fn quiet_saved() -> bool {
     QUIET_SAVED.swap(false, Ordering::Relaxed)
 }
 
+/// a Record is starting or saving: the header's once-a-second redraw (rec_core) leaves "Starting…" / "Saving…" on the
+/// button instead of its time or "Record"
+pub fn busy() -> bool {
+    BUSY.load(Ordering::Relaxed)
+}
+
+/// the Record button's words from the header's redraw: "Stop · 1:05" while a Record runs, "Record" otherwise - left
+/// alone while it starts or saves ("Starting…" / "Saving…")
+pub fn rec_label(a: &AppWindow, secs: Option<u64>) {
+    if busy() {
+        return;
+    }
+    match secs {
+        Some(s) => a.set_rec_long(format!("Stop · {}:{:02}", s / 60, s % 60).into()),
+        None => {
+            a.set_rec_long_on(false);
+            a.set_rec_long("Record".into());
+        }
+    }
+}
+
+static AUTO_SHOWN: AtomicBool = AtomicBool::new(false);
+/// the Record menu's "Record whole games" switch, from the header's redraw: only the first time - after that main.rs's
+/// S.set follows the setting (7 Dec 2026: the recorder's copy is only updated after the save delay, so every second
+/// the redraw switched the menu back for a moment)
+pub fn first_auto(a: &AppWindow, on: bool) {
+    if !AUTO_SHOWN.swap(true, Ordering::Relaxed) {
+        a.set_rec_auto(on);
+    }
+}
+
+/// the Record menu's "Recording settings…": Quality on its Recording tab (7 Dec 2026: it opened on Clipping, so the
+/// Recording settings weren't where you landed)
+pub fn open_rec_settings(a: &AppWindow) {
+    a.global::<crate::S>().invoke_set("quality_tab".into(), "rec".into());
+    crate::cloud::open_settings_at(a, "quality");
+}
+
 /// Record / Stop clicked: "Saving recording…" -> "Recording saved" + the recording opens in the player, or
 /// "Recording - press Stop when you're done". A second click while it works does nothing.
 pub fn record_click(a: &AppWindow) {
@@ -254,6 +292,11 @@ pub fn record_click(a: &AppWindow) {
     if stopping {
         QUIET_SAVED.store(true, Ordering::Relaxed);
         crate::toast(a, "Saving recording…");
+    } else {
+        // 7 Dec 2026: red with "Starting…" at once - with other Recording settings the recorder restarts first (about
+        // a second), and the button sat there greyed out, which looked like nothing happened
+        a.set_rec_long_on(true);
+        a.set_rec_long("Starting…".into());
     }
     let w = a.as_weak();
     std::thread::spawn(move || {
@@ -265,6 +308,10 @@ pub fn record_click(a: &AppWindow) {
             }
             let Some(a) = w.upgrade() else { return };
             a.set_rec_busy(false);
+            // started: the running look now, not after the next once-a-second redraw
+            if matches!(r, Ok(None)) && !stopping {
+                rec_label(&a, Some(0));
+            }
             match r {
                 Ok(Some(p)) => {
                     let lib = crate::LIB.with(|l| l.borrow().clone());
@@ -304,4 +351,55 @@ pub fn log_toast(msg: &str) {
     if ["os error", "error", "couldn't", "could not", "can't", "failed", "is open in"].iter().any(|k| l.contains(k)) {
         echo_core::recorder::log_line(&format!("ui: {}", msg.chars().take(400).collect::<String>()));
     }
+}
+
+/// Echo's window is shown, not minimized and has the focus (the player keeps mpv longer then: memtrim::player_idle)
+pub fn in_front(a: &AppWindow) -> bool {
+    let w = a.window();
+    crate::WIN_FOCUSED.with(|f| f.get()) && w.is_visible() && !w.is_minimized()
+}
+
+/// what the stall watch (uistall.rs) asks the window on every tick: None = the window is gone, else whether it's in
+/// front and which page it shows
+pub fn stall_probe(a: &AppWindow) -> impl Fn() -> Option<(bool, String)> + 'static {
+    let w = a.as_weak();
+    move || w.upgrade().map(|a| (crate::WIN_FOCUSED.with(|f| f.get()) && a.window().is_visible(), a.get_view().to_string()))
+}
+
+thread_local! {
+    /// the newest home_still_later; a newer one (or home_still_cancel) makes an older timer do nothing
+    static STILL_GEN: Cell<u32> = const { Cell::new(0) };
+}
+
+/// Home's paused clip goes into mpv a moment after Home opened instead of at once (7 Dec 2026). Loading a file holds
+/// the window while mpv sets up the decoder and draws the first frame - measured ~100-190 ms with hardware decoding on
+/// an RX 9070 XT (none with software decoding; ⚠ NVIDIA / Intel not measured) - and in the same instant as the click
+/// that was a hitch on every Settings -> Home. A later moment helps on any PC: nothing moves then, and Home shows the
+/// clip's sharp still meanwhile (play() set it), so the picture doesn't change. Playing it (or any clip) first cancels.
+pub fn home_still_later(a: &AppWindow, p: &Rc<RefCell<crate::Player>>, path: std::path::PathBuf, at: f64) {
+    p.borrow_mut().pending = None;
+    let g = STILL_GEN.with(|x| {
+        x.set(x.get().wrapping_add(1));
+        x.get()
+    });
+    let (w, p) = (a.as_weak(), p.clone());
+    slint::Timer::single_shot(Duration::from_millis(350), move || {
+        let Some(a) = w.upgrade() else { return };
+        if STILL_GEN.with(|x| x.get()) != g || a.get_view() != "home" || a.global::<crate::Play>().get_inline_active() {
+            return;
+        }
+        let mut pb = p.borrow_mut();
+        if !pb.open || pb.pending.is_some() {
+            return; // closed, or another clip on its way meanwhile
+        }
+        pb.pending = Some((path, at));
+        pb.start_paused = true;
+        drop(pb);
+        a.window().request_redraw();
+    });
+}
+
+/// a clip is played for real: a waiting home_still_later does nothing
+pub fn home_still_cancel() {
+    STILL_GEN.with(|x| x.set(x.get().wrapping_add(1)));
 }

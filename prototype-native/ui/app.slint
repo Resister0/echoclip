@@ -1,6 +1,6 @@
 // Echo native UI prototype - library + player in Slint, styled from Echo's ui/index.html (Violet theme).
 import { ListView } from "std-widgets.slint";
-import { T, Ic, Icon, Tip, TipArea, TipLayer, Toast, Notes, Note, ToastLayer, IconBtn, Btn, BarBtn, Badge, Pill, Kbd, MenuRow, CopyCfg, SlantTicks } from "theme.slint";
+import { T, Ic, Icon, Tip, TipArea, TipLayer, Toast, Notes, Note, ToastLayer, IconBtn, Btn, BarBtn, Badge, Pill, Kbd, MenuRow, MenuSwitchRow, CopyCfg, SlantTicks } from "theme.slint";
 export { CopyCfg } // Copy menu sizes + default (copy.rs)
 import { Card, GridRow, FOpt, FLine, Flip, HoverVid, Lib, CDrag, CardView, ListCard, SavingCard, FilterPanel, FPill } from "library.slint";
 import { Play, PlayerView } from "player.slint";
@@ -183,9 +183,9 @@ component NavBtn inherits Rectangle {
     // one (text-coloured, so it follows any theme)
     background: zone == "into" || card-over ? T.accent.with-alpha(0.16) : on ? T.text.with-alpha(0.05) : ta.has-hover && !FDrag.on ? T.text.with-alpha(0.035) : transparent;
     border-color: zone == "into" || card-over ? T.accent : transparent;
-    animate background, border-color { duration: 200ms; enabled: !T.rgb-live; }
+    animate background, border-color { duration: 200ms; enabled: T.motion && !T.rgb-live; }
     transform-scale: ta.pressed && !root.dragged ? 0.98 : 1;
-    animate transform-scale { duration: 90ms; }
+    animate transform-scale { duration: 90ms; enabled: T.motion; }
     ta := TouchArea {
         mouse-cursor: root.dragged ? MouseCursor.grabbing : MouseCursor.pointer;
         changed has-hover => {
@@ -448,7 +448,7 @@ component FlatBtn inherits Rectangle {
     width: fl.preferred-width;
     border-radius: T.r-m;
     background: ta.has-hover || root.active ? T.text.mix(T.accent, 0.7).with-alpha(0.08) : transparent;
-    animate background { duration: T.fade; enabled: !T.rgb-live; }
+    animate background { duration: T.fade; enabled: T.motion && !T.rgb-live; }
     ta := TouchArea {
         mouse-cursor: pointer;
         clicked => { root.clicked(); }
@@ -541,7 +541,7 @@ component PageWord inherits Rectangle {
     min-width: txt.preferred-width + 8px;
     border-radius: T.r-m;
     background: ta.has-hover && !root.on ? T.text.with-alpha(0.05) : transparent;
-    animate background { duration: 120ms; }
+    animate background { duration: 120ms; enabled: T.motion; }
     ta := TouchArea {
         mouse-cursor: pointer;
         clicked => { root.clicked(); }
@@ -563,7 +563,7 @@ component PageWord inherits Rectangle {
         color: root.on ? T.accent-text.mix(T.text, 0.35) : ta.has-hover ? T.text : T.muted;
         horizontal-alignment: center;
         vertical-alignment: center;
-        animate color { duration: 200ms; }
+        animate color { duration: 200ms; enabled: T.motion; }
     }
 }
 
@@ -604,6 +604,9 @@ export component AppWindow inherits Window {
     icon: @image-url("echo-icon.png");
     // Echo's own title bar (merged with the header) - no Windows frame. ECHO_NATIVE_FRAME=1 = old frame
     in property <bool> custom-frame: true;
+    // Linux: Echo draws its own thin window edge (KWin / Mutter draw no shadow or edge round a frameless window);
+    // Windows 11 draws its own (titlebar.rs window_edge). 8 Dec 2026, a tester: "it looks like it's just floating"
+    in property <bool> edge-line;
     // Linux: start a window drag only after the mouse moves 4 px with the button down (a drag on press hands the
     // pointer to the compositor, so the 2nd click of a double-click never arrived = no double-click maximize)
     in property <bool> drag-on-move: false;
@@ -709,6 +712,8 @@ export component AppWindow inherits Window {
     in property <int> rec-lost: -1;         // frames lost in the running recording (-1 = none running / no counter)
     in property <string> rec-lost-tip;
     in property <bool> rec-busy; // Record is busy (starting / saving the recording): disabled look
+    in-out property <bool> rec-auto; // Settings "Record whole games" (the Record button's menu)
+    in-out property <bool> rec-paused; // Pause recording = privacy mode on (the Record button's menu, the tray, the privacy key)
     in property <bool> combine-busy; // a montage is being made (rec_core::combine_ui)
     in property <bool> rec-mic-off;
     in property <string> rec-saving;
@@ -928,7 +933,7 @@ export component AppWindow inherits Window {
                     font-family: "Cantarell";
                     // a clip is open over the page: only the page name fades, the rest of the bar stays lit (10 Nov)
                     opacity: root.player-open && !Ed.open && !Ed.opening && !Play.full && !Play.inline ? 0.4 : 1;
-                    animate opacity { duration: 150ms; }
+                    animate opacity { duration: 150ms; enabled: T.motion; }
                 }
             }
             Rectangle {
@@ -1187,8 +1192,60 @@ export component AppWindow inherits Window {
                 on: root.rec-long-on;
                 text: Tr.t(root.rec-long);
                 tip: Tr.t(root.rec-long-on ? "Stop and save the recording" : "Record everything until you stop");
-                enabled: !root.rec-busy;
+                // not greyed while it starts or saves: it reads "Starting…" / "Saving…" (a second click does nothing)
+                menu: true;
                 clicked => { root.rec-act("long"); }
+                menu-clicked => { recmenu.show(); }
+                recmenu := PopupWindow {
+                    x: parent.width - self.width;
+                    y: parent.height + 6px;
+                    width: rmbody.width;
+                    height: rmbody.height;
+                    close-policy: close-on-click-outside;
+                    rmbody := Rectangle {
+                        width: 290px;
+                        height: rmvl.preferred-height;
+                        background: T.panel;
+                        border-radius: T.r-m;
+                        border-width: 1phx;
+                        border-color: T.line;
+                        drop-shadow-blur: 40px;
+                        drop-shadow-offset-y: 14px;
+                        drop-shadow-color: #000000bb;
+                        TouchArea { }
+                        rmvl := VerticalLayout {
+                            padding: 5px;
+                            MenuSwitchRow {
+                                on: root.rec-auto;
+                                text: Tr.t("Record whole games");
+                                sub: Tr.t("Starts when a game opens and saves when it closes.");
+                                // stays open, so the switch is seen moving
+                                toggled => {
+                                    root.rec-auto = !root.rec-auto;
+                                    S.set("auto_record", root.rec-auto ? "true" : "false");
+                                }
+                            }
+                            // 8 Dec 2026: the on/off switch a tester asked for - the privacy key's pause, without a key
+                            MenuSwitchRow {
+                                on: root.rec-paused;
+                                text: Tr.t("Pause recording");
+                                sub: Tr.t("Nothing is recorded and the replay buffer is emptied until you turn it off.");
+                                toggled => {
+                                    root.rec-paused = !root.rec-paused;
+                                    root.rec-act("pause");
+                                }
+                            }
+                            Rectangle { height: 9px; Rectangle { y: 4px; height: 1phx; background: T.line; } }
+                            MenuRow {
+                                text: Tr.t("Recording settings…");
+                                clicked => {
+                                    recmenu.close();
+                                    root.rec-act("recset");
+                                }
+                            }
+                        }
+                    }
+                }
             }
             savebtn := BarBtn {
                 y: 8px;
@@ -1273,7 +1330,7 @@ export component AppWindow inherits Window {
                             x: parent.sel == 0 ? pw0.x + (pw0.width - pw0.text-width) / 2 : parent.sel == 2 ? pw2.x + (pw2.width - pw2.text-width) / 2 : pw1.x + (pw1.width - pw1.text-width) / 2;
                             width: parent.sel == 0 ? pw0.text-width : parent.sel == 2 ? pw2.text-width : pw1.text-width;
                             background: @linear-gradient(90deg, T.g0 0%, T.g2 100%);
-                            animate x, width { duration: 240ms; easing: cubic-bezier(0.3, 0.7, 0.2, 1); }
+                            animate x, width { duration: 240ms; easing: cubic-bezier(0.3, 0.7, 0.2, 1); enabled: T.motion; }
                         }
                     }
                     // a thin line between the pages and the clip list, a little shorter than the row with soft ends
@@ -1301,7 +1358,7 @@ export component AppWindow inherits Window {
                         // Settings has its own list here (SettingsNav below); the clips list fades out for it
                         x: root.view == "settings" ? -10px : 0px;
                         opacity: root.view == "settings" ? 0 : 1;
-                        animate x, opacity { duration: 180ms; easing: ease-out; }
+                        animate x, opacity { duration: 180ms; easing: ease-out; enabled: T.motion; }
                         visible: self.opacity > 0.01;
                         content-height: max(min(self.height, navcol.preferred-height), navcol.min-height);
                         // a window made taller: no empty room under the last row
@@ -1625,9 +1682,12 @@ export component AppWindow inherits Window {
                                         color: root.acct-signed ? T.muted : T.text;
                                         vertical-alignment: center;
                                     }
-                                    // drawn x (the font has no "✕" - it showed as an empty box)
+                                    // drawn x (the font has no "✕" - it showed as an empty box). 7 Dec 2026: only while the
+                                    // mouse is on the row (fades in), so the row stays quiet - hiding it never needs an account
                                     if !root.acct-signed: Rectangle {
                                         width: 14px;
+                                        opacity: acta.has-hover || axa.has-hover ? 1 : 0;
+                                        animate opacity { duration: acta.has-hover || axa.has-hover ? 120ms : 200ms; enabled: T.motion; }
                                         Icon {
                                             y: 5px;
                                             width: 12px;
@@ -1876,7 +1936,7 @@ export component AppWindow inherits Window {
                                 width: min(fhl.preferred-width, 320px);
                                 border-radius: T.r-m;
                                 background: fta.has-hover || root.fopen ? #ffffff0f : transparent;
-                                animate background { duration: T.fade; enabled: !T.rgb-live; }
+                                animate background { duration: T.fade; enabled: T.motion && !T.rgb-live; }
                                 fta := TouchArea {
                                     mouse-cursor: pointer;
                                     clicked => { root.fopen = !root.fopen; }
@@ -1959,7 +2019,7 @@ export component AppWindow inherits Window {
                                     background: T.panel;
                                     border-width: 1px;
                                     border-color: sti.has-focus ? T.accent : shov.has-hover ? T.line.mix(T.text, 0.9) : T.line;
-                                    animate border-color { duration: 120ms; }
+                                    animate border-color { duration: 120ms; enabled: T.motion; }
                                     sta := TouchArea {
                                         mouse-cursor: MouseCursor.text;
                                         clicked => { sti.focus(); }
@@ -2488,7 +2548,7 @@ export component AppWindow inherits Window {
         // eases in (a little quicker on the way out). The drawer itself stays put - only its content rises 8 px
         // inside it - so it never slides over the card's top line
         property <float> k: root.st-show ? 1 : 0;
-        animate k { duration: root.st-show ? 190ms : 130ms; easing: ease-out; }
+        animate k { duration: root.st-show ? 190ms : 130ms; easing: ease-out; enabled: T.motion; }
         visible: self.k > 0.01;
         opacity: self.k;
         clip: true;
@@ -2834,11 +2894,11 @@ export component AppWindow inherits Window {
         property <bool> on: Lib.ctrl-held && !root.player-open && root.picked-n == 0;
         x: (root.width - self.width) / 2;
         y: root.height - 18px - self.height + (self.on ? 0px : 8px);
-        animate y { duration: Lib.ctrl-inst ? 0ms : 150ms; }
+        animate y { duration: Lib.ctrl-inst ? 0ms : 150ms; enabled: T.motion; }
         width: khl.preferred-width;
         height: khl.preferred-height;
         opacity: self.on ? 1 : 0;
-        animate opacity { duration: Lib.ctrl-inst ? 0ms : 150ms; }
+        animate opacity { duration: Lib.ctrl-inst ? 0ms : 150ms; enabled: T.motion; }
         visible: self.opacity > 0.01;
         background: T.panel;
         border-width: 1px;
@@ -2967,7 +3027,7 @@ export component AppWindow inherits Window {
         }
         Rectangle {
             y: parent.down ? 0 : -62px;
-            animate y { duration: 140ms; easing: ease-out; }
+            animate y { duration: 140ms; easing: ease-out; enabled: T.motion; }
             height: 60px;
             background: root.win-max ? T.panel : transparent;
             border-bottom-left-radius: root.win-max ? T.r-m : 0;
@@ -2994,6 +3054,11 @@ export component AppWindow inherits Window {
                 }
             }
         }
+    }
+    // the thin window edge (Linux; drawn over everything, takes no clicks)
+    if root.edge-line && !root.win-max && !Play.full: Rectangle {
+        border-width: 1phx;
+        border-color: T.text.with-alpha(0.16);
     }
     // resize edges (frameless window, not when maximized / fullscreen)
     if root.custom-frame && !root.win-max && !Play.full: Rectangle {

@@ -151,7 +151,7 @@ export component PSwitch inherits Rectangle {
     height: 22px;
     border-radius: T.r-s;
     background: on ? T.accent : swa.has-hover ? T.text.with-alpha(0.14) : T.text.with-alpha(0.10);
-    animate background { duration: 150ms; enabled: !T.rgb-live; }
+    animate background { duration: 150ms; enabled: T.motion && !T.rgb-live; }
     Rectangle {
         x: root.on ? 21px : 3px;
         y: 3px;
@@ -159,7 +159,7 @@ export component PSwitch inherits Rectangle {
         height: 16px;
         border-radius: 4px;
         background: root.on ? T.on-accent : T.muted;
-        animate x { duration: 150ms; easing: ease-out; }
+        animate x { duration: 150ms; easing: ease-out; enabled: T.motion; }
     }
     swa := TouchArea {
         mouse-cursor: pointer;

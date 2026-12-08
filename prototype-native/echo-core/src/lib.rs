@@ -2,7 +2,7 @@
 //! The modules below are Echo's own files from src-tauri/src, compiled UNCHANGED via #[path]: one source of truth,
 //! so every recorder / settings / hotkey / cloud fix made for Echo is in the native app too. None of them use Tauri.
 //! When the Tauri app is retired, move these files here and drop the #[path] lines.
-#![allow(unused_imports, unused_variables, unused_mut, clippy::all)]
+#![allow(unused_imports, unused_variables, unused_mut)]
 
 #[path = "../../../src-tauri/src/net.rs"]
 pub mod net;
@@ -24,8 +24,14 @@ pub mod framecount; // where frames go missing on Windows (screen vs encoder), u
 pub mod encgpu; // Settings > Quality > Recording GPU
 #[path = "../../../src-tauri/src/gpuprio.rs"]
 pub mod gpuprio; // Echo's graphics work ahead of a game that keeps the card full
+#[path = "../../../src-tauri/src/encsteps.rs"]
+pub mod encsteps; // how long each step of the Windows encoder loop takes, for the per-minute log line; tests run everywhere
 #[path = "../../../src-tauri/src/encwatch.rs"]
 pub mod encwatch; // what the Windows encoder did when no picture came out in its first 5 s
+#[path = "../../../src-tauri/src/encqueue.rs"]
+pub mod encqueue; // the Windows encoder works on several frames at once when one at a time can't keep up
+#[path = "../../../src-tauri/src/hiccups.rs"]
+pub mod hiccups; // rare recording problems: the first one logged, the rest counted, one line per 10 min, 20 lines an hour at most
 #[path = "../../../src-tauri/src/framesteps.rs"]
 pub mod framesteps; // how evenly a clip's frames come, for the log after save / copy and in Send log
 #[path = "../../../src-tauri/src/vsynclock.rs"]
@@ -34,6 +40,8 @@ pub mod vsynclock; // keeps the Windows screen capture between the monitor's ref
 pub mod failtext; // why an encoder try failed, for the admin page
 #[path = "../../../src-tauri/src/diskcheck.rs"]
 pub mod diskcheck; // room for the replay buffer and the next clip
+#[path = "../../../src-tauri/src/storagecap.rs"]
+pub mod storagecap; // which clips make room under the Storage limit (never favourites) and the report for the app
 #[path = "../../../src-tauri/src/loudness.rs"]
 pub mod loudness; // how loud the mic is (the "When you shout" auto-clip)
 #[path = "../../../src-tauri/src/notifystate.rs"]

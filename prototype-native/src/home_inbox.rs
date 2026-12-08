@@ -578,14 +578,23 @@ pub fn act(a: &AppWindow, lib: &Rc<LibModel>, what: &str) -> bool {
             }
             true
         }
-        // a clip in "Up next" (Home card k): one in the pager's list becomes the clip on show; false = not in the
-        // list (an older clip after the new ones) - main.rs opens it in the player
+        // a clip in "Up next" (Home card k) becomes the clip on show; false = not in the list of all clips either
+        // (main.rs then opens it in the player)
         w if w.starts_with("up:") => {
             let Some(i) = w[3..].parse::<usize>().ok().and_then(|k| lib.index_at(library::HOME_BASE + k)) else { return false };
             match list.iter().position(|&x| x == i) {
                 Some(q) => {
                     LAST_ACT.with(|t| t.set(Some(std::time::Instant::now())));
                     set_current(lib, &list, q);
+                    true
+                }
+                // 7 Dec 2026: an older clip after the new ones joins the list (like a clip seen this run) and shows on
+                // Home as well - it opened the full player, so one list had two players
+                None if new_mode => {
+                    LAST_ACT.with(|t| t.set(Some(std::time::Instant::now())));
+                    let c = lib.clip(i);
+                    RUN.with(|r| r.borrow_mut().insert(key(&c)));
+                    CUR.with(|x| *x.borrow_mut() = c.path.to_string_lossy().to_string());
                     true
                 }
                 None => false,
@@ -624,6 +633,21 @@ pub fn keep_seen(lib: &LibModel, idx: usize) {
         s.names.insert(key(&c));
     });
     save_seen();
+}
+
+/// a button on a clip card: on Home's picture everything but the star counts as looking at the clip on show (11 Nov
+/// 2026); on a Library card, sending or editing it does (7 Dec 2026: a clip copied to Discord from the Library still
+/// said "NEW SINCE YOU LAST LOOKED" on Home)
+pub fn card_act(lib: &LibModel, row: usize, what: &str) {
+    if row >= library::HOME_BASE {
+        if what != "fav" {
+            touched(lib);
+        }
+    } else if what.starts_with("copy") || matches!(what, "link" | "cloud" | "edit" | "cap") {
+        if let Some(i) = lib.index_at(row) {
+            seen_idx(lib, i);
+        }
+    }
 }
 
 pub fn touched(lib: &LibModel) {

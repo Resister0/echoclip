@@ -66,9 +66,9 @@ pub fn set_flags(list: Vec<String>) {
     *f = Some(list);
 }
 
-/// shown in Settings and run at all
+/// shown in Settings and run at all; the server can also switch one source off ("off:auto_shout", 7 Dec 2026)
 pub fn shown(s: &Source) -> bool {
-    s.src != Src::Lol || allowed("lol")
+    (s.src != Src::Lol || allowed("lol")) && !crate::crashmark::off(s.key)
 }
 
 /// Something worth keeping. `from` = when it began (the first kill of a triple), `wait` = how long more of it may follow.

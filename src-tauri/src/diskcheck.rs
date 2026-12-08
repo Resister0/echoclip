@@ -1,6 +1,35 @@
-//! Is there room for the replay buffer and the next clip? The buffer lives in the temp folder (on Windows always on
-//! C:, wherever the clips go). When that drive runs full the recorder stops with "No space left on device" and,
-//! until now, Echo said nothing - clips just stopped saving (a tester's PC, 1 GB free, 4 Dec 2026).
+//! Is there room for the replay buffer and the next clip? The buffer lives in the temp folder on Windows (always on
+//! C:, wherever the clips go) and in Echo's cache folder on Linux (buffer_dir). When that drive runs full the
+//! recorder stops with "No space left on device" and, until now, Echo said nothing - clips just stopped saving (a
+//! tester's PC, 1 GB free, 4 Dec 2026).
+
+/// The replay buffer's folder. Windows: the temp folder, on the disk. Linux: Echo's cache folder
+/// (`$XDG_CACHE_HOME/EchoClip/buffer`, else `~/.cache/...`; the Flatpak's own cache) - it was /tmp, which is RAM (tmpfs)
+/// on Fedora / Nobara / Arch, so the buffer took GBs of the game's memory and never showed in Echo's numbers
+/// (2.7 GB on a Nobara PC, 7 Dec 2026).
+pub fn buffer_dir() -> std::path::PathBuf {
+    let old = std::env::temp_dir().join("clipper_buffer");
+    if cfg!(windows) {
+        return old;
+    }
+    linux_buffer_dir(std::env::var_os("XDG_CACHE_HOME"), std::env::var_os("HOME")).unwrap_or(old)
+}
+
+/// the recorder starting with `buf` (where it empties its own folder): the old /tmp buffer of Echo before 7 Dec 2026
+/// goes too, so its RAM comes back. Only there - tests make Recorders as well, and must not empty a running Echo's.
+pub fn drop_old_buffer(buf: &std::path::Path) {
+    let old = std::env::temp_dir().join("clipper_buffer");
+    if buf != old {
+        let _ = std::fs::remove_dir_all(old);
+    }
+}
+
+/// where the Linux buffer goes, from $XDG_CACHE_HOME / $HOME (None = neither set: the temp folder after all)
+fn linux_buffer_dir(cache: Option<std::ffi::OsString>, home: Option<std::ffi::OsString>) -> Option<std::path::PathBuf> {
+    let cache = cache.filter(|c| !c.is_empty()).map(std::path::PathBuf::from)
+        .or_else(|| home.filter(|h| !h.is_empty()).map(|h| std::path::PathBuf::from(h).join(".cache")))?;
+    Some(cache.join("EchoClip").join("buffer"))
+}
 
 /// Bytes the replay buffer takes: its length at the highest bitrate plus the sound tracks, with room to spare
 /// (segments are cut on key frames, the oldest one goes only after the next is done).
@@ -84,6 +113,15 @@ mod tests {
         // ... but a full D: is named
         let w = warning("Drive C:", need * 10, need, Some(need / 2), "Drive D:").unwrap();
         assert!(w.starts_with("Drive D: is almost full"), "{w}");
+    }
+
+    #[test]
+    fn the_linux_buffer_lives_in_the_cache_folder_not_in_tmp() {
+        use std::path::PathBuf;
+        assert_eq!(linux_buffer_dir(Some("/c".into()), Some("/h".into())), Some(PathBuf::from("/c/EchoClip/buffer")));
+        assert_eq!(linux_buffer_dir(None, Some("/h".into())), Some(PathBuf::from("/h/.cache/EchoClip/buffer")));
+        assert_eq!(linux_buffer_dir(Some("".into()), Some("/h".into())), Some(PathBuf::from("/h/.cache/EchoClip/buffer")));
+        assert_eq!(linux_buffer_dir(None, None), None);
     }
 
     #[test]

@@ -15,6 +15,8 @@
     document.body.append(d);
     d.querySelectorAll("[data-i]").forEach((b) => b.onclick = () => { d.close(); end(Number(b.dataset.i)); });
     d.oncancel = () => end(-1);
+    // Enter in a field (the email, a code) presses the last button, the one that goes ahead
+    d.addEventListener("keydown", (e) => { if (e.key === "Enter" && e.target.tagName === "INPUT") { e.preventDefault(); d.querySelector("[data-i]:last-child")?.click(); } });
     d.showModal();
   });
   window.echoWrite = async (call, path, b) => {
@@ -108,7 +110,7 @@
       l[(i + (e.key === "ArrowDown" ? 1 : -1) + l.length) % l.length].focus();
     });
     btn._menu = {
-      part(key, p) { if (p) parts.set(key, { title: "", note: "", items: [], ...p, items: (p.items || []).filter(Boolean) }); else parts.delete(key); draw(); return btn._menu; },
+      part(key, p) { if (p) parts.set(key, { title: "", note: "", ...p, items: (p.items || []).filter(Boolean) }); else parts.delete(key); draw(); return btn._menu; },
       count(n) { const b = btn.querySelector("b"); if (b) b.remove(); if (n) btn.insertAdjacentHTML("beforeend", `<b>${n > 99 ? "99+" : n}</b>`); },
       note(key, html) { const p = parts.get(key); if (p) { p.note = html; draw(); if (!pop.hidden) open(true); } },
       open,

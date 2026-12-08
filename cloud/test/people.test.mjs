@@ -30,3 +30,17 @@ test("peopleList: joins badges, moderators and suspensions by account", async ()
   assert.equal(r.list[1].mod, "mod"); assert.equal(r.list[1].susp, null);
   assert.ok(r.badges.find((b) => b.id === "clipper" && b.name === "Clipper of the week"));
 });
+
+test("personOf: Discord linked, and made with Discord (6 Dec 2026 on)", () => {
+  const made = personOf({ email: "f@x.io", plan: "free", discord_name: "kimbo", discord_made: 1 }, {});
+  assert.equal(made.discord, "kimbo"); assert.equal(made.dmade, true);
+  const linked = personOf({ email: "g@x.io", plan: "free", discord_name: "kimbo", discord_made: 0 }, {});
+  assert.equal(linked.dmade, false);
+});
+
+test("personOf: a given plan next to a paid one shows as given too", () => {
+  const p = personOf({ email: "h@x.io", plan: "1 TB", polar_sub: "sub_1", gift_gb: 500, gift_until: 0 }, {});
+  assert.equal(p.pay, "paid"); assert.equal(p.given, 500);
+  assert.equal(personOf({ email: "i@x.io", plan: "500 GB", polar_sub: "gift:admin", gift_gb: 500 }, {}).given, 0, "the given plan itself isn't 'too'");
+  assert.equal(personOf({ email: "j@x.io", plan: "1 TB", polar_sub: "sub_1", gift_gb: 500, gift_until: 1 }, {}).given, 0, "run out");
+});

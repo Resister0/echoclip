@@ -58,6 +58,11 @@ export global Pf {
     in property <color> head1: #7c5cff;
     in property <color> head2: #7c5cff;
     in property <float> head2-a: 0.4;
+    // the ring's colours and shape as the website's Customise page sets them (profile_look.rs head_paint)
+    in property <color> ring1: #7c5cff;
+    in property <color> ring2: #ffffffb0;
+    in property <color> ring3: #7c5cffaa;
+    in property <bool> ring-square;
     in property <int> name-n;            // 0 = the app's text colour, 1 = plain, 2-3 = gradient
     in property <color> name1;
     in property <color> name2;
@@ -82,10 +87,11 @@ component Avatar inherits Rectangle {
     in property <color> tint;
     in property <length> size: 68px;
     in property <bool> changeable;
+    in property <bool> square;   // the website's rounded-square frame (27 % corners)
     callback clicked();
     width: root.size;
     height: root.size;
-    border-radius: root.size / 2;
+    border-radius: root.square ? root.size * 0.27 : root.size / 2;
     clip: true;
     background: root.has-pic ? T.panel2 : root.tint;
     border-width: root.size > 40px ? 2px : 1px;
@@ -123,7 +129,6 @@ component Avatar inherits Rectangle {
 
 // the top of the page as others see it: banner, picture, name, badges, numbers (index.js profilePage)
 component Head inherits Rectangle {
-    property <color> second: Pf.premium && Pf.color2 != "" ? Pf.col2 : Pf.col;
     height: 214px;
     border-radius: T.r-l;
     border-width: 1px;
@@ -158,12 +163,12 @@ component Head inherits Rectangle {
         y: 62px;
         width: 104px;
         height: 104px;
-        border-radius: 52px;
-        background: !(Pf.premium && Pf.ring) ? T.panel : @conic-gradient(Pf.col 0deg, root.second 126deg, Pf.col 252deg, root.second 320deg, Pf.col 360deg);
+        border-radius: Pf.premium && Pf.ring && Pf.ring-square ? 31px : 52px;
+        background: !(Pf.premium && Pf.ring) ? T.panel : @conic-gradient(Pf.ring1 0deg, Pf.ring2 126deg, Pf.ring1 252deg, Pf.ring3 306deg, Pf.ring1 360deg);
         Rectangle {
             width: 98px;
             height: 98px;
-            border-radius: 49px;
+            border-radius: Pf.premium && Pf.ring && Pf.ring-square ? 28px : 49px;
             background: T.panel;
         }
         Avatar {
@@ -172,6 +177,7 @@ component Head inherits Rectangle {
             has-pic: Pf.has-pic;
             letter: Pf.letter;
             tint: Pf.col;
+            square: Pf.premium && Pf.ring && Pf.ring-square;
             changeable: true;
             clicked => { Pf.act("pic", ""); }
         }

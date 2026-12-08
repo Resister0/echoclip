@@ -230,3 +230,22 @@ mod tests {
         }
     }
 }
+
+/// How long Home's / the player's mpv may sit unused before it's shut down: `base` (60 s) while Echo's window is behind
+/// other windows, minimized or in the tray, five times that while it's in front (`front`, hdr_home::in_front).
+/// 7 Dec 2026: shutting mpv down and starting it again both hold the window (its OpenGL side: 60-230 ms to tear down,
+/// ~130 ms to draw the first frame again), so going Settings -> Home a minute after the last clip hitched; while
+/// someone uses the window they now keep it a while longer (~110 MB), and the shutdown happens out of sight.
+pub fn player_idle(front: bool, base: std::time::Duration) -> std::time::Duration {
+    if front { base * 5 } else { base }
+}
+
+#[cfg(test)]
+mod idle_tests {
+    #[test]
+    fn the_player_stays_longer_while_the_window_is_in_front() {
+        let s = std::time::Duration::from_secs;
+        assert_eq!(super::player_idle(true, s(60)), s(300));
+        assert_eq!(super::player_idle(false, s(60)), s(60));
+    }
+}

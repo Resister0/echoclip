@@ -222,6 +222,12 @@ pub fn tr(s: &str) -> String {
     out
 }
 
+/// a settings search hit: q (lower case) in the English words or in the picked language's.
+/// 6 Dec 2026: the search only looked at the English, so a Russian word found nothing.
+pub fn finds(s: &str, q: &str) -> bool {
+    s.to_lowercase().contains(q) || tr(s).to_lowercase().contains(q)
+}
+
 fn lookup(t: &Table, s: &str, depth: u8) -> String {
     if let Some(x) = t.exact.get(s) {
         return x.clone();
@@ -333,6 +339,13 @@ fn fill<'a>(parts: &[String], s: &'a str) -> Option<Vec<&'a str>> {
 mod tests {
     use super::*;
 
+    // the tests below swap the one global table, so they take turns: run side by side, one test's table was
+    // swapped in under the other's checks (7 Dec 2026)
+    static TURN: Mutex<()> = Mutex::new(());
+    fn turn() -> std::sync::MutexGuard<'static, ()> {
+        TURN.lock().unwrap_or_else(|e| e.into_inner())
+    }
+
     fn load(pairs: &[(&str, &str)]) {
         let mut t = Table { code: "xx".into(), ..Default::default() };
         for (en, tr) in pairs {
@@ -347,7 +360,17 @@ mod tests {
     }
 
     #[test]
+    fn search_finds_english_and_translated_words() {
+        let _turn = turn();
+        load(&[("When you shout", "Когда вы кричите")]);
+        assert!(finds("When you shout", "shout"));
+        assert!(finds("When you shout", "кричите"));
+        assert!(!finds("When you shout", "запись"));
+    }
+
+    #[test]
     fn exact_templates_and_nested() {
+        let _turn = turn();
         load(&[("Save clip", "Clip speichern"), ("Paused - {}", "Pausiert - {}"), ("you were away", "du warst weg"),
                 ("{} clips in {}", "{} Clips in {}"), ("{} clips", "{} Clips")]);
         assert_eq!(tr("Save clip"), "Clip speichern");

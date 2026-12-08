@@ -1,4 +1,5 @@
-//! Echo's tray icon + menu (Open Echo / Save clip / Start / stop recording / Quit; left click = open).
+//! Echo's tray icon + menu (Open Echo / Save clip / Start / stop recording / Pause / resume recording = privacy mode /
+//! Quit; left click = open).
 //! Windows: tray-icon (the crate Tauri used for Echo's tray; it lives on the UI thread, whose message loop winit
 //! runs). Linux: ksni (StatusNotifierItem over D-Bus - KDE, GNOME with the AppIndicator extension).
 //! Menu clicks go through rec_core's event queue / worker threads, never straight into the UI.
@@ -23,6 +24,7 @@ fn menu_action(id: &str) {
         "open" => rec_core::push(Ev::Show),
         "save" => { std::thread::spawn(|| { let _ = rec_core::do_save(None); }); }
         "long" => { std::thread::spawn(|| { let _ = rec_core::do_session(); }); }
+        "pause" => { std::thread::spawn(rec_core::do_privacy); }
         "quit" => rec_core::push(Ev::Quit),
         "update" => rec_core::push(Ev::Update),
         _ => {}
@@ -80,9 +82,10 @@ pub fn start() {
             MenuItem::with_id("open", "Open Echo", true, None),
             MenuItem::with_id("save", "Save clip", rec_ok, None),
             MenuItem::with_id("long", "Start / stop recording", rec_ok, None),
+            MenuItem::with_id("pause", "Pause / resume recording", rec_ok, None),
             MenuItem::with_id("quit", "Quit", true, None),
         ];
-        let _ = menu.append_items(&[&items[0], &items[1], &items[2], &items[3]]);
+        let _ = menu.append_items(&[&items[0], &items[1], &items[2], &items[3], &items[4]]);
         MenuEvent::set_event_handler(Some(|e: MenuEvent| menu_action(e.id.0.as_str())));
         TrayIconEvent::set_event_handler(Some(|e: TrayIconEvent| {
             if let TrayIconEvent::Click { button: MouseButton::Left, button_state: MouseButtonState::Up, .. } = e {
@@ -165,6 +168,7 @@ mod linux {
                 item("Open Echo", "open", true),
                 item("Save clip", "save", self.rec_ok),
                 item("Start / stop recording", "long", self.rec_ok),
+                item("Pause / resume recording", "pause", self.rec_ok),
                 ksni::MenuItem::Separator,
                 item("Quit", "quit", true),
             ]);

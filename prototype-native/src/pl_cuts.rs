@@ -23,7 +23,7 @@ pub fn reset(pl: &Play) {
 /// the cuts as (a, b) fractions
 pub fn spans(pl: &Play) -> Vec<(f64, f64)> {
     let v: Vec<f32> = pl.get_cuts().iter().collect();
-    v.chunks_exact(2).map(|c| (c[0] as f64, c[1] as f64)).collect()
+    v.as_chunks::<2>().0.iter().map(|c| (c[0] as f64, c[1] as f64)).collect()
 }
 
 fn set(pl: &Play, mut s: Vec<(f64, f64)>) {
@@ -59,9 +59,28 @@ pub fn kept(s0: f64, s1: f64, cuts: &[(f64, f64)]) -> Vec<(f64, f64)> {
     out.into_iter().filter(|(a, b)| b - a >= 0.05).collect()
 }
 
-/// ffmpeg select / aselect expression keeping these parts (single quotes protect the commas in the filtergraph)
-pub fn select_expr(kept: &[(f64, f64)]) -> String {
-    kept.iter().map(|(a, b)| format!("between(t,{a:.3},{b:.3})")).collect::<Vec<_>>().join("+")
+/// ffmpeg -filter_complex keeping these parts of the picture and of each of `tracks` sound tracks, joined: every part is
+/// cut out (trim / atrim) and the parts are put one after the other (concat). 8 Dec 2026: was select / aselect
+/// expressions - ffmpeg 8.0.1 (Ubuntu 26.04) cut the picture but kept ALL the sound, so the file was as long as the
+/// whole selection. Outputs [v] and [oa0], [oa1], ...; the picture's last step is "[vc]null[v]" (VAAPI swaps it).
+pub fn cut_graph(kept: &[(f64, f64)], tracks: usize) -> String {
+    let n = kept.len();
+    let labels = |p: &str| (0..n).map(|i| format!("[{p}{i}]")).collect::<String>();
+    let mut g = format!("[0:v:0]split={n}{};", labels("v"));
+    for j in 0..tracks {
+        g += &format!("[0:a:{j}]asplit={n}{};", labels(&format!("a{j}_")));
+    }
+    let mut join = String::new();
+    for (i, (a, b)) in kept.iter().enumerate() {
+        g += &format!("[v{i}]trim=start={a:.3}:end={b:.3},setpts=PTS-STARTPTS[tv{i}];");
+        join += &format!("[tv{i}]");
+        for j in 0..tracks {
+            g += &format!("[a{j}_{i}]atrim=start={a:.3}:end={b:.3},asetpts=PTS-STARTPTS[ta{j}_{i}];");
+            join += &format!("[ta{j}_{i}]");
+        }
+    }
+    let outs = (0..tracks).map(|j| format!("[oa{j}]")).collect::<String>();
+    g + &format!("{join}concat=n={n}:v=1:a={tracks}[vc]{outs};[vc]null[v]")
 }
 
 /// the cuts in seconds

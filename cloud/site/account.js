@@ -28,7 +28,12 @@ header .bar>.ac{margin-left:auto}header .bar>.top+.ac{margin-left:8px}@media(max
 .ac__pop :is(a,button){display:flex;align-items:center;gap:10px;width:100%;min-height:40px;padding:0 12px;border:0;border-radius:9px;background:none;color:#efefef;font:inherit;font-size:14.5px;text-align:left;text-decoration:none!important;cursor:pointer}
 .ac__pop :is(a,button) svg{width:18px;height:18px;flex:none;color:#a0a0ab}.ac__pop :is(a,button):hover,.ac__pop :is(a,button):focus-visible{background:#ffffff12;outline:none}.ac__staff{margin-top:4px;padding-top:4px;border-top:1px solid #ffffff14}.ac__pop .off{margin-top:4px;border-top:1px solid #ffffff14;border-radius:0 0 9px 9px}.ac__pop em{margin-left:auto;padding-left:12px;color:#a8a8ad;font-size:13px;font-style:normal;white-space:nowrap}.ac__pop em.mn{font-family:"JetBrains Mono",ui-monospace,monospace;font-size:12.5px}.ac__pop b{margin-left:auto;padding:0 8px;border-radius:99px;background:#e0483f;font-size:13px;font-weight:500}
 @media(max-width:1023px){.nav.is-open .nav__actions{grid-template-columns:auto auto 1fr;align-items:center}.nav.is-open .nav__actions>.btn{grid-column:1/-1}.nav.is-open .ac__pop{top:auto;bottom:calc(100% + 10px)}.nav.is-open .ac{justify-self:end}}
-.ac :focus-visible{outline:2px solid #a996ff;outline-offset:2px}`;
+.ac :focus-visible{outline:2px solid #a996ff;outline-offset:2px}
+.fnote{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);z-index:70;width:min(560px,calc(100vw - 32px));display:flex;gap:16px;align-items:flex-start;padding:18px 18px 18px 22px;border-radius:18px;border:1px solid #ffffff24;background:#18181b;box-shadow:0 18px 50px #000a;color:#efefef;font:15px/1.5 "Host Grotesk",system-ui,sans-serif;text-align:left}
+.fnote b{display:block;font-size:16px;font-weight:500;margin-bottom:2px}.fnote p{margin:0;color:#c4c4c4}.fnote span>div{display:flex;flex-wrap:wrap;gap:10px;margin-top:14px}
+.fnote .go{min-height:40px;padding:0 18px;border-radius:99px;border:0;background:#6a4cf5;color:#fff;font:inherit;font-weight:500;cursor:pointer}.fnote .go:hover{background:#7c5cff}
+.fnote .x{flex:none;width:36px;height:36px;margin:-6px -6px 0 auto;border-radius:50%;border:0;background:none;color:#c4c4c4;cursor:pointer;display:grid;place-items:center}.fnote .x:hover{background:#ffffff14;color:#efefef}
+.fnote svg{width:18px;height:18px;stroke:currentColor;stroke-width:2;fill:none;stroke-linecap:round}.fnote :focus-visible{outline:2px solid #a996ff;outline-offset:2px}`;
   document.head.append(css);
 
   // where the button goes: before Download on the site's pages, at the end of the header on clip and profile pages
@@ -109,9 +114,25 @@ header .bar>.ac{margin-left:auto}header .bar>.top+.ac{margin-left:8px}@media(max
     ] });
     menu.count(x.open);
   }
+  // 8 Dec 2026, follower lists: asked once. Either button answers for good (X = no); Settings > Privacy changes it later
+  function listNote() {
+    const n = document.createElement("div");
+    n.className = "fnote"; n.setAttribute("role", "dialog"); n.setAttribute("aria-label", T("Follower lists"));
+    n.innerHTML = `<span><b>${esc(T("New: follower lists"))}</b><p>${esc(T("Anyone can now see who follows a page, but only people who say yes are named. Show your profile in the follower lists of the pages you follow? You can change it any time in Settings."))}</p><div><button type="button" class="go">${esc(T("Show me in follower lists"))}</button></div></span><button type="button" class="x" aria-label="${esc(T("No thanks"))}" title="${esc(T("No thanks"))}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>`;
+    const answer = async (yes) => {
+      n.remove();
+      try { sessionStorage.removeItem("echo_site_me"); } catch { /* fine */ }
+      await api("POST", "/my/settings", { follows: yes }).catch(() => {});
+    };
+    n.querySelector(".go").onclick = () => answer(true);
+    n.querySelector(".x").onclick = () => answer(false);
+    document.body.append(n);
+  }
   me().then((m) => {
     if (!m) return;
     menu(m);
+    // English pages only (the text isn't translated; translated pages are the shop window, the profile pages are English)
+    if (m.fask && m.handle && !/^\/(signin|settings)/.test(location.pathname) && /^en/.test(document.documentElement.lang || "en")) listNote();
     document.dispatchEvent(new CustomEvent("echo-account", { detail: { me: m, api } }));
     if (m.level && page) modBar(m).catch(() => {});
   }).catch(() => {});

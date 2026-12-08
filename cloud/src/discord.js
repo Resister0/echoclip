@@ -7,7 +7,9 @@
 
 export const DISCORD_COLUMNS = [["discord_id", "TEXT"], ["discord_name", "TEXT"],
   // what the Premium role on Discord says right now (1 = on), as the bot last told me
-  ["discord_prem", "INTEGER NOT NULL DEFAULT 0"]];
+  ["discord_prem", "INTEGER NOT NULL DEFAULT 0"],
+  // 1 = the account was made by signing in with Discord (from 6 Dec 2026; older accounts say 0 even when they were)
+  ["discord_made", "INTEGER NOT NULL DEFAULT 0"]];
 export const DISCORD_TABLES = [
   "CREATE TABLE IF NOT EXISTS discord_states (state TEXT PRIMARY KEY, user_id INTEGER NOT NULL, at INTEGER NOT NULL)",
   "CREATE TABLE IF NOT EXISTS discord_kv (k TEXT PRIMARY KEY, v TEXT NOT NULL)",

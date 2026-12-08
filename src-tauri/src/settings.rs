@@ -138,6 +138,10 @@ pub struct Settings {
     /// push-to-talk: mic is only recorded while this key is held
     pub push_to_talk: bool,
     pub ptt_key: String,
+    /// a second and third push-to-talk key (8 Dec 2026: a game's voice chat and its radio). Fields of their own, so
+    /// an older Echo reading the file still finds its one key
+    pub ptt_key2: String,
+    pub ptt_key3: String,
     /// remove background noise (keyboard, fans) from the mic
     pub mic_denoise: bool,
     /// delete clips older than this many days (0 = never); favourites are kept
@@ -341,6 +345,8 @@ impl Default for Settings {
             language: String::new(),
             push_to_talk: false,
             ptt_key: String::new(),
+            ptt_key2: String::new(),
+            ptt_key3: String::new(),
             mic_denoise: true,
             cleanup_days: 0,
             lib_view: "grid".into(),
@@ -615,6 +621,11 @@ impl Settings {
         fs::rename(&tmp, &p).or_else(|_| fs::copy(&tmp, &p).map(|_| ()).and_then(|_| fs::remove_file(&tmp))).map_err(|e| e.to_string())
     }
 
+    /// the push-to-talk keys that are set (up to three), first one first
+    pub fn ptt_keys(&self) -> Vec<&str> {
+        [self.ptt_key.as_str(), self.ptt_key2.as_str(), self.ptt_key3.as_str()].into_iter().filter(|k| !k.is_empty()).collect()
+    }
+
     /// Longest clip any hotkey can ask for = how much the buffer must hold.
     pub fn buffer_seconds(&self) -> u32 {
         self.hotkeys.iter().map(|h| h.seconds).max().unwrap_or(30).clamp(10, 1800)
@@ -745,7 +756,7 @@ pub mod secret {
             if v.is_empty() {
                 // couldn't read it this run: keep the mark; signed out for real: remove it from the keyring
                 if is_down(name) { return KS.into(); }
-                if last(name).map_or(false, |l| !l.is_empty()) { crate::keyring_linux::delete(name); set_last(name, ""); }
+                if last(name).is_some_and(|l| !l.is_empty()) { crate::keyring_linux::delete(name); set_last(name, ""); }
                 return String::new();
             }
             if !available() { return v.to_string(); }
@@ -836,6 +847,16 @@ fn keep_other_keys(new: &mut serde_json::Value, file: &str) {
         for (k, v) in old {
             new.entry(k).or_insert(v);
         }
+    }
+}
+
+/// the settings key a push-to-talk button in Settings > Hotkeys writes ("ptt" / "ptt2" / "ptt3"), None for others
+pub fn ptt_slot(id: &str) -> Option<&'static str> {
+    match id {
+        "ptt" => Some("ptt_key"),
+        "ptt2" => Some("ptt_key2"),
+        "ptt3" => Some("ptt_key3"),
+        _ => None,
     }
 }
 
@@ -930,6 +951,16 @@ mod folder_tests {
 #[cfg(test)]
 mod recording_tests {
     use super::*;
+
+    #[test]
+    fn up_to_three_push_to_talk_keys_count() {
+        let mut s = Settings::default();
+        assert!(s.ptt_keys().is_empty());
+        s.ptt_key = "KeyV".into();
+        s.ptt_key3 = "F14".into();
+        assert_eq!(s.ptt_keys(), vec!["KeyV", "F14"], "an empty middle one is skipped");
+        assert_eq!((ptt_slot("ptt2"), ptt_slot("mute")), (Some("ptt_key2"), None));
+    }
 
     /// 29 Nov 2026: Settings > Quality > Recording - empty = Clipping's settings, no extra recorder start
     #[test]

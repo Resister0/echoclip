@@ -15,7 +15,7 @@ binding = "ASSETS"
 # 21 Nov 2026: the admin page lives at sonela.app/admin now (all apps, Echo included) - /admin runs the script first,
 # which sends echoclip.link/admin there. The file itself stays: sonela.app reads it through HubStats.adminFiles().
 # /changelog runs the script first too, so the versions are in the page itself (src/changelog.js).
-run_worker_first = ["/admin", "/admin.html", "/changelog", "/changelog.html"]
+run_worker_first = ["/admin", "/admin.html", "/admin.js", "/changelog", "/changelog.html"]
 
 # once a day: expired share links lose their share copy (frees Echo Cloud space) and clips uploaded only for that
 # link; clips nobody watched for 60 days move to R2 Infrequent Access (tierObjects in src/index.js)

@@ -946,6 +946,14 @@ pub static PTT_ON: AtomicBool = AtomicBool::new(false);
 
 pub static PTT_HELD: AtomicBool = AtomicBool::new(false);
 
+/// push-to-talk key `i` went down (true) / up: its bit in `bits` (the hotkey files keep one per key); true while any
+/// of them is held - letting go of one key while another is still down keeps the mic open (8 Dec 2026)
+pub fn ptt_bit(bits: &std::sync::atomic::AtomicU8, i: usize, down: bool) -> bool {
+    let bit = 1u8 << i;
+    let now = if down { bits.fetch_or(bit, Ordering::Relaxed) | bit } else { bits.fetch_and(!bit, Ordering::Relaxed) & !bit };
+    now != 0
+}
+
 /// RNNoise model for the mic noise filter (downloaded once); None = use ffmpeg's afftdn instead.
 pub(super) fn denoise_model() -> Option<PathBuf> {
     let p = app_dir().join("rnnoise-sh.rnnn");
@@ -1006,11 +1014,15 @@ impl Writer {
                     }
                     c
                 };
+                let t = Instant::now();
                 if out.write_all(&chunk).is_err() {
                     let mut g = m.lock().unwrap();
                     g.2 = true; // ffmpeg exited
                     return;
                 }
+                // one write stuck for a second or more = ffmpeg stopped reading (disk, a busy PC); counted in hiccups.rs
+                let ms = t.elapsed().as_millis() as u64;
+                crate::hiccups::note("audio-pipe", ms, 1000, log_line, || format!("audio: one write of sound to ffmpeg took {ms} ms (ffmpeg stopped reading for a moment; the sound waited in memory)"));
                 AUDIO_WROTE_AT.store(now_ms(), Ordering::Relaxed);
             }
         });
@@ -1113,6 +1125,7 @@ pub(super) fn audio_thread(out: ChildStdin, stop: Arc<AtomicBool>, rate: u32, ch
     let mono0 = Instant::now();
     while !stop.load(Ordering::Relaxed) {
         std::thread::sleep(Duration::from_millis(10));
+        crate::hiccups::tick(log_line); // the 10-minute summaries of rare problems (cheap, checks once a second)
         let wall = SystemTime::now().duration_since(wall0).map(|d| d.as_secs_f64()).unwrap_or(-1e9);
         let drift = wall - mono0.elapsed().as_secs_f64();
         let target = sound_target(start.elapsed().as_secs_f64(), if wall_paced { drift } else { 0.0 }, rate);
@@ -1252,6 +1265,7 @@ pub(super) fn audio_thread(out: ChildStdin, stop: Arc<AtomicBool>, rate: u32, ch
         }
         written = target;
     }
+    crate::hiccups::flush(log_line); // what was counted and not said yet goes in the log before the recorder stops
 }
 
 /// Frames of sound that should be written by now. The picture on Windows carries the time of day, which Windows
@@ -1414,5 +1428,21 @@ mod queue_tests {
         let mut rs = Resampler::new(44_100, 48_000, 1, 2);
         for _ in 0..600 { rs.push(&vec![0.1; 44_100], &mut q); }
         assert_eq!(q.len(), 48_000 * 2 * 2);
+    }
+}
+
+#[cfg(test)]
+mod ptt_tests {
+    use super::ptt_bit;
+    use std::sync::atomic::AtomicU8;
+
+    #[test]
+    fn the_mic_stays_open_while_any_push_to_talk_key_is_held() {
+        let bits = AtomicU8::new(0);
+        assert!(ptt_bit(&bits, 0, true), "game voice key down");
+        assert!(ptt_bit(&bits, 1, true), "radio key down too");
+        assert!(ptt_bit(&bits, 0, false), "game key up, radio still held");
+        assert!(!ptt_bit(&bits, 1, false), "both up");
+        assert!(!ptt_bit(&bits, 2, false), "a key-up never seen down changes nothing");
     }
 }

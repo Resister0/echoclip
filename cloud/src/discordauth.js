@@ -102,6 +102,7 @@ export async function discordDone(req, env, b, L, send = fetch) {
     if (!(await L.allow(env, `newacc:${L.netOf(req)}`, Number(env.NEW_ACCOUNTS_PER_DAY || 3), 86400)))
       return say("Too many new accounts", "Too many new Echo Cloud accounts from this network today. Try again tomorrow.", 429);
     user = await L.makeAccount(env, email);
+    await env.DB.prepare("UPDATE users SET discord_made = 1 WHERE id = ?").bind(user.id).run();
   }
   await linkIfFree(env, user, who);
   const token = (row.app ? "" : "site_") + hex(32);

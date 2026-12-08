@@ -56,6 +56,13 @@ pub use audio::*;
 #[path = "recorder/games.rs"]
 mod games;
 pub use games::*;
+// the Record while it runs (video aside, sound encoded as it goes), saving it, and saving one cut off by a crash
+#[path = "recorder/recfeed.rs"]
+mod recfeed;
+// an MP4's video codec read from its headers (no ffprobe), e.g. "is this clip AV1 already?"
+#[path = "recorder/mp4box.rs"]
+mod mp4box;
+pub use mp4box::av1_from_header;
 use cpal::traits::{DeviceTrait, HostTrait, StreamTrait};
 use serde::{Deserialize, Serialize};
 use std::{
@@ -77,7 +84,7 @@ const RESERVED_DIRS: [&str; 4] = ["Screenshots", "GIFs", "Audio", "Discord"];
 
 /// "FiveM / Staff evidence\\" -> "FiveM/Staff evidence": safe folder path, "/" between levels.
 fn clean_folder(s: &str) -> String {
-    s.split(|c| c == '/' || c == '\\')
+    s.split(['/', '\\'])
         .map(|p| p.trim().chars().filter(|c| !r#":*?"<>|"#.contains(*c)).collect::<String>().trim().trim_end_matches('.').trim().to_string())
         .filter(|p| !p.is_empty())
         .collect::<Vec<_>>().join("/")
@@ -86,7 +93,7 @@ fn clean_folder(s: &str) -> String {
 /// Hidden or one of Echo's own folders at the top level.
 fn folder_reserved(rel: &str) -> bool {
     rel.split('/').any(|p| p.starts_with('.'))
-        || rel.split('/').next().map_or(false, |f| RESERVED_DIRS.iter().any(|r| r.eq_ignore_ascii_case(f)))
+        || rel.split('/').next().is_some_and(|f| RESERVED_DIRS.iter().any(|r| r.eq_ignore_ascii_case(f)))
 }
 
 /// 18 Nov 2026: the recorder's last-resort mode (Windows): ffmpeg's software H.264 encoder, used only when every
@@ -167,8 +174,6 @@ struct Session {
     worker: Option<std::thread::JoinHandle<()>>,
     /// bookmark key presses (unix seconds)
     marks: Vec<f64>,
-    /// when each copied piece was finished (unix seconds), in the order of the copies
-    ends: Arc<Mutex<Vec<f64>>>,
 }
 
 /// Where bookmark presses (unix seconds) land in a recording, in seconds from its start. `ends` = when each of its pieces
@@ -650,7 +655,7 @@ pub fn appimage_env_fixes() -> &'static [(String, Option<String>)] {
         let inside = |p: &str| p == dir || p.starts_with(&format!("{dir}/")) || p.contains("/.mount_");
         let mut out = Vec::new();
         for (k, v) in std::env::vars() {
-            if matches!(k.as_str(), "APPIMAGE" | "APPDIR" | "ARGV0" | "OWD") || !v.split(':').any(|p| inside(p)) { continue; }
+            if matches!(k.as_str(), "APPIMAGE" | "APPDIR" | "ARGV0" | "OWD") || !v.split(':').any(&inside) { continue; }
             let keep: Vec<&str> = v.split(':').filter(|p| !p.is_empty() && !inside(p)).collect();
             if keep.is_empty() { out.push((k, None)); } else { out.push((k, Some(keep.join(":")))); }
         }
@@ -732,6 +737,9 @@ fn h264_cache_name(rel: Option<&str>, file_name: &str) -> String {
 }
 
 pub fn is_av1(path: &str) -> bool {
+    if let Some(is) = av1_from_header(Path::new(path)) {
+        return is;
+    }
     hidden("ffprobe").args(["-v", "error", "-select_streams", "v:0", "-show_entries", "stream=codec_name", "-of", "csv=p=0"])
         .arg(path).output().map_or(false, |o| String::from_utf8_lossy(&o.stdout).trim() == "av1")
 }
@@ -936,7 +944,7 @@ impl Recorder {
             audio_stop: Mutex::new(Arc::new(AtomicBool::new(true))),
             cfg: Mutex::new(cfg),
             volumes,
-            buf_dir: std::env::temp_dir().join("clipper_buffer"),
+            buf_dir: crate::diskcheck::buffer_dir(), // Linux: the cache folder, not /tmp (RAM)
             mode: Mutex::new(String::new()),
             save_lock: Mutex::new(()),
             life: Mutex::new(()),
@@ -1225,16 +1233,22 @@ impl Recorder {
         if g.is_some() {
             return Err("already recording".into());
         }
-        let dir = self.clips_dir().join(".session");
-        let _ = fs::remove_dir_all(&dir);
+        // each Record has its own folder: one left over from a crash is saved by recover_records, never deleted here
+        let started = unix_secs(SystemTime::now());
+        let mut dir = self.clips_dir().join(".session").join(started.to_string());
+        while dir.exists() {
+            dir = dir.with_extension("x");
+        }
         fs::create_dir_all(&dir).map_err(err)?;
+        recfeed::write_info(&dir, started);
+        recfeed::set_live(&dir, true);
         let stop = Arc::new(AtomicBool::new(false));
         let (st, d, buf) = (stop.clone(), dir.clone(), self.buf_dir.clone());
-        let ends = Arc::new(Mutex::new(Vec::new()));
-        let ends2 = ends.clone();
         let worker = std::thread::spawn(move || {
             let mut last = since;
-            let mut n = 0u32;
+            // 7 Dec 2026: the pieces' sound is encoded while the Record runs (recfeed.rs) - an hour-long Record took
+            // 15 minutes to save, reading ~15 GB of raw sound and video and encoding the sound at the end
+            let mut feed = recfeed::Feed::new(d);
             loop {
                 let done = st.load(Ordering::Relaxed);
                 if done {
@@ -1254,17 +1268,11 @@ impl Recorder {
                 }
                 let from = last;
                 for (t, p) in segs.into_iter().filter(|(t, _)| *t > from) {
-                    if fs::copy(&p, d.join(format!("{n:06}.ts"))).is_ok() {
-                        // an AV1 piece's video length goes with it, so the Record joins as exactly as clips do
-                        if let Some(len) = p.file_name().and_then(|f| save::listed_lengths(&buf).get(f.to_str()?).copied()) {
-                            if let Ok(mut f) = fs::OpenOptions::new().create(true).append(true).open(d.join(save::PIECE_LIST)) {
-                                let _ = std::io::Write::write_all(&mut f, format!("{n:06}.ts,0,{len:.6}\n").as_bytes());
-                            }
-                        }
-                        n += 1;
-                        let end = t.duration_since(SystemTime::UNIX_EPOCH).map(|x| x.as_secs_f64()).unwrap_or(0.0);
-                        ends2.lock().unwrap_or_else(|e| e.into_inner()).push(end);
-                    }
+                    // an AV1 piece's video length goes with it, so the Record joins as exactly as clips do
+                    let len = p.file_name().and_then(|f| save::listed_lengths(&buf).get(f.to_str()?).copied());
+                    let end = t.duration_since(SystemTime::UNIX_EPOCH).map(|x| x.as_secs_f64()).unwrap_or(0.0);
+                    // its end time goes into the folder (ends.txt): the bookmarks are placed by it
+                    feed.take(&p, end, len);
                     last = t;
                 }
                 if done {
@@ -1272,9 +1280,10 @@ impl Recorder {
                 }
                 std::thread::sleep(Duration::from_millis(700));
             }
+            feed.close();
         });
         let fps = if REC_MODE.load(Ordering::Relaxed) { self.settings().for_recording().fps } else { self.settings().fps } as u64;
-        *g = Some(Session { dir, started: Instant::now(), lost0: self.lost_total(), fps, stop, worker: Some(worker), marks: Vec::new(), ends });
+        *g = Some(Session { dir, started: Instant::now(), lost0: self.lost_total(), fps, stop, worker: Some(worker), marks: Vec::new() });
         log_line("session: manual recording started");
         Ok(())
     }
@@ -1285,11 +1294,13 @@ impl Recorder {
         let mut g = self.session.lock().unwrap();
         let s = g.as_mut()?;
         s.marks.push(now);
+        recfeed::add_mark(&s.dir, now);
         Some(s.marks.len())
     }
 
     /// Stop the long recording and join it into one clip. Returns the clip path.
-    pub fn stop_session(&self) -> Result<String, String> {
+    /// `progress(seconds written, seconds in all)` while the recording is joined (the app's "Saving recording…" card)
+    pub fn stop_session(&self, progress: &dyn Fn(f64, f64)) -> Result<String, String> {
         if let Some((lost, all)) = self.session_lost() {
             log_line(&format!("session: {lost} of {all} frames lost"));
         }
@@ -1306,49 +1317,28 @@ impl Recorder {
             let r = self.start();
             log_line(&format!("session: back to the Clipping settings ({n} recording pieces left the buffer){}", r.err().map(|e| format!(" - restart failed: {e}")).unwrap_or_default()));
         }
-        let mut parts: Vec<PathBuf> = fs::read_dir(&s.dir).map_err(err)?.flatten().map(|e| e.path()).collect();
-        parts.sort();
-        if parts.is_empty() {
-            let _ = fs::remove_dir_all(&s.dir);
-            return Err("nothing was recorded".into());
-        }
-        // 29 Nov 2026: a Record with no sound at all while clips had sound. My best guess: the join
-        // takes its tracks from the FIRST piece, so a first piece with fewer sound tracks (the recorder had just
-        // (re)started, sound not flowing yet) made the whole recording silent. Leading pieces with fewer sound tracks
-        // than the most any early piece has are left out (a few seconds at most), and the log says what it found.
-        let sound = |p: &PathBuf| hidden("ffprobe").args(["-v", "error", "-select_streams", "a", "-show_entries", "stream=index", "-of", "csv=p=0"]).arg(p)
-            .output().ok().map(|o| String::from_utf8_lossy(&o.stdout).lines().filter(|l| !l.trim().is_empty()).count()).unwrap_or(0);
-        let counts: Vec<usize> = parts.iter().take(6).map(sound).collect();
-        let most = counts.iter().copied().max().unwrap_or(0);
-        if let Some(i) = counts.iter().position(|&c| c == most).filter(|&i| i > 0 && most > 0) {
-            log_line(&format!("session: first {i} piece(s) had fewer sound tracks ({counts:?}) - left out"));
-            parts.drain(..i);
-            let mut e = s.ends.lock().unwrap_or_else(|e| e.into_inner());
-            let i = i.min(e.len());
-            e.drain(..i);
-        } else {
-            log_line(&format!("session: {} pieces, sound tracks in the first ones: {counts:?}", parts.len()));
-        }
-        let cfg = self.settings();
         let game = detect_game();
-        let prefix = if cfg.name_by_game { game.clone() } else { None }.unwrap_or_else(|| "Recording".into());
-        let dir = match game.map(|g| cfg.game_folder(&g)).filter(|g| !g.is_empty() && cfg.game_folders && cfg.game_rule(g).folder && !RESERVED_DIRS.iter().any(|r| r.eq_ignore_ascii_case(g))) {
-            Some(g) => self.clips_dir().join(g.trim_end_matches('.')),
-            None => self.clips_dir(),
-        };
-        fs::create_dir_all(&dir).map_err(err)?;
-        let out = dir.join(format!("{prefix} {} (Echo).mp4", chrono::Local::now().format("%Y-%m-%d %H-%M-%S")));
-        let list: Vec<(SystemTime, PathBuf)> = parts.into_iter().map(|p| (SystemTime::UNIX_EPOCH, p)).collect();
+        let out = self.record_path(game, chrono::Local::now())?;
         let tmp = out.with_extension("saving.tmp");
-        let ok = self.join(&list, &tmp)? && fs::rename(&tmp, &out).is_ok();
-        let _ = fs::remove_dir_all(&s.dir);
-        if !ok {
+        // from the folder: pieces the Record path left out (fewer sound tracks at the start) aren't in it
+        let mut ends = recfeed::ends_of(&s.dir);
+        let r = self.finish_record(&s.dir, &tmp, &mut ends, progress);
+        recfeed::set_live(&s.dir, false);
+        if let Err(e) = r.and_then(|_| fs::rename(&tmp, &out).map_err(err)) {
+            let _ = fs::remove_file(&tmp);
+            if e == "nothing was recorded" {
+                let _ = fs::remove_dir_all(&s.dir);
+                return Err(e);
+            }
+            // the folder stays: the next start tries again (recover_records)
+            log_line(&format!("session: saving failed ({e}) - kept for the next start"));
             return Err("ffmpeg failed to save the recording".into());
         }
+        let _ = fs::remove_dir_all(&s.dir);
         let out = out.to_string_lossy().to_string();
         log_line(&format!("session: {} min -> {out}", s.started.elapsed().as_secs() / 60));
         let _ = self.thumb(&out);
-        let marks = mark_times(&s.ends.lock().unwrap_or_else(|e| e.into_inner()), &s.marks);
+        let marks = mark_times(&ends, &s.marks);
         if !marks.is_empty() {
             log_line(&format!("session: {} of {} bookmarks", marks.len(), s.marks.len()));
             self.write_marks(&out, &marks);
@@ -1616,20 +1606,11 @@ impl Recorder {
         write_patient(&self.favs_path(), &serde_json::to_string(&f).map_err(err)?)
     }
 
-    /// Delete oldest clips while the folder is over the size limit.
+    /// The Storage limit after a save: the oldest clips go to the Trash while the folder is over it - never a
+    /// favourite, never the newest (storagecap.rs; the app shows what went, with Undo).
     fn enforce_storage(&self, cfg: &Settings) {
-        if cfg.max_storage_gb == 0 {
-            return;
-        }
-        let limit = cfg.max_storage_gb as u64 * 1_000_000_000;
-        let mut clips = self.list_clips(); // newest first
-        let mut total: u64 = clips.iter().map(|c| c.size).sum();
-        while total > limit && clips.len() > 1 {
-            let c = clips.pop().unwrap();
-            total -= c.size;
-            log_line(&format!("storage: removing oldest clip {}", c.name));
-            let _ = self.delete_clip(&c.path);
-        }
+        let clips = self.list_clips().into_iter().map(|c| (c.path, c.name, c.size)).collect();
+        crate::storagecap::enforce(clips, &self.favorites(), cfg.max_storage_gb as u64, |p| self.delete_clip(p), log_line);
     }
 }
 
@@ -1742,7 +1723,7 @@ struct CloudState {
 /// Standard base64 (for small files sent to Echo Cloud as JSON).
 fn base64(b: &[u8]) -> String {
     const T: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
-    let mut o = String::with_capacity((b.len() + 2) / 3 * 4);
+    let mut o = String::with_capacity(b.len().div_ceil(3) * 4);
     for c in b.chunks(3) {
         let n = (c[0] as u32) << 16 | (*c.get(1).unwrap_or(&0) as u32) << 8 | *c.get(2).unwrap_or(&0) as u32;
         o.push(T[(n >> 18 & 63) as usize] as char);

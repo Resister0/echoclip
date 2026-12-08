@@ -44,9 +44,9 @@ export component PlayBadge inherits Rectangle {
         border-color: root.hover ? #ffffff59 : #ffffff38;
         drop-shadow-blur: root.size * 0.25;
         drop-shadow-color: #00000040;
-        animate background, border-color { duration: T.fade; }
+        animate background, border-color { duration: T.fade; enabled: T.motion; }
         transform-scale: root.pressed ? 0.95 : root.hover ? 1.04 : 1.0;
-        animate transform-scale { duration: 120ms; easing: ease-out; }
+        animate transform-scale { duration: 120ms; easing: ease-out; enabled: T.motion; }
         PlayGlyph {
             width: root.size * 0.46;
             height: root.size * 0.46;

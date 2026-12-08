@@ -52,6 +52,7 @@ export struct GridRow {
 export struct SavingInfo {
     line: string,    // "Saving the last 3 min…" / "Almost ready…"
     done: bool,      // saved: "Clip saved · Opens in a moment"
+    rec: bool,       // a long recording: "Saving recording…" + "34 % · about 3 min left" (saveprog.rs)
 }
 
 // one option in the filter panel
@@ -199,14 +200,14 @@ export component SavingCard inherits Rectangle {
         alignment: center;
         spacing: 3px;
         Text {
-            text: Tr.t(root.info.done ? "Clip saved" : "Saving clip…");
+            text: Tr.t(root.info.rec ? (root.info.done ? "Recording saved" : "Saving recording…") : root.info.done ? "Clip saved" : "Saving clip…");
             font-size: T.fs-l;
             font-weight: 600 + T.fw;
             color: T.text;
             overflow: elide;
         }
         Text {
-            text: Tr.t(root.info.done ? "Opens in a moment" : "Long clips take a few seconds");
+            text: Tr.t(root.info.done ? "Opens in a moment" : root.info.rec ? "Long recordings take a few minutes" : "Long clips take a few seconds");
             font-size: T.fs-s;
             color: T.muted;
             overflow: elide;
@@ -540,7 +541,7 @@ component PickTick inherits Rectangle {
     border-width: 2px;
     border-color: on ? T.accent : #ffffffcc;
     opacity: show || on ? 1 : 0;
-    animate opacity { duration: T.fade; }
+    animate opacity { duration: T.fade; enabled: T.motion; }
     ta := TouchArea {
         mouse-cursor: pointer;
         clicked => { root.clicked(); }
@@ -821,7 +822,7 @@ component Thumb inherits Rectangle {
         image-fit: cover;
         opacity: 0;
         init => { self.opacity = 1; }
-        animate opacity { duration: 250ms; }
+        animate opacity { duration: 250ms; enabled: T.motion; }
     }
     // .thumb::after - a soft dark gradient at the bottom (badges stay readable)
     Rectangle {
@@ -833,7 +834,7 @@ component Thumb inherits Rectangle {
     Rectangle {
         // while selecting, the pictures of NOT selected cards fade to 55 %
         background: data.picked ? T.accent.with-alpha(0.16) : Lib.picking ? (hov ? #0a0a0c26 : #0a0a0c73) : transparent;
-        animate background { duration: T.fade; enabled: !T.rgb-live; }
+        animate background { duration: T.fade; enabled: T.motion && !T.rgb-live; }
     }
     if data.dur != "" && data.job == "": Badge {
         x: parent.width - self.width - 9px;
@@ -943,7 +944,7 @@ component Thumb inherits Rectangle {
     if data.has-gicon: Rectangle {
         property <bool> moved: root.hov || data.picked || Lib.picking;
         x: self.moved ? (root.small ? 37px : 42px) : 9px;
-        animate x { duration: 150ms; easing: ease; }
+        animate x { duration: 150ms; easing: ease; enabled: T.motion; }
         y: root.small ? 9px : 11px;
         width: root.small ? 18px : 22px;
         height: self.width;
@@ -1029,9 +1030,9 @@ component CardButtons inherits HorizontalLayout {
     // 30 Nov 2026: Delete, Folder and Cloud slide out to the left of Edit on hover (the share link is in the Cloud menu)
     more := Rectangle {
         width: root.open ? sml.preferred-width : 0px;
-        animate width { duration: Lib.ctrl-inst ? 0ms : 180ms; easing: ease; }
+        animate width { duration: Lib.ctrl-inst ? 0ms : 180ms; easing: ease; enabled: T.motion; }
         opacity: root.open ? 1 : 0;
-        animate opacity { duration: Lib.ctrl-inst ? 0ms : root.open ? 150ms : 120ms; delay: Lib.ctrl-inst || !root.open ? 0ms : 50ms; }
+        animate opacity { duration: Lib.ctrl-inst ? 0ms : root.open ? 150ms : 120ms; delay: Lib.ctrl-inst || !root.open ? 0ms : 50ms; enabled: T.motion; }
         visible: self.width > 0.5px;
         clip: true;
         sml := HorizontalLayout {
@@ -1122,7 +1123,7 @@ component CardButtons inherits HorizontalLayout {
         border-radius: T.r-m;
         border-width: 1px;
         border-color: cpb.hovered || cdb.hovered ? T.hover : T.line;
-        animate border-color { duration: T.fade; enabled: !T.rgb-live; }
+        animate border-color { duration: T.fade; enabled: T.motion && !T.rgb-live; }
         cgl := HorizontalLayout {
             padding: 1px;
             cpb := IconBtn {
@@ -1256,14 +1257,14 @@ export component CardView inherits Rectangle {
             // .card:hover - lift 3 px + accent border + shadow (the shadow switches instantly: an animated blur is
             // re-drawn every frame and smeared into a "trail")
             y: hov ? -3px : 0;
-            animate y { duration: T.lift; easing: ease-out; }
+            animate y { duration: T.lift; easing: ease-out; enabled: T.motion; }
             height: root.height;
             width: root.width;
             background: T.panel.mix(T.bg, 0.7); // 30 Nov 2026: a touch darker, like the rest of the new look
             border-radius: T.radius;
             border-width: 1px;
             border-color: data.picked ? T.accent.with-alpha(0.9) : hov ? T.accent.with-alpha(0.4) : T.line;
-            animate border-color { duration: T.lift; enabled: !T.rgb-live; }
+            animate border-color { duration: T.lift; enabled: T.motion && !T.rgb-live; }
             drop-shadow-blur: hov ? 34px : 0;
             drop-shadow-offset-y: hov ? 14px : 0;
             drop-shadow-color: #00000099;
@@ -1407,7 +1408,7 @@ export component ListCard inherits Rectangle {
             border-radius: T.radius;
             border-width: 1px;
             border-color: data.picked ? T.accent.with-alpha(0.9) : hov ? T.accent.with-alpha(0.4) : T.line;
-            animate border-color { duration: T.lift; enabled: !T.rgb-live; }
+            animate border-color { duration: T.lift; enabled: T.motion && !T.rgb-live; }
             clip: true;
             HorizontalLayout {
                 spacing: 0;
@@ -1519,7 +1520,7 @@ component FChip inherits Rectangle {
     border-width: 1px;
     border-color: o.on ? T.accent.with-alpha(0.7) : ta.has-hover ? T.line : transparent;
     background: o.on ? T.accent.with-alpha(0.2) : T.panel2;
-    animate background, border-color { duration: 120ms; enabled: !T.rgb-live; }
+    animate background, border-color { duration: 120ms; enabled: T.motion && !T.rgb-live; }
     ta := TouchArea {
         mouse-cursor: pointer;
         clicked => { root.clicked(); }
