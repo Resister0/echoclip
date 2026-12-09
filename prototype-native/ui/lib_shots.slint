@@ -152,7 +152,7 @@ component ShotTick inherits Rectangle {
     callback clicked;
     width: 26px;
     height: 26px;
-    border-radius: 13px;
+    border-radius: self.height / 2;
     background: on ? T.accent : #00000066;
     border-width: 2px;
     border-color: on ? T.accent : #ffffffcc;
@@ -185,7 +185,7 @@ component ShotCard inherits Rectangle {
     property <length> pic-h: small ? self.height - 2px : pic-w * 9 / 16;
     background: T.panel;
     border-radius: T.radius;
-    border-width: 1px;
+    border-width: 1phx;
     border-color: s.picked ? T.accent : hov ? T.accent.with-alpha(0.4) : T.line;
     animate border-color { duration: T.fade; enabled: T.motion && !T.rgb-live; }
     clip: true;
@@ -308,7 +308,7 @@ export component ShotsPage inherits Rectangle {
                 width: 260px;
                 border-radius: T.r-m;
                 background: T.panel.with-alpha(0.4); // the page shows through a bit
-                border-width: 1px;
+                border-width: 1phx;
                 border-color: qi.has-focus ? T.accent : T.line;
                 TouchArea {
                     mouse-cursor: MouseCursor.text;
@@ -403,7 +403,7 @@ export component ShotsPage inherits Rectangle {
         height: 54px;
         background: T.panel2;
         border-radius: T.r-l;
-        border-width: 1px;
+        border-width: 1phx;
         border-color: T.accent;
         drop-shadow-blur: 40px;
         drop-shadow-offset-y: 12px;

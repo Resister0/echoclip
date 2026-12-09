@@ -58,7 +58,7 @@ component LitBg inherits Rectangle {
         y: 8px;
         width: 2px;
         height: parent.height - 16px;
-        border-radius: 1px;
+        border-radius: self.width / 2;
         background: T.accent;
     }
 }
@@ -66,7 +66,7 @@ component LitBg inherits Rectangle {
 component LangSearch inherits Rectangle {
     height: 34px;
     border-radius: T.r-m;
-    border-width: 1px;
+    border-width: 1phx;
     border-color: ti.has-focus ? T.accent : T.line;
     background: T.bg;
     Text {
@@ -116,7 +116,7 @@ component LangList inherits VerticalLayout {
                 width: 16px;
                 height: 16px;
                 y: (parent.height - 16px) / 2;
-                border-radius: 8px;
+                border-radius: self.height / 2;
                 border-width: l.code == Su.lang ? 5px : 1.5px;
                 border-color: l.code == Su.lang ? T.accent : T.hover;
             }
@@ -171,7 +171,7 @@ component QualityRow inherits TouchArea {
             width: 16px;
             height: 16px;
             y: (parent.height - 16px) / 2;
-            border-radius: 8px;
+            border-radius: self.height / 2;
             border-width: root.r.on ? 5px : 1.5px;
             border-color: root.r.on ? T.accent : T.hover;
         }
@@ -290,7 +290,7 @@ export component SetupLayer inherits Rectangle {
         y: root.top-h + (root.height - root.top-h - self.height) / 2;
         background: T.panel;
         border-radius: T.r-l;
-        border-width: 1px;
+        border-width: 1phx;
         border-color: T.line;
         clip: true;
         drop-shadow-blur: 40px;
@@ -301,7 +301,7 @@ export component SetupLayer inherits Rectangle {
             background: @linear-gradient(180deg, T.accent.mix(T.panel, 0.07) 0%, T.panel 45%);
             Rectangle {
                 x: parent.width - 1px;
-                width: 1px;
+                width: 1phx;
                 background: T.line;
             }
             VerticalLayout {
@@ -480,7 +480,7 @@ export component SetupLayer inherits Rectangle {
             Rectangle {
                 y: parent.height - 68px;
                 height: 68px;
-                Rectangle { y: 0; height: 1px; background: T.line; }
+                Rectangle { y: 0; height: 1phx; background: T.line; }
                 HorizontalLayout {
                     padding-left: 36px;
                     padding-right: 24px;
@@ -539,7 +539,7 @@ export component LangPickLayer inherits Rectangle {
         y: root.top-h + (root.height - root.top-h - self.height) / 2;
         background: T.panel;
         border-radius: T.r-l;
-        border-width: 1px;
+        border-width: 1phx;
         border-color: T.line;
         clip: true;
         drop-shadow-blur: 40px;
@@ -593,7 +593,7 @@ export component LangPickLayer inherits Rectangle {
         Rectangle {
             y: parent.height - 64px;
             height: 64px;
-            Rectangle { y: 0; height: 1px; background: T.line; }
+            Rectangle { y: 0; height: 1phx; background: T.line; }
             HorizontalLayout {
                 padding-left: 18px;
                 padding-right: 18px;
@@ -658,7 +658,7 @@ export component TourLayer inherits Rectangle {
         height: bl.preferred-height;
         background: T.panel;
         border-radius: T.r-l;
-        border-width: 1px;
+        border-width: 1phx;
         border-color: T.line;
         drop-shadow-blur: 30px;
         drop-shadow-color: #0009;

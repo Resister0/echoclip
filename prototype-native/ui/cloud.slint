@@ -226,7 +226,7 @@ export component CloudMenuBody inherits Rectangle {
     height: col.preferred-height;
     background: T.panel;
     border-radius: T.r-l;
-    border-width: 1px;
+    border-width: 1phx;
     border-color: T.line;
     drop-shadow-blur: 40px;
     drop-shadow-offset-y: 14px;
@@ -256,7 +256,7 @@ export component CloudMenuBody inherits Rectangle {
                 }
                 Rectangle {
                     border-radius: T.r-s;
-                    border-width: 1px;
+                    border-width: 1phx;
                     border-color: T.line;
                 }
             }
@@ -360,7 +360,7 @@ export component CloudMenuBody inherits Rectangle {
             padding-top: 8px;
             padding-bottom: 4px;
             Rectangle {
-                height: 1px;
+                height: 1phx;
                 background: T.line;
             }
         }
@@ -434,7 +434,7 @@ component FootBtn inherits Rectangle {
     width: fl.preferred-width;
     height: 34px;
     border-radius: T.r-m;
-    border-width: 1px;
+    border-width: 1phx;
     property <color> fg: root.danger ? T.bad : T.text;
     border-color: root.danger ? T.bad.with-alpha(0.45) : T.line;
     background: root.danger ? T.bad.with-alpha(ta.has-hover && root.on ? 0.16 : 0.08) : ta.has-hover && root.on ? T.hover.with-alpha(0.6) : T.panel2;
@@ -535,7 +535,7 @@ export component SpaceLayer inherits Rectangle {
         height: min(root.height - 80px, body.preferred-height);
         background: T.panel;
         border-radius: T.r-l;
-        border-width: 1px;
+        border-width: 1phx;
         border-color: T.line;
         clip: true;
         TouchArea {
@@ -565,7 +565,7 @@ export component SpaceLayer inherits Rectangle {
                 }
             }
             // every place with its meter (the status card's slanted ticks); the picked one is lit and underlined
-            Rectangle { height: 1px; background: T.line; }
+            Rectangle { height: 1phx; background: T.line; }
             HorizontalLayout {
                 for pl[i] in Ecm.places: Rectangle {
                     property <bool> on: Ecm.place == pl.key;
@@ -577,7 +577,7 @@ export component SpaceLayer inherits Rectangle {
                             Ecm.pick-place(pl.key);
                         }
                     }
-                    if i > 0: Rectangle { x: 0; width: 1px; background: T.line; }
+                    if i > 0: Rectangle { x: 0; width: 1phx; background: T.line; }
                     if on: Rectangle { y: parent.height - 2px; height: 2px; background: T.accent; }
                     VerticalLayout {
                         padding-left: 24px;
@@ -619,7 +619,7 @@ export component SpaceLayer inherits Rectangle {
                     }
                 }
             }
-            Rectangle { height: 1px; background: T.line; }
+            Rectangle { height: 1phx; background: T.line; }
             // ---------- a view-only place (Google Drive, ...): what Echo knows, and where to manage it ----------
             // 29 Nov 2026: one line over its clip list (the list below is the same as This PC's, without ticks)
             if root.view-only: HorizontalLayout {
@@ -735,7 +735,7 @@ export component SpaceLayer inherits Rectangle {
                     }
                 }
             }
-            Rectangle { height: 1px; background: T.line; }
+            Rectangle { height: 1phx; background: T.line; }
             // tips: only the ones that find something ("7 clips are also on this PC - ... · Select them"). 29 Nov 2026
             //: one soft block, an icon per tip, hairlines between, a real button
             if !root.view-only && Ecm.tips.length > 0: VerticalLayout {
@@ -746,13 +746,13 @@ export component SpaceLayer inherits Rectangle {
                 Rectangle {
                     border-radius: T.r-m;
                     background: T.text.with-alpha(0.03);
-                    border-width: 1px;
+                    border-width: 1phx;
                     border-color: T.line;
                     VerticalLayout {
                         padding-left: 14px;
                         padding-right: 8px;
                         for tp[ti] in Ecm.tips: VerticalLayout {
-                            if ti > 0: Rectangle { height: 1px; background: T.line; }
+                            if ti > 0: Rectangle { height: 1phx; background: T.line; }
                             HorizontalLayout {
                                 height: 44px;
                                 spacing: 12px;
@@ -974,7 +974,7 @@ export component SpaceLayer inherits Rectangle {
                 }
             }
             // ---------- the footer: what's ticked, what the buttons will really do ----------
-            if !root.view-only: Rectangle { height: 1px; background: T.line; }
+            if !root.view-only: Rectangle { height: 1phx; background: T.line; }
             if !root.view-only: HorizontalLayout {
                 padding-left: 24px;
                 padding-right: 24px;
@@ -1039,7 +1039,7 @@ export component SpaceLayer inherits Rectangle {
             y: min(root.dd-y, root.height - self.height - 8px);
             background: T.panel;
             border-radius: T.r-l;
-            border-width: 1px;
+            border-width: 1phx;
             border-color: T.line;
             drop-shadow-blur: 30px;
             drop-shadow-offset-y: 10px;

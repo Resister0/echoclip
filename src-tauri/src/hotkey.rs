@@ -163,6 +163,7 @@ unsafe extern "system" fn hook(code: i32, w: WPARAM, l: LPARAM) -> LRESULT {
 pub fn start(cb: Box<dyn Fn(u32) + Send + Sync>) {
     let _ = CB.set(cb);
     LAST_KEY_AT.store(unix_now(), std::sync::atomic::Ordering::Relaxed);
+    // SAFETY: the hook proc only reads the event Windows hands it and passes every key on; this thread runs the message loop the hook needs.
     std::thread::spawn(|| unsafe {
         let mut hk = match SetWindowsHookExW(WH_KEYBOARD_LL, Some(hook), None, 0) {
             Ok(h) => h,

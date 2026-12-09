@@ -148,6 +148,7 @@ mod win {
     pub fn tie(child: &std::process::Child) {
         // one job for Echo's whole life; its handle is never closed by Echo itself (Windows closes it at exit)
         static JOB: OnceLock<usize> = OnceLock::new();
+        // SAFETY: a job object made once with a limits struct that outlives the call; kept open on purpose until Echo exits.
         let job = *JOB.get_or_init(|| unsafe {
             let Ok(j) = CreateJobObjectW(None, windows::core::PCWSTR::null()) else { return 0 };
             let mut info = JOBOBJECT_EXTENDED_LIMIT_INFORMATION::default();
@@ -164,6 +165,7 @@ mod win {
             j.0 as usize
         });
         if job != 0 {
+            // SAFETY: the job handle made above and the child's live process handle.
             unsafe {
                 let _ = AssignProcessToJobObject(HANDLE(job as _), HANDLE(child.as_raw_handle() as _));
             }

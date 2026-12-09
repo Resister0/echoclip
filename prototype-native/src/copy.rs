@@ -260,7 +260,7 @@ pub fn clipboard_file(p: &Path) -> Result<(), String> {
         if run("wl-copy", &["--type", "text/uri-list"]) || run("xclip", &["-selection", "clipboard", "-t", "text/uri-list"]) {
             Ok(())
         } else {
-            Err("Copy failed - install wl-clipboard (sudo dnf install wl-clipboard)".into())
+            Err(format!("Copy failed - install wl-clipboard ({})", echo_core::linuxutil::install_cmd("wl-clipboard")))
         }
     }
 }
@@ -285,6 +285,7 @@ mod win {
             }
         }
         d.extend(0u16.to_le_bytes());
+        // SAFETY: functions loaded from user32 / kernel32 with their documented signatures; the libraries stay loaded through every call, each global block is locked and unlocked once, and the clipboard is closed once.
         unsafe {
             let (Ok(u), Ok(k)) = (libloading::Library::new("user32.dll"), libloading::Library::new("kernel32.dll")) else { return false };
             let (Ok(open), Ok(empty), Ok(set), Ok(close), Ok(reg), Ok(galloc), Ok(glock), Ok(gunlock)) = (

@@ -43,7 +43,7 @@ component PSelect inherits Rectangle {
     callback picked(string);
     height: 36px;
     border-radius: T.r-m;
-    border-width: 1px;
+    border-width: 1phx;
     border-color: ta.has-hover && root.enabled ? T.hover : T.line;
     background: T.panel2;
     opacity: root.enabled ? 1 : 0.55;
@@ -77,7 +77,7 @@ component PSelect inherits Rectangle {
         Rectangle {
             background: T.panel;
             border-radius: T.r-l;
-            border-width: 1px;
+            border-width: 1phx;
             border-color: T.line;
             drop-shadow-blur: 30px;
             drop-shadow-offset-y: 10px;
@@ -173,7 +173,7 @@ component ClipGrid inherits Rectangle {
             y: 6px;
             width: 20px;
             height: 20px;
-            border-radius: 10px;
+            border-radius: self.height / 2;
             background: T.accent;
             Icon {
                 width: 12px;
@@ -319,7 +319,7 @@ export component PagePanel inherits PBox {
                                 width: seg.preferred-width;
                                 background: T.bg;
                                 border-radius: T.r-m;
-                                border-width: 1px;
+                                border-width: 1phx;
                                 border-color: T.line;
                                 seg := HorizontalLayout {
                                     padding: 3px;

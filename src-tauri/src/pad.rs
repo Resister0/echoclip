@@ -38,6 +38,7 @@ pub fn capture() -> u16 {
 fn read(slot: u32) -> Option<u16> {
     use windows::Win32::UI::Input::XboxController::{XInputGetState, XINPUT_STATE};
     let mut st = XINPUT_STATE::default();
+    // SAFETY: fills a state struct for one controller slot.
     if unsafe { XInputGetState(slot, &mut st) } != 0 {
         return None;
     }

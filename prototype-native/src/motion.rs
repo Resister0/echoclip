@@ -45,8 +45,13 @@ pub fn hint() -> String {
     .into()
 }
 
+/// whether Echo's animations are on now (the in-game popup is its own window with its own T.motion: popup.rs)
+pub fn on() -> bool {
+    on_for(&pick(), SOFT.with(|s| s.get()))
+}
+
 fn apply() {
-    let on = on_for(&pick(), SOFT.with(|s| s.get()));
+    let on = on();
     APPLY.with(|a| {
         if let Some(f) = a.borrow().as_ref() {
             f(on);

@@ -35,6 +35,18 @@ pub fn winit_event(ev: &winit::event::WindowEvent) {
     }
 }
 
+/// Caps Lock pressed (not held down): the held modifiers (ctrl, alt, shift, super). 9 Dec 2026: Slint's winit
+/// backend has no winit code for Caps Lock, so a FocusScope never gets it and Settings couldn't take it as a key (a
+/// player's push-to-talk in a game is Caps Lock). lib_set::caps_to_settings hands it to the listening hotkey button.
+pub fn caps_lock(ev: &winit::event::WindowEvent) -> Option<(bool, bool, bool, bool)> {
+    use winit::event::{ElementState, WindowEvent};
+    use winit::keyboard::{KeyCode, PhysicalKey};
+    match ev {
+        WindowEvent::KeyboardInput { event, .. } if event.state == ElementState::Pressed && !event.repeat && event.physical_key == PhysicalKey::Code(KeyCode::CapsLock) => Some(MODS.with(|x| x.get())),
+        _ => None,
+    }
+}
+
 /// winit key + held modifiers -> the combo text Settings saves ("Alt+F12", "Control+Shift+KeyC"; settings.rs
 /// combo). None for a modifier on its own.
 fn combo(ctrl: bool, alt: bool, shift: bool, sup: bool, code: &str) -> Option<String> {
@@ -76,6 +88,16 @@ mod tests {
         let f12: slint::SharedString = slint::platform::Key::F12.into();
         assert_eq!(crate::settings::combo(&f12, false, true, false, false, false), combo(false, true, false, false, &n(KeyCode::F12)));
         assert_eq!(crate::settings::combo("c", true, false, true, false, false), combo(true, false, true, false, &n(KeyCode::KeyC)));
+    }
+
+    #[test]
+    fn caps_lock_is_a_key() {
+        // main.rs sends Caps Lock to Settings as Slint's own key (Slint never does): it must name the same key the
+        // keyboard hook knows ("CapsLock", hotkey.rs 0x14), alone for push-to-talk and in a combo
+        let caps: slint::SharedString = slint::platform::Key::CapsLock.into();
+        assert_eq!(crate::settings::combo(&caps, false, false, false, false, true).as_deref(), Some("CapsLock"));
+        assert_eq!(crate::settings::combo(&caps, false, true, false, false, false).as_deref(), Some("Alt+CapsLock"));
+        assert_eq!(format!("{:?}", KeyCode::CapsLock), "CapsLock");
     }
 
     #[test]

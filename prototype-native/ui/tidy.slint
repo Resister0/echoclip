@@ -38,7 +38,7 @@ component TCheck inherits Rectangle {
     in property <bool> on;
     width: 17px;
     height: 17px;
-    border-radius: 4px;
+    border-radius: T.r-s;
     border-width: 1.5px;
     border-color: on ? T.accent : T.muted;
     background: on ? T.accent : transparent;
@@ -84,7 +84,7 @@ export component TidyLayer inherits Rectangle {
         y: (root.height - self.height) / 2;
         background: T.panel;
         border-radius: T.r-l;
-        border-width: 1px;
+        border-width: 1phx;
         border-color: T.line;
         drop-shadow-blur: 80px;
         drop-shadow-offset-y: 30px;
@@ -124,7 +124,7 @@ export component TidyLayer inherits Rectangle {
                 }
             }
             Rectangle {
-                height: 1px;
+                height: 1phx;
                 background: T.line;
             }
             // .tdb: the list (scrolls)
@@ -175,7 +175,7 @@ export component TidyLayer inherits Rectangle {
                             }
                             // the bordered box around a group (.tg): drawn piece by piece per row
                             if r.kind == "clip": Rectangle {
-                                border-width: 1px;
+                                border-width: 1phx;
                                 border-color: T.line;
                                 border-top-left-radius: r.first ? T.r-l : 0;
                                 border-top-right-radius: r.first ? T.r-l : 0;
@@ -259,7 +259,7 @@ export component TidyLayer inherits Rectangle {
                 }
             }
             Rectangle {
-                height: 1px;
+                height: 1phx;
                 background: T.line;
             }
             // .tf

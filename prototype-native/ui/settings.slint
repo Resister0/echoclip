@@ -246,7 +246,7 @@ component SSelect inherits Rectangle {
     height: 36px;
     width: compact ? lt.preferred-width + 36px : min(340px, max(140px, lt.preferred-width + 44px));
     border-radius: T.r-m;
-    border-width: 1px;
+    border-width: 1phx;
     border-color: ta.has-hover || (SDrop.open && SDrop.key == root.key) ? T.hover : T.line;
     background: T.panel;
     lt := Text {
@@ -318,7 +318,7 @@ export component SDropLayer inherits Rectangle {
             y: down ? below : max(8px, SDrop.by - self.height - 4px);
             background: T.panel;
             border-radius: T.r-l;
-            border-width: 1px;
+            border-width: 1phx;
             border-color: T.line;
             drop-shadow-blur: 30px;
             drop-shadow-offset-y: 10px;
@@ -354,7 +354,7 @@ component SSeg inherits Rectangle {
     width: hl.preferred-width;
     background: T.bg;
     border-radius: T.r-m;
-    border-width: 1px;
+    border-width: 1phx;
     border-color: T.line;
     hl := HorizontalLayout {
         padding: T.inset;
@@ -430,7 +430,7 @@ component HkBtn inherits Rectangle {
                 width: max(30px, kt.preferred-width + 20px);
                 border-radius: T.r-s;
                 background: T.panel2;
-                border-width: 1px;
+                border-width: 1phx;
                 border-color: T.hover;
                 Rectangle {
                     y: parent.height - 3px;
@@ -461,7 +461,7 @@ component SField inherits Rectangle {
     min-width: 60px;
     height: 34px;
     border-radius: T.r-m;
-    border-width: 1px;
+    border-width: 1phx;
     border-color: ti.has-focus ? T.accent : T.line;
     background: T.bg;
     ti := TextInput {
@@ -497,7 +497,7 @@ component SCheck inherits Rectangle {
             y: 7px;
             width: 16px;
             height: 16px;
-            border-radius: 4px;
+            border-radius: T.r-s;
             border-width: root.on ? 0 : 1.5px;
             border-color: T.dim;
             background: root.on ? T.accent : transparent;
@@ -600,7 +600,7 @@ export component RowView inherits TouchArea {
                         y: 2px;
                         height: 6px;
                         width: min(320px, parent.width);
-                        border-radius: 3px;
+                        border-radius: self.height / 2;
                         background: T.line;
                         clip: true;
                         Rectangle {
@@ -722,7 +722,7 @@ export component RowView inherits TouchArea {
                         height: 30px;
                         border-radius: T.r-m;
                         background: T.panel2;
-                        border-width: 1px;
+                        border-width: 1phx;
                         border-color: swa.has-hover ? T.accent : T.line;
                         HorizontalLayout {
                             padding: 5px;
@@ -735,7 +735,7 @@ export component RowView inherits TouchArea {
                                 Rectangle {
                                     border-radius: T.r-s;
                                     background: i == 0 ? T.accent : i == 1 ? T.bg : T.hi;
-                                    border-width: 1px;
+                                    border-width: 1phx;
                                     border-color: #ffffff30;
                                 }
                             }
@@ -868,7 +868,7 @@ export component RowView inherits TouchArea {
                 }
                 if f.kind != "button": Rectangle {
                     border-radius: T.r-m;
-                    border-width: 1px;
+                    border-width: 1phx;
                     border-color: ti.has-focus ? T.accent : T.line;
                     background: T.bg;
                     if ti.text == "": Text {
@@ -928,7 +928,7 @@ export component RowView inherits TouchArea {
                     height: strl.preferred-height;
                     Rectangle {
                         y: 0;
-                        height: 1px;
+                        height: 1phx;
                         background: T.line;
                     }
                     strl := HorizontalLayout {
@@ -1035,7 +1035,7 @@ export component RowView inherits TouchArea {
             height: 58px;
             background: T.bg;
             border-radius: T.r-m;
-            border-width: 1px;
+            border-width: 1phx;
             border-color: T.line;
             HorizontalLayout {
                 padding: T.inset;
@@ -1104,7 +1104,7 @@ export component RowView inherits TouchArea {
                     y: 8px * root.ts;
                     width: parent.width - 16px * root.ts;
                     height: 62px * root.ts;
-                    border-radius: 7px * root.ts;
+                    border-radius: T.r-l * root.ts / 2; // the app at half size
                     background: c.bg;
                     clip: true;
                     Rectangle {
@@ -1116,7 +1116,7 @@ export component RowView inherits TouchArea {
                             y: (8px + i * 10px) * root.ts;
                             width: parent.width - 10px * root.ts;
                             height: 5px * root.ts;
-                            border-radius: 2px;
+                            border-radius: self.height / 2;
                             background: i == 0 ? c.accent : c.panel;
                         }
                     }
@@ -1125,14 +1125,14 @@ export component RowView inherits TouchArea {
                         y: 12px * root.ts;
                         width: (parent.width * 0.74 - 24px * root.ts) / 2;
                         height: 40px * root.ts;
-                        border-radius: 4px * root.ts;
+                        border-radius: T.r-m * root.ts / 2;
                         background: c.panel;
                         Rectangle {
                             x: 5px * root.ts;
                             y: parent.height - 10px * root.ts;
                             width: parent.width * 0.5;
                             height: 4px * root.ts;
-                            border-radius: 2px;
+                            border-radius: self.height / 2;
                             background: i == 0 ? c.accent : c.text.with-alpha(0.3);
                         }
                     }
@@ -1156,7 +1156,7 @@ export component RowView inherits TouchArea {
             spacing: 12px;
             Rectangle {
                 height: 14px;
-                border-radius: 7px;
+                border-radius: self.height / 2;
                 background: T.panel2;
                 clip: true;
                 // keys[i] = where segment i starts (0..1), value = its share
@@ -1172,7 +1172,7 @@ export component RowView inherits TouchArea {
                     y: 4px;
                     width: 10px;
                     height: 10px;
-                    border-radius: 3px;
+                    border-radius: self.height / 2;
                     background: root.pal[mod(i, 8)];
                 }
                 Text {
@@ -1303,7 +1303,7 @@ export component RowView inherits TouchArea {
                 horizontal-stretch: 1;
                 min-width: 170px;
                 border-radius: T.r-l;
-                border-width: 1px;
+                border-width: 1phx;
                 border-color: p.current ? T.accent : T.line;
                 background: #ffffff06;
                 VerticalLayout {
@@ -1371,7 +1371,7 @@ export component RowView inherits TouchArea {
     }
     if !root.last || root.flat: Rectangle {
         y: parent.height - 1px;
-        height: 1px;
+        height: 1phx;
         background: root.flat ? T.line.mix(T.bg, 0.6) : #ffffff0d;   // softer than a box edge: rows only need a hint
     }
 }
@@ -1475,7 +1475,7 @@ component ColorPop inherits Rectangle {
     height: 262px;
     background: #3a3a40;
     border-radius: T.r-s;
-    border-width: 1px;
+    border-width: 1phx;
     border-color: #ffffff20;
     drop-shadow-blur: 24px;
     drop-shadow-color: #000a;
@@ -1495,7 +1495,7 @@ component ColorPop inherits Rectangle {
             y: (1 - Cp.v) * parent.height - 7px;
             width: 14px;
             height: 14px;
-            border-radius: 7px;
+            border-radius: self.height / 2;
             border-width: 2px;
             border-color: white;
             drop-shadow-blur: 2px;
@@ -1519,7 +1519,7 @@ component ColorPop inherits Rectangle {
         y: 152px;
         width: 34px;
         height: 34px;
-        border-radius: 17px;
+        border-radius: self.height / 2;
         background: Cp.cur;
         border-width: Cp.rgb ? 2px : 0;
         border-color: white;
@@ -1543,14 +1543,14 @@ component ColorPop inherits Rectangle {
         y: 162px;
         width: parent.width - 76px;
         height: 12px;
-        border-radius: 6px;
+        border-radius: self.height / 2;
         background: @linear-gradient(90deg, #ff0000 0%, #ffff00 16.7%, #00ff00 33.3%, #00ffff 50%, #0000ff 66.7%, #ff00ff 83.3%, #ff0000 100%);
         Rectangle {
             x: Cp.h / 360 * parent.width - 8px;
             y: -2px;
             width: 16px;
             height: 16px;
-            border-radius: 8px;
+            border-radius: self.height / 2;
             background: Cp.hue-color;
             border-width: 2px;
             border-color: white;
@@ -1576,7 +1576,7 @@ component ColorPop inherits Rectangle {
         spacing: 8px;
         for c[i] in [Cp.r, Cp.g, Cp.b]: Rectangle {
             border-radius: T.r-s;
-            border-width: 1px;
+            border-width: 1phx;
             border-color: #ffffff40;
             ti := TextInput {
                 selection-background-color: T.accent.with-alpha(0.45);
@@ -1707,7 +1707,7 @@ export component SettingsNav inherits Rectangle {
                 Rectangle {
                     height: 34px;
                     border-radius: T.r-m;
-                    border-width: 1px;
+                    border-width: 1phx;
                     border-color: sq.has-focus ? T.accent : sqh.has-hover ? T.line.mix(T.text, 0.9) : T.line;
                     animate border-color { duration: 120ms; enabled: T.motion; }
                     background: T.panel;
@@ -1847,7 +1847,7 @@ export component SettingsNav inherits Rectangle {
                 width: 3px;
                 y: (parent.height - parent.bar-h) * (-fl.content-y / max(1px, parent.room));
                 height: parent.bar-h;
-                border-radius: 1.5px;
+                border-radius: self.width / 2;
                 background: bta.has-hover || bta.pressed ? T.muted : T.line;
             }
             bta := TouchArea {
@@ -2013,7 +2013,7 @@ export component SettingsPage inherits Rectangle {
                     if S.hero: Rectangle {
                         height: 92px;
                         border-radius: T.r-l;
-                        border-width: 1px;
+                        border-width: 1phx;
                         border-color: T.accent.with-alpha(0.28);
                         background: @linear-gradient(135deg, T.accent.with-alpha(0.22) 0%, T.accent.with-alpha(0.04) 60%);
                         clip: true;
@@ -2046,7 +2046,7 @@ export component SettingsPage inherits Rectangle {
                                         y: (parent.height - self.height) / 2;
                                         width: 7px;
                                         height: 7px;
-                                        border-radius: 3.5px;
+                                        border-radius: self.height / 2;
                                         background: #3ddc97;
                                     }
                                     Text {
@@ -2115,7 +2115,7 @@ export component SettingsPage inherits Rectangle {
                                 clicked => { S.act(b.act); }
                             }
                         }
-                        Rectangle { height: 1px; background: T.line.mix(T.bg, 0.6); }
+                        Rectangle { height: 1phx; background: T.line.mix(T.bg, 0.6); }
                         for r[i] in b.rows: RowView {
                             r: r;
                             flat: true;

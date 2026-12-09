@@ -225,6 +225,44 @@ pub fn immutable_os() -> bool {
     os.lines().any(|l| matches!(l.trim(), "ID=steamos" | "ID=\"steamos\"" | "ID=bazzite" | "ID=\"bazzite\""))
 }
 
+/// How to install `pkg` here, for messages like "install wl-clipboard (sudo apt install wl-clipboard)": the command of
+/// this distro's package manager, from /etc/os-release. 8 Dec 2026: an Ubuntu player was told to run "sudo dnf install".
+pub fn install_cmd(pkg: &str) -> String {
+    install_for(&std::fs::read_to_string("/etc/os-release").unwrap_or_default(), immutable_os(), pkg)
+}
+
+fn install_for(os_release: &str, immutable: bool, pkg: &str) -> String {
+    let mut ids = String::new();
+    for l in os_release.lines() {
+        if let Some(v) = l.strip_prefix("ID=").or_else(|| l.strip_prefix("ID_LIKE=")) {
+            ids.push(' ');
+            ids.push_str(&v.trim_matches('"').to_lowercase());
+        }
+    }
+    let has = |w: &str| ids.split_whitespace().any(|x| x == w);
+    // the few packages with another name somewhere: (Fedora, Debian / Ubuntu, Arch, openSUSE)
+    let (f, d, a, z) = match pkg {
+        "pulseaudio-utils" => ("pulseaudio-utils", "pulseaudio-utils", "libpulse", "pulseaudio-utils"),
+        "ffmpeg" => ("ffmpeg-free", "ffmpeg", "ffmpeg", "ffmpeg"),
+        p => (p, p, p, p),
+    };
+    if immutable {
+        // Bazzite, Silverblue, SteamOS: no package manager to type into; Echo's Flatpak has the tools inside
+        "or use Echo's Flatpak".to_string()
+    } else if has("fedora") || has("nobara") || has("rhel") {
+        format!("sudo dnf install {f}")
+    } else if has("debian") || has("ubuntu") {
+        format!("sudo apt install {d}")
+    } else if has("arch") {
+        format!("sudo pacman -S {a}")
+    } else if has("suse") || has("opensuse") {
+        format!("sudo zypper install {z}")
+    } else {
+        "with your package manager".to_string()
+    }
+}
+
+
 /// Waits for an xdg-desktop-portal Request's "Response" signal: (0 = ok, results). `call` starts the request
 /// with the given handle_token and returns the request path the portal answered with.
 fn portal_request<F>(handle_token: &str, timeout: std::time::Duration, call: F) -> Option<(u32, dbus::arg::PropMap)>
@@ -403,6 +441,7 @@ pub fn show_in_folder(path: &std::path::Path) -> bool {
         if in_flatpak() {
             use std::os::fd::IntoRawFd;
             let f = std::fs::File::open(path).ok()?;
+            // SAFETY: the fd was just taken out of the File, so the OwnedFd is its only owner.
             let fd = unsafe { dbus::arg::OwnedFd::new(f.into_raw_fd()) };
             let p = c.with_proxy("org.freedesktop.portal.Desktop", "/org/freedesktop/portal/desktop", std::time::Duration::from_secs(10));
             let mut opt = dbus::arg::PropMap::new();
@@ -417,4 +456,19 @@ pub fn show_in_folder(path: &std::path::Path) -> bool {
     })();
     if let Some(h) = &how { crate::recorder::log_line(&format!("folder: shown ({h})")); }
     how.is_some()
+}
+
+#[cfg(test)]
+mod install_tests {
+    #[test]
+    fn the_command_of_this_distro() {
+        let ubuntu = "NAME=\"Ubuntu\"\nID=ubuntu\nID_LIKE=debian\n";
+        assert_eq!(super::install_for(ubuntu, false, "wl-clipboard"), "sudo apt install wl-clipboard");
+        assert_eq!(super::install_for("ID=fedora\n", false, "wl-clipboard"), "sudo dnf install wl-clipboard");
+        assert_eq!(super::install_for("ID=nobara\nID_LIKE=\"rhel centos fedora\"\n", false, "ffmpeg"), "sudo dnf install ffmpeg-free");
+        assert_eq!(super::install_for("ID=cachyos\nID_LIKE=arch\n", false, "pulseaudio-utils"), "sudo pacman -S libpulse");
+        assert_eq!(super::install_for("ID=\"opensuse-tumbleweed\"\nID_LIKE=\"opensuse suse\"\n", false, "wl-clipboard"), "sudo zypper install wl-clipboard");
+        assert_eq!(super::install_for("ID=gentoo\n", false, "wl-clipboard"), "with your package manager");
+        assert_eq!(super::install_for("ID=bazzite\nID_LIKE=fedora\n", true, "wl-clipboard"), "or use Echo's Flatpak");
+    }
 }

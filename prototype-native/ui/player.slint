@@ -139,9 +139,9 @@ component TagChip inherits Rectangle {
     callback remove();
     height: 24px;
     width: hl.preferred-width;
-    border-radius: 12px;
+    border-radius: self.height / 2;
     background: T.accent.with-alpha(0.15);
-    border-width: 1px;
+    border-width: 1phx;
     border-color: T.accent.with-alpha(0.33);
     hl := HorizontalLayout {
         padding-left: 9px;
@@ -157,7 +157,7 @@ component TagChip inherits Rectangle {
             width: 16px;
             height: 16px;
             y: 4px;
-            border-radius: 8px;
+            border-radius: self.height / 2;
             background: xta.has-hover ? #ffffff22 : transparent;
             xta := TouchArea {
                 mouse-cursor: pointer;
@@ -185,8 +185,8 @@ component NavArrow inherits Rectangle {
     callback clicked;
     width: 46px;
     height: 46px;
-    border-radius: 23px;
-    border-width: 1px;
+    border-radius: self.height / 2;
+    border-width: 1phx;
     border-color: T.line;
     background: ta.has-hover ? #26262e : #17171ccc;
     animate background { duration: T.fade; enabled: T.motion && !T.rgb-live; }
@@ -227,7 +227,7 @@ component Cb inherits Rectangle {
     property <color> fg: Play.full ? #ffffff : T.text;
     width: 34px;
     height: 34px;
-    border-radius: 17px;
+    border-radius: self.height / 2;
     background: ta.has-hover ? root.fg.with-alpha(0.08) : transparent;
     animate background { duration: 120ms; enabled: T.motion; }
     ta := TouchArea {
@@ -252,7 +252,7 @@ component BarPlay inherits Rectangle {
     property <color> fg: Play.full ? #ffffff : T.text;
     width: 36px;
     height: 36px;
-    border-radius: 18px;
+    border-radius: self.height / 2;
     background: ta.has-hover ? root.fg.with-alpha(0.08) : transparent;
     animate background { duration: 120ms; enabled: T.motion; }
     ta := TouchArea {
@@ -276,8 +276,8 @@ component BarPlay inherits Rectangle {
         width: 10px;
         height: 14px;
         transform-scale: ta.pressed ? 0.88 : 1;
-        Rectangle { x: 0; width: 3px; border-radius: 1px; background: root.fg; }
-        Rectangle { x: 7px; width: 3px; border-radius: 1px; background: root.fg; }
+        Rectangle { x: 0; width: 3px; border-radius: self.width / 2; background: root.fg; }
+        Rectangle { x: 7px; width: 3px; border-radius: self.width / 2; background: root.fg; }
     }
 }
 // one row of the SPEED menu: a tick on the picked speed, "Normal" next to 1x (3 Dec 2026: a plain list like other
@@ -339,7 +339,7 @@ component SpeedMenu inherits Rectangle {
     callback picked;
     background: T.panel;
     border-radius: T.r-l;
-    border-width: 1px;
+    border-width: 1phx;
     border-color: T.line;
     drop-shadow-blur: 40px;
     drop-shadow-offset-y: 14px;
@@ -385,7 +385,7 @@ component SpeedMenu inherits Rectangle {
                 width: 60px;
                 border-radius: T.r-s;
                 background: ti.has-focus ? T.panel2 : transparent;
-                border-width: 1px;
+                border-width: 1phx;
                 border-color: ti.has-focus ? T.accent : bta.has-hover ? T.line : transparent;
                 bta := TouchArea {
                     mouse-cursor: MouseCursor.text;
@@ -434,14 +434,14 @@ component SpeedMenu inherits Rectangle {
             height: 26px;
             property <length> pad: 10px;
             property <length> w: self.width - 2 * self.pad;
-            Rectangle { x: tk.pad; y: 11px; width: tk.w; height: 4px; border-radius: 2px; background: T.line; }
-            Rectangle { x: tk.pad; y: 11px; width: tk.w * Play.speed-pos; height: 4px; border-radius: 2px; background: tta.has-hover || tta.pressed ? T.accent2 : T.accent; }
+            Rectangle { x: tk.pad; y: 11px; width: tk.w; height: 4px; border-radius: self.height / 2; background: T.line; }
+            Rectangle { x: tk.pad; y: 11px; width: tk.w * Play.speed-pos; height: 4px; border-radius: self.height / 2; background: tta.has-hover || tta.pressed ? T.accent2 : T.accent; }
             for d in [0.2484, 0.4363, 0.5462, 0.6242, 0.6847, 0.7341, 0.8121, 0.922]: Rectangle {
                 x: tk.pad + tk.w * d - 1.5px;
                 y: 11.5px;
                 width: 3px;
                 height: 3px;
-                border-radius: 1.5px;
+                border-radius: self.height / 2;
                 background: T.text.with-alpha(0.35);
             }
             Rectangle {
@@ -449,9 +449,9 @@ component SpeedMenu inherits Rectangle {
                 y: 6px;
                 width: 14px;
                 height: 14px;
-                border-radius: 7px;
+                border-radius: self.height / 2;
                 background: #ffffff;
-                border-width: 1px;
+                border-width: 1phx;
                 border-color: #00000024;
                 drop-shadow-blur: 4px;
                 drop-shadow-offset-y: 1px;
@@ -492,7 +492,7 @@ component SpeedTxt inherits Rectangle {
     property <color> fg: Play.full ? #ffffff : T.text;
     width: max(34px, st.preferred-width + 16px);
     height: 34px;
-    border-radius: 17px;
+    border-radius: self.height / 2;
     background: ta.has-hover ? root.fg.with-alpha(0.08) : transparent;
     ta := TouchArea {
         mouse-cursor: pointer;
@@ -571,7 +571,7 @@ component DinField inherits Rectangle {
     public function open-box() { ti.focus(); } // "+ Tag" / "+ Add a note" open the box
     background: T.panel2;
     border-radius: T.r-m;
-    border-width: 1px;
+    border-width: 1phx;
     border-color: ti.has-focus ? T.accent : T.line;
     height: multi ? 110px : 36px;
     clip: true;
@@ -624,7 +624,7 @@ component Check inherits Rectangle {
             y: (parent.height - 16px) / 2;
             width: 16px;
             height: 16px;
-            border-radius: 4px;
+            border-radius: T.r-s;
             border-width: 1.5px;
             border-color: root.checked ? T.accent : T.muted;
             background: root.checked ? T.accent : transparent;
@@ -660,8 +660,8 @@ component AddChip inherits Rectangle {
     callback clicked;
     width: al.preferred-width;
     height: 24px;
-    border-radius: 12px;
-    border-width: 1px;
+    border-radius: self.height / 2;
+    border-width: 1phx;
     border-color: ta.has-hover ? T.muted : T.line;
     background: ta.has-hover ? T.text.with-alpha(0.06) : transparent;
     ta := TouchArea {
@@ -722,7 +722,7 @@ component InfoChip inherits Rectangle {
     in property <string> text;
     width: it.preferred-width + 18px;
     height: 22px;
-    border-radius: 11px;
+    border-radius: self.height / 2;
     background: T.text.with-alpha(0.05);
     it := Text {
         text: root.text;
@@ -1148,7 +1148,7 @@ export component PlayerView inherits Rectangle {
             width: 23px;
             Rectangle {
                 x: 10px;
-                width: 1px;
+                width: 1phx;
                 y: 4px;
                 height: parent.height - 8px;
                 background: T.line;
@@ -1199,7 +1199,7 @@ export component PlayerView inherits Rectangle {
             Rectangle {
                 background: T.panel;
                 border-radius: T.r-l;
-                border-width: 1px;
+                border-width: 1phx;
                 border-color: T.line;
                 drop-shadow-blur: 40px;
                 drop-shadow-offset-y: 14px;
@@ -1230,7 +1230,7 @@ export component PlayerView inherits Rectangle {
             width: 23px;
             Rectangle {
                 x: 10px;
-                width: 1px;
+                width: 1phx;
                 y: 4px;
                 height: parent.height - 8px;
                 background: T.line;
@@ -1398,7 +1398,7 @@ export component PlayerView inherits Rectangle {
         y: root.vy - 1px;
         width: root.vw + 2px;
         height: root.vh + 2px;
-        border-width: 1px;
+        border-width: 1phx;
         border-color: #ffffff30; // toned down (asked: "a bit less on the actual player")
         border-radius: T.r-l;
     }
@@ -1467,7 +1467,7 @@ export component PlayerView inherits Rectangle {
             // (outside fullscreen: the one background above)
             background: Play.full ? #000000aa : transparent;
             Rectangle {
-                height: 1px;
+                height: 1phx;
                 y: 0;
                 background: #ffffff14;
             }
@@ -1598,13 +1598,13 @@ export component PlayerView inherits Rectangle {
                 commands: "M0 0 L12 0 L6 8 Z";
                 fill: #ffd84d;
                 stroke: #00000088;
-                stroke-width: 1px;
+                stroke-width: 1phx;
             }
             // play head
             Rectangle {
                 x: parent.width * seek.shown - 1.5px;
                 width: 3px;
-                border-radius: 2px;
+                border-radius: self.width / 2;
                 background: white;
                 drop-shadow-blur: 6px;
                 drop-shadow-color: black;
@@ -1623,7 +1623,7 @@ export component PlayerView inherits Rectangle {
                     width: 2px;
                     y: 14px;
                     height: parent.height - 28px;
-                    border-radius: 1px;
+                    border-radius: self.width / 2;
                     background: #00000080;
                 }
             }
@@ -1639,14 +1639,14 @@ export component PlayerView inherits Rectangle {
                     width: 2px;
                     y: 14px;
                     height: parent.height - 28px;
-                    border-radius: 1px;
+                    border-radius: self.width / 2;
                     background: #00000080;
                 }
             }
             // outline
             Rectangle {
                 border-radius: T.r-m;
-                border-width: 1px;
+                border-width: 1phx;
                 border-color: #ffffff2e;
             }
             sa := TouchArea {
@@ -1721,9 +1721,9 @@ export component PlayerView inherits Rectangle {
                 y: (parent.height - 20px) / 2;
                 width: 20px;
                 height: 20px;
-                border-radius: 10px;
+                border-radius: self.height / 2;
                 background: ub.has-hover ? #ff5a5a : #000000b0;
-                border-width: 1px;
+                border-width: 1phx;
                 border-color: #ff5a5acc;
                 Path {
                     width: 8px;
@@ -2050,7 +2050,7 @@ export component PlayerView inherits Rectangle {
         height: sv.preferred-height;
         background: T.panel;
         border-radius: T.r-l;
-        border-width: 1px;
+        border-width: 1phx;
         border-color: #ffffff1f;
         drop-shadow-blur: 36px;
         drop-shadow-offset-y: 8px;
@@ -2078,7 +2078,7 @@ export component PlayerView inherits Rectangle {
                 Rectangle {
                     background: T.panel2;
                     border-radius: T.r-m;
-                    border-width: 1px;
+                    border-width: 1phx;
                     border-color: tt.has-focus ? T.accent : T.line;
                     height: tt.preferred-height + 18px;
                     TouchArea {
@@ -2170,7 +2170,7 @@ export component PlayerView inherits Rectangle {
                         height: hl.preferred-height;
                         background: T.panel2;
                         border-radius: T.r-m;
-                        border-width: 1px;
+                        border-width: 1phx;
                         border-color: T.line;
                         hl := VerticalLayout {
                             padding: 4px;
@@ -2218,14 +2218,14 @@ export component PlayerView inherits Rectangle {
                         }
                     }
                 }
-                Rectangle { height: 1px; background: T.line; }
+                Rectangle { height: 1phx; background: T.line; }
                 // the details as chips: length, size, 1080p60, codec, date (Rust: Play.info-chips)
                 FlexboxLayout {
                     spacing: 5px;
                     InfoChip { text: Play.dur-text; }
                     for s in Play.info-chips: InfoChip { text: s; }
                 }
-                Rectangle { height: 1px; background: T.line; }
+                Rectangle { height: 1phx; background: T.line; }
                 // Copy (split: the arrow = the size menu) + Share
                 acts := HorizontalLayout {
                     spacing: 6px;
@@ -2395,7 +2395,7 @@ export component PlayerView inherits Rectangle {
             Rectangle {
                 background: T.panel;
                 border-radius: T.r-l;
-                border-width: 1px;
+                border-width: 1phx;
                 border-color: T.line;
                 drop-shadow-blur: 40px;
                 drop-shadow-offset-y: 14px;

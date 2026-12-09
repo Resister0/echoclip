@@ -57,6 +57,7 @@ pub fn cards() -> Vec<(u32, String)> {
     static CARDS: std::sync::OnceLock<Vec<(u32, String)>> = std::sync::OnceLock::new();
     CARDS.get_or_init(|| {
         let mut v = Vec::new();
+        // SAFETY: DXGI calls on a factory and adapters made here.
         unsafe {
             let Ok(f) = CreateDXGIFactory1::<IDXGIFactory1>() else { return v };
             let mut i = 0;
@@ -80,6 +81,7 @@ pub fn amf_device(setting: &str) -> Option<u32> {
     if setting.trim() != "1002" {
         return None;
     }
+    // SAFETY: DXGI calls on a factory and adapters made here.
     unsafe {
         let f = CreateDXGIFactory1::<IDXGIFactory1>().ok()?;
         (0..16).find(|&i| f.EnumAdapters1(i).ok().and_then(|a| a.GetDesc1().ok()).is_some_and(|d| d.VendorId == 0x1002))

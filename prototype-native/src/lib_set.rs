@@ -721,10 +721,15 @@ fn send_log(a: &AppWindow, st: &Store) {
                     let _ = write!(fh, "\n--- native app log (Echo {} native) ---\n{native}\n", app_version());
                 }
                 match r.upload_log(&f) {
-                    Ok(url) => {
-                        echo_core::recorder::copy_text(&url)?;
-                        Ok(url)
-                    }
+                    // 8 Dec 2026: the log was sent but copying the link failed (no wl-clipboard), and Echo said
+                    // "Couldn't send the log" with no link at all - now the link opens in the browser instead
+                    Ok(url) => match echo_core::recorder::copy_text(&url) {
+                        Ok(()) => Ok(url),
+                        Err(e) => {
+                            echo_core::recorder::log_line(&format!("log: sent, but the link couldn't be copied ({e}) - opened in the browser"));
+                            Ok(format!("open:{url}"))
+                        }
+                    },
                     Err(e) => {
                         echo_core::recorder::log_line(&format!("log: upload failed ({e}) - copying the file"));
                         echo_core::recorder::copy_to_clipboard(&f)?;
@@ -735,6 +740,10 @@ fn send_log(a: &AppWindow, st: &Store) {
             move |res| {
                 let Some(a) = w.upgrade() else { return };
                 match res {
+                    Ok(u) if u.starts_with("open:") => {
+                        crate::open_url(&u["open:".len()..]);
+                        crate::toast(&a, "Log sent - copy the link from your browser's address bar and paste it into Discord");
+                    }
                     Ok(u) if !u.is_empty() => crate::toast(&a, "Log sent - link copied, paste it into Discord"),
                     Ok(_) => crate::toast(&a, "Couldn't upload the log - the file is copied instead, paste it into Discord"),
                     Err(e) => crate::toast(&a, format!("Couldn't send the log: {e}")),
@@ -891,6 +900,16 @@ fn name_game_dialog(a: &AppWindow, exe: String, guess: String, store: Rc<RefCell
         }
     });
     a.global::<crate::Dlg>().set_text(guess.into());
+}
+
+/// main.rs's winit hook: Caps Lock goes to the hotkey button that waits for keys, as Slint's own key (Slint never
+/// sends it: ownkeys::caps_lock, 9 Dec 2026)
+pub fn caps_to_settings(ev: &slint::winit_030::winit::event::WindowEvent, w: &slint::Weak<AppWindow>) {
+    if let (Some((c, al, sh, su)), Some(a)) = (crate::ownkeys::caps_lock(ev), w.upgrade()) {
+        if a.global::<crate::S>().get_listening() {
+            a.global::<crate::S>().invoke_key(slint::SharedString::from(slint::platform::Key::CapsLock), c, al, sh, su);
+        }
+    }
 }
 
 #[cfg(test)]

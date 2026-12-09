@@ -67,6 +67,7 @@ fn state(a: &AppWindow) -> (bool, bool, bool, bool) {
     };
     // never made yet (started into the tray): hidden
     let Some(h) = hwnd(a) else { return (false, false, false, false) };
+    // SAFETY: window calls on Slint's own window handle; they only read its state.
     unsafe {
         let visible = a.window().is_visible() && IsWindowVisible(h) != 0;
         let minimized = IsIconic(h) != 0;
@@ -138,6 +139,7 @@ fn raise(a: &AppWindow, _tok: Option<String>) {
     use windows_sys::Win32::System::Threading::{AttachThreadInput, GetCurrentThreadId};
     use windows_sys::Win32::UI::WindowsAndMessaging::{BringWindowToTop, GetForegroundWindow, GetWindowThreadProcessId, SetForegroundWindow};
     let Some(h) = hwnd(a) else { return };
+    // SAFETY: focus calls on Slint's own window handle; a refused one changes nothing.
     unsafe {
         let fg = GetForegroundWindow();
         if fg == h {
@@ -203,8 +205,10 @@ mod wl {
         let RawWindowHandle::Wayland(w) = h.as_raw() else { return Err("no Wayland surface".into()) };
         // SAFETY: winit's wl_display + the window's wl_surface, both alive while the window is shown; "guest"
         // backend: it never closes the display, and the surface proxy is only used right here
+        // SAFETY: winit's live Wayland display; from_foreign_display borrows it and never closes it.
         let backend = unsafe { wayland_backend::client::Backend::from_foreign_display(d.display.as_ptr() as *mut _) };
         let conn = Connection::from_backend(backend);
+        // SAFETY: winit's live surface of this window, which stays open while the connection uses it.
         let sid = unsafe { wayland_backend::client::ObjectId::from_ptr(WlSurface::interface(), w.surface.as_ptr() as *mut _) }
             .map_err(|e| format!("surface: {e:?}"))?;
         let surface = WlSurface::from_id(&conn, sid).map_err(|e| format!("surface: {e:?}"))?;

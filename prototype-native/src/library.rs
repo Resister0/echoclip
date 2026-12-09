@@ -590,7 +590,7 @@ fn recycle(p: &Path) -> Result<(), String> {
                 hNameMappings: std::ptr::null_mut(),
                 lpszProgressTitle: std::ptr::null(),
             };
-            let r = unsafe { SHFileOperationW(&mut op) };
+            let r = unsafe { SHFileOperationW(&mut op) }; // SAFETY: the path list in `op` is double-NUL-terminated and lives through the call.
             if r == 0 && op.fAnyOperationsAborted == 0 && !p.exists() {
                 return Ok(());
             }

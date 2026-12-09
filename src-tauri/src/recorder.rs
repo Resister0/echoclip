@@ -52,6 +52,7 @@ pub use capture::*;
 #[path = "recorder/audio.rs"]
 mod audio;
 pub use audio::*;
+#[path = "recorder/micwatch.rs"] mod micwatch; pub use micwatch::MIC_VOICE_OFF; // a mic that only gives zeros: compared with a voice-call stream
 // game detection: the game in front, game names, the remembered games and their icons
 #[path = "recorder/games.rs"]
 mod games;
@@ -130,7 +131,7 @@ pub static FIRST_PICTURE: Mutex<Option<Instant>> = Mutex::new(None);
 pub fn os_thread_id() -> u32 {
     #[cfg(windows)]
     {
-        unsafe { windows::Win32::System::Threading::GetCurrentThreadId() }
+        unsafe { windows::Win32::System::Threading::GetCurrentThreadId() } // SAFETY: GetCurrentThreadId takes nothing.
     }
     #[cfg(not(windows))]
     {
@@ -1574,7 +1575,7 @@ impl Recorder {
     /// (I can read it straight from the link). Kept 14 days by the server.
     pub fn upload_log(&self, file: &str) -> Result<String, String> {
         let text = fs::read_to_string(file).map_err(err)?;
-        let mut text = redact_emails(&text);
+        let mut text = crate::logprivacy::hide_home(&redact_emails(&text)); // no email, no home folder or account name
         if text.len() > 390_000 {
             let mut cut = text.len() - 390_000;
             while !text.is_char_boundary(cut) { cut += 1; }
@@ -1586,7 +1587,7 @@ impl Recorder {
             "version": option_env!("ECHO_VERSION").unwrap_or(env!("CARGO_PKG_VERSION")),
             "os": if cfg!(windows) { "Windows" } else { "Linux" },
         });
-        let v = ec_call(&ec_api(&cfg), "POST", "/log", "", Some(body))?;
+        let v = ec_call(&ec_api(&cfg), "POST", "/log", &cfg.ec_token, Some(body))?; // signed in: the admin list shows whose log it is
         let url = v["url"].as_str().unwrap_or("").to_string();
         if url.is_empty() { return Err("no link".into()); }
         log_line(&format!("log: uploaded {url}"));
@@ -1693,7 +1694,7 @@ fn wl_copy(args: &[&str], data: &[u8]) -> Result<(), String> {
     if run("wl-copy", args.to_vec()) { return Ok(()); }
     let t = if args.len() == 2 { args[1] } else { "UTF8_STRING" };
     if run("xclip", vec!["-selection", "clipboard", "-t", t]) { return Ok(()); }
-    Err("copy failed - install wl-clipboard (sudo dnf install wl-clipboard)".into())
+    Err(format!("copy failed - install wl-clipboard ({})", crate::linuxutil::install_cmd("wl-clipboard")))
 }
 
 /// Remembered between runs (.thumbs/cloud.json).

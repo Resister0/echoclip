@@ -582,6 +582,7 @@ fn sample() -> Option<Reading> {
     let z = FILETIME { dwLowDateTime: 0, dwHighDateTime: 0 };
     // (private memory MB, CPU seconds so far, start time)
     let one = |pid: u32| -> Option<(f64, f64, u64)> {
+        // SAFETY: the process handle is checked and closed below; the counters struct has its size set.
         unsafe {
             let h = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, 0, pid);
             if h.is_null() {
@@ -596,11 +597,13 @@ fn sample() -> Option<Reading> {
             ok.then(|| (mem, (ticks(&k) + ticks(&u)) as f64 / 1e7, ticks(&cr)))
         }
     };
+    // SAFETY: GetCurrentProcessId takes nothing.
     let me = unsafe { GetCurrentProcessId() };
     let thread = |tid: u32| -> f64 {
         if tid == 0 {
             return 0.0;
         }
+        // SAFETY: the thread handle is checked and closed below; the times are plain out values.
         unsafe {
             let h = OpenThread(THREAD_QUERY_LIMITED_INFORMATION, 0, tid);
             if h.is_null() {
@@ -614,12 +617,14 @@ fn sample() -> Option<Reading> {
         }
     };
     let mut at = z;
+    // SAFETY: fills a FILETIME.
     unsafe { GetSystemTimeAsFileTime(&mut at) };
     let (mem, cpu, born) = one(me)?;
     let mut r = Reading { at: ticks(&at), mem, pids: vec![me], procs: vec![(me, born, Kind::Own, cpu)], threads: Default::default() };
     for (i, tid) in followed_threads().into_iter().enumerate() {
         r.threads[i] = (tid, thread(tid));
     }
+    // SAFETY: a process snapshot with a dwSize-initialised entry; the snapshot is closed below.
     unsafe {
         let snap = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0);
         if snap != INVALID_HANDLE_VALUE {

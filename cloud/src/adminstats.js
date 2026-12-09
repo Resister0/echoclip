@@ -23,8 +23,16 @@ export function adminStatsRoutes(L) {
       // the logs people sent with "Send log", newest first, so I can read ones nobody pasted to me (3 Dec 2026)
       try {
         const objs = (await env.BUCKET.list({ prefix: "logs/", limit: 1000, include: ["customMetadata"] })).objects;
-        return { n: objs.length, list: objs.map((o) => ({ id: o.key.slice(5, -4), at: Math.floor(new Date(o.uploaded).getTime() / 1000), size: o.size, v: (o.customMetadata || {}).v || "", os: (o.customMetadata || {}).os || "" }))
-          .sort((x, y) => y.at - x.at).slice(0, 200) };
+        const list = objs.map((o) => ({ id: o.key.slice(5, -4), at: Math.floor(new Date(o.uploaded).getTime() / 1000), size: o.size, v: (o.customMetadata || {}).v || "", os: (o.customMetadata || {}).os || "", u: (o.customMetadata || {}).u || "", ref: (o.customMetadata || {}).r || "" }))
+          .sort((x, y) => y.at - x.at).slice(0, 200);
+        // 9 Dec 2026: the sender's account (Echo 2.0.49+ signed in to Echo Cloud) as email and @name, so I can match a log to a person
+        const ids = [...new Set(list.map((l) => l.u).filter(Boolean))].slice(0, 90);
+        const who = new Map();
+        if (ids.length) {
+          for (const r of await all(`SELECT u.id, u.email, p.handle FROM users u LEFT JOIN profiles p ON p.user_id = u.id WHERE u.id IN (${ids.map(() => "?").join(",")})`, ...ids))
+            who.set(String(r.id), { email: r.email || "", handle: r.handle || "" });
+        }
+        return { n: objs.length, list: list.map(({ u, ...l }) => ({ ...l, ...(u ? { who: who.get(u) || { gone: true } } : {}) })) };
       } catch { return { n: 0, list: [] }; }
     })());
     const backupP = q("backup", env.BUCKET.list({ prefix: "backups/db-" }).then((b) => b.objects.map((o) => o.key).sort().pop() || null).catch(() => null));

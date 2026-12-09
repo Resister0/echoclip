@@ -131,7 +131,7 @@ component Avatar inherits Rectangle {
 component Head inherits Rectangle {
     height: 214px;
     border-radius: T.r-l;
-    border-width: 1px;
+    border-width: 1phx;
     border-color: T.line;
     background: T.panel;
     clip: true;
@@ -366,7 +366,7 @@ component LinkRow inherits TouchArea {
         y: 10px;
         width: 2px;
         height: parent.height - 20px;
-        border-radius: 1px;
+        border-radius: self.width / 2;
         background: T.accent;
     }
     HorizontalLayout {
@@ -443,7 +443,7 @@ component LinkRow inherits TouchArea {
     }
     if !root.last: Rectangle {
         y: parent.height - 1px;
-        height: 1px;
+        height: 1phx;
         background: T.line.mix(T.bg, 0.6);
     }
 }
@@ -478,7 +478,7 @@ component LinkOpen inherits Rectangle {
             Rectangle {
                 width: 52px;
                 height: 52px;
-                border-radius: 26px;
+                border-radius: self.height / 2;
                 background: pa.has-hover ? T.accent : #000000a0;
                 Path {
                     x: 19px;
@@ -571,7 +571,7 @@ component LinkOpen inherits Rectangle {
                 max-width: 420px;
                 border-radius: T.r-m;
                 background: T.panel;
-                border-width: 1px;
+                border-width: 1phx;
                 border-color: T.line;
                 Text {
                     x: 10px;
@@ -870,7 +870,7 @@ export component ProfileBar inherits Rectangle {
         y: root.height - self.height - 18px;
         background: T.panel;
         border-radius: T.r-l;
-        border-width: 1px;
+        border-width: 1phx;
         border-color: T.line;
         drop-shadow-blur: 30px;
         drop-shadow-offset-y: 10px;

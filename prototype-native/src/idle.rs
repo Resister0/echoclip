@@ -53,6 +53,7 @@ fn ui_thread_eco(on: bool) {
         ControlMask: THREAD_POWER_THROTTLING_EXECUTION_SPEED,
         StateMask: if on { THREAD_POWER_THROTTLING_EXECUTION_SPEED } else { 0 },
     };
+    // SAFETY: the current-thread pseudo handle; the throttling struct and its size outlive the call.
     unsafe {
         let t = GetCurrentThread();
         SetThreadInformation(t, ThreadPowerThrottling, &st as *const _ as *const _, std::mem::size_of::<THREAD_POWER_THROTTLING_STATE>() as u32);

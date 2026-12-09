@@ -110,6 +110,7 @@ mod imp {
     const CF_HDROP: u32 = 15;
 
     pub fn read() -> Got {
+        // SAFETY: functions loaded from user32 / kernel32 with their documented signatures; the libraries stay loaded through every call, each global block is locked and unlocked once, and the clipboard is closed once.
         unsafe {
             let (Ok(u), Ok(k), Ok(sh)) = (libloading::Library::new("user32.dll"), libloading::Library::new("kernel32.dll"), libloading::Library::new("shell32.dll")) else { return Got::Nothing };
             let (Ok(open), Ok(close), Ok(avail), Ok(get), Ok(reg), Ok(glock), Ok(gunlock), Ok(gsize), Ok(query)) = (

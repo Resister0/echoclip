@@ -125,6 +125,7 @@ fn system_locale() -> String {
     // the Windows display language (not the date / number format)
     use windows_sys::Win32::Globalization::{GetUserPreferredUILanguages, MUI_LANGUAGE_NAME};
     let (mut n, mut len) = (0u32, 0u32);
+    // SAFETY: the first call asks for the length, the second fills a buffer of that length.
     unsafe {
         if GetUserPreferredUILanguages(MUI_LANGUAGE_NAME, &mut n, std::ptr::null_mut(), &mut len) == 0 || len == 0 {
             return String::new();

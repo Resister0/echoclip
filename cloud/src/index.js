@@ -1,3 +1,5 @@
+// echo-cloud, the Cloudflare Worker behind echoclip.link: the site, the update check, accounts, Echo Cloud storage,
+// share links and the admin page's numbers. Routes are listed in ROUTES; each group lives in its own module.
 import { DISPOSABLE } from "./disposable.js";
 import { CLIP_THUMB_TABLES, thumbsHave, thumbsGet, thumbsPut, dropClipThumbs, moveClipThumb, dropUserThumbs } from "./clip_thumbs.js";
 import { nameLook, onColour } from "./theme.js";
@@ -34,6 +36,7 @@ import { indexNow } from "./indexnow.js";
 import { pcBack } from "./pcback.js";
 import { followersOf, FOLLOW_CSS } from "./followers.js";
 import { ZONES, ZONE_TABLES, bumpIn, unbumpIn, firstIn, cleanupZones, rowsIn, zoneOf, zoneFirst } from "./zonedays.js";
+import { logSender } from "./logref.js";
 import { WorkerEntrypoint } from "cloudflare:workers";
 // Echo Cloud server: sign in with an email code, usage / quota, and short-lived R2 keys that only
 // reach the account's own folder (u/<id>/) in the bucket. Echo then talks to R2 directly (rclone s3).
@@ -1006,9 +1009,11 @@ async function logUpload(req, env, origin) {
   if (!text.trim()) return fail("Empty log");
   if (text.length > LOG_MAX) return fail("Log too big", 413);
   const id = logId();
-  await env.BUCKET.put(`logs/${id}.txt`, text, {
+  // who sent it (logref.js): a signed-in Echo (2.0.49+) gets a reference on top; a wrong token never stops the log
+  const who = await logSender(env, await userFromToken(req, env).catch(() => null), text);
+  await env.BUCKET.put(`logs/${id}.txt`, who.text, {
     httpMetadata: { contentType: "text/plain; charset=utf-8" },
-    customMetadata: { v: String(b.version || "").slice(0, 20), os: String(b.os || "").slice(0, 20) },
+    customMetadata: { v: String(b.version || "").slice(0, 20), os: String(b.os || "").slice(0, 20), ...who.meta },
   });
   console.log("log uploaded", id, text.length, b.version || "");
   // stats page: sent logs + logs that contain an Echo crash, per OS and version
@@ -2484,7 +2489,7 @@ main.xp .btn:hover{text-decoration:none;transform:translateY(-1px);filter:bright
 .epknob{position:absolute;top:50%;width:16px;height:16px;margin:-8px 0 0 -8px;border-radius:50%;background:#fff;box-shadow:0 0 0 4px #7c5cff66,0 2px 8px #0008;transform:scale(0);transition:transform .12s}
 .eptl:hover .epknob,.ep.seeking .epknob,.eptl:focus-visible .epknob{transform:scale(1)}
 .eptip{position:absolute;bottom:22px;transform:translateX(-50%);background:#16161ae6;border:1px solid #26262c;border-radius:6px;padding:2px 7px;font-size:12px;font-weight:600;opacity:0;pointer-events:none;transition:opacity .12s;white-space:nowrap}
-.eptl:hover .eptip{opacity:1}
+.eptl:hover .eptip,.eptk:hover .epvtip,.eptk:focus-visible .epvtip{opacity:1}.eptk{position:relative}.epvtip{left:50%;bottom:30px;font-family:"JetBrains Mono",ui-monospace,monospace;font-variant-numeric:tabular-nums}
 .eprow{display:flex;align-items:center;gap:6px;margin-top:4px}
 .epb{width:38px;height:38px;border:0;border-radius:10px;background:none;color:#fff;display:grid;place-items:center;cursor:pointer;transition:background .15s}
 .epb:hover{background:#ffffff1f}.epb svg{width:22px;height:22px;fill:#fff}

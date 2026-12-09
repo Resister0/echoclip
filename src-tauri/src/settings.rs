@@ -829,19 +829,23 @@ pub mod secret {
         use windows::Win32::Security::Cryptography::{CryptProtectData, CryptUnprotectData, CRYPTPROTECT_UI_FORBIDDEN, CRYPT_INTEGER_BLOB};
 
         fn take(out: CRYPT_INTEGER_BLOB) -> Vec<u8> {
+            // SAFETY: CryptProtectData / CryptUnprotectData filled `out` with a block of cbData bytes that we own until LocalFree.
             let v = unsafe { std::slice::from_raw_parts(out.pbData, out.cbData as usize) }.to_vec();
+            // SAFETY: the block from CryptProtectData / CryptUnprotectData, freed once, after the copy.
             unsafe { let _ = LocalFree(HLOCAL(out.pbData as *mut core::ffi::c_void)); }
             v
         }
         pub fn protect(data: &[u8]) -> Option<Vec<u8>> {
             let inp = CRYPT_INTEGER_BLOB { cbData: data.len() as u32, pbData: data.as_ptr() as *mut u8 };
             let mut out = CRYPT_INTEGER_BLOB::default();
+            // SAFETY: inp points at `data`, which outlives the call; Windows allocates `out`.
             unsafe { CryptProtectData(&inp, windows::core::w!("Echo"), None, None, None, CRYPTPROTECT_UI_FORBIDDEN, &mut out) }.ok()?;
             Some(take(out))
         }
         pub fn unprotect(data: &[u8]) -> Option<Vec<u8>> {
             let inp = CRYPT_INTEGER_BLOB { cbData: data.len() as u32, pbData: data.as_ptr() as *mut u8 };
             let mut out = CRYPT_INTEGER_BLOB::default();
+            // SAFETY: inp points at `data`, which outlives the call; Windows allocates `out`.
             unsafe { CryptUnprotectData(&inp, None, None, None, None, CRYPTPROTECT_UI_FORBIDDEN, &mut out) }.ok()?;
             Some(take(out))
         }

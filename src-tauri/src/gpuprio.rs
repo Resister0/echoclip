@@ -27,9 +27,12 @@ pub fn raise(device: &windows::Win32::Graphics::Direct3D11::ID3D11Device, vendor
     static CLASS: std::sync::OnceLock<Option<&'static str>> = std::sync::OnceLock::new();
     // 4 = high, 3 = above normal (5 = realtime is never asked for: it can starve the game)
     let class = *CLASS.get_or_init(|| {
+        // SAFETY: the current-process pseudo handle never needs closing.
         let me = unsafe { windows::Win32::System::Threading::GetCurrentProcess() };
+        // SAFETY: asks the graphics scheduler for a priority class for this process only.
         [(4, "high"), (3, "above normal")].into_iter().find(|&(c, _)| unsafe { D3DKMTSetProcessSchedulingPriorityClass(me, c) } >= 0).map(|x| x.1)
     });
+    // SAFETY: a cast and a priority call on the live device passed in.
     let thread_ok = unsafe { device.cast::<windows::Win32::Graphics::Dxgi::IDXGIDevice>().and_then(|d| d.SetGPUThreadPriority(7)).is_ok() };
     if !DONE.swap(true, Ordering::Relaxed) {
         log(&text(class, thread_ok));

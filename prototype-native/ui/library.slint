@@ -138,7 +138,7 @@ export component SavingCard inherits Rectangle {
     in property <SavingInfo> info;
     background: T.panel;
     border-radius: T.radius;
-    border-width: 1px;
+    border-width: 1phx;
     border-color: T.line;
     clip: true;
     property <length> pic-w: small ? 176px : self.width - 2px;
@@ -161,7 +161,7 @@ export component SavingCard inherits Rectangle {
                 Rectangle {
                     width: 26px;
                     height: 26px;
-                    border-radius: 13px;
+                    border-radius: self.height / 2;
                     border-width: 3px;
                     border-color: #ffffff22;
                     // 18 steps of 20 deg from a 50 ms Timer (11 Nov, idle CPU: animation-tick() redrew the whole
@@ -271,7 +271,7 @@ export component CtxSep inherits Rectangle {
     Rectangle {
         x: 2px;
         width: parent.width - 4px;
-        height: 1px;
+        height: 1phx;
         background: T.line;
     }
 }
@@ -334,7 +334,7 @@ component CardMenu inherits Rectangle {
             height: vl.preferred-height;
             background: T.panel;
             border-radius: T.r-m;
-            border-width: 1px;
+            border-width: 1phx;
             border-color: T.line;
             drop-shadow-blur: 40px;
             drop-shadow-offset-y: 14px;
@@ -654,7 +654,7 @@ component NameLine inherits Rectangle {
         x: -5px;
         width: parent.width + 5px;
         border-radius: T.r-s;
-        border-width: 1px;
+        border-width: 1phx;
         border-color: T.accent;
         background: T.bg;
         property <bool> done;
@@ -705,9 +705,9 @@ component TagChip inherits Rectangle {
     height: 18px;
     // a very long tag ends in … (list view; the grid shows tags on the picture - ThumbTag)
     width: min(tt.preferred-width + 16px, 160px);
-    border-radius: 9px;
+    border-radius: self.height / 2;
     background: T.accent.with-alpha(0.15);
-    border-width: 1px;
+    border-width: 1phx;
     border-color: T.accent.with-alpha(0.33);
     tt := Text {
         x: 8px;
@@ -735,7 +735,7 @@ component PicTag inherits Rectangle {
     border-radius: T.r-s;
     // see-through white glass (NEW tinted with the theme colour) on the picture's soft dark fade
     background: root.tint ? T.accent.with-alpha(0.32) : #ffffff1f;
-    border-width: 1px;
+    border-width: 1phx;
     border-color: root.tint ? T.accent-text.with-alpha(0.85) : #ffffff40;
     if root.icon != "": Icon {
         x: root.text == "" ? (parent.width - 11px) / 2 : 7px;
@@ -763,7 +763,7 @@ component ThumbTag inherits Rectangle {
     width: min(tt.preferred-width + 14px, root.max-w);
     border-radius: T.r-s;
     background: #ffffff1f;
-    border-width: 1px;
+    border-width: 1phx;
     border-color: #ffffff40;
     tt := Text {
         x: 7px;
@@ -987,7 +987,7 @@ component Thumb inherits Rectangle {
             }
             if !data.job-wait: Rectangle {
                 height: 5px;
-                border-radius: 2.5px;
+                border-radius: self.height / 2;
                 background: #ffffff26;
                 clip: true;
                 Rectangle {
@@ -1121,7 +1121,7 @@ component CardButtons inherits HorizontalLayout {
         width: cgl.preferred-width;
         height: 34px;
         border-radius: T.r-m;
-        border-width: 1px;
+        border-width: 1phx;
         border-color: cpb.hovered || cdb.hovered ? T.hover : T.line;
         animate border-color { duration: T.fade; enabled: T.motion && !T.rgb-live; }
         cgl := HorizontalLayout {
@@ -1145,7 +1145,7 @@ component CardButtons inherits HorizontalLayout {
                 }
             }
             Rectangle {
-                width: 1px;
+                width: 1phx;
                 // the whole height next to a lit half
                 Rectangle {
                     property <bool> full: cpb.hovered || cdb.hovered;
@@ -1262,7 +1262,7 @@ export component CardView inherits Rectangle {
             width: root.width;
             background: T.panel.mix(T.bg, 0.7); // 30 Nov 2026: a touch darker, like the rest of the new look
             border-radius: T.radius;
-            border-width: 1px;
+            border-width: 1phx;
             border-color: data.picked ? T.accent.with-alpha(0.9) : hov ? T.accent.with-alpha(0.4) : T.line;
             animate border-color { duration: T.lift; enabled: T.motion && !T.rgb-live; }
             drop-shadow-blur: hov ? 34px : 0;
@@ -1312,7 +1312,7 @@ export component CardView inherits Rectangle {
                             width: 3px;
                             height: 3px;
                             y: (parent.height - 3px) / 2;
-                            border-radius: 1.5px;
+                            border-radius: self.height / 2;
                             background: T.dim;
                         }
                         Text {
@@ -1327,7 +1327,7 @@ export component CardView inherits Rectangle {
                             width: 3px;
                             height: 3px;
                             y: (parent.height - 3px) / 2;
-                            border-radius: 1.5px;
+                            border-radius: self.height / 2;
                             background: T.dim;
                         }
                         if data.cloud-only: HorizontalLayout {
@@ -1406,7 +1406,7 @@ export component ListCard inherits Rectangle {
         Rectangle {
             background: T.panel.mix(T.bg, 0.7); // 30 Nov 2026: a touch darker, like the rest of the new look
             border-radius: T.radius;
-            border-width: 1px;
+            border-width: 1phx;
             border-color: data.picked ? T.accent.with-alpha(0.9) : hov ? T.accent.with-alpha(0.4) : T.line;
             animate border-color { duration: T.lift; enabled: T.motion && !T.rgb-live; }
             clip: true;
@@ -1444,7 +1444,7 @@ export component ListCard inherits Rectangle {
                                 width: 3px;
                                 height: 3px;
                                 y: (parent.height - 3px) / 2;
-                                border-radius: 1.5px;
+                                border-radius: self.height / 2;
                                 background: T.dim;
                             }
                             Text {
@@ -1458,7 +1458,7 @@ export component ListCard inherits Rectangle {
                                 width: 3px;
                                 height: 3px;
                                 y: (parent.height - 3px) / 2;
-                                border-radius: 1.5px;
+                                border-radius: self.height / 2;
                                 background: T.dim;
                             }
                             if data.cloud-only: HorizontalLayout {
@@ -1517,7 +1517,7 @@ component FChip inherits Rectangle {
     height: 28px;
     width: hl.preferred-width;
     border-radius: T.r-m;
-    border-width: 1px;
+    border-width: 1phx;
     border-color: o.on ? T.accent.with-alpha(0.7) : ta.has-hover ? T.line : transparent;
     background: o.on ? T.accent.with-alpha(0.2) : T.panel2;
     animate background, border-color { duration: 120ms; enabled: T.motion && !T.rgb-live; }
@@ -1566,7 +1566,7 @@ export component FilterPanel inherits Rectangle {
     height: min(vl.preferred-height, 560px, root.max-h);
     background: T.panel;
     border-radius: T.r-l;
-    border-width: 1px;
+    border-width: 1phx;
     border-color: T.line;
     drop-shadow-blur: 50px;
     drop-shadow-offset-y: 18px;
@@ -1611,7 +1611,7 @@ export component FilterPanel inherits Rectangle {
                     height: 34px;
                     border-radius: T.r-m;
                     background: T.panel2;
-                    border-width: 1px;
+                    border-width: 1phx;
                     border-color: fqi.has-focus ? T.accent : T.line;
                     TouchArea {
                         mouse-cursor: MouseCursor.text;
@@ -1678,7 +1678,7 @@ export component FPill inherits Rectangle {
     callback clicked;
     height: 30px;
     width: min(hl.preferred-width, 200px);
-    border-radius: 15px;
+    border-radius: self.height / 2;
     background: T.accent.with-alpha(0.14);
     ta := TouchArea {
         mouse-cursor: pointer;
@@ -1709,7 +1709,7 @@ export component FPill inherits Rectangle {
             width: 18px;
             height: 18px;
             y: 6px;
-            border-radius: 9px;
+            border-radius: self.height / 2;
             background: ta.has-hover ? #ffffff1a : transparent;
             Icon {
                 width: 11px;

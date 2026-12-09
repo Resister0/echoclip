@@ -90,6 +90,7 @@ fn fix_maximized_overhang(app: &AppWindow) {
         DefSubclassProc(h, msg, wp, lp)
     }
     let Some(hwnd) = hwnd_of(app).map(|h| h as HWND) else { return };
+    // SAFETY: subclasses Slint's own window with a proc that only handles the messages it knows and passes the rest on.
     unsafe {
         SetWindowSubclass(hwnd, Some(proc), 0xEC40, 0);
     }
@@ -108,6 +109,7 @@ fn no_see_through(app: &AppWindow) {
     }
     let Some(hwnd) = hwnd_of(app).map(|h| h as windows_sys::Win32::Foundation::HWND) else { return };
     let bb = DWM_BLURBEHIND { dwFlags: DWM_BB_ENABLE, fEnable: 0, hRgnBlur: std::ptr::null_mut(), fTransitionOnMaximized: 0 };
+    // SAFETY: Slint's own window handle and a struct that outlives the call.
     let hr = unsafe { DwmEnableBlurBehindWindow(hwnd, &bb) };
     echo_core::recorder::log_line(&format!("window: see-through off (hwnd {:?}, hr {hr:#x})", hwnd));
 }
@@ -141,6 +143,7 @@ fn big_icon(app: &AppWindow) {
     use windows_sys::Win32::System::LibraryLoader::GetModuleHandleW;
     use windows_sys::Win32::UI::WindowsAndMessaging::{LoadImageW, SendMessageW, ICON_BIG, IMAGE_ICON, LR_DEFAULTSIZE, WM_SETICON};
     let Some(hwnd) = hwnd_of(app).map(|h| h as windows_sys::Win32::Foundation::HWND) else { return };
+    // SAFETY: loads Echo's own icon resource 1; the window takes the icon with WM_SETICON.
     unsafe {
         let h = LoadImageW(GetModuleHandleW(std::ptr::null()), 1 as _, IMAGE_ICON, 0, 0, LR_DEFAULTSIZE);
         if !h.is_null() {

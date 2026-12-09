@@ -63,6 +63,7 @@ fn slint_hwnd(a: &AppWindow) -> Option<HWND> {
 }
 
 fn make_win(owner: HWND) -> Option<Win> {
+    // SAFETY: registers a window class whose name lives through the calls and makes a layered window owned by Echo's window.
     unsafe {
         let inst = GetModuleHandleW(std::ptr::null());
         let cls: Vec<u16> = "EchoMenuOverVideo\0".encode_utf16().collect();
@@ -107,6 +108,7 @@ pub fn hide() {
     WIN.with(|w| {
         if let Some(w) = w.borrow_mut().as_mut().filter(|w| w.shown) {
             w.shown = false;
+            // SAFETY: this struct's own window handle.
             unsafe { ShowWindow(w.hwnd, SW_HIDE) };
         }
     });
@@ -169,6 +171,7 @@ pub fn after_render(a: &AppWindow, gl: &glow::Context, video: Option<(i32, i32, 
     }
     // read the frame back (GL rows go bottom-up)
     let mut rgba = vec![0u8; (bw * bh * 4) as usize];
+    // SAFETY: called with Slint's OpenGL context current; rgba holds bw * bh * 4 bytes, what read_pixels writes; the read binding is put back.
     unsafe {
         let prev = gl.get_parameter_i32(glow::READ_FRAMEBUFFER_BINDING);
         gl.bind_framebuffer(glow::READ_FRAMEBUFFER, None);
@@ -186,6 +189,7 @@ pub fn after_render(a: &AppWindow, gl: &glow::Context, video: Option<(i32, i32, 
             BROKEN.with(|b| b.set(true));
             return;
         };
+        // SAFETY: GDI calls on this struct's own DC and bitmap; old ones are deleted once before new ones are made.
         unsafe {
             // the DIB (top-down, premultiplied BGRA)
             if win.dib.as_ref().is_none_or(|d| (d.3, d.4) != (bw, bh)) {

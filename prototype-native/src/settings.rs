@@ -221,8 +221,15 @@ impl Store {
                 self.write(&[("rec_cq", json!(v as u64))])
             }
             "hk_add" => {
+                // 9 Dec 2026: a key and a length no other hotkey has (it was always Alt+F9 + 1 min, even when Alt+F9
+                // was taken); main.rs then has the new row wait for your own key
                 let mut hk = self.hotkeys();
-                hk.push(json!({"keys": "Alt+F9", "seconds": 60}));
+                let used: Vec<String> = self.v.values().filter_map(|x| x.as_str().map(String::from)).collect();
+                let taken = |k: &str| used.iter().any(|u| u == k) || hk.iter().any(|h| h["keys"].as_str() == Some(k));
+                let keys = ["Alt+F9", "Alt+F8", "Alt+F7", "Alt+F6", "Alt+F5"].into_iter().find(|k| !taken(k)).unwrap_or("Alt+F9");
+                let secs = [60, 120, 300, 15].into_iter().find(|s| !hk.iter().any(|h| h["seconds"].as_u64() == Some(*s))).unwrap_or(60);
+                hk.push(json!({"keys": keys, "seconds": secs}));
+                self.listening = format!("hk:{}", hk.len() - 1); // the new row waits for your key
                 self.write(&[("hotkeys", Value::Array(hk))])
             }
             _ if key.starts_with("hk_secs:") => {
@@ -1032,7 +1039,8 @@ impl Store {
                     }
                 }
                 let mut hkbox = bx("Hotkeys", rows);
-                hkbox.btn = "+ Add hotkey".into();
+                // 9 Dec 2026: it adds a save key (another length), so it says so - "Add hotkey" read as "pick any action"
+                hkbox.btn = "+ Add clip key".into();
                 hkbox.act = "hkadd".into();
                 let pad = R {
                     kind: "button",
@@ -2268,7 +2276,7 @@ pub fn system_light() -> bool {
 #[cfg(windows)]
 fn ask_light() -> bool {
     // RegGetValueW(HKCU, ...\Themes\Personalize, AppsUseLightTheme, RRF_RT_REG_DWORD) ⚠ untested
-    unsafe {
+    unsafe { // SAFETY: RegGetValueW loaded from advapi32 with its documented signature; NUL-terminated names and out values that outlive the call.
         let Ok(adv) = libloading::Library::new("advapi32.dll") else { return false };
         type F = unsafe extern "system" fn(isize, *const u16, *const u16, u32, *mut u32, *mut u32, *mut u32) -> i32;
         let Ok(f) = adv.get::<F>(b"RegGetValueW\0") else { return false };

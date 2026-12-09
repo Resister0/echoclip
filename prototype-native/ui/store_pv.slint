@@ -49,7 +49,7 @@ export component StorePlayer inherits Rectangle {
                 if Play.paused: Rectangle {
                     width: 52px;
                     height: 52px;
-                    border-radius: 26px;
+                    border-radius: self.height / 2;
                     background: vta.has-hover ? #000000c8 : #000000a0;
                     Path {
                         x: 19px;
@@ -72,7 +72,7 @@ export component StorePlayer inherits Rectangle {
                 Rectangle {
                     y: 6px;
                     height: 4px;
-                    border-radius: 2px;
+                    border-radius: self.height / 2;
                     background: T.text.with-alpha(ska.has-hover ? 0.20 : 0.14);
                 }
                 Rectangle {
@@ -80,14 +80,14 @@ export component StorePlayer inherits Rectangle {
                     y: 6px;
                     width: parent.width * parent.f;
                     height: 4px;
-                    border-radius: 2px;
+                    border-radius: self.height / 2;
                     background: T.accent;
                 }
                 Rectangle {
                     x: parent.width * parent.f - 1.5px;
                     width: 3px;
                     height: 16px;
-                    border-radius: 2px;
+                    border-radius: self.width / 2;
                     background: T.text;
                 }
                 ska := TouchArea {

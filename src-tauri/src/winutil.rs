@@ -11,6 +11,7 @@ use windows::Win32::UI::WindowsAndMessaging::{GetForegroundWindow, GetWindowText
 
 /// (exe file stem, window title) of the foreground window.
 pub fn foreground_app() -> Option<(String, String)> {
+    // SAFETY: Win32 window and process calls with buffers sized for them; the process handle is closed below.
     unsafe {
         let hwnd: HWND = GetForegroundWindow();
         if hwnd.0.is_null() {
@@ -44,6 +45,7 @@ static PLAYING: std::sync::Mutex<()> = std::sync::Mutex::new(());
 /// Play a mono 16-bit WAV held in memory; blocks, so call it from a worker thread.
 pub fn play_wav(wav: &[u8]) {
     let _one = PLAYING.lock();
+    // SAFETY: SND_MEMORY | SND_SYNC: Windows reads the wav bytes only while this call runs, and the slice outlives it.
     unsafe {
         let _ = PlaySoundW(PCWSTR(wav.as_ptr() as *const u16), None, SND_MEMORY | SND_SYNC | SND_NODEFAULT);
     }
@@ -53,6 +55,7 @@ pub fn play_wav(wav: &[u8]) {
 pub fn already_running() -> bool {
     use windows::Win32::Foundation::{GetLastError, ERROR_ALREADY_EXISTS};
     use windows::Win32::System::Threading::CreateMutexW;
+    // SAFETY: a named mutex with a static name; the handle is kept on purpose until Echo exits.
     unsafe {
         match CreateMutexW(None, true, windows::core::w!("Local\\ClipperSingleInstance")) {
             Ok(h) => {
@@ -70,6 +73,7 @@ pub fn already_running() -> bool {
 /// Bring the running Clipper's window to the front (it may be hidden in the tray).
 pub fn show_existing() {
     use windows::Win32::UI::WindowsAndMessaging::{FindWindowW, IsIconic, SetForegroundWindow, ShowWindow, SW_RESTORE, SW_SHOW};
+    // SAFETY: window calls on a handle FindWindowW just returned; a stale one only makes them fail.
     unsafe {
         if let Ok(h) = FindWindowW(None, windows::core::w!("Echo")) {
             let _ = ShowWindow(h, SW_SHOW);
@@ -86,6 +90,7 @@ pub fn show_existing() {
 /// from Echo's keyboard hook. A token a normal program can't read counts as admin (or a protected process).
 pub fn elevated_vs_echo(pid: u32) -> bool {
     use windows::Win32::System::Threading::GetCurrentProcess;
+    // SAFETY: process calls on handles opened here and closed below.
     unsafe {
         if token_elevated(GetCurrentProcess()) == Some(true) { return false; }
         let Ok(h) = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, pid) else { return false };
@@ -97,9 +102,11 @@ pub fn elevated_vs_echo(pid: u32) -> bool {
 
 /// Echo itself runs as administrator
 pub fn echo_elevated() -> bool {
+    // SAFETY: the current-process pseudo handle never needs closing.
     unsafe { token_elevated(windows::Win32::System::Threading::GetCurrentProcess()) == Some(true) }
 }
 
+// SAFETY: callers pass a process handle that stays open through the call; the token opened here is closed inside.
 unsafe fn token_elevated(p: windows::Win32::Foundation::HANDLE) -> Option<bool> {
     use windows::Win32::Foundation::HANDLE;
     use windows::Win32::Security::{GetTokenInformation, TokenElevation, TOKEN_ELEVATION, TOKEN_QUERY};
@@ -118,6 +125,7 @@ unsafe fn token_elevated(p: windows::Win32::Foundation::HANDLE) -> Option<bool> 
 pub fn idle_seconds() -> u64 {
     use windows::Win32::System::SystemInformation::GetTickCount;
     use windows::Win32::UI::Input::KeyboardAndMouse::{GetLastInputInfo, LASTINPUTINFO};
+    // SAFETY: GetLastInputInfo fills a struct with its size set.
     unsafe {
         let mut li = LASTINPUTINFO { cbSize: std::mem::size_of::<LASTINPUTINFO>() as u32, dwTime: 0 };
         if GetLastInputInfo(&mut li).as_bool() {
@@ -132,6 +140,7 @@ pub fn idle_seconds() -> u64 {
 /// showing it never takes focus away from the game.
 pub fn make_overlay(hwnd: isize) {
     use windows::Win32::UI::WindowsAndMessaging::*;
+    // SAFETY: style calls on the overlay window Echo made; a stale handle only makes them fail.
     unsafe {
         let h = HWND(hwnd as *mut core::ffi::c_void);
         let ex = GetWindowLongPtrW(h, GWL_EXSTYLE);
@@ -146,12 +155,14 @@ pub fn make_overlay(hwnd: isize) {
 
 /// What Windows says the user is doing (SHQueryUserNotificationState as a number, see notifystate.rs; 0 = no answer)
 pub fn notify_state() -> i32 {
+    // SAFETY: no arguments; only reads what Windows reports.
     unsafe { windows::Win32::UI::Shell::SHQueryUserNotificationState().map(|q| q.0).unwrap_or(0) }
 }
 
 /// Show without activating (keeps the game focused), or hide.
 pub fn overlay_visible(hwnd: isize, on: bool) {
     use windows::Win32::UI::WindowsAndMessaging::*;
+    // SAFETY: window calls on the overlay window Echo made; a stale handle only makes them fail.
     unsafe {
         let h = HWND(hwnd as *mut core::ffi::c_void);
         if on {
@@ -164,9 +175,11 @@ pub fn overlay_visible(hwnd: isize, on: bool) {
 
 /// The foreground window handle (0 = none) and whether a window handle is still valid.
 pub fn foreground_hwnd() -> isize {
+    // SAFETY: no arguments; only reads the foreground window.
     unsafe { GetForegroundWindow().0 as isize }
 }
 pub fn window_alive(hwnd: isize) -> bool {
+    // SAFETY: IsWindow only checks a handle; a stale or zero one answers false.
     unsafe { windows::Win32::UI::WindowsAndMessaging::IsWindow(HWND(hwnd as _)).as_bool() }
 }
 /// Is the window minimized (an exclusive-fullscreen game after alt-tab)? Its size then reads as a tiny title bar.
@@ -176,12 +189,14 @@ pub fn is_minimized(hwnd: isize) -> bool {
 }
 pub fn window_pid(hwnd: isize) -> u32 {
     let mut pid = 0u32;
+    // SAFETY: reads the window's process id; a stale handle leaves pid at 0.
     unsafe { GetWindowThreadProcessId(HWND(hwnd as _), Some(&mut pid)) };
     pid
 }
 
 /// (pid, exe file stem, window title) of the foreground window.
 pub fn foreground_pid() -> Option<(u32, String, String)> {
+    // SAFETY: Win32 window and process calls with buffers sized for them; the process handle is closed below.
     unsafe {
         let hwnd: HWND = GetForegroundWindow();
         if hwnd.0.is_null() {
@@ -203,6 +218,7 @@ pub fn processes() -> Vec<(u32, u32, String)> {
         CreateToolhelp32Snapshot, Process32FirstW, Process32NextW, PROCESSENTRY32W, TH32CS_SNAPPROCESS,
     };
     let mut out = Vec::new();
+    // SAFETY: a process snapshot with a dwSize-initialised entry; the snapshot is closed below.
     unsafe {
         let Ok(snap) = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0) else { return out };
         let mut e = PROCESSENTRY32W { dwSize: std::mem::size_of::<PROCESSENTRY32W>() as u32, ..Default::default() };
@@ -328,6 +344,7 @@ pub fn vr_game() -> Option<(u32, isize, String, String)> {
         BOOL(1)
     }
     let mut wins: Vec<(isize, u32, i64)> = Vec::new();
+    // SAFETY: the callback gets a pointer to `wins`, which outlives EnumWindows (it returns only after the last callback).
     unsafe {
         let _ = EnumWindows(Some(each), LPARAM(&mut wins as *mut _ as isize));
     }
@@ -357,6 +374,7 @@ pub fn vr_game() -> Option<(u32, isize, String, String)> {
     drop(guard);
     let (_, pid, h) = best?;
     let mut title = [0u16; 256];
+    // SAFETY: GetWindowTextW writes at most title.len() characters.
     let n = unsafe { GetWindowTextW(HWND(h as _), &mut title) };
     let title = String::from_utf16_lossy(&title[..n.max(0) as usize]);
     let stem = names.get(&pid).map(|n| n.trim_end_matches(".exe").to_string()).unwrap_or_default();
@@ -369,6 +387,7 @@ fn uses_vr(pid: u32) -> bool {
         CreateToolhelp32Snapshot, Module32FirstW, Module32NextW, MODULEENTRY32W, TH32CS_SNAPMODULE, TH32CS_SNAPMODULE32,
     };
     const LIBS: &[&str] = &["openvr_api.dll", "openxr_loader.dll", "libovrrt64_1.dll", "libovrrt32_1.dll", "vrclient_x64.dll", "vrclient.dll"];
+    // SAFETY: a module snapshot with a dwSize-initialised entry; the snapshot is closed below.
     unsafe {
         // fails for protected (anti-cheat) processes -> not detected, fine
         let Ok(snap) = CreateToolhelp32Snapshot(TH32CS_SNAPMODULE | TH32CS_SNAPMODULE32, pid) else { return false };
@@ -392,7 +411,6 @@ fn uses_vr(pid: u32) -> bool {
 /// processes into `push` as f32 interleaved at `rate`/`ch` until `stop` is set.
 pub fn app_loopback(pid: u32, rate: u32, ch: u16, stop: std::sync::Arc<std::sync::atomic::AtomicBool>,
                     mut push: impl FnMut(&[f32])) -> Result<(), String> {
-    use std::sync::atomic::Ordering;
     use wasapi::*;
     let _ = initialize_mta();
     let fmt = WaveFormat::new(32, 32, &SampleType::Float, rate as usize, ch as usize, None);
@@ -400,13 +418,107 @@ pub fn app_loopback(pid: u32, rate: u32, ch: u16, stop: std::sync::Arc<std::sync
     client
         .initialize_client(&fmt, &Direction::Capture, &StreamMode::EventsShared { autoconvert: true, buffer_duration_hns: 1_000_000 })
         .map_err(|e| e.to_string())?;
+    read_events(&client, &stop, 200, &mut push)
+}
+
+/// 8 Dec 2026: the microphone opened as a voice-call stream (Windows' Communications category), the way Discord
+/// opens it. A player's onboard mic (Windows 11 25H2) gave Echo's plain stream nothing but zeros while Discord heard
+/// it; Windows runs a voice-call stream through another processing chain. The stream opts out of Windows' "turn other
+/// sounds down during calls", so games stay as loud as they were. `name` = the device's name, "" = Windows' default
+/// voice-call mic. Pushes f32 at `rate`/`ch` until `stop`.
+pub fn mic_voice(name: &str, rate: u32, ch: u16, stop: &std::sync::atomic::AtomicBool, mut push: impl FnMut(&[f32])) -> Result<(), String> {
+    use std::sync::atomic::Ordering;
+    use windows::core::{Interface, HSTRING};
+    use windows::Win32::Media::Audio::*;
+    use windows::Win32::System::Com::{CoCreateInstance, CoInitializeEx, CLSCTX_ALL, COINIT_MULTITHREADED};
+    use windows::Win32::System::Threading::{CreateEventW, WaitForSingleObject};
+    let e = |e: windows::core::Error| e.message().to_string();
+    // the device's id through wasapi (it matches names the way cpal does), opened here with windows-rs
+    let id = if name.is_empty() {
+        None
+    } else {
+        let _ = wasapi::initialize_mta();
+        let d = wasapi::DeviceCollection::new(&wasapi::Direction::Capture).and_then(|c| c.get_device_with_name(name)).map_err(|e| e.to_string())?;
+        Some(d.get_id().map_err(|e| e.to_string())?)
+    };
+    // SAFETY: COM calls on this thread's own objects; the capture buffer is read only between GetBuffer and
+    // ReleaseBuffer, for the frames GetBuffer reported, in the 32-bit float format asked for in Initialize
+    unsafe {
+        let _ = CoInitializeEx(None, COINIT_MULTITHREADED);
+        let en: IMMDeviceEnumerator = CoCreateInstance(&MMDeviceEnumerator, None, CLSCTX_ALL).map_err(e)?;
+        let dev = match &id {
+            Some(id) => en.GetDevice(&HSTRING::from(id.as_str())).map_err(e)?,
+            None => en.GetDefaultAudioEndpoint(eCapture, eCommunications).map_err(e)?,
+        };
+        let client: IAudioClient2 = dev.Activate(CLSCTX_ALL, None).map_err(e)?;
+        let props = AudioClientProperties {
+            cbSize: std::mem::size_of::<AudioClientProperties>() as u32,
+            eCategory: AudioCategory_Communications,
+            ..Default::default()
+        };
+        client.SetClientProperties(&props).map_err(e)?;
+        let fmt = WAVEFORMATEX {
+            wFormatTag: 3, // WAVE_FORMAT_IEEE_FLOAT
+            nChannels: ch,
+            nSamplesPerSec: rate,
+            nAvgBytesPerSec: rate * ch as u32 * 4,
+            nBlockAlign: ch * 4,
+            wBitsPerSample: 32,
+            cbSize: 0,
+        };
+        let flags = AUDCLNT_STREAMFLAGS_EVENTCALLBACK | AUDCLNT_STREAMFLAGS_AUTOCONVERTPCM | AUDCLNT_STREAMFLAGS_SRC_DEFAULT_QUALITY;
+        client.Initialize(AUDCLNT_SHAREMODE_SHARED, flags, 1_000_000, 0, &fmt, None).map_err(e)?;
+        let ev = CreateEventW(None, false, false, None).map_err(e)?;
+        client.SetEventHandle(ev).map_err(e)?;
+        let cap: IAudioCaptureClient = client.GetService().map_err(e)?;
+        if let Ok(s2) = client.GetService::<IAudioSessionControl>().and_then(|s| s.cast::<IAudioSessionControl2>()) {
+            let _ = s2.SetDuckingPreference(true);
+        }
+        client.Start().map_err(e)?;
+        let mut samples: Vec<f32> = Vec::new();
+        let res = 'run: loop {
+            if stop.load(Ordering::Relaxed) {
+                break Ok(());
+            }
+            let _ = WaitForSingleObject(ev, 200);
+            loop {
+                match cap.GetNextPacketSize() {
+                    Ok(0) => break,
+                    Ok(_) => {}
+                    Err(x) => break 'run Err(e(x)),
+                }
+                let (mut p, mut frames, mut fl) = (std::ptr::null_mut::<u8>(), 0u32, 0u32);
+                if let Err(x) = cap.GetBuffer(&mut p, &mut frames, &mut fl, None, None) {
+                    break 'run Err(e(x));
+                }
+                let n = frames as usize * ch as usize;
+                samples.clear();
+                if fl & AUDCLNT_BUFFERFLAGS_SILENT.0 as u32 != 0 || p.is_null() {
+                    samples.resize(n, 0.0);
+                } else {
+                    samples.extend_from_slice(std::slice::from_raw_parts(p as *const f32, n));
+                }
+                let _ = cap.ReleaseBuffer(frames);
+                push(&samples);
+            }
+        };
+        let _ = client.Stop();
+        let _ = windows::Win32::Foundation::CloseHandle(ev);
+        res
+    }
+}
+
+/// The capture loop of app_loopback and mic_voice: waits for Windows' event, hands every packet to `push` as f32
+/// (a packet marked silent as zeros) until `stop` is set.
+fn read_events(client: &wasapi::AudioClient, stop: &std::sync::atomic::AtomicBool, wait_ms: u32, push: &mut impl FnMut(&[f32])) -> Result<(), String> {
+    use std::sync::atomic::Ordering;
     let ev = client.set_get_eventhandle().map_err(|e| e.to_string())?;
     let cap = client.get_audiocaptureclient().map_err(|e| e.to_string())?;
     client.start_stream().map_err(|e| e.to_string())?;
     let mut bytes: std::collections::VecDeque<u8> = std::collections::VecDeque::new();
     let mut samples: Vec<f32> = Vec::new();
     while !stop.load(Ordering::Relaxed) {
-        let _ = ev.wait_for_event(200); // no event while the app is silent - that's fine
+        let _ = ev.wait_for_event(wait_ms); // no event while the app is silent - that's fine
         loop {
             match cap.get_next_packet_size() {
                 Ok(Some(n)) if n > 0 => {}
@@ -446,6 +558,7 @@ pub fn audio_sessions() -> Option<Vec<(u32, bool)>> {
         MMDeviceEnumerator, DEVICE_STATE_ACTIVE,
     };
     use windows::Win32::System::Com::{CoCreateInstance, CoInitializeEx, CoTaskMemFree, CLSCTX_ALL, COINIT_MULTITHREADED};
+    // SAFETY: COM audio calls on objects made here; the id string from GetId is freed once with CoTaskMemFree.
     unsafe {
         let _ = CoInitializeEx(None, COINIT_MULTITHREADED);
         let en: IMMDeviceEnumerator = CoCreateInstance(&MMDeviceEnumerator, None, CLSCTX_ALL).ok()?;
@@ -487,6 +600,7 @@ pub fn capture_session_pids() -> Option<Vec<u32>> {
         DEVICE_STATE_ACTIVE,
     };
     use windows::Win32::System::Com::{CoCreateInstance, CoInitializeEx, CLSCTX_ALL, COINIT_MULTITHREADED};
+    // SAFETY: COM audio calls on objects made here.
     unsafe {
         let _ = CoInitializeEx(None, COINIT_MULTITHREADED);
         let en: IMMDeviceEnumerator = CoCreateInstance(&MMDeviceEnumerator, None, CLSCTX_ALL).ok()?;
@@ -513,6 +627,7 @@ pub fn capture_session_pids() -> Option<Vec<u32>> {
 
 /// Full exe path of a process.
 pub fn exe_path(pid: u32) -> Option<String> {
+    // SAFETY: the handle is opened and closed here; len tells Windows the buffer's size and comes back as the length.
     unsafe {
         let h = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, pid).ok()?;
         let mut buf = [0u16; MAX_PATH as usize * 2];
@@ -529,6 +644,7 @@ pub fn exe_is_echo(exe: &str) -> bool {
     use windows::Win32::Storage::FileSystem::{GetFileVersionInfoSizeW, GetFileVersionInfoW, VerQueryValueW};
     let w: Vec<u16> = exe.encode_utf16().chain(std::iter::once(0)).collect();
     let wide = |s: &str| -> Vec<u16> { s.encode_utf16().chain(std::iter::once(0)).collect() };
+    // SAFETY: buf is the size GetFileVersionInfoSizeW asked for; VerQueryValueW points inside buf, and each slice keeps to the length it gave.
     unsafe {
         let n = GetFileVersionInfoSizeW(PCWSTR(w.as_ptr()), None);
         if n == 0 {
@@ -564,6 +680,7 @@ pub fn exe_is_echo(exe: &str) -> bool {
 /// Is this process still running?
 pub fn pid_alive(pid: u32) -> bool {
     use windows::Win32::System::Threading::GetExitCodeProcess;
+    // SAFETY: a handle opened and closed here.
     unsafe {
         let Ok(h) = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, pid) else { return false };
         let mut code = 0u32;
@@ -578,6 +695,7 @@ pub fn play_file(path: &str) {
     use windows::Win32::Media::Audio::SND_FILENAME;
     let w: Vec<u16> = path.encode_utf16().chain(std::iter::once(0)).collect();
     let _one = PLAYING.lock();
+    // SAFETY: the path is NUL-terminated and lives through the synchronous call.
     unsafe {
         let _ = PlaySoundW(PCWSTR(w.as_ptr()), None, SND_FILENAME | SND_SYNC | SND_NODEFAULT);
     }
@@ -587,6 +705,7 @@ pub fn play_file(path: &str) {
 pub fn disk_free(dir: &str) -> u64 {
     let w: Vec<u16> = dir.encode_utf16().chain(std::iter::once(0)).collect();
     let mut free = 0u64;
+    // SAFETY: the path is NUL-terminated and lives through the call.
     unsafe {
         let _ = windows::Win32::Storage::FileSystem::GetDiskFreeSpaceExW(PCWSTR(w.as_ptr()), Some(&mut free), None, None);
     }
@@ -597,6 +716,7 @@ pub fn disk_free(dir: &str) -> u64 {
 pub fn window_size(hwnd: isize) -> (i32, i32) {
     use windows::Win32::Foundation::{HWND, RECT};
     use windows::Win32::UI::WindowsAndMessaging::GetWindowRect;
+    // SAFETY: GetWindowRect on a handle checked for 0; a stale one only fails.
     unsafe {
         let mut r = RECT::default();
         if hwnd == 0 || GetWindowRect(HWND(hwnd as *mut core::ffi::c_void), &mut r).is_err() {
@@ -611,6 +731,7 @@ pub fn foreground_fullscreen() -> bool {
     use windows::Win32::Foundation::RECT;
     use windows::Win32::Graphics::Gdi::{GetMonitorInfoW, MonitorFromWindow, MONITORINFO, MONITOR_DEFAULTTONEAREST};
     use windows::Win32::UI::WindowsAndMessaging::GetWindowRect;
+    // SAFETY: window and monitor calls with structs Windows fills in.
     unsafe {
         let hwnd = GetForegroundWindow();
         if hwnd.0.is_null() {
@@ -634,6 +755,7 @@ pub fn foreground_fullscreen() -> bool {
 /// Returns false if no Echo is listening (older version): then fall back to show_existing().
 pub fn signal_show() -> bool {
     use windows::Win32::System::Threading::{OpenEventW, SetEvent, EVENT_MODIFY_STATE};
+    // SAFETY: an event opened by name and closed here.
     unsafe {
         match OpenEventW(EVENT_MODIFY_STATE, false, windows::core::w!("Local\\EchoShowWindow")) {
             Ok(h) => {
@@ -649,6 +771,7 @@ pub fn signal_show() -> bool {
 /// Running Echo: call `cb` whenever another launch asks to show the window.
 pub fn listen_show(cb: impl Fn() + Send + 'static) {
     use windows::Win32::System::Threading::{CreateEventW, WaitForSingleObject, INFINITE};
+    // SAFETY: the event lives as long as this thread, which only waits on it.
     std::thread::spawn(move || unsafe {
         let Ok(h) = CreateEventW(None, false, false, windows::core::w!("Local\\EchoShowWindow")) else { return };
         loop {
@@ -680,6 +803,7 @@ pub fn recycle(path: &str) -> bool {
         fFlags: (FOF_ALLOWUNDO | FOF_NOCONFIRMATION | FOF_NOERRORUI | FOF_SILENT).0 as u16,
         ..Default::default()
     };
+    // SAFETY: the path list in `op` is double-NUL-terminated and lives through the call.
     let r = unsafe { SHFileOperationW(&mut op) };
     r == 0 && !op.fAnyOperationsAborted.as_bool() && !std::path::Path::new(path).exists()
 }
@@ -689,6 +813,7 @@ fn set_clipboard(items: Vec<(u32, Vec<u8>)>) -> bool {
     use windows::Win32::Foundation::{HANDLE, HGLOBAL};
     use windows::Win32::System::DataExchange::{CloseClipboard, EmptyClipboard, OpenClipboard, SetClipboardData};
     use windows::Win32::System::Memory::{GlobalAlloc, GlobalLock, GlobalUnlock, GMEM_MOVEABLE};
+    // SAFETY: each block is locked, filled with exactly data.len() bytes and unlocked before the clipboard owns it; the clipboard is closed once.
     unsafe {
         let mut opened = false;
         for _ in 0..10 {
@@ -737,6 +862,7 @@ pub fn clipboard_files(paths: &[&str]) -> bool {
         }
     }
     d.extend(0u16.to_le_bytes());
+    // SAFETY: the format name is NUL-terminated and lives through the call.
     let effect = unsafe { RegisterClipboardFormatW(PCWSTR(wide("Preferred DropEffect").as_ptr())) };
     set_clipboard(vec![(CF_HDROP.0 as u32, d), (effect, 1u32.to_le_bytes().to_vec())]) // 1 = copy
 }
@@ -755,6 +881,7 @@ pub fn open_url(url: &str) -> bool {
     use windows::Win32::UI::Shell::ShellExecuteW;
     use windows::Win32::UI::WindowsAndMessaging::SW_SHOWNORMAL;
     let (verb, file) = (wide("open"), wide(url));
+    // SAFETY: every string is NUL-terminated and lives through the call.
     let h = unsafe { ShellExecuteW(HWND::default(), PCWSTR(verb.as_ptr()), PCWSTR(file.as_ptr()), PCWSTR::null(), PCWSTR::null(), SW_SHOWNORMAL) };
     h.0 as isize > 32
 }
@@ -775,6 +902,7 @@ pub fn run_elevated(exe: &str, args: &str, wait: bool) -> Option<i32> {
         nShow: SW_HIDE.0,
         ..Default::default()
     };
+    // SAFETY: `info` and its strings live through the call; the process handle is closed below.
     unsafe {
         ShellExecuteExW(&mut info).ok()?;
         if info.hProcess.is_invalid() {
@@ -793,6 +921,7 @@ pub fn run_elevated(exe: &str, args: &str, wait: bool) -> Option<i32> {
 /// HKCU\...\Run entry: Some(command) sets it, None removes it.
 pub fn set_run_entry(name: &str, command: Option<&str>) -> bool {
     use windows::Win32::System::Registry::{RegCloseKey, RegDeleteValueW, RegOpenKeyExW, RegSetValueExW, HKEY, HKEY_CURRENT_USER, KEY_SET_VALUE, REG_SZ};
+    // SAFETY: registry calls with NUL-terminated strings; the key is closed below.
     unsafe {
         let mut key = HKEY::default();
         let sub = wide(r"Software\Microsoft\Windows\CurrentVersion\Run");
@@ -817,6 +946,7 @@ pub fn set_run_entry(name: &str, command: Option<&str>) -> bool {
 
 fn kill_pid(pid: u32) {
     use windows::Win32::System::Threading::{TerminateProcess, PROCESS_TERMINATE};
+    // SAFETY: a handle opened and closed here.
     unsafe {
         if let Ok(h) = OpenProcess(PROCESS_TERMINATE, false, pid) {
             let _ = TerminateProcess(h, 1);
@@ -864,6 +994,7 @@ pub fn exe_icon_bgra(exe: &str, size: i32) -> Option<Vec<u8>> {
     for (i, c) in exe.encode_utf16().take(259).enumerate() {
         name[i] = c;
     }
+    // SAFETY: the icon and bitmaps come from Windows and are deleted below; px is size*size*4 bytes, what GetDIBits writes for a 32-bit size*size picture.
     unsafe {
         let mut icons = [HICON::default()];
         let n = PrivateExtractIconsW(&name, 0, size, size, Some(&mut icons), None, 0);
@@ -907,6 +1038,7 @@ pub fn pick_path(title: &str, filter: Option<(&str, &str)>, folder: bool) -> Opt
     use windows::Win32::System::Com::{CoCreateInstance, CoInitializeEx, CoUninitialize, CLSCTX_INPROC_SERVER, COINIT_APARTMENTTHREADED};
     use windows::Win32::UI::Shell::Common::COMDLG_FILTERSPEC;
     use windows::Win32::UI::Shell::{FileOpenDialog, IFileOpenDialog, FOS_PICKFOLDERS, SIGDN_FILESYSPATH};
+    // SAFETY: COM dialog calls on objects made here; CoUninitialize only when this call initialised COM.
     unsafe {
         let init = CoInitializeEx(None, COINIT_APARTMENTTHREADED).is_ok();
         let res = (|| -> Option<String> {

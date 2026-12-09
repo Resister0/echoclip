@@ -714,7 +714,7 @@ html:not([data-motion="off"]) .ec-au__live em::after { content: "80%"; font-size
 .ec-td > p { margin: 10px 0 4px; font-size: 11px; color: #6b6b76; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .ec-td > p b { color: #a0a0ab; font-weight: 700; letter-spacing: .04em; margin-right: 4px; }
 .ec-td__row { display: flex; align-items: center; gap: 10px; padding: 5px 6px; border-radius: 9px; }
-.ec-td__ck { flex: none; width: 17px; height: 17px; box-sizing: border-box; border-radius: 4px; border: 1.5px solid #a0a0ab; position: relative; }
+.ec-td__ck { flex: none; width: 17px; height: 17px; box-sizing: border-box; border-radius: 6px; border: 1.5px solid #a0a0ab; position: relative; }
 .ec-td__row.on .ec-td__ck { background: #7c5cff; border-color: #7c5cff; }
 .ec-td__row.on .ec-td__ck::after { content: ""; position: absolute; left: 4.5px; top: 1.5px; width: 4px; height: 8px; border: solid #fff; border-width: 0 2px 2px 0; transform: rotate(45deg); }
 .ec-td__row img { flex: none; width: 72px; height: 41px; object-fit: cover; border-radius: 6px; background: #000; }

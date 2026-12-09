@@ -13,6 +13,7 @@ pub fn vram_mb(pids: &[u32]) -> Option<f64> {
     use windows_sys::Wdk::Graphics::Direct3D::*;
     use windows_sys::Win32::Foundation::CloseHandle;
     use windows_sys::Win32::System::Threading::{OpenProcess, PROCESS_QUERY_INFORMATION};
+    // SAFETY: D3DKMT calls with zeroed structs and an adapter list sized by the first call; the process handle opened here is closed here.
     unsafe {
         // the first call says how many GPUs there can be, the second fills the list
         let mut e: D3DKMT_ENUMADAPTERS2 = std::mem::zeroed();

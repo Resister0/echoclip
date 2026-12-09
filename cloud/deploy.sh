@@ -14,7 +14,8 @@ if ! out=$(bash ../.claude/skills/echo-build-test/check.sh server 2>&1); then
 fi
 echo "$out" | tail -2
 echo "== restore point"
-mark=$(npx wrangler d1 time-travel info echo-cloud 2>/dev/null | grep -oE "current bookmark is '[0-9a-f-]+'" | grep -oE "[0-9a-f-]{20,}" | head -1 || true)
+# (9 Dec 2026: with the terminal as input it once waited 20 min on a question its hidden output never showed)
+mark=$(npx wrangler d1 time-travel info echo-cloud < /dev/null 2>/dev/null | grep -oE "current bookmark is '[0-9a-f-]+'" | grep -oE "[0-9a-f-]{20,}" | head -1 || true)
 log="$HOME/.cache/echo-deploys.log"; mkdir -p "$(dirname "$log")"
 echo "$(date -u +%FT%TZ) $(git rev-parse --short HEAD) ${mark:-no-bookmark}" >> "$log"
 if [ -n "$mark" ]; then echo "  $mark (kept in $log)"

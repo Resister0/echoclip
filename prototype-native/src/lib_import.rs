@@ -74,6 +74,7 @@ pub(crate) fn disk_free(dir: &Path) -> u64 {
         use windows_sys::Win32::Storage::FileSystem::GetDiskFreeSpaceExW;
         let w: Vec<u16> = dir.as_os_str().to_string_lossy().encode_utf16().chain([0]).collect();
         let mut free: u64 = 0;
+        // SAFETY: the path is NUL-terminated and lives through the call.
         let ok = unsafe { GetDiskFreeSpaceExW(w.as_ptr(), &mut free, std::ptr::null_mut(), std::ptr::null_mut()) };
         if ok != 0 {
             return free;

@@ -184,7 +184,7 @@ fn unstick_mods(win: &slint::Window) {
     #[cfg(windows)]
     {
         use windows_sys::Win32::UI::Input::KeyboardAndMouse::{GetAsyncKeyState, VK_CONTROL, VK_SHIFT};
-        let down = |vk: u16| unsafe { (GetAsyncKeyState(vk as i32) as u16 & 0x8000) != 0 };
+        let down = |vk: u16| unsafe { (GetAsyncKeyState(vk as i32) as u16 & 0x8000) != 0 }; // SAFETY: GetAsyncKeyState only reads a key's state.
         // It was seen again with this check limited to "winit says held": Slint keeps its OWN modifier state, which
         // can stay stuck while winit's is fine. So whenever Windows says the key is up, Slint is told so (a release of a
         // key that isn't held changes nothing; the Library's Ctrl mode just ends, which is right).
@@ -482,14 +482,14 @@ extern "C" fn gpa_trampoline(ctx: *mut c_void, name: *const c_char) -> *mut c_vo
     if ctx.is_null() || name.is_null() {
         return std::ptr::null_mut();
     }
-    unsafe {
+    unsafe { // SAFETY: ctx is the &Gpa on start_render's stack, and mpv calls this only inside mpv_render_context_create; name is mpv's C string.
         let f = &*(ctx as *const Gpa);
         f(CStr::from_ptr(name)) as *mut c_void
     }
 }
 extern "C" fn on_mpv_update(ctx: *mut c_void) {
     // mpv's thread: a new frame is ready -> ask Slint to repaint
-    let w = unsafe { &*(ctx as *const slint::Weak<AppWindow>) };
+    let w = unsafe { &*(ctx as *const slint::Weak<AppWindow>) }; // SAFETY: ctx is the Box'ed Weak made once for the render context and never freed while it runs.
     let _ = w.upgrade_in_event_loop(|a| a.window().request_redraw());
 }
 
@@ -775,7 +775,7 @@ fn echo_in_front(win: &slint::Window) -> bool {
         use raw_window_handle::{HasWindowHandle, RawWindowHandle};
         let h = win.window_handle();
         if let Ok(RawWindowHandle::Win32(h)) = h.window_handle().map(|h| h.as_raw()) {
-            let fg = unsafe { windows_sys::Win32::UI::WindowsAndMessaging::GetForegroundWindow() };
+            let fg = unsafe { windows_sys::Win32::UI::WindowsAndMessaging::GetForegroundWindow() }; // SAFETY: GetForegroundWindow takes nothing and only reads.
             return fg as isize == h.hwnd.get();
         }
     }
@@ -3169,8 +3169,8 @@ fn main() {
             match state {
                 RenderingState::RenderingSetup => {
                     if let GraphicsAPI::NativeOpenGL { get_proc_address } = api {
-                        let gl = unsafe { glow::Context::from_loader_function_cstr(|s| get_proc_address(s)) };
-                        let r = unsafe { gl.get_parameter_string(glow::RENDERER) };
+                        let gl = unsafe { glow::Context::from_loader_function_cstr(|s| get_proc_address(s)) }; // SAFETY: Slint hands a get_proc_address for its current OpenGL context during RenderingSetup.
+                        let r = unsafe { gl.get_parameter_string(glow::RENDERER) }; // SAFETY: a plain query on the context made on the line above.
                         blur_gpu::set_renderer(&r);
                         motion::renderer(&r);
                         log(pl, format!("player: OpenGL '{r}'{}", if blur_gpu::soft_renderer(&r) { " (draws on the processor: editor blur boxes use mpv's filter)" } else { "" }));
@@ -3495,7 +3495,7 @@ fn main() {
                             let flags = m.update();
                             let sf = a.window().scale_factor();
                             let want = (((a.get_video_w() * sf).round() as i32).max(16), ((a.get_video_h() * sf).round() as i32).max(16));
-                            let new_tex = unsafe { ensure_tex(gl, &mut pl.gpu, want) };
+                            let new_tex = unsafe { ensure_tex(gl, &mut pl.gpu, want) }; // SAFETY: Slint's OpenGL context is current inside the rendering notifier.
                             // 13 Nov 2026 (Linux: Home's paused clip stayed black until Space): a clip loaded
                             // PAUSED may never flag a new frame - draw mpv's current picture when the first one is
                             // reported, and ask mpv to show it again (like Windows' window mode above)
@@ -3503,7 +3503,7 @@ fn main() {
                                 m.command(&["seek", "0", "relative+exact"]);
                             }
                             if new_tex || flags & mpv::UPDATE_FRAME != 0 || edui::take_new() {
-                                let ms = unsafe { draw_mpv(gl, m, &pl.gpu, want) };
+                                let ms = unsafe { draw_mpv(gl, m, &pl.gpu, want) }; // SAFETY: Slint's OpenGL context is current inside the rendering notifier; the texture was made by ensure_tex above.
                                 ed_bench::note("mpv", ms);
                                 if ms > pl.render_ms_max {
                                     pl.render_ms_max = ms;
@@ -3521,7 +3521,7 @@ fn main() {
                             // also when the texture was kept but the player cleared its picture (closed + reopened)
                             if new_tex || a.global::<Play>().get_frame().size().width == 0 {
                                 let tex = pl.gpu.tex.unwrap();
-                                let img = unsafe { slint::BorrowedOpenGLTextureBuilder::new_gl_2d_rgba_texture(tex.0, [want.0 as u32, want.1 as u32].into()).build() };
+                                let img = unsafe { slint::BorrowedOpenGLTextureBuilder::new_gl_2d_rgba_texture(tex.0, [want.0 as u32, want.1 as u32].into()).build() }; // SAFETY: pl.gpu.tex is the live texture ensure_tex made at `want`'s size; it is freed only through free_gpu, after Slint lets go of it.
                                 a.global::<Play>().set_frame(img);
                             }
                         }
@@ -3893,6 +3893,7 @@ fn main() {
             pl.set_time_text(library::fmt_dur(pos).into());
             pl.set_paused(paused);
             let hw = m.get("hwdec-current").unwrap_or_default();
+            if let Some(l) = mpv::copy_back_if_needed(m, &mut p.hwdec, &hw) { log_to(&mut p.log, l); }
             let codec = m.get("video-format").unwrap_or_default();
             let (vw, vh) = (m.get("video-params/w").unwrap_or_default(), m.get("video-params/h").unwrap_or_default());
             let vfps = m.get_f64("container-fps").unwrap_or(0.0);
@@ -4037,6 +4038,7 @@ fn main() {
         let nav = nav.clone();
         app.window().on_winit_window_event(move |win, ev| {
             ownkeys::winit_event(ev); // Echo's hotkeys while its own window has the keyboard
+            lib_set::caps_to_settings(ev, &wk); // Slint never sends Caps Lock to the hotkey buttons itself
             // 22 Nov 2026 (KDE Wayland, 2.0.17: scrolling stopped working): Wayland never tells a window it isn't
             // minimized any more (winit's is_minimized() = None there), so after Echo's own minimize button Slint kept
             // "minimized" for good - every wheel turn was dropped (below), the idle mode never woke, the disk check
@@ -4253,7 +4255,7 @@ fn free_gpu(gl: Option<&glow::Context>, g: &mut Gpu) {
         g.fbo = None;
         return;
     };
-    unsafe {
+    unsafe { // SAFETY: called with Slint's OpenGL context current; each texture / framebuffer is taken out before it is deleted, so once.
         if let Some(t) = g.tex.take() {
             gl.delete_texture(t);
         }
@@ -4265,7 +4267,7 @@ fn free_gpu(gl: Option<&glow::Context>, g: &mut Gpu) {
 }
 
 /// (re)create the video texture + framebuffer at `want` pixels; true = new texture
-unsafe fn ensure_tex(gl: &glow::Context, g: &mut Gpu, want: (i32, i32)) -> bool {
+unsafe fn ensure_tex(gl: &glow::Context, g: &mut Gpu, want: (i32, i32)) -> bool { // SAFETY: callers run it with Slint's OpenGL context current.
     if g.size == want && g.tex.is_some() {
         return false;
     }
@@ -4301,7 +4303,7 @@ unsafe fn ensure_tex(gl: &glow::Context, g: &mut Gpu, want: (i32, i32)) -> bool 
 }
 
 /// run `f` (mpv drawing / starting) without disturbing the GL state Slint's renderer relies on
-unsafe fn keep_gl_state<R>(gl: &glow::Context, f: impl FnOnce() -> R) -> R {
+unsafe fn keep_gl_state<R>(gl: &glow::Context, f: impl FnOnce() -> R) -> R { // SAFETY: callers run it with Slint's OpenGL context current; every binding read here is put back after f.
     let prev_fb = gl.get_parameter_i32(glow::FRAMEBUFFER_BINDING);
     let mut vp = [0i32; 4];
     gl.get_parameter_i32_slice(glow::VIEWPORT, &mut vp);
@@ -4352,7 +4354,7 @@ unsafe fn keep_gl_state<R>(gl: &glow::Context, f: impl FnOnce() -> R) -> R {
 }
 
 /// mpv draws the current frame into our texture; returns how long it took (ms)
-unsafe fn draw_mpv(gl: &glow::Context, m: &mpv::Mpv, g: &Gpu, want: (i32, i32)) -> f64 {
+unsafe fn draw_mpv(gl: &glow::Context, m: &mpv::Mpv, g: &Gpu, want: (i32, i32)) -> f64 { // SAFETY: callers run it with Slint's OpenGL context current and g's framebuffer made by ensure_tex.
     keep_gl_state(gl, || {
         let t = Instant::now();
         m.render(g.fbo.unwrap().0.get() as i32, want.0, want.1, false);

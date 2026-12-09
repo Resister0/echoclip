@@ -232,6 +232,7 @@ fn hwnd(win: &slint::Window) -> Option<windows_sys::Win32::Foundation::HWND> {
 
 #[cfg(windows)]
 fn iconic(win: &slint::Window) -> bool {
+    // SAFETY: IsIconic only reads; a stale handle answers 0.
     hwnd(win).is_some_and(|h| unsafe { windows_sys::Win32::UI::WindowsAndMessaging::IsIconic(h) } != 0)
 }
 
@@ -258,8 +259,10 @@ fn window_state(win: &slint::Window) -> String {
         use windows_sys::Win32::Foundation::{POINT, RECT};
         use windows_sys::Win32::Graphics::Gdi::ClientToScreen;
         use windows_sys::Win32::UI::WindowsAndMessaging::{GetClientRect, GetForegroundWindow, IsZoomed};
+        // SAFETY: RECT is plain integers, so all-zero is a valid value.
         let mut r: RECT = unsafe { std::mem::zeroed() };
         let mut o = POINT { x: 0, y: 0 };
+        // SAFETY: Slint's own window handle; the structs are filled by Windows.
         unsafe {
             GetClientRect(h, &mut r);
             ClientToScreen(h, &mut o);
@@ -270,7 +273,9 @@ fn window_state(win: &slint::Window) -> String {
             r.bottom - r.top,
             o.x,
             o.y,
+            // SAFETY: IsZoomed only reads; a stale handle answers 0.
             unsafe { IsZoomed(h) } != 0,
+            // SAFETY: GetForegroundWindow takes nothing and only reads.
             unsafe { GetForegroundWindow() } == h
         ));
     }

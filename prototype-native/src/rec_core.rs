@@ -532,7 +532,7 @@ pub fn show_window(a: &AppWindow) {
         use windows_sys::Win32::UI::WindowsAndMessaging::{IsIconic, SetForegroundWindow, ShowWindow, SW_RESTORE};
         if let Ok(h) = a.window().window_handle().window_handle() {
             if let RawWindowHandle::Win32(h) = h.as_raw() {
-                unsafe {
+                unsafe { // SAFETY: window calls on Slint's own live window handle.
                     let hw = h.hwnd.get() as windows_sys::Win32::Foundation::HWND;
                     // only un-minimize. 12 Nov 2026: SW_RESTORE on a window that show() had just brought back
                     // MAXIMIZED from the tray made it a normal window again ~15 ms later ("briefly fullscreens, then
@@ -878,6 +878,7 @@ fn draw_game(a: &AppWindow, r: &Recorder, paused: &str, on: bool) {
 // ---------- hotkeys ----------
 fn register_hotkeys(cfg: &Settings) {
     recorder::PTT_ON.store(cfg.push_to_talk && !cfg.ptt_keys().is_empty(), Ordering::Relaxed);
+    recorder::MIC_VOICE_OFF.store(crate::crashmark::off("mic_voice"), Ordering::Relaxed); // STANDARDS K7: switchable
     #[cfg(any(windows, target_os = "linux"))]
     {
         let mut list: Vec<(String, u32)> = cfg.hotkeys.iter().map(|h| (h.keys.clone(), h.seconds)).collect();

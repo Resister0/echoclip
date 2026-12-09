@@ -134,7 +134,9 @@ def chains(expr):
 
 # ---------------------------------------------------------------- .rs
 SKIP_LINE = re.compile(r"log_line\(|\blog\(|elog\(|eprintln!|println!|panic!|unreachable!|\.expect\(|debug_assert|assert|#\[|"
-                       r"\blog_to\(|uistall::mark\(|to_raw\(|name\.strip_prefix|plog|ui_log\(|\bwlog|log::|tracing::|Command::new\(|:bold|eq_ignore_ascii_case\(.Segoe")
+                       r"\blog_to\(|uistall::mark\(|to_raw\(|name\.strip_prefix|plog|ui_log\(|\bwlog|log::|tracing::|Command::new\(|:bold|eq_ignore_ascii_case\(.Segoe|"
+                       # 9 Dec 2026: error-text matching and key-name lists aren't on-screen text
+                       r"\bcontains\(\"|\[\"Alt\+F")
 NOT_TEXT = re.compile(r"^[a-z0-9_.:/\\-]*$|^https?://|^[A-Z0-9_]+$|^\.|^[\w.-]+\.(json|png|svg|exe|dll|log|txt|mp4|ts|mkv|jpg|webp|ico|sig|tmp|desktop|so)$"
                       r"|^--|^-[a-z]|^\{[^}]|^#[0-9a-fA-F]|^[a-z]+:|^Mozilla/|^application/|^text/|^image/|^video/|^audio/")
 

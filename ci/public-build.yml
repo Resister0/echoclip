@@ -25,8 +25,6 @@ jobs:
     if: github.repository == 'Resister0/echoclip'
     runs-on: windows-latest
     env:
-      # Echo's Google Drive login (read by echo-core's build.rs, prototype-native/echo-core/build.rs; not in the code)
-      ECHO_GDRIVE_SECRET: ${{ secrets.ECHO_GDRIVE_SECRET }}
       # Certum code signing (9 Nov 2026): only WHETHER it's set up - the secrets themselves go to the signing step
       # alone, never into the job (build scripts of dependencies must not be able to read them)
       HAS_CERTUM: ${{ secrets.CERTUM_TOTP_SECRET != '' && secrets.CERTUM_USERNAME != '' }}
@@ -58,6 +56,10 @@ jobs:
         # expects (tested on the developer's PC: update over 1.0.71 installed + relaunched it).
         # libmpv-2.dll = shinchiro's mpv build 20261107 (git 9028187538), pinned + fingerprint: byte-identical to the
         # DLL tested on the developer's PC. ECHO_VERSION (Version step) goes into the exe: its updater + version details.
+        env:
+          # Echo's Google Drive login (read by echo-core's build.rs, prototype-native/echo-core/build.rs; not in the
+          # code) - only this step builds, so only this step gets it (STANDARDS P10)
+          ECHO_GDRIVE_SECRET: ${{ secrets.ECHO_GDRIVE_SECRET }}
         shell: bash
         run: |
           mkdir -p dl
@@ -161,8 +163,6 @@ jobs:
     if: github.repository == 'Resister0/echoclip'
     # Ubuntu 22.04 = older system libraries, so the build also runs on newer distros (Fedora / Nobara, Arch, Ubuntu 24…)
     runs-on: ubuntu-22.04
-    env:
-      ECHO_GDRIVE_SECRET: ${{ secrets.ECHO_GDRIVE_SECRET }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       - name: System libraries
@@ -197,6 +197,10 @@ jobs:
         # 10 Nov 2026 (2.0.0): the Linux downloads ship the native Echo ONLY (prototype-native: Slint + mpv,
         # Echo's recorder via echo-core) as echo-clips, like Windows. ECHO_VERSION (Version step) goes into the binary:
         # its updater + version details. No fallback to the old Tauri app: if this fails, the run fails.
+        env:
+          # Echo's Google Drive login (read by echo-core's build.rs, prototype-native/echo-core/build.rs; not in the
+          # code) - only this step builds, so only this step gets it (STANDARDS P10)
+          ECHO_GDRIVE_SECRET: ${{ secrets.ECHO_GDRIVE_SECRET }}
         id: native
         working-directory: prototype-native
         run: |
@@ -268,6 +272,10 @@ jobs:
           curl -fsSL --retry 3 -o "$T/linuxdeploy" https://github.com/linuxdeploy/linuxdeploy/releases/download/1-alpha-20251107-1/linuxdeploy-x86_64.AppImage
           echo "c20cd71e3a4e3b80c3483cef793cda3f4e990aca14014d23c544ca3ce1270b4d  $T/linuxdeploy" | sha256sum -c -
           curl -fsSL --retry 3 -o "$T/appimagetool" https://github.com/AppImage/appimagetool/releases/download/continuous/appimagetool-x86_64.AppImage
+          # appimagetool has no newer tagged release than 1.9.1 (Nov 2025), so the continuous build is pinned by its
+          # fingerprint (the one of 6 Nov 2026, STANDARDS C14): when upstream replaces it, this stops - read what changed,
+          # then put the new fingerprint here and in the update-info step
+          echo "e8c1169c4af66c3184d7ee110713d4be04befe671fa358e2c1591ee840553b03  $T/appimagetool" | sha256sum -c - || { echo "::error::appimagetool changed upstream - check it, then update its sha256 (twice in this file)"; exit 1; }
           chmod +x "$T/linuxdeploy" "$T/appimagetool"
           cp prototype-native/target/release/echo-native-proto "$T/stage/echo-clips"
           cp src-tauri/icons/icon.png "$T/stage/echo-clips.png"
@@ -356,6 +364,7 @@ jobs:
             gh-releases-zsync*) cp Echo-x86_64.AppImage Echo-new.AppImage ;;
             *)
               wget -q -O appimagetool https://github.com/AppImage/appimagetool/releases/download/continuous/appimagetool-x86_64.AppImage
+              echo "e8c1169c4af66c3184d7ee110713d4be04befe671fa358e2c1591ee840553b03  appimagetool" | sha256sum -c - || { echo "::error::appimagetool changed upstream - check it, then update its sha256 (twice in this file)"; exit 1; }
               chmod +x appimagetool
               rm -rf squashfs-root && ./Echo-x86_64.AppImage --appimage-extract >/dev/null
               ARCH=x86_64 ./appimagetool --no-appstream -u "$INFO" squashfs-root Echo-new.AppImage
@@ -401,14 +410,15 @@ jobs:
     concurrency:
       group: flatpak-repo
       cancel-in-progress: false
-    env:
-      FLATPAK_GPG_KEY: ${{ secrets.FLATPAK_GPG_KEY }}
-      R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}
-      R2_FLATPAK_ACCESS_KEY_ID: ${{ secrets.R2_FLATPAK_ACCESS_KEY_ID }}
-      R2_FLATPAK_SECRET_ACCESS_KEY: ${{ secrets.R2_FLATPAK_SECRET_ACCESS_KEY }}
     steps:
       - name: Secrets set?
         id: ok
+        # the keys go only to this step and the one that signs + uploads (STANDARDS P10), never to the whole job
+        env:
+          FLATPAK_GPG_KEY: ${{ secrets.FLATPAK_GPG_KEY }}
+          R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}
+          R2_FLATPAK_ACCESS_KEY_ID: ${{ secrets.R2_FLATPAK_ACCESS_KEY_ID }}
+          R2_FLATPAK_SECRET_ACCESS_KEY: ${{ secrets.R2_FLATPAK_SECRET_ACCESS_KEY }}
         run: |
           if [ -n "$FLATPAK_GPG_KEY" ] && [ -n "$R2_ACCOUNT_ID" ] && [ -n "$R2_FLATPAK_ACCESS_KEY_ID" ] && [ -n "$R2_FLATPAK_SECRET_ACCESS_KEY" ]; then
             echo "go=1" >> "$GITHUB_OUTPUT"
@@ -450,6 +460,11 @@ jobs:
         run: '[ -z "$S" ] || printf %s "$S" > src-tauri/gdrive.secret.txt'
       - name: Build + update the repo
         if: steps.ok.outputs.go
+        env:
+          FLATPAK_GPG_KEY: ${{ secrets.FLATPAK_GPG_KEY }}
+          R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}
+          R2_FLATPAK_ACCESS_KEY_ID: ${{ secrets.R2_FLATPAK_ACCESS_KEY_ID }}
+          R2_FLATPAK_SECRET_ACCESS_KEY: ${{ secrets.R2_FLATPAK_SECRET_ACCESS_KEY }}
         run: bash ci/flatpak-repo.sh
 
   update-test:

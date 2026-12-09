@@ -98,6 +98,11 @@
 
   <!-- ci/build.yml adds a <release> for every publish to the public repo's copy of this file (newest first) -->
   <releases>
+    <release version="2.0.49" date="2026-12-09">
+      <description>
+        <p>Caps Lock works as a hotkey and push-to-talk key; "+ Add clip key" adds a save key with a free key and waits for yours; a popup tells you when a share link is copied while Echo is in the background; Storage and dialogs leave the top bar usable; Linux: AV1 recording works with gpu-screen-recorder and GNOME hotkeys work without the input group; Linux with NVIDIA: clips no longer show stripes in Echo's player; Windows: microphones that recorded only silence are fixed; Send log leaves your user name out.</p>
+      </description>
+    </release>
     <release version="2.0.48" date="2026-12-08">
       <description>
         <p>Add a game: pick a game Echo doesn't notice by itself (like one you play in a window) and Echo records it from then on; Pause recording from the Record menu or the tray; a recording cut off by a crash or a power cut is saved the next time Echo starts; long recordings save much faster; up to three push-to-talk keys; edits you export keep their separate sound tracks; Windows: no yellow border around what's recorded, and 4K 60 fps keeps up better; Linux Flatpak: Delete works on KDE.</p>
@@ -241,11 +246,6 @@
     <release version="2.0.8" date="2026-11-12">
       <description>
         <p>Echo 2.0.8: cloud clips stream instead of downloading, the new logo in the watermark, and Linux hotkey and background-copy fixes.</p>
-      </description>
-    </release>
-    <release version="2.0.7" date="2026-11-12">
-      <description>
-        <p>Echo 2.0.7: opens maximized every time, cloud game folders with icons on every PC, real pictures for cloud-only clips, and the Home player stays below the top bar.</p>
       </description>
     </release>
   </releases>
