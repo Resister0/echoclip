@@ -128,6 +128,14 @@ jobs:
           cp dl/rclone-*/rclone.exe tools/
           ls -la tools
           test -f target/release/EchoClip.exe && test -f libmpv-2.dll
+          if [ -n "$SIGN" ]; then
+            # the Microsoft Store (policy 10.2.9) wants every program file in the installer signed, not only Echo's own:
+            # Tauri signs EchoClip.exe, the uninstaller and the setup, these four only here (after their fingerprint
+            # checks above, before they go into the installer and the portable zip). 9 Dec 2026.
+            for f in tools/ffmpeg.exe tools/ffprobe.exe tools/rclone.exe libmpv-2.dll; do
+              MSYS_NO_PATHCONV=1 "$ST" sign /sha1 "$CERT_SHA1" /tr http://time.certum.pl /td SHA256 /fd SHA256 "$f" || echo "::warning::$f not signed"
+            done
+          fi
           # bundle (not build): packs the native EchoClip.exe the Native app step put in target/release, + libmpv-2.dll;
           # no WebView2 install (the native app doesn't use it)
           npx --yes @tauri-apps/cli@2 bundle --bundles nsis \

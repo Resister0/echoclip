@@ -98,6 +98,11 @@
 
   <!-- ci/build.yml adds a <release> for every publish to the public repo's copy of this file (newest first) -->
   <releases>
+    <release version="2.0.50" date="2026-12-10">
+      <description>
+        <p>Sound devices: record game and desktop sound from any output device, and voice chat from its own device instead of by app - for Elgato Wave Link, SteelSeries Sonar and VoiceMeeter (Settings &gt; Audio); the first-start setup offers to record whole games from start to end; Windows: ffmpeg, rclone and the video player in the installer are code-signed too; About links to the rules for shared clips.</p>
+      </description>
+    </release>
     <release version="2.0.49" date="2026-12-09">
       <description>
         <p>Caps Lock works as a hotkey and push-to-talk key; "+ Add clip key" adds a save key with a free key and waits for yours; a popup tells you when a share link is copied while Echo is in the background; Storage and dialogs leave the top bar usable; Linux: AV1 recording works with gpu-screen-recorder and GNOME hotkeys work without the input group; Linux with NVIDIA: clips no longer show stripes in Echo's player; Windows: microphones that recorded only silence are fixed; Send log leaves your user name out.</p>
@@ -241,11 +246,6 @@
     <release version="2.0.9" date="2026-11-13">
       <description>
         <p>Night and dark scenes keep much more detail, four new themes (Coral, Plum, Mono, Sand), all hotkeys work again while Echo is in front, and old error messages stay gone.</p>
-      </description>
-    </release>
-    <release version="2.0.8" date="2026-11-12">
-      <description>
-        <p>Echo 2.0.8: cloud clips stream instead of downloading, the new logo in the watermark, and Linux hotkey and background-copy fixes.</p>
       </description>
     </release>
   </releases>

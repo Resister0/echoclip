@@ -3,7 +3,13 @@
 Everything that changed in Echo, newest first. Each section is one published version (or a group of small
 internal builds). Release builds since the open-source switch come from this repository's GitHub Actions.
 
-## Next version (not out yet)
+## 2.0.50 - 10 Dec
+### New
+- Settings > App Settings > About: "Rules for shared clips" opens the content guidelines and the terms
+- The first-start setup offers "Record whole games" as an optional step
+- Settings > Audio > Sound devices: record game and desktop sound from any output device, and voice chat from its own device instead of by app - for Elgato Wave Link, SteelSeries Sonar, VoiceMeeter and other mixers (GitHub #6)
+### Fixed
+- Windows: ffmpeg, ffprobe, rclone and the video player library in the installer are code-signed too, not only Echo itself
 
 ## 2.0.49 - 9 Dec
 ### New

@@ -110,6 +110,7 @@ mod tray;
 #[cfg(target_os = "linux")]
 mod linux; // ffmpeg lookup, Trash fallback, DnD tip, Flatpak first start, menu entry, pickers
 mod settings;
+mod sound_devs; // 10 Dec 2026: the output devices sound is recorded from (GitHub #6)
 mod sheets;
 mod undo; // 2.0.2: Undo on the notes (deleted clips back from the Trash, moved clips back)
 mod bitratehint; // 8 Dec 2026: Settings > Quality's bitrate line (clean from about N Mbps, a warning below)

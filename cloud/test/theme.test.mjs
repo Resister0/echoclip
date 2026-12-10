@@ -98,6 +98,13 @@ test("a name looks the same outside the profile page; the frame needs Premium", 
   const theme = JSON.stringify(cleanTheme({ av: { frame: "ring", c1: "#ff0000" } }));
   assert.match(nameLook({ color: "#7c5cff", ring: 1, theme }, true).face, /#ff0000/);
   assert.equal(nameLook({ color: "#7c5cff", ring: 1, theme }, false).face, "");
+  // both ring colours show outside the profile page too, like the profile and the hover card
+  const two = JSON.stringify(cleanTheme({ av: { frame: "ring", c1: "#5b2bff", c2: "#4ee26e" } }));
+  const face = nameLook({ color: "#7c5cff", ring: 1, theme: two }, true).face;
+  assert.match(face, /conic-gradient\(#5b2bff,#4ee26e 35%/);
+  assert.match(face, /margin:-4px/, "takes no more room than before");
+  const dbl = JSON.stringify(cleanTheme({ av: { frame: "double", c1: "#5b2bff", c2: "#4ee26e" } }));
+  assert.match(nameLook({ color: "#7c5cff", ring: 1, theme: dbl }, true).face, /^box-shadow:.*#5b2bff.*#4ee26e/);
   assert.doesNotMatch(JSON.stringify(nameLook({ color: "red;}x{", color2: "url(x)", grad: 1 }, true)), /url|red;|x\{/);
 });
 

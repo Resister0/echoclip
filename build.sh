@@ -15,7 +15,9 @@ command -v ffmpeg >/dev/null || missing="$missing ffmpeg-free"
 command -v whisper-cli >/dev/null || command -v whisper-cpp >/dev/null || rpm -q whisper-cpp >/dev/null 2>&1 || { echo "Installing whisper-cpp (auto captions)..."; sudo dnf install -y whisper-cpp || echo "(whisper-cpp not available - captions won't work until it's installed)"; }
 (cd prototype-native && cargo build --release) || { echo "BUILD FAILED - the errors are above"; exit 1; }
 bin=prototype-native/target/release/echo-native-proto
-pkill -x Echo 2>/dev/null; pkill -x echo 2>/dev/null; sleep 1
+pkill -x Echo 2>/dev/null; pkill -x echo 2>/dev/null
+# the installed AppImage runs as "AppRun" / "Echo.AppImage", not "Echo" (10 Dec 2026: it stayed and the dev copy only handed over to it)
+pkill -xf "$HOME/Applications/Echo\.AppImage( .*)?" 2>/dev/null; sleep 2
 cp "$bin" ./Echo || exit 1
 # app menu entry + icon (Wayland shows the window/taskbar icon from the .desktop file). The window's Wayland app_id /
 # X11 class is "link.echoclip.Echo" (popup.rs; Echo itself writes link.echoclip.Echo.desktop) -> StartupWMClass finds the icon.

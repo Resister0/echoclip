@@ -22,7 +22,7 @@ fn defaults() -> Value {
     json!({
         "hotkeys": [{"keys": "Alt+F10", "seconds": 30}, {"keys": "Alt+F11", "seconds": 180}],
         "resolution": "native", "fps": 60, "bitrate_mbps": 33,
-        "desktop_audio": true, "desktop_volume": 1.0, "mic": true, "mic_volume": 1.0, "mic_device": "",
+        "desktop_audio": true, "desktop_volume": 1.0, "mic": true, "mic_volume": 1.0, "mic_device": "", "desktop_device": "", "voice_device": "",
         "app_tracks": true, "fullscreen_games": true,
         "clips_dir": PathBuf::from(home).join("Videos").join("EchoClips").to_string_lossy(),
         "max_storage_gb": 0, "start_with_windows": false, "run_as_admin": false, "start_minimized": false, "close_to_tray": true,
@@ -88,6 +88,8 @@ pub struct Store {
     pub mic_test: String,
     /// the device "Windows default" / "System default" is now (Echo's list_mics default)
     pub mic_default: String,
+    /// output devices (name, label) + the default's name, for Audio > Sound devices (sound_devs.rs)
+    pub outs: (Vec<(String, String)>, String),
 }
 
 impl Store {
@@ -114,7 +116,7 @@ impl Store {
             v.entry(format!("{}_do", s.key)).or_insert(Value::String(String::new()));
             for e in s.events { v.entry(e.0).or_insert(Value::Bool(e.2)); }
         }
-        Store { file, v, found, listening: String::new(), sec: "hotkeys".into(), query: String::new(), games: vec![], usage: vec![], total: 0, monitors: vec![], mics: vec![], mic_test: String::new(), mic_default: String::new() }
+        Store { file, v, found, listening: String::new(), sec: "hotkeys".into(), query: String::new(), games: vec![], usage: vec![], total: 0, monitors: vec![], mics: vec![], mic_test: String::new(), mic_default: String::new(), outs: Default::default() }
     }
 
     /// settings.json changed behind our back (Echo's recorder saved the cloud sign-in): read it again
@@ -947,6 +949,8 @@ impl Store {
                 };
                 q.push(R { kind: "qnote", sub: note.into(), ..Default::default() });
                 out.push(bx("Quality", q));
+                // 10 Dec 2026: Record whole games is offered here too (also Settings > Quality > Recording and the Record button's menu)
+                out.push(bx("Whole games", vec![self.sw("auto_record", "Record whole games", "Record starts by itself when a game opens and saves when the game closes.")]));
                 if let Some(p) = find("hotkeys", &|r| r.act == "padset") {
                     out.push(bx("Controller", vec![p]));
                 }
@@ -1202,9 +1206,12 @@ impl Store {
                     mics.push(opt(&curmic, &format!("{} (not connected)", echo_core::recorder::mic_label(&curmic))));
                 }
                 let src = vec![
-                    self.pct_slider("desktop_volume", "Desktop audio", "Everything playing on your default output device", 2.0, Some("desktop_audio")),
+                    self.pct_slider("desktop_volume", "Desktop audio", &crate::sound_devs::desktop_sub(&self.outs.0, &self.s("desktop_device")), 2.0, Some("desktop_audio")),
                     self.pct_slider("mic_volume", "Microphone", if cfg!(windows) { "Your default Windows input device" } else { "Your default input device" }, 2.0, Some("mic")),
                 ];
+                // GitHub #6: the output devices desktop sound and voice chat are recorded from (sound_devs.rs, echo-core outdev.rs)
+                let devs = vec![dim(self.sel("desktop_device", "Game and desktop sound from", "Echo records what plays on this device. Using Wave Link, Sonar or VoiceMeeter? Pick its game device.", crate::sound_devs::opts(&self.outs.0, &self.outs.1, &self.s("desktop_device"), false)), !self.b("desktop_audio"), "Desktop audio is off"),
+                    dim(self.sel("voice_device", "Voice chat from", "By app finds Discord, TeamSpeak and the like by itself. Pick your mixer's chat device to record everything on it as voice chat.", crate::sound_devs::opts(&self.outs.0, &self.outs.1, &self.s("voice_device"), true)), !apps, "Needs Per-app tracks")];
                 let micbox = vec![
                     dim(self.sel("mic_device", "Microphone device", if cfg!(windows) { "Pick your headset mic if Windows' default is something else (like a controller)" } else { "Pick your headset mic if the default is something else (like a controller)" }, mics), mic_off, mic_why),
                     dim(self.sw("mic_denoise", "Remove mic background noise", "Filters out keyboard clicks, fans and hum from your mic (AI noise filter, light on the CPU)"), mic_off, mic_why),
@@ -1253,7 +1260,7 @@ impl Store {
                 (
                     "Audio".into(),
                     "What gets recorded into your clips. Volume changes apply instantly.".into(),
-                    vec![bx("Sources", src), bx("Microphone", micbox), bx("Mix (what players hear)", mix)],
+                    vec![bx("Sources", src), bx("Sound devices", devs), bx("Microphone", micbox), bx("Mix (what players hear)", mix)],
                     "Clips also store Mic and each app as separate tracks - press U in the editor to split them. Any microphone works (it's resampled automatically).".into(),
                 )
             }
@@ -1832,6 +1839,9 @@ impl Store {
                 let (ch, _) = crate::setup::channel();
                 let ch = ch.as_str();
                 let ver = if ch == "stable" { format!("Echo {}", crate::lib_set::app_version()) } else { format!("Echo {} · {}", crate::lib_set::app_version(), crate::setup::channel_label(ch)) };
+                // share links and profiles are content others see: their rules + how to report, from the app (Store policy 11.12, 9 Dec 2026)
+                let mut rules = self.button("Rules for shared clips", "What may be shared with Echo's links and profiles. Every shared clip, profile and comment has a Report link on its page.", "Guidelines", "guidelines");
+                (rules.btn2, rules.act2) = ("Terms".into(), "terms".into());
                 let mut about = vec![
                     self.button(&ver, &upd_sub, &upd_btn, "updates"),
                     self.button(
@@ -1863,6 +1873,7 @@ impl Store {
                         act2: "discord".into(),
                         ..Default::default()
                     },
+                    rules,
                 ];
                 // only where Echo can replace itself; lives in native_ui.json (autoupd.rs)
                 if crate::setup::can_self_update() {
@@ -2474,7 +2485,7 @@ mod show_key_tests {
         let file = std::env::temp_dir().join(format!("echo-showkey-test-{}-{name}.json", std::process::id()));
         let _ = std::fs::remove_file(&file);
         let Value::Object(v) = defaults() else { panic!() };
-        Store { file, v, found: false, listening: String::new(), sec: "hotkeys".into(), query: String::new(), games: vec![], usage: vec![], total: 0, monitors: vec![], mics: vec![], mic_test: String::new(), mic_default: String::new() }
+        Store { file, v, found: false, listening: String::new(), sec: "hotkeys".into(), query: String::new(), games: vec![], usage: vec![], total: 0, monitors: vec![], mics: vec![], mic_test: String::new(), mic_default: String::new(), outs: Default::default() }
     }
 
     #[test]

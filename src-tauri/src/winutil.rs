@@ -551,7 +551,8 @@ fn read_events(client: &wasapi::AudioClient, stop: &std::sync::atomic::AtomicBoo
 /// device = the one Echo records as "desktop"). None = COM failed. One pass over the devices, no per-app work.
 /// Sebas: Discord set to his headset while Windows' default was FxSound - Discord was on its own track but
 /// missing from the mix the player plays.
-pub fn audio_sessions() -> Option<Vec<(u32, bool)>> {
+/// `rec` = the output device desktop sound is recorded from ("" = the default, recorder/outdev.rs): `true` = plays there
+pub fn audio_sessions(rec: &str) -> Option<Vec<(u32, bool)>> {
     use windows::core::Interface;
     use windows::Win32::Media::Audio::{
         eConsole, eRender, AudioSessionStateActive, IAudioSessionControl2, IAudioSessionManager2, IMMDevice, IMMDeviceEnumerator,
@@ -568,7 +569,8 @@ pub fn audio_sessions() -> Option<Vec<(u32, bool)>> {
             CoTaskMemFree(Some(p.0 as *const _));
             s
         };
-        let def = id_of(&en.GetDefaultAudioEndpoint(eRender, eConsole).ok()?)?;
+        let chosen = (!rec.is_empty()).then(|| wasapi::DeviceCollection::new(&wasapi::Direction::Render).and_then(|c| c.get_device_with_name(rec)).ok().and_then(|d| d.get_id().ok())).flatten();
+        let def = match chosen { Some(id) => id, None => id_of(&en.GetDefaultAudioEndpoint(eRender, eConsole).ok()?)? };
         let coll = en.EnumAudioEndpoints(eRender, DEVICE_STATE_ACTIVE).ok()?;
         let mut v = Vec::new();
         for i in 0..coll.GetCount().unwrap_or(0) {

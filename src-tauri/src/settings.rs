@@ -69,6 +69,10 @@ pub struct Settings {
     pub mic_volume: f32,
     /// microphone name ("" = Windows default recording device)
     pub mic_device: String,
+    /// GitHub #6 (10 Dec 2026, recorder/outdev.rs): the output device desktop sound comes from ("" = the system default)
+    /// and the one voice chat comes from ("" = voice apps by name, as before) - for Wave Link, Sonar, VoiceMeeter...
+    pub desktop_device: String,
+    pub voice_device: String,
     /// extra audio tracks for the game, Discord and browsers (Windows 10 2004+ per-app capture)
     pub app_tracks: bool,
     pub clips_dir: String,
@@ -310,6 +314,8 @@ impl Default for Settings {
             mic: true,
             mic_volume: 1.0,
             mic_device: String::new(),
+            desktop_device: String::new(),
+            voice_device: String::new(),
             app_tracks: true,
             clips_dir: PathBuf::from(home).join("Videos").join("EchoClips").to_string_lossy().into(),
             max_storage_gb: 0,
@@ -717,6 +723,8 @@ impl Settings {
             || self.desktop_audio != new.desktop_audio
             || self.mic != new.mic
             || self.mic_device != new.mic_device
+            || self.desktop_device != new.desktop_device
+            || self.voice_device != new.voice_device
             || self.app_tracks != new.app_tracks
             || self.mic_denoise != new.mic_denoise
             || self.monitor != new.monitor

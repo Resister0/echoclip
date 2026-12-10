@@ -236,10 +236,16 @@ export function nameLook(p, pro) {
   const name = n.style === "grad"
     ? `background:linear-gradient(${n.angle}deg,${[n.g1 || color, n.g2 || c2 || tint(color), n.g3].filter(Boolean).join(",")});-webkit-background-clip:text;background-clip:text;color:transparent;width:fit-content;max-width:100%`
     : n.ink ? `color:${n.ink}` : "";
-  const f = a.c1 || color;
+  const f = a.c1 || color, f2 = a.c2 || c2 || "#ffffffb0";
+  // ring / glow / square: the profile page's two-colour ring (10 Dec 2026: it was one solid colour here, so a violet-to-green
+  // ring showed only violet on clip pages and comments). Drawn in the picture's own border and padding (a gradient can't be a
+  // box-shadow), with a -4px margin so it takes no more room than the old outline; the content layer keeps a letter
+  // picture's colour.
+  const ring = `box-sizing:content-box;padding:2px;border:2px solid transparent;margin:-4px;background:linear-gradient(${color},${color}) content-box,linear-gradient(#0a0a0a,#0a0a0a) padding-box,conic-gradient(${f},${f2} 35%,${f} 70%,${a.c2 || f}aa,${f}) border-box`;
   const face = !pro || a.frame === "none" ? ""
     : a.frame === "dashed" ? `outline:2px dashed ${f};outline-offset:2px`
-    : `box-shadow:0 0 0 2px #0a0a0a,0 0 0 4px ${f}${a.frame === "double" ? `,0 0 0 6px #0a0a0a,0 0 0 8px ${a.c2 || f}` : ""}${a.frame === "glow" ? `,0 0 14px ${f}` : ""}${a.frame === "square" ? ";border-radius:30%" : ""}`;
+    : a.frame === "double" ? `box-shadow:0 0 0 2px #0a0a0a,0 0 0 4px ${f},0 0 0 6px #0a0a0a,0 0 0 8px ${a.c2 || f}`
+    : `${ring}${a.frame === "glow" ? `;box-shadow:0 0 14px ${f}` : ""}${a.frame === "square" ? ";border-radius:30%" : ""}`;
   return { name, face };
 }
 

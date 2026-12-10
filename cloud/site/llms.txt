@@ -11,6 +11,7 @@ Last checked against the app: 3 December 2026 (Echo 2.0.36). What changed in eac
 ## Recording
 - Replay buffer of up to 20 minutes; clips from 15 seconds to 20 minutes, each length on its own hotkey (keyboard or an Xbox-style controller button combo).
 - A Record button for whole sessions, a Bookmark key that marks the moment, and a key for full-resolution screenshots.
+- Record whole games (Settings > Quality > Recording, the Record button's menu, or the first-start setup; since Echo 2.0.40): Record starts by itself when a game opens and saves the whole game when it closes. The clip keys keep working while it records, so you get the whole match and the highlights.
 - Auto-clips (Settings > Auto-clips, off until you switch them on; since Echo 2.0.34): Counter-Strike 2 (aces, multi-kills, knife and Zeus kills), Dota 2 (multi-kills, rampages, wins), Rocket League (goals, epic saves, hat tricks, demolitions), Minecraft Java (advancements, player kills, deaths) and achievements in any Steam game save a clip by themselves, or only mark the moment. Echo uses what the game reports itself (Valve Game State Integration, the Rocket League Stats API, the Minecraft log, Steam's stats files) and never reads its memory or screen.
 - Records with the graphics card's own video encoder (NVIDIA, AMD or Intel), so games keep their frame rate. On Linux it uses gpu-screen-recorder and works on Wayland.
 - Can pause while you are idle, or record only while a game runs.

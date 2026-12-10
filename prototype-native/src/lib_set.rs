@@ -127,6 +127,9 @@ pub fn act(a: &AppWindow, store: &Rc<RefCell<Store>>, r: &Refresh, act: &str) ->
             crate::toast(a, "The Get started line is back on Home");
         }
         "feedback" => feedback(a, &store.borrow().s("ec_email")),
+        // App Settings > About > Rules for shared clips
+        "guidelines" => crate::open_url("https://echoclip.link/guidelines"),
+        "terms" => crate::open_url("https://echoclip.link/terms"),
         "sendlog" => send_log(a, &store.borrow()),
         // update channels (17 Nov 2026): Stable / Beta / Dev (dev = testers, the code is checked by the server first)
         "channel" => {

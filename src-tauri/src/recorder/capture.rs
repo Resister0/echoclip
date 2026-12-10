@@ -524,6 +524,7 @@ impl Recorder {
             if let Some(stdin) = child.stdin.take() {
                 let (s, v) = (stop.clone(), self.volumes.clone());
                 let (d, m, mn, apps) = (cfg.desktop_audio, cfg.mic, cfg.mic_device.clone(), cfg.app_tracks);
+                super::outdev::set(&cfg.desktop_device, &cfg.voice_device); // GitHub #6: the devices sound comes from
                 // Windows stamps every picture with the time of day: the sound has to count on the same clock
                 let wall = cfg!(windows) && offset.is_some();
                 std::thread::spawn(move || audio_thread(stdin, s, rate, ch, audio_start, wall, d, m, mn, v, apps));
@@ -732,12 +733,19 @@ impl Recorder {
         let cfg = self.settings();
         let cur = CAP_DEV.lock().unwrap().clone();
         let host = cpal::default_host();
+        // a chosen output device (outdev.rs) doesn't follow the default; one that was missing at start: is it back?
         if cfg.desktop_audio {
-            if let Some(n) = host.default_output_device().and_then(|d| d.name().ok()) {
+            let back = || host.output_devices().ok().and_then(|mut it| it.find(|d| d.name().map_or(false, |n| n == cfg.desktop_device))).map(|_| cfg.desktop_device.clone());
+            if let Some(n) = if cfg.desktop_device.is_empty() { host.default_output_device().and_then(|d| d.name().ok()) } else if cur[0] != cfg.desktop_device { back() } else { None } {
                 if n != cur[0] {
                     return Some(format!("default speakers are now '{n}' (was '{}')", cur[0]));
                 }
             }
+        }
+        // a voice chat device that was missing at start is back
+        if cfg.app_tracks && !cfg.voice_device.is_empty() && cur[2] != cfg.voice_device
+            && host.output_devices().ok().is_some_and(|mut it| it.any(|d| d.name().map_or(false, |n| n == cfg.voice_device))) {
+            return Some(format!("voice chat device '{}' is back", cfg.voice_device));
         }
         if cfg.mic && !MIC_MUTED.load(Ordering::Relaxed) {
             let want = if cfg.mic_device.is_empty() {

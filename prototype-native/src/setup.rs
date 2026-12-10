@@ -86,6 +86,7 @@ fn step_text(title: &str) -> SuStep {
         "Microphone" => ("Your microphone", "Your voice goes on its own track, so you can turn it down or off later in the editor.", false, MIC),
         "Quality" => ("Recording quality", "Standard suits most PCs. Higher looks sharper but takes more space.", false, nav_icon("quality")),
         "Old clips" => ("Your old clips", "Moving from another clip app? Bring your clips along - you can also do this later.", false, MOVE_IN),
+        "Whole games" => ("Record whole games", "Want the whole match, not only the highlights? Echo can record every game from start to end, and your save key keeps working while it records.", true, REC),
         "Controller" => ("Your controller", "Playing with a pad? Set a button combo and it saves a clip like your save key.", true, nav_icon("games")),
         "Disk space" => ("Disk space", "Clips add up. Echo can shrink old ones while your PC is idle, keep to a limit or clear out old ones - favourites are always kept.", true, nav_icon("storage")),
         "Test it" => ("Test it", "A short check that game sound and your mic get recorded.", true, PLAY),
@@ -99,6 +100,8 @@ const GLOBE: &str = "M12 3a9 9 0 1 0 0 18a9 9 0 1 0 0-18z M3.5 9h17 M3.5 15h17 M
 const MIC: &str = "M12 3a3 3 0 0 0-3 3v5a3 3 0 0 0 6 0V6a3 3 0 0 0-3-3z M5 11a7 7 0 0 0 14 0 M12 18v3";
 /// Ic.move (Move to folder)
 const MOVE_IN: &str = "M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z M10 13h6 M13 10l3 3-3 3";
+/// a record button: a dot in a ring (shared icons "record")
+const REC: &str = "M12 3a9 9 0 1 0 0 18a9 9 0 1 0 0-18z M12 8.5a3.5 3.5 0 1 0 0 7a3.5 3.5 0 1 0 0-7z";
 /// Ic.play
 const PLAY: &str = "M7 4v16l13-8z";
 
@@ -307,6 +310,14 @@ pub fn wire(app: &AppWindow, store: Rc<RefCell<Store>>, r: Refresh) {
             st.mics = m;
             st.mic_default = def;
             drop(st);
+            r();
+        });
+    }
+    // output devices for Settings > Audio > Sound devices (GitHub #6)
+    {
+        let (store, r) = (store.clone(), r.clone());
+        crate::lib_net::bg(echo_core::recorder::list_outputs, move |o| {
+            store.borrow_mut().outs = o;
             r();
         });
     }

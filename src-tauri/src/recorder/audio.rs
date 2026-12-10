@@ -209,16 +209,16 @@ fn linux_mic(mic_name: String, buf: Buf, stop: Arc<AtomicBool>, rate: u32, ch: u
 }
 
 #[cfg(target_os = "linux")]
-fn linux_desktop_audio(buf: Buf, stop: Arc<AtomicBool>, rate: u32, ch: u16) {
+fn linux_desktop_audio(dev: String, buf: Buf, stop: Arc<AtomicBool>, rate: u32, ch: u16) {
     use std::io::Read;
     let mut child = match sys_cmd("parec")
-        .args(["--device=@DEFAULT_MONITOR@", "--format=float32le", &format!("--rate={rate}"), &format!("--channels={ch}"), "--raw", "--latency-msec=20"])
+        .args([&format!("--device={dev}"), "--format=float32le", &format!("--rate={rate}"), &format!("--channels={ch}"), "--raw", "--latency-msec=20"])
         .stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::null()).spawn()
     {
         Ok(c) => c,
         Err(e) => { log_line(&format!("audio: desktop capture needs parec ({}): {e}", crate::linuxutil::install_cmd("pulseaudio-utils"))); return; }
     };
-    log_line("audio: desktop via parec @DEFAULT_MONITOR@");
+    log_line(&format!("audio: sound via parec {dev}"));
     let mut out = child.stdout.take().unwrap();
     let mut b = vec![0u8; 4096 * 4];
     let mut rest: Vec<u8> = Vec::new();
@@ -237,9 +237,9 @@ fn linux_desktop_audio(buf: Buf, stop: Arc<AtomicBool>, rate: u32, ch: u16) {
     let _ = child.wait();
 }
 
-/// Device each capture is using right now: [desktop, mic] ("" = none / not started). health() compares them
+/// Device each capture is using right now: [desktop, mic, voice chat device] ("" = none / not started). health() compares them
 /// with Windows' current defaults (headset switched off and on again, default speakers changed).
-pub(super) static CAP_DEV: Mutex<[String; 2]> = Mutex::new([String::new(), String::new()]);
+pub(super) static CAP_DEV: Mutex<[String; 3]> = Mutex::new([String::new(), String::new(), String::new()]);
 
 /// unix time of the last default-device check (every 10 s)
 #[cfg(windows)]
@@ -247,25 +247,32 @@ pub(super) static DEV_CHECKED: std::sync::atomic::AtomicU64 = std::sync::atomic:
 
 // Linux returns early with its own capture; the cpal part is for Windows (and the compiler sees it as unreachable).
 #[allow(unreachable_code)]
-fn spawn_capture(mic: bool, mic_name: String, buf: Buf, stop: Arc<AtomicBool>, rate: u32, ch: u16) {
-    CAP_DEV.lock().unwrap()[mic as usize] = String::new();
+/// `slot`: 0 desktop, 1 mic, 2 a voice chat device (outdev.rs); `mic_name` = the chosen device, "" = the default
+fn spawn_capture(slot: usize, mic_name: String, buf: Buf, stop: Arc<AtomicBool>, rate: u32, ch: u16) {
+    let mic = slot == 1;
+    CAP_DEV.lock().unwrap()[slot] = String::new();
     #[cfg(target_os = "linux")]
     {
         if mic { std::thread::spawn(move || linux_mic(mic_name, buf, stop, rate, ch)); }
-        else { std::thread::spawn(move || linux_desktop_audio(buf, stop, rate, ch)); }
+        else {
+            // a missing voice chat device stays silent: the default would put the desktop sound on the voice track too
+            let Some(dev) = super::outdev::linux_monitor(&mic_name).or_else(|| (slot == 0).then(|| "@DEFAULT_MONITOR@".to_string())) else { return };
+            std::thread::spawn(move || linux_desktop_audio(dev, buf, stop, rate, ch));
+        }
         return;
     }
     std::thread::spawn(move || {
-        let what = if mic { "mic" } else { "desktop" };
+        let what = ["desktop", "mic", "voice chat device"][slot];
         // 8 Dec 2026: what the mic delivered - samples, whether any wasn't exactly 0, and how many make 10 s
         let (got, heard, need) = (Arc::new(std::sync::atomic::AtomicU64::new(0)), Arc::new(AtomicBool::new(false)), Arc::new(std::sync::atomic::AtomicU64::new(u64::MAX)));
         let (g, h) = (got.clone(), heard.clone());
         let res = (|| -> Result<cpal::Stream, String> {
             let host = cpal::default_host();
-            let chosen = if mic && !mic_name.is_empty() {
-                let d = host.input_devices().ok().and_then(|mut it| it.find(|d| d.name().map_or(false, |n| n == mic_name)));
+            let chosen = if !mic_name.is_empty() {
+                let hit = |d: &cpal::Device| d.name().map_or(false, |n| n == mic_name);
+                let d = if mic { host.input_devices().ok().and_then(|mut it| it.find(hit)) } else { host.output_devices().ok().and_then(|mut it| it.find(hit)) };
                 if d.is_none() {
-                    log_line(&format!("audio: mic '{mic_name}' not found, using the {} default", if cfg!(windows) { "Windows" } else { "system" }));
+                    log_line(&format!("audio: {what} '{mic_name}' not found - {}", if slot == 2 { "the voice chat track stays silent until it's back".to_string() } else { format!("using the {} default", if cfg!(windows) { "Windows" } else { "system" }) }));
                 }
                 d
             } else {
@@ -273,11 +280,12 @@ fn spawn_capture(mic: bool, mic_name: String, buf: Buf, stop: Arc<AtomicBool>, r
             };
             let dev = match chosen {
                 Some(d) => Some(d),
+                None if slot == 2 => None, // a missing voice chat device: silent, not the default (that's the desktop sound)
                 None if mic => host.default_input_device(),
                 None => host.default_output_device(),
             }
             .ok_or("no device")?;
-            CAP_DEV.lock().unwrap()[mic as usize] = dev.name().unwrap_or_default();
+            CAP_DEV.lock().unwrap()[slot] = dev.name().unwrap_or_default();
             let cfg = if mic { dev.default_input_config() } else { dev.default_output_config() }.map_err(err)?;
             log_line(&format!("audio: {what} '{}' {:?} {}Hz {}ch",
                 dev.name().unwrap_or_default(), cfg.sample_format(), cfg.sample_rate().0, cfg.channels()));
@@ -516,12 +524,14 @@ fn app_supervisor(groups: [Group; 4], stop: Arc<AtomicBool>, rate: u32, ch: u16)
             for w in &mut want[1..] {
                 w.retain(|p| !g0.contains(p));
             }
+            let by_device = !super::outdev::voice().is_empty(); // voice chat from a device: track 4 isn't by app
+            if by_device { want[1].clear(); }
             // which output device each app plays to: one look at the audio sessions every ~6 s (every 2 s until
             // each running app was heard once). Only while it plays - a quiet app keeps its last answer.
             tick = tick.wrapping_add(1);
             let unknown = (0..4).any(|k| !want[k].is_empty() && OFF_AT[k].load(Ordering::Relaxed) == 0 && ON_AT[k].load(Ordering::Relaxed) == 0);
             if (unknown || tick % 3 == 0) && want.iter().any(|w| !w.is_empty()) {
-                if let Some(seen) = crate::winutil::audio_sessions() {
+                if let Some(seen) = crate::winutil::audio_sessions(&super::outdev::desktop()) {
                     let now = now_ms();
                     for (k, roots) in want.iter().enumerate() {
                         if roots.is_empty() {
@@ -552,6 +562,7 @@ fn app_supervisor(groups: [Group; 4], stop: Arc<AtomicBool>, rate: u32, ch: u16)
                 }
             }
             for (k, g) in groups.iter().enumerate() {
+                if k == 1 && by_device { continue; }
                 let mut list = g.lock().unwrap();
                 list.retain(|s| {
                     let keep = want[k].contains(&s.pid) && !s.stop.load(Ordering::Relaxed);
@@ -627,6 +638,7 @@ fn app_supervisor(groups: [Group; 4], stop: Arc<AtomicBool>, rate: u32, ch: u16)
             // a Java game in a Flatpak launcher reports its sandbox pid (or none), so the pid can't match: go by "java"
             let java_game = game.as_ref().is_some_and(|(n, _, exe)| linux_is_java_game(n, exe));
             let mut want: [Vec<u32>; 4] = Default::default();
+            let by_device = !super::outdev::voice().is_empty();
             // call apps (VOICE_OTHER) only while they are in a call
             if streams.iter().any(|s| call_only_app(&s.binary, &s.name).is_some()) {
                 for s in linux_mic_users() {
@@ -635,6 +647,7 @@ fn app_supervisor(groups: [Group; 4], stop: Arc<AtomicBool>, rate: u32, ch: u16)
             }
             for s in &streams {
                 let k = if s.pid.is_some_and(|p| game_pids.contains(&p)) || (java_game && s.is_java()) { 0 } else if let Some(k) = linux_app_group(&s.binary, &s.name) { k } else { continue };
+                if k == 1 && by_device { continue; } // voice chat from a device (outdev.rs)
                 if k == 1 && call_only_app(&s.binary, &s.name).is_some_and(|a| !called.get(&a).is_some_and(|t| t.elapsed() < CALL_TAIL)) { continue; }
                 want[k].push(s.index);
                 if logged.insert(s.index) {
@@ -643,6 +656,7 @@ fn app_supervisor(groups: [Group; 4], stop: Arc<AtomicBool>, rate: u32, ch: u16)
                 }
             }
             for (k, g) in groups.iter().enumerate() {
+                if k == 1 && by_device { continue; }
                 let mut list = g.lock().unwrap();
                 list.retain(|s| {
                     let keep = want[k].contains(&s.pid) && !s.stop.load(Ordering::Relaxed);
@@ -1095,14 +1109,22 @@ pub(super) fn audio_thread(out: ChildStdin, stop: Arc<AtomicBool>, rate: u32, ch
     let bd: Buf = Arc::new(Mutex::new(VecDeque::new()));
     let bm: Buf = Arc::new(Mutex::new(VecDeque::new()));
     if desktop {
-        spawn_capture(false, String::new(), bd.clone(), stop.clone(), rate, ch);
+        spawn_capture(0, super::outdev::desktop(), bd.clone(), stop.clone(), rate, ch);
     }
     if mic {
-        spawn_capture(true, mic_name.clone(), bm.clone(), stop.clone(), rate, ch);
+        spawn_capture(1, mic_name.clone(), bm.clone(), stop.clone(), rate, ch);
     }
     let groups: [Group; 4] = Default::default();
     if apps {
         app_supervisor(groups.clone(), stop.clone(), rate, ch);
+        // GitHub #6: a voice chat device (outdev.rs) is the whole Voice chat track; the supervisor leaves track 4 alone
+        let dev = super::outdev::voice();
+        if !dev.is_empty() {
+            let src = AppSrc { pid: 0, buf: Arc::new(Mutex::new(VecDeque::new())), stop: Arc::new(AtomicBool::new(false)), name: super::outdev::shown_name(&dev), heard: Default::default() };
+            spawn_capture(2, dev, src.buf.clone(), stop.clone(), rate, ch);
+            groups[1].lock().unwrap().push(src);
+            if let Some(off) = super::outdev::voice_off() { set_app_device(1, off, now_ms()); }
+        }
     }
     let ch = ch as usize;
     // 16-bit samples: mix, desktop, mic, and the four app tracks when they're on

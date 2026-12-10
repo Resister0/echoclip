@@ -36,6 +36,7 @@ import { indexNow } from "./indexnow.js";
 import { pcBack } from "./pcback.js";
 import { followersOf, FOLLOW_CSS } from "./followers.js";
 import { ZONES, ZONE_TABLES, bumpIn, unbumpIn, firstIn, cleanupZones, rowsIn, zoneOf, zoneFirst } from "./zonedays.js";
+import { STORE_PATH, storeInstaller } from "./storedl.js";
 import { logSender } from "./logref.js";
 import { WorkerEntrypoint } from "cloudflare:workers";
 // Echo Cloud server: sign in with an email code, usage / quota, and short-lived R2 keys that only
@@ -3584,6 +3585,13 @@ const app = {
         const r = await download(env, dm[1], url.searchParams.get("from") === "private" ? "private" : "");
         if (r && r.status === 302) await countDownload(req, env, dm[1]);
         return r || (await notFound(req, env));
+      }
+      // the Microsoft Store's installer: no redirect allowed (storedl.js); counted once per address a day as dl:store
+      const stm = url.pathname.match(STORE_PATH);
+      if (stm) {
+        const r = await storeInstaller(req, stm[1], { repo: publicRepo(env) });
+        if (req.method === "GET" && r.status === 200) ctx.waitUntil((async () => bump(env, "dl:store", 1, await firstIn(env, async (d) => (await sha256(`${d}|${ipOf(req)}|dl:store|${env.ADMIN_KEY || "echo"}`)).slice(0, 24))))().catch(() => { }));
+        return r;
       }
       if (route === "POST /hit") return await hit(req, env);
       const vm = url.pathname.match(/^\/s\/([a-z0-9]{6,20})\/view\/?$/);
