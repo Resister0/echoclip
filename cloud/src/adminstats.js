@@ -2,6 +2,7 @@
 // the two 30-day performance tables come from a copy kept up to 10 minutes (statcache.js); Server-Timing says how long
 // each part took. The helpers come from index.js (L), so this file holds only the page's own work.
 import { kept, timed } from "./statcache.js";
+import { clusters } from "./newacc.js";
 
 const now = () => Math.floor(Date.now() / 1000);
 
@@ -37,7 +38,7 @@ export function adminStatsRoutes(L) {
     })());
     const backupP = q("backup", env.BUCKET.list({ prefix: "backups/db-" }).then((b) => b.objects.map((o) => o.key).sort().pop() || null).catch(() => null));
     const [users, active, byPlan, top, over, shares, lassoLive, topShares, profs, fl, paidRows, allUsed, logsR, backup,
-      people, site, apps, tzFrom, perf, perfCpu, installs, releases] = await Promise.all([
+      people, site, apps, tzFrom, perf, perfCpu, installs, releases, newacc] = await Promise.all([
       q("users", one(`SELECT COUNT(*) AS total,
         SUM(created > ?) AS d1, SUM(created > ?) AS d7, SUM(created > ?) AS d30,
         SUM(polar_sub IS NOT NULL) AS paid, SUM(used_bytes) AS used, SUM(over_since > 0) AS over FROM users WHERE plan != 'device'`, t - d, t - 7 * d, t - 30 * d)),
@@ -69,6 +70,7 @@ export function adminStatsRoutes(L) {
       q("perf_cpu", kept(env, ctx, "perf:cpu", 600, () => perfStats(env, "cpu"))),
       q("installs", installStats(env)),
       q("releases", releaseList(env, ctx)),
+      q("newacc", clusters(env).catch(() => [])),   // 3+ new accounts from one network in 7 days (newacc.js)
     ]);
     let gross = 0, cur = "EUR", paying = 0, free = 0, unknown = 0;
     for (const u of paidRows) {
@@ -94,7 +96,7 @@ export function adminStatsRoutes(L) {
       profiles: { total: profs.n || 0, new_7d: profs.d7 || 0, follows: fl.n || 0 },
       site, apps, tz: Z.z, tz_from: tzFrom, // days after tz_from run midnight to midnight there
       perf: perf.v, perf_cpu: perfCpu.v, perf_age: Math.max(perf.age, perfCpu.age),
-      installs, releases,
+      installs, releases, newacc,
     });
     const res = json(body);
     res.headers.set("server-timing", T.join(", "));

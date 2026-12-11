@@ -482,14 +482,14 @@ thread_local! {
 
 /// 12 Nov 2026: EVERY opening of Echo's window is maximized - start, start from Start / search, a 2nd launch, tray
 /// click / "Open Echo", the show key, after closing it to the tray. You can un-maximize it while it's open; that
-/// isn't remembered (closed and opened again = maximized). Not while the player is fullscreen.
+/// isn't remembered (closed and opened again = maximized). Not while the player is fullscreen or Open maximized is off.
 /// An existing (hidden) window is maximized before it shows (no jump). The very first window only once it is really on
 /// screen: one made maximized before it existed (set_maximized before the event loop made it) was turned back into a
 /// 1500 x 900 one by Slint's first size update (winit's resize request un-maximizes on Windows).
 fn open_maximized(a: &AppWindow) {
     use raw_window_handle::HasWindowHandle;
     use slint::winit_030::WinitWindowAccessor;
-    if a.window().is_fullscreen() {
+    if a.window().is_fullscreen() || !crate::winopen::enabled() {
         return;
     }
     // a window that was never on screen (start into the tray) isn't: maximizing it while hidden showed it at once,

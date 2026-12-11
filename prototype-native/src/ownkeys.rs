@@ -35,6 +35,11 @@ pub fn winit_event(ev: &winit::event::WindowEvent) {
     }
 }
 
+/// the modifiers held now: ctrl, alt, shift, super
+pub fn mods() -> (bool, bool, bool, bool) {
+    MODS.with(|x| x.get())
+}
+
 /// Caps Lock pressed (not held down): the held modifiers (ctrl, alt, shift, super). 9 Dec 2026: Slint's winit
 /// backend has no winit code for Caps Lock, so a FocusScope never gets it and Settings couldn't take it as a key (a
 /// player's push-to-talk in a game is Caps Lock). lib_set::caps_to_settings hands it to the listening hotkey button.

@@ -18,6 +18,9 @@
   <url><loc>https://echoclip.link/medal-on-linux</loc><lastmod>2026-12-01</lastmod><priority>0.6</priority></url>
   <url><loc>https://echoclip.link/medal-alternative</loc><lastmod>2026-12-03</lastmod><priority>0.7</priority></url>
   <url><loc>https://echoclip.link/vs-steelseries-moments</loc><lastmod>2026-12-05</lastmod><priority>0.6</priority></url>
+  <url><loc>https://echoclip.link/nvidia-app-alternative</loc><lastmod>2026-12-10</lastmod><priority>0.6</priority></url>
+  <url><loc>https://echoclip.link/outplayed-alternative</loc><lastmod>2026-12-10</lastmod><priority>0.6</priority></url>
+  <url><loc>https://echoclip.link/xbox-game-bar-alternative</loc><lastmod>2026-12-10</lastmod><priority>0.6</priority></url>
   <url><loc>https://echoclip.link/linux</loc><lastmod>2026-12-01</lastmod><priority>0.7</priority></url>
   <url><loc>https://echoclip.link/help</loc><lastmod>2026-12-02</lastmod><priority>0.7</priority></url>
   <url><loc>https://echoclip.link/help/no-sound</loc><lastmod>2026-12-02</lastmod><priority>0.5</priority></url>
@@ -67,6 +70,7 @@
   <url><loc>https://echoclip.link/lt/</loc><lastmod>2026-12-03</lastmod><priority>1.0</priority></url>
   <url><loc>https://echoclip.link/lv/</loc><lastmod>2026-12-03</lastmod><priority>1.0</priority></url>
   <url><loc>https://echoclip.link/vi/</loc><lastmod>2026-12-03</lastmod><priority>1.0</priority></url>
+  <url><loc>https://echoclip.link/cs/</loc><lastmod>2026-12-03</lastmod><priority>1.0</priority></url>
   <url><loc>https://echoclip.link/pt/download</loc><lastmod>2026-11-10</lastmod><priority>0.9</priority></url>
   <url><loc>https://echoclip.link/de/download</loc><lastmod>2026-11-10</lastmod><priority>0.9</priority></url>
   <url><loc>https://echoclip.link/es/download</loc><lastmod>2026-11-10</lastmod><priority>0.9</priority></url>
@@ -85,6 +89,7 @@
   <url><loc>https://echoclip.link/lt/download</loc><lastmod>2026-11-10</lastmod><priority>0.9</priority></url>
   <url><loc>https://echoclip.link/lv/download</loc><lastmod>2026-11-10</lastmod><priority>0.9</priority></url>
   <url><loc>https://echoclip.link/vi/download</loc><lastmod>2026-11-10</lastmod><priority>0.9</priority></url>
+  <url><loc>https://echoclip.link/cs/download</loc><lastmod>2026-11-10</lastmod><priority>0.9</priority></url>
   <url><loc>https://echoclip.link/pt/pricing</loc><lastmod>2026-11-10</lastmod><priority>0.7</priority></url>
   <url><loc>https://echoclip.link/de/pricing</loc><lastmod>2026-11-10</lastmod><priority>0.7</priority></url>
   <url><loc>https://echoclip.link/es/pricing</loc><lastmod>2026-11-10</lastmod><priority>0.7</priority></url>
@@ -103,6 +108,7 @@
   <url><loc>https://echoclip.link/lt/pricing</loc><lastmod>2026-11-10</lastmod><priority>0.7</priority></url>
   <url><loc>https://echoclip.link/lv/pricing</loc><lastmod>2026-11-10</lastmod><priority>0.7</priority></url>
   <url><loc>https://echoclip.link/vi/pricing</loc><lastmod>2026-11-10</lastmod><priority>0.7</priority></url>
+  <url><loc>https://echoclip.link/cs/pricing</loc><lastmod>2026-11-10</lastmod><priority>0.7</priority></url>
   <url><loc>https://echoclip.link/pt/vs-medal</loc><lastmod>2026-12-03</lastmod><priority>0.7</priority></url>
   <url><loc>https://echoclip.link/de/vs-medal</loc><lastmod>2026-12-03</lastmod><priority>0.7</priority></url>
   <url><loc>https://echoclip.link/es/vs-medal</loc><lastmod>2026-12-03</lastmod><priority>0.7</priority></url>
@@ -121,6 +127,7 @@
   <url><loc>https://echoclip.link/lt/vs-medal</loc><lastmod>2026-12-03</lastmod><priority>0.7</priority></url>
   <url><loc>https://echoclip.link/lv/vs-medal</loc><lastmod>2026-12-03</lastmod><priority>0.7</priority></url>
   <url><loc>https://echoclip.link/vi/vs-medal</loc><lastmod>2026-12-03</lastmod><priority>0.7</priority></url>
+  <url><loc>https://echoclip.link/cs/vs-medal</loc><lastmod>2026-12-03</lastmod><priority>0.7</priority></url>
   <url><loc>https://echoclip.link/pt/clip-games-on-linux</loc><lastmod>2026-11-26</lastmod><priority>0.6</priority></url>
   <url><loc>https://echoclip.link/de/clip-games-on-linux</loc><lastmod>2026-11-26</lastmod><priority>0.6</priority></url>
   <url><loc>https://echoclip.link/es/clip-games-on-linux</loc><lastmod>2026-11-26</lastmod><priority>0.6</priority></url>
@@ -139,5 +146,6 @@
   <url><loc>https://echoclip.link/lt/clip-games-on-linux</loc><lastmod>2026-11-26</lastmod><priority>0.6</priority></url>
   <url><loc>https://echoclip.link/lv/clip-games-on-linux</loc><lastmod>2026-11-26</lastmod><priority>0.6</priority></url>
   <url><loc>https://echoclip.link/vi/clip-games-on-linux</loc><lastmod>2026-11-26</lastmod><priority>0.6</priority></url>
+  <url><loc>https://echoclip.link/cs/clip-games-on-linux</loc><lastmod>2026-11-26</lastmod><priority>0.6</priority></url>
   <!-- /i18n -->
 </urlset>

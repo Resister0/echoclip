@@ -3,6 +3,17 @@
 Everything that changed in Echo, newest first. Each section is one published version (or a group of small
 internal builds). Release builds since the open-source switch come from this repository's GitHub Actions.
 
+## 2.0.51 - 11 Dec
+### New
+- Echo in Czech (čeština)
+- Settings > App Settings > Open maximized: turn it off and Echo opens as a normal window you can size yourself instead of filling the screen
+- Mouse buttons as hotkeys and push-to-talk: set the middle button or a side button (Mouse 4 / Mouse 5) as a clip key, Record key or push-to-talk key in Settings > Hotkeys, with or without Ctrl / Alt / Shift. Linux: needs access to input devices (the input group)
+### Changed
+- Shorter descriptions in Settings and messages: sentences that only explained why something is fast or plays everywhere are gone; the anonymous numbers text names the install number
+- The update check sends a random install number while "Send anonymous performance numbers" is on, so a PC whose internet address changes isn't counted as a new one (it says nothing about you; privacy page updated)
+- The first-start setup asks whether Echo should start with your PC - off unless you turn it on (Echo never adds itself to your startup apps) - and whether it then stays in the tray
+- Windows 10: Settings > Games > "Only the game window" says that Windows 10 draws a yellow border around the game while it records that way (only Windows 11 lets Echo turn it off); "Whole monitor" has none
+
 ## 2.0.50 - 10 Dec
 ### New
 - Settings > App Settings > About: "Rules for shared clips" opens the content guidelines and the terms

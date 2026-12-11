@@ -98,6 +98,11 @@
 
   <!-- ci/build.yml adds a <release> for every publish to the public repo's copy of this file (newest first) -->
   <releases>
+    <release version="2.0.51" date="2026-12-11">
+      <description>
+        <p>Mouse buttons as hotkeys: save a clip, record or push-to-talk with the middle or a side mouse button (Settings &gt; Hotkeys); Echo in Czech; the first-start setup asks whether Echo should start with your PC (off unless you turn it on); Settings &gt; App Settings &gt; Open maximized can be switched off to open Echo as a normal window; Windows 10: the game-window option says why the yellow border stays.</p>
+      </description>
+    </release>
     <release version="2.0.50" date="2026-12-10">
       <description>
         <p>Sound devices: record game and desktop sound from any output device, and voice chat from its own device instead of by app - for Elgato Wave Link, SteelSeries Sonar and VoiceMeeter (Settings &gt; Audio); the first-start setup offers to record whole games from start to end; Windows: ffmpeg, rclone and the video player in the installer are code-signed too; About links to the rules for shared clips.</p>
@@ -241,11 +246,6 @@
     <release version="2.0.10" date="2026-11-13">
       <description>
         <p>Echo uses much less graphics memory in the tray, and Home shows every clip right away, cloud clips too.</p>
-      </description>
-    </release>
-    <release version="2.0.9" date="2026-11-13">
-      <description>
-        <p>Night and dark scenes keep much more detail, four new themes (Coral, Plum, Mono, Sand), all hotkeys work again while Echo is in front, and old error messages stay gone.</p>
       </description>
     </release>
   </releases>

@@ -21,6 +21,8 @@ ab_glyph = "0.2"
 swash = "0.2"
 # Echo's real backend (recorder, settings, hotkeys, cloud) - src-tauri/src files compiled unchanged
 echo-core = { path = "echo-core" }
+# the random install number (pcid.rs); already in Cargo.lock through ring
+getrandom = "0.2"
 # Echo's internet requests (same as src-tauri: reqwest blocking + rustls/ring) - lib_net.rs
 reqwest = { version = "0.13", default-features = false, features = ["blocking", "rustls-no-provider", "system-proxy"] }
 rustls = { version = "0.23", default-features = false, features = ["ring"] }

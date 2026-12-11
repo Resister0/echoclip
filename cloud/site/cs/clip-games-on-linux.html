@@ -1,0 +1,168 @@
+<!DOCTYPE html>
+
+<html data-buttons="arrow" data-ground="sage" data-home="/cs/" data-motion="" data-radius="round" data-type="software" lang="cs">
+<head>
+<meta charset="utf-8"/>
+<meta content="width=device-width,initial-scale=1" name="viewport"/>
+<title>Jak klipovat hry na Linuxu a Steam Decku - možnosti replay bufferu</title>
+<meta content="Čtyři způsoby zdarma, jak na Linuxu a Steam Decku uložit posledních pár minut hry: Steam Game Recording, replay buffer v OBS, gpu-screen-recorder a Echo. Který se hodí tobě." name="description"/>
+<meta content="#7c5cff" name="theme-color"/>
+<!-- made by cloud/i18n/build.py from ../clip-games-on-linux.html - don't edit this file -->
+<link href="https://echoclip.link/cs/clip-games-on-linux" rel="canonical"/>
+<meta content="https://echoclip.link/cs/clip-games-on-linux" property="og:url"/>
+<meta content="Jak klipovat hry na Linuxu a Steam Decku - možnosti replay bufferu" property="og:title"/>
+<meta content="Čtyři způsoby zdarma, jak na Linuxu a Steam Decku uložit posledních pár minut hry: Steam Game Recording, replay buffer v OBS, gpu-screen-recorder a Echo. Který se hodí tobě." property="og:description"/>
+<meta content="Echo" property="og:site_name"/>
+<meta content="website" property="og:type"/>
+<meta content="cs_CZ" property="og:locale"/>
+<meta content="https://echoclip.link/og.png?v=7" property="og:image"/>
+<meta content="1200" property="og:image:width"/>
+<meta content="630" property="og:image:height"/>
+<meta content="EchoClip - neuvěřitelně lehký klipovač pro Windows a Linux. ~81 MB RAM při nahrávání na pozadí, Kopírovat pro Discord zmenší klipy pod limit, bez reklam a bez účtu." property="og:image:alt"/>
+<meta content="summary_large_image" name="twitter:card"/>
+<link href="/favicon.ico?v=2" rel="icon" sizes="48x48"/>
+<link href="/favicon.svg?v=2" rel="icon" type="image/svg+xml"/>
+<link href="/apple-touch-icon.png?v=2" rel="apple-touch-icon"/>
+<link href="/site.webmanifest" rel="manifest"/>
+<script type="application/ld+json">{"@context": "https://schema.org", "@graph": [{"@type": "WebPage", "@id": "https://echoclip.link/clip-games-on-linux#page", "url": "https://echoclip.link/clip-games-on-linux", "name": "Jak klipovat hry na Linuxu a Steam Decku - možnosti replay bufferu", "description": "Čtyři způsoby zdarma, jak na Linuxu a Steam Decku uložit posledních pár minut hry: Steam Game Recording, replay buffer v OBS, gpu-screen-recorder a Echo. Který se hodí tobě.", "isPartOf": {"@id": "https://echoclip.link/#site"}, "about": {"@id": "https://echoclip.link/#app"}}, {"@type": "BreadcrumbList", "itemListElement": [{"@type": "ListItem", "position": 1, "name": "Echo", "item": "https://echoclip.link/"}, {"@type": "ListItem", "position": 2, "name": "Klipuj hry na Linuxu", "item": "https://echoclip.link/clip-games-on-linux"}]}]}</script>
+<!-- /seo -->
+<!-- i18n:head -->
+<link rel="alternate" hreflang="en" href="https://echoclip.link/clip-games-on-linux">
+<link rel="alternate" hreflang="pt-BR" href="https://echoclip.link/pt/clip-games-on-linux">
+<link rel="alternate" hreflang="de" href="https://echoclip.link/de/clip-games-on-linux">
+<link rel="alternate" hreflang="es" href="https://echoclip.link/es/clip-games-on-linux">
+<link rel="alternate" hreflang="fr" href="https://echoclip.link/fr/clip-games-on-linux">
+<link rel="alternate" hreflang="tr" href="https://echoclip.link/tr/clip-games-on-linux">
+<link rel="alternate" hreflang="ja" href="https://echoclip.link/ja/clip-games-on-linux">
+<link rel="alternate" hreflang="da" href="https://echoclip.link/da/clip-games-on-linux">
+<link rel="alternate" hreflang="fo" href="https://echoclip.link/fo/clip-games-on-linux">
+<link rel="alternate" hreflang="pl" href="https://echoclip.link/pl/clip-games-on-linux">
+<link rel="alternate" hreflang="it" href="https://echoclip.link/it/clip-games-on-linux">
+<link rel="alternate" hreflang="nl" href="https://echoclip.link/nl/clip-games-on-linux">
+<link rel="alternate" hreflang="sv" href="https://echoclip.link/sv/clip-games-on-linux">
+<link rel="alternate" hreflang="nb" href="https://echoclip.link/no/clip-games-on-linux">
+<link rel="alternate" hreflang="ru" href="https://echoclip.link/ru/clip-games-on-linux">
+<link rel="alternate" hreflang="uk" href="https://echoclip.link/uk/clip-games-on-linux">
+<link rel="alternate" hreflang="lt" href="https://echoclip.link/lt/clip-games-on-linux">
+<link rel="alternate" hreflang="lv" href="https://echoclip.link/lv/clip-games-on-linux">
+<link rel="alternate" hreflang="vi" href="https://echoclip.link/vi/clip-games-on-linux">
+<link rel="alternate" hreflang="cs" href="https://echoclip.link/cs/clip-games-on-linux">
+<link rel="alternate" hreflang="x-default" href="https://echoclip.link/clip-games-on-linux">
+<!-- /i18n:head -->
+<meta content="software" name="site-kind"/>
+<meta content="software" name="page-type"/>
+<link href="/fonts/fonts.css" rel="stylesheet"/>
+<link href="/assets/system.css" rel="stylesheet"/>
+<link href="/assets/motion/motion.css" rel="stylesheet"/>
+<link href="/assets/layout/layout.css" rel="stylesheet"/>
+<link href="/echo.css" rel="stylesheet"/>
+<link href="/sub.css" rel="stylesheet"/>
+<script>try{var t=localStorage.getItem("echo-theme");if(t)document.documentElement.dataset.theme=t}catch(e){}</script>
+<script src="/echo-head.js"></script>
+</head>
+<body>
+<header class="nav">
+<div class="wrap nav__bar">
+<a class="skip-link" href="#top">Přeskočit na obsah</a>
+<a class="nav__logo" href="/cs/"><span class="ec-logo"><svg aria-hidden="true" viewbox="0 0 64 64"><g opacity=".72"><path d="M11.8 40 A21.75 21.75 0 1 1 35.6 53.5 A1.75 1.75 0 0 1 35 50 A18.25 18.25 0 1 0 15 38.7 A1.75 1.75 0 0 1 11.8 40Z" fill="#fff" stroke-width="0"></path><path d="M18 16.7 L9.4 21.2 L17.7 26.4Z" fill="#fff" stroke="#fff" stroke-linejoin="round" stroke-width="2"></path></g><path d="M27.6 21.4 L43.2 31.9 L27.6 42.4Z" fill="#fff" stroke="#fff" stroke-linejoin="round" stroke-width="2"></path></svg></span>Echo</a>
+<nav aria-label="Hlavní" class="nav__links">
+<div class="nav__item"><a class="nav__link" href="/features">Funkce <svg aria-hidden="true" class="chev" viewbox="0 0 12 12"><path d="M3 4.5l3 3 3-3" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5"></path></svg></a><div class="nav__menu"><div class="wrap grid"><div class="menu-col span-3"><span class="t-label">Nahrávej</span><a href="/cs/#features">Ukládej jednou klávesou</a><a href="/cs/#sound">Zvukové stopy</a><a href="/features#recording">Snímky obrazovky a záložky</a></div><div class="menu-col span-3"><span class="t-label">Upravuj</span><a href="/cs/#edit">Ořezávání a titulky</a><a href="/features#editor">Klipy na výšku, sestřihy, GIFy</a></div><div class="menu-col span-3"><span class="t-label">Sdílej</span><a href="/cs/#share">Kopírovat pro Discord</a><a href="/features#sharing">Odkazy ke sdílení</a></div><div class="menu-col span-3"><span class="t-label">Uchovej</span><a href="/cs/#switch">Přenes staré klipy</a><a href="/cs/#storage">Zálohuj do vlastního cloudu</a><a href="/features">Všechny funkce</a></div></div></div></div>
+<div class="nav__item"><a class="nav__link" href="/guides">Návody <svg aria-hidden="true" class="chev" viewbox="0 0 12 12"><path d="M3 4.5l3 3 3-3" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5"></path></svg></a><div class="nav__menu"><div class="wrap grid"><div class="menu-col span-3"><span class="t-label">Hry</span><a href="/guides/counter-strike-2">Counter-Strike 2</a><a href="/guides/minecraft">Minecraft</a><a href="/guides/fortnite">Fortnite</a><a href="/guides/roblox">Roblox</a><a href="/guides#games">Všechny hry</a></div><div class="menu-col span-3"><span class="t-label">Začni tady</span><a href="/guides/clip-on-pc">Jak klipovat na PC</a><a href="/cs/clip-games-on-linux">Klipování na Linuxu</a><a href="/low-end-pc">Klipování na slabém PC</a></div><div class="menu-col span-3"><span class="t-label">Sdílej</span><a href="/guides/discord-without-nitro">Klipy na Discordu bez Nitra</a><a href="/guides/clips-for-tiktok">Klipy pro TikTok a Shorts</a></div><div class="menu-col span-3"><span class="t-label">Srovnání</span><a href="/cs/vs-medal">Echo vs Medal</a><a href="/medal-alternative">Alternativy k Medalu</a><a href="/steam-recording">Nahrávání ve Steamu</a></div></div></div></div>
+<div class="nav__item"><a class="nav__link" href="/clips">Komunita</a></div>
+<div class="nav__item"><a class="nav__link" href="/cs/pricing">Podpoř Echo</a></div>
+<div class="nav__item"><a class="nav__link" href="/help">Nápověda</a></div>
+<div class="nav__item"><a class="nav__link" href="https://discord.gg/JPVewEfUQs">Discord</a></div>
+</nav>
+<div class="nav__actions">
+<!-- i18n:pick -->
+<div class="langpick" translate="no"><button class="langbtn" type="button" aria-expanded="false" aria-haspopup="true" aria-label="Language: Čeština" title="Čeština"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.5 2.7 3.8 5.7 3.8 9s-1.3 6.3-3.8 9c-2.5-2.7-3.8-5.7-3.8-9S9.5 5.7 12 3z"/></svg><span>CS</span></button><div class="langpop" hidden><a href="/clip-games-on-linux" hreflang="en" lang="en">English</a><a href="/pt/clip-games-on-linux" hreflang="pt" lang="pt">Português (Brasil)</a><a href="/de/clip-games-on-linux" hreflang="de" lang="de">Deutsch</a><a href="/es/clip-games-on-linux" hreflang="es" lang="es">Español</a><a href="/fr/clip-games-on-linux" hreflang="fr" lang="fr">Français</a><a href="/tr/clip-games-on-linux" hreflang="tr" lang="tr">Türkçe</a><a href="/ja/clip-games-on-linux" hreflang="ja" lang="ja">日本語</a><a href="/da/clip-games-on-linux" hreflang="da" lang="da">Dansk</a><a href="/fo/clip-games-on-linux" hreflang="fo" lang="fo">Føroyskt</a><a href="/pl/clip-games-on-linux" hreflang="pl" lang="pl">Polski</a><a href="/it/clip-games-on-linux" hreflang="it" lang="it">Italiano</a><a href="/nl/clip-games-on-linux" hreflang="nl" lang="nl">Nederlands</a><a href="/sv/clip-games-on-linux" hreflang="sv" lang="sv">Svenska</a><a href="/no/clip-games-on-linux" hreflang="no" lang="no">Norsk</a><a href="/ru/clip-games-on-linux" hreflang="ru" lang="ru">Русский</a><a href="/uk/clip-games-on-linux" hreflang="uk" lang="uk">Українська</a><a href="/lt/clip-games-on-linux" hreflang="lt" lang="lt">Lietuvių</a><a href="/lv/clip-games-on-linux" hreflang="lv" lang="lv">Latviešu</a><a href="/vi/clip-games-on-linux" hreflang="vi" lang="vi">Tiếng Việt</a><a href="/cs/clip-games-on-linux" hreflang="cs" lang="cs" aria-current="true">Čeština</a></div></div>
+<!-- /i18n:pick -->
+<button aria-expanded="false" aria-label="Motiv" class="themebtn" id="themebtn" title="Motiv" type="button"><svg aria-hidden="true" viewbox="0 0 24 24"><path class="tf" d="M12 3a9 9 0 0 1 0 18z"></path><path d="M12 3a9 9 0 1 1 0 18 9 9 0 0 1 0-18z M12 3v18"></path></svg></button>
+<div class="themes" hidden="" id="themes"><p>Motiv</p></div>
+<a class="btn btn--primary" href="/cs/download">Stáhnout Echo</a>
+</div>
+<button aria-expanded="false" aria-label="Menu" class="nav__toggle" type="button">
+<svg aria-hidden="true" height="18" viewbox="0 0 18 18" width="18"><path d="M2 5h14M2 13h14" stroke="currentColor" stroke-linecap="round" stroke-width="1.6"></path></svg>
+</button>
+</div>
+</header>
+<main class="sub sub--guide" id="top">
+<section class="sub-hero ec-dlhero">
+<canvas aria-hidden="true" id="sky"></canvas>
+<div class="wrap">
+<h1>Jak klipovat hry na Linuxu a Steam Decku</h1>
+<p class="lead">Medal, ShadowPlay od NVIDIA a Outplayed jsou jen pro Windows. Na Linuxu a Steam Decku jsou čtyři dobré způsoby zdarma, jak držet posledních pár minut hry a uložit je jednou klávesou.</p>
+<div class="dl"><a class="btn btn--primary primary" href="#options">Zobrazit možnosti</a>
+<a class="btn btn--secondary" href="#pick">Který vybrat</a></div>
+<figure class="ec-dlshot"><img alt="Skutečná aplikace Echo: knihovna klipů se složkami her, filtry a stavem nahrávání" fetchpriority="high" height="1043" src="/screenshots/library.webp?v=4" width="1920"/></figure>
+</div>
+</section>
+<section id="options">
+<div class="wrap">
+<h2>Čtyři možnosti</h2>
+<div class="grid grid--2">
+<div class="card"><h3>Steam Game Recording</h3><p>Vestavěné ve Steamu. Zapni nahrávání na pozadí v nastavení Steamu (Game Recording) a bude držet posledních pár minut každé hry, kterou spustíš přes Steam, i na Steam Decku v Gaming Mode. Klipy zůstanou ve Steamu, dokud je neexportuješ nebo nesdílíš.</p></div>
+<div class="card"><h3>Replay buffer v OBS Studiu</h3><p>V OBS: Nastavení → Výstup → Replay Buffer, pak nastav klávesu „Save Replay“ a stiskni Start Replay Buffer. Velmi flexibilní, ale scénu, zdroje a zvuk si nastavuješ sám a dostaneš obyčejné soubory videa.</p></div>
+<div class="card"><h3>gpu-screen-recorder</h3><p>Malý, rychlý rekordér, který používá grafickou kartu, s režimem záznamu zpětně. Klávesy pro uložení fungují na KDE Plasma a Hyprlandu; na jiných plochách si na klávesu namapuješ <code>killall -SIGUSR1 gpu-screen-recorder</code>. Dostaneš obyčejné soubory videa.</p></div>
+<div class="card"><h3>Echo</h3><p>Aplikace na klipy nad gpu-screen-recorder: jedna klávesa uloží poslední minuty, pak knihovna seřazená podle her, editor (ořez, text, titulky), Kopírovat pro Discord, který klipy zmenší, aby se vešly, a odkazy ke sdílení. Hra, Discord a mikrofon na vlastních stopách. AppImage nebo Flatpak.</p></div>
+</div>
+</div>
+</section>
+<section id="pick">
+<div class="wrap">
+<h2>Který vybrat</h2>
+<div class="grid grid--2">
+<div class="card"><h3>Steam Deck v Gaming Mode</h3><p>Steam Game Recording. Už ho máš a nic se nenastavuje.</p></div>
+<div class="card"><h3>Streamuješ nebo chceš plnou kontrolu</h3><p>OBS. Nejspíš ho už máš nastavený a replay buffer je jen jedno další nastavení.</p></div>
+<div class="card"><h3>Co nejlehčí, terminál ti nevadí</h3><p>Samotný gpu-screen-recorder.</p></div>
+<div class="card"><h3>Klipuj, ořízni a pošli kamarádům</h3><p>Echo. Je nejblíž Medalu nebo ShadowPlay na Windows: tvoje klipy na jednom místě, připravené k vložení do Discordu.</p></div>
+</div>
+<p class="fine">Steam, OBS Studio a gpu-screen-recorder vyrábějí jiní a jsou zdarma; Echo s nimi není spojené. Echo je testované na KDE Plasma (Wayland). Máš jinou plochu a něco nefunguje? Napiš nám na <a href="https://discord.gg/JPVewEfUQs">Discordu Echa</a>.</p>
+</div>
+</section>
+<section id="echo-linux">
+<div class="wrap">
+<h2>Jak získat Echo na Linuxu</h2>
+<ol class="ec-steps">
+<li><b>Steam Deck, Bazzite nebo „ať to prostě funguje“:</b> Flatpak. Otevře se v Discover, GNOME Software nebo Bazaaru a přinese si vše, co potřebuje.</li>
+<li><b>Jakákoli jiná distribuce:</b> AppImage. Udělej ho spustitelným a otevři ho; aktualizuje se sám. Používá gpu-screen-recorder a ffmpeg z tvého systému.</li>
+<li><b>První spuštění:</b> vyber klávesu pro uložení a kam jdou klipy. Pak hraj.</li>
+</ol>
+<p class="sub">Echo je zdarma a open source (GPL-3.0), bez reklam a bez účtu.</p>
+<div class="dl"><a class="btn btn--primary primary" href="/cs/download">Stáhnout Echo pro Linux</a>
+<a class="btn btn--secondary" href="/cs/#features">Co Echo umí</a></div>
+</div>
+</section>
+</main>
+<footer class="footer closing footer--dark ec-subfoot">
+<div class="wrap">
+<div class="closing__links">
+<div class="ec-fcols">
+<div class="stack-4">
+<a class="nav__logo" href="/cs/"><span class="ec-logo"><svg aria-hidden="true" viewbox="0 0 64 64"><g opacity=".72"><path d="M11.8 40 A21.75 21.75 0 1 1 35.6 53.5 A1.75 1.75 0 0 1 35 50 A18.25 18.25 0 1 0 15 38.7 A1.75 1.75 0 0 1 11.8 40Z" fill="#fff" stroke-width="0"></path><path d="M18 16.7 L9.4 21.2 L17.7 26.4Z" fill="#fff" stroke="#fff" stroke-linejoin="round" stroke-width="2"></path></g><path d="M27.6 21.4 L43.2 31.9 L27.6 42.4Z" fill="#fff" stroke="#fff" stroke-linejoin="round" stroke-width="2"></path></svg></span>EchoClip</a>
+<p class="footer__lede">Nahrávání herních klipů zdarma a open source pro Windows a Linux.</p>
+</div>
+<div class="footer__col"><h3>Echo</h3><ul><li><a href="/features">Funkce</a></li><li><a href="/clips">Komunita</a></li><li><a href="/cs/download">Stáhnout Echo</a></li><li><a href="/cs/pricing">Echo Premium</a></li><li><a href="/changelog">Seznam změn</a></li><li><a href="/linux">Echo pro Linux</a></li></ul></div>
+<div class="footer__col"><h3>Návody</h3><ul><li><a href="/guides">Všechny návody</a></li><li><a href="/guides#games">Jak klipovat hru</a></li><li><a href="/cs/clip-games-on-linux">Klipování na Linuxu</a></li><li><a href="/low-end-pc">Klipování na slabém PC</a></li><li><a href="/cs/#switch">Přenes staré klipy</a></li></ul></div>
+<div class="footer__col"><h3>Srovnání</h3><ul><li><a href="/cs/vs-medal">Echo vs Medal</a></li><li><a href="/medal-alternative">Alternativy k Medalu</a></li><li><a href="/medal-on-linux">Medal na Linuxu</a></li><li><a href="/shadowplay-on-linux">ShadowPlay na Linuxu</a></li><li><a href="/steam-recording">Nahrávání ve Steamu</a></li><li><a href="/medalencoder-exe">MedalEncoder.exe</a></li></ul></div>
+<div class="footer__col"><h3>Nápověda</h3><ul><li><a href="/help">Pomoc a opravy</a></li><li><a href="https://discord.gg/JPVewEfUQs">Discord</a></li><li><a href="mailto:support@echoclip.link">Podpora e-mailem</a></li><li><a href="/status">Stav</a></li></ul></div>
+<div class="footer__col"><h3>Projekt</h3><ul><li><a href="https://github.com/Resister0/echoclip">GitHub</a></li><li><a href="/code-signing">Zásady podepisování kódu</a></li><li><a href="/guidelines">Pravidla</a></li><li><a href="/terms">Podmínky</a></li><li><a href="/privacy">Soukromí</a></li></ul></div>
+</div>
+<div aria-label="Víc od Sonela" class="ec-more"><a class="ec-more__brand" href="https://sonela.app/"><img alt="" height="32" loading="lazy" src="/icons/sonela.svg" width="32"/><span><b>Víc od Sonela</b><small>Echo je součástí Sonela: malých aplikací zdarma pro hráče na PC</small></span></a>
+<a class="ec-more__app" href="https://sonela.app/aimdot"><img alt="" height="32" loading="lazy" src="/icons/aimdot.svg" width="32"/><span><b>Aimdot</b><small>Overlay zaměřovače · už venku</small></span></a>
+<a class="ec-more__app" href="https://sonela.app/lasso"><img alt="" height="32" loading="lazy" src="/icons/lasso.svg" width="32"/><span><b>Lasso</b><small>Nástroj na snímky obrazovky · už venku</small></span></a>
+<a class="ec-more__link" href="https://sonela.app/">sonela.app</a></div>
+<!-- i18n:langs -->
+<nav class="ec-langs" aria-label="Language" translate="no"><a href="/clip-games-on-linux" hreflang="en" lang="en">English</a> <a href="/pt/clip-games-on-linux" hreflang="pt" lang="pt">Português (Brasil)</a> <a href="/de/clip-games-on-linux" hreflang="de" lang="de">Deutsch</a> <a href="/es/clip-games-on-linux" hreflang="es" lang="es">Español</a> <a href="/fr/clip-games-on-linux" hreflang="fr" lang="fr">Français</a> <a href="/tr/clip-games-on-linux" hreflang="tr" lang="tr">Türkçe</a> <a href="/ja/clip-games-on-linux" hreflang="ja" lang="ja">日本語</a> <a href="/da/clip-games-on-linux" hreflang="da" lang="da">Dansk</a> <a href="/fo/clip-games-on-linux" hreflang="fo" lang="fo">Føroyskt</a> <a href="/pl/clip-games-on-linux" hreflang="pl" lang="pl">Polski</a> <a href="/it/clip-games-on-linux" hreflang="it" lang="it">Italiano</a> <a href="/nl/clip-games-on-linux" hreflang="nl" lang="nl">Nederlands</a> <a href="/sv/clip-games-on-linux" hreflang="sv" lang="sv">Svenska</a> <a href="/no/clip-games-on-linux" hreflang="no" lang="no">Norsk</a> <a href="/ru/clip-games-on-linux" hreflang="ru" lang="ru">Русский</a> <a href="/uk/clip-games-on-linux" hreflang="uk" lang="uk">Українська</a> <a href="/lt/clip-games-on-linux" hreflang="lt" lang="lt">Lietuvių</a> <a href="/lv/clip-games-on-linux" hreflang="lv" lang="lv">Latviešu</a> <a href="/vi/clip-games-on-linux" hreflang="vi" lang="vi">Tiếng Việt</a> <a href="/cs/clip-games-on-linux" hreflang="cs" lang="cs" aria-current="page">Čeština</a></nav>
+<!-- /i18n:langs -->
+<div class="footer__legal"><span>© 2026 EchoClip · zkráceně „Echo“ · Open source (GPL-3.0)</span>
+<span>Discord, Medal, Windows a další názvy produktů patří svým vlastníkům. EchoClip s nimi není spojený.</span></div>
+</div>
+</div>
+</footer>
+<script src="/i18n/cs.js"></script>
+<script src="/site.js"></script>
+<script src="/assets/system.js" type="module"></script>
+<script src="/assets/motion/motion.js" type="module"></script>
+</body>
+</html>

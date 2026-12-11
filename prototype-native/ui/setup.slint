@@ -285,7 +285,8 @@ export component SetupLayer inherits Rectangle {
     // 880 x 580, smaller in a small window (the smallest Echo window is 1060 x 600)
     card := Rectangle {
         width: min(880px, root.width - 40px);
-        height: min(580px, root.height - root.top-h - 40px);
+        // 10 Dec 2026: 620 (was 580) - with ten steps "Skip setup" sat right under the last one
+        height: min(620px, root.height - root.top-h - 40px);
         x: (root.width - self.width) / 2;
         y: root.top-h + (root.height - root.top-h - self.height) / 2;
         background: T.panel;
@@ -357,13 +358,14 @@ export component SetupLayer inherits Rectangle {
                             font-weight: 600 + T.fw;
                             letter-spacing: 1px;
                             color: T.dim;
-                            height: 36px;
+                            height: card.height < 600px ? 28px : 36px;
                             vertical-alignment: bottom;
                         }
                     }
                     if s.optional && i > 0 && !Su.steps[i - 1].optional: Rectangle { height: 6px; }
                     st := TouchArea {
-                        height: 36px;
+                        // a short window (the card under 600 px): smaller rows, so "Skip setup" still fits under ten steps
+                        height: card.height < 600px ? 30px : 34px;
                         mouse-cursor: pointer;
                         clicked => { root.go(i); }
                         property <bool> on: i == Su.step;
@@ -404,7 +406,7 @@ export component SetupLayer inherits Rectangle {
                         }
                     }
                 }
-                Rectangle { vertical-stretch: 1; }
+                Rectangle { vertical-stretch: 1; min-height: 14px; }
                 skip := TouchArea {
                     height: skt.preferred-height + 8px;
                     mouse-cursor: pointer;

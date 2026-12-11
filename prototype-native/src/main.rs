@@ -6,10 +6,13 @@
 slint::include_modules!();
 
 mod autoclip;
+mod pcid; // 10 Dec 2026: the random install number for the update check's count
 mod motion; // 8 Dec 2026: Settings > Appearance > Animations
+mod winopen; // 11 Dec 2026: Settings > App Settings > Open maximized
 mod uistall; // 7 Dec 2026: stalls of the window thread in the log
 mod pcinfo; // 3 Dec 2026: the "this PC" part of a sent log
 mod icons;
+mod mousekeys; // 10 Dec 2026: mouse buttons as hotkeys (Settings side)
 mod i18n; // 29 Nov 2026: app languages (Tr.t in the .slint files, tr() in Rust)
 mod import;
 mod scroll_bench;
@@ -1566,7 +1569,7 @@ fn main() {
         app.global::<S>().on_set(move |k, v| {
             // the background effect lives in native_ui.json, not settings.json
             // ("Send anonymous performance numbers" too - perf.rs)
-            if lib_fx::set(&k, &v) || perf::set(&k, &v) || autoupd::set(&k, &v) || uiscale::set(&k, &v) || motion::set(&k, &v) {
+            if lib_fx::set(&k, &v) || perf::set(&k, &v) || autoupd::set(&k, &v) || uiscale::set(&k, &v) || motion::set(&k, &v) || winopen::set(&k, &v) {
                 r();
                 return;
             }
@@ -1619,7 +1622,7 @@ fn main() {
         app.global::<S>().on_key(move |text, ctrl, alt, shift, meta| {
             let single = echo_core::settings::ptt_slot(&store.borrow().listening).is_some();
             let Some(c) = settings::combo(&text, ctrl, alt, shift, meta, single) else { return };
-            let msg = store.borrow_mut().key(&c);
+            let msg = mousekeys::note(&c, store.borrow_mut().key(&c));
             r();
             if let (Some(m), Some(a)) = (msg, w.upgrade()) {
                 toast(&a, m);
@@ -4040,6 +4043,7 @@ fn main() {
         app.window().on_winit_window_event(move |win, ev| {
             ownkeys::winit_event(ev); // Echo's hotkeys while its own window has the keyboard
             lib_set::caps_to_settings(ev, &wk); // Slint never sends Caps Lock to the hotkey buttons itself
+            if lib_set::mouse_to_settings(ev, &wk) { return EventResult::PreventDefault; }
             // 22 Nov 2026 (KDE Wayland, 2.0.17: scrolling stopped working): Wayland never tells a window it isn't
             // minimized any more (winit's is_minimized() = None there), so after Echo's own minimize button Slint kept
             // "minimized" for good - every wheel turn was dropped (below), the idle mode never woke, the disk check

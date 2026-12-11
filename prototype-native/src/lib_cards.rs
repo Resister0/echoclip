@@ -268,7 +268,7 @@ fn shrink_one(a: &AppWindow, c: Rc<Clip>, what: &str) {
     let (title, msg, btn) = if av1 {
         (
             "Convert this clip to AV1?".to_string(),
-            format!("\"{}\" is re-encoded with your graphics card's AV1 encoder and replaced: about half the size, same quality, all audio tracks kept. When you copy or share it, Echo sends an H.264 version so it plays everywhere.", c.shown),
+            format!("\"{}\" is re-encoded with your graphics card's AV1 encoder and replaced: about half the size, same quality, all audio tracks kept. When you copy or share it, Echo sends an H.264 version.", c.shown),
             "Convert",
         )
     } else {

@@ -1,7 +1,7 @@
 //! Linux global hotkeys (Wayland has no key hooks for apps).
 //! 1) evdev: read /dev/input/event* directly (user must be in the `input` group) - keys are set in Echo.
 //! 2) fallback: XDG GlobalShortcuts portal (KDE asks once to confirm / lets you change the keys).
-//! Same API as hotkey.rs on Windows: set(), set_ptt(), start().
+//! Same API as hotkey.rs on Windows: set(), set_ptt(), start(). Mouse buttons (Mouse3-5) work with evdev only.
 
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicBool, AtomicU16, Ordering};
@@ -103,6 +103,8 @@ fn key_of(code: &str) -> Option<u16> {
         "ArrowUp" => 103, "PageUp" => 104, "ArrowLeft" => 105, "ArrowRight" => 106, "End" => 107,
         "ArrowDown" => 108, "PageDown" => 109, "Insert" => 110, "Delete" => 111, "Pause" => 119,
         "MetaLeft" => 125, "MetaRight" => 126,
+        // mouse buttons (10 Dec 2026): BTN_MIDDLE, BTN_SIDE, BTN_EXTRA - evdev only, the portal can't bind them
+        "Mouse3" => 274, "Mouse4" => 275, "Mouse5" => 276,
         // generic modifiers as a push-to-talk key
         "Shift" => 42, "Control" => 29, "Alt" => 56,
         _ => return None,
@@ -256,9 +258,19 @@ fn read_dev(mut f: std::fs::File) {
             let code = u16::from_ne_bytes([ev[18], ev[19]]);
             let val = i32::from_ne_bytes([ev[20], ev[21], ev[22], ev[23]]);
             if typ != 1 || code as usize >= 768 { continue; } // EV_KEY only
-            key_event(code, val);
+            key_event(mouse_alias(code), val);
         }
     }
+}
+
+/// some mice send their side buttons as BTN_BACK / BTN_FORWARD instead of BTN_SIDE / BTN_EXTRA: the same Mouse4 / Mouse5
+fn mouse_alias(code: u16) -> u16 {
+    match code { 278 => 275, 277 => 276, c => c }
+}
+
+/// a mouse button can't be a hotkey through the portal (no key in xkb): such keys stay out of its list
+fn is_mouse(keys: &str) -> bool {
+    keys.split('+').any(|k| matches!(k, "Mouse3" | "Mouse4" | "Mouse5"))
 }
 
 fn key_event(code: u16, val: i32) {
@@ -387,6 +399,7 @@ fn portal_loop() -> Result<(), String> {
             let mut map = HashMap::new();
             let mut idk: HashMap<String, String> = HashMap::new();
             for (i, c) in COMBOS.lock().unwrap().iter().enumerate() {
+                if is_mouse(&c.keys) { continue; }
                 // Show / hide Echo keeps one id, so KDE keeps its key when save keys are added / removed
                 let id = if c.seconds == SHOW { "show".to_string() } else { format!("k{i}") };
                 let what = match c.seconds { 0 => "Screenshot".to_string(), s if s == u32::MAX => "Bookmark".into(),
@@ -401,6 +414,7 @@ fn portal_loop() -> Result<(), String> {
                 list.push((id, m));
             }
             for (i, ptt) in PTT_CODE.lock().unwrap().clone().into_iter().enumerate() {
+                if is_mouse(&ptt) { continue; }
                 let mut m = PropMap::new();
                 let what = if i == 0 { "Echo: push to talk".to_string() } else { format!("Echo: push to talk ({})", i + 1) };
                 m.insert("description".into(), Variant(Box::new(what) as Box<dyn RefArg>));
@@ -441,5 +455,17 @@ mod tests {
         assert!(super::needs_app_id("org.freedesktop.DBus.Error.AccessDenied: Application ID not specified"));
         assert!(!super::needs_app_id("org.freedesktop.DBus.Error.ServiceUnknown: The name is not activatable"));
         assert!(!super::needs_app_id("Timeout was reached"));
+    }
+
+    #[test]
+    fn mouse_buttons_are_keys() {
+        assert_eq!(super::key_of("Mouse4"), Some(275));
+        assert_eq!(super::key_of("Mouse5"), Some(276));
+        assert_eq!(super::mouse_alias(278), 275);
+        assert_eq!(super::mouse_alias(277), 276);
+        assert_eq!(super::mouse_alias(30), 30);
+        assert!(super::is_mouse("Alt+Mouse4"));
+        assert!(!super::is_mouse("Alt+F10"));
+        assert_eq!(super::trigger("Mouse4"), None);
     }
 }

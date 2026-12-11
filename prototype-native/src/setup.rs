@@ -87,8 +87,9 @@ fn step_text(title: &str) -> SuStep {
         "Quality" => ("Recording quality", "Standard suits most PCs. Higher looks sharper but takes more space.", false, nav_icon("quality")),
         "Old clips" => ("Your old clips", "Moving from another clip app? Bring your clips along - you can also do this later.", false, MOVE_IN),
         "Whole games" => ("Record whole games", "Want the whole match, not only the highlights? Echo can record every game from start to end, and your save key keeps working while it records.", true, REC),
+        "Start with PC" => ("Start with your PC?", "Turn it on to have your clips ready without opening Echo first.", true, POWER),
         "Controller" => ("Your controller", "Playing with a pad? Set a button combo and it saves a clip like your save key.", true, nav_icon("games")),
-        "Disk space" => ("Disk space", "Clips add up. Echo can shrink old ones while your PC is idle, keep to a limit or clear out old ones - favourites are always kept.", true, nav_icon("storage")),
+        "Disk space" => ("Disk space", "Echo can shrink old clips while your PC is idle, keep to a limit or clear out old ones - favourites are always kept.", true, nav_icon("storage")),
         "Test it" => ("Test it", "A short check that game sound and your mic get recorded.", true, PLAY),
         _ => (title, "", true, ""),
     };
@@ -104,6 +105,8 @@ const MOVE_IN: &str = "M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H
 const REC: &str = "M12 3a9 9 0 1 0 0 18a9 9 0 1 0 0-18z M12 8.5a3.5 3.5 0 1 0 0 7a3.5 3.5 0 1 0 0-7z";
 /// Ic.play
 const PLAY: &str = "M7 4v16l13-8z";
+/// shared icon la-power (on / off): the Start with your PC step
+const POWER: &str = "M12 3v8M6.3 6.3a8 8 0 1 0 11.4 0";
 
 fn nav_icon(id: &str) -> &'static str {
     crate::settings::NAV.iter().find(|n| n.0 == id).map_or("", |n| n.3)
@@ -131,6 +134,7 @@ fn english_name(code: &str) -> &'static str {
         "lt" => "Lithuanian",
         "lv" => "Latvian",
         "vi" => "Vietnamese",
+        "cs" => "Czech",
         "hu" => "Hungarian",
         _ => "",
     }
@@ -822,7 +826,8 @@ pub fn report_on_quit() {
     }
     let os = if cfg!(windows) { "windows" } else { "linux" };
     let url = format!("{}/update/{os}/x86_64/{cur}{q}", crate::lib_net::ec_api());
-    match crate::lib_net::request("GET", &url, vec![], None, 3) {
+    // the install number too, or the server would count this request as another PC (pcid.rs)
+    match crate::lib_net::request("GET", &url, crate::pcid::header(), None, 3) {
         Ok((code, _)) => echo_core::recorder::log_line(&format!("stats: sent on quit ({code})")),
         Err(e) => echo_core::recorder::log_line(&format!("stats: not sent on quit ({e})")),
     }
@@ -917,7 +922,8 @@ pub fn check_updates(a: &AppWindow, by_hand: bool) {
             // update channels (17 Nov 2026): beta / dev ask for their builds; dev sends the tester code (the server
             // answers stable for a wrong code). Stable = no parameter = exactly the old request.
             let (ch, pass) = channel();
-            let mut headers = vec![];
+            // 10 Dec 2026: + the random install number while the anonymous numbers are on (pcid.rs)
+            let mut headers = crate::pcid::header();
             if ch != "stable" {
                 url.push_str(if url.contains('?') { "&ch=" } else { "?ch=" });
                 url.push_str(&ch);

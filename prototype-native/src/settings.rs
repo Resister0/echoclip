@@ -668,7 +668,7 @@ pub fn key_parts(keys: &str) -> Vec<String> {
     if keys.is_empty() {
         return vec![];
     }
-    keys.split('+').map(|k| k.trim_start_matches("Key").trim_start_matches("Digit").replace("Control", "Ctrl")).collect()
+    keys.split('+').map(|k| crate::mousekeys::label(k).unwrap_or_else(|| k.trim_start_matches("Key").trim_start_matches("Digit").replace("Control", "Ctrl"))).collect()
 }
 
 fn pad_name(bits: u64) -> String {
@@ -951,6 +951,12 @@ impl Store {
                 out.push(bx("Quality", q));
                 // 10 Dec 2026: Record whole games is offered here too (also Settings > Quality > Recording and the Record button's menu)
                 out.push(bx("Whole games", vec![self.sw("auto_record", "Record whole games", "Record starts by itself when a game opens and saves when the game closes.")]));
+                // 10 Dec 2026: starting with the PC is asked, never switched on for you (stays off unless turned on here or in App Settings)
+                // Start minimized (stays in the tray) as in Settings > App Settings, greyed out while starting with the PC is off
+                let mut tray = self.sw("start_minimized", "Start minimized", "When Echo starts with your PC it stays in the tray (opening Echo yourself always shows the window)");
+                tray.dep = !self.b("start_with_windows");
+                tray.why = if tray.dep { "Needs Start with your PC".into() } else { String::new() };
+                out.push(bx("Start with PC", vec![self.sw("start_with_windows", if cfg!(windows) { "Start with Windows" } else { "Start with your PC" }, "Echo starts when you sign in."), tray]));
                 if let Some(p) = find("hotkeys", &|r| r.act == "padset") {
                     out.push(bx("Controller", vec![p]));
                 }
@@ -1031,7 +1037,7 @@ impl Store {
                 own.push(self.hk("show", "Show / hide Echo", "Brings Echo up over your game, or back to the tray - no alt-tab", &self.s("show_key")));
                 own.push(self.hk("privacy", "Privacy", "Pauses recording and empties the replay buffer, e.g. before you type a password. Press again to record again", &self.s("privacy_key")));
                 let ptt_sub = format!(
-                    "{} - a single key (e.g. V, Caps Lock, Left Alt)",
+                    "{} - a single key or mouse button (e.g. V, Caps Lock, Mouse 4)",
                     if self.b("push_to_talk") { "Hold it to record your mic" } else { "Turn on Push-to-talk under Audio to use it" }
                 );
                 mic.push(self.hk("ptt", "Push-to-talk key", &ptt_sub, &self.s("ptt_key")));
@@ -1310,7 +1316,7 @@ impl Store {
                         "While a game is open",
                         vec![
                             opth("screen", "Whole monitor", "Records everything on the monitor, including Discord or anything else on top."),
-                            opth("game", "Only the game window", only),
+                            opth("game", "Only the game window", &crate::specs::window_hint(only)),
                         ],
                     ));
                 }
@@ -1495,7 +1501,7 @@ impl Store {
                     st.push(self.sw(
                         "shrink_av1",
                         "Shrink with AV1",
-                        "Your graphics card can make AV1 files: the same quality at about half the size. Copies, share links and cloud uploads still go out as H.264, so they play on every phone and PC.",
+                        "Your graphics card can make AV1 files: the same quality at about half the size. Copies, share links and cloud uploads still go out as H.264.",
                     ));
                 }
                 let names = vec![
@@ -1726,7 +1732,7 @@ impl Store {
                     self.sw(
                         "share_watermark",
                         "Watermark on share links",
-                        "The share page shows the Echo logo over the video, and it's on the preview picture in Discord (style under Clips & Storage). The clip itself is uploaded as it is, so links are quick.",
+                        "The share page shows the Echo logo over the video, and it's on the preview picture in Discord (style under Clips & Storage).",
                     ),
                     self.sw("auto_copy_link", "Copy the link after uploading", "When you upload a clip yourself, its share link lands on your clipboard"),
                     self.sel(
@@ -1792,7 +1798,7 @@ impl Store {
                     key: "bgfx".into(),
                     key2: "bgfx_still".into(),
                     label: "Background effect".into(),
-                    sub: "A light animation behind Echo. It pauses while Echo isn't in front (so it never costs your game anything) and hides in the player and editor.".into(),
+                    sub: "A light animation behind Echo. It pauses while Echo isn't in front and hides in the player and editor.".into(),
                     value: fx,
                     on2: still,
                     opts: vec![opt("", "Off"), opt("snow", "Snow"), opt("stars", "Stars"), opt("fireflies", "Fireflies"), opt("embers", "Embers"), opt("leaves", "Leaves"), opt("rain", "Rain")],
@@ -1859,7 +1865,7 @@ impl Store {
                         kind: "switch",
                         key: "send_perf".into(),
                         label: "Send anonymous performance numbers".into(),
-                        sub: "With the update check: how much CPU and memory Echo used, your PC's model names (processor, graphics card, RAM, system), recording settings, and the error messages if the graphics card's encoder fails to start. No ID, nothing about you.".into(),
+                        sub: "With the update check: how much CPU and memory Echo used, your PC's model names (processor, graphics card, RAM, system), recording settings, the error messages if the graphics card's encoder fails to start, and a random install number. Nothing about you.".into(),
                         on: crate::perf::enabled(),
                         ..Default::default()
                     },
@@ -1892,6 +1898,7 @@ impl Store {
                     self.sw("start_with_windows", if cfg!(windows) { "Start with Windows" } else { "Start with your PC" }, "Starts quietly in the tray and begins buffering"),
                     min,
                     self.sw("close_to_tray", "Close to tray", "The X button hides Echo; it keeps recording. Quit from the tray icon."),
+                    R { kind: "switch", key: "open_maximized".into(), label: "Open maximized".into(), sub: "Echo fills the screen each time it opens. Off: it opens as a window you can size yourself.".into(), on: crate::winopen::enabled(), ..Default::default() }, // winopen.rs, native_ui.json
                 ];
                 #[cfg(windows)]
                 let start = [start, vec![self.sw("run_as_admin", "Run as administrator", "For games that run as administrator: without it your keys don't reach them. Windows asks once; starting with Windows then needs no question.")]].concat();
@@ -2411,7 +2418,9 @@ pub fn combo(text: &str, ctrl: bool, alt: bool, shift: bool, meta: bool, single:
         // push-to-talk takes a modifier alone (Left Alt); other keys wait for the real key
         return if single { Some(code.to_string()) } else { None };
     }
-    let code = if let Some((_, c)) = named.iter().find(|(key, _)| k(*key) == text) {
+    let code = if let Some(m) = crate::mousekeys::name(text) {
+        m
+    } else if let Some((_, c)) = named.iter().find(|(key, _)| k(*key) == text) {
         c.to_string()
     } else {
         let ch = text.chars().next()?;

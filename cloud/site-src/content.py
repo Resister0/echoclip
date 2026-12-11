@@ -236,7 +236,7 @@ FEATURES = [
  ("cloud", "Cloud", [
   ("Echo Cloud", "5 GB free. Clips from one PC show up on your others."), ("Your own cloud", "Google Drive, MEGA, pCloud, Filen, WebDAV, SFTP, S3 or a NAS, for free."), ("Several at once", "New clips go where there's room."), ("Free up space", "Keeps the clip in the cloud and the card in your library.")]),
  ("app", "The app", [
-  ("Light", "~81 MB of memory while it records in the background."), ("No account, no ads", "Only links and cloud backups need an account."), ("19 languages", "The app and this website."), ("Themes", "Colours, accent and Echo's own sounds."), ("Updates itself", "While nothing is running, and it comes back in the tray."), ("Open source", "GPL-3.0. The Windows files are signed.")]),
+  ("Light", "~81 MB of memory while it records in the background."), ("No account, no ads", "Only links and cloud backups need an account."), ("20 languages", "The app and this website."), ("Themes", "Colours, accent and Echo's own sounds."), ("Updates itself", "While nothing is running, and it comes back in the tray."), ("Open source", "GPL-3.0. The Windows files are signed.")]),
  ("inside", "What Echo is built with", [
   ("App", "A native Rust app; on Windows its interface is built with Slint. No web view, no bundled browser."), ("Playback", "Clips play hardware-decoded with mpv; FFmpeg comes alongside for video."), ("Recording", "Your graphics card's encoder; on Linux through gpu-screen-recorder."), ("Linux", "Wayland (KDE), PipeWire or PulseAudio; as a Flatpak or an AppImage.")]),
 ]

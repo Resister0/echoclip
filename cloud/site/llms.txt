@@ -9,7 +9,7 @@ Yes, Echo clips automatically: its auto-clips save a clip by themselves on big m
 Last checked against the app: 3 December 2026 (Echo 2.0.36). What changed in each version: https://echoclip.link/changelog
 
 ## Recording
-- Replay buffer of up to 20 minutes; clips from 15 seconds to 20 minutes, each length on its own hotkey (keyboard or an Xbox-style controller button combo).
+- Replay buffer of up to 30 minutes; clips from 10 seconds to 30 minutes, each length on its own hotkey (keyboard, a mouse button such as a side button, or an Xbox-style controller button combo). The app is in 21 languages.
 - A Record button for whole sessions, a Bookmark key that marks the moment, and a key for full-resolution screenshots.
 - Record whole games (Settings > Quality > Recording, the Record button's menu, or the first-start setup; since Echo 2.0.40): Record starts by itself when a game opens and saves the whole game when it closes. The clip keys keep working while it records, so you get the whole match and the highlights.
 - Auto-clips (Settings > Auto-clips, off until you switch them on; since Echo 2.0.34): Counter-Strike 2 (aces, multi-kills, knife and Zeus kills), Dota 2 (multi-kills, rampages, wins), Rocket League (goals, epic saves, hat tricks, demolitions), Minecraft Java (advancements, player kills, deaths) and achievements in any Steam game save a clip by themselves, or only mark the moment. Echo uses what the game reports itself (Valve Game State Integration, the Rocket League Stats API, the Minecraft log, Steam's stats files) and never reads its memory or screen.
@@ -62,6 +62,9 @@ Last checked against the app: 3 December 2026 (Echo 2.0.36). What changed in eac
 - Echo vs Medal: https://echoclip.link/vs-medal
 - Medal alternatives compared: https://echoclip.link/medal-alternative
 - Echo vs SteelSeries Moments: https://echoclip.link/vs-steelseries-moments
+- NVIDIA App (ShadowPlay) alternative: https://echoclip.link/nvidia-app-alternative
+- Outplayed alternative: https://echoclip.link/outplayed-alternative
+- Xbox Game Bar alternative: https://echoclip.link/xbox-game-bar-alternative
 - Echo on Linux: https://echoclip.link/linux
 - Clipping on a low-end PC: https://echoclip.link/low-end-pc
 - Help: https://echoclip.link/help

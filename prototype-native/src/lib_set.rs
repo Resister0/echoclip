@@ -915,6 +915,20 @@ pub fn caps_to_settings(ev: &slint::winit_030::winit::event::WindowEvent, w: &sl
     }
 }
 
+/// main.rs's winit hook: a mouse button pressed while a hotkey button waits for keys becomes that key ("Mouse4",
+/// mousekeys.rs), with the modifiers held. true = it was taken (no Back / Forward page step, no click then).
+pub fn mouse_to_settings(ev: &slint::winit_030::winit::event::WindowEvent, w: &slint::Weak<AppWindow>) -> bool {
+    use slint::winit_030::winit::event::{ElementState, WindowEvent};
+    let WindowEvent::MouseInput { state: ElementState::Pressed, button, .. } = ev else { return false };
+    let (Some(name), Some(a)) = (crate::mousekeys::button_name(*button), w.upgrade()) else { return false };
+    if !a.global::<crate::S>().get_listening() {
+        return false;
+    }
+    let (c, al, sh, su) = crate::ownkeys::mods();
+    a.global::<crate::S>().invoke_key(name.into(), c, al, sh, su);
+    true
+}
+
 #[cfg(test)]
 mod tests {
     use super::echo_to_start;

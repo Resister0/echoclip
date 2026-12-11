@@ -36,8 +36,10 @@ import { indexNow } from "./indexnow.js";
 import { pcBack } from "./pcback.js";
 import { followersOf, FOLLOW_CSS } from "./followers.js";
 import { ZONES, ZONE_TABLES, bumpIn, unbumpIn, firstIn, cleanupZones, rowsIn, zoneOf, zoneFirst } from "./zonedays.js";
+import { pcKeyOf } from "./pcnum.js";
 import { STORE_PATH, storeInstaller } from "./storedl.js";
 import { logSender } from "./logref.js";
+import { monthProblem, noteNew, runNewAccWatch } from "./newacc.js";
 import { WorkerEntrypoint } from "cloudflare:workers";
 // Echo Cloud server: sign in with an email code, usage / quota, and short-lived R2 keys that only
 // reach the account's own folder (u/<id>/) in the bucket. Echo then talks to R2 directly (rclone s3).
@@ -289,10 +291,13 @@ async function authVerify(req, env) {
   if (!user && (b.mod || b.site)) return fail("There's no Echo account with this email yet. Make one in Echo, under Settings → Cloud.");
   if (b.admin && !isAdminEmail(env, email)) return fail("Wrong code");
   if (!user) {
-    // one person making lots of free accounts: at most 3 new accounts per network per day
+    // one person making lots of free accounts: at most 3 new accounts per network per day, 5 in 30 days (newacc.js)
+    const month = await monthProblem(env, netOf(req));
+    if (month) return fail(month, 429);
     if (!(await allow(env, `newacc:${netOf(req)}`, Number(env.NEW_ACCOUNTS_PER_DAY || 3), 86400)))
       return fail("Too many new Echo Cloud accounts from this network today - try again tomorrow", 429);
     user = await makeAccount(env, email);
+    await noteNew(env, netOf(req), user.id);
   }
   // admin page sessions start with "adm_" (hash covers the prefix): an app sign-in token of the same account can't open /admin
   // the admin signing in on /mod also gets an admin session (modFrom lets it in)
@@ -1355,7 +1360,7 @@ async function deleteAccount(req, user, env) {
 // The pages are static files, so site.js pings POST /hit {t:"view",p,r} or {t:"click",k}; downloads are counted
 // in /download. Unique visitors: a scrambled code of day + IP + browser (kept 2 days in uv, only to not count anyone twice).
 const BOT_UA = /bot|crawl|spider|slurp|preview|facebookexternalhit|embed|curl|wget|python|go-http|headless|lighthouse|monitor|scan/i;
-const SITE_PAGES = new Set(["/", "/download", "/vs-medal", "/pricing", "/changelog", "/privacy", "/terms", "/code-signing", "/clip-games-on-linux", "/medalencoder-exe", "/low-end-pc", "/linux", "/medal-alternative", "/vs-steelseries-moments", "/medal-on-linux", "/shadowplay-on-linux", "/steam-recording", "/guidelines", "/clips",
+const SITE_PAGES = new Set(["/", "/download", "/vs-medal", "/pricing", "/changelog", "/privacy", "/terms", "/code-signing", "/clip-games-on-linux", "/medalencoder-exe", "/low-end-pc", "/linux", "/medal-alternative", "/vs-steelseries-moments", "/nvidia-app-alternative", "/outplayed-alternative", "/xbox-game-bar-alternative", "/medal-on-linux", "/shadowplay-on-linux", "/steam-recording", "/guidelines", "/clips",
   "/features", "/help", "/guides", "/help/black-or-frozen", "/help/clip-stutters", "/help/game-name", "/help/key-does-nothing", "/help/no-sound", "/help/upload-or-link", "/help/voice-twice", "/help/where-are-my-clips", "/help/windows-protected-your-pc", "/guides/apex-legends", "/guides/clip-on-pc", "/guides/clips-for-tiktok", "/guides/counter-strike-2", "/guides/discord-without-nitro", "/guides/fortnite", "/guides/game-and-voice-apart", "/guides/genshin-impact", "/guides/gta-5-fivem", "/guides/league-of-legends", "/guides/minecraft", "/guides/overwatch-2", "/guides/roblox", "/guides/rocket-league", "/guides/star-wars-battlefront-2", "/guides/valorant"]);
 const SITE_CLICKS = new Set(["plans", "storage", "features", "discord", "changelog", "github", "download"]);
 const utcDay = (t = now()) => new Date(t * 1000).toISOString().slice(0, 10);
@@ -1407,11 +1412,15 @@ async function countDownload(req, env, what) {
 // Keys: app:<os> (copies that checked in that day) and appv:<os>:<version>.
 // 18 Nov 2026: channel = the update channel this check was answered for (channelFor: stable / beta / dev), kept with the
 // 15-day "different PCs" code so the admin page can show how many PCs use each channel
-async function countApp(req, env, os, version, channel = "stable") {
+// the install number or the IP for the update check's counts (pcnum.js, 10 Dec 2026)
+const pcKey = (req, env) => pcKeyOf(req, env, { migrate, allow, netOf, ipOf, sha256, utcDay });
+// who = the key for one update check (pcKey), worked out once per request and shared by its counts
+async function countApp(req, env, os, version, channel = "stable", who = () => pcKey(req, env)) {
   try {
     if (!UPDATE_FILES[os] || !/^\d{1,3}\.\d{1,3}\.\d{1,4}$/.test(version)) return;
     await migrate(env);
-    const code = async (d) => "a" + (await sha256(`${d}|${ipOf(req)}|app:${os}|${env.ADMIN_KEY || "echo"}`)).slice(0, 23);
+    const pcOf = await who();
+    const code = async (d) => "a" + (await sha256(`${d}|${pcOf}|app:${os}|${env.ADMIN_KEY || "echo"}`)).slice(0, 23);
     const fresh = await firstIn(env, code);
     await bump(env, "app:" + os, 1, fresh);
     // returning copies: this computer was also counted YESTERDAY - checked with yesterday's own daily
@@ -1427,11 +1436,11 @@ async function countApp(req, env, os, version, channel = "stable") {
     const cc = /^[A-Z]{2}$/.test(cc0) ? cc0 : "";
     // each zone keeps its own day of this, like the counts (zonedays.js)
     await Promise.all(ZONES.map(async (Z) => { const day = Z.day(), one = [Z];
-    const vk = "v" + (await sha256(`${day}|${ipOf(req)}|appv:${os}|${env.ADMIN_KEY || "echo"}`)).slice(0, 22) + ":";
+    const vk = "v" + (await sha256(`${day}|${pcOf}|appv:${os}|${env.ADMIN_KEY || "echo"}`)).slice(0, 22) + ":";
     const prev = await env.DB.prepare(`SELECT h FROM uv${Z.s} WHERE day = ? AND h LIKE ?`).bind(day, vk + "%").first();
     const asOld = (v) => (v === "2.0.72" ? "1.99.0" : v); // the 2.0.72 test build is older than 2.0.0
     // the 15-day code for "different PCs" (upc): same IP + OS = same code on every day
-    const pc = "p" + (await sha256(`${ipOf(req)}|pc:${os}|${env.ADMIN_KEY || "echo"}`)).slice(0, 23);
+    const pc = "p" + (await sha256(`${pcOf}|pc:${os}|${env.ADMIN_KEY || "echo"}`)).slice(0, 23);
     const pcRow = () => env.DB.prepare(`INSERT OR REPLACE INTO upc${Z.s} (day, h, os, ver, cc, ch) VALUES (?, ?, ?, ?, ?, ?)`).bind(day, pc, os, version, cc, channel).run();
     if (!prev) {
       await pcRow();
@@ -1532,10 +1541,11 @@ async function countPerf(req, env, url, os, version) {
 
 // New installs (10 Nov 2026): Echo sends first=1 with its update check once per install (never again after a
 // 200/204). Counted as inst:<os> in stats (never pruned, so SUM = all-time total); uv only stops a retry counting twice.
-async function countInstall(req, env, os, version) {
+async function countInstall(req, env, os, version, who = () => pcKey(req, env)) {
   try {
     if (!UPDATE_FILES[os] || !/^\d{1,3}\.\d{1,3}\.\d{1,4}$/.test(version)) return;
-    await bump(env, "inst:" + os, 1, await firstIn(env, async (d) => "i" + (await sha256(`${d}|${ipOf(req)}|inst:${os}|${env.ADMIN_KEY || "echo"}`)).slice(0, 23)));
+    const pcOf = await who();
+    await bump(env, "inst:" + os, 1, await firstIn(env, async (d) => "i" + (await sha256(`${d}|${pcOf}|inst:${os}|${env.ADMIN_KEY || "echo"}`)).slice(0, 23)));
   } catch (e) { console.log("install count error", e && e.message); }
 }
 // admin page: all-time installs + new ones in the last 1 / 7 / 30 days (UTC days, today included)
@@ -3640,9 +3650,10 @@ const app = {
         // own updater's agent - none of these.
         const byHand = /^(curl|wget|python|httpie|powershell|go-http|node)/i.test(req.headers.get("user-agent") || "");
         const count = (p) => { if (byHand) return; if (ctx && ctx.waitUntil) ctx.waitUntil(p()); else return p(); };
-        await count(() => countApp(req, env, um[1], um[3], ch));
+        let whoP; const who = () => (whoP ||= pcKey(req, env)); // the install number or the IP (pcKey), once
+        await count(() => countApp(req, env, um[1], um[3], ch, who));
         if (url.searchParams.has("m")) await count(() => countPerf(req, env, url, um[1], um[3]));
-        if (url.searchParams.get("first") === "1") await count(() => countInstall(req, env, um[1], um[3]));
+        if (url.searchParams.get("first") === "1") await count(() => countInstall(req, env, um[1], um[3], who));
         // 7 Dec 2026: Echo 2.0.48+ sends cr=1 once after it crashed (crashmark.rs) - the crash-free rate per version
         if (url.searchParams.get("cr") === "1") await count(() => countCrash(req, env, um[1], um[3], { bump, allow, netOf }));
         const res = await update(env, um[1], um[3], ch);
@@ -3815,6 +3826,7 @@ const app = {
     ctx.waitUntil(endGifts(env).then(() => enforceQuota(env)).catch((e) => console.log("quota error", e && e.stack)));
     ctx.waitUntil(indexNow(env).catch((e) => console.log("indexnow error", e && e.stack)));
     ctx.waitUntil(runAlerts(env).catch((e) => console.log("alerts error", e && e.stack)));
+    ctx.waitUntil(runNewAccWatch(env).catch((e) => console.log("new accounts watch error", e && e.stack)));
     ctx.waitUntil(runErrors(env).catch((e) => console.log("errors alert error", e && e.stack)));
     ctx.waitUntil(runBackupDrill(env).catch((e) => console.log("backup drill error", e && e.stack)));
     ctx.waitUntil(runWeekly(env).catch((e) => console.log("weekly report error", e && e.stack)));

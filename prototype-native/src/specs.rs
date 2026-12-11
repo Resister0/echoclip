@@ -36,6 +36,16 @@ pub fn has_gpu() -> bool {
     HW.get().is_some_and(|h| !h.gpu.is_empty())
 }
 
+/// 11 Dec 2026 (a player on Windows 10 22H2 still saw the yellow border): Windows draws it around a window that is
+/// recorded on its own, and only Windows 11 lets an app turn it off (winutil::borderless_capture_access). So on
+/// Windows 10 the "Only the game window" hint says so; the whole monitor is recorded without one.
+pub fn window_hint(hint: &str) -> String {
+    if !HW.get().is_some_and(|h| h.os.starts_with("Windows 10")) {
+        return hint.to_string();
+    }
+    format!("{} {}", crate::i18n::tr(hint), crate::i18n::tr("Windows 10 draws a yellow border around the game while it records this way. Whole monitor has none."))
+}
+
 /// Intel HD / UHD and the Radeon parts of AMD processors; Iris Xe, Arc, 680M / 780M and real cards manage 60 FPS easily.
 fn slow_gpu(name: &str) -> bool {
     let n = name.to_lowercase();
