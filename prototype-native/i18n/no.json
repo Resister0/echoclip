@@ -3180,7 +3180,14 @@
   "Mouse buttons need Echo to read your input devices: add yourself to the input group, then sign out and in again": "Museknapper krever at Echo kan lese inndataenhetene dine: legg deg selv til i gruppen input, logg så ut og inn igjen",
   "Windows 10 draws a yellow border around the game while it records this way. Whole monitor has none.": "Windows 10 tegner en gul kant rundt spillet mens det tas opp på denne måten. Hele skjermen har ingen.",
   "Open maximized": "Åpne maksimert",
-  "Echo fills the screen each time it opens. Off: it opens as a window you can size yourself.": "Echo fyller skjermen hver gang den åpnes. Av: den åpnes som et vindu du kan endre størrelsen på selv."
+  "Echo fills the screen each time it opens. Off: it opens as a window you can size yourself.": "Echo fyller skjermen hver gang den åpnes. Av: den åpnes som et vindu du kan endre størrelsen på selv.",
+  "adds a bookmark": "legger til et bokmerke",
+  "saves a clip": "lagrer et klipp",
+  "starts or stops recording": "starter eller stopper opptaket",
+  "takes a screenshot": "tar et skjermbilde",
+  "{} now {}": "{}: {}",
+  "{} now {} and {}": "{}: {} og {}",
+  "{} now {}, {} and {}": "{}: {}, {} og {}"
  },
  "version": 40
 }

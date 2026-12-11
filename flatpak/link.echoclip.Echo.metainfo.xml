@@ -98,6 +98,11 @@
 
   <!-- ci/build.yml adds a <release> for every publish to the public repo's copy of this file (newest first) -->
   <releases>
+    <release version="2.0.52" date="2026-12-11">
+      <description>
+        <p>One key for two jobs: give a clip key the same key or mouse button as Screenshot or Record in Settings &gt; Hotkeys, and one press saves a clip and takes a screenshot, or saves a clip and starts recording.</p>
+      </description>
+    </release>
     <release version="2.0.51" date="2026-12-11">
       <description>
         <p>Mouse buttons as hotkeys: save a clip, record or push-to-talk with the middle or a side mouse button (Settings &gt; Hotkeys); Echo in Czech; the first-start setup asks whether Echo should start with your PC (off unless you turn it on); Settings &gt; App Settings &gt; Open maximized can be switched off to open Echo as a normal window; Windows 10: the game-window option says why the yellow border stays.</p>
@@ -241,11 +246,6 @@
     <release version="2.0.11" date="2026-11-17">
       <description>
         <p>New: Settings &gt; App Settings &gt; Update channel, for testers.</p>
-      </description>
-    </release>
-    <release version="2.0.10" date="2026-11-13">
-      <description>
-        <p>Echo uses much less graphics memory in the tray, and Home shows every clip right away, cloud clips too.</p>
       </description>
     </release>
   </releases>

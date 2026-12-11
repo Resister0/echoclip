@@ -3180,7 +3180,14 @@
   "Mouse buttons need Echo to read your input devices: add yourself to the input group, then sign out and in again": "マウスボタンを使うには Echo が入力デバイスを読める必要があります: 自分を input グループに追加し、ログアウトして再ログインしてください",
   "Windows 10 draws a yellow border around the game while it records this way. Whole monitor has none.": "Windows 10 では、この方法で録画している間、ゲームの周りに黄色い枠が表示されます。モニター全体では表示されません。",
   "Open maximized": "最大化して開く",
-  "Echo fills the screen each time it opens. Off: it opens as a window you can size yourself.": "Echo を開くたびに画面いっぱいに表示します。オフ：サイズを自分で変えられるウィンドウとして開きます。"
+  "Echo fills the screen each time it opens. Off: it opens as a window you can size yourself.": "Echo を開くたびに画面いっぱいに表示します。オフ：サイズを自分で変えられるウィンドウとして開きます。",
+  "adds a bookmark": "ブックマークを追加",
+  "saves a clip": "クリップを保存",
+  "starts or stops recording": "録画を開始・停止",
+  "takes a screenshot": "スクリーンショットを撮影",
+  "{} now {}": "{}：{}",
+  "{} now {} and {}": "{}：{}・{}",
+  "{} now {}, {} and {}": "{}：{}・{}・{}"
  },
  "version": 40
 }

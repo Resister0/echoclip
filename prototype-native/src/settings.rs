@@ -337,7 +337,8 @@ impl Store {
         self.v.get("hotkeys").and_then(|x| x.as_array()).cloned().unwrap_or_default()
     }
 
-    /// a key combo arrived for the button that's listening (Echo's rules: one combo = one action, swap on clash)
+    /// a key combo arrived for the button that's listening (Echo's rules: one combo = one action, swap on clash - except
+    /// a clip key with Screenshot / Bookmark / Record, which share it since 11 Dec 2026: keyshare.rs)
     pub fn key(&mut self, combo: &str) -> Option<String> {
         let me = std::mem::take(&mut self.listening);
         if me.is_empty() {
@@ -374,7 +375,9 @@ impl Store {
         let mut all: Vec<String> = ["shot", "mark", "long", "mute", "show"].iter().map(|s| s.to_string()).collect();
         all.extend((0..hk.len()).map(|i| format!("hk:{i}")));
         let old = get(self, &hk, &me);
-        let other = all.iter().find(|i| **i != me && get(self, &hk, i) == combo).cloned();
+        let on_key: Vec<String> = all.iter().filter(|i| **i != me && get(self, &hk, i) == combo).cloned().collect();
+        let share = !on_key.is_empty() && on_key.iter().all(|o| crate::keyshare::shares(&me, o));
+        let other = if share { None } else { on_key.first().cloned() };
         let mut writes: Vec<(String, Value)> = vec![];
         let mut put = |i: &str, v: &str, hk: &mut Vec<Value>| match slot(i) {
             Some(k) => writes.push((k.to_string(), json!(v))),
@@ -385,7 +388,7 @@ impl Store {
             }
         };
         put(&me, combo, &mut hk);
-        let mut msg = None;
+        let mut msg = share.then(|| crate::keyshare::note(combo, &[on_key.clone(), vec![me.clone()]].concat()));
         if let Some(o) = &other {
             put(o, &old, &mut hk);
             msg = Some(format!("{} was used by {} - swapped", combo.replace('+', " + "), names(o)));
@@ -2485,6 +2488,9 @@ pub fn monitors() -> Vec<(String, String)> {
 #[cfg(test)]
 #[path = "settings_auto_tests.rs"]
 mod auto_tests;
+#[cfg(test)]
+#[path = "settings_share_tests.rs"]
+mod share_tests;
 
 #[cfg(test)]
 mod show_key_tests {

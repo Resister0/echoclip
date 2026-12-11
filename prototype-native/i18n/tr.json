@@ -3180,7 +3180,14 @@
   "Mouse buttons need Echo to read your input devices: add yourself to the input group, then sign out and in again": "Fare düğmeleri için Echo'nun giriş aygıtlarınızı okuması gerekir: kendinizi input grubuna ekleyin, sonra oturumu kapatıp yeniden açın",
   "Windows 10 draws a yellow border around the game while it records this way. Whole monitor has none.": "Windows 10 bu şekilde kayıt yaparken oyunun etrafına sarı bir çerçeve çizer. Tüm monitör modunda çerçeve yoktur.",
   "Open maximized": "Tam boyutta aç",
-  "Echo fills the screen each time it opens. Off: it opens as a window you can size yourself.": "Echo her açıldığında ekranı kaplar. Kapalı: boyutunu kendin ayarlayabildiğin bir pencere olarak açılır."
+  "Echo fills the screen each time it opens. Off: it opens as a window you can size yourself.": "Echo her açıldığında ekranı kaplar. Kapalı: boyutunu kendin ayarlayabildiğin bir pencere olarak açılır.",
+  "adds a bookmark": "yer imi ekler",
+  "saves a clip": "klip kaydeder",
+  "starts or stops recording": "kaydı başlatır veya durdurur",
+  "takes a screenshot": "ekran görüntüsü alır",
+  "{} now {}": "{} artık {}",
+  "{} now {} and {}": "{} artık {} ve {}",
+  "{} now {}, {} and {}": "{} artık {}, {} ve {}"
  },
  "version": 39
 }

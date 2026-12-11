@@ -3180,7 +3180,14 @@
   "Mouse buttons need Echo to read your input devices: add yourself to the input group, then sign out and in again": "Peles pogām Echo jālasa tavas ievades ierīces: pievieno sevi grupai input, tad izraksties un piesakies vēlreiz",
   "Windows 10 draws a yellow border around the game while it records this way. Whole monitor has none.": "Windows 10, ierakstot šādi, ap spēli zīmē dzeltenu rāmi. Viss monitors to nerāda.",
   "Open maximized": "Atvērt maksimizētu",
-  "Echo fills the screen each time it opens. Off: it opens as a window you can size yourself.": "Echo katru reizi, kad tiek atvērts, aizpilda ekrānu. Izslēgts: tas atveras kā logs, kura izmēru maināt paši."
+  "Echo fills the screen each time it opens. Off: it opens as a window you can size yourself.": "Echo katru reizi, kad tiek atvērts, aizpilda ekrānu. Izslēgts: tas atveras kā logs, kura izmēru maināt paši.",
+  "adds a bookmark": "pievieno grāmatzīmi",
+  "saves a clip": "saglabā klipu",
+  "starts or stops recording": "sāk vai aptur ierakstu",
+  "takes a screenshot": "uzņem ekrānuzņēmumu",
+  "{} now {}": "{} tagad {}",
+  "{} now {} and {}": "{} tagad {} un {}",
+  "{} now {}, {} and {}": "{} tagad {}, {} un {}"
  },
  "version": 40
 }

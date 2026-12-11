@@ -32,20 +32,23 @@ fn first_fire() -> bool {
 /// never fired while Echo was the foreground window. Every hotkey id goes through (Show / hide, bookmark, ...).
 pub fn ui_press(keys: &str) {
     if paused() { return; }
-    if let Some(secs) = find(keys) {
-        if first_fire() {
-            crate::recorder::log_line(&format!("hotkey: {keys} pressed in Echo's window"));
-            std::thread::spawn(move || if let Some(cb) = CB.get() { cb(secs) });
-        }
+    let ids = find_all(keys);
+    if !ids.is_empty() && first_fire() {
+        crate::recorder::log_line(&format!("hotkey: {keys} pressed in Echo's window"));
+        run_all(ids);
     }
 }
 /// The registered hotkey (its id / seconds) for a combo text as Settings saves it ("Alt+F12"), if any.
 pub fn find(keys: &str) -> Option<u32> {
+    find_all(keys).first().copied()
+}
+/// every hotkey (id / seconds) set on a combo - one key may have several jobs (11 Dec 2026)
+pub fn find_all(keys: &str) -> Vec<u32> {
     let want = parse(keys, 0);
-    if want.vk == 0 { return None; }
-    COMBOS.lock().ok().and_then(|c| c.iter()
-        .find(|c| c.vk == want.vk && c.ctrl == want.ctrl && c.alt == want.alt && c.shift == want.shift && c.win == want.win)
-        .map(|c| c.seconds))
+    if want.vk == 0 { return vec![]; }
+    COMBOS.lock().map(|c| c.iter()
+        .filter(|c| c.vk == want.vk && c.ctrl == want.ctrl && c.alt == want.alt && c.shift == want.shift && c.win == want.win)
+        .map(|c| c.seconds).collect()).unwrap_or_default()
 }
 fn parse(keys: &str, seconds: u32) -> Combo {
     let mut c = Combo { ctrl: false, alt: false, shift: false, win: false, vk: 0, seconds };
@@ -116,15 +119,19 @@ pub fn set(list: &[(String, u32)]) -> Vec<String> {
     bad
 }
 
-/// a key or mouse button went down with these modifiers: runs its hotkey, if one is set (never blocks: the keyboard
-/// hook calls it)
+/// a key or mouse button went down with these modifiers: runs its hotkeys, if any are set (never blocks: the keyboard
+/// hook calls it). 11 Dec 2026: one key can have several jobs (a clip and a screenshot) - each runs on its own thread.
 fn run_combo(vk: usize, ctrl: bool, alt: bool, shift: bool, win: bool) {
     let Ok(c) = COMBOS.try_lock() else { return };
-    let Some(m) = c.iter().find(|c| c.vk == vk && c.ctrl == ctrl && c.alt == alt && c.shift == shift && c.win == win) else { return };
-    let secs = m.seconds;
+    let ids: Vec<u32> = c.iter().filter(|c| c.vk == vk && c.ctrl == ctrl && c.alt == alt && c.shift == shift && c.win == win).map(|c| c.seconds).collect();
     drop(c);
-    if paused() { return; }
-    if first_fire() {
+    if ids.is_empty() || paused() { return; }
+    if first_fire() { run_all(ids); }
+}
+
+/// every job of one key press, each on its own thread (a clip save takes a moment, a screenshot must not wait for it)
+fn run_all(ids: Vec<u32>) {
+    for secs in ids {
         std::thread::spawn(move || if let Some(cb) = CB.get() { cb(secs) });
     }
 }

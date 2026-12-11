@@ -3180,7 +3180,14 @@
   "Mouse buttons need Echo to read your input devices: add yourself to the input group, then sign out and in again": "Pelės mygtukams Echo turi skaityti jūsų įvesties įrenginius: įtraukite save į grupę input, tada atsijunkite ir vėl prisijunkite",
   "Windows 10 draws a yellow border around the game while it records this way. Whole monitor has none.": "Windows 10 taip įrašant aplink žaidimą piešia geltoną rėmelį. Visas monitorius jo neturi.",
   "Open maximized": "Atidaryti išdidintą",
-  "Echo fills the screen each time it opens. Off: it opens as a window you can size yourself.": "Echo kaskart atsidarydamas užpildo ekraną. Išjungta: atsidaro kaip langas, kurio dydį nustatote patys."
+  "Echo fills the screen each time it opens. Off: it opens as a window you can size yourself.": "Echo kaskart atsidarydamas užpildo ekraną. Išjungta: atsidaro kaip langas, kurio dydį nustatote patys.",
+  "adds a bookmark": "prideda žymą",
+  "saves a clip": "išsaugo klipą",
+  "starts or stops recording": "pradeda arba sustabdo įrašymą",
+  "takes a screenshot": "padaro ekrano nuotrauką",
+  "{} now {}": "{} dabar {}",
+  "{} now {} and {}": "{} dabar {} ir {}",
+  "{} now {}, {} and {}": "{} dabar {}, {} ir {}"
  },
  "version": 41
 }

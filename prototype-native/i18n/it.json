@@ -3180,7 +3180,14 @@
   "Mouse buttons need Echo to read your input devices: add yourself to the input group, then sign out and in again": "I pulsanti del mouse richiedono che Echo legga i tuoi dispositivi di input: aggiungiti al gruppo input, poi esci e rientra",
   "Windows 10 draws a yellow border around the game while it records this way. Whole monitor has none.": "Windows 10 disegna un bordo giallo intorno al gioco mentre registra in questo modo. Tutto il monitor non ce l'ha.",
   "Open maximized": "Apri ingrandito",
-  "Echo fills the screen each time it opens. Off: it opens as a window you can size yourself.": "Echo riempie lo schermo ogni volta che si apre. Disattivato: si apre come una finestra di cui scegli tu la dimensione."
+  "Echo fills the screen each time it opens. Off: it opens as a window you can size yourself.": "Echo riempie lo schermo ogni volta che si apre. Disattivato: si apre come una finestra di cui scegli tu la dimensione.",
+  "adds a bookmark": "aggiunge un segnalibro",
+  "saves a clip": "salva una clip",
+  "starts or stops recording": "avvia o ferma la registrazione",
+  "takes a screenshot": "fa uno screenshot",
+  "{} now {}": "{} ora {}",
+  "{} now {} and {}": "{} ora {} e {}",
+  "{} now {}, {} and {}": "{} ora {}, {} e {}"
  },
  "version": 40
 }

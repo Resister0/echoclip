@@ -3101,7 +3101,14 @@
   "Mouse buttons need Echo to read your input devices: add yourself to the input group, then sign out and in again": "Tlačítka myši vyžadují, aby Echo četlo vaše vstupní zařízení: přidejte se do skupiny input, pak se odhlaste a znovu přihlaste",
   "Windows 10 draws a yellow border around the game while it records this way. Whole monitor has none.": "Windows 10 při tomto způsobu nahrávání kreslí kolem hry žlutý rámeček. Celý monitor ho nemá.",
   "Open maximized": "Otevírat maximalizované",
-  "Echo fills the screen each time it opens. Off: it opens as a window you can size yourself.": "Echo při každém otevření vyplní obrazovku. Vypnuto: otevře se jako okno, jehož velikost si nastavíte sami."
+  "Echo fills the screen each time it opens. Off: it opens as a window you can size yourself.": "Echo při každém otevření vyplní obrazovku. Vypnuto: otevře se jako okno, jehož velikost si nastavíte sami.",
+  "adds a bookmark": "přidá záložku",
+  "saves a clip": "uloží klip",
+  "starts or stops recording": "spustí nebo zastaví nahrávání",
+  "takes a screenshot": "pořídí snímek obrazovky",
+  "{} now {}": "{} teď {}",
+  "{} now {} and {}": "{} teď {} a {}",
+  "{} now {}, {} and {}": "{} teď {}, {} a {}"
  },
  "version": 3
 }

@@ -9,6 +9,7 @@ mod autoclip;
 mod pcid; // 10 Dec 2026: the random install number for the update check's count
 mod motion; // 8 Dec 2026: Settings > Appearance > Animations
 mod winopen; // 11 Dec 2026: Settings > App Settings > Open maximized
+mod keyshare; // 11 Dec 2026: one key for a clip and a screenshot / recording
 mod uistall; // 7 Dec 2026: stalls of the window thread in the log
 mod pcinfo; // 3 Dec 2026: the "this PC" part of a sent log
 mod icons;

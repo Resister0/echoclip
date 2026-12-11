@@ -3180,7 +3180,14 @@
   "Mouse buttons need Echo to read your input devices: add yourself to the input group, then sign out and in again": "Nút chuột cần Echo đọc được thiết bị nhập của bạn: thêm bạn vào nhóm input, rồi đăng xuất và đăng nhập lại",
   "Windows 10 draws a yellow border around the game while it records this way. Whole monitor has none.": "Windows 10 vẽ một viền vàng quanh trò chơi khi ghi theo cách này. Toàn bộ màn hình thì không có.",
   "Open maximized": "Mở phóng to",
-  "Echo fills the screen each time it opens. Off: it opens as a window you can size yourself.": "Echo lấp đầy màn hình mỗi lần mở. Tắt: mở thành một cửa sổ mà bạn tự chỉnh kích thước."
+  "Echo fills the screen each time it opens. Off: it opens as a window you can size yourself.": "Echo lấp đầy màn hình mỗi lần mở. Tắt: mở thành một cửa sổ mà bạn tự chỉnh kích thước.",
+  "adds a bookmark": "thêm dấu trang",
+  "saves a clip": "lưu clip",
+  "starts or stops recording": "bắt đầu hoặc dừng ghi",
+  "takes a screenshot": "chụp màn hình",
+  "{} now {}": "{} giờ {}",
+  "{} now {} and {}": "{} giờ {} và {}",
+  "{} now {}, {} and {}": "{} giờ {}, {} và {}"
  },
  "version": 36
 }

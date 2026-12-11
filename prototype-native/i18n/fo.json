@@ -3180,7 +3180,14 @@
   "Mouse buttons need Echo to read your input devices: add yourself to the input group, then sign out and in again": "Músarknappar krevja, at Echo kann lesa tínar inntakseindir: legg teg sjálvan í bólkin input, rita so út og inn aftur",
   "Windows 10 draws a yellow border around the game while it records this way. Whole monitor has none.": "Windows 10 teknar ein gulan karm um spælið, meðan tað verður upptikið á henda hátt. Allur skíggin hevur ongan.",
   "Open maximized": "Opna størsta",
-  "Echo fills the screen each time it opens. Off: it opens as a window you can size yourself.": "Echo fyllir skíggjan hvørja ferð tað verður opnað. Sløkt: tað opnast sum eitt vindeyga, sum tú kanst broyta støddina á."
+  "Echo fills the screen each time it opens. Off: it opens as a window you can size yourself.": "Echo fyllir skíggjan hvørja ferð tað verður opnað. Sløkt: tað opnast sum eitt vindeyga, sum tú kanst broyta støddina á.",
+  "adds a bookmark": "setir eitt bókamerki",
+  "saves a clip": "goymir eitt klipp",
+  "starts or stops recording": "byrjar ella steðgar upptøkuni",
+  "takes a screenshot": "tekur eina skíggjamynd",
+  "{} now {}": "{}: {}",
+  "{} now {} and {}": "{}: {} og {}",
+  "{} now {}, {} and {}": "{}: {}, {} og {}"
  },
  "version": 39
 }

@@ -3,6 +3,10 @@
 Everything that changed in Echo, newest first. Each section is one published version (or a group of small
 internal builds). Release builds since the open-source switch come from this repository's GitHub Actions.
 
+## 2.0.52 - 11 Dec
+### New
+- One key for two jobs: a clip key can also take a screenshot, add a bookmark or start / stop recording - set the same key (or mouse button) for both in Settings > Hotkeys and one press does both. Two clip keys still swap
+
 ## 2.0.51 - 11 Dec
 ### New
 - Echo in Czech (čeština)

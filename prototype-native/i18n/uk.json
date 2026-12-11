@@ -3180,7 +3180,14 @@
   "Mouse buttons need Echo to read your input devices: add yourself to the input group, then sign out and in again": "Для кнопок миші Echo потрібен доступ до пристроїв введення: додайте себе до групи input, потім вийдіть і увійдіть знову",
   "Windows 10 draws a yellow border around the game while it records this way. Whole monitor has none.": "Windows 10 малює жовту рамку навколо гри під час такого запису. У режимі «Весь монітор» її немає.",
   "Open maximized": "Відкривати розгорнутим",
-  "Echo fills the screen each time it opens. Off: it opens as a window you can size yourself.": "Echo під час кожного відкриття займає весь екран. Вимк.: відкривається вікном, розмір якого ви задаєте самі."
+  "Echo fills the screen each time it opens. Off: it opens as a window you can size yourself.": "Echo під час кожного відкриття займає весь екран. Вимк.: відкривається вікном, розмір якого ви задаєте самі.",
+  "adds a bookmark": "ставить закладку",
+  "saves a clip": "зберігає кліп",
+  "starts or stops recording": "починає або зупиняє запис",
+  "takes a screenshot": "робить знімок екрана",
+  "{} now {}": "{} тепер {}",
+  "{} now {} and {}": "{} тепер {} і {}",
+  "{} now {}, {} and {}": "{} тепер {}, {} і {}"
  },
  "version": 39
 }

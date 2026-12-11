@@ -3136,7 +3136,14 @@
   "Mouse buttons need Echo to read your input devices: add yourself to the input group, then sign out and in again": "Az egérgombokhoz az Echónak olvasnia kell a beviteli eszközeidet: add hozzá magad az input csoporthoz, majd jelentkezz ki és be újra",
   "Windows 10 draws a yellow border around the game while it records this way. Whole monitor has none.": "A Windows 10 sárga keretet rajzol a játék köré, amíg így rögzít. A Teljes monitor módnál nincs keret.",
   "Open maximized": "Megnyitás teljes méretben",
-  "Echo fills the screen each time it opens. Off: it opens as a window you can size yourself.": "Az Echo minden megnyitáskor kitölti a képernyőt. Ki: ablakként nyílik meg, aminek a méretét te állítod be."
+  "Echo fills the screen each time it opens. Off: it opens as a window you can size yourself.": "Az Echo minden megnyitáskor kitölti a képernyőt. Ki: ablakként nyílik meg, aminek a méretét te állítod be.",
+  "adds a bookmark": "könyvjelzőt tesz",
+  "saves a clip": "klipet ment",
+  "starts or stops recording": "elindítja vagy leállítja a felvételt",
+  "takes a screenshot": "képernyőképet készít",
+  "{} now {}": "{} mostantól {}",
+  "{} now {} and {}": "{} mostantól {} és {}",
+  "{} now {}, {} and {}": "{} mostantól {}, {} és {}"
  },
  "version": 22
 }
