@@ -252,7 +252,13 @@ fn gpu_input(i: usize, stop: &Arc<AtomicBool>, cfg: &Settings, _window: isize) -
     // instead (KDE/GNOME ask once which screen; "-restore-portal-session" remembers the answer)
     let target: Vec<String> = if crate::linuxutil::in_flatpak() {
         vec!["-w".into(), "portal".into(), "-restore-portal-session".into(), "yes".into()]
-    } else { vec!["-w".into(), "screen".into()] };
+    } else {
+        // 12 Dec 2026: always a named monitor (linuxmon.rs) - "screen" recorded the second monitor on some PCs
+        let mons = crate::linuxmon::list();
+        let w = crate::linuxmon::target(&cfg.monitor, &mons).unwrap_or_else(|| "screen".into());
+        log_line(&format!("gsr: recording monitor {w} (of {})", mons.iter().map(|m| m.name.as_str()).collect::<Vec<_>>().join(", ")));
+        vec!["-w".into(), w]
+    };
     let mut a: Vec<String> = target;
     a.extend::<Vec<String>>(vec![
         "-f".into(), cfg.fps.to_string(), "-k".into(), codec.into(),

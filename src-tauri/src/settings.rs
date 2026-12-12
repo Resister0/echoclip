@@ -162,7 +162,7 @@ pub struct Settings {
     pub cleanup_days: u32,
     /// library view: "grid" or "list"
     pub lib_view: String,
-    /// monitor to record (device name like "\\.\DISPLAY2"; "" = primary)
+    /// monitor to record: Windows device name like "\\.\DISPLAY2", Linux connector like "DP-2" (linuxmon.rs); "" = the main one
     pub monitor: String,
     /// Windows: the graphics card that encodes, by maker ("10de"; "" = Auto, the monitor's card) - encgpu.rs
     pub encoder_gpu: String,

@@ -56,6 +56,8 @@ pub mod keyring_linux;
 #[cfg(target_os = "linux")]
 #[path = "../../../src-tauri/src/linuxutil.rs"]
 pub mod linuxutil;
+#[path = "../../../src-tauri/src/linuxmon.rs"]
+pub mod linuxmon; // which monitor gpu-screen-recorder records, and the Settings list on Linux; tests run everywhere
 #[cfg(target_os = "linux")]
 #[path = "../../../src-tauri/src/gameicon_linux.rs"]
 pub mod gameicon_linux;

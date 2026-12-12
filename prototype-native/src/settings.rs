@@ -2482,7 +2482,16 @@ pub fn monitors() -> Vec<(String, String)> {
         .map(|(i, m)| (m.name, format!("Monitor {} · {}×{}{}{}", i + 1, m.width, m.height, if m.primary { " · main" } else { "" }, if m.hdr { " · HDR" } else { "" })))
         .collect()
 }
-#[cfg(not(windows))]
+/// Linux: gpu-screen-recorder's monitors (linuxmon.rs), labelled the same way; the Flatpak has none (the portal asks)
+#[cfg(target_os = "linux")]
+pub fn monitors() -> Vec<(String, String)> {
+    echo_core::linuxmon::list()
+        .into_iter()
+        .enumerate()
+        .map(|(i, m)| (m.name, format!("Monitor {} · {}×{}{}", i + 1, m.w, m.h, if m.main { " · main" } else { "" })))
+        .collect()
+}
+#[cfg(not(any(windows, target_os = "linux")))]
 pub fn monitors() -> Vec<(String, String)> {
     vec![]
 }
