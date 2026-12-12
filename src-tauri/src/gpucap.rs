@@ -90,6 +90,8 @@ pub struct Opts {
     pub window: isize,
     /// draw the mouse pointer into the video (Desktop Duplication leaves it out; games that hide it stay clean)
     pub cursor: bool,
+    /// each frame goes to ffmpeg with the time its picture was taken (framepipe.rs); false = the bare stream
+    pub timed: bool,
 }
 
 /// A monitor for the settings list.
@@ -1778,7 +1780,8 @@ impl Encoder {
     }
 
     /// Pull one encoded frame (Annex B H.264 / HEVC, or AV1 OBUs).
-    fn drain(&self, out: &mut Vec<u8>) -> Result<(), String> {
+    /// the frame's bytes into `out`; Ok(its sample time, when the encoder gave one back)
+    fn drain(&self, out: &mut Vec<u8>) -> Result<Option<i64>, String> {
         unsafe { // SAFETY: ProcessOutput on the encoder's own transform; the sample and events it hands back are taken once.
             let mut bufs = [MFT_OUTPUT_DATA_BUFFER::default()];
             let mut status = 0u32;
@@ -1789,18 +1792,18 @@ impl Encoder {
                 if err.code() == MF_E_TRANSFORM_STREAM_CHANGE {
                     let t = self.mft.GetOutputAvailableType(0, 0).map_err(e("GetOutputAvailableType"))?;
                     self.mft.SetOutputType(0, &t, 0).map_err(e("SetOutputType (change)"))?;
-                    return Ok(());
+                    return Ok(None);
                 }
                 return Err(format!("ProcessOutput: {err}"));
             }
-            let Some(sample) = sample else { return Ok(()) };
+            let Some(sample) = sample else { return Ok(None) };
             let buf = sample.ConvertToContiguousBuffer().map_err(e("ContiguousBuffer"))?;
             let mut p = std::ptr::null_mut();
             let mut len = 0u32;
             buf.Lock(&mut p, None, Some(&mut len)).map_err(e("Lock"))?;
             out.extend_from_slice(std::slice::from_raw_parts(p, len as usize));
             let _ = buf.Unlock();
-            Ok(())
+            Ok(sample.GetSampleTime().ok())
         }
     }
 }
@@ -1865,6 +1868,8 @@ fn encode(cap: &mut impl FrameSrc, pool: usize, pipe: HANDLE, stop: &AtomicBool,
         }
     }
     log("gpu: ffmpeg connected, encoding");
+    let mut fp = crate::framepipe::FramePipe::new(o.timed, &o.codec, cap.out_w(), cap.out_h());
+    if !fp.start(|b| write_all(pipe, b)) { return Ok(()); }
     crate::encwatch::start(log);
 
     let frame = Duration::from_secs_f64(1.0 / fps as f64);
@@ -1903,6 +1908,7 @@ fn encode(cap: &mut impl FrameSrc, pool: usize, pipe: HANDLE, stop: &AtomicBool,
             rep.tick(n, now, log); // once a minute: fed / new screen pictures / encoded
             let (pics, waited) = (crate::framecount::NEW_PICS.load(Ordering::Relaxed), crate::encsteps::time(Step::Grab, || cap.grab_waiting(vlock.wait_ms())));
             vlock.after(crate::framecount::NEW_PICS.load(Ordering::Relaxed) != pics, waited, frame);
+            let taken = fp.sample(n as i64 * dur); // when the picture was taken (framepipe.rs)
             let c = &*cap;
             let tex = crate::encsteps::time(Step::Convert, move || c.convert((n as usize) % pool))?;
             if n % DARK_EVERY == 0 {
@@ -1939,7 +1945,7 @@ fn encode(cap: &mut impl FrameSrc, pool: usize, pipe: HANDLE, stop: &AtomicBool,
             if n % gop as u64 == 0 {
                 enc.force_key();
             }
-            crate::encsteps::time(Step::Feed, || enc.feed(tex, n as i64 * dur, dur))?;
+            crate::encsteps::time(Step::Feed, || enc.feed(tex, taken, dur))?;
             crate::encwatch::fed(); crate::encsteps::fed();
             n += 1;
             if q.fed(late, Instant::now(), log) {
@@ -1947,7 +1953,7 @@ fn encode(cap: &mut impl FrameSrc, pool: usize, pipe: HANDLE, stop: &AtomicBool,
             }
         } else if kind == METransformHaveOutput.0 as u32 {
             out.clear();
-            crate::encsteps::time(Step::Drain, || enc.drain(&mut out))?;
+            let time = crate::encsteps::time(Step::Drain, || enc.drain(&mut out))?;
             win.add(out.len());
             crate::framecount::encoded(&out);
             crate::encwatch::output(out.len()); if !out.is_empty() { crate::encsteps::out(); }
@@ -1959,7 +1965,7 @@ fn encode(cap: &mut impl FrameSrc, pool: usize, pipe: HANDLE, stop: &AtomicBool,
                 // the sound counts from this moment (ffmpeg starts the picture's clock here)
                 crate::recorder::FIRST_PICTURE.lock().unwrap().get_or_insert_with(Instant::now);
             }
-            if !out.is_empty() && !crate::encsteps::time(Step::Write, || write_all(pipe, &out)) {
+            if !out.is_empty() && !crate::encsteps::time(Step::Write, || fp.packet(time, &out, log, |b| write_all(pipe, b))) {
                 if !stop.load(Ordering::Relaxed) { log(&format!("gpu: ffmpeg stopped reading after {n} frames ({} KB sent)", sent / 1024)); }
                 break; // ffmpeg exited
             }

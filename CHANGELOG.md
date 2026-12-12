@@ -6,6 +6,7 @@ internal builds). Release builds since the open-source switch come from this rep
 ## Next version (not out yet)
 ### Fixed
 - Windows: when a game keeps the graphics card so busy that Echo gets fewer frames for a while, the clip sound stays in time with the picture (it could end up as much as 1 second late)
+- Windows: clips no longer slow down and speed up again when a game keeps the graphics card busy - each frame now plays at the moment it was on screen
 - Long clips (like 5 minutes) are as long as their key again on a busy graphics card - a 5-minute clip could come out over 6 minutes long, and the recording started over after it
 - Free up space on this PC: the clip stays where it is in the list and turns into its cloud card, instead of vanishing for a moment and coming back
 - Home: the L key opens the share link box under the Share link button, like a click, instead of in the middle of the clip

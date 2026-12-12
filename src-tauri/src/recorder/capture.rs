@@ -35,6 +35,7 @@ fn gpu_opts(cfg: &Settings, window: isize) -> crate::gpucap::Opts {
         smart_quality: cfg.smart_quality,
         rc: cfg.rc.clone(),
         cursor: cfg.capture_cursor && !(window != 0 && window == vr),
+        timed: false,
     }
 }
 
@@ -112,6 +113,10 @@ fn steady_ts(fps: u32) -> String {
 /// before 12 Dec 2026 instead of the learnt step, in case the new one misbehaves on some card.
 pub static TS_LEARN_OFF: AtomicBool = AtomicBool::new(false);
 
+/// The server switch `off:capture_times`: the Windows video pipe goes back to the bare stream stamped on arrival and
+/// evened out by steady_ts, instead of each frame's own time (framepipe.rs, 12 Dec 2026).
+pub static CAPTURE_TIMES_OFF: AtomicBool = AtomicBool::new(false);
+
 /// The 5 Dec 2026 rule (the switch above): the step is 1/fps, or the average since the first frame when that is more
 /// than 3 % off it (after 5 s), with a fixed 0.5 % pull towards the arrival time.
 #[cfg_attr(not(windows), allow(dead_code))]
@@ -138,7 +143,9 @@ fn gpu_input(i: usize, stop: &Arc<AtomicBool>, cfg: &Settings, window: isize) ->
         }
     };
     let s = stop.clone();
-    let opts = gpu_opts(cfg, window);
+    // 12 Dec 2026: each frame with the time its picture was taken (framepipe.rs); `off:capture_times` = the bare stream
+    let timed = !CAPTURE_TIMES_OFF.load(Ordering::Relaxed);
+    let opts = crate::gpucap::Opts { timed, ..gpu_opts(cfg, window) };
     let fps = cfg.fps;
     std::thread::spawn(move || {
         let began = Instant::now();
@@ -167,6 +174,10 @@ fn gpu_input(i: usize, stop: &Arc<AtomicBool>, cfg: &Settings, window: isize) ->
         // step itself is learnt too, so a card that feeds fewer frames for minutes keeps the sound in time (steady_ts).
         "-bsf:v".into(), steady_ts(fps),
     ];
+    if timed {
+        log_line("gpu: frames go to ffmpeg with their picture's time");
+        return Some((crate::framepipe::input_args(&cfg.codec, &name), name));
+    }
     Some((args, name))
 }
 

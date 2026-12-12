@@ -30,6 +30,8 @@ pub mod encsteps; // how long each step of the Windows encoder loop takes, for t
 pub mod encwatch; // what the Windows encoder did when no picture came out in its first 5 s
 #[path = "../../../src-tauri/src/encqueue.rs"]
 pub mod encqueue; // the Windows encoder works on several frames at once when one at a time can't keep up
+#[path = "../../../src-tauri/src/framepipe.rs"]
+pub mod framepipe; // each Windows frame goes to ffmpeg with the time its picture was taken (IVF); tests run everywhere
 #[path = "../../../src-tauri/src/hiccups.rs"]
 pub mod hiccups; // rare recording problems: the first one logged, the rest counted, one line per 10 min, 20 lines an hour at most
 #[path = "../../../src-tauri/src/framesteps.rs"]
