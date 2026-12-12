@@ -221,7 +221,7 @@ pub fn player_tick(a: &AppWindow, m: Option<&crate::mpv::Mpv>, open: Option<usiz
 /// `dest` = the cloud ("Google Drive"). None = no such step (uploading / getting ready).
 pub fn stage_text(stage: &str, dest: &str) -> Option<String> {
     match stage {
-        "h264" | "convert" => Some("Converting AV1 to H.264 so it plays everywhere".into()),
+        "h264" | "convert" => Some("Converting AV1 to H.264".into()),
         "smaller" => Some("Making a smaller copy for Echo Cloud".into()),
         "fetch" => Some(format!("Downloading from {} to make a share copy", if dest.is_empty() { "the cloud" } else { dest })),
         _ => None,

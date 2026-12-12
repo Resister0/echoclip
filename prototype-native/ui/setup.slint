@@ -58,7 +58,7 @@ component LitBg inherits Rectangle {
         y: 8px;
         width: 2px;
         height: parent.height - 16px;
-        border-radius: 1px;
+        border-radius: self.width / 2;
         background: T.accent;
     }
 }
@@ -66,7 +66,7 @@ component LitBg inherits Rectangle {
 component LangSearch inherits Rectangle {
     height: 34px;
     border-radius: T.r-m;
-    border-width: 1px;
+    border-width: 1phx;
     border-color: ti.has-focus ? T.accent : T.line;
     background: T.bg;
     Text {
@@ -116,7 +116,7 @@ component LangList inherits VerticalLayout {
                 width: 16px;
                 height: 16px;
                 y: (parent.height - 16px) / 2;
-                border-radius: 8px;
+                border-radius: self.height / 2;
                 border-width: l.code == Su.lang ? 5px : 1.5px;
                 border-color: l.code == Su.lang ? T.accent : T.hover;
             }
@@ -171,7 +171,7 @@ component QualityRow inherits TouchArea {
             width: 16px;
             height: 16px;
             y: (parent.height - 16px) / 2;
-            border-radius: 8px;
+            border-radius: self.height / 2;
             border-width: root.r.on ? 5px : 1.5px;
             border-color: root.r.on ? T.accent : T.hover;
         }
@@ -285,12 +285,13 @@ export component SetupLayer inherits Rectangle {
     // 880 x 580, smaller in a small window (the smallest Echo window is 1060 x 600)
     card := Rectangle {
         width: min(880px, root.width - 40px);
-        height: min(580px, root.height - root.top-h - 40px);
+        // 10 Dec 2026: 620 (was 580) - with ten steps "Skip setup" sat right under the last one
+        height: min(620px, root.height - root.top-h - 40px);
         x: (root.width - self.width) / 2;
         y: root.top-h + (root.height - root.top-h - self.height) / 2;
         background: T.panel;
         border-radius: T.r-l;
-        border-width: 1px;
+        border-width: 1phx;
         border-color: T.line;
         clip: true;
         drop-shadow-blur: 40px;
@@ -301,7 +302,7 @@ export component SetupLayer inherits Rectangle {
             background: @linear-gradient(180deg, T.accent.mix(T.panel, 0.07) 0%, T.panel 45%);
             Rectangle {
                 x: parent.width - 1px;
-                width: 1px;
+                width: 1phx;
                 background: T.line;
             }
             VerticalLayout {
@@ -357,13 +358,14 @@ export component SetupLayer inherits Rectangle {
                             font-weight: 600 + T.fw;
                             letter-spacing: 1px;
                             color: T.dim;
-                            height: 36px;
+                            height: card.height < 600px ? 28px : 36px;
                             vertical-alignment: bottom;
                         }
                     }
                     if s.optional && i > 0 && !Su.steps[i - 1].optional: Rectangle { height: 6px; }
                     st := TouchArea {
-                        height: 36px;
+                        // a short window (the card under 600 px): smaller rows, so "Skip setup" still fits under ten steps
+                        height: card.height < 600px ? 30px : 34px;
                         mouse-cursor: pointer;
                         clicked => { root.go(i); }
                         property <bool> on: i == Su.step;
@@ -404,7 +406,7 @@ export component SetupLayer inherits Rectangle {
                         }
                     }
                 }
-                Rectangle { vertical-stretch: 1; }
+                Rectangle { vertical-stretch: 1; min-height: 14px; }
                 skip := TouchArea {
                     height: skt.preferred-height + 8px;
                     mouse-cursor: pointer;
@@ -480,7 +482,7 @@ export component SetupLayer inherits Rectangle {
             Rectangle {
                 y: parent.height - 68px;
                 height: 68px;
-                Rectangle { y: 0; height: 1px; background: T.line; }
+                Rectangle { y: 0; height: 1phx; background: T.line; }
                 HorizontalLayout {
                     padding-left: 36px;
                     padding-right: 24px;
@@ -539,7 +541,7 @@ export component LangPickLayer inherits Rectangle {
         y: root.top-h + (root.height - root.top-h - self.height) / 2;
         background: T.panel;
         border-radius: T.r-l;
-        border-width: 1px;
+        border-width: 1phx;
         border-color: T.line;
         clip: true;
         drop-shadow-blur: 40px;
@@ -593,7 +595,7 @@ export component LangPickLayer inherits Rectangle {
         Rectangle {
             y: parent.height - 64px;
             height: 64px;
-            Rectangle { y: 0; height: 1px; background: T.line; }
+            Rectangle { y: 0; height: 1phx; background: T.line; }
             HorizontalLayout {
                 padding-left: 18px;
                 padding-right: 18px;
@@ -658,7 +660,7 @@ export component TourLayer inherits Rectangle {
         height: bl.preferred-height;
         background: T.panel;
         border-radius: T.r-l;
-        border-width: 1px;
+        border-width: 1phx;
         border-color: T.line;
         drop-shadow-blur: 30px;
         drop-shadow-color: #0009;

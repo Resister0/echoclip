@@ -441,6 +441,7 @@ pub fn show_in_folder(path: &std::path::Path) -> bool {
         if in_flatpak() {
             use std::os::fd::IntoRawFd;
             let f = std::fs::File::open(path).ok()?;
+            // SAFETY: the fd was just taken out of the File, so the OwnedFd is its only owner.
             let fd = unsafe { dbus::arg::OwnedFd::new(f.into_raw_fd()) };
             let p = c.with_proxy("org.freedesktop.portal.Desktop", "/org/freedesktop/portal/desktop", std::time::Duration::from_secs(10));
             let mut opt = dbus::arg::PropMap::new();

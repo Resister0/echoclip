@@ -114,6 +114,12 @@
    "hreflang": "vi",
    "og": "vi_VN",
    "name": "Tiếng Việt"
+  },
+  {
+   "code": "cs",
+   "hreflang": "cs",
+   "og": "cs_CZ",
+   "name": "Čeština"
   }
  ]
 }

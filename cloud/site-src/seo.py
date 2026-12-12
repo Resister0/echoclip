@@ -31,6 +31,9 @@ PAGES = {
     "vs-medal.html": "/vs-medal",
     "medal-alternative.html": "/medal-alternative",
     "vs-steelseries-moments.html": "/vs-steelseries-moments",
+    "nvidia-app-alternative.html": "/nvidia-app-alternative",
+    "outplayed-alternative.html": "/outplayed-alternative",
+    "xbox-game-bar-alternative.html": "/xbox-game-bar-alternative",
     "linux.html": "/linux",
     "clip-games-on-linux.html": "/clip-games-on-linux",
     "medal-on-linux.html": "/medal-on-linux",
@@ -50,6 +53,8 @@ GUIDES = {
     "clip-games-on-linux.html": "Clip games on Linux", "medalencoder-exe.html": "MedalEncoder.exe", "low-end-pc.html": "Clipping on a low-end PC",
     "linux.html": "Echo for Linux", "medal-alternative.html": "Medal alternatives", "vs-steelseries-moments.html": "Echo vs SteelSeries Moments", "medal-on-linux.html": "Medal on Linux",
     "shadowplay-on-linux.html": "ShadowPlay on Linux", "steam-recording.html": "Steam Game Recording and Echo",
+    "nvidia-app-alternative.html": "NVIDIA App alternative", "outplayed-alternative.html": "Outplayed alternative",
+    "xbox-game-bar-alternative.html": "Xbox Game Bar alternative",
 }
 NOINDEX = ["404.html"]
 PRIORITY = {"/": "1.0", "/download": "0.9", "/vs-medal": "0.7", "/pricing": "0.7", "/changelog": "0.6"}

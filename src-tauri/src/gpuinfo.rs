@@ -11,6 +11,7 @@ use windows::Win32::Graphics::Dxgi::{CreateDXGIFactory1, IDXGIDevice, IDXGIFacto
 pub fn adapters_text() -> Vec<String> {
     use windows::Win32::Graphics::Gdi::{EnumDisplaySettingsW, DEVMODEW, ENUM_CURRENT_SETTINGS};
     let mut v = Vec::new();
+    // SAFETY: DXGI calls on a factory and adapters made here; DEVMODEW has its size set.
     unsafe {
         let Ok(factory) = CreateDXGIFactory1::<IDXGIFactory1>() else { return v };
         let mut a = 0;

@@ -1114,6 +1114,7 @@ dependencies = [
  "chrono",
  "dbus",
  "echo-core",
+ "getrandom 0.2.17",
  "glow 0.16.0",
  "i-slint-core",
  "image",

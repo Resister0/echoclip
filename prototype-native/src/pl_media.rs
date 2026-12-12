@@ -69,6 +69,7 @@ mod win {
     }
 
     pub fn pick(title: &str, filter_name: &str, exts: &[&str]) -> Option<PathBuf> {
+        // SAFETY: CoInitializeEx and GetOpenFileNameW loaded with their documented signatures; the filter is double-NUL-terminated, and the struct, its strings and the 4096-character buffer (n_max_file) outlive the call.
         unsafe {
             // the dialog wants COM on its thread (single-threaded apartment)
             if let Ok(ole) = libloading::Library::new("ole32.dll") {

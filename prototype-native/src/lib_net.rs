@@ -250,6 +250,7 @@ pub fn copy_text(text: &str) -> Result<(), String> {
         return std::fs::write(f, text).map_err(|e| e.to_string());
     }
     #[cfg(windows)]
+    // SAFETY: functions loaded from user32 / kernel32 with their documented signatures; the libraries stay loaded through every call, each global block is locked and unlocked once, and the clipboard is closed once.
     unsafe {
         // OpenClipboard / EmptyClipboard / GlobalAlloc / SetClipboardData(CF_UNICODETEXT) ⚠ untested
         let u = libloading::Library::new("user32.dll").map_err(|e| e.to_string())?;

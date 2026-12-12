@@ -4,14 +4,60 @@ Everything that changed in Echo, newest first. Each section is one published ver
 internal builds). Release builds since the open-source switch come from this repository's GitHub Actions.
 
 ## Next version (not out yet)
-- Storage and the confirm dialogs leave the top bar lit: you can move, maximise and close Echo while they're open, like with a clip open
-- Hovering a Library sidebar row or a button fades its icon and text in with the background, like the Settings sidebar
+### Fixed
+- Windows: when a game keeps the graphics card so busy that Echo gets fewer frames for a while, the clip sound stays in time with the picture (it could end up as much as 1 second late)
+- Long clips (like 5 minutes) are as long as their key again on a busy graphics card - a 5-minute clip could come out over 6 minutes long, and the recording started over after it
+### Changed
+- Windows: when the mic test or the self-test gets no sound at all from the mic, it says to install the sound driver from your PC or motherboard maker (Windows' own driver can give Echo a silent mic while Discord hears it)
+
+## 2.0.52 - 11 Dec
+### New
+- One key for two jobs: a clip key can also take a screenshot, add a bookmark or start / stop recording - set the same key (or mouse button) for both in Settings > Hotkeys and one press does both. Two clip keys still swap
+
+## 2.0.51 - 11 Dec
+### New
+- Echo in Czech (čeština)
+- Settings > App Settings > Open maximized: turn it off and Echo opens as a normal window you can size yourself instead of filling the screen
+- Mouse buttons as hotkeys and push-to-talk: set the middle button or a side button (Mouse 4 / Mouse 5) as a clip key, Record key or push-to-talk key in Settings > Hotkeys, with or without Ctrl / Alt / Shift. Linux: needs access to input devices (the input group)
+### Changed
+- Shorter descriptions in Settings and messages: sentences that only explained why something is fast or plays everywhere are gone; the anonymous numbers text names the install number
+- The update check sends a random install number while "Send anonymous performance numbers" is on, so a PC whose internet address changes isn't counted as a new one (it says nothing about you; privacy page updated)
+- The first-start setup asks whether Echo should start with your PC - off unless you turn it on (Echo never adds itself to your startup apps) - and whether it then stays in the tray
+- Windows 10: Settings > Games > "Only the game window" says that Windows 10 draws a yellow border around the game while it records that way (only Windows 11 lets Echo turn it off); "Whole monitor" has none
+
+## 2.0.50 - 10 Dec
+### New
+- Settings > App Settings > About: "Rules for shared clips" opens the content guidelines and the terms
+- The first-start setup offers "Record whole games" as an optional step
+- Settings > Audio > Sound devices: record game and desktop sound from any output device, and voice chat from its own device instead of by app - for Elgato Wave Link, SteelSeries Sonar, VoiceMeeter and other mixers (GitHub #6)
+### Fixed
+- Windows: ffmpeg, ffprobe, rclone and the video player library in the installer are code-signed too, not only Echo itself
+
+## 2.0.49 - 9 Dec
+### New
+- Caps Lock can be set as a hotkey or push-to-talk key (Echo didn't notice it being pressed)
+- "+ Add clip key" (was "+ Add hotkey") adds a save key with a free key and length, and waits for you to press your own key
+- When a share link is copied while Echo is in the background, a popup says so - no need to switch back to check
+
+### Recording
 - Linux: recording with AV1 works with gpu-screen-recorder (before, Echo said no video encoder worked)
+- Windows: a microphone that gives Echo nothing but silence while other apps hear it (seen with Windows' own "High Definition Audio Device" driver) is recorded the way Discord opens it, as a voice-call stream. Echo only switches when that one really hears your voice and its own stream doesn't, so mics that work are never touched
 - Linux on GNOME (Ubuntu, Fedora Workstation) without the input group: hotkeys work through GNOME's shortcut service - it refused Echo because Echo hadn't said which app it is
 - Linux: when gpu-screen-recorder is missing, Echo points to its Flatpak, which has it built in (it said to install it from the software store, which Ubuntu and others don't offer)
+
+### Home and the window
+- Linux with an NVIDIA graphics card: clips no longer show stripes or broken blocks in Echo's player (they were fine in other players)
+- Storage and the confirm dialogs leave the top bar lit: you can move, maximise and close Echo while they're open, like with a clip open
+- Hovering a Library sidebar row or a button fades its icon and text in with the background, like the Settings sidebar
+- The in-game "Clip saved" popup follows Settings > Appearance > Animations too
+- The editor's colour picker says "Colour" like the rest of Echo
+- Thin lines are exactly one screen pixel at every display scale (at 115 % some were two pixels and looked blurry), and checkboxes have the same rounded corners as the rest of Echo
+
+### Behind the scenes
+- Send log leaves your user name out of folder paths (it already left out email addresses, passwords and keys)
+- Send log while signed in to Echo Cloud: the log starts with a short reference code, so support can tell it's yours when you post the link - your name and email stay out of it
 - Linux: Send log works without wl-clipboard - the log was sent, but Echo said it failed and showed no link. Now the link opens in your browser to copy from there
 - Linux: install hints show your system's own command (apt, dnf, pacman or zypper) instead of always Fedora's dnf
-- Windows: a microphone that gives Echo nothing but silence while other apps hear it (seen with Windows' own "High Definition Audio Device" driver) is recorded the way Discord opens it, as a voice-call stream. Echo only switches when that one really hears your voice and its own stream doesn't, so mics that work are never touched
 
 ## 2.0.48 - 8 Dec
 

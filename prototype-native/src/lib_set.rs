@@ -127,6 +127,9 @@ pub fn act(a: &AppWindow, store: &Rc<RefCell<Store>>, r: &Refresh, act: &str) ->
             crate::toast(a, "The Get started line is back on Home");
         }
         "feedback" => feedback(a, &store.borrow().s("ec_email")),
+        // App Settings > About > Rules for shared clips
+        "guidelines" => crate::open_url("https://echoclip.link/guidelines"),
+        "terms" => crate::open_url("https://echoclip.link/terms"),
         "sendlog" => send_log(a, &store.borrow()),
         // update channels (17 Nov 2026): Stable / Beta / Dev (dev = testers, the code is checked by the server first)
         "channel" => {
@@ -900,6 +903,30 @@ fn name_game_dialog(a: &AppWindow, exe: String, guess: String, store: Rc<RefCell
         }
     });
     a.global::<crate::Dlg>().set_text(guess.into());
+}
+
+/// main.rs's winit hook: Caps Lock goes to the hotkey button that waits for keys, as Slint's own key (Slint never
+/// sends it: ownkeys::caps_lock, 9 Dec 2026)
+pub fn caps_to_settings(ev: &slint::winit_030::winit::event::WindowEvent, w: &slint::Weak<AppWindow>) {
+    if let (Some((c, al, sh, su)), Some(a)) = (crate::ownkeys::caps_lock(ev), w.upgrade()) {
+        if a.global::<crate::S>().get_listening() {
+            a.global::<crate::S>().invoke_key(slint::SharedString::from(slint::platform::Key::CapsLock), c, al, sh, su);
+        }
+    }
+}
+
+/// main.rs's winit hook: a mouse button pressed while a hotkey button waits for keys becomes that key ("Mouse4",
+/// mousekeys.rs), with the modifiers held. true = it was taken (no Back / Forward page step, no click then).
+pub fn mouse_to_settings(ev: &slint::winit_030::winit::event::WindowEvent, w: &slint::Weak<AppWindow>) -> bool {
+    use slint::winit_030::winit::event::{ElementState, WindowEvent};
+    let WindowEvent::MouseInput { state: ElementState::Pressed, button, .. } = ev else { return false };
+    let (Some(name), Some(a)) = (crate::mousekeys::button_name(*button), w.upgrade()) else { return false };
+    if !a.global::<crate::S>().get_listening() {
+        return false;
+    }
+    let (c, al, sh, su) = crate::ownkeys::mods();
+    a.global::<crate::S>().invoke_key(name.into(), c, al, sh, su);
+    true
 }
 
 #[cfg(test)]

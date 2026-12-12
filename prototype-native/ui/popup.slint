@@ -1,13 +1,15 @@
-import { T } from "theme.slint";
-import { Tr } from "i18n.slint"; // app languages (src/i18n.rs)
 // the in-game "Clip saved" popup (Echo's toast.html): its own small always-on-top window that never takes
 // focus (Windows: WS_EX_NOACTIVATE via Echo's winutil::make_overlay, shown with SW_SHOWNOACTIVATE). src/popup.rs.
+import { T } from "theme.slint";
+import { Tr } from "i18n.slint"; // app languages (src/i18n.rs)
 export component PopupWin inherits Window {
     in property <string> head;
     in property <string> sub;
     in property <bool> ok: true;
     in property <image> game-icon;
     in property <bool> has-icon;
+    // Settings > Appearance > Animations (src/motion.rs); this window has its own T, so it comes in here
+    in property <bool> motion: true;
     in property <color> grad-a: #8b6cff;
     in property <color> grad-b: #4f7bff;
     // fade in + the content slides in from the right (.t / .t.on in toast.html). The card itself stays put: popup.rs
@@ -30,14 +32,14 @@ export component PopupWin inherits Window {
         width: min(max(hl.preferred-width, 220px), 340px);
         height: 58px;
         opacity: root.on ? 1 : 0;
-        animate opacity { duration: 200ms; enabled: T.motion; }
+        animate opacity { duration: 200ms; enabled: root.motion; }
         border-radius: T.r-l;
         background: #141418f2;
-        border-width: 1px;
+        border-width: 1phx;
         border-color: #ffffff1c;
         hl := HorizontalLayout {
             x: root.on ? 0px : 14px;
-            animate x { duration: 250ms; easing: cubic-bezier(0.2, 0.9, 0.3, 1.2); enabled: T.motion; }
+            animate x { duration: 250ms; easing: cubic-bezier(0.2, 0.9, 0.3, 1.2); enabled: root.motion; }
             padding-left: 12px;
             padding-right: 16px;
             spacing: 12px;
@@ -71,7 +73,7 @@ export component PopupWin inherits Window {
                     y: parent.height - 12px;
                     width: 17px;
                     height: 17px;
-                    border-radius: 8.5px;
+                    border-radius: self.height / 2;
                     border-width: 2px;
                     border-color: #141418;
                     background: @linear-gradient(135deg, root.grad-a 0%, root.grad-b 100%);

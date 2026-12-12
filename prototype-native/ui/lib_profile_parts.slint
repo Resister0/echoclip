@@ -45,7 +45,7 @@ export component PBox inherits VerticalLayout {
             color: T.dim;
         }
     }
-    Rectangle { height: 1px; background: T.line.mix(T.bg, 0.6); }
+    Rectangle { height: 1phx; background: T.line.mix(T.bg, 0.6); }
     VerticalLayout {
         padding-left: 12px;
         padding-right: 12px;
@@ -65,7 +65,7 @@ export component DIn inherits Rectangle {
     max-width: 420px;
     background: T.panel2;
     border-radius: T.r-m;
-    border-width: 1px;
+    border-width: 1phx;
     border-color: ti.has-focus ? T.accent : T.line;
     TouchArea {
         mouse-cursor: MouseCursor.text;
@@ -157,7 +157,7 @@ export component PSwitch inherits Rectangle {
         y: 3px;
         width: 16px;
         height: 16px;
-        border-radius: 4px;
+        border-radius: T.r-s;
         background: root.on ? T.on-accent : T.muted;
         animate x { duration: 150ms; easing: ease-out; enabled: T.motion; }
     }

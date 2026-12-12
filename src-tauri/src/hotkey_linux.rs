@@ -1,7 +1,7 @@
 //! Linux global hotkeys (Wayland has no key hooks for apps).
 //! 1) evdev: read /dev/input/event* directly (user must be in the `input` group) - keys are set in Echo.
 //! 2) fallback: XDG GlobalShortcuts portal (KDE asks once to confirm / lets you change the keys).
-//! Same API as hotkey.rs on Windows: set(), set_ptt(), start().
+//! Same API as hotkey.rs on Windows: set(), set_ptt(), start(). Mouse buttons (Mouse3-5) work with evdev only.
 
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicBool, AtomicU16, Ordering};
@@ -103,6 +103,8 @@ fn key_of(code: &str) -> Option<u16> {
         "ArrowUp" => 103, "PageUp" => 104, "ArrowLeft" => 105, "ArrowRight" => 106, "End" => 107,
         "ArrowDown" => 108, "PageDown" => 109, "Insert" => 110, "Delete" => 111, "Pause" => 119,
         "MetaLeft" => 125, "MetaRight" => 126,
+        // mouse buttons (10 Dec 2026): BTN_MIDDLE, BTN_SIDE, BTN_EXTRA - evdev only, the portal can't bind them
+        "Mouse3" => 274, "Mouse4" => 275, "Mouse5" => 276,
         // generic modifiers as a push-to-talk key
         "Shift" => 42, "Control" => 29, "Alt" => 56,
         _ => return None,
@@ -188,12 +190,16 @@ pub fn set(list: &[(String, u32)]) -> Vec<String> {
     bad
 }
 
-fn fire(secs: u32) {
-    if paused() { return; }
+/// one key press: every job set on that key (11 Dec 2026: a key can save a clip and take a screenshot), each on its
+/// own thread
+fn fire(ids: Vec<u32>) {
+    if ids.is_empty() || paused() { return; }
     let mut f = FIRED.lock().unwrap_or_else(|e| e.into_inner());
     if f.map_or(true, |t| t.elapsed() > Duration::from_millis(400)) {
         *f = Some(Instant::now());
-        std::thread::spawn(move || if let Some(cb) = CB.get() { cb(secs) });
+        for secs in ids {
+            std::thread::spawn(move || if let Some(cb) = CB.get() { cb(secs) });
+        }
     }
 }
 
@@ -256,9 +262,19 @@ fn read_dev(mut f: std::fs::File) {
             let code = u16::from_ne_bytes([ev[18], ev[19]]);
             let val = i32::from_ne_bytes([ev[20], ev[21], ev[22], ev[23]]);
             if typ != 1 || code as usize >= 768 { continue; } // EV_KEY only
-            key_event(code, val);
+            key_event(mouse_alias(code), val);
         }
     }
+}
+
+/// some mice send their side buttons as BTN_BACK / BTN_FORWARD instead of BTN_SIDE / BTN_EXTRA: the same Mouse4 / Mouse5
+fn mouse_alias(code: u16) -> u16 {
+    match code { 278 => 275, 277 => 276, c => c }
+}
+
+/// a mouse button can't be a hotkey through the portal (no key in xkb): such keys stay out of its list
+fn is_mouse(keys: &str) -> bool {
+    keys.split('+').any(|k| matches!(k, "Mouse3" | "Mouse4" | "Mouse5"))
 }
 
 fn key_event(code: u16, val: i32) {
@@ -281,9 +297,9 @@ fn key_event(code: u16, val: i32) {
     let meta = d[125] || d[126];
     drop(d);
     if let Ok(c) = COMBOS.lock() {
-        if let Some(m) = c.iter().find(|c| c.key == code && c.ctrl == ctrl && c.alt == alt && c.shift == shift && c.meta == meta) {
-            fire(m.seconds);
-        }
+        let ids: Vec<u32> = c.iter().filter(|c| c.key == code && c.ctrl == ctrl && c.alt == alt && c.shift == shift && c.meta == meta).map(|c| c.seconds).collect();
+        drop(c);
+        fire(ids);
     }
 }
 
@@ -320,7 +336,7 @@ fn portal_loop() -> Result<(), String> {
     let proxy = conn.with_proxy("org.freedesktop.portal.Desktop", "/org/freedesktop/portal/desktop", Duration::from_secs(30));
     let iface = "org.freedesktop.portal.GlobalShortcuts";
     // Activated / Deactivated signals carry (session, shortcut id, timestamp, options)
-    let ids: std::sync::Arc<Mutex<HashMap<String, u32>>> = Default::default();
+    let ids: std::sync::Arc<Mutex<HashMap<String, Vec<u32>>>> = Default::default();
     for (sig, down) in [("Activated", true), ("Deactivated", false)] {
         let ids = ids.clone();
         conn.add_match(MatchRule::new_signal(iface, sig), move |_: (), _, msg| {
@@ -335,7 +351,8 @@ fn portal_loop() -> Result<(), String> {
                 if let Some(i) = (0..3).find(|i| ptt_id(*i) == id) {
                     crate::recorder::PTT_HELD.store(crate::recorder::ptt_bit(&PTT_DOWN, i, down), Ordering::Relaxed);
                 } else if down {
-                    if let Some(s) = ids.lock().unwrap().get(&id) { fire(*s); }
+                    let jobs = ids.lock().unwrap().get(&id).cloned().unwrap_or_default();
+                    fire(jobs);
                 }
             }
             true
@@ -384,23 +401,23 @@ fn portal_loop() -> Result<(), String> {
             let sp = dbus::Path::from(format!("/org/freedesktop/portal/desktop/session/{sender}/{tok}"));
             std::thread::sleep(Duration::from_millis(300));
             let mut list: Vec<(String, PropMap)> = Vec::new();
-            let mut map = HashMap::new();
             let mut idk: HashMap<String, String> = HashMap::new();
-            for (i, c) in COMBOS.lock().unwrap().iter().enumerate() {
-                // Show / hide Echo keeps one id, so KDE keeps its key when save keys are added / removed
-                let id = if c.seconds == SHOW { "show".to_string() } else { format!("k{i}") };
-                let what = match c.seconds { 0 => "Screenshot".to_string(), s if s == u32::MAX => "Bookmark".into(),
+            let combos: Vec<(String, u32)> = COMBOS.lock().unwrap().iter().map(|c| (c.keys.clone(), c.seconds)).collect();
+            let map = portal_groups(&combos);
+            for (id, keys, jobs) in &map {
+                let what: Vec<String> = jobs.iter().map(|s| match *s { 0 => "Screenshot".to_string(), s if s == u32::MAX => "Bookmark".into(),
                     SHOW => "Show / hide Echo".into(),
                     s if s == u32::MAX - 4 => "Privacy (pause + empty the buffer)".into(),
-                    s if s > 100_000 => "Echo action".into(), s => format!("Save last {s} s") };
+                    s if s > 100_000 => "Echo action".into(), s => format!("Save last {s} s") }).collect();
                 let mut m = PropMap::new();
-                m.insert("description".into(), Variant(Box::new(format!("Echo: {what}")) as Box<dyn RefArg>));
-                if let Some(t) = trigger(&c.keys) { m.insert("preferred_trigger".into(), Variant(Box::new(t) as Box<dyn RefArg>)); }
-                map.insert(id.clone(), c.seconds);
-                idk.insert(id.clone(), c.keys.clone());
-                list.push((id, m));
+                m.insert("description".into(), Variant(Box::new(format!("Echo: {}", what.join(" + "))) as Box<dyn RefArg>));
+                if let Some(t) = trigger(keys) { m.insert("preferred_trigger".into(), Variant(Box::new(t) as Box<dyn RefArg>)); }
+                idk.insert(id.clone(), keys.clone());
+                list.push((id.clone(), m));
             }
+            let map: HashMap<String, Vec<u32>> = map.into_iter().map(|(id, _, jobs)| (id, jobs)).collect();
             for (i, ptt) in PTT_CODE.lock().unwrap().clone().into_iter().enumerate() {
+                if is_mouse(&ptt) { continue; }
                 let mut m = PropMap::new();
                 let what = if i == 0 { "Echo: push to talk".to_string() } else { format!("Echo: push to talk ({})", i + 1) };
                 m.insert("description".into(), Variant(Box::new(what) as Box<dyn RefArg>));
@@ -423,6 +440,24 @@ fn portal_loop() -> Result<(), String> {
     }
 }
 
+/// The portal's shortcuts: (id, keys, jobs). KDE takes a key for one shortcut only, so a key with several jobs (11 Dec
+/// 2026) is ONE shortcut that runs them all, under the id of its first job ("k<index>" in the list, or "show" when one
+/// of them is Show / hide Echo, which keeps its id so KDE keeps its key). Mouse buttons can't be portal keys.
+fn portal_groups(combos: &[(String, u32)]) -> Vec<(String, String, Vec<u32>)> {
+    let mut out: Vec<(String, String, Vec<u32>)> = Vec::new();
+    for (i, (keys, secs)) in combos.iter().enumerate() {
+        if is_mouse(keys) { continue; }
+        if let Some(g) = out.iter_mut().find(|g| g.1 == *keys) {
+            g.2.push(*secs);
+            if *secs == SHOW { g.0 = "show".into(); }
+            continue;
+        }
+        let id = if *secs == SHOW { "show".to_string() } else { format!("k{i}") };
+        out.push((id, keys.clone(), vec![*secs]));
+    }
+    out
+}
+
 /// While Echo's settings wait for a new key combo, hotkeys must not fire (else picking an
 /// existing save key saves a clip). Auto-expires after 20 s in case the UI never says "done".
 static PAUSED_AT: Mutex<Option<std::time::Instant>> = Mutex::new(None);
@@ -441,5 +476,28 @@ mod tests {
         assert!(super::needs_app_id("org.freedesktop.DBus.Error.AccessDenied: Application ID not specified"));
         assert!(!super::needs_app_id("org.freedesktop.DBus.Error.ServiceUnknown: The name is not activatable"));
         assert!(!super::needs_app_id("Timeout was reached"));
+    }
+
+    #[test]
+    fn shared_keys_are_one_portal_shortcut() {
+        let combos = vec![("Alt+F10".to_string(), 30), ("Alt+F11".to_string(), 180), ("Alt+F10".to_string(), 0), ("Mouse4".to_string(), 60), ("Mouse4".to_string(), 0)];
+        let g = super::portal_groups(&combos);
+        assert_eq!(g, vec![("k0".to_string(), "Alt+F10".to_string(), vec![30, 0]), ("k1".to_string(), "Alt+F11".to_string(), vec![180])]);
+        // Show / hide keeps its id when it shares a key
+        let g = super::portal_groups(&[("Alt+F12".to_string(), 30), ("Alt+F12".to_string(), super::SHOW)]);
+        assert_eq!(g[0].0, "show");
+        assert_eq!(g[0].2, vec![30, super::SHOW]);
+    }
+
+    #[test]
+    fn mouse_buttons_are_keys() {
+        assert_eq!(super::key_of("Mouse4"), Some(275));
+        assert_eq!(super::key_of("Mouse5"), Some(276));
+        assert_eq!(super::mouse_alias(278), 275);
+        assert_eq!(super::mouse_alias(277), 276);
+        assert_eq!(super::mouse_alias(30), 30);
+        assert!(super::is_mouse("Alt+Mouse4"));
+        assert!(!super::is_mouse("Alt+F10"));
+        assert_eq!(super::trigger("Mouse4"), None);
     }
 }

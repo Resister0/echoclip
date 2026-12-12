@@ -36,6 +36,16 @@ pub fn has_gpu() -> bool {
     HW.get().is_some_and(|h| !h.gpu.is_empty())
 }
 
+/// 11 Dec 2026 (a player on Windows 10 22H2 still saw the yellow border): Windows draws it around a window that is
+/// recorded on its own, and only Windows 11 lets an app turn it off (winutil::borderless_capture_access). So on
+/// Windows 10 the "Only the game window" hint says so; the whole monitor is recorded without one.
+pub fn window_hint(hint: &str) -> String {
+    if !HW.get().is_some_and(|h| h.os.starts_with("Windows 10")) {
+        return hint.to_string();
+    }
+    format!("{} {}", crate::i18n::tr(hint), crate::i18n::tr("Windows 10 draws a yellow border around the game while it records this way. Whole monitor has none."))
+}
+
 /// Intel HD / UHD and the Radeon parts of AMD processors; Iris Xe, Arc, 680M / 780M and real cards manage 60 FPS easily.
 fn slow_gpu(name: &str) -> bool {
     let n = name.to_lowercase();
@@ -207,6 +217,7 @@ fn reg_str(key: &str, val: &str) -> Option<String> {
     let (k, v) = (w(key), w(val));
     let mut buf = [0u16; 512];
     let mut size = (buf.len() * 2) as u32;
+    // SAFETY: NUL-terminated key and value names; size tells Windows the buffer's length in bytes.
     let r = unsafe { RegGetValueW(HKEY_LOCAL_MACHINE, k.as_ptr(), v.as_ptr(), RRF_RT_REG_SZ, std::ptr::null_mut(), buf.as_mut_ptr() as *mut _, &mut size) };
     if r != 0 {
         return None;
@@ -218,6 +229,7 @@ fn reg_str(key: &str, val: &str) -> Option<String> {
 #[cfg(windows)]
 fn read_hw() -> Hw {
     let cpu = reg_str(r"HARDWARE\DESCRIPTION\System\CentralProcessor\0", "ProcessorNameString").map(|s| tidy(&s)).unwrap_or_default();
+    // SAFETY: out values Windows fills; the status struct has dwLength set.
     let ram_gb = unsafe {
         use windows_sys::Win32::System::SystemInformation::{GetPhysicallyInstalledSystemMemory, GlobalMemoryStatusEx, MEMORYSTATUSEX};
         let mut kb = 0u64;

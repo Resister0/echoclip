@@ -12,6 +12,7 @@
 // role follows the plan like after /link. The way back /discord/back is already registered for Echo's Discord app.
 
 /// Echo's Discord app (the same one as the bot and Rich Presence); an application id is public
+import { monthProblem, noteNew } from "./newacc.js";
 export const DISCORD_APP = "1568425616208953395";
 export const DISCORD_AUTH_TABLES = [
   // state = the random value Discord hands back; app = hash of Echo's secret ("" on the website); link = the account a
@@ -99,9 +100,12 @@ export async function discordDone(req, env, b, L, send = fetch) {
   if (pick.make) {
     const problem = L.emailProblem(email);
     if (problem) return say("Can't sign you in", problem, 400);
+    const month = await monthProblem(env, L.netOf(req));   // newacc.js: 5 new accounts per network in 30 days
+    if (month) return say("Too many new accounts", month, 429);
     if (!(await L.allow(env, `newacc:${L.netOf(req)}`, Number(env.NEW_ACCOUNTS_PER_DAY || 3), 86400)))
       return say("Too many new accounts", "Too many new Echo Cloud accounts from this network today. Try again tomorrow.", 429);
     user = await L.makeAccount(env, email);
+    await noteNew(env, L.netOf(req), user.id);
     await env.DB.prepare("UPDATE users SET discord_made = 1 WHERE id = ?").bind(user.id).run();
   }
   await linkIfFree(env, user, who);

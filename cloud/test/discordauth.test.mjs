@@ -42,6 +42,8 @@ function fakeEnv(users) {
     if (/^SELECT 1 AS x FROM users WHERE discord_id/.test(sql)) return users.find((u) => u.discord_id === a[0]) ? { x: 1 } : null;
     if (/^UPDATE users SET discord_made = 1 WHERE id/.test(sql)) { const u = users.find((x) => x.id === a[0]); if (u) u.discord_made = 1; return null; }
     if (/^UPDATE users SET discord_id/.test(sql)) { const u = users.find((x) => x.id === a[2]); if (u && (!/IS NULL/.test(sql) || !u.discord_id)) Object.assign(u, { discord_id: a[0], discord_name: a[1] }); return null; }
+    // newacc.js (10 Dec 2026): the new-accounts-per-network table - none made before in these tests
+    if (/newacc/.test(sql)) return /^SELECT COUNT/.test(sql) ? { n: 0 } : null;
     throw new Error("unknown sql: " + sql);
   };
   const stmt = (sql) => ({ args: [], bind(...a) { return { ...this, args: a }; },

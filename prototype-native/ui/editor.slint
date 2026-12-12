@@ -214,7 +214,7 @@ component Chip inherits Rectangle {
     min-width: min(lb.preferred-width, 120px) + 18px;
     horizontal-stretch: 1;
     border-radius: T.r-m;
-    border-width: 1px;
+    border-width: 1phx;
     border-color: on ? T.text : ta.has-hover ? T.hover : T.line;
     background: on ? T.text : ta.has-hover ? T.panel2 : transparent;
     animate background, border-color { duration: T.fade; enabled: T.motion && !T.rgb-live; }
@@ -246,7 +246,7 @@ component Swatch inherits Rectangle {
     callback clicked;
     width: 26px;
     height: 26px;
-    border-radius: 13px;
+    border-radius: self.height / 2;
     background: c;
     border-width: 2px;
     border-color: on ? white : T.line;
@@ -285,7 +285,7 @@ component ESlider inherits Rectangle {
     Rectangle {
         y: 9px;
         height: 4px;
-        border-radius: 2px;
+        border-radius: self.height / 2;
         background: T.hover;
     }
     Rectangle {
@@ -293,7 +293,7 @@ component ESlider inherits Rectangle {
         y: 9px;
         width: 8px + (root.width - 16px) * root.frac;
         height: 4px;
-        border-radius: 2px;
+        border-radius: self.height / 2;
         background: T.accent;
     }
     Rectangle {
@@ -301,7 +301,7 @@ component ESlider inherits Rectangle {
         y: 3px;
         width: 16px;
         height: 16px;
-        border-radius: 8px;
+        border-radius: self.height / 2;
         background: root.thumb;
     }
     ta := TouchArea {
@@ -365,7 +365,7 @@ component H3 inherits VerticalLayout {
         font-weight: 700 + T.fw;
         color: T.text;
     }
-    Rectangle { height: 1px; background: T.line; }
+    Rectangle { height: 1phx; background: T.line; }
 }
 
 component Toggle inherits Rectangle {
@@ -373,7 +373,7 @@ component Toggle inherits Rectangle {
     callback toggled;
     width: 38px;
     height: 22px;
-    border-radius: 11px;
+    border-radius: self.height / 2;
     background: on ? T.accent : T.hover;
     animate background { duration: T.fade; enabled: T.motion && !T.rgb-live; }
     Rectangle {
@@ -381,7 +381,7 @@ component Toggle inherits Rectangle {
         y: 2px;
         width: 18px;
         height: 18px;
-        border-radius: 9px;
+        border-radius: self.height / 2;
         background: root.on ? T.on-accent : white;
         animate x { duration: 120ms; easing: ease-out; enabled: T.motion; }
     }
@@ -493,7 +493,7 @@ component Tool inherits Rectangle {
 // Echo's .tgrp: a rounded group of tool buttons
 component Group inherits Rectangle {
     background: T.panel2;
-    border-width: 1px;
+    border-width: 1phx;
     border-color: T.line;
     border-radius: T.r-m;
     height: 38px;
@@ -511,7 +511,7 @@ component Field inherits Rectangle {
     callback edited(string);
     background: T.bg;
     border-radius: T.r-m;
-    border-width: 1px;
+    border-width: 1phx;
     border-color: ti.has-focus ? T.accent : T.line;
     height: 76px;
     clip: true;
@@ -557,7 +557,7 @@ component TimeBox inherits Rectangle {
     horizontal-stretch: 1;
     border-radius: T.r-s;
     background: T.bg;
-    border-width: 1px;
+    border-width: 1phx;
     border-color: ti.has-focus ? T.accent : T.line;
     TouchArea {
         mouse-cursor: MouseCursor.text;
@@ -612,7 +612,7 @@ component CapText inherits Rectangle {
     height: max(32px, ti.preferred-height + 14px);
     border-radius: T.r-s;
     background: T.bg;
-    border-width: 1px;
+    border-width: 1phx;
     border-color: ti.has-focus ? T.accent : T.line;
     changed focus-seq => {
         if (root.sel) {
@@ -681,7 +681,7 @@ component CapRow inherits Rectangle {
         y: root.dy;
         height: root.height;
         border-radius: T.r-m;
-        border-width: 1px;
+        border-width: 1phx;
         border-color: root.c.sel || ga.pressed ? T.hi : root.c.on ? #3a3a46 : transparent;
         background: root.c.on || ta.has-hover || ga.pressed ? T.panel2 : transparent;
         drop-shadow-blur: ga.pressed ? 14px : 0px;
@@ -755,7 +755,7 @@ component CapPanel inherits VerticalLayout {
             Text { text: Tr.t("Captions"); font-size: T.fs-l; font-weight: 700 + T.fw; color: T.text; }
             Text { text: Ed.cap-count; font-size: T.fs-s; color: T.dim; vertical-alignment: bottom; }
         }
-        Rectangle { height: 1px; background: T.line; }
+        Rectangle { height: 1phx; background: T.line; }
     }
     HorizontalLayout {
         spacing: 4px;
@@ -825,7 +825,7 @@ component ColorPick inherits VerticalLayout {
             y: (1 - Ed.pick-v) * parent.height - 7px;
             width: 14px;
             height: 14px;
-            border-radius: 7px;
+            border-radius: self.height / 2;
             border-width: 2px;
             border-color: white;
             drop-shadow-blur: 3px;
@@ -854,12 +854,12 @@ component ColorPick inherits VerticalLayout {
     }
     Rectangle {
         height: 14px;
-        border-radius: 7px;
+        border-radius: self.height / 2;
         background: @linear-gradient(90deg, #ff0000 0%, #ffff00 17%, #00ff00 33%, #00ffff 50%, #0000ff 67%, #ff00ff 83%, #ff0000 100%);
         Rectangle {
             x: Ed.pick-h / 360 * parent.width - 4px;
             width: 8px;
-            border-radius: 4px;
+            border-radius: self.width / 2;
             border-width: 2px;
             border-color: white;
             drop-shadow-blur: 3px;
@@ -892,7 +892,7 @@ component ColorPick inherits VerticalLayout {
             height: 28px;
             border-radius: T.r-s;
             background: T.bg;
-            border-width: 1px;
+            border-width: 1phx;
             border-color: hti.has-focus ? T.accent : T.line;
             hti := TextInput {
                 selection-background-color: T.accent.with-alpha(0.45);
@@ -930,7 +930,7 @@ component TrackLabel inherits Rectangle {
     drop-shadow-blur: 10px;
     drop-shadow-offset-x: 6px;
     drop-shadow-color: #00000060;
-    Rectangle { x: parent.width - 1px; width: 1px; background: T.line; }
+    Rectangle { x: parent.width - 1px; width: 1phx; background: T.line; }
     HorizontalLayout {
         padding-left: 10px;
         spacing: 7px;
@@ -1017,7 +1017,7 @@ export component EditorView inherits Rectangle {
         background: @linear-gradient(180deg, T.panel 0%, T.rail 100%);
         Rectangle {
             y: parent.height - 1px;
-            height: 1px;
+            height: 1phx;
             background: T.line;
         }
         if root.win-drag: TouchArea {
@@ -1152,7 +1152,7 @@ export component EditorView inherits Rectangle {
         clip: true;
         Rectangle {
             x: 0;
-            width: 1px;
+            width: 1phx;
             background: T.line;
         }
         TouchArea { }
@@ -1415,7 +1415,7 @@ export component EditorView inherits Rectangle {
                         width: (parent.width - 6px) / 2;
                         height: 30px;
                         border-radius: T.r-m;
-                        border-width: 1px;
+                        border-width: 1phx;
                         border-color: T.line;
                         HorizontalLayout {
                             alignment: center;
@@ -1568,7 +1568,7 @@ export component EditorView inherits Rectangle {
                         moved(v) => { Ed.set("size-live", v); }
                         commit(v) => { Ed.set("size", v); }
                     }
-                    Label { text: Tr.t("Color"); }
+                    Label { text: Tr.t("Colour"); }
                     HorizontalLayout {
                         spacing: 7px;
                         alignment: start;
@@ -1634,7 +1634,7 @@ export component EditorView inherits Rectangle {
         y: root.height - root.tl-h - root.tools-h;
         height: root.tools-h;
         background: T.panel;
-        Rectangle { y: 0; height: 1px; background: T.line; }
+        Rectangle { y: 0; height: 1phx; background: T.line; }
         HorizontalLayout {
             x: 14px;
             width: parent.width - 28px;
@@ -1736,17 +1736,17 @@ export component EditorView inherits Rectangle {
             y: 0;
             height: 26px;
             background: T.panel;
-            Rectangle { y: parent.height - 1px; height: 1px; background: T.line; }
+            Rectangle { y: parent.height - 1px; height: 1phx; background: T.line; }
         }
         for k in Ed.ticks: Rectangle {
             x: root.lp + k.t * tl.pps * 1px - tl.sx;
             y: 0;
-            width: 1px;
+            width: 1phx;
             height: 26px;
             visible: self.x > root.lp - 20px && self.x < tl.width + 20px;
             Rectangle {
                 y: 20px;
-                width: 1px;
+                width: 1phx;
                 height: 6px;
                 background: T.dim;
             }
@@ -1772,7 +1772,7 @@ export component EditorView inherits Rectangle {
             commands: "M0 0 L12 0 L6 8 Z";
             fill: #ffd84d;
             stroke: #00000088;
-            stroke-width: 1px;
+            stroke-width: 1phx;
         }
         // track backgrounds (Echo's .etrack:not(.ov) { background:#ffffff05 })
         Rectangle { x: root.lp; y: tl.vy; height: 64px; background: #ffffff05; }
@@ -1852,7 +1852,7 @@ export component EditorView inherits Rectangle {
                     y: parent.height - 22px;
                     width: 18px;
                     height: 18px;
-                    border-radius: 9px;
+                    border-radius: self.height / 2;
                     background: T.accent;
                     Text { text: "⇄"; font-size: T.fs-xs; font-weight: 700; color: T.on-accent; horizontal-alignment: center; vertical-alignment: center; }
                 }
@@ -1990,9 +1990,9 @@ export component EditorView inherits Rectangle {
             width: Ed.marq-w * 1px;
             height: Ed.marq-h * 1px;
             background: T.accent.with-alpha(0.14);
-            border-width: 1px;
+            border-width: 1phx;
             border-color: T.accent;
-            border-radius: 3px;
+            border-radius: T.r-s;
         }
         // playhead (Echo: #ff4d6d with a glow)
         Rectangle {
@@ -2015,14 +2015,14 @@ export component EditorView inherits Rectangle {
             }
         }
         // track names (sticky, Echo's .tlab)
-        Rectangle { x: 0; y: 26px; width: 96px; height: tl.height - 26px; background: T.rail; Rectangle { x: parent.width - 1px; width: 1px; background: T.line; } }
+        Rectangle { x: 0; y: 26px; width: 96px; height: tl.height - 26px; background: T.rail; Rectangle { x: parent.width - 1px; width: 1phx; background: T.line; } }
         TrackLabel { x: 0; y: 0; height: 26px; text: ""; }
         Text { x: 10px; y: 0; height: 26px; vertical-alignment: center; text: Ed.t-text; font-size: T.fs-s; font-weight: 600; color: T.text; }
         if Ed.ov-rows > 0: TrackLabel { x: 0; y: 38px; height: Ed.ov-rows * 72px - 8px; icon: "M12 3l9 5-9 5-9-5z M3 13l9 5 9-5"; text: Tr.t("Layers"); }
         TrackLabel { x: 0; y: tl.vy; height: 64px; icon: "M5 5h10a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2z M17 10l4-2v8l-4-2"; text: Tr.t("Video"); }
         if Ed.aud-rows > 0: TrackLabel { x: 0; y: tl.ay; height: Ed.aud-rows * 44px - 4px; icon: "M4 9v6h4l5 4V5L8 9z M16 9a4 4 0 0 1 0 6"; text: Tr.t("Audio"); }
         TrackLabel { x: 0; y: tl.ty; height: Ed.lanes * 34px; icon: "M5 6V4h14v2 M12 4v16 M9 20h6"; text: Ed.lanes-label; animate height { duration: 140ms; easing: ease-out; enabled: T.motion; } }
-        Rectangle { y: 0; height: 1px; background: T.line; }
+        Rectangle { y: 0; height: 1phx; background: T.line; }
         tla := TouchArea {
             mouse-cursor: Ed.cursor == "ew" ? MouseCursor.ew-resize : Ed.cursor == "move" ? MouseCursor.grab : MouseCursor.default;
             pointer-event(e) => {
@@ -2136,7 +2136,7 @@ export component EditorView inherits Rectangle {
         height: em.preferred-height;
         background: T.panel;
         border-radius: T.r-l;
-        border-width: 1px;
+        border-width: 1phx;
         border-color: T.line;
         drop-shadow-blur: 30px;
         drop-shadow-offset-y: 10px;
@@ -2173,7 +2173,7 @@ export component EditorView inherits Rectangle {
             }
             if Ed.fps-opts.length > 1: Rectangle {
                 height: 56px;
-                Rectangle { y: 0; height: 1px; background: T.line; }
+                Rectangle { y: 0; height: 1phx; background: T.line; }
                 HorizontalLayout {
                     padding-left: 12px;
                     padding-right: 12px;
@@ -2213,7 +2213,7 @@ export component EditorView inherits Rectangle {
             }
             Rectangle {
                 height: 56px;
-                Rectangle { y: 0; height: 1px; background: T.line; }
+                Rectangle { y: 0; height: 1phx; background: T.line; }
                 HorizontalLayout {
                     padding-left: 12px;
                     padding-right: 12px;
@@ -2255,7 +2255,7 @@ export component EditorView inherits Rectangle {
         height: 4 * 40px + 2 * 10px + 46px;
         background: T.panel;
         border-radius: T.r-l;
-        border-width: 1px;
+        border-width: 1phx;
         border-color: T.line;
         drop-shadow-blur: 30px;
         drop-shadow-offset-y: 10px;
@@ -2307,7 +2307,7 @@ export component EditorView inherits Rectangle {
         height: ml.preferred-height;
         background: T.panel;
         border-radius: T.r-m;
-        border-width: 1px;
+        border-width: 1phx;
         border-color: T.line;
         drop-shadow-blur: 40px;
         drop-shadow-offset-y: 14px;
@@ -2319,7 +2319,7 @@ export component EditorView inherits Rectangle {
                 height: it.sep ? 9px : 32px;
                 border-radius: T.r-s;
                 if !it.sep && !it.off: HoverC { on: mia.has-hover; border-radius: T.r-s; }
-                if it.sep: Rectangle { x: 2px; y: 4px; width: parent.width - 4px; height: 1px; background: T.line; }
+                if it.sep: Rectangle { x: 2px; y: 4px; width: parent.width - 4px; height: 1phx; background: T.line; }
                 if !it.sep: HorizontalLayout {
                     padding-left: 10px;
                     padding-right: 10px;

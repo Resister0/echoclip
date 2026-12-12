@@ -127,6 +127,8 @@ fn show_window(title: &str, sub: &str, ok: bool, icon: &str) {
     let png = icon.strip_prefix("data:image/png;base64,").and_then(echo_core::recorder::unb64);
     let _ = slint::invoke_from_event_loop(move || {
         let Some((w, hwnd)) = ensure() else { return };
+        // 9 Dec 2026: its slide and fade follow Settings > Appearance > Animations like the main window's
+        w.set_motion(crate::motion::on());
         w.set_head(title.into());
         w.set_sub(sub.into());
         w.set_ok(ok);
@@ -261,6 +263,7 @@ fn place(w: &crate::PopupWin, hwnd: isize) {
     let sf = w.window().scale_factor();
     let px = |v: f32| (v * sf).round() as i32;
     // window rect, client size, and where the client area starts inside the window (0,0 for Echo's frameless popup)
+    // SAFETY: reads the popup window's own rects into structs Windows fills.
     let rects = || unsafe {
         let (mut r, mut c, mut p): (RECT, RECT, POINT) = (std::mem::zeroed(), std::mem::zeroed(), POINT { x: 0, y: 0 });
         GetWindowRect(h, &mut r);
@@ -271,6 +274,7 @@ fn place(w: &crate::PopupWin, hwnd: isize) {
     let (_, cw, _, ox, oy) = rects();
     // the card's right edge 30 px from the main monitor's right edge, its top 34 px down (where it was before:
     // window at right - 380 / top 24 with the old 10 px margin)
+    // SAFETY: positions the popup window Echo made; a stale handle only makes it fail.
     unsafe {
         SetWindowPos(h, std::ptr::null_mut(), GetSystemMetrics(SM_CXSCREEN) - px(30.0) - (ox + cw), px(34.0) - oy, 0, 0, SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE);
     }
@@ -279,6 +283,7 @@ fn place(w: &crate::PopupWin, hwnd: isize) {
     let card = px(w.get_card_w()).clamp(1, cw.max(1));
     let d = px(28.0) + 2; // 2 x the card's 14 px corner radius
     // 1 px extra all round so the card's anti-aliased border isn't cut (CreateRoundRectRgn leaves out right / bottom)
+    // SAFETY: the region goes to Windows with SetWindowRgn (it owns and frees it); a null region is checked.
     let ok = unsafe {
         let rgn = CreateRoundRectRgn(ox + cw - card - 1, oy - 1, ox + cw + 2, oy + ch + 2, d, d);
         !rgn.is_null() && SetWindowRgn(h, rgn, 1) != 0 // the system owns the region from here
@@ -303,6 +308,7 @@ fn see_through_info(h: windows_sys::Win32::Foundation::HWND) -> String {
     use windows_sys::Win32::Graphics::Gdi::{CreateRectRgn, DeleteObject, GetDC, ReleaseDC};
     use windows_sys::Win32::Graphics::OpenGL::{DescribePixelFormat, GetPixelFormat, PFD_SUPPORT_COMPOSITION, PIXELFORMATDESCRIPTOR};
     use windows_sys::Win32::System::Registry::{RegGetValueW, HKEY_CURRENT_USER, RRF_RT_REG_DWORD};
+    // SAFETY: reads the popup's pixel format through its own DC and a zeroed descriptor of the right size; the DC is released below.
     unsafe {
         let dc = GetDC(h);
         let n = GetPixelFormat(dc);
@@ -349,7 +355,9 @@ fn ensure() -> Option<(crate::PopupWin, isize)> {
         if let (slint::RenderingState::RenderingSetup, slint::GraphicsAPI::NativeOpenGL { get_proc_address }) = (state, api) {
             if !GL_LOGGED.swap(true, Ordering::Relaxed) {
                 use glow::HasContext;
+                // SAFETY: Slint hands a get_proc_address for the popup's current OpenGL context.
                 let gl = unsafe { glow::Context::from_loader_function_cstr(|s| get_proc_address(s)) };
+                // SAFETY: plain queries on the context made on the line above.
                 let (r, v) = unsafe { (gl.get_parameter_string(glow::RENDERER), gl.get_parameter_string(glow::VERSION)) };
                 echo_core::recorder::log_line(&format!("popup: drawn with OpenGL '{r}' ({v})"));
             }

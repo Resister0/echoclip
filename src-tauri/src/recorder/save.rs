@@ -72,6 +72,27 @@ pub(super) fn listed_lengths(dir: &std::path::Path) -> std::collections::HashMap
     }).collect()
 }
 
+/// How many of the newest buffer pieces a save of `seconds` takes, and the time they cover. `ends` = each piece's
+/// last write (seconds, oldest first); a piece covers the time since the one before it ended. A piece is one
+/// key-frame interval (fps x 2 frames), so it lasts 2 s only while the encoder gets every frame: on a PC whose game
+/// kept the graphics card full it got ~47 a second, pieces were 2.5 s, and counting 151 of them made a 5-minute key
+/// save 382 s (12 Dec 2026; a 4 Dec log had 522 s). The same time as before (seconds + one piece, the newest runs on
+/// past the keypress) at a normal pace. A gap longer than 4 pieces is the PC asleep or the clock changed, not a long
+/// piece: it counts as one piece, so a clip after a sleep isn't 2 s long and the clock-jump check still sees the jump.
+pub(super) fn pieces_for(ends: &[f64], seconds: u32) -> (usize, f64) {
+    let want = seconds as f64 + SEG as f64;
+    let mut have = 0.0;
+    for i in (1..ends.len()).rev() {
+        let gap = ends[i] - ends[i - 1];
+        have += if gap > 4.0 * SEG as f64 { SEG as f64 } else { gap.max(0.0) };
+        if have >= want {
+            return (ends.len() - i, have);
+        }
+    }
+    // the whole buffer; the oldest piece's own start isn't known: one piece
+    (ends.len(), if ends.is_empty() { 0.0 } else { have + SEG as f64 })
+}
+
 /// Major version of the ffmpeg Echo runs (Windows: the bundled 9.x; Linux AppImage: the system's; Flatpak: 9.0),
 /// read once from "ffmpeg -version". Git builds ("N-112345-g…") count as new; unreadable = 0 (old, safe path).
 pub(super) fn ffmpeg_major() -> u32 {
@@ -228,7 +249,8 @@ impl Recorder {
                 }
             }
         }
-        let need = (seconds / SEG + 1) as usize;
+        let ends: Vec<f64> = segs.iter().map(|(t, _)| t.duration_since(SystemTime::UNIX_EPOCH).map_or(0.0, |d| d.as_secs_f64())).collect();
+        let (need, covered) = pieces_for(&ends, seconds);
         let start = segs.len().saturating_sub(need);
 
         fs::create_dir_all(&cfg.clips_dir).map_err(err)?;
@@ -283,8 +305,9 @@ impl Recorder {
             log_line(&format!("save: frames {t}"));
         }
         if let Ok(t) = self.thumb(&out) {
-            // a clip far longer than asked for = audio and video timestamps split apart: restart for the next one
-            if t.duration > seconds as f64 + 60.0 {
+            // a clip far longer than the time its pieces cover = audio and video timestamps split apart: restart for
+            // the next one
+            if t.duration > covered.max(seconds as f64) + 60.0 {
                 log_line(&format!("save: clip is {:.0} s long, wanted {seconds} s - timestamps broke, restarting the recorder", t.duration));
                 RESTART_REC.store(true, Ordering::Relaxed);
             }
@@ -419,6 +442,49 @@ impl Recorder {
             log_line(&format!("save: ffmpeg (with silence): {}", m.trim().lines().take(3).collect::<Vec<_>>().join(" | ")));
         }
         Ok(o.status.success())
+    }
+}
+
+#[cfg(test)]
+mod pieces_tests {
+    use super::pieces_for;
+
+    /// piece end times, oldest first, `step` seconds apart
+    fn ends(n: usize, step: f64) -> Vec<f64> {
+        (0..n).map(|i| 1000.0 + i as f64 * step).collect()
+    }
+
+    #[test]
+    fn a_normal_pace_takes_what_it_always_took() {
+        // 300 s key: seconds / 2 + 1 = 151 pieces, as before
+        assert_eq!(pieces_for(&ends(400, 2.0), 300).0, 151);
+        assert_eq!(pieces_for(&ends(400, 2.0), 30).0, 16);
+    }
+
+    #[test]
+    fn a_slow_feed_takes_fewer_longer_pieces() {
+        // ~47 frames a second at 60 fps: 2.55 s pieces; 151 of them made a 382 s clip
+        let (n, covered) = pieces_for(&ends(400, 2.55), 300);
+        assert_eq!(n, 119);
+        assert!((300.0..310.0).contains(&covered), "{covered}");
+    }
+
+    #[test]
+    fn a_sleep_counts_as_one_piece() {
+        // an hour asleep between two pieces: still about 300 s of pieces, and the jump is left for the clock check
+        let mut e = ends(300, 2.0);
+        for x in e.iter_mut().skip(250) {
+            *x += 3600.0;
+        }
+        let (n, covered) = pieces_for(&e, 300);
+        assert_eq!(n, 151);
+        assert!(covered < 310.0, "{covered}");
+    }
+
+    #[test]
+    fn a_short_buffer_gives_all_it_has() {
+        assert_eq!(pieces_for(&ends(20, 2.0), 300), (20, 40.0));
+        assert_eq!(pieces_for(&[], 300), (0, 0.0));
     }
 }
 

@@ -30,6 +30,7 @@ thread_local! {
 /// what perf.rs reports). None where it can't be read.
 fn private_mb() -> Option<f64> {
     #[cfg(windows)]
+    // SAFETY: a zeroed counters struct with its size set; the current-process pseudo handle needs no closing.
     unsafe {
         use windows_sys::Win32::System::ProcessStatus::{K32GetProcessMemoryInfo, PROCESS_MEMORY_COUNTERS_EX2};
         let mut c: PROCESS_MEMORY_COUNTERS_EX2 = std::mem::zeroed();
@@ -75,6 +76,7 @@ fn trim_linux() {
     }
     let Ok(maps) = std::fs::read_to_string("/proc/self/maps") else { return };
     for (start, end) in pageout_ranges(&maps) {
+        // SAFETY: the ranges come from this process's own /proc/self/maps; MADV_PAGEOUT only moves pages out, it never changes what they hold.
         unsafe {
             madvise(start as *mut std::ffi::c_void, end - start, MADV_PAGEOUT);
         }
@@ -110,6 +112,7 @@ fn pageout_ranges(maps: &str) -> Vec<(usize, usize)> {
 pub fn trim() -> String {
     let before = private_mb();
     #[cfg(windows)]
+    // SAFETY: the current-process pseudo handle; emptying the working set only pages memory out.
     unsafe {
         windows_sys::Win32::System::ProcessStatus::K32EmptyWorkingSet(windows_sys::Win32::System::Threading::GetCurrentProcess());
     }

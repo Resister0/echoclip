@@ -107,6 +107,7 @@ pub fn free_space(dir: &Path) -> Option<u64> {
         use std::os::windows::ffi::OsStrExt;
         let w: Vec<u16> = dir.as_os_str().encode_wide().chain(std::iter::once(0)).collect();
         let mut avail: u64 = 0;
+        // SAFETY: the path is NUL-terminated and lives through the call.
         let ok = unsafe {
             windows::Win32::Storage::FileSystem::GetDiskFreeSpaceExW(windows::core::PCWSTR(w.as_ptr()), Some(&mut avail as *mut u64), None, None)
         };
@@ -1191,6 +1192,7 @@ impl Recorder {
                         log_line(&format!("cloud: moved {old_rel} -> {new_rel} in Echo Cloud"));
                         if only_ec { return }
                     }
+                    // OLD-ECHO: a server without /upload answers "not found" - keys are used instead
                     Err(e) if e.contains("not found") && only_ec => {}   // older server: keys
                     Err(e) => { if only_ec { forget(&e); return; } ec_err = e; }   // multi: maybe not in Echo Cloud
                 }

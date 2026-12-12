@@ -79,6 +79,7 @@ mod win {
     const SIGDN_FILESYSPATH: i32 = 0x80058000u32 as i32;
 
     type VT = *const *const c_void;
+    // SAFETY: callers pass a live COM object, whose first field points at its vtable, and an index inside that vtable.
     unsafe fn slot(obj: *mut c_void, i: usize) -> *const c_void {
         let vt: VT = *(obj as *const VT);
         *vt.add(i)
@@ -88,6 +89,7 @@ mod win {
     }
 
     pub fn pick_folder(title: &str) -> Option<PathBuf> {
+        // SAFETY: functions loaded from ole32 with their documented signatures; the dialog's methods are taken from its vtable at IFileOpenDialog's slots, the dialog and the item are released once, the path string is freed once with CoTaskMemFree.
         unsafe {
             let ole = libloading::Library::new("ole32.dll").ok()?;
             let init: libloading::Symbol<unsafe extern "system" fn(*mut c_void, u32) -> i32> = ole.get(b"CoInitializeEx\0").ok()?;

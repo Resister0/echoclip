@@ -364,6 +364,7 @@ fn reg_text(key: &str, name: &str) -> Option<String> {
     let w = |s: &str| s.encode_utf16().chain([0]).collect::<Vec<u16>>();
     let mut buf = [0u16; 520];
     let mut len = (buf.len() * 2) as u32;
+    // SAFETY: NUL-terminated key and value names that live until the end of the statement; len tells Windows the buffer's size in bytes.
     let r = unsafe { RegGetValueW(HKEY_CURRENT_USER, w(key).as_ptr(), w(name).as_ptr(), RRF_RT_REG_SZ, std::ptr::null_mut(), buf.as_mut_ptr().cast(), &mut len) };
     (r == 0).then(|| String::from_utf16_lossy(&buf[..(len as usize / 2).saturating_sub(1)]))
 }

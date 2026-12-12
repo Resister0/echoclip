@@ -22,7 +22,7 @@ fn defaults() -> Value {
     json!({
         "hotkeys": [{"keys": "Alt+F10", "seconds": 30}, {"keys": "Alt+F11", "seconds": 180}],
         "resolution": "native", "fps": 60, "bitrate_mbps": 33,
-        "desktop_audio": true, "desktop_volume": 1.0, "mic": true, "mic_volume": 1.0, "mic_device": "",
+        "desktop_audio": true, "desktop_volume": 1.0, "mic": true, "mic_volume": 1.0, "mic_device": "", "desktop_device": "", "voice_device": "",
         "app_tracks": true, "fullscreen_games": true,
         "clips_dir": PathBuf::from(home).join("Videos").join("EchoClips").to_string_lossy(),
         "max_storage_gb": 0, "start_with_windows": false, "run_as_admin": false, "start_minimized": false, "close_to_tray": true,
@@ -88,6 +88,8 @@ pub struct Store {
     pub mic_test: String,
     /// the device "Windows default" / "System default" is now (Echo's list_mics default)
     pub mic_default: String,
+    /// output devices (name, label) + the default's name, for Audio > Sound devices (sound_devs.rs)
+    pub outs: (Vec<(String, String)>, String),
 }
 
 impl Store {
@@ -114,7 +116,7 @@ impl Store {
             v.entry(format!("{}_do", s.key)).or_insert(Value::String(String::new()));
             for e in s.events { v.entry(e.0).or_insert(Value::Bool(e.2)); }
         }
-        Store { file, v, found, listening: String::new(), sec: "hotkeys".into(), query: String::new(), games: vec![], usage: vec![], total: 0, monitors: vec![], mics: vec![], mic_test: String::new(), mic_default: String::new() }
+        Store { file, v, found, listening: String::new(), sec: "hotkeys".into(), query: String::new(), games: vec![], usage: vec![], total: 0, monitors: vec![], mics: vec![], mic_test: String::new(), mic_default: String::new(), outs: Default::default() }
     }
 
     /// settings.json changed behind our back (Echo's recorder saved the cloud sign-in): read it again
@@ -221,8 +223,15 @@ impl Store {
                 self.write(&[("rec_cq", json!(v as u64))])
             }
             "hk_add" => {
+                // 9 Dec 2026: a key and a length no other hotkey has (it was always Alt+F9 + 1 min, even when Alt+F9
+                // was taken); main.rs then has the new row wait for your own key
                 let mut hk = self.hotkeys();
-                hk.push(json!({"keys": "Alt+F9", "seconds": 60}));
+                let used: Vec<String> = self.v.values().filter_map(|x| x.as_str().map(String::from)).collect();
+                let taken = |k: &str| used.iter().any(|u| u == k) || hk.iter().any(|h| h["keys"].as_str() == Some(k));
+                let keys = ["Alt+F9", "Alt+F8", "Alt+F7", "Alt+F6", "Alt+F5"].into_iter().find(|k| !taken(k)).unwrap_or("Alt+F9");
+                let secs = [60, 120, 300, 15].into_iter().find(|s| !hk.iter().any(|h| h["seconds"].as_u64() == Some(*s))).unwrap_or(60);
+                hk.push(json!({"keys": keys, "seconds": secs}));
+                self.listening = format!("hk:{}", hk.len() - 1); // the new row waits for your key
                 self.write(&[("hotkeys", Value::Array(hk))])
             }
             _ if key.starts_with("hk_secs:") => {
@@ -328,7 +337,8 @@ impl Store {
         self.v.get("hotkeys").and_then(|x| x.as_array()).cloned().unwrap_or_default()
     }
 
-    /// a key combo arrived for the button that's listening (Echo's rules: one combo = one action, swap on clash)
+    /// a key combo arrived for the button that's listening (Echo's rules: one combo = one action, swap on clash - except
+    /// a clip key with Screenshot / Bookmark / Record, which share it since 11 Dec 2026: keyshare.rs)
     pub fn key(&mut self, combo: &str) -> Option<String> {
         let me = std::mem::take(&mut self.listening);
         if me.is_empty() {
@@ -365,7 +375,9 @@ impl Store {
         let mut all: Vec<String> = ["shot", "mark", "long", "mute", "show"].iter().map(|s| s.to_string()).collect();
         all.extend((0..hk.len()).map(|i| format!("hk:{i}")));
         let old = get(self, &hk, &me);
-        let other = all.iter().find(|i| **i != me && get(self, &hk, i) == combo).cloned();
+        let on_key: Vec<String> = all.iter().filter(|i| **i != me && get(self, &hk, i) == combo).cloned().collect();
+        let share = !on_key.is_empty() && on_key.iter().all(|o| crate::keyshare::shares(&me, o));
+        let other = if share { None } else { on_key.first().cloned() };
         let mut writes: Vec<(String, Value)> = vec![];
         let mut put = |i: &str, v: &str, hk: &mut Vec<Value>| match slot(i) {
             Some(k) => writes.push((k.to_string(), json!(v))),
@@ -376,7 +388,7 @@ impl Store {
             }
         };
         put(&me, combo, &mut hk);
-        let mut msg = None;
+        let mut msg = share.then(|| crate::keyshare::note(combo, &[on_key.clone(), vec![me.clone()]].concat()));
         if let Some(o) = &other {
             put(o, &old, &mut hk);
             msg = Some(format!("{} was used by {} - swapped", combo.replace('+', " + "), names(o)));
@@ -659,7 +671,7 @@ pub fn key_parts(keys: &str) -> Vec<String> {
     if keys.is_empty() {
         return vec![];
     }
-    keys.split('+').map(|k| k.trim_start_matches("Key").trim_start_matches("Digit").replace("Control", "Ctrl")).collect()
+    keys.split('+').map(|k| crate::mousekeys::label(k).unwrap_or_else(|| k.trim_start_matches("Key").trim_start_matches("Digit").replace("Control", "Ctrl"))).collect()
 }
 
 fn pad_name(bits: u64) -> String {
@@ -940,6 +952,14 @@ impl Store {
                 };
                 q.push(R { kind: "qnote", sub: note.into(), ..Default::default() });
                 out.push(bx("Quality", q));
+                // 10 Dec 2026: Record whole games is offered here too (also Settings > Quality > Recording and the Record button's menu)
+                out.push(bx("Whole games", vec![self.sw("auto_record", "Record whole games", "Record starts by itself when a game opens and saves when the game closes.")]));
+                // 10 Dec 2026: starting with the PC is asked, never switched on for you (stays off unless turned on here or in App Settings)
+                // Start minimized (stays in the tray) as in Settings > App Settings, greyed out while starting with the PC is off
+                let mut tray = self.sw("start_minimized", "Start minimized", "When Echo starts with your PC it stays in the tray (opening Echo yourself always shows the window)");
+                tray.dep = !self.b("start_with_windows");
+                tray.why = if tray.dep { "Needs Start with your PC".into() } else { String::new() };
+                out.push(bx("Start with PC", vec![self.sw("start_with_windows", if cfg!(windows) { "Start with Windows" } else { "Start with your PC" }, "Echo starts when you sign in."), tray]));
                 if let Some(p) = find("hotkeys", &|r| r.act == "padset") {
                     out.push(bx("Controller", vec![p]));
                 }
@@ -1020,7 +1040,7 @@ impl Store {
                 own.push(self.hk("show", "Show / hide Echo", "Brings Echo up over your game, or back to the tray - no alt-tab", &self.s("show_key")));
                 own.push(self.hk("privacy", "Privacy", "Pauses recording and empties the replay buffer, e.g. before you type a password. Press again to record again", &self.s("privacy_key")));
                 let ptt_sub = format!(
-                    "{} - a single key (e.g. V, Caps Lock, Left Alt)",
+                    "{} - a single key or mouse button (e.g. V, Caps Lock, Mouse 4)",
                     if self.b("push_to_talk") { "Hold it to record your mic" } else { "Turn on Push-to-talk under Audio to use it" }
                 );
                 mic.push(self.hk("ptt", "Push-to-talk key", &ptt_sub, &self.s("ptt_key")));
@@ -1032,7 +1052,8 @@ impl Store {
                     }
                 }
                 let mut hkbox = bx("Hotkeys", rows);
-                hkbox.btn = "+ Add hotkey".into();
+                // 9 Dec 2026: it adds a save key (another length), so it says so - "Add hotkey" read as "pick any action"
+                hkbox.btn = "+ Add clip key".into();
                 hkbox.act = "hkadd".into();
                 let pad = R {
                     kind: "button",
@@ -1194,9 +1215,12 @@ impl Store {
                     mics.push(opt(&curmic, &format!("{} (not connected)", echo_core::recorder::mic_label(&curmic))));
                 }
                 let src = vec![
-                    self.pct_slider("desktop_volume", "Desktop audio", "Everything playing on your default output device", 2.0, Some("desktop_audio")),
+                    self.pct_slider("desktop_volume", "Desktop audio", &crate::sound_devs::desktop_sub(&self.outs.0, &self.s("desktop_device")), 2.0, Some("desktop_audio")),
                     self.pct_slider("mic_volume", "Microphone", if cfg!(windows) { "Your default Windows input device" } else { "Your default input device" }, 2.0, Some("mic")),
                 ];
+                // GitHub #6: the output devices desktop sound and voice chat are recorded from (sound_devs.rs, echo-core outdev.rs)
+                let devs = vec![dim(self.sel("desktop_device", "Game and desktop sound from", "Echo records what plays on this device. Using Wave Link, Sonar or VoiceMeeter? Pick its game device.", crate::sound_devs::opts(&self.outs.0, &self.outs.1, &self.s("desktop_device"), false)), !self.b("desktop_audio"), "Desktop audio is off"),
+                    dim(self.sel("voice_device", "Voice chat from", "By app finds Discord, TeamSpeak and the like by itself. Pick your mixer's chat device to record everything on it as voice chat.", crate::sound_devs::opts(&self.outs.0, &self.outs.1, &self.s("voice_device"), true)), !apps, "Needs Per-app tracks")];
                 let micbox = vec![
                     dim(self.sel("mic_device", "Microphone device", if cfg!(windows) { "Pick your headset mic if Windows' default is something else (like a controller)" } else { "Pick your headset mic if the default is something else (like a controller)" }, mics), mic_off, mic_why),
                     dim(self.sw("mic_denoise", "Remove mic background noise", "Filters out keyboard clicks, fans and hum from your mic (AI noise filter, light on the CPU)"), mic_off, mic_why),
@@ -1245,7 +1269,7 @@ impl Store {
                 (
                     "Audio".into(),
                     "What gets recorded into your clips. Volume changes apply instantly.".into(),
-                    vec![bx("Sources", src), bx("Microphone", micbox), bx("Mix (what players hear)", mix)],
+                    vec![bx("Sources", src), bx("Sound devices", devs), bx("Microphone", micbox), bx("Mix (what players hear)", mix)],
                     "Clips also store Mic and each app as separate tracks - press U in the editor to split them. Any microphone works (it's resampled automatically).".into(),
                 )
             }
@@ -1295,7 +1319,7 @@ impl Store {
                         "While a game is open",
                         vec![
                             opth("screen", "Whole monitor", "Records everything on the monitor, including Discord or anything else on top."),
-                            opth("game", "Only the game window", only),
+                            opth("game", "Only the game window", &crate::specs::window_hint(only)),
                         ],
                     ));
                 }
@@ -1480,7 +1504,7 @@ impl Store {
                     st.push(self.sw(
                         "shrink_av1",
                         "Shrink with AV1",
-                        "Your graphics card can make AV1 files: the same quality at about half the size. Copies, share links and cloud uploads still go out as H.264, so they play on every phone and PC.",
+                        "Your graphics card can make AV1 files: the same quality at about half the size. Copies, share links and cloud uploads still go out as H.264.",
                     ));
                 }
                 let names = vec![
@@ -1711,7 +1735,7 @@ impl Store {
                     self.sw(
                         "share_watermark",
                         "Watermark on share links",
-                        "The share page shows the Echo logo over the video, and it's on the preview picture in Discord (style under Clips & Storage). The clip itself is uploaded as it is, so links are quick.",
+                        "The share page shows the Echo logo over the video, and it's on the preview picture in Discord (style under Clips & Storage).",
                     ),
                     self.sw("auto_copy_link", "Copy the link after uploading", "When you upload a clip yourself, its share link lands on your clipboard"),
                     self.sel(
@@ -1777,7 +1801,7 @@ impl Store {
                     key: "bgfx".into(),
                     key2: "bgfx_still".into(),
                     label: "Background effect".into(),
-                    sub: "A light animation behind Echo. It pauses while Echo isn't in front (so it never costs your game anything) and hides in the player and editor.".into(),
+                    sub: "A light animation behind Echo. It pauses while Echo isn't in front and hides in the player and editor.".into(),
                     value: fx,
                     on2: still,
                     opts: vec![opt("", "Off"), opt("snow", "Snow"), opt("stars", "Stars"), opt("fireflies", "Fireflies"), opt("embers", "Embers"), opt("leaves", "Leaves"), opt("rain", "Rain")],
@@ -1824,6 +1848,9 @@ impl Store {
                 let (ch, _) = crate::setup::channel();
                 let ch = ch.as_str();
                 let ver = if ch == "stable" { format!("Echo {}", crate::lib_set::app_version()) } else { format!("Echo {} · {}", crate::lib_set::app_version(), crate::setup::channel_label(ch)) };
+                // share links and profiles are content others see: their rules + how to report, from the app (Store policy 11.12, 9 Dec 2026)
+                let mut rules = self.button("Rules for shared clips", "What may be shared with Echo's links and profiles. Every shared clip, profile and comment has a Report link on its page.", "Guidelines", "guidelines");
+                (rules.btn2, rules.act2) = ("Terms".into(), "terms".into());
                 let mut about = vec![
                     self.button(&ver, &upd_sub, &upd_btn, "updates"),
                     self.button(
@@ -1841,7 +1868,7 @@ impl Store {
                         kind: "switch",
                         key: "send_perf".into(),
                         label: "Send anonymous performance numbers".into(),
-                        sub: "With the update check: how much CPU and memory Echo used, your PC's model names (processor, graphics card, RAM, system), recording settings, and the error messages if the graphics card's encoder fails to start. No ID, nothing about you.".into(),
+                        sub: "With the update check: how much CPU and memory Echo used, your PC's model names (processor, graphics card, RAM, system), recording settings, the error messages if the graphics card's encoder fails to start, and a random install number. Nothing about you.".into(),
                         on: crate::perf::enabled(),
                         ..Default::default()
                     },
@@ -1855,6 +1882,7 @@ impl Store {
                         act2: "discord".into(),
                         ..Default::default()
                     },
+                    rules,
                 ];
                 // only where Echo can replace itself; lives in native_ui.json (autoupd.rs)
                 if crate::setup::can_self_update() {
@@ -1873,6 +1901,7 @@ impl Store {
                     self.sw("start_with_windows", if cfg!(windows) { "Start with Windows" } else { "Start with your PC" }, "Starts quietly in the tray and begins buffering"),
                     min,
                     self.sw("close_to_tray", "Close to tray", "The X button hides Echo; it keeps recording. Quit from the tray icon."),
+                    R { kind: "switch", key: "open_maximized".into(), label: "Open maximized".into(), sub: "Echo fills the screen each time it opens. Off: it opens as a window you can size yourself.".into(), on: crate::winopen::enabled(), ..Default::default() }, // winopen.rs, native_ui.json
                 ];
                 #[cfg(windows)]
                 let start = [start, vec![self.sw("run_as_admin", "Run as administrator", "For games that run as administrator: without it your keys don't reach them. Windows asks once; starting with Windows then needs no question.")]].concat();
@@ -2268,7 +2297,7 @@ pub fn system_light() -> bool {
 #[cfg(windows)]
 fn ask_light() -> bool {
     // RegGetValueW(HKCU, ...\Themes\Personalize, AppsUseLightTheme, RRF_RT_REG_DWORD) ⚠ untested
-    unsafe {
+    unsafe { // SAFETY: RegGetValueW loaded from advapi32 with its documented signature; NUL-terminated names and out values that outlive the call.
         let Ok(adv) = libloading::Library::new("advapi32.dll") else { return false };
         type F = unsafe extern "system" fn(isize, *const u16, *const u16, u32, *mut u32, *mut u32, *mut u32) -> i32;
         let Ok(f) = adv.get::<F>(b"RegGetValueW\0") else { return false };
@@ -2392,7 +2421,9 @@ pub fn combo(text: &str, ctrl: bool, alt: bool, shift: bool, meta: bool, single:
         // push-to-talk takes a modifier alone (Left Alt); other keys wait for the real key
         return if single { Some(code.to_string()) } else { None };
     }
-    let code = if let Some((_, c)) = named.iter().find(|(key, _)| k(*key) == text) {
+    let code = if let Some(m) = crate::mousekeys::name(text) {
+        m
+    } else if let Some((_, c)) = named.iter().find(|(key, _)| k(*key) == text) {
         c.to_string()
     } else {
         let ch = text.chars().next()?;
@@ -2457,6 +2488,9 @@ pub fn monitors() -> Vec<(String, String)> {
 #[cfg(test)]
 #[path = "settings_auto_tests.rs"]
 mod auto_tests;
+#[cfg(test)]
+#[path = "settings_share_tests.rs"]
+mod share_tests;
 
 #[cfg(test)]
 mod show_key_tests {
@@ -2466,7 +2500,7 @@ mod show_key_tests {
         let file = std::env::temp_dir().join(format!("echo-showkey-test-{}-{name}.json", std::process::id()));
         let _ = std::fs::remove_file(&file);
         let Value::Object(v) = defaults() else { panic!() };
-        Store { file, v, found: false, listening: String::new(), sec: "hotkeys".into(), query: String::new(), games: vec![], usage: vec![], total: 0, monitors: vec![], mics: vec![], mic_test: String::new(), mic_default: String::new() }
+        Store { file, v, found: false, listening: String::new(), sec: "hotkeys".into(), query: String::new(), games: vec![], usage: vec![], total: 0, monitors: vec![], mics: vec![], mic_test: String::new(), mic_default: String::new(), outs: Default::default() }
     }
 
     #[test]

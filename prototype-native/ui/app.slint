@@ -178,7 +178,7 @@ component NavBtn inherits Rectangle {
     opacity: FDrag.on && FDrag.src == root.folder && root.folder != "" ? 0.45 : 1;
     height: 42px;
     border-radius: T.r-m;
-    border-width: 1px;
+    border-width: 1phx;
     // 29 Nov 2026: the open row only gets a faint fill - its tile shows it's open; the mouse a fainter
     // one (text-coloured, so it follows any theme)
     background: zone == "into" || card-over ? T.accent.with-alpha(0.16) : on ? T.text.with-alpha(0.05) : ta.has-hover && !FDrag.on ? T.text.with-alpha(0.035) : transparent;
@@ -247,7 +247,7 @@ component NavBtn inherits Rectangle {
         y: root.zone == "before" ? -2px : parent.height - 1px;
         width: parent.width - self.x - 6px;
         height: 3px;
-        border-radius: 1.5px;
+        border-radius: self.height / 2;
         background: T.accent;
     }
     HorizontalLayout {
@@ -327,7 +327,7 @@ component NavBtn inherits Rectangle {
             y: (parent.height - self.height) / 2;
             height: 28px;
             border-radius: T.r-s;
-            border-width: 1px;
+            border-width: 1phx;
             border-color: T.accent;
             background: T.bg;
             property <bool> done;
@@ -390,7 +390,7 @@ component NewFolderBox inherits Rectangle {
         y: 6px;
         height: 28px;
         border-radius: T.r-s;
-        border-width: 1px;
+        border-width: 1phx;
         border-color: T.accent;
         background: T.bg;
         if nfi.text == "": Text {
@@ -524,7 +524,7 @@ component WinBtn inherits Rectangle {
         viewbox-height: 10;
         commands: root.kind == "min" ? "M0 5 L10 5" : root.kind == "max" ? "M0.5 0.5 L9.5 0.5 L9.5 9.5 L0.5 9.5 Z" : root.kind == "restore" ? "M2.5 0.5 L9.5 0.5 L9.5 7.5 M0.5 2.5 L7.5 2.5 L7.5 9.5 L0.5 9.5 Z" : "M0 0 L10 10 M10 0 L0 10";
         stroke: ta.has-hover && root.kind == "close" ? white : T.muted;
-        stroke-width: 1px;
+        stroke-width: 1phx;
     }
 }
 
@@ -854,7 +854,7 @@ export component AppWindow inherits Window {
         Rectangle {
             background: @linear-gradient(180deg, T.rail.with-alpha(0.0) 0%, T.rail.with-alpha(0.55) 60%, T.rail 100%);
         }
-        Rectangle { y: parent.height - 1px; height: 1px; background: T.line; }
+        Rectangle { y: parent.height - 1px; height: 1phx; background: T.line; }
         TouchArea {
             pointer-event(e) => {
                 if (e.button == PointerEventButton.left && e.kind == PointerEventKind.down && root.custom-frame && !root.drag-on-move) {
@@ -970,7 +970,7 @@ export component AppWindow inherits Window {
                         y: (parent.height - 8px) / 2;
                         width: 8px;
                         height: 8px;
-                        border-radius: 4px;
+                        border-radius: self.height / 2;
                         background: root.rec-on ? T.ok : T.bad;
                     }
                     Text {
@@ -1343,7 +1343,7 @@ export component AppWindow inherits Window {
                         Rectangle {
                             y: 34px;
                             height: 2px;
-                            border-radius: 1px;
+                            border-radius: self.height / 2;
                             x: parent.sel == 0 ? pw0.x + (pw0.width - pw0.text-width) / 2 : parent.sel == 2 ? pw2.x + (pw2.width - pw2.text-width) / 2 : pw1.x + (pw1.width - pw1.text-width) / 2;
                             width: parent.sel == 0 ? pw0.text-width : parent.sel == 2 ? pw2.text-width : pw1.text-width;
                             background: @linear-gradient(90deg, T.g0 0%, T.g2 100%);
@@ -1357,7 +1357,7 @@ export component AppWindow inherits Window {
                         padding-left: 10px;
                         padding-right: 10px;
                         Rectangle {
-                            height: 1px;
+                            height: 1phx;
                             background: @linear-gradient(90deg, T.line.with-alpha(0) 0%, T.line.with-alpha(0.85) 20%, T.line.with-alpha(0.85) 80%, T.line.with-alpha(0) 100%);
                         }
                     }
@@ -1516,7 +1516,7 @@ export component AppWindow inherits Window {
                         background: @linear-gradient(180deg, T.rail 0%, T.rail.with-alpha(0) 100%);
                         Rectangle {
                             y: 0;
-                            height: 1px;
+                            height: 1phx;
                             background: T.line;
                         }
                     }
@@ -1541,7 +1541,7 @@ export component AppWindow inherits Window {
                             width: 3px;
                             y: (parent.height - parent.bar-h) * (-navfl.content-y / max(1px, parent.room));
                             height: parent.bar-h;
-                            border-radius: 1.5px;
+                            border-radius: self.width / 2;
                             background: sbta.has-hover || sbta.pressed ? T.muted : T.line;
                         }
                         sbta := TouchArea {
@@ -1637,7 +1637,7 @@ export component AppWindow inherits Window {
                                         y: 5px;
                                         width: 7px;
                                         height: 7px;
-                                        border-radius: 3.5px;
+                                        border-radius: self.height / 2;
                                         background: root.rail-health-k == 2 ? #ff5c7a : #ffb84d;
                                     }
                                 }
@@ -1986,7 +1986,7 @@ export component AppWindow inherits Window {
                                         y: 7px;
                                         width: max(18px, fn.preferred-width + 8px);
                                         height: 18px;
-                                        border-radius: 9px;
+                                        border-radius: self.height / 2;
                                         background: T.accent;
                                         fn := Text {
                                             text: root.factive.length;
@@ -2034,7 +2034,7 @@ export component AppWindow inherits Window {
                                     border-radius: T.r-m;
                                     // solid and without a glow: a glow behind a see-through box filled it with violet
                                     background: T.panel;
-                                    border-width: 1px;
+                                    border-width: 1phx;
                                     border-color: sti.has-focus ? T.accent : shov.has-hover ? T.line.mix(T.text, 0.9) : T.line;
                                     animate border-color { duration: 120ms; enabled: T.motion; }
                                     sta := TouchArea {
@@ -2174,7 +2174,7 @@ export component AppWindow inherits Window {
                             Rectangle {
                                 background: T.panel;
                                 border-radius: T.r-l;
-                                border-width: 1px;
+                                border-width: 1phx;
                                 border-color: T.line;
                                 drop-shadow-blur: 40px;
                                 drop-shadow-offset-y: 14px;
@@ -2321,7 +2321,7 @@ export component AppWindow inherits Window {
                                     height: 72px;
                                     border-radius: T.r-l;
                                     background: T.panel;
-                                    border-width: 1px;
+                                    border-width: 1phx;
                                     border-color: T.line;
                                     drop-shadow-blur: 30px;
                                     drop-shadow-offset-y: 10px;
@@ -2365,7 +2365,7 @@ export component AppWindow inherits Window {
         height: 54px;
         background: T.panel2;
         border-radius: T.r-l;
-        border-width: 1px;
+        border-width: 1phx;
         border-color: T.accent;
         drop-shadow-blur: 40px;
         drop-shadow-offset-y: 12px;
@@ -2438,7 +2438,7 @@ export component AppWindow inherits Window {
             Rectangle {
                 background: T.panel;
                 border-radius: T.r-l;
-                border-width: 1px;
+                border-width: 1phx;
                 border-color: T.line;
                 drop-shadow-blur: 40px;
                 drop-shadow-offset-y: 14px;
@@ -2480,7 +2480,7 @@ export component AppWindow inherits Window {
                             }
                         }
                         Rectangle {
-                            height: 1px;
+                            height: 1phx;
                             background: T.line;
                         }
                         HorizontalLayout {
@@ -2498,7 +2498,7 @@ export component AppWindow inherits Window {
                             Rectangle {
                                 horizontal-stretch: 1;
                                 border-radius: T.r-m;
-                                border-width: 1px;
+                                border-width: 1phx;
                                 border-color: nf.has-focus ? T.accent : T.line;
                                 background: T.bg;
                                 if nf.text == "": Text {
@@ -2578,7 +2578,7 @@ export component AppWindow inherits Window {
         drop-shadow-blur: 16px;
         drop-shadow-color: #00000040;
         drop-shadow-offset-y: -16px;
-        Rectangle { y: 0; height: 1px; background: T.line; }
+        Rectangle { y: 0; height: 1phx; background: T.line; }
         stpop-ta := TouchArea { }
         stl := VerticalLayout {
             y: (1 - stpop.k) * 8px;
@@ -2927,7 +2927,7 @@ export component AppWindow inherits Window {
         animate opacity { duration: Lib.ctrl-inst ? 0ms : 150ms; enabled: T.motion; }
         visible: self.opacity > 0.01;
         background: T.panel;
-        border-width: 1px;
+        border-width: 1phx;
         border-color: T.line;
         border-radius: T.r-m;
         drop-shadow-blur: 30px;
@@ -2972,7 +2972,7 @@ export component AppWindow inherits Window {
         height: 32px;
         background: T.panel2;
         border-radius: T.r-m;
-        border-width: 1px;
+        border-width: 1phx;
         border-color: CDrag.hit ? T.accent : T.line;
         drop-shadow-blur: 20px;
         drop-shadow-offset-y: 6px;
@@ -3007,7 +3007,7 @@ export component AppWindow inherits Window {
         height: 32px;
         background: T.panel2;
         border-radius: T.r-m;
-        border-width: 1px;
+        border-width: 1phx;
         border-color: FDrag.zone != "" ? T.accent : T.line;
         drop-shadow-blur: 20px;
         drop-shadow-offset-y: 6px;

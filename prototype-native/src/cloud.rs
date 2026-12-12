@@ -81,7 +81,7 @@ fn link_life(d: u32) -> String {
 
 /// a job with a progress box: work(progress 0..1) on a thread, done on the UI thread
 /// `rel` (lower-case): the clip this job makes a share link for - while a copy of it is made first, the box says so
-/// ("Converting AV1 to H.264 so it plays everywhere… 40%") and gets a Cancel (10 Nov 2026)
+/// ("Converting AV1 to H.264… 40%") and gets a Cancel (10 Nov 2026)
 pub fn job(a: &AppWindow, title: &str, rel: Option<String>, work: impl FnOnce(&dyn Fn(f64)) -> Result<String, String> + Send + 'static, done: impl FnOnce(&AppWindow, Result<String, String>) + 'static) -> i32 {
     let id = crate::prog_box(title);
     crate::prog_set(id, None, None, Some(-1.0));
@@ -263,6 +263,14 @@ thread_local! {
 }
 
 /// Echo's wmHint (once ever): after the first share link, say the small Echo logo can be switched off
+/// 9 Dec 2026: a link copied while Echo isn't in front also shows the "Clip saved" popup (Windows:
+/// top right, never takes focus; Linux: a desktop notification), so nobody has to switch back to see it's ready
+fn link_popup(a: &AppWindow) {
+    if !crate::hdr_home::in_front(a) {
+        crate::popup::show("Link copied", "Paste it into Discord or anywhere", true, "");
+    }
+}
+
 pub fn wm_hint(a: &AppWindow, kind: &str) {
     let c = cfg();
     if if kind == "link" { !c.share_watermark } else { c.watermark_style == "off" } {
@@ -444,6 +452,7 @@ fn copy_link_now(a: &AppWindow, idx: usize, days: Option<u32>) {
                         crate::notes::say_act(crate::notes::Kind::Done, if local_only { format!("Uploaded - link copied, {life}") } else { format!("Link copied - {life}") }, "Open", move || crate::open_url(&u));
                     }
                     wm_hint(a, "link");
+                    link_popup(a);
                 }
                 // several clouds and the clip sits on Filen: the Filen message instead of rclone's error
                 Err(_) if multi_filen && !local_only => filen_only(a),
@@ -495,7 +504,7 @@ fn menu_pick(a: &AppWindow, v: &str) {
                 },
                 |a, res| {
                     match res {
-                        Ok(x) => crate::toast(a, if x == "link" { "Uploaded - link copied" } else { "Uploaded" }),
+                        Ok(x) => { crate::toast(a, if x == "link" { "Uploaded - link copied" } else { "Uploaded" }); if x == "link" { link_popup(a); } }
                         Err(e) => crate::toast(a, e),
                     }
                     sync_ui(a);
@@ -519,7 +528,7 @@ fn menu_pick(a: &AppWindow, v: &str) {
                 let go = move |a: &AppWindow| free_local(a, r, rel, path);
                 match kind {
                     "h264" => crate::confirm_box(&a, "Free up space on this PC?",
-                        &format!("The cloud keeps an H.264 copy of \"{shown}\" (plays everywhere, {}). The AV1 original ({}) is deleted from this PC.", fsz(cloud), fsz(local)),
+                        &format!("The cloud keeps an H.264 copy of \"{shown}\" ({}). The AV1 original ({}) is deleted from this PC.", fsz(cloud), fsz(local)),
                         "Free up space", go),
                     "smaller" => crate::confirm_box(&a, "Free up space on this PC?",
                         &format!("Echo Cloud keeps a smaller copy of \"{shown}\" (up to 1080p, only the mixed sound track, {}). The original ({}) is deleted from this PC.", fsz(cloud), fsz(local)),
@@ -599,7 +608,7 @@ fn free_local(a: &AppWindow, r: &'static Recorder, rel: String, path: String) {
             busy_end(&rel);
             match res {
                 Ok(s) if s == "smaller" => crate::toast(a, "Removed from this PC - Echo Cloud keeps its smaller copy"),
-                Ok(s) if s == "h264" => crate::toast(a, "Removed from this PC - the cloud keeps its H.264 copy (plays everywhere)"),
+                Ok(s) if s == "h264" => crate::toast(a, "Removed from this PC - the cloud keeps its H.264 copy"),
                 Ok(_) => crate::toast(a, "Removed from this PC - still in the cloud"),
                 Err(e) => crate::toast(a, e),
             }

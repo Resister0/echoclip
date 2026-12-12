@@ -211,6 +211,7 @@ fn open_lib() -> Result<libloading::Library, String> {
     let mut lib = None;
     // ECHO_MPV_LIB=<file>: load exactly this libmpv first (testing the AppImage's bundled one on a PC that has mpv)
     if let Some(p) = std::env::var_os("ECHO_MPV_LIB") {
+        // SAFETY: loading libmpv runs its start-up code; it is the mpv library the person picked with ECHO_MPV_LIB.
         match unsafe { libloading::Library::new(&p) } {
             Ok(l) => lib = Some(l),
             Err(e) => tried.push(format!("ECHO_MPV_LIB: {e}")),
@@ -223,6 +224,7 @@ fn open_lib() -> Result<libloading::Library, String> {
         for d in &dirs {
             let p = d.join(n);
             if p.exists() {
+                // SAFETY: loading libmpv runs its start-up code; these are the known libmpv file names next to Echo.
                 match unsafe { libloading::Library::new(&p) } {
                     Ok(l) => {
                         lib = Some(l);
@@ -233,6 +235,7 @@ fn open_lib() -> Result<libloading::Library, String> {
                 }
             }
         }
+        // SAFETY: loading libmpv runs its start-up code; the system's own libmpv by its usual name.
         match unsafe { libloading::Library::new(n) } {
             Ok(l) => {
                 lib = Some(l);
@@ -311,6 +314,26 @@ pub fn base_vf(copied: bool) -> &'static str {
     }
 }
 
+/// 9 Dec 2026: the decoder mpv picked hands over GPU frames that base_vf can't turn into RGB (only VAAPI's can): NVIDIA's
+/// nvdec / cuda, vdpau, vulkan. Those reach the drawing as 2-plane NV12, which Echo's GL path draws with stripes and
+/// blocks (seen on an RTX 3050 laptop, Linux Mint 22.3, 2.0.48), so the player switches to the copy-back form.
+pub fn needs_copy(hw_current: &str) -> bool {
+    !base_vf(false).is_empty() && !hw_current.is_empty() && hw_current != "no" && !hw_current.ends_with("-copy") && !hw_current.starts_with("vaapi")
+}
+
+/// the player's check once mpv says which decoder runs: a decoder `needs_copy` names switches the player (and, through
+/// `hwdec`, the next clips and the editor) to copy-back with its in-memory filter. ECHO_HWDEC set by hand wins.
+/// Returns the log line when it switched.
+pub fn copy_back_if_needed(m: &Mpv, hwdec: &mut String, hw_current: &str) -> Option<String> {
+    if hwdec.contains("copy") || std::env::var("ECHO_HWDEC").is_ok() || !needs_copy(hw_current) {
+        return None;
+    }
+    *hwdec = "auto-copy-safe".into();
+    m.set("hwdec", hwdec);
+    m.command(&["vf", "set", &with_base_vf("", true)]);
+    Some(format!("player: {hw_current} hands over frames Echo draws with stripes - decoding with copy-back"))
+}
+
 /// hwdec value -> frames come out in memory (no GPU surfaces)
 pub fn hwdec_copies(hwdec: &str) -> bool {
     hwdec == "no" || hwdec.contains("copy")
@@ -336,6 +359,7 @@ impl Mpv {
     /// None = draw through the OpenGL render API into Slint's texture.
     pub fn new(hwdec: &str, wid: Option<i64>) -> Result<Mpv, String> {
         let api = load_api()?;
+        // SAFETY: mpv_create takes no arguments; a null handle is checked below.
         let h = unsafe { (api.create)() };
         if h.is_null() {
             return Err("mpv_create failed".into());
@@ -396,33 +420,39 @@ impl Mpv {
                 }
             }
         }
+        // SAFETY: m.h is the live handle from mpv_create.
         let r = unsafe { (m.api.initialize)(m.h) };
         if r < 0 {
             return Err(format!("mpv_initialize: {}", m.err(r)));
         }
         if let Some(f) = m.api.request_log {
             // "v" for libass's font choices (written to proto.log once each); only errors become last_err
+            // SAFETY: the live handle and a C string that lives until the end of the statement.
             unsafe { f(m.h, cs("v").as_ptr()) };
         }
         Ok(m)
     }
 
     fn err(&self, r: c_int) -> String {
+        // SAFETY: mpv_error_string returns a static C string for any error code.
         unsafe { CStr::from_ptr((self.api.error_string)(r)).to_string_lossy().into_owned() }
     }
 
     pub fn set_option(&self, k: &str, v: &str) {
+        // SAFETY: the live handle and C strings that live until the end of the statement.
         unsafe { (self.api.set_option_string)(self.h, cs(k).as_ptr(), cs(v).as_ptr()) };
     }
 
     pub fn set(&self, k: &str, v: &str) {
         let t = std::time::Instant::now();
+        // SAFETY: the live handle and C strings that live until the end of the statement.
         unsafe { (self.api.set_property_string)(self.h, cs(k).as_ptr(), cs(v).as_ptr()) };
         slow_call("set", k, t);
     }
 
     pub fn get(&self, k: &str) -> Option<String> {
         let t = std::time::Instant::now();
+        // SAFETY: the live handle; a non-null answer is a C string mpv owns until mpv_free, called below.
         unsafe {
             let p = (self.api.get_property_string)(self.h, cs(k).as_ptr());
             slow_call("get", k, t);
@@ -448,6 +478,7 @@ impl Mpv {
         let mut p: Vec<*const c_char> = args.iter().map(|a| a.as_ptr()).collect();
         p.push(ptr::null());
         let mut node = Node { u: NodeU { int64: 0 }, format: 0 };
+        // SAFETY: the argument list is NUL-terminated and outlives the call; the node's map is read only within num entries and freed once with mpv_free_node_contents.
         unsafe {
             if run(self.h, p.as_ptr(), &mut node) < 0 {
                 return None;
@@ -494,6 +525,7 @@ impl Mpv {
         let mut p: Vec<*const c_char> = c.iter().map(|a| a.as_ptr()).collect();
         p.push(ptr::null());
         let t = std::time::Instant::now();
+        // SAFETY: the live handle and a NUL-terminated list of C strings that outlive the call.
         unsafe { (self.api.command)(self.h, p.as_ptr()) };
         slow_call("command", args.first().copied().unwrap_or(""), t);
     }
@@ -505,12 +537,14 @@ impl Mpv {
         let c: Vec<CString> = args.iter().map(|a| cs(a)).collect();
         let mut p: Vec<*const c_char> = c.iter().map(|a| a.as_ptr()).collect();
         p.push(ptr::null());
+        // SAFETY: the live handle and a NUL-terminated list of C strings that outlive the call (mpv copies them for the async command).
         unsafe { run(self.h, 0, p.as_ptr()) };
     }
 
     /// Empty mpv's event queue (state is read by polling properties, except the "new file's first picture is on
     /// screen" moment below).
     pub fn drain_events(&self) {
+        // SAFETY: the live handle; each event pointer is valid until the next mpv_wait_event call and is only read before it.
         unsafe {
             loop {
                 let e = (self.api.wait_event)(self.h, 0.0);
@@ -621,11 +655,13 @@ impl Mpv {
         params.append(&mut extra);
         params.push(RenderParam { kind: P_INVALID, data: ptr::null_mut() });
         let mut rc = ptr::null_mut();
+        // SAFETY: the live handle and a parameter list ended by P_INVALID that outlives the call.
         let r = unsafe { (self.api.rc_create)(&mut rc, self.h, params.as_mut_ptr()) };
         if r < 0 {
             return Err(format!("mpv_render_context_create: {}", self.err(r)));
         }
         self.rc = rc;
+        // SAFETY: rc was just created; the callback and its context outlive the render context (freed in free_render_context).
         unsafe { (self.api.rc_set_update_callback)(rc, Some(on_update), update_ctx) };
         Ok(())
     }
@@ -639,11 +675,13 @@ impl Mpv {
             RenderParam { kind: P_INVALID, data: ptr::null_mut() },
         ];
         let mut rc = ptr::null_mut();
+        // SAFETY: the live handle and a parameter list ended by P_INVALID that outlives the call.
         let r = unsafe { (self.api.rc_create)(&mut rc, self.h, params.as_mut_ptr()) };
         if r < 0 {
             return Err(format!("mpv software renderer: {}", self.err(r)));
         }
         self.rc = rc;
+        // SAFETY: rc was just created; the callback and its context outlive the render context (freed in free_render_context).
         unsafe { (self.api.rc_set_update_callback)(rc, Some(on_update), update_ctx) };
         Ok(())
     }
@@ -663,6 +701,7 @@ impl Mpv {
             RenderParam { kind: P_SW_POINTER, data: buf.as_mut_ptr() as *mut c_void },
             RenderParam { kind: P_INVALID, data: ptr::null_mut() },
         ];
+        // SAFETY: rc is non-null (checked above) and buf holds stride * h bytes (checked above).
         unsafe { (self.api.rc_render)(self.rc, params.as_mut_ptr()) >= 0 }
     }
 
@@ -675,6 +714,7 @@ impl Mpv {
         if self.rc.is_null() {
             return 0;
         }
+        // SAFETY: rc is non-null (checked above).
         unsafe { (self.api.rc_update)(self.rc) }
     }
 
@@ -693,12 +733,14 @@ impl Mpv {
             RenderParam { kind: P_INVALID, data: ptr::null_mut() },
         ];
         let t = std::time::Instant::now();
+        // SAFETY: rc is non-null (checked above); the parameter list outlives the call.
         unsafe { (self.api.rc_render)(self.rc, params.as_mut_ptr()) };
         slow_call("render", "", t);
     }
 
     pub fn report_swap(&self) {
         if !self.rc.is_null() {
+            // SAFETY: rc is non-null (checked above).
             unsafe { (self.api.rc_report_swap)(self.rc) };
         }
     }
@@ -706,6 +748,7 @@ impl Mpv {
     /// Free the render context (needs the GL context current).
     pub fn free_render_context(&mut self) {
         if !self.rc.is_null() {
+            // SAFETY: rc is non-null and is set to null right after, so it is freed once.
             unsafe { (self.api.rc_free)(self.rc) };
             self.rc = ptr::null_mut();
         }
@@ -715,6 +758,7 @@ impl Mpv {
 impl Drop for Mpv {
     fn drop(&mut self) {
         self.free_render_context();
+        // SAFETY: the render context is freed first; the handle is destroyed once, here.
         unsafe { (self.api.terminate_destroy)(self.h) };
     }
 }
@@ -733,4 +777,21 @@ fn slow_call(what: &str, k: &str, t: std::time::Instant) {
     }
     SLOW_LINES.with(|n| n.set(n.get() + 1));
     crate::lib_net::log_line(&format!("mpv: {what} {k} took {ms} ms"));
+}
+
+#[cfg(all(test, not(windows)))]
+mod tests {
+    use super::needs_copy;
+
+    #[test]
+    fn only_non_vaapi_gpu_frames_switch_to_copy_back() {
+        // NVIDIA's decoders (and other GPU-frame decoders) skip the VAAPI filter: copy-back
+        for hw in ["nvdec", "cuda", "vdpau", "vulkan"] {
+            assert!(needs_copy(hw), "{hw}");
+        }
+        // VAAPI frames get the GPU's RGB filter; frames in memory and software decoding are already clean
+        for hw in ["vaapi", "vaapi-copy", "nvdec-copy", "auto-copy", "no", ""] {
+            assert!(!needs_copy(hw), "{hw}");
+        }
+    }
 }

@@ -352,6 +352,7 @@ impl Recorder {
                     if r.is_ok() { self.note_speed(Some((fsize, tp.elapsed().as_secs_f64())), None); }
                 }
                 // older server without /upload: the keys still work
+                // OLD-ECHO: a server without /upload (before 2.0.x) - kept for the time between a release and its deploy
                 Err(e) if e.contains("not found") => log_line("echo cloud: server has no /upload yet - uploading with keys"),
                 Err(e) => r = Err(e),
             } }

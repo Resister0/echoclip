@@ -40,6 +40,8 @@ pub mod vsynclock; // keeps the Windows screen capture between the monitor's ref
 pub mod failtext; // why an encoder try failed, for the admin page
 #[path = "../../../src-tauri/src/diskcheck.rs"]
 pub mod diskcheck; // room for the replay buffer and the next clip
+#[path = "../../../src-tauri/src/logprivacy.rs"]
+pub mod logprivacy; // Send log leaves out the home folder and the account name in paths
 #[path = "../../../src-tauri/src/storagecap.rs"]
 pub mod storagecap; // which clips make room under the Storage limit (never favourites) and the report for the app
 #[path = "../../../src-tauri/src/loudness.rs"]

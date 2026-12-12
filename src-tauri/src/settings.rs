@@ -69,6 +69,10 @@ pub struct Settings {
     pub mic_volume: f32,
     /// microphone name ("" = Windows default recording device)
     pub mic_device: String,
+    /// GitHub #6 (10 Dec 2026, recorder/outdev.rs): the output device desktop sound comes from ("" = the system default)
+    /// and the one voice chat comes from ("" = voice apps by name, as before) - for Wave Link, Sonar, VoiceMeeter...
+    pub desktop_device: String,
+    pub voice_device: String,
     /// extra audio tracks for the game, Discord and browsers (Windows 10 2004+ per-app capture)
     pub app_tracks: bool,
     pub clips_dir: String,
@@ -310,6 +314,8 @@ impl Default for Settings {
             mic: true,
             mic_volume: 1.0,
             mic_device: String::new(),
+            desktop_device: String::new(),
+            voice_device: String::new(),
             app_tracks: true,
             clips_dir: PathBuf::from(home).join("Videos").join("EchoClips").to_string_lossy().into(),
             max_storage_gb: 0,
@@ -717,6 +723,8 @@ impl Settings {
             || self.desktop_audio != new.desktop_audio
             || self.mic != new.mic
             || self.mic_device != new.mic_device
+            || self.desktop_device != new.desktop_device
+            || self.voice_device != new.voice_device
             || self.app_tracks != new.app_tracks
             || self.mic_denoise != new.mic_denoise
             || self.monitor != new.monitor
@@ -829,19 +837,23 @@ pub mod secret {
         use windows::Win32::Security::Cryptography::{CryptProtectData, CryptUnprotectData, CRYPTPROTECT_UI_FORBIDDEN, CRYPT_INTEGER_BLOB};
 
         fn take(out: CRYPT_INTEGER_BLOB) -> Vec<u8> {
+            // SAFETY: CryptProtectData / CryptUnprotectData filled `out` with a block of cbData bytes that we own until LocalFree.
             let v = unsafe { std::slice::from_raw_parts(out.pbData, out.cbData as usize) }.to_vec();
+            // SAFETY: the block from CryptProtectData / CryptUnprotectData, freed once, after the copy.
             unsafe { let _ = LocalFree(HLOCAL(out.pbData as *mut core::ffi::c_void)); }
             v
         }
         pub fn protect(data: &[u8]) -> Option<Vec<u8>> {
             let inp = CRYPT_INTEGER_BLOB { cbData: data.len() as u32, pbData: data.as_ptr() as *mut u8 };
             let mut out = CRYPT_INTEGER_BLOB::default();
+            // SAFETY: inp points at `data`, which outlives the call; Windows allocates `out`.
             unsafe { CryptProtectData(&inp, windows::core::w!("Echo"), None, None, None, CRYPTPROTECT_UI_FORBIDDEN, &mut out) }.ok()?;
             Some(take(out))
         }
         pub fn unprotect(data: &[u8]) -> Option<Vec<u8>> {
             let inp = CRYPT_INTEGER_BLOB { cbData: data.len() as u32, pbData: data.as_ptr() as *mut u8 };
             let mut out = CRYPT_INTEGER_BLOB::default();
+            // SAFETY: inp points at `data`, which outlives the call; Windows allocates `out`.
             unsafe { CryptUnprotectData(&inp, None, None, None, None, CRYPTPROTECT_UI_FORBIDDEN, &mut out) }.ok()?;
             Some(take(out))
         }

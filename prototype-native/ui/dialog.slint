@@ -73,7 +73,7 @@ export component DialogLayer inherits Rectangle {
         height: col.preferred-height;
         background: T.panel;
         border-radius: T.r-l;
-        border-width: 1px;
+        border-width: 1phx;
         border-color: T.line;
         drop-shadow-blur: 60px;
         drop-shadow-offset-y: 20px;
@@ -149,7 +149,7 @@ export component DialogLayer inherits Rectangle {
                     clip: true;
                     background: T.panel2;
                     border-radius: T.r-m;
-                    border-width: 1px;
+                    border-width: 1phx;
                     border-color: ti.has-focus ? T.accent : T.line;
                     if ti.text == "": Text {
                         x: 10px;
@@ -198,7 +198,7 @@ export component DialogLayer inherits Rectangle {
                         clip: true;
                         background: T.panel2;
                         border-radius: T.r-m;
-                        border-width: 1px;
+                        border-width: 1phx;
                         border-color: ti2.has-focus ? T.accent : T.line;
                         if ti2.text == "": Text {
                             x: 10px;
@@ -246,7 +246,7 @@ export component DialogLayer inherits Rectangle {
                         y: 2px;
                         width: 16px;
                         height: 16px;
-                        border-radius: 4px;
+                        border-radius: T.r-s;
                         border-width: Dlg.checked ? 0px : 1px;
                         border-color: T.line;
                         background: Dlg.checked ? T.accent : T.panel2;

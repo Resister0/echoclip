@@ -43,7 +43,7 @@
         <span class="eptime"><b>0:00</b> <i>/</i> <span>0:00</span></span>
         <span class="epgrow"></span>
         <button class="epsp" data-a="speed" aria-label="Playback speed" aria-haspopup="true" aria-expanded="false"><span>Speed</span><b>1.00×</b></button>
-        <div class="epvol"><button class="eplbl" data-a="mute" aria-label="Mute">Vol</button><span class="eptk" role="slider" tabindex="0" aria-label="Volume" aria-valuemin="0" aria-valuemax="100">${ticks(10)}</span></div>
+        <div class="epvol"><button class="eplbl" data-a="mute" aria-label="Mute">Vol</button><span class="eptk" role="slider" tabindex="0" aria-label="Volume" aria-valuemin="0" aria-valuemax="100">${ticks(10)}<span class="eptip epvtip">100 %</span></span></div>
         <button class="epb" data-a="full" aria-label="Fullscreen">${svg("full")}</button>
       </div>
     </div>
@@ -87,6 +87,7 @@
   }
   const $ = (s) => ui.querySelector(s);
   const tl = $(".eptl"), done = $(".epdone"), buf = $(".epbuf"), knob = $(".epknob"), tip = $(".eptip");
+  const vtip = $(".epvtip"); // the volume in % over the ticks while the mouse is on them, like the app (9 Dec 2026)
   const bPlay = $('[data-a="play"]'), bMute = $('[data-a="mute"]'), bFull = $('[data-a="full"]'), vol = $(".epvol .eptk"), tNow = $(".eptime b"), tAll = $(".eptime span"), big = $(".epbig");
   const fmt = (t) => { t = Math.max(0, t || 0); const m = Math.floor(t / 60), s = Math.floor(t % 60); return `${m}:${String(s).padStart(2, "0")}`; };
   const dur = () => (isFinite(v.duration) ? v.duration : 0);
@@ -157,6 +158,7 @@
     light(vol, Math.round(v.volume * 10));
     vol.classList.toggle("muted", v.muted);
     vol.setAttribute("aria-valuenow", String(Math.round((v.muted ? 0 : v.volume) * 100)));
+    vtip.textContent = v.muted ? "Muted" : Math.round(v.volume * 100) + " %";
     bMute.textContent = v.muted ? "Muted" : "Vol";
     bMute.setAttribute("aria-label", v.muted ? "Unmute" : "Mute");
     try { localStorage.setItem("ep_vol", JSON.stringify({ v: v.volume, m: v.muted })); } catch (e) {}

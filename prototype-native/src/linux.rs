@@ -301,6 +301,7 @@ fn portal_trash(p: &Path) -> Result<(), String> {
     // 8 Dec 2026: read-write, like GLib's own Trash client - the portal won't trash a file the app only opened to read,
     // and answered 0 ("said no") for every clip in the Flatpak (a Bazzite player couldn't delete anything)
     let f = std::fs::OpenOptions::new().read(true).write(true).open(p).map_err(|e| e.to_string())?;
+    // SAFETY: the fd was just taken out of the File, so the OwnedFd is its only owner.
     let fd = unsafe { dbus::arg::OwnedFd::new(f.into_raw_fd()) };
     let c = dbus::blocking::Connection::new_session().map_err(|e| e.to_string())?;
     let px = c.with_proxy("org.freedesktop.portal.Desktop", "/org/freedesktop/portal/desktop", Duration::from_secs(20));

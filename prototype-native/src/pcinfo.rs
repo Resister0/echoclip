@@ -135,6 +135,7 @@ fn free_ram() -> String {
         format!("{:.1} GB", kb / 1048576.0)
     }
     #[cfg(windows)]
+    // SAFETY: a zeroed status struct with dwLength set.
     unsafe {
         use windows_sys::Win32::System::SystemInformation::{GlobalMemoryStatusEx, MEMORYSTATUSEX};
         let mut m: MEMORYSTATUSEX = std::mem::zeroed();
@@ -176,6 +177,7 @@ fn gpu_preference() -> Option<String> {
     let (k, v) = (w(r"Software\Microsoft\DirectX\UserGpuPreferences"), w(&exe));
     let mut buf = [0u16; 256];
     let mut size = (buf.len() * 2) as u32;
+    // SAFETY: NUL-terminated key and value names; size tells Windows the buffer's length in bytes.
     let r = unsafe { RegGetValueW(HKEY_CURRENT_USER, k.as_ptr(), v.as_ptr(), RRF_RT_REG_SZ, std::ptr::null_mut(), buf.as_mut_ptr() as *mut _, &mut size) };
     if r != 0 {
         return None;
@@ -220,6 +222,7 @@ fn linux_adapters() -> Vec<String> {
 /// "plugged in", "on battery, 54 %", "battery saver on" - laptops record slower on battery
 fn power() -> String {
     #[cfg(windows)]
+    // SAFETY: a zeroed status struct Windows fills.
     unsafe {
         use windows_sys::Win32::System::Power::{GetSystemPowerStatus, SYSTEM_POWER_STATUS};
         let mut s: SYSTEM_POWER_STATUS = std::mem::zeroed();
