@@ -1821,7 +1821,7 @@ export component AppWindow inherits Window {
                         }
                         if (!e.repeat) {
                             if (e.text == "s" || e.text == "S") { HomeState.act("copy"); return accept; }
-                            if (e.text == "l" || e.text == "L") { HomeState.act("link"); return accept; }
+                            if (e.text == "l" || e.text == "L") { HomeState.link-key += 1; return accept; } // home.slint sharebtn
                             if (e.text == "e" || e.text == "E") { HomeState.act("edit"); return accept; }
                             if (e.text == "k" || e.text == "K") { HomeState.act("keep"); return accept; }
                             if (e.text == Key.Delete) { HomeState.act("del"); return accept; }

@@ -7,6 +7,9 @@ internal builds). Release builds since the open-source switch come from this rep
 ### Fixed
 - Windows: when a game keeps the graphics card so busy that Echo gets fewer frames for a while, the clip sound stays in time with the picture (it could end up as much as 1 second late)
 - Long clips (like 5 minutes) are as long as their key again on a busy graphics card - a 5-minute clip could come out over 6 minutes long, and the recording started over after it
+- Free up space on this PC: the clip stays where it is in the list and turns into its cloud card, instead of vanishing for a moment and coming back
+- Home: the L key opens the share link box under the Share link button, like a click, instead of in the middle of the clip
+- Settings > Hotkeys takes numpad keys as themselves: Numpad * was saved as the 8 on the main keyboard. The numpad's keys show as "Num *", "Num 7" and so on
 ### Changed
 - Windows: when the mic test or the self-test gets no sound at all from the mic, it says to install the sound driver from your PC or motherboard maker (Windows' own driver can give Echo a silent mic while Discord hears it)
 

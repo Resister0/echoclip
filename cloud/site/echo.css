@@ -346,7 +346,8 @@
   .ec-hub { --p-h: 240px; }
 }
 
-/* the hero's lead and buttons start on the page's split line (col 8, x 841 at 1440), the h1 keeps cols 1-7 */
+/* the hero's lead and buttons start on the page's split line (col 8, x 841 at 1440), the h1 keeps cols 1-7 - since
+   12 Dec 2026 col 7 / cols 1-6 for the one-row downloads with the Store badge (the badge block at the end) */
 @media (min-width: 1280px) {
   html .hero--product:has(.hero__stage > :is([data-product], img, picture)) .hero__head .hero__lead,
   html .hero--product:has(.hero__stage > :is([data-product], img, picture)) .hero__head > .btn-row { grid-column: 8 / -1; }
@@ -1217,3 +1218,32 @@ main > section.section.dx--flip:not(.dx--w) > .wrap { grid-template-columns: min
     background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M5 5l14 14M19 5L5 19' stroke='%23a0a0ab' stroke-width='2.4' stroke-linecap='round'/%3E%3C/svg%3E") center / contain no-repeat; }
   #library .amain .vset:not(.vpage) .hrow:hover::after { opacity: 1; transition-duration: .07s; }
 }
+
+/* ---------------------------------------------------------------- the Microsoft Store badge in the hero (12 Dec 2026)
+   One row: the big download, the other system's download as a link, the badge, all at the button's height (site.js
+   puts the Linux button first for Linux visitors; the badge stays last). With full words the row needs ~560 px, so from
+   1280 px the text column starts a grid column earlier and the h1 is 12 % smaller (below). Narrower, the badge wraps
+   to its own line on the same left edge. A Store install skips the "Windows protected your PC" step, and the badge
+   says Echo is a checked app. */
+.msb { display: inline-flex; align-items: center; gap: 10px; height: var(--btn-h); padding: 0 16px 0 13px; background: #000;
+  border: 1px solid #ffffff40; border-radius: 8px; color: #fff; text-decoration: none; transition: transform .15s, border-color .15s; }
+.msb:hover { transform: translateY(-1px); border-color: #ffffff80; color: #fff; }
+.msb:active { transform: translateY(0); }
+.msb svg { width: 21px; height: 21px; flex: none; }
+.msb span { display: flex; flex-direction: column; line-height: 1.05; font-family: "Segoe UI", var(--font-text); }
+.msb small { font-size: 10.5px; letter-spacing: .2px; color: #e6e6e6; }
+.msb b { font-size: 18px; font-weight: 600; letter-spacing: -.2px; }
+@media (min-width: 640px) {
+  /* the link between the button and the badge: plain underlined words with a little room either side, no pill on
+     hover (the pull to the left at .hero__head .dl > .btn--primary + .btn--secondary is replaced here) */
+  html .hero__head .dl > .btn--secondary, html:not([data-motion="off"]) .hero__head .dl > .btn--secondary:is(:hover, :active) {
+    margin-left: 0; padding-inline: var(--s-3); background: none; border-color: transparent; transform: none;
+    text-decoration: underline; text-underline-offset: 4px; text-decoration-color: var(--line-strong); }
+  html .hero__head .dl > .btn--secondary:hover { text-decoration-color: currentColor; }
+}
+@media (min-width: 1280px) {
+  html .hero--product:has(.hero__stage > :is([data-product], img, picture)) .hero__head .hero__lead,
+  html .hero--product:has(.hero__stage > :is([data-product], img, picture)) .hero__head > .btn-row { grid-column: 7 / -1; }
+  html .hero--product:has(.hero__stage > :is([data-product], img, picture)) .hero__head h1 { grid-column: 1 / span 6; font-size: calc(var(--ly-h1) * .88); }
+}
+@media (max-width: 639px) { .dl > .msb { width: 100%; justify-content: center; } }

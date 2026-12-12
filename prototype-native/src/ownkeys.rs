@@ -52,6 +52,45 @@ pub fn caps_lock(ev: &winit::event::WindowEvent) -> Option<(bool, bool, bool, bo
     }
 }
 
+/// A numpad key pressed (not held down): its name ("NumpadMultiply", "Numpad7") and the held modifiers (ctrl, alt,
+/// shift, super). 12 Dec 2026: Slint only passes on the character a key types, so Numpad * came to Settings as "*"
+/// and was saved as Shift+8's key (Digit8) - the hotkey buttons get the numpad key from here instead
+/// (lib_set::numpad_to_settings). Only the keys both hotkey backends know (hotkey.rs, hotkey_linux.rs).
+pub fn numpad(ev: &winit::event::WindowEvent) -> Option<(String, (bool, bool, bool, bool))> {
+    use winit::event::{ElementState, WindowEvent};
+    use winit::keyboard::PhysicalKey;
+    let WindowEvent::KeyboardInput { event, .. } = ev else { return None };
+    let PhysicalKey::Code(code) = event.physical_key else { return None };
+    if event.state != ElementState::Pressed || event.repeat {
+        return None;
+    }
+    numpad_name(&format!("{code:?}")).map(|n| (n, MODS.with(|x| x.get())))
+}
+
+/// winit's key name -> the numpad key Echo saves, None for any other key
+fn numpad_name(code: &str) -> Option<String> {
+    let rest = code.strip_prefix("Numpad")?;
+    let known = (rest.len() == 1 && rest.as_bytes()[0].is_ascii_digit())
+        || matches!(rest, "Multiply" | "Add" | "Subtract" | "Divide" | "Decimal" | "Enter");
+    known.then(|| code.to_string())
+}
+
+/// "NumpadMultiply" -> "Num *", "Numpad7" -> "Num 7" (the key caps say which keyboard part)
+pub fn numpad_label(k: &str) -> Option<String> {
+    let rest = k.strip_prefix("Numpad")?;
+    let sym = match rest {
+        "Multiply" => "*",
+        "Add" => "+",
+        "Subtract" => "-",
+        "Divide" => "/",
+        "Decimal" => ".",
+        "Enter" => "Enter",
+        d if d.len() == 1 && d.as_bytes()[0].is_ascii_digit() => d,
+        _ => return None,
+    };
+    Some(format!("Num {sym}"))
+}
+
 /// winit key + held modifiers -> the combo text Settings saves ("Alt+F12", "Control+Shift+KeyC"; settings.rs
 /// combo). None for a modifier on its own.
 fn combo(ctrl: bool, alt: bool, shift: bool, sup: bool, code: &str) -> Option<String> {
@@ -78,6 +117,16 @@ fn combo(ctrl: bool, alt: bool, shift: bool, sup: bool, code: &str) -> Option<St
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn numpad_keys_keep_their_own_name() {
+        assert_eq!(numpad_name("NumpadMultiply").as_deref(), Some("NumpadMultiply"));
+        assert_eq!(numpad_name("Numpad7").as_deref(), Some("Numpad7"));
+        assert_eq!(numpad_name("NumpadEnter").as_deref(), Some("NumpadEnter"));
+        // a numpad key the hotkeys can't bind, and the main keyboard's 8
+        assert_eq!(numpad_name("NumpadEqual"), None);
+        assert_eq!(numpad_name("Digit8"), None);
+    }
+
     use winit::keyboard::KeyCode;
 
     #[test]
@@ -128,5 +177,22 @@ mod tests {
         assert_eq!(f(true, true, false, "F12"), None);
         assert_eq!(f(false, true, false, "F9"), None);
         echo_core::hotkey::set(&[]);
+    }
+}
+
+#[cfg(test)]
+mod numpad_key_tests {
+    use crate::settings::{combo, key_parts};
+
+    // 12 Dec 2026: Numpad * was saved as the main keyboard's 8 (a typed "*" is Shift+8 on a US layout)
+    #[test]
+    fn a_numpad_key_is_saved_and_shown_as_itself() {
+        assert_eq!(combo("NumpadMultiply", false, false, false, false, false).as_deref(), Some("NumpadMultiply"));
+        assert_eq!(combo("NumpadMultiply", false, true, false, false, false).as_deref(), Some("Alt+NumpadMultiply"));
+        assert_eq!(combo("Numpad7", false, false, false, false, true).as_deref(), Some("Numpad7"));
+        assert_eq!(key_parts("Alt+NumpadMultiply"), ["Alt", "Num *"]);
+        assert_eq!(key_parts("Numpad7"), ["Num 7"]);
+        // the main keyboard's * stays Shift+8's key
+        assert_eq!(combo("*", false, false, true, false, false).as_deref(), Some("Shift+Digit8"));
     }
 }

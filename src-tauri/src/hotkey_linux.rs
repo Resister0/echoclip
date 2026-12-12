@@ -123,6 +123,9 @@ fn xkb_of(code: &str) -> Option<String> {
         "ScrollLock" => "Scroll_Lock", "ArrowLeft" => "Left", "ArrowRight" => "Right", "ArrowUp" => "Up",
         "ArrowDown" => "Down", "Tab" => "Tab", "Enter" => "Return", "Backquote" => "grave", "Minus" => "minus",
         "Equal" => "equal", "CapsLock" => "Caps_Lock",
+        // 12 Dec 2026: the numpad's other keys (the digits are above)
+        "NumpadMultiply" => "KP_Multiply", "NumpadAdd" => "KP_Add", "NumpadSubtract" => "KP_Subtract",
+        "NumpadDivide" => "KP_Divide", "NumpadDecimal" => "KP_Decimal", "NumpadEnter" => "KP_Enter",
         _ => return None,
     }.into())
 }
@@ -476,6 +479,13 @@ mod tests {
         assert!(super::needs_app_id("org.freedesktop.DBus.Error.AccessDenied: Application ID not specified"));
         assert!(!super::needs_app_id("org.freedesktop.DBus.Error.ServiceUnknown: The name is not activatable"));
         assert!(!super::needs_app_id("Timeout was reached"));
+    }
+
+    #[test]
+    fn numpad_keys_have_portal_names() {
+        assert_eq!(super::xkb_of("NumpadMultiply").as_deref(), Some("KP_Multiply"));
+        assert_eq!(super::xkb_of("Numpad7").as_deref(), Some("KP_7"));
+        assert_eq!(super::xkb_of("NumpadEnter").as_deref(), Some("KP_Enter"));
     }
 
     #[test]

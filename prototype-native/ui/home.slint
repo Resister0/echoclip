@@ -28,6 +28,7 @@ export global HomeState {
     in-out property <string> label;        // "NEW SINCE YOU LAST LOOKED" / "YOUR LATEST CLIP" / "YOUR CLIPS"
     in-out property <bool> new-mode;       // the pager goes through new clips (else through all clips)
     in-out property <int> pos;             // the clip on show in that list (0 = first)
+    in-out property <int> link-key;        // +1 = the L key: Home's Share link button opens its menu under itself
     in-out property <int> count;
     in-out property <bool> can-prev;
     in-out property <bool> can-next;
@@ -859,7 +860,7 @@ export component HomePage inherits Rectangle {
                                         k: Play.inline-active ? "" : "L"; // playing: L = +10 s (player)
                                         // 7 Dec 2026: the link menu (copy, how long it lasts) drops down under the button, like a
                                         // Library card's Share - it copied a link at once with no choice
-                                        clicked => {
+                                        function open-link() {
                                             Cm.ax = sharebtn.absolute-position.x;
                                             Cm.ay = sharebtn.absolute-position.y + sharebtn.height + 4px;
                                             Cm.atop = sharebtn.absolute-position.y;
@@ -868,6 +869,11 @@ export component HomePage inherits Rectangle {
                                                 Cm.ax = -1px; // no menu (not signed in): the next one opens in the middle again
                                             }
                                         }
+                                        clicked => { self.open-link(); }
+                                        // 12 Dec 2026: the L key (app.slint) opens the same menu under this button too - it opened in
+                                        // the middle of the window, over the clip, away from the button it belongs to
+                                        property <int> key-seq: HomeState.link-key;
+                                        changed key-seq => { self.open-link(); }
                                     }
                                     PanelBtn {
                                         h: root.btn-h;

@@ -38,7 +38,7 @@ const ECT = (s) => (window.ECHO_T && window.ECHO_T[s]) || s;
     const a = e.target.closest && e.target.closest("a[href]");
     if (!a) return;
     const h = a.getAttribute("href");
-    const k = /discord\.(gg|com)/.test(h) ? "discord" : /github\.com/.test(h) ? "github" : /^\/pricing/.test(h) ? "plans"
+    const k = /discord\.(gg|com)/.test(h) ? "discord" : /github\.com/.test(h) ? "github" : /apps\.microsoft\.com/.test(h) ? "store" : /^\/pricing/.test(h) ? "plans"
       : /#storage$/.test(h) ? "storage" : /#features$/.test(h) ? "features" : /^\/changelog/.test(h) ? "changelog" : /#download$|^\/download\/?$/.test(h) ? "download" : "";
     if (k) send({ t: "click", k });
   }, true);

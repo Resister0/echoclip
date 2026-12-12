@@ -1071,6 +1071,14 @@ impl Recorder {
         if self.cloud_state().share_only.contains(&rel) {
             self.ec_keep(std::slice::from_ref(&rel)).map_err(|e| format!("Couldn't reach Echo Cloud to keep this clip - try again ({e})"))?;
         }
+        // 12 Dec 2026: the cloud list knows the clip BEFORE its file goes. The list only grows when the whole cloud is
+        // read again (cloud_refresh), so a clip uploaded since then had no cloud-only card yet: the library dropped it
+        // when the file went and brought it back after the next read - it looked deleted for a moment
+        let mut st = self.cloud_state();
+        if let Some(f) = cloud_file_for(&rel, self.cpath(&rel), cloud_size.unwrap_or(size), local_modified(path)).filter(|_| !st.files.iter().any(|f| f.rel == rel)) {
+            st.files.push(f);
+            self.save_cloud_state(&st);
+        }
         fs::remove_file(path).map_err(err)?;
         self.remove_if_empty(Path::new(path).parent());
         let mut st = self.cloud_state();
@@ -1417,6 +1425,42 @@ impl Recorder {
         }
         self.set_busy("");
         changed
+    }
+}
+
+/// the cloud list's entry for a clip that is in the cloud at `path` (where it really is under Echo/), made here instead of
+/// waiting for the next read of the whole cloud. None = `rel` isn't a clip path.
+fn cloud_file_for(rel: &str, path: String, size: u64, modified: u64) -> Option<CloudFile> {
+    let p = Path::new(rel);
+    Some(CloudFile {
+        name: p.file_stem()?.to_string_lossy().to_string(),
+        folder: p.parent().map(|x| x.to_string_lossy().to_string()).unwrap_or_default(),
+        size,
+        modified,
+        local: false,
+        rel: rel.to_string(),
+        path,
+    })
+}
+
+/// the clip file's own time (seconds), so its cloud-only card keeps its place in the list
+fn local_modified(path: &str) -> u64 {
+    fs::metadata(path).and_then(|m| m.modified()).ok().and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok()).map_or(0, |d| d.as_secs())
+}
+
+#[cfg(test)]
+mod freed_clip_tests {
+    use super::*;
+    #[test]
+    fn a_freed_clip_gets_its_cloud_entry_with_folder_name_and_place() {
+        let f = cloud_file_for("Minecraft/Minecraft 2026-12-10 23-26-09 (Echo).mp4", "2026/12 - December/10 - Thursday/Minecraft/Minecraft 2026-12-10 23-26-09 (Echo).mp4".into(), 347, 1_765_000_000).unwrap();
+        assert_eq!(f.folder, "Minecraft");
+        assert_eq!(f.name, "Minecraft 2026-12-10 23-26-09 (Echo)");
+        assert_eq!(f.rel, "Minecraft/Minecraft 2026-12-10 23-26-09 (Echo).mp4");
+        assert!(f.path.starts_with("2026/12"));
+        assert_eq!((f.size, f.modified, f.local), (347, 1_765_000_000, false));
+        // a clip at the top of the clips folder: no folder
+        assert_eq!(cloud_file_for("Clip 2026-12-12 06-45-07 (Echo).mp4", "x".into(), 1, 0).unwrap().folder, "");
     }
 }
 

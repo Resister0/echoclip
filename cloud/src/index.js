@@ -1362,7 +1362,8 @@ async function deleteAccount(req, user, env) {
 const BOT_UA = /bot|crawl|spider|slurp|preview|facebookexternalhit|embed|curl|wget|python|go-http|headless|lighthouse|monitor|scan/i;
 const SITE_PAGES = new Set(["/", "/download", "/vs-medal", "/pricing", "/changelog", "/privacy", "/terms", "/code-signing", "/clip-games-on-linux", "/medalencoder-exe", "/low-end-pc", "/linux", "/medal-alternative", "/vs-steelseries-moments", "/nvidia-app-alternative", "/outplayed-alternative", "/xbox-game-bar-alternative", "/medal-on-linux", "/shadowplay-on-linux", "/steam-recording", "/guidelines", "/clips",
   "/features", "/help", "/guides", "/help/black-or-frozen", "/help/clip-stutters", "/help/game-name", "/help/key-does-nothing", "/help/no-sound", "/help/upload-or-link", "/help/voice-twice", "/help/where-are-my-clips", "/help/windows-protected-your-pc", "/guides/apex-legends", "/guides/clip-on-pc", "/guides/clips-for-tiktok", "/guides/counter-strike-2", "/guides/discord-without-nitro", "/guides/fortnite", "/guides/game-and-voice-apart", "/guides/genshin-impact", "/guides/gta-5-fivem", "/guides/league-of-legends", "/guides/minecraft", "/guides/overwatch-2", "/guides/roblox", "/guides/rocket-league", "/guides/star-wars-battlefront-2", "/guides/valorant"]);
-const SITE_CLICKS = new Set(["plans", "storage", "features", "discord", "changelog", "github", "download"]);
+// "store" = the "Get it from Microsoft" badge (12 Dec 2026)
+const SITE_CLICKS = new Set(["plans", "storage", "features", "discord", "changelog", "github", "download", "store"]);
 const utcDay = (t = now()) => new Date(t * 1000).toISOString().slice(0, 10);
 const isBot = (req) => { const ua = req.headers.get("user-agent") || ""; return !ua || BOT_UA.test(ua); };
 // counted for today in UTC and in each admin time zone (zonedays.js); unbump = one less, the row goes at 0

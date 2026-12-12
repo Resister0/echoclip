@@ -671,7 +671,7 @@ pub fn key_parts(keys: &str) -> Vec<String> {
     if keys.is_empty() {
         return vec![];
     }
-    keys.split('+').map(|k| crate::mousekeys::label(k).unwrap_or_else(|| k.trim_start_matches("Key").trim_start_matches("Digit").replace("Control", "Ctrl"))).collect()
+    keys.split('+').map(|k| crate::mousekeys::label(k).or_else(|| crate::ownkeys::numpad_label(k)).unwrap_or_else(|| k.trim_start_matches("Key").trim_start_matches("Digit").replace("Control", "Ctrl"))).collect()
 }
 
 fn pad_name(bits: u64) -> String {
@@ -2423,6 +2423,8 @@ pub fn combo(text: &str, ctrl: bool, alt: bool, shift: bool, meta: bool, single:
     }
     let code = if let Some(m) = crate::mousekeys::name(text) {
         m
+    } else if text.starts_with("Numpad") && text.len() > 6 {
+        text.to_string() // lib_set::numpad_to_settings: a numpad key by its own name (a typed "*" can't say which key)
     } else if let Some((_, c)) = named.iter().find(|(key, _)| k(*key) == text) {
         c.to_string()
     } else {

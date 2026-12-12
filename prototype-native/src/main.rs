@@ -4045,6 +4045,7 @@ fn main() {
             ownkeys::winit_event(ev); // Echo's hotkeys while its own window has the keyboard
             lib_set::caps_to_settings(ev, &wk); // Slint never sends Caps Lock to the hotkey buttons itself
             if lib_set::mouse_to_settings(ev, &wk) { return EventResult::PreventDefault; }
+            if lib_set::numpad_to_settings(ev, &wk) { return EventResult::PreventDefault; } // Numpad * isn't Shift+8
             // 22 Nov 2026 (KDE Wayland, 2.0.17: scrolling stopped working): Wayland never tells a window it isn't
             // minimized any more (winit's is_minimized() = None there), so after Echo's own minimize button Slint kept
             // "minimized" for good - every wheel turn was dropped (below), the idle mode never woke, the disk check

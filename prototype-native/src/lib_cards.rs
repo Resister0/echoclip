@@ -400,7 +400,8 @@ pub fn move_ui(a: &AppWindow, lib: &Rc<LibModel>, ids: Vec<usize>, folder: Strin
 
 /// test hook (11 Nov 2026): ECHO_CARD_SNAP=<folder> - every 1.5 s the window is drawn with take_snapshot (no screen
 /// needed: works for a test copy kept off screen) into <folder>/snap.png; a file <folder>/move.txt with "x y" (logical
-/// px, window coordinates) moves Slint's pointer there first (card hover without real input), "leave" = pointer out.
+/// px, window coordinates) moves Slint's pointer there first (card hover without real input), "leave" = pointer out,
+/// "key l" presses a key.
 fn snap_hook(app: &AppWindow) {
     let Some(dir) = std::env::var_os("ECHO_CARD_SNAP").map(std::path::PathBuf::from) else { return };
     let w = app.as_weak();
@@ -436,6 +437,11 @@ fn snap_hook(app: &AppWindow) {
                         let _ = image::RgbaImage::from_raw(b.width(), b.height(), b.as_bytes().to_vec()).map(|im| im.save(d2.join(format!("shot-{ms}.png"))));
                     }
                 });
+            } else if let ("key", Some(k)) = (verb, m.split_whitespace().nth(1)) {
+                // 12 Dec 2026: "key l" = a key press + release (Home's one-letter keys without real input)
+                let text: slint::SharedString = k.into();
+                win.dispatch_event(slint::platform::WindowEvent::KeyPressed { text: text.clone() });
+                win.dispatch_event(slint::platform::WindowEvent::KeyReleased { text });
             } else if let ("size", [w, h]) = (verb, &v[..]) {
                 // 13 Nov 2026: "size w h" = window size in physical px (ECHO_OFFSCREEN test copies)
                 win.set_size(slint::PhysicalSize::new(*w as u32, *h as u32));
