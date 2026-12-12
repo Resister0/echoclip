@@ -123,7 +123,9 @@ jobs:
           curl -fsSL --retry 3 -o dl/rc.zip https://github.com/rclone/rclone/releases/download/v1.75.2/rclone-v1.75.2-windows-amd64.zip
           echo "60f467265b1e312373dbcd92200c2618a74850f98d3d078e94296bb3fa2047ba  dl/ff.zip" | sha256sum -c -
           echo "8a9db2bad1dc79a65b3348fd857069598e2aab7cf4d118b77b1df23055aff818  dl/rc.zip" | sha256sum -c -
-          (cd dl && unzip -q ff.zip && unzip -q rc.zip)
+          # 12 Dec 2026: the Windows runner's Git Bash lost unzip (exit 127, beta 2.0.53-beta.1 went out Linux only); 7-Zip
+          # is part of every Windows runner image
+          if command -v unzip >/dev/null; then (cd dl && unzip -q ff.zip && unzip -q rc.zip); else (cd dl && 7z x -y -bso0 -bsp0 ff.zip && 7z x -y -bso0 -bsp0 rc.zip); fi
           cp dl/*/bin/ffmpeg.exe dl/*/bin/ffprobe.exe tools/
           cp dl/rclone-*/rclone.exe tools/
           ls -la tools
