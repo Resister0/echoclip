@@ -7,16 +7,33 @@
 //! the moment the picture was grabbed, carried through the encoder as its sample time. A picture plays when it was on
 //! screen: a burst is just frames that were on time, a gap is a gap, nothing is guessed. Times are microseconds of the
 //! time of day, like the arrival times before (-use_wallclock_as_timestamps): the sound's -itsoffset counts the same way.
-//! ffmpeg's IVF reader knows H.264 and AV1 by their tag but not HEVC, so the input names the codec (-c:v) for all three.
-//! Server switch `off:capture_times` = the bare stream and steady_ts as before. Tests run everywhere.
+//! ffmpeg's IVF reader knows H.264 and AV1 by their tag but not HEVC, so HEVC's input names the codec (-c:v hevc); only
+//! HEVC's: ffmpeg before 4.4 has no decoder called "av1" and would refuse the input. The sound lines up as before: ffmpeg
+//! starts each input at its own first packet (tried with 8.1: a first picture 0.3 s earlier on the clock changes nothing).
+//! The bare stream and steady_ts as before: the server switch `off:capture_times`, an ffmpeg without the IVF reader (or
+//! without the HEVC decoder for HEVC; `ffmpeg_reads`), or ffmpeg quitting on the IVF input once in this run (capture.rs).
+//! Tests run everywhere.
 
 use std::time::{SystemTime, UNIX_EPOCH};
 
-/// ffmpeg's input for the pipe `name`: IVF with the codec named (output options as the bare stream had them)
+/// ffmpeg's input for the pipe `name`: IVF, HEVC named (output options as the bare stream had them)
 pub fn input_args(codec: &str, name: &str) -> Vec<String> {
-    let dec = match codec { "hevc" => "hevc", "av1" => "av1", _ => "h264" };
-    ["-thread_queue_size", "1024", "-probesize", "1000000", "-analyzeduration", "0", "-c:v", dec, "-f", "ivf", "-i", name, "-map", "1:v", "-c:v", "copy"]
-        .map(String::from).to_vec()
+    let mut a: Vec<String> = ["-thread_queue_size", "1024", "-probesize", "1000000", "-analyzeduration", "0"].map(String::from).to_vec();
+    if codec == "hevc" {
+        a.extend(["-c:v".into(), "hevc".into()]);
+    }
+    a.extend(["-f", "ivf", "-i", name, "-map", "1:v", "-c:v", "copy"].map(String::from));
+    a
+}
+
+/// can this ffmpeg take frames with their times for `codec`? From `ffmpeg -demuxers` and `ffmpeg -decoders`
+/// (" D   ivf   On2 IVF", " VFS..D hevc   HEVC ...")
+pub fn ffmpeg_reads(demuxers: &str, decoders: &str, codec: &str) -> bool {
+    let has = |list: &str, flag_at: usize, name: &str| list.lines().any(|l| {
+        let mut w = l.split_whitespace();
+        matches!((w.next(), w.next()), (Some(f), Some(n)) if f.len() > flag_at && n == name)
+    });
+    has(demuxers, 0, "ivf") && (codec != "hevc" || has(decoders, 0, "hevc"))
 }
 
 /// IVF's file header: microsecond times (rate 1 000 000, scale 1)
@@ -156,6 +173,21 @@ mod tests {
     }
 
     #[test]
+    fn only_an_ffmpeg_that_reads_ivf_gets_it() {
+        let dem = " D   h264            raw H.264 video\n D   ivf             On2 IVF\n";
+        let dec = " VFS..D h264                 H.264\n VFS..D hevc                 HEVC (High Efficiency Video Coding)\n";
+        assert!(ffmpeg_reads(dem, dec, "h264") && ffmpeg_reads(dem, dec, "hevc") && ffmpeg_reads(dem, dec, "av1"));
+        assert!(!ffmpeg_reads(" D   h264            raw H.264 video\n", dec, "h264"));
+        assert!(!ffmpeg_reads(dem, " VFS..D h264                 H.264\n", "hevc"));
+        assert!(ffmpeg_reads(dem, " VFS..D h264                 H.264\n", "h264"));
+        assert!(!ffmpeg_reads("", "", "h264"));
+        // only HEVC names its decoder: an old ffmpeg knows no "av1" decoder
+        assert!(input_args("hevc", "p").windows(2).any(|w| w == ["-c:v", "hevc"]));
+        assert_eq!(input_args("av1", "p")[..8], ["-thread_queue_size", "1024", "-probesize", "1000000", "-analyzeduration", "0", "-f", "ivf"]);
+        assert_eq!(input_args("h264", "p").iter().filter(|a| *a == "-c:v").count(), 1); // the output's copy only
+    }
+
+    #[test]
     fn switched_off_it_is_the_bare_stream() {
         let mut p = FramePipe::new(false, "h264", 1, 1);
         assert_eq!(p.sample_at(123, 999), 123);
@@ -175,11 +207,11 @@ mod tests {
         }
         let dir = std::env::temp_dir().join(format!("echo-framepipe-{}", std::process::id()));
         let _ = std::fs::create_dir_all(&dir);
-        for (codec, enc, raw) in [("h264", "libx264", "h264"), ("hevc", "libx265", "hevc")] {
+        for (codec, enc, raw) in [("h264", "libx264", "h264"), ("hevc", "libx265", "hevc"), ("av1", "libsvtav1", "obu")] {
             let es = dir.join(format!("a.{codec}"));
             let ok = Command::new("ffmpeg").args(["-v", "error", "-y", "-f", "lavfi", "-i", "testsrc2=s=320x180:r=60:d=1", "-c:v", enc, "-bf", "0"])
                 .args(if codec == "hevc" { vec!["-x265-params", "log-level=none:bframes=0"] } else { vec![] })
-                .args(["-f", raw]).arg(&es).status().is_ok_and(|s| s.success());
+                .args(["-f", raw]).arg(&es).stderr(std::process::Stdio::null()).status().is_ok_and(|s| s.success());
             if !ok {
                 continue; // this ffmpeg has no such encoder
             }

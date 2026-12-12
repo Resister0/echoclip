@@ -117,6 +117,32 @@ pub static TS_LEARN_OFF: AtomicBool = AtomicBool::new(false);
 /// evened out by steady_ts, instead of each frame's own time (framepipe.rs, 12 Dec 2026).
 pub static CAPTURE_TIMES_OFF: AtomicBool = AtomicBool::new(false);
 
+/// ffmpeg quit on the timed input once in this run of Echo: the bare stream until Echo restarts
+static TIMED_FAILED: AtomicBool = AtomicBool::new(false);
+
+/// Windows: does the gpu pipe carry each frame's own time (framepipe.rs)? Not with `off:capture_times`, not after ffmpeg
+/// quit on it in this run, and not with an ffmpeg that can't read it (checked once, logged).
+#[cfg_attr(not(windows), allow(dead_code))]
+fn timed_pipe(codec: &str) -> bool {
+    static LISTS: std::sync::OnceLock<(String, String)> = std::sync::OnceLock::new();
+    if CAPTURE_TIMES_OFF.load(Ordering::Relaxed) || TIMED_FAILED.load(Ordering::Relaxed) {
+        return false;
+    }
+    let (dem, dec) = LISTS.get_or_init(|| {
+        let list = |what: &str| ffmpeg().args(["-hide_banner", what]).stdout(Stdio::piped()).stderr(Stdio::null()).output()
+            .map(|o| String::from_utf8_lossy(&o.stdout).into_owned()).unwrap_or_default();
+        (list("-demuxers"), list("-decoders"))
+    });
+    let ok = crate::framepipe::ffmpeg_reads(dem, dec, codec);
+    if !ok {
+        static SAID: AtomicBool = AtomicBool::new(false);
+        if !SAID.swap(true, Ordering::Relaxed) {
+            log_line(&format!("gpu: this ffmpeg can't read frames with their times ({codec}) - they go as a bare stream"));
+        }
+    }
+    ok
+}
+
 /// The 5 Dec 2026 rule (the switch above): the step is 1/fps, or the average since the first frame when that is more
 /// than 3 % off it (after 5 s), with a fixed 0.5 % pull towards the arrival time.
 #[cfg_attr(not(windows), allow(dead_code))]
@@ -143,8 +169,8 @@ fn gpu_input(i: usize, stop: &Arc<AtomicBool>, cfg: &Settings, window: isize) ->
         }
     };
     let s = stop.clone();
-    // 12 Dec 2026: each frame with the time its picture was taken (framepipe.rs); `off:capture_times` = the bare stream
-    let timed = !CAPTURE_TIMES_OFF.load(Ordering::Relaxed);
+    // 12 Dec 2026: each frame with the time its picture was taken (framepipe.rs); else the bare stream (timed_pipe)
+    let timed = timed_pipe(&cfg.codec);
     let opts = crate::gpucap::Opts { timed, ..gpu_opts(cfg, window) };
     let fps = cfg.fps;
     std::thread::spawn(move || {
@@ -451,7 +477,10 @@ impl Recorder {
             if let Ok(mut f) = ENC_FAILS.lock() { *f = fails.join(" | ").chars().take(900).collect(); }
         };
         if let Ok(mut f) = ENC_FAILS.lock() { f.clear(); }
-        for i in order {
+        let mut next = 0;
+        while next < order.len() {
+            let i = order[next];
+            next += 1;
             let mode = all[i];
             if mode == "gpu" && GPU_NO_PICTURE.load(Ordering::Relaxed) {
                 log_line("gpu: skipped - it gave no picture earlier in this run");
@@ -583,6 +612,7 @@ impl Recorder {
             // the health check restarted it 15 s later, the same mode was picked again, and nothing was ever recorded.
             // So a piped mode also needs its first encoded picture, within 10 s, or the next mode is tried. Windows only:
             // on Linux gpu-screen-recorder writes the pipe and nothing marks its first picture.
+            let timed = cfg!(windows) && mode == "gpu" && pipe_name.is_some() && timed_pipe(&cfg.codec);
             if cfg!(windows) && pipe_name.is_some() && !first_picture_within(&mut child, Duration::from_secs(10)) && matches!(child.try_wait(), Ok(None)) {
                 log_line(&format!("{mode}: no picture from the encoder after 13 s - this mode doesn't work here"));
                 GPU_NO_PICTURE.store(mode == "gpu", Ordering::Relaxed);
@@ -618,6 +648,15 @@ impl Recorder {
             // a moment for ffmpeg's last error lines (and the capture thread's) to reach the log
             std::thread::sleep(Duration::from_millis(if piped { 600 } else { 200 }));
             note_fail(&mut fails, mode, try_pos);
+            // ffmpeg quit on frames with their times (an ffmpeg that reads IVF differently): the same mode again with
+            // the bare stream, before the slower backups (12 Dec 2026);
+            // the encoder gave a picture, so ffmpeg is what refused (a broken encoder isn't helped by the bare stream)
+            if timed && crate::recorder::FIRST_PICTURE.lock().map(|p| p.is_some()).unwrap_or(false) {
+                TIMED_FAILED.store(true, Ordering::Relaxed);
+                log_line("--- gpu mode failed with frame times - trying it again as a bare stream ---");
+                next -= 1;
+                continue;
+            }
             log_line(&format!("--- {mode} mode failed, trying next ---"));
         }
         if GSR_MISSING.swap(false, Ordering::Relaxed) {
