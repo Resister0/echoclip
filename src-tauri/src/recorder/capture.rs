@@ -261,6 +261,7 @@ fn gsr_report_counts_lost_frames() {
 /// writes MPEG-TS (AV1: Matroska, `gsr_container`) into a FIFO, ffmpeg copies it into the same segment buffer as on Windows.
 #[cfg(target_os = "linux")]
 fn gpu_input(i: usize, stop: &Arc<AtomicBool>, cfg: &Settings, _window: isize) -> Option<(Vec<String>, String)> {
+    let soft = i > 0; // SOFTWARE_MODE: the second mode on Linux (`start`)
     let _ = sys_cmd("pkill").args(["-f", "gpu-screen-recorder.*clipper_v_"]).status();
     // a new name every start: the previous run's clean-up (below) deleted the pipe of the NEXT start when both had
     // the same name ("Error opening input … No such file" right after a restart)
@@ -302,6 +303,9 @@ fn gpu_input(i: usize, stop: &Arc<AtomicBool>, cfg: &Settings, _window: isize) -
     };
     log_line(&format!("gsr: rate control {bm} {q}"));
     a.extend(["-bm".into(), bm.into(), "-q".into(), q]);
+    if soft {
+        a.extend(["-encoder".into(), "cpu".into()]);
+    }
     if let Ok(h) = cfg.resolution.parse::<u32>() {
         a.extend(["-s".into(), gsr_size_limit(h)]);
     }
@@ -309,6 +313,7 @@ fn gpu_input(i: usize, stop: &Arc<AtomicBool>, cfg: &Settings, _window: isize) -
     log_line(&format!("gsr: gpu-screen-recorder {}", a.join(" ")));
     let mut cmd = sys_cmd("gpu-screen-recorder");
     cmd.args(&a).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::piped());
+    let run = crate::gsrwatch::begin();
     let mut child = match cmd.spawn() {
         Ok(c) => c,
         Err(e) => {
@@ -332,12 +337,16 @@ fn gpu_input(i: usize, stop: &Arc<AtomicBool>, cfg: &Settings, _window: isize) -
                 match gsr_frames(&line) {
                     Some(frames) => {
                         let now = Instant::now();
+                        crate::gsrwatch::pictures(run);
                         if let Some(t) = last {
                             GSR_LOST.fetch_add(gsr_lost(frames, (now - t).as_secs_f64(), fps), Ordering::Relaxed);
                         }
                         last = Some(now);
                     }
-                    None if !line.is_empty() => log_line(&line),
+                    None if !line.is_empty() => {
+                        crate::gsrwatch::line(run, &line);
+                        log_line(&line);
+                    }
                     None => {}
                 }
             }
@@ -347,7 +356,13 @@ fn gpu_input(i: usize, stop: &Arc<AtomicBool>, cfg: &Settings, _window: isize) -
     std::thread::spawn(move || {
         loop {
             if s.load(Ordering::Relaxed) { break; }
-            if let Ok(Some(st)) = child.try_wait() { log_line(&format!("gsr: exited ({st})")); break; }
+            if let Ok(Some(st)) = child.try_wait() {
+                log_line(&format!("gsr: exited ({st})"));
+                let _ = fs::remove_file(&n2);
+                // by itself: the start, or the watch loop, makes a new one (gsrwatch.rs)
+                if !s.load(Ordering::Relaxed) { crate::gsrwatch::ended(run, st.to_string()); }
+                return;
+            }
             std::thread::sleep(Duration::from_millis(200));
         }
         let _ = sys_cmd("kill").args(["-INT", &child.id().to_string()]).status();
@@ -445,8 +460,10 @@ impl Recorder {
         // recorded NOTHING. Costs far more CPU, so it's never moved up the list and Echo says so (rec_core.rs).
         #[cfg(windows)]
         let all = ["gpu", "cpu", "cpu-nvenc", "cpu-qsv", SOFTWARE_MODE];
+        // 13 Dec 2026: Linux has it too now, but only for a graphics driver without the encoder (Fedora's has no H.264):
+        // gpu-screen-recorder does the encoding on the processor then
         #[cfg(not(windows))]
-        let all = ["gpu"];
+        let all = ["gpu", SOFTWARE_MODE];
         let mode_file = std::env::temp_dir().join("clipper_mode_v7.txt");
         let last: usize = fs::read_to_string(&mode_file).ok().and_then(|s| s.trim().parse().ok()).unwrap_or(0);
         // always try the zero-copy GPU path first; among the fallbacks, start with the one that worked last
@@ -486,6 +503,10 @@ impl Recorder {
                 log_line("gpu: skipped - it gave no picture earlier in this run");
                 continue;
             }
+            // Linux: a crash or a closed question isn't a reason to leave the graphics card
+            if cfg!(not(windows)) && mode == SOFTWARE_MODE && crate::gsrwatch::end() != Some(crate::gsrwatch::End::NoEncoder) {
+                continue;
+            }
             let try_pos = fs::metadata(log_path()).map(|m| m.len()).unwrap_or(0);
             *crate::recorder::FIRST_PICTURE.lock().unwrap() = None;
             let _ = fs::remove_dir_all(&self.buf_dir);
@@ -493,8 +514,10 @@ impl Recorder {
             fs::create_dir_all(&self.buf_dir).map_err(err)?;
             let stop = Arc::new(AtomicBool::new(false));
             let mut pipe_name = None;
-            let video: Vec<String> = if mode == "gpu" {
-                match gpu_input(i, &stop, &cfg, self.window.load(Ordering::Relaxed)) {
+            let video: Vec<String> = if mode == "gpu" || cfg!(not(windows)) {
+                // gpu-screen-recorder takes only H.264 for the processor, as does Windows' software mode below
+                let small = (mode == SOFTWARE_MODE).then(|| Settings { codec: "h264".into(), ..software_settings(&cfg) });
+                match gpu_input(i, &stop, small.as_ref().unwrap_or(&cfg), self.window.load(Ordering::Relaxed)) {
                     Some((args, name)) => {
                         pipe_name = Some(name);
                         args
@@ -611,8 +634,18 @@ impl Recorder {
             // comes. On an RX 9060 XT (Dec 2026) the card's encoder took frames and gave nothing back, ffmpeg waited,
             // the health check restarted it 15 s later, the same mode was picked again, and nothing was ever recorded.
             // So a piped mode also needs its first encoded picture, within 10 s, or the next mode is tried. Windows only:
-            // on Linux gpu-screen-recorder writes the pipe and nothing marks its first picture.
+            // on Linux gpu-screen-recorder writes the pipe (just below).
             let timed = cfg!(windows) && mode == "gpu" && pipe_name.is_some() && timed_pipe(&cfg.codec);
+            // Linux: gpu-screen-recorder says itself that pictures come, or ends (gsrwatch.rs). ffmpeg would go on waiting.
+            #[cfg(target_os = "linux")]
+            {
+                crate::gsrwatch::settle(Duration::from_secs(5));
+                if let Some(end) = crate::gsrwatch::end() {
+                    log_line(&format!("{mode}: gpu-screen-recorder ended ({end:?}) - nothing is recorded this way"));
+                    let _ = child.kill();
+                    let _ = child.wait();
+                }
+            }
             if cfg!(windows) && pipe_name.is_some() && !first_picture_within(&mut child, Duration::from_secs(10)) && matches!(child.try_wait(), Ok(None)) {
                 log_line(&format!("{mode}: no picture from the encoder after 13 s - this mode doesn't work here"));
                 GPU_NO_PICTURE.store(mode == "gpu", Ordering::Relaxed);
@@ -629,7 +662,7 @@ impl Recorder {
                 REC_STARTED_MS.store(now_ms(), Ordering::Relaxed);
                 log_line(&format!("recording: {} ({} Hz, {} ch)",
                     match mode { "gpu" => "ZERO-COPY gpu pipeline", SOFTWARE_MODE => "SOFTWARE encoder x264 - no graphics encoder worked", _ => "cpu copy fallback" }, rate, ch));
-                if mode != "gpu" {
+                if mode != "gpu" && cfg!(windows) {
                     log_line(if pipe_name.is_some() { "backup: the picture is shrunk and converted on the graphics card" } else { "backup: ffmpeg grabs the screen itself" });
                 }
                 return Ok(());
@@ -668,6 +701,12 @@ impl Recorder {
             }
             // 8 Dec 2026: "from your software store" sent an Ubuntu player looking for something Ubuntu doesn't have
             return Err("Recorder failed to start: gpu-screen-recorder isn't installed - the easiest fix is Echo's Flatpak, it has it built in (echoclip.link/download). Or install gpu-screen-recorder yourself, then restart Echo".into());
+        }
+        match crate::gsrwatch::end() {
+            Some(crate::gsrwatch::End::NoEncoder) => return Err(format!("Recorder failed to start: {}", crate::gsrwatch::fix_here(&cfg.codec))),
+            Some(crate::gsrwatch::End::Cancelled) => return Err("Recorder failed to start: the question which screen to share was closed".into()),
+            Some(crate::gsrwatch::End::Stopped(why)) => return Err(format!("Recorder failed to start: gpu-screen-recorder stopped ({why})")),
+            None => {}
         }
         Err("Recorder failed to start: no video encoder worked on this PC - update your graphics drivers (NVIDIA / AMD / Intel) and restart the PC".into())
     }
@@ -762,6 +801,20 @@ impl Recorder {
             let _ = c.kill(); // mpegts segments are safe to cut
             let _ = c.wait();
         }
+    }
+
+    /// Linux: gpu-screen-recorder ended by itself while ffmpeg goes on with the sound alone (gsrwatch.rs). Ends ffmpeg too,
+    /// so `is_recording` is false and the watch loop starts the recorder again as after any other crash.
+    pub fn picture_ended(&self) -> Option<crate::gsrwatch::End> {
+        let end = crate::gsrwatch::end()?;
+        let mut child = self.child.lock().unwrap();
+        let c = child.as_mut()?;
+        if !matches!(c.try_wait(), Ok(None)) {
+            return None;
+        }
+        let _ = c.kill(); // mpegts segments are safe to cut
+        let _ = c.wait();
+        Some(end)
     }
 
     /// Recorder runs but is broken: no new buffer segment for 20 s (ffmpeg stuck), or an encoder inside ffmpeg
@@ -873,6 +926,7 @@ impl Recorder {
         }
         r.push(("Recorder running".into(), true, match mode.as_str() {
             "gpu" => "Zero-copy GPU capture".into(),
+            SOFTWARE_MODE if cfg!(target_os = "linux") => format!("Recording with your processor, 720p 30 FPS. {}", crate::gsrwatch::fix_here(&cfg.codec)),
             SOFTWARE_MODE => "Software encoder (x264) - no graphics encoder worked: update your graphics drivers. Costs a lot more CPU".into(),
             m => format!("CPU fallback ({m}) - works, but costs more performance"),
         }));

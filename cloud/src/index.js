@@ -3026,7 +3026,7 @@ async function appStats(env, span = 14, Z = ZONES[0]) {
     const pcs = await rowsIn(env, Z, "upc", "day, h, os, ver, cc, ch", utcDay(now() - 14 * 86400));
     const asOld = (v) => (v === "2.0.72" ? "1.99.0" : v);
     const today = utcDay(), yest = utcDay(now() - 86400), d7 = utcDay(now() - 6 * 86400), d14 = utcDay(now() - 13 * 86400);
-    const ranges = { "7": (d) => d >= d7, "14": (d) => d >= d14 };
+    const ranges = { "2": (d) => d >= yest, "7": (d) => d >= d7, "14": (d) => d >= d14 };
     // 29 Nov 2026: every day the server still knows (15 days) on its own, so the page can show any one of them
     for (const r of pcs) ranges[r.day] = ranges[r.day] || ((d) => d === r.day);
     ranges[today] = ranges[today] || ((d) => d === today); ranges[yest] = ranges[yest] || ((d) => d === yest);

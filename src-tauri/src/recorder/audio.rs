@@ -399,11 +399,12 @@ const BROWSER_APPS: &[&str] = &["firefox", "firefox-bin", "firefox-esr", "chrome
 /// music / media players (Spotify etc.): their own track, so music can be cut out or kept in the editor
 const MUSIC_APPS: &[&str] = &["spotify", "applemusic", "itunes", "tidal", "tidal-hifi", "deezer", "qobuz", "amazon music", "musicbee", "foobar2000", "aimp", "winamp",
     "vlc", "mpv", "youtube music", "youtube music desktop app", "youtube-music", "youtube-music-desktop-app", "plexamp", "rhythmbox", "elisa", "strawberry",
-    "clementine", "audacious", "amberol", "lollypop", "cider", "feishin", "spotube", "tauon", "quodlibet"];
+    "clementine", "audacious", "amberol", "lollypop", "cider", "feishin", "spotube", "tauon", "quodlibet", "sonora"];
 
 /// A program's name as people know it ("ts3client_win64.exe" -> "TeamSpeak").
-fn app_shown(program: &str) -> String {
-    let p = program.to_lowercase();
+pub(super) fn app_shown(program: &str) -> String {
+    if let Some((_, n)) = super::myapps::my_app(program) { return n; }
+    let p = super::myapps::alsa_app(program).unwrap_or(program).to_lowercase();
     let p = p.trim_end_matches(".exe");
     let known = [("discord", "Discord"), ("ts3client", "TeamSpeak"), ("teamspeak", "TeamSpeak"), ("mumble", "Mumble"), ("teams", "Teams"), ("ms-teams", "Teams"), ("msteams", "Teams"),
         ("zoom", "Zoom"), ("telegram", "Telegram"), ("ayugram", "Telegram"), ("64gram", "Telegram"), ("signal", "Signal"), ("whatsapp", "WhatsApp"), ("zapzap", "WhatsApp"),
@@ -444,10 +445,12 @@ pub(super) fn heard_names(k: usize, from: u64, to: u64) -> Vec<String> {
 }
 
 /// Which app track a program belongs on (1 voice chat, 2 browsers, 3 music).
-fn app_group(program: &str) -> Option<usize> {
+pub(super) fn app_group(program: &str) -> Option<usize> {
     let p = program.to_lowercase();
     let p = p.trim_end_matches(".exe");
-    if VOICE_GAMING.contains(&p) || VOICE_OTHER.contains(&p) {
+    if let Some((k, _)) = super::myapps::my_app(p) {
+        Some(k) // you chose its track
+    } else if VOICE_GAMING.contains(&p) || VOICE_OTHER.contains(&p) {
         Some(1)
     } else if BROWSER_APPS.contains(&p) {
         Some(2)
@@ -853,6 +856,7 @@ fn parse_sink_inputs(text: &str) -> Vec<LinuxStream> {
 /// Which app track a stream belongs on (1 voice chat, 2 browsers, 3 music), from its binary or app name.
 #[cfg(target_os = "linux")]
 pub(super) fn linux_app_group(binary: &str, name: &str) -> Option<usize> {
+    if let Some(k) = super::myapps::my_stream(binary, name) { return Some(k); }
     let n = name.to_lowercase();
     if is_call_app(binary) || is_call_name(&n) || call_only_app(binary, &n).is_some() {
         return Some(1);
@@ -862,12 +866,12 @@ pub(super) fn linux_app_group(binary: &str, name: &str) -> Option<usize> {
     }
     if ["firefox", "chromium", "google chrome", "brave", "microsoft edge", "vivaldi", "librewolf", "zen"].iter().any(|x| n == *x) { return Some(2); }
     if ["spotify", "vlc media player", "rhythmbox", "elisa", "strawberry", "tidal", "deezer", "cider", "amberol"].iter().any(|x| n == *x) { return Some(3); }
-    None
+    super::myapps::alsa_app(name).and_then(app_group) // "PipeWire ALSA [spotify]" names the program
 }
 
 /// `pid` and all its child processes (from /proc/<pid>/stat parent ids).
 #[cfg(target_os = "linux")]
-fn linux_process_tree(pid: u32) -> Vec<u32> {
+pub(super) fn linux_process_tree(pid: u32) -> Vec<u32> {
     let mut parent: Vec<(u32, u32)> = Vec::new();
     if let Ok(rd) = fs::read_dir("/proc") {
         for e in rd.flatten() {
@@ -964,6 +968,7 @@ pub static AUDIO_SETUP: Mutex<String> = Mutex::new(String::new());
 pub(super) fn set_mixer(c: &Settings) {
     *NOT_GAMES.lock().unwrap() = c.not_games.iter().map(|n| n.to_lowercase()).collect();
     super::mygames::set_my_games(c);
+    super::myapps::set_my_apps(c);
     for (i, v) in [c.vol_game, c.vol_discord, c.vol_browser, c.vol_music].iter().enumerate() {
         APP_VOL[i].store(v.clamp(0.0, 2.0).to_bits(), Ordering::Relaxed);
     }
@@ -1377,6 +1382,8 @@ mod discord_call_tests {
     #[test]
     #[ignore]
     fn live_tracks() {
+        // ECHO_LIVE_MINE=<program>: as if added to the Music track under Settings > Audio
+        if let Ok(exe) = std::env::var("ECHO_LIVE_MINE") { super::super::myapps::set_my_apps(&Settings { my_apps: vec![crate::settings::MyApp { name: exe.clone(), exe, track: "music".into() }], ..Default::default() }); }
         let groups: [Group; 4] = Default::default();
         let stop = Arc::new(AtomicBool::new(false));
         app_supervisor(groups.clone(), stop.clone(), 48000, 2);

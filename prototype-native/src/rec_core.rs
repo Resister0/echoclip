@@ -35,7 +35,7 @@ fn start_rec(r: &Recorder) {
     // 18 Nov 2026: no graphics encoder worked, the software one records instead - say so once per run (it costs a lot
     // more CPU, so games can lag); the status card says it too (draw_status)
     if e.is_empty() && is_software(r) && !SOFT_WARNED.swap(true, Ordering::Relaxed) {
-        toast("Recording with your processor", "Your graphics card's video encoder didn't start - update your graphics drivers, or games may lag", false);
+        toast("Recording with your processor", &crate::recend::soft_why(r), false);
     }
     *START_ERR.lock().unwrap_or_else(|x| x.into_inner()) = e;
 }
@@ -689,6 +689,7 @@ fn draw_status(a: &AppWindow) {
         _ if !paused.is_empty() => pause_tip.into(),
         _ if !err.is_empty() && !on => format!("{err} - double-click the status to try again").into(),
         "gpu" => "Your last moments are always ready · GPU".into(),
+        recorder::SOFTWARE_MODE if cfg!(target_os = "linux") => format!("Recording with your processor. {}", crate::recend::soft_why(r)).into(),
         recorder::SOFTWARE_MODE => "Recording with your processor - no graphics encoder worked. Update your graphics drivers".into(),
         "" => "Settings → App → Restart recorder".into(),
         _ => "Your last moments are always ready · CPU fallback".into(),
@@ -720,7 +721,7 @@ fn draw_status(a: &AppWindow) {
         pause_tip.to_string()
     } else if on {
         format!("Your last {} is always ready · {}", fmt_len(cfg.buffer_seconds()),
-            match mode.as_str() { "gpu" => "GPU", recorder::SOFTWARE_MODE => "processor only - update your graphics drivers", _ => "CPU fallback" })
+            match mode.as_str() { "gpu" => "GPU", recorder::SOFTWARE_MODE if cfg!(target_os = "linux") => "processor only", recorder::SOFTWARE_MODE => "processor only - update your graphics drivers", _ => "CPU fallback" })
     } else if !err.is_empty() {
         format!("{err} - double-click the status to try again")
     } else {
@@ -1456,6 +1457,10 @@ fn watch_loop() {
                 down = 0;
                 continue;
             }
+        }
+        // Linux: no picture any more (gpu-screen-recorder ended by itself)? The watchdog below starts it again
+        if let Some(why) = crate::recend::check(rec) {
+            *START_ERR.lock().unwrap_or_else(|x| x.into_inner()) = why;
         }
         // watchdog: should be recording but isn't
         let started_once = !rec.mode.lock().unwrap().is_empty();

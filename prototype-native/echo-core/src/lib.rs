@@ -58,6 +58,10 @@ pub mod keyring_linux;
 pub mod linuxutil;
 #[path = "../../../src-tauri/src/linuxmon.rs"]
 pub mod linuxmon; // which monitor gpu-screen-recorder records, and the Settings list on Linux; tests run everywhere
+#[path = "../../../src-tauri/src/gsrwatch.rs"]
+pub mod gsrwatch; // Linux: is gpu-screen-recorder still recording, and why not; tests run everywhere
+#[path = "../../../src-tauri/src/pace.rs"]
+pub mod pace; // Windows capture loop: frames it fell behind are left out, not sent in a burst; tests run everywhere
 #[cfg(target_os = "linux")]
 #[path = "../../../src-tauri/src/gameicon_linux.rs"]
 pub mod gameicon_linux;

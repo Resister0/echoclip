@@ -1351,12 +1351,12 @@ fn signed_in(a: &AppWindow, reload: &Rc<dyn Fn()>) {
 
 /// "Continue with Discord": the waiting box; discord_signin.rs asks the server and closes it once signed in
 fn ec_discord(a: &AppWindow, reload: Rc<dyn Fn()>) {
-    let (secret, stop) = match crate::discord_signin::open() { Ok(x) => x, Err(e) => return crate::toast(a, e) };
+    let stop = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
     let cancel = stop.clone();
     // only Cancel stops it: a click next to the box (coming back from the browser) just closes it, and Echo still
     // signs in by itself once the browser is done
     crate::ask(a, crate::discord_signin::TITLE, crate::discord_signin::MSG, &[("Cancel", "cancel", "")], None, "", move |_, v, _| if v == "cancel" { cancel.store(true, std::sync::atomic::Ordering::Relaxed) });
-    quick(a, "", move || crate::discord_signin::wait(&secret, &stop), move |a, res| {
+    quick(a, "", move || crate::discord_signin::run(&stop), move |a, res| {
         let d = a.global::<crate::Dlg>(); if d.get_open() && d.get_title() == crate::discord_signin::TITLE { d.invoke_answer("done".into()); }
         match res { Ok(_) => signed_in(a, &reload), Err(e) if !e.is_empty() => crate::toast(a, e), Err(_) => {} }
     });

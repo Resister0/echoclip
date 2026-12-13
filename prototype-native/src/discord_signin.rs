@@ -4,7 +4,6 @@
 
 use crate::rec_core::rec;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 pub const TITLE: &str = "Finish in your browser";
@@ -35,16 +34,20 @@ fn run_out(seen: bool, waited: Duration) -> bool {
     seen || waited >= Duration::from_secs(120)
 }
 
-/// opens Discord's page; (the secret to ask with, the flag that Cancel sets)
-pub fn open() -> Result<(String, Arc<AtomicBool>), String> {
+/// the whole sign-in, in the background: opens Discord's page, then waits for the browser. `stop` = Cancel.
+/// Opening asks the server first, which took 2.5 s on a slow connection and held the window (13 Dec 2026).
+pub fn run(stop: &AtomicBool) -> Result<String, String> {
     let rc = rec().ok_or_else(|| "Echo Cloud didn't sign you in - try again".to_string())?;
     let (url, secret) = rc.echocloud_discord_begin()?;
+    if stop.load(Ordering::Relaxed) {
+        return Err(String::new()); // cancelled before the page opened: no browser any more
+    }
     crate::open_url(&url);
-    Ok((secret, Arc::new(AtomicBool::new(false))))
+    wait(&secret, stop)
 }
 
-/// in the background: asks until the browser is done, then connects Echo Cloud with that token. Err("") = cancelled.
-pub fn wait(secret: &str, stop: &AtomicBool) -> Result<String, String> {
+/// asks until the browser is done, then connects Echo Cloud with that token. Err("") = cancelled.
+fn wait(secret: &str, stop: &AtomicBool) -> Result<String, String> {
     let rc = rec().ok_or_else(String::new)?;
     let (from, mut errors, mut seen) = (Instant::now(), 0, false);
     crate::lib_net::log_line("discord sign-in: waiting for the browser");

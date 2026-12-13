@@ -31,3 +31,14 @@ test("without a newest version it picks by use, as before", () => {
   const { top } = pickVers({ "2.0.52": 1, "2.0.50": 900, "2.0.48": 600, "2.0.47": 500, "2.0.27": 400 }, null);
   assert.deepEqual(top, ["2.0.50", "2.0.48", "2.0.47", "2.0.27"]);
 });
+
+// the 2 days range (13 Dec 2026): today and yesterday in one, a PC that checked in on both counts once
+const two = new Function(`let SRV = "2026-12-13";\n${[grab(/^const bothDays = .*$/m), grab(/^const osOf = .*$/m)].join("\n")}\nreturn { bothDays, osOf };`)();
+test("2 days: the server's count of different PCs, only for the range that ends today", () => {
+  const U = { total: 5, v: { "2.0.53": { windows: 3, linux: 1 }, "2.0.52": { windows: 1, linux: 0 } } }, A = { uniq: { 2: U } };
+  assert.equal(two.bothDays(A, { s: 2, end: "2026-12-13" }), U);
+  assert.equal(two.bothDays(A, { s: 2, end: "2026-12-11" }), null);
+  assert.equal(two.bothDays(A, { s: 7, end: "2026-12-13" }), null);
+  assert.equal(two.bothDays({}, { s: 2, end: "2026-12-13" }), null); // the hub's apps have no such count
+  assert.equal(two.osOf(U, "windows") + two.osOf(U, "linux"), U.total);
+});

@@ -3,15 +3,35 @@
 Everything that changed in Echo, newest first. Each section is one published version (or a group of small
 internal builds). Release builds since the open-source switch come from this repository's GitHub Actions.
 
-## Next version (not out yet)
+## Next release
+### New
+- Put any app on the Music, Voice chat or Browsers track yourself: Settings > Audio > Add an app lists what's playing sound right now. For players and voice apps Echo doesn't know, or a browser you only use for music
+- The music player Sonora is on the Music track by itself
 ### Fixed
-- Windows: when a game keeps the graphics card so busy that Echo gets fewer frames for a while, the clip sound stays in time with the picture (it could end up as much as 1 second late)
-- Windows: clips no longer slow down and speed up again when a game keeps the graphics card busy - each frame now plays at the moment it was on screen
-- Linux: Echo records your main monitor (it could record another one on PCs with two or more), and Settings > Quality > Monitor lists your monitors so you can pick one
+- Clips could have an uneven step every 2 seconds, most at 30 or 60 FPS. Frames now come evenly from start to end
+- The window no longer freezes for a moment when you click Continue with Discord
+- Linux: more apps are found by the name of their sound (apps that play through ALSA), so they land on their own track
+- Settings > Audio says so when an app turned down to 0 is still in your clips, and how to leave it out
+
+## Echo Cloud - 13 Dec
+### Fixed
+- Signing in with Discord no longer says "This sign-in has run out" while your account is still being made. It works in every version, no update needed
+
+## 2.0.54 - 13 Dec
+### Fixed
+- Linux: when the screen recorder stops by itself (a graphics driver crash, for example), Echo notices and starts it again. Before, it kept saying it was recording, with sound but no picture, and clips failed
+- Linux: if your graphics driver can't record H.264 (Fedora leaves it out), Echo records with your processor instead (720p, 30 FPS) and says which driver to install for the full quality. Before, no clip could be saved
+- Windows: after a game kept the graphics card very busy, Echo no longer records the same pictures hundreds of times a second to catch up. That made clips bigger, saves slow and the PC busier
+
+## 2.0.53 - 13 Dec
+### Fixed
+- Windows: each frame in a clip now plays at the moment it was on screen, so clips should no longer slow down and speed up again when a game keeps the graphics card busy
+- Windows: the clip sound stays in time with the picture when Echo gets fewer frames for a while (it could end up as much as 1 second late)
 - Long clips (like 5 minutes) are as long as their key again on a busy graphics card - a 5-minute clip could come out over 6 minutes long, and the recording started over after it
+- Linux: Echo records your main monitor (it could record another one on PCs with two or more), and Settings > Quality > Monitor lists your monitors so you can pick one
+- Settings > Hotkeys takes numpad keys as themselves: Numpad * was saved as the 8 on the main keyboard. The numpad's keys show as "Num *", "Num 7" and so on
 - Free up space on this PC: the clip stays where it is in the list and turns into its cloud card, instead of vanishing for a moment and coming back
 - Home: the L key opens the share link box under the Share link button, like a click, instead of in the middle of the clip
-- Settings > Hotkeys takes numpad keys as themselves: Numpad * was saved as the 8 on the main keyboard. The numpad's keys show as "Num *", "Num 7" and so on
 ### Changed
 - Windows: when the mic test or the self-test gets no sound at all from the mic, it says to install the sound driver from your PC or motherboard maker (Windows' own driver can give Echo a silent mic while Discord hears it)
 

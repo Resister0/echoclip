@@ -190,7 +190,25 @@ def sitemap():
         for l in LANGS:
             rows.append(f"  <url><loc>{ORIGIN}{lang_url(l['code'], page)}</loc><lastmod>{last}</lastmod><priority>{prio}</priority></url>")
     xml = xml.replace("</urlset>", "  <!-- i18n -->\n" + "\n".join(rows) + "\n  <!-- /i18n -->\n</urlset>")
+    xml = re.sub(r"<loc>([^<]+)</loc><lastmod>[^<]+</lastmod>", lambda m: f"<loc>{m.group(1)}</loc><lastmod>{changed(m.group(1))}</lastmod>", xml)
     open(f, "w", encoding="utf-8").write(xml)
+
+def url_file(url):
+    """the file a sitemap address is served from (/ -> index.html, /da/ -> da/index.html, /features -> features.html)"""
+    p = url[len(ORIGIN) + 1:]
+    return os.path.join(SITE, (p + "index.html") if p == "" or p.endswith("/") else p + ".html")
+
+def changed(url):
+    """12 Dec 2026: a page's lastmod is the day its file last changed (git), today while it has changes not yet
+    committed. They were written by hand and fell behind (most said 10 or 26 Nov); Google ignores lastmod dates
+    that don't match the pages, and uses ones that do to come back sooner."""
+    import datetime, subprocess
+    f = url_file(url)
+    def git(*a):
+        return subprocess.run(["git", *a, "--", f], cwd=SITE, capture_output=True, text=True).stdout.strip()
+    if not os.path.exists(f) or git("status", "--porcelain"):
+        return datetime.date.today().isoformat()
+    return git("log", "-1", "--format=%cs") or datetime.date.today().isoformat()
 
 if __name__ == "__main__":
     en = json.load(open(os.path.join(HERE, "strings", "en.json"), encoding="utf-8"))

@@ -345,7 +345,7 @@ pub(super) fn game_name_raw(stem: &str, title: &str, fullscreen: bool) -> Option
         "systemsettings5", "gnome-shell", "nautilus", "gnome-terminal-server", "kitty", "alacritty", "wezterm", "foot",
         "vesktop", "webcord", "legcord", "lutris", "heroic", "bottles", "steam_webhelper", "xdg-desktop-portal-kde",
     ];
-    if IGNORE.contains(&s.as_str()) || is_call_app(&s) || VOICE_OTHER.contains(&s.as_str()) {
+    if IGNORE.contains(&s.as_str()) || is_call_app(&s) || VOICE_OTHER.contains(&s.as_str()) || super::myapps::my_app(&s).is_some() {
         return None;
     }
     const KNOWN: &[(&str, &str)] = &[

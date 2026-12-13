@@ -6,6 +6,7 @@
 //! - sound previews + your own .wav per sound (Choose / Reset)
 //! - Sort clips into game folders, Home tips again, Send feedback, Send log (Echo's server, lib_net).
 //! - Settings > Games > Add a game: its two dialogs (the logic is add_game.rs).
+//! - Settings > Audio > Add an app: its two dialogs (the logic is add_app.rs).
 use crate::settings::Store;
 use crate::AppWindow;
 use serde_json::{json, Value};
@@ -903,6 +904,60 @@ fn name_game_dialog(a: &AppWindow, exe: String, guess: String, store: Rc<RefCell
         }
     });
     a.global::<crate::Dlg>().set_text(guess.into());
+}
+
+/// Settings > Audio: Add an app, or Remove next to one you added
+pub fn app_act(a: &AppWindow, act: crate::add_app::Act, store: Rc<RefCell<Store>>, refresh: Rc<dyn Fn()>) {
+    let Some(rc) = crate::rec_core::rec() else {
+        return crate::toast(a, "This window isn't the Echo that records - change it there");
+    };
+    match act {
+        crate::add_app::Act::Remove(key) => {
+            rc.remove_app(&key);
+            store.borrow_mut().reload();
+            refresh();
+        }
+        // asking what plays right now can take a moment: not on the window's thread
+        crate::add_app::Act::Add => {
+            let w = a.as_weak();
+            crate::lib_net::bg(echo_core::recorder::apps_playing, move |apps| {
+                if let Some(a) = w.upgrade() {
+                    add_app_dialog(&a, apps, store, refresh);
+                }
+            });
+        }
+    }
+}
+
+/// Pick the app from those playing sound now, or type its program name; then its track
+fn add_app_dialog(a: &AppWindow, apps: Vec<crate::add_app::Playing>, store: Rc<RefCell<Store>>, refresh: Rc<dyn Fn()>) {
+    let items: Vec<crate::DItem> = crate::add_app::rows(&apps).into_iter().map(|(l, s, v)| crate::DItem { label: l.into(), sub: s.into(), value: v.into() }).collect();
+    crate::ask(a, "Add an app", crate::add_app::intro(apps.is_empty()), &[("Cancel", "", ""), ("Next", "typed", "primary")], Some("myplayer"), "typed", move |a, v, text| {
+        if let Some((program, name)) = crate::add_app::pick(&v, &text, &apps) {
+            app_track_dialog(a, program, name, store, refresh);
+        }
+    });
+    a.global::<crate::Dlg>().set_items(slint::ModelRc::new(slint::VecModel::from(items)));
+}
+
+/// Add an app, second step: the track its sound goes on
+fn app_track_dialog(a: &AppWindow, program: String, name: String, store: Rc<RefCell<Store>>, refresh: Rc<dyn Fn()>) {
+    let mut tracks = vec![("Cancel", "", "")];
+    tracks.extend(crate::add_app::TRACKS.map(|(label, word)| (label, word, "")));
+    crate::ask(a, "Which track?", "The app's sound goes on this track in your clips.", &tracks, None, "", move |a, v, _| {
+        if v.is_empty() {
+            return;
+        }
+        let Some(rc) = crate::rec_core::rec() else { return };
+        match rc.add_app(&program, &name, &v) {
+            Ok(name) => {
+                store.borrow_mut().reload();
+                refresh();
+                crate::toast(a, format!("Added {name}"));
+            }
+            Err(e) => crate::toast(a, e),
+        }
+    });
 }
 
 /// main.rs's winit hook: Caps Lock goes to the hotkey button that waits for keys, as Slint's own key (Slint never

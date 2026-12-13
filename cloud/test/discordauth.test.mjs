@@ -30,7 +30,8 @@ function fakeEnv(users) {
   const run = (sql, a) => {
     if (/^DELETE FROM discord_auth WHERE at </.test(sql)) return null;
     if (/^INSERT INTO discord_auth \(state, next, app, at, link\)/.test(sql)) { auth.set(a[0], { state: a[0], next: a[1], app: a[2], at: a[3], link: a[4] }); return null; }
-    if (/^INSERT INTO discord_auth \(state, next, app, at, token, user_id\)/.test(sql)) { auth.set(a[0], { state: a[0], next: "", app: a[1], at: a[2], token: a[3], user_id: a[4] }); return null; }
+    if (/^UPDATE discord_auth SET next = 'busy' WHERE state = \? AND next != 'busy' RETURNING/.test(sql)) { const r = auth.get(a[0]); if (!r || r.next === "busy") return null; r.next = "busy"; return { state: r.state }; }
+    if (/^UPDATE discord_auth SET token = \?, user_id = \?, at = \? WHERE state/.test(sql)) { const r = auth.get(a[3]); if (r) Object.assign(r, { token: a[0], user_id: a[1], at: a[2] }); return null; }
     if (/^SELECT \* FROM discord_auth WHERE state/.test(sql)) return auth.get(a[0]) || null;
     if (/^SELECT \* FROM discord_auth WHERE app/.test(sql)) return [...auth.values()].find((r) => r.app === a[0]) || null;
     if (/^DELETE FROM discord_auth WHERE state = \? AND token/.test(sql)) { const r = auth.get(a[0]); if (!r || !r.token) return null; auth.delete(a[0]); return { token: r.token, user_id: r.user_id }; }
@@ -96,6 +97,27 @@ test("Echo: a new account, and its token handed out once", async () => {
   assert.equal(got.id, "new");
   assert.equal(users[0].discord_made, 1, "marked as made with Discord");
   assert.match(got.token, /^[0-9a-f]{64}$/);
+  assert.equal((await discordPoll(env, secret, L(users))).status, 410);
+});
+
+test("Echo asking while the account is being made is told to wait, not that it ran out", async () => {
+  const users = [], env = fakeEnv(users), secret = "cd".repeat(32), seen = [];
+  const state = await start(env, `app=${await sha256(secret)}`);
+  const ask = async () => seen.push(await discordPoll(env, secret, L(users)));
+  const slow = { ...L(users), makeAccount: async (e, email) => { await ask(); const u = { id: "new", email }; users.push(u); return u; } };
+  const who = discord({ id: "66666", email: "new@y.dk", verified: true });
+  const done = (l, w) => discordDone(new Request("https://echoclip.link/"), env, { state, token: "t" }, l, w);
+  const r = await done(slow, async (u) => { await ask(); return who(u); });
+  assert.equal(r.status, 200);
+  assert.deepEqual(seen, [{ waiting: true }, { waiting: true }, { waiting: true }]);
+  assert.equal((await done(L(users), who)).status, 410, "the same way back a second time");
+  assert.match((await discordPoll(env, secret, L(users))).token, /^[0-9a-f]{64}$/);
+});
+
+test("Echo: a sign-in that can't go on ends the waiting", async () => {
+  const users = [], env = fakeEnv(users), secret = "ef".repeat(32);
+  const state = await start(env, `app=${await sha256(secret)}`);
+  assert.equal((await come(env, state, users, { id: "66666", email: "new@y.dk", verified: false })).status, 400);
   assert.equal((await discordPoll(env, secret, L(users))).status, 410);
 });
 

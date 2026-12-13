@@ -1242,10 +1242,11 @@ impl Store {
                     r.step = 0.05;
                     if apps && !mix_apps {
                         r.kind = "slider-dimsw";
+                        if self.n(key) <= 0.0 { r.sub = "Still in your clips: the mix has everything on the PC. Pick \"Only the apps below\" to leave it out.".into(); }
                     }
                     r
                 };
-                let mix = vec![
+                let mut mix = vec![
                     self.sw(
                         "app_tracks",
                         "Per-app tracks",
@@ -1266,6 +1267,8 @@ impl Store {
                     mixrow("vol_browser", "mix_browser", "Browsers", "In the mix · volume (Chrome, Brave, Edge, Firefox, Opera)", "Volume of its own track (Chrome, Brave, Edge, Firefox, Opera)"),
                     mixrow("vol_music", "mix_music", "Music apps", "In the mix · volume (Spotify, Apple Music, TIDAL, Deezer, VLC…)", "Volume of its own track (Spotify, Apple Music, TIDAL, Deezer, VLC…)"),
                 ];
+                for (name, on, act) in crate::add_app::added(&self.v) { mix.push(self.button(&name, on, "Remove", &act)); }
+                mix.push(dim(self.button("Add an app", "Put an app Echo doesn't know on the Music, Voice chat or Browsers track", "Add", "appadd"), !apps, "Needs Per-app tracks"));
                 (
                     "Audio".into(),
                     "What gets recorded into your clips. Volume changes apply instantly.".into(),

@@ -1903,7 +1903,10 @@ fn encode(cap: &mut impl FrameSrc, pool: usize, pipe: HANDLE, stop: &AtomicBool,
             if n > fps as u64 {
                 LOST.fetch_add(lag.saturating_sub(behind), Ordering::Relaxed);
             }
-            behind = lag;
+            // the frames it missed are left out, not sent in a burst once the card is free (pace.rs, 13 Dec 2026)
+            let skip = crate::pace::skip(lag, fps, o.timed);
+            start += frame * skip as u32;
+            behind = lag - skip;
             FRAMES.fetch_add(1, Ordering::Relaxed);
             rep.tick(n, now, log); // once a minute: fed / new screen pictures / encoded
             let (pics, waited) = (crate::framecount::NEW_PICS.load(Ordering::Relaxed), crate::encsteps::time(Step::Grab, || cap.grab_waiting(vlock.wait_ms())));

@@ -1,0 +1,45 @@
+//! Linux: what the app does when gpu-screen-recorder ends by itself (echo-core's gsrwatch.rs knows when and why), and
+//! what it says while the processor records. rec_core.rs calls both.
+
+use echo_core::gsrwatch::{self, End};
+use echo_core::recorder::{self, Recorder};
+
+/// everything but a closed question is a fault that a new start can fix
+fn starts_again(end: &End) -> bool {
+    *end != End::Cancelled
+}
+
+/// The watch loop asks every 3 s. After a crash (the graphics driver, a monitor that went away) ffmpeg is ended too, so
+/// the watchdog starts the recorder again. A closed "share your screen" question is an answer: no restart, that would
+/// only ask again. Some(text) = the status card says why nothing records.
+pub fn check(rec: &Recorder) -> Option<String> {
+    let end = rec.picture_ended()?;
+    recorder::log_line(&format!("recorder: no picture any more ({end:?})"));
+    if starts_again(&end) {
+        return None;
+    }
+    rec.mode.lock().unwrap().clear();
+    crate::rec_core::toast("Not recording", "The question which screen to share was closed", false);
+    Some("Echo can't record: the question which screen to share was closed".into())
+}
+
+/// why the processor records, and what helps: on Linux it's always a graphics driver without the encoder
+pub fn soft_why(r: &Recorder) -> String {
+    if cfg!(target_os = "linux") {
+        gsrwatch::fix_here(&r.settings().codec)
+    } else {
+        "Your graphics card's video encoder didn't start - update your graphics drivers, or games may lag".into()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_crash_starts_again_and_a_closed_question_does_not() {
+        assert!(starts_again(&End::Stopped("signal: 6 (SIGABRT)".into())));
+        assert!(starts_again(&End::NoEncoder)); // the start then finds the way over the processor
+        assert!(!starts_again(&End::Cancelled));
+    }
+}

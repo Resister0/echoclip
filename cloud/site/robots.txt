@@ -1,6 +1,11 @@
 # echoclip.link - Echo, the free game clip recorder. Sitemap below lists the website pages.
 # Exact paths ($ = ends here): a plain "/me" also blocked "/medalencoder-exe" (26 Nov 2026).
 # /download/* are the file downloads themselves (they count downloads), the rest are the app's API and staff pages.
+# Search engines and AI assistants are all welcome, on purpose (12 Dec 2026): Googlebot (Search, AI Overviews, AI Mode),
+# Bingbot (Bing, Copilot, DuckDuckGo), OAI-SearchBot (ChatGPT search), Claude-SearchBot, PerplexityBot, and the training
+# crawlers too (GPTBot, ClaudeBot, Google-Extended) so AI models know what Echo is. Nothing in the Cloudflare firewall
+# blocks them either (checked with each user agent). A bot named in a group of its own skips the "*" rules below: give
+# it the same Disallow lines, or /download/ starts counting its visits as downloads.
 User-agent: *
 Allow: /
 Disallow: /download/

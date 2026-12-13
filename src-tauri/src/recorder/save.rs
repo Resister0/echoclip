@@ -20,10 +20,11 @@ pub(super) fn ffmpeg_save() -> Command {
 }
 
 /// Video timing of one buffer segment (mpegts), read straight from the file's PES headers (no ffprobe):
-/// (first video PTS - first PTS of any stream, video length incl. its last frame), both in seconds.
+/// (first video PTS - first PTS of any stream, video length incl. its last frame), both in seconds, and how many bytes
+/// ffmpeg has to look at to find the same first PTS (first_look).
 /// The concat demuxer otherwise steps from segment to segment by the LONGEST stream (audio runs a few ms
 /// past the video), which left a one-frame hole in the video at every 2 s segment join = clips looked choppy.
-fn ts_video_timing(path: &std::path::Path) -> Option<(f64, f64)> {
+fn ts_video_timing(path: &std::path::Path) -> Option<(f64, f64, usize)> {
     let d = std::fs::read(path).ok()?;
     // an AV1 piece is Matroska inside (capture.rs buffer_format): not this reader's
     if d.first() != Some(&0x47) { return None; }
@@ -32,6 +33,8 @@ fn ts_video_timing(path: &std::path::Path) -> Option<(f64, f64)> {
     };
     let (mut vmin, mut vmax, mut smin) = (u64::MAX, 0u64, u64::MAX);
     let mut vpts: Vec<u64> = Vec::new();
+    // where the second picture starts (the first one is whole by then), and the earliest sound with its place
+    let (mut vsecond, mut sound) = (None, (u64::MAX, 0usize));
     let mut i = 0;
     while i + 188 <= d.len() {
         let pk = &d[i..i + 188];
@@ -48,7 +51,12 @@ fn ts_video_timing(path: &std::path::Path) -> Option<(f64, f64)> {
         if p[7] & 0x80 == 0 { continue; } // no PTS
         let pts = pts_of(&p[9..14]);
         smin = smin.min(pts);
-        if (0xE0..=0xEF).contains(&sid) { vmin = vmin.min(pts); vmax = vmax.max(pts); vpts.push(pts); }
+        if (0xE0..=0xEF).contains(&sid) {
+            if vpts.len() == 1 { vsecond = Some(i); }
+            vmin = vmin.min(pts); vmax = vmax.max(pts); vpts.push(pts);
+        } else if pts < sound.0 {
+            sound = (pts, i);
+        }
     }
     if vpts.len() < 2 || smin == u64::MAX { return None; }
     vpts.sort_unstable();
@@ -56,7 +64,23 @@ fn ts_video_timing(path: &std::path::Path) -> Option<(f64, f64)> {
     if deltas.is_empty() { return None; }
     deltas.sort_unstable();
     let frame = deltas[deltas.len() / 2];
-    Some(((vmin - smin) as f64 / 90000.0, (vmax - vmin + frame) as f64 / 90000.0))
+    let look = first_look(vmin, sound, vsecond.unwrap_or(0));
+    Some(((vmin - smin) as f64 / 90000.0, (vmax - vmin + frame) as f64 / 90000.0, look))
+}
+
+/// ffmpeg's normal look into a piece (bytes). A short one keeps saves fast, see concat_list.
+const LOOK: usize = 65536;
+
+/// How far ffmpeg has to look into a piece to start it where ts_video_timing says. It takes the earliest time it has
+/// SEEN as the piece's start: with a big first picture, or sound that comes far into the file, the short look missed
+/// one of the two and the piece landed up to 85 ms off - an uneven step at every 2 s join (13 Dec 2026, a laptop
+/// with built-in Intel graphics: 8 long and 7 short steps in 30 s). Only where picture and sound start at different
+/// times; at the same time (1 ms) it doesn't matter which one it saw.
+fn first_look(picture: u64, sound: (u64, usize), second_picture: usize) -> usize {
+    if sound.0 == u64::MAX || picture.abs_diff(sound.0) < 90 {
+        return LOOK;
+    }
+    second_picture.max(sound.1) + LOOK
 }
 
 /// Video length of each AV1 piece. They're Matroska (MPEG-TS can't hold AV1), so ts_video_timing can't read them;
@@ -113,8 +137,8 @@ pub(super) fn ffmpeg_major() -> u32 {
 /// (falls back to plain "file" lines if a segment can't be read).
 pub(super) fn concat_list(segs: &[std::path::PathBuf]) -> String {
     let listed = segs.first().and_then(|p| p.parent()).map(listed_lengths).unwrap_or_default();
-    let t: Vec<Option<(f64, f64)>> = segs.iter().map(|p| ts_video_timing(p).or_else(|| {
-        listed.get(p.file_name()?.to_str()?).map(|len| (0.0, *len))
+    let t: Vec<Option<(f64, f64, usize)>> = segs.iter().map(|p| ts_video_timing(p).or_else(|| {
+        listed.get(p.file_name()?.to_str()?).map(|len| (0.0, *len, LOOK))
     })).collect();
     let all = t.iter().all(|x| x.is_some());
     let mut body = String::new();
@@ -128,11 +152,10 @@ pub(super) fn concat_list(segs: &[std::path::PathBuf]) -> String {
         // frame from there could come out first on the real read. Every later frame of that segment then got squashed
         // behind it = a ~1.9 s freeze at some joins, in 120/144 fps clips (24 Nov 2026). The "duration" lines cover it.
         if ffmpeg_major() >= 5 {
-            body += "option analyzeduration 0\noption probesize 65536\noption skip_estimate_duration_from_pts 1\n";
+            let look = t[k].map_or(LOOK, |x| x.2);
+            body += &format!("option analyzeduration 0\noption probesize {look}\noption skip_estimate_duration_from_pts 1\n");
         }
-        if all && k + 1 < segs.len() {
-            let (lead, vdur) = t[k].unwrap();
-            let (next_lead, _) = t[k + 1].unwrap();
+        if let (true, Some((lead, vdur, _)), Some((next_lead, ..))) = (all, t[k], t.get(k + 1).copied().flatten()) {
             // next segment's video must start right where this one's video ends
             let dur = vdur + lead - next_lead;
             if dur > 0.0 { body += &format!("duration {dur:.6}\n"); }
@@ -582,5 +605,50 @@ mod save_list_tests {
         let (ok_broken, e_broken) = save(&broken, "broken");
         eprintln!("broken list: {} {}", if ok_broken { "saved anyway" } else { "failed (plain list takes over)" }, e_broken.trim().lines().next().unwrap_or(""));
         let _ = fs::remove_dir_all(&dir);
+    }
+}
+
+#[cfg(test)]
+mod join_step_tests {
+    use super::*;
+
+    #[test]
+    fn the_look_grows_only_when_picture_and_sound_start_apart() {
+        assert_eq!(first_look(9000, (9000, 300_000), 250_000), LOOK); // together: the fast one
+        assert_eq!(first_look(9000, (9060, 300_000), 250_000), LOOK); // under 1 ms
+        assert_eq!(first_look(9000, (u64::MAX, 0), 250_000), LOOK); // no sound at all
+        assert_eq!(first_look(9000, (6600, 300_000), 250_000), 300_000 + LOOK); // sound first, far into the file
+        assert_eq!(first_look(9000, (9960, 157_000), 304_000), 304_000 + LOOK); // a big first picture
+    }
+
+    /// Real ffmpeg (skipped without one): 20 s cut into 2 s pieces the way the recorder does, joined with concat_list.
+    /// Every frame has to come one step after the one before, with the picture handed over `ahead` frames early and on time.
+    #[test]
+    fn frames_stay_even_over_the_joins() {
+        let ff = std::env::var("ECHO_TEST_FFMPEG").unwrap_or_else(|_| "ffmpeg".into());
+        let run = |args: &str, last: &std::path::Path| Command::new(&ff).args(args.split(' ')).arg(last).output().map(|o| o.status.success()).unwrap_or(false);
+        for (fps, rate, ahead) in [(30, "6M", 3), (60, "30M", 0)] {
+            let dir = std::env::temp_dir().join(format!("echo-joins-{}-{fps}", std::process::id()));
+            let _ = fs::create_dir_all(&dir);
+            let made = run(&format!("-hide_banner -loglevel error -y -f lavfi -i testsrc2=s=1280x720:r={fps},noise=alls=20:allf=t \
+                -f lavfi -i sine=f=440:r=48000 -t 20 -map 0:v -map 1:a -map 1:a -map 1:a -map 1:a -map 1:a -map 1:a -map 1:a \
+                -c:v libx264 -preset ultrafast -threads 2 -b:v {rate} -maxrate {rate} -bufsize 2M -bf 0 -g {} \
+                -bsf:v setts=dts=DTS-{ahead}/({fps}*TB) -af asetnsamples=4096 -c:a s302m -strict -2 -ac 2 \
+                -f segment -segment_time 2 -reset_timestamps 1 -segment_format mpegts", fps * 2), &dir.join("seg_%04d.ts"));
+            let segs: Vec<_> = (1..9).map(|i| dir.join(format!("seg_{i:04}.ts"))).filter(|p| p.exists()).collect();
+            if !made || segs.len() < 8 {
+                eprintln!("no ffmpeg here that can make the pieces - skipped");
+                let _ = fs::remove_dir_all(&dir);
+                return;
+            }
+            let (list, out) = (dir.join("list.txt"), dir.join("out.mp4"));
+            fs::write(&list, concat_list(&segs)).unwrap();
+            let ok = Command::new(&ff).args(["-hide_banner", "-loglevel", "error", "-y", "-f", "concat", "-safe", "0", "-i"]).arg(&list)
+                .args(["-map", "0", "-c:v", "copy", "-c:a", "aac"]).arg(&out).output().unwrap();
+            assert!(ok.status.success(), "{}", String::from_utf8_lossy(&ok.stderr));
+            let steps = crate::framesteps::clip_timing(Command::new(&ff), &out, 30).unwrap();
+            let _ = fs::remove_dir_all(&dir);
+            assert!(steps.contains(" 0 long steps, 0 short"), "{fps} fps, {ahead} ahead: {steps}");
+        }
     }
 }

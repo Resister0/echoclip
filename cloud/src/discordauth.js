@@ -81,12 +81,27 @@ export async function discordLinkStart(env, user, origin) {
 export async function discordDone(req, env, b, L, send = fetch) {
   const state = String(b.state || ""), access = String(b.token || "");
   const row = /^[0-9a-f]{32}$/.test(state) ? await env.DB.prepare("SELECT * FROM discord_auth WHERE state = ?").bind(state).first() : null;
-  if (!row || row.at < now() - WAIT || row.token) return say("This sign-in has run out", "Start again from the sign-in page.", 410, [["Sign in", "/signin"]]);
+  const runOut = () => say("This sign-in has run out", "Start again from the sign-in page.", 410, [["Sign in", "/signin"]]);
+  if (!row || row.at < now() - WAIT || row.token) return runOut();
   const again = row.app ? "Start again from Echo, under Settings → Cloud." : row.link ? "Start again from the Customise page." : "Start again from the sign-in page.";
   // "Cancel" on Discord's page: back where they came from
   if (!access) { await forget(env, state); return row.app ? say("Signing in was cancelled", again, 400) : { go: row.link ? "/settings" : `/signin?next=${encodeURIComponent(row.next)}` }; }
-  const who = await discordUser(access, send);
-  await forget(env, state);
+  // each way back counts once. The website's row goes now. Echo's stays until its token is in it: Echo asks every 2
+  // seconds, and while a new account was being made it found no row and gave up with "run out" (13 Dec 2026)
+  if (!row.app) await forget(env, state);
+  else if (!(await hold(env, state))) return runOut();
+  let signedIn = false;
+  try {
+    const r = await finish(req, env, row, again, await discordUser(access, send), L);
+    signedIn = r.status === 200;
+    return r;
+  } finally {
+    if (row.app && !signedIn) await forget(env, state);
+  }
+}
+
+/// who it is -> their account, a session, and for Echo the token in its waiting row
+async function finish(req, env, row, again, who, L) {
   if (!who) return say("Discord didn't answer", `Something went wrong on the way. ${again}`, 502);
   if (row.link) return await linkTo(env, row.link, who);
   const email = who.email ? L.cleanEmail(who.email) : "";
@@ -113,7 +128,7 @@ export async function discordDone(req, env, b, L, send = fetch) {
   await env.DB.prepare("INSERT INTO sessions (token_hash, user_id, created, last_seen) VALUES (?, ?, ?, ?)").bind(await sha256(token), user.id, now(), now()).run();
   if (!row.app) return { token, next: row.next };
   // Echo picks it up with /auth/discord/poll; the row lives on until then (or 10 minutes)
-  await env.DB.prepare("INSERT INTO discord_auth (state, next, app, at, token, user_id) VALUES (?, '', ?, ?, ?, ?)").bind(state, row.app, now(), token, user.id).run();
+  await env.DB.prepare("UPDATE discord_auth SET token = ?, user_id = ?, at = ? WHERE state = ?").bind(token, user.id, now(), row.state).run();
   return say("You're signed in", "Go back to Echo: it's signed in to Echo Cloud now. You can close this tab.", 200);
 }
 
@@ -170,6 +185,8 @@ async function linkIfFree(env, user, who) {
 }
 
 const say = (title, text, status, acts = []) => ({ title, text, acts, status });
+/// Echo's row is being worked on: true for the first one only, so the same way back can't be used twice
+const hold = (env, state) => env.DB.prepare("UPDATE discord_auth SET next = 'busy' WHERE state = ? AND next != 'busy' RETURNING state").bind(state).first();
 const forget = (env, state) => env.DB.prepare("DELETE FROM discord_auth WHERE state = ?").bind(state).run();
 const redirect = (to) => new Response(null, { status: 302, headers: { location: to, "cache-control": "no-store" } });
 

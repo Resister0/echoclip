@@ -47,6 +47,7 @@ mod wl_dnd; // drag and drop on Linux Wayland (winit 0.30 has none there): feeds
 mod lib_shots;
 mod lib_import;
 mod tidy;
+mod add_app; // Settings > Audio > Add an app: its texts, rows and answers (dialogs in lib_set.rs)
 mod add_game; // Settings > Games > Add a game: the pick list and answers (dialogs in lib_set.rs)
 mod hk_len; // 29 Nov 2026: "Custom…" clip length for a hotkey (90, 1:30, 1m 30s)
 mod storage; // 29 Nov 2026: the Storage window - This PC + the places row (Echo Cloud's list is in cloud.rs)
@@ -102,6 +103,7 @@ mod autoupd;
 mod bgwork; //, blocking work moved off the UI thread
 // Echo's real recorder (echo-core), in-game popup, tray
 mod rec_core;
+mod recend; // Linux: gpu-screen-recorder ended by itself, and the "recording with your processor" texts
 mod autorec; // Record whole games: starts with a game, saves when it closes
 mod showkey; // 2.0.2: Show / hide Echo hotkey (tray <-> in front, over a game)
 mod ownkeys; // 13 Nov 2026: hotkeys pressed inside Echo's own window (the keyboard hook misses those)
@@ -1661,6 +1663,9 @@ fn main() {
             }
             // audit (9 Nov): Settings > Games Remove = Echo's two choices + Echo's own forget_game (games.json, its icon,
             // the per-game rule; "never" also adds it to not_games) - the native version only wrote not_games
+            if let Some(m) = add_app::Act::parse(act) {
+                return lib_set::app_act(&a, m, store.clone(), r.clone());
+            }
             if act == "gameadd" {
                 return lib_set::add_game_dialog(&a, store.clone(), r.clone());
             }

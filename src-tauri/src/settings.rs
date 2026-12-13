@@ -33,6 +33,17 @@ pub struct MyGame {
     pub name: String,
 }
 
+/// An app you put on a sound track yourself (Settings > Audio > Add an app).
+#[derive(Serialize, Deserialize, Clone, PartialEq, Debug, Default)]
+#[serde(default)]
+pub struct MyApp {
+    /// the program's file name without ".exe", lower case ("sonora"); on Linux the stream's name when it has no program
+    pub exe: String,
+    pub name: String,
+    /// "music", "voice" or "browser"
+    pub track: String,
+}
+
 /// One cloud account: provider ("filen", "gdrive", "mega", "pcloud", "webdav", "sftp", "s3", "folder"),
 /// a label for the UI (email / server), and the folder inside it that holds Echo/.
 #[derive(Serialize, Deserialize, Clone, PartialEq, Debug, Default)]
@@ -226,6 +237,8 @@ pub struct Settings {
     pub not_games: Vec<String>,
     /// games added by hand (8 Dec 2026: a player's game was never noticed - not full screen, not on Echo's list)
     pub my_games: Vec<MyGame>,
+    /// apps put on a sound track by hand (Settings > Audio > Add an app; recorder/myapps.rs)
+    pub my_apps: Vec<MyApp>,
     /// a full-screen program Echo doesn't know counts as a game (off = only Echo's known games + my_games; 8 Dec 2026,
     /// a player: "annoyed that it starts recording anything that has been fullscreened")
     pub fullscreen_games: bool,
@@ -374,6 +387,7 @@ impl Default for Settings {
             folder_alias: Default::default(),
             not_games: Vec::new(),
             my_games: Vec::new(),
+            my_apps: Vec::new(),
             fullscreen_games: true,
             setup_done: false,
             shrink_old: false,
