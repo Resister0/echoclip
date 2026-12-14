@@ -3189,7 +3189,23 @@
   "{} now {} and {}": "{}：{}・{}",
   "{} now {}, {} and {}": "{}：{}・{}・{}",
   "No sound at all from the mic. If Discord hears it, install the sound driver from your PC or motherboard maker.": "マイクからまったく音が来ていません。Discord では聞こえる場合は、PC またはマザーボードのメーカーのサウンドドライバーを入れてください。",
-  "× No sound at all from the mic. If Discord hears it, install the sound driver from your PC or motherboard maker.": "× マイクからまったく音が来ていません。Discord では聞こえる場合は、PC またはマザーボードのメーカーのサウンドドライバーを入れてください。"
+  "× No sound at all from the mic. If Discord hears it, install the sound driver from your PC or motherboard maker.": "× マイクからまったく音が来ていません。Discord では聞こえる場合は、PC またはマザーボードのメーカーのサウンドドライバーを入れてください。",
+  "Brightness": "明るさ",
+  "Fade in": "フェードイン",
+  "Fade out": "フェードアウト",
+  "Transition length": "トランジションの長さ",
+  "Blur strength": "ぼかしの強さ",
+  "Hold": "表示時間",
+  "Contrast": "コントラスト",
+  "Saturation": "彩度",
+  "Opacity": "不透明度",
+  "Box width": "ボックスの幅",
+  "Height": "高さ",
+  "Add at playhead": "再生ヘッドに追加",
+  "Zoom in on a spot": "一点をズーム",
+  "Blur / colour box": "ぼかし / 色ボックス",
+  "Paste a picture onto the video": "画像を動画に貼り付け",
+  "Or drag a corner / scroll on the text": "角をドラッグ / テキスト上でスクロール"
  },
  "version": 40
 }

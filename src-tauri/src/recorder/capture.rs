@@ -277,6 +277,7 @@ fn gpu_input(i: usize, stop: &Arc<AtomicBool>, cfg: &Settings, _window: isize) -
     let container = gsr_container(codec);
     // Flatpak: no KMS capture (needs root rights the sandbox can't have) - the desktop's screen-share portal
     // instead (KDE/GNOME ask once which screen; "-restore-portal-session" remembers the answer)
+    let mut mon: Option<crate::linuxmon::Mon> = None;
     let target: Vec<String> = if crate::linuxutil::in_flatpak() {
         vec!["-w".into(), "portal".into(), "-restore-portal-session".into(), "yes".into()]
     } else {
@@ -284,6 +285,7 @@ fn gpu_input(i: usize, stop: &Arc<AtomicBool>, cfg: &Settings, _window: isize) -
         let mons = crate::linuxmon::list();
         let w = crate::linuxmon::target(&cfg.monitor, &mons).unwrap_or_else(|| "screen".into());
         log_line(&format!("gsr: recording monitor {w} (of {})", mons.iter().map(|m| m.name.as_str()).collect::<Vec<_>>().join(", ")));
+        mon = mons.into_iter().find(|m| m.name == w);
         vec!["-w".into(), w]
     };
     let mut a: Vec<String> = target;
@@ -302,11 +304,18 @@ fn gpu_input(i: usize, stop: &Arc<AtomicBool>, cfg: &Settings, _window: isize) -
         _ => ("cbr", linux_kbps(cfg).to_string()),
     };
     log_line(&format!("gsr: rate control {bm} {q}"));
+    let height = cfg.resolution.parse::<u32>().ok();
+    let limit = match q.parse::<u32>() {
+        Ok(kbps) if bm == "cbr" && !soft => crate::gsrqp::args(codec, kbps, mon.as_ref().map(|m| (m.name.as_str(), m.w, m.h)), height, cfg.fps),
+        _ => vec![],
+    };
+    let limited = !limit.is_empty();
     a.extend(["-bm".into(), bm.into(), "-q".into(), q]);
+    a.extend(limit);
     if soft {
         a.extend(["-encoder".into(), "cpu".into()]);
     }
-    if let Ok(h) = cfg.resolution.parse::<u32>() {
+    if let Some(h) = height {
         a.extend(["-s".into(), gsr_size_limit(h)]);
     }
     a.extend(["-o".into(), name.to_string_lossy().into_owned()]);
@@ -360,7 +369,15 @@ fn gpu_input(i: usize, stop: &Arc<AtomicBool>, cfg: &Settings, _window: isize) -
                 log_line(&format!("gsr: exited ({st})"));
                 let _ = fs::remove_file(&n2);
                 // by itself: the start, or the watch loop, makes a new one (gsrwatch.rs)
-                if !s.load(Ordering::Relaxed) { crate::gsrwatch::ended(run, st.to_string()); }
+                if !s.load(Ordering::Relaxed) {
+                    let pictures = crate::gsrwatch::had_pictures(run);
+                    // blamed before the end is told: the start waits for the end and then asks whether to try again
+                    if crate::gsrqp::blame(limited, pictures, crate::gsrwatch::would_end(run, &st.to_string()).as_ref()) {
+                        crate::gsrqp::failed();
+                        log_line("gsr: stopped before its first picture - once more without the QP limit");
+                    }
+                    crate::gsrwatch::ended(run, st.to_string());
+                }
                 return;
             }
             std::thread::sleep(Duration::from_millis(200));
@@ -433,7 +450,7 @@ impl Recorder {
         AUDIO_WROTE_AT.store(0, Ordering::Relaxed);
         static ROTATED: AtomicBool = AtomicBool::new(false);
         // (or when it grew past 5 MB, Echo running for weeks)
-        if !ROTATED.swap(true, Ordering::Relaxed) || fs::metadata(log_path()).map_or(false, |m| m.len() > 5_000_000) {
+        if !ROTATED.swap(true, Ordering::Relaxed) || fs::metadata(log_path()).is_ok_and(|m| m.len() > 5_000_000) {
             let _ = fs::rename(log_path(), log_path().with_extension("prev.log"));
             REC_LOG_POS.store(0, Ordering::Relaxed);
         }
@@ -696,6 +713,10 @@ impl Recorder {
                 next -= 1;
                 continue;
             }
+            if cfg!(target_os = "linux") && crate::gsrqp::again() {
+                next -= 1;
+                continue;
+            }
             log_line(&format!("--- {mode} mode failed, trying next ---"));
         }
         if GSR_MISSING.swap(false, Ordering::Relaxed) {
@@ -910,7 +931,7 @@ impl Recorder {
     pub fn buffer_age(&self) -> Option<f64> {
         let newest = fs::read_dir(&self.buf_dir).ok()?
             .filter_map(|e| e.ok().map(|e| e.path()))
-            .filter(|p| p.extension().map_or(false, |x| x == "ts"))
+            .filter(|p| p.extension().is_some_and(|x| x == "ts"))
             .filter_map(|p| modified(&p))
             .max()?;
         Some(SystemTime::now().duration_since(newest).map(|d| d.as_secs_f64()).unwrap_or(0.0))
@@ -952,7 +973,7 @@ impl Recorder {
         r.push(("Video".into(), vok, if vok {
             format!("{} {}x{} · {:.0} FPS (set: {}) · {:.1} s", get("codec_name").to_uppercase(), get("width"), get("height"), fps, cfg.fps, dur)
         } else { "No usable video in the test clip - see the log".into() }));
-        let set_fps = if self.mode.lock().map_or(false, |m| m.as_str() == SOFTWARE_MODE) { cfg.fps.min(30) } else { cfg.fps };
+        let set_fps = if self.mode.lock().is_ok_and(|m| m.as_str() == SOFTWARE_MODE) { cfg.fps.min(30) } else { cfg.fps };
         if vok && fps > 0.0 && fps < set_fps as f64 * 0.85 {
             r.push(("Frame rate".into(), false, format!("Only {fps:.0} of {} FPS - try a lower resolution / FPS, or the GPU is very busy", set_fps)));
         }
@@ -1007,7 +1028,7 @@ impl Recorder {
                 now_ms().saturating_sub(REC_STARTED_MS.load(Ordering::Relaxed)) / 1000));
             let mut segs: Vec<(SystemTime, PathBuf)> = fs::read_dir(&self.buf_dir).into_iter().flatten()
                 .filter_map(|e| e.ok().map(|e| e.path()))
-                .filter(|p| p.extension().map_or(false, |x| x == "ts"))
+                .filter(|p| p.extension().is_some_and(|x| x == "ts"))
                 .filter_map(|p| modified(&p).map(|t| (t, p))).collect();
             segs.sort();
             let v = ffmpeg().arg("-version").output().map(|o| String::from_utf8_lossy(&o.stdout).lines().next().unwrap_or("").to_string()).unwrap_or_default();

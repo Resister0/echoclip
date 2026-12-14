@@ -3189,7 +3189,23 @@
   "{} now {} and {}": "{} tagad {} un {}",
   "{} now {}, {} and {}": "{} tagad {}, {} un {}",
   "No sound at all from the mic. If Discord hears it, install the sound driver from your PC or motherboard maker.": "No mikrofona nenāk nekāda skaņa. Ja Discord to dzird, instalējiet skaņas draiveri no datora vai mātesplates ražotāja.",
-  "× No sound at all from the mic. If Discord hears it, install the sound driver from your PC or motherboard maker.": "× No mikrofona nenāk nekāda skaņa. Ja Discord to dzird, instalējiet skaņas draiveri no datora vai mātesplates ražotāja."
+  "× No sound at all from the mic. If Discord hears it, install the sound driver from your PC or motherboard maker.": "× No mikrofona nenāk nekāda skaņa. Ja Discord to dzird, instalējiet skaņas draiveri no datora vai mātesplates ražotāja.",
+  "Brightness": "Spilgtums",
+  "Fade in": "Parādīšanās",
+  "Fade out": "Izgaišana",
+  "Transition length": "Pārejas ilgums",
+  "Blur strength": "Izplūdinājuma stiprums",
+  "Hold": "Ilgums",
+  "Contrast": "Kontrasts",
+  "Saturation": "Piesātinājums",
+  "Opacity": "Necaurredzamība",
+  "Box width": "Lodziņa platums",
+  "Height": "Augstums",
+  "Add at playhead": "Pievienot pie galviņas",
+  "Zoom in on a spot": "Tuvināt vietu",
+  "Blur / colour box": "Izplūdinājuma / krāsas lodziņš",
+  "Paste a picture onto the video": "Ielīmē attēlu uz video",
+  "Or drag a corner / scroll on the text": "Vai velc stūri / ritini uz teksta"
  },
  "version": 40
 }

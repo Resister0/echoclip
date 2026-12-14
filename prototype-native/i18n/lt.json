@@ -3189,7 +3189,23 @@
   "{} now {} and {}": "{} dabar {} ir {}",
   "{} now {}, {} and {}": "{} dabar {}, {} ir {}",
   "No sound at all from the mic. If Discord hears it, install the sound driver from your PC or motherboard maker.": "Iš mikrofono negaunama jokio garso. Jei Discord jį girdi, įdiekite garso tvarkyklę iš kompiuterio ar pagrindinės plokštės gamintojo.",
-  "× No sound at all from the mic. If Discord hears it, install the sound driver from your PC or motherboard maker.": "× Iš mikrofono negaunama jokio garso. Jei Discord jį girdi, įdiekite garso tvarkyklę iš kompiuterio ar pagrindinės plokštės gamintojo."
+  "× No sound at all from the mic. If Discord hears it, install the sound driver from your PC or motherboard maker.": "× Iš mikrofono negaunama jokio garso. Jei Discord jį girdi, įdiekite garso tvarkyklę iš kompiuterio ar pagrindinės plokštės gamintojo.",
+  "Brightness": "Šviesumas",
+  "Fade in": "Išryškėjimas",
+  "Fade out": "Užtemimas",
+  "Transition length": "Perėjimo trukmė",
+  "Blur strength": "Suliejimo stiprumas",
+  "Hold": "Trukmė",
+  "Contrast": "Kontrastas",
+  "Saturation": "Sodrumas",
+  "Opacity": "Neskaidrumas",
+  "Box width": "Langelio plotis",
+  "Height": "Aukštis",
+  "Add at playhead": "Pridėti ties žymekliu",
+  "Zoom in on a spot": "Priartinti vietą",
+  "Blur / colour box": "Suliejimo / spalvos langelis",
+  "Paste a picture onto the video": "Įklijuok paveikslėlį ant vaizdo įrašo",
+  "Or drag a corner / scroll on the text": "Arba tempk kampą / slink ant teksto"
  },
  "version": 41
 }

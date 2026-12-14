@@ -3189,7 +3189,23 @@
   "{} now {} and {}": "{}: {} en {}",
   "{} now {}, {} and {}": "{}: {}, {} en {}",
   "No sound at all from the mic. If Discord hears it, install the sound driver from your PC or motherboard maker.": "Er komt helemaal geen geluid van de microfoon. Hoort Discord hem wel, installeer dan de geluidsdriver van de maker van je pc of moederbord.",
-  "× No sound at all from the mic. If Discord hears it, install the sound driver from your PC or motherboard maker.": "× Er komt helemaal geen geluid van de microfoon. Hoort Discord hem wel, installeer dan de geluidsdriver van de maker van je pc of moederbord."
+  "× No sound at all from the mic. If Discord hears it, install the sound driver from your PC or motherboard maker.": "× Er komt helemaal geen geluid van de microfoon. Hoort Discord hem wel, installeer dan de geluidsdriver van de maker van je pc of moederbord.",
+  "Brightness": "Helderheid",
+  "Fade in": "Infaden",
+  "Fade out": "Uitfaden",
+  "Transition length": "Duur van de overgang",
+  "Blur strength": "Vervagingssterkte",
+  "Hold": "Vasthouden",
+  "Contrast": "Contrast",
+  "Saturation": "Verzadiging",
+  "Opacity": "Dekking",
+  "Box width": "Vakbreedte",
+  "Height": "Hoogte",
+  "Add at playhead": "Toevoegen bij afspeelkop",
+  "Zoom in on a spot": "Inzoomen op een plek",
+  "Blur / colour box": "Vervagings- / kleurvak",
+  "Paste a picture onto the video": "Plak een afbeelding op de video",
+  "Or drag a corner / scroll on the text": "Of sleep een hoek / scroll op de tekst"
  },
  "version": 39
 }

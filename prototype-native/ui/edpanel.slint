@@ -1,0 +1,299 @@
+// The editor's side panel, the parts that don't need to know the edit: the sliders with their name and value, the switch
+// rows, what the panel shows while nothing is selected (add something at the playhead) and the list of shortcuts.
+// editor.slint puts them together and passes the clicks on to Rust.
+import { T, Ic, Icon, TipArea, Kbd, HoverC, SSwitch } from "theme.slint";
+import { Tr } from "i18n.slint";
+
+export struct TipPart {
+    t: string,
+    k: bool,        // a key (kbd chip)
+}
+
+export component ESlider inherits Rectangle {
+    in property <float> value;
+    in property <float> lo;
+    in property <float> hi: 1;
+    in property <float> step: 0.05;
+    out property <float> v: value;
+    callback moved(float);
+    callback commit(float);
+    callback reset;     // double-click (Echo: Brightness / Contrast / Saturation back to normal)
+    in property <string> tip; // the timeline zoom: "Timeline zoom"
+    changed value => { self.v = self.value; }
+    height: 22px;
+    // the knob follows the mouse smoothly; the value still goes in steps, and the knob glides onto its step when let go
+    property <bool> drag;
+    property <bool> settle;
+    property <float> raw;
+    property <float> frac: root.drag ? root.raw : root.hi > root.lo ? clamp((root.v - root.lo) / (root.hi - root.lo), 0, 1) : 0;
+    animate frac { duration: root.settle ? 120ms : 0ms; easing: ease-out; enabled: T.motion; }
+    Timer {
+        running: root.settle;
+        interval: 200ms;
+        triggered => { root.settle = false; }
+    }
+    // a thin line and a round ring with the panel's dark inside, the same size as the old knob
+    property <length> kx: 8px + (root.width - 16px) * root.frac;
+    Rectangle {
+        y: 9.5px;
+        height: 3px;
+        border-radius: self.height / 2;
+        background: T.text.with-alpha(0.10);
+    }
+    Rectangle {
+        x: 0;
+        y: 9.5px;
+        width: root.kx;
+        height: 3px;
+        border-radius: self.height / 2;
+        background: T.accent;
+    }
+    if ta.has-hover || ta.pressed: Rectangle {
+        x: root.kx - 13px;
+        y: -2px;
+        width: 26px;
+        height: 26px;
+        border-radius: self.height / 2;
+        background: T.accent.with-alpha(0.20);
+    }
+    Rectangle {
+        x: root.kx - 8px;
+        y: 3px;
+        width: 16px;
+        height: 16px;
+        border-radius: self.height / 2;
+        border-width: 2.5px;
+        border-color: T.accent;
+        background: T.panel;
+    }
+    ta := TouchArea {
+        mouse-cursor: pointer;
+        function at(px: length) {
+            root.raw = clamp((px - 8px) / max(1px, root.width - 16px), 0, 1);
+            root.v = clamp(round(((px - 8px) / max(1px, root.width - 16px) * (root.hi - root.lo) + root.lo) / root.step) * root.step, root.lo, root.hi);
+            root.moved(root.v);
+        }
+        pointer-event(e) => {
+            if (e.kind == PointerEventKind.down) {
+                self.at(self.mouse-x);
+                root.settle = false;
+                root.drag = true;
+            } else if (e.kind == PointerEventKind.up) {
+                root.settle = true;
+                root.drag = false;
+                root.commit(root.v);
+            } else if (e.kind == PointerEventKind.cancel) {
+                root.drag = false;
+            }
+        }
+        moved => {
+            if (self.pressed) {
+                self.at(self.mouse-x);
+            }
+        }
+        double-clicked => { root.reset(); }
+    }
+    TipArea {
+        text: root.tip;
+        hover: ta.has-hover && !ta.pressed;
+    }
+}
+
+// a setting row: words left, switch right
+export component SwitchRow inherits HorizontalLayout {
+    in property <string> text;
+    in property <bool> on;
+    callback toggled;
+    height: 30px;
+    Text { text: root.text; font-size: T.fs-s; font-weight: 600 + T.fw; color: T.text; vertical-alignment: center; horizontal-stretch: 1; }
+    Rectangle {
+        width: 40px;
+        SSwitch { y: 4px; on: root.on; toggled => { root.toggled(); } }
+    }
+}
+
+// a slider's name on the left, its value on the right
+export component Val inherits HorizontalLayout {
+    in property <string> text;
+    in property <string> value;
+    spacing: 8px;
+    Text { text: root.text; font-size: T.fs-s; color: T.muted; overflow: elide; horizontal-stretch: 1; }
+    Text { text: root.value; font-size: T.fs-s; font-family: "JetBrains Mono"; color: T.accent2; horizontal-stretch: 0; }
+}
+
+// the speaker after the volume: a click mutes the clip
+export component MuteBtn inherits Rectangle {
+    in property <bool> on;
+    callback clicked;
+    width: 28px;
+    height: 22px;
+    Icon { x: parent.width - self.width; width: 18px; height: 18px; commands: root.on ? Ic.mute : "M3.5 9.5h3l4.5-4v13l-4.5-4h-3z M15 9.2a4 4 0 0 1 0 5.6 M17.8 6.5a7.8 7.8 0 0 1 0 11"; stroke: ta.has-hover ? T.text : root.on ? T.accent2 : T.muted; }
+    ta := TouchArea { mouse-cursor: pointer; clicked => { root.clicked(); } }
+    TipArea { text: Tr.t("Mute audio"); hover: ta.has-hover; }
+}
+
+// one thing to add: its icon, its name and its key
+component AddRow inherits Rectangle {
+    in property <string> icon;
+    in property <string> text;
+    in property <[string]> keys;
+    in property <bool> enabled: true;
+    callback clicked;
+    height: 38px;
+    opacity: root.enabled ? 1 : 0.45;
+    // a little wider than the text column, so the hover doesn't sit tight around the words
+    Rectangle {
+        x: -10px;
+        width: parent.width + 20px;
+        border-radius: T.r-s;
+        HoverC { on: ta.has-hover && root.enabled; border-radius: parent.border-radius; }
+        ta := TouchArea {
+            mouse-cursor: root.enabled ? MouseCursor.pointer : MouseCursor.default;
+            clicked => {
+                if (root.enabled) {
+                    root.clicked();
+                }
+            }
+        }
+        HorizontalLayout {
+            padding-left: 10px;
+            padding-right: 10px;
+            spacing: 12px;
+            Rectangle {
+                width: 17px;
+                Icon { width: 17px; height: 17px; commands: root.icon; stroke: ta.has-hover && root.enabled ? T.accent2 : T.muted; }
+            }
+            Text { text: root.text; font-size: T.fs-m; color: T.text; vertical-alignment: center; overflow: elide; horizontal-stretch: 1; }
+            HorizontalLayout {
+                spacing: 4px;
+                for k in root.keys: Rectangle {
+                    width: kb.width;
+                    kb := Kbd { y: (parent.height - self.height) / 2; text: Tr.t(k); }
+                }
+            }
+        }
+    }
+}
+
+// nothing selected: what can be put in at the playhead
+export component AddList inherits VerticalLayout {
+    in property <bool> listening; // captions are being made
+    callback act(string);
+    Text { text: Tr.t("Add at playhead"); font-size: T.fs-m; font-weight: 700 + T.fw; color: T.text; }
+    Rectangle { height: 6px; }
+    AddRow { icon: "M5 6V4h14v2 M12 4v16 M9 20h6"; text: Tr.t("Text"); keys: ["T"]; clicked => { root.act("text"); } }
+    AddRow { icon: "M5 5h14a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2z M10 10.5a2 2 0 1 0 0 3 M17 10.5a2 2 0 1 0 0 3"; text: Tr.t(root.listening ? "Listening…" : "Captions"); keys: ["C"]; enabled: !root.listening; clicked => { root.act("cap"); } }
+    AddRow { icon: "M11 5a6 6 0 1 0 0 12a6 6 0 1 0 0-12z M20 20l-4.5-4.5 M11 8v6 M8 11h6"; text: Tr.t("Zoom in on a spot"); keys: ["Z"]; clicked => { root.act("zoomfx"); } }
+    AddRow { icon: "M6 6h12a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2z"; text: Tr.t("Blur / colour box"); keys: ["B"]; clicked => { root.act("box"); } }
+    AddRow { icon: "M14 3H6a3 3 0 0 0-3 3v12a3 3 0 0 0 3 3h8l7-7V6a3 3 0 0 0-3-3z M14 21v-4a3 3 0 0 1 3-3h4"; text: Tr.t("Sticker"); clicked => { root.act("sticker"); } }
+    AddRow { icon: "M12 2v20 M4 7l16 10 M20 7L4 17"; text: Tr.t("Freeze frame"); keys: ["F"]; clicked => { root.act("freeze"); } }
+    AddRow { icon: Ic.image; text: Tr.t("Paste a picture onto the video"); keys: ["Ctrl", "V"]; clicked => { root.act("paste"); } }
+}
+
+// the line at the bottom of the panel: opens the shortcuts, and goes back from them
+export component KeysFoot inherits Rectangle {
+    in property <bool> open;
+    callback clicked;
+    height: 46px;
+    background: T.bg;
+    Rectangle { y: 0; x: 18px; width: parent.width - 36px; height: 1phx; background: T.line; }
+    HorizontalLayout {
+        padding-left: 18px;
+        padding-right: 18px;
+        spacing: 12px;
+        Rectangle {
+            width: 16px;
+            Icon { width: 16px; height: 16px; commands: root.open ? "M15 6l-6 6 6 6" : "M3 6h18a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H3a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1z M6 10h.1 M10 10h.1 M14 10h.1 M18 10h.1 M7 14h10"; stroke: ta.has-hover ? T.text : T.muted; }
+        }
+        Text { text: Tr.t(root.open ? "Back" : "Shortcuts"); font-size: T.fs-s; color: ta.has-hover ? T.text : T.muted; vertical-alignment: center; horizontal-stretch: 1; }
+        if !root.open: Rectangle {
+            width: 14px;
+            Icon { width: 14px; height: 14px; commands: "M9 6l6 6-6 6"; stroke: ta.has-hover ? T.text : T.muted; }
+        }
+    }
+    ta := TouchArea { mouse-cursor: pointer; clicked => { root.clicked(); } }
+}
+
+// one shortcut: the keys in a column of their own, what they do next to them (wraps instead of running on)
+component KeyRow inherits Rectangle {
+    in property <[TipPart]> keys;
+    in property <string> text;
+    // a long text (or a long language) wraps and the row grows with it
+    height: max(24px, txt.preferred-height + 6px);
+    HorizontalLayout {
+        x: 0;
+        y: 0;
+        width: 84px;
+        height: 24px;
+        spacing: 3px;
+        alignment: start;
+        for p in root.keys: Rectangle {
+            width: p.k ? kb.width : tx.preferred-width;
+            kb := Kbd {
+                visible: p.k;
+                y: 2px;
+                text: Tr.t(p.t);
+            }
+            tx := Text {
+                visible: !p.k;
+                text: Tr.t(p.t);
+                font-size: T.fs-s;
+                color: T.dim;
+                vertical-alignment: center;
+            }
+        }
+    }
+    txt := Text {
+        x: 92px;
+        y: 4px;
+        width: root.width - 92px;
+        text: Tr.t(root.text);
+        font-size: T.fs-s;
+        color: T.muted;
+        wrap: word-wrap;
+    }
+}
+
+// every key and mouse move of the editor
+export component KeyList inherits VerticalLayout {
+    spacing: 8px;
+    Text { text: Tr.t("Shortcuts"); font-size: T.fs-s; font-weight: 700 + T.fw; color: T.text; }
+    VerticalLayout {
+        spacing: 2px;
+        KeyRow { keys: [{ t: "Space", k: true }]; text: "play / pause"; }
+        KeyRow { keys: [{ t: "←", k: true }, { t: "→", k: true }]; text: "2 s back / forward"; }
+        KeyRow { keys: [{ t: "Shift", k: true }, { t: "+", k: false }, { t: "←", k: true }]; text: "0.1 s back / forward"; }
+        KeyRow { keys: [{ t: "S", k: true }]; text: "split at playhead"; }
+        KeyRow { keys: [{ t: "Del", k: true }]; text: "delete (leaves a gap)"; }
+        KeyRow { keys: [{ t: "Shift", k: true }, { t: "+", k: false }, { t: "Del", k: true }]; text: "ripple delete"; }
+        KeyRow { keys: [{ t: "Ctrl", k: true }, { t: "+", k: false }, { t: "D", k: true }]; text: "duplicate"; }
+        KeyRow { keys: [{ t: "Ctrl", k: true }, { t: "+", k: false }, { t: "A", k: true }]; text: "select all"; }
+        KeyRow { keys: [{ t: "I", k: true }, { t: "/", k: false }, { t: "O", k: true }]; text: "highlight from / to the playhead"; }
+        KeyRow { keys: [{ t: "X", k: true }]; text: "cuts the highlight"; }
+        KeyRow { keys: [{ t: "Ctrl", k: true }, { t: "+", k: false }, { t: "V", k: true }]; text: "paste a picture onto the video"; }
+        KeyRow { keys: [{ t: "T", k: true }]; text: "add text"; }
+        KeyRow { keys: [{ t: "B", k: true }]; text: "blur / colour box (hide names, chat…)"; }
+        KeyRow { keys: [{ t: "Z", k: true }]; text: "zoom in on a spot"; }
+        KeyRow { keys: [{ t: "U", k: true }]; text: "separate audio of a piece"; }
+        KeyRow { keys: [{ t: "F", k: true }]; text: "freeze frame"; }
+        KeyRow { keys: [{ t: "C", k: true }]; text: "auto captions from your mic"; }
+        KeyRow { keys: [{ t: "Ctrl", k: true }, { t: "+", k: false }, { t: "Z", k: true }]; text: "undo"; }
+        KeyRow { keys: [{ t: "Ctrl", k: true }, { t: "+", k: false }, { t: "Y", k: true }]; text: "redo"; }
+        KeyRow { keys: [{ t: "Esc", k: true }]; text: "deselect / clear the highlight"; }
+    }
+    Rectangle { height: 22px; }
+    Text { text: Tr.t("Mouse"); font-size: T.fs-s; font-weight: 700 + T.fw; color: T.text; }
+    VerticalLayout {
+        spacing: 2px;
+        KeyRow { keys: [{ t: "Click", k: false }]; text: "a piece: colour, transitions, reverse"; }
+        KeyRow { keys: [{ t: "Right-click", k: false }]; text: "more (close gaps, speed…)"; }
+        KeyRow { keys: [{ t: "Drag", k: false }]; text: "move a piece (gaps play as black)"; }
+        KeyRow { keys: [{ t: "Drag up", k: false }]; text: "put a piece on a layer (PiP)"; }
+        KeyRow { keys: [{ t: "Drag edge", k: false }]; text: "trim a piece"; }
+        KeyRow { keys: [{ t: "Drag", k: false }]; text: "on empty space: select what the box touches"; }
+        KeyRow { keys: [{ t: "Ctrl", k: true }, { t: "+ drag", k: false }]; text: "add to the selection"; }
+        KeyRow { keys: [{ t: "Shift", k: true }, { t: "+ drag", k: false }]; text: "highlight a part of the time"; }
+        KeyRow { keys: [{ t: "Ctrl", k: true }, { t: "+ scroll", k: false }]; text: "zoom the timeline"; }
+        KeyRow { keys: [{ t: "Alt", k: true }, { t: "+ drag", k: false }]; text: "on the video: place without snapping"; }
+    }
+}

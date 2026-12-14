@@ -103,5 +103,20 @@
  "type = union",
  "queued packets from the demuxer",
  "run out",
- "Color"
+ "Color",
+ "Blur strength {}",
+ "Box width {}%",
+ "Brightness {}",
+ "Contrast {}%",
+ "Fade in {}",
+ "Fade out {}",
+ "Height {}%",
+ "Hold {}",
+ "Opacity {}%",
+ "Saturation {}%",
+ "Size {}",
+ "Size {}%",
+ "Transition length {}",
+ "Volume {}%",
+ "{}% · or drag a corner / scroll on the text"
 ]

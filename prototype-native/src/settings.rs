@@ -26,7 +26,7 @@ fn defaults() -> Value {
         "app_tracks": true, "fullscreen_games": true,
         "clips_dir": PathBuf::from(home).join("Videos").join("EchoClips").to_string_lossy(),
         "max_storage_gb": 0, "start_with_windows": false, "run_as_admin": false, "start_minimized": false, "close_to_tray": true,
-        "discord_presence": true, "discord_game_only": false,
+        "discord_presence": true, "discord_game_only": false, "discord_details": true,
         "sound_on_save": true, "sound_on_fail": true, "sound_volume": 0.6,
         "name_by_game": true, "game_folders": true, "caption_model": "base",
         "screenshot_key": if cfg!(target_os = "linux") { "Alt+F12" } else { "Shift+F10" },
@@ -1911,10 +1911,13 @@ impl Store {
                 let mut dg = self.sw("discord_game_only", "Only while playing", "Show the Discord status only while Echo sees a game running.");
                 dg.dep = !self.b("discord_presence");
                 dg.why = if dg.dep { "Show in Discord is off".into() } else { String::new() };
+                let mut dd = self.sw("discord_details", "Show server and game mode", "Your status names the FiveM server you're on, and the mode you play in Counter-Strike 2 (for that, turn on its auto-clips).");
+                (dd.dep, dd.why) = (dg.dep, dg.why.clone());
                 let play = vec![
                     self.sw("show_overlay", "In-game popup", "A small \"Clip saved\" notice in the top-right corner (works in borderless / windowed games)"),
                     self.sw("discord_presence", "Show in Discord", "Your Discord status shows \"Playing Echo\" and the game you're clipping, with a Get Echo button."),
                     dg,
+                    dd,
                 ];
                 // 7 Dec 2026: each sound's own .wav is picked on its row (a second button) - was one tall "Your own sounds"
                 // row with six buttons, which lit up as one big block under the mouse

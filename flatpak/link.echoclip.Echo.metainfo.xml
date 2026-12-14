@@ -98,6 +98,11 @@
 
   <!-- ci/build.yml adds a <release> for every publish to the public repo's copy of this file (newest first) -->
   <releases>
+    <release version="2.0.56" date="2026-12-14">
+      <description>
+        <p>Linux with an AMD graphics card: in dark scenes, like an open menu, the middle of the picture no longer turns to mush for a blink every 2 seconds. The video editor's side panel now lists what you can add to a clip (text, captions, zoom, blur, stickers, freeze frame) and has new sliders. New on Windows: your Discord status names the FiveM server you're on. It also shows the mode you play in Counter-Strike 2, when that game's auto-clips are on. One switch turns both off: Settings &gt; App &gt; Show server and game mode.</p>
+      </description>
+    </release>
     <release version="2.0.55" date="2026-12-14">
       <description>
         <p>Windows: clips and recordings made in AV1 save again (they couldn't in 2.0.53 and 2.0.54), and long recordings that failed because of it are saved by themselves when Echo starts. New: Settings &gt; Audio &gt; Add an app puts any app on the music, voice chat or browser sound track. Clips play evenly from start to end, without a small uneven step every 2 seconds. Linux: the Flatpak no longer stays on "Starting…" on Mint, Cinnamon, MATE and Xfce, and tells you to use the AppImage there.</p>
@@ -241,11 +246,6 @@
     <release version="2.0.27" date="2026-11-26">
       <description>
         <p>Clip sizes update right after making a clip smaller, big clips' share links play in Discord, and new cloud clips stream straight away.</p>
-      </description>
-    </release>
-    <release version="2.0.26" date="2026-11-26">
-      <description>
-        <p>Linux: Echo now uses much less memory while it records in the background.</p>
       </description>
     </release>
   </releases>

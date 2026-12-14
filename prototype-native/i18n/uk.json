@@ -3189,7 +3189,23 @@
   "{} now {} and {}": "{} тепер {} і {}",
   "{} now {}, {} and {}": "{} тепер {}, {} і {}",
   "No sound at all from the mic. If Discord hears it, install the sound driver from your PC or motherboard maker.": "З мікрофона зовсім немає звуку. Якщо Discord його чує, встановіть звуковий драйвер від виробника ПК або материнської плати.",
-  "× No sound at all from the mic. If Discord hears it, install the sound driver from your PC or motherboard maker.": "× З мікрофона зовсім немає звуку. Якщо Discord його чує, встановіть звуковий драйвер від виробника ПК або материнської плати."
+  "× No sound at all from the mic. If Discord hears it, install the sound driver from your PC or motherboard maker.": "× З мікрофона зовсім немає звуку. Якщо Discord його чує, встановіть звуковий драйвер від виробника ПК або материнської плати.",
+  "Brightness": "Яскравість",
+  "Fade in": "Поява",
+  "Fade out": "Згасання",
+  "Transition length": "Тривалість переходу",
+  "Blur strength": "Сила розмиття",
+  "Hold": "Тривалість",
+  "Contrast": "Контраст",
+  "Saturation": "Насиченість",
+  "Opacity": "Непрозорість",
+  "Box width": "Ширина блоку",
+  "Height": "Висота",
+  "Add at playhead": "Додати біля курсора",
+  "Zoom in on a spot": "Наблизити місце",
+  "Blur / colour box": "Блок розмиття / кольору",
+  "Paste a picture onto the video": "Вставити картинку на відео",
+  "Or drag a corner / scroll on the text": "Або тягни за кут / крути коліщатко над текстом"
  },
  "version": 39
 }

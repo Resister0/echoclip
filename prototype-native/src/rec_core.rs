@@ -880,6 +880,7 @@ fn draw_game(a: &AppWindow, r: &Recorder, paused: &str, on: bool) {
 fn register_hotkeys(cfg: &Settings) {
     recorder::PTT_ON.store(cfg.push_to_talk && !cfg.ptt_keys().is_empty(), Ordering::Relaxed);
     recorder::MIC_VOICE_OFF.store(crate::crashmark::off("mic_voice"), Ordering::Relaxed); // STANDARDS K7: switchable
+    echo_core::gsrqp::OFF.store(crate::crashmark::off("gsr_qp"), Ordering::Relaxed);
     recorder::TS_LEARN_OFF.store(crate::crashmark::off("ts_learn"), Ordering::Relaxed); // the learnt frame step (capture.rs)
     recorder::CAPTURE_TIMES_OFF.store(crate::crashmark::off("capture_times"), Ordering::Relaxed); // frames with their own time (framepipe.rs)
     #[cfg(any(windows, target_os = "linux"))]

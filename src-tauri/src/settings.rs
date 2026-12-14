@@ -98,6 +98,8 @@ pub struct Settings {
     pub discord_presence: bool,
     /// only while a game is detected (off = all the time Echo runs, the default)
     pub discord_game_only: bool,
+    /// the FiveM server and the Counter-Strike 2 mode in the status (playinfo.rs)
+    pub discord_details: bool,
     pub sound_on_save: bool,
     pub sound_on_fail: bool,
     /// 0..1
@@ -338,6 +340,7 @@ impl Default for Settings {
             close_to_tray: true,
             discord_presence: true,
             discord_game_only: false,
+            discord_details: true,
             sound_on_save: true,
             sound_on_fail: true,
             sound_volume: 0.6,

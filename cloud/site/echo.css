@@ -338,7 +338,9 @@
 
 .ec-soft { color: #c4c4c4; }
 .ec-menu .ec-sep { border-top: 1px solid #26262c; padding-top: 8px; margin-top: 6px; }
-.hero__head .dl > .btn--secondary:first-child, .hero__head .dl > .btn--primary + .btn--secondary { margin-left: calc(-1 * var(--s-2)); }
+/* phones only: next to the button the link has no pull (below), and a pull there that ended on hover moved it and the Store
+   badge 8 px to the right */
+@media (max-width: 639px) { .hero__head .dl > .btn--secondary:first-child, .hero__head .dl > .btn--primary + .btn--secondary { margin-left: calc(-1 * var(--s-2)); } }
 .footer.closing { --action: var(--p-action); --action-ink: var(--p-action-ink); }
 .mo-pc__visual > img { display: block; width: 100%; height: 100%; object-fit: cover; border-radius: var(--r-lg); }
 @media (max-width: 639px) {
@@ -1235,7 +1237,7 @@ main > section.section.dx--flip:not(.dx--w) > .wrap { grid-template-columns: min
 .msb b { font-size: 18px; font-weight: 600; letter-spacing: -.2px; }
 @media (min-width: 640px) {
   /* the link between the button and the badge: plain underlined words with a little room either side, no pill on
-     hover (the pull to the left at .hero__head .dl > .btn--primary + .btn--secondary is replaced here) */
+     hover */
   html .hero__head .dl > .btn--secondary, html:not([data-motion="off"]) .hero__head .dl > .btn--secondary:is(:hover, :active) {
     margin-left: 0; padding-inline: var(--s-3); background: none; border-color: transparent; transform: none;
     text-decoration: underline; text-underline-offset: 4px; text-decoration-color: var(--line-strong); }

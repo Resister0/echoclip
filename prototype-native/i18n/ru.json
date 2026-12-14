@@ -3189,7 +3189,23 @@
   "{} now {} and {}": "{} теперь {} и {}",
   "{} now {}, {} and {}": "{} теперь {}, {} и {}",
   "No sound at all from the mic. If Discord hears it, install the sound driver from your PC or motherboard maker.": "С микрофона совсем нет звука. Если Discord его слышит, установите звуковой драйвер от производителя ПК или материнской платы.",
-  "× No sound at all from the mic. If Discord hears it, install the sound driver from your PC or motherboard maker.": "× С микрофона совсем нет звука. Если Discord его слышит, установите звуковой драйвер от производителя ПК или материнской платы."
+  "× No sound at all from the mic. If Discord hears it, install the sound driver from your PC or motherboard maker.": "× С микрофона совсем нет звука. Если Discord его слышит, установите звуковой драйвер от производителя ПК или материнской платы.",
+  "Brightness": "Яркость",
+  "Fade in": "Появление",
+  "Fade out": "Затухание",
+  "Transition length": "Длина перехода",
+  "Blur strength": "Сила размытия",
+  "Hold": "Длительность",
+  "Contrast": "Контраст",
+  "Saturation": "Насыщенность",
+  "Opacity": "Непрозрачность",
+  "Box width": "Ширина блока",
+  "Height": "Высота",
+  "Add at playhead": "Добавить у указателя",
+  "Zoom in on a spot": "Приблизить место",
+  "Blur / colour box": "Блок размытия / цвета",
+  "Paste a picture onto the video": "Вставить картинку на видео",
+  "Or drag a corner / scroll on the text": "Или тяните за угол / крутите колёсико над текстом"
  },
  "version": 41
 }

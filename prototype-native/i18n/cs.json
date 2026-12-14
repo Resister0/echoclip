@@ -3110,7 +3110,23 @@
   "{} now {} and {}": "{} teď {} a {}",
   "{} now {}, {} and {}": "{} teď {}, {} a {}",
   "No sound at all from the mic. If Discord hears it, install the sound driver from your PC or motherboard maker.": "Z mikrofonu nejde vůbec žádný zvuk. Pokud ho Discord slyší, nainstalujte zvukový ovladač od výrobce počítače nebo základní desky.",
-  "× No sound at all from the mic. If Discord hears it, install the sound driver from your PC or motherboard maker.": "× Z mikrofonu nejde vůbec žádný zvuk. Pokud ho Discord slyší, nainstalujte zvukový ovladač od výrobce počítače nebo základní desky."
+  "× No sound at all from the mic. If Discord hears it, install the sound driver from your PC or motherboard maker.": "× Z mikrofonu nejde vůbec žádný zvuk. Pokud ho Discord slyší, nainstalujte zvukový ovladač od výrobce počítače nebo základní desky.",
+  "Brightness": "Jas",
+  "Fade in": "Roztmívání",
+  "Fade out": "Stmívání",
+  "Transition length": "Délka přechodu",
+  "Blur strength": "Síla rozmazání",
+  "Hold": "Drž",
+  "Contrast": "Kontrast",
+  "Saturation": "Sytost",
+  "Opacity": "Krytí",
+  "Box width": "Šířka pole",
+  "Height": "Výška",
+  "Add at playhead": "Přidat u přehrávací hlavy",
+  "Zoom in on a spot": "Přiblížit místo",
+  "Blur / colour box": "Rozmazání / barevné pole",
+  "Paste a picture onto the video": "Vložit obrázek na video",
+  "Or drag a corner / scroll on the text": "Nebo táhni za roh / kolečkem na textu"
  },
  "version": 3
 }

@@ -131,6 +131,7 @@ window.ECHO_SET = {
     ["sw", "In-game popup", "A small \"Clip saved\" notice in the top-right corner (works in borderless / windowed games)", 1],
     ["sw", "Show in Discord", "Your Discord status shows \"Playing Echo\" and the game you're clipping, with a Get Echo button.", 1],
     ["sw", "Only while playing", "Show the Discord status only while Echo sees a game running.", 0],
+    ["sw", "Show server and game mode", "Your status names the FiveM server you're on, and the mode you play in Counter-Strike 2 (for that, turn on its auto-clips).", 1],
     ["Sounds"],
     ["sl", "Volume", "", 60],
     ["sw", "Clip saved", "Short chime, also while you're in a fullscreen game", 1],

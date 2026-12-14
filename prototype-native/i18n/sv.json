@@ -3189,7 +3189,23 @@
   "{} now {} and {}": "{}: {} och {}",
   "{} now {}, {} and {}": "{}: {}, {} och {}",
   "No sound at all from the mic. If Discord hears it, install the sound driver from your PC or motherboard maker.": "Inget ljud alls från mikrofonen. Om Discord hör den, installera ljuddrivrutinen från tillverkaren av din dator eller ditt moderkort.",
-  "× No sound at all from the mic. If Discord hears it, install the sound driver from your PC or motherboard maker.": "× Inget ljud alls från mikrofonen. Om Discord hör den, installera ljuddrivrutinen från tillverkaren av din dator eller ditt moderkort."
+  "× No sound at all from the mic. If Discord hears it, install the sound driver from your PC or motherboard maker.": "× Inget ljud alls från mikrofonen. Om Discord hör den, installera ljuddrivrutinen från tillverkaren av din dator eller ditt moderkort.",
+  "Brightness": "Ljusstyrka",
+  "Fade in": "Tona in",
+  "Fade out": "Tona ut",
+  "Transition length": "Övergångens längd",
+  "Blur strength": "Suddstyrka",
+  "Hold": "Håll",
+  "Contrast": "Kontrast",
+  "Saturation": "Mättnad",
+  "Opacity": "Opacitet",
+  "Box width": "Rutbredd",
+  "Height": "Höjd",
+  "Add at playhead": "Lägg till vid uppspelningshuvudet",
+  "Zoom in on a spot": "Zooma in på en punkt",
+  "Blur / colour box": "Sudd- / färgruta",
+  "Paste a picture onto the video": "Klistra in en bild på videon",
+  "Or drag a corner / scroll on the text": "Eller dra i ett hörn / scrolla på texten"
  },
  "version": 40
 }

@@ -3189,7 +3189,23 @@
   "{} now {} and {}": "{}: {} og {}",
   "{} now {}, {} and {}": "{}: {}, {} og {}",
   "No sound at all from the mic. If Discord hears it, install the sound driver from your PC or motherboard maker.": "Ingen lyd i det hele tatt fra mikrofonen. Hvis Discord hører den, installer lyddriveren fra produsenten av PC-en eller hovedkortet.",
-  "× No sound at all from the mic. If Discord hears it, install the sound driver from your PC or motherboard maker.": "× Ingen lyd i det hele tatt fra mikrofonen. Hvis Discord hører den, installer lyddriveren fra produsenten av PC-en eller hovedkortet."
+  "× No sound at all from the mic. If Discord hears it, install the sound driver from your PC or motherboard maker.": "× Ingen lyd i det hele tatt fra mikrofonen. Hvis Discord hører den, installer lyddriveren fra produsenten av PC-en eller hovedkortet.",
+  "Brightness": "Lysstyrke",
+  "Fade in": "Ton inn",
+  "Fade out": "Ton ut",
+  "Transition length": "Overgangens lengde",
+  "Blur strength": "Uskarphet",
+  "Hold": "Hold",
+  "Contrast": "Kontrast",
+  "Saturation": "Metning",
+  "Opacity": "Dekkevne",
+  "Box width": "Boksbredde",
+  "Height": "Høyde",
+  "Add at playhead": "Legg til ved avspillingshodet",
+  "Zoom in on a spot": "Zoom inn på et punkt",
+  "Blur / colour box": "Uskarphets- / fargeboks",
+  "Paste a picture onto the video": "Lim inn et bilde på videoen",
+  "Or drag a corner / scroll on the text": "Eller dra i et hjørne / rull på teksten"
  },
  "version": 40
 }

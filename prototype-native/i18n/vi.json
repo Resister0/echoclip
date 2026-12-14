@@ -3189,7 +3189,23 @@
   "{} now {} and {}": "{} giờ {} và {}",
   "{} now {}, {} and {}": "{} giờ {}, {} và {}",
   "No sound at all from the mic. If Discord hears it, install the sound driver from your PC or motherboard maker.": "Micro không có tiếng nào cả. Nếu Discord nghe được, hãy cài driver âm thanh từ hãng máy tính hoặc bo mạch chủ.",
-  "× No sound at all from the mic. If Discord hears it, install the sound driver from your PC or motherboard maker.": "× Micro không có tiếng nào cả. Nếu Discord nghe được, hãy cài driver âm thanh từ hãng máy tính hoặc bo mạch chủ."
+  "× No sound at all from the mic. If Discord hears it, install the sound driver from your PC or motherboard maker.": "× Micro không có tiếng nào cả. Nếu Discord nghe được, hãy cài driver âm thanh từ hãng máy tính hoặc bo mạch chủ.",
+  "Brightness": "Độ sáng",
+  "Fade in": "Hiện dần",
+  "Fade out": "Mờ dần",
+  "Transition length": "Độ dài chuyển cảnh",
+  "Blur strength": "Độ mờ",
+  "Hold": "Giữ",
+  "Contrast": "Tương phản",
+  "Saturation": "Độ bão hòa",
+  "Opacity": "Độ mờ đục",
+  "Box width": "Chiều rộng khung",
+  "Height": "Chiều cao",
+  "Add at playhead": "Thêm tại đầu phát",
+  "Zoom in on a spot": "Phóng to một điểm",
+  "Blur / colour box": "Khung làm mờ / tô màu",
+  "Paste a picture onto the video": "Dán hình ảnh lên video",
+  "Or drag a corner / scroll on the text": "Hoặc kéo một góc / cuộn trên chữ"
  },
  "version": 36
 }

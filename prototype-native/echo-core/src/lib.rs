@@ -63,6 +63,10 @@ pub mod screenshare; // can this desktop hand the Flatpak the screen (Cinnamon, 
 pub mod linuxmon; // which monitor gpu-screen-recorder records, and the Settings list on Linux; tests run everywhere
 #[path = "../../../src-tauri/src/gsrwatch.rs"]
 pub mod gsrwatch; // Linux: is gpu-screen-recorder still recording, and why not; tests run everywhere
+#[path = "../../../src-tauri/src/gsrqp.rs"]
+pub mod gsrqp; // Linux, AMD: how hard the encoder may crush a dark picture; tests run everywhere
+#[path = "../../../src-tauri/src/playinfo.rs"]
+pub mod playinfo; // the Discord status: FiveM's server, Counter-Strike 2's mode; tests run everywhere
 #[path = "../../../src-tauri/src/pace.rs"]
 pub mod pace; // Windows capture loop: frames it fell behind are left out, not sent in a burst; tests run everywhere
 #[cfg(target_os = "linux")]

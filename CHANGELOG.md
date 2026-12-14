@@ -3,6 +3,16 @@
 Everything that changed in Echo, newest first. Each section is one published version (or a group of small
 internal builds). Release builds since the open-source switch come from this repository's GitHub Actions.
 
+## 2.0.56 - 14 Dec
+### New
+- Windows: your Discord status names the FiveM server you're on, like "Clipping SADRP". Click it and it still says FiveM
+- The status also shows the mode you play in Counter-Strike 2, like Competitive or Wingman (turn on its auto-clips for that). One switch turns both off: Settings > App > Show server and game mode
+### Changed
+- Editor: with nothing selected, the panel on the right lists what you can add (text, captions, zoom, blur, sticker, freeze frame, a picture). The shortcuts moved behind one line at the bottom
+- Editor: new sliders, with the value on the right
+### Fixed
+- Linux, AMD graphics cards: in dark scenes, like an open menu, the middle of the picture turned to mush for a blink every 2 seconds. Dark pictures keep their detail now, and files stay about the same size
+
 ## 2.0.55 - 14 Dec
 ### New
 - Put any app on the Music, Voice chat or Browsers track yourself: Settings > Audio > Add an app lists what's playing sound right now. For players and voice apps Echo doesn't know, or a browser you only use for music

@@ -79,6 +79,21 @@ pub fn pictures(id: u32) {
     with(id, |r| r.pictures = true);
 }
 
+/// the reason `ended` would give for this start (None = a newer one runs)
+pub fn would_end(id: u32, text: &str) -> Option<End> {
+    let r = NOW.lock().unwrap_or_else(|x| x.into_inner());
+    if r.id != id {
+        return None;
+    }
+    Run { end: Some(text.into()), no_encoder: r.no_encoder, cancelled: r.cancelled, ..Default::default() }.end()
+}
+
+/// did this start bring any?
+pub fn had_pictures(id: u32) -> bool {
+    let r = NOW.lock().unwrap_or_else(|x| x.into_inner());
+    r.id != id || r.pictures
+}
+
 /// it ended without Echo asking (how, as text)
 pub fn ended(id: u32, text: String) {
     with(id, |r| r.end = Some(text));
