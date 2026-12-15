@@ -123,6 +123,7 @@ mod bitratehint; // 8 Dec 2026: Settings > Quality's bitrate line (clean from ab
 mod notes; // 2.0.2: the notes at the bottom (kinds, Undo, finished-job buttons, speed + time left)
 mod over; // menus over the video, clicks that close a menu and go on
 mod crashmark; // 7 Dec 2026: a crash is counted in the next update check; server off-switches
+mod player_guard; // 15 Dec 2026: Echo died while a clip opened -> clips play without hardware decoding
 mod saveprog; // 7 Dec 2026: the long recording's "Saving recording…" card with its progress
 #[cfg(windows)]
 mod winvideo;
@@ -2057,7 +2058,8 @@ fn main() {
         _ if cfg!(windows) => Mode::Window,
         _ => Mode::Texture,
     };
-    let hwdec = std::env::var("ECHO_HWDEC").unwrap_or_else(|_| "auto-safe".into());
+    let (hwdec, guard_line) = player_guard::start_hwdec(std::env::var("ECHO_HWDEC").ok(), "auto-safe");
+    if let Some(l) = guard_line { echo_core::recorder::log_line(&l); }
     let player = Rc::new(RefCell::new(Player {
         mode,
         hwdec,
@@ -3337,6 +3339,7 @@ fn main() {
                     if let (Some(m), Some((path, at))) = (pl.mpv.as_ref(), pl.pending.take_if(|_| ready)) {
                         let path = cloud::play_path(&path); // cloud-only clips stream from Echo's rclone server
                         m.arm_first_frame();
+                        player_guard::opening(if pl.mode == Mode::Texture { &pl.hwdec } else { "no" }); // the mode that marks its first picture (real_frame)
                         uistall::mark("clip loading");
                         if at > 0.5 {
                             m.command(&["loadfile", &path.to_string_lossy(), "replace", "-1", &format!("start={at:.3}")]);
@@ -3525,6 +3528,7 @@ fn main() {
                                 // a picture mpv made for THIS clip is in the texture: the poster can go
                                 if flags & mpv::UPDATE_FRAME != 0 && pl.first_frame && !pl.real_frame {
                                     pl.real_frame = true;
+                                    player_guard::shown(); // drawn: it didn't take Echo down
                                     ps.set_poster_on(false);
                                 }
                             }
@@ -3553,6 +3557,7 @@ fn main() {
                                     pl.frames += 1;
                                     if pl.first_frame && !pl.real_frame {
                                         pl.real_frame = true;
+                                        player_guard::shown(); // drawn: it didn't take Echo down
                                         a.global::<Play>().set_poster_on(false);
                                     }
                                 }
