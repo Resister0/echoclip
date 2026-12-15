@@ -7,7 +7,7 @@ internal builds). Release builds since the open-source switch come from this rep
 ### Changed
 - Clips name their sound tracks: Mix, Desktop, Mic, Game, Voice chat, Browser and Music. DaVinci Resolve, VLC and other editors show those names instead of Track 1 to 7
 ### Fixed
-- Linux: on some laptops Echo closed when it opened a clip, so it crashed at every save and at start while you had clips. If that happens once, Echo plays clips with your processor from then on
+- Linux AppImage on Fedora 43+, Nobara and Bazzite without the system's mpv: Echo closed at start whenever you had clips, and after every save. The video player library inside the AppImage is too old for these graphics drivers. Echo now checks it first and, if it would crash, asks you to install mpv (Fedora/Nobara: mpv-libs) instead
 - Windows, with Wave Link, Sonar or VoiceMeeter: when a game sends its own voice chat to your Voice chat device and Mix contains "Only the apps below", the voice chat was in the clip twice. Now it's in there once
 
 ## 2.0.56 - 14 Dec

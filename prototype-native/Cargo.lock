@@ -1093,6 +1093,7 @@ dependencies = [
  "chrono",
  "cpal",
  "dbus",
+ "libloading 0.8.9",
  "reqwest",
  "ring",
  "rustls",

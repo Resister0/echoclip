@@ -217,12 +217,19 @@ fn open_lib() -> Result<libloading::Library, String> {
             Err(e) => tried.push(format!("ECHO_MPV_LIB: {e}")),
         }
     }
+    let mut skip_by_name = false;
     'outer: for n in names {
         if lib.is_some() {
             break;
         }
         for d in &dirs {
             let p = d.join(n);
+            // the AppImage's own old libmpv crashes on new Mesa: a helper tries it first (echo_core::mpvprobe)
+            if p.exists() && bundled_crashes(&p, d) {
+                tried.push(format!("{}: crashes with this graphics driver", p.display()));
+                skip_by_name = true;
+                continue;
+            }
             if p.exists() {
                 // SAFETY: loading libmpv runs its start-up code; these are the known libmpv file names next to Echo.
                 match unsafe { libloading::Library::new(&p) } {
@@ -234,6 +241,10 @@ fn open_lib() -> Result<libloading::Library, String> {
                     Err(e) => tried.push(format!("{}: {e}", p.display())),
                 }
             }
+        }
+        // by its name alone the loader also looks in the AppImage's usr/lib (Echo's RUNPATH) - the same file again
+        if std::mem::take(&mut skip_by_name) {
+            continue;
         }
         // SAFETY: loading libmpv runs its start-up code; the system's own libmpv by its usual name.
         match unsafe { libloading::Library::new(n) } {
@@ -250,7 +261,30 @@ fn open_lib() -> Result<libloading::Library, String> {
     } else {
         " - install mpv (Fedora/Nobara: mpv-libs, Ubuntu/Debian: libmpv2 or libmpv1, Arch: mpv)"
     };
-    lib.ok_or_else(|| format!("libmpv not found{hint} ({})", tried.join("; ")))
+    let what = if tried.iter().any(|t| t.ends_with("crashes with this graphics driver")) {
+        "the video player library inside Echo doesn't work with this graphics driver"
+    } else {
+        "libmpv not found"
+    };
+    lib.ok_or_else(|| format!("{what}{hint} ({})", tried.join("; ")))
+}
+
+/// Linux: `lib` is the AppImage's bundled one (in usr/lib next to usr/bin) and its helper check says it crashes here
+fn bundled_crashes(lib: &std::path::Path, dir: &std::path::Path) -> bool {
+    #[cfg(target_os = "linux")]
+    {
+        let Ok(exe) = std::env::current_exe() else { return false };
+        if exe.parent().and_then(|b| b.parent()).map(|u| u.join("lib")).as_deref() != Some(dir) {
+            return false; // not the bundled one
+        }
+        let log = |l: &str| echo_core::recorder::log_line(l);
+        !echo_core::mpvprobe::usable(lib, &exe, &echo_core::recorder::app_dir_pub(), &crate::lib_set::app_version(), crate::crashmark::off("mpv_probe"), &log)
+    }
+    #[cfg(not(target_os = "linux"))]
+    {
+        let _ = (lib, dir);
+        false
+    }
 }
 
 fn cs(s: &str) -> CString {

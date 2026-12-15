@@ -70,6 +70,9 @@ pub mod playinfo; // the Discord status: FiveM's server, Counter-Strike 2's mode
 #[path = "../../../src-tauri/src/pace.rs"]
 pub mod pace; // Windows capture loop: frames it fell behind are left out, not sent in a burst; tests run everywhere
 #[cfg(target_os = "linux")]
+#[path = "../../../src-tauri/src/mpvprobe.rs"]
+pub mod mpvprobe; // AppImage: is the bundled libmpv safe here (a helper process tries it once per version)
+#[cfg(target_os = "linux")]
 #[path = "../../../src-tauri/src/gameicon_linux.rs"]
 pub mod gameicon_linux;
 #[cfg(windows)]
