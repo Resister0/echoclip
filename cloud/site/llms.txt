@@ -18,7 +18,7 @@ Last checked against the app: 12 December 2026 (Echo 2.0.52). What changed in ea
 - Windows: with two graphics cards you can pick which one records (Settings > Quality > Recording GPU), and "Run as administrator" makes the keys work in games that run as administrator.
 
 ## Sound
-- Seven sound tracks: the mix, desktop, microphone, game, voice chat (Discord, TeamSpeak, Mumble, Steam and more), browser and music. Each can be turned down later in the editor.
+- Seven sound tracks: the mix, desktop, microphone, game, voice chat (Discord, TeamSpeak, Mumble, Steam and more), browser and music. Each can be turned down later in the editor. An app Echo doesn't know can be put on the music, voice chat or browser track by hand.
 - Push-to-talk (also on a mouse button), a mute key and background noise removal for the microphone.
 - Game and voice chat sound can come from any output device instead of by app (Settings > Audio > Sound devices), for Elgato Wave Link, SteelSeries Sonar and similar setups.
 

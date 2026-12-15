@@ -3,15 +3,41 @@
 Everything that changed in Echo, newest first. Each section is one published version (or a group of small
 internal builds). Release builds since the open-source switch come from this repository's GitHub Actions.
 
-## Next release
+## Next
+### Changed
+- Clips name their sound tracks: Mix, Desktop, Mic, Game, Voice chat, Browser and Music. DaVinci Resolve, VLC and other editors show those names instead of Track 1 to 7
+### Fixed
+- Windows, with Wave Link, Sonar or VoiceMeeter: when a game sends its own voice chat to your Voice chat device and Mix contains "Only the apps below", the voice chat was in the clip twice. Now it's in there once
+
+## 2.0.56 - 14 Dec
+### New
+- Windows: your Discord status names the FiveM server you're on, like "Clipping SADRP". Click it and it still says FiveM
+- The status also shows the mode you play in Counter-Strike 2, like Competitive or Wingman (turn on its auto-clips for that). One switch turns both off: Settings > App > Show server and game mode
+### Changed
+- Editor: with nothing selected, the panel on the right lists what you can add (text, captions, zoom, blur, sticker, freeze frame, a picture). The shortcuts moved behind one line at the bottom
+- Editor: new sliders, with the value on the right
+### Fixed
+- Linux, AMD graphics cards: in dark scenes, like an open menu, the middle of the picture turned to mush for a blink every 2 seconds. Dark pictures keep their detail now, and files stay about the same size
+
+## 2.0.55 - 14 Dec
 ### New
 - Put any app on the Music, Voice chat or Browsers track yourself: Settings > Audio > Add an app lists what's playing sound right now. For players and voice apps Echo doesn't know, or a browser you only use for music
 - The music player Sonora is on the Music track by itself
 ### Fixed
+- Windows, AV1: no clip and no recording could be saved in 2.0.53 and 2.0.54. They save again, and a long recording (Record) that failed this way is saved by itself the next time Echo starts
+- Linux, NVIDIA: when the driver is older than the system's FFmpeg needs, Echo now says so and what helps, instead of telling you to install a VAAPI driver
 - Clips could have an uneven step every 2 seconds, most at 30 or 60 FPS. Frames now come evenly from start to end
 - The window no longer freezes for a moment when you click Continue with Discord
 - Linux: more apps are found by the name of their sound (apps that play through ALSA), so they land on their own track
+- Linux Mint and other Cinnamon, MATE or Xfce desktops: Echo's Flatpak no longer stays on "Starting…" for ever. These desktops don't let Flatpak apps record the screen, so Echo says that now and points to the AppImage
 - Settings > Audio says so when an app turned down to 0 is still in your clips, and how to leave it out
+
+## Echo Cloud - 14 Dec
+### New
+- Share pages say how the clip was recorded: resolution, FPS and bitrate. Links you already have only show the resolution
+### Fixed
+- Share pages: a title with [square brackets] in it no longer gets a red dashed line around it
+- Profile pages: the follower count lines up with the views and clips beside it
 
 ## Echo Cloud - 13 Dec
 ### Fixed

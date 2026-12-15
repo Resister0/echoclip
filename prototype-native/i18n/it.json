@@ -3189,7 +3189,23 @@
   "{} now {} and {}": "{} ora {} e {}",
   "{} now {}, {} and {}": "{} ora {}, {} e {}",
   "No sound at all from the mic. If Discord hears it, install the sound driver from your PC or motherboard maker.": "Dal microfono non arriva alcun suono. Se Discord lo sente, installa il driver audio del produttore del PC o della scheda madre.",
-  "× No sound at all from the mic. If Discord hears it, install the sound driver from your PC or motherboard maker.": "× Dal microfono non arriva alcun suono. Se Discord lo sente, installa il driver audio del produttore del PC o della scheda madre."
+  "× No sound at all from the mic. If Discord hears it, install the sound driver from your PC or motherboard maker.": "× Dal microfono non arriva alcun suono. Se Discord lo sente, installa il driver audio del produttore del PC o della scheda madre.",
+  "Brightness": "Luminosità",
+  "Fade in": "Dissolvenza in entrata",
+  "Fade out": "Dissolvenza in uscita",
+  "Transition length": "Durata della transizione",
+  "Blur strength": "Intensità sfocatura",
+  "Hold": "Durata",
+  "Contrast": "Contrasto",
+  "Saturation": "Saturazione",
+  "Opacity": "Opacità",
+  "Box width": "Larghezza riquadro",
+  "Height": "Altezza",
+  "Add at playhead": "Aggiungi al cursore",
+  "Zoom in on a spot": "Zoom su un punto",
+  "Blur / colour box": "Riquadro sfocato / colorato",
+  "Paste a picture onto the video": "Incolla un’immagine sul video",
+  "Or drag a corner / scroll on the text": "Oppure trascina un angolo / rotellina sul testo"
  },
  "version": 40
 }

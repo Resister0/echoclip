@@ -88,7 +88,8 @@
         <div class="ec-cmd" translate="no"><code>chmod +x Echo-x86_64.AppImage &amp;&amp; ./Echo-x86_64.AppImage</code><button type="button" data-copy aria-label="Copy the command" title="Copy"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M11 9h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2h-8a2 2 0 0 1-2-2v-8a2 2 0 0 1 2-2z M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg></button></div>
         <a class="btn btn--secondary" href="/download/linux">Download the AppImage</a></div>
     </div>
-    <p class="fine">On Arch the two programs for the AppImage come with <code>sudo pacman -S gpu-screen-recorder ffmpeg</code>. On Nobara both are in the repositories. Not packaged for your distribution? Take the Flatpak. There is also a <a href="/download/linux-tar">plain .tar.gz</a>.</p>
+    <p class="fine">On Arch the two programs for the AppImage come with <code>sudo pacman -S gpu-screen-recorder ffmpeg</code>. On Nobara both are in the repositories. Not packaged for your distribution? Take the Flatpak, if your desktop is KDE Plasma or GNOME. There is also a <a href="/download/linux-tar">plain .tar.gz</a>.</p>
+    <p class="fine"><b>Linux Mint, and any Cinnamon, MATE or Xfce desktop:</b> take the AppImage. These desktops don't let Flatpak apps record the screen. Linux Mint 22 and Ubuntu 24.04 don't have gpu-screen-recorder in their software store; there is a <a href="https://github.com/dariogriffo/gpu-screen-recorder-debian-cli/releases/latest" rel="noopener">.deb made by someone else</a> (the file with "cli" and "noble" in its name). For the hotkeys, run <code>sudo usermod -aG input $USER</code> once, then restart the PC.</p>
   </div>
 </section>
 

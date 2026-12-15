@@ -13,6 +13,7 @@
 
 /// Echo's Discord app (the same one as the bot and Rich Presence); an application id is public
 import { monthProblem, noteNew } from "./newacc.js";
+import { noteSigned } from "./webuse.js";
 export const DISCORD_APP = "1568425616208953395";
 export const DISCORD_AUTH_TABLES = [
   // state = the random value Discord hands back; app = hash of Echo's secret ("" on the website); link = the account a
@@ -126,7 +127,7 @@ async function finish(req, env, row, again, who, L) {
   await linkIfFree(env, user, who);
   const token = (row.app ? "" : "site_") + hex(32);
   await env.DB.prepare("INSERT INTO sessions (token_hash, user_id, created, last_seen) VALUES (?, ?, ?, ?)").bind(await sha256(token), user.id, now(), now()).run();
-  if (!row.app) return { token, next: row.next };
+  if (!row.app) { await noteSigned(env, user.id, "discord"); return { token, next: row.next }; }
   // Echo picks it up with /auth/discord/poll; the row lives on until then (or 10 minutes)
   await env.DB.prepare("UPDATE discord_auth SET token = ?, user_id = ?, at = ? WHERE state = ?").bind(token, user.id, now(), row.state).run();
   return say("You're signed in", "Go back to Echo: it's signed in to Echo Cloud now. You can close this tab.", 200);

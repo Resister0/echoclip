@@ -3189,7 +3189,23 @@
   "{} now {} and {}": "{} artık {} ve {}",
   "{} now {}, {} and {}": "{} artık {}, {} ve {}",
   "No sound at all from the mic. If Discord hears it, install the sound driver from your PC or motherboard maker.": "Mikrofondan hiç ses gelmiyor. Discord duyuyorsa, bilgisayarının veya anakartının üreticisinin ses sürücüsünü yükle.",
-  "× No sound at all from the mic. If Discord hears it, install the sound driver from your PC or motherboard maker.": "× Mikrofondan hiç ses gelmiyor. Discord duyuyorsa, bilgisayarının veya anakartının üreticisinin ses sürücüsünü yükle."
+  "× No sound at all from the mic. If Discord hears it, install the sound driver from your PC or motherboard maker.": "× Mikrofondan hiç ses gelmiyor. Discord duyuyorsa, bilgisayarının veya anakartının üreticisinin ses sürücüsünü yükle.",
+  "Brightness": "Parlaklık",
+  "Fade in": "Açılış",
+  "Fade out": "Kapanış",
+  "Transition length": "Geçiş süresi",
+  "Blur strength": "Bulanıklık gücü",
+  "Hold": "Süre",
+  "Contrast": "Kontrast",
+  "Saturation": "Doygunluk",
+  "Opacity": "Opaklık",
+  "Box width": "Kutu genişliği",
+  "Height": "Yükseklik",
+  "Add at playhead": "İmlece ekle",
+  "Zoom in on a spot": "Bir noktaya yakınlaştır",
+  "Blur / colour box": "Bulanıklık / renk kutusu",
+  "Paste a picture onto the video": "Videoya resim yapıştır",
+  "Or drag a corner / scroll on the text": "Ya da bir köşeyi sürükle / metnin üstünde tekerleği çevir"
  },
  "version": 39
 }

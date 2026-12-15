@@ -495,6 +495,7 @@ fn app_supervisor(groups: [Group; 4], stop: Arc<AtomicBool>, rate: u32, ch: u16)
             }
             if game.is_some_and(|g| !alive(g)) {
                 game = None;
+                super::gamevoice::watch(&[], &[]); // no game: the mix takes nothing from desktop for it
             }
             // root processes of a set of exes (child processes are included by the capture)
             let of: Vec<Option<usize>> = procs.iter().map(|p| app_group(&p.2)).collect();
@@ -536,6 +537,7 @@ fn app_supervisor(groups: [Group; 4], stop: Arc<AtomicBool>, rate: u32, ch: u16)
             if (unknown || tick % 3 == 0) && want.iter().any(|w| !w.is_empty()) {
                 if let Some(seen) = crate::winutil::audio_sessions(&super::outdev::desktop()) {
                     let now = now_ms();
+                    super::gamevoice::watch(&want[0].first().map(|g| process_tree(&procs, *g)).unwrap_or_default(), &seen); // GitHub #7
                     for (k, roots) in want.iter().enumerate() {
                         if roots.is_empty() {
                             continue;
@@ -1285,6 +1287,7 @@ pub(super) fn audio_thread(out: ChildStdin, stop: Arc<AtomicBool>, rate: u32, ch
         let mix_apps = MIX_APPS.load(Ordering::Relaxed);
         let no_mic = MIX_NO_MIC.load(Ordering::Relaxed);
         let inc = [MIX_INC[0].load(Ordering::Relaxed), MIX_INC[1].load(Ordering::Relaxed), MIX_INC[2].load(Ordering::Relaxed), MIX_INC[3].load(Ordering::Relaxed)];
+        let game_d = super::gamevoice::from_desktop(); // the game plays on the voice device too: take it from desktop (gamevoice.rs)
         for f in 0..(n / ch) {
             let r = f * ch..f * ch + ch;
             // mix: everything, or only the apps ticked in Settings > Audio (+ mic)
@@ -1292,7 +1295,7 @@ pub(super) fn audio_thread(out: ChildStdin, stop: Arc<AtomicBool>, rate: u32, ch
                 for i in r.clone() {
                     let mut x = if no_mic { 0.0 } else { m[i] };
                     for (gi, a) in g.iter().enumerate() {
-                        if inc[gi] { x += a[i]; }
+                        if inc[gi] { x += if gi == 0 && game_d { d[i] } else { a[i] }; }
                     }
                     put(&mut chunk, x);
                 }

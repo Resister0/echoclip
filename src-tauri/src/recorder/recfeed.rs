@@ -494,6 +494,8 @@ impl Recorder {
         if v.is_empty() && raw.is_empty() {
             return Err("nothing was recorded".into());
         }
+        // AV1 pieces 2.0.53 / 2.0.54 wrote without a readable picture
+        av1mend::mend_all(&raw);
         // whole pieces: the first ones may have fewer sound tracks (see the encoded path's restart) - left out
         if v.is_empty() && !raw.is_empty() {
             let sound = |p: &PathBuf| hidden("ffprobe").args(["-v", "error", "-select_streams", "a", "-show_entries", "stream=index", "-of", "csv=p=0"]).arg(p)
@@ -531,16 +533,13 @@ impl Recorder {
         }
     }
 
-    /// "-metadata:s:a:N handler_name=..." for the app tracks heard while the pieces were recorded
+    /// "-metadata:s:a:N handler_name=..." naming every track, with the app tracks' apps heard while the pieces were recorded
     fn track_names(&self, ends: &[f64]) -> Vec<String> {
-        if !self.settings().app_tracks {
-            return vec![];
-        }
-        let (Some(&a), Some(&b)) = (ends.first(), ends.last()) else { return vec![] };
-        (1..4).filter_map(|k| {
-            let n = heard_names(k, (a as u64).saturating_sub(SEG as u64), b as u64);
-            (!n.is_empty()).then(|| [format!("-metadata:s:a:{}", k + 3), format!("handler_name={}: {}", APP_TRACKS[k], n.join(" + "))])
-        }).flatten().collect()
+        let span = ends.first().zip(ends.last());
+        track_tags(if self.settings().app_tracks { 7 } else { 3 }, |k| match span {
+            Some((&a, &b)) if k > 0 => heard_names(k, (a as u64).saturating_sub(SEG as u64), b as u64),
+            _ => vec![],
+        })
     }
 
     /// Where a Record's file goes: the game's folder when the settings say so, "<game or Recording> <time> (Echo).mp4".

@@ -2,10 +2,11 @@
 // hit testing; this file only draws, following Echo's CSS (.ebar, .etools/.tgrp/.tb, .etl/.eruler/.etrack/.eseg/
 // .etb, .einsp). The video itself is mpv's (Windows: its own window at the stage rectangle); texts, captions,
 // boxes, selection handles, gaps and fades over it are an ASS overlay drawn by mpv.
-import { T, Ic, Icon, TipArea, Btn, Kbd, HoverC } from "theme.slint";
+import { T, Ic, Icon, TipArea, Btn, Kbd, HoverC, SSwitch } from "theme.slint";
 import { Play } from "player.slint";
 import { Over, OverStill } from "over.slint"; // menus over the video, clicks that go on
 import { Tr } from "i18n.slint"; // app languages (src/i18n.rs)
+import { ESlider, SwitchRow, Val, AddList, KeyList, KeysFoot, MuteBtn } from "edpanel.slint"; // the side panel's own parts
 
 export struct EdSeg {
     at: float,
@@ -67,11 +68,6 @@ export struct EdMenu {
 export struct EdTick {
     t: float,
     label: string,
-}
-
-export struct TipPart {
-    t: string,
-    k: bool,        // a key (kbd chip)
 }
 
 export global Ed {
@@ -258,85 +254,6 @@ component Swatch inherits Rectangle {
     }
 }
 
-component ESlider inherits Rectangle {
-    in property <float> value;
-    in property <float> lo;
-    in property <float> hi: 1;
-    in property <float> step: 0.05;
-    in property <color> thumb: white;
-    out property <float> v: value;
-    callback moved(float);
-    callback commit(float);
-    callback reset;     // double-click (Echo: Brightness / Contrast / Saturation back to normal)
-    in property <string> tip; // the timeline zoom: "Timeline zoom"
-    changed value => { self.v = self.value; }
-    height: 22px;
-    // the knob follows the mouse smoothly; the value still goes in steps, and the knob glides onto its step when let go
-    property <bool> drag;
-    property <bool> settle;
-    property <float> raw;
-    property <float> frac: root.drag ? root.raw : root.hi > root.lo ? clamp((root.v - root.lo) / (root.hi - root.lo), 0, 1) : 0;
-    animate frac { duration: root.settle ? 120ms : 0ms; easing: ease-out; enabled: T.motion; }
-    Timer {
-        running: root.settle;
-        interval: 200ms;
-        triggered => { root.settle = false; }
-    }
-    Rectangle {
-        y: 9px;
-        height: 4px;
-        border-radius: self.height / 2;
-        background: T.hover;
-    }
-    Rectangle {
-        x: 0;
-        y: 9px;
-        width: 8px + (root.width - 16px) * root.frac;
-        height: 4px;
-        border-radius: self.height / 2;
-        background: T.accent;
-    }
-    Rectangle {
-        x: (root.width - 16px) * root.frac;
-        y: 3px;
-        width: 16px;
-        height: 16px;
-        border-radius: self.height / 2;
-        background: root.thumb;
-    }
-    ta := TouchArea {
-        mouse-cursor: pointer;
-        function at(px: length) {
-            root.raw = clamp((px - 8px) / max(1px, root.width - 16px), 0, 1);
-            root.v = clamp(round(((px - 8px) / max(1px, root.width - 16px) * (root.hi - root.lo) + root.lo) / root.step) * root.step, root.lo, root.hi);
-            root.moved(root.v);
-        }
-        pointer-event(e) => {
-            if (e.kind == PointerEventKind.down) {
-                self.at(self.mouse-x);
-                root.settle = false;
-                root.drag = true;
-            } else if (e.kind == PointerEventKind.up) {
-                root.settle = true;
-                root.drag = false;
-                root.commit(root.v);
-            } else if (e.kind == PointerEventKind.cancel) {
-                root.drag = false;
-            }
-        }
-        moved => {
-            if (self.pressed) {
-                self.at(self.mouse-x);
-            }
-        }
-        double-clicked => { root.reset(); }
-    }
-    TipArea {
-        text: root.tip;
-        hover: ta.has-hover && !ta.pressed;
-    }
-}
-
 // Echo's .einsp label
 component Label inherits Text {
     font-size: T.fs-s;
@@ -358,91 +275,16 @@ component AlignRow inherits VerticalLayout {
 // Echo's .einsp h3 (15 px, line under it)
 component H3 inherits VerticalLayout {
     in property <string> text;
+    in property <string> side; // small, at the right end
     spacing: 12px;
-    Text {
-        text: root.text;
-        font-size: T.fs-l;
-        font-weight: 700 + T.fw;
-        color: T.text;
+    HorizontalLayout {
+        Text { text: root.text; font-size: T.fs-l; font-weight: 700 + T.fw; color: T.text; horizontal-stretch: 1; }
+        if root.side != "": Text { text: root.side; font-size: T.fs-s; font-family: "JetBrains Mono"; color: T.muted; vertical-alignment: center; }
     }
     Rectangle { height: 1phx; background: T.line; }
 }
 
-component Toggle inherits Rectangle {
-    in property <bool> on;
-    callback toggled;
-    width: 38px;
-    height: 22px;
-    border-radius: self.height / 2;
-    background: on ? T.accent : T.hover;
-    animate background { duration: T.fade; enabled: T.motion && !T.rgb-live; }
-    Rectangle {
-        x: root.on ? 18px : 2px;
-        y: 2px;
-        width: 18px;
-        height: 18px;
-        border-radius: self.height / 2;
-        background: root.on ? T.on-accent : white;
-        animate x { duration: 120ms; easing: ease-out; enabled: T.motion; }
-    }
-    TouchArea {
-        mouse-cursor: pointer;
-        clicked => { root.toggled(); }
-    }
-}
 
-// a setting row: words left, switch right (Echo's .row)
-component SwitchRow inherits HorizontalLayout {
-    in property <string> text;
-    in property <bool> on;
-    callback toggled;
-    height: 30px;
-    Text { text: root.text; font-size: T.fs-s; font-weight: 600 + T.fw; color: T.text; vertical-alignment: center; horizontal-stretch: 1; }
-    Rectangle {
-        width: 38px;
-        Toggle { y: 4px; on: root.on; toggled => { root.toggled(); } }
-    }
-}
-
-// one shortcut: the keys in a column of their own, what they do next to them (wraps instead of running on)
-component KeyRow inherits Rectangle {
-    in property <[TipPart]> keys;
-    in property <string> text;
-    // a long text (or a long language) wraps and the row grows with it
-    height: max(24px, txt.preferred-height + 6px);
-    HorizontalLayout {
-        x: 0;
-        y: 0;
-        width: 84px;
-        height: 24px;
-        spacing: 3px;
-        alignment: start;
-        for p in root.keys: Rectangle {
-            width: p.k ? kb.width : tx.preferred-width;
-            kb := Kbd {
-                visible: p.k;
-                y: 2px;
-                text: Tr.t(p.t);
-            }
-            tx := Text {
-                visible: !p.k;
-                text: Tr.t(p.t);
-                font-size: T.fs-s;
-                color: T.dim;
-                vertical-alignment: center;
-            }
-        }
-    }
-    txt := Text {
-        x: 92px;
-        y: 4px;
-        width: root.width - 92px;
-        text: Tr.t(root.text);
-        font-size: T.fs-s;
-        color: T.muted;
-        wrap: word-wrap;
-    }
-}
 
 // Echo's .tb (inside a .tgrp)
 component Tool inherits Rectangle {
@@ -763,10 +605,10 @@ component CapPanel inherits VerticalLayout {
         Chip { text: Tr.t("Yellow"); on: Ed.cap-style == "yellow"; clicked => { Ed.set("cap-style", "yellow"); } }
         Chip { text: Tr.t("LOUD"); on: Ed.cap-style == "loud"; clicked => { Ed.set("cap-style", "loud"); } }
     }
-    Label { text: Tr.t("Size " + round(Ed.cap-size * 1000) / 10 + "%"); }
+    Val { text: Tr.t("Size"); value: round(Ed.cap-size * 1000) / 10 + "%"; }
     ESlider { value: Ed.cap-size; lo: 0.03; hi: 0.15; step: 0.005; moved(v) => { Ed.set("cap-size-live", v); } commit(v) => { Ed.set("cap-size", v); } }
     SwitchRow { text: Tr.t("Show caption box"); on: Ed.cap-show-box; toggled => { Ed.set("cap-box", Ed.cap-show-box ? "0" : "1"); } }
-    Label { text: Tr.t("Box width " + round(Ed.cap-w * 100) + "%"); }
+    Val { text: Tr.t("Box width"); value: round(Ed.cap-w * 100) + "%"; }
     ESlider { value: Ed.cap-w; lo: 0.15; hi: 1; step: 0.01; moved(v) => { Ed.set("cap-w-live", v); } commit(v) => { Ed.set("cap-w", v); } }
     Label { text: Tr.t("Lines"); }
     HorizontalLayout {
@@ -963,6 +805,9 @@ export component EditorView inherits Rectangle {
         }
     }
     property <length> insp-w: 324px;
+    property <bool> keys-open; // the panel shows the shortcuts
+    property <string> keys-for: Ed.open ? Ed.sel-kind : "shut";
+    changed keys-for => { self.keys-open = false; }
     property <length> tl-h: clamp(Ed.tl-content * 1px, 170px, root.height * 0.45);
     property <length> tools-h: 52px;
     // 11 Nov 2026: under ~1500 px (logical) the tool row ran off the window (1100 px: Captions, Snap and the zoom
@@ -1158,10 +1003,18 @@ export component EditorView inherits Rectangle {
         TouchArea { }
         // scrolls when the window is short (Flickable sized from outside, body from its own preferred height)
         // wheel only: a drag in here is for the controls (the captions' handles, sliders), not for scrolling
+        if Ed.sel-kind == "": KeysFoot {
+            x: 1px;
+            y: parent.height - self.height;
+            width: parent.width - 1px;
+            open: root.keys-open;
+            clicked => { root.keys-open = !root.keys-open; insp.content-y = 0; }
+        }
         insp := Flickable {
             x: 1px;
+            y: 0;
             width: parent.width - 1px;
-            height: parent.height;
+            height: parent.height - (Ed.sel-kind == "" ? 46px : 0px); // the shortcuts line below it
             content-height: ib.preferred-height;
             interactive: false;
             property <length> want: CapScroll.want;
@@ -1184,35 +1037,41 @@ export component EditorView inherits Rectangle {
             padding-top: 16px;
             spacing: 8px;
             alignment: start;
-            // ----- nothing selected: the clip + Echo's tips -----
-            if Ed.sel-kind == "": VerticalLayout {
+            // ----- nothing selected: the clip and what can be added, or the shortcuts -----
+            if Ed.sel-kind == "" && root.keys-open: KeyList { }
+            if Ed.sel-kind == "" && !root.keys-open: VerticalLayout {
                 spacing: 8px;
-                H3 { text: Tr.t("Clip"); }
-                Rectangle { height: 6px; }
-                Label { text: Tr.t("Volume " + round(Ed.volume * 100) + "%"); }
-                ESlider {
-                    value: Ed.volume;
-                    lo: 0;
-                    hi: 5; // up to 500 % (29 Nov 2026)
-                    step: 0.05;
-                    moved(v) => { Ed.set("volume-live", v); }
-                    commit(v) => { Ed.set("volume", v); }
+                H3 { text: Tr.t("Clip"); side: floor(Ed.total / 60) + (mod(floor(Ed.total), 60) < 10 ? ":0" : ":") + mod(floor(Ed.total), 60); }
+                Rectangle { height: 2px; }
+                Val { text: Tr.t("Volume"); value: round(Ed.volume * 100) + "%"; }
+                HorizontalLayout {
+                    spacing: 12px;
+                    ESlider {
+                        opacity: Ed.mute ? 0.4 : 1;
+                        value: Ed.volume;
+                        lo: 0;
+                        hi: 5; // up to 500 % (29 Nov 2026)
+                        step: 0.05;
+                        moved(v) => { Ed.set("volume-live", v); }
+                        commit(v) => { Ed.set("volume", v); }
+                    }
+                    MuteBtn { on: Ed.mute; clicked => { Ed.set("mute", Ed.mute ? "0" : "1"); } }
                 }
-                Rectangle { height: 14px; }
-                SwitchRow { text: Tr.t("Mute audio"); on: Ed.mute; toggled => { Ed.set("mute", Ed.mute ? "0" : "1"); } }
                 if Ed.vertical: Chip { text: Tr.t("Centre the 9:16 frame"); clicked => { Ed.act("align:across"); } }
-                Rectangle { height: 14px; }
+                Rectangle { height: 6px; }
+                AddList { listening: Ed.listening; act(c) => { fs.focus(); Ed.act(c); } }
+                Rectangle { height: 6px; }
             }
             // ----- the captions panel: in the Clip panel when there are captions (Echo's #capwrap), and for a
             // selected caption. ONE instance for both, so a row keeps the keyboard when it gets selected -----
-            if (Ed.sel-kind == "" && Ed.has-caps) || Ed.sel-kind == "cap": VerticalLayout {
+            if (Ed.sel-kind == "" && Ed.has-caps && !root.keys-open) || Ed.sel-kind == "cap": VerticalLayout {
                 spacing: 8px;
                 CapPanel { }
                 if Ed.sel-kind == "cap": VerticalLayout {
                     spacing: 8px;
                     Rectangle { height: 4px; }
                     H3 { text: Tr.t("This caption"); }
-                    Label { text: Tr.t("Height " + round((1 - Ed.cap-y) * 100) + "%"); }
+                    Val { text: Tr.t("Height"); value: round((1 - Ed.cap-y) * 100) + "%"; }
                     ESlider { value: 1 - Ed.cap-y; lo: 0.03; hi: 0.97; step: 0.005; moved(v) => { Ed.set("cap-y-live", 1 - v); } commit(v) => { Ed.set("cap-y", 1 - v); } }
                     HorizontalLayout {
                         spacing: 6px;
@@ -1253,56 +1112,13 @@ export component EditorView inherits Rectangle {
                 }
                 Rectangle { height: 14px; }
             }
-            if Ed.sel-kind == "": VerticalLayout {
-                spacing: 8px;
-                Rectangle { height: 8px; }
-                Text { text: Tr.t("Shortcuts"); font-size: T.fs-s; font-weight: 700 + T.fw; color: T.text; }
-                VerticalLayout {
-                    spacing: 2px;
-                    KeyRow { keys: [{ t: "Space", k: true }]; text: "play / pause"; }
-                    KeyRow { keys: [{ t: "←", k: true }, { t: "→", k: true }]; text: "2 s back / forward"; }
-                    KeyRow { keys: [{ t: "Shift", k: true }, { t: "+", k: false }, { t: "←", k: true }]; text: "0.1 s back / forward"; }
-                    KeyRow { keys: [{ t: "S", k: true }]; text: "split at playhead"; }
-                    KeyRow { keys: [{ t: "Del", k: true }]; text: "delete (leaves a gap)"; }
-                    KeyRow { keys: [{ t: "Shift", k: true }, { t: "+", k: false }, { t: "Del", k: true }]; text: "ripple delete"; }
-                    KeyRow { keys: [{ t: "Ctrl", k: true }, { t: "+", k: false }, { t: "D", k: true }]; text: "duplicate"; }
-                    KeyRow { keys: [{ t: "Ctrl", k: true }, { t: "+", k: false }, { t: "A", k: true }]; text: "select all"; }
-                    KeyRow { keys: [{ t: "I", k: true }, { t: "/", k: false }, { t: "O", k: true }]; text: "highlight from / to the playhead"; }
-                    KeyRow { keys: [{ t: "X", k: true }]; text: "cuts the highlight"; }
-                    KeyRow { keys: [{ t: "Ctrl", k: true }, { t: "+", k: false }, { t: "V", k: true }]; text: "paste a picture onto the video"; }
-                    KeyRow { keys: [{ t: "T", k: true }]; text: "add text"; }
-                    KeyRow { keys: [{ t: "B", k: true }]; text: "blur / colour box (hide names, chat…)"; }
-                    KeyRow { keys: [{ t: "Z", k: true }]; text: "zoom in on a spot"; }
-                    KeyRow { keys: [{ t: "U", k: true }]; text: "separate audio of a piece"; }
-                    KeyRow { keys: [{ t: "F", k: true }]; text: "freeze frame"; }
-                    KeyRow { keys: [{ t: "C", k: true }]; text: "auto captions from your mic"; }
-                    KeyRow { keys: [{ t: "Ctrl", k: true }, { t: "+", k: false }, { t: "Z", k: true }]; text: "undo"; }
-                    KeyRow { keys: [{ t: "Ctrl", k: true }, { t: "+", k: false }, { t: "Y", k: true }]; text: "redo"; }
-                    KeyRow { keys: [{ t: "Esc", k: true }]; text: "deselect / clear the highlight"; }
-                }
-                Rectangle { height: 22px; }
-                Text { text: Tr.t("Mouse"); font-size: T.fs-s; font-weight: 700 + T.fw; color: T.text; }
-                VerticalLayout {
-                    spacing: 2px;
-                    KeyRow { keys: [{ t: "Click", k: false }]; text: "a piece: colour, transitions, reverse"; }
-                    KeyRow { keys: [{ t: "Right-click", k: false }]; text: "more (close gaps, speed…)"; }
-                    KeyRow { keys: [{ t: "Drag", k: false }]; text: "move a piece (gaps play as black)"; }
-                    KeyRow { keys: [{ t: "Drag up", k: false }]; text: "put a piece on a layer (PiP)"; }
-                    KeyRow { keys: [{ t: "Drag edge", k: false }]; text: "trim a piece"; }
-                    KeyRow { keys: [{ t: "Drag", k: false }]; text: "on empty space: select what the box touches"; }
-                    KeyRow { keys: [{ t: "Ctrl", k: true }, { t: "+ drag", k: false }]; text: "add to the selection"; }
-                    KeyRow { keys: [{ t: "Shift", k: true }, { t: "+ drag", k: false }]; text: "highlight a part of the time"; }
-                    KeyRow { keys: [{ t: "Ctrl", k: true }, { t: "+ scroll", k: false }]; text: "zoom the timeline"; }
-                    KeyRow { keys: [{ t: "Alt", k: true }, { t: "+ drag", k: false }]; text: "on the video: place without snapping"; }
-                }
-            }
             // ----- a piece -----
             if Ed.sel-kind == "seg": VerticalLayout {
                 spacing: 8px;
                 H3 { text: Tr.t(Ed.sel-freeze ? "Freeze frame" : "Clip piece"); }
                 if Ed.sel-freeze: VerticalLayout {
                     spacing: 8px;
-                    Label { text: Tr.t("Hold " + round(Ed.sel-hold * 10) / 10 + "s"); }
+                    Val { text: Tr.t("Hold"); value: round(Ed.sel-hold * 10) / 10 + " s"; }
                     ESlider {
                         value: Ed.sel-hold;
                         lo: 0.5;
@@ -1330,7 +1146,7 @@ export component EditorView inherits Rectangle {
                 }
                 Label { text: Ed.sel-info; wrap: word-wrap; }
                 if !Ed.sel-freeze: SwitchRow { text: Tr.t("Play backwards"); on: Ed.sel-rev; toggled => { Ed.set("rev", Ed.sel-rev ? "0" : "1"); } }
-                Label { text: Tr.t("Fade in " + round(Ed.sel-fi * 10) / 10 + "s"); }
+                Val { text: Tr.t("Fade in"); value: round(Ed.sel-fi * 10) / 10 + " s"; }
                 ESlider {
                     value: Ed.sel-fi;
                     hi: Ed.sel-fmax;
@@ -1338,7 +1154,7 @@ export component EditorView inherits Rectangle {
                     moved(v) => { Ed.set("fi-live", v); }
                     commit(v) => { Ed.set("fi", v); }
                 }
-                Label { text: Tr.t("Fade out " + round(Ed.sel-fo * 10) / 10 + "s"); }
+                Val { text: Tr.t("Fade out"); value: round(Ed.sel-fo * 10) / 10 + " s"; }
                 ESlider {
                     value: Ed.sel-fo;
                     hi: Ed.sel-fmax;
@@ -1369,7 +1185,7 @@ export component EditorView inherits Rectangle {
                     }
                     if Ed.sel-tr != "": VerticalLayout {
                         spacing: 8px;
-                        Label { text: Tr.t("Transition length " + round(Ed.sel-td * 10) / 10 + "s"); }
+                        Val { text: Tr.t("Transition length"); value: round(Ed.sel-td * 10) / 10 + " s"; }
                         ESlider { value: Ed.sel-td; lo: 0.2; hi: 2; step: 0.1; moved(v) => { Ed.set("td-live", v); } commit(v) => { Ed.set("td", v); } }
                     }
                 }
@@ -1388,11 +1204,11 @@ export component EditorView inherits Rectangle {
                     Chip { text: Tr.t("B&W"); on: Ed.sel-look == "bw"; clicked => { Ed.set("look", "bw"); } }
                     Chip { text: Tr.t("Vintage"); on: Ed.sel-look == "vintage"; clicked => { Ed.set("look", "vintage"); } }
                 }
-                Label { text: Tr.t("Brightness " + round(Ed.sel-bri * 100)); }
+                Val { text: Tr.t("Brightness"); value: round(Ed.sel-bri * 100) + ""; }
                 ESlider { value: Ed.sel-bri; lo: -0.6; hi: 0.6; step: 0.02; moved(v) => { Ed.set("bri-live", v); } commit(v) => { Ed.set("bri", v); } reset => { Ed.set("bri", 0); } }
-                Label { text: Tr.t("Contrast " + round(Ed.sel-con * 100) + "%"); }
+                Val { text: Tr.t("Contrast"); value: round(Ed.sel-con * 100) + "%"; }
                 ESlider { value: Ed.sel-con; lo: 0.5; hi: 1.8; step: 0.02; moved(v) => { Ed.set("con-live", v); } commit(v) => { Ed.set("con", v); } reset => { Ed.set("con", 1); } }
-                Label { text: Tr.t("Saturation " + round(Ed.sel-sat * 100) + "%"); }
+                Val { text: Tr.t("Saturation"); value: round(Ed.sel-sat * 100) + "%"; }
                 ESlider { value: Ed.sel-sat; lo: 0; hi: 2; step: 0.02; moved(v) => { Ed.set("sat-live", v); } commit(v) => { Ed.set("sat", v); } reset => { Ed.set("sat", 1); } }
                 // 11 Nov 2026 (it looked untidy): one grid - two rows of two, every button 30 px and half the width
                 // (Btn has a fixed width, so horizontal-stretch alone didn't fill the row)
@@ -1450,12 +1266,12 @@ export component EditorView inherits Rectangle {
             if Ed.sel-kind == "aud": VerticalLayout {
                 spacing: 8px;
                 H3 { text: Ed.aud-label; }
-                Label { text: Tr.t("Volume " + round(Ed.aud-vol * 100) + "%"); }
+                Val { text: Tr.t("Volume"); value: round(Ed.aud-vol * 100) + "%"; }
                 ESlider { value: Ed.aud-vol; lo: 0; hi: 5; step: 0.05; moved(v) => { Ed.set("aud-vol-live", v); } commit(v) => { Ed.set("aud-vol", v); } }
                 SwitchRow { text: Tr.t("Mute"); on: Ed.aud-mute; toggled => { Ed.set("aud-mute", Ed.aud-mute ? "0" : "1"); } }
-                Label { text: Tr.t("Fade in " + round(Ed.sel-fi * 10) / 10 + "s"); }
+                Val { text: Tr.t("Fade in"); value: round(Ed.sel-fi * 10) / 10 + " s"; }
                 ESlider { value: Ed.sel-fi; hi: Ed.sel-fmax; step: 0.1; moved(v) => { Ed.set("fi-live", v); } commit(v) => { Ed.set("fi", v); } }
-                Label { text: Tr.t("Fade out " + round(Ed.sel-fo * 10) / 10 + "s"); }
+                Val { text: Tr.t("Fade out"); value: round(Ed.sel-fo * 10) / 10 + " s"; }
                 ESlider { value: Ed.sel-fo; hi: Ed.sel-fmax; step: 0.1; moved(v) => { Ed.set("fo-live", v); } commit(v) => { Ed.set("fo", v); } }
                 Label { text: Ed.sel-info; wrap: word-wrap; }
                 Label { text: Tr.t("Drag it to move it (it sticks to piece edges), drag its ends to trim. S cuts it at the playhead."); wrap: word-wrap; color: T.dim; }
@@ -1465,7 +1281,7 @@ export component EditorView inherits Rectangle {
             if Ed.sel-kind == "ov": VerticalLayout {
                 spacing: 8px;
                 H3 { text: Tr.t("Layer " + Ed.lay-row); }
-                Label { text: Tr.t("Size " + round(Ed.lay-scale * 100) + "%"); }
+                Val { text: Tr.t("Size"); value: round(Ed.lay-scale * 100) + "%"; }
                 ESlider { value: Ed.lay-scale; lo: 0.15; hi: 1; step: 0.01; moved(v) => { Ed.set("lay-scale-live", v); } commit(v) => { Ed.set("lay-scale", v); } }
                 HorizontalLayout {
                     spacing: 4px;
@@ -1510,7 +1326,7 @@ export component EditorView inherits Rectangle {
                 H3 { text: Ed.box-kind == "blur" ? Tr.t("Blur box") : Ed.box-kind == "zoom" ? Tr.t("Zoom") : Ed.box-kind == "image" ? Tr.t("Image") : Tr.t("Colour box"); }
                 if Ed.box-kind == "image": VerticalLayout {
                     spacing: 8px;
-                    Label { text: Tr.t("Opacity " + round(Ed.box-opacity * 100) + "%"); }
+                    Val { text: Tr.t("Opacity"); value: round(Ed.box-opacity * 100) + "%"; }
                     ESlider { value: Ed.box-opacity; lo: 0.1; hi: 1; step: 0.05; moved(v) => { Ed.set("box-opacity-live", v); } commit(v) => { Ed.set("box-opacity", v); } }
                 }
                 if Ed.box-kind != "image": HorizontalLayout {
@@ -1525,7 +1341,7 @@ export component EditorView inherits Rectangle {
                 }
                 if Ed.box-kind == "blur": VerticalLayout {
                     spacing: 8px;
-                    Label { text: Tr.t("Blur strength " + round(Ed.box-blur)); }
+                    Val { text: Tr.t("Blur strength"); value: round(Ed.box-blur) + ""; }
                     ESlider { value: Ed.box-blur; lo: 2; hi: 80; step: 1; moved(v) => { Ed.set("box-blur-live", v); } commit(v) => { Ed.set("box-blur", v); } }
                 }
                 if Ed.box-kind == "color": VerticalLayout {
@@ -1541,7 +1357,7 @@ export component EditorView inherits Rectangle {
                         Swatch { c: #ffd23f; on: Ed.box-color == "ffd23f"; clicked => { Ed.set("box-color", "ffd23f"); } }
                         Swatch { c: #4cc2ff; on: Ed.box-color == "4cc2ff"; clicked => { Ed.set("box-color", "4cc2ff"); } }
                     }
-                    Label { text: Tr.t("Opacity " + round(Ed.box-opacity * 100) + "%"); }
+                    Val { text: Tr.t("Opacity"); value: round(Ed.box-opacity * 100) + "%"; }
                     ESlider { value: Ed.box-opacity; lo: 0.1; hi: 1; step: 0.05; moved(v) => { Ed.set("box-opacity-live", v); } commit(v) => { Ed.set("box-opacity", v); } }
                 }
                 if Ed.box-kind != "zoom": AlignRow { }
@@ -1559,7 +1375,7 @@ export component EditorView inherits Rectangle {
                 }
                 VerticalLayout {
                     spacing: 8px;
-                    Label { text: Tr.t("Size " + round(Ed.sel-size * 1000) / 10 + "% · or drag a corner / scroll on the text"); wrap: word-wrap; }
+                    Val { text: Tr.t("Size"); value: round(Ed.sel-size * 1000) / 10 + "%"; }
                     ESlider {
                         value: Ed.sel-size;
                         lo: 0.02;
@@ -1568,6 +1384,7 @@ export component EditorView inherits Rectangle {
                         moved(v) => { Ed.set("size-live", v); }
                         commit(v) => { Ed.set("size", v); }
                     }
+                    Label { text: Tr.t("Or drag a corner / scroll on the text"); wrap: word-wrap; color: T.dim; }
                     Label { text: Tr.t("Colour"); }
                     HorizontalLayout {
                         spacing: 7px;
@@ -1706,7 +1523,6 @@ export component EditorView inherits Rectangle {
                     ESlider {
                         y: 4px;
                         width: parent.width;
-                        thumb: T.accent;
                         value: Ed.zoom-frac;
                         step: 0.01;
                         tip: Tr.t("Timeline zoom");
@@ -2226,7 +2042,7 @@ export component EditorView inherits Rectangle {
                     }
                     Rectangle {
                         width: 38px;
-                        Toggle {
+                        SSwitch {
                             y: 17px;
                             on: Ed.normalize;
                             toggled => { Ed.set("normalize", Ed.normalize ? "0" : "1"); }

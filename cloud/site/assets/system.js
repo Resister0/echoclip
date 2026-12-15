@@ -57,12 +57,15 @@
   - page tone: <html data-tone="dark|light"> from the palette's base (a dark footer stays dark).
   - pictures: lazy images are fetched once the page has loaded, so no photograph shows as an empty
     frame; one that fails to load is outlined in red and counted (<html data-broken>).
-  - guards: a [bracketed placeholder], a "(sample)" tag, a line that explains or apologises ("Names
+  - guards (only on this PC, never for visitors): a [bracketed placeholder], a "(sample)" tag, a line that explains or apologises ("Names
     and figures on this page are examples") or a printed .example address gets a red dashed outline
     and <html data-placeholders="n">; an effect id in more than two sections sets <html data-fx-repeat>.
 */
 const reduced = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 const HERE = new URL('./', import.meta.url);
+/* The red outlines are for us while a page is being made. Visitors never get them: a clip called
+   "Goat Game [Space]" looks like a forgotten placeholder but is a real title. */
+const DRAFT = /^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname);
 /* kind other (a cafe, a shop, a studio, a service firm) and a place: nothing moves by itself (MO-07) */
 const kindOther = () => {
   const m = document.querySelector('meta[name="site-kind"]');
@@ -525,7 +528,7 @@ function pictures() {
   const fail = img => {
     if (img.dataset.broken != null) return;
     img.dataset.broken = '';
-    img.setAttribute('data-placeholder', '');
+    if (DRAFT) img.setAttribute('data-placeholder', '');
     html.dataset.broken = String(++broken);
     console.warn(`system.js: a picture did not load: ${img.currentSrc || img.src}`);
   };
@@ -592,7 +595,7 @@ function init() {
   // a bar that could not be wired stays shown, as without script, and the hero pads for it again
   try { actionbar(); } catch (e) { console.warn('system.js: actionbar', e); const b = document.querySelector('body > nav.actionbar'); if (b) { b.dataset.bar = 'always'; b.inert = false; } }
   try { pictures(); } catch (e) { console.warn('system.js: pictures', e); }
-  try { guards(); } catch (e) { console.warn('system.js: guards', e); }
+  if (DRAFT) try { guards(); } catch (e) { console.warn('system.js: guards', e); }
   Promise.all([
     visuals().catch(e => console.warn('system.js: visuals', e)),
     moments().catch(e => console.warn('system.js: moments', e)),

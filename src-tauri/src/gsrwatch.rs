@@ -27,6 +27,8 @@ struct Run {
     id: u32,
     pictures: bool,
     no_encoder: bool,
+    /// the NVIDIA driver is older than the system's ffmpeg wants (it says so in a warning before the error)
+    old_nvidia: bool,
     cancelled: bool,
     end: Option<String>,
 }
@@ -34,6 +36,7 @@ struct Run {
 impl Run {
     fn line(&mut self, l: &str) {
         self.no_encoder |= l.contains("is not supported by your hardware") || l.contains("gpu does not support");
+        self.old_nvidia |= l.contains("nvidia driver only supports nvenc api version");
         self.cancelled |= l.contains("canceled by the user");
     }
     fn end(&self) -> Option<End> {
@@ -49,7 +52,7 @@ impl Run {
 }
 
 static IDS: AtomicU32 = AtomicU32::new(0);
-static NOW: Mutex<Run> = Mutex::new(Run { id: 0, pictures: false, no_encoder: false, cancelled: false, end: None });
+static NOW: Mutex<Run> = Mutex::new(Run { id: 0, pictures: false, no_encoder: false, old_nvidia: false, cancelled: false, end: None });
 
 /// the newest start, when `id` is it (an older one that ends late says nothing about the one running now)
 fn with(id: u32, f: impl FnOnce(&mut Run)) {
@@ -74,6 +77,21 @@ pub fn line(id: u32, l: &str) {
 /// its once-a-second frame count: pictures are coming
 pub fn pictures(id: u32) {
     with(id, |r| r.pictures = true);
+}
+
+/// the reason `ended` would give for this start (None = a newer one runs)
+pub fn would_end(id: u32, text: &str) -> Option<End> {
+    let r = NOW.lock().unwrap_or_else(|x| x.into_inner());
+    if r.id != id {
+        return None;
+    }
+    Run { end: Some(text.into()), no_encoder: r.no_encoder, cancelled: r.cancelled, ..Default::default() }.end()
+}
+
+/// did this start bring any?
+pub fn had_pictures(id: u32) -> bool {
+    let r = NOW.lock().unwrap_or_else(|x| x.into_inner());
+    r.id != id || r.pictures
 }
 
 /// it ended without Echo asking (how, as text)
@@ -113,8 +131,22 @@ pub fn no_encoder_fix(os_release: &str, codec: &str) -> String {
     "Your graphics driver can't record H.264 - install your system's full video (VAAPI) driver and restart your PC".into()
 }
 
+/// Dec 2026, a CachyOS laptop with a GTX 1060: ffmpeg there wanted NVENC 13.1 and the card's newest driver has 13.0, so
+/// Echo recorded over the processor and advised a VAAPI driver, which an NVIDIA card doesn't use. Echo's Flatpak brings its
+/// own ffmpeg and recorded with the graphics card on the same laptop.
+fn old_nvidia_fix(flatpak: bool) -> &'static str {
+    if flatpak {
+        "Your NVIDIA driver is too old to record with - install a newer one and restart your PC"
+    } else {
+        "Your NVIDIA driver is older than your system's FFmpeg needs - use Echo's Flatpak from echoclip.link, or install a newer NVIDIA driver"
+    }
+}
+
 /// the sentence for this PC
 pub fn fix_here(codec: &str) -> String {
+    if NOW.lock().unwrap_or_else(|x| x.into_inner()).old_nvidia {
+        return old_nvidia_fix(std::path::Path::new("/.flatpak-info").exists()).into();
+    }
     no_encoder_fix(&std::fs::read_to_string("/etc/os-release").unwrap_or_default(), codec)
 }
 
@@ -138,11 +170,25 @@ mod tests {
         assert_eq!(closed.end(), Some(End::Cancelled));
     }
 
+    /// the warning a GTX 1060 laptop's recorder wrote, and the one an AMD card gets: only the first is about NVIDIA
+    #[test]
+    fn an_old_nvidia_driver_is_not_told_to_install_vaapi() {
+        let mut r = Run::default();
+        r.line("gsr error: selected video codec h264 is not supported by your hardware");
+        assert!(!r.old_nvidia);
+        r.line("gsr warning: gsr_get_supported_video_codecs_nvenc: your nvidia driver only supports nvenc api version 13.0 but the FFmpeg version on your system requires nvenc api version 13.1.");
+        assert!(r.old_nvidia);
+        assert!(old_nvidia_fix(false).contains("Flatpak") && !old_nvidia_fix(true).contains("Flatpak"));
+    }
+
     /// one test for the shared state: an older start that ends late must not stop the new one
     #[test]
     fn only_the_newest_start_counts() {
         let a = begin();
+        line(a, "your nvidia driver only supports nvenc api version 13.0");
+        assert!(fix_here("h264").contains("NVIDIA"));
         let b = begin();
+        assert!(!fix_here("h264").contains("NVIDIA")); // a new start forgets it
         line(a, "gpu does not support 'h264'");
         ended(a, "exit status: 54".into());
         assert_eq!(end(), None);

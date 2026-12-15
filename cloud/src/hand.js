@@ -4,6 +4,7 @@
 // once and only for 60 seconds, and only its hash is stored. The app's own token never leaves the app.
 
 import { shell } from "./pages.js";
+import { noteSigned } from "./webuse.js";
 
 export const HAND_TABLES = [
   "CREATE TABLE IF NOT EXISTS hand_codes (code_hash TEXT PRIMARY KEY, user_id TEXT NOT NULL, until INTEGER NOT NULL)",
@@ -48,6 +49,7 @@ export async function handUse(env, code) {
   const token = "site_" + hex(32);
   await env.DB.prepare("INSERT INTO sessions (token_hash, user_id, created, last_seen) VALUES (?, ?, ?, ?)")
     .bind(await sha256(token), row.user_id, now(), now()).run();
+  await noteSigned(env, row.user_id, "echo");
   return { token };
 }
 

@@ -221,14 +221,19 @@ pub fn start(cb: Box<dyn Fn(u32) + Send + Sync>) {
             // the same failure every 5 s filled a log with one line (GNOME, 8 Dec 2026): each new one is written once
             let mut last = String::new();
             loop {
-                if let Err(e) = portal_loop() {
-                    if e != last { crate::recorder::log_line(&format!("hotkey: portal: {e}")); }
-                    last = e;
-                }
+                if let Err(e) = portal_loop() { portal_failed(e, &mut last); }
                 std::thread::sleep(Duration::from_secs(5));
             }
         });
     }
+}
+
+/// The portal gave an error: no shortcut dialog is open, so the Flatpak's recording has nothing to wait for. Cinnamon,
+/// MATE and Xfce have no GlobalShortcuts at all, and Echo stayed on "Starting…" for ever there (14 Dec 2026).
+fn portal_failed(e: String, last: &mut String) {
+    if e != *last { crate::recorder::log_line(&format!("hotkey: portal: {e}")); }
+    *last = e;
+    crate::linuxutil::set_shortcuts_settled("no shortcut dialog on this desktop");
 }
 
 // ---------------- evdev ----------------
@@ -369,7 +374,7 @@ fn portal_loop() -> Result<(), String> {
             if let (_, Some(res)) = msg.get2::<u32, PropMap>() {
                 if let Some(v) = res.get("shortcuts") { take_shortcuts(&v.0); }
             }
-            crate::linuxutil::set_shortcuts_settled();
+            crate::linuxutil::set_shortcuts_settled("shortcut dialog answered");
         }
         true
     }).map_err(|e| e.to_string())?;
@@ -438,7 +443,7 @@ fn portal_loop() -> Result<(), String> {
             bound_at.get_or_insert_with(Instant::now);
         }
         // no answer (dialog ignored / portal without one): don't hold recording back forever
-        if bound_at.is_some_and(|t| t.elapsed() > Duration::from_secs(90)) { crate::linuxutil::set_shortcuts_settled(); }
+        if bound_at.is_some_and(|t| t.elapsed() > Duration::from_secs(90)) { crate::linuxutil::set_shortcuts_settled("no answer to the shortcut dialog"); }
         conn.process(Duration::from_millis(500)).map_err(|e| e.to_string())?;
     }
 }
@@ -479,6 +484,16 @@ mod tests {
         assert!(super::needs_app_id("org.freedesktop.DBus.Error.AccessDenied: Application ID not specified"));
         assert!(!super::needs_app_id("org.freedesktop.DBus.Error.ServiceUnknown: The name is not activatable"));
         assert!(!super::needs_app_id("Timeout was reached"));
+    }
+
+    #[test]
+    fn a_desktop_without_shortcuts_does_not_hold_recording_back() {
+        assert!(!crate::linuxutil::shortcuts_settled());
+        let mut last = String::new();
+        let e = "No such interface “org.freedesktop.portal.GlobalShortcuts” on object at path /org/freedesktop/portal/desktop";
+        super::portal_failed(e.into(), &mut last);
+        assert!(crate::linuxutil::shortcuts_settled());
+        assert_eq!(last, e);
     }
 
     #[test]

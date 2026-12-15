@@ -65,6 +65,7 @@ pub fn run(stop: Stop) {
             if let Some(v) = request(s) {
                 if v["auth"]["token"].as_str() != Some(&token) { continue; }
                 super::set_status(Src::Cs2, "Connected");
+                echo_core::playinfo::note_cs2(v["map"]["mode"].as_str()); // the Discord status
                 for h in st.feed(&v, now_secs()) { super::hit(Src::Cs2, h); }
             }
         }

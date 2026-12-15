@@ -386,15 +386,18 @@ pub fn portals_open() -> bool {
 pub fn open_portals() {
     PORTALS_OPEN.store(true, std::sync::atomic::Ordering::Relaxed);
 }
-/// The shortcut dialog was answered (OK or Cancel), or timed out.
-pub fn set_shortcuts_settled() {
-    if !SHORTCUTS_SETTLED.swap(true, std::sync::atomic::Ordering::Relaxed) {
-        crate::recorder::log_line("flatpak: shortcut dialog answered - recording can ask for the screen now");
+/// The shortcut dialog was answered (OK or Cancel), timed out, or never came: `why` goes to the log.
+pub fn set_shortcuts_settled(why: &str) {
+    if !SHORTCUTS_SETTLED.swap(true, std::sync::atomic::Ordering::Relaxed) && in_flatpak() {
+        crate::recorder::log_line(&format!("flatpak: {why} - recording can ask for the screen now"));
     }
+}
+pub fn shortcuts_settled() -> bool {
+    SHORTCUTS_SETTLED.load(std::sync::atomic::Ordering::Relaxed)
 }
 /// Recording (= the screen-share dialog) may start: outside the Flatpak always.
 pub fn flatpak_may_record() -> bool {
-    !in_flatpak() || (portals_open() && SHORTCUTS_SETTLED.load(std::sync::atomic::Ordering::Relaxed))
+    !in_flatpak() || (portals_open() && shortcuts_settled())
 }
 
 /// Screenshot through the desktop's Screenshot portal (no dialog: interactive = false), saved as `out`.

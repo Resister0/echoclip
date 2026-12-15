@@ -277,6 +277,7 @@ fn gpu_input(i: usize, stop: &Arc<AtomicBool>, cfg: &Settings, _window: isize) -
     let container = gsr_container(codec);
     // Flatpak: no KMS capture (needs root rights the sandbox can't have) - the desktop's screen-share portal
     // instead (KDE/GNOME ask once which screen; "-restore-portal-session" remembers the answer)
+    let mut mon: Option<crate::linuxmon::Mon> = None;
     let target: Vec<String> = if crate::linuxutil::in_flatpak() {
         vec!["-w".into(), "portal".into(), "-restore-portal-session".into(), "yes".into()]
     } else {
@@ -284,6 +285,7 @@ fn gpu_input(i: usize, stop: &Arc<AtomicBool>, cfg: &Settings, _window: isize) -
         let mons = crate::linuxmon::list();
         let w = crate::linuxmon::target(&cfg.monitor, &mons).unwrap_or_else(|| "screen".into());
         log_line(&format!("gsr: recording monitor {w} (of {})", mons.iter().map(|m| m.name.as_str()).collect::<Vec<_>>().join(", ")));
+        mon = mons.into_iter().find(|m| m.name == w);
         vec!["-w".into(), w]
     };
     let mut a: Vec<String> = target;
@@ -302,11 +304,18 @@ fn gpu_input(i: usize, stop: &Arc<AtomicBool>, cfg: &Settings, _window: isize) -
         _ => ("cbr", linux_kbps(cfg).to_string()),
     };
     log_line(&format!("gsr: rate control {bm} {q}"));
+    let height = cfg.resolution.parse::<u32>().ok();
+    let limit = match q.parse::<u32>() {
+        Ok(kbps) if bm == "cbr" && !soft => crate::gsrqp::args(codec, kbps, mon.as_ref().map(|m| (m.name.as_str(), m.w, m.h)), height, cfg.fps),
+        _ => vec![],
+    };
+    let limited = !limit.is_empty();
     a.extend(["-bm".into(), bm.into(), "-q".into(), q]);
+    a.extend(limit);
     if soft {
         a.extend(["-encoder".into(), "cpu".into()]);
     }
-    if let Ok(h) = cfg.resolution.parse::<u32>() {
+    if let Some(h) = height {
         a.extend(["-s".into(), gsr_size_limit(h)]);
     }
     a.extend(["-o".into(), name.to_string_lossy().into_owned()]);
@@ -360,7 +369,15 @@ fn gpu_input(i: usize, stop: &Arc<AtomicBool>, cfg: &Settings, _window: isize) -
                 log_line(&format!("gsr: exited ({st})"));
                 let _ = fs::remove_file(&n2);
                 // by itself: the start, or the watch loop, makes a new one (gsrwatch.rs)
-                if !s.load(Ordering::Relaxed) { crate::gsrwatch::ended(run, st.to_string()); }
+                if !s.load(Ordering::Relaxed) {
+                    let pictures = crate::gsrwatch::had_pictures(run);
+                    // blamed before the end is told: the start waits for the end and then asks whether to try again
+                    if crate::gsrqp::blame(limited, pictures, crate::gsrwatch::would_end(run, &st.to_string()).as_ref()) {
+                        crate::gsrqp::failed();
+                        log_line("gsr: stopped before its first picture - once more without the QP limit");
+                    }
+                    crate::gsrwatch::ended(run, st.to_string());
+                }
                 return;
             }
             std::thread::sleep(Duration::from_millis(200));
@@ -418,6 +435,10 @@ impl Recorder {
         // (main.rs starts recording once they're done)
         #[cfg(target_os = "linux")]
         if !crate::linuxutil::flatpak_may_record() { return Ok(()); }
+        #[cfg(target_os = "linux")]
+        if crate::linuxutil::in_flatpak() && crate::screenshare::offered() == Some(false) {
+            return Err(crate::screenshare::NO_FLATPAK.into());
+        }
         let _life = self.life.lock().unwrap_or_else(|e| e.into_inner());
         self.stop_inner();
         let rec_mode = REC_MODE.load(Ordering::Relaxed);
@@ -429,7 +450,7 @@ impl Recorder {
         AUDIO_WROTE_AT.store(0, Ordering::Relaxed);
         static ROTATED: AtomicBool = AtomicBool::new(false);
         // (or when it grew past 5 MB, Echo running for weeks)
-        if !ROTATED.swap(true, Ordering::Relaxed) || fs::metadata(log_path()).map_or(false, |m| m.len() > 5_000_000) {
+        if !ROTATED.swap(true, Ordering::Relaxed) || fs::metadata(log_path()).is_ok_and(|m| m.len() > 5_000_000) {
             let _ = fs::rename(log_path(), log_path().with_extension("prev.log"));
             REC_LOG_POS.store(0, Ordering::Relaxed);
         }
@@ -620,7 +641,9 @@ impl Recorder {
                 *a = format!("{rate} Hz, {ch} ch, {tracks} tracks, {filt}");
             }
             // a recording only needs the newest pieces in the buffer - the session worker copies them aside
-            let mut child = self.spawn(video, offset, rate, ch, if rec_mode { self.settings().rec_buffer_seconds() } else { cfg.buffer_seconds() }, tracks, nr)?;
+            // the codec inside the pieces: the software encoder always makes H.264, whatever is set
+            let inside = if mode == SOFTWARE_MODE { "h264" } else { cfg.codec.as_str() };
+            let mut child = self.spawn(video, inside, offset, rate, ch, if rec_mode { self.settings().rec_buffer_seconds() } else { cfg.buffer_seconds() }, tracks, nr)?;
             if let Some(stdin) = child.stdin.take() {
                 let (s, v) = (stop.clone(), self.volumes.clone());
                 let (d, m, mn, apps) = (cfg.desktop_audio, cfg.mic, cfg.mic_device.clone(), cfg.app_tracks);
@@ -690,17 +713,17 @@ impl Recorder {
                 next -= 1;
                 continue;
             }
+            if cfg!(target_os = "linux") && crate::gsrqp::again() {
+                next -= 1;
+                continue;
+            }
             log_line(&format!("--- {mode} mode failed, trying next ---"));
         }
         if GSR_MISSING.swap(false, Ordering::Relaxed) {
-            // 8 Dec 2026: Bazzite / Silverblue / SteamOS don't install programs like other distros (a Bazzite player's
-            // AppImage never recorded) - the Flatpak has gpu-screen-recorder inside
             #[cfg(target_os = "linux")]
-            if crate::linuxutil::immutable_os() {
-                return Err("Recorder failed to start: gpu-screen-recorder isn't on this PC, and this system doesn't install programs the usual way - use Echo's Flatpak instead, it has it built in (echoclip.link/download)".into());
-            }
-            // 8 Dec 2026: "from your software store" sent an Ubuntu player looking for something Ubuntu doesn't have
-            return Err("Recorder failed to start: gpu-screen-recorder isn't installed - the easiest fix is Echo's Flatpak, it has it built in (echoclip.link/download). Or install gpu-screen-recorder yourself, then restart Echo".into());
+            return Err(crate::screenshare::recorder_missing(crate::linuxutil::immutable_os(), crate::screenshare::offered()).into());
+            #[cfg(not(target_os = "linux"))]
+            return Err("Recorder failed to start: gpu-screen-recorder isn't installed".into());
         }
         match crate::gsrwatch::end() {
             Some(crate::gsrwatch::End::NoEncoder) => return Err(format!("Recorder failed to start: {}", crate::gsrwatch::fix_here(&cfg.codec))),
@@ -711,7 +734,7 @@ impl Recorder {
         Err("Recorder failed to start: no video encoder worked on this PC - update your graphics drivers (NVIDIA / AMD / Intel) and restart the PC".into())
     }
 
-    fn spawn(&self, video: Vec<String>, audio_offset: Option<f64>, rate: u32, ch: u16, buffer_secs: u32, tracks: usize,
+    fn spawn(&self, video: Vec<String>, codec: &str, audio_offset: Option<f64>, rate: u32, ch: u16, buffer_secs: u32, tracks: usize,
              denoise: Option<String>) -> Result<Child, String> {
         let log = fs::OpenOptions::new().create(true).append(true).open(log_path()).map_err(err)?;
         // generous spare segments: a long save reads the oldest ones while recording continues
@@ -755,7 +778,7 @@ impl Recorder {
         // the 7 live AAC encoders were ~90 % of the recorder's audio CPU (9 Nov 2026, real FiveM audio:
         // 7.05 -> 0.68 % of a core, ffmpeg 27 -> 21 MB). Costs: a save encodes (~2 s per clip minute) and the
         // buffer writes ~1.6 MB/s more to disk. Clip files are the same AAC 160k as before.
-        let (acodec, container) = buffer_format(&video);
+        let (acodec, container) = buffer_format(codec);
         tail.extend::<Vec<String>>(vec![
             "-c:a".into(), acodec.into(), "-strict".into(), "-2".into(), "-ac".into(), "2".into(),
             "-f".into(), "segment".into(),
@@ -908,7 +931,7 @@ impl Recorder {
     pub fn buffer_age(&self) -> Option<f64> {
         let newest = fs::read_dir(&self.buf_dir).ok()?
             .filter_map(|e| e.ok().map(|e| e.path()))
-            .filter(|p| p.extension().map_or(false, |x| x == "ts"))
+            .filter(|p| p.extension().is_some_and(|x| x == "ts"))
             .filter_map(|p| modified(&p))
             .max()?;
         Some(SystemTime::now().duration_since(newest).map(|d| d.as_secs_f64()).unwrap_or(0.0))
@@ -950,7 +973,7 @@ impl Recorder {
         r.push(("Video".into(), vok, if vok {
             format!("{} {}x{} · {:.0} FPS (set: {}) · {:.1} s", get("codec_name").to_uppercase(), get("width"), get("height"), fps, cfg.fps, dur)
         } else { "No usable video in the test clip - see the log".into() }));
-        let set_fps = if self.mode.lock().map_or(false, |m| m.as_str() == SOFTWARE_MODE) { cfg.fps.min(30) } else { cfg.fps };
+        let set_fps = if self.mode.lock().is_ok_and(|m| m.as_str() == SOFTWARE_MODE) { cfg.fps.min(30) } else { cfg.fps };
         if vok && fps > 0.0 && fps < set_fps as f64 * 0.85 {
             r.push(("Frame rate".into(), false, format!("Only {fps:.0} of {} FPS - try a lower resolution / FPS, or the GPU is very busy", set_fps)));
         }
@@ -1005,7 +1028,7 @@ impl Recorder {
                 now_ms().saturating_sub(REC_STARTED_MS.load(Ordering::Relaxed)) / 1000));
             let mut segs: Vec<(SystemTime, PathBuf)> = fs::read_dir(&self.buf_dir).into_iter().flatten()
                 .filter_map(|e| e.ok().map(|e| e.path()))
-                .filter(|p| p.extension().map_or(false, |x| x == "ts"))
+                .filter(|p| p.extension().is_some_and(|x| x == "ts"))
                 .filter_map(|p| modified(&p).map(|t| (t, p))).collect();
             segs.sort();
             let v = ffmpeg().arg("-version").output().map(|o| String::from_utf8_lossy(&o.stdout).lines().next().unwrap_or("").to_string()).unwrap_or_default();
@@ -1054,14 +1077,15 @@ fn no_tqs(args: Vec<String>) -> Vec<String> {
     out
 }
 
-/// The buffer pieces' audio codec and container for this video. MPEG-TS can't carry AV1 for ffmpeg: it writes the
+/// The buffer pieces' audio codec and container for this video codec. MPEG-TS can't carry AV1 for ffmpeg: it writes the
 /// picture as unnamed data and reads it back as no video at all, so every AV1 save failed with "ffmpeg failed to join
 /// the clip" (GitHub issue #3, Dec 2026, an RTX 5080). AV1 goes into Matroska with plain PCM (s302m only exists in
 /// MPEG-TS). The files keep their .ts name - ffmpeg finds the format from what's inside, and everything that lists
 /// the buffer looks for .ts.
-fn buffer_format(video: &[String]) -> (&'static str, &'static str) {
-    let av1 = video.windows(2).any(|w| (w[0] == "-f" && matches!(w[1].as_str(), "obu" | "matroska")) || (w[0] == "-c:v" && w[1].starts_with("av1")));
-    if av1 { ("pcm_s16le", "matroska") } else { ("s302m", "mpegts") }
+/// It goes by the codec alone. It used to look for AV1 in ffmpeg's input options, and when the Windows frames began to
+/// travel in IVF (2.0.53), which says nothing about the codec, every AV1 clip on Windows was lost the same way again.
+fn buffer_format(codec: &str) -> (&'static str, &'static str) {
+    if codec == "av1" { ("pcm_s16le", "matroska") } else { ("s302m", "mpegts") }
 }
 
 /// What gpu-screen-recorder writes into the pipe. 8 Dec 2026: AV1 in MPEG-TS is unnamed data for ffmpeg ("Stream map
@@ -1205,22 +1229,54 @@ mod buffer_tests {
     use super::{buffer_format, gsr_container};
     use std::process::{Command, Stdio};
 
-    fn v(a: &[&str]) -> Vec<String> {
-        a.iter().map(|s| s.to_string()).collect()
-    }
-
     #[test]
     fn av1_goes_into_matroska() {
-        assert_eq!(buffer_format(&v(&["-f", "h264", "-i", "x"])), ("s302m", "mpegts"));
-        assert_eq!(buffer_format(&v(&["-f", "hevc", "-i", "x"])), ("s302m", "mpegts"));
-        assert_eq!(buffer_format(&v(&["-f", "obu", "-i", "x"])), ("pcm_s16le", "matroska"));
-        assert_eq!(buffer_format(&v(&["-c:v", "av1_nvenc"])), ("pcm_s16le", "matroska"));
-        assert_eq!(buffer_format(&v(&["-c:v", "h264_amf"])), ("s302m", "mpegts"));
-        // Linux AV1 from gpu-screen-recorder comes in as Matroska and stays Matroska
+        assert_eq!(buffer_format("h264"), ("s302m", "mpegts"));
+        assert_eq!(buffer_format("hevc"), ("s302m", "mpegts"));
+        assert_eq!(buffer_format("av1"), ("pcm_s16le", "matroska"));
+        // gpu-screen-recorder's pipe on Linux
         assert_eq!(gsr_container("av1"), "matroska");
         assert_eq!(gsr_container("hevc"), "mpegts");
-        assert_eq!(buffer_format(&v(&["-f", gsr_container("av1"), "-i", "x", "-map", "1:v", "-c:v", "copy"])), ("pcm_s16le", "matroska"));
-        assert_eq!(buffer_format(&v(&["-f", gsr_container("h264"), "-i", "x", "-map", "1:v", "-c:v", "copy"])), ("s302m", "mpegts"));
+    }
+
+    /// Real ffmpeg: AV1 the way Windows records it - frames with their times through the pipe's input options
+    /// (framepipe.rs), cut into the buffer's pieces, joined like a save. The clip must have its picture, all of it.
+    #[test]
+    fn a_windows_av1_clip_has_its_picture() {
+        let dir = std::env::temp_dir().join(format!("echo-win-codecs-{}", std::process::id()));
+        let ff = || {
+            let mut c = Command::new("ffmpeg");
+            c.args(["-hide_banner", "-loglevel", "error", "-y"]).stdout(Stdio::null()).stderr(Stdio::null());
+            c
+        };
+        let ok = |c: &mut Command| c.status().is_ok_and(|s| s.success());
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let es = dir.join("frames.ivf");
+        if !ok(ff().args(["-f", "lavfi", "-i", "testsrc2=s=320x240:r=60:d=6", "-c:v", "libsvtav1", "-preset", "12",
+            "-g", "120", "-f", "ivf"]).arg(&es)) {
+            eprintln!("this ffmpeg can't encode AV1 - skipped");
+            let _ = std::fs::remove_dir_all(&dir);
+            return;
+        }
+        let (acodec, container) = buffer_format("av1");
+        assert!(ok(ff().args(["-f", "lavfi", "-i", "anullsrc=r=48000:cl=stereo:d=6"])
+            .args(crate::framepipe::input_args("av1", es.to_str().unwrap()))
+            .args(["-map", "0:a", "-c:a", acodec, "-strict", "-2", "-f", "segment", "-segment_time", "2", "-reset_timestamps", "1",
+                "-segment_format", container, "-segment_list_type", "csv", "-segment_list"])
+            .arg(dir.join(super::super::save::PIECE_LIST)).arg(dir.join("seg_%04d.ts"))), "no pieces");
+        let mut segs: Vec<_> = std::fs::read_dir(&dir).unwrap().flatten().map(|e| e.path())
+            .filter(|p| p.extension().is_some_and(|x| x == "ts")).collect();
+        segs.sort();
+        assert_eq!(segs.len(), 3);
+        let (list, out) = (dir.join("list.txt"), dir.join("clip.mp4"));
+        std::fs::write(&list, super::super::save::concat_list(&segs)).unwrap();
+        assert!(ok(ff().args(["-f", "concat", "-safe", "0", "-i"]).arg(&list)
+            .args(["-map", "0:v", "-map", "0:a", "-c:v", "copy", "-c:a", "aac", "-f", "mp4"]).arg(&out)), "the pieces didn't join");
+        let frames = Command::new("ffprobe").args(["-v", "error", "-select_streams", "v", "-show_entries", "packet=pts_time", "-of", "csv=p=0"])
+            .arg(&out).output().map(|o| String::from_utf8_lossy(&o.stdout).lines().count()).unwrap_or(0);
+        assert!((358..=360).contains(&frames), "{frames} of 360 pictures");
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     /// Real ffmpeg (skipped without one that encodes AV1): 144 fps AV1 pieces written the way the buffer writes them
@@ -1231,7 +1287,7 @@ mod buffer_tests {
         let ff = std::env::var("ECHO_TEST_FFMPEG").unwrap_or_else(|_| "ffmpeg".into());
         let dir = std::env::temp_dir().join(format!("echo-av1-buf-{}", std::process::id()));
         let _ = std::fs::create_dir_all(&dir);
-        let (acodec, container) = buffer_format(&v(&["-c:v", "av1"]));
+        let (acodec, container) = buffer_format("av1");
         let made = Command::new(&ff)
             .args(["-hide_banner", "-loglevel", "error", "-y", "-f", "lavfi", "-i", "testsrc2=s=320x240:r=144:d=6",
                 "-f", "lavfi", "-i", "sine=r=48000:d=6", "-map", "0:v", "-map", "1:a", "-map", "1:a",

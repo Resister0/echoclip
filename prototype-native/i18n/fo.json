@@ -3189,7 +3189,23 @@
   "{} now {} and {}": "{}: {} og {}",
   "{} now {}, {} and {}": "{}: {}, {} og {}",
   "No sound at all from the mic. If Discord hears it, install the sound driver from your PC or motherboard maker.": "Eingin ljóður yvirhøvur frá mikrofoninum. Hoyrir Discord hann, so legg ljóðdrivaran inn frá framleiðaranum av telduni ella móðurborðinum.",
-  "× No sound at all from the mic. If Discord hears it, install the sound driver from your PC or motherboard maker.": "× Eingin ljóður yvirhøvur frá mikrofoninum. Hoyrir Discord hann, so legg ljóðdrivaran inn frá framleiðaranum av telduni ella móðurborðinum."
+  "× No sound at all from the mic. If Discord hears it, install the sound driver from your PC or motherboard maker.": "× Eingin ljóður yvirhøvur frá mikrofoninum. Hoyrir Discord hann, so legg ljóðdrivaran inn frá framleiðaranum av telduni ella móðurborðinum.",
+  "Brightness": "Ljósstyrki",
+  "Fade in": "Kom inn",
+  "Fade out": "Hvørv",
+  "Transition length": "Longd á skifting",
+  "Blur strength": "Kámstyrki",
+  "Hold": "Longd",
+  "Contrast": "Kontrast",
+  "Saturation": "Mettan",
+  "Opacity": "Ógjøgnumskygni",
+  "Box width": "Kassabreidd",
+  "Height": "Hædd",
+  "Add at playhead": "Legg afturat við spælimerkið",
+  "Zoom in on a spot": "Súma inn á eitt stað",
+  "Blur / colour box": "Kám- / litkassi",
+  "Paste a picture onto the video": "Set eina mynd á videoin",
+  "Or drag a corner / scroll on the text": "Ella drag eitt horn / rull á tekstinum"
  },
  "version": 39
 }

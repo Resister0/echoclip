@@ -359,15 +359,12 @@ impl Recorder {
         // 18 Nov 2026: apps that play to another output device than the recorded one (off_device_tracks) are mixed
         // into the mix track here, for the whole clip - the audio gets encoded here anyway, so it costs next to nothing
         let off: Vec<u32> = if cfg.app_tracks { off_device_tracks() } else { vec![] };
-        // the tracks' names: which apps were heard in these pieces (the editor shows them)
+        // the tracks' names (Mix, Desktop, Mic, ...) with the apps heard in these pieces - editors and Echo's editor show them
         let (t0, t1) = (paths.first().and_then(|p| modified(p)), paths.last().and_then(|p| modified(p)));
-        let named: Vec<String> = match (t0, t1) {
-            (Some(a), Some(b)) if cfg.app_tracks => (1..4).filter_map(|k| {
-                let n = heard_names(k, unix_secs(a).saturating_sub(SEG as u64), unix_secs(b));
-                (!n.is_empty()).then(|| [format!("-metadata:s:a:{}", k + 3), format!("handler_name={}: {}", APP_TRACKS[k], n.join(" + "))])
-            }).flatten().collect(),
+        let named: Vec<String> = track_tags(if cfg.app_tracks { 7 } else { 3 }, |k| match (t0, t1) {
+            (Some(a), Some(b)) if k > 0 => heard_names(k, unix_secs(a).saturating_sub(SEG as u64), unix_secs(b)),
             _ => vec![],
-        };
+        });
         let run = |off: &[u32], named: &[String]| {
             let mut c = ffmpeg_save();
             c.args(["-hide_banner", "-loglevel", "error", "-y", "-f", "concat", "-safe", "0", "-i"]).arg(&list);

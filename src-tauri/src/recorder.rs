@@ -53,6 +53,7 @@ pub use capture::*;
 mod audio;
 pub use audio::*;
 #[path = "recorder/outdev.rs"] mod outdev; pub use outdev::list_outputs; // the output devices desktop sound and voice chat come from (GitHub #6)
+#[path = "recorder/gamevoice.rs"] mod gamevoice; pub use gamevoice::GAME_DESKTOP_OFF; // a game's own voice chat on the voice device: the mix takes the game from desktop
 #[path = "recorder/micwatch.rs"] mod micwatch; pub use micwatch::MIC_VOICE_OFF; // a mic that only gives zeros: compared with a voice-call stream
 // game detection: the game in front, game names, the remembered games and their icons
 #[path = "recorder/games.rs"]
@@ -66,6 +67,12 @@ pub use mygames::{open_programs, program_key, Program};
 // the Record while it runs (video aside, sound encoded as it goes), saving it, and saving one cut off by a crash
 #[path = "recorder/recfeed.rs"]
 mod recfeed;
+#[path = "recorder/av1mend.rs"]
+mod av1mend;
+// the names a clip gives its sound tracks (Mix, Desktop, Mic, Game, Voice chat, Browser, Music)
+#[path = "recorder/tracknames.rs"]
+mod tracknames;
+use tracknames::track_tags;
 // an MP4's video codec read from its headers (no ffprobe), e.g. "is this clip AV1 already?"
 #[path = "recorder/mp4box.rs"]
 mod mp4box;

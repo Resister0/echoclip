@@ -553,10 +553,43 @@ fn read_events(client: &wasapi::AudioClient, stop: &std::sync::atomic::AtomicBoo
 /// missing from the mix the player plays.
 /// `rec` = the output device desktop sound is recorded from ("" = the default, recorder/outdev.rs): `true` = plays there
 pub fn audio_sessions(rec: &str) -> Option<Vec<(u32, bool)>> {
+    let def = match device_id(rec) { Some(id) => id, None => default_render_id()? };
+    Some(playing_sessions()?.into_iter().map(|(pid, id)| (pid, id == def)).collect())
+}
+
+/// 15 Dec 2026: the processes playing on the output device named `dev` right now (recorder/gamevoice.rs).
+/// None = COM failed or no device by that name.
+pub fn sessions_on(dev: &str) -> Option<Vec<u32>> {
+    let id = device_id(dev)?;
+    Some(playing_sessions()?.into_iter().filter(|(_, d)| *d == id).map(|(pid, _)| pid).collect())
+}
+
+/// the id of the output device with this name ("" or not found = None)
+fn device_id(name: &str) -> Option<String> {
+    (!name.is_empty()).then(|| wasapi::DeviceCollection::new(&wasapi::Direction::Render).and_then(|c| c.get_device_with_name(name)).ok().and_then(|d| d.get_id().ok())).flatten()
+}
+
+/// id of Windows' default output device
+fn default_render_id() -> Option<String> {
+    use windows::Win32::Media::Audio::{eConsole, eRender, IMMDeviceEnumerator, MMDeviceEnumerator};
+    use windows::Win32::System::Com::{CoCreateInstance, CoInitializeEx, CoTaskMemFree, CLSCTX_ALL, COINIT_MULTITHREADED};
+    // SAFETY: COM calls on objects made here; the id string from GetId is freed once with CoTaskMemFree.
+    unsafe {
+        let _ = CoInitializeEx(None, COINIT_MULTITHREADED);
+        let en: IMMDeviceEnumerator = CoCreateInstance(&MMDeviceEnumerator, None, CLSCTX_ALL).ok()?;
+        let p = en.GetDefaultAudioEndpoint(eRender, eConsole).ok()?.GetId().ok()?;
+        let s = p.to_string().ok();
+        CoTaskMemFree(Some(p.0 as *const _));
+        s
+    }
+}
+
+/// (process id, output device id) of every audio session playing right now. None = COM failed.
+fn playing_sessions() -> Option<Vec<(u32, String)>> {
     use windows::core::Interface;
     use windows::Win32::Media::Audio::{
-        eConsole, eRender, AudioSessionStateActive, IAudioSessionControl2, IAudioSessionManager2, IMMDevice, IMMDeviceEnumerator,
-        MMDeviceEnumerator, DEVICE_STATE_ACTIVE,
+        AudioSessionStateActive, IAudioSessionControl2, IAudioSessionManager2, IMMDevice, IMMDeviceEnumerator, MMDeviceEnumerator,
+        eRender, DEVICE_STATE_ACTIVE,
     };
     use windows::Win32::System::Com::{CoCreateInstance, CoInitializeEx, CoTaskMemFree, CLSCTX_ALL, COINIT_MULTITHREADED};
     // SAFETY: COM audio calls on objects made here; the id string from GetId is freed once with CoTaskMemFree.
@@ -569,8 +602,6 @@ pub fn audio_sessions(rec: &str) -> Option<Vec<(u32, bool)>> {
             CoTaskMemFree(Some(p.0 as *const _));
             s
         };
-        let chosen = (!rec.is_empty()).then(|| wasapi::DeviceCollection::new(&wasapi::Direction::Render).and_then(|c| c.get_device_with_name(rec)).ok().and_then(|d| d.get_id().ok())).flatten();
-        let def = match chosen { Some(id) => id, None => id_of(&en.GetDefaultAudioEndpoint(eRender, eConsole).ok()?)? };
         let coll = en.EnumAudioEndpoints(eRender, DEVICE_STATE_ACTIVE).ok()?;
         let mut v = Vec::new();
         for i in 0..coll.GetCount().unwrap_or(0) {
@@ -585,7 +616,7 @@ pub fn audio_sessions(rec: &str) -> Option<Vec<(u32, bool)>> {
                 }
                 let Ok(c2) = ctl.cast::<IAudioSessionControl2>() else { continue };
                 if let Ok(pid) = c2.GetProcessId() {
-                    v.push((pid, id == def));
+                    v.push((pid, id.clone()));
                 }
             }
         }

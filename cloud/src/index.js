@@ -18,12 +18,14 @@ const SITE_CSP = "default-src 'none'; script-src 'self' 'sha256-ixmgL8FRSqbaZ57v
 import { peopleList, peopleRoutes } from "./people.js";
 import { DISCORD_COLUMNS, DISCORD_TABLES, botDone, botLink, botPending, botRoles, discordOf, discordStart, discordUnlink } from "./discord.js";
 import { HAND_TABLES, handMake, handPage, handUse, safeNext } from "./hand.js";
+import { WEBUSE_TABLES, noteSigned, profileRoutes, webUse } from "./webuse.js";
 import { DISCORD_AUTH_TABLES, discordRoutes } from "./discordauth.js";
 import { PLAN_BACKFILL, PLAN_COLUMNS, planName, settle } from "./planstate.js";
 import { SETTINGS_COLUMNS, settingsRoutes } from "./settings.js";
 import { gateHtml, goneHtml, messageHtml, reportForm, reportResult, shell, thanksPlan } from "./pages.js";
 import { oldEcho, startParts } from "./upkeep.js";
 import { flagsFor, switchRoutes } from "./switches.js";
+import { FACT_COLUMNS, factsFrom, recordedIn } from "./clipfacts.js";
 import { channelFor, devCode, devCodeRoutes, sameSecret } from "./devcode.js";
 import { countCrash, runAlerts } from "./alerts.js";
 import { watched, runErrors, runBackupDrill, runWeekly } from "./watch.js";
@@ -305,6 +307,7 @@ async function authVerify(req, env) {
   const token = (b.admin || (b.mod && isAdminEmail(env, email)) ? "adm_" : b.site ? "site_" : "") + randomHex(32);
   await env.DB.prepare("INSERT INTO sessions (token_hash, user_id, created, last_seen) VALUES (?, ?, ?, ?)")
     .bind(await sha256(token), user.id, now(), now()).run();
+  if (token.startsWith("site_")) await noteSigned(env, user.id, "email");
   return json({ token, ...me(user, await usage(env, user)) });
 }
 
@@ -1345,6 +1348,7 @@ async function deleteAccount(req, user, env) {
     env.DB.prepare("DELETE FROM follows WHERE follower = ? OR followee = ?").bind(user.id, user.id),
     env.DB.prepare("DELETE FROM profiles WHERE user_id = ?").bind(user.id),
     env.DB.prepare("DELETE FROM badges WHERE user_id = ?").bind(user.id),
+    env.DB.prepare("DELETE FROM webuse WHERE user_id = ?").bind(user.id),
     env.DB.prepare("DELETE FROM mod_notes WHERE user_id = ?").bind(user.id),
     env.DB.prepare("DELETE FROM suspended WHERE user_id = ?").bind(user.id),
     env.DB.prepare("DELETE FROM supporters WHERE user_id = ? OR mail = ?").bind(user.id, await mailKey(user.email)),
@@ -2123,7 +2127,7 @@ async function migrate(env) {
     ...LINK_TABLES.map((q) => env.DB.prepare(q)),
     ...SOCIAL_TABLES.map((q) => env.DB.prepare(q)),
     ...DISCORD_TABLES.map((q) => env.DB.prepare(q)),
-    ...HAND_TABLES.map((q) => env.DB.prepare(q)),
+    ...HAND_TABLES.map((q) => env.DB.prepare(q)), ...WEBUSE_TABLES.map((q) => env.DB.prepare(q)),
     ...DISCORD_AUTH_TABLES.map((q) => env.DB.prepare(q)), ...ZONE_TABLES.map((q) => env.DB.prepare(q)),
     // light profiles: a name, picture, bio and colour, up to 6 pinned share links, and who you follow
     env.DB.prepare("CREATE TABLE IF NOT EXISTS profiles (user_id TEXT PRIMARY KEY, handle TEXT NOT NULL UNIQUE, name TEXT, bio TEXT, color TEXT, avatar INTEGER NOT NULL DEFAULT 0, created INTEGER NOT NULL, updated INTEGER NOT NULL)"),
@@ -2178,7 +2182,7 @@ async function migrate(env) {
     // Lasso (13 Nov 2026): kind = clip / image, once = view-once link, mime = what the picture really is
     ["kind", "TEXT NOT NULL DEFAULT 'clip'"], ["once", "INTEGER NOT NULL DEFAULT 0"], ["mime", "TEXT"],
     // view-once: when a viewer pressed "View" (0 = not yet); from then on the link's short window can't be reset
-    ["viewed_at", "INTEGER NOT NULL DEFAULT 0"], ...SHARE_COLUMNS, ...LINK_COLUMNS, ...SOCIAL_COLUMNS]) {
+    ["viewed_at", "INTEGER NOT NULL DEFAULT 0"], ...SHARE_COLUMNS, ...LINK_COLUMNS, ...SOCIAL_COLUMNS, ...FACT_COLUMNS]) {
     if (!scols.has(c)) await env.DB.prepare(`ALTER TABLE shares ADD COLUMN ${c} ${type}`).run();
   }
   if (!scols.has("slug")) await env.DB.prepare(LINK_INDEX).run();
@@ -2279,8 +2283,10 @@ async function share(req, user, env, origin) {
   }
   // Echo watermark the page lays over the video ("kimbo" / "link" / "echo"; none = no logo). The clip itself stays as uploaded.
   const wm = b.wm === "kimbo" || b.wm === "echo" || b.wm === "link" ? b.wm : null;
-  await env.DB.prepare("UPDATE shares SET title = ?, w = ?, h = ?, dur = ?, thumb = MAX(thumb, ?), wm = ? WHERE id = ?")
-    .bind(title || null, w, h, dur, thumb, wm, id).run();
+  // fps / kbps: an update that doesn't know them (a new thumbnail for an older link) keeps the ones there
+  const { fps, kbps } = factsFrom(b);
+  await env.DB.prepare("UPDATE shares SET title = ?, w = ?, h = ?, dur = ?, thumb = MAX(thumb, ?), wm = ?, fps = COALESCE(NULLIF(?, 0), fps), kbps = COALESCE(NULLIF(?, 0), kbps) WHERE id = ?")
+    .bind(title || null, w, h, dur, thumb, wm, fps, kbps, id).run();
   if (image) {
     await env.DB.prepare("UPDATE shares SET kind = 'image', once = ?, mime = ? WHERE id = ?").bind(b.once ? 1 : 0, mime, id).run();
     return json({ url: `${imageOrigin(env)}/s/${id}`, id, expires });
@@ -2473,7 +2479,7 @@ h1{font-weight:500;font-size:30px;line-height:1.15;letter-spacing:-.03em;word-br
 .fa{color:#a3a3a3;font-size:15px;margin-top:6px}.fa a{color:#c4c4c4}
 .who{display:flex;gap:12px 16px;flex-wrap:wrap;align-items:center;margin-top:18px}.acts{display:flex;gap:8px;flex-wrap:wrap;margin-left:auto}
 main.xp button.btn{font:inherit;font-weight:500;cursor:pointer}main.xp .btn.sq{width:44px;padding:0;justify-content:center}main.xp .btn.on{border-color:#7c5cff;background:#7c5cff26;color:#cdbfff}main.xp .btn.on svg{fill:currentColor}[hidden]{display:none!important}
-.fa .st.bad{color:#ff8b84}
+.fa.rec{font-size:13px;margin-top:4px;font-variant-numeric:tabular-nums}.fa .st.bad{color:#ff8b84}
 
 main.xp .btn{display:inline-flex;align-items:center;gap:8px;height:44px;padding:0 20px;border-radius:999px;font-weight:500;border:1px solid #ffffff33;background:transparent;color:#efefef;text-decoration:none;transition:transform .15s,filter .15s}
 main.xp .btn svg{width:17px;height:17px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
@@ -2551,7 +2557,7 @@ ${SHELL_HEADER}
 <main id="top" class="xp">
 <div class="lay${side ? "" : " one"}"><div>
 <div class="player" data-id="${id}"${isPublic(row) ? ' data-public="1"' : ""}><video src="${vid}" ${row.thumb ? `poster="${base}.jpg"` : ""} controls autoplay playsinline preload="metadata"></video>${row.wm === "kimbo" || row.wm === "echo" || row.wm === "link" ? `<img class="wm" src="/wm/${row.wm}.png" alt="">` : ""}</div>
-<div class="info"><div class="tx"><h1>${esc(name)}</h1><p class="fa">${[game ? (isPublic(row) ? `<a href="/clips?game=${encodeURIComponent(game)}">${esc(game)}</a>` : esc(game)) : "", row.views > 0 ? `${short(row.views)} view${row.views === 1 ? "" : "s"}` : "", ago(isPublic(row) ? row.public_at : row.created)].filter(Boolean).join(" · ")}</p></div></div>
+<div class="info"><div class="tx"><h1>${esc(name)}</h1><p class="fa">${[game ? (isPublic(row) ? `<a href="/clips?game=${encodeURIComponent(game)}">${esc(game)}</a>` : esc(game)) : "", row.views > 0 ? `${short(row.views)} view${row.views === 1 ? "" : "s"}` : "", ago(isPublic(row) ? row.public_at : row.created)].filter(Boolean).join(" · ")}</p>${recordedIn(row) ? `<p class="fa rec">${recordedIn(row)}</p>` : ""}</div></div>
 <div class="who">${prof ? `<div class="by"><a href="/u/${prof.handle}" tabindex="-1" aria-hidden="true">${prof.avatar ? `<img src="/u/${prof.handle}/avatar.jpg?v=${prof.avatar}" alt=""${prof.look && prof.look.face ? ` style="${prof.look.face}"` : ""}>` : `<i style="background:${cleanColor(prof.color)}${prof.look && prof.look.face ? `;${prof.look.face}` : ""}">${esc((prof.name || prof.handle)[0].toUpperCase())}</i>`}</a><span><a class="by__n" href="/u/${prof.handle}"${prof.look && prof.look.name ? ` style="${prof.look.name}"` : ""}>${esc(prof.name || prof.handle)}</a>${marks}<small>${fans ? `${short(fans)} follower${fans === 1 ? "" : "s"}` : `@${esc(prof.handle)}`}</small></span></div><button class="btn" id="fo" data-h="${esc(prof.handle)}" hidden>Follow</button>` : ""}
 <div class="acts">${isPublic(row) ? `<button class="btn" id="li" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20S4 15.2 4 9.6A4.3 4.3 0 0 1 12 7.3a4.3 4.3 0 0 1 8 2.3C20 15.2 12 20 12 20z"/></svg><span>${row.likes || "Like"}</span></button>` : ""}<button class="btn" id="cp" data-u="${link}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 14a4 4 0 0 0 5.66 0l3-3a4 4 0 0 0-5.66-5.66l-1 1 M14 10a4 4 0 0 0-5.66 0l-3 3a4 4 0 0 0 5.66 5.66l1-1"/></svg><span>Copy link</span></button><a class="btn dl" href="${vid}" download title="Download"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11m0 0-4-4m4 4 4-4M5 20h14"/></svg><span>Download</span></a><button class="btn sq" id="more" type="button" aria-label="More"></button></div></div>
 ${isPublic(row) ? `<section class="talk" id="talk" aria-label="Comments"></section>` : ""}
@@ -3532,11 +3538,12 @@ const { open: DISCORD_OPEN, signed: DISCORD_SIGNED } = discordRoutes({ cleanEmai
 // redirect for typed addresses had caught Echo's list too)
 // the admin page's code only goes out through sonela.app, to a signed-in admin (HubStats.adminFiles reads it directly)
 const ADMIN_JS_GONE = { "GET /admin.js": (req, env) => notFound(req, env), "HEAD /admin.js": (req, env) => notFound(req, env) };
-const ROUTES = { ...DISCORD_OPEN, ...ADMIN_JS_GONE, ...adminStatsRoutes({ adminDenied, migrate, statSpan, zoneOf, peopleList, siteStats, appStats, zoneFirst, perfStats, installStats, releaseList, json, GB }), ...switchRoutes({ adminDenied, body, json, fail }), ...devCodeRoutes({ adminDenied, body, json, fail }), ...peopleRoutes({ adminDenied, userFromToken, body, json, fail, modLog, discordUnlink, deleteAccount, isAdminEmail }), "GET /plans": async (req, env, url) => (/text\/html/.test(req.headers.get("accept") || "") ? Response.redirect(`${url.origin}/pricing`, 302) : json({ plans: await plans(env) })) };
+const ROUTES = { ...DISCORD_OPEN, ...ADMIN_JS_GONE, ...adminStatsRoutes({ adminDenied, migrate, statSpan, zoneOf, peopleList, siteStats, appStats, zoneFirst, perfStats, installStats, releaseList, webUse, json, GB }), ...switchRoutes({ adminDenied, body, json, fail }), ...devCodeRoutes({ adminDenied, body, json, fail }), ...peopleRoutes({ adminDenied, userFromToken, body, json, fail, modLog, discordUnlink, deleteAccount, isAdminEmail }), "GET /plans": async (req, env, url) => (/text\/html/.test(req.headers.get("accept") || "") ? Response.redirect(`${url.origin}/pricing`, 302) : json({ plans: await plans(env) })) };
 // the change-email mails: plainMail (reply goes to support); without RESEND_KEY (dev) a code is only logged and counts as sent
 const settingsMail = async (env, to, subject, text, code) => (!env.RESEND_KEY && code ? (console.log(`email change code for ${to}: ${code}`), true) : plainMail(env, to, subject, text));
 const SIGNED_ROUTES = { ...DISCORD_SIGNED, ...settingsRoutes({ body, json, fail, sha256, meOf: async (env, u) => me(u, await usage(env, u)),
-  cleanEmail, canonEmail, emailProblem, accountFor, isAdminEmail, allow, sixDigits, mail: settingsMail, netOf }) };
+  cleanEmail, canonEmail, emailProblem, accountFor, isAdminEmail, allow, sixDigits, mail: settingsMail, netOf }),
+  ...profileRoutes({ me: profileMe, save: profileSave, avatar: profileAvatar, media: (req, user, env, url) => lookMedia(req, user, env, url, LOOK_LIB) }) };
 const AUTHED = new Set([...Object.keys(SIGNED_ROUTES), "POST /auth/hand", "POST /discord/link", "POST /discord/unlink", "GET /account", "GET /my/links", "GET /my/numbers", "POST /my/links", "POST /my/public", "POST /my/age", "GET /my/feed", "POST /block", "GET /profile/me", "POST /profile", "POST /profile/avatar", "POST /profile/look", "POST /profile/media", "POST /profile/pin", "POST /profile/delete", "POST /follow", "GET /me", "POST /creds", "POST /share", "POST /share/preview", "POST /shares/views", "POST /checkout", "POST /portal", "POST /auth/logout",
   "POST /upload", "PUT /upload/part", "POST /upload/done", "POST /upload/abort", "POST /upload/check", "POST /upload/swap", "POST /objects/fmt", "POST /objects/mark", "POST /keep", "POST /touch", "POST /delete", "POST /move", "POST /share/remove", "POST /account/delete",
   "GET /games", "POST /games/icons", "POST /games/icon", "POST /thumbs/have", "POST /thumbs/get", "POST /thumbs/put"]);
@@ -3787,16 +3794,10 @@ const app = {
       if (route === "POST /thumbs/have") return await thumbsHave(req, user, env, THUMB_LIB);
       if (route === "POST /thumbs/get") return await thumbsGet(req, user, env, THUMB_LIB);
       if (route === "POST /thumbs/put") return await thumbsPut(req, user, env, THUMB_LIB);
-      if (route === "GET /profile/me") {
-        return await profileMe(user, env, url.origin);
-      }
       if (route === "POST /auth/hand") return json(await handMake(env, user, url.origin, (await body(req)).next));
       if (route === "POST /discord/link") return json(await discordStart(env, user));
       if (route === "POST /discord/unlink") return json(await discordUnlink(env, user));
-      if (route === "POST /profile") return await profileSave(req, user, env, url.origin);
-      if (route === "POST /profile/avatar") return await profileAvatar(req, user, env, url.origin);
       if (route === "POST /profile/look") return await lookSave(req, user, env, LOOK_LIB);
-      if (route === "POST /profile/media") return await lookMedia(req, user, env, url, LOOK_LIB);
       if (route === "POST /profile/pin") return await profilePin(req, user, env);
       if (route === "POST /profile/delete") return await profileDelete(user, env);
       if (route === "POST /follow") return await followSet(req, user, env, url.origin);

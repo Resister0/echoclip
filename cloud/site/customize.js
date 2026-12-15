@@ -39,7 +39,7 @@
   const fmt = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, "0")}`;
 
   async function load() {
-    const r = await call("GET", "/profile/me");
+    const r = await call("GET", "/profile/me?customize=1");   // the server counts an account that opened this page, once
     if (r.no) { $("cz-lead").textContent = r.no; return; }
     me = r.x;
     if (!me.profile) { make(); return; }

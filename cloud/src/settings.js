@@ -68,6 +68,7 @@ export async function dataFile(env, user, origin) {
     account: strip({ email: user.email, plan: user.plan, created: user.created, discord: user.discord_name || null, quota_bytes: user.quota_bytes }),
     profile: p ? strip(p) : null,
     links: await rows(env, "SELECT id, slug, title, kind, created, expires, views, public, game, likes, comments FROM shares WHERE user_id = ? ORDER BY created DESC LIMIT 5000", id),
+    website: await rows(env, "SELECT how, signed, opened AS customize_opened, saved AS customize_saved FROM webuse WHERE user_id = ?", id),
     pins: await rows(env, "SELECT share_id, pos FROM pins WHERE user_id = ? ORDER BY pos", id),
     comments: await rows(env, `SELECT c.id, c.share_id AS at, c.parent, c.text, c.at AS written, c.clip, c.hidden, c.hidden_why FROM comments c WHERE c.user_id = ? ORDER BY c.at DESC LIMIT 5000`, id),
     likes: await rows(env, "SELECT share_id, at FROM likes WHERE user_id = ? ORDER BY at DESC LIMIT 5000", id),

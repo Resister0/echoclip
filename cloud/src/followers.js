@@ -26,7 +26,7 @@ export function listOf(total, rows) {
 }
 
 /// the list's look on the profile page (the dialog itself is built by profile.js)
-export const FOLLOW_CSS = `.count.fl{font:inherit;background:none;border:0;cursor:pointer;border-radius:10px;color:#a0a0ab}.count.fl:hover{background:#ffffff0d;color:#efefef}
+export const FOLLOW_CSS = `.count.fl{font:inherit;font-size:13px;background:none;border:0;cursor:pointer;border-radius:10px;color:#a0a0ab}.count.fl:hover{background:#ffffff0d;color:#efefef}
 .count.fl:focus-visible{outline:2px solid #a996ff;outline-offset:2px}
 dialog.fls{margin:auto;width:min(440px,calc(100vw - 32px));max-height:min(620px,calc(100vh - 64px));padding:24px 8px 16px 24px;border-radius:20px;border:1px solid #ffffff1f;background:#151515;color:#efefef;color-scheme:dark;font:16px/1.5 "Host Grotesk",system-ui,sans-serif;display:none;flex-direction:column}
 dialog.fls[open]{display:flex}dialog.fls::backdrop{background:#000b}

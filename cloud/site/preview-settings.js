@@ -39,6 +39,7 @@ window.ECHO_SET = {
     ["sl", "Voice chat", "Volume of its own track (Discord, TeamSpeak, Mumble, Teams…)", 80],
     ["sl", "Browsers", "Volume of its own track (Chrome, Brave, Edge, Firefox, Opera)", 70],
     ["sl", "Music apps", "Volume of its own track (Spotify, Apple Music, TIDAL, Deezer, VLC…)", 35],
+    ["btn", "Add an app", "Put an app Echo doesn't know on the Music, Voice chat or Browsers track", "Add"],
   ], "Clips also store Mic and each app as separate tracks - press U in the editor to split them. Any microphone works (it's resampled automatically)."],
   games: ["Games", "Choose per game whether Echo records it and gives it its own folder. Games show up here after you've played them with Echo running.", [
     ["When to record"],
@@ -130,6 +131,7 @@ window.ECHO_SET = {
     ["sw", "In-game popup", "A small \"Clip saved\" notice in the top-right corner (works in borderless / windowed games)", 1],
     ["sw", "Show in Discord", "Your Discord status shows \"Playing Echo\" and the game you're clipping, with a Get Echo button.", 1],
     ["sw", "Only while playing", "Show the Discord status only while Echo sees a game running.", 0],
+    ["sw", "Show server and game mode", "Your status names the FiveM server you're on, and the mode you play in Counter-Strike 2 (for that, turn on its auto-clips).", 1],
     ["Sounds"],
     ["sl", "Volume", "", 60],
     ["sw", "Clip saved", "Short chime, also while you're in a fullscreen game", 1],

@@ -8,7 +8,7 @@ const now = () => Math.floor(Date.now() / 1000);
 
 export function adminStatsRoutes(L) {
   async function adminStats(req, env, ctx) {
-    const { adminDenied, migrate, statSpan, zoneOf, peopleList, siteStats, appStats, zoneFirst, perfStats, installStats, releaseList, json, GB } = L;
+    const { adminDenied, migrate, statSpan, zoneOf, peopleList, siteStats, appStats, zoneFirst, perfStats, installStats, releaseList, webUse, json, GB } = L;
     const denied = await adminDenied(req, env); if (denied) return denied;
     // 7 Dec 2026: the page took 10-20 s - everything ran one after another, and the two 30-day performance tables read
     // every perf row of the month. Now the parts run side by side, the performance tables come from a copy kept up to
@@ -38,7 +38,7 @@ export function adminStatsRoutes(L) {
     })());
     const backupP = q("backup", env.BUCKET.list({ prefix: "backups/db-" }).then((b) => b.objects.map((o) => o.key).sort().pop() || null).catch(() => null));
     const [users, active, byPlan, top, over, shares, lassoLive, topShares, profs, fl, paidRows, allUsed, logsR, backup,
-      people, site, apps, tzFrom, perf, perfCpu, installs, releases, newacc] = await Promise.all([
+      people, site, apps, tzFrom, perf, perfCpu, installs, releases, newacc, webuse] = await Promise.all([
       q("users", one(`SELECT COUNT(*) AS total,
         SUM(created > ?) AS d1, SUM(created > ?) AS d7, SUM(created > ?) AS d30,
         SUM(polar_sub IS NOT NULL) AS paid, SUM(used_bytes) AS used, SUM(over_since > 0) AS over FROM users WHERE plan != 'device'`, t - d, t - 7 * d, t - 30 * d)),
@@ -71,6 +71,7 @@ export function adminStatsRoutes(L) {
       q("installs", installStats(env)),
       q("releases", releaseList(env, ctx)),
       q("newacc", clusters(env).catch(() => [])),   // 3+ new accounts from one network in 7 days (newacc.js)
+      q("webuse", webUse(env).catch(() => null)),   // who signed in on the website and customized their page (webuse.js)
     ]);
     let gross = 0, cur = "EUR", paying = 0, free = 0, unknown = 0;
     for (const u of paidRows) {
@@ -96,7 +97,7 @@ export function adminStatsRoutes(L) {
       profiles: { total: profs.n || 0, new_7d: profs.d7 || 0, follows: fl.n || 0 },
       site, apps, tz: Z.z, tz_from: tzFrom, // days after tz_from run midnight to midnight there
       perf: perf.v, perf_cpu: perfCpu.v, perf_age: Math.max(perf.age, perfCpu.age),
-      installs, releases, newacc,
+      installs, releases, newacc, webuse,
     });
     const res = json(body);
     res.headers.set("server-timing", T.join(", "));
