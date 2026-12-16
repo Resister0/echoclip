@@ -443,7 +443,7 @@ fn setup_updates(app: &AppWindow) {
     } else {
         u.set_title("Update ready".into());
         u.set_text(format!("Echo {to} is here (you have {from}). What's new: {notes}").into());
-        u.set_btn("Restart Echo".into());
+        u.set_btn(crate::setup::install_label().into());
         u.set_primary(true);
     }
     let n = earlier.len();

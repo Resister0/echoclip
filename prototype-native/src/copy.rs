@@ -271,6 +271,9 @@ pub fn clipboard_file(p: &Path) -> Result<(), String> {
         };
         if run("wl-copy", &["--type", "text/uri-list"]) || run("xclip", &["-selection", "clipboard", "-t", "text/uri-list"]) {
             Ok(())
+        } else if echo_core::linuxutil::clip_files(std::slice::from_ref(&abs)).is_ok() {
+            // 16 Dec 2026: the Flatpak on X11 has neither tool ("Copy failed - install wl-clipboard" on Copy for Discord)
+            Ok(())
         } else {
             Err(format!("Copy failed - install wl-clipboard ({})", echo_core::linuxutil::install_cmd("wl-clipboard")))
         }

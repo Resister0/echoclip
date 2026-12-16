@@ -643,6 +643,8 @@ impl Recorder {
                 use std::os::windows::process::CommandExt;
                 cmd.creation_flags(0x0800_0000 | 0x0000_4000); // CREATE_NO_WINDOW | BELOW_NORMAL_PRIORITY_CLASS
             }
+            #[cfg(target_os = "linux")]
+            crate::linuxutil::background(&mut cmd);
             // -discard nokey drops non-key packets already in the demuxer (with -skip_frame alone some clips were
             // still decoded frame by frame: 48 s for a 3 min clip); -an/-sn: the 6 audio tracks aren't read
             // into the decoder at all; 2 threads keep it light next to a game
@@ -690,12 +692,28 @@ impl Recorder {
         let out = dir.join(format!("{prefix} {}", chrono::Local::now().format("%Y-%m-%d %H-%M-%S.png")));
         // Linux: the ffmpeg screen grabbers below are Windows-only (screenshots never worked on Linux).
         // 1) the desktop's Screenshot portal (full resolution, works in the Flatpak; KDE may ask once),
-        // 2) the newest picture in the replay buffer (recording resolution)
+        // 2) the Flatpak on X11 (it records the screen with ffmpeg there, linuxutil::x11_grab): the monitor straight
+        //    from the X server, full size - a desktop without the portal (Xfce on Void Linux) has no 1),
+        // 3) the newest picture in the replay buffer (recording resolution)
         #[cfg(target_os = "linux")]
         {
             if crate::linuxutil::portal_screenshot(&out) {
                 log_line(&format!("screenshot: {} (portal)", out.display()));
                 return Ok(out.to_string_lossy().into());
+            }
+            if crate::linuxutil::x11_grab() {
+                let display = std::env::var("DISPLAY").ok().filter(|d| !d.is_empty()).unwrap_or_else(|| ":0".into());
+                let mut c = ffmpeg();
+                c.args(["-hide_banner", "-loglevel", "error", "-y", "-f", "x11grab", "-draw_mouse", "0"]);
+                match crate::linuxmon::x11_rect(&cfg.monitor) {
+                    Some((x, y, w, h)) => c.args(["-video_size".to_string(), format!("{w}x{h}"), "-i".into(), format!("{display}+{x},{y}")]),
+                    None => c.args(["-i", &display]),
+                };
+                let ok = c.args(["-frames:v", "1"]).arg(&out).stdout(Stdio::null()).stderr(Stdio::null()).status().is_ok_and(|s| s.success());
+                if ok && fs::metadata(&out).is_ok_and(|m| m.len() > 0) {
+                    log_line(&format!("screenshot: {} (X11)", out.display()));
+                    return Ok(out.to_string_lossy().into());
+                }
             }
             let mut segs: Vec<(std::time::SystemTime, PathBuf)> = fs::read_dir(&self.buf_dir).map(|rd| rd.flatten()
                 .filter(|e| e.path().extension().map_or(false, |x| x == "ts"))

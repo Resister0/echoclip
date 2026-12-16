@@ -1612,7 +1612,8 @@ pub fn copy_text(text: &str) -> Result<(), String> {
     }
     #[cfg(not(windows))]
     {
-        wl_copy(&[], text.as_bytes())
+        // without wl-copy / xclip (the Flatpak on X11): the clipboard straight (linuxutil::clip_text)
+        wl_copy(&[], text.as_bytes()).or_else(|e| crate::linuxutil::clip_text(text).map_err(|_| e))
     }
 }
 
@@ -1627,6 +1628,7 @@ pub fn copy_to_clipboard(path: &str) -> Result<(), String> {
         let abs = fs::canonicalize(path).map_err(err)?;
         let uri = format!("file://{}", uri_escape(&abs.to_string_lossy()));
         wl_copy(&["--type", "text/uri-list"], format!("{uri}\r\n").as_bytes())
+            .or_else(|e| crate::linuxutil::clip_files(std::slice::from_ref(&abs)).map_err(|_| e))
     }
 }
 

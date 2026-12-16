@@ -8,6 +8,12 @@ internal builds). Release builds since the open-source switch come from this rep
 - Linux: the Flatpak Echo records on X11 desktops (XFCE and others). 2.0.58 still stopped there: gpu-screen-recorder needs rights the Flatpak doesn't have to record a whole screen on Intel and AMD, so Echo now records the screen itself there, on the graphics chip
 - Linux: hotkeys work on X11 desktops without a shortcut dialog (XFCE, Cinnamon, MATE), also in the Flatpak. Echo hears the keys without taking them from the game
 - The update card: click its text to read all of what's new, click again to fold it
+- Linux: the Flatpak's update card copies the update command (paste it in a terminal) instead of a Download button that only opened the website
+- Linux: in the Flatpak, Copy for Discord, copied links and pasting files in the editor work without wl-clipboard or xclip
+- Linux: the Flatpak finds games on X11 desktops from the window in front (Steam games in a window too)
+- Linux: Delete in the Flatpak works on desktops without the portal (XFCE on Void and others): the clip goes to the Trash as it should
+- Linux: a link Echo can't open in the browser is copied instead, and it says so; screenshots in the Flatpak on X11 are full size
+- Linux: saving a clip no longer slows the game down: the save runs behind the game, as on Windows (it took half the processor on slow laptops, more in the Flatpak)
 
 ## 2.0.58 - 16 Dec
 ### Fixed

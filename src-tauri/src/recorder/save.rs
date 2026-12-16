@@ -6,7 +6,7 @@
 use super::*;
 
 /// ffmpeg for saving a clip: since the buffer holds raw audio (9 Nov 2026) a save ENCODES the AAC tracks - a few
-/// seconds of full CPU. Below-normal priority on Windows so a game running at the same time never waits for it.
+/// seconds of full CPU. Below-normal priority (Windows) / nice 10 (Linux) so a game running at the same time never waits for it.
 pub(super) fn ffmpeg_save() -> Command {
     #[allow(unused_mut)]
     let mut c = sys_cmd("ffmpeg");
@@ -16,6 +16,8 @@ pub(super) fn ffmpeg_save() -> Command {
         use std::os::windows::process::CommandExt;
         c.creation_flags(0x0800_0000 | 0x0000_4000); // CREATE_NO_WINDOW | BELOW_NORMAL_PRIORITY_CLASS
     }
+    #[cfg(target_os = "linux")]
+    crate::linuxutil::background(&mut c); // the same on Linux: its own session at nice 10, lowest disk priority
     c
 }
 

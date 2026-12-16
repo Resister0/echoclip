@@ -291,7 +291,12 @@ pub fn copy_text(text: &str) -> Result<(), String> {
     {
         use std::io::Write;
         use std::process::{Command, Stdio};
+        // wl-copy only on Wayland: the Flatpak has it, and on X11 it started (= "copied") and then failed (16 Dec 2026)
+        let wayland = std::env::var_os("WAYLAND_DISPLAY").is_some_and(|w| !w.is_empty());
         for (cmd, args) in [("wl-copy", vec![]), ("xclip", vec!["-selection", "clipboard"]), ("xsel", vec!["-b", "-i"])] {
+            if cmd == "wl-copy" && !wayland {
+                continue;
+            }
             if let Ok(mut c) = Command::new(cmd).args(&args).stdin(Stdio::piped()).stdout(Stdio::null()).stderr(Stdio::null()).spawn() {
                 if let Some(mut i) = c.stdin.take() {
                     let _ = i.write_all(text.as_bytes());
@@ -306,6 +311,11 @@ pub fn copy_text(text: &str) -> Result<(), String> {
         // 16 Dec 2026: no tool at all (the Flatpak has none of them): Echo's own window holds the text (Slint's backend,
         // X11 and Wayland). A link "copied" this way failed silently before and the person sent the log six times.
         if slint_copy(text) {
+            return Ok(());
+        }
+        // off the UI thread too (echo-core linuxutil::clip_text)
+        #[cfg(target_os = "linux")]
+        if echo_core::linuxutil::clip_text(text).is_ok() {
             return Ok(());
         }
         Err("no clipboard tool (wl-copy / xclip)".into())

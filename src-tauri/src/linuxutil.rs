@@ -342,7 +342,9 @@ pub fn immutable_os() -> bool {
 /// How to install `pkg` here, for messages like "install wl-clipboard (sudo apt install wl-clipboard)": the command of
 /// this distro's package manager, from /etc/os-release. 8 Dec 2026: an Ubuntu player was told to run "sudo dnf install".
 pub fn install_cmd(pkg: &str) -> String {
-    install_for(&std::fs::read_to_string("/etc/os-release").unwrap_or_default(), immutable_os(), pkg)
+    // the Flatpak's /etc/os-release is its runtime's; the PC's own is under /run/host
+    let host = if in_flatpak() { std::fs::read_to_string("/run/host/os-release").ok() } else { None };
+    install_for(&host.or_else(|| std::fs::read_to_string("/etc/os-release").ok()).unwrap_or_default(), immutable_os(), pkg)
 }
 
 fn install_for(os_release: &str, immutable: bool, pkg: &str) -> String {
@@ -371,11 +373,41 @@ fn install_for(os_release: &str, immutable: bool, pkg: &str) -> String {
         format!("sudo pacman -S {a}")
     } else if has("suse") || has("opensuse") {
         format!("sudo zypper install {z}")
+    } else if has("void") {
+        format!("sudo xbps-install -S {d}")
     } else {
         "with your package manager".to_string()
     }
 }
 
+
+/// 16 Dec 2026: the clipboard without wl-copy / xclip. The Flatpak on X11 has neither (a Void Linux Xfce PC: Copy for
+/// Discord and Send log's link failed). arboard talks to the X server / the compositor itself, from any thread. One
+/// Clipboard lives for the whole run: on X11 Echo serves what it copied until something else is copied, and the
+/// last Clipboard going away would take it off the clipboard again.
+fn board<T>(f: impl FnOnce(&mut arboard::Clipboard) -> Result<T, arboard::Error>) -> Result<T, String> {
+    static B: std::sync::Mutex<Option<arboard::Clipboard>> = std::sync::Mutex::new(None);
+    let mut g = B.lock().unwrap_or_else(|e| e.into_inner());
+    if g.is_none() {
+        *g = Some(arboard::Clipboard::new().map_err(|e| e.to_string())?);
+    }
+    f(g.as_mut().expect("set above")).map_err(|e| e.to_string())
+}
+
+/// text onto the clipboard (after wl-copy / xclip)
+pub fn clip_text(text: &str) -> Result<(), String> {
+    board(|c| c.set_text(text.to_string()))
+}
+
+/// files onto the clipboard as text/uri-list, the way xclip -t text/uri-list did (Discord, file managers)
+pub fn clip_files(paths: &[std::path::PathBuf]) -> Result<(), String> {
+    board(|c| c.set().file_list(paths))
+}
+
+/// files someone copied (a file manager's Copy) - the editor's Ctrl+V without wl-paste / xclip
+pub fn clip_read_files() -> Result<Vec<std::path::PathBuf>, String> {
+    board(|c| c.get().file_list())
+}
 
 /// Waits for an xdg-desktop-portal Request's "Response" signal: (0 = ok, results). `call` starts the request
 /// with the given handle_token and returns the request path the portal answered with.
@@ -509,6 +541,54 @@ pub fn set_shortcuts_settled(why: &str) {
 pub fn shortcuts_settled() -> bool {
     SHORTCUTS_SETTLED.load(std::sync::atomic::Ordering::Relaxed)
 }
+/// Background work (a save's sound encoding, preview pictures) behind the game - what BELOW_NORMAL_PRIORITY_CLASS does
+/// on Windows (16 Dec 2026: a 4-core Celeron went from 120 to 12 fps in Minecraft while a clip saved). nice 10 alone
+/// isn't enough: with autogroups (the kernel's default) nice only counts inside a session, and the Flatpak runs Echo in a
+/// session of its own (bwrap --new-session) - so a save got as much processor as the whole game. The child gets a
+/// session of its own at nice 10 (its autogroup too) and the lowest disk priority. Every step may fail: it still runs.
+pub fn background(c: &mut std::process::Command) {
+    use std::os::unix::process::CommandExt;
+    use std::ffi::{c_char, c_int, c_long, c_void};
+    extern "C" {
+        fn setsid() -> c_int;
+        fn setpriority(which: c_int, who: u32, prio: c_int) -> c_int;
+        fn open(path: *const c_char, flags: c_int, ...) -> c_int;
+        fn write(fd: c_int, buf: *const c_void, count: usize) -> isize;
+        fn close(fd: c_int) -> c_int;
+        fn syscall(n: c_long, ...) -> c_long;
+    }
+    // SAFETY: runs in the child between fork and exec; setsid / setpriority / open / write / close / syscall are
+    // async-signal-safe, the path is a static C string and nothing is allocated
+    unsafe {
+        c.pre_exec(|| {
+            setsid();
+            let fd = open(c"/proc/self/autogroup".as_ptr(), 1 /* O_WRONLY */);
+            if fd >= 0 {
+                write(fd, b"10".as_ptr().cast(), 2);
+                close(fd);
+            }
+            setpriority(0 /* PRIO_PROCESS */, 0, 10);
+            // ioprio_set(IOPRIO_WHO_PROCESS, self, best effort level 7)
+            #[cfg(target_arch = "x86_64")]
+            syscall(251, 1 as c_int, 0 as c_int, (2 << 13) | 7 as c_int);
+            #[cfg(target_arch = "aarch64")]
+            syscall(30, 1 as c_int, 0 as c_int, (2 << 13) | 7 as c_int);
+            Ok(())
+        });
+    }
+}
+
+/// Is xdg-desktop-portal there (running, or started on demand)? A Flatpak app reaches links, folders, file pickers and
+/// autostart only through it; a desktop without it (Xfce on Void Linux, 16 Dec 2026) breaks all of them at once.
+pub fn portal_present() -> bool {
+    let Ok(c) = dbus::blocking::Connection::new_session() else { return false };
+    let p = c.with_proxy("org.freedesktop.DBus", "/org/freedesktop/DBus", std::time::Duration::from_secs(5));
+    let name = "org.freedesktop.portal.Desktop";
+    let has: Result<(bool,), _> = p.method_call("org.freedesktop.DBus", "NameHasOwner", (name,));
+    let can: Result<(Vec<String>,), _> = p.method_call("org.freedesktop.DBus", "ListActivatableNames", ());
+    has.is_ok_and(|h| h.0) || can.is_ok_and(|n| n.0.iter().any(|x| x == name))
+}
+
 /// Recording (= the screen-share dialog) may start: outside the Flatpak always.
 pub fn flatpak_may_record() -> bool {
     !in_flatpak() || (portals_open() && shortcuts_settled())
@@ -578,10 +658,43 @@ pub fn show_in_folder(path: &std::path::Path) -> bool {
 #[cfg(test)]
 mod install_tests {
     #[test]
+    fn background_work_runs_behind_the_game() {
+        let mut c = std::process::Command::new("sh");
+        c.args(["-c", "nice; ionice -p $$; cat /proc/self/autogroup 2>/dev/null; cut -d' ' -f6 /proc/$$/stat; echo $$"]);
+        super::background(&mut c);
+        let out = String::from_utf8_lossy(&c.output().unwrap().stdout).to_string();
+        let l: Vec<&str> = out.lines().map(str::trim).collect();
+        assert!(l[0].parse::<i32>().is_ok_and(|n| n >= 10), "{out}"); // more when the test itself runs niced
+        assert!(l[1].contains("best-effort") && l[1].ends_with("prio 7"), "{out}");
+        // its own session (= its own autogroup, at nice 10 where autogroups are on)
+        assert_eq!(l[l.len() - 2], l[l.len() - 1], "{out}");
+        if std::path::Path::new("/proc/self/autogroup").exists() {
+            assert!(l[2].ends_with("nice 10"), "{out}");
+        }
+    }
+
+    /// copy and paste without wl-copy / xclip, by hand on a scratch X server: DISPLAY=:7 cargo test -- --ignored clip_
+    #[test]
+    #[ignore]
+    fn clip_files_go_out_as_a_uri_list() {
+        let f = std::env::temp_dir().join("echo clip test.mp4");
+        std::fs::write(&f, b"x").unwrap();
+        super::clip_files(std::slice::from_ref(&f)).unwrap();
+        let out = std::process::Command::new("xclip").args(["-selection", "clipboard", "-t", "text/uri-list", "-o"]).output().unwrap();
+        let got = String::from_utf8_lossy(&out.stdout).to_string();
+        assert!(got.contains("echo%20clip%20test.mp4"), "{got}");
+        assert_eq!(super::clip_read_files().unwrap(), vec![f]);
+        super::clip_text("hello").unwrap();
+        let out = std::process::Command::new("xclip").args(["-selection", "clipboard", "-o"]).output().unwrap();
+        assert_eq!(out.stdout, b"hello");
+    }
+
+    #[test]
     fn the_command_of_this_distro() {
         let ubuntu = "NAME=\"Ubuntu\"\nID=ubuntu\nID_LIKE=debian\n";
         assert_eq!(super::install_for(ubuntu, false, "wl-clipboard"), "sudo apt install wl-clipboard");
         assert_eq!(super::install_for("ID=fedora\n", false, "wl-clipboard"), "sudo dnf install wl-clipboard");
+        assert_eq!(super::install_for("NAME=\"Void\"\nID=\"void\"\n", false, "xdg-desktop-portal-gtk"), "sudo xbps-install -S xdg-desktop-portal-gtk");
         assert_eq!(super::install_for("ID=nobara\nID_LIKE=\"rhel centos fedora\"\n", false, "ffmpeg"), "sudo dnf install ffmpeg-free");
         assert_eq!(super::install_for("ID=cachyos\nID_LIKE=arch\n", false, "pulseaudio-utils"), "sudo pacman -S libpulse");
         assert_eq!(super::install_for("ID=\"opensuse-tumbleweed\"\nID_LIKE=\"opensuse suse\"\n", false, "wl-clipboard"), "sudo zypper install wl-clipboard");

@@ -896,6 +896,7 @@ fn register_hotkeys(cfg: &Settings) {
     {
         echo_core::hotkey::X11_OFF.store(crate::crashmark::off("x11_keys"), Ordering::Relaxed); // X11 keys (hotkey_linux.rs)
         echo_core::linuxutil::X11GRAB_OFF.store(crate::crashmark::off("x11_grab"), Ordering::Relaxed); // the Flatpak's X11 grab
+        echo_core::recorder::X11_GAMES_OFF.store(crate::crashmark::off("x11_games"), Ordering::Relaxed); // the Flatpak finds the game by the X11 window in front
     }
     recorder::TS_LEARN_OFF.store(crate::crashmark::off("ts_learn"), Ordering::Relaxed); // the learnt frame step (capture.rs)
     recorder::CAPTURE_TIMES_OFF.store(crate::crashmark::off("capture_times"), Ordering::Relaxed); // frames with their own time (framepipe.rs)

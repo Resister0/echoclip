@@ -26,6 +26,8 @@ wayland-protocols = { version = "0.32", features = ["client", "staging"] }
 # X11 without /dev/input: the main monitor's place for the grab (linuxmon.rs) and the keys (hotkey_linux.rs) - in
 # Cargo.lock already (arboard / winit)
 x11rb = { version = "0.13", features = ["randr", "xinput"] }
+# the clipboard without wl-copy / xclip (linuxutil.rs) - the same crate and features Slint's window backend uses
+arboard = { version = "3.6", default-features = false, features = ["wayland-data-control"] }
 
 # the video player library check (mpvprobe.rs) loads libEGL and libmpv - the app uses the same crate (mpv.rs)
 libloading = "0.8"

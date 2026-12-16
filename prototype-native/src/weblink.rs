@@ -15,8 +15,25 @@ pub fn open(u: &str) {
     }
     #[cfg(windows)]
     let _ = echo_core::winutil::open_url(u);
+    // 16 Dec 2026: the browser didn't open and nothing said so (the Flatpak on a desktop without xdg-desktop-portal:
+    // the update card's Download did nothing). When xdg-open fails, the link goes on the clipboard and Echo says it.
+    // xdg-open can wait until the browser closes: on a thread of its own.
     #[cfg(not(windows))]
-    let _ = crate::bgwork::spawn_reaped(std::process::Command::new("xdg-open").arg(u)); // reaped
+    {
+        let u = u.to_string();
+        std::thread::spawn(move || {
+            use std::process::Stdio;
+            let ok = std::process::Command::new("xdg-open").arg(&u).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null())
+                .status().is_ok_and(|s| s.success());
+            if !ok {
+                let copied = crate::lib_net::copy_text(&u).is_ok();
+                echo_core::recorder::log_line(&format!("open link: the browser didn't open (xdg-open failed) - {}", if copied { "link copied" } else { "couldn't copy it either" }));
+                if copied {
+                    crate::rec_core::push(crate::rec_core::Ev::Toast(format!("Link copied - {u}")));
+                }
+            }
+        });
+    }
 }
 
 #[cfg(test)]

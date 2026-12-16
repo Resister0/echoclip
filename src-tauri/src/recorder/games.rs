@@ -131,8 +131,16 @@ pub fn vr_game_name(stem: &str, title: &str) -> Option<String> {
 /// Several running: the one using the most memory. Returns (name, pid, exe path).
 #[cfg(target_os = "linux")]
 pub fn linux_game() -> Option<(String, u32, String)> {
-    // Flatpak: the sandbox only sees its own processes in /proc - find the game by its sound instead
-    if crate::linuxutil::in_flatpak() { return linux_game_from_streams(); }
+    // Flatpak: the sandbox only sees its own processes in /proc - on X11 the window in front (16 Dec 2026: a Void
+    // Linux Xfce PC found no game at all by sound), else the game by its sound
+    if crate::linuxutil::in_flatpak() {
+        if crate::linuxutil::x11_session() && !X11_GAMES_OFF.load(std::sync::atomic::Ordering::Relaxed) {
+            if let Some(g) = linux_game_from_window() {
+                return Some(g);
+            }
+        }
+        return linux_game_from_streams();
+    }
     const WINE_HELPERS: &[&str] = &["wineserver", "services", "explorer", "winedevice", "plugplay", "svchost", "rpcss", "steam",
         "conhost", "start", "tabtip", "rundll32", "winemenubuilder", "steamwebhelper", "crashhandler", "crashreporter",
         "unitycrashhandler64", "easyanticheat", "easyanticheat_eos", "battleye", "beservice", "eosoverlayrenderer-win64-shipping",
@@ -178,6 +186,73 @@ pub fn linux_game() -> Option<(String, u32, String)> {
         }
     }
     best.map(|(_, n, p, x)| (n, p, x))
+}
+
+/// server switch off:x11_games - the Flatpak goes back to finding games by their sound only
+pub static X11_GAMES_OFF: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+#[cfg(target_os = "linux")]
+fn linux_game_from_window() -> Option<(String, u32, String)> {
+    let w = crate::linuxmon::x11_front()?;
+    let (stem, title, fullscreen) = window_game(&w.instance, &w.class, &w.title, w.fullscreen)?;
+    let name = game_name(&stem, &title, fullscreen)?;
+    static SAID: Mutex<Vec<String>> = Mutex::new(Vec::new());
+    if let Ok(mut said) = SAID.lock() {
+        if !said.contains(&name) {
+            log_line(&format!("game: {name} (Flatpak on X11: the window in front - {} / {}, full screen {})", w.instance, w.class, w.fullscreen));
+            said.push(name.clone());
+        }
+    }
+    // the sandbox can't see the game's process: no pid (the same as a game found by its sound without one)
+    Some((name, 0, w.instance))
+}
+
+/// What game_name() gets for the window in front: (stem, title, counts as full screen). Steam marks its games'
+/// windows "steam_app_<id>" (Proton and native) - one is a game in a window too; Echo's own window never is.
+#[cfg_attr(not(target_os = "linux"), allow(dead_code))]
+fn window_game(instance: &str, class: &str, title: &str, fullscreen: bool) -> Option<(String, String, bool)> {
+    let (i, c) = (instance.to_lowercase(), class.to_lowercase());
+    if ["echo", "echo-native-proto", "echoclip", "link.echoclip.echo"].iter().any(|e| i == *e || c == *e) {
+        return None;
+    }
+    if title.to_lowercase().contains("minecraft") && (i.contains("minecraft") || c.contains("minecraft") || i.starts_with("java") || c.starts_with("java")) {
+        return Some(("minecraft".into(), "Minecraft".into(), true));
+    }
+    let stem = instance.trim_end_matches(".exe").trim_end_matches(".EXE").to_string();
+    let stem = if stem.is_empty() { class.to_string() } else { stem };
+    if stem.is_empty() {
+        return None;
+    }
+    let steam = c.starts_with("steam_app_") || i.starts_with("steam_app_");
+    // a steam_app_ instance says nothing about the game: the title names it
+    let stem = if stem.to_lowercase().starts_with("steam_app_") && !title.trim().is_empty() { title.trim().to_string() } else { stem };
+    Some((stem, title.to_string(), fullscreen || steam))
+}
+
+#[cfg(test)]
+mod window_game_tests {
+    use super::window_game;
+    /// the Flatpak on X11 finds the game in front, by hand on a scratch X server with a stand-in game window:
+    /// DISPLAY=:7 FLATPAK_ID=x XDG_SESSION_TYPE=x11 cargo test -- --ignored front_window
+    #[test]
+    #[ignore]
+    fn the_front_window_game_live() {
+        assert_eq!(super::game_in_front().map(|g| g.0), Some("Counter-Strike 2".into()));
+    }
+
+    #[test]
+    fn the_window_in_front_names_the_game() {
+        // Proton: the exe as instance, Steam's mark as class - a game in a window too
+        assert_eq!(window_game("cs2.exe", "steam_app_730", "Counter-Strike 2", false), Some(("cs2".into(), "Counter-Strike 2".into(), true)));
+        assert_eq!(window_game("steam_app_1086940", "steam_app_1086940", "Baldur's Gate 3", false),
+            Some(("Baldur's Gate 3".into(), "Baldur's Gate 3".into(), true)));
+        assert_eq!(window_game("Minecraft* 1.21.4", "Minecraft* 1.21.4", "Minecraft* 1.21.4 - Singleplayer", false).map(|g| g.0), Some("minecraft".into()));
+        // an ordinary program keeps its own full-screen answer (game_name decides), Echo itself is never a game
+        assert_eq!(window_game("firefox", "firefox", "YouTube", true), Some(("firefox".into(), "YouTube".into(), true)));
+        assert_eq!(window_game("kate", "kate", "notes", false).map(|g| g.2), Some(false));
+        assert_eq!(window_game("echo-native-proto", "Echo", "Echo", true), None);
+        assert_eq!(window_game("", "", "", true), None);
+    }
 }
 
 /// Flatpak version of linux_game(): the playing sound streams (pactl) say which program plays them.

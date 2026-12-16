@@ -410,6 +410,12 @@ pub fn flatpak_wait() {
     if !linuxutil::in_flatpak() {
         return;
     }
+    // 16 Dec 2026: a desktop without xdg-desktop-portal (Xfce on Void Linux) - said once, so a log shows why links,
+    // folders and the folder picker do nothing
+    if !linuxutil::portal_present() {
+        log_line(&format!("flatpak: no xdg-desktop-portal on this desktop - links, folders, the folder picker and Start with your PC can't work in the Flatpak (fix: {})",
+            linuxutil::install_cmd("xdg-desktop-portal-gtk")));
+    }
     let mut said = false;
     loop {
         if !linuxutil::portals_open() && setup_done() {

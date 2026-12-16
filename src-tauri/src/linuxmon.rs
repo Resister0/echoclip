@@ -76,7 +76,13 @@ pub fn list() -> Vec<Mon> {
     if gsr.is_empty() {
         return vec![];
     }
-    let main = run("xrandr", &["--listmonitors"]).and_then(|o| parse_xrandr_main(&o));
+    // without xrandr (the Flatpak) the X server's own list says which one is the primary monitor
+    let main = run("xrandr", &["--listmonitors"]).and_then(|o| parse_xrandr_main(&o)).or_else(|| {
+        #[cfg(target_os = "linux")]
+        return x11_monitors().and_then(|l| l.into_iter().find(|m| m.primary).map(|m| m.name));
+        #[cfg(not(target_os = "linux"))]
+        None
+    });
     mark_main(gsr, main.as_deref())
 }
 
@@ -85,6 +91,12 @@ pub fn list() -> Vec<Mon> {
 /// (capture.rs), which otherwise takes every monitor as one picture.
 #[cfg(target_os = "linux")]
 pub fn x11_rect(chosen: &str) -> Option<(i32, i32, u32, u32)> {
+    pick_rect(chosen, &x11_monitors()?)
+}
+
+/// the X server's monitor list (RandR); None = no X server / no RandR
+#[cfg(target_os = "linux")]
+fn x11_monitors() -> Option<Vec<XMon>> {
     use x11rb::connection::Connection as _;
     use x11rb::protocol::randr::ConnectionExt as _;
     use x11rb::protocol::xproto::ConnectionExt as _;
@@ -95,7 +107,42 @@ pub fn x11_rect(chosen: &str) -> Option<(i32, i32, u32, u32)> {
         name: c.get_atom_name(m.name).ok().and_then(|r| r.reply().ok()).map(|r| String::from_utf8_lossy(&r.name).into_owned()).unwrap_or_default(),
         primary: m.primary, x: m.x as i32, y: m.y as i32, w: m.width as u32, h: m.height as u32,
     }).collect();
-    pick_rect(chosen, &list)
+    Some(list)
+}
+
+/// The window in front on X11 (16 Dec 2026): the Flatpak sees no other programs in /proc, but the X server still says
+/// which window is active, its WM_CLASS (instance, class), its title and whether it fills a monitor.
+#[cfg(target_os = "linux")]
+pub struct XFront { pub instance: String, pub class: String, pub title: String, pub fullscreen: bool }
+
+#[cfg(target_os = "linux")]
+pub fn x11_front() -> Option<XFront> {
+    use x11rb::connection::Connection as _;
+    use x11rb::protocol::xproto::{AtomEnum, ConnectionExt as _};
+    let (c, screen) = x11rb::connect(None).ok()?;
+    let root = c.setup().roots.get(screen)?.root;
+    let atom = |n: &str| c.intern_atom(false, n.as_bytes()).ok()?.reply().ok().map(|r| r.atom);
+    let prop = |w: u32, a: u32, t: u32| c.get_property(false, w, a, t, 0, 4096).ok()?.reply().ok();
+    let active = atom("_NET_ACTIVE_WINDOW")?;
+    let win = prop(root, active, AtomEnum::WINDOW.into())?.value32()?.next().filter(|w| *w != 0)?;
+    let cls = prop(win, AtomEnum::WM_CLASS.into(), AtomEnum::STRING.into()).map(|p| p.value).unwrap_or_default();
+    let mut parts = cls.split(|b| *b == 0).map(|s| String::from_utf8_lossy(s).into_owned());
+    let (instance, class) = (parts.next().unwrap_or_default(), parts.next().unwrap_or_default());
+    let utf8 = atom("UTF8_STRING")?;
+    let title = atom("_NET_WM_NAME").and_then(|a| prop(win, a, utf8)).filter(|p| !p.value.is_empty())
+        .or_else(|| prop(win, AtomEnum::WM_NAME.into(), AtomEnum::STRING.into()))
+        .map(|p| String::from_utf8_lossy(&p.value).into_owned()).unwrap_or_default();
+    // full screen: the window manager says so, or the window covers a whole monitor (games that skip the hint)
+    let fs_atom = atom("_NET_WM_STATE_FULLSCREEN");
+    let state = atom("_NET_WM_STATE").and_then(|a| prop(win, a, AtomEnum::ATOM.into()));
+    let mut fullscreen = state.as_ref().and_then(|p| p.value32()).is_some_and(|mut v| v.any(|a| Some(a) == fs_atom));
+    if !fullscreen {
+        let g = c.get_geometry(win).ok()?.reply().ok()?;
+        let t = c.translate_coordinates(win, root, 0, 0).ok()?.reply().ok()?;
+        fullscreen = x11_monitors().unwrap_or_default().iter()
+            .any(|m| m.x == t.dst_x as i32 && m.y == t.dst_y as i32 && m.w == g.width as u32 && m.h == g.height as u32);
+    }
+    Some(XFront { instance, class, title, fullscreen })
 }
 
 /// one monitor in the X server's list
