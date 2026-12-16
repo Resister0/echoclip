@@ -275,10 +275,11 @@ fn gpu_input(i: usize, stop: &Arc<AtomicBool>, cfg: &Settings, _window: isize) -
     }
     let codec = match cfg.codec.as_str() { "hevc" => "hevc", "av1" => "av1", _ => "h264" };
     let container = gsr_container(codec);
-    // Flatpak: no KMS capture (needs root rights the sandbox can't have) - the desktop's screen-share portal
-    // instead (KDE/GNOME ask once which screen; "-restore-portal-session" remembers the answer)
+    // Flatpak on Wayland: no KMS capture (needs root rights the sandbox can't have) - the desktop's screen-share portal
+    // instead (KDE/GNOME ask once which screen; "-restore-portal-session" remembers the answer). On X11 the portal
+    // isn't offered by gpu-screen-recorder: the monitor straight from X11, like outside the Flatpak (linuxutil.rs)
     let mut mon: Option<crate::linuxmon::Mon> = None;
-    let target: Vec<String> = if crate::linuxutil::in_flatpak() {
+    let target: Vec<String> = if crate::linuxutil::portal_capture() {
         vec!["-w".into(), "portal".into(), "-restore-portal-session".into(), "yes".into()]
     } else {
         // 12 Dec 2026: always a named monitor (linuxmon.rs) - "screen" recorded the second monitor on some PCs
@@ -436,7 +437,7 @@ impl Recorder {
         #[cfg(target_os = "linux")]
         if !crate::linuxutil::flatpak_may_record() { return Ok(()); }
         #[cfg(target_os = "linux")]
-        if crate::linuxutil::in_flatpak() && crate::screenshare::offered() == Some(false) {
+        if crate::linuxutil::portal_capture() && crate::screenshare::offered() == Some(false) {
             return Err(crate::screenshare::NO_FLATPAK.into());
         }
         let _life = self.life.lock().unwrap_or_else(|e| e.into_inner());

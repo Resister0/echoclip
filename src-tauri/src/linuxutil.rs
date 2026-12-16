@@ -264,6 +264,43 @@ pub fn in_flatpak() -> bool {
     *F.get_or_init(|| std::env::var_os("FLATPAK_ID").is_some() || std::path::Path::new("/.flatpak-info").exists())
 }
 
+/// an X11 desktop (no Wayland): XFCE, MATE, Cinnamon, i3, Plasma / GNOME on X11
+pub fn x11_session() -> bool {
+    x11_from(std::env::var("XDG_SESSION_TYPE").ok().as_deref(), std::env::var_os("WAYLAND_DISPLAY"), std::env::var_os("DISPLAY"))
+}
+
+fn x11_from(kind: Option<&str>, wayland: Option<std::ffi::OsString>, display: Option<std::ffi::OsString>) -> bool {
+    if kind == Some("wayland") {
+        return false;
+    }
+    wayland.filter(|w| !w.is_empty()).is_none() && display.is_some_and(|d| !d.is_empty())
+}
+
+/// 16 Dec 2026: the Flatpak records through the desktop's screen-share portal only on Wayland. On X11
+/// gpu-screen-recorder refuses it ("desktop portal capture is not supported on X11") and records the screen straight
+/// from X11 instead - no root rights needed, so that works in the sandbox too (it gets the X11 socket: fallback-x11).
+/// A Void Linux XFCE PC could never record with the Flatpak before.
+pub fn portal_capture() -> bool {
+    in_flatpak() && !x11_session()
+}
+
+#[cfg(test)]
+mod session_tests {
+    use super::x11_from;
+
+    #[test]
+    fn x11_only_without_wayland() {
+        let s = |v: &str| Some(std::ffi::OsString::from(v));
+        assert!(x11_from(Some("x11"), None, s(":0")), "XFCE on X11");
+        assert!(x11_from(None, None, s(":0")), "no session type, only DISPLAY");
+        assert!(!x11_from(Some("wayland"), s("wayland-0"), s(":0")), "Wayland with XWayland");
+        assert!(!x11_from(None, s("wayland-0"), s(":0")), "Wayland, no session type");
+        assert!(!x11_from(Some("wayland"), None, s(":0")), "the session says Wayland");
+        assert!(!x11_from(Some("tty"), None, None), "no display at all");
+        assert!(x11_from(Some("x11"), s(""), s(":1")), "an empty WAYLAND_DISPLAY is none");
+    }
+}
+
 /// A system that doesn't install programs the usual way: Fedora Atomic (Silverblue, Kinoite, Bazzite, Bluefin: ostree)
 /// and SteamOS. There the Flatpak is the way to get Echo with its recorder.
 pub fn immutable_os() -> bool {

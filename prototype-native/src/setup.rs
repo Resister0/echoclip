@@ -44,6 +44,13 @@ thread_local! {
     /// Settings' line under the version ("" = the normal text) + a check by hand is running
     static UPD_STATE: RefCell<String> = const { RefCell::new(String::new()) };
     static CHECKING: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+    /// 16 Dec 2026: a click on "Restart Echo" asks the server again first and installs what it names now (the offer
+    /// could be hours old: taken back since, or the download replaced by a newer build with another signature)
+    static INSTALL_AFTER: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+    /// ... and a download or signature check that fails asks once more before saying so
+    static RETRIED: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+    /// the crash-loop install (crashmark::unfinished) runs once per start
+    static CRASH_INSTALL: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
 }
 
 #[derive(Clone)]
@@ -341,14 +348,31 @@ pub fn wire(app: &AppWindow, store: Rc<RefCell<Store>>, r: Refresh) {
             }
         }
     });
+    // 16 Dec 2026: the last start ended within a minute (crashmark.rs, counted once rec_core::wire took the lock,
+    // which runs after this): ask at once - a version that dies before 30 s could otherwise never get its fix
+    slint::Timer::single_shot(Duration::from_secs(2), {
+        let w = w.clone();
+        move || {
+            if crate::crashmark::unfinished() > 0 {
+                if let Some(a) = w.upgrade() {
+                    check_updates(&a, false);
+                }
+            }
+        }
+    });
     slint::Timer::single_shot(Duration::from_secs(30), {
         let w = w.clone();
         move || {
+            if crate::crashmark::unfinished() > 0 {
+                return; // asked at 2 s
+            }
             if let Some(a) = w.upgrade() {
                 check_updates(&a, false);
             }
         }
     });
+    // a minute in: this start went fine
+    slint::Timer::single_shot(Duration::from_secs(60), crate::crashmark::start_done);
     // 13 Nov 2026: the 30 s check has no minutes measured yet, so a session shorter than the 2 h repeat
     // never sent its numbers; one more check after 10 minutes (report_on_quit covers the quit)
     slint::Timer::single_shot(Duration::from_secs(10 * 60), {
@@ -674,14 +698,31 @@ mod ver_tests {
 
 /// installed copy that can replace itself (Windows: next to uninstall.exe; Linux: the AppImage)
 pub fn can_self_update() -> bool {
-    #[cfg(windows)]
-    {
-        std::env::current_exe().ok().and_then(|p| p.parent().map(|d| d.join("uninstall.exe").exists())).unwrap_or(false)
-    }
-    #[cfg(not(windows))]
-    {
-        std::env::var_os("APPIMAGE").is_some()
-    }
+    // 16 Dec 2026: and only when this user may write the folder - a copy installed to C:\Program Files with admin
+    // rights (or an AppImage in a root-owned folder) failed every update and was offered it again and again; it gets
+    // "Download" like a copy that can't replace itself. Asked once per run.
+    static OK: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *OK.get_or_init(|| {
+        #[cfg(windows)]
+        let dir = std::env::current_exe().ok().and_then(|p| p.parent().map(|d| d.to_path_buf())).filter(|d| d.join("uninstall.exe").exists());
+        #[cfg(target_os = "linux")]
+        let dir = crate::linux::own_appimage().and_then(|p| p.parent().map(|d| d.to_path_buf()));
+        #[cfg(not(any(windows, target_os = "linux")))]
+        let dir: Option<PathBuf> = None;
+        let ok = dir.as_deref().is_some_and(writable);
+        if dir.is_some() && !ok {
+            crate::lib_net::log_line("update: Echo's folder can't be written by this user - updates come from the website");
+        }
+        ok
+    })
+}
+
+/// can this user make (and delete) a file in `dir`?
+fn writable(dir: &std::path::Path) -> bool {
+    let f = dir.join(format!(".echo-write-test-{}", std::process::id()));
+    let ok = std::fs::write(&f, b"").is_ok();
+    let _ = std::fs::remove_file(&f);
+    ok
 }
 
 /// Echo's linux_update_cmd (src-tauri main.rs) for the plain tar.gz build: a terminal one-liner that
@@ -821,6 +862,7 @@ fn whats_new(a: &AppWindow) {
 /// the last check were lost when Echo quit. Quitting sends them in one request (same fields as the check, 3 s at most,
 /// the answer is ignored). Nothing when switched off or nothing was measured; dev builds (0.1.0) never report.
 pub fn report_on_quit() {
+    crate::crashmark::start_done(); // a quit on purpose isn't a start that went wrong
     let cur = version();
     if cur == "0.1.0" {
         return;
@@ -1001,12 +1043,18 @@ pub fn check_updates(a: &AppWindow, by_hand: bool) {
                 Ok(None) => {
                     crate::lib_net::log_line(&format!("update: up to date ({cur})"));
                     crate::autoupd::none();
+                    offer_gone(&a);
                     if by_hand {
                         set_upd_state("You have the newest version.");
                     }
                 }
                 Err(e) => {
                     crate::lib_net::log_line(&format!("update: check failed: {e}"));
+                    // a click on "Restart Echo" goes on with the offer it has (an offline check takes nothing back)
+                    if INSTALL_AFTER.with(|c| c.replace(false)) {
+                        install_now(&a);
+                        return;
+                    }
                     if by_hand {
                         set_upd_state(format!("Couldn't check: {e}"));
                     } else {
@@ -1026,6 +1074,7 @@ pub fn check_updates(a: &AppWindow, by_hand: bool) {
                 Ok(Some((v, _))) if !ver_gt(v["version"].as_str().unwrap_or(""), if cur == "2.0.72" { "1.99.0" } else { &cur }) => {
                     crate::lib_net::log_line(&format!("update: the server offered {} - not newer than {cur}, ignored", v["version"].as_str().unwrap_or("?")));
                     crate::autoupd::none();
+                    offer_gone(&a);
                     if by_hand {
                         set_upd_state("You have the newest version.");
                     }
@@ -1058,6 +1107,20 @@ pub fn check_updates(a: &AppWindow, by_hand: bool) {
                     if can_self_update() {
                         crate::tray::update_ready(&ver);
                     }
+                    if INSTALL_AFTER.with(|c| c.replace(false)) {
+                        install_now(&a);
+                    } else if crate::crashmark::unfinished() >= 2
+                        && can_self_update()
+                        && !pkg_managed()
+                        && !a.global::<Upd>().get_busy()
+                        && !CRASH_INSTALL.with(|c| c.replace(true))
+                    {
+                        // 16 Dec 2026: two starts in a row ended within a minute - this version may never stay up long
+                        // enough for a click, so the newer one installs now (this answer is fresh: no second check)
+                        crate::lib_net::log_line(&format!("update: the last starts ended within a minute - installing {ver} now"));
+                        RETRIED.with(|c| c.set(false));
+                        install_now(&a);
+                    }
                 }
             }
         },
@@ -1069,18 +1132,33 @@ pub fn check_updates(a: &AppWindow, by_hand: bool) {
 #[cfg(not(windows))]
 fn swap_appimage(f: &std::path::Path) -> Result<PathBuf, String> {
     let msg = || "The update couldn't be installed - download Echo from echoclip.link".to_string();
-    let target = std::env::var_os("APPIMAGE").map(PathBuf::from).ok_or_else(msg)?;
+    let target = crate::linux::own_appimage().ok_or_else(msg)?;
     let tmp = target.with_extension("new");
-    let ok = std::fs::copy(f, &tmp).is_ok() && {
+    let copied = std::fs::copy(f, &tmp).is_ok() && {
         use std::os::unix::fs::PermissionsExt;
-        let _ = std::fs::set_permissions(&tmp, std::fs::Permissions::from_mode(0o755));
-        std::fs::rename(&tmp, &target).is_ok()
+        std::fs::set_permissions(&tmp, std::fs::Permissions::from_mode(0o755)).is_ok()
     };
-    if ok {
-        Ok(target)
-    } else {
-        Err(msg())
+    if !copied {
+        let _ = std::fs::remove_file(&tmp);
+        return Err(msg());
     }
+    // 16 Dec 2026: the new version starts here before it replaces the working one (linux::selftest)
+    if !crate::linux::selftest(&tmp) {
+        let _ = std::fs::remove_file(&tmp);
+        return Err("The update doesn't start on this PC - Echo stays on this version. Download Echo from echoclip.link".into());
+    }
+    // written to the disk before the swap: a power cut right after can't leave an empty Echo
+    if let Ok(fh) = std::fs::File::open(&tmp) {
+        let _ = fh.sync_all();
+    }
+    if std::fs::rename(&tmp, &target).is_err() {
+        let _ = std::fs::remove_file(&tmp);
+        return Err(msg());
+    }
+    if let Some(d) = target.parent().and_then(|d| std::fs::File::open(d).ok()) {
+        let _ = d.sync_all();
+    }
+    Ok(target)
 }
 
 /// minisign check of the downloaded file against Echo's updater key (Tauri's .sig = base64 of the .minisig text)
@@ -1131,6 +1209,7 @@ pub fn clear_old_downloads() {
 /// an installer that can't start leaves a running Echo behind. False = it couldn't start.
 pub fn run_update(f: &std::path::Path, quiet: bool) -> bool {
     crate::lib_net::log_line(&format!("update: installing {}", f.display()));
+    crate::crashmark::start_done(); // the update ends this start on purpose
     #[cfg(windows)]
     {
         // the NSIS installer like Tauri's passive mode: progress only, reopens Echo when done; silent when quiet
@@ -1149,13 +1228,34 @@ pub fn run_update(f: &std::path::Path, quiet: bool) -> bool {
         let _ = quiet;
         // AppImage: the file was swapped on the worker (swap_appimage): start the new one
         // 12 Nov 2026: else the new Echo keeps the old AppImage runtime alive (linux.rs)
+        // 16 Dec 2026: the new Echo waits for this one, and outlives it under systemd (linux::spawn_new_echo; that also
+        // keeps the 12 Nov no_inherit_fds)
         #[cfg(target_os = "linux")]
-        crate::linux::no_inherit_fds();
-        if std::process::Command::new(f).spawn().is_ok() {
+        let started = crate::linux::spawn_new_echo(f, &crate::adminrun::restart_args(&[], std::process::id()));
+        #[cfg(not(target_os = "linux"))]
+        let started = std::process::Command::new(f).spawn().is_ok();
+        if started {
             let _ = slint::quit_event_loop();
             std::process::exit(0);
         }
         false
+    }
+}
+
+/// 16 Dec 2026: the server took the offer back (a paused or held release: 204) or has nothing newer - the card, the
+/// tray item and the stored offer go, so a click later can't install it anyway. A download already running stays.
+fn offer_gone(a: &AppWindow) {
+    let had = PENDING.with(|p| p.borrow_mut().take()).is_some();
+    let u = a.global::<Upd>();
+    if INSTALL_AFTER.with(|c| c.replace(false)) {
+        u.set_busy(false);
+        u.set_on(false);
+        crate::toast(a, crate::i18n::tr("That update was taken back - Echo stays on this version for now"));
+    } else if had && !u.get_busy() && u.get_title().as_str() == "Update ready" {
+        u.set_on(false);
+    }
+    if had {
+        crate::tray::update_gone();
     }
 }
 
@@ -1187,6 +1287,21 @@ pub fn install(a: &AppWindow) {
     }
     card.set_busy(true);
     card.set_btn("Updating…".into());
+    // asks the server first (above): install_now runs from its answer
+    RETRIED.with(|c| c.set(false));
+    INSTALL_AFTER.with(|c| c.set(true));
+    check_updates(a, false);
+}
+
+/// The download + install of the offer the server just confirmed (install, after its fresh check).
+fn install_now(a: &AppWindow) {
+    let Some(u) = PENDING.with(|p| p.borrow().clone()) else {
+        a.global::<Upd>().set_busy(false);
+        return;
+    };
+    let card = a.global::<Upd>();
+    card.set_busy(true);
+    card.set_btn("Updating…".into());
     let failed = |a: &AppWindow, e: String| {
         let card = a.global::<Upd>();
         card.set_busy(false);
@@ -1202,6 +1317,12 @@ pub fn install(a: &AppWindow) {
             let Some(a) = w.upgrade() else { return };
             crate::prog_done(id, 400);
             match r {
+                // the file may have changed under the offer (a publish in between): ask once more, then say it
+                Err(e) if !RETRIED.with(|c| c.replace(true)) => {
+                    crate::lib_net::log_line(&format!("update: {e} - asking the server again"));
+                    INSTALL_AFTER.with(|c| c.set(true));
+                    check_updates(&a, false);
+                }
                 Err(e) => failed(&a, e),
                 Ok(f) => {
                     if !run_update(&f, false) {

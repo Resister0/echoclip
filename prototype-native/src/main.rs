@@ -927,6 +927,8 @@ fn unhandled(what: &str) {
 }
 
 fn main() {
+    #[cfg(target_os = "linux")]
+    linux::answer_selftest(); // before early_env (linux.rs)
     rec_core::early_env(); // APPDATA on Linux: the settings file is found through it
     // rclone asks Echo itself for the cloud logins' password while it encrypts them (recorder.rs secure_cloud_conf):
     // answer and quit before any window. Without this a second Echo window opened and rclone waited until it was closed.

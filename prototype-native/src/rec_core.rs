@@ -253,6 +253,8 @@ pub fn wire(app: &AppWindow) {
     let _ = REC.set(Recorder::new(cfg.clone()));
     #[cfg(windows)]
     crate::adminrun::wait_for_old();
+    #[cfg(target_os = "linux")]
+    crate::linux::wait_for_old(); // 16 Dec 2026: an update / restart waits for the old Echo (linux.rs)
     if !take_instance_lock() {
         // release (9 Nov): the installed Echo behaves like the old one - a 2nd launch brings the running Echo to the
         // front and quits (the window isn't shown yet here). Prototype builds keep opening a clips-only window.
@@ -283,6 +285,7 @@ pub fn wire(app: &AppWindow) {
         }
         recorder::log_line("native: another Echo holds the lock - recorder off in this window");
     } else {
+        crate::crashmark::starting(); // 16 Dec 2026: a start that never reaches a minute is noticed next time
         std::panic::set_hook(Box::new(|info| {
             recorder::log_line(&format!("APP CRASH: {info}"));
             crate::crashmark::mark();
@@ -1202,7 +1205,7 @@ fn autostart(on: bool) {
         let dir = std::env::var("XDG_CONFIG_HOME").map(std::path::PathBuf::from)
             .unwrap_or_else(|_| std::path::PathBuf::from(std::env::var("HOME").unwrap_or_default()).join(".config")).join("autostart");
         let f = dir.join("echo.desktop");
-        let exe = std::env::var("APPIMAGE").ok().filter(|p| !p.is_empty()).unwrap_or_else(|| exe.to_string_lossy().to_string());
+        let exe = crate::linux::own_appimage().map(|p| p.to_string_lossy().to_string()).unwrap_or_else(|| exe.to_string_lossy().to_string());
         // 10 Nov 2026: leave an entry alone that starts ANOTHER Echo which still exists - a dev build (./Echo in the
         // repo, also named "echo") kept replacing the developer's AppImage entry, and turning the switch off in it removed it
         let other = std::fs::read_to_string(&f).ok().and_then(|s| {

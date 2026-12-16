@@ -33,6 +33,7 @@ import { adminStatsRoutes } from "./adminstats.js";
 import { syncReleasesIn } from "./relsync.js";
 import { polarSigOk } from "./polarsig.js";
 import { SWAP_STALE_COLUMN, endStale, hiddenPlays, oldContentGoes } from "./stalecopy.js";
+import { fixedFlag, updateUrl } from "./updurl.js"; // 16 Dec 2026: updates download the fixed copy
 import { changelogPage } from "./changelog.js";
 import { clipVideoData } from "./clipdata.js";
 import { indexNow } from "./indexnow.js";
@@ -2909,7 +2910,7 @@ async function releasePush(req, env) {
   if (channel === "stable") for (const a of assets) a.id = `push:${v}:${a.name}`;   // same ids as before
   const at = now();
   const rel = { name: `Echo ${v}`, body: `Built from: ${notes}`, published_at: new Date(at * 1000).toISOString(),
-    created_at: new Date(at * 1000).toISOString(), public: true, pushed: true, channel, assets };
+    created_at: new Date(at * 1000).toISOString(), public: true, pushed: true, channel, fixed: fixedFlag(b, channel), assets };
   await env.DB.prepare("CREATE TABLE IF NOT EXISTS pushedrel (id INTEGER PRIMARY KEY, rel TEXT NOT NULL, at INTEGER NOT NULL)").run();
   await env.DB.prepare("INSERT OR REPLACE INTO pushedrel (id, rel, at) VALUES (?, ?, ?)").bind(CHANNEL_ROW[channel], JSON.stringify(rel), at).run();
   pushedCache.set(channel, { at: now(), rel });
@@ -3172,7 +3173,7 @@ async function update(env, target, current, channel = "stable") {
   const hold = Number(env.UPDATE_HOLD_MIN || 0), pub = Math.floor(Date.parse(rel.published_at || rel.created_at || "") / 1000) || 0;
   if (hold > 0 && pub && now() - pub < 60 * hold) return none("hold");
   // the installer from the SAME release as the signature
-  const url = rel.public ? rel.assets.find((a) => a.name === file).browser_download_url : `https://echoclip.link/download/${what}?from=private`;
+  const url = rel.public ? updateUrl(rel, file, version, publicRepo(env)) : `https://echoclip.link/download/${what}?from=private`;
   return json({ version, notes, pub_date: rel.published_at || rel.created_at, url, signature });
 }
 

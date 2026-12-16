@@ -874,6 +874,7 @@
   "Locked": "Užrakinta",
   "Log in in the browser window that opened…": "Prisijunk atsivėrusiame naršyklės lange…",
   "Log sent - link copied, paste it into Discord": "Žurnalas išsiųstas - nuoroda nukopijuota, įklijuok ją į Discord",
+  "Log sent - copy this link into Discord: {}": "Žurnalas išsiųstas - nukopijuok šią nuorodą į Discord: {}",
   "Long clip": "Ilgas klipas",
   "Long clips take a few seconds": "Ilgi klipai užtrunka kelias sekundes",
   "Longest": "Ilgiausias",
@@ -2620,6 +2621,8 @@
   "The small popup over the game": "Mažas iššokantis langas virš žaidimo",
   "The sound is off": "Garsas išjungtas",
   "The update couldn't be installed - download Echo from echoclip.link": "Atnaujinimo įdiegti nepavyko - atsisiųsk Echo iš echoclip.link",
+  "That update was taken back - Echo stays on this version for now": "Tas atnaujinimas atšauktas - Echo kol kas lieka šioje versijoje",
+  "The update doesn't start on this PC - Echo stays on this version. Download Echo from echoclip.link": "Atnaujinimas šiame kompiuteryje nepasileidžia - Echo lieka šioje versijoje. Atsisiųsk Echo iš echoclip.link",
   "The update's signature didn't match - not installed": "Atnaujinimo parašas nesutapo - neįdiegta",
   "This caption": "Šis subtitras",
   "This clip had no share link": "Šis klipas neturėjo bendrinimo nuorodos",
@@ -3353,5 +3356,5 @@
   "Vertical 1080×1920": "Vertikaliai 1080×1920",
   "Vertical 1080×1920 (centre crop - use 9:16 to place it)": "Vertikaliai 1080×1920 (apkirpta per vidurį - padėk su 9:16)"
  },
- "version": 42
+ "version": 44
 }

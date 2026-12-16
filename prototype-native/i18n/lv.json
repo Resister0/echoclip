@@ -874,6 +874,7 @@
   "Locked": "Bloķēts",
   "Log in in the browser window that opened…": "Piesakies atvērtajā pārlūka logā…",
   "Log sent - link copied, paste it into Discord": "Žurnāls nosūtīts - saite nokopēta, ielīmē to Discord",
+  "Log sent - copy this link into Discord: {}": "Žurnāls nosūtīts - nokopē šo saiti uz Discord: {}",
   "Long clip": "Garš klips",
   "Long clips take a few seconds": "Gari klipi aizņem dažas sekundes",
   "Longest": "Garākie",
@@ -2620,6 +2621,8 @@
   "The small popup over the game": "Mazais uznirstošais logs virs spēles",
   "The sound is off": "Skaņa ir izslēgta",
   "The update couldn't be installed - download Echo from echoclip.link": "Atjauninājumu neizdevās instalēt - lejupielādē Echo no echoclip.link",
+  "That update was taken back - Echo stays on this version for now": "Šis atjauninājums tika atsaukts - Echo pagaidām paliek šajā versijā",
+  "The update doesn't start on this PC - Echo stays on this version. Download Echo from echoclip.link": "Atjauninājums šajā datorā nestartējas - Echo paliek šajā versijā. Lejupielādē Echo no echoclip.link",
   "The update's signature didn't match - not installed": "Atjauninājuma paraksts nesakrita - nav instalēts",
   "This caption": "Šis paraksts",
   "This clip had no share link": "Šim klipam nebija kopīgošanas saites",
@@ -3353,5 +3356,5 @@
   "Vertical 1080×1920": "Vertikāli 1080×1920",
   "Vertical 1080×1920 (centre crop - use 9:16 to place it)": "Vertikāli 1080×1920 (apgriezts pa vidu - novieto ar 9:16)"
  },
- "version": 41
+ "version": 43
 }

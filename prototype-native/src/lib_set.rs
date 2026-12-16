@@ -455,14 +455,20 @@ pub fn restart_app() {
 
 fn restart_now() {
     #[cfg(target_os = "linux")]
-    let (appimage, flatpak) = (std::env::var_os("APPIMAGE"), echo_core::linuxutil::in_flatpak());
+    let (appimage, flatpak) = (crate::linux::own_appimage().map(|p| p.into_os_string()), echo_core::linuxutil::in_flatpak());
     #[cfg(not(target_os = "linux"))]
     let (appimage, flatpak) = (None, false);
     if let Some(exe) = echo_to_start(appimage, flatpak, std::env::current_exe().ok()) {
         let args: Vec<String> = std::env::args().skip(1).collect();
+        // 16 Dec 2026 (Linux): the new Echo waits for this one, and outlives it under systemd (linux::spawn_new_echo)
         #[cfg(target_os = "linux")]
-        crate::linux::no_inherit_fds(); // the new Echo doesn't keep this run's AppImage runtime alive
-        if std::process::Command::new(exe).args(args).spawn().is_ok() {
+        let args = crate::adminrun::restart_args(&args, std::process::id());
+        #[cfg(target_os = "linux")]
+        let started = crate::linux::spawn_new_echo(&exe, &args);
+        #[cfg(not(target_os = "linux"))]
+        let started = std::process::Command::new(exe).args(args).spawn().is_ok();
+        if started {
+            crate::crashmark::start_done();
             let _ = slint::quit_event_loop();
             std::process::exit(0);
         }
@@ -760,8 +766,16 @@ fn send_log(a: &AppWindow, st: &Store) {
                 let Some(a) = w.upgrade() else { return };
                 match res {
                     Ok(u) if u.starts_with("open:") => {
-                        crate::open_url(&u["open:".len()..]);
-                        crate::toast(&a, "Log sent - copy the link from your browser's address bar and paste it into Discord");
+                        let url = &u["open:".len()..];
+                        // 16 Dec 2026: no wl-copy / xclip (the Flatpak): Echo's own window copies it (lib_net::copy_text).
+                        // Else the browser - and the link in the message itself, since the browser may not open either
+                        // (a desktop without the portal: a Void Linux XFCE PC sent its log six times, seeing nothing)
+                        if crate::lib_net::copy_text(url).is_ok() {
+                            crate::toast(&a, "Log sent - link copied, paste it into Discord");
+                        } else {
+                            crate::open_url(url);
+                            crate::toast(&a, crate::i18n::tr("Log sent - copy this link into Discord: {}").replacen("{}", url, 1));
+                        }
                     }
                     Ok(u) if !u.is_empty() => crate::toast(&a, "Log sent - link copied, paste it into Discord"),
                     Ok(_) => crate::toast(&a, "Couldn't upload the log - the file is copied instead, paste it into Discord"),

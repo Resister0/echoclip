@@ -874,6 +874,7 @@
   "Locked": "Đã khóa",
   "Log in in the browser window that opened…": "Hãy đăng nhập trong cửa sổ trình duyệt vừa mở…",
   "Log sent - link copied, paste it into Discord": "Đã gửi nhật ký - đã sao chép liên kết, hãy dán vào Discord",
+  "Log sent - copy this link into Discord: {}": "Đã gửi nhật ký - hãy sao chép liên kết này vào Discord: {}",
   "Long clip": "Clip dài",
   "Long clips take a few seconds": "Clip dài mất vài giây",
   "Longest": "Dài nhất",
@@ -2620,6 +2621,8 @@
   "The small popup over the game": "Cửa sổ nhỏ hiện trên game",
   "The sound is off": "Âm thanh đang tắt",
   "The update couldn't be installed - download Echo from echoclip.link": "Không cài được bản cập nhật - tải Echo từ echoclip.link",
+  "That update was taken back - Echo stays on this version for now": "Bản cập nhật đó đã bị rút lại - Echo tạm giữ phiên bản này",
+  "The update doesn't start on this PC - Echo stays on this version. Download Echo from echoclip.link": "Bản cập nhật không chạy được trên PC này - Echo giữ phiên bản này. Tải Echo từ echoclip.link",
   "The update's signature didn't match - not installed": "Chữ ký bản cập nhật không khớp - chưa cài",
   "This caption": "Phụ đề này",
   "This clip had no share link": "Clip này không có liên kết chia sẻ",
@@ -3353,5 +3356,5 @@
   "Vertical 1080×1920": "Dọc 1080×1920",
   "Vertical 1080×1920 (centre crop - use 9:16 to place it)": "Dọc 1080×1920 (cắt ở giữa - dùng 9:16 để đặt khung)"
  },
- "version": 37
+ "version": 39
 }

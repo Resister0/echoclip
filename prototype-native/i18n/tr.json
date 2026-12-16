@@ -874,6 +874,7 @@
   "Locked": "Kilitli",
   "Log in in the browser window that opened…": "Açılan tarayıcı penceresinde giriş yap…",
   "Log sent - link copied, paste it into Discord": "Günlük gönderildi - link kopyalandı, Discord'a yapıştır",
+  "Log sent - copy this link into Discord: {}": "Günlük gönderildi - bu linki Discord'a kopyala: {}",
   "Long clip": "Uzun klip",
   "Long clips take a few seconds": "Uzun klipler birkaç saniye sürer",
   "Longest": "En uzun",
@@ -2620,6 +2621,8 @@
   "The small popup over the game": "Oyunun üstündeki küçük pencere",
   "The sound is off": "Ses kapalı",
   "The update couldn't be installed - download Echo from echoclip.link": "Güncelleme kurulamadı - Echo'yu echoclip.link'ten indir",
+  "That update was taken back - Echo stays on this version for now": "O güncelleme geri çekildi - Echo şimdilik bu sürümde kalıyor",
+  "The update doesn't start on this PC - Echo stays on this version. Download Echo from echoclip.link": "Güncelleme bu bilgisayarda açılmıyor - Echo bu sürümde kalıyor. Echo'yu echoclip.link'ten indir",
   "The update's signature didn't match - not installed": "Güncellemenin imzası tutmadı - kurulmadı",
   "This caption": "Bu altyazı",
   "This clip had no share link": "Bu klibin paylaşım linki yoktu",
@@ -3353,5 +3356,5 @@
   "Vertical 1080×1920": "Dikey 1080×1920",
   "Vertical 1080×1920 (centre crop - use 9:16 to place it)": "Dikey 1080×1920 (ortadan kırpılır - yerleştirmek için 9:16'yı kullan)"
  },
- "version": 40
+ "version": 42
 }

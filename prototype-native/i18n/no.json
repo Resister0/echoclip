@@ -874,6 +874,7 @@
   "Locked": "Låst",
   "Log in in the browser window that opened…": "Logg inn i nettleservinduet som åpnet seg …",
   "Log sent - link copied, paste it into Discord": "Logg sendt - lenken er kopiert, lim den inn i Discord",
+  "Log sent - copy this link into Discord: {}": "Logg sendt - kopier denne lenken inn i Discord: {}",
   "Long clip": "Langt klipp",
   "Long clips take a few seconds": "Lange klipp tar noen sekunder",
   "Longest": "Lengst",
@@ -2620,6 +2621,8 @@
   "The small popup over the game": "Den lille popupen over spillet",
   "The sound is off": "Lyden er av",
   "The update couldn't be installed - download Echo from echoclip.link": "Oppdateringen kunne ikke installeres - last ned Echo fra echoclip.link",
+  "That update was taken back - Echo stays on this version for now": "Den oppdateringen ble trukket tilbake - Echo blir på denne versjonen inntil videre",
+  "The update doesn't start on this PC - Echo stays on this version. Download Echo from echoclip.link": "Oppdateringen starter ikke på denne PC-en - Echo blir på denne versjonen. Last ned Echo fra echoclip.link",
   "The update's signature didn't match - not installed": "Signaturen til oppdateringen stemte ikke - ikke installert",
   "This caption": "Denne underteksten",
   "This clip had no share link": "Klippet hadde ingen delingslenke",
@@ -3353,5 +3356,5 @@
   "Vertical 1080×1920": "Stående 1080×1920",
   "Vertical 1080×1920 (centre crop - use 9:16 to place it)": "Stående 1080×1920 (beskåret i midten - bruk 9:16 for å plassere den)"
  },
- "version": 41
+ "version": 43
 }

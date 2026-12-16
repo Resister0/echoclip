@@ -25,6 +25,127 @@ pub fn early() {
     desktop_entry();
 }
 
+/// 16 Dec 2026: $APPIMAGE only when this process really runs from it. A program started from inside another AppImage
+/// (a terminal or an editor that is one) inherits that app's APPIMAGE, so a tar.gz Echo took it for itself and an update
+/// replaced the OTHER app with Echo. Echo's own program file then sits inside $APPDIR (the AppImage's mount).
+pub fn own_appimage() -> Option<PathBuf> {
+    let exe = std::env::current_exe().ok()?;
+    appimage_is_ours(std::env::var_os("APPIMAGE"), std::env::var_os("APPDIR"), &exe, linuxutil::in_flatpak())
+}
+
+fn appimage_is_ours(appimage: Option<std::ffi::OsString>, appdir: Option<std::ffi::OsString>, exe: &Path, flatpak: bool) -> Option<PathBuf> {
+    let img = PathBuf::from(appimage.filter(|p| !p.is_empty())?);
+    let dir = PathBuf::from(appdir.filter(|p| !p.is_empty())?);
+    if flatpak || !img.is_file() {
+        return None;
+    }
+    let canon = std::fs::canonicalize(&dir).unwrap_or_else(|_| dir.clone());
+    (exe.starts_with(&dir) || exe.starts_with(&canon)).then_some(img)
+}
+
+/// 16 Dec 2026: the new Echo of an update or restart is started with `--wait-pid <this pid>`, and waits (up to 15 s)
+/// for this one to be gone before it takes the recorder lock. It found the old one still closing, handed over to it
+/// and quit - and then the old one was gone too: no Echo at all. (Windows does the same in adminrun.rs.)
+pub fn wait_for_old() {
+    let args: Vec<String> = std::env::args().collect();
+    let Some(pid) = crate::adminrun::wait_pid(&args) else { return };
+    let t = std::time::Instant::now();
+    while Path::new(&format!("/proc/{pid}")).exists() && t.elapsed().as_secs() < 15 {
+        std::thread::sleep(Duration::from_millis(200));
+    }
+}
+
+/// this process runs as its own systemd service: the LAST part of its cgroup ends in ".service" (GNOME's autostart
+/// units do). The ".service" further up the path is the user's session manager, not ours (test below).
+fn in_own_service(cgroup: &str) -> bool {
+    cgroup.lines().filter_map(|l| l.rsplit(':').next()).any(|p| p.rsplit('/').next().is_some_and(|last| last.ends_with(".service")))
+}
+
+/// 16 Dec 2026: starts the new Echo of an update or restart so it outlives this one. Started from the autostart entry
+/// Echo runs as a systemd service on many desktops; on systemd 249 (Ubuntu 22.04) that service ends when its main
+/// process quits and takes everything in it along, the new Echo too. Then the new Echo gets its own scope; if
+/// systemd-run fails at once (no user bus), a plain start. True = the new Echo runs.
+pub fn spawn_new_echo(exe: &Path, args: &[String]) -> bool {
+    no_inherit_fds(); // 12 Nov 2026: the new Echo doesn't keep this run's AppImage runtime alive
+    let cg = std::fs::read_to_string("/proc/self/cgroup").unwrap_or_default();
+    if in_own_service(&cg) && Path::new("/usr/bin/systemd-run").exists() {
+        if let Ok(mut c) = std::process::Command::new("/usr/bin/systemd-run")
+            .args(["--user", "--scope", "--collect", "--quiet", "--"])
+            .arg(exe)
+            .args(args)
+            .stdin(Stdio::null())
+            .spawn()
+        {
+            // systemd-run execs Echo inside the new scope: still running after a moment = it works. Gone with an
+            // error = it couldn't (Echo itself waits for this process, so it doesn't quit that fast)
+            let t = std::time::Instant::now();
+            loop {
+                match c.try_wait() {
+                    Ok(Some(st)) if !st.success() => {
+                        log_line(&format!("restart: systemd-run failed ({st}) - starting Echo directly"));
+                        break;
+                    }
+                    Ok(Some(_)) => return true,
+                    Ok(None) if t.elapsed() >= Duration::from_millis(1500) => return true,
+                    Ok(None) => std::thread::sleep(Duration::from_millis(100)),
+                    Err(_) => break,
+                }
+            }
+        }
+    }
+    std::process::Command::new(exe).args(args).spawn().is_ok()
+}
+
+/// 16 Dec 2026: a new AppImage is started once with --selftest before it replaces the working one (main.rs answers
+/// and quits before anything else): one that can't start on this PC (a library it needs is missing) is not swapped in.
+pub fn selftest(f: &Path) -> bool {
+    let mut c = match std::process::Command::new(f).arg("--selftest").stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::null()).spawn() {
+        Ok(c) => c,
+        Err(e) => {
+            log_line(&format!("update: the new version doesn't start: {e}"));
+            return false;
+        }
+    };
+    let t = std::time::Instant::now();
+    loop {
+        match c.try_wait() {
+            Ok(Some(st)) => {
+                let mut out = String::new();
+                if let Some(mut o) = c.stdout.take() {
+                    use std::io::Read;
+                    let _ = o.read_to_string(&mut out);
+                }
+                let ok = st.success() && out.contains(SELFTEST_OK);
+                if !ok {
+                    log_line(&format!("update: the new version didn't start here ({st}, {:?})", out.trim()));
+                }
+                return ok;
+            }
+            Ok(None) if t.elapsed() >= Duration::from_secs(30) => {
+                let _ = c.kill();
+                let _ = c.wait();
+                log_line("update: the new version didn't answer its start test within 30 s");
+                return false;
+            }
+            Ok(None) => std::thread::sleep(Duration::from_millis(100)),
+            Err(e) => {
+                log_line(&format!("update: the start test failed: {e}"));
+                return false;
+            }
+        }
+    }
+}
+pub const SELFTEST_OK: &str = "echo-selftest-ok";
+
+/// main(), first thing: started with --selftest (above), getting here means this build starts on this PC - answer and
+/// quit, touching nothing. Before early_env, which writes the menu entry (it would point at the update's temporary file).
+pub fn answer_selftest() {
+    if std::env::args().nth(1).as_deref() == Some("--selftest") {
+        println!("{} {}", SELFTEST_OK, env!("CARGO_PKG_VERSION"));
+        std::process::exit(0);
+    }
+}
+
 /// 12 Nov 2026: call right before Echo starts a new Echo (Restart now, after an update) and quits.
 /// The AppImage runtime that mounted this run (an "Echo.AppImage" process, ~17 MB) only ends when no process holds
 /// its keep-alive pipe any more - and every program Echo starts inherits that pipe (and the mount folder handle,
@@ -71,7 +192,7 @@ fn desktop_entry() {
         }
         let _ = std::fs::write(&icon, png);
     }
-    let appimage = std::env::var("APPIMAGE").ok().filter(|p| !p.is_empty());
+    let appimage = own_appimage().map(|p| p.to_string_lossy().to_string());
     let exe = appimage.clone().unwrap_or_else(|| std::env::current_exe().map(|p| p.to_string_lossy().to_string()).unwrap_or_default());
     if exe.is_empty() {
         return;
@@ -372,5 +493,36 @@ pub fn pick(title: &str, filter: Option<(&str, &str)>, folder: bool) -> Option<P
         some(s)
     } else {
         None
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn appimage_is_only_ours_when_echo_runs_from_it() {
+        let d = std::env::temp_dir().join(format!("echo_appimg_{}", std::process::id()));
+        std::fs::create_dir_all(d.join("mnt/usr/bin")).unwrap();
+        let img = d.join("Echo.AppImage");
+        std::fs::write(&img, b"x").unwrap();
+        let exe = d.join("mnt/usr/bin/echo-clips");
+        let s = |p: &Path| Some(p.as_os_str().to_owned());
+        assert_eq!(appimage_is_ours(s(&img), s(&d.join("mnt")), &exe, false), Some(img.clone()));
+        // a tar.gz Echo started from a terminal inside another AppImage: its program isn't in that mount
+        assert_eq!(appimage_is_ours(s(&img), s(&d.join("mnt")), Path::new("/opt/echo/echo-clips"), false), None);
+        assert_eq!(appimage_is_ours(s(&img), None, &exe, false), None, "no APPDIR: not an AppImage run");
+        assert_eq!(appimage_is_ours(s(&img), s(&d.join("mnt")), &exe, true), None, "the Flatpak never swaps itself");
+        assert_eq!(appimage_is_ours(s(&d.join("gone.AppImage")), s(&d.join("mnt")), &exe, false), None, "moved or deleted");
+        assert_eq!(appimage_is_ours(Some("".into()), s(&d.join("mnt")), &exe, false), None);
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn only_a_service_of_its_own_counts() {
+        assert!(in_own_service("0::/user.slice/user-1000.slice/user@1000.service/app.slice/app-echo@autostart.service\n"));
+        assert!(!in_own_service("0::/user.slice/user-1000.slice/user@1000.service/app.slice/app-org.kde.konsole-123.scope\n"));
+        assert!(!in_own_service("1:net_cls:/\n0::/user.slice/user-1000.slice/user@1000.service/app.slice/app-org.mozilla.firefox-4508.scope\n"));
+        assert!(!in_own_service(""));
     }
 }

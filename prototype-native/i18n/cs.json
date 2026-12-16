@@ -1199,6 +1199,7 @@
   "Log in in the browser window that opened…": "Přihlas se v okně prohlížeče, které se otevřelo…",
   "Log sent - copy the link from your browser's address bar and paste it into Discord": "Log odeslán - zkopíruj odkaz z adresního řádku prohlížeče a vlož ho do Discordu",
   "Log sent - link copied, paste it into Discord": "Log odeslán - odkaz zkopírován, vlož ho do Discordu",
+  "Log sent - copy this link into Discord: {}": "Log odeslán - zkopíruj tento odkaz do Discordu: {}",
   "Long clip": "Dlouhý klip",
   "Long clips take a few seconds": "Dlouhé klipy trvají pár sekund",
   "Long recordings take a few minutes": "Dlouhé záznamy trvají pár minut",
@@ -2162,6 +2163,8 @@
   "The speech tool isn't in the newest Echo release yet - try again after the next update": "Nástroj pro řeč ještě není v nejnovějším vydání Echa - zkus to po další aktualizaci",
   "The top level": "Nejvyšší úroveň",
   "The update couldn't be installed - download Echo from echoclip.link": "Aktualizaci nešlo nainstalovat - stáhni Echo z echoclip.link",
+  "That update was taken back - Echo stays on this version for now": "Ta aktualizace byla stažena - Echo zatím zůstává na této verzi",
+  "The update doesn't start on this PC - Echo stays on this version. Download Echo from echoclip.link": "Aktualizace se na tomto PC nespustí - Echo zůstává na této verzi. Stáhni Echo z echoclip.link",
   "The update's signature didn't match - not installed": "Podpis aktualizace nesouhlasil - nenainstalováno",
   "The {} oldest clips went to the {} - your clips reached the {} GB Storage limit": "Nejstarší klipy ({}) šly do {} - tvoje klipy dosáhly limitu úložiště {} GB",
   "Theme": "Motiv",
@@ -3250,5 +3253,5 @@
   "Vertical 1080×1920": "Na výšku 1080×1920",
   "Vertical 1080×1920 (centre crop - use 9:16 to place it)": "Na výšku 1080×1920 (oříznuto na střed - umísti to pomocí 9:16)"
  },
- "version": 5
+ "version": 7
 }

@@ -874,6 +874,7 @@
   "Locked": "Læst",
   "Log in in the browser window that opened…": "Rita inn í kagavindeyganum, sum varð latið upp…",
   "Log sent - link copied, paste it into Discord": "Logg sendur - leinki avritað, set tað inn í Discord",
+  "Log sent - copy this link into Discord: {}": "Logg sendur - avrita hetta leinkið inn í Discord: {}",
   "Long clip": "Langt klipp",
   "Long clips take a few seconds": "Long klipp taka nøkur sekund",
   "Longest": "Longst",
@@ -2620,6 +2621,8 @@
   "The small popup over the game": "Lítla glugga yvir spælinum",
   "The sound is off": "Ljóðið er sløkt",
   "The update couldn't be installed - download Echo from echoclip.link": "Dagføringin kundi ikki leggjast inn - tak Echo niður frá echoclip.link",
+  "That update was taken back - Echo stays on this version for now": "Tann dagføringin varð tikin aftur - Echo verður verandi á hesi útgávuni í løtuni",
+  "The update doesn't start on this PC - Echo stays on this version. Download Echo from echoclip.link": "Dagføringin byrjar ikki á hesi teldu - Echo verður verandi á hesi útgávuni. Tak Echo niður frá echoclip.link",
   "The update's signature didn't match - not installed": "Undirskriftin á dagføringini samsvaraði ikki - ikki innlagt",
   "This caption": "Hesin undirteksturin",
   "This clip had no share link": "Hetta klippið hevði einki deilileinki",
@@ -3353,5 +3356,5 @@
   "Vertical 1080×1920": "Standandi 1080×1920",
   "Vertical 1080×1920 (centre crop - use 9:16 to place it)": "Standandi 1080×1920 (skorið í miðjuni - brúka 9:16 at seta tað)"
  },
- "version": 40
+ "version": 42
 }

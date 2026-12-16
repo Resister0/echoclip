@@ -874,6 +874,7 @@
   "Locked": "Vergrendeld",
   "Log in in the browser window that opened…": "Log in in het browservenster dat is geopend…",
   "Log sent - link copied, paste it into Discord": "Logbestand verzonden - link gekopieerd, plak hem in Discord",
+  "Log sent - copy this link into Discord: {}": "Logbestand verzonden - kopieer deze link naar Discord: {}",
   "Long clip": "Lange clip",
   "Long clips take a few seconds": "Lange clips duren een paar seconden",
   "Longest": "Langste",
@@ -2620,6 +2621,8 @@
   "The small popup over the game": "De kleine pop-up over de game",
   "The sound is off": "Het geluid staat uit",
   "The update couldn't be installed - download Echo from echoclip.link": "De update kon niet worden geïnstalleerd - download Echo van echoclip.link",
+  "That update was taken back - Echo stays on this version for now": "Die update is teruggetrokken - Echo blijft voorlopig op deze versie",
+  "The update doesn't start on this PC - Echo stays on this version. Download Echo from echoclip.link": "De update start niet op deze pc - Echo blijft op deze versie. Download Echo van echoclip.link",
   "The update's signature didn't match - not installed": "De handtekening van de update klopte niet - niet geïnstalleerd",
   "This caption": "Deze ondertitel",
   "This clip had no share link": "Deze clip had geen deellink",
@@ -3353,5 +3356,5 @@
   "Vertical 1080×1920": "Staand 1080×1920",
   "Vertical 1080×1920 (centre crop - use 9:16 to place it)": "Staand 1080×1920 (midden bijgesneden - gebruik 9:16 om te plaatsen)"
  },
- "version": 40
+ "version": 42
 }

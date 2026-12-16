@@ -82,6 +82,27 @@ pub fn update_ready(version: &str) {
     linux::update_ready(version);
 }
 
+/// 16 Dec 2026: the offer was taken back (setup::offer_gone) - the menu item and the tooltip go again.
+pub fn update_gone() {
+    #[cfg(windows)]
+    {
+        MENU.with(|m| {
+            let mut m = m.borrow_mut();
+            let Some((menu, item)) = m.as_mut() else { return };
+            if let Some(i) = item.take() {
+                let _ = menu.remove(&i);
+            }
+        });
+        TRAY.with(|t| {
+            if let Some(t) = t.borrow().as_ref() {
+                let _ = t.set_tooltip(Some("Echo"));
+            }
+        });
+    }
+    #[cfg(target_os = "linux")]
+    linux::update_gone();
+}
+
 /// UI thread, once.
 pub fn start() {
     if std::env::var("ECHO_NO_TRAY").is_ok() {
@@ -231,6 +252,11 @@ mod linux {
         let v = version.to_string();
         if let Some(h) = HANDLE.lock().unwrap_or_else(|e| e.into_inner()).as_ref() {
             h.update(move |t: &mut EchoTray| t.update = Some(v));
+        }
+    }
+    pub fn update_gone() {
+        if let Some(h) = HANDLE.lock().unwrap_or_else(|e| e.into_inner()).as_ref() {
+            h.update(|t: &mut EchoTray| t.update = None);
         }
     }
     pub fn stop() {

@@ -874,6 +874,7 @@
   "Locked": "Gesperrt",
   "Log in in the browser window that opened…": "Melde dich im Browserfenster an, das sich geöffnet hat…",
   "Log sent - link copied, paste it into Discord": "Log gesendet – Link kopiert, füg ihn in Discord ein",
+  "Log sent - copy this link into Discord: {}": "Log gesendet – kopier diesen Link in Discord: {}",
   "Long clip": "Langer Clip",
   "Long clips take a few seconds": "Lange Clips brauchen ein paar Sekunden",
   "Longest": "Längste",
@@ -2620,6 +2621,8 @@
   "The small popup over the game": "Das kleine Popup über dem Spiel",
   "The sound is off": "Der Ton ist aus",
   "The update couldn't be installed - download Echo from echoclip.link": "Das Update ließ sich nicht installieren - lade Echo von echoclip.link",
+  "That update was taken back - Echo stays on this version for now": "Dieses Update wurde zurückgezogen - Echo bleibt vorerst auf dieser Version",
+  "The update doesn't start on this PC - Echo stays on this version. Download Echo from echoclip.link": "Das Update startet auf diesem PC nicht - Echo bleibt auf dieser Version. Lade Echo von echoclip.link",
   "The update's signature didn't match - not installed": "Die Signatur des Updates passte nicht - nicht installiert",
   "This caption": "Dieser Untertitel",
   "This clip had no share link": "Dieser Clip hatte keinen Share-Link",
@@ -3353,5 +3356,5 @@
   "Vertical 1080×1920": "Hochformat 1080×1920",
   "Vertical 1080×1920 (centre crop - use 9:16 to place it)": "Hochformat 1080×1920 (Mitte zugeschnitten - mit 9:16 platzieren)"
  },
- "version": 40
+ "version": 42
 }

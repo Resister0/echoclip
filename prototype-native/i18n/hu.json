@@ -1099,6 +1099,7 @@
   "Locked: Discord shows no picture or video": "Zárolva: a Discord nem mutat se képet, se videót",
   "Log in in the browser window that opened…": "Jelentkezz be a megnyílt böngészőablakban…",
   "Log sent - link copied, paste it into Discord": "Napló elküldve - link másolva, illeszd be a Discordba",
+  "Log sent - copy this link into Discord: {}": "Napló elküldve - másold be ezt a linket a Discordba: {}",
   "Long clip": "Hosszú klip",
   "Long clips take a few seconds": "A hosszú klipek pár másodpercig tartanak",
   "Longest": "Leghosszabb",
@@ -1978,6 +1979,8 @@
   "The speech tool isn't in the newest Echo release yet - try again after the next update": "A beszédeszköz még nincs benne a legújabb Echo-kiadásban - próbáld újra a következő frissítés után",
   "The top level": "A legfelső szint",
   "The update couldn't be installed - download Echo from echoclip.link": "A frissítést nem sikerült telepíteni - töltsd le az Echót az echoclip.link oldalról",
+  "That update was taken back - Echo stays on this version for now": "Ezt a frissítést visszavonták - az Echo egyelőre ezen a verzión marad",
+  "The update doesn't start on this PC - Echo stays on this version. Download Echo from echoclip.link": "A frissítés nem indul el ezen a gépen - az Echo ezen a verzión marad. Töltsd le az Echót az echoclip.link oldalról",
   "The update's signature didn't match - not installed": "A frissítés aláírása nem egyezett - nincs telepítve",
   "Theme": "Téma",
   "There's already a folder called \"{}\". All clips in \"{}\" move into it. New {} clips will go there too.": "Már van „{}” nevű mappa. A(z) „{}” összes klipje oda kerül. Az új {}-klipek is oda mennek.",
@@ -3310,5 +3313,5 @@
   "Vertical 1080×1920": "Álló 1080×1920",
   "Vertical 1080×1920 (centre crop - use 9:16 to place it)": "Álló 1080×1920 (középre vágva - a 9:16-tal igazíthatod)"
  },
- "version": 23
+ "version": 25
 }

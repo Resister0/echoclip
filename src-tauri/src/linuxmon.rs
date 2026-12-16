@@ -69,7 +69,7 @@ fn run(cmd: &str, args: &[&str]) -> Option<String> {
 /// the monitors on this PC (empty in the Flatpak, or without gpu-screen-recorder)
 pub fn list() -> Vec<Mon> {
     #[cfg(target_os = "linux")]
-    if crate::linuxutil::in_flatpak() {
+    if crate::linuxutil::portal_capture() {
         return vec![];
     }
     let gsr = run("gpu-screen-recorder", &["--list-capture-options"]).map(|o| parse_gsr(&o)).unwrap_or_default();

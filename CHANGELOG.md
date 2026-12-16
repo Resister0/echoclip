@@ -3,6 +3,21 @@
 Everything that changed in Echo, newest first. Each section is one published version (or a group of small
 internal builds). Release builds since the open-source switch come from this repository's GitHub Actions.
 
+## 2.0.58 - 16 Dec
+### Fixed
+- Windows: updating from inside Echo could stop with "Failed to kill Echo. Please close it first then try again"
+- An update that stops part way now opens Echo again, instead of leaving it closed
+- An update offered just before a new version came out could fail with "signature didn't match". Echo now asks again and downloads the right file
+- A version that crashed in its first seconds could never update to the fix. Echo now looks for an update right away after such a start, and installs it by itself if it happens twice in a row
+- An update taken back on the server is no longer offered on the update card or in the tray menu
+- Echo installed where your account can't write (for example by another user) no longer tries the same update again and again; it offers the download instead
+- Linux: after an update the new Echo sometimes found the old one still closing and quit too, leaving no Echo running
+- Linux: Echo started at login on some desktops (Ubuntu 22.04) closed for good when it updated or restarted
+- Linux: a new AppImage is tested before it replaces the working one, so an update that can't start on your PC leaves Echo as it was
+- Linux: a tar.gz Echo started from another AppImage app no longer takes that app for itself (updates and the menu entry)
+- Linux: the Flatpak Echo records on X11 desktops (XFCE and others). It stopped with "gpu-screen-recorder stopped (exit status: 1)"
+- Linux: Send log copies the link in the Flatpak too, and shows the link if it can't be copied
+
 ## 2.0.57 - 16 Dec
 ### Added
 - Edit together: select clips in the library and pick "Edit together" in the right-click menu. The editor opens with all of them on the timeline, oldest first

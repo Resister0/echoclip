@@ -874,6 +874,7 @@
   "Locked": "ロック中",
   "Log in in the browser window that opened…": "開いたブラウザーのウィンドウでログインしてください…",
   "Log sent - link copied, paste it into Discord": "ログを送信しました。リンクをコピーしたのでDiscordに貼り付けてください",
+  "Log sent - copy this link into Discord: {}": "ログを送信しました。このリンクをDiscordにコピーしてください: {}",
   "Long clip": "長いクリップ",
   "Long clips take a few seconds": "長いクリップは数秒かかります",
   "Longest": "最長",
@@ -2620,6 +2621,8 @@
   "The small popup over the game": "ゲームの上に出る小さなポップアップ",
   "The sound is off": "音はオフです",
   "The update couldn't be installed - download Echo from echoclip.link": "更新をインストールできませんでした - echoclip.linkからEchoをダウンロードしてください",
+  "That update was taken back - Echo stays on this version for now": "その更新は取り下げられました - Echoは当面このバージョンのままです",
+  "The update doesn't start on this PC - Echo stays on this version. Download Echo from echoclip.link": "この更新はこのPCで起動しません - Echoはこのバージョンのままです。echoclip.linkからEchoをダウンロードしてください",
   "The update's signature didn't match - not installed": "更新の署名が一致しません - インストールしていません",
   "This caption": "この字幕",
   "This clip had no share link": "このクリップには共有リンクがありませんでした",
@@ -3353,5 +3356,5 @@
   "Vertical 1080×1920": "縦 1080×1920",
   "Vertical 1080×1920 (centre crop - use 9:16 to place it)": "縦 1080×1920 (中央を切り抜き - 9:16 で位置を調整)"
  },
- "version": 41
+ "version": 43
 }

@@ -874,6 +874,7 @@
   "Locked": "Заблоковано",
   "Log in in the browser window that opened…": "Увійди у вікні браузера, що відкрилося…",
   "Log sent - link copied, paste it into Discord": "Журнал надіслано - посилання скопійовано, встав його в Discord",
+  "Log sent - copy this link into Discord: {}": "Журнал надіслано - скопіюй це посилання в Discord: {}",
   "Long clip": "Довгий кліп",
   "Long clips take a few seconds": "Довгі кліпи займають кілька секунд",
   "Longest": "Найдовші",
@@ -2620,6 +2621,8 @@
   "The small popup over the game": "Маленьке вікно поверх гри",
   "The sound is off": "Звук вимкнено",
   "The update couldn't be installed - download Echo from echoclip.link": "Не вдалося встановити оновлення - завантаж Echo з echoclip.link",
+  "That update was taken back - Echo stays on this version for now": "Це оновлення відкликано - Echo поки лишається на цій версії",
+  "The update doesn't start on this PC - Echo stays on this version. Download Echo from echoclip.link": "Оновлення не запускається на цьому ПК - Echo лишається на цій версії. Завантаж Echo з echoclip.link",
   "The update's signature didn't match - not installed": "Підпис оновлення не збігся - не встановлено",
   "This caption": "Цей субтитр",
   "This clip had no share link": "У цього кліпу не було посилання",
@@ -3353,5 +3356,5 @@
   "Vertical 1080×1920": "Вертикально 1080×1920",
   "Vertical 1080×1920 (centre crop - use 9:16 to place it)": "Вертикально 1080×1920 (обрізка по центру - виставте кадр через 9:16)"
  },
- "version": 40
+ "version": 42
 }

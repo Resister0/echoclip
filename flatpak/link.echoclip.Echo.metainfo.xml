@@ -98,6 +98,11 @@
 
   <!-- ci/build.yml adds a <release> for every publish to the public repo's copy of this file (newest first) -->
   <releases>
+    <release version="2.0.58" date="2026-12-16">
+      <description>
+        <p>Updates are much more reliable: updating from inside Echo no longer stops with "Failed to kill Echo", an update that fails opens Echo again instead of leaving it closed, and a version that crashes at start now gets the fix by itself. On Linux, updates no longer close Echo for good on some desktops, and a new version is tested before it replaces the working one. The Flatpak Echo now records on X11 desktops like XFCE.</p>
+      </description>
+    </release>
     <release version="2.0.57" date="2026-12-16">
       <description>
         <p>Edit together: select clips in your library and open them in the video editor on one timeline. The editor's Media button now shows your clips with their pictures and a search, so adding another clip to a video is one click. Plus the fixes from a big bug hunt: hotkeys save the key you pressed on Danish, German, French and other keyboards, settings survive a crash while saving, a clip saved while the recorder restarts is no longer lost, Cancel stops only its own upload, and on Linux hotkeys keep working after a keyboard is plugged in again. Clips name their sound tracks for DaVinci Resolve and VLC, and share links say what a clip was recorded in (all in the changelog).</p>
@@ -241,11 +246,6 @@
     <release version="2.0.29" date="2026-11-30">
       <description>
         <p>Fixes "Saved twice" in Storage picking clips that are not doubles, a language list in Settings, and Storage comes back after the player.</p>
-      </description>
-    </release>
-    <release version="2.0.28" date="2026-11-30">
-      <description>
-        <p>Echo in 18 more languages, a new first-start setup, new clip cards and Settings look, separate Record quality, Record sound fixes, a privacy key, and big share links play in Discord again.</p>
       </description>
     </release>
   </releases>
