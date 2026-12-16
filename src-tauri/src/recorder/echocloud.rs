@@ -312,6 +312,7 @@ impl Recorder {
         }).collect();
         files.sort_by(|a, b| b.modified.cmp(&a.modified));
         // the library's listing should know every Echo Cloud clip (downloads look their path up there)
+        let held = super::statelock::hold();
         let mut st = self.cloud_state();
         let mut added = false;
         for f in files.iter().filter(|f| !f.copy && f.rel.to_lowercase().ends_with(".mp4")) {
@@ -321,6 +322,7 @@ impl Recorder {
             }
         }
         if added { self.save_cloud_state(&st); }
+        drop(held);
         let me = self.echocloud_me().unwrap_or(serde_json::Value::Null);
         let used: u64 = files.iter().map(|f| f.size).sum();
         log_line(&format!("echo cloud: space manager listed {} files ({:.2} GB)", files.len(), used as f64 / 1e9));
@@ -346,6 +348,7 @@ impl Recorder {
                 .map_err(|e| if done > 0 { format!("{e} (after {done} were deleted)") } else { e })?;
             done += chunk.len() as u64;
             let root = self.clips_dir();
+            let held = super::statelock::hold();
             let mut st = self.cloud_state();
             for p in chunk {
                 let rel = strip_date(p);
@@ -358,6 +361,7 @@ impl Recorder {
                 if root.join(&rel).exists() { st.no_upload.insert(rel); }
             }
             self.save_cloud_state(&st);
+            drop(held);
         }
         if let Ok(mut g) = EC.lock() { if let Some(s) = g.as_mut() { s.exp = 0; } } // fresh keys/usage next time (may not be full anymore)
         log_line(&format!("echo cloud: space manager deleted {done} files"));
@@ -401,14 +405,19 @@ fn discord_answer(v: &serde_json::Value) -> Option<(String, String)> {
 }
 
 impl Recorder {
-    /// Discord sign-in step 1: (the address to open in the browser, the secret to poll with)
-    pub fn echocloud_discord_begin(&self) -> Result<(String, String), String> {
+    /// Discord sign-in: (the secret to poll with, its hash for the browser), made here without the server, so the
+    /// waiting box can show the code (discord_signin::code) at once
+    pub fn echocloud_discord_keys(&self) -> Result<(String, String), String> {
+        discord_secret()
+    }
+
+    /// Discord sign-in step 1: the address to open in the browser, for the hash from echocloud_discord_keys
+    pub fn echocloud_discord_begin(&self, hash: &str) -> Result<String, String> {
         let api = ec_api(&self.settings());
         if !ec_call(&api, "GET", "/auth/discord/ready", "", None)?["ready"].as_bool().unwrap_or(false) {
             return Err("Signing in with Discord isn't available yet. Use your email for now.".into());
         }
-        let (secret, hash) = discord_secret()?;
-        Ok((format!("{api}/auth/discord?app={hash}"), secret))
+        Ok(format!("{api}/auth/discord?app={hash}"))
     }
 
     /// Discord sign-in step 2, every few seconds: Some((token, email)) once the browser is done

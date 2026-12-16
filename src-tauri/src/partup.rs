@@ -80,7 +80,10 @@ impl PartPlan {
 
 /// Sends a complete file in parts, three at a time, each part tried again on its own. 3 Dec 2026: a 465 MB clip went up
 /// as one request and a dropped connection at 66 % lost all of it. Ok(None) = too small for parts (send it as one file).
-pub(super) fn send_file(plan: PartPlan, path: &Path, cancel: fn() -> bool, progress: &dyn Fn(u64, u64)) -> Result<Option<(u64, f64)>, String> {
+/// "Cancel" for one upload (it knows its own clip: recorder::up_cancelled)
+pub type Cancel = Arc<dyn Fn() -> bool + Send + Sync>;
+
+pub(super) fn send_file(plan: PartPlan, path: &Path, cancel: Cancel, progress: &dyn Fn(u64, u64)) -> Result<Option<(u64, f64)>, String> {
     let size = fs::metadata(path).map_err(err)?.len();
     if size < 2 * plan.part && plan.id.is_empty() { return Ok(None); }
     let t0 = Instant::now();
@@ -120,7 +123,7 @@ struct Shared {
     /// the copy's size once ffmpeg is done (0 = not yet)
     size: AtomicU64,
     stop: AtomicBool,
-    cancel: fn() -> bool,
+    cancel: Cancel,
     /// lanes busy now, since when, and how long at least one was busy: the line's speed
     busy: Mutex<(u32, Instant, f64)>,
 }
@@ -133,7 +136,7 @@ pub(super) struct PartUp {
 
 impl PartUp {
     /// Starts sending `tmp` (which ffmpeg just began to write).
-    pub fn start(plan: Arc<PartPlan>, tmp: &Path, cancel: fn() -> bool) -> Option<PartUp> {
+    pub fn start(plan: Arc<PartPlan>, tmp: &Path, cancel: Cancel) -> Option<PartUp> {
         let file = fs::File::open(tmp).ok()?;
         let sh = Arc::new(Shared {
             st: Mutex::new(St { next: 2, id: plan.id.clone(), ..Default::default() }), plan, file, sent: Default::default(), made: AtomicU32::new(0),

@@ -12,6 +12,21 @@ pub fn exists() -> bool {
     EXISTS.load(Ordering::Relaxed)
 }
 
+/// Linux: the tray couldn't start yet and is tried again (the panel can start after Echo at login)
+static WAITING: AtomicBool = AtomicBool::new(false);
+
+/// a tray may still come: closing the window minimizes instead of quitting (else recording stopped at the first
+/// close after a login where the panel was late, 16 Dec 2026, bug hunt A15). After the retries, closing quits as
+/// before - with no tray there's no other way to quit.
+pub fn waiting() -> bool {
+    WAITING.load(Ordering::Relaxed)
+}
+
+/// what closing the window does: (to the tray, minimize)
+pub fn on_close(close_to_tray: bool, tray: bool, waiting: bool) -> (bool, bool) {
+    (close_to_tray && tray, close_to_tray && !tray && waiting)
+}
+
 fn icon_rgba(size: u32) -> Option<(Vec<u8>, u32)> {
     let png = include_bytes!("../../src-tauri/icons/icon.png");
     let img = image::load_from_memory_with_format(png, image::ImageFormat::Png).ok()?;
@@ -177,6 +192,22 @@ mod linux {
     }
 
     pub fn start() {
+        let Err(e) = try_start() else { return };
+        echo_core::recorder::log_line(&format!("tray: {e} - trying again for a minute"));
+        super::WAITING.store(true, std::sync::atomic::Ordering::Relaxed);
+        std::thread::spawn(|| {
+            for _ in 0..12 {
+                std::thread::sleep(std::time::Duration::from_secs(5));
+                if try_start().is_ok() {
+                    echo_core::recorder::log_line("tray: there now");
+                    break;
+                }
+            }
+            super::WAITING.store(false, std::sync::atomic::Ordering::Relaxed);
+        });
+    }
+
+    fn try_start() -> Result<(), String> {
         let icon = super::icon_rgba(64)
             .map(|(rgba, s)| {
                 // RGBA -> ARGB32 (network byte order)
@@ -190,13 +221,10 @@ mod linux {
         let t = EchoTray { icon, rec_ok: crate::rec_core::can_record(), update: None };
         // Flatpak can't own the name without a permission: the version without a bus name works everywhere
         let r = if echo_core::linuxutil::in_flatpak() { t.disable_dbus_name(true).spawn() } else { t.spawn() };
-        match r {
-            Ok(h) => {
-                *HANDLE.lock().unwrap_or_else(|e| e.into_inner()) = Some(h);
-                super::EXISTS.store(true, std::sync::atomic::Ordering::Relaxed);
-            }
-            Err(e) => echo_core::recorder::log_line(&format!("tray: {e}")),
-        }
+        let h = r.map_err(|e| e.to_string())?;
+        *HANDLE.lock().unwrap_or_else(|e| e.into_inner()) = Some(h);
+        super::EXISTS.store(true, std::sync::atomic::Ordering::Relaxed);
+        Ok(())
     }
     /// "Update to Echo X (restarts Echo)" on top of the menu + the tooltip (the tray redraws its menu itself)
     pub fn update_ready(version: &str) {
@@ -209,5 +237,16 @@ mod linux {
         if let Some(h) = HANDLE.lock().unwrap_or_else(|e| e.into_inner()).take() {
             let _ = h.shutdown().wait();
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn close_without_a_tray_minimizes() {
+        assert_eq!(super::on_close(true, false, true), (false, true), "the tray may still come");
+        assert_eq!(super::on_close(true, false, false), (false, false), "no tray for good: quit, as before");
+        assert_eq!(super::on_close(true, true, false), (true, false));
+        assert_eq!(super::on_close(false, false, true), (false, false), "close to tray off: quit");
     }
 }

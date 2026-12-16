@@ -394,8 +394,13 @@ pub fn after_set(a: &AppWindow, store: &Rc<RefCell<Store>>, key: &str) {
                 let (_, total) = over_limit(gb);
                 if total > gb * 1_000_000_000 {
                     crate::toast(a, format!("Your clips use {} - the oldest go to the {} until they fit (favourites stay)", crate::library::fmt_size(total), bin()));
-                    let w = a.as_weak();
+                    let (w, store) = (a.as_weak(), store.clone());
                     slint::Timer::single_shot(Duration::from_secs(4), move || {
+                        // 16 Dec 2026: changed again within the 4 s (25 GB, then Unlimited): this one is off - the
+                        // newer choice has its own timer. It trashed clips for the first choice anyway
+                        if store.borrow().n("max_storage_gb") as u64 != gb {
+                            return;
+                        }
                         if let Some(a) = w.upgrade() {
                             let w2 = a.as_weak();
                             enforce_storage(gb, move |r| {
@@ -445,6 +450,10 @@ fn echo_to_start(appimage: Option<std::ffi::OsString>, flatpak: bool, exe: Optio
 }
 
 pub fn restart_app() {
+    crate::savewait::after_saves(restart_now);
+}
+
+fn restart_now() {
     #[cfg(target_os = "linux")]
     let (appimage, flatpak) = (std::env::var_os("APPIMAGE"), echo_core::linuxutil::in_flatpak());
     #[cfg(not(target_os = "linux"))]
@@ -480,15 +489,18 @@ fn favs() -> std::collections::HashSet<String> {
     lib().map(|l| l.favs.borrow().clone()).unwrap_or_default()
 }
 
-/// Echo's cleanup_old: clips older than `days` (file time) to the Recycle Bin / Trash, favourites kept
+/// Echo's cleanup_old: clips older than `days` (file time, and the day they came in: an imported clip keeps its old
+/// date - 16 Dec 2026, as the 6-hourly one does since 15 Dec) to the Recycle Bin / Trash, favourites kept
 /// the files go on a worker; `done(n)` on the UI thread
 pub fn cleanup(days: u64, done: impl FnOnce(usize) + 'static) {
     let Some(l) = lib() else { return done(0) };
     let cutoff = SystemTime::now() - Duration::from_secs(days * 86400);
+    let cut = cutoff.duration_since(SystemTime::UNIX_EPOCH).map_or(0, |d| d.as_secs());
     let favs = favs();
     let ids: Vec<usize> = (0..l.len()).filter(|&i| {
         let c = l.clip(i);
-        !c.gone.get() && c.mtime < cutoff && !favs.contains(&c.name) && !c.folder.eq_ignore_ascii_case("Screenshots")
+        !c.gone.get() && c.cloud.is_none() && c.mtime < cutoff && !favs.contains(&c.name) && !c.folder.eq_ignore_ascii_case("Screenshots")
+            && echo_core::recorder::came_in(&c.path) < cut
     }).collect();
     if ids.is_empty() {
         return done(0);
@@ -502,7 +514,9 @@ pub fn cleanup(days: u64, done: impl FnOnce(usize) + 'static) {
 /// (clip ids oldest first, total bytes) of the library
 fn over_limit(_gb: u64) -> (Vec<usize>, u64) {
     let Some(l) = lib() else { return (vec![], 0) };
-    let mut ids: Vec<usize> = (0..l.len()).filter(|&i| !l.clip(i).gone.get()).collect();
+    // only files on this PC: a cloud-only card took room it doesn't use, and local clips went for it (16 Dec 2026; the
+    // recorder's own check counts real files)
+    let mut ids: Vec<usize> = (0..l.len()).filter(|&i| !l.clip(i).gone.get() && l.clip(i).cloud.is_none()).collect();
     ids.sort_by_key(|&i| std::cmp::Reverse(l.clip(i).mtime)); // newest first, like the recorder's list
     let total = ids.iter().map(|&i| l.clip(i).size).sum();
     (ids, total)
@@ -522,14 +536,15 @@ pub fn enforce_storage(gb: u64, done: impl FnOnce(echo_core::storagecap::Report)
     let del: Vec<usize> = out.iter().map(|&k| ids[k]).collect();
     if del.is_empty() {
         let (_, total) = over_limit(gb);
-        return done(Report { gone: vec![], total, limit });
+        return done(Report { gone: vec![], total, limit, stuck: 0 });
     }
     let before = crate::undo::before_delete(&l, &del);
     l.delete_clips_bg(&del, |_, _| {}, move |n, _| {
         crate::lib_net::log_line(&format!("storage: {n} oldest clips removed (limit {gb} GB, favourites kept)"));
-        let gone = before.into_iter().filter(|g| !g.path.exists()).map(|g| (g.path.to_string_lossy().into_owned(), g.name)).collect();
+        let all = before.len();
+        let gone: Vec<(String, String)> = before.into_iter().filter(|g| !g.path.exists()).map(|g| (g.path.to_string_lossy().into_owned(), g.name)).collect();
         let (_, total) = over_limit(gb);
-        done(Report { gone, total, limit });
+        done(Report { stuck: all - gone.len(), gone, total, limit });
     });
 }
 
@@ -973,7 +988,8 @@ pub fn caps_to_settings(ev: &slint::winit_030::winit::event::WindowEvent, w: &sl
 /// main.rs's winit hook: a numpad key pressed while a hotkey button waits for keys becomes that numpad key (ownkeys.rs
 /// numpad), not the main keyboard key that types the same character. true = it was taken (Slint doesn't get it).
 pub fn numpad_to_settings(ev: &slint::winit_030::winit::event::WindowEvent, w: &slint::Weak<AppWindow>) -> bool {
-    let (Some((name, (c, al, sh, su))), Some(a)) = (crate::ownkeys::numpad(ev), w.upgrade()) else { return false };
+    // + the main block's keys by place / key code (16 Dec 2026, ownkeys::placed)
+    let (Some((name, (c, al, sh, su))), Some(a)) = (crate::ownkeys::numpad(ev).or_else(|| crate::ownkeys::placed(ev)), w.upgrade()) else { return false };
     if !a.global::<crate::S>().get_listening() {
         return false;
     }
@@ -1028,6 +1044,18 @@ pub fn storage_after_save(a: &AppWindow) {
 pub fn storage_note(a: &AppWindow, r: echo_core::storagecap::Report) {
     let level = echo_core::storagecap::level(r.total, r.limit);
     let gb = r.limit / 1_000_000_000;
+    // clips that had to go but couldn't (no Trash on that drive, a file in use): nothing was deleted for good. Said
+    // once per run - the next saves try again and would say it each time; "favourites are over" would be wrong here
+    static STUCK_SAID: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+    if r.stuck > 0 && !STUCK_SAID.swap(true, std::sync::atomic::Ordering::Relaxed) {
+        let msg = format!("Echo couldn't move {} clip{} to the {} for the {gb} GB Storage limit, so nothing was deleted. Free up space by hand, or raise the limit", r.stuck, if r.stuck == 1 { "" } else { "s" }, bin());
+        let w = a.as_weak();
+        crate::notes::say_act(crate::notes::Kind::Info, msg, "Settings", move || {
+            if let Some(a) = w.upgrade() {
+                crate::cloud::open_settings_at(&a, "storage");
+            }
+        });
+    }
     if !r.gone.is_empty() {
         let items: Vec<crate::undo::Gone> = r.gone.into_iter().map(|(path, name)| crate::undo::Gone { path: path.into(), name, fav: false }).collect();
         let text = move |t: usize| {
@@ -1048,6 +1076,10 @@ pub fn storage_note(a: &AppWindow, r: echo_core::storagecap::Report) {
             cap_remember(level);
             return;
         }
+    }
+    if r.stuck > 0 {
+        cap_remember(level); // said above (once); the favourites message would be wrong
+        return;
     }
     cap_heads_up(a, level, r.total, gb);
 }

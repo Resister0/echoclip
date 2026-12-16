@@ -136,3 +136,20 @@ fn the_separate_tracks_stay_in_the_export_and_a_muted_row_stays_silent() {
     assert_eq!(e.export_plan(&ff(), "dc").expect("plan").tracks, 0);
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+/// 16 Dec 2026: a phone video stored on its side with a turn is sized as shown (upright), not as stored
+#[test]
+fn probe_swaps_size_for_a_rotated_video() {
+    let dir = std::env::temp_dir().join(format!("echo-rot-{}", std::process::id()));
+    let _ = std::fs::create_dir_all(&dir);
+    let (plain, rot) = (dir.join("plain.mp4"), dir.join("rot.mp4"));
+    let made = Command::new(ff()).args(["-v", "error", "-y", "-f", "lavfi", "-i", "testsrc2=s=320x180:r=30:d=1", "-c:v", "libx264"]).arg(&plain).status().is_ok_and(|s| s.success())
+        && Command::new(ff()).args(["-v", "error", "-y", "-display_rotation", "90", "-i"]).arg(&plain).args(["-c", "copy"]).arg(&rot).status().is_ok_and(|s| s.success());
+    if !made {
+        return; // no ffmpeg (or one too old for -display_rotation) here
+    }
+    assert_eq!(crate::edrender::probe(&ff(), &plain).0, 320);
+    let (w, h, ..) = crate::edrender::probe(&ff(), &rot);
+    assert_eq!((w, h), (180, 320), "shown upright");
+    let _ = std::fs::remove_dir_all(&dir);
+}

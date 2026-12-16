@@ -462,7 +462,7 @@ fn handle(a: &AppWindow, e: Ev) {
             }
         }
         Ev::Settings => settings_hook(a),
-        Ev::Show => show_window(a),
+        Ev::Show => crate::showkey::bring_up(a), // Linux: + the launch's token, out of minimized
         Ev::Update => {
             // the download progress box is in the window: show it
             show_window(a);
@@ -549,6 +549,10 @@ pub fn show_window(a: &AppWindow) {
 
 /// Quit for real (tray > Quit, or closing the window with "close to tray" off): stop the recorder + its helpers first.
 pub fn quit() {
+    crate::savewait::after_saves(quit_now); // 16 Dec 2026: a running save finishes first
+}
+
+fn quit_now() {
     if let Some(r) = rec() {
         r.shutdown();
     }
@@ -560,11 +564,14 @@ pub fn quit() {
 
 /// Window close button: hide to the tray when Echo's "close to tray" is on and a tray icon exists, else quit.
 pub fn close_requested(a: &AppWindow) -> slint::CloseRequestResponse {
-    let to_tray = rec().is_some_and(|r| r.settings().close_to_tray) && crate::tray::exists();
+    let (to_tray, minimize) = crate::tray::on_close(rec().is_some_and(|r| r.settings().close_to_tray), crate::tray::exists(), crate::tray::waiting());
     if to_tray {
         hide_hook(a);
         let _ = a.hide();
         slint::CloseRequestResponse::HideWindow
+    } else if minimize {
+        a.window().set_minimized(true);
+        slint::CloseRequestResponse::KeepWindowShown
     } else {
         quit();
         slint::CloseRequestResponse::HideWindow
@@ -1269,6 +1276,7 @@ fn watch_loop() {
     #[cfg(windows)]
     let (mut game_hwnd, mut vr_hwnd, mut want_seen, mut admin_warned): (isize, isize, (isize, u32), std::collections::HashSet<String>) = (0, 0, (0, 0), Default::default());
     let mut down = 0u32;
+    let mut wd = crate::watchdog::Watchdog::default();
     let mut call = false; // voice call seen on the last check (logs the change once)
     let mut last_fix = Instant::now() - Duration::from_secs(120);
     let mut mtime = settings_mtime();
@@ -1330,11 +1338,13 @@ fn watch_loop() {
         #[cfg(target_os = "linux")]
         {
             use echo_core::linuxutil;
-            if game.as_ref().map_or(true, |g| !linuxutil::pid_alive(g.1)) {
+            let flat = linuxutil::in_flatpak().then(recorder::game_in_front); // the Flatpak: by its sound (gamecheck.rs)
+            let gone = |g: &(String, u32)| crate::gamecheck::gone(g, &flat, linuxutil::pid_alive);
+            if game.as_ref().map_or(true, gone) {
                 if game.take().is_some() {
                     SYNC_SOON.store(true, Ordering::Relaxed);
                 }
-                if let Some((name, pid, exe)) = recorder::game_in_front() {
+                if let Some((name, pid, exe)) = flat.unwrap_or_else(recorder::game_in_front) {
                     recorder::log_line(&format!("game: {name} (pid {pid})"));
                     recorder::remember_game_pid(&name, &exe, pid);
                     game = Some((name, pid));
@@ -1408,9 +1418,11 @@ fn watch_loop() {
         let ready = reason.is_empty() && rec.pause_reason().is_empty() && rec.is_recording();
         crate::autorec::act(auto.step(cfg.auto_record, game.as_ref().map(|g| g.0.as_str()), ready, rec.session_secs().is_some()));
         let cur = rec.pause_reason();
-        // audio/video clocks split (PC slept, clock jumped): a fresh start fixes the clips
-        if cur.is_empty() && reason.is_empty() && !rec.busy() && rec.session_secs().is_none() && recorder::RESTART_REC.swap(false, Ordering::Relaxed) {
-            recorder::log_line("restarting the recorder (clock jump)");
+        // audio/video clocks split (PC slept, clock jumped), a capture part broke (GPU reset, device gone): a fresh start
+        // fixes it. 16 Dec 2026: during a Record too - the Record goes on over a restart (its sound is placed piece by
+        // piece, like after the watchdog's restarts); skipping it lost the rest of the Record's picture or sound
+        if cur.is_empty() && reason.is_empty() && !rec.busy() && recorder::RESTART_REC.swap(false, Ordering::Relaxed) {
+            recorder::log_line(if rec.session_secs().is_some() { "restarting the recorder (clock jump / capture broke) - the Record goes on" } else { "restarting the recorder (clock jump)" });
             start_rec(rec);
             down = 0;
             continue;
@@ -1450,8 +1462,8 @@ fn watch_loop() {
                 continue;
             }
         }
-        // running but broken (stuck, or an encoder inside ffmpeg died): restart, once a minute at most
-        if cur.is_empty() && !rec.busy() && rec.session_secs().is_none() && !FPS_TESTING.load(Ordering::Relaxed) && last_fix.elapsed().as_secs() > 60 {
+        // running but broken (stuck, or an encoder inside ffmpeg died): restart, once a minute at most; during a Record too
+        if cur.is_empty() && !rec.busy() && !FPS_TESTING.load(Ordering::Relaxed) && last_fix.elapsed().as_secs() > 60 {
             if let Some(why) = rec.health() {
                 last_fix = Instant::now();
                 recorder::log_line(&format!("recorder unhealthy ({why}) - restarting it"));
@@ -1471,16 +1483,21 @@ fn watch_loop() {
         } else {
             down = 0;
         }
+        wd.seen(rec.is_recording(), Instant::now());
         if down >= 2 {
             down = 0;
-            recorder::log_line("recorder stopped unexpectedly");
-            recorder::play_sound(Sound::Stopped, &cfg, false);
-            if last_fix.elapsed().as_secs() > 60 {
+            // 16 Dec 2026: loud once, then quiet retries (watchdog.rs) - it beeped every 6 s for a whole session
+            if let crate::watchdog::Act::Retry { loud, say } = wd.down(last_fix.elapsed()) {
                 last_fix = Instant::now();
-                toast("Recorder stopped", "Restarting it…", false);
+                recorder::log_line(if loud { "recorder stopped unexpectedly" } else { "recorder still stopped - trying again" });
+                if loud {
+                    recorder::play_sound(Sound::Stopped, &cfg, false);
+                    toast("Recorder stopped", "Restarting it…", false);
+                }
+                if say {
+                    toast("Recording stopped", "Echo keeps trying every 5 minutes. If it doesn't come back, restart Echo or your PC", false);
+                }
                 start_rec(rec);
-            } else {
-                toast("Recorder stopped", "Couldn't keep it running - open Echo", false);
             }
         }
     }
@@ -1498,10 +1515,10 @@ fn background_loops() {
             rec.stop_idle_serve(600);
             // faster-share-links: the smaller copies of share-first uploads (Echo Cloud), on a thread of their own
             if rec.swaps_waiting() { std::thread::spawn(move || rec.run_swaps()); }
-            let soon = SYNC_SOON.swap(false, Ordering::Relaxed);
-            if !soon && last.elapsed().as_secs() < 300 {
+            if !crate::gamecheck::sync_due(SYNC_SOON.load(Ordering::Relaxed), last.elapsed().as_secs()) { // within 30 s
                 continue;
             }
+            SYNC_SOON.store(false, Ordering::Relaxed);
             last = Instant::now();
             let _ = rec.cloud_sync(); // the library follows the disk; cloud.json changes show with cloud code
         }

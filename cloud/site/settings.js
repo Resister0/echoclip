@@ -103,7 +103,13 @@
 
   // one click through Discord's own "allow Echo?" page; a /link code for the Echo Discord when that isn't on
   async function linkDiscord() {
-    const r = await call("POST", "/auth/discord/link");
+    // the way back has to come to this tab (discordauth.js): a random value it keeps, the server gets it too
+    const b = new Uint8Array(16);
+    crypto.getRandomValues(b);
+    const bind = [...b].map((x) => x.toString(16).padStart(2, "0")).join("");
+    let kept = true;
+    try { sessionStorage.setItem("echo_dauth", bind); } catch { kept = false; }
+    const r = kept ? await call("POST", "/auth/discord/link", { bind }) : { no: "storage" };
     if (!r.no && r.x.url) { location.href = r.x.url; return; }
     const c = await call("POST", "/discord/link");
     if (c.no) { say(c.no, true); return; }

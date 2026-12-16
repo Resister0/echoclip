@@ -461,18 +461,6 @@ pub(super) fn app_group(program: &str) -> Option<usize> {
     }
 }
 
-/// Notes where an app track plays (OFF_AT / ON_AT), with a log line when that changes.
-#[allow(dead_code)]
-fn set_app_device(k: usize, off: bool, now: u64) {
-    let was = OFF_AT[k].load(Ordering::Relaxed) > ON_AT[k].load(Ordering::Relaxed);
-    (if off { &OFF_AT[k] } else { &ON_AT[k] }).store(now, Ordering::Relaxed);
-    if was != off {
-        log_line(&format!("audio: {} plays to {} - {}", APP_TRACKS[k],
-            if off { "another output device than the recorded default" } else { "the recorded default device" },
-            if off { "saved clips mix its track in" } else { "the mix has it already" }));
-    }
-}
-
 /// Every ~2 s: works out which processes are the game / voice chat / browsers and starts or
 /// stops a per-app loopback capture for each (whole process tree).
 #[cfg(windows)]
@@ -533,7 +521,7 @@ fn app_supervisor(groups: [Group; 4], stop: Arc<AtomicBool>, rate: u32, ch: u16)
             // which output device each app plays to: one look at the audio sessions every ~6 s (every 2 s until
             // each running app was heard once). Only while it plays - a quiet app keeps its last answer.
             tick = tick.wrapping_add(1);
-            let unknown = (0..4).any(|k| !want[k].is_empty() && OFF_AT[k].load(Ordering::Relaxed) == 0 && ON_AT[k].load(Ordering::Relaxed) == 0);
+            let unknown = (0..4).any(|k| !want[k].is_empty() && super::appmarks::unknown(k));
             if (unknown || tick % 3 == 0) && want.iter().any(|w| !w.is_empty()) {
                 if let Some(seen) = crate::winutil::audio_sessions(&super::outdev::desktop()) {
                     let now = now_ms();
@@ -545,7 +533,7 @@ fn app_supervisor(groups: [Group; 4], stop: Arc<AtomicBool>, rate: u32, ch: u16)
                         if k == 1 {
                             let apps: Vec<(u32, Vec<u32>)> = roots.iter().map(|r| (*r, process_tree(&procs, *r))).collect();
                             let Some(off) = voice_off_device(&apps, &seen, &mut voice_at) else { continue };
-                            set_app_device(k, off, now);
+                            super::appmarks::set_app_device(k, off, now);
                             continue;
                         }
                         // the app's whole process tree (Discord plays from a child process)
@@ -562,7 +550,7 @@ fn app_supervisor(groups: [Group; 4], stop: Arc<AtomicBool>, rate: u32, ch: u16)
                         if !on && !off {
                             continue;
                         }
-                        set_app_device(k, off, now);
+                        super::appmarks::set_app_device(k, off, now);
                     }
                 }
             }
@@ -943,20 +931,12 @@ static MIX_INC: [AtomicBool; 4] = [AtomicBool::new(true), AtomicBool::new(true),
 
 static MIC_MONO: AtomicBool = AtomicBool::new(false);
 
-/// 18 Nov 2026: when each app (Game/Discord/Browser/Music) was last heard on ANOTHER output device than the
-/// recorded default one / on the recorded one (now_ms, 0 = never; app_supervisor, Windows). Latest says "another"
-/// = the "everything" mix doesn't have it, so saving a clip mixes its own track into the mix (join) - for the
-/// WHOLE clip, and the recording itself does no extra work.
-static OFF_AT: [std::sync::atomic::AtomicU64; 4] = [const { std::sync::atomic::AtomicU64::new(0) }; 4];
-
-static ON_AT: [std::sync::atomic::AtomicU64; 4] = [const { std::sync::atomic::AtomicU64::new(0) }; 4];
-
 /// clip track numbers (a:3 game .. a:6 music) of the apps playing to another device than the recorded one
 pub(super) fn off_device_tracks() -> Vec<u32> {
     if MIX_APPS.load(Ordering::Relaxed) {
         return vec![]; // "only these apps" mixes from the app tracks already
     }
-    (0..4).filter(|&k| OFF_AT[k].load(Ordering::Relaxed) > ON_AT[k].load(Ordering::Relaxed)).map(|k| 3 + k as u32).collect()
+    super::appmarks::off_tracks()
 }
 
 /// the mic is added to the mix by ffmpeg (after the noise filter), not here
@@ -1079,12 +1059,8 @@ impl Writer {
         g.0.push_back(chunk);
         // ffmpeg stuck for longer than MAX_WAIT: the oldest sound goes, so memory stays small (the restart check
         // in the recorder notices a real hang)
-        let mut gone = 0;
-        while g.1 > self.cap && g.0.len() > 1 {
-            let c = g.0.pop_front().unwrap();
-            g.1 -= c.len();
-            gone += c.len();
-        }
+        let (q, n, _) = &mut *g;
+        let gone = super::sounddrop::drop_oldest(q, n, self.cap); // + asks for a restart (sounddrop.rs)
         drop(g);
         cv.notify_one();
         // once a minute with the total: a stuck ffmpeg wrote this line every few ms, and it pushed everything else
@@ -1122,6 +1098,7 @@ pub(super) fn audio_thread(out: ChildStdin, stop: Arc<AtomicBool>, rate: u32, ch
         spawn_capture(1, mic_name.clone(), bm.clone(), stop.clone(), rate, ch);
     }
     let groups: [Group; 4] = Default::default();
+    if super::outdev::voice().is_empty() { super::appmarks::forget_voice_device(); }
     if apps {
         app_supervisor(groups.clone(), stop.clone(), rate, ch);
         // GitHub #6: a voice chat device (outdev.rs) is the whole Voice chat track; the supervisor leaves track 4 alone
@@ -1130,7 +1107,7 @@ pub(super) fn audio_thread(out: ChildStdin, stop: Arc<AtomicBool>, rate: u32, ch
             let src = AppSrc { pid: 0, buf: Arc::new(Mutex::new(VecDeque::new())), stop: Arc::new(AtomicBool::new(false)), name: super::outdev::shown_name(&dev), heard: Default::default() };
             spawn_capture(2, dev, src.buf.clone(), stop.clone(), rate, ch);
             groups[1].lock().unwrap().push(src);
-            if let Some(off) = super::outdev::voice_off() { set_app_device(1, off, now_ms()); }
+            if let Some(off) = super::outdev::voice_off() { super::appmarks::set_app_device(1, off, now_ms()); }
         }
     }
     let ch = ch as usize;
@@ -1288,6 +1265,7 @@ pub(super) fn audio_thread(out: ChildStdin, stop: Arc<AtomicBool>, rate: u32, ch
         let no_mic = MIX_NO_MIC.load(Ordering::Relaxed);
         let inc = [MIX_INC[0].load(Ordering::Relaxed), MIX_INC[1].load(Ordering::Relaxed), MIX_INC[2].load(Ordering::Relaxed), MIX_INC[3].load(Ordering::Relaxed)];
         let game_d = super::gamevoice::from_desktop(); // the game plays on the voice device too: take it from desktop (gamevoice.rs)
+        let gv = f32::from_bits(APP_VOL[0].load(Ordering::Relaxed));
         for f in 0..(n / ch) {
             let r = f * ch..f * ch + ch;
             // mix: everything, or only the apps ticked in Settings > Audio (+ mic)
@@ -1295,7 +1273,7 @@ pub(super) fn audio_thread(out: ChildStdin, stop: Arc<AtomicBool>, rate: u32, ch
                 for i in r.clone() {
                     let mut x = if no_mic { 0.0 } else { m[i] };
                     for (gi, a) in g.iter().enumerate() {
-                        if inc[gi] { x += if gi == 0 && game_d { d[i] } else { a[i] }; }
+                        if inc[gi] { x += if gi == 0 { super::gamevoice::game_sample(d[i], a[i], game_d, gv) } else { a[i] }; }
                     }
                     put(&mut chunk, x);
                 }

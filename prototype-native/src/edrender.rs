@@ -1146,7 +1146,9 @@ impl Editor {
         let cat: String = units.iter().map(|(v, a)| if audio { format!("[{v}][{a}]") } else { format!("[{v}]") }).collect();
         g.push(format!("{cat}concat=n={n}:v=1:a={}[vc]{}", audio as u8, if audio { "[ac]" } else { "" }));
         keep.concat(&units.iter().map(|u| u.1.as_str()).collect::<Vec<_>>());
- let mut last = "vc".to_string();
+        let mut last = "vc".to_string();
+        // blur boxes before the zoom, as the preview (ed_boxes.rs)
+        crate::ed_boxes::blurs(&mut g, &self.p.boxes, w, h, &mut last);
         // zoom boxes: zoompan over the video, eased in/out (0.4 s), centred on the box (Echo's graph)
         let zooms: Vec<&BoxFx> = self.p.boxes.iter().filter(|b| b.kind == "zoom" && b.end - b.start >= 0.2 && b.w > 0.0 && b.h > 0.0).collect();
         if !zooms.is_empty() {
@@ -1159,7 +1161,7 @@ impl Editor {
                 cx += &format!("+{:.4}*{ramp}", b.x.clamp(0.0, 1.0) - 0.5);
                 cy += &format!("+{:.4}*{ramp}", b.y.clamp(0.0, 1.0) - 0.5);
             }
-            g.push(format!("[vc]zoompan=z='{z}':x='clip(({cx})*iw-iw/zoom/2\\,0\\,iw-iw/zoom)':y='clip(({cy})*ih-ih/zoom/2\\,0\\,ih-ih/zoom)':d=1:s={w}x{h}:fps={out_fps},setsar=1[vz]"));
+            g.push(format!("[{last}]zoompan=z='{z}':x='clip(({cx})*iw-iw/zoom/2\\,0\\,iw-iw/zoom)':y='clip(({cy})*ih-ih/zoom/2\\,0\\,ih-ih/zoom)':d=1:s={w}x{h}:fps={out_fps},setsar=1[vz]"));
             last = "vz".into();
         }
         // video layers (Echo's overlay graph): each piece timed to its spot, scaled to `scale` of the width, centred
@@ -1177,22 +1179,14 @@ impl Editor {
                 o.x, o.y, o.at.max(0.0), o.at.max(0.0) + len));
             last = format!("vo{i}");
         }
-        // blur / colour boxes (full-frame coordinates, so before the 9:16 crop)
-        for (i, b) in self.p.boxes.iter().filter(|b| (b.kind == "blur" || b.kind == "color" || (b.kind == "image" && sticks.iter().any(|s| std::ptr::eq(*s, *b)))) && b.end - b.start >= 0.05 && b.w > 0.0 && b.h > 0.0).enumerate() {
-            let bw = (((b.w.min(1.0) * w as f64).round() as u32).max(4) / 2 * 2).min(w);
-            let bh = (((b.h.min(1.0) * h as f64).round() as u32).max(4) / 2 * 2).min(h);
-            let bx = (((b.x - b.w / 2.0).max(0.0) * w as f64).round() as u32).min(w - bw);
-            let by = (((b.y - b.h / 2.0).max(0.0) * h as f64).round() as u32).min(h - bh);
+        // colour boxes and stickers (full-frame coordinates, so before the 9:16 crop; blur boxes: above, before the zoom)
+        for (i, b) in self.p.boxes.iter().filter(|b| (b.kind == "color" || (b.kind == "image" && sticks.iter().any(|s| std::ptr::eq(*s, *b)))) && b.end - b.start >= 0.05 && b.w > 0.0 && b.h > 0.0).enumerate() {
+            let (bw, bh, bx, by) = crate::ed_boxes::spot(b, w, h);
             let en = format!("enable='between(t,{:.3},{:.3})'", b.start.max(0.0), b.end);
             if b.kind == "image" {
                 let k = 1 + files.len() + sticks.iter().position(|s| std::ptr::eq(*s, b)).unwrap_or(0);
                 g.push(format!("[{k}:v]scale={bw}:{bh}:flags=lanczos,format=rgba,colorchannelmixer=aa={:.2}[im{i}]", b.opacity.clamp(0.0, 1.0)));
                 g.push(format!("[{last}][im{i}]overlay=x={bx}:y={by}:eof_action=pass:{en}[bx{i}]"));
-            } else if b.kind == "blur" {
-                let sg = b.blur.clamp(1.0, 200.0);
-                g.push(format!("[{last}]split[bm{i}][bs{i}]"));
-                g.push(format!("[bs{i}]crop={bw}:{bh}:{bx}:{by},gblur=sigma={sg:.1}:steps=3[bb{i}]"));
-                g.push(format!("[bm{i}][bb{i}]overlay=x={bx}:y={by}:{en}[bx{i}]"));
             } else {
                 let col: String = b.color.chars().filter(|c| c.is_ascii_hexdigit()).take(6).collect();
                 let col = if col.len() == 6 { col } else { "000000".into() };
@@ -1328,7 +1322,7 @@ fn grade(s: &crate::editor::Seg) -> String {
 }
 
 fn ff_path(p: &Path) -> String {
-    p.to_string_lossy().replace('\\', "/").replace(':', "\\:")
+    echo_core::recorder::ff_path(p) // one escaping for filter paths (an apostrophe broke every export)
 }
 
 pub fn hidden_cmd(exe: &Path) -> Command {
@@ -1410,11 +1404,9 @@ pub fn parse_track_app(line: &str) -> String {
 
 /// (width, height, has audio, audio track count) of a clip
 pub fn probe(ff: &Path, clip: &Path) -> (u32, u32, bool, u32) {
-    let o = hidden_cmd(&ffprobe(ff))
-        .args(["-v", "error", "-show_entries", "stream=codec_type,width,height", "-of", "csv=p=0"])
-        .arg(clip)
-        .stdin(Stdio::null())
-        .output();
+    // the turn of a phone video too; asked again without it if an old ffprobe (a system one on Linux) refuses that
+    let ask = |e: &str| hidden_cmd(&ffprobe(ff)).args(["-v", "error", "-show_entries", e, "-of", "csv=p=0"]).arg(clip).stdin(Stdio::null()).output();
+    let o = ask("stream=codec_type,width,height:stream_side_data=rotation").ok().filter(|o| o.status.success()).ok_or(()).or_else(|_| ask("stream=codec_type,width,height"));
     let mut r = (0, 0, false, 0);
     if let Ok(o) = o {
         for l in String::from_utf8_lossy(&o.stdout).lines() {
@@ -1423,6 +1415,11 @@ pub fn probe(ff: &Path, clip: &Path) -> (u32, u32, bool, u32) {
                 Some("video") if r.0 == 0 => {
                     r.0 = p.get(1).and_then(|x| x.parse().ok()).unwrap_or(0);
                     r.1 = p.get(2).and_then(|x| x.parse().ok()).unwrap_or(0);
+                    // a phone video filmed upright is stored on its side with a turn (4th field): ffmpeg turns it while
+                    // decoding, so its size as shown is swapped (16 Dec 2026, bug hunt E7: the export sized it 1920x1080)
+                    if p.get(3).and_then(|x| x.parse::<f64>().ok()).is_some_and(|d| (d.abs() as i64 + 45) / 90 % 2 == 1) {
+                        r = (r.1, r.0, r.2, r.3);
+                    }
                 }
                 Some("audio") => {
                     r.2 = true;
@@ -1500,7 +1497,7 @@ impl Editor {
     /// %TEMP%\echo-proto-reverse by file + span, so the next export of the same edit is quick.
     pub fn rev_jobs(&self, has_audio: bool) -> Vec<RevJob> {
         use std::hash::{Hash, Hasher};
-        let dir = std::env::temp_dir().join("echo-proto-reverse");
+        let dir = crate::ed_session::reverse_dir();
         let mut v: Vec<RevJob> = vec![];
         for s in self.p.segs.iter().filter(|s| s.rev() && !s.freeze() && s.end - s.start >= 0.05) {
             let src = s.src().map(PathBuf::from).unwrap_or_else(|| self.clip.clone());
@@ -1680,7 +1677,9 @@ pub fn run_export(plan: &ExportPlan, progress: &dyn Fn(f64), log: &dyn Fn(String
         c.args(venc).args(["-color_range", "tv", "-colorspace", "bt709", "-color_primaries", "bt709", "-color_trc", "bt709"]);
         c.args(["-movflags", "+faststart", "-progress", "pipe:1", "-nostats", "-f", "mp4"]).arg(&tmp_out);
         }
-        let Ok(mut ch) = c.stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped()).spawn() else { return false };
+        c.stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped());
+        // ends with Echo: it kept writing the export after a quit or a crash (16 Dec 2026, bug hunt E8)
+        let Ok(mut ch) = echo_core::childtie::spawn(c) else { return false };
         let errp = ch.stderr.take();
         let errt = std::thread::spawn(move || {
             let mut s = String::new();

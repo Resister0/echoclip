@@ -10,6 +10,17 @@ use crate::settings::Settings;
 // smaller Echo Cloud copies, no duplicate uploads, share-only uploads, reads for the server
 #[path = "cloudsave.rs"]
 mod cloudsave;
+#[path = "copyonce.rs"]
+mod copyonce; // one Echo Cloud copy of a clip at a time
+#[path = "statelock.rs"]
+mod statelock; // cloud.json / links.json: one change at a time
+#[path = "recorder/wholefile.rs"]
+mod wholefile; // lists saved through a whole new file, downloads that broke off not kept
+use wholefile::{download, download_checked, write_patient};
+#[path = "recorder/upcancel.rs"]
+mod upcancel; // Cancel stops the upload of the clip it was pressed for
+pub use upcancel::{cancel_upload, clear_cancel, take_cancel, up_cancelled, LINK_REL};
+use upcancel::cancel_for;
 // Echo Cloud uploads in parts, while the copy is being made
 #[path = "partup.rs"]
 mod partup;
@@ -29,6 +40,10 @@ pub use shrink::*;
 #[path = "recorder/echocloud.rs"]
 mod echocloud;
 pub use echocloud::*;
+// the automatic deletes: a clip's age, keeping a removed clip off the cloud downloads
+#[path = "recorder/autodel.rs"]
+mod autodel;
+pub use autodel::came_in; // the app's "Clean up now" goes by it too
 // uploads and share links
 #[path = "recorder/shares.rs"]
 mod shares;
@@ -53,6 +68,9 @@ pub use capture::*;
 mod audio;
 pub use audio::*;
 #[path = "recorder/outdev.rs"] mod outdev; pub use outdev::list_outputs; // the output devices desktop sound and voice chat come from (GitHub #6)
+#[path = "recorder/sounddrop.rs"] mod sounddrop; // sound ffmpeg didn't read: dropped after 8 s, then a restart
+#[path = "recorder/leftovers.rs"] mod leftovers; use leftovers::kill_leftovers; // helpers a crashed Echo left running
+#[path = "recorder/appmarks.rs"] mod appmarks; // where each app track plays (on the recorded device or another)
 #[path = "recorder/gamevoice.rs"] mod gamevoice; pub use gamevoice::GAME_DESKTOP_OFF; // a game's own voice chat on the voice device: the mix takes the game from desktop
 #[path = "recorder/micwatch.rs"] mod micwatch; pub use micwatch::MIC_VOICE_OFF; // a mic that only gives zeros: compared with a voice-call stream
 // game detection: the game in front, game names, the remembered games and their icons
@@ -273,8 +291,9 @@ pub struct Thumb {
 }
 
 /// Path inside a filtergraph option: forward slashes, escaped drive colon.
-fn ff_path(p: &Path) -> String {
-    p.to_string_lossy().replace('\\', "/").replace(':', "\\:")
+pub fn ff_path(p: &Path) -> String {
+    // 16 Dec 2026: an apostrophe (C:\Users\O'Brien) ended the quote - every export with the watermark failed
+    p.to_string_lossy().replace('\\', "/").replace(':', "\\:").replace('\'', r"'\\\''")
 }
 
 /// Feedback sounds, synthesised as a small WAV (no asset files needed).
@@ -506,42 +525,6 @@ pub fn ensure_ffmpeg() {
         }
         _ => log_line("ffmpeg: couldn't unpack the download"),
     }
-}
-
-/// Downloads like download(), then checks the file's fingerprint ("sha256:<hex>" or "sha1:<hex>") before it's used -
-/// a hacked or broken download is deleted instead of being run. "" = no check possible.
-fn download_checked(url: &str, to: &Path, want: &str) -> Result<(), String> {
-    download(url, to)?;
-    if want.is_empty() { return Ok(()); }
-    let (alg, hex) = want.split_once(':').ok_or("bad checksum")?;
-    let algo = match alg { "sha256" => &ring::digest::SHA256, "sha1" => &ring::digest::SHA1_FOR_LEGACY_USE_ONLY, _ => return Err("bad checksum".into()) };
-    let mut ctx = ring::digest::Context::new(algo);
-    let mut f = fs::File::open(to).map_err(err)?;
-    let mut buf = vec![0u8; 1 << 20];
-    loop {
-        let n = std::io::Read::read(&mut f, &mut buf).map_err(err)?;
-        if n == 0 { break; }
-        ctx.update(&buf[..n]);
-    }
-    let got: String = ctx.finish().as_ref().iter().map(|b| format!("{b:02x}")).collect();
-    if !got.eq_ignore_ascii_case(hex) {
-        let _ = fs::remove_file(to);
-        log_line(&format!("download: fingerprint mismatch for {url} (got {got}) - file deleted"));
-        return Err(format!("the download of {} didn't match its fingerprint", url.rsplit('/').next().unwrap_or(url)));
-    }
-    Ok(())
-}
-
-fn download(url: &str, to: &Path) -> Result<(), String> {
-    let tmp = to.with_extension("part");
-    if let Err(e) = crate::net::download(url, &tmp) {
-        log_line(&format!("download failed: {e}"));
-    }
-    if fs::metadata(&tmp).map_or(true, |m| m.len() < 1000) {
-        let _ = fs::remove_file(&tmp);
-        return Err(format!("download failed: {url}"));
-    }
-    fs::rename(&tmp, to).map_err(err)
 }
 
 pub fn log_path() -> PathBuf {
@@ -779,27 +762,6 @@ fn stop_strip_for(p: &Path) {
 
 /// fs::rename that waits a moment when Windows says the file is in use (a preview, a strip being made,
 /// antivirus): stops our own strip build for it, then retries for up to ~4 s.
-/// fs::write for Echo's small json files (favourites, titles/tags, links…): if Windows says the file is in use
-/// (a sync app / antivirus reading it), wait a moment and try again instead of showing "os error 32"
-fn write_patient(p: &Path, data: &str) -> Result<(), String> {
-    let mut tries = 0;
-    loop {
-        match fs::write(p, data) {
-            Ok(()) => return Ok(()),
-            Err(e) if tries < 12 && matches!(e.raw_os_error(), Some(32) | Some(33) | Some(5)) => {
-                tries += 1;
-                std::thread::sleep(Duration::from_millis(150));
-            }
-            Err(e) => {
-                log_line(&format!("write {}: {e}", p.display()));
-                return Err(if e.raw_os_error() == Some(32) {
-                    format!("{} is open in another program (a sync app?) - try again in a moment", p.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default())
-                } else { e.to_string() });
-            }
-        }
-    }
-}
-
 fn rename_patient(from: &Path, to: &Path) -> Result<(), String> {
     let mut tries = 0;
     loop {
@@ -821,12 +783,6 @@ fn rename_patient(from: &Path, to: &Path) -> Result<(), String> {
             }
         }
     }
-}
-
-/// Kill ffmpeg recorders left behind by a crashed Clipper (they block screen capture).
-fn kill_leftovers() {
-    #[cfg(windows)]
-    crate::winutil::kill_orphans(&["ffmpeg.exe", "rclone.exe"]);
 }
 
 /// editor export progress in 1/1000 (polled by the UI)
@@ -1150,7 +1106,8 @@ impl Recorder {
         for (_, dir) in self.clip_dirs() {
             for e in fs::read_dir(&dir).into_iter().flatten().flatten() {
                 let n = e.file_name().to_string_lossy().to_lowercase();
-                if [".importing.tmp", ".saving.tmp", ".compress.tmp", ".trimming.tmp", ".giftmp"].iter().any(|x| n.ends_with(x))
+                // .render.tmp: the editor's export (16 Dec 2026; one cut off by a crash stayed for good)
+                if [".importing.tmp", ".saving.tmp", ".compress.tmp", ".trimming.tmp", ".giftmp", ".render.tmp"].iter().any(|x| n.ends_with(x))
                     && modified(&e.path()).map_or(false, |t| t < old) && fs::remove_file(e.path()).is_ok() {
                     log_line(&format!("cleanup: removed leftover {n}"));
                 }
@@ -1423,13 +1380,18 @@ impl Recorder {
         }
         #[cfg(windows)]
         {
+            // usually a thumbnail / filmstrip / audio scan of ours still has the file open for a moment: wait and try
+            // again. 16 Dec 2026: no more killing every ffmpeg of Echo's here - that ended a Record's sound and its final
+            // join, share copies and imports. Only the automatic deletes come here; a clip still open waits for the next one
+            if let Some(why) = crate::recyclebin::bin_refuses(&p) {
+                return Err(why.into()); // the Bin would delete it for good: the clip stays (recyclebin.rs)
+            }
             let mut ok = crate::winutil::recycle(path);
-            if !ok {
-                // usually a thumbnail / filmstrip / audio scan of ours still has the file open: stop those
-                // helpers (never the recorder itself) and retry
-                let keep: Vec<u32> = self.child.lock().unwrap().as_ref().map(|c| c.id()).into_iter().collect();
-                crate::winutil::kill_children(&["ffmpeg.exe", "ffprobe.exe"], &keep);
-                std::thread::sleep(Duration::from_millis(500));
+            for wait in [500, 1500] {
+                if ok {
+                    break;
+                }
+                std::thread::sleep(Duration::from_millis(wait));
                 ok = crate::winutil::recycle(path);
             }
             if !ok {
@@ -1438,10 +1400,13 @@ impl Recorder {
         }
         #[cfg(not(windows))]
         {
-            // to the Trash (KDE / freedesktop), plain delete if gio is missing
-            let ok = sys_cmd("gio").arg("trash").arg(&p).stderr(Stdio::null()).status().map_or(false, |s| s.success());
-            if !ok { fs::remove_file(&p).map_err(err)?; }
+            // to the Trash, never for good (trash_linux.rs); if nothing takes it, the clip stays and the caller skips it
+            #[cfg(target_os = "linux")]
+            crate::trash_linux::trash(&p)?;
+            #[cfg(not(target_os = "linux"))]
+            fs::remove_file(&p).map_err(err)?;
         }
+        self.keep_off_downloads(path); // autodel.rs
         if !shot {
             self.remove_if_empty(p.parent());
         }
@@ -1507,26 +1472,7 @@ impl Recorder {
     fn thumb_time(&self, stem: &str) -> Option<f64> {
         fs::read_to_string(self.thumbs_dir().join(format!("{stem}.thumbt"))).ok()?.trim().parse().ok()
     }
-    /// Auto-cleanup: send clips older than `days` to the Recycle Bin (favourites are kept). Returns how many.
-    pub fn cleanup_old(&self, days: u32) -> u32 {
-        if days == 0 {
-            return 0;
-        }
-        let favs = self.favorites();
-        let cutoff = SystemTime::now().duration_since(SystemTime::UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0)
-            .saturating_sub(days as u64 * 86400);
-        let mut n = 0;
-        for c in self.list_clips() {
-            if c.modified < cutoff && !favs.contains(&c.name) && self.delete_clip(&c.path).is_ok() {
-                n += 1;
-            }
-        }
-        if n > 0 {
-            log_line(&format!("cleanup: {n} clips older than {days} days sent to the Recycle Bin"));
-        }
-        n
-    }
-
+    // cleanup_old (Auto-cleanup): recorder/autodel.rs
     /// Writes "Echo log <time>.txt" (log + previous log + settings without passwords/keys) for sending to someone who helps.
     pub fn support_file(&self) -> Result<String, String> {
         // ECHO_VERSION is set by the GitHub build (2.0.<n>); a hand build says "0.1.0 (built by hand)"
@@ -1782,3 +1728,4 @@ mod mark_tests {
         assert_eq!(mark_times(&[102.0, 104.3, 106.0], &[106.0]), vec![6.0]);
     }
 }
+

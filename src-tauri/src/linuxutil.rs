@@ -6,6 +6,8 @@ use std::os::unix::net::{SocketAddr, UnixListener, UnixStream};
 use std::sync::OnceLock;
 
 static LISTENER: OnceLock<UnixListener> = OnceLock::new();
+/// the activation token a second launch passed on, and when (Wayland: KWin lets a window forward only with one)
+static SHOW_TOKEN: std::sync::Mutex<Option<(String, std::time::Instant)>> = std::sync::Mutex::new(None);
 
 fn addr() -> Option<SocketAddr> {
     // abstract socket (no file): per user, gone when Echo exits
@@ -17,14 +19,59 @@ fn addr() -> Option<SocketAddr> {
 /// Otherwise this process now owns the socket.
 pub fn already_running() -> bool {
     let Some(a) = addr() else { return false };
-    if let Ok(mut s) = UnixStream::connect_addr(&a) {
-        let _ = s.write_all(b"show");
+    if ask_to_show(&a) {
         return true;
     }
-    if let Ok(l) = UnixListener::bind_addr(&a) {
-        let _ = LISTENER.set(l);
+    match UnixListener::bind_addr(&a) {
+        Ok(l) => {
+            let _ = LISTENER.set(l);
+        }
+        // 16 Dec 2026 (bug hunt A11): two Echos starting at once (two autostart entries) - the other one took the name
+        // between my two tries, so it runs: I'm the second copy (both recorded into the same buffer folder)
+        Err(_) => {
+            std::thread::sleep(std::time::Duration::from_millis(200));
+            return ask_to_show(&a);
+        }
     }
     false
+}
+
+/// the running Echo is asked to show its window. The launch's activation token goes first on a connection of its
+/// own: an Echo from before 16 Dec 2026 reads one 8-byte message and shows only for exactly "show" (bug hunt A14)
+fn ask_to_show(a: &SocketAddr) -> bool {
+    let Ok(mut s) = UnixStream::connect_addr(a) else { return false };
+    if let Some(t) = std::env::var("XDG_ACTIVATION_TOKEN").ok().filter(|t| !t.is_empty() && t.len() < 1000) {
+        let _ = s.write_all(format!("tok:{t}").as_bytes());
+        drop(s);
+        let Ok(s2) = UnixStream::connect_addr(a) else { return true };
+        s = s2;
+    }
+    let _ = s.write_all(b"show");
+    true
+}
+
+/// what a second launch said
+#[derive(Debug, PartialEq)]
+enum Said {
+    Show,
+    Token(String),
+    Other,
+}
+
+fn said(b: &[u8]) -> Said {
+    match b {
+        b"show" => Said::Show,
+        _ => match std::str::from_utf8(b).ok().and_then(|t| t.strip_prefix("tok:")) {
+            Some(t) if !t.is_empty() => Said::Token(t.to_string()),
+            _ => Said::Other,
+        },
+    }
+}
+
+/// the token the last second launch passed on (taken once, 5 s at most)
+pub fn show_token() -> Option<String> {
+    let t = SHOW_TOKEN.lock().unwrap_or_else(|e| e.into_inner()).take()?;
+    (t.1.elapsed() < std::time::Duration::from_secs(5)).then_some(t.0)
 }
 
 /// Calls `cb` whenever a second launch asks the running Echo to show itself.
@@ -32,11 +79,13 @@ pub fn listen_show(cb: impl Fn() + Send + 'static) {
     let Some(l) = LISTENER.get() else { return };
     std::thread::spawn(move || {
         for s in l.incoming().flatten() {
-            let mut b = [0u8; 8];
-            let mut s = s;
+            let mut b = Vec::new();
             let _ = s.set_read_timeout(Some(std::time::Duration::from_secs(1)));
-            if s.read(&mut b).map_or(false, |n| &b[..n] == b"show") {
-                cb();
+            let _ = s.take(1024).read_to_end(&mut b);
+            match said(&b) {
+                Said::Show => cb(),
+                Said::Token(t) => *SHOW_TOKEN.lock().unwrap_or_else(|e| e.into_inner()) = Some((t, std::time::Instant::now())),
+                Said::Other => {}
             }
         }
     });
@@ -473,5 +522,32 @@ mod install_tests {
         assert_eq!(super::install_for("ID=\"opensuse-tumbleweed\"\nID_LIKE=\"opensuse suse\"\n", false, "wl-clipboard"), "sudo zypper install wl-clipboard");
         assert_eq!(super::install_for("ID=gentoo\n", false, "wl-clipboard"), "with your package manager");
         assert_eq!(super::install_for("ID=bazzite\nID_LIKE=fedora\n", true, "wl-clipboard"), "or use Echo's Flatpak");
+    }
+}
+
+#[cfg(test)]
+mod show_tests {
+    use super::{said, Said};
+
+    #[test]
+    fn show_message_carries_the_token() {
+        assert_eq!(said(b"show"), Said::Show, "what every Echo sends");
+        assert_eq!(said(b"tok:kwin-1234_abc"), Said::Token("kwin-1234_abc".into()));
+        assert_eq!(said(b"tok:"), Said::Other);
+        assert_eq!(said(b"sho"), Said::Other);
+        // an Echo from before reads 8 bytes: the token's message is never its "show"
+        assert_ne!(&b"tok:kwin-1234_abc"[..8], b"show");
+    }
+
+    #[test]
+    fn a_failed_bind_tries_connect_again() {
+        // a name nobody listens on: no second try finds anyone, so this copy runs (and doesn't hang)
+        use std::os::linux::net::SocketAddrExt;
+        let a = std::os::unix::net::SocketAddr::from_abstract_name(format!("echo-test-none-{}", std::process::id()).as_bytes()).unwrap();
+        assert!(!super::ask_to_show(&a));
+        // one that listens: the second copy hands over
+        let l = std::os::unix::net::UnixListener::bind_addr(&a).unwrap();
+        assert!(super::ask_to_show(&a));
+        drop(l);
     }
 }

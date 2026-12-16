@@ -7,7 +7,20 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
 pub const TITLE: &str = "Finish in your browser";
-pub const MSG: &str = "Allow Echo on Discord's page in your browser. Echo signs in by itself as soon as you're done.";
+/// the waiting box's text with the code. The browser asks "does Echo show this code?" before it signs Echo in, so a
+/// sign-in link someone else sent can't hand them your account (15 Dec 2026, cloud/src/discordauth.js)
+pub fn msg(code: &str) -> String {
+    format!("Allow Echo on Discord's page in your browser. When it asks, check that it shows the code {code}. Echo signs in by itself as soon as you're done.")
+}
+
+/// the code from the hash the browser gets: its first 8 letters as XXXX-XXXX (the server's echoCode())
+pub fn code(hash: &str) -> String {
+    let h = hash.get(..8).unwrap_or(hash).to_uppercase();
+    match h.get(..4) {
+        Some(a) => format!("{a}-{}", &h[4..]),
+        None => h,
+    }
+}
 /// the two sign-in buttons in Settings > Cloud (their act names come from settings.rs)
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum SignIn {
@@ -36,14 +49,15 @@ fn run_out(seen: bool, waited: Duration) -> bool {
 
 /// the whole sign-in, in the background: opens Discord's page, then waits for the browser. `stop` = Cancel.
 /// Opening asks the server first, which took 2.5 s on a slow connection and held the window (13 Dec 2026).
-pub fn run(stop: &AtomicBool) -> Result<String, String> {
+/// (secret, hash) = echocloud_discord_keys(), made before the box opens so it can show the code.
+pub fn run(stop: &AtomicBool, secret: &str, hash: &str) -> Result<String, String> {
     let rc = rec().ok_or_else(|| "Echo Cloud didn't sign you in - try again".to_string())?;
-    let (url, secret) = rc.echocloud_discord_begin()?;
+    let url = rc.echocloud_discord_begin(hash)?;
     if stop.load(Ordering::Relaxed) {
         return Err(String::new()); // cancelled before the page opened: no browser any more
     }
     crate::open_url(&url);
-    wait(&secret, stop)
+    wait(secret, stop)
 }
 
 /// asks until the browser is done, then connects Echo Cloud with that token. Err("") = cancelled.
@@ -99,6 +113,13 @@ mod tests {
         assert!(!run_out(false, Duration::from_secs(1)));
         assert!(run_out(true, Duration::from_secs(1)));
         assert!(run_out(false, Duration::from_secs(120)));
+    }
+    #[test]
+    fn the_code_matches_the_browsers() {
+        // the server's echoCode() of the same hash (cloud/test/discordauth.test.mjs)
+        assert_eq!(code("3fa9c210aaaa"), "3FA9-C210");
+        assert_eq!(code("ab"), "AB");
+        assert!(msg("3FA9-C210").contains("3FA9-C210"));
     }
     #[test]
     fn the_two_sign_in_buttons() {

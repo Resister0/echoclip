@@ -11,11 +11,10 @@
 //! - the sidebar's extra health lines: GPU busy, cloud busy %, cloud usage (drawHealth)
 use crate::cloud::{cloud_only, rel_of};
 use crate::{AppWindow, Lib, Play};
-use echo_core::recorder::{Recorder, UP_CANCEL, UP_PROGRESS};
+use echo_core::recorder::{Recorder, UP_PROGRESS};
 use slint::ComponentHandle;
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
-use std::sync::atomic::Ordering;
 use std::time::{Duration, Instant};
 
 fn lib() -> Option<Rc<crate::library::LibModel>> {
@@ -382,7 +381,7 @@ fn up_tick(a: &AppWindow) {
             crate::prog_btn(id, "Cancel", move || {
                 crate::prog_btn(id, "Cancelling…", || {});
                 if !UP_PROGRESS.lock().map(|p| p.rel.is_empty()).unwrap_or(true) {
-                    UP_CANCEL.store(true, Ordering::Relaxed);
+                    echo_core::recorder::cancel_upload(); // the clip this box shows; other uploads go on
                 }
                 if let Some(a) = w.upgrade() {
                     crate::toast(&a, "Upload cancelled - the clip stays on this PC (upload it any time from its cloud menu)");
@@ -518,7 +517,7 @@ pub fn health_lines(a: &AppWindow, r: &Recorder) -> Vec<(i32, String)> {
     let mut out = vec![];
     // late frames since the last draw (Windows GPU capture counts them; Linux has no counter, like Echo)
     #[cfg(windows)]
-    let now = (echo_core::gpucap::FRAMES.load(Ordering::Relaxed), echo_core::gpucap::LATE.load(Ordering::Relaxed));
+    let now = { use std::sync::atomic::Ordering; (echo_core::gpucap::FRAMES.load(Ordering::Relaxed), echo_core::gpucap::LATE.load(Ordering::Relaxed)) };
     #[cfg(not(windows))]
     let now = (0u64, 0u64);
     if let Some((f0, l0)) = FRAMES.with(|p| p.get()) {

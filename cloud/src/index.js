@@ -16,11 +16,11 @@ import { CARD_CSS, SIDE_CSS, ago, clipCard, clipSide, clipsPage, findJson, short
 /// pages the Worker makes with the site's own header and footer: its stylesheets, its scripts and the theme line before them
 const SITE_CSP = "default-src 'none'; script-src 'self' 'sha256-ixmgL8FRSqbaZ57vH9PG6ncXs4GVVUtMnUxtOdfhEv4='; connect-src 'self'; media-src 'self' blob:; img-src 'self' data: blob:; font-src 'self' data:; style-src 'self' 'unsafe-inline'; manifest-src 'self'; base-uri 'none'; form-action 'none'";
 import { peopleList, peopleRoutes } from "./people.js";
-import { DISCORD_COLUMNS, DISCORD_TABLES, botDone, botLink, botPending, botRoles, discordOf, discordStart, discordUnlink } from "./discord.js";
+import { DISCORD_COLUMNS, DISCORD_TABLES, botDone, botLink, botPending, botRoles, discordOf, discordStart, discordUnlink, roleGoes } from "./discord.js";
 import { HAND_TABLES, handMake, handPage, handUse, safeNext } from "./hand.js";
 import { WEBUSE_TABLES, noteSigned, profileRoutes, webUse } from "./webuse.js";
-import { DISCORD_AUTH_TABLES, discordRoutes } from "./discordauth.js";
-import { PLAN_BACKFILL, PLAN_COLUMNS, planName, settle } from "./planstate.js";
+import { DISCORD_AUTH_COLUMNS, DISCORD_AUTH_TABLES, discordRoutes } from "./discordauth.js";
+import { PLAN_BACKFILL, PLAN_COLUMNS, newerEvent, planName, settle } from "./planstate.js";
 import { SETTINGS_COLUMNS, settingsRoutes } from "./settings.js";
 import { gateHtml, goneHtml, messageHtml, reportForm, reportResult, shell, thanksPlan } from "./pages.js";
 import { oldEcho, startParts } from "./upkeep.js";
@@ -40,7 +40,7 @@ import { followersOf, FOLLOW_CSS } from "./followers.js";
 import { ZONES, ZONE_TABLES, bumpIn, unbumpIn, firstIn, cleanupZones, rowsIn, zoneOf, zoneFirst } from "./zonedays.js";
 import { pcKeyOf } from "./pcnum.js";
 import { STORE_PATH, storeInstaller } from "./storedl.js";
-import { logSender } from "./logref.js";
+import { dropOldLogs, logSender } from "./logref.js";
 import { monthProblem, noteNew, runNewAccWatch } from "./newacc.js";
 import { WorkerEntrypoint } from "cloudflare:workers";
 // Echo Cloud server: sign in with an email code, usage / quota, and short-lived R2 keys that only
@@ -1042,12 +1042,9 @@ async function logRead(req, env, id) {
     "x-content-type-options": "nosniff", "content-security-policy": "sandbox",
   } });
 }
-/// Daily (cron): logs older than LOG_DAYS go
+/// Daily (cron): logs older than LOG_DAYS go (logref.js dropOldLogs: every page of the list)
 async function cleanupLogs(env) {
-  const l = await env.BUCKET.list({ prefix: "logs/", limit: 1000 });
-  const old = l.objects.filter((o) => now() - Math.floor(new Date(o.uploaded).getTime() / 1000) > LOG_DAYS * 86400).map((o) => o.key);
-  if (old.length) await env.BUCKET.delete(old);
-  console.log("logs: deleted", old.length);
+  console.log("logs: deleted", await dropOldLogs(env.BUCKET, LOG_DAYS, now()));
 }
 
 /// Daily (cron): a copy of the database (accounts, sessions, share links) in R2 under backups/, the last 14 kept.
@@ -1336,6 +1333,7 @@ async function deleteAccount(req, user, env) {
   const shares = (await env.DB.prepare("SELECT id FROM shares WHERE user_id = ?").bind(user.id).all()).results || [];
   for (let i = 0; i < shares.length; i += 500) await env.BUCKET.delete(shares.slice(i, i + 500).flatMap((r) => [`thumbs/${r.id}.jpg`, `pv/${r.id}.mp4`]));
   await env.DB.batch([
+    ...[roleGoes(env, user)].filter(Boolean),
     env.DB.prepare("DELETE FROM shares WHERE user_id = ?").bind(user.id),
     env.DB.prepare("DELETE FROM sessions WHERE user_id = ?").bind(user.id),
     env.DB.prepare("DELETE FROM codes WHERE email = ?").bind(user.email),
@@ -2168,6 +2166,8 @@ async function migrate(env) {
     if (!cols.has(c)) await env.DB.prepare(`ALTER TABLE users ADD COLUMN ${c} ${type}`).run();
   }
   for (const q of PLAN_BACKFILL) await env.DB.prepare(q).run();
+  const dacols = new Set(((await env.DB.prepare("PRAGMA table_info(discord_auth)").all()).results || []).map((c) => c.name));
+  for (const [c, type] of DISCORD_AUTH_COLUMNS) if (!dacols.has(c)) await env.DB.prepare(`ALTER TABLE discord_auth ADD COLUMN ${c} ${type}`).run();
   const sucols = new Set(((await env.DB.prepare("PRAGMA table_info(supporters)").all()).results || []).map((c) => c.name));
   for (const [c, type] of SUPPORTER_COLUMNS) if (!sucols.has(c)) await env.DB.prepare(`ALTER TABLE supporters ADD COLUMN ${c} ${type}`).run();
   const prcols = new Set(((await env.DB.prepare("PRAGMA table_info(profiles)").all()).results || []).map((c) => c.name));
@@ -2709,8 +2709,7 @@ async function polarWebhook(req, env) {
   if (!user) { console.log("polar: no Echo user for", type, s.id, uid); return json({ ok: true }, 202); }
   // a late retry of an older event must not undo a newer one (e.g. "active" arriving after "revoked")
   const at = Date.parse(s.modified_at || ev.timestamp || "") || 0;
-  if (at && at < (user.polar_at || 0)) { console.log("polar: old event skipped", type, s.id); return json({ ok: true }, 202); }
-  if (at) await env.DB.prepare("UPDATE users SET polar_at = ? WHERE id = ?").bind(at, uid).run();
+  if (!(await newerEvent(env, uid, at))) { console.log("polar: old event skipped", type, s.id); return json({ ok: true }, 202); }
   let gb = Number(s.product && s.product.metadata && s.product.metadata.quota_gb);
   if (!gb && s.product_id) {
     try { const p = await polar(env, "GET", `/v1/products/${s.product_id}`); gb = Number(p.metadata && p.metadata.quota_gb); } catch { /* logged */ }

@@ -34,6 +34,13 @@ pub(super) struct Seen {
     pub on_desktop: bool,
 }
 
+/// the Game part of the "only these apps" mix: from the desktop device it still takes the Game volume - the slider did
+/// nothing there (16 Dec 2026, bug hunt R19). `desktop` already has the desktop volume, `game` the game's own.
+#[inline]
+pub(super) fn game_sample(desktop: f32, game: f32, from_desktop: bool, game_vol: f32) -> f32 {
+    if from_desktop { desktop * game_vol } else { game }
+}
+
 /// The answer for this round. `desktop` / `voice` = the chosen devices ("" = default / by app), `game` = a game is open,
 /// `seen` = its sessions now (None = it plays nothing right now), `last` = the answer so far.
 #[allow(dead_code)]
@@ -75,6 +82,12 @@ pub(super) fn watch(tree: &[u32], seen: &[(u32, bool)]) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn game_volume_applies_from_the_desktop_device() {
+        assert_eq!(super::game_sample(0.5, 0.2, true, 0.5), 0.25, "the Game slider at 50 %");
+        assert_eq!(super::game_sample(0.5, 0.2, false, 0.5), 0.2, "its own track has the volume already");
+    }
 
     const GAME: &str = "Game (Elgato Virtual Audio)";
     const VOICE: &str = "Voice chat (Elgato Virtual Audio)";

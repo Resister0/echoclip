@@ -137,7 +137,8 @@ fn shared_lib() -> Result<std::sync::Arc<libloading::Library>, String> {
 /// Load libmpv in the background if it isn't loaded (cheap to call often)
 pub fn warm() {
     use std::sync::atomic::Ordering;
-    if MISSING.load(Ordering::Acquire) || KEPT.lock().map(|k| k.is_some()).unwrap_or(true) || WARMING.swap(true, Ordering::AcqRel) {
+    // try_lock: while it's being loaded (the AppImage's check can take a few seconds) the window doesn't wait for it
+    if MISSING.load(Ordering::Acquire) || KEPT.try_lock().map(|k| k.is_some()).unwrap_or(true) || WARMING.swap(true, Ordering::AcqRel) {
         return;
     }
     std::thread::spawn(|| {
@@ -150,7 +151,7 @@ pub fn warm() {
 
 /// Stop keeping libmpv: it's unloaded once no player uses it any more. True if it was kept.
 pub fn let_go() -> bool {
-    KEPT.lock().map(|mut k| k.take().is_some()).unwrap_or(false)
+    KEPT.try_lock().map(|mut k| k.take().is_some()).unwrap_or(false)
 }
 
 fn load_api() -> Result<Api, String> {

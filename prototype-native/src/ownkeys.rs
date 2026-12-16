@@ -67,6 +67,51 @@ pub fn numpad(ev: &winit::event::WindowEvent) -> Option<(String, (bool, bool, bo
     numpad_name(&format!("{code:?}")).map(|n| (n, MODS.with(|x| x.get())))
 }
 
+/// A key of the main block pressed (letters, digits, - = [ ] \\ ; ' ` , . /): the name Echo's key reader will match, and
+/// the held modifiers. 16 Dec 2026 (bug hunt A3): Settings read the character a key types through a US table, so the
+/// Danish Shift+8 "(" was saved as Shift+9 and AZERTY Alt+1 "&" as Alt+7. None = Settings' own text decides (as before).
+pub fn placed(ev: &winit::event::WindowEvent) -> Option<(String, (bool, bool, bool, bool))> {
+    use winit::event::{ElementState, WindowEvent};
+    use winit::keyboard::PhysicalKey;
+    let WindowEvent::KeyboardInput { event, .. } = ev else { return None };
+    let PhysicalKey::Code(code) = event.physical_key else { return None };
+    if event.state != ElementState::Pressed || event.repeat {
+        return None;
+    }
+    #[cfg(windows)]
+    let layout = {
+        use winit::platform::scancode::PhysicalKeyExtScancode;
+        event.physical_key.to_scancode().and_then(echo_core::hotkey::name_at)
+    };
+    #[cfg(not(windows))]
+    let layout = None;
+    #[cfg(windows)]
+    let by_place = false;
+    #[cfg(not(windows))]
+    let by_place = echo_core::hotkey::by_place();
+    pick(&format!("{code:?}"), layout, cfg!(windows), by_place).map(|n| (n, MODS.with(|x| x.get())))
+}
+
+/// the main block's keys, whose character depends on the keyboard layout
+fn main_block(k: &str) -> bool {
+    (k.len() == 4 && k.starts_with("Key"))
+        || (k.len() == 6 && k.starts_with("Digit"))
+        || matches!(k, "Minus" | "Equal" | "BracketLeft" | "BracketRight" | "Backslash" | "Semicolon" | "Quote" | "Backquote" | "Comma" | "Period" | "Slash")
+}
+
+/// `place` = the key's place (winit), `layout` = Windows' name for the key there in the layout in use. Windows' hook
+/// matches the layout's key code; evdev matches the place; the KDE portal matches what the layout types, so there only
+/// the digits are taken (by place: the US table got them wrong) and letters stay with Settings' text.
+fn pick(place: &str, layout: Option<&str>, windows: bool, by_place: bool) -> Option<String> {
+    if !main_block(place) {
+        return None;
+    }
+    if windows {
+        return layout.filter(|l| main_block(l)).map(String::from);
+    }
+    (by_place || place.starts_with("Digit")).then(|| place.to_string())
+}
+
 /// winit's key name -> the numpad key Echo saves, None for any other key
 fn numpad_name(code: &str) -> Option<String> {
     let rest = code.strip_prefix("Numpad")?;
@@ -125,6 +170,24 @@ mod tests {
         // a numpad key the hotkeys can't bind, and the main keyboard's 8
         assert_eq!(numpad_name("NumpadEqual"), None);
         assert_eq!(numpad_name("Digit8"), None);
+    }
+
+    #[test]
+    fn shift_8_on_a_danish_layout_is_digit8() {
+        // Linux, evdev and the portal: the place; Windows: the layout's key code there (VK_8)
+        assert_eq!(pick("Digit8", None, false, true).as_deref(), Some("Digit8"));
+        assert_eq!(pick("Digit8", None, false, false).as_deref(), Some("Digit8"));
+        assert_eq!(pick("Digit8", Some("Digit8"), true, false).as_deref(), Some("Digit8"));
+        // and Settings takes the name as it is
+        assert_eq!(crate::settings::combo("Digit8", false, false, true, false, false).as_deref(), Some("Shift+Digit8"));
+        // AZERTY: the key labelled A sits where QWERTY has Q
+        assert_eq!(pick("KeyQ", Some("KeyA"), true, false).as_deref(), Some("KeyA"), "Windows: VK_A");
+        assert_eq!(pick("KeyQ", None, false, true).as_deref(), Some("KeyQ"), "evdev: the place");
+        assert_eq!(pick("KeyQ", None, false, false), None, "the portal: what it types, Settings' text");
+        // not the main block, or a key Windows has no name for here (the ISO key next to Shift)
+        assert_eq!(pick("F5", Some("F5"), true, false), None);
+        assert_eq!(pick("IntlBackslash", None, false, true), None);
+        assert_eq!(pick("Slash", None, true, false), None);
     }
 
     use winit::keyboard::KeyCode;

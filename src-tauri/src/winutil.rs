@@ -106,6 +106,28 @@ pub fn echo_elevated() -> bool {
     unsafe { token_elevated(windows::Win32::System::Threading::GetCurrentProcess()) == Some(true) }
 }
 
+/// The signed-in user is an administrator whose rights UAC holds back (a split token): asking for admin rights starts
+/// Echo as the SAME user. A standard user's prompt asks for another account's password, and Echo then ran as that
+/// account - its settings, an empty library, its Videos (16 Dec 2026, bug hunt A8).
+pub fn admin_held_back() -> bool {
+    use windows::Win32::Foundation::HANDLE;
+    use windows::Win32::Security::{GetTokenInformation, TokenElevationType, TokenElevationTypeLimited, TOKEN_ELEVATION_TYPE, TOKEN_QUERY};
+    use windows::Win32::System::Threading::{GetCurrentProcess, OpenProcessToken};
+    // SAFETY: the current-process pseudo handle; the token opened here is closed before returning.
+    unsafe {
+        let mut t = HANDLE::default();
+        if OpenProcessToken(GetCurrentProcess(), TOKEN_QUERY, &mut t).is_err() {
+            return false;
+        }
+        let mut e = TOKEN_ELEVATION_TYPE::default();
+        let mut n = 0u32;
+        let r = GetTokenInformation(t, TokenElevationType, Some(&mut e as *mut TOKEN_ELEVATION_TYPE as *mut core::ffi::c_void),
+            std::mem::size_of::<TOKEN_ELEVATION_TYPE>() as u32, &mut n);
+        let _ = CloseHandle(t);
+        r.is_ok() && e == TokenElevationTypeLimited
+    }
+}
+
 // SAFETY: callers pass a process handle that stays open through the call; the token opened here is closed inside.
 unsafe fn token_elevated(p: windows::Win32::Foundation::HANDLE) -> Option<bool> {
     use windows::Win32::Foundation::HANDLE;
@@ -314,7 +336,7 @@ pub fn open_windows() -> Vec<(u32, String, String)> {
 pub fn vr_game() -> Option<(u32, isize, String, String)> {
     use std::collections::HashMap;
     use std::sync::Mutex;
-    use std::time::{Duration, Instant};
+    use std::time::Instant;
     use windows::Win32::Foundation::{BOOL, LPARAM, RECT};
     use windows::Win32::UI::WindowsAndMessaging::{EnumWindows, GetWindowRect, IsIconic, IsWindowVisible};
     const RUNTIMES: &[&str] = &["vrserver.exe", "vrcompositor.exe", "ovrserver_x64.exe", "virtualdesktop.streamer.exe"];
@@ -348,8 +370,8 @@ pub fn vr_game() -> Option<(u32, isize, String, String)> {
     unsafe {
         let _ = EnumWindows(Some(each), LPARAM(&mut wins as *mut _ as isize));
     }
-    // pid -> (uses VR, checked at); "no" is checked again after 20 s (a game loads its VR library a bit after start)
-    static CACHE: Mutex<Option<HashMap<u32, (bool, Instant)>>> = Mutex::new(None);
+    // pid -> (uses VR, checked at, looks so far / None = it refused); recorder::vr_look_again says when to look again
+    static CACHE: Mutex<Option<HashMap<u32, (bool, Instant, Option<u8>)>>> = Mutex::new(None);
     let mut guard = CACHE.lock().unwrap_or_else(|e| e.into_inner());
     let cache = guard.get_or_insert_with(HashMap::new);
     cache.retain(|p, _| names.contains_key(p));
@@ -363,9 +385,10 @@ pub fn vr_game() -> Option<(u32, isize, String, String)> {
         if SKIP.contains(&n.as_str()) {
             continue;
         }
-        let e = cache.entry(pid).or_insert_with(|| (uses_vr(pid), Instant::now()));
-        if !e.0 && e.1.elapsed() > Duration::from_secs(20) {
-            *e = (uses_vr(pid), Instant::now());
+        let look = |n: u8| uses_vr(pid).map_or((false, Instant::now(), None), |u| (u, Instant::now(), Some(n)));
+        let e = cache.entry(pid).or_insert_with(|| look(1));
+        if crate::recorder::vr_look_again(e.0, e.2, e.1.elapsed().as_secs()) {
+            *e = look(e.2.unwrap_or(0) + 1);
         }
         if e.0 && best.map_or(true, |b| area > b.0) {
             best = Some((area, pid, h));
@@ -381,8 +404,8 @@ pub fn vr_game() -> Option<(u32, isize, String, String)> {
     Some((pid, h, stem, title))
 }
 
-/// The process loaded OpenVR / OpenXR / the Oculus runtime (= it's a VR app).
-fn uses_vr(pid: u32) -> bool {
+/// The process loaded OpenVR / OpenXR / the Oculus runtime (= it's a VR app). None = it can't be looked at.
+fn uses_vr(pid: u32) -> Option<bool> {
     use windows::Win32::System::Diagnostics::ToolHelp::{
         CreateToolhelp32Snapshot, Module32FirstW, Module32NextW, MODULEENTRY32W, TH32CS_SNAPMODULE, TH32CS_SNAPMODULE32,
     };
@@ -390,7 +413,7 @@ fn uses_vr(pid: u32) -> bool {
     // SAFETY: a module snapshot with a dwSize-initialised entry; the snapshot is closed below.
     unsafe {
         // fails for protected (anti-cheat) processes -> not detected, fine
-        let Ok(snap) = CreateToolhelp32Snapshot(TH32CS_SNAPMODULE | TH32CS_SNAPMODULE32, pid) else { return false };
+        let Ok(snap) = CreateToolhelp32Snapshot(TH32CS_SNAPMODULE | TH32CS_SNAPMODULE32, pid) else { return None };
         let mut e = MODULEENTRY32W { dwSize: std::mem::size_of::<MODULEENTRY32W>() as u32, ..Default::default() };
         let mut ok = Module32FirstW(snap, &mut e).is_ok();
         let mut found = false;
@@ -403,7 +426,7 @@ fn uses_vr(pid: u32) -> bool {
             ok = Module32NextW(snap, &mut e).is_ok();
         }
         let _ = CloseHandle(snap);
-        found
+        Some(found)
     }
 }
 
@@ -826,6 +849,10 @@ fn wide(s: &str) -> Vec<u16> {
 
 /// Move a file to the Recycle Bin (no dialogs). true = gone.
 pub fn recycle(path: &str) -> bool {
+    // 16 Dec 2026: never a quiet delete for good (recyclebin.rs; delete_clip says why first)
+    if crate::recyclebin::bin_refuses(std::path::Path::new(path)).is_some() {
+        return false;
+    }
     use windows::Win32::UI::Shell::{SHFileOperationW, FOF_ALLOWUNDO, FOF_NOCONFIRMATION, FOF_NOERRORUI, FOF_SILENT, FO_DELETE, SHFILEOPSTRUCTW};
     // pFrom must end with two NULs
     let mut from: Vec<u16> = path.encode_utf16().collect();
@@ -922,9 +949,19 @@ pub fn open_url(url: &str) -> bool {
 /// Start a program with admin rights (Windows shows its permission prompt).
 /// wait = true: waits and returns the exit code; false: returns Some(0) once it started. None = declined / failed.
 pub fn run_elevated(exe: &str, args: &str, wait: bool) -> Option<i32> {
+    elevated(exe, args, wait, false)
+}
+
+/// Echo itself with admin rights, its window shown: SW_HIDE in the start info hid the new Echo's first window too
+/// (16 Dec 2026, bug hunt A9)
+pub fn run_elevated_shown(exe: &str, args: &str) -> Option<i32> {
+    elevated(exe, args, false, true)
+}
+
+fn elevated(exe: &str, args: &str, wait: bool, show: bool) -> Option<i32> {
     use windows::Win32::System::Threading::{GetExitCodeProcess, WaitForSingleObject, INFINITE};
     use windows::Win32::UI::Shell::{ShellExecuteExW, SEE_MASK_NOCLOSEPROCESS, SHELLEXECUTEINFOW};
-    use windows::Win32::UI::WindowsAndMessaging::SW_HIDE;
+    use windows::Win32::UI::WindowsAndMessaging::{SW_HIDE, SW_SHOWNORMAL};
     let (verb, file, params) = (wide("runas"), wide(exe), wide(args));
     let mut info = SHELLEXECUTEINFOW {
         cbSize: std::mem::size_of::<SHELLEXECUTEINFOW>() as u32,
@@ -932,7 +969,7 @@ pub fn run_elevated(exe: &str, args: &str, wait: bool) -> Option<i32> {
         lpVerb: PCWSTR(verb.as_ptr()),
         lpFile: PCWSTR(file.as_ptr()),
         lpParameters: PCWSTR(params.as_ptr()),
-        nShow: SW_HIDE.0,
+        nShow: if show { SW_SHOWNORMAL.0 } else { SW_HIDE.0 },
         ..Default::default()
     };
     // SAFETY: `info` and its strings live through the call; the process handle is closed below.
@@ -949,6 +986,19 @@ pub fn run_elevated(exe: &str, args: &str, wait: bool) -> Option<i32> {
         let _ = CloseHandle(info.hProcess);
         Some(code as i32)
     }
+}
+
+/// Windows Security's "Controlled folder access" (ransomware protection) is on: it blocks programs it doesn't know -
+/// Echo's ffmpeg - from writing into Videos, Documents and Pictures (16 Dec 2026, bug hunt R20).
+pub fn controlled_folder_access() -> bool {
+    use windows::Win32::System::Registry::{RegGetValueW, HKEY_LOCAL_MACHINE, RRF_RT_REG_DWORD};
+    let key = wide(r"SOFTWARE\Microsoft\Windows Defender\Windows Defender Exploit Guard\Controlled Folder Access");
+    let name = wide("EnableControlledFolderAccess");
+    let mut v = 0u32;
+    let mut n = 4u32;
+    // SAFETY: a DWORD read into `v`, whose size `n` says.
+    let r = unsafe { RegGetValueW(HKEY_LOCAL_MACHINE, PCWSTR(key.as_ptr()), PCWSTR(name.as_ptr()), RRF_RT_REG_DWORD, None, Some(&mut v as *mut u32 as *mut core::ffi::c_void), Some(&mut n)) };
+    r.is_ok() && v == 1
 }
 
 /// HKCU\...\Run entry: Some(command) sets it, None removes it.
@@ -989,12 +1039,12 @@ fn kill_pid(pid: u32) {
 }
 
 /// Stops helper programs (ffmpeg.exe, rclone.exe…) left running by an earlier Echo that crashed or was
-/// killed: their parent is gone, or is another Echo / Clipper process.
-pub fn kill_orphans(names: &[&str]) {
+/// killed: their parent is gone, or is another Echo / Clipper process. Only those `ours` says are Echo's (its path).
+pub fn kill_orphans(names: &[&str], ours: &dyn Fn(&str) -> bool) {
     let me = std::process::id();
     let all = processes();
     for (pid, parent, name) in &all {
-        if !names.contains(&name.as_str()) || *parent == me {
+        if !names.contains(&name.as_str()) || *parent == me || !exe_path(*pid).is_some_and(|p| ours(&p)) {
             continue;
         }
         let parent_name = all.iter().find(|p| p.0 == *parent).map(|p| p.2.as_str());
@@ -1004,17 +1054,6 @@ pub fn kill_orphans(names: &[&str]) {
         };
         if orphan || !pid_alive(*parent) {
             kill_pid(*pid);
-        }
-    }
-}
-
-/// Stops this Echo's own helper programs with these names (e.g. a thumbnail ffmpeg still reading a clip),
-/// except the ones listed in `keep`.
-pub fn kill_children(names: &[&str], keep: &[u32]) {
-    let me = std::process::id();
-    for (pid, parent, name) in processes() {
-        if parent == me && names.contains(&name.as_str()) && !keep.contains(&pid) {
-            kill_pid(pid);
         }
     }
 }

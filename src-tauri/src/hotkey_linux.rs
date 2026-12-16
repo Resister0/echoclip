@@ -18,6 +18,8 @@ static PTT_CODE: Mutex<Vec<String>> = Mutex::new(Vec::new());
 static CB: OnceLock<Box<dyn Fn(u32) + Send + Sync>> = OnceLock::new();
 static FIRED: Mutex<Option<Instant>> = Mutex::new(None);
 static PORTAL: AtomicBool = AtomicBool::new(false);
+/// the portal has the keyboard, and evdev still reads the mice / controllers it can open (mouse-button keys)
+static EVDEV_TOO: AtomicBool = AtomicBool::new(false);
 static PORTAL_DIRTY: AtomicBool = AtomicBool::new(false);
 /// KDE shortcuts portal: our shortcut id -> Echo's key setting ("Alt+F10"), and Echo's key setting -> the key KDE
 /// really uses ("" = none). KDE keeps the key from the first confirmation; changing it in Echo doesn't change it there.
@@ -39,6 +41,17 @@ pub fn activation_token() -> Option<String> {
 pub fn kde_keys() -> Option<HashMap<String, String>> {
     if !PORTAL.load(Ordering::Relaxed) { return None; }
     Some(TRIGGERS.lock().unwrap().clone().unwrap_or_default())
+}
+
+/// keys are read by their place on the keyboard (evdev), not by what the layout types (the portal) - Settings' key
+/// capture saves the key's place then (16 Dec 2026)
+pub fn by_place() -> bool {
+    !PORTAL.load(Ordering::Relaxed)
+}
+
+/// mouse buttons work as keys although the portal has the keyboard (evdev reads the mice it can open)
+pub fn mouse_read() -> bool {
+    EVDEV_TOO.load(Ordering::Relaxed)
 }
 
 /// a(sa{sv}) from BindShortcuts' answer / ShortcutsChanged: remember each shortcut's trigger_description.
@@ -102,7 +115,7 @@ fn key_of(code: &str) -> Option<u16> {
         "ControlRight" => 97, "NumpadDivide" => 98, "PrintScreen" => 99, "AltRight" => 100, "Home" => 102,
         "ArrowUp" => 103, "PageUp" => 104, "ArrowLeft" => 105, "ArrowRight" => 106, "End" => 107,
         "ArrowDown" => 108, "PageDown" => 109, "Insert" => 110, "Delete" => 111, "Pause" => 119,
-        "MetaLeft" => 125, "MetaRight" => 126,
+        "MetaLeft" => 125, "MetaRight" => 126, "ContextMenu" => 127, // KEY_COMPOSE: the Menu key (16 Dec 2026)
         // mouse buttons (10 Dec 2026): BTN_MIDDLE, BTN_SIDE, BTN_EXTRA - evdev only, the portal can't bind them
         "Mouse3" => 274, "Mouse4" => 275, "Mouse5" => 276,
         // generic modifiers as a push-to-talk key
@@ -208,15 +221,28 @@ fn fire(ids: Vec<u32>) {
 
 pub fn start(cb: Box<dyn Fn(u32) + Send + Sync>) {
     let _ = CB.set(cb);
-    let readable = std::fs::read_dir("/dev/input").ok().map_or(0, |rd| rd.flatten()
-        .filter(|e| e.file_name().to_string_lossy().starts_with("event"))
-        .filter(|e| std::fs::File::open(e.path()).is_ok()).count());
-    if readable > 0 {
-        crate::recorder::log_line(&format!("hotkey: evdev ({readable} input devices)"));
+    // only a device with letter keys counts: a user outside the 'input' group may still read a game controller or a
+    // mouse (logind gives the seat those), and Echo then listened there and never heard a key all session (15 Dec 2026)
+    let (mut readable, mut keyboards) = (0, 0);
+    for e in std::fs::read_dir("/dev/input").into_iter().flatten().flatten() {
+        let name = e.file_name().to_string_lossy().into_owned();
+        if !name.starts_with("event") || std::fs::File::open(e.path()).is_err() { continue; }
+        readable += 1;
+        let caps = std::fs::read_to_string(format!("/sys/class/input/{name}/device/capabilities/key")).unwrap_or_default();
+        if has_letter_keys(&caps) { keyboards += 1; }
+    }
+    if keyboards > 0 {
+        crate::recorder::log_line(&format!("hotkey: evdev ({readable} input devices, {keyboards} with letter keys)"));
         std::thread::spawn(evdev_loop);
     } else {
         crate::recorder::log_line("hotkey: no access to /dev/input (not in the 'input' group) - using the KDE shortcuts portal");
         PORTAL.store(true, Ordering::Relaxed);
+        // a mouse it can still read keeps its buttons as keys, as before (the portal binds keyboard keys only)
+        if readable > 0 {
+            crate::recorder::log_line(&format!("hotkey: evdev too, for mouse buttons ({readable} devices without letter keys)"));
+            EVDEV_TOO.store(true, Ordering::Relaxed);
+            std::thread::spawn(evdev_loop);
+        }
         std::thread::spawn(|| {
             // the same failure every 5 s filled a log with one line (GNOME, 8 Dec 2026): each new one is written once
             let mut last = String::new();
@@ -236,43 +262,72 @@ fn portal_failed(e: String, last: &mut String) {
     crate::linuxutil::set_shortcuts_settled("no shortcut dialog on this desktop");
 }
 
+/// a device's key bitmap from sysfs (".../capabilities/key": hex words, the last one = keys 0-63) has A, Z and Space
+fn has_letter_keys(caps: &str) -> bool {
+    let words: Vec<u64> = caps.split_whitespace().rev().map(|w| u64::from_str_radix(w, 16).unwrap_or(0)).collect();
+    let has = |k: usize| words.get(k / 64).is_some_and(|w| w >> (k % 64) & 1 == 1);
+    has(30) && has(44) && has(57) // KEY_A, KEY_Z, KEY_SPACE
+}
+
 // ---------------- evdev ----------------
 
 /// shared key state across all keyboards (modifier on one device, key on another)
 static DOWN: Mutex<[bool; 768]> = Mutex::new([false; 768]);
 
 fn evdev_loop() {
-    let mut open: HashMap<std::path::PathBuf, ()> = HashMap::new();
+    // the devices a reader has open: a reader that ends (unplugged, a KVM switch, resume) takes its path out, so the
+    // same /dev/input/eventN is opened again when it comes back - it stayed "open" and was never read again while the
+    // file was back within the 3 s (16 Dec 2026, bug hunt A6)
+    let open: std::sync::Arc<Mutex<std::collections::HashSet<std::path::PathBuf>>> = Default::default();
     loop {
         if let Ok(rd) = std::fs::read_dir("/dev/input") {
             for e in rd.flatten() {
                 let p = e.path();
-                if !e.file_name().to_string_lossy().starts_with("event") || open.contains_key(&p) { continue; }
+                if !e.file_name().to_string_lossy().starts_with("event") || open.lock().unwrap_or_else(|e| e.into_inner()).contains(&p) { continue; }
                 if let Ok(f) = std::fs::File::open(&p) {
-                    open.insert(p.clone(), ());
-                    std::thread::spawn(move || read_dev(f));
+                    open.lock().unwrap_or_else(|e| e.into_inner()).insert(p.clone());
+                    let open = open.clone();
+                    std::thread::spawn(move || reader(f, &p, &open));
                 }
             }
         }
         // new devices (a keyboard plugged in later); dead ones are retried
         std::thread::sleep(Duration::from_secs(3));
-        open.retain(|p, _| p.exists());
+        open.lock().unwrap_or_else(|e| e.into_inner()).retain(|p| p.exists());
     }
+}
+
+/// one device's reader thread: reads until the device goes, then frees its path
+fn reader(f: std::fs::File, p: &std::path::Path, open: &Mutex<std::collections::HashSet<std::path::PathBuf>>) {
+    read_dev(f);
+    open.lock().unwrap_or_else(|e| e.into_inner()).remove(p);
 }
 
 fn read_dev(mut f: std::fs::File) {
     use std::io::Read;
     let mut b = [0u8; 24 * 64]; // struct input_event = 24 bytes on 64-bit
+    // keys this device holds down: let go when it goes or drops events - a key held when the reader died stayed "down"
+    // and blocked every combo with it (16 Dec 2026)
+    let mut held: Vec<u16> = Vec::new();
+    let release = |held: &mut Vec<u16>| for code in held.drain(..) { key_event(code, 0) };
     loop {
-        let n = match f.read(&mut b) { Ok(0) | Err(_) => return, Ok(n) => n };
+        let n = match f.read(&mut b) { Ok(0) | Err(_) => break, Ok(n) => n };
         for ev in b[..n].chunks_exact(24) {
             let typ = u16::from_ne_bytes([ev[16], ev[17]]);
             let code = u16::from_ne_bytes([ev[18], ev[19]]);
             let val = i32::from_ne_bytes([ev[20], ev[21], ev[22], ev[23]]);
+            if typ == 0 && code == 3 { release(&mut held); continue; } // SYN_DROPPED: what's down is unknown now
             if typ != 1 || code as usize >= 768 { continue; } // EV_KEY only
-            key_event(mouse_alias(code), val);
+            let code = mouse_alias(code);
+            match val {
+                1 if !held.contains(&code) => held.push(code),
+                0 => held.retain(|&c| c != code),
+                _ => {}
+            }
+            key_event(code, val);
         }
     }
+    release(&mut held);
 }
 
 /// some mice send their side buttons as BTN_BACK / BTN_FORWARD instead of BTN_SIDE / BTN_EXTRA: the same Mouse4 / Mouse5
@@ -385,11 +440,43 @@ fn portal_loop() -> Result<(), String> {
         if let Some(v) = it.get_refarg() { take_shortcuts(&*v); }
         true
     }).map_err(|e| e.to_string())?;
+    // 16 Dec 2026 (bug hunt A13): the desktop closed Echo's session, or the portal restarted (a crash, an update) - the
+    // keys stopped until Echo restarted. Closed for the session in use binds again; a new portal starts over.
+    let current: std::sync::Arc<Mutex<String>> = Default::default();
+    let restarted: std::sync::Arc<AtomicBool> = Default::default();
+    {
+        let current = current.clone();
+        conn.add_match(MatchRule::new_signal("org.freedesktop.portal.Session", "Closed"), move |_: (), _, msg| {
+            let path = msg.path().map(|p| p.to_string()).unwrap_or_default();
+            if closed_is_mine(&path, &current.lock().unwrap_or_else(|e| e.into_inner())) {
+                crate::recorder::log_line("hotkey: portal: the desktop closed Echo's shortcut session - binding again");
+                PORTAL_DIRTY.store(true, Ordering::Relaxed);
+            }
+            true
+        }).map_err(|e| e.to_string())?;
+        let restarted = restarted.clone();
+        // gone, then a new owner: a restart (a new owner alone is the portal starting on Echo's first call)
+        let mut went = false;
+        conn.add_match(MatchRule::new_signal("org.freedesktop.DBus", "NameOwnerChanged"), move |_: (), _, msg| {
+            if let (Some(name), Some(old), Some(new)) = msg.get3::<String, String, String>() {
+                if name == "org.freedesktop.portal.Desktop" {
+                    went |= !old.is_empty() && new.is_empty();
+                    if went && !new.is_empty() {
+                        restarted.store(true, Ordering::Relaxed);
+                    }
+                }
+            }
+            true
+        }).map_err(|e| e.to_string())?;
+    }
     let mut bound_at: Option<Instant> = None;
     let mut n = 0u32;
     PORTAL_DIRTY.store(true, Ordering::Relaxed);
     let mut session: Option<dbus::Path<'static>> = None;
     loop {
+        if restarted.load(Ordering::Relaxed) {
+            return Err("the portal started again - binding the keys again".into());
+        }
         if PORTAL_DIRTY.swap(false, Ordering::Relaxed) {
             // a session's shortcuts can only be bound once: close it and make a new one
             if let Some(s) = session.take() {
@@ -411,7 +498,12 @@ fn portal_loop() -> Result<(), String> {
             let mut list: Vec<(String, PropMap)> = Vec::new();
             let mut idk: HashMap<String, String> = HashMap::new();
             let combos: Vec<(String, u32)> = COMBOS.lock().unwrap().iter().map(|c| (c.keys.clone(), c.seconds)).collect();
-            let map = portal_groups(&combos);
+            let mut map = portal_groups(&combos);
+            let ids_file = crate::settings::data_dir().join("portal-ids.json");
+            let mut saved: HashMap<String, String> = std::fs::read_to_string(&ids_file).ok().and_then(|t| serde_json::from_str(&t).ok()).unwrap_or_default();
+            if keep_ids(&mut map, &mut saved) {
+                let _ = std::fs::write(&ids_file, serde_json::to_string(&saved).unwrap_or_default());
+            }
             for (id, keys, jobs) in &map {
                 let what: Vec<String> = jobs.iter().map(|s| match *s { 0 => "Screenshot".to_string(), s if s == u32::MAX => "Bookmark".into(),
                     SHOW => "Show / hide Echo".into(),
@@ -439,6 +531,7 @@ fn portal_loop() -> Result<(), String> {
             opt.insert("handle_token".into(), Variant(Box::new(format!("{tok}b")) as Box<dyn RefArg>));
             let _: (dbus::Path,) = proxy.method_call(iface, "BindShortcuts", (sp.clone(), list, "", opt)).map_err(|e| e.to_string())?;
             crate::recorder::log_line("hotkey: shortcuts sent to the KDE portal (confirm them in the KDE dialog)");
+            *current.lock().unwrap_or_else(|e| e.into_inner()) = sp.to_string();
             session = Some(sp);
             bound_at.get_or_insert_with(Instant::now);
         }
@@ -466,6 +559,35 @@ fn portal_groups(combos: &[(String, u32)]) -> Vec<(String, String, Vec<u32>)> {
     out
 }
 
+/// a Session.Closed signal is for the session in use (not one Echo closed itself to bind again)
+fn closed_is_mine(closed: &str, current: &str) -> bool {
+    !current.is_empty() && closed == current
+}
+
+/// Each key keeps the shortcut id it got the first time (saved in portal-ids.json, never taken back): the ids were list
+/// places, and KDE keeps the key it stored per id - deleting the first row moved every other key to another job (Alt+F10
+/// saved 3 min, 16 Dec 2026, bug hunt A7). A key seen for the first time keeps its place's id (so a setup from before
+/// keeps every id it had); one whose place's id is taken gets a new number. "show" stays "show".
+fn keep_ids(groups: &mut [(String, String, Vec<u32>)], saved: &mut HashMap<String, String>) -> bool {
+    let mut changed = false;
+    for g in groups.iter_mut() {
+        if g.0 == "show" {
+            continue;
+        }
+        if let Some(id) = saved.get(&g.1) {
+            g.0 = id.clone();
+            continue;
+        }
+        if saved.values().any(|v| *v == g.0) {
+            let n = saved.values().filter_map(|v| v.strip_prefix('k')?.parse::<u32>().ok()).max().map_or(0, |m| m + 1);
+            g.0 = format!("k{n}");
+        }
+        saved.insert(g.1.clone(), g.0.clone());
+        changed = true;
+    }
+    changed
+}
+
 /// While Echo's settings wait for a new key combo, hotkeys must not fire (else picking an
 /// existing save key saves a clip). Auto-expires after 20 s in case the UI never says "done".
 static PAUSED_AT: Mutex<Option<std::time::Instant>> = Mutex::new(None);
@@ -478,6 +600,64 @@ fn paused() -> bool {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn portal_closed_rebinds() {
+        let cur = "/org/freedesktop/portal/desktop/session/1_42/echo99_2";
+        assert!(super::closed_is_mine(cur, cur));
+        assert!(!super::closed_is_mine("/org/freedesktop/portal/desktop/session/1_42/echo99_1", cur), "the one Echo closed itself");
+        assert!(!super::closed_is_mine(cur, ""), "nothing bound yet");
+    }
+
+    #[test]
+    fn portal_ids_do_not_shift_when_a_row_goes() {
+        let c = |v: &[(&str, u32)]| v.iter().map(|(k, s)| (k.to_string(), *s)).collect::<Vec<_>>();
+        let mut saved = std::collections::HashMap::new();
+        let mut g = super::portal_groups(&c(&[("Alt+F9", 30), ("Alt+F10", 180), ("Alt+F11", 0)]));
+        assert!(super::keep_ids(&mut g, &mut saved));
+        let ids: Vec<&str> = g.iter().map(|x| x.0.as_str()).collect();
+        assert_eq!(ids, ["k0", "k1", "k2"], "a setup from before keeps its ids");
+        // the first row goes, a new key comes at the end
+        let mut g = super::portal_groups(&c(&[("Alt+F10", 180), ("Alt+F11", 0), ("Alt+F8", 60)]));
+        super::keep_ids(&mut g, &mut saved);
+        let got: Vec<(&str, &str)> = g.iter().map(|x| (x.0.as_str(), x.1.as_str())).collect();
+        assert_eq!(got, [("k1", "Alt+F10"), ("k2", "Alt+F11"), ("k3", "Alt+F8")]);
+        assert!(!super::keep_ids(&mut g, &mut saved), "nothing new to save");
+    }
+
+    #[test]
+    fn a_dead_reader_frees_its_path() {
+        // a device that sends KEY_F24 down and then goes: its path is free again and the key isn't left down
+        let d = std::env::temp_dir().join(format!("echo-evdev-{}", std::process::id()));
+        let mut ev = vec![0u8; 24];
+        ev[16..18].copy_from_slice(&1u16.to_ne_bytes());
+        ev[18..20].copy_from_slice(&194u16.to_ne_bytes());
+        ev[20..24].copy_from_slice(&1i32.to_ne_bytes());
+        std::fs::write(&d, &ev).unwrap();
+        let open: std::sync::Mutex<std::collections::HashSet<std::path::PathBuf>> = std::sync::Mutex::new([d.clone()].into());
+        super::reader(std::fs::File::open(&d).unwrap(), &d, &open);
+        assert!(open.lock().unwrap().is_empty(), "opened again when it comes back");
+        assert!(!super::DOWN.lock().unwrap()[194], "its key let go");
+        let _ = std::fs::remove_file(&d);
+    }
+
+    /// 16 Dec 2026: every name the key capture can give has an evdev code (the Menu key had none)
+    #[test]
+    fn every_capturable_key_has_a_code() {
+        for k in crate::hotkey_names::CAPTURABLE {
+            assert!(super::key_of(k).is_some(), "{k}");
+        }
+    }
+    #[test]
+    fn evdev_needs_a_keyboard() {
+        // read from this PC's sysfs: a keyboard, its mouse part, a power button, a sound jack
+        assert!(super::has_letter_keys("1000000000007 ff980000000007ff febeffdfffefffff fffffffffffffffe"));
+        assert!(!super::has_letter_keys("1f0000 0 0 0 0"));
+        assert!(!super::has_letter_keys("8000 10000000000000 0"));
+        assert!(!super::has_letter_keys("0"));
+        assert!(!super::has_letter_keys(""));
+        // a game controller: buttons (BTN_SOUTH ... 0x130-0x13e) only
+        assert!(!super::has_letter_keys("7fdb000000000000 0 0 0 0"));
+    }
     #[test]
     fn only_the_app_id_refusal_registers() {
         assert!(super::needs_app_id("An app id is required"));

@@ -21,6 +21,13 @@ mod edrender;
 mod edseek; // where an export starts reading the clip
 #[cfg(test)]
 mod ed_export_tests; // real exports: a crossfade and a backwards piece
+mod watchdog; // 16 Dec 2026: the recorder's watchdog is loud once, then quiet
+mod savewait; // 16 Dec 2026: Quit and Restart wait for a clip being saved
+mod weblink;
+mod gamecheck;
+mod ed_boxes; // 16 Dec 2026: the export's blur boxes go before the zoom, as the preview
+mod ed_detach;
+mod ed_session; // 15 Dec 2026: one editor export at a time; its end closes only its own session
 mod ed_snap; // 6 Dec 2026: editor stage - snap guides and the Centre buttons
 mod ed_tracks; // 7 Dec 2026: editor export keeps the separate sound tracks; MP4 sound-track count
 mod ed_play; // 6 Dec 2026: editor play head - Space no longer jumps to the end, drags seek without lag
@@ -550,11 +557,7 @@ fn apply_theme(a: &AppWindow, st: &settings::Store) {
 }
 
 fn open_url(u: &str) {
-    // CREATE_NO_WINDOW - cmd's console no longer flashes up
-    #[cfg(windows)]
-    let _ = std::os::windows::process::CommandExt::creation_flags(std::process::Command::new("cmd").args(["/C", "start", "", u]), 0x0800_0000).spawn();
-    #[cfg(not(windows))]
-    let _ = crate::bgwork::spawn_reaped(std::process::Command::new("xdg-open").arg(u)); // reaped
+    weblink::open(u); // no cmd on Windows (weblink.rs)
 }
 
 // ---------- Echo's #notes: messages + progress boxes in ONE stack -> notes.rs (2.0.2) ----------
@@ -928,7 +931,7 @@ fn main() {
     // the helper that tries the AppImage's bundled video library (echo_core::mpvprobe): no window, just the answer
     #[cfg(target_os = "linux")]
     if let Some(lib) = std::env::args().skip_while(|a| a != "--mpv-probe").nth(1) {
-        std::process::exit(echo_core::mpvprobe::child(&lib));
+        echo_core::mpvprobe::exit_now(echo_core::mpvprobe::child(&lib));
     }
     if std::env::args().any(|a| a == "--rclone-pass") {
         echo_core::recorder::print_rclone_pass();

@@ -653,6 +653,11 @@ pub fn carry_in(a: &AppWindow, p: &Rc<RefCell<Player>>, clip: &Path, cv: crate::
 }
 
 fn open_with(a: &AppWindow, p: &Rc<RefCell<Player>>, idx: usize, play: &Rc<dyn Fn(i32)>, pj: Option<serde_json::Value>) {
+    // a clip is still opening (ffprobe on a worker): a second Edit is ignored here, before the player loads it - it
+    // played the second clip and then opened the editor on the first (16 Dec 2026, bug hunt E10)
+    if OPENING.with(|o| o.get()) {
+        return;
+    }
     let Some(lib) = LIB.with(|l| l.borrow().clone()) else { return };
     let c = lib.clip(idx);
     let from_player = { let pl = p.borrow(); pl.open && pl.clip == Some(idx) };
@@ -667,9 +672,7 @@ fn open_with(a: &AppWindow, p: &Rc<RefCell<Player>>, idx: usize, play: &Rc<dyn F
             Some(r) => {
                 // 11 Nov 2026: Edit goes straight to the editor - the player stays hidden (and its video window
                 // parked) while the clip loads and ffprobe runs; open_rest / the worker's answer clears it
-                if !OPENING.with(|o| o.get()) {
-                    a.global::<Ed>().set_opening(true);
-                }
+                a.global::<Ed>().set_opening(true);
                 play(r)
             }
             None => {
@@ -826,7 +829,7 @@ fn open_rest(a: &AppWindow, p: &Rc<RefCell<Player>>, idx: usize, pj: Option<serd
     LAYS.with(|m| g.set_layers(ModelRc::from(m.clone())));
     g.set_name(c.shown.as_str().into());
     g.set_dur(dur as f32);
-    g.set_busy(false);
+    g.set_busy(crate::ed_session::exporting()); // an export from an earlier session still runs: Export waits for it
     g.set_listening(false);
     g.set_export_menu(false);
     g.set_out_fps(0);
@@ -842,6 +845,7 @@ fn open_rest(a: &AppWindow, p: &Rc<RefCell<Player>>, idx: usize, pj: Option<serd
     CAP_BASE.with(|c| *c.borrow_mut() = None);
     push(a, &e);
     ED.with(|x| *x.borrow_mut() = Some(e));
+    crate::ed_session::opened();
     g.set_open(true);
     a.global::<Play>().set_paused(true);
     let w = a.as_weak();
@@ -878,6 +882,7 @@ pub fn close(a: &AppWindow, p: &Rc<RefCell<Player>>, force: bool) {
     crate::pl_media::stop_sounds();
     ED.with(|e| *e.borrow_mut() = None);
     LIVE.with(|l| *l.borrow_mut() = None);
+    crate::ed_session::drop_reversed(&crate::ed_session::reverse_dir(), false);
     if let Some(m) = p.borrow().mpv.as_ref() {
         // the player's own speed (the bar's SPEED menu) again - the editor ran at each piece's speed
         m.set("speed", &format!("{}", a.global::<Play>().get_speed()));
@@ -2298,7 +2303,7 @@ fn captions(a: &AppWindow, p: &Rc<RefCell<Player>>, confirmed: bool) {
 // ---------- export ----------
 fn export(a: &AppWindow, p: &Rc<RefCell<Player>>, preset: &str, root: &Path) {
     // one export at a time (Export range had no busy check - a 2nd click started a 2nd ffmpeg)
-    if a.global::<Ed>().get_busy() {
+    if a.global::<Ed>().get_busy() || crate::ed_session::exporting() {
         return;
     }
     let Some(ff) = sheets::ffmpeg() else {
@@ -2341,6 +2346,7 @@ fn export(a: &AppWindow, p: &Rc<RefCell<Player>>, preset: &str, root: &Path) {
         plan.out = (1..).map(|n| dir.join(if n == 1 { format!("{stem} (edit).{ext}") } else { format!("{stem} (edit {n}).{ext}") })).find(|p| !p.exists()).unwrap();
     }
     a.global::<Ed>().set_busy(true);
+    let session = crate::ed_session::export_starts();
     let pb = prog_box(if sound.is_some() { "Exporting sound…" } else if range { "Exporting the highlighted part…" } else if preset == "tt" { "Exporting for TikTok…" } else if preset == "yt" { "Exporting for YouTube…" } else { "Exporting video…" });
     prog_set(pb, None, None, Some(0.0));
     a.global::<Ed>().set_export_pct(0.0);
@@ -2383,6 +2389,8 @@ fn export(a: &AppWindow, p: &Rc<RefCell<Player>>, preset: &str, root: &Path) {
         });
         let _ = slint::invoke_from_event_loop(move || {
             prog_done(pb, 0);
+            crate::ed_session::export_ends();
+            crate::ed_session::drop_reversed(&crate::ed_session::reverse_dir(), with_ed(|_| ()).is_some());
             let Some(a) = w.upgrade() else { return };
             a.global::<Ed>().set_busy(false);
             with_ed(|e| e.busy = false);
@@ -2423,6 +2431,10 @@ fn export(a: &AppWindow, p: &Rc<RefCell<Player>>, preset: &str, root: &Path) {
                     }
                     if range {
                         toast(&a, format!("Exported the highlighted part as \"{}\"", out.file_stem().unwrap_or_default().to_string_lossy()));
+                        return;
+                    }
+                    if with_ed(|e| crate::ed_session::stays_open(session, &e.project_json(), &proj)).unwrap_or(false) {
+                        toast(&a, crate::ed_session::kept_open_note(&out, dc));
                         return;
                     }
                     if let Some(p2) = PL.with(|x| x.borrow().clone()) {

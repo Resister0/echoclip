@@ -26,13 +26,22 @@ pub enum Verdict {
     Unknown,
 }
 
-/// exit code (None = killed by a signal, i.e. it crashed) -> verdict
-pub fn verdict(code: Option<i32>) -> Verdict {
-    match code {
-        Some(0) => Verdict::Works,
-        None => Verdict::Crashes,
-        Some(_) => Verdict::Unknown, // CANT_TEST, a missing library, a timeout we killed...
+/// exit code (None = ended by a signal) -> verdict; `signal` = which one. Only a crash signal is proof (16 Dec 2026): a
+/// SIGKILL from the out-of-memory killer or a memory cap, or a SIGTERM while the PC logs out, says nothing about the
+/// library - and a "bad" answer is kept for the whole version (seen once in a busy test run)
+pub fn verdict(code: Option<i32>, signal: Option<i32>) -> Verdict {
+    match (code, signal) {
+        (Some(0), _) => Verdict::Works,
+        // SIGILL, SIGTRAP, SIGABRT, SIGBUS, SIGFPE, SIGSEGV
+        (None, Some(4 | 5 | 6 | 7 | 8 | 11)) => Verdict::Crashes,
+        _ => Verdict::Unknown, // CANT_TEST, a missing library, a timeout we killed, a kill from outside...
     }
+}
+
+/// the helper's end -> verdict
+fn verdict_of(st: &std::process::ExitStatus) -> Verdict {
+    use std::os::unix::process::ExitStatusExt;
+    verdict(st.code(), st.signal())
 }
 
 /// the remembered answer: "<version> <bad|ok> <library>" - kept per version and library
@@ -42,6 +51,30 @@ fn cached(text: &str, version: &str, lib: &str) -> Option<bool> {
     (v == version && l == lib).then(|| r == "ok")
 }
 
+/// the name the answer is kept under: the library's path inside the AppImage. The AppImage is mounted at a new
+/// /tmp/.mount_EchoXXXXXX each start, so the whole path never matched again and the check (a crashing helper on the
+/// PCs it's for) ran at every start (15 Dec 2026). Any other path is kept as it is.
+fn lib_key(lib: &Path) -> String {
+    let s = lib.to_string_lossy();
+    match s.find("/.mount_") {
+        Some(i) => match s[i + 1..].find('/') {
+            Some(j) => format!("appimage:{}", &s[i + 1 + j + 1..]),
+            None => s.to_string(),
+        },
+        None => s.to_string(),
+    }
+}
+
+/// Ends the helper at once with `code`, without running the libraries' exit handlers: a crash while libmpv or the
+/// graphics driver cleans up at exit would count as "crashes" for a library that worked
+pub fn exit_now(code: i32) -> ! {
+    extern "C" {
+        fn _exit(code: i32) -> !;
+    }
+    // SAFETY: _exit only ends the process; nothing after it runs.
+    unsafe { _exit(code) }
+}
+
 /// Should Echo load the bundled library `lib`? `exe` = Echo (the helper), `dir` = Echo's data folder (the answer is
 /// kept there), `off` = the server switched the check off. Logs through `log`.
 pub fn usable(lib: &Path, exe: &Path, dir: &Path, version: &str, off: bool, log: &dyn Fn(&str)) -> bool {
@@ -49,37 +82,49 @@ pub fn usable(lib: &Path, exe: &Path, dir: &Path, version: &str, off: bool, log:
         return true;
     }
     let file = dir.join("mpv-probe");
-    let key = lib.to_string_lossy().to_string();
+    let key = lib_key(lib);
     if let Some(ok) = std::fs::read_to_string(&file).ok().and_then(|t| cached(&t, version, &key)) {
         return ok;
     }
     let started = Instant::now();
-    let child = std::process::Command::new(exe)
-        .arg("--mpv-probe")
-        .arg(lib)
-        .stdin(std::process::Stdio::null())
-        .stdout(std::process::Stdio::null())
-        .stderr(std::process::Stdio::null())
-        .spawn();
-    let Ok(mut child) = child else {
+    let once = || -> Option<(Verdict, Option<std::process::ExitStatus>)> {
+        let mut child = std::process::Command::new(exe)
+            .arg("--mpv-probe")
+            .arg(lib)
+            .stdin(std::process::Stdio::null())
+            .stdout(std::process::Stdio::null())
+            .stderr(std::process::Stdio::null())
+            .spawn()
+            .ok()?;
+        let at = Instant::now();
+        let code = loop {
+            match child.try_wait() {
+                Ok(Some(st)) => break Some(st),
+                Ok(None) if at.elapsed() < Duration::from_secs(10) => std::thread::sleep(Duration::from_millis(20)),
+                _ => {
+                    let _ = child.kill();
+                    let _ = child.wait();
+                    break None;
+                }
+            }
+        };
+        // timed out: I killed it myself, that's no proof
+        Some((code.as_ref().map_or(Verdict::Unknown, verdict_of), code))
+    };
+    let Some((mut v, mut code)) = once() else {
         log("player: couldn't start the video library check - loading the bundled one");
         return true;
     };
-    let code = loop {
-        match child.try_wait() {
-            Ok(Some(st)) => break Some(st),
-            Ok(None) if started.elapsed() < Duration::from_secs(10) => std::thread::sleep(Duration::from_millis(20)),
-            _ => {
-                let _ = child.kill();
-                let _ = child.wait();
-                break None;
+    // 16 Dec 2026: a crash is asked again before it's kept for the whole version - a working library that died once
+    // (a busy PC) would otherwise lose the player until the next update
+    if v == Verdict::Crashes {
+        if let Some((v2, c2)) = once() {
+            if v2 != Verdict::Crashes {
+                log(&format!("player: the video library check crashed once ({code:?}), then ended {c2:?} - not kept"));
+                (v, code) = (Verdict::Unknown, c2);
             }
         }
-    };
-    let v = match code {
-        Some(st) => verdict(st.code()),
-        None => Verdict::Unknown, // timed out: I killed it myself, that's no proof
-    };
+    }
     let ms = started.elapsed().as_millis();
     match v {
         Verdict::Works => log(&format!("player: the AppImage's video library works here (checked in {ms} ms)")),
@@ -211,11 +256,24 @@ mod tests {
     use super::*;
 
     #[test]
+    fn probe_cache_ignores_the_mount_folder() {
+        let a = lib_key(Path::new("/tmp/.mount_EchoAb12/usr/lib/libmpv.so.1"));
+        let b = lib_key(Path::new("/tmp/.mount_EchoZz99/usr/lib/libmpv.so.1"));
+        assert_eq!(a, b);
+        assert_eq!(a, "appimage:usr/lib/libmpv.so.1");
+        let t = format!("2.0.57 bad {a}");
+        assert_eq!(cached(&t, "2.0.57", &b), Some(false), "the next start finds the answer");
+        assert_eq!(lib_key(Path::new("/opt/echo/lib/libmpv.so.1")), "/opt/echo/lib/libmpv.so.1");
+    }
+    #[test]
     fn only_a_crash_counts_as_proof() {
-        assert_eq!(verdict(Some(0)), Verdict::Works);
-        assert_eq!(verdict(None), Verdict::Crashes);
-        assert_eq!(verdict(Some(CANT_TEST)), Verdict::Unknown);
-        assert_eq!(verdict(Some(1)), Verdict::Unknown);
+        assert_eq!(verdict(Some(0), None), Verdict::Works);
+        assert_eq!(verdict(None, Some(11)), Verdict::Crashes, "SIGSEGV, the 0.34 crash on new Mesa");
+        assert_eq!(verdict(None, Some(6)), Verdict::Crashes);
+        assert_eq!(verdict(None, Some(9)), Verdict::Unknown, "SIGKILL: out of memory, not the library");
+        assert_eq!(verdict(None, Some(15)), Verdict::Unknown, "SIGTERM: logging out");
+        assert_eq!(verdict(Some(CANT_TEST), None), Verdict::Unknown);
+        assert_eq!(verdict(Some(1), None), Verdict::Unknown);
     }
 
     #[test]
@@ -239,7 +297,9 @@ mod tests {
             if let Some(ld) = ld {
                 c.env("LD_LIBRARY_PATH", ld);
             }
-            verdict(c.env_remove("DISPLAY").env_remove("WAYLAND_DISPLAY").output().unwrap().status.code())
+            let st = c.env_remove("DISPLAY").env_remove("WAYLAND_DISPLAY").output().unwrap().status;
+            eprintln!("probe of {lib}: {st:?}");
+            verdict_of(&st)
         };
         if std::path::Path::new("/usr/lib64/libmpv.so.2").exists() {
             assert_eq!(run("libmpv.so.2", None), Verdict::Works, "the system's mpv");

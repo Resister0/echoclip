@@ -39,6 +39,9 @@ impl Recorder {
         // its progress fills the end of the bar (90-98 %) when the link is ready before it
         let made = std::sync::atomic::AtomicU32::new(0);
         // a Discord copy running next to the upload stops with "Cancel" too
+        // its Cancel: the box shows this clip, then (link made, Discord copy on its way) LINK_REL
+        let rel_c = self.rel_of(path).unwrap_or_default();
+        if let Ok(mut r) = super::LINK_REL.lock() { *r = rel_c.clone(); }
         LINK_STAGE.store(early, Ordering::Relaxed);
         let (url, early_copy) = std::thread::scope(|sc| {
             let h = early.then(|| sc.spawn(|| self.shrink_clip(path, DISCORD_MB, &|f| made.store((f as f32).to_bits(), Ordering::Relaxed)).ok()));
@@ -53,7 +56,7 @@ impl Recorder {
             (url, h.and_then(|h| h.join().ok().flatten()))
         });
         let url = match url { Ok(u) => u, Err(e) => { LINK_STAGE.store(false, Ordering::Relaxed); return Err(e); } };
-        let wanted = !UP_CANCEL.load(Ordering::Relaxed) && self.discord_preview(path, &url, progress);
+        let wanted = !super::up_cancelled(&rel_c) && self.discord_preview(path, &url, progress);
         LINK_STAGE.store(false, Ordering::Relaxed);
         if !wanted {
             if let Some(c) = early_copy.filter(|c| c.as_str() != path) {
@@ -62,7 +65,7 @@ impl Recorder {
             }
         }
         // cancelled while the Discord copy was made: the link is taken back (a share-only upload goes with it)
-        if UP_CANCEL.swap(false, Ordering::Relaxed) {
+        if super::take_cancel(&rel_c) {
             if let Some(rel) = self.rel_of(path) {
                 if let Err(e) = self.cloud_unshare(&rel) { log_line(&format!("share: couldn't take back the link of {rel} after cancel ({e})")); }
             }
@@ -102,7 +105,7 @@ impl Recorder {
                 // in parts (a server since 2.0.36); OLD-ECHO: an older server gives the upload link
                 if let Some(id) = j["id"].as_str() {
                     let plan = partup::PartPlan::started(ec_api(&cfg), cfg.ec_token.clone(), id.to_string(), j["part"].as_u64().unwrap_or(partup::FILE_PART));
-                    return partup::send_file(plan, &copy, || false, &|b, t| progress(0.98 + b as f64 / t.max(1) as f64 * 0.019)).map(|_| ());
+                    return partup::send_file(plan, &copy, std::sync::Arc::new(|| false), &|b, t| progress(0.98 + b as f64 / t.max(1) as f64 * 0.019)).map(|_| ());
                 }
                 let put = j["url"].as_str().unwrap_or("").to_string();
                 if put.is_empty() { return Err("no upload link".into()); }
@@ -218,7 +221,7 @@ impl Recorder {
             None => cfg.cloud_accounts.len() == 1 && cfg.cloud_accounts[0].provider == "echocloud",
         } && !cfg.ec_token.is_empty();
         let ec_key = format!("Echo/{}", cp.trim_start_matches('/'));
-        UP_CANCEL.store(false, Ordering::Relaxed);
+        super::clear_cancel(&rel);
         // live progress for the UI (card bar, bottom bar, player): "Getting ready…" while the copy is made
         {
             let mut p = UP_PROGRESS.lock().unwrap();
@@ -245,8 +248,10 @@ impl Recorder {
         }
         // 11 Nov 2026: its upload is already under way (shared first, smaller copy to come);
         // a long clip's link: the clip as it is first, its smaller copy replaces it in the background (cloudsave.rs)
-        if to_ec && self.swap_pending(&rel) { up_done(); return Ok(None); }
-        if to_ec && for_link {
+        // (16 Dec 2026: only while the clip is unchanged - after a Replace trim it goes up and ends the swap, end_swap)
+        let swap_after = to_ec && self.swap_pending(&rel);
+        if swap_after && !self.swap_changed(&rel) { up_done(); return Ok(None); }
+        if to_ec && for_link && !swap_after {
             if let Some(r) = self.share_first(path, &rel, &cp, &ec_key, hash.as_deref(), share_only, made) { up_done(); return r; }
         }
         // Echo Cloud gets a smaller copy (cloudsave.rs); your own clouds always get the clip itself, AV1 too
@@ -269,7 +274,7 @@ impl Recorder {
             Err(e) => {
                 up_done();
                 // cancelled while the AV1 clip's H.264 copy was made: not again on its own (like a cancelled upload)
-                if UP_CANCEL.swap(false, Ordering::Relaxed) {
+                if super::take_cancel(&rel) {
                     log_line(&format!("cloud: upload of {rel} cancelled while making its copy"));
                     let mut sk = UP_SKIPPED.lock().unwrap();
                     if !sk.contains(&rel) { sk.push(rel.clone()); }
@@ -305,7 +310,7 @@ impl Recorder {
                     self.note_speed(Some((bytes, secs)), None);
                 }
                 Ok(None) => {}
-                Err(_) if UP_CANCEL.load(Ordering::Relaxed) => (via_server, r) = (true, Err("Upload cancelled".into())),
+                Err(_) if super::up_cancelled(&rel) => (via_server, r) = (true, Err("Upload cancelled".into())),
                 Err(e) => log_line(&format!("echo cloud: {rel} couldn't go up in parts ({e}) - sending it as one file")),
             }
         }
@@ -321,13 +326,13 @@ impl Recorder {
                 let rel2 = rel.clone();
                 let tp = Instant::now();
                 let prog = move |b: u64, t: u64| { let mut p = UP_PROGRESS.lock().unwrap(); if p.rel == rel2 { p.got = b; p.total = t; } };
-                match partup::send_file(plan, Path::new(path), || UP_CANCEL.load(Ordering::Relaxed), &prog) {
+                match partup::send_file(plan, Path::new(path), super::cancel_for(&rel), &prog) {
                     Ok(Some((bytes, secs))) => {
                         (via_server, kept_share_only, r) = (true, share_only, Ok(()));
                         self.note_speed(Some((bytes, secs.max(tp.elapsed().as_secs_f64() * 0.5))), None);
                     }
                     Ok(None) => {}
-                    Err(_) if UP_CANCEL.load(Ordering::Relaxed) => (via_server, r) = (true, Err("Upload cancelled".into())),
+                    Err(_) if super::up_cancelled(&rel) => (via_server, r) = (true, Err("Upload cancelled".into())),
                     Err(e) => {
                         log_line(&format!("echo cloud: upload of {rel} in parts failed: {e}"));
                         (via_server, r) = (true, Err(format!("Upload to Echo Cloud failed: {e}")));
@@ -344,8 +349,8 @@ impl Recorder {
                     r = crate::net::put_file(&url, Path::new(path), move |b, t| {
                         let mut p = UP_PROGRESS.lock().unwrap();
                         if p.rel == rel2 { p.got = b; p.total = t; }
-                    }, || UP_CANCEL.load(Ordering::Relaxed)).map_err(|e| {
-                        if UP_CANCEL.load(Ordering::Relaxed) { return "Upload cancelled".to_string(); }
+                    }, { let r = rel.clone(); move || super::up_cancelled(&r) }).map_err(|e| {
+                        if super::up_cancelled(&rel) { return "Upload cancelled".to_string(); }
                         log_line(&format!("echo cloud: upload of {rel} failed: {e}")); format!("Upload to Echo Cloud failed: {e}")
                     });
                     // faster-share-links: this PC's upload speed (share first only where it's quicker)
@@ -361,13 +366,13 @@ impl Recorder {
             let dst = target.as_ref()
                 .map(|a| acc_path(a, &ec_key))
                 .unwrap_or_else(|| remote(&cp));
-            r = rclone_progress(&["copyto", path, &dst], |b, t| {
+            r = rclone_progress(&rel, &["copyto", path, &dst], |b, t| {
                 let mut p = UP_PROGRESS.lock().unwrap();
                 if p.rel == rel { p.got = b; if t > 0 { p.total = t; } }
             });
         }
         up_done();
-        if UP_CANCEL.swap(false, Ordering::Relaxed) && r.is_err() {
+        if super::take_cancel(&rel) && r.is_err() {
             log_line(&format!("cloud: upload of {rel} to {dest} cancelled"));
             let mut sk = UP_SKIPPED.lock().unwrap();
             if !sk.contains(&rel) { sk.push(rel.clone()); }
@@ -385,6 +390,7 @@ impl Recorder {
             if temp { format!(", smaller copy {:.1} of {:.1} MB", fsize as f64 / 1e6, orig_size as f64 / 1e6) }
             else if is_copy { format!(", H.264 copy {:.1} MB of the {:.1} MB AV1 clip", fsize as f64 / 1e6, orig_size as f64 / 1e6) } else { String::new() },
             if kept_share_only { ", only for its share link" } else { "" }));
+        let held = super::statelock::hold();
         let mut st = self.cloud_state();
         st.keep_remote.remove(&rel);
         st.no_upload.remove(&rel);
@@ -404,6 +410,8 @@ impl Recorder {
             size: fsize, modified: made, local: true,
         });
         self.save_cloud_state(&st);
+        drop(held);
+        if swap_after { self.end_swap(&rel); }
         Ok(None)
     }
 
@@ -414,9 +422,11 @@ impl Recorder {
         // a link that plays an H.264 share copy in your own cloud - deleting that copy ends it
         if let Some(e) = entry.as_ref().filter(|e| !e.own.is_empty()) {
             cloudsave::own_copy_delete(&e.own)?;
+            let held = super::statelock::hold();
             let mut m = self.links();
             m.remove(rel);
             self.save_links(&m);
+            drop(held);
             log_line(&format!("cloud: stopped sharing {rel} (share copy deleted)"));
             return Ok(());
         }
@@ -457,12 +467,14 @@ impl Recorder {
         if removed > 0 || known_dead { self.forget_link(rel); }
         // cloud-savings: the clip was uploaded only for this link - the server deleted it with the link
         if upload_gone {
+            let held = super::statelock::hold();
             let mut st = self.cloud_state();
             st.files.retain(|f| f.rel != rel);
             st.share_only.remove(rel);
             st.smaller.remove(rel);
             st.h264.remove(rel);
             self.save_cloud_state(&st);
+            drop(held);
             log_line(&format!("cloud: {rel} was uploaded only for its link - removed from Echo Cloud with it"));
         }
         log_line(&format!("cloud: stopped sharing {rel} ({removed} link(s){})", if removed == 0 && known_dead { ", it had ended already" } else { "" }));
@@ -559,7 +571,7 @@ impl Recorder {
         let t0 = Instant::now();
         // in parts where the server takes them: faster than one request, and a dropped connection repeats one part
         if let Some(plan) = partup::PartPlan::for_file(ec_api(&cfg), cfg.ec_token.clone(), serde_json::json!({ "path": key })) {
-            if partup::send_file(plan, file, || false, &|b, t| progress(b as f64 / t.max(1) as f64))
+            if partup::send_file(plan, file, std::sync::Arc::new(|| false), &|b, t| progress(b as f64 / t.max(1) as f64))
                 .map_err(|e| format!("Upload to Echo Cloud failed: {e}"))?.is_some() {
                 log_line(&format!("echo cloud: put {key} ({:.0} MB, in parts) in {:.0}s", size as f64 / 1e6, t0.elapsed().as_secs_f32()));
                 return Ok(());
@@ -705,9 +717,11 @@ impl Recorder {
 
     /// The clip's link must not be handed out again (stopped sharing, deleted, moved, signed out…).
     pub fn forget_link(&self, rel: &str) {
+        let held = super::statelock::hold();
         let mut m = self.links();
         if let Some(e) = m.remove(rel) {
             self.save_links(&m);
+            drop(held);
             // its share copy in your own cloud goes too (no orphans)
             if !e.own.is_empty() { self.drop_own_copy(&e.own); }
         }
@@ -728,6 +742,7 @@ impl Recorder {
         if let Some(o) = meta.as_object_mut() { o.remove("thumb"); o.remove("path"); o.remove("days"); }
         let own = meta.as_object_mut().and_then(|o| o.remove("own_copy")).and_then(|v| v.as_str().map(String::from)).unwrap_or_default();
         let e = LinkEntry { url: url.into(), key: key.into(), days, expires, wm: share_wm(&self.settings()).to_string(), sig: self.link_sig(rel), meta, own: own.clone() };
+        let held = super::statelock::hold();
         let mut m = self.links();
         // the share-link file names expire anyway; keep the list small
         let now = now_unix();
@@ -738,14 +753,14 @@ impl Recorder {
         if let Some(old) = m.get(rel) { if !old.own.is_empty() && old.own != own { self.drop_own_copy(&old.own); } }
         m.insert(rel.to_string(), e);
         self.save_links(&m);
+        drop(held);
         if !gone.is_empty() { std::thread::spawn(move || for p in gone { let _ = cloudsave::own_copy_delete(&p); }); }
     }
 
     /// The link Echo made before, when it still works (same clip, same watermark, not expired or removed).
     /// Only the lifetime is different: Echo Cloud changes it on the same link.
     fn reuse_link(&self, rel: &str, days: u32) -> Result<String, bool> {
-        let mut m = self.links();
-        let Some(e) = m.get(rel).cloned() else { return Err(false) };
+        let Some(e) = self.links().get(rel).cloned() else { return Err(false) };
         let cfg = self.settings();
         let ok = (e.expires == 0 || e.expires > now_unix() + 3600) && e.sig == self.link_sig(rel) && e.wm == share_wm(&cfg)
             && (e.key.is_empty() || !cfg.ec_token.is_empty());
@@ -756,8 +771,12 @@ impl Recorder {
             Err(_) => true,
         });
         if !alive {
+            // read again after the check over the network, under the lock: other links may have changed meanwhile
+            let held = super::statelock::hold();
+            let mut m = self.links();
             m.remove(rel);
             self.save_links(&m);
+            drop(held);
             // an expired own-cloud link's share copy goes (a changed clip's new copy goes to the same
             // place and replaces it)
             if !e.own.is_empty() && e.expires != 0 && e.expires <= now_unix() + 3600 { self.drop_own_copy(&e.own); }

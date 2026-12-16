@@ -11,6 +11,10 @@ pub struct Copied {
     pub texts: Vec<Txt>,
     pub boxes: Vec<BoxFx>,
     pub over: Vec<Ovl>,
+    /// the clip they were copied in (path, has sound, length) and the other files they use: pasted into another clip,
+    /// pieces keep pointing at their own video (16 Dec 2026, bug hunt E5: they read the new clip at the old times)
+    pub from: Option<(String, bool, f64)>,
+    pub srcs: Vec<(String, (bool, f64))>,
 }
 
 impl Copied {
@@ -30,7 +34,7 @@ impl Copied {
 impl Editor {
     /// the selection (several when Ctrl/Shift-clicked), only the kinds that can be copied
     pub fn copy_sel(&self) -> Copied {
-        let mut c = Copied::default();
+        let mut c = Copied { from: Some((self.clip.to_string_lossy().into_owned(), self.tracks > 0, self.dur)), srcs: self.srcs.iter().map(|(k, v)| (k.clone(), *v)).collect(), ..Default::default() };
         let all: Vec<Sel> = if self.msel.is_empty() { self.sel.iter().cloned().collect() } else { self.msel.clone() };
         for s in all {
             match s {
@@ -50,8 +54,24 @@ impl Editor {
             return 0;
         }
         self.push_hist();
+        // copied in another clip: its pieces and layers name their own video, and the files they use are known here
+        let other = c.from.clone().filter(|f| f.0 != self.clip.to_string_lossy());
+        let own = |extra: &mut serde_json::Map<String, serde_json::Value>| {
+            if let Some((f, ..)) = &other {
+                if extra.get("src").and_then(|x| x.as_str()).is_none_or(|x| x.is_empty()) {
+                    extra.insert("src".into(), serde_json::json!(f));
+                }
+            }
+        };
+        if let Some((f, snd, dur)) = &other {
+            self.srcs.entry(f.clone()).or_insert((*snd, *dur));
+            for (k, v) in &c.srcs {
+                self.srcs.entry(k.clone()).or_insert(*v);
+            }
+        }
         // pieces of the video need room on the main track; everything else lands where they land
         let mut segs: Vec<Seg> = c.segs.clone();
+        segs.iter_mut().for_each(|g| own(&mut g.extra));
         segs.sort_by(|a, b| a.at.total_cmp(&b.at));
         let at = match (segs.first(), segs.iter().map(|g| g.at + g.len()).reduce(f64::max)) {
             // past the clip's end: right after it, not after a gap
@@ -92,6 +112,7 @@ impl Editor {
         }
         for o in &c.over {
             let mut o = o.clone();
+            own(&mut o.extra);
             o.at += d;
             self.p.over.push(o);
             new.push(Sel::Ov(self.p.over.len() - 1));
@@ -171,6 +192,24 @@ mod tests {
         e.sel = None;
         e.msel.clear();
         assert!(e.copy_sel().is_empty());
+    }
+
+    /// 16 Dec 2026: pieces copied in one clip and pasted in another play their own clip, not the new one at the old times
+    #[test]
+    fn paste_in_another_clip_keeps_the_source() {
+        let mut a = Editor::new(PathBuf::from("/c/a.mp4"), "a".into(), 30.0, 1920, 1080);
+        a.tracks = 3;
+        a.sel = Some(Sel::Seg(0));
+        let c = a.copy_sel();
+        let mut b = Editor::new(PathBuf::from("/c/b.mp4"), "b".into(), 20.0, 1920, 1080);
+        assert_eq!(b.paste_copied(&c, 5.0), 1);
+        assert_eq!(b.p.segs[1].src(), Some("/c/a.mp4"), "the pasted piece names its own clip");
+        assert_eq!(b.p.segs[0].src(), None, "the clip's own piece stays its own");
+        assert_eq!(b.srcs.get("/c/a.mp4"), Some(&(true, 30.0)), "its sound and length are known for the export");
+        // pasted back in the clip it came from: nothing changes
+        a.sel = None;
+        a.paste_copied(&c, 5.0);
+        assert!(a.p.segs.iter().all(|g| g.src().is_none()));
     }
 
     /// 6 Dec 2026: Ctrl+C on a piece of the video copied nothing, so Ctrl+V pasted whatever was copied before

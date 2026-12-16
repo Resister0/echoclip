@@ -1,7 +1,7 @@
 // "Continue with Discord" (3 Dec 2026): sign in with a Discord account instead of an email code. No passwords, and no
 // Discord secret on this server: Discord's page hands a short-lived token to my own page (after the "#", so no server
 // log sees it), the page passes it here once, and I ask Discord who it is and whether it was made for Echo's own app.
-//  - the website: /signin -> GET /auth/discord?next=... -> Discord asks "allow Echo?" -> /discord/back (a small page,
+//  - the website: /signin -> GET /auth/discord?next=... (a small page, discord-go.js) -> Discord asks "allow Echo?" -> /discord/back (a small page,
 //    discord-back.js) -> POST /auth/discord/done. The account is found by its linked Discord id, else by the Discord
 //    account's verified email; that browser gets a website session ("site_"). The website still never makes accounts.
 //  - Echo: it makes a secret, opens /auth/discord?app=<sha-256 of the secret> in the browser and asks
@@ -10,6 +10,11 @@
 //    account to that Echo account, the same as typing /link in the Discord, without the code.
 // A Discord account that isn't linked to any Echo account yet gets linked to the one it signed in to, so the Premium
 // role follows the plan like after /link. The way back /discord/back is already registered for Echo's Discord app.
+// The tab that finishes must be the one that started (15 Dec 2026): a sign-in started by one person and finished by
+// another handed the second one's account to the first - send someone Discord's page for your own start, and with
+// prompt=none their account's session went to your Echo. discord-go.js keeps a random value in the tab's own storage
+// (sessionStorage: no cookie) and only its hash goes in the row; the way back has to send the value. Echo's sign-ins
+// also ask "does Echo show this code?" before going on, for a start link sent to someone else.
 
 /// Echo's Discord app (the same one as the bot and Rich Presence); an application id is public
 import { monthProblem, noteNew } from "./newacc.js";
@@ -21,6 +26,8 @@ export const DISCORD_AUTH_TABLES = [
   "CREATE TABLE IF NOT EXISTS discord_auth (state TEXT PRIMARY KEY, next TEXT NOT NULL, app TEXT NOT NULL, at INTEGER NOT NULL, token TEXT, user_id TEXT, link TEXT)",
   "CREATE INDEX IF NOT EXISTS discord_auth_app ON discord_auth (app)",
 ];
+/// added later (index.js adds what's missing): bind = sha-256 of the value the starting tab keeps
+export const DISCORD_AUTH_COLUMNS = [["bind", "TEXT"]];
 const WAIT = 600;
 const API = "https://discord.com/api/v10";
 const now = () => Math.floor(Date.now() / 1000);
@@ -54,30 +61,39 @@ export function pickAccount({ byDiscord, byEmail, email, verified, app }) {
   return { make: true };
 }
 
-async function newState(env, next, app, link) {
+const goodBind = (b) => /^[0-9a-f]{32}$/.test(String(b || ""));
+
+async function newState(env, next, app, link, bind) {
   const state = hex(16);
   await env.DB.batch([
     env.DB.prepare("DELETE FROM discord_auth WHERE at < ?").bind(now() - WAIT),
-    env.DB.prepare("INSERT INTO discord_auth (state, next, app, at, link) VALUES (?, ?, ?, ?, ?)").bind(state, next, app, now(), link),
+    env.DB.prepare("INSERT INTO discord_auth (state, next, app, at, link, bind) VALUES (?, ?, ?, ?, ?, ?)").bind(state, next, app, now(), link, await sha256(bind)),
   ]);
   return state;
 }
 
-/// GET /auth/discord: start. ?next= a page of this site (the website), or ?app=<64 hex> (Echo)
-export async function discordGo(env, url, safeNext) {
-  if (!discordReady(env)) return redirect("/signin");
-  const app = /^[0-9a-f]{64}$/.test(url.searchParams.get("app") || "") ? url.searchParams.get("app") : "";
-  return redirect(authorizeUrl(url.origin, await newState(env, app ? "" : safeNext(url.searchParams.get("next")), app, null)));
-}
+/// the code Echo shows while it waits, made from the same hash (discord_signin.rs code())
+export const echoCode = (app) => `${app.slice(0, 4)}-${app.slice(4, 8)}`.toUpperCase();
 
-/// POST /auth/discord/link (signed in): the address that links a Discord account to this Echo account
-export async function discordLinkStart(env, user, origin) {
+/// POST /auth/discord/start {app | next, bind} from discord-go.js: Discord's address. app = <64 hex> (Echo), else
+/// next = a page of this site (the website)
+export async function discordAuthStart(env, origin, b, safeNext) {
   if (!discordReady(env)) return { error: "Discord isn't set up here yet", status: 503 };
-  return { url: authorizeUrl(origin, await newState(env, "/settings", "", user.id)) };
+  if (!goodBind(b.bind)) return { error: "Bad request", status: 400 };
+  const app = /^[0-9a-f]{64}$/.test(String(b.app || "")) ? String(b.app) : "";
+  return { url: authorizeUrl(origin, await newState(env, app ? "" : safeNext(b.next), app, null, b.bind)) };
 }
 
-/// POST /auth/discord/done {state, token} from the /discord/back page. Answers what the page does next:
-/// {token, next} (the website: keep the session, go on), {go} (open this page), or {title, text, acts, status}.
+/// POST /auth/discord/link {bind} (signed in): the address that links a Discord account to this Echo account
+export async function discordLinkStart(env, user, origin, bind) {
+  if (!discordReady(env)) return { error: "Discord isn't set up here yet", status: 503 };
+  if (!goodBind(bind)) return { error: "Reload the page and try again.", status: 400 };
+  return { url: authorizeUrl(origin, await newState(env, "/settings", "", user.id, bind)) };
+}
+
+/// POST /auth/discord/done {state, token, bind, sure} from the /discord/back page. Answers what the page does next:
+/// {token, next} (the website: keep the session, go on), {go} (open this page), {confirm, title, text} (Echo: ask
+/// first, then send it again with sure) or {title, text, acts, status}.
 /// L = the sign-in helpers of index.js
 export async function discordDone(req, env, b, L, send = fetch) {
   const state = String(b.state || ""), access = String(b.token || "");
@@ -85,8 +101,14 @@ export async function discordDone(req, env, b, L, send = fetch) {
   const runOut = () => say("This sign-in has run out", "Start again from the sign-in page.", 410, [["Sign in", "/signin"]]);
   if (!row || row.at < now() - WAIT || row.token) return runOut();
   const again = row.app ? "Start again from Echo, under Settings → Cloud." : row.link ? "Start again from the Customise page." : "Start again from the sign-in page.";
+  // finished in another tab or browser than the one that started it: someone else's start. The row stays for its own tab.
+  if (!row.bind || !goodBind(b.bind) || (await sha256(String(b.bind))) !== row.bind)
+    return say("Start in this browser", `This sign-in was started somewhere else, so it can't finish here. ${again}`, 403, row.app || row.link ? [] : [["Sign in", "/signin"]]);
   // "Cancel" on Discord's page: back where they came from
   if (!access) { await forget(env, state); return row.app ? say("Signing in was cancelled", again, 400) : { go: row.link ? "/settings" : `/signin?next=${encodeURIComponent(row.next)}` }; }
+  // Echo: the person checks the code Echo shows before Echo gets their account (a start link someone else sent)
+  if (row.app && b.sure !== true)
+    return { confirm: echoCode(row.app), title: "Sign in to Echo on this PC?", text: "Only go on if you clicked Continue with Discord in Echo just now, and Echo shows this code:" };
   // each way back counts once. The website's row goes now. Echo's stays until its token is in it: Echo asks every 2
   // seconds, and while a new account was being made it found no row and gave up with "run out" (13 Dec 2026)
   if (!row.app) await forget(env, state);
@@ -196,7 +218,14 @@ export function discordRoutes(L) {
   const answer = (r) => (r.error ? L.fail(r.error, r.status) : L.json(r));
   return {
     open: {
-      "GET /auth/discord": (req, env, url) => discordGo(env, url, L.safeNext),
+      // a small page: discord-go.js keeps the tab's value and asks /auth/discord/start for Discord's address
+      "GET /auth/discord": (req, env) => {
+        if (!discordReady(env)) return redirect("/signin");
+        const r = L.shell("Signing in", `<div class="card"><h1 id="db-h">Opening Discord…</h1><p class="lead" id="db-p">One moment.</p><div class="acts" id="db-acts" hidden></div></div>`, { script: "/discord-go.js" });
+        r.headers.set("cache-control", "no-store");
+        return r;
+      },
+      "POST /auth/discord/start": async (req, env, url) => answer(await discordAuthStart(env, url.origin, await L.body(req), L.safeNext)),
       // Discord's way back: a short page, discord-back.js reads the answer after the "#"
       "GET /discord/back": () => {
         const r = L.shell("Signing in", `<div class="card"><h1 id="db-h">Signing you in…</h1><p class="lead" id="db-p">One moment.</p><div class="acts" id="db-acts" hidden></div></div>`, { script: "/discord-back.js" });
@@ -211,7 +240,7 @@ export function discordRoutes(L) {
       "POST /auth/discord/poll": async (req, env) => answer(await discordPoll(env, (await L.body(req)).secret, L)),
     },
     signed: {
-      "POST /auth/discord/link": async (req, env, url, user) => answer(await discordLinkStart(env, user, url.origin)),
+      "POST /auth/discord/link": async (req, env, url, user) => answer(await discordLinkStart(env, user, url.origin, (await L.body(req)).bind)),
     },
   };
 }

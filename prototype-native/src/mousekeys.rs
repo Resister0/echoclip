@@ -29,7 +29,7 @@ pub fn label(part: &str) -> Option<String> {
 /// keyboard keys, so a mouse button is said to need that group
 pub fn note(combo: &str, msg: Option<String>) -> Option<String> {
     #[cfg(target_os = "linux")]
-    if combo.contains("Mouse") && echo_core::hotkey::kde_keys().is_some() {
+    if combo.contains("Mouse") && echo_core::hotkey::kde_keys().is_some() && !echo_core::hotkey::mouse_read() {
         return Some(crate::i18n::tr("Mouse buttons need Echo to read your input devices: add yourself to the input group, then sign out and in again"));
     }
     let _ = combo;

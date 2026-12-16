@@ -70,6 +70,16 @@ static PTT_DOWN: std::sync::atomic::AtomicU8 = std::sync::atomic::AtomicU8::new(
 static CB: OnceLock<Box<dyn Fn(u32) + Send + Sync>> = OnceLock::new();
 
 /// KeyboardEvent.code name -> virtual-key code.
+/// NumpadEnter's own slot: Windows gives it Enter's code (0x0D) with the extended-key flag, so game chat's Enter fired a
+/// NumpadEnter hotkey (16 Dec 2026, bug hunt A10). 0x0E is a code Windows doesn't use.
+const NUMPAD_ENTER: usize = 0x0E;
+
+/// the hook's key slot: NumpadEnter apart from Enter
+fn hook_vk(vk_code: u32, flags: u32) -> usize {
+    let vk = (vk_code & 0xFF) as usize;
+    if vk == 0x0D && flags & 0x01 != 0 { NUMPAD_ENTER } else { vk } // LLKHF_EXTENDED
+}
+
 fn vk_of(code: &str) -> Option<usize> {
     let c = code.as_bytes();
     Some(match code {
@@ -85,11 +95,28 @@ fn vk_of(code: &str) -> Option<usize> {
         "Backslash" => 0xDC, "Semicolon" => 0xBA, "Quote" => 0xDE, "Comma" => 0xBC, "Period" => 0xBE,
         "Slash" => 0xBF, "Tab" => 0x09, "Enter" => 0x0D, "Backspace" => 0x08,
         "CapsLock" => 0x14, "ShiftLeft" => 0xA0, "ShiftRight" => 0xA1, "ControlLeft" => 0xA2, "ControlRight" => 0xA3,
-        "AltLeft" => 0xA4, "AltRight" => 0xA5, "NumpadDecimal" => 0x6E, "NumpadEnter" => 0x0D,
+        "AltLeft" => 0xA4, "AltRight" => 0xA5, "NumpadDecimal" => 0x6E, "NumpadEnter" => NUMPAD_ENTER,
+        // 16 Dec 2026 (bug hunt A12): capture gives these too - a Win / Menu push-to-talk key was never read
+        "MetaLeft" => 0x5B, "MetaRight" => 0x5C, "ContextMenu" => 0x5D,
         "NumpadAdd" => 0x6B, "NumpadSubtract" => 0x6D, "NumpadMultiply" => 0x6A, "NumpadDivide" => 0x6F,
         "Mouse3" => 0x04, "Mouse4" => 0x05, "Mouse5" => 0x06,
         _ => return None,
     })
+}
+
+/// Settings' key capture (16 Dec 2026, bug hunt A3): the key at this scancode in the keyboard layout in use, by the name
+/// whose code this hook will see - Windows gives a key its code by layout (the key labelled A on AZERTY is VK_A, the
+/// Danish 8 is VK_8 whatever Shift makes of it). None = no name for it.
+pub fn name_at(scancode: u32) -> Option<&'static str> {
+    use windows::Win32::UI::Input::KeyboardAndMouse::{MapVirtualKeyW, MAPVK_VSC_TO_VK_EX};
+    // SAFETY: a lookup in the keyboard layout, no pointers
+    let vk = unsafe { MapVirtualKeyW(scancode, MAPVK_VSC_TO_VK_EX) } as usize;
+    name_of_vk(vk)
+}
+
+fn name_of_vk(vk: usize) -> Option<&'static str> {
+    (vk != 0).then_some(())?;
+    crate::hotkey_names::CAPTURABLE.iter().copied().find(|n| vk_of(n) == Some(vk))
 }
 
 /// Push-to-talk key (a single KeyboardEvent.code name, "" = off).
@@ -189,7 +216,7 @@ unsafe extern "system" fn hook(code: i32, w: WPARAM, l: LPARAM) -> LRESULT {
     if code >= 0 {
         LAST_KEY_AT.store(unix_now(), std::sync::atomic::Ordering::Relaxed);
         let k = &*(l.0 as *const KBDLLHOOKSTRUCT);
-        let vk = (k.vkCode & 0xFF) as usize;
+        let vk = hook_vk(k.vkCode, k.flags.0);
         let msg = w.0 as u32;
         let down = msg == WM_KEYDOWN || msg == WM_SYSKEYDOWN;
         let up = msg == WM_KEYUP || msg == WM_SYSKEYUP;
@@ -259,4 +286,26 @@ pub fn pause(on: bool) {
 }
 fn paused() -> bool {
     PAUSED_AT.lock().map_or(false, |p| p.map_or(false, |t| t.elapsed() < std::time::Duration::from_secs(20)))
+}
+
+#[cfg(test)]
+mod key_tests {
+    use super::{hook_vk, vk_of};
+
+    #[test]
+    fn numpad_enter_and_enter_are_two_keys() {
+        assert_ne!(vk_of("NumpadEnter"), vk_of("Enter"));
+        assert_eq!(Some(hook_vk(0x0D, 0x01)), vk_of("NumpadEnter"));
+        assert_eq!(Some(hook_vk(0x0D, 0x00)), vk_of("Enter"));
+        assert_eq!(super::name_of_vk(0x38), Some("Digit8"));
+        assert_eq!(super::name_of_vk(0x41), Some("KeyA"));
+    }
+
+    /// every name the key capture (prototype-native settings.rs combo) can give has a key code here
+    #[test]
+    fn every_capturable_key_has_a_code() {
+        for k in crate::hotkey_names::CAPTURABLE {
+            assert!(vk_of(k).is_some(), "{k}");
+        }
+    }
 }
