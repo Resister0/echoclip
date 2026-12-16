@@ -135,7 +135,7 @@ pub fn job(a: &AppWindow, title: &str, rel: Option<String>, work: impl FnOnce(&d
 fn cancel_upload_btn(id: i32) {
     crate::prog_btn(id, "Cancel", || {
         if echo_core::recorder::LINK_STAGE.load(Ordering::Relaxed) || !echo_core::recorder::UP_PROGRESS.lock().map(|p| p.rel.is_empty()).unwrap_or(true) {
-            echo_core::recorder::UP_CANCEL.store(true, Ordering::Relaxed);
+            echo_core::recorder::cancel_upload(); // the clip this box shows; other uploads go on
         }
     });
 }
@@ -1355,8 +1355,12 @@ fn ec_discord(a: &AppWindow, reload: Rc<dyn Fn()>) {
     let cancel = stop.clone();
     // only Cancel stops it: a click next to the box (coming back from the browser) just closes it, and Echo still
     // signs in by itself once the browser is done
-    crate::ask(a, crate::discord_signin::TITLE, crate::discord_signin::MSG, &[("Cancel", "cancel", "")], None, "", move |_, v, _| if v == "cancel" { cancel.store(true, std::sync::atomic::Ordering::Relaxed) });
-    quick(a, "", move || crate::discord_signin::run(&stop), move |a, res| {
+    let Some((secret, hash)) = crate::rec_core::rec().and_then(|r| r.echocloud_discord_keys().ok()) else {
+        crate::toast(a, "Echo Cloud didn't sign you in - try again");
+        return;
+    };
+    crate::ask(a, crate::discord_signin::TITLE, &crate::discord_signin::msg(&crate::discord_signin::code(&hash)), &[("Cancel", "cancel", "")], None, "", move |_, v, _| if v == "cancel" { cancel.store(true, std::sync::atomic::Ordering::Relaxed) });
+    quick(a, "", move || crate::discord_signin::run(&stop, &secret, &hash), move |a, res| {
         let d = a.global::<crate::Dlg>(); if d.get_open() && d.get_title() == crate::discord_signin::TITLE { d.invoke_answer("done".into()); }
         match res { Ok(_) => signed_in(a, &reload), Err(e) if !e.is_empty() => crate::toast(a, e), Err(_) => {} }
     });

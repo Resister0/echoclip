@@ -440,14 +440,23 @@ impl Recorder {
             return Err(crate::screenshare::NO_FLATPAK.into());
         }
         let _life = self.life.lock().unwrap_or_else(|e| e.into_inner());
+        // a running save reads the buffer this start wipes: wait for it (a save never takes `life`, so no deadlock).
+        // A restart in the seconds of a save (headset off, settings saved, a health check) lost that clip or joined
+        // seconds recorded after the key press (15 Dec 2026)
+        let _no_save = self.save_lock.lock().unwrap_or_else(|e| e.into_inner());
         self.stop_inner();
         let rec_mode = REC_MODE.load(Ordering::Relaxed);
         let cfg = if rec_mode { self.settings().for_recording() } else { self.settings() };
-        fs::create_dir_all(&cfg.clips_dir).map_err(err)?;
+        // 16 Dec 2026: the buffer doesn't need the clips folder - a USB / network drive not there yet at login stopped the
+        // first start, and nothing tried again all session. A save makes the folder (and says so when it can't)
+        if let Err(e) = fs::create_dir_all(&cfg.clips_dir) {
+            log_line(&format!("start: the clips folder isn't there yet ({e}) - recording anyway, saves make it"));
+        }
         // keep the previous session's log for troubleshooting - only on the first start of this Echo run:
         // recorder restarts (device changed, unhealthy, settings) keep writing to the same log, so the reason
         // for a restart isn't pushed out of it
         AUDIO_WROTE_AT.store(0, Ordering::Relaxed);
+        let _ = super::sounddrop::take_sound_dropped(); // the old writer's last drop is no reason to restart the new one
         static ROTATED: AtomicBool = AtomicBool::new(false);
         // (or when it grew past 5 MB, Echo running for weeks)
         if !ROTATED.swap(true, Ordering::Relaxed) || fs::metadata(log_path()).is_ok_and(|m| m.len() > 5_000_000) {
@@ -855,6 +864,9 @@ impl Recorder {
         let wrote = AUDIO_WROTE_AT.load(Ordering::Relaxed);
         if wrote > 0 && now_ms().saturating_sub(wrote) > 15_000 {
             return Some(format!("ffmpeg stopped taking audio {} s ago", now_ms().saturating_sub(wrote) / 1000));
+        }
+        if super::sounddrop::take_sound_dropped() {
+            return Some("ffmpeg didn't take the sound for over 8 s - some was dropped, a restart puts it back in step with the picture".into());
         }
         #[cfg(windows)]
         if let Some(why) = self.device_changed() {

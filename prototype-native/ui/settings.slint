@@ -1768,7 +1768,7 @@ export component SettingsNav inherits Rectangle {
                 vertical-stretch: 0;
                 property <bool> last: i + 1 >= S.nav.length || S.nav[i + 1].head != "";
                 if n.head != "": Rectangle { height: 12px; }
-                Rectangle {
+                band := Rectangle {
                     vertical-stretch: 0;
                     // the band behind the whole group, drawn once by its first row (a band per row left dark lines
                     // between them). The fade is a picture with fine noise: it is only about ten shades, and a plain
@@ -1787,7 +1787,7 @@ export component SettingsNav inherits Rectangle {
                             colorize: T.text;
                         }
                     }
-                    VerticalLayout {
+                    rows := VerticalLayout {
                         vertical-stretch: 0;
                         padding-top: n.head != "" ? 10px : 0px;
                         padding-bottom: nv.last ? 4px : 0px;
@@ -1807,7 +1807,10 @@ export component SettingsNav inherits Rectangle {
                             property <length> ay: self.absolute-position.y;
                             changed spotted => { if (self.spotted) { fl.reveal(self.in-list, self.height); root.spot-y = self.ay; root.spot-h = self.height; } }
                             changed ay => { if (self.spotted) { root.spot-y = self.ay; } }
-                            property <length> in-list: self.ay - col.absolute-position.y;
+                            // inside the list, so scrolling doesn't change it. Measured on the window (this row minus the list),
+                            // the rounding came out different on the way: the row seemed to move, and reveal() pulled the list back
+                            // to the open page while you scrolled up.
+                            property <length> in-list: nv.y + band.y + rows.y + self.y;
                             changed on => { if (self.on) { fl.reveal(self.in-list, self.height); } }
                             changed in-list => { if (self.on || self.spotted) { fl.reveal(self.in-list, self.height); } }
                             label: Tr.t(n.label);

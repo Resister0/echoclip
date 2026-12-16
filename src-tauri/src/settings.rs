@@ -569,8 +569,8 @@ impl Settings {
     pub fn load() -> Self {
         // 11 Nov 2026: a UTF-8 byte-order mark (Windows PowerShell 5 `Set-Content -Encoding utf8`, some editors)
         // made serde refuse the file = defaults: Videos\EchoClips, signed out, and the next save overwrote it all
-        let mut s: Self = fs::read_to_string(Self::path())
-            .ok()
+        // 16 Dec 2026: a damaged file reads the copy from the last save (safesave.rs)
+        let mut s: Self = crate::safesave::read(&Self::path())
             .and_then(|s| serde_json::from_str(s.trim_start_matches('\u{feff}')).ok())
             .unwrap_or_default();
         // sign-in token and keys are saved encrypted (see `secret`); older files have them in plain text
@@ -656,7 +656,7 @@ impl Settings {
         keep_other_keys(&mut all, &fs::read_to_string(&p).unwrap_or_default());
         // write next to it, then swap: a crash mid-write can't leave a half settings file
         let tmp = p.with_extension("json.tmp");
-        fs::write(&tmp, serde_json::to_string_pretty(&all).unwrap()).map_err(|e| e.to_string())?;
+        crate::safesave::write(&p, &tmp, &serde_json::to_string_pretty(&all).map_err(|e| e.to_string())?).map_err(|e| e.to_string())?; // flushed, .bak kept
         secret::private_file(&tmp);
         fs::rename(&tmp, &p).or_else(|_| fs::copy(&tmp, &p).map(|_| ()).and_then(|_| fs::remove_file(&tmp))).map_err(|e| e.to_string())
     }

@@ -217,7 +217,7 @@ pub fn shrink(ff: &Path, src: &Path, thumbs: &Path, target_mb: f64, progress: &d
     let dur = probe_len(src).or_else(|| crate::pl_media::duration(ff, src)).ok_or("could not read the clip length")?;
     let (_, h, audio, _) = crate::edrender::probe(ff, src);
     let mk = || crate::edrender::hidden_cmd(ff);
-    fit_to_size(&mk, src, &dir.join("shrinking.tmp"), &out, limit, dur, h.max(2), audio, &FIT_ENCS, &|_| None, progress).map_err(|e| {
+    fit_to_size(&mk, src, &echo_core::recorder::shrink_tmp(&out), &out, limit, dur, h.max(2), audio, &FIT_ENCS, &|_| None, progress).map_err(|e| {
         let mut c = e.chars();
         c.next().map_or(String::new(), |f| f.to_uppercase().chain(c).collect())
     })?;
@@ -225,12 +225,24 @@ pub fn shrink(ff: &Path, src: &Path, thumbs: &Path, target_mb: f64, progress: &d
     Ok(out)
 }
 
+/// canonicalize's long form back to the one Explorer pastes: \\?\C:\x -> C:\x, and a network share's
+/// \\?\UNC\server\share -> \\server\share (cutting only \\?\ left "UNC\server\...", and paste did nothing while
+/// Echo said "Copied" - 16 Dec 2026, bug hunt L10)
+#[cfg_attr(not(windows), allow(dead_code))]
+fn plain_path(s: &str) -> String {
+    if let Some(rest) = s.strip_prefix(r"\\?\UNC\") {
+        format!(r"\\{rest}")
+    } else {
+        s.strip_prefix(r"\\?\").unwrap_or(s).to_string()
+    }
+}
+
 /// the file itself on the clipboard (paste into Discord / Explorer)
 pub fn clipboard_file(p: &Path) -> Result<(), String> {
     let abs = std::fs::canonicalize(p).map_err(|e| e.to_string())?;
     #[cfg(windows)]
     {
-        let s = abs.to_string_lossy().trim_start_matches(r"\\?\").to_string();
+        let s = plain_path(&abs.to_string_lossy());
         // ECHO_CLIP_OUT=<file>: test hook - writes the path instead of using the clipboard (a test copy on Windows
         // put its files on the real clipboard, 11 Nov 2026)
         if let Ok(f) = std::env::var("ECHO_CLIP_OUT") {
@@ -415,5 +427,15 @@ pub fn link_gate(a: &AppWindow, go: impl FnOnce(&AppWindow) + 'static) {
                 }
             });
         }
+    }
+}
+
+#[cfg(test)]
+mod path_tests {
+    #[test]
+    fn unc_paths_are_copied_as_unc() {
+        assert_eq!(super::plain_path(r"\\?\UNC\nas\clips\Echo\clip.mp4"), r"\\nas\clips\Echo\clip.mp4");
+        assert_eq!(super::plain_path(r"\\?\D:\Clips\clip.mp4"), r"D:\Clips\clip.mp4");
+        assert_eq!(super::plain_path(r"D:\Clips\clip.mp4"), r"D:\Clips\clip.mp4");
     }
 }

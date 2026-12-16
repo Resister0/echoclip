@@ -62,7 +62,7 @@ pub fn src_fps(clip: &Path) -> f64 {
 }
 
 /// "Cancel" on a share link whose Discord copy is being made (shares.rs upload_and_link)
-fn link_cancelled() -> bool { LINK_STAGE.load(Ordering::Relaxed) && UP_CANCEL.load(Ordering::Relaxed) }
+fn link_cancelled() -> bool { LINK_STAGE.load(Ordering::Relaxed) && super::up_cancelled(&super::LINK_REL.lock().map(|r| r.clone()).unwrap_or_default()) }
 
 /// a clip's length in seconds, from the file itself
 pub fn probe_len(clip: &Path) -> Option<f64> {
@@ -76,8 +76,16 @@ pub fn probe_len(clip: &Path) -> Option<f64> {
 /// again from the right length. Keeps the biggest copy that fits. `wm(th)` = Echo's watermark graph
 /// ("[v0]..[out]") for an output `th` px high. Returns (size, passes).
 #[allow(clippy::too_many_arguments)]
+/// the temp file a copy into `out` is made in (its own per clip)
+pub fn shrink_tmp(out: &Path) -> PathBuf {
+    PathBuf::from(format!("{}.shrinking.tmp", out.to_string_lossy()))
+}
+
 pub fn fit_to_size(ff: &dyn Fn() -> Command, src: &Path, tmp: &Path, out: &Path, limit: u64, dur: f64, h: u32, audio: bool,
                    encs: &[&[&str]], wm: &dyn Fn(u32) -> Option<String>, progress: &dyn Fn(f64)) -> Result<(u64, usize), String> {
+    // 16 Dec 2026: one copy into `out` at a time (a Copy for Discord and a share link of the same clip at once wrote
+    // into each other); the callers give each clip its own `tmp` - all clips shared one "shrinking.tmp"
+    let _one = super::copyonce::making(&out.to_string_lossy(), &|| false)?;
     let mb = limit as f64 / 1e6;
     let name = src.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default();
     let aim = limit as f64 * FIT_AIM;
@@ -492,7 +500,7 @@ impl Recorder {
         }
         let (_w, h, audio) = self.probe(&src);
         let wm = |th: u32| self.watermark_graph("v0", "out", th);
-        fit_to_size(&ffmpeg, &src, &dir.join("shrinking.tmp"), &out, limit, dur, h, audio, &FIT_ENCS, &wm, progress)?;
+        fit_to_size(&ffmpeg, &src, &shrink_tmp(&out), &out, limit, dur, h, audio, &FIT_ENCS, &wm, progress)?;
         let _ = fs::write(&sig_file, &sig);
         Ok(out.to_string_lossy().into())
     }
@@ -675,6 +683,19 @@ impl Recorder {
         }
         log_line(&format!("compress: {} MB -> {} MB{} in {:.0}s", before / 1_000_000, after / 1_000_000,
             if enc.is_some() { " (AV1)" } else { "" }, t0.elapsed().as_secs_f32()));
+        // AV1: the cloud keeps its copy, so its size isn't this file's any more - remembered as the same clip, or it
+        // looked cloud-only and "Download" put the cloud's mix-only 1080p copy over it (16 Dec 2026, bug hunt C2)
+        if enc.is_some() {
+            if let (Some(rel), Ok(now)) = (self.rel_of(path), fs::metadata(&src).map(|m| m.len())) {
+                let held = super::statelock::hold();
+                let mut st = self.cloud_state();
+                if let Some(c) = st.files.iter().find(|f| f.rel == rel).map(|f| f.size).filter(|&c| self.same_clip(&st, &rel, c, before)) {
+                    st.smaller.insert(rel.clone(), [c, now]);
+                    self.save_cloud_state(&st);
+                }
+                drop(held);
+            }
+        }
         // the cloud copy gets the smaller version too - but not AV1: the cloud copy stays H.264 so links play everywhere
         if self.cloud_on() && enc.is_none() {
             if let Some(rel) = self.rel_of(path) {
@@ -819,5 +840,40 @@ mod av1_upload_tests {
         assert!(t0.elapsed() < Duration::from_secs(10));
         let _ = fs::remove_dir_all(&dir);
         eprintln!("progress seen: {:.2}", last.get());
+    }
+}
+
+#[cfg(test)]
+mod shrink_tmp_tests {
+    use std::path::Path;
+
+    /// 16 Dec 2026: two clips' Discord copies never share a temp file (all used .thumbs/discord/<mb>/shrinking.tmp)
+    #[test]
+    fn two_shrinks_use_their_own_tmp() {
+        let d = Path::new("/c/.thumbs/discord/10");
+        let (a, b) = (super::shrink_tmp(&d.join("CS2 a (Echo).mp4")), super::shrink_tmp(&d.join("CS2 b (Echo).mp4")));
+        assert_ne!(a, b);
+        assert_eq!(a.parent(), Some(d), "next to the copy, where the old one was");
+        assert!(a.to_string_lossy().ends_with(".shrinking.tmp"));
+    }
+
+    /// Real ffmpeg (skipped without one): a watermark in a folder with an apostrophe and a colon (C:\Users\O'Brien) loads
+    #[test]
+    fn ff_path_escapes_an_apostrophe() {
+        use std::process::Command;
+        let d = std::env::temp_dir().join(format!("echo-ffpath-{}", std::process::id())).join("c:x O'Brien");
+        let _ = std::fs::create_dir_all(&d);
+        let wm = d.join("wm.png");
+        let made = Command::new("ffmpeg").args(["-v", "error", "-y", "-f", "lavfi", "-i", "color=red:s=32x32:r=2", "-frames:v", "3", "-plays", "0", "-f", "apng"]).arg(&wm)
+            .output().is_ok_and(|o| o.status.success());
+        if !made {
+            eprintln!("no ffmpeg here - skipped");
+            return;
+        }
+        let graph = format!("color=black:s=64x64:d=1[v];movie='{}':f=apng[l];[v][l]overlay", crate::recorder::ff_path(&wm));
+        let o = Command::new("ffmpeg").args(["-v", "error", "-filter_complex", &graph, "-frames:v", "1", "-f", "null", "-"]).output().unwrap();
+        let _ = std::fs::remove_dir_all(d.parent().unwrap());
+        assert!(o.status.success(), "{}", String::from_utf8_lossy(&o.stderr));
+        assert_eq!(crate::recorder::ff_path(Path::new("C:\\Users\\x.png")), "C\\:/Users/x.png", "the drive colon as before");
     }
 }

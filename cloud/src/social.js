@@ -255,6 +255,8 @@ export async function talk(env, id, user) {
     comments: out.talk ? await commentList(env, id, user, row.user_id) : [] };
 }
 /// the comments at a clip or a wall, as clip.js / talk.js show them; the writer sees their own taken-down ones
+/// the most ids in one IN (...) list next to other values: D1 binds at most 100
+export const IN_MAX = 90;
 export async function commentList(env, at, user, owner) {
   const id = at, me = user ? user.id : "", t = now();
   const list = await rowsOf(env, `SELECT c.id, c.parent, c.text, c.at, c.likes, c.clip, c.hidden, c.hidden_why, c.user_id, p.handle, p.name, p.avatar, p.color, p.color2, p.grad, p.ring, p.ringstyle, p.theme,
@@ -265,8 +267,9 @@ export async function commentList(env, at, user, owner) {
       LEFT JOIN suspended z ON z.user_id = c.user_id AND z.hide = 1 AND (z.until = 0 OR z.until > ?)
       WHERE c.share_id = ? AND z.user_id IS NULL AND (c.hidden = 0 OR c.user_id = ?)
         AND (c.user_id = ? OR c.user_id NOT IN (SELECT blocked FROM blocks WHERE user_id = ?)) ORDER BY c.at DESC LIMIT 400`, me, t, id, me, me, owner || "");
-  // the clips shown with comments: only while they're still public
-  const ids = [...new Set(list.map((c) => c.clip).filter(Boolean))].slice(0, 100), clips = {};
+  // the clips shown with comments: only while they're still public. 90 like every other IN list: with the time that
+  // made 101 values, over D1's 100, and the comments of a clip with 100 attached clips never loaded (15 Dec 2026)
+  const ids = [...new Set(list.map((c) => c.clip).filter(Boolean))].slice(0, IN_MAX), clips = {};
   if (ids.length) for (const k of await rowsOf(env, `SELECT s.id, s.slug, s.title, s.key, s.game, s.dur, s.thumb, p.handle, p.name AS pname ${FROM} WHERE ${LIVE} AND s.id IN (${ids.map(() => "?").join(",")})`, t, ...ids))
     clips[k.id] = { id: k.id, href: `/s/${k.slug || k.id}`, title: (k.title || k.key.split("/").pop().replace(/\.mp4$/i, "")).trim() || "Clip", game: k.game || "", dur: k.dur || 0, thumb: k.thumb ? `/s/${k.id}.jpg` : "", by: k.pname || k.handle };
   return list.map((c) => ({ ...(c.clip ? { clip: clips[c.clip] || { gone: true } } : {}), id: c.id, parent: c.parent, text: c.text, at: c.at, likes: c.likes, liked: !!c.liked, mine: c.user_id === me,

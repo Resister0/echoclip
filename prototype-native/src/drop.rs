@@ -161,13 +161,18 @@ fn dropped(a: &AppWindow) {
 
 /// files for the editor (dropped or pasted): pictures / GIFs become stickers, the rest goes onto the timeline
 pub(crate) fn editor_files(a: &AppWindow, paths: Vec<PathBuf>) {
+    let mut media = Vec::new();
     for p in paths {
         let ext = p.extension().map(|x| x.to_string_lossy().to_lowercase()).unwrap_or_default();
         if PICS.contains(&ext.as_str()) {
             crate::edui::add_sticker(a, p);
         } else {
-            crate::edui::add_media_file(a, p);
+            media.push(p);
         }
+    }
+    // 16 Dec 2026: probed one after another and added in the order dropped (each had its own thread: they could swap)
+    if !media.is_empty() {
+        crate::lib_cards::add_files(a, media);
     }
 }
 

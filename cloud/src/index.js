@@ -16,11 +16,11 @@ import { CARD_CSS, SIDE_CSS, ago, clipCard, clipSide, clipsPage, findJson, short
 /// pages the Worker makes with the site's own header and footer: its stylesheets, its scripts and the theme line before them
 const SITE_CSP = "default-src 'none'; script-src 'self' 'sha256-ixmgL8FRSqbaZ57vH9PG6ncXs4GVVUtMnUxtOdfhEv4='; connect-src 'self'; media-src 'self' blob:; img-src 'self' data: blob:; font-src 'self' data:; style-src 'self' 'unsafe-inline'; manifest-src 'self'; base-uri 'none'; form-action 'none'";
 import { peopleList, peopleRoutes } from "./people.js";
-import { DISCORD_COLUMNS, DISCORD_TABLES, botDone, botLink, botPending, botRoles, discordOf, discordStart, discordUnlink } from "./discord.js";
+import { DISCORD_COLUMNS, DISCORD_TABLES, botDone, botLink, botPending, botRoles, discordOf, discordStart, discordUnlink, roleGoes } from "./discord.js";
 import { HAND_TABLES, handMake, handPage, handUse, safeNext } from "./hand.js";
 import { WEBUSE_TABLES, noteSigned, profileRoutes, webUse } from "./webuse.js";
-import { DISCORD_AUTH_TABLES, discordRoutes } from "./discordauth.js";
-import { PLAN_BACKFILL, PLAN_COLUMNS, planName, settle } from "./planstate.js";
+import { DISCORD_AUTH_COLUMNS, DISCORD_AUTH_TABLES, discordRoutes } from "./discordauth.js";
+import { PLAN_BACKFILL, PLAN_COLUMNS, newerEvent, planName, settle } from "./planstate.js";
 import { SETTINGS_COLUMNS, settingsRoutes } from "./settings.js";
 import { gateHtml, goneHtml, messageHtml, reportForm, reportResult, shell, thanksPlan } from "./pages.js";
 import { oldEcho, startParts } from "./upkeep.js";
@@ -32,6 +32,7 @@ import { watched, runErrors, runBackupDrill, runWeekly } from "./watch.js";
 import { adminStatsRoutes } from "./adminstats.js";
 import { syncReleasesIn } from "./relsync.js";
 import { polarSigOk } from "./polarsig.js";
+import { SWAP_STALE_COLUMN, endStale, hiddenPlays, oldContentGoes } from "./stalecopy.js";
 import { changelogPage } from "./changelog.js";
 import { clipVideoData } from "./clipdata.js";
 import { indexNow } from "./indexnow.js";
@@ -40,7 +41,7 @@ import { followersOf, FOLLOW_CSS } from "./followers.js";
 import { ZONES, ZONE_TABLES, bumpIn, unbumpIn, firstIn, cleanupZones, rowsIn, zoneOf, zoneFirst } from "./zonedays.js";
 import { pcKeyOf } from "./pcnum.js";
 import { STORE_PATH, storeInstaller } from "./storedl.js";
-import { logSender } from "./logref.js";
+import { dropOldLogs, logSender } from "./logref.js";
 import { monthProblem, noteNew, runNewAccWatch } from "./newacc.js";
 import { WorkerEntrypoint } from "cloudflare:workers";
 // Echo Cloud server: sign in with an email code, usage / quota, and short-lived R2 keys that only
@@ -506,6 +507,7 @@ async function uploadSwap(req, user, env) {
   // kept as it is: on purpose ("keep": a copy wouldn't save enough) or for now ("orig": Echo's sweep makes it smaller later)
   if (b.keep_original) await env.DB.prepare("UPDATE objects SET fmt = ? WHERE key = ? AND user_id = ?").bind(b.keep ? "keep" : "orig", key, user.id).run();
   await env.DB.prepare("UPDATE swaps SET done = ? WHERE key = ?").bind(now(), key).run();
+  await endStale(env, key);   // the clip changed meanwhile: its old original isn't played for SWAP_GRACE
   await env.DB.prepare("UPDATE users SET used_at = 0 WHERE id = ?").bind(user.id).run();   // recount without tmp
   return json({ ok: true, swap: true, done: true });
 }
@@ -547,7 +549,7 @@ async function cleanupSwaps(env) {
   // Echo that comes back late hears "done", not "swap: false"
   // all that are due, 500 at a time (one batch a day couldn't keep up with a client that swaps in a loop)
   for (let round = 0; round < 40; round++) {
-    const old = (await env.DB.prepare("SELECT * FROM swaps WHERE done > 0 AND done < ? AND tmp != '' LIMIT 500").bind(t - SWAP_GRACE).all()).results || [];
+    const old = (await env.DB.prepare("SELECT * FROM swaps WHERE done > 0 AND (done < ? OR stale = 1) AND tmp != '' LIMIT 500").bind(t - SWAP_GRACE).all()).results || [];
     if (!old.length) break;
     await env.BUCKET.delete(old.map((s) => s.tmp));
     await env.DB.batch(old.map((s) => env.DB.prepare("UPDATE swaps SET tmp = '' WHERE key = ?").bind(s.key)));
@@ -563,6 +565,7 @@ async function cleanupSwaps(env) {
       // is still on one of the player's PCs
       if (!small) await env.DB.prepare("UPDATE objects SET fmt = 'orig' WHERE key = ?").bind(s.key).run();
       await env.DB.prepare("UPDATE swaps SET done = ? WHERE key = ?").bind(t, s.key).run();
+      await endStale(env, s.key);
       finished++;
     } else {
       await env.DB.prepare("DELETE FROM swaps WHERE key = ?").bind(s.key).run();
@@ -729,7 +732,9 @@ async function upload(req, user, env) {
   // share_only (cloud-savings): uploaded just for an expiring share link - deleted with the link (cleanupExpired).
   // Never for a clip that was already backed up here (a normal upload over it, or one from before this server).
   // A normal upload (no share_only) over a share-only one makes it a backup.
-  const row = await env.DB.prepare("SELECT share_only FROM objects WHERE key = ?").bind(key).first();
+  const row = await env.DB.prepare("SELECT share_only, hash FROM objects WHERE key = ?").bind(key).first();
+  // other content than before (a Replace trim): the links' Discord copies and a hidden original of the old one go
+  if (!first && row) await oldContentGoes(env, key, row.hash, hash);
   const shareOnly = !!b.share_only && (!old || !!(row && row.share_only)) ? 1 : 0;
   // fmt (faster-share-links): what Echo uploads - "small" = its smaller copy, "orig" = the clip as it is (to be made
   // smaller later), "keep" = as it is on purpose (a copy wouldn't save enough / tiny clip). Older Echo: unknown (NULL).
@@ -1042,12 +1047,9 @@ async function logRead(req, env, id) {
     "x-content-type-options": "nosniff", "content-security-policy": "sandbox",
   } });
 }
-/// Daily (cron): logs older than LOG_DAYS go
+/// Daily (cron): logs older than LOG_DAYS go (logref.js dropOldLogs: every page of the list)
 async function cleanupLogs(env) {
-  const l = await env.BUCKET.list({ prefix: "logs/", limit: 1000 });
-  const old = l.objects.filter((o) => now() - Math.floor(new Date(o.uploaded).getTime() / 1000) > LOG_DAYS * 86400).map((o) => o.key);
-  if (old.length) await env.BUCKET.delete(old);
-  console.log("logs: deleted", old.length);
+  console.log("logs: deleted", await dropOldLogs(env.BUCKET, LOG_DAYS, now()));
 }
 
 /// Daily (cron): a copy of the database (accounts, sessions, share links) in R2 under backups/, the last 14 kept.
@@ -1336,6 +1338,7 @@ async function deleteAccount(req, user, env) {
   const shares = (await env.DB.prepare("SELECT id FROM shares WHERE user_id = ?").bind(user.id).all()).results || [];
   for (let i = 0; i < shares.length; i += 500) await env.BUCKET.delete(shares.slice(i, i + 500).flatMap((r) => [`thumbs/${r.id}.jpg`, `pv/${r.id}.mp4`]));
   await env.DB.batch([
+    ...[roleGoes(env, user)].filter(Boolean),
     env.DB.prepare("DELETE FROM shares WHERE user_id = ?").bind(user.id),
     env.DB.prepare("DELETE FROM sessions WHERE user_id = ?").bind(user.id),
     env.DB.prepare("DELETE FROM codes WHERE email = ?").bind(user.email),
@@ -2168,6 +2171,8 @@ async function migrate(env) {
     if (!cols.has(c)) await env.DB.prepare(`ALTER TABLE users ADD COLUMN ${c} ${type}`).run();
   }
   for (const q of PLAN_BACKFILL) await env.DB.prepare(q).run();
+  const dacols = new Set(((await env.DB.prepare("PRAGMA table_info(discord_auth)").all()).results || []).map((c) => c.name));
+  for (const [c, type] of DISCORD_AUTH_COLUMNS) if (!dacols.has(c)) await env.DB.prepare(`ALTER TABLE discord_auth ADD COLUMN ${c} ${type}`).run();
   const sucols = new Set(((await env.DB.prepare("PRAGMA table_info(supporters)").all()).results || []).map((c) => c.name));
   for (const [c, type] of SUPPORTER_COLUMNS) if (!sucols.has(c)) await env.DB.prepare(`ALTER TABLE supporters ADD COLUMN ${c} ${type}`).run();
   const prcols = new Set(((await env.DB.prepare("PRAGMA table_info(profiles)").all()).results || []).map((c) => c.name));
@@ -2217,6 +2222,9 @@ async function migrate(env) {
   if (!ocols.has("fmt")) await env.DB.prepare("ALTER TABLE objects ADD COLUMN fmt TEXT").run();
   // Lasso (13 Nov 2026): when a picture's upload started (unix seconds; 0 = not a Lasso picture / unknown)
   if (!ocols.has("uploaded_at")) await env.DB.prepare("ALTER TABLE objects ADD COLUMN uploaded_at INTEGER NOT NULL DEFAULT 0").run();
+  // 16 Dec 2026: a swap whose clip changed while it was pending (stalecopy.js)
+  const swcols = new Set(((await env.DB.prepare("PRAGMA table_info(swaps)").all()).results || []).map((c) => c.name));
+  if (!swcols.has(SWAP_STALE_COLUMN)) await env.DB.prepare(`ALTER TABLE swaps ADD COLUMN ${SWAP_STALE_COLUMN} INTEGER NOT NULL DEFAULT 0`).run();
   await modTables(env);
   migrated = true;
 }
@@ -2709,8 +2717,7 @@ async function polarWebhook(req, env) {
   if (!user) { console.log("polar: no Echo user for", type, s.id, uid); return json({ ok: true }, 202); }
   // a late retry of an older event must not undo a newer one (e.g. "active" arriving after "revoked")
   const at = Date.parse(s.modified_at || ev.timestamp || "") || 0;
-  if (at && at < (user.polar_at || 0)) { console.log("polar: old event skipped", type, s.id); return json({ ok: true }, 202); }
-  if (at) await env.DB.prepare("UPDATE users SET polar_at = ? WHERE id = ?").bind(at, uid).run();
+  if (!(await newerEvent(env, uid, at))) { console.log("polar: old event skipped", type, s.id); return json({ ok: true }, 202); }
   let gb = Number(s.product && s.product.metadata && s.product.metadata.quota_gb);
   if (!gb && s.product_id) {
     try { const p = await polar(env, "GET", `/v1/products/${s.product_id}`); gb = Number(p.metadata && p.metadata.quota_gb); } catch { /* logged */ }
@@ -3463,7 +3470,8 @@ async function serveShare(req, env, id, ext, ctx) {
   // asked for while that was so) keeps getting it for SWAP_GRACE after the swap, so nobody's playback breaks
   const sw = await swapOf(env, row.key);
   let key = row.key;
-  if (sw && sw.tmp && (!sw.done || new URL(req.url).searchParams.get("v") === "o") && (await env.BUCKET.head(sw.tmp))) key = sw.tmp;
+  // (16 Dec 2026: never one whose clip changed since, once the new upload is in - stalecopy.js)
+  if (sw && sw.tmp && (!sw.done || new URL(req.url).searchParams.get("v") === "o") && (await hiddenPlays(env, sw, row.key)) && (await env.BUCKET.head(sw.tmp))) key = sw.tmp;
   // a link preview's Discord-size copy (sharePreview); none = the clip itself
   const pvKey = ext === ".mp4" && u.searchParams.get("v") === "pv" && (await env.BUCKET.head(`pv/${id}.mp4`)) ? `pv/${id}.mp4` : "";
   if (pvKey) key = pvKey;

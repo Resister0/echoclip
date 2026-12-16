@@ -61,7 +61,7 @@ impl Seg {
     pub fn len(&self) -> f64 {
         (self.end - self.start) / self.speed.max(0.05)
     }
-    fn new(start: f64, end: f64, at: f64) -> Seg {
+    pub(crate) fn new(start: f64, end: f64, at: f64) -> Seg {
         Seg { start, end, speed: 1.0, at, fi: 0.0, fo: 0.0, extra: Default::default() }
     }
 }
@@ -1188,7 +1188,6 @@ impl Editor {
             self.p.texts = texts;
             self.p.boxes = boxes;
             self.p.audio = audio;
-            self.drop_empty(ripple);
             let mut kept = false;
             for i in segs {
                 if self.p.segs.len() > 1 && i < self.p.segs.len() {
@@ -1197,6 +1196,9 @@ impl Editor {
                     kept = true;
                 }
             }
+            // last: it can remove pieces too, and the selected ones' numbers were from before (16 Dec 2026, bug hunt
+            // E6 - a hidden piece dropped first made the next delete take the piece after the selected one)
+            self.drop_empty(ripple);
             self.msel.clear();
             self.sel = None;
             self.t = self.t.min(self.total());
@@ -1515,6 +1517,9 @@ impl Editor {
         }
         if s.freeze() {
             return Err("A freeze frame has no sound".into());
+        }
+        if let Some(src) = s.src().map(String::from) {
+            return self.detach_other(i, src); // a piece from another file (ed_detach.rs)
         }
         if tracks == 0 {
             return Err("This clip has no audio".into());

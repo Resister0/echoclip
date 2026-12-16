@@ -3,6 +3,87 @@
 Everything that changed in Echo, newest first. Each section is one published version (or a group of small
 internal builds). Release builds since the open-source switch come from this repository's GitHub Actions.
 
+## 2.0.57 - 16 Dec
+### Added
+- Edit together: select clips in the library and pick "Edit together" in the right-click menu. The editor opens with all of them on the timeline, oldest first
+- The editor's Media button shows your clips in the side panel, with their pictures and a search. Click one to add it to the timeline; "From a file…" still opens any video or sound
+### Changed
+- Library: the bar for selected clips is calmer - flat buttons like the editor's tools, no coloured frame, × to clear the selection
+- Share links say what the clip was recorded in: its resolution, frame rate and bitrate
+- Clips name their sound tracks: Mix, Desktop, Mic, Game, Voice chat, Browser and Music. DaVinci Resolve, VLC and other editors show those names instead of Track 1 to 7
+### Fixed
+- The editor's Export menu (Same size as the clip, Sound only, ...) was in English in every language
+- Settings: scrolling the list on the left up could pull it back down to the open page
+- Pieces from another video on the editor's timeline showed no pictures, only the file name. They show that video's pictures now
+- Several videos dropped on the editor at once could land on the timeline in a different order than dropped
+- Linux AppImage on Fedora 43+, Nobara and Bazzite without the system's mpv: Echo closed at start whenever you had clips, and after every save. The video player library inside the AppImage is too old for these graphics drivers. Echo now checks it first and, if it would crash, asks you to install mpv (Fedora/Nobara: mpv-libs) instead
+- Linux: the Storage limit and "Delete clips older than" could delete clips for good when they couldn't go to the Trash, while Echo said they went there. Now a clip that can't go to the Trash stays
+- "Delete clips older than" removed imported clips within hours, because an import keeps the clip's old date. It now counts from the day the clip came into Echo
+- With "Get clips from my other PCs" on, clips removed by the Storage limit were downloaded again and removed again, over and over. They now stay in the cloud only
+- A clip saved at the moment the recorder restarted (headset unplugged, settings saved) could be lost or hold the wrong seconds. The restart now waits for the save
+- Two clips saved in the same second (or at the autumn clock change) no longer overwrite each other
+- Windows: a clip could fail to save when an antivirus held the new file for a moment, and was then removed an hour later. Echo now waits for it
+- Linux AppImage: the check of the built-in video player now runs once per version, not at every start
+- Linux: with only a game controller or a mouse readable (not in the input group), clip keys did nothing all session. Echo now uses your desktop's shortcuts then, and mouse-button keys still work
+- When the Storage limit can't move a clip to the Trash (no Trash on that drive), Echo now says so instead of saying your favourites are over the limit
+- Cloud: Cancel on one upload stopped other uploads too. It now stops only the one in its box
+- Cloud: two cloud changes at the same moment could undo each other, and a list cut off by a crash could be emptied. They now save one after another, and always as a whole file
+- Cloud: "Download" in Manage Echo Cloud space could write the cloud copy over a clip on this PC that had been made smaller. A clip on this PC is never written over now
+- Cloud: trimming a shared clip with Replace right after sharing it could leave the link playing the untrimmed clip. The link's Discord preview and the share page's copy of the untrimmed clip now go too
+- Cloud: Cancel no longer hangs on a stalled connection
+- Captions: a download that broke off is no longer kept, so the next try downloads it again
+- Hotkeys on Danish, German, French and other keyboards: Shift+8 was saved as Shift+9, AZERTY Alt+1 as Alt+7, and keys like Æ and Ø couldn't be picked. Echo now saves the key you pressed
+- Settings: a crash or power cut while saving could reset every setting (clips folder, Echo Cloud sign-in, hotkeys). Echo now keeps the last good copy and reads it if needed
+- Windows: a Numpad Enter hotkey also fired on Enter, so sending a chat message saved a clip
+- Windows: the Win key or the Menu key as push-to-talk was never heard, so the mic stayed silent in clips
+- Windows: links with an & in them (Dropbox links, the Discord sign-in) could open cut off. Echo now opens links the normal Windows way
+- Windows: "Run as administrator" on a standard account started Echo as the administrator's account, with their settings and an empty library. It now says it needs an administrator account. When it does start, the new window shows
+- Linux: a keyboard or mouse plugged in again on the same port stopped working as a hotkey device until Echo restarted
+- Linux (KDE shortcuts): deleting a hotkey row could move the other keys to other jobs. Each key now keeps its own job
+- Linux: when the desktop's shortcut service restarted, the keys stopped until Echo restarted. Echo now sets them again
+- Linux: starting Echo again or Open in the tray now brings the window forward on Wayland, also when it was minimized
+- Linux: two Echos starting at the same moment could both record
+- Linux: when the tray wasn't ready yet at login, Echo had no tray icon all session and closing the window quit Echo. It now tries again for a minute
+- Linux Flatpak: Echo thought the game closed every few seconds and checked the cloud every 10 seconds while you played
+- Updates: Echo only installs a version newer than the one it has
+- Linux AppImage: one crash of the video player check no longer turns the player off for the whole version; it is checked again first
+- Voice chat back on "by app" after picking a voice device: the voice was mixed into the main track twice until Echo restarted
+- "Only the apps below": the Game volume did nothing while the game played on the desktop device
+- After ffmpeg stopped taking the sound for 8 to 15 seconds, the sound in every later clip came early. The recorder now restarts to put it back in step
+- Windows: Echo no longer stops other programs' ffmpeg or rclone (an rclone mount, your own ffmpeg job) when recording starts, only its own
+- Windows: with ransomware protection (Controlled folder access) on, a failed save now says that it may be the cause
+- Windows VR: Echo no longer looks inside every open program every 20 seconds while SteamVR or Oculus runs
+- Renaming or merging a folder while a clip was being saved into it could lose that clip. The folder change now waits for the save
+- Windows: Copy (the file to the clipboard) did nothing for clips on a network drive
+- Editor: a zoom could show a name you had blurred in the exported video. The blur now goes on first, as in the preview
+- Editor: Separate audio on a piece from another video took sound from the main clip. It now uses that video's own sound
+- Editor: pieces copied from one clip and pasted in another showed the wrong video. They keep their own clip now
+- Editor: deleting several things at once could delete the wrong piece
+- Editor: videos filmed upright on a phone came out with the wrong size
+- Editor: an export stops when Echo closes, and its leftover files are cleaned up
+- Editor: pressing Edit on a second clip while the first was opening showed the wrong video
+- Merging two folders that both had a clip with the same name took the tags, star and bookmarks from the clip that stayed. Both keep them now, and renaming a clip to a name another folder already uses says so instead
+- Dropping more videos while an import ran could save a half-copied video as a clip. The second import now waits for the first
+- The Storage limit counted clips that are only in Echo Cloud, so it could move clips on this PC to the Recycle Bin too early
+- Clean up now moved imported old videos to the Recycle Bin straight away (they keep their old dates)
+- Renaming a clip to a name starting with a dot hid it, and on Linux a rename that only changed upper/lower case could overwrite another clip
+- A clip saved with a silent stand-in sound track (a track with no sound at all) could lose its last seconds
+- Echo didn't record at all when the clips folder was on a drive that wasn't connected yet at login. Now it records, and saving says when the folder isn't there
+- When the recorder couldn't start again, Echo played the "Recorder stopped" sound every few seconds. Now it says so once and keeps trying quietly
+- Windows: exports failed when your user folder had an apostrophe in its name (like O'Brien)
+- Copy for Discord on two clips at once could give one clip the other's video
+- Choosing a smaller Storage limit and changing your mind within 4 seconds still moved clips to the Recycle Bin
+- Record: when the graphics driver reset (Windows) or the PC woke from sleep (Linux) during a Record, the rest of it had no picture or no sound. Echo now repairs the recorder during a Record too, losing about 2 seconds
+- Windows: deleting a clip on a USB or network drive, or one too big for the Recycle Bin, deleted it for good while Echo offered Undo. Echo now leaves the clip and says why
+- Windows: when an old clip couldn't be deleted because it was open, Echo stopped all its other work (a Record's sound, share links, imports). Now it tries again later
+- A clip key could be the same as the Privacy or push-to-talk key, so one press saved a clip and wiped the buffer, or every talk saved a clip. They now swap like other keys
+- Quitting or restarting Echo while a clip was being saved lost that clip. Echo now finishes the save first (30 seconds at most)
+- A Record recorded in H.264 that was saved after switching to HEVC (for example after a crash) failed every time. It now saves
+- Editor: when an export finished, it closed the editor even if you had opened another clip meanwhile, and its unsaved edits were lost. Now only the editor that started the export closes, and only when nothing changed after the export started
+- A share link made while Echo Cloud's sync was converting the same clip could upload a broken copy. The second one now waits and uses the finished copy
+- Continue with Discord: a sign-in page someone else sent you could sign their Echo into your Echo Cloud account. Now a sign-in only finishes in the browser tab that started it, and Echo shows a code that the page asks you to check
+- Windows, with Wave Link, Sonar or VoiceMeeter: when a game sends its own voice chat to your Voice chat device and Mix contains "Only the apps below", the voice chat was in the clip twice. Now it's in there once
+
 ## 2.0.56 - 14 Dec
 ### New
 - Windows: your Discord status names the FiveM server you're on, like "Clipping SADRP". Click it and it still says FiveM

@@ -100,6 +100,26 @@ pub fn game_in_front() -> Option<(String, u32, String)> {
     None
 }
 
+/// VR check (winutil::vr_game): look at a program's libraries again? A "no" is asked again at most twice, 20 s apart
+/// (a game loads its VR library a little after it starts), and a program that refused the look (anti-cheat) never:
+/// every windowed program's module list was read every 20 s while a VR runtime ran, and anti-cheat logs that
+/// (16 Dec 2026, bug hunt R23). `looks` = looks so far, None = it refused.
+pub fn vr_look_again(uses: bool, looks: Option<u8>, since_secs: u64) -> bool {
+    !uses && looks.is_some_and(|n| n < 3) && since_secs > 20
+}
+
+#[cfg(test)]
+mod vr_look_tests {
+    #[test]
+    fn vr_check_runs_once_per_pid() {
+        assert!(super::vr_look_again(false, Some(1), 21), "a game that loads its VR library late");
+        assert!(!super::vr_look_again(false, Some(1), 5));
+        assert!(!super::vr_look_again(false, Some(3), 600), "three looks: no more");
+        assert!(!super::vr_look_again(false, None, 600), "it refused (anti-cheat): never again");
+        assert!(!super::vr_look_again(true, Some(1), 600), "a VR game stays one");
+    }
+}
+
 /// Name for a VR game found by winutil::vr_game() (None = you said it's not a game, or a browser etc.).
 #[cfg(windows)]
 pub fn vr_game_name(stem: &str, title: &str) -> Option<String> {

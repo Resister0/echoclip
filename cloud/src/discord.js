@@ -111,9 +111,14 @@ export async function botDone(env, discordId, on) {
   if (!on) await env.DB.prepare("DELETE FROM discord_out WHERE discord_id = ?").bind(String(discordId)).run();
 }
 
+/// the bot takes the Premium role away from this account's Discord on its next round (null = it has none). Unlinking and
+/// deleting the account both need it: a deleted account kept its role for good (15 Dec 2026)
+export const roleGoes = (env, user) => (user.discord_id && user.discord_prem ? env.DB.prepare("INSERT OR IGNORE INTO discord_out (discord_id) VALUES (?)").bind(user.discord_id) : null);
+
 /// POST /discord/unlink: the id and name go now, the badges from roles too; the bot takes the role away on its next round
 export async function discordUnlink(env, user) {
-  if (user.discord_id && user.discord_prem) await env.DB.prepare("INSERT OR IGNORE INTO discord_out (discord_id) VALUES (?)").bind(user.discord_id).run();
+  const role = roleGoes(env, user);
+  if (role) await role.run();
   await dropBadges(env, user.id);
   await env.DB.prepare("UPDATE users SET discord_id = NULL, discord_name = NULL, discord_prem = 0 WHERE id = ?").bind(user.id).run();
   return { ok: true };

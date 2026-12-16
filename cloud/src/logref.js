@@ -18,3 +18,18 @@ export async function logSender(env, user, text) {
   const u = String(user.id).slice(0, 64), r = await logRef(env, u);
   return { text: `Echo ref: ${r}\n${text}`, meta: { u, r } };
 }
+
+/// logs older than `days` go; how many went. Every page of the list: it's in key order, not by age, so only the first
+/// 1000 were ever looked at and older logs past them stayed longer than the privacy page's 14 days (15 Dec 2026)
+export async function dropOldLogs(bucket, days, t, pages = 50) {
+  let cursor, n = 0;
+  for (let p = 0; p < pages; p++) {
+    const l = await bucket.list({ prefix: "logs/", limit: 1000, ...(cursor ? { cursor } : {}) });
+    const old = l.objects.filter((o) => t - Math.floor(new Date(o.uploaded).getTime() / 1000) > days * 86400).map((o) => o.key);
+    if (old.length) await bucket.delete(old);
+    n += old.length;
+    if (!l.truncated) break;
+    cursor = l.cursor;
+  }
+  return n;
+}

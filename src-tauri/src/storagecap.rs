@@ -43,12 +43,15 @@ pub fn level(total: u64, limit: u64) -> u8 {
     }
 }
 
-/// what one check did: the clips that went to the Trash (path, name), and the folder's size and limit after it
+/// what one check did: the clips that went to the Trash (path, name), and the folder's size and limit after it.
+/// stuck = clips that had to go but couldn't (no Trash on that drive, the file in use): they stay, nothing is deleted
+/// for good (15 Dec 2026), and the app says so instead of "your favourites are over the limit"
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Report {
     pub gone: Vec<(String, String)>,
     pub total: u64,
     pub limit: u64,
+    pub stuck: usize,
 }
 
 static LAST: Mutex<Option<Report>> = Mutex::new(None);
@@ -61,6 +64,7 @@ pub fn put(r: Report) {
                 old.gone.extend(r.gone);
                 old.total = r.total;
                 old.limit = r.limit;
+                old.stuck = r.stuck;
             }
             None => *l = Some(r),
         }
@@ -81,7 +85,7 @@ pub fn enforce(clips: Vec<(String, String, u64)>, favs: &[String], gb: u64, dele
     let limit = gb * 1_000_000_000;
     let sizes: Vec<Clip> = clips.iter().map(|(_, name, size)| Clip { size: *size, fav: favs.contains(name) }).collect();
     let (out, mut total) = pick(&sizes, limit);
-    let mut gone = vec![];
+    let (mut gone, mut stuck) = (vec![], 0);
     for i in out {
         let (path, name, size) = &clips[i];
         log(&format!("storage: removing oldest clip {name} (limit {gb} GB)"));
@@ -89,11 +93,12 @@ pub fn enforce(clips: Vec<(String, String, u64)>, favs: &[String], gb: u64, dele
             Ok(()) => gone.push((path.clone(), name.clone())),
             Err(e) => {
                 total += size; // still there
+                stuck += 1;
                 log(&format!("storage: couldn't remove {name}: {e}"));
             }
         }
     }
-    put(Report { gone, total, limit });
+    put(Report { gone, total, limit, stuck });
 }
 
 #[cfg(test)]
@@ -150,13 +155,14 @@ mod tests {
         assert_eq!(r.gone, vec![("old.mp4".to_string(), "old".to_string())]);
         assert_eq!(r.total, 70_000_000_000, "mid stayed; the favourite stays");
         assert_eq!(level(r.total, r.limit), 2);
+        assert_eq!(r.stuck, 1, "the app says a clip couldn't go, not that favourites are over");
     }
 
     #[test]
     fn two_saves_before_the_app_looks_add_up() {
         let _ = take();
-        put(Report { gone: vec![("a.mp4".into(), "a".into())], total: 90, limit: 100 });
-        put(Report { gone: vec![("b.mp4".into(), "b".into())], total: 95, limit: 100 });
+        put(Report { gone: vec![("a.mp4".into(), "a".into())], total: 90, limit: 100, stuck: 0 });
+        put(Report { gone: vec![("b.mp4".into(), "b".into())], total: 95, limit: 100, stuck: 0 });
         let r = take().unwrap();
         assert_eq!(r.gone.len(), 2);
         assert_eq!(r.total, 95);

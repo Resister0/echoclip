@@ -576,6 +576,10 @@ fn recycle(p: &Path) -> Result<(), String> {
     #[cfg(windows)]
     {
         use windows_sys::Win32::UI::Shell::{SHFileOperationW, FOF_ALLOWUNDO, FOF_NOCONFIRMATION, FOF_NOERRORUI, FOF_SILENT, FO_DELETE, SHFILEOPSTRUCTW};
+        // 16 Dec 2026: never a quiet delete for good with "Clip deleted - Undo" (recyclebin.rs)
+        if let Some(why) = echo_core::recyclebin::bin_refuses(p) {
+            return Err(why.into());
+        }
         // pFrom must end with two NULs
         let mut from: Vec<u16> = p.as_os_str().to_string_lossy().encode_utf16().collect();
         from.extend([0, 0]);
@@ -668,7 +672,7 @@ fn merge_files(src: &Path, dst: &Path, thumbs: &Path) -> FolderFiles {
             }
             continue;
         }
-        if !p.is_file() || f.file_name() == ".echo-folder" {
+        if !p.is_file() || f.file_name() == ".echo-folder" || crate::savewait::in_the_making(&f.file_name().to_string_lossy()) {
             continue;
         }
         let stem = p.file_stem().unwrap_or_default().to_string_lossy().to_string();
@@ -688,8 +692,9 @@ fn merge_files(src: &Path, dst: &Path, thumbs: &Path) -> FolderFiles {
         }
         let new_stem = to.file_stem().unwrap_or_default().to_string_lossy().to_string();
         if new_stem != stem {
-            // every .thumbs file of the clip follows (lib_thumbs: also card720 / hero / frames, were left behind)
-            crate::lib_thumbs::rename_files(thumbs, &f.file_name().to_string_lossy(), &to.file_name().unwrap_or_default().to_string_lossy());
+            // a clip with this name was already there: both shared what's kept by name - the renamed one gets a copy,
+            // the one that stayed keeps it (16 Dec 2026; it moved, and the clip that stayed lost its bookmarks / star)
+            crate::lib_thumbs::copy_own_files(thumbs, &f.file_name().to_string_lossy(), &to.file_name().unwrap_or_default().to_string_lossy());
             ff.renamed.push((stem, new_stem));
         }
     }
@@ -1735,6 +1740,7 @@ impl LibModel {
         crate::lib_net::bg(
             move || {
                 let (src, dst) = (root.join(&o2), root.join(&n2));
+                crate::savewait::until_saved(); // a save into the folder finishes first (L8)
                 if n2.eq_ignore_ascii_case(&o2) || !dst.exists() {
                     if let Some(par) = dst.parent() {
                         let _ = std::fs::create_dir_all(par);
@@ -1787,15 +1793,15 @@ impl LibModel {
         Ok(follow)
     }
     /// after a merge on the worker: renamed clips' tags / note / favourite follow (their .thumbs files moved there)
+    /// a merge renamed clips whose name was already taken: both clips had the tags / note / star (kept by name), so
+    /// the renamed one gets them too and the one that stayed keeps them (16 Dec 2026: they moved)
     fn apply_renamed(&self, renamed: &[(String, String)]) {
         for (stem, new_stem) in renamed {
             let m = self.meta.borrow().get(stem).cloned();
             if let Some(m) = m {
                 let _ = self.set_meta(new_stem, m.tags, m.note);
-                let _ = self.set_meta(stem, vec![], String::new());
             }
             if self.favs.borrow().contains(stem) {
-                let _ = self.set_favs(&[stem.clone()], false);
                 let _ = self.set_favs(&[new_stem.clone()], true);
             }
         }
@@ -1836,6 +1842,7 @@ impl LibModel {
         crate::lib_net::bg(
             move || {
                 // sub-folders come along (unless the main folder already has one with that name)
+                crate::savewait::until_saved();
                 let ff = merge_files(&src, &root, &thumbs);
                 let scan = disk_scan(&root, known);
                 (ff, scan)
@@ -2156,8 +2163,7 @@ impl LibModel {
         if c.gone.get() {
             return Err("that clip isn't there any more".into());
         }
-        let mut name = crate::file_name::clean(name);
-        name = name.trim().trim_end_matches('.').trim().to_string();
+        let mut name = crate::file_name::clip_name(name);
         if name.is_empty() {
             return Err("The name can't be empty".into());
         }
@@ -2167,14 +2173,20 @@ impl LibModel {
         if name == c.name {
             return Ok(Err(c.shown.clone()));
         }
+        // tags, star, bookmarks and the editor project are kept by name: a clip with this name in another folder
+        // would hand them over (16 Dec 2026: the rename overwrote that clip's)
+        if let Some(o) = self.all.borrow().iter().enumerate().find(|(i, o)| *i != idx && !o.gone.get() && o.name == name).map(|(_, o)| o.clone()) {
+            let at = if o.folder.is_empty() { "the main folder".to_string() } else { format!("\"{}\"", o.folder) };
+            return Err(format!("A clip with that name is in {at} - pick another name"));
+        }
         if c.cloud.is_some() {
             return Err(format!("\"{}\" is only in the cloud - download it first to rename it", c.shown));
         }
         let follow = self.in_cloud(idx).then(|| crate::cloud::rel_of(&c));
         let ext = c.path.extension().map(|e| e.to_string_lossy().to_string()).unwrap_or_else(|| "mp4".into());
         let new = c.path.with_file_name(format!("{name}.{ext}"));
-        // only a change of upper/lower case may hit the same file (Windows)
-        if new.exists() && !name.eq_ignore_ascii_case(&c.name) {
+        // only the clip itself may be there (a change of upper / lower case on Windows); file_name.rs
+        if crate::file_name::taken_by_another(&new, &c.path) {
             return Err("A clip with that name already exists".into());
         }
         Ok(Ok(RenamePrep { idx, from: c.path.clone(), to: new, name, follow }))

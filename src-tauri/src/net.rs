@@ -185,8 +185,16 @@ impl PartClient {
             if code >= 300 { return Err(format!("part answered {code}: {}", text.chars().take(200).collect::<String>())); }
             Ok(text)
         });
+        let mut halted: Option<std::time::Instant> = None;
         while !t.is_finished() {
-            if stop() { halt.store(true, Ordering::Relaxed); }
+            if stop() {
+                halt.store(true, Ordering::Relaxed);
+                // a stalled line never asks the body for more, so the flag isn't seen and Cancel hung up to the 20
+                // minute limit: stop waiting; the request ends by itself (16 Dec 2026, bug hunt C6)
+                if halted.get_or_insert_with(std::time::Instant::now).elapsed() > Duration::from_secs(3) {
+                    return Err("cancelled".into());
+                }
+            }
             std::thread::sleep(Duration::from_millis(20));
         }
         t.join().unwrap_or_else(|_| Err("network request crashed".into()))
@@ -206,4 +214,25 @@ fn describe(e: reqwest::Error) -> String {
         src = x.source();
     }
     s
+}
+
+#[cfg(test)]
+mod stall_tests {
+    /// 16 Dec 2026: Cancel on a part whose line stalled lets go within seconds (it waited up to 20 minutes)
+    #[test]
+    fn a_stalled_part_lets_cancel_go() {
+        let l = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let port = l.local_addr().unwrap().port();
+        std::thread::spawn(move || {
+            let (_s, _) = l.accept().unwrap(); // takes the connection and never reads: the line stalls
+            std::thread::sleep(std::time::Duration::from_secs(30));
+        });
+        let c = super::part_client().unwrap();
+        let t0 = std::time::Instant::now();
+        let stop = move || t0.elapsed() > std::time::Duration::from_secs(1);
+        let sent = [std::sync::Arc::new(std::sync::atomic::AtomicU64::new(0)), std::sync::Arc::new(std::sync::atomic::AtomicU64::new(0))];
+        let r = c.put(&format!("http://127.0.0.1:{port}/upload/part"), "t", vec![0u8; 64 << 20], sent, stop);
+        assert!(r.is_err());
+        assert!(t0.elapsed() < std::time::Duration::from_secs(10), "took {:?}", t0.elapsed());
+    }
 }

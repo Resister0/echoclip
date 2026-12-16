@@ -12,6 +12,8 @@ pub mod recorder;
 pub mod childtie; // helper processes end with Echo (10 Nov 2026)
 #[path = "../../../src-tauri/src/settings.rs"]
 pub mod settings;
+#[path = "../../../src-tauri/src/safesave.rs"]
+pub mod safesave; // settings.json: flushed, last good copy kept (16 Dec 2026)
 #[path = "../../../src-tauri/src/pad.rs"]
 pub mod pad;
 #[path = "../../../src-tauri/src/darkcap.rs"]
@@ -70,8 +72,16 @@ pub mod playinfo; // the Discord status: FiveM's server, Counter-Strike 2's mode
 #[path = "../../../src-tauri/src/pace.rs"]
 pub mod pace; // Windows capture loop: frames it fell behind are left out, not sent in a burst; tests run everywhere
 #[cfg(target_os = "linux")]
+#[path = "../../../src-tauri/src/trash_linux.rs"]
+pub mod trash_linux; // the Trash (gio, the Trash portal, the freedesktop spec), never a permanent delete
+#[cfg(target_os = "linux")]
+#[path = "../../../src-tauri/src/mpvprobe.rs"]
+pub mod mpvprobe; // AppImage: is the bundled libmpv safe here (a helper process tries it once per version)
+#[cfg(target_os = "linux")]
 #[path = "../../../src-tauri/src/gameicon_linux.rs"]
 pub mod gameicon_linux;
+#[path = "../../../src-tauri/src/recyclebin.rs"]
+pub mod recyclebin; // Windows: would the Recycle Bin keep a file or delete it for good; tests run everywhere
 #[cfg(windows)]
 #[path = "../../../src-tauri/src/gpucap.rs"]
 pub mod gpucap;
@@ -81,6 +91,8 @@ pub mod gpuinfo;
 #[cfg(windows)]
 #[path = "../../../src-tauri/src/winutil.rs"]
 pub mod winutil;
+#[path = "../../../src-tauri/src/hotkey_names.rs"]
+pub mod hotkey_names; // every key name the capture can save (both readers know them)
 #[cfg(windows)]
 #[path = "../../../src-tauri/src/hotkey.rs"]
 pub mod hotkey;

@@ -228,6 +228,7 @@ impl Recorder {
     pub(super) fn save_to(&self, seconds: Option<u32>, to: Option<PathBuf>) -> Result<String, String> {
         let cfg = self.settings();
         let seconds = seconds.unwrap_or_else(|| cfg.hotkeys.first().map(|h| h.seconds).unwrap_or(30));
+        let _counted = Saving::new(); // waiting for the lock counts too: the key was pressed
         let _one_at_a_time = self.save_lock.lock().unwrap_or_else(|e| e.into_inner());
         let t0 = Instant::now();
         let list = || -> Result<Vec<(SystemTime, PathBuf)>, String> {
@@ -276,7 +277,7 @@ impl Recorder {
         let (need, covered) = pieces_for(&ends, seconds);
         let start = segs.len().saturating_sub(need);
 
-        fs::create_dir_all(&cfg.clips_dir).map_err(err)?;
+        fs::create_dir_all(&cfg.clips_dir).map_err(|e| format!("The clips folder {} isn't there - is its drive connected? ({e})", cfg.clips_dir))?;
         // game in front now, else the last game seen during this clip
         let game = detect_game().or_else(|| {
             self.last_game.lock().unwrap().as_ref()
@@ -292,7 +293,9 @@ impl Recorder {
         };
         fs::create_dir_all(&dir).map_err(err)?;
         let test = to.is_some();
-        let out = to.unwrap_or_else(|| dir.join(name));
+        // a clip with this name already there (two saves in one second, the autumn clock change) gets " (2)": the
+        // rename below replaced it without a word (15 Dec 2026)
+        let out = to.unwrap_or_else(|| free_name(dir.join(name)));
         // write next to it under a temp name: the library never shows a half-written (black) clip
         let fin = out.clone();
         let out = out.with_extension("saving.tmp");
@@ -306,7 +309,11 @@ impl Recorder {
                 if end <= start + skip {
                     break 'tries;
                 }
-                if self.join(&segs[start + skip..end], &out)? {
+                let joined = self.join(&segs[start + skip..end], &out);
+                if joined.is_err() {
+                    let _ = fs::remove_file(&out); // a half-written clip would keep its disk space for hours
+                }
+                if joined? {
                     if skip > 0 {
                         log_line(&format!("save: worked without the oldest {skip} segment(s)"));
                     }
@@ -316,9 +323,16 @@ impl Recorder {
             }
         }
         if !ok {
-            return Err("ffmpeg failed to join the clip".into());
+            let _ = fs::remove_file(&out);
+            #[cfg(windows)]
+            let blocked = crate::winutil::controlled_folder_access();
+            #[cfg(not(windows))]
+            let blocked = false;
+            return Err(join_failed(blocked));
         }
-        fs::rename(&out, &fin).map_err(err)?;
+        // Windows: an antivirus or indexer may hold the new file a moment - a plain rename failed and the finished
+        // clip was swept away an hour later as a leftover (15 Dec 2026)
+        super::rename_patient(&out, &fin)?;
         let out = fin.to_string_lossy().to_string();
         log_line(&format!("save: {seconds}s -> {out} in {:.1}s", t0.elapsed().as_secs_f32()));
         if test {
@@ -340,6 +354,11 @@ impl Recorder {
     }
 
     /// HEVC clips get the "hvc1" tag (plays on Apple / in browsers). Not when the software fallback recorded H.264 anyway.
+    /// a clip is being saved now (Quit and Restart wait for it: rec_core.rs after_saves)
+    pub fn saving(&self) -> bool {
+        SAVES.load(Ordering::SeqCst) > 0
+    }
+
     pub(super) fn hevc_tag(&self) -> bool {
         self.settings().codec == "hevc" && self.mode.lock().map_or(true, |m| m.as_str() != SOFTWARE_MODE)
     }
@@ -350,7 +369,14 @@ impl Recorder {
 
     /// `join` that also says how far it is (seconds of the output written so far) - the long recording's card.
     pub(super) fn join_with(&self, segs: &[(SystemTime, PathBuf)], out: &PathBuf, progress: Option<&dyn Fn(f64)>) -> Result<bool, String> {
-        let list = self.buf_dir.join(format!("list_{}.txt", std::process::id()));
+        self.join_tagged(segs, out, progress, None)
+    }
+
+    /// `join_with`; `hevc` = the pieces' own codec (a Record: see recfeed.rs piece_is_hevc), None = from the settings
+    pub(super) fn join_tagged(&self, segs: &[(SystemTime, PathBuf)], out: &PathBuf, progress: Option<&dyn Fn(f64)>, hevc: Option<bool>) -> Result<bool, String> {
+        let hevc = hevc.unwrap_or_else(|| self.hevc_tag());
+        let list = self.buf_dir.join(format!("list_{}_{}.txt", std::process::id(), JOIN_N.fetch_add(1, Ordering::Relaxed)));
+        let _gone = JoinList(list.clone());
         let paths: Vec<PathBuf> = segs.iter().map(|(_, p)| p.clone()).collect();
         let body = concat_list(&paths);
         fs::write(&list, &body).map_err(err)?;
@@ -359,15 +385,12 @@ impl Recorder {
         // 18 Nov 2026: apps that play to another output device than the recorded one (off_device_tracks) are mixed
         // into the mix track here, for the whole clip - the audio gets encoded here anyway, so it costs next to nothing
         let off: Vec<u32> = if cfg.app_tracks { off_device_tracks() } else { vec![] };
-        // the tracks' names: which apps were heard in these pieces (the editor shows them)
+        // the tracks' names (Mix, Desktop, Mic, ...) with the apps heard in these pieces - editors and Echo's editor show them
         let (t0, t1) = (paths.first().and_then(|p| modified(p)), paths.last().and_then(|p| modified(p)));
-        let named: Vec<String> = match (t0, t1) {
-            (Some(a), Some(b)) if cfg.app_tracks => (1..4).filter_map(|k| {
-                let n = heard_names(k, unix_secs(a).saturating_sub(SEG as u64), unix_secs(b));
-                (!n.is_empty()).then(|| [format!("-metadata:s:a:{}", k + 3), format!("handler_name={}: {}", APP_TRACKS[k], n.join(" + "))])
-            }).flatten().collect(),
+        let named: Vec<String> = track_tags(if cfg.app_tracks { 7 } else { 3 }, |k| match (t0, t1) {
+            (Some(a), Some(b)) if k > 0 => heard_names(k, unix_secs(a).saturating_sub(SEG as u64), unix_secs(b)),
             _ => vec![],
-        };
+        });
         let run = |off: &[u32], named: &[String]| {
             let mut c = ffmpeg_save();
             c.args(["-hide_banner", "-loglevel", "error", "-y", "-f", "concat", "-safe", "0", "-i"]).arg(&list);
@@ -383,7 +406,7 @@ impl Recorder {
             }
             c.args(["-c:v", "copy", "-c:a", "aac", "-b:a", "160k", "-ac", "2"])
                 .args(if faststart(segs.len()) { &["-movflags", "+faststart"][..] } else { &[][..] })
-                .args(if self.hevc_tag() { &["-tag:v", "hvc1"][..] } else { &[][..] })
+                .args(if hevc { &["-tag:v", "hvc1"][..] } else { &[][..] })
                 .args(named)
                 .args(["-f", "mp4"])
                 .arg(out);
@@ -408,7 +431,7 @@ impl Recorder {
         // at all ("sample rate not set", seen in a self-test on 2 Nov). Put a silent track in its place so the
         // clip still saves with all its tracks, and log which track was empty.
         if !ok && msg.contains("sample rate not set") {
-            ok = self.join_with_silence(&list, segs.len(), out).unwrap_or(false);
+            ok = self.join_with_silence(&list, segs.len(), out, hevc).unwrap_or(false);
         }
         // 24 Nov 2026: the list's newer lines ("option ..." for ffmpeg 5+,
         // exact "duration" joins) are what keep 120/144 fps clips from freezing at joins - but an ffmpeg that chokes on
@@ -420,7 +443,7 @@ impl Recorder {
             let m2 = String::from_utf8_lossy(&st.stderr).to_string();
             ok = st.status.success();
             if !ok && m2.contains("sample rate not set") {
-                ok = self.join_with_silence(&list, segs.len(), out).unwrap_or(false);
+                ok = self.join_with_silence(&list, segs.len(), out, hevc).unwrap_or(false);
             }
             log_line(&format!("save: failed with the exact joins - plain list {} ({})", if ok { "worked" } else { "failed too" },
                 m2.trim().lines().next().unwrap_or("no error text")));
@@ -429,7 +452,7 @@ impl Recorder {
         Ok(ok)
     }
 
-    fn join_with_silence(&self, list: &PathBuf, n_segs: usize, out: &PathBuf) -> Result<bool, String> {
+    fn join_with_silence(&self, list: &PathBuf, n_segs: usize, out: &PathBuf, hevc: bool) -> Result<bool, String> {
         let probe = hidden("ffprobe")
             .args(["-v", "error", "-f", "concat", "-safe", "0", "-i"]).arg(list)
             .args(["-select_streams", "a", "-count_packets", "-show_entries", "stream=nb_read_packets", "-of", "csv=p=0"])
@@ -443,7 +466,9 @@ impl Recorder {
         let empty: Vec<String> = counts.iter().enumerate().filter(|(_, c)| **c == 0)
             .map(|(i, _)| names.get(i).map(|n| n.to_string()).unwrap_or_else(|| format!("#{i}"))).collect();
         log_line(&format!("save: audio track(s) {} had no sound data at all - saved with silence there", empty.join(", ")));
-        let secs = (n_segs as u32 * SEG + 4).to_string();
+        // long enough for any pieces (-shortest ends it with the video): pieces can be 2.5 s on a busy GPU, and n * 2 s + 4
+        // cut a 5-minute clip's last ~56 s - the moment before the key press (16 Dec 2026)
+        let secs = (n_segs as u32 * SEG * 3 + 60).to_string();
         let mut cmd = ffmpeg_save();
         cmd.args(["-hide_banner", "-loglevel", "error", "-y", "-f", "concat", "-safe", "0", "-i"]).arg(list)
             .args(["-f", "lavfi", "-t", &secs, "-i", "anullsrc=r=48000:cl=stereo", "-map", "0:v"]);
@@ -456,7 +481,7 @@ impl Recorder {
             if c == 0 { cmd.args([format!("-b:a:{i}"), "32k".into()]); }
         }
         cmd.args(["-shortest", "-movflags", "+faststart"])
-            .args(if self.hevc_tag() { &["-tag:v", "hvc1"][..] } else { &[][..] })
+            .args(if hevc { &["-tag:v", "hvc1"][..] } else { &[][..] })
             .args(["-f", "mp4"]).arg(out)
             .stdout(Stdio::null()).stderr(Stdio::piped());
         let o = cmd.output().map_err(err)?;
@@ -650,5 +675,98 @@ mod join_step_tests {
             let _ = fs::remove_dir_all(&dir);
             assert!(steps.contains(" 0 long steps, 0 short"), "{fps} fps, {ahead} ahead: {steps}");
         }
+    }
+}
+
+/// clips being saved now (`saving`); a start() that holds save_lock isn't one
+static SAVES: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+struct Saving;
+impl Saving {
+    fn new() -> Self {
+        SAVES.fetch_add(1, Ordering::SeqCst);
+        Saving
+    }
+}
+impl Drop for Saving {
+    fn drop(&mut self) {
+        SAVES.fetch_sub(1, Ordering::SeqCst);
+    }
+}
+
+/// every join has its own list file: a Record's end and a clip save at the same moment wrote one name and could
+/// read each other's - the Record then became the 30 s clip and its pieces were deleted (16 Dec 2026). Removed when
+/// the join is done, after an early error too
+static JOIN_N: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+struct JoinList(PathBuf);
+impl Drop for JoinList {
+    fn drop(&mut self) {
+        let _ = fs::remove_file(&self.0);
+    }
+}
+
+/// `p`, or "<name> (2).mp4", "(3)"... if a file already has that name
+fn free_name(p: PathBuf) -> PathBuf {
+    if !p.exists() {
+        return p;
+    }
+    let stem = p.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default();
+    let ext = p.extension().map(|e| format!(".{}", e.to_string_lossy())).unwrap_or_default();
+    (2..1000).map(|k| p.with_file_name(format!("{stem} ({k}){ext}"))).find(|c| !c.exists()).unwrap_or(p)
+}
+
+#[cfg(test)]
+mod name_tests {
+    use super::free_name;
+    #[test]
+    fn a_clip_name_that_exists_gets_a_number() {
+        let d = std::env::temp_dir().join(format!("echo-free-name-{}", std::process::id()));
+        std::fs::create_dir_all(&d).unwrap();
+        let p = d.join("CS2 2026-12-15 23-30-00 (Echo).mp4");
+        assert_eq!(free_name(p.clone()), p);
+        std::fs::write(&p, b"first").unwrap();
+        assert_eq!(free_name(p.clone()), d.join("CS2 2026-12-15 23-30-00 (Echo) (2).mp4"));
+        std::fs::write(d.join("CS2 2026-12-15 23-30-00 (Echo) (2).mp4"), b"second").unwrap();
+        assert_eq!(free_name(p.clone()), d.join("CS2 2026-12-15 23-30-00 (Echo) (3).mp4"));
+        let _ = std::fs::remove_dir_all(&d);
+    }
+}
+
+#[cfg(test)]
+mod join_list_tests {
+    #[test]
+    fn two_joins_use_their_own_list() {
+        let dir = std::env::temp_dir().join(format!("echo-joinlist-{}", std::process::id()));
+        let _ = std::fs::create_dir_all(&dir);
+        let name = || dir.join(format!("list_{}.txt", super::JOIN_N.fetch_add(1, std::sync::atomic::Ordering::Relaxed)));
+        let (a, b) = (name(), name());
+        assert_ne!(a, b);
+        std::fs::write(&a, "x").unwrap();
+        drop(super::JoinList(a.clone()));
+        assert!(!a.exists(), "the list goes with its join");
+        // a save counts while it runs (Quit waits for it), and stops counting when it ends however it ends
+        // (other tests may save at the same time: only "at least one")
+        let s = super::Saving::new();
+        assert!(super::SAVES.load(std::sync::atomic::Ordering::SeqCst) >= 1);
+        drop(s);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+}
+
+/// what a failed save says: with Windows' ransomware protection on, that it may be what blocks it - every save failed
+/// with no hint while recording looked fine (16 Dec 2026, bug hunt R20)
+fn join_failed(blocked: bool) -> String {
+    if blocked {
+        "The clip couldn't be written - Windows' ransomware protection (Controlled folder access) may be blocking Echo. Allow Echo's ffmpeg in Windows Security, or pick another clips folder".into()
+    } else {
+        "ffmpeg failed to join the clip".into()
+    }
+}
+
+#[cfg(test)]
+mod join_failed_tests {
+    #[test]
+    fn a_blocked_clips_folder_is_named() {
+        assert!(super::join_failed(true).contains("Controlled folder access"));
+        assert_eq!(super::join_failed(false), "ffmpeg failed to join the clip");
     }
 }

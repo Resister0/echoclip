@@ -35,6 +35,7 @@ impl Recorder {
         let files = self.cloud_state().files;
         let by_path: std::collections::HashMap<String, String> = files.iter().filter(|f| !f.path.is_empty()).map(|f| (f.path.clone(), f.rel.clone())).collect();
         let in_cloud: std::collections::HashSet<String> = files.iter().map(|f| f.rel.clone()).collect();
+        let held = super::statelock::hold();
         let mut m = self.links();
         let (api, wm, now) = (ec_api(&cfg), share_wm(&cfg).to_string(), now_unix());
         let mut n = 0;
@@ -60,6 +61,7 @@ impl Recorder {
             self.save_links(&m);
             log_line(&format!("cloud: {n} share link(s) back from the account"));
         }
+        drop(held);
         Ok(n)
     }
 }

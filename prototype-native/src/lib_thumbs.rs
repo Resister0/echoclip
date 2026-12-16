@@ -203,9 +203,35 @@ pub fn rename_files(thumbs: &Path, old_file: &str, new_file: &str) {
     }
 }
 
+/// a merge renamed a clip because one with its name was already there ("Ace" -> "Ace (2)"): both clips shared these
+/// files (they're kept by name), so the renamed one gets a copy of what you made (bookmarks, chosen picture, editor
+/// project, captions) and the clip that stayed keeps its own; pictures are made again. They moved before, and the
+/// clip that stayed lost them (16 Dec 2026)
+pub fn copy_own_files(thumbs: &Path, old_file: &str, new_file: &str) {
+    let new_stem = Path::new(new_file).file_stem().unwrap_or_default().to_string_lossy().to_string();
+    for (p, rest) in files_of(thumbs, old_file) {
+        if KEEP_ON_DELETE.contains(&rest.as_str()) {
+            let _ = std::fs::copy(&p, p.with_file_name(format!("{new_stem}.{rest}")));
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn merging_same_names_keeps_each_clips_marks() {
+        let d = std::env::temp_dir().join(format!("echo-mergecopy-{}", std::process::id()));
+        let _ = std::fs::create_dir_all(&d);
+        std::fs::write(d.join("Ace.marks.json"), "[3.5]").unwrap();
+        std::fs::write(d.join("Ace.jpg"), "picture").unwrap();
+        copy_own_files(&d, "Ace.mp4", "Ace (2).mp4");
+        assert_eq!(std::fs::read_to_string(d.join("Ace.marks.json")).unwrap(), "[3.5]", "the clip that stayed keeps them");
+        assert_eq!(std::fs::read_to_string(d.join("Ace (2).marks.json")).unwrap(), "[3.5]", "the renamed one has a copy");
+        assert!(!d.join("Ace (2).jpg").exists(), "pictures are made again");
+        let _ = std::fs::remove_dir_all(&d);
+    }
 
     #[test]
     fn rename_and_remove_follow_every_file() {

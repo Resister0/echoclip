@@ -61,8 +61,9 @@ pub fn path() -> PathBuf {
 }
 
 fn read_file(p: &PathBuf) -> Option<Map<String, Value>> {
-    let s = crate::library::read_text(p)?; // 11 Nov 2026: without a UTF-8 byte-order mark
-    match serde_json::from_str::<Value>(&s).ok()? {
+    // a damaged file: the copy from the last save (16 Dec 2026, safesave.rs); 11 Nov 2026: without a UTF-8 byte-order mark
+    let s = echo_core::safesave::read(p)?;
+    match serde_json::from_str::<Value>(s.trim_start_matches('\u{feff}')).ok()? {
         Value::Object(m) => Some(m),
         _ => None,
     }
@@ -146,6 +147,11 @@ impl Store {
         for (k, val) in keys {
             self.v.insert(k.to_string(), val.clone());
         }
+        // there but unreadable right now (a sync app holds it, damaged with no copy): not saved - writing only these keys
+        // over it wiped every other setting (16 Dec 2026, bug hunt A4)
+        if echo_core::safesave::unreadable(&self.file) {
+            return Err("Couldn't read settings.json just now - not saved, try again in a moment".into());
+        }
         let mut disk = read_file(&self.file).unwrap_or_default();
         for (k, val) in keys {
             disk.insert(k.to_string(), val.clone());
@@ -154,7 +160,7 @@ impl Store {
             std::fs::create_dir_all(d).map_err(|e| e.to_string())?;
         }
         let tmp = self.file.with_extension("json.proto-tmp");
-        std::fs::write(&tmp, serde_json::to_string_pretty(&Value::Object(disk)).unwrap()).map_err(|e| e.to_string())?;
+        echo_core::safesave::write(&self.file, &tmp, &serde_json::to_string_pretty(&Value::Object(disk)).map_err(|e| e.to_string())?).map_err(|e| e.to_string())?;
         // Windows: rename over a file Echo has open can fail for a moment - retry a few times
         let mut last = String::new();
         for _ in 0..5 {
@@ -344,10 +350,9 @@ impl Store {
         if me.is_empty() {
             return None;
         }
-        if let Some(k) = echo_core::settings::ptt_slot(&me) {
-            return self.write(&[(k, json!(combo))]).err();
-        }
+        let ptt = |i: &str| echo_core::settings::ptt_slot(i).is_some();
         let slot = |i: &str| match i {
+            p if ptt(p) => echo_core::settings::ptt_slot(p),
             "shot" => Some("screenshot_key"),
             "mark" => Some("bookmark_key"),
             "long" => Some("session_key"),
@@ -363,6 +368,7 @@ impl Store {
             "mute" => "Mute mic",
             "show" => "Show / hide Echo",
             "privacy" => "Privacy",
+            p if ptt(p) => "Push-to-talk",
             _ => "another save key",
         };
         let mut hk = self.hotkeys();
@@ -372,10 +378,16 @@ impl Store {
                 None => i.strip_prefix("hk:").and_then(|n| n.parse::<usize>().ok()).and_then(|n| hk.get(n)).and_then(|h| h["keys"].as_str()).unwrap_or("").to_string(),
             }
         };
-        let mut all: Vec<String> = ["shot", "mark", "long", "mute", "show"].iter().map(|s| s.to_string()).collect();
+        // 16 Dec 2026: Privacy and push-to-talk joined the list - a clip key on the Privacy key saved and wiped the buffer
+        // in one press, one on a push-to-talk key saved a clip at every talk (only while push-to-talk is on)
+        let mut all: Vec<String> = ["shot", "mark", "long", "mute", "show", "privacy"].iter().map(|s| s.to_string()).collect();
         all.extend((0..hk.len()).map(|i| format!("hk:{i}")));
+        if self.b("push_to_talk") || ptt(&me) {
+            all.extend(["ptt", "ptt2", "ptt3"].map(String::from));
+        }
         let old = get(self, &hk, &me);
-        let on_key: Vec<String> = all.iter().filter(|i| **i != me && get(self, &hk, i) == combo).cloned().collect();
+        // the push-to-talk keys are one job: they may be the same key
+        let on_key: Vec<String> = all.iter().filter(|i| **i != me && !(ptt(i) && ptt(&me)) && get(self, &hk, i) == combo).cloned().collect();
         let share = !on_key.is_empty() && on_key.iter().all(|o| crate::keyshare::shares(&me, o));
         let other = if share { None } else { on_key.first().cloned() };
         let mut writes: Vec<(String, Value)> = vec![];
@@ -391,6 +403,10 @@ impl Store {
         let mut msg = share.then(|| crate::keyshare::note(combo, &[on_key.clone(), vec![me.clone()]].concat()));
         if let Some(o) = &other {
             put(o, &old, &mut hk);
+            // the other talk keys on that key move with it (else the clash stays)
+            for t in on_key.iter().filter(|t| ptt(o) && ptt(t) && *t != o) {
+                put(t, &old, &mut hk);
+            }
             msg = Some(format!("{} was used by {} - swapped", combo.replace('+', " + "), names(o)));
         }
         let mut w: Vec<(&str, Value)> = writes.iter().map(|(k, v)| (k.as_str(), v.clone())).collect();
@@ -2429,8 +2445,8 @@ pub fn combo(text: &str, ctrl: bool, alt: bool, shift: bool, meta: bool, single:
     }
     let code = if let Some(m) = crate::mousekeys::name(text) {
         m
-    } else if text.starts_with("Numpad") && text.len() > 6 {
-        text.to_string() // lib_set::numpad_to_settings: a numpad key by its own name (a typed "*" can't say which key)
+    } else if text.len() > 1 && echo_core::hotkey_names::CAPTURABLE.contains(&text) {
+        text.to_string() // lib_set::numpad_to_settings: a key by its own name (a typed "*" or "(" can't say which key)
     } else if let Some((_, c)) = named.iter().find(|(key, _)| k(*key) == text) {
         c.to_string()
     } else {

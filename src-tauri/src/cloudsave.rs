@@ -13,6 +13,11 @@
 //!   (the server's storage class job moves clips nobody watches to cheaper storage).
 
 use super::*;
+#[path = "swapend.rs"]
+mod swapend; // a clip changed (Replace trim) while its smaller copy was due
+#[path = "linkprog.rs"]
+mod linkprog; // a share link's copy in the progress boxes
+pub(super) use linkprog::LinkProg;
 
 /// What the Echo Cloud copy needs to save to be worth it (else the original goes up).
 const MIN_SAVING: f64 = 0.15;
@@ -91,13 +96,13 @@ impl Recorder {
     /// `plan`: the copy may already go up while it is made; `live` is then that upload (the caller finishes it).
     pub(super) fn cloud_copy(&self, path: &str, rel: &str, stage: &dyn Fn(&str, f64), plan: Option<super::partup::PartPlan>,
                              live: &mut Option<super::partup::PartUp>) -> Result<(String, bool), String> {
-        let cancel = || UP_CANCEL.load(Ordering::Relaxed);
+        let cancel = || super::up_cancelled(rel);
         let h264 = |f: f64| stage("h264", f);
         match self.small_copy(path, rel, stage, &cancel, plan, live) {
             Ok(Some(p)) => Ok((p.to_string_lossy().to_string(), true)),
             Ok(None) => self.shareable_with(path, &h264, &cancel).map(|p| (p, false)),
             Err(e) => {
-                if UP_CANCEL.swap(false, Ordering::Relaxed) {
+                if super::take_cancel(rel) {
                     // cancelled by hand: not again on its own (like a cancelled upload)
                     log_line(&format!("cloud: upload of {rel} cancelled while making its Echo Cloud copy"));
                     let mut sk = UP_SKIPPED.lock().unwrap();
@@ -145,6 +150,10 @@ impl Recorder {
         let (out, no_gain, copy_sig, sig) = self.copy_files(path, rel)?;
         let dir = out.parent().map(Path::to_path_buf).unwrap_or_default();
         let name = out.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default();
+        // one copy of a clip at a time: a share link made while the sync converted the same clip wrote the same
+        // .tmp, and a cut-off or mixed file could go up as complete (15 Dec 2026). The second waits and then finds the
+        // finished copy below
+        let _one = super::copyonce::making(&name, cancel)?;
         // copies left by uploads that were cancelled and never tried again
         for e in fs::read_dir(&dir).into_iter().flatten().flatten() {
             if e.metadata().ok().and_then(|m| m.modified().ok()).and_then(|t| t.elapsed().ok()).map_or(false, |d| d > Duration::from_secs(7 * 86400)) {
@@ -227,7 +236,7 @@ impl Recorder {
                 }
                 if let Some(p) = plan {
                     let mut u = up.borrow_mut();
-                    if u.is_none() && tmp.exists() { *u = super::partup::PartUp::start(p.clone(), &tmp, || UP_CANCEL.load(Ordering::Relaxed)); }
+                    if u.is_none() && tmp.exists() { *u = super::partup::PartUp::start(p.clone(), &tmp, super::cancel_for(rel)); }
                     if let Some(u) = u.as_ref() { u.made(f); }
                 }
             }, &stop) && fs::metadata(&tmp).map_or(false, |m| m.len() > 0)
@@ -357,6 +366,7 @@ impl Recorder {
         let dup = j["dup"].as_str().filter(|d| *d != ec_key)?.to_string();
         let other_cp = dup.strip_prefix("Echo/")?.to_string();
         let other_rel = strip_date(&other_cp);
+        let held = super::statelock::hold();
         let mut st = self.cloud_state();
         let entry = |rel: &str, cp: &str| { let p = Path::new(rel); CloudFile {
             rel: rel.to_string(), path: cp.to_string(),
@@ -381,12 +391,15 @@ impl Recorder {
             log_line(&format!("echo cloud: {rel} is the same clip as {other_rel} - Echo Cloud keeps one copy"));
             return Some(Some(other_rel));
         }
+        drop(held); // never across a network call
         // renamed / moved outside Echo: the cloud copy follows instead of a second upload
         let b = serde_json::json!({ "from": dup, "to": ec_key, "dedup": true });
         if let Err(e) = ec_call(&ec_api(cfg), "POST", "/move", &cfg.ec_token, Some(b)) {
             log_line(&format!("echo cloud: couldn't move {other_rel} to {rel} ({e}) - uploading it"));
             return None;
         }
+        let held = super::statelock::hold();
+        let mut st = self.cloud_state(); // again: other changes may have come in during the call
         let size = st.files.iter().find(|f| f.rel == other_rel).map_or(0, |f| f.size);
         st.files.retain(|f| f.rel != other_rel && f.rel != rel);
         let mut e = entry(rel, cp);
@@ -404,6 +417,7 @@ impl Recorder {
             m.insert(rel.to_string(), l);
             self.save_links(&m);
         }
+        drop(held);
         if self.cloud_serve.lock().unwrap().is_some() { SERVE_STALE.store(true, Ordering::Relaxed); }
         log_line(&format!("echo cloud: {other_rel} was renamed to {rel} - moved in Echo Cloud instead of uploading it again"));
         Some(None)
@@ -421,9 +435,11 @@ impl Recorder {
             Err(e) if e.contains("not found") => {}
             Err(e) => return Err(e),
         }
+        let held = super::statelock::hold();
         let mut st = self.cloud_state();
         for r in rels { st.share_only.remove(r); }
         self.save_cloud_state(&st);
+        drop(held);
         log_line(&format!("echo cloud: {} clip(s) uploaded for a link are kept now", rels.len()));
         Ok(())
     }
@@ -531,14 +547,14 @@ impl Recorder {
         let t0 = Instant::now();
         lp.stage("fetch", 0.0);
         progress(at);
-        let r = rclone_progress(&["copyto", &remote(&self.cpath(rel)), &tmp.to_string_lossy()], |b, t| {
+        let r = rclone_progress(rel, &["copyto", &remote(&self.cpath(rel)), &tmp.to_string_lossy()], |b, t| {
             let f = b as f64 / t.max(1) as f64;
             lp.stage("fetch", f);
             progress(at + f.min(1.0) * span);
         });
         if let Err(e) = r {
             let _ = fs::remove_file(&tmp);
-            if UP_CANCEL.load(Ordering::Relaxed) { return Err("Upload cancelled".into()); }
+            if super::up_cancelled(rel) { return Err("Upload cancelled".into()); }
             log_line(&format!("cloud: couldn't fetch {rel} for its share copy: {e}"));
             return Err(format!("Couldn't download this clip from the cloud to make its share copy - check the connection and try again ({e})"));
         }
@@ -563,7 +579,7 @@ impl Recorder {
         let dest = cloud_name(&acc.provider).to_string();
         // the link box / progress box say what's going on (cloud.rs job(), cloud_live.rs)
         let lp = LinkProg::begin(rel, &dest);
-        let cancel = || UP_CANCEL.load(Ordering::Relaxed);
+        let cancel = || super::up_cancelled(rel);
         let here = local.exists() && is_av1(&local.to_string_lossy());
         // (progress: [fetch 0-30 %] convert, then upload up to 95 %)
         let (copy, temp) = if here {
@@ -585,12 +601,12 @@ impl Recorder {
         // the same copy is there already (a new lifetime for a link made before): not again
         let there = rclone_out(&["lsjson", &dst]).ok().and_then(|j| serde_json::from_str::<Vec<serde_json::Value>>(&j).ok())
             .and_then(|v| v.first().and_then(|f| f["Size"].as_u64())) == Some(size);
-        let r = if there { Ok(()) } else { rclone_progress(&["copyto", &copy.to_string_lossy(), &dst], |b, t| {
+        let r = if there { Ok(()) } else { rclone_progress(rel, &["copyto", &copy.to_string_lossy(), &dst], |b, t| {
             progress(at + b as f64 / t.max(1) as f64 * (0.95 - at));
             lp.bytes(b, t);
         }) };
         if temp { let _ = fs::remove_file(&copy); }
-        if UP_CANCEL.load(Ordering::Relaxed) && r.is_err() { return Err("Upload cancelled".into()); }
+        if super::up_cancelled(rel) && r.is_err() { return Err("Upload cancelled".into()); }
         r?;
         log_line(&format!("cloud: H.264 share copy of {rel} ({:.1} MB{}) to {dest} in {:.0}s", size as f64 / 1e6,
             if temp { ", made from the cloud's file" } else { "" }, t0.elapsed().as_secs_f32()));
@@ -669,11 +685,13 @@ impl Recorder {
     /// remembers the lifetime): their share copies are deleted, the links forgotten.
     pub(super) fn sweep_own_share_copies(&self) {
         let now = now_unix();
+        let held = super::statelock::hold();
         let mut m = self.links();
         let gone: Vec<String> = m.iter().filter(|(_, e)| !e.own.is_empty() && e.expires != 0 && e.expires <= now).map(|(k, _)| k.clone()).collect();
         if gone.is_empty() { return; }
         let paths: Vec<String> = gone.iter().filter_map(|k| m.remove(k)).map(|e| e.own).collect();
         self.save_links(&m);
+        drop(held);
         for p in paths { let _ = own_copy_delete(&p); }
     }
 
@@ -692,43 +710,15 @@ impl Recorder {
                 && matches!((len(c), len(Path::new(path))), (Some(a), Some(b)) if (a - b).abs() < 0.5)
         });
         if ok {
+            let held = super::statelock::hold();
             let mut st = self.cloud_state();
             st.smaller.insert(rel.to_string(), [cloud_size, local_size]);
             st.h264.insert(rel.to_string());
             self.save_cloud_state(&st);
+            drop(held);
             log_line(&format!("cloud: {rel} - the cloud has its H.264 copy (uploaded before Echo remembered it)"));
         }
         ok
-    }
-}
-
-/// a share link's copy shows in the progress boxes through UP_PROGRESS (rel + stage: "fetch" /
-/// "h264" / "convert" / "send"). Cleared - and a Cancel reset - when it goes out of scope.
-pub(super) struct LinkProg { rel: String }
-
-impl LinkProg {
-    pub(super) fn begin(rel: &str, dest: &str) -> LinkProg {
-        UP_CANCEL.store(false, Ordering::Relaxed);
-        let mut p = UP_PROGRESS.lock().unwrap();
-        if p.count == 0 { p.idx = 1; p.count = 1; }
-        p.rel = rel.to_string(); p.got = 0; p.total = 0; p.dest = dest.to_string(); p.stage.clear(); p.stage_f = 0.0;
-        LinkProg { rel: rel.to_string() }
-    }
-    pub(super) fn stage(&self, s: &str, f: f64) {
-        let mut p = UP_PROGRESS.lock().unwrap();
-        if p.rel == self.rel { if p.stage != s { p.stage = s.to_string(); } p.stage_f = f as f32; }
-    }
-    pub(super) fn bytes(&self, b: u64, t: u64) {
-        let mut p = UP_PROGRESS.lock().unwrap();
-        if p.rel == self.rel { p.got = b; if t > 0 { p.total = t; } }
-    }
-}
-
-impl Drop for LinkProg {
-    fn drop(&mut self) {
-        let mut p = UP_PROGRESS.lock().unwrap();
-        if p.rel == self.rel { p.rel.clear(); p.stage.clear(); if p.idx >= p.count { p.idx = 0; p.count = 0; } }
-        UP_CANCEL.store(false, Ordering::Relaxed);
     }
 }
 
@@ -886,14 +876,14 @@ impl Recorder {
         let r = match j["id"].as_str() {
             Some(id) => {
                 let plan = super::partup::PartPlan::started(ec_api(&cfg), cfg.ec_token.clone(), id.to_string(), j["part"].as_u64().unwrap_or(super::partup::FILE_PART));
-                super::partup::send_file(plan, Path::new(path), || UP_CANCEL.load(Ordering::Relaxed), &prog).map(|_| ())
+                super::partup::send_file(plan, Path::new(path), super::cancel_for(rel), &prog).map(|_| ())
             }
-            None => crate::net::put_file(&url, Path::new(path), prog, || UP_CANCEL.load(Ordering::Relaxed)),
+            None => crate::net::put_file(&url, Path::new(path), prog, { let r = rel.to_string(); move || super::up_cancelled(&r) }),
         };
         if r.is_ok() { self.note_speed(Some((sm.len(), tp.elapsed().as_secs_f64())), None); }
         if let Err(e) = r {
             // (the server forgets the half-done upload by itself: its daily job)
-            if UP_CANCEL.swap(false, Ordering::Relaxed) {
+            if super::take_cancel(rel) {
                 log_line(&format!("cloud: upload of {rel} to Echo Cloud cancelled"));
                 let mut sk = UP_SKIPPED.lock().unwrap();
                 if !sk.iter().any(|x| x == rel) { sk.push(rel.to_string()); }
@@ -905,6 +895,7 @@ impl Recorder {
         ec_add_used(sm.len());
         let kept_share_only = j["share_only"].as_bool().unwrap_or(false);
         // the cloud list knows it now (the server's listing shows it once the smaller copy is in its place)
+        let held = super::statelock::hold();
         let mut st = self.cloud_state();
         st.keep_remote.remove(rel);
         st.no_upload.remove(rel);
@@ -921,11 +912,14 @@ impl Recorder {
             size: sm.len(), modified: made, local: true,
         });
         self.save_cloud_state(&st);
+        drop(held);
+        let held = super::statelock::hold(); // swaps.json: one change at a time too
         let mut v = self.swaps();
         v.retain(|x| x.rel != rel);
         v.push(SwapJob { rel: rel.to_string(), key: ec_key.to_string(), path: path.to_string(), sig, hash: hash.map(String::from),
             share_only: kept_share_only, orig_size: sm.len(), tries: 0, next: 0, created: now_unix() });
         self.save_swaps(&v);
+        drop(held);
         SWAPS_DUE.store(0, Ordering::Relaxed);
         log_line(&format!("cloud: uploaded {rel} to Echo Cloud as it is in {:.0}s ({:.1} MB) - its link works now, the smaller copy follows (share first)",
             t0.elapsed().as_secs_f32(), sm.len() as f64 / 1e6));
@@ -949,6 +943,7 @@ impl Recorder {
             let t = now_unix();
             let Some(job) = self.swaps().into_iter().find(|j| j.next <= t) else { break };
             let r = self.finish_swap(&job);
+            let held = super::statelock::hold();
             let mut v = self.swaps();
             match r {
                 Ok(()) => v.retain(|x| !(x.rel == job.rel && x.key == job.key)),
@@ -965,6 +960,7 @@ impl Recorder {
                 }
             }
             self.save_swaps(&v);
+            drop(held);
         }
         let next = self.swaps().iter().map(|j| j.next).min().unwrap_or(u64::MAX);
         SWAPS_DUE.store(next, Ordering::Relaxed);
@@ -992,7 +988,7 @@ impl Recorder {
             Err(e) if e.contains("not found") => return Ok(()),   // a server without swaps
             Err(e) => return Err(e),                               // offline...: again later
         }
-        let same = fs::metadata(&job.path).ok().map(|m| format!("{}:{}", m.len(), mtime_secs(Path::new(&job.path)))) == Some(job.sig.clone());
+        let same = !swapend::changed(&job.path, &job.sig);
         let small = if same { self.small_copy(&job.path, &job.rel, &|_, _| {}, &|| false, None, &mut None)? } else { None };
         let Some(small) = small else {
             // keep = on purpose (no gain / tiny); else the original stays for now and the daily sweep tries again
@@ -1014,10 +1010,12 @@ impl Recorder {
             // here (that removed a clip and its link when the server had finished the swap by itself)
             log_line(&format!("echo cloud: {} was moved or deleted while its smaller copy went up - left as it is", job.rel));
         } else {
+            let held = super::statelock::hold();
             let mut st = self.cloud_state();
             st.smaller.insert(job.rel.clone(), [size, job.orig_size]);
             if let Some(f) = st.files.iter_mut().find(|f| f.rel == job.rel) { f.size = size; }
             self.save_cloud_state(&st);
+            drop(held);
             if self.cloud_serve.lock().unwrap().is_some() { SERVE_STALE.store(true, Ordering::Relaxed); }
             log_line(&format!("echo cloud: smaller copy of {} in place ({:.1} -> {:.1} MB, {:.0} s) - its link plays it now",
                 job.rel, job.orig_size as f64 / 1e6, size as f64 / 1e6, t0.elapsed().as_secs_f32()));
@@ -1127,11 +1125,13 @@ impl Recorder {
                 .and_then(|j| crate::net::put_file(j["url"].as_str().unwrap_or(""), &small, |_, _| {}, || false));
             match up {
                 Ok(()) => {
+                    let held = super::statelock::hold();
                     let mut st = self.cloud_state();
                     let orig = fs::metadata(p).map(|m| m.len()).unwrap_or(0);
                     st.smaller.insert(rel.clone(), [size, orig]);
                     if let Some(f) = st.files.iter_mut().find(|f| f.rel == *rel) { f.size = size; }
                     self.save_cloud_state(&st);
+                    drop(held);
                     if self.cloud_serve.lock().unwrap().is_some() { SERVE_STALE.store(true, Ordering::Relaxed); }
                     log_line(&format!("echo cloud: sweep - {rel} in Echo Cloud made smaller ({:.1} -> {:.1} MB)", orig as f64 / 1e6, size as f64 / 1e6));
                     done += 1;

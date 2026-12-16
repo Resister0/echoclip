@@ -121,6 +121,23 @@ fn show(a: &AppWindow, tok: Option<String>) {
     raise(a, tok);
 }
 
+/// Linux: a second launch / the tray's Open (rec_core Ev::Show) raise the window like the key does - with the launch's
+/// activation token on Wayland, and out of minimized (16 Dec 2026, bug hunt A14: the token was dropped)
+#[cfg(target_os = "linux")]
+pub fn bring_up(a: &AppWindow) {
+    crate::rec_core::show_window(a);
+    if a.window().is_minimized() {
+        a.window().set_minimized(false);
+    }
+    raise(a, echo_core::linuxutil::show_token());
+}
+
+/// Windows / others: as before (show_window brings it forward)
+#[cfg(not(target_os = "linux"))]
+pub fn bring_up(a: &AppWindow) {
+    crate::rec_core::show_window(a);
+}
+
 #[cfg(windows)]
 fn hwnd(a: &AppWindow) -> Option<windows_sys::Win32::Foundation::HWND> {
     use raw_window_handle::{HasWindowHandle, RawWindowHandle};

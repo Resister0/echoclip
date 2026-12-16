@@ -165,9 +165,20 @@ pub fn fps_stats(csv: &Path, from: f64, to: f64) -> Option<(String, f64, f64, us
     Some((app, avg, low, ms.len()))
 }
 
-/// import's ffmpeg, killable by "Cancel" (Recorder::import_cancel); false right away once cancelled
-static IMPORT_CANCEL: AtomicBool = AtomicBool::new(false);
+/// 16 Dec 2026: one import at a time - a second drop shared the one ffmpeg slot below, and the first could save the
+/// second's half-written file as a finished clip. Cancel counts up: it stops every import started before it (the
+/// running one and one waiting), and a new import no longer clears it.
+static IMPORT_GEN: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+static ONE_IMPORT: Mutex<()> = Mutex::new(());
+thread_local! {
+    static MY_GEN: std::cell::Cell<u64> = const { std::cell::Cell::new(0) };
+}
+/// Cancel was pressed after this thread's import started
+fn import_cancelled() -> bool {
+    IMPORT_GEN.load(Ordering::SeqCst) != MY_GEN.with(|g| g.get())
+}
 
+/// import's ffmpeg, killable by "Cancel" (Recorder::import_cancel)
 static IMPORT_CHILD: Mutex<Option<std::process::Child>> = Mutex::new(None);
 
 /// Recorder::import_stage: 0 none, 1 checking, 2 converting, 3 copying
@@ -180,7 +191,7 @@ const STAGE_CONVERT: u8 = 2;
 const STAGE_COPY: u8 = 3;
 
 fn run_import_ffmpeg(c: &mut Command, on_time: &dyn Fn(f64)) -> bool {
-    if IMPORT_CANCEL.load(Ordering::Relaxed) { return false; }
+    if import_cancelled() { return false; }
     let Ok(mut child) = c.stdout(Stdio::piped()).stderr(Stdio::null()).spawn() else { return false };
     // "-progress pipe:1" lines -> latest out_time_us (read on its own thread so the loop below can poll / cancel)
     let pos = std::sync::Arc::new(std::sync::atomic::AtomicU64::new(0));
@@ -200,7 +211,7 @@ fn run_import_ffmpeg(c: &mut Command, on_time: &dyn Fn(f64)) -> bool {
         let mut g = IMPORT_CHILD.lock().unwrap_or_else(|e| e.into_inner());
         let Some(ch) = g.as_mut() else { return false };
         match ch.try_wait() {
-            Ok(Some(st)) => { *g = None; return st.success() && !IMPORT_CANCEL.load(Ordering::Relaxed); }
+            Ok(Some(st)) => { *g = None; return st.success() && !import_cancelled(); }
             Ok(None) => {}
             Err(_) => { *g = None; return false; }
         }
@@ -211,7 +222,7 @@ impl Recorder {
     /// Import videos dropped onto the window: copy (or convert) them into the clips folder as .mp4.
     /// "Cancel" on the import box: stops the running conversion and skips the files still waiting
     pub fn import_cancel(&self) {
-        IMPORT_CANCEL.store(true, Ordering::Relaxed);
+        IMPORT_GEN.fetch_add(1, Ordering::SeqCst);
         if let Ok(mut g) = IMPORT_CHILD.lock() { if let Some(c) = g.as_mut() { let _ = c.kill(); } }
         log_line("import: cancelled");
     }
@@ -231,9 +242,10 @@ impl Recorder {
         let dir = if safe.is_empty() { self.clips_dir() } else { self.clips_dir().join(&safe) };
         let _ = fs::create_dir_all(&dir);
         let total = paths.len();
-        IMPORT_CANCEL.store(false, Ordering::Relaxed);
+        MY_GEN.with(|g| g.set(IMPORT_GEN.load(Ordering::SeqCst)));
+        let _one = ONE_IMPORT.lock().unwrap_or_else(|e| e.into_inner()); // a second drop waits here (a worker thread)
         for (i, p) in paths.iter().enumerate() {
-            if IMPORT_CANCEL.load(Ordering::Relaxed) { bad.push("cancelled".into()); break; }
+            if import_cancelled() { bad.push("cancelled".into()); break; }
             let name0 = Path::new(p).file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default();
             IMPORT_STAGE.store(STAGE_CHECK, Ordering::Relaxed);
             progress(i as f64 / total.max(1) as f64, i, total, &name0);
@@ -805,5 +817,33 @@ mod import_probe_tests {
         // no video: vc empty (import_one says "no video stream")
         assert_eq!(parse_import_probe("streams.stream.0.codec_type=\"audio\"\nstreams.stream.0.codec_name=\"aac\"\n").vc, "");
         assert_eq!(parse_import_probe(""), ImportProbe::default());
+    }
+}
+
+#[cfg(test)]
+mod import_cancel_tests {
+    use super::{import_cancelled, IMPORT_GEN, MY_GEN};
+    use std::sync::atomic::Ordering;
+
+    /// 16 Dec 2026: Cancel stops the imports started before it (running and waiting); a later import isn't cancelled,
+    /// and starting one no longer clears a Cancel meant for another
+    #[test]
+    fn a_second_import_waits() {
+        MY_GEN.with(|g| g.set(IMPORT_GEN.load(Ordering::SeqCst)));
+        assert!(!import_cancelled());
+        let waiting = std::thread::spawn(|| {
+            MY_GEN.with(|g| g.set(IMPORT_GEN.load(Ordering::SeqCst)));
+            std::thread::sleep(std::time::Duration::from_millis(100));
+            import_cancelled()
+        });
+        std::thread::sleep(std::time::Duration::from_millis(30));
+        IMPORT_GEN.fetch_add(1, Ordering::SeqCst); // Cancel
+        assert!(import_cancelled(), "the running one stops");
+        assert!(waiting.join().unwrap(), "the waiting one too");
+        let later = std::thread::spawn(|| {
+            MY_GEN.with(|g| g.set(IMPORT_GEN.load(Ordering::SeqCst)));
+            import_cancelled()
+        });
+        assert!(!later.join().unwrap(), "an import started after the Cancel runs");
     }
 }

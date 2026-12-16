@@ -439,6 +439,14 @@ component CardMenu inherits Rectangle {
                             root.done();
                         }
                     }
+                    // 16 Dec 2026: the picked clips in the editor, one after another (Combine makes the file at once)
+                    CtxRow {
+                        text: Tr.t("Edit together");
+                        clicked => {
+                            Lib.sel-act("together");
+                            root.done();
+                        }
+                    }
                     CtxRow {
                         text: Tr.t("Move to");
                         right: "›";

@@ -98,6 +98,11 @@
 
   <!-- ci/build.yml adds a <release> for every publish to the public repo's copy of this file (newest first) -->
   <releases>
+    <release version="2.0.57" date="2026-12-16">
+      <description>
+        <p>Edit together: select clips in your library and open them in the video editor on one timeline. The editor's Media button now shows your clips with their pictures and a search, so adding another clip to a video is one click. Plus the fixes from a big bug hunt: hotkeys save the key you pressed on Danish, German, French and other keyboards, settings survive a crash while saving, a clip saved while the recorder restarts is no longer lost, Cancel stops only its own upload, and on Linux hotkeys keep working after a keyboard is plugged in again. Clips name their sound tracks for DaVinci Resolve and VLC, and share links say what a clip was recorded in (all in the changelog).</p>
+      </description>
+    </release>
     <release version="2.0.56" date="2026-12-14">
       <description>
         <p>Linux with an AMD graphics card: in dark scenes, like an open menu, the middle of the picture no longer turns to mush for a blink every 2 seconds. The video editor's side panel now lists what you can add to a clip (text, captions, zoom, blur, stickers, freeze frame) and has new sliders. New on Windows: your Discord status names the FiveM server you're on. It also shows the mode you play in Counter-Strike 2, when that game's auto-clips are on. One switch turns both off: Settings &gt; App &gt; Show server and game mode.</p>
@@ -241,11 +246,6 @@
     <release version="2.0.28" date="2026-11-30">
       <description>
         <p>Echo in 18 more languages, a new first-start setup, new clip cards and Settings look, separate Record quality, Record sound fixes, a privacy key, and big share links play in Discord again.</p>
-      </description>
-    </release>
-    <release version="2.0.27" date="2026-11-26">
-      <description>
-        <p>Clip sizes update right after making a clip smaller, big clips' share links play in Discord, and new cloud clips stream straight away.</p>
       </description>
     </release>
   </releases>

@@ -667,6 +667,8 @@ mod ver_tests {
         assert!(!ver_gt("2.0.24", "2.0.24"));
         assert!(!ver_gt("2.0.25-dev.2", "2.0.25-dev.2"));
         assert!(!ver_gt("2.0.24", "2.0.25-dev.1"));
+        // update_refuses_an_older_version (16 Dec 2026): what the automatic offer needs
+        assert!(!ver_gt("2.0.50", "2.0.56") && !ver_gt("", "2.0.56") && !ver_gt("garbage", "2.0.56"));
     }
 }
 
@@ -1016,6 +1018,16 @@ pub fn check_updates(a: &AppWindow, by_hand: bool) {
                                 check_updates(&a, false);
                             }
                         });
+                    }
+                }
+                // 16 Dec 2026 (bug hunt A16): only a newer version is offered by itself - a broken or taken-over server
+                // could name a signed old build (the list of older versions stays a choice you make)
+                // (2.0.72 was an internal build before 2.0.0: older, as the server counts it)
+                Ok(Some((v, _))) if !ver_gt(v["version"].as_str().unwrap_or(""), if cur == "2.0.72" { "1.99.0" } else { &cur }) => {
+                    crate::lib_net::log_line(&format!("update: the server offered {} - not newer than {cur}, ignored", v["version"].as_str().unwrap_or("?")));
+                    crate::autoupd::none();
+                    if by_hand {
+                        set_upd_state("You have the newest version.");
                     }
                 }
                 Ok(Some((v, list))) => {

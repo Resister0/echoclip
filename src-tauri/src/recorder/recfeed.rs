@@ -486,6 +486,15 @@ pub(super) fn set_live(dir: &Path, on: bool) {
     }
 }
 
+/// a piece's video is HEVC (None: ffprobe couldn't tell)
+fn piece_is_hevc(p: &Path) -> Option<bool> {
+    let o = hidden("ffprobe").args(["-v", "error", "-select_streams", "v:0", "-show_entries", "stream=codec_name", "-of", "csv=p=0"]).arg(p).output().ok()?;
+    // a .ts piece names it twice (its program, then the stream): "hevc\n\nhevc"
+    let out = String::from_utf8_lossy(&o.stdout).to_string();
+    let name = out.lines().map(str::trim).find(|l| !l.is_empty())?;
+    Some(name == "hevc")
+}
+
 impl Recorder {
     /// Joins a Record's folder into `out`: the encoded part, the whole pieces, or both one after the other.
     /// `ends` = when each piece was finished, for the bookmarks; the pieces left out are dropped from it.
@@ -513,19 +522,22 @@ impl Recorder {
         let cfg = self.settings();
         let mix: Vec<u32> = if cfg.app_tracks { off_device_tracks() } else { vec![] };
         let names = self.track_names(ends);
-        let opts = JoinOpts { hevc_tag: self.hevc_tag(), names: &names, mix: &mix };
+        // the tag from the pieces, not today's settings: a Record recorded in H.264 and saved after a switch to HEVC (a
+        // restart cut it off, the codec changed in the middle) got "hvc1" and failed at every start (16 Dec 2026)
+        let hevc = v.first().map(|x| &x.0).or(raw.first()).and_then(|p| piece_is_hevc(p)).unwrap_or_else(|| self.hevc_tag());
+        let opts = JoinOpts { hevc_tag: hevc, names: &names, mix: &mix };
         let raw_list: Vec<(SystemTime, PathBuf)> = raw.iter().map(|p| (SystemTime::UNIX_EPOCH, p.clone())).collect();
         if raw.is_empty() {
             join_encoded(dir, &v, out, &opts, Some(&|t| progress(t, total)))
         } else if v.is_empty() {
-            match self.join_with(&raw_list, &out.to_path_buf(), Some(&|t| progress(t, total)))? {
+            match self.join_tagged(&raw_list, &out.to_path_buf(), Some(&|t| progress(t, total)), Some(hevc))? {
                 true => Ok(()),
                 false => Err("ffmpeg failed to save the recording".into()),
             }
         } else {
             let (a, b) = (dir.join("part1.mp4"), dir.join("part2.mp4"));
             join_encoded(dir, &v, &a, &opts, Some(&|t| progress(t, total)))?;
-            if !self.join_with(&raw_list, &b, Some(&|t| progress(vtime + t, total)))? {
+            if !self.join_tagged(&raw_list, &b, Some(&|t| progress(vtime + t, total)), Some(hevc))? {
                 log_line("session: the whole pieces after the sound path stopped didn't join - saved without them");
                 return fs::rename(&a, out).map_err(err);
             }
@@ -533,16 +545,13 @@ impl Recorder {
         }
     }
 
-    /// "-metadata:s:a:N handler_name=..." for the app tracks heard while the pieces were recorded
+    /// "-metadata:s:a:N handler_name=..." naming every track, with the app tracks' apps heard while the pieces were recorded
     fn track_names(&self, ends: &[f64]) -> Vec<String> {
-        if !self.settings().app_tracks {
-            return vec![];
-        }
-        let (Some(&a), Some(&b)) = (ends.first(), ends.last()) else { return vec![] };
-        (1..4).filter_map(|k| {
-            let n = heard_names(k, (a as u64).saturating_sub(SEG as u64), b as u64);
-            (!n.is_empty()).then(|| [format!("-metadata:s:a:{}", k + 3), format!("handler_name={}: {}", APP_TRACKS[k], n.join(" + "))])
-        }).flatten().collect()
+        let span = ends.first().zip(ends.last());
+        track_tags(if self.settings().app_tracks { 7 } else { 3 }, |k| match span {
+            Some((&a, &b)) if k > 0 => heard_names(k, (a as u64).saturating_sub(SEG as u64), b as u64),
+            _ => vec![],
+        })
     }
 
     /// Where a Record's file goes: the game's folder when the settings say so, "<game or Recording> <time> (Echo).mp4".
@@ -629,6 +638,25 @@ impl Recorder {
 
 #[cfg(test)]
 mod tests {
+    /// Real ffmpeg (skipped without one): the join's tag comes from what the pieces are, H.264 or HEVC
+    #[test]
+    fn a_record_join_takes_the_tag_from_its_pieces() {
+        let dir = std::env::temp_dir().join(format!("echo-rectag-{}", std::process::id()));
+        let _ = fs::create_dir_all(&dir);
+        for (enc, want) in [("libx264", false), ("libx265", true)] {
+            let p = dir.join(format!("{enc}.ts"));
+            let made = std::process::Command::new("ffmpeg").args(["-hide_banner", "-loglevel", "error", "-y", "-f", "lavfi", "-i", "testsrc2=s=320x240:r=10", "-t", "1", "-c:v", enc]).arg(&p)
+                .output().is_ok_and(|o| o.status.success());
+            if !made {
+                eprintln!("no ffmpeg with {enc} here - skipped");
+                continue;
+            }
+            assert_eq!(super::piece_is_hevc(&p), Some(want), "{enc}");
+        }
+        assert_eq!(super::piece_is_hevc(&dir.join("gone.ts")), None, "unreadable: the settings decide, as before");
+        let _ = fs::remove_dir_all(&dir);
+    }
+
     use super::*;
 
     #[test]
@@ -705,11 +733,11 @@ mod tests {
         let t = piece_timing(&fs::read(&segs[1]).unwrap()).unwrap();
         assert_eq!(t.tracks, 7);
         assert!((t.vlen - 2.0).abs() < 0.01, "{t:?}");
-        let run = |name: &str, upto: usize, finish: bool| -> PathBuf {
+        let run = |name: &str, upto: usize, finish: bool, skip: Option<usize>| -> PathBuf {
             let dir = d.join(name);
             fs::create_dir_all(&dir).unwrap();
             let mut f = Feed::new(dir.clone());
-            for (i, p) in segs.iter().take(upto).enumerate() {
+            for (i, p) in segs.iter().take(upto).enumerate().filter(|(i, _)| Some(*i) != skip) {
                 assert!(f.take(p, i as f64 * 2.0, None), "piece {i}");
             }
             if finish {
@@ -728,36 +756,45 @@ mod tests {
             join_encoded(&dir, &v, &out, &JoinOpts { hevc_tag: false, names: &[], mix: &[] }, None).unwrap();
             out
         };
-        let out = run("whole", segs.len(), true);
+        let out = run("whole", segs.len(), true, None);
         let probe = |f: &Path, what: &str| String::from_utf8_lossy(&Command::new(ff.replace("ffmpeg", "ffprobe"))
             .args(["-v", "error", "-show_entries", what, "-of", "csv=p=0"]).arg(f).output().unwrap().stdout).to_string();
         assert_eq!(probe(&out, "stream=codec_type").lines().filter(|l| l.trim() == "audio").count(), 7);
         let len: f64 = probe(&out, "format=duration").trim().parse().unwrap();
         assert!((len - 30.0).abs() < 0.1, "{len} s");
-        // beeps vs flashes
-        let pcm = Command::new(&ff).args(["-v", "error", "-i"]).arg(&out).args(["-map", "0:a:6", "-ac", "1", "-ar", "48000", "-f", "s16le", "-"]).output().unwrap().stdout;
-        let s: Vec<i16> = pcm.chunks_exact(2).map(|b| i16::from_le_bytes([b[0], b[1]])).collect();
-        let mut beeps = vec![];
-        let mut i = 0;
-        while i < s.len() {
-            if s[i].unsigned_abs() > 8000 { beeps.push(i as f64 / 48000.0); i += 24000; } else { i += 1; }
-        }
-        let fl = String::from_utf8_lossy(&Command::new(ff.replace("ffmpeg", "ffprobe")).args(["-v", "error", "-f", "lavfi"])
-            .arg(format!("movie={},signalstats", out.to_string_lossy())).args(["-show_entries", "frame=pts_time:frame_tags=lavfi.signalstats.YAVG", "-of", "csv=p=0"])
-            .output().unwrap().stdout).to_string();
-        let mut flashes = vec![];
-        let mut prev = 0.0;
-        for l in fl.lines() {
-            let mut p = l.split(',');
-            let (Some(t), Some(y)) = (p.next().and_then(|x| x.parse::<f64>().ok()), p.next().and_then(|x| x.parse::<f64>().ok())) else { continue };
-            if y > 100.0 && prev <= 100.0 { flashes.push(t); }
-            prev = y;
-        }
-        assert!(beeps.len() >= 29 && flashes.len() >= 29, "{} beeps, {} flashes", beeps.len(), flashes.len());
-        let worst = beeps.iter().zip(&flashes).map(|(a, b)| (a - b).abs()).fold(0.0, f64::max);
+        // beeps vs flashes: (beeps, flashes, the worst gap between them)
+        let sync = |out: &Path| {
+            let pcm = Command::new(&ff).args(["-v", "error", "-i"]).arg(&out).args(["-map", "0:a:6", "-ac", "1", "-ar", "48000", "-f", "s16le", "-"]).output().unwrap().stdout;
+            let s: Vec<i16> = pcm.chunks_exact(2).map(|b| i16::from_le_bytes([b[0], b[1]])).collect();
+            let mut beeps = vec![];
+            let mut i = 0;
+            while i < s.len() {
+                if s[i].unsigned_abs() > 8000 { beeps.push(i as f64 / 48000.0); i += 24000; } else { i += 1; }
+            }
+            let fl = String::from_utf8_lossy(&Command::new(ff.replace("ffmpeg", "ffprobe")).args(["-v", "error", "-f", "lavfi"])
+                .arg(format!("movie={},signalstats", out.to_string_lossy())).args(["-show_entries", "frame=pts_time:frame_tags=lavfi.signalstats.YAVG", "-of", "csv=p=0"])
+                .output().unwrap().stdout).to_string();
+            let mut flashes = vec![];
+            let mut prev = 0.0;
+            for l in fl.lines() {
+                let mut p = l.split(',');
+                let (Some(t), Some(y)) = (p.next().and_then(|x| x.parse::<f64>().ok()), p.next().and_then(|x| x.parse::<f64>().ok())) else { continue };
+                if y > 100.0 && prev <= 100.0 { flashes.push(t); }
+                prev = y;
+            }
+            let worst = beeps.iter().zip(&flashes).map(|(a, b)| (a - b).abs()).fold(0.0, f64::max);
+            (beeps.len(), flashes.len(), worst)
+        };
+        let (beeps, flashes, worst) = sync(&out);
+        assert!(beeps >= 29 && flashes >= 29, "{beeps} beeps, {flashes} flashes");
         assert!(worst < 0.002, "sound {:.1} ms off the picture", worst * 1000.0);
+        // 16 Dec 2026: a recorder restart during the Record (now allowed: GPU reset, clock jump) loses the piece being
+        // written; every piece starts at time 0 (-reset_timestamps), so the rest joins on and stays in sync
+        let (beeps, flashes, worst) = sync(&run("restart", segs.len(), true, Some(7)));
+        assert!(beeps >= 27 && flashes >= 27, "after a restart: {beeps} beeps, {flashes} flashes");
+        assert!(worst < 0.002, "after a restart the sound is {:.1} ms off the picture", worst * 1000.0);
         // cut off after 10 pieces: still a recording, about 20 s
-        let cut = run("cut", 10, false);
+        let cut = run("cut", 10, false, None);
         let len: f64 = probe(&cut, "format=duration").trim().parse().unwrap_or(0.0);
         assert!(len > 15.0, "the cut-off Record is {len} s");
         let _ = fs::remove_dir_all(&d);

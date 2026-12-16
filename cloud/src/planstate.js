@@ -54,3 +54,11 @@ export async function settle(env, uid, freeBytes, t = Math.floor(Date.now() / 10
     .bind(s.plan, quota, s.polar_sub, s.plan_until, s.plan_ends, uid).run();
   return s;
 }
+
+/// a Polar subscription event may change the plan only if it isn't older than the last one that did: true = go on.
+/// One UPDATE that checks and sets, so two deliveries at once can't both pass a read-then-write check and let the
+/// older one ("active" after "revoked") win (15 Dec 2026). at = 0 (no time on the event) always goes on.
+export async function newerEvent(env, uid, at) {
+  if (!at) return true;
+  return !!(await env.DB.prepare("UPDATE users SET polar_at = ? WHERE id = ? AND polar_at <= ? RETURNING id").bind(at, uid, at).first());
+}

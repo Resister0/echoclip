@@ -24,6 +24,13 @@ pub fn task_args(exe: &str, on: bool) -> Vec<String> {
     }
 }
 
+#[cfg_attr(not(windows), allow(dead_code))]
+/// may Echo start itself again with admin rights? Only for an administrator UAC holds back (`held_back`): a standard
+/// user would get another account's Echo (16 Dec 2026, bug hunt A8). Already elevated = nothing to do.
+pub fn may_elevate(elevated: bool, held_back: bool) -> bool {
+    !elevated && held_back
+}
+
 /// At start: a copy started by "Run as administrator" waits until the old one has quit (15 s at most), so it gets the
 /// single-instance lock instead of showing the old window and quitting.
 #[cfg(windows)]
@@ -42,7 +49,7 @@ pub fn wait_for_old() {
 pub fn apply(on: bool, with_windows: bool) -> bool {
     use std::sync::atomic::{AtomicBool, Ordering};
     use echo_core::recorder::log_line;
-    use echo_core::winutil::{echo_elevated, run_elevated};
+    use echo_core::winutil::{admin_held_back, echo_elevated, run_elevated, run_elevated_shown};
     static ASKED: AtomicBool = AtomicBool::new(false);
     let exe = std::env::current_exe().unwrap_or_default().to_string_lossy().to_string();
     let admin = echo_elevated();
@@ -51,7 +58,14 @@ pub fn apply(on: bool, with_windows: bool) -> bool {
         let again = wait_pid(&std::env::args().collect::<Vec<_>>()).is_some();
         if !ASKED.swap(true, Ordering::Relaxed) {
             let pid = std::process::id();
-            if !again && run_elevated(&exe, &format!("--wait-pid {pid}"), false).is_some() {
+            if !may_elevate(admin, admin_held_back()) {
+                log_line("admin: this Windows account isn't an administrator - Echo stays as it is, the switch goes back off");
+                let mut s = echo_core::settings::Settings::load();
+                s.run_as_admin = false;
+                let _ = s.save();
+                ASKED.store(false, Ordering::Relaxed);
+                crate::rec_core::toast("Echo still runs normally", "Run as administrator needs a Windows account that is an administrator.", false);
+            } else if !again && run_elevated_shown(&exe, &format!("--wait-pid {pid}")).is_some() {
                 log_line("admin: started again as administrator - this copy quits");
                 let _ = slint::invoke_from_event_loop(crate::rec_core::quit);
             } else {
@@ -94,6 +108,13 @@ fn task_exists() -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn run_as_admin_is_off_for_a_standard_user() {
+        assert!(!may_elevate(false, false), "a standard user: another account's Echo");
+        assert!(may_elevate(false, true), "an administrator UAC holds back");
+        assert!(!may_elevate(true, false), "already elevated");
+    }
 
     #[test]
     fn reads_the_old_copy_to_wait_for() {
