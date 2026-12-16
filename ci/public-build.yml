@@ -140,7 +140,10 @@ jobs:
           fi
           # bundle (not build): packs the native EchoClip.exe the Native app step put in target/release, + libmpv-2.dll;
           # no WebView2 install (the native app doesn't use it)
-          npx --yes @tauri-apps/cli@2 bundle --bundles nsis \
+          # 16 Dec 2026: a fixed CLI version - 2.13.0 changed the installer's "is Echo running" check by itself and updates
+          # from inside Echo began to fail ("Failed to kill Echo"). Raise it only after reading the diff of the template's
+          # installer.nsi + includes/process.nsh and running .claude/skills/echo-build-test/nsis-hook-test.sh
+          npx --yes @tauri-apps/cli@2.13.1 bundle --bundles nsis \
             --config '{"mainBinaryName":"EchoClip","bundle":{"active":true'"$UPD"',"licenseFile":"windows/installer-notice.txt","resources":{"tools/*":"tools/","libmpv-2.dll":"libmpv-2.dll"},"windows":{'"$SIGN"'"webviewInstallMode":{"type":"skip"},"nsis":{"installMode":"currentUser","installerHooks":"windows/hooks.nsh","installerIcon":"icons/icon.ico","headerImage":"windows/header.bmp","sidebarImage":"windows/sidebar.bmp"}}}}'
           cp target/release/bundle/nsis/*-setup.exe ../Echo-Setup.exe
           cp target/release/bundle/nsis/*-setup.exe.sig ../Echo-Setup.exe.sig || echo "no update signature (secret TAURI_SIGNING_PRIVATE_KEY missing)"
@@ -341,7 +344,7 @@ jobs:
           if [ -n "$TAURI_SIGNING_PRIVATE_KEY" ]; then
             # Echo's updater signature: the same minisign key + .sig format the Tauri bundler made (base64 of the
             # minisign signature) - prototype-native/src/setup.rs verify() and the old Tauri updater both check it
-            npx --yes @tauri-apps/cli@2 signer sign Echo-native.AppImage
+            npx --yes @tauri-apps/cli@2.13.1 signer sign Echo-native.AppImage
             test -s Echo-native.AppImage.sig
           else
             echo "no update signature (secret TAURI_SIGNING_PRIVATE_KEY missing)"
@@ -386,7 +389,7 @@ jobs:
           rm -f Echo-new.AppImage.zsync
           if [ "$info" = "${info#gh-releases-zsync}" ]; then
             if [ -n "$TAURI_SIGNING_PRIVATE_KEY" ]; then
-              npx --yes @tauri-apps/cli@2 signer sign Echo-new.AppImage
+              npx --yes @tauri-apps/cli@2.13.1 signer sign Echo-new.AppImage
               mv Echo-new.AppImage.sig Echo-x86_64.AppImage.sig
             fi
             mv Echo-new.AppImage Echo-x86_64.AppImage
@@ -413,8 +416,9 @@ jobs:
     # builds flatpak/link.echoclip.Echo.yml from this code and adds it as a signed update (ci/flatpak-repo.sh).
     # Secrets: FLATPAK_GPG_KEY, R2_ACCOUNT_ID, R2_FLATPAK_ACCESS_KEY_ID, R2_FLATPAK_SECRET_ACCESS_KEY - not set = skipped.
     # Runs next to the other builds; if it fails, the normal release still goes out.
-    # Stable only (17 Nov 2026): beta / dev builds don't go into the Flatpak repo.
-    if: github.repository == 'Resister0/echoclip' && github.ref_name == 'main'
+    # Stable only (17 Nov 2026): beta / dev builds don't go into the Flatpak repo. A beta (16 Dec 2026) is built too, as
+    # one file of its own next to the repo (beta/echo-beta.flatpak, ci/flatpak-repo.sh) - the repo stays as it is.
+    if: github.repository == 'Resister0/echoclip' && (github.ref_name == 'main' || github.ref_name == 'beta')
     runs-on: ubuntu-24.04
     timeout-minutes: 240
     concurrency:
@@ -475,6 +479,7 @@ jobs:
           R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}
           R2_FLATPAK_ACCESS_KEY_ID: ${{ secrets.R2_FLATPAK_ACCESS_KEY_ID }}
           R2_FLATPAK_SECRET_ACCESS_KEY: ${{ secrets.R2_FLATPAK_SECRET_ACCESS_KEY }}
+          FLATPAK_BRANCH: ${{ github.ref_name == 'beta' && 'beta' || 'stable' }}
         run: bash ci/flatpak-repo.sh
 
   update-test:
@@ -596,6 +601,9 @@ jobs:
           # the first run that releases this version: only that one announces it (Announce on Discord)
           echo "FIRST_OF_VERSION=1" >> "$GITHUB_ENV"
           gh release create "v$V" $files SHA256SUMS.txt --latest=false --target "$GITHUB_SHA" --title "Echo $V (fixed download)" --notes "The files of Echo $V at an address that never changes, for package managers. For a normal download, take the latest release: https://github.com/${{ github.repository }}/releases/latest"
+          # 16 Dec 2026: this run made the copy, so its files match this run's signatures: echoclip.link then lets the
+          # Windows updater download it there (a publish never deletes it, unlike "latest" - cloud/src/updurl.js)
+          if find out -type f -name 'Echo-Setup.exe' | grep -q .; then echo "FIXED_COPY=1" >> "$GITHUB_ENV"; fi
       - name: Publish as the channel's release ("latest" = stable, "beta", "dev")
         env:
           GH_TOKEN: ${{ github.token }}
@@ -627,7 +635,8 @@ jobs:
           for f in $(find out -type f -name '*.sig'); do sigs=$(jq --arg n "$(basename "$f")" --rawfile s "$f" '. + {($n): $s}' <<<"$sigs"); done
           names=$(find out -type f \( -name 'Echo-Windows-portable.zip' -o -name 'Echo-Setup.exe' -o -name '*.tar.gz' -o -name '*.AppImage' -o -name '*.sig' \) -printf '%f\n' | jq -R . | jq -s .)
           if [ "$CHANNEL" = "stable" ]; then
-            jq -n --arg v "$V" --arg m "$msg" --argjson sigs "$sigs" --argjson files "$names" '{version: $v, notes: $m, sigs: $sigs, files: $files}' > rel.json
+            fixed=false; [ "${FIXED_COPY:-}" = 1 ] && fixed=true
+            jq -n --arg v "$V" --arg m "$msg" --argjson sigs "$sigs" --argjson files "$names" --argjson fixed "$fixed" '{version: $v, notes: $m, sigs: $sigs, files: $files, fixed: $fixed}' > rel.json
           else
             # 18 Nov 2026: no more POST /channel/check first - it is rate limited per IP (GitHub's runners share IPs),
             # so a refusal silently skipped the dev build (2.0.12 never reached the testers). echoclip.link knows

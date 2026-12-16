@@ -264,6 +264,71 @@ pub fn in_flatpak() -> bool {
     *F.get_or_init(|| std::env::var_os("FLATPAK_ID").is_some() || std::path::Path::new("/.flatpak-info").exists())
 }
 
+/// an X11 desktop (no Wayland): XFCE, MATE, Cinnamon, i3, Plasma / GNOME on X11
+pub fn x11_session() -> bool {
+    x11_from(std::env::var("XDG_SESSION_TYPE").ok().as_deref(), std::env::var_os("WAYLAND_DISPLAY"), std::env::var_os("DISPLAY"))
+}
+
+fn x11_from(kind: Option<&str>, wayland: Option<std::ffi::OsString>, display: Option<std::ffi::OsString>) -> bool {
+    if kind == Some("wayland") {
+        return false;
+    }
+    wayland.filter(|w| !w.is_empty()).is_none() && display.is_some_and(|d| !d.is_empty())
+}
+
+/// 16 Dec 2026: the Flatpak records through the desktop's screen-share portal only on Wayland. On X11
+/// gpu-screen-recorder refuses it ("desktop portal capture is not supported on X11") and records the screen straight
+/// from X11 instead - no root rights needed, so that works in the sandbox too (it gets the X11 socket: fallback-x11).
+/// A Void Linux XFCE PC could never record with the Flatpak before.
+pub fn portal_capture() -> bool {
+    in_flatpak() && !x11_session()
+}
+
+/// server switch off:x11_grab (rec_core.rs sets it): the Flatpak on X11 asks gpu-screen-recorder again
+pub static X11GRAB_OFF: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// the Flatpak on X11 records with ffmpeg's X11 grab (capture.rs) - STANDARDS K7:
+/// - proof: there gpu-screen-recorder reaches a monitor on Intel / AMD only through its KMS helper, which needs root
+///   rights, and its way out of the sandbox (flatpak-spawn --host to the official gsr Flatpak's kms-server-proxy) is
+///   closed to Echo's Flatpak - it can never record there ("kms server died or never started", 2.0.58).
+/// - who else: NVIDIA keeps gpu-screen-recorder (it records X11 with NvFBC, no rights needed); Wayland desktops keep
+///   the portal; Echo outside the Flatpak keeps gpu-screen-recorder (its helper asks for the rights there).
+/// Test hook: ECHO_X11GRAB=1 takes this path outside the Flatpak too.
+pub fn x11_grab() -> bool {
+    x11_grab_from(in_flatpak() || std::env::var_os("ECHO_X11GRAB").is_some(), x11_session(),
+        std::path::Path::new("/proc/driver/nvidia/version").exists(), X11GRAB_OFF.load(std::sync::atomic::Ordering::Relaxed))
+}
+
+fn x11_grab_from(flatpak: bool, x11: bool, nvidia: bool, off: bool) -> bool {
+    flatpak && x11 && !nvidia && !off
+}
+
+#[cfg(test)]
+mod session_tests {
+    use super::x11_from;
+
+    #[test]
+    fn the_x11_grab_only_in_the_flatpak_on_x11_without_nvidia() {
+        assert!(super::x11_grab_from(true, true, false, false), "the Flatpak on an Intel / AMD X11 desktop");
+        assert!(!super::x11_grab_from(true, false, false, false), "Wayland: the portal");
+        assert!(!super::x11_grab_from(false, true, false, false), "outside the Flatpak: gpu-screen-recorder");
+        assert!(!super::x11_grab_from(true, true, true, false), "NVIDIA: NvFBC");
+        assert!(!super::x11_grab_from(true, true, false, true), "server switch off:x11_grab");
+    }
+
+    #[test]
+    fn x11_only_without_wayland() {
+        let s = |v: &str| Some(std::ffi::OsString::from(v));
+        assert!(x11_from(Some("x11"), None, s(":0")), "XFCE on X11");
+        assert!(x11_from(None, None, s(":0")), "no session type, only DISPLAY");
+        assert!(!x11_from(Some("wayland"), s("wayland-0"), s(":0")), "Wayland with XWayland");
+        assert!(!x11_from(None, s("wayland-0"), s(":0")), "Wayland, no session type");
+        assert!(!x11_from(Some("wayland"), None, s(":0")), "the session says Wayland");
+        assert!(!x11_from(Some("tty"), None, None), "no display at all");
+        assert!(x11_from(Some("x11"), s(""), s(":1")), "an empty WAYLAND_DISPLAY is none");
+    }
+}
+
 /// A system that doesn't install programs the usual way: Fedora Atomic (Silverblue, Kinoite, Bazzite, Bluefin: ostree)
 /// and SteamOS. There the Flatpak is the way to get Echo with its recorder.
 pub fn immutable_os() -> bool {

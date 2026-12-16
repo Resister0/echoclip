@@ -23,8 +23,10 @@ import { PopupWin } from "popup.slint";
 export { PopupWin } // in-game popup window (src/popup.rs)
 import { Ed, EdSeg, EdTxt, EdTick, EdAud, EdMenu, EditorView } from "editor.slint";
 export { EdCap } from "editor.slint"; // the captions list
+export { EdClips, EdLib } from "ed_clips.slint"; // the editor's Media panel (lib_cards.rs)
 export { Login, LoginField } from "cloud.slint"; // inline cloud login fields (Settings > Cloud)
 export { EcmCat, EcmPlace, EcmTab } from "cloud.slint"; // cleanup: Manage space's "Free up space" chips; 29 Nov 2026: the Storage window
+import { PickTool, PickSep } from "pickbar.slint"; // the library's selection bar (16 Dec 2026)
 import { Otd, OtdBar } from "otd.slint"; // 10 Nov: "On this day" bar (hdr_home.rs)
 export { Otd }
 export { Tr } from "i18n.slint"; // app languages (src/i18n.rs)
@@ -2362,67 +2364,71 @@ export component AppWindow inherits Window {
         x: 264px + (root.width - 264px - self.width) / 2;
         y: root.height - self.height - 22px;
         width: pbl.preferred-width;
-        height: 54px;
-        background: T.panel2;
+        height: 50px; // 8 + the 34 px tools + 8
+        // 16 Dec 2026: a quiet panel with a hairline edge (it had an accent edge round outlined buttons)
+        background: T.panel;
         border-radius: T.r-l;
         border-width: 1phx;
-        border-color: T.accent;
+        border-color: T.line;
         drop-shadow-blur: 40px;
         drop-shadow-offset-y: 12px;
         drop-shadow-color: #000000cc;
         TouchArea { }
         pbl := HorizontalLayout {
-            padding-left: 16px;
-            padding-right: 10px;
+            padding-left: 18px;
+            padding-right: 8px;
             padding-top: 8px;
             padding-bottom: 8px;
-            spacing: 8px;
+            spacing: 4px;
             Text {
                 text: Tr.t(root.picked-n + " clip" + (root.picked-n == 1 ? "" : "s") + " selected");
-                font-size: T.fs-m;
-                font-weight: 700 + T.fw;
+                font-size: T.fs-s;
+                font-weight: 600 + T.fw;
                 color: T.text;
                 vertical-alignment: center;
             }
-            Rectangle { width: 16px; }
-            Btn {
+            Rectangle { width: 10px; }
+            PickSep { }
+            Rectangle { width: 6px; }
+            PickTool {
                 text: Tr.t("Combine");
                 icon: "M4 6h6a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1z M15 6h6a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1h-6a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1z M11 12h3";
                 tip: Tr.t("Join the selected clips into one video (oldest first)");
-                tip-above: true;
                 enabled: !root.combine-busy;
                 clicked => { root.pick-act("combine"); }
             }
-            mvb := Btn {
+            mvb := PickTool {
                 text: Tr.t("Move");
                 icon: Ic.move;
                 tip: Tr.t("Move the selected clips into a folder");
-                tip-above: true;
                 clicked => { mpop.show(); }
             }
             // Echo's #pickav1 (only when this PC's graphics card encodes AV1)
-            if Lib.av1-ok: Btn {
+            if Lib.av1-ok: PickTool {
                 text: Tr.t("Convert to AV1");
                 icon: "M4 14l4-4 4 4 8-8 M14 6h6v6";
                 tip: Tr.t("Re-encode the selected clips with your graphics card's AV1 encoder: about half the size, same quality");
-                tip-above: true;
                 clicked => { Lib.sel-act("av1"); }
             }
-            Btn {
+            PickTool {
                 text: Tr.t("Favourite");
                 icon: Ic.star;
                 clicked => { root.pick-fav(); }
             }
-            Btn {
+            Rectangle { width: 6px; }
+            PickSep { }
+            Rectangle { width: 6px; }
+            PickTool {
                 text: Tr.t("Delete");
                 icon: Ic.del;
                 danger: true;
                 clicked => { root.pick-act("delete"); }
             }
-            Btn {
-                text: Tr.t("Clear");
+            IconBtn {
+                y: (parent.height - self.height) / 2;
+                size: 34px;
+                icon: Ic.x;
                 tip: Tr.t("Clear the selection (Esc)");
-                tip-above: true;
                 clicked => { root.pick-clear(); }
             }
         }

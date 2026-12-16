@@ -303,6 +303,27 @@ pub fn copy_text(text: &str) -> Result<(), String> {
                 return Ok(());
             }
         }
+        // 16 Dec 2026: no tool at all (the Flatpak has none of them): Echo's own window holds the text (Slint's backend,
+        // X11 and Wayland). A link "copied" this way failed silently before and the person sent the log six times.
+        if slint_copy(text) {
+            return Ok(());
+        }
         Err("no clipboard tool (wl-copy / xclip)".into())
     }
+}
+
+/// Echo's window takes the clipboard; true only when it reads the text back. Only on the UI thread (elsewhere Slint has
+/// no context and nothing happens), and it never starts a platform of its own.
+#[cfg(not(windows))]
+pub fn slint_copy(text: &str) -> bool {
+    use i_slint_core::platform::Clipboard;
+    i_slint_core::context::with_global_context(
+        || Err(i_slint_core::api::PlatformError::NoPlatform),
+        |ctx| {
+            let p = ctx.platform();
+            p.set_clipboard_text(text, Clipboard::DefaultClipboard);
+            p.clipboard_text(Clipboard::DefaultClipboard).as_deref() == Some(text)
+        },
+    )
+    .unwrap_or(false)
 }

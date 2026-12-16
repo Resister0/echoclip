@@ -1,0 +1,62 @@
+// The library's selection bar parts (16 Dec 2026): a row of outlined buttons on an accent-edged bar was too busy, so the
+// buttons look like the editor's tools (Echo's .tb) - flat, an icon and a word, lit only under the mouse - instead
+// of a row of outlined buttons on an accent-edged bar.
+import { T, Icon, TipArea } from "theme.slint";
+
+export component PickTool inherits Rectangle {
+    in property <string> icon;
+    in property <string> text;
+    in property <string> tip;
+    in property <bool> danger;      // Delete: red under the mouse
+    in property <bool> enabled: true;
+    callback clicked;
+    height: 34px;
+    width: hl.preferred-width;
+    border-radius: T.r-m;
+    background: ta.has-hover && enabled ? (danger ? T.bad.with-alpha(0.12) : T.text.with-alpha(0.07)) : transparent;
+    opacity: enabled ? 1 : 0.45;
+    animate background { duration: T.fade; enabled: T.motion && !T.rgb-live; }
+    property <color> fg: !(ta.has-hover && enabled) ? T.muted : danger ? T.bad : T.text;
+    ta := TouchArea {
+        enabled: root.enabled;
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+    TipArea {
+        text: root.tip;
+        above: true;
+        hover: ta.has-hover && !ta.pressed;
+    }
+    hl := HorizontalLayout {
+        padding-left: 10px;
+        padding-right: 11px;
+        spacing: 7px;
+        Icon {
+            y: (parent.height - self.height) / 2;
+            width: 17px;
+            height: 17px;
+            stroke-width: 2px;
+            commands: root.icon;
+            stroke: root.fg;
+        }
+        Text {
+            text: root.text;
+            vertical-alignment: center;
+            font-size: T.fs-s;
+            font-weight: 500 + T.fw;
+            color: root.fg;
+        }
+    }
+}
+
+// a thin upright line between the bar's groups
+export component PickSep inherits Rectangle {
+    width: 1phx;
+    // the line itself 22 px, in the middle of the row
+    Rectangle {
+        y: (parent.height - self.height) / 2;
+        width: parent.width;
+        height: 22px;
+        background: T.line;
+    }
+}

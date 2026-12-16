@@ -45,6 +45,9 @@ component UpdLink inherits Text {
 export component UpdCard inherits Rectangle {
     // .updcard: accent gradient 15% -> 6%, accent border 40%, radius 12, padding 12 13, gap 6, margin-bottom 8
     in property <length> win-h;
+    // 16 Dec 2026: the original card showed the whole What's new on hover (a tooltip); here a click on the text opens
+    // all of it and a second click folds it again
+    property <bool> full;
     height: l.preferred-height;
     border-radius: T.r-l;
     border-width: 1phx;
@@ -62,14 +65,25 @@ export component UpdCard inherits Rectangle {
             font-weight: 700 + T.fw;
             color: T.text;
         }
-        // #updtext: -webkit-line-clamp 4
-        Text {
+        // #updtext: -webkit-line-clamp 4; opened: as long as the window allows
+        ut := Text {
+            property <length> four: 4 * (self.font-metrics.ascent - self.font-metrics.descent) * 1.15 + 1px; // 4 lines (line gap ~15%)
+            property <bool> cut: self.preferred-height > self.four;
             text: Upd.text;
             font-size: T.fs-s;
             color: T.muted;
             wrap: word-wrap;
             overflow: elide;
-            height: min(self.preferred-height, 4 * (self.font-metrics.ascent - self.font-metrics.descent) * 1.15 + 1px); // 4 lines (line gap ~15%)
+            height: root.full ? min(self.preferred-height, clamp(root.win-h - 420px, self.four, 420px)) : min(self.preferred-height, self.four);
+            changed text => { root.full = false; }
+            TouchArea {
+                mouse-cursor: ut.cut ? pointer : default;
+                clicked => {
+                    if (ut.cut) {
+                        root.full = !root.full;
+                    }
+                }
+            }
         }
         // #updmore: max-height clamp(54px, 100vh - 600px, 190px), scrolls
         if Upd.more != "" && !Upd.older-on: UpdLink {

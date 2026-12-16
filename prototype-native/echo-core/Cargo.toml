@@ -23,6 +23,9 @@ dbus = "0.9"
 # how long the PC has been unused (linuxutil.rs) - both already in Cargo.lock, same features as the app
 wayland-client = "0.31"
 wayland-protocols = { version = "0.32", features = ["client", "staging"] }
+# X11 without /dev/input: the main monitor's place for the grab (linuxmon.rs) and the keys (hotkey_linux.rs) - in
+# Cargo.lock already (arboard / winit)
+x11rb = { version = "0.13", features = ["randr", "xinput"] }
 
 # the video player library check (mpvprobe.rs) loads libEGL and libmpv - the app uses the same crate (mpv.rs)
 libloading = "0.8"

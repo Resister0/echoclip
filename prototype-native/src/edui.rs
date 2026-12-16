@@ -75,18 +75,7 @@ fn build_tiles(a: &AppWindow) {
             Err(b) => image::RgbaImage::from_raw(b.width(), b.height(), b.as_bytes().to_vec()).map(|i| image::DynamicImage::ImageRgba8(i).to_rgb8()),
         };
         let Some(sheet) = sheet else { return };
-        // 144 px tall (the strip is 64 px: sharp up to 225 %), the sheet's own shape
-        let (oh, ow) = (144u32, ((144 * tw) as f32 / th as f32).round().max(1.0) as u32);
-        let mut tiles = Vec::with_capacity(60);
-        for f in 0..60u32 {
-            let (x, y) = ((f % 10) * tw, (f / 10) * th);
-            if x + tw > sheet.width() || y + th > sheet.height() {
-                break;
-            }
-            let t = image::imageops::crop_imm(&sheet, x, y, tw, th).to_image();
-            let t = image::imageops::resize(&t, ow, oh, image::imageops::FilterType::Triangle);
-            tiles.push(slint::SharedPixelBuffer::<slint::Rgb8Pixel>::clone_from_slice(t.as_raw(), ow, oh));
-        }
+        let tiles = crate::ed_srcpics::cut(&sheet, tw, th); // 144 px tall, the sheet's own shape
         let _ = slint::invoke_from_event_loop(move || {
             let Some(a) = w.upgrade() else { return };
             if TILE_GEN.with(|g| g.get()) != gen || !a.global::<Ed>().get_open() {
@@ -98,7 +87,7 @@ fn build_tiles(a: &AppWindow) {
     });
 }
 
-fn elog(line: String) {
+pub(crate) fn elog(line: String) {
     log_to(&mut Vec::new(), line);
 }
 
@@ -188,8 +177,13 @@ fn hex_hsv(hex: &str) -> Option<(f64, f64, f64)> {
     Some((hue, if mx > 0.0 { d / mx } else { 0.0 }, mx))
 }
 
-fn with_ed<R>(f: impl FnOnce(&mut Editor) -> R) -> Option<R> {
+pub(crate) fn with_ed<R>(f: impl FnOnce(&mut Editor) -> R) -> Option<R> {
     ED.with(|e| e.borrow_mut().as_mut().map(f))
+}
+
+/// the timeline again (another file's pictures came in)
+pub fn repush(a: &AppWindow) {
+    with_ed(|e| push(a, e));
 }
 
 fn shape_eq<T: Clone + PartialEq + 'static>(m: &VecModel<T>, v: Vec<T>) {
@@ -218,6 +212,11 @@ fn ticks(e: &Editor) -> Vec<EdTick> {
     }).collect()
 }
 
+/// a piece's own file's timeline pictures (none for the open clip's pieces: those use Ed.tiles)
+fn src_pics(e: &Editor, src: Option<&str>) -> (ModelRc<slint::Image>, f32) {
+    src.map(|f| crate::ed_srcpics::pics(f, e.srcs.get(f).map(|x| x.1).unwrap_or(0.0))).unwrap_or_default()
+}
+
 /// everything in the Ed global from the edit (after any change)
 pub fn push(a: &AppWindow, e: &Editor) {
     let g = a.global::<Ed>();
@@ -232,7 +231,7 @@ pub fn push(a: &AppWindow, e: &Editor) {
                 .into_iter().filter(|x| !x.is_empty()).collect();
             EdSeg { at: s.at as f32, len: s.len() as f32, start: s.start as f32, speed: if s.freeze() { 0.0 } else { s.speed as f32 }, sel: e.is_sel(Sel::Seg(i)), fi: s.fi as f32, fo: s.fo as f32,
                 label: if let Some(f) = s.src() { let n = Path::new(f).file_name().unwrap_or_default().to_string_lossy().to_string(); if lab.is_empty() { n } else { format!("{n} · {}", lab.join(" · ")) } } else { lab.join(" · ") }.into(),
-                drag: dragging == Some(i), other: s.src().is_some(), row: 0, down: false, rev: s.rev() && !s.freeze(), tr: i > 0 && !s.tr().is_empty(), novid: s.vhide() }
+                drag: dragging == Some(i), other: s.src().is_some(), row: 0, pics: src_pics(e, s.src()).0, pdur: src_pics(e, s.src()).1, down: false, rev: s.rev() && !s.freeze(), tr: i > 0 && !s.tr().is_empty(), novid: s.vhide() }
         }).collect());
         let lay = e.layout();
         // layers: a dragged block below row 1 will drop back onto the main track (faded, Echo)
@@ -245,7 +244,7 @@ pub fn push(a: &AppWindow, e: &Editor) {
             let label = [Some(format!("Layer {}", o.row)), name, (o.speed != 1.0).then(|| format!("{}x", o.speed)), (!o.sound).then(|| "no sound".to_string())]
                 .into_iter().flatten().collect::<Vec<_>>().join(" · ");
             EdSeg { at: o.at as f32, len: o.len() as f32, start: o.start as f32, speed: o.speed as f32, sel: e.is_sel(Sel::Ov(i)), fi: 0.0, fo: 0.0, label: label.into(),
-                drag: lay_drag == Some(i), other: o.src().is_some(), row: (lay.ov_rows as i32 - o.row as i32).max(0), down: lay_drag == Some(i) && lay_down, rev: false, tr: false, novid: false }
+                drag: lay_drag == Some(i), other: o.src().is_some(), pics: src_pics(e, o.src()).0, pdur: src_pics(e, o.src()).1, row: (lay.ov_rows as i32 - o.row as i32).max(0), down: lay_drag == Some(i) && lay_down, rev: false, tr: false, novid: false }
         }).collect()));
         g.set_ov_rows(lay.ov_rows as i32);
         g.set_video_y(lay.video_y as f32);
@@ -837,7 +836,7 @@ fn open_rest(a: &AppWindow, p: &Rc<RefCell<Player>>, idx: usize, pj: Option<serd
     g.set_pick_open(false);
     g.set_export_pct(0.0);
     // Echo's export menu: "One export that fits under 10 MB, copied for pasting"
-    g.set_dc_text(format!("One export that fits under {}, copied for pasting", fmt_mb(crate::edrender::discord_mb())).into());
+    g.set_dc_text(crate::i18n::tr(&format!("One export that fits under {}, copied for pasting", fmt_mb(crate::edrender::discord_mb()))).into());
     CAPS.with(|m| {
         m.set_vec(vec![]);
         g.set_caps(ModelRc::from(m.clone()));
@@ -866,6 +865,7 @@ fn open_rest(a: &AppWindow, p: &Rc<RefCell<Player>>, idx: usize, pj: Option<serd
         }
     }
     build_tiles(a); // the filmstrip pictures (when the sheet comes later: editor.slint asks again)
+    crate::lib_cards::after_editor_open(a); // the rest of an "Edit together"
     crate::ed_bench::arm(a); // test hook ECHO_TL_BENCH
 }
 
@@ -928,6 +928,8 @@ pub fn close(a: &AppWindow, p: &Rc<RefCell<Player>>, force: bool) {
     a.global::<Ed>().set_open(false);
     a.global::<Ed>().set_opening(false);
     a.global::<Ed>().set_tiles(ModelRc::default()); // the filmstrip pictures go with the editor
+    crate::ed_srcpics::clear();
+    crate::lib_cards::editor_closed(a);
     a.global::<Play>().set_paused(true);
     // like Echo's closeEditor - leaving the editor goes back to the library / Home, never to the player
     // (it used to reopen the player when the editor was opened from it)
@@ -1242,7 +1244,7 @@ fn paste(a: &AppWindow) {
 }
 
 /// Media: pick a video or a sound (file dialog on a worker thread), then it goes onto the timeline
-fn media_pick(a: &AppWindow) {
+pub(crate) fn media_pick(a: &AppWindow) {
     let Some(ff) = sheets::ffmpeg() else {
         toast(a, "Adding files needs ffmpeg (Echo's copy wasn't found)");
         return;
@@ -1278,37 +1280,6 @@ fn media_pick(a: &AppWindow) {
                 None => {}
             }
             elog(format!("editor: media added {}", path.display()));
-        });
-    });
-}
-
-/// a video or sound dropped on the editor goes onto the timeline - media_pick without the dialog
-pub(crate) fn add_media_file(a: &AppWindow, path: PathBuf) {
-    let Some(ff) = sheets::ffmpeg() else {
-        toast(a, "Adding files needs ffmpeg (Echo's copy wasn't found)");
-        return;
-    };
-    let w = a.as_weak();
-    std::thread::spawn(move || {
-        let (vw, _, au, _) = crate::edrender::probe(&ff, &path);
-        let dur = crate::pl_media::duration(&ff, &path);
-        let _ = slint::invoke_from_event_loop(move || {
-            let Some(a) = w.upgrade() else { return };
-            let name = path.file_name().unwrap_or_default().to_string_lossy().to_string();
-            let Some(dur) = dur else {
-                toast(&a, format!("{name}: couldn't read it"));
-                return;
-            };
-            let r = with_ed(|e| {
-                let r = e.add_media(&path, au, vw > 0, dur);
-                push(&a, e);
-                r
-            });
-            match r {
-                Some(Ok(m)) | Some(Err(m)) => toast(&a, m),
-                None => {}
-            }
-            elog(format!("editor: media dropped {}", path.display()));
         });
     });
 }

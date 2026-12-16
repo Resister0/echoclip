@@ -1103,6 +1103,7 @@ dependencies = [
  "wayland-client",
  "wayland-protocols",
  "windows 0.58.0",
+ "x11rb",
  "zip",
 ]
 

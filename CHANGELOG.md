@@ -4,9 +4,39 @@ Everything that changed in Echo, newest first. Each section is one published ver
 internal builds). Release builds since the open-source switch come from this repository's GitHub Actions.
 
 ## Next
+### Fixed
+- Linux: the Flatpak Echo records on X11 desktops (XFCE and others). 2.0.58 still stopped there: gpu-screen-recorder needs rights the Flatpak doesn't have to record a whole screen on Intel and AMD, so Echo now records the screen itself there, on the graphics chip
+- Linux: hotkeys work on X11 desktops without a shortcut dialog (XFCE, Cinnamon, MATE), also in the Flatpak. Echo hears the keys without taking them from the game
+- The update card: click its text to read all of what's new, click again to fold it
+
+## 2.0.58 - 16 Dec
+### Fixed
+- Windows: updating from inside Echo could stop with "Failed to kill Echo. Please close it first then try again"
+- An update that stops part way now opens Echo again, instead of leaving it closed
+- An update offered just before a new version came out could fail with "signature didn't match". Echo now asks again and downloads the right file
+- A version that crashed in its first seconds could never update to the fix. Echo now looks for an update right away after such a start, and installs it by itself if it happens twice in a row
+- An update taken back on the server is no longer offered on the update card or in the tray menu
+- Echo installed where your account can't write (for example by another user) no longer tries the same update again and again; it offers the download instead
+- Linux: after an update the new Echo sometimes found the old one still closing and quit too, leaving no Echo running
+- Linux: Echo started at login on some desktops (Ubuntu 22.04) closed for good when it updated or restarted
+- Linux: a new AppImage is tested before it replaces the working one, so an update that can't start on your PC leaves Echo as it was
+- Linux: a tar.gz Echo started from another AppImage app no longer takes that app for itself (updates and the menu entry)
+- Linux: the Flatpak Echo records on X11 desktops (XFCE and others). It stopped with "gpu-screen-recorder stopped (exit status: 1)"
+- Linux: Send log copies the link in the Flatpak too, and shows the link if it can't be copied
+
+## 2.0.57 - 16 Dec
+### Added
+- Edit together: select clips in the library and pick "Edit together" in the right-click menu. The editor opens with all of them on the timeline, oldest first
+- The editor's Media button shows your clips in the side panel, with their pictures and a search. Click one to add it to the timeline; "From a file…" still opens any video or sound
 ### Changed
+- Library: the bar for selected clips is calmer - flat buttons like the editor's tools, no coloured frame, × to clear the selection
+- Share links say what the clip was recorded in: its resolution, frame rate and bitrate
 - Clips name their sound tracks: Mix, Desktop, Mic, Game, Voice chat, Browser and Music. DaVinci Resolve, VLC and other editors show those names instead of Track 1 to 7
 ### Fixed
+- The editor's Export menu (Same size as the clip, Sound only, ...) was in English in every language
+- Settings: scrolling the list on the left up could pull it back down to the open page
+- Pieces from another video on the editor's timeline showed no pictures, only the file name. They show that video's pictures now
+- Several videos dropped on the editor at once could land on the timeline in a different order than dropped
 - Linux AppImage on Fedora 43+, Nobara and Bazzite without the system's mpv: Echo closed at start whenever you had clips, and after every save. The video player library inside the AppImage is too old for these graphics drivers. Echo now checks it first and, if it would crash, asks you to install mpv (Fedora/Nobara: mpv-libs) instead
 - Linux: the Storage limit and "Delete clips older than" could delete clips for good when they couldn't go to the Trash, while Echo said they went there. Now a clip that can't go to the Trash stays
 - "Delete clips older than" removed imported clips within hours, because an import keeps the clip's old date. It now counts from the day the clip came into Echo
@@ -20,7 +50,7 @@ internal builds). Release builds since the open-source switch come from this rep
 - Cloud: Cancel on one upload stopped other uploads too. It now stops only the one in its box
 - Cloud: two cloud changes at the same moment could undo each other, and a list cut off by a crash could be emptied. They now save one after another, and always as a whole file
 - Cloud: "Download" in Manage Echo Cloud space could write the cloud copy over a clip on this PC that had been made smaller. A clip on this PC is never written over now
-- Cloud: trimming a shared clip with Replace right after sharing it could leave the link playing the untrimmed clip
+- Cloud: trimming a shared clip with Replace right after sharing it could leave the link playing the untrimmed clip. The link's Discord preview and the share page's copy of the untrimmed clip now go too
 - Cloud: Cancel no longer hangs on a stalled connection
 - Captions: a download that broke off is no longer kept, so the next try downloads it again
 - Hotkeys on Danish, German, French and other keyboards: Shift+8 was saved as Shift+9, AZERTY Alt+1 as Alt+7, and keys like Æ and Ø couldn't be picked. Echo now saves the key you pressed

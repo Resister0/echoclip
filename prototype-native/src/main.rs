@@ -27,6 +27,8 @@ mod weblink;
 mod gamecheck;
 mod ed_boxes; // 16 Dec 2026: the export's blur boxes go before the zoom, as the preview
 mod ed_detach;
+mod ed_srcpics; // 16 Dec 2026: timeline pictures for pieces from another file
+mod ed_library; // 16 Dec 2026: Edit together + Media's list of your clips
 mod ed_session; // 15 Dec 2026: one editor export at a time; its end closes only its own session
 mod ed_snap; // 6 Dec 2026: editor stage - snap guides and the Centre buttons
 mod ed_tracks; // 7 Dec 2026: editor export keeps the separate sound tracks; MP4 sound-track count
@@ -925,6 +927,8 @@ fn unhandled(what: &str) {
 }
 
 fn main() {
+    #[cfg(target_os = "linux")]
+    linux::answer_selftest(); // before early_env (linux.rs)
     rec_core::early_env(); // APPDATA on Linux: the settings file is found through it
     // rclone asks Echo itself for the cloud logins' password while it encrypts them (recorder.rs secure_cloud_conf):
     // answer and quit before any window. Without this a second Echo window opened and rclone waited until it was closed.

@@ -14,6 +14,30 @@ pub fn wait_pid(args: &[String]) -> Option<u32> {
     args.iter().position(|a| a == "--wait-pid").and_then(|i| args.get(i + 1)?.parse().ok())
 }
 
+/// 16 Dec 2026: the command line of the Echo a restart or update starts: this one's (without an old --wait-pid) +
+/// --wait-pid <this pid>, so the new Echo waits for this one instead of finding it still closing, handing over to it
+/// and quitting (then neither was left). Linux only: on Windows --wait-pid also marks the copy started for admin rights
+/// (apply below), so a Windows restart passes none.
+#[cfg_attr(windows, allow(dead_code))]
+pub fn restart_args(old: &[String], pid: u32) -> Vec<String> {
+    let mut out = Vec::new();
+    let mut skip = false;
+    for a in old {
+        if skip {
+            skip = false;
+            continue;
+        }
+        if a == "--wait-pid" {
+            skip = true;
+            continue;
+        }
+        out.push(a.clone());
+    }
+    out.push("--wait-pid".into());
+    out.push(pid.to_string());
+    out
+}
+
 #[cfg_attr(not(windows), allow(dead_code))]
 /// schtasks' arguments: make the task (at sign-in, highest rights, replaces an old one) or remove it
 pub fn task_args(exe: &str, on: bool) -> Vec<String> {
@@ -121,6 +145,9 @@ mod tests {
         let a = |v: &[&str]| v.iter().map(|s| s.to_string()).collect::<Vec<_>>();
         assert_eq!(wait_pid(&a(&["echo.exe", "--wait-pid", "4242"])), Some(4242));
         assert_eq!(wait_pid(&a(&["echo.exe", "--autostart"])), None);
+        assert_eq!(restart_args(&[], 42), a(&["--wait-pid", "42"]));
+        assert_eq!(restart_args(&a(&["--autostart"]), 42), a(&["--autostart", "--wait-pid", "42"]));
+        assert_eq!(restart_args(&a(&["--wait-pid", "7", "--autostart"]), 42), a(&["--autostart", "--wait-pid", "42"]), "an old one isn't passed on");
         assert_eq!(wait_pid(&a(&["echo.exe", "--wait-pid"])), None);
     }
 

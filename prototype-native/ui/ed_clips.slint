@@ -1,0 +1,234 @@
+// The editor's Media panel (16 Dec 2026): your clips with their pictures and a search, and "From a file…" for anything
+// else. A click adds that clip after the video track's end. It takes the place of the side panel's own page while
+// open, as small library cards: a box floating over the preview looked lost and ran over the toolbar's edge.
+// Written by src/lib_cards.rs (the logic: src/ed_library.rs).
+import { T, Btn, Ic, IconBtn } from "theme.slint";
+import { Tr } from "i18n.slint";
+
+export struct EdLib {
+    name: string,
+    game: string,    // "" when the name already says it
+    when: string,    // "Friday", "2 days ago" (like the library's cards; translated on screen)
+    dur: string,     // "0:31"
+    pic: image,
+    has-pic: bool,
+}
+
+export global EdClips {
+    in-out property <bool> open;
+    in-out property <[EdLib]> rows;
+    in-out property <string> query;
+    callback show();                // the editor's Media button
+    callback search();
+    callback add(int);
+    callback from-file();
+    callback close();
+}
+
+export component ClipPanel inherits Rectangle {
+    background: T.bg;
+    property <length> pad: 18px;
+    property <length> gap: 10px;
+    // the panel is 324 px: two cards a row (three when a wider panel ever leaves room for 130 px cards)
+    property <int> cols: max(2, floor((self.width - 2 * pad + gap) / (130px + gap)));
+    property <length> cw: (self.width - 2 * pad - (cols - 1) * gap) / cols;
+    property <length> ph: cw * 9 / 16;
+    property <length> rh: ph + 48px;
+    // swallow clicks on the gaps
+    TouchArea { }
+    // the heading, like the side panel's own ("Clip", "This caption")
+    Text {
+        x: root.pad;
+        y: 16px;
+        width: parent.width - 2 * root.pad - 34px;
+        height: 30px;
+        vertical-alignment: center;
+        text: Tr.t("Your clips");
+        font-size: T.fs-l;
+        font-weight: 700 + T.fw;
+        color: T.text;
+        overflow: elide;
+    }
+    IconBtn {
+        x: parent.width - root.pad - self.width + 6px;
+        y: 14px;
+        size: 32px;
+        icon: Ic.x;
+        tip: Tr.t("Close");
+        clicked => { EdClips.close(); }
+    }
+    Rectangle {
+        x: root.pad;
+        y: 58px;
+        width: parent.width - 2 * root.pad;
+        height: 1phx;
+        background: T.line;
+    }
+    // the search box (the library's filter search, same look)
+    Rectangle {
+        x: root.pad;
+        y: 70px;
+        width: parent.width - 2 * root.pad;
+        height: 34px;
+        border-radius: T.r-m;
+        background: T.panel2;
+        border-width: 1phx;
+        border-color: qi.has-focus ? T.accent : T.line;
+        TouchArea {
+            mouse-cursor: MouseCursor.text;
+            clicked => { qi.focus(); }
+        }
+        if qi.text == "": Text {
+            x: 12px;
+            height: parent.height;
+            text: Tr.t("Search your clips…");
+            font-size: T.fs-s;
+            color: T.dim;
+            vertical-alignment: center;
+        }
+        qi := TextInput {
+            x: 12px;
+            width: parent.width - 24px;
+            height: parent.height;
+            text <=> EdClips.query;
+            vertical-alignment: center;
+            single-line: true;
+            font-size: T.fs-s;
+            color: T.text;
+            selection-background-color: T.accent.with-alpha(0.45);
+            selection-foreground-color: T.text;
+            init => { self.focus(); }
+            edited => { EdClips.search(); }
+            key-pressed(e) => {
+                if (e.text == Key.Escape) {
+                    EdClips.close();
+                    return accept;
+                }
+                if (e.text == Key.Return && EdClips.rows.length > 0) {
+                    EdClips.add(0);
+                    return accept;
+                }
+                reject
+            }
+        }
+    }
+    // the clips, as small library cards
+    Flickable {
+        // a draggable Flickable delays the press and Slint replays it on the main window: a click on a card would also
+        // hit what's behind (the library's filter panel had it). The wheel still scrolls.
+        interactive: false;
+        x: 0;
+        y: 116px;
+        width: parent.width;
+        height: parent.height - 116px - 66px;
+        content-height: max(self.height, ceil(EdClips.rows.length / root.cols) * (root.rh + root.gap) + 6px);
+        for r[i] in EdClips.rows: Rectangle {
+            x: root.pad + mod(i, root.cols) * (root.cw + root.gap);
+            y: 4px + floor(i / root.cols) * (root.rh + root.gap);
+            width: root.cw;
+            height: root.rh;
+            // .card:hover - a small lift + accent border, like the library's cards
+            Rectangle {
+                y: ca.has-hover ? -2px : 0;
+                animate y { duration: T.lift; easing: ease-out; enabled: T.motion; }
+                width: parent.width;
+                height: parent.height;
+                background: T.panel.mix(T.bg, 0.7);
+                border-radius: T.radius;
+                border-width: 1phx;
+                border-color: ca.has-hover ? T.accent.with-alpha(0.4) : T.line;
+                animate border-color { duration: T.lift; enabled: T.motion; }
+                clip: true;
+                Rectangle {
+                    x: 1px;
+                    y: 1px;
+                    width: parent.width - 2px;
+                    height: root.ph;
+                    border-top-left-radius: T.radius - 1px;
+                    border-top-right-radius: T.radius - 1px;
+                    background: #000000;
+                    clip: true;
+                    if r.has-pic: Image { width: parent.width; height: parent.height; source: r.pic; image-fit: cover; }
+                    Rectangle {
+                        x: parent.width - self.width - 6px;
+                        y: parent.height - self.height - 6px;
+                        width: dt.preferred-width + 10px;
+                        height: 18px;
+                        border-radius: T.r-s;
+                        background: #000000b0;
+                        dt := Text { text: r.dur; font-size: T.fs-xs; font-family: "JetBrains Mono"; color: #ffffff; }
+                    }
+                }
+                // like the library's card: the name, then "Minecraft • Friday" (the game only when the name doesn't say it)
+                VerticalLayout {
+                    x: 10px;
+                    y: root.ph + 1px;
+                    width: parent.width - 20px;
+                    height: parent.height - root.ph - 1px;
+                    spacing: 3px;
+                    alignment: center;
+                    Text {
+                        text: r.name;
+                        font-size: T.fs-s;
+                        font-weight: 600 + T.fw;
+                        color: T.text;
+                        overflow: elide;
+                    }
+                    HorizontalLayout {
+                        spacing: 6px;
+                        if r.game != "": Text {
+                            text: r.game;
+                            font-size: T.fs-xs;
+                            color: T.muted;
+                            overflow: elide;
+                            horizontal-stretch: 0;
+                        }
+                        if r.game != "": Rectangle {
+                            width: 3px;
+                            height: 3px;
+                            y: (parent.height - 3px) / 2;
+                            border-radius: self.height / 2;
+                            background: T.dim;
+                        }
+                        Text {
+                            text: Tr.t(r.when);
+                            font-size: T.fs-xs;
+                            color: T.muted;
+                            overflow: elide;
+                            horizontal-stretch: 1;
+                        }
+                    }
+                }
+            }
+            ca := TouchArea {
+                mouse-cursor: pointer;
+                clicked => { EdClips.add(i); }
+            }
+        }
+        if EdClips.rows.length == 0: Text {
+            x: root.pad;
+            y: 24px;
+            width: parent.width - 2 * root.pad;
+            horizontal-alignment: center;
+            wrap: word-wrap;
+            text: EdClips.query == "" ? Tr.t("No clips yet") : Tr.t("No clips match");
+            font-size: T.fs-s;
+            color: T.dim;
+        }
+    }
+    Rectangle {
+        x: 0;
+        y: parent.height - 66px;
+        width: parent.width;
+        height: 1phx;
+        background: T.line;
+    }
+    Btn {
+        x: root.pad;
+        y: parent.height - 50px;
+        width: parent.width - 2 * root.pad;
+        icon: Ic.folder;
+        text: Tr.t("From a file…");
+        clicked => { EdClips.from-file(); }
+    }
+}

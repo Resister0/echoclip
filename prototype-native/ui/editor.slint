@@ -7,6 +7,7 @@ import { Play } from "player.slint";
 import { Over, OverStill } from "over.slint"; // menus over the video, clicks that go on
 import { Tr } from "i18n.slint"; // app languages (src/i18n.rs)
 import { ESlider, SwitchRow, Val, AddList, KeyList, KeysFoot, MuteBtn } from "edpanel.slint"; // the side panel's own parts
+import { EdClips, ClipPanel } from "ed_clips.slint"; // Media: your clips + "From a file…" in the side panel (src/lib_cards.rs)
 
 export struct EdSeg {
     at: float,
@@ -18,7 +19,9 @@ export struct EdSeg {
     fo: float,
     label: string,  // "2x · Freeze · Vivid" chip
     drag: bool,     // being dragged: lifted, follows the mouse without easing
-    other: bool,    // from another file (Media): no filmstrip of the clip, its name instead
+    other: bool,    // from another file (Media): its name on it, and its own file's pictures
+    pics: [image],  // other: that file's 60 timeline pictures (edui.rs src_pics; empty while they're made)
+    pdur: float,    // other: the length those pictures cover
     row: int,       // layers only: rows from the top of the Layers track
     down: bool,     // layers only: being dragged below row 1 = drops back onto the main track (faded)
     rev: bool,      // Play backwards: no trim handles (Echo's isMan)
@@ -806,6 +809,9 @@ export component EditorView inherits Rectangle {
     }
     property <length> insp-w: 324px;
     property <bool> keys-open; // the panel shows the shortcuts
+    // something picked on the timeline: the side panel shows it, not Media's clips
+    property <string> sel-now: Ed.sel-kind;
+    changed sel-now => { if (EdClips.open) { EdClips.close(); } }
     property <string> keys-for: Ed.open ? Ed.sel-kind : "shut";
     changed keys-for => { self.keys-open = false; }
     property <length> tl-h: clamp(Ed.tl-content * 1px, 170px, root.height * 0.45);
@@ -1446,6 +1452,15 @@ export component EditorView inherits Rectangle {
         }
     }
 
+    // ---------- Media: your clips + "From a file…" (16 Dec 2026), in place of the side panel's page
+    // (right after it: the menus and pop-ups below in this file draw over it) ----------
+    if EdClips.open: ClipPanel {
+        x: root.width - root.insp-w + 1px; // the panel's left hairline stays
+        y: root.top-h;
+        width: root.insp-w - 1px;
+        height: root.area-h;
+    }
+
     // ---------- tools (Echo's .etools) ----------
     Rectangle {
         y: root.height - root.tl-h - root.tools-h;
@@ -1496,7 +1511,7 @@ export component EditorView inherits Rectangle {
                 Tool { icon: "M3 6v12 M21 6v12 M7 12h10 M7 12l3-3 M7 12l3 3 M17 12l-3-3 M17 12l-3 3"; text: Tr.t(root.tools-compact ? "" : "Close gaps"); tip: Tr.t("Close all gaps on the video track"); clicked => { Ed.act("gaps"); } }
             }
             Group {
-                Tool { icon: "M5 5h11a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2z M16 10l5-3v10l-5-3 M9.5 9v6 M6.5 12h6"; text: Tr.t(root.tools-compact ? "" : "Media"); tip: Tr.t("Add another video or a sound to the timeline"); clicked => { Ed.act("media"); } }
+                Tool { icon: "M5 5h11a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2z M16 10l5-3v10l-5-3 M9.5 9v6 M6.5 12h6"; text: Tr.t(root.tools-compact ? "" : "Media"); tip: Tr.t("Add one of your clips, another video or a sound to the timeline"); on: EdClips.open; clicked => { if (EdClips.open) { EdClips.close(); } else { EdClips.show(); } } }
                 Tool { icon: "M5 6V4h14v2 M12 4v16 M9 20h6"; text: Tr.t(root.tools-compact ? "" : "Text"); tip: Tr.t("Add text (T)"); clicked => { Ed.act("text"); } }
                 Tool { icon: "M6 6h12a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2z"; text: Tr.t(root.tools-compact ? "" : "Box"); tip: Tr.t("Blur or colour box over part of the video (B)"); clicked => { Ed.act("box"); } }
                 Tool { icon: "M11 5a6 6 0 1 0 0 12a6 6 0 1 0 0-12z M20 20l-4.5-4.5 M11 8v6 M8 11h6"; text: Tr.t(root.tools-compact ? "" : "Zoom"); tip: Tr.t("Zoom in on a spot (Z)"); clicked => { Ed.act("zoomfx"); } }
@@ -1620,7 +1635,10 @@ export component EditorView inherits Rectangle {
             property <length> tw: 64px * 16 / 9;
             // 9 Nov: only the tiles in view (was the first 200 - past ~22000 px, zoomed in, the strip went grey)
             property <int> k0: max(0, floor((root.lp - self.x) / self.tw));
-            property <int> n: Ed.tiles.length > 0 && !s.other && !s.novid ? max(0, min(ceil((tl.width - root.lp) / self.tw) + 2, ceil(self.width / self.tw) - self.k0)) : 0;
+            // 16 Dec 2026: a piece from another file draws that file's pictures (it stayed blank)
+            property <[image]> pics: s.other ? s.pics : Ed.tiles;
+            property <float> pdur: s.other ? s.pdur : Ed.dur;
+            property <int> n: self.pics.length > 0 && !s.novid ? max(0, min(ceil((tl.width - root.lp) / self.tw) + 2, ceil(self.width / self.tw) - self.k0)) : 0;
             Rectangle {
                 border-radius: T.r-m;
                 clip: true;
@@ -1629,9 +1647,9 @@ export component EditorView inherits Rectangle {
                     width: pc.tw;
                     height: 64px;
                     property <float> ts: s.speed == 0 ? s.start : s.start + (pc.k0 + k + 0.5) * pc.tw / 1px / tl.pps * s.speed;
-                    property <int> f: max(0, min(Ed.tiles.length - 1, floor(ts / max(0.1, Ed.dur) * 60)));
+                    property <int> f: max(0, min(pc.pics.length - 1, floor(ts / max(0.1, pc.pdur) * 60)));
                     // 11 Nov 2026: one ready-made small picture per tile (was a cut-out of the whole sheet)
-                    source: Ed.tiles[f];
+                    source: pc.pics[f];
                     image-fit: cover;
                 }
                 // fades: dark ramps
@@ -1694,7 +1712,9 @@ export component EditorView inherits Rectangle {
             drop-shadow-color: #000000b0;
             property <length> tw: 64px * 16 / 9;
             property <int> k0: max(0, floor((root.lp - self.x) / self.tw));
-            property <int> n: Ed.tiles.length > 0 && !o.other ? max(0, min(ceil((tl.width - root.lp) / self.tw) + 2, ceil(self.width / self.tw) - self.k0)) : 0;
+            property <[image]> pics: o.other ? o.pics : Ed.tiles;
+            property <float> pdur: o.other ? o.pdur : Ed.dur;
+            property <int> n: self.pics.length > 0 ? max(0, min(ceil((tl.width - root.lp) / self.tw) + 2, ceil(self.width / self.tw) - self.k0)) : 0;
             Rectangle {
                 border-radius: T.r-s;
                 clip: true;
@@ -1703,8 +1723,8 @@ export component EditorView inherits Rectangle {
                     width: lc.tw;
                     height: 64px;
                     property <float> ts: o.start + (lc.k0 + k + 0.5) * lc.tw / 1px / tl.pps * o.speed;
-                    property <int> f: max(0, min(Ed.tiles.length - 1, floor(ts / max(0.1, Ed.dur) * 60)));
-                    source: Ed.tiles[f];
+                    property <int> f: max(0, min(lc.pics.length - 1, floor(ts / max(0.1, lc.pdur) * 60)));
+                    source: lc.pics[f];
                     image-fit: cover;
                 }
                 Rectangle {
@@ -1962,12 +1982,13 @@ export component EditorView inherits Rectangle {
             padding: 6px;
             spacing: 2px;
             for p in [
-                { k: "", n: "Export", d: "Same size as the clip" },
-                { k: "yt", n: "YouTube", d: "1080p, up to 60 FPS" },
-                { k: "tt", n: "TikTok / Shorts / Reels", d: Ed.vertical ? "Vertical 1080×1920" : "Vertical 1080×1920 (centre crop - use 9:16 to place it)" },
+                // 16 Dec 2026: through Tr.t (the menu was English in every language)
+                { k: "", n: Tr.t("Export"), d: Tr.t("Same size as the clip") },
+                { k: "yt", n: "YouTube", d: Tr.t("1080p, up to 60 FPS") },
+                { k: "tt", n: "TikTok / Shorts / Reels", d: Ed.vertical ? Tr.t("Vertical 1080×1920") : Tr.t("Vertical 1080×1920 (centre crop - use 9:16 to place it)") },
                 { k: "dc", n: "Discord", d: Ed.dc-text },
-                { k: "mp3", n: "Sound only - MP3", d: "Just the audio, into the Audio folder" },
-                { k: "wav", n: "Sound only - WAV", d: "16-bit 48 kHz, for sound effects" },
+                { k: "mp3", n: Tr.t("Sound only - MP3"), d: Tr.t("Just the audio, into the Audio folder") },
+                { k: "wav", n: Tr.t("Sound only - WAV"), d: Tr.t("16-bit 48 kHz, for sound effects") },
             ]: Rectangle {
                 height: 48px;
                 border-radius: T.r-m;
@@ -2104,6 +2125,7 @@ export component EditorView inherits Rectangle {
             }
         }
     }
+
 
     // ---------- right-click timeline menu (Echo's #ectx) ----------
     if Ed.menu-open: TouchArea {

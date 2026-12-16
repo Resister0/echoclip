@@ -218,7 +218,12 @@ fn install(a: &AppWindow) {
                 a.global::<Upd>().set_busy(false);
             };
             match r {
-                Err(e) => log(&e),
+                Err(e) => {
+                    log(&e);
+                    // 16 Dec 2026: the offer may be old (taken back, or the file replaced by a newer build with another
+                    // signature): the next try works from a fresh answer
+                    crate::setup::check_updates(&a, false);
+                }
                 Ok(_) if a.window().is_visible() => log("the window was opened"),
                 Ok(f) => {
                     crate::lib_fx::ui_set("quiet_update", json!(unix()));

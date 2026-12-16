@@ -32,6 +32,8 @@ import { watched, runErrors, runBackupDrill, runWeekly } from "./watch.js";
 import { adminStatsRoutes } from "./adminstats.js";
 import { syncReleasesIn } from "./relsync.js";
 import { polarSigOk } from "./polarsig.js";
+import { SWAP_STALE_COLUMN, endStale, hiddenPlays, oldContentGoes } from "./stalecopy.js";
+import { fixedFlag, updateUrl } from "./updurl.js"; // 16 Dec 2026: updates download the fixed copy
 import { changelogPage } from "./changelog.js";
 import { clipVideoData } from "./clipdata.js";
 import { indexNow } from "./indexnow.js";
@@ -506,6 +508,7 @@ async function uploadSwap(req, user, env) {
   // kept as it is: on purpose ("keep": a copy wouldn't save enough) or for now ("orig": Echo's sweep makes it smaller later)
   if (b.keep_original) await env.DB.prepare("UPDATE objects SET fmt = ? WHERE key = ? AND user_id = ?").bind(b.keep ? "keep" : "orig", key, user.id).run();
   await env.DB.prepare("UPDATE swaps SET done = ? WHERE key = ?").bind(now(), key).run();
+  await endStale(env, key);   // the clip changed meanwhile: its old original isn't played for SWAP_GRACE
   await env.DB.prepare("UPDATE users SET used_at = 0 WHERE id = ?").bind(user.id).run();   // recount without tmp
   return json({ ok: true, swap: true, done: true });
 }
@@ -547,7 +550,7 @@ async function cleanupSwaps(env) {
   // Echo that comes back late hears "done", not "swap: false"
   // all that are due, 500 at a time (one batch a day couldn't keep up with a client that swaps in a loop)
   for (let round = 0; round < 40; round++) {
-    const old = (await env.DB.prepare("SELECT * FROM swaps WHERE done > 0 AND done < ? AND tmp != '' LIMIT 500").bind(t - SWAP_GRACE).all()).results || [];
+    const old = (await env.DB.prepare("SELECT * FROM swaps WHERE done > 0 AND (done < ? OR stale = 1) AND tmp != '' LIMIT 500").bind(t - SWAP_GRACE).all()).results || [];
     if (!old.length) break;
     await env.BUCKET.delete(old.map((s) => s.tmp));
     await env.DB.batch(old.map((s) => env.DB.prepare("UPDATE swaps SET tmp = '' WHERE key = ?").bind(s.key)));
@@ -563,6 +566,7 @@ async function cleanupSwaps(env) {
       // is still on one of the player's PCs
       if (!small) await env.DB.prepare("UPDATE objects SET fmt = 'orig' WHERE key = ?").bind(s.key).run();
       await env.DB.prepare("UPDATE swaps SET done = ? WHERE key = ?").bind(t, s.key).run();
+      await endStale(env, s.key);
       finished++;
     } else {
       await env.DB.prepare("DELETE FROM swaps WHERE key = ?").bind(s.key).run();
@@ -729,7 +733,9 @@ async function upload(req, user, env) {
   // share_only (cloud-savings): uploaded just for an expiring share link - deleted with the link (cleanupExpired).
   // Never for a clip that was already backed up here (a normal upload over it, or one from before this server).
   // A normal upload (no share_only) over a share-only one makes it a backup.
-  const row = await env.DB.prepare("SELECT share_only FROM objects WHERE key = ?").bind(key).first();
+  const row = await env.DB.prepare("SELECT share_only, hash FROM objects WHERE key = ?").bind(key).first();
+  // other content than before (a Replace trim): the links' Discord copies and a hidden original of the old one go
+  if (!first && row) await oldContentGoes(env, key, row.hash, hash);
   const shareOnly = !!b.share_only && (!old || !!(row && row.share_only)) ? 1 : 0;
   // fmt (faster-share-links): what Echo uploads - "small" = its smaller copy, "orig" = the clip as it is (to be made
   // smaller later), "keep" = as it is on purpose (a copy wouldn't save enough / tiny clip). Older Echo: unknown (NULL).
@@ -2217,6 +2223,9 @@ async function migrate(env) {
   if (!ocols.has("fmt")) await env.DB.prepare("ALTER TABLE objects ADD COLUMN fmt TEXT").run();
   // Lasso (13 Nov 2026): when a picture's upload started (unix seconds; 0 = not a Lasso picture / unknown)
   if (!ocols.has("uploaded_at")) await env.DB.prepare("ALTER TABLE objects ADD COLUMN uploaded_at INTEGER NOT NULL DEFAULT 0").run();
+  // 16 Dec 2026: a swap whose clip changed while it was pending (stalecopy.js)
+  const swcols = new Set(((await env.DB.prepare("PRAGMA table_info(swaps)").all()).results || []).map((c) => c.name));
+  if (!swcols.has(SWAP_STALE_COLUMN)) await env.DB.prepare(`ALTER TABLE swaps ADD COLUMN ${SWAP_STALE_COLUMN} INTEGER NOT NULL DEFAULT 0`).run();
   await modTables(env);
   migrated = true;
 }
@@ -2901,7 +2910,7 @@ async function releasePush(req, env) {
   if (channel === "stable") for (const a of assets) a.id = `push:${v}:${a.name}`;   // same ids as before
   const at = now();
   const rel = { name: `Echo ${v}`, body: `Built from: ${notes}`, published_at: new Date(at * 1000).toISOString(),
-    created_at: new Date(at * 1000).toISOString(), public: true, pushed: true, channel, assets };
+    created_at: new Date(at * 1000).toISOString(), public: true, pushed: true, channel, fixed: fixedFlag(b, channel), assets };
   await env.DB.prepare("CREATE TABLE IF NOT EXISTS pushedrel (id INTEGER PRIMARY KEY, rel TEXT NOT NULL, at INTEGER NOT NULL)").run();
   await env.DB.prepare("INSERT OR REPLACE INTO pushedrel (id, rel, at) VALUES (?, ?, ?)").bind(CHANNEL_ROW[channel], JSON.stringify(rel), at).run();
   pushedCache.set(channel, { at: now(), rel });
@@ -3164,7 +3173,7 @@ async function update(env, target, current, channel = "stable") {
   const hold = Number(env.UPDATE_HOLD_MIN || 0), pub = Math.floor(Date.parse(rel.published_at || rel.created_at || "") / 1000) || 0;
   if (hold > 0 && pub && now() - pub < 60 * hold) return none("hold");
   // the installer from the SAME release as the signature
-  const url = rel.public ? rel.assets.find((a) => a.name === file).browser_download_url : `https://echoclip.link/download/${what}?from=private`;
+  const url = rel.public ? updateUrl(rel, file, version, publicRepo(env)) : `https://echoclip.link/download/${what}?from=private`;
   return json({ version, notes, pub_date: rel.published_at || rel.created_at, url, signature });
 }
 
@@ -3462,7 +3471,8 @@ async function serveShare(req, env, id, ext, ctx) {
   // asked for while that was so) keeps getting it for SWAP_GRACE after the swap, so nobody's playback breaks
   const sw = await swapOf(env, row.key);
   let key = row.key;
-  if (sw && sw.tmp && (!sw.done || new URL(req.url).searchParams.get("v") === "o") && (await env.BUCKET.head(sw.tmp))) key = sw.tmp;
+  // (16 Dec 2026: never one whose clip changed since, once the new upload is in - stalecopy.js)
+  if (sw && sw.tmp && (!sw.done || new URL(req.url).searchParams.get("v") === "o") && (await hiddenPlays(env, sw, row.key)) && (await env.BUCKET.head(sw.tmp))) key = sw.tmp;
   // a link preview's Discord-size copy (sharePreview); none = the clip itself
   const pvKey = ext === ".mp4" && u.searchParams.get("v") === "pv" && (await env.BUCKET.head(`pv/${id}.mp4`)) ? `pv/${id}.mp4` : "";
   if (pvKey) key = pvKey;
