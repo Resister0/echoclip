@@ -522,6 +522,9 @@ impl Recorder {
         // time (.sig), not only "newer than the clip"
         let sig = format!("{}:{}", sm.len(), sm.modified().ok().and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok()).map_or(0, |d| d.as_secs()));
         let sig_file = PathBuf::from(format!("{}.sig", out.to_string_lossy()));
+        // 17 Dec 2026 (bug hunt 2, R2): one maker of this copy at a time - Copy for Discord and a share link / upload of
+        // the same AV1 clip wrote the same .tmp. The second waits, then finds the first one's copy below.
+        let _one = super::copyonce::making(&format!("h264-copy:{}", out.to_string_lossy()), cancel).map_err(|_| "Upload cancelled".to_string())?;
         if let Ok(m) = fs::metadata(&out) {
             if m.len() > 0 && m.modified().ok() >= sm.modified().ok() && fs::read_to_string(&sig_file).map_or(false, |s| s.trim() == sig) {
                 return Ok(out.to_string_lossy().into());
@@ -546,6 +549,8 @@ impl Recorder {
         // H.264 needs about twice the bitrate of AV1 for the same quality
         let kbps = ((sm.len() as f64 * 8.0 / dur / 1000.0 - 192.0 * self.audio_tracks(&src.to_string_lossy()).max(1) as f64) * 2.0).clamp(4000.0, 60000.0) as u64;
         let b = format!("{kbps}k");
+        // (one maker per `out`: the share link of a cloud-only clip calls this directly)
+        let _one = super::copyonce::making(&format!("h264:{}", out.to_string_lossy()), cancel).map_err(|_| "Upload cancelled".to_string())?;
         let tmp = PathBuf::from(format!("{}.tmp", out.to_string_lossy()));
         let t0 = Instant::now();
         progress(0.0);
@@ -597,6 +602,11 @@ impl Recorder {
         if !self.is_clip(&src) {
             return Err("not an Echo clip".into());
         }
+        // one re-encode of a clip at a time. 17 Dec 2026 (bug hunt 2, M1): "Make smaller" and the idle "Shrink old
+        // clips" could both run on one clip, both ffmpeg -y into the same .compress.tmp, and the first put it over the
+        // clip while the second still wrote into it - a broken clip, the original gone. After the wait the checks
+        // below see the clip as the first run left it (already AV1 = stop).
+        let _one = super::copyonce::making(&format!("compress:{path}"), &|| false)?;
         // AV1 already: converting again gains nothing, and H.264 at half its bitrate would look much worse
         if is_av1(path) {
             return Err("This clip is already AV1 - it's as small as it gets".into());

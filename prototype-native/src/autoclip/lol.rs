@@ -1,5 +1,6 @@
 //! League of Legends: the Live Client Data API, a page the game itself serves on this PC while a match runs.
 use super::{now_secs, Event, Hit, Src, Stop};
+use echo_core::recorder::log_line;
 use serde_json::Value;
 use std::net::{SocketAddr, TcpStream};
 use std::time::Duration;
@@ -30,7 +31,14 @@ pub fn run(stop: Stop) {
             // no name while watching a match or a replay
             let Some(me) = get(&http, "activeplayername").and_then(|v| v.as_str().map(String::from)) else { continue };
             super::set_status(Src::Lol, "Connected");
-            on = Some((http, Lol::new(&me)));
+            let mut l = Lol::new(&me);
+            // every name the match knows this player by: eventdata was seen still naming players by their old summoner
+            // name after Riot IDs came (17 Dec 2026, the Live Client Data's own issue list)
+            if let Some(Value::Array(ps)) = get(&http, "playerlist") {
+                l.also(&me, &ps);
+            }
+            log_line(&format!("auto-clips: League match found, {} name(s) for you", l.names.len()));
+            on = Some((http, l));
         }
         if let Some((http, l)) = on.as_mut() {
             let Some(v) = get(http, "eventdata") else { continue };
@@ -52,15 +60,31 @@ fn get(http: &reqwest::blocking::Client, p: &str) -> Option<Value> {
 }
 
 struct Lol {
-    me: String,
+    /// the names the events may use for this player
+    names: Vec<String>,
+    /// a kill by a name that isn't one of ours, said in the log once
+    told: bool,
     seen: Option<i64>,
     streak: f64,
+    /// the last kill and how many in this streak: a streak ends 10 s after a kill (30 s after the 4th)
+    last: f64,
+    n: u32,
 }
 
 impl Lol {
     /// "Name#TAG": the events only have the name
     fn new(me: &str) -> Lol {
-        Lol { me: me.split('#').next().unwrap_or(me).to_string(), seen: None, streak: 0.0 }
+        Lol { names: vec![me.split('#').next().unwrap_or(me).to_string()], told: false, seen: None, streak: 0.0, last: f64::NEG_INFINITY, n: 0 }
+    }
+    /// the active player's other names from playerlist (riotIdGameName, summonerName)
+    fn also(&mut self, me: &str, ps: &[Value]) {
+        let short = me.split('#').next().unwrap_or(me);
+        let mine = ps.iter().find(|p| p["riotId"].as_str() == Some(me) || p["riotIdGameName"].as_str() == Some(short) || p["summonerName"].as_str() == Some(me));
+        for k in ["riotIdGameName", "summonerName"] {
+            if let Some(n) = mine.and_then(|p| p[k].as_str()).map(|n| n.split('#').next().unwrap_or(n)).filter(|n| !n.is_empty()) {
+                if !self.names.iter().any(|x| x == n) { self.names.push(n.to_string()); }
+            }
+        }
     }
     fn feed(&mut self, v: &Value, now: f64) -> Vec<Hit> {
         let Some(ev) = v["Events"].as_array() else { return vec![] };
@@ -68,15 +92,30 @@ impl Lol {
         let Some(seen) = self.seen.replace(last) else { return vec![] };
         // a new match counts from 0 again
         let seen = if last < seen { -1 } else { seen };
-        let mine = |e: &Value, k: &str| e[k].as_str().map(|n| n.split('#').next().unwrap_or(n)) == Some(self.me.as_str());
+        let names = self.names.clone();
+        let mine = |e: &Value, k: &str| e[k].as_str().map(|n| n.split('#').next().unwrap_or(n)).is_some_and(|n| names.iter().any(|x| x == n));
+        // a kill whose name is none of ours is in the log once a match, with the names compared
+        if !self.told {
+            if let Some(e) = ev.iter().find(|e| e["EventID"].as_i64().is_some_and(|i| i > seen) && e["EventName"] == "ChampionKill" && !mine(e, "KillerName") && !mine(e, "VictimName")) {
+                self.told = true;
+                log_line(&format!("auto-clips: League kill by someone else (\"{}\" vs your {} name(s))", e["KillerName"].as_str().unwrap_or("?"), names.len()));
+            }
+        }
         let mut out = vec![];
         for e in ev.iter().filter(|e| e["EventID"].as_i64().is_some_and(|i| i > seen)) {
             let mut add = |key, label: &str, rank, from, wait| out.push(Hit { key, label: label.into(), rank, from, at: now, wait });
             let steal = e["Stolen"].as_str() == Some("True") || e["Stolen"].as_bool() == Some(true);
             match e["EventName"].as_str().unwrap_or("") {
                 "ChampionKill" if mine(e, "KillerName") => {
-                    // up to 10 s between the kills of a streak, 30 s for the last one
-                    if now - self.streak > 31.0 { self.streak = now; }
+                    // up to 10 s between the kills of a streak, 30 s for the last one. 17 Dec 2026 (bug hunt 2, A5):
+                    // counted from the streak's FIRST kill, a double could start at an unrelated kill 20 s before
+                    let limit = if self.n >= 4 { 31.0 } else { 11.0 };
+                    if now - self.last > limit {
+                        self.streak = now;
+                        self.n = 0;
+                    }
+                    self.n += 1;
+                    self.last = now;
                     add("auto_lol_1", "Kill", 1, now, 11.0);
                 }
                 "Multikill" if mine(e, "KillerName") => {
@@ -124,4 +163,32 @@ mod tests {
         assert_eq!(h[0].from, 100.0);
         assert!(l.feed(&json!({"Events": ev}), 113.0).is_empty());
     }
+    #[test]
+    fn a_double_starts_at_its_own_first_kill() {
+        let mut l = Lol::new("Me#EUW");
+        let kill = |id| json!({"EventID": id, "EventName": "ChampionKill", "KillerName": "Me"});
+        let mut ev = vec![json!({"EventID": 0, "EventName": "GameStart"})];
+        l.feed(&json!({"Events": ev}), 0.0);
+        ev.push(kill(1));
+        l.feed(&json!({"Events": ev}), 1.0);
+        ev.push(kill(2));
+        l.feed(&json!({"Events": ev}), 21.0);
+        ev.push(kill(3));
+        ev.push(json!({"EventID": 4, "EventName": "Multikill", "KillerName": "Me", "KillStreak": 2}));
+        let h = l.feed(&json!({"Events": ev}), 29.0);
+        let d = h.iter().find(|x| x.label == "Double kill").expect("a double");
+        assert_eq!(d.from, 21.0);
+    }
+
+    #[test]
+    fn an_old_summoner_name_in_the_events_still_counts() {
+        let mut l = Lol::new("New Name#EUW");
+        l.also("New Name#EUW", &[json!({"riotId": "New Name#EUW", "riotIdGameName": "New Name", "summonerName": "OldName"}),
+            json!({"riotId": "Other#EUW", "riotIdGameName": "Other", "summonerName": "Other"})]);
+        let mut ev = vec![json!({"EventID": 0, "EventName": "GameStart"})];
+        l.feed(&json!({"Events": ev}), 0.0);
+        ev.push(json!({"EventID": 1, "EventName": "ChampionKill", "KillerName": "OldName", "VictimName": "Other"}));
+        assert_eq!(l.feed(&json!({"Events": ev}), 5.0).len(), 1);
+    }
+
 }

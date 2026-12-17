@@ -13,18 +13,20 @@ use crate::{SBox, SNav, SOpt, SRow, ThemeCard};
 use serde_json::{json, Map, Value};
 use slint::{Color, ModelRc, SharedString, VecModel};
 use std::path::PathBuf;
+pub use crate::clipsdir::bad_clips_dir;
 
 
 
 /// Echo's defaults (settings.rs Default) for every key the page shows
 fn defaults() -> Value {
-    let home = std::env::var("USERPROFILE").or_else(|_| std::env::var("HOME")).unwrap_or_else(|_| ".".into());
     json!({
         "hotkeys": [{"keys": "Alt+F10", "seconds": 30}, {"keys": "Alt+F11", "seconds": 180}],
         "resolution": "native", "fps": 60, "bitrate_mbps": 33,
         "desktop_audio": true, "desktop_volume": 1.0, "mic": true, "mic_volume": 1.0, "mic_device": "", "desktop_device": "", "voice_device": "",
         "app_tracks": true, "fullscreen_games": true,
-        "clips_dir": PathBuf::from(home).join("Videos").join("EchoClips").to_string_lossy(),
+        "clips_dir": echo_core::settings::videos_dir().join("EchoClips").to_string_lossy(),
+        // the recorder's own numbers (bug hunt 2 F7: the QP / Quality boxes were empty while it used 20 / 75)
+        "rec_fps": 0, "rec_kbps": 0, "rec_max_kbps": 0, "rec_qp": 20, "rec_cq": 75,
         "max_storage_gb": 0, "start_with_windows": false, "run_as_admin": false, "start_minimized": false, "close_to_tray": true,
         "discord_presence": true, "discord_game_only": false, "discord_details": true,
         "sound_on_save": true, "sound_on_fail": true, "sound_volume": 0.6,
@@ -179,7 +181,9 @@ impl Store {
 
     /// One value from the page (all values arrive as text). Returns a toast message, if any.
     pub fn set(&mut self, key: &str, val: &str) -> Option<String> {
-        let num = |s: &str| s.trim().parse::<f64>().ok();
+        // only finite numbers: "inf" / "1e999" parse as f64, were saved as null, and the recorder then read every setting
+        // as its default (17 Dec 2026, bug hunt 2 F1)
+        let num = |s: &str| s.trim().parse::<f64>().ok().filter(|n| n.is_finite());
         let r = match key {
             // the slider shows the AVERAGE; the file keeps the encoder's maximum (Echo: avg / smart pct)
             "bitrate_avg" => {
@@ -389,7 +393,10 @@ impl Store {
         // the push-to-talk keys are one job: they may be the same key
         let on_key: Vec<String> = all.iter().filter(|i| **i != me && !(ptt(i) && ptt(&me)) && get(self, &hk, i) == combo).cloned().collect();
         let share = !on_key.is_empty() && on_key.iter().all(|o| crate::keyshare::shares(&me, o));
-        let other = if share { None } else { on_key.first().cloned() };
+        // 17 Dec 2026 (bug hunt 2, F2): the slot that CAN'T share is the one that moves - the first on the key was often
+        // Screenshot (it shares), so it moved and both clip keys stayed on one key
+        let clash: Vec<String> = on_key.iter().filter(|o| !crate::keyshare::shares(&me, o)).cloned().collect();
+        let other = if share { None } else { clash.first().cloned() };
         let mut writes: Vec<(String, Value)> = vec![];
         let mut put = |i: &str, v: &str, hk: &mut Vec<Value>| match slot(i) {
             Some(k) => writes.push((k.to_string(), json!(v))),
@@ -408,6 +415,15 @@ impl Store {
                 put(t, &old, &mut hk);
             }
             msg = Some(format!("{} was used by {} - swapped", combo.replace('+', " + "), names(o)));
+            // more that can't share it (rare): they lose the key
+            let rest: Vec<&String> = clash.iter().skip(1).filter(|t| !(ptt(o) && ptt(t))).collect();
+            for t in &rest {
+                put(t, "", &mut hk);
+            }
+            if !rest.is_empty() {
+                msg = Some(format!("{} was used by {} - swapped; {} now has no key", combo.replace('+', " + "), names(o),
+                    rest.iter().map(|t| names(t)).collect::<Vec<_>>().join(", ")));
+            }
         }
         let mut w: Vec<(&str, Value)> = writes.iter().map(|(k, v)| (k.as_str(), v.clone())).collect();
         w.push(("hotkeys", Value::Array(hk)));
@@ -580,36 +596,6 @@ fn days_opts(v: &[(u32, &str)]) -> Vec<(String, String, String)> {
     v.iter().map(|(n, l)| opt(&n.to_string(), l)).collect()
 }
 
-/// KeyboardEvent.code names -> what Echo shows (KeyC -> C, Digit1 -> 1, Control -> Ctrl)
-/// Echo's clips-folder rule - refuse a drive root, the home folder itself and system folders
-pub fn bad_clips_dir(p: &str) -> Option<String> {
-    if p.is_empty() {
-        return Some("Pick a folder for your clips".into());
-    }
-    let path = std::path::Path::new(p);
-    if !path.is_absolute() {
-        return Some("Use a full path, e.g. D:\\Clips".into());
-    }
-    let low = p.replace('\\', "/").trim_end_matches('/').to_lowercase();
-    // "C:" / "/" / "/mnt/d": a whole drive
-    if path.parent().is_none() || low.len() <= 2 || (low.starts_with("/mnt/") && low.matches('/').count() == 2) {
-        return Some("Pick a folder, not a whole drive - e.g. D:\\Clips".into());
-    }
-    let home = std::env::var("USERPROFILE").or_else(|_| std::env::var("HOME")).unwrap_or_default().replace('\\', "/").trim_end_matches('/').to_lowercase();
-    if !home.is_empty() && low == home {
-        return Some("Pick a folder inside your home folder (e.g. Videos/EchoClips), not the home folder itself".into());
-    }
-    let env = |k: &str| std::env::var(k).unwrap_or_default().replace('\\', "/").trim_end_matches('/').to_lowercase();
-    let mut sys: Vec<String> = vec![env("SystemRoot"), env("ProgramFiles"), env("ProgramFiles(x86)"), env("ProgramData"), env("APPDATA"), env("LOCALAPPDATA")];
-    sys.extend(["c:/windows", "c:/program files", "c:/program files (x86)", "c:/programdata"].map(String::from));
-    if cfg!(not(windows)) {
-        sys.extend(["/usr", "/etc", "/bin", "/sbin", "/lib", "/lib64", "/boot", "/dev", "/proc", "/sys", "/var", "/opt", "/root", "/run", "/tmp", "/home", "/media", "/mnt"].map(String::from));
-    }
-    if sys.iter().filter(|s| !s.is_empty()).any(|s| low == *s || (low.starts_with(&format!("{s}/")) && !s.ends_with("/tmp") && s != "/home" && s != "/media" && s != "/mnt" && s != "/root" && s != "/var" && s != "/opt")) {
-        return Some("That's a system folder - pick a folder of your own, e.g. Videos/EchoClips".into());
-    }
-    None
-}
 
 /// the self-test's button + result lines (lib_set keeps the state). Settings = Echo's #stres (every
 /// check + a summary); setup = Echo's #sutest (only the problems in red, or one green line). opts: (kind, name, detail)
@@ -2524,6 +2510,9 @@ mod auto_tests;
 #[cfg(test)]
 #[path = "settings_share_tests.rs"]
 mod share_tests;
+#[cfg(test)]
+#[path = "settings_defaults_tests.rs"]
+mod defaults_tests;
 
 #[cfg(test)]
 mod show_key_tests {

@@ -64,6 +64,16 @@ pub fn set_flags(list: Vec<String>) {
     }
     let _ = std::fs::write(flags_file(), serde_json::to_string(&list).unwrap_or_default());
     *f = Some(list);
+    FLAGS_GEN.fetch_add(1, Ordering::Relaxed);
+}
+
+/// bumped by every new flag list: the auto-clip loop reads its sources again. 17 Dec 2026 (bug hunt 2, A1): a source
+/// switched off on the server (off:auto_shout) kept running until a setting changed or Echo restarted.
+static FLAGS_GEN: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+
+/// read the sources again? when settings.json changed or the server's flags did
+fn read_again(seen: &(Option<std::time::SystemTime>, u64), now: &(Option<std::time::SystemTime>, u64)) -> bool {
+    seen != now
 }
 
 /// shown in Settings and run at all; the server can also switch one source off ("off:auto_shout", 7 Dec 2026)
@@ -235,6 +245,24 @@ impl Stop {
     }
 }
 
+/// running as the Flatpak (Linux only)
+pub fn flatpak() -> bool {
+    #[cfg(target_os = "linux")]
+    return echo_core::linuxutil::in_flatpak();
+    #[cfg(not(target_os = "linux"))]
+    false
+}
+
+/// "<game> isn't installed on this PC" - except in the Flatpak, which can't see game folders outside the sandbox
+/// (17 Dec 2026: it told Flatpak users with Steam and CS2 the game wasn't installed)
+pub fn not_found(game: &str) -> String {
+    if flatpak() {
+        format!("The Flatpak version can't see {game}'s files yet - Echo's AppImage can")
+    } else {
+        format!("{game} isn't installed on this PC")
+    }
+}
+
 fn start(src: Src) -> Stop {
     let stop = Stop::new();
     let s = stop.clone();
@@ -254,12 +282,12 @@ fn start(src: Src) -> Stop {
 pub fn init() {
     if RUNNING.swap(true, Ordering::Relaxed) { return; }
     let _ = std::thread::Builder::new().name("autoclips".into()).spawn(|| {
-        let mut seen = None;
+        let mut seen = (None, u64::MAX);
         let mut on: Vec<(Src, Stop)> = vec![];
         let mut saved: Vec<(Src, u32, f64)> = vec![];
         loop {
-            let t = std::fs::metadata(crate::settings::path()).and_then(|m| m.modified()).ok();
-            if t != seen {
+            let t = (std::fs::metadata(crate::settings::path()).and_then(|m| m.modified()).ok(), FLAGS_GEN.load(Ordering::Relaxed));
+            if read_again(&seen, &t) {
                 seen = t;
                 let c = Conf::read(&Store::load());
                 on.retain(|(s, stop)| {
@@ -326,8 +354,8 @@ fn keep(m: Moment, saved: &mut Vec<(Src, u32, f64)>) {
         log_line(&format!("auto-clips: {:?}: {} not saved, {} s since the last one", m.src, m.label, (now - n.2) as u32));
         return;
     }
-    n.2 = now;
     if c.max > 0 && n.1 >= c.max {
+        n.2 = now; // (the game goes on: its moments keep it "this game")
         if n.1 == c.max {
             log_line(&format!("auto-clips: {:?}: {} saved, no more in this game", m.src, c.max));
             if c.popup != "off" { crate::rec_core::toast("Auto-clips are done for now", &format!("{} saved in this game", c.max), true); }
@@ -335,8 +363,10 @@ fn keep(m: Moment, saved: &mut Vec<(Src, u32, f64)>) {
         }
         return;
     }
-    n.1 += 1;
-    crate::rec_core::auto_save(&m, c.before, c.tag, every);
+    if crate::rec_core::auto_save(&m, c.before, c.tag, every) {
+        n.1 += 1;
+        n.2 = now;
+    }
 }
 
 /// Steam's own folders on this PC.
@@ -479,5 +509,16 @@ mod tests {
         k.sort();
         k.dedup();
         assert_eq!(n, k.len());
+    }
+}
+
+#[cfg(test)]
+mod flags_gen_tests {
+    #[test]
+    fn a_server_switch_is_read_without_a_settings_change() {
+        let t = Some(std::time::SystemTime::UNIX_EPOCH);
+        assert!(!super::read_again(&(t, 3), &(t, 3)));
+        assert!(super::read_again(&(t, 3), &(t, 4)), "new flags, same settings file");
+        assert!(super::read_again(&(None, u64::MAX), &(t, 0)), "the first look");
     }
 }

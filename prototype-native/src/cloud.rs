@@ -330,7 +330,7 @@ pub fn menu(a: &AppWindow, idx: usize, only_link: bool) {
     } else {
         let stored = if c.cloud.is_some() {
             "Only in the cloud"
-        } else if l.in_cloud(idx) {
+        } else if l.backed_up(idx) {
             "Backed up"
         } else {
             "Not backed up yet"
@@ -354,7 +354,7 @@ pub fn menu(a: &AppWindow, idx: usize, only_link: bool) {
             if c.cloud.is_some() {
                 items.push(item("Download to this PC", "download", ""));
                 warn = Some(item("Delete from the cloud", "delete", "warn"));
-            } else if l.in_cloud(idx) {
+            } else if l.backed_up(idx) {
                 let mut free = item("Free up space on this PC", "free", "");
                 free.right = crate::library::fmt_size(c.size).into();
                 items.push(free);
@@ -873,8 +873,11 @@ fn dl_next(a: &AppWindow, mut left: std::collections::VecDeque<String>) {
 /// Delete "Everywhere": this PC (Recycle Bin / Trash) + the cloud copies
 pub fn delete_everywhere(a: &AppWindow, ids: Vec<usize>) {
     let (Some(l), Some(r)) = (lib(), rec()) else { return };
-    let rels: Vec<String> = ids.iter().filter(|&&i| l.in_cloud(i) || l.clip(i).cloud.is_some()).map(|&i| rel_of(&l.clip(i))).collect();
+    // (index, rel, cloud-only) of the clips that have something in the cloud
+    let cl: Vec<(usize, String, bool)> = ids.iter().filter(|&&i| l.in_cloud(i) || l.clip(i).cloud.is_some())
+        .map(|&i| (i, rel_of(&l.clip(i)), l.clip(i).cloud.is_some())).collect();
     let local: Vec<usize> = ids.iter().copied().filter(|&i| l.clip(i).cloud.is_none()).collect();
+    let l2 = l.clone();
     if a.get_player_open() {
         a.global::<crate::Play>().invoke_close();
     }
@@ -882,23 +885,28 @@ pub fn delete_everywhere(a: &AppWindow, ids: Vec<usize>) {
     // this PC's files go on a worker first
     slint::Timer::single_shot(Duration::from_millis(250), move || l.delete_clips_bg(&local, |_, _| {}, move |_k, err| {
         let Some(a) = w.upgrade() else { return };
-        let total = ids.len();
+        // only clips whose PC copy is really gone lose their cloud copy (17 Dec 2026, bug hunt 2 D3)
+        let rels: Vec<String> = cl.iter().filter(|(i, _, only)| *only || !l2.clip(*i).path.exists()).map(|x| x.1.clone()).collect();
+        let kept = cl.len() - rels.len();
+        let total = ids.len() - kept;
         if let Some(e) = err {
             crate::toast(&a, e);
         }
+        if rels.is_empty() { return sync_ui(&a); }
         let n = rels.len();
         quick(&a, &format!("Deleting {} from the cloud…", if n == 1 { "it".to_string() } else { format!("{n} clips") }), move || {
-            let mut first = None;
+            let (mut first, mut note) = (None, None);
             for rel in &rels {
-                if let Err(e) = r.cloud_delete(rel) {
-                    first.get_or_insert(e);
+                match r.cloud_delete_everywhere(rel) {
+                    Ok(why) => { if let Some(w) = why { note.get_or_insert(w); } }
+                    Err(e) => { first.get_or_insert(e); }
                 }
             }
-            first.map_or(Ok(String::new()), Err)
+            first.map_or(Ok(note.unwrap_or_default()), Err)
         }, move |a, res| {
             match res {
                 // Echo's texts
-                Ok(_) => crate::toast(a, if total <= 1 { "Deleted from this PC and the cloud".to_string() } else { format!("Deleted {total} clips from this PC and the cloud") }),
+                Ok(note) => crate::toast(a, crate::cloudtext::deleted(total, kept, &note)),
                 Err(e) => crate::toast(a, e),
             }
             sync_ui(a);
@@ -1522,7 +1530,7 @@ fn wire_login(app: &AppWindow) {
         l.on_go(move || {
             let Some(a) = w.upgrade() else { return };
             let Some((p, vals)) = FORM.with(|f| f.borrow().clone()) else { return };
-            run_connect(&a, p, vals.into_iter().map(|(k, v)| (k, v.trim().to_string())).collect());
+            run_connect(&a, p, crate::cloudtext::form_values(vals));
         });
     }
     {
@@ -2482,4 +2490,3 @@ pub fn wire(app: &AppWindow, srefresh: Rc<dyn Fn()>) {
     });
     TIMERS.with(|x| x.borrow_mut().extend([t, t2]));
 }
-

@@ -395,7 +395,8 @@ pub fn wire(a: &AppWindow) {
     let w = a.as_weak();
     a.global::<crate::CopyCfg>().on_set_custom(move |t| {
         let Some(a) = w.upgrade() else { return };
-        let v = t.trim().replace(',', ".").parse::<f64>().unwrap_or(0.0).round().max(1.0);
+        // finite and under 100 GB (an "inf" here made settings.json unreadable for the recorder - bug hunt 2 F1)
+        let v = t.trim().replace(',', ".").parse::<f64>().ok().filter(|n| n.is_finite()).unwrap_or(0.0).round().clamp(1.0, 100_000.0);
         if (v - size_mb("custom")).abs() < 0.5 {
             return;
         }

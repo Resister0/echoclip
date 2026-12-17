@@ -718,8 +718,8 @@ impl Editor {
                         }
                         first(self, pushed);
                         if let Some(b) = self.p.boxes.get_mut(i) {
-                            b.x = (bx0 + (x - x0) / g.cw).clamp(b.w / 2.0, 1.0 - b.w / 2.0);
-                            b.y = (by0 + (y - y0) / g.ch).clamp(b.h / 2.0, 1.0 - b.h / 2.0);
+                            b.x = crate::edmath::safe_clamp(bx0 + (x - x0) / g.cw, b.w / 2.0, 1.0 - b.w / 2.0);
+                            b.y = crate::edmath::safe_clamp(by0 + (y - y0) / g.ch, b.h / 2.0, 1.0 - b.h / 2.0);
                         }
                         self.snap_box(i);
                         self.drag = Some(Drag::BoxMove { i, x0, y0, bx0, by0, pushed: true });
@@ -738,6 +738,11 @@ impl Editor {
                             // stickers keep their shape (the height follows the width)
                             if b.kind == "image" && orig.w > 0.0 {
                                 b.h = (b.w * orig.h / orig.w).max(0.03);
+                                // never taller than the picture (17 Dec 2026, bug hunt 2 E1): the width follows
+                                if b.h > 1.0 && orig.h > 0.0 {
+                                    b.h = 1.0;
+                                    b.w = orig.w / orig.h;
+                                }
                             }
                             let fy = if b.kind == "image" { if fy >= oy { oy + b.h } else { oy - b.h } } else { fy };
                             b.x = (fx + ox) / 2.0;
@@ -761,6 +766,11 @@ impl Editor {
                         true
                     }
                     Drag::Frame { v0, x0, pushed } => {
+                        // a still click (a pixel or two of shake) is no move: no undo step, Redo kept, no snap (bug
+                        // hunt 2 E9) - as the text / box / layer moves already do
+                        if !pushed && (x - x0).abs() < 3.0 {
+                            return false;
+                        }
                         first(self, pushed);
                         self.p.vertical = Some((v0 + (x - x0) / g.cw.max(1.0)).clamp(0.0, 1.0));
                         self.snap_frame();
@@ -876,7 +886,7 @@ impl Editor {
             } else if self.t >= s.at + s.len() {
                 self.seek_out(m, true);
             } else if s.rev() && self.seek_at.is_none_or(|t| t.elapsed() >= Duration::from_millis(40)) && m.get("seeking").as_deref() != Some("yes") {
-                let src = (s.end - (self.t - s.at) * s.speed).clamp(s.start, s.end - 0.01);
+                let src = crate::edmath::safe_clamp(s.end - (self.t - s.at) * s.speed, s.start, s.end - 0.01);
                 m.command(&["seek", &format!("{src:.3}"), "absolute+exact"]);
                 self.seek_at = Some(Instant::now());
             }
@@ -987,8 +997,8 @@ impl Editor {
             let hl = ass_color(&t.hl);
             let mut cuts: Vec<f64> = vec![t.start, t.end];
             for wd in &t.words {
-                cuts.push(wd.start.clamp(t.start, t.end));
-                cuts.push(wd.end.clamp(t.start, t.end));
+                cuts.push(crate::edmath::safe_clamp(wd.start, t.start, t.end));
+                cuts.push(crate::edmath::safe_clamp(wd.end, t.start, t.end));
             }
             cuts.sort_by(|a, b| a.partial_cmp(b).unwrap());
             cuts.dedup_by(|a, b| (*a - *b).abs() < 0.005);

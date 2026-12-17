@@ -1006,7 +1006,9 @@ fn auto_ready(rec: &Recorder, marks: &[f64]) -> bool {
 /// Auto-clips, "Only mark it": yellow markers on the next clip or recording.
 pub fn auto_mark(label: &str, marks: &[f64], popup: bool) {
     let Some(rec) = rec_for_recording() else { return };
-    if auto_ready(rec, marks) { add_marks(rec, marks); }
+    // "Marked" only when a marker was set (bug hunt 2 A4)
+    if !auto_ready(rec, marks) { return recorder::log_line(&format!("auto-clips: {label}: not marked - nothing is being recorded")); }
+    add_marks(rec, marks);
     recorder::play_sound(Sound::Auto, &rec.settings(), false);
     if popup { toast("Marked", label, true); }
 }
@@ -1021,10 +1023,11 @@ fn add_marks(rec: &Recorder, marks: &[f64]) {
 }
 
 /// Auto-clips: the moment becomes a clip of its own. The buffer stays as it is, "Start fresh after each clip" too: the
-/// player's own key must still have everything.
-pub fn auto_save(mo: &crate::autoclip::Moment, before: f64, tag: bool, popup: bool) {
-    let Some(rec) = rec_for_recording() else { return };
-    if !auto_ready(rec, &mo.marks) { return; }
+/// player's own key must still have everything. true = a clip was saved (only those count toward the per-game limit
+/// and the pause - bug hunt 2 A4: moments while nothing was recorded used them up, then "20 saved" with none saved)
+pub fn auto_save(mo: &crate::autoclip::Moment, before: f64, tag: bool, popup: bool) -> bool {
+    let Some(rec) = rec_for_recording() else { return false };
+    if !auto_ready(rec, &mo.marks) { recorder::log_line(&format!("auto-clips: {}: not saved - nothing is being recorded", mo.label)); return false; }
     let cfg = rec.settings();
     add_marks(rec, &mo.marks);
     let pressed = now_secs();
@@ -1049,7 +1052,9 @@ pub fn auto_save(mo: &crate::autoclip::Moment, before: f64, tag: bool, popup: bo
         }
         Err(e) => recorder::log_line(&format!("auto-clips: {}: not saved: {e}", mo.label)),
     }
+    let ok = r.is_ok();
     push(Ev::Saved(Some(id), r));
+    ok
 }
 
 fn strip_soon(p: &str) {

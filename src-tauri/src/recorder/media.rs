@@ -516,8 +516,13 @@ impl Recorder {
         }).filter(|v| *v >= 10.0 && *v <= 240.0).unwrap_or(60.0);
         let (w, h) = (w / 2 * 2, h / 2 * 2);
         let mut fc = String::new();
-        for i in 0..paths.len() {
-            fc += &format!("[{i}:v:0]scale={w}:{h}:force_original_aspect_ratio=decrease,pad={w}:{h}:(ow-iw)/2:(oh-ih)/2,setsar=1,fps={fps},format=yuv420p[v{i}];[{i}:a:0]aresample=48000,aformat=channel_layouts=stereo[a{i}];");
+        for (i, p) in paths.iter().enumerate() {
+            fc += &format!("[{i}:v:0]scale={w}:{h}:force_original_aspect_ratio=decrease,pad={w}:{h}:(ow-iw)/2:(oh-ih)/2,setsar=1,fps={fps},format=yuv420p[v{i}];");
+            // 17 Dec 2026 (bug hunt 2, M4): an imported video without sound broke the whole montage ([i:a:0] matches no
+            // stream) - it gets silence as long as its picture
+            let silent = self.audio_tracks(p) == 0;
+            let len = if silent { self.thumb(p).map(|t| t.duration).unwrap_or(0.0) } else { 0.0 };
+            fc += &montage_audio(i, silent, len);
         }
         for i in 0..paths.len() {
             fc += &format!("[v{i}][a{i}]");
@@ -689,7 +694,8 @@ impl Recorder {
         let dir = self.clips_dir().join("Screenshots");
         fs::create_dir_all(&dir).map_err(err)?;
         let prefix = if cfg.name_by_game { detect_game() } else { None }.unwrap_or_else(|| "Screenshot".into());
-        let out = dir.join(format!("{prefix} {}", chrono::Local::now().format("%Y-%m-%d %H-%M-%S.png")));
+        // a free name: two presses in one second wrote the same file, the first one lost (17 Dec 2026, bug hunt 2 M5)
+        let out = free_shot_name(&dir, &format!("{prefix} {}", chrono::Local::now().format("%Y-%m-%d %H-%M-%S")));
         // Linux: the ffmpeg screen grabbers below are Windows-only (screenshots never worked on Linux).
         // 1) the desktop's Screenshot portal (full resolution, works in the Flatpak; KDE may ask once),
         // 2) the Flatpak on X11 (it records the screen with ffmpeg there, linuxutil::x11_grab): the monitor straight
@@ -732,10 +738,13 @@ impl Recorder {
             log_line("screenshot: failed (no portal answer, no recording to take it from)");
             return Err("screenshot failed - is Echo recording?".into());
         }
-        // desktop duplication (works for borderless/fullscreen games), GDI capture as a fallback
+        // desktop duplication (works for borderless/fullscreen games), GDI capture as a fallback. The monitor picked in
+        // Settings, as the recorder takes it (17 Dec 2026, bug hunt 2 M2: always output 0 - the other monitor)
+        #[allow(unreachable_code)]
+        let dda = format!("ddagrab=output_idx={}:draw_mouse=0,hwdownload,format=bgra", dda_output(&cfg.monitor));
         #[allow(unreachable_code)]
         let tries: [Vec<&str>; 2] = [
-            vec!["-filter_complex", "ddagrab=output_idx=0:draw_mouse=0,hwdownload,format=bgra"],
+            vec!["-filter_complex", &dda],
             vec!["-f", "gdigrab", "-draw_mouse", "0", "-i", "desktop"],
         ];
         for args in tries.iter() {
@@ -863,5 +872,58 @@ mod import_cancel_tests {
             import_cancelled()
         });
         assert!(!later.join().unwrap(), "an import started after the Cancel runs");
+    }
+}
+
+/// "<base>.png", else "<base> (2).png", "<base> (3).png"...
+fn free_shot_name(dir: &Path, base: &str) -> PathBuf {
+    let mut p = dir.join(format!("{base}.png"));
+    let mut n = 2;
+    while p.exists() && n < 1000 {
+        p = dir.join(format!("{base} ({n}).png"));
+        n += 1;
+    }
+    p
+}
+
+/// ddagrab's output_idx for the monitor picked in Settings (Windows)
+#[cfg(windows)]
+fn dda_output(monitor: &str) -> u32 {
+    crate::gpucap::output_index(monitor)
+}
+#[cfg(not(windows))]
+fn dda_output(_monitor: &str) -> u32 {
+    0
+}
+
+#[cfg(test)]
+mod shot_name_tests {
+    #[test]
+    fn two_screenshots_in_one_second_both_stay() {
+        let d = std::env::temp_dir().join(format!("echo-shotname-{}", std::process::id()));
+        let _ = std::fs::create_dir_all(&d);
+        let a = super::free_shot_name(&d, "CS2 2026-12-17 01-00-00");
+        assert!(a.ends_with("CS2 2026-12-17 01-00-00.png"));
+        std::fs::write(&a, b"x").unwrap();
+        assert!(super::free_shot_name(&d, "CS2 2026-12-17 01-00-00").ends_with("CS2 2026-12-17 01-00-00 (2).png"));
+        let _ = std::fs::remove_dir_all(&d);
+    }
+}
+
+/// a montage input's sound for the concat: its first track, or silence of its length when it has none
+fn montage_audio(i: usize, silent: bool, len: f64) -> String {
+    if silent {
+        format!("anullsrc=r=48000:cl=stereo,atrim=duration={:.3}[a{i}];", len.max(0.1))
+    } else {
+        format!("[{i}:a:0]aresample=48000,aformat=channel_layouts=stereo[a{i}];")
+    }
+}
+
+#[cfg(test)]
+mod montage_tests {
+    #[test]
+    fn combine_takes_a_silent_clip() {
+        assert_eq!(super::montage_audio(1, true, 12.5), "anullsrc=r=48000:cl=stereo,atrim=duration=12.500[a1];");
+        assert!(super::montage_audio(0, false, 0.0).starts_with("[0:a:0]"));
     }
 }

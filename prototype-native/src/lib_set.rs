@@ -83,10 +83,10 @@ pub fn act(a: &AppWindow, store: &Rc<RefCell<Store>>, r: &Refresh, act: &str) ->
             }
             crate::confirm_box(a, "Clean up now?", &format!("Clips older than {days} days go to the {}. Favourites are kept.", bin()), "Clean up", move |a| {
                 let w = a.as_weak();
-                cleanup(days, move |n| {
+                cleanup(days, move |n, due, err| {
                     let Some(a) = w.upgrade() else { return };
                     lib_changed(&a);
-                    crate::toast(&a, if n == 0 { "Nothing to clean up".to_string() } else { format!("{n} old clip{} moved to the {}", if n == 1 { "" } else { "s" }, bin()) });
+                    crate::toast(&a, done_text(n, due, err, &format!("old clip{{s}} moved to the {}", bin()), "Nothing to clean up"));
                 });
             });
         }
@@ -109,10 +109,10 @@ pub fn act(a: &AppWindow, store: &Rc<RefCell<Store>>, r: &Refresh, act: &str) ->
         "sortclips" => {
             // the files move on a worker
             let w = a.as_weak();
-            sort_into_folders(&store.borrow(), move |n| {
+            sort_into_folders(&store.borrow(), move |n, due, err| {
                 let Some(a) = w.upgrade() else { return };
                 lib_changed(&a);
-                crate::toast(&a, if n == 0 { "Nothing to sort".to_string() } else { format!("Moved {n} clip{} into game folders", if n == 1 { "" } else { "s" }) });
+                crate::toast(&a, done_text(n, due, err, "clip{s} moved into game folders", "Nothing to sort"));
             });
         }
         "hometips" => {
@@ -390,6 +390,8 @@ pub fn after_set(a: &AppWindow, store: &Rc<RefCell<Store>>, key: &str) {
         "lib_cols" | "hover_play" => crate::apply_theme(a, &store.borrow()),
         "max_storage_gb" => {
             let gb = store.borrow().n("max_storage_gb") as u64;
+            crate::storage::CAP_GB.store(gb, std::sync::atomic::Ordering::Relaxed);
+            lib_changed(a); // the meters show the new limit at once
             if gb > 0 {
                 let (_, total) = over_limit(gb);
                 if total > gb * 1_000_000_000 {
@@ -497,9 +499,9 @@ fn favs() -> std::collections::HashSet<String> {
 
 /// Echo's cleanup_old: clips older than `days` (file time, and the day they came in: an imported clip keeps its old
 /// date - 16 Dec 2026, as the 6-hourly one does since 15 Dec) to the Recycle Bin / Trash, favourites kept
-/// the files go on a worker; `done(n)` on the UI thread
-pub fn cleanup(days: u64, done: impl FnOnce(usize) + 'static) {
-    let Some(l) = lib() else { return done(0) };
+/// the files go on a worker; `done(moved, due, first error)` on the UI thread
+pub fn cleanup(days: u64, done: impl FnOnce(usize, usize, Option<String>) + 'static) {
+    let Some(l) = lib() else { return done(0, 0, None) };
     let cutoff = SystemTime::now() - Duration::from_secs(days * 86400);
     let cut = cutoff.duration_since(SystemTime::UNIX_EPOCH).map_or(0, |d| d.as_secs());
     let favs = favs();
@@ -509,11 +511,12 @@ pub fn cleanup(days: u64, done: impl FnOnce(usize) + 'static) {
             && echo_core::recorder::came_in(&c.path) < cut
     }).collect();
     if ids.is_empty() {
-        return done(0);
+        return done(0, 0, None);
     }
-    l.delete_clips_bg(&ids, |_, _| {}, move |n, _| {
-        crate::lib_net::log_line(&format!("cleanup: {n} clips older than {days} days sent to the {}", bin()));
-        done(n);
+    let due = ids.len();
+    l.delete_clips_bg(&ids, |_, _| {}, move |n, err| {
+        crate::lib_net::log_line(&format!("cleanup: {n} of {due} clips older than {days} days sent to the {}", bin()));
+        done(n, due, err);
     });
 }
 
@@ -556,15 +559,16 @@ pub fn enforce_storage(gb: u64, done: impl FnOnce(echo_core::storagecap::Report)
 
 /// Echo's sort_into_folders: clips in the main folder / "Exported Clips"… with a game in their name move into
 /// that game's folder (folder_alias followed)
-fn sort_into_folders(st: &Store, done: impl FnOnce(usize) + 'static) {
+fn sort_into_folders(st: &Store, done: impl FnOnce(usize, usize, Option<String>) + 'static) {
     const LOOSE: &[&str] = &["", "exported clips", "shared clips", "clips", "videos", "highlights", "exports"];
-    let Some(l) = lib() else { return done(0) };
+    let Some(l) = lib() else { return done(0, 0, None) };
     let alias = st.v.get("folder_alias").and_then(|v| v.as_object()).cloned().unwrap_or_default();
     let not: Vec<String> = st.v.get("not_games").and_then(|v| v.as_array()).map(|a| a.iter().filter_map(|x| x.as_str().map(|s| s.to_lowercase())).collect()).unwrap_or_default();
     let mut by: std::collections::BTreeMap<String, Vec<usize>> = Default::default();
     for i in 0..l.len() {
         let c = l.clip(i);
-        if c.gone.get() || !LOOSE.contains(&c.folder.to_lowercase().as_str()) || c.game.is_empty() || not.contains(&c.game.to_lowercase()) {
+        // (cloud-only clips can't be moved here: they were tried, and failed quietly, at every click)
+        if c.gone.get() || c.cloud.is_some() || !LOOSE.contains(&c.folder.to_lowercase().as_str()) || c.game.is_empty() || not.contains(&c.game.to_lowercase()) {
             continue;
         }
         let g = alias.iter().find(|(k, _)| k.eq_ignore_ascii_case(&c.game)).and_then(|(_, v)| v.as_str()).unwrap_or(&c.game).to_string();
@@ -575,7 +579,36 @@ fn sort_into_folders(st: &Store, done: impl FnOnce(usize) + 'static) {
         by.entry(g).or_default().push(i);
     }
     // one worker for all the game folders
-    l.move_many_bg(by.into_iter().map(|(g, ids)| (ids, g)).collect(), move |n, _| done(n));
+    let due = by.values().map(Vec::len).sum();
+    l.move_many_bg(by.into_iter().map(|(g, ids)| (ids, g)).collect(), move |n, err| done(n, due, err));
+}
+
+/// the toast after Clean up now / Sort clips: says what stayed and why. 17 Dec 2026 (bug hunt 2, P2 / P3): a clip on a
+/// drive without a Bin, a locked one or a name clash said "Nothing to clean up" / "Nothing to sort". `what` has
+/// "{s}" where the plural s goes.
+fn done_text(n: usize, due: usize, err: Option<String>, what: &str, nothing: &str) -> String {
+    let what = |k: usize| what.replace("{s}", if k == 1 { "" } else { "s" });
+    match (n, due) {
+        (_, 0) => nothing.to_string(),
+        (n, due) if n == due => format!("{n} {}", what(n)),
+        (n, due) => {
+            let why = err.map(|e| format!(": {e}")).unwrap_or_default();
+            if n == 0 { format!("None of the {due} could be moved{why}") } else { format!("{n} {} - {} couldn't be{why}", what(n), due - n) }
+        }
+    }
+}
+
+#[cfg(test)]
+mod done_text_tests {
+    #[test]
+    fn a_failed_cleanup_says_why() {
+        let t = |n, due, e: Option<&str>| super::done_text(n, due, e.map(String::from), "old clip{s} moved to the Trash", "Nothing to clean up");
+        assert_eq!(t(0, 0, None), "Nothing to clean up");
+        assert_eq!(t(3, 3, None), "3 old clips moved to the Trash");
+        assert_eq!(t(1, 1, None), "1 old clip moved to the Trash");
+        assert_eq!(t(0, 40, Some("This drive has no Trash")), "None of the 40 could be moved: This drive has no Trash");
+        assert_eq!(t(3, 40, None), "3 old clips moved to the Trash - 37 couldn't be");
+    }
 }
 
 /// Background jobs (auto-delete every 6 h, shrink old clips while idle, start with Windows) run in

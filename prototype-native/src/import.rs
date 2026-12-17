@@ -114,7 +114,7 @@ pub fn scan(clips_dir: &Path) -> Vec<Source> {
     let env = |k: &str| std::env::var(k).map(PathBuf::from).unwrap_or_default();
     let home = std::env::var("USERPROFILE").or_else(|_| std::env::var("HOME")).map(PathBuf::from).unwrap_or_default();
     let (appdata, progdata) = (env("APPDATA"), env("ProgramData"));
-    let vids = home.join("Videos");
+    let vids = echo_core::settings::videos_dir();
     let mut cands: Vec<(String, PathBuf)> = [
         ("Medal", vids.join("Medal")),
         ("Medal", home.join("Medal")),

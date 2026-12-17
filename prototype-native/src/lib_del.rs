@@ -37,8 +37,15 @@ pub fn delete_ui(a: &AppWindow, lib: Rc<LibModel>, ids: Vec<usize>) {
         crate::cloud::delete_cloud_only(a, ids);
         return;
     }
+    // 17 Dec 2026 (bug hunt 2, C3): not while Echo uploads one of them or makes its share link - the upload finished,
+    // the link was made and the deleted clip came back as a cloud card. Asked once they're free.
+    let busy: Vec<String> = ids.iter().map(|&i| crate::cloud::rel_of(&lib.clip(i))).filter(|r| crate::cloud::clip_busy(r)).collect();
+    if !busy.is_empty() {
+        crate::cloud::when_free(a, busy, "Deleting once the upload is done…", move |a| delete_ui(a, lib, ids));
+        return;
+    }
     let n = ids.len();
-    let n_cloud = ids.iter().filter(|&&i| lib.in_cloud(i) || lib.clip(i).cloud.is_some()).count();
+    let n_cloud = ids.iter().filter(|&&i| lib.backed_up(i) || lib.clip(i).cloud.is_some()).count();
     let n_only = ids.iter().filter(|&&i| lib.clip(i).cloud.is_some()).count();
     if n == 1 {
         let c = lib.clip(ids[0]);

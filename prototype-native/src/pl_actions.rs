@@ -418,7 +418,10 @@ pub fn act(a: &AppWindow, p: &Rc<RefCell<Player>>, clip: &Path, thumbs: &Path, w
             let name = stem.clone();
             let (p2, th) = (p.clone(), thumbs.to_path_buf());
             confirm_box(a, "Replace original?", &format!("\"{name}\" will be overwritten with the trimmed part. This can't be undone."), "Replace", move |a| {
-                replace(a, &p2, ff, src, th, s0, s1);
+                // 17 Dec 2026 (bug hunt 2, R1): not while Echo uploads this clip - the upload kept sending the old file
+                // and the cloud kept the untrimmed clip for good. Waits like rename / move do.
+                let rel = crate::rec_core::rec().and_then(|r| r.rel_of(&src.to_string_lossy())).into_iter().collect();
+                crate::cloud::when_free(a, rel, "Trimming once the upload is done…", move |a| replace(a, &p2, ff, src, th, s0, s1));
             });
         }
         _ => return false,

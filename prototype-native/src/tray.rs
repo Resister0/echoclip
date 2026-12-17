@@ -114,12 +114,14 @@ pub fn start() {
         use tray_icon::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
         let menu = Menu::new();
         let rec_ok = rec_core::can_record();
+        // in Echo's language (bug hunt 2 H4: always English; the packs have these texts)
+        let tr = crate::i18n::tr;
         let items = [
-            MenuItem::with_id("open", "Open Echo", true, None),
-            MenuItem::with_id("save", "Save clip", rec_ok, None),
-            MenuItem::with_id("long", "Start / stop recording", rec_ok, None),
-            MenuItem::with_id("pause", "Pause / resume recording", rec_ok, None),
-            MenuItem::with_id("quit", "Quit", true, None),
+            MenuItem::with_id("open", tr("Open Echo"), true, None),
+            MenuItem::with_id("save", tr("Save clip"), rec_ok, None),
+            MenuItem::with_id("long", tr("Start / stop recording"), rec_ok, None),
+            MenuItem::with_id("pause", tr("Pause / resume recording"), rec_ok, None),
+            MenuItem::with_id("quit", tr("Quit"), true, None),
         ];
         let _ = menu.append_items(&[&items[0], &items[1], &items[2], &items[3], &items[4]]);
         MenuEvent::set_event_handler(Some(|e: MenuEvent| menu_action(e.id.0.as_str())));
@@ -193,8 +195,9 @@ mod linux {
         }
         fn menu(&self) -> Vec<ksni::MenuItem<Self>> {
             use ksni::menu::StandardItem;
+            // in Echo's language (bug hunt 2 H4)
             let item = |label: &str, id: &'static str, enabled: bool| -> ksni::MenuItem<Self> {
-                StandardItem { label: label.into(), enabled, activate: Box::new(move |_: &mut Self| super::menu_action(id)), ..Default::default() }.into()
+                StandardItem { label: crate::i18n::tr(label), enabled, activate: Box::new(move |_: &mut Self| super::menu_action(id)), ..Default::default() }.into()
             };
             let mut m = Vec::new();
             if let Some(v) = &self.update {

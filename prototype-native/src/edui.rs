@@ -681,6 +681,11 @@ fn open_with(a: &AppWindow, p: &Rc<RefCell<Player>>, idx: usize, play: &Rc<dyn F
             }
         }
         p.borrow_mut().start_paused = true;
+    } else {
+        // 17 Dec 2026 (bug hunt 2, E4): the player's wheel zoom came along - the preview stayed zoomed while texts and
+        // boxes were placed for the whole picture. Back to 1x, as play() does for every clip.
+        a.global::<crate::Play>().set_zoomed(false);
+        crate::pl_zoom::reset(p.borrow().mpv.as_ref());
     }
     // ffprobe (the clip + a saved project's other files) runs on a worker, the editor opens when
     // it's back (a second open meanwhile is ignored)

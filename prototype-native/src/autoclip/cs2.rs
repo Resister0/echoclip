@@ -37,7 +37,7 @@ pub fn remove() {
 pub fn run(stop: Stop) {
     let token = super::token();
     match cfg_file() {
-        None => super::set_status(Src::Cs2, "Counter-Strike 2 isn't installed on this PC"),
+        None => super::set_status(Src::Cs2, &super::not_found("Counter-Strike 2")),
         Some(f) => {
             let text = cfg_text(&token);
             if std::fs::read_to_string(&f).is_ok_and(|t| t == text) {
@@ -113,15 +113,19 @@ impl Cs2 {
         if old == 0 { self.first = now; }
         let mut out = vec![];
         let mut add = |key, label: &str, rank| out.push(Hit { key, label: label.into(), rank, from: self.first, at: now, wait: 8.0 });
-        match k {
-            1 => add("auto_cs2_1", "Kill", 1),
-            2 => add("auto_cs2_2", "2K", 2),
-            3 => add("auto_cs2_3", "3K", 3),
-            4 => add("auto_cs2_4", "4K", 4),
-            _ => add("auto_cs2_5", "Ace", 6),
+        // 17 Dec 2026 (bug hunt 2, A3): multi-kills only where a round ends them - Arms Race and one-long-round servers
+        // counted on, and every kill after the 4th saved an "Ace". There a kill is a kill.
+        let rounds = mode.is_empty() || ["competitive", "casual", "scrimcomp2v2", "premier"].contains(&mode);
+        match (k, rounds) {
+            (1, _) | (_, false) => add("auto_cs2_1", "Kill", 1),
+            (2, _) => add("auto_cs2_2", "2K", 2),
+            (3, _) => add("auto_cs2_3", "3K", 3),
+            (4, _) => add("auto_cs2_4", "4K", 4),
+            (5, _) => add("auto_cs2_5", "Ace", 6),
+            _ => {}
         }
         // "every kill" also keeps the second, third, ... when their own switches are off
-        if k > 1 { add("auto_cs2_1", "Kill", 1); }
+        if k > 1 && rounds { add("auto_cs2_1", "Kill", 1); }
         let active = p["weapons"].as_object().and_then(|w| w.values().find(|x| x["state"] == "active"));
         if let Some(w) = active {
             if w["type"] == "Knife" { add("auto_cs2_knife", "Knife kill", 5); }
@@ -160,6 +164,20 @@ mod tests {
         c.feed(&state("1", 0, "live", "weapon_ak47", "Rifle"), 1.0);
         assert!(c.feed(&state("2", 4, "live", "weapon_ak47", "Rifle"), 2.0).is_empty());
         assert!(c.feed(&state("1", 1, "warmup", "weapon_ak47", "Rifle"), 3.0).is_empty());
+    }
+    #[test]
+    fn arms_race_never_saves_an_ace() {
+        let mut c = Cs2::default();
+        let f = |c: &mut Cs2, k| {
+            let mut v = state("1", k, "live", "weapon_ak47", "Rifle");
+            v["map"]["mode"] = json!("gungameprogressive");
+            c.feed(&v, k as f64)
+        };
+        f(&mut c, 0);
+        for k in 1..=10 {
+            let h = f(&mut c, k);
+            assert!(h.iter().all(|h| h.label == "Kill"), "kill {k}: {h:?}");
+        }
     }
     #[test]
     fn joining_in_the_middle_is_no_kill() {

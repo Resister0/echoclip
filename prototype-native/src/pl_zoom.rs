@@ -81,7 +81,7 @@ pub fn ed_marks(g: &crate::Ed, e: &crate::editor::Editor) {
             let m = m as f64;
             for s in &e.p.segs {
                 if s.src().is_none() && !s.freeze() && m >= s.start && m < s.end {
-                    out.push((s.at + (m - s.start) / s.speed.max(0.05)) as f32);
+                    out.push(mark_at(s.at, s.start, s.end, s.speed, s.rev(), m) as f32);
                 }
             }
         }
@@ -90,4 +90,21 @@ pub fn ed_marks(g: &crate::Ed, e: &crate::editor::Editor) {
             c.2 = out;
         }
     });
+}
+
+/// where a bookmark at `m` s of the clip sits on the editor's timeline in a piece [start, end) placed at `at`. A
+/// reversed piece plays from its end (17 Dec 2026, bug hunt 2 E8: the mark sat at the mirrored spot).
+fn mark_at(at: f64, start: f64, end: f64, speed: f64, rev: bool, m: f64) -> f64 {
+    let off = if rev { end - m } else { m - start };
+    at + off / speed.max(0.05)
+}
+
+#[cfg(test)]
+mod mark_tests {
+    #[test]
+    fn bookmarks_follow_a_reversed_piece() {
+        assert_eq!(super::mark_at(0.0, 10.0, 20.0, 1.0, false, 11.0), 1.0);
+        assert_eq!(super::mark_at(0.0, 10.0, 20.0, 1.0, true, 11.0), 9.0);
+        assert_eq!(super::mark_at(5.0, 10.0, 20.0, 2.0, true, 12.0), 9.0);
+    }
 }

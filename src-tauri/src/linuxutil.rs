@@ -109,7 +109,23 @@ pub fn idle_seconds() -> u64 {
     let r: Result<(u64,), _> = c
         .with_proxy("org.gnome.Mutter.IdleMonitor", "/org/gnome/Mutter/IdleMonitor/Core", ask)
         .method_call("org.gnome.Mutter.IdleMonitor", "GetIdletime", ());
-    r.map(|(ms,)| ms / 1000).unwrap_or(0)
+    if let Ok((ms,)) = r {
+        return ms / 1000;
+    }
+    // 17 Dec 2026: X11 desktops without a screensaver service on D-Bus (Xfce without xfce4-screensaver, MATE, i3):
+    // idle was always 0 - "pause when away" never paused. The X server's own counter (MIT-SCREEN-SAVER), Flatpak too.
+    x11_idle_ms().map_or(0, |ms| ms / 1000)
+}
+
+/// milliseconds since the last key or mouse input, from the X server (None: no X server / no extension)
+fn x11_idle_ms() -> Option<u64> {
+    use x11rb::connection::Connection as _;
+    use x11rb::protocol::screensaver::ConnectionExt as _;
+    std::env::var_os("DISPLAY").filter(|d| !d.is_empty())?;
+    let (c, screen) = x11rb::connect(None).ok()?;
+    let root = c.setup().roots.get(screen)?.root;
+    let info = c.screensaver_query_info(root).ok()?.reply().ok()?;
+    Some(info.ms_since_user_input as u64)
 }
 
 /// Time without input on Wayland (ext-idle-notify: KDE, wlroots). KDE answers the D-Bus question above with "not supported"
@@ -291,12 +307,34 @@ pub static X11GRAB_OFF: std::sync::atomic::AtomicBool = std::sync::atomic::Atomi
 /// - proof: there gpu-screen-recorder reaches a monitor on Intel / AMD only through its KMS helper, which needs root
 ///   rights, and its way out of the sandbox (flatpak-spawn --host to the official gsr Flatpak's kms-server-proxy) is
 ///   closed to Echo's Flatpak - it can never record there ("kms server died or never started", 2.0.58).
-/// - who else: NVIDIA keeps gpu-screen-recorder (it records X11 with NvFBC, no rights needed); Wayland desktops keep
-///   the portal; Echo outside the Flatpak keeps gpu-screen-recorder (its helper asks for the rights there).
+/// - who else: an X screen on NVIDIA keeps gpu-screen-recorder (it records X11 with NvFBC, no rights needed); Wayland
+///   desktops keep the portal; Echo outside the Flatpak keeps gpu-screen-recorder (its helper asks for the rights there).
+///   17 Dec 2026: "NVIDIA" = every connected monitor is on an NVIDIA card - a hybrid laptop whose panel is on the Intel
+///   / AMD chip (PRIME) had the NVIDIA driver loaded, skipped the grab, and gsr's KMS path never recorded.
 /// Test hook: ECHO_X11GRAB=1 takes this path outside the Flatpak too.
 pub fn x11_grab() -> bool {
-    x11_grab_from(in_flatpak() || std::env::var_os("ECHO_X11GRAB").is_some(), x11_session(),
-        std::path::Path::new("/proc/driver/nvidia/version").exists(), X11GRAB_OFF.load(std::sync::atomic::Ordering::Relaxed))
+    let nvidia = std::path::Path::new("/proc/driver/nvidia/version").exists() && nvidia_screen_from(&drm_outputs());
+    x11_grab_from(in_flatpak() || std::env::var_os("ECHO_X11GRAB").is_some(), x11_session(), nvidia,
+        X11GRAB_OFF.load(std::sync::atomic::Ordering::Relaxed))
+}
+
+/// every monitor output the kernel knows: (its card's PCI vendor id, connected) - /sys/class/drm, readable in the Flatpak
+fn drm_outputs() -> Vec<(String, bool)> {
+    let Ok(rd) = std::fs::read_dir("/sys/class/drm") else { return Vec::new() };
+    rd.flatten().filter_map(|e| {
+        let n = e.file_name().to_string_lossy().into_owned();
+        let card = n.strip_prefix("card").and_then(|r| r.split_once('-')).map(|(c, _)| format!("card{c}"))?;
+        let status = std::fs::read_to_string(e.path().join("status")).ok()?;
+        let vendor = std::fs::read_to_string(format!("/sys/class/drm/{card}/device/vendor")).unwrap_or_default();
+        Some((vendor.trim().to_lowercase(), status.trim() == "connected"))
+    }).collect()
+}
+
+/// the NVIDIA driver is loaded: does NVIDIA drive the X screen? Only when every connected monitor is on an NVIDIA card
+/// (0x10de); nothing readable = yes (as before)
+fn nvidia_screen_from(outputs: &[(String, bool)]) -> bool {
+    let on: Vec<&String> = outputs.iter().filter(|o| o.1).map(|o| &o.0).collect();
+    on.is_empty() || on.iter().all(|v| v.as_str() == "0x10de")
 }
 
 fn x11_grab_from(flatpak: bool, x11: bool, nvidia: bool, off: bool) -> bool {
@@ -306,6 +344,16 @@ fn x11_grab_from(flatpak: bool, x11: bool, nvidia: bool, off: bool) -> bool {
 #[cfg(test)]
 mod session_tests {
     use super::x11_from;
+
+    #[test]
+    fn hybrid_laptops_take_the_x11_grab() {
+        use super::nvidia_screen_from as nv;
+        let o = |v: &str, c: bool| (v.to_string(), c);
+        assert!(nv(&[o("0x10de", true), o("0x10de", false)]), "a desktop on its NVIDIA card");
+        assert!(!nv(&[o("0x8086", true), o("0x10de", false)]), "PRIME laptop: the panel on Intel");
+        assert!(!nv(&[o("0x8086", true), o("0x10de", true)]), "a panel on Intel + a monitor on NVIDIA");
+        assert!(nv(&[]), "nothing readable: as before");
+    }
 
     #[test]
     fn the_x11_grab_only_in_the_flatpak_on_x11_without_nvidia() {
@@ -492,6 +540,14 @@ pub fn portal_pick(title: &str, filter: Option<(&str, &str)>, folder: bool) -> O
 /// (~/.config/autostart is outside the sandbox). Fire and forget - the desktop may ask you once.
 pub fn portal_autostart(on: bool) {
     std::thread::spawn(move || {
+        let _ = portal_autostart_wait(on);
+    });
+}
+
+/// The same, waiting for the desktop's answer: Ok = the portal said yes, Err = no portal / it said no (logged either
+/// way). 17 Dec 2026: without xdg-desktop-portal the switch showed on and nothing started with the PC, silently.
+pub fn portal_autostart_wait(on: bool) -> Result<(), String> {
+    {
         use dbus::arg::{PropMap, RefArg, Variant};
         let tok = token("bg");
         let r = portal_request(&tok, std::time::Duration::from_secs(120), |conn| {
@@ -506,15 +562,16 @@ pub fn portal_autostart(on: bool) {
                 .map_err(|e| format!("background: {e}"))?;
             Ok(path)
         });
-        let msg = match r {
-            Some((0, res)) => format!("autostart {} (portal: background {}, autostart {})", if on { "on" } else { "off" },
+        let (ok, msg) = match r {
+            Some((0, res)) => (true, format!("autostart {} (portal: background {}, autostart {})", if on { "on" } else { "off" },
                 res.get("background").and_then(|v| v.0.as_u64()).map_or("?".into(), |b| (b != 0).to_string()),
-                res.get("autostart").and_then(|v| v.0.as_u64()).map_or("?".into(), |b| (b != 0).to_string())),
-            Some((c, _)) => format!("autostart: the desktop said no (portal answer {c})"),
-            None => "autostart: no answer from the Background portal".into(),
+                res.get("autostart").and_then(|v| v.0.as_u64()).map_or("?".into(), |b| (b != 0).to_string()))),
+            Some((c, _)) => (false, format!("autostart: the desktop said no (portal answer {c})")),
+            None => (false, "autostart: no answer from the Background portal".into()),
         };
         crate::recorder::log_line(&format!("flatpak: {msg}"));
-    });
+        if ok { Ok(()) } else { Err(msg) }
+    }
 }
 
 // ---------------- Flatpak first start: one dialog at a time ----------------
@@ -671,6 +728,16 @@ mod install_tests {
         if std::path::Path::new("/proc/self/autogroup").exists() {
             assert!(l[2].ends_with("nice 10"), "{out}");
         }
+    }
+
+    /// idle time from the X server, by hand on a scratch X server: DISPLAY=:7 cargo test -- --ignored x11_idle
+    #[test]
+    #[ignore]
+    fn x11_idle_counts_up_without_input() {
+        let a = super::x11_idle_ms().expect("the X server answers");
+        std::thread::sleep(std::time::Duration::from_millis(1500));
+        let b = super::x11_idle_ms().unwrap();
+        assert!(b >= a + 1000, "{a} -> {b}");
     }
 
     /// copy and paste without wl-copy / xclip, by hand on a scratch X server: DISPLAY=:7 cargo test -- --ignored clip_

@@ -24,6 +24,11 @@ mod ed_export_tests; // real exports: a crossfade and a backwards piece
 mod watchdog; // 16 Dec 2026: the recorder's watchdog is loud once, then quiet
 mod savewait; // 16 Dec 2026: Quit and Restart wait for a clip being saved
 mod weblink;
+mod folders;
+mod clipsdir;
+mod cloudtext;
+mod edmath;
+pub use folders::{open_folder, show_in_folder};
 mod gamecheck;
 mod ed_boxes; // 16 Dec 2026: the export's blur boxes go before the zoom, as the preview
 mod ed_detach;
@@ -856,35 +861,6 @@ fn open_editor(idx: usize) {
     }
 }
 
-fn show_in_folder(p: &std::path::Path) {
-    #[cfg(windows)]
-    {
-        use std::os::windows::process::CommandExt;
-        let _ = std::process::Command::new("explorer").raw_arg(format!("/select,\"{}\"", p.display())).spawn();
-    }
-    #[cfg(not(windows))]
-    {
-        // the file manager opens WITH the clip selected (org.freedesktop.FileManager1.ShowItems - Dolphin,
-        // Nautilus, Nemo...); only the folder through xdg-open when that isn't there. Off the UI thread (dbus-send waits).
-        let p = std::fs::canonicalize(p).unwrap_or_else(|_| p.to_path_buf());
-        std::thread::spawn(move || {
-            let uri: String = p.to_string_lossy().bytes().map(|b| match b {
-                b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'/' | b'-' | b'_' | b'.' | b'~' => (b as char).to_string(),
-                _ => format!("%{b:02X}"),
-            }).collect();
-            let ok = std::process::Command::new("dbus-send")
-                .args(["--session", "--print-reply", "--reply-timeout=3000", "--dest=org.freedesktop.FileManager1", "/org/freedesktop/FileManager1", "org.freedesktop.FileManager1.ShowItems"])
-                .arg(format!("array:string:file://{uri}")).arg("string:")
-                .stdout(std::process::Stdio::null()).stderr(std::process::Stdio::null()).status().is_ok_and(|s| s.success());
-            if !ok {
-                if let Some(d) = p.parent() {
-                    let _ = crate::bgwork::spawn_reaped(std::process::Command::new("xdg-open").arg(d)); // reaped
-                }
-            }
-        });
-    }
-}
-
 /// m:ss.d (trim times)
 fn fmt1(s: f32) -> String {
     let t = (s.max(0.0) * 10.0).round() as u64;
@@ -1067,7 +1043,7 @@ fn main() {
 
     // header + sidebar meter from Echo's settings.json (look-only: the prototype doesn't record)
     let settings = library::echo_settings();
-    let cap_gb = settings.as_ref().and_then(|s| s.get("max_storage_gb")).and_then(|v| v.as_u64()).unwrap_or(0);
+    storage::CAP_GB.store(settings.as_ref().and_then(|s| s.get("max_storage_gb")).and_then(|v| v.as_u64()).unwrap_or(0), std::sync::atomic::Ordering::Relaxed);
     app.set_hotkeys(ModelRc::new(VecModel::from(hotkey_pills(settings.as_ref()))));
 
     // everything that follows a change of view, favourites, tags or selection
@@ -1089,7 +1065,8 @@ fn main() {
                 a.set_empty_title("Nothing here".into());
                 a.set_empty_text("No clips match this search or filter.".into());
             }
-            let total: u64 = lib.all().iter().map(|c| c.size).sum();
+            let total = storage::on_this_pc(&lib);
+            let cap_gb = storage::CAP_GB.load(std::sync::atomic::Ordering::Relaxed);
             a.set_storage_used(library::fmt_size(total).into()); // 29 Nov 2026: no " used" - it sits next to the meter
             a.set_storage_cap(if cap_gb > 0 { format!("of {}", library::fmt_size(cap_gb * 1_000_000_000)) } else { "no limit".into() }.into());
             // 10 Nov: the status card's hover panel
@@ -1441,10 +1418,7 @@ fn main() {
                 "notreal" => toast(&a, format!("\"{folder}\" isn't a folder yet - its clips are in the main folder. Drag clips onto it to make one.")),
                 "open" => {
                     let d = root.join(folder.as_str());
-                    #[cfg(windows)]
-                    let _ = std::process::Command::new("explorer").arg(&d).spawn();
-                    #[cfg(not(windows))]
-                    let _ = crate::bgwork::spawn_reaped(std::process::Command::new("xdg-open").arg(&d)); // reaped
+                    open_folder(std::path::Path::new(&d));
                 }
                 "delete" => {
                     match lib.delete_folder(&folder) {
@@ -1735,10 +1709,7 @@ fn main() {
                     msg = st.set("not_game", g).or_else(|| Some(format!("\"{g}\" isn't treated as a game any more")));
                 } else if act == "openclips" {
                     let d = st.s("clips_dir");
-                    #[cfg(windows)]
-                    let _ = std::process::Command::new("explorer").arg(&d).spawn();
-                    #[cfg(not(windows))]
-                    let _ = crate::bgwork::spawn_reaped(std::process::Command::new("xdg-open").arg(&d)); // reaped
+                    open_folder(std::path::Path::new(&d));
                 } else if act == "discord" {
                     open_url("https://discord.gg/JPVewEfUQs");
                 } else if act == "changelog" {
@@ -1831,10 +1802,7 @@ fn main() {
     {
         let dir = clips_dir.clone();
         app.on_open_folder(move || {
-            #[cfg(windows)]
-            let _ = std::process::Command::new("explorer").arg(&dir).spawn();
-            #[cfg(not(windows))]
-            let _ = crate::bgwork::spawn_reaped(std::process::Command::new("xdg-open").arg(&dir)); // reaped
+            open_folder(&dir);
         });
     }
 

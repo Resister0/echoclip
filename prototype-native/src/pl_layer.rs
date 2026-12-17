@@ -16,10 +16,17 @@ const MAX_IDS: usize = 7;
 #[derive(Clone)]
 struct Strip {
     file: PathBuf,
+    /// the video it was cut from and where in it (a strip of the same video stands in while a trim is dragged)
+    src: PathBuf,
+    start: f64,
     w: u32,
     h: u32,
     frames: usize,
 }
+
+/// one ffmpeg decode at a time. 17 Dec 2026 (bug hunt 2, E2): a layer's trim drag asked for a new strip on every mouse
+/// move - dozens of ffmpeg processes and 70-300 MB files each in /tmp (RAM on Fedora / Nobara) froze the desktop.
+static BUSY: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
 thread_local! {
     /// (file, start, end) -> strip (None = being made / failed)
@@ -35,14 +42,22 @@ fn dir() -> PathBuf {
     std::env::temp_dir().join("echo-proto-layers")
 }
 
-/// the layer's picture strip, made in the background the first time it's asked for
-fn strip(file: &Path, o: &Ovl) -> Option<Strip> {
+/// the layer's picture strip, made in the background the first time it's asked for. While a layer is dragged
+/// (`may_start` false) or another strip is being made, a strip of the same video stands in.
+fn strip(file: &Path, o: &Ovl, may_start: bool) -> Option<Strip> {
     let k = key(file, o);
-    if let Some(v) = STRIPS.with(|s| s.borrow().get(&k).cloned()) {
-        return v;
+    let have = STRIPS.with(|s| s.borrow().get(&k).cloned());
+    if let Some(Some(v)) = have {
+        return Some(v);
     }
-    STRIPS.with(|s| s.borrow_mut().insert(k.clone(), None));
+    let busy = BUSY.load(std::sync::atomic::Ordering::Relaxed);
+    if have.is_some() || !may_start || busy {
+        return stand_in(file, o.start);
+    }
     let ff = crate::sheets::ffmpeg()?;
+    STRIPS.with(|s| s.borrow_mut().insert(k.clone(), None));
+    BUSY.store(true, std::sync::atomic::Ordering::Relaxed);
+    let src = file.to_path_buf();
     let (file, start, len) = (file.to_path_buf(), o.start, (o.end - o.start).max(0.05));
     std::thread::spawn(move || {
         let (w0, h0, _, _) = crate::edrender::probe(&ff, &file);
@@ -67,9 +82,10 @@ fn strip(file: &Path, o: &Ovl) -> Option<Strip> {
             .status()
             .is_ok_and(|s| s.success());
         let frames = std::fs::metadata(&out).map(|m| m.len() as usize / (w * h * 4) as usize).unwrap_or(0);
-        let r = (ok && frames > 0).then_some(Strip { file: out, w, h, frames });
+        let r = (ok && frames > 0).then_some(Strip { file: out, src, start, w, h, frames });
         let _ = slint::invoke_from_event_loop(move || {
             STRIPS.with(|s| s.borrow_mut().insert(k, r));
+            BUSY.store(false, std::sync::atomic::Ordering::Relaxed);
             // a paused editor draws no frames by itself: one more so the layer shows up
             crate::UI.with(|u| {
                 if let Some(a) = u.borrow().as_ref().and_then(|w| w.upgrade()) {
@@ -79,6 +95,38 @@ fn strip(file: &Path, o: &Ovl) -> Option<Strip> {
         });
     });
     None
+}
+
+/// a ready strip of the same video, the one starting nearest to `start`
+fn stand_in(file: &Path, start: f64) -> Option<Strip> {
+    STRIPS.with(|s| {
+        s.borrow().values().flatten().filter(|v| v.src == file)
+            .min_by(|a, b| (a.start - start).abs().total_cmp(&(b.start - start).abs())).cloned()
+    })
+}
+
+/// strips no layer uses any more go, with their files (not while a layer is dragged or a strip is being made: the
+/// stand-in is still on screen then)
+fn prune(e: &Editor) {
+    let used: std::collections::HashSet<String> = e.p.over.iter()
+        .map(|o| key(&o.src().map(PathBuf::from).unwrap_or_else(|| e.clip.clone()), o)).collect();
+    STRIPS.with(|s| {
+        s.borrow_mut().retain(|k, v| {
+            let keep = used.contains(k) || v.is_none();
+            if !keep {
+                if let Some(v) = v {
+                    let _ = std::fs::remove_file(&v.file);
+                }
+            }
+            keep
+        })
+    });
+}
+
+/// the strip's picture for a time in the layer: counted from where the strip starts, which differs for a stand-in
+fn frame_at(st: &Strip, o: &Ovl, into_layer: f64) -> usize {
+    let s = (o.start - st.start + into_layer * o.speed) * FPS;
+    (s.max(0.0) as usize).min(st.frames.saturating_sub(1))
 }
 
 /// width / height of a layer's picture (the clip's shape until its strip is known)
@@ -99,6 +147,10 @@ fn read_frame(s: &Strip, k: usize) -> Option<Vec<u8>> {
 
 /// every frame the editor is open: the layers showing at the playhead go to mpv (higher rows on top)
 pub fn overlay(e: &Editor, m: &crate::mpv::Mpv) {
+    let dragging = matches!(e.drag, Some(crate::editor::Drag::Layer { .. }));
+    if !dragging && !BUSY.load(std::sync::atomic::Ordering::Relaxed) {
+        prune(e);
+    }
     let mut want: HashMap<usize, (String, i32, i32, u32, u32, Strip, usize)> = HashMap::new();
     let mut order: Vec<usize> = (0..e.p.over.len()).collect();
     order.sort_by_key(|&i| e.p.over[i].row);
@@ -109,13 +161,13 @@ pub fn overlay(e: &Editor, m: &crate::mpv::Mpv) {
             continue;
         }
         let file = o.src().map(PathBuf::from).unwrap_or_else(|| e.clip.clone());
-        let Some(st) = strip(&file, o) else { continue };
+        let Some(st) = strip(&file, o, !dragging) else { continue };
         let (x, y, w, h) = e.layer_rect(o);
         let (w, h) = (w.round().max(2.0) as u32, h.round().max(2.0) as u32);
         if w > 8192 || h > 8192 {
             continue;
         }
-        let fi = (((e.t - o.at) * o.speed * FPS) as usize).min(st.frames - 1);
+        let fi = frame_at(&st, o, e.t - o.at);
         let k = format!("{}|{fi}|{:.0},{:.0},{w}x{h}", st.file.display(), x, y);
         want.insert(FIRST_ID + n, (k, x.round() as i32, y.round() as i32, w, h, st, fi));
         n += 1;
@@ -170,4 +222,39 @@ pub fn clear(m: Option<&crate::mpv::Mpv>) {
     STRIPS.with(|s| s.borrow_mut().clear());
     // the whole folder: strips left behind by an app that was killed go too
     let _ = std::fs::remove_dir_all(dir());
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn ovl(start: f64, end: f64) -> Ovl {
+        let mut o = Ovl::from_json(&serde_json::json!({"start": start, "end": end, "speed": 1.0, "at": 0.0}));
+        o.extra.insert("src".into(), serde_json::json!("/v/song.mp4"));
+        o
+    }
+
+    #[test]
+    fn a_layer_trim_drag_starts_one_strip() {
+        let f = Path::new("/v/song.mp4");
+        STRIPS.with(|s| s.borrow_mut().insert(key(f, &ovl(2.0, 8.0)),
+            Some(Strip { file: "/tmp/x.rgba".into(), src: f.into(), start: 2.0, w: 4, h: 4, frames: 90 })));
+        // 50 mouse moves of the left handle while dragging: no new strip is asked for, the old one stands in
+        for i in 0..50 {
+            let o = ovl(2.0 + i as f64 * 0.01, 8.0);
+            let st = strip(f, &o, false).expect("the strip of the same video stands in");
+            assert_eq!(st.start, 2.0);
+        }
+        assert_eq!(STRIPS.with(|s| s.borrow().len()), 1);
+        assert!(!BUSY.load(std::sync::atomic::Ordering::Relaxed));
+    }
+
+    #[test]
+    fn a_stand_in_shows_the_right_moment() {
+        let st = Strip { file: "/tmp/x.rgba".into(), src: "/v/a.mp4".into(), start: 2.0, w: 4, h: 4, frames: 90 };
+        // the layer now starts 1 s later in the video: 1 s into it = 2 s into the old strip
+        assert_eq!(frame_at(&st, &ovl(3.0, 8.0), 1.0), 30);
+        assert_eq!(frame_at(&st, &ovl(1.0, 8.0), 0.0), 0, "before the strip: its first picture");
+        assert_eq!(frame_at(&st, &ovl(2.0, 8.0), 100.0), 89, "after it: its last");
+    }
 }

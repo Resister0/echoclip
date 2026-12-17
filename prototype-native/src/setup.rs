@@ -962,6 +962,15 @@ fn lang_pack(l: &serde_json::Value) {
     }
 }
 
+thread_local! {
+    static RETRY_PENDING: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+/// take (true) or give back (false) the one waiting offline retry; true = it was free and is now taken
+fn retry_slot(take: bool) -> bool {
+    RETRY_PENDING.with(|r| if take { !r.replace(true) } else { r.set(false); false })
+}
+
 pub fn check_updates(a: &AppWindow, by_hand: bool) {
     let cur = version();
     if cur == "0.1.0" {
@@ -1090,13 +1099,17 @@ pub fn check_updates(a: &AppWindow, by_hand: bool) {
                         set_upd_state(format!("Couldn't check: {e}"));
                     } else {
                         // offline at start (right after boot / sleep) waited 4 h for the next check: try again in
-                        // 15 min (one chain; it ends at the first answer)
-                        let w = a.as_weak();
-                        slint::Timer::single_shot(Duration::from_secs(15 * 60), move || {
-                            if let Some(a) = w.upgrade() {
-                                check_updates(&a, false);
-                            }
-                        });
+                        // 15 min - one retry waiting at a time (17 Dec 2026, bug hunt 2 F6: each failed check from
+                        // the 2 h timer or a window focus started one more, and they all fired together)
+                        if retry_slot(true) {
+                            let w = a.as_weak();
+                            slint::Timer::single_shot(Duration::from_secs(15 * 60), move || {
+                                retry_slot(false);
+                                if let Some(a) = w.upgrade() {
+                                    check_updates(&a, false);
+                                }
+                            });
+                        }
                     }
                 }
                 // 16 Dec 2026 (bug hunt A16): only a newer version is offered by itself - a broken or taken-over server
@@ -1357,9 +1370,14 @@ fn install_now(a: &AppWindow) {
                 }
                 Err(e) => failed(&a, e),
                 Ok(f) => {
-                    if !run_update(&f, false) {
-                        failed(&a, "The update couldn't be installed - download Echo from echoclip.link".into());
-                    }
+                    let w = a.as_weak();
+                    crate::savewait::when_saved(move || {
+                        if !run_update(&f, false) {
+                            if let Some(a) = w.upgrade() {
+                                failed(&a, "The update couldn't be installed - download Echo from echoclip.link".into());
+                            }
+                        }
+                    });
                 }
             }
         },
@@ -1386,5 +1404,17 @@ mod flatpak_update_tests {
         let info = "[Application]\nname=link.echoclip.Echo\nbranch=wrong\n\n[Instance]\ninstance-id=1\nbranch=beta\narch=x86_64\n\n[Context]\nshared=network;\n";
         assert_eq!(super::flatpak_branch(info), "beta");
         assert_eq!(super::flatpak_branch("[Application]\nname=x\n"), "stable");
+    }
+}
+
+#[cfg(test)]
+mod retry_tests {
+    #[test]
+    fn only_one_offline_retry_is_pending() {
+        assert!(super::retry_slot(true));
+        assert!(!super::retry_slot(true), "a second failed check waits for the first retry");
+        super::retry_slot(false);
+        assert!(super::retry_slot(true));
+        super::retry_slot(false);
     }
 }

@@ -172,8 +172,16 @@ pub(super) fn upload_target(cfg: &crate::settings::Settings, size: u64, for_link
 
 /// Union upstream for an account: Echo Cloud is read-only there (":ro") - its uploads, deletes and moves go
 /// through the server, so its storage keys never need write access (UPLOAD_KEYS="ro" on the server).
+/// 17 Dec 2026 (bug hunt 2, C1): rclone reads `upstreams` as a space-separated CSV list, so a folder with a space
+/// ("D:\Game Clips") split in two and new clips went to "D:\Game" and a "Clips" folder in Echo's working directory -
+/// such an upstream is quoted the CSV way (inner quotes doubled).
 fn union_upstream(a: &crate::settings::CloudAccount) -> String {
-    if a.provider == "echocloud" { format!("{}:ro", acc_remote(a)) } else { acc_remote(a) }
+    let u = if a.provider == "echocloud" { format!("{}:ro", acc_remote(a)) } else { acc_remote(a) };
+    csv_field(&u)
+}
+
+fn csv_field(u: &str) -> String {
+    if u.contains([' ', '"', '\t']) { format!("\"{}\"", u.replace('"', "\"\"")) } else { u.to_string() }
 }
 
 /// Rebuild the "echo" remote over all accounts: alias for one, union for several
@@ -194,13 +202,14 @@ fn rebuild_echo_remote(accs: &[crate::settings::CloudAccount]) -> Result<(), Str
 /// Old single-account setup ([echo] was the provider itself) -> account acc_1 + alias.
 /// Also: older unions had Echo Cloud writable -> rebuilt once with Echo Cloud ":ro".
 fn migrate_cloud(cfg: &mut crate::settings::Settings) {
-    if cfg.cloud_accounts.len() > 1 && cfg.cloud_accounts.iter().any(|a| a.provider == "echocloud") {
+    // also unions made before paths with a space were quoted (C1): rebuilt once
+    if cfg.cloud_accounts.len() > 1 && cfg.cloud_accounts.iter().any(|a| a.provider == "echocloud" || a.root.contains([' ', '"'])) {
         let want = cfg.cloud_accounts.iter().map(union_upstream).collect::<Vec<_>>().join(" ");
         let t = rclone_out(&["config", "show", "echo"]).unwrap_or_default();
         let have = t.lines().find_map(|l| l.trim().strip_prefix("upstreams").map(|v| v.trim_start_matches([' ', '=']).trim().to_string()));
         if have.as_deref().map_or(false, |h| h != want) {
             match rebuild_echo_remote(&cfg.cloud_accounts) {
-                Ok(()) => log_line("cloud: Echo Cloud is now read-only in the combined cloud (writes go through the server)"),
+                Ok(()) => log_line("cloud: the combined cloud was rebuilt (Echo Cloud read-only, folders with a space quoted)"),
                 Err(e) => log_line(&format!("cloud: couldn't update the combined cloud: {e}")),
             }
         }
@@ -434,6 +443,44 @@ fn secure_cloud_conf(cfg: &mut crate::settings::Settings) -> bool {
 /// overwritten it in the shared keyring). The UI shows a warning + "Sign out and start over".
 pub static CLOUD_LOCKED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
+/// a browser sign-in (Google Drive, pCloud): rclone waits for the browser on 127.0.0.1:53682 for as long as it takes.
+/// 17 Dec 2026 (bug hunt 2, C4): closing the tab left it waiting for ever (outliving Echo), and every later try failed
+/// with "address already in use" - now it's tied to Echo and given up after 5 minutes.
+fn rclone_oauth(args: &[&str]) -> Result<String, String> {
+    use std::io::Read;
+    let mut c = rclone_cmd()?;
+    c.args(args).stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped());
+    let mut ch = crate::childtie::spawn(c).map_err(err)?;
+    let (mut so, mut se) = (ch.stdout.take(), ch.stderr.take());
+    let out = std::thread::spawn(move || { let mut s = String::new(); if let Some(o) = so.as_mut() { let _ = o.read_to_string(&mut s); } s });
+    let errs = std::thread::spawn(move || { let mut s = String::new(); if let Some(e) = se.as_mut() { let _ = e.read_to_string(&mut s); } s });
+    let end = Instant::now() + Duration::from_secs(5 * 60);
+    let status = loop {
+        if let Some(s) = ch.try_wait().map_err(err)? {
+            break Some(s);
+        }
+        if Instant::now() > end {
+            let _ = ch.kill();
+            let _ = ch.wait();
+            break None;
+        }
+        std::thread::sleep(Duration::from_millis(250));
+    };
+    let (o, e) = (out.join().unwrap_or_default(), errs.join().unwrap_or_default());
+    match status {
+        None => {
+            log_line("cloud: the browser sign-in wasn't finished in 5 minutes - stopped");
+            Err("The sign-in in your browser wasn't finished - try again".into())
+        }
+        Some(s) if s.success() => Ok(o),
+        Some(_) => {
+            let last = e.trim().lines().last().unwrap_or("rclone failed").to_string();
+            log_line(&format!("cloud: rclone sign-in failed: {last}"));
+            Err(last)
+        }
+    }
+}
+
 pub(super) fn rclone_out(args: &[&str]) -> Result<String, String> {
     let o = rclone_cmd()?.args(args).output().map_err(err)?;
     CLOUD_LOCKED.store(!o.status.success() && String::from_utf8_lossy(&o.stderr).contains("decrypt configuration"), Ordering::Relaxed);
@@ -656,8 +703,9 @@ impl Recorder {
         log_line(&format!("cloud: adding {provider} as {name}"));
         let (mut label, mut root) = (user.trim().to_string(), String::new());
         let mut ec_exp = 0u64;
+        let mut ec_signin: Option<(String, String)> = None;
         let made = match provider {
-            "pcloud" => rclone_out(&["config", "create", &name, "pcloud", "config_template", OAUTH_PAGE]),
+            "pcloud" => rclone_oauth(&["config", "create", &name, "pcloud", "config_template", OAUTH_PAGE]),
             // drive.file: Echo only sees the files it made itself, not the rest of the Drive.
             // Echo's own Google login (project "Echo" in Google Cloud, desktop client "Echo app
             // (rclone)") instead of rclone's shared one, which Google is retiring. A desktop app's
@@ -666,35 +714,35 @@ impl Recorder {
             // their clips.
             "gdrive" if GDRIVE_CLIENT_SECRET.is_empty() => {
                 log_line("cloud: this build has no Google login of its own - using rclone's");
-                rclone_out(&["config", "create", &name, "drive", "scope", "drive.file", "config_template", OAUTH_PAGE])
+                rclone_oauth(&["config", "create", &name, "drive", "scope", "drive.file", "config_template", OAUTH_PAGE])
             }
-            "gdrive" => rclone_out(&["config", "create", &name, "drive", "scope", "drive.file",
+            "gdrive" => rclone_oauth(&["config", "create", &name, "drive", "scope", "drive.file",
                 "client_id", GDRIVE_CLIENT_ID, "client_secret", GDRIVE_CLIENT_SECRET, "config_template", OAUTH_PAGE]),
             "mega" => {
                 need(user, "MEGA email")?; need(pass, "MEGA password")?;
-                rclone_out(&["config", "create", &name, "mega", "user", user.trim(), "pass", pass, "--obscure"])
+                // flags first and "--": a password like "-Summer2026!" is a value, not a flag (bug hunt 2 C5)
+                rclone_out(&["config", "create", "--obscure", "--", &name, "mega", "user", user.trim(), "pass", pass])
             }
             "filen" => {
                 need(user, "Filen email")?; need(pass, "Filen password")?;
                 rclone_supports("filen")?;
                 let key = filen_api_key(user.trim(), pass, code.trim())?;
-                rclone_out(&["config", "create", &name, "filen", "email", user.trim(), "password", pass, "api_key", &key, "--obscure"])
+                rclone_out(&["config", "create", "--obscure", "--", &name, "filen", "email", user.trim(), "password", pass, "api_key", &key])
             }
             "webdav" => {
                 let url = x("url"); need(&url, "server address")?;
                 label = url.clone();
                 let vendor = if x("vendor").is_empty() { "other".to_string() } else { x("vendor") };
-                rclone_out(&["config", "create", &name, "webdav", "url", &url, "vendor", &vendor,
-                    "user", user.trim(), "pass", pass, "--obscure"])
+                rclone_out(&["config", "create", "--obscure", "--", &name, "webdav", "url", &url, "vendor", &vendor,
+                    "user", user.trim(), "pass", pass])
             }
             "sftp" => {
                 let host = x("host"); need(&host, "server address")?; need(user, "user name")?;
                 let port = if x("port").is_empty() { "22".to_string() } else { x("port") };
                 label = format!("{}@{host}", user.trim());
                 root = x("path");
-                let mut a = vec!["config", "create", &name, "sftp", "host", &host, "user", user.trim(), "port", &port];
+                let mut a = vec!["config", "create", "--obscure", "--", &name, "sftp", "host", &host, "user", user.trim(), "port", &port];
                 if !pass.is_empty() { a.extend(["pass", pass]); }
-                a.push("--obscure");
                 rclone_out(&a)
             }
             "s3" => {
@@ -702,7 +750,7 @@ impl Recorder {
                 need(user, "access key")?; need(pass, "secret key")?;
                 label = format!("{bucket} @ {ep}");
                 root = bucket;
-                rclone_out(&["config", "create", &name, "s3", "provider", "Other", "endpoint", &ep,
+                rclone_out(&["config", "create", "--", &name, "s3", "provider", "Other", "endpoint", &ep,
                     "access_key_id", user.trim(), "secret_access_key", pass])
             }
             "echocloud" => {
@@ -718,13 +766,11 @@ impl Recorder {
                     v["token"].as_str().unwrap_or("").to_string()
                 };
                 if token.is_empty() { return Err("Echo Cloud didn't sign you in - try again".into()); }
-                {
-                    let mut c = self.cfg.lock().unwrap();
-                    c.ec_token = token.clone();
-                    c.ec_email = email.clone();
-                    let _ = c.save();
-                }
-                let j = ec_call(&api, "POST", "/creds", &token, Some(serde_json::json!({})))?;
+                // 17 Dec 2026 (bug hunt 2, C7): the token is saved only once the account is fully added - saved here, a
+                // failed /creds or rclone step left Echo half signed in, with no Sign out to clear it
+                ec_signin = Some((token.clone(), email.clone()));
+                let j = ec_call(&api, "POST", "/creds", &token, Some(serde_json::json!({})))
+                    .map_err(|e| format!("{e} (the code from the email is used up - ask for a new one)"))?;
                 let g = |k: &str| j[k].as_str().unwrap_or("").to_string();
                 label = email;
                 root = g("root");
@@ -760,6 +806,10 @@ impl Recorder {
         rebuild_echo_remote(&all)?;
         {
             let mut c = self.cfg.lock().unwrap();
+            if let Some((t, e)) = ec_signin.take() {
+                c.ec_token = t;
+                c.ec_email = e;
+            }
             c.cloud = if all.len() > 1 { "multi".into() } else { provider.into() };
             c.cloud_accounts = all;
             // an own cloud was (re)connected: new clips go there, not on into Echo Cloud ("Echo Cloud first" or a
@@ -1391,5 +1441,35 @@ mod recent_move_tests {
         let f = apply_recent_moves(vec![cf("MC/a.mp4"), cf("MC/clutch.mp4")], Path::new("/nonexistent"));
         assert_eq!(f.iter().map(|f| f.rel.as_str()).collect::<Vec<_>>(), ["MC/clutch.mp4"]);
         RECENT_MOVES.lock().unwrap().clear();
+    }
+}
+
+#[cfg(test)]
+mod union_tests {
+    use super::*;
+
+    /// Go's encoding/csv with ' ' as the separator - how rclone splits `upstreams`
+    fn go_csv_split(s: &str) -> Vec<String> {
+        let (mut out, mut cur, mut q, mut chars) = (vec![], String::new(), false, s.chars().peekable());
+        while let Some(c) = chars.next() {
+            match c {
+                '"' if q && chars.peek() == Some(&'"') => { cur.push('"'); chars.next(); }
+                '"' => q = !q,
+                ' ' if !q => { if !cur.is_empty() { out.push(std::mem::take(&mut cur)); } }
+                c => cur.push(c),
+            }
+        }
+        if !cur.is_empty() { out.push(cur); }
+        out
+    }
+
+    #[test]
+    fn union_upstreams_keep_paths_with_spaces() {
+        let acc = |id, p: &str, root: &str| crate::settings::CloudAccount { id, provider: p.into(), label: String::new(), root: root.into() };
+        let accs = [acc(1, "echocloud", ""), acc(2, "local", "D:\\Game Clips"), acc(3, "sftp", "/mnt/nas/say \"hi\"")];
+        let ups = accs.iter().map(union_upstream).collect::<Vec<_>>().join(" ");
+        assert_eq!(go_csv_split(&ups), ["acc_1::ro", "acc_2:D:\\Game Clips", "acc_3:/mnt/nas/say \"hi\""]);
+        // plain ones stay as they were (an old union isn't rebuilt for nothing)
+        assert_eq!(union_upstream(&acc(4, "gdrive", "Echo")), "acc_4:Echo");
     }
 }

@@ -44,7 +44,7 @@ fn has_flag() -> bool {
 pub fn run(stop: Stop) {
     let token = super::token();
     match cfg_file() {
-        None => super::set_status(Src::Dota, "Dota 2 isn't installed on this PC"),
+        None => super::set_status(Src::Dota, &super::not_found("Dota 2")),
         Some(f) => {
             let text = cfg_text(&token);
             let same = std::fs::read_to_string(&f).is_ok_and(|t| t == text);

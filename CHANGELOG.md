@@ -10,10 +10,30 @@ internal builds). Release builds since the open-source switch come from this rep
 - The update card: click its text to read all of what's new, click again to fold it
 - Linux: the Flatpak's update card copies the update command (paste it in a terminal) instead of a Download button that only opened the website
 - Linux: in the Flatpak, Copy for Discord, copied links and pasting files in the editor work without wl-clipboard or xclip
-- Linux: the Flatpak finds games on X11 desktops from the window in front (Steam games in a window too)
+- Linux: the Flatpak finds games on X11 desktops from their windows (Steam games in a window too, Minecraft from any launcher), also while another window is in front, and Add a game lists the open games
 - Linux: Delete in the Flatpak works on desktops without the portal (XFCE on Void and others): the clip goes to the Trash as it should
 - Linux: a link Echo can't open in the browser is copied instead, and it says so; screenshots in the Flatpak on X11 are full size
+- Linux: "Pause when away" works on X11 desktops without a screensaver service (Xfce, MATE, i3)
+- Linux: Show in folder tries every way to open the folder and copies its path when none works; in the Flatpak, Start with your PC and the folder picker say what's missing instead of doing nothing
+- Windows: Echo's "Saving clip" popup no longer shows up in clips (it turned into a black box there while it faded)
 - Linux: saving a clip no longer slows the game down: the save runs behind the game, as on Windows (it took half the processor on slow laptops, more in the Flatpak)
+- The editor: making a sticker bigger than the picture, or trimming a very short piece, sound or caption, could close Echo with your edits; trimming a video layer no longer slows the PC down; a trimmed song can be made longer again
+- The editor: a piece that plays backwards stays on the main track (on a layer it played forwards); bookmarks sit at the right spot in reversed pieces; the player's zoom no longer carries into the editor
+- Clouds: with two or more clouds, a folder with a space in its name (D:\Game Clips) no longer sends clips to the wrong folder
+- Clouds: closing the Google Drive or pCloud sign-in page no longer blocks adding them until a restart; a password that starts with "-" or has spaces at either end now works
+- Delete: a clip with only a share link (no backup) is no longer treated as backed up, so "Only from this PC" isn't offered for it; Delete everywhere stops its share link too, and keeps the cloud copy when the PC copy couldn't be deleted
+- Deleting or trimming a clip while Echo uploads it now waits for the upload, so the old clip doesn't come back or stay in the cloud
+- Settings: one wrong value in the settings file no longer resets every setting; a damaged settings file no longer blocks every change; the folder order can no longer wipe the settings
+- Settings: setting a clip key that's shared with Screenshot now swaps it with the other clip key, as it should
+- Storage: This PC's meters count only clips on this PC, follow a new storage limit at once, and update after Remove from this PC; Clean up now and Sort into game folders say what couldn't be moved
+- Make smaller, Convert to AV1 and Shrink old clips can no longer run on the same clip at once (it could break the clip); captions of two clips can no longer mix
+- Auto-clips: a source switched off by Echo stops at once; Counter-Strike 2 Arms Race no longer saves "Ace" clips; League double kills start at the right kill; Minecraft works with CurseForge, Prism, Modrinth, ATLauncher, GDLauncher, OneClient, Lunar and Badlion too; League kills count when the match still uses your old summoner name; moments while nothing is recorded no longer count toward the limit; Rocket League switches its stats on in the game's own settings file (goals weren't caught), knows which player you are on Steam, and uses the port set in the game
+- Screenshots: two in the same second both stay; on Windows the screenshot is of the monitor picked in Settings
+- Combine works with clips that have no sound; Echo Profile keeps what you typed when you pin a link or change your picture
+- The tray menu and Linux notifications are in Echo's language
+- Windows: a clicked update waits for a clip being saved; a second Echo no longer starts next to one running as administrator; updating works for accounts with an apostrophe in the name
+- Linux: the default clips folder follows your Videos folder's own name (Vidéos, Vídeos...); clips folders on a second drive are allowed; in the Flatpak a game found by its window keeps its sound on the game track
+- Linux: in the Flatpak, auto-clips say when they can't see a game's files (instead of "isn't installed"), every Open folder button works where Show in folder does, and "Pause when away" works on GNOME; hybrid laptops record on X11 in the Flatpak
 
 ## 2.0.58 - 16 Dec
 ### Fixed

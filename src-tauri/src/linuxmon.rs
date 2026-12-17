@@ -115,34 +115,53 @@ fn x11_monitors() -> Option<Vec<XMon>> {
 #[cfg(target_os = "linux")]
 pub struct XFront { pub instance: String, pub class: String, pub title: String, pub fullscreen: bool }
 
+/// the window in front (None: no X server, or nothing active)
 #[cfg(target_os = "linux")]
 pub fn x11_front() -> Option<XFront> {
+    x11_windows()?.into_iter().find(|w| w.1).map(|w| w.0)
+}
+
+/// Every window the window manager lists (_NET_CLIENT_LIST), each with "it's the one in front". A game stays found
+/// while it's in the background (Echo's own settings in front, alt-tab), as /proc does outside the Flatpak.
+#[cfg(target_os = "linux")]
+pub fn x11_windows() -> Option<Vec<(XFront, bool)>> {
     use x11rb::connection::Connection as _;
     use x11rb::protocol::xproto::{AtomEnum, ConnectionExt as _};
     let (c, screen) = x11rb::connect(None).ok()?;
     let root = c.setup().roots.get(screen)?.root;
     let atom = |n: &str| c.intern_atom(false, n.as_bytes()).ok()?.reply().ok().map(|r| r.atom);
     let prop = |w: u32, a: u32, t: u32| c.get_property(false, w, a, t, 0, 4096).ok()?.reply().ok();
-    let active = atom("_NET_ACTIVE_WINDOW")?;
-    let win = prop(root, active, AtomEnum::WINDOW.into())?.value32()?.next().filter(|w| *w != 0)?;
-    let cls = prop(win, AtomEnum::WM_CLASS.into(), AtomEnum::STRING.into()).map(|p| p.value).unwrap_or_default();
-    let mut parts = cls.split(|b| *b == 0).map(|s| String::from_utf8_lossy(s).into_owned());
-    let (instance, class) = (parts.next().unwrap_or_default(), parts.next().unwrap_or_default());
-    let utf8 = atom("UTF8_STRING")?;
-    let title = atom("_NET_WM_NAME").and_then(|a| prop(win, a, utf8)).filter(|p| !p.value.is_empty())
-        .or_else(|| prop(win, AtomEnum::WM_NAME.into(), AtomEnum::STRING.into()))
-        .map(|p| String::from_utf8_lossy(&p.value).into_owned()).unwrap_or_default();
-    // full screen: the window manager says so, or the window covers a whole monitor (games that skip the hint)
-    let fs_atom = atom("_NET_WM_STATE_FULLSCREEN");
-    let state = atom("_NET_WM_STATE").and_then(|a| prop(win, a, AtomEnum::ATOM.into()));
-    let mut fullscreen = state.as_ref().and_then(|p| p.value32()).is_some_and(|mut v| v.any(|a| Some(a) == fs_atom));
-    if !fullscreen {
-        let g = c.get_geometry(win).ok()?.reply().ok()?;
-        let t = c.translate_coordinates(win, root, 0, 0).ok()?.reply().ok()?;
-        fullscreen = x11_monitors().unwrap_or_default().iter()
-            .any(|m| m.x == t.dst_x as i32 && m.y == t.dst_y as i32 && m.w == g.width as u32 && m.h == g.height as u32);
+    let active = atom("_NET_ACTIVE_WINDOW").and_then(|a| prop(root, a, AtomEnum::WINDOW.into()))
+        .and_then(|p| p.value32()?.next()).unwrap_or(0);
+    let mut wins: Vec<u32> = atom("_NET_CLIENT_LIST").and_then(|a| prop(root, a, AtomEnum::WINDOW.into()))
+        .and_then(|p| p.value32().map(|v| v.collect())).unwrap_or_default();
+    if active != 0 && !wins.contains(&active) {
+        wins.push(active);
     }
-    Some(XFront { instance, class, title, fullscreen })
+    let utf8 = atom("UTF8_STRING")?;
+    let (name_atom, state_atom, fs_atom) = (atom("_NET_WM_NAME"), atom("_NET_WM_STATE"), atom("_NET_WM_STATE_FULLSCREEN"));
+    let mons = x11_monitors().unwrap_or_default();
+    let mut out = Vec::new();
+    for win in wins {
+        let cls = prop(win, AtomEnum::WM_CLASS.into(), AtomEnum::STRING.into()).map(|p| p.value).unwrap_or_default();
+        let mut parts = cls.split(|b| *b == 0).map(|s| String::from_utf8_lossy(s).into_owned());
+        let (instance, class) = (parts.next().unwrap_or_default(), parts.next().unwrap_or_default());
+        let title = name_atom.and_then(|a| prop(win, a, utf8)).filter(|p| !p.value.is_empty())
+            .or_else(|| prop(win, AtomEnum::WM_NAME.into(), AtomEnum::STRING.into()))
+            .map(|p| String::from_utf8_lossy(&p.value).into_owned()).unwrap_or_default();
+        // full screen: the window manager says so, or the window covers a whole monitor (games that skip the hint)
+        let state = state_atom.and_then(|a| prop(win, a, AtomEnum::ATOM.into()));
+        let mut fullscreen = state.as_ref().and_then(|p| p.value32()).is_some_and(|mut v| v.any(|a| Some(a) == fs_atom));
+        if !fullscreen {
+            let g = c.get_geometry(win).ok().and_then(|r| r.reply().ok());
+            let t = c.translate_coordinates(win, root, 0, 0).ok().and_then(|r| r.reply().ok());
+            if let (Some(g), Some(t)) = (g, t) {
+                fullscreen = mons.iter().any(|m| m.x == t.dst_x as i32 && m.y == t.dst_y as i32 && m.w == g.width as u32 && m.h == g.height as u32);
+            }
+        }
+        out.push((XFront { instance, class, title, fullscreen }, win == active));
+    }
+    Some(out)
 }
 
 /// one monitor in the X server's list
