@@ -1283,7 +1283,7 @@ mod buffer_tests {
         segs.sort();
         assert_eq!(segs.len(), 3);
         let (list, out) = (dir.join("list.txt"), dir.join("clip.mp4"));
-        std::fs::write(&list, super::super::save::concat_list(&segs)).unwrap();
+        std::fs::write(&list, super::super::save::concat_list(&segs).body).unwrap();
         assert!(ok(ff().args(["-f", "concat", "-safe", "0", "-i"]).arg(&list)
             .args(["-map", "0:v", "-map", "0:a", "-c:v", "copy", "-c:a", "aac", "-f", "mp4"]).arg(&out)), "the pieces didn't join");
         let frames = Command::new("ffprobe").args(["-v", "error", "-select_streams", "v", "-show_entries", "packet=pts_time", "-of", "csv=p=0"])
@@ -1321,7 +1321,7 @@ mod buffer_tests {
         let len = std::fs::metadata(last).unwrap().len();
         std::fs::OpenOptions::new().write(true).open(last).unwrap().set_len(len * 6 / 10).unwrap();
         let list = dir.join("list.txt");
-        std::fs::write(&list, super::super::save::concat_list(&segs)).unwrap();
+        std::fs::write(&list, super::super::save::concat_list(&segs).body).unwrap();
         let out = dir.join("clip.mp4");
         let ok = Command::new(&ff)
             .args(["-hide_banner", "-loglevel", "error", "-y", "-f", "concat", "-safe", "0", "-i"]).arg(&list)
