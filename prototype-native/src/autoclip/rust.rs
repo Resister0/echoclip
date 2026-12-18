@@ -17,6 +17,8 @@ const TRIGGERS: [&str; 3] = ["+jump", "+reload", "inventory.toggle"];
 const COMBATLOG: &str = "combatlog";
 /// Rows can show up in several dumps, so the same target within this window is one kill.
 const DUPLICATE_SECS: f64 = 1.5;
+/// How long a missing/found Steam install lookup is reused.
+const STEAM_LOOKUP_SECS: f64 = 30.0;
 
 fn with_suffix(p: &Path, suffix: &str) -> PathBuf {
     let mut s: OsString = p.as_os_str().to_owned();
@@ -36,6 +38,9 @@ fn fnv1a_hex(bytes: &[u8]) -> String {
 /// The file with `combatlog` added to jump, reload and inventory binds (none already having it).
 /// Modern Rust writes binds unquoted (`bind space +jump`); older clients quote them (`bind space "+jump"`).
 fn patched(text: &str) -> Option<String> {
+    if !TRIGGERS.iter().any(|t| text.contains(t)) {
+        return None;
+    }
     let newline = if text.contains("\r\n") { "\r\n" } else { "\n" };
     let mut lines: Vec<String> = text.split(newline).map(String::from).collect();
     let mut changed = 0usize;
@@ -348,11 +353,31 @@ fn running_game() -> Option<(PathBuf, Option<String>)> {
 }
 
 /// Any Rust running now (whatever folder or version), else the Steam install.
-fn detect() -> Option<Target> {
+fn detect(steam: &mut Option<(f64, Option<PathBuf>)>, now: f64) -> Option<Target> {
     if let Some((dir, log_arg)) = running_game() {
         return Some(target_for(dir, log_arg));
     }
-    super::steam_game("Rust").map(|dir| target_for(dir, None))
+    steam_rust(steam, now, || super::steam_game("Rust")).map(|dir| target_for(dir, None))
+}
+
+/// Registry and library-folders lookups are not free, so the Steam install found (or missing) is reused.
+fn steam_rust(
+    cache: &mut Option<(f64, Option<PathBuf>)>,
+    now: f64,
+    lookup: impl FnOnce() -> Option<PathBuf>,
+) -> Option<PathBuf> {
+    if let Some((at, found)) = cache.as_ref() {
+        if now - *at < STEAM_LOOKUP_SECS {
+            match found {
+                Some(dir) if dir.is_dir() => return Some(dir.clone()),
+                Some(_) => {}
+                None => return None,
+            }
+        }
+    }
+    let found = lookup();
+    *cache = Some((now, found.clone()));
+    found
 }
 
 /// Seconds since the epoch of the line's leading timestamp.
@@ -399,6 +424,13 @@ impl Parser {
 
     // Columns: time attacker [id] target [id] weapon ammo area distance old_hp new_hp info hits integrity travel mismatch desync
     fn combat_row(&mut self, line: &str, dump: f64) -> Option<Hit> {
+        // Ordinary log lines are far more common than combat rows: reject them before splitting into columns.
+        if !line.trim_start().as_bytes().first().map_or(false, |b| b.is_ascii_digit())
+            || !line.contains(" you ")
+            || !(line.contains(" killed ") || line.contains(" (killed) "))
+        {
+            return None;
+        }
         let cols: Vec<&str> = line.split(' ').filter(|c| !c.is_empty()).collect();
         if cols.len() < 14 || cols[1] != "you" || !cols[0].ends_with('s') {
             return None;
@@ -433,6 +465,7 @@ pub fn run(stop: Stop) {
     let mut current: Option<Target> = None;
     let mut next_detect = 0.0;
     let mut next_binds = 0.0;
+    let mut steam_cache: Option<(f64, Option<PathBuf>)> = None;
     let mut watched: Option<PathBuf> = None;
     let mut open: Option<u64> = None;
     let mut rest: Vec<u8> = vec![];
@@ -440,7 +473,7 @@ pub fn run(stop: Stop) {
     while !stop.nap(500) {
         let now = now_secs();
         if now >= next_detect {
-            current = detect();
+            current = detect(&mut steam_cache, now);
             next_detect = now + 2.0;
         }
         let Some(t) = current.as_ref() else {
@@ -580,6 +613,34 @@ mod tests {
     }
 
     #[test]
+    fn steam_fallback_lookup_is_reused() {
+        let dir = std::env::temp_dir().join(format!("echo-rust-steam-cache-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let _ = std::fs::create_dir_all(&dir);
+        let mut cache = None;
+        let lookups = std::cell::Cell::new(0usize);
+        let run = |cache: &mut Option<(f64, Option<PathBuf>)>, at: f64, found: Option<PathBuf>| {
+            steam_rust(cache, at, || {
+                lookups.set(lookups.get() + 1);
+                found
+            })
+        };
+        assert_eq!(run(&mut cache, 100.0, Some(dir.clone())), Some(dir.clone()));
+        assert_eq!(run(&mut cache, 110.0, Some(dir.clone())), Some(dir.clone()));
+        assert_eq!(lookups.get(), 1);
+        // past the window it is looked up again
+        assert_eq!(run(&mut cache, 131.0, Some(dir.clone())), Some(dir.clone()));
+        assert_eq!(lookups.get(), 2);
+        // an install that went away is looked up again right away
+        let _ = std::fs::remove_dir_all(&dir);
+        assert_eq!(run(&mut cache, 132.0, None), None);
+        assert_eq!(lookups.get(), 3);
+        // and a missing one is not looked up again until the window passes
+        assert_eq!(run(&mut cache, 140.0, Some(dir.clone())), None);
+        assert_eq!(lookups.get(), 3);
+    }
+
+    #[test]
     fn logfile_argument_parsing() {
         let cmd = "\"C:\\Temp\\rust2275_clone\\Game\\RustClient.exe\" +connect 127.0.0.1:28037 -logFile \"C:\\Temp\\opencode\\client2275_test20.log\"";
         assert_eq!(logfile_arg(cmd).as_deref(), Some("C:\\Temp\\opencode\\client2275_test20.log"));
@@ -648,7 +709,8 @@ mod tests {
             return;
         }
         let (dir, log_arg) = running_game().expect("running game dir");
-        let t = detect().expect("target");
+        let mut steam_cache = None;
+        let t = detect(&mut steam_cache, now_secs()).expect("target");
         println!("live dir={} log_arg={:?} keys={} log={}", dir.display(), log_arg, t.keys.display(), t.log.display());
         assert!(t.keys.exists(), "missing keys {}", t.keys.display());
         assert!(t.log.exists(), "missing log {}", t.log.display());
