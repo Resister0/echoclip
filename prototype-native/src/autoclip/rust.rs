@@ -642,8 +642,8 @@ mod tests {
 
     #[test]
     fn logfile_argument_parsing() {
-        let cmd = "\"C:\\Temp\\rust2275_clone\\Game\\RustClient.exe\" +connect 127.0.0.1:28037 -logFile \"C:\\Temp\\opencode\\client2275_test20.log\"";
-        assert_eq!(logfile_arg(cmd).as_deref(), Some("C:\\Temp\\opencode\\client2275_test20.log"));
+        let cmd = "\"C:\\Temp\\rust_test_clone\\Game\\RustClient.exe\" +connect 127.0.0.1:28037 -logFile \"C:\\Temp\\opencode\\client_test20.log\"";
+        assert_eq!(logfile_arg(cmd).as_deref(), Some("C:\\Temp\\opencode\\client_test20.log"));
         assert_eq!(logfile_arg("RustClient.exe -logfile /tmp/rust.log").as_deref(), Some("/tmp/rust.log"));
         assert_eq!(logfile_arg("RustClient.exe -logFile=\"C:\\a b\\out.log\"").as_deref(), Some("C:\\a b\\out.log"));
         assert_eq!(logfile_arg("RustClient.exe /logfile C:\\log.txt").as_deref(), Some("C:\\log.txt"));
