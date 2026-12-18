@@ -4,11 +4,19 @@
 //! A source (cs2.rs, lol.rs, ...) turns that into hits; here they are grouped into one moment and saved.
 mod cs2;
 mod dota;
+mod fortnite;
 mod lol;
 mod minecraft;
+mod pubg;
+mod r6;
 mod rocket;
+mod robrun;
+mod runescape;
+mod rust;
 mod shout;
 mod steam;
+mod steam_timeline;
+mod warthunder;
 
 use crate::settings::Store;
 use echo_core::recorder::log_line;
@@ -17,7 +25,7 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, SystemTime};
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub enum Src { Cs2, Dota, Lol, Rocket, Minecraft, Steam, Shout }
+pub enum Src { Cs2, Dota, Lol, Rocket, Minecraft, Steam, Shout, Rsdw, WarThunder, Rust, Pubg, Fortnite, SteamTimeline, R6, RobRun }
 
 /// (settings key, what it's called, on from the start)
 pub type Event = (&'static str, &'static str, bool);
@@ -31,7 +39,7 @@ pub struct Source {
     pub events: &'static [Event],
 }
 
-pub const SOURCES: [Source; 7] = [
+pub const SOURCES: [Source; 15] = [
     Source { src: Src::Cs2, key: "auto_cs2", name: "Counter-Strike 2", sub: "Through Valve's Game State Integration. Echo puts a small file into the game's cfg folder; restart the game once.", events: cs2::EVENTS },
     Source { src: Src::Dota, key: "auto_dota", name: "Dota 2", sub: "Through Valve's Game State Integration. Echo puts a small file into the game's cfg folder; add -gamestateintegration to the game's launch options in Steam once.", events: dota::EVENTS },
     Source { src: Src::Lol, key: "auto_lol", name: "League of Legends", sub: "Through the game's own live data on this PC. Nothing to set up.", events: lol::EVENTS },
@@ -39,6 +47,14 @@ pub const SOURCES: [Source; 7] = [
     Source { src: Src::Minecraft, key: "auto_mc", name: "Minecraft", sub: "From the Java Edition log file, with the game in English.", events: minecraft::EVENTS },
     Source { src: Src::Steam, key: "auto_steam", name: "Steam achievements", sub: "Any Steam game, from the achievements Steam keeps on this PC.", events: steam::EVENTS },
     Source { src: Src::Shout, key: "auto_shout", name: "When you shout", sub: "A sudden yell or big laugh into your microphone while a game is open, in any game. A muted mic never counts.", events: shout::EVENTS },
+    Source { src: Src::Rsdw, key: "auto_rsdw", name: "RuneScape: Dragonwilds", sub: "From the game's log file.", events: runescape::EVENTS },
+    Source { src: Src::WarThunder, key: "auto_wt", name: "War Thunder", sub: "From the game's local HUD feed on this PC.", events: warthunder::EVENTS },
+    Source { src: Src::Rust, key: "auto_rust", name: "Rust", sub: "From the game's log. Echo also adds the combat log to three key binds in keys.cfg; turning this off removes it again.", events: rust::EVENTS },
+    Source { src: Src::Pubg, key: "auto_pubg", name: "PUBG: Battlegrounds", sub: "From the match replays the game saves on this PC.", events: pubg::EVENTS },
+    Source { src: Src::Fortnite, key: "auto_fortnite", name: "Fortnite", sub: "From the match replays the game saves on this PC (Record Replays has to be on).", events: fortnite::EVENTS },
+    Source { src: Src::SteamTimeline, key: "auto_stl", name: "Steam timeline", sub: "Markers games send to Steam's Game Recording (WARDOGS and Deadlock).", events: steam_timeline::EVENTS },
+    Source { src: Src::R6, key: "auto_r6", name: "Rainbow Six Siege", sub: "From the match replays the game saves on this PC.", events: r6::EVENTS },
+    Source { src: Src::RobRun, key: "auto_robrun", name: "Rob Run", sub: "From the game's log file. Only marks the moment; no clip is saved by itself.", events: robrun::EVENTS },
 ];
 
 /// Games that need the maker's OK before a public build may use them (League: Riot's product registration) only show
@@ -246,6 +262,14 @@ fn start(src: Src) -> Stop {
         Src::Minecraft => minecraft::run(s),
         Src::Steam => steam::run(s),
         Src::Shout => shout::run(s),
+        Src::Rsdw => runescape::run(s),
+        Src::WarThunder => warthunder::run(s),
+        Src::Rust => rust::run(s),
+        Src::Pubg => pubg::run(s),
+        Src::Fortnite => fortnite::run(s),
+        Src::SteamTimeline => steam_timeline::run(s),
+        Src::R6 => r6::run(s),
+        Src::RobRun => robrun::run(s),
     });
     stop
 }
@@ -288,8 +312,25 @@ fn unset(src: Src) {
         Src::Cs2 => cs2::remove(),
         Src::Dota => dota::remove(),
         Src::Rocket => rocket::restore(),
+        Src::Rust => rust::restore(),
         _ => {}
     }
+}
+
+/// %LOCALAPPDATA% on Windows, the XDG data folder elsewhere.
+pub fn local_app_data() -> Option<std::path::PathBuf> {
+    if cfg!(windows) {
+        std::env::var("LOCALAPPDATA").ok().filter(|s| !s.is_empty()).map(std::path::PathBuf::from)
+    } else {
+        std::env::var("XDG_DATA_HOME").ok().filter(|s| !s.is_empty()).map(std::path::PathBuf::from)
+            .or_else(|| std::env::var("HOME").ok().map(|h| std::path::PathBuf::from(h).join(".local/share")))
+    }
+}
+
+/// A hit for something that happened at `at` still fits in the recorder's buffer.
+pub fn recent(at: f64) -> bool {
+    let now = now_secs();
+    at <= now + 2.0 && now - at <= crate::rec_core::buffer_secs().max(5.0) - 1.0
 }
 
 /// Is the whole moment in a clip the player just saved themself?

@@ -33,6 +33,11 @@ minisign-verify = "0.2"
 # 16 Dec 2026: copying text through Echo's own window when no clipboard tool exists (lib_net::slint_copy, Linux)
 i-slint-core = "=1.18.1"
 base64 = "0.22"
+# auto-clips: Fortnite / Rainbow Six Siege replays (AES-256-ECB eliminations, zlib settings, zstd frames)
+aes = "0.8"
+cipher = { version = "0.4", features = ["block-padding"] }
+flate2 = "1"
+zstd = "0.13"
 
 [target.'cfg(windows)'.dependencies]
 # tray icon + menu (same crate Tauri used for Echo's tray)

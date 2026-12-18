@@ -140,7 +140,7 @@ mod tests {
         segs.sort();
         let (list, out) = (dir.join("list.txt"), dir.join("clip.mp4"));
         let join = || {
-            fs::write(&list, save::concat_list(&segs)).unwrap();
+            fs::write(&list, save::concat_list(&segs).body).unwrap();
             ok(ff().args(["-f", "concat", "-safe", "0", "-i"]).arg(&list).args(["-map", "0:v", "-map", "0:a", "-c:v", "copy", "-c:a", "aac", "-f", "mp4"]).arg(&out))
         };
         assert!(!join(), "the pieces have a picture already: this test makes them the wrong way");
