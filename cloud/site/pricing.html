@@ -88,8 +88,19 @@
 <main id="top" class="sub sub--pricing">
 <section class="center">
   <div class="wrap">
-    <h1>Echo Premium</h1>
-    <p class="sub">Optional storage for Echo: back up your clips, get them on every PC and share links that play right in Discord. It starts with 5 GB free; if you ever need more space, you can add it from inside Echo.</p>
+    <div class="ec-phead">
+      <div>
+        <h1>Echo Premium</h1>
+        <p class="sub">Optional storage for Echo: back up your clips, get them on every PC and share links that play right in Discord. It starts with 5 GB free; if you ever need more space, you can add it from inside Echo.</p>
+      </div>
+      <!-- 19 Dec 2026: the tip in the empty space by the heading, apart from the plans so it isn't read as one of them -->
+      <div class="ec-tipcard">
+        <b><span class="ec-tip__ic" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 20S4 15.2 4 9.6A4.3 4.3 0 0 1 12 7.3a4.3 4.3 0 0 1 8 2.3C20 15.2 12 20 12 20z"/></svg></span>Just want to support Echo?</b>
+        <p>Give a tip of any size. It doesn't add anything in Echo.</p>
+        <a class="btn btn--primary" data-look="tip-top" href="https://www.paypal.com/ncp/payment/U4FZ379NFV2LU" rel="noopener" target="_blank">Give a tip</a>
+        <span class="ec-tip__ways"><span>PayPal</span><span>Apple Pay</span><span>Card</span></span>
+      </div>
+    </div>
 
     <div class="toggle" role="group" aria-label="Billing period">
       <button type="button" class="on" data-int="month">Monthly</button>
@@ -134,6 +145,23 @@
       <div class="card" data-look="x-1440"><h3>Links in 1440p</h3><p>Clips recorded in 1440p or more keep it in Echo Cloud, instead of 1080p. From Echo 2.0.34.</p></div>
       <div class="card" data-look="x-look"><h3>A page that looks like you</h3><p>A background from one of your clips or a picture, a banner, a moving profile picture, a second colour and ring styles.</p></div>
       <div class="card" data-look="x-page"><h3>More on your page</h3><p>The Echo Premium badge, links to Twitch, YouTube and more, Best moments and Setup, 12 pinned clips instead of 6, and a badge for every whole year.</p></div>
+    </div>
+  </div>
+</section>
+
+<!-- 19 Dec 2026: a tip goes through PayPal (Polar's rules don't allow tips). It gives nothing in Echo, so it says so -->
+<section id="tip" data-seen="sec-tip">
+  <div class="wrap">
+    <div class="ec-tip">
+      <span class="ec-tip__ic" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 20S4 15.2 4 9.6A4.3 4.3 0 0 1 12 7.3a4.3 4.3 0 0 1 8 2.3C20 15.2 12 20 12 20z"/></svg></span>
+      <div class="ec-tip__txt">
+        <h2>Support Echo with a tip</h2>
+        <p>Echo is free and made by one person. If it saves your best moments, a tip of any size helps keep it going. It doesn't change your plan or add anything in Echo.</p>
+      </div>
+      <div class="ec-tip__go">
+        <a class="btn btn--primary ec-tip__btn" data-look="tip" href="https://www.paypal.com/ncp/payment/U4FZ379NFV2LU" rel="noopener" target="_blank">Give a tip</a>
+        <span class="ec-tip__ways"><span>PayPal</span><span>Apple Pay</span><span>Card</span></span>
+      </div>
     </div>
   </div>
 </section>

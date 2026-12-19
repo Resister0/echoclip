@@ -35,8 +35,9 @@
 <section class="cz-sec"><h2>Account</h2>
   <dl class="st-dl"><dt>Email</dt><dd>${esc(m.email)}${m.email ? `<button class="st-edit" type="button" id="st-email">Change</button>` : ""}</dd><dt>Plan</dt><dd>${esc(plan)}</dd></dl>
   ${s.paying ? `<p class="cz-fine">A new email here doesn't change the one Polar sends your receipts to - change that under Change or cancel plan.</p>` : ""}
-  <div class="st-row">${s.paying ? `<button class="cz-b" type="button" id="st-manage">Change or cancel plan</button>` : `<button class="cz-b${m.plan === "free" ? " primary" : ""}" type="button" id="st-plans">${m.plan === "free" ? "Get more space" : "Choose a paid plan"}</button>`}<a class="st-more" href="/pricing">What each plan gives</a></div>
-  <p class="cz-fine">${s.paying ? "Opens your subscription with Polar, who handle the payments: a bigger or smaller plan, monthly or yearly, your card, or cancel." : "Pay by card with Polar, who handle the payments. Cancel any time."}</p>
+  <div class="st-row">${s.paying ? `<button class="cz-b" type="button" id="st-manage">Change or cancel plan</button>` : `<button class="cz-b${m.plan === "free" ? " primary" : ""}" type="button" id="st-plans">${m.plan === "free" ? "Get more space" : m.gift ? "Buy a bigger plan" : "Choose a paid plan"}</button>`}<a class="st-more" href="/pricing">What each plan gives</a></div>
+  <p class="cz-fine">${s.paying ? "Opens your subscription with Polar, who handle the payments: a bigger or smaller plan, monthly or yearly, your card, or cancel."
+    : m.gift ? `Echo gave you this plan, so there's nothing to pay${m.until ? ` until ${new Date(m.until * 1000).toLocaleDateString()}` : ""}. A plan you buy takes its place. Pay by card with Polar, who handle the payments.` : "Pay by card with Polar, who handle the payments. Cancel any time."}</p>
   <div id="st-planlist" hidden></div></section>
 <section class="cz-sec" id="st-dc-sec"><h2>Discord</h2>${s.discord
     ? `<p class="cz-fine">Linked as <b>${esc(s.discord)}</b>. You can sign in with Discord, and your roles in the Echo Discord show as badges on your page. Your Discord name is never shown on your page.</p><div class="st-row"><button class="cz-b ghost" type="button" id="st-dc-x">Unlink Discord</button></div>`
@@ -151,11 +152,22 @@
     if (!list.length) { box.innerHTML = `<p class="cz-fine bad">Couldn't load the plans. Try again in a moment.</p>`; return; }
     const money = (v, c) => { try { return new Intl.NumberFormat(document.documentElement.lang || "en", { style: "currency", currency: c }).format(v); } catch { return `${v} ${c}`; } };
     const size = (g) => (g >= 1000 ? `${g / 1000} TB` : `${g} GB`);
+    // the size you have now in GB (0 = free); quota is in bytes, counted 1000 or 1024 to a GB
+    const q = s.me.plan === "free" ? 0 : Number(s.me.quota) || 0, near = (g) => Math.min(Math.abs(q - g * 1e9), Math.abs(q - g * 2 ** 30)) < g * 1e9 * 0.05;
+    const mine = q ? (list.find((p) => near(p.gb)) || { gb: Math.round(q / 1e9) }).gb : 0;
+    const m = s.me;
     const drawList = () => {
       const now = list.filter((p) => p.interval === interval);
       box.innerHTML = `<div class="cz-seg" role="radiogroup" aria-label="How often you pay">${[["month", "Monthly"], ["year", "Yearly"]].map(([k, n]) =>
         `<label><input type="radio" name="st-int" value="${k}"${interval === k ? " checked" : ""}><span>${n}</span></label>`).join("")}</div>
-        <ul class="st-plans">${now.map((p) => `<li><span><b>${size(p.gb)}</b><small>${money(p.price, p.currency)} a ${interval === "year" ? "year" : "month"}</small></span><button class="cz-b small" type="button" data-buy="${esc(p.id)}">Choose</button></li>`).join("")}</ul>`;
+        <ul class="st-plans">${now.map((p) => {
+          // 19 Dec 2026: the list knows the plan you have. Echo gave it: the same size or less is no use while it lasts for
+          // good (one that ends on a day can be kept by buying it)
+          const have = mine && Math.abs(p.gb - mine) < 1, less = mine && p.gb < mine - 1, no = m.gift && !m.until && (have || less);
+          const tag = have ? '<i class="st-now">Your plan</i>' : "";
+          const why = no ? (have ? "You have this size" : "Less than you have") : have && m.gift && m.until ? "Keep it after " + new Date(m.until * 1000).toLocaleDateString() : "";
+          return `<li${no && !have ? ' class="st-off"' : ""}><span><b>${size(p.gb)}${tag}</b><small>${money(p.price, p.currency)} a ${interval === "year" ? "year" : "month"}${why ? " · " + why : ""}</small></span>${no ? "" : `<button class="cz-b small" type="button" data-buy="${esc(p.id)}">${have ? "Keep it" : less ? "Choose" : mine ? "Get more" : "Choose"}</button>`}</li>`;
+        }).join("")}</ul>`;
       box.querySelectorAll('input[name="st-int"]').forEach((e) => e.onchange = () => { interval = e.value; drawList(); });
       box.querySelectorAll("[data-buy]").forEach((b) => b.onclick = async () => {
         b.disabled = true;

@@ -209,6 +209,10 @@ fn open_lib() -> Result<libloading::Library, String> {
         }
     }
     let mut tried = vec![];
+    #[cfg(windows)]
+    if let Some(d) = dirs.first() {
+        vulkan_fallback(d, &mut tried);
+    }
     let mut lib = None;
     // ECHO_MPV_LIB=<file>: load exactly this libmpv first (testing the AppImage's bundled one on a PC that has mpv)
     if let Some(p) = std::env::var_os("ECHO_MPV_LIB") {
@@ -239,7 +243,7 @@ fn open_lib() -> Result<libloading::Library, String> {
                         break 'outer;
                     }
                     // e.g. one of ITS libraries is missing: say so instead of a bare "not found"
-                    Err(e) => tried.push(format!("{}: {e}", p.display())),
+                    Err(e) => tried.push(format!("{}: {}", p.display(), why(&e))),
                 }
             }
         }
@@ -253,12 +257,12 @@ fn open_lib() -> Result<libloading::Library, String> {
                 lib = Some(l);
                 break 'outer;
             }
-            Err(e) => tried.push(format!("{n}: {e}")),
+            Err(e) => tried.push(format!("{n}: {}", why(&e))),
         }
     }
     // shown as "Can't play: ..." in the player; Linux: say which package brings it
     let hint = if cfg!(windows) {
-        ""
+        " - updating the graphics driver usually fixes this"
     } else {
         " - install mpv (Fedora/Nobara: mpv-libs, Ubuntu/Debian: libmpv2 or libmpv1, Arch: mpv)"
     };
@@ -268,6 +272,37 @@ fn open_lib() -> Result<libloading::Library, String> {
         "libmpv not found"
     };
     lib.ok_or_else(|| format!("{what}{hint} ({})", tried.join("; ")))
+}
+
+/// a load error with Windows' own reason ("LoadLibraryExW failed" alone hid which file was missing)
+fn why(e: &libloading::Error) -> String {
+    match std::error::Error::source(e) {
+        Some(s) => format!("{e}: {s}"),
+        None => e.to_string(),
+    }
+}
+
+/// 19 Dec 2026: Windows' libmpv-2.dll needs vulkan-1.dll, which comes with a graphics driver. A PC with only Windows'
+/// basic display driver, a virtual machine or Windows Server has none, and libmpv didn't load ("LoadLibraryExW
+/// failed", a player that never starts). Echo ships the Vulkan loader in vulkan\ (not next to the exe, so it never
+/// takes the place of the PC's own) and loads it only when Windows has none; libmpv then uses the one already loaded.
+/// mpv still draws with Direct3D or OpenGL there: the loader alone finds no Vulkan driver, which mpv handles.
+#[cfg(windows)]
+fn vulkan_fallback(dir: &std::path::Path, tried: &mut Vec<String>) {
+    // SAFETY: Windows' own Vulkan loader by its usual name; loading it only runs its start-up code.
+    if unsafe { libloading::Library::new("vulkan-1.dll") }.is_ok() {
+        return;
+    }
+    let p = dir.join("vulkan").join("vulkan-1.dll");
+    if !p.exists() {
+        return;
+    }
+    // SAFETY: the Khronos Vulkan loader Echo ships, by its full path.
+    match unsafe { libloading::Library::new(&p) } {
+        // kept loaded for good, so libmpv's import finds it
+        Ok(l) => std::mem::forget(l),
+        Err(e) => tried.push(format!("{}: {}", p.display(), why(&e))),
+    }
 }
 
 /// Linux: `lib` is the AppImage's bundled one (in usr/lib next to usr/bin) and its helper check says it crashes here

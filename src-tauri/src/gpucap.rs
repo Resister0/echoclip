@@ -1491,6 +1491,7 @@ trait FrameSrc {
     fn grab_waiting(&mut self, _ms: u32) -> Option<Duration> { self.grab(); None } // may wait _ms for a refresh: how long it did
     /// that frame as NV12 in pool slot `i`
     fn convert(&self, i: usize) -> Result<&ID3D11Texture2D, String>;
+    fn hand_shot(&self) {} // a screenshot waits for the frame (HDR monitors, hdrshot.rs)
 }
 
 impl FrameSrc for Capture {
@@ -1503,6 +1504,8 @@ impl FrameSrc for Capture {
     fn grab(&mut self) { Capture::grab(self) }
     fn grab_waiting(&mut self, ms: u32) -> Option<Duration> { (self.wait_ms, self.waited) = (ms, None); Capture::grab(self); self.wait_ms = 0; self.waited.take() }
     fn convert(&self, i: usize) -> Result<&ID3D11Texture2D, String> { Capture::convert(self, i) }
+    // SAFETY: the capture's own device, context and frame texture.
+    fn hand_shot(&self) { if self.hdr.is_some() { unsafe { crate::hdrshot::serve(&self.device, &self.ctx, &self.bgra, self.width, self.height, self.log) } } }
 }
 
 /// Test hook: the encoder "refuses" every max QP below 51 (the dark-scene boost must switch itself off)
@@ -1819,12 +1822,22 @@ fn write_all(pipe: HANDLE, mut data: &[u8]) -> bool {
     true
 }
 
+/// Windows N without the Media Feature Pack has no mfplat.dll. It's delay-loaded (prototype-native/.cargo/config.toml),
+/// so Echo starts there; calling into it would crash, so the recorder asks this first and uses ffmpeg's encoders.
+pub fn mf_missing() -> bool {
+    // SAFETY: mfplat.dll is Windows' own Media Foundation library; loading it only runs its start-up code.
+    unsafe { libloading::Library::new("mfplat.dll") }.is_err()
+}
+
 /// Runs until `stop` is set or ffmpeg goes away. Call on its own thread.
 pub fn run(pipe: Pipe, stop: Arc<AtomicBool>, o: Opts, log: Log) {
     let pipe = HANDLE(pipe.0 as _);
     // 21 Nov 2026: this thread = capture + encoder feeding, kept apart in the performance numbers (recorder.rs PERF_TIDS)
     crate::recorder::PERF_TIDS[0].store(crate::recorder::os_thread_id(), Ordering::Relaxed);
     let res = (|| -> Result<(), String> {
+        if mf_missing() {
+            return Err("Media Foundation isn't on this PC".into());
+        }
         unsafe { // SAFETY: COM / Media Foundation start-up on this thread.
             let _ = CoInitializeEx(None, COINIT_MULTITHREADED);
             MFStartup(MF_VERSION, MFSTARTUP_FULL).map_err(e("MFStartup"))?;
@@ -1832,8 +1845,10 @@ pub fn run(pipe: Pipe, stop: Arc<AtomicBool>, o: Opts, log: Log) {
         let pool = 8;
         let mut cap = Capture::new(pool, &o, log)?;
         log(&format!("gpu: capturing {}x{} -> {}x{} @{}fps (zero-copy)", cap.width, cap.height, cap.out_w, cap.out_h, o.fps));
+        crate::hdrshot::ACTIVE.store(cap.hdr.is_some(), Ordering::Relaxed);
         encode(&mut cap, pool, pipe, &stop, &o, log)
     })();
+    crate::hdrshot::ACTIVE.store(false, Ordering::Relaxed);
     if let Err(err) = res {
         log(&format!("gpu: failed: {err}"));
     }
@@ -1911,6 +1926,7 @@ fn encode(cap: &mut impl FrameSrc, pool: usize, pipe: HANDLE, stop: &AtomicBool,
             rep.tick(n, now, log); // once a minute: fed / new screen pictures / encoded
             let (pics, waited) = (crate::framecount::NEW_PICS.load(Ordering::Relaxed), crate::encsteps::time(Step::Grab, || cap.grab_waiting(vlock.wait_ms())));
             vlock.after(crate::framecount::NEW_PICS.load(Ordering::Relaxed) != pics, waited, frame);
+            cap.hand_shot();
             let taken = fp.sample(n as i64 * dur); // when the picture was taken (framepipe.rs)
             let c = &*cap;
             let tex = crate::encsteps::time(Step::Convert, move || c.convert((n as usize) % pool))?;
@@ -2063,8 +2079,10 @@ pub fn run_raw(pipe: Pipe, stop: Arc<AtomicBool>, o: Opts, size: std::sync::mpsc
         if size.send(Ok((cap.out_w, cap.out_h))).is_err() {
             return Err("started too late".into());
         }
+        crate::hdrshot::ACTIVE.store(cap.hdr.is_some(), Ordering::Relaxed);
         raw_frames(&mut cap, &ctx, &mut back, pipe, &stop, o.fps)
     })();
+    crate::hdrshot::ACTIVE.store(false, Ordering::Relaxed);
     if let Err(err) = res {
         log(&format!("gpu: read back failed: {err}"));
         let _ = size.send(Err(err));
@@ -2101,6 +2119,7 @@ fn raw_frames(cap: &mut Capture, ctx: &ID3D11DeviceContext, back: &mut ReadBack,
         }
         FRAMES.fetch_add(1, Ordering::Relaxed);
         cap.grab();
+        cap.hand_shot();
         let tex = cap.convert((n % 2) as usize)?;
         let ok = unsafe { // SAFETY: the capture's own context and textures; WriteFile gets a slice that outlives it.
             back.push(ctx, tex);

@@ -159,6 +159,10 @@ fn steady_ts_fixed(fps: u32) -> String {
 }
 #[cfg(windows)]
 fn gpu_input(i: usize, stop: &Arc<AtomicBool>, cfg: &Settings, window: isize) -> Option<(Vec<String>, String)> {
+    if crate::gpucap::mf_missing() {
+        log_line("gpu: Media Foundation isn't on this PC (Windows N without the Media Feature Pack): ffmpeg encodes instead");
+        return None;
+    }
     let name = format!(r"\\.\pipe\clipper_v_{}_{}_{}", std::process::id(), i,
         SystemTime::now().duration_since(SystemTime::UNIX_EPOCH).map(|d| d.as_millis()).unwrap_or(0));
     let pipe = match crate::gpucap::create_pipe(&name) {

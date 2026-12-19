@@ -520,6 +520,6 @@ if (document.querySelector(".plan .price[data-month]")) (() => {
 
 // the account button in the header (account.js). Its texts stand here too, so they're translated with the rest.
 (() => {
-  [ECT("Sign in"), ECT("Sign out"), ECT("Your profile"), ECT("No profile yet"), ECT("My links"), ECT("Customise your page"), ECT("Settings"), ECT("Echo Premium"), ECT("ends")].length;
+  [ECT("Sign in"), ECT("Sign out"), ECT("Your profile"), ECT("No profile yet"), ECT("Make your profile"), ECT("My links"), ECT("Customise your page"), ECT("Settings"), ECT("Echo Premium"), ECT("ends")].length;
   const s = document.createElement("script"); s.src = "/account.js"; document.head.append(s);
 })();

@@ -129,6 +129,16 @@ jobs:
           cp dl/*/bin/ffmpeg.exe dl/*/bin/ffprobe.exe tools/
           cp dl/rclone-*/rclone.exe tools/
           ls -la tools
+          # 19 Dec 2026: the Khronos Vulkan loader (LunarG's Vulkan Runtime 1.4.370.0, MIT / Apache-2.0, signed by LunarG).
+          # libmpv-2.dll needs vulkan-1.dll, which only a graphics driver brings: without one (basic display driver, a VM,
+          # Windows Server) the player never started. In vulkan\, not next to the exe: Echo loads it only when Windows
+          # has none (prototype-native/src/mpv.rs vulkan_fallback), so it never takes the place of a PC's own.
+          curl -fsSL --retry 3 -o dl/vk.zip "https://sdk.lunarg.com/sdk/download/1.4.370.0/windows/vulkan-runtime-components.zip?u="
+          echo "c6da9e9a9cd77302e93fa4d1c5e1bbe7587abad80108d5dbebebe0d9ee9dd82f  dl/vk.zip" | sha256sum -c -
+          if command -v unzip >/dev/null; then (cd dl && unzip -q vk.zip); else (cd dl && 7z x -y -bso0 -bsp0 vk.zip); fi
+          mkdir -p vulkan
+          cp dl/VulkanRT-X64-1.4.370.0-Components/x64/vulkan-1.dll dl/VulkanRT-X64-1.4.370.0-Components/VulkanRT-License.txt vulkan/
+          echo "9498883131ff5cf0519700bdcda52713c917b2355cc277af8fade5fd2fe45969  vulkan/vulkan-1.dll" | sha256sum -c -
           test -f target/release/EchoClip.exe && test -f libmpv-2.dll
           if [ -n "$SIGN" ]; then
             # the Microsoft Store (policy 10.2.9) wants every program file in the installer signed, not only Echo's own:
@@ -144,14 +154,14 @@ jobs:
           # from inside Echo began to fail ("Failed to kill Echo"). Raise it only after reading the diff of the template's
           # installer.nsi + includes/process.nsh and running .claude/skills/echo-build-test/nsis-hook-test.sh
           npx --yes @tauri-apps/cli@2.13.1 bundle --bundles nsis \
-            --config '{"mainBinaryName":"EchoClip","bundle":{"active":true'"$UPD"',"licenseFile":"windows/installer-notice.txt","resources":{"tools/*":"tools/","libmpv-2.dll":"libmpv-2.dll"},"windows":{'"$SIGN"'"webviewInstallMode":{"type":"skip"},"nsis":{"installMode":"currentUser","installerHooks":"windows/hooks.nsh","installerIcon":"icons/icon.ico","headerImage":"windows/header.bmp","sidebarImage":"windows/sidebar.bmp"}}}}'
+            --config '{"mainBinaryName":"EchoClip","bundle":{"active":true'"$UPD"',"licenseFile":"windows/installer-notice.txt","resources":{"tools/*":"tools/","vulkan/*":"vulkan/","libmpv-2.dll":"libmpv-2.dll"},"windows":{'"$SIGN"'"webviewInstallMode":{"type":"skip"},"nsis":{"installMode":"currentUser","installerHooks":"windows/hooks.nsh","installerIcon":"icons/icon.ico","headerImage":"windows/header.bmp","sidebarImage":"windows/sidebar.bmp"}}}}'
           cp target/release/bundle/nsis/*-setup.exe ../Echo-Setup.exe
           cp target/release/bundle/nsis/*-setup.exe.sig ../Echo-Setup.exe.sig || echo "no update signature (secret TAURI_SIGNING_PRIVATE_KEY missing)"
           # the portable download (10 Nov 2026): the native app needs libmpv-2.dll (video player) next to it and its
           # tools/ (ffmpeg, ffprobe, rclone) like the installed copy - one zip: unpack anywhere, run EchoClip.exe
           rm -rf portable && mkdir -p portable/Echo
           cp target/release/EchoClip.exe libmpv-2.dll portable/Echo/
-          cp -r tools portable/Echo/
+          cp -r tools vulkan portable/Echo/
           if [ -n "$SIGN" ]; then
             # MSYS_NO_PATHCONV: Git Bash turned signtool's /fd, /pa ... into paths ("File not found: C:/Program
             # Files/Git/pa", run #50) - the portable exe stayed unsigned and verify failed although the setup IS signed

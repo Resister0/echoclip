@@ -39,11 +39,13 @@ import { clipVideoData } from "./clipdata.js";
 import { indexNow } from "./indexnow.js";
 import { pcBack } from "./pcback.js";
 import { followersOf, FOLLOW_CSS } from "./followers.js";
-import { ZONES, ZONE_TABLES, bumpIn, unbumpIn, firstIn, cleanupZones, rowsIn, zoneOf, zoneFirst } from "./zonedays.js";
+import { ZONES, ZONE_TABLES, bumpIn, unbumpIn, firstIn, cleanupZones, rowsIn, zoneOf, zoneFirst, slotOf } from "./zonedays.js";
 import { pcKeyOf } from "./pcnum.js";
 import { STORE_PATH, storeInstaller } from "./storedl.js";
 import { dropOldLogs, logSender } from "./logref.js";
 import { monthProblem, noteNew, runNewAccWatch } from "./newacc.js";
+import { dailyTidy, healthRoutes, onceThisVersion } from "./schema.js";
+import { staffRoutes } from "./staff.js";
 import { WorkerEntrypoint } from "cloudflare:workers";
 // Echo Cloud server: sign in with an email code, usage / quota, and short-lived R2 keys that only
 // reach the account's own folder (u/<id>/) in the bucket. Echo then talks to R2 directly (rclone s3).
@@ -1432,6 +1434,7 @@ async function countApp(req, env, os, version, channel = "stable", who = () => p
     const code = async (d) => "a" + (await sha256(`${d}|${pcOf}|app:${os}|${env.ADMIN_KEY || "echo"}`)).slice(0, 23);
     const fresh = await firstIn(env, code);
     await bump(env, "app:" + os, 1, fresh);
+    await Promise.all(fresh.map((Z) => bump(env, `apph:${os}:${slotOf(Z)}`, 1, [Z])));
     // returning copies: this computer was also counted YESTERDAY - checked with yesterday's own daily
     // hash (uv keeps 2 days), so no lasting ID is stored. Sandboxes/one-off scans never show up here.
     const back = await Promise.all(fresh.map(async (Z) => { const y = Z.day(now() - 86400);
@@ -1875,7 +1878,7 @@ async function profilePage(req, env, handle) {
   const total = await viewsOf(env, p.user_id, t);
   const color2 = pro && p.color2 ? cleanColor(p.color2) : "", ring = pro && p.ring;
   const short = (n) => (n >= 1e6 ? `${(n / 1e6).toFixed(1).replace(/\.0$/, "")}M` : n >= 10000 ? `${Math.round(n / 1000)}k` : n >= 1000 ? `${(n / 1000).toFixed(1).replace(/\.0$/, "")}k` : String(n));
-  const since = new Date(p.created * 1000).toLocaleDateString("en-GB", { month: "long", year: "numeric", timeZone: "UTC" });
+  const since = new Date(p.created * 1000).toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" });
   const badgeHtml = marks.map((m) => badgeHtml1(m, sup.since, p.created)).join("");
   const color = cleanColor(p.color), ink = inkOn(color), name = p.name || p.handle, followers = (fc && fc.n) || 0;
   const av = p.avatar ? `/u/${p.handle}/avatar.jpg?v=${p.avatar}` : "";
@@ -2098,9 +2101,13 @@ async function takedown(req, env) {
 }
 
 // ----- share links: /s/<id> streams a clip straight from R2 (plays in Discord / any browser) -----
-let migrated = false;
-async function migrate(env) {
-  if (migrated) return;
+// the table setup, once per Worker version (schema.js); one try at a time per Worker copy, again after a failure
+let migrating = null;
+function migrate(env) {
+  if (!migrating) migrating = onceThisVersion(env, () => setUpTables(env)).catch((e) => { migrating = null; throw e; });
+  return migrating;
+}
+async function setUpTables(env) {
   await env.DB.batch([
     env.DB.prepare("CREATE TABLE IF NOT EXISTS shares (id TEXT PRIMARY KEY, user_id TEXT NOT NULL, key TEXT NOT NULL, created INTEGER NOT NULL, expires INTEGER NOT NULL DEFAULT 0)"),
     env.DB.prepare("CREATE INDEX IF NOT EXISTS shares_key ON shares (key)"),
@@ -2153,10 +2160,7 @@ async function migrate(env) {
       m INTEGER, mp INTEGER, c INTEGER, cp INTEGER, rm INTEGER, rc INTEGER, n INTEGER, rn INTEGER, cc TEXT)`),
     // (the state column - tray / idle / active / player, "mixed" = older Echo - is added below)
     env.DB.prepare("CREATE INDEX IF NOT EXISTS perf_day ON perf (day)"),
-    // by day (indexed: perf_day): reads only the rows it deletes. "at < ?" had no index and read the whole table at
-    // every Worker start - ~850 starts a day = 1.3M rows read a day (21 Nov 2026, D1 insights)
-    env.DB.prepare("DELETE FROM perf WHERE day < ?").bind(utcDay(now() - 180 * 86400)),
-    env.DB.prepare("DELETE FROM limits WHERE reset < ?").bind(now() - 86400),
+    // (old perf rows and used-up limits are deleted by the daily job: dailyTidy in schema.js)
     // quotas used to be counted in GiB (10 GB showed as 10.74 GB)
     env.DB.prepare("UPDATE users SET quota_bytes = ? WHERE plan = 'free' AND quota_bytes = ?").bind(Number(env.FREE_GB || 5) * GB, Number(env.FREE_GB || 5) * 1024 ** 3),
   ]);
@@ -2214,8 +2218,6 @@ async function migrate(env) {
   // 28 Nov 2026: the recorder's failed encoder tries (countPerf "encf"), one row per PC-day and error text
   await env.DB.prepare(`CREATE TABLE IF NOT EXISTS encfail (at INTEGER NOT NULL, day TEXT NOT NULL, h TEXT NOT NULL, os TEXT, ver TEXT,
     cpu TEXT, gpu TEXT, osname TEXT, enc TEXT, err TEXT NOT NULL, UNIQUE (day, h, err))`).run();
-  // (after the CREATE: in the batch above it ran before the table existed and every request failed, 29 Nov 2026)
-  await env.DB.prepare("DELETE FROM encfail WHERE day < ?").bind(utcDay(now() - 90 * 86400)).run();
   // (18-21 Nov 2026 a one-off repair of encoder names with a stray "\u00c2" ran here at every Worker start and read the
   // whole perf table each time, 1.2M rows a day; the old rows are fixed and cleanEnc keeps new ones clean - removed)
   // faster-share-links: what kind of file Echo uploaded (upload(): small / orig / keep; NULL = older Echo, unknown)
@@ -2227,7 +2229,6 @@ async function migrate(env) {
   const swcols = new Set(((await env.DB.prepare("PRAGMA table_info(swaps)").all()).results || []).map((c) => c.name));
   if (!swcols.has(SWAP_STALE_COLUMN)) await env.DB.prepare(`ALTER TABLE swaps ADD COLUMN ${SWAP_STALE_COLUMN} INTEGER NOT NULL DEFAULT 0`).run();
   await modTables(env);
-  migrated = true;
 }
 
 async function share(req, user, env, origin) {
@@ -3022,7 +3023,7 @@ async function adminRelease(req, env) {
 /// the newest real release (a "#" internal build isn't offered as an update, so it doesn't count as "newest").
 async function appStats(env, span = 14, Z = ZONES[0]) {
   const from = Z.day(now() - (span - 1) * 86400), utcDay = Z.day; // the days of the zone the page shows (zonedays.js)
-  const rows = await rowsIn(env, Z, "stats", "day, k, n", from, "AND (k LIKE 'app:%' OR k LIKE 'appv:%' OR k LIKE 'appc:%' OR k LIKE 'appr:%' OR k LIKE 'inst:%')");
+  const rows = await rowsIn(env, Z, "stats", "day, k, n", from, "AND (k LIKE 'app:%' OR k LIKE 'appv:%' OR k LIKE 'appc:%' OR k LIKE 'appr:%' OR k LIKE 'apph:%' OR k LIKE 'inst:%')");
   let latest = null;
   try {
     const r = ((await env.DB.prepare("SELECT * FROM releases ORDER BY at DESC LIMIT 30").all()).results) || [];
@@ -3547,7 +3548,8 @@ const { open: DISCORD_OPEN, signed: DISCORD_SIGNED } = discordRoutes({ cleanEmai
 // redirect for typed addresses had caught Echo's list too)
 // the admin page's code only goes out through sonela.app, to a signed-in admin (HubStats.adminFiles reads it directly)
 const ADMIN_JS_GONE = { "GET /admin.js": (req, env) => notFound(req, env), "HEAD /admin.js": (req, env) => notFound(req, env) };
-const ROUTES = { ...DISCORD_OPEN, ...ADMIN_JS_GONE, ...adminStatsRoutes({ adminDenied, migrate, statSpan, zoneOf, peopleList, siteStats, appStats, zoneFirst, perfStats, installStats, releaseList, webUse, json, GB }), ...switchRoutes({ adminDenied, body, json, fail }), ...devCodeRoutes({ adminDenied, body, json, fail }), ...peopleRoutes({ adminDenied, userFromToken, body, json, fail, modLog, discordUnlink, deleteAccount, isAdminEmail }), "GET /plans": async (req, env, url) => (/text\/html/.test(req.headers.get("accept") || "") ? Response.redirect(`${url.origin}/pricing`, 302) : json({ plans: await plans(env) })) };
+const EARLY_ROUTES = healthRoutes({ json, migrate, LASSO_PROTOCOL });
+const ROUTES = { ...DISCORD_OPEN, ...ADMIN_JS_GONE, ...adminStatsRoutes({ adminDenied, migrate, statSpan, zoneOf, peopleList, siteStats, appStats, zoneFirst, perfStats, installStats, releaseList, webUse, json, GB }), ...switchRoutes({ adminDenied, body, json, fail }), ...devCodeRoutes({ adminDenied, body, json, fail }), ...peopleRoutes({ adminDenied, userFromToken, body, json, fail, modLog, discordUnlink, deleteAccount, isAdminEmail }), ...staffRoutes({ modFrom, json, fail, body, allow, modLog, discordUnlink, deleteAccount, isAdminEmail }), "GET /plans": async (req, env, url) => (/text\/html/.test(req.headers.get("accept") || "") ? Response.redirect(`${url.origin}/pricing`, 302) : json({ plans: await plans(env) })) };
 // the change-email mails: plainMail (reply goes to support); without RESEND_KEY (dev) a code is only logged and counts as sent
 const settingsMail = async (env, to, subject, text, code) => (!env.RESEND_KEY && code ? (console.log(`email change code for ${to}: ${code}`), true) : plainMail(env, to, subject, text));
 const SIGNED_ROUTES = { ...DISCORD_SIGNED, ...settingsRoutes({ body, json, fail, sha256, meOf: async (env, u) => me(u, await usage(env, u)),
@@ -3595,6 +3597,8 @@ const app = {
       if (url.pathname === "/yandex_d540c03a9a2e3c57.html")
         return new Response('<html>\n    <head>\n        <meta http-equiv="Content-Type" content="text/html; charset=UTF-8">\n    </head>\n    <body>Verification: d540c03a9a2e3c57</body>\n</html>\n',
           { headers: { "content-type": "text/html; charset=utf-8" } });
+      // /health and /health/db answer before the table setup (schema.js)
+      if (EARLY_ROUTES[route]) return await EARLY_ROUTES[route](req, env);
       await migrate(env);
       if (ROUTES[route]) return await ROUTES[route](req, env, url, ctx);
       const sm = url.pathname.match(new RegExp(`^/s/(${SHARE_NAME})(\\.mp4|\\.jpg|\\.jpeg|\\.png|\\.webp)?/?$`, "i"));
@@ -3602,11 +3606,7 @@ const app = {
       // Lasso view-once: "View" on the picture page (the only thing that uses the view up)
       if (sm && !sm[2] && req.method === "POST") return await startOnce(env, sm[1]);
       // GET / and the other website pages come from site/ (static assets, answered before this code runs)
-      // "lasso": Lasso's share links work here (Lasso asks before it uploads anything)
-      if (route === "GET /health") return json({ service: "echo-cloud", ok: true, lasso: LASSO_PROTOCOL });
       // the admin page moved to sonela.app/admin (every Sonela app, Echo first); its calls (/admin/stats ...) stay here
-      if ((route === "GET /admin" || route === "GET /admin.html") && !/(^|\.)sonela\.app$/.test(url.hostname))
-        return new Response(null, { status: 301, headers: { location: "https://sonela.app/admin?app=echo", "cache-control": "no-store" } });
       const dm = url.pathname.match(/^\/download\/([a-z-]+)\/?$/);
       if (dm && req.method === "GET") {
         const r = await download(env, dm[1], url.searchParams.get("from") === "private" ? "private" : "");
@@ -3834,6 +3834,7 @@ const app = {
     ctx.waitUntil(cleanupMulti(env).catch((e) => console.log("parts cleanup error", e && e.stack)));
     ctx.waitUntil(cleanupLogs(env).catch((e) => console.log("logs cleanup error", e && e.stack)));
     ctx.waitUntil(cleanupStats(env).catch((e) => console.log("stats cleanup error", e && e.stack)));
+    ctx.waitUntil(migrate(env).then(() => dailyTidy(env)).catch((e) => console.log("tidy error", e && e.stack)));
     ctx.waitUntil(endGifts(env).then(() => enforceQuota(env)).catch((e) => console.log("quota error", e && e.stack)));
     ctx.waitUntil(indexNow(env).catch((e) => console.log("indexnow error", e && e.stack)));
     ctx.waitUntil(runAlerts(env).catch((e) => console.log("alerts error", e && e.stack)));
@@ -3976,7 +3977,8 @@ async function modFrom(req, env) {
   if (!m) return null;
   // the @name, never a piece of the email address: the other moderators read it in the log
   const p = await profileOf(env, user.id);
-  return { user, label: p ? "@" + p.handle : "moderator " + user.id.slice(0, 4), level: m.level || "mod" };
+  // level "admin" (19 Dec 2026): a full moderator on /mod who also has echoclip.link/admin (staff.js)
+  return { user, label: p ? "@" + p.handle : "moderator " + user.id.slice(0, 4), level: m.level === "helper" ? "helper" : "mod", staff: m.level === "admin" };
 }
 
 // --- the report page: /report?s=<share id> or /report?u=<@name>, plain HTML form (works without JavaScript) ---
@@ -4109,9 +4111,9 @@ async function adminMods(req, env) {
     } else {
       const u = await accountFor(env, email);
       if (!u) return fail("No Echo Cloud account with that email - they need to sign in to Echo Cloud once first", 404);
-      const level = b.level === "helper" ? "helper" : "mod", had = await env.DB.prepare("SELECT added FROM mods WHERE user_id = ?").bind(u.id).first();
+      const level = ["helper", "admin"].includes(b.level) ? b.level : "mod", had = await env.DB.prepare("SELECT added FROM mods WHERE user_id = ?").bind(u.id).first();
       await env.DB.prepare("INSERT OR REPLACE INTO mods (user_id, email, added, level) VALUES (?, ?, ?, ?)").bind(u.id, u.email, had ? had.added : now(), level).run();
-      await modLog(env, "admin", had ? `made ${level === "helper" ? "helper" : "moderator"}` : `added ${level === "helper" ? "helper" : "moderator"}`, u.email);
+      await modLog(env, "admin", had ? `made ${level === "mod" ? "moderator" : level}` : `added ${level === "mod" ? "moderator" : level}`, u.email);
     }
   }
   const mods = ((await env.DB.prepare("SELECT m.email, m.added, m.level, (SELECT MAX(last_seen) FROM sessions s WHERE s.user_id = m.user_id) AS seen FROM mods m ORDER BY m.added").all()).results) || [];

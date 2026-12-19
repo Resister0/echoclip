@@ -424,20 +424,23 @@ component LinkRow inherits TouchArea {
             horizontal-alignment: right;
             vertical-alignment: center;
         }
-        HorizontalLayout {
-            spacing: 6px;
+        // 19 Dec 2026: in a VerticalLayout so the buttons sit in the middle of the row (they sat ~9px high)
+        VerticalLayout {
             alignment: center;
             opacity: root.has-hover && !root.open ? 1 : 0;
-            Btn {
-                small: true;
-                enabled: !root.full;
-                text: Tr.t("+ Add to page");
-                clicked => { Pf.act("pin", root.c.id); }
-            }
-            Btn {
-                small: true;
-                text: Tr.t("Copy link");
-                clicked => { Pf.act("copy", root.c.url); }
+            HorizontalLayout {
+                spacing: 6px;
+                Btn {
+                    small: true;
+                    enabled: !root.full;
+                    text: Tr.t("+ Add to page");
+                    clicked => { Pf.act("pin", root.c.id); }
+                }
+                Btn {
+                    small: true;
+                    text: Tr.t("Copy link");
+                    clicked => { Pf.act("copy", root.c.url); }
+                }
             }
         }
     }

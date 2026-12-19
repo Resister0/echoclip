@@ -22,6 +22,17 @@ run_worker_first = ["/admin", "/admin.html", "/admin.js", "/changelog", "/change
 [triggers]
 crons = ["23 3 * * *"]
 
+# 18 Dec 2026: the Worker's version id, so the table setup runs once per deploy (src/schema.js)
+[version_metadata]
+binding = "CF_VERSION_METADATA"
+
+# 18 Dec 2026: Workers Logs (dashboard > echo-cloud > Logs), to see what hung when the uptime watch says "no answer".
+# One request in five is kept: Workers Paid includes 20 million log lines a month, then $0.60 a million; when the
+# server hangs for minutes, a fifth of the waiting requests is plenty to see where.
+[observability]
+enabled = true
+head_sampling_rate = 0.2
+
 [[r2_buckets]]
 binding = "BUCKET"
 bucket_name = "echo-cloud"

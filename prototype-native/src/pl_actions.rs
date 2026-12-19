@@ -131,9 +131,27 @@ fn vaapi_node() -> Option<String> {
     echo_core::recorder::vaapi_device()
 }
 
+/// The keyframe at or before `s0` (ffprobe; None = couldn't tell): where a stream copy from `s0` really starts.
+fn key_before(ff: &Path, src: &Path, s0: f64) -> Option<f64> {
+    let o = crate::edrender::hidden_cmd(&crate::edrender::ffprobe(ff))
+        .args(["-v", "error", "-select_streams", "v:0", "-skip_frame", "nokey", "-show_entries", "frame=pts_time", "-of", "csv=p=0"])
+        .args(["-read_intervals", &format!("{:.3}%{:.3}", (s0 - 10.0).max(0.0), s0 + 0.05)])
+        .arg(src).stdin(std::process::Stdio::null()).output().ok()?;
+    String::from_utf8_lossy(&o.stdout).lines().filter_map(|l| l.trim().trim_end_matches(',').parse::<f64>().ok()).filter(|&k| k <= s0 + 0.001).reduce(f64::max)
+}
+
+/// 19 Dec 2026: a copy would start more than a quarter second before the selection, so it re-encodes like Exact.
+/// Echo's recordings have a keyframe every 2 s (gsr -keyint 2): a copy moved the start back up to 2 s, and dragging
+/// the start a bit further and pressing Replace again changed nothing ("it doesn't trim past a certain point").
+pub fn copy_starts_early(s0: f64, key: Option<f64>) -> bool {
+    key.is_some_and(|k| s0 - k > 0.25)
+}
+
 /// Save copy / Replace: [s0, s1] of `src` into `out`. Cuts (`keep` = the parts that stay) or Exact = re-encode through
-/// the encoder chain above; otherwise a stream copy (starts at the keyframe before s0). `dur` = the whole clip's length.
+/// the encoder chain above; otherwise a stream copy, unless that would start well before s0 (copy_starts_early).
+/// `dur` = the whole clip's length.
 pub fn encode_trim(ff: &Path, src: &Path, s0: f64, s1: f64, exact: bool, keep: &[(f64, f64)], has_cuts: bool, dur: f64, out: &Path, tick: &dyn Fn(f64)) -> Result<(), String> {
+    let exact = exact || (!has_cuts && copy_starts_early(s0, key_before(ff, src, s0)));
     if let Some(d) = out.parent() {
         let _ = std::fs::create_dir_all(d);
     }
@@ -659,6 +677,14 @@ pub fn wire_tags(a: &AppWindow, p: Rc<RefCell<Player>>) {
 mod tests {
     use super::*;
 
+    /// a start between keyframes re-encodes; on (or just after) a keyframe, or unknown, it stays a fast copy
+    #[test]
+    fn a_start_between_keyframes_is_not_copied() {
+        assert!(copy_starts_early(5.3, Some(4.016)));
+        assert!(!copy_starts_early(4.1, Some(4.016)));
+        assert!(!copy_starts_early(5.3, None));
+    }
+
     /// a 12 s clip (picture + tone), cut down to 3-5 s and 8-10 s: 4 s left, and the bar's ticks climb towards 1
     #[test]
     fn a_trim_with_a_cut_seeks_to_its_first_part_and_reports_progress() {
@@ -727,6 +753,31 @@ mod tests {
         encode_trim(ff, &src, 1.0, 6.0, true, &[(1.0, 6.0)], false, 8.0, &out, &|_| {}).unwrap();
         let d = crate::pl_media::duration(ff, &out).unwrap();
         assert!((d - 5.0).abs() < 0.2, "length {d}");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// keyframes every 2 s, the start at 5.3 s, no Exact: the copy would start at 4 s, so it re-encodes and the clip
+    /// is the 2.7 s asked for (it was 4.7 s, and moving the start a little further changed nothing)
+    #[test]
+    fn a_trim_between_keyframes_starts_where_it_was_asked() {
+        let ff = Path::new("ffmpeg");
+        let dir = std::env::temp_dir().join(format!("echo-trim-test3-{}", std::process::id()));
+        let _ = std::fs::create_dir_all(&dir);
+        let src = dir.join("in.mp4");
+        let made = std::process::Command::new(ff)
+            .args(["-hide_banner", "-loglevel", "error", "-y", "-f", "lavfi", "-i", "testsrc=size=320x180:rate=30:duration=10", "-f", "lavfi", "-i", "sine=duration=10", "-c:v", "libx264", "-g", "60", "-c:a", "aac", "-shortest"])
+            .arg(&src)
+            .status();
+        if !made.is_ok_and(|s| s.success()) {
+            eprintln!("no ffmpeg with libx264 here - skipped");
+            return;
+        }
+        let k = key_before(ff, &src, 5.3).expect("keyframe");
+        assert!((k - 4.0).abs() < 0.1, "keyframe {k}");
+        let out = dir.join("out.mp4");
+        encode_trim(ff, &src, 5.3, 8.0, false, &[(5.3, 8.0)], false, 10.0, &out, &|_| {}).unwrap();
+        let d = crate::pl_media::duration(ff, &out).unwrap();
+        assert!((d - 2.7).abs() < 0.2, "length {d}");
         let _ = std::fs::remove_dir_all(&dir);
     }
 

@@ -738,6 +738,23 @@ impl Recorder {
             log_line("screenshot: failed (no portal answer, no recording to take it from)");
             return Err("screenshot failed - is Echo recording?".into());
         }
+        // an HDR monitor: the recorder's own frame, already turned into SDR like the clips (hdrshot.rs; the plain
+        // grab below came out washed out there, 19 Dec 2026)
+        #[cfg(windows)]
+        if let Some((w, h, px)) = crate::hdrshot::ask(std::time::Duration::from_millis(1500)) {
+            let child = ffmpeg()
+                .args(["-hide_banner", "-loglevel", "error", "-y", "-f", "rawvideo", "-pix_fmt", "bgra", "-s", &format!("{w}x{h}"), "-i", "-", "-frames:v", "1"])
+                .arg(&out).stdin(Stdio::piped()).stdout(Stdio::null()).stderr(Stdio::null()).spawn();
+            if let Ok(mut c) = child {
+                let wrote = c.stdin.take().is_some_and(|mut i| std::io::Write::write_all(&mut i, &px).is_ok());
+                if wrote && c.wait().is_ok_and(|st| st.success()) && fs::metadata(&out).is_ok_and(|m| m.len() > 0) {
+                    log_line(&format!("screenshot: {} (HDR, from the recorder)", out.display()));
+                    return Ok(out.to_string_lossy().into());
+                }
+                let _ = c.kill();
+            }
+            log_line("screenshot: HDR frame couldn't be saved - the plain grab is used");
+        }
         // desktop duplication (works for borderless/fullscreen games), GDI capture as a fallback. The monitor picked in
         // Settings, as the recorder takes it (17 Dec 2026, bug hunt 2 M2: always output 0 - the other monitor)
         #[allow(unreachable_code)]

@@ -387,6 +387,10 @@ pub fn after_set(a: &AppWindow, store: &Rc<RefCell<Store>>, key: &str) {
         "clips_dir" => restart_offer(a),
         // the Record menu's switch and Settings' row are one setting (hdr_home::first_auto)
         "auto_record" => a.set_rec_auto(store.borrow().b("auto_record")),
+        // the mic menu in the top bar and Settings > Audio are the same settings (hdr_home::first_mic)
+        "mic" => a.set_rec_mic_use(store.borrow().b("mic")),
+        "push_to_talk" => a.set_rec_ptt(store.borrow().b("push_to_talk")),
+        "mic_volume" => a.set_rec_mic_vol(store.borrow().n("mic_volume") as f32),
         "lib_cols" | "hover_play" => crate::apply_theme(a, &store.borrow()),
         "max_storage_gb" => {
             let gb = store.borrow().n("max_storage_gb") as u64;

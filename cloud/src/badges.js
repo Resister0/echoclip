@@ -76,11 +76,13 @@ export async function badgesOf(env, p, sup) {
 
 const escB = (t) => String(t ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 const monthOf = (t) => new Date(t * 1000).toLocaleDateString("en-GB", { month: "long", year: "numeric", timeZone: "UTC" });
+/// the day a profile was made, in full (19 Dec 2026: "Here since 1 November 2026", was the month only)
+export const dayOf = (t) => new Date(t * 1000).toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" });
 
 /// One badge with its hover box (name, what it's for, since when). The profile page and the "by ..." line on a share
 /// page draw the same one. premiumSince: when the plan started (0 = unknown), created: when the profile was made.
 export function badgeHtml(m, premiumSince, created) {
-  const when = /premium/.test(m.id) && premiumSince ? `Since ${monthOf(premiumSince)}` : m.at ? `Given ${monthOf(m.at)}` : m.id === "early" && created ? `Here since ${monthOf(created)}` : "";
+  const when = /premium/.test(m.id) && premiumSince ? `Since ${monthOf(premiumSince)}` : m.at ? `Given ${monthOf(m.at)}` : m.id === "early" && created ? `Here since ${dayOf(created)}` : "";
   const icon = `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${m.icon}"/></svg>`;
   return `<span class="bd${/premium/.test(m.id) ? " shine" : ""}" tabindex="0" style="--b:${m.color}">${icon}<span class="tip" role="tooltip"><i class="ti">${icon}</i><span><b>${escB(m.name)}</b>${escB(m.about)}${when ? `<em>${escB(when)}</em>` : ""}</span></span><span class="sr">${escB(m.name)}</span></span>`;
 }

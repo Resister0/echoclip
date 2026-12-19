@@ -4,7 +4,14 @@ Everything that changed in Echo, newest first. Each section is one published ver
 internal builds). Release builds since the open-source switch come from this repository's GitHub Actions.
 
 ## Next
+### New
+- Windows: screenshots on an HDR monitor have the right colours instead of looking washed out (while Echo records, it uses the same HDR conversion as clips)
+- A small arrow next to the mic button in the top bar opens a mic menu: record your mic or not, push-to-talk or open mic, and the mic volume
 ### Fixed
+- Windows: clips play on PCs without a full graphics driver (Windows' basic display driver, a virtual machine, Windows Server). Before, the player said "libmpv not found" there
+- Windows: Echo starts on PCs without the Visual C++ runtime, and on Windows N editions without the Media Feature Pack (it records with ffmpeg's encoders there)
+- Echo Profile: the + Add to page and Copy link buttons sit in the middle of a share link's row again
+- Trimming the start of a clip and pressing Replace or Save copy keeps the start you picked. Before, the clip could start up to 2 seconds early
 - Linux: the Flatpak Echo records on X11 desktops (XFCE and others). 2.0.58 still stopped there: gpu-screen-recorder needs rights the Flatpak doesn't have to record a whole screen on Intel and AMD, so Echo now records the screen itself there, on the graphics chip
 - Linux: hotkeys work on X11 desktops without a shortcut dialog (XFCE, Cinnamon, MATE), also in the Flatpak. Echo hears the keys without taking them from the game
 - The update card: click its text to read all of what's new, click again to fold it

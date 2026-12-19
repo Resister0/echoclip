@@ -361,6 +361,9 @@ pub fn wire(app: &AppWindow) {
         if what.as_str() == "recset" {
             return crate::hdr_home::open_rec_settings(&a);
         }
+        if what.as_str() == "audioset" {
+            return crate::hdr_home::open_audio_settings(&a);
+        }
         if !can_record() {
             crate::toast(&a, "Another Echo is recording - close it and restart this one to record here");
             return;
@@ -829,6 +832,7 @@ fn draw_status(a: &AppWindow) {
     a.set_acct_signed(signed);
     a.set_acct_on(signed || !acct_hidden());
     crate::hdr_home::first_auto(a, cfg.auto_record);
+    crate::hdr_home::first_mic(a, cfg.mic, cfg.push_to_talk, cfg.mic_volume);
     match r.session_secs() {
         Some(s) => {
             a.set_rec_long_on(true);

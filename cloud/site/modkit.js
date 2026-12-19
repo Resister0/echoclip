@@ -68,6 +68,7 @@ export function kit(me) {
     lift: (who, done, name) => ask(`Lift the suspension of ${name}`, "Links hidden with it work again.", [why(false)], "Lift it", false, (v) => then(done)(post("/mod/suspend", { who, days: 0, why: v.why }))),
     warn: (who, done, name) => ask(`Write to ${name}`, "A mail from Echo's moderators. You don't see the address; answers go to Echo's support.", [{ k: "why", label: "Message", ph: "What it's about" }], "Send", false, (v) => then(done)(post("/mod/warn", { who, ...v }))),
     rename: (who, done) => ask(`Change @${who}`, "", [{ k: "to", label: "New @name", ph: "empty = a random one (user_123456)", max: 21 }, { k: "block_old", type: "check", label: `Nobody can take @${who} again`, on: true }], "Change @name", false, (v) => then(() => done(v.to))(post("/mod/profile-handle", { who, ...v }))),
+    nick: (who, done, now) => ask(`Change @${who}'s name`, "The name shown big on their profile, their clips and comments. Empty = their @name.", [{ k: "name", label: "Name", ph: now || who, max: 32 }, { k: "why", label: "Why (optional, goes in the mail)", ph: "Short and plain" }, { k: "mail", type: "check", label: "Mail them" }], "Change name", false, (v) => then(done)(post("/mod/name", { who, ...v }))),
     rmprof: (who, done) => ask(`Remove @${who}'s profile`, "Page, picture, pins and follows are gone. Their clips and links stay.", [{ k: "block", type: "check", label: `Nobody can take @${who} again`, on: true }], "Remove profile", true, (v) => then(done)(post("/mod/profile-takedown", { handle: who, ...v }))),
     // the badges this moderator may give (the admin: all of them), ticked = they have it; only the changed ones are sent
     badges: async (who, done) => {
@@ -83,7 +84,7 @@ export function kit(me) {
     // admin only: moderator, helper (reports and small fixes) or neither
     role: async (who, done) => {
       const r = await api("GET", "/mod/person?who=" + encodeURIComponent(who)), now = (r.ok && r.x.role) || "";
-      const opts = [["", "No role"], ["helper", "Helper: reports, hiding, notes"], ["mod", "Moderator: also suspends, renames, removes"]];
+      const opts = [["", "No role"], ["helper", "Helper: reports, hiding, notes"], ["mod", "Moderator: also suspends, renames, removes"], ["admin", "Admin: also echoclip.link/admin"]];
       ask(`Role of ${who}`, "They see the moderation bar and /mod while they have one.", [{ k: "role", label: "Role", type: "select", options: [opts.find((o) => o[0] === now), ...opts.filter((o) => o[0] !== now)] }], "Save", false,
         (v) => then(done)(post("/mod/role", { who, role: v.role })));
     },

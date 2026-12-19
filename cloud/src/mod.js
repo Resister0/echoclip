@@ -242,6 +242,20 @@ export async function modMore(d, env, mod, what, b, url) {
     if (b.mail) await d.mailUser(env, id, "Your Echo profile was changed", `Echo's moderators cleared this on your profile @${p.handle}: ${list}.${why ? `\n\nWhy: ${why}` : ""}`);
     return { ok: true };
   }
+  // the name shown on a profile (19 Dec 2026). { who, name, why?, mail? }; an empty name goes back to the @name
+  if (what === "name") {
+    const id = await userOf();
+    if (!id) return bad("Nobody has that @name", 404);
+    const p = await env.DB.prepare("SELECT handle, name FROM profiles WHERE user_id = ?").bind(id).first();
+    if (!p) return bad("They have no profile", 404);
+    if (id !== mod.user.id && (await env.DB.prepare("SELECT 1 AS x FROM mods WHERE user_id = ?").bind(id).first()) && who !== "admin")
+      return bad("That's a moderator - only the developer can do this", 403);
+    const name = String(b.name || "").replace(/[\u0000-\u001f\u007f\u202a-\u202e\u2066-\u2069]/g, "").replace(/\s+/g, " ").trim().slice(0, 32) || p.handle;
+    await env.DB.prepare("UPDATE profiles SET name = ? WHERE user_id = ?").bind(name, id).run();
+    await d.modLog(env, who, "changed name", "@" + p.handle, `${p.name} -> ${name}${why ? " · " + why : ""}`, id);
+    if (b.mail && id !== mod.user.id) await d.mailUser(env, id, "Your Echo profile was changed", `Echo's moderators changed the name on your profile @${p.handle} to "${name}".${why ? `\n\nWhy: ${why}` : ""}`);
+    return { ok: true, name };
+  }
   if (what === "suspend") {
     const id = await userOf();
     if (!id) return bad("Nobody has that @name", 404);
@@ -316,10 +330,10 @@ export async function modMore(d, env, mod, what, b, url) {
     if (!id) return bad("Nobody found", 404);
     const u = await env.DB.prepare("SELECT id, email FROM users WHERE id = ?").bind(id).first();
     if (!u) return bad("That account is gone", 404);
-    const role = ["mod", "helper"].includes(b.role) ? b.role : "", had = await env.DB.prepare("SELECT added FROM mods WHERE user_id = ?").bind(id).first();
+    const role = ["mod", "helper", "admin"].includes(b.role) ? b.role : "", had = await env.DB.prepare("SELECT added FROM mods WHERE user_id = ?").bind(id).first();
     if (!role) await env.DB.prepare("DELETE FROM mods WHERE user_id = ?").bind(id).run();
     else await env.DB.prepare("INSERT OR REPLACE INTO mods (user_id, email, added, level) VALUES (?, ?, ?, ?)").bind(id, u.email, had ? had.added : now(), role).run();
-    await d.modLog(env, who, !role ? "removed moderator" : `made ${role === "helper" ? "helper" : "moderator"}`, await label(id));
+    await d.modLog(env, who, !role ? "removed moderator" : `made ${role === "mod" ? "moderator" : role}`, await label(id));
     return { ok: true, role };
   }
   if (what === "closed") {

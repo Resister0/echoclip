@@ -639,4 +639,32 @@ main.sub .st-blocks a:hover b { text-decoration: underline; }
 .st-plans { list-style: none; margin: 4px 0 0; padding: 0; display: grid; gap: 8px; max-width: 460px; }
 .st-plans li { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 12px 10px 16px; border-radius: 12px; border: 1px solid var(--line); }
 .st-plans li span { display: grid; } .st-plans b { font-weight: 500; font-size: 16px; } .st-plans small { color: var(--muted); font-size: 13px; }
+.st-plans li:has(.st-now) { border-color: color-mix(in srgb, var(--p-accent) 55%, var(--line)); } .st-plans li.st-off { opacity: .55; }
+.st-now { font-style: normal; font-size: 12px; font-weight: 600; margin-left: 8px; padding: 1px 8px; border-radius: 99px; vertical-align: 2px; color: var(--p-accent); background: color-mix(in srgb, var(--p-accent) 16%, transparent); }
 #st-planlist { display: grid; gap: 8px; } #st-planlist[hidden] { display: none; }
+
+/* 19 Dec 2026: the tip on /pricing - a lit panel of its own, so it isn't read past as one more line of text */
+main.sub .ec-tip { display: grid; grid-template-columns: auto 1fr auto; gap: 20px 28px; align-items: center; padding: 28px 32px; border-radius: 20px;
+  border: 1px solid color-mix(in srgb, var(--p-accent) 45%, var(--line)); background: linear-gradient(120deg, color-mix(in srgb, var(--p-accent) 16%, var(--p-surface)), var(--p-surface) 70%); }
+main.sub .ec-tip__ic { width: 56px; height: 56px; border-radius: 16px; display: grid; place-items: center; background: color-mix(in srgb, var(--p-accent) 22%, transparent); }
+main.sub .ec-tip__ic svg { width: 28px; height: 28px; fill: var(--p-accent); }
+main.sub .ec-tip h2 { margin: 0 0 6px; font-size: clamp(24px, 2.4vw, 32px); }
+main.sub .ec-tip p { margin: 0; color: var(--muted); max-width: 56ch; }
+main.sub .ec-tip__go { display: grid; gap: 10px; justify-items: center; }
+main.sub .ec-tip__btn { height: 54px; padding: 0 32px; font-size: 17px; border-radius: 14px; }
+main.sub .ec-tip__ways { display: flex; gap: 6px; flex-wrap: wrap; justify-content: center; }
+main.sub .ec-tip__ways span { font-size: 12px; padding: 2px 9px; border-radius: 99px; border: 1px solid var(--line); color: var(--muted); }
+@media (max-width: 760px) { main.sub .ec-tip { grid-template-columns: 1fr; padding: 24px; } main.sub .ec-tip__go { justify-items: stretch; } main.sub .ec-tip__btn { width: 100%; } }
+main.sub .ec-phead { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: 32px 48px; align-items: center; }
+main.sub .ec-tipcard { display: grid; gap: 10px; padding: 22px; border-radius: 20px; border: 1px solid color-mix(in srgb, var(--p-accent) 45%, var(--line));
+  background: linear-gradient(140deg, color-mix(in srgb, var(--p-accent) 16%, var(--p-surface)), var(--p-surface) 75%); }
+main.sub .ec-tipcard b { display: flex; align-items: center; gap: 10px; font-size: 17px; font-weight: 600; }
+main.sub .ec-tipcard .ec-tip__ic { width: 34px; height: 34px; border-radius: 10px; } main.sub .ec-tipcard .ec-tip__ic svg { width: 18px; height: 18px; }
+main.sub .ec-tipcard p { margin: 0; font-size: 14px; color: var(--muted); } main.sub .ec-tipcard .btn { width: 100%; height: 48px; font-size: 16px; }
+main.sub .ec-tipcard .ec-tip__ways { justify-content: center; }
+/* narrow: one slim row, so the plans still come right after the heading */
+@media (max-width: 900px) { main.sub .ec-phead { grid-template-columns: 1fr; gap: 20px; }
+  main.sub .ec-tipcard { grid-template-columns: 1fr auto; align-items: center; padding: 12px 12px 12px 16px; border-radius: 16px; max-width: 520px; }
+  main.sub .ec-tipcard p, main.sub .ec-tipcard .ec-tip__ways { display: none; } main.sub .ec-tipcard b { font-size: 15px; }
+  main.sub .ec-tipcard .btn { width: auto; height: 40px; padding: 0 16px; font-size: 15px; } }
+html { scroll-behavior: smooth; } main.sub #tip { scroll-margin-top: 120px; }
