@@ -1065,7 +1065,7 @@ impl Recorder {
 /// Some ffmpeg builds on Linux (logs from 25 Nov and 1 Dec 2026, Fedora with the system ffmpeg) only know
 /// -thread_queue_size as an output option and refuse to start ("cannot be applied to input url pipe:0"), so every
 /// mode failed. I ask ffmpeg once whether it has the input one, and leave the option out where it doesn't.
-fn no_tqs(args: Vec<String>) -> Vec<String> {
+pub(crate) fn no_tqs(args: Vec<String>) -> Vec<String> {
     static OK: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
     let ok = *OK.get_or_init(|| {
         let out = ffmpeg().args(["-hide_banner", "-h", "long"]).output();
@@ -1239,7 +1239,7 @@ mod size_tests {
 
 #[cfg(test)]
 mod buffer_tests {
-    use super::{buffer_format, gsr_container};
+    use super::{buffer_format, gsr_container, no_tqs};
     use std::process::{Command, Stdio};
 
     #[test]
@@ -1274,7 +1274,7 @@ mod buffer_tests {
         }
         let (acodec, container) = buffer_format("av1");
         assert!(ok(ff().args(["-f", "lavfi", "-i", "anullsrc=r=48000:cl=stereo:d=6"])
-            .args(crate::framepipe::input_args("av1", es.to_str().unwrap()))
+            .args(no_tqs(crate::framepipe::input_args("av1", es.to_str().unwrap())))
             .args(["-map", "0:a", "-c:a", acodec, "-strict", "-2", "-f", "segment", "-segment_time", "2", "-reset_timestamps", "1",
                 "-segment_format", container, "-segment_list_type", "csv", "-segment_list"])
             .arg(dir.join(super::super::save::PIECE_LIST)).arg(dir.join("seg_%04d.ts"))), "no pieces");

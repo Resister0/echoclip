@@ -63,6 +63,9 @@ pub use save::*;
 #[path = "recorder/capture.rs"]
 mod capture;
 pub use capture::*;
+// the input -thread_queue_size check, also used by framepipe's test
+#[cfg(test)]
+pub(crate) use capture::no_tqs;
 // the sound: microphones, desktop sound, per-app tracks, call detection, the mixer and the audio thread
 #[path = "recorder/audio.rs"]
 mod audio;
