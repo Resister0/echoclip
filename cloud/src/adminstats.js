@@ -44,7 +44,7 @@ export function adminStatsRoutes(L) {
       people, site, apps, tzFrom, perf, perfCpu, installs, releases, newacc, webuse, tipsR, errors, build] = await Promise.all([
       q("users", one(`SELECT COUNT(*) AS total,
         SUM(created > ?) AS d1, SUM(created > ?) AS d7, SUM(created > ?) AS d30,
-        SUM(polar_sub IS NOT NULL) AS paid, SUM(used_bytes) AS used, SUM(over_since > 0) AS over FROM users WHERE plan != 'device'`, t - d, t - 7 * d, t - 30 * d)),
+        SUM(polar_sub IS NOT NULL AND polar_sub NOT LIKE 'gift:%') AS paid, SUM(used_bytes) AS used, SUM(over_since > 0) AS over FROM users WHERE plan != 'device'`, t - d, t - 7 * d, t - 30 * d)),
       q("active", one(`SELECT COUNT(DISTINCT CASE WHEN last_seen > ? THEN user_id END) AS d1,
         COUNT(DISTINCT CASE WHEN last_seen > ? THEN user_id END) AS d7, COUNT(DISTINCT CASE WHEN last_seen > ? THEN user_id END) AS d30 FROM sessions
         WHERE user_id NOT IN (SELECT id FROM users WHERE plan = 'device')`, t - d, t - 7 * d, t - 30 * d)),
@@ -60,8 +60,9 @@ export function adminStatsRoutes(L) {
       one("SELECT COUNT(*) AS n, SUM(created > ?) AS d7 FROM profiles", t - 7 * d),
       one("SELECT COUNT(*) AS n FROM follows"),
       // income: what each subscription really pays per month after discounts (stored by the Polar webhook);
-      // subscriptions from before that (sub_cents -1) are counted as "unknown", not guessed
-      all("SELECT sub_cents, sub_currency FROM users WHERE polar_sub IS NOT NULL"),
+      // subscriptions from before that (sub_cents -1) are counted as "unknown", not guessed. Premium given by hand is
+      // a "gift:" subscription: neither income nor a paying account
+      all("SELECT sub_cents, sub_currency FROM users WHERE polar_sub IS NOT NULL AND polar_sub NOT LIKE 'gift:%'"),
       // storage cost: everything in R2, Lasso's no-account pictures included (users.used leaves device accounts out)
       one("SELECT SUM(used_bytes) AS b FROM users"),
       logsP, backupP,

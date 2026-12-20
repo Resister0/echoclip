@@ -61,3 +61,68 @@
     box.innerHTML = `<div class="cl-grid">${x.html}</div>`;
   }).catch(() => say("<p>Couldn't reach echoclip.link. Try again in a moment.</p>"));
 })();
+
+// ----- a clip plays in its picture while the mouse rests on it, without sound -----
+// Only with a mouse, and not with "Extra visuals" off, less motion or a browser that saves data. A clip the browser can't
+// play just keeps its picture. It asks for the file itself, not the clip's page, so it doesn't count as a view.
+(() => {
+  if (!matchMedia("(hover: hover) and (pointer: fine)").matches) return;
+  const calm = matchMedia("(prefers-reduced-motion: reduce)"), saving = navigator.connection && navigator.connection.saveData;
+  const clock = (t) => `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, "0")}`;
+  let cur = null;
+  const stop = () => {
+    if (!cur) return;
+    const { v, b, text, wait } = cur;
+    cur = null; clearTimeout(wait);
+    if (b) b.textContent = text;
+    // without its address the browser stops loading the rest of the file
+    if (v) { v.classList.remove("go"); setTimeout(() => { v.removeAttribute("src"); v.load(); v.remove(); }, 160); }
+  };
+  document.addEventListener("pointerover", (e) => {
+    // only on the picture itself: on the text under it the picture stays as it is
+    const box = e.target.closest && e.target.closest(".cc__p,.th"), th = box && (box.matches(".th[data-v]") ? box : box.querySelector(".th[data-v]"));
+    if (cur && cur.th === th) return;
+    stop();
+    if (!th || calm.matches || saving || document.documentElement.classList.contains("plain")) return;
+    const b = th.querySelector("b"), me = cur = { th, b, text: b ? b.textContent : "" };
+    // a mouse that only passes over loads nothing
+    me.wait = setTimeout(() => {
+      const v = me.v = document.createElement("video");
+      v.muted = true; v.loop = true; v.playsInline = true; v.disablePictureInPicture = true; v.src = th.dataset.v;
+      v.addEventListener("playing", () => v.classList.add("go"), { once: true });
+      v.addEventListener("timeupdate", () => { if (cur === me && b && v.duration) b.textContent = clock(Math.max(0, v.duration - v.currentTime)); });
+      th.append(v);
+      if (b) th.append(b);
+      v.play().catch(() => {});
+    }, 220);
+  });
+  document.addEventListener("pointerleave", stop);
+  addEventListener("blur", stop);
+  addEventListener("pagehide", stop);
+})();
+
+// ----- a game's colour: the strongest one in its own icon -----
+(() => {
+  const strongest = (img) => {
+    const c = document.createElement("canvas"); c.width = c.height = 24;
+    const g = c.getContext("2d", { willReadFrequently: true });
+    g.drawImage(img, 0, 0, 24, 24);
+    const d = g.getImageData(0, 0, 24, 24).data, bins = new Map();
+    for (let i = 0; i < d.length; i += 4) {
+      const [r, gr, b, a] = [d[i], d[i + 1], d[i + 2], d[i + 3]], hi = Math.max(r, gr, b), lo = Math.min(r, gr, b);
+      if (a < 160 || hi < 70 || hi - lo < 40) continue;   // see-through, nearly black or grey
+      const k = `${r >> 5},${gr >> 5},${b >> 5}`, x = bins.get(k) || [0, 0, 0, 0];
+      x[0] += r; x[1] += gr; x[2] += b; x[3]++; bins.set(k, x);
+    }
+    // many dots of a bright colour win over as many of a dark one
+    const score = (x) => Math.max(x[0], x[1], x[2]), top = [...bins.values()].sort((a, b) => score(b) - score(a))[0];
+    return top ? `rgb(${top.slice(0, 3).map((v) => Math.round(v / top[3])).join(",")})` : "#8a8a93";
+  };
+  for (const box of document.querySelectorAll("[data-tint]")) {
+    const img = box.querySelector("img.gi");
+    if (!img) continue;
+    const go = () => { try { box.style.setProperty("--g", strongest(img)); } catch { /* no colour then */ } };
+    img.loading = "eager";
+    if (img.complete && img.naturalWidth) go(); else img.addEventListener("load", go, { once: true });
+  }
+})();

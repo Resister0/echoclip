@@ -33,7 +33,7 @@ export function kit(me) {
     document.body.append(d);
     d.querySelectorAll("[data-q]").forEach((b) => b.onclick = () => { d.querySelector(`[name=${b.dataset.q}]`).value = b.textContent; });
     $(".no", d).onclick = () => d.close();
-    d.onclose = () => d.remove();
+    d.onclose = () => setTimeout(() => d.remove(), 220);
     $("form", d).onsubmit = async (e) => {
       e.preventDefault();
       const v = {};

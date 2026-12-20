@@ -83,7 +83,7 @@ function home(found = "") {
     const r = await api("GET", "/staff/find?q=" + encodeURIComponent($("#q").value));
     if (!r.ok) return say($("#fe"), r.x.error || "Error " + r.status, true);
     $("#fl").innerHTML = r.x.list.length ? r.x.list.map((p) => `<li><a href="#" data-id="${esc(p.id)}">${avatar(p)}<span><b>${esc(p.name || at(p))}</b><small>${esc(at(p))}${p.discord_name ? " · Discord " + esc(p.discord_name) : ""} · ${esc(p.plan)}</small></span></a><button class="cz-b small ghost" data-id="${esc(p.id)}">Open</button></li>`).join("")
-      : '<li class="cz-fine">Nobody found.</li>';
+      : `<li class="cz-fine">${/^\s*(<@!?)?\d{17,20}>?\s*$/.test($("#q").value) ? "No Echo account has this Discord ID linked. Try their @name or Discord name." : "Nobody found."}</li>`;
     $("#fl").querySelectorAll("[data-id]").forEach((b) => { b.onclick = (e) => { e.preventDefault(); person(b.dataset.id); }; });
   };
   $("#sf").onsubmit = async (e) => {

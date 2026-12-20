@@ -61,7 +61,9 @@ const withFetch = async (f, go) => { const old = globalThis.fetch; globalThis.fe
 const answer = (status, j) => ({ ok: status < 300, status, json: async () => j });
 
 test("not set up, switched off at PayPal, and working", async () => {
-  assert.deepEqual(await tips({}, null, NOW), { state: "off" });
+  assert.deepEqual(await tips({}, null, NOW), { state: "off", missing: ["PAYPAL_LIVE_ID", "PAYPAL_LIVE_SECRET"], test: false });
+  // the test keys alone count nothing, and the page says which one is still missing
+  assert.deepEqual(await tips({ PAYPAL_SANDBOX_ID: "x", PAYPAL_LIVE_ID: "y" }, null, NOW), { state: "off", missing: ["PAYPAL_LIVE_SECRET"], test: true });
   const env = { DB: db(), PAYPAL_LIVE_ID: "id", PAYPAL_LIVE_SECRET: "s" };
   const no = await withFetch(async (u) => (String(u).includes("oauth2") ? answer(200, { access_token: "t" }) : answer(403, { name: "NOT_AUTHORIZED" })), () => tips(env, null, NOW));
   assert.equal(no.state, "error"); assert.match(no.why, /Transaction Search/);

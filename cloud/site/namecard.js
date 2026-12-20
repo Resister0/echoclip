@@ -61,12 +61,26 @@
   };
   // below the name, or above it when there's no room; never off the side of the window. The site zooms the whole page on
   // big screens, so everything is worked out in the page's own pixels (measured boxes and the window come zoomed).
-  const place = (el) => {
-    const z = parseFloat(getComputedStyle(document.documentElement).zoom) || 1, b = el.getBoundingClientRect();
+  const place = (b) => {
+    const z = parseFloat(getComputedStyle(document.documentElement).zoom) || 1;
     const r = { top: b.top / z, bottom: b.bottom / z, left: b.left / z }, H = innerHeight / z, W = innerWidth / z, h = card.offsetHeight, w = 300;
     const below = r.bottom + 8 + h < H || r.top - 8 - h < 0;
     card.style.top = `${Math.round(below ? r.bottom + 8 : r.top - 8 - h)}px`;
     card.style.left = `${Math.round(Math.min(Math.max(8, r.left), W - w - 8))}px`;
+  };
+
+  // A picture and the name beside it are two links to the same person: they get one card, under the two of them. The box
+  // around both counts only while it's one line or two high, so two comments by the same person stay two.
+  const pair = (a) => {
+    for (let p = a.parentElement, i = 0; p && i < 3; p = p.parentElement, i++) {
+      if (p.querySelectorAll(`a[href="${a.getAttribute("href")}"]`).length > 1) return p.offsetHeight < 110 ? p : a;
+    }
+    return a;
+  };
+  // where the pair's picture and name are: the box itself can be as wide as the page
+  const spot = (el, h) => {
+    const r = [...(el.matches("a") ? [el] : el.querySelectorAll(`a[href="/u/${h}"]`))].map((x) => x.getBoundingClientRect());
+    return { top: Math.min(...r.map((x) => x.top)), bottom: Math.max(...r.map((x) => x.bottom)), left: Math.min(...r.map((x) => x.left)) };
   };
 
   let link = null, openT = 0, shutT = 0;
@@ -78,13 +92,14 @@
     // menu rows are not names: a card over the account menu covered its own rows
     const m = a && !a.closest(".ac__pop, [role=menu], [data-nocard]") && a.getAttribute("href").match(/^\/u\/([a-z0-9_]{3,20})$/);
     if (!m) { if (link) later(); return; }
-    if (a === link) { clearTimeout(shutT); return; }
+    const el = pair(a);
+    if (el === link) { clearTimeout(shutT); if (!card.hidden) card.classList.add("on"); return; }
     clearTimeout(openT); clearTimeout(shutT);
-    link = a;
+    link = el;
     openT = setTimeout(async () => {
       const d = await get(m[1]);
-      if (!d || link !== a) return;
-      draw(d); card.hidden = false; place(a);
+      if (!d || link !== el) return;
+      draw(d); card.hidden = false; place(spot(el, m[1]));
       requestAnimationFrame(() => card.classList.add("on"));
     }, 400);
   });

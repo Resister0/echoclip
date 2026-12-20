@@ -60,7 +60,7 @@
     <label>Name<input id="mk-name" maxlength="32" autocomplete="nickname" placeholder="What people see"></label>
     <label>@name<span class="cz-at"><i>@</i><input id="mk-handle" maxlength="20" spellcheck="false" autocapitalize="off" placeholder="letters, numbers, _"></span></label>
   </div>
-  <p class="cz-fine" id="mk-url">Nothing is on your page until you add it: clips, a picture, a few words.</p>
+  <p class="cz-fine" id="mk-url">Nothing is on your page until you add it: clips, a picture, a few words. Pages you follow show your name in their follower list; Settings turns that off.</p>
   <div class="cz-acts"><button class="cz-b primary" type="button" id="mk-go">Make my page</button></div>
   <p class="cz-fine bad" id="mk-msg" role="status"></p></section>`;
     const name = $("mk-name"), handle = $("mk-handle"), url = $("mk-url"), msg = $("mk-msg");

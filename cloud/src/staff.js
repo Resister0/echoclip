@@ -25,7 +25,7 @@ export const isStaffAdmin = (mod) => !!mod && (mod.label === "admin" || mod.staf
 /// what the search matches: "@name" = the @name only, a Discord ID (17-20 digits) = exactly that account, else @name, name
 /// or Discord name (LIKE, so % and _ are escaped)
 export function findWhere(q) {
-  const s = String(q || "").trim().slice(0, 40);
+  const s = String(q || "").trim().replace(/^<@!?(\d+)>$/, "$1").slice(0, 40); // a copied mention is <@ID>
   if (s.length < 2) return null;
   if (/^\d{17,20}$/.test(s)) return { sql: "u.discord_id = ?", args: [s] };
   const like = "%" + s.replace(/^@/, "").replace(/[\\%_]/g, (c) => "\\" + c) + "%";

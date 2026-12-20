@@ -16,7 +16,7 @@ async function load() {
   if (!token) return signIn();
   let r; try { r = await api("GET", "/mod/me"); } catch { return no("Moderation", "Couldn't reach echoclip.link. Try again in a moment."); }
   if (r.status === 401) { try { localStorage.removeItem("echo_site_token"); } catch { /* fine */ } return signIn(); }
-  if (r.status === 403) return no("This page is for moderators", `Your account isn't one. <a href="/">Go to the home page</a>`);
+  if (r.status === 403) return no("This page is for staff", `Your account isn't staff. <a href="/">Go to the home page</a>`);
   if (!r.ok) return no("Moderation", esc(r.x.error || "Error " + r.status));
   me = r.x; session.level = me.level;
   frame();
@@ -27,7 +27,7 @@ const full = () => me.level !== "helper";
 const TABS = () => [["reports", "Reports"], ["person", "People"], ["closed", "Handled"], ["log", "Log"]].concat(full() ? [["words", "Words and rules"]] : []);
 function frame() {
   const n = me.open.length;
-  $("#app").innerHTML = `<div class="top"><h1>Moderation</h1><span class="sub">${esc(me.name)}${me.level === "helper" ? ", helper" : ""}</span><span class="sp"></span><button id="re">Refresh</button></div>
+  $("#app").innerHTML = `<div class="top"><h1>Moderation</h1><span class="sub">${esc(me.name)}${me.staff ? `, Admin · <a href="/admin">your Admin page</a>` : me.level === "helper" ? ", helper" : ""}</span><span class="sp"></span><button id="re">Refresh</button></div>
     <nav class="tabs" role="tablist">${TABS().map(([k, t]) => `<button role="tab" data-t="${k}" aria-selected="${k === tab}">${t}${k === "reports" && n ? ` <b>${n}</b>` : ""}</button>`).join("")}</nav><div id="body"></div>`;
   $("#re").onclick = load;
   document.querySelectorAll(".tabs button").forEach((b) => b.onclick = () => { tab = b.dataset.t; frame(); });

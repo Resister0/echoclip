@@ -74,6 +74,7 @@ export async function dataFile(env, user, origin) {
     likes: await rows(env, "SELECT share_id, at FROM likes WHERE user_id = ? ORDER BY at DESC LIMIT 5000", id),
     following: await rows(env, "SELECT p.handle, f.created FROM follows f JOIN profiles p ON p.user_id = f.followee WHERE f.follower = ? ORDER BY f.created DESC", id),
     followers: (await env.DB.prepare("SELECT COUNT(*) AS n FROM follows WHERE followee = ?").bind(id).first() || {}).n || 0,
+    tips: await rows(env, "SELECT cents, currency, capture AS paypal_number, at FROM tips WHERE user_id = ? AND state != 'new' ORDER BY at", id),
     blocked: (await blockList(env, id)).map((b) => ({ handle: b.handle, at: b.at })),
   };
   return new Response(JSON.stringify(out, null, 1), { headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store",

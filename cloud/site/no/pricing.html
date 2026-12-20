@@ -89,8 +89,19 @@
 <main class="sub sub--pricing" id="top">
 <section class="center">
 <div class="wrap">
+<div class="ec-phead">
+<div>
 <h1>Echo Premium</h1>
 <p class="sub">Ekstra lagring for Echo hvis du vil ha det: sikkerhetskopier klippene, ha dem på alle PC-er og del lenker som spilles av rett i Discord. Du starter med 5 GB gratis; trenger du mer, legger du det til inne i Echo.</p>
+</div>
+<!-- 19 Dec 2026: the tip in the empty space by the heading, apart from the plans so it isn't read as one of them -->
+<div class="ec-tipcard">
+<b><span aria-hidden="true" class="ec-tip__ic"><svg viewbox="0 0 24 24"><path d="M12 20S4 15.2 4 9.6A4.3 4.3 0 0 1 12 7.3a4.3 4.3 0 0 1 8 2.3C20 15.2 12 20 12 20z"></path></svg></span>Vil du bare støtte Echo?</b>
+<p>Gi tips i den størrelsen du vil, og få merket Tipped Echo på profilen din.</p>
+<a class="btn btn--primary" data-look="tip-top" href="https://www.paypal.com/ncp/payment/U4FZ379NFV2LU" rel="noopener" target="_blank">Gi tips</a>
+<span class="ec-tip__ways"><span>PayPal</span><span>Apple Pay</span><span>Kort</span></span>
+</div>
+</div>
 <div aria-label="Betalingsperiode" class="toggle" role="group">
 <button class="on" data-int="month" type="button">Månedlig</button>
 <button data-int="year" data-look="yearly" type="button">Årlig <em>2 måneder gratis</em></button>
@@ -128,9 +139,23 @@
 <div class="card" data-look="x-name"><h3>Et navn til lenken din</h3><p>echoclip.link/s/my-ace i stedet for en tilfeldig kode.</p></div>
 <div class="card" data-look="x-private"><h3>Private lenker</h3><p>Et passord, eller et antall visninger før lenken stopper.</p></div>
 <div class="card" data-look="x-numbers"><h3>Tall for hvert klipp</h3><p>Visninger per dag, og hvor folk kom fra.</p></div>
-<div class="card" data-look="x-1440"><h3>Lenker i 1440p</h3><p>Klipp tatt opp i 1440p eller mer beholder det i Echo Cloud i stedet for 1080p. Fra Echo 2.0.34.</p></div>
+<div class="card" data-look="x-1440"><h3>Lenker i 1440p</h3><p>Klipp som er tatt opp i 1440p eller mer, beholder det i Echo Cloud i stedet for 1080p. Slå det på i Echo: Innstillinger → Sky → 1440p i Echo Cloud.</p></div>
 <div class="card" data-look="x-look"><h3>En side som ligner deg</h3><p>En bakgrunn fra et av klippene dine eller et bilde, et banner, et levende profilbilde, en ekstra farge og ringstiler.</p></div>
 <div class="card" data-look="x-page"><h3>Mer på siden din</h3><p>Echo Premium-merket, lenker til Twitch, YouTube og mer, Beste øyeblikk og Oppsett, 12 festede klipp i stedet for 6, og et merke for hvert hele år.</p></div>
+</div>
+</div>
+</section>
+<!-- 19 Dec 2026: a tip goes through PayPal (Polar's rules don't allow tips). It gives a badge and nothing else, so it says so (the box: tip.js) -->
+<section data-seen="sec-tip" id="tip">
+<div class="wrap">
+<div class="ec-tip">
+<span aria-hidden="true" class="ec-tip__ic"><svg viewbox="0 0 24 24"><path d="M12 20S4 15.2 4 9.6A4.3 4.3 0 0 1 12 7.3a4.3 4.3 0 0 1 8 2.3C20 15.2 12 20 12 20z"></path></svg></span>
+<div class="ec-tip__txt">
+<h2>Støtt Echo med tips</h2>
+<p>Echo er gratis og laget av én person. Hvis den lagrer de beste øyeblikkene dine, hjelper tips i alle størrelser med å holde den i gang. Profilen din får merket Tipped Echo, og abonnementet ditt blir som det er.</p>
+</div>
+<div class="ec-tip__go"><a class="btn btn--primary ec-tip__btn" data-look="tip" href="https://www.paypal.com/ncp/payment/U4FZ379NFV2LU" rel="noopener" target="_blank">Gi tips</a>
+<span class="ec-tip__ways"><span>PayPal</span><span>Apple Pay</span><span>Kort</span></span></div>
 </div>
 </div>
 </section>

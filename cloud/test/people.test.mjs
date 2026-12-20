@@ -8,6 +8,8 @@ test("personOf: paid, given and free plans", () => {
   assert.equal(g.pay, "gift"); assert.equal(g.until, 99);
   // a left-over subscription id on a free plan isn't paying
   assert.equal(personOf({ email: "c@x.io", plan: "free", polar_sub: "sub_2" }, {}).pay, "");
+  assert.equal(personOf({ email: "a@x.io", plan: "500 GB", polar_sub: "sub_1", sub_cents: 499 }, {}).cents, 499);
+  assert.equal(g.cents, undefined, "Premium given by hand has no price");
 });
 
 test("personOf: profile bits, suspension and avatar", () => {

@@ -15,16 +15,18 @@ export function personOf(u, x) {
     listed: u.handle ? u.listed !== 0 : true, counts: u.counts !== 0, followers: u.followers || 0, links: u.links || 0, discord: u.discord_name || "", did: u.discord_id || "", dmade: u.discord_made === 1,
     // paid = a running Polar subscription; gift = Premium given by hand (until = its end, 0 = until taken away)
     pay: gift ? "gift" : sub && u.plan !== "free" ? "paid" : "", until: gift ? u.plan_until || 0 : u.plan_ends || 0,
+    // what the subscription brings in a month, in cents (-1 = from before that was kept)
+    ...(sub && !gift ? { cents: u.sub_cents ?? -1, cur: (u.sub_currency || "EUR").toUpperCase() } : {}),
     // a plan given by hand next to a paid one (planstate.js): its GB while it's on, 0 = none
     given: !gift && u.gift_gb > 0 && (!u.gift_until || u.gift_until > now()) ? u.gift_gb : 0,
-    over: u.over_since || 0, badges: x.badges || {}, mod: x.mod || "", susp: x.susp === undefined ? null : x.susp,
+    over: u.over_since || 0, badges: x.badges || {}, ...(x.tips ? { tips: x.tips } : {}), mod: x.mod || "", susp: x.susp === undefined ? null : x.susp,
   };
 }
 
 /// GET /admin/stats -> people: { list, badges } (badges = the ones given by hand, with name, meaning and colour for the page)
 export async function peopleList(env) {
   const t = now();
-  const list = await rows(env, `SELECT u.id, u.email, u.plan, u.used_bytes AS used, u.quota_bytes AS quota, u.created, u.polar_sub, u.plan_until,
+  const list = await rows(env, `SELECT u.id, u.email, u.plan, u.used_bytes AS used, u.quota_bytes AS quota, u.created, u.polar_sub, u.sub_cents, u.sub_currency, u.plan_until,
       u.plan_ends, u.over_since, u.discord_name, u.discord_id, u.discord_made, u.gift_gb, u.gift_until, p.handle, p.name, p.avatar, p.listed, p.counts,
       (SELECT MAX(last_seen) FROM sessions s WHERE s.user_id = u.id) AS seen,
       (SELECT COUNT(*) FROM follows f WHERE f.followee = u.id) AS followers,
@@ -33,6 +35,7 @@ export async function peopleList(env) {
   const by = {};
   const of = (id) => (by[id] = by[id] || { badges: {} });
   for (const b of await rows(env, "SELECT user_id, badge, at FROM badges")) of(b.user_id).badges[b.badge] = b.at;
+  for (const x of await rows(env, "SELECT user_id, COUNT(*) AS n, SUM(cents) AS cents, MAX(currency) AS cur, MAX(at) AS at FROM tips WHERE state = 'paid' AND test = 0 AND user_id IS NOT NULL GROUP BY user_id")) of(x.user_id).tips = { n: x.n, cents: x.cents, cur: x.cur, at: x.at };
   for (const m of await rows(env, "SELECT user_id, level FROM mods")) of(m.user_id).mod = m.level || "mod";
   // until 0 = for good (-1 here, so "not suspended" can stay null)
   for (const s of await rows(env, "SELECT user_id, until FROM suspended WHERE until = 0 OR until > ?", t)) of(s.user_id).susp = s.until || -1;

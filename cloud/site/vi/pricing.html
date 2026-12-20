@@ -89,8 +89,19 @@
 <main class="sub sub--pricing" id="top">
 <section class="center">
 <div class="wrap">
+<div class="ec-phead">
+<div>
 <h1>Echo Premium</h1>
 <p class="sub">Dung lượng thêm cho Echo nếu bạn muốn: sao lưu clip, xem trên mọi PC và chia sẻ liên kết phát ngay trong Discord. Bắt đầu với 5 GB miễn phí; khi cần thêm, bạn mua ngay trong Echo.</p>
+</div>
+<!-- 19 Dec 2026: the tip in the empty space by the heading, apart from the plans so it isn't read as one of them -->
+<div class="ec-tipcard">
+<b><span aria-hidden="true" class="ec-tip__ic"><svg viewbox="0 0 24 24"><path d="M12 20S4 15.2 4 9.6A4.3 4.3 0 0 1 12 7.3a4.3 4.3 0 0 1 8 2.3C20 15.2 12 20 12 20z"></path></svg></span>Chỉ muốn ủng hộ Echo?</b>
+<p>Gửi tiền tip bao nhiêu tùy bạn và nhận huy hiệu Tipped Echo trên hồ sơ.</p>
+<a class="btn btn--primary" data-look="tip-top" href="https://www.paypal.com/ncp/payment/U4FZ379NFV2LU" rel="noopener" target="_blank">Gửi tiền tip</a>
+<span class="ec-tip__ways"><span>PayPal</span><span>Apple Pay</span><span>Thẻ</span></span>
+</div>
+</div>
 <div aria-label="Kỳ thanh toán" class="toggle" role="group">
 <button class="on" data-int="month" type="button">Theo tháng</button>
 <button data-int="year" data-look="yearly" type="button">Theo năm <em>miễn phí 2 tháng</em></button>
@@ -128,9 +139,23 @@
 <div class="card" data-look="x-name"><h3>Tên riêng cho liên kết</h3><p>echoclip.link/s/my-ace thay cho một mã ngẫu nhiên.</p></div>
 <div class="card" data-look="x-private"><h3>Liên kết riêng tư</h3><p>Mật khẩu, hoặc số lượt xem mà sau đó liên kết dừng lại.</p></div>
 <div class="card" data-look="x-numbers"><h3>Con số cho từng clip</h3><p>Lượt xem mỗi ngày và mọi người đến từ đâu.</p></div>
-<div class="card" data-look="x-1440"><h3>Liên kết 1440p</h3><p>Clip quay ở 1440p trở lên vẫn giữ như vậy trong Echo Cloud, thay vì 1080p. Từ Echo 2.0.34.</p></div>
+<div class="card" data-look="x-1440"><h3>Liên kết 1440p</h3><p>Clip quay ở 1440p trở lên được giữ nguyên trong Echo Cloud, thay vì 1080p. Bật trong Echo: Cài đặt → Cloud → 1440p trong Echo Cloud.</p></div>
 <div class="card" data-look="x-look"><h3>Một trang mang phong cách của bạn</h3><p>Ảnh nền từ một clip của bạn hoặc một hình ảnh, ảnh bìa, ảnh đại diện động, màu thứ hai và kiểu vòng.</p></div>
 <div class="card" data-look="x-page"><h3>Thêm trên trang của bạn</h3><p>Huy hiệu Echo Premium, liên kết đến Twitch, YouTube và hơn nữa, Khoảnh khắc hay nhất và Setup, 12 clip được ghim thay vì 6, và một huy hiệu cho mỗi năm tròn.</p></div>
+</div>
+</div>
+</section>
+<!-- 19 Dec 2026: a tip goes through PayPal (Polar's rules don't allow tips). It gives a badge and nothing else, so it says so (the box: tip.js) -->
+<section data-seen="sec-tip" id="tip">
+<div class="wrap">
+<div class="ec-tip">
+<span aria-hidden="true" class="ec-tip__ic"><svg viewbox="0 0 24 24"><path d="M12 20S4 15.2 4 9.6A4.3 4.3 0 0 1 12 7.3a4.3 4.3 0 0 1 8 2.3C20 15.2 12 20 12 20z"></path></svg></span>
+<div class="ec-tip__txt">
+<h2>Ủng hộ Echo bằng tiền tip</h2>
+<p>Echo miễn phí và do một người làm ra. Nếu Echo lưu lại những khoảnh khắc đẹp nhất của bạn, tiền tip bao nhiêu cũng giúp Echo tiếp tục. Hồ sơ của bạn nhận huy hiệu Tipped Echo, còn gói của bạn vẫn giữ nguyên.</p>
+</div>
+<div class="ec-tip__go"><a class="btn btn--primary ec-tip__btn" data-look="tip" href="https://www.paypal.com/ncp/payment/U4FZ379NFV2LU" rel="noopener" target="_blank">Gửi tiền tip</a>
+<span class="ec-tip__ways"><span>PayPal</span><span>Apple Pay</span><span>Thẻ</span></span></div>
 </div>
 </div>
 </section>

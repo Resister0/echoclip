@@ -51,3 +51,10 @@ test("a badge carries its hover box", async () => {
   assert.match(prem, /Since November 2026/);
   assert.doesNotMatch(badgeHtml({ id: "tester", name: "Tester", about: "x", icon: "M1 1", color: "#000" }, 0, 0), /<em>/);
 });
+
+test("Tipped Echo is given by the admin, not by moderators", async () => {
+  const { BADGES, GIVEN } = await import("../src/badges.js"), { MOD_BADGES } = await import("../src/mod.js");
+  assert.ok(GIVEN.includes("tipped") && !MOD_BADGES.includes("tipped"));
+  assert.ok(GIVEN.every((k) => BADGES[k] && BADGES[k].length === 4));
+  assert.equal(new Set(Object.values(BADGES).map((b) => b[3])).size, Object.keys(BADGES).length, "every badge has a colour of its own");
+});

@@ -60,7 +60,9 @@
     const g = e.target.closest("button");
     if (!g) return;
     gm.querySelectorAll("button").forEach((x) => x.classList.toggle("on", x === g));
-    document.querySelectorAll("#clips .cc").forEach((c) => { c.hidden = !!g.dataset.g && c.dataset.g !== g.dataset.g; });
+    const cards = [...document.querySelectorAll("#clips .cc")], pick = () => cards.forEach((c) => { c.hidden = !!g.dataset.g && c.dataset.g !== g.dataset.g; });
+    cards.forEach((c, i) => { c.dataset.flow = "clip" + i; });
+    window.echoFlow ? echoFlow(() => cards, pick) : pick();
   };
   // the wall: comments on this page (talk.js; the owner turns it on under Customise)
   const wall = document.getElementById("wall");
@@ -76,7 +78,7 @@
     };
     const path = `/u/${wall.dataset.h}/wall`;
     const load = async () => { const r = await call("GET", path); if (!r.no) talk.show(r.y); };
-    const talk = echoTalk({ el: wall, call, token, post: path, hash: "#wall", title: "Wall", ownerWord: "page owner", sendWord: "Post",
+    const talk = echoTalk({ el: wall, call, token, post: path, hash: "#wall", title: "Wall", ownerWord: "owner", sendWord: "Post",
       hint: "Write something on the wall", where: "on the wall", emptyText: "Nothing here yet. Say hi.", offText: "The wall is closed.",
       closedText: `Only people @${wall.dataset.h} follows can write here.`, reload: load });
     document.addEventListener("echo-account", (e) => talk.setMe(e.detail.me));
@@ -116,7 +118,7 @@
     d.innerHTML = `<h3>Followers<button type="button" aria-label="Close">${X}</button></h3><p>Loading…</p>`;
     document.body.append(d);
     d.querySelector("h3 button").onclick = () => d.close();
-    d.onclose = () => d.remove();
+    d.onclose = () => setTimeout(() => d.remove(), 220);
     d.addEventListener("click", (e) => { if (e.target === d) d.close(); });
     d.showModal();
     let l = null;

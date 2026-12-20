@@ -21,7 +21,11 @@ export const MOD_COLUMNS = [["mods", "level", "TEXT NOT NULL DEFAULT 'mod'"], ["
 /// log lines without an email address in them
 export const NO_MAIL = "target NOT LIKE '%@%.%'";
 /// what a helper may call
-const HELPER = new Set(["hidec", "showc", "unlist", "dismiss", "take", "reopen", "hide", "restore", "clean", "note", "person", "closed", "log", "about"]);
+const HELPER = new Set(["me", "hidec", "showc", "unlist", "dismiss", "take", "reopen", "hide", "restore", "clean", "note", "person", "closed", "log", "about"]);
+/// what a role in the mods table may do: an Admin has every right a Moderator has, and echoclip.link/admin on top (staff).
+/// "admin" is never a level here, that one is the owner's
+export const rightsOf = (role) => ({ level: role === "helper" ? "helper" : "mod", staff: role === "admin" });
+export const ROLE_NAMES = { admin: "Admin", mod: "moderator", helper: "helper" };
 export const allowedTo = (mod, what) => mod.label === "admin" || mod.level !== "helper" || HELPER.has(what);
 /// badges a moderator may give (the others are the admin's)
 export const MOD_BADGES = ["clipper", "tester"];
@@ -249,7 +253,7 @@ export async function modMore(d, env, mod, what, b, url) {
     const p = await env.DB.prepare("SELECT handle, name FROM profiles WHERE user_id = ?").bind(id).first();
     if (!p) return bad("They have no profile", 404);
     if (id !== mod.user.id && (await env.DB.prepare("SELECT 1 AS x FROM mods WHERE user_id = ?").bind(id).first()) && who !== "admin")
-      return bad("That's a moderator - only the developer can do this", 403);
+      return bad("They're staff - only the developer can do this", 403);
     const name = String(b.name || "").replace(/[\u0000-\u001f\u007f\u202a-\u202e\u2066-\u2069]/g, "").replace(/\s+/g, " ").trim().slice(0, 32) || p.handle;
     await env.DB.prepare("UPDATE profiles SET name = ? WHERE user_id = ?").bind(name, id).run();
     await d.modLog(env, who, "changed name", "@" + p.handle, `${p.name} -> ${name}${why ? " · " + why : ""}`, id);
@@ -261,7 +265,7 @@ export async function modMore(d, env, mod, what, b, url) {
     if (!id) return bad("Nobody has that @name", 404);
     if (id === mod.user.id) return bad("That's you");
     if (d.isAdminUser(await env.DB.prepare("SELECT * FROM users WHERE id = ?").bind(id).first()) || (who !== "admin" && (await env.DB.prepare("SELECT 1 AS x FROM mods WHERE user_id = ?").bind(id).first())))
-      return bad("That's a moderator - only the developer can do this", 403);
+      return bad("They're staff - only the developer can do this", 403);
     const days = Math.round(Number(b.days));
     if (!days) {
       await lift(env, id);
@@ -307,6 +311,8 @@ export async function modMore(d, env, mod, what, b, url) {
     await d.modLog(env, who, `${b.on === false ? "took" : "gave"} badge ${b.badge}`, "@" + d.handleOf(b.who));
     return r;
   }
+  // GET /mod/me: who this is, with the open reports. level "admin" = the owner, staff = an Admin
+  if (what === "me") return { name: who, level: who === "admin" ? "admin" : mod.level, staff: !!mod.staff, ...(await d.modReports(env, false)) };
   // what a moderator sees on a clip's or a person's page
   if (what === "about") {
     const [kind, target] = d.reportKey(url.searchParams.get("kind"), url.searchParams.get("target"));
@@ -330,10 +336,10 @@ export async function modMore(d, env, mod, what, b, url) {
     if (!id) return bad("Nobody found", 404);
     const u = await env.DB.prepare("SELECT id, email FROM users WHERE id = ?").bind(id).first();
     if (!u) return bad("That account is gone", 404);
-    const role = ["mod", "helper", "admin"].includes(b.role) ? b.role : "", had = await env.DB.prepare("SELECT added FROM mods WHERE user_id = ?").bind(id).first();
+    const role = ["mod", "helper", "admin"].includes(b.role) ? b.role : "", had = await env.DB.prepare("SELECT added, level FROM mods WHERE user_id = ?").bind(id).first();
     if (!role) await env.DB.prepare("DELETE FROM mods WHERE user_id = ?").bind(id).run();
     else await env.DB.prepare("INSERT OR REPLACE INTO mods (user_id, email, added, level) VALUES (?, ?, ?, ?)").bind(id, u.email, had ? had.added : now(), role).run();
-    await d.modLog(env, who, !role ? "removed moderator" : `made ${role === "mod" ? "moderator" : role}`, await label(id));
+    await d.modLog(env, who, !role ? `removed ${ROLE_NAMES[had && had.level] || "moderator"}` : `made ${ROLE_NAMES[role]}`, await label(id));
     return { ok: true, role };
   }
   if (what === "closed") {

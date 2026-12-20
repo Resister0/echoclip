@@ -80,9 +80,9 @@ async function read(env, nowS) {
   return tipSums(rows, nowS);
 }
 
-/// { state: "off" } | { state: "error", why } | { state: "ok", sums, age }
+/// { state: "off", missing: the keys not set yet, test: the sandbox's are } | { state: "error", why } | { state: "ok", sums, age }
 export async function tips(env, ctx, nowS = Math.floor(Date.now() / 1000)) {
-  if (!env.PAYPAL_LIVE_ID || !env.PAYPAL_LIVE_SECRET) return { state: "off" };
+  if (!env.PAYPAL_LIVE_ID || !env.PAYPAL_LIVE_SECRET) return { state: "off", missing: ["PAYPAL_LIVE_ID", "PAYPAL_LIVE_SECRET"].filter((k) => !env[k]), test: !!env.PAYPAL_SANDBOX_ID };
   try {
     const k = await kept(env, ctx, "tips", 3600, () => read(env, nowS), { nowS });
     return { state: "ok", sums: k.v, age: k.age };

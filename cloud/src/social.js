@@ -80,11 +80,8 @@ export async function list(env, { sort = "new", game = "", page = 1, limit = PAG
   return rowsOf(env, `SELECT ${CARD} ${FROM} WHERE ${where.join(" AND ")} ORDER BY ${by} LIMIT ? OFFSET ?`, ...args, limit + 1, (page - 1) * limit);
 }
 const NOT_SUSPENDED = "NOT EXISTS (SELECT 1 FROM suspended u WHERE u.user_id = c.user_id AND (u.until IS NULL OR u.until = 0 OR u.until > ?))";
-/// the newest comments on public clips for the Community page: comments on, not taken down, writer not suspended
-export const talkNow = (env, { game = "", limit = 6 } = {}) => rowsOf(env, `SELECT c.id, c.text, c.at, c.parent, s.id AS sid, s.slug, s.title, s.key, p.handle, p.name AS pname, p.avatar, p.color, p.color2, p.grad, p.theme
-  FROM comments c JOIN shares s ON s.id = c.share_id JOIN profiles p ON p.user_id = c.user_id
-  WHERE c.hidden = 0 AND c.text != '' AND s.talk = 1 AND ${LIVE} AND ${NOT_SUSPENDED}${game ? " AND s.game = ?" : ""}
-  ORDER BY c.at DESC LIMIT ?`, now(), now(), ...(game ? [game] : []), limit);
+/// how many clips became public in the last 7 days, and from how many people
+export const weekSize = (env) => env.DB.prepare(`SELECT COUNT(*) AS n, COUNT(DISTINCT s.user_id) AS people ${FROM} WHERE ${LIVE} AND s.public_at > ?`).bind(now(), now() - 7 * DAY).first();
 /// who made the most-liked public clips in the last 7 days (in one game, or all)
 export const activeWeek = (env, { game = "", limit = 5 } = {}) => rowsOf(env, `SELECT p.handle, p.name AS pname, p.avatar, p.color, p.color2, p.grad, p.theme, COUNT(*) AS n, SUM(s.likes) AS likes ${FROM}
   WHERE ${LIVE} AND p.listed = 1 AND s.public_at > ?${game ? " AND s.game = ?" : ""} GROUP BY s.user_id ORDER BY SUM(s.likes) DESC, COUNT(*) DESC LIMIT ?`, now(), now() - 7 * DAY, ...(game ? [game] : []), limit);

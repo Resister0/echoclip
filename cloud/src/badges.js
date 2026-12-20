@@ -17,13 +17,14 @@ export const BADGES = {
   premium: ["Echo Premium", "Has Echo Premium", "M7 4h10l4 5-9 11L3 9z M3 9h18 M12 20L8.5 9 10 4 M12 20l3.5-11L14 4", "#ff5c9a"],
   years: ["Year of Premium", "Has had Echo Premium for a whole year", "M8 13.5L6.5 21l5.5-2.5 5.5 2.5-1.5-7.5 M12 15a6 6 0 1 0 0-12 6 6 0 0 0 0 12z M10.5 7.5L12 6.5v5", "#0fa3b1"],
   supporter: ["Supporter", "Helps Echo out: testing, translating, answering questions", "M12 20S4 15.2 4 9.6A4.3 4.3 0 0 1 12 7.3a4.3 4.3 0 0 1 8 2.3C20 15.2 12 20 12 20z", "#f07c3f"],
+  tipped: ["Tipped Echo", "Gave Echo a tip", "M5 9h11v5a5 5 0 0 1-5 5h-1a5 5 0 0 1-5-5z M16 10.5h1.5a2.3 2.3 0 0 1 0 4.6H16 M8.5 3.5v2.5 M12.5 3.5v2.5", "#8aa82a"],
   tester: ["Tester", "Runs the beta builds and reports bugs", "M9.5 3h5 M10.5 3v6L5 18.5A1.7 1.7 0 0 0 6.5 21h11a1.7 1.7 0 0 0 1.5-2.5L13.5 9V3 M8 15h8", "#17a673"],
   clipper: ["Clipper of the week", "Won clip of the week in the Echo Discord", "M8 4h8v5a4 4 0 0 1-8 0z M8 5.5H5a3 3 0 0 0 3 4 M16 5.5h3a3 3 0 0 1-3 4 M12 13v4 M8.5 20h7 M12 17v3", "#3f7cf0"],
   booster: ["Booster", "Boosts the Echo Discord", "M13 3L5 13.5h6L10 21l8-10.5h-6z", "#c13df0"],
   early: ["Early", "Made a profile in Echo's first year", "M12 3.5l2.6 5.3 5.9.9-4.2 4.1 1 5.8L12 16.8l-5.3 2.8 1-5.8L3.5 9.7l5.9-.9z", "#8a8f9c"],
 };
-/// the ones an admin gives; the others come by themselves
-export const GIVEN = ["founder", "admin", "mod", "team", "supporter", "tester", "clipper", "booster"];
+/// the ones an admin gives; the others come by themselves (Tipped Echo does both: tip.js)
+export const GIVEN = ["founder", "admin", "mod", "team", "supporter", "tipped", "tester", "clipper", "booster"];
 
 export const BADGE_TABLES = [
   "CREATE TABLE IF NOT EXISTS badges (user_id TEXT NOT NULL, badge TEXT NOT NULL, at INTEGER NOT NULL, PRIMARY KEY (user_id, badge))",
@@ -61,7 +62,8 @@ export async function teamLevel(env, userId) {
 
 /// the badges of a profile, in the order they're shown: [{ id, name, about, icon, color }]
 export async function badgesOf(env, p, sup) {
-  const rows = (await env.DB.prepare("SELECT badge, at FROM badges WHERE user_id = ?").bind(p.user_id).all()).results || [];
+  // Tipped Echo comes by itself while a tip of theirs wasn't paid back (tip.js); one given by hand is a row in badges
+  const rows = (await env.DB.prepare("SELECT 'tipped' AS badge, MIN(at) AS at FROM tips WHERE user_id = ? AND state = 'paid' GROUP BY user_id UNION ALL SELECT badge, at FROM badges WHERE user_id = ?").bind(p.user_id, p.user_id).all()).results || [];
   const given = rows.map((r) => r.badge), at = Object.fromEntries(rows.map((r) => [r.badge, r.at]));
   const has = new Set(given);
   // Early Premium stays for good; the Premium badge shows while the plan runs, next to it (20 Dec 2026: Early Premium took

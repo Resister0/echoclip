@@ -523,3 +523,10 @@ if (document.querySelector(".plan .price[data-month]")) (() => {
   [ECT("Sign in"), ECT("Sign out"), ECT("Your profile"), ECT("No profile yet"), ECT("Make your profile"), ECT("My links"), ECT("Customise your page"), ECT("Settings"), ECT("Echo Premium"), ECT("ends")].length;
   const s = document.createElement("script"); s.src = "/account.js"; document.head.append(s);
 })();
+
+// the tip box on /pricing (tip.js). Its texts stand here too, so they're translated with the rest.
+if (document.querySelector('a[data-look^="tip"]')) (() => {
+  [ECT("Your profile gets the Tipped Echo badge."), ECT("[Sign in] to get the Tipped Echo badge on your profile. You can also do that after the tip."), ECT("Close"), ECT("Give Echo a tip"), ECT("It helps keep Echo free. Your plan stays as it is."),
+    ECT("Amount"), ECT("Other amount"), ECT("You pay on PayPal's page, with PayPal or a card."), ECT("Apple Pay instead (no badge)"), ECT("Pay {sum} with PayPal"), ECT("From €2 to €500"), ECT("Opening PayPal…")].length;
+  const s = document.createElement("script"); s.src = "/tip.js"; document.head.append(s);
+})();

@@ -65,6 +65,7 @@
     const st = fa && fa.querySelector(".st");
     if (st) { st.textContent = x.public ? "On the Community page" : x.locked ? "Taken off the Community page" : x.gate ? "Private link" : "Only people with the link"; st.classList.toggle("bad", !!x.locked); }
     const say = (t) => { more.note("own", `<b class="bad">${esc(t)}</b>`); more.open(true); };
+    offer(st);
     more.part("own", { title: "Your clip", note: x.locked ? "A moderator took it off the Community page. The link keeps working. Questions: support@echoclip.link" : x.gate ? "With a password or a number of views it can't be on the Community page." : "", items: [
       !x.locked && !x.gate && { label: x.public ? "Take it off the Community page" : "Show on the Community page", icon: x.public ? "M5 12h14" : "M12 5v14 M5 12h14", act: async () => {
         const r = await write("/my/public", { id, public: !x.public });
@@ -81,8 +82,25 @@
     ] });
   }
 
+  // A quiet link after "Only people with the link", for the owner only. It asks first: after that everybody can find the clip.
+  function offer(st) {
+    const old = document.querySelector(".tx .sh");
+    if (old) old.remove();
+    if (!st || x.public || x.locked || x.gate) return;
+    const b = document.createElement("button");
+    b.type = "button"; b.className = "sh"; b.textContent = "Show on the Community page";
+    st.after(" · ", b);
+    b.onclick = async () => {
+      const i = await window.echoAsk("Show this clip on the Community page?", "Everybody can find it there, like it and comment, with your name next to it. You can take it off again whenever you want.", ["Cancel", "Show it"]);
+      if (i !== 1) return;
+      const r = await write("/my/public", { id, public: true });
+      if (r.no === undefined) location.replace(location.pathname + "?" + Date.now());   // past the copy the browser keeps of the page
+      else if (r.no) await window.echoAsk("That didn't work", esc(r.no), ["OK"]);
+    };
+  }
+
   // ----- comments: talk.js draws them (the same as on a profile's wall) -----
-  const tk = window.echoTalk && $("talk") ? echoTalk({ el: $("talk"), call, token, post: `/s/${id}/comment`, title: "Comments", ownerWord: "made this clip",
+  const tk = window.echoTalk && $("talk") ? echoTalk({ el: $("talk"), call, token, post: `/s/${id}/comment`, title: "Comments", ownerWord: "OP",
     offText: "Comments are off for this clip.", closedText: "Only people the clip's owner follows can comment here.", reload: () => load() }) : null;
   const draw = () => { if (tk && x) tk.show(x); };
 

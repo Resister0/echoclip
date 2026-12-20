@@ -89,8 +89,19 @@
 <main class="sub sub--pricing" id="top">
 <section class="center">
 <div class="wrap">
+<div class="ec-phead">
+<div>
 <h1>Echo Premium</h1>
 <p class="sub">Spazio facoltativo per Echo: fai il backup delle clip, trovale su ogni PC e condividi link che si riproducono direttamente in Discord. Parti con 5 GB gratis; se un giorno ti serve più spazio, lo aggiungi da dentro Echo.</p>
+</div>
+<!-- 19 Dec 2026: the tip in the empty space by the heading, apart from the plans so it isn't read as one of them -->
+<div class="ec-tipcard">
+<b><span aria-hidden="true" class="ec-tip__ic"><svg viewbox="0 0 24 24"><path d="M12 20S4 15.2 4 9.6A4.3 4.3 0 0 1 12 7.3a4.3 4.3 0 0 1 8 2.3C20 15.2 12 20 12 20z"></path></svg></span>Vuoi solo sostenere Echo?</b>
+<p>Lascia una mancia dell'importo che vuoi e ricevi il badge Tipped Echo sul tuo profilo.</p>
+<a class="btn btn--primary" data-look="tip-top" href="https://www.paypal.com/ncp/payment/U4FZ379NFV2LU" rel="noopener" target="_blank">Lascia una mancia</a>
+<span class="ec-tip__ways"><span>PayPal</span><span>Apple Pay</span><span>Carta</span></span>
+</div>
+</div>
 <div aria-label="Periodo di fatturazione" class="toggle" role="group">
 <button class="on" data-int="month" type="button">Mensile</button>
 <button data-int="year" data-look="yearly" type="button">Annuale <em>2 mesi gratis</em></button>
@@ -128,9 +139,23 @@
 <div class="card" data-look="x-name"><h3>Un nome per il tuo link</h3><p>echoclip.link/s/my-ace al posto di un codice a caso.</p></div>
 <div class="card" data-look="x-private"><h3>Link privati</h3><p>Una password, o un numero di visualizzazioni dopo il quale il link si ferma.</p></div>
 <div class="card" data-look="x-numbers"><h3>I numeri di ogni clip</h3><p>Le visualizzazioni al giorno e da dove arrivano le persone.</p></div>
-<div class="card" data-look="x-1440"><h3>Link in 1440p</h3><p>Le clip registrate in 1440p o più restano così in Echo Cloud, invece di 1080p. Da Echo 2.0.34.</p></div>
+<div class="card" data-look="x-1440"><h3>Link in 1440p</h3><p>Le clip registrate a 1440p o più restano così in Echo Cloud, invece che a 1080p. Attivalo in Echo: Impostazioni → Cloud → 1440p in Echo Cloud.</p></div>
 <div class="card" data-look="x-look"><h3>Una pagina che ti somiglia</h3><p>Uno sfondo da una delle tue clip o da un'immagine, un banner, una foto profilo animata, un secondo colore e stili dell'anello.</p></div>
 <div class="card" data-look="x-page"><h3>Altro sulla tua pagina</h3><p>Il badge Echo Premium, link a Twitch, YouTube e altro, Momenti migliori e Setup, 12 clip fissate invece di 6 e un badge per ogni anno intero.</p></div>
+</div>
+</div>
+</section>
+<!-- 19 Dec 2026: a tip goes through PayPal (Polar's rules don't allow tips). It gives a badge and nothing else, so it says so (the box: tip.js) -->
+<section data-seen="sec-tip" id="tip">
+<div class="wrap">
+<div class="ec-tip">
+<span aria-hidden="true" class="ec-tip__ic"><svg viewbox="0 0 24 24"><path d="M12 20S4 15.2 4 9.6A4.3 4.3 0 0 1 12 7.3a4.3 4.3 0 0 1 8 2.3C20 15.2 12 20 12 20z"></path></svg></span>
+<div class="ec-tip__txt">
+<h2>Sostieni Echo con una mancia</h2>
+<p>Echo è gratis ed è fatto da una sola persona. Se salva i tuoi momenti migliori, una mancia di qualsiasi importo aiuta a farlo andare avanti. Il tuo profilo riceve il badge Tipped Echo e il tuo piano resta com'è.</p>
+</div>
+<div class="ec-tip__go"><a class="btn btn--primary ec-tip__btn" data-look="tip" href="https://www.paypal.com/ncp/payment/U4FZ379NFV2LU" rel="noopener" target="_blank">Lascia una mancia</a>
+<span class="ec-tip__ways"><span>PayPal</span><span>Apple Pay</span><span>Carta</span></span></div>
 </div>
 </div>
 </section>

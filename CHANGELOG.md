@@ -3,13 +3,26 @@
 Everything that changed in Echo, newest first. Each section is one published version (or a group of small
 internal builds). Release builds since the open-source switch come from this repository's GitHub Actions.
 
+## Echo Cloud - Next
+### New
+- The Community page has a new look: this week's best clips first, game pages with the game's own icon, and clips that play when you point at them. "Extra visuals" turns the effects off
+- "Show a clip" on the Community page lists your share links; pick one to show it to everyone. Your own clip's page has a small link for it too
+- Menus, dialogs, comments and page changes on the site move smoothly instead of jumping
+### Changed
+- New profiles are named in the follower lists of the pages they follow. You can turn that off in Settings > Privacy
+### Fixed
+- Pointing at a name or picture on a clip's page opens one profile preview instead of two
+- The comment box keeps its buttons inside, with even spacing
+
 ## Next
 ### New
+- The cloud menu of a clip with a share link has "Show on the Community page". Echo asks first, and nothing is public by itself
 - Windows: screenshots on an HDR monitor have the right colours instead of looking washed out (while Echo records, it uses the same HDR conversion as clips)
 - A small arrow next to the mic button in the top bar opens a mic menu: record your mic or not, push-to-talk or open mic, and the mic volume
 - Trim bar: press inside the part you keep and drag to move it, the length stays the same
 - If recording, saving or the player fails, Echo sends one short error message without file names (off with "Send anonymous performance numbers")
 ### Fixed
+- Windows: games in exclusive fullscreen with a stretched resolution (Valorant at 1440x1080) no longer record at 12 to 21 pictures a second
 - Windows: Echo records on PCs where the graphics card's encoder can't open (some older AMD laptops). Before, it kept trying that one and saved nothing
 - Clouds: your own S3 server on RustFS can be added, and a wrong address (the server's web page) is refused with the reason
 - Clouds: signing in to Google Drive or pCloud again works when an earlier sign-in was left open
@@ -170,7 +183,7 @@ internal builds). Release builds since the open-source switch come from this rep
 
 ## Echo Cloud - 14 Dec
 ### New
-- Share pages say how the clip was recorded: resolution, FPS and bitrate. Links you already have only show the resolution
+- Share pages say how the clip was recorded: resolution, FPS and bitrate. Links made with Echo 2.0.57 or newer have all three, older ones only the resolution
 ### Fixed
 - Share pages: a title with [square brackets] in it no longer gets a red dashed line around it
 - Profile pages: the follower count lines up with the views and clips beside it

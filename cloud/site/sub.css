@@ -652,8 +652,9 @@ main.sub .ec-tip h2 { margin: 0 0 6px; font-size: clamp(24px, 2.4vw, 32px); }
 main.sub .ec-tip p { margin: 0; color: var(--muted); max-width: 56ch; }
 main.sub .ec-tip__go { display: grid; gap: 10px; justify-items: center; }
 main.sub .ec-tip__btn { height: 54px; padding: 0 32px; font-size: 17px; border-radius: 14px; }
-main.sub .ec-tip__ways { display: flex; gap: 6px; flex-wrap: wrap; justify-content: center; }
-main.sub .ec-tip__ways span { font-size: 12px; padding: 2px 9px; border-radius: 99px; border: 1px solid var(--line); color: var(--muted); }
+/* the ways to pay: one plain line, not three pills that look like buttons */
+main.sub .ec-tip__ways { display: block; text-align: center; font-size: 13.5px; line-height: 1.5; color: var(--muted); }
+main.sub .ec-tip__ways span + span::before { content: " · "; white-space: pre; }
 @media (max-width: 760px) { main.sub .ec-tip { grid-template-columns: 1fr; padding: 24px; } main.sub .ec-tip__go { justify-items: stretch; } main.sub .ec-tip__btn { width: 100%; } }
 main.sub .ec-phead { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: 32px 48px; align-items: center; }
 main.sub .ec-tipcard { display: grid; gap: 10px; padding: 22px; border-radius: 20px; border: 1px solid color-mix(in srgb, var(--p-accent) 45%, var(--line));
@@ -661,10 +662,27 @@ main.sub .ec-tipcard { display: grid; gap: 10px; padding: 22px; border-radius: 2
 main.sub .ec-tipcard b { display: flex; align-items: center; gap: 10px; font-size: 17px; font-weight: 600; }
 main.sub .ec-tipcard .ec-tip__ic { width: 34px; height: 34px; border-radius: 10px; } main.sub .ec-tipcard .ec-tip__ic svg { width: 18px; height: 18px; }
 main.sub .ec-tipcard p { margin: 0; font-size: 14px; color: var(--muted); } main.sub .ec-tipcard .btn { width: 100%; height: 48px; font-size: 16px; }
-main.sub .ec-tipcard .ec-tip__ways { justify-content: center; }
+main.sub .ec-tipcard .ec-tip__ways { margin-top: 2px; }
 /* narrow: one slim row, so the plans still come right after the heading */
 @media (max-width: 900px) { main.sub .ec-phead { grid-template-columns: 1fr; gap: 20px; }
   main.sub .ec-tipcard { grid-template-columns: 1fr auto; align-items: center; padding: 12px 12px 12px 16px; border-radius: 16px; max-width: 520px; }
   main.sub .ec-tipcard p, main.sub .ec-tipcard .ec-tip__ways { display: none; } main.sub .ec-tipcard b { font-size: 15px; }
   main.sub .ec-tipcard .btn { width: auto; height: 40px; padding: 0 16px; font-size: 15px; } }
+/* 20 Dec 2026: the box that opens from "Give a tip" (tip.js) */
+.ec-tipbox { width: min(440px, calc(100vw - 32px)); max-height: calc(100dvh - 32px); margin: auto; padding: 28px; border-radius: 20px; border: 1px solid var(--line); background: var(--p-surface); color: inherit; box-shadow: 0 30px 80px #0008; }
+.ec-tipbox::backdrop { background: #000a; }
+.ec-tipbox form { display: grid; gap: 16px; position: relative; } .ec-tipbox h2 { margin: 0; padding-right: 48px; font-size: 26px; } .ec-tipbox p { margin: 0; color: var(--muted); }
+.ec-tipbox h2 + p { margin-top: -8px; }
+.ec-tipbox .x { position: absolute; top: -8px; right: -8px; width: 44px; height: 44px; border: 0; border-radius: 50%; background: none; color: var(--muted); cursor: pointer; display: grid; place-items: center; }
+.ec-tipbox .x:hover { color: inherit; background: color-mix(in srgb, currentColor 12%, transparent); } .ec-tipbox svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.tb-a { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; } .tb-a input { position: absolute; opacity: 0; pointer-events: none; }
+.tb-a span { display: grid; place-items: center; height: 52px; border-radius: 12px; border: 1px solid var(--line); font-size: 18px; font-weight: 500; font-variant-numeric: tabular-nums; cursor: pointer; transition: border-color .15s, background .15s; }
+.tb-a span:hover { border-color: var(--p-accent); } .tb-a input:checked + span { border-color: var(--p-accent); background: color-mix(in srgb, var(--p-accent) 22%, transparent); }
+.tb-a input:focus-visible + span { outline: 2px solid var(--p-accent); outline-offset: 2px; }
+.tb-o { display: flex; align-items: center; justify-content: space-between; gap: 16px; } .tb-i { display: flex; align-items: center; gap: 6px; height: 44px; padding: 0 14px; border-radius: 12px; border: 1px solid var(--line); } .tb-i:focus-within { border-color: var(--p-accent); }
+.tb-i input { width: 80px; border: 0; outline: 0; background: none; color: inherit; font: inherit; font-size: 17px; font-variant-numeric: tabular-nums; }
+.tb-b { display: flex; align-items: center; gap: 12px; padding: 12px 14px; border-radius: 12px; background: color-mix(in srgb, #8aa82a 16%, transparent); font-size: 15px; } .tb-b svg { flex: none; width: 24px; height: 24px; color: #8aa82a; }
+.tb-t { display: flex; align-items: center; gap: 10px; font-size: 14px; color: var(--muted); } .ec-tipbox .btn { width: 100%; height: 52px; font-size: 17px; } .ec-tipbox .btn:disabled { opacity: .55; cursor: default; }
+.ec-tipbox .tb-m { color: #ff8a80; font-size: 15px; } .ec-tipbox .tb-s { font-size: 14px; text-align: center; } .ec-tipbox a:not(.btn) { color: inherit; text-decoration: underline; text-underline-offset: 3px; }
+@media (max-width: 480px) { .ec-tipbox { padding: 24px 20px; } }
 html { scroll-behavior: smooth; } main.sub #tip { scroll-margin-top: 120px; }

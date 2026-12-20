@@ -1,6 +1,6 @@
 // The line "Recorded in 2560×1440 · 120 FPS · 45 Mbps" on a clip's share page. Echo reads the numbers from the clip on
 // the PC (recorder/shares.rs). The link itself may play a smaller copy, so the line says how the clip was recorded, not
-// what the page plays. Links made before 2.0.55 only have the size.
+// what the page plays. Links made before 2.0.57 (16 Dec 2026) only have the size.
 export const FACT_COLUMNS = [["fps", "INTEGER NOT NULL DEFAULT 0"], ["kbps", "INTEGER NOT NULL DEFAULT 0"]];
 
 const whole = (v, max) => { const n = Math.round(Number(v)); return n > 0 && n <= max ? n : 0; };

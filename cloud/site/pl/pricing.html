@@ -89,8 +89,19 @@
 <main class="sub sub--pricing" id="top">
 <section class="center">
 <div class="wrap">
+<div class="ec-phead">
+<div>
 <h1>Echo Premium</h1>
 <p class="sub">Opcjonalne miejsce dla Echo: rób kopie klipów, miej je na każdym komputerze i udostępniaj linki, które odtwarzają się prosto na Discordzie. Na start 5 GB za darmo; jeśli kiedyś zabraknie miejsca, dokupisz je w Echo.</p>
+</div>
+<!-- 19 Dec 2026: the tip in the empty space by the heading, apart from the plans so it isn't read as one of them -->
+<div class="ec-tipcard">
+<b><span aria-hidden="true" class="ec-tip__ic"><svg viewbox="0 0 24 24"><path d="M12 20S4 15.2 4 9.6A4.3 4.3 0 0 1 12 7.3a4.3 4.3 0 0 1 8 2.3C20 15.2 12 20 12 20z"></path></svg></span>Chcesz po prostu wesprzeć Echo?</b>
+<p>Daj napiwek w dowolnej wysokości i zdobądź odznakę Tipped Echo na swoim profilu.</p>
+<a class="btn btn--primary" data-look="tip-top" href="https://www.paypal.com/ncp/payment/U4FZ379NFV2LU" rel="noopener" target="_blank">Daj napiwek</a>
+<span class="ec-tip__ways"><span>PayPal</span><span>Apple Pay</span><span>Karta</span></span>
+</div>
+</div>
 <div aria-label="Okres rozliczeniowy" class="toggle" role="group">
 <button class="on" data-int="month" type="button">Miesięcznie</button>
 <button data-int="year" data-look="yearly" type="button">Rocznie <em>2 miesiące gratis</em></button>
@@ -128,9 +139,23 @@
 <div class="card" data-look="x-name"><h3>Nazwa dla Twojego linku</h3><p>echoclip.link/s/my-ace zamiast losowego kodu.</p></div>
 <div class="card" data-look="x-private"><h3>Prywatne linki</h3><p>Hasło albo liczba wyświetleń, po której link przestaje działać.</p></div>
 <div class="card" data-look="x-numbers"><h3>Liczby dla każdego klipu</h3><p>Wyświetlenia na dzień i skąd przyszli ludzie.</p></div>
-<div class="card" data-look="x-1440"><h3>Linki w 1440p</h3><p>Klipy nagrane w 1440p lub więcej zachowują to w Echo Cloud, zamiast 1080p. Od Echo 2.0.34.</p></div>
+<div class="card" data-look="x-1440"><h3>Linki w 1440p</h3><p>Klipy nagrane w 1440p lub wyżej zostają takie w Echo Cloud zamiast 1080p. Włącz to w Echo: Ustawienia → Chmura → 1440p w Echo Cloud.</p></div>
 <div class="card" data-look="x-look"><h3>Strona, która wygląda jak ty</h3><p>Tło z jednego z twoich klipów albo obrazka, baner, ruchome zdjęcie profilowe, drugi kolor i style pierścienia.</p></div>
 <div class="card" data-look="x-page"><h3>Więcej na twojej stronie</h3><p>Odznaka Echo Premium, linki do Twitcha, YouTube i innych, Najlepsze momenty i Setup, 12 przypiętych klipów zamiast 6 i odznaka za każdy pełny rok.</p></div>
+</div>
+</div>
+</section>
+<!-- 19 Dec 2026: a tip goes through PayPal (Polar's rules don't allow tips). It gives a badge and nothing else, so it says so (the box: tip.js) -->
+<section data-seen="sec-tip" id="tip">
+<div class="wrap">
+<div class="ec-tip">
+<span aria-hidden="true" class="ec-tip__ic"><svg viewbox="0 0 24 24"><path d="M12 20S4 15.2 4 9.6A4.3 4.3 0 0 1 12 7.3a4.3 4.3 0 0 1 8 2.3C20 15.2 12 20 12 20z"></path></svg></span>
+<div class="ec-tip__txt">
+<h2>Wesprzyj Echo napiwkiem</h2>
+<p>Echo jest darmowe i robi je jedna osoba. Jeśli zapisuje twoje najlepsze momenty, napiwek w dowolnej wysokości pomaga je rozwijać. Twój profil dostaje odznakę Tipped Echo, a plan zostaje bez zmian.</p>
+</div>
+<div class="ec-tip__go"><a class="btn btn--primary ec-tip__btn" data-look="tip" href="https://www.paypal.com/ncp/payment/U4FZ379NFV2LU" rel="noopener" target="_blank">Daj napiwek</a>
+<span class="ec-tip__ways"><span>PayPal</span><span>Apple Pay</span><span>Karta</span></span></div>
 </div>
 </div>
 </section>

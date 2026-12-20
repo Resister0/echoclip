@@ -2,6 +2,7 @@
 // order you pick. Echo Premium adds a background behind the page (a short muted loop from one of your clips, or a picture), a
 // picture banner, a moving profile picture, the name in your two colours, ring styles, and the Best moments, Setup and About
 // boxes. Files live in R2 under look/<user>/<kind>. A plan that ends falls back to the free look; the files stay.
+import { picNo } from "./picno.js";
 import { wallMode } from "./wall.js";
 import { SONG_CSS, linkOf, songHtml, songLink, songOf } from "./song.js";
 import { BOX_KEYS, cleanTheme, colourCss, nameLook, presetsNow, SCHEMA, themeColumns, themeCss, themeOf } from "./theme.js";
@@ -80,7 +81,7 @@ export async function lookMedia(req, user, env, url, L) {
   const type = bytes.length > 100 ? sniff(bytes) : "";
   if (!m.types.includes(type)) return L.fail(kind === "song" ? "That needs to be an MP3 or a WAV file" : kind === "av" ? "That needs to be a short video (WebM / MP4) or a GIF" : kind === "bg" || kind === "ncard" ? "That needs to be a picture, a GIF or a short video" : "That needs to be a picture (WebP, JPEG or PNG)");
   await env.BUCKET.put(`look/${user.id}/${kind}`, bytes, { httpMetadata: { contentType: type } });
-  const v = (p[VER[kind]] || 0) + 1;
+  const v = picNo(p[VER[kind]]);
   await env.DB.prepare(`UPDATE profiles SET ${m.col} = ?, ${VER[kind]} = ?, updated = ? WHERE user_id = ?`).bind(type, v, now(), user.id).run();
   return L.json({ ok: true, type, url: `/u/${p.handle}/${kind}?v=${v}` });
 }

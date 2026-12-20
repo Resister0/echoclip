@@ -871,7 +871,11 @@ mod shrink_tmp_tests {
     #[test]
     fn ff_path_escapes_an_apostrophe() {
         use std::process::Command;
-        let d = std::env::temp_dir().join(format!("echo-ffpath-{}", std::process::id())).join("c:x O'Brien");
+        // Windows takes "c:x" as a place on drive C and join() throws the temp folder away: the clean-up below then
+        // deleted the folder the test ran in. A temp path there has its colon already.
+        let root = std::env::temp_dir().join(format!("echo-ffpath-{}", std::process::id()));
+        let d = root.join(if cfg!(windows) { "x O'Brien" } else { "c:x O'Brien" });
+        assert!(d.starts_with(&root));
         let _ = std::fs::create_dir_all(&d);
         let wm = d.join("wm.png");
         let made = Command::new("ffmpeg").args(["-v", "error", "-y", "-f", "lavfi", "-i", "color=red:s=32x32:r=2", "-frames:v", "3", "-plays", "0", "-f", "apng"]).arg(&wm)
@@ -882,7 +886,7 @@ mod shrink_tmp_tests {
         }
         let graph = format!("color=black:s=64x64:d=1[v];movie='{}':f=apng[l];[v][l]overlay", crate::recorder::ff_path(&wm));
         let o = Command::new("ffmpeg").args(["-v", "error", "-filter_complex", &graph, "-frames:v", "1", "-f", "null", "-"]).output().unwrap();
-        let _ = std::fs::remove_dir_all(d.parent().unwrap());
+        let _ = std::fs::remove_dir_all(&root);
         assert!(o.status.success(), "{}", String::from_utf8_lossy(&o.stderr));
         assert_eq!(crate::recorder::ff_path(Path::new("C:\\Users\\x.png")), "C\\:/Users/x.png", "the drive colon as before");
     }

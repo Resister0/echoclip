@@ -76,7 +76,7 @@ header .bar>.ac{margin-left:auto}header .bar>.top+.ac{margin-left:8px}@media(max
       ${m.handle ? `<a href="/u/${esc(m.handle)}">${ic(I.acc)}${T("Your profile")}</a><a href="/customize">${ic(I.look)}${T("Customise your page")}</a>`
         // 19 Dec 2026: no profile yet - the site makes one too (Customize asks for a name and an @name), not only Echo
         : `<a class="ac__make" href="/customize">${ic("M12 5v14 M5 12h14")}${T("Make your profile")}</a>`}<a href="/links">${ic(I.link)}${T("My links")}</a>${m.clips ? `<a href="/clips">${ic(I.lib)}${T("Clips")}</a>` : ""}
-      <a href="/settings">${ic(I.gear)}${T("Settings")}</a>${m.level ? `<div class="ac__staff"><a href="/mod">${ic(I.shield)}Moderation${m.open ? `<b>${m.open}</b>` : ""}</a>${m.level === "admin" ? `<a href="/admin">${ic(I.set)}Admin</a>` : ""}</div>` : ""}<button type="button" class="off">${ic(I.off)}${T("Sign out")}</button></div>`;
+      <a href="/settings">${ic(I.gear)}${T("Settings")}</a>${m.level ? `<div class="ac__staff"><a href="/mod">${ic(I.shield)}Moderation${m.open ? `<b>${m.open}</b>` : ""}</a>${m.admin ? `<a href="/admin">${ic(I.set)}Admin</a>` : ""}</div>` : ""}<button type="button" class="off">${ic(I.off)}${T("Sign out")}</button></div>`;
     const b = box.querySelector("button"), pop = box.querySelector(".ac__pop");
     const shut = () => { pop.hidden = true; b.setAttribute("aria-expanded", "false"); };
     b.onclick = (e) => { e.stopPropagation(); pop.hidden = !pop.hidden; b.setAttribute("aria-expanded", String(!pop.hidden)); if (!pop.hidden) document.dispatchEvent(new CustomEvent("echo-popup", { detail: pop })); };
@@ -116,7 +116,8 @@ header .bar>.ac{margin-left:auto}header .bar>.top+.ac{margin-left:8px}@media(max
     ] });
     menu.count(x.open);
   }
-  // 8 Dec 2026, follower lists: asked once. Either button answers for good (X = no); Settings > Privacy changes it later
+  // 8 Dec 2026, follower lists: asked once, on a profile page (that is where the lists are; on every page it blinked with
+  // each click). Profiles made since 20 Dec 2026 are in the lists from the start and aren't asked. Either button answers for good (X = no); Settings > Privacy changes it later
   function listNote() {
     const n = document.createElement("div");
     n.className = "fnote"; n.setAttribute("role", "dialog"); n.setAttribute("aria-label", T("Follower lists"));
@@ -134,7 +135,7 @@ header .bar>.ac{margin-left:auto}header .bar>.top+.ac{margin-left:8px}@media(max
     if (!m) return;
     menu(m);
     // English pages only (the text isn't translated; translated pages are the shop window, the profile pages are English)
-    if (m.fask && m.handle && !/^\/(signin|settings)/.test(location.pathname) && /^en/.test(document.documentElement.lang || "en")) listNote();
+    if (m.fask && m.handle && who && /^en/.test(document.documentElement.lang || "en")) listNote();
     document.dispatchEvent(new CustomEvent("echo-account", { detail: { me: m, api } }));
     if (m.level && page) modBar(m).catch(() => {});
   }).catch(() => {});

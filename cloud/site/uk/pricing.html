@@ -89,8 +89,19 @@
 <main class="sub sub--pricing" id="top">
 <section class="center">
 <div class="wrap">
+<div class="ec-phead">
+<div>
 <h1>Echo Premium</h1>
 <p class="sub">Додаткове місце для Echo: резервні копії кліпів, доступ з будь-якого ПК і посилання, що відтворюються просто в Discord. Спочатку 5 GB безкоштовно; знадобиться більше, додасте прямо в Echo.</p>
+</div>
+<!-- 19 Dec 2026: the tip in the empty space by the heading, apart from the plans so it isn't read as one of them -->
+<div class="ec-tipcard">
+<b><span aria-hidden="true" class="ec-tip__ic"><svg viewbox="0 0 24 24"><path d="M12 20S4 15.2 4 9.6A4.3 4.3 0 0 1 12 7.3a4.3 4.3 0 0 1 8 2.3C20 15.2 12 20 12 20z"></path></svg></span>Просто хочеш підтримати Echo?</b>
+<p>Залиш чайові будь-якого розміру й отримай значок Tipped Echo у профілі.</p>
+<a class="btn btn--primary" data-look="tip-top" href="https://www.paypal.com/ncp/payment/U4FZ379NFV2LU" rel="noopener" target="_blank">Залишити чайові</a>
+<span class="ec-tip__ways"><span>PayPal</span><span>Apple Pay</span><span>Картка</span></span>
+</div>
+</div>
 <div aria-label="Період оплати" class="toggle" role="group">
 <button class="on" data-int="month" type="button">За місяць</button>
 <button data-int="year" data-look="yearly" type="button">За рік <em>2 місяці безкоштовно</em></button>
@@ -128,9 +139,23 @@
 <div class="card" data-look="x-name"><h3>Своє ім'я для посилання</h3><p>echoclip.link/s/my-ace замість випадкового коду.</p></div>
 <div class="card" data-look="x-private"><h3>Закриті посилання</h3><p>Пароль або кількість переглядів, після якої посилання перестає працювати.</p></div>
 <div class="card" data-look="x-numbers"><h3>Цифри для кожного кліпу</h3><p>Перегляди за днями і звідки прийшли люди.</p></div>
-<div class="card" data-look="x-1440"><h3>Посилання в 1440p</h3><p>Кліпи, записані в 1440p і вище, лишаються такими в Echo Cloud, а не 1080p. Починаючи з Echo 2.0.34.</p></div>
+<div class="card" data-look="x-1440"><h3>Посилання в 1440p</h3><p>Кліпи, записані в 1440p і вище, лишаються такими в Echo Cloud замість 1080p. Увімкнути в Echo: Налаштування → Хмара → 1440p в Echo Cloud.</p></div>
 <div class="card" data-look="x-look"><h3>Сторінка у твоєму стилі</h3><p>Фон з одного з твоїх кліпів або картинки, банер, анімоване фото профілю, другий колір і стилі кільця.</p></div>
 <div class="card" data-look="x-page"><h3>Більше на твоїй сторінці</h3><p>Значок Echo Premium, посилання на Twitch, YouTube та інші, «Найкращі моменти» і «Сетап», 12 закріплених кліпів замість 6 і значок за кожен повний рік.</p></div>
+</div>
+</div>
+</section>
+<!-- 19 Dec 2026: a tip goes through PayPal (Polar's rules don't allow tips). It gives a badge and nothing else, so it says so (the box: tip.js) -->
+<section data-seen="sec-tip" id="tip">
+<div class="wrap">
+<div class="ec-tip">
+<span aria-hidden="true" class="ec-tip__ic"><svg viewbox="0 0 24 24"><path d="M12 20S4 15.2 4 9.6A4.3 4.3 0 0 1 12 7.3a4.3 4.3 0 0 1 8 2.3C20 15.2 12 20 12 20z"></path></svg></span>
+<div class="ec-tip__txt">
+<h2>Підтримати Echo чайовими</h2>
+<p>Echo безкоштовний, і робить його одна людина. Якщо він зберігає твої найкращі моменти, чайові будь-якого розміру допомагають йому розвиватися. Твій профіль отримає значок Tipped Echo, а план лишиться без змін.</p>
+</div>
+<div class="ec-tip__go"><a class="btn btn--primary ec-tip__btn" data-look="tip" href="https://www.paypal.com/ncp/payment/U4FZ379NFV2LU" rel="noopener" target="_blank">Залишити чайові</a>
+<span class="ec-tip__ways"><span>PayPal</span><span>Apple Pay</span><span>Картка</span></span></div>
 </div>
 </div>
 </section>

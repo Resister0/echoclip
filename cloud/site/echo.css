@@ -1249,3 +1249,50 @@ main > section.section.dx--flip:not(.dx--w) > .wrap { grid-template-columns: min
   html .hero--product:has(.hero__stage > :is([data-product], img, picture)) .hero__head h1 { grid-column: 1 / span 6; font-size: calc(var(--ly-h1) * .88); }
 }
 @media (max-width: 639px) { .dl > .msb { width: 100%; justify-content: center; } }
+
+/* ---------------------------------------------------------------- Motion: what opens, closes, grows or changes place does it
+   in a moment instead of in one jump. Short, and off for people who asked for less motion and with "Extra visuals" off.
+   Browsers that can't do a part of it show the end state at once. */
+@media (prefers-reduced-motion: no-preference) {
+  :root { interpolate-size: allow-keywords; }
+  /* a button or link changes colour under the mouse; :where = anything with a transition of its own keeps it */
+  :where(a, button, summary, input, textarea) { transition: background-color .12s, color .12s, border-color .12s, box-shadow .12s; }
+
+  /* menus, lists and bars that are shown and hidden */
+  html:not(.plain) :is(.mb__menu, .ac__pop, .langpop, .themes, .cl-sug, .cz-bar) { transition: opacity .15s, transform .18s cubic-bezier(.2, .8, .2, 1), display .18s allow-discrete; }
+  html:not(.plain) :is(.mb__menu, .ac__pop, .langpop, .themes, .cl-sug)[hidden] { opacity: 0; transform: translateY(-6px); pointer-events: none; }
+  html:not(.plain) :is(.mb__menu.up, .cz-bar)[hidden] { opacity: 0; transform: translateY(6px); }
+  @starting-style {
+    html:not(.plain) :is(.mb__menu, .ac__pop, .langpop, .themes, .cl-sug) { opacity: 0; transform: translateY(-6px); }
+    html:not(.plain) :is(.mb__menu.up, .cz-bar) { opacity: 0; transform: translateY(6px); }
+  }
+
+  /* dialogs, both ways: the scripts take a closed one out of the page a moment later */
+  html:not(.plain) dialog { opacity: 0; transform: translateY(10px); transition: opacity .16s, transform .2s cubic-bezier(.2, .8, .2, 1), display .2s allow-discrete, overlay .2s allow-discrete; }
+  html:not(.plain) dialog[open] { opacity: 1; transform: none; }
+  html:not(.plain) dialog::backdrop { opacity: 0; transition: opacity .2s, display .2s allow-discrete, overlay .2s allow-discrete; }
+  html:not(.plain) dialog[open]::backdrop { opacity: 1; }
+  @starting-style {
+    html:not(.plain) dialog[open] { opacity: 0; transform: translateY(10px); }
+    html:not(.plain) dialog[open]::backdrop { opacity: 0; }
+  }
+
+  /* boxes that open inside a page push the rest down instead of jumping in */
+  html:not(.plain) :is(.ck-pick, .an .say, .lk-box, #st-planlist) { overflow: clip; transition: height .22s cubic-bezier(.2, .8, .2, 1), opacity .18s, margin .22s, padding .22s, display .22s allow-discrete; }
+  html:not(.plain) :is(.ck-pick[hidden], .an .say.bye, .lk-box[hidden], #st-planlist[hidden]) { height: 0; opacity: 0; margin-block: 0; padding-block: 0; }
+  @starting-style { html:not(.plain) :is(.ck-pick, .an .say, .lk-box, #st-planlist) { height: 0; opacity: 0; margin-block: 0; padding-block: 0; } }
+
+  /* from page to page: the header stays, the rest changes over; on the Community page the part under the tabs comes up */
+  @view-transition { navigation: auto; }
+  .nav { view-transition-name: site-nav; }
+  ::view-transition-group(*) { animation-duration: .2s; } ::view-transition-old(*), ::view-transition-new(*) { animation-duration: .2s; }
+  ::view-transition-old(site-nav) { display: none; } ::view-transition-new(site-nav), ::view-transition-group(site-nav) { animation: none; }
+  ::view-transition-group(site-nav) { z-index: 9; }
+  .cl-in { view-transition-name: cl-in; }
+  ::view-transition-group(cl-in) { animation: none; }
+  ::view-transition-old(cl-in) { animation: go-out .09s ease-in both; } ::view-transition-new(cl-in) { animation: come-up .24s cubic-bezier(.2, .8, .2, 1) both; }
+  .plain::view-transition-group(*), .plain::view-transition-new(*) { animation: none; } .plain::view-transition-old(*) { display: none; }
+  /* a list that changes its order (echoFlow in ask.js): only its rows move, the page itself stays live */
+  .flow { view-transition-name: none; }
+  @keyframes come-up { from { opacity: 0; transform: translateY(10px); } } @keyframes go-out { to { opacity: 0; } }
+}

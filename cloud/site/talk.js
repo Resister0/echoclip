@@ -24,7 +24,7 @@
     let x = null, me = null, newest = true;
     const signIn = () => { location.href = "/signin?next=" + encodeURIComponent(location.pathname + (o.hash || "")); };
     const write = (path, b) => window.echoWrite(call, path, b);
-    const one = (c, deep) => `<div class="c" data-c="${c.id}"><a href="/u/${esc(c.by.handle)}" tabindex="-1" aria-hidden="true">${face(c.by)}</a><div><div class="t"><a href="/u/${esc(c.by.handle)}"${lk(c.by, "name") ? ` style="${esc(lk(c.by, "name"))}"` : ""}>${esc(c.by.name)}</a>${c.by.team ? `<span class="bd tm" title="Echo team">${SHIELD}</span>` : ""}${c.by.sup ? `<span class="bd" title="Echo Premium">${GEM}</span>` : ""}${c.by.owner ? `<em>${o.ownerWord}</em>` : ""}<span>${ago(c.at)}</span></div>
+    const one = (c, deep) => `<div class="c" data-c="${c.id}"${deep ? "" : ` data-flow="c${c.id}"`}><a href="/u/${esc(c.by.handle)}" tabindex="-1" aria-hidden="true">${face(c.by)}</a><div><div class="t"><a href="/u/${esc(c.by.handle)}"${lk(c.by, "name") ? ` style="${esc(lk(c.by, "name"))}"` : ""}>${esc(c.by.name)}</a>${c.by.team ? `<span class="bd tm" title="Echo team">${SHIELD}</span>` : ""}${c.by.sup ? `<span class="bd" title="Echo Premium">${GEM}</span>` : ""}${c.by.owner ? `<em>${o.ownerWord}</em>` : ""}<span>${ago(c.at)}</span></div>
       ${c.text ? `<p>${esc(c.text)}</p>` : ""}${c.clip ? clipCard(c.clip) : ""}${c.hidden ? `<p class="off">Taken down by a moderator: ${esc(c.hidden)}. Only you see this. Wrong? support@echoclip.link</p>` : ""}
       <div class="a">${c.hidden ? "" : `<button data-a="like"${c.liked ? ' class="on"' : ""}>${c.liked ? "Liked" : "Like"}${c.likes ? ` · ${c.likes}` : ""}</button>${x.can === false ? "" : `<button data-a="answer">Answer</button>`}`}<button data-a="more" class="mb--flat" aria-label="More for this comment"><svg viewBox="0 0 24 24" aria-hidden="true" style="stroke-width:3"><path d="M5 12h.1 M12 12h.1 M19 12h.1"/></svg></button></div>
       <div class="an"></div>${deep ? "" : (x.comments.filter((k) => k.parent === c.id).sort((a, b) => a.at - b.at)).map((k) => one(k, true)).join("")}</div></div>`;
@@ -39,7 +39,7 @@
       const open = el.querySelector(".say textarea"), kept = open ? open.value : "";
       el.innerHTML = `<h2>${o.title}<small>${n || ""}</small>${tops.length > 2 ? `<button class="so" title="Change the order">${newest ? "Newest first" : "Most liked first"}</button>` : ""}</h2>${top()}<div>${tops.map((c) => one(c)).join("") || (token ? `<p class="fa">${o.emptyText || "No comments yet."}</p>` : "")}</div>`;
       const f = el.querySelector(".say textarea"); if (f) f.value = kept;
-      const so = el.querySelector(".so"); if (so) so.onclick = () => { newest = !newest; draw(); };
+      const so = el.querySelector(".so"); if (so) so.onclick = () => { newest = !newest; flow(); };
       el.querySelectorAll("form.say").forEach(wire);
       el.querySelectorAll("[data-a]").forEach((b) => b.onclick = () => act(b));
       el.querySelectorAll("[data-play]").forEach((b) => b.onclick = () => {
@@ -49,9 +49,13 @@
         b.replaceWith(v);
       });
     }
+    // the rows slide to where they belong instead of being there at once
+    const flow = () => (window.echoFlow && el.querySelector("[data-flow]") ? window.echoFlow(() => [...el.querySelectorAll("[data-flow]")], draw) : draw());
+    // an answer box closes the way it opened, then it's gone
+    const fold = (f) => { f.classList.add("bye"); setTimeout(() => f.remove(), 230); };
     function wire(f) {
       const ta = f.querySelector("textarea"), er = f.querySelector(".er"), cancel = f.querySelector("[data-x]");
-      if (cancel) cancel.onclick = () => f.remove();
+      if (cancel) cancel.onclick = () => fold(f);
       ta.onkeydown = (e) => { if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) f.requestSubmit(); };
       f.querySelector("[data-pick]").onclick = () => picker(f);
       f.onsubmit = async (e) => {
@@ -107,7 +111,7 @@
       } else if (a === "answer") {
         if (!token) return signIn();
         const an = it.querySelector(".an");
-        if (an.firstChild) { an.innerHTML = ""; return; }
+        if (an.firstChild) { fold(an.firstChild); return; }
         an.innerHTML = form(c.id, `Answer ${esc(c.by.name)}`);
         wire(an.firstChild); an.querySelector("textarea").focus();
       } else if (a === "more") menu(b, c);
@@ -134,6 +138,6 @@
       } }] });
       m.open(true);
     }
-    return { show(next) { x = next; draw(); }, setMe(m) { me = m; if (x && me.level) draw(); } };
+    return { show(next) { x = next; flow(); }, setMe(m) { me = m; if (x && me.level) draw(); } };
   };
 })();

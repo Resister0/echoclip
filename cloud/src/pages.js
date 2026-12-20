@@ -67,7 +67,7 @@ export function shell(title, main, { status = 200, css = "", script = "" } = {})
 ${script ? `<script src="${script}" defer></script>` : ""}</body></html>`, { status, headers: script ? { ...HEADERS, "content-security-policy": CSP + "; script-src 'self'; connect-src 'self'" } : HEADERS });
 }
 
-const acts = (list) => `<div class="acts">${list.map(([text, href], i) => `<a class="btn ${i ? "s" : "p"}" href="${esc(href)}">${esc(text)}</a>`).join("")}</div>`;
+export const acts = (list) => `<div class="acts">${list.map(([text, href], i) => `<a class="btn ${i ? "s" : "p"}" href="${esc(href)}">${esc(text)}</a>`).join("")}</div>`;
 const words = (title, text, list) => `<div><h1>${esc(title)}</h1><p class="lead">${text}</p>${list ? acts(list) : ""}</div>`;
 // four clips like they look in Echo; on a page about a missing clip one of them is the empty place it left
 const CLIPS = [["ow1", "Overwatch 2", "0:35"], ["cs1", "Counter-Strike 2", "0:28"], ["gi1", "Genshin Impact", "1:01"], ["sw1", "Star Wars Battlefront II", "0:59"]];
@@ -81,18 +81,7 @@ export const goneHtml = () => shell("This clip is gone",
 /// A page with a title, one line and buttons, next to the app.
 export const messageHtml = (title, text, list, status = 200) => shell(title, `<div class="two">${words(title, esc(text), list)}${clips(false)}</div>`, { status });
 
-const STEPS = (list) => `<ol class="next">${list.map((x) => `<li>${x}</li>`).join("")}</ol>`;
-
-export function thanksPlan(size) {
-  return shell("Echo Premium", `<div class="two">${words(size ? `${size} of space is on the way` : "Your new space is on the way", "Echo Premium is on. You can close this tab and go back to Echo.", [["Get Echo for another PC", "/download"]])}
-<div class="card"><div class="space"><b>${esc(size || "Echo Cloud")}</b><i></i></div><h2>What happens now</h2>${STEPS([
-    "Echo shows the new space within a minute, under Settings → Cloud.",
-    "Your profile gets its badge, the ring and room for 12 pinned clips.",
-    "The receipt comes by email from Polar. You can change or cancel the plan in Echo, under Settings → Cloud."])}</div></div>`, { css: `
-.space{margin-bottom:28px}.space b{display:block;font-size:clamp(28px,1vw + 24px,38px);font-weight:500;letter-spacing:-.03em;line-height:1.1}
-.space i{display:block;height:14px;margin-top:16px;border-radius:99px;background:linear-gradient(90deg,#5b3df0,#8e74ff);transform-origin:0 50%}
-@keyframes grow{from{transform:scaleX(.06)}}@media(prefers-reduced-motion:no-preference){.space i{animation:grow 1.2s .3s cubic-bezier(.2,.8,.2,1) both}}` });
-}
+export const STEPS = (list) => `<ol class="next">${list.map((x) => `<li>${x}</li>`).join("")}</ol>`;
 
 const WHY = { wrong: "That isn't the password.", slow: "Too many tries. Wait an hour and try again.", used: "Somebody just used the last view." };
 /// The page in front of a link with a password or a number of views. /gate.js lets its owner and moderators in.

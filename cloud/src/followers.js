@@ -1,6 +1,7 @@
 // Follower lists (8 Dec 2026): the follower count on echoclip.link/u/<name> opens who follows that page - but only the
 // people who chose "Show me in follower lists" (Settings > Privacy). Everybody else is counted, never named: until then
 // the privacy page promised that who follows whom is never shown, so nobody turns up in a list without saying yes.
+// Profiles made since 20 Dec 2026 say yes from the start (the privacy page says so); Settings turns it off.
 // profiles.fshow: NULL = not asked yet (the website shows one notice), 0 = no (or the notice closed with X), 1 = yes.
 // A page that hides its numbers (Settings > Privacy > "Show followers and views") has no list either.
 

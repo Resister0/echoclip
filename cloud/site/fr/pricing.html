@@ -89,8 +89,19 @@
 <main class="sub sub--pricing" id="top">
 <section class="center">
 <div class="wrap">
+<div class="ec-phead">
+<div>
 <h1>Echo Premium</h1>
 <p class="sub">Un stockage optionnel pour Echo : sauvegarde tes clips, retrouve-les sur tous tes PC et partage des liens qui se lisent directement dans Discord. Ça commence avec 5 GB gratuits ; si un jour il te faut plus d'espace, tu peux en ajouter depuis Echo.</p>
+</div>
+<!-- 19 Dec 2026: the tip in the empty space by the heading, apart from the plans so it isn't read as one of them -->
+<div class="ec-tipcard">
+<b><span aria-hidden="true" class="ec-tip__ic"><svg viewbox="0 0 24 24"><path d="M12 20S4 15.2 4 9.6A4.3 4.3 0 0 1 12 7.3a4.3 4.3 0 0 1 8 2.3C20 15.2 12 20 12 20z"></path></svg></span>Tu veux juste soutenir Echo ?</b>
+<p>Laisse un pourboire du montant de ton choix et reçois le badge Tipped Echo sur ton profil.</p>
+<a class="btn btn--primary" data-look="tip-top" href="https://www.paypal.com/ncp/payment/U4FZ379NFV2LU" rel="noopener" target="_blank">Laisser un pourboire</a>
+<span class="ec-tip__ways"><span>PayPal</span><span>Apple Pay</span><span>Carte</span></span>
+</div>
+</div>
 <div aria-label="Période de facturation" class="toggle" role="group">
 <button class="on" data-int="month" type="button">Mensuel</button>
 <button data-int="year" data-look="yearly" type="button">Annuel <em>2 mois offerts</em></button>
@@ -128,9 +139,23 @@
 <div class="card" data-look="x-name"><h3>Un nom pour ton lien</h3><p>echoclip.link/s/my-ace au lieu d'un code au hasard.</p></div>
 <div class="card" data-look="x-private"><h3>Liens privés</h3><p>Un mot de passe, ou un nombre de vues après lequel le lien s'arrête.</p></div>
 <div class="card" data-look="x-numbers"><h3>Des chiffres pour chaque clip</h3><p>Les vues par jour et d'où venaient les gens.</p></div>
-<div class="card" data-look="x-1440"><h3>Liens en 1440p</h3><p>Les clips enregistrés en 1440p ou plus le restent dans Echo Cloud, au lieu de 1080p. À partir d'Echo 2.0.34.</p></div>
+<div class="card" data-look="x-1440"><h3>Liens en 1440p</h3><p>Les clips enregistrés en 1440p ou plus le restent dans Echo Cloud, au lieu de passer en 1080p. À activer dans Echo : Paramètres → Cloud → 1440p dans Echo Cloud.</p></div>
 <div class="card" data-look="x-look"><h3>Une page qui te ressemble</h3><p>Un fond tiré d'un de tes clips ou d'une image, une bannière, une photo de profil animée, une deuxième couleur et des styles d'anneau.</p></div>
 <div class="card" data-look="x-page"><h3>Plus sur ta page</h3><p>Le badge Echo Premium, des liens vers Twitch, YouTube et plus, Meilleurs moments et Setup, 12 clips épinglés au lieu de 6, et un badge pour chaque année complète.</p></div>
+</div>
+</div>
+</section>
+<!-- 19 Dec 2026: a tip goes through PayPal (Polar's rules don't allow tips). It gives a badge and nothing else, so it says so (the box: tip.js) -->
+<section data-seen="sec-tip" id="tip">
+<div class="wrap">
+<div class="ec-tip">
+<span aria-hidden="true" class="ec-tip__ic"><svg viewbox="0 0 24 24"><path d="M12 20S4 15.2 4 9.6A4.3 4.3 0 0 1 12 7.3a4.3 4.3 0 0 1 8 2.3C20 15.2 12 20 12 20z"></path></svg></span>
+<div class="ec-tip__txt">
+<h2>Soutenir Echo avec un pourboire</h2>
+<p>Echo est gratuit et fait par une seule personne. S'il garde tes meilleurs moments, un pourboire, quel que soit le montant, aide à continuer. Ton profil reçoit le badge Tipped Echo et ton forfait reste le même.</p>
+</div>
+<div class="ec-tip__go"><a class="btn btn--primary ec-tip__btn" data-look="tip" href="https://www.paypal.com/ncp/payment/U4FZ379NFV2LU" rel="noopener" target="_blank">Laisser un pourboire</a>
+<span class="ec-tip__ways"><span>PayPal</span><span>Apple Pay</span><span>Carte</span></span></div>
 </div>
 </div>
 </section>

@@ -11,7 +11,7 @@
     if (!document.getElementById("ask-css")) { const s = document.createElement("style"); s.id = "ask-css"; s.textContent = CSS; document.head.append(s); }
     const d = document.createElement("dialog"); d.className = "ask";
     d.innerHTML = `<h3>${esc(title)}</h3><p>${text}</p><div>${buttons.map((b, i) => `<button type="button" data-i="${i}">${esc(b)}</button>`).join("")}</div>`;
-    const end = (i) => { if (d.isConnected) d.remove(); done(i); };
+    const end = (i) => { setTimeout(() => d.remove(), 220); done(i); };
     document.body.append(d);
     d.querySelectorAll("[data-i]").forEach((b) => b.onclick = () => { d.close(); end(Number(b.dataset.i)); });
     d.oncancel = () => end(-1);
@@ -26,6 +26,22 @@
     if (i !== 1) return { no: i === 0 ? "Then you can watch, but not write here." : "" };
     const a = await call("POST", "/my/age");
     return a.no ? a : call("POST", path, b);
+  };
+
+  // echoFlow(rows, change): a list changes its order and each row slides to its new place; a new one fades in, a removed one
+  // out. rows() -> the rows with their own key in data-flow. Rows out of sight aren't animated.
+  window.echoFlow = (rows, change) => {
+    const root = document.documentElement;
+    if (!document.startViewTransition || root.classList.contains("plain") || matchMedia("(prefers-reduced-motion: reduce)").matches) return change();
+    let named = [];
+    const name = () => {
+      named.forEach((e) => { e.style.viewTransitionName = ""; });
+      named = rows().filter((e) => { const r = e.getBoundingClientRect(); return r.height && r.bottom > 0 && r.top < innerHeight; }).slice(0, 40);
+      named.forEach((e) => { e.style.viewTransitionName = "row-" + String(e.dataset.flow).replace(/[^\w-]/g, "_"); });
+    };
+    root.classList.add("flow"); name();
+    const t = document.startViewTransition(() => { change(); name(); });
+    t.finished.finally(() => { named.forEach((e) => { e.style.viewTransitionName = ""; }); root.classList.remove("flow"); });
   };
 
   // ----- the "more" menu -----

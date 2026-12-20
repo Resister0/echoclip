@@ -1064,7 +1064,8 @@ impl Capture {
     }
 
     /// Whole-monitor capture: the newest screen picture into `bgra` if there is one (otherwise keep the last one).
-    fn grab_dup(&mut self, hdr: bool) {
+    /// `again` = the second look for this frame, right after a lost capture was made again.
+    fn grab_dup(&mut self, hdr: bool, again: bool) {
         let now = std::time::Instant::now();
         // the lock screen / a UAC prompt: Desktop Duplication can't see it and may stay stuck afterwards. Looked at
         // twice a second; back on the normal desktop = make the capture again at once and once more 2 s later.
@@ -1107,7 +1108,7 @@ impl Capture {
             match d.AcquireNextFrame(self.wait_ms, &mut info, &mut res) {
                 Ok(()) => {
                     if info.LastPresentTime != 0 {
-                        if self.wait_ms > 0 && t0.elapsed() >= Duration::from_micros(200) { self.waited = Some(t0.elapsed()); } // came just before a refresh
+                        if !again && self.wait_ms > 0 && t0.elapsed() >= Duration::from_micros(200) { self.waited = Some(t0.elapsed()); } // came just before a refresh
                         self.stale.picture(now);
                         if let Some(tex) = res.and_then(|r| r.cast::<ID3D11Texture2D>().ok()) {
                             // the screen changed resolution (a game's own / stretched mode): new input size,
@@ -1133,8 +1134,14 @@ impl Capture {
                     drop(d);
                     self.redo_dup();
                     self.stale.redone(now);
-                    if matches!(self.dup_errors, 1 | 10 | 100 | 1000) {
+                    if matches!(self.dup_errors, 1 | 10 | 100 | 1000 | 10000 | 100000) {
                         (self.log)(&format!("gpu: screen capture lost ({:#x}) - made again ({} times){}", err.code().0, self.dup_errors, self.redo_took()));
+                    }
+                    // Valorant at 1440x1080 in exclusive fullscreen loses the capture on nearly every look; leaving the frame
+                    // out each time gave 12-21 new pictures a second. A fresh capture hands its first one over in ~0.2 ms.
+                    if !again {
+                        self.wait_ms = crate::vsynclock::WAIT_MS;
+                        self.grab_dup(hdr, true);
                     }
                     return;
                 }
@@ -1163,7 +1170,7 @@ impl Capture {
     fn grab(&mut self) {
         let hdr = self.hdr.is_some();
         if matches!(self.src, Source::Dup { .. }) {
-            self.grab_dup(hdr);
+            self.grab_dup(hdr, false);
             return;
         }
         // one window (Windows.Graphics.Capture)

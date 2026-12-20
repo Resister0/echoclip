@@ -96,6 +96,9 @@
       const keep = row(l), el = document.createElement("div");
       el.innerHTML = keep; a.replaceWith(el.firstElementChild);
       menuOf(l);
+      // the same box again after saving: there at once, not opened a second time
+      const same = art(l.id).querySelector(".lk-box");
+      same.style.transition = "none"; setTimeout(() => { same.style.transition = ""; }, 60);
       await show(l);
       const m = art(l.id).querySelector(".lk-form .lk-msg");
       m.textContent = "Saved.";
@@ -110,7 +113,8 @@
     const a = art(id); open = "";
     if (!a) return;
     a.classList.remove("on");
-    const b = a.querySelector(".lk-box"); b.hidden = true; b.innerHTML = "";
+    const b = a.querySelector(".lk-box"); b.hidden = true;
+    setTimeout(() => { if (b.hidden) b.innerHTML = ""; }, 240);   // once it has folded up
   }
   $("lk-list").addEventListener("click", async (e) => {
     const b = e.target.closest("[data-a]"), a = b && b.closest(".lk-row");

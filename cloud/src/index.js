@@ -8,7 +8,7 @@ import { SONG_FRAMES } from "./song.js";
 import { LOOKS, lookKeys } from "./interest.js";
 import { LOOK_COLUMNS, lookCard, lookDrop, lookFile, lookMe, lookMedia, lookPage, lookSave } from "./look.js";
 import { BADGE_TABLES, PINS_PREMIUM, PROFILE_COLUMNS, SUPPORTER_COLUMNS, BADGE_TIP_CSS, badgeHtml as badgeHtml1, badgeSet, badgesOf, orderEvent, supporterOf, teamLevel } from "./badges.js";
-import { MOD_COLUMNS, MOD_TABLES, NO_MAIL, SHARE_COLUMNS, allowedTo, checkProfile, checkTitle, liftOld, modMore, reported, suspendedText, suspension } from "./mod.js";
+import { MOD_COLUMNS, MOD_TABLES, NO_MAIL, SHARE_COLUMNS, ROLE_NAMES, allowedTo, checkProfile, checkTitle, liftOld, modMore, reported, rightsOf, suspendedText, suspension } from "./mod.js";
 import { LINK_COLUMNS, LINK_INDEX, LINK_TABLES, SHARE_NAME, cleanNumbers, countDay, linkNumbers, linkSave, myLinks, openLink, opened, usedUp } from "./links.js";
 import { COMMENT_COLUMNS, USER_COLUMNS, SOCIAL_COLUMNS, SOCIAL_INDEX, SOCIAL_TABLES, cleanSocial, comment, commentLike, commentOf, commentRemove, dropSocial, enough, following, isPublic, like, list, setAge, setBlock, setPublic, talk } from "./social.js";
 import { FOOTER as SHELL_FOOTER, HEAD as SHELL_HEAD, HEADER as SHELL_HEADER } from "./site-shell.js";
@@ -23,7 +23,9 @@ import { WEBUSE_TABLES, noteSigned, profileRoutes, webUse } from "./webuse.js";
 import { DISCORD_AUTH_COLUMNS, DISCORD_AUTH_TABLES, discordRoutes } from "./discordauth.js";
 import { PLAN_BACKFILL, PLAN_COLUMNS, newerEvent, planName, settle } from "./planstate.js";
 import { SETTINGS_COLUMNS, settingsRoutes } from "./settings.js";
-import { gateHtml, goneHtml, messageHtml, reportForm, reportResult, shell, thanksPlan } from "./pages.js";
+import { gateHtml, goneHtml, messageHtml, reportForm, reportResult, shell } from "./pages.js";
+import { thanksRoutes } from "./thanks.js";
+import { TIP_TABLES, tipRoutes, tipsDaily } from "./tip.js";
 import { oldEcho, startParts } from "./upkeep.js";
 import { flagsFor, switchRoutes } from "./switches.js";
 import { FACT_COLUMNS, factsFrom, recordedIn } from "./clipfacts.js";
@@ -42,11 +44,12 @@ import { pcBack } from "./pcback.js";
 import { followersOf, FOLLOW_CSS } from "./followers.js";
 import { ZONES, ZONE_TABLES, bumpIn, unbumpIn, firstIn, cleanupZones, rowsIn, zoneOf, zoneFirst, slotOf } from "./zonedays.js";
 import { pcKeyOf } from "./pcnum.js";
+import { picNo } from "./picno.js";
 import { STORE_PATH, storeInstaller } from "./storedl.js";
 import { dropOldLogs, logSender } from "./logref.js";
 import { monthProblem, noteNew, runNewAccWatch } from "./newacc.js";
 import { dailyTidy, healthRoutes, onceThisVersion } from "./schema.js";
-import { staffRoutes } from "./staff.js";
+import { isStaffAdmin, staffRoutes } from "./staff.js";
 import { WorkerEntrypoint } from "cloudflare:workers";
 // Echo Cloud server: sign in with an email code, usage / quota, and short-lived R2 keys that only
 // reach the account's own folder (u/<id>/) in the bucket. Echo then talks to R2 directly (rclone s3).
@@ -1354,7 +1357,7 @@ async function deleteAccount(req, user, env) {
     env.DB.prepare("DELETE FROM pins WHERE user_id = ?").bind(user.id),
     env.DB.prepare("DELETE FROM follows WHERE follower = ? OR followee = ?").bind(user.id, user.id),
     env.DB.prepare("DELETE FROM profiles WHERE user_id = ?").bind(user.id),
-    env.DB.prepare("DELETE FROM badges WHERE user_id = ?").bind(user.id),
+    ...["badges", "tips"].map((t) => env.DB.prepare(`DELETE FROM ${t} WHERE user_id = ?`).bind(user.id)),
     env.DB.prepare("DELETE FROM webuse WHERE user_id = ?").bind(user.id),
     env.DB.prepare("DELETE FROM mod_notes WHERE user_id = ?").bind(user.id),
     env.DB.prepare("DELETE FROM suspended WHERE user_id = ?").bind(user.id),
@@ -1751,7 +1754,7 @@ async function account(req, user, env, url) {
   const f = u ? await env.DB.prepare("SELECT 1 AS x FROM follows f JOIN profiles p ON p.user_id = f.followee WHERE f.follower = ? AND p.handle = ?").bind(user.id, u).first() : null;
   const bl = u ? await env.DB.prepare("SELECT 1 AS x FROM blocks b JOIN profiles p ON p.user_id = b.blocked WHERE b.user_id = ? AND p.handle = ?").bind(user.id, u).first() : null;
   return json({ clips: await enough(env), email: user.email, name: (p && (p.name || p.handle)) || "", handle: (p && p.handle) || "", color: cleanColor(p && p.color), fask: !!(p && p.fshow == null), inlists: !!(p && p.fshow === 1),
-    avatar: p && p.avatar ? `/u/${p.handle}/avatar.jpg?v=${p.avatar}` : "", level: mod ? (mod.label === "admin" ? "admin" : mod.level) : "", open: (open && open.n) || 0, ...(u ? { follows: !!f, blocked: !!bl } : {}),
+    avatar: p && p.avatar ? `/u/${p.handle}/avatar.jpg?v=${p.avatar}` : "", level: mod ? (mod.label === "admin" ? "admin" : mod.level) : "", admin: isStaffAdmin(mod), open: (open && open.n) || 0, ...(u ? { follows: !!f, blocked: !!bl } : {}),
     // the menu's Echo Premium row: the plan's size, and the day it stops when it won't renew
     ...(premium(env, user) ? { plan: /^[0-9.]+ [GT]B$/.test(user.plan) ? user.plan : "on", ends: me(user, 0).ends } : {}) });
 }
@@ -1775,7 +1778,7 @@ async function profileSave(req, user, env, origin) {
   if (old) await env.DB.prepare("UPDATE profiles SET handle = ?, name = ?, bio = ?, color = ?, updated = ? WHERE user_id = ?").bind(handle, name, bio, color, t, user.id).run();
   // reports follow somebody who changes their @name
   if (old && !mine) await env.DB.prepare("UPDATE reports SET target = ? WHERE kind = 'u' AND target = ?").bind(handle, old.handle).run();
-  if (!old) await env.DB.prepare("INSERT INTO profiles (user_id, handle, name, bio, color, avatar, created, updated) VALUES (?, ?, ?, ?, ?, 0, ?, ?)").bind(user.id, handle, name, bio, color, t, t).run();
+  if (!old) await env.DB.prepare("INSERT INTO profiles (user_id, handle, name, bio, color, avatar, created, updated, fshow) VALUES (?, ?, ?, ?, ?, 0, ?, ?, 1)").bind(user.id, handle, name, bio, color, t, t).run();
   // the second banner colour and the ring come with Echo Premium
   if (b.color2 !== undefined || b.ring !== undefined) {
     const pro = await perks(env, user);
@@ -1802,7 +1805,7 @@ async function profileAvatar(req, user, env, origin) {
   try { bytes = Uint8Array.from(atob(String(b.img || "")), (c) => c.charCodeAt(0)); } catch { return fail("That picture didn't come through"); }
   if (bytes.length < 100 || bytes.length > 300000 || bytes[0] !== 0xff || bytes[1] !== 0xd8) return fail("That picture didn't come through");
   await env.BUCKET.put(`avatars/${user.id}.jpg`, bytes, { httpMetadata: { contentType: "image/jpeg" } });
-  const v = (p.avatar || 0) + 1;
+  const v = picNo(p.avatar);
   await env.DB.prepare("UPDATE profiles SET avatar = ?, updated = ? WHERE user_id = ?").bind(v, now(), user.id).run();
   return json({ ok: true, avatar: avatarUrl(origin, { ...p, avatar: v }) });
 }
@@ -1946,7 +1949,7 @@ h2{font-size:24px;font-weight:500;letter-spacing:-.02em;color:#efefef;margin:48p
 .ct{display:block;padding:12px 2px 0}.ct strong{display:block;font-size:15px;font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.ct small{color:#a3a3a3;font-size:13px}
 .empty{margin-top:24px;color:#c4c4c4;padding:32px;border-radius:20px;border:1px dashed #ffffff2b}
 .xp-foot{margin-top:64px;color:#a3a3a3;font-size:14px}.xp-foot a{color:#c4c4c4!important}.xp-foot button{font:inherit;color:#c4c4c4;background:none;border:0;padding:0;margin-left:6px;cursor:pointer}.xp-foot button::before{content:"· ";color:#a3a3a3}.xp-foot button:hover{color:#efefef}
-${CARD_CSS}.cc:hover .th{box-shadow:0 0 0 1px var(--pc)}.cc[hidden]{display:none}
+${CARD_CSS}.cc__p:hover .th{outline-color:var(--pc)}.cc[hidden]{display:none}
 .hr{display:flex;flex-wrap:wrap;gap:12px 24px;align-items:center;justify-content:space-between;margin:48px 0 20px}.hr h2{margin:0}.gm{display:flex;flex-wrap:wrap;gap:2px 22px}.gm button{font:inherit;font-size:14.5px;min-height:36px;padding:0;border:0;border-bottom:2px solid transparent;border-radius:0!important;background:none;color:#a0a0ab;cursor:pointer;transition:color .15s,border-color .15s}.gm button:hover{color:#efefef}.gm button.on{color:#efefef;border-color:var(--pc)}.gm em{font-style:normal;color:#8e8e98;margin-left:4px;font-size:13px}
 :focus-visible{outline:2px solid #a996ff;outline-offset:3px}
 .hcard{animation:rise .5s cubic-bezier(.2,.8,.2,1) both}@keyframes rise{from{opacity:0;transform:translateY(10px)}}
@@ -2135,7 +2138,7 @@ async function setUpTables(env) {
     env.DB.prepare("CREATE INDEX IF NOT EXISTS game_icons_hash ON game_icons (hash)"),
     // 12 Nov 2026: the card picture of each clip in Echo Cloud (clip_thumbs.js)
     ...CLIP_THUMB_TABLES.map((q) => env.DB.prepare(q)),
-    ...BADGE_TABLES.map((q) => env.DB.prepare(q)),
+    ...[...BADGE_TABLES, ...TIP_TABLES].map((q) => env.DB.prepare(q)),
     ...LINK_TABLES.map((q) => env.DB.prepare(q)),
     ...SOCIAL_TABLES.map((q) => env.DB.prepare(q)),
     ...DISCORD_TABLES.map((q) => env.DB.prepare(q)),
@@ -2490,7 +2493,7 @@ h1{font-weight:500;font-size:30px;line-height:1.15;letter-spacing:-.03em;word-br
 .fa{color:#a3a3a3;font-size:15px;margin-top:6px}.fa a{color:#c4c4c4}
 .who{display:flex;gap:12px 16px;flex-wrap:wrap;align-items:center;margin-top:18px}.acts{display:flex;gap:8px;flex-wrap:wrap;margin-left:auto}
 main.xp button.btn{font:inherit;font-weight:500;cursor:pointer}main.xp .btn.sq{width:44px;padding:0;justify-content:center}main.xp .btn.on{border-color:#7c5cff;background:#7c5cff26;color:#cdbfff}main.xp .btn.on svg{fill:currentColor}[hidden]{display:none!important}
-.fa.rec{font-size:13px;margin-top:4px;font-variant-numeric:tabular-nums}.fa .st.bad{color:#ff8b84}
+.fa{font-variant-numeric:tabular-nums}.by>a:has([style*="box-shadow"]){margin-left:4px}.fa .st.bad{color:#ff8b84}.fa .sh{padding:4px 0;border:0;background:none;color:#cdbfff;font:inherit;cursor:pointer}.fa .sh:hover{text-decoration:underline;text-underline-offset:3px}
 
 main.xp .btn{display:inline-flex;align-items:center;gap:8px;height:44px;padding:0 20px;border-radius:999px;font-weight:500;border:1px solid #ffffff33;background:transparent;color:#efefef;text-decoration:none;transition:transform .15s,filter .15s}
 main.xp .btn svg{width:17px;height:17px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
@@ -2561,14 +2564,14 @@ main.xp .btn:hover{text-decoration:none;transform:translateY(-1px);filter:bright
 .ep:-webkit-full-screen video{max-height:none;height:100vh}
 .by{display:inline-flex;align-items:center;gap:12px;color:#f5f5f7;text-decoration:none}main.xp .by a{color:inherit;text-decoration:none}.by>a{display:flex;border-radius:50%}.by>a :is(img,i){transition:box-shadow .15s}.by>a:hover :is(img,i){box-shadow:0 0 0 2px #0a0a0a,0 0 0 4px #7c5cff}main.xp .by .by__n:hover{text-decoration:underline;text-underline-offset:3px}.by span{min-width:0}.by__n{font-weight:500}.by .bd{position:relative;width:18px;height:18px;border-radius:5px;display:inline-grid;place-items:center;vertical-align:-3px;margin-left:6px;background:var(--b);cursor:default}.by .bd svg{width:12px;height:12px;fill:none;stroke:#fff;stroke-width:2.3;stroke-linecap:round;stroke-linejoin:round}${BADGE_TIP_CSS}.by .bd .ti{width:42px;height:42px;border-radius:12px}.by .bd .tip span{min-width:auto}
 .by img,.by i{width:44px;height:44px;border-radius:50%;object-fit:cover;flex:none}.by i{display:grid;place-items:center;font-style:normal;font-size:18px;color:#fff}.by small{display:block;color:#a3a3a3;font-size:14px}
-@media(max-width:640px){main.xp{padding-top:calc(var(--nav,72px) + 16px)}h1{font-size:21px}.acts{width:100%}.acts .btn:not(.sq){flex:1;justify-content:center;padding:0 12px;white-space:nowrap}.acts .dl.dl{flex:none;width:44px;padding:0}.acts .dl span{display:none}.promo .btn{margin-left:0;width:100%;justify-content:center}.top{display:none}}
+@media(max-width:640px){main.xp{padding-top:calc(var(--nav,72px) + 16px)}h1{font-size:21px}.acts{width:100%}.acts .btn:not(.sq){flex:1;justify-content:center;padding:0 12px;white-space:nowrap}.acts svg{flex:none}.acts .dl.dl{flex:none;width:44px;padding:0}.acts .dl span{display:none}.promo .btn{margin-left:0;width:100%;justify-content:center}.top{display:none}}
 ${SIDE_CSS}
 </style></head><body>
 ${SHELL_HEADER}
 <main id="top" class="xp">
 <div class="lay${side ? "" : " one"}"><div>
 <div class="player" data-id="${id}"${isPublic(row) ? ' data-public="1"' : ""}><video src="${vid}" ${row.thumb ? `poster="${base}.jpg"` : ""} controls autoplay playsinline preload="metadata"></video>${row.wm === "kimbo" || row.wm === "echo" || row.wm === "link" ? `<img class="wm" src="/wm/${row.wm}.png" alt="">` : ""}</div>
-<div class="info"><div class="tx"><h1>${esc(name)}</h1><p class="fa">${[game ? (isPublic(row) ? `<a href="/clips?game=${encodeURIComponent(game)}">${esc(game)}</a>` : esc(game)) : "", row.views > 0 ? `${short(row.views)} view${row.views === 1 ? "" : "s"}` : "", ago(isPublic(row) ? row.public_at : row.created)].filter(Boolean).join(" · ")}</p>${recordedIn(row) ? `<p class="fa rec">${recordedIn(row)}</p>` : ""}</div></div>
+<div class="info"><div class="tx"><h1>${esc(name)}</h1><p class="fa">${[game ? (isPublic(row) ? `<a href="/clips?game=${encodeURIComponent(game)}">${esc(game)}</a>` : esc(game)) : "", row.views > 0 ? `${short(row.views)} view${row.views === 1 ? "" : "s"}` : "", ago(isPublic(row) ? row.public_at : row.created)].filter(Boolean).concat(recordedIn(row) || []).join(" · ")}</p></div></div>
 <div class="who">${prof ? `<div class="by"><a href="/u/${prof.handle}" tabindex="-1" aria-hidden="true">${prof.avatar ? `<img src="/u/${prof.handle}/avatar.jpg?v=${prof.avatar}" alt=""${prof.look && prof.look.face ? ` style="${prof.look.face}"` : ""}>` : `<i style="background:${cleanColor(prof.color)}${prof.look && prof.look.face ? `;${prof.look.face}` : ""}">${esc((prof.name || prof.handle)[0].toUpperCase())}</i>`}</a><span><a class="by__n" href="/u/${prof.handle}"${prof.look && prof.look.name ? ` style="${prof.look.name}"` : ""}>${esc(prof.name || prof.handle)}</a>${marks}<small>${fans ? `${short(fans)} follower${fans === 1 ? "" : "s"}` : `@${esc(prof.handle)}`}</small></span></div><button class="btn" id="fo" data-h="${esc(prof.handle)}" hidden>Follow</button>` : ""}
 <div class="acts">${isPublic(row) ? `<button class="btn" id="li" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20S4 15.2 4 9.6A4.3 4.3 0 0 1 12 7.3a4.3 4.3 0 0 1 8 2.3C20 15.2 12 20 12 20z"/></svg><span>${row.likes || "Like"}</span></button>` : ""}<button class="btn" id="cp" data-u="${link}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 14a4 4 0 0 0 5.66 0l3-3a4 4 0 0 0-5.66-5.66l-1 1 M14 10a4 4 0 0 0-5.66 0l-3 3a4 4 0 0 0 5.66 5.66l1-1"/></svg><span>Copy link</span></button><a class="btn dl" href="${vid}" download title="Download"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11m0 0-4-4m4 4 4-4M5 20h14"/></svg><span>Download</span></a><button class="btn sq" id="more" type="button" aria-label="More"></button></div></div>
 ${isPublic(row) ? `<section class="talk" id="talk" aria-label="Comments"></section>` : ""}
@@ -2699,7 +2702,7 @@ async function checkout(req, user, env, origin) {
     external_customer_id: user.id,
     customer_email: user.email,
     metadata: { echo_user: user.id },
-    success_url: `${origin}/thanks?gb=${p.gb}`,
+    success_url: `${origin}/thanks?gb=${p.gb}&checkout_id={CHECKOUT_ID}`,   // Polar puts the number in (thanks.js)
   });
   return json({ url: j.url });
 }
@@ -3550,7 +3553,7 @@ const { open: DISCORD_OPEN, signed: DISCORD_SIGNED } = discordRoutes({ cleanEmai
 // the admin page's code only goes out through sonela.app, to a signed-in admin (HubStats.adminFiles reads it directly)
 const ADMIN_JS_GONE = Object.fromEntries(["/admin.js", "/admin-pages.js"].flatMap((p) => ["GET", "HEAD"].map((m) => [`${m} ${p}`, (req, env) => notFound(req, env)])));
 const EARLY_ROUTES = healthRoutes({ json, migrate, LASSO_PROTOCOL });
-const ROUTES = { ...DISCORD_OPEN, ...errorRoutes({ json, fail, allow, netOf }), ...ADMIN_JS_GONE, ...adminStatsRoutes({ adminDenied, migrate, statSpan, zoneOf, peopleList, siteStats, appStats, zoneFirst, perfStats, installStats, releaseList, webUse, json, GB, ghFetch }), ...switchRoutes({ adminDenied, body, json, fail }), ...devCodeRoutes({ adminDenied, body, json, fail }), ...peopleRoutes({ adminDenied, userFromToken, body, json, fail, modLog, discordUnlink, deleteAccount, isAdminEmail }), ...staffRoutes({ modFrom, json, fail, body, allow, modLog, discordUnlink, deleteAccount, isAdminEmail }), "GET /plans": async (req, env, url) => (/text\/html/.test(req.headers.get("accept") || "") ? Response.redirect(`${url.origin}/pricing`, 302) : json({ plans: await plans(env) })) };
+const ROUTES = { ...thanksRoutes({ polar, planName, allow, netOf }), ...tipRoutes({ userFromToken, isAdminEmail, allow, netOf, body, json, fail }), ...DISCORD_OPEN, ...errorRoutes({ json, fail, allow, netOf }), ...ADMIN_JS_GONE, ...adminStatsRoutes({ adminDenied, migrate, statSpan, zoneOf, peopleList, siteStats, appStats, zoneFirst, perfStats, installStats, releaseList, webUse, json, GB, ghFetch }), ...switchRoutes({ adminDenied, body, json, fail }), ...devCodeRoutes({ adminDenied, body, json, fail }), ...peopleRoutes({ adminDenied, userFromToken, body, json, fail, modLog, discordUnlink, deleteAccount, isAdminEmail }), ...staffRoutes({ modFrom, json, fail, body, allow, modLog, discordUnlink, deleteAccount, isAdminEmail }), "GET /plans": async (req, env, url) => (/text\/html/.test(req.headers.get("accept") || "") ? Response.redirect(`${url.origin}/pricing`, 302) : json({ plans: await plans(env) })) };
 // the change-email mails: plainMail (reply goes to support); without RESEND_KEY (dev) a code is only logged and counts as sent
 const settingsMail = async (env, to, subject, text, code) => (!env.RESEND_KEY && code ? (console.log(`email change code for ${to}: ${code}`), true) : plainMail(env, to, subject, text));
 const SIGNED_ROUTES = { ...DISCORD_SIGNED, ...settingsRoutes({ body, json, fail, sha256, meOf: async (env, u) => me(u, await usage(env, u)),
@@ -3694,10 +3697,6 @@ const app = {
         }
         return res;
       }
-      if (route === "GET /thanks") {
-        const gb = Number(url.searchParams.get("gb"));
-        return thanksPlan([250, 500, 1000].includes(gb) ? planName(gb) : "");
-      }
       if (route === "GET /changes") {
         const since = (url.searchParams.get("since") || "").match(/^\d+\.\d+\.\d+$/);
         return await changes(env, since ? since[0] : "");
@@ -3837,6 +3836,7 @@ const app = {
     ctx.waitUntil(cleanupLogs(env).catch((e) => console.log("logs cleanup error", e && e.stack)));
     ctx.waitUntil(cleanupStats(env).catch((e) => console.log("stats cleanup error", e && e.stack)));
     ctx.waitUntil(migrate(env).then(() => dailyTidy(env)).catch((e) => console.log("tidy error", e && e.stack)));
+    ctx.waitUntil(migrate(env).then(() => tipsDaily(env)).catch((e) => console.log("tips error", e && e.stack)));
     ctx.waitUntil(endGifts(env).then(() => enforceQuota(env)).catch((e) => console.log("quota error", e && e.stack)));
     ctx.waitUntil(indexNow(env).catch((e) => console.log("indexnow error", e && e.stack)));
     ctx.waitUntil(runAlerts(env).catch((e) => console.log("alerts error", e && e.stack)));
@@ -3980,7 +3980,7 @@ async function modFrom(req, env) {
   // the @name, never a piece of the email address: the other moderators read it in the log
   const p = await profileOf(env, user.id);
   // level "admin" (19 Dec 2026): a full moderator on /mod who also has echoclip.link/admin (staff.js)
-  return { user, label: p ? "@" + p.handle : "moderator " + user.id.slice(0, 4), level: m.level === "helper" ? "helper" : "mod", staff: m.level === "admin" };
+  return { user, label: p ? "@" + p.handle : "moderator " + user.id.slice(0, 4), ...rightsOf(m.level) };
 }
 
 // --- the report page: /report?s=<share id> or /report?u=<@name>, plain HTML form (works without JavaScript) ---
@@ -4057,10 +4057,9 @@ async function modApi(req, env, route) {
   if (!mod) return (await userFromToken(req, env).catch(() => null)) ? fail("This account isn't a moderator (anymore)", 403) : fail("Sign in first", 401);
   if (!(await allow(env, `modact:${mod.user.id}`, 300, 3600))) return fail("Slow down a little", 429);
   const who = mod.label, what = route.replace(/^\w+ \/mod\//, "");
-  if (route === "GET /mod/me") return json({ name: who, level: who === "admin" ? "admin" : mod.level, ...(await modReports(env, false)) });
   if (!allowedTo(mod, what)) return fail("Only moderators can do that - ask one", 403);
   const b = req.method === "POST" ? await body(req) : {};
-  const more = await modMore({ reportKey, shareIdOf, realId, handleOf, modLog, closeReports, badgesOf, badgeSet, REASONS: REPORT_REASONS, isAdminUser: (u) => !!u && isAdminEmail(env, u.email),
+  const more = await modMore({ modReports, reportKey, shareIdOf, realId, handleOf, modLog, closeReports, badgesOf, badgeSet, REASONS: REPORT_REASONS, isAdminUser: (u) => !!u && isAdminEmail(env, u.email),
     mailUser: async (e, id, subject, text) => {
       const u = await e.DB.prepare("SELECT email, plan FROM users WHERE id = ?").bind(id).first();
       if (!u || !u.email || u.plan === "device" || !(await allow(e, "mail:mod", 25, 86400))) return false;
@@ -4108,14 +4107,15 @@ async function adminMods(req, env) {
     const email = cleanEmail(b.email);
     if (!email) return fail("Enter the email of their Echo Cloud account");
     if (b.remove) {
+      const was = await env.DB.prepare("SELECT level FROM mods WHERE email = ? OR user_id = (SELECT id FROM users WHERE email = ?)").bind(email, email).first();
       await env.DB.prepare("DELETE FROM mods WHERE email = ? OR user_id = (SELECT id FROM users WHERE email = ?)").bind(email, email).run();
-      await modLog(env, "admin", "removed moderator", email);
+      await modLog(env, "admin", `removed ${ROLE_NAMES[was && was.level] || "moderator"}`, email);
     } else {
       const u = await accountFor(env, email);
       if (!u) return fail("No Echo Cloud account with that email - they need to sign in to Echo Cloud once first", 404);
       const level = ["helper", "admin"].includes(b.level) ? b.level : "mod", had = await env.DB.prepare("SELECT added FROM mods WHERE user_id = ?").bind(u.id).first();
       await env.DB.prepare("INSERT OR REPLACE INTO mods (user_id, email, added, level) VALUES (?, ?, ?, ?)").bind(u.id, u.email, had ? had.added : now(), level).run();
-      await modLog(env, "admin", had ? `made ${level === "mod" ? "moderator" : level}` : `added ${level === "mod" ? "moderator" : level}`, u.email);
+      await modLog(env, "admin", `${had ? "made" : "added"} ${ROLE_NAMES[level]}`, u.email);
     }
   }
   const mods = ((await env.DB.prepare("SELECT m.email, m.added, m.level, (SELECT MAX(last_seen) FROM sessions s WHERE s.user_id = m.user_id) AS seen FROM mods m ORDER BY m.added").all()).results) || [];
