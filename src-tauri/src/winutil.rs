@@ -108,6 +108,22 @@ pub fn echo_elevated() -> bool {
     unsafe { token_elevated(windows::Win32::System::Threading::GetCurrentProcess()) == Some(true) }
 }
 
+/// Explorer runs with fewer rights than administrator ones (as it does unless UAC is off or it's the built-in
+/// Administrator account). Can't tell = no.
+pub fn explorer_is_lower() -> bool {
+    use windows::Win32::UI::WindowsAndMessaging::{GetShellWindow, GetWindowThreadProcessId};
+    // SAFETY: the shell's window is only asked for its process; the handle opened here is closed below.
+    unsafe {
+        let mut pid = 0u32;
+        GetWindowThreadProcessId(GetShellWindow(), Some(&mut pid));
+        if pid == 0 { return false; }
+        let Ok(h) = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, pid) else { return false };
+        let r = token_elevated(h);
+        let _ = CloseHandle(h);
+        r == Some(false)
+    }
+}
+
 /// The signed-in user is an administrator whose rights UAC holds back (a split token): asking for admin rights starts
 /// Echo as the SAME user. A standard user's prompt asks for another account's password, and Echo then ran as that
 /// account - its settings, an empty library, its Videos (16 Dec 2026, bug hunt A8).

@@ -48,6 +48,9 @@ static EC_PREMIUM: std::sync::atomic::AtomicU8 = std::sync::atomic::AtomicU8::ne
 pub fn ec_premium() -> Option<bool> {
     match EC_PREMIUM.load(Ordering::Relaxed) { 0 => None, n => Some(n == 2) }
 }
+/// for tests: what the server said about the plan
+#[cfg(test)]
+pub(crate) fn set_ec_premium(on: bool) { EC_PREMIUM.store(1 + on as u8, Ordering::Relaxed); }
 
 /// new keys were written: the streaming server must restart to use them
 pub(super) static EC_NEW_KEYS: AtomicBool = AtomicBool::new(false);
@@ -443,5 +446,24 @@ mod discord_tests {
         assert_eq!(discord_answer(&json!({ "token": "short" })), None);
         let t = "a".repeat(64);
         assert_eq!(discord_answer(&json!({ "token": t, "email": " Me@X.dk " })), Some((t.clone(), "me@x.dk".into())));
+    }
+}
+
+#[cfg(test)]
+mod copy_line_tests {
+    use super::*;
+
+    /// The pricing page's "Links in 1440p": only with a plan, a sign-in and the switch in Settings > Cloud.
+    #[test]
+    fn copies_keep_1440_lines_with_premium_only() {
+        let lines = |switch: bool, token: &str, premium: bool| {
+            let cfg = crate::settings::Settings { cloud_1440: switch, ec_token: token.into(), ..Default::default() };
+            set_ec_premium(premium);
+            crate::recorder::Recorder::new(cfg).copy_lines()
+        };
+        assert_eq!(lines(true, "t", true), 1440);
+        assert_eq!(lines(false, "t", true), 1080);
+        assert_eq!(lines(true, "t", false), 1080);
+        assert_eq!(lines(true, "", true), 1080);
     }
 }

@@ -1873,7 +1873,7 @@ impl Store {
                         kind: "switch",
                         key: "send_perf".into(),
                         label: "Send anonymous performance numbers".into(),
-                        sub: "With the update check: how much CPU and memory Echo used, your PC's model names (processor, graphics card, RAM, system), recording settings, the error messages if the graphics card's encoder fails to start, and a random install number. Nothing about you.".into(),
+                        sub: "With the update check: how much CPU and memory Echo used, your PC's model names (processor, graphics card, RAM, system), recording settings, a short error message (no file names) if something serious fails, and a random install number. Nothing about you.".into(),
                         on: crate::perf::enabled(),
                         ..Default::default()
                     },

@@ -121,7 +121,9 @@ mod recend; // Linux: gpu-screen-recorder ended by itself, and the "recording wi
 mod autorec; // Record whole games: starts with a game, saves when it closes
 mod showkey; // 2.0.2: Show / hide Echo hotkey (tray <-> in front, over a game)
 mod ownkeys; // 13 Nov 2026: hotkeys pressed inside Echo's own window (the keyboard hook misses those)
+mod errsend; // a serious error, told to echoclip.link in one short line
 mod titlebar;
+mod windrop; // files dropped on Echo while it runs as administrator
 mod adminrun; // Windows: Settings > App > Run as administrator (keys reach games that run as admin)
 mod pl_zoom;
 mod popup;
@@ -2965,10 +2967,8 @@ fn main() {
                 // play the selection on a loop (mpv's A-B loop), from its start
                 m.set("ab-loop-a", &format!("{:.3}", t0 as f64 * d));
                 m.set("ab-loop-b", &format!("{:.3}", t1 as f64 * d));
-                let pos = m.get_f64("time-pos").unwrap_or(0.0);
-                if pos < t0 as f64 * d || pos > t1 as f64 * d - 0.05 || (t0 - l0).abs() > 0.0 {
-                    m.command(&["seek", &format!("{:.3}", t0 as f64 * d), "absolute+exact"]);
-                }
+                // always: the last picture of the drag may still be on its way and lands on a keyframe before the part
+                m.command(&["seek", &format!("{:.3}", t0 as f64 * d), "absolute+exact"]);
             }
         });
     }

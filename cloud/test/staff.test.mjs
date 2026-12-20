@@ -18,6 +18,9 @@ test("search: @name looks at @names only, other text at names and Discord names 
   assert.deepEqual(at.args, ["%buke%"]);
   const any = findWhere("Sebas");
   assert.equal(any.args.length, 3);
+  // a Discord ID is looked up exactly; shorter numbers stay a plain search
+  assert.deepEqual(findWhere(" 123456789012345678 "), { sql: "u.discord_id = ?", args: ["123456789012345678"] });
+  assert.equal(findWhere("12345").args.length, 3);
   assert.deepEqual(findWhere("50%_off").args[0], "%50\\%\\_off%");
 });
 

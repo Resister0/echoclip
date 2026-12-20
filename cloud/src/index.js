@@ -18,6 +18,7 @@ const SITE_CSP = "default-src 'none'; script-src 'self' 'sha256-ixmgL8FRSqbaZ57v
 import { peopleList, peopleRoutes } from "./people.js";
 import { DISCORD_COLUMNS, DISCORD_TABLES, botDone, botLink, botPending, botRoles, discordOf, discordStart, discordUnlink, roleGoes } from "./discord.js";
 import { HAND_TABLES, handMake, handPage, handUse, safeNext } from "./hand.js";
+import { ERR_TABLES, errorRoutes } from "./errreports.js";
 import { WEBUSE_TABLES, noteSigned, profileRoutes, webUse } from "./webuse.js";
 import { DISCORD_AUTH_COLUMNS, DISCORD_AUTH_TABLES, discordRoutes } from "./discordauth.js";
 import { PLAN_BACKFILL, PLAN_COLUMNS, newerEvent, planName, settle } from "./planstate.js";
@@ -1852,7 +1853,7 @@ async function avatarFile(env, handle) {
 /// every badge as a small icon, for the line "by ..." on a share page (the same ones the profile shows)
 async function smallBadges(env, prof) {
   if (!prof) return "";
-  const owner = await env.DB.prepare("SELECT id, email, polar_sub, sub_cents FROM users WHERE id = ?").bind(prof.user_id).first();
+  const owner = await env.DB.prepare("SELECT id, email, polar_sub, sub_cents, plan_until FROM users WHERE id = ?").bind(prof.user_id).first();
   if (!owner) return "";
   const sup = await supporter(env, owner);
   return (await badgesOf(env, prof, sup)).map((m) => badgeHtml1(m, sup.since, prof.created)).join("");
@@ -1871,7 +1872,7 @@ async function profilePage(req, env, handle) {
   const fc = await env.DB.prepare("SELECT COUNT(*) AS n FROM follows WHERE followee = ?").bind(p.user_id).first();
   const pins = ((await env.DB.prepare(`SELECT s.* FROM pins x JOIN shares s ON s.id = x.share_id
       WHERE x.user_id = ? AND s.user_id = x.user_id AND s.hidden = 0 AND s.gate IS NULL AND (s.expires = 0 OR s.expires > ?) ORDER BY x.pos LIMIT ?`).bind(p.user_id, t, PINS_PREMIUM).all()).results) || [];
-  const owner = await env.DB.prepare("SELECT id, email, polar_sub, sub_cents FROM users WHERE id = ?").bind(p.user_id).first();
+  const owner = await env.DB.prepare("SELECT id, email, polar_sub, sub_cents, plan_until FROM users WHERE id = ?").bind(p.user_id).first();
   const sup = owner ? await supporter(env, owner) : { on: false, since: 0, early: false }, pro = !!owner && (await perks(env, owner));
   if (!pro) pins.length = Math.min(pins.length, PIN_MAX);
   const marks = await badgesOf(env, p, sup);
@@ -2138,7 +2139,7 @@ async function setUpTables(env) {
     ...LINK_TABLES.map((q) => env.DB.prepare(q)),
     ...SOCIAL_TABLES.map((q) => env.DB.prepare(q)),
     ...DISCORD_TABLES.map((q) => env.DB.prepare(q)),
-    ...HAND_TABLES.map((q) => env.DB.prepare(q)), ...WEBUSE_TABLES.map((q) => env.DB.prepare(q)),
+    ...HAND_TABLES.map((q) => env.DB.prepare(q)), ...[...WEBUSE_TABLES, ...ERR_TABLES].map((q) => env.DB.prepare(q)),
     ...DISCORD_AUTH_TABLES.map((q) => env.DB.prepare(q)), ...ZONE_TABLES.map((q) => env.DB.prepare(q)),
     // light profiles: a name, picture, bio and colour, up to 6 pinned share links, and who you follow
     env.DB.prepare("CREATE TABLE IF NOT EXISTS profiles (user_id TEXT PRIMARY KEY, handle TEXT NOT NULL UNIQUE, name TEXT, bio TEXT, color TEXT, avatar INTEGER NOT NULL DEFAULT 0, created INTEGER NOT NULL, updated INTEGER NOT NULL)"),
@@ -3134,9 +3135,9 @@ async function update(env, target, current, channel = "stable") {
     // is there a newer real release in the changelog table than what GitHub's lookup gave us? = stale answer
     let why = !version ? "no-release" : "current";
     try {
-      const r = ((await env.DB.prepare("SELECT version, notes, paused FROM releases ORDER BY at DESC LIMIT 10").all()).results) || [];
+      const r = ((await env.DB.prepare("SELECT version, notes, paused, built FROM releases ORDER BY at DESC LIMIT 10").all()).results) || [];
       const real = r.find((x) => !x.paused && x.notes && !String(x.notes).trim().startsWith("#"));
-      if (real && newer(real.version, current) && (!version || newer(real.version, version))) why = "stale";
+      if (real && newer(real.version, current) && (!version || newer(real.version, version))) why = real.built === 0 ? "building" : "stale";
     } catch { /* table missing */ }
     return none(why);
   }
@@ -3487,7 +3488,7 @@ async function serveShare(req, env, id, ext, ctx) {
       const pv = size > SHARE_EMBED_MAX && !!(await env.BUCKET.head(`pv/${id}.mp4`));
       const prof = await profileOf(env, row.user_id);
       // the name and the picture's frame look like on the profile page (the frame with Echo Premium)
-      const owner = prof && await env.DB.prepare("SELECT id, email, polar_sub, sub_cents FROM users WHERE id = ?").bind(prof.user_id).first();
+      const owner = prof && await env.DB.prepare("SELECT id, email, polar_sub, sub_cents, plan_until FROM users WHERE id = ?").bind(prof.user_id).first();
       if (prof) prof.look = nameLook(prof, !!owner && (await perks(env, owner)));
       const pub = isPublic(row) && !BOTS.test(ua), fans = prof && !BOTS.test(ua) ? ((await env.DB.prepare("SELECT COUNT(*) AS n FROM follows WHERE followee = ?").bind(prof.user_id).first()) || {}).n || 0 : 0;
       return sharePage(req, row, id, prof, key !== row.key, size, pv, await smallBadges(env, prof), pub ? await clipSide(env, row, prof) : "", fans);
@@ -3547,9 +3548,9 @@ const { open: DISCORD_OPEN, signed: DISCORD_SIGNED } = discordRoutes({ cleanEmai
 // /plans: Echo's and the pricing page's price list; a browser opening it as a page goes to /pricing (3 Dec 2026: the
 // redirect for typed addresses had caught Echo's list too)
 // the admin page's code only goes out through sonela.app, to a signed-in admin (HubStats.adminFiles reads it directly)
-const ADMIN_JS_GONE = { "GET /admin.js": (req, env) => notFound(req, env), "HEAD /admin.js": (req, env) => notFound(req, env) };
+const ADMIN_JS_GONE = Object.fromEntries(["/admin.js", "/admin-pages.js"].flatMap((p) => ["GET", "HEAD"].map((m) => [`${m} ${p}`, (req, env) => notFound(req, env)])));
 const EARLY_ROUTES = healthRoutes({ json, migrate, LASSO_PROTOCOL });
-const ROUTES = { ...DISCORD_OPEN, ...ADMIN_JS_GONE, ...adminStatsRoutes({ adminDenied, migrate, statSpan, zoneOf, peopleList, siteStats, appStats, zoneFirst, perfStats, installStats, releaseList, webUse, json, GB }), ...switchRoutes({ adminDenied, body, json, fail }), ...devCodeRoutes({ adminDenied, body, json, fail }), ...peopleRoutes({ adminDenied, userFromToken, body, json, fail, modLog, discordUnlink, deleteAccount, isAdminEmail }), ...staffRoutes({ modFrom, json, fail, body, allow, modLog, discordUnlink, deleteAccount, isAdminEmail }), "GET /plans": async (req, env, url) => (/text\/html/.test(req.headers.get("accept") || "") ? Response.redirect(`${url.origin}/pricing`, 302) : json({ plans: await plans(env) })) };
+const ROUTES = { ...DISCORD_OPEN, ...errorRoutes({ json, fail, allow, netOf }), ...ADMIN_JS_GONE, ...adminStatsRoutes({ adminDenied, migrate, statSpan, zoneOf, peopleList, siteStats, appStats, zoneFirst, perfStats, installStats, releaseList, webUse, json, GB, ghFetch }), ...switchRoutes({ adminDenied, body, json, fail }), ...devCodeRoutes({ adminDenied, body, json, fail }), ...peopleRoutes({ adminDenied, userFromToken, body, json, fail, modLog, discordUnlink, deleteAccount, isAdminEmail }), ...staffRoutes({ modFrom, json, fail, body, allow, modLog, discordUnlink, deleteAccount, isAdminEmail }), "GET /plans": async (req, env, url) => (/text\/html/.test(req.headers.get("accept") || "") ? Response.redirect(`${url.origin}/pricing`, 302) : json({ plans: await plans(env) })) };
 // the change-email mails: plainMail (reply goes to support); without RESEND_KEY (dev) a code is only logged and counts as sent
 const settingsMail = async (env, to, subject, text, code) => (!env.RESEND_KEY && code ? (console.log(`email change code for ${to}: ${code}`), true) : plainMail(env, to, subject, text));
 const SIGNED_ROUTES = { ...DISCORD_SIGNED, ...settingsRoutes({ body, json, fail, sha256, meOf: async (env, u) => me(u, await usage(env, u)),
@@ -3573,8 +3574,9 @@ export class HubStats extends WorkerEntrypoint {
   }
   async adminFiles() {
     const get = async (p) => { const r = await this.env.ASSETS.fetch(new Request(`https://echoclip.link${p}`)); return r.ok ? r.text() : ""; };
-    const [html, js] = await Promise.all([get("/admin"), get("/admin.js")]);
-    return { html, js };
+    // one script for the hub: the pages and the sidebar, then the rest
+    const [html, pages, js] = await Promise.all([get("/admin"), get("/admin-pages.js"), get("/admin.js")]);
+    return { html, js: js && pages ? `${pages}\n${js}` : "" };
   }
 }
 

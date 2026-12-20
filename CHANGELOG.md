@@ -7,7 +7,14 @@ internal builds). Release builds since the open-source switch come from this rep
 ### New
 - Windows: screenshots on an HDR monitor have the right colours instead of looking washed out (while Echo records, it uses the same HDR conversion as clips)
 - A small arrow next to the mic button in the top bar opens a mic menu: record your mic or not, push-to-talk or open mic, and the mic volume
+- Trim bar: press inside the part you keep and drag to move it, the length stays the same
+- If recording, saving or the player fails, Echo sends one short error message without file names (off with "Send anonymous performance numbers")
 ### Fixed
+- Windows: Echo records on PCs where the graphics card's encoder can't open (some older AMD laptops). Before, it kept trying that one and saved nothing
+- Clouds: your own S3 server on RustFS can be added, and a wrong address (the server's web page) is refused with the reason
+- Clouds: signing in to Google Drive or pCloud again works when an earlier sign-in was left open
+- Windows: files can be dragged into Echo while it runs as administrator
+- The editor: a song you add ends with the video instead of making it longer
 - Windows: clips play on PCs without a full graphics driver (Windows' basic display driver, a virtual machine, Windows Server). Before, the player said "libmpv not found" there
 - Windows: Echo starts on PCs without the Visual C++ runtime, and on Windows N editions without the Media Feature Pack (it records with ffmpeg's encoders there)
 - Echo Profile: the + Add to page and Copy link buttons sit in the middle of a share link's row again

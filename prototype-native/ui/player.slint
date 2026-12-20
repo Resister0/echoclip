@@ -1492,7 +1492,15 @@ export component PlayerView inherits Rectangle {
             border-radius: T.r-m;
             background: T.text == #16161c && !Play.full ? #dcdce3 : #2a2a32; // Light: light grey behind the pictures
             clip: true;
-            property <string> drag: "";   // "" / "seek" / "t0" / "t1"
+            // "" / "seek" / "hl" / "t0" / "t1" / "part?" (pressed inside the kept part, not moved yet) / "part" (moves it)
+            property <string> drag: "";
+            // where the kept part was pressed, and its two ends at that moment
+            property <float> grab: 0;
+            property <float> grab-t0: 0;
+            property <float> grab-t1: 1;
+            property <bool> part: Play.t0 > 0 || Play.t1 < 1;
+            // the mouse is on the kept part; the play head keeps 6 px of its own, so it can still be dragged there
+            property <bool> on-part: part && sa.mouse-x > self.width * Play.t0 && sa.mouse-x < self.width * Play.t1 && abs(sa.mouse-x - self.width * shown) > 6px;
             property <float> drag-frac: 0;
             property <float> hover: clamp(sa.mouse-x / max(1px, self.width), 0, 1);
             // glides between Rust's 250 ms updates (Rust sends the position it expects at the next update)
@@ -1650,7 +1658,7 @@ export component PlayerView inherits Rectangle {
                 border-color: #ffffff2e;
             }
             sa := TouchArea {
-                mouse-cursor: abs(self.mouse-x - parent.width * Play.t0 - 6px) < 12px || abs(self.mouse-x - parent.width * Play.t1 + 6px) < 12px ? MouseCursor.ew-resize : MouseCursor.pointer;
+                mouse-cursor: abs(self.mouse-x - parent.width * Play.t0 - 6px) < 12px || abs(self.mouse-x - parent.width * Play.t1 + 6px) < 12px ? MouseCursor.ew-resize : seek.drag == "part" ? MouseCursor.grabbing : seek.on-part ? MouseCursor.grab : MouseCursor.pointer;
                 pointer-event(e) => {
                     if (e.kind == PointerEventKind.down && e.button == PointerEventButton.left) {
                         let f = clamp(self.mouse-x / self.width, 0, 1);
@@ -1665,6 +1673,11 @@ export component PlayerView inherits Rectangle {
                         } else if (abs(self.mouse-x - parent.width * Play.t1 + 6px) < 14px) {
                             seek.drag = "t1";
                             Play.trimming = true;
+                        } else if (seek.on-part) {
+                            seek.grab = f;
+                            seek.grab-t0 = Play.t0;
+                            seek.grab-t1 = Play.t1;
+                            seek.drag = "part?";
                         } else {
                             seek.drag = "seek";
                             seek.drag-frac = f;
@@ -1681,7 +1694,8 @@ export component PlayerView inherits Rectangle {
                                 Play.h1 = max(Play.h0, Play.h1);
                                 Play.h0 = lo;
                             }
-                        } else if (seek.drag == "seek") {
+                        } else if (seek.drag == "seek" || seek.drag == "part?") {
+                            // a plain click on the kept part still jumps there
                             Play.seek(clamp(self.mouse-x / self.width, 0, 1), false);
                         } else {
                             Play.trim-changed(false);
@@ -1698,6 +1712,18 @@ export component PlayerView inherits Rectangle {
                         seek.drag-frac = f;
                         Play.seek(f, true);
                     }
+                    // a few px of slack, so a click with a shaky hand stays a click
+                    if (seek.drag == "part?" && abs(f - seek.grab) * self.width > 4px) {
+                        seek.drag = "part";
+                        Play.trimming = true;
+                    }
+                    if (seek.drag == "part") {
+                        // both ends move by the same amount and stop at the clip's start and end: the length stays
+                        let by = clamp(f - seek.grab, -seek.grab-t0, 1 - seek.grab-t1);
+                        Play.t0 = seek.grab-t0 + by;
+                        Play.t1 = seek.grab-t1 + by;
+                        Play.trim-changed(true);
+                    }
                     if (seek.drag == "t0") {
                         Play.t0 = clamp(f, 0, Play.t1 - seek.min-gap);
                         Play.trim-changed(true);
@@ -1710,7 +1736,7 @@ export component PlayerView inherits Rectangle {
             }
             // Echo's title on the strip
             TipArea {
-                text: Tr.t("Click to jump · drag the ends to trim");
+                text: seek.on-part ? Tr.t("Click to jump · drag to move this part") : Tr.t("Click to jump · drag the ends to trim");
                 hover: sa.has-hover && !sa.pressed && seek.drag == "";
             }
             // a small x in the middle of each cut: click = put it back

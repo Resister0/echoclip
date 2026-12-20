@@ -343,7 +343,7 @@ ${pro ? `<section class="cz-sec"><h2>Best moments</h2><p class="cz-fine">Up to 4
   // recorded here in real time
   function maker(kind) {
     const box = $("cz-maker"), frame = kind === "banner";
-    const what = { bg: "Background loop", banner: "Banner picture", av: "Moving picture", card: "Name card loop" }[kind];
+    const what = { bg: "Background loop", banner: "Banner picture", av: "Moving picture", ncard: "Name card loop" }[kind];
     box.hidden = false;
     box.innerHTML = `<div class="cz-mk"><div class="cz-mkh"><h3>${what}</h3><button class="cz-b ghost small" type="button" id="mk-x">Close</button></div>
       <select id="mk-clip" aria-label="Clip">${clips.map((c) => `<option value="${esc(c.id)}">${esc(c.title)}</option>`).join("")}</select>
@@ -386,7 +386,7 @@ ${pro ? `<section class="cz-sec"><h2>Best moments</h2><p class="cz-fine">Up to 4
           if (!(await send("bgstill", await webp(cv, 600_000), "image/webp"))) return;
         }
         const loop = await record(v, kind === "av", len(), (s) => say(`Recording… ${s} s`), kind === "ncard" ? 640 : 1280);
-        if (await send(kind, loop.blob, loop.type)) { $("mk-x").click(); await refresh({ bg: "Background saved", card: "Name card saved" }[kind] || "Moving picture saved"); }
+        if (await send(kind, loop.blob, loop.type)) { $("mk-x").click(); await refresh({ bg: "Background saved", ncard: "Name card saved" }[kind] || "Moving picture saved"); }
       } catch (e) { say(e && e.message === "too big" ? "That came out too big - try a shorter loop" : "That didn't work in this browser. Try Chrome, Edge or Firefox.", true); }
       finally { busy = false; const g = $("mk-go"); if (g) g.disabled = false; }
     };

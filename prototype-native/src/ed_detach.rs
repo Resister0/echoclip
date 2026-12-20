@@ -58,4 +58,20 @@ mod tests {
         let starts: Vec<f64> = e.p.segs.iter().map(|g| g.start).collect();
         assert_eq!(starts, vec![0.0, 30.0], "the selected piece (20-30) and the emptied hidden one go; 30-40 stays");
     }
+
+    /// 20 Dec 2026: a 3 minute song on a 10 s video ended 170 s past the timeline, where nobody could grab its end
+    #[test]
+    fn an_added_song_ends_with_the_video() {
+        let song = PathBuf::from("/m/song.mp3");
+        let mut e = ed();
+        e.t = 4.0;
+        e.add_media(&song, true, false, 180.0).unwrap();
+        assert_eq!((e.p.audio[0].at, e.p.audio[0].end), (4.0, 6.0));
+        assert_eq!(e.srcs.get("/m/song.mp3").map(|x| x.1), Some(180.0), "the rest is still there for the right end");
+        // a short sound keeps its whole length, and so does one added at the very end (nothing left to fit into)
+        e.add_media(&song, true, false, 2.0).unwrap();
+        e.t = 9.9;
+        e.add_media(&song, true, false, 180.0).unwrap();
+        assert_eq!((e.p.audio[1].end, e.p.audio[2].end), (2.0, 180.0));
+    }
 }

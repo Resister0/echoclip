@@ -601,6 +601,10 @@ impl Recorder {
                 log_line("gpu: skipped - it gave no picture earlier in this run");
                 continue;
             }
+            if super::encproof::skip(mode) {
+                log_line(&format!("{mode}: skipped - its encoder never opened earlier in this run"));
+                continue;
+            }
             // Linux: a crash or a closed question isn't a reason to leave the graphics card
             if cfg!(not(windows)) && mode == SOFTWARE_MODE && crate::gsrwatch::end() != Some(crate::gsrwatch::End::NoEncoder) {
                 continue;
@@ -760,6 +764,7 @@ impl Recorder {
                 let _ = fs::write(&mode_file, i.to_string());
                 REC_LOG_POS.store(fs::metadata(log_path()).map(|m| m.len()).unwrap_or(0), Ordering::Relaxed);
                 REC_STARTED_MS.store(now_ms(), Ordering::Relaxed);
+                super::encproof::started(try_pos);
                 log_line(&format!("recording: {} ({} Hz, {} ch)",
                     match mode { "gpu" => "ZERO-COPY gpu pipeline", SOFTWARE_MODE => "SOFTWARE encoder x264 - no graphics encoder worked", _ => "cpu copy fallback" }, rate, ch));
                 if mode != "gpu" && cfg!(windows) {
@@ -808,6 +813,7 @@ impl Recorder {
             Some(crate::gsrwatch::End::Stopped(why)) => return Err(format!("Recorder failed to start: gpu-screen-recorder stopped ({why})")),
             None => {}
         }
+        super::encproof::forget();
         Err("Recorder failed to start: no video encoder worked on this PC - update your graphics drivers (NVIDIA / AMD / Intel) and restart the PC".into())
     }
 
@@ -900,6 +906,8 @@ impl Recorder {
         if let Some(mut c) = self.child.lock().unwrap().take() {
             let _ = c.kill(); // mpegts segments are safe to cut
             let _ = c.wait();
+            #[cfg(windows)]
+            self.judge_run();
         }
     }
 

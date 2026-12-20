@@ -64,9 +64,10 @@ export async function badgesOf(env, p, sup) {
   const rows = (await env.DB.prepare("SELECT badge, at FROM badges WHERE user_id = ?").bind(p.user_id).all()).results || [];
   const given = rows.map((r) => r.badge), at = Object.fromEntries(rows.map((r) => [r.badge, r.at]));
   const has = new Set(given);
-  // Early Premium stays for good; the plain Premium badge only while the plan runs
+  // Early Premium stays for good; the Premium badge shows while the plan runs, next to it (20 Dec 2026: Early Premium took
+  // its place, so nobody who paid had the badge the pricing page names)
   if (sup.early) has.add("early_premium");
-  else if (sup.on) has.add("premium");
+  if (sup.on) has.add("premium");
   if (sup.years > 0) has.add("years");
   if (p.created < EARLY_PROFILE) has.add("early");
   if ((await teamLevel(env, p.user_id)) === "mod") has.add("mod");

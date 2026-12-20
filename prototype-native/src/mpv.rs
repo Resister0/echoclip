@@ -129,7 +129,7 @@ fn shared_lib() -> Result<std::sync::Arc<libloading::Library>, String> {
     if let Some(l) = k.as_ref() {
         return Ok(l.clone());
     }
-    let l = std::sync::Arc::new(open_lib()?);
+    let l = std::sync::Arc::new(open_lib().inspect_err(|e| crate::errsend::tell("player", e))?);
     *k = Some(l.clone());
     Ok(l)
 }

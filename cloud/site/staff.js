@@ -65,7 +65,7 @@ async function load() {
 function home(found = "") {
   lead(`Signed in as ${esc(me.name)}. Find an account or a share link. <span id="sf-left">${me.deletesLeft}</span> account deletes left today. Reports are on <a href="/mod">Moderation</a>.`);
   body(`<section class="cz-sec"><h2>Find someone</h2>
-      <form class="sf-find" id="ff"><input id="q" placeholder="@name, name or Discord name" autocomplete="off" aria-label="Who"><button class="cz-b primary">Find</button></form>
+      <form class="sf-find" id="ff"><input id="q" placeholder="@name, name, Discord name or ID" autocomplete="off" aria-label="Who"><button class="cz-b primary">Find</button></form>
       <p class="cz-fine bad" id="fe"></p><ul class="st-blocks" id="fl">${found}</ul></section>
     <section class="cz-sec"><h2>Look up a share link</h2>
       <form class="sf-find" id="sf"><input id="sq" placeholder="echoclip.link/s/..." autocomplete="off" aria-label="Share link"><button class="cz-b">Look up</button></form>

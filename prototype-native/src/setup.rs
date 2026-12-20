@@ -1047,6 +1047,7 @@ pub fn check_updates(a: &AppWindow, by_hand: bool) {
             }
             if let Some(f) = v.get("flags").and_then(|x| x.as_array()) {
                 crate::autoclip::set_flags(f.iter().filter_map(|x| x.as_str().map(String::from)).collect());
+                crate::errsend::tell_last_crash();
             }
             // 8 Dec 2026: the Dev code isn't right (any more) - the admin page changed it. The server already answered
             // for Stable; Echo moves itself there too, so Settings says Stable and it stops sending the old code

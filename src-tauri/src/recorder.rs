@@ -55,6 +55,13 @@ mod linkback;
 #[path = "recorder/clouds.rs"]
 mod clouds;
 pub use clouds::*;
+// Windows backups: an encoder that never opened isn't picked again
+#[path = "recorder/encproof.rs"]
+mod encproof;
+pub use encproof::ENC_SKIP_OFF;
+// own S3 servers: folders that look like files, and a test file before a new account is kept
+#[path = "recorder/s3check.rs"]
+mod s3check;
 // saving a clip: joining the buffer's parts and sound tracks
 #[path = "recorder/save.rs"]
 mod save;

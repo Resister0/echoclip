@@ -446,8 +446,14 @@ pub static CLOUD_LOCKED: std::sync::atomic::AtomicBool = std::sync::atomic::Atom
 /// a browser sign-in (Google Drive, pCloud): rclone waits for the browser on 127.0.0.1:53682 for as long as it takes.
 /// 17 Dec 2026 (bug hunt 2, C4): closing the tab left it waiting for ever (outliving Echo), and every later try failed
 /// with "address already in use" - now it's tied to Echo and given up after 5 minutes.
+/// 20 Dec 2026: a second try within those 5 minutes (the tab was closed, "Connect" again) met its own first one on that
+/// port. The newest sign-in wins: an older one still waiting stops first.
 fn rclone_oauth(args: &[&str]) -> Result<String, String> {
     use std::io::Read;
+    static NEWEST: AtomicU32 = AtomicU32::new(0);
+    static ONE: Mutex<()> = Mutex::new(());
+    let me = NEWEST.fetch_add(1, Ordering::Relaxed) + 1;
+    let _one = ONE.lock().unwrap_or_else(|e| e.into_inner());
     let mut c = rclone_cmd()?;
     c.args(args).stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped());
     let mut ch = crate::childtie::spawn(c).map_err(err)?;
@@ -459,7 +465,7 @@ fn rclone_oauth(args: &[&str]) -> Result<String, String> {
         if let Some(s) = ch.try_wait().map_err(err)? {
             break Some(s);
         }
-        if Instant::now() > end {
+        if Instant::now() > end || NEWEST.load(Ordering::Relaxed) != me {
             let _ = ch.kill();
             let _ = ch.wait();
             break None;
@@ -482,7 +488,7 @@ fn rclone_oauth(args: &[&str]) -> Result<String, String> {
 }
 
 pub(super) fn rclone_out(args: &[&str]) -> Result<String, String> {
-    let o = rclone_cmd()?.args(args).output().map_err(err)?;
+    let o = rclone_cmd()?.args(args).args(super::s3check::folder_flags(args)).output().map_err(err)?;
     CLOUD_LOCKED.store(!o.status.success() && String::from_utf8_lossy(&o.stderr).contains("decrypt configuration"), Ordering::Relaxed);
     if !o.status.success() {
         let e = String::from_utf8_lossy(&o.stderr).to_string();
@@ -800,6 +806,12 @@ impl Recorder {
         if let Err(e) = rclone_out(&["mkdir", &acc_path(&acc, "Echo")]) {
             let _ = rclone_out(&["config", "delete", &name]);
             return Err(format!("Signed in, but the cloud didn't answer: {e}"));
+        }
+        if provider == "s3" {
+            if let Err(e) = super::s3check::try_storage(&acc) {
+                let _ = rclone_out(&["config", "delete", &name]);
+                return Err(e);
+            }
         }
         let mut all = accs.clone();
         all.push(acc);
@@ -1230,7 +1242,7 @@ impl Recorder {
             // reached the cloud after that (a share-first original moved into place, an upload from another PC) was
             // "not found" for minutes: "Couldn't stream this clip" + a full download on every open
             c.args(["serve", "http", CLOUD_ROOT, "--read-only", "--addr", &format!("127.0.0.1:{port}"), "--vfs-cache-mode", "minimal",
-                    "--dir-cache-time", "10s", "--baseurl", &format!("/{}", serve_token())])
+                    "--dir-cache-time", "10s", "--baseurl", &format!("/{}", serve_token()), super::s3check::NO_HEAD])
                 .stdout(Stdio::null()).stderr(Stdio::null());
             // ends together with Echo (quit, crash, restart) - servers were left running before (10 Nov 2026)
             let mut c = crate::childtie::spawn(c).map_err(err)?;

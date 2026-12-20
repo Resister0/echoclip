@@ -22,10 +22,12 @@ export const forPage = ({ key, ...s }) => {
 /// who may use this page: the owner (signed in on the website, label "admin") or an Admin (mods.level "admin", modFrom's staff)
 export const isStaffAdmin = (mod) => !!mod && (mod.label === "admin" || mod.staff === true);
 
-/// what the search matches: "@name" = the @name only, else @name, name or Discord name (LIKE, so % and _ are escaped)
+/// what the search matches: "@name" = the @name only, a Discord ID (17-20 digits) = exactly that account, else @name, name
+/// or Discord name (LIKE, so % and _ are escaped)
 export function findWhere(q) {
   const s = String(q || "").trim().slice(0, 40);
   if (s.length < 2) return null;
+  if (/^\d{17,20}$/.test(s)) return { sql: "u.discord_id = ?", args: [s] };
   const like = "%" + s.replace(/^@/, "").replace(/[\\%_]/g, (c) => "\\" + c) + "%";
   return s.startsWith("@")
     ? { sql: "p.handle LIKE ? ESCAPE '\\'", args: [like] }

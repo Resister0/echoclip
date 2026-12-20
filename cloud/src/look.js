@@ -325,7 +325,7 @@ export async function lookCard(env, handle, L) {
   const p = await env.DB.prepare("SELECT * FROM profiles WHERE handle = ?").bind(handle).first();
   const paused = p && await L.suspension(env, p.user_id);
   if (!p || (paused && paused.hide)) return new Response("{}", { status: 404, headers: { "content-type": "application/json" } });
-  const owner = await env.DB.prepare("SELECT id, email, polar_sub, sub_cents FROM users WHERE id = ?").bind(p.user_id).first();
+  const owner = await env.DB.prepare("SELECT id, email, polar_sub, sub_cents, plan_until FROM users WHERE id = ?").bind(p.user_id).first();
   const pro = owner ? await L.perks(env, owner) : false;
   const f = await env.DB.prepare("SELECT COUNT(*) AS n FROM follows WHERE followee = ?").bind(p.user_id).first();
   const c = await env.DB.prepare("SELECT COUNT(*) AS n FROM shares WHERE user_id = ? AND public > 0 AND hidden = 0 AND gate IS NULL").bind(p.user_id).first();

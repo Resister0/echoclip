@@ -31,6 +31,8 @@ fn start_rec(r: &Recorder) {
     let e = r.start().err().unwrap_or_default();
     if !e.is_empty() {
         recorder::log_line(&e);
+        let tries = recorder::ENC_FAILS.lock().map(|f| f.clone()).unwrap_or_default();
+        crate::errsend::tell("record", &format!("{e}\n{tries}"));
     }
     // 18 Nov 2026: no graphics encoder worked, the software one records instead - say so once per run (it costs a lot
     // more CPU, so games can lag); the status card says it too (draw_status)
@@ -289,6 +291,7 @@ pub fn wire(app: &AppWindow) {
         std::panic::set_hook(Box::new(|info| {
             recorder::log_line(&format!("APP CRASH: {info}"));
             crate::crashmark::mark();
+            crate::errsend::crashed(info);
         }));
         // cloud streaming servers an earlier Echo left running (10 Nov 2026: 3 were found, ~40-80 MB each)
         std::thread::spawn(Recorder::reap_stale_serves);
@@ -902,6 +905,7 @@ fn register_hotkeys(cfg: &Settings) {
         echo_core::linuxutil::X11GRAB_OFF.store(crate::crashmark::off("x11_grab"), Ordering::Relaxed); // the Flatpak's X11 grab
         echo_core::recorder::X11_GAMES_OFF.store(crate::crashmark::off("x11_games"), Ordering::Relaxed); // the Flatpak finds the game by the X11 window in front
     }
+    recorder::ENC_SKIP_OFF.store(crate::crashmark::off("enc_skip"), Ordering::Relaxed); // a dead backup encoder is left out
     recorder::TS_LEARN_OFF.store(crate::crashmark::off("ts_learn"), Ordering::Relaxed); // the learnt frame step (capture.rs)
     recorder::CAPTURE_TIMES_OFF.store(crate::crashmark::off("capture_times"), Ordering::Relaxed); // frames with their own time (framepipe.rs)
     #[cfg(any(windows, target_os = "linux"))]
@@ -995,6 +999,7 @@ pub fn do_save(seconds: Option<u32>) -> Result<String, String> {
         Err(e) => {
             recorder::play_sound(Sound::Failed, &cfg, false);
             toast("Couldn't save clip", e, false);
+            crate::errsend::tell("save", &format!("{e}\n{}", crate::errsend::last_line("save: ffmpeg")));
         }
     }
     push(Ev::Saved(Some(id), r.clone()));

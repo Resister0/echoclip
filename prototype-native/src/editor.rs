@@ -1998,8 +1998,12 @@ impl Editor {
         if sound {
             let mut extra = serde_json::Map::new();
             extra.insert("src".into(), json!(ps));
+            // 20 Dec 2026: a song longer than the rest of the video stops where the video does. Its end used to lie past the
+            // timeline, out of reach; now both ends are there to drag (and the rest of the song is still behind the right one)
+            let rest = self.total() - self.t;
+            let end = if rest >= 0.5 { dur.min(rest) } else { dur };
             // own row above the clip's tracks (Echo: track 0 + src); the label is the file name
-            self.p.audio.push(Aud { start: 0.0, end: dur, speed: 1.0, at: self.t, vol: 1.0, mute: false, track: 0, label: name.clone(), fi: 0.0, fo: 0.0, extra });
+            self.p.audio.push(Aud { start: 0.0, end, speed: 1.0, at: self.t, vol: 1.0, mute: false, track: 0, label: name.clone(), fi: 0.0, fo: 0.0, extra });
             self.sel = Some(Sel::Aud(self.p.audio.len() - 1));
         } else {
             let end = self.total();

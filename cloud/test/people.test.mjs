@@ -32,8 +32,8 @@ test("peopleList: joins badges, moderators and suspensions by account", async ()
 });
 
 test("personOf: Discord linked, and made with Discord (6 Dec 2026 on)", () => {
-  const made = personOf({ email: "f@x.io", plan: "free", discord_name: "kimbo", discord_made: 1 }, {});
-  assert.equal(made.discord, "kimbo"); assert.equal(made.dmade, true);
+  const made = personOf({ email: "f@x.io", plan: "free", discord_name: "kimbo", discord_id: "123456789012345678", discord_made: 1 }, {});
+  assert.equal(made.did, "123456789012345678"); assert.equal(made.discord, "kimbo"); assert.equal(made.dmade, true);
   const linked = personOf({ email: "g@x.io", plan: "free", discord_name: "kimbo", discord_made: 0 }, {});
   assert.equal(linked.dmade, false);
 });
