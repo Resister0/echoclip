@@ -3354,7 +3354,14 @@
   "Sound only - MP3": "Son seul - MP3",
   "Sound only - WAV": "Son seul - WAV",
   "Vertical 1080×1920": "Vertical 1080×1920",
-  "Vertical 1080×1920 (centre crop - use 9:16 to place it)": "Vertical 1080×1920 (recadré au centre - utilise 9:16 pour le placer)"
+  "Vertical 1080×1920 (centre crop - use 9:16 to place it)": "Vertical 1080×1920 (recadré au centre - utilise 9:16 pour le placer)",
+  "Arrested": "Arrêté",
+  "Death": "Mort",
+  "From the game's log file. Only marks the moment; no clip is saved by itself.": "Depuis le fichier journal du jeu. Marque seulement le moment ; aucun clip n'est enregistré tout seul.",
+  "Knocked out": "À terre",
+  "Rob Run": "Rob Run",
+  "You were arrested": "Tu as été arrêté",
+  "You were knocked out": "Tu as été mis à terre"
  },
  "version": 41
 }

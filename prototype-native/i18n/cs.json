@@ -3251,7 +3251,14 @@
   "Sound only - MP3": "Jen zvuk - MP3",
   "Sound only - WAV": "Jen zvuk - WAV",
   "Vertical 1080×1920": "Na výšku 1080×1920",
-  "Vertical 1080×1920 (centre crop - use 9:16 to place it)": "Na výšku 1080×1920 (oříznuto na střed - umísti to pomocí 9:16)"
+  "Vertical 1080×1920 (centre crop - use 9:16 to place it)": "Na výšku 1080×1920 (oříznuto na střed - umísti to pomocí 9:16)",
+  "Arrested": "Zatčen",
+  "Death": "Úmrtí",
+  "From the game's log file. Only marks the moment; no clip is saved by itself.": "Ze souboru logu hry. Označí jen moment; klip se sám neuloží.",
+  "Knocked out": "Sražen",
+  "Rob Run": "Rob Run",
+  "You were arrested": "Byl jsi zatčen",
+  "You were knocked out": "Byl jsi sražen"
  },
  "version": 7
 }

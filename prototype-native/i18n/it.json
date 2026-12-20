@@ -3354,7 +3354,14 @@
   "Sound only - MP3": "Solo audio - MP3",
   "Sound only - WAV": "Solo audio - WAV",
   "Vertical 1080×1920": "Verticale 1080×1920",
-  "Vertical 1080×1920 (centre crop - use 9:16 to place it)": "Verticale 1080×1920 (ritaglio centrale - usa 9:16 per posizionarlo)"
+  "Vertical 1080×1920 (centre crop - use 9:16 to place it)": "Verticale 1080×1920 (ritaglio centrale - usa 9:16 per posizionarlo)",
+  "Arrested": "Arrestato",
+  "Death": "Morte",
+  "From the game's log file. Only marks the moment; no clip is saved by itself.": "Dal file di log del gioco. Segna solo il momento; nessuna clip viene salvata da sola.",
+  "Knocked out": "Messo KO",
+  "Rob Run": "Rob Run",
+  "You were arrested": "Sei stato arrestato",
+  "You were knocked out": "Sei stato messo KO"
  },
  "version": 43
 }

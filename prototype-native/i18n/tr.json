@@ -3354,7 +3354,14 @@
   "Sound only - MP3": "Yalnızca ses - MP3",
   "Sound only - WAV": "Yalnızca ses - WAV",
   "Vertical 1080×1920": "Dikey 1080×1920",
-  "Vertical 1080×1920 (centre crop - use 9:16 to place it)": "Dikey 1080×1920 (ortadan kırpılır - yerleştirmek için 9:16'yı kullan)"
+  "Vertical 1080×1920 (centre crop - use 9:16 to place it)": "Dikey 1080×1920 (ortadan kırpılır - yerleştirmek için 9:16'yı kullan)",
+  "Arrested": "Tutuklu",
+  "Death": "Ölüm",
+  "From the game's log file. Only marks the moment; no clip is saved by itself.": "Oyunun günlük dosyasından. Yalnızca anı işaretler; kendiliğinden klip kaydedilmez.",
+  "Knocked out": "Nakavt",
+  "Rob Run": "Rob Run",
+  "You were arrested": "Tutuklandın",
+  "You were knocked out": "Nakavt oldun"
  },
  "version": 42
 }

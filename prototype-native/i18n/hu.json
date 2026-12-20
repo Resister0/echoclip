@@ -3311,7 +3311,14 @@
   "Sound only - MP3": "Csak hang - MP3",
   "Sound only - WAV": "Csak hang - WAV",
   "Vertical 1080×1920": "Álló 1080×1920",
-  "Vertical 1080×1920 (centre crop - use 9:16 to place it)": "Álló 1080×1920 (középre vágva - a 9:16-tal igazíthatod)"
+  "Vertical 1080×1920 (centre crop - use 9:16 to place it)": "Álló 1080×1920 (középre vágva - a 9:16-tal igazíthatod)",
+  "Arrested": "Letartóztatva",
+  "Death": "Halál",
+  "From the game's log file. Only marks the moment; no clip is saved by itself.": "A játék naplófájljából. Csak megjelöli a pillanatot; magától nem mentődik klip.",
+  "Knocked out": "Kiütve",
+  "Rob Run": "Rob Run",
+  "You were arrested": "Letartóztattak",
+  "You were knocked out": "Kiütöttek"
  },
  "version": 25
 }

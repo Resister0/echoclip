@@ -3354,7 +3354,14 @@
   "Sound only - MP3": "Tikai skaņa - MP3",
   "Sound only - WAV": "Tikai skaņa - WAV",
   "Vertical 1080×1920": "Vertikāli 1080×1920",
-  "Vertical 1080×1920 (centre crop - use 9:16 to place it)": "Vertikāli 1080×1920 (apgriezts pa vidu - novieto ar 9:16)"
+  "Vertical 1080×1920 (centre crop - use 9:16 to place it)": "Vertikāli 1080×1920 (apgriezts pa vidu - novieto ar 9:16)",
+  "Arrested": "Arestēts",
+  "Death": "Nāve",
+  "From the game's log file. Only marks the moment; no clip is saved by itself.": "No spēles žurnāla faila. Tikai atzīmē mirkli; klips pats nesaglabājas.",
+  "Knocked out": "Izsists",
+  "Rob Run": "Rob Run",
+  "You were arrested": "Tevi arestēja",
+  "You were knocked out": "Tevi izsita"
  },
  "version": 43
 }

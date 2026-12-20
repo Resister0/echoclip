@@ -3354,7 +3354,14 @@
   "Sound only - MP3": "Лише звук - MP3",
   "Sound only - WAV": "Лише звук - WAV",
   "Vertical 1080×1920": "Вертикально 1080×1920",
-  "Vertical 1080×1920 (centre crop - use 9:16 to place it)": "Вертикально 1080×1920 (обрізка по центру - виставте кадр через 9:16)"
+  "Vertical 1080×1920 (centre crop - use 9:16 to place it)": "Вертикально 1080×1920 (обрізка по центру - виставте кадр через 9:16)",
+  "Arrested": "Заарештовано",
+  "Death": "Смерть",
+  "From the game's log file. Only marks the moment; no clip is saved by itself.": "З лог-файлу гри. Позначає лише момент; кліп сам не зберігається.",
+  "Knocked out": "Оглушено",
+  "Rob Run": "Rob Run",
+  "You were arrested": "Тебе заарештували",
+  "You were knocked out": "Тебе оглушили"
  },
  "version": 42
 }

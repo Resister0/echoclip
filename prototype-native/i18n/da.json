@@ -3354,7 +3354,14 @@
   "Sound only - MP3": "Kun lyd - MP3",
   "Sound only - WAV": "Kun lyd - WAV",
   "Vertical 1080×1920": "Lodret 1080×1920",
-  "Vertical 1080×1920 (centre crop - use 9:16 to place it)": "Lodret 1080×1920 (beskåret i midten - brug 9:16 til at placere den)"
+  "Vertical 1080×1920 (centre crop - use 9:16 to place it)": "Lodret 1080×1920 (beskåret i midten - brug 9:16 til at placere den)",
+  "Arrested": "Anholdt",
+  "Death": "Død",
+  "From the game's log file. Only marks the moment; no clip is saved by itself.": "Fra spillets logfil. Markerer kun øjeblikket; der gemmes ikke et klip af sig selv.",
+  "Knocked out": "Slået ud",
+  "Rob Run": "Rob Run",
+  "You were arrested": "Du blev anholdt",
+  "You were knocked out": "Du blev slået ud"
  },
  "version": 42
 }

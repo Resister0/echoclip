@@ -3354,7 +3354,14 @@
   "Sound only - MP3": "Nur Ton - MP3",
   "Sound only - WAV": "Nur Ton - WAV",
   "Vertical 1080×1920": "Hochformat 1080×1920",
-  "Vertical 1080×1920 (centre crop - use 9:16 to place it)": "Hochformat 1080×1920 (Mitte zugeschnitten - mit 9:16 platzieren)"
+  "Vertical 1080×1920 (centre crop - use 9:16 to place it)": "Hochformat 1080×1920 (Mitte zugeschnitten - mit 9:16 platzieren)",
+  "Arrested": "Verhaftet",
+  "Death": "Tod",
+  "From the game's log file. Only marks the moment; no clip is saved by itself.": "Aus der Logdatei des Spiels. Markiert nur den Moment; es wird kein Clip von selbst gespeichert.",
+  "Knocked out": "Ausgeknockt",
+  "Rob Run": "Rob Run",
+  "You were arrested": "Du wurdest verhaftet",
+  "You were knocked out": "Du wurdest ausgeknockt"
  },
  "version": 42
 }

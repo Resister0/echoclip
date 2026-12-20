@@ -3354,7 +3354,14 @@
   "Sound only - MP3": "Alleen geluid - MP3",
   "Sound only - WAV": "Alleen geluid - WAV",
   "Vertical 1080×1920": "Staand 1080×1920",
-  "Vertical 1080×1920 (centre crop - use 9:16 to place it)": "Staand 1080×1920 (midden bijgesneden - gebruik 9:16 om te plaatsen)"
+  "Vertical 1080×1920 (centre crop - use 9:16 to place it)": "Staand 1080×1920 (midden bijgesneden - gebruik 9:16 om te plaatsen)",
+  "Arrested": "Gearresteerd",
+  "Death": "Dood",
+  "From the game's log file. Only marks the moment; no clip is saved by itself.": "Uit het logbestand van de game. Markeert alleen het moment; er wordt niet vanzelf een clip opgeslagen.",
+  "Knocked out": "Uitgeschakeld",
+  "Rob Run": "Rob Run",
+  "You were arrested": "Je bent gearresteerd",
+  "You were knocked out": "Je bent uitgeschakeld"
  },
  "version": 42
 }
