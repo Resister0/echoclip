@@ -47,6 +47,8 @@ internal builds). Release builds since the open-source switch come from this rep
 - Copy ▾ menu: Resolution (Auto, 1080p, 720p, 480p) and Frame rate (Auto, 30 fps, 60 fps) for copies Echo shrinks for Discord, and for share links. Pick 60 fps to keep smooth motion, a resolution to keep a sharp picture. Auto is what Echo did before, and your pick is remembered
 ### Changed
 - Editor: moving the play head while a clip plays no longer stops it - it plays on from where you let go. Pressing a piece still pauses
+### Fixed
+- Linux: when the screen was off or not there yet as Echo started (asleep, or right after logging in), recording stayed off until you clicked the status. Echo now starts recording by itself once the screen is back
 
 ## 2.0.60 - 21 Dec
 Everything in 2.0.59, and one fix on top (the last line).

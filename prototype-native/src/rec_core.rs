@@ -29,8 +29,12 @@ fn start_rec(r: &Recorder) {
         return;
     }
     let e = r.start().err().unwrap_or_default();
-    if !e.is_empty() {
+    // 21 Dec 2026: no screen yet (asleep, not up at login) is tried again quietly and reported after 5 min (noscreen.rs)
+    let (log, report) = crate::noscreen::after_start(&e);
+    if log {
         recorder::log_line(&e);
+    }
+    if report {
         let tries = recorder::ENC_FAILS.lock().map(|f| f.clone()).unwrap_or_default();
         crate::errsend::tell("record", &format!("{e}\n{tries}"));
     }
@@ -1509,6 +1513,10 @@ fn watch_loop() {
         }
         // watchdog: should be recording but isn't
         let started_once = !rec.mode.lock().unwrap().is_empty();
+        let err = START_ERR.lock().unwrap_or_else(|x| x.into_inner()).clone();
+        if cur.is_empty() && !started_once && !rec.busy() && crate::noscreen::retry(&err) {
+            start_rec(rec);
+        }
         if cur.is_empty() && started_once && !rec.busy() && !rec.is_recording() && !FPS_TESTING.load(Ordering::Relaxed) {
             down += 1;
         } else {

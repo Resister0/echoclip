@@ -121,6 +121,7 @@ mod dl_smooth; // 10 Nov: cloud download bars move evenly (rclone hands bytes ov
 mod autoupd;
 mod bgwork; //, blocking work moved off the UI thread
 // Echo's real recorder (echo-core), in-game popup, tray
+mod noscreen; // 21 Dec 2026: Linux, no screen to record yet - try again quietly
 mod rec_core;
 mod recend; // Linux: gpu-screen-recorder ended by itself, and the "recording with your processor" texts
 mod autorec; // Record whole games: starts with a game, saves when it closes
