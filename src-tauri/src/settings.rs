@@ -342,7 +342,7 @@ impl Default for Settings {
             max_storage_gb: 0,
             start_with_windows: false,
             run_as_admin: false,
-            auto_elevate: true,
+            auto_elevate: false,
             start_minimized: false,
             close_to_tray: true,
             discord_presence: true,
