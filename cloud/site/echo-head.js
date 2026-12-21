@@ -1,5 +1,8 @@
 // the kit's head lines (the hero's entrance and the moments' guard) as a file: the CSP runs script files only
 document.documentElement.classList.add('m-enter', 'mo-js');
+// signed in (a saved sign-in, before any answer, so nothing flashes): pages hide what's only for people new to Echo.
+// account.js takes it off again when the sign-in turns out to be gone.
+try { if (localStorage.getItem('echo_site_token')) document.documentElement.classList.add('signed-in'); } catch { /* private window */ }
 setTimeout(() => document.documentElement.classList.add('m-enter-done'), 700);
 setTimeout(() => document.documentElement.classList.add('mo-safe'), 2500);
 // big screens (11 Nov 2026: 1080p and 1440p must look like the same design): the page is laid out for a

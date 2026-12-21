@@ -155,6 +155,12 @@ pub struct Settings {
     pub mic_mute_key: String,
     /// hotkey that shows Echo's window / sends it back to the tray ("" = off)
     pub show_key: String,
+    /// keys on clips (21 Dec 2026): note W A S D and a few more keys and mouse buttons while a game is in front, to draw
+    /// them on clips. Off until turned on (keytrail.rs).
+    pub keys_on_clips: bool,
+    /// how the keys look on a clip: "keyboard" (the little keyboard and mouse, lit), "pressed" (only what's down, fading),
+    /// "lanes" (a bar per key for how long it was held); "" = keyboard
+    pub keys_look: String,
     /// privacy hotkey: pauses recording and empties the replay buffer, press again to record again ("" = off;
     /// 29 Nov 2026, from iKoch)
     pub privacy_key: String,
@@ -313,9 +319,6 @@ pub struct Settings {
 
 impl Default for Settings {
     fn default() -> Self {
-        let home = std::env::var("USERPROFILE")
-            .or_else(|_| std::env::var("HOME"))
-            .unwrap_or_else(|_| ".".into());
         Settings {
             hotkeys: vec![
                 ClipHotkey { keys: "Alt+F10".into(), seconds: 30 },
@@ -332,7 +335,7 @@ impl Default for Settings {
             desktop_device: String::new(),
             voice_device: String::new(),
             app_tracks: true,
-            clips_dir: PathBuf::from(home).join("Videos").join("EchoClips").to_string_lossy().into(),
+            clips_dir: videos_dir().join("EchoClips").to_string_lossy().into(),
             max_storage_gb: 0,
             start_with_windows: false,
             run_as_admin: false,
@@ -377,6 +380,8 @@ impl Default for Settings {
             r2_url: String::new(),
             mic_mute_key: String::new(),
             show_key: String::new(),
+            keys_on_clips: false,
+            keys_look: String::new(),
             privacy_key: String::new(),
             clear_after_clip: false,
             language: String::new(),
@@ -475,6 +480,36 @@ fn dir_base() -> PathBuf {
     std::env::var("APPDATA").map(PathBuf::from).unwrap_or_else(|_| std::env::temp_dir())
 }
 
+/// The user's Videos folder: Linux = XDG_VIDEOS_DIR (user-dirs.dirs: "~/Vidéos", "~/Видео" on a translated system),
+/// else ~/Videos. 17 Dec 2026: "~/Videos" was hard-coded - in the Flatpak on a French or German PC that folder is
+/// outside what the sandbox may write, so every save failed. Windows stays ~/Videos on purpose: its Videos known folder
+/// is often inside OneDrive, which would upload every clip.
+pub fn videos_dir() -> PathBuf {
+    let home = PathBuf::from(std::env::var("USERPROFILE").or_else(|_| std::env::var("HOME")).unwrap_or_else(|_| ".".into()));
+    #[cfg(target_os = "linux")]
+    {
+        if let Some(d) = std::env::var("XDG_VIDEOS_DIR").ok().filter(|d| !d.is_empty()) {
+            return PathBuf::from(d);
+        }
+        // the Flatpak's XDG_CONFIG_HOME is its own; the host's user-dirs.dirs is shown in the sandbox at ~/.config
+        let cfg = std::env::var("XDG_CONFIG_HOME").ok().filter(|d| !d.is_empty()).map(PathBuf::from);
+        for f in cfg.into_iter().chain([home.join(".config")]).map(|d| d.join("user-dirs.dirs")) {
+            if let Some(d) = fs::read_to_string(&f).ok().and_then(|t| videos_in_user_dirs(&t, &home)) {
+                return d;
+            }
+        }
+    }
+    home.join("Videos")
+}
+
+/// XDG_VIDEOS_DIR from a user-dirs.dirs text ("$HOME/Vidéos"); None when missing or it is the home folder itself
+/// (the spec's way to say "no Videos folder")
+pub fn videos_in_user_dirs(text: &str, home: &std::path::Path) -> Option<PathBuf> {
+    let v = text.lines().map(str::trim).find_map(|l| l.strip_prefix("XDG_VIDEOS_DIR="))?.trim().trim_matches('"');
+    let p = if let Some(r) = v.strip_prefix("$HOME") { home.join(r.trim_start_matches('/')) } else { PathBuf::from(v) };
+    (p.is_absolute() && p != home).then_some(p)
+}
+
 /// Echo's folder (settings.json, games.json, icons, stickers, ffmpeg, whisper, rclone, ...). Worked out on every call
 /// (a stat or two), never kept: a path read before the move still works through the "Clipper" link.
 pub fn data_dir() -> PathBuf {
@@ -570,9 +605,7 @@ impl Settings {
         // 11 Nov 2026: a UTF-8 byte-order mark (Windows PowerShell 5 `Set-Content -Encoding utf8`, some editors)
         // made serde refuse the file = defaults: Videos\EchoClips, signed out, and the next save overwrote it all
         // 16 Dec 2026: a damaged file reads the copy from the last save (safesave.rs)
-        let mut s: Self = crate::safesave::read(&Self::path())
-            .and_then(|s| serde_json::from_str(s.trim_start_matches('\u{feff}')).ok())
-            .unwrap_or_default();
+        let mut s: Self = crate::safesave::read(&Self::path()).and_then(|t| Self::from_text(&t)).unwrap_or_default();
         // sign-in token and keys are saved encrypted (see `secret`); older files have them in plain text
         let plain = [&s.ec_token, &s.r2_key, &s.r2_secret, &s.rclone_pass].iter()
             .any(|v| !v.is_empty() && !v.starts_with(secret::PFX) && !v.starts_with(secret::KS));
@@ -642,9 +675,39 @@ impl Settings {
         s
     }
 
+    /// 17 Dec 2026 (bug hunt 2, F1): one value of the wrong type (a Discord limit typed as "inf" was saved as null)
+    /// made the whole file fail and gave every default - the next save then wrote them over the user's settings.
+    /// Now only the keys that don't fit fall back to their default (and are logged).
+    pub fn from_text(t: &str) -> Option<Self> {
+        let v: serde_json::Value = serde_json::from_str(t.trim_start_matches('\u{feff}')).ok()?;
+        if let Ok(s) = serde_json::from_value(v.clone()) {
+            return Some(s);
+        }
+        let mut base = serde_json::to_value(Self::default()).ok()?;
+        let (Some(file), Some(map)) = (v.as_object(), base.as_object_mut()) else { return None };
+        let mut bad = vec![];
+        for (k, val) in file {
+            let old = map.insert(k.clone(), val.clone());
+            if serde_json::from_value::<Self>(serde_json::Value::Object(map.clone())).is_err() {
+                bad.push(k.as_str());
+                match old {
+                    Some(o) => { map.insert(k.clone(), o); }
+                    None => { map.remove(k); }
+                }
+            }
+        }
+        crate::recorder::log_line(&format!("settings: {} had a value Echo can't use - back to the default: {}", Self::path().display(), bad.join(", ")));
+        serde_json::from_value(base).ok()
+    }
+
     pub fn save(&self) -> Result<(), String> {
         crate::net::set_up_limit(self.up_limit);
         let p = Self::path();
+        // 17 Dec 2026 (bug hunt 2, F3): as the window's save does - never over a file that's held or damaged, and the
+        // keys only the window keeps come from the good copy (the damaged main file gave none: they were lost)
+        if crate::safesave::unreadable(&p) {
+            return Err("settings.json can't be read just now - not saved".into());
+        }
         if let Some(d) = p.parent() {
             fs::create_dir_all(d).map_err(|e| e.to_string())?;
         }
@@ -653,7 +716,7 @@ impl Settings {
             *v = secret::protect(n, v);
         }
         let mut all = serde_json::to_value(&out).map_err(|e| e.to_string())?;
-        keep_other_keys(&mut all, &fs::read_to_string(&p).unwrap_or_default());
+        keep_other_keys(&mut all, &crate::safesave::read(&p).unwrap_or_default());
         // write next to it, then swap: a crash mid-write can't leave a half settings file
         let tmp = p.with_extension("json.tmp");
         crate::safesave::write(&p, &tmp, &serde_json::to_string_pretty(&all).map_err(|e| e.to_string())?).map_err(|e| e.to_string())?; // flushed, .bak kept
@@ -908,6 +971,16 @@ pub fn ptt_slot(id: &str) -> Option<&'static str> {
 
 #[cfg(test)]
 mod folder_tests {
+    #[test]
+    fn the_videos_folder_follows_user_dirs() {
+        let home = std::path::Path::new("/home/ana");
+        assert_eq!(super::videos_in_user_dirs("XDG_DESKTOP_DIR=\"$HOME/Bureau\"\nXDG_VIDEOS_DIR=\"$HOME/Vidéos\"\n", home),
+            Some(home.join("Vidéos")));
+        assert_eq!(super::videos_in_user_dirs("XDG_VIDEOS_DIR=\"/data/Видео\"", home), Some("/data/Видео".into()));
+        assert_eq!(super::videos_in_user_dirs("XDG_VIDEOS_DIR=\"$HOME/\"", home), None, "the home folder = none");
+        assert_eq!(super::videos_in_user_dirs("# nothing\n", home), None);
+    }
+
     use super::*;
 
     fn scratch(name: &str) -> PathBuf {
@@ -1056,5 +1129,20 @@ mod recording_tests {
         assert_eq!(v, serde_json::json!({"language": "de", "setup_done": true, "lang_asked": true, "theme_rgb": ["accent"]}));
         keep_other_keys(&mut v, "not json");
         assert_eq!(v["language"], "de");
+    }
+}
+
+#[cfg(test)]
+mod tolerant_load_tests {
+    use super::Settings;
+
+    #[test]
+    fn a_bad_value_resets_only_that_key() {
+        let t = r#"{"clips_dir":"D:\\Clips","discord_free_mb":null,"hotkeys":[{"keys":"Ctrl+F9","seconds":45}]}"#;
+        let s = Settings::from_text(t).expect("still read");
+        assert_eq!(s.clips_dir, "D:\\Clips");
+        assert_eq!(s.discord_free_mb, Settings::default().discord_free_mb);
+        assert_eq!(s.hotkeys[0].keys, "Ctrl+F9");
+        assert!(Settings::from_text("[1,2]").is_none(), "not an object: as before");
     }
 }

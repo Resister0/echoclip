@@ -79,7 +79,7 @@ pub fn show(title: &str, sub: &str, ok: bool, icon: &str) {
     }
     if !use_window() {
         #[cfg(target_os = "linux")]
-        echo_core::linuxutil::notify(title, sub, ok);
+        echo_core::linuxutil::notify(&crate::i18n::tr(title), &crate::i18n::tr(sub), ok);
         return;
     }
     show_window(title, sub, ok, icon);

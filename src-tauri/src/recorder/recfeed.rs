@@ -772,7 +772,7 @@ mod tests {
                 if s[i].unsigned_abs() > 8000 { beeps.push(i as f64 / 48000.0); i += 24000; } else { i += 1; }
             }
             let fl = String::from_utf8_lossy(&Command::new(ff.replace("ffmpeg", "ffprobe")).args(["-v", "error", "-f", "lavfi"])
-                .arg(format!("movie={},signalstats", out.to_string_lossy())).args(["-show_entries", "frame=pts_time:frame_tags=lavfi.signalstats.YAVG", "-of", "csv=p=0"])
+                .arg(format!("movie='{}',signalstats", crate::recorder::ff_path(out))).args(["-show_entries", "frame=pts_time:frame_tags=lavfi.signalstats.YAVG", "-of", "csv=p=0"])
                 .output().unwrap().stdout).to_string();
             let mut flashes = vec![];
             let mut prev = 0.0;

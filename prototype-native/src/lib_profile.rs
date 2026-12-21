@@ -122,6 +122,13 @@ pub fn wire(app: &AppWindow) {
         }
     });
     crate::lib_profile_look::wire(app);
+    // the same confirm box (type your email) as Settings > Cloud's Delete account…
+    let w = app.as_weak();
+    p.on_delete_account(move || {
+        if let Some(a) = w.upgrade() {
+            a.global::<crate::S>().invoke_act("ecdelete".into());
+        }
+    });
     let w = app.as_weak();
     p.on_act(move |what, arg| {
         if let Some(a) = w.upgrade() {
@@ -141,7 +148,7 @@ pub fn open(a: &AppWindow) {
         }
     }
     if !ASKING.with(|x| x.get()) {
-        ask(a, false);
+        ask(a, false, true);
     }
 }
 
@@ -150,15 +157,22 @@ fn account() -> String {
 }
 
 fn load(a: &AppWindow) {
-    ask(a, true);
+    ask(a, true, false);
 }
 
-/// ask the server. `all`: fill the form again too (after a save, a new picture, ...); else only when something changed
-fn ask(a: &AppWindow, all: bool) {
+/// the page again after a pin, a new picture, Fill in setup, Unshare...: what's typed and not saved yet stays. 17 Dec
+/// 2026 (bug hunt 2, P1): these reloaded the whole form - a typed bio went back to the saved one, the Save bar went.
+fn refresh(a: &AppWindow) {
+    ask(a, true, true);
+}
+
+/// ask the server. `all`: fill the page again too (after a save, a new picture, ...); else only when something
+/// changed. `keep`: the form keeps what was typed (only a save, a new profile or a delete fills it from the server)
+fn ask(a: &AppWindow, all: bool, keep: bool) {
     let p = a.global::<crate::Pf>();
     // ECHO_PROFILE_FROM=<file>: test hook - that JSON stands in for the server's /profile/me answer (no account needed)
     if let Some(v) = std::env::var("ECHO_PROFILE_FROM").ok().and_then(|f| std::fs::read_to_string(f).ok()).and_then(|t| serde_json::from_str::<Value>(&t).ok()) {
-        fill(a, &v, false);
+        fill(a, &v, keep);
         return;
     }
     let Some(rc) = rec() else { return };
@@ -191,7 +205,7 @@ fn ask(a: &AppWindow, all: bool) {
         let same = !all && LAST.with(|l| l.borrow().as_ref().is_some_and(|x| x.0 == me && x.2 == v));
         LAST.with(|l| *l.borrow_mut() = Some((me, Instant::now(), v.clone())));
         if !same {
-            fill(&a, &v, false);
+            fill(&a, &v, keep);
         }
     });
 }
@@ -249,7 +263,11 @@ fn fill(a: &AppWindow, v: &Value, keep: bool) {
             pr["badges"].as_array().cloned().unwrap_or_default().iter()
                 .map(|b| {
                     let t = |k: &str| b[k].as_str().unwrap_or("").to_string();
-                    PfBadge { name: crate::i18n::tr(&t("name")).into(), about: crate::i18n::tr(&t("about")).into(), icon: icon_path(&t("icon")).into(), col: hex(&t("color")) }
+                    let n = |v: &Value| v.as_i64().unwrap_or(0);
+                    let when = crate::badge_when::when(&t("id"), n(&b["at"]), n(&v["supporter_since"]), n(&pr["created"]))
+                        .map(|(text, at, day)| crate::i18n::tr(text).replace("{}", &crate::badge_when::date(at, day)))
+                        .unwrap_or_default();
+                    PfBadge { name: crate::i18n::tr(&t("name")).into(), about: crate::i18n::tr(&t("about")).into(), when: when.into(), icon: icon_path(&t("icon")).into(), col: hex(&t("color")) }
                 })
                 .collect::<Vec<_>>(),
         )));
@@ -383,7 +401,7 @@ fn call(a: &AppWindow, method: &'static str, path: &'static str, body: Value, ok
         match res {
             Ok(v) => {
                 ok(&a, &v);
-                load(&a);
+                refresh(&a);
             }
             Err(e) => crate::toast(&a, e),
         }
@@ -455,7 +473,7 @@ fn act(a: &AppWindow, what: &str, arg: String) {
                     match res {
                         Ok(_) => {
                             crate::toast(&a, "Picture updated");
-                            load(&a);
+                            refresh(&a);
                         }
                         Err(e) => crate::toast(&a, e),
                     }
@@ -488,7 +506,7 @@ fn act(a: &AppWindow, what: &str, arg: String) {
                 if let Some(a) = w.upgrade() {
                     if ok {
                         a.global::<crate::Pf>().set_open_link(-1);
-                        load(&a);
+                        refresh(&a);
                     }
                 }
             });

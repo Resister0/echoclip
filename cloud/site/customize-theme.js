@@ -28,7 +28,7 @@
   };
   const CHOICE = { narrow: "Narrow", normal: "Normal", wide: "Wide", short: "Short", tall: "Tall", none: "None", ring: "Ring", square: "Square", glow: "Glow", double: "Double", dashed: "Dashed",
     plain: "One colour", grad: "Gradient", 500: "Regular", 600: "Semi-bold", 700: "Bold", s: "Small", m: "Medium", l: "Large", round: "Round", slow: "Slow", fast: "Fast" };
-  const BOXNAME = { games: "Top games", numbers: "Numbers", moments: "Best moments", setup: "Setup", note: "Text box", favgame: "Favourite game", toplike: "Most liked clip" };
+  const BOXNAME = { numbers: "Numbers", moments: "Best moments", setup: "Setup", note: "Text box", favgame: "Favourite game", toplike: "Most liked clip" };
   // what an empty colour means, said on its swatch
   const AUTO = { name: { ink: "White" }, box: { panel: "Dark", border: "Faint", title: "Grey", text: "Light" }, btn: { ink: "Auto" }, page: { bg: "Black" }, col: { panel: "Dark" } };
   const UNIT = { dim: "%", blur: " px", alpha: "%", glass: " px", glow: "%", gs: "%", bw: " px", angle: "°" };

@@ -22,7 +22,7 @@
       return r.ok ? { x } : { no: x.error || "That didn't work. Try again in a moment." };
     } catch { return { no: "Couldn't reach echoclip.link. Try again in a moment." }; }
   };
-  const BOX = { featured: "Featured clip", games: "Top games", numbers: "Numbers", moments: "Best moments", setup: "Setup", note: "Text box", favgame: "Favourite game", toplike: "Most liked clip" };
+  const BOX = { featured: "Featured clip", numbers: "Numbers", moments: "Best moments", setup: "Setup", note: "Text box", favgame: "Favourite game", toplike: "Most liked clip" };
   const PRO = new Set(["moments", "setup"]);
   // the same colours as Echo's own profile page
   const COLORS = ["#7c5cff", "#2fa8e0", "#2fbf86", "#f07a1a", "#e0609e", "#d0505a", "#ffd23f", "#8a96a8"];
@@ -60,7 +60,7 @@
     <label>Name<input id="mk-name" maxlength="32" autocomplete="nickname" placeholder="What people see"></label>
     <label>@name<span class="cz-at"><i>@</i><input id="mk-handle" maxlength="20" spellcheck="false" autocapitalize="off" placeholder="letters, numbers, _"></span></label>
   </div>
-  <p class="cz-fine" id="mk-url">Nothing is on your page until you add it: clips, a picture, a few words.</p>
+  <p class="cz-fine" id="mk-url">Nothing is on your page until you add it: clips, a picture, a few words. Pages you follow show your name in their follower list; Settings turns that off.</p>
   <div class="cz-acts"><button class="cz-b primary" type="button" id="mk-go">Make my page</button></div>
   <p class="cz-fine bad" id="mk-msg" role="status"></p></section>`;
     const name = $("mk-name"), handle = $("mk-handle"), url = $("mk-url"), msg = $("mk-msg");
@@ -120,8 +120,10 @@
     `<button type="button" class="cz-dot${c === current ? " on" : ""}" style="--c:${c}" data-sw="${name}" data-c="${c}" aria-label="${c}"></button>`).join("")}<label class="cz-dot own${current && !COLORS.includes(current) ? " on" : ""}" style="--c:${esc(current && !COLORS.includes(current) ? current : "#444")}" title="Your own colour"><input type="color" data-own="${name}" value="${esc(current || "#7c5cff")}"></label></div>`;
 
   function clipPicker(id, current, none) {
-    return `<div class="cz-clips" id="${id}">${none ? `<button type="button" class="cz-clip${current ? "" : " on"}" data-id=""><span class="cz-nopic none"></span><b>None</b></button>` : ""}${clips.map((c) =>
-      `<button type="button" class="cz-clip${c.id === current ? " on" : ""}" data-id="${esc(c.id)}">${pic(c)}<b>${esc(c.title)}</b></button>`).join("") || `<p class="cz-fine">No share links yet. Share a clip from Echo first.</p>`}</div>`;
+    // with many clips the grid gets a find field and scrolls in its own box, so hundreds of clips don't make the page miles long
+    const many = clips.length > 12;
+    return `${many ? `<input class="cz-find" type="search" placeholder="Find a clip" aria-label="Find a clip" data-for="${id}">` : ""}<div class="cz-clips${many ? " long" : ""}" id="${id}">${none ? `<button type="button" class="cz-clip${current ? "" : " on"}" data-id=""><span class="cz-nopic none"></span><b>None</b></button>` : ""}${clips.map((c) =>
+      `<button type="button" class="cz-clip${c.id === current ? " on" : ""}" data-id="${esc(c.id)}" data-t="${esc(String(c.title || "").toLowerCase())}">${pic(c)}<b>${esc(c.title)}</b></button>`).join("") || `<p class="cz-fine">No share links yet. Share a clip from Echo first.</p>`}</div>`;
   }
 
   function media(kind, label, url, type, help) {
@@ -199,7 +201,13 @@ ${pro ? `<section class="cz-sec"><h2>Best moments</h2><p class="cz-fine">Up to 4
       b.focus();
       touch();
     });
-    body.querySelectorAll("input, select, textarea").forEach((x) => { if (!x.dataset.up && x.id !== "cz-pic") x.addEventListener("input", touch); });
+    body.querySelectorAll("input, select, textarea").forEach((x) => { if (!x.dataset.up && x.id !== "cz-pic" && !x.classList.contains("cz-find")) x.addEventListener("input", touch); });
+    body.querySelectorAll(".cz-find").forEach((f) => f.addEventListener("input", () => {
+      const q = f.value.trim().toLowerCase();
+      document.getElementById(f.dataset.for).querySelectorAll(".cz-clip[data-t]").forEach((b) => { b.hidden = !!q && !b.dataset.t.includes(q); });
+    }));
+    // the picked clip is in sight when the page opens
+    body.querySelectorAll(".cz-clips.long .cz-clip.on").forEach((b) => { const g = b.parentNode; g.scrollTop = b.offsetTop - g.offsetTop - 10; });
     if (window.czTheme) window.czTheme.wire(body, () => { touch(); draft(); });
     $("cz-bio").addEventListener("input", count);
     // colours: a swatch, or your own from the picker
@@ -343,7 +351,7 @@ ${pro ? `<section class="cz-sec"><h2>Best moments</h2><p class="cz-fine">Up to 4
   // recorded here in real time
   function maker(kind) {
     const box = $("cz-maker"), frame = kind === "banner";
-    const what = { bg: "Background loop", banner: "Banner picture", av: "Moving picture", card: "Name card loop" }[kind];
+    const what = { bg: "Background loop", banner: "Banner picture", av: "Moving picture", ncard: "Name card loop" }[kind];
     box.hidden = false;
     box.innerHTML = `<div class="cz-mk"><div class="cz-mkh"><h3>${what}</h3><button class="cz-b ghost small" type="button" id="mk-x">Close</button></div>
       <select id="mk-clip" aria-label="Clip">${clips.map((c) => `<option value="${esc(c.id)}">${esc(c.title)}</option>`).join("")}</select>
@@ -386,7 +394,7 @@ ${pro ? `<section class="cz-sec"><h2>Best moments</h2><p class="cz-fine">Up to 4
           if (!(await send("bgstill", await webp(cv, 600_000), "image/webp"))) return;
         }
         const loop = await record(v, kind === "av", len(), (s) => say(`Recording… ${s} s`), kind === "ncard" ? 640 : 1280);
-        if (await send(kind, loop.blob, loop.type)) { $("mk-x").click(); await refresh({ bg: "Background saved", card: "Name card saved" }[kind] || "Moving picture saved"); }
+        if (await send(kind, loop.blob, loop.type)) { $("mk-x").click(); await refresh({ bg: "Background saved", ncard: "Name card saved" }[kind] || "Moving picture saved"); }
       } catch (e) { say(e && e.message === "too big" ? "That came out too big - try a shorter loop" : "That didn't work in this browser. Try Chrome, Edge or Firefox.", true); }
       finally { busy = false; const g = $("mk-go"); if (g) g.disabled = false; }
     };

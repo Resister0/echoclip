@@ -1,6 +1,7 @@
 // A song on a profile page (3 Dec 2026). Everyone can link one from Spotify, SoundCloud or YouTube; Echo Premium can upload
-// an MP3 or WAV instead. Nothing plays and nothing loads from those sites until a visitor presses play: browsers block sound
-// that starts by itself, and the other site only sees a visitor who asked for the song.
+// an MP3 or WAV instead. Since 21 Dec 2026 it plays by itself when the page opens (profile.js), unless the visitor turned
+// that off in Settings: then nothing loads from those sites until they press play. Spotify always waits for a press (its
+// player can't be started or turned down from the page).
 
 /// the only sites the profile page may load a player from (its frame-src)
 export const SONG_FRAMES = "https://open.spotify.com https://w.soundcloud.com https://www.youtube-nocookie.com";
@@ -62,9 +63,23 @@ export function songHtml(song, file, esc) {
   return `<div class="song" ${data}><button type="button" class="song__b" aria-label="Play ${esc(name)}">${PLAY}</button><span><b>${esc(name)}</b><small>${file ? "Press play to listen" : `${SITES[s.site]} · loads when you press play`}</small></span></div>`;
 }
 
-export const SONG_CSS = `.song{display:flex;align-items:center;gap:14px;margin:28px 32px 0;max-width:520px;padding:10px 16px 10px 10px;border:1px solid #ffffff1c;border-radius:14px;background:#131316d9}
-.song__b{flex:none;width:44px;height:44px;border-radius:50%;border:0;background:var(--pc);color:var(--pc-ink);display:grid;place-items:center;cursor:pointer;transition:transform .15s}
-.song__b:hover{transform:scale(1.06)}.song__b:active{transform:scale(.96)}.song__b svg{width:20px;height:20px;fill:currentColor}
+// the knob is the clip player's ring (index.js .epknob) in the page's colour, so both players match (21 Dec 2026)
+// the player is see-through like the buttons and menus on the page, so the theme and the background show in it (21 Dec 2026)
+export const SONG_CSS = `.song{-webkit-user-select:none;user-select:none;display:flex;align-items:center;gap:14px;margin:28px 32px 0;max-width:520px;padding:10px 16px 10px 10px;border:1px solid #ffffff14;border-radius:14px;background:linear-gradient(#ffffff0d,#ffffff0d),#0a0a0c33;-webkit-backdrop-filter:blur(14px) saturate(1.3);backdrop-filter:blur(14px) saturate(1.3)}
+.song__b{flex:none;width:44px;height:44px;border-radius:50%;border:0;background:var(--pc);background:color-mix(in oklab,var(--pc) 58%,#141417);color:#fff;display:grid;place-items:center;cursor:pointer;transition:transform .15s,background-color .15s ease}
+.song__b:hover{transform:scale(1.06);background:color-mix(in oklab,var(--pc) 78%,#141417)}.song__b:active{transform:scale(.96)}/* the clip's play button's icon: filled with a round edge, so it reads as big as that one (21 Dec 2026: the full-colour button was loud, the icon small) */.song__b svg{width:22px;height:22px;fill:currentColor;stroke:currentColor;stroke-width:2;stroke-linejoin:round}
 .song span{min-width:0}.song b{display:block;font-weight:500;font-size:15px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.song small{color:#a0a0ab;font-size:12.5px}
-.song.on{display:block;padding:0;border:0;background:none;max-width:520px}.song iframe{display:block;width:100%;border:0;border-radius:12px}.song audio{width:100%;display:block;margin-top:8px}.song.on>b{padding:0 4px}
-@media(max-width:640px){.song{margin:14px 8px 0}}`;
+.song.on{display:block;padding:0;border:0;background:none;max-width:520px}.song__top{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:8px;padding:0 4px}.song__top b{min-width:0}
+.song__mid{flex:1;min-width:0}.song__name{display:flex;align-items:baseline;gap:10px}.song__name>b{flex:1;min-width:0}
+.song__time{flex:none;font-family:"JetBrains Mono",ui-monospace,monospace;font-size:12.5px;font-weight:600;font-variant-numeric:tabular-nums;color:#f5f5f7;white-space:nowrap}.song__time b{display:inline;font:inherit}.song__time i,.song__time span{font-style:normal;color:#ffffff80;font-weight:400}
+.song__tl{position:relative;display:flex;align-items:center;height:16px;margin-top:3px;cursor:pointer;touch-action:none;outline:none}
+.song__track{position:relative;width:100%;height:5px;border-radius:6px;background:#ffffff26;overflow:hidden;transition:height .12s}.song__tl:hover .song__track,.song__tl.held .song__track{height:8px}
+.song__track i{position:absolute;inset:0;transform-origin:0 50%;transform:scaleX(0);background:var(--pc)}
+.song__knob{position:absolute;top:50%;left:0;width:16px;height:16px;margin:-8px 0 0 -8px;box-sizing:border-box;border-radius:50%;background:#151518;border:2.5px solid var(--pc);box-shadow:0 2px 6px #0007;transform:scale(0);transition:transform .15s ease,box-shadow .15s ease}.song__tl.held .song__knob{box-shadow:0 0 0 5px color-mix(in srgb,var(--pc) 20%,transparent),0 2px 6px #0007}
+.song__tl:hover .song__knob,.song__tl.held .song__knob,.song__tl:focus-visible .song__knob{transform:scale(1)}
+.song__vol{flex:none;display:flex;align-items:center;gap:2px;padding-right:8px;border-radius:10px;transition:background .15s;-webkit-user-select:none;user-select:none}.song__vol:hover{background:#ffffff14}
+.song__lbl{height:32px;min-width:44px;padding:0 6px;border:0;border-radius:10px;background:none;color:#ffffffb3;font:inherit;font-size:11px;font-weight:600;letter-spacing:1.4px;text-transform:uppercase;cursor:pointer;transition:background .15s,color .15s}.song__lbl:hover{color:#fff}
+.song__tk{position:relative;display:flex;align-items:center;height:28px;padding:0 2px;cursor:pointer;touch-action:none;outline:none;border-radius:6px}.song__tk:focus-visible{box-shadow:0 0 0 2px var(--pc)}
+.song__tk svg{display:block;overflow:visible}.song__tk path{fill:#ffffff2e;transition:fill .12s}.song__tk:hover path{fill:#ffffff42}.song__tk path.on{fill:#ffffffeb}
+.song__tip{position:absolute;left:50%;bottom:27px;transform:translateX(-50%);background:#16161ae6;border:1px solid #26262c;border-radius:6px;padding:2px 7px;font-family:"JetBrains Mono",ui-monospace,monospace;font-size:12.5px;font-weight:600;font-variant-numeric:tabular-nums;white-space:nowrap;opacity:0;pointer-events:none;transition:opacity .12s}.song__tk:hover .song__tip,.song__tk:focus-visible .song__tip{opacity:1}
+@media(max-width:640px){.song{margin:14px 8px 0}.song__lbl{display:none}}`;

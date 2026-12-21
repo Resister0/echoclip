@@ -1,6 +1,7 @@
 // echoclip.link/settings: the account (email - changed with a code to the new address -, sign-in ways, sign out elsewhere), privacy (found in search, numbers on the page,
 // who can comment on my clips) and the people I blocked, plus everything the account has as one file to download.
 // Deleting the account stays POST /account/delete and unlinking Discord POST /discord/unlink (index.js / discord.js).
+import { offPolar } from "./planstate.js";
 import { WALL_MODES, wallMode } from "./wall.js";
 
 const now = () => Math.floor(Date.now() / 1000);
@@ -38,8 +39,8 @@ export async function settingsGet(env, user, L) {
   const p = await profileOf(env, user.id);
   const others = await env.DB.prepare("SELECT COUNT(*) AS n FROM sessions WHERE user_id = ? AND token_hash != ?").bind(user.id, await L.sha256(L.tokenOf())).first();
   return {
-    // paying = a Polar subscription (switched or cancelled on Polar's page); a plan given by hand has nothing to manage
-    me: await L.meOf(env, user), paying: !!user.polar_sub && user.plan !== "free" && !String(user.polar_sub).startsWith("gift:"), discord: user.discord_id ? user.discord_name || "Discord" : "", others: (others && others.n) || 0,
+    // paying = a Polar subscription (switched or cancelled on Polar's page); a plan given by hand or paid with crypto has nothing to manage
+    me: await L.meOf(env, user), paying: !!user.polar_sub && user.plan !== "free" && !offPolar(user), discord: user.discord_id ? user.discord_name || "Discord" : "", others: (others && others.n) || 0,
     profile: p ? { handle: p.handle, ...privacyOf(p) } : null,
     blocks: (await blockList(env, user.id)).map((b) => ({ handle: b.handle, name: b.name || b.handle, avatar: b.avatar ? `/u/${b.handle}/avatar.jpg?v=${b.avatar}` : "", at: b.at })),
   };
@@ -74,6 +75,8 @@ export async function dataFile(env, user, origin) {
     likes: await rows(env, "SELECT share_id, at FROM likes WHERE user_id = ? ORDER BY at DESC LIMIT 5000", id),
     following: await rows(env, "SELECT p.handle, f.created FROM follows f JOIN profiles p ON p.user_id = f.followee WHERE f.follower = ? ORDER BY f.created DESC", id),
     followers: (await env.DB.prepare("SELECT COUNT(*) AS n FROM follows WHERE followee = ?").bind(id).first() || {}).n || 0,
+    tips: await rows(env, "SELECT cents, currency, capture AS paypal_number, at FROM tips WHERE user_id = ? AND state != 'new' ORDER BY at", id),
+    crypto_payments: await rows(env, "SELECT kind, gb, cents, currency, coin, payment AS payment_number, state, paid_at FROM coinpays WHERE user_id = ? AND state != 'new' ORDER BY at", id),
     blocked: (await blockList(env, id)).map((b) => ({ handle: b.handle, at: b.at })),
   };
   return new Response(JSON.stringify(out, null, 1), { headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store",

@@ -16,7 +16,10 @@
   !if "${MAINBINARYNAME}" != "EchoClip"
     !error "hooks.nsh: .onInstFailed starts EchoClip.exe - change the name there too"
   !endif
-  nsExec::Exec `powershell -NoProfile -ExecutionPolicy Bypass -Command "$$d='$INSTDIR\*'; for($$i=0; $$i -lt 10; $$i++){ $$p = Get-Process echo,EchoClip,rclone,ffmpeg,ffprobe -ErrorAction SilentlyContinue | Where-Object { $$_.Path -like $$d -or (-not $$_.Path -and @('echo','EchoClip') -contains $$_.ProcessName) }; if(-not $$p){ break }; $$p | Stop-Process -Force -ErrorAction SilentlyContinue; Start-Sleep -Milliseconds 500 }"`
+  ; the install folder reaches PowerShell through the environment, not inside its quotes: C:\Users\O'Brien broke the
+  ; script (nothing was closed) and -like read [ ] as wildcards (17 Dec 2026, bug hunt 2 W7)
+  System::Call 'Kernel32::SetEnvironmentVariable(t "ECHO_DIR", t "$INSTDIR\")i'
+  nsExec::Exec `powershell -NoProfile -ExecutionPolicy Bypass -Command "$$d=$$env:ECHO_DIR; for($$i=0; $$i -lt 10; $$i++){ $$p = Get-Process echo,EchoClip,rclone,ffmpeg,ffprobe -ErrorAction SilentlyContinue | Where-Object { ($$_.Path -and $$_.Path.StartsWith($$d, [StringComparison]::OrdinalIgnoreCase)) -or (-not $$_.Path -and @('echo','EchoClip') -contains $$_.ProcessName) }; if(-not $$p){ break }; $$p | Stop-Process -Force -ErrorAction SilentlyContinue; Start-Sleep -Milliseconds 500 }"`
   Pop $0
   Sleep 500
   StrCpy $1 0

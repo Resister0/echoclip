@@ -627,7 +627,10 @@ fn app_supervisor(groups: [Group; 4], stop: Arc<AtomicBool>, rate: u32, ch: u16)
             let streams = streams.unwrap_or_default();
             // the game and everything it started (Wine / Proton games play sound from their own process)
             let game = linux_game();
-            let game_pids: Vec<u32> = match &game { Some((_, pid, _)) => linux_process_tree(*pid), None => Vec::new() };
+            // pid 0 = the Flatpak found the game by its window: no process to follow (0 listed the sandbox's own)
+            let game_pids: Vec<u32> = match &game { Some((_, pid, _)) if *pid != 0 => linux_process_tree(*pid), _ => Vec::new() };
+            let by_name = game.as_ref().is_some_and(|g| g.1 == 0);
+            let known = if by_name { known_game_stems() } else { Vec::new() };
             // a Java game in a Flatpak launcher reports its sandbox pid (or none), so the pid can't match: go by "java"
             let java_game = game.as_ref().is_some_and(|(n, _, exe)| linux_is_java_game(n, exe));
             let mut want: [Vec<u32>; 4] = Default::default();
@@ -639,7 +642,8 @@ fn app_supervisor(groups: [Group; 4], stop: Arc<AtomicBool>, rate: u32, ch: u16)
                 }
             }
             for s in &streams {
-                let k = if s.pid.is_some_and(|p| game_pids.contains(&p)) || (java_game && s.is_java()) { 0 } else if let Some(k) = linux_app_group(&s.binary, &s.name) { k } else { continue };
+                let named = by_name && game.as_ref().is_some_and(|g| stream_is_game(&s.binary, &s.name, &g.0, &g.2, &known));
+                let k = if s.pid.is_some_and(|p| game_pids.contains(&p)) || (java_game && s.is_java()) || named { 0 } else if let Some(k) = linux_app_group(&s.binary, &s.name) { k } else { continue };
                 if k == 1 && by_device { continue; } // voice chat from a device (outdev.rs)
                 if k == 1 && call_only_app(&s.binary, &s.name).is_some_and(|a| !called.get(&a).is_some_and(|t| t.elapsed() < CALL_TAIL)) { continue; }
                 want[k].push(s.index);

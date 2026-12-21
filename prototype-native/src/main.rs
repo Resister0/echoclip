@@ -24,6 +24,11 @@ mod ed_export_tests; // real exports: a crossfade and a backwards piece
 mod watchdog; // 16 Dec 2026: the recorder's watchdog is loud once, then quiet
 mod savewait; // 16 Dec 2026: Quit and Restart wait for a clip being saved
 mod weblink;
+mod folders;
+mod clipsdir;
+mod cloudtext;
+mod edmath;
+pub use folders::{open_folder, show_in_folder};
 mod gamecheck;
 mod ed_boxes; // 16 Dec 2026: the export's blur boxes go before the zoom, as the preview
 mod ed_detach;
@@ -66,7 +71,9 @@ mod lib_sound;
 mod lib_net;
 mod lib_set;
 mod cloud;
+mod community;
 mod ec_plan;
+mod home_play;
 mod link_gate;
 mod idle_rule;
 mod cloud_live; // cloud player overlay, background upload progress, space warnings
@@ -74,10 +81,12 @@ mod setup;
 mod lib_color;
 mod lib_fx; // Settings > Appearance > Background effect
 mod file_name; // a clip's new name as a file name (quotes become curly ones)
+mod badge_when; // the date line over a profile badge
 mod lib_profile; // Settings > Echo Profile editing
 mod lib_profile_look; // Echo Profile > Your page (featured clip, boxes, links, ...)
 mod profile_look; // the look's data and actions (no window code)
 mod mpv;
+mod mpv_watch;
 mod osd;
 mod pl_media;
 mod blur_gpu; // editor blur boxes in the preview, as a GPU shader
@@ -86,6 +95,7 @@ mod pl_sticker;
 mod pl_actions;
 mod pl_cuts; // 9 Nov: cut out parts on the player's strip (Shift+drag, X)
 mod speed; // 2 Dec 2026: the SPEED menu's ticks and typed values
+mod pl_clock;
 mod pl_seek; // 10 Nov: paced, non-blocking seeks while dragging on the strip / the trim ends
 mod perf; // 9 Nov: memory / CPU averages for the admin panel (sent with the update check)
 mod gpumem; // 12 Nov 2026: Echo's graphics-card memory for those numbers (Windows)
@@ -114,9 +124,12 @@ mod bgwork; //, blocking work moved off the UI thread
 mod rec_core;
 mod recend; // Linux: gpu-screen-recorder ended by itself, and the "recording with your processor" texts
 mod autorec; // Record whole games: starts with a game, saves when it closes
+mod site_names; // a clip renamed on echoclip.link gets that name here too
 mod showkey; // 2.0.2: Show / hide Echo hotkey (tray <-> in front, over a game)
 mod ownkeys; // 13 Nov 2026: hotkeys pressed inside Echo's own window (the keyboard hook misses those)
+mod errsend; // a serious error, told to echoclip.link in one short line
 mod titlebar;
+mod windrop; // files dropped on Echo while it runs as administrator
 mod adminrun; // Windows: Settings > App > Run as administrator (keys reach games that run as admin)
 mod pl_zoom;
 mod popup;
@@ -131,6 +144,8 @@ mod undo; // 2.0.2: Undo on the notes (deleted clips back from the Trash, moved 
 mod bitratehint; // 8 Dec 2026: Settings > Quality's bitrate line (clean from about N Mbps, a warning below)
 mod notes; // 2.0.2: the notes at the bottom (kinds, Undo, finished-job buttons, speed + time left)
 mod over; // menus over the video, clicks that close a menu and go on
+mod deaths; // 21 Dec 2026: where you died (CS2, Dota 2), red marks next to the bookmarks
+mod keys; // keys on clips: noting (echo-core keytrail), saving, what's down at a moment
 mod crashmark; // 7 Dec 2026: a crash is counted in the next update check; server off-switches
 mod saveprog; // 7 Dec 2026: the long recording's "Saving recording…" card with its progress
 #[cfg(windows)]
@@ -443,7 +458,7 @@ fn setup_updates(app: &AppWindow) {
     } else {
         u.set_title("Update ready".into());
         u.set_text(format!("Echo {to} is here (you have {from}). What's new: {notes}").into());
-        u.set_btn("Restart Echo".into());
+        u.set_btn(crate::setup::install_label().into());
         u.set_primary(true);
     }
     let n = earlier.len();
@@ -559,7 +574,12 @@ fn apply_theme(a: &AppWindow, st: &settings::Store) {
 }
 
 fn open_url(u: &str) {
-    weblink::open(u); // no cmd on Windows (weblink.rs)
+    // no cmd on Windows (weblink.rs); on Wayland a token so the browser comes to the front (21 Dec 2026)
+    #[cfg(target_os = "linux")]
+    let tok = UI.with(|w| w.borrow().as_ref().and_then(|w| w.upgrade())).and_then(|a| showkey::token_for_other(&a));
+    #[cfg(not(target_os = "linux"))]
+    let tok = None;
+    weblink::open_with(u, tok);
 }
 
 // ---------- Echo's #notes: messages + progress boxes in ONE stack -> notes.rs (2.0.2) ----------
@@ -856,35 +876,6 @@ fn open_editor(idx: usize) {
     }
 }
 
-fn show_in_folder(p: &std::path::Path) {
-    #[cfg(windows)]
-    {
-        use std::os::windows::process::CommandExt;
-        let _ = std::process::Command::new("explorer").raw_arg(format!("/select,\"{}\"", p.display())).spawn();
-    }
-    #[cfg(not(windows))]
-    {
-        // the file manager opens WITH the clip selected (org.freedesktop.FileManager1.ShowItems - Dolphin,
-        // Nautilus, Nemo...); only the folder through xdg-open when that isn't there. Off the UI thread (dbus-send waits).
-        let p = std::fs::canonicalize(p).unwrap_or_else(|_| p.to_path_buf());
-        std::thread::spawn(move || {
-            let uri: String = p.to_string_lossy().bytes().map(|b| match b {
-                b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'/' | b'-' | b'_' | b'.' | b'~' => (b as char).to_string(),
-                _ => format!("%{b:02X}"),
-            }).collect();
-            let ok = std::process::Command::new("dbus-send")
-                .args(["--session", "--print-reply", "--reply-timeout=3000", "--dest=org.freedesktop.FileManager1", "/org/freedesktop/FileManager1", "org.freedesktop.FileManager1.ShowItems"])
-                .arg(format!("array:string:file://{uri}")).arg("string:")
-                .stdout(std::process::Stdio::null()).stderr(std::process::Stdio::null()).status().is_ok_and(|s| s.success());
-            if !ok {
-                if let Some(d) = p.parent() {
-                    let _ = crate::bgwork::spawn_reaped(std::process::Command::new("xdg-open").arg(d)); // reaped
-                }
-            }
-        });
-    }
-}
-
 /// m:ss.d (trim times)
 fn fmt1(s: f32) -> String {
     let t = (s.max(0.0) * 10.0).round() as u64;
@@ -1067,7 +1058,7 @@ fn main() {
 
     // header + sidebar meter from Echo's settings.json (look-only: the prototype doesn't record)
     let settings = library::echo_settings();
-    let cap_gb = settings.as_ref().and_then(|s| s.get("max_storage_gb")).and_then(|v| v.as_u64()).unwrap_or(0);
+    storage::CAP_GB.store(settings.as_ref().and_then(|s| s.get("max_storage_gb")).and_then(|v| v.as_u64()).unwrap_or(0), std::sync::atomic::Ordering::Relaxed);
     app.set_hotkeys(ModelRc::new(VecModel::from(hotkey_pills(settings.as_ref()))));
 
     // everything that follows a change of view, favourites, tags or selection
@@ -1089,7 +1080,8 @@ fn main() {
                 a.set_empty_title("Nothing here".into());
                 a.set_empty_text("No clips match this search or filter.".into());
             }
-            let total: u64 = lib.all().iter().map(|c| c.size).sum();
+            let total = storage::on_this_pc(&lib);
+            let cap_gb = storage::CAP_GB.load(std::sync::atomic::Ordering::Relaxed);
             a.set_storage_used(library::fmt_size(total).into()); // 29 Nov 2026: no " used" - it sits next to the meter
             a.set_storage_cap(if cap_gb > 0 { format!("of {}", library::fmt_size(cap_gb * 1_000_000_000)) } else { "no limit".into() }.into());
             // 10 Nov: the status card's hover panel
@@ -1441,10 +1433,7 @@ fn main() {
                 "notreal" => toast(&a, format!("\"{folder}\" isn't a folder yet - its clips are in the main folder. Drag clips onto it to make one.")),
                 "open" => {
                     let d = root.join(folder.as_str());
-                    #[cfg(windows)]
-                    let _ = std::process::Command::new("explorer").arg(&d).spawn();
-                    #[cfg(not(windows))]
-                    let _ = crate::bgwork::spawn_reaped(std::process::Command::new("xdg-open").arg(&d)); // reaped
+                    open_folder(std::path::Path::new(&d));
                 }
                 "delete" => {
                     match lib.delete_folder(&folder) {
@@ -1645,6 +1634,7 @@ fn main() {
         });
     }
     {
+        app.global::<S>().on_once(|key| lib_fx::once(&key));
         let (w, store, r) = (app.as_weak(), store.clone(), srefresh.clone());
         app.global::<S>().on_act(move |act| {
             let Some(a) = w.upgrade() else { return };
@@ -1735,10 +1725,7 @@ fn main() {
                     msg = st.set("not_game", g).or_else(|| Some(format!("\"{g}\" isn't treated as a game any more")));
                 } else if act == "openclips" {
                     let d = st.s("clips_dir");
-                    #[cfg(windows)]
-                    let _ = std::process::Command::new("explorer").arg(&d).spawn();
-                    #[cfg(not(windows))]
-                    let _ = crate::bgwork::spawn_reaped(std::process::Command::new("xdg-open").arg(&d)); // reaped
+                    open_folder(std::path::Path::new(&d));
                 } else if act == "discord" {
                     open_url("https://discord.gg/JPVewEfUQs");
                 } else if act == "changelog" {
@@ -1831,10 +1818,7 @@ fn main() {
     {
         let dir = clips_dir.clone();
         app.on_open_folder(move || {
-            #[cfg(windows)]
-            let _ = std::process::Command::new("explorer").arg(&dir).spawn();
-            #[cfg(not(windows))]
-            let _ = crate::bgwork::spawn_reaped(std::process::Command::new("xdg-open").arg(&dir)); // reaped
+            open_folder(&dir);
         });
     }
 
@@ -2178,6 +2162,8 @@ fn main() {
             pl.set_note(m.note.into());
             // bookmarks + zoom back to 1x for every clip
             pl.set_marks(ModelRc::new(VecModel::from(pl_zoom::marks(&c.path, &c.thumbs))));
+            pl.set_deaths(ModelRc::new(VecModel::from(deaths::read(&c.path, &c.thumbs))));
+            pl_actions::keys_open(&a, &c.path, &c.thumbs);
             pl.set_zoomed(false);
             pl_zoom::reset(p.mpv.as_ref());
             pl.set_info(info_text(&c, None).into());
@@ -2296,16 +2282,11 @@ fn main() {
                 && !ed.get_open()
                 && !ed.get_opening()
                 && !a.global::<Dlg>().get_open();
-            // 13 Nov 2026: a cloud-only clip gets Home's player too (paused, it streams from the cloud copy)
-            let local = idx.is_some_and(|i| { let c = lib.clip(i); c.path.is_file() || c.cloud.is_some() });
+            let on_pc = idx.is_some_and(|i| lib.clip(i).path.is_file());
             let (open, clip) = {
                 let pb = p.borrow();
                 (pb.open, pb.clip)
             };
-            // 13 Nov 2026 (Linux: cloud clips on Home didn't open the full player): only a local file is
-            // pre-loaded paused, but a cloud-only clip started with Home's play (it streams) must stay - this check
-            // closed it again 400 ms after it opened
-            let want = shown && (local || (open && clip == idx && ps.get_inline_active()));
             // 30 Nov 2026: starting mpv takes 65-370 ms on this thread, so right after Home opens it froze the page;
             // the player now waits until Home has been open 0.4 s, or the mouse is on the clip (the still and IdleBar show meanwhile)
             let since = HOME_SINCE.with(|s| {
@@ -2318,18 +2299,11 @@ fn main() {
             });
             // mpv running already (Home again, after a clip): nothing to wait for
             let settled = p.borrow().mpv.is_some() || a.global::<HomeState>().get_hero_hover() || since.is_some_and(|t| t.elapsed() >= Duration::from_millis(400));
-            if !open {
-                if shown && local && settled {
-                    hl(&a, false);
-                }
-            } else if ps.get_inline() {
-                if !want {
-                    if !ps.get_full() {
-                        ps.invoke_close();
-                    }
-                } else if clip != idx && !ps.get_inline_active() {
-                    hl(&a, false);
-                }
+            let now = home_play::Now { shown, on_pc, settled, open, inline: ps.get_inline(), full: ps.get_full(), started: ps.get_inline_active(), same: clip == idx };
+            match home_play::next(now) {
+                home_play::Next::Load => hl(&a, false),
+                home_play::Next::Close => ps.invoke_close(),
+                home_play::Next::Nothing => {}
             }
         })
     };
@@ -2422,6 +2396,7 @@ fn main() {
                     }
                 }
                 "library" => a.invoke_pick_filter("all".into()),
+                "community" => copy::open_community(&a),
                 // 10 Nov: "copy:<size>" = a size from the ▾ menu (home.slint CopyMenuBody)
                 w if w == "copy" || w == "copym" || w.starts_with("copy:") => {
                     if cloud::home_needs_local(&a, w) {
@@ -2990,17 +2965,17 @@ fn main() {
             lt.set((t0, t1));
             if dragging {
                 // show the frame under the handle that moves (fast keyframe seek, paced: pl_seek.rs)
-                let f = if (t1 - l1).abs() > (t0 - l0).abs() { t1 } else { t0 };
+                let f = pl_seek::trim_frame((t0, t1), (l0, l1));
                 ds.drag(f as f64 * d);
             } else {
                 ds.end();
                 // play the selection on a loop (mpv's A-B loop), from its start
                 m.set("ab-loop-a", &format!("{:.3}", t0 as f64 * d));
                 m.set("ab-loop-b", &format!("{:.3}", t1 as f64 * d));
-                let pos = m.get_f64("time-pos").unwrap_or(0.0);
-                if pos < t0 as f64 * d || pos > t1 as f64 * d - 0.05 || (t0 - l0).abs() > 0.0 {
-                    m.command(&["seek", &format!("{:.3}", t0 as f64 * d), "absolute+exact"]);
-                }
+                // always: the last picture of the drag may still be on its way and lands on a keyframe before the part
+                m.seek_sent(false);
+                m.command(&["seek", &format!("{:.3}", t0 as f64 * d), "absolute+exact"]);
+                (pl.set_snap(true), pl.set_progress(t0)); // the line is there at once (it caught up late, 21 Dec 2026)
             }
         });
     }
@@ -3600,7 +3575,7 @@ fn main() {
                                 let sz = a.window().size();
                                 let sf = a.window().scale_factor();
                                 let want = ((a.get_video_w() * sf).round() as i64, (a.get_video_h() * sf).round() as i64);
-                                let mpv_sz = (m.get("osd-width").and_then(|v| v.parse::<i64>().ok()), m.get("osd-height").and_then(|v| v.parse::<i64>().ok()));
+                                let mpv_sz = (m.val("osd-width").and_then(|v| v.parse::<i64>().ok()), m.val("osd-height").and_then(|v| v.parse::<i64>().ok()));
                                 let win_ok = mon.map_or(true, |(w, h)| (sz.width, sz.height) == (w, h));
                                 let mpv_ok = mpv_sz == (Some(want.0), Some(want.1));
                                 if (win_ok && mpv_ok) || t.elapsed().as_millis() > 600 {
@@ -3681,8 +3656,8 @@ fn main() {
                                 px(a.get_video_y()),
                                 px(a.get_video_w()),
                                 px(a.get_video_h()),
-                                m.get("osd-width").unwrap_or_default(),
-                                m.get("osd-height").unwrap_or_default(),
+                                m.val("osd-width").unwrap_or_default(),
+                                m.val("osd-height").unwrap_or_default(),
                                 osd_on as u8,
                                 ps.get_ui_on() as u8,
                                 pl.osd.dbg
@@ -3744,6 +3719,7 @@ fn main() {
 
     // ---------- 4x a second: player state + stats ----------
     let timer = slint::Timer::default();
+    let _clock = pl_actions::start_clock(&app, player.clone(), drag_seek.clone());
     // ECHO_IDLE_SECS = test knob for the 60 s shutdown
     let idle_after = Duration::from_secs(std::env::var("ECHO_IDLE_SECS").ok().and_then(|v| v.parse().ok()).unwrap_or(60));
     {
@@ -3887,38 +3863,41 @@ fn main() {
             // no picture 3 s after loading: this drawing mode doesn't work here -> next one
             if !p.vo_checked && p.loaded_at.is_some_and(|t| t.elapsed() > Duration::from_secs(3)) {
                 p.vo_checked = true;
-                let has_video = m.get("video-codec").is_some_and(|v| !v.is_empty());
-                let vo_ok = m.get("vo-configured").as_deref() == Some("yes");
+                let has_video = m.val("video-codec").is_some_and(|v| !v.is_empty());
+                let vo_ok = m.val("vo-configured").as_deref() == Some("yes");
                 if (has_video && !vo_ok) || simulated_fail(p.mode) {
                     p.fail = Some(if simulated_fail(p.mode) { "ECHO_FAIL test".into() } else { "no picture after 3 s".into() });
                     a.window().request_redraw();
                     return;
                 }
             }
-            // dragging on the strip / a trim end, or a clip still opening: no reads (each one waits for mpv's core)
-            if ds.busy() || m.opening() {
+            // dragging on the strip / a trim end / the editor's play head (also its exact seek after the mouse
+            // rested), or a clip still opening: no reads (each one waits for mpv's core)
+            if ds.busy() || !m.seek_shown() || m.opening() {
                 return;
             }
-            let pos = m.get_f64("time-pos").unwrap_or(0.0);
-            let dur = m.get_f64("duration").unwrap_or(p.duration);
-            let paused = m.get("pause").as_deref() == Some("yes") || m.get("eof-reached").as_deref() == Some("yes");
+            let pos = m.val_f64("time-pos").unwrap_or(0.0);
+            let dur = m.val_f64("duration").unwrap_or(p.duration);
+            let paused = m.val("pause").as_deref() == Some("yes") || m.val("eof-reached").as_deref() == Some("yes");
             let pl = a.global::<Play>();
             if dur > 0.0 {
                 p.duration = dur;
-                // where it will be at the next update: the bar glides there in 250 ms (smooth, no steps)
-                let ahead = if paused || m.get("seeking").as_deref() == Some("yes") { 0.0 } else { 0.25 * m.get_f64("speed").unwrap_or(1.0) };
-                pl.set_snap(paused);
-                pl.set_progress(((pos + ahead) / dur).clamp(0.0, 1.0) as f32);
+                // playing: pl_clock.rs moves the line every frame
+                if paused {
+                    pl.set_snap(true);
+                    pl.set_progress((pos / dur).clamp(0.0, 1.0) as f32);
+                }
                 pl.set_duration(dur as f32);
                 pl.set_dur_text(library::fmt_dur(dur).into());
             }
             pl.set_time_text(library::fmt_dur(pos).into());
+            pl_actions::keys_frame(&a, pos);
             pl.set_paused(paused);
-            let hw = m.get("hwdec-current").unwrap_or_default();
+            let hw = m.val("hwdec-current").unwrap_or_default();
             if let Some(l) = mpv::copy_back_if_needed(m, &mut p.hwdec, &hw) { log_to(&mut p.log, l); }
-            let codec = m.get("video-format").unwrap_or_default();
-            let (vw, vh) = (m.get("video-params/w").unwrap_or_default(), m.get("video-params/h").unwrap_or_default());
-            let vfps = m.get_f64("container-fps").unwrap_or(0.0);
+            let codec = m.val("video-format").unwrap_or_default();
+            let (vw, vh) = (m.val("video-params/w").unwrap_or_default(), m.val("video-params/h").unwrap_or_default());
+            let vfps = m.val_f64("container-fps").unwrap_or(0.0);
             if !p.info_done && !vw.is_empty() {
                 p.info_done = true;
                 crate::specs::set_player_decode(&hw, &codec);
@@ -3928,8 +3907,8 @@ fn main() {
                     pl.set_info_chips(info_chips(&c, Some((vh.clone(), codec.clone(), vfps))));
                 }
             }
-            let drops = m.get("frame-drop-count").unwrap_or_else(|| "0".into());
-            let ddrops = m.get("decoder-frame-drop-count").unwrap_or_else(|| "0".into());
+            let drops = m.val("frame-drop-count").unwrap_or_else(|| "0".into());
+            let ddrops = m.val("decoder-frame-drop-count").unwrap_or_else(|| "0".into());
             let decoder = if hw.is_empty() || hw == "no" {
                 "CPU decode".to_string()
             } else if hw.ends_with("-copy") {
@@ -3939,7 +3918,7 @@ fn main() {
             };
             if p.mode == Mode::Window {
                 // mpv shows the frames itself here: ask it how many it put on screen
-                p.fps = m.get_f64("estimated-vf-fps").unwrap_or(0.0);
+                p.fps = m.val_f64("estimated-vf-fps").unwrap_or(0.0);
             }
             pl.set_stats(
                 format!(

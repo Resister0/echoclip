@@ -500,6 +500,12 @@ mod tests {
     }
 }
 
+/// the system and the graphics card, for an error report (errsend.rs); a card known only by its number stays empty
+pub fn sys_gpu() -> (String, String) {
+    let hw = HW.get_or_init(read_hw);
+    (hw.os.clone(), if hw.gpu.contains(':') { String::new() } else { hw.gpu.clone() })
+}
+
 /// "Windows 11 24H2 (26100)" and the GPU name, for log lines (popup.rs: what the popup's see-through depends on)
 #[cfg(windows)]
 pub fn os_gpu() -> (String, String) {

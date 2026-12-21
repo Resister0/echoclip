@@ -5,14 +5,13 @@
 (() => {
   const esc = (t) => String(t ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
   const GEM = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4h10l4 5-9 11L3 9z M3 9h18 M12 20L8.5 9 10 4 M12 20l3.5-11L14 4"/></svg>';
-  const SHIELD = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l7 3v5c0 4.6-3 8.3-7 10-4-1.7-7-5.4-7-10V6z"/></svg>';
   const FLAG = "M6 21V4 M6 5c4-2.5 8 2 12 0v8.5c-4 2-8-2.5-12 0";
   const ADD = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5h11a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2z M16 10l5-3v10l-5-3 M9.5 9v6 M6.5 12h6"/></svg>';
   const PLAY = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8.7 5.5v13l11-6.5z"/></svg>';
   const clock = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, "0")}`;
   // a clip with a comment: its picture plays it right here, the name opens its page
   const clipCard = (k) => k.gone ? `<p class="ck-gone">The clip that was here isn't public anymore.</p>`
-    : `<div class="ck"><button type="button" class="ck-p" data-play="${esc(k.id)}" aria-label="Play ${esc(k.title)}">${k.thumb ? `<img src="${esc(k.thumb)}" alt="" loading="lazy">` : ""}<i>${PLAY}</i>${k.dur ? `<small>${clock(k.dur)}</small>` : ""}</button><a href="${esc(k.href)}"><b>${esc(k.title)}</b><small>${esc([k.by, k.game].filter(Boolean).join(" · "))}</small></a></div>`;
+    : `<div class="ck"><button type="button" class="ck-p" data-play="${esc(k.id)}" aria-label="Play ${esc(k.title)}">${k.thumb ? `<img src="${esc(k.thumb)}" alt="" loading="lazy">` : ""}<i>${PLAY}</i>${k.dur ? `<small>${clock(k.dur)}</small>` : ""}</button><a data-raw href="${esc(k.href)}"><b>${esc(k.title)}</b><small>${esc([k.by, k.game].filter(Boolean).join(" · "))}</small></a></div>`;
   const ago = (t) => { const d = Math.max(0, Date.now() / 1000 - t), n = (v, w) => `${Math.floor(v)} ${w}${Math.floor(v) === 1 ? "" : "s"} ago`;
     return d < 60 ? "just now" : d < 3600 ? n(d / 60, "minute") : d < 86400 ? n(d / 3600, "hour") : d < 30 * 86400 ? n(d / 86400, "day") : new Date(t * 1000).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" }); };
   // the name's colour and the picture's frame come from the server, built from checked colours (theme.js nameLook)
@@ -24,13 +23,13 @@
     let x = null, me = null, newest = true;
     const signIn = () => { location.href = "/signin?next=" + encodeURIComponent(location.pathname + (o.hash || "")); };
     const write = (path, b) => window.echoWrite(call, path, b);
-    const one = (c, deep) => `<div class="c" data-c="${c.id}"><a href="/u/${esc(c.by.handle)}" tabindex="-1" aria-hidden="true">${face(c.by)}</a><div><div class="t"><a href="/u/${esc(c.by.handle)}"${lk(c.by, "name") ? ` style="${esc(lk(c.by, "name"))}"` : ""}>${esc(c.by.name)}</a>${c.by.team ? `<span class="bd tm" title="Echo team">${SHIELD}</span>` : ""}${c.by.sup ? `<span class="bd" title="Echo Premium">${GEM}</span>` : ""}${c.by.owner ? `<em>${o.ownerWord}</em>` : ""}<span>${ago(c.at)}</span></div>
-      ${c.text ? `<p>${esc(c.text)}</p>` : ""}${c.clip ? clipCard(c.clip) : ""}${c.hidden ? `<p class="off">Taken down by a moderator: ${esc(c.hidden)}. Only you see this. Wrong? support@echoclip.link</p>` : ""}
-      <div class="a">${c.hidden ? "" : `<button data-a="like"${c.liked ? ' class="on"' : ""}>${c.liked ? "Liked" : "Like"}${c.likes ? ` · ${c.likes}` : ""}</button>${x.can === false ? "" : `<button data-a="answer">Answer</button>`}`}<button data-a="more" class="mb--flat" aria-label="More for this comment"><svg viewBox="0 0 24 24" aria-hidden="true" style="stroke-width:3"><path d="M5 12h.1 M12 12h.1 M19 12h.1"/></svg></button></div>
+    const one = (c, deep) => `<div class="c" data-c="${c.id}"${deep ? "" : ` data-flow="c${c.id}"`}><a href="/u/${esc(c.by.handle)}" tabindex="-1" aria-hidden="true">${face(c.by)}</a><div><div class="t"><a data-raw href="/u/${esc(c.by.handle)}"${lk(c.by, "name") ? ` style="${esc(lk(c.by, "name"))}"` : ""}>${esc(c.by.name)}</a>${c.by.role ? `<span class="${esc(c.by.role.cls || "bd medal t2")}" style="--b:${esc(c.by.role.color)}" title="${esc(c.by.role.name)}"><span class="m"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="${esc(c.by.role.icon)}"/></svg></span></span>` : ""}${c.by.sup ? `<span class="${esc(c.by.supc || "bd medal t2")}" style="--b:#ff5c9a" title="Echo Premium"><span class="m">${GEM}</span></span>` : ""}${c.by.owner ? `<em>${o.ownerWord}</em>` : ""}<span>${ago(c.at)}</span></div>
+      ${c.text ? `<p data-raw>${esc(c.text)}</p>` : ""}${c.clip ? clipCard(c.clip) : ""}${c.hidden ? `<p class="off">Taken down by a moderator: ${esc(c.hidden)}. Only you see this. Wrong? support@echoclip.link</p>` : ""}
+      <div class="a">${c.hidden ? "" : `<button data-a="like"${c.liked ? ' class="on"' : ""}>${c.liked ? "Liked" : "Like"}${c.likes ? ` · ${c.likes}` : ""}</button>${x.can === false ? "" : `<button data-a="answer">Answer</button>`}`}<button data-a="more" class="mb--flat" aria-label="More"><svg viewBox="0 0 24 24" aria-hidden="true" style="stroke-width:3"><path d="M5 12h.1 M12 12h.1 M19 12h.1"/></svg></button></div>
       <div class="an"></div>${deep ? "" : (x.comments.filter((k) => k.parent === c.id).sort((a, b) => a.at - b.at)).map((k) => one(k, true)).join("")}</div></div>`;
-    const form = (parent, hint) => `<form class="say" data-p="${parent}"><textarea maxlength="500" rows="1" placeholder="${hint}" aria-label="${hint}"></textarea><div class="ck-sel"></div><div class="ck-pick" hidden></div><div class="er" role="alert"></div><div class="r"><button class="btn ck-add" type="button" data-pick title="Add one of the Community's clips">${ADD}<span>Add a clip</span></button><small>${parent ? "" : "Be nice. No links."}</small>${parent ? '<button class="btn" type="button" data-x>Cancel</button>' : ""}<button class="btn p" type="submit">${parent ? "Answer" : o.sendWord || "Comment"}</button></div></form>`;
+    const form = (parent, hint) => `<form class="say" data-p="${parent}"><textarea maxlength="500" rows="1" placeholder="${hint}" aria-label="${hint}"></textarea><div class="ck-sel"></div><div class="ck-pick" hidden></div><div class="er" role="alert"></div><div class="r"><button class="btn ck-add" type="button" data-pick title="Add one of the Community's clips" aria-label="Add a clip">${ADD}<span>Add a clip</span></button>${parent ? '<button class="btn" type="button" data-x>Cancel</button>' : ""}<button class="btn p" type="submit">${parent ? "Answer" : o.sendWord || "Comment"}</button></div></form>`;
     // the box to write in, or why there isn't one
-    const top = () => !token ? `<p class="fa"><a href="/signin?next=${encodeURIComponent(location.pathname + (o.hash || ""))}">Sign in</a> to write ${o.where || "a comment"}.</p>`
+    const top = () => !token ? `<p class="fa"><a href="/signin?next=${encodeURIComponent(location.pathname + (o.hash || ""))}">Sign in to write ${o.where || "a comment"}</a></p>`
       : x.can === false ? `<p class="fa">${o.closedText || "You can't write here."}</p>` : form(0, o.hint || "Write a comment");
     function draw() {
       if (!x) return;
@@ -39,7 +38,7 @@
       const open = el.querySelector(".say textarea"), kept = open ? open.value : "";
       el.innerHTML = `<h2>${o.title}<small>${n || ""}</small>${tops.length > 2 ? `<button class="so" title="Change the order">${newest ? "Newest first" : "Most liked first"}</button>` : ""}</h2>${top()}<div>${tops.map((c) => one(c)).join("") || (token ? `<p class="fa">${o.emptyText || "No comments yet."}</p>` : "")}</div>`;
       const f = el.querySelector(".say textarea"); if (f) f.value = kept;
-      const so = el.querySelector(".so"); if (so) so.onclick = () => { newest = !newest; draw(); };
+      const so = el.querySelector(".so"); if (so) so.onclick = () => { newest = !newest; flow(); };
       el.querySelectorAll("form.say").forEach(wire);
       el.querySelectorAll("[data-a]").forEach((b) => b.onclick = () => act(b));
       el.querySelectorAll("[data-play]").forEach((b) => b.onclick = () => {
@@ -49,9 +48,13 @@
         b.replaceWith(v);
       });
     }
+    // the rows slide to where they belong instead of being there at once
+    const flow = () => (window.echoFlow && el.querySelector("[data-flow]") ? window.echoFlow(() => [...el.querySelectorAll("[data-flow]")], draw) : draw());
+    // an answer box closes the way it opened, then it's gone
+    const fold = (f) => { f.classList.add("bye"); setTimeout(() => f.remove(), 230); };
     function wire(f) {
       const ta = f.querySelector("textarea"), er = f.querySelector(".er"), cancel = f.querySelector("[data-x]");
-      if (cancel) cancel.onclick = () => f.remove();
+      if (cancel) cancel.onclick = () => fold(f);
       ta.onkeydown = (e) => { if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) f.requestSubmit(); };
       f.querySelector("[data-pick]").onclick = () => picker(f);
       f.onsubmit = async (e) => {
@@ -72,15 +75,15 @@
       const box = f.querySelector(".ck-pick");
       if (!box.hidden) { box.hidden = true; return; }
       box.hidden = false;
-      box.innerHTML = `<input type="search" placeholder="Search the Community's clips" aria-label="Search clips" maxlength="60"><div class="ck-list"><p class="fa">Loading…</p></div>`;
+      box.innerHTML = `<input type="search" placeholder="Search the Community page" aria-label="Search clips" maxlength="60"><div class="ck-list"><p class="fa">Loading…</p></div>`;
       const list = box.querySelector(".ck-list"), q = box.querySelector("input");
       const show = (items, empty) => {
-        list.innerHTML = items.length ? items.map((k, i) => `<button type="button" class="ck-it" data-i="${i}">${k.thumb ? `<img src="${esc(k.thumb)}" alt="" loading="lazy">` : "<span></span>"}<b>${esc(k.title)}</b><small>${esc([k.by, k.game].filter(Boolean).join(" · "))}</small></button>`).join("") : `<p class="fa">${empty}</p>`;
+        list.innerHTML = items.length ? items.map((k, i) => `<button type="button" class="ck-it" data-i="${i}">${k.thumb ? `<img src="${esc(k.thumb)}" alt="" loading="lazy">` : "<span></span>"}<b data-raw>${esc(k.title)}</b><small data-raw>${esc([k.by, k.game].filter(Boolean).join(" · "))}</small></button>`).join("") : `<p class="fa">${empty}</p>`;
         list.querySelectorAll(".ck-it").forEach((b) => b.onclick = () => {
           const k = items[Number(b.dataset.i)];
           f.dataset.clip = k.id; box.hidden = true;
           const sel = f.querySelector(".ck-sel");
-          sel.innerHTML = `<span class="ck-chip">${k.thumb ? `<img src="${esc(k.thumb)}" alt="">` : ""}<b>${esc(k.title)}</b><button type="button" aria-label="Take the clip off">×</button></span>`;
+          sel.innerHTML = `<span class="ck-chip">${k.thumb ? `<img src="${esc(k.thumb)}" alt="">` : ""}<b data-raw>${esc(k.title)}</b><button type="button" aria-label="Take the clip off">×</button></span>`;
           sel.querySelector("button").onclick = () => { delete f.dataset.clip; sel.innerHTML = ""; };
         });
       };
@@ -107,7 +110,7 @@
       } else if (a === "answer") {
         if (!token) return signIn();
         const an = it.querySelector(".an");
-        if (an.firstChild) { an.innerHTML = ""; return; }
+        if (an.firstChild) { fold(an.firstChild); return; }
         an.innerHTML = form(c.id, `Answer ${esc(c.by.name)}`);
         wire(an.firstChild); an.querySelector("textarea").focus();
       } else if (a === "more") menu(b, c);
@@ -134,6 +137,6 @@
       } }] });
       m.open(true);
     }
-    return { show(next) { x = next; draw(); }, setMe(m) { me = m; if (x && me.level) draw(); } };
+    return { show(next) { x = next; flow(); }, setMe(m) { me = m; if (x && me.level) draw(); } };
   };
 })();

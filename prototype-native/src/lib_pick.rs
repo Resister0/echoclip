@@ -21,7 +21,8 @@ pub fn pick_folder(title: &str) -> Option<PathBuf> {
 
 /// Folder dialog on a worker thread; `done` runs on the UI thread with the picked folder (not called on Cancel).
 pub fn pick_folder_ui(title: &str, done: impl FnOnce(PathBuf) + 'static) {
-    let title = title.to_string();
+    // 21 Dec 2026: the system draws this title, so it never passes the window's translation - done here
+    let title = crate::i18n::tr(title);
     let done = std::cell::RefCell::new(Some(done));
     let (tx, rx) = std::sync::mpsc::channel::<Option<PathBuf>>();
     std::thread::spawn(move || {
@@ -32,7 +33,7 @@ pub fn pick_folder_ui(title: &str, done: impl FnOnce(PathBuf) + 'static) {
 
 /// File dialog (pl_media's) on a worker thread; `done` gets the file on the UI thread.
 pub fn pick_file_ui(title: &str, filter: &str, exts: &'static [&'static str], done: impl FnOnce(PathBuf) + 'static) {
-    let (title, filter) = (title.to_string(), filter.to_string());
+    let (title, filter) = (crate::i18n::tr(title), crate::i18n::tr(filter));
     let done = std::cell::RefCell::new(Some(done));
     let (tx, rx) = std::sync::mpsc::channel::<Option<PathBuf>>();
     std::thread::spawn(move || {

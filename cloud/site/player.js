@@ -8,7 +8,14 @@
   box.classList.add("ep");
   // one view once the video has really played for a second (the server counts each viewer once a day)
   const vid = box.dataset.id || (location.pathname.match(/^\/s\/([a-z0-9]{6,20})$/) || [])[1];
-  if (vid) {
+  // opened from the admin or moderators' pages (#staff on the link): checking a clip adds no view, also after a reload in that tab.
+  // The mark leaves the address at once, so a link copied from here counts as usual
+  let staff = false;
+  try {
+    if (vid && location.hash === "#staff") { sessionStorage.setItem(`staff:${vid}`, "1"); history.replaceState(null, "", location.pathname + location.search); }
+    staff = !!(vid && sessionStorage.getItem(`staff:${vid}`));
+  } catch { /* private window: counts as usual */ }
+  if (vid && !staff) {
     const seen = () => {
       if (v.currentTime < 1) return;
       v.removeEventListener("timeupdate", seen);
@@ -37,7 +44,7 @@
   ui.innerHTML = `
     <div class="epbig">${svg("play")}</div>
     <div class="epbar">
-      <div class="eptl" role="slider" aria-label="Seek" tabindex="0"><div class="eptrack"><i class="epbuf"></i><i class="epdone"></i></div><i class="epknob"></i><span class="eptip">0:00</span></div>
+      <div class="eptl" role="slider" aria-label="Position" tabindex="0"><div class="eptrack"><i class="epbuf"></i><i class="epdone"></i></div><i class="epknob"></i><span class="eptip">0:00</span></div>
       <div class="eprow">
         <button class="epb" data-a="play" aria-label="Play">${svg("play")}</button>
         <span class="eptime"><b>0:00</b> <i>/</i> <span>0:00</span></span>
@@ -50,7 +57,7 @@
     <div class="epsm" role="dialog" aria-label="Playback speed" hidden>
         <p>Playback speed</p>
         <div class="eplist">${STEPS.map((x) => `<button type="button" data-s="${x}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg><span>${x}×</span>${x === 1 ? "<em>Normal</em>" : ""}</button>`).join("")}</div>
-        <div class="epother"><span>Other</span><button type="button" data-n="-1" aria-label="Slower"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14"/></svg></button><input type="text" inputmode="decimal" maxlength="6" aria-label="Speed, typed"><button type="button" data-n="1" aria-label="Faster"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14 M5 12h14"/></svg></button></div>
+        <div class="epother"><span>Other</span><button type="button" data-n="-1" aria-label="Slower"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14"/></svg></button><input type="text" inputmode="decimal" maxlength="6" aria-label="Speed"><button type="button" data-n="1" aria-label="Faster"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14 M5 12h14"/></svg></button></div>
         <div class="epline" role="slider" tabindex="0" aria-label="Speed" aria-valuemin="0.1" aria-valuemax="4"><i></i><b></b>${STEPS.map((x) => `<u style="left:${(Math.log(x / SLOW) / Math.log(FAST / SLOW) * 100).toFixed(2)}%"></u>`).join("")}<s></s></div>
     </div>`;
   box.appendChild(ui);

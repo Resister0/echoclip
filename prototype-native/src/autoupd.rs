@@ -225,6 +225,8 @@ fn install(a: &AppWindow) {
                     crate::setup::check_updates(&a, false);
                 }
                 Ok(_) if a.window().is_visible() => log("the window was opened"),
+                // (the installer closes Echo: not in the middle of a save - the next quiet try installs it; bug hunt 2 W4)
+                Ok(_) if crate::rec_core::rec().is_some_and(|r| r.saving()) => log("a clip is being saved"),
                 Ok(f) => {
                     crate::lib_fx::ui_set("quiet_update", json!(unix()));
                     if !crate::setup::run_update(&f, true) {
