@@ -63,10 +63,11 @@ pub static FRAMES: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::
 /// every frame while it catches up).
 pub static LOST: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
 pub static LATE: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
-/// unix ms of the last video packet handed to ffmpeg (0 = not running). Set when ffmpeg connects and after every
-/// frame written to its pipe: a write that never returns means ffmpeg stopped taking the picture while the sound
-/// still flows (19 Dec 2026: one 5 GB audio-only segment, every save failed with "dimensions not set").
-pub static VIDEO_WROTE_AT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+/// unix ms when the encoder thread began the write to ffmpeg's pipe that is still in flight (0 = none). Set just
+/// before a write and cleared once it returns: a write that never returns means ffmpeg stopped taking the picture
+/// while the sound still flows (19 Dec 2026: one 5 GB audio-only segment, every save failed with "dimensions not
+/// set"). A still screen is not a stuck recorder: the encoder sends no packets then, so no write is waiting.
+pub static VIDEO_WRITE_STARTED_AT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
 
 fn e<E: std::fmt::Display>(ctx: &'static str) -> impl FnOnce(E) -> String {
     move |err| format!("{ctx}: {err}")
@@ -1894,9 +1895,12 @@ fn encode(cap: &mut impl FrameSrc, pool: usize, pipe: HANDLE, stop: &AtomicBool,
         }
     }
     log("gpu: ffmpeg connected, encoding");
-    VIDEO_WROTE_AT.store(crate::recorder::now_ms(), Ordering::Relaxed);
     let mut fp = crate::framepipe::FramePipe::new(o.timed, &o.codec, cap.out_w(), cap.out_h());
-    if !fp.start(|b| write_all(pipe, b)) { return Ok(()); }
+    // the header write is in flight while it runs (the health check watches only writes that never return)
+    VIDEO_WRITE_STARTED_AT.store(crate::recorder::now_ms(), Ordering::Relaxed);
+    let started = fp.start(|b| write_all(pipe, b));
+    VIDEO_WRITE_STARTED_AT.store(0, Ordering::Relaxed);
+    if !started { return Ok(()); }
     crate::encwatch::start(log);
 
     let frame = Duration::from_secs_f64(1.0 / fps as f64);
@@ -1997,11 +2001,14 @@ fn encode(cap: &mut impl FrameSrc, pool: usize, pipe: HANDLE, stop: &AtomicBool,
                 crate::recorder::FIRST_PICTURE.lock().unwrap().get_or_insert_with(Instant::now);
             }
             if !out.is_empty() {
-                if !crate::encsteps::time(Step::Write, || fp.packet(time, &out, log, |b| write_all(pipe, b))) {
+                // a packet write to ffmpeg's pipe is in flight until it returns (capture.rs health check)
+                VIDEO_WRITE_STARTED_AT.store(crate::recorder::now_ms(), Ordering::Relaxed);
+                let written = crate::encsteps::time(Step::Write, || fp.packet(time, &out, log, |b| write_all(pipe, b)));
+                VIDEO_WRITE_STARTED_AT.store(0, Ordering::Relaxed);
+                if !written {
                     if !stop.load(Ordering::Relaxed) { log(&format!("gpu: ffmpeg stopped reading after {n} frames ({} KB sent)", sent / 1024)); }
                     break; // ffmpeg exited
                 }
-                VIDEO_WROTE_AT.store(crate::recorder::now_ms(), Ordering::Relaxed);
             }
             sent += out.len() as u64;
         }
@@ -2115,7 +2122,6 @@ fn raw_frames(cap: &mut Capture, ctx: &ID3D11DeviceContext, back: &mut ReadBack,
             }
         }
     }
-    VIDEO_WROTE_AT.store(crate::recorder::now_ms(), Ordering::Relaxed);
     let frame = Duration::from_secs_f64(1.0 / fps as f64);
     let start = Instant::now();
     let mut n: u64 = 0;
@@ -2142,12 +2148,14 @@ fn raw_frames(cap: &mut Capture, ctx: &ID3D11DeviceContext, back: &mut ReadBack,
             let frame = back.pull(ctx)?;
             // the sound counts from the first picture (ffmpeg starts the picture's clock here)
             crate::recorder::FIRST_PICTURE.lock().unwrap().get_or_insert_with(Instant::now);
+            // the frame write is in flight until it returns (capture.rs health check)
+            VIDEO_WRITE_STARTED_AT.store(crate::recorder::now_ms(), Ordering::Relaxed);
             write_all(pipe, frame)
         };
+        VIDEO_WRITE_STARTED_AT.store(0, Ordering::Relaxed);
         if !ok {
             break; // ffmpeg exited
         }
-        VIDEO_WROTE_AT.store(crate::recorder::now_ms(), Ordering::Relaxed);
         n += 1;
     }
     Ok(())

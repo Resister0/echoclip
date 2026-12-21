@@ -540,7 +540,7 @@ impl Recorder {
         // for a restart isn't pushed out of it
         AUDIO_WROTE_AT.store(0, Ordering::Relaxed);
         #[cfg(windows)]
-        crate::gpucap::VIDEO_WROTE_AT.store(0, Ordering::Relaxed);
+        crate::gpucap::VIDEO_WRITE_STARTED_AT.store(0, Ordering::Relaxed);
         let _ = super::sounddrop::take_sound_dropped(); // the old writer's last drop is no reason to restart the new one
         static ROTATED: AtomicBool = AtomicBool::new(false);
         // (or when it grew past 5 MB, Echo running for weeks)
@@ -629,7 +629,7 @@ impl Recorder {
             let try_pos = fs::metadata(log_path()).map(|m| m.len()).unwrap_or(0);
             *crate::recorder::FIRST_PICTURE.lock().unwrap() = None;
             #[cfg(windows)]
-            crate::gpucap::VIDEO_WROTE_AT.store(0, Ordering::Relaxed);
+            crate::gpucap::VIDEO_WRITE_STARTED_AT.store(0, Ordering::Relaxed);
             let _ = fs::remove_dir_all(&self.buf_dir);
             crate::diskcheck::drop_old_buffer(&self.buf_dir); // the /tmp one of older Echos (RAM on tmpfs)
             fs::create_dir_all(&self.buf_dir).map_err(err)?;
@@ -961,12 +961,14 @@ impl Recorder {
             return Some(format!("ffmpeg stopped taking audio {} s ago", now_ms().saturating_sub(wrote) / 1000));
         }
         // 19 Dec 2026: the sound kept flowing while the picture's pipe write was stuck for 47 min - one audio-only
-        // segment grew to 5 GB and every save failed ("dimensions not set"). No frame written for 15 s = restart.
+        // segment grew to 5 GB and every save failed ("dimensions not set"). Restart only when a write to the video
+        // pipe has been in flight for over 15 s: a still screen (paused game, menu) sends no packets at all and is
+        // healthy, only a write that never returns means ffmpeg stopped taking the picture.
         #[cfg(windows)]
         {
-            let wrote = crate::gpucap::VIDEO_WROTE_AT.load(Ordering::Relaxed);
-            if wrote > 0 && now_ms().saturating_sub(wrote) > 15_000 {
-                return Some(format!("no picture reached ffmpeg for {} s (ffmpeg stopped taking the video)", now_ms().saturating_sub(wrote) / 1000));
+            let started = crate::gpucap::VIDEO_WRITE_STARTED_AT.load(Ordering::Relaxed);
+            if video_write_stuck(now_ms(), started) {
+                return Some(format!("the picture write to ffmpeg has been stuck for {} s (ffmpeg stopped taking the video)", now_ms().saturating_sub(started) / 1000));
             }
         }
         if super::sounddrop::take_sound_dropped() {
@@ -1379,6 +1381,45 @@ mod size_tests {
         assert_eq!(super::audio_rate(192000), 48000);
         assert_eq!(super::audio_rate(48000), 48000);
         assert_eq!(super::audio_rate(44100), 44100);
+    }
+}
+
+/// A video write that has been in flight this long means ffmpeg stopped taking the picture (health check above).
+const VIDEO_STUCK_MS: u64 = 15_000;
+
+/// Is a write of the picture to ffmpeg's pipe stuck? `now` and `started` are unix ms; `started` is when the encoder
+/// thread began the write in flight (0 = none). A still screen sends no packets, so no write starts: only a write
+/// that never returns is stuck.
+#[cfg_attr(not(windows), allow(dead_code))]
+fn video_write_stuck(now: u64, started: u64) -> bool {
+    started > 0 && now.saturating_sub(started) > VIDEO_STUCK_MS
+}
+
+#[cfg(test)]
+mod write_stuck_tests {
+    use super::video_write_stuck;
+
+    /// A still screen (paused game, menu) sends no packets, so no write is in flight: never a restart. A write that
+    /// just started, or is within the 15 s, is still fine.
+    #[test]
+    fn a_still_screen_is_not_a_stuck_recorder() {
+        let t = 1_766_000_000_000u64;
+        assert!(!video_write_stuck(t, 0));
+        assert!(!video_write_stuck(t + 60_000, 0));
+        assert!(!video_write_stuck(t, t)); // began just now
+        assert!(!video_write_stuck(t + 14_999, t));
+        assert!(!video_write_stuck(t + 15_000, t)); // the limit itself is still fine
+    }
+
+    /// One write to ffmpeg's pipe that never returned (47 min in the log that started this): caught after 15 s.
+    #[test]
+    fn a_write_that_never_returns_is_caught_after_15_s() {
+        let t = 1_766_000_000_000u64;
+        assert!(!video_write_stuck(t + 15_000, t));
+        assert!(video_write_stuck(t + 15_001, t));
+        assert!(video_write_stuck(t + 120_000, t));
+        // a clock that jumped back is never "stuck"
+        assert!(!video_write_stuck(t - 5_000, t));
     }
 }
 

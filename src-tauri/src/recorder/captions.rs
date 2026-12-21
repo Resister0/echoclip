@@ -210,7 +210,7 @@ pub fn captions_ready(model: &str) -> bool {
     whisper_tool_ready() && whisper_model_ready(model)
 }
 
-// ---------- Echo Clip It: "Echo clip it" / "Echo clip that" (voicecmd.rs, 18 Dec 2026) ----------
+// ---------- Echo Clip It: "Echo clip it" / "Echo clip that" (voicecmd/, 18 Dec 2026) ----------
 // 19 Dec 2026: every UI language gets its own phrase and speech language. English keeps tiny.en-q8_0 (~45 MB, fast);
 // the other 20 languages use the multilingual base-q8_0 (~82 MB) with -l <code>, still about 2 s per short phrase.
 
@@ -255,7 +255,7 @@ fn log_tail(text: &str, n: usize) -> String {
 
 /// Echo Clip It: what was said in one short utterance (16 kHz mono), heard as `lang` (English with tiny.en-q8_0,
 /// the other languages with the multilingual base-q8_0). The text is never logged: only the command matcher
-/// (voicecmd.rs) reads it. Temporary files carry this process' id so two Echos don't clash.
+/// (voicecmd/) reads it. Temporary files carry this process' id so two Echos don't clash.
 pub fn voice_hear(pcm: &[i16], lang: &str) -> Result<String, String> {
     let lang = voice_lang(lang);
     if !voice_ready(lang) {
@@ -626,7 +626,5 @@ mod run_name_tests {
         let (a, b) = (super::caption_run_name(), super::caption_run_name());
         assert_ne!(a, b);
         assert!(a.starts_with("clipper_caption-"));
-    }
-}
     }
 }

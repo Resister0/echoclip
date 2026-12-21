@@ -111,7 +111,7 @@ pub struct Settings {
     /// speech model for auto captions: "base" (fast, ~150 MB) or "small" (more accurate, ~470 MB)
     pub caption_model: String,
     /// "Echo Clip It" (18 Dec 2026): saying "Echo clip it" / "Echo clip that" in the mic saves a clip like a key
-    /// (voicecmd.rs)
+    /// (voicecmd/)
     pub voice_clip: bool,
     /// screenshot hotkey ("" = off)
     pub screenshot_key: String,
