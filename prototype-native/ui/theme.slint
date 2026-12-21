@@ -1129,6 +1129,10 @@ export global CopyCfg {
     in-out property <float> custom-mb: 100;
     pure callback mb-of(string) -> float;
     callback set-custom(string);
+    // the Resolution / Frame rate rows (copyfit.slint): 0 = Auto
+    in-out property <int> fit-res: 0;
+    in-out property <int> fit-fps: 0;
+    callback set-fit(string, int);
 }
 
 // one line in a menu (copy sizes, sort)
@@ -1590,6 +1594,8 @@ export component CopyMenuBody inherits Rectangle {
                 }
             }
         }
+        // the Resolution / Frame rate rows (copyfit.slint), given by each place that opens the menu
+        @children
     }
     // 7 Dec 2026: the hover tips are drawn here, inside the menu. The window's own tip layer counted positions inside
     // this popup from the popup's corner (the tip showed in the window's top-left corner) and sits under the popup.

@@ -33,7 +33,7 @@ fn defaults() -> Value {
         "name_by_game": true, "game_folders": true, "caption_model": "base",
         "screenshot_key": if cfg!(target_os = "linux") { "Alt+F12" } else { "Shift+F10" },
         "bookmark_key": "Shift+F9", "show_overlay": true, "on_this_day": true, "idle_pause_min": 10,
-        "copy_default": "full", "fit_prefer": "auto", "discord_free_mb": 20.0, "discord_basic_mb": 50.0, "discord_nitro_mb": 1000.0, "discord_custom_mb": 100.0,
+        "copy_default": "full", "fit_res": 0, "fit_fps": 0, "discord_free_mb": 20.0, "discord_basic_mb": 50.0, "discord_nitro_mb": 1000.0, "discord_custom_mb": 100.0,
         "games": [], "only_while_game": false, "record_discord_calls": false, "sound_on_mark": true, "sound_on_shot": true, "sound_on_stop": true,
         "sound_files": {}, "session_key": "", "mic_mute_key": "", "show_key": "", "privacy_key": "", "clear_after_clip": false, "auto_record": false, "language": "", "push_to_talk": false, "ptt_key": "", "ptt_key2": "", "ptt_key3": "",
         "mic_denoise": true, "cleanup_days": 0, "lib_view": "grid",
@@ -1547,8 +1547,6 @@ impl Store {
                         vec![opt("full", "Full size"), opt("free", "Discord Free"), opt("basic", "Nitro Basic"), opt("nitro", "Nitro"), opt("custom", "Custom")],
                     ),
                     limits,
-                    self.sel("fit_prefer", "Shrunk copies keep", "When a clip is shrunk to fit Discord or a share link and can't keep both: the frame rate or the resolution.",
-                        vec![opt("auto", "A balance (Echo picks)"), opt("smooth", "Smooth motion (frame rate)"), opt("sharp", "Sharp picture (resolution)")]),
                     {
                         // a saved "kimbo" (the old "By Kimbo" style, gone since 30 Nov 2026) is drawn as echoclip.link
                         let mut w = self.sel(

@@ -1,6 +1,7 @@
 // Library cards (grid + list), date-group headers, filter panel - styled like Echo's .card / .thumb / .info / #fmenu.
 import { Cm, CloudMenuBody } from "cloud.slint";
 import { T, Ic, Icon, TipArea, IconBtn, Btn, Badge, Toast, CopyMenuBody } from "theme.slint";
+import { CopyFitRows } from "copyfit.slint";
 import { Over } from "over.slint"; // window height
 import { Focus } from "focus.slint";
 import { Tr } from "i18n.slint"; // app languages (src/i18n.rs)
@@ -1205,6 +1206,7 @@ component CardButtons inherits HorizontalLayout {
             }
             cmb := CopyMenuBody {
                 size-text: root.size-text;
+                CopyFitRows { }
                 picked(k) => {
                     cm.close();
                     Lib.menu-closing = true;

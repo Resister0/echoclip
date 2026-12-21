@@ -318,7 +318,10 @@ const ECT = (s) => (window.ECHO_T && window.ECHO_T[s]) || s;
     copy: (c) => '<div class="mtitle"><b>' + ECT("Copy to clipboard") + '</b><small>' + c.size + '</small></div><div class="mtiles">' +
       tile("full", ECT("Full size"), c.size, ECT("original"), true, true) + tile("free", "Discord Free", "20 MB", c.mb <= 20 ? ECT("fits") : ECT("smaller"), c.mb <= 20) +
       tile("basic", "Nitro Basic", "50 MB", c.mb <= 50 ? ECT("fits") : ECT("smaller"), c.mb <= 50) + tile("nitro", "Nitro", "1 GB", ECT("fits"), true) +
-      '</div><div class="mown"><span>' + ECT("Custom size") + '</span><em>100 <small>MB</small></em><button data-k="custom">' + ECT("Copy") + '</button></div>',
+      '</div><div class="mown"><span>' + ECT("Custom size") + '</span><em>100 <small>MB</small></em><button data-k="custom">' + ECT("Copy") + '</button></div>' +
+      // the app's Resolution / Frame rate rows (copyfit.slint), like the Expires row
+      '<div class="mexp mfit"><span>' + ECT("Resolution") + '</span><i class="on">' + ECT("Auto") + '</i><i>1080p</i><i>720p</i><i>480p</i></div>' +
+      '<div class="mexp mfit"><span>' + ECT("Frame rate") + '</span><i class="on">' + ECT("Auto") + '</i><i>' + ECT("30 fps") + '</i><i>' + ECT("60 fps") + '</i></div>',
   };
   app.appendChild(menu);
   let owner = null, from = null;

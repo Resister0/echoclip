@@ -122,8 +122,9 @@ pub struct Settings {
     pub idle_pause_min: u32,
     /// what the plain Copy button does: "full", "free", "basic", "nitro" or "custom"
     pub copy_default: String,
-    /// what a copy that has to fit a size keeps first: "auto", "smooth" (frame rate) or "sharp" (resolution)
-    pub fit_prefer: String,
+    /// the Copy menu's caps for copies that have to fit a size: height 1080 / 720 / 480 and 30 / 60 fps (0 = Auto)
+    pub fit_res: u32,
+    pub fit_fps: u32,
     /// Discord upload limits in MB for the Copy menu
     pub discord_free_mb: f64,
     pub discord_basic_mb: f64,
@@ -361,7 +362,8 @@ impl Default for Settings {
             on_this_day: true,
             idle_pause_min: 10,
             copy_default: "full".into(),
-            fit_prefer: "auto".into(),
+            fit_res: 0,
+            fit_fps: 0,
             discord_free_mb: 20.0,
             discord_basic_mb: 50.0,
             discord_nitro_mb: 1000.0,

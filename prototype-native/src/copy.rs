@@ -202,9 +202,9 @@ pub fn shrink(ff: &Path, src: &Path, thumbs: &Path, target_mb: f64, progress: &d
     let out = dir.join(&name);
     // 11 Nov 2026: cached by file name only - a clip with the same name in another folder got this one's copy;
     // reuse only a copy made from this exact file (echo-core shrink_clip's .sig)
-    // what the copy keeps first (Settings > Storage, fit_prefer); a copy made for another choice is made again
-    let prefer = crate::library::echo_settings().and_then(|st| st.get("fit_prefer").and_then(|v| v.as_str()).map(String::from)).unwrap_or_default();
-    let sig = echo_core::recorder::fitshape::sig_with(echo_core::recorder::shrink_sig(src, &src_meta), &prefer);
+    // the Copy menu's Resolution / Frame rate caps; a copy made with other caps is made again
+    let fit = crate::library::echo_settings().map(|st| echo_core::recorder::fitshape::Fit::from_json(&st)).unwrap_or_default();
+    let sig = echo_core::recorder::fitshape::sig_with(echo_core::recorder::shrink_sig(src, &src_meta), fit);
     let sig_file = PathBuf::from(format!("{}.sig", out.to_string_lossy()));
     // made earlier (newer than the clip, BT.709-tagged, not far under the size, from this file): reuse
     if let (Ok(m), Ok(sm)) = (std::fs::metadata(&out), src_meta.modified()) {
@@ -219,12 +219,22 @@ pub fn shrink(ff: &Path, src: &Path, thumbs: &Path, target_mb: f64, progress: &d
     let dur = probe_len(src).or_else(|| crate::pl_media::duration(ff, src)).ok_or("could not read the clip length")?;
     let (_, h, audio, _) = crate::edrender::probe(ff, src);
     let mk = || crate::edrender::hidden_cmd(ff);
-    fit_to_size(&mk, src, &echo_core::recorder::shrink_tmp(&out), &out, limit, dur, h.max(2), audio, &FIT_ENCS, &|_| None, &prefer, progress).map_err(|e| {
+    fit_to_size(&mk, src, &echo_core::recorder::shrink_tmp(&out), &out, limit, dur, h.max(2), audio, &FIT_ENCS, &|_| None, fit, progress).map_err(|e| {
         let mut c = e.chars();
         c.next().map_or(String::new(), |f| f.to_uppercase().chain(c).collect())
     })?;
     let _ = std::fs::write(&sig_file, &sig);
     Ok(out)
+}
+
+/// a chip click ("res" / "fps", the number) -> the settings key and its value; anything else is ignored
+fn fit_key(k: &str, v: i32) -> Option<(&'static str, u32)> {
+    let fit = echo_core::recorder::fitshape::Fit::new(v.max(0) as u32, v.max(0) as u32);
+    match k {
+        "res" if v == 0 || fit.res != 0 => Some(("fit_res", fit.res)),
+        "fps" if v == 0 || fit.fps != 0 => Some(("fit_fps", fit.fps)),
+        _ => None,
+    }
 }
 
 /// canonicalize's long form back to the one Explorer pastes: \\?\C:\x -> C:\x, and a network share's
@@ -366,6 +376,9 @@ pub fn fill_menu(a: &AppWindow) {
     c.set_basic_mb(size_mb("basic") as f32);
     c.set_nitro_mb(size_mb("nitro") as f32);
     c.set_custom_mb(size_mb("custom") as f32);
+    let fit = echo_core::recorder::fitshape::Fit::from_json(&st);
+    c.set_fit_res(fit.res as i32);
+    c.set_fit_fps(fit.fps as i32);
 }
 /// Right-click a size = the Copy button's default (Echo's copy_default), once at start.
 pub fn wire(a: &AppWindow) {
@@ -391,6 +404,17 @@ pub fn wire(a: &AppWindow) {
             Some("GB") => n * 1000.0,
             Some("KB") => n / 1000.0,
             _ => n,
+        }
+    });
+    // the Resolution / Frame rate chips (copyfit.slint): shown at once, saved to fit_res / fit_fps
+    let w = a.as_weak();
+    a.global::<crate::CopyCfg>().on_set_fit(move |k, v| {
+        let Some(a) = w.upgrade() else { return };
+        let Some((key, v)) = fit_key(&k, v) else { return };
+        let c = a.global::<crate::CopyCfg>();
+        if key == "fit_res" { c.set_fit_res(v as i32) } else { c.set_fit_fps(v as i32) }
+        if let Err(e) = crate::settings::Store::load().write(&[(key, serde_json::json!(v))]) {
+            toast(&a, e);
         }
     });
     // Echo's Custom box: a whole number of MB, at least 1, saved to discord_custom_mb (Enter = copy, done by the menu)
@@ -601,6 +625,16 @@ pub fn site_names(mut names: Vec<echo_core::recorder::SiteName>) {
 
 #[cfg(test)]
 mod path_tests {
+    #[test]
+    fn fit_chips_save_only_the_menus_values() {
+        assert_eq!(super::fit_key("res", 720), Some(("fit_res", 720)));
+        assert_eq!(super::fit_key("res", 0), Some(("fit_res", 0)));
+        assert_eq!(super::fit_key("fps", 60), Some(("fit_fps", 60)));
+        assert_eq!(super::fit_key("fps", 45), None);
+        assert_eq!(super::fit_key("res", 30), None);
+        assert_eq!(super::fit_key("size", 720), None);
+    }
+
     #[test]
     fn unc_paths_are_copied_as_unc() {
         assert_eq!(super::plain_path(r"\\?\UNC\nas\clips\Echo\clip.mp4"), r"\\nas\clips\Echo\clip.mp4");

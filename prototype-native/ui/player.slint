@@ -5,6 +5,7 @@
 // and the seek-preview rectangle (cut out of that window so the preview shows above the video).
 import { Cm, CloudMenuBody } from "cloud.slint";
 import { T, Ic, Icon, TipArea, PopTip, IconBtn, Btn, Kbd, Toast, CopyMenuBody, MenuRow } from "theme.slint";
+import { CopyFitRows } from "copyfit.slint";
 import { OverStill } from "over.slint"; // still picture while a menu covers the video
 import { Focus } from "focus.slint";
 import { PlayGlyph } from "playbadge.slint"; // the play triangle shared with Home
@@ -1086,6 +1087,7 @@ export component PlayerView inherits Rectangle {
                 close-policy: close-on-click-outside;
                 cmb := CopyMenuBody {
                     size-text: Play.size-text;
+                    CopyFitRows { }
                     picked(k) => {
                         cm.close();
                         Play.act("copy:" + k);
@@ -2400,6 +2402,7 @@ export component PlayerView inherits Rectangle {
             close-policy: close-on-click-outside;
             cmb2 := CopyMenuBody {
                 size-text: Play.size-text;
+                CopyFitRows { }
                 picked(k) => {
                     cm2.close();
                     Play.act("copy:" + k);

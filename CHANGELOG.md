@@ -44,7 +44,7 @@ internal builds). Release builds since the open-source switch come from this rep
 ## Next
 ### New
 - Editor: M mutes or unmutes the selected sound lane
-- Settings > Clips & Storage > "Shrunk copies keep": when a clip is shrunk for Discord or a share link, pick whether it keeps smooth motion (the frame rate) or a sharp picture (the resolution). Echo still picks a balance by default
+- Copy ▾ menu: Resolution (Auto, 1080p, 720p, 480p) and Frame rate (Auto, 30 fps, 60 fps) for copies Echo shrinks for Discord, and for share links. Pick 60 fps to keep smooth motion, a resolution to keep a sharp picture. Auto is what Echo did before, and your pick is remembered
 ### Changed
 - Editor: moving the play head while a clip plays no longer stops it - it plays on from where you let go. Pressing a piece still pauses
 

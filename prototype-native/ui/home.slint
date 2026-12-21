@@ -5,6 +5,7 @@
 // The clip on show is Home card 0 (Card.idx = HOME_BASE), so hover / play / Copy / Share / Edit / Captions work
 // through the same paths as before (Edit opens the editor directly; the picture is the sharp still).
 import { T, Ic, Icon, TipArea, CopyMenuBody } from "theme.slint";
+import { CopyFitRows } from "copyfit.slint";
 import { Card, CardView } from "library.slint";
 import { PlayBadge, PlayGlyph } from "playbadge.slint";
 import { Play } from "player.slint"; // 11 Nov 2026: the clip plays inside the picture (Play.inline)
@@ -833,6 +834,7 @@ export component HomePage inherits Rectangle {
                                                 close-policy: close-on-click-outside;
                                                 cmb := CopyMenuBody {
                                                     size-text: HomeState.cards[0].size;
+                                                    CopyFitRows { }
                                                     picked(k) => {
                                                         cm.close();
                                                         HomeState.act("copy:" + k);
