@@ -1150,3 +1150,13 @@ mod tolerant_load_tests {
         assert!(Settings::from_text("[1,2]").is_none(), "not an object: as before");
     }
 }
+
+#[cfg(test)]
+mod auto_elevate_tests {
+    use super::Settings;
+
+    #[test]
+    fn auto_elevation_is_off_by_default() {
+        assert!(!Settings::default().auto_elevate, "restarting Echo mid-game drops the replay buffer; it is opt-in");
+    }
+}
