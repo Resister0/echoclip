@@ -592,8 +592,10 @@ pub fn run(app: &AppWindow) {
     let w = app.as_weak();
     app.window().on_close_requested(move || match w.upgrade() { Some(a) => close_requested(&a), None => slint::CloseRequestResponse::HideWindow });
     let autostarted = std::env::args().any(|a| a == "--autostart");
+    // 18 Dec 2026: restarted with admin rights for a game (adminrun.rs auto_elevate) - start in the tray, not over the game
+    let to_tray = std::env::args().any(|a| a == "--to-tray");
     // the restart after an update that installed itself comes back where Echo was: in the tray
-    let tray_start = crate::tray::exists() && (crate::autoupd::quiet_start() || autostarted && rec().is_some_and(|r| { let c = r.settings(); c.start_minimized || c.close_to_tray }));
+    let tray_start = crate::tray::exists() && (to_tray || crate::autoupd::quiet_start() || autostarted && rec().is_some_and(|r| { let c = r.settings(); c.start_minimized || c.close_to_tray }));
     // test hook ECHO_OFFSCREEN=<w>x<h> (popup.rs): that size, never maximized (it would land on a real screen)
     let off = std::env::var("ECHO_OFFSCREEN").ok().and_then(|v| v.split_once('x').and_then(|(w, h)| Some((w.parse().ok()?, h.parse().ok()?))));
     if let Some((w, h)) = off {
@@ -1330,8 +1332,23 @@ fn watch_loop() {
                 *rec.last_game.lock().unwrap() = Some((name.clone(), Instant::now()));
                 if echo_core::hotkey::key_age() > 60 && winutil::idle_seconds() < 10 && !admin_warned.contains(&name) && winutil::elevated_vs_echo(pid) {
                     admin_warned.insert(name.clone());
-                    recorder::log_line(&format!("hotkey: {name} runs as administrator - its keys don't reach Echo"));
-                    toast("Save keys can't reach this game", &format!("{name} runs as administrator. Turn on Settings > App > Run as administrator."), false);
+                    // 18 Dec 2026: restart Echo with admin rights by itself for a game that runs as administrator
+                    let auto = if cfg.auto_elevate { crate::adminrun::auto_elevate(&name, pid) } else { crate::adminrun::Auto::Idle };
+                    match auto {
+                        crate::adminrun::Auto::Started => {}
+                        crate::adminrun::Auto::Declined => {
+                            recorder::log_line(&format!("hotkey: {name} runs as administrator - the admin restart was declined"));
+                            toast("Echo still runs normally", &format!("{name} runs as administrator. Turn on Settings > App > Run as administrator."), false);
+                        }
+                        crate::adminrun::Auto::NotAdmin => {
+                            recorder::log_line(&format!("hotkey: {name} runs as administrator - this Windows account can't become administrator"));
+                            toast("Echo still runs normally", "Run as administrator needs a Windows account that is an administrator.", false);
+                        }
+                        crate::adminrun::Auto::Idle => {
+                            recorder::log_line(&format!("hotkey: {name} runs as administrator - its keys don't reach Echo"));
+                            toast("Save keys can't reach this game", &format!("{name} runs as administrator. Turn on Settings > App > Run as administrator."), false);
+                        }
+                    }
                 }
                 game = Some((name, pid));
                 game_hwnd = winutil::foreground_hwnd();

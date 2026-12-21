@@ -92,6 +92,9 @@ pub struct Settings {
     pub start_with_windows: bool,
     /// Windows: Echo runs as administrator, so its keys reach games that do (adminrun.rs)
     pub run_as_admin: bool,
+    /// Windows: when a game runs as administrator and Echo doesn't, Echo restarts itself with admin rights
+    /// (one Windows prompt, starts in the tray) - adminrun.rs, 18 Dec 2026
+    pub auto_elevate: bool,
     pub start_minimized: bool,
     pub close_to_tray: bool,
     /// Discord status "Playing Echo / Clipping <game>" (discord.rs)
@@ -339,6 +342,7 @@ impl Default for Settings {
             max_storage_gb: 0,
             start_with_windows: false,
             run_as_admin: false,
+            auto_elevate: false,
             start_minimized: false,
             close_to_tray: true,
             discord_presence: true,
@@ -1144,5 +1148,15 @@ mod tolerant_load_tests {
         assert_eq!(s.discord_free_mb, Settings::default().discord_free_mb);
         assert_eq!(s.hotkeys[0].keys, "Ctrl+F9");
         assert!(Settings::from_text("[1,2]").is_none(), "not an object: as before");
+    }
+}
+
+#[cfg(test)]
+mod auto_elevate_tests {
+    use super::Settings;
+
+    #[test]
+    fn auto_elevation_is_off_by_default() {
+        assert!(!Settings::default().auto_elevate, "restarting Echo mid-game drops the replay buffer; it is opt-in");
     }
 }
