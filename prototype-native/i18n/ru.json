@@ -3354,7 +3354,25 @@
   "Sound only - MP3": "Только звук - MP3",
   "Sound only - WAV": "Только звук - WAV",
   "Vertical 1080×1920": "Вертикально 1080×1920",
-  "Vertical 1080×1920 (centre crop - use 9:16 to place it)": "Вертикально 1080×1920 (обрезка по центру - выставьте кадр через 9:16)"
+  "Vertical 1080×1920 (centre crop - use 9:16 to place it)": "Вертикально 1080×1920 (обрезка по центру - выставьте кадр через 9:16)",
+  "Couldn't run speech recognition ({})": "Не удалось запустить распознавание речи ({})",
+  "Echo Clip It": "Echo Clip It",
+  "Echo Clip It test": "Проверить Echo Clip It",
+  "Listening… say \"Echo clip it\" or \"Echo clip that\"": "Слушаю… скажите «Эхо, сохрани клип» или «Эхо, запиши это»",
+  "Preparing speech recognition (the first time it downloads ~45 MB)…": "Подготовка распознавания речи (в первый раз скачает ~82 МБ)…",
+  "Say \"Echo clip it\" or \"Echo clip that\" during the 5 seconds. Nothing is saved.": "Скажите «Эхо, сохрани клип» или «Эхо, запиши это» за 5 секунд. Ничего не сохраняется.",
+  "Say \"Echo clip it\" or \"Echo clip that\" in your mic and Echo saves a clip, like pressing your clip key. Works in the background (VR, or when every key is taken), even while your voice isn't recorded in clips (mic muted or off). The first time, Echo downloads a small speech model (~45 MB).": "Скажи в микрофон «Эхо, сохрани клип» или «Эхо, запиши это», и Echo сохранит клип, как при нажатии клавиши сохранения. Работает в фоне (в VR или когда все клавиши заняты), даже когда твой голос не записывается в клипы (микрофон отключён или без звука). В первый раз Echo скачает небольшую модель речи (~82 МБ).",
+  "Test voice": "Проверить голос",
+  "Voice": "Голос",
+  "no microphone found": "микрофон не найден",
+  "speech recognition isn't ready": "распознавание речи ещё не готово",
+  "speech recognition isn't ready yet": "распознавание речи ещё не готово",
+  "speech recognition took too long": "распознавание речи заняло слишком много времени",
+  "the mic stopped (unplugged?)": "микрофон отключился (выдернут?)",
+  "× Couldn't test Echo Clip It: {}": "× Не удалось проверить Echo Clip It: {}",
+  "× Heard \"{}\" - not the command. Try \"Echo clip it\".": "× Услышал «{}» — это не команда. Попробуйте «Эхо, сохрани клип».",
+  "× Heard nothing - is the mic muted, or too quiet?": "× Ничего не услышал — микрофон выключен или слишком тихо?",
+  "✓ Heard \"{}\" - Echo Clip It works.": "✓ Услышал «{}» — Echo Clip It работает."
  },
  "version": 44
 }

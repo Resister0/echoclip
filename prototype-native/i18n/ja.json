@@ -3354,7 +3354,25 @@
   "Sound only - MP3": "音声のみ - MP3",
   "Sound only - WAV": "音声のみ - WAV",
   "Vertical 1080×1920": "縦 1080×1920",
-  "Vertical 1080×1920 (centre crop - use 9:16 to place it)": "縦 1080×1920 (中央を切り抜き - 9:16 で位置を調整)"
+  "Vertical 1080×1920 (centre crop - use 9:16 to place it)": "縦 1080×1920 (中央を切り抜き - 9:16 で位置を調整)",
+  "Couldn't run speech recognition ({})": "音声認識を実行できませんでした（{}）",
+  "Echo Clip It": "Echo Clip It",
+  "Echo Clip It test": "Echo Clip It をテスト",
+  "Listening… say \"Echo clip it\" or \"Echo clip that\"": "聞き取り中…「エコー、クリップして」または「エコー、保存して」と言ってください",
+  "Preparing speech recognition (the first time it downloads ~45 MB)…": "音声認識を準備しています（初回は約 82 MB をダウンロード）…",
+  "Say \"Echo clip it\" or \"Echo clip that\" during the 5 seconds. Nothing is saved.": "5秒以内に「エコー、クリップして」または「エコー、保存して」と言ってください。何も保存されません。",
+  "Say \"Echo clip it\" or \"Echo clip that\" in your mic and Echo saves a clip, like pressing your clip key. Works in the background (VR, or when every key is taken), even while your voice isn't recorded in clips (mic muted or off). The first time, Echo downloads a small speech model (~45 MB).": "マイクに向かって「エコー、クリップして」または「エコー、保存して」と言うと、保存キーを押したときと同じように Echo がクリップを保存します。バックグラウンドでも動作します（VR や、すべてのキーが割り当て済みのときにも便利）。クリップに声が録音されていないとき（マイクがミュートまたはオフ）でも動作します。初回は小さな音声認識モデル（約 82 MB）をダウンロードします。",
+  "Test voice": "音声をテスト",
+  "Voice": "音声",
+  "no microphone found": "マイクが見つかりません",
+  "speech recognition isn't ready": "音声認識の準備がまだできていません",
+  "speech recognition isn't ready yet": "音声認識の準備がまだできていません",
+  "speech recognition took too long": "音声認識に時間がかかりました",
+  "the mic stopped (unplugged?)": "マイクが止まりました（抜けましたか？）",
+  "× Couldn't test Echo Clip It: {}": "× Echo Clip It をテストできませんでした：{}",
+  "× Heard \"{}\" - not the command. Try \"Echo clip it\".": "× 「{}」と聞こえました - コマンドではありません。「エコー、クリップして」を試してください。",
+  "× Heard nothing - is the mic muted, or too quiet?": "× 何も聞こえませんでした - マイクがミュートか、音量が小さいのでは？",
+  "✓ Heard \"{}\" - Echo Clip It works.": "✓ 「{}」と聞こえました - Echo Clip It は動作しています。"
  },
  "version": 43
 }

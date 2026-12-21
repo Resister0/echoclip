@@ -28,7 +28,7 @@ fn defaults() -> Value {
         "max_storage_gb": 0, "start_with_windows": false, "run_as_admin": false, "start_minimized": false, "close_to_tray": true,
         "discord_presence": true, "discord_game_only": false, "discord_details": true,
         "sound_on_save": true, "sound_on_fail": true, "sound_volume": 0.6,
-        "name_by_game": true, "game_folders": true, "caption_model": "base",
+        "name_by_game": true, "game_folders": true, "caption_model": "base", "voice_clip": false,
         "screenshot_key": if cfg!(target_os = "linux") { "Alt+F12" } else { "Shift+F10" },
         "bookmark_key": "Shift+F9", "show_overlay": true, "on_this_day": true, "idle_pause_min": 10,
         "copy_default": "full", "discord_free_mb": 20.0, "discord_basic_mb": 50.0, "discord_nitro_mb": 1000.0, "discord_custom_mb": 100.0,
@@ -87,6 +87,8 @@ pub struct Store {
     /// microphones (name, label) found at start (lib_setup), and the last mic test's result
     pub mics: Vec<(String, String)>,
     pub mic_test: String,
+    /// the Echo Clip It test's state / last result (18 Dec 2026)
+    pub voice_test: String,
     /// the device "Windows default" / "System default" is now (Echo's list_mics default)
     pub mic_default: String,
     /// output devices (name, label) + the default's name, for Audio > Sound devices (sound_devs.rs)
@@ -117,7 +119,7 @@ impl Store {
             v.entry(format!("{}_do", s.key)).or_insert(Value::String(String::new()));
             for e in s.events { v.entry(e.0).or_insert(Value::Bool(e.2)); }
         }
-        Store { file, v, found, listening: String::new(), sec: "hotkeys".into(), query: String::new(), games: vec![], usage: vec![], total: 0, monitors: vec![], mics: vec![], mic_test: String::new(), mic_default: String::new(), outs: Default::default() }
+        Store { file, v, found, listening: String::new(), sec: "hotkeys".into(), query: String::new(), games: vec![], usage: vec![], total: 0, monitors: vec![], mics: vec![], mic_test: String::new(), voice_test: String::new(), mic_default: String::new(), outs: Default::default() }
     }
 
     /// settings.json changed behind our back (Echo's recorder saved the cloud sign-in): read it again
@@ -1101,11 +1103,26 @@ impl Store {
                     "",
                     days_opts(&[(0, "Same as the first hotkey"), (30, "30 s"), (60, "1 min"), (120, "2 min"), (180, "3 min"), (300, "5 min"), (600, "10 min")]),
                 );
+                let voice = self.sw(
+                    "voice_clip",
+                    "Echo Clip It",
+                    "Say \"Echo clip it\" or \"Echo clip that\" in your mic and Echo saves a clip, like pressing your clip key. Works in the background (VR, or when every key is taken), even while your voice isn't recorded in clips (mic muted or off). The first time, Echo downloads a small speech model (~45 MB).",
+                );
+                // 18 Dec 2026: test button - says "Listening…" here for 5 s, then what Echo heard (saves no clip)
+                let mut vtest = self.button(
+                    "Echo Clip It test",
+                    "Say \"Echo clip it\" or \"Echo clip that\" during the 5 seconds. Nothing is saved.",
+                    "Test voice",
+                    "voicetest",
+                );
+                if !self.voice_test.is_empty() {
+                    vtest.sub = self.voice_test.clone();
+                }
                 let buf = self.hotkeys().iter().filter_map(|h| h["seconds"].as_u64()).max().unwrap_or(30);
                 (
                     "Capture Hotkeys".into(),
                     "Each hotkey saves a different amount of the moments you just played. Click a hotkey to change it.".into(),
-                    vec![hkbox, bx("Microphone", mic), bx("Echo's window and privacy", own), bx("Controller", vec![pad, padlen])],
+                    vec![hkbox, bx("Microphone", mic), bx("Voice", vec![voice, vtest]), bx("Echo's window and privacy", own), bx("Controller", vec![pad, padlen])],
                     format!("Echo keeps the last {} in the replay buffer (your longest hotkey).", crate::library::fmt_len(buf)),
                 )
             }
@@ -2533,7 +2550,7 @@ mod show_key_tests {
         let file = std::env::temp_dir().join(format!("echo-showkey-test-{}-{name}.json", std::process::id()));
         let _ = std::fs::remove_file(&file);
         let Value::Object(v) = defaults() else { panic!() };
-        Store { file, v, found: false, listening: String::new(), sec: "hotkeys".into(), query: String::new(), games: vec![], usage: vec![], total: 0, monitors: vec![], mics: vec![], mic_test: String::new(), mic_default: String::new(), outs: Default::default() }
+        Store { file, v, found: false, listening: String::new(), sec: "hotkeys".into(), query: String::new(), games: vec![], usage: vec![], total: 0, monitors: vec![], mics: vec![], mic_test: String::new(), voice_test: String::new(), mic_default: String::new(), outs: Default::default() }
     }
 
     #[test]
