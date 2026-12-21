@@ -3354,7 +3354,18 @@
   "Sound only - MP3": "Tikai skaņa - MP3",
   "Sound only - WAV": "Tikai skaņa - WAV",
   "Vertical 1080×1920": "Vertikāli 1080×1920",
-  "Vertical 1080×1920 (centre crop - use 9:16 to place it)": "Vertikāli 1080×1920 (apgriezts pa vidu - novieto ar 9:16)"
+  "Vertical 1080×1920 (centre crop - use 9:16 to place it)": "Vertikāli 1080×1920 (apgriezts pa vidu - novieto ar 9:16)",
+  "Arrested": "Arestēts",
+  "Double": "Divkāršs",
+  "Double head": "Divkāršs šāviens galvā",
+  "Headshot": "Šāviens galvā",
+  "Knocked out": "Izsists",
+  "Multi head": "Vairāki šāvieni galvā",
+  "Multi-kill": "Vairāki nogalinājumi",
+  "Quad": "Četrkāršs",
+  "Quad head": "Četrkāršs šāviens galvā",
+  "Triple": "Trīskāršs",
+  "Triple head": "Trīskāršs šāviens galvā"
  },
  "version": 43
 }

@@ -3354,7 +3354,18 @@
   "Sound only - MP3": "Bara ljud - MP3",
   "Sound only - WAV": "Bara ljud - WAV",
   "Vertical 1080×1920": "Stående 1080×1920",
-  "Vertical 1080×1920 (centre crop - use 9:16 to place it)": "Stående 1080×1920 (beskuren i mitten - använd 9:16 för att placera den)"
+  "Vertical 1080×1920 (centre crop - use 9:16 to place it)": "Stående 1080×1920 (beskuren i mitten - använd 9:16 för att placera den)",
+  "Arrested": "Arresterad",
+  "Double": "Dubbel",
+  "Double head": "Dubbel headshot",
+  "Headshot": "Headshot",
+  "Knocked out": "Utslagen",
+  "Multi head": "Multi-headshot",
+  "Multi-kill": "Multi-kill",
+  "Quad": "Fyrdubbel",
+  "Quad head": "Fyrdubbel headshot",
+  "Triple": "Trippel",
+  "Triple head": "Trippel headshot"
  },
  "version": 43
 }

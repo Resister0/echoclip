@@ -3251,7 +3251,18 @@
   "Sound only - MP3": "Jen zvuk - MP3",
   "Sound only - WAV": "Jen zvuk - WAV",
   "Vertical 1080×1920": "Na výšku 1080×1920",
-  "Vertical 1080×1920 (centre crop - use 9:16 to place it)": "Na výšku 1080×1920 (oříznuto na střed - umísti to pomocí 9:16)"
+  "Vertical 1080×1920 (centre crop - use 9:16 to place it)": "Na výšku 1080×1920 (oříznuto na střed - umísti to pomocí 9:16)",
+  "Arrested": "Zatčen",
+  "Double": "Dvojitý",
+  "Double head": "Dvojitý headshot",
+  "Headshot": "Headshot",
+  "Knocked out": "Sražen",
+  "Multi head": "Série headshotů",
+  "Multi-kill": "Multi-kill",
+  "Quad": "Čtyřnásobný",
+  "Quad head": "Čtyřnásobný headshot",
+  "Triple": "Trojitý",
+  "Triple head": "Trojitý headshot"
  },
  "version": 7
 }

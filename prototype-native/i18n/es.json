@@ -3354,7 +3354,18 @@
   "Sound only - MP3": "Solo sonido - MP3",
   "Sound only - WAV": "Solo sonido - WAV",
   "Vertical 1080×1920": "Vertical 1080×1920",
-  "Vertical 1080×1920 (centre crop - use 9:16 to place it)": "Vertical 1080×1920 (recorte centrado - usa 9:16 para colocarlo)"
+  "Vertical 1080×1920 (centre crop - use 9:16 to place it)": "Vertical 1080×1920 (recorte centrado - usa 9:16 para colocarlo)",
+  "Arrested": "Arrestado",
+  "Double": "Doble",
+  "Double head": "Doble headshot",
+  "Headshot": "Headshot",
+  "Knocked out": "Noqueado",
+  "Multi head": "Multi headshot",
+  "Multi-kill": "Multikill",
+  "Quad": "Cuádruple",
+  "Quad head": "Cuádruple headshot",
+  "Triple": "Triple",
+  "Triple head": "Triple headshot"
  },
  "version": 43
 }

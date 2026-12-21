@@ -3354,7 +3354,18 @@
   "Sound only - MP3": "Chỉ âm thanh - MP3",
   "Sound only - WAV": "Chỉ âm thanh - WAV",
   "Vertical 1080×1920": "Dọc 1080×1920",
-  "Vertical 1080×1920 (centre crop - use 9:16 to place it)": "Dọc 1080×1920 (cắt ở giữa - dùng 9:16 để đặt khung)"
+  "Vertical 1080×1920 (centre crop - use 9:16 to place it)": "Dọc 1080×1920 (cắt ở giữa - dùng 9:16 để đặt khung)",
+  "Arrested": "Bị bắt",
+  "Double": "Đôi",
+  "Double head": "Bắn đầu đôi",
+  "Headshot": "Bắn đầu",
+  "Knocked out": "Bị hạ gục",
+  "Multi head": "Bắn đầu liên tiếp",
+  "Multi-kill": "Hạ gục liên tiếp",
+  "Quad": "Bốn",
+  "Quad head": "Bắn đầu bốn",
+  "Triple": "Ba",
+  "Triple head": "Bắn đầu ba"
  },
  "version": 39
 }

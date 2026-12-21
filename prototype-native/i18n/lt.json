@@ -3354,7 +3354,18 @@
   "Sound only - MP3": "Tik garsas - MP3",
   "Sound only - WAV": "Tik garsas - WAV",
   "Vertical 1080×1920": "Vertikaliai 1080×1920",
-  "Vertical 1080×1920 (centre crop - use 9:16 to place it)": "Vertikaliai 1080×1920 (apkirpta per vidurį - padėk su 9:16)"
+  "Vertical 1080×1920 (centre crop - use 9:16 to place it)": "Vertikaliai 1080×1920 (apkirpta per vidurį - padėk su 9:16)",
+  "Arrested": "Suimtas",
+  "Double": "Dvigubas",
+  "Double head": "Dvigubas šūvis į galvą",
+  "Headshot": "Šūvis į galvą",
+  "Knocked out": "Pargriautas",
+  "Multi head": "Keli šūviai į galvą",
+  "Multi-kill": "Kelių nužudymų serija",
+  "Quad": "Keturgubas",
+  "Quad head": "Keturgubas šūvis į galvą",
+  "Triple": "Trigubas",
+  "Triple head": "Trigubas šūvis į galvą"
  },
  "version": 44
 }

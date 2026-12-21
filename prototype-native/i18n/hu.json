@@ -3311,7 +3311,18 @@
   "Sound only - MP3": "Csak hang - MP3",
   "Sound only - WAV": "Csak hang - WAV",
   "Vertical 1080×1920": "Álló 1080×1920",
-  "Vertical 1080×1920 (centre crop - use 9:16 to place it)": "Álló 1080×1920 (középre vágva - a 9:16-tal igazíthatod)"
+  "Vertical 1080×1920 (centre crop - use 9:16 to place it)": "Álló 1080×1920 (középre vágva - a 9:16-tal igazíthatod)",
+  "Arrested": "Letartóztatva",
+  "Double": "Dupla",
+  "Double head": "Dupla headshot",
+  "Headshot": "Headshot",
+  "Knocked out": "Kiütve",
+  "Multi head": "Multi headshot",
+  "Multi-kill": "Multi-kill",
+  "Quad": "Négyszeres",
+  "Quad head": "Négyszeres headshot",
+  "Triple": "Tripla",
+  "Triple head": "Tripla headshot"
  },
  "version": 25
 }

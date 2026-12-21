@@ -3354,7 +3354,18 @@
   "Sound only - MP3": "Bert ljóð - MP3",
   "Sound only - WAV": "Bert ljóð - WAV",
   "Vertical 1080×1920": "Standandi 1080×1920",
-  "Vertical 1080×1920 (centre crop - use 9:16 to place it)": "Standandi 1080×1920 (skorið í miðjuni - brúka 9:16 at seta tað)"
+  "Vertical 1080×1920 (centre crop - use 9:16 to place it)": "Standandi 1080×1920 (skorið í miðjuni - brúka 9:16 at seta tað)",
+  "Arrested": "Handtikin",
+  "Double": "Dobbelt",
+  "Double head": "Dobbelt headshot",
+  "Headshot": "Headshot",
+  "Knocked out": "Sligin út",
+  "Multi head": "Multi-headshot",
+  "Multi-kill": "Multi-kill",
+  "Quad": "Fýrafalt",
+  "Quad head": "Fýrafalt headshot",
+  "Triple": "Trífalt",
+  "Triple head": "Trífalt headshot"
  },
  "version": 42
 }

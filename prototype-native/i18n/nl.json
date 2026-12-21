@@ -3354,7 +3354,18 @@
   "Sound only - MP3": "Alleen geluid - MP3",
   "Sound only - WAV": "Alleen geluid - WAV",
   "Vertical 1080×1920": "Staand 1080×1920",
-  "Vertical 1080×1920 (centre crop - use 9:16 to place it)": "Staand 1080×1920 (midden bijgesneden - gebruik 9:16 om te plaatsen)"
+  "Vertical 1080×1920 (centre crop - use 9:16 to place it)": "Staand 1080×1920 (midden bijgesneden - gebruik 9:16 om te plaatsen)",
+  "Arrested": "Gearresteerd",
+  "Double": "Dubbel",
+  "Double head": "Dubbele headshot",
+  "Headshot": "Headshot",
+  "Knocked out": "Uitgeschakeld",
+  "Multi head": "Multi-headshot",
+  "Multi-kill": "Multi-kill",
+  "Quad": "Viervoudig",
+  "Quad head": "Viervoudige headshot",
+  "Triple": "Drievoudig",
+  "Triple head": "Drievoudige headshot"
  },
  "version": 42
 }

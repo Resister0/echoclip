@@ -3354,7 +3354,18 @@
   "Sound only - MP3": "音声のみ - MP3",
   "Sound only - WAV": "音声のみ - WAV",
   "Vertical 1080×1920": "縦 1080×1920",
-  "Vertical 1080×1920 (centre crop - use 9:16 to place it)": "縦 1080×1920 (中央を切り抜き - 9:16 で位置を調整)"
+  "Vertical 1080×1920 (centre crop - use 9:16 to place it)": "縦 1080×1920 (中央を切り抜き - 9:16 で位置を調整)",
+  "Arrested": "逮捕",
+  "Double": "ダブル",
+  "Double head": "ダブルヘッドショット",
+  "Headshot": "ヘッドショット",
+  "Knocked out": "ノックアウト",
+  "Multi head": "マルチヘッドショット",
+  "Multi-kill": "マルチキル",
+  "Quad": "クアッド",
+  "Quad head": "クアッドヘッドショット",
+  "Triple": "トリプル",
+  "Triple head": "トリプルヘッドショット"
  },
  "version": 43
 }
