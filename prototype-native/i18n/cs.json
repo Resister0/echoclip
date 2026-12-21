@@ -3436,7 +3436,16 @@
   "Esc": "Esc",
   "exact frames while moving again": "znovu přesné snímky při tažení",
   "keyframes while moving, the exact frame when the mouse rests": "klíčové snímky při tažení, přesný snímek, když se myš zastaví",
-  "up to ≈ {}": "až ≈ {}"
+  "up to ≈ {}": "až ≈ {}",
+  "Double": "Dvojitý",
+  "Double head": "Dvojitý headshot",
+  "Headshot": "Headshot",
+  "Multi head": "Série headshotů",
+  "Multi-kill": "Multi-kill",
+  "Quad": "Čtyřnásobný",
+  "Quad head": "Čtyřnásobný headshot",
+  "Triple": "Trojitý",
+  "Triple head": "Trojitý headshot"
  },
  "version": 9
 }

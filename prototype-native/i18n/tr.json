@@ -3539,7 +3539,16 @@
   "Esc": "Esc",
   "exact frames while moving again": "sürüklerken yeniden tam kareler",
   "keyframes while moving, the exact frame when the mouse rests": "sürüklerken anahtar kareler, fare durunca tam kare",
-  "up to ≈ {}": "en fazla ≈ {}"
+  "up to ≈ {}": "en fazla ≈ {}",
+  "Double": "Çift",
+  "Double head": "Çift headshot",
+  "Headshot": "Headshot",
+  "Multi head": "Çoklu headshot",
+  "Multi-kill": "Çoklu kill",
+  "Quad": "Dörtlü",
+  "Quad head": "Dörtlü headshot",
+  "Triple": "Üçlü",
+  "Triple head": "Üçlü headshot"
  },
  "version": 44
 }

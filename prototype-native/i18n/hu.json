@@ -3496,7 +3496,16 @@
   "Esc": "Esc",
   "exact frames while moving again": "újra pontos képkockák húzás közben",
   "keyframes while moving, the exact frame when the mouse rests": "kulcskockák húzás közben, a pontos képkocka, amikor az egér megáll",
-  "up to ≈ {}": "legfeljebb ≈ {}"
+  "up to ≈ {}": "legfeljebb ≈ {}",
+  "Double": "Dupla",
+  "Double head": "Dupla headshot",
+  "Headshot": "Headshot",
+  "Multi head": "Multi headshot",
+  "Multi-kill": "Multi-kill",
+  "Quad": "Négyszeres",
+  "Quad head": "Négyszeres headshot",
+  "Triple": "Tripla",
+  "Triple head": "Tripla headshot"
  },
  "version": 27
 }

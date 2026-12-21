@@ -3539,7 +3539,16 @@
   "Esc": "Esc",
   "exact frames while moving again": "nøyaktige bilder igjen under draing",
   "keyframes while moving, the exact frame when the mouse rests": "nøkkelbilder under draing, det nøyaktige bildet når musen står stille",
-  "up to ≈ {}": "opptil ≈ {}"
+  "up to ≈ {}": "opptil ≈ {}",
+  "Double": "Dobbelt",
+  "Double head": "Dobbelt headshot",
+  "Headshot": "Headshot",
+  "Multi head": "Multi-headshot",
+  "Multi-kill": "Multi-kill",
+  "Quad": "Firedobbelt",
+  "Quad head": "Firedobbelt headshot",
+  "Triple": "Trippelt",
+  "Triple head": "Trippelt headshot"
  },
  "version": 45
 }

@@ -3539,7 +3539,16 @@
   "Esc": "Esc",
   "exact frames while moving again": "atkal precīzi kadri vilkšanas laikā",
   "keyframes while moving, the exact frame when the mouse rests": "atslēgkadri vilkšanas laikā, precīzs kadrs, kad pele apstājas",
-  "up to ≈ {}": "līdz ≈ {}"
+  "up to ≈ {}": "līdz ≈ {}",
+  "Double": "Divkāršs",
+  "Double head": "Divkāršs šāviens galvā",
+  "Headshot": "Šāviens galvā",
+  "Multi head": "Vairāki šāvieni galvā",
+  "Multi-kill": "Vairāki nogalinājumi",
+  "Quad": "Četrkāršs",
+  "Quad head": "Četrkāršs šāviens galvā",
+  "Triple": "Trīskāršs",
+  "Triple head": "Trīskāršs šāviens galvā"
  },
  "version": 45
 }

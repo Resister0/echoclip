@@ -3539,7 +3539,16 @@
   "Esc": "Esc",
   "exact frames while moving again": "znowu dokładne klatki podczas przeciągania",
   "keyframes while moving, the exact frame when the mouse rests": "klatki kluczowe podczas przeciągania, dokładna klatka, gdy mysz się zatrzyma",
-  "up to ≈ {}": "do ≈ {}"
+  "up to ≈ {}": "do ≈ {}",
+  "Double": "Podwójny",
+  "Double head": "Podwójny headshot",
+  "Headshot": "Headshot",
+  "Multi head": "Multi-headshot",
+  "Multi-kill": "Multi-kill",
+  "Quad": "Poczwórny",
+  "Quad head": "Poczwórny headshot",
+  "Triple": "Potrójny",
+  "Triple head": "Potrójny headshot"
  },
  "version": 46
 }

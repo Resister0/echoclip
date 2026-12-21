@@ -3539,7 +3539,16 @@
   "Esc": "Esc",
   "exact frames while moving again": "vėl tikslūs kadrai velkant",
   "keyframes while moving, the exact frame when the mouse rests": "pagrindiniai kadrai velkant, tikslus kadras, kai pelė sustoja",
-  "up to ≈ {}": "iki ≈ {}"
+  "up to ≈ {}": "iki ≈ {}",
+  "Double": "Dvigubas",
+  "Double head": "Dvigubas šūvis į galvą",
+  "Headshot": "Šūvis į galvą",
+  "Multi head": "Keli šūviai į galvą",
+  "Multi-kill": "Kelių nužudymų serija",
+  "Quad": "Keturgubas",
+  "Quad head": "Keturgubas šūvis į galvą",
+  "Triple": "Trigubas",
+  "Triple head": "Trigubas šūvis į galvą"
  },
  "version": 46
 }

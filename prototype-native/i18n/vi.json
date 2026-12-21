@@ -3539,7 +3539,16 @@
   "Esc": "Esc",
   "exact frames while moving again": "lại hiển thị khung hình chính xác khi kéo",
   "keyframes while moving, the exact frame when the mouse rests": "khung hình chính khi kéo, khung hình chính xác khi chuột dừng",
-  "up to ≈ {}": "tối đa ≈ {}"
+  "up to ≈ {}": "tối đa ≈ {}",
+  "Double": "Đôi",
+  "Double head": "Bắn đầu đôi",
+  "Headshot": "Bắn đầu",
+  "Multi head": "Bắn đầu liên tiếp",
+  "Multi-kill": "Hạ gục liên tiếp",
+  "Quad": "Bốn",
+  "Quad head": "Bắn đầu bốn",
+  "Triple": "Ba",
+  "Triple head": "Bắn đầu ba"
  },
  "version": 41
 }

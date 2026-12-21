@@ -3539,7 +3539,16 @@
   "Esc": "Esc",
   "exact frames while moving again": "ドラッグ中も再び正確なフレームを表示",
   "keyframes while moving, the exact frame when the mouse rests": "ドラッグ中はキーフレーム、マウスを止めると正確なフレーム",
-  "up to ≈ {}": "最大 ≈ {}"
+  "up to ≈ {}": "最大 ≈ {}",
+  "Double": "ダブル",
+  "Double head": "ダブルヘッドショット",
+  "Headshot": "ヘッドショット",
+  "Multi head": "マルチヘッドショット",
+  "Multi-kill": "マルチキル",
+  "Quad": "クアッド",
+  "Quad head": "クアッドヘッドショット",
+  "Triple": "トリプル",
+  "Triple head": "トリプルヘッドショット"
  },
  "version": 45
 }

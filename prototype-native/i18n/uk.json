@@ -3539,7 +3539,16 @@
   "Esc": "Esc",
   "exact frames while moving again": "знову точні кадри під час перетягування",
   "keyframes while moving, the exact frame when the mouse rests": "ключові кадри під час перетягування, точний кадр, коли миша зупиняється",
-  "up to ≈ {}": "до ≈ {}"
+  "up to ≈ {}": "до ≈ {}",
+  "Double": "Подвійне",
+  "Double head": "Подвійний хедшот",
+  "Headshot": "Хедшот",
+  "Multi head": "Мульти-хедшот",
+  "Multi-kill": "Мульти-вбивство",
+  "Quad": "Четверне",
+  "Quad head": "Четверний хедшот",
+  "Triple": "Потрійне",
+  "Triple head": "Потрійний хедшот"
  },
  "version": 44
 }

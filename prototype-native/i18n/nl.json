@@ -3539,7 +3539,16 @@
   "Esc": "Esc",
   "exact frames while moving again": "weer exacte frames tijdens het slepen",
   "keyframes while moving, the exact frame when the mouse rests": "keyframes tijdens het slepen, het exacte frame als de muis stilstaat",
-  "up to ≈ {}": "tot ≈ {}"
+  "up to ≈ {}": "tot ≈ {}",
+  "Double": "Dubbel",
+  "Double head": "Dubbele headshot",
+  "Headshot": "Headshot",
+  "Multi head": "Multi-headshot",
+  "Multi-kill": "Multi-kill",
+  "Quad": "Viervoudig",
+  "Quad head": "Viervoudige headshot",
+  "Triple": "Drievoudig",
+  "Triple head": "Drievoudige headshot"
  },
  "version": 44
 }

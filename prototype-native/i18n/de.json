@@ -3539,7 +3539,16 @@
   "Esc": "Esc",
   "exact frames while moving again": "wieder genaue Bilder beim Ziehen",
   "keyframes while moving, the exact frame when the mouse rests": "Schlüsselbilder beim Ziehen, das genaue Bild, wenn die Maus ruht",
-  "up to ≈ {}": "bis zu ≈ {}"
+  "up to ≈ {}": "bis zu ≈ {}",
+  "Double": "Doppelt",
+  "Double head": "Doppelter Headshot",
+  "Headshot": "Headshot",
+  "Multi head": "Multi-Headshot",
+  "Multi-kill": "Multi-Kill",
+  "Quad": "Vierfach",
+  "Quad head": "Vierfacher Headshot",
+  "Triple": "Dreifach",
+  "Triple head": "Dreifacher Headshot"
  },
  "version": 44
 }

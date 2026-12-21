@@ -3539,7 +3539,16 @@
   "Esc": "Esc",
   "exact frames while moving again": "aftur neyvar myndir, meðan dregið verður",
   "keyframes while moving, the exact frame when the mouse rests": "lyklamyndir, meðan dregið verður, neyva myndin, tá ið músin liggur still",
-  "up to ≈ {}": "upp í ≈ {}"
+  "up to ≈ {}": "upp í ≈ {}",
+  "Double": "Dobbelt",
+  "Double head": "Dobbelt headshot",
+  "Headshot": "Headshot",
+  "Multi head": "Multi-headshot",
+  "Multi-kill": "Multi-kill",
+  "Quad": "Fýrafalt",
+  "Quad head": "Fýrafalt headshot",
+  "Triple": "Trífalt",
+  "Triple head": "Trífalt headshot"
  },
  "version": 44
 }

@@ -111,6 +111,11 @@ use tracknames::track_tags;
 #[path = "recorder/mp4box.rs"]
 mod mp4box;
 pub use mp4box::av1_from_header;
+// a mark on a clip or a long recording: plain bookmarks and auto-clip moments with their kind and label
+#[path = "recorder/marks.rs"]
+mod marks;
+pub use marks::Bookmark;
+use marks::mark_times_of;
 use cpal::traits::{DeviceTrait, HostTrait, StreamTrait};
 use serde::{Deserialize, Serialize};
 use std::{
@@ -220,32 +225,8 @@ struct Session {
     fps: u64,
     stop: Arc<AtomicBool>,
     worker: Option<std::thread::JoinHandle<()>>,
-    /// bookmark key presses (unix seconds)
-    marks: Vec<f64>,
-}
-
-/// Where bookmark presses (unix seconds) land in a recording, in seconds from its start. `ends` = when each of its pieces
-/// was finished. A hole between two pieces (the recorder was paused or restarted) isn't in the video, so it doesn't count.
-fn mark_times(ends: &[f64], presses: &[f64]) -> Vec<f64> {
-    let seg = SEG as f64;
-    let mut at = 0.0;
-    let mut spans: Vec<(f64, f64, f64)> = Vec::new(); // from, to (unix), to (in the video)
-    for (i, &end) in ends.iter().enumerate() {
-        let gap = if i == 0 { seg } else { end - ends[i - 1] };
-        let len = if gap <= 0.0 { 0.0 } else if gap > seg * 2.0 { seg } else { gap };
-        at += len;
-        spans.push((end - len, end, at));
-    }
-    let mut out: Vec<f64> = presses.iter().filter_map(|&t| {
-        let &(from, to, at) = spans.iter().find(|s| t <= s.1)?;
-        if spans.first().is_some_and(|f| t < f.0) {
-            return None;
-        }
-        // pressed in a hole: the first picture after it
-        Some(((at - (to - t.max(from))) * 100.0).round() / 100.0)
-    }).collect();
-    out.sort_by(|a, b| a.total_cmp(b));
-    out
+    /// bookmark key presses and auto-clip marks (unix seconds)
+    marks: Vec<Bookmark>,
 }
 
 #[derive(Serialize)]
@@ -1277,11 +1258,11 @@ impl Recorder {
 
     /// Bookmark key while a long recording runs: remembers the moment for it. Returns how many it has now, None = no
     /// recording.
-    pub fn session_mark(&self, now: f64) -> Option<usize> {
+    pub fn session_mark(&self, mark: &Bookmark) -> Option<usize> {
         let mut g = self.session.lock().unwrap();
         let s = g.as_mut()?;
-        s.marks.push(now);
-        recfeed::add_mark(&s.dir, now);
+        s.marks.push(mark.clone());
+        recfeed::add_mark(&s.dir, mark);
         Some(s.marks.len())
     }
 
@@ -1325,7 +1306,7 @@ impl Recorder {
         let out = out.to_string_lossy().to_string();
         log_line(&format!("session: {} min -> {out}", s.started.elapsed().as_secs() / 60));
         let _ = self.thumb(&out);
-        let marks = mark_times(&ends, &s.marks);
+        let marks = mark_times_of(&ends, &s.marks);
         if !marks.is_empty() {
             log_line(&format!("session: {} of {} bookmarks", marks.len(), s.marks.len()));
             self.write_marks(&out, &marks);
@@ -1374,16 +1355,16 @@ impl Recorder {
     }
 
     /// Bookmarks (seconds into the clip) saved next to its thumbnail.
-    pub fn write_marks(&self, clip: &str, marks: &[f64]) {
+    pub fn write_marks(&self, clip: &str, marks: &[Bookmark]) {
         if let Some(stem) = Path::new(clip).file_stem() {
             let _ = fs::create_dir_all(self.thumbs_dir());
-            let _ = fs::write(self.thumbs_dir().join(format!("{}.marks.json", stem.to_string_lossy())), serde_json::to_string(marks).unwrap_or_default());
+            let _ = fs::write(self.thumbs_dir().join(format!("{}.marks.json", stem.to_string_lossy())), Bookmark::list_json(marks));
         }
     }
-    pub fn marks(&self, clip: &str) -> Vec<f64> {
+    pub fn marks(&self, clip: &str) -> Vec<Bookmark> {
         Path::new(clip).file_stem()
             .and_then(|s| fs::read_to_string(self.thumbs_dir().join(format!("{}.marks.json", s.to_string_lossy()))).ok())
-            .and_then(|s| serde_json::from_str(&s).ok())
+            .map(|s| Bookmark::parse_list(&s))
             .unwrap_or_default()
     }
 
@@ -1729,21 +1710,3 @@ pub fn open_web(url: &str) -> Result<(), String> {
 fn now_unix() -> u64 {
     SystemTime::now().duration_since(SystemTime::UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0)
 }
-
-#[cfg(test)]
-mod mark_tests {
-    use super::mark_times;
-    #[test]
-    fn marks_follow_the_video() {
-        // pieces of 2 s from 100 to 106, a hole, then 206 to 210
-        let ends = [102.0, 104.0, 106.0, 208.0, 210.0];
-        assert_eq!(mark_times(&ends, &[101.0, 105.5]), vec![1.0, 5.5]);
-        assert_eq!(mark_times(&ends, &[150.0, 207.0, 209.0]), vec![6.0, 7.0, 9.0]);
-        // before the first and after the last piece: not in the video
-        assert!(mark_times(&ends, &[50.0, 211.0]).is_empty());
-        assert!(mark_times(&[], &[1.0]).is_empty());
-        // pieces that come a little late or early don't add up to a drift
-        assert_eq!(mark_times(&[102.0, 104.3, 106.0], &[106.0]), vec![6.0]);
-    }
-}
-

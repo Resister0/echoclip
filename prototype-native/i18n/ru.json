@@ -3539,7 +3539,16 @@
   "Esc": "Esc",
   "exact frames while moving again": "снова точные кадры при перетаскивании",
   "keyframes while moving, the exact frame when the mouse rests": "ключевые кадры при перетаскивании, точный кадр, когда мышь останавливается",
-  "up to ≈ {}": "до ≈ {}"
+  "up to ≈ {}": "до ≈ {}",
+  "Double": "Двойное",
+  "Double head": "Двойной хедшот",
+  "Headshot": "Хедшот",
+  "Multi head": "Мульти-хедшот",
+  "Multi-kill": "Мульти-убийство",
+  "Quad": "Четверное",
+  "Quad head": "Четверной хедшот",
+  "Triple": "Тройное",
+  "Triple head": "Тройной хедшот"
  },
  "version": 46
 }

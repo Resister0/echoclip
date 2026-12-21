@@ -3539,7 +3539,16 @@
   "Esc": "Esc",
   "exact frames while moving again": "di nuovo fotogrammi esatti durante il trascinamento",
   "keyframes while moving, the exact frame when the mouse rests": "fotogrammi chiave durante il trascinamento, il fotogramma esatto quando il mouse si ferma",
-  "up to ≈ {}": "fino a ≈ {}"
+  "up to ≈ {}": "fino a ≈ {}",
+  "Double": "Doppio",
+  "Double head": "Doppio headshot",
+  "Headshot": "Headshot",
+  "Multi head": "Multi headshot",
+  "Multi-kill": "Multi-kill",
+  "Quad": "Quadruplo",
+  "Quad head": "Quadruplo headshot",
+  "Triple": "Triplo",
+  "Triple head": "Triplo headshot"
  },
  "version": 45
 }

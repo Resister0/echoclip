@@ -3539,7 +3539,16 @@
   "Esc": "Esc",
   "exact frames while moving again": "de nouveau des images exactes pendant le glissement",
   "keyframes while moving, the exact frame when the mouse rests": "images clés pendant le glissement, l'image exacte quand la souris s'arrête",
-  "up to ≈ {}": "jusqu'à ≈ {}"
+  "up to ≈ {}": "jusqu'à ≈ {}",
+  "Double": "Double",
+  "Double head": "Double headshot",
+  "Headshot": "Headshot",
+  "Multi head": "Multi headshot",
+  "Multi-kill": "Multi-kill",
+  "Quad": "Quadruple",
+  "Quad head": "Quadruple headshot",
+  "Triple": "Triple",
+  "Triple head": "Triple headshot"
  },
  "version": 43
 }
