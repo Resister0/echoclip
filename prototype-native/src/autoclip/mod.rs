@@ -7,6 +7,7 @@ mod dota;
 mod lol;
 mod minecraft;
 mod rocket;
+mod robrun;
 mod shout;
 mod steam;
 
@@ -17,7 +18,7 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, SystemTime};
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub enum Src { Cs2, Dota, Lol, Rocket, Minecraft, Steam, Shout }
+pub enum Src { Cs2, Dota, Lol, Rocket, Minecraft, Steam, Shout, RobRun }
 
 /// (settings key, what it's called, on from the start)
 pub type Event = (&'static str, &'static str, bool);
@@ -31,7 +32,7 @@ pub struct Source {
     pub events: &'static [Event],
 }
 
-pub const SOURCES: [Source; 7] = [
+pub const SOURCES: [Source; 8] = [
     Source { src: Src::Cs2, key: "auto_cs2", name: "Counter-Strike 2", sub: "Through Valve's Game State Integration. Echo puts a small file into the game's cfg folder; restart the game once.", events: cs2::EVENTS },
     Source { src: Src::Dota, key: "auto_dota", name: "Dota 2", sub: "Through Valve's Game State Integration. Echo puts a small file into the game's cfg folder; add -gamestateintegration to the game's launch options in Steam once.", events: dota::EVENTS },
     Source { src: Src::Lol, key: "auto_lol", name: "League of Legends", sub: "Through the game's own live data on this PC. Nothing to set up.", events: lol::EVENTS },
@@ -39,7 +40,14 @@ pub const SOURCES: [Source; 7] = [
     Source { src: Src::Minecraft, key: "auto_mc", name: "Minecraft", sub: "From the Java Edition log file, with the game in English.", events: minecraft::EVENTS },
     Source { src: Src::Steam, key: "auto_steam", name: "Steam achievements", sub: "Any Steam game, from the achievements Steam keeps on this PC.", events: steam::EVENTS },
     Source { src: Src::Shout, key: "auto_shout", name: "When you shout", sub: "A sudden yell or big laugh into your microphone while a game is open, in any game. A muted mic never counts.", events: shout::EVENTS },
+    Source { src: Src::RobRun, key: "auto_robrun", name: "Rob Run", sub: "From the game's log file. Only marks the moment; no clip is saved by itself.", events: robrun::EVENTS },
 ];
+
+/// What a game does at first ("" = as set for all games): Rob Run's source can only see the player's own knockouts,
+/// deaths and arrests, so it marks them and never saves a clip by itself until it's changed (21 Dec 2026).
+pub fn first_do(key: &str) -> &'static str {
+    if key == "auto_robrun" { "mark" } else { "" }
+}
 
 /// Games that need the maker's OK before a public build may use them (League: Riot's product registration) only show
 /// once echoclip.link's update answer lists them in "flags". The list is kept in flags.json, so it holds offline too.
@@ -64,6 +72,16 @@ pub fn set_flags(list: Vec<String>) {
     }
     let _ = std::fs::write(flags_file(), serde_json::to_string(&list).unwrap_or_default());
     *f = Some(list);
+    FLAGS_GEN.fetch_add(1, Ordering::Relaxed);
+}
+
+/// bumped by every new flag list: the auto-clip loop reads its sources again. 17 Dec 2026 (bug hunt 2, A1): a source
+/// switched off on the server (off:auto_shout) kept running until a setting changed or Echo restarted.
+static FLAGS_GEN: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+
+/// read the sources again? when settings.json changed or the server's flags did
+fn read_again(seen: &(Option<std::time::SystemTime>, u64), now: &(Option<std::time::SystemTime>, u64)) -> bool {
+    seen != now
 }
 
 /// shown in Settings and run at all; the server can also switch one source off ("off:auto_shout", 7 Dec 2026)
@@ -342,6 +360,11 @@ fn hit(src: Src, h: Hit) {
             _ => return,
         }
     };
+    // a death is only a red mark on the clip (deaths.rs), never a moment of its own
+    if h.key.ends_with("_death") {
+        crate::deaths::add(h.at, crate::rec_core::buffer_secs() + 30.0);
+        return log_line(&format!("auto-clips: {src:?}: death marked"));
+    }
     log_line(&format!("auto-clips: {src:?}: {}", h.label));
     GROUP.lock().unwrap_or_else(|e| e.into_inner()).get_or_insert_with(Group::default).add(src, h, after, longest);
 }
@@ -364,6 +387,24 @@ impl Stop {
     }
 }
 
+/// running as the Flatpak (Linux only)
+pub fn flatpak() -> bool {
+    #[cfg(target_os = "linux")]
+    return echo_core::linuxutil::in_flatpak();
+    #[cfg(not(target_os = "linux"))]
+    false
+}
+
+/// "<game> isn't installed on this PC" - except in the Flatpak, which can't see game folders outside the sandbox
+/// (17 Dec 2026: it told Flatpak users with Steam and CS2 the game wasn't installed)
+pub fn not_found(game: &str) -> String {
+    if flatpak() {
+        format!("The Flatpak version can't see {game}'s files yet - Echo's AppImage can")
+    } else {
+        format!("{game} isn't installed on this PC")
+    }
+}
+
 fn start(src: Src) -> Stop {
     let stop = Stop::new();
     let s = stop.clone();
@@ -375,6 +416,7 @@ fn start(src: Src) -> Stop {
         Src::Minecraft => minecraft::run(s),
         Src::Steam => steam::run(s),
         Src::Shout => shout::run(s),
+        Src::RobRun => robrun::run(s),
     });
     stop
 }
@@ -383,12 +425,12 @@ fn start(src: Src) -> Stop {
 pub fn init() {
     if RUNNING.swap(true, Ordering::Relaxed) { return; }
     let _ = std::thread::Builder::new().name("autoclips".into()).spawn(|| {
-        let mut seen = None;
+        let mut seen = (None, u64::MAX);
         let mut on: Vec<(Src, Stop)> = vec![];
         let mut saved: Vec<(Src, u32, f64)> = vec![];
         loop {
-            let t = std::fs::metadata(crate::settings::path()).and_then(|m| m.modified()).ok();
-            if t != seen {
+            let t = (std::fs::metadata(crate::settings::path()).and_then(|m| m.modified()).ok(), FLAGS_GEN.load(Ordering::Relaxed));
+            if read_again(&seen, &t) {
                 seen = t;
                 let c = Conf::read(&Store::load());
                 on.retain(|(s, stop)| {
@@ -455,8 +497,8 @@ fn keep(m: Moment, saved: &mut Vec<(Src, u32, f64)>) {
         log_line(&format!("auto-clips: {:?}: {} not saved, {} s since the last one", m.src, m.label, (now - n.2) as u32));
         return;
     }
-    n.2 = now;
     if c.max > 0 && n.1 >= c.max {
+        n.2 = now; // (the game goes on: its moments keep it "this game")
         if n.1 == c.max {
             log_line(&format!("auto-clips: {:?}: {} saved, no more in this game", m.src, c.max));
             if c.popup != "off" { crate::rec_core::toast("Auto-clips are done for now", &format!("{} saved in this game", c.max), true); }
@@ -464,8 +506,10 @@ fn keep(m: Moment, saved: &mut Vec<(Src, u32, f64)>) {
         }
         return;
     }
-    n.1 += 1;
-    crate::rec_core::auto_save(&m, c.before, c.tag, every);
+    if crate::rec_core::auto_save(&m, c.before, c.tag, every) {
+        n.1 += 1;
+        n.2 = now;
+    }
 }
 
 /// Steam's own folders on this PC.
@@ -543,6 +587,14 @@ fn remember(k: &str, v: &str) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn rob_run_only_marks_at_first() {
+        assert_eq!(first_do("auto_robrun"), "mark");
+        for s in SOURCES.iter().filter(|s| s.key != "auto_robrun") {
+            assert_eq!(first_do(s.key), "", "{} follows the setting for all games", s.key);
+        }
+    }
 
     /// The four that talk over the network, against a stand-in for the games that listens on their ports (scratch HOME):
     /// HOME=... cargo test games_here -- --ignored --nocapture
@@ -691,5 +743,16 @@ mod tests {
         k.sort();
         k.dedup();
         assert_eq!(n, k.len());
+    }
+}
+
+#[cfg(test)]
+mod flags_gen_tests {
+    #[test]
+    fn a_server_switch_is_read_without_a_settings_change() {
+        let t = Some(std::time::SystemTime::UNIX_EPOCH);
+        assert!(!super::read_again(&(t, 3), &(t, 3)));
+        assert!(super::read_again(&(t, 3), &(t, 4)), "new flags, same settings file");
+        assert!(super::read_again(&(None, u64::MAX), &(t, 0)), "the first look");
     }
 }

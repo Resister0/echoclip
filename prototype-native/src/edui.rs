@@ -523,15 +523,15 @@ pub fn overlay_frame(a: &AppWindow, m: &crate::mpv::Mpv) {
             }
             return;
         };
-        let num = |k: &str| m.get(&format!("osd-dimensions/{k}")).and_then(|v| v.parse::<f64>().ok()).unwrap_or(0.0);
-        let (ow, oh) = (num("w"), num("h"));
+        // the size as mpv last sent it (mpv_watch.rs): asking mpv waited ~200 ms per read while a drag seeked
+        // (21 Dec 2026, a frame every ~150 ms while dragging the play head)
+        let num = |k: &str| m.val(k).and_then(|v| v.parse::<f64>().ok()).unwrap_or(0.0);
+        let (ow, oh) = (num("osd-width"), num("osd-height"));
         if ow < 2.0 || oh < 2.0 {
             return;
         }
-        let (ml, mt, mr, mb) = (num("ml"), num("mt"), num("mr"), num("mb"));
         let vw = a.get_video_w() as f64;
         // the picture inside the OSD from the clip's shape (not mpv's margins: they move with the zoom preview)
-        let _ = (ml, mt, mr, mb);
         let ar = if e.h > 0 { e.w as f64 / e.h as f64 } else { 16.0 / 9.0 };
         let (cw, ch) = if ow / oh > ar { (oh * ar, oh) } else { (ow, ow / ar) };
         e.geo = crate::editor::Geo { ow, oh, cx: (ow - cw) / 2.0, cy: (oh - ch) / 2.0, cw, ch, sf: if vw > 0.0 { ow / vw } else { 1.0 } };
@@ -681,6 +681,11 @@ fn open_with(a: &AppWindow, p: &Rc<RefCell<Player>>, idx: usize, play: &Rc<dyn F
             }
         }
         p.borrow_mut().start_paused = true;
+    } else {
+        // 17 Dec 2026 (bug hunt 2, E4): the player's wheel zoom came along - the preview stayed zoomed while texts and
+        // boxes were placed for the whole picture. Back to 1x, as play() does for every clip.
+        a.global::<crate::Play>().set_zoomed(false);
+        crate::pl_zoom::reset(p.borrow().mpv.as_ref());
     }
     // ffprobe (the clip + a saved project's other files) runs on a worker, the editor opens when
     // it's back (a second open meanwhile is ignored)
@@ -957,6 +962,7 @@ pub fn setup(app: &AppWindow, player: Rc<RefCell<Player>>, play: Rc<dyn Fn(i32)>
         let ds = crate::ed_play::head_seeker(player.clone());
         g.on_tl(move |kind, x, y| {
             let Some(a) = w.upgrade() else { return };
+            let t0 = std::time::Instant::now();
             let vw = view_w(&a);
             let tl_top = a.global::<Ed>().get_tl_top() as f64;
             let r = with_ed(|e| {
@@ -1082,6 +1088,9 @@ pub fn setup(app: &AppWindow, player: Rc<RefCell<Player>>, play: Rc<dyn Fn(i32)>
                     }
                 });
             }
+            if matches!(kind.as_str(), "down" | "cdown" | "sdown" | "move" | "up") {
+                crate::ed_bench::drag("timeline", kind.as_str(), r.is_some_and(|(ui, _)| ui), t0.elapsed().as_secs_f64() * 1000.0);
+            }
             // a piece dragged up onto a layer (or refused): Echo's toast
             if let Some(m) = with_ed(|e| e.layer_msg.take()).flatten() {
                 toast(&a, m);
@@ -1092,6 +1101,7 @@ pub fn setup(app: &AppWindow, player: Rc<RefCell<Player>>, play: Rc<dyn Fn(i32)>
         let (w, p) = (app.as_weak(), player.clone());
         g.on_stage(move |kind, x, y| {
             let Some(a) = w.upgrade() else { return };
+            let t0 = std::time::Instant::now();
             let changed = with_ed(|e| {
                 let k = if e.geo.sf > 0.0 { e.geo.sf } else { a.window().scale_factor() as f64 };
                 if kind == "dbl" {
@@ -1107,7 +1117,7 @@ pub fn setup(app: &AppWindow, player: Rc<RefCell<Player>>, play: Rc<dyn Fn(i32)>
                 }
                 e.stage_mouse(kind.as_str(), x as f64 * k, y as f64 * k)
             });
-            crate::ed_bench::drag(kind.as_str(), changed == Some(true));
+            crate::ed_bench::drag("video", kind.as_str(), changed == Some(true), t0.elapsed().as_secs_f64() * 1000.0);
             if changed == Some(true) {
                 with_ed(|e| push(&a, e));
                 // what moved (a picture, a text, a frame) is drawn by mpv, not by Slint: nothing on the Slint side

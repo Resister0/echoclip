@@ -274,6 +274,22 @@ pub fn first_auto(a: &AppWindow, on: bool) {
     }
 }
 
+static MIC_SHOWN: AtomicBool = AtomicBool::new(false);
+/// the mic menu (record my mic, push-to-talk, mic volume), from the header's redraw: only the first time, like
+/// first_auto - after that main.rs's S.set follows the settings (lib_set::after_set)
+pub fn first_mic(a: &AppWindow, mic: bool, ptt: bool, vol: f32) {
+    if !MIC_SHOWN.swap(true, Ordering::Relaxed) {
+        a.set_rec_mic_use(mic);
+        a.set_rec_ptt(ptt);
+        a.set_rec_mic_vol(vol);
+    }
+}
+
+/// the mic menu's "Audio settings…"
+pub fn open_audio_settings(a: &AppWindow) {
+    crate::cloud::open_settings_at(a, "audio");
+}
+
 /// the Record menu's "Recording settings…": Quality on its Recording tab (7 Dec 2026: it opened on Clipping, so the
 /// Recording settings weren't where you landed)
 pub fn open_rec_settings(a: &AppWindow) {

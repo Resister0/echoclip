@@ -65,7 +65,9 @@ pub fn already_running() -> bool {
                 let _ = h; // never closed: held until Clipper exits
                 false
             }
-            Err(_) => false,
+            // 17 Dec 2026 (bug hunt 2, W2): an Echo running as administrator holds a mutex a normal start may not open -
+            // that's "access denied", not "not running". It started a second Echo on the same replay buffer.
+            Err(e) => e.code() == windows::Win32::Foundation::E_ACCESSDENIED,
         }
     }
 }
@@ -104,6 +106,22 @@ pub fn elevated_vs_echo(pid: u32) -> bool {
 pub fn echo_elevated() -> bool {
     // SAFETY: the current-process pseudo handle never needs closing.
     unsafe { token_elevated(windows::Win32::System::Threading::GetCurrentProcess()) == Some(true) }
+}
+
+/// Explorer runs with fewer rights than administrator ones (as it does unless UAC is off or it's the built-in
+/// Administrator account). Can't tell = no.
+pub fn explorer_is_lower() -> bool {
+    use windows::Win32::UI::WindowsAndMessaging::{GetShellWindow, GetWindowThreadProcessId};
+    // SAFETY: the shell's window is only asked for its process; the handle opened here is closed below.
+    unsafe {
+        let mut pid = 0u32;
+        GetWindowThreadProcessId(GetShellWindow(), Some(&mut pid));
+        if pid == 0 { return false; }
+        let Ok(h) = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, pid) else { return false };
+        let r = token_elevated(h);
+        let _ = CloseHandle(h);
+        r == Some(false)
+    }
 }
 
 /// The signed-in user is an administrator whose rights UAC holds back (a split token): asking for admin rights starts
@@ -172,6 +190,11 @@ pub fn make_overlay(hwnd: isize) {
         let _ = ShowWindow(h, SW_HIDE);
         let ex = (ex & !(WS_EX_APPWINDOW.0 as isize)) | (WS_EX_NOACTIVATE.0 | WS_EX_TOOLWINDOW.0 | WS_EX_TOPMOST.0) as isize;
         SetWindowLongPtrW(h, GWL_EXSTYLE, ex);
+        // 17 Dec 2026: the "Saving clip" popup was in clips, and while it faded the capture drew it as a black box (its
+        // see-through edges and fade only blend on screen). Left out of every screen capture now, Echo's own too - on
+        // screen it's unchanged. Windows before 10 2004 refuses the flag: it then stays as it was (never WDA_MONITOR,
+        // which would black it out).
+        let _ = SetWindowDisplayAffinity(h, WDA_EXCLUDEFROMCAPTURE);
     }
 }
 

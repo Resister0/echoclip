@@ -11,7 +11,7 @@ Website and downloads: **https://echoclip.link**
 - **Light**: a native app written in Rust with [Slint](https://slint.dev), no Electron and no web view. ~81 MB of memory while it records in the background and about 1% CPU on gaming PCs with their own graphics card (players' PCs, 30 days; about 3-4% on built-in graphics).
 - **GPU recording**: records with your graphics card's encoder (NVIDIA, AMD or Intel), so games keep running smoothly. On Linux it uses gpu-screen-recorder and works on Wayland.
 - **Share links**: share a link that plays inside Discord (Echo Cloud, 5 GB free), or copy a clip straight into a chat, automatically shrunk to Discord's upload limit.
-- **Auto-clips**: off until you switch them on. Counter-Strike 2, Dota 2, Rocket League, Minecraft (Java) and Steam achievements save a clip by themselves on kills, goals and other big moments. Echo uses what the game reports itself and never reads its memory or screen.
+- **Auto-clips**: off until you switch them on. Counter-Strike 2, Dota 2, Rocket League, Minecraft (Java) and Steam achievements save a clip by themselves on kills, goals and other big moments, and Rob Run marks when you are knocked out, die or are arrested. Echo uses what the game reports itself and never reads its memory or screen.
 - **Editor built in**: trim, add text and captions, combine clips into a montage, make GIFs.
 - **Profile and Community, if you want them**: a public profile page with the clips you pin and your own look, and a [Community page](https://echoclip.link/clips) with follows and comments. Nothing is public until you choose it for a clip.
 - **Your storage**: back up to Echo Cloud, Google Drive, MEGA, pCloud, Filen, your own WebDAV / SFTP / S3 server or a NAS.

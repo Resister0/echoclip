@@ -1,0 +1,130 @@
+// Keys on clips (21 Dec 2026): the keys and mouse buttons a clip noted, drawn over the bottom left of the video in one
+// of three looks. Rust (pl_actions.rs) sets Keys every frame from keys.rs; the sizes grow with the video (u).
+import { T } from "theme.slint";
+
+// a key in "Only what's pressed": its id (keytrail NAMES), its word, how much it still shows (fades after letting go)
+export struct KeyCap { id: int, label: string, a: float }
+// a bar in "With a trail": its lane (0 W, 1 A, 2 S, 3 D, 4 Space, 5 left, 6 right) and where it is, 0 = now, 1 = 1.5 s ago
+export struct KeyBar { lane: int, y0: float, y1: float }
+
+export global Keys {
+    in property <bool> on;          // the clip has keys and the look isn't off
+    in property <string> look;      // "" keyboard and mouse, "pressed", "lanes"
+    in property <[float]> a;        // per key id: 1 = down, then fading to 0 once let go
+    in property <[KeyCap]> shown;   // "pressed": the keys to show, in the order they went down
+    in property <[KeyBar]> bars;    // "lanes"
+}
+
+component Cap inherits Rectangle {
+    in property <length> u;
+    in property <string> label;
+    in property <int> id;
+    in property <length> w: 42 * u;
+    property <bool> down: Keys.a[id] >= 0.99;
+    width: w;
+    height: 42 * u;
+    border-radius: 8 * u;
+    background: down ? #ffffff : #0b0b0e8c;
+    border-width: 1phx;
+    border-color: down ? #ffffff : #ffffff2e;
+    Text {
+        width: parent.width;
+        y: (parent.height - self.preferred-height) / 2 + (down ? 2 * u : 0);
+        horizontal-alignment: center;
+        text: label;
+        font-size: 15 * u;
+        font-weight: 600;
+        color: down ? #101014 : #ffffffc9;
+    }
+}
+
+// look 1: the little keyboard and the mouse, always there, lit while down
+component Board inherits Rectangle {
+    in property <length> u;
+    width: 290 * u;
+    height: 136 * u;
+    Cap { u: u; x: 69 * u; y: 0; label: "Q"; id: 7; }
+    Cap { u: u; x: 116 * u; y: 0; label: "W"; id: 0; }
+    Cap { u: u; x: 163 * u; y: 0; label: "E"; id: 8; }
+    Cap { u: u; x: 210 * u; y: 0; label: "R"; id: 9; }
+    Cap { u: u; x: 0; y: 47 * u; w: 64 * u; label: "Shift"; id: 5; }
+    Cap { u: u; x: 82 * u; y: 47 * u; label: "A"; id: 1; }
+    Cap { u: u; x: 129 * u; y: 47 * u; label: "S"; id: 2; }
+    Cap { u: u; x: 176 * u; y: 47 * u; label: "D"; id: 3; }
+    Cap { u: u; x: 0; y: 94 * u; w: 64 * u; label: "Ctrl"; id: 6; }
+    Cap { u: u; x: 82 * u; y: 94 * u; w: 136 * u; label: "Space"; id: 4; }
+    // the mouse: left and right halves on top, the wheel between
+    Rectangle {
+        x: 228 * u;
+        y: 46 * u;
+        width: 62 * u;
+        height: 90 * u;
+        border-radius: 31 * u;
+        background: #0b0b0e8c;
+        border-width: 1phx;
+        border-color: #ffffff2e;
+        clip: true;
+        Rectangle { x: 0; y: 0; width: parent.width / 2; height: 42 * u; background: Keys.a[16] >= 0.99 ? #ffffff : transparent; }
+        Rectangle { x: parent.width / 2; y: 0; width: parent.width / 2; height: 42 * u; background: Keys.a[17] >= 0.99 ? #ffffff : transparent; }
+        Rectangle { x: parent.width / 2; y: 0; width: 1phx; height: 42 * u; background: #ffffff2e; }
+        Rectangle { x: 0; y: 42 * u; width: parent.width; height: 1phx; background: #ffffff2e; }
+        Rectangle { x: parent.width / 2 - 3 * u; y: 15 * u; width: 6 * u; height: 15 * u; border-radius: 3 * u; background: Keys.a[18] >= 0.99 ? #ffffff : #ffffff70; }
+    }
+}
+
+// look 2: nothing until a key goes down, then it fades out
+component Pressed inherits HorizontalLayout {
+    in property <length> u;
+    spacing: 6 * u;
+    for k in Keys.shown: Rectangle {
+        height: 34 * u;
+        width: t.preferred-width + 24 * u;
+        border-radius: 8 * u;
+        background: #0b0b0eb8;
+        opacity: k.a;
+        t := Text {
+            x: 12 * u;
+            y: (parent.height - self.preferred-height) / 2;
+            text: k.label;
+            font-size: 14 * u;
+            font-weight: 600;
+            color: #ffffff;
+        }
+    }
+}
+
+// look 3: a lane per key; each press is a bar that rises, as long as the key was held
+component Lanes inherits Rectangle {
+    in property <length> u;
+    property <length> lane: 38 * u;
+    property <length> gap: 5 * u;
+    property <length> high: 120 * u;
+    width: 7 * lane + 6 * gap;
+    height: high + 34 * u;
+    for b in Keys.bars: Rectangle {
+        x: b.lane * (lane + gap) + 4 * u;
+        y: high * b.y1;
+        width: lane - 8 * u;
+        height: max(5 * u, high * (b.y0 - b.y1) - 3 * u);
+        border-radius: 8 * u;
+        background: #ffffff;
+        opacity: 0.25 + 0.6 * (1 - b.y1);
+    }
+    for k[i] in [{ l: "W", id: 0 }, { l: "A", id: 1 }, { l: "S", id: 2 }, { l: "D", id: 3 }, { l: "␣", id: 4 }, { l: "M1", id: 16 }, { l: "M2", id: 17 }]: Cap {
+        u: u;
+        x: i * (lane + gap);
+        y: high;
+        w: lane;
+        height: 34 * u;
+        label: k.l;
+        id: k.id;
+    }
+}
+
+// over the video: bottom left, the size follows the video's width (a 1216 px wide video = the sizes above)
+export component KeysOver inherits Rectangle {
+    property <length> u: min(1.25px, max(0.55px, self.width / 1216));
+    if Keys.on && Keys.look == "": Board { u: u; x: parent.width * 0.03; y: parent.height * 0.955 - self.height; }
+    if Keys.on && Keys.look == "pressed": Pressed { u: u; x: parent.width * 0.03; y: parent.height * 0.955 - 34 * u; }
+    if Keys.on && Keys.look == "lanes": Lanes { u: u; x: parent.width * 0.03; y: parent.height * 0.955 - self.height; }
+}

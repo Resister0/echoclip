@@ -9,7 +9,8 @@ import { OverStill } from "over.slint"; // still picture while a menu covers the
 import { Focus } from "focus.slint";
 import { PlayGlyph } from "playbadge.slint"; // the play triangle shared with Home
 import { Tr } from "i18n.slint"; // app languages (src/i18n.rs)
-import { Mk, Mark, MarkBadge } from "theme.slint"; // auto-clip marks: icon + colour per event kind
+import { Mark, MarkBadge } from "marks.slint"; // auto-clip marks: icon + colour per event kind
+import { KeysOver } from "keys.slint"; // keys on clips
 
 export global Play {
     in-out property <string> title;
@@ -106,6 +107,7 @@ export global Play {
     callback pan(float, float);
     in-out property <bool> zoomed;
     in-out property <[Mark]> marks;
+    in-out property <[float]> deaths;     // where you died (CS2, Dota 2): red marks next to the bookmarks
     // cloud_live.rs: a cloud-only clip (Title read-only), Echo's #pload overlay while it
     // streams in / downloads, and the #pup / #puplbl upload bar + line while this clip uploads
     in-out property <bool> cloud-only;
@@ -834,7 +836,9 @@ export component PlayerView inherits Rectangle {
     in property <length> side-w;
     in property <bool> side-on;
     // the seek preview, for Rust (Windows window mode cuts it out of the video window)
-    out property <bool> preview-on: (sa.has-hover || seek.drag != "") && Play.sheet-ok;
+    // not while a trim end or the kept part is dragged: the video shows that frame already, and the frame under the
+    // mouse (the middle of a moved part) would be a second, different picture (21 Dec 2026)
+    out property <bool> preview-on: (sa.has-hover || seek.drag != "") && seek.drag != "part" && seek.drag != "t0" && seek.drag != "t1" && Play.sheet-ok;
     // pv-in (Windows flip model, normal view): mpv draws the preview over the video and Slint the rest - two renderers
     // with different timing, so a part sticking out below / beside the video lagged behind on fast mouse moves.
     // Keep the whole preview INSIDE the video there (4 px higher, clamped to the video's sides) = only mpv's copy shows.
@@ -1303,6 +1307,8 @@ export component PlayerView inherits Rectangle {
                 image-fit: contain;
             }
         }
+        // keys and mouse buttons the clip noted (keys.slint)
+        KeysOver { }
         // Windows - the video window is parked while a menu covers it; its picture stays here
         OverStill { }
         // Echo's #pload - "Loading from the cloud…" / "Downloading from the cloud…" + a bar along
@@ -1493,12 +1499,20 @@ export component PlayerView inherits Rectangle {
             border-radius: T.r-m;
             background: T.text == #16161c && !Play.full ? #dcdce3 : #2a2a32; // Light: light grey behind the pictures
             clip: true;
-            property <string> drag: "";   // "" / "seek" / "t0" / "t1"
+            // "" / "seek" / "hl" / "t0" / "t1" / "part?" (pressed inside the kept part, not moved yet) / "part" (moves it)
+            property <string> drag: "";
+            // where the kept part was pressed, and its two ends at that moment
+            property <float> grab: 0;
+            property <float> grab-t0: 0;
+            property <float> grab-t1: 1;
+            property <bool> part: Play.t0 > 0 || Play.t1 < 1;
+            // the mouse is on the kept part; the play head keeps 6 px of its own, so it can still be dragged there
+            property <bool> on-part: part && sa.mouse-x > self.width * Play.t0 && sa.mouse-x < self.width * Play.t1 && abs(sa.mouse-x - self.width * shown) > 6px;
             property <float> drag-frac: 0;
             property <string> tip-mark: "";   // label of the mark under the mouse ("" = none)
             property <int> tip-idx: -1;
             property <float> hover: clamp(sa.mouse-x / max(1px, self.width), 0, 1);
-            // glides between Rust's 250 ms updates (Rust sends the position it expects at the next update)
+            // Rust moves it every frame while playing (pl_clock.rs, snap); the glide is for the rest
             property <float> glide: Play.progress;
             animate glide {
                 duration: Play.snap ? 0ms : 250ms;
@@ -1628,6 +1642,19 @@ export component PlayerView inherits Rectangle {
                     }
                 }
             }
+            // deaths (red, the same shape: a game's auto-clips put them there)
+            for m in Play.deaths: Path {
+                x: parent.width * clamp(m / max(0.01, Play.duration), 0, 1) - 6px;
+                y: 0;
+                width: 12px;
+                height: 8px;
+                viewbox-width: 12;
+                viewbox-height: 8;
+                commands: "M0 0 L12 0 L6 8 Z";
+                fill: #ff5a5a;
+                stroke: #00000088;
+                stroke-width: 1phx;
+            }
             // play head
             Rectangle {
                 x: parent.width * seek.shown - 1.5px;
@@ -1678,7 +1705,7 @@ export component PlayerView inherits Rectangle {
                 border-color: #ffffff2e;
             }
             sa := TouchArea {
-                mouse-cursor: abs(self.mouse-x - parent.width * Play.t0 - 6px) < 12px || abs(self.mouse-x - parent.width * Play.t1 + 6px) < 12px ? MouseCursor.ew-resize : MouseCursor.pointer;
+                mouse-cursor: abs(self.mouse-x - parent.width * Play.t0 - 6px) < 12px || abs(self.mouse-x - parent.width * Play.t1 + 6px) < 12px ? MouseCursor.ew-resize : seek.drag == "part" ? MouseCursor.grabbing : seek.on-part ? MouseCursor.grab : MouseCursor.pointer;
                 pointer-event(e) => {
                     if (e.kind == PointerEventKind.down && e.button == PointerEventButton.left) {
                         let f = clamp(self.mouse-x / self.width, 0, 1);
@@ -1693,6 +1720,11 @@ export component PlayerView inherits Rectangle {
                         } else if (abs(self.mouse-x - parent.width * Play.t1 + 6px) < 14px) {
                             seek.drag = "t1";
                             Play.trimming = true;
+                        } else if (seek.on-part) {
+                            seek.grab = f;
+                            seek.grab-t0 = Play.t0;
+                            seek.grab-t1 = Play.t1;
+                            seek.drag = "part?";
                         } else {
                             seek.drag = "seek";
                             seek.drag-frac = f;
@@ -1709,7 +1741,8 @@ export component PlayerView inherits Rectangle {
                                 Play.h1 = max(Play.h0, Play.h1);
                                 Play.h0 = lo;
                             }
-                        } else if (seek.drag == "seek") {
+                        } else if (seek.drag == "seek" || seek.drag == "part?") {
+                            // a plain click on the kept part still jumps there
                             Play.seek(clamp(self.mouse-x / self.width, 0, 1), false);
                         } else {
                             Play.trim-changed(false);
@@ -1726,6 +1759,18 @@ export component PlayerView inherits Rectangle {
                         seek.drag-frac = f;
                         Play.seek(f, true);
                     }
+                    // a few px of slack, so a click with a shaky hand stays a click
+                    if (seek.drag == "part?" && abs(f - seek.grab) * self.width > 4px) {
+                        seek.drag = "part";
+                        Play.trimming = true;
+                    }
+                    if (seek.drag == "part") {
+                        // both ends move by the same amount and stop at the clip's start and end: the length stays
+                        let by = clamp(f - seek.grab, -seek.grab-t0, 1 - seek.grab-t1);
+                        Play.t0 = seek.grab-t0 + by;
+                        Play.t1 = seek.grab-t1 + by;
+                        Play.trim-changed(true);
+                    }
                     if (seek.drag == "t0") {
                         Play.t0 = clamp(f, 0, Play.t1 - seek.min-gap);
                         Play.trim-changed(true);
@@ -1738,7 +1783,7 @@ export component PlayerView inherits Rectangle {
             }
             // Echo's title on the strip (or the label of the mark under the mouse)
             TipArea {
-                text: seek.tip-mark != "" ? seek.tip-mark : Tr.t("Click to jump · drag the ends to trim");
+                text: seek.tip-mark != "" ? seek.tip-mark : (seek.on-part ? Tr.t("Click to jump · drag to move this part") : Tr.t("Click to jump · drag the ends to trim"));
                 hover: sa.has-hover && !sa.pressed && seek.drag == "";
                 above: true;
             }

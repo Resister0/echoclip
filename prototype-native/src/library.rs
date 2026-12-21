@@ -89,7 +89,7 @@ pub fn find_clips_dir() -> PathBuf {
             }
         }
     }
-    PathBuf::from(home).join("Videos").join("EchoClips")
+    echo_core::settings::videos_dir().join("EchoClips")
 }
 
 /// Echo's DATE_RE: " YYYY-MM-DD HH-MM-SS..." at the end of a name -> where it starts
@@ -758,20 +758,11 @@ fn keep_remote(thumbs: &Path, keep: Vec<String>) {
     }
 }
 
-/// Write keys into Echo's settings.json: re-read, replace only these keys, temp file + rename (like the Settings page)
+/// Write keys into Echo's settings.json through the Settings page's own writer. 17 Dec 2026 (bug hunt 2, D2): this had a
+/// copy without its guard - a folder reorder while the file was held or damaged wrote only the folder keys and wiped
+/// every other setting.
 fn settings_write(keys: &[(&str, serde_json::Value)]) -> Result<(), String> {
-    let path = crate::settings::path();
-    let mut disk = read_text(&path)
-        .and_then(|s| serde_json::from_str::<serde_json::Value>(&s).ok())
-        .and_then(|v| v.as_object().cloned())
-        .unwrap_or_default();
-    for (k, v) in keys {
-        disk.insert(k.to_string(), v.clone());
-    }
-    if let Some(d) = path.parent() {
-        std::fs::create_dir_all(d).map_err(|e| e.to_string())?;
-    }
-    write_atomic(&path, &serde_json::to_string_pretty(&serde_json::Value::Object(disk)).unwrap_or_default())
+    crate::settings::Store::load().write(keys)
 }
 
 pub const WHERE: [(&str, &str); 4] = [("pc", "On this PC"), ("cloud", "In the cloud"), ("only", "Cloud only"), ("link", "Has a share link")];
@@ -2261,6 +2252,15 @@ impl LibModel {
         let file = c.path.file_name().unwrap_or_default().to_string_lossy().to_string();
         self.rel_in_cloud(&if c.folder.is_empty() { file } else { format!("{}/{file}", c.folder) })
     }
+    /// is a full copy of this clip in the cloud (cloud.json's files)? A share link alone isn't one: an AV1 clip's link
+    /// plays a share copy the server deletes when the link ends. 17 Dec 2026 (bug hunt 2, D1): "Only from this PC",
+    /// "Backed up", "Free up space" and the Storage window counted any link as a backup.
+    pub fn backed_up(&self, idx: usize) -> bool {
+        let c = self.clip(idx);
+        let file = c.path.file_name().unwrap_or_default().to_string_lossy().to_string();
+        let r = if c.folder.is_empty() { file } else { format!("{}/{file}", c.folder) }.replace('\\', "/").to_lowercase();
+        self.cloud_sets(|cl, _| cl.contains(&r))
+    }
     /// Echo's delete_clip for these clips: Recycle Bin / Trash, its thumbnails + favourite go, an emptied folder goes.
     /// Cloud clips: only the copy on this PC goes; the clip is put on cloud.json's keep_remote list (like Echo's
     /// "Only from this PC") so it isn't downloaded again. Returns (deleted, first error).
@@ -2313,7 +2313,7 @@ impl LibModel {
             .map(|&i| {
                 let c = self.clip(i);
                 let file = c.path.file_name().unwrap_or_default().to_string_lossy().to_string();
-                DelJob { idx: i, path: c.path.clone(), name: c.name.clone(), cloud: self.in_cloud(i), rel: if c.folder.is_empty() { file } else { format!("{}/{file}", c.folder) } }
+                DelJob { idx: i, path: c.path.clone(), name: c.name.clone(), cloud: self.backed_up(i), rel: if c.folder.is_empty() { file } else { format!("{}/{file}", c.folder) } }
             })
             .collect()
     }

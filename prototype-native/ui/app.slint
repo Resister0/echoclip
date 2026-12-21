@@ -1,14 +1,18 @@
 // Echo native UI prototype - library + player in Slint, styled from Echo's ui/index.html (Violet theme).
 import { ListView } from "std-widgets.slint";
-import { T, Ic, Icon, Tip, TipArea, TipLayer, Toast, Notes, Note, ToastLayer, IconBtn, Btn, BarBtn, Badge, Pill, Kbd, MenuRow, MenuSwitchRow, CopyCfg, SlantTicks, Mark } from "theme.slint";
+import { T, Ic, Icon, Tip, TipArea, TipLayer, Toast, Notes, Note, ToastLayer, IconBtn, Btn, BarBtn, Badge, Pill, Kbd, MenuRow, MenuSwitchRow, CopyCfg, SlantTicks } from "theme.slint";
+import { ESlider } from "edpanel.slint"; // the mic menu's volume slider
+import { Mark } from "marks.slint"; // auto-clip marks on the seek bar and editor ruler
 export { CopyCfg } // Copy menu sizes + default (copy.rs)
 import { Card, GridRow, FOpt, FLine, Flip, HoverVid, Lib, CDrag, CardView, ListCard, SavingCard, FilterPanel, FPill } from "library.slint";
 import { Play, PlayerView } from "player.slint";
 import { Pf, PfBadge, PfClip, PfSwatch } from "lib_profile.slint"; // Echo Profile
+import { BadgeTipLayer } from "badge_tip.slint"; // the box over a profile badge
 import { Pp, PpOpt, PpBox, PpLink, PpMoment, PpField } from "lib_profile_page.slint"; // Echo Profile > Your page
 import { Fx, FxPart, FxLayer } from "lib_fx.slint"; // background effect
 import { SDrop, SDropLayer } from "settings.slint"; // shared Settings dropdown list
-import { S, Cp, EcPlans, EcPlan, SOpt, SRow, SBox, SNav, ThemeCard, SettingsPage, SettingsNav, TopGlow } from "settings.slint";
+import { EcPlans, EcPlan } from "plans.slint"; // Settings > Cloud: the plan cards
+import { S, Cp, SOpt, SRow, SBox, SNav, ThemeCard, SettingsPage, SettingsNav, TopGlow } from "settings.slint";
 import { Dlg, DChoice, DItem, DialogLayer } from "dialog.slint";
 import { Tidy, TRow, TidyLayer } from "tidy.slint";
 import { Shots, Shot, ShotsPage, ShotViewer } from "lib_shots.slint";
@@ -30,6 +34,7 @@ import { PickTool, PickSep } from "pickbar.slint"; // the library's selection ba
 import { Otd, OtdBar } from "otd.slint"; // 10 Nov: "On this day" bar (hdr_home.rs)
 export { Otd }
 export { Tr } from "i18n.slint"; // app languages (src/i18n.rs)
+export { Keys, KeyCap, KeyBar } from "keys.slint"; // keys on clips (pl_actions.rs)
 import { Over } from "over.slint"; // menus over the video, clicks that go on
 import { FolderMenu } from "foldmenu.slint"; // the sidebar folder menu in Echo's look
 export { Over }
@@ -733,6 +738,10 @@ export component AppWindow inherits Window {
     in property <bool> rec-can-pause; // the menu's Pause works only while it records (or Resume while paused)
     in property <bool> combine-busy; // a montage is being made (rec_core::combine_ui)
     in property <bool> rec-mic-off;
+    // the mic menu (19 Dec 2026, Meow's wish): Settings > Audio's mic, push-to-talk and mic volume, set from the top bar
+    in-out property <bool> rec-mic-use: true;  // Settings "mic" (record a microphone at all)
+    in-out property <bool> rec-ptt;            // Settings "push_to_talk"
+    in-out property <float> rec-mic-vol: 1;    // Settings "mic_volume", 0..2
     in property <string> rec-saving;
     // the game Echo sees (title bar chip, from sketch D)
     in property <string> rec-game;          // "" = no game
@@ -927,30 +936,23 @@ export component AppWindow inherits Window {
                     commands: "M 27.6 21.4 L 43.2 31.9 L 27.6 42.4 Z";
                 }
             }
-            // 29 Nov 2026: the page name gets the width of the LONGEST one, so the divider and the pills
-            // after it stay put when switching pages (they jumped sideways: "Home" is much shorter than "Screenshots").
-            // The hidden names only measure; translated names will measure the same way.
+            // 21 Dec 2026: the app's name next to the logo, like the website's header. The page's name stood here and
+            // said the same as the picked tab right under it (Library / Library).
             Rectangle {
-                // 30 Nov 2026: at least as wide as the sidebar under it, so the line after the name sits right above
-                // the sidebar's right line (16 + logo 28 + 8 + this + 8 = 263)
-                width: max(203px, max(max(tw-home.preferred-width, tw-lib.preferred-width), max(tw-set.preferred-width, tw-shots.preferred-width)) + 8px);
-                tw-home := Text { visible: false; text: "Home"; font-size: T.fs-xl; font-weight: 700 + T.fw; font-family: "Cantarell"; }
-                tw-lib := Text { visible: false; text: "Library"; font-size: T.fs-xl; font-weight: 700 + T.fw; font-family: "Cantarell"; }
-                tw-set := Text { visible: false; text: "Settings"; font-size: T.fs-xl; font-weight: 700 + T.fw; font-family: "Cantarell"; }
-                tw-shots := Text { visible: false; text: "Screenshots"; font-size: T.fs-xl; font-weight: 700 + T.fw; font-family: "Cantarell"; }
+                // 30 Nov 2026: as wide as the sidebar under it, so the line after the name sits right above the
+                // sidebar's right line (16 + logo 28 + 8 + this + 8 = 263)
+                width: 203px;
                 Text {
                     x: 0;
                     width: self.preferred-width;
                     height: parent.height;
-                    text: Tr.t(root.view == "home" ? tw-home.text : root.view == "settings" ? tw-set.text : root.view == "shots" ? tw-shots.text : tw-lib.text);
+                    text: Tr.t("Echo");
                     font-size: T.fs-xl;
                     font-weight: 700 + T.fw;
+                    letter-spacing: 0.2px;
                     color: T.text;
                     vertical-alignment: center;
                     font-family: "Cantarell";
-                    // a clip is open over the page: only the page name fades, the rest of the bar stays lit (10 Nov)
-                    opacity: root.player-open && !Ed.open && !Ed.opening && !Play.full && !Play.inline ? 0.4 : 1;
-                    animate opacity { duration: 150ms; enabled: T.motion; }
                 }
             }
             Rectangle {
@@ -1177,14 +1179,112 @@ export component AppWindow inherits Window {
             }
             }
             Rectangle { horizontal-stretch: 1; }
-            IconBtn {
+            // the mic: a click mutes it in clips (as before); the small arrow opens its menu
+            micbox := Rectangle {
                 y: 11px;
-                size: 30px;
-                icon-size: 16px;
-                icon: root.rec-mic-off ? "M3 3l18 18 M9 9v2a3 3 0 0 0 5.1 2.1 M15 9.3V6a3 3 0 0 0-5.9-.8 M17 16.9A7 7 0 0 1 5 11 M19 11a7 7 0 0 1-.2 1.7 M12 18v3" : "M12 3a3 3 0 0 0-3 3v5a3 3 0 0 0 6 0V6a3 3 0 0 0-3-3z M5 11a7 7 0 0 0 14 0 M12 18v3";
-                icon-color: root.rec-mic-off ? T.bad : T.muted;
-                tip: Tr.t(root.rec-mic-off ? "Mic muted - your voice isn't recorded (click to turn it on)" : "Mic on - click to mute it in your clips");
-                clicked => { root.rec-act("mic"); }
+                width: micl.preferred-width;
+                height: 30px;
+                micl := HorizontalLayout {
+                    IconBtn {
+                        size: 30px;
+                        icon-size: 16px;
+                        icon: root.rec-mic-off ? "M3 3l18 18 M9 9v2a3 3 0 0 0 5.1 2.1 M15 9.3V6a3 3 0 0 0-5.9-.8 M17 16.9A7 7 0 0 1 5 11 M19 11a7 7 0 0 1-.2 1.7 M12 18v3" : "M12 3a3 3 0 0 0-3 3v5a3 3 0 0 0 6 0V6a3 3 0 0 0-3-3z M5 11a7 7 0 0 0 14 0 M12 18v3";
+                        icon-color: root.rec-mic-off ? T.bad : T.muted;
+                        tip: Tr.t(root.rec-mic-off ? "Mic muted - your voice isn't recorded (click to turn it on)" : "Mic on - click to mute it in your clips");
+                        clicked => { root.rec-act("mic"); }
+                    }
+                    IconBtn {
+                        width: 16px;
+                        height: 30px;
+                        icon: Ic.down;
+                        icon-size: 10px;
+                        tip: Tr.t("Mic options");
+                        clicked => { micmenu.show(); }
+                    }
+                }
+                micmenu := PopupWindow {
+                    x: parent.width - self.width;
+                    y: parent.height + 6px;
+                    width: mmbody.width;
+                    height: mmbody.height;
+                    close-policy: close-on-click-outside;
+                    mmbody := Rectangle {
+                        width: 300px;
+                        height: mmvl.preferred-height;
+                        background: T.panel;
+                        border-radius: T.r-m;
+                        border-width: 1phx;
+                        border-color: T.line;
+                        drop-shadow-blur: 40px;
+                        drop-shadow-offset-y: 14px;
+                        drop-shadow-color: #000000bb;
+                        TouchArea { }
+                        mmvl := VerticalLayout {
+                            padding: 5px;
+                            MenuSwitchRow {
+                                on: root.rec-mic-use;
+                                text: Tr.t("Record my mic");
+                                sub: Tr.t("Your voice goes into clips on its own track.");
+                                toggled => {
+                                    root.rec-mic-use = !root.rec-mic-use;
+                                    S.set("mic", root.rec-mic-use ? "true" : "false");
+                                }
+                            }
+                            // open mic (off) or push-to-talk (on): the same switch as Settings > Audio
+                            MenuSwitchRow {
+                                on: root.rec-ptt;
+                                text: Tr.t("Push-to-talk");
+                                sub: Tr.t("Only record your mic while you hold the push-to-talk key (set it under Hotkeys)");
+                                toggled => {
+                                    root.rec-ptt = !root.rec-ptt;
+                                    S.set("push_to_talk", root.rec-ptt ? "true" : "false");
+                                }
+                            }
+                            VerticalLayout {
+                                padding: 10px;
+                                padding-top: 6px;
+                                spacing: 6px;
+                                HorizontalLayout {
+                                    Text {
+                                        text: Tr.t("Mic volume");
+                                        font-size: T.fs-m;
+                                        color: T.text;
+                                        horizontal-stretch: 1;
+                                    }
+                                    Text {
+                                        text: Math.round(mvs.v * 100) + " %";
+                                        font-family: "JetBrains Mono";
+                                        font-size: T.fs-s;
+                                        color: T.muted;
+                                        vertical-alignment: center;
+                                    }
+                                }
+                                mvs := ESlider {
+                                    value: root.rec-mic-vol;
+                                    lo: 0;
+                                    hi: 2;
+                                    step: 0.05;
+                                    commit(v) => {
+                                        root.rec-mic-vol = v;
+                                        S.set("mic_volume", v);
+                                    }
+                                    reset => {
+                                        root.rec-mic-vol = 1;
+                                        S.set("mic_volume", 1);
+                                    }
+                                }
+                            }
+                            Rectangle { height: 9px; Rectangle { y: 4px; height: 1phx; background: T.line; } }
+                            MenuRow {
+                                text: Tr.t("Audio settings…");
+                                clicked => {
+                                    micmenu.close();
+                                    root.rec-act("audioset");
+                                }
+                            }
+                        }
+                    }
+                }
             }
             // the running recording's lost frames, like OBS's stats: quiet at 0, yellow from 1
             if root.rec-long-on && root.rec-lost >= 0: Rectangle {
@@ -2869,6 +2969,7 @@ export component AppWindow inherits Window {
         height: root.height - root.top-bar-h;
     }
 
+    BadgeTipLayer { width: 100%; height: 100%; }
     TipLayer {
         x: 0;
         y: 0;

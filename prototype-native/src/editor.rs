@@ -1998,8 +1998,12 @@ impl Editor {
         if sound {
             let mut extra = serde_json::Map::new();
             extra.insert("src".into(), json!(ps));
+            // 20 Dec 2026: a song longer than the rest of the video stops where the video does. Its end used to lie past the
+            // timeline, out of reach; now both ends are there to drag (and the rest of the song is still behind the right one)
+            let rest = self.total() - self.t;
+            let end = if rest >= 0.5 { dur.min(rest) } else { dur };
             // own row above the clip's tracks (Echo: track 0 + src); the label is the file name
-            self.p.audio.push(Aud { start: 0.0, end: dur, speed: 1.0, at: self.t, vol: 1.0, mute: false, track: 0, label: name.clone(), fi: 0.0, fo: 0.0, extra });
+            self.p.audio.push(Aud { start: 0.0, end, speed: 1.0, at: self.t, vol: 1.0, mute: false, track: 0, label: name.clone(), fi: 0.0, fo: 0.0, extra });
             self.sel = Some(Sel::Aud(self.p.audio.len() - 1));
         } else {
             let end = self.total();
@@ -2236,16 +2240,18 @@ impl Editor {
                             self.drag = Some(Drag::AudDrag { i, mode, orig: orig.clone(), x0, pushed: true });
                         }
                         let dx = (x - x0) / self.pps;
-                        let dur = self.dur;
+                        // the row's own source length, as the piece / layer trims do (bug hunt 2 E5: a song from another file)
+                        let dur = orig.extra.get("src").and_then(|f| f.as_str()).and_then(|f| self.srcs.get(f)).map(|x| x.1)
+                            .filter(|d| *d > 0.0).unwrap_or(self.dur);
                         let edges: Vec<f64> = self.p.segs.iter().flat_map(|g| [g.at, g.at + g.len()]).collect();
                         let tol = if self.snap { 10.0 / self.pps } else { 0.0 };
                         let Some(a) = self.p.audio.get_mut(i) else { return (false, false) };
                         match mode {
                             'l' => {
-                                a.start = (orig.start + dx * orig.speed).clamp(0.0, a.end - 0.2);
+                                a.start = crate::edmath::safe_clamp(orig.start + dx * orig.speed, 0.0, a.end - 0.2);
                                 a.at = (orig.at + (a.start - orig.start) / orig.speed).max(0.0);
                             }
-                            'r' => a.end = (orig.end + dx * orig.speed).clamp(a.start + 0.2, dur.max(orig.end)),
+                            'r' => a.end = crate::edmath::safe_clamp(orig.end + dx * orig.speed, a.start + 0.2, dur.max(orig.end)),
                             _ => {
                                 a.at = (orig.at + dx).max(0.0);
                                 if let Some(e) = edges.iter().find(|e| (a.at - **e).abs() < tol) {
@@ -2271,7 +2277,7 @@ impl Editor {
                         let Some(o) = self.p.over.get_mut(i) else { return (false, false) };
                         match mode {
                             'l' => {
-                                o.start = (orig.start + dt * orig.speed).clamp(0.0, o.end - 0.2);
+                                o.start = crate::edmath::safe_clamp(orig.start + dt * orig.speed, 0.0, o.end - 0.2);
                                 o.at = (orig.at + (o.start - orig.start) / orig.speed).max(0.0);
                             }
                             'r' => o.end = (orig.end + dt * orig.speed).min(src_len).max(o.start + 0.2),
@@ -2298,7 +2304,7 @@ impl Editor {
                         let min_len = 0.1;
                         match mode {
                             'l' => {
-                                let mut start = (orig.start + dx * orig.speed).clamp(0.0, orig.end - min_len * orig.speed);
+                                let mut start = crate::edmath::safe_clamp(orig.start + dx * orig.speed, 0.0, orig.end - min_len * orig.speed);
                                 let mut at = orig.at + (start - orig.start) / orig.speed;
                                 if at < 0.0 {
                                     start -= at * orig.speed;
@@ -2317,7 +2323,7 @@ impl Editor {
                             'r' => {
                                 // the piece's own source length (another file's, not the clip's)
                                 let src_len = orig.src().and_then(|f| self.srcs.get(f)).map(|x| x.1).filter(|d| *d > 0.0).unwrap_or(self.dur);
-                                let mut end = (orig.end + dx * orig.speed).clamp(orig.start + min_len * orig.speed, src_len.max(orig.end));
+                                let mut end = crate::edmath::safe_clamp(orig.end + dx * orig.speed, orig.start + min_len * orig.speed, src_len.max(orig.end));
                                 if let Some(nx) = self.p.segs.get(i + 1) {
                                     let lim = orig.start + (nx.at - orig.at) * orig.speed;
                                     end = end.min(lim.max(orig.start + min_len * orig.speed));
@@ -2365,8 +2371,8 @@ impl Editor {
                         if bx {
                             let Some(b) = self.p.boxes.get_mut(i) else { return (false, false) };
                             match mode {
-                                'l' => b.start = sl.clamp(0.0, end0 - 0.2),
-                                'r' => b.end = sr.clamp(start0 + 0.2, tt.max(end0)),
+                                'l' => b.start = crate::edmath::safe_clamp(sl, 0.0, end0 - 0.2),
+                                'r' => b.end = crate::edmath::safe_clamp(sr, start0 + 0.2, tt.max(end0)),
                                 _ => {
                                     b.start = sm.clamp(0.0, (tt - l).max(0.0));
                                     b.end = b.start + l;
@@ -2376,8 +2382,8 @@ impl Editor {
                         }
                         let Some(t) = self.p.texts.get_mut(i) else { return (false, false) };
                         match mode {
-                            'l' => t.start = sl.clamp(0.0, end0 - 0.2),
-                            'r' => t.end = sr.clamp(start0 + 0.2, tt.max(end0)),
+                            'l' => t.start = crate::edmath::safe_clamp(sl, 0.0, end0 - 0.2),
+                            'r' => t.end = crate::edmath::safe_clamp(sr, start0 + 0.2, tt.max(end0)),
                             _ => {
                                 let ns = sm.clamp(0.0, (tt - l).max(0.0));
                                 let d = ns - t.start;
@@ -2425,7 +2431,8 @@ impl Editor {
                 if let Some(Drag::Piece { i, mode: 'm', pushed: true, y0, orig, .. }) = &d {
                     // dragged UP: becomes a layer in the lane it was dropped on (ed_lanes.rs piece_lane)
                     if ay - y0 < -40.0 && *i < self.p.segs.len() {
-                        if self.p.segs.len() < 2 || orig.freeze() {
+                        // a layer can't play backwards: refused like a freeze frame (17 Dec 2026, bug hunt 2 E6)
+                        if self.p.segs.len() < 2 || orig.freeze() || orig.rev() {
                             // back to how it was before the drag (its captions / audio followed it)
                             match self.hist.pop() {
                                 Some(p) => self.p = p,
@@ -2435,11 +2442,17 @@ impl Editor {
                                 self.layer_msg = Some("A freeze frame can't go on a layer");
                                 return (true, true);
                             }
+                            if orig.rev() {
+                                self.layer_msg = Some("A piece that plays backwards can't go on a layer");
+                                return (true, true);
+                            }
                             self.layer_msg = Some("Split the clip first - the main track needs at least one piece");
                             return (true, true);
                         }
                         let s = self.p.segs.remove(*i);
-                        let mut extra = serde_json::Map::new();
+                        // the piece's look, fades and transition ride along, so dragging it back down brings them back
+                        let mut extra = s.extra.clone();
+                        extra.remove("amute");
                         extra.insert("src".into(), json!(s.src().unwrap_or("")));
                         self.p.over.push(Ovl { start: s.start, end: s.end, speed: s.speed, at: s.at, x: 0.5, y: 0.5, scale: 1.0,
                             sound: s.extra.get("amute").and_then(|x| x.as_bool()) != Some(true), row: self.piece_lane(*y0 - ay), extra });
@@ -2454,6 +2467,7 @@ impl Editor {
                         let o = self.p.over.remove(*i);
                         let mut g = Seg::new(o.start, o.end, o.at);
                         g.speed = o.speed;
+                        g.extra.extend(o.extra.iter().filter(|(k, _)| *k != "src").map(|(k, v)| (k.clone(), v.clone())));
                         if let Some(sr) = o.src() {
                             g.extra.insert("src".into(), json!(sr));
                         }

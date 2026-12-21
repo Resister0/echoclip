@@ -71,10 +71,20 @@ pub fn open_programs() -> Vec<Program> {
 }
 
 /// Linux: (file name, a title hint, path) of this user's bigger programs. In the Flatpak only Echo's own processes
-/// are visible, so the list is empty there and the name is typed instead.
+/// are visible: on X11 the open windows stand in (17 Dec 2026), else the list is empty and the name is typed instead.
 #[cfg(target_os = "linux")]
 fn linux_programs() -> Vec<(String, String, String)> {
     let mut v = Vec::new();
+    if crate::linuxutil::in_flatpak() {
+        if crate::linuxutil::x11_session() {
+            for (w, _) in crate::linuxmon::x11_windows().unwrap_or_default() {
+                if let Some((stem, title, _)) = games::window_game(&w.instance, &w.class, &w.title, true) {
+                    v.push((stem, title, w.instance));
+                }
+            }
+        }
+        return v;
+    }
     let me = std::process::id();
     let Ok(dir) = fs::read_dir("/proc") else { return v };
     for e in dir.flatten() {

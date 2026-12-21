@@ -2,7 +2,8 @@
 // hit testing; this file only draws, following Echo's CSS (.ebar, .etools/.tgrp/.tb, .etl/.eruler/.etrack/.eseg/
 // .etb, .einsp). The video itself is mpv's (Windows: its own window at the stage rectangle); texts, captions,
 // boxes, selection handles, gaps and fades over it are an ASS overlay drawn by mpv.
-import { T, Ic, Icon, TipArea, Btn, Kbd, HoverC, SSwitch, Mark, MarkBadge } from "theme.slint";
+import { T, Ic, Icon, TipArea, Btn, Kbd, HoverC, SSwitch } from "theme.slint";
+import { Mark, MarkBadge } from "marks.slint"; // auto-clip marks: icon + colour per event kind
 import { Play } from "player.slint";
 import { Over, OverStill } from "over.slint"; // menus over the video, clicks that go on
 import { Tr } from "i18n.slint"; // app languages (src/i18n.rs)
@@ -92,6 +93,7 @@ export global Ed {
     in-out property <[EdTxt]> texts;
     in-out property <[EdTick]> ticks;
     in-out property <[Mark]> marks;         // Echo's bookmarks + auto-clip marks on the ruler (output seconds, kind, label)
+    in-out property <[float]> deaths;      // where you died (CS2, Dota 2), red, the same way
     in-out property <int> lanes: 1;         // text lanes
     in-out property <[EdAud]> auds;         // separated audio (U)
     in-out property <int> aud-rows;         // audio rows (one per source track; 0 = no Audio track)
@@ -1618,6 +1620,19 @@ export component EditorView inherits Rectangle {
                 size: 14px;
                 kind: Ed.marks[i].k;
             }
+        }
+        for m in Ed.deaths: Path {
+            x: root.lp + m * tl.pps * 1px - tl.sx - 6px;
+            y: 0;
+            width: 12px;
+            height: 8px;
+            visible: self.x > root.lp - 12px && self.x < tl.width + 12px;
+            viewbox-width: 12;
+            viewbox-height: 8;
+            commands: "M0 0 L12 0 L6 8 Z";
+            fill: #ff5a5a;
+            stroke: #00000088;
+            stroke-width: 1phx;
         }
         // track backgrounds (Echo's .etrack:not(.ov) { background:#ffffff05 })
         Rectangle { x: root.lp; y: tl.vy; height: 64px; background: #ffffff05; }

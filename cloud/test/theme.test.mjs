@@ -65,7 +65,7 @@ test("the older columns follow the theme", () => {
 });
 
 test("the default theme only turns the frame off: an untouched page looks as before", () => {
-  assert.match(themeCss(cleanTheme({}), d), /^\.ring\{padding:0;background:none;animation:none\}@media\(prefers-reduced-motion:reduce\)\{[^}]*\}\}$/);
+  assert.match(themeCss(cleanTheme({}), d), /^\.ring\{padding:4px;background:none;animation:none\}@media\(prefers-reduced-motion:reduce\)\{[^}]*\}\}$/);
 });
 
 test("glow and effects only show with Premium", () => {
@@ -117,12 +117,26 @@ test("seasonal looks only in their months; new frames keep the ring on in Echo's
   assert.match(themeCss(cleanTheme({ av: { frame: "dashed", c1: "#00ff00" } }), d), /dashed #00ff00/);
 });
 
-test("text on a colour follows the Echo app: white unless white is too faint, buttons fill with a gradient", async () => {
+test("text on a colour follows the Echo app: white unless white is too faint, buttons fill flat", async () => {
   const { onColour, buttonFill } = await import("../src/theme.js");
   assert.equal(onColour("#ff2bd6"), "#ffffff");
   assert.equal(onColour("#7c5cff"), "#ffffff");
   assert.equal(onColour("#5ab8ff"), "#0d0d10");
   assert.equal(onColour("#ffd54a"), "#0d0d10");
   assert.equal(onColour("bad"), "#ffffff");
-  assert.match(buttonFill("#7c5cff"), /^linear-gradient\(135deg,#[0-9a-f]{6} 0%,#7c5cff 55%,#[0-9a-f]{6} 100%\)$/);
+  assert.equal(buttonFill("#7c5cff"), "#7c5cff");
+});
+
+// The header row is as tall as the picture's box, and the name hangs from its bottom: a frame that takes more or less
+// room moved the name up or down (off: 128 px, ring: 136, double: 134, dashed: 140 - a name sat up to 12 px higher on one
+// page than on another, 21 Dec 2026). Every frame takes the same 4 px a side.
+test("every frame takes the same room around the picture", () => {
+  const side = (css) => {
+    const last = (re, start) => { let v = start; for (const m of css.matchAll(/\.ring\{([^}]*)\}/g)) { const f = m[1].match(re); if (f) v = Number(f[1]); } return v; };
+    return last(/(?:^|;)padding:(-?\d+)(?:px)?(?:;|$)/, 4) + last(/(?:^|;)border:(\d+)px/, 0) + last(/(?:^|;)margin:(-?\d+)(?:px)?(?:;|$)/, 0);
+  };
+  for (const frame of ["none", "ring", "square", "glow", "double", "dashed"]) {
+    assert.equal(side(themeCss(cleanTheme({ av: { frame } }), d)), 4, frame);
+    assert.equal(side(themeCss(cleanTheme({ av: { frame } }), { ...d, pro: false })), 4, frame + ", free");
+  }
 });

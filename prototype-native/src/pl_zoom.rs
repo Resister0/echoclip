@@ -67,6 +67,36 @@ pub fn marks(path: &std::path::Path, thumbs: &std::path::Path) -> Vec<crate::Mar
 thread_local! {
     /// editor: (clip, its marks in source seconds with kind/label, the last output marks sent)
     static ED_MARKS: std::cell::RefCell<(std::path::PathBuf, Vec<(f64, String, String)>, Vec<(f32, String, String)>)> = std::cell::RefCell::new(Default::default());
+    /// the same for the clip's deaths (deaths.rs)
+    static ED_DEATHS: std::cell::RefCell<(std::path::PathBuf, Vec<f32>, Vec<f32>)> = std::cell::RefCell::new(Default::default());
+}
+
+/// source seconds -> where they sit on the editor's timeline, through every piece that shows them
+fn through_pieces(src: &[f32], e: &crate::editor::Editor) -> Vec<f32> {
+    let mut out = vec![];
+    for &m in src {
+        let m = m as f64;
+        for s in &e.p.segs {
+            if s.src().is_none() && !s.freeze() && m >= s.start && m < s.end {
+                out.push(mark_at(s.at, s.start, s.end, s.speed, s.rev(), m) as f32);
+            }
+        }
+    }
+    out
+}
+
+/// the same for typed marks (kind + label): source seconds -> where they sit on the editor's timeline
+fn typed_through_pieces(src: &[(f64, String, String)], e: &crate::editor::Editor) -> Vec<(f32, String, String)> {
+    let mut out = vec![];
+    for (t, k, l) in src {
+        let m = *t;
+        for s in &e.p.segs {
+            if s.src().is_none() && !s.freeze() && m >= s.start && m < s.end {
+                out.push((mark_at(s.at, s.start, s.end, s.speed, s.rev(), m) as f32, k.clone(), l.clone()));
+            }
+        }
+    }
+    out
 }
 /// Editor ruler: the clip's marks mapped through the pieces (source time -> output time; other files / freeze skip).
 pub fn ed_marks(g: &crate::Ed, e: &crate::editor::Editor) {
@@ -76,19 +106,40 @@ pub fn ed_marks(g: &crate::Ed, e: &crate::editor::Editor) {
             let thumbs = crate::library::find_clips_dir().join(".thumbs");
             *c = (e.clip.clone(), marks_raw(&e.clip, &thumbs), vec![]);
         }
-        let mut out: Vec<(f32, String, String)> = vec![];
-        for (t, k, l) in &c.1 {
-            let m = *t;
-            for s in &e.p.segs {
-                if s.src().is_none() && !s.freeze() && m >= s.start && m < s.end {
-                    out.push(((s.at + (m - s.start) / s.speed.max(0.05)) as f32, k.clone(), l.clone()));
-                }
-            }
-        }
+        let out = typed_through_pieces(&c.1, e);
         if out != c.2 {
             let marks: Vec<crate::Mark> = out.iter().map(|(t, k, l)| crate::Mark { t: *t, k: k.clone().into(), l: l.clone().into() }).collect();
             g.set_marks(slint::ModelRc::new(slint::VecModel::from(marks)));
             c.2 = out;
         }
     });
+    ED_DEATHS.with(|c| {
+        let mut c = c.borrow_mut();
+        if c.0 != e.clip {
+            let thumbs = crate::library::find_clips_dir().join(".thumbs");
+            *c = (e.clip.clone(), crate::deaths::read(&e.clip, &thumbs), vec![]);
+        }
+        let out = through_pieces(&c.1, e);
+        if out != c.2 {
+            g.set_deaths(slint::ModelRc::new(slint::VecModel::from(out.clone())));
+            c.2 = out;
+        }
+    });
+}
+
+/// where a bookmark at `m` s of the clip sits on the editor's timeline in a piece [start, end) placed at `at`. A
+/// reversed piece plays from its end (17 Dec 2026, bug hunt 2 E8: the mark sat at the mirrored spot).
+fn mark_at(at: f64, start: f64, end: f64, speed: f64, rev: bool, m: f64) -> f64 {
+    let off = if rev { end - m } else { m - start };
+    at + off / speed.max(0.05)
+}
+
+#[cfg(test)]
+mod mark_tests {
+    #[test]
+    fn bookmarks_follow_a_reversed_piece() {
+        assert_eq!(super::mark_at(0.0, 10.0, 20.0, 1.0, false, 11.0), 1.0);
+        assert_eq!(super::mark_at(0.0, 10.0, 20.0, 1.0, true, 11.0), 9.0);
+        assert_eq!(super::mark_at(5.0, 10.0, 20.0, 2.0, true, 12.0), 9.0);
+    }
 }

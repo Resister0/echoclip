@@ -35,9 +35,9 @@
 <section class="cz-sec"><h2>Account</h2>
   <dl class="st-dl"><dt>Email</dt><dd>${esc(m.email)}${m.email ? `<button class="st-edit" type="button" id="st-email">Change</button>` : ""}</dd><dt>Plan</dt><dd>${esc(plan)}</dd></dl>
   ${s.paying ? `<p class="cz-fine">A new email here doesn't change the one Polar sends your receipts to - change that under Change or cancel plan.</p>` : ""}
-  <div class="st-row">${s.paying ? `<button class="cz-b" type="button" id="st-manage">Change or cancel plan</button>` : `<button class="cz-b${m.plan === "free" ? " primary" : ""}" type="button" id="st-plans">${m.plan === "free" ? "Get more space" : "Choose a paid plan"}</button>`}<a class="st-more" href="/pricing">What each plan gives</a></div>
-  <p class="cz-fine">${s.paying ? "Opens your subscription with Polar, who handle the payments: a bigger or smaller plan, monthly or yearly, your card, or cancel." : "Pay by card with Polar, who handle the payments. Cancel any time."}</p>
-  <div id="st-planlist" hidden></div></section>
+  <div class="st-row">${s.paying ? `<button class="cz-b" type="button" id="st-manage">Change or cancel plan</button>` : `<a class="cz-b${m.plan === "free" ? " primary" : ""}" href="/pricing">${m.plan === "free" ? "Get more space" : m.coin ? "Add time or get a bigger plan" : m.gift ? "Buy a bigger plan" : "Choose a paid plan"}</a>`}</div>
+  <p class="cz-fine">${s.paying ? "Opens your subscription with Polar, who handle the payments: a bigger or smaller plan, monthly or yearly, your card, or cancel."
+    : m.coin ? `You paid with crypto. It doesn't renew by itself, and we email you before it ends. The same size again adds 3 months or a year. A bigger plan starts at once, and what's left of this one becomes extra days.` : m.gift ? `Echo gave you this plan, so there's nothing to pay${m.until ? ` until ${new Date(m.until * 1000).toLocaleDateString()}` : ""}. A plan you buy takes its place.` : "See what each plan gives and pick one."}</p></section>
 <section class="cz-sec" id="st-dc-sec"><h2>Discord</h2>${s.discord
     ? `<p class="cz-fine">Linked as <b>${esc(s.discord)}</b>. You can sign in with Discord, and your roles in the Echo Discord show as badges on your page. Your Discord name is never shown on your page.</p><div class="st-row"><button class="cz-b ghost" type="button" id="st-dc-x">Unlink Discord</button></div>`
     : `<p class="cz-fine">Link Discord to sign in with it and get your Echo Discord roles as badges on your page. Your Discord name is never shown on your page.</p><div class="st-row"><button class="cz-b" type="button" id="st-dc">Link Discord</button></div><div id="st-dc-code"></div>`}</section>
@@ -51,6 +51,8 @@
   <div class="st-opt"><p class="st-q">Who can comment on my clips</p>${seg("st-clips", "Who can comment on my clips", p.clips)}<p class="cz-fine">Nobody turns comments off on every clip. You can still turn them off for one clip on its page.</p></div>
   <div class="st-opt"><p class="st-q">Who can write on my wall</p>${seg("st-wall", "Who can write on my wall", p.wall)}<p class="cz-fine">The wall is the comments at the bottom of <a href="/u/${esc(p.handle)}">your page</a>.</p></div>`
     : `<p class="cz-fine">You don't have a profile, so nobody can find you or write to you. <a href="/customize">Make a profile</a></p>`}</section>
+<section class="cz-sec"><h2>Songs on profiles</h2>
+  <div class="st-opt">${tog("st-songs", "Play songs on profiles by themselves", songAuto())}<p class="cz-fine">On this browser. Your browser may wait for your first click on the page before any sound plays. Off: a song plays when you press play, and its player from Spotify, SoundCloud or YouTube only loads then. Spotify songs always wait for their own play button.</p></div></section>
 <section class="cz-sec"><h2>Blocked people</h2>
   <p class="cz-fine">Someone you block can't follow you, like or comment on your clips, or write on your wall, and what they wrote there is hidden. Block someone from the menu on their page or on their comment.</p>
   ${s.blocks.length ? `<ul class="st-blocks">${s.blocks.map((b) => `<li><a href="/u/${esc(b.handle)}">${b.avatar ? `<img src="${esc(b.avatar)}" alt="">` : `<span class="st-av">${esc((b.name || "?")[0].toUpperCase())}</span>`}<span><b>${esc(b.name)}</b><small>@${esc(b.handle)}</small></span></a><button class="cz-b ghost small" type="button" data-unblock="${esc(b.handle)}">Unblock</button></li>`).join("")}</ul>` : `<p class="cz-fine st-none">Nobody.</p>`}</section>
@@ -70,8 +72,12 @@
     say(done || "Saved");
   }
 
+  // a choice of this browser, not the account: it also counts for visitors who aren't signed in (profile.js)
+  function songAuto() { try { return localStorage.getItem("echo_song_auto") !== "0"; } catch { return true; } }
+
   function wire() {
     const on = (id, f) => { const e = $(id); if (e) e.onclick = f; };
+    { const e = $("st-songs"); if (e) e.onchange = () => { try { localStorage.setItem("echo_song_auto", e.checked ? "1" : "0"); } catch { /* private window */ } say("Saved"); }; }
     const ch = (id, key) => { const e = $(id); if (e) e.onchange = () => save({ [key]: e.checked }); };
     ch("st-listed", "listed");
     ch("st-counts", "counts");
@@ -95,7 +101,6 @@
       if (r.no) { b.disabled = false; say(r.no, true); } else { say(`@${b.dataset.unblock} unblocked`); load(); }
     });
     on("st-manage", manage);
-    on("st-plans", plansList);
     on("st-data", download);
     on("st-email", changeEmail);
     on("st-del", remove);
@@ -137,35 +142,6 @@
     b.disabled = false;
     if (r.no) { say(r.no, true); return; }
     location.href = r.x.url;
-  }
-
-  // free or a plan given by hand: the plans with their live prices, monthly or yearly; one click goes to Polar's checkout
-  let interval = "month";
-  async function plansList() {
-    const box = $("st-planlist");
-    if (!box.hidden) { box.hidden = true; return; }
-    box.hidden = false;
-    box.innerHTML = `<p class="cz-fine">Loading the plans…</p>`;
-    const r = await fetch("/plans").then((x) => (x.ok ? x.json() : null)).catch(() => null);
-    const list = (r && r.plans) || [];
-    if (!list.length) { box.innerHTML = `<p class="cz-fine bad">Couldn't load the plans. Try again in a moment.</p>`; return; }
-    const money = (v, c) => { try { return new Intl.NumberFormat(document.documentElement.lang || "en", { style: "currency", currency: c }).format(v); } catch { return `${v} ${c}`; } };
-    const size = (g) => (g >= 1000 ? `${g / 1000} TB` : `${g} GB`);
-    const drawList = () => {
-      const now = list.filter((p) => p.interval === interval);
-      box.innerHTML = `<div class="cz-seg" role="radiogroup" aria-label="How often you pay">${[["month", "Monthly"], ["year", "Yearly"]].map(([k, n]) =>
-        `<label><input type="radio" name="st-int" value="${k}"${interval === k ? " checked" : ""}><span>${n}</span></label>`).join("")}</div>
-        <ul class="st-plans">${now.map((p) => `<li><span><b>${size(p.gb)}</b><small>${money(p.price, p.currency)} a ${interval === "year" ? "year" : "month"}</small></span><button class="cz-b small" type="button" data-buy="${esc(p.id)}">Choose</button></li>`).join("")}</ul>`;
-      box.querySelectorAll('input[name="st-int"]').forEach((e) => e.onchange = () => { interval = e.value; drawList(); });
-      box.querySelectorAll("[data-buy]").forEach((b) => b.onclick = async () => {
-        b.disabled = true;
-        const c = await call("POST", "/checkout", { product_id: b.dataset.buy });
-        b.disabled = false;
-        if (c.no) { say(c.no, true); return; }
-        location.href = c.x.url;
-      });
-    };
-    drawList();
   }
 
   async function download() {

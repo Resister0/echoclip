@@ -25,7 +25,8 @@ test("S12: deleting or unlinking an account with the Premium role queues the rol
   const env = { DB: { prepare: (sql) => ({ bind: (...v) => ({ sql, v }) }) } };
   const s = roleGoes(env, { discord_id: "55555", discord_prem: 1 });
   assert.match(s.sql, /INSERT OR IGNORE INTO discord_out/);
-  assert.deepEqual(s.v, ["55555"]);
+  assert.deepEqual(s.v, ["55555", 1, 0]);
+  assert.deepEqual(roleGoes(env, { discord_id: "55555", discord_prem: 0, discord_tip: 1 }).v, ["55555", 0, 1]);
   assert.equal(roleGoes(env, { discord_id: "55555", discord_prem: 0 }), null);
   assert.equal(roleGoes(env, { discord_id: null, discord_prem: 1 }), null);
 });

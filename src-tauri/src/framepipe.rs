@@ -235,7 +235,7 @@ mod tests {
             }
             let ivf = dir.join(format!("a_{codec}.ivf"));
             std::fs::write(&ivf, &file).unwrap();
-            let mut args = input_args(codec, ivf.to_str().unwrap());
+            let mut args = crate::recorder::no_tqs(input_args(codec, ivf.to_str().unwrap()));
             args.retain(|a| a != "-map" && a != "1:v"); // one input here, not Echo's sound first
             let out = Command::new("ffmpeg").arg("-v").arg("error").args(&args).args(["-f", "framecrc", "-"]).output().unwrap();
             let got: Vec<i64> = String::from_utf8_lossy(&out.stdout).lines().filter(|l| !l.starts_with('#'))

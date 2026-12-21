@@ -102,11 +102,14 @@ mod linux {
         out
     }
 
-    /// an rclone streaming server started by Echo with this config
+    /// an rclone streaming server started by Echo with this config - or a browser sign-in of it still waiting on
+    /// 127.0.0.1:53682 (17 Dec 2026, bug hunt 2 C4: an abandoned Google Drive / pCloud sign-in blocked every later
+    /// one with "address already in use" until a reboot)
     pub(super) fn is_echo_serve(args: &[String], config: &str) -> bool {
         let exe = args.first().map(|a| a.rsplit('/').next().unwrap_or(a)).unwrap_or("");
         exe.starts_with("rclone")
-            && args.windows(2).any(|w| w[0] == "serve" && w[1] == "http")
+            && (args.windows(2).any(|w| w[0] == "serve" && w[1] == "http")
+                || (args.windows(2).any(|w| w[0] == "config" && w[1] == "create") && args.iter().any(|a| a == "config_template")))
             && args.windows(2).any(|w| w[0] == "--config" && w[1] == config)
     }
 
@@ -188,6 +191,9 @@ mod tests {
         assert!(!is_echo_serve(&a("/usr/bin/rclone --config /home/u/.config/rclone/rclone.conf serve http remote:"), conf));
         assert!(!is_echo_serve(&a("/home/u/.config/Clipper/rclone/rclone --config /home/u/.config/Clipper/rclone/echo.conf copyto a b"), conf));
         assert!(!is_echo_serve(&a("/usr/bin/python3 serve http --config /home/u/.config/Clipper/rclone/echo.conf"), conf));
+        // a browser sign-in left waiting
+        assert!(is_echo_serve(&a("/home/u/.config/Clipper/rclone/rclone --config /home/u/.config/Clipper/rclone/echo.conf --ask-password=false config create acc_2 drive scope drive.file config_template x"), conf));
+        assert!(!is_echo_serve(&a("/home/u/.config/Clipper/rclone/rclone --config /home/u/.config/Clipper/rclone/echo.conf config create acc_2 mega user a pass b"), conf));
     }
 
     #[test]
