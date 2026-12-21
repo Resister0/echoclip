@@ -11,13 +11,16 @@ pub fn offered() -> Option<bool> {
     let p = c.with_proxy("org.freedesktop.portal.Desktop", "/org/freedesktop/portal/desktop", Duration::from_secs(5));
     let r: Result<(dbus::arg::Variant<u32>,), _> =
         p.method_call("org.freedesktop.DBus.Properties", "Get", ("org.freedesktop.portal.ScreenCast", "version"));
-    answer(r.map(|_| ()).map_err(|e| e.to_string()))
+    answer(r.map(|_| ()).map_err(|e| format!("{} {}", e.name().unwrap_or_default(), e.message().unwrap_or_default())))
 }
 
+/// 17 Dec 2026: by the D-Bus error NAME too - the message is translated with the desktop's language ("Keine solche
+/// Schnittstelle"), so on a German Cinnamon this said None and recording failed with a vague error
 fn answer(r: Result<(), String>) -> Option<bool> {
+    const NO_IFACE: [&str; 3] = ["org.freedesktop.DBus.Error.InvalidArgs", "org.freedesktop.DBus.Error.UnknownInterface", "org.freedesktop.DBus.Error.UnknownProperty"];
     match r {
         Ok(()) => Some(true),
-        Err(e) if e.contains("No such interface") => Some(false),
+        Err(e) if e.contains("No such interface") || NO_IFACE.iter().any(|n| e.starts_with(n)) => Some(false),
         Err(_) => None,
     }
 }
@@ -46,6 +49,8 @@ mod tests {
         assert_eq!(answer(Err("No such interface “org.freedesktop.portal.ScreenCast”".into())), Some(false));
         assert_eq!(answer(Err("Did not receive a reply. Possible causes include: the remote application did not send a reply".into())), None);
         assert_eq!(answer(Err("The name org.freedesktop.portal.Desktop was not provided by any .service files".into())), None);
+        assert_eq!(answer(Err("org.freedesktop.DBus.Error.InvalidArgs Keine solche Schnittstelle „org.freedesktop.portal.ScreenCast“".into())), Some(false));
+        assert_eq!(answer(Err("org.freedesktop.DBus.Error.ServiceUnknown The name was not provided".into())), None);
     }
 
     #[test]

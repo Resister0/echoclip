@@ -89,6 +89,7 @@ export global Ic {
     out property <string> edit: "M4 20h4L19 9l-4-4L4 16z M14 6l4 4";
     out property <string> copy: "M11 9h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2h-8a2 2 0 0 1-2-2v-8a2 2 0 0 1 2-2z M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1";
     out property <string> cloud: "M7 19a5 5 0 0 1-.7-9.95A6 6 0 0 1 18 9a4.5 4.5 0 0 1 0 10z";
+    out property <string> globe: "M12 3a9 9 0 1 0 0 18a9 9 0 1 0 0-18z M3.5 9h17 M3.5 15h17 M12 3c-2.4 2.5-3.6 5.5-3.6 9s1.2 6.5 3.6 9 M12 3c2.4 2.5 3.6 5.5 3.6 9s-1.2 6.5-3.6 9";
     out property <string> share: "M7 19a5 5 0 0 1-.7-9.95A6 6 0 0 1 18 9a4.5 4.5 0 0 1 0 10 M12 13v8 M9 16l3-3 3 3";
     out property <string> trim: "M6 3a3 3 0 1 0 0 6a3 3 0 1 0 0-6z M6 15a3 3 0 1 0 0 6a3 3 0 1 0 0-6z M20 4L8.1 15.9 M14.5 14.5L20 20 M8.1 8.1L12 12";
     out property <string> frame: "M5 5h14a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2z M12 9a3 3 0 1 0 0 6a3 3 0 1 0 0-6z";
@@ -888,7 +889,7 @@ export component Btn inherits Rectangle {
     border-color: edge != transparent ? edge : delb ? (hov ? #ff7590 : T.bad) : active ? T.hi-text : danger && hov ? T.bad : hov ? T.accent.mix(T.line, 0.6) : T.line;
     background: brand != transparent ? (hov ? brand.darker(0.2) : brand) : primary ? T.grad : delb ? (hov ? #ff7590 : T.bad) : !hov ? T.panel : danger ? T.bad.mix(T.panel, 0.14) : T.accent.mix(T.panel, 0.08);
     drop-shadow-blur: primary && !flat ? 20px : 0;
-    drop-shadow-offset-y: primary ? 6px : 0;
+    drop-shadow-offset-y: primary && !flat ? 6px : 0;
     drop-shadow-color: T.accent.with-alpha(primary && hov ? 0.45 : 0.25);
     animate background, border-color { duration: T.fade; enabled: T.motion && !T.rgb-live; }
     property <color> fg: text-color != transparent ? text-color : brand != transparent ? white : primary ? T.on-accent : active ? T.hi-text : danger && hov ? T.bad : T.text;

@@ -138,7 +138,7 @@ function boxCss(sel, b, base, pro) {
   if (b.text) r.push(`color:${b.text}`);
   let css = r.length ? `${sel}{${r.join(";")}}` : "";
   if (b.title) css += `${sel} h2,${sel} h2 i{color:${b.title}}`;
-  if (b.text) css += `${sel} .st b,${sel} .st span,${sel} dd,${sel} dt,${sel} .mo small{color:${b.text}}`;
+  if (b.text) css += `${sel}.stt b,${sel}.stt span,${sel} .st b,${sel} .st span,${sel} dd,${sel} dt,${sel} .mo small{color:${b.text}}`;
   return css;
 }
 
@@ -159,19 +159,25 @@ export function themeCss(t, d) {
   const h = t.head;
   // the card around the banner and the name; 95 % of the dark panel is how it always looked. Thinner than that gets a
   // little blur, so the name stays easy to read on a busy background
-  if (h.panel || h.alpha !== 95) css += `main .hcard{background:${withA(h.panel || "#0c0c0f", h.alpha / 100)}${h.alpha < 80 ? ";backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px)" : ""}}`;
+  // left unset, it takes the boxes' panel colour, so a coloured page doesn't keep one grey card (21 Dec 2026)
+  // Only over a background picture is the header a card (look.js); without one it has no corners or padding, so a colour
+  // there showed as a flat block with a hard bottom edge (21 Dec 2026)
+  const hp = h.panel || t.box.panel, hsel = h.panel ? "main .hcard" : "body:has(.bgclip) main .hcard";
+  if (hp || h.alpha !== 95) css += `${hsel}{background:${withA(hp || "#0c0c0f", h.alpha / 100)}${h.alpha < 80 ? ";backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px)" : ""}}`;
   if (h.height !== "normal") css += `.banner{height:${h.height === "short" ? "clamp(110px,11vw,150px)" : "clamp(200px,22vw,300px)"}}`;
   if (!d.banner && (h.c1 || h.c2)) css += `.banner{background:radial-gradient(60% 130% at 20% 0%,${withA(h.c1 || color, 0.8)},transparent 70%),radial-gradient(60% 130% at 92% 120%,${withA(h.c2 || c2, 0.7)},transparent 70%),#16161a}`;
   // the frame around the picture
   const a = t.av, a1 = a.c1 || color, a2 = a.c2 || d.color2 || "#ffffffb0";
-  // the picture always sits in .ring; without a frame it is only a box around it
-  if (!pro || a.frame === "none") css += `.ring{padding:0;background:none;animation:none}`;
+  // the picture always sits in .ring; without a frame it is only a box around it.
+  // Every frame takes the same 4 px a side (padding + border + margin): the header row is as tall as this box and the
+  // name hangs from its bottom, so a smaller or bigger box moved the name up or down from page to page (21 Dec 2026)
+  if (!pro || a.frame === "none") css += `.ring{padding:4px;background:none;animation:none}`;
   else {
     css += `.ring{background:conic-gradient(from var(--a),${a1},${a2} 35%,${a1} 70%,${a.c2 || a1}aa,${a1})}`;
     if (a.frame === "square") css += `.ring{border-radius:30%}.ring .av,.ring video.av{border-radius:27%}`;
     // two thin rings in the two colours, or one dashed line
-    if (a.frame === "double") css += `.ring{background:${a1};padding:3px;box-shadow:0 0 0 3px #0a0a0a,0 0 0 6px ${a.c2 || a1}${a.glow ? `,0 0 ${Math.round(a.glow * 0.4)}px ${withA(a1, 0.3 + a.glow / 200)}` : ""}}`;
-    if (a.frame === "dashed") css += `.ring{background:none;padding:3px;border:3px dashed ${a1}}`;
+    if (a.frame === "double") css += `.ring{background:${a1};padding:3px;margin:1px;box-shadow:0 0 0 3px #0a0a0a,0 0 0 6px ${a.c2 || a1}${a.glow ? `,0 0 ${Math.round(a.glow * 0.4)}px ${withA(a1, 0.3 + a.glow / 200)}` : ""}}`;
+    if (a.frame === "dashed") css += `.ring{background:none;padding:3px;margin:-2px;border:3px dashed ${a1}}`;
     if (a.frame === "glow") css += `.ring{animation:${a.turn ? "ring 6s linear infinite," : ""}glow 3s ease-in-out infinite}@keyframes glow{50%{box-shadow:0 0 ${18 + Math.round(a.glow * 0.3)}px ${withA(a1, 0.67)}}}`;
     else if (!a.turn) css += `.ring{animation:none}`;
     if (a.glow && a.frame !== "glow" && a.frame !== "double") css += `.ring{box-shadow:0 0 ${Math.round(a.glow * 0.4)}px ${withA(a1, 0.3 + a.glow / 200)}}`;
@@ -182,19 +188,24 @@ export function themeCss(t, d) {
   else if (n.ink) css += `h1{color:${n.ink}}`;
   if (n.weight !== "500") css += `h1{font-weight:${n.weight}}`;
   if (pro && n.glow) css += `h1{filter:drop-shadow(0 0 ${Math.round(n.glow * 0.16)}px ${withA(n.g1 || n.ink || color, 0.4 + n.glow / 250)})}`;
-  if (t.badges.chip) css += `.bds{padding:4px;border-radius:12px;background:#0a0a0ab3;border:1px solid #ffffff1f}`;
+  // the backing behind the badges is see-through, like the other small boxes on the page (21 Dec 2026)
+  if (t.badges.chip) css += `.bds{padding:4px;border-radius:10px;background:#0a0a0a73;border:1px solid #ffffff1a;-webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px)}`;
   // boxes: the shared look, then each box's own
   const bx = { ...t.box };
   if (bx.alpha === 100) delete bx.alpha;
   if (bx.bw === 1 && !bx.border) delete bx.bw;
   if (bx.corner === "l") delete bx.corner;
   css += boxCss(".box", bx, color, pro);
-  if (bx.title) css += `.ftag{color:${bx.title}}`;
+  if (bx.title) css += `.ftag,.fside em{color:${bx.title}}`;
+  // every clip picture on the profile takes the box edge (and below, the glow), and the picked game chip the edge colour (21 Dec 2026)
+  // the header card (it is a card only over a background picture) glows like the boxes under it; its edge stays the faint one
+  if (pro && bx.gs) css += `body:has(.bgclip) main .hcard{box-shadow:0 0 ${Math.round(bx.gs * 0.5)}px ${withA(bx.glow || bx.border || color, 0.25 + bx.gs / 160)}}`;
+  if (bx.border) css += `.gm button.on{border-color:${bx.border}}.feat .th,.pgrid .cc .th,.fside img{box-shadow:0 0 0 ${bx.bw ?? 1}px ${bx.border}}`;
   // the featured clip glows like the boxes. It keeps its thin edge too, and hover only colours the edge and lifts the glow a
   // little: the plain clip hover (a 1 px ring) used to win and swap the glow for a hard line
   if (pro && bx.gs) {
     const r = Math.round(bx.gs * 0.5), gc = bx.glow || bx.border || color;
-    css += `.feat .th{box-shadow:0 0 0 1px #ffffff1f,0 0 ${r}px ${withA(gc, 0.25 + bx.gs / 160)}}.feat .clip:hover .th{box-shadow:0 0 0 1px var(--pc),0 0 ${Math.round(r * 1.4)}px ${withA(gc, Math.min(1, 0.35 + bx.gs / 140))}}`;
+    css += `.feat .th,.pgrid .cc .th,.fside img{box-shadow:0 0 0 ${bx.border ? `${bx.bw ?? 1}px ${bx.border}` : "1px #ffffff1f"},0 0 ${r}px ${withA(gc, 0.25 + bx.gs / 160)}}.feat .clip:hover .th,.pgrid .cc__p:hover .th{box-shadow:0 0 0 1px var(--pc),0 0 ${Math.round(r * 1.4)}px ${withA(gc, Math.min(1, 0.35 + bx.gs / 140))}}`;
   }
   for (const k of BOX_KEYS) if (t.boxes[k]) css += boxCss(`.box[data-k="${k}"]`, { ...t.boxes[k] }, color, pro);
   const btn = t.btn;
@@ -215,9 +226,9 @@ export function onColour(hex) {
   const [r, g, b] = [1, 3, 5].map((i) => { const v = parseInt(String(hex).slice(i, i + 2), 16) / 255; return !(v >= 0) ? 0 : v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; });
   return 1.05 / (0.2126 * r + 0.7152 * g + 0.0722 * b + 0.05) < 2.3 ? "#0d0d10" : "#ffffff";
 }
-const mixHex = (a, b, t) => "#" + [1, 3, 5].map((i) => Math.round(parseInt(a.slice(i, i + 2), 16) * (1 - t) + parseInt(b.slice(i, i + 2), 16) * t).toString(16).padStart(2, "0")).join("");
 /// a button's fill from one colour, like the Echo app's buttons for a custom colour: a little lighter, the colour, darker
-export const buttonFill = (c) => `linear-gradient(135deg,${mixHex(c, "#ffffff", 0.15)} 0%,${c} 55%,${mixHex(c, "#000000", 0.25)} 100%)`;
+// flat, like the rest of the site's buttons (20 Dec 2026: the shaded fill looked dated next to them)
+export const buttonFill = (c) => c;
 
 /// the page colours as variables; the page's own CSS only uses these, so a preview can swap the whole look in one go
 export function colourCss(d) {

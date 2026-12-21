@@ -3,7 +3,7 @@
 // log sees it), the page passes it here once, and I ask Discord who it is and whether it was made for Echo's own app.
 //  - the website: /signin -> GET /auth/discord?next=... (a small page, discord-go.js) -> Discord asks "allow Echo?" -> /discord/back (a small page,
 //    discord-back.js) -> POST /auth/discord/done. The account is found by its linked Discord id, else by the Discord
-//    account's verified email; that browser gets a website session ("site_"). The website still never makes accounts.
+//    account's verified email, or made now (20 Dec 2026, as in Echo); that browser gets a website session ("site_").
 //  - Echo: it makes a secret, opens /auth/discord?app=<sha-256 of the secret> in the browser and asks
 //    POST /auth/discord/poll {secret} until the token is there. Echo may make an account, like the email code in Echo.
 //  - already signed in (the Customise page): POST /auth/discord/link gives the address; coming back links the Discord
@@ -52,11 +52,10 @@ export function authorizeUrl(origin, state) {
 }
 
 /// which Echo account a Discord account signs in to: its linked one first, else the verified email's.
-/// make = may a new account be made (only from Echo, and only with a verified email)
-export function pickAccount({ byDiscord, byEmail, email, verified, app }) {
+/// make = a new account is made, only with a verified email
+export function pickAccount({ byDiscord, byEmail, email, verified }) {
   if (byDiscord) return { user: byDiscord };
   if (verified && email && byEmail) return { user: byEmail };
-  if (!app) return { none: true };
   if (!verified || !email) return { error: "Your Discord account has no verified email. Verify it in Discord, or sign in with your email." };
   return { make: true };
 }
@@ -130,10 +129,8 @@ async function finish(req, env, row, again, who, L) {
   const email = who.email ? L.cleanEmail(who.email) : "";
   const byDiscord = await env.DB.prepare("SELECT * FROM users WHERE discord_id = ? AND plan != 'device'").bind(who.id).first();
   const byEmail = email && who.verified ? await L.accountFor(env, email) : null;
-  const pick = pickAccount({ byDiscord, byEmail, email, verified: who.verified, app: !!row.app });
+  const pick = pickAccount({ byDiscord, byEmail, email, verified: who.verified });
   if (pick.error) return say("Can't sign you in", pick.error, 400);
-  if (pick.none) return say("No Echo account yet", "No Echo account uses this Discord account or its email. Make one in Echo, under Settings → Cloud: you can sign in with Discord there too.", 404,
-    [["Download Echo", "/download"], ["Sign in with your email", `/signin?next=${encodeURIComponent(row.next)}`]]);
   let user = pick.user;
   if (pick.make) {
     const problem = L.emailProblem(email);
@@ -149,7 +146,7 @@ async function finish(req, env, row, again, who, L) {
   await linkIfFree(env, user, who);
   const token = (row.app ? "" : "site_") + hex(32);
   await env.DB.prepare("INSERT INTO sessions (token_hash, user_id, created, last_seen) VALUES (?, ?, ?, ?)").bind(await sha256(token), user.id, now(), now()).run();
-  if (!row.app) { await noteSigned(env, user.id, "discord"); return { token, next: row.next }; }
+  if (!row.app) { await noteSigned(env, user.id, "discord"); return { token, next: pick.make && row.next === "/" ? "/customize" : row.next }; }
   // Echo picks it up with /auth/discord/poll; the row lives on until then (or 10 minutes)
   await env.DB.prepare("UPDATE discord_auth SET token = ?, user_id = ?, at = ? WHERE state = ?").bind(token, user.id, now(), row.state).run();
   return say("You're signed in", "Go back to Echo: it's signed in to Echo Cloud now. You can close this tab.", 200);

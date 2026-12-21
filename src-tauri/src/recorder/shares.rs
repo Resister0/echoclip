@@ -222,6 +222,7 @@ impl Recorder {
         // (decided on the clip's own size: a smaller Echo Cloud copy fits wherever the clip does)
         let cfg = self.settings();
         let target = upload_target(&cfg, orig_size, for_link);
+        super::ownserver::ready(&cfg.cloud_accounts, target.as_ref())?;
         // where it's going, for the progress box. The union puts new files on the writable cloud with the most
         // free space (Echo Cloud is read-only there): with one other cloud that's always it
         let dest = match &target {
@@ -433,6 +434,15 @@ impl Recorder {
         drop(held);
         if swap_after { self.end_swap(&rel); }
         Ok(None)
+    }
+
+    /// "Delete > Everywhere" for one clip: its share link stops first, then the cloud copy goes. 17 Dec 2026 (bug hunt 2,
+    /// C2): cloud_delete keeps a link that plays a share copy (.shared), so the public link went on playing while the
+    /// toast said the clip was gone. Ok(Some(note)) = deleted, but the link couldn't be stopped (the note says why).
+    pub fn cloud_delete_everywhere(&self, rel: &str) -> Result<Option<String>, String> {
+        let note = if self.links().contains_key(rel) { self.cloud_unshare(rel).err() } else { None };
+        self.cloud_delete(rel)?;
+        Ok(note)
     }
 
     /// "Stop sharing": the clip's Echo Cloud link stops working (the clip stays).

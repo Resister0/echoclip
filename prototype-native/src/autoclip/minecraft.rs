@@ -25,6 +25,13 @@ fn log_file() -> Option<PathBuf> {
         }
     }
     if let Some(d) = home().map(|h| h.join("logs/latest.log")) { v.push(d); }
+    v.extend(instance_logs(&launcher_roots()));
+    // Lunar and Badlion keep one game folder of their own
+    if let Some(h) = std::env::var_os("USERPROFILE").or_else(|| std::env::var_os("HOME")).map(PathBuf::from) {
+        v.push(h.join(".lunarclient/offline/multiver/logs/latest.log"));
+    }
+    if let Some(d) = home() { v.push(d.join("logs/blclient/minecraft/latest.log")); }
+    v.extend(oneclient_logs());
     let fresh = |p: &PathBuf| std::fs::metadata(p).and_then(|m| m.modified()).ok();
     v.into_iter().filter_map(|p| fresh(&p).map(|t| (t, p)))
         // one nobody wrote to for an hour is from an earlier game
@@ -32,11 +39,68 @@ fn log_file() -> Option<PathBuf> {
         .max_by_key(|x| x.0).map(|x| x.1)
 }
 
+/// the instance folders of the other launchers. 17 Dec 2026 (bug hunt 2, A6): on Windows only %APPDATA%\.minecraft was
+/// read (Linux also finds the running game's folder), so CurseForge, Prism, Modrinth, ATLauncher... said "Waiting for
+/// the game" for ever.
+fn launcher_roots() -> Vec<PathBuf> {
+    let env = |k: &str| std::env::var_os(k).map(PathBuf::from);
+    let mut v = vec![];
+    if let Some(a) = env("APPDATA") {
+        for r in ["PrismLauncher/instances", "PolyMC/instances", "MultiMC/instances", "ModrinthApp/profiles",
+                  "com.modrinth.theseus/profiles", "ATLauncher/instances", "gdlauncher_next/instances", "GDLauncher/instances"] {
+            v.push(a.join(r));
+        }
+    }
+    if let Some(h) = env("USERPROFILE").or_else(|| env("HOME")) {
+        v.push(h.join("curseforge/minecraft/Instances"));
+        for r in ["PrismLauncher/instances", "ModrinthApp/profiles", "multimc/instances", "ATLauncher/instances"] {
+            v.push(h.join(".local/share").join(r));
+        }
+    }
+    v
+}
+
+/// Polyfrost's OneClient (its own source, 17 Dec 2026): <data>/.minecraft shared by most clusters, clusters/<name> for
+/// one with a folder of its own, shared/<group>. <data> = %APPDATA%\Polyfrost\OneClient or ~/.local/share/Polyfrost/
+/// OneClient; older installs %LOCALAPPDATA%\Polyfrost\OneClient\data or ~/.local/share/oneclient.
+fn oneclient_logs() -> Vec<PathBuf> {
+    let env = |k: &str| std::env::var_os(k).map(PathBuf::from);
+    let share = env("XDG_DATA_HOME").or_else(|| env("HOME").map(|h| h.join(".local/share")));
+    let datas = [env("APPDATA").map(|a| a.join("Polyfrost/OneClient")), env("LOCALAPPDATA").map(|a| a.join("Polyfrost/OneClient/data")),
+                 share.clone().map(|s| s.join("Polyfrost/OneClient")), share.map(|s| s.join("oneclient"))];
+    let mut v = vec![];
+    for d in datas.into_iter().flatten().filter(|d| d.is_dir()) {
+        v.push(d.join(".minecraft/logs/latest.log"));
+        v.extend(instance_logs(&[d.join("clusters"), d.join("shared")]));
+    }
+    v
+}
+
+/// logs/latest.log of every instance under these folders (an instance keeps its game in itself, .minecraft or minecraft)
+fn instance_logs(roots: &[PathBuf]) -> Vec<PathBuf> {
+    let mut v = vec![];
+    for r in roots {
+        let Ok(rd) = std::fs::read_dir(r) else { continue };
+        for e in rd.flatten().filter(|e| e.path().is_dir()) {
+            for sub in ["", ".minecraft", "minecraft"] {
+                v.push(e.path().join(sub).join("logs/latest.log"));
+            }
+        }
+    }
+    v
+}
+
 fn home() -> Option<PathBuf> {
     if cfg!(windows) { std::env::var("APPDATA").ok().map(|d| PathBuf::from(d).join(".minecraft")) } else { std::env::var("HOME").ok().map(|d| PathBuf::from(d).join(".minecraft")) }
 }
 
 pub fn run(stop: Stop) {
+    // the Flatpak sees neither the game's process nor ~/.minecraft: say so instead of waiting for ever
+    let seen = home().is_some_and(|h| h.exists()) || launcher_roots().iter().any(|r| r.exists());
+    if super::flatpak() && !seen && log_file().is_none() {
+        super::set_status(Src::Minecraft, &super::not_found("Minecraft"));
+        return;
+    }
     super::set_status(Src::Minecraft, "Waiting for the game");
     let mut at: Option<(PathBuf, u64)> = None;
     let mut mc = Mc::default();
@@ -130,4 +194,19 @@ mod tests {
         assert_eq!(f(&mut m, "Steve joined the game"), None);
         assert_eq!(f(&mut m, "<Alex> Bob was slain by Steve"), None);
     }
+    #[test]
+    fn other_launchers_logs_are_found() {
+        let d = std::env::temp_dir().join(format!("echo-mc-launchers-{}", std::process::id()));
+        let prism = d.join("PrismLauncher/instances/Fabric 1.21/.minecraft/logs");
+        let cf = d.join("curseforge/minecraft/Instances/ATM9/logs");
+        std::fs::create_dir_all(&prism).unwrap();
+        std::fs::create_dir_all(&cf).unwrap();
+        std::fs::write(prism.join("latest.log"), "x").unwrap();
+        std::fs::write(cf.join("latest.log"), "x").unwrap();
+        let found: Vec<PathBuf> = instance_logs(&[d.join("PrismLauncher/instances"), d.join("curseforge/minecraft/Instances")])
+            .into_iter().filter(|p| p.exists()).collect();
+        assert_eq!(found, [prism.join("latest.log"), cf.join("latest.log")]);
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
 }

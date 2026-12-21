@@ -13,6 +13,16 @@ export const ZONES = [
   return { ...Z, day: (t = Math.floor(Date.now() / 1000)) => (f ? f.format(new Date(t * 1000)) : new Date(t * 1000).toISOString().slice(0, 10)) };
 });
 export const UTC = ZONES[0];
+
+/// 19 Dec 2026: the half hour of the day in a zone (0 = 00:00-00:29 ... 47 = 23:30-23:59). The update check counts
+/// each PC's FIRST check of the day under it (key apph:<os>:<slot>), so the admin page can say how many PCs a day had
+/// by this time of day and compare days at the same hour.
+const hm = new Map();
+export function slotOf(Z, t = Math.floor(Date.now() / 1000)) {
+  if (!hm.has(Z.tz)) hm.set(Z.tz, new Intl.DateTimeFormat("en-GB", { timeZone: Z.tz, hour: "2-digit", minute: "2-digit", hourCycle: "h23" }));
+  const [h, m] = hm.get(Z.tz).format(new Date(t * 1000)).split(":").map(Number);
+  return h * 2 + (m >= 30 ? 1 : 0);
+}
 /// ?tz=cph / ny from the admin page; anything else = UTC
 export const zoneOf = (name) => ZONES.find((Z) => Z.z && Z.z === name) || UTC;
 

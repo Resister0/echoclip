@@ -6,10 +6,10 @@ const CSS = `
 dialog.mk{margin:auto;width:min(480px,calc(100vw - 32px));max-height:calc(100dvh - 32px);padding:24px;border-radius:20px;border:1px solid #ffffff1f;background:#151515;color:#efefef;color-scheme:dark;font:16px/1.5 "Host Grotesk",system-ui,sans-serif}
 dialog.mk::backdrop{background:#000b}
 .mk *{box-sizing:border-box}.mk h3{margin:0 0 6px;font-size:20px;font-weight:500;letter-spacing:-.02em;line-height:1.2}.mk .sub{margin:0;color:#c4c4c4;font-size:15px}
-.mk label.fl{display:grid;gap:6px;margin-top:16px;font-size:14px;color:#c4c4c4}.mk :is(input:not([type=checkbox]),select){width:100%;min-height:44px;padding:0 14px;border-radius:12px;border:1px solid #ffffff2b;background:#0a0a0a;color:#efefef;font:inherit;font-size:16px}
+.mk label.fl{display:grid;gap:6px;margin-top:16px;font-size:14px;color:#c4c4c4}.mk :is(input:not([type=checkbox]),select){width:100%;min-height:44px;padding:0 14px;border-radius:10px;border:1px solid #ffffff2b;background:#0a0a0a;color:#efefef;font:inherit;font-size:16px}
 .mk .ck{display:flex;gap:10px;align-items:center;min-height:36px;margin-top:10px;font-size:15px;cursor:pointer}.mk .ck input{width:18px;height:18px;margin:0;accent-color:#7c5cff}
-.mk .qk{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}.mk button{min-height:44px;padding:0 18px;border-radius:999px;border:1px solid #ffffff2b;background:none;color:#efefef;font:inherit;font-weight:500;cursor:pointer}.mk button:hover{background:#ffffff12}
-.mk .qk button{min-height:32px;padding:0 12px;font-size:13px;font-weight:400;color:#c4c4c4}
+.mk .qk{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}.mk button{transition:background-color .15s ease,color .15s ease,border-color .15s ease;min-height:44px;padding:0 18px;border-radius:999px;border:1px solid #ffffff2b;background:none;color:#efefef;font:inherit;font-weight:500;cursor:pointer}.mk button:hover{background:#ffffff12}
+.mk .qk button{min-height:32px;padding:0 12px;font-size:12.5px;font-weight:400;color:#c4c4c4}
 .mk .act{display:flex;justify-content:flex-end;gap:10px;margin-top:20px}.mk .go{background:#6a4cf5;border-color:#6a4cf5}.mk .go:hover{background:#7c5cff}.mk button.danger{background:#c93a32;border-color:#c93a32;color:#fff}.mk button.danger:hover{background:#d94a41}
 .mk .err{min-height:1.4em;margin-top:12px;color:#ff8b84;font-size:14px}.mk :focus-visible{outline:2px solid #a996ff;outline-offset:2px}`;
 export function kit(me) {
@@ -33,7 +33,7 @@ export function kit(me) {
     document.body.append(d);
     d.querySelectorAll("[data-q]").forEach((b) => b.onclick = () => { d.querySelector(`[name=${b.dataset.q}]`).value = b.textContent; });
     $(".no", d).onclick = () => d.close();
-    d.onclose = () => d.remove();
+    d.onclose = () => setTimeout(() => d.remove(), 220);
     $("form", d).onsubmit = async (e) => {
       e.preventDefault();
       const v = {};
@@ -68,6 +68,7 @@ export function kit(me) {
     lift: (who, done, name) => ask(`Lift the suspension of ${name}`, "Links hidden with it work again.", [why(false)], "Lift it", false, (v) => then(done)(post("/mod/suspend", { who, days: 0, why: v.why }))),
     warn: (who, done, name) => ask(`Write to ${name}`, "A mail from Echo's moderators. You don't see the address; answers go to Echo's support.", [{ k: "why", label: "Message", ph: "What it's about" }], "Send", false, (v) => then(done)(post("/mod/warn", { who, ...v }))),
     rename: (who, done) => ask(`Change @${who}`, "", [{ k: "to", label: "New @name", ph: "empty = a random one (user_123456)", max: 21 }, { k: "block_old", type: "check", label: `Nobody can take @${who} again`, on: true }], "Change @name", false, (v) => then(() => done(v.to))(post("/mod/profile-handle", { who, ...v }))),
+    nick: (who, done, now) => ask(`Change @${who}'s name`, "The name shown big on their profile, their clips and comments. Empty = their @name.", [{ k: "name", label: "Name", ph: now || who, max: 32 }, { k: "why", label: "Why (optional, goes in the mail)", ph: "Short and plain" }, { k: "mail", type: "check", label: "Mail them" }], "Change name", false, (v) => then(done)(post("/mod/name", { who, ...v }))),
     rmprof: (who, done) => ask(`Remove @${who}'s profile`, "Page, picture, pins and follows are gone. Their clips and links stay.", [{ k: "block", type: "check", label: `Nobody can take @${who} again`, on: true }], "Remove profile", true, (v) => then(done)(post("/mod/profile-takedown", { handle: who, ...v }))),
     // the badges this moderator may give (the admin: all of them), ticked = they have it; only the changed ones are sent
     badges: async (who, done) => {
@@ -83,7 +84,7 @@ export function kit(me) {
     // admin only: moderator, helper (reports and small fixes) or neither
     role: async (who, done) => {
       const r = await api("GET", "/mod/person?who=" + encodeURIComponent(who)), now = (r.ok && r.x.role) || "";
-      const opts = [["", "No role"], ["helper", "Helper: reports, hiding, notes"], ["mod", "Moderator: also suspends, renames, removes"]];
+      const opts = [["", "No role"], ["helper", "Helper: reports, hiding, notes"], ["mod", "Moderator: also suspends, renames, removes"], ["admin", "Admin: also echoclip.link/admin"]];
       ask(`Role of ${who}`, "They see the moderation bar and /mod while they have one.", [{ k: "role", label: "Role", type: "select", options: [opts.find((o) => o[0] === now), ...opts.filter((o) => o[0] !== now)] }], "Save", false,
         (v) => then(done)(post("/mod/role", { who, role: v.role })));
     },

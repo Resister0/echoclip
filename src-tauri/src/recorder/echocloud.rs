@@ -48,6 +48,9 @@ static EC_PREMIUM: std::sync::atomic::AtomicU8 = std::sync::atomic::AtomicU8::ne
 pub fn ec_premium() -> Option<bool> {
     match EC_PREMIUM.load(Ordering::Relaxed) { 0 => None, n => Some(n == 2) }
 }
+/// for tests: what the server said about the plan
+#[cfg(test)]
+pub(crate) fn set_ec_premium(on: bool) { EC_PREMIUM.store(1 + on as u8, Ordering::Relaxed); }
 
 /// new keys were written: the streaming server must restart to use them
 pub(super) static EC_NEW_KEYS: AtomicBool = AtomicBool::new(false);
@@ -165,6 +168,17 @@ pub(super) fn ec_full() -> bool {
     EC.lock().map(|g| g.as_ref().map_or(false, |s| s.read_only)).unwrap_or(false)
 }
 
+/// a shared clip's title that was typed on echoclip.link
+pub struct SiteName {
+    /// the clip ("Valorant/x.mp4")
+    pub rel: String,
+    /// the link
+    pub id: String,
+    pub title: String,
+    /// when it was typed (unix s)
+    pub at: u64,
+}
+
 impl Recorder {
     /// Echo Cloud sign-in step 1: email the 6-digit code.
     pub fn echocloud_start(&self, email: &str) -> Result<(), String> {
@@ -185,6 +199,27 @@ impl Recorder {
         if cfg.ec_token.is_empty() { return Err("Sign in to Echo Cloud first".into()); }
         let j = ec_call(&ec_api(&cfg), "POST", "/checkout", &cfg.ec_token, Some(serde_json::json!({ "product_id": product_id })))?;
         log_line("echo cloud: opened the checkout");
+        open_web(j["url"].as_str().unwrap_or(""))
+    }
+
+    /// Can this account pay with crypto? While it isn't open for everybody, only the owner can. No answer = no.
+    pub fn echocloud_coin(&self) -> bool {
+        let cfg = self.settings();
+        ec_call(&ec_api(&cfg), "GET", "/coin", &cfg.ec_token, None).is_ok_and(|j| j["open"] == true || j["owner"] == true)
+    }
+
+    /// Open the page to pay for a plan: Polar's by card (the choice was made here, so the website doesn't ask again),
+    /// or NOWPayments' with crypto.
+    pub fn echocloud_buy(&self, product_id: &str, gb: u64, year: bool, coin: bool) -> Result<(), String> {
+        let cfg = self.settings();
+        if cfg.ec_token.is_empty() { return Err("Sign in to Echo Cloud first".into()); }
+        let (path, body) = if coin {
+            ("/coin/plan", serde_json::json!({ "gb": gb, "interval": if year { "year" } else { "month" } }))
+        } else {
+            ("/checkout", serde_json::json!({ "product_id": product_id, "way": "card" }))
+        };
+        let j = ec_call(&ec_api(&cfg), "POST", path, &cfg.ec_token, Some(body))?;
+        log_line(if coin { "echo cloud: opened the crypto payment" } else { "echo cloud: opened the checkout" });
         open_web(j["url"].as_str().unwrap_or(""))
     }
 
@@ -232,27 +267,36 @@ impl Recorder {
     /// How often each shared clip was watched on its share page: {clip name (no .mp4): views}. Only Echo Cloud
     /// links (echoclip.link/s/<id>) count; other clouds' links can't be counted.
     pub fn share_views(&self) -> Result<std::collections::BTreeMap<String, u64>, String> {
+        self.share_news().map(|(views, _)| views)
+    }
+
+    /// The same, with the titles that were typed on the site
+    pub fn share_news(&self) -> Result<(std::collections::BTreeMap<String, u64>, Vec<SiteName>), String> {
         let cfg = self.settings();
-        let mut out = std::collections::BTreeMap::new();
+        let mut out: (std::collections::BTreeMap<String, u64>, Vec<SiteName>) = Default::default();
         if cfg.ec_token.is_empty() {
             return Ok(out);
         }
         let now = now_unix();
-        let ids: Vec<(String, String)> = self.links().into_iter()
+        let ids: Vec<(String, String, String)> = self.links().into_iter()
             .filter(|(_, e)| e.expires == 0 || e.expires > now)
             .filter_map(|(rel, e)| {
                 let id = e.url.split("/s/").nth(1)?.split(['?', '#', '.']).next()?.to_string();
                 let stem = Path::new(&rel).file_stem()?.to_string_lossy().to_string();
-                (!id.is_empty()).then_some((stem, id))
+                (!id.is_empty()).then_some((stem, id, rel))
             }).collect();
         if ids.is_empty() {
             return Ok(out);
         }
         let v = ec_call(&ec_api(&cfg), "POST", "/shares/views", &cfg.ec_token,
-            Some(serde_json::json!({ "ids": ids.iter().map(|(_, i)| i.clone()).collect::<Vec<_>>() })))?;
-        for (stem, id) in ids {
+            Some(serde_json::json!({ "ids": ids.iter().map(|(_, i, _)| i.clone()).collect::<Vec<_>>() })))?;
+        for (stem, id, rel) in ids {
             if let Some(n) = v["views"][&id].as_u64() {
-                *out.entry(stem).or_insert(0) += n;
+                *out.0.entry(stem).or_insert(0) += n;
+            }
+            let typed = &v["names"][&id];
+            if let (Some(title), Some(at)) = (typed["title"].as_str(), typed["at"].as_u64()) {
+                out.1.push(SiteName { rel, id, title: title.into(), at });
             }
         }
         Ok(out)
@@ -443,5 +487,24 @@ mod discord_tests {
         assert_eq!(discord_answer(&json!({ "token": "short" })), None);
         let t = "a".repeat(64);
         assert_eq!(discord_answer(&json!({ "token": t, "email": " Me@X.dk " })), Some((t.clone(), "me@x.dk".into())));
+    }
+}
+
+#[cfg(test)]
+mod copy_line_tests {
+    use super::*;
+
+    /// The pricing page's "Links in 1440p": only with a plan, a sign-in and the switch in Settings > Cloud.
+    #[test]
+    fn copies_keep_1440_lines_with_premium_only() {
+        let lines = |switch: bool, token: &str, premium: bool| {
+            let cfg = crate::settings::Settings { cloud_1440: switch, ec_token: token.into(), ..Default::default() };
+            set_ec_premium(premium);
+            crate::recorder::Recorder::new(cfg).copy_lines()
+        };
+        assert_eq!(lines(true, "t", true), 1440);
+        assert_eq!(lines(false, "t", true), 1080);
+        assert_eq!(lines(true, "t", false), 1080);
+        assert_eq!(lines(true, "", true), 1080);
     }
 }

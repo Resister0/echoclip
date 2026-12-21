@@ -148,12 +148,14 @@ pub fn set(list: &[(String, u32)]) -> Vec<String> {
 
 /// a key or mouse button went down with these modifiers: runs its hotkeys, if any are set (never blocks: the keyboard
 /// hook calls it). 11 Dec 2026: one key can have several jobs (a clip and a screenshot) - each runs on its own thread.
-fn run_combo(vk: usize, ctrl: bool, alt: bool, shift: bool, win: bool) {
-    let Ok(c) = COMBOS.try_lock() else { return };
+/// true = the press is one of Echo's hotkeys (keys on clips leaves it out)
+fn run_combo(vk: usize, ctrl: bool, alt: bool, shift: bool, win: bool) -> bool {
+    let Ok(c) = COMBOS.try_lock() else { return false };
     let ids: Vec<u32> = c.iter().filter(|c| c.vk == vk && c.ctrl == ctrl && c.alt == alt && c.shift == shift && c.win == win).map(|c| c.seconds).collect();
     drop(c);
-    if ids.is_empty() || paused() { return; }
-    if first_fire() { run_all(ids); }
+    if ids.is_empty() { return false; }
+    if !paused() && first_fire() { run_all(ids); }
+    true
 }
 
 /// every job of one key press, each on its own thread (a clip save takes a moment, a screenshot must not wait for it)
@@ -190,24 +192,33 @@ fn mouse_wanted() -> bool {
 /// mouse button is set; otherwise it looks once a second whether one is.
 fn mouse_loop() {
     use windows::Win32::UI::Input::KeyboardAndMouse::{GetAsyncKeyState, VK_CONTROL, VK_LWIN, VK_MENU, VK_RWIN, VK_SHIFT};
-    let mut was = [false; 3];
+    // 21 Dec 2026: keys on clips also wants left and right (the first two); they're only read while it's on and a game
+    // is in front, and never run a hotkey
+    const ALL: [usize; 5] = [0x01, 0x02, 0x04, 0x05, 0x06];
+    let mut was = [false; 5];
     loop {
-        if !mouse_wanted() {
-            was = [false; 3];
+        let trail = crate::keytrail::wanted();
+        let hot = mouse_wanted();
+        if !hot && !trail {
+            was = [false; 5];
             std::thread::sleep(std::time::Duration::from_secs(1));
             continue;
         }
         std::thread::sleep(std::time::Duration::from_millis(10));
         // SAFETY: GetAsyncKeyState only reads the global key state
         let held = |v: u16| unsafe { (GetAsyncKeyState(v as i32) as u16 & 0x8000) != 0 };
-        for (i, vk) in MOUSE_VKS.iter().enumerate() {
+        for (i, vk) in ALL.iter().enumerate() {
             let down = held(*vk as u16);
             if down == was[i] { continue; }
             was[i] = down;
-            ptt_event(*vk, down);
-            if down {
-                run_combo(*vk, held(VK_CONTROL.0), held(VK_MENU.0), held(VK_SHIFT.0), held(VK_LWIN.0) || held(VK_RWIN.0));
+            let mut fired = false;
+            if hot && MOUSE_VKS.contains(vk) {
+                ptt_event(*vk, down);
+                if down {
+                    fired = run_combo(*vk, held(VK_CONTROL.0), held(VK_MENU.0), held(VK_SHIFT.0), held(VK_LWIN.0) || held(VK_RWIN.0));
+                }
             }
+            if trail { crate::keytrail::note(|g| crate::keytrail::win_kind(*vk, g), down, fired); }
         }
     }
 }
@@ -235,7 +246,10 @@ unsafe extern "system" fn hook(code: i32, w: WPARAM, l: LPARAM) -> LRESULT {
                 let alt = held(VK_MENU.0) || msg == WM_SYSKEYDOWN && k.flags.0 & 0x20 != 0;
                 let shift = held(VK_SHIFT.0);
                 let win = held(VK_LWIN.0) || held(VK_RWIN.0);
-                run_combo(vk, ctrl, alt, shift, win);
+                let fired = run_combo(vk, ctrl, alt, shift, win);
+                crate::keytrail::note(|g| crate::keytrail::win_kind(vk, g), true, fired);
+            } else if up {
+                crate::keytrail::note(|g| crate::keytrail::win_kind(vk, g), false, false);
             }
         }
     }

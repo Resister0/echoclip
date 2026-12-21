@@ -198,6 +198,8 @@ fn raise(_: &AppWindow, _: Option<String>) {}
 
 /// Wayland: xdg_activation_v1.activate(token, Echo's surface), on winit's own connection (like wl_dnd.rs).
 #[cfg(target_os = "linux")]
+pub use wl::token_for_other;
+#[cfg(target_os = "linux")]
 mod wl {
     use crate::AppWindow;
     use raw_window_handle::{HasDisplayHandle, HasWindowHandle, RawDisplayHandle, RawWindowHandle};
@@ -211,6 +213,40 @@ mod wl {
     #[derive(Default)]
     struct St {
         token: Option<String>,
+    }
+
+    /// 21 Dec 2026: a token for another program Echo starts (the browser for a link), so KWin lets its window come
+    /// forward: without one the share page opened behind Echo. KWin grants it while Echo's window is in front, which it
+    /// is when a button in it was clicked. None on X11 or when the compositor says no.
+    pub fn token_for_other(a: &AppWindow) -> Option<String> {
+        let wh = a.window().window_handle();
+        let dh = wh.display_handle().ok()?;
+        let RawDisplayHandle::Wayland(d) = dh.as_raw() else { return None };
+        let h = wh.window_handle().ok()?;
+        let RawWindowHandle::Wayland(w) = h.as_raw() else { return None };
+        // SAFETY: winit's live Wayland display; from_foreign_display borrows it and never closes it.
+        let backend = unsafe { wayland_backend::client::Backend::from_foreign_display(d.display.as_ptr() as *mut _) };
+        let conn = Connection::from_backend(backend);
+        // SAFETY: winit's live surface of this window, which stays open while the connection uses it.
+        let sid = unsafe { wayland_backend::client::ObjectId::from_ptr(WlSurface::interface(), w.surface.as_ptr() as *mut _) }.ok()?;
+        let surface = WlSurface::from_id(&conn, sid).ok()?;
+        let (globals, mut q) = registry_queue_init::<St>(&conn).ok()?;
+        let qh = q.handle();
+        let act: XdgActivationV1 = globals.bind(&qh, 1..=1, ()).ok()?;
+        let mut st = St::default();
+        let t = act.get_activation_token(&qh, ());
+        t.set_surface(&surface);
+        t.set_app_id("echo".into());
+        t.commit();
+        for _ in 0..10 {
+            if st.token.is_some() || q.roundtrip(&mut st).is_err() {
+                break;
+            }
+        }
+        t.destroy();
+        act.destroy();
+        let _ = conn.flush();
+        st.token
     }
 
     /// Ok("portal token" / "own token" / "X11"), or why not

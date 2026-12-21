@@ -12,33 +12,33 @@ html{color-scheme:dark;--g:24px}@media(min-width:640px){html{--g:48px}}@media(mi
 body{min-height:100vh;display:flex;flex-direction:column;background:#0a0a0a;color:#efefef;font:16px/1.5 "Host Grotesk",system-ui,-apple-system,"Segoe UI",sans-serif;-webkit-font-smoothing:antialiased}
 .w{width:100%;max-width:1440px;margin:0 auto;padding-left:var(--g);padding-right:var(--g)}
 a{color:#efefef;text-decoration:underline;text-underline-offset:3px;text-decoration-color:#efefef44}a:hover{text-decoration-color:currentColor}
-:focus-visible{outline:2px solid #a996ff;outline-offset:3px}
+:focus-visible{outline:2px solid var(--ec-link,#a996ff);outline-offset:3px}
 .bar{height:72px;display:flex;align-items:center;gap:16px;border-bottom:1px solid #ffffff14}
 .brand{display:flex;align-items:center;gap:10px;min-height:44px;font-weight:500;font-size:20px;letter-spacing:-.02em;text-decoration:none}
-.logo{width:30px;height:30px;border-radius:9px;background:#7c5cff;display:grid;place-items:center;flex:none}
+.logo{width:30px;height:30px;border-radius:10px;background:#7c5cff;display:grid;place-items:center;flex:none}
 .bar .btn{margin-left:auto}
 main{flex:1;padding-top:64px;padding-bottom:72px}main:has(>.two){display:grid;grid-template-columns:minmax(0,1fr);align-content:center}
 .two{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,7fr);gap:40px 64px;align-items:center}
 h1{font-weight:500;font-size:clamp(38px,3vw + 22px,60px);line-height:1.04;letter-spacing:-.04em;text-wrap:balance}
-h2{font-weight:500;font-size:18px;letter-spacing:-.01em}
-.lead{margin-top:20px;font-size:18px;color:#d6d6d6;max-width:46ch}
+h2{font-weight:500;font-size:17px;letter-spacing:-.01em}
+.lead{margin-top:20px;font-size:17px;color:#d6d6d6;max-width:46ch}
 .fine{font-size:14px;color:#c4c4c4}
 .acts{display:flex;flex-wrap:wrap;gap:12px;margin-top:32px}
 .btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:44px;padding:0 20px;border:0;border-radius:999px;font:500 16px/1 "Host Grotesk",system-ui,sans-serif;text-decoration:none;color:#efefef;background:transparent;cursor:pointer;transition:transform .15s,background .15s}
-.btn.p{background:#6a4cf5;color:#fff}.btn.p:hover{background:#7c5cff}.btn.s{box-shadow:inset 0 0 0 1px #ffffff2b}.btn.s:hover{background:#ffffff12}
+.btn.p{background:var(--p-action,#6a4cf5);color:#fff}.btn.p:hover{background:var(--p-accent,#7c5cff)}.btn.s{box-shadow:inset 0 0 0 1px #ffffff2b}.btn.s:hover{background:#ffffff12}
 .btn:active{transform:scale(.98)}
 .cls{display:grid;grid-template-columns:1fr 1fr;gap:20px}
 .cl>span{position:relative;display:block;aspect-ratio:16/9;border-radius:14px;overflow:hidden;box-shadow:0 0 0 1px #ffffff1f;background:#151515}
 .cl img{width:100%;height:100%;object-fit:cover;display:block;transition:transform .5s cubic-bezier(.2,.8,.2,1)}.cl:hover img{transform:scale(1.03)}
-.cl b{position:absolute;right:8px;bottom:8px;font-size:13px;font-weight:500;background:#000c;padding:1px 7px;border-radius:6px}
+.cl b{position:absolute;right:8px;bottom:8px;font-size:12.5px;font-weight:500;background:#000c;padding:1px 7px;border-radius:6px}
 .cl p{margin-top:10px;font-size:15px;font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.hole>span{display:grid;place-items:center;background:#7c5cff14;box-shadow:none;border:2px dashed #7c5cff80}
-.hole svg{width:40px;height:40px;fill:none;stroke:#a996ff;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
+.hole>span{display:grid;place-items:center;background:rgba(var(--accent-rgb,124,92,255),.08);box-shadow:none;border:2px dashed rgba(var(--accent-rgb,124,92,255),.50)}
+.hole svg{width:40px;height:40px;fill:none;stroke:var(--ec-link,#a996ff);stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
 .shot img{display:block;width:100%;height:auto;transition:transform .6s cubic-bezier(.2,.8,.2,1)}.shot:hover img{transform:scale(1.02)}
 .card{background:#151515;border:1px solid #ffffff1f;border-radius:20px;padding:32px}
 .next{list-style:none;padding:0;margin:16px 0 0;display:grid;gap:12px;counter-reset:n;color:#c4c4c4}
 .next li{counter-increment:n;position:relative;padding-left:44px;min-height:28px}
-.next li::before{content:counter(n);position:absolute;left:0;top:-2px;width:28px;height:28px;border-radius:50%;display:grid;place-items:center;font-size:14px;font-weight:500;color:#d6ccff;background:#7c5cff3d}
+.next li::before{content:counter(n);position:absolute;left:0;top:-2px;width:28px;height:28px;border-radius:50%;display:grid;place-items:center;font-size:14px;font-weight:500;color:#d6ccff;background:rgba(var(--accent-rgb,124,92,255),.24)}
 footer{border-top:1px solid #ffffff14;padding-top:24px;padding-bottom:32px;font-size:14px;color:#a3a3a3;display:flex;flex-wrap:wrap;gap:4px 24px}
 footer a{color:#c4c4c4;text-decoration:none;display:inline-flex;align-items:center;min-height:32px}footer a:hover{color:#efefef;text-decoration:underline}
 footer span{margin-right:auto;display:inline-flex;align-items:center;min-height:32px}
@@ -67,7 +67,7 @@ export function shell(title, main, { status = 200, css = "", script = "" } = {})
 ${script ? `<script src="${script}" defer></script>` : ""}</body></html>`, { status, headers: script ? { ...HEADERS, "content-security-policy": CSP + "; script-src 'self'; connect-src 'self'" } : HEADERS });
 }
 
-const acts = (list) => `<div class="acts">${list.map(([text, href], i) => `<a class="btn ${i ? "s" : "p"}" href="${esc(href)}">${esc(text)}</a>`).join("")}</div>`;
+export const acts = (list) => `<div class="acts">${list.map(([text, href], i) => `<a class="btn ${i ? "s" : "p"}" href="${esc(href)}">${esc(text)}</a>`).join("")}</div>`;
 const words = (title, text, list) => `<div><h1>${esc(title)}</h1><p class="lead">${text}</p>${list ? acts(list) : ""}</div>`;
 // four clips like they look in Echo; on a page about a missing clip one of them is the empty place it left
 const CLIPS = [["ow1", "Overwatch 2", "0:35"], ["cs1", "Counter-Strike 2", "0:28"], ["gi1", "Genshin Impact", "1:01"], ["sw1", "Star Wars Battlefront II", "0:59"]];
@@ -81,18 +81,7 @@ export const goneHtml = () => shell("This clip is gone",
 /// A page with a title, one line and buttons, next to the app.
 export const messageHtml = (title, text, list, status = 200) => shell(title, `<div class="two">${words(title, esc(text), list)}${clips(false)}</div>`, { status });
 
-const STEPS = (list) => `<ol class="next">${list.map((x) => `<li>${x}</li>`).join("")}</ol>`;
-
-export function thanksPlan(size) {
-  return shell("Echo Premium", `<div class="two">${words(size ? `${size} of space is on the way` : "Your new space is on the way", "Echo Premium is on. You can close this tab and go back to Echo.", [["Get Echo for another PC", "/download"]])}
-<div class="card"><div class="space"><b>${esc(size || "Echo Cloud")}</b><i></i></div><h2>What happens now</h2>${STEPS([
-    "Echo shows the new space within a minute, under Settings → Cloud.",
-    "Your profile gets its badge, the ring and room for 12 pinned clips.",
-    "The receipt comes by email from Polar. You can change or cancel the plan in Echo, under Settings → Cloud."])}</div></div>`, { css: `
-.space{margin-bottom:28px}.space b{display:block;font-size:clamp(28px,1vw + 24px,38px);font-weight:500;letter-spacing:-.03em;line-height:1.1}
-.space i{display:block;height:14px;margin-top:16px;border-radius:99px;background:linear-gradient(90deg,#5b3df0,#8e74ff);transform-origin:0 50%}
-@keyframes grow{from{transform:scaleX(.06)}}@media(prefers-reduced-motion:no-preference){.space i{animation:grow 1.2s .3s cubic-bezier(.2,.8,.2,1) both}}` });
-}
+export const STEPS = (list) => `<ol class="next">${list.map((x) => `<li>${x}</li>`).join("")}</ol>`;
 
 const WHY = { wrong: "That isn't the password.", slow: "Too many tries. Wait an hour and try again.", used: "Somebody just used the last view." };
 /// The page in front of a link with a password or a number of views. /gate.js lets its owner and moderators in.
@@ -110,8 +99,8 @@ ${pw ? `<label for="pw">Password</label><input id="pw" name="pw" type="password"
 .gate{display:grid;gap:8px;max-width:420px;margin-top:32px}.gate label{font-weight:500}.gate .btn{margin-top:8px;justify-self:start}
 .gate input{height:48px;padding:0 16px;border-radius:14px;border:1px solid #ffffff33;background:#151515;color:#efefef;font:inherit}
 .gerr{color:#ff8b84;margin-top:4px}.gnote{margin-top:20px;max-width:46ch}
-.lock{display:grid;place-items:center;aspect-ratio:16/9;border-radius:20px;border:1px solid #ffffff1f;background:radial-gradient(90% 120% at 100% 0%,#7c5cff38,transparent 60%),#151515}
-.lock svg{width:84px;height:84px;fill:none;stroke:#a996ff;stroke-width:1.2;stroke-linecap:round;stroke-linejoin:round}
+.lock{display:grid;place-items:center;aspect-ratio:16/9;border-radius:20px;border:1px solid #ffffff1f;background:radial-gradient(90% 120% at 100% 0%,rgba(var(--accent-rgb,124,92,255),.22),transparent 60%),#151515}
+.lock svg{width:84px;height:84px;fill:none;stroke:var(--ec-link,#a996ff);stroke-width:1.2;stroke-linecap:round;stroke-linejoin:round}
 @media(max-width:900px){.lock{display:none}}` });
 }
 
@@ -123,16 +112,16 @@ fieldset{border:0;padding:0;min-width:0}legend,.lb{display:block;padding:0;font-
 form{margin-top:32px}
 .rs{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:12px}
 .r{display:flex;align-items:center;gap:12px;min-height:52px;padding:0 16px;border-radius:14px;border:1px solid #ffffff1f;background:#151515;cursor:pointer;transition:border-color .15s,background .15s}
-.r:hover{border-color:#ffffff4d}.r:has(:checked){border-color:#7c5cff;background:#7c5cff24}
+.r:hover{border-color:#ffffff4d}.r:has(:checked){border-color:var(--p-accent,#7c5cff);background:rgba(var(--accent-rgb,124,92,255),.14)}
 .r input{appearance:none;width:20px;height:20px;margin:0;flex:none;border-radius:50%;border:2px solid #8c8c8c;transition:border-color .15s,border-width .15s}.r input:checked{border:6px solid #8e74ff}
-.r:has(:focus-visible){outline:2px solid #a996ff;outline-offset:2px}.r input:focus-visible{outline:none}
+.r:has(:focus-visible){outline:2px solid var(--ec-link,#a996ff);outline-offset:2px}.r input:focus-visible{outline:none}
 textarea,input[type=email]{display:block;width:100%;margin-top:10px;padding:13px 16px;font:inherit;color:#efefef;background:#151515;border:1px solid #ffffff1f;border-radius:14px}
-textarea{min-height:120px;resize:vertical}textarea:hover,input[type=email]:hover{border-color:#ffffff4d}textarea:focus,input[type=email]:focus{outline:2px solid #7c5cff;outline-offset:-1px}
+textarea{min-height:120px;resize:vertical}textarea:hover,input[type=email]:hover{border-color:#ffffff4d}textarea:focus,input[type=email]:focus{outline:2px solid var(--p-accent,#7c5cff);outline-offset:-1px}
 ::placeholder{color:#8c8c8c}
 form .btn{margin-top:28px}
-.what{overflow:hidden;padding:0}.what .q{font-weight:400;white-space:pre-wrap;overflow-wrap:anywhere}.what .pic{aspect-ratio:16/9;background:linear-gradient(135deg,#7c5cff33,#1e1e23);display:grid;place-items:center}.what .pic img{width:100%;height:100%;object-fit:cover;display:block}
-.what .pic.av img,.what .pic.av b{width:112px;height:112px;border-radius:50%}.what .pic.av b{display:grid;place-items:center;font-size:44px;font-weight:500;color:#fff}
-.what .t{padding:20px 24px}.what strong{display:block;font-weight:500;font-size:18px;overflow-wrap:anywhere}.what small{font-size:14px;color:#c4c4c4}
+.what{overflow:hidden;padding:0}.what .q{font-weight:400;white-space:pre-wrap;overflow-wrap:anywhere}.what .pic{aspect-ratio:16/9;background:linear-gradient(135deg,rgba(var(--accent-rgb,124,92,255),.20),#1e1e23);display:grid;place-items:center}.what .pic img{width:100%;height:100%;object-fit:cover;display:block}
+.what .pic.av img,.what .pic.av b{width:112px;height:112px;border-radius:50%}.what .pic.av b{display:grid;place-items:center;font-size:44px;font-weight:500;color:#fff}.what .pic.av b:not(:has(*)){display:block;text-align:center;align-content:center;text-box:trim-both cap alphabetic}
+.what .t{padding:20px 24px}.what strong{display:block;font-weight:500;font-size:17px;overflow-wrap:anywhere}.what small{font-size:14px;color:#c4c4c4}
 .side{display:grid;gap:24px}
 @media(max-width:900px){.rp{grid-template-columns:minmax(0,1fr)}}
 @media(max-width:560px){.rs{grid-template-columns:1fr}form .btn{width:100%}}`;

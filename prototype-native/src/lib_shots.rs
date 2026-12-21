@@ -255,10 +255,7 @@ pub fn wire(app: &AppWindow, clips: PathBuf) {
         app.global::<Shots>().on_open_folder(move || {
             let d = shots_dir(&c);
             let _ = std::fs::create_dir_all(&d);
-            #[cfg(windows)]
-            let _ = std::process::Command::new("explorer").arg(&d).spawn();
-            #[cfg(not(windows))]
-            let _ = crate::bgwork::spawn_reaped(std::process::Command::new("xdg-open").arg(&d)); // reaped
+            crate::open_folder(&d);
         });
     }
     {

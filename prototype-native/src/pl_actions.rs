@@ -131,9 +131,27 @@ fn vaapi_node() -> Option<String> {
     echo_core::recorder::vaapi_device()
 }
 
+/// The keyframe at or before `s0` (ffprobe; None = couldn't tell): where a stream copy from `s0` really starts.
+fn key_before(ff: &Path, src: &Path, s0: f64) -> Option<f64> {
+    let o = crate::edrender::hidden_cmd(&crate::edrender::ffprobe(ff))
+        .args(["-v", "error", "-select_streams", "v:0", "-skip_frame", "nokey", "-show_entries", "frame=pts_time", "-of", "csv=p=0"])
+        .args(["-read_intervals", &format!("{:.3}%{:.3}", (s0 - 10.0).max(0.0), s0 + 0.05)])
+        .arg(src).stdin(std::process::Stdio::null()).output().ok()?;
+    String::from_utf8_lossy(&o.stdout).lines().filter_map(|l| l.trim().trim_end_matches(',').parse::<f64>().ok()).filter(|&k| k <= s0 + 0.001).reduce(f64::max)
+}
+
+/// 19 Dec 2026: a copy would start more than a quarter second before the selection, so it re-encodes like Exact.
+/// Echo's recordings have a keyframe every 2 s (gsr -keyint 2): a copy moved the start back up to 2 s, and dragging
+/// the start a bit further and pressing Replace again changed nothing ("it doesn't trim past a certain point").
+pub fn copy_starts_early(s0: f64, key: Option<f64>) -> bool {
+    key.is_some_and(|k| s0 - k > 0.25)
+}
+
 /// Save copy / Replace: [s0, s1] of `src` into `out`. Cuts (`keep` = the parts that stay) or Exact = re-encode through
-/// the encoder chain above; otherwise a stream copy (starts at the keyframe before s0). `dur` = the whole clip's length.
+/// the encoder chain above; otherwise a stream copy, unless that would start well before s0 (copy_starts_early).
+/// `dur` = the whole clip's length.
 pub fn encode_trim(ff: &Path, src: &Path, s0: f64, s1: f64, exact: bool, keep: &[(f64, f64)], has_cuts: bool, dur: f64, out: &Path, tick: &dyn Fn(f64)) -> Result<(), String> {
+    let exact = exact || (!has_cuts && copy_starts_early(s0, key_before(ff, src, s0)));
     if let Some(d) = out.parent() {
         let _ = std::fs::create_dir_all(d);
     }
@@ -418,7 +436,10 @@ pub fn act(a: &AppWindow, p: &Rc<RefCell<Player>>, clip: &Path, thumbs: &Path, w
             let name = stem.clone();
             let (p2, th) = (p.clone(), thumbs.to_path_buf());
             confirm_box(a, "Replace original?", &format!("\"{name}\" will be overwritten with the trimmed part. This can't be undone."), "Replace", move |a| {
-                replace(a, &p2, ff, src, th, s0, s1);
+                // 17 Dec 2026 (bug hunt 2, R1): not while Echo uploads this clip - the upload kept sending the old file
+                // and the cloud kept the untrimmed clip for good. Waits like rename / move do.
+                let rel = crate::rec_core::rec().and_then(|r| r.rel_of(&src.to_string_lossy())).into_iter().collect();
+                crate::cloud::when_free(a, rel, "Trimming once the upload is done…", move |a| replace(a, &p2, ff, src, th, s0, s1));
             });
         }
         _ => return false,
@@ -489,7 +510,7 @@ fn replace(a: &AppWindow, p: &Rc<RefCell<Player>>, ff: PathBuf, src: PathBuf, th
                 let mut px = None;
                 if res.is_ok() {
                     // Echo's trim_clip(replace) drops these; the card picture + length are made again right away
-                    for x in ["strip.jpg", "strip2.jpg", "strip3.jpg", "scrub.jpg", "marks.json", "thumbt", "a1.m4a", "a2.m4a"] {
+                    for x in ["strip.jpg", "strip2.jpg", "strip3.jpg", "scrub.jpg", "marks.json", "deaths.json", "keys.json", "thumbt", "a1.m4a", "a2.m4a"] {
                         let _ = std::fs::remove_file(thumbs.join(format!("{stem}.{x}")));
                     }
                     let jpg = thumbs.join(format!("{stem}.jpg"));
@@ -652,9 +673,85 @@ pub fn wire_tags(a: &AppWindow, p: Rc<RefCell<Player>>) {
     }
 }
 
+/// The play line every frame while a clip plays (pl_clock.rs). Runs for the app's life.
+pub fn start_clock(app: &AppWindow, player: Rc<RefCell<Player>>, ds: Rc<crate::pl_seek::DragSeek>) -> slint::Timer {
+    let t = slint::Timer::default();
+    let w = app.as_weak();
+    t.start(slint::TimerMode::Repeated, crate::pl_clock::EVERY, move || {
+        let Some(a) = w.upgrade() else { return };
+        if !a.window().is_visible() || a.window().is_minimized() || ds.busy() {
+            return;
+        }
+        let Ok(p) = player.try_borrow() else { return };
+        if let Some(m) = p.mpv.as_ref().filter(|_| p.open) {
+            if let Some(f) = crate::pl_clock::playing_line(m) {
+                let pl = a.global::<Play>();
+                pl.set_snap(true);
+                pl.set_progress(f);
+                // keys on clips follow the line
+                if let Some(t) = m.val_f64("time-pos") { keys_frame(&a, t); }
+            }
+        }
+    });
+    t
+}
+
+// ---------------- keys on clips (21 Dec 2026) ----------------
+// A clip's keys are read when it opens; the Keys global (keys.slint) gets the play line's moment every frame while it
+// plays and on every seek. The working out is keys.rs.
+
+thread_local! {
+    /// the open clip's keys, and the last picture handed over (nothing is set while it doesn't change)
+    static KEYS: std::cell::RefCell<(Vec<crate::keys::Ev>, String)> = std::cell::RefCell::new((vec![], String::new()));
+}
+
+/// a clip opened in the player
+pub fn keys_open(a: &AppWindow, clip: &std::path::Path, thumbs: &std::path::Path) {
+    let ev = crate::keys::read(clip, thumbs);
+    let look = crate::rec_core::rec().map(|r| r.settings().keys_look).unwrap_or_default();
+    let k = a.global::<crate::Keys>();
+    k.set_on(!ev.is_empty());
+    k.set_look(look.into());
+    KEYS.with(|c| *c.borrow_mut() = (ev, String::new()));
+    keys_frame(a, 0.0);
+}
+
+/// the play line is at `t` seconds
+pub fn keys_frame(a: &AppWindow, t: f64) {
+    KEYS.with(|c| {
+        let mut c = c.borrow_mut();
+        if c.0.is_empty() { return; }
+        let k = a.global::<crate::Keys>();
+        let t = t as f32;
+        let (al, since) = crate::keys::state_at(&c.0, t);
+        let look = k.get_look();
+        let bars = if look == "lanes" { crate::keys::bars(&c.0, t) } else { vec![] };
+        // what changed since the last frame (a key, a fade step, a bar that moved)
+        let sig = format!("{al:?}{bars:?}");
+        if sig == c.1 { return; }
+        c.1 = sig;
+        k.set_a(slint::ModelRc::new(slint::VecModel::from(al.to_vec())));
+        if look == "pressed" {
+            let caps: Vec<crate::KeyCap> = crate::keys::shown(&al, &since).into_iter().map(|(id, a)| crate::KeyCap { id: id as i32, label: crate::keys::label(id).into(), a }).collect();
+            k.set_shown(slint::ModelRc::new(slint::VecModel::from(caps)));
+        }
+        if look == "lanes" {
+            k.set_bars(slint::ModelRc::new(slint::VecModel::from(bars.into_iter().map(|(lane, y0, y1)| crate::KeyBar { lane, y0, y1 }).collect::<Vec<_>>())));
+        }
+    });
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// a start between keyframes re-encodes; on (or just after) a keyframe, or unknown, it stays a fast copy
+    #[test]
+    fn a_start_between_keyframes_is_not_copied() {
+        assert!(copy_starts_early(5.3, Some(4.016)));
+        assert!(!copy_starts_early(4.1, Some(4.016)));
+        assert!(!copy_starts_early(5.3, None));
+    }
 
     /// a 12 s clip (picture + tone), cut down to 3-5 s and 8-10 s: 4 s left, and the bar's ticks climb towards 1
     #[test]
@@ -724,6 +821,31 @@ mod tests {
         encode_trim(ff, &src, 1.0, 6.0, true, &[(1.0, 6.0)], false, 8.0, &out, &|_| {}).unwrap();
         let d = crate::pl_media::duration(ff, &out).unwrap();
         assert!((d - 5.0).abs() < 0.2, "length {d}");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// keyframes every 2 s, the start at 5.3 s, no Exact: the copy would start at 4 s, so it re-encodes and the clip
+    /// is the 2.7 s asked for (it was 4.7 s, and moving the start a little further changed nothing)
+    #[test]
+    fn a_trim_between_keyframes_starts_where_it_was_asked() {
+        let ff = Path::new("ffmpeg");
+        let dir = std::env::temp_dir().join(format!("echo-trim-test3-{}", std::process::id()));
+        let _ = std::fs::create_dir_all(&dir);
+        let src = dir.join("in.mp4");
+        let made = std::process::Command::new(ff)
+            .args(["-hide_banner", "-loglevel", "error", "-y", "-f", "lavfi", "-i", "testsrc=size=320x180:rate=30:duration=10", "-f", "lavfi", "-i", "sine=duration=10", "-c:v", "libx264", "-g", "60", "-c:a", "aac", "-shortest"])
+            .arg(&src)
+            .status();
+        if !made.is_ok_and(|s| s.success()) {
+            eprintln!("no ffmpeg with libx264 here - skipped");
+            return;
+        }
+        let k = key_before(ff, &src, 5.3).expect("keyframe");
+        assert!((k - 4.0).abs() < 0.1, "keyframe {k}");
+        let out = dir.join("out.mp4");
+        encode_trim(ff, &src, 5.3, 8.0, false, &[(5.3, 8.0)], false, 10.0, &out, &|_| {}).unwrap();
+        let d = crate::pl_media::duration(ff, &out).unwrap();
+        assert!((d - 2.7).abs() < 0.2, "length {d}");
         let _ = std::fs::remove_dir_all(&dir);
     }
 

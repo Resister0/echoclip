@@ -114,12 +114,14 @@ pub fn start() {
         use tray_icon::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
         let menu = Menu::new();
         let rec_ok = rec_core::can_record();
+        // in Echo's language (bug hunt 2 H4: always English; the packs have these texts)
+        let tr = crate::i18n::tr;
         let items = [
-            MenuItem::with_id("open", "Open Echo", true, None),
-            MenuItem::with_id("save", "Save clip", rec_ok, None),
-            MenuItem::with_id("long", "Start / stop recording", rec_ok, None),
-            MenuItem::with_id("pause", "Pause / resume recording", rec_ok, None),
-            MenuItem::with_id("quit", "Quit", true, None),
+            MenuItem::with_id("open", tr("Open Echo"), true, None),
+            MenuItem::with_id("save", tr("Save clip"), rec_ok, None),
+            MenuItem::with_id("long", tr("Start / stop recording"), rec_ok, None),
+            MenuItem::with_id("pause", tr("Pause / resume recording"), rec_ok, None),
+            MenuItem::with_id("quit", tr("Quit"), true, None),
         ];
         let _ = menu.append_items(&[&items[0], &items[1], &items[2], &items[3], &items[4]]);
         MenuEvent::set_event_handler(Some(|e: MenuEvent| menu_action(e.id.0.as_str())));
@@ -145,6 +147,30 @@ pub fn start() {
     }
     #[cfg(target_os = "linux")]
     linux::start();
+}
+
+/// Echo's language changed (i18n::apply): the menu's texts follow at once. The Windows menu is built once at start, so
+/// it kept the old language until Echo was restarted (21 Dec 2026). UI thread.
+pub fn relang() {
+    #[cfg(windows)]
+    MENU.with(|m| {
+        let m = m.borrow();
+        let Some((menu, _)) = m.as_ref() else { return };
+        for kind in menu.items() {
+            let Some(i) = kind.as_menuitem() else { continue };
+            let english = match i.id().0.as_str() {
+                "open" => "Open Echo",
+                "save" => "Save clip",
+                "long" => "Start / stop recording",
+                "pause" => "Pause / resume recording",
+                "quit" => "Quit",
+                _ => continue,
+            };
+            i.set_text(crate::i18n::tr(english));
+        }
+    });
+    #[cfg(target_os = "linux")]
+    linux::relang();
 }
 
 pub fn stop() {
@@ -193,8 +219,9 @@ mod linux {
         }
         fn menu(&self) -> Vec<ksni::MenuItem<Self>> {
             use ksni::menu::StandardItem;
+            // in Echo's language (bug hunt 2 H4)
             let item = |label: &str, id: &'static str, enabled: bool| -> ksni::MenuItem<Self> {
-                StandardItem { label: label.into(), enabled, activate: Box::new(move |_: &mut Self| super::menu_action(id)), ..Default::default() }.into()
+                StandardItem { label: crate::i18n::tr(label), enabled, activate: Box::new(move |_: &mut Self| super::menu_action(id)), ..Default::default() }.into()
             };
             let mut m = Vec::new();
             if let Some(v) = &self.update {
@@ -257,6 +284,12 @@ mod linux {
     pub fn update_gone() {
         if let Some(h) = HANDLE.lock().unwrap_or_else(|e| e.into_inner()).as_ref() {
             h.update(|t: &mut EchoTray| t.update = None);
+        }
+    }
+    /// the menu is asked for again, so its texts come out in the new language
+    pub fn relang() {
+        if let Some(h) = HANDLE.lock().unwrap_or_else(|e| e.into_inner()).as_ref() {
+            h.update(|_: &mut EchoTray| {});
         }
     }
     pub fn stop() {

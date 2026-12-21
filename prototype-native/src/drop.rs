@@ -100,6 +100,18 @@ pub fn winit_event(wk: &slint::Weak<AppWindow>, win: &slint::Window, ev: &winit:
     }
 }
 
+/// Windows, Echo as administrator (windrop.rs): the files, dropped where the mouse is now. After the message they came
+/// with, since adding files talks to the window again.
+#[cfg(windows)]
+pub fn dropped_here(paths: Vec<PathBuf>) {
+    use slint::winit_030::WinitWindowAccessor;
+    let _ = slint::invoke_from_event_loop(move || {
+        let Some(a) = crate::UI.with(|u| u.borrow().as_ref().and_then(|w| w.upgrade())) else { return };
+        set_mouse(&a, a.window().with_winit_window(mouse).unwrap_or((0.0, 0.0)));
+        files_in(&a, paths);
+    });
+}
+
 /// files are in: act once they are all in (winit sends one DroppedFile per file) and the sidebar row under the
 /// mouse has answered
 fn files_in(a: &AppWindow, paths: Vec<PathBuf>) {
@@ -148,8 +160,11 @@ fn dropped(a: &AppWindow) {
     if paths.is_empty() {
         return;
     }
+    // how many and where, no names: a log says whether files arrive at all
+    let editor = a.get_player_open() && a.global::<crate::Ed>().get_open();
+    echo_core::recorder::log_line(&format!("drop: {} file(s) onto {}", paths.len(), if editor { "the editor" } else { "the library" }));
     // the editor: into the timeline (not the library); pictures / GIFs become stickers
-    if a.get_player_open() && a.global::<crate::Ed>().get_open() {
+    if editor {
         editor_files(a, paths);
         return;
     }

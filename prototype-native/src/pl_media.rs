@@ -175,6 +175,7 @@ pub fn sync_sounds(e: &crate::editor::Editor) {
             m.drain_events();
             m.set("volume", &format!("{vol:.0}"));
             m.set("speed", &format!("{sp:.3}"));
+            // asked, not the copy: right after its own seek the copy can be ~50 ms old (no picture, so no wait here)
             let cur = m.get_f64("time-pos");
             if cur.is_some_and(|c| (c - pos).abs() > 0.25) {
                 m.command(&["seek", &format!("{pos:.3}"), "absolute+exact"]);

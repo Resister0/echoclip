@@ -261,7 +261,9 @@ fn put(kind: Kind, s: SharedString, btn: Option<(&str, Box<dyn Fn()>)>) -> i32 {
         }
         // more than 3 messages: the oldest goes
         let msgs: Vec<i32> = (0..n.model.row_count()).filter_map(|i| n.model.row_data(i)).filter(|r| !r.prog && !r.out).map(|r| r.id).collect();
-        (id, (msgs.len() > 3).then(|| msgs[0]))
+        // (never this one: a long job's box keeps its early place when it turns into its result, and the result
+        // flashed away at once - 17 Dec 2026, bug hunt 2 H5)
+        (id, oldest_but(&msgs, id))
     });
     if let Some(e) = extra {
         note_out(e);
@@ -473,5 +475,20 @@ mod tests {
         assert_eq!(left(12.2), "12 s");
         assert_eq!(left(150.0), "2 min 30 s");
         assert_eq!(left(3725.0), "1 h 2 min");
+    }
+}
+
+/// more than 3 messages: the oldest that isn't `keep`
+fn oldest_but(msgs: &[i32], keep: i32) -> Option<i32> {
+    (msgs.len() > 3).then(|| msgs.iter().copied().find(|m| *m != keep)).flatten()
+}
+
+#[cfg(test)]
+mod evict_tests {
+    #[test]
+    fn a_finished_job_keeps_its_message() {
+        assert_eq!(super::oldest_but(&[7, 1, 2, 3], 7), Some(1));
+        assert_eq!(super::oldest_but(&[1, 2, 3, 4], 4), Some(1));
+        assert_eq!(super::oldest_but(&[1, 2, 3], 1), None);
     }
 }

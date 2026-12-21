@@ -7,18 +7,12 @@ import { Tr } from "i18n.slint"; // app languages (src/i18n.rs)
 import { PfClip, PBox, DIn, PRow, Label, PSwitch } from "lib_profile_parts.slint";
 import { Pp } from "lib_profile_page.slint";
 export { PfClip } from "lib_profile_parts.slint";
+import { PfBadge, BadgeSpot } from "badge_tip.slint";
+export { PfBadge } from "badge_tip.slint";
 
 export struct PfSwatch {
     hex: string,
     c: color,
-}
-
-// a badge, as the server sends it (a new one needs no new Echo)
-export struct PfBadge {
-    name: string,
-    about: string,
-    icon: string,
-    col: color,
 }
 
 export global Pf {
@@ -73,6 +67,7 @@ export global Pf {
     in property <string> letter;         // first letter of the name (no picture)
     // "save" / "make" / "pic" / "pic-x" / "view" / "pin" id / "unpin" id / "links" / "customize" / "setup" / "delete" / "retry"
     callback act(string, string);
+    callback delete-account();          // Settings > Cloud's Delete account… (its confirm box)
     // @name: lower case, a-z 0-9 _ only (Echo cleans it while you type)
     pure callback clean(string) -> string;
     // the rainbow swatch: open the colour picker under it (window position)
@@ -208,22 +203,7 @@ component Head inherits Rectangle {
                 }
                 for b in Pf.badges: Rectangle {
                     width: 22px;
-                    Rectangle {
-                        y: (parent.height - self.height) / 2;
-                        width: 22px;
-                        height: 22px;
-                        border-radius: T.r-s;
-                        background: b.col;
-                        Icon {
-                            width: 14px;
-                            height: 14px;
-                            commands: b.icon;
-                            stroke: white;
-                            stroke-width: 1.4px;
-                        }
-                        ba := TouchArea { }
-                        TipArea { text: b.name + " - " + b.about; hover: ba.has-hover; }
-                    }
+                    BadgeSpot { y: (parent.height - self.height) / 2; b: b; }
                 }
             }
             Text {
@@ -424,20 +404,23 @@ component LinkRow inherits TouchArea {
             horizontal-alignment: right;
             vertical-alignment: center;
         }
-        HorizontalLayout {
-            spacing: 6px;
+        // 19 Dec 2026: in a VerticalLayout so the buttons sit in the middle of the row (they sat ~9px high)
+        VerticalLayout {
             alignment: center;
             opacity: root.has-hover && !root.open ? 1 : 0;
-            Btn {
-                small: true;
-                enabled: !root.full;
-                text: Tr.t("+ Add to page");
-                clicked => { Pf.act("pin", root.c.id); }
-            }
-            Btn {
-                small: true;
-                text: Tr.t("Copy link");
-                clicked => { Pf.act("copy", root.c.url); }
+            HorizontalLayout {
+                spacing: 6px;
+                Btn {
+                    small: true;
+                    enabled: !root.full;
+                    text: Tr.t("+ Add to page");
+                    clicked => { Pf.act("pin", root.c.id); }
+                }
+                Btn {
+                    small: true;
+                    text: Tr.t("Copy link");
+                    clicked => { Pf.act("copy", root.c.url); }
+                }
             }
         }
     }
@@ -844,16 +827,29 @@ export component ProfilePanel inherits VerticalLayout {
                 }
             }
         }
-        PBox {
-            PRow {
-                label: Tr.t("Delete profile");
-                sub: Tr.t("Removes your page, picture, pins and follows. Your clips and share links stay.");
-                Btn {
-                    y: (parent.height - self.height) / 2;
-                    danger: true;
-                    text: Tr.t("Delete profile");
-                    clicked => { Pf.act("delete", ""); }
-                }
+    }
+    // both deletes together at the bottom of the page, away from the everyday buttons (the account's used to sit in
+    // the sign-in row at the top, next to Upgrade and Sign out)
+    if Pf.state == "ready" || Pf.state == "new" || Pf.state == "error": PBox {
+        if Pf.state == "ready": PRow {
+            label: Tr.t("Delete profile");
+            sub: Tr.t("Removes your page, picture, pins and follows. Your clips and share links stay.");
+            Btn {
+                y: (parent.height - self.height) / 2;
+                danger: true;
+                text: Tr.t("Delete profile");
+                clicked => { Pf.act("delete", ""); }
+            }
+        }
+        if Pf.state == "ready": Rectangle { height: 1phx; background: T.line.mix(T.bg, 0.6); }
+        PRow {
+            label: Tr.t("Delete account");
+            sub: Tr.t("Deletes your Echo Cloud account with every clip and share link in it. Clips on this PC stay.");
+            Btn {
+                y: (parent.height - self.height) / 2;
+                danger: true;
+                text: Tr.t("Delete account…");
+                clicked => { Pf.delete-account(); }
             }
         }
     }

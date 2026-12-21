@@ -6,12 +6,15 @@
   const esc = (t) => String(t ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
   let token = "";
   try { token = localStorage.getItem(KEY) || ""; } catch { /* private window */ }
-  if (!token) { location.replace("/signin?next=/links"); return; }
+  // ?clip=<id>: "Name, password and numbers" on a clip's page, so this one is wanted (also after signing in)
+  const want = (new URLSearchParams(location.search).get("clip") || "").replace(/[^a-z0-9]/g, "");
+  const signin = () => location.replace("/signin?next=" + encodeURIComponent(want ? "/links?clip=" + want : "/links"));
+  if (!token) { signin(); return; }
   const api = async (method, path, b) => {
     try {
       const r = await fetch(path, { method, headers: { "content-type": "application/json", authorization: "Bearer " + token }, body: b ? JSON.stringify(b) : undefined });
       const x = await r.json().catch(() => ({}));
-      if (r.status === 401) { try { localStorage.removeItem(KEY); } catch { /* fine */ } location.replace("/signin?next=/links"); }
+      if (r.status === 401) { try { localStorage.removeItem(KEY); } catch { /* fine */ } signin(); }
       return r.ok ? { x } : { no: x.error || "That didn't work. Try again in a moment.", need: x.need };
     } catch { return { no: "Couldn't reach echoclip.link. Try again in a moment." }; }
   };
@@ -48,17 +51,19 @@
     l.hidden ? `<span class="lk-tag bad">Taken down</span>` : "", l.expires ? `<span class="lk-tag">Until ${day(l.expires)}</span>` : ""].join("");
   const row = (l) => `<article class="lk-row" data-id="${l.id}">
       <a class="lk-pic" href="/s/${esc(l.name || l.id)}" tabindex="-1" aria-hidden="true">${l.password || l.max_views ? svg("lock") : l.thumb && !l.hidden ? `<img src="/s/${l.id}.jpg" alt="" loading="lazy" width="320" height="180">` : ""}${l.dur ? `<em>${len(l.dur)}</em>` : ""}</a>
-      <div class="lk-what"><h3><a href="/s/${esc(l.name || l.id)}">${esc(l.title)}</a></h3><p>${[l.game, day(l.created)].filter(Boolean).map(esc).join(" · ")}</p><div class="lk-tags">${state(l)}</div></div>
+      <div class="lk-what"><h3><a data-raw href="/s/${esc(l.name || l.id)}">${esc(l.title)}</a></h3><p>${[l.game, day(l.created)].filter(Boolean).map(esc).join(" · ")}</p><div class="lk-tags">${state(l)}</div></div>
       <button class="lk-url" type="button" data-a="copy" title="Copy the link"><span>${esc(addr(l))}</span>${svg("copy")}</button>
       <p class="lk-n"><b>${num(l.views)}</b>${l.views === 1 ? "view" : "views"}</p>
       <button class="lk-more" type="button" aria-label="More for this link">${svg("dots")}</button>
       <div class="lk-box" hidden></div></article>`;
   // without Premium what's set can still be taken off
   const lock = (set) => (premium || set ? "" : " disabled");
+  const wrap = (set) => (premium || set ? `<span class="lk-in">` : `<span class="lk-in shut" data-tip="Part of Echo Premium">`);
+  const shutIc = (set) => (premium || set ? "" : svg("lock"));
   function box(l) {
-    return `<form class="lk-form"><label>Name of the link<span class="lk-in"><span>${esc(location.host)}/s/</span><input name="name" maxlength="40" value="${esc(l.name)}" placeholder="${esc(l.id)}" autocomplete="off" spellcheck="false"${lock(l.name)}></span><small>The old address keeps working too.</small></label>
-      <label>Password<span class="lk-in"><input name="password" type="text" maxlength="64" autocomplete="off" spellcheck="false" placeholder="${l.password ? "A new password" : "None"}"${lock()}></span>${l.password ? `<label class="lk-off"><input type="checkbox" name="nopw">Take the password off</label>` : "<small>Asked once per browser, then again after 6 hours.</small>"}</label>
-      <label>Number of views<span class="lk-in"><input name="views" type="number" min="0" max="10000" inputmode="numeric" value="${l.max_views || ""}" placeholder="No limit"${lock(l.max_views)}></span><small>${l.max_views ? `${many(l.opens, "view", "views")} used so far.` : "The link stops after that many."}${l.max_views && premium ? " A new number starts from 0." : ""}</small></label>
+    return `<form class="lk-form"><label>Name of the link${wrap(l.name)}<span>${esc(location.host)}/s/</span><input name="name" maxlength="40" value="${esc(l.name)}" placeholder="${esc(l.id)}" autocomplete="off" spellcheck="false"${lock(l.name)}>${shutIc(l.name)}</span><small>The old address keeps working too.</small></label>
+      <label>Password${wrap()}<input name="password" type="text" maxlength="64" autocomplete="off" spellcheck="false" placeholder="${l.password ? "A new password" : "None"}"${lock()}>${shutIc()}</span>${l.password ? `<label class="lk-off"><input type="checkbox" name="nopw">Take the password off</label>` : "<small>Asked once per browser, then again after 6 hours.</small>"}</label>
+      <label>Number of views${wrap(l.max_views)}<input name="views" type="number" min="0" max="10000" inputmode="numeric" value="${l.max_views || ""}" placeholder="No limit"${lock(l.max_views)}>${shutIc(l.max_views)}</span><small>${l.max_views ? `${many(l.opens, "view", "views")} used so far.` : "The link stops after that many."}${l.max_views && premium ? " A new number starts from 0." : ""}</small></label>
       <div class="lk-go">${premium || l.name || l.password || l.max_views ? `<button class="btn btn--primary" type="submit">Save</button>` : `<a class="btn btn--primary" href="/pricing">See Echo Premium</a>`}<button class="btn btn--secondary" type="button" data-a="close">Close</button><p class="lk-msg" role="status">${premium ? "" : l.name || l.password || l.max_views ? "Without Echo Premium you can take these off, but not set new ones." : "Names, passwords, a number of views and the numbers of a clip are part of Echo Premium."}</p></div></form>
       <p class="fine lk-warn">A link with a password or a number of views shows no preview in Discord and can't be pinned to your profile. What Discord already loaded, it may keep showing.</p>
       ${premium ? `<div class="lk-nums" data-nums><p class="fine">Loading the numbers.</p></div>` : ""}`;
@@ -96,6 +101,9 @@
       const keep = row(l), el = document.createElement("div");
       el.innerHTML = keep; a.replaceWith(el.firstElementChild);
       menuOf(l);
+      // the same box again after saving: there at once, not opened a second time
+      const same = art(l.id).querySelector(".lk-box");
+      same.style.transition = "none"; setTimeout(() => { same.style.transition = ""; }, 60);
       await show(l);
       const m = art(l.id).querySelector(".lk-form .lk-msg");
       m.textContent = "Saved.";
@@ -110,7 +118,8 @@
     const a = art(id); open = "";
     if (!a) return;
     a.classList.remove("on");
-    const b = a.querySelector(".lk-box"); b.hidden = true; b.innerHTML = "";
+    const b = a.querySelector(".lk-box"); b.hidden = true;
+    setTimeout(() => { if (b.hidden) b.innerHTML = ""; }, 240);   // once it has folded up
   }
   $("lk-list").addEventListener("click", async (e) => {
     const b = e.target.closest("[data-a]"), a = b && b.closest(".lk-row");
@@ -145,13 +154,19 @@
       a.querySelector(".lk-tags").innerHTML = state(l);
       parts();
     };
+    const words = async (post) => {
+      const x = await echoPost({ clip: { ...l, gate: !!(l.password || l.max_views) }, call: api, post, mine: [...new Set(links.map((o) => o.game).filter(Boolean))] });
+      if (!x) return;
+      Object.assign(l, x); draw();
+    };
     const parts = () => {
       m.part("main", { items: [
         { label: "Open the clip page", icon: IC2.open, href: `/s/${l.name || l.id}` },
         { label: "Copy the link", icon: IC2.link, act: async () => { try { await navigator.clipboard.writeText("https://" + addr(l)); m.note("main", "<b>Copied.</b>"); } catch { m.note("main", `<b class="bad">Couldn't copy.</b>`); } m.open(true); setTimeout(() => m.note("main", ""), 1600); } },
       ] });
       m.part("own", { title: "This link", note: can ? "" : esc(l.locked ? "A moderator took it off the Community page. Questions: support@echoclip.link" : l.hidden ? "A moderator took this link down." : "With a password or a number of views it can't be on the Community page."), items: [
-        { label: "On the Community page", icon: IC2.pub, check: !!l.public, off: !can && !l.public, act: sw("public") },
+        { label: "Edit", icon: "M4 6h16 M4 11h16 M4 16h10", off: !!l.hidden, act: () => words(false) },
+        { label: "On the Community page", icon: IC2.pub, check: !!l.public, off: !can && !l.public, act: (it) => (l.public ? sw("public")(it) : words(true)) },
         l.public && { label: "Comments", icon: IC2.talk, check: !!l.talk, act: sw("talk") },
         { label: premium ? "Name, password, views and numbers" : "Name, password and views", icon: IC2.edit, act: () => { const was = open; if (open) shut(open); if (was !== l.id) { show(l); a.scrollIntoView({ block: "nearest", behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" }); } } },
       ] });
@@ -163,6 +178,21 @@
       } }] });
     };
     parts();
+  }
+  // the clip somebody came from: its settings open, at the top of the screen, lit up for a moment
+  function land() {
+    const l = want && links.find((x) => x.id === want);
+    if (want) history.replaceState(null, "", location.pathname);   // a reload is just the list again
+    if (!l) return;
+    show(l);
+    const a = art(l.id), still = matchMedia("(prefers-reduced-motion: reduce)").matches;
+    // a long list: most of the way at once, the last screen smoothly; it lights up when it's there
+    const far = a.getBoundingClientRect().top - innerHeight;
+    if (far > innerHeight / 2) scrollBy({ top: far, behavior: "instant" });
+    let lit = false;
+    const light = () => { if (lit) return; lit = true; a.classList.add("here"); setTimeout(() => a.classList.remove("here"), 2100); };
+    addEventListener("scrollend", light, { once: true }); setTimeout(light, 900);
+    a.scrollIntoView({ block: "start", behavior: still ? "instant" : "smooth" });
   }
   $("lk-q").oninput = draw; $("lk-sort").onchange = draw;
   let all = null;
@@ -177,6 +207,6 @@
   api("GET", "/my/links").then((r) => {
     if (r.no) { $("lk-lead").textContent = r.no; return; }
     links = r.x.links; premium = r.x.premium; all = r.x.days ? r.x : null;
-    head(); draw();
+    head(); draw(); land();
   });
 })();

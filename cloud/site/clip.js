@@ -1,5 +1,8 @@
 // A clip's page: like, copy the link, follow, comments. Everything else is in the clip's "more" menu (report; for the owner
 // the Community page and comments; for moderators their part, added by account.js).
+// account.js is put in by site.js and often answers before a deferred page script runs: it keeps its answer, and this
+// hands it over, so a refresh shows "Following" again (20 Dec 2026: it stayed "Follow" after every refresh)
+window.echoOnAccount = window.echoOnAccount || ((fn) => { if (window.echoAccount) queueMicrotask(() => fn({ detail: window.echoAccount })); else document.addEventListener("echo-account", fn); });
 (() => {
   const box = document.querySelector(".player[data-id]");
   if (!box) return;
@@ -27,7 +30,7 @@
 
   // ----- like -----
   const li = $("li");
-  const heart = () => { if (!li || !x) return; li.classList.toggle("on", x.liked); li.setAttribute("aria-pressed", String(!!x.liked)); li.querySelector("span").textContent = x.likes || "Like"; li.setAttribute("aria-label", `Like, ${x.likes} so far`); };
+  const heart = () => { if (!li || !x) return; li.classList.toggle("on", x.liked); li.classList.toggle("none", !x.likes); li.setAttribute("aria-pressed", String(!!x.liked)); li.querySelector("span").textContent = x.likes || "Like"; li.setAttribute("aria-label", `Like · ${x.likes}`); };
   if (li) li.onclick = async () => {
     if (!token) return signIn();
     if (!x) return;
@@ -41,13 +44,25 @@
   // ----- follow -----
   const fo = $("fo");
   let follows = false;
-  const showFollow = () => { fo.textContent = follows ? "Following" : "Follow"; fo.classList.toggle("on", follows); fo.setAttribute("aria-pressed", String(follows)); };
+  const memo = (on) => { try { const s = new Set(JSON.parse(localStorage.getItem("echo_site_follows") || "[]")); if (on) s.add(fo.dataset.h); else s.delete(fo.dataset.h); localStorage.setItem("echo_site_follows", JSON.stringify([...s].slice(-500))); } catch { /* fine */ } };
+  const showFollow = (moved) => {
+    fo.classList.toggle("on", follows);
+    if (window.echoFollowFx) window.echoFollowFx(fo, follows, moved); else { fo.textContent = follows ? "Following" : "Follow"; fo.setAttribute("aria-pressed", String(follows)); }
+  };
   if (fo) {
     if (!token) fo.hidden = false;
+    // signed in: the last answer draws it at once (profile.js keeps the same list), the account answer confirms it
+    else try {
+      const last = JSON.parse(localStorage.getItem("echo_site_me_last") || "null"), seen = new Set(JSON.parse(localStorage.getItem("echo_site_follows") || "[]"));
+      if (last && last.handle !== fo.dataset.h) { follows = seen.has(fo.dataset.h); fo.hidden = false; showFollow(); }
+    } catch { /* drawn by the answer */ }
     fo.onclick = async () => {
       if (!token) return signIn();
-      const r = await call("POST", "/follow", { handle: fo.dataset.h, on: !follows });
-      if (!r.no) { follows = !follows; showFollow(); }
+      // it changes at once (followfx.js) and goes back if the server says no
+      follows = !follows; showFollow(true); fo.disabled = true;
+      const r = await call("POST", "/follow", { handle: fo.dataset.h, on: follows });
+      fo.disabled = false;
+      if (r.no) { follows = !follows; showFollow(true); } else memo(follows);
     };
   }
 
@@ -56,20 +71,40 @@
   const more = $("more") && window.echoMenu ? echoMenu($("more")) : null;
   if (more) more.part("safe", { items: [{ label: "Report this clip", icon: FLAG, href: `/report?s=${id}` }] });
 
+  // posted to the Community page while the page was open: the game label becomes its link, with the game's icon
+  // (21 Dec 2026: the page was drawn while it was a plain link, so the icon was missing until a reload)
+  async function gameLink() {
+    const s = document.querySelector(".tx span.gm");
+    if (!s || !x || !x.public) return;
+    const g = s.textContent, a = document.createElement("a");
+    a.className = "gm"; a.href = "/clips?game=" + encodeURIComponent(g); a.textContent = g;
+    s.replaceWith(a);
+    try {
+      const r = await (await fetch("/clips/find?q=" + encodeURIComponent(g))).json();
+      const m = (r.games || []).find((v) => v.name === g), src = m && /src="(\/g\/[0-9a-f]+\.png)"/.exec(m.html || "");
+      if (src) { const i = new Image(); i.src = src[1]; i.alt = ""; a.prepend(i); }
+    } catch { /* the label stays without its icon */ }
+  }
+
   // ----- the owner: where the clip stands is one more word in the line under the title; the switches are in the menu -----
   function own() {
     if (!x || !x.owner || !more) return;
     more.part("safe", null);
     const fa = document.querySelector(".tx .fa");
-    if (fa && !fa.querySelector(".st")) fa.insertAdjacentHTML("beforeend", `${fa.textContent.trim() ? " · " : ""}<span class="st"></span>`);
+    // after the views and the age, before the recording chips (.rec)
+    if (fa && !fa.querySelector(".st")) (fa.querySelector(".rec") || fa).insertAdjacentHTML(fa.querySelector(".rec") ? "beforebegin" : "beforeend", `${fa.querySelector(".fa__t") ? '<span class="fa__d" aria-hidden="true">·</span>' : ""}<span class="st fa__t"></span>`);
     const st = fa && fa.querySelector(".st");
     if (st) { st.textContent = x.public ? "On the Community page" : x.locked ? "Taken off the Community page" : x.gate ? "Private link" : "Only people with the link"; st.classList.toggle("bad", !!x.locked); }
     const say = (t) => { more.note("own", `<b class="bad">${esc(t)}</b>`); more.open(true); };
+    offer(st);
+    gameLink();
     more.part("own", { title: "Your clip", note: x.locked ? "A moderator took it off the Community page. The link keeps working. Questions: support@echoclip.link" : x.gate ? "With a password or a number of views it can't be on the Community page." : "", items: [
-      !x.locked && !x.gate && { label: x.public ? "Take it off the Community page" : "Show on the Community page", icon: x.public ? "M5 12h14" : "M12 5v14 M5 12h14", act: async () => {
-        const r = await write("/my/public", { id, public: !x.public });
+      { label: "Edit", icon: "M4 6h16 M4 11h16 M4 16h10", act: () => edit(false) },
+      !x.locked && !x.gate && { label: x.public ? "Take it off the Community page" : "Post to the Community page", icon: x.public ? "M5 12h14" : "M12 5v14 M5 12h14", act: async () => {
+        if (!x.public) return edit(true);
+        const r = await write("/my/public", { id, public: false });
         if (r.no !== undefined) { if (r.no) say(r.no); return; }
-        location.replace(location.pathname + "?" + Date.now());   // past the copy the browser keeps of the page
+        fresh();
       } },
       x.public && { label: "Comments", icon: "M5 5h14a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2h-5l-4 3v-3H5a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2z", check: !!x.talk, act: async (b) => {
         const on = !x.talk;
@@ -77,12 +112,28 @@
         const r = await call("POST", "/my/public", { id, talk: on });
         if (r.no) { b.setAttribute("aria-checked", String(!on)); say(r.no); } else { x.talk = on; own(); draw(); }
       } },
-      { label: "Name, password and numbers", icon: "M4 20h4L19 9l-4-4L4 16z M14 6l4 4", href: "/links" },
+      { label: "Link name, password and numbers", icon: "M4 20h4L19 9l-4-4L4 16z M14 6l4 4", href: "/links?clip=" + id },
     ] });
   }
 
+  const fresh = () => location.replace(location.pathname + "?" + Date.now());   // past the copy the browser keeps of the page
+  async function edit(post) {
+    if (await echoPost({ clip: { id, ...x }, call, post })) fresh();
+  }
+
+  // A quiet link after "Only people with the link", for the owner only. The title and description come first.
+  function offer(st) {
+    const old = document.querySelector(".tx .sh");
+    if (old) old.remove();
+    if (!st || x.public || x.locked || x.gate) return;
+    const b = document.createElement("button");
+    b.type = "button"; b.className = "sh"; b.textContent = "Post to the Community page";
+    st.after(" · ", b);
+    b.onclick = () => edit(true);
+  }
+
   // ----- comments: talk.js draws them (the same as on a profile's wall) -----
-  const tk = window.echoTalk && $("talk") ? echoTalk({ el: $("talk"), call, token, post: `/s/${id}/comment`, title: "Comments", ownerWord: "made this clip",
+  const tk = window.echoTalk && $("talk") ? echoTalk({ el: $("talk"), call, token, post: `/s/${id}/comment`, title: "Comments", ownerWord: "OP",
     offText: "Comments are off for this clip.", closedText: "Only people the clip's owner follows can comment here.", reload: () => load() }) : null;
   const draw = () => { if (tk && x) tk.show(x); };
 
@@ -93,9 +144,9 @@
     x = r.y;
     heart(); own(); draw();
   }
-  document.addEventListener("echo-account", (e) => {
+  echoOnAccount((e) => {
     me = e.detail.me; api = e.detail.api;
-    if (fo && me.handle !== fo.dataset.h) api("GET", "/account?u=" + encodeURIComponent(fo.dataset.h)).then((r) => { if (r.ok) { follows = !!r.x.follows; fo.hidden = false; showFollow(); } }).catch(() => {});
+    if (fo && me.handle !== fo.dataset.h) api("GET", "/account?u=" + encodeURIComponent(fo.dataset.h)).then((r) => { if (r.ok) { follows = !!r.x.follows; memo(follows); fo.hidden = false; showFollow(); } }).catch(() => {});
     if (tk) tk.setMe(me);
   });
   load();

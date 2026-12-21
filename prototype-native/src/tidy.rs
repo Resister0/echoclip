@@ -314,7 +314,7 @@ fn fill(a: &AppWindow, lib: &LibModel, s: Sorted, durs: HashMap<usize, f64>) {
         if !c.game.is_empty() {
             bits.push(c.game.clone());
         }
-        if lib.in_cloud(i) {
+        if lib.backed_up(i) {
             bits.push("also in the cloud".into());
         }
         let thumb = library::decode(&c.thumb()).map(slint::Image::from_rgb8).unwrap_or_default();

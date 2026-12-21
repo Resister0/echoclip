@@ -332,8 +332,11 @@ impl Recorder {
         } else {
             vec![("track 0", "[0:a:0]".into())]
         };
+        // this run's own temp names. 17 Dec 2026 (bug hunt 2, R3): two runs (captions on clip A, editor closed, captions
+        // on clip B) shared clipper_caption*.wav / .json - B got "speech recognition failed" or A's words
+        let run = caption_run_name();
         for (label, input) in candidates {
-            let wav = std::env::temp_dir().join("clipper_caption.wav");
+            let wav = std::env::temp_dir().join(format!("{run}.wav"));
             // voice band + level out quiet voices (Discord friends are often much quieter than your mic)
             let graph = format!("{input}aformat=channel_layouts=mono,highpass=f=80,lowpass=f=7500,dynaudnorm=f=150:g=15:p=0.9,aresample=16000[o]");
             let ok = ffmpeg()
@@ -368,9 +371,9 @@ impl Recorder {
                 let (j0, c0, len) = map[k];
                 Some(c0 + (t - j0).clamp(0.0, len))
             };
-            let rw = std::env::temp_dir().join("clipper_caption_part.wav");
+            let rw = std::env::temp_dir().join(format!("{run}_part.wav"));
             write_wav16(&rw, &joined, 16000)?;
-            let base = std::env::temp_dir().join("clipper_caption");
+            let base = std::env::temp_dir().join(&run);
             let _ = fs::remove_file(base.with_extension("json"));
             let o = hidden(&cli.to_string_lossy())
                 .current_dir(cli.parent().unwrap_or(Path::new(".")))
@@ -389,7 +392,9 @@ impl Recorder {
                 return Err("speech recognition failed - see the log".into());
             }
             let mut words: Vec<Word> = Vec::new();
-            for w in parse_whisper_json(&fs::read_to_string(base.with_extension("json")).unwrap_or_default()) {
+            let said = fs::read_to_string(base.with_extension("json")).unwrap_or_default();
+            let _ = fs::remove_file(base.with_extension("json"));
+            for w in parse_whisper_json(&said) {
                 // back to clip time; drop anything whisper placed in the silence padding
                 if let (Some(s0), Some(e0)) = (to_clip(w.start), to_clip(w.end)) {
                     words.push(Word { text: w.text, start: s0, end: e0.max(s0 + 0.05) });
@@ -410,5 +415,21 @@ impl Recorder {
             }
         }
         Ok(Vec::new())
+    }
+}
+
+/// "clipper_caption-<pid>-<n>": a temp name of its own for each captions run
+fn caption_run_name() -> String {
+    static N: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+    format!("clipper_caption-{}-{}", std::process::id(), N.fetch_add(1, std::sync::atomic::Ordering::Relaxed))
+}
+
+#[cfg(test)]
+mod run_name_tests {
+    #[test]
+    fn each_captions_run_has_its_own_files() {
+        let (a, b) = (super::caption_run_name(), super::caption_run_name());
+        assert_ne!(a, b);
+        assert!(a.starts_with("clipper_caption-"));
     }
 }

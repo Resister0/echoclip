@@ -34,7 +34,50 @@ export global Dlg {
     in-out property <string> text2;
     in-out property <bool> checked;
     in-out property <string> check-text;
+    in-out property <bool> post;           // the form is a clip's title (text2) above its description, with no checkbox
     callback answer(string);               // "" = closed without choosing (Esc / click outside / Cancel)
+}
+
+// the form's one-line field (text2): the email under a message, or a clip's title
+component Line2 inherits Rectangle {
+    in property <string> placeholder;
+    clip: true;
+    background: T.panel2;
+    border-radius: T.r-m;
+    border-width: 1phx;
+    border-color: ti2.has-focus ? T.accent : T.line;
+    if ti2.text == "": Text {
+        x: 10px;
+        height: parent.height;
+        vertical-alignment: center;
+        text: Tr.t(root.placeholder);
+        font-size: T.fs-s;
+        color: T.dim;
+    }
+    ti2 := TextInput {
+        x: 10px;
+        width: parent.width - 20px;
+        height: parent.height;
+        vertical-alignment: center;
+        single-line: true;
+        font-size: T.fs-s;
+        color: T.text;
+        input-type: InputType.text;
+        text <=> Dlg.text2;
+        selection-background-color: T.accent.with-alpha(0.45);
+        selection-foreground-color: T.text;
+        key-pressed(e) => {
+            if (e.text == Key.Escape) {
+                Dlg.answer("");
+                return accept;
+            }
+            if (e.text == Key.Return && Dlg.enter != "") {
+                Dlg.answer(Dlg.enter);
+                return accept;
+            }
+            reject
+        }
+    }
 }
 
 export component DialogLayer inherits Rectangle {
@@ -69,7 +112,7 @@ export component DialogLayer inherits Rectangle {
     dlg := Rectangle {
         x: (root.width - self.width) / 2;
         y: (root.height - self.height) / 2;
-        width: 400px;
+        width: Dlg.post ? 500px : 400px;
         height: col.preferred-height;
         background: T.panel;
         border-radius: T.r-l;
@@ -139,10 +182,18 @@ export component DialogLayer inherits Rectangle {
                     }
                 }
             }
+            if Dlg.post: VerticalLayout {
+                padding-top: 16px;
+                spacing: 6px;
+                Text { text: Tr.t("Title"); font-size: T.fs-s; color: T.muted; }
+                Line2 { height: 36px; placeholder: ""; }
+                Rectangle { height: 6px; }
+                Text { text: Tr.t("Description"); font-size: T.fs-s; color: T.muted; }
+            }
             // always there (an `if` would hide its id from take-focus), collapsed when not asked for
             VerticalLayout {
                 visible: Dlg.input;
-                padding-top: Dlg.input ? 12px : 0px;
+                padding-top: Dlg.post ? 6px : Dlg.input ? 12px : 0px;
                 Rectangle {
                     // the form's message: Echo's textarea, 5 rows
                     height: !Dlg.input ? 0px : Dlg.form ? 104px : 36px;
@@ -190,52 +241,12 @@ export component DialogLayer inherits Rectangle {
                     }
                 }
                 // the form's email line
-                if Dlg.form: Rectangle {
+                if Dlg.form && !Dlg.post: Rectangle {
                     height: 46px;
-                    Rectangle {
-                        y: 10px;
-                        height: 36px;
-                        clip: true;
-                        background: T.panel2;
-                        border-radius: T.r-m;
-                        border-width: 1phx;
-                        border-color: ti2.has-focus ? T.accent : T.line;
-                        if ti2.text == "": Text {
-                            x: 10px;
-                            height: parent.height;
-                            vertical-alignment: center;
-                            text: Tr.t(Dlg.placeholder2);
-                            font-size: T.fs-s;
-                            color: T.dim;
-                        }
-                        ti2 := TextInput {
-                            x: 10px;
-                            width: parent.width - 20px;
-                            height: parent.height;
-                            vertical-alignment: center;
-                            single-line: true;
-                            font-size: T.fs-s;
-                            color: T.text;
-                            input-type: InputType.text;
-                            text <=> Dlg.text2;
-                            selection-background-color: T.accent.with-alpha(0.45);
-                            selection-foreground-color: T.text;
-                            key-pressed(e) => {
-                                if (e.text == Key.Escape) {
-                                    Dlg.answer("");
-                                    return accept;
-                                }
-                                if (e.text == Key.Return && Dlg.enter != "") {
-                                    Dlg.answer(Dlg.enter);
-                                    return accept;
-                                }
-                                reject
-                            }
-                        }
-                    }
+                    Line2 { y: 10px; height: 36px; placeholder: Dlg.placeholder2; }
                 }
                 // the form's checkbox (Echo: 12.5 px, muted, box on the left)
-                if Dlg.form: Rectangle {
+                if Dlg.form && !Dlg.post: Rectangle {
                   height: chl.preferred-height;
                   chl := HorizontalLayout {
                     width: parent.width;

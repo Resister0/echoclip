@@ -53,6 +53,20 @@ Last checked against the app: 12 December 2026 (Echo 2.0.52). What changed in ea
 - Moments has auto-clips in more games (Valorant, Fortnite, Apex Legends, Overwatch 2 and others) and posts straight to YouTube, Reddit and X.
 - Side by side: https://echoclip.link/vs-steelseries-moments
 
+## Compared with OBS Studio
+- Both: free and open source, on Windows and Linux; both can keep the last minutes and save them with a key.
+- OBS's replay buffer has to be turned on in Output settings, given a key and started each time; Echo keeps the last minutes ready as soon as it runs and finds the game by itself.
+- Echo keeps seven sound tracks apart by itself; OBS can do up to six once each source is set to its own track.
+- Echo adds a clip library, an editor, Copy for Discord and share links; OBS saves a file to a folder.
+- OBS is made for streaming and recording with scenes, overlays and plugins; Echo records the game and nothing more.
+- Side by side: https://echoclip.link/vs-obs
+
+## Compared with AMD Software: Adrenalin Edition (Instant Replay)
+- Instant Replay keeps up to 20 minutes on AMD Radeon cards, Windows only; Echo keeps 10 seconds to 30 minutes on AMD, NVIDIA and Intel cards, on Windows, Linux and Steam Deck.
+- Echo adds a clip library, an editor, seven separate sound tracks, Copy for Discord and share links.
+- AMD's Instant GIF saves a GIF with one key; in Echo GIFs are made in the editor.
+- Side by side: https://echoclip.link/amd-adrenalin-alternative
+
 ## What it doesn't have (December 2026)
 - No phone app yet, no macOS version.
 - Auto-clips cover fewer games than Medal, Outplayed or SteelSeries Moments.
@@ -67,6 +81,9 @@ Last checked against the app: 12 December 2026 (Echo 2.0.52). What changed in ea
 - NVIDIA App (ShadowPlay) alternative: https://echoclip.link/nvidia-app-alternative
 - Outplayed alternative: https://echoclip.link/outplayed-alternative
 - Xbox Game Bar alternative: https://echoclip.link/xbox-game-bar-alternative
+- AMD Adrenalin (Instant Replay) alternative: https://echoclip.link/amd-adrenalin-alternative
+- Echo vs OBS Studio replay buffer: https://echoclip.link/vs-obs
+- All comparisons: https://echoclip.link/compare
 - Echo on Linux: https://echoclip.link/linux
 - Clipping on a low-end PC: https://echoclip.link/low-end-pc
 - How to clip games on Linux and Steam Deck (four free ways compared): https://echoclip.link/clip-games-on-linux

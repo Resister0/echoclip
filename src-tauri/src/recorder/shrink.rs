@@ -522,6 +522,9 @@ impl Recorder {
         // time (.sig), not only "newer than the clip"
         let sig = format!("{}:{}", sm.len(), sm.modified().ok().and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok()).map_or(0, |d| d.as_secs()));
         let sig_file = PathBuf::from(format!("{}.sig", out.to_string_lossy()));
+        // 17 Dec 2026 (bug hunt 2, R2): one maker of this copy at a time - Copy for Discord and a share link / upload of
+        // the same AV1 clip wrote the same .tmp. The second waits, then finds the first one's copy below.
+        let _one = super::copyonce::making(&format!("h264-copy:{}", out.to_string_lossy()), cancel).map_err(|_| "Upload cancelled".to_string())?;
         if let Ok(m) = fs::metadata(&out) {
             if m.len() > 0 && m.modified().ok() >= sm.modified().ok() && fs::read_to_string(&sig_file).map_or(false, |s| s.trim() == sig) {
                 return Ok(out.to_string_lossy().into());
@@ -546,6 +549,8 @@ impl Recorder {
         // H.264 needs about twice the bitrate of AV1 for the same quality
         let kbps = ((sm.len() as f64 * 8.0 / dur / 1000.0 - 192.0 * self.audio_tracks(&src.to_string_lossy()).max(1) as f64) * 2.0).clamp(4000.0, 60000.0) as u64;
         let b = format!("{kbps}k");
+        // (one maker per `out`: the share link of a cloud-only clip calls this directly)
+        let _one = super::copyonce::making(&format!("h264:{}", out.to_string_lossy()), cancel).map_err(|_| "Upload cancelled".to_string())?;
         let tmp = PathBuf::from(format!("{}.tmp", out.to_string_lossy()));
         let t0 = Instant::now();
         progress(0.0);
@@ -597,6 +602,11 @@ impl Recorder {
         if !self.is_clip(&src) {
             return Err("not an Echo clip".into());
         }
+        // one re-encode of a clip at a time. 17 Dec 2026 (bug hunt 2, M1): "Make smaller" and the idle "Shrink old
+        // clips" could both run on one clip, both ffmpeg -y into the same .compress.tmp, and the first put it over the
+        // clip while the second still wrote into it - a broken clip, the original gone. After the wait the checks
+        // below see the clip as the first run left it (already AV1 = stop).
+        let _one = super::copyonce::making(&format!("compress:{path}"), &|| false)?;
         // AV1 already: converting again gains nothing, and H.264 at half its bitrate would look much worse
         if is_av1(path) {
             return Err("This clip is already AV1 - it's as small as it gets".into());
@@ -861,18 +871,23 @@ mod shrink_tmp_tests {
     #[test]
     fn ff_path_escapes_an_apostrophe() {
         use std::process::Command;
-        let d = std::env::temp_dir().join(format!("echo-ffpath-{}", std::process::id())).join("c:x O'Brien");
+        // Windows takes "c:x" as a place on drive C and join() throws the temp folder away: the clean-up below then
+        // deleted the folder the test ran in. A temp path there has its colon already.
+        let root = std::env::temp_dir().join(format!("echo-ffpath-{}", std::process::id()));
+        let d = root.join(if cfg!(windows) { "x O'Brien" } else { "c:x O'Brien" });
+        assert!(d.starts_with(&root));
         let _ = std::fs::create_dir_all(&d);
         let wm = d.join("wm.png");
         let made = Command::new("ffmpeg").args(["-v", "error", "-y", "-f", "lavfi", "-i", "color=red:s=32x32:r=2", "-frames:v", "3", "-plays", "0", "-f", "apng"]).arg(&wm)
             .output().is_ok_and(|o| o.status.success());
         if !made {
             eprintln!("no ffmpeg here - skipped");
+            let _ = std::fs::remove_dir_all(&root);
             return;
         }
         let graph = format!("color=black:s=64x64:d=1[v];movie='{}':f=apng[l];[v][l]overlay", crate::recorder::ff_path(&wm));
         let o = Command::new("ffmpeg").args(["-v", "error", "-filter_complex", &graph, "-frames:v", "1", "-f", "null", "-"]).output().unwrap();
-        let _ = std::fs::remove_dir_all(d.parent().unwrap());
+        let _ = std::fs::remove_dir_all(&root);
         assert!(o.status.success(), "{}", String::from_utf8_lossy(&o.stderr));
         assert_eq!(crate::recorder::ff_path(Path::new("C:\\Users\\x.png")), "C\\:/Users/x.png", "the drive colon as before");
     }
