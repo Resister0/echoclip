@@ -188,6 +188,23 @@ impl Store {
                 self.write(&[("bitrate_mbps", json!(max as u64))])
             }
             "rec_when" => self.write(&[("only_while_game", json!(val != "all")), ("record_discord_calls", json!(val == "calls"))]),
+            // the setup's "Sound in clips" pick: one answer sets the mix in Settings > Audio (per-app tracks stay on)
+            "clip_sound" => {
+                if val == "all" {
+                    self.write(&[("mix_mode", json!("all"))])
+                } else if val == "game" || val == "chat" {
+                    self.write(&[
+                        ("app_tracks", json!(true)),
+                        ("mix_mode", json!("apps")),
+                        ("mix_game", json!(true)),
+                        ("mix_discord", json!(val == "chat")),
+                        ("mix_browser", json!(false)),
+                        ("mix_music", json!(false)),
+                    ])
+                } else {
+                    Ok(())
+                }
+            }
             // switching smart bitrate keeps the average where it was
             "smart_bitrate" => {
                 let on = val == "true";
@@ -895,6 +912,42 @@ impl Store {
         R { kind: "presets", key: "preset".into(), value: cur.into(), opts: PRESETS.iter().map(|p| opth(p.0, p.1, p.5)).collect(), ..Default::default() }
     }
 
+    /// "What Echo records" (Settings > Games and the setup's Audio step): when the replay buffer runs.
+    fn rec_when_row(&self) -> R {
+        // one choice instead of two switches that hung together
+        let value = match (self.b("only_while_game"), self.b("record_discord_calls")) {
+            (false, _) => "all",
+            (true, true) => "calls",
+            (true, false) => "games",
+        };
+        let opts = vec![
+            opth("all", "Desktop + games", "Always ready to clip, also on the desktop with no game open."),
+            opth("calls", "Games + voice calls", "Records while a game is open or you're in a voice call (Discord, TeamSpeak, Teams, WhatsApp…). Not on the desktop alone."),
+            opth("games", "Games only", "Records only while a game is open. Starts a few seconds after the game appears."),
+        ];
+        let sub = opts.iter().find(|o| o.0 == value).map(|o| o.2.clone()).unwrap_or_default();
+        R { kind: "seg", key: "rec_when".into(), label: "What Echo records".into(), sub, value: value.into(), opts, col: true, ..Default::default() }
+    }
+
+    /// The setup's "Sound in clips": a short picker over Settings > Audio's mix (mix_mode + the app switches).
+    fn clip_sound_row(&self) -> R {
+        let apps = self.b("app_tracks") && self.s("mix_mode") == "apps";
+        let value = if !apps {
+            "all"
+        } else if self.b("mix_game") && !self.b("mix_browser") && !self.b("mix_music") {
+            if self.b("mix_discord") { "chat" } else { "game" }
+        } else {
+            ""
+        };
+        let opts = vec![
+            opth("game", "Only the game", "Game sound only: Discord, music, browsers and other apps stay out of the mix."),
+            opth("chat", "Game + voice chat", "Game sound and voice chat (Discord, TeamSpeak, Teams…). Music and browsers stay out of the mix."),
+            opth("all", "Everything on the PC", "Everything you hear on this PC, like Discord, music, browsers and notifications."),
+        ];
+        let sub = opts.iter().find(|o| o.0 == value).map(|o| o.2.clone()).unwrap_or_else(|| "Custom mix from Settings › Audio - pick one to replace it.".into());
+        R { kind: "seg", key: "clip_sound".into(), label: "Sound in clips".into(), sub, value: value.into(), opts, col: true, ..Default::default() }
+    }
+
     /// title, intro text, boxes, footnote
     fn section(&self, sec: &str) -> (String, String, Vec<B>, String) {
         let bx = |title: &str, rows: Vec<R>| B { title: title.into(), btn: String::new(), act: String::new(), rows };
@@ -935,7 +988,18 @@ impl Store {
                     t.sub = self.mic_test.clone();
                 }
                 mic.push(t);
-                out.push(bx("Microphone", mic));
+                // 18 Dec 2026: the Audio step also asks when to record and what the clips hear (Discord, music or only the game).
+                // Both picks sit on one line (setup.slint wide + dense), so the step fits the card even in a 600 px window;
+                // the option names say enough on their own here, the full hints stay in Settings.
+                let mut when = self.rec_when_row();
+                when.sub.clear();
+                let mut sound = self.clip_sound_row();
+                if !sound.value.is_empty() {
+                    sound.sub.clear();
+                }
+                let mut audio = vec![when, sound];
+                audio.extend(mic);
+                out.push(bx("Audio", audio));
                 // the setup's own list (ui/setup.slint QualityRow): one row per preset - what it suits, what it records,
                 // about how big a 30 s clip gets (Mbps x 30 / 8; with Smart bitrate that's the average, busy moments more)
                 let cur = self.presets_row().value;
@@ -1294,21 +1358,7 @@ impl Store {
             }
             "games" => {
                 let mut when = vec![
-                    {
-                        // one choice instead of two switches that hung together
-                        let value = match (self.b("only_while_game"), self.b("record_discord_calls")) {
-                            (false, _) => "all",
-                            (true, true) => "calls",
-                            (true, false) => "games",
-                        };
-                        let opts = vec![
-                            opth("all", "Desktop + games", "Always ready to clip, also on the desktop with no game open."),
-                            opth("calls", "Games + voice calls", "Records while a game is open or you're in a voice call (Discord, TeamSpeak, Teams, WhatsApp…). Not on the desktop alone."),
-                            opth("games", "Games only", "Records only while a game is open. Starts a few seconds after the game appears."),
-                        ];
-                        let sub = opts.iter().find(|o| o.0 == value).map(|o| o.2.clone()).unwrap_or_default();
-                        R { kind: "seg", key: "rec_when".into(), label: "What Echo records".into(), sub, value: value.into(), opts, col: true, ..Default::default() }
-                    },
+                    self.rec_when_row(),
                     self.sel(
                         "idle_pause_min",
                         "Pause when idle",
@@ -2534,6 +2584,25 @@ mod show_key_tests {
         let _ = std::fs::remove_file(&file);
         let Value::Object(v) = defaults() else { panic!() };
         Store { file, v, found: false, listening: String::new(), sec: "hotkeys".into(), query: String::new(), games: vec![], usage: vec![], total: 0, monitors: vec![], mics: vec![], mic_test: String::new(), mic_default: String::new(), outs: Default::default() }
+    }
+
+    #[test]
+    fn setup_audio_picks_save() {
+        let mut s = store("audio");
+        assert_eq!(s.set("clip_sound", "game"), None);
+        assert!(s.b("app_tracks"));
+        assert_eq!(s.s("mix_mode"), "apps");
+        assert!(s.b("mix_game") && !s.b("mix_discord") && !s.b("mix_browser") && !s.b("mix_music"));
+        assert_eq!(s.set("clip_sound", "all"), None);
+        assert_eq!(s.s("mix_mode"), "all");
+        assert_eq!(s.set("clip_sound", "chat"), None);
+        assert_eq!(s.s("mix_mode"), "apps");
+        assert!(s.b("mix_game") && s.b("mix_discord") && !s.b("mix_browser") && !s.b("mix_music"));
+        assert_eq!(s.set("rec_when", "games"), None);
+        assert!(s.b("only_while_game") && !s.b("record_discord_calls"));
+        assert_eq!(s.set("rec_when", "calls"), None);
+        assert!(s.b("only_while_game") && s.b("record_discord_calls"));
+        let _ = std::fs::remove_file(&s.file);
     }
 
     #[test]

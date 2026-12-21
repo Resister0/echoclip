@@ -3354,7 +3354,17 @@
   "Sound only - MP3": "Bara ljud - MP3",
   "Sound only - WAV": "Bara ljud - WAV",
   "Vertical 1080×1920": "Stående 1080×1920",
-  "Vertical 1080×1920 (centre crop - use 9:16 to place it)": "Stående 1080×1920 (beskuren i mitten - använd 9:16 för att placera den)"
+  "Vertical 1080×1920 (centre crop - use 9:16 to place it)": "Stående 1080×1920 (beskuren i mitten - använd 9:16 för att placera den)",
+  "Custom mix from Settings › Audio - pick one to replace it.": "Egen mix från Inställningar › Ljud - välj en för att ersätta den.",
+  "Everything on the PC": "Allt på datorn",
+  "Everything you hear on this PC, like Discord, music, browsers and notifications.": "Allt du hör på den här datorn, som Discord, musik, webbläsare och aviseringar.",
+  "Game + voice chat": "Spel + röstchatt",
+  "Game sound and voice chat (Discord, TeamSpeak, Teams…). Music and browsers stay out of the mix.": "Bara spelledljud och röstchatt (Discord, TeamSpeak, Teams…). Musik och webbläsare hålls utanför mixen.",
+  "Game sound only: Discord, music, browsers and other apps stay out of the mix.": "Bara spelledljud: Discord, musik, webbläsare och andra appar hålls utanför mixen.",
+  "Only the game": "Bara spelet",
+  "Pick when Echo records and what its clips hear. Everything can be fine-tuned later in Settings.": "Välj när Echo spelar in och vad dess klipp hör. Allt kan finjusteras senare i Inställningar.",
+  "Sound in clips": "Ljud i klipp",
+  "Your audio": "Ditt ljud"
  },
  "version": 43
 }

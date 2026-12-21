@@ -3354,7 +3354,17 @@
   "Sound only - MP3": "音声のみ - MP3",
   "Sound only - WAV": "音声のみ - WAV",
   "Vertical 1080×1920": "縦 1080×1920",
-  "Vertical 1080×1920 (centre crop - use 9:16 to place it)": "縦 1080×1920 (中央を切り抜き - 9:16 で位置を調整)"
+  "Vertical 1080×1920 (centre crop - use 9:16 to place it)": "縦 1080×1920 (中央を切り抜き - 9:16 で位置を調整)",
+  "Custom mix from Settings › Audio - pick one to replace it.": "設定 › 音声のカスタムミックスです - 選ぶと置き換わります。",
+  "Everything on the PC": "PC のすべての音",
+  "Everything you hear on this PC, like Discord, music, browsers and notifications.": "Discord、音楽、ブラウザー、通知など、この PC で聞こえるすべての音。",
+  "Game + voice chat": "ゲーム＋ボイスチャット",
+  "Game sound and voice chat (Discord, TeamSpeak, Teams…). Music and browsers stay out of the mix.": "ゲーム音とボイスチャット（Discord、TeamSpeak、Teams…）のみ。音楽とブラウザーはミックスに含まれません。",
+  "Game sound only: Discord, music, browsers and other apps stay out of the mix.": "ゲーム音のみ。Discord、音楽、ブラウザー、その他のアプリはミックスに含まれません。",
+  "Only the game": "ゲームのみ",
+  "Pick when Echo records and what its clips hear. Everything can be fine-tuned later in Settings.": "Echo が録画するタイミングと、クリップに含める音を選びます。あとから設定で細かく調整できます。",
+  "Sound in clips": "クリップの音",
+  "Your audio": "音声"
  },
  "version": 43
 }

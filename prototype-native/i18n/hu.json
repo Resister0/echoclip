@@ -3311,7 +3311,17 @@
   "Sound only - MP3": "Csak hang - MP3",
   "Sound only - WAV": "Csak hang - WAV",
   "Vertical 1080×1920": "Álló 1080×1920",
-  "Vertical 1080×1920 (centre crop - use 9:16 to place it)": "Álló 1080×1920 (középre vágva - a 9:16-tal igazíthatod)"
+  "Vertical 1080×1920 (centre crop - use 9:16 to place it)": "Álló 1080×1920 (középre vágva - a 9:16-tal igazíthatod)",
+  "Custom mix from Settings › Audio - pick one to replace it.": "Egyéni keverék a Beállítások › Hang menüből - válassz egyet a lecseréléséhez.",
+  "Everything on the PC": "Minden a PC-n",
+  "Everything you hear on this PC, like Discord, music, browsers and notifications.": "Minden, amit ezen a PC-n hallasz, például Discord, zene, böngészők és értesítések.",
+  "Game + voice chat": "Játék + hangcsevegés",
+  "Game sound and voice chat (Discord, TeamSpeak, Teams…). Music and browsers stay out of the mix.": "Csak a játék hangja és a hangcsevegés (Discord, TeamSpeak, Teams…). A zene és a böngészők kimaradnak a keverékből.",
+  "Game sound only: Discord, music, browsers and other apps stay out of the mix.": "Csak a játék hangja: a Discord, a zene, a böngészők és más appok kimaradnak a keverékből.",
+  "Only the game": "Csak a játék",
+  "Pick when Echo records and what its clips hear. Everything can be fine-tuned later in Settings.": "Válaszd ki, mikor rögzít az Echo, és mit hallanak a klipjei. Minden később finomhangolható a Beállításokban.",
+  "Sound in clips": "Hang a klipekben",
+  "Your audio": "A hangod"
  },
  "version": 25
 }

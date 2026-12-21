@@ -3354,7 +3354,17 @@
   "Sound only - MP3": "Только звук - MP3",
   "Sound only - WAV": "Только звук - WAV",
   "Vertical 1080×1920": "Вертикально 1080×1920",
-  "Vertical 1080×1920 (centre crop - use 9:16 to place it)": "Вертикально 1080×1920 (обрезка по центру - выставьте кадр через 9:16)"
+  "Vertical 1080×1920 (centre crop - use 9:16 to place it)": "Вертикально 1080×1920 (обрезка по центру - выставьте кадр через 9:16)",
+  "Custom mix from Settings › Audio - pick one to replace it.": "Свой микс из Настройки › Звук - выберите один из вариантов, чтобы заменить его.",
+  "Everything on the PC": "Всё на ПК",
+  "Everything you hear on this PC, like Discord, music, browsers and notifications.": "Всё, что слышно на этом ПК: Discord, музыка, браузеры и уведомления.",
+  "Game + voice chat": "Игра + голосовой чат",
+  "Game sound and voice chat (Discord, TeamSpeak, Teams…). Music and browsers stay out of the mix.": "Только звук игры и голосовой чат (Discord, TeamSpeak, Teams…). Музыка и браузеры в микс не попадают.",
+  "Game sound only: Discord, music, browsers and other apps stay out of the mix.": "Только звук игры: Discord, музыка, браузеры и другие приложения в микс не попадают.",
+  "Only the game": "Только игра",
+  "Pick when Echo records and what its clips hear. Everything can be fine-tuned later in Settings.": "Выберите, когда Echo записывает и что слышно в его клипах. Всё можно потом точно настроить в Настройках.",
+  "Sound in clips": "Звук в клипах",
+  "Your audio": "Ваш звук"
  },
  "version": 44
 }

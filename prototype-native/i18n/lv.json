@@ -3354,7 +3354,17 @@
   "Sound only - MP3": "Tikai skaņa - MP3",
   "Sound only - WAV": "Tikai skaņa - WAV",
   "Vertical 1080×1920": "Vertikāli 1080×1920",
-  "Vertical 1080×1920 (centre crop - use 9:16 to place it)": "Vertikāli 1080×1920 (apgriezts pa vidu - novieto ar 9:16)"
+  "Vertical 1080×1920 (centre crop - use 9:16 to place it)": "Vertikāli 1080×1920 (apgriezts pa vidu - novieto ar 9:16)",
+  "Custom mix from Settings › Audio - pick one to replace it.": "Pielāgots mikss no Iestatījumi › Audio - izvēlies vienu, lai to aizstātu.",
+  "Everything on the PC": "Viss datorā",
+  "Everything you hear on this PC, like Discord, music, browsers and notifications.": "Viss, ko dzirdi šajā datorā: Discord, mūzika, pārlūki un paziņojumi.",
+  "Game + voice chat": "Spēle + balss čats",
+  "Game sound and voice chat (Discord, TeamSpeak, Teams…). Music and browsers stay out of the mix.": "Tikai spēles skaņa un balss čats (Discord, TeamSpeak, Teams…). Mūzika un pārlūki paliek ārpus miksa.",
+  "Game sound only: Discord, music, browsers and other apps stay out of the mix.": "Tikai spēles skaņa: Discord, mūzika, pārlūki un citas lietotnes paliek ārpus miksa.",
+  "Only the game": "Tikai spēle",
+  "Pick when Echo records and what its clips hear. Everything can be fine-tuned later in Settings.": "Izvēlies, kad Echo ieraksta un ko dzird tā klipi. Viss vēlāk precīzi noregulējams Iestatījumos.",
+  "Sound in clips": "Skaņa klipos",
+  "Your audio": "Tavs audio"
  },
  "version": 43
 }

@@ -90,7 +90,7 @@ fn step_text(title: &str) -> SuStep {
     let (head, intro, optional, icon) = match title {
         "Language" => ("Your language", "Echo speaks your PC's language when it has it. Pick another one here if you like.", false, GLOBE),
         "Save key" => ("Your save key", "Press it in any game and Echo saves what just happened.", false, nav_icon("hotkeys")),
-        "Microphone" => ("Your microphone", "Your voice goes on its own track, so you can turn it down or off later in the editor.", false, MIC),
+        "Audio" => ("Your audio", "Pick when Echo records and what its clips hear. Everything can be fine-tuned later in Settings.", false, nav_icon("audio")),
         "Quality" => ("Recording quality", "Standard suits most PCs. Higher looks sharper but takes more space.", false, nav_icon("quality")),
         "Old clips" => ("Your old clips", "Moving from another clip app? Bring your clips along - you can also do this later.", false, MOVE_IN),
         "Whole games" => ("Record whole games", "Want the whole match, not only the highlights? Echo can record every game from start to end, and your save key keeps working while it records.", true, REC),
@@ -100,12 +100,10 @@ fn step_text(title: &str) -> SuStep {
         "Test it" => ("Test it", "A short check that game sound and your mic get recorded.", true, PLAY),
         _ => (title, "", true, ""),
     };
-    SuStep { name: title.into(), head: head.into(), intro: intro.into(), optional, lang: title == "Language", icon: icon.into() }
+    SuStep { name: title.into(), head: head.into(), intro: intro.into(), optional, lang: title == "Language", icon: icon.into(), compact: title == "Audio" }
 }
 
 const GLOBE: &str = "M12 3a9 9 0 1 0 0 18a9 9 0 1 0 0-18z M3.5 9h17 M3.5 15h17 M12 3c-2.4 2.5-3.6 5.5-3.6 9s1.2 6.5 3.6 9 M12 3c2.4 2.5 3.6 5.5 3.6 9s-1.2 6.5-3.6 9";
-/// the title bar's mic button
-const MIC: &str = "M12 3a3 3 0 0 0-3 3v5a3 3 0 0 0 6 0V6a3 3 0 0 0-3-3z M5 11a7 7 0 0 0 14 0 M12 18v3";
 /// Ic.move (Move to folder)
 const MOVE_IN: &str = "M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z M10 13h6 M13 10l3 3-3 3";
 /// a record button: a dot in a ring (shared icons "record")

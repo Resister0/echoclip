@@ -3354,7 +3354,17 @@
   "Sound only - MP3": "Kun lyd - MP3",
   "Sound only - WAV": "Kun lyd - WAV",
   "Vertical 1080×1920": "Lodret 1080×1920",
-  "Vertical 1080×1920 (centre crop - use 9:16 to place it)": "Lodret 1080×1920 (beskåret i midten - brug 9:16 til at placere den)"
+  "Vertical 1080×1920 (centre crop - use 9:16 to place it)": "Lodret 1080×1920 (beskåret i midten - brug 9:16 til at placere den)",
+  "Custom mix from Settings › Audio - pick one to replace it.": "Egen mix fra Indstillinger › Lyd - vælg en for at erstatte den.",
+  "Everything on the PC": "Alt på pc'en",
+  "Everything you hear on this PC, like Discord, music, browsers and notifications.": "Alt, du hører på denne pc, som Discord, musik, browsere og notifikationer.",
+  "Game + voice chat": "Spil + voicechat",
+  "Game sound and voice chat (Discord, TeamSpeak, Teams…). Music and browsers stay out of the mix.": "Kun spillyd og voicechat (Discord, TeamSpeak, Teams…). Musik og browsere holdes ude af mixet.",
+  "Game sound only: Discord, music, browsers and other apps stay out of the mix.": "Kun spillyd: Discord, musik, browsere og andre apps holdes ude af mixet.",
+  "Only the game": "Kun spillet",
+  "Pick when Echo records and what its clips hear. Everything can be fine-tuned later in Settings.": "Vælg, hvornår Echo optager, og hvad dens klip hører. Alt kan finjusteres senere i Indstillinger.",
+  "Sound in clips": "Lyd i klip",
+  "Your audio": "Din lyd"
  },
  "version": 42
 }

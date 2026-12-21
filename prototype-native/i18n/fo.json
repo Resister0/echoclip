@@ -3354,7 +3354,17 @@
   "Sound only - MP3": "Bert ljóð - MP3",
   "Sound only - WAV": "Bert ljóð - WAV",
   "Vertical 1080×1920": "Standandi 1080×1920",
-  "Vertical 1080×1920 (centre crop - use 9:16 to place it)": "Standandi 1080×1920 (skorið í miðjuni - brúka 9:16 at seta tað)"
+  "Vertical 1080×1920 (centre crop - use 9:16 to place it)": "Standandi 1080×1920 (skorið í miðjuni - brúka 9:16 at seta tað)",
+  "Custom mix from Settings › Audio - pick one to replace it.": "Egin blanding frá Stillingar › Ljóð - vel eina til at skifta henni út.",
+  "Everything on the PC": "Alt á telduni",
+  "Everything you hear on this PC, like Discord, music, browsers and notifications.": "Alt, sum tú hoyrir á hesari telduni, t.d. Discord, tónleikaforrit, kagar og fráboðanir.",
+  "Game + voice chat": "Spæl + talusamrøða",
+  "Game sound and voice chat (Discord, TeamSpeak, Teams…). Music and browsers stay out of the mix.": "Bara spæljóð og talusamrøða (Discord, TeamSpeak, Teams…). Tónleikaforrit og kagar verða uttanfyri blandingina.",
+  "Game sound only: Discord, music, browsers and other apps stay out of the mix.": "Bara spæljóð: Discord, tónleikaforrit, kagar og onnur forrit verða uttanfyri blandingina.",
+  "Only the game": "Bara spælið",
+  "Pick when Echo records and what its clips hear. Everything can be fine-tuned later in Settings.": "Vel, nær Echo tekur upp og hvat klippini hoyra. Alt kann stillast fínt seinni í Stillingum.",
+  "Sound in clips": "Ljóð í klippum",
+  "Your audio": "Títt ljóð"
  },
  "version": 42
 }
