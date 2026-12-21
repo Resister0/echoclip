@@ -25,7 +25,7 @@ fn defaults() -> Value {
         "desktop_audio": true, "desktop_volume": 1.0, "mic": true, "mic_volume": 1.0, "mic_device": "", "desktop_device": "", "voice_device": "",
         "app_tracks": true, "fullscreen_games": true,
         "clips_dir": PathBuf::from(home).join("Videos").join("EchoClips").to_string_lossy(),
-        "max_storage_gb": 0, "start_with_windows": false, "run_as_admin": false, "start_minimized": false, "close_to_tray": true,
+        "max_storage_gb": 0, "start_with_windows": false, "run_as_admin": false, "auto_elevate": true, "start_minimized": false, "close_to_tray": true,
         "discord_presence": true, "discord_game_only": false, "discord_details": true,
         "sound_on_save": true, "sound_on_fail": true, "sound_volume": 0.6,
         "name_by_game": true, "game_folders": true, "caption_model": "base",
@@ -1923,7 +1923,24 @@ impl Store {
                     R { kind: "switch", key: "open_maximized".into(), label: "Open maximized".into(), sub: "Echo fills the screen each time it opens. Off: it opens as a window you can size yourself.".into(), on: crate::winopen::enabled(), ..Default::default() }, // winopen.rs, native_ui.json
                 ];
                 #[cfg(windows)]
-                let start = [start, vec![self.sw("run_as_admin", "Run as administrator", "For games that run as administrator: without it your keys don't reach them. Windows asks once; starting with Windows then needs no question.")]].concat();
+                let start = [
+                    start,
+                    vec![
+                        self.sw("run_as_admin", "Run as administrator", "For games that run as administrator: without it your keys don't reach them. Windows asks once; starting with Windows then needs no question."),
+                        {
+                            // 18 Dec 2026: automatic admin restart when a game needs it (adminrun.rs)
+                            let mut r = self.sw(
+                                "auto_elevate",
+                                "Restart as administrator when needed",
+                                "A game that runs as administrator hides its keys from Echo. Echo then restarts itself with admin rights (Windows asks once) and stays in the tray.",
+                            );
+                            r.dep = self.b("run_as_admin");
+                            r.why = if r.dep { "Run as administrator is on".into() } else { String::new() };
+                            r
+                        },
+                    ],
+                ]
+                .concat();
                 let mut dg = self.sw("discord_game_only", "Only while playing", "Show the Discord status only while Echo sees a game running.");
                 dg.dep = !self.b("discord_presence");
                 dg.why = if dg.dep { "Show in Discord is off".into() } else { String::new() };

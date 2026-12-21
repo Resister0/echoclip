@@ -92,6 +92,9 @@ pub struct Settings {
     pub start_with_windows: bool,
     /// Windows: Echo runs as administrator, so its keys reach games that do (adminrun.rs)
     pub run_as_admin: bool,
+    /// Windows: when a game runs as administrator and Echo doesn't, Echo restarts itself with admin rights
+    /// (one Windows prompt, starts in the tray) - adminrun.rs, 18 Dec 2026
+    pub auto_elevate: bool,
     pub start_minimized: bool,
     pub close_to_tray: bool,
     /// Discord status "Playing Echo / Clipping <game>" (discord.rs)
@@ -336,6 +339,7 @@ impl Default for Settings {
             max_storage_gb: 0,
             start_with_windows: false,
             run_as_admin: false,
+            auto_elevate: true,
             start_minimized: false,
             close_to_tray: true,
             discord_presence: true,
