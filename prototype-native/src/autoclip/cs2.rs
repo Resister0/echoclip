@@ -15,6 +15,7 @@ pub const EVENTS: &[Event] = &[
     ("auto_cs2_1", "Every kill", false),
     ("auto_cs2_knife", "Knife kill", true),
     ("auto_cs2_zeus", "Zeus kill", true),
+    ("auto_cs2_death", "Mark where you died", true),
 ];
 const PORT: u16 = 47391;
 const FILE: &str = "gamestate_integration_echo.cfg";
@@ -95,6 +96,8 @@ pub(super) fn request(mut s: TcpStream) -> Option<Value> {
 struct Cs2 {
     kills: Option<u64>,
     first: f64,
+    /// the last state of my own player had health left
+    alive: bool,
 }
 
 impl Cs2 {
@@ -102,10 +105,19 @@ impl Cs2 {
         // a dead player's state is the one of whoever is being watched
         let me = v["provider"]["steamid"].as_str();
         let p = &v["player"];
-        if me.is_none() || p["steamid"].as_str() != me { return vec![]; }
-        let Some(k) = p["state"]["round_kills"].as_u64() else { return vec![] };
         let phase = v["map"]["phase"].as_str().unwrap_or("");
         let mode = v["map"]["mode"].as_str().unwrap_or("");
+        if me.is_none() { return vec![]; }
+        // a death: my health drops to 0, or the game shows someone else while I was alive (it does that right after
+        // you die; a player who never was alive here - a spectator - never counts). Not in warmup or deathmatch.
+        let mine = p["steamid"].as_str() == me;
+        let hp = if mine { p["state"]["health"].as_u64() } else { Some(0) };
+        if hp == Some(0) && std::mem::take(&mut self.alive) && phase == "live" && mode != "deathmatch" {
+            return vec![Hit { key: "auto_cs2_death", label: "Death".into(), rank: 0, from: now, at: now, wait: 0.0 }];
+        }
+        if hp.is_some_and(|h| h > 0) { self.alive = true; }
+        if !mine { return vec![]; }
+        let Some(k) = p["state"]["round_kills"].as_u64() else { return vec![] };
         let old = self.kills.replace(k);
         let Some(old) = old else { return vec![] };
         // no rounds in a deathmatch: it would count up for minutes
@@ -139,6 +151,28 @@ impl Cs2 {
 mod tests {
     use super::*;
     use serde_json::json;
+    fn hp(id: &str, health: u64, phase: &str) -> Value {
+        json!({"provider": {"steamid": "1"}, "map": {"phase": phase, "mode": "competitive"},
+            "player": {"steamid": id, "state": {"round_kills": 0, "health": health}}})
+    }
+    #[test]
+    fn a_death_is_marked_once_and_only_while_playing() {
+        let mut c = Cs2::default();
+        assert!(c.feed(&hp("1", 100, "live"), 1.0).is_empty());
+        let h = c.feed(&hp("1", 0, "live"), 5.0);
+        assert_eq!((h.len(), h[0].key, h[0].at), (1, "auto_cs2_death", 5.0));
+        // then the game shows a teammate: no second death
+        assert!(c.feed(&hp("2", 80, "live"), 6.0).is_empty());
+        // next round, alive again, killed: the switch to a teammate is the death
+        c.feed(&hp("1", 100, "live"), 30.0);
+        assert_eq!(c.feed(&hp("2", 100, "live"), 41.0)[0].key, "auto_cs2_death");
+        // a spectator watching others never dies, nor does a death in warmup count
+        let mut s = Cs2::default();
+        assert!(s.feed(&hp("2", 100, "live"), 1.0).is_empty() && s.feed(&hp("3", 0, "live"), 2.0).is_empty());
+        let mut w = Cs2::default();
+        w.feed(&hp("1", 100, "warmup"), 1.0);
+        assert!(w.feed(&hp("1", 0, "warmup"), 2.0).is_empty());
+    }
     fn state(id: &str, kills: u64, phase: &str, weapon: &str, kind: &str) -> Value {
         json!({"provider": {"steamid": "1"}, "map": {"mode": "competitive", "phase": phase},
             "player": {"steamid": id, "state": {"round_kills": kills}, "weapons": {"weapon_0": {"name": weapon, "type": kind, "state": "active"}}}})

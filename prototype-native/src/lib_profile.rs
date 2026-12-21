@@ -122,6 +122,13 @@ pub fn wire(app: &AppWindow) {
         }
     });
     crate::lib_profile_look::wire(app);
+    // the same confirm box (type your email) as Settings > Cloud's Delete account…
+    let w = app.as_weak();
+    p.on_delete_account(move || {
+        if let Some(a) = w.upgrade() {
+            a.global::<crate::S>().invoke_act("ecdelete".into());
+        }
+    });
     let w = app.as_weak();
     p.on_act(move |what, arg| {
         if let Some(a) = w.upgrade() {
@@ -256,7 +263,11 @@ fn fill(a: &AppWindow, v: &Value, keep: bool) {
             pr["badges"].as_array().cloned().unwrap_or_default().iter()
                 .map(|b| {
                     let t = |k: &str| b[k].as_str().unwrap_or("").to_string();
-                    PfBadge { name: crate::i18n::tr(&t("name")).into(), about: crate::i18n::tr(&t("about")).into(), icon: icon_path(&t("icon")).into(), col: hex(&t("color")) }
+                    let n = |v: &Value| v.as_i64().unwrap_or(0);
+                    let when = crate::badge_when::when(&t("id"), n(&b["at"]), n(&v["supporter_since"]), n(&pr["created"]))
+                        .map(|(text, at, day)| crate::i18n::tr(text).replace("{}", &crate::badge_when::date(at, day)))
+                        .unwrap_or_default();
+                    PfBadge { name: crate::i18n::tr(&t("name")).into(), about: crate::i18n::tr(&t("about")).into(), when: when.into(), icon: icon_path(&t("icon")).into(), col: hex(&t("color")) }
                 })
                 .collect::<Vec<_>>(),
         )));

@@ -96,11 +96,11 @@ export async function checkLinkName(env, id, name) {
   await autoReport(env, "s", id, `Word list: ${hit.word}`);
   return "";
 }
-/// a clip's title before it goes on the Community page: an error text, or ""
-export async function checkPublicTitle(env, id, title) {
-  const list = await wordList(env), hit = title && list.length ? findWord(list, title, false) : null;
+/// a clip's title and description before they stand on the Community page: an error text, or ""
+export async function checkWords(env, id, text) {
+  const list = await wordList(env), hit = text && list.length ? findWord(list, text, false) : null;
   if (!hit) return "";
-  if (hit.level === "block") return "The clip's name has a word that isn't allowed on the Community page. Rename it in Echo and share it again";
+  if (hit.level === "block") return "The title or description has a word that isn't allowed on the Community page. Change it and try again";
   await autoReport(env, "s", id, `Word list: ${hit.word}`);
   return "";
 }
@@ -306,7 +306,7 @@ export async function modMore(d, env, mod, what, b, url) {
   if (what === "badge") {
     // moderators give Tester and Clipper of the week; the admin gives every badge that's given by hand
     if (!(who === "admin" ? GIVEN : MOD_BADGES).includes(String(b.badge || ""))) return bad("Only the admin gives that badge", 403);
-    const r = await d.badgeSet(env, { handle: d.handleOf(b.who), badge: b.badge, on: b.on });
+    const r = await d.badgeSet(env, { handle: d.handleOf(b.who), badge: b.badge, on: b.on, note: b.note });
     if (r.error) return r;
     await d.modLog(env, who, `${b.on === false ? "took" : "gave"} badge ${b.badge}`, "@" + d.handleOf(b.who));
     return r;

@@ -13,9 +13,9 @@ let me = null;
 
 const CSS = `
 .sf-find{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px}
-.sf-av{width:40px;height:40px;border-radius:50%;object-fit:cover;flex:none;display:grid;place-items:center;background:var(--p-surface);font-weight:600}
-.sf-who{display:flex;align-items:center;gap:18px}.sf-who .sf-av{width:72px;height:72px;font-size:26px}.sf-who h2{margin:0}
-.sf-pill{font-style:normal;display:inline-block;font-size:12px;font-weight:600;padding:1px 9px;border-radius:99px;background:color-mix(in srgb,var(--muted) 18%,transparent);color:var(--muted);margin-left:6px;vertical-align:2px}
+.sf-av{width:40px;height:40px;border-radius:50%;object-fit:cover;flex:none;display:grid;place-items:center;background:var(--p-surface);font-weight:600}span.sf-av:not(:has(*)){display:block;text-align:center;align-content:center;text-box:trim-both cap alphabetic}
+.sf-who{display:flex;align-items:center;gap:18px}.sf-who .sf-av{width:72px;height:72px;font-size:24px}.sf-who h2{margin:0}
+.sf-pill{font-style:normal;display:inline-block;font-size:12.5px;font-weight:600;padding:1px 9px;border-radius:99px;background:color-mix(in srgb,var(--muted) 18%,transparent);color:var(--muted);margin-left:6px;vertical-align:2px}
 small .sf-pill{margin:0 6px 0 0;vertical-align:0}
 .sf-pill.bad{color:#ff8b84;background:color-mix(in srgb,#ff8b84 15%,transparent)}
 .sf-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px 24px}
@@ -30,10 +30,10 @@ small .sf-pill{margin:0 6px 0 0;vertical-align:0}
 .sf-li:last-child{border-bottom:0}.sf-li.off .sf-pic{opacity:.45}
 .sf-pic{position:relative;display:block;width:112px;aspect-ratio:16/9;border-radius:10px;overflow:hidden;background:linear-gradient(135deg,color-mix(in srgb,var(--p-accent) 30%,transparent),var(--p-surface));text-decoration:none!important}
 .sf-pic img{width:100%;height:100%;object-fit:cover;display:block;transition:transform .2s}.sf-pic:hover img{transform:scale(1.03)}
-.sf-pic em{position:absolute;right:5px;bottom:5px;font:500 11px/1 "JetBrains Mono",monospace;font-style:normal;color:#fff;background:#000000a8;padding:3px 5px;border-radius:5px}
+.sf-pic em{position:absolute;right:5px;bottom:5px;font:500 11px/1 "JetBrains Mono",monospace;font-style:normal;color:#fff;background:#000000a8;padding:3px 5px;border-radius:6px}
 .sf-main{display:grid;gap:3px;min-width:0}.sf-main a{color:inherit;text-decoration:none}.sf-main>a{display:block;min-width:0;overflow:hidden}.sf-main a:hover b{text-decoration:underline;text-underline-offset:3px}
 .sf-main b{font-weight:500;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;display:block}
-.sf-main small{color:var(--muted);font-size:13px}.sf-main .bad{color:#ff8b84}.sf-tags{display:flex;flex-wrap:wrap;gap:4px}.sf-tags .sf-pill{margin:0}
+.sf-main small{color:var(--muted);font-size:12.5px}.sf-main .bad{color:#ff8b84}.sf-tags{display:flex;flex-wrap:wrap;gap:4px}.sf-tags .sf-pill{margin:0}
 .sf-owner{padding:0;border:0;background:none;font:inherit;color:var(--ink);font-weight:500;cursor:pointer}.sf-owner:hover{color:var(--p-accent);text-decoration:underline;text-underline-offset:3px}
 .sf-plays{display:grid;grid-template-columns:auto 1fr;align-items:baseline;column-gap:6px;row-gap:6px}
 .sf-plays b{font:600 20px/1 "JetBrains Mono",monospace}.sf-plays small{color:var(--muted);font-size:12.5px}

@@ -122,6 +122,8 @@ pub struct Settings {
     pub idle_pause_min: u32,
     /// what the plain Copy button does: "full", "free", "basic", "nitro" or "custom"
     pub copy_default: String,
+    /// what a copy that has to fit a size keeps first: "auto", "smooth" (frame rate) or "sharp" (resolution)
+    pub fit_prefer: String,
     /// Discord upload limits in MB for the Copy menu
     pub discord_free_mb: f64,
     pub discord_basic_mb: f64,
@@ -155,6 +157,12 @@ pub struct Settings {
     pub mic_mute_key: String,
     /// hotkey that shows Echo's window / sends it back to the tray ("" = off)
     pub show_key: String,
+    /// keys on clips (21 Dec 2026): note W A S D and a few more keys and mouse buttons while a game is in front, to draw
+    /// them on clips. Off until turned on (keytrail.rs).
+    pub keys_on_clips: bool,
+    /// how the keys look on a clip: "keyboard" (the little keyboard and mouse, lit), "pressed" (only what's down, fading),
+    /// "lanes" (a bar per key for how long it was held); "" = keyboard
+    pub keys_look: String,
     /// privacy hotkey: pauses recording and empties the replay buffer, press again to record again ("" = off;
     /// 29 Nov 2026, from iKoch)
     pub privacy_key: String,
@@ -353,6 +361,7 @@ impl Default for Settings {
             on_this_day: true,
             idle_pause_min: 10,
             copy_default: "full".into(),
+            fit_prefer: "auto".into(),
             discord_free_mb: 20.0,
             discord_basic_mb: 50.0,
             discord_nitro_mb: 1000.0,
@@ -374,6 +383,8 @@ impl Default for Settings {
             r2_url: String::new(),
             mic_mute_key: String::new(),
             show_key: String::new(),
+            keys_on_clips: false,
+            keys_look: String::new(),
             privacy_key: String::new(),
             clear_after_clip: false,
             language: String::new(),

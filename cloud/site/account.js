@@ -20,16 +20,17 @@ header .bar>.ac{margin-left:auto}header .bar>.top+.ac{margin-left:8px}@media(max
 .ac>a:hover,.ac>button:hover{color:#efefef;background:#ffffff12}
 .ac svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
 .ac i{position:relative;display:grid;place-items:center;width:30px;height:30px;border-radius:50%;color:#fff;font-style:normal;font-size:14px;font-weight:500}
+.ac i:not(:has(*)){display:block;text-align:center;align-content:center;text-box:trim-both cap alphabetic}
 .ac i img{width:100%;height:100%;border-radius:50%;object-fit:cover}
-.ac i[data-n]::after{content:attr(data-n);position:absolute;right:-7px;top:-6px;min-width:18px;height:18px;padding:0 5px;border-radius:9px;background:#e0483f;color:#fff;font-size:12px;line-height:18px;text-align:center;box-shadow:0 0 0 2px #0a0a0a}
+.ac i[data-n]::after{content:attr(data-n);position:absolute;right:-7px;top:-6px;min-width:18px;height:18px;padding:0 5px;border-radius:10px;background:#e0483f;color:#fff;font-size:12.5px;line-height:18px;text-align:center;box-shadow:0 0 0 2px #0a0a0a}
 .ac__pop{position:absolute;right:0;top:calc(100% + 8px);z-index:60;width:max-content;min-width:240px;max-width:min(320px,calc(100vw - 32px));padding:6px;border-radius:14px;background:#18181b;border:1px solid #ffffff24;box-shadow:0 18px 50px #000a;font-size:15px;text-align:left}
 .ac__pop[hidden]{display:none}
-.ac__pop p{margin:0 0 4px;padding:8px 12px 10px;border-bottom:1px solid #ffffff14;color:#efefef;font-weight:500;overflow-wrap:anywhere}.ac__pop p small{display:block;color:#a8a8ad;font-size:13px;font-weight:400}
-.ac__pop :is(a,button){display:flex;align-items:center;gap:10px;width:100%;min-height:40px;padding:0 12px;border:0;border-radius:9px;background:none;color:#efefef;font:inherit;font-size:14.5px;text-align:left;text-decoration:none!important;cursor:pointer}
-.ac__pop :is(a,button) svg{width:18px;height:18px;flex:none;color:#a0a0ab}.ac__pop :is(a,button):hover,.ac__pop :is(a,button):focus-visible{background:#ffffff12;outline:none}.ac__staff{margin-top:4px;padding-top:4px;border-top:1px solid #ffffff14}.ac__pop .ac__make{margin-bottom:4px;background:#7c5cff26;color:#fff;font-weight:500}.ac__pop .ac__make svg{color:#b9a6ff}.ac__pop .ac__make:hover{background:#7c5cff40}.ac__pop .off{margin-top:4px;border-top:1px solid #ffffff14;border-radius:0 0 9px 9px}.ac__pop em{margin-left:auto;padding-left:12px;color:#a8a8ad;font-size:13px;font-style:normal;white-space:nowrap}.ac__pop em.mn{font-family:"JetBrains Mono",ui-monospace,monospace;font-size:12.5px}.ac__pop b{margin-left:auto;padding:0 8px;border-radius:99px;background:#e0483f;font-size:13px;font-weight:500}
+.ac__pop p{margin:0 0 4px;padding:8px 12px 10px;border-bottom:1px solid #ffffff14;color:#efefef;font-weight:500;overflow-wrap:anywhere}.ac__pop p small{display:block;color:#a8a8ad;font-size:12.5px;font-weight:400}
+.ac__pop :is(a,button){display:flex;align-items:center;gap:10px;width:100%;min-height:40px;padding:0 12px;border:0;border-radius:10px;background:none;color:#efefef;font:inherit;font-size:15px;text-align:left;text-decoration:none!important;cursor:pointer}
+.ac__pop :is(a,button) svg{width:18px;height:18px;flex:none;color:#a0a0ab}.ac__pop :is(a,button):hover,.ac__pop :is(a,button):focus-visible{background:#ffffff12;outline:none}.ac__staff{margin-top:4px;padding-top:4px;border-top:1px solid #ffffff14}.ac__pop .ac__make{margin-bottom:4px;background:#7c5cff26;color:#fff;font-weight:500}.ac__pop .ac__make svg{color:#b9a6ff}.ac__pop .ac__make:hover{background:#7c5cff40}.ac__pop .off{margin-top:4px;border-top:1px solid #ffffff14;border-radius:0 0 10px 10px}.ac__pop em{margin-left:auto;padding-left:12px;color:#a8a8ad;font-size:12.5px;font-style:normal;white-space:nowrap}.ac__pop em.mn{font-family:"JetBrains Mono",ui-monospace,monospace;font-size:12.5px}.ac__pop b{margin-left:auto;padding:0 8px;border-radius:99px;background:#e0483f;font-size:12.5px;font-weight:500}
 @media(max-width:1023px){.nav.is-open .nav__actions{grid-template-columns:auto auto 1fr;align-items:center}.nav.is-open .nav__actions>.btn{grid-column:1/-1}.nav.is-open .ac__pop{top:auto;bottom:calc(100% + 10px)}.nav.is-open .ac{justify-self:end}}
 .ac :focus-visible{outline:2px solid #a996ff;outline-offset:2px}
-.fnote{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);z-index:70;width:min(560px,calc(100vw - 32px));display:flex;gap:16px;align-items:flex-start;padding:18px 18px 18px 22px;border-radius:18px;border:1px solid #ffffff24;background:#18181b;box-shadow:0 18px 50px #000a;color:#efefef;font:15px/1.5 "Host Grotesk",system-ui,sans-serif;text-align:left}
+.fnote{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);z-index:70;width:min(560px,calc(100vw - 32px));display:flex;gap:16px;align-items:flex-start;padding:18px 18px 18px 22px;border-radius:20px;border:1px solid #ffffff24;background:#18181b;box-shadow:0 18px 50px #000a;color:#efefef;font:15px/1.5 "Host Grotesk",system-ui,sans-serif;text-align:left}
 .fnote b{display:block;font-size:16px;font-weight:500;margin-bottom:2px}.fnote p{margin:0;color:#c4c4c4}.fnote span>div{display:flex;flex-wrap:wrap;gap:10px;margin-top:14px}
 .fnote .go{min-height:40px;padding:0 18px;border-radius:99px;border:0;background:#6a4cf5;color:#fff;font:inherit;font-weight:500;cursor:pointer}.fnote .go:hover{background:#7c5cff}
 .fnote .x{flex:none;width:36px;height:36px;margin:-6px -6px 0 auto;border-radius:50%;border:0;background:none;color:#c4c4c4;cursor:pointer;display:grid;place-items:center}.fnote .x:hover{background:#ffffff14;color:#efefef}
@@ -39,10 +40,10 @@ header .bar>.ac{margin-left:auto}header .bar>.top+.ac{margin-left:8px}@media(max
   // where the button goes: before Download on the site's pages, at the end of the header on clip and profile pages
   const bar = document.querySelector(".nav__actions, header .bar");
   if (!bar) return;
-  const box = document.createElement("div");
-  box.className = "ac";
+  // site.js may have drawn it already from the last answer
+  let box = bar.querySelector(".ac");
   const last = bar.querySelector(".btn--primary, .get");
-  last ? last.before(box) : bar.append(box);
+  if (!box) { box = document.createElement("div"); box.className = "ac"; last ? last.before(box) : bar.append(box); }
   if (last && last.classList.contains("get")) last.style.marginLeft = "0";
 
   const out = () => {
@@ -55,7 +56,7 @@ header .bar>.ac{margin-left:auto}header .bar>.top+.ac{margin-left:8px}@media(max
     const r = await fetch(path, { method, headers: { "content-type": "application/json", authorization: "Bearer " + token }, body: b ? JSON.stringify(b) : undefined });
     return { ok: r.ok, status: r.status, x: await r.json().catch(() => ({})) };
   };
-  const forget = () => { try { localStorage.removeItem(KEY); sessionStorage.removeItem("echo_site_me"); } catch { /* private window */ } };
+  const forget = () => { try { localStorage.removeItem(KEY); localStorage.removeItem("echo_site_me_last"); localStorage.removeItem("echo_site_follows"); sessionStorage.removeItem("echo_site_me"); } catch { /* private window */ } };
 
   // the answer is kept for a minute, so going from page to page doesn't ask every time
   const who = page && page[1] === "u" ? page[2].toLowerCase() : "";
@@ -64,7 +65,11 @@ header .bar>.ac{margin-left:auto}header .bar>.top+.ac{margin-left:8px}@media(max
     const r = await api("GET", "/account" + (who ? "?u=" + encodeURIComponent(who) : ""));
     if (r.status === 401) { forget(); out(); return null; }
     if (!r.ok) return null;
-    try { sessionStorage.setItem("echo_site_me", JSON.stringify({ at: Date.now(), x: r.x })); } catch { /* fine */ }
+    try {
+      sessionStorage.setItem("echo_site_me", JSON.stringify({ at: Date.now(), x: r.x }));
+      // only what the header's button shows, for site.js to draw it at once on the next page
+      localStorage.setItem("echo_site_me_last", JSON.stringify({ avatar: r.x.avatar || "", color: r.x.color || "", letter: String(r.x.name || r.x.email || "?")[0].toUpperCase(), handle: r.x.handle || "" }));
+    } catch { /* fine */ }
     return r.x;
   }
   const I = {"acc": "M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8z M4.5 20c1-3.6 4-5.5 7.5-5.5s6.5 1.9 7.5 5.5", "look": "M12 3a9 9 0 1 1 0 18 9 9 0 0 1 0-18z M12 3v18", "link": "M10 14a4 4 0 0 0 5.66 0l3-3a4 4 0 0 0-5.66-5.66l-1 1 M14 10a4 4 0 0 0-5.66 0l-3 3a4 4 0 0 0 5.66 5.66l1-1", "lib": "M5 5h14a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2z M10 9.2v5.6l4.6-2.8z", "shield": "M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z", "set": "M3.5 8h8.5 M17 8h3.5 M3.5 16h3.5 M12 16h8.5 M14.5 10.2a2.2 2.2 0 1 0 0-4.4 2.2 2.2 0 0 0 0 4.4z M9.5 18.2a2.2 2.2 0 1 0 0-4.4 2.2 2.2 0 0 0 0 4.4z", "off": "M12 3v8M6.3 6.3a8 8 0 1 0 11.4 0", "gear": "M9 12a3 3 0 1 0 6 0a3 3 0 1 0-6 0zM19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3a1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5a1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8a1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1a1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5a1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"};
@@ -132,11 +137,13 @@ header .bar>.ac{margin-left:auto}header .bar>.top+.ac{margin-left:8px}@media(max
     document.body.append(n);
   }
   me().then((m) => {
-    if (!m) return;
+    if (!m) return document.documentElement.classList.remove("signed-in");
     menu(m);
     // English pages only (the text isn't translated; translated pages are the shop window, the profile pages are English)
     if (m.fask && m.handle && who && /^en/.test(document.documentElement.lang || "en")) listNote();
-    document.dispatchEvent(new CustomEvent("echo-account", { detail: { me: m, api } }));
+    // kept for page scripts that start after this answer came (profile.js, clip.js: echoOnAccount)
+    window.echoAccount = { me: m, api };
+    document.dispatchEvent(new CustomEvent("echo-account", { detail: window.echoAccount }));
     if (m.level && page) modBar(m).catch(() => {});
   }).catch(() => {});
 })();

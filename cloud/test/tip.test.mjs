@@ -4,6 +4,7 @@ import { test, beforeEach } from "node:test";
 import assert from "node:assert/strict";
 import { DatabaseSync } from "node:sqlite";
 import { TIP_TABLES, centsOf, paidOf, tipRoutes, tipsDaily } from "../src/tip.js";
+import { COIN_COLUMNS, COIN_TABLES } from "../src/coinpay.js";
 import { BADGE_TABLES, badgesOf } from "../src/badges.js";
 import { SWITCH_TABLES } from "../src/switches.js";
 import { planFacts, thanksRoutes } from "../src/thanks.js";
@@ -30,7 +31,7 @@ const rows = () => sql.prepare("SELECT * FROM tips").all();
 beforeEach(() => {
   PAY = payStand(); globalThis.fetch = PAY.fetch; limit = true;
   env = { DB: d1(), FLAGS: "site_tips", ...KEYS };
-  for (const q of [...TIP_TABLES, ...BADGE_TABLES, ...SWITCH_TABLES, "CREATE TABLE profiles (user_id TEXT, handle TEXT)", "CREATE TABLE mods (user_id TEXT, level TEXT)"]) sql.exec(q);
+  for (const q of [...TIP_TABLES, ...COIN_TABLES, ...BADGE_TABLES, ...SWITCH_TABLES, ...COIN_COLUMNS.map(([c, t]) => `ALTER TABLE coinpays ADD COLUMN ${c} ${t}`), "CREATE TABLE profiles (user_id TEXT, handle TEXT)", "CREATE TABLE mods (user_id TEXT, level TEXT)"]) sql.exec(q);
   sql.exec("INSERT INTO profiles VALUES ('u1', 'tom')");
   R = tipRoutes(lend);
 });
@@ -94,7 +95,7 @@ test("paid back: the badge goes with the daily look; half of it back, or PayPal 
   PAY.down = true; await assert.rejects(tipsDaily(env, NOW + 86400)); assert.equal(await badge("u1"), true);
   PAY.down = false; o.capture.status = "REFUNDED"; await tipsDaily(env, NOW + 2 * 86400);
   assert.equal(await badge("u1"), false); assert.equal(rows().length, 0);
-  sql.exec("INSERT INTO badges VALUES ('u1', 'tipped', 1)"); // given by hand: the daily look leaves it alone
+  sql.exec("INSERT INTO badges (user_id, badge, at) VALUES ('u1', 'tipped', 1)"); // given by hand: the daily look leaves it alone
   await tipsDaily(env, NOW + 3 * 86400); assert.equal(await badge("u1"), true);
 });
 

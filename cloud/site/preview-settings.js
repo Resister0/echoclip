@@ -82,6 +82,7 @@ window.ECHO_SET = {
     ["sw", "Game folders", "Save each game's clips in its own folder (…\\Valorant\\…). Clips outside a game stay in the main folder.", 1],
     ["Copying clips"],
     ["sel", "Copy button copies", "Clips bigger than the size are shrunk (cached copy, the original is kept). The small arrow next to Copy, or Ctrl+click, lets you pick each time.", ["Full size", "Discord Free", "Nitro Basic", "Nitro", "Custom"]],
+    ["sel", "Shrunk copies keep", "When a clip is shrunk to fit Discord or a share link and can't keep both: the frame rate or the resolution.", ["A balance (Echo picks)", "Smooth motion (frame rate)", "Sharp picture (resolution)"]],
     ["sel", "Watermark", "An animated Echo logo in the bottom-right corner of editor exports, Discord-size copies, montages and GIFs, and on share link pages. Your recorded clips and full-size copies stay clean.", ["Echo · echoclip.link", "Echo", "Off"]],
     ["Bring in clips from other apps"],
     ["btn", "Import old clips", "Copies clips from Medal, SteelSeries Moments, Outplayed or any folder. Game folders and the original dates are kept, so they sort in by date. Your old app's files aren't touched, and running it again only adds new clips.", "Choose folder…"],

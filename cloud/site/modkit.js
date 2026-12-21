@@ -6,10 +6,10 @@ const CSS = `
 dialog.mk{margin:auto;width:min(480px,calc(100vw - 32px));max-height:calc(100dvh - 32px);padding:24px;border-radius:20px;border:1px solid #ffffff1f;background:#151515;color:#efefef;color-scheme:dark;font:16px/1.5 "Host Grotesk",system-ui,sans-serif}
 dialog.mk::backdrop{background:#000b}
 .mk *{box-sizing:border-box}.mk h3{margin:0 0 6px;font-size:20px;font-weight:500;letter-spacing:-.02em;line-height:1.2}.mk .sub{margin:0;color:#c4c4c4;font-size:15px}
-.mk label.fl{display:grid;gap:6px;margin-top:16px;font-size:14px;color:#c4c4c4}.mk :is(input:not([type=checkbox]),select){width:100%;min-height:44px;padding:0 14px;border-radius:12px;border:1px solid #ffffff2b;background:#0a0a0a;color:#efefef;font:inherit;font-size:16px}
+.mk label.fl{display:grid;gap:6px;margin-top:16px;font-size:14px;color:#c4c4c4}.mk :is(input:not([type=checkbox]),select){width:100%;min-height:44px;padding:0 14px;border-radius:10px;border:1px solid #ffffff2b;background:#0a0a0a;color:#efefef;font:inherit;font-size:16px}
 .mk .ck{display:flex;gap:10px;align-items:center;min-height:36px;margin-top:10px;font-size:15px;cursor:pointer}.mk .ck input{width:18px;height:18px;margin:0;accent-color:#7c5cff}
-.mk .qk{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}.mk button{min-height:44px;padding:0 18px;border-radius:999px;border:1px solid #ffffff2b;background:none;color:#efefef;font:inherit;font-weight:500;cursor:pointer}.mk button:hover{background:#ffffff12}
-.mk .qk button{min-height:32px;padding:0 12px;font-size:13px;font-weight:400;color:#c4c4c4}
+.mk .qk{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}.mk button{transition:background-color .15s ease,color .15s ease,border-color .15s ease;min-height:44px;padding:0 18px;border-radius:999px;border:1px solid #ffffff2b;background:none;color:#efefef;font:inherit;font-weight:500;cursor:pointer}.mk button:hover{background:#ffffff12}
+.mk .qk button{min-height:32px;padding:0 12px;font-size:12.5px;font-weight:400;color:#c4c4c4}
 .mk .act{display:flex;justify-content:flex-end;gap:10px;margin-top:20px}.mk .go{background:#6a4cf5;border-color:#6a4cf5}.mk .go:hover{background:#7c5cff}.mk button.danger{background:#c93a32;border-color:#c93a32;color:#fff}.mk button.danger:hover{background:#d94a41}
 .mk .err{min-height:1.4em;margin-top:12px;color:#ff8b84;font-size:14px}.mk :focus-visible{outline:2px solid #a996ff;outline-offset:2px}`;
 export function kit(me) {

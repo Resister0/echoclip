@@ -69,6 +69,8 @@ pub mod linuxmon; // which monitor gpu-screen-recorder records, and the Settings
 pub mod gsrwatch; // Linux: is gpu-screen-recorder still recording, and why not; tests run everywhere
 #[path = "../../../src-tauri/src/gsrqp.rs"]
 pub mod gsrqp; // Linux, AMD: how hard the encoder may crush a dark picture; tests run everywhere
+#[path = "../../../src-tauri/src/grablp.rs"]
+pub mod grablp; // Linux, the Flatpak on X11: Intel chips that only have the low-power encoder; tests run everywhere
 #[path = "../../../src-tauri/src/playinfo.rs"]
 pub mod playinfo; // the Discord status: FiveM's server, Counter-Strike 2's mode; tests run everywhere
 #[path = "../../../src-tauri/src/pace.rs"]
@@ -93,6 +95,8 @@ pub mod gpuinfo;
 #[cfg(windows)]
 #[path = "../../../src-tauri/src/winutil.rs"]
 pub mod winutil;
+#[path = "../../../src-tauri/src/keytrail.rs"]
+pub mod keytrail; // keys on clips: which of a few keys were down while a game was in front
 #[path = "../../../src-tauri/src/hotkey_names.rs"]
 pub mod hotkey_names; // every key name the capture can save (both readers know them)
 #[cfg(windows)]

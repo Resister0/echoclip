@@ -10,7 +10,7 @@ const run = (status, conclusion = null) => ({ id: 7, name: "Build Echo", head_br
 test("building: which parts are done", () => {
   const s = state(run("in_progress"), [job("linux", "completed", "success"), job("windows", "in_progress"), job("release", "queued"), job("something", "queued")], "2.0.59-beta.4");
   assert.equal(s.state, "building"); assert.equal(s.version, "2.0.59-beta.4");
-  assert.deepEqual(s.parts, [{ name: "Windows", s: "running" }, { name: "Linux", s: "done" }, { name: "Put out", s: "waiting" }]);
+  assert.deepEqual(s.parts, [{ name: "Windows", s: "running" }, { name: "Linux", s: "done" }, { name: "Release", s: "waiting" }]);
 });
 
 test("out when the release part is done, also while a test still runs; failed when it never was", () => {

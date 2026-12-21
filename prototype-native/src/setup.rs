@@ -694,6 +694,13 @@ mod ver_tests {
         // update_refuses_an_older_version (16 Dec 2026): what the automatic offer needs
         assert!(!ver_gt("2.0.50", "2.0.56") && !ver_gt("", "2.0.56") && !ver_gt("garbage", "2.0.56"));
     }
+
+    /// a beta's whole number goes along, and nothing in a server's answer can change the address
+    #[test]
+    fn changes_address() {
+        assert_eq!(super::changes_path("2.0.58", "2.0.59-beta.5"), "/changes?since=2.0.58&to=2.0.59-beta.5");
+        assert_eq!(super::changes_path("2.0.59-beta.4", "2.0.59&x=/../a b"), "/changes?since=2.0.59-beta.4&to=2.0.59x..ab");
+    }
 }
 
 /// installed copy that can replace itself (Windows: next to uninstall.exe; Linux: the AppImage)
@@ -834,9 +841,15 @@ fn fill_older(a: &AppWindow, list: &[(String, String)], after: bool) {
     u.set_all(if rest > 0 { format!("+ {rest} older update{} on echoclip.link", if rest > 1 { "s" } else { "" }) } else { "All changes on echoclip.link".into() }.into());
 }
 
-fn changes_since(since: &str) -> Vec<(String, String)> {
-    let v = crate::lib_net::ec_call("GET", &format!("/changes?since={since}"), "", None).unwrap_or_default();
+/// the updates after `since`, up to `to` (the server needs it to know that a Stable Echo is on its way to a beta)
+fn changes_since(since: &str, to: &str) -> Vec<(String, String)> {
+    let v = crate::lib_net::ec_call("GET", &changes_path(since, to), "", None).unwrap_or_default();
     v["releases"].as_array().map(|a| a.iter().filter_map(|r| Some((r["version"].as_str()?.to_string(), r["notes"].as_str().unwrap_or("").to_string()))).collect()).unwrap_or_default()
+}
+
+fn changes_path(since: &str, to: &str) -> String {
+    let clean = |v: &str| v.chars().filter(|c| c.is_ascii_alphanumeric() || ".-".contains(*c)).collect::<String>();
+    format!("/changes?since={}&to={}", clean(since), clean(to))
 }
 
 /// "Updated to Echo X" once after an update (settings.json native_seen_version = the last version that ran).
@@ -873,7 +886,8 @@ fn whats_new(a: &AppWindow) {
         return;
     }
     let w = a.as_weak();
-    crate::lib_net::bg(move || changes_since(&seen), move |list| {
+    let to = cur.clone();
+    crate::lib_net::bg(move || changes_since(&seen, &to), move |list| {
         let Some(a) = w.upgrade() else { return };
         let u = a.global::<Upd>();
         // an update check took the card meanwhile
@@ -1064,7 +1078,7 @@ pub fn check_updates(a: &AppWindow, by_hand: bool) {
             if v.get("version").and_then(|x| x.as_str()).unwrap_or("").is_empty() {
                 return Ok(None);
             }
-            let list = changes_since(&cur2);
+            let list = changes_since(&cur2, v["version"].as_str().unwrap_or(""));
             Ok(Some((v, list)))
         },
         move |r| {

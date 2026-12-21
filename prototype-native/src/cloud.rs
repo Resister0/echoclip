@@ -364,6 +364,9 @@ pub fn menu(a: &AppWindow, idx: usize, only_link: bool) {
             }
             // only a clip that has a link - a backed up clip without one has nothing to stop
             if (shared && has_ec()) || own_shared_rels().contains(&rel_of(&c).to_lowercase()) {
+                if has_ec() && crate::community::link_of(&rel_of(&c)).is_some() {
+                    items.push(item("Post to the Community page", "community", ""));
+                }
                 items.push(item("Stop sharing", "unshare", ""));
             }
             items.extend(warn);
@@ -453,6 +456,7 @@ fn copy_link_now(a: &AppWindow, idx: usize, days: Option<u32>) {
                     }
                     wm_hint(a, "link");
                     link_popup(a);
+                    crate::copy::public_hint(a, &url);
                 }
                 // several clouds and the clip sits on Filen: the Filen message instead of rclone's error
                 Err(_) if multi_filen && !local_only => filen_only(a),
@@ -578,6 +582,7 @@ fn menu_pick(a: &AppWindow, v: &str) {
                 go(a);
             }
         }
+        "community" => crate::community::link_of(&rel).into_iter().for_each(|u| crate::copy::ask_public(a, u)),
         "unshare" => quick(a, "Removing the link…", move || r.cloud_unshare(&rel).map(|_| String::new()), |a, res| {
             match res {
                 Ok(_) => crate::toast(a, "Link removed - it no longer works"),
@@ -1176,7 +1181,8 @@ fn refresh_views() {
     if cfg().ec_token.is_empty() || !crate::UI.with(|u| u.borrow().as_ref().and_then(|w| w.upgrade())).is_some_and(|a| crate::on_screen(&a)) {
         return; // signed out, or the window is hidden (nobody sees the numbers)
     }
-    crate::lib_net::bg(move || r.share_views().unwrap_or_default(), |m| {
+    crate::lib_net::bg(move || r.share_news().unwrap_or_default(), |(m, names)| {
+        crate::copy::site_names(names);
         let m = m.into_iter().map(|(k, n)| (k.replace('\\', "/").to_lowercase(), n)).collect();
         let changed = VIEWS.with(|v| *v.borrow() != m);
         VIEWS.with(|v| *v.borrow_mut() = m);
@@ -1199,6 +1205,7 @@ pub fn act(a: &AppWindow, store: &Rc<RefCell<crate::settings::Store>>, r: &Rc<dy
         }
     };
     if let Some(how) = crate::discord_signin::SignIn::parse(act) {
+        plans::forget(); // a sign-in of its own buys nothing
         match how {
             crate::discord_signin::SignIn::Email => ec_email(a, None, Rc::new(reload)),
             crate::discord_signin::SignIn::Discord => ec_discord(a, Rc::new(reload)),
@@ -1223,7 +1230,7 @@ pub fn act(a: &AppWindow, store: &Rc<RefCell<crate::settings::Store>>, r: &Rc<dy
             });
         }
         // Echo's ecPlans: Upgrade toggles the plan cards under the account line
-        "ecplans" => toggle_plans(a),
+        "ecplans" => plans::toggle(a, Rc::new(reload)),
         "ecdlall" => download_all(a),
         // Echo's #ecdel: type your email to confirm, then everything in Echo Cloud is deleted for good
         "ecdelete" => {
@@ -1296,7 +1303,7 @@ pub fn act(a: &AppWindow, store: &Rc<RefCell<crate::settings::Store>>, r: &Rc<dy
 
 /// Echo's drawEc email step : prefilled with the last email (`ec_email`); an empty email or a
 /// failed send asks again instead of ending the sign-in.
-fn ec_email(a: &AppWindow, prefill: Option<String>, reload: Rc<dyn Fn()>) {
+pub(crate) fn ec_email(a: &AppWindow, prefill: Option<String>, reload: Rc<dyn Fn()>) {
     let Some(rc) = rec() else { return };
     let prefill = prefill.unwrap_or_else(|| cfg().ec_email.trim().to_string());
     crate::ask(a, "Sign in to Echo Cloud", "5 GB free, nothing to set up. You get a 6-digit code by email - no password.", &[("Cancel", "", ""), ("Send code", "ok", "primary")], Some("you@email.com"), "ok", move |a, v, email| {
@@ -1355,10 +1362,11 @@ fn signed_in(a: &AppWindow, reload: &Rc<dyn Fn()>) {
     crate::rec_core::sync_soon(); reload(); load_info(a);
     crate::game_sync::soon(); crate::clip_thumbs::soon(); // this account's game icons, this PC's card pictures to it
     crate::lib_profile::open(a); // this account's profile, also when Echo Profile is the page on show
+    plans::signed_in(a);
 }
 
 /// "Continue with Discord": the waiting box; discord_signin.rs asks the server and closes it once signed in
-fn ec_discord(a: &AppWindow, reload: Rc<dyn Fn()>) {
+pub(crate) fn ec_discord(a: &AppWindow, reload: Rc<dyn Fn()>) {
     let stop = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
     let cancel = stop.clone();
     // only Cancel stops it: a click next to the box (coming back from the browser) just closes it, and Echo still
@@ -1390,7 +1398,7 @@ thread_local! {
 fn form_of(p: &str) -> Option<(&'static str, &'static str, FormFields)> {
     Some(match p {
         "filen" => ("Filen login", "Your login is stored (obscured) on this PC only. No account yet? Make one on filen.io first.", vec![("user", "Email", "", 160.0), ("pass", "Password", "password", 160.0), ("code", "2FA code (if on)", "", 120.0)]),
-        "mega" => ("MEGA login", "Your login is stored (obscured) on this PC only. No account yet? Make one on mega.nz first.", vec![("user", "Email", "", 160.0), ("pass", "Password", "password", 160.0)]),
+        "mega" => ("MEGA login", "Your login is stored (obscured) on this PC only. No account yet? Make one on mega.nz first.", vec![("user", "Email", "", 160.0), ("pass", "Password", "password", 160.0), ("code", "2FA code (if on)", "", 120.0)]),
         "webdav" => (
             "WebDAV server (Nextcloud, ownCloud, a NAS…)",
             "Nextcloud: https://your.server/remote.php/dav/files/USERNAME. Synology / QNAP: turn on WebDAV in the NAS settings.",
@@ -1550,170 +1558,15 @@ fn wire_login(app: &AppWindow) {
     }
 }
 
-// ---------- Echo Cloud plans (Echo's #ecplans: cards inline in Settings > Cloud, not a dialog) ----------
-thread_local! {
-    static PLANS: RefCell<String> = const { RefCell::new(String::new()) }; // "" hidden / "loading" / "shown"
-    static WAIT: RefCell<Option<slint::Timer>> = const { RefCell::new(None) };
-}
-
-/// for settings.rs: is the plans row shown ("" = no)
-pub fn plans_state() -> String {
-    PLANS.with(|p| p.borrow().clone())
-}
-
-fn set_plans(a: &AppWindow, st: &str) {
-    PLANS.with(|p| *p.borrow_mut() = st.to_string());
-    a.global::<crate::EcPlans>().set_state(st.into());
+/// the open Settings page is built again
+pub fn redraw() {
     if let Some(f) = REFRESH.with(|r| r.borrow().clone()) {
         f();
     }
 }
 
-/// Echo's money(): "€4.95" (Intl currency format, English style)
-fn money(n: f64, cur: &str) -> String {
-    let c = cur.to_uppercase();
-    let sym = match c.as_str() { "EUR" => "€", "USD" => "$", "GBP" => "£", _ => "" };
-    if sym.is_empty() { format!("{n:.2} {c}") } else { format!("{sym}{n:.2}") }
-}
 
-/// one card per size: month (primary) + year with Echo's "-N%" saving
-fn plan_cards(v: &serde_json::Value) -> Vec<crate::EcPlan> {
-    let plans = v.as_array().cloned().or_else(|| v["plans"].as_array().cloned()).unwrap_or_default();
-    let mut sizes: Vec<u64> = vec![];
-    for p in &plans {
-        let gb = p["gb"].as_u64().unwrap_or(0);
-        if !sizes.contains(&gb) {
-            sizes.push(gb);
-        }
-    }
-    sizes
-        .into_iter()
-        .map(|gb| {
-            let find = |iv: &str| plans.iter().find(|p| p["gb"].as_u64() == Some(gb) && p["interval"] == iv);
-            let (m, y) = (find("month"), find("year"));
-            let price = |p: &serde_json::Value| p["price"].as_f64().unwrap_or(0.0);
-            let save = match (m, y) {
-                (Some(m), Some(y)) if price(m) > 0.0 => ((1.0 - price(y) / (price(m) * 12.0)) * 100.0).round() as i64,
-                _ => 0,
-            };
-            let txt = |p: &serde_json::Value, per: &str| format!("{} / {per}", money(price(p), p["currency"].as_str().unwrap_or("eur")));
-            crate::EcPlan {
-                size: if gb >= 1000 { format!("{} TB", gb as f64 / 1000.0) } else { format!("{gb} GB") }.into(),
-                mid: m.and_then(|p| p["id"].as_str()).unwrap_or("").into(),
-                mtext: m.map(|p| txt(p, "month")).unwrap_or_default().into(),
-                yid: y.and_then(|p| p["id"].as_str()).unwrap_or("").into(),
-                ytext: y.map(|p| txt(p, "year")).unwrap_or_default().into(),
-                save: if save > 0 { format!("-{save}%") } else { String::new() }.into(),
-                // 10 Nov: paid users see the cards too - their own size is marked
-                current: ec_paid_total().is_some_and(|t| (t as f64 - gb as f64 * 1e9).abs() < gb as f64 * 1e9 * 0.02),
-                given: crate::ec_plan::gift(),
-            }
-        })
-        .collect()
-}
-
-/// Upgrade: show the cards (loading first) or hide them again (Echo toggles)
-pub fn toggle_plans(a: &AppWindow) {
-    let Some(rc) = rec() else { return };
-    if !plans_state().is_empty() {
-        set_plans(a, "");
-        return;
-    }
-    set_plans(a, "loading");
-    let w = a.as_weak();
-    crate::lib_net::bg(move || rc.echocloud_plans(), move |res| {
-        let Some(a) = w.upgrade() else { return };
-        match res {
-            Ok(v) => {
-                let cards = plan_cards(&v);
-                if cards.is_empty() {
-                    set_plans(&a, "");
-                    crate::toast(&a, "No plans for sale right now");
-                    return;
-                }
-                a.global::<crate::EcPlans>().set_plans(slint::ModelRc::new(slint::VecModel::from(cards)));
-                set_plans(&a, "shown");
-            }
-            Err(e) => {
-                set_plans(&a, "");
-                crate::toast(&a, e);
-            }
-        }
-    });
-}
-
-/// Echo Cloud's plan size in bytes when the account pays (over the free 10 GB), else None
-fn ec_paid_total() -> Option<u64> {
-    INFO.with(|i| {
-        let v = i.borrow();
-        let t = v.as_ref()?["accounts"].as_array()?.iter().find(|x| x["provider"] == "echocloud")?["total"].as_u64()?;
-        (t as f64 > 10.5e9).then_some(t)
-    })
-}
-
-/// a plan card's button: Polar checkout in the browser, then watch for the bigger space (Echo's ecWaitUpgrade)
-fn buy(a: &AppWindow, product: String) {
-    let Some(rc) = rec() else { return };
-    // 10 Nov: someone who already pays changes plans on Polar's subscription page - a new checkout would
-    // start a SECOND subscription
-    if ec_paid_total().is_some() && !crate::ec_plan::gift() {
-        crate::toast(a, "Switch plans on the Polar page that opens - your space changes right after");
-        quick(a, "Opening your subscription…", move || rc.echocloud_manage().map(|_| String::new()), |a, res| {
-            if let Err(e) = res {
-                crate::toast(a, e)
-            }
-        });
-        return;
-    }
-    a.global::<crate::EcPlans>().set_busy(product.clone().into());
-    let w = a.as_weak();
-    crate::lib_net::bg(move || rc.echocloud_checkout(&product), move |res| {
-        let Some(a) = w.upgrade() else { return };
-        a.global::<crate::EcPlans>().set_busy("".into());
-        match res {
-            Ok(_) => {
-                crate::toast(&a, "Finish paying in your browser - Echo Cloud upgrades by itself");
-                set_plans(&a, "");
-                wait_upgrade(&a);
-            }
-            Err(e) => crate::toast(&a, e),
-        }
-    });
-}
-
-/// Echo's ecWaitUpgrade: every 10 s for 10 min, has the quota changed? Then say so and redraw the page.
-pub fn wait_upgrade(a: &AppWindow) {
-    let Some(rc) = rec() else { return };
-    let before = std::sync::Arc::new(std::sync::Mutex::new(None::<u64>));
-    {
-        let b = before.clone();
-        std::thread::spawn(move || {
-            *b.lock().unwrap() = rc.echocloud_me().ok().and_then(|m| m["quota"].as_u64());
-        });
-    }
-    let tries = std::rc::Rc::new(std::cell::Cell::new(0u32));
-    let t = slint::Timer::default();
-    let w = a.as_weak();
-    t.start(slint::TimerMode::Repeated, std::time::Duration::from_secs(10), move || {
-        let n = tries.get() + 1;
-        tries.set(n);
-        if n > 60 {
-            WAIT.with(|x| *x.borrow_mut() = None);
-            return;
-        }
-        let Some(start) = *before.lock().unwrap() else { return };
-        let w = w.clone();
-        crate::lib_net::bg(move || rc.echocloud_me().ok().and_then(|m| m["quota"].as_u64()), move |q| {
-            let (Some(a), Some(q)) = (w.upgrade(), q) else { return };
-            if q != start && WAIT.with(|x| x.borrow_mut().take()).is_some() {
-                let s = crate::library::fmt_size(q);
-                crate::toast(&a, if q > start { format!("Echo Cloud upgraded to {s}") } else { format!("Echo Cloud is now {s}") });
-                load_info(&a);
-            }
-        });
-    });
-    WAIT.with(|x| *x.borrow_mut() = Some(t));
-}
+pub use crate::cloud_live::plans;
 
 /// Settings > Cloud opened: space per account (Echo's cloud_info - slow, on a thread) into the Store
 pub fn load_info(a: &AppWindow) {
@@ -2333,14 +2186,7 @@ fn space_picked(a: &AppWindow) -> Vec<EcmRow> {
 
 pub fn wire(app: &AppWindow, srefresh: Rc<dyn Fn()>) {
     REFRESH.with(|r| *r.borrow_mut() = Some(srefresh));
-    {
-        let w = app.as_weak();
-        app.global::<crate::EcPlans>().on_buy(move |id| {
-            if let Some(a) = w.upgrade() {
-                buy(&a, id.to_string());
-            }
-        });
-    }
+    plans::wire(app);
     {
         let w = app.as_weak();
         app.global::<Cm>().on_pick(move |v| {

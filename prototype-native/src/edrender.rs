@@ -833,6 +833,8 @@ impl Editor {
         // a piece from another file (Media): mpv loads that file (and the clip again after it). The clip's own
         // track mix (lavfi-complex) is cleared first - it names tracks the other file doesn't have.
         let want: Option<PathBuf> = s.src().map(PathBuf::from);
+        // until mpv shows this jump's picture its "seeking" / position may still be from before it (settling())
+        m.seek_sent(false);
         if want != self.loaded {
             if !self.last_af.is_empty() {
                 m.set("lavfi-complex", "");
@@ -857,7 +859,9 @@ impl Editor {
         }
         self.playing = true;
         self.last_tick = Some(Instant::now());
-        self.seek_out(m, true);
+        if !self.try_resume(m) {
+            self.seek_out(m, true);
+        }
     }
 
     pub fn pause(&mut self, m: &crate::mpv::Mpv) {
@@ -885,7 +889,7 @@ impl Editor {
                 self.pause(m);
             } else if self.t >= s.at + s.len() {
                 self.seek_out(m, true);
-            } else if s.rev() && self.seek_at.is_none_or(|t| t.elapsed() >= Duration::from_millis(40)) && m.get("seeking").as_deref() != Some("yes") {
+            } else if s.rev() && self.seek_at.is_none_or(|t| t.elapsed() >= Duration::from_millis(40)) && m.val("seeking").as_deref() != Some("yes") {
                 let src = crate::edmath::safe_clamp(s.end - (self.t - s.at) * s.speed, s.start, s.end - 0.01);
                 m.command(&["seek", &format!("{src:.3}"), "absolute+exact"]);
                 self.seek_at = Some(Instant::now());
@@ -906,8 +910,8 @@ impl Editor {
         if self.settling(m, &s, dt) {
             return true; // mpv isn't at the jump's spot yet (ed_play.rs)
         }
-        let pos = m.get_f64("time-pos").unwrap_or(s.start);
-        let eof = m.get("eof-reached").as_deref() == Some("yes");
+        let pos = m.val_f64("time-pos").unwrap_or(s.start);
+        let eof = m.val("eof-reached").as_deref() == Some("yes");
         if pos >= s.end - 0.03 || eof {
             let end = s.at + s.len();
             if self.cur + 1 < self.p.segs.len() {

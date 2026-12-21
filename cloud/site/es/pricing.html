@@ -92,14 +92,14 @@
 <div class="ec-phead">
 <div>
 <h1>Echo Premium</h1>
-<p class="sub">Almacenamiento opcional para Echo: respalda tus clips, tenlos en todas tus PC y comparte enlaces que se reproducen directo en Discord. Empieza con 5 GB gratis; si algún día necesitas más espacio, puedes agregarlo desde Echo.</p>
+<p class="sub">Almacenamiento opcional para Echo y extras para tus enlaces y tu página de perfil. Cada cuenta empieza con 5 GB gratis: haz copia de tus clips, tenlos en todos tus PC y comparte enlaces que se reproducen directamente en Discord. Puedes conseguir más espacio aquí o en Echo.</p>
 </div>
 <!-- 19 Dec 2026: the tip in the empty space by the heading, apart from the plans so it isn't read as one of them -->
 <div class="ec-tipcard">
 <b><span aria-hidden="true" class="ec-tip__ic"><svg viewbox="0 0 24 24"><path d="M12 20S4 15.2 4 9.6A4.3 4.3 0 0 1 12 7.3a4.3 4.3 0 0 1 8 2.3C20 15.2 12 20 12 20z"></path></svg></span>¿Solo quieres apoyar a Echo?</b>
 <p>Da una propina de la cantidad que quieras y consigue la insignia Tipped Echo en tu perfil.</p>
 <a class="btn btn--primary" data-look="tip-top" href="https://www.paypal.com/ncp/payment/U4FZ379NFV2LU" rel="noopener" target="_blank">Dar una propina</a>
-<span class="ec-tip__ways"><span>PayPal</span><span>Apple Pay</span><span>Tarjeta</span></span>
+<span class="ec-pay" translate="no"><img alt="PayPal" height="22" src="/icons/pay-paypal.svg" width="34"/><img alt="Visa" height="22" src="/icons/pay-visa.svg" width="34"/><img alt="Mastercard" height="22" src="/icons/pay-mastercard.svg" width="34"/><img alt="Apple Pay" height="22" src="/icons/pay-apple-pay.svg" width="34"/></span>
 </div>
 </div>
 <div aria-label="Período de facturación" class="toggle" role="group">
@@ -112,23 +112,28 @@
 <h3>5 GB</h3>
 <div class="price">Gratis</div>
 <ul><li>Respaldo automático de los clips nuevos</li><li>Enlaces que se reproducen en Discord</li><li>Clips en todas tus PC</li></ul>
+<a class="btn btn--secondary" href="/es/download">Descargar Echo</a>
 </div>
 <!-- paid plans are filled in from /plans (the live prices in Polar); these are the fallback -->
 <div class="plan best" data-gb="250" data-look="plan-250"><div class="tag">El más popular</div><h3>250 GB</h3>
 <div class="price" data-month="€4.95" data-year="€47.95">€4.95 <small>/ mes</small></div>
-<ul><li>Todo lo del plan gratis</li><li>Espacio para una gran biblioteca de clips</li><li>Todos los extras de abajo</li><li>Cancela cuando quieras</li></ul></div>
+<ul><li>Todo lo del plan gratis</li><li>Espacio para una gran biblioteca de clips</li><li>Todos los extras de abajo</li><li>Cancela cuando quieras</li></ul>
+<a class="btn btn--primary ec-buy" href="/signin?next=%2Fpricing%3Fbuy%3D250-month">Conseguir 250 GB</a></div>
 <div class="plan" data-gb="500" data-look="plan-500"><div class="tag"></div><h3>500 GB</h3>
 <div class="price" data-month="€9.95" data-year="€95.95">€9.95 <small>/ mes</small></div>
-<ul><li>Todo lo del plan gratis</li><li>Para quienes graban clips a diario</li><li>Todos los extras de abajo</li><li>Cancela cuando quieras</li></ul></div>
+<ul><li>Todo lo del plan gratis</li><li>Para quienes graban clips a diario</li><li>Todos los extras de abajo</li><li>Cancela cuando quieras</li></ul>
+<a class="btn btn--secondary ec-buy" href="/signin?next=%2Fpricing%3Fbuy%3D500-month">Conseguir 500 GB</a></div>
 <div class="plan" data-gb="1000" data-look="plan-1000"><div class="tag"></div><h3>1 TB</h3>
 <div class="price" data-month="€19" data-year="€189">€19 <small>/ mes</small></div>
-<ul><li>Todo lo del plan gratis</li><li>Guarda (casi) todo</li><li>Todos los extras de abajo</li><li>Cancela cuando quieras</li></ul></div>
+<ul><li>Todo lo del plan gratis</li><li>Guarda (casi) todo</li><li>Todos los extras de abajo</li><li>Cancela cuando quieras</li></ul>
+<a class="btn btn--secondary ec-buy" href="/signin?next=%2Fpricing%3Fbuy%3D1000-month">Conseguir 1 TB</a></div>
 </div>
+<p class="ec-buymsg" hidden="" id="buy-msg" role="alert"></p>
 <p class="fine" data-look="own-cloud" style="margin-top:28px;font-size:15px;color:var(--muted)">¿No quieres pagar? Echo también respalda en Google Drive, MEGA, pCloud, Filen, tu propio servidor o un NAS, gratis.
       Todo funciona menos los enlaces que se reproducen en Discord. <a href="/es/#storage">Mira tus opciones</a>.</p>
-<p class="fine" data-look="how">Cómo mejorar tu plan: en Echo abre <b>Ajustes → Nube</b>, inicia sesión en Echo Cloud y haz clic en <b>Mejorar plan</b>.<br/>
-      Los pagos los gestiona <a href="https://polar.sh" rel="noopener">Polar</a>, nuestro vendedor oficial. Según tu país, se pueden sumar impuestos al pagar.
+<p class="fine" data-look="how">Los pagos los gestiona <a href="https://polar.sh" rel="noopener">Polar</a>, nuestro vendedor oficial. Según tu país, se pueden sumar impuestos al pagar.
       Si cancelas, conservas tu plan hasta el final del período que pagaste. Consulta los <a href="/terms">términos</a>.</p>
+<p class="fine" data-coin="" hidden="">También puedes pagar con cripto, por 3 meses o por un año. No se renueva solo.</p>
 </div>
 </section>
 <section data-seen="sec-extras" id="extras">
@@ -155,7 +160,7 @@
 <p>Echo es gratis y lo hace una sola persona. Si guarda tus mejores momentos, una propina de cualquier cantidad ayuda a que siga adelante. Tu perfil recibe la insignia Tipped Echo y tu plan se queda como está.</p>
 </div>
 <div class="ec-tip__go"><a class="btn btn--primary ec-tip__btn" data-look="tip" href="https://www.paypal.com/ncp/payment/U4FZ379NFV2LU" rel="noopener" target="_blank">Dar una propina</a>
-<span class="ec-tip__ways"><span>PayPal</span><span>Apple Pay</span><span>Tarjeta</span></span></div>
+<span class="ec-pay" translate="no"><img alt="PayPal" height="22" src="/icons/pay-paypal.svg" width="34"/><img alt="Visa" height="22" src="/icons/pay-visa.svg" width="34"/><img alt="Mastercard" height="22" src="/icons/pay-mastercard.svg" width="34"/><img alt="Apple Pay" height="22" src="/icons/pay-apple-pay.svg" width="34"/></span></div>
 </div>
 </div>
 </section>

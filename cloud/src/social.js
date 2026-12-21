@@ -1,7 +1,9 @@
 // Public clips, likes and comments. A clip is public only when its owner says so; a share link stays what it was, a link
 // for the people who have it. Writing needs a profile, an age of 13 or more and an account that isn't suspended.
+import { badgeClass, staffBadges } from "./badges.js";
 import { nameLook } from "./theme.js";
-import { checkComment, checkPublicTitle, suspendedText, suspension } from "./mod.js";
+import { checkComment, checkWords, suspendedText, suspension } from "./mod.js";
+import { TEXT_COLUMNS, folderGame, saveText, textOf, titleOf } from "./cliptext.js";
 const now = () => Math.floor(Date.now() / 1000);
 const DAY = 86400;
 export const AGE = 13;
@@ -25,7 +27,7 @@ export const SOCIAL_TABLES = [
 ];
 /// public: 1 = on the Community page, 0 = not, -1 = a moderator took it off. talk = comments allowed
 export const SOCIAL_COLUMNS = [["public", "INTEGER NOT NULL DEFAULT 0"], ["public_at", "INTEGER NOT NULL DEFAULT 0"], ["game", "TEXT"],
-  ["talk", "INTEGER NOT NULL DEFAULT 1"], ["likes", "INTEGER NOT NULL DEFAULT 0"], ["comments", "INTEGER NOT NULL DEFAULT 0"]];
+  ["talk", "INTEGER NOT NULL DEFAULT 1"], ["likes", "INTEGER NOT NULL DEFAULT 0"], ["comments", "INTEGER NOT NULL DEFAULT 0"], ...TEXT_COLUMNS];
 export const SOCIAL_INDEX = "CREATE INDEX IF NOT EXISTS shares_public ON shares (public, public_at)";
 export const USER_COLUMNS = [["age_at", "INTEGER NOT NULL DEFAULT 0"]];
 /// clip = a public clip shown with the comment (picked from a list: a typed link is still refused)
@@ -34,7 +36,7 @@ export const COMMENT_COLUMNS = [["clip", "TEXT"]];
 const bad = (error, status = 400, more = {}) => ({ error, status, ...more });
 const rowsOf = async (env, sql, ...v) => ((await env.DB.prepare(sql).bind(...v).all()).results) || [];
 /// a public clip that can be seen right now; one "?" = the time
-const LIVE = "s.public = 1 AND s.hidden = 0 AND s.gate IS NULL AND s.kind != 'image' AND (s.expires = 0 OR s.expires > ?)";
+export const LIVE = "s.public = 1 AND s.hidden = 0 AND s.gate IS NULL AND s.kind != 'image' AND (s.expires = 0 OR s.expires > ?)";
 export const isPublic = (row) => row.public === 1 && !row.hidden && !row.gate;
 const CARD = "s.id, s.slug, s.title, s.key, s.game, s.dur, s.thumb, s.views, s.likes, s.comments, s.public_at, p.handle, p.name AS pname, p.avatar, p.color, p.color2, p.grad, p.theme";
 const FROM = "FROM shares s JOIN profiles p ON p.user_id = s.user_id";
@@ -46,6 +48,13 @@ export const games = (env) => rowsOf(env, `SELECT s.game, COUNT(*) AS n, MAX(CAS
   (SELECT gi.hash FROM game_icons gi WHERE gi.k = lower(trim(s.game)) AND gi.user_id IN (SELECT x.user_id FROM shares x WHERE x.public = 1 AND x.hidden = 0 AND x.game = s.game)
     GROUP BY gi.hash ORDER BY COUNT(*) DESC, MIN(gi.updated) LIMIT 1) AS icon
   ${FROM} WHERE ${LIVE} AND s.game != '' GROUP BY s.game ORDER BY n DESC, s.game LIMIT 12`, now());
+/// one game's icon (as games() picks it), "" when nobody's Echo sent one - for a clip's own page and the cards next to it
+export async function gameIconOf(env, game) {
+  if (!game) return "";
+  const r = await env.DB.prepare(`SELECT gi.hash AS icon FROM game_icons gi WHERE gi.k = lower(trim(?)) AND gi.user_id IN (SELECT x.user_id FROM shares x WHERE x.public = 1 AND x.hidden = 0 AND x.game = ?)
+    GROUP BY gi.hash ORDER BY COUNT(*) DESC, MIN(gi.updated) LIMIT 1`).bind(game, game).first();
+  return (r && r.icon) || "";
+}
 // ----- search on the Community page -----
 // a LIKE pattern that finds the words anywhere; %, _ and \ in what was typed are just letters
 const likeOf = (q) => `%${q.replace(/[\\%_]/g, (c) => "\\" + c)}%`;
@@ -76,7 +85,7 @@ export async function list(env, { sort = "new", game = "", page = 1, limit = PAG
   if (user) { where.push("s.user_id = ?"); args.push(user); }
   if (not) { where.push("s.id != ?"); args.push(not); }
   if (sort === "week") { where.push("s.public_at > ?"); args.push(now() - 7 * DAY); }
-  const by = sort === "new" ? "s.public_at DESC" : "s.views + s.likes * 5 DESC, s.public_at DESC";
+  const by = { new: "s.public_at DESC", old: "s.public_at ASC", likes: "s.likes DESC, s.public_at DESC", views: "s.views DESC, s.public_at DESC" }[sort] || "s.views + s.likes * 5 DESC, s.public_at DESC";
   return rowsOf(env, `SELECT ${CARD} ${FROM} WHERE ${where.join(" AND ")} ORDER BY ${by} LIMIT ? OFFSET ?`, ...args, limit + 1, (page - 1) * limit);
 }
 const NOT_SUSPENDED = "NOT EXISTS (SELECT 1 FROM suspended u WHERE u.user_id = c.user_id AND (u.until IS NULL OR u.until = 0 OR u.until > ?))";
@@ -130,25 +139,34 @@ export async function setBlock(env, user, handle, on) {
 }
 
 // ----- making a clip public -----
-/// b = { id, public?, talk? }; game = the game's name from the clip's folder
+/// b = { id, public?, talk?, title?, about?, game? }; gameOf = the game's name from the clip's folder, for when nobody typed one. The title and the
+/// description are checked with the rest, so a clip never goes up without the words that were typed for it
 export async function setPublic(env, user, b, gameOf, allow) {
   const row = await env.DB.prepare("SELECT * FROM shares WHERE id = ? AND user_id = ? AND kind != 'image'").bind(String(b.id || ""), user.id).first();
   if (!row || (row.expires && row.expires < now())) return bad("That link is gone", 404);
+  const words = b.title !== undefined || b.about !== undefined || b.game !== undefined;
+  if (words && row.hidden) return bad("This link was taken down", 403);
+  const paused = words ? await suspension(env, user.id) : null;
+  if (paused) return bad(suspendedText(paused), 403);
+  const text = await textOf(row, b, b.public === true || row.public === 1 ? (t) => checkWords(env, row.id, t) : null, now(), (g) => knownGame(env, g));
+  if (text.error) return bad(text.error);
   if (b.talk !== undefined) await env.DB.prepare("UPDATE shares SET talk = ? WHERE id = ?").bind(b.talk ? 1 : 0, row.id).run();
   if (b.public === false && row.public === 1) await env.DB.prepare("UPDATE shares SET public = 0 WHERE id = ?").bind(row.id).run();
   if (b.public === true && row.public !== 1) {
     if (row.public < 0) return bad("A moderator took this clip off the Community page. Questions: support@echoclip.link", 403);
     if (row.hidden) return bad("This link was taken down", 403);
     if (row.gate) return bad("A link with a password or a number of views can't be public. Take that off first");
-    const no = (await mayWrite(env, user)) || (await checkPublicTitle(env, row.id, row.title));
+    const no = (await mayWrite(env, user)) || (await checkWords(env, row.id, [text.set.title ?? row.title, text.set.about ?? row.about, text.set.game ?? row.game].filter(Boolean).join("\n")));
     if (no) return typeof no === "string" ? bad(no) : no;
     if (!(await allow(env, `public:${user.id}`, 25, DAY))) return bad("That's a lot of clips for one day. Try again tomorrow", 429);
-    await env.DB.prepare("UPDATE shares SET public = 1, public_at = CASE WHEN public_at = 0 THEN ? ELSE public_at END, game = ? WHERE id = ?").bind(now(), String(gameOf(row) || "").slice(0, 60), row.id).run();
+    await env.DB.prepare("UPDATE shares SET public = 1, public_at = CASE WHEN public_at = 0 THEN ? ELSE public_at END, game = ? WHERE id = ?").bind(now(), text.set.game ?? row.game ?? String(gameOf(row) || "").slice(0, 60), row.id).run();
     open = null;
   }
-  const r = await env.DB.prepare("SELECT public, talk FROM shares WHERE id = ?").bind(row.id).first();
-  return { ok: true, public: r.public === 1, talk: !!r.talk };
+  await saveText(env, row.id, text.set);
+  const r = await env.DB.prepare("SELECT public, talk, title, about, game, key FROM shares WHERE id = ?").bind(row.id).first();
+  return { ok: true, public: r.public === 1, talk: !!r.talk, title: titleOf(r), about: r.about || "", game: r.game ?? gameOf(r) };
 }
+const knownGame = async (env, g) => ((await env.DB.prepare("SELECT game FROM shares WHERE public = 1 AND lower(game) = lower(?) GROUP BY game ORDER BY COUNT(*) DESC LIMIT 1").bind(g).first()) || {}).game || "";
 
 // ----- likes -----
 const clip = (env, id) => env.DB.prepare(`SELECT s.* ${FROM} WHERE s.id = ? AND ${LIVE}`).bind(id, now()).first();
@@ -246,7 +264,7 @@ export async function talk(env, id, user) {
   if (!row || row.hidden) return bad("gone", 404);
   const owner = !!user && row.user_id === user.id, pub = isPublic(row);
   const mode = await clipMode(env, row.user_id);
-  const out = { public: pub, talk: !!row.talk && mode !== 0, owner, ...(mode === 2 && user && !owner ? { can: await mayComment(env, row.user_id, user.id) } : {}), ...(owner ? { locked: row.public < 0, gate: !!row.gate } : {}) };
+  const out = { public: pub, talk: !!row.talk && mode !== 0, owner, ...(mode === 2 && user && !owner ? { can: await mayComment(env, row.user_id, user.id) } : {}), ...(owner ? { locked: row.public < 0, gate: !!row.gate, title: titleOf(row), about: row.about || "", game: row.game ?? folderGame(row.key), thumb: !!row.thumb, dur: row.dur || 0 } : {}) };
   if (!pub) return out;
   return { ...out, likes: row.likes, liked: !!user && !!(await env.DB.prepare("SELECT 1 AS x FROM likes WHERE share_id = ? AND user_id = ?").bind(id, user.id).first()),
     comments: out.talk ? await commentList(env, id, user, row.user_id) : [] };
@@ -258,7 +276,6 @@ export async function commentList(env, at, user, owner) {
   const id = at, me = user ? user.id : "", t = now();
   const list = await rowsOf(env, `SELECT c.id, c.parent, c.text, c.at, c.likes, c.clip, c.hidden, c.hidden_why, c.user_id, p.handle, p.name, p.avatar, p.color, p.color2, p.grad, p.ring, p.ringstyle, p.theme,
       (u.polar_sub IS NOT NULL) AS sup,
-      EXISTS (SELECT 1 FROM badges b WHERE b.user_id = u.id AND b.badge = 'team') AS team,
       EXISTS (SELECT 1 FROM comment_likes l WHERE l.comment_id = c.id AND l.user_id = ?) AS liked
       FROM comments c JOIN profiles p ON p.user_id = c.user_id JOIN users u ON u.id = c.user_id
       LEFT JOIN suspended z ON z.user_id = c.user_id AND z.hide = 1 AND (z.until = 0 OR z.until > ?)
@@ -269,9 +286,10 @@ export async function commentList(env, at, user, owner) {
   const ids = [...new Set(list.map((c) => c.clip).filter(Boolean))].slice(0, IN_MAX), clips = {};
   if (ids.length) for (const k of await rowsOf(env, `SELECT s.id, s.slug, s.title, s.key, s.game, s.dur, s.thumb, p.handle, p.name AS pname ${FROM} WHERE ${LIVE} AND s.id IN (${ids.map(() => "?").join(",")})`, t, ...ids))
     clips[k.id] = { id: k.id, href: `/s/${k.slug || k.id}`, title: (k.title || k.key.split("/").pop().replace(/\.mp4$/i, "")).trim() || "Clip", game: k.game || "", dur: k.dur || 0, thumb: k.thumb ? `/s/${k.id}.jpg` : "", by: k.pname || k.handle };
+  const staff = list.length ? await staffBadges(env) : {};
   return list.map((c) => ({ ...(c.clip ? { clip: clips[c.clip] || { gone: true } } : {}), id: c.id, parent: c.parent, text: c.text, at: c.at, likes: c.likes, liked: !!c.liked, mine: c.user_id === me,
       ...(c.hidden ? { hidden: c.hidden_why || "Taken down" } : {}),
-      by: { handle: c.handle, name: c.name || c.handle, color: c.color, avatar: c.avatar ? `/u/${c.handle}/avatar.jpg?v=${c.avatar}` : "", owner: c.user_id === owner, sup: !!c.sup, team: !!c.team, look: nameLook(c, !!c.sup) } }));
+      by: { handle: c.handle, name: c.name || c.handle, color: c.color, avatar: c.avatar ? `/u/${c.handle}/avatar.jpg?v=${c.avatar}` : "", owner: c.user_id === owner, sup: !!c.sup, ...(c.sup ? { supc: badgeClass("premium") } : {}), role: staff[c.user_id], look: nameLook(c, !!c.sup) } }));
 }
 
 // ----- cleaning up -----

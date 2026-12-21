@@ -7,6 +7,7 @@ mod dota;
 mod lol;
 mod minecraft;
 mod rocket;
+mod robrun;
 mod shout;
 mod steam;
 
@@ -17,7 +18,7 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, SystemTime};
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub enum Src { Cs2, Dota, Lol, Rocket, Minecraft, Steam, Shout }
+pub enum Src { Cs2, Dota, Lol, Rocket, Minecraft, Steam, Shout, RobRun }
 
 /// (settings key, what it's called, on from the start)
 pub type Event = (&'static str, &'static str, bool);
@@ -31,7 +32,7 @@ pub struct Source {
     pub events: &'static [Event],
 }
 
-pub const SOURCES: [Source; 7] = [
+pub const SOURCES: [Source; 8] = [
     Source { src: Src::Cs2, key: "auto_cs2", name: "Counter-Strike 2", sub: "Through Valve's Game State Integration. Echo puts a small file into the game's cfg folder; restart the game once.", events: cs2::EVENTS },
     Source { src: Src::Dota, key: "auto_dota", name: "Dota 2", sub: "Through Valve's Game State Integration. Echo puts a small file into the game's cfg folder; add -gamestateintegration to the game's launch options in Steam once.", events: dota::EVENTS },
     Source { src: Src::Lol, key: "auto_lol", name: "League of Legends", sub: "Through the game's own live data on this PC. Nothing to set up.", events: lol::EVENTS },
@@ -39,7 +40,14 @@ pub const SOURCES: [Source; 7] = [
     Source { src: Src::Minecraft, key: "auto_mc", name: "Minecraft", sub: "From the Java Edition log file, with the game in English.", events: minecraft::EVENTS },
     Source { src: Src::Steam, key: "auto_steam", name: "Steam achievements", sub: "Any Steam game, from the achievements Steam keeps on this PC.", events: steam::EVENTS },
     Source { src: Src::Shout, key: "auto_shout", name: "When you shout", sub: "A sudden yell or big laugh into your microphone while a game is open, in any game. A muted mic never counts.", events: shout::EVENTS },
+    Source { src: Src::RobRun, key: "auto_robrun", name: "Rob Run", sub: "From the game's log file. Only marks the moment; no clip is saved by itself.", events: robrun::EVENTS },
 ];
+
+/// What a game does at first ("" = as set for all games): Rob Run's source can only see the player's own knockouts,
+/// deaths and arrests, so it marks them and never saves a clip by itself until it's changed (21 Dec 2026).
+pub fn first_do(key: &str) -> &'static str {
+    if key == "auto_robrun" { "mark" } else { "" }
+}
 
 /// Games that need the maker's OK before a public build may use them (League: Riot's product registration) only show
 /// once echoclip.link's update answer lists them in "flags". The list is kept in flags.json, so it holds offline too.
@@ -223,6 +231,11 @@ fn hit(src: Src, h: Hit) {
             _ => return,
         }
     };
+    // a death is only a red mark on the clip (deaths.rs), never a moment of its own
+    if h.key.ends_with("_death") {
+        crate::deaths::add(h.at, crate::rec_core::buffer_secs() + 30.0);
+        return log_line(&format!("auto-clips: {src:?}: death marked"));
+    }
     log_line(&format!("auto-clips: {src:?}: {}", h.label));
     GROUP.lock().unwrap_or_else(|e| e.into_inner()).get_or_insert_with(Group::default).add(src, h, after, longest);
 }
@@ -274,6 +287,7 @@ fn start(src: Src) -> Stop {
         Src::Minecraft => minecraft::run(s),
         Src::Steam => steam::run(s),
         Src::Shout => shout::run(s),
+        Src::RobRun => robrun::run(s),
     });
     stop
 }
@@ -444,6 +458,14 @@ fn remember(k: &str, v: &str) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn rob_run_only_marks_at_first() {
+        assert_eq!(first_do("auto_robrun"), "mark");
+        for s in SOURCES.iter().filter(|s| s.key != "auto_robrun") {
+            assert_eq!(first_do(s.key), "", "{} follows the setting for all games", s.key);
+        }
+    }
 
     /// The four that talk over the network, against a stand-in for the games that listens on their ports (scratch HOME):
     /// HOME=... cargo test games_here -- --ignored --nocapture

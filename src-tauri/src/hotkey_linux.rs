@@ -386,7 +386,11 @@ fn key_event(code: u16, val: i32) {
     let was = d[code as usize];
     if val == 1 { d[code as usize] = true; }
     if val == 0 { d[code as usize] = false; }
-    if val != 1 || was { return; }
+    if val != 1 || was {
+        drop(d);
+        if val == 0 { crate::keytrail::note(|g| crate::keytrail::linux_kind(code, g), false, false); }
+        return;
+    }
     let ctrl = d[29] || d[97];
     let alt = d[56] || d[100];
     let shift = d[42] || d[54];
@@ -395,7 +399,9 @@ fn key_event(code: u16, val: i32) {
     if let Ok(c) = COMBOS.lock() {
         let ids: Vec<u32> = c.iter().filter(|c| c.key == code && c.ctrl == ctrl && c.alt == alt && c.shift == shift && c.meta == meta).map(|c| c.seconds).collect();
         drop(c);
+        let hot = !ids.is_empty();
         fire(ids);
+        crate::keytrail::note(|g| crate::keytrail::linux_kind(code, g), true, hot);
     }
 }
 

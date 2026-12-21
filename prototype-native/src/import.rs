@@ -233,21 +233,39 @@ pub fn changed(clips_dir: &Path) -> bool {
 }
 
 /// one Settings line per app: (label, sub, button)
+/// 21 Dec 2026: each label and sub is one whole text the packs have (the page translates it as it is), with the app
+/// name, the folder and the numbers filled in - the folder glued in front of "all 3 clips are already in Echo" kept
+/// every pattern from matching, so these lines stayed English
 pub fn lines(clips_dir: &Path) -> Vec<(String, String, String)> {
-    let n = |k: usize, w: &str| format!("{k} {w}{}", if k == 1 { "" } else { "s" });
-    sources(clips_dir)
-        .into_iter()
-        .map(|s| {
-            let path = s.path.to_string_lossy().to_string();
-            if s.new == 0 {
-                {
-                let all = if s.done == 1 { "its 1 clip is already in Echo".to_string() } else { format!("all {} are already in Echo", n(s.done, "clip")) };
-                (format!("{}: nothing new", s.app), format!("{path} · {all}"), String::new())
-            }
-            } else {
-                let done = if s.done > 0 { format!(" · {} already in Echo", n(s.done, "clip")) } else { String::new() };
-                (format!("{}: {} ({})", s.app, n(s.new, "clip"), crate::library::fmt_size(s.new_bytes)), format!("{path}{done}"), "Import".into())
-            }
-        })
-        .collect()
+    sources(clips_dir).into_iter().map(|s| line(&s.app, &s.path.to_string_lossy(), s.new, &crate::library::fmt_size(s.new_bytes), s.done)).collect()
+}
+
+/// (label, sub, button) of one app's line; `done` = clips Echo already has
+fn line(app: &str, path: &str, new: usize, size: &str, done: usize) -> (String, String, String) {
+    if new == 0 {
+        let sub = if done == 1 { format!("{path} · its 1 clip is already in Echo") } else { format!("{path} · all {done} clips are already in Echo") };
+        return (format!("{app}: nothing new"), sub, String::new());
+    }
+    let label = if new == 1 { format!("{app}: 1 clip ({size})") } else { format!("{app}: {new} clips ({size})") };
+    let sub = match done {
+        0 => path.to_string(),
+        1 => format!("{path} · 1 clip already in Echo"),
+        d => format!("{path} · {d} clips already in Echo"),
+    };
+    (label, sub, "Import".into())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn lines_are_whole_pack_texts() {
+        let t = |a: &str, b: &str, c: &str| (a.to_string(), b.to_string(), c.to_string());
+        assert_eq!(line("Medal", "D:\\Medal\\Clips", 0, "0.0 MB", 1), t("Medal: nothing new", "D:\\Medal\\Clips · its 1 clip is already in Echo", ""));
+        assert_eq!(line("Medal", "D:\\Medal\\Clips", 0, "0.0 MB", 7), t("Medal: nothing new", "D:\\Medal\\Clips · all 7 clips are already in Echo", ""));
+        assert_eq!(line("Outplayed", "/v/Outplayed", 1, "12.0 MB", 0), t("Outplayed: 1 clip (12.0 MB)", "/v/Outplayed", "Import"));
+        assert_eq!(line("Outplayed", "/v/Outplayed", 5, "1.20 GB", 1), t("Outplayed: 5 clips (1.20 GB)", "/v/Outplayed · 1 clip already in Echo", "Import"));
+        assert_eq!(line("Outplayed", "/v/Outplayed", 5, "1.20 GB", 3), t("Outplayed: 5 clips (1.20 GB)", "/v/Outplayed · 3 clips already in Echo", "Import"));
+    }
 }

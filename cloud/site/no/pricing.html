@@ -92,14 +92,14 @@
 <div class="ec-phead">
 <div>
 <h1>Echo Premium</h1>
-<p class="sub">Ekstra lagring for Echo hvis du vil ha det: sikkerhetskopier klippene, ha dem på alle PC-er og del lenker som spilles av rett i Discord. Du starter med 5 GB gratis; trenger du mer, legger du det til inne i Echo.</p>
+<p class="sub">Valgfri lagring for Echo, pluss ekstra for lenkene og profilsiden din. Alle kontoer starter med 5 GB gratis: ta sikkerhetskopi av klippene dine, ha dem på alle PC-ene og del lenker som spilles rett i Discord. Du kan få mer plass her eller i Echo.</p>
 </div>
 <!-- 19 Dec 2026: the tip in the empty space by the heading, apart from the plans so it isn't read as one of them -->
 <div class="ec-tipcard">
 <b><span aria-hidden="true" class="ec-tip__ic"><svg viewbox="0 0 24 24"><path d="M12 20S4 15.2 4 9.6A4.3 4.3 0 0 1 12 7.3a4.3 4.3 0 0 1 8 2.3C20 15.2 12 20 12 20z"></path></svg></span>Vil du bare støtte Echo?</b>
 <p>Gi tips i den størrelsen du vil, og få merket Tipped Echo på profilen din.</p>
 <a class="btn btn--primary" data-look="tip-top" href="https://www.paypal.com/ncp/payment/U4FZ379NFV2LU" rel="noopener" target="_blank">Gi tips</a>
-<span class="ec-tip__ways"><span>PayPal</span><span>Apple Pay</span><span>Kort</span></span>
+<span class="ec-pay" translate="no"><img alt="PayPal" height="22" src="/icons/pay-paypal.svg" width="34"/><img alt="Visa" height="22" src="/icons/pay-visa.svg" width="34"/><img alt="Mastercard" height="22" src="/icons/pay-mastercard.svg" width="34"/><img alt="Apple Pay" height="22" src="/icons/pay-apple-pay.svg" width="34"/></span>
 </div>
 </div>
 <div aria-label="Betalingsperiode" class="toggle" role="group">
@@ -112,23 +112,28 @@
 <h3>5 GB</h3>
 <div class="price">Gratis</div>
 <ul><li>Automatisk sikkerhetskopi av nye klipp</li><li>Delingslenker som spilles av i Discord</li><li>Klippene på alle PC-ene dine</li></ul>
+<a class="btn btn--secondary" href="/no/download">Last ned Echo</a>
 </div>
 <!-- paid plans are filled in from /plans (the live prices in Polar); these are the fallback -->
 <div class="plan best" data-gb="250" data-look="plan-250"><div class="tag">Mest populær</div><h3>250 GB</h3>
 <div class="price" data-month="€4.95" data-year="€47.95">€4.95 <small>/ måned</small></div>
-<ul><li>Alt i Gratis</li><li>Plass til et stort klippbibliotek</li><li>Alt ekstra nedenfor</li><li>Si opp når du vil</li></ul></div>
+<ul><li>Alt i Gratis</li><li>Plass til et stort klippbibliotek</li><li>Alt ekstra nedenfor</li><li>Si opp når du vil</li></ul>
+<a class="btn btn--primary ec-buy" href="/signin?next=%2Fpricing%3Fbuy%3D250-month">Få 250 GB</a></div>
 <div class="plan" data-gb="500" data-look="plan-500"><div class="tag"></div><h3>500 GB</h3>
 <div class="price" data-month="€9.95" data-year="€95.95">€9.95 <small>/ måned</small></div>
-<ul><li>Alt i Gratis</li><li>For deg som klipper hver dag</li><li>Alt ekstra nedenfor</li><li>Si opp når du vil</li></ul></div>
+<ul><li>Alt i Gratis</li><li>For deg som klipper hver dag</li><li>Alt ekstra nedenfor</li><li>Si opp når du vil</li></ul>
+<a class="btn btn--secondary ec-buy" href="/signin?next=%2Fpricing%3Fbuy%3D500-month">Få 500 GB</a></div>
 <div class="plan" data-gb="1000" data-look="plan-1000"><div class="tag"></div><h3>1 TB</h3>
 <div class="price" data-month="€19" data-year="€189">€19 <small>/ måned</small></div>
-<ul><li>Alt i Gratis</li><li>Behold (nesten) alt</li><li>Alt ekstra nedenfor</li><li>Si opp når du vil</li></ul></div>
+<ul><li>Alt i Gratis</li><li>Behold (nesten) alt</li><li>Alt ekstra nedenfor</li><li>Si opp når du vil</li></ul>
+<a class="btn btn--secondary ec-buy" href="/signin?next=%2Fpricing%3Fbuy%3D1000-month">Få 1 TB</a></div>
 </div>
+<p class="ec-buymsg" hidden="" id="buy-msg" role="alert"></p>
 <p class="fine" data-look="own-cloud" style="margin-top:28px;font-size:15px;color:var(--muted)">Vil du ikke betale? Echo sikkerhetskopierer også gratis til Google Drive, MEGA, pCloud, Filen, din egen server eller en NAS.
       Alt virker unntatt delingslenker som spilles av i Discord. <a href="/no/#storage">Se alternativene</a>.</p>
-<p class="fine" data-look="how">Slik oppgraderer du: åpne <b>Innstillinger → Sky</b> i Echo, logg på Echo Cloud og klikk på <b>Oppgrader</b>.<br/>
-      Betalingen går gjennom <a href="https://polar.sh" rel="noopener">Polar</a>, som er vår offisielle selger. Avgifter kan komme i tillegg i kassen, avhengig av land.
+<p class="fine" data-look="how">Betalingen går gjennom <a href="https://polar.sh" rel="noopener">Polar</a>, som er vår offisielle selger. Avgifter kan komme i tillegg i kassen, avhengig av land.
       Sier du opp, beholder du abonnementet ut perioden du har betalt for. Se <a href="/terms">vilkårene</a>.</p>
+<p class="fine" data-coin="" hidden="">Du kan også betale med krypto, for 3 måneder eller et år om gangen. Det fornyes ikke av seg selv.</p>
 </div>
 </section>
 <section data-seen="sec-extras" id="extras">
@@ -155,7 +160,7 @@
 <p>Echo er gratis og laget av én person. Hvis den lagrer de beste øyeblikkene dine, hjelper tips i alle størrelser med å holde den i gang. Profilen din får merket Tipped Echo, og abonnementet ditt blir som det er.</p>
 </div>
 <div class="ec-tip__go"><a class="btn btn--primary ec-tip__btn" data-look="tip" href="https://www.paypal.com/ncp/payment/U4FZ379NFV2LU" rel="noopener" target="_blank">Gi tips</a>
-<span class="ec-tip__ways"><span>PayPal</span><span>Apple Pay</span><span>Kort</span></span></div>
+<span class="ec-pay" translate="no"><img alt="PayPal" height="22" src="/icons/pay-paypal.svg" width="34"/><img alt="Visa" height="22" src="/icons/pay-visa.svg" width="34"/><img alt="Mastercard" height="22" src="/icons/pay-mastercard.svg" width="34"/><img alt="Apple Pay" height="22" src="/icons/pay-apple-pay.svg" width="34"/></span></div>
 </div>
 </div>
 </section>

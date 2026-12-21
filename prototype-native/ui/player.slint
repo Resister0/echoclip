@@ -9,6 +9,7 @@ import { OverStill } from "over.slint"; // still picture while a menu covers the
 import { Focus } from "focus.slint";
 import { PlayGlyph } from "playbadge.slint"; // the play triangle shared with Home
 import { Tr } from "i18n.slint"; // app languages (src/i18n.rs)
+import { KeysOver } from "keys.slint"; // keys on clips
 
 export global Play {
     in-out property <string> title;
@@ -105,6 +106,7 @@ export global Play {
     callback pan(float, float);
     in-out property <bool> zoomed;
     in-out property <[float]> marks;
+    in-out property <[float]> deaths;     // where you died (CS2, Dota 2): red marks next to the bookmarks
     // cloud_live.rs: a cloud-only clip (Title read-only), Echo's #pload overlay while it
     // streams in / downloads, and the #pup / #puplbl upload bar + line while this clip uploads
     in-out property <bool> cloud-only;
@@ -833,7 +835,9 @@ export component PlayerView inherits Rectangle {
     in property <length> side-w;
     in property <bool> side-on;
     // the seek preview, for Rust (Windows window mode cuts it out of the video window)
-    out property <bool> preview-on: (sa.has-hover || seek.drag != "") && Play.sheet-ok;
+    // not while a trim end or the kept part is dragged: the video shows that frame already, and the frame under the
+    // mouse (the middle of a moved part) would be a second, different picture (21 Dec 2026)
+    out property <bool> preview-on: (sa.has-hover || seek.drag != "") && seek.drag != "part" && seek.drag != "t0" && seek.drag != "t1" && Play.sheet-ok;
     // pv-in (Windows flip model, normal view): mpv draws the preview over the video and Slint the rest - two renderers
     // with different timing, so a part sticking out below / beside the video lagged behind on fast mouse moves.
     // Keep the whole preview INSIDE the video there (4 px higher, clamped to the video's sides) = only mpv's copy shows.
@@ -1302,6 +1306,8 @@ export component PlayerView inherits Rectangle {
                 image-fit: contain;
             }
         }
+        // keys and mouse buttons the clip noted (keys.slint)
+        KeysOver { }
         // Windows - the video window is parked while a menu covers it; its picture stays here
         OverStill { }
         // Echo's #pload - "Loading from the cloud…" / "Downloading from the cloud…" + a bar along
@@ -1503,7 +1509,7 @@ export component PlayerView inherits Rectangle {
             property <bool> on-part: part && sa.mouse-x > self.width * Play.t0 && sa.mouse-x < self.width * Play.t1 && abs(sa.mouse-x - self.width * shown) > 6px;
             property <float> drag-frac: 0;
             property <float> hover: clamp(sa.mouse-x / max(1px, self.width), 0, 1);
-            // glides between Rust's 250 ms updates (Rust sends the position it expects at the next update)
+            // Rust moves it every frame while playing (pl_clock.rs, snap); the glide is for the rest
             property <float> glide: Play.progress;
             animate glide {
                 duration: Play.snap ? 0ms : 250ms;
@@ -1605,6 +1611,19 @@ export component PlayerView inherits Rectangle {
                 viewbox-height: 8;
                 commands: "M0 0 L12 0 L6 8 Z";
                 fill: #ffd84d;
+                stroke: #00000088;
+                stroke-width: 1phx;
+            }
+            // deaths (red, the same shape: a game's auto-clips put them there)
+            for m in Play.deaths: Path {
+                x: parent.width * clamp(m / max(0.01, Play.duration), 0, 1) - 6px;
+                y: 0;
+                width: 12px;
+                height: 8px;
+                viewbox-width: 12;
+                viewbox-height: 8;
+                commands: "M0 0 L12 0 L6 8 Z";
+                fill: #ff5a5a;
                 stroke: #00000088;
                 stroke-width: 1phx;
             }

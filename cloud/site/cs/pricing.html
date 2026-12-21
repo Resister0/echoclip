@@ -92,14 +92,14 @@
 <div class="ec-phead">
 <div>
 <h1>Echo Premium</h1>
-<p class="sub">Volitelné úložiště pro Echo: zálohuj klipy, měj je na každém PC a sdílej odkazy, které hrají přímo v Discordu. Začíná s 5 GB zdarma; pokud někdy budeš potřebovat víc místa, přidáš ho přímo z Echa.</p>
+<p class="sub">Volitelné úložiště pro Echo a navíc funkce pro tvoje odkazy a profilovou stránku. Každý účet začíná s 5 GB zdarma: zálohuj si klipy, měj je na každém PC a sdílej odkazy, které se přehrají přímo v Discordu. Víc místa získáš tady nebo v Echu.</p>
 </div>
 <!-- 19 Dec 2026: the tip in the empty space by the heading, apart from the plans so it isn't read as one of them -->
 <div class="ec-tipcard">
 <b><span aria-hidden="true" class="ec-tip__ic"><svg viewbox="0 0 24 24"><path d="M12 20S4 15.2 4 9.6A4.3 4.3 0 0 1 12 7.3a4.3 4.3 0 0 1 8 2.3C20 15.2 12 20 12 20z"></path></svg></span>Chceš Echo jen podpořit?</b>
 <p>Dej spropitné v jakékoli výši a získej na profil odznak Tipped Echo.</p>
 <a class="btn btn--primary" data-look="tip-top" href="https://www.paypal.com/ncp/payment/U4FZ379NFV2LU" rel="noopener" target="_blank">Dát spropitné</a>
-<span class="ec-tip__ways"><span>PayPal</span><span>Apple Pay</span><span>Karta</span></span>
+<span class="ec-pay" translate="no"><img alt="PayPal" height="22" src="/icons/pay-paypal.svg" width="34"/><img alt="Visa" height="22" src="/icons/pay-visa.svg" width="34"/><img alt="Mastercard" height="22" src="/icons/pay-mastercard.svg" width="34"/><img alt="Apple Pay" height="22" src="/icons/pay-apple-pay.svg" width="34"/></span>
 </div>
 </div>
 <div aria-label="Fakturační období" class="toggle" role="group">
@@ -112,21 +112,26 @@
 <h3>5 GB</h3>
 <div class="price">Zdarma</div>
 <ul><li>Automatická záloha nových klipů</li><li>Odkazy ke sdílení, které hrají v Discordu</li><li>Klipy na všech tvých PC</li></ul>
+<a class="btn btn--secondary" href="/cs/download">Stáhnout Echo</a>
 </div>
 <!-- paid plans are filled in from /plans (the live prices in Polar); these are the fallback -->
 <div class="plan best" data-gb="250" data-look="plan-250"><div class="tag">Nejoblíbenější</div><h3>250 GB</h3>
 <div class="price" data-month="€4.95" data-year="€47.95">€4.95 <small>/ měsíc</small></div>
-<ul><li>Všechno ze Zdarma</li><li>Místo pro velkou knihovnu klipů</li><li>Všechny doplňky níže</li><li>Zrušíš kdykoli</li></ul></div>
+<ul><li>Všechno ze Zdarma</li><li>Místo pro velkou knihovnu klipů</li><li>Všechny doplňky níže</li><li>Zrušíš kdykoli</li></ul>
+<a class="btn btn--primary ec-buy" href="/signin?next=%2Fpricing%3Fbuy%3D250-month">Pořídit 250 GB</a></div>
 <div class="plan" data-gb="500" data-look="plan-500"><div class="tag"></div><h3>500 GB</h3>
 <div class="price" data-month="€9.95" data-year="€95.95">€9.95 <small>/ měsíc</small></div>
-<ul><li>Všechno ze Zdarma</li><li>Pro každodenní klipaře</li><li>Všechny doplňky níže</li><li>Zrušíš kdykoli</li></ul></div>
+<ul><li>Všechno ze Zdarma</li><li>Pro každodenní klipaře</li><li>Všechny doplňky níže</li><li>Zrušíš kdykoli</li></ul>
+<a class="btn btn--secondary ec-buy" href="/signin?next=%2Fpricing%3Fbuy%3D500-month">Pořídit 500 GB</a></div>
 <div class="plan" data-gb="1000" data-look="plan-1000"><div class="tag"></div><h3>1 TB</h3>
 <div class="price" data-month="€19" data-year="€189">€19 <small>/ měsíc</small></div>
-<ul><li>Všechno ze Zdarma</li><li>Nech si (skoro) všechno</li><li>Všechny doplňky níže</li><li>Zrušíš kdykoli</li></ul></div>
+<ul><li>Všechno ze Zdarma</li><li>Nech si (skoro) všechno</li><li>Všechny doplňky níže</li><li>Zrušíš kdykoli</li></ul>
+<a class="btn btn--secondary ec-buy" href="/signin?next=%2Fpricing%3Fbuy%3D1000-month">Pořídit 1 TB</a></div>
 </div>
+<p class="ec-buymsg" hidden="" id="buy-msg" role="alert"></p>
 <p class="fine" data-look="own-cloud" style="margin-top:28px;font-size:15px;color:var(--muted)">Nechceš platit? Echo zálohuje i zdarma na Google Drive, MEGA, pCloud, Filen, tvůj vlastní server nebo NAS. Funguje vše kromě odkazů ke sdílení, které hrají v Discordu. <a href="/cs/#storage">Podívej se na možnosti</a>.</p>
-<p class="fine" data-look="how">Jak vylepšit: v Echu otevři <b>Nastavení → Cloud</b>, přihlas se do Echo Cloud a klikni na <b>Vylepšit</b>.<br/>
-      Platby zpracovává <a href="https://polar.sh" rel="noopener">Polar</a>, náš prodejce (merchant of record). Podle tvé země může být při placení přidaná daň. Po zrušení ti tarif zůstane do konce zaplaceného období. Viz <a href="/terms">podmínky</a>.</p>
+<p class="fine" data-look="how">Platby zpracovává <a href="https://polar.sh" rel="noopener">Polar</a>, náš prodejce (merchant of record). Podle tvé země může být při placení přidaná daň. Po zrušení ti tarif zůstane do konce zaplaceného období. Viz <a href="/terms">podmínky</a>.</p>
+<p class="fine" data-coin="" hidden="">Zaplatit můžeš i kryptem, vždy na 3 měsíce nebo na rok. Samo se to neobnovuje.</p>
 </div>
 </section>
 <section data-seen="sec-extras" id="extras">
@@ -153,7 +158,7 @@
 <p>Echo je zdarma a dělá ho jeden člověk. Jestli ti ukládá nejlepší momenty, spropitné v jakékoli výši mu pomáhá pokračovat. Tvůj profil dostane odznak Tipped Echo a tvůj tarif zůstane, jak je.</p>
 </div>
 <div class="ec-tip__go"><a class="btn btn--primary ec-tip__btn" data-look="tip" href="https://www.paypal.com/ncp/payment/U4FZ379NFV2LU" rel="noopener" target="_blank">Dát spropitné</a>
-<span class="ec-tip__ways"><span>PayPal</span><span>Apple Pay</span><span>Karta</span></span></div>
+<span class="ec-pay" translate="no"><img alt="PayPal" height="22" src="/icons/pay-paypal.svg" width="34"/><img alt="Visa" height="22" src="/icons/pay-visa.svg" width="34"/><img alt="Mastercard" height="22" src="/icons/pay-mastercard.svg" width="34"/><img alt="Apple Pay" height="22" src="/icons/pay-apple-pay.svg" width="34"/></span></div>
 </div>
 </div>
 </section>

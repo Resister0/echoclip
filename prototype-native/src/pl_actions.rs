@@ -510,7 +510,7 @@ fn replace(a: &AppWindow, p: &Rc<RefCell<Player>>, ff: PathBuf, src: PathBuf, th
                 let mut px = None;
                 if res.is_ok() {
                     // Echo's trim_clip(replace) drops these; the card picture + length are made again right away
-                    for x in ["strip.jpg", "strip2.jpg", "strip3.jpg", "scrub.jpg", "marks.json", "thumbt", "a1.m4a", "a2.m4a"] {
+                    for x in ["strip.jpg", "strip2.jpg", "strip3.jpg", "scrub.jpg", "marks.json", "deaths.json", "keys.json", "thumbt", "a1.m4a", "a2.m4a"] {
                         let _ = std::fs::remove_file(thumbs.join(format!("{stem}.{x}")));
                     }
                     let jpg = thumbs.join(format!("{stem}.jpg"));
@@ -671,6 +671,74 @@ pub fn wire_tags(a: &AppWindow, p: Rc<RefCell<Player>>) {
             }
         });
     }
+}
+
+/// The play line every frame while a clip plays (pl_clock.rs). Runs for the app's life.
+pub fn start_clock(app: &AppWindow, player: Rc<RefCell<Player>>, ds: Rc<crate::pl_seek::DragSeek>) -> slint::Timer {
+    let t = slint::Timer::default();
+    let w = app.as_weak();
+    t.start(slint::TimerMode::Repeated, crate::pl_clock::EVERY, move || {
+        let Some(a) = w.upgrade() else { return };
+        if !a.window().is_visible() || a.window().is_minimized() || ds.busy() {
+            return;
+        }
+        let Ok(p) = player.try_borrow() else { return };
+        if let Some(m) = p.mpv.as_ref().filter(|_| p.open) {
+            if let Some(f) = crate::pl_clock::playing_line(m) {
+                let pl = a.global::<Play>();
+                pl.set_snap(true);
+                pl.set_progress(f);
+                // keys on clips follow the line
+                if let Some(t) = m.val_f64("time-pos") { keys_frame(&a, t); }
+            }
+        }
+    });
+    t
+}
+
+// ---------------- keys on clips (21 Dec 2026) ----------------
+// A clip's keys are read when it opens; the Keys global (keys.slint) gets the play line's moment every frame while it
+// plays and on every seek. The working out is keys.rs.
+
+thread_local! {
+    /// the open clip's keys, and the last picture handed over (nothing is set while it doesn't change)
+    static KEYS: std::cell::RefCell<(Vec<crate::keys::Ev>, String)> = std::cell::RefCell::new((vec![], String::new()));
+}
+
+/// a clip opened in the player
+pub fn keys_open(a: &AppWindow, clip: &std::path::Path, thumbs: &std::path::Path) {
+    let ev = crate::keys::read(clip, thumbs);
+    let look = crate::rec_core::rec().map(|r| r.settings().keys_look).unwrap_or_default();
+    let k = a.global::<crate::Keys>();
+    k.set_on(!ev.is_empty());
+    k.set_look(look.into());
+    KEYS.with(|c| *c.borrow_mut() = (ev, String::new()));
+    keys_frame(a, 0.0);
+}
+
+/// the play line is at `t` seconds
+pub fn keys_frame(a: &AppWindow, t: f64) {
+    KEYS.with(|c| {
+        let mut c = c.borrow_mut();
+        if c.0.is_empty() { return; }
+        let k = a.global::<crate::Keys>();
+        let t = t as f32;
+        let (al, since) = crate::keys::state_at(&c.0, t);
+        let look = k.get_look();
+        let bars = if look == "lanes" { crate::keys::bars(&c.0, t) } else { vec![] };
+        // what changed since the last frame (a key, a fade step, a bar that moved)
+        let sig = format!("{al:?}{bars:?}");
+        if sig == c.1 { return; }
+        c.1 = sig;
+        k.set_a(slint::ModelRc::new(slint::VecModel::from(al.to_vec())));
+        if look == "pressed" {
+            let caps: Vec<crate::KeyCap> = crate::keys::shown(&al, &since).into_iter().map(|(id, a)| crate::KeyCap { id: id as i32, label: crate::keys::label(id).into(), a }).collect();
+            k.set_shown(slint::ModelRc::new(slint::VecModel::from(caps)));
+        }
+        if look == "lanes" {
+            k.set_bars(slint::ModelRc::new(slint::VecModel::from(bars.into_iter().map(|(lane, y0, y1)| crate::KeyBar { lane, y0, y1 }).collect::<Vec<_>>())));
+        }
+    });
 }
 
 #[cfg(test)]

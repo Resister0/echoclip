@@ -898,7 +898,9 @@ fn register_hotkeys(cfg: &Settings) {
     recorder::PTT_ON.store(cfg.push_to_talk && !cfg.ptt_keys().is_empty(), Ordering::Relaxed);
     recorder::MIC_VOICE_OFF.store(crate::crashmark::off("mic_voice"), Ordering::Relaxed); // STANDARDS K7: switchable
     recorder::GAME_DESKTOP_OFF.store(crate::crashmark::off("game_desktop"), Ordering::Relaxed); // GitHub #7 (gamevoice.rs)
+    recorder::EXACT_CFR_OFF.store(crate::crashmark::off("exact_cfr"), Ordering::Relaxed); // saves keep the captured picture times (save.rs)
     echo_core::gsrqp::OFF.store(crate::crashmark::off("gsr_qp"), Ordering::Relaxed);
+    echo_core::grablp::OFF.store(crate::crashmark::off("grab_lp"), Ordering::Relaxed); // the X11 grab's low-power encoder
     #[cfg(target_os = "linux")]
     {
         echo_core::hotkey::X11_OFF.store(crate::crashmark::off("x11_keys"), Ordering::Relaxed); // X11 keys (hotkey_linux.rs)
@@ -981,6 +983,8 @@ pub fn do_save(seconds: Option<u32>) -> Result<String, String> {
             if !marks.is_empty() {
                 rec.write_marks(p, &marks);
             }
+            crate::deaths::write(p, start, pressed);
+            crate::keys::write(p, start, pressed);
             let name = std::path::Path::new(p).file_stem().map(|s| s.to_string_lossy().to_string()).unwrap_or_default();
             let (game, icon) = recorder::toast_game(&name);
             let len = if dur >= 60.0 { format!("{}:{:02}", dur as u64 / 60, dur as u64 % 60) } else { format!("{} s", dur.round() as u64) };
@@ -1050,6 +1054,8 @@ pub fn auto_save(mo: &crate::autoclip::Moment, before: f64, tag: bool, popup: bo
             let start = pressed - dur;
             let marks: Vec<f64> = mo.marks.iter().filter(|t| **t >= start && **t <= pressed).map(|t| ((t - start) * 100.0).round() / 100.0).collect();
             if !marks.is_empty() { rec.write_marks(p, &marks); }
+            crate::deaths::write(p, start, pressed);
+            crate::keys::write(p, start, pressed);
             let name = std::path::Path::new(p).file_stem().map(|s| s.to_string_lossy().to_string()).unwrap_or_default();
             let (game, icon) = recorder::toast_game(&name);
             if tag { push(Ev::Tag(name, mo.label.clone())); }
@@ -1377,6 +1383,8 @@ fn watch_loop() {
         if let Some(g) = &game {
             *rec.last_game.lock().unwrap() = Some((g.0.clone(), Instant::now()));
         }
+        crate::keys::apply(cfg.keys_on_clips, cfg.buffer_seconds() as f64);
+        crate::keys::front(game.as_ref().map(|g| g.0.as_str()));
         #[cfg(windows)]
         let idle_now = echo_core::winutil::idle_seconds;
         #[cfg(target_os = "linux")]

@@ -92,14 +92,14 @@
 <div class="ec-phead">
 <div>
 <h1>Echo Premium</h1>
-<p class="sub">Echo用のオプションのストレージです。クリップをバックアップでき、どのPCからも使えて、Discordでそのまま再生できる共有リンクも作れます。最初は5 GB無料。もっと容量が必要になったら、Echoの中から追加できます。</p>
+<p class="sub">Echo 用のオプションのストレージと、リンクやプロフィールページの追加機能。どのアカウントも 5 GB 無料から始まります。クリップをバックアップし、どの PC でも使え、Discord でそのまま再生されるリンクを共有できます。容量の追加はここか Echo からできます。</p>
 </div>
 <!-- 19 Dec 2026: the tip in the empty space by the heading, apart from the plans so it isn't read as one of them -->
 <div class="ec-tipcard">
 <b><span aria-hidden="true" class="ec-tip__ic"><svg viewbox="0 0 24 24"><path d="M12 20S4 15.2 4 9.6A4.3 4.3 0 0 1 12 7.3a4.3 4.3 0 0 1 8 2.3C20 15.2 12 20 12 20z"></path></svg></span>Echoを応援したいだけなら</b>
 <p>好きな金額のチップを贈ると、プロフィールにTipped Echoバッジがつきます。</p>
 <a class="btn btn--primary" data-look="tip-top" href="https://www.paypal.com/ncp/payment/U4FZ379NFV2LU" rel="noopener" target="_blank">チップを贈る</a>
-<span class="ec-tip__ways"><span>PayPal</span><span>Apple Pay</span><span>カード</span></span>
+<span class="ec-pay" translate="no"><img alt="PayPal" height="22" src="/icons/pay-paypal.svg" width="34"/><img alt="Visa" height="22" src="/icons/pay-visa.svg" width="34"/><img alt="Mastercard" height="22" src="/icons/pay-mastercard.svg" width="34"/><img alt="Apple Pay" height="22" src="/icons/pay-apple-pay.svg" width="34"/></span>
 </div>
 </div>
 <div aria-label="お支払い期間" class="toggle" role="group">
@@ -112,23 +112,28 @@
 <h3>5 GB</h3>
 <div class="price">無料</div>
 <ul><li>新しいクリップを自動でバックアップ</li><li>Discordで再生できる共有リンク</li><li>すべてのPCにクリップを</li></ul>
+<a class="btn btn--secondary" href="/ja/download">Echoをダウンロード</a>
 </div>
 <!-- paid plans are filled in from /plans (the live prices in Polar); these are the fallback -->
 <div class="plan best" data-gb="250" data-look="plan-250"><div class="tag">いちばん人気</div><h3>250 GB</h3>
 <div class="price" data-month="€4.95" data-year="€47.95">€4.95 <small>/ 月</small></div>
-<ul><li>無料プランの機能すべて</li><li>大きなクリップライブラリにも十分な容量</li><li>下の特典すべて</li><li>いつでも解約OK</li></ul></div>
+<ul><li>無料プランの機能すべて</li><li>大きなクリップライブラリにも十分な容量</li><li>下の特典すべて</li><li>いつでも解約OK</li></ul>
+<a class="btn btn--primary ec-buy" href="/signin?next=%2Fpricing%3Fbuy%3D250-month">250 GBにする</a></div>
 <div class="plan" data-gb="500" data-look="plan-500"><div class="tag"></div><h3>500 GB</h3>
 <div class="price" data-month="€9.95" data-year="€95.95">€9.95 <small>/ 月</small></div>
-<ul><li>無料プランの機能すべて</li><li>毎日クリップする人に</li><li>下の特典すべて</li><li>いつでも解約OK</li></ul></div>
+<ul><li>無料プランの機能すべて</li><li>毎日クリップする人に</li><li>下の特典すべて</li><li>いつでも解約OK</li></ul>
+<a class="btn btn--secondary ec-buy" href="/signin?next=%2Fpricing%3Fbuy%3D500-month">500 GBにする</a></div>
 <div class="plan" data-gb="1000" data-look="plan-1000"><div class="tag"></div><h3>1 TB</h3>
 <div class="price" data-month="€19" data-year="€189">€19 <small>/ 月</small></div>
-<ul><li>無料プランの機能すべて</li><li>（ほぼ）全部残せる</li><li>下の特典すべて</li><li>いつでも解約OK</li></ul></div>
+<ul><li>無料プランの機能すべて</li><li>（ほぼ）全部残せる</li><li>下の特典すべて</li><li>いつでも解約OK</li></ul>
+<a class="btn btn--secondary ec-buy" href="/signin?next=%2Fpricing%3Fbuy%3D1000-month">1 TBにする</a></div>
 </div>
+<p class="ec-buymsg" hidden="" id="buy-msg" role="alert"></p>
 <p class="fine" data-look="own-cloud" style="margin-top:28px;font-size:15px;color:var(--muted)">お金をかけたくない方へ：EchoはGoogle Drive、MEGA、pCloud、Filen、自分のサーバー、NASにも無料でバックアップできます。
       Discordで再生できる共有リンク以外はすべて使えます。<a href="/ja/#storage">選択肢を見る</a>。</p>
-<p class="fine" data-look="how">アップグレード方法：Echoで<b>設定 → クラウド</b>を開き、Echo Cloudにサインインして<b>アップグレード</b>をクリックします。<br/>
-      お支払いは正式な販売元の<a href="https://polar.sh" rel="noopener">Polar</a>が処理します。お住まいの国によっては、購入時に税金が加算される場合があります。
+<p class="fine" data-look="how">お支払いは正式な販売元の<a href="https://polar.sh" rel="noopener">Polar</a>が処理します。お住まいの国によっては、購入時に税金が加算される場合があります。
       解約しても、お支払い済みの期間が終わるまではプランを使えます。詳しくは<a href="/terms">利用規約</a>をご覧ください。</p>
+<p class="fine" data-coin="" hidden="">暗号資産でも、3か月分または1年分ずつ支払えます。自動更新はされません。</p>
 </div>
 </section>
 <section data-seen="sec-extras" id="extras">
@@ -155,7 +160,7 @@
 <p>Echoは無料で、1人で作っています。大切な瞬間を残すのに役立っていたら、いくらでもチップが開発の支えになります。プロフィールにTipped Echoバッジがつき、プランはそのままです。</p>
 </div>
 <div class="ec-tip__go"><a class="btn btn--primary ec-tip__btn" data-look="tip" href="https://www.paypal.com/ncp/payment/U4FZ379NFV2LU" rel="noopener" target="_blank">チップを贈る</a>
-<span class="ec-tip__ways"><span>PayPal</span><span>Apple Pay</span><span>カード</span></span></div>
+<span class="ec-pay" translate="no"><img alt="PayPal" height="22" src="/icons/pay-paypal.svg" width="34"/><img alt="Visa" height="22" src="/icons/pay-visa.svg" width="34"/><img alt="Mastercard" height="22" src="/icons/pay-mastercard.svg" width="34"/><img alt="Apple Pay" height="22" src="/icons/pay-apple-pay.svg" width="34"/></span></div>
 </div>
 </div>
 </section>

@@ -149,6 +149,30 @@ pub fn start() {
     linux::start();
 }
 
+/// Echo's language changed (i18n::apply): the menu's texts follow at once. The Windows menu is built once at start, so
+/// it kept the old language until Echo was restarted (21 Dec 2026). UI thread.
+pub fn relang() {
+    #[cfg(windows)]
+    MENU.with(|m| {
+        let m = m.borrow();
+        let Some((menu, _)) = m.as_ref() else { return };
+        for kind in menu.items() {
+            let Some(i) = kind.as_menuitem() else { continue };
+            let english = match i.id().0.as_str() {
+                "open" => "Open Echo",
+                "save" => "Save clip",
+                "long" => "Start / stop recording",
+                "pause" => "Pause / resume recording",
+                "quit" => "Quit",
+                _ => continue,
+            };
+            i.set_text(crate::i18n::tr(english));
+        }
+    });
+    #[cfg(target_os = "linux")]
+    linux::relang();
+}
+
 pub fn stop() {
     #[cfg(windows)]
     {
@@ -260,6 +284,12 @@ mod linux {
     pub fn update_gone() {
         if let Some(h) = HANDLE.lock().unwrap_or_else(|e| e.into_inner()).as_ref() {
             h.update(|t: &mut EchoTray| t.update = None);
+        }
+    }
+    /// the menu is asked for again, so its texts come out in the new language
+    pub fn relang() {
+        if let Some(h) = HANDLE.lock().unwrap_or_else(|e| e.into_inner()).as_ref() {
+            h.update(|_: &mut EchoTray| {});
         }
     }
     pub fn stop() {

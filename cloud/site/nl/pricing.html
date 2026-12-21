@@ -92,14 +92,14 @@
 <div class="ec-phead">
 <div>
 <h1>Echo Premium</h1>
-<p class="sub">Extra opslag voor Echo, als je dat wilt: maak back-ups van je clips, gebruik ze op elke pc en deel links die gewoon in Discord spelen. Je begint met 5 GB gratis; heb je ooit meer nodig, dan regel je dat in Echo.</p>
+<p class="sub">Optionele opslag voor Echo, plus extra's voor je links en je profielpagina. Elk account begint met 5 GB gratis: maak een back-up van je clips, heb ze op elke pc en deel links die direct in Discord afspelen. Meer ruimte krijg je hier of in Echo.</p>
 </div>
 <!-- 19 Dec 2026: the tip in the empty space by the heading, apart from the plans so it isn't read as one of them -->
 <div class="ec-tipcard">
 <b><span aria-hidden="true" class="ec-tip__ic"><svg viewbox="0 0 24 24"><path d="M12 20S4 15.2 4 9.6A4.3 4.3 0 0 1 12 7.3a4.3 4.3 0 0 1 8 2.3C20 15.2 12 20 12 20z"></path></svg></span>Wil je Echo gewoon steunen?</b>
 <p>Geef een fooi van elk bedrag en krijg de badge Tipped Echo op je profiel.</p>
 <a class="btn btn--primary" data-look="tip-top" href="https://www.paypal.com/ncp/payment/U4FZ379NFV2LU" rel="noopener" target="_blank">Geef een fooi</a>
-<span class="ec-tip__ways"><span>PayPal</span><span>Apple Pay</span><span>Kaart</span></span>
+<span class="ec-pay" translate="no"><img alt="PayPal" height="22" src="/icons/pay-paypal.svg" width="34"/><img alt="Visa" height="22" src="/icons/pay-visa.svg" width="34"/><img alt="Mastercard" height="22" src="/icons/pay-mastercard.svg" width="34"/><img alt="Apple Pay" height="22" src="/icons/pay-apple-pay.svg" width="34"/></span>
 </div>
 </div>
 <div aria-label="Betaalperiode" class="toggle" role="group">
@@ -112,23 +112,28 @@
 <h3>5 GB</h3>
 <div class="price">Gratis</div>
 <ul><li>Automatische back-up van nieuwe clips</li><li>Deellinks die in Discord spelen</li><li>Clips op al je pc's</li></ul>
+<a class="btn btn--secondary" href="/nl/download">Echo downloaden</a>
 </div>
 <!-- paid plans are filled in from /plans (the live prices in Polar); these are the fallback -->
 <div class="plan best" data-gb="250" data-look="plan-250"><div class="tag">Meest gekozen</div><h3>250 GB</h3>
 <div class="price" data-month="€4.95" data-year="€47.95">€4.95 <small>/ maand</small></div>
-<ul><li>Alles uit Gratis</li><li>Ruimte voor een grote clipbibliotheek</li><li>Alle extra's hieronder</li><li>Altijd opzegbaar</li></ul></div>
+<ul><li>Alles uit Gratis</li><li>Ruimte voor een grote clipbibliotheek</li><li>Alle extra's hieronder</li><li>Altijd opzegbaar</li></ul>
+<a class="btn btn--primary ec-buy" href="/signin?next=%2Fpricing%3Fbuy%3D250-month">250 GB nemen</a></div>
 <div class="plan" data-gb="500" data-look="plan-500"><div class="tag"></div><h3>500 GB</h3>
 <div class="price" data-month="€9.95" data-year="€95.95">€9.95 <small>/ maand</small></div>
-<ul><li>Alles uit Gratis</li><li>Voor wie elke dag clipt</li><li>Alle extra's hieronder</li><li>Altijd opzegbaar</li></ul></div>
+<ul><li>Alles uit Gratis</li><li>Voor wie elke dag clipt</li><li>Alle extra's hieronder</li><li>Altijd opzegbaar</li></ul>
+<a class="btn btn--secondary ec-buy" href="/signin?next=%2Fpricing%3Fbuy%3D500-month">500 GB nemen</a></div>
 <div class="plan" data-gb="1000" data-look="plan-1000"><div class="tag"></div><h3>1 TB</h3>
 <div class="price" data-month="€19" data-year="€189">€19 <small>/ maand</small></div>
-<ul><li>Alles uit Gratis</li><li>Bewaar (bijna) alles</li><li>Alle extra's hieronder</li><li>Altijd opzegbaar</li></ul></div>
+<ul><li>Alles uit Gratis</li><li>Bewaar (bijna) alles</li><li>Alle extra's hieronder</li><li>Altijd opzegbaar</li></ul>
+<a class="btn btn--secondary ec-buy" href="/signin?next=%2Fpricing%3Fbuy%3D1000-month">1 TB nemen</a></div>
 </div>
+<p class="ec-buymsg" hidden="" id="buy-msg" role="alert"></p>
 <p class="fine" data-look="own-cloud" style="margin-top:28px;font-size:15px;color:var(--muted)">Wil je niet betalen? Echo maakt ook gratis back-ups naar Google Drive, MEGA, pCloud, Filen, je eigen server of een NAS.
       Alles werkt, behalve deellinks die in Discord spelen. <a href="/nl/#storage">Bekijk je opties</a>.</p>
-<p class="fine" data-look="how">Zo upgrade je: open in Echo <b>Instellingen → Cloud</b>, meld je aan bij Echo Cloud en klik op <b>Upgraden</b>.<br/>
-      Betalingen lopen via <a href="https://polar.sh" rel="noopener">Polar</a>, onze officiële verkoper. Afhankelijk van je land kan er bij het afrekenen belasting bij komen.
+<p class="fine" data-look="how">Betalingen lopen via <a href="https://polar.sh" rel="noopener">Polar</a>, onze officiële verkoper. Afhankelijk van je land kan er bij het afrekenen belasting bij komen.
       Zeg je op, dan houd je je abonnement tot het einde van de betaalde periode. Zie de <a href="/terms">voorwaarden</a>.</p>
+<p class="fine" data-coin="" hidden="">Je kunt ook met crypto betalen, per 3 maanden of per jaar. Het wordt niet vanzelf verlengd.</p>
 </div>
 </section>
 <section data-seen="sec-extras" id="extras">
@@ -155,7 +160,7 @@
 <p>Echo is gratis en wordt door één persoon gemaakt. Als het je mooiste momenten bewaart, helpt een fooi van elk bedrag om door te gaan. Je profiel krijgt de badge Tipped Echo en je abonnement blijft zoals het is.</p>
 </div>
 <div class="ec-tip__go"><a class="btn btn--primary ec-tip__btn" data-look="tip" href="https://www.paypal.com/ncp/payment/U4FZ379NFV2LU" rel="noopener" target="_blank">Geef een fooi</a>
-<span class="ec-tip__ways"><span>PayPal</span><span>Apple Pay</span><span>Kaart</span></span></div>
+<span class="ec-pay" translate="no"><img alt="PayPal" height="22" src="/icons/pay-paypal.svg" width="34"/><img alt="Visa" height="22" src="/icons/pay-visa.svg" width="34"/><img alt="Mastercard" height="22" src="/icons/pay-mastercard.svg" width="34"/><img alt="Apple Pay" height="22" src="/icons/pay-apple-pay.svg" width="34"/></span></div>
 </div>
 </div>
 </section>

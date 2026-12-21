@@ -1,5 +1,33 @@
 // translated pages (cloud/i18n, 29 Nov 2026) load /i18n/<code>.js first: window.ECHO_T = {English text: translation}
 const ECT = (s) => (window.ECHO_T && window.ECHO_T[s]) || s;
+// The language picked stays while people move around the site (21 Dec 2026: Spanish was gone after one click on the
+// menu). The front page, download, pricing, vs-medal and the Linux guide exist in every language (/es/download), the
+// rest only in English. A page in a language remembers it; an English page that also exists in the remembered language
+// goes there, and links to those pages lead to it. The language menu stays on the same page where that page exists.
+// The choice stays in the browser (the key say.js reads too), it's never sent.
+(() => {
+  const CODES = ["pt", "de", "es", "fr", "tr", "ja", "da", "fo", "pl", "cs", "it", "lt", "lv", "nl", "no", "ru", "sv", "uk", "vi"];
+  const PAGES = ["", "download", "pricing", "vs-medal", "clip-games-on-linux"], KEY = "echo-lang";
+  const split = window.echoLangPage = (path) => {
+    const m = /^\/([a-z]{2})(?=\/|$)/.exec(path), c = m && CODES.includes(m[1]) ? m[1] : "";
+    return { c, page: path.slice(c ? 3 : 0).replace(/^\/+|\/+$/g, "").replace(/\.html$/, "").replace(/^index$/, "") };
+  };
+  const at = (c, page) => (c && c !== "en" ? `/${c}/${page}` : `/${page}`);
+  const here = split(location.pathname);
+  let want = "";
+  try { want = localStorage.getItem(KEY) || ""; } catch { /* private window: no memory */ }
+  if (here.c && want !== here.c) { try { localStorage.setItem(KEY, here.c); } catch { /* as above */ } want = here.c; }
+  if (!here.c && CODES.includes(want) && PAGES.includes(here.page)) { location.replace(at(want, here.page) + location.search + location.hash); return; }
+  const lang = CODES.includes(want) ? want : "";
+  for (const a of document.querySelectorAll("a[href^='/']")) {
+    const u = new URL(a.href), t = split(u.pathname);
+    if (a.closest(".langpop")) {
+      // the menu: the same page in that language, and the pick is remembered (English too, so it isn't sent back)
+      if (PAGES.includes(here.page)) a.setAttribute("href", at(a.lang, here.page) + u.search + location.hash);
+      a.addEventListener("click", () => { try { localStorage.setItem(KEY, a.lang); } catch { /* as above */ } });
+    } else if (lang && !t.c && PAGES.includes(t.page)) a.setAttribute("href", at(lang, t.page) + u.search + u.hash);
+  }
+})();
 // echoclip.link: download buttons for the visitor's system, changelog page, theme picker + drifting particles in the hero
 // anonymous counts for Echo's stats page: page views and a few button clicks (no cookies, nothing stored in the browser)
 (() => {
@@ -521,12 +549,43 @@ if (document.querySelector(".plan .price[data-month]")) (() => {
 // the account button in the header (account.js). Its texts stand here too, so they're translated with the rest.
 (() => {
   [ECT("Sign in"), ECT("Sign out"), ECT("Your profile"), ECT("No profile yet"), ECT("Make your profile"), ECT("My links"), ECT("Customise your page"), ECT("Settings"), ECT("Echo Premium"), ECT("ends")].length;
+  // signed in: the account button stands in its place at once, drawn from the last answer, so the header doesn't jump
+  // and show the signed-out look while account.js loads (21 Dec 2026). account.js takes this box over.
+  try {
+    const bar = document.querySelector(".nav__actions, header .bar"), c = JSON.parse(localStorage.getItem("echo_site_me_last") || "null");
+    if (bar && c && localStorage.getItem("echo_site_token") && !bar.querySelector(".ac")) {
+      const box = document.createElement("div"), last = bar.querySelector(".btn--primary, .get"), i = document.createElement("i");
+      box.className = "ac";
+      if (/^#[0-9a-f]{3,8}$/i.test(c.color || "")) i.style.background = c.color;
+      if (c.avatar) { const im = document.createElement("img"); im.src = c.avatar; im.alt = ""; i.append(im); } else i.textContent = c.letter || "";
+      const b = document.createElement("button"); b.type = "button"; b.append(i); box.append(b);
+      last ? last.before(box) : bar.append(box);
+      if (last && last.classList.contains("get")) last.style.marginLeft = "0";
+    }
+  } catch { /* drawn by account.js */ }
   const s = document.createElement("script"); s.src = "/account.js"; document.head.append(s);
+})();
+
+// the buttons on the plans (buyplan.js). Its texts stand here too, so they're translated with the rest.
+if (document.querySelector(".plan .ec-buy")) (() => {
+  [ECT("Get {size}"), ECT("Your plan"), ECT("Change or cancel"), ECT("Switch to {size}"), ECT("Add a year"), ECT("Add 3 months"), ECT("Card"), ECT("Pay {sum} by card"), ECT("Opening Polar…"),
+    ECT("Renews every year until you cancel"), ECT("Renews every month until you cancel"), ECT("A year, doesn't renew by itself"), ECT("3 months, doesn't renew by itself"), ECT("Checkout by Polar"), ECT("Checkout by NOWPayments"), ECT("See your plan"), ECT("In your plan"),
+    ECT("That didn't work. Try again in a moment."),
+    // the sign-in box (signbox.js), with what the server can answer there
+    ECT("Sign in to get {size}"), ECT("Your plan goes on your Echo account."), ECT("Continue with Discord"), ECT("or"), ECT("Email"), ECT("Send me a code"), ECT("The code from the email"), ECT("Type the code"),
+    ECT("Six numbers, on their way to {email}. Good for 10 minutes."), ECT("New here? This also makes your Echo account. The [terms] and the [privacy policy] apply."), ECT("Send a new code"), ECT("Sent again"), ECT("Use another email"),
+    ECT("Couldn't reach echoclip.link. Try again in a moment."), ECT("Enter a valid email address"), ECT("Wrong code"), ECT("The code expired - ask for a new one"), ECT("Too many wrong codes - ask for a new one"),
+    ECT("Too many new Echo Cloud accounts from this network today - try again tomorrow"), ECT("A code was just sent - wait a moment before asking again"), ECT("Too many sign-in emails - try again in an hour")].length;
+  const s = document.createElement("script"); s.type = "module"; s.src = "/buyplan.js"; document.head.append(s);
 })();
 
 // the tip box on /pricing (tip.js). Its texts stand here too, so they're translated with the rest.
 if (document.querySelector('a[data-look^="tip"]')) (() => {
   [ECT("Your profile gets the Tipped Echo badge."), ECT("[Sign in] to get the Tipped Echo badge on your profile. You can also do that after the tip."), ECT("Close"), ECT("Give Echo a tip"), ECT("It helps keep Echo free. Your plan stays as it is."),
-    ECT("Amount"), ECT("Other amount"), ECT("You pay on PayPal's page, with PayPal or a card."), ECT("Apple Pay instead (no badge)"), ECT("Pay {sum} with PayPal"), ECT("From €2 to €500"), ECT("Opening PayPal…")].length;
+    ECT("Amount"), ECT("Other amount"), ECT("You pay on PayPal's page, with PayPal or a card."), ECT("[Apple Pay] works too, then [email us] for the badge."), ECT("Pay {sum} with PayPal"), ECT("From €2 to €500"), ECT("Opening PayPal…"),
+    ECT("Pay with"), ECT("PayPal or card"), ECT("Crypto"), ECT("You pick the coin on NOWPayments' page and pay from your own wallet."), ECT("Pay {sum} with crypto"), ECT("Crypto works from €5 to €500"), ECT("Opening NOWPayments…")].length;
   const s = document.createElement("script"); s.src = "/tip.js"; document.head.append(s);
 })();
+
+// pressing an @handle copies it (atcopy.js), on every page
+{ const s = document.createElement("script"); s.src = "/atcopy.js"; document.head.append(s); }

@@ -92,14 +92,14 @@
 <div class="ec-phead">
 <div>
 <h1>Echo Premium</h1>
-<p class="sub">Un stockage optionnel pour Echo : sauvegarde tes clips, retrouve-les sur tous tes PC et partage des liens qui se lisent directement dans Discord. Ça commence avec 5 GB gratuits ; si un jour il te faut plus d'espace, tu peux en ajouter depuis Echo.</p>
+<p class="sub">Un stockage optionnel pour Echo, et des extras pour tes liens et ta page de profil. Chaque compte commence avec 5 Go gratuits : sauvegarde tes clips, retrouve-les sur tous tes PC et partage des liens qui se lisent directement dans Discord. Tu peux obtenir plus d'espace ici ou dans Echo.</p>
 </div>
 <!-- 19 Dec 2026: the tip in the empty space by the heading, apart from the plans so it isn't read as one of them -->
 <div class="ec-tipcard">
 <b><span aria-hidden="true" class="ec-tip__ic"><svg viewbox="0 0 24 24"><path d="M12 20S4 15.2 4 9.6A4.3 4.3 0 0 1 12 7.3a4.3 4.3 0 0 1 8 2.3C20 15.2 12 20 12 20z"></path></svg></span>Tu veux juste soutenir Echo ?</b>
 <p>Laisse un pourboire du montant de ton choix et reçois le badge Tipped Echo sur ton profil.</p>
 <a class="btn btn--primary" data-look="tip-top" href="https://www.paypal.com/ncp/payment/U4FZ379NFV2LU" rel="noopener" target="_blank">Laisser un pourboire</a>
-<span class="ec-tip__ways"><span>PayPal</span><span>Apple Pay</span><span>Carte</span></span>
+<span class="ec-pay" translate="no"><img alt="PayPal" height="22" src="/icons/pay-paypal.svg" width="34"/><img alt="Visa" height="22" src="/icons/pay-visa.svg" width="34"/><img alt="Mastercard" height="22" src="/icons/pay-mastercard.svg" width="34"/><img alt="Apple Pay" height="22" src="/icons/pay-apple-pay.svg" width="34"/></span>
 </div>
 </div>
 <div aria-label="Période de facturation" class="toggle" role="group">
@@ -112,23 +112,28 @@
 <h3>5 GB</h3>
 <div class="price">Gratuit</div>
 <ul><li>Sauvegarde automatique des nouveaux clips</li><li>Des liens de partage qui se lisent dans Discord</li><li>Tes clips sur tous tes PC</li></ul>
+<a class="btn btn--secondary" href="/fr/download">Télécharger Echo</a>
 </div>
 <!-- paid plans are filled in from /plans (the live prices in Polar); these are the fallback -->
 <div class="plan best" data-gb="250" data-look="plan-250"><div class="tag">Le plus populaire</div><h3>250 GB</h3>
 <div class="price" data-month="€4.95" data-year="€47.95">€4.95 <small>/ mois</small></div>
-<ul><li>Tout ce qu'il y a dans Gratuit</li><li>De la place pour une grosse bibliothèque de clips</li><li>Tous les extras ci-dessous</li><li>Résiliable à tout moment</li></ul></div>
+<ul><li>Tout ce qu'il y a dans Gratuit</li><li>De la place pour une grosse bibliothèque de clips</li><li>Tous les extras ci-dessous</li><li>Résiliable à tout moment</li></ul>
+<a class="btn btn--primary ec-buy" href="/signin?next=%2Fpricing%3Fbuy%3D250-month">Prendre 250 GB</a></div>
 <div class="plan" data-gb="500" data-look="plan-500"><div class="tag"></div><h3>500 GB</h3>
 <div class="price" data-month="€9.95" data-year="€95.95">€9.95 <small>/ mois</small></div>
-<ul><li>Tout ce qu'il y a dans Gratuit</li><li>Pour ceux qui clippent tous les jours</li><li>Tous les extras ci-dessous</li><li>Résiliable à tout moment</li></ul></div>
+<ul><li>Tout ce qu'il y a dans Gratuit</li><li>Pour ceux qui clippent tous les jours</li><li>Tous les extras ci-dessous</li><li>Résiliable à tout moment</li></ul>
+<a class="btn btn--secondary ec-buy" href="/signin?next=%2Fpricing%3Fbuy%3D500-month">Prendre 500 GB</a></div>
 <div class="plan" data-gb="1000" data-look="plan-1000"><div class="tag"></div><h3>1 TB</h3>
 <div class="price" data-month="€19" data-year="€189">€19 <small>/ mois</small></div>
-<ul><li>Tout ce qu'il y a dans Gratuit</li><li>Garde (presque) tout</li><li>Tous les extras ci-dessous</li><li>Résiliable à tout moment</li></ul></div>
+<ul><li>Tout ce qu'il y a dans Gratuit</li><li>Garde (presque) tout</li><li>Tous les extras ci-dessous</li><li>Résiliable à tout moment</li></ul>
+<a class="btn btn--secondary ec-buy" href="/signin?next=%2Fpricing%3Fbuy%3D1000-month">Prendre 1 TB</a></div>
 </div>
+<p class="ec-buymsg" hidden="" id="buy-msg" role="alert"></p>
 <p class="fine" data-look="own-cloud" style="margin-top:28px;font-size:15px;color:var(--muted)">Tu ne veux pas payer ? Echo sauvegarde aussi sur Google Drive, MEGA, pCloud, Filen, ton propre serveur ou un NAS, gratuitement.
       Tout marche sauf les liens de partage qui se lisent dans Discord. <a href="/fr/#storage">Voir tes options</a>.</p>
-<p class="fine" data-look="how">Pour passer à une offre supérieure : dans Echo, ouvre <b>Paramètres → Cloud</b>, connecte-toi à Echo Cloud et clique sur <b>Améliorer</b>.<br/>
-      Les paiements sont gérés par <a href="https://polar.sh" rel="noopener">Polar</a>, notre vendeur officiel. Des taxes peuvent s'ajouter au paiement selon ton pays.
+<p class="fine" data-look="how">Les paiements sont gérés par <a href="https://polar.sh" rel="noopener">Polar</a>, notre vendeur officiel. Des taxes peuvent s'ajouter au paiement selon ton pays.
       Si tu résilies, tu gardes ton offre jusqu'à la fin de la période payée. Voir les <a href="/terms">conditions</a>.</p>
+<p class="fine" data-coin="" hidden="">Tu peux aussi payer en crypto, pour 3 mois ou un an à la fois. Ça ne se renouvelle pas tout seul.</p>
 </div>
 </section>
 <section data-seen="sec-extras" id="extras">
@@ -155,7 +160,7 @@
 <p>Echo est gratuit et fait par une seule personne. S'il garde tes meilleurs moments, un pourboire, quel que soit le montant, aide à continuer. Ton profil reçoit le badge Tipped Echo et ton forfait reste le même.</p>
 </div>
 <div class="ec-tip__go"><a class="btn btn--primary ec-tip__btn" data-look="tip" href="https://www.paypal.com/ncp/payment/U4FZ379NFV2LU" rel="noopener" target="_blank">Laisser un pourboire</a>
-<span class="ec-tip__ways"><span>PayPal</span><span>Apple Pay</span><span>Carte</span></span></div>
+<span class="ec-pay" translate="no"><img alt="PayPal" height="22" src="/icons/pay-paypal.svg" width="34"/><img alt="Visa" height="22" src="/icons/pay-visa.svg" width="34"/><img alt="Mastercard" height="22" src="/icons/pay-mastercard.svg" width="34"/><img alt="Apple Pay" height="22" src="/icons/pay-apple-pay.svg" width="34"/></span></div>
 </div>
 </div>
 </section>

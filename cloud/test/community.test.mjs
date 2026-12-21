@@ -6,6 +6,7 @@ import { DatabaseSync } from "node:sqlite";
 import { CARD_CSS, clipCard, many, pic } from "../src/clipcard.js";
 import { stage, tiles, top } from "../src/stage.js";
 import { weekSize } from "../src/social.js";
+import { BADGE_TIP_CSS, staffBadges } from "../src/badges.js";
 
 const clip = (o = {}) => ({ id: "abc12345", key: "u/1/Echo/Minecraft/my clip.mp4", handle: "mira", pname: "mira", color: "#e0609e", views: 1, likes: 2, comments: 1, dur: 72, thumb: 1, game: "Minecraft", title: "The bridge", ...o });
 
@@ -65,4 +66,17 @@ test("a new profile is in follower lists from the start, and the question only c
   const server = readFileSync(new URL("../src/index.js", import.meta.url), "utf8"), page = readFileSync(new URL("../site/account.js", import.meta.url), "utf8");
   assert.ok(/INSERT INTO profiles \([^)]*updated, fshow\) VALUES \([^)]*, 1\)/.test(server));
   assert.ok(/m\.fask && m\.handle && who &&/.test(page));
+});
+
+test("a comment shows who is talking: one staff badge, the highest, and none for the other badges", async () => {
+  const db = new DatabaseSync(":memory:"), env = { DB: { prepare: (q) => ({ all: async () => ({ results: db.prepare(q).all() }) }) } };
+  db.exec("CREATE TABLE badges (user_id TEXT, badge TEXT, at INTEGER); INSERT INTO badges VALUES ('a', 'mod', 1), ('a', 'admin', 1), ('a', 'early', 1), ('b', 'team', 1), ('c', 'tester', 1), ('d', 'supporter', 1)");
+  const names = async () => Object.fromEntries(Object.entries(await staffBadges(env)).map(([k, v]) => [k, v.name]));
+  assert.deepEqual(await names(), { a: "Admin", b: "Echo team" });   // before anybody was put on the team there's no mods table
+  db.exec("CREATE TABLE mods (user_id TEXT, level TEXT); INSERT INTO mods VALUES ('a', 'admin'), ('c', 'mod'), ('d', 'helper')");
+  assert.deepEqual(await names(), { a: "Admin", b: "Echo team", c: "Moderator" });
+});
+
+test("on a phone a badge's card can't make the page wider than the screen", () => {
+  assert.match(BADGE_TIP_CSS.split("@media(max-width:600px)")[1], /\.tip\{position:fixed;left:16px;right:16px/);
 });

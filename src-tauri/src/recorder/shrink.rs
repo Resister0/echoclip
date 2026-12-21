@@ -82,7 +82,7 @@ pub fn shrink_tmp(out: &Path) -> PathBuf {
 }
 
 pub fn fit_to_size(ff: &dyn Fn() -> Command, src: &Path, tmp: &Path, out: &Path, limit: u64, dur: f64, h: u32, audio: bool,
-                   encs: &[&[&str]], wm: &dyn Fn(u32) -> Option<String>, progress: &dyn Fn(f64)) -> Result<(u64, usize), String> {
+                   encs: &[&[&str]], wm: &dyn Fn(u32) -> Option<String>, prefer: &str, progress: &dyn Fn(f64)) -> Result<(u64, usize), String> {
     // 16 Dec 2026: one copy into `out` at a time (a Copy for Discord and a share link of the same clip at once wrote
     // into each other); the callers give each clip its own `tmp` - all clips shared one "shrinking.tmp"
     let _one = super::copyonce::making(&out.to_string_lossy(), &|| false)?;
@@ -107,11 +107,12 @@ pub fn fit_to_size(ff: &dyn Fn() -> Command, src: &Path, tmp: &Path, out: &Path,
             if best > 0 { break; }
             return done(Err(format!("this clip is too long to fit in {mb} MB - trim it first")));
         }
-        // lower resolution / fps when the bitrate is low, so it stays sharp instead of blocky
-        let th = if v_kbps >= 8000.0 { h } else if v_kbps >= 4000.0 { 1080 } else if v_kbps >= 1800.0 { 720 } else if v_kbps >= 800.0 { 540 } else { 360 }.min(h);
+        // lower resolution / fps when the bitrate is low, so it stays sharp instead of blocky; which one gives way
+        // first is the setting fit_prefer (fitshape.rs)
+        let (th, cap) = super::fitshape::fit_shape(v_kbps, h, fast, prefer);
         let mut vf: Vec<String> = Vec::new();
         if th < h { vf.push(format!("scale=-2:{th}")); }
-        if v_kbps < 1800.0 { vf.push("fps=30".into()); } else if fast { vf.push("fps=60".into()); }
+        if let Some(f) = cap { vf.push(format!("fps={f}")); }
         vf.push(TV_YUV.into());
         let ek = v_kbps * fit_under();
         let (b, buf, ab) = (format!("{}k", ek as u64), format!("{}k", (ek * 2.0) as u64), format!("{}k", a_kbps as u64));
@@ -479,7 +480,9 @@ impl Recorder {
         // 11 Nov 2026: the copy is cached by file name only, so two clips with the same name in different folders
         // ("Clip 2026-11-11 18-00-00" in Valorant and in Apex Legends) shared it - Copy for Discord pasted the OTHER
         // clip. A copy is reused only when it was made from this exact file (path + size + time, like shareable's .sig).
-        let sig = shrink_sig(&src, &src_meta);
+        // a copy made for another fit_prefer is made again; "auto" keeps the .sig it always had
+        let prefer = self.settings().fit_prefer;
+        let sig = super::fitshape::sig_with(shrink_sig(&src, &src_meta), &prefer);
         let sig_file = PathBuf::from(format!("{}.sig", out.to_string_lossy()));
         if let (Ok(m), Ok(sm)) = (fs::metadata(&out), src_meta.modified()) {
             // older copies could have broken (too dark) colours: only reuse ones tagged BT.709
@@ -500,7 +503,7 @@ impl Recorder {
         }
         let (_w, h, audio) = self.probe(&src);
         let wm = |th: u32| self.watermark_graph("v0", "out", th);
-        fit_to_size(&ffmpeg, &src, &shrink_tmp(&out), &out, limit, dur, h, audio, &FIT_ENCS, &wm, progress)?;
+        fit_to_size(&ffmpeg, &src, &shrink_tmp(&out), &out, limit, dur, h, audio, &FIT_ENCS, &wm, &prefer, progress)?;
         let _ = fs::write(&sig_file, &sig);
         Ok(out.to_string_lossy().into())
     }
@@ -790,7 +793,7 @@ mod fit_size_tests {
                 for &(en, i) in &encs {
                     let out = out_dir.join(format!("{en}-{mb}-{name}"));
                     let t = Instant::now();
-                    let r = fit_to_size(&ffmpeg, src, &out_dir.join("t.tmp"), &out, limit, dur * dur_x, h, audio, &FIT_ENCS[i..=i], &|_| None, &|_| {});
+                    let r = fit_to_size(&ffmpeg, src, &out_dir.join("t.tmp"), &out, limit, dur * dur_x, h, audio, &FIT_ENCS[i..=i], &|_| None, "auto", &|_| {});
                     let secs = t.elapsed().as_secs_f32();
                     match r {
                         Ok((got, passes)) => {
@@ -882,6 +885,7 @@ mod shrink_tmp_tests {
             .output().is_ok_and(|o| o.status.success());
         if !made {
             eprintln!("no ffmpeg here - skipped");
+            let _ = std::fs::remove_dir_all(&root);
             return;
         }
         let graph = format!("color=black:s=64x64:d=1[v];movie='{}':f=apng[l];[v][l]overlay", crate::recorder::ff_path(&wm));

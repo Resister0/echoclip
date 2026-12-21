@@ -33,7 +33,7 @@ fn defaults() -> Value {
         "name_by_game": true, "game_folders": true, "caption_model": "base",
         "screenshot_key": if cfg!(target_os = "linux") { "Alt+F12" } else { "Shift+F10" },
         "bookmark_key": "Shift+F9", "show_overlay": true, "on_this_day": true, "idle_pause_min": 10,
-        "copy_default": "full", "discord_free_mb": 20.0, "discord_basic_mb": 50.0, "discord_nitro_mb": 1000.0, "discord_custom_mb": 100.0,
+        "copy_default": "full", "fit_prefer": "auto", "discord_free_mb": 20.0, "discord_basic_mb": 50.0, "discord_nitro_mb": 1000.0, "discord_custom_mb": 100.0,
         "games": [], "only_while_game": false, "record_discord_calls": false, "sound_on_mark": true, "sound_on_shot": true, "sound_on_stop": true,
         "sound_files": {}, "session_key": "", "mic_mute_key": "", "show_key": "", "privacy_key": "", "clear_after_clip": false, "auto_record": false, "language": "", "push_to_talk": false, "ptt_key": "", "ptt_key2": "", "ptt_key3": "",
         "mic_denoise": true, "cleanup_days": 0, "lib_view": "grid",
@@ -116,7 +116,7 @@ impl Store {
         // the games are off until they're picked, their events have their own starting value
         for s in &crate::autoclip::SOURCES {
             v.entry(s.key).or_insert(Value::Bool(false));
-            v.entry(format!("{}_do", s.key)).or_insert(Value::String(String::new()));
+            v.entry(format!("{}_do", s.key)).or_insert(Value::String(crate::autoclip::first_do(s.key).into()));
             for e in s.events { v.entry(e.0).or_insert(Value::Bool(e.2)); }
         }
         Store { file, v, found, listening: String::new(), sec: "hotkeys".into(), query: String::new(), games: vec![], usage: vec![], total: 0, monitors: vec![], mics: vec![], mic_test: String::new(), mic_default: String::new(), outs: Default::default() }
@@ -479,6 +479,10 @@ impl Store {
         };
         let sub = format!("Zero-copy GPU pipeline (hardware {codec})");
         let mb_min = br * 60.0 / 8.0 * self.smart_pct() + 2.0;
+        // 21 Dec 2026: smart bitrate records at constant quality under a ceiling, so a calm screen (a web page, the
+        // desktop) takes a fraction of the average - 10 min of browser came out at 24 MB a minute against "≈ 94 MB".
+        // The number is what a busy game comes to: "up to" says so.
+        let about = |bytes: f64, up: bool| if up { format!("up to ≈ {}", crate::library::fmt_size(bytes as u64)) } else { format!("≈ {}", crate::library::fmt_size(bytes as u64)) };
         if rec {
             // the Recording tab's own rate control
             let rc = self.s("rec_rc");
@@ -498,22 +502,31 @@ impl Store {
                 let big = format!("{res}  ·  {fps} fps  ·  {tail}");
                 if matches!(rc.as_str(), "cbr") || (rc == "vbr" && cfg!(windows)) {
                     let mb_min = br * 60.0 / 8.0 + 2.0;
-                    return (big, sub, format!("≈ {}", crate::library::fmt_size((mb_min * 1e6) as u64)), format!("≈ {}", crate::library::fmt_size((mb_min * 60e6) as u64)), "per hour".into());
+                    let up = rc == "vbr";
+                    return (big, sub, about(mb_min * 1e6, up), about(mb_min * 60e6, up), "per hour".into());
                 }
                 // constant quality: the size follows the picture
                 return (big, sub, "size varies".into(), String::new(), String::new());
             }
-            return (big, sub, format!("≈ {}", crate::library::fmt_size((mb_min * 1e6) as u64)), format!("≈ {}", crate::library::fmt_size((mb_min * 60e6) as u64)), "per hour".into());
+            return (big, sub, about(mb_min * 1e6, self.smart_on()), about(mb_min * 60e6, self.smart_on()), "per hour".into());
         }
         let secs = self.hotkeys().first().and_then(|h| h["seconds"].as_f64()).unwrap_or(60.0);
         (
             big,
             sub,
-            format!("≈ {}", crate::library::fmt_size((mb_min * 1e6) as u64)),
-            format!("≈ {}", crate::library::fmt_size((mb_min * 1e6 * secs / 60.0) as u64)),
+            about(mb_min * 1e6, self.smart_on()),
+            about(mb_min * 1e6 * secs / 60.0, self.smart_on()),
             format!("per {} clip", crate::library::fmt_len(secs as u64)),
         )
     }
+}
+
+/// Linux desktops where Echo can't read single keys itself (hotkey_linux by_place); Windows always can
+fn keys_unheard() -> bool {
+    #[cfg(target_os = "linux")]
+    return !echo_core::hotkey::by_place();
+    #[cfg(not(target_os = "linux"))]
+    false
 }
 
 const PRESETS: [(&str, &str, &str, u32, u32, &str); 4] = [
@@ -1087,11 +1100,15 @@ impl Store {
                     "",
                     days_opts(&[(0, "Same as the first hotkey"), (30, "30 s"), (60, "1 min"), (120, "2 min"), (180, "3 min"), (300, "5 min"), (600, "10 min")]),
                 );
+                // 21 Dec 2026: keys on clips (echo-core keytrail.rs); on Linux it needs the keys Echo reads itself
+                let mut keys = self.sw("keys_on_clips", "Show keys on clips", "Notes W A S D, Space, Shift, Ctrl, Q, E, R, F, 1-5 and the mouse buttons while a game is in front, and shows them on your clips. No other keys, nothing while a game's chat is open. Kept with the clip on this PC");
+                (keys.dep, keys.why) = if keys_unheard() { (true, "Echo can't hear single keys on this desktop".into()) } else { (false, String::new()) };
+                let look = self.sel("keys_look", "How the keys look", "", vec![opt("", "Keyboard and mouse"), opt("pressed", "Only what's pressed"), opt("lanes", "With a trail")]);
                 let buf = self.hotkeys().iter().filter_map(|h| h["seconds"].as_u64()).max().unwrap_or(30);
                 (
                     "Capture Hotkeys".into(),
                     "Each hotkey saves a different amount of the moments you just played. Click a hotkey to change it.".into(),
-                    vec![hkbox, bx("Microphone", mic), bx("Echo's window and privacy", own), bx("Controller", vec![pad, padlen])],
+                    vec![hkbox, bx("Microphone", mic), bx("Echo's window and privacy", own), bx("Controller", vec![pad, padlen]), bx("Keys on clips", vec![keys, look])],
                     format!("Echo keeps the last {} in the replay buffer (your longest hotkey).", crate::library::fmt_len(buf)),
                 )
             }
@@ -1530,6 +1547,8 @@ impl Store {
                         vec![opt("full", "Full size"), opt("free", "Discord Free"), opt("basic", "Nitro Basic"), opt("nitro", "Nitro"), opt("custom", "Custom")],
                     ),
                     limits,
+                    self.sel("fit_prefer", "Shrunk copies keep", "When a clip is shrunk to fit Discord or a share link and can't keep both: the frame rate or the resolution.",
+                        vec![opt("auto", "A balance (Echo picks)"), opt("smooth", "Smooth motion (frame rate)"), opt("sharp", "Sharp picture (resolution)")]),
                     {
                         // a saved "kimbo" (the old "By Kimbo" style, gone since 30 Nov 2026) is drawn as echoclip.link
                         let mut w = self.sel(
@@ -1575,13 +1594,16 @@ impl Store {
                 let accs: Vec<Value> = self.v.get("cloud_accounts").and_then(|x| x.as_array()).cloned().unwrap_or_default();
                 let ec = accs.iter().find(|a| a["provider"] == "echocloud");
                 let size = |b: u64| crate::library::fmt_size(b);
-                let ec_rows = match ec {
+                let plan_cards = (!crate::cloud::plans::state().is_empty()).then(|| R { kind: "ecplans", ..Default::default() });
+                let ec_rows: Vec<R> = match ec {
                     // Discord's blue button first (it needs no typing), email next to it - both skip passwords
-                    None => vec![R {
-                        btn2: "Sign in with email".into(),
-                        act2: "ecsignin".into(),
-                        ..self.button("Sign in to Echo Cloud", "5 GB free. No password needed.", "Continue with Discord", "ecdiscord")
-                    }],
+                    None => {
+                        let sign_in = self.button("Sign in to Echo Cloud", "5 GB free. No password needed.", "Continue with Discord", "ecdiscord");
+                        // the plans can be looked at first, signing in comes with picking one
+                        let see = if plan_cards.is_some() { "Hide plans" } else { "See plans" };
+                        let more = self.button("Echo Premium", "More room: 250 GB, 500 GB or 1 TB.", see, "ecplans");
+                        [R { btn2: "Sign in with email".into(), act2: "ecsignin".into(), ..sign_in }, more].into_iter().chain(plan_cards).collect()
+                    }
                     // Echo's drawEc: "Signed in · email", "X of Y used" + .ecbar, Upgrade / Manage plan (paid),
                     // Manage space, Sign out, Delete account… - one row; plan cards (#ecplans) right under it
                     Some(a) => {
@@ -1619,9 +1641,7 @@ impl Store {
                             },
                             ..Default::default()
                         }];
-                        if !crate::cloud::plans_state().is_empty() {
-                            rows.push(R { kind: "ecplans", ..Default::default() });
-                        }
+                        rows.extend(plan_cards);
                         // a plan that ends or is over: the clips that are only in the cloud, with one button to keep them
                         if let Some((t, sub)) = crate::cloud::plan_end_note() {
                             rows.push(self.button(&t, &sub, "Download all", "ecdlall"));
@@ -1648,6 +1668,8 @@ impl Store {
                     let mut svc: Vec<&str> = own_accs.iter().map(|a| names(a["provider"].as_str().unwrap_or(""))).collect();
                     svc.dedup();
                     let (mut u, mut t) = (0u64, 0u64);
+                    // some servers don't say how full they are: then there's nothing to wait for
+                    let checked = own_accs.iter().all(|a| crate::cloud::space_of(a["id"].as_u64().unwrap_or(0) as u32).is_some());
                     for a in &own_accs {
                         if let Some((au, at, _)) = crate::cloud::space_of(a["id"].as_u64().unwrap_or(0) as u32) {
                             u += au;
@@ -1656,7 +1678,7 @@ impl Store {
                     }
                     own.push(self.button(
                         &format!("Connected to {}", svc.join(", ")),
-                        &if t > 0 { format!("{} of {} used in total", size(u), size(t)) } else { "Checking space…".into() },
+                        &if t > 0 { format!("{} of {} used in total", size(u), size(t)) } else if checked { String::new() } else { "Checking space…".into() },
                         "Sign out of all",
                         "cloudoff",
                     ));
@@ -1667,8 +1689,8 @@ impl Store {
                     r.vtext = match crate::cloud::space_of(a["id"].as_u64().unwrap_or(0) as u32) {
                         Some((_, _, e)) if !e.is_empty() => format!("Couldn't check: {e}"),
                         Some((u, t, _)) if t > 0 => format!("{} of {}", size(u), size(t)),
-                        Some((u, _, _)) => format!("{} used", size(u)),
-                        None => String::new(),
+                        Some((u, _, _)) if u > 0 => format!("{} used", size(u)),
+                        _ => String::new(),
                     };
                     r
                 }));
@@ -1767,7 +1789,11 @@ impl Store {
                 // usage bar, Upgrade / Manage plan, Manage space, Sign out, Delete account…, plan cards. Same rows as
                 // Settings > Cloud (taken from there, so both stay one box). The section keeps the name the developer picked,
                 // "Echo Profile".
-                let rows: Vec<R> = self.section("cloud").2.into_iter().next().map(|b| b.rows).unwrap_or_default();
+                let mut rows: Vec<R> = self.section("cloud").2.into_iter().next().map(|b| b.rows).unwrap_or_default();
+                // Delete account sits at the bottom of this page, next to Delete profile (lib_profile.slint)
+                for r in rows.iter_mut().filter(|r| r.kind == "ecacct") {
+                    r.opts.retain(|o| o.0 != "ecdelete");
+                }
                 (
                     "Echo Profile".into(),
                     "Your free Echo account. It's the same one as in Settings > Cloud.".into(),
@@ -2513,6 +2539,9 @@ mod share_tests;
 #[cfg(test)]
 #[path = "settings_defaults_tests.rs"]
 mod defaults_tests;
+#[cfg(test)]
+#[path = "settings_size_tests.rs"]
+mod size_tests;
 
 #[cfg(test)]
 mod show_key_tests {

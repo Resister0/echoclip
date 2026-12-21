@@ -1,5 +1,7 @@
 // Badges on profiles, and who has Echo Premium. Premium = a plan (paid, or a code); it gives the Premium badge while it runs, a ring around
 // the picture, a second banner colour and more pins. Supporter is a badge the admin gives to people who help out (testing, translating, answering).
+import { offPolar } from "./planstate.js";
+import { earnedOf, VIEW_STEPS, CROWD_LIKES, YEAR_MONTHS } from "./earned.js";
 const now = () => Math.floor(Date.now() / 1000);
 /// paying for Premium before this day gives the Early Premium badge for good
 export const EARLY_SUPPORT = Date.UTC(2027, 6, 1) / 1000;
@@ -22,18 +24,45 @@ export const BADGES = {
   clipper: ["Clipper of the week", "Won clip of the week in the Echo Discord", "M8 4h8v5a4 4 0 0 1-8 0z M8 5.5H5a3 3 0 0 0 3 4 M16 5.5h3a3 3 0 0 1-3 4 M12 13v4 M8.5 20h7 M12 17v3", "#3f7cf0"],
   booster: ["Booster", "Boosts the Echo Discord", "M13 3L5 13.5h6L10 21l8-10.5h-6z", "#c13df0"],
   early: ["Early", "Made a profile in Echo's first year", "M12 3.5l2.6 5.3 5.9.9-4.2 4.1 1 5.8L12 16.8l-5.3 2.8 1-5.8L3.5 9.7l5.9-.9z", "#8a8f9c"],
+  // earned (earned.js) and the given ones that go with them: the clips, then helping out (20 Dec 2026)
+  legendary: ["Legendary", "A clip of theirs was watched 100,000 times", "M12 3c1 3.5 5.5 5.3 5.5 10.2A5.5 5.5 0 0 1 12 19.5a5.5 5.5 0 0 1-5.5-6.3c0-2 1-3.3 2-4.2.3 1.6 1 2.3 1.8 2.6C10 8.5 10.6 5.5 12 3z", "#a8123c"],
+  on_fire: ["On fire", "A clip of theirs was watched 10,000 times", "M12 3c1 3.5 5.5 5.3 5.5 10.2A5.5 5.5 0 0 1 12 19.5a5.5 5.5 0 0 1-5.5-6.3c0-2 1-3.3 2-4.2.3 1.6 1 2.3 1.8 2.6C10 8.5 10.6 5.5 12 3z", "#a83c00"],
+  spotted: ["Spotted", "A clip of theirs was watched 1,000 times", "M12 3c1 3.5 5.5 5.3 5.5 10.2A5.5 5.5 0 0 1 12 19.5a5.5 5.5 0 0 1-5.5-6.3c0-2 1-3.3 2-4.2.3 1.6 1 2.3 1.8 2.6C10 8.5 10.6 5.5 12 3z", "#94643f"],
+  top: ["Best of the month", "Had the most liked clip of a game that month", "M3.5 20v-5h5.7 M9.2 20V10.5h5.6V20 M14.8 13h5.7v7 M2.5 20h19 M11 5.2l1.4-1.2v4", "#3d3fb8"],
+  hattrick: ["Hat-trick", "Won clip of the week three times", "M7.2 15.5V6.5c0-1.2 9.6-1.2 9.6 0v9 M3.5 15.5c2.5 3 14.5 3 17 0 M7.2 12.5c3 1.2 6.6 1.2 9.6 0", "#8f2bb5"],
+  crowd: ["Crowd favourite", "A clip of theirs got 100 likes", "M9 11a3 3 0 1 0 0-6 3 3 0 0 0 0 6z M3.5 19a5.5 5.5 0 0 1 11 0 M16 5.3a3 3 0 0 1 0 5.5 M17.3 13.8a5.5 5.5 0 0 1 3.2 5.2", "#c2187a"],
+  year_round: ["All year round", "Showed a clip on the Community page in 12 different months", "M5 6h14v13.5H5z M5 10.5h14 M9 3.5v4 M15 3.5v4 M9 15l2 2 4-4", "#0b7a6c"],
+  bug_hunter: ["Bug hunter", "Found a bug that got fixed", "M9 8.5a3 3 0 0 1 6 0 M7.5 9.5h9v5a4.5 4.5 0 0 1-9 0z M12 10v9 M7.5 12H4 M7.5 15.5L4.5 18 M16.5 12H20 M16.5 15.5l3 2.5 M9.8 6L8.5 4 M14.2 6l1.3-2", "#4f7f16"],
+  translator: ["Translator", "Helped put Echo in another language", "M4 6h9 M8.5 4v2 M11 6c-.8 4-3.5 6.5-7 8 M6 9c1 2.5 3.5 4.5 6 5 M13 20l4-10 4 10 M14.3 17h5.4", "#3a68a6"],
 };
+/// The order badges show in (21 Dec 2026: special ones before join dates): who runs Echo, then what someone won
+/// or reached with their clips (rarest first), then backing Echo, then helping, and Early (when the profile was made) last.
+export const BADGE_ORDER = ["founder", "admin", "mod", "team",
+  "legendary", "top", "hattrick", "clipper", "on_fire", "crowd", "year_round", "spotted",
+  "early_premium", "years", "premium", "booster", "supporter", "tipped",
+  "tester", "bug_hunter", "translator",
+  "early"];
+/// How rare a badge is: the medal's rim. 3 = gold (few will ever have it), 2 = silver, 1 = bronze.
+export const BADGE_TIER = { founder: 3, early_premium: 3, years: 3, clipper: 3, admin: 2, mod: 2, team: 2, premium: 2, tester: 2, booster: 2, supporter: 1, tipped: 1, early: 1,
+  legendary: 3, top: 3, hattrick: 3, on_fire: 2, crowd: 2, year_round: 2, spotted: 1, bug_hunter: 1, translator: 1 };
+/// The look of every badge on the site (site/medal.css): "medal" = a six-sided medal with a rim of its own colour, "edge" = the rounded
+/// square with a thin metal edge. Changing this one word switches all of them (20 Dec 2026: Medals picked, the edge a close second).
+export const BADGE_LOOK = "medal";
+export const badgeClass = (id) => `bd ${BADGE_LOOK} t${BADGE_TIER[id] || 1}`;
+
 /// the ones an admin gives; the others come by themselves (Tipped Echo does both: tip.js)
-export const GIVEN = ["founder", "admin", "mod", "team", "supporter", "tipped", "tester", "clipper", "booster"];
+export const GIVEN = ["founder", "admin", "mod", "team", "supporter", "tipped", "tester", "clipper", "booster", "hattrick", "bug_hunter", "translator"];
 
 export const BADGE_TABLES = [
-  "CREATE TABLE IF NOT EXISTS badges (user_id TEXT NOT NULL, badge TEXT NOT NULL, at INTEGER NOT NULL, PRIMARY KEY (user_id, badge))",
+  "CREATE TABLE IF NOT EXISTS badges (user_id TEXT NOT NULL, badge TEXT NOT NULL, at INTEGER NOT NULL, note TEXT NOT NULL DEFAULT '', PRIMARY KEY (user_id, badge))",
   // one row per payment. Without an account it's found by the address (scrambled here) once somebody signs in with it.
   "CREATE TABLE IF NOT EXISTS supporters (id TEXT PRIMARY KEY, user_id TEXT, mail TEXT, cents INTEGER NOT NULL, currency TEXT, at INTEGER NOT NULL, gone INTEGER NOT NULL DEFAULT 0)",
   "CREATE INDEX IF NOT EXISTS supporters_user ON supporters (user_id)",
   "CREATE INDEX IF NOT EXISTS supporters_mail ON supporters (mail)",
 ];
-/// months = how long a payment lasts (a plan: 1 or 12)
+/// months = how long a payment lasts (a plan: 1 or 12, with crypto 3 or 12)
+/// note = a word that goes with a badge given by hand: the Translator's language (21 Dec 2026)
+export const BADGE_COLUMNS = [["note", "TEXT NOT NULL DEFAULT ''"]];
 export const SUPPORTER_COLUMNS = [["months", "INTEGER NOT NULL DEFAULT 0"]];
 export const PROFILE_COLUMNS = [["color2", "TEXT"], ["ring", "INTEGER NOT NULL DEFAULT 0"]];
 
@@ -43,9 +72,20 @@ export async function supporterOf(env, user, mail) {
   const r = await env.DB.prepare("SELECT MIN(at) AS since, SUM(months) AS months FROM supporters WHERE gone = 0 AND (user_id = ? OR (mail = ? AND mail != ''))").bind(user.id, mail || "").first();
   const paying = !!user.polar_sub && user.sub_cents !== 0;
   const since = (r && r.since) || (paying ? Math.min(now(), EARLY_SUPPORT - 1) : 0);
-  // a plan given by hand that has run out is over even before the daily job sets it back to free
-  const over = String(user.polar_sub || "").startsWith("gift:") && user.plan_until > 0 && user.plan_until < now();
+  // a given plan or a year paid with crypto that has run out is over even before the daily job sets it back to free
+  const over = offPolar(user) && user.plan_until > 0 && user.plan_until < now();
   return { on: !!user.polar_sub && !over, since, early: since > 0 && since < EARLY_SUPPORT, years: Math.floor(((r && r.months) || 0) / 12) };
+}
+
+/// Has the Tester badge (given on the admin page, by a moderator, or by the Tester role on Discord). Testers get Echo
+/// Premium's profile extras while they have it (21 Dec 2026).
+export async function isTester(env, userId) {
+  try {
+    return !!(await env.DB.prepare("SELECT 1 AS x FROM badges WHERE user_id = ? AND badge = 'tester'").bind(userId).first());
+  } catch {
+    // no badges table yet: nobody is a tester
+    return false;
+  }
 }
 
 /// "mod" or "helper" for someone on the moderation team (Admin > Moderation), "" for everyone else. The team gets Echo
@@ -60,11 +100,21 @@ export async function teamLevel(env, userId) {
   }
 }
 
+/// Who runs Echo, for the comments: { user id: { name, icon, color } }, one badge each, the highest. A comment shows that and Echo
+/// Premium and nothing else, so it's clear who is talking; the other badges are on the profile (20 Dec 2026).
+export async function staffBadges(env) {
+  const all = async (q) => { try { return (await env.DB.prepare(q).all()).results || []; } catch { return []; } };   // no mods table yet: nobody is on it
+  const rows = [...await all("SELECT user_id, badge FROM badges WHERE badge IN ('founder', 'admin', 'mod', 'team')"), ...await all("SELECT user_id, 'mod' AS badge FROM mods WHERE COALESCE(level, 'mod') IN ('mod', '')")];
+  const out = {};
+  for (const k of ["team", "mod", "admin", "founder"]) for (const r of rows) if (r.badge === k) out[r.user_id] = { name: BADGES[k][0], icon: BADGES[k][2], color: BADGES[k][3], cls: badgeClass(k) };
+  return out;
+}
+
 /// the badges of a profile, in the order they're shown: [{ id, name, about, icon, color }]
 export async function badgesOf(env, p, sup) {
-  // Tipped Echo comes by itself while a tip of theirs wasn't paid back (tip.js); one given by hand is a row in badges
-  const rows = (await env.DB.prepare("SELECT 'tipped' AS badge, MIN(at) AS at FROM tips WHERE user_id = ? AND state = 'paid' GROUP BY user_id UNION ALL SELECT badge, at FROM badges WHERE user_id = ?").bind(p.user_id, p.user_id).all()).results || [];
-  const given = rows.map((r) => r.badge), at = Object.fromEntries(rows.map((r) => [r.badge, r.at]));
+  // Tipped Echo comes by itself while a tip of theirs wasn't paid back (tip.js, coinpay.js); one given by hand is a row in badges
+  const rows = (await env.DB.prepare("SELECT 'tipped' AS badge, MIN(at) AS at, '' AS note FROM (SELECT at FROM tips WHERE user_id = ?1 AND state = 'paid' UNION ALL SELECT paid_at AS at FROM coinpays WHERE user_id = ?1 AND kind = 'tip' AND state = 'paid') GROUP BY 1 UNION ALL SELECT badge, at, note FROM badges WHERE user_id = ?1").bind(p.user_id).all()).results || [];
+  const given = rows.map((r) => r.badge), at = Object.fromEntries(rows.map((r) => [r.badge, r.at])), notes = Object.fromEntries(rows.map((r) => [r.badge, r.note || ""]));
   const has = new Set(given);
   // Early Premium stays for good; the Premium badge shows while the plan runs, next to it (20 Dec 2026: Early Premium took
   // its place, so nobody who paid had the badge the pricing page names)
@@ -73,8 +123,40 @@ export async function badgesOf(env, p, sup) {
   if (sup.years > 0) has.add("years");
   if (p.created < EARLY_PROFILE) has.add("early");
   if ((await teamLevel(env, p.user_id)) === "mod") has.add("mod");
-  const text = (k) => (k === "years" && sup.years > 1 ? [`${sup.years} years of Premium`, `Has had Echo Premium for ${sup.years} years`] : BADGES[k]);
-  return Object.keys(BADGES).filter((k) => has.has(k)).map((k) => ({ id: k, name: text(k)[0], about: text(k)[1], icon: BADGES[k][2], color: BADGES[k][3], ...(at[k] ? { at: at[k] } : {}) }));
+  // the ones earned from clips (earned.js) bring their own line for the hover box, and Best of a game its name
+  const won = Object.fromEntries((await earnedOf(env, p.user_id).catch((e) => (console.log("earned badges error", e && e.message), []))).map((e) => [e.id, e]));
+  for (const k in won) has.add(k);
+  const text = (k) => (k === "years" && sup.years > 1 ? [`${sup.years} years of Premium`, `Has had Echo Premium for ${sup.years} years`]
+    : k === "translator" && notes[k] ? [BADGES[k][0], `Helped put Echo in ${notes[k]}`] : BADGES[k]);
+  return BADGE_ORDER.filter((k) => has.has(k)).map((k) => ({ id: k, name: won[k]?.name || text(k)[0], about: won[k]?.about || text(k)[1], icon: BADGES[k][2], color: BADGES[k][3], ...(won[k] ? { note: won[k].note } : {}), ...(at[k] ? { at: at[k] } : {}) }));
+}
+
+/// The badges that come by themselves, for the admin list (21 Dec 2026: it showed only the ones given by hand). The same
+/// rules as supporterOf, badgesOf and earnedOf, from numbers the list fetches for everyone at once. u = the account row
+/// (polar_sub, sub_cents, plan_until, pcreated = when its profile was made), f = { since, months, tipped, views, likes,
+/// shown (months with a Community clip), top }. Moderator isn't here: the list shows the role next to the name.
+export function autoBadges(u, f, t = now()) {
+  const paying = !!u.polar_sub && u.sub_cents !== 0;
+  const since = f.since || (paying ? Math.min(t, EARLY_SUPPORT - 1) : 0);
+  const over = offPolar(u) && u.plan_until > 0 && u.plan_until < t;
+  const has = new Set();
+  if (since > 0 && since < EARLY_SUPPORT) has.add("early_premium");
+  if (u.polar_sub && !over) has.add("premium");
+  if (Math.floor((f.months || 0) / 12) > 0) has.add("years");
+  if (u.pcreated && u.pcreated < EARLY_PROFILE) has.add("early");
+  if (f.tipped) has.add("tipped");
+  const step = VIEW_STEPS.find(([n]) => Number(f.views) >= n);
+  if (step) has.add(step[1]);
+  if (f.top) has.add("top");
+  if (Number(f.likes) >= CROWD_LIKES) has.add("crowd");
+  if (Number(f.shown) >= YEAR_MONTHS) has.add("year_round");
+  return BADGE_ORDER.filter((k) => has.has(k));
+}
+
+/// everybody who has the Tipped Echo badge now: a tip that wasn't paid back, or the badge given by hand (the same as badgesOf)
+export async function tippedAccounts(env) {
+  const r = await env.DB.prepare("SELECT user_id FROM tips WHERE state = 'paid' AND user_id IS NOT NULL UNION SELECT user_id FROM coinpays WHERE kind = 'tip' AND state = 'paid' AND user_id IS NOT NULL UNION SELECT user_id FROM badges WHERE badge = 'tipped'").all();
+  return new Set((r.results || []).map((x) => x.user_id));
 }
 
 const escB = (t) => String(t ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
@@ -85,13 +167,14 @@ export const dayOf = (t) => new Date(t * 1000).toLocaleDateString("en-GB", { day
 /// One badge with its hover box (name, what it's for, since when). The profile page and the "by ..." line on a share
 /// page draw the same one. premiumSince: when the plan started (0 = unknown), created: when the profile was made.
 export function badgeHtml(m, premiumSince, created) {
-  const when = /premium/.test(m.id) && premiumSince ? `Since ${monthOf(premiumSince)}` : m.at ? `Given ${monthOf(m.at)}` : m.id === "early" && created ? `Here since ${dayOf(created)}` : "";
+  const when = m.note ? m.note : /premium/.test(m.id) && premiumSince ? `Since ${monthOf(premiumSince)}` : m.at ? `Given ${monthOf(m.at)}` : m.id === "early" && created ? `Here since ${dayOf(created)}` : "";
   const icon = `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${m.icon}"/></svg>`;
-  return `<span class="bd${/premium/.test(m.id) ? " shine" : ""}" tabindex="0" style="--b:${m.color}">${icon}<span class="tip" role="tooltip"><i class="ti">${icon}</i><span><b>${escB(m.name)}</b>${escB(m.about)}${when ? `<em>${escB(when)}</em>` : ""}</span></span><span class="sr">${escB(m.name)}</span></span>`;
+  return `<span class="${badgeClass(m.id)}${/premium/.test(m.id) ? " shine" : ""}" tabindex="0" style="--b:${m.color}"><span class="m">${icon}</span><span class="tip" role="tooltip"><i class="ti"><span class="m">${icon}</span></i><span><b>${escB(m.name)}</b>${escB(m.about)}${when ? `<em>${escB(when)}</em>` : ""}</span></span><span class="sr">${escB(m.name)}</span></span>`;
 }
 
 /// The hover box's look (needs .bd to be position: relative). --bs = the badge's size: the box sits above it.
-export const BADGE_TIP_CSS = `.bd .tip{position:absolute;left:50%;bottom:calc(100% + 13px);transform:translate(-50%,8px) scale(.94);transform-origin:50% 100%;display:flex;gap:12px;align-items:center;width:max-content;max-width:270px;padding:12px 16px 12px 12px;border-radius:14px;background:linear-gradient(155deg,color-mix(in srgb,var(--b) 24%,#1c1c20),#17171a 62%);border:1px solid color-mix(in srgb,var(--b) 45%,#ffffff1c);box-shadow:0 14px 34px #000b,0 0 30px color-mix(in srgb,var(--b) 28%,transparent);font-size:13px;line-height:1.4;color:#b8b8c0;text-align:left;font-weight:400;letter-spacing:0;white-space:normal;opacity:0;pointer-events:none;transition:opacity .16s,transform .26s cubic-bezier(.2,1.45,.4,1);z-index:5}.bd .tip:after{content:"";position:absolute;left:50%;top:100%;width:11px;height:11px;background:#17171a;border:solid color-mix(in srgb,var(--b) 45%,#ffffff1c);border-width:0 1px 1px 0;transform:translate(-50%,-6px) rotate(45deg)}.bd .tip b{display:block;color:#f5f5f7;font-weight:650;font-size:14.5px}.bd .tip em{display:block;margin-top:5px;font-style:normal;font-size:11.5px;font-weight:600;letter-spacing:.03em;color:color-mix(in srgb,var(--b) 55%,#e4e4ea)}.bd .ti{flex:none;width:42px;height:42px;border-radius:12px;display:grid;place-items:center;background:var(--b);box-shadow:0 6px 18px color-mix(in srgb,var(--b) 55%,transparent),inset 0 1px 0 #ffffff47}.bd .ti svg{width:24px;height:24px}.bd:hover .tip,.bd:focus .tip{opacity:1;transform:translate(-50%,0) scale(1)}@media(max-width:600px){.bd .tip{left:-6px;transform-origin:10% 100%;transform:translateY(8px) scale(.94)}.bd .tip:after{left:19px}.bd:hover .tip,.bd:focus .tip{transform:none}}.bd:focus-visible{outline:2px solid var(--pc,#a78bfa);outline-offset:2px}.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}`;
+/// On a phone it lies along the bottom of the screen: next to the badge it stuck out and made the page wider than the phone.
+export const BADGE_TIP_CSS = `.bd .tip{position:absolute;left:50%;bottom:calc(100% + 13px);transform:translate(-50%,8px) scale(.94);transform-origin:50% 100%;display:flex;gap:12px;align-items:center;width:max-content;max-width:270px;padding:12px 16px 12px 12px;border-radius:14px;background:linear-gradient(155deg,color-mix(in srgb,var(--b) 24%,#1c1c20),#17171a 62%);border:1px solid color-mix(in srgb,var(--b) 45%,#ffffff1c);box-shadow:0 14px 34px #000b,0 0 30px color-mix(in srgb,var(--b) 28%,transparent);font-size:12.5px;line-height:1.4;color:#b8b8c0;text-align:left;font-weight:400;letter-spacing:0;white-space:normal;opacity:0;pointer-events:none;transition:opacity .16s,transform .26s cubic-bezier(.2,1.45,.4,1);z-index:5}.bd .tip:after{content:"";position:absolute;left:50%;top:100%;width:11px;height:11px;background:#17171a;border:solid color-mix(in srgb,var(--b) 45%,#ffffff1c);border-width:0 1px 1px 0;transform:translate(-50%,-6px) rotate(45deg)}.bd .tip b{display:block;color:#f5f5f7;font-weight:650;font-size:15px}.bd .tip em{display:block;margin-top:5px;font-style:normal;font-size:11px;font-weight:600;letter-spacing:.03em;color:color-mix(in srgb,var(--b) 55%,#e4e4ea)}.bd .ti{flex:none;width:42px;height:42px;display:block;--s:42px}.bd:hover .tip,.bd:focus-visible .tip{opacity:1;transform:translate(-50%,0) scale(1)}@media(hover:none){.bd:focus .tip{opacity:1;transform:translate(-50%,0) scale(1)}}@media(max-width:600px){.bd .tip{position:fixed;left:16px;right:16px;bottom:16px;width:auto;max-width:none;transform:translateY(12px);z-index:60}.bd .tip:after{display:none}.bd:hover .tip,.bd:focus .tip{transform:none}}.bd:focus-visible{outline:2px solid var(--pc,#a78bfa);outline-offset:2px}.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}`;
 
 /// order.paid / order.refunded of Polar. only plans count.
 export async function orderEvent(env, type, o, scramble) {
@@ -123,7 +206,9 @@ export async function badgeSet(env, b) {
   if (!GIVEN.includes(badge)) return { error: "That badge comes by itself", status: 400 };
   const p = await env.DB.prepare("SELECT user_id FROM profiles WHERE handle = ?").bind(handle).first();
   if (!p) return { error: "Nobody has that @name", status: 404 };
+  // the Translator's language goes with it ("Danish"); giving it again with a language only changes that
+  const note = badge === "translator" ? String(b.note || "").trim().replace(/\s+/g, " ").slice(0, 40) : "";
   if (b.on === false) await env.DB.prepare("DELETE FROM badges WHERE user_id = ? AND badge = ?").bind(p.user_id, badge).run();
-  else await env.DB.prepare("INSERT OR IGNORE INTO badges (user_id, badge, at) VALUES (?, ?, ?)").bind(p.user_id, badge, now()).run();
+  else await env.DB.prepare("INSERT INTO badges (user_id, badge, at, note) VALUES (?, ?, ?, ?) ON CONFLICT (user_id, badge) DO UPDATE SET note = excluded.note WHERE excluded.note != ''").bind(p.user_id, badge, now(), note).run();
   return { ok: true };
 }

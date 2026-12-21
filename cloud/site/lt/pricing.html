@@ -92,14 +92,14 @@
 <div class="ec-phead">
 <div>
 <h1>Echo Premium</h1>
-<p class="sub">Papildoma vieta Echo, jei jos nori: atsarginės klipų kopijos, klipai visuose kompiuteriuose ir nuorodos, kurios paleidžiamos tiesiai Discord. Pradžioje 5 GB nemokamai; jei prireiks daugiau, pridėsi pačioje Echo.</p>
+<p class="sub">Pasirenkama saugykla Echo ir priedai tavo nuorodoms bei profilio puslapiui. Kiekviena paskyra pradeda nuo 5 GB nemokamai: kurk klipų atsargines kopijas, turėk juos kiekviename kompiuteryje ir dalinkis nuorodomis, kurios groja tiesiai Discord. Daugiau vietos gali gauti čia arba Echo.</p>
 </div>
 <!-- 19 Dec 2026: the tip in the empty space by the heading, apart from the plans so it isn't read as one of them -->
 <div class="ec-tipcard">
 <b><span aria-hidden="true" class="ec-tip__ic"><svg viewbox="0 0 24 24"><path d="M12 20S4 15.2 4 9.6A4.3 4.3 0 0 1 12 7.3a4.3 4.3 0 0 1 8 2.3C20 15.2 12 20 12 20z"></path></svg></span>Tiesiog nori paremti Echo?</b>
 <p>Duok bet kokio dydžio arbatpinigių ir gauk ženklelį Tipped Echo savo profilyje.</p>
 <a class="btn btn--primary" data-look="tip-top" href="https://www.paypal.com/ncp/payment/U4FZ379NFV2LU" rel="noopener" target="_blank">Duoti arbatpinigių</a>
-<span class="ec-tip__ways"><span>PayPal</span><span>Apple Pay</span><span>Kortelė</span></span>
+<span class="ec-pay" translate="no"><img alt="PayPal" height="22" src="/icons/pay-paypal.svg" width="34"/><img alt="Visa" height="22" src="/icons/pay-visa.svg" width="34"/><img alt="Mastercard" height="22" src="/icons/pay-mastercard.svg" width="34"/><img alt="Apple Pay" height="22" src="/icons/pay-apple-pay.svg" width="34"/></span>
 </div>
 </div>
 <div aria-label="Mokėjimo laikotarpis" class="toggle" role="group">
@@ -112,23 +112,28 @@
 <h3>5 GB</h3>
 <div class="price">Nemokamai</div>
 <ul><li>Automatinės naujų klipų kopijos</li><li>Nuorodos, kurios paleidžiamos Discord</li><li>Klipai visuose tavo kompiuteriuose</li></ul>
+<a class="btn btn--secondary" href="/lt/download">Atsisiųsti Echo</a>
 </div>
 <!-- paid plans are filled in from /plans (the live prices in Polar); these are the fallback -->
 <div class="plan best" data-gb="250" data-look="plan-250"><div class="tag">Populiariausias</div><h3>250 GB</h3>
 <div class="price" data-month="€4.95" data-year="€47.95">€4.95 <small>/ mėn.</small></div>
-<ul><li>Viskas, kas nemokamame plane</li><li>Vietos didelei klipų bibliotekai</li><li>Visi priedai žemiau</li><li>Atšaukti gali bet kada</li></ul></div>
+<ul><li>Viskas, kas nemokamame plane</li><li>Vietos didelei klipų bibliotekai</li><li>Visi priedai žemiau</li><li>Atšaukti gali bet kada</li></ul>
+<a class="btn btn--primary ec-buy" href="/signin?next=%2Fpricing%3Fbuy%3D250-month">Gauti 250 GB</a></div>
 <div class="plan" data-gb="500" data-look="plan-500"><div class="tag"></div><h3>500 GB</h3>
 <div class="price" data-month="€9.95" data-year="€95.95">€9.95 <small>/ mėn.</small></div>
-<ul><li>Viskas, kas nemokamame plane</li><li>Tiems, kas klipuoja kasdien</li><li>Visi priedai žemiau</li><li>Atšaukti gali bet kada</li></ul></div>
+<ul><li>Viskas, kas nemokamame plane</li><li>Tiems, kas klipuoja kasdien</li><li>Visi priedai žemiau</li><li>Atšaukti gali bet kada</li></ul>
+<a class="btn btn--secondary ec-buy" href="/signin?next=%2Fpricing%3Fbuy%3D500-month">Gauti 500 GB</a></div>
 <div class="plan" data-gb="1000" data-look="plan-1000"><div class="tag"></div><h3>1 TB</h3>
 <div class="price" data-month="€19" data-year="€189">€19 <small>/ mėn.</small></div>
-<ul><li>Viskas, kas nemokamame plane</li><li>Pasilik (beveik) viską</li><li>Visi priedai žemiau</li><li>Atšaukti gali bet kada</li></ul></div>
+<ul><li>Viskas, kas nemokamame plane</li><li>Pasilik (beveik) viską</li><li>Visi priedai žemiau</li><li>Atšaukti gali bet kada</li></ul>
+<a class="btn btn--secondary ec-buy" href="/signin?next=%2Fpricing%3Fbuy%3D1000-month">Gauti 1 TB</a></div>
 </div>
+<p class="ec-buymsg" hidden="" id="buy-msg" role="alert"></p>
 <p class="fine" data-look="own-cloud" style="margin-top:28px;font-size:15px;color:var(--muted)">Nenori mokėti? Echo nemokamai daro kopijas ir į Google Drive, MEGA, pCloud, Filen, tavo serverį arba NAS.
       Veikia viskas, išskyrus nuorodas, kurios paleidžiamos Discord. <a href="/lt/#storage">Žiūrėti variantus</a>.</p>
-<p class="fine" data-look="how">Kaip pagerinti planą: Echo programoje atidaryk <b>Nustatymai → Debesis</b>, prisijunk prie Echo Cloud ir spausk <b>Pagerinti planą</b>.<br/>
-      Mokėjimus priima <a href="https://polar.sh" rel="noopener">Polar</a>, mūsų oficialus pardavėjas. Priklausomai nuo šalies, apmokant gali prisidėti mokestis.
+<p class="fine" data-look="how">Mokėjimus priima <a href="https://polar.sh" rel="noopener">Polar</a>, mūsų oficialus pardavėjas. Priklausomai nuo šalies, apmokant gali prisidėti mokestis.
       Atšaukus planas galioja iki apmokėto laikotarpio pabaigos. Žr. <a href="/terms">sąlygas</a>.</p>
+<p class="fine" data-coin="" hidden="">Mokėti gali ir kriptovaliuta, už 3 mėnesius arba metus iš karto. Planas pats neatsinaujina.</p>
 </div>
 </section>
 <section data-seen="sec-extras" id="extras">
@@ -155,7 +160,7 @@
 <p>Echo yra nemokama ir ją kuria vienas žmogus. Jei ji išsaugo geriausias tavo akimirkas, bet kokio dydžio arbatpinigiai padeda ją tęsti. Tavo profilis gauna ženklelį Tipped Echo, o planas lieka toks pat.</p>
 </div>
 <div class="ec-tip__go"><a class="btn btn--primary ec-tip__btn" data-look="tip" href="https://www.paypal.com/ncp/payment/U4FZ379NFV2LU" rel="noopener" target="_blank">Duoti arbatpinigių</a>
-<span class="ec-tip__ways"><span>PayPal</span><span>Apple Pay</span><span>Kortelė</span></span></div>
+<span class="ec-pay" translate="no"><img alt="PayPal" height="22" src="/icons/pay-paypal.svg" width="34"/><img alt="Visa" height="22" src="/icons/pay-visa.svg" width="34"/><img alt="Mastercard" height="22" src="/icons/pay-mastercard.svg" width="34"/><img alt="Apple Pay" height="22" src="/icons/pay-apple-pay.svg" width="34"/></span></div>
 </div>
 </div>
 </section>

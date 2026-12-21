@@ -62,6 +62,8 @@ struct Api {
     error_string: unsafe extern "C" fn(c_int) -> *const c_char,
     /// mpv_request_log_messages: mpv's own error lines as events (why a stream couldn't be opened)
     request_log: Option<unsafe extern "C" fn(*mut Handle, *const c_char) -> c_int>,
+    /// mpv_observe_property: mpv sends a value's changes as events (mpv_watch.rs)
+    observe: Option<unsafe extern "C" fn(*mut Handle, u64, *const c_char, c_int) -> c_int>,
     terminate_destroy: unsafe extern "C" fn(*mut Handle),
     rc_create: unsafe extern "C" fn(*mut *mut RenderCtx, *mut Handle, *mut RenderParam) -> c_int,
     rc_set_update_callback: unsafe extern "C" fn(*mut RenderCtx, Option<extern "C" fn(*mut c_void)>, *mut c_void),
@@ -176,6 +178,7 @@ fn load_api() -> Result<Api, String> {
             wait_event: f!("mpv_wait_event"),
             error_string: f!("mpv_error_string"),
             request_log: lib.get(b"mpv_request_log_messages\0").ok().map(|s| *s),
+            observe: lib.get(b"mpv_observe_property\0").ok().map(|s| *s),
             terminate_destroy: f!("mpv_terminate_destroy"),
             rc_create: f!("mpv_render_context_create"),
             rc_set_update_callback: f!("mpv_render_context_set_update_callback"),
@@ -335,6 +338,19 @@ pub struct Mpv {
     /// (PLAYBACK_RESTART after START_FILE). Set while reading events - any drain_events() call updates them.
     started: Cell<bool>,
     restarted: Cell<bool>,
+    /// mpv showed a picture after the last seek_sent() (PLAYBACK_RESTART); true while nothing is in flight
+    seek_shown: Cell<bool>,
+    seek_at: Cell<Option<std::time::Instant>>,
+    /// the seek in flight is an exact one / how long the last exact seek took to show its picture (ms)
+    exact_pending: Cell<bool>,
+    /// the newest exact-seek time: (count, ms, finished - false = cancelled by the next seek, so at least that long)
+    exact_ms: Cell<(u32, u32, bool)>,
+    /// the size Echo last drew mpv's picture at (render API): mpv's OSD is that size
+    drawn: Cell<Option<(i32, i32)>>,
+    /// the values mpv sends by itself (val())
+    watch: crate::mpv_watch::Watch,
+    /// reads of steady values (val), for the occasional comparison
+    reads: Cell<u32>,
     /// when arm_first_frame() ran (opening(): the file is still being opened)
     armed_at: Cell<Option<std::time::Instant>>,
     /// the last file mpv couldn't open (END_FILE with reason "error"): mpv's reason text
@@ -349,6 +365,16 @@ const EV_START_FILE: c_int = 6;
 const EV_PLAYBACK_RESTART: c_int = 21;
 const EV_END_FILE: c_int = 7;
 const EV_LOG_MESSAGE: c_int = 2;
+const EV_PROPERTY_CHANGE: c_int = 22;
+/// MPV_FORMAT_STRING: a value as text, the same text mpv_get_property_string gives
+const FORMAT_STRING: c_int = 1;
+/// mpv_event_property (client.h): name, format, data (char** for FORMAT_STRING; FORMAT_NONE = unavailable now)
+#[repr(C)]
+struct PropertyChange {
+    name: *const c_char,
+    format: c_int,
+    data: *mut c_void,
+}
 /// mpv_event_log_message (client.h)
 #[repr(C)]
 struct LogMessage {
@@ -434,7 +460,7 @@ impl Mpv {
         if h.is_null() {
             return Err("mpv_create failed".into());
         }
-        let m = Mpv { api, h, rc: ptr::null_mut(), started: Cell::new(false), restarted: Cell::new(false), armed_at: Cell::new(None), load_error: Default::default(), failed: Cell::new(false), last_err: Default::default() };
+        let m = Mpv { api, h, rc: ptr::null_mut(), started: Cell::new(false), restarted: Cell::new(false), seek_shown: Cell::new(true), seek_at: Cell::new(None), exact_pending: Cell::new(false), exact_ms: Cell::new((0, 0, false)), drawn: Cell::new(None), watch: Default::default(), reads: Cell::new(0), armed_at: Cell::new(None), load_error: Default::default(), failed: Cell::new(false), last_err: Default::default() };
         match wid {
             Some(w) => {
                 m.set_option("vo", "gpu-next");
@@ -500,6 +526,12 @@ impl Mpv {
             // SAFETY: the live handle and a C string that lives until the end of the statement.
             unsafe { f(m.h, cs("v").as_ptr()) };
         }
+        if let Some(f) = m.api.observe {
+            for k in crate::mpv_watch::WATCHED {
+                // SAFETY: the live handle and a C string that lives until the end of the statement (mpv copies it).
+                unsafe { f(m.h, 0, cs(k).as_ptr(), FORMAT_STRING) };
+            }
+        }
         Ok(m)
     }
 
@@ -537,6 +569,45 @@ impl Mpv {
 
     pub fn get_f64(&self, k: &str) -> Option<f64> {
         self.get(k).and_then(|s| s.parse().ok())
+    }
+
+    /// The value as mpv last sent it (mpv_watch.rs), without waiting for mpv; asks like get() only when mpv hasn't
+    /// sent this one yet. For reads that run all the time (ticks, the frame hook): a value can be a few ms old.
+    pub fn val(&self, k: &str) -> Option<String> {
+        self.drain_events();
+        // render API: the OSD is the size Echo draws at. mpv may not send a new osd-width when only that changes.
+        if !self.rc.is_null() {
+            if let Some((w, h)) = self.drawn.get() {
+                match k {
+                    "osd-width" => return Some(w.to_string()),
+                    "osd-height" => return Some(h.to_string()),
+                    _ => {}
+                }
+            }
+        }
+        let Some(v) = self.watch.get(k) else { return self.get(k) };
+        // now and then (never during a seek, when asking would wait) a steady value is compared with mpv's own answer
+        let seeking = self.watch.get("seeking").flatten().as_deref() == Some("yes");
+        if crate::mpv_watch::STEADY.contains(&k) && self.seek_shown.get() && !seeking && !crate::pl_seek::any_busy() && !self.opening() {
+            let n = self.reads.get().wrapping_add(1);
+            self.reads.set(n);
+            if n % crate::mpv_watch::CHECK_EVERY == 0 {
+                let real = self.get(k);
+                if real != v {
+                    thread_local!(static SAID: std::cell::RefCell<std::collections::HashSet<String>> = Default::default());
+                    if SAID.with(|s| s.borrow_mut().insert(k.to_string())) {
+                        crate::lib_net::log_line(&format!("mpv: the copy of {k} was {v:?}, mpv says {real:?} - using mpv's"));
+                    }
+                    self.watch.changed(k, real.clone());
+                    return real;
+                }
+            }
+        }
+        v
+    }
+
+    pub fn val_f64(&self, k: &str) -> Option<f64> {
+        self.val(k).and_then(|s| s.parse().ok())
     }
 
     /// the picture on screen now as RGB8 (w, h, pixels) - mpv's "screenshot-raw" (bgr0). `mode` =
@@ -627,7 +698,27 @@ impl Mpv {
                         self.restarted.set(false);
                         self.failed.set(false);
                     }
-                    EV_PLAYBACK_RESTART if self.started.get() => self.restarted.set(true),
+                    EV_PLAYBACK_RESTART => {
+                        if self.exact_pending.replace(false) {
+                            if let Some(t) = self.seek_at.get().filter(|_| !self.seek_shown.get()) {
+                                self.exact_sample(t.elapsed().as_millis().min(60_000) as u32, true);
+                            }
+                        }
+                        self.seek_shown.set(true);
+                        if self.started.get() {
+                            self.restarted.set(true);
+                        }
+                    }
+                    EV_PROPERTY_CHANGE if !(*e).data.is_null() => {
+                        let pc = &*((*e).data as *const PropertyChange);
+                        if !pc.name.is_null() {
+                            let v = (pc.format == FORMAT_STRING && !pc.data.is_null())
+                                .then(|| *(pc.data as *const *const c_char))
+                                .filter(|s| !s.is_null())
+                                .map(|s| CStr::from_ptr(s).to_string_lossy().into_owned());
+                            self.watch.changed(&CStr::from_ptr(pc.name).to_string_lossy(), v);
+                        }
+                    }
                     EV_LOG_MESSAGE if !(*e).data.is_null() => {
                         let l = &*((*e).data as *const LogMessage);
                         let part = |p: *const c_char| if p.is_null() { String::new() } else { CStr::from_ptr(p).to_string_lossy().trim().to_string() };
@@ -656,6 +747,44 @@ impl Mpv {
                 }
             }
         }
+    }
+
+    /// A drag seek just went out (command_async): seek_shown() is false until mpv shows its picture.
+    /// `exact`: an exact seek (its time goes into exact_ms()).
+    pub fn seek_sent(&self, exact: bool) {
+        self.drain_events();
+        // an exact seek still without its picture is cancelled by this one: it took at least this long
+        if self.exact_pending.get() && !self.seek_shown.get() {
+            if let Some(t) = self.seek_at.get() {
+                self.exact_sample(t.elapsed().as_millis().min(60_000) as u32, false);
+            }
+        }
+        self.exact_pending.set(exact);
+        self.seek_shown.set(false);
+        self.seek_at.set(Some(std::time::Instant::now()));
+    }
+
+    /// mpv has shown the picture of the last seek_sent() seek. Reads only mpv's event queue, never its core.
+    fn exact_sample(&self, ms: u32, finished: bool) {
+        let n = self.exact_ms.get().0.wrapping_add(1);
+        self.exact_ms.set((n, ms, finished));
+    }
+
+    /// the newest exact-seek time on this PC: (count, ms until mpv showed its picture, finished); count 0 = none yet
+    pub fn exact_ms(&self) -> (u32, u32, bool) {
+        self.exact_ms.get()
+    }
+
+    /// a seek that doesn't go through seek_sent() replaces the one in flight (letting go of the play head): its time
+    /// would be counted from the wrong seek
+    pub fn seek_cancelled(&self) {
+        self.exact_pending.set(false);
+    }
+
+    /// After 2 s it counts as shown anyway (a seek mpv never answers mustn't keep the readers away for ever).
+    pub fn seek_shown(&self) -> bool {
+        self.drain_events();
+        self.seek_shown.get() || self.seek_at.get().is_some_and(|t| t.elapsed() > std::time::Duration::from_secs(2))
     }
 
     /// the file just loaded couldn't be opened (damaged, still being written, not a video) - once
@@ -761,6 +890,7 @@ impl Mpv {
         if self.rc.is_null() || buf.len() < stride * h as usize {
             return false;
         }
+        self.drawn.set(Some((w, h)));
         let mut size: [c_int; 2] = [w, h];
         let fmt = cs("rgb0");
         let mut stride = stride;
@@ -792,6 +922,7 @@ impl Mpv {
         if self.rc.is_null() {
             return;
         }
+        self.drawn.set(Some((w, h)));
         let mut f = OpenGlFbo { fbo, w, h, internal_format: 0 };
         let mut flip_y: c_int = flip as c_int;
         // never let mpv sleep on Slint's UI thread waiting for the frame's display time

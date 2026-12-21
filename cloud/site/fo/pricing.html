@@ -92,14 +92,14 @@
 <div class="ec-phead">
 <div>
 <h1>Echo Premium</h1>
-<p class="sub">Valfrí goymsla til Echo: trygdarrita klippini, fá tey á allar teldurnar og deil leinki, sum spæla beint í Discord. Tað byrjar við 5 GB ókeypis; um tú nakrantíð hevur brúk fyri meiri plássi, kanst tú leggja tað afturat inni í Echo.</p>
+<p class="sub">Valfrí goymsla til Echo og eyka fyri tíni leinki og tína vangasíðu. Allar kontur byrja við 5 GB ókeypis: tak trygdaravrit av tínum klippum, hav tey á hvørji teldu og deil leinki, sum spæla beinleiðis í Discord. Tú kanst fáa meira pláss her ella í Echo.</p>
 </div>
 <!-- 19 Dec 2026: the tip in the empty space by the heading, apart from the plans so it isn't read as one of them -->
 <div class="ec-tipcard">
 <b><span aria-hidden="true" class="ec-tip__ic"><svg viewbox="0 0 24 24"><path d="M12 20S4 15.2 4 9.6A4.3 4.3 0 0 1 12 7.3a4.3 4.3 0 0 1 8 2.3C20 15.2 12 20 12 20z"></path></svg></span>Vilt tú bara stuðla Echo?</b>
 <p>Gev drykkjupening í teirri stødd, tú vilt, og fá merkið Tipped Echo á vangan hjá tær.</p>
 <a class="btn btn--primary" data-look="tip-top" href="https://www.paypal.com/ncp/payment/U4FZ379NFV2LU" rel="noopener" target="_blank">Gev drykkjupening</a>
-<span class="ec-tip__ways"><span>PayPal</span><span>Apple Pay</span><span>Kort</span></span>
+<span class="ec-pay" translate="no"><img alt="PayPal" height="22" src="/icons/pay-paypal.svg" width="34"/><img alt="Visa" height="22" src="/icons/pay-visa.svg" width="34"/><img alt="Mastercard" height="22" src="/icons/pay-mastercard.svg" width="34"/><img alt="Apple Pay" height="22" src="/icons/pay-apple-pay.svg" width="34"/></span>
 </div>
 </div>
 <div aria-label="Rokningartíðarskeið" class="toggle" role="group">
@@ -112,23 +112,28 @@
 <h3>5 GB</h3>
 <div class="price">Ókeypis</div>
 <ul><li>Sjálvvirkandi trygdarrit av nýggjum klippum</li><li>Deilileinki, sum spæla í Discord</li><li>Klipp á øllum teldunum hjá tær</li></ul>
+<a class="btn btn--secondary" href="/fo/download">Tak Echo niður</a>
 </div>
 <!-- paid plans are filled in from /plans (the live prices in Polar); these are the fallback -->
 <div class="plan best" data-gb="250" data-look="plan-250"><div class="tag">Vælumtóktast</div><h3>250 GB</h3>
 <div class="price" data-month="€4.95" data-year="€47.95">€4.95 <small>/ mánað</small></div>
-<ul><li>Alt í Ókeypis</li><li>Pláss til eitt stórt klippsavn</li><li>Alt eyka niðanfyri</li><li>Sig upp, nær tú vilt</li></ul></div>
+<ul><li>Alt í Ókeypis</li><li>Pláss til eitt stórt klippsavn</li><li>Alt eyka niðanfyri</li><li>Sig upp, nær tú vilt</li></ul>
+<a class="btn btn--primary ec-buy" href="/signin?next=%2Fpricing%3Fbuy%3D250-month">Fá 250 GB</a></div>
 <div class="plan" data-gb="500" data-look="plan-500"><div class="tag"></div><h3>500 GB</h3>
 <div class="price" data-month="€9.95" data-year="€95.95">€9.95 <small>/ mánað</small></div>
-<ul><li>Alt í Ókeypis</li><li>Til tey, sum klippa dagliga</li><li>Alt eyka niðanfyri</li><li>Sig upp, nær tú vilt</li></ul></div>
+<ul><li>Alt í Ókeypis</li><li>Til tey, sum klippa dagliga</li><li>Alt eyka niðanfyri</li><li>Sig upp, nær tú vilt</li></ul>
+<a class="btn btn--secondary ec-buy" href="/signin?next=%2Fpricing%3Fbuy%3D500-month">Fá 500 GB</a></div>
 <div class="plan" data-gb="1000" data-look="plan-1000"><div class="tag"></div><h3>1 TB</h3>
 <div class="price" data-month="€19" data-year="€189">€19 <small>/ mánað</small></div>
-<ul><li>Alt í Ókeypis</li><li>Goym (næstan) alt</li><li>Alt eyka niðanfyri</li><li>Sig upp, nær tú vilt</li></ul></div>
+<ul><li>Alt í Ókeypis</li><li>Goym (næstan) alt</li><li>Alt eyka niðanfyri</li><li>Sig upp, nær tú vilt</li></ul>
+<a class="btn btn--secondary ec-buy" href="/signin?next=%2Fpricing%3Fbuy%3D1000-month">Fá 1 TB</a></div>
 </div>
+<p class="ec-buymsg" hidden="" id="buy-msg" role="alert"></p>
 <p class="fine" data-look="own-cloud" style="margin-top:28px;font-size:15px;color:var(--muted)">Vilt tú ikki gjalda? Echo trygdarritar eisini ókeypis til Google Drive, MEGA, pCloud, Filen, tín egna ambætara ella ein NAS.
       Alt virkar uttan deilileinki, sum spæla í Discord. <a href="/fo/#storage">Sí møguleikarnar</a>.</p>
-<p class="fine" data-look="how">Soleiðis stigar tú upp: lat <b>Stillingar → Skýggj</b> upp í Echo, rita inn í Echo Cloud og klikk á <b>Stig upp</b>.<br/>
-      Gjaldingarnar verða umsitnar av <a href="https://polar.sh" rel="noopener">Polar</a>, sum er almenni seljarin. Alt eftir landinum, tú ert í, kann skattur verða lagdur afturat, tá ið tú gjaldar.
+<p class="fine" data-look="how">Gjaldingarnar verða umsitnar av <a href="https://polar.sh" rel="noopener">Polar</a>, sum er almenni seljarin. Alt eftir landinum, tú ert í, kann skattur verða lagdur afturat, tá ið tú gjaldar.
       Sigur tú haldið upp, hevur tú tað til endan á tíðarskeiðinum, sum tú hevur goldið fyri. Sí <a href="/terms">treytirnar</a>.</p>
+<p class="fine" data-coin="" hidden="">Tú kanst eisini gjalda við krypto, fyri 3 mánaðir ella eitt ár í senn. Tað verður ikki endurnýggjað av sær sjálvum.</p>
 </div>
 </section>
 <section data-seen="sec-extras" id="extras">
@@ -155,7 +160,7 @@
 <p>Echo er ókeypis og gjørt av einum persóni. Um tað goymir tínar bestu løtur, hjálpir drykkjupeningur í øllum støddum at halda tí gangandi. Vangin hjá tær fær merkið Tipped Echo, og tín ætlan verður, sum hon er.</p>
 </div>
 <div class="ec-tip__go"><a class="btn btn--primary ec-tip__btn" data-look="tip" href="https://www.paypal.com/ncp/payment/U4FZ379NFV2LU" rel="noopener" target="_blank">Gev drykkjupening</a>
-<span class="ec-tip__ways"><span>PayPal</span><span>Apple Pay</span><span>Kort</span></span></div>
+<span class="ec-pay" translate="no"><img alt="PayPal" height="22" src="/icons/pay-paypal.svg" width="34"/><img alt="Visa" height="22" src="/icons/pay-visa.svg" width="34"/><img alt="Mastercard" height="22" src="/icons/pay-mastercard.svg" width="34"/><img alt="Apple Pay" height="22" src="/icons/pay-apple-pay.svg" width="34"/></span></div>
 </div>
 </div>
 </section>

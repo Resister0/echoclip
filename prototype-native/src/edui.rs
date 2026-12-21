@@ -523,15 +523,15 @@ pub fn overlay_frame(a: &AppWindow, m: &crate::mpv::Mpv) {
             }
             return;
         };
-        let num = |k: &str| m.get(&format!("osd-dimensions/{k}")).and_then(|v| v.parse::<f64>().ok()).unwrap_or(0.0);
-        let (ow, oh) = (num("w"), num("h"));
+        // the size as mpv last sent it (mpv_watch.rs): asking mpv waited ~200 ms per read while a drag seeked
+        // (21 Dec 2026, a frame every ~150 ms while dragging the play head)
+        let num = |k: &str| m.val(k).and_then(|v| v.parse::<f64>().ok()).unwrap_or(0.0);
+        let (ow, oh) = (num("osd-width"), num("osd-height"));
         if ow < 2.0 || oh < 2.0 {
             return;
         }
-        let (ml, mt, mr, mb) = (num("ml"), num("mt"), num("mr"), num("mb"));
         let vw = a.get_video_w() as f64;
         // the picture inside the OSD from the clip's shape (not mpv's margins: they move with the zoom preview)
-        let _ = (ml, mt, mr, mb);
         let ar = if e.h > 0 { e.w as f64 / e.h as f64 } else { 16.0 / 9.0 };
         let (cw, ch) = if ow / oh > ar { (oh * ar, oh) } else { (ow, ow / ar) };
         e.geo = crate::editor::Geo { ow, oh, cx: (ow - cw) / 2.0, cy: (oh - ch) / 2.0, cw, ch, sf: if vw > 0.0 { ow / vw } else { 1.0 } };
@@ -962,6 +962,7 @@ pub fn setup(app: &AppWindow, player: Rc<RefCell<Player>>, play: Rc<dyn Fn(i32)>
         let ds = crate::ed_play::head_seeker(player.clone());
         g.on_tl(move |kind, x, y| {
             let Some(a) = w.upgrade() else { return };
+            let t0 = std::time::Instant::now();
             let vw = view_w(&a);
             let tl_top = a.global::<Ed>().get_tl_top() as f64;
             let r = with_ed(|e| {
@@ -1032,7 +1033,7 @@ pub fn setup(app: &AppWindow, player: Rc<RefCell<Player>>, play: Rc<dyn Fn(i32)>
                                 if matches!(k, 's' | 'o') { items.push(sep()); items.extend(e.lane_menu(y as f64).into_iter().map(|(l, k)| item(l, "", k, false))); }
                                 if k == 'a' {
                                     items.push(sep());
-                                    items.push(item(if e.p.audio[i].mute { "Unmute" } else { "Mute" }, "", "audmute".into(), false));
+                                    items.push(item(if e.p.audio[i].mute { "Unmute" } else { "Mute" }, "M", "audmute".into(), false));
                                 }
                                 if k == 't' && !e.p.texts[i].cap {
                                     items.push(item("Duplicate", "Ctrl+D", "dup".into(), false));
@@ -1064,6 +1065,7 @@ pub fn setup(app: &AppWindow, player: Rc<RefCell<Player>>, play: Rc<dyn Fn(i32)>
                     }
                     k => {
                         let playing = e.playing;
+                        if k == "down" || k == "cdown" || k == "sdown" { crate::ed_play::scrub_down(playing); }
                         if (k == "down" || k == "cdown" || k == "sdown") && playing {
                             if let Some(m) = p.borrow().mpv.as_ref() {
                                 e.pause(m);
@@ -1077,6 +1079,7 @@ pub fn setup(app: &AppWindow, player: Rc<RefCell<Player>>, play: Rc<dyn Fn(i32)>
                 with_ed(|e| {
                     // a play head drag: a quick seek, and only the clock is updated on screen (ed_play.rs)
                     let head = crate::ed_play::head_moved(&ds, &p, e, &kind, sk);
+                    if crate::ed_play::scrub(&kind, matches!(e.drag, Some(crate::editor::Drag::Head))) { if let Some(m) = p.borrow().mpv.as_ref() { e.play(m); } push(&a, e); }
                     if ui {
                         if head {
                             time(&a, e);
@@ -1086,6 +1089,9 @@ pub fn setup(app: &AppWindow, player: Rc<RefCell<Player>>, play: Rc<dyn Fn(i32)>
                         }
                     }
                 });
+            }
+            if matches!(kind.as_str(), "down" | "cdown" | "sdown" | "move" | "up") {
+                crate::ed_bench::drag("timeline", kind.as_str(), r.is_some_and(|(ui, _)| ui), t0.elapsed().as_secs_f64() * 1000.0);
             }
             // a piece dragged up onto a layer (or refused): Echo's toast
             if let Some(m) = with_ed(|e| e.layer_msg.take()).flatten() {
@@ -1097,6 +1103,7 @@ pub fn setup(app: &AppWindow, player: Rc<RefCell<Player>>, play: Rc<dyn Fn(i32)>
         let (w, p) = (app.as_weak(), player.clone());
         g.on_stage(move |kind, x, y| {
             let Some(a) = w.upgrade() else { return };
+            let t0 = std::time::Instant::now();
             let changed = with_ed(|e| {
                 let k = if e.geo.sf > 0.0 { e.geo.sf } else { a.window().scale_factor() as f64 };
                 if kind == "dbl" {
@@ -1112,7 +1119,7 @@ pub fn setup(app: &AppWindow, player: Rc<RefCell<Player>>, play: Rc<dyn Fn(i32)>
                 }
                 e.stage_mouse(kind.as_str(), x as f64 * k, y as f64 * k)
             });
-            crate::ed_bench::drag(kind.as_str(), changed == Some(true));
+            crate::ed_bench::drag("video", kind.as_str(), changed == Some(true), t0.elapsed().as_secs_f64() * 1000.0);
             if changed == Some(true) {
                 with_ed(|e| push(&a, e));
                 // what moved (a picture, a text, a frame) is drawn by mpv, not by Slint: nothing on the Slint side
@@ -2179,6 +2186,8 @@ fn key(a: &AppWindow, p: &Rc<RefCell<Player>>, t: &str, ctrl: bool, shift: bool,
         "zoomfx"
     } else if lower == "f" {
         "freeze"
+    } else if lower == "m" {
+        "audmute"
     } else if lower == "u" {
         "audio-sep"
     } else if lower == "i" {

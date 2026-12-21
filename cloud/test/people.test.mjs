@@ -46,3 +46,20 @@ test("personOf: a given plan next to a paid one shows as given too", () => {
   assert.equal(personOf({ email: "i@x.io", plan: "500 GB", polar_sub: "gift:admin", gift_gb: 500 }, {}).given, 0, "the given plan itself isn't 'too'");
   assert.equal(personOf({ email: "j@x.io", plan: "1 TB", polar_sub: "sub_1", gift_gb: 500, gift_until: 1 }, {}).given, 0, "run out");
 });
+
+test("POST /admin/person about: an account without a profile still shows its links, and only to the admin", async () => {
+  const { peopleRoutes } = await import("../src/people.js");
+  const DB = { prepare: (sql) => {
+    const q = { first: async () => (/FROM users WHERE email/.test(sql) ? { id: "u9", email: "n@x.io", plan: "free" } : /FROM users WHERE id/.test(sql) ? { created: 5 } : null),
+      all: async () => ({ results: /FROM shares/.test(sql) ? [{ id: "abc12345", title: "Unfair", created: 9, views: 1 }] : [] }) };
+    return { ...q, bind: () => q };
+  } };
+  let admin = false;
+  const L = { adminDenied: async () => (admin ? null : new Response("no", { status: 403 })), body: async (r) => r.b, json: (x) => x,
+    fail: (e, status = 400) => ({ error: e, status }), reasons: () => ({}) };
+  const R = peopleRoutes(L)["POST /admin/person"];
+  assert.equal((await R({ b: { who: "n@x.io", what: "about" } }, { DB })).status, 403, "not the admin");
+  admin = true;
+  const x = await R({ b: { who: "n@x.io", what: "about" } }, { DB });
+  assert.equal(x.handle, ""); assert.deepEqual(x.shares.map((s) => s.title), ["Unfair"]); assert.deepEqual(x.notes, []);
+});

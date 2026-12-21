@@ -142,14 +142,13 @@ pub struct AccountInfo {
 }
 
 fn acc_remote(a: &crate::settings::CloudAccount) -> String {
-    let root = a.root.trim_end_matches(['/', '\\']);
-    format!("acc_{}:{root}", a.id)
+    format!("acc_{}:{}", a.id, super::ownserver::clean_root(&a.root))
 }
 
 /// "acc_N:<root>/<sub>" (or "acc_N:<sub>" when the account has no root folder)
 pub(super) fn acc_path(a: &crate::settings::CloudAccount, sub: &str) -> String {
     let r = acc_remote(a);
-    if r.ends_with(':') { format!("{r}{sub}") } else { format!("{r}/{sub}") }
+    if r.ends_with([':', '/']) { format!("{r}{sub}") } else { format!("{r}/{sub}") }
 }
 
 /// With several clouds and a chosen upload target: the account new clips go to.
@@ -260,92 +259,6 @@ fn rclone_supports(backend: &str) -> Result<(), String> {
         }
     }
     Err(format!("This rclone version can't use {backend} yet"))
-}
-
-/// Filen's rclone backend needs an API key that only the Filen CLI can export:
-/// download the CLI (once) and run `export-api-key` with the login.
-fn filen_api_key(email: &str, pass: &str, code: &str) -> Result<String, String> {
-    let dir = app_dir().join("filen");
-    fs::create_dir_all(&dir).map_err(err)?;
-    let exe = dir.join(if cfg!(windows) { "filen.exe" } else { "filen" });
-    if !exe.exists() {
-        log_line("cloud: downloading the Filen CLI");
-        let v = crate::net::get_json("https://api.github.com/repos/FilenCloudDienste/filen-cli-releases/releases/latest")
-            .map_err(|e| { log_line(&format!("filen: {e}")); "Couldn't reach GitHub to get the Filen tool".to_string() })?;
-        let want_os = if cfg!(windows) { "windows" } else { "linux-gnu" };
-        let asset = v["assets"].as_array().into_iter().flatten()
-            .find(|a| a["browser_download_url"].as_str().map_or(false, |u| { let l = u.to_lowercase(); l.contains("x86_64") && l.contains(want_os) }))
-            .ok_or("No Filen tool for this system in the latest release")?;
-        let url = asset["browser_download_url"].as_str().unwrap_or_default().to_string();
-        // GitHub's own SHA-256 of the file ("digest": "sha256:…") - checked before it's run
-        let digest = asset["digest"].as_str().unwrap_or_default().to_string();
-        if digest.is_empty() { log_line("filen: no fingerprint from GitHub for this file - downloading without a check"); }
-        let tmp = dir.join(url.rsplit('/').next().unwrap_or("filen.bin"));
-        download_checked(&url, &tmp, &digest)?;
-        let low = tmp.to_string_lossy().to_lowercase();
-        if low.ends_with(".zip") || low.ends_with(".tar.gz") || low.ends_with(".tgz") {
-            if low.ends_with(".zip") {
-                unzip_to(&tmp, &dir)?;
-            } else {
-                // .tar.gz only exists for Linux, where tar is a normal system tool
-                hidden("tar").arg("-xf").arg(&tmp).arg("-C").arg(&dir).status().map_err(err)?;
-            }
-            let _ = fs::remove_file(&tmp);
-            let found = find_file(&dir, &[if cfg!(windows) { "filen.exe" } else { "filen" }])
-                .or_else(|| fs::read_dir(&dir).ok()?.flatten().map(|e| e.path()).find(|p| p.is_file() && p.extension().map_or(cfg!(not(windows)), |x| x == "exe")))
-                .ok_or("Filen tool missing after unpacking")?;
-            if found != exe {
-                fs::rename(&found, &exe).map_err(err)?;
-            }
-        } else {
-            fs::rename(&tmp, &exe).map_err(err)?;
-        }
-        #[cfg(unix)]
-        {
-            use std::os::unix::fs::PermissionsExt;
-            let _ = fs::set_permissions(&exe, fs::Permissions::from_mode(0o755));
-        }
-    }
-    // 1) login flags before the command, 2) login through FILEN_CLI_* environment variables
-    let _ = fs::create_dir_all(dir.join("config")); // the CLI won't create it itself
-    let run = |via_env: bool| -> Result<std::process::Output, String> {
-        let mut c = hidden(&exe.to_string_lossy());
-        c.arg("--config-dir").arg(dir.join("config"));
-        if via_env {
-            c.env("FILEN_CLI_EMAIL", email).env("FILEN_CLI_PASSWORD", pass);
-            if !code.is_empty() {
-                c.env("FILEN_CLI_2FA_CODE", code);
-            }
-        } else {
-            c.args(["--email", email, "--password", pass]);
-            if !code.is_empty() {
-                c.args(["--two-factor-code", code]);
-            }
-        }
-        c.arg("export-api-key").stdin(Stdio::null()).output().map_err(err)
-    };
-    let mut o = run(false)?;
-    if !o.status.success() {
-        log_line(&format!("cloud: filen (flags) failed: {}", String::from_utf8_lossy(&o.stdout).lines().chain(String::from_utf8_lossy(&o.stderr).lines()).map(str::trim).filter(|l| !l.is_empty()).collect::<Vec<_>>().join(" | ")));
-        o = run(true)?;
-    }
-    let out = format!("{}\n{}", String::from_utf8_lossy(&o.stdout), String::from_utf8_lossy(&o.stderr));
-    // the key: the longest token of letters / digits / - _ in the output
-    let key = out.split(|ch: char| !(ch.is_ascii_alphanumeric() || ch == '-' || ch == '_'))
-        .filter(|t| t.len() >= 24).max_by_key(|t| t.len()).map(|t| t.to_string());
-    match key {
-        Some(k) if o.status.success() => Ok(k),
-        _ => {
-            let lines: Vec<&str> = out.lines().map(str::trim).filter(|l| !l.is_empty() && !l.contains("report it at")).collect();
-            let msg = lines.last().copied().unwrap_or("login failed").trim_start_matches(['✘', ' ']).to_string();
-            log_line(&format!("cloud: filen export-api-key failed (exit {:?}): {}", o.status.code(), lines.join(" | ")));
-            if msg.to_lowercase().contains("two") || msg.to_lowercase().contains("2fa") {
-                Err("Filen asks for your 2FA code - enter it and try again".into())
-            } else {
-                Err(format!("Filen login failed: {msg}"))
-            }
-        }
-    }
 }
 
 fn rclone_cmd() -> Result<Command, String> {
@@ -710,6 +623,7 @@ impl Recorder {
         let (mut label, mut root) = (user.trim().to_string(), String::new());
         let mut ec_exp = 0u64;
         let mut ec_signin: Option<(String, String)> = None;
+        let mut tries = super::ownserver::Tries::new();
         let made = match provider {
             "pcloud" => rclone_oauth(&["config", "create", &name, "pcloud", "config_template", OAUTH_PAGE]),
             // drive.file: Echo only sees the files it made itself, not the rest of the Drive.
@@ -727,37 +641,41 @@ impl Recorder {
             "mega" => {
                 need(user, "MEGA email")?; need(pass, "MEGA password")?;
                 // flags first and "--": a password like "-Summer2026!" is a value, not a flag (bug hunt 2 C5)
-                rclone_out(&["config", "create", "--obscure", "--", &name, "mega", "user", user.trim(), "pass", pass])
+                // rclone signs in once and keeps the session, so the 2FA code is only needed now
+                let mut a = vec!["config", "create", "--obscure", "--", &name, "mega", "user", user.trim(), "pass", pass];
+                if !code.trim().is_empty() { a.extend(["2fa", code.trim()]); }
+                rclone_out(&a)
             }
             "filen" => {
                 need(user, "Filen email")?; need(pass, "Filen password")?;
                 rclone_supports("filen")?;
-                let key = filen_api_key(user.trim(), pass, code.trim())?;
+                let key = super::filenkey::api_key(user.trim(), pass, code.trim())?;
                 rclone_out(&["config", "create", "--obscure", "--", &name, "filen", "email", user.trim(), "password", pass, "api_key", &key])
             }
             "webdav" => {
                 let url = x("url"); need(&url, "server address")?;
                 label = url.clone();
-                let vendor = if x("vendor").is_empty() { "other".to_string() } else { x("vendor") };
-                rclone_out(&["config", "create", "--obscure", "--", &name, "webdav", "url", &url, "vendor", &vendor,
+                tries = super::ownserver::dav_tries(&url, user.trim(), |u| crate::net::get_json(u).ok());
+                rclone_out(&["config", "create", "--obscure", "--", &name, "webdav", "url", &url, "vendor", "other",
                     "user", user.trim(), "pass", pass])
             }
             "sftp" => {
                 let host = x("host"); need(&host, "server address")?; need(user, "user name")?;
                 let port = if x("port").is_empty() { "22".to_string() } else { x("port") };
                 label = format!("{}@{host}", user.trim());
-                root = x("path");
-                let mut a = vec!["config", "create", "--obscure", "--", &name, "sftp", "host", &host, "user", user.trim(), "port", &port];
-                if !pass.is_empty() { a.extend(["pass", pass]); }
+                root = super::ownserver::sftp_root(&x("path"));
+                // the server's key is remembered at the first connection: another server at that address gets no password
+                let mut a = vec!["config", "create", "--obscure", "--", &name, "sftp", "host", &host, "user", user.trim(), "port", &port, "pin_host_key", "true"];
+                if !pass.is_empty() { a.extend(["pass", pass]); } else { tries = super::ownserver::key_tries(&super::ownserver::home(), super::ownserver::agent()); }
                 rclone_out(&a)
             }
             "s3" => {
-                let (ep, bucket) = (x("url"), x("bucket")); need(&ep, "endpoint address")?; need(&bucket, "bucket name")?;
+                let (ep, bucket) = (x("url"), x("bucket").trim_matches('/').to_string()); need(&ep, "endpoint address")?; need(&bucket, "bucket name")?;
                 need(user, "access key")?; need(pass, "secret key")?;
                 label = format!("{bucket} @ {ep}");
                 root = bucket;
                 rclone_out(&["config", "create", "--", &name, "s3", "provider", "Other", "endpoint", &ep,
-                    "access_key_id", user.trim(), "secret_access_key", pass])
+                    "access_key_id", user.trim(), "secret_access_key", pass.trim()])
             }
             "echocloud" => {
                 if accs.iter().any(|a| a.provider == "echocloud") {
@@ -788,6 +706,7 @@ impl Recorder {
             "folder" => {
                 let path = x("path"); need(&path, "folder")?;
                 if !Path::new(&path).is_dir() { return Err("That folder doesn't exist (is the drive / network share connected?)".into()); }
+                super::ownserver::check_folder(Path::new(&path), &self.clips_dir())?;
                 label = path.clone();
                 root = path.clone();
                 rclone_out(&["config", "create", &name, "local"])
@@ -803,15 +722,14 @@ impl Recorder {
             label = format!("account {id}");
         }
         let acc = crate::settings::CloudAccount { id, provider: provider.into(), label, root };
-        if let Err(e) = rclone_out(&["mkdir", &acc_path(&acc, "Echo")]) {
+        let opened = match provider {
+            "s3" => super::s3check::open_storage(&name, &acc).and_then(|_| super::s3check::try_storage(&acc, super::s3check::NOT_S3)),
+            "webdav" | "sftp" | "folder" => super::ownserver::open(&name, &acc, &tries),
+            _ => rclone_out(&["mkdir", &acc_path(&acc, "Echo")]).map(|_| ()).map_err(|e| format!("Signed in, but the cloud didn't answer: {e}")),
+        };
+        if let Err(e) = opened {
             let _ = rclone_out(&["config", "delete", &name]);
-            return Err(format!("Signed in, but the cloud didn't answer: {e}"));
-        }
-        if provider == "s3" {
-            if let Err(e) = super::s3check::try_storage(&acc) {
-                let _ = rclone_out(&["config", "delete", &name]);
-                return Err(e);
-            }
+            return Err(e);
         }
         let mut all = accs.clone();
         all.push(acc);
@@ -944,14 +862,19 @@ impl Recorder {
                     continue;
                 }
                 let t0 = Instant::now();
-                let r = rclone_out(&["about", &acc_remote(a), "--json"]);
+                let r = match super::ownserver::gone(std::slice::from_ref(a)) {
+                    Some(e) => Err(e.to_string()),
+                    None => rclone_out(&["about", &acc_remote(a), "--json"]),
+                };
                 if t0.elapsed() > Duration::from_secs(2) { log_line(&format!("cloud: {} space check took {:.1} s", a.provider, t0.elapsed().as_secs_f32())); }
                 match r {
                     Ok(j) => if let Ok(v) = serde_json::from_str::<serde_json::Value>(&j) {
                         ai.used = v["used"].as_u64().unwrap_or(0);
                         ai.total = v["total"].as_u64().unwrap_or(0);
                     },
-                    Err(e) => ai.error = e,
+                    // S3 can't say how full it is, that's no error
+                    Err(e) if e.contains("doesn't support about") => {}
+                    Err(e) => ai.error = super::ownserver::plain(&e).map_or(e, String::from),
                 }
                 used += ai.used;
                 total += ai.total;
@@ -966,6 +889,9 @@ impl Recorder {
         if !self.cloud_on() {
             return Ok(Vec::new());
         }
+        let accs = self.settings().cloud_accounts;
+        if let Some(e) = super::ownserver::gone(&accs) { return Err(e.into()); }
+        let upload_times = super::ownserver::upload_times(&accs);
         let j = match rclone_out(&["lsjson", "-R", "--files-only", CLOUD_ROOT]) {
             Ok(j) => j,
             Err(e) if e.contains("not found") => {
@@ -986,6 +912,7 @@ impl Recorder {
             let p = Path::new(&rel);
             let folder = p.parent().map(|x| x.to_string_lossy().to_string()).unwrap_or_default();
             let modified = f["ModTime"].as_str().and_then(|t| chrono::DateTime::parse_from_rfc3339(t).ok()).map(|t| t.timestamp().max(0) as u64).unwrap_or(0);
+            let modified = if upload_times { super::ownserver::made(&path, modified) } else { modified };
             Some(CloudFile {
                 name: p.file_stem()?.to_string_lossy().to_string(),
                 folder,

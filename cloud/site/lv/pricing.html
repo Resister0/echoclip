@@ -92,14 +92,14 @@
 <div class="ec-phead">
 <div>
 <h1>Echo Premium</h1>
-<p class="sub">Papildu vieta Echo, ja vēlies: klipu rezerves kopijas, klipi visos datoros un saites, kas atskaņojas tieši Discord. Sākumā 5 GB bez maksas; ja kādreiz vajadzēs vairāk, pievienosi pašā Echo.</p>
+<p class="sub">Izvēles krātuve Echo un papildu iespējas tavām saitēm un profila lapai. Katrs konts sāk ar 5 GB bez maksas: dublē savus klipus, turi tos katrā datorā un dalies ar saitēm, kas atskaņojas tieši Discord. Vairāk vietas vari iegūt šeit vai Echo.</p>
 </div>
 <!-- 19 Dec 2026: the tip in the empty space by the heading, apart from the plans so it isn't read as one of them -->
 <div class="ec-tipcard">
 <b><span aria-hidden="true" class="ec-tip__ic"><svg viewbox="0 0 24 24"><path d="M12 20S4 15.2 4 9.6A4.3 4.3 0 0 1 12 7.3a4.3 4.3 0 0 1 8 2.3C20 15.2 12 20 12 20z"></path></svg></span>Gribi vienkārši atbalstīt Echo?</b>
 <p>Dod jebkura lieluma dzeramnaudu un saņem nozīmīti Tipped Echo savā profilā.</p>
 <a class="btn btn--primary" data-look="tip-top" href="https://www.paypal.com/ncp/payment/U4FZ379NFV2LU" rel="noopener" target="_blank">Dot dzeramnaudu</a>
-<span class="ec-tip__ways"><span>PayPal</span><span>Apple Pay</span><span>Karte</span></span>
+<span class="ec-pay" translate="no"><img alt="PayPal" height="22" src="/icons/pay-paypal.svg" width="34"/><img alt="Visa" height="22" src="/icons/pay-visa.svg" width="34"/><img alt="Mastercard" height="22" src="/icons/pay-mastercard.svg" width="34"/><img alt="Apple Pay" height="22" src="/icons/pay-apple-pay.svg" width="34"/></span>
 </div>
 </div>
 <div aria-label="Maksājuma periods" class="toggle" role="group">
@@ -112,23 +112,28 @@
 <h3>5 GB</h3>
 <div class="price">Bez maksas</div>
 <ul><li>Automātiskas jauno klipu kopijas</li><li>Saites, kas atskaņojas Discord</li><li>Klipi visos tavos datoros</li></ul>
+<a class="btn btn--secondary" href="/lv/download">Lejupielādēt Echo</a>
 </div>
 <!-- paid plans are filled in from /plans (the live prices in Polar); these are the fallback -->
 <div class="plan best" data-gb="250" data-look="plan-250"><div class="tag">Populārākais</div><h3>250 GB</h3>
 <div class="price" data-month="€4.95" data-year="€47.95">€4.95 <small>/ mēn.</small></div>
-<ul><li>Viss, kas bezmaksas plānā</li><li>Vieta lielai klipu bibliotēkai</li><li>Visi papildinājumi zemāk</li><li>Atcel, kad vēlies</li></ul></div>
+<ul><li>Viss, kas bezmaksas plānā</li><li>Vieta lielai klipu bibliotēkai</li><li>Visi papildinājumi zemāk</li><li>Atcel, kad vēlies</li></ul>
+<a class="btn btn--primary ec-buy" href="/signin?next=%2Fpricing%3Fbuy%3D250-month">Ņemt 250 GB</a></div>
 <div class="plan" data-gb="500" data-look="plan-500"><div class="tag"></div><h3>500 GB</h3>
 <div class="price" data-month="€9.95" data-year="€95.95">€9.95 <small>/ mēn.</small></div>
-<ul><li>Viss, kas bezmaksas plānā</li><li>Tiem, kas klipo katru dienu</li><li>Visi papildinājumi zemāk</li><li>Atcel, kad vēlies</li></ul></div>
+<ul><li>Viss, kas bezmaksas plānā</li><li>Tiem, kas klipo katru dienu</li><li>Visi papildinājumi zemāk</li><li>Atcel, kad vēlies</li></ul>
+<a class="btn btn--secondary ec-buy" href="/signin?next=%2Fpricing%3Fbuy%3D500-month">Ņemt 500 GB</a></div>
 <div class="plan" data-gb="1000" data-look="plan-1000"><div class="tag"></div><h3>1 TB</h3>
 <div class="price" data-month="€19" data-year="€189">€19 <small>/ mēn.</small></div>
-<ul><li>Viss, kas bezmaksas plānā</li><li>Paturi (gandrīz) visu</li><li>Visi papildinājumi zemāk</li><li>Atcel, kad vēlies</li></ul></div>
+<ul><li>Viss, kas bezmaksas plānā</li><li>Paturi (gandrīz) visu</li><li>Visi papildinājumi zemāk</li><li>Atcel, kad vēlies</li></ul>
+<a class="btn btn--secondary ec-buy" href="/signin?next=%2Fpricing%3Fbuy%3D1000-month">Ņemt 1 TB</a></div>
 </div>
+<p class="ec-buymsg" hidden="" id="buy-msg" role="alert"></p>
 <p class="fine" data-look="own-cloud" style="margin-top:28px;font-size:15px;color:var(--muted)">Negribi maksāt? Echo bez maksas veido kopijas arī uz Google Drive, MEGA, pCloud, Filen, tavu serveri vai NAS.
       Strādā viss, izņemot saites, kas atskaņojas Discord. <a href="/lv/#storage">Skatīt iespējas</a>.</p>
-<p class="fine" data-look="how">Kā uzlabot plānu: Echo atver <b>Iestatījumi → Mākonis</b>, pieraksties Echo Cloud un spied <b>Uzlabot</b>.<br/>
-      Maksājumus pieņem <a href="https://polar.sh" rel="noopener">Polar</a>, mūsu oficiālais pārdevējs. Atkarībā no valsts apmaksā var tikt pievienots nodoklis.
+<p class="fine" data-look="how">Maksājumus pieņem <a href="https://polar.sh" rel="noopener">Polar</a>, mūsu oficiālais pārdevējs. Atkarībā no valsts apmaksā var tikt pievienots nodoklis.
       Ja atcelsi, plāns darbojas līdz apmaksātā perioda beigām. Skat. <a href="/terms">noteikumus</a>.</p>
+<p class="fine" data-coin="" hidden="">Vari maksāt arī ar kriptovalūtu, par 3 mēnešiem vai gadu uzreiz. Tas pats neatjaunojas.</p>
 </div>
 </section>
 <section data-seen="sec-extras" id="extras">
@@ -155,7 +160,7 @@
 <p>Echo ir bezmaksas, un to veido viens cilvēks. Ja tas saglabā tavus labākos mirkļus, jebkura lieluma dzeramnauda palīdz to turpināt. Tavs profils saņem nozīmīti Tipped Echo, un tavs plāns paliek tāds pats.</p>
 </div>
 <div class="ec-tip__go"><a class="btn btn--primary ec-tip__btn" data-look="tip" href="https://www.paypal.com/ncp/payment/U4FZ379NFV2LU" rel="noopener" target="_blank">Dot dzeramnaudu</a>
-<span class="ec-tip__ways"><span>PayPal</span><span>Apple Pay</span><span>Karte</span></span></div>
+<span class="ec-pay" translate="no"><img alt="PayPal" height="22" src="/icons/pay-paypal.svg" width="34"/><img alt="Visa" height="22" src="/icons/pay-visa.svg" width="34"/><img alt="Mastercard" height="22" src="/icons/pay-mastercard.svg" width="34"/><img alt="Apple Pay" height="22" src="/icons/pay-apple-pay.svg" width="34"/></span></div>
 </div>
 </div>
 </section>

@@ -124,5 +124,21 @@
  "Add another video or a sound to the timeline",
  "handler_name={}: {}",
  "Allow Echo on Discord's page in your browser. Echo signs in by itself as soon as you're done.",
- "Log sent - copy the link from your browser's address bar and paste it into Discord"
+ "Log sent - copy the link from your browser's address bar and paste it into Discord",
+ "Finish paying in your browser - Echo Cloud upgrades by itself",
+ "Moved {} clip{} into game folders",
+ "Switch plans on the Polar page that opens - your space changes right after",
+ "With the update check: how much CPU and memory Echo used, your PC's model names (processor, graphics card, RAM, system), recording settings, the error messages if the graphics card's encoder fails to start, and a random install number. Nothing about you.",
+ "for your clips + share links",
+ "Couldn't change the game's settings file",
+ "Filen tool missing after unpacking",
+ "No Filen tool for this system in the latest release",
+ "login failed",
+ " · {} already in Echo",
+ "all {} are already in Echo",
+ "home",
+ "its 1 clip is already in Echo",
+ "settings",
+ "shots",
+ "{} couldn't be imported - {}"
 ]

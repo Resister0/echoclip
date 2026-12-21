@@ -4,7 +4,7 @@ import { kept } from "./statcache.js";
 
 const REPO = "https://api.github.com/repos/Resister0/echoclip";
 /// the parts shown, in the order they run; "release" is the one that puts the version out
-const PARTS = { windows: "Windows", linux: "Linux", flatpak: "Flatpak", "smoke-windows": "Windows test", "smoke-linux": "Linux test", release: "Put out" };
+const PARTS = { windows: "Windows", linux: "Linux", flatpak: "Flatpak", "smoke-windows": "Windows test", "smoke-linux": "Linux test", release: "Release" };
 const at = (s) => Math.floor(Date.parse(s || "") / 1000) || 0;
 
 /// GitHub's run and its jobs -> what the page shows. "out" as soon as the release part is done: a test that runs on

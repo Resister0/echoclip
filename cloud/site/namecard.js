@@ -1,4 +1,4 @@
-// A small card over a name: rest the mouse on someone's name or picture on a clip page or the Community page and it shows
+// A small card about a person: rest the mouse on someone's picture on a clip page or the Community page and it shows
 // their banner, picture, name, a line of their text and the numbers. Only with a mouse (phones open the profile on tap).
 (() => {
   if (!matchMedia("(hover: hover) and (pointer: fine)").matches) return;
@@ -10,11 +10,11 @@
 
   const css = document.createElement("style");
   css.textContent = `
-.nc{position:fixed;z-index:90;width:300px;border-radius:16px;overflow:hidden;background:#131316;border:1px solid #ffffff24;box-shadow:0 24px 60px #000a;color:#f5f5f7;text-decoration:none;opacity:0;transform:translateY(4px);transition:opacity .14s,transform .14s;font-size:14px;line-height:1.4}
+.nc{position:fixed;z-index:90;width:300px;border-radius:14px;overflow:hidden;background:#131316;border:1px solid #ffffff24;box-shadow:0 24px 60px #000a;color:#f5f5f7;text-decoration:none;opacity:0;transform:translateY(4px);transition:opacity .14s,transform .14s;font-size:14px;line-height:1.4}
 .nc.on{opacity:1;transform:none}
 .nc__top{position:relative;height:88px;background-size:cover;background-position:center 35%;overflow:hidden}.nc__top video{width:100%;height:100%;object-fit:cover;display:block}.nc__top.v::after{content:"";position:absolute;inset:0;background:linear-gradient(#0000 40%,#131316cc)}
 .nc__body{padding:0 16px 16px;margin-top:-30px;position:relative}
-.nc__av{position:relative;width:60px;height:60px;border-radius:50%;display:grid;place-items:center;font-size:24px;font-weight:600;color:#fff;border:3px solid #131316;overflow:hidden}
+.nc__av{position:relative;width:60px;height:60px;border-radius:50%;display:grid;place-items:center;font-size:24px;font-weight:600;color:#fff;border:3px solid #131316;overflow:hidden}.nc__av:not(:has(*)){display:block;text-align:center;align-content:center;text-box:trim-both cap alphabetic}
 .nc__av img,.nc__av video{width:100%;height:100%;object-fit:cover;display:block}
 .nc__ring{position:relative;width:66px;height:66px;border-radius:50%;display:grid;place-items:center;overflow:hidden}
 .nc__ring::before{content:"";position:absolute;inset:0;background:var(--rg)}
@@ -22,9 +22,9 @@
 .nc__ring .nc__av{width:60px;height:60px;border-width:2px}.nc__av[data-sq]{border-radius:27%}
 @keyframes nc-turn{to{transform:rotate(1turn)}}
 .nc__n{margin-top:8px;font-size:17px;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.nc__h{color:#a0a0ab;font-size:13px}
+.nc__h{color:#a0a0ab;font-size:12.5px}
 .nc__b{margin-top:8px;color:#d6d6d6;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere}
-.nc__s{display:flex;gap:16px;margin-top:12px;color:#a0a0ab;font-size:13px}.nc__s b{color:#f5f5f7;font-weight:600;margin-right:4px}
+.nc__s{display:flex;gap:16px;margin-top:12px;color:#a0a0ab;font-size:12.5px}.nc__s b{color:#f5f5f7;font-weight:600;margin-right:4px}
 @media(prefers-reduced-motion:reduce){.nc{transition:none}.nc__ring.turn::before{animation:none}}`;
   document.head.append(css);
 
@@ -57,7 +57,7 @@
     card.href = `/u/${d.handle}`;
     // a short loop at the top (the card's own background) plays muted, or stays still for less motion
     const topv = d.topvid && d.top ? `<video src="${esc(d.top)}" muted loop playsinline${calm ? "" : " autoplay"}></video>` : "";
-    card.innerHTML = `<div class="nc__top${topv ? " v" : ""}" style="${topv ? "" : top}">${topv}</div><div class="nc__body">${av}<div class="nc__n"${name}>${esc(d.name)}</div><div class="nc__h">@${esc(d.handle)}</div>${d.bio ? `<div class="nc__b">${esc(d.bio)}</div>` : ""}${d.followers === null ? "" : `<div class="nc__s"><span><b>${short(d.followers)}</b>follower${d.followers === 1 ? "" : "s"}</span><span><b>${short(d.clips)}</b>public clip${d.clips === 1 ? "" : "s"}</span></div>`}</div>`;
+    card.innerHTML = `<div class="nc__top${topv ? " v" : ""}" style="${topv ? "" : top}">${topv}</div><div class="nc__body">${av}<div class="nc__n" data-raw${name}>${esc(d.name)}</div><div class="nc__h" data-raw>@${esc(d.handle)}</div>${d.bio ? `<div class="nc__b" data-raw>${esc(d.bio)}</div>` : ""}${d.followers === null ? "" : `<div class="nc__s"><span><b>${short(d.followers)}</b>${d.followers === 1 ? "follower" : "followers"}</span><span><b>${short(d.clips)}</b>${d.clips === 1 ? "public clip" : "public clips"}</span></div>`}</div>`;
   };
   // below the name, or above it when there's no room; never off the side of the window. The site zooms the whole page on
   // big screens, so everything is worked out in the page's own pixels (measured boxes and the window come zoomed).
@@ -94,6 +94,8 @@
     if (!m) { if (link) later(); return; }
     const el = pair(a);
     if (el === link) { clearTimeout(shutT); if (!card.hidden) card.classList.add("on"); return; }
+    // only the picture opens it: the name is a plain link, its underline is enough (20 Dec 2026)
+    if (!(e.target.closest("img, .fc") || a.getAttribute("aria-hidden") === "true")) { if (link) later(); return; }
     clearTimeout(openT); clearTimeout(shutT);
     link = el;
     openT = setTimeout(async () => {

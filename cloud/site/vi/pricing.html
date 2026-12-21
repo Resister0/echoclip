@@ -92,14 +92,14 @@
 <div class="ec-phead">
 <div>
 <h1>Echo Premium</h1>
-<p class="sub">Dung lượng thêm cho Echo nếu bạn muốn: sao lưu clip, xem trên mọi PC và chia sẻ liên kết phát ngay trong Discord. Bắt đầu với 5 GB miễn phí; khi cần thêm, bạn mua ngay trong Echo.</p>
+<p class="sub">Dung lượng tùy chọn cho Echo, cùng các tính năng thêm cho liên kết và trang hồ sơ của bạn. Mọi tài khoản bắt đầu với 5 GB miễn phí: sao lưu clip, có chúng trên mọi PC và chia sẻ liên kết phát ngay trong Discord. Bạn có thể thêm dung lượng tại đây hoặc trong Echo.</p>
 </div>
 <!-- 19 Dec 2026: the tip in the empty space by the heading, apart from the plans so it isn't read as one of them -->
 <div class="ec-tipcard">
 <b><span aria-hidden="true" class="ec-tip__ic"><svg viewbox="0 0 24 24"><path d="M12 20S4 15.2 4 9.6A4.3 4.3 0 0 1 12 7.3a4.3 4.3 0 0 1 8 2.3C20 15.2 12 20 12 20z"></path></svg></span>Chỉ muốn ủng hộ Echo?</b>
 <p>Gửi tiền tip bao nhiêu tùy bạn và nhận huy hiệu Tipped Echo trên hồ sơ.</p>
 <a class="btn btn--primary" data-look="tip-top" href="https://www.paypal.com/ncp/payment/U4FZ379NFV2LU" rel="noopener" target="_blank">Gửi tiền tip</a>
-<span class="ec-tip__ways"><span>PayPal</span><span>Apple Pay</span><span>Thẻ</span></span>
+<span class="ec-pay" translate="no"><img alt="PayPal" height="22" src="/icons/pay-paypal.svg" width="34"/><img alt="Visa" height="22" src="/icons/pay-visa.svg" width="34"/><img alt="Mastercard" height="22" src="/icons/pay-mastercard.svg" width="34"/><img alt="Apple Pay" height="22" src="/icons/pay-apple-pay.svg" width="34"/></span>
 </div>
 </div>
 <div aria-label="Kỳ thanh toán" class="toggle" role="group">
@@ -112,23 +112,28 @@
 <h3>5 GB</h3>
 <div class="price">Miễn phí</div>
 <ul><li>Tự động sao lưu clip mới</li><li>Liên kết phát trong Discord</li><li>Clip trên mọi PC của bạn</li></ul>
+<a class="btn btn--secondary" href="/vi/download">Tải Echo</a>
 </div>
 <!-- paid plans are filled in from /plans (the live prices in Polar); these are the fallback -->
 <div class="plan best" data-gb="250" data-look="plan-250"><div class="tag">Phổ biến nhất</div><h3>250 GB</h3>
 <div class="price" data-month="€4.95" data-year="€47.95">€4.95 <small>/ tháng</small></div>
-<ul><li>Mọi thứ trong gói Miễn phí</li><li>Chỗ cho một thư viện clip lớn</li><li>Tất cả phần thêm bên dưới</li><li>Hủy bất cứ lúc nào</li></ul></div>
+<ul><li>Mọi thứ trong gói Miễn phí</li><li>Chỗ cho một thư viện clip lớn</li><li>Tất cả phần thêm bên dưới</li><li>Hủy bất cứ lúc nào</li></ul>
+<a class="btn btn--primary ec-buy" href="/signin?next=%2Fpricing%3Fbuy%3D250-month">Lấy 250 GB</a></div>
 <div class="plan" data-gb="500" data-look="plan-500"><div class="tag"></div><h3>500 GB</h3>
 <div class="price" data-month="€9.95" data-year="€95.95">€9.95 <small>/ tháng</small></div>
-<ul><li>Mọi thứ trong gói Miễn phí</li><li>Cho người clip mỗi ngày</li><li>Tất cả phần thêm bên dưới</li><li>Hủy bất cứ lúc nào</li></ul></div>
+<ul><li>Mọi thứ trong gói Miễn phí</li><li>Cho người clip mỗi ngày</li><li>Tất cả phần thêm bên dưới</li><li>Hủy bất cứ lúc nào</li></ul>
+<a class="btn btn--secondary ec-buy" href="/signin?next=%2Fpricing%3Fbuy%3D500-month">Lấy 500 GB</a></div>
 <div class="plan" data-gb="1000" data-look="plan-1000"><div class="tag"></div><h3>1 TB</h3>
 <div class="price" data-month="€19" data-year="€189">€19 <small>/ tháng</small></div>
-<ul><li>Mọi thứ trong gói Miễn phí</li><li>Giữ lại (gần như) tất cả</li><li>Tất cả phần thêm bên dưới</li><li>Hủy bất cứ lúc nào</li></ul></div>
+<ul><li>Mọi thứ trong gói Miễn phí</li><li>Giữ lại (gần như) tất cả</li><li>Tất cả phần thêm bên dưới</li><li>Hủy bất cứ lúc nào</li></ul>
+<a class="btn btn--secondary ec-buy" href="/signin?next=%2Fpricing%3Fbuy%3D1000-month">Lấy 1 TB</a></div>
 </div>
+<p class="ec-buymsg" hidden="" id="buy-msg" role="alert"></p>
 <p class="fine" data-look="own-cloud" style="margin-top:28px;font-size:15px;color:var(--muted)">Không muốn trả tiền? Echo còn sao lưu miễn phí lên Google Drive, MEGA, pCloud, Filen, máy chủ riêng hoặc NAS.
       Mọi thứ đều dùng được, trừ liên kết phát trong Discord. <a href="/vi/#storage">Xem các lựa chọn</a>.</p>
-<p class="fine" data-look="how">Cách nâng cấp: trong Echo mở <b>Cài đặt → Cloud</b>, đăng nhập Echo Cloud và nhấp <b>Nâng cấp</b>.<br/>
-      Thanh toán do <a href="https://polar.sh" rel="noopener">Polar</a>, bên bán chính thức của chúng tôi, xử lý. Có thể cộng thêm thuế khi thanh toán tùy quốc gia.
+<p class="fine" data-look="how">Thanh toán do <a href="https://polar.sh" rel="noopener">Polar</a>, bên bán chính thức của chúng tôi, xử lý. Có thể cộng thêm thuế khi thanh toán tùy quốc gia.
       Khi hủy, bạn vẫn dùng gói đến hết kỳ đã trả tiền. Xem <a href="/terms">điều khoản</a>.</p>
+<p class="fine" data-coin="" hidden="">Bạn cũng có thể trả bằng tiền mã hóa, mỗi lần 3 tháng hoặc một năm. Gói không tự gia hạn.</p>
 </div>
 </section>
 <section data-seen="sec-extras" id="extras">
@@ -155,7 +160,7 @@
 <p>Echo miễn phí và do một người làm ra. Nếu Echo lưu lại những khoảnh khắc đẹp nhất của bạn, tiền tip bao nhiêu cũng giúp Echo tiếp tục. Hồ sơ của bạn nhận huy hiệu Tipped Echo, còn gói của bạn vẫn giữ nguyên.</p>
 </div>
 <div class="ec-tip__go"><a class="btn btn--primary ec-tip__btn" data-look="tip" href="https://www.paypal.com/ncp/payment/U4FZ379NFV2LU" rel="noopener" target="_blank">Gửi tiền tip</a>
-<span class="ec-tip__ways"><span>PayPal</span><span>Apple Pay</span><span>Thẻ</span></span></div>
+<span class="ec-pay" translate="no"><img alt="PayPal" height="22" src="/icons/pay-paypal.svg" width="34"/><img alt="Visa" height="22" src="/icons/pay-visa.svg" width="34"/><img alt="Mastercard" height="22" src="/icons/pay-mastercard.svg" width="34"/><img alt="Apple Pay" height="22" src="/icons/pay-apple-pay.svg" width="34"/></span></div>
 </div>
 </div>
 </section>

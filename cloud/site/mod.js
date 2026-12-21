@@ -35,7 +35,8 @@ function frame() {
 }
 
 function reportCard(o) {
-  const link = esc(o.kind === "s" ? `/s/${o.target}` : o.kind === "c" ? (o.wall ? `/u/${o.wall}#wall` : `/s/${o.on}`) : `/u/${o.target}`);
+  // #staff: opening a clip to check it adds no view (player.js)
+  const link = esc(o.kind === "s" ? `/s/${o.target}#staff` : o.kind === "c" ? (o.wall ? `/u/${o.wall}#wall` : `/s/${o.on}#staff`) : `/u/${o.target}`);
   const thumb = o.kind === "s" ? (o.thumb && !o.hidden ? `<img src="/s/${esc(o.target)}.jpg" alt="" loading="lazy">` : "") : o.avatar ? `<img class="av" src="/u/${esc(o.target)}/avatar.jpg?v=${o.avatar}" alt="">` : "";
   const name = o.kind === "s" ? `${esc(o.title || "Shared clip")}` : o.kind === "c" ? (o.wall ? `Comment on @${esc(o.wall)}'s wall` : `Comment under ${esc(o.clip || "a clip")}`) : `@${esc(o.target)}${o.title && o.title !== o.target ? ` (${esc(o.title)})` : ""}`;
   const facts = [o.kind === "s" ? (o.type === "image" ? "picture" : "clip") : o.kind === "c" ? "comment" : "profile", o.kind === "s" && clock(o.dur), o.kind === "s" && o.exists && `${o.views} view${o.views === 1 ? "" : "s"}`, o.by && `by <a href="#" data-p="@${esc(o.by)}">@${esc(o.by)}</a>`, `last report ${ago(o.last)}`].filter(Boolean).join(" · ");

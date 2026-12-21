@@ -27,15 +27,27 @@ export function listOf(total, rows) {
 }
 
 /// the list's look on the profile page (the dialog itself is built by profile.js)
-export const FOLLOW_CSS = `.count.fl{font:inherit;font-size:13px;background:none;border:0;cursor:pointer;border-radius:10px;color:#a0a0ab}.count.fl:hover{background:#ffffff0d;color:#efefef}
+export const FOLLOW_CSS = `.count.fl{font:inherit;font-size:15px;background-color:transparent;border:0;cursor:pointer;border-radius:0;color:#a0a0ab}.count.fl:hover{color:#efefef}
 .count.fl:focus-visible{outline:2px solid #a996ff;outline-offset:2px}
 dialog.fls{margin:auto;width:min(440px,calc(100vw - 32px));max-height:min(620px,calc(100vh - 64px));padding:24px 8px 16px 24px;border-radius:20px;border:1px solid #ffffff1f;background:#151515;color:#efefef;color-scheme:dark;font:16px/1.5 "Host Grotesk",system-ui,sans-serif;display:none;flex-direction:column}
 dialog.fls[open]{display:flex}dialog.fls::backdrop{background:#000b}
-.fls h3{margin:0 16px 14px 0;font-size:22px;font-weight:500;letter-spacing:-.02em;display:flex;align-items:center;justify-content:space-between;gap:12px}
+.fls h3{margin:0 16px 14px 0;font-size:24px;font-weight:500;letter-spacing:-.02em;display:flex;align-items:center;justify-content:space-between;gap:12px}
 .fls h3 button{width:36px;height:36px;border-radius:50%;border:0;background:none;color:#c4c4c4;cursor:pointer;display:grid;place-items:center}.fls h3 button:hover{background:#ffffff14;color:#efefef}
 .fls h3 svg{width:18px;height:18px;stroke:currentColor;stroke-width:2;fill:none;stroke-linecap:round}
-.fls ul{list-style:none;margin:0;padding:0 16px 0 0;overflow-y:auto;display:grid;gap:2px}
-.fls li a{display:flex;align-items:center;gap:12px;padding:8px 10px;margin:0 -10px;border-radius:12px;color:#efefef;text-decoration:none}.fls li a:hover{background:#ffffff0f}
-.fls img,.fls .fav{flex:none;width:40px;height:40px;border-radius:50%;object-fit:cover;display:grid;place-items:center;font-weight:500;color:#fff}
-.fls li span{min-width:0}.fls li b{display:block;font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.fls li small{color:#a0a0ab;font-size:13px}
-.fls p{margin:14px 16px 0 0;color:#a0a0ab;font-size:14px}.fls p a{color:#c4c4c4}`;
+/* the list scrolls, which cut a row's highlight at the picture: the list reaches 10px further left instead, so the highlight has the same 14px to both edges of the box */
+.fls ul{list-style:none;margin:0 0 0 -10px;padding:0 6px 0 0;overflow-y:auto;display:grid;gap:2px}
+.fls li a{display:flex;align-items:center;gap:12px;padding:8px 10px;border-radius:10px;color:#efefef;text-decoration:none}.fls li a:hover{background:#ffffff0b}
+.fls img,.fls .fav{flex:none;width:40px;height:40px;border-radius:50%;object-fit:cover;display:grid;place-items:center;font-weight:500;color:#fff}.fls .fav:not(:has(*)){display:block;text-align:center;align-content:center;text-box:trim-both cap alphabetic}
+.fls li span{min-width:0}.fls li b{display:block;font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.fls li small{color:#a0a0ab;font-size:12.5px}
+.fls p{margin:14px 16px 0 0;color:#a0a0ab;font-size:14px}.fls p a{color:#c4c4c4}
+/* nobody yet: a quiet centred note instead of one grey line under a big title */
+.fls .none{display:grid;justify-items:center;gap:6px;margin:6px 16px 10px 0;padding:22px 16px;border-radius:14px;background:#ffffff08;text-align:center}
+.fls .none svg{width:30px;height:30px;stroke:#a0a0ab;stroke-width:1.6;fill:none;stroke-linecap:round;stroke-linejoin:round;margin-bottom:4px}
+.fls .none b{color:#efefef;font-weight:500;font-size:16px}`;
+
+/// The one "New: follower lists" notice: only for a profile made before the lists came (20 Dec 2026, 00:00 UTC) that
+/// never answered. Anyone newer is in the lists from the start and never sees it, also when a profile row has no answer.
+export const LISTS_CAME = 1797724800;
+export function askLists(p) {
+  return !!(p && p.fshow == null && Number(p.created) > 0 && Number(p.created) < LISTS_CAME);
+}

@@ -222,6 +222,7 @@ impl Recorder {
         // (decided on the clip's own size: a smaller Echo Cloud copy fits wherever the clip does)
         let cfg = self.settings();
         let target = upload_target(&cfg, orig_size, for_link);
+        super::ownserver::ready(&cfg.cloud_accounts, target.as_ref())?;
         // where it's going, for the progress box. The union puts new files on the writable cloud with the most
         // free space (Echo Cloud is read-only there): with one other cloud that's always it
         let dest = match &target {

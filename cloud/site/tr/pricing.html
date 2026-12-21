@@ -92,14 +92,14 @@
 <div class="ec-phead">
 <div>
 <h1>Echo Premium</h1>
-<p class="sub">Echo için isteğe bağlı depolama: kliplerini yedekle, her PC'nde aç ve doğrudan Discord'da oynayan paylaşım linkleri al. 5 GB ücretsiz; bir gün daha fazla alana ihtiyacın olursa Echo'nun içinden ekleyebilirsin.</p>
+<p class="sub">Echo için isteğe bağlı depolama, ayrıca bağlantıların ve profil sayfan için ekstralar. Her hesap 5 GB ücretsizle başlar: kliplerini yedekle, her bilgisayarında bulundur ve doğrudan Discord'da oynayan bağlantılar paylaş. Daha fazla alanı burada ya da Echo'da alabilirsin.</p>
 </div>
 <!-- 19 Dec 2026: the tip in the empty space by the heading, apart from the plans so it isn't read as one of them -->
 <div class="ec-tipcard">
 <b><span aria-hidden="true" class="ec-tip__ic"><svg viewbox="0 0 24 24"><path d="M12 20S4 15.2 4 9.6A4.3 4.3 0 0 1 12 7.3a4.3 4.3 0 0 1 8 2.3C20 15.2 12 20 12 20z"></path></svg></span>Sadece Echo'yu desteklemek mi istiyorsun?</b>
 <p>İstediğin tutarda bahşiş ver, profilinde Tipped Echo rozetini al.</p>
 <a class="btn btn--primary" data-look="tip-top" href="https://www.paypal.com/ncp/payment/U4FZ379NFV2LU" rel="noopener" target="_blank">Bahşiş ver</a>
-<span class="ec-tip__ways"><span>PayPal</span><span>Apple Pay</span><span>Kart</span></span>
+<span class="ec-pay" translate="no"><img alt="PayPal" height="22" src="/icons/pay-paypal.svg" width="34"/><img alt="Visa" height="22" src="/icons/pay-visa.svg" width="34"/><img alt="Mastercard" height="22" src="/icons/pay-mastercard.svg" width="34"/><img alt="Apple Pay" height="22" src="/icons/pay-apple-pay.svg" width="34"/></span>
 </div>
 </div>
 <div aria-label="Fatura dönemi" class="toggle" role="group">
@@ -112,23 +112,28 @@
 <h3>5 GB</h3>
 <div class="price">Ücretsiz</div>
 <ul><li>Yeni kliplerin otomatik yedeklenmesi</li><li>Discord'da oynayan paylaşım linkleri</li><li>Tüm PC'lerinde klipler</li></ul>
+<a class="btn btn--secondary" href="/tr/download">Echo'yu indir</a>
 </div>
 <!-- paid plans are filled in from /plans (the live prices in Polar); these are the fallback -->
 <div class="plan best" data-gb="250" data-look="plan-250"><div class="tag">En popüler</div><h3>250 GB</h3>
 <div class="price" data-month="€4.95" data-year="€47.95">€4.95 <small>/ ay</small></div>
-<ul><li>Ücretsiz plandaki her şey</li><li>Büyük bir klip kütüphanesine yer</li><li>Aşağıdaki tüm ekstralar</li><li>İstediğin zaman iptal et</li></ul></div>
+<ul><li>Ücretsiz plandaki her şey</li><li>Büyük bir klip kütüphanesine yer</li><li>Aşağıdaki tüm ekstralar</li><li>İstediğin zaman iptal et</li></ul>
+<a class="btn btn--primary ec-buy" href="/signin?next=%2Fpricing%3Fbuy%3D250-month">250 GB al</a></div>
 <div class="plan" data-gb="500" data-look="plan-500"><div class="tag"></div><h3>500 GB</h3>
 <div class="price" data-month="€9.95" data-year="€95.95">€9.95 <small>/ ay</small></div>
-<ul><li>Ücretsiz plandaki her şey</li><li>Her gün klip alanlar için</li><li>Aşağıdaki tüm ekstralar</li><li>İstediğin zaman iptal et</li></ul></div>
+<ul><li>Ücretsiz plandaki her şey</li><li>Her gün klip alanlar için</li><li>Aşağıdaki tüm ekstralar</li><li>İstediğin zaman iptal et</li></ul>
+<a class="btn btn--secondary ec-buy" href="/signin?next=%2Fpricing%3Fbuy%3D500-month">500 GB al</a></div>
 <div class="plan" data-gb="1000" data-look="plan-1000"><div class="tag"></div><h3>1 TB</h3>
 <div class="price" data-month="€19" data-year="€189">€19 <small>/ ay</small></div>
-<ul><li>Ücretsiz plandaki her şey</li><li>(Neredeyse) her şeyi sakla</li><li>Aşağıdaki tüm ekstralar</li><li>İstediğin zaman iptal et</li></ul></div>
+<ul><li>Ücretsiz plandaki her şey</li><li>(Neredeyse) her şeyi sakla</li><li>Aşağıdaki tüm ekstralar</li><li>İstediğin zaman iptal et</li></ul>
+<a class="btn btn--secondary ec-buy" href="/signin?next=%2Fpricing%3Fbuy%3D1000-month">1 TB al</a></div>
 </div>
+<p class="ec-buymsg" hidden="" id="buy-msg" role="alert"></p>
 <p class="fine" data-look="own-cloud" style="margin-top:28px;font-size:15px;color:var(--muted)">Ödemek istemiyor musun? Echo ayrıca Google Drive, MEGA, pCloud, Filen, kendi sunucun ya da bir NAS'a ücretsiz yedekler.
       Discord'da oynayan paylaşım linkleri dışında her şey çalışır. <a href="/tr/#storage">Seçeneklerine bak</a>.</p>
-<p class="fine" data-look="how">Nasıl yükseltilir: Echo'da <b>Ayarlar → Bulut</b>'u aç, Echo Cloud'a giriş yap ve <b>Yükselt</b>'e tıkla.<br/>
-      Ödemeler, resmi satıcımız <a href="https://polar.sh" rel="noopener">Polar</a> üzerinden yapılır. Ülkene göre ödeme sırasında vergi eklenebilir.
+<p class="fine" data-look="how">Ödemeler, resmi satıcımız <a href="https://polar.sh" rel="noopener">Polar</a> üzerinden yapılır. Ülkene göre ödeme sırasında vergi eklenebilir.
       İptal edersen planın, ödediğin dönemin sonuna kadar devam eder. <a href="/terms">Koşullara</a> göz at.</p>
+<p class="fine" data-coin="" hidden="">Kripto ile de ödeyebilirsin, 3 aylık veya bir yıllık. Kendiliğinden yenilenmez.</p>
 </div>
 </section>
 <section data-seen="sec-extras" id="extras">
@@ -155,7 +160,7 @@
 <p>Echo ücretsiz ve tek kişi tarafından yapılıyor. En iyi anlarını kaydediyorsa, her tutardaki bahşiş devam etmesine yardımcı olur. Profilin Tipped Echo rozetini alır, planın ise olduğu gibi kalır.</p>
 </div>
 <div class="ec-tip__go"><a class="btn btn--primary ec-tip__btn" data-look="tip" href="https://www.paypal.com/ncp/payment/U4FZ379NFV2LU" rel="noopener" target="_blank">Bahşiş ver</a>
-<span class="ec-tip__ways"><span>PayPal</span><span>Apple Pay</span><span>Kart</span></span></div>
+<span class="ec-pay" translate="no"><img alt="PayPal" height="22" src="/icons/pay-paypal.svg" width="34"/><img alt="Visa" height="22" src="/icons/pay-visa.svg" width="34"/><img alt="Mastercard" height="22" src="/icons/pay-mastercard.svg" width="34"/><img alt="Apple Pay" height="22" src="/icons/pay-apple-pay.svg" width="34"/></span></div>
 </div>
 </div>
 </section>

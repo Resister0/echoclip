@@ -267,15 +267,17 @@ mod x11grab_tests {
 
     #[test]
     fn the_main_monitor_on_the_graphics_chip_and_the_processor() {
-        let g = x11grab_args(":0", Some((2560, 0, 1920, 1080)), 30, true, Some(720), false, "h264", 6000, 60, "/dev/dri/renderD128", "mpegts", "/tmp/clipper_v_1.ts");
+        let g = x11grab_args(":0", Some((2560, 0, 1920, 1080)), 30, true, Some(720), (false, false), "h264", 6000, 60, "/dev/dri/renderD128", "mpegts", "/tmp/clipper_v_1.ts");
         let s = g.join(" ");
         assert!(s.contains("-f x11grab -framerate 30 -draw_mouse 1 -video_size 1920x1080 -i :0+2560,0"), "{s}");
         assert!(s.contains("-vaapi_device /dev/dri/renderD128 -vf hwupload,scale_vaapi=w=-2:h='trunc(min(720,ih)/2)*2':format=nv12:out_range=tv:out_color_matrix=bt709"), "{s}");
         assert!(s.contains("-c:v h264_vaapi -rc_mode CBR -b:v 6000k -maxrate 6000k -g 60 -bf 0 -f mpegts -y /tmp/clipper_v_1.ts"), "{s}");
-        assert!(s.contains("-progress pipe:2"), "{s}");
-        let c = x11grab_args(":1", None, 30, false, None, true, "h264", 4000, 60, "/dev/dri/renderD128", "mpegts", "/tmp/x.ts").join(" ");
+        assert!(s.contains("-progress pipe:2") && !s.contains("low_power"), "{s}");
+        let lp = x11grab_args(":0", None, 30, true, None, (false, true), "h264", 6000, 60, "/dev/dri/renderD128", "mpegts", "/tmp/x.ts").join(" ");
+        assert!(lp.contains("-c:v h264_vaapi -rc_mode CBR -b:v 6000k -maxrate 6000k -low_power 1 -g 60"), "{lp}");
+        let c = x11grab_args(":1", None, 30, false, None, (true, true), "h264", 4000, 60, "/dev/dri/renderD128", "mpegts", "/tmp/x.ts").join(" ");
         assert!(c.contains("-draw_mouse 0 -i :1 -vf scale=w=-2:h='trunc(ih/2)*2':out_range=tv:out_color_matrix=bt709,format=yuv420p -c:v libx264"), "{c}");
-        assert!(!c.contains("vaapi") && !c.contains("-video_size"), "{c}");
+        assert!(!c.contains("vaapi") && !c.contains("-video_size") && !c.contains("low_power"), "{c}");
     }
 
     #[test]
@@ -368,7 +370,8 @@ fn gpu_input(i: usize, stop: &Arc<AtomicBool>, cfg: &Settings, _window: isize) -
     let mut cmd = if grab {
         let dev = crate::recorder::vaapi_device().unwrap_or_else(|| "/dev/dri/renderD128".into());
         let display = std::env::var("DISPLAY").ok().filter(|d| !d.is_empty()).unwrap_or_else(|| ":0".into());
-        let g = x11grab_args(&display, rect, cfg.fps, cfg.capture_cursor, height, soft, codec, grab_kbps, cfg.fps * SEG, &dev, container, &name.to_string_lossy());
+        crate::grablp::start();
+        let g = x11grab_args(&display, rect, cfg.fps, cfg.capture_cursor, height, (soft, crate::grablp::on()), codec, grab_kbps, cfg.fps * SEG, &dev, container, &name.to_string_lossy());
         log_line(&format!("x11grab: ffmpeg {}", g.join(" ")));
         let mut c = ffmpeg();
         c.args(&g);
@@ -396,6 +399,8 @@ fn gpu_input(i: usize, stop: &Arc<AtomicBool>, cfg: &Settings, _window: isize) -
         std::thread::spawn(move || {
             use std::io::BufRead;
             let mut last: Option<Instant> = None;
+            // the grab's speed once, 30 s in: does it keep up with the game (fps and 1x), or is it what slows the PC down?
+            let (began, mut fps_line, mut told) = (Instant::now(), String::new(), false);
             let mut r = std::io::BufReader::new(e);
             let mut raw = vec![];
             while r.read_until(b'\n', &mut raw).is_ok_and(|n| n > 0) {
@@ -403,9 +408,16 @@ fn gpu_input(i: usize, stop: &Arc<AtomicBool>, cfg: &Settings, _window: isize) -
                 raw.clear();
                 // ffmpeg's -progress: a block of key=value lines a second; "frame=" = pictures are coming
                 if grab {
+                    if line.starts_with("fps=") {
+                        fps_line = line.clone();
+                    } else if line.starts_with("speed=") && !told && began.elapsed() > Duration::from_secs(30) {
+                        told = true;
+                        log_line(&format!("x11grab: 30 s in: {fps_line}, {line}"));
+                    }
                     if line.starts_with("frame=") {
                         crate::gsrwatch::pictures(run);
                     } else if !line.is_empty() && !progress_line(&line) {
+                        crate::grablp::line(&line);
                         crate::gsrwatch::line(run, &line);
                         log_line(&format!("x11grab: {line}"));
                     }
@@ -443,6 +455,9 @@ fn gpu_input(i: usize, stop: &Arc<AtomicBool>, cfg: &Settings, _window: isize) -
                     if crate::gsrqp::blame(limited, pictures, crate::gsrwatch::would_end(run, &st.to_string()).as_ref()) {
                         crate::gsrqp::failed();
                         log_line("gsr: stopped before its first picture - once more without the QP limit");
+                    }
+                    if crate::grablp::ended(grab, soft, pictures) {
+                        log_line("x11grab: the graphics chip has no normal encoder - once more with its low-power one");
                     }
                     crate::gsrwatch::ended(run, st.to_string());
                 }
@@ -795,7 +810,7 @@ impl Recorder {
                 next -= 1;
                 continue;
             }
-            if cfg!(target_os = "linux") && crate::gsrqp::again() {
+            if cfg!(target_os = "linux") && (crate::gsrqp::again() || crate::grablp::again()) {
                 next -= 1;
                 continue;
             }
@@ -1140,7 +1155,7 @@ impl Recorder {
 /// Some ffmpeg builds on Linux (logs from 25 Nov and 1 Dec 2026, Fedora with the system ffmpeg) only know
 /// -thread_queue_size as an output option and refuse to start ("cannot be applied to input url pipe:0"), so every
 /// mode failed. I ask ffmpeg once whether it has the input one, and leave the option out where it doesn't.
-fn no_tqs(args: Vec<String>) -> Vec<String> {
+pub(crate) fn no_tqs(args: Vec<String>) -> Vec<String> {
     static OK: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
     let ok = *OK.get_or_init(|| {
         let out = ffmpeg().args(["-hide_banner", "-h", "long"]).output();
@@ -1192,7 +1207,7 @@ fn gsr_container(codec: &str) -> &'static str {
 /// keyframe every SEG seconds, no B-frames; -progress lines on stderr say that frames come.
 #[allow(clippy::too_many_arguments)]
 #[cfg_attr(not(target_os = "linux"), allow(dead_code))]
-pub(crate) fn x11grab_args(display: &str, rect: Option<(i32, i32, u32, u32)>, fps: u32, cursor: bool, height: Option<u32>, soft: bool, codec: &str, kbps: u32, keyint: u32, dev: &str, container: &str, out: &str) -> Vec<String> {
+pub(crate) fn x11grab_args(display: &str, rect: Option<(i32, i32, u32, u32)>, fps: u32, cursor: bool, height: Option<u32>, (soft, low_power): (bool, bool), codec: &str, kbps: u32, keyint: u32, dev: &str, container: &str, out: &str) -> Vec<String> {
     let mut a: Vec<String> = ["-hide_banner", "-nostats", "-loglevel", "error", "-progress", "pipe:2", "-f", "x11grab"].map(String::from).to_vec();
     a.extend(["-framerate".into(), fps.to_string(), "-draw_mouse".into(), (cursor as u8).to_string()]);
     let input = match rect {
@@ -1213,6 +1228,9 @@ pub(crate) fn x11grab_args(display: &str, rect: Option<(i32, i32, u32, u32)>, fp
         a.extend(["-vaapi_device".into(), dev.into()]);
         a.extend(["-vf".into(), format!("hwupload,scale_vaapi=w=-2:h='{h}':format=nv12:out_range=tv:out_color_matrix=bt709")]);
         a.extend(["-c:v".into(), format!("{codec}_vaapi"), "-rc_mode".into(), "CBR".into(), "-b:v".into(), k.clone(), "-maxrate".into(), k]);
+        if low_power {
+            a.extend(["-low_power".into(), "1".into()]); // grablp.rs
+        }
     }
     a.extend(["-g".into(), keyint.to_string(), "-bf".into(), "0".into(), "-f".into(), container.into(), "-y".into(), out.into()]);
     a
@@ -1353,7 +1371,7 @@ mod size_tests {
 
 #[cfg(test)]
 mod buffer_tests {
-    use super::{buffer_format, gsr_container};
+    use super::{buffer_format, gsr_container, no_tqs};
     use std::process::{Command, Stdio};
 
     #[test]
@@ -1388,7 +1406,7 @@ mod buffer_tests {
         }
         let (acodec, container) = buffer_format("av1");
         assert!(ok(ff().args(["-f", "lavfi", "-i", "anullsrc=r=48000:cl=stereo:d=6"])
-            .args(crate::framepipe::input_args("av1", es.to_str().unwrap()))
+            .args(no_tqs(crate::framepipe::input_args("av1", es.to_str().unwrap())))
             .args(["-map", "0:a", "-c:a", acodec, "-strict", "-2", "-f", "segment", "-segment_time", "2", "-reset_timestamps", "1",
                 "-segment_format", container, "-segment_list_type", "csv", "-segment_list"])
             .arg(dir.join(super::super::save::PIECE_LIST)).arg(dir.join("seg_%04d.ts"))), "no pieces");
@@ -1397,7 +1415,7 @@ mod buffer_tests {
         segs.sort();
         assert_eq!(segs.len(), 3);
         let (list, out) = (dir.join("list.txt"), dir.join("clip.mp4"));
-        std::fs::write(&list, super::super::save::concat_list(&segs)).unwrap();
+        std::fs::write(&list, super::super::save::concat_list(&segs).body).unwrap();
         assert!(ok(ff().args(["-f", "concat", "-safe", "0", "-i"]).arg(&list)
             .args(["-map", "0:v", "-map", "0:a", "-c:v", "copy", "-c:a", "aac", "-f", "mp4"]).arg(&out)), "the pieces didn't join");
         let frames = Command::new("ffprobe").args(["-v", "error", "-select_streams", "v", "-show_entries", "packet=pts_time", "-of", "csv=p=0"])
@@ -1435,7 +1453,7 @@ mod buffer_tests {
         let len = std::fs::metadata(last).unwrap().len();
         std::fs::OpenOptions::new().write(true).open(last).unwrap().set_len(len * 6 / 10).unwrap();
         let list = dir.join("list.txt");
-        std::fs::write(&list, super::super::save::concat_list(&segs)).unwrap();
+        std::fs::write(&list, super::super::save::concat_list(&segs).body).unwrap();
         let out = dir.join("clip.mp4");
         let ok = Command::new(&ff)
             .args(["-hide_banner", "-loglevel", "error", "-y", "-f", "concat", "-safe", "0", "-i"]).arg(&list)

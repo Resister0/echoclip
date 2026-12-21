@@ -17,3 +17,11 @@ export function recordedIn(row) {
   ].filter(Boolean);
   return parts.length ? `Recorded in ${parts.join(" · ")}` : "";
 }
+
+/// the same facts on their own line under the views (21 Dec 2026: as one line of text they ran far to the right), a quiet line of their own; "" = none
+export function recChips(row) {
+  const line = recordedIn(row);
+  if (!line) return "";
+  const parts = line.replace(/^Recorded in /, "").split(" · ");
+  return `<span class="rec" title="${line}">${parts.map((p) => `<span>${p}</span>`).join("")}</span>`;
+}

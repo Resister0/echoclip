@@ -1,0 +1,122 @@
+// The box over a profile badge: a big icon, the badge's name, what it's for and since when - the same box as on the website's
+// profile page (cloud/src/badges.js badgeHtml). BadgeSpot = the small badge with the hover, BadgeTipLayer = the box in the
+// window's own layer, so no scroll area cuts it off. Texts and dates come ready from src/lib_profile.rs.
+import { T, Icon } from "theme.slint";
+
+// a badge, as the server sends it (a new one needs no new Echo)
+export struct PfBadge {
+    name: string,
+    about: string,
+    when: string,    // "Here since 1 November 2026", "" = nothing to say
+    icon: string,
+    col: color,
+}
+
+global BadgeTip {
+    in-out property <PfBadge> b;
+    in-out property <length> x;      // centre of the badge
+    in-out property <length> top;
+    in-out property <length> bottom;
+    in-out property <bool> on;
+    in-out property <int> owner;
+    in-out property <int> next-id: 1;
+    in-out property <int> alive;     // counts on while the mouse is there; stops = the badge is gone, the box goes too
+}
+
+export component BadgeSpot inherits Rectangle {
+    in property <PfBadge> b;
+    property <int> id: 0;
+    width: 22px;
+    height: 22px;
+    border-radius: T.r-s;
+    background: b.col;
+    init => {
+        self.id = BadgeTip.next-id;
+        BadgeTip.next-id += 1;
+    }
+    function show() {
+        BadgeTip.b = root.b;
+        BadgeTip.x = root.absolute-position.x + root.width / 2;
+        BadgeTip.top = root.absolute-position.y;
+        BadgeTip.bottom = root.absolute-position.y + root.height;
+        BadgeTip.owner = root.id;
+        BadgeTip.on = true;
+    }
+    Icon {
+        width: 14px;
+        height: 14px;
+        commands: root.b.icon;
+        stroke: white;
+        stroke-width: 1.4px;
+    }
+    ta := TouchArea {
+        changed has-hover => {
+            if (self.has-hover) { root.show(); } else if (BadgeTip.owner == root.id) { BadgeTip.on = false; }
+        }
+    }
+    Timer {
+        interval: 150ms;
+        running: ta.has-hover;
+        triggered => { BadgeTip.alive += 1; }
+    }
+}
+
+export component BadgeTipLayer inherits Rectangle {
+    property <PfBadge> b: BadgeTip.b;
+    property <int> last-alive: -1;
+    // above the badge like on the website, under it when there's no room
+    property <bool> above: BadgeTip.top > box.height + 18px;
+    Timer {
+        interval: 600ms;
+        running: BadgeTip.on;
+        triggered => {
+            if (BadgeTip.alive == root.last-alive) { BadgeTip.on = false; }
+            root.last-alive = BadgeTip.alive;
+        }
+    }
+    box := Rectangle {
+        property <length> text-w: min(210px, max(nm.preferred-width, max(ab1.preferred-width, wh.preferred-width)) + 1px);
+        property <length> up: BadgeTip.on ? 0px : 6px;
+        width: 12px + 42px + 12px + text-w + 16px;
+        height: max(42px, texts.preferred-height) + 24px;
+        x: clamp(BadgeTip.x - self.width / 2, 8px, max(8px, root.width - self.width - 8px));
+        y: root.above ? BadgeTip.top - self.height - 10px + self.up : BadgeTip.bottom + 10px - self.up;
+        opacity: BadgeTip.on ? 1 : 0;
+        visible: self.opacity > 0;
+        animate opacity { duration: 130ms; }
+        animate up { duration: 170ms; easing: ease-out; }
+        border-radius: T.r-l;
+        border-width: 1phx;
+        border-color: root.b.col.mix(#3c3c42, 0.45);
+        background: @linear-gradient(155deg, root.b.col.mix(#1c1c20, 0.24) 0%, #17171a 62%);
+        drop-shadow-blur: 24px;
+        drop-shadow-offset-y: 8px;
+        drop-shadow-color: #000000a0;
+        // measured on one line, never shown
+        ab1 := Text { text: root.b.about; font-size: T.fs-s; visible: false; width: self.preferred-width; }
+        Rectangle {
+            x: 12px;
+            y: (parent.height - self.height) / 2;
+            width: 42px;
+            height: 42px;
+            border-radius: T.r-m;
+            background: root.b.col;
+            Icon {
+                width: 24px;
+                height: 24px;
+                commands: root.b.icon;
+                stroke: white;
+            }
+        }
+        texts := VerticalLayout {
+            x: 66px;
+            y: (parent.height - self.preferred-height) / 2;
+            width: box.text-w;
+            height: self.preferred-height;
+            spacing: 2px;
+            nm := Text { text: root.b.name; color: #f5f5f7; font-size: T.fs-m; font-weight: 650; }
+            ab := Text { text: root.b.about; color: #b8b8c0; font-size: T.fs-s; wrap: word-wrap; }
+            wh := Text { text: root.b.when; color: root.b.col.mix(#e4e4ea, 0.45); font-size: T.fs-xs; font-weight: 600; visible: self.text != ""; height: self.text == "" ? 0px : self.preferred-height; }
+        }
+    }
+}

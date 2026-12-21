@@ -3,7 +3,7 @@
 //! is re-encoded to fit (BT.709 TV range + tags = the "too dark in Discord" fix, only the first audio track), cached
 //! in <clips>/.thumbs/discord/<MB>/ like Echo, then the FILE goes on the clipboard (Windows CF_HDROP through user32 /
 //! kernel32 loaded at run time ⚠ untested; Linux wl-copy / xclip text/uri-list) - paste it into Discord.
-use crate::{prog_box, prog_done, prog_set, toast, AppWindow};
+use crate::{community, prog_box, prog_done, prog_set, toast, AppWindow};
 use slint::ComponentHandle;
 use std::path::{Path, PathBuf};
 #[cfg(not(windows))]
@@ -202,7 +202,9 @@ pub fn shrink(ff: &Path, src: &Path, thumbs: &Path, target_mb: f64, progress: &d
     let out = dir.join(&name);
     // 11 Nov 2026: cached by file name only - a clip with the same name in another folder got this one's copy;
     // reuse only a copy made from this exact file (echo-core shrink_clip's .sig)
-    let sig = echo_core::recorder::shrink_sig(src, &src_meta);
+    // what the copy keeps first (Settings > Storage, fit_prefer); a copy made for another choice is made again
+    let prefer = crate::library::echo_settings().and_then(|st| st.get("fit_prefer").and_then(|v| v.as_str()).map(String::from)).unwrap_or_default();
+    let sig = echo_core::recorder::fitshape::sig_with(echo_core::recorder::shrink_sig(src, &src_meta), &prefer);
     let sig_file = PathBuf::from(format!("{}.sig", out.to_string_lossy()));
     // made earlier (newer than the clip, BT.709-tagged, not far under the size, from this file): reuse
     if let (Ok(m), Ok(sm)) = (std::fs::metadata(&out), src_meta.modified()) {
@@ -217,7 +219,7 @@ pub fn shrink(ff: &Path, src: &Path, thumbs: &Path, target_mb: f64, progress: &d
     let dur = probe_len(src).or_else(|| crate::pl_media::duration(ff, src)).ok_or("could not read the clip length")?;
     let (_, h, audio, _) = crate::edrender::probe(ff, src);
     let mk = || crate::edrender::hidden_cmd(ff);
-    fit_to_size(&mk, src, &echo_core::recorder::shrink_tmp(&out), &out, limit, dur, h.max(2), audio, &FIT_ENCS, &|_| None, progress).map_err(|e| {
+    fit_to_size(&mk, src, &echo_core::recorder::shrink_tmp(&out), &out, limit, dur, h.max(2), audio, &FIT_ENCS, &|_| None, &prefer, progress).map_err(|e| {
         let mut c = e.chars();
         c.next().map_or(String::new(), |f| f.to_uppercase().chain(c).collect())
     })?;
@@ -431,6 +433,169 @@ pub fn link_gate(a: &AppWindow, go: impl FnOnce(&AppWindow) + 'static) {
                 }
             });
         }
+    }
+}
+
+// ---------- a share link's clip on the Community page (community.rs decides) ----------
+
+/// the menu item, and the note's button
+pub fn ask_public(a: &AppWindow, url: String) {
+    let Some(id) = community::id_of(&url).map(String::from) else { return };
+    let was = community::name_of(&url).unwrap_or_default();
+    let name = was.clone();
+    crate::ask(a, "Post this clip to the Community page?",
+        "Everyone can find it on echoclip.link/clips, with your profile name next to it. You can take it off again under My links on echoclip.link.",
+        &[("Cancel", "", ""), ("Post", "ok", "primary")], Some("What happened? (optional)"), "", move |a, v, about| {
+            let d = a.global::<crate::Dlg>();
+            let title = d.get_text2().to_string();
+            d.set_form(false);
+            d.set_post(false);
+            if v == "ok" {
+                send_public(a, url, community::post_body(&id, &was, &title, &about), false);
+            }
+        });
+    let d = a.global::<crate::Dlg>();
+    d.set_form(true);
+    d.set_post(true);
+    d.set_text2(name.into());
+}
+
+/// Home's Community button: the page opens in the browser. The first time it asks, so nobody leaves Echo by surprise.
+pub fn open_community(a: &AppWindow) {
+    const PAGE: &str = "https://echoclip.link/clips";
+    if crate::lib_fx::ui_get("community_asked") == true {
+        return crate::open_url(PAGE);
+    }
+    let text = "It has the clips other players chose to show. Nothing of yours goes there unless you put it there.";
+    crate::ask(a, "Open the Community page in your browser?", text, &[("Cancel", "", ""), ("Open", "yes", "primary")], None, "yes", |_, v, _| {
+        if v == "yes" {
+            crate::lib_fx::ui_set("community_asked", true.into());
+            crate::open_url(PAGE);
+        }
+    });
+}
+
+fn public_post(path: &str, body: serde_json::Value) -> community::Answer {
+    let head = vec![("content-type".to_string(), "application/json".to_string()), ("authorization".to_string(), format!("Bearer {}", crate::cloud::token()))];
+    match crate::lib_net::request("POST", &format!("{}{path}", crate::lib_net::ec_api()), head, Some(body.to_string()), 30) {
+        Ok((code, text)) => community::read(code, &text),
+        Err(e) => {
+            crate::lib_net::log_line(&format!("community: {path} unreachable: {e}"));
+            community::Answer::No("Couldn't reach Echo Cloud - check your internet".into())
+        }
+    }
+}
+
+/// of_age = the person just said yes to "13 or older": that is kept first, then the clip goes on the page
+fn send_public(a: &AppWindow, url: String, body: serde_json::Value, of_age: bool) {
+    let w = a.as_weak();
+    let again = body.clone();
+    crate::lib_net::bg(
+        move || {
+            if of_age {
+                public_post("/my/age", serde_json::json!({}));
+            }
+            public_post("/my/public", body)
+        },
+        move |r| {
+            let Some(a) = w.upgrade() else { return };
+            match r {
+                community::Answer::Shown => {
+                    crate::notes::say_act(crate::notes::Kind::Done, "Your clip is on the Community page", "Open", move || crate::open_url(&url));
+                }
+                community::Answer::NeedsProfile => crate::ask(&a, "Make your profile first", "Clips on the Community page have your name next to them, so it takes a profile. It's free and takes a minute.",
+                    &[("Cancel", "", ""), ("Make my profile", "ok", "primary")], None, "ok", |a, v, _| {
+                        if v == "ok" {
+                            crate::cloud::open_settings_at(a, "profile");
+                        }
+                    }),
+                // once more after a yes means the server didn't keep it: say so instead of asking in a circle
+                community::Answer::NeedsAge if of_age => crate::toast(&a, "That didn't work - try again in a moment"),
+                community::Answer::NeedsAge => crate::ask(&a, "Are you 13 or older?", "The Community page is for people of 13 and up. Echo only keeps that you said yes.",
+                    &[("No", "", ""), ("Yes, I am", "ok", "primary")], None, "ok", move |a, v, _| {
+                        if v == "ok" {
+                            send_public(a, url, again, true);
+                        }
+                    }),
+                community::Answer::No(e) => crate::toast(&a, e),
+            }
+        },
+    );
+}
+
+/// after a link was made: says once that clips can also be on the Community page
+pub fn public_hint(a: &AppWindow, url: &str) {
+    if community::id_of(url).is_none() {
+        return;
+    }
+    let (keep, now) = community::hint_step(crate::lib_fx::ui_get("communityhint").as_u64().unwrap_or(0));
+    crate::lib_fx::ui_set("communityhint", serde_json::json!(keep));
+    if !now {
+        return;
+    }
+    let (w, url) = (a.as_weak(), url.to_string());
+    // after the "Link copied" note, not on top of it
+    slint::Timer::single_shot(std::time::Duration::from_millis(4000), move || {
+        crate::notes::say_act(crate::notes::Kind::Info, "Only people with the link can see this clip. Want everyone to find it on the Community page?", "Post it", move || {
+            if let Some(a) = w.upgrade() {
+                ask_public(&a, url.clone());
+            }
+        });
+    });
+}
+
+// ---------- titles typed on the site (site_names.rs decides) ----------
+
+thread_local! {
+    /// renames that didn't work, per link: after three it's left for the next start of Echo
+    static TRIES: std::cell::RefCell<std::collections::HashMap<String, u32>> = Default::default();
+}
+
+/// one clip after the other, so two clips that got the same title don't race for the name
+pub fn site_names(mut names: Vec<echo_core::recorder::SiteName>) {
+    use crate::site_names::{is_new, mark, step, Step};
+    const KEPT: &str = "site_names";
+    let Some(lib) = crate::LIB.with(|l| l.borrow().clone()) else { return };
+    let Some(a) = crate::UI.with(|u| u.borrow().as_ref().and_then(|w| w.upgrade())) else { return };
+    while let Some(n) = names.pop() {
+        if !is_new(&crate::lib_fx::ui_get(KEPT), &n.id, n.at) || TRIES.with_borrow(|t| t.get(&n.id).is_some_and(|x| *x >= 3)) {
+            continue;
+        }
+        let same = |r: &str| r.replace('\\', "/").eq_ignore_ascii_case(&n.rel.replace('\\', "/"));
+        let Some(idx) = (0..lib.len()).find(|&i| !lib.clip(i).gone.get() && same(&crate::cloud::rel_of(&lib.clip(i)))) else { continue };
+        let c = lib.clip(idx);
+        let end = if c.name.ends_with(" (Echo)") { " (Echo)" } else { "" };
+        let taken = |name: &str| {
+            let full = format!("{name}{end}");
+            let file = c.path.with_file_name(format!("{full}.{}", c.path.extension().unwrap_or_default().to_string_lossy()));
+            crate::file_name::taken_by_another(&file, &c.path) || (0..lib.len()).any(|i| i != idx && !lib.clip(i).gone.get() && lib.clip(i).name.eq_ignore_ascii_case(&full))
+        };
+        let in_use = a.get_player_open() || crate::cloud::clip_busy(&crate::cloud::rel_of(&c));
+        let name = match step(&n.title, &c.shown, c.cloud.is_none(), in_use, taken) {
+            Step::Later => continue,
+            Step::Done => {
+                crate::lib_fx::ui_set(KEPT, mark(crate::lib_fx::ui_get(KEPT), &n.id, n.at));
+                continue;
+            }
+            Step::Rename(name) => name,
+        };
+        let w = a.as_weak();
+        return lib.rename_clip_bg(idx, &name, move |r| {
+            let Some(a) = w.upgrade() else { return };
+            match r {
+                Ok(_) => {
+                    crate::lib_fx::ui_set(KEPT, mark(crate::lib_fx::ui_get(KEPT), &n.id, n.at));
+                    crate::lib_net::log_line("site name: a clip took the title typed on echoclip.link");
+                    crate::toast(&a, "A clip got the name you gave it on echoclip.link");
+                    crate::cloud::sync_ui(&a);
+                }
+                Err(e) => {
+                    crate::lib_net::log_line(&format!("site name: not renamed: {e}"));
+                    TRIES.with_borrow_mut(|t| *t.entry(n.id).or_insert(0) += 1);
+                }
+            }
+            site_names(names);
+        });
     }
 }
 

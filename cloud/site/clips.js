@@ -14,9 +14,9 @@
     if (x.q !== input.value.trim()) return;
     shown = x.q;
     const part = (title, items, row) => (items.length ? `<p>${title}</p>${items.map(row).join("")}` : "");
-    const html = part("Games", x.games, (g) => `<a href="${esc(g.href)}">${g.html}<span><b>${esc(g.name)}</b></span><em>${many(g.n, "clip", "clips")}</em></a>`)
-      + part("People", x.people, (p) => `<a href="${esc(p.href)}">${p.html}<span><b>${esc(p.name)}</b><small>@${esc(p.handle)}</small></span><em>${p.n ? many(p.n, "clip", "clips") : ""}</em></a>`)
-      + part("Clips", x.clips, (c) => `<a class="cs" href="${esc(c.href)}">${c.thumb ? `<img src="${esc(c.thumb)}" alt="" loading="lazy">` : "<i></i>"}<span><b>${esc(c.name)}</b><small>${esc([c.by, c.game].filter(Boolean).join(" · "))}</small></span></a>`);
+    const html = part("Games", x.games, (g) => `<a href="${esc(g.href)}">${g.html}<span data-raw><b>${esc(g.name)}</b></span><em>${many(g.n, "clip", "clips")}</em></a>`)
+      + part("People", x.people, (p) => `<a href="${esc(p.href)}">${p.html}<span data-raw><b>${esc(p.name)}</b><small>@${esc(p.handle)}</small></span><em>${p.n ? many(p.n, "clip", "clips") : ""}</em></a>`)
+      + part("Clips", x.clips, (c) => `<a class="cs" href="${esc(c.href)}">${c.thumb ? `<img src="${esc(c.thumb)}" alt="" loading="lazy">` : "<i></i>"}<span data-raw><b>${esc(c.name)}</b><small>${esc([c.by, c.game].filter(Boolean).join(" · "))}</small></span></a>`);
     list.innerHTML = html ? `${html}<a class="all" href="${esc(all(x.q))}">See everything for “${esc(x.q)}”</a>` : `<div class="none">Nothing found for “${esc(x.q)}”.</div>`;
     list.hidden = false;
     input.setAttribute("aria-expanded", "true");
@@ -63,7 +63,7 @@
 })();
 
 // ----- a clip plays in its picture while the mouse rests on it, without sound -----
-// Only with a mouse, and not with "Extra visuals" off, less motion or a browser that saves data. A clip the browser can't
+// Only with a mouse, and not with less motion or a browser that saves data. A clip the browser can't
 // play just keeps its picture. It asks for the file itself, not the clip's page, so it doesn't count as a view.
 (() => {
   if (!matchMedia("(hover: hover) and (pointer: fine)").matches) return;
@@ -83,7 +83,7 @@
     const box = e.target.closest && e.target.closest(".cc__p,.th"), th = box && (box.matches(".th[data-v]") ? box : box.querySelector(".th[data-v]"));
     if (cur && cur.th === th) return;
     stop();
-    if (!th || calm.matches || saving || document.documentElement.classList.contains("plain")) return;
+    if (!th || calm.matches || saving) return;
     const b = th.querySelector("b"), me = cur = { th, b, text: b ? b.textContent : "" };
     // a mouse that only passes over loads nothing
     me.wait = setTimeout(() => {

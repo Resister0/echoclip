@@ -6,10 +6,12 @@ export { CopyCfg } // Copy menu sizes + default (copy.rs)
 import { Card, GridRow, FOpt, FLine, Flip, HoverVid, Lib, CDrag, CardView, ListCard, SavingCard, FilterPanel, FPill } from "library.slint";
 import { Play, PlayerView } from "player.slint";
 import { Pf, PfBadge, PfClip, PfSwatch } from "lib_profile.slint"; // Echo Profile
+import { BadgeTipLayer } from "badge_tip.slint"; // the box over a profile badge
 import { Pp, PpOpt, PpBox, PpLink, PpMoment, PpField } from "lib_profile_page.slint"; // Echo Profile > Your page
 import { Fx, FxPart, FxLayer } from "lib_fx.slint"; // background effect
 import { SDrop, SDropLayer } from "settings.slint"; // shared Settings dropdown list
-import { S, Cp, EcPlans, EcPlan, SOpt, SRow, SBox, SNav, ThemeCard, SettingsPage, SettingsNav, TopGlow } from "settings.slint";
+import { EcPlans, EcPlan } from "plans.slint"; // Settings > Cloud: the plan cards
+import { S, Cp, SOpt, SRow, SBox, SNav, ThemeCard, SettingsPage, SettingsNav, TopGlow } from "settings.slint";
 import { Dlg, DChoice, DItem, DialogLayer } from "dialog.slint";
 import { Tidy, TRow, TidyLayer } from "tidy.slint";
 import { Shots, Shot, ShotsPage, ShotViewer } from "lib_shots.slint";
@@ -31,6 +33,7 @@ import { PickTool, PickSep } from "pickbar.slint"; // the library's selection ba
 import { Otd, OtdBar } from "otd.slint"; // 10 Nov: "On this day" bar (hdr_home.rs)
 export { Otd }
 export { Tr } from "i18n.slint"; // app languages (src/i18n.rs)
+export { Keys, KeyCap, KeyBar } from "keys.slint"; // keys on clips (pl_actions.rs)
 import { Over } from "over.slint"; // menus over the video, clicks that go on
 import { FolderMenu } from "foldmenu.slint"; // the sidebar folder menu in Echo's look
 export { Over }
@@ -932,30 +935,23 @@ export component AppWindow inherits Window {
                     commands: "M 27.6 21.4 L 43.2 31.9 L 27.6 42.4 Z";
                 }
             }
-            // 29 Nov 2026: the page name gets the width of the LONGEST one, so the divider and the pills
-            // after it stay put when switching pages (they jumped sideways: "Home" is much shorter than "Screenshots").
-            // The hidden names only measure; translated names will measure the same way.
+            // 21 Dec 2026: the app's name next to the logo, like the website's header. The page's name stood here and
+            // said the same as the picked tab right under it (Library / Library).
             Rectangle {
-                // 30 Nov 2026: at least as wide as the sidebar under it, so the line after the name sits right above
-                // the sidebar's right line (16 + logo 28 + 8 + this + 8 = 263)
-                width: max(203px, max(max(tw-home.preferred-width, tw-lib.preferred-width), max(tw-set.preferred-width, tw-shots.preferred-width)) + 8px);
-                tw-home := Text { visible: false; text: "Home"; font-size: T.fs-xl; font-weight: 700 + T.fw; font-family: "Cantarell"; }
-                tw-lib := Text { visible: false; text: "Library"; font-size: T.fs-xl; font-weight: 700 + T.fw; font-family: "Cantarell"; }
-                tw-set := Text { visible: false; text: "Settings"; font-size: T.fs-xl; font-weight: 700 + T.fw; font-family: "Cantarell"; }
-                tw-shots := Text { visible: false; text: "Screenshots"; font-size: T.fs-xl; font-weight: 700 + T.fw; font-family: "Cantarell"; }
+                // 30 Nov 2026: as wide as the sidebar under it, so the line after the name sits right above the
+                // sidebar's right line (16 + logo 28 + 8 + this + 8 = 263)
+                width: 203px;
                 Text {
                     x: 0;
                     width: self.preferred-width;
                     height: parent.height;
-                    text: Tr.t(root.view == "home" ? tw-home.text : root.view == "settings" ? tw-set.text : root.view == "shots" ? tw-shots.text : tw-lib.text);
+                    text: Tr.t("Echo");
                     font-size: T.fs-xl;
                     font-weight: 700 + T.fw;
+                    letter-spacing: 0.2px;
                     color: T.text;
                     vertical-alignment: center;
                     font-family: "Cantarell";
-                    // a clip is open over the page: only the page name fades, the rest of the bar stays lit (10 Nov)
-                    opacity: root.player-open && !Ed.open && !Ed.opening && !Play.full && !Play.inline ? 0.4 : 1;
-                    animate opacity { duration: 150ms; enabled: T.motion; }
                 }
             }
             Rectangle {
@@ -2972,6 +2968,7 @@ export component AppWindow inherits Window {
         height: root.height - root.top-bar-h;
     }
 
+    BadgeTipLayer { width: 100%; height: 100%; }
     TipLayer {
         x: 0;
         y: 0;

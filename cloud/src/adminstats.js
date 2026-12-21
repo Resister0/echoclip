@@ -4,6 +4,7 @@
 import { kept, timed } from "./statcache.js";
 import { clusters } from "./newacc.js";
 import { tips } from "./paypal.js";
+import { coinSums } from "./coinpay.js";
 import { errorList } from "./errreports.js";
 import { lastBuild } from "./builds.js";
 
@@ -41,7 +42,7 @@ export function adminStatsRoutes(L) {
     })());
     const backupP = q("backup", env.BUCKET.list({ prefix: "backups/db-" }).then((b) => b.objects.map((o) => o.key).sort().pop() || null).catch(() => null));
     const [users, active, byPlan, top, over, shares, lassoLive, topShares, profs, fl, paidRows, allUsed, logsR, backup,
-      people, site, apps, tzFrom, perf, perfCpu, installs, releases, newacc, webuse, tipsR, errors, build] = await Promise.all([
+      people, site, apps, tzFrom, perf, perfCpu, installs, releases, newacc, webuse, tipsR, coinsR, errors, build] = await Promise.all([
       q("users", one(`SELECT COUNT(*) AS total,
         SUM(created > ?) AS d1, SUM(created > ?) AS d7, SUM(created > ?) AS d30,
         SUM(polar_sub IS NOT NULL AND polar_sub NOT LIKE 'gift:%') AS paid, SUM(used_bytes) AS used, SUM(over_since > 0) AS over FROM users WHERE plan != 'device'`, t - d, t - 7 * d, t - 30 * d)),
@@ -61,8 +62,8 @@ export function adminStatsRoutes(L) {
       one("SELECT COUNT(*) AS n FROM follows"),
       // income: what each subscription really pays per month after discounts (stored by the Polar webhook);
       // subscriptions from before that (sub_cents -1) are counted as "unknown", not guessed. Premium given by hand is
-      // a "gift:" subscription: neither income nor a paying account
-      all("SELECT sub_cents, sub_currency FROM users WHERE polar_sub IS NOT NULL AND polar_sub NOT LIKE 'gift:%'"),
+      // a "gift:" subscription: neither income nor a paying account. A year paid with crypto ("coin:") is in coinSums
+      all("SELECT sub_cents, sub_currency FROM users WHERE polar_sub IS NOT NULL AND polar_sub NOT LIKE 'gift:%' AND polar_sub NOT LIKE 'coin:%'"),
       // storage cost: everything in R2, Lasso's no-account pictures included (users.used leaves device accounts out)
       one("SELECT SUM(used_bytes) AS b FROM users"),
       logsP, backupP,
@@ -77,6 +78,7 @@ export function adminStatsRoutes(L) {
       q("newacc", clusters(env).catch(() => [])),   // 3+ new accounts from one network in 7 days (newacc.js)
       q("webuse", webUse(env).catch(() => null)),   // who signed in on the website and customized their page (webuse.js)
       q("tips", tips(env, ctx)),                    // PayPal (paypal.js)
+      q("coins", coinSums(env).catch(() => null)),  // crypto, one by one (coinpay.js)
       q("errors", errorList(env).catch(() => [])),  // serious errors Echo told about (errreports.js)
       q("build", lastBuild(env, ctx, ghFetch)),     // the newest build on GitHub, live (builds.js)
     ]);
@@ -98,7 +100,7 @@ export function adminStatsRoutes(L) {
       active: { d1: active.d1 || 0, d7: active.d7 || 0, d30: active.d30 || 0 },
       plans: byPlan,
       storage: { used_bytes: allUsed.b || users.used || 0 },
-      money: { currency: cur, gross_month: +gross.toFixed(2), net_month: +net.toFixed(2), paying, discounted_free: free, unknown, r2_usd_month: +r2.toFixed(2), domain_usd_month: +domain.toFixed(2), tips: tipsR },
+      money: { currency: cur, gross_month: +gross.toFixed(2), net_month: +net.toFixed(2), paying, discounted_free: free, unknown, r2_usd_month: +r2.toFixed(2), domain_usd_month: +domain.toFixed(2), tips: tipsR, coins: coinsR },
       shares: { total: shares.total || 0, live: shares.live || 0, new_7d: shares.d7 || 0, top: topShares, lasso: lassoLive.n || 0 },
       logs, log_list: logList, backup, top, over, people,
       profiles: { total: profs.n || 0, new_7d: profs.d7 || 0, follows: fl.n || 0 },

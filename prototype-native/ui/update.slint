@@ -32,12 +32,14 @@ component UpdLink inherits Text {
         mouse-cursor: pointer;
         clicked => { root.clicked(); }
     }
-    // .updlink:hover = underline: Slint has none, so a 1 px line under the text
+    // .updlink:hover = underline: Slint has none, so a 1 px line under the text, as long as the words (the text element
+    // is as wide as the card)
     Rectangle {
         visible: lta.has-hover;
+        x: 0;
         y: parent.height - 1px;
         height: 1phx;
-        width: parent.width;
+        width: min(parent.width, root.preferred-width);
         background: T.accent;
     }
 }

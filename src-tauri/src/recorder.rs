@@ -35,6 +35,8 @@ pub use captions::*;
 // smaller copies: fit for Discord, AV1 shrink, H.264 copies
 #[path = "recorder/shrink.rs"]
 mod shrink;
+#[path = "recorder/fitshape.rs"]
+pub mod fitshape; // what a size-limited copy gives up first: resolution or frame rate
 pub use shrink::*;
 // Echo Cloud account: server calls, keys, plan, profile, file list
 #[path = "recorder/echocloud.rs"]
@@ -62,14 +64,23 @@ pub use encproof::ENC_SKIP_OFF;
 // own S3 servers: folders that look like files, and a test file before a new account is kept
 #[path = "recorder/s3check.rs"]
 mod s3check;
+#[path = "recorder/ownserver.rs"]
+mod ownserver; // own servers and NAS folders: address, kind, keys, a share that isn't mounted
+#[path = "recorder/filenkey.rs"]
+mod filenkey; // Filen's API key through its own tool
 // saving a clip: joining the buffer's parts and sound tracks
 #[path = "recorder/save.rs"]
 mod save;
+#[path = "recorder/brokenpiece.rs"]
+mod brokenpiece; // pieces a save leaves out: ffmpeg can't open them
 pub use save::*;
 // recording the replay buffer: start / stop, video input, health, self-test
 #[path = "recorder/capture.rs"]
 mod capture;
 pub use capture::*;
+// the input -thread_queue_size check, also used by framepipe's test
+#[cfg(test)]
+pub(crate) use capture::no_tqs;
 // the sound: microphones, desktop sound, per-app tracks, call detection, the mixer and the audio thread
 #[path = "recorder/audio.rs"]
 mod audio;

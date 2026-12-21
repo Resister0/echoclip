@@ -1,6 +1,7 @@
 // What an account can do with its share links: a name of its own, a password, a number of views, and the numbers of
 // each clip. Setting a name, a password or a number of views and reading the numbers needs Echo Premium. What is set
 // stays when the plan ends: a link never breaks and a password never falls off by itself.
+import { folderGame } from "./cliptext.js";
 import { checkLinkName, suspendedText, suspension } from "./mod.js";
 const now = () => Math.floor(Date.now() / 1000);
 const DAY = 86400;
@@ -93,10 +94,9 @@ async function numbers(env, userId, id) {
 }
 
 // ----- the page "My links" -----
-const gameOf = (key) => { const p = key.split("/"), f = p.length > 4 ? p[p.length - 2] : ""; return f && !f.startsWith(".") && !/^\d/.test(f) ? f : ""; };
-const view = (x) => ({ id: x.id, name: x.slug || "", title: x.title || x.key.split("/").pop().replace(/\.mp4$/i, ""), game: gameOf(x.key), path: x.key.split("/").slice(2).join("/"),
+const view = (x) => ({ id: x.id, name: x.slug || "", title: x.title || x.key.split("/").pop().replace(/\.mp4$/i, ""), game: x.game ?? folderGame(x.key), path: x.key.split("/").slice(2).join("/"),
   created: x.created, expires: x.expires, thumb: !!x.thumb, dur: x.dur || 0, views: x.views || 0, password: !!x.pw, max_views: x.max_views || 0, opens: x.opens || 0, hidden: !!x.hidden,
-  public: x.public === 1 && !x.hidden && !x.gate, locked: x.public < 0, talk: !!x.talk, likes: x.likes || 0, comments: x.comments || 0 });
+  public: x.public === 1 && !x.hidden && !x.gate, locked: x.public < 0, talk: !!x.talk, likes: x.likes || 0, comments: x.comments || 0, about: x.about || "" });
 export async function myLinks(env, user, premium) {
   const rows = ((await env.DB.prepare("SELECT * FROM shares WHERE user_id = ? AND kind != 'image' AND (expires = 0 OR expires > ?) ORDER BY created DESC LIMIT 1000").bind(user.id, now()).all()).results) || [];
   return { premium, links: rows.map(view), ...(premium ? await numbers(env, user.id) : {}) };
