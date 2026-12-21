@@ -924,8 +924,14 @@ fn register_hotkeys(cfg: &Settings) {
             recorder::log_line(&format!("hotkey {bad} invalid"));
         }
     }
+    // "Echo Clip It" (18 Dec 2026): listens (with its own raw mic capture, voicecmd/) while the switch is on, even
+    // if the mic isn't recorded in clips (muted, push-to-talk, 0 volume or off under Audio); downloads the model when
+    // first needed
+    echo_core::voicecmd::configure(cfg.voice_clip, &cfg.mic_device, &crate::i18n::current());
 }
 fn start_hotkeys() {
+    // 18 Dec 2026: "Echo clip it" / "Echo clip that" saves a clip like the first clip key (voicecmd/)
+    echo_core::voicecmd::on_command(Box::new(|| { std::thread::spawn(|| { let _ = do_save(None); }); }));
     #[cfg(any(windows, target_os = "linux"))]
     echo_core::hotkey::start(Box::new(|secs| match secs {
         0 => { let _ = do_screenshot(); }

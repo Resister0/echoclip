@@ -3539,7 +3539,25 @@
   "Esc": "Esc",
   "exact frames while moving again": "wieder genaue Bilder beim Ziehen",
   "keyframes while moving, the exact frame when the mouse rests": "Schlüsselbilder beim Ziehen, das genaue Bild, wenn die Maus ruht",
-  "up to ≈ {}": "bis zu ≈ {}"
+  "up to ≈ {}": "bis zu ≈ {}",
+  "Couldn't run speech recognition ({})": "Spracherkennung konnte nicht gestartet werden ({})",
+  "Echo Clip It": "Echo Clip It",
+  "Echo Clip It test": "Echo Clip It testen",
+  "Listening… say \"Echo clip it\" or \"Echo clip that\"": "Hört zu… sag „Echo, clipp das“ oder „Echo, mach einen Clip“",
+  "Preparing speech recognition (the first time it downloads ~45 MB)…": "Spracherkennung wird vorbereitet (beim ersten Mal werden ~82 MB heruntergeladen)…",
+  "Say \"Echo clip it\" or \"Echo clip that\" during the 5 seconds. Nothing is saved.": "Sag „Echo, clipp das“ oder „Echo, mach einen Clip“ während der 5 Sekunden. Nichts wird gespeichert.",
+  "Say \"Echo clip it\" or \"Echo clip that\" in your mic and Echo saves a clip, like pressing your clip key. Works in the background (VR, or when every key is taken), even while your voice isn't recorded in clips (mic muted or off). The first time, Echo downloads a small speech model (~45 MB).": "Sag „Echo, clipp das“ oder „Echo, mach einen Clip“ in dein Mikro, und Echo speichert einen Clip, als würdest du deine Speichern-Taste drücken. Funktioniert im Hintergrund (VR oder wenn jede Taste belegt ist), auch wenn deine Stimme nicht in Clips aufgenommen wird (Mikrofon stummgeschaltet oder aus). Beim ersten Mal lädt Echo ein kleines Sprachmodell herunter (~82 MB).",
+  "Test voice": "Stimme testen",
+  "Voice": "Stimme",
+  "no microphone found": "kein Mikrofon gefunden",
+  "speech recognition isn't ready": "Spracherkennung ist noch nicht bereit",
+  "speech recognition isn't ready yet": "Spracherkennung ist noch nicht bereit",
+  "speech recognition took too long": "Spracherkennung hat zu lange gedauert",
+  "the mic stopped (unplugged?)": "das Mikrofon wurde getrennt (abgesteckt?)",
+  "× Couldn't test Echo Clip It: {}": "× Echo Clip It konnte nicht getestet werden: {}",
+  "× Heard \"{}\" - not the command. Try \"Echo clip it\".": "× Gehört: „{}“ – das ist nicht der Befehl. Versuch es mit „Echo, clipp das“.",
+  "× Heard nothing - is the mic muted, or too quiet?": "× Nichts gehört – ist das Mikro stummgeschaltet oder zu leise?",
+  "✓ Heard \"{}\" - Echo Clip It works.": "✓ Gehört: „{}“ – Echo Clip It funktioniert."
  },
  "version": 44
 }

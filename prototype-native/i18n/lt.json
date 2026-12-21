@@ -3539,7 +3539,25 @@
   "Esc": "Esc",
   "exact frames while moving again": "vėl tikslūs kadrai velkant",
   "keyframes while moving, the exact frame when the mouse rests": "pagrindiniai kadrai velkant, tikslus kadras, kai pelė sustoja",
-  "up to ≈ {}": "iki ≈ {}"
+  "up to ≈ {}": "iki ≈ {}",
+  "Couldn't run speech recognition ({})": "Nepavyko paleisti kalbos atpažinimo ({})",
+  "Echo Clip It": "Echo Clip It",
+  "Echo Clip It test": "Testuoti Echo Clip It",
+  "Listening… say \"Echo clip it\" or \"Echo clip that\"": "Klausoma… pasakyk „Echo, išsaugok klipą“ arba „Echo, išsaugok tai“",
+  "Preparing speech recognition (the first time it downloads ~45 MB)…": "Ruošiamas kalbos atpažinimas (pirmą kartą atsisiųs ~82 MB)…",
+  "Say \"Echo clip it\" or \"Echo clip that\" during the 5 seconds. Nothing is saved.": "Per 5 sekundes pasakyk „Echo, išsaugok klipą“ arba „Echo, išsaugok tai“. Niekas neįrašoma.",
+  "Say \"Echo clip it\" or \"Echo clip that\" in your mic and Echo saves a clip, like pressing your clip key. Works in the background (VR, or when every key is taken), even while your voice isn't recorded in clips (mic muted or off). The first time, Echo downloads a small speech model (~45 MB).": "Pasakyk į mikrofoną „Echo, išsaugok klipą“ arba „Echo, išsaugok tai“, ir Echo išsaugos klipą taip, lyg paspaustum išsaugojimo klavišą. Veikia fone (VR arba kai visi klavišai užimti), net kai tavo balsas neįrašomas į klipus (mikrofonas nutildytas arba išjungtas). Pirmą kartą Echo atsisiųs nedidelį kalbos modelį (~82 MB).",
+  "Test voice": "Testuoti balsą",
+  "Voice": "Balsas",
+  "no microphone found": "mikrofonas nerastas",
+  "speech recognition isn't ready": "kalbos atpažinimas dar neparengtas",
+  "speech recognition isn't ready yet": "kalbos atpažinimas dar neparuoštas",
+  "speech recognition took too long": "kalbos atpažinimas užtruko per ilgai",
+  "the mic stopped (unplugged?)": "mikrofonas sustojo (atjungtas?)",
+  "× Couldn't test Echo Clip It: {}": "× Nepavyko testuoti Echo Clip It: {}",
+  "× Heard \"{}\" - not the command. Try \"Echo clip it\".": "× Išgirdau „{}“ – tai ne komanda. Pabandyk „Echo, išsaugok klipą“.",
+  "× Heard nothing - is the mic muted, or too quiet?": "× Nieko neišgirdau – mikrofonas nutildytas arba per tylu?",
+  "✓ Heard \"{}\" - Echo Clip It works.": "✓ Išgirdau „{}“ – Echo Clip It veikia."
  },
  "version": 46
 }

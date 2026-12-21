@@ -3539,7 +3539,25 @@
   "Esc": "Esc",
   "exact frames while moving again": "weer exacte frames tijdens het slepen",
   "keyframes while moving, the exact frame when the mouse rests": "keyframes tijdens het slepen, het exacte frame als de muis stilstaat",
-  "up to ≈ {}": "tot ≈ {}"
+  "up to ≈ {}": "tot ≈ {}",
+  "Couldn't run speech recognition ({})": "Kon spraakherkenning niet starten ({})",
+  "Echo Clip It": "Echo Clip It",
+  "Echo Clip It test": "Echo Clip It testen",
+  "Listening… say \"Echo clip it\" or \"Echo clip that\"": "Luisteren… zeg \"Echo, clip dit\" of \"Echo, sla de clip op\"",
+  "Preparing speech recognition (the first time it downloads ~45 MB)…": "Spraakherkenning wordt voorbereid (de eerste keer downloadt ~82 MB)…",
+  "Say \"Echo clip it\" or \"Echo clip that\" during the 5 seconds. Nothing is saved.": "Zeg \"Echo, clip dit\" of \"Echo, sla de clip op\" tijdens de 5 seconden. Er wordt niets opgeslagen.",
+  "Say \"Echo clip it\" or \"Echo clip that\" in your mic and Echo saves a clip, like pressing your clip key. Works in the background (VR, or when every key is taken), even while your voice isn't recorded in clips (mic muted or off). The first time, Echo downloads a small speech model (~45 MB).": "Zeg \"Echo, clip dit\" of \"Echo, sla de clip op\" in je microfoon en Echo slaat een clip op, alsof je op je opslaantoets drukt. Werkt op de achtergrond (VR, of wanneer elke toets al bezet is), zelfs wanneer je stem niet in clips wordt opgenomen (microfoon gedempt of uit). De eerste keer downloadt Echo een klein spraakmodel (~82 MB).",
+  "Test voice": "Stem testen",
+  "Voice": "Stem",
+  "no microphone found": "geen microfoon gevonden",
+  "speech recognition isn't ready": "spraakherkenning is nog niet klaar",
+  "speech recognition isn't ready yet": "spraakherkenning is nog niet klaar",
+  "speech recognition took too long": "spraakherkenning duurde te lang",
+  "the mic stopped (unplugged?)": "de microfoon stopte (losgekoppeld?)",
+  "× Couldn't test Echo Clip It: {}": "× Echo Clip It kon niet worden getest: {}",
+  "× Heard \"{}\" - not the command. Try \"Echo clip it\".": "× Gehoord: \"{}\" - dat is niet de opdracht. Probeer \"Echo, clip dit\".",
+  "× Heard nothing - is the mic muted, or too quiet?": "× Niets gehoord - staat de microfoon uit of is het te zacht?",
+  "✓ Heard \"{}\" - Echo Clip It works.": "✓ Gehoord: \"{}\" - Echo Clip It werkt."
  },
  "version": 44
 }

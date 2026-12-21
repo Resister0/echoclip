@@ -3539,7 +3539,25 @@
   "Esc": "Esc",
   "exact frames while moving again": "quadros exatos de novo ao arrastar",
   "keyframes while moving, the exact frame when the mouse rests": "quadros-chave ao arrastar, o quadro exato quando o mouse para",
-  "up to ≈ {}": "até ≈ {}"
+  "up to ≈ {}": "até ≈ {}",
+  "Couldn't run speech recognition ({})": "Não foi possível executar o reconhecimento de fala ({})",
+  "Echo Clip It": "Echo Clip It",
+  "Echo Clip It test": "Testar Echo Clip It",
+  "Listening… say \"Echo clip it\" or \"Echo clip that\"": "Ouvindo… diga \"Echo, clipeia isso\" ou \"Echo, salva o clipe\"",
+  "Preparing speech recognition (the first time it downloads ~45 MB)…": "Preparando o reconhecimento de fala (na primeira vez, baixa ~82 MB)…",
+  "Say \"Echo clip it\" or \"Echo clip that\" during the 5 seconds. Nothing is saved.": "Diga \"Echo, clipeia isso\" ou \"Echo, salva o clipe\" durante os 5 segundos. Nada é salvo.",
+  "Say \"Echo clip it\" or \"Echo clip that\" in your mic and Echo saves a clip, like pressing your clip key. Works in the background (VR, or when every key is taken), even while your voice isn't recorded in clips (mic muted or off). The first time, Echo downloads a small speech model (~45 MB).": "Diga \"Echo, clipeia isso\" ou \"Echo, salva o clipe\" no microfone e o Echo salva um clipe, como apertar sua tecla de salvar. Funciona em segundo plano (VR ou quando todas as teclas estão ocupadas), mesmo quando sua voz não é gravada nos clipes (microfone mudo ou desligado). Na primeira vez, o Echo baixa um pequeno modelo de fala (~82 MB).",
+  "Test voice": "Testar voz",
+  "Voice": "Voz",
+  "no microphone found": "nenhum microfone encontrado",
+  "speech recognition isn't ready": "o reconhecimento de fala ainda não está pronto",
+  "speech recognition isn't ready yet": "o reconhecimento de fala ainda não está pronto",
+  "speech recognition took too long": "o reconhecimento de fala demorou demais",
+  "the mic stopped (unplugged?)": "o microfone parou (desconectado?)",
+  "× Couldn't test Echo Clip It: {}": "× Não foi possível testar o Echo Clip It: {}",
+  "× Heard \"{}\" - not the command. Try \"Echo clip it\".": "× Ouvi \"{}\" - não é o comando. Tente \"Echo, clipeia isso\".",
+  "× Heard nothing - is the mic muted, or too quiet?": "× Não ouvi nada - o microfone está mudo ou muito baixo?",
+  "✓ Heard \"{}\" - Echo Clip It works.": "✓ Ouvi \"{}\" - o Echo Clip It funciona."
  },
  "version": 45
 }
