@@ -348,7 +348,14 @@ impl Recorder {
         }
         let ends: Vec<f64> = segs.iter().map(|(t, _)| t.duration_since(SystemTime::UNIX_EPOCH).map_or(0.0, |d| d.as_secs_f64())).collect();
         let (need, covered) = pieces_for(&ends, seconds);
-        let start = segs.len().saturating_sub(need);
+        // 21 Dec 2026: a piece ffmpeg can't open stopped every try below and lost the clip (brokenpiece.rs)
+        let mut segs = segs.split_off(segs.len().saturating_sub(need));
+        let before = segs.len();
+        segs.retain(|(_, p)| super::brokenpiece::piece_opens(p));
+        if segs.len() < before {
+            log_line(&format!("save: left out {} broken buffer piece(s) of {before}", before - segs.len()));
+        }
+        let start = 0;
 
         fs::create_dir_all(&cfg.clips_dir).map_err(|e| format!("The clips folder {} isn't there - is its drive connected? ({e})", cfg.clips_dir))?;
         // game in front now, else the last game seen during this clip

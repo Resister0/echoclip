@@ -27,7 +27,7 @@ window.echoOnAccount = window.echoOnAccount || ((fn) => { if (window.echoAccount
   // signed in: the last answer draws at once - my own page gets Customise, a page I follow says Following - so the
   // button doesn't show the signed-out "Follow" first on every page change; the account answer then confirms it
   const memo = (set) => { try { const s = new Set(JSON.parse(localStorage.getItem("echo_site_follows") || "[]")); if (set !== undefined) { if (set) s.add(h); else s.delete(h); localStorage.setItem("echo_site_follows", JSON.stringify([...s].slice(-500))); } return s.has(h); } catch { return false; } };
-  const mine = () => { const a = document.createElement("a"); a.className = b.className; a.href = "/customize"; a.textContent = "Customise"; a.style.cssText = "display:inline-flex;align-items:center;text-decoration:none"; b.replaceWith(a); if (more) more.part("safe", null); };
+  const mine = () => { const a = document.createElement("a"); a.className = b.className; a.dataset.h = b.dataset.h; a.href = "/customize"; a.textContent = "Customise"; a.style.cssText = "display:inline-flex;align-items:center;text-decoration:none"; b.replaceWith(a); if (more) more.part("safe", null); };
   try {
     const last = localStorage.getItem("echo_site_token") && JSON.parse(localStorage.getItem("echo_site_me_last") || "null");
     if (last && last.handle === h) mine(); else if (last && memo()) { on = true; show(); }
@@ -187,7 +187,9 @@ window.echoOnAccount = window.echoOnAccount || ((fn) => { if (window.echoAccount
 // The follower count opens who follows this page: only people who chose to show up in follower lists (Settings > Privacy),
 // the others are counted below the names. Asked when it's opened, never kept.
 (() => {
-  const btn = document.getElementById("fl"), h = document.getElementById("fbtn")?.dataset.h;
+  // 21 Dec 2026: on my own page Follow is already Customise here (drawn from the last answer), so the handle is read
+  // from either - with only #fbtn my own follower count did nothing
+  const btn = document.getElementById("fl"), h = (document.getElementById("fbtn") || document.querySelector('a[href="/customize"][data-h]'))?.dataset.h;
   if (!btn || !h) return;
   const esc = (t) => String(t ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
   const X = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>';

@@ -69,6 +69,8 @@ mod filenkey; // Filen's API key through its own tool
 // saving a clip: joining the buffer's parts and sound tracks
 #[path = "recorder/save.rs"]
 mod save;
+#[path = "recorder/brokenpiece.rs"]
+mod brokenpiece; // pieces a save leaves out: ffmpeg can't open them
 pub use save::*;
 // recording the replay buffer: start / stop, video input, health, self-test
 #[path = "recorder/capture.rs"]
