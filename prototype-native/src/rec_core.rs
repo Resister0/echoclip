@@ -1007,7 +1007,10 @@ pub fn do_save(seconds: Option<u32>) -> Result<String, String> {
         Err(e) => {
             recorder::play_sound(Sound::Failed, &cfg, false);
             toast("Couldn't save clip", e, false);
-            crate::errsend::tell("save", &format!("{e}\n{}", crate::errsend::last_line("save: ffmpeg")));
+            // the second after a restart isn't an error to report (save.rs empty_why)
+            if !e.starts_with(r"Nothing to save yet") {
+                crate::errsend::tell("save", &format!("{e}\n{}", crate::errsend::last_line("save: ffmpeg")));
+            }
         }
     }
     push(Ev::Saved(Some(id), r.clone()));

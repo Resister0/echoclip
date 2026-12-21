@@ -73,7 +73,7 @@ mod tests {
         let free = |_: &str| false;
         assert_eq!(step("The bridge", "Minecraft 2026-11-28", true, false, free), Step::Rename("The bridge".into()));
         // what a file name can't have goes; a path never gets through
-        assert_eq!(step("1v4: clutch?", "x", true, false, free), Step::Rename("1v4 clutch".into()));
+        assert_eq!(step("1v4: clutch?", "x", true, false, free), Step::Rename("1v4\u{A789} clutch".into()));
         let Step::Rename(p) = step("../../.ssh/keys", "x", true, false, free) else { panic!() };
         assert!(!p.contains('/') && !p.contains('\\') && !p.starts_with('.'), "{p}");
         assert_eq!(step("???", "x", true, false, free), Step::Done);

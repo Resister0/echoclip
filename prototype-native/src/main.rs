@@ -584,7 +584,7 @@ fn open_url(u: &str) {
 }
 
 // ---------- Echo's #notes: messages + progress boxes in ONE stack -> notes.rs (2.0.2) ----------
-use notes::{notes_init, prog_box, prog_btn, prog_done, prog_set, toast};
+use notes::{notes_init, prog_box, prog_btn, prog_done, prog_end, prog_set, toast};
 
 // ---------- Home ----------
 thread_local! {
@@ -1376,7 +1376,7 @@ fn main() {
         app.on_folder_new(move |parent, name| {
             let Some(a) = w.upgrade() else { return };
             let full = if parent.is_empty() { name.to_string() } else { format!("{parent}/{name}") };
-            match lib.create_folder(&full) {
+            match lib.create_folder(&crate::file_name::typed_folder(&full)) {
                 Ok(f) => toast(&a, format!("Made folder \"{f}\" - drag clips onto it")),
                 Err(e) => toast(&a, e),
             }
@@ -1387,7 +1387,7 @@ fn main() {
         let (w, lib, sync) = (app.as_weak(), lib.clone(), sync.clone());
         app.on_folder_rename(move |folder, name| {
             let Some(a) = w.upgrade() else { return };
-            let (folder, leaf) = (folder.to_string(), library::clean_folder(&name.replace(['/', '\\'], " ")));
+            let (folder, leaf) = (folder.to_string(), crate::file_name::typed_folder(&name.replace(['/', '\\'], " ")));
             let old_leaf = folder.rsplit('/').next().unwrap_or(&folder).to_string();
             if leaf.is_empty() || leaf == old_leaf {
                 return;

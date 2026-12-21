@@ -12,7 +12,7 @@
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
-const MARK: &str = "no usable output found";
+const MARK: &str = r"no usable output found"; // raw: matched in an error, never shown (the translation extractor skips it)
 /// how long Echo waits quietly before the error is reported (and the tries slow down)
 const HOLD: Duration = Duration::from_secs(300);
 

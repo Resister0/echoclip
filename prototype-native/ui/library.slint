@@ -5,6 +5,8 @@ import { CopyFitRows } from "copyfit.slint";
 import { Over } from "over.slint"; // window height
 import { Focus } from "focus.slint";
 import { Tr } from "i18n.slint"; // app languages (src/i18n.rs)
+import { CtxRow, CtxSep, CtxIc } from "ctxmenu.slint"; // a menu line with its icon
+import { EdgeLight } from "edgelight.slint";
 
 export struct Card {
     idx: int,        // row in the current view
@@ -227,56 +229,6 @@ export global CDrag {
     in-out property <length> py;
 }
 
-// one line of Echo's #ectx menu: 13 px, padding 7 10, radius 7, hover = panel2; .warn = red; .main = bold
-export component CtxRow inherits Rectangle { // exported for the folder menu (foldmenu.slint)
-    in property <string> text;
-    in property <string> right;     // e.g. "›" for a sub-list
-    in property <bool> warn;
-    in property <bool> dead;        // shown, does nothing (Echo's "Already AV1" line)
-    callback clicked;
-    height: 30px;
-    border-radius: T.r-s;
-    background: ta.has-hover && !root.dead ? T.panel2 : transparent;
-    ta := TouchArea {
-        mouse-cursor: root.dead ? MouseCursor.default : MouseCursor.pointer;
-        clicked => {
-            if (!root.dead) {
-                root.clicked();
-            }
-        }
-    }
-    HorizontalLayout {
-        padding-left: 10px;
-        padding-right: 10px;
-        spacing: 10px;
-        Text {
-            text: root.text;
-            font-size: T.fs-s;
-            color: root.dead ? T.muted : root.warn ? #ff8a8a : T.text;
-            vertical-alignment: center;
-            overflow: elide;
-            horizontal-stretch: 1;
-        }
-        if root.right != "": Text {
-            text: root.right;
-            font-size: T.fs-s;
-            color: T.muted;
-            vertical-alignment: center;
-        }
-    }
-}
-
-// #ectx hr
-export component CtxSep inherits Rectangle {
-    height: 9px;
-    Rectangle {
-        x: 2px;
-        width: parent.width - 4px;
-        height: 1phx;
-        background: T.line;
-    }
-}
-
 // The card's right-click menu, drawn like Echo's own menus (#ectx: panel, 1 px line, radius 10, padding 5, deep
 // shadow, no icons) instead of Slint's ContextMenuArea (looked like a plain OS menu - 10 Nov 2026).
 // Echo's card menu had: [Convert to AV1] / Make smaller / Make much smaller / - / Show in folder (an AV1 clip: "Already
@@ -331,7 +283,8 @@ component CardMenu inherits Rectangle {
             }
         }
         body := Rectangle {
-            width: min(360px, max(220px, vl.preferred-width));
+            // 21 Dec 2026: 460, was 360 - "Convert to AV1 (about half the size, same quality)" is longer in Spanish and was cut off
+            width: min(460px, max(220px, vl.preferred-width));
             height: vl.preferred-height;
             background: T.panel;
             border-radius: T.r-m;
@@ -340,27 +293,28 @@ component CardMenu inherits Rectangle {
             drop-shadow-blur: 40px;
             drop-shadow-offset-y: 14px;
             drop-shadow-color: #000000bb;
+            EdgeLight { radius: T.r-m; panel: T.panel; accent: T.accent; } // the soft light on the top edge
             TouchArea { }
             vl := VerticalLayout {
                 padding: 5px;
                 // ----- one clip -----
                 if !root.moving && !root.many: VerticalLayout {
                     CtxRow {
-                        text: Tr.t("Play");
+                        text: Tr.t("Play"); icon: Ic.play;
                         clicked => {
                             Lib.open(data.idx, false);
                             root.done();
                         }
                     }
                     CtxRow {
-                        text: Tr.t(data.fav ? "Remove from favourites" : "Add to favourites");
+                        text: Tr.t(data.fav ? "Remove from favourites" : "Add to favourites"); icon: Ic.star;
                         clicked => {
                             Lib.fav(data.idx);
                             root.done();
                         }
                     }
                     CtxRow {
-                        text: Tr.t(data.picked ? "Deselect" : "Select");
+                        text: Tr.t(data.picked ? "Deselect" : "Select"); icon: Ic.check;
                         clicked => {
                             Lib.pick(data.idx);
                             root.done();
@@ -368,39 +322,39 @@ component CardMenu inherits Rectangle {
                     }
                     CtxSep { }
                     if !data.cloud-only: CtxRow {
-                        text: Tr.t("Rename");
+                        text: Tr.t("Rename"); icon: Ic.edit;
                         clicked => {
                             Lib.renaming = data.idx;
                             root.done();
                         }
                     }
                     CtxRow {
-                        text: Tr.t("Move to");
+                        text: Tr.t("Move to"); icon: Ic.move;
                         right: "›";
                         clicked => { root.moving = true; }
                     }
                     // Echo: nothing to shrink in the cloud; an AV1 clip is as small as it gets
                     if !data.cloud-only: CtxSep { }
                     if !data.cloud-only && Lib.menu-av1: CtxRow {
-                        text: Tr.t("Already AV1 - as small as it gets");
+                        text: Tr.t("Already AV1 - as small as it gets"); icon: CtxIc.av1;
                         dead: true;
                     }
                     if !data.cloud-only && !Lib.menu-av1 && Lib.av1-ok: CtxRow {
-                        text: Tr.t("Convert to AV1 (about half the size, same quality)");
+                        text: Tr.t("Convert to AV1 (about half the size, same quality)"); icon: CtxIc.av1;
                         clicked => {
                             Lib.shrink(data.idx, "av1");
                             root.done();
                         }
                     }
                     if !data.cloud-only && !Lib.menu-av1: CtxRow {
-                        text: Tr.t("Make smaller (about half the size)");
+                        text: Tr.t("Make smaller (about half the size)"); icon: CtxIc.av1;
                         clicked => {
                             Lib.shrink(data.idx, "half");
                             root.done();
                         }
                     }
                     if !data.cloud-only && !Lib.menu-av1: CtxRow {
-                        text: Tr.t("Make much smaller (about a third)");
+                        text: Tr.t("Make much smaller (about a third)"); icon: CtxIc.av1;
                         clicked => {
                             Lib.shrink(data.idx, "third");
                             root.done();
@@ -408,14 +362,14 @@ component CardMenu inherits Rectangle {
                     }
                     CtxSep { }
                     if !data.cloud-only: CtxRow {
-                        text: Tr.t("Show in folder");
+                        text: Tr.t("Show in folder"); icon: CtxIc.open;
                         clicked => {
                             Lib.act(data.idx, "folder");
                             root.done();
                         }
                     }
                     CtxRow {
-                        text: Tr.t("Delete");
+                        text: Tr.t("Delete"); icon: Ic.del;
                         warn: true;
                         clicked => {
                             Lib.act(data.idx, "delete");
@@ -434,7 +388,7 @@ component CardMenu inherits Rectangle {
                         x: 10px;
                     }
                     CtxRow {
-                        text: Tr.t("Combine");
+                        text: Tr.t("Combine"); icon: CtxIc.combine;
                         clicked => {
                             Lib.sel-act("combine");
                             root.done();
@@ -442,26 +396,26 @@ component CardMenu inherits Rectangle {
                     }
                     // 16 Dec 2026: the picked clips in the editor, one after another (Combine makes the file at once)
                     CtxRow {
-                        text: Tr.t("Edit together");
+                        text: Tr.t("Edit together"); icon: Ic.scissors;
                         clicked => {
                             Lib.sel-act("together");
                             root.done();
                         }
                     }
                     CtxRow {
-                        text: Tr.t("Move to");
+                        text: Tr.t("Move to"); icon: Ic.move;
                         right: "›";
                         clicked => { root.moving = true; }
                     }
                     if Lib.av1-ok: CtxRow {
-                        text: Tr.t("Convert to AV1 (about half the size, same quality)");
+                        text: Tr.t("Convert to AV1 (about half the size, same quality)"); icon: CtxIc.av1;
                         clicked => {
                             Lib.sel-act("av1");
                             root.done();
                         }
                     }
                     CtxRow {
-                        text: Tr.t("Favourite");
+                        text: Tr.t("Favourite"); icon: Ic.star;
                         clicked => {
                             Lib.sel-act("fav");
                             root.done();
@@ -469,7 +423,7 @@ component CardMenu inherits Rectangle {
                     }
                     CtxSep { }
                     CtxRow {
-                        text: Tr.t("Delete");
+                        text: Tr.t("Delete"); icon: Ic.del;
                         warn: true;
                         clicked => {
                             Lib.sel-act("delete");
@@ -477,7 +431,7 @@ component CardMenu inherits Rectangle {
                         }
                     }
                     CtxRow {
-                        text: Tr.t("Clear selection");
+                        text: Tr.t("Clear selection"); icon: Ic.x;
                         clicked => {
                             Lib.sel-act("clear");
                             root.done();
@@ -507,14 +461,14 @@ component CardMenu inherits Rectangle {
                             fl-l := VerticalLayout {
                                 alignment: start;
                                 for f in Lib.folders: CtxRow {
-                                    text: f;
+                                    text: f; icon: Ic.folder;
                                     clicked => {
                                         Lib.move-to(data.idx, f);
                                         root.done();
                                     }
                                 }
                                 CtxRow {
-                                    text: Tr.t("Main folder (no folder)");
+                                    text: Tr.t("Main folder (no folder)"); icon: Ic.folder;
                                     clicked => {
                                         Lib.move-to(data.idx, "");
                                         root.done();
@@ -525,7 +479,7 @@ component CardMenu inherits Rectangle {
                     }
                     CtxSep { }
                     CtxRow {
-                        text: Tr.t("New folder…");
+                        text: Tr.t("New folder…"); icon: Ic.plus;
                         clicked => {
                             Lib.move-to(data.idx, "?");
                             root.done();
@@ -1368,6 +1322,8 @@ export component CardView inherits Rectangle {
                     }
                 }
                 CardButtons {
+                    // 21 Dec 2026: 6 px lower, in the middle of the strip under the picture (measured: they sat 6 px high)
+                    padding-top: 6px;
                     data: root.data;
                     hov: root.hov;
                     size-text: data.size;
@@ -1581,6 +1537,7 @@ export component FilterPanel inherits Rectangle {
     drop-shadow-blur: 50px;
     drop-shadow-offset-y: 18px;
     drop-shadow-color: #000000bb;
+    EdgeLight { radius: parent.border-radius; panel: T.panel; accent: T.accent; }
     // swallow clicks so the popup doesn't close when a gap between chips is clicked
     TouchArea { }
     Flickable {

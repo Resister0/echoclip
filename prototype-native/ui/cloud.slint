@@ -2,6 +2,7 @@
 // Delete from the cloud / Stop sharing) and the Echo Cloud space manager (#ecm). Rust: src/cloud.rs.
 import { T, Btn, Ic, Icon, IconBtn, MenuRow, SlantTicks, HoverC } from "theme.slint";
 import { Tr } from "i18n.slint"; // app languages (src/i18n.rs)
+import { EdgeLight } from "edgelight.slint"; // the soft light on a menu's top edge
 
 export struct CmItem {
     label: string,
@@ -232,6 +233,7 @@ export component CloudMenuBody inherits Rectangle {
     drop-shadow-blur: 40px;
     drop-shadow-offset-y: 14px;
     drop-shadow-color: #000000aa;
+    EdgeLight { radius: parent.border-radius; panel: T.panel; accent: T.accent; }
     TouchArea { }
     col := VerticalLayout {
         padding: 6px;
@@ -1045,6 +1047,7 @@ export component SpaceLayer inherits Rectangle {
             drop-shadow-blur: 30px;
             drop-shadow-offset-y: 10px;
             drop-shadow-color: #000000aa;
+            EdgeLight { radius: parent.border-radius; panel: T.panel; accent: T.accent; }
             TouchArea { }
             dl := VerticalLayout {
                 padding: 6px;

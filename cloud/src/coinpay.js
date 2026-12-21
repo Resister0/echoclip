@@ -34,8 +34,16 @@ export function centsOf(x) {
   return Number.isFinite(c) && c >= MIN && c <= MAX ? c : 0;
 }
 
-const ready = (env) => !!env.NOWPAYMENTS_KEY;
+/// 21 Dec 2026: crypto is closed for everybody, the owner too. NOWPayments' terms (8 Dec 2026, 15.1) don't serve people
+/// living in the EU, and Sonela is run from Denmark. It opens again only with another provider whose terms allow it
+/// (STANDARDS S5). The tests open it to keep the code tested for that day.
+export const CLOSED = { now: true };
+const ready = (env) => !CLOSED.now && !!env.NOWPAYMENTS_KEY;
 const isOpen = async (env) => ready(env) && (await flagsFor(env, "")).includes("site_coins");
+/// 21 Dec 2026: Echo Premium isn't sold for crypto for now. With NOWPayments we'd be the seller ourselves (VAT for each EU
+/// country, receipts, refunds), where Polar is the seller for cards. Tips stay on "site_coins": a tip isn't a sale. The
+/// switch "site_coin_plans" brings plans back, for everybody at once (no owner preview: these would be real sales).
+const plansOpen = async (env) => (await isOpen(env)) && (await flagsFor(env, "")).includes("site_coin_plans");
 /// A card takes a month or a year. Nothing renews by itself with crypto, so there a month's plan is paid 3 months at a time:
 /// the same price per month, with a third of the payments to think of (and to lose to network fees).
 export const coinMonths = (interval) => (interval === "month" ? 3 : 12);
@@ -43,7 +51,7 @@ export const coinMonths = (interval) => (interval === "month" ? 3 : 12);
 /// Polar. The website and newer Echos let people pick themselves: the site has a sign-in of its own ("site_", "adm_"), Echo says way = card
 export async function pickPage(env, req, plan, owner, way) {
   if (way === "card" || /^Bearer (site_|adm_)/.test(req.headers.get("authorization") || "")) return "";
-  return ready(env) && (owner || (await isOpen(env))) ? `/pricing?buy=${plan.gb}-${plan.interval}` : "";
+  return (await plansOpen(env)) ? `/pricing?buy=${plan.gb}-${plan.interval}` : "";
 }
 async function ask(env, method, path, b) {
   const r = await fetch(API + path, { method, signal: AbortSignal.timeout(15000), body: b ? JSON.stringify(b) : undefined,
@@ -228,7 +236,8 @@ export function coinRoutes({ userFromToken, isAdminEmail, adminDenied, allow, ne
   return {
     "GET /coin": async (req, env) => {
       const w = await who(req, env);
-      return json({ open: await isOpen(env), owner: w.owner && ready(env), signed: !!w.user, min: MIN / 100 });
+      // open = plans can be paid with crypto (Echo and the plan cards read it); tips / tipsOwner = the tip box
+      return json({ open: await plansOpen(env), tips: await isOpen(env), tipsOwner: w.owner && ready(env), signed: !!w.user, min: MIN / 100 });
     },
     "POST /coin/tip": async (req, env, url) => {
       if (!(await allow(env, `coin:${netOf(req)}`, 10, 3600))) return fail("Too many tries from your network. Try again in an hour.", 429);
@@ -243,7 +252,7 @@ export function coinRoutes({ userFromToken, isAdminEmail, adminDenied, allow, ne
       if (!(await allow(env, `coin:${netOf(req)}`, 10, 3600))) return fail("Too many tries from your network. Try again in an hour.", 429);
       const b = await body(req), w = await who(req, env);
       if (!w.user) return fail("Sign in first", 401);
-      if (!(await may(env, w))) return fail("Crypto can't be used here right now", 503);
+      if (!(await plansOpen(env))) return fail("Echo Premium can't be paid with crypto right now", 503);
       const p = (await plans(env)).find((x) => x.interval === (b.interval === "month" ? "month" : "year") && x.gb === Number(b.gb) && String(x.currency).toLowerCase() === "eur");
       if (!p) return fail("That plan isn't available");
       const u = w.user;
@@ -285,7 +294,7 @@ export function coinRoutes({ userFromToken, isAdminEmail, adminDenied, allow, ne
     },
     "POST /coin/open": async (req, env) => {
       if (!(await who(req, env)).owner) return fail("Not signed in as the owner", 403);
-      if (!ready(env)) return fail("NOWPAYMENTS_KEY isn't set", 409);
+      if (!ready(env)) return fail(CLOSED.now ? "Crypto is closed: NOWPayments doesn't serve people living in the EU" : "NOWPAYMENTS_KEY isn't set", 409);
       await env.DB.prepare("INSERT OR IGNORE INTO switches (name, at, note) VALUES ('site_coins', ?, 'tips and yearly plans with crypto')").bind(now()).run();
       return json({ ok: true });
     },

@@ -308,6 +308,7 @@ echoSay({
 "comments": "kommentarer",
 "follower": "følger",
 "followers": "følgere",
+"here since *": "her siden *",
 "joined": "med siden",
 "just now": "lige nu",
 "like on clips": "like på clips",

@@ -308,6 +308,7 @@ echoSay({
 "comments": "reacties",
 "follower": "volger",
 "followers": "volgers",
+"here since *": "hier sinds *",
 "joined": "lid sinds",
 "just now": "zojuist",
 "like on clips": "like op clips",

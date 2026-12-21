@@ -194,9 +194,14 @@ fn next_job(a: &AppWindow) {
             (1, Some((b, af))) => crate::toast(a, format!("{} → {}", library::fmt_size(b), library::fmt_size(af))),
             _ => {}
         }
-        if let Some(id) = id {
-            crate::prog_set(id, None, Some("Done"), Some(100.0));
-            crate::prog_done(id, 1200);
+        // 21 Dec 2026: "Done" with the tick only when a clip was done; each failure has its own message already
+        match id {
+            Some(id) if ok > 0 => {
+                crate::prog_set(id, None, Some("Done"), Some(100.0));
+                crate::prog_done(id, 1200);
+            }
+            Some(id) => crate::prog_end(id, 0, crate::notes::Kind::Info),
+            None => {}
         }
         return;
     };

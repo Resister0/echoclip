@@ -1,6 +1,7 @@
 // Echo's look, ported from ui/index.html (:root variables, .btn, .ib, .cgrp, .pill, kbd, tooltips, toasts).
 import { Focus } from "focus.slint"; // Esc on a Tab-focused button hands the keys back
 import { Tr } from "i18n.slint"; // app languages (src/i18n.rs)
+import { EdgeLight } from "edgelight.slint"; // the soft light on a menu's top edge
 
 export global T {
     // added to every text weight (ECHO_FONT_BOOST=<n> tries other values)
@@ -175,6 +176,8 @@ export component TipArea {
             Tip.on = false;
         }
     }
+    // 21 Dec 2026: a tip already showing follows its text (the player's volume kept the number from before the drag)
+    changed text => { if (Tip.on && Tip.owner == self.id) { Tip.text = self.text; } }
 }
 
 // A hover tip drawn INSIDE a popup menu (7 Dec 2026). TipArea's tip lives in the window's own layer: positions inside a
@@ -419,8 +422,8 @@ component NoteView inherits Rectangle {
     in property <Note> n;
     in property <bool> first;
     in property <bool> single;   // the only message: a short line before its button (the panel is fitted to it)
-    property <color> k: n.prog ? (n.fin ? T.ok : T.accent) : n.kind == 1 ? T.ok : n.kind == 2 ? T.bad : T.accent;
-    property <color> k-text: n.prog ? (n.fin ? T.ok : T.accent-text) : n.kind == 1 ? T.ok : n.kind == 2 ? T.bad : T.accent-text;
+    property <color> k: n.prog && !n.fin ? T.accent : n.kind == 1 ? T.ok : n.kind == 2 ? T.bad : T.accent;
+    property <color> k-text: n.prog && !n.fin ? T.accent-text : n.kind == 1 ? T.ok : n.kind == 2 ? T.bad : T.accent-text;
     property <bool> shown;
     init => { self.shown = true; }
     property <bool> on: shown && !n.out;
@@ -527,13 +530,13 @@ component NoteView inherits Rectangle {
                     width: 22px;
                     height: 22px;
                     border-radius: self.height / 2;
-                    background: T.ok.with-alpha(0.15);
+                    background: root.k.with-alpha(0.15); // how the job ended (notes.rs prog_end)
                     Icon {
                         width: 16px;
                         height: 16px;
-                        stroke: T.ok;
+                        stroke: root.k-text;
                         stroke-width: 2.6px;
-                        commands: "M6 12.5l4 4L18 8";
+                        commands: n.kind == 1 ? "M6 12.5l4 4L18 8" : n.kind == 2 ? "M12 5.5v8.5 M12 18.5v.1" : "M12 10.5v7.5 M12 6v.1";
                     }
                 }
             }
@@ -1394,6 +1397,7 @@ export component CopyMenuBody inherits Rectangle {
     drop-shadow-blur: 40px;
     drop-shadow-offset-y: 14px;
     drop-shadow-color: #000000aa;
+    EdgeLight { radius: parent.border-radius; panel: T.panel; accent: T.accent; }
     // a click on an empty spot takes the typing focus off the Custom box (its outline goes); Esc still closes
     mfs := FocusScope {
         key-pressed(e) => {

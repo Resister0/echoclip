@@ -308,6 +308,7 @@ echoSay({
 "comments": "комментариев",
 "follower": "подписчик",
 "followers": "подписчиков",
+"here since *": "здесь с *",
 "joined": "здесь с",
 "just now": "только что",
 "like on clips": "лайк на клипах",

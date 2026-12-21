@@ -308,6 +308,7 @@ echoSay({
 "comments": "bình luận",
 "follower": "người theo dõi",
 "followers": "người theo dõi",
+"here since *": "ở đây từ *",
 "joined": "tham gia",
 "just now": "vừa xong",
 "like on clips": "lượt thích trên clip",

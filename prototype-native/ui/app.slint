@@ -1,7 +1,7 @@
 // Echo native UI prototype - library + player in Slint, styled from Echo's ui/index.html (Violet theme).
 import { ListView } from "std-widgets.slint";
 import { T, Ic, Icon, Tip, TipArea, TipLayer, Toast, Notes, Note, ToastLayer, IconBtn, Btn, BarBtn, Badge, Pill, Kbd, MenuRow, MenuSwitchRow, CopyCfg, SlantTicks } from "theme.slint";
-import { ESlider } from "edpanel.slint"; // the mic menu's volume slider
+import { MicMenu, RecMenu } from "micmenu.slint"; // the title bar's mic and Record menus
 export { CopyCfg } // Copy menu sizes + default (copy.rs)
 import { Card, GridRow, FOpt, FLine, Flip, HoverVid, Lib, CDrag, CardView, ListCard, SavingCard, FilterPanel, FPill } from "library.slint";
 import { Play, PlayerView } from "player.slint";
@@ -48,6 +48,7 @@ import "fonts/Cantarell-Bold.otf";
 import "fonts/Cantarell-ExtraBold.otf";
 import "fonts/JetBrainsMono-Regular.ttf";
 import "fonts/JetBrainsMono-SemiBold.ttf";
+import { EdgeLight } from "edgelight.slint"; // the soft light on a menu's top edge
 export { Focus }
 
 export { Fx, FxPart, Pf, PfBadge, PfClip, PfSwatch, Pp, PpOpt, PpBox, PpLink, PpMoment, PpField }
@@ -1207,80 +1208,25 @@ export component AppWindow inherits Window {
                     width: mmbody.width;
                     height: mmbody.height;
                     close-policy: close-on-click-outside;
-                    mmbody := Rectangle {
-                        width: 300px;
-                        height: mmvl.preferred-height;
-                        background: T.panel;
-                        border-radius: T.r-m;
-                        border-width: 1phx;
-                        border-color: T.line;
-                        drop-shadow-blur: 40px;
-                        drop-shadow-offset-y: 14px;
-                        drop-shadow-color: #000000bb;
-                        TouchArea { }
-                        mmvl := VerticalLayout {
-                            padding: 5px;
-                            MenuSwitchRow {
-                                on: root.rec-mic-use;
-                                text: Tr.t("Record my mic");
-                                sub: Tr.t("Your voice goes into clips on its own track.");
-                                toggled => {
-                                    root.rec-mic-use = !root.rec-mic-use;
-                                    S.set("mic", root.rec-mic-use ? "true" : "false");
-                                }
-                            }
-                            // open mic (off) or push-to-talk (on): the same switch as Settings > Audio
-                            MenuSwitchRow {
-                                on: root.rec-ptt;
-                                text: Tr.t("Push-to-talk");
-                                sub: Tr.t("Only record your mic while you hold the push-to-talk key (set it under Hotkeys)");
-                                toggled => {
-                                    root.rec-ptt = !root.rec-ptt;
-                                    S.set("push_to_talk", root.rec-ptt ? "true" : "false");
-                                }
-                            }
-                            VerticalLayout {
-                                padding: 10px;
-                                padding-top: 6px;
-                                spacing: 6px;
-                                HorizontalLayout {
-                                    Text {
-                                        text: Tr.t("Mic volume");
-                                        font-size: T.fs-m;
-                                        color: T.text;
-                                        horizontal-stretch: 1;
-                                    }
-                                    Text {
-                                        text: Math.round(mvs.v * 100) + " %";
-                                        font-family: "JetBrains Mono";
-                                        font-size: T.fs-s;
-                                        color: T.muted;
-                                        vertical-alignment: center;
-                                    }
-                                }
-                                mvs := ESlider {
-                                    value: root.rec-mic-vol;
-                                    lo: 0;
-                                    hi: 2;
-                                    step: 0.05;
-                                    commit(v) => {
-                                        root.rec-mic-vol = v;
-                                        S.set("mic_volume", v);
-                                    }
-                                    reset => {
-                                        root.rec-mic-vol = 1;
-                                        S.set("mic_volume", 1);
-                                    }
-                                }
-                            }
-                            Rectangle { height: 9px; Rectangle { y: 4px; height: 1phx; background: T.line; } }
-                            MenuRow {
-                                text: Tr.t("Audio settings…");
-                                clicked => {
-                                    micmenu.close();
-                                    root.rec-act("audioset");
-                                }
-                            }
+                    mmbody := MicMenu {
+                        mic-use: root.rec-mic-use;
+                        ptt: root.rec-ptt;
+                        vol: root.rec-mic-vol;
+                        set-mic(v) => {
+                            root.rec-mic-use = v;
+                            S.set("mic", v ? "true" : "false");
+                        }
+                        set-ptt(v) => {
+                            root.rec-ptt = v;
+                            S.set("push_to_talk", v ? "true" : "false");
+                        }
+                        set-vol(v) => {
+                            root.rec-mic-vol = v;
+                            S.set("mic_volume", v);
+                        }
+                        audio-settings => {
+                            micmenu.close();
+                            root.rec-act("audioset");
                         }
                     }
                 }
@@ -1318,49 +1264,22 @@ export component AppWindow inherits Window {
                     width: rmbody.width;
                     height: rmbody.height;
                     close-policy: close-on-click-outside;
-                    rmbody := Rectangle {
-                        width: 290px;
-                        height: rmvl.preferred-height;
-                        background: T.panel;
-                        border-radius: T.r-m;
-                        border-width: 1phx;
-                        border-color: T.line;
-                        drop-shadow-blur: 40px;
-                        drop-shadow-offset-y: 14px;
-                        drop-shadow-color: #000000bb;
-                        TouchArea { }
-                        rmvl := VerticalLayout {
-                            padding: 5px;
-                            MenuSwitchRow {
-                                on: root.rec-auto;
-                                text: Tr.t("Record whole games");
-                                sub: Tr.t("Starts when a game opens and saves when it closes.");
-                                // stays open, so the switch is seen moving
-                                toggled => {
-                                    root.rec-auto = !root.rec-auto;
-                                    S.set("auto_record", root.rec-auto ? "true" : "false");
-                                }
-                            }
-                            // 8 Dec 2026: the privacy key's pause, without a key - a plain button (was a switch: it could
-                            // be switched on with nothing recording, and it flicked back): Pause while it records,
-                            // Resume while paused, greyed out otherwise
-                            MenuRow {
-                                text: root.rec-paused ? Tr.t("Resume recording") : Tr.t("Pause recording");
-                                dim: !root.rec-can-pause;
-                                clicked => {
-                                    recmenu.close();
-                                    root.rec-paused = !root.rec-paused;
-                                    root.rec-act("pause");
-                                }
-                            }
-                            Rectangle { height: 9px; Rectangle { y: 4px; height: 1phx; background: T.line; } }
-                            MenuRow {
-                                text: Tr.t("Recording settings…");
-                                clicked => {
-                                    recmenu.close();
-                                    root.rec-act("recset");
-                                }
-                            }
+                    rmbody := RecMenu {
+                        auto: root.rec-auto;
+                        paused: root.rec-paused;
+                        can-pause: root.rec-can-pause;
+                        set-auto(v) => {
+                            root.rec-auto = v;
+                            S.set("auto_record", v ? "true" : "false");
+                        }
+                        pause => {
+                            recmenu.close();
+                            root.rec-paused = !root.rec-paused;
+                            root.rec-act("pause");
+                        }
+                        rec-settings => {
+                            recmenu.close();
+                            root.rec-act("recset");
                         }
                     }
                 }
@@ -2280,6 +2199,7 @@ export component AppWindow inherits Window {
                                 drop-shadow-blur: 40px;
                                 drop-shadow-offset-y: 14px;
                                 drop-shadow-color: #000000aa;
+                                EdgeLight { radius: parent.border-radius; panel: T.panel; accent: T.accent; }
                                 spl := VerticalLayout {
                                     padding: 6px;
                                     MenuRow {
@@ -2548,6 +2468,7 @@ export component AppWindow inherits Window {
                 drop-shadow-blur: 40px;
                 drop-shadow-offset-y: 14px;
                 drop-shadow-color: #000000aa;
+                EdgeLight { radius: parent.border-radius; panel: T.panel; accent: T.accent; }
                 TouchArea { }
                 Flickable {
                     // no drag-scroll inside a PopupWindow: its delayed press reached the cards behind (see FilterPanel)

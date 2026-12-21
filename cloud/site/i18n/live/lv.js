@@ -308,6 +308,7 @@ echoSay({
 "comments": "komentāri",
 "follower": "sekotājs",
 "followers": "sekotāji",
+"here since *": "šeit kopš *",
 "joined": "šeit kopš",
 "just now": "tikko",
 "like on clips": "patīk klipiem",

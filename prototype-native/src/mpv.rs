@@ -264,17 +264,28 @@ fn open_lib() -> Result<libloading::Library, String> {
         }
     }
     // shown as "Can't play: ..." in the player; Linux: say which package brings it
-    let hint = if cfg!(windows) {
-        " - updating the graphics driver usually fixes this"
-    } else {
-        " - install mpv (Fedora/Nobara: mpv-libs, Ubuntu/Debian: libmpv2 or libmpv1, Arch: mpv)"
-    };
+    #[cfg(target_os = "linux")]
+    let hint = linux_hint(echo_core::linuxutil::immutable_os());
+    #[cfg(not(target_os = "linux"))]
+    let hint = " - updating the graphics driver usually fixes this";
     let what = if tried.iter().any(|t| t.ends_with("crashes with this graphics driver")) {
         "the video player library inside Echo doesn't work with this graphics driver"
     } else {
         "libmpv not found"
     };
     lib.ok_or_else(|| format!("{what}{hint} ({})", tried.join("; ")))
+}
+
+/// Linux: what to do when libmpv didn't load. 21 Dec 2026: Bazzite / Silverblue / SteamOS don't install packages the
+/// usual way - a Bazzite player was told to install mpv-libs; the Flatpak has the player inside (like the recorder's
+/// message, screenshare.rs).
+#[cfg_attr(not(target_os = "linux"), allow(dead_code))]
+fn linux_hint(immutable: bool) -> &'static str {
+    if immutable {
+        " - this system doesn't install programs the usual way: use Echo's Flatpak instead, it has the player built in (echoclip.link/download)"
+    } else {
+        " - install mpv (Fedora/Nobara: mpv-libs, Ubuntu/Debian: libmpv2 or libmpv1, Arch: mpv)"
+    }
 }
 
 /// a load error with Windows' own reason ("LoadLibraryExW failed" alone hid which file was missing)
@@ -994,5 +1005,15 @@ mod tests {
         for hw in ["vaapi", "vaapi-copy", "nvdec-copy", "auto-copy", "no", ""] {
             assert!(!needs_copy(hw), "{hw}");
         }
+    }
+}
+
+#[cfg(test)]
+mod hint_tests {
+    #[test]
+    fn immutable_systems_are_sent_to_the_flatpak() {
+        assert!(super::linux_hint(true).contains("Flatpak"));
+        assert!(!super::linux_hint(true).contains("mpv-libs"), "no package they can't install");
+        assert!(super::linux_hint(false).contains("mpv-libs"));
     }
 }

@@ -308,6 +308,7 @@ echoSay({
 "comments": "yorum",
 "follower": "takipçi",
 "followers": "takipçi",
+"here since *": "* tarihinden beri burada",
 "joined": "katıldı",
 "just now": "az önce",
 "like on clips": "kliplerde beğeni",

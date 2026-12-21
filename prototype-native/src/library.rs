@@ -465,7 +465,7 @@ fn group_name(secs: i64, d0: i64) -> String {
         "This week".into()
     } else {
         chrono::DateTime::from_timestamp(secs, 0)
-            .map(|d| d.with_timezone(&chrono::Local).format("%B %Y").to_string())
+            .map(|d| crate::badge_when::in_lang(&d.with_timezone(&chrono::Local), false))
             .unwrap_or_default()
     }
 }

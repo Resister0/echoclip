@@ -5,7 +5,7 @@ import { DatabaseSync } from "node:sqlite";
 import { readFileSync } from "node:fs";
 import { choice, sumOf, wanted } from "../site/buyplan.js";
 import { digits } from "../site/signbox.js";
-import { coinMonths, pickPage } from "../src/coinpay.js";
+import { CLOSED, coinMonths, pickPage } from "../src/coinpay.js";
 import { SWITCH_TABLES } from "../src/switches.js";
 
 const go = (me, coin = true) => [250, 500, 1000].map((gb) => { const c = choice(me, gb, coin); return (c.mine ? "*" : "") + c.go; }).join(" ");
@@ -47,14 +47,18 @@ test("Echo's plan buttons open our page only while crypto is a choice there", as
   const env = { DB: { prepare: (q) => P(q) }, NOWPAYMENTS_KEY: "x" };
   const app = new Request("https://echoclip.link/checkout", { headers: { authorization: "Bearer abc" } }), site = new Request("https://echoclip.link/checkout", { headers: { authorization: "Bearer site_abc" } });
   const year = { gb: 250, interval: "year" }, month = { gb: 250, interval: "month" };
+  assert.equal(await pickPage({ ...env, FLAGS: "site_coins,site_coin_plans" }, app, year, false), "", "closed for good in the code");
+  CLOSED.now = false;
   assert.equal(await pickPage(env, app, year, false), "", "closed: straight to Polar");
-  assert.equal(await pickPage(env, app, year, true), "/pricing?buy=250-year", "the owner tries it before it's open");
-  sql.exec("INSERT INTO switches (name, at, note) VALUES ('site_coins', 1, '')");
-  // the switches are kept for a moment, so another env asks fresh
-  assert.equal(await pickPage({ ...env }, app, month, true), "/pricing?buy=250-month");
-  assert.equal(await pickPage({ ...env }, app, year, true, "card"), "", "a newer Echo has asked already");
-  assert.equal(await pickPage({ ...env }, site, year, true), "", "the website has asked already");
-  assert.equal(await pickPage({ ...env, NOWPAYMENTS_KEY: "" }, app, year, true), "", "no key, no crypto");
+  assert.equal(await pickPage(env, app, year, true), "", "the owner too: plans by crypto would be real sales");
+  // switches set as fixed flags: the ones in the table are kept for a minute
+  assert.equal(await pickPage({ ...env, FLAGS: "site_coins" }, app, year, false), "", "tips open, plans still closed");
+  const both = { ...env, FLAGS: "site_coins,site_coin_plans" };
+  assert.equal(await pickPage(both, app, month, false), "/pricing?buy=250-month", "both open: for everybody");
+  assert.equal(await pickPage(both, app, year, true, "card"), "", "a newer Echo has asked already");
+  assert.equal(await pickPage(both, site, year, true), "", "the website has asked already");
+  assert.equal(await pickPage({ ...both, NOWPAYMENTS_KEY: "" }, app, year, true), "", "no key, no crypto");
+  CLOSED.now = true;
 });
 test("a pasted code keeps its digits", () => {
   assert.equal(digits(" 123 456\n"), "123456");

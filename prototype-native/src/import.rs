@@ -87,8 +87,7 @@ fn paths_in_settings(dir: &Path, depth: u32, out: &mut Vec<PathBuf>) {
             if b[i] == b':' && b[i + 1] == b'\\' && b[i - 1].is_ascii_alphabetic() && (i < 2 || !b[i - 2].is_ascii_alphanumeric()) {
                 let rest = &text[i - 1..];
                 let end = rest.find(|c: char| c == '"' || c == '\'' || c == '\n' || c == '\r' || c == '<' || c == ',').unwrap_or(rest.len());
-                let raw = rest[..end].replace("\\\\", "\\").replace('/', "\\");
-                let q = PathBuf::from(raw.trim_end_matches('\\'));
+                let q = PathBuf::from(settings_path(&rest[..end]));
                 // a clip file (Medal's list of clips, also ones deleted since) -> its folder; folders that are
                 // gone are dropped later (is_dir)
                 let q = if q.extension().is_some_and(|x| VIDEO_EXTS.contains(&x.to_string_lossy().to_lowercase().as_str())) {
@@ -102,6 +101,15 @@ fn paths_in_settings(dir: &Path, depth: u32, out: &mut Vec<PathBuf>) {
             }
         }
     }
+}
+
+/// a Windows path as a settings file writes it (JSON doubles each backslash, some use "/") -> D:\Medal. 21 Dec 2026:
+/// a drive on its own keeps its backslash - D:\ became "D:", which Windows reads as "the current folder on D:", and
+/// the import card said "D:Clips"
+fn settings_path(raw: &str) -> String {
+    let p = raw.replace("\\\\", "\\").replace('/', "\\");
+    let p = p.trim_end_matches('\\');
+    if p.len() == 2 && p.ends_with(':') { format!("{p}\\") } else { p.to_string() }
 }
 
 /// Echo's imported.json: "path in lower case|size" of every file it already copied
@@ -267,5 +275,13 @@ mod tests {
         assert_eq!(line("Outplayed", "/v/Outplayed", 1, "12.0 MB", 0), t("Outplayed: 1 clip (12.0 MB)", "/v/Outplayed", "Import"));
         assert_eq!(line("Outplayed", "/v/Outplayed", 5, "1.20 GB", 1), t("Outplayed: 5 clips (1.20 GB)", "/v/Outplayed · 1 clip already in Echo", "Import"));
         assert_eq!(line("Outplayed", "/v/Outplayed", 5, "1.20 GB", 3), t("Outplayed: 5 clips (1.20 GB)", "/v/Outplayed · 3 clips already in Echo", "Import"));
+    }
+
+    #[test]
+    fn a_drive_on_its_own_keeps_its_backslash() {
+        assert_eq!(super::settings_path("D:\\\\"), "D:\\");
+        assert_eq!(super::settings_path("D:/"), "D:\\");
+        assert_eq!(super::settings_path("D:\\\\Medal\\\\Clips\\\\"), "D:\\Medal\\Clips");
+        assert_eq!(super::settings_path("E:/Videos/Medal"), "E:\\Videos\\Medal");
     }
 }

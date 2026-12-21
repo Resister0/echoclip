@@ -11,6 +11,7 @@ import { Focus } from "focus.slint";
 import { PlayGlyph } from "playbadge.slint"; // the play triangle shared with Home
 import { Tr } from "i18n.slint"; // app languages (src/i18n.rs)
 import { KeysOver } from "keys.slint"; // keys on clips
+import { EdgeLight } from "edgelight.slint"; // the soft light on a menu's top edge
 
 export global Play {
     in-out property <string> title;
@@ -347,6 +348,7 @@ component SpeedMenu inherits Rectangle {
     drop-shadow-blur: 40px;
     drop-shadow-offset-y: 14px;
     drop-shadow-color: #000000aa;
+    EdgeLight { radius: parent.border-radius; panel: T.panel; accent: T.accent; }
     width: 200px;
     height: sl.preferred-height;
     // the box shows the speed again whenever it changes (or a typed value was no good)
@@ -1210,6 +1212,7 @@ export component PlayerView inherits Rectangle {
                 drop-shadow-blur: 40px;
                 drop-shadow-offset-y: 14px;
                 drop-shadow-color: #000000aa;
+                EdgeLight { radius: parent.border-radius; panel: T.panel; accent: T.accent; }
                 TouchArea { }
             }
             mp3l := VerticalLayout {
@@ -2448,6 +2451,7 @@ export component PlayerView inherits Rectangle {
                 drop-shadow-blur: 40px;
                 drop-shadow-offset-y: 14px;
                 drop-shadow-color: #000000aa;
+                EdgeLight { radius: parent.border-radius; panel: T.panel; accent: T.accent; }
                 TouchArea { }
             }
             mp3l2 := VerticalLayout {

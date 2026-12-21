@@ -4,6 +4,7 @@
 import { T, Btn, Icon, IconBtn, MenuRow, Ic } from "theme.slint";
 import { Tr } from "i18n.slint"; // app languages (src/i18n.rs)
 import { PfClip, PBox, DIn, PRow, Label, PSwitch } from "lib_profile_parts.slint";
+import { EdgeLight } from "edgelight.slint"; // the soft light on a menu's top edge
 
 export struct PpOpt { value: string, label: string }
 export struct PpBox { key: string, name: string, on: bool }
@@ -82,6 +83,7 @@ component PSelect inherits Rectangle {
             drop-shadow-blur: 30px;
             drop-shadow-offset-y: 10px;
             drop-shadow-color: #000000aa;
+            EdgeLight { radius: parent.border-radius; panel: T.panel; accent: T.accent; }
             Flickable {
                 content-height: lay.preferred-height;
                 lay := VerticalLayout {

@@ -214,9 +214,11 @@ enum Msg {
 /// names and our own reasons filled in - "name: reason" matched no pack text and stayed English.
 fn result_text(ok: usize, skipped: usize, bad: &[(String, String)], cancelled: bool) -> (String, String) {
     let title = if cancelled {
-        format!("Import cancelled{}", if ok > 0 { format!(" - {ok} added") } else { String::new() })
+        if ok > 0 { format!("Import cancelled - {ok} added") } else { "Import cancelled".to_string() }
+    } else if ok == 1 {
+        "Imported 1 clip".to_string()
     } else if ok > 0 {
-        format!("Imported {ok} clip{}", if ok == 1 { "" } else { "s" })
+        format!("Imported {ok} clips")
     } else if !bad.is_empty() {
         "Nothing imported".to_string()
     } else if skipped > 0 {
@@ -376,7 +378,8 @@ pub fn start(a: &AppWindow, root: PathBuf, clips: PathBuf) {
             };
             RUNNING.with(|r| r.set(false));
             crate::prog_set(id, Some(&title), Some(&text), Some(if ok > 0 { 100.0 } else { -1.0 }));
-            crate::prog_done(id, if failed { 9000 } else { 4000 });
+            let kind = if failed { crate::notes::Kind::Err } else if ok > 0 { crate::notes::Kind::Done } else { crate::notes::Kind::Info };
+            crate::prog_end(id, if failed { 9000 } else { 4000 }, kind);
             if let Some(a) = w.upgrade() {
                 // the library picks the new files up (sync_disk); the Settings lines re-count
                 let _ = &a;

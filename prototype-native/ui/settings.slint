@@ -7,6 +7,7 @@ import { ProfilePanel, ProfileBar } from "lib_profile.slint";
 import { Login } from "cloud.slint"; // the inline cloud login row
 import { FxLayer } from "lib_fx.slint"; // 11 Nov 2026: the background effect behind the page content
 import { Tr } from "i18n.slint"; // app languages (src/i18n.rs)
+import { EdgeLight } from "edgelight.slint"; // the soft light on a menu's top edge
 
 export struct SOpt {
     value: string,
@@ -121,7 +122,7 @@ export global Cp {
 
 // input[type=range]: the slanted ticks of the progress line, filled with the accent up to the value, and a ring knob
 // leaning like the ticks (a soft halo under the mouse); saves when let go (dragging keeps its own value)
-component SSlider inherits Rectangle {
+export component SSlider inherits Rectangle {
     in property <float> value;
     in property <float> lo;
     in property <float> hi: 1;
@@ -307,6 +308,7 @@ export component SDropLayer inherits Rectangle {
             drop-shadow-blur: 30px;
             drop-shadow-offset-y: 10px;
             drop-shadow-color: #000000aa;
+            EdgeLight { radius: parent.border-radius; panel: T.panel; accent: T.accent; }
             TouchArea { }   // gaps between rows don't close it
             // wheel only (a drag-scroll Flickable delays the press on a row)
             Flickable {
@@ -1413,6 +1415,7 @@ component ColorPop inherits Rectangle {
     border-color: #ffffff20;
     drop-shadow-blur: 24px;
     drop-shadow-color: #000a;
+    EdgeLight { radius: parent.border-radius; panel: T.panel; accent: T.accent; }
     TouchArea { }
     // saturation (left -> right) / value (top -> bottom) square
     sq := Rectangle {

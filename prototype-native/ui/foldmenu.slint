@@ -2,7 +2,9 @@
 // folderCtx -> ctxMenu), like the card's menu (library.slint CardMenu). It was Slint's ContextMenuArea: an OS menu on
 // Windows, Slint's fluent menu on Linux. Same lines and actions as before.
 import { T } from "theme.slint";
-import { CtxRow, CtxSep } from "library.slint";
+import { CtxRow, CtxSep, CtxIc } from "ctxmenu.slint";
+import { EdgeLight } from "edgelight.slint";
+import { Ic } from "theme.slint";
 import { Tr } from "i18n.slint"; // app languages (src/i18n.rs)
 
 export component FolderMenu inherits Rectangle {
@@ -43,7 +45,7 @@ export component FolderMenu inherits Rectangle {
             }
         }
         body := Rectangle {
-            width: min(360px, max(220px, vl.preferred-width));
+            width: min(460px, max(220px, vl.preferred-width)); // 21 Dec 2026: as the clip menu (long Spanish lines)
             height: vl.preferred-height;
             background: T.panel;
             border-radius: T.r-m;
@@ -52,34 +54,35 @@ export component FolderMenu inherits Rectangle {
             drop-shadow-blur: 40px;
             drop-shadow-offset-y: 14px;
             drop-shadow-color: #000000bb;
+            EdgeLight { radius: T.r-m; panel: T.panel; accent: T.accent; } // the soft light on the top edge
             TouchArea { }
             vl := VerticalLayout {
                 padding: 5px;
                 CtxRow {
-                    text: Tr.t("New sub-folder…");
+                    text: Tr.t("New sub-folder…"); icon: Ic.plus;
                     clicked => { root.pick(root.real ? "new" : "notreal"); }
                 }
                 CtxRow {
-                    text: Tr.t("Rename folder…");
+                    text: Tr.t("Rename folder…"); icon: Ic.edit;
                     clicked => { root.pick(root.real ? "rename" : "notreal"); }
                 }
                 // Echo's "Merge into <folder>" + "Merge into the main folder" (asks first)
                 if root.real: CtxSep { }
                 for o in root.merge-to: CtxRow {
-                    text: Tr.t("Merge into " + o);
+                    text: Tr.t("Merge into " + o); icon: CtxIc.combine;
                     clicked => { root.pick("merge:" + o); }
                 }
                 if root.real: CtxRow {
-                    text: Tr.t("Merge into the main folder");
+                    text: Tr.t("Merge into the main folder"); icon: CtxIc.combine;
                     clicked => { root.pick("merge:"); }
                 }
                 if root.real && root.empty: CtxRow {
-                    text: Tr.t("Delete folder");
+                    text: Tr.t("Delete folder"); icon: Ic.del;
                     clicked => { root.pick("delete"); }
                 }
                 CtxSep { }
                 CtxRow {
-                    text: Tr.t("Open folder");
+                    text: Tr.t("Open folder"); icon: CtxIc.open;
                     clicked => { root.pick(root.real ? "open" : "notreal"); }
                 }
             }

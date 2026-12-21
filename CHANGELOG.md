@@ -26,6 +26,9 @@ internal builds). Release builds since the open-source switch come from this rep
 - The tip box and the pricing page show the logos of what you can pay with, and say how to get the badge after paying with Apple Pay
 - New profiles are named in the follower lists of the pages they follow. You can turn that off in Settings > Privacy
 ### Fixed
+- Profiles: "here since" and its date are in your language
+- Profiles on phones: a badge's box lies along the bottom of the screen again instead of squeezed next to the badge
+- Customise your page: Favourite game says where its games come from while you have no shared clips
 - The website keeps the language you picked when you move to another page, and the language menu stays on the page you're on where that page exists in your language
 - Profiles are shown in your language (the words on the page; what people wrote stays as they wrote it), and picking a language there stays on the profile
 - Your own profile: the follower count opens the list of who follows you, like on other people's pages
@@ -46,9 +49,21 @@ internal builds). Release builds since the open-source switch come from this rep
 - Editor: M mutes or unmutes the selected sound lane
 - Copy ▾ menu: Resolution (Auto, 1080p, 720p, 480p) and Frame rate (Auto, 30 fps, 60 fps) for copies Echo shrinks for Discord, and for share links. Pick 60 fps to keep smooth motion, a resolution to keep a sharp picture. Auto is what Echo did before, and your pick is remembered
 ### Changed
+- Every menu and drop-down has a soft light along its top edge
+- The buttons on a clip card sit in the middle of the strip under the picture
+- The Record button's menu and the right-click menus of clips and folders have an icon on each line, like the mic menu
+- The mic menu in the top bar has an icon on each row, the same volume slider as Settings > Audio, and Audio settings… shows it opens a page
 - Editor: moving the play head while a clip plays no longer stops it - it plays on from where you let go. Pressing a piece still pauses
 ### Fixed
+- A job that ends without doing anything (an import that finds no videos, a shrink where every clip failed) no longer shows a green tick, and its Cancel button goes once it's over
+- Windows: importing from Medal when its folder is a whole drive (D:\Clips) shows and uses the right folder (it said "D:Clips")
+- Saving a clip right after the recording restarted says to try again in a few seconds, instead of that recording isn't running
+- Languages: the library's month headings, importing clips and the dates on profile badges are in your language ("Junio 2026")
+- Folders and clip names keep a colon you type ("SCP: Secret Laboratory") - Windows can't have one, so it's a look-alike colon
+- The right-click menus of clips and folders are wider, so long lines in other languages aren't cut off
+- Player: the volume's number follows while you drag it (it showed the volume from before)
 - Linux: when the screen was off or not there yet as Echo started (asleep, or right after logging in), recording stayed off until you clicked the status. Echo now starts recording by itself once the screen is back
+- Linux: on Bazzite, Silverblue and SteamOS, a player that can't start now points to Echo's Flatpak instead of an mpv package those systems can't install
 
 ## 2.0.60 - 21 Dec
 Everything in 2.0.59, and one fix on top (the last line).

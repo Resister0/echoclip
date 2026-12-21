@@ -168,7 +168,7 @@ ${pro ? `<section class="cz-sec"><h2>Pictures and loops</h2><p class="cz-fine">T
   <div class="cz-maker" id="cz-maker" hidden></div></section>` : ""}
 <section class="cz-sec"><h2>Text box and favourite game</h2><p class="cz-fine">Two boxes you fill in yourself. Switch them on under Boxes.</p>
   <div class="cz-form"><label>Text box title<input id="cz-nt-t" maxlength="32" placeholder="About me" value="${esc(note.title)}"></label>
-    <label>Favourite game<select id="cz-fav"><option value="">None</option>${myGames.map((g) => `<option${g === c.favgame ? " selected" : ""}>${esc(g)}</option>`).join("")}</select></label>
+    <label>Favourite game<select id="cz-fav"${myGames.length ? "" : " disabled"}><option value="">None</option>${myGames.map((g) => `<option${g === c.favgame ? " selected" : ""}>${esc(g)}</option>`).join("")}</select>${myGames.length ? "" : '<span class="cz-fine">The games of the clips you share show up here.</span>'}</label>
     <label class="wide">Text<textarea id="cz-nt" maxlength="500" rows="4" placeholder="Anything you'd like people to know">${esc(note.text)}</textarea></label></div></section>
 
 <section class="cz-sec"><h2>Boxes</h2><p class="cz-fine">Pick which boxes show and in what order. Empty boxes are hidden.</p>

@@ -308,6 +308,7 @@ echoSay({
 "comments": "komentářů",
 "follower": "sledující",
 "followers": "sledující",
+"here since *": "tady od *",
 "joined": "tady od",
 "just now": "právě teď",
 "like on clips": "lajk u klipů",

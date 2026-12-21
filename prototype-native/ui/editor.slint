@@ -8,6 +8,7 @@ import { Over, OverStill } from "over.slint"; // menus over the video, clicks th
 import { Tr } from "i18n.slint"; // app languages (src/i18n.rs)
 import { ESlider, SwitchRow, Val, AddList, KeyList, KeysFoot, MuteBtn } from "edpanel.slint"; // the side panel's own parts
 import { EdClips, ClipPanel } from "ed_clips.slint"; // Media: your clips + "From a file…" in the side panel (src/lib_cards.rs)
+import { EdgeLight } from "edgelight.slint"; // the soft light on a menu's top edge
 
 export struct EdSeg {
     at: float,
@@ -1991,6 +1992,7 @@ export component EditorView inherits Rectangle {
         drop-shadow-blur: 30px;
         drop-shadow-offset-y: 10px;
         drop-shadow-color: #000000b0;
+        EdgeLight { radius: parent.border-radius; panel: T.panel; accent: T.accent; }
         TouchArea { }
         em := VerticalLayout {
             padding: 6px;
@@ -2111,6 +2113,7 @@ export component EditorView inherits Rectangle {
         drop-shadow-blur: 30px;
         drop-shadow-offset-y: 10px;
         drop-shadow-color: #000000b0;
+        EdgeLight { radius: parent.border-radius; panel: T.panel; accent: T.accent; }
         TouchArea { }
         for im[k] in Ed.emoji: Rectangle {
             x: 10px + mod(k, 9) * 40px;
@@ -2164,6 +2167,7 @@ export component EditorView inherits Rectangle {
         drop-shadow-blur: 40px;
         drop-shadow-offset-y: 14px;
         drop-shadow-color: #000000b0;
+        EdgeLight { radius: parent.border-radius; panel: T.panel; accent: T.accent; }
         TouchArea { }
         ml := VerticalLayout {
             padding: 5px;

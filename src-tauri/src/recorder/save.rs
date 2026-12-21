@@ -326,7 +326,11 @@ impl Recorder {
             if crate::linuxutil::in_flatpak() {
                 return Err("Buffer is empty - recording hasn't started. Look for the \"share your screen\" dialog (it can be behind Echo's window), pick a screen and press Share.".into());
             }
-            return Err("Buffer is empty - recording isn't running. Check the ffmpeg log.".into());
+            let ended = match self.child.lock().unwrap().as_mut().map(|c| c.try_wait()) {
+                Some(Ok(Some(st))) => Some(st.to_string()),
+                _ => None,
+            };
+            return Err(empty_why(self.is_recording() || self.busy(), ended));
         }
         // The newest segment is still being written (ffmpeg holds back its last second or so).
         // Wait until ffmpeg moves on to the next file, so the clip reaches the moment of the keypress.
@@ -1069,6 +1073,17 @@ mod join_list_tests {
 
 /// what a failed save says: with Windows' ransomware protection on, that it may be what blocks it - every save failed
 /// with no hint while recording looked fine (16 Dec 2026, bug hunt R20)
+/// 21 Dec 2026: an empty buffer said "recording isn't running" every time, also in the second after "Start fresh after
+/// each clip" emptied it or while the recorder restarted (a new game, another screen). Those aren't failures; the
+/// error reports from players couldn't tell them apart from a recorder that died.
+fn empty_why(running: bool, ended: Option<String>) -> String {
+    match (running, ended) {
+        (true, _) => "Nothing to save yet - recording started a moment ago. Try again in a few seconds.".into(),
+        (false, Some(st)) => format!("Buffer is empty - the recorder stopped ({st}). Check the recorder log."),
+        (false, None) => "Buffer is empty - recording isn't running. Check the ffmpeg log.".into(),
+    }
+}
+
 fn join_failed(blocked: bool) -> String {
     if blocked {
         "The clip couldn't be written - Windows' ransomware protection (Controlled folder access) may be blocking Echo. Allow Echo's ffmpeg in Windows Security, or pick another clips folder".into()
@@ -1083,5 +1098,18 @@ mod join_failed_tests {
     fn a_blocked_clips_folder_is_named() {
         assert!(super::join_failed(true).contains("Controlled folder access"));
         assert_eq!(super::join_failed(false), "ffmpeg failed to join the clip");
+    }
+}
+
+#[cfg(test)]
+mod empty_why_tests {
+    use super::empty_why;
+
+    #[test]
+    fn an_empty_buffer_says_why() {
+        assert!(empty_why(true, None).starts_with("Nothing to save yet"));
+        assert!(empty_why(true, Some("exit status: 1".into())).starts_with("Nothing to save yet"), "a new recorder runs");
+        assert_eq!(empty_why(false, Some("exit status: 51".into())), "Buffer is empty - the recorder stopped (exit status: 51). Check the recorder log.");
+        assert_eq!(empty_why(false, None), "Buffer is empty - recording isn't running. Check the ffmpeg log.");
     }
 }

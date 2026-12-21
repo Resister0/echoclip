@@ -308,6 +308,7 @@ echoSay({
 "comments": "件のコメント",
 "follower": "フォロワー",
 "followers": "フォロワー",
+"here since *": "*から参加",
 "joined": "参加日",
 "just now": "たった今",
 "like on clips": "クリップへのいいね",

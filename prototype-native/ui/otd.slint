@@ -2,6 +2,7 @@
 // once a day. ✕ = "Hide for today" / "Don't show "On this day" again". Rust: hdr_home.rs (charm).
 import { T, Ic, Icon, IconBtn, Btn, MenuRow } from "theme.slint";
 import { Tr } from "i18n.slint"; // app languages (src/i18n.rs)
+import { EdgeLight } from "edgelight.slint"; // the soft light on a menu's top edge
 
 export global Otd {
     in-out property <bool> show;
@@ -69,6 +70,7 @@ export component OtdBar inherits VerticalLayout {
                 drop-shadow-blur: 40px;
                 drop-shadow-offset-y: 14px;
                 drop-shadow-color: #000000aa;
+                EdgeLight { radius: parent.border-radius; panel: T.panel; accent: T.accent; }
                 pl := VerticalLayout {
                     padding: 6px;
                     MenuRow {

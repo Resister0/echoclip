@@ -3,7 +3,7 @@
 import { test, beforeEach } from "node:test";
 import assert from "node:assert/strict";
 import { DatabaseSync } from "node:sqlite";
-import { COIN_COLUMNS, COIN_TABLES, coinMonths, centsOf, coinPlan, coinRoutes, coinSums, coinsDaily, judge } from "../src/coinpay.js";
+import { CLOSED, COIN_COLUMNS, COIN_TABLES, coinMonths, centsOf, coinPlan, coinRoutes, coinSums, coinsDaily, judge } from "../src/coinpay.js";
 import { BADGE_TABLES, SUPPORTER_COLUMNS, badgesOf, supporterOf } from "../src/badges.js";
 import { PLAN_COLUMNS, settle } from "../src/planstate.js";
 import { SWITCH_TABLES } from "../src/switches.js";
@@ -33,9 +33,10 @@ const buy = async (who, gb, status, more, interval = "year") => { const r = awai
 const near = (a, b, why) => assert.ok(Math.abs(a - b) < 3 * DAY, `${why}: ${a} is not near ${b}`);
 
 beforeEach(() => {
+  CLOSED.now = false;
   PAY = payStand(); limit = true; mails = []; alerts = [];
   globalThis.fetch = async (u, i) => (String(u).includes("hook.invalid") ? (alerts.push(JSON.parse(i.body).content), new Response("{}")) : PAY.fetch(u, i));
-  env = { DB: d1(), FLAGS: "site_coins", NOWPAYMENTS_KEY: "k", ALERT_WEBHOOK: "https://hook.invalid/x" };
+  env = { DB: d1(), FLAGS: "site_coins,site_coin_plans", NOWPAYMENTS_KEY: "k", ALERT_WEBHOOK: "https://hook.invalid/x" };
   for (const q of [...COIN_TABLES, ...TIP_TABLES, ...BADGE_TABLES, ...SWITCH_TABLES, "CREATE TABLE profiles (user_id TEXT, handle TEXT)", "CREATE TABLE mods (user_id TEXT, level TEXT)",
     `CREATE TABLE users (id TEXT PRIMARY KEY, email TEXT, plan TEXT DEFAULT 'free', quota_bytes INTEGER DEFAULT ${FREE}, polar_sub TEXT, plan_until INTEGER DEFAULT 0, plan_ends INTEGER DEFAULT 0, sub_cents INTEGER DEFAULT -1, sub_currency TEXT, over_since INTEGER DEFAULT 0, over_stage INTEGER DEFAULT 0, over_removed INTEGER DEFAULT 0, ${PLAN_COLUMNS.map((c) => c.join(" ")).join(", ")})`,
     ...COIN_COLUMNS.map(([c, t]) => `ALTER TABLE coinpays ADD COLUMN ${c} ${t}`), ...SUPPORTER_COLUMNS.map(([c, t]) => `ALTER TABLE supporters ADD COLUMN ${c} ${t}`)]) sql.exec(q);
@@ -193,15 +194,34 @@ test("a lost notice: the thank-you page and the daily job find it; NOWPayments d
 
 test("closed: only the owner, who opens it; switched off again, a payment on its way still arrives", async () => {
   env.FLAGS = "";
-  assert.deepEqual((await call("GET /coin", "tom")).j, { open: false, owner: false, signed: true, min: 5 });
+  assert.deepEqual((await call("GET /coin", "tom")).j, { open: false, tips: false, tipsOwner: false, signed: true, min: 5 });
   assert.equal((await call("POST /coin/tip", "tom", { amount: 5 })).status, 503); assert.equal((await call("POST /coin/plan", "tom", { gb: 250 })).status, 503);
   assert.equal((await call("POST /coin/plan", "", { gb: 250 })).status, 401);
-  assert.equal((await call("GET /coin", "boss")).j.owner, true);
+  assert.equal((await call("GET /coin", "boss")).j.tipsOwner, true);
   await call("POST /coin/tip", "boss", { amount: 5 }); await notice(PAY.coin(last().invoice));
   assert.equal((await call("POST /coin/done", "boss", { coin: last().id })).j.canOpen, true);
   assert.equal((await call("POST /coin/open", "tom")).status, 403); assert.equal((await call("POST /coin/open", "boss")).status, 200);
   assert.equal(sql.prepare("SELECT name FROM switches").get().name, "site_coins");
-  delete env.NOWPAYMENTS_KEY; assert.equal((await call("GET /coin", "boss")).j.owner, false); assert.equal((await call("POST /coin/tip", "boss", { amount: 5 })).status, 503);
+  delete env.NOWPAYMENTS_KEY; assert.equal((await call("GET /coin", "boss")).j.tipsOwner, false); assert.equal((await call("POST /coin/tip", "boss", { amount: 5 })).status, 503);
+});
+
+test("plans closed, tips open: plans can't be paid with crypto, not even by the owner", async () => {
+  env.FLAGS = "site_coins";
+  assert.deepEqual((await call("GET /coin", "boss")).j, { open: false, tips: true, tipsOwner: true, signed: true, min: 5 });
+  for (const who of ["tom", "boss"]) assert.equal((await call("POST /coin/plan", who, { gb: 250 })).status, 503, who);
+  assert.equal((await call("POST /coin/tip", "tom", { amount: 5 })).status, 200);
+  env.FLAGS = "site_coins,site_coin_plans";
+});
+
+test("closed for good: nobody gets crypto, the owner neither, and it can't be opened", async () => {
+  CLOSED.now = true;
+  assert.deepEqual((await call("GET /coin", "boss")).j, { open: false, tips: false, tipsOwner: false, signed: true, min: 5 });
+  for (const who of ["tom", "boss"]) {
+    assert.equal((await call("POST /coin/tip", who, { amount: 5 })).status, 503, who);
+    assert.equal((await call("POST /coin/plan", who, { gb: 250 })).status, 503, who);
+  }
+  assert.match((await call("POST /coin/open", "boss")).j.error, /doesn't serve/);
+  assert.equal(rows().length, 0);
 });
 
 test("too many tries, a silly amount, NOWPayments down", async () => {

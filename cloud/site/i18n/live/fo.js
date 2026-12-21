@@ -308,6 +308,7 @@ echoSay({
 "comments": "viðmerkingar",
 "follower": "fylgjari",
 "followers": "fylgjarar",
+"here since *": "her síðani *",
 "joined": "við síðani",
 "just now": "júst nú",
 "like on clips": "dámar á klippum",

@@ -273,7 +273,7 @@ fn fill(a: &AppWindow, v: &Value, keep: bool) {
         )));
         p.set_since(match pr["created"].as_i64().unwrap_or(0) {
             0 => String::new(),
-            t => chrono::DateTime::from_timestamp(t, 0).map(|d| crate::i18n::tr("here since {}").replace("{}", &d.with_timezone(&chrono::Local).format("%B %Y").to_string())).unwrap_or_default(),
+            t => chrono::DateTime::from_timestamp(t, 0).map(|d| crate::i18n::tr("here since {}").replace("{}", &crate::badge_when::in_lang(&d.with_timezone(&chrono::Local), false))).unwrap_or_default(),
         }.into());
         // a server without these numbers yet shows only the followers
         let mut numbers = vec![short(v["followers"].as_u64().unwrap_or(0))];

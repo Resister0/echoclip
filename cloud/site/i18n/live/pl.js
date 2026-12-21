@@ -308,6 +308,7 @@ echoSay({
 "comments": "komentarzy",
 "follower": "obserwujący",
 "followers": "obserwujących",
+"here since *": "tu od *",
 "joined": "data dołączenia",
 "just now": "przed chwilą",
 "like on clips": "polubienie klipów",

@@ -308,6 +308,7 @@ echoSay({
 "comments": "komentarų",
 "follower": "sekėjas",
 "followers": "sekėjai",
+"here since *": "čia nuo *",
 "joined": "čia nuo",
 "just now": "ką tik",
 "like on clips": "patiktukas klipams",
