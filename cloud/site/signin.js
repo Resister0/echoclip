@@ -58,7 +58,8 @@
     going = false; busy(e.target, false);
     if (r.no || !r.x.token) { cd.value = ""; cd.focus(); draw(); return err(r.no || "That didn't work. Try again in a moment."); }
     try { localStorage.setItem(KEY, r.x.token); sessionStorage.removeItem("echo_site_me"); } catch { return err("This browser keeps no sign-ins (private window, or storage switched off)."); }
-    location.href = next;
+    // somebody new starts with their profile, unless they were on their way somewhere
+    location.href = r.x.made && next === "/" ? "/customize" : next;
   };
   cd.oninput = () => { draw(); if (cd.value.length === 6) $("si-code").requestSubmit(); };
   cd.onfocus = cd.onblur = cd.onclick = cd.onkeyup = draw;

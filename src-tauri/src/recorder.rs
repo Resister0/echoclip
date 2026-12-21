@@ -55,14 +55,30 @@ mod linkback;
 #[path = "recorder/clouds.rs"]
 mod clouds;
 pub use clouds::*;
+// Windows backups: an encoder that never opened isn't picked again
+#[path = "recorder/encproof.rs"]
+mod encproof;
+pub use encproof::ENC_SKIP_OFF;
+// own S3 servers: folders that look like files, and a test file before a new account is kept
+#[path = "recorder/s3check.rs"]
+mod s3check;
+#[path = "recorder/ownserver.rs"]
+mod ownserver; // own servers and NAS folders: address, kind, keys, a share that isn't mounted
+#[path = "recorder/filenkey.rs"]
+mod filenkey; // Filen's API key through its own tool
 // saving a clip: joining the buffer's parts and sound tracks
 #[path = "recorder/save.rs"]
 mod save;
+#[path = "recorder/brokenpiece.rs"]
+mod brokenpiece; // pieces a save leaves out: ffmpeg can't open them
 pub use save::*;
 // recording the replay buffer: start / stop, video input, health, self-test
 #[path = "recorder/capture.rs"]
 mod capture;
 pub use capture::*;
+// the input -thread_queue_size check, also used by framepipe's test
+#[cfg(test)]
+pub(crate) use capture::no_tqs;
 // the sound: microphones, desktop sound, per-app tracks, call detection, the mixer and the audio thread
 #[path = "recorder/audio.rs"]
 mod audio;
@@ -1612,7 +1628,8 @@ pub fn copy_text(text: &str) -> Result<(), String> {
     }
     #[cfg(not(windows))]
     {
-        wl_copy(&[], text.as_bytes())
+        // without wl-copy / xclip (the Flatpak on X11): the clipboard straight (linuxutil::clip_text)
+        wl_copy(&[], text.as_bytes()).or_else(|e| crate::linuxutil::clip_text(text).map_err(|_| e))
     }
 }
 
@@ -1627,6 +1644,7 @@ pub fn copy_to_clipboard(path: &str) -> Result<(), String> {
         let abs = fs::canonicalize(path).map_err(err)?;
         let uri = format!("file://{}", uri_escape(&abs.to_string_lossy()));
         wl_copy(&["--type", "text/uri-list"], format!("{uri}\r\n").as_bytes())
+            .or_else(|e| crate::linuxutil::clip_files(std::slice::from_ref(&abs)).map_err(|_| e))
     }
 }
 

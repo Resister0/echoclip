@@ -98,6 +98,16 @@
 
   <!-- ci/build.yml adds a <release> for every publish to the public repo's copy of this file (newest first) -->
   <releases>
+    <release version="2.0.60" date="2026-12-21">
+      <description>
+        <p>Keys on clips: turn it on and your clips show the keys and mouse clicks you pressed. Auto-clips mark where you died in Counter-Strike 2 and Dota 2 and now cover Rob Run, a mic menu in the top bar sets push-to-talk and mic volume, and the trim bar's kept part can be dragged. Echo Premium can be bought right in Settings, with card or crypto. Fixes: Valorant in stretched fullscreen records smoothly, Echo records on PCs whose AMD encoder won't open, the editor's play head drags smoothly, your own NAS and S3 server work more reliably, and the Flatpak records and takes hotkeys on X11 desktops like XFCE. A clip also no longer fails to save when one piece of the replay buffer is broken.</p>
+      </description>
+    </release>
+    <release version="2.0.59" date="2026-12-21">
+      <description>
+        <p>Keys on clips: turn it on and your clips show the keys and mouse clicks you pressed. Auto-clips mark where you died in Counter-Strike 2 and Dota 2 and now cover Rob Run, a mic menu in the top bar sets push-to-talk and mic volume, and the trim bar's kept part can be dragged. Echo Premium can be bought right in Settings, with card or crypto. Fixes: Valorant in stretched fullscreen records smoothly, Echo records on PCs whose AMD encoder won't open, the editor's play head drags smoothly, your own NAS and S3 server work more reliably, and the Flatpak records and takes hotkeys on X11 desktops like XFCE.</p>
+      </description>
+    </release>
     <release version="2.0.58" date="2026-12-16">
       <description>
         <p>Updates are much more reliable: updating from inside Echo no longer stops with "Failed to kill Echo", an update that fails opens Echo again instead of leaving it closed, and a version that crashes at start now gets the fix by itself. On Linux, updates no longer close Echo for good on some desktops, and a new version is tested before it replaces the working one. The Flatpak Echo now records on X11 desktops like XFCE.</p>
@@ -236,16 +246,6 @@
     <release version="2.0.31" date="2026-12-01">
       <description>
         <p>Echo updates itself while it's in the tray, more voice apps on the voice chat track, a clearer choice of what Echo records, a lost-frames count, the same fonts on Windows and Linux, and many fixes.</p>
-      </description>
-    </release>
-    <release version="2.0.30" date="2026-11-30">
-      <description>
-        <p>Echo in 18 more languages, a new first-start setup, new clip cards and Settings look, separate Record quality, Record sound fixes, a privacy key, big share links play in Discord again, and fixes for Storage's Saved twice and the upload box.</p>
-      </description>
-    </release>
-    <release version="2.0.29" date="2026-11-30">
-      <description>
-        <p>Fixes "Saved twice" in Storage picking clips that are not doubles, a language list in Settings, and Storage comes back after the player.</p>
       </description>
     </release>
   </releases>

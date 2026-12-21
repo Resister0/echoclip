@@ -765,6 +765,13 @@ mod ver_tests {
         // update_refuses_an_older_version (16 Dec 2026): what the automatic offer needs
         assert!(!ver_gt("2.0.50", "2.0.56") && !ver_gt("", "2.0.56") && !ver_gt("garbage", "2.0.56"));
     }
+
+    /// a beta's whole number goes along, and nothing in a server's answer can change the address
+    #[test]
+    fn changes_address() {
+        assert_eq!(super::changes_path("2.0.58", "2.0.59-beta.5"), "/changes?since=2.0.58&to=2.0.59-beta.5");
+        assert_eq!(super::changes_path("2.0.59-beta.4", "2.0.59&x=/../a b"), "/changes?since=2.0.59-beta.4&to=2.0.59x..ab");
+    }
 }
 
 /// installed copy that can replace itself (Windows: next to uninstall.exe; Linux: the AppImage)
@@ -827,13 +834,44 @@ fn linux_update_cmd() -> Option<String> {
     }
 }
 
+/// 16 Dec 2026: the Flatpak can't replace itself, and its card's "Download" only opened the website (the stable
+/// download, nothing at all on a desktop without the portal that opens links - an Xfce PC). It copies the flatpak
+/// command for the version on offer instead: a Stable is an update from Echo's Flatpak repo, a beta is the beta file
+/// (ci/flatpak-repo.sh), installed next to the Stable one. A beta install that gets a Stable goes back to it.
+fn flatpak_update_cmd(new: &str, own_branch: &str) -> String {
+    let app = "link.echoclip.Echo";
+    // the download / update first: Echo is closed only once it worked, and always started again. Inside sh -c: fish
+    // reads { } and ( ) its own way (no ' in the commands)
+    let cmd = if new.contains("-beta") {
+        let url = "https://flatpak.echoclip.link/beta/echo-beta.flatpak";
+        format!("cd /tmp && (curl -fLO {url} || wget -O echo-beta.flatpak {url}) && {{ flatpak kill {app}; flatpak install -y --user --reinstall echo-beta.flatpak; (nohup flatpak run --branch=beta {app} >/dev/null 2>&1 &) }}")
+    } else {
+        let back = if own_branch == "beta" { format!("flatpak uninstall -y --user {app}//beta; ") } else { String::new() };
+        format!("flatpak update -y {app}//stable && {{ flatpak kill {app}; {back}(nohup flatpak run --branch=stable {app} >/dev/null 2>&1 &) }}")
+    };
+    format!("sh -c '{cmd}'")
+}
+
+/// the branch this Flatpak runs from ("stable" / "beta"), from /.flatpak-info's [Instance]
+fn flatpak_branch(info: &str) -> String {
+    info.lines().skip_while(|l| l.trim() != "[Instance]").skip(1).take_while(|l| !l.starts_with('['))
+        .find_map(|l| l.trim().strip_prefix("branch=")).unwrap_or("stable").to_string()
+}
+
+fn in_flatpak() -> bool {
+    #[cfg(target_os = "linux")]
+    return echo_core::linuxutil::in_flatpak();
+    #[cfg(not(target_os = "linux"))]
+    false
+}
+
 /// the card's button: Echo's updCheck labels
-fn install_label() -> &'static str {
+pub(crate) fn install_label() -> &'static str {
     if can_self_update() {
         "Restart Echo"
     } else if pkg_managed() {
         "How to update"
-    } else if linux_update_cmd().is_some() {
+    } else if in_flatpak() || linux_update_cmd().is_some() {
         "Copy update command"
     } else {
         "Download"
@@ -874,9 +912,15 @@ fn fill_older(a: &AppWindow, list: &[(String, String)], after: bool) {
     u.set_all(if rest > 0 { format!("+ {rest} older update{} on echoclip.link", if rest > 1 { "s" } else { "" }) } else { "All changes on echoclip.link".into() }.into());
 }
 
-fn changes_since(since: &str) -> Vec<(String, String)> {
-    let v = crate::lib_net::ec_call("GET", &format!("/changes?since={since}"), "", None).unwrap_or_default();
+/// the updates after `since`, up to `to` (the server needs it to know that a Stable Echo is on its way to a beta)
+fn changes_since(since: &str, to: &str) -> Vec<(String, String)> {
+    let v = crate::lib_net::ec_call("GET", &changes_path(since, to), "", None).unwrap_or_default();
     v["releases"].as_array().map(|a| a.iter().filter_map(|r| Some((r["version"].as_str()?.to_string(), r["notes"].as_str().unwrap_or("").to_string()))).collect()).unwrap_or_default()
+}
+
+fn changes_path(since: &str, to: &str) -> String {
+    let clean = |v: &str| v.chars().filter(|c| c.is_ascii_alphanumeric() || ".-".contains(*c)).collect::<String>();
+    format!("/changes?since={}&to={}", clean(since), clean(to))
 }
 
 /// "Updated to Echo X" once after an update (settings.json native_seen_version = the last version that ran).
@@ -913,7 +957,8 @@ fn whats_new(a: &AppWindow) {
         return;
     }
     let w = a.as_weak();
-    crate::lib_net::bg(move || changes_since(&seen), move |list| {
+    let to = cur.clone();
+    crate::lib_net::bg(move || changes_since(&seen, &to), move |list| {
         let Some(a) = w.upgrade() else { return };
         let u = a.global::<Upd>();
         // an update check took the card meanwhile
@@ -1002,6 +1047,15 @@ fn lang_pack(l: &serde_json::Value) {
     }
 }
 
+thread_local! {
+    static RETRY_PENDING: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+/// take (true) or give back (false) the one waiting offline retry; true = it was free and is now taken
+fn retry_slot(take: bool) -> bool {
+    RETRY_PENDING.with(|r| if take { !r.replace(true) } else { r.set(false); false })
+}
+
 pub fn check_updates(a: &AppWindow, by_hand: bool) {
     let cur = version();
     if cur == "0.1.0" {
@@ -1078,6 +1132,7 @@ pub fn check_updates(a: &AppWindow, by_hand: bool) {
             }
             if let Some(f) = v.get("flags").and_then(|x| x.as_array()) {
                 crate::autoclip::set_flags(f.iter().filter_map(|x| x.as_str().map(String::from)).collect());
+                crate::errsend::tell_last_crash();
             }
             // 8 Dec 2026: the Dev code isn't right (any more) - the admin page changed it. The server already answered
             // for Stable; Echo moves itself there too, so Settings says Stable and it stops sending the old code
@@ -1094,7 +1149,7 @@ pub fn check_updates(a: &AppWindow, by_hand: bool) {
             if v.get("version").and_then(|x| x.as_str()).unwrap_or("").is_empty() {
                 return Ok(None);
             }
-            let list = changes_since(&cur2);
+            let list = changes_since(&cur2, v["version"].as_str().unwrap_or(""));
             Ok(Some((v, list)))
         },
         move |r| {
@@ -1130,13 +1185,17 @@ pub fn check_updates(a: &AppWindow, by_hand: bool) {
                         set_upd_state(format!("Couldn't check: {e}"));
                     } else {
                         // offline at start (right after boot / sleep) waited 4 h for the next check: try again in
-                        // 15 min (one chain; it ends at the first answer)
-                        let w = a.as_weak();
-                        slint::Timer::single_shot(Duration::from_secs(15 * 60), move || {
-                            if let Some(a) = w.upgrade() {
-                                check_updates(&a, false);
-                            }
-                        });
+                        // 15 min - one retry waiting at a time (17 Dec 2026, bug hunt 2 F6: each failed check from
+                        // the 2 h timer or a window focus started one more, and they all fired together)
+                        if retry_slot(true) {
+                            let w = a.as_weak();
+                            slint::Timer::single_shot(Duration::from_secs(15 * 60), move || {
+                                retry_slot(false);
+                                if let Some(a) = w.upgrade() {
+                                    check_updates(&a, false);
+                                }
+                            });
+                        }
                     }
                 }
                 // 16 Dec 2026 (bug hunt A16): only a newer version is offered by itself - a broken or taken-over server
@@ -1340,8 +1399,9 @@ pub fn install(a: &AppWindow) {
         return;
     }
     if !can_self_update() || u.url.is_empty() {
-        // Echo's update_install for the Linux tar.gz build: the command goes on the clipboard
-        if let Some(cmd) = linux_update_cmd() {
+        // Echo's update_install for the Linux tar.gz build and the Flatpak: the command goes on the clipboard
+        let flatpak = in_flatpak().then(|| flatpak_update_cmd(&u.version, &flatpak_branch(&std::fs::read_to_string("/.flatpak-info").unwrap_or_default())));
+        if let Some(cmd) = flatpak.or_else(linux_update_cmd) {
             match crate::lib_net::copy_text(&cmd) {
                 Ok(_) => crate::toast(a, "Update command copied - paste it in a terminal and press Enter. Echo restarts by itself."),
                 Err(e) => crate::toast(a, e),
@@ -1396,11 +1456,51 @@ fn install_now(a: &AppWindow) {
                 }
                 Err(e) => failed(&a, e),
                 Ok(f) => {
-                    if !run_update(&f, false) {
-                        failed(&a, "The update couldn't be installed - download Echo from echoclip.link".into());
-                    }
+                    let w = a.as_weak();
+                    crate::savewait::when_saved(move || {
+                        if !run_update(&f, false) {
+                            if let Some(a) = w.upgrade() {
+                                failed(&a, "The update couldn't be installed - download Echo from echoclip.link".into());
+                            }
+                        }
+                    });
                 }
             }
         },
     );
+}
+
+#[cfg(test)]
+mod flatpak_update_tests {
+    #[test]
+    fn the_command_fits_the_version_on_offer() {
+        let s = super::flatpak_update_cmd("2.0.59", "stable");
+        assert!(s.starts_with("sh -c 'flatpak update -y link.echoclip.Echo//stable && {") && s.ends_with("}'"), "{s}");
+        assert_eq!(s.matches('\'').count(), 2, "one quoted command: {s}");
+        assert!(!s.contains("uninstall") && s.contains("--branch=stable"), "{s}");
+        let back = super::flatpak_update_cmd("2.0.59", "beta");
+        assert!(back.contains("flatpak uninstall -y --user link.echoclip.Echo//beta;"), "a beta install goes back to Stable: {back}");
+        let b = super::flatpak_update_cmd("2.0.60-beta.1", "stable");
+        assert!(b.contains("echo-beta.flatpak") && b.contains("--reinstall") && b.contains("--branch=beta"), "{b}");
+        assert!(b.find("curl").unwrap() < b.find("flatpak kill").unwrap(), "downloads before it closes Echo: {b}");
+    }
+
+    #[test]
+    fn the_branch_comes_from_the_instance_section() {
+        let info = "[Application]\nname=link.echoclip.Echo\nbranch=wrong\n\n[Instance]\ninstance-id=1\nbranch=beta\narch=x86_64\n\n[Context]\nshared=network;\n";
+        assert_eq!(super::flatpak_branch(info), "beta");
+        assert_eq!(super::flatpak_branch("[Application]\nname=x\n"), "stable");
+    }
+}
+
+#[cfg(test)]
+mod retry_tests {
+    #[test]
+    fn only_one_offline_retry_is_pending() {
+        assert!(super::retry_slot(true));
+        assert!(!super::retry_slot(true), "a second failed check waits for the first retry");
+        super::retry_slot(false);
+        assert!(super::retry_slot(true));
+        super::retry_slot(false);
+    }
 }

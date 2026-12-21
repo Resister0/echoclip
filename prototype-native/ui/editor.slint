@@ -92,6 +92,7 @@ export global Ed {
     in-out property <[EdTxt]> texts;
     in-out property <[EdTick]> ticks;
     in-out property <[float]> marks;       // Echo's bookmarks on the ruler (output seconds)
+    in-out property <[float]> deaths;      // where you died (CS2, Dota 2), red, the same way
     in-out property <int> lanes: 1;         // text lanes
     in-out property <[EdAud]> auds;         // separated audio (U)
     in-out property <int> aud-rows;         // audio rows (one per source track; 0 = no Audio track)
@@ -1602,6 +1603,19 @@ export component EditorView inherits Rectangle {
             viewbox-height: 8;
             commands: "M0 0 L12 0 L6 8 Z";
             fill: #ffd84d;
+            stroke: #00000088;
+            stroke-width: 1phx;
+        }
+        for m in Ed.deaths: Path {
+            x: root.lp + m * tl.pps * 1px - tl.sx - 6px;
+            y: 0;
+            width: 12px;
+            height: 8px;
+            visible: self.x > root.lp - 12px && self.x < tl.width + 12px;
+            viewbox-width: 12;
+            viewbox-height: 8;
+            commands: "M0 0 L12 0 L6 8 Z";
+            fill: #ff5a5a;
             stroke: #00000088;
             stroke-width: 1phx;
         }

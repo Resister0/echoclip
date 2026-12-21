@@ -76,13 +76,121 @@ pub fn list() -> Vec<Mon> {
     if gsr.is_empty() {
         return vec![];
     }
-    let main = run("xrandr", &["--listmonitors"]).and_then(|o| parse_xrandr_main(&o));
+    // without xrandr (the Flatpak) the X server's own list says which one is the primary monitor
+    let main = run("xrandr", &["--listmonitors"]).and_then(|o| parse_xrandr_main(&o)).or_else(|| {
+        #[cfg(target_os = "linux")]
+        return x11_monitors().and_then(|l| l.into_iter().find(|m| m.primary).map(|m| m.name));
+        #[cfg(not(target_os = "linux"))]
+        None
+    });
     mark_main(gsr, main.as_deref())
+}
+
+/// X11: the place on the screen (x, y, w, h) of the monitor picked in Settings (`chosen`, a name like "DP-2"), else
+/// the main one - straight from the X server's monitor list (RandR): the Flatpak has no xrandr. For ffmpeg's X11 grab
+/// (capture.rs), which otherwise takes every monitor as one picture.
+#[cfg(target_os = "linux")]
+pub fn x11_rect(chosen: &str) -> Option<(i32, i32, u32, u32)> {
+    pick_rect(chosen, &x11_monitors()?)
+}
+
+/// the X server's monitor list (RandR); None = no X server / no RandR
+#[cfg(target_os = "linux")]
+fn x11_monitors() -> Option<Vec<XMon>> {
+    use x11rb::connection::Connection as _;
+    use x11rb::protocol::randr::ConnectionExt as _;
+    use x11rb::protocol::xproto::ConnectionExt as _;
+    let (c, screen) = x11rb::connect(None).ok()?;
+    let root = c.setup().roots.get(screen)?.root;
+    let mons = c.randr_get_monitors(root, true).ok()?.reply().ok()?.monitors;
+    let list: Vec<XMon> = mons.iter().map(|m| XMon {
+        name: c.get_atom_name(m.name).ok().and_then(|r| r.reply().ok()).map(|r| String::from_utf8_lossy(&r.name).into_owned()).unwrap_or_default(),
+        primary: m.primary, x: m.x as i32, y: m.y as i32, w: m.width as u32, h: m.height as u32,
+    }).collect();
+    Some(list)
+}
+
+/// The window in front on X11 (16 Dec 2026): the Flatpak sees no other programs in /proc, but the X server still says
+/// which window is active, its WM_CLASS (instance, class), its title and whether it fills a monitor.
+#[cfg(target_os = "linux")]
+pub struct XFront { pub instance: String, pub class: String, pub title: String, pub fullscreen: bool }
+
+/// the window in front (None: no X server, or nothing active)
+#[cfg(target_os = "linux")]
+pub fn x11_front() -> Option<XFront> {
+    x11_windows()?.into_iter().find(|w| w.1).map(|w| w.0)
+}
+
+/// Every window the window manager lists (_NET_CLIENT_LIST), each with "it's the one in front". A game stays found
+/// while it's in the background (Echo's own settings in front, alt-tab), as /proc does outside the Flatpak.
+#[cfg(target_os = "linux")]
+pub fn x11_windows() -> Option<Vec<(XFront, bool)>> {
+    use x11rb::connection::Connection as _;
+    use x11rb::protocol::xproto::{AtomEnum, ConnectionExt as _};
+    let (c, screen) = x11rb::connect(None).ok()?;
+    let root = c.setup().roots.get(screen)?.root;
+    let atom = |n: &str| c.intern_atom(false, n.as_bytes()).ok()?.reply().ok().map(|r| r.atom);
+    let prop = |w: u32, a: u32, t: u32| c.get_property(false, w, a, t, 0, 4096).ok()?.reply().ok();
+    let active = atom("_NET_ACTIVE_WINDOW").and_then(|a| prop(root, a, AtomEnum::WINDOW.into()))
+        .and_then(|p| p.value32()?.next()).unwrap_or(0);
+    let mut wins: Vec<u32> = atom("_NET_CLIENT_LIST").and_then(|a| prop(root, a, AtomEnum::WINDOW.into()))
+        .and_then(|p| p.value32().map(|v| v.collect())).unwrap_or_default();
+    if active != 0 && !wins.contains(&active) {
+        wins.push(active);
+    }
+    let utf8 = atom("UTF8_STRING")?;
+    let (name_atom, state_atom, fs_atom) = (atom("_NET_WM_NAME"), atom("_NET_WM_STATE"), atom("_NET_WM_STATE_FULLSCREEN"));
+    let mons = x11_monitors().unwrap_or_default();
+    let mut out = Vec::new();
+    for win in wins {
+        let cls = prop(win, AtomEnum::WM_CLASS.into(), AtomEnum::STRING.into()).map(|p| p.value).unwrap_or_default();
+        let mut parts = cls.split(|b| *b == 0).map(|s| String::from_utf8_lossy(s).into_owned());
+        let (instance, class) = (parts.next().unwrap_or_default(), parts.next().unwrap_or_default());
+        let title = name_atom.and_then(|a| prop(win, a, utf8)).filter(|p| !p.value.is_empty())
+            .or_else(|| prop(win, AtomEnum::WM_NAME.into(), AtomEnum::STRING.into()))
+            .map(|p| String::from_utf8_lossy(&p.value).into_owned()).unwrap_or_default();
+        // full screen: the window manager says so, or the window covers a whole monitor (games that skip the hint)
+        let state = state_atom.and_then(|a| prop(win, a, AtomEnum::ATOM.into()));
+        let mut fullscreen = state.as_ref().and_then(|p| p.value32()).is_some_and(|mut v| v.any(|a| Some(a) == fs_atom));
+        if !fullscreen {
+            let g = c.get_geometry(win).ok().and_then(|r| r.reply().ok());
+            let t = c.translate_coordinates(win, root, 0, 0).ok().and_then(|r| r.reply().ok());
+            if let (Some(g), Some(t)) = (g, t) {
+                fullscreen = mons.iter().any(|m| m.x == t.dst_x as i32 && m.y == t.dst_y as i32 && m.w == g.width as u32 && m.h == g.height as u32);
+            }
+        }
+        out.push((XFront { instance, class, title, fullscreen }, win == active));
+    }
+    Some(out)
+}
+
+/// one monitor in the X server's list
+pub struct XMon { pub name: String, pub primary: bool, pub x: i32, pub y: i32, pub w: u32, pub h: u32 }
+
+/// the chosen monitor when it is connected, else the primary one, else the one at 0,0, else the first
+pub fn pick_rect(chosen: &str, mons: &[XMon]) -> Option<(i32, i32, u32, u32)> {
+    let m = mons.iter().find(|m| !chosen.is_empty() && m.name == chosen)
+        .or_else(|| mons.iter().find(|m| m.primary))
+        .or_else(|| mons.iter().find(|m| m.x == 0 && m.y == 0))
+        .or(mons.first())?;
+    (m.w > 0 && m.h > 0).then_some((m.x, m.y, m.w, m.h))
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_x11_grab_takes_the_chosen_else_the_primary_monitor() {
+        let m = |name: &str, primary, x, w, h| XMon { name: name.into(), primary, x, y: 0, w, h };
+        let two = [m("HDMI-1", false, 0, 1920, 1080), m("DP-2", true, 1920, 2560, 1440)];
+        assert_eq!(pick_rect("", &two), Some((1920, 0, 2560, 1440)));
+        assert_eq!(pick_rect("HDMI-1", &two), Some((0, 0, 1920, 1080)));
+        assert_eq!(pick_rect("DP-9", &two), Some((1920, 0, 2560, 1440)), "a monitor that's gone: the primary one");
+        assert_eq!(pick_rect("", &[m("DP-2", false, 1920, 2560, 1440), m("eDP-1", false, 0, 1920, 1080)]), Some((0, 0, 1920, 1080)));
+        assert_eq!(pick_rect("", &[m("X", false, 0, 0, 0)]), None);
+        assert_eq!(pick_rect("", &[]), None);
+    }
 
     const GSR: &str = "DP-2|2560x1440\nDP-3|1920x1080\nregion\nportal\n";
     const XR: &str = "Monitors: 2\n 0: +*DP-2 2560/698x1440/393+0+0  DP-2\n 1: +DP-3 1920/598x1080/336+2560+210  DP-3\n";

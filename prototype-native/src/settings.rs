@@ -13,18 +13,20 @@ use crate::{SBox, SNav, SOpt, SRow, ThemeCard};
 use serde_json::{json, Map, Value};
 use slint::{Color, ModelRc, SharedString, VecModel};
 use std::path::PathBuf;
+pub use crate::clipsdir::bad_clips_dir;
 
 
 
 /// Echo's defaults (settings.rs Default) for every key the page shows
 fn defaults() -> Value {
-    let home = std::env::var("USERPROFILE").or_else(|_| std::env::var("HOME")).unwrap_or_else(|_| ".".into());
     json!({
         "hotkeys": [{"keys": "Alt+F10", "seconds": 30}, {"keys": "Alt+F11", "seconds": 180}],
         "resolution": "native", "fps": 60, "bitrate_mbps": 33,
         "desktop_audio": true, "desktop_volume": 1.0, "mic": true, "mic_volume": 1.0, "mic_device": "", "desktop_device": "", "voice_device": "",
         "app_tracks": true, "fullscreen_games": true,
-        "clips_dir": PathBuf::from(home).join("Videos").join("EchoClips").to_string_lossy(),
+        "clips_dir": echo_core::settings::videos_dir().join("EchoClips").to_string_lossy(),
+        // the recorder's own numbers (bug hunt 2 F7: the QP / Quality boxes were empty while it used 20 / 75)
+        "rec_fps": 0, "rec_kbps": 0, "rec_max_kbps": 0, "rec_qp": 20, "rec_cq": 75,
         "max_storage_gb": 0, "start_with_windows": false, "run_as_admin": false, "start_minimized": false, "close_to_tray": true,
         "discord_presence": true, "discord_game_only": false, "discord_details": true,
         "sound_on_save": true, "sound_on_fail": true, "sound_volume": 0.6,
@@ -116,7 +118,7 @@ impl Store {
         // the games are off until they're picked, their events have their own starting value
         for s in &crate::autoclip::SOURCES {
             v.entry(s.key).or_insert(Value::Bool(false));
-            v.entry(format!("{}_do", s.key)).or_insert(Value::String(String::new()));
+            v.entry(format!("{}_do", s.key)).or_insert(Value::String(crate::autoclip::first_do(s.key).into()));
             for e in s.events { v.entry(e.0).or_insert(Value::Bool(e.2)); }
         }
         Store { file, v, found, listening: String::new(), sec: "hotkeys".into(), query: String::new(), games: vec![], usage: vec![], total: 0, monitors: vec![], mics: vec![], mic_test: String::new(), voice_test: String::new(), mic_default: String::new(), outs: Default::default() }
@@ -181,7 +183,9 @@ impl Store {
 
     /// One value from the page (all values arrive as text). Returns a toast message, if any.
     pub fn set(&mut self, key: &str, val: &str) -> Option<String> {
-        let num = |s: &str| s.trim().parse::<f64>().ok();
+        // only finite numbers: "inf" / "1e999" parse as f64, were saved as null, and the recorder then read every setting
+        // as its default (17 Dec 2026, bug hunt 2 F1)
+        let num = |s: &str| s.trim().parse::<f64>().ok().filter(|n| n.is_finite());
         let r = match key {
             // the slider shows the AVERAGE; the file keeps the encoder's maximum (Echo: avg / smart pct)
             "bitrate_avg" => {
@@ -391,7 +395,10 @@ impl Store {
         // the push-to-talk keys are one job: they may be the same key
         let on_key: Vec<String> = all.iter().filter(|i| **i != me && !(ptt(i) && ptt(&me)) && get(self, &hk, i) == combo).cloned().collect();
         let share = !on_key.is_empty() && on_key.iter().all(|o| crate::keyshare::shares(&me, o));
-        let other = if share { None } else { on_key.first().cloned() };
+        // 17 Dec 2026 (bug hunt 2, F2): the slot that CAN'T share is the one that moves - the first on the key was often
+        // Screenshot (it shares), so it moved and both clip keys stayed on one key
+        let clash: Vec<String> = on_key.iter().filter(|o| !crate::keyshare::shares(&me, o)).cloned().collect();
+        let other = if share { None } else { clash.first().cloned() };
         let mut writes: Vec<(String, Value)> = vec![];
         let mut put = |i: &str, v: &str, hk: &mut Vec<Value>| match slot(i) {
             Some(k) => writes.push((k.to_string(), json!(v))),
@@ -410,6 +417,15 @@ impl Store {
                 put(t, &old, &mut hk);
             }
             msg = Some(format!("{} was used by {} - swapped", combo.replace('+', " + "), names(o)));
+            // more that can't share it (rare): they lose the key
+            let rest: Vec<&String> = clash.iter().skip(1).filter(|t| !(ptt(o) && ptt(t))).collect();
+            for t in &rest {
+                put(t, "", &mut hk);
+            }
+            if !rest.is_empty() {
+                msg = Some(format!("{} was used by {} - swapped; {} now has no key", combo.replace('+', " + "), names(o),
+                    rest.iter().map(|t| names(t)).collect::<Vec<_>>().join(", ")));
+            }
         }
         let mut w: Vec<(&str, Value)> = writes.iter().map(|(k, v)| (k.as_str(), v.clone())).collect();
         w.push(("hotkeys", Value::Array(hk)));
@@ -465,6 +481,10 @@ impl Store {
         };
         let sub = format!("Zero-copy GPU pipeline (hardware {codec})");
         let mb_min = br * 60.0 / 8.0 * self.smart_pct() + 2.0;
+        // 21 Dec 2026: smart bitrate records at constant quality under a ceiling, so a calm screen (a web page, the
+        // desktop) takes a fraction of the average - 10 min of browser came out at 24 MB a minute against "≈ 94 MB".
+        // The number is what a busy game comes to: "up to" says so.
+        let about = |bytes: f64, up: bool| if up { format!("up to ≈ {}", crate::library::fmt_size(bytes as u64)) } else { format!("≈ {}", crate::library::fmt_size(bytes as u64)) };
         if rec {
             // the Recording tab's own rate control
             let rc = self.s("rec_rc");
@@ -484,22 +504,31 @@ impl Store {
                 let big = format!("{res}  ·  {fps} fps  ·  {tail}");
                 if matches!(rc.as_str(), "cbr") || (rc == "vbr" && cfg!(windows)) {
                     let mb_min = br * 60.0 / 8.0 + 2.0;
-                    return (big, sub, format!("≈ {}", crate::library::fmt_size((mb_min * 1e6) as u64)), format!("≈ {}", crate::library::fmt_size((mb_min * 60e6) as u64)), "per hour".into());
+                    let up = rc == "vbr";
+                    return (big, sub, about(mb_min * 1e6, up), about(mb_min * 60e6, up), "per hour".into());
                 }
                 // constant quality: the size follows the picture
                 return (big, sub, "size varies".into(), String::new(), String::new());
             }
-            return (big, sub, format!("≈ {}", crate::library::fmt_size((mb_min * 1e6) as u64)), format!("≈ {}", crate::library::fmt_size((mb_min * 60e6) as u64)), "per hour".into());
+            return (big, sub, about(mb_min * 1e6, self.smart_on()), about(mb_min * 60e6, self.smart_on()), "per hour".into());
         }
         let secs = self.hotkeys().first().and_then(|h| h["seconds"].as_f64()).unwrap_or(60.0);
         (
             big,
             sub,
-            format!("≈ {}", crate::library::fmt_size((mb_min * 1e6) as u64)),
-            format!("≈ {}", crate::library::fmt_size((mb_min * 1e6 * secs / 60.0) as u64)),
+            about(mb_min * 1e6, self.smart_on()),
+            about(mb_min * 1e6 * secs / 60.0, self.smart_on()),
             format!("per {} clip", crate::library::fmt_len(secs as u64)),
         )
     }
+}
+
+/// Linux desktops where Echo can't read single keys itself (hotkey_linux by_place); Windows always can
+fn keys_unheard() -> bool {
+    #[cfg(target_os = "linux")]
+    return !echo_core::hotkey::by_place();
+    #[cfg(not(target_os = "linux"))]
+    false
 }
 
 const PRESETS: [(&str, &str, &str, u32, u32, &str); 4] = [
@@ -582,36 +611,6 @@ fn days_opts(v: &[(u32, &str)]) -> Vec<(String, String, String)> {
     v.iter().map(|(n, l)| opt(&n.to_string(), l)).collect()
 }
 
-/// KeyboardEvent.code names -> what Echo shows (KeyC -> C, Digit1 -> 1, Control -> Ctrl)
-/// Echo's clips-folder rule - refuse a drive root, the home folder itself and system folders
-pub fn bad_clips_dir(p: &str) -> Option<String> {
-    if p.is_empty() {
-        return Some("Pick a folder for your clips".into());
-    }
-    let path = std::path::Path::new(p);
-    if !path.is_absolute() {
-        return Some("Use a full path, e.g. D:\\Clips".into());
-    }
-    let low = p.replace('\\', "/").trim_end_matches('/').to_lowercase();
-    // "C:" / "/" / "/mnt/d": a whole drive
-    if path.parent().is_none() || low.len() <= 2 || (low.starts_with("/mnt/") && low.matches('/').count() == 2) {
-        return Some("Pick a folder, not a whole drive - e.g. D:\\Clips".into());
-    }
-    let home = std::env::var("USERPROFILE").or_else(|_| std::env::var("HOME")).unwrap_or_default().replace('\\', "/").trim_end_matches('/').to_lowercase();
-    if !home.is_empty() && low == home {
-        return Some("Pick a folder inside your home folder (e.g. Videos/EchoClips), not the home folder itself".into());
-    }
-    let env = |k: &str| std::env::var(k).unwrap_or_default().replace('\\', "/").trim_end_matches('/').to_lowercase();
-    let mut sys: Vec<String> = vec![env("SystemRoot"), env("ProgramFiles"), env("ProgramFiles(x86)"), env("ProgramData"), env("APPDATA"), env("LOCALAPPDATA")];
-    sys.extend(["c:/windows", "c:/program files", "c:/program files (x86)", "c:/programdata"].map(String::from));
-    if cfg!(not(windows)) {
-        sys.extend(["/usr", "/etc", "/bin", "/sbin", "/lib", "/lib64", "/boot", "/dev", "/proc", "/sys", "/var", "/opt", "/root", "/run", "/tmp", "/home", "/media", "/mnt"].map(String::from));
-    }
-    if sys.iter().filter(|s| !s.is_empty()).any(|s| low == *s || (low.starts_with(&format!("{s}/")) && !s.ends_with("/tmp") && s != "/home" && s != "/media" && s != "/mnt" && s != "/root" && s != "/var" && s != "/opt")) {
-        return Some("That's a system folder - pick a folder of your own, e.g. Videos/EchoClips".into());
-    }
-    None
-}
 
 /// the self-test's button + result lines (lib_set keeps the state). Settings = Echo's #stres (every
 /// check + a summary); setup = Echo's #sutest (only the problems in red, or one green line). opts: (kind, name, detail)
@@ -1118,11 +1117,15 @@ impl Store {
                 if !self.voice_test.is_empty() {
                     vtest.sub = self.voice_test.clone();
                 }
+                // 21 Dec 2026: keys on clips (echo-core keytrail.rs); on Linux it needs the keys Echo reads itself
+                let mut keys = self.sw("keys_on_clips", "Show keys on clips", "Notes W A S D, Space, Shift, Ctrl, Q, E, R, F, 1-5 and the mouse buttons while a game is in front, and shows them on your clips. No other keys, nothing while a game's chat is open. Kept with the clip on this PC");
+                (keys.dep, keys.why) = if keys_unheard() { (true, "Echo can't hear single keys on this desktop".into()) } else { (false, String::new()) };
+                let look = self.sel("keys_look", "How the keys look", "", vec![opt("", "Keyboard and mouse"), opt("pressed", "Only what's pressed"), opt("lanes", "With a trail")]);
                 let buf = self.hotkeys().iter().filter_map(|h| h["seconds"].as_u64()).max().unwrap_or(30);
                 (
                     "Capture Hotkeys".into(),
                     "Each hotkey saves a different amount of the moments you just played. Click a hotkey to change it.".into(),
-                    vec![hkbox, bx("Microphone", mic), bx("Voice", vec![voice, vtest]), bx("Echo's window and privacy", own), bx("Controller", vec![pad, padlen])],
+                    vec![hkbox, bx("Microphone", mic), bx("Voice", vec![voice, vtest]), bx("Echo's window and privacy", own), bx("Controller", vec![pad, padlen]), bx("Keys on clips", vec![keys, look])],
                     format!("Echo keeps the last {} in the replay buffer (your longest hotkey).", crate::library::fmt_len(buf)),
                 )
             }
@@ -1606,13 +1609,16 @@ impl Store {
                 let accs: Vec<Value> = self.v.get("cloud_accounts").and_then(|x| x.as_array()).cloned().unwrap_or_default();
                 let ec = accs.iter().find(|a| a["provider"] == "echocloud");
                 let size = |b: u64| crate::library::fmt_size(b);
-                let ec_rows = match ec {
+                let plan_cards = (!crate::cloud::plans::state().is_empty()).then(|| R { kind: "ecplans", ..Default::default() });
+                let ec_rows: Vec<R> = match ec {
                     // Discord's blue button first (it needs no typing), email next to it - both skip passwords
-                    None => vec![R {
-                        btn2: "Sign in with email".into(),
-                        act2: "ecsignin".into(),
-                        ..self.button("Sign in to Echo Cloud", "5 GB free. No password needed.", "Continue with Discord", "ecdiscord")
-                    }],
+                    None => {
+                        let sign_in = self.button("Sign in to Echo Cloud", "5 GB free. No password needed.", "Continue with Discord", "ecdiscord");
+                        // the plans can be looked at first, signing in comes with picking one
+                        let see = if plan_cards.is_some() { "Hide plans" } else { "See plans" };
+                        let more = self.button("Echo Premium", "More room: 250 GB, 500 GB or 1 TB.", see, "ecplans");
+                        [R { btn2: "Sign in with email".into(), act2: "ecsignin".into(), ..sign_in }, more].into_iter().chain(plan_cards).collect()
+                    }
                     // Echo's drawEc: "Signed in · email", "X of Y used" + .ecbar, Upgrade / Manage plan (paid),
                     // Manage space, Sign out, Delete account… - one row; plan cards (#ecplans) right under it
                     Some(a) => {
@@ -1650,9 +1656,7 @@ impl Store {
                             },
                             ..Default::default()
                         }];
-                        if !crate::cloud::plans_state().is_empty() {
-                            rows.push(R { kind: "ecplans", ..Default::default() });
-                        }
+                        rows.extend(plan_cards);
                         // a plan that ends or is over: the clips that are only in the cloud, with one button to keep them
                         if let Some((t, sub)) = crate::cloud::plan_end_note() {
                             rows.push(self.button(&t, &sub, "Download all", "ecdlall"));
@@ -1679,6 +1683,8 @@ impl Store {
                     let mut svc: Vec<&str> = own_accs.iter().map(|a| names(a["provider"].as_str().unwrap_or(""))).collect();
                     svc.dedup();
                     let (mut u, mut t) = (0u64, 0u64);
+                    // some servers don't say how full they are: then there's nothing to wait for
+                    let checked = own_accs.iter().all(|a| crate::cloud::space_of(a["id"].as_u64().unwrap_or(0) as u32).is_some());
                     for a in &own_accs {
                         if let Some((au, at, _)) = crate::cloud::space_of(a["id"].as_u64().unwrap_or(0) as u32) {
                             u += au;
@@ -1687,7 +1693,7 @@ impl Store {
                     }
                     own.push(self.button(
                         &format!("Connected to {}", svc.join(", ")),
-                        &if t > 0 { format!("{} of {} used in total", size(u), size(t)) } else { "Checking space…".into() },
+                        &if t > 0 { format!("{} of {} used in total", size(u), size(t)) } else if checked { String::new() } else { "Checking space…".into() },
                         "Sign out of all",
                         "cloudoff",
                     ));
@@ -1698,8 +1704,8 @@ impl Store {
                     r.vtext = match crate::cloud::space_of(a["id"].as_u64().unwrap_or(0) as u32) {
                         Some((_, _, e)) if !e.is_empty() => format!("Couldn't check: {e}"),
                         Some((u, t, _)) if t > 0 => format!("{} of {}", size(u), size(t)),
-                        Some((u, _, _)) => format!("{} used", size(u)),
-                        None => String::new(),
+                        Some((u, _, _)) if u > 0 => format!("{} used", size(u)),
+                        _ => String::new(),
                     };
                     r
                 }));
@@ -1798,7 +1804,11 @@ impl Store {
                 // usage bar, Upgrade / Manage plan, Manage space, Sign out, Delete account…, plan cards. Same rows as
                 // Settings > Cloud (taken from there, so both stay one box). The section keeps the name the developer picked,
                 // "Echo Profile".
-                let rows: Vec<R> = self.section("cloud").2.into_iter().next().map(|b| b.rows).unwrap_or_default();
+                let mut rows: Vec<R> = self.section("cloud").2.into_iter().next().map(|b| b.rows).unwrap_or_default();
+                // Delete account sits at the bottom of this page, next to Delete profile (lib_profile.slint)
+                for r in rows.iter_mut().filter(|r| r.kind == "ecacct") {
+                    r.opts.retain(|o| o.0 != "ecdelete");
+                }
                 (
                     "Echo Profile".into(),
                     "Your free Echo account. It's the same one as in Settings > Cloud.".into(),
@@ -1904,7 +1914,7 @@ impl Store {
                         kind: "switch",
                         key: "send_perf".into(),
                         label: "Send anonymous performance numbers".into(),
-                        sub: "With the update check: how much CPU and memory Echo used, your PC's model names (processor, graphics card, RAM, system), recording settings, the error messages if the graphics card's encoder fails to start, and a random install number. Nothing about you.".into(),
+                        sub: "With the update check: how much CPU and memory Echo used, your PC's model names (processor, graphics card, RAM, system), recording settings, a short error message (no file names) if something serious fails, and a random install number. Nothing about you.".into(),
                         on: crate::perf::enabled(),
                         ..Default::default()
                     },
@@ -2541,6 +2551,12 @@ mod auto_tests;
 #[cfg(test)]
 #[path = "settings_share_tests.rs"]
 mod share_tests;
+#[cfg(test)]
+#[path = "settings_defaults_tests.rs"]
+mod defaults_tests;
+#[cfg(test)]
+#[path = "settings_size_tests.rs"]
+mod size_tests;
 
 #[cfg(test)]
 mod show_key_tests {

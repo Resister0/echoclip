@@ -36,6 +36,9 @@ struct Run {
 impl Run {
     fn line(&mut self, l: &str) {
         self.no_encoder |= l.contains("is not supported by your hardware") || l.contains("gpu does not support");
+        // ffmpeg's X11 grab (the Flatpak on X11): the graphics chip can't encode - the second try uses the processor
+        self.no_encoder |= l.contains("Failed to initialise VAAPI") || l.contains("No usable encoding entrypoint")
+            || l.contains("Device creation failed") || l.contains("Error while opening encoder");
         self.old_nvidia |= l.contains("nvidia driver only supports nvenc api version");
         self.cancelled |= l.contains("canceled by the user");
     }
@@ -168,6 +171,18 @@ mod tests {
         let mut closed = Run { end: Some("exit status: 60".into()), ..Default::default() };
         closed.line("gsr error: gsr_capture_portal_setup: desktop portal capture failed. It seems like desktop portal capture was canceled by the user.");
         assert_eq!(closed.end(), Some(End::Cancelled));
+    }
+
+    /// ffmpeg's X11 grab (the Flatpak on X11) on a chip without the encoder: the processor gets the next try
+    #[test]
+    fn a_vaapi_failure_of_the_x11_grab_is_no_encoder() {
+        for l in ["[AVHWDeviceContext @ 0x5] Failed to initialise VAAPI connection: -1 (unknown libva error).",
+            "[h264_vaapi @ 0x5] No usable encoding entrypoint found for profile VAProfileH264High (7).",
+            "Device creation failed: -5."] {
+            let mut r = Run { end: Some("exit status: 1".into()), ..Default::default() };
+            r.line(l);
+            assert_eq!(r.end(), Some(End::NoEncoder), "{l}");
+        }
     }
 
     /// the warning a GTX 1060 laptop's recorder wrote, and the one an AMD card gets: only the first is about NVIDIA

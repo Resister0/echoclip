@@ -1,6 +1,7 @@
 //! Linux global hotkeys (Wayland has no key hooks for apps).
 //! 1) evdev: read /dev/input/event* directly (user must be in the `input` group) - keys are set in Echo.
-//! 2) fallback: XDG GlobalShortcuts portal (KDE asks once to confirm / lets you change the keys).
+//! 2) X11 without /dev/input (the Flatpak on Xfce, Cinnamon, MATE): the X server's raw key events - keys set in Echo.
+//! 3) fallback: XDG GlobalShortcuts portal (KDE asks once to confirm / lets you change the keys).
 //! Same API as hotkey.rs on Windows: set(), set_ptt(), start(). Mouse buttons (Mouse3-5) work with evdev only.
 
 use std::collections::HashMap;
@@ -231,27 +232,59 @@ pub fn start(cb: Box<dyn Fn(u32) + Send + Sync>) {
         let caps = std::fs::read_to_string(format!("/sys/class/input/{name}/device/capabilities/key")).unwrap_or_default();
         if has_letter_keys(&caps) { keyboards += 1; }
     }
+    // test hook: ECHO_NO_EVDEV=1 acts as a PC without /dev/input (the Flatpak)
+    if std::env::var_os("ECHO_NO_EVDEV").is_some() {
+        (readable, keyboards) = (0, 0);
+    }
     if keyboards > 0 {
         crate::recorder::log_line(&format!("hotkey: evdev ({readable} input devices, {keyboards} with letter keys)"));
         std::thread::spawn(evdev_loop);
-    } else {
-        crate::recorder::log_line("hotkey: no access to /dev/input (not in the 'input' group) - using the KDE shortcuts portal");
-        PORTAL.store(true, Ordering::Relaxed);
-        // a mouse it can still read keeps its buttons as keys, as before (the portal binds keyboard keys only)
-        if readable > 0 {
-            crate::recorder::log_line(&format!("hotkey: evdev too, for mouse buttons ({readable} devices without letter keys)"));
-            EVDEV_TOO.store(true, Ordering::Relaxed);
-            std::thread::spawn(evdev_loop);
-        }
-        std::thread::spawn(|| {
-            // the same failure every 5 s filled a log with one line (GNOME, 8 Dec 2026): each new one is written once
-            let mut last = String::new();
-            loop {
-                if let Err(e) = portal_loop() { portal_failed(e, &mut last); }
-                std::thread::sleep(Duration::from_secs(5));
-            }
-        });
+        // no shortcut dialog comes: the Flatpak's recording waits for it otherwise (linuxutil::flatpak_may_record)
+        crate::linuxutil::set_shortcuts_settled("keys read from /dev/input, no shortcut dialog");
+        return;
     }
+    if !crate::linuxutil::x11_session() || X11_OFF.load(Ordering::Relaxed) {
+        portal_start(readable);
+        return;
+    }
+    // the portal's answer can take a moment while the desktop starts: asked on a thread of its own
+    std::thread::spawn(move || {
+        if !use_x11_keys(true, false, portal_has_shortcuts()) {
+            crate::recorder::log_line("hotkey: X11, and the portal has shortcuts - using the portal");
+            return portal_start(readable);
+        }
+        match x11_open() {
+            Ok(c) => {
+                crate::recorder::log_line("hotkey: X11 (the X server's raw key events; no /dev/input, no shortcuts portal)");
+                crate::linuxutil::set_shortcuts_settled("keys read from X11, no shortcut dialog");
+                x11_loop(c);
+            }
+            Err(e) => {
+                crate::recorder::log_line(&format!("hotkey: X11 keys not available ({e}) - trying the shortcuts portal"));
+                portal_start(readable);
+            }
+        }
+    });
+}
+
+/// keys through the GlobalShortcuts portal (the last way): `readable` = input devices evdev can still open (mice)
+fn portal_start(readable: usize) {
+    crate::recorder::log_line("hotkey: no access to /dev/input (not in the 'input' group) - using the KDE shortcuts portal");
+    PORTAL.store(true, Ordering::Relaxed);
+    // a mouse it can still read keeps its buttons as keys, as before (the portal binds keyboard keys only)
+    if readable > 0 {
+        crate::recorder::log_line(&format!("hotkey: evdev too, for mouse buttons ({readable} devices without letter keys)"));
+        EVDEV_TOO.store(true, Ordering::Relaxed);
+        std::thread::spawn(evdev_loop);
+    }
+    std::thread::spawn(|| {
+        // the same failure every 5 s filled a log with one line (GNOME, 8 Dec 2026): each new one is written once
+        let mut last = String::new();
+        loop {
+            if let Err(e) = portal_loop() { portal_failed(e, &mut last); }
+            std::thread::sleep(Duration::from_secs(5));
+        }
+    });
 }
 
 /// The portal gave an error: no shortcut dialog is open, so the Flatpak's recording has nothing to wait for. Cinnamon,
@@ -353,7 +386,11 @@ fn key_event(code: u16, val: i32) {
     let was = d[code as usize];
     if val == 1 { d[code as usize] = true; }
     if val == 0 { d[code as usize] = false; }
-    if val != 1 || was { return; }
+    if val != 1 || was {
+        drop(d);
+        if val == 0 { crate::keytrail::note(|g| crate::keytrail::linux_kind(code, g), false, false); }
+        return;
+    }
     let ctrl = d[29] || d[97];
     let alt = d[56] || d[100];
     let shift = d[42] || d[54];
@@ -362,8 +399,89 @@ fn key_event(code: u16, val: i32) {
     if let Ok(c) = COMBOS.lock() {
         let ids: Vec<u32> = c.iter().filter(|c| c.key == code && c.ctrl == ctrl && c.alt == alt && c.shift == shift && c.meta == meta).map(|c| c.seconds).collect();
         drop(c);
+        let hot = !ids.is_empty();
         fire(ids);
+        crate::keytrail::note(|g| crate::keytrail::linux_kind(code, g), true, hot);
     }
+}
+
+// ---------------- X11: XInput2 raw events ----------------
+
+/// server switch off:x11_keys (rec_core.rs sets it): X11 desktops without /dev/input go to the portal again
+pub static X11_OFF: AtomicBool = AtomicBool::new(false);
+
+/// STANDARDS K7: the X server's keys only on proof - an X11 session (`x11`), not switched off, and a portal WITHOUT
+/// GlobalShortcuts (Xfce, Cinnamon, MATE: the interface isn't there, or no portal at all). KDE and GNOME on X11 whose
+/// portal has shortcuts keep it (the keys people confirmed there stay); Wayland and evdev never get here.
+fn use_x11_keys(x11: bool, off: bool, portal_shortcuts: bool) -> bool {
+    x11 && !off && !portal_shortcuts
+}
+
+/// does the desktop's portal offer GlobalShortcuts? (its "version" property answers)
+fn portal_has_shortcuts() -> bool {
+    use dbus::blocking::stdintf::org_freedesktop_dbus::Properties;
+    let Ok(conn) = dbus::blocking::Connection::new_session() else { return false };
+    let p = conn.with_proxy("org.freedesktop.portal.Desktop", "/org/freedesktop/portal/desktop", Duration::from_secs(20));
+    p.get::<u32>("org.freedesktop.portal.GlobalShortcuts", "version").is_ok()
+}
+
+/// 16 Dec 2026: Xfce, Cinnamon and MATE have no shortcuts portal and the Flatpak can't read /dev/input, so Echo heard
+/// no key there at all (a Void Linux Xfce PC). XInput2's raw events on the root window bring every key press and
+/// mouse button from the X server without taking it from the game (a key grab would), also while a fullscreen game
+/// holds the keyboard (XInput 2.1+). X key codes are evdev's + 8, so key_event matches them as it does evdev's.
+fn x11_open() -> Result<x11rb::rust_connection::RustConnection, String> {
+    use x11rb::connection::Connection as _;
+    use x11rb::protocol::xinput::{self, ConnectionExt as _};
+    let (c, screen) = x11rb::connect(None).map_err(|e| e.to_string())?;
+    let root = c.setup().roots.get(screen).ok_or("no screen")?.root;
+    let v = c.xinput_xi_query_version(2, 2).map_err(|e| e.to_string())?.reply().map_err(|e| e.to_string())?;
+    if (v.major_version, v.minor_version) < (2, 1) {
+        return Err(format!("XInput {}.{}, 2.1 needed", v.major_version, v.minor_version));
+    }
+    let mask = xinput::XIEventMask::RAW_KEY_PRESS | xinput::XIEventMask::RAW_KEY_RELEASE
+        | xinput::XIEventMask::RAW_BUTTON_PRESS | xinput::XIEventMask::RAW_BUTTON_RELEASE;
+    // device 1 = every master device (XIAllMasterDevices): all keyboards and mice as one
+    c.xinput_xi_select_events(root, &[xinput::EventMask { deviceid: 1, mask: vec![mask] }])
+        .map_err(|e| e.to_string())?.check().map_err(|e| e.to_string())?;
+    c.flush().map_err(|e| e.to_string())?;
+    Ok(c)
+}
+
+fn x11_loop(c: x11rb::rust_connection::RustConnection) {
+    use x11rb::connection::Connection as _;
+    use x11rb::protocol::Event;
+    let mut c = c;
+    loop {
+        match c.wait_for_event() {
+            Ok(Event::XinputRawKeyPress(e)) => x11_key(e.detail, 1),
+            Ok(Event::XinputRawKeyRelease(e)) => x11_key(e.detail, 0),
+            Ok(Event::XinputRawButtonPress(e)) => { if let Some(k) = x11_button(e.detail) { key_event(k, 1) } }
+            Ok(Event::XinputRawButtonRelease(e)) => { if let Some(k) = x11_button(e.detail) { key_event(k, 0) } }
+            Ok(_) => {}
+            // the X server went (the desktop restarts): connect again, else wait and try again
+            Err(e) => {
+                crate::recorder::log_line(&format!("hotkey: X11 connection lost ({e}) - connecting again"));
+                loop {
+                    std::thread::sleep(Duration::from_secs(3));
+                    if let Ok(n) = x11_open() { c = n; break; }
+                }
+            }
+        }
+    }
+}
+
+/// an X key code (evdev's + 8) as a press (1) or release (0)
+fn x11_key(detail: u32, val: i32) {
+    static FIRST: std::sync::Once = std::sync::Once::new();
+    FIRST.call_once(|| crate::recorder::log_line("hotkey: X11 keys are coming in"));
+    if let Some(code) = detail.checked_sub(8).filter(|c| *c < 768) {
+        key_event(code as u16, val);
+    }
+}
+
+/// X mouse buttons as Echo's mouse keys: 2 middle = Mouse3, 8 back = Mouse4, 9 forward = Mouse5 (4-7 are the wheel)
+fn x11_button(b: u32) -> Option<u16> {
+    match b { 2 => Some(274), 8 => Some(275), 9 => Some(276), _ => None }
 }
 
 // ---------------- XDG GlobalShortcuts portal ----------------
@@ -697,6 +815,15 @@ mod tests {
     #[test]
     fn mouse_buttons_are_keys() {
         assert_eq!(super::key_of("Mouse4"), Some(275));
+        // X11's raw events: key codes are evdev's + 8, mouse buttons 2 / 8 / 9 are Mouse3-5, the wheel is no key
+        assert_eq!(super::x11_button(8), super::key_of("Mouse4"));
+        assert_eq!(super::x11_button(2), super::key_of("Mouse3"));
+        assert_eq!(super::x11_button(4), None);
+        // the X server's keys: only an X11 desktop whose portal has no shortcuts (Xfce), never KDE / GNOME with them
+        assert!(super::use_x11_keys(true, false, false));
+        assert!(!super::use_x11_keys(true, false, true), "KDE / GNOME on X11 keep the portal");
+        assert!(!super::use_x11_keys(false, false, false), "Wayland");
+        assert!(!super::use_x11_keys(true, true, false), "server switch off:x11_keys");
         assert_eq!(super::key_of("Mouse5"), Some(276));
         assert_eq!(super::mouse_alias(278), 275);
         assert_eq!(super::mouse_alias(277), 276);

@@ -205,6 +205,9 @@ pub fn wire(app: &AppWindow) {
                     window_edge(&a);
                 }
                 big_icon(&a);
+                if let Some(h) = hwnd_of(&a) {
+                    crate::windrop::wire(h, crate::drop::dropped_here);
+                }
                 echo_core::recorder::log_line(&format!("window: hooks done after {} tries", tries.get()));
                 // run once - and stop waking up every 100 ms (it used to keep ticking for the whole session)
                 HOOK_TIMER.with(|t| t.stop());

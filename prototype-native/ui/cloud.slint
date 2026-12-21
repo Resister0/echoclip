@@ -161,6 +161,7 @@ component Row inherits Rectangle {
             width: 15px;
             height: 15px;
             commands: root.it.value == "free" ? Ic.tidy
+                : root.it.value == "community" ? Ic.globe
                 : root.it.value == "unshare" ? Ic.x
                 : root.it.value == "delete" ? Ic.del
                 : root.it.value == "upload" ? "M12 20V9 M7 14l5-5 5 5 M5 4h14"

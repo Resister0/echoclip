@@ -27,6 +27,35 @@ pub fn after_saves(then: fn()) {
     });
 }
 
+/// `then` on the UI thread once no clip is being saved (30 s at most), for a job that can't wait on a worker. 17 Dec
+/// 2026 (bug hunt 2, W4): a clicked update ended Echo at once, in the middle of a save - the clip was lost.
+pub fn when_saved(then: impl FnOnce() + 'static) {
+    let Some(r) = rec().filter(|r| r.saving()) else { return then() };
+    recorder::log_line("update: a clip is being saved - the update waits for it");
+    let then = std::cell::RefCell::new(Some(then));
+    let t = std::rc::Rc::new(slint::Timer::default());
+    let t2 = std::rc::Rc::downgrade(&t);
+    let start = Instant::now();
+    t.start(slint::TimerMode::Repeated, Duration::from_millis(200), move || {
+        if r.saving() && start.elapsed() < Duration::from_secs(30) {
+            return;
+        }
+        if let Some(t) = t2.upgrade() {
+            t.stop();
+        }
+        HELD.with(|h| h.borrow_mut().retain(|x| x.running()));
+        if let Some(f) = then.borrow_mut().take() {
+            f();
+        }
+    });
+    HELD.with(|h| h.borrow_mut().push(t));
+}
+
+thread_local! {
+    /// when_saved's timers, kept alive until they fire
+    static HELD: std::cell::RefCell<Vec<std::rc::Rc<slint::Timer>>> = const { std::cell::RefCell::new(Vec::new()) };
+}
+
 /// On a worker: wait for a clip being saved (30 s at most) before a folder is renamed or merged - the save's last step
 /// renames its .saving.tmp in the old folder, and a moved one was swept an hour later (16 Dec 2026, bug hunt L8)
 pub fn until_saved() {

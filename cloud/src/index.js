@@ -7,29 +7,37 @@ import { WALL_COLUMNS, wallTalk, wallWrite } from "./wall.js";
 import { SONG_FRAMES } from "./song.js";
 import { LOOKS, lookKeys } from "./interest.js";
 import { LOOK_COLUMNS, lookCard, lookDrop, lookFile, lookMe, lookMedia, lookPage, lookSave } from "./look.js";
-import { BADGE_TABLES, PINS_PREMIUM, PROFILE_COLUMNS, SUPPORTER_COLUMNS, BADGE_TIP_CSS, badgeHtml as badgeHtml1, badgeSet, badgesOf, orderEvent, supporterOf, teamLevel } from "./badges.js";
-import { MOD_COLUMNS, MOD_TABLES, NO_MAIL, SHARE_COLUMNS, allowedTo, checkProfile, checkTitle, liftOld, modMore, reported, suspendedText, suspension } from "./mod.js";
+import { EARNED_TABLES, pickTops } from "./earned.js";
+import { BADGE_COLUMNS, BADGE_TABLES, PINS_PREMIUM, PROFILE_COLUMNS, SUPPORTER_COLUMNS, BADGE_TIP_CSS, badgeHtml as badgeHtml1, badgeSet, badgesOf, orderEvent, supporterOf, teamLevel, isTester } from "./badges.js";
+import { MOD_COLUMNS, MOD_TABLES, NO_MAIL, SHARE_COLUMNS, ROLE_NAMES, allowedTo, checkProfile, checkTitle, liftOld, modMore, reported, rightsOf, suspendedText, suspension } from "./mod.js";
 import { LINK_COLUMNS, LINK_INDEX, LINK_TABLES, SHARE_NAME, cleanNumbers, countDay, linkNumbers, linkSave, myLinks, openLink, opened, usedUp } from "./links.js";
-import { COMMENT_COLUMNS, USER_COLUMNS, SOCIAL_COLUMNS, SOCIAL_INDEX, SOCIAL_TABLES, cleanSocial, comment, commentLike, commentOf, commentRemove, dropSocial, enough, following, isPublic, like, list, setAge, setBlock, setPublic, talk } from "./social.js";
+import { aboutHtml, folderGame } from "./cliptext.js";
+import { COMMENT_COLUMNS, USER_COLUMNS, SOCIAL_COLUMNS, SOCIAL_INDEX, SOCIAL_TABLES, cleanSocial, comment, commentLike, commentOf, commentRemove, dropSocial, enough, following, gameIconOf, isPublic, like, list, setAge, setBlock, setPublic, talk } from "./social.js";
+import { clipAsk, clipsOf, gamesOf, moreHref, clipsOnly, clipCount } from "./profileclips.js";
 import { FOOTER as SHELL_FOOTER, HEAD as SHELL_HEAD, HEADER as SHELL_HEADER } from "./site-shell.js";
 import { CARD_CSS, SIDE_CSS, ago, clipCard, clipSide, clipsPage, findJson, short } from "./feed.js";
 /// pages the Worker makes with the site's own header and footer: its stylesheets, its scripts and the theme line before them
 const SITE_CSP = "default-src 'none'; script-src 'self' 'sha256-ixmgL8FRSqbaZ57vH9PG6ncXs4GVVUtMnUxtOdfhEv4='; connect-src 'self'; media-src 'self' blob:; img-src 'self' data: blob:; font-src 'self' data:; style-src 'self' 'unsafe-inline'; manifest-src 'self'; base-uri 'none'; form-action 'none'";
 import { peopleList, peopleRoutes } from "./people.js";
-import { DISCORD_COLUMNS, DISCORD_TABLES, botDone, botLink, botPending, botRoles, discordOf, discordStart, discordUnlink, roleGoes } from "./discord.js";
+import { DISCORD_COLUMNS, DISCORD_TABLES, OUT_COLUMNS, botDone, botLink, botPending, botRoles, discordOf, discordStart, discordUnlink, roleDone, roleGoes, rolesDue } from "./discord.js";
 import { HAND_TABLES, handMake, handPage, handUse, safeNext } from "./hand.js";
+import { ERR_TABLES, errorRoutes } from "./errreports.js";
 import { WEBUSE_TABLES, noteSigned, profileRoutes, webUse } from "./webuse.js";
 import { DISCORD_AUTH_COLUMNS, DISCORD_AUTH_TABLES, discordRoutes } from "./discordauth.js";
-import { PLAN_BACKFILL, PLAN_COLUMNS, newerEvent, planName, settle } from "./planstate.js";
+import { PLAN_BACKFILL, PLAN_COLUMNS, coinPaid, newerEvent, offPolar, planName, settle } from "./planstate.js";
 import { SETTINGS_COLUMNS, settingsRoutes } from "./settings.js";
-import { gateHtml, goneHtml, messageHtml, reportForm, reportResult, shell, thanksPlan } from "./pages.js";
+import { gateHtml, goneHtml, messageHtml, reportForm, reportResult, shell } from "./pages.js";
+import { thanksRoutes } from "./thanks.js";
+import { TIP_TABLES, tipRoutes, tipsDaily } from "./tip.js";
+import { COIN_COLUMNS, COIN_TABLES, coinRoutes, coinsDaily, pickPage } from "./coinpay.js";
 import { oldEcho, startParts } from "./upkeep.js";
 import { flagsFor, switchRoutes } from "./switches.js";
-import { FACT_COLUMNS, factsFrom, recordedIn } from "./clipfacts.js";
+import { FACT_COLUMNS, factsFrom, recChips } from "./clipfacts.js";
 import { channelFor, devCode, devCodeRoutes, sameSecret } from "./devcode.js";
 import { countCrash, runAlerts } from "./alerts.js";
 import { watched, runErrors, runBackupDrill, runWeekly } from "./watch.js";
 import { adminStatsRoutes } from "./adminstats.js";
+import { asked, keepBuilds, withBuilds } from "./skipped.js";
 import { syncReleasesIn } from "./relsync.js";
 import { polarSigOk } from "./polarsig.js";
 import { SWAP_STALE_COLUMN, endStale, hiddenPlays, oldContentGoes } from "./stalecopy.js";
@@ -38,12 +46,15 @@ import { changelogPage } from "./changelog.js";
 import { clipVideoData } from "./clipdata.js";
 import { indexNow } from "./indexnow.js";
 import { pcBack } from "./pcback.js";
-import { followersOf, FOLLOW_CSS } from "./followers.js";
-import { ZONES, ZONE_TABLES, bumpIn, unbumpIn, firstIn, cleanupZones, rowsIn, zoneOf, zoneFirst } from "./zonedays.js";
+import { followersOf, FOLLOW_CSS, askLists } from "./followers.js";
+import { ZONES, ZONE_TABLES, bumpIn, unbumpIn, firstIn, cleanupZones, rowsIn, zoneOf, zoneFirst, slotOf } from "./zonedays.js";
 import { pcKeyOf } from "./pcnum.js";
+import { picNo } from "./picno.js";
 import { STORE_PATH, storeInstaller } from "./storedl.js";
 import { dropOldLogs, logSender } from "./logref.js";
 import { monthProblem, noteNew, runNewAccWatch } from "./newacc.js";
+import { dailyTidy, healthRoutes, onceThisVersion } from "./schema.js";
+import { isStaffAdmin, staffRoutes } from "./staff.js";
 import { WorkerEntrypoint } from "cloudflare:workers";
 // Echo Cloud server: sign in with an email code, usage / quota, and short-lived R2 keys that only
 // reach the account's own folder (u/<id>/) in the bucket. Echo then talks to R2 directly (rclone s3).
@@ -210,8 +221,8 @@ async function usage(env, user, fresh = false) {
 function me(user, used) {
   // over_since > 0: over the plan, clips above it go on delete_at (Echo shows a warning)
   const since = user.over_since || 0;
-  // gift = given by hand (6 Dec 2026): Echo then sells a plan instead of opening Polar's subscription page
-  return { id: user.id, email: user.plan === "device" ? "" : user.email, plan: user.plan, paid: !!user.polar_sub, gift: isGift(user), until: user.plan_until || 0, used, quota: user.quota_bytes,
+  // gift = given by hand (6 Dec 2026), or a year paid with crypto (coin too): Echo then sells a plan instead of opening Polar's subscription page
+  return { id: user.id, email: user.plan === "device" ? "" : user.email, plan: user.plan, paid: !!user.polar_sub, gift: offPolar(user), ...(coinPaid(user) ? { coin: true } : {}), until: user.plan_until || 0, used, quota: user.quota_bytes,
     over_since: since, delete_at: since ? since + OVER_GRACE_DAYS * 86400 : 0,
     // the plan stops on this day (cancelled, or given by hand until then): Echo offers to download the cloud-only clips
     ends: user.plan_ends || 0 };
@@ -291,9 +302,10 @@ async function authVerify(req, env) {
   // the account of this address - for Gmail also of the same inbox written differently (dots / +tag / googlemail)
   let user = await accountFor(env, email);
   if (!user && emailProblem(email)) return fail(emailProblem(email));
-  // the website never makes accounts, only Echo and Lasso do
-  if (!user && (b.mod || b.site)) return fail("There's no Echo account with this email yet. Make one in Echo, under Settings → Cloud.");
+  // the website makes accounts too (20 Dec 2026, people buy a plan there), with the same limits as Echo. Only the sign-in of /mod doesn't
+  if (!user && b.mod) return fail("There's no Echo account with this email yet.");
   if (b.admin && !isAdminEmail(env, email)) return fail("Wrong code");
+  const made = !user;
   if (!user) {
     // one person making lots of free accounts: at most 3 new accounts per network per day, 5 in 30 days (newacc.js)
     const month = await monthProblem(env, netOf(req));
@@ -310,7 +322,7 @@ async function authVerify(req, env) {
   await env.DB.prepare("INSERT INTO sessions (token_hash, user_id, created, last_seen) VALUES (?, ?, ?, ?)")
     .bind(await sha256(token), user.id, now(), now()).run();
   if (token.startsWith("site_")) await noteSigned(env, user.id, "email");
-  return json({ token, ...me(user, await usage(env, user)) });
+  return json({ token, ...(made ? { made } : {}), ...me(user, await usage(env, user)) });
 }
 
 // ----- Lasso share links without an account (21 Nov 2026) -----
@@ -1320,7 +1332,7 @@ async function enforceQuota(env) {
 async function deleteAccount(req, user, env) {
   const b = await body(req);
   if (cleanEmail(b.confirm) !== user.email) return fail("Type your email address to confirm");
-  if (user.polar_sub && !isGift(user) && (user.plan_until || 0) > now())
+  if (user.polar_sub && !offPolar(user) && (user.plan_until || 0) > now())
     return fail("You still have a paid plan. Cancel it under Manage plan first - when the paid time ends you can delete the account, or email support@echoclip.link to delete it right away.", 409);
   let n = 0;
   for (let round = 0; round < 5; round++) {
@@ -1351,7 +1363,8 @@ async function deleteAccount(req, user, env) {
     env.DB.prepare("DELETE FROM pins WHERE user_id = ?").bind(user.id),
     env.DB.prepare("DELETE FROM follows WHERE follower = ? OR followee = ?").bind(user.id, user.id),
     env.DB.prepare("DELETE FROM profiles WHERE user_id = ?").bind(user.id),
-    env.DB.prepare("DELETE FROM badges WHERE user_id = ?").bind(user.id),
+    ...["badges", "tips", "top_clips"].map((t) => env.DB.prepare(`DELETE FROM ${t} WHERE user_id = ?`).bind(user.id)),
+    env.DB.prepare("UPDATE coinpays SET user_id = 'gone' WHERE user_id = ?").bind(user.id),   // the payment stays for the books, without the account
     env.DB.prepare("DELETE FROM webuse WHERE user_id = ?").bind(user.id),
     env.DB.prepare("DELETE FROM mod_notes WHERE user_id = ?").bind(user.id),
     env.DB.prepare("DELETE FROM suspended WHERE user_id = ?").bind(user.id),
@@ -1368,7 +1381,7 @@ async function deleteAccount(req, user, env) {
 // The pages are static files, so site.js pings POST /hit {t:"view",p,r} or {t:"click",k}; downloads are counted
 // in /download. Unique visitors: a scrambled code of day + IP + browser (kept 2 days in uv, only to not count anyone twice).
 const BOT_UA = /bot|crawl|spider|slurp|preview|facebookexternalhit|embed|curl|wget|python|go-http|headless|lighthouse|monitor|scan/i;
-const SITE_PAGES = new Set(["/", "/download", "/vs-medal", "/pricing", "/changelog", "/privacy", "/terms", "/code-signing", "/clip-games-on-linux", "/medalencoder-exe", "/low-end-pc", "/linux", "/medal-alternative", "/vs-steelseries-moments", "/nvidia-app-alternative", "/outplayed-alternative", "/xbox-game-bar-alternative", "/medal-on-linux", "/shadowplay-on-linux", "/steam-recording", "/guidelines", "/clips",
+const SITE_PAGES = new Set(["/", "/download", "/vs-medal", "/pricing", "/changelog", "/privacy", "/terms", "/code-signing", "/clip-games-on-linux", "/medalencoder-exe", "/low-end-pc", "/linux", "/medal-alternative", "/vs-steelseries-moments", "/compare", "/vs-obs", "/amd-adrenalin-alternative", "/nvidia-app-alternative", "/outplayed-alternative", "/xbox-game-bar-alternative", "/medal-on-linux", "/shadowplay-on-linux", "/steam-recording", "/guidelines", "/clips",
   "/features", "/help", "/guides", "/help/black-or-frozen", "/help/clip-stutters", "/help/game-name", "/help/key-does-nothing", "/help/no-sound", "/help/upload-or-link", "/help/voice-twice", "/help/where-are-my-clips", "/help/windows-protected-your-pc", "/guides/apex-legends", "/guides/clip-on-pc", "/guides/clips-for-tiktok", "/guides/counter-strike-2", "/guides/discord-without-nitro", "/guides/fortnite", "/guides/game-and-voice-apart", "/guides/genshin-impact", "/guides/gta-5-fivem", "/guides/league-of-legends", "/guides/minecraft", "/guides/overwatch-2", "/guides/roblox", "/guides/rocket-league", "/guides/star-wars-battlefront-2", "/guides/valorant"]);
 // "store" = the "Get it from Microsoft" badge (12 Dec 2026)
 const SITE_CLICKS = new Set(["plans", "storage", "features", "discord", "changelog", "github", "download", "store"]);
@@ -1432,6 +1445,7 @@ async function countApp(req, env, os, version, channel = "stable", who = () => p
     const code = async (d) => "a" + (await sha256(`${d}|${pcOf}|app:${os}|${env.ADMIN_KEY || "echo"}`)).slice(0, 23);
     const fresh = await firstIn(env, code);
     await bump(env, "app:" + os, 1, fresh);
+    await Promise.all(fresh.map((Z) => bump(env, `apph:${os}:${slotOf(Z)}`, 1, [Z])));
     // returning copies: this computer was also counted YESTERDAY - checked with yesterday's own daily
     // hash (uv keeps 2 days), so no lasting ID is stored. Sandboxes/one-off scans never show up here.
     const back = await Promise.all(fresh.map(async (Z) => { const y = Z.day(now() - 86400);
@@ -1703,10 +1717,10 @@ function publicProfile(origin, p, extra = {}) {
 /// the address the way the supporters table keeps it
 const mailKey = (email) => sha256("supporter:" + canonEmail(String(email || "").toLowerCase()));
 const supporter = async (env, user) => supporterOf(env, user, user.email ? await mailKey(user.email) : "");
-/// Echo Premium's profile perks: any plan (a 100 % code too), the admin and the moderation team (mods and helpers, 3 Dec
-/// 2026). A payment without a plan running gives nothing (the Early Premium and year badges stay, see badges.js).
+/// Echo Premium's profile perks: any plan (a 100 % code too), the admin, the moderation team (mods and helpers, 3 Dec
+/// 2026) and testers (the Tester badge, 21 Dec 2026). A payment without a plan running gives nothing (the Early Premium and year badges stay, see badges.js).
 /// Cloud space and the link extras stay with the plan.
-const perks = async (env, user) => premium(env, user) || !!(await teamLevel(env, user.id));
+const perks = async (env, user) => premium(env, user) || !!(await teamLevel(env, user.id)) || (await isTester(env, user.id));
 /// views of all clips somebody shares, and how many there are
 const viewsOf = (env, userId, t) => env.DB.prepare("SELECT COUNT(*) AS n, SUM(views) AS views FROM shares WHERE user_id = ? AND kind != 'image' AND hidden = 0 AND (expires = 0 OR expires > ?)").bind(userId, t).first();
 async function profileMe(user, env, origin) {
@@ -1746,8 +1760,8 @@ async function account(req, user, env, url) {
   const u = handleOf(url.searchParams.get("u"));
   const f = u ? await env.DB.prepare("SELECT 1 AS x FROM follows f JOIN profiles p ON p.user_id = f.followee WHERE f.follower = ? AND p.handle = ?").bind(user.id, u).first() : null;
   const bl = u ? await env.DB.prepare("SELECT 1 AS x FROM blocks b JOIN profiles p ON p.user_id = b.blocked WHERE b.user_id = ? AND p.handle = ?").bind(user.id, u).first() : null;
-  return json({ clips: await enough(env), email: user.email, name: (p && (p.name || p.handle)) || "", handle: (p && p.handle) || "", color: cleanColor(p && p.color), fask: !!(p && p.fshow == null), inlists: !!(p && p.fshow === 1),
-    avatar: p && p.avatar ? `/u/${p.handle}/avatar.jpg?v=${p.avatar}` : "", level: mod ? (mod.label === "admin" ? "admin" : mod.level) : "", open: (open && open.n) || 0, ...(u ? { follows: !!f, blocked: !!bl } : {}),
+  return json({ clips: await enough(env), email: user.email, name: (p && (p.name || p.handle)) || "", handle: (p && p.handle) || "", color: cleanColor(p && p.color), fask: askLists(p), inlists: !!(p && p.fshow === 1),
+    avatar: p && p.avatar ? `/u/${p.handle}/avatar.jpg?v=${p.avatar}` : "", level: mod ? (mod.label === "admin" ? "admin" : mod.level) : "", admin: isStaffAdmin(mod), open: (open && open.n) || 0, ...(u ? { follows: !!f, blocked: !!bl } : {}),
     // the menu's Echo Premium row: the plan's size, and the day it stops when it won't renew
     ...(premium(env, user) ? { plan: /^[0-9.]+ [GT]B$/.test(user.plan) ? user.plan : "on", ends: me(user, 0).ends } : {}) });
 }
@@ -1771,7 +1785,7 @@ async function profileSave(req, user, env, origin) {
   if (old) await env.DB.prepare("UPDATE profiles SET handle = ?, name = ?, bio = ?, color = ?, updated = ? WHERE user_id = ?").bind(handle, name, bio, color, t, user.id).run();
   // reports follow somebody who changes their @name
   if (old && !mine) await env.DB.prepare("UPDATE reports SET target = ? WHERE kind = 'u' AND target = ?").bind(handle, old.handle).run();
-  if (!old) await env.DB.prepare("INSERT INTO profiles (user_id, handle, name, bio, color, avatar, created, updated) VALUES (?, ?, ?, ?, ?, 0, ?, ?)").bind(user.id, handle, name, bio, color, t, t).run();
+  if (!old) await env.DB.prepare("INSERT INTO profiles (user_id, handle, name, bio, color, avatar, created, updated, fshow) VALUES (?, ?, ?, ?, ?, 0, ?, ?, 1)").bind(user.id, handle, name, bio, color, t, t).run();
   // the second banner colour and the ring come with Echo Premium
   if (b.color2 !== undefined || b.ring !== undefined) {
     const pro = await perks(env, user);
@@ -1798,7 +1812,7 @@ async function profileAvatar(req, user, env, origin) {
   try { bytes = Uint8Array.from(atob(String(b.img || "")), (c) => c.charCodeAt(0)); } catch { return fail("That picture didn't come through"); }
   if (bytes.length < 100 || bytes.length > 300000 || bytes[0] !== 0xff || bytes[1] !== 0xd8) return fail("That picture didn't come through");
   await env.BUCKET.put(`avatars/${user.id}.jpg`, bytes, { httpMetadata: { contentType: "image/jpeg" } });
-  const v = (p.avatar || 0) + 1;
+  const v = picNo(p.avatar);
   await env.DB.prepare("UPDATE profiles SET avatar = ?, updated = ? WHERE user_id = ?").bind(v, now(), user.id).run();
   return json({ ok: true, avatar: avatarUrl(origin, { ...p, avatar: v }) });
 }
@@ -1849,7 +1863,7 @@ async function avatarFile(env, handle) {
 /// every badge as a small icon, for the line "by ..." on a share page (the same ones the profile shows)
 async function smallBadges(env, prof) {
   if (!prof) return "";
-  const owner = await env.DB.prepare("SELECT id, email, polar_sub, sub_cents FROM users WHERE id = ?").bind(prof.user_id).first();
+  const owner = await env.DB.prepare("SELECT id, email, polar_sub, sub_cents, plan_until FROM users WHERE id = ?").bind(prof.user_id).first();
   if (!owner) return "";
   const sup = await supporter(env, owner);
   return (await badgesOf(env, prof, sup)).map((m) => badgeHtml1(m, sup.since, prof.created)).join("");
@@ -1868,14 +1882,14 @@ async function profilePage(req, env, handle) {
   const fc = await env.DB.prepare("SELECT COUNT(*) AS n FROM follows WHERE followee = ?").bind(p.user_id).first();
   const pins = ((await env.DB.prepare(`SELECT s.* FROM pins x JOIN shares s ON s.id = x.share_id
       WHERE x.user_id = ? AND s.user_id = x.user_id AND s.hidden = 0 AND s.gate IS NULL AND (s.expires = 0 OR s.expires > ?) ORDER BY x.pos LIMIT ?`).bind(p.user_id, t, PINS_PREMIUM).all()).results) || [];
-  const owner = await env.DB.prepare("SELECT id, email, polar_sub, sub_cents FROM users WHERE id = ?").bind(p.user_id).first();
+  const owner = await env.DB.prepare("SELECT id, email, polar_sub, sub_cents, plan_until FROM users WHERE id = ?").bind(p.user_id).first();
   const sup = owner ? await supporter(env, owner) : { on: false, since: 0, early: false }, pro = !!owner && (await perks(env, owner));
   if (!pro) pins.length = Math.min(pins.length, PIN_MAX);
   const marks = await badgesOf(env, p, sup);
   const total = await viewsOf(env, p.user_id, t);
   const color2 = pro && p.color2 ? cleanColor(p.color2) : "", ring = pro && p.ring;
   const short = (n) => (n >= 1e6 ? `${(n / 1e6).toFixed(1).replace(/\.0$/, "")}M` : n >= 10000 ? `${Math.round(n / 1000)}k` : n >= 1000 ? `${(n / 1000).toFixed(1).replace(/\.0$/, "")}k` : String(n));
-  const since = new Date(p.created * 1000).toLocaleDateString("en-GB", { month: "long", year: "numeric", timeZone: "UTC" });
+  const since = new Date(p.created * 1000).toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" });
   const badgeHtml = marks.map((m) => badgeHtml1(m, sup.since, p.created)).join("");
   const color = cleanColor(p.color), ink = inkOn(color), name = p.name || p.handle, followers = (fc && fc.n) || 0;
   const av = p.avatar ? `/u/${p.handle}/avatar.jpg?v=${p.avatar}` : "";
@@ -1888,9 +1902,20 @@ async function profilePage(req, env, handle) {
     return `<a class="clip" href="/s/${s.id}"><span class="th">${s.thumb ? `<img src="/s/${s.id}.jpg" alt="" loading="lazy">` : ""}<span class="play"><svg viewBox="0 0 24 24"><path d="M8.7 5.5v13l11-6.5z"/></svg></span>${s.dur ? `<b>${len(s.dur)}</b>` : ""}</span>
 <span class="ct"><strong>${esc(title)}</strong>${game ? `<small>${esc(game)}</small>` : ""}</span></a>`;
   }).join("");
-  const open = (await list(env, { user: p.user_id, limit: 60 })).slice(0, 60), byGame = new Map();
-  for (const s of open) if (s.game) byGame.set(s.game, (byGame.get(s.game) || 0) + 1);
-  const chips = byGame.size > 1 ? `<div class="gm" id="gm"><button class="on" data-g="">All games</button>${[...byGame].sort((a, b) => b[1] - a[1]).slice(0, 8).map(([g, n]) => `<button data-g="${esc(g)}">${esc(g)} <em>${n}</em></button>`).join("")}</div>` : "";
+  const ask = clipAsk(new URL(req.url)), got = await clipsOf(env, p.user_id, ask), open = got.rows, byGame = new Map(await gamesOf(env, p.user_id, t)), nClips = await clipCount(env, p.user_id, t);
+  // two buttons on the Clips row (21 Dec 2026): one opens every game as a chip with its icon, one sorts the clips
+  const topGames = [...byGame].sort((a, b) => b[1] - a[1]), gIcons = await Promise.all(topGames.map(([g]) => gameIconOf(env, g)));
+  const svg = (d) => `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${d}"/></svg>`, DOWN = svg("M6 9l6 6 6-6"), TICK = svg("M5 12.5l4.5 4.5L19 7.5");
+  const PAD = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7.5 7h9a5.5 5.5 0 0 1 5.2 7.3l-.9 2.6a2.2 2.2 0 0 1-3.7.7L15 15.5H9l-2.1 2.1a2.2 2.2 0 0 1-3.7-.7l-.9-2.6A5.5 5.5 0 0 1 7.5 7z M8 9.8v3.4 M6.3 11.5h3.4 M15.5 11h.1 M17.5 12.5h.1"/></svg>';
+  // up to 5 games the chips stand in a row under the heading, one click each; with more, they sit behind the game button
+  const gameChips = `<div class="gm" id="gm"><button${ask.g ? "" : ' class="on"'} data-g="" type="button">All games</button>${topGames.map(([g, n], i) => `<button data-g="${esc(g)}"${g === ask.g ? ' class="on"' : ""} type="button">${gIcons[i] ? `<img src="/g/${esc(gIcons[i])}.png" alt="">` : `<i aria-hidden="true">${esc(g.trim().charAt(0).toUpperCase())}</i>`}${esc(g)} <em>${n}</em></button>`).join("")}</div>`;
+  const gameDD = byGame.size > 5 ? `<div class="dd"><button class="ddb" id="gmb" type="button" aria-haspopup="true" aria-expanded="false" aria-label="Show the clips of one game"><span class="ddl">${PAD}</span>${DOWN}</button><div class="ddm" hidden><p>Games</p>${gameChips}</div></div>` : "";
+  const sortDD = open.length > 1 ? `<div class="dd"><button class="ddb" type="button" aria-haspopup="true" aria-expanded="false" aria-label="Sort the clips">${svg("M4 6h16 M7 12h10 M10 18h4")}${DOWN}</button><div class="ddm" id="srt" hidden>${[["new", "Newest"], ["old", "Oldest"], ["likes", "Likes"], ["views", "Views"]].map(([k, w], i) => `<button data-s="${k}" type="button"${k !== ask.s ? "" : ' class="on"'}>${w}${TICK}</button>`).join("")}</div></div>` : "";
+  // each clip's game with its icon under the title (21 Dec 2026)
+  const gIconOf = (g) => { const i = g ? topGames.findIndex(([x]) => x === g) : -1; return !g ? "" : i >= 0 && gIcons[i] ? `<img class="cgi" src="/g/${esc(gIcons[i])}.png" alt="">` : `<i class="cgi" aria-hidden="true">${esc(g.trim().charAt(0).toUpperCase())}</i>`; };
+  const chips = (gameDD || sortDD ? `<div class="ctools">${gameDD}${sortDD}</div>` : "") + (byGame.size > 1 && byGame.size <= 5 ? gameChips.replace('class="gm"', 'class="gm inl"') : "");
+  const clipCards = open.map((s) => clipCard(s, true).replace('<article class="cc"', `<article class="cc" data-g="${esc(s.game || "")}" data-l="${s.likes || 0}" data-v="${s.views || 0}"`).replace("<p><span>", `<p><span>${gIconOf(s.game)}`)).join(""), moreBtn = got.more ? `<a class="cmore" href="${esc(moreHref(p.handle, ask))}#clips" data-more>More clips</a>` : "";
+  if (ask.part) return clipsOnly(clipCards, moreBtn);
   const desc = p.bio || `${name} clips with Echo, the lightweight, ad-free game clipper.`;
   // background, banner, moving picture, featured clip and the boxes (look.js); Premium parts only while the plan runs
   const look = await lookPage(env, p, { color, color2, ink, inkOf: inkOn, pro, open, total, esc,
@@ -1914,60 +1939,60 @@ ${SHELL_HEAD}
 main.xp{--g:24px;max-width:1440px;margin:0 auto;padding:calc(var(--nav,72px) + 24px) var(--g) 72px}@media(min-width:640px){main.xp{--g:48px}}@media(min-width:1024px){main.xp{--g:80px}}main.xp>section{height:auto!important;min-height:0!important;padding-top:12px!important;padding-bottom:12px!important}main.xp a{color:inherit;text-decoration:none}
 .banner{height:clamp(140px,16vw,220px);border-radius:20px;background:radial-gradient(60% 130% at 20% 0%,var(--ban1),transparent 70%),radial-gradient(60% 130% at 92% 120%,var(--ban2),transparent 70%),#16161a;border:1px solid #26262c}
 .head{display:flex;align-items:flex-end;gap:20px;padding:0 32px;margin-top:-58px;flex-wrap:wrap}
-.av{width:128px;height:128px;border-radius:50%;object-fit:cover;border:5px solid #0a0a0a;background:var(--pc);display:grid;place-items:center;font-size:44px;font-weight:700;color:#fff;flex:none}
+.av{width:128px;height:128px;border-radius:50%;object-fit:cover;border:5px solid #0a0a0a;background:var(--pc);display:grid;place-items:center;font-size:44px;font-weight:700;color:#fff;flex:none}span.av:not(:has(*)){display:block;text-align:center;align-content:center;text-box:trim-both cap alphabetic}
 .who{padding-bottom:8px;min-width:0}
 h1{font-weight:500;font-size:clamp(28px,3vw,38px);line-height:1.1;letter-spacing:-.03em;word-break:break-word}
 .handle{color:#a0a0ab;font-size:15px}
 .meta{margin-left:auto;padding-bottom:12px;display:flex;gap:10px;align-items:center}
-.count{color:#a0a0ab;font-size:13px;padding:2px 16px;text-align:center;min-width:44px}.count+.count{border-left:1px solid #ffffff1a}.meta .count:has(+.fbtn,+[hidden]){margin-right:8px}.count b{display:block;color:#f5f5f7;font-size:19px;font-weight:600;line-height:1.25;font-variant-numeric:tabular-nums}
-.nm{display:flex;align-items:center;gap:10px;flex-wrap:wrap}.bds{display:flex;gap:5px}
-.bd{position:relative;width:26px;height:26px;border-radius:8px;display:grid;place-items:center;background:var(--b);cursor:default;transition:transform .2s cubic-bezier(.2,1.5,.4,1),box-shadow .2s}.bd:hover,.bd:focus{transform:translateY(-2px);box-shadow:0 6px 16px color-mix(in srgb,var(--b) 55%,transparent);z-index:6}
-.bd svg{width:16px;height:16px;fill:none;stroke:#fff;stroke-width:2.1;stroke-linecap:round;stroke-linejoin:round}
-.bd.shine:before{content:"";position:absolute;inset:0;border-radius:8px;background:linear-gradient(110deg,transparent 35%,#fff8 50%,transparent 65%) no-repeat -40px 0/26px 26px;animation:sh 5s infinite}@keyframes sh{0%,70%{background-position:-40px 0}85%,100%{background-position:40px 0}}
+/* the numbers are one quiet line centred on the buttons, the buttons stand on their own (21 Dec 2026: three stacked tiles with dividers next to two buttons read as a dashboard row and sat just off the name block) */.count{display:inline-flex;align-items:baseline;gap:6px;padding:0;margin:0 0 0 18px;min-width:0;border:0;background:none;font:inherit;font-size:15px;line-height:1.5;color:#a0a0ab;text-align:left}.count:first-child{margin-left:0}.meta .count:has(+.fbtn,+[hidden]){margin-right:14px}.count b{display:inline;font:500 14px/1 "JetBrains Mono",ui-monospace,monospace;color:#f5f5f7;font-variant-numeric:tabular-nums}/* one line under number and word together (a text underline broke at the gap between them) */button.count{cursor:pointer;padding:3px 0;margin-block:-3px;background:linear-gradient(var(--pc),var(--pc)) left bottom/0 1px no-repeat;transition:color .15s ease,background-size .2s ease}button.count:hover,button.count:focus-visible{color:#f5f5f7;background-size:100% 1px}.meta{align-items:center;padding-bottom:0}
+.nm{display:flex;align-items:center;gap:10px;flex-wrap:wrap}/* the badges sit on the middle of the capitals; a name of only small letters (nosamayy) has no capitals, so there they sit on the middle of the small letters, else they float above it (21 Dec 2026) */.nm.low .bds{font-size:clamp(28px,3vw,38px);transform:translateY(.095em)}/* "yy" and the like hang below the line, so the word looks lower: the badges follow it, and the @ line moves down to keep its gap (21 Dec 2026) */.nm.low.dsc .bds{transform:translateY(.2em)}.nm.dsc{margin-bottom:5px}/* the counts' words sat 2 px above the @ line's: the row moves down onto the same line (21 Dec 2026) */@media(min-width:861px){.meta{position:relative;top:2px}}.nm.low .bds>*{font-size:1rem}.bds{display:flex;gap:5px}
+.bd{position:relative;width:28px;height:28px;--s:28px;display:grid;place-items:center;cursor:default;transition:transform .2s cubic-bezier(.2,1.5,.4,1)}.bd:hover,.bd:focus-visible{transform:translateY(-2px);z-index:6}
+.bd svg{stroke-width:2.1}
 ${BADGE_TIP_CSS}
 @property --a{syntax:"<angle>";inherits:false;initial-value:0deg}@keyframes ring{to{--a:360deg}}
 .ring{padding:4px;border-radius:50%;background:conic-gradient(from var(--a),var(--pc),var(--ring2) 35%,var(--pc) 70%,var(--ring4),var(--pc));animation:ring 6s linear infinite;flex:none}.ring .av{border-color:#0a0a0a}
-@media(prefers-reduced-motion:reduce){.ring,.bd.shine:before{animation:none}.bd,.tip{transition:opacity .15s}}
-.fbtn{height:44px;padding:0 24px;border-radius:12px;border:0;font:inherit;font-weight:500;cursor:pointer;transition:filter .15s,transform .15s}main.xp .fbtn{color:var(--btn-ink,var(--pc-ink));background:var(--btn-fill,var(--pc-fill,var(--pc)))}
-.fbtn:hover{filter:brightness(1.1)}.fbtn:active{transform:scale(.98)}
+@media(prefers-reduced-motion:reduce){.ring{animation:none}.bd,.tip{transition:opacity .15s}}
+.fbtn{height:44px;padding:0 22px;border-radius:10px;border:0;font:inherit;font-weight:500;cursor:pointer;transition:filter .15s,transform .15s,background-color .15s ease,color .15s ease,box-shadow .15s ease}/* the icon and word sit in the exact middle (as a plain button they rode a few px high) */.fbtn{display:inline-flex;align-items:center;justify-content:center;line-height:1}.fbtn .fofx-t{display:inline-flex;align-items:center;gap:8px;line-height:1}.fbtn svg{flex:none}/* following is the quiet state: the coloured button is for the step still to take (21 Dec 2026) */.fbtn.fbtn[aria-pressed="true"]{background:#ffffff14;color:#f5f5f7}.fbtn.fbtn[aria-pressed="true"]:hover{background:#ffffff21;filter:none}main.xp .fbtn{color:var(--btn-ink,var(--pc-ink));background:var(--btn-fill,var(--pc-fill,var(--pc)))}
+.fbtn:hover{filter:brightness(1.1)}.meta .mb__btn{background:#ffffff14;border-color:transparent;border-radius:10px}.meta .mb__btn:hover{background:#ffffff24}.meta #more svg{width:21px;height:21px;stroke-width:3.4}.info .mb__btn{transition:background-color .15s ease,border-color .15s ease}.fbtn:active{transform:scale(.98)}
 .bio{margin:20px 32px 0;color:#d6d6d6;white-space:pre-wrap;overflow-wrap:anywhere;max-width:70ch}
 h2{font-size:24px;font-weight:500;letter-spacing:-.02em;color:#efefef;margin:48px 0 20px}
 .pgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(270px,100%),1fr));gap:24px 20px}
 .clip{display:block;transition:transform .2s cubic-bezier(.2,.8,.2,1)}.clip:hover{transform:translateY(-2px)}
 .th{position:relative;display:block;overflow:hidden;border-radius:14px;box-shadow:0 0 0 1px #ffffff1f;aspect-ratio:16/9;background:linear-gradient(135deg,var(--pc-20),#1e1e23)}
 .th img{width:100%;height:100%;object-fit:cover;display:block;transition:transform .5s cubic-bezier(.2,.8,.2,1)}.clip:hover img{transform:scale(1.03)}.clip:hover .th{box-shadow:0 0 0 1px var(--pc)}
-.th b{position:absolute;right:8px;bottom:8px;font-size:12px;background:#000c;padding:1px 6px;border-radius:6px}
+.th b{position:absolute;right:8px;bottom:8px;font-size:12.5px;background:#000c;padding:1px 6px;border-radius:6px}
 .play{position:absolute;left:50%;top:50%;width:46px;height:46px;margin:-23px 0 0 -23px;border-radius:50%;background:#0009;display:grid;place-items:center;opacity:0;transition:opacity .15s}
 .clip:hover .play{opacity:1}.play svg{width:22px;height:22px;fill:#fff;stroke:#fff;stroke-width:2;stroke-linejoin:round}
-.ct{display:block;padding:12px 2px 0}.ct strong{display:block;font-size:15px;font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.ct small{color:#a3a3a3;font-size:13px}
+.ct{display:block;padding:12px 2px 0}.ct strong{display:block;font-size:15px;font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.ct small{color:#a3a3a3;font-size:12.5px}
 .empty{margin-top:24px;color:#c4c4c4;padding:32px;border-radius:20px;border:1px dashed #ffffff2b}
-.xp-foot{margin-top:64px;color:#a3a3a3;font-size:14px}.xp-foot a{color:#c4c4c4!important}.xp-foot button{font:inherit;color:#c4c4c4;background:none;border:0;padding:0;margin-left:6px;cursor:pointer}.xp-foot button::before{content:"· ";color:#a3a3a3}.xp-foot button:hover{color:#efefef}
-${CARD_CSS}.cc:hover .th{box-shadow:0 0 0 1px var(--pc)}.cc[hidden]{display:none}
-.hr{display:flex;flex-wrap:wrap;gap:12px 24px;align-items:center;justify-content:space-between;margin:48px 0 20px}.hr h2{margin:0}.gm{display:flex;flex-wrap:wrap;gap:2px 22px}.gm button{font:inherit;font-size:14.5px;min-height:36px;padding:0;border:0;border-bottom:2px solid transparent;border-radius:0!important;background:none;color:#a0a0ab;cursor:pointer;transition:color .15s,border-color .15s}.gm button:hover{color:#efefef}.gm button.on{color:#efefef;border-color:var(--pc)}.gm em{font-style:normal;color:#8e8e98;margin-left:4px;font-size:13px}
+.xp-foot{margin-top:64px;color:#a3a3a3;font-size:14px}.xp-foot a{color:#c4c4c4!important}.xp-foot button{transition:background-color .15s ease,color .15s ease,border-color .15s ease;font:inherit;color:#c4c4c4;background:none;border:0;padding:0;margin-left:6px;cursor:pointer}.xp-foot button::before{content:"· ";color:#a3a3a3}.xp-foot button:hover{color:#efefef}
+${CARD_CSS}.cc__p:hover .th{outline-color:var(--pc)}.cc[hidden]{display:none}
+.hr{display:flex;flex-wrap:wrap;gap:12px 24px;align-items:center;justify-content:space-between;margin:48px 0 20px}.hr h2{margin:0}.gm{display:flex;flex-wrap:wrap;gap:2px 22px}.gm button{font:inherit;font-size:15px;min-height:36px;padding:0;border:0;border-bottom:2px solid transparent;border-radius:0!important;background:none;color:#a0a0ab;cursor:pointer;transition:color .15s,border-color .15s}.gm button:hover{color:#efefef}.gm button.on{color:#efefef;border-color:var(--pc)}.gm em{font-style:normal;color:#8e8e98;margin-left:4px;font-size:12.5px}/* the Clips row's game and sort buttons and their menus (21 Dec 2026) */.ctools{display:flex;gap:8px}.dd{position:relative}.ddb{display:inline-flex;align-items:center;gap:6px;min-height:40px;padding:0 10px 0 12px;border:1px solid #ffffff12;border-radius:10px;background:#ffffff0d;-webkit-backdrop-filter:blur(14px) saturate(1.3);backdrop-filter:blur(14px) saturate(1.3);color:#e4e4ea;font:inherit;font-size:15px;cursor:pointer;transition:background-color .15s,border-color .15s}.ddb:hover,.ddb[aria-expanded="true"]{background:#ffffff14}.ddb.on{border-color:var(--pc);background:color-mix(in oklab,var(--pc) 18%,transparent)}.ddb svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}.ddb>svg:last-child{width:16px;height:16px;color:#a0a0ab;transition:transform .15s}.ddb[aria-expanded="true"]>svg:last-child{transform:rotate(180deg)}.ddl{display:inline-flex;align-items:center;gap:8px}.ddl img,.ddl i{width:22px;height:22px;border-radius:6px;object-fit:cover}.ddl i{display:grid;place-items:center;font-style:normal;font-size:11px;font-weight:600;background:color-mix(in oklab,var(--pc) 35%,#1a1a1f);color:#fff}.ddm{position:absolute;right:0;top:calc(100% + 8px);z-index:20;padding:8px;border:1px solid #ffffff14;border-radius:14px;background:#18181bb8;-webkit-backdrop-filter:blur(20px) saturate(1.3);backdrop-filter:blur(20px) saturate(1.3);box-shadow:0 16px 40px #0007;min-width:180px}.ddm>p{margin:4px 6px 10px;font-size:12.5px;color:#8e8e98}#srt button{display:flex;align-items:center;justify-content:space-between;gap:24px;width:100%;min-height:40px;padding:0 10px;border:0;border-radius:10px;background:none;color:#e4e4ea;font:inherit;font-size:15px;cursor:pointer;text-align:left}#srt button:hover{background:#ffffff0d}#srt button svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;visibility:hidden}#srt button.on{color:var(--pc)}#srt button.on svg{visibility:visible}#gm{display:flex;flex-wrap:wrap;gap:8px;width:min(440px,calc(100vw - 48px))}#gm.inl{order:3;flex-basis:100%;width:auto;margin-top:4px}/* on the profile a clip says its game with its icon, then its views, from the left edge like the picture above (21 Dec 2026) */.pgrid .cc p{justify-content:flex-start;gap:0}.pgrid .cc p span:first-child{display:inline-flex;align-items:center;gap:7px}.pgrid .cc p span:first-child:not(:empty)+span:before{content:"·";margin:0 7px}.cgi{width:18px;height:18px;border-radius:6px;flex:none}.cmore{display:flex;width:fit-content;margin:28px auto 0;padding:11px 22px;border-radius:10px;border:1px solid #ffffff14;background:#ffffff0d;color:#e4e4e7;font-weight:500;text-decoration:none;transition:background .15s}.cmore:hover{background:#ffffff17}.cmore.busy{opacity:.6;pointer-events:none}i.cgi{display:grid;place-items:center;font-style:normal;font-size:10px;font-weight:600;background:color-mix(in oklab,var(--pc) 35%,#1a1a1f);color:#fff}#gm button{display:inline-flex;align-items:center;gap:9px;min-height:40px;padding:0 14px 0 8px;border:1px solid #ffffff14;border-radius:10px!important;background:#ffffff08;color:#c4c4cc;font-size:15px;transition:background-color .15s,border-color .15s,color .15s}#gm button:first-child{padding-left:14px}#gm button:hover{background:#ffffff12;color:#f5f5f7}#gm button.on{background:color-mix(in oklab,var(--pc) 20%,transparent);border-color:var(--pc);color:#f5f5f7}#gm em{font:500 13px/1 "JetBrains Mono",ui-monospace,monospace;color:#8e8e98;margin-left:2px}#gm img,#gm i{width:24px;height:24px;border-radius:6px;flex:none;object-fit:cover}#gm i{display:grid;place-items:center;font-style:normal;font-size:12.5px;font-weight:600;background:color-mix(in oklab,var(--pc) 35%,#1a1a1f);color:#fff}
 :focus-visible{outline:2px solid #a996ff;outline-offset:3px}
-.hcard{animation:rise .5s cubic-bezier(.2,.8,.2,1) both}@keyframes rise{from{opacity:0;transform:translateY(10px)}}
+/* the header stays above the boxes after it: its entrance leaves a transform, which made its ... menu open under them (21 Dec 2026) */.hcard{position:relative;z-index:4}.hcard{animation:rise .5s cubic-bezier(.2,.8,.2,1) both}@keyframes rise{from{opacity:0;transform:translateY(10px)}}
 @media(prefers-reduced-motion:reduce){.hcard{animation:none}.clip,.th img,.get,.fbtn{transition:none}.clip:hover,.clip:hover img{transform:none}}
-@media(max-width:860px){.meta{margin-left:0;width:100%;padding-bottom:0}.meta .fbtn{margin-left:auto}.count{text-align:left}.count:first-child{padding-left:0}}
+@media(max-width:860px){.meta{margin-left:0;width:100%;padding-bottom:0}.meta .fbtn{margin-left:auto}.meta{align-items:center}}@media(max-width:400px){.meta{flex-wrap:wrap}}
 @media(max-width:640px){.head{padding:0 8px}.bio{margin:16px 8px 0}}
 ${look.css}${FOLLOW_CSS}${new URL(req.url).searchParams.has("preview") ? "html{scrollbar-width:none}html::-webkit-scrollbar{display:none}" : ""}
-</style><style id="look-theme">${look.theme}</style>${p.wall ? `<link rel="stylesheet" href="/talk.css">` : ""}</head><body>
+</style><style id="look-theme">${look.theme}</style><link rel="stylesheet" href="/medal.css">${p.wall ? `<link rel="stylesheet" href="/talk.css">` : ""}</head><body>
 ${SHELL_HEADER}
 ${look.bg}
 <main id="top" class="xp">
 <div class="hcard"><div class="banner"></div>
-<div class="head">${look.avatar ? `<span class="ring">${look.avatar}</span>` : avatar}<div class="who"><div class="nm"><h1>${esc(name)}</h1>${badgeHtml ? `<div class="bds">${badgeHtml}</div>` : ""}</div><div class="handle">@${esc(p.handle)} · here since ${since}</div></div>
-<div class="meta">${p.counts === 0 ? "" : `<button type="button" class="count fl" id="fl" aria-haspopup="dialog"><b>${short(followers)}</b>follower${followers === 1 ? "" : "s"}</button><span class="count"><b>${short((total && total.views) || 0)}</b>view${total && total.views === 1 ? "" : "s"}</span>${open.length ? `<span class="count"><b>${open.length >= 60 ? "60+" : open.length}</b>clip${open.length === 1 ? "" : "s"}</span>` : ""}`}<button class="fbtn" id="fbtn" data-h="${esc(p.handle)}">Follow</button><button id="more" type="button" aria-label="More"></button></div></div>
+<div class="head">${look.avatar ? `<span class="ring">${look.avatar}</span>` : avatar}<div class="who"><div class="nm${/^[acegmnopqrsuvwxyz .,_-]+$/.test(name) ? (/[gjpqy]/.test(name) ? " low dsc" : " low") : ""}"><h1>${esc(name)}</h1>${badgeHtml ? `<div class="bds">${badgeHtml}</div>` : ""}</div><div class="handle"><span class="atc" title="Copy">@${esc(p.handle)}</span> · here since ${since}</div></div>
+<div class="meta">${p.counts === 0 ? "" : `<span class="count"><b>${short((total && total.views) || 0)}</b>view${total && total.views === 1 ? "" : "s"}</span>${nClips ? `<span class="count"><b>${short(nClips)}</b>clip${nClips === 1 ? "" : "s"}</span>` : ""}<button type="button" class="count fl" id="fl" aria-haspopup="dialog"><b>${short(followers)}</b>follower${followers === 1 ? "" : "s"}</button>`}<button class="fbtn" id="fbtn" data-h="${esc(p.handle)}"><span class="fofx-t"><svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8z M3.5 20c0-3.6 2.9-6 6.5-6s6.5 2.4 6.5 6 M19 8v6 M16 11h6"/></svg>Follow</span></button><button id="more" type="button" aria-label="More"></button></div></div>
 ${p.bio ? `<p class="bio">${esc(p.bio)}</p>` : ""}${look.links}${look.song}</div>
 ${look.boxes}
 ${cards ? `<h2>Pinned clips</h2><div class="pgrid">${cards}</div>` : ""}
-${open.length ? `<div class="hr"><h2>Clips</h2>${chips}</div><div class="pgrid" id="clips">${open.map((s) => clipCard(s, true).replace('<article class="cc"', `<article class="cc" data-g="${esc(s.game || "")}"`)).join("")}</div>` : ""}
+${open.length || ask.g ? `<div class="hr"><h2>Clips</h2>${chips}</div><div class="pgrid" id="clips"${got.more || ask.p > 1 || ask.g || ask.s !== "new" ? " data-srv" : ""}>${clipCards}</div>${moreBtn}` : ""}
 ${cards || open.length ? "" : `<p class="empty">No clips here yet.</p>`}
+${look.rest || ""}
 ${p.wall ? `<section class="talk wall" id="wall" data-h="${esc(p.handle)}" aria-label="Wall"><h2>Wall</h2></section>` : ""}
 <p class="xp-foot">Echo profile · <a href="/terms">Terms</a></p>
 </main>
 ${SHELL_FOOTER}
 <script src="/ask.js" defer></script>
-${p.wall ? `<script src="/talk.js" defer></script>` : ""}<script src="/profile.js" defer></script>
+${p.wall ? `<script src="/talk.js" defer></script>` : ""}<script src="/followfx.js" defer></script><script src="/profile.js" defer></script>
 </body></html>`;
   return new Response(req.method === "HEAD" ? null : html, { headers: {
     "content-type": "text/html; charset=utf-8", "cache-control": "public, max-age=60",
@@ -2055,7 +2080,7 @@ async function handleChange(env, who, toIn, blockOld) {
   // random name (usually an inappropriate one): the display name goes too; otherwise it only follows when it was the @name
   const resetName = !String(toIn || "").trim() ? 1 : 0;
   if (p) await env.DB.prepare("UPDATE profiles SET handle = ?, name = CASE WHEN name = handle OR ? = 1 THEN ? ELSE name END, updated = ? WHERE user_id = ?").bind(to, resetName, to, t, userId).run();
-  else await env.DB.prepare("INSERT INTO profiles (user_id, handle, name, bio, color, avatar, created, updated) VALUES (?, ?, ?, '', '#7c5cff', 0, ?, ?)").bind(userId, to, to, t, t).run();
+  else await env.DB.prepare("INSERT INTO profiles (user_id, handle, name, bio, color, avatar, created, updated, fshow) VALUES (?, ?, ?, '', '#7c5cff', 0, ?, ?, 1)").bind(userId, to, to, t, t).run();
   if (from && from !== to) await env.DB.prepare("UPDATE reports SET target = ? WHERE kind = 'u' AND target = ?").bind(to, from).run();
   const blocked = !!(blockOld && from && from !== to);
   if (blocked) await env.DB.prepare("INSERT OR IGNORE INTO banned_handles (handle, at) VALUES (?, ?)").bind(from, t).run();
@@ -2098,9 +2123,13 @@ async function takedown(req, env) {
 }
 
 // ----- share links: /s/<id> streams a clip straight from R2 (plays in Discord / any browser) -----
-let migrated = false;
-async function migrate(env) {
-  if (migrated) return;
+// the table setup, once per Worker version (schema.js); one try at a time per Worker copy, again after a failure
+let migrating = null;
+function migrate(env) {
+  if (!migrating) migrating = onceThisVersion(env, () => setUpTables(env)).catch((e) => { migrating = null; throw e; });
+  return migrating;
+}
+async function setUpTables(env) {
   await env.DB.batch([
     env.DB.prepare("CREATE TABLE IF NOT EXISTS shares (id TEXT PRIMARY KEY, user_id TEXT NOT NULL, key TEXT NOT NULL, created INTEGER NOT NULL, expires INTEGER NOT NULL DEFAULT 0)"),
     env.DB.prepare("CREATE INDEX IF NOT EXISTS shares_key ON shares (key)"),
@@ -2127,11 +2156,11 @@ async function migrate(env) {
     env.DB.prepare("CREATE INDEX IF NOT EXISTS game_icons_hash ON game_icons (hash)"),
     // 12 Nov 2026: the card picture of each clip in Echo Cloud (clip_thumbs.js)
     ...CLIP_THUMB_TABLES.map((q) => env.DB.prepare(q)),
-    ...BADGE_TABLES.map((q) => env.DB.prepare(q)),
+    ...[...BADGE_TABLES, ...EARNED_TABLES, ...TIP_TABLES, ...COIN_TABLES].map((q) => env.DB.prepare(q)),
     ...LINK_TABLES.map((q) => env.DB.prepare(q)),
     ...SOCIAL_TABLES.map((q) => env.DB.prepare(q)),
     ...DISCORD_TABLES.map((q) => env.DB.prepare(q)),
-    ...HAND_TABLES.map((q) => env.DB.prepare(q)), ...WEBUSE_TABLES.map((q) => env.DB.prepare(q)),
+    ...HAND_TABLES.map((q) => env.DB.prepare(q)), ...[...WEBUSE_TABLES, ...ERR_TABLES].map((q) => env.DB.prepare(q)),
     ...DISCORD_AUTH_TABLES.map((q) => env.DB.prepare(q)), ...ZONE_TABLES.map((q) => env.DB.prepare(q)),
     // light profiles: a name, picture, bio and colour, up to 6 pinned share links, and who you follow
     env.DB.prepare("CREATE TABLE IF NOT EXISTS profiles (user_id TEXT PRIMARY KEY, handle TEXT NOT NULL UNIQUE, name TEXT, bio TEXT, color TEXT, avatar INTEGER NOT NULL DEFAULT 0, created INTEGER NOT NULL, updated INTEGER NOT NULL)"),
@@ -2153,10 +2182,7 @@ async function migrate(env) {
       m INTEGER, mp INTEGER, c INTEGER, cp INTEGER, rm INTEGER, rc INTEGER, n INTEGER, rn INTEGER, cc TEXT)`),
     // (the state column - tray / idle / active / player, "mixed" = older Echo - is added below)
     env.DB.prepare("CREATE INDEX IF NOT EXISTS perf_day ON perf (day)"),
-    // by day (indexed: perf_day): reads only the rows it deletes. "at < ?" had no index and read the whole table at
-    // every Worker start - ~850 starts a day = 1.3M rows read a day (21 Nov 2026, D1 insights)
-    env.DB.prepare("DELETE FROM perf WHERE day < ?").bind(utcDay(now() - 180 * 86400)),
-    env.DB.prepare("DELETE FROM limits WHERE reset < ?").bind(now() - 86400),
+    // (old perf rows and used-up limits are deleted by the daily job: dailyTidy in schema.js)
     // quotas used to be counted in GiB (10 GB showed as 10.74 GB)
     env.DB.prepare("UPDATE users SET quota_bytes = ? WHERE plan = 'free' AND quota_bytes = ?").bind(Number(env.FREE_GB || 5) * GB, Number(env.FREE_GB || 5) * 1024 ** 3),
   ]);
@@ -2174,8 +2200,14 @@ async function migrate(env) {
   for (const q of PLAN_BACKFILL) await env.DB.prepare(q).run();
   const dacols = new Set(((await env.DB.prepare("PRAGMA table_info(discord_auth)").all()).results || []).map((c) => c.name));
   for (const [c, type] of DISCORD_AUTH_COLUMNS) if (!dacols.has(c)) await env.DB.prepare(`ALTER TABLE discord_auth ADD COLUMN ${c} ${type}`).run();
+  const docols = new Set(((await env.DB.prepare("PRAGMA table_info(discord_out)").all()).results || []).map((r) => r.name));
+  for (const [c, type] of OUT_COLUMNS) if (!docols.has(c)) await env.DB.prepare(`ALTER TABLE discord_out ADD COLUMN ${c} ${type}`).run();
   const sucols = new Set(((await env.DB.prepare("PRAGMA table_info(supporters)").all()).results || []).map((c) => c.name));
+  const cocols = new Set(((await env.DB.prepare("PRAGMA table_info(coinpays)").all()).results || []).map((r) => r.name));
+  for (const [c, type] of COIN_COLUMNS) if (!cocols.has(c)) await env.DB.prepare(`ALTER TABLE coinpays ADD COLUMN ${c} ${type}`).run();
   for (const [c, type] of SUPPORTER_COLUMNS) if (!sucols.has(c)) await env.DB.prepare(`ALTER TABLE supporters ADD COLUMN ${c} ${type}`).run();
+  const bdcols = new Set(((await env.DB.prepare("PRAGMA table_info(badges)").all()).results || []).map((c) => c.name));
+  for (const [c, type] of BADGE_COLUMNS) if (!bdcols.has(c)) await env.DB.prepare(`ALTER TABLE badges ADD COLUMN ${c} ${type}`).run();
   const prcols = new Set(((await env.DB.prepare("PRAGMA table_info(profiles)").all()).results || []).map((c) => c.name));
   for (const [c, type] of [...PROFILE_COLUMNS, ...LOOK_COLUMNS, ...WALL_COLUMNS, ...SETTINGS_COLUMNS]) if (!prcols.has(c)) await env.DB.prepare(`ALTER TABLE profiles ADD COLUMN ${c} ${type}`).run();
   const cmcols = new Set(((await env.DB.prepare("PRAGMA table_info(comments)").all()).results || []).map((c) => c.name));
@@ -2214,8 +2246,6 @@ async function migrate(env) {
   // 28 Nov 2026: the recorder's failed encoder tries (countPerf "encf"), one row per PC-day and error text
   await env.DB.prepare(`CREATE TABLE IF NOT EXISTS encfail (at INTEGER NOT NULL, day TEXT NOT NULL, h TEXT NOT NULL, os TEXT, ver TEXT,
     cpu TEXT, gpu TEXT, osname TEXT, enc TEXT, err TEXT NOT NULL, UNIQUE (day, h, err))`).run();
-  // (after the CREATE: in the batch above it ran before the table existed and every request failed, 29 Nov 2026)
-  await env.DB.prepare("DELETE FROM encfail WHERE day < ?").bind(utcDay(now() - 90 * 86400)).run();
   // (18-21 Nov 2026 a one-off repair of encoder names with a stray "\u00c2" ran here at every Worker start and read the
   // whole perf table each time, 1.2M rows a day; the old rows are fixed and cleanEnc keeps new ones clean - removed)
   // faster-share-links: what kind of file Echo uploaded (upload(): small / orig / keep; NULL = older Echo, unknown)
@@ -2227,7 +2257,6 @@ async function migrate(env) {
   const swcols = new Set(((await env.DB.prepare("PRAGMA table_info(swaps)").all()).results || []).map((c) => c.name));
   if (!swcols.has(SWAP_STALE_COLUMN)) await env.DB.prepare(`ALTER TABLE swaps ADD COLUMN ${SWAP_STALE_COLUMN} INTEGER NOT NULL DEFAULT 0`).run();
   await modTables(env);
-  migrated = true;
 }
 
 async function share(req, user, env, origin) {
@@ -2294,7 +2323,7 @@ async function share(req, user, env, origin) {
   const wm = b.wm === "kimbo" || b.wm === "echo" || b.wm === "link" ? b.wm : null;
   // fps / kbps: an update that doesn't know them (a new thumbnail for an older link) keeps the ones there
   const { fps, kbps } = factsFrom(b);
-  await env.DB.prepare("UPDATE shares SET title = ?, w = ?, h = ?, dur = ?, thumb = MAX(thumb, ?), wm = ?, fps = COALESCE(NULLIF(?, 0), fps), kbps = COALESCE(NULLIF(?, 0), kbps) WHERE id = ?")
+  await env.DB.prepare("UPDATE shares SET title = CASE WHEN named > 0 THEN title ELSE ? END, w = ?, h = ?, dur = ?, thumb = MAX(thumb, ?), wm = ?, fps = COALESCE(NULLIF(?, 0), fps), kbps = COALESCE(NULLIF(?, 0), kbps) WHERE id = ?")
     .bind(title || null, w, h, dur, thumb, wm, fps, kbps, id).run();
   if (image) {
     await env.DB.prepare("UPDATE shares SET kind = 'image', once = ?, mime = ? WHERE id = ?").bind(b.once ? 1 : 0, mime, id).run();
@@ -2309,11 +2338,7 @@ const BOTS = /discordbot|twitterbot|facebookexternalhit|slackbot|telegrambot|wha
 /// /s/<id> in a browser or a chat app's link preview: a small player page with Open Graph tags
 /// (Discord plays og:video inline, like Medal links). Video players and downloads use /s/<id>.mp4.
 /// the game of a shared clip: its folder in Echo (Echo/<year>/<month>/<day>/<game>/<clip>.mp4), if it isn't a date
-const shareGame = (row) => row.game || gameFolder(row.key);
-function gameFolder(key) {
-  const parts = key.split("/"), folder = parts.length > 2 ? parts[parts.length - 2] : "";
-  return folder && !folder.startsWith(".") && !/^\d|^(january|february|march|april|may|june|july|august|september|october|november|december)\b/i.test(folder) && folder !== "Echo" ? folder : "";
-}
+const shareGame = (row) => row.game ?? folderGame(row.key);
 /// oEmbed for a share link: Discord shows provider_name as the small line on top and author_name under it
 /// (like Medal's "Medal - Record what just happened…" / "player · game")
 async function shareOembed(req, env, id) {
@@ -2368,18 +2393,19 @@ async function shareOpen(req, env, id) {
 /// Echo Premium = a paid plan. The admin has it too, to try things.
 /// a plan given by hand on the admin page that has run out counts as over even before the daily job sets it back to free
 const premium = (env, user) => (!!user.polar_sub && !giftOver(user)) || isAdminEmail(env, user.email);
-/// POST /shares/views {ids} -> {views: {id: n}} for the caller's own links (Echo shows them on its clip cards)
+/// POST /shares/views {ids} -> {views: {id: n}, names: {id: {title, at}}} for the caller's own links (Echo shows the views on
+/// its clip cards; names = titles typed on the site, so Echo can rename the clip)
 async function shareViews(req, user, env) {
   const b = await body(req);
   const ids = (Array.isArray(b.ids) ? b.ids : []).map(String).filter((x) => /^[a-z0-9]{6,20}$/.test(x)).slice(0, 500);
-  const views = {};
+  const views = {}, names = {};
   for (let i = 0; i < ids.length; i += 90) {
     const part = ids.slice(i, i + 90);
-    const rows = ((await env.DB.prepare(`SELECT id, views FROM shares WHERE user_id = ? AND id IN (${part.map(() => "?").join(",")})`)
+    const rows = ((await env.DB.prepare(`SELECT id, views, title, named FROM shares WHERE user_id = ? AND id IN (${part.map(() => "?").join(",")})`)
       .bind(user.id, ...part).all()).results) || [];
-    for (const r of rows) views[r.id] = r.views || 0;
+    for (const r of rows) { views[r.id] = r.views || 0; if (r.named > 0) names[r.id] = { title: r.title, at: r.named }; }
   }
-  return json({ views });
+  return json({ views, names });
 }
 /// 26 Nov 2026: Discord plays a link's video only up to about 100 MB (users' reports, not documented) - over it a
 /// 465 MB share-first original got NO preview at all. Bigger files: a picture card (title + thumbnail) instead.
@@ -2431,7 +2457,7 @@ async function sharePreview(req, user, env) {
 /// orig (faster-share-links): the link plays a share-first original right now - the player keeps asking for that one
 /// size (bytes, link previews only): over SHARE_EMBED_MAX the preview has no video (see there)
 /// pv: the link preview plays the Discord-size copy (sharePreview) instead of the clip
-function sharePage(req, row, id, prof, orig = false, size = 0, pv = false, marks = "", side = "", fans = 0) {
+function sharePage(req, row, id, prof, orig = false, size = 0, pv = false, marks = "", side = "", fans = 0, gi = "") {
   const u = new URL(req.url), base = `${u.origin}/s/${id}`, link = row.slug ? `${u.origin}/s/${row.slug}` : base;
   const vid = `${base}.mp4${pv ? "?v=pv" : orig ? "?v=o" : ""}`;
   if (pv) size = 0;
@@ -2440,7 +2466,7 @@ function sharePage(req, row, id, prof, orig = false, size = 0, pv = false, marks
   const mins = row.dur ? `${Math.floor(row.dur / 60)}:${String(Math.round(row.dur % 60)).padStart(2, "0")}` : "";
   const img = row.thumb ? `${base}.jpg` : `${u.origin}/og.png`;
   const game = shareGame(row);
-  const desc = [mins, game, "Clipped with Echo, the lightweight clipping app"].filter(Boolean).join(" · ");
+  const desc = [mins, game, (row.about || "").replace(/\s+/g, " ").slice(0, 200) || "Clipped with Echo, the lightweight clipping app"].filter(Boolean).join(" · ");
   const logo = `<svg viewBox="0 0 64 64" width="20" height="20" aria-hidden="true"><g opacity=".72"><path d="M11.8 40 A21.75 21.75 0 1 1 35.6 53.5 A1.75 1.75 0 0 1 35 50 A18.25 18.25 0 1 0 15 38.7 A1.75 1.75 0 0 1 11.8 40Z" fill="#fff" stroke-width="0"/><path d="M18 16.7 L9.4 21.2 L17.7 26.4Z" fill="#fff" stroke="#fff" stroke-width="2" stroke-linejoin="round"/></g><path d="M27.6 21.4 L43.2 31.9 L27.6 42.4Z" fill="#fff" stroke="#fff" stroke-width="2" stroke-linejoin="round"/></svg>`;
   const html = `<!doctype html><html lang="en" data-type="software" data-radius="round" data-ground="sage" data-buttons="arrow" data-motion><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
@@ -2473,30 +2499,35 @@ ${size > SHARE_EMBED_MAX ? `<meta property="og:type" content="website">
 <link rel="icon" href="/favicon.svg?v=2" type="image/svg+xml">
 <link rel="alternate" type="application/json+oembed" href="${u.origin}/oembed/${id}" title="${esc(name)}">
 ${clipVideoData(row, { name, link, video: `${base}.mp4`, picture: img, desc, game })}
-<link rel="stylesheet" href="/talk.css">
+<link rel="stylesheet" href="/talk.css"><link rel="stylesheet" href="/medal.css">
 ${SHELL_HEAD}
+<script src="/say.js"></script>
 <style>
 main.xp>section{height:auto!important;min-height:0!important;padding-top:12px!important;padding-bottom:12px!important}main.xp a{color:#efefef;text-decoration:underline;text-underline-offset:3px;text-decoration-color:#efefef44}main.xp a:hover{text-decoration-color:currentColor}
-.logo{width:30px;height:30px;border-radius:9px;background:#7c5cff;display:grid;place-items:center}
+.logo{width:30px;height:30px;border-radius:10px;background:#7c5cff;display:grid;place-items:center}
 main.xp{--g:24px;max-width:1440px;margin:0 auto;padding:calc(var(--nav,72px) + 32px) var(--g) 72px}@media(min-width:640px){main.xp{--g:48px}}@media(min-width:1024px){main.xp{--g:80px}}
-.player{position:relative;border-radius:20px;overflow:hidden;background:#000;border:1px solid #ffffff1f}
+.player{position:relative;border-radius:20px;overflow:hidden;background:#000}.player::after{content:"";position:absolute;inset:0;border-radius:inherit;box-shadow:inset 0 0 0 1px #ffffff21;pointer-events:none;z-index:4}.player:fullscreen::after{display:none}
 video{width:100%;aspect-ratio:${w}/${h};max-height:76vh;display:block;background:#000}
 .wm{position:absolute;right:2.5%;bottom:3.5%;height:7.5%;max-height:64px;pointer-events:none;user-select:none}
 .player:fullscreen .wm,.player:-webkit-full-screen .wm{max-height:none}
-.info{display:flex;gap:16px;flex-wrap:wrap;align-items:flex-start;justify-content:space-between;margin-top:18px}
-h1{font-weight:500;font-size:30px;line-height:1.15;letter-spacing:-.03em;word-break:break-word}
-.fa{color:#a3a3a3;font-size:15px;margin-top:6px}.fa a{color:#c4c4c4}
-.who{display:flex;gap:12px 16px;flex-wrap:wrap;align-items:center;margin-top:18px}.acts{display:flex;gap:8px;flex-wrap:wrap;margin-left:auto}
-main.xp button.btn{font:inherit;font-weight:500;cursor:pointer}main.xp .btn.sq{width:44px;padding:0;justify-content:center}main.xp .btn.on{border-color:#7c5cff;background:#7c5cff26;color:#cdbfff}main.xp .btn.on svg{fill:currentColor}[hidden]{display:none!important}
-.fa.rec{font-size:13px;margin-top:4px;font-variant-numeric:tabular-nums}.fa .st.bad{color:#ff8b84}
+.info{display:grid;grid-template-columns:minmax(0,1fr) auto;grid-template-areas:"tx spec" "who acts";column-gap:24px;align-items:start;margin-top:18px}.info>.tx{grid-area:tx}.info>.who{grid-area:who}.info>.acts{grid-area:acts;align-self:center;margin-top:18px}.info .tx .fa{display:flex;flex-wrap:wrap;align-items:center;gap:6px 8px}.fa__d{opacity:.6}/* the recording facts beside the title, stacked like a small spec sheet; on narrow screens a line under the views */.spec{grid-area:spec;align-self:end;display:flex;flex-direction:column;align-items:flex-end;gap:3px;padding-bottom:3px}.spec span{color:#9c9c9c;font:500 12.5px/1.45 "JetBrains Mono",ui-monospace,monospace;letter-spacing:.08em;text-transform:uppercase}
+@media(max-width:640px){.spec{flex-direction:row;flex-wrap:wrap;gap:4px 18px;align-items:center;padding:0}}
+.info .gm{display:inline-flex;align-items:center;gap:8px;margin:0 0 8px;color:#bdbdbd;font-size:14px;font-weight:500;text-decoration:none}.info a.gm:hover{color:#fff}.info .gm img{width:20px;height:20px;border-radius:6px}.info .gm+h1{margin-top:0}
+@media(max-width:1100px){.info{grid-template-areas:"tx spec" "who acts"}.info>.acts{align-self:center;margin-top:18px}}
+@media(max-width:640px){.info{grid-template-columns:minmax(0,1fr);grid-template-areas:"tx" "spec" "who" "acts"}.info>.acts{margin-top:14px}}
+h1{font-weight:500;font-size:28px;line-height:1.15;letter-spacing:-.03em;word-break:break-word}
+.abt{margin-top:12px;max-width:72ch;color:#d4d4d8;font-size:16px;line-height:1.55;overflow-wrap:anywhere}.fa{color:#a3a3a3;font-size:15px;margin-top:6px}.fa a{color:#c4c4c4}main h1+p.fa a:not([class]){--m-rest:transparent}
+.who{display:flex;gap:12px 16px;flex-wrap:wrap;align-items:center;margin-top:18px}.acts{display:flex;gap:8px;flex-wrap:nowrap}
+main.xp button.btn{font:inherit;font-weight:500;cursor:pointer}main.xp .btn.sq{width:44px;padding:0;justify-content:center}main.xp .btn.on{border-color:var(--p-accent,#7c5cff);background:rgba(var(--accent-rgb,124,92,255),.15);color:var(--ec-link,#cdbfff)}main.xp .btn.on svg{fill:currentColor}[hidden]{display:none!important}
+.fa{font-variant-numeric:tabular-nums}.by>a:has([style*="box-shadow"]){margin-left:4px}.fa .st.bad{color:#ff8b84}.fa .sh{padding:4px 0;border:0;background:none;color:var(--ec-link,#cdbfff);font:inherit;cursor:pointer}.fa .sh:hover{text-decoration:underline;text-underline-offset:3px}
 
 main.xp .btn{display:inline-flex;align-items:center;gap:8px;height:44px;padding:0 20px;border-radius:999px;font-weight:500;border:1px solid #ffffff33;background:transparent;color:#efefef;text-decoration:none;transition:transform .15s,filter .15s}
 main.xp .btn svg{width:17px;height:17px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
-main.xp .btn.p{background:#6a4cf5;border-color:transparent;color:#fff}
-main.xp .btn:hover{text-decoration:none;transform:translateY(-1px);filter:brightness(1.1)}
+main.xp .btn.p{background:var(--p-action,#6a4cf5);border-color:transparent;color:var(--p-action-ink,#fff)}
+main.xp .btn:hover{text-decoration:none;transform:translateY(-1px);filter:brightness(1.1)}/* a little see-through, so the clip's glow behind the page shows in them too (21 Dec 2026) */.info .btn.btn{border-color:#ffffff12;border-radius:10px;background:#ffffff0d;transition:background-color .15s ease,border-color .15s ease,transform .15s;-webkit-backdrop-filter:blur(14px) saturate(1.3);backdrop-filter:blur(14px) saturate(1.3);font-size:15px}/* main.xp .btn svg (17px) used to win over this, so the icons looked small next to their words (21 Dec 2026) */main.xp .info .btn svg{width:20px;height:20px;stroke-width:2.1}main.xp .acts #li svg{width:22px;height:22px}.info .btn.btn.on:hover{background:rgba(var(--accent-rgb,124,92,255),.30)}.acts #more svg{width:21px;height:21px;stroke-width:3.4}.acts #li span{font-variant-numeric:tabular-nums}.info .btn.btn:hover{background:#ffffff1f;border-color:#ffffff1f;filter:none;transform:none}.info .btn.btn:active{transform:scale(.97)}.info .btn.btn.on{border-color:transparent;background:rgba(var(--accent-rgb,124,92,255),.20)}.who #fo.btn:not(.on){background:#ffffff1f}@media(max-width:640px){.who #fo{margin-left:auto}}
 .promo{margin-top:40px;display:flex;gap:20px;align-items:center;flex-wrap:wrap;background:#151515;border:1px solid #ffffff1f;border-radius:20px;padding:24px}
-.promo .logo{width:46px;height:46px;border-radius:13px;flex:none}.promo .logo svg{width:28px;height:28px}
-.promo b{display:block;font-size:18px;font-weight:500}.promo p{color:#c4c4c4;font-size:15px;margin-top:2px}
+.promo .logo{width:46px;height:46px;border-radius:14px;flex:none}.promo .logo svg{width:28px;height:28px}
+.promo b{display:block;font-size:17px;font-weight:500}.promo p{color:#c4c4c4;font-size:15px;margin-top:2px}
 .promo .btn{margin-left:auto}
 .pts{display:flex;gap:10px;flex-wrap:wrap;margin-top:6px;color:#a3a3a3;font-size:14px}.pts span+span::before{content:"·";margin-right:10px}
 .xp-foot{margin-top:48px;color:#a3a3a3;font-size:14px}
@@ -2506,16 +2537,16 @@ main.xp .btn:hover{text-decoration:none;transform:translateY(-1px);filter:bright
 /* the triangle is drawn on its centre of weight, so it needs no nudge; the stroke rounds its corners */
 .epbig svg{width:35px;height:35px;fill:#fff;stroke:#fff;stroke-width:2;stroke-linejoin:round}
 .ep.paused .epbig{opacity:1;transform:none}
-.epbar{position:absolute;left:0;right:0;bottom:0;padding:34px 16px 10px;background:linear-gradient(transparent,#000c);pointer-events:auto;transition:opacity .25s}
+.epbar{position:absolute;left:0;right:0;bottom:0;padding:34px 16px 10px;background:linear-gradient(transparent,#000c);pointer-events:auto;transition:opacity .25s;-webkit-user-select:none;user-select:none}
 .ep.idle .epbar{opacity:0}.ep.idle{cursor:none}
 .eptl{position:relative;height:18px;display:flex;align-items:center;cursor:pointer;touch-action:none;outline:none}
 .eptrack{position:relative;width:100%;height:6px;border-radius:6px;background:#ffffff33;overflow:hidden;transition:height .12s}
 .eptl:hover .eptrack,.ep.seeking .eptrack{height:9px}
 .eptrack i{position:absolute;inset:0;transform-origin:0 50%;transform:scaleX(0)}
-.epbuf{background:#ffffff40}.epdone{background:#7c5cff}
-.epknob{position:absolute;top:50%;width:16px;height:16px;margin:-8px 0 0 -8px;border-radius:50%;background:#fff;box-shadow:0 0 0 4px #7c5cff66,0 2px 8px #0008;transform:scale(0);transition:transform .12s}
+.epbuf{background:#ffffff40}.epdone{background:var(--p-accent,#7c5cff)}
+/* the Echo editor's knob: a ring in the accent colour around the dark panel, a soft ring around it while dragging */.epknob{position:absolute;top:50%;width:16px;height:16px;margin:-8px 0 0 -8px;box-sizing:border-box;border-radius:50%;background:#151518;border:2.5px solid rgb(var(--accent-rgb,124,92,255));box-shadow:0 2px 6px #0007;transform:scale(0);transition:transform .15s ease,box-shadow .15s ease}.ep.seeking .epknob{box-shadow:0 0 0 5px rgba(var(--accent-rgb,124,92,255),.2),0 2px 6px #0007}
 .eptl:hover .epknob,.ep.seeking .epknob,.eptl:focus-visible .epknob{transform:scale(1)}
-.eptip{position:absolute;bottom:22px;transform:translateX(-50%);background:#16161ae6;border:1px solid #26262c;border-radius:6px;padding:2px 7px;font-size:12px;font-weight:600;opacity:0;pointer-events:none;transition:opacity .12s;white-space:nowrap}
+.eptip{position:absolute;bottom:22px;transform:translateX(-50%);background:#16161ae6;border:1px solid #26262c;border-radius:6px;padding:2px 7px;font-size:12.5px;font-weight:600;opacity:0;pointer-events:none;transition:opacity .12s;white-space:nowrap}
 .eptl:hover .eptip,.eptk:hover .epvtip,.eptk:focus-visible .epvtip{opacity:1}.eptk{position:relative}.epvtip{left:50%;bottom:30px;font-family:"JetBrains Mono",ui-monospace,monospace;font-variant-numeric:tabular-nums}
 .eprow{display:flex;align-items:center;gap:6px;margin-top:4px}
 .epb{width:38px;height:38px;border:0;border-radius:10px;background:none;color:#fff;display:grid;place-items:center;cursor:pointer;transition:background .15s}
@@ -2523,29 +2554,29 @@ main.xp .btn:hover{text-decoration:none;transform:translateY(-1px);filter:bright
 .epb svg .w{fill:none;stroke:#fff;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
 .eptime{font-family:"JetBrains Mono",ui-monospace,monospace;font-size:12.5px;font-weight:600;font-variant-numeric:tabular-nums;color:#f5f5f7;margin-left:6px;white-space:nowrap}.eptime i,.eptime span{font-style:normal;color:#ffffff99;font-weight:400}
 .epgrow{flex:1}
-.epsp,.eplbl{height:34px;border:0;border-radius:17px;background:none;color:#fff;cursor:pointer;white-space:nowrap;font:inherit;transition:background .15s}.epsp{display:flex;align-items:center;gap:6px;padding:0 10px}.epsp:hover,.eplbl:hover{background:#ffffff14}
+.epsp,.eplbl{height:34px;border:0;border-radius:10px;background:none;color:#fff;cursor:pointer;white-space:nowrap;font:inherit;transition:background .15s}.epsp{display:flex;align-items:center;gap:6px;padding:0 10px}.epsp:hover,.eplbl:hover{background:#ffffff14}
 .epsp span,.eplbl{font-size:11px;font-weight:600;letter-spacing:1.4px;text-transform:uppercase;color:#ffffffb3}.eplbl{padding:0 6px;min-width:44px}.eplbl:hover{color:#fff}
-.epsp b{font-family:"JetBrains Mono",ui-monospace,monospace;font-size:12.5px;font-weight:600;font-variant-numeric:tabular-nums}.epsp.on b{color:#9d85ff}
-.epvol{display:flex;align-items:center;gap:2px;margin:0 6px 0 4px}
-.eptk{display:flex;align-items:center;height:28px;cursor:pointer;touch-action:none;outline:none;border-radius:4px}.eptk:focus-visible{box-shadow:0 0 0 2px #7c5cff}
+.epsp b{font-family:"JetBrains Mono",ui-monospace,monospace;font-size:12.5px;font-weight:600;font-variant-numeric:tabular-nums}.epsp.on b{color:var(--ec-link,#9d85ff)}
+.epvol{display:flex;align-items:center;gap:2px;margin:0 2px 0 0;padding-right:8px;height:34px;border-radius:10px;transition:background .15s}.epvol:hover{background:#ffffff14}.epvol .eplbl:hover{background:none}
+.eptk{display:flex;align-items:center;height:28px;cursor:pointer;touch-action:none;outline:none;border-radius:6px}.eptk:focus-visible{box-shadow:0 0 0 2px var(--p-accent,#7c5cff)}
 .eptk svg{display:block;overflow:visible}.eptk path{fill:#ffffff2e;transition:fill .12s}.eptk:hover path{fill:#ffffff42}.epvol .eptk path.on{fill:#ffffffeb}.epvol .eptk.muted path.on{fill:#ffffff52}
 .epsm{position:absolute;z-index:3;right:16px;bottom:72px;width:200px;max-width:calc(100% - 32px);max-height:calc(100% - 84px);overflow:auto;box-sizing:border-box;padding:6px;border-radius:14px;background:#16161a;border:1px solid #26262c;box-shadow:0 14px 40px #000000aa;pointer-events:auto;font-family:Cantarell,system-ui,sans-serif}
 .epsm.over{bottom:8px;max-height:calc(100% - 16px)}
 .epsm p{margin:0;height:30px;line-height:30px;padding:0 10px;font-size:12.5px;font-weight:600;color:#a0a0ab}
 .eplist button{display:flex;align-items:center;gap:8px;width:100%;height:32px;padding:0 10px 0 8px;border:0;border-radius:10px;background:none;color:#f5f5f7;font:inherit;font-size:14px;cursor:pointer;transition:background .15s}
-.eplist button:hover{background:#ffffff0f}.eplist svg{width:16px;height:16px;fill:none;stroke:#9d85ff;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;visibility:hidden}
-.eplist button.on{color:#9d85ff;font-weight:600}.eplist button.on svg{visibility:visible}.eplist em{margin-left:auto;font-style:normal;font-size:12.5px;color:#6b6b76;font-weight:400}
+.eplist button:hover{background:#ffffff0f}.eplist svg{width:16px;height:16px;fill:none;stroke:var(--ec-link,#9d85ff);stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;visibility:hidden}
+.eplist button.on{color:var(--ec-link,#9d85ff);font-weight:600}.eplist button.on svg{visibility:visible}.eplist em{margin-left:auto;font-style:normal;font-size:12.5px;color:#6b6b76;font-weight:400}
 .epother{display:flex;align-items:center;gap:6px;margin-top:6px;padding:6px 4px 0 10px;border-top:1px solid #26262c}
 .epother span{flex:1;font-size:12.5px;color:#a0a0ab}
-.epother button{display:grid;place-items:center;width:28px;height:28px;padding:0;border:0;border-radius:6px;background:#1e1e23;cursor:pointer}.epother button:hover{background:#34343c}
+.epother button{transition:background-color .15s ease,color .15s ease,border-color .15s ease;display:grid;place-items:center;width:28px;height:28px;padding:0;border:0;border-radius:6px;background:#1e1e23;cursor:pointer}.epother button:hover{background:#34343c}
 .epother button svg{width:14px;height:14px;fill:none;stroke:#f5f5f7;stroke-width:1.8;stroke-linecap:round}
 .epother input{width:60px;height:28px;box-sizing:border-box;padding:0 4px;border:1px solid transparent;border-radius:6px;background:none;color:#f5f5f7;font:inherit;font-size:14px;font-weight:600;text-align:center;outline:none}
-.epother input:hover{border-color:#26262c}.epother input:focus{border-color:#7c5cff;background:#1e1e23}
+.epother input:hover{border-color:#26262c}.epother input:focus{border-color:var(--p-accent,#7c5cff);background:#1e1e23}
 .epline{position:relative;height:26px;margin:0 10px;cursor:pointer;touch-action:none;outline:none}
-.epline i,.epline b{position:absolute;left:0;top:11px;height:4px;border-radius:2px}.epline i{right:0;background:#26262c}.epline b{background:#7c5cff}.epline:hover b{background:#9d85ff}
+.epline i,.epline b{position:absolute;left:0;top:11px;height:4px;border-radius:2px}.epline i{right:0;background:#26262c}.epline b{background:var(--p-accent,#7c5cff)}.epline:hover b{background:var(--ec-link,#9d85ff)}
 .epline u{position:absolute;top:11.5px;width:3px;height:3px;margin-left:-1.5px;border-radius:50%;background:#f5f5f759}
 .epline s{position:absolute;top:6px;width:14px;height:14px;margin-left:-7px;border-radius:50%;background:#fff;border:1px solid #00000024;box-sizing:border-box;box-shadow:0 1px 4px #0006}
-.epline:focus-visible s{outline:2px solid #9d85ff;outline-offset:2px}
+.epline:focus-visible s{outline:2px solid var(--ec-link,#9d85ff);outline-offset:2px}
 @media(max-width:520px){.epsp span{display:none}}
 /* full screen: the page may be zoomed (--z, big screens), so the screen height is divided back */
 .ep:is(:fullscreen,:-webkit-full-screen){border-radius:0;border:0;display:flex;align-items:center}.ep:is(:fullscreen,:-webkit-full-screen) video{max-height:none;width:100%;height:calc(100vh / var(--z, 1));aspect-ratio:auto;object-fit:contain}
@@ -2557,18 +2588,19 @@ main.xp .btn:hover{text-decoration:none;transform:translateY(-1px);filter:bright
 .ep.touch .epvol .eptk{display:none}.ep.touch .eptip{display:none}
 .ep:-webkit-full-screen{border-radius:0;border:0;width:100%;height:100%}
 .ep:-webkit-full-screen video{max-height:none;height:100vh}
-.by{display:inline-flex;align-items:center;gap:12px;color:#f5f5f7;text-decoration:none}main.xp .by a{color:inherit;text-decoration:none}.by>a{display:flex;border-radius:50%}.by>a :is(img,i){transition:box-shadow .15s}.by>a:hover :is(img,i){box-shadow:0 0 0 2px #0a0a0a,0 0 0 4px #7c5cff}main.xp .by .by__n:hover{text-decoration:underline;text-underline-offset:3px}.by span{min-width:0}.by__n{font-weight:500}.by .bd{position:relative;width:18px;height:18px;border-radius:5px;display:inline-grid;place-items:center;vertical-align:-3px;margin-left:6px;background:var(--b);cursor:default}.by .bd svg{width:12px;height:12px;fill:none;stroke:#fff;stroke-width:2.3;stroke-linecap:round;stroke-linejoin:round}${BADGE_TIP_CSS}.by .bd .ti{width:42px;height:42px;border-radius:12px}.by .bd .tip span{min-width:auto}
-.by img,.by i{width:44px;height:44px;border-radius:50%;object-fit:cover;flex:none}.by i{display:grid;place-items:center;font-style:normal;font-size:18px;color:#fff}.by small{display:block;color:#a3a3a3;font-size:14px}
-@media(max-width:640px){main.xp{padding-top:calc(var(--nav,72px) + 16px)}h1{font-size:21px}.acts{width:100%}.acts .btn:not(.sq){flex:1;justify-content:center;padding:0 12px;white-space:nowrap}.acts .dl.dl{flex:none;width:44px;padding:0}.acts .dl span{display:none}.promo .btn{margin-left:0;width:100%;justify-content:center}.top{display:none}}
+.by{display:inline-flex;align-items:center;gap:12px;color:#f5f5f7;text-decoration:none}main.xp .by a{color:inherit;text-decoration:none}.by>a{display:flex;border-radius:50%}.by>a :is(img,i){transition:box-shadow .15s}.by>a:hover :is(img,i){box-shadow:0 0 0 2px #0a0a0a,0 0 0 4px var(--p-accent,#7c5cff)}main.xp .by .by__n:hover{text-decoration:underline;text-underline-offset:3px}.by span{min-width:0}.by__n{font-weight:500}.by .bd{position:relative;width:20px;height:20px;--s:20px;display:inline-grid;place-items:center;flex:none;cursor:default}.by__r{display:flex;flex-wrap:wrap;align-items:center;gap:4px 6px}.by .bd svg{stroke-width:2.3}${BADGE_TIP_CSS}.by .bd .ti{width:42px;height:42px;border-radius:10px}.by .bd .tip span{min-width:auto}
+.by img,.by i{width:44px;height:44px;border-radius:50%;object-fit:cover;flex:none}.by i{display:grid;place-items:center;font-style:normal;font-size:17px;color:#fff}.by a>i:not(:has(*)){display:block;text-align:center;align-content:center;text-box:trim-both cap alphabetic}.by small{display:block;color:#a3a3a3;font-size:14px}
+@media(max-width:640px){main.xp{padding-top:calc(var(--nav,72px) + 16px)}h1{font-size:20px}.acts{width:100%;flex-wrap:nowrap}.acts .btn:not(.sq){flex:1 1 auto;min-width:0;justify-content:center;padding:0 12px;white-space:nowrap}.acts #li.btn{flex:none;min-width:44px}.acts #li.none span{display:none}.acts #cp.btn{padding:0 8px;font-size:15px}.acts .btn span{overflow:hidden;text-overflow:ellipsis}.acts svg{flex:none}.acts .dl.dl{flex:none;width:44px;padding:0}.acts .dl span{display:none}.promo .btn{margin-left:0;width:100%;justify-content:center}.top{display:none}}
 ${SIDE_CSS}
 </style></head><body>
 ${SHELL_HEADER}
-<main id="top" class="xp">
+<main id="top" class="xp">${row.thumb ? `<div class="xp-bk" aria-hidden="true"><img src="${base}.jpg" alt=""></div>` : ""}
 <div class="lay${side ? "" : " one"}"><div>
 <div class="player" data-id="${id}"${isPublic(row) ? ' data-public="1"' : ""}><video src="${vid}" ${row.thumb ? `poster="${base}.jpg"` : ""} controls autoplay playsinline preload="metadata"></video>${row.wm === "kimbo" || row.wm === "echo" || row.wm === "link" ? `<img class="wm" src="/wm/${row.wm}.png" alt="">` : ""}</div>
-<div class="info"><div class="tx"><h1>${esc(name)}</h1><p class="fa">${[game ? (isPublic(row) ? `<a href="/clips?game=${encodeURIComponent(game)}">${esc(game)}</a>` : esc(game)) : "", row.views > 0 ? `${short(row.views)} view${row.views === 1 ? "" : "s"}` : "", ago(isPublic(row) ? row.public_at : row.created)].filter(Boolean).join(" · ")}</p>${recordedIn(row) ? `<p class="fa rec">${recordedIn(row)}</p>` : ""}</div></div>
-<div class="who">${prof ? `<div class="by"><a href="/u/${prof.handle}" tabindex="-1" aria-hidden="true">${prof.avatar ? `<img src="/u/${prof.handle}/avatar.jpg?v=${prof.avatar}" alt=""${prof.look && prof.look.face ? ` style="${prof.look.face}"` : ""}>` : `<i style="background:${cleanColor(prof.color)}${prof.look && prof.look.face ? `;${prof.look.face}` : ""}">${esc((prof.name || prof.handle)[0].toUpperCase())}</i>`}</a><span><a class="by__n" href="/u/${prof.handle}"${prof.look && prof.look.name ? ` style="${prof.look.name}"` : ""}>${esc(prof.name || prof.handle)}</a>${marks}<small>${fans ? `${short(fans)} follower${fans === 1 ? "" : "s"}` : `@${esc(prof.handle)}`}</small></span></div><button class="btn" id="fo" data-h="${esc(prof.handle)}" hidden>Follow</button>` : ""}
-<div class="acts">${isPublic(row) ? `<button class="btn" id="li" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20S4 15.2 4 9.6A4.3 4.3 0 0 1 12 7.3a4.3 4.3 0 0 1 8 2.3C20 15.2 12 20 12 20z"/></svg><span>${row.likes || "Like"}</span></button>` : ""}<button class="btn" id="cp" data-u="${link}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 14a4 4 0 0 0 5.66 0l3-3a4 4 0 0 0-5.66-5.66l-1 1 M14 10a4 4 0 0 0-5.66 0l-3 3a4 4 0 0 0 5.66 5.66l1-1"/></svg><span>Copy link</span></button><a class="btn dl" href="${vid}" download title="Download"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11m0 0-4-4m4 4 4-4M5 20h14"/></svg><span>Download</span></a><button class="btn sq" id="more" type="button" aria-label="More"></button></div></div>
+<div class="info"><div class="tx">${game ? (isPublic(row) ? `<a class="gm" href="/clips?game=${encodeURIComponent(game)}">${gi ? `<img src="/g/${esc(gi)}.png" alt="">` : ""}${esc(game)}</a>` : `<span class="gm">${esc(game)}</span>`) : ""}<h1 data-raw>${esc(name)}</h1><p class="fa">${[row.views > 0 ? `${short(row.views)} view${row.views === 1 ? "" : "s"}` : "", ago(isPublic(row) ? row.public_at : row.created)].filter(Boolean).map((x) => `<span class="fa__t">${x}</span>`).join(`<span class="fa__d" aria-hidden="true">·</span>`)}</p>${aboutHtml(row, esc)}</div>
+${recChips(row).replace('class="rec"', 'class="spec"')}
+<div class="who">${prof ? `<div class="by"><a href="/u/${prof.handle}" tabindex="-1" aria-hidden="true">${prof.avatar ? `<img src="/u/${prof.handle}/avatar.jpg?v=${prof.avatar}" alt=""${prof.look && prof.look.face ? ` style="${prof.look.face}"` : ""}>` : `<i style="background:${cleanColor(prof.color)}${prof.look && prof.look.face ? `;${prof.look.face}` : ""}">${esc((prof.name || prof.handle)[0].toUpperCase())}</i>`}</a><span><span class="by__r"><a class="by__n" data-raw href="/u/${prof.handle}"${prof.look && prof.look.name ? ` style="${prof.look.name}"` : ""}>${esc(prof.name || prof.handle)}</a>${marks}</span><small>${fans ? `${short(fans)} follower${fans === 1 ? "" : "s"}` : `@${esc(prof.handle)}`}</small></span></div><button class="btn" id="fo" data-h="${esc(prof.handle)}" hidden>Follow</button>` : ""}</div>
+<div class="acts">${isPublic(row) ? `<button class="btn${row.likes ? "" : " none"}" id="li" aria-pressed="false" aria-label="Like"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20.3 4.6 13A4.9 4.9 0 0 1 12 6.6a4.9 4.9 0 0 1 7.4 6.4z"/></svg><span>${row.likes || "Like"}</span></button>` : ""}<button class="btn" id="cp" data-u="${link}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 14a4 4 0 0 0 5.66 0l3-3a4 4 0 0 0-5.66-5.66l-1 1 M14 10a4 4 0 0 0-5.66 0l-3 3a4 4 0 0 0 5.66 5.66l1-1"/></svg><span>Copy link</span></button><a class="btn dl" href="${vid}" download title="Download"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11m0 0-4-4m4 4 4-4M5 20h14"/></svg><span>Download</span></a><button class="btn sq" id="more" type="button" aria-label="More"></button></div></div>
 ${isPublic(row) ? `<section class="talk" id="talk" aria-label="Comments"></section>` : ""}
 </div>${side ? `<aside class="side">${side}` : ""}
 <div class="promo"><span class="logo">${logo.replace('width="20" height="20"', 'width="28" height="28"')}</span>
@@ -2581,7 +2613,7 @@ ${side ? "</aside>" : ""}</div>
 ${SHELL_FOOTER}
 <script src="/player.js" defer></script>
 <script src="/ask.js" defer></script>
-<script src="/talk.js" defer></script><script src="/clip.js" defer></script><script src="/namecard.js" defer></script>
+<script src="/talk.js" defer></script><script src="/postclip.js" defer></script><script src="/followfx.js" defer></script><script src="/clip.js" defer></script><script src="/namecard.js" defer></script><script src="/upnext.js" defer></script>
 </body></html>`;
   return new Response(req.method === "HEAD" ? null : html, { headers: {
     "content-type": "text/html; charset=utf-8", "cache-control": row.gate ? "private, no-store" : `public, max-age=${isPublic(row) ? 60 : 300}`,
@@ -2680,6 +2712,7 @@ async function plans(env) {
 }
 
 async function portal(user, env) {
+  if (coinPaid(user)) return fail(`You paid Echo Premium ${user.plan} with crypto until ${fmtDay(user.plan_until)}. It ends by itself, there's nothing to cancel.`, 409);
   if (isGift(user)) return fail(user.plan_until ? `Echo gave you Echo Premium ${user.plan} until ${new Date(user.plan_until * 1000).toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" })}. There's nothing to pay or manage.` : `Echo gave you Echo Premium ${user.plan}. There's nothing to pay or manage.`, 409);
   const j = await polar(env, "POST", "/v1/customer-sessions/", { external_customer_id: user.id });
   return json({ url: j.customer_portal_url, portal: true });
@@ -2691,13 +2724,16 @@ async function checkout(req, user, env, origin) {
   if (!p) return fail("That plan isn't available");
   // already paying: switching plan or cancelling happens on Polar's subscription page
   // a plan given by hand doesn't stop anyone from buying one (the paid plan then takes its place)
-  if (user.polar_sub && !isGift(user)) return portal(user, env);
+  if (user.polar_sub && !offPolar(user)) return portal(user, env);
+  const page = await pickPage(env, req, p, isAdminEmail(env, user.email), b.way);
+  if (page) return json({ url: (await handMake(env, user, origin, page)).url });
+  if (coinPaid(user) && p.gb <= user.coin_gb) return fail(`You paid for ${planName(user.coin_gb)} with crypto until ${fmtDay(user.coin_until)}. A card plan of this size would be paid twice.`, 409);
   const j = await polar(env, "POST", "/v1/checkouts/", {
     products: [p.id],
     external_customer_id: user.id,
     customer_email: user.email,
     metadata: { echo_user: user.id },
-    success_url: `${origin}/thanks?gb=${p.gb}`,
+    success_url: `${origin}/thanks?gb=${p.gb}&checkout_id={CHECKOUT_ID}`,   // Polar puts the number in (thanks.js)
   });
   return json({ url: j.url });
 }
@@ -2912,6 +2948,7 @@ async function releasePush(req, env) {
   const rel = { name: `Echo ${v}`, body: `Built from: ${notes}`, published_at: new Date(at * 1000).toISOString(),
     created_at: new Date(at * 1000).toISOString(), public: true, pushed: true, channel, fixed: fixedFlag(b, channel), assets };
   await env.DB.prepare("CREATE TABLE IF NOT EXISTS pushedrel (id INTEGER PRIMARY KEY, rel TEXT NOT NULL, at INTEGER NOT NULL)").run();
+  if (channel !== "stable") { pushedCache.delete(channel); await keepBuilds(env, [await pushedRelease(env, channel), rel]); }   // "What's new" on Beta / Dev
   await env.DB.prepare("INSERT OR REPLACE INTO pushedrel (id, rel, at) VALUES (?, ?, ?)").bind(CHANNEL_ROW[channel], JSON.stringify(rel), at).run();
   pushedCache.set(channel, { at: now(), rel });
   // beta / dev builds stay out of the changelog, What's new and the admin's "newest version"
@@ -3022,7 +3059,7 @@ async function adminRelease(req, env) {
 /// the newest real release (a "#" internal build isn't offered as an update, so it doesn't count as "newest").
 async function appStats(env, span = 14, Z = ZONES[0]) {
   const from = Z.day(now() - (span - 1) * 86400), utcDay = Z.day; // the days of the zone the page shows (zonedays.js)
-  const rows = await rowsIn(env, Z, "stats", "day, k, n", from, "AND (k LIKE 'app:%' OR k LIKE 'appv:%' OR k LIKE 'appc:%' OR k LIKE 'appr:%' OR k LIKE 'inst:%')");
+  const rows = await rowsIn(env, Z, "stats", "day, k, n", from, "AND (k LIKE 'app:%' OR k LIKE 'appv:%' OR k LIKE 'appc:%' OR k LIKE 'appr:%' OR k LIKE 'apph:%' OR k LIKE 'inst:%')");
   let latest = null;
   try {
     const r = ((await env.DB.prepare("SELECT * FROM releases ORDER BY at DESC LIMIT 30").all()).results) || [];
@@ -3133,9 +3170,9 @@ async function update(env, target, current, channel = "stable") {
     // is there a newer real release in the changelog table than what GitHub's lookup gave us? = stale answer
     let why = !version ? "no-release" : "current";
     try {
-      const r = ((await env.DB.prepare("SELECT version, notes, paused FROM releases ORDER BY at DESC LIMIT 10").all()).results) || [];
+      const r = ((await env.DB.prepare("SELECT version, notes, paused, built FROM releases ORDER BY at DESC LIMIT 10").all()).results) || [];
       const real = r.find((x) => !x.paused && x.notes && !String(x.notes).trim().startsWith("#"));
-      if (real && newer(real.version, current) && (!version || newer(real.version, version))) why = "stale";
+      if (real && newer(real.version, current) && (!version || newer(real.version, version))) why = real.built === 0 ? "building" : "stale";
     } catch { /* table missing */ }
     return none(why);
   }
@@ -3199,9 +3236,12 @@ async function releaseCols(env) {
 function syncReleases(env) {
   return syncReleasesIn(env, { releaseCols, publicRepo, ghFetch, now });
 }
-async function changes(env, since) {
-  const { latest, list } = await changesList(env, since);
-  return new Response(JSON.stringify({ latest: latest || null, releases: list }), {
+async function changes(env, q) {
+  const since = asked(q.get("since")), to = asked(q.get("to")), bad = since.bad || to.bad;
+  const { latest, list } = await changesList(env, bad ? "" : since.v);
+  const now = since.v && !bad ? [await pushedRelease(env, "beta"), await pushedRelease(env, "dev")] : [];
+  const releases = bad ? [] : since.v ? (await withBuilds(env, { since: since.v, to: to.v, list, latest, now, newer })).slice(0, 60) : list;
+  return new Response(JSON.stringify({ latest: latest || null, releases }), {
     headers: { "content-type": "application/json", "cache-control": "public, max-age=60" },
   });
 }
@@ -3266,7 +3306,7 @@ function imageGone() {
   const html = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="robots" content="noindex"><title>Screenshot gone - Sonela Lasso</title>
 <style>body{margin:0;min-height:100vh;display:grid;place-items:center;background:#0a0a0a;color:#efefef;font:16px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif;text-align:center}
-a{color:#36c9a8}h1{font-weight:500;font-size:26px;margin:0 0 8px}p{color:#a3a3a3;margin:0}</style></head>
+a{color:#36c9a8}h1{font-weight:500;font-size:24px;margin:0 0 8px}p{color:#a3a3a3;margin:0}</style></head>
 <body><main><h1>This screenshot is gone.</h1><p>The link expired or was taken down. <a href="https://sonela.app/lasso">Sonela Lasso</a></p></main></body></html>`;
   return new Response(html, { status: 404, headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store", "x-robots-tag": "noindex", "x-content-type-options": "nosniff" } });
 }
@@ -3364,10 +3404,10 @@ ${og}
 body{min-height:100vh;background:#0a0a0a;color:#efefef;font:16px/1.5 "Host Grotesk",system-ui,-apple-system,"Segoe UI",sans-serif;-webkit-font-smoothing:antialiased}
 a{color:#efefef;text-decoration:underline;text-underline-offset:3px;text-decoration-color:#efefef44}a:hover{text-decoration-color:currentColor}
 header{max-width:1280px;margin:0 auto;padding:0 24px;height:64px;display:flex;align-items:center;gap:10px;border-bottom:1px solid #ffffff14}
-.brand{display:flex;align-items:center;gap:10px;font-weight:500;font-size:19px;letter-spacing:-.02em;text-decoration:none}
+.brand{display:flex;align-items:center;gap:10px;font-weight:500;font-size:20px;letter-spacing:-.02em;text-decoration:none}
 .brand img{width:28px;height:28px}
 main{max-width:1280px;margin:0 auto;padding:28px 24px 40px}
-.pic{border-radius:16px;overflow:auto;background:#151515;border:1px solid #ffffff1f;max-height:80vh;display:flex;justify-content:center}
+.pic{border-radius:14px;overflow:auto;background:#151515;border:1px solid #ffffff1f;max-height:80vh;display:flex;justify-content:center}
 .pic img{display:block;max-width:100%;height:auto;cursor:zoom-in}
 body.full .pic{max-height:none}body.full .pic img{max-width:none;cursor:zoom-out}
 .info{display:flex;gap:16px;flex-wrap:wrap;align-items:center;justify-content:space-between;margin-top:16px}
@@ -3380,7 +3420,7 @@ h1{font-weight:500;font-size:24px;line-height:1.2;letter-spacing:-.02em;word-bre
 .btn:hover{text-decoration:none;filter:brightness(1.12)}
 .btn svg{width:17px;height:17px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
 footer{max-width:1280px;margin:0 auto;padding:12px 24px 36px;color:#a3a3a3;font-size:14px}
-@media(max-width:640px){h1{font-size:19px}.acts{width:100%}.acts .btn{flex:1;justify-content:center}}
+@media(max-width:640px){h1{font-size:20px}.acts{width:100%}.acts .btn{flex:1;justify-content:center}}
 </style></head><body>
 <header><a class="brand" href="https://sonela.app/lasso"><img src="/lasso.svg" alt="">Sonela Lasso</a></header>
 <main>
@@ -3486,10 +3526,10 @@ async function serveShare(req, env, id, ext, ctx) {
       const pv = size > SHARE_EMBED_MAX && !!(await env.BUCKET.head(`pv/${id}.mp4`));
       const prof = await profileOf(env, row.user_id);
       // the name and the picture's frame look like on the profile page (the frame with Echo Premium)
-      const owner = prof && await env.DB.prepare("SELECT id, email, polar_sub, sub_cents FROM users WHERE id = ?").bind(prof.user_id).first();
+      const owner = prof && await env.DB.prepare("SELECT id, email, polar_sub, sub_cents, plan_until FROM users WHERE id = ?").bind(prof.user_id).first();
       if (prof) prof.look = nameLook(prof, !!owner && (await perks(env, owner)));
       const pub = isPublic(row) && !BOTS.test(ua), fans = prof && !BOTS.test(ua) ? ((await env.DB.prepare("SELECT COUNT(*) AS n FROM follows WHERE followee = ?").bind(prof.user_id).first()) || {}).n || 0 : 0;
-      return sharePage(req, row, id, prof, key !== row.key, size, pv, await smallBadges(env, prof), pub ? await clipSide(env, row, prof) : "", fans);
+      return sharePage(req, row, id, prof, key !== row.key, size, pv, await smallBadges(env, prof), pub ? await clipSide(env, row, prof) : "", fans, pub ? await gameIconOf(env, row.game) : "");
     }
   }
   const name = row.key.split("/").pop();
@@ -3546,8 +3586,9 @@ const { open: DISCORD_OPEN, signed: DISCORD_SIGNED } = discordRoutes({ cleanEmai
 // /plans: Echo's and the pricing page's price list; a browser opening it as a page goes to /pricing (3 Dec 2026: the
 // redirect for typed addresses had caught Echo's list too)
 // the admin page's code only goes out through sonela.app, to a signed-in admin (HubStats.adminFiles reads it directly)
-const ADMIN_JS_GONE = { "GET /admin.js": (req, env) => notFound(req, env), "HEAD /admin.js": (req, env) => notFound(req, env) };
-const ROUTES = { ...DISCORD_OPEN, ...ADMIN_JS_GONE, ...adminStatsRoutes({ adminDenied, migrate, statSpan, zoneOf, peopleList, siteStats, appStats, zoneFirst, perfStats, installStats, releaseList, webUse, json, GB }), ...switchRoutes({ adminDenied, body, json, fail }), ...devCodeRoutes({ adminDenied, body, json, fail }), ...peopleRoutes({ adminDenied, userFromToken, body, json, fail, modLog, discordUnlink, deleteAccount, isAdminEmail }), "GET /plans": async (req, env, url) => (/text\/html/.test(req.headers.get("accept") || "") ? Response.redirect(`${url.origin}/pricing`, 302) : json({ plans: await plans(env) })) };
+const ADMIN_JS_GONE = Object.fromEntries(["/admin.js", "/admin-pages.js"].flatMap((p) => ["GET", "HEAD"].map((m) => [`${m} ${p}`, (req, env) => notFound(req, env)])));
+const EARLY_ROUTES = healthRoutes({ json, migrate, LASSO_PROTOCOL });
+const ROUTES = { ...thanksRoutes({ polar, planName, allow, netOf }), ...tipRoutes({ userFromToken, isAdminEmail, allow, netOf, body, json, fail }), ...coinRoutes({ userFromToken, isAdminEmail, adminDenied, allow, netOf, body, json, fail, plans, freeBytes, log: modLog }), ...DISCORD_OPEN, ...errorRoutes({ json, fail, allow, netOf }), ...ADMIN_JS_GONE, ...adminStatsRoutes({ adminDenied, migrate, statSpan, zoneOf, peopleList, siteStats, appStats, zoneFirst, perfStats, installStats, releaseList, webUse, json, GB, ghFetch }), ...switchRoutes({ adminDenied, body, json, fail }), ...devCodeRoutes({ adminDenied, body, json, fail }), ...peopleRoutes({ adminDenied, userFromToken, body, json, fail, modLog, discordUnlink, deleteAccount, isAdminEmail, reasons: () => REPORT_REASONS }), ...staffRoutes({ modFrom, json, fail, body, allow, modLog, discordUnlink, deleteAccount, isAdminEmail }), "GET /plans": async (req, env, url) => (/text\/html/.test(req.headers.get("accept") || "") ? Response.redirect(`${url.origin}/pricing`, 302) : json({ plans: await plans(env) })) };
 // the change-email mails: plainMail (reply goes to support); without RESEND_KEY (dev) a code is only logged and counts as sent
 const settingsMail = async (env, to, subject, text, code) => (!env.RESEND_KEY && code ? (console.log(`email change code for ${to}: ${code}`), true) : plainMail(env, to, subject, text));
 const SIGNED_ROUTES = { ...DISCORD_SIGNED, ...settingsRoutes({ body, json, fail, sha256, meOf: async (env, u) => me(u, await usage(env, u)),
@@ -3571,8 +3612,9 @@ export class HubStats extends WorkerEntrypoint {
   }
   async adminFiles() {
     const get = async (p) => { const r = await this.env.ASSETS.fetch(new Request(`https://echoclip.link${p}`)); return r.ok ? r.text() : ""; };
-    const [html, js] = await Promise.all([get("/admin"), get("/admin.js")]);
-    return { html, js };
+    // one script for the hub: the pages and the sidebar, then the rest
+    const [html, pages, js] = await Promise.all([get("/admin"), get("/admin-pages.js"), get("/admin.js")]);
+    return { html, js: js && pages ? `${pages}\n${js}` : "" };
   }
 }
 
@@ -3583,6 +3625,8 @@ export class BotLink extends WorkerEntrypoint {
   async roles(discordId, roles) { await migrate(this.env); return botRoles(this.env, discordId, roles); }
   async pending() { await migrate(this.env); return botPending(this.env, (u) => premium(this.env, u)); }
   async done(discordId, on) { await migrate(this.env); return botDone(this.env, discordId, on); }
+  async rolesDue() { await migrate(this.env); return rolesDue(this.env, (u) => premium(this.env, u)); }
+  async roleDone(discordId, role, on) { await migrate(this.env); return roleDone(this.env, discordId, role, on); }
 }
 
 const app = {
@@ -3595,6 +3639,8 @@ const app = {
       if (url.pathname === "/yandex_d540c03a9a2e3c57.html")
         return new Response('<html>\n    <head>\n        <meta http-equiv="Content-Type" content="text/html; charset=UTF-8">\n    </head>\n    <body>Verification: d540c03a9a2e3c57</body>\n</html>\n',
           { headers: { "content-type": "text/html; charset=utf-8" } });
+      // /health and /health/db answer before the table setup (schema.js)
+      if (EARLY_ROUTES[route]) return await EARLY_ROUTES[route](req, env);
       await migrate(env);
       if (ROUTES[route]) return await ROUTES[route](req, env, url, ctx);
       const sm = url.pathname.match(new RegExp(`^/s/(${SHARE_NAME})(\\.mp4|\\.jpg|\\.jpeg|\\.png|\\.webp)?/?$`, "i"));
@@ -3602,11 +3648,7 @@ const app = {
       // Lasso view-once: "View" on the picture page (the only thing that uses the view up)
       if (sm && !sm[2] && req.method === "POST") return await startOnce(env, sm[1]);
       // GET / and the other website pages come from site/ (static assets, answered before this code runs)
-      // "lasso": Lasso's share links work here (Lasso asks before it uploads anything)
-      if (route === "GET /health") return json({ service: "echo-cloud", ok: true, lasso: LASSO_PROTOCOL });
       // the admin page moved to sonela.app/admin (every Sonela app, Echo first); its calls (/admin/stats ...) stay here
-      if ((route === "GET /admin" || route === "GET /admin.html") && !/(^|\.)sonela\.app$/.test(url.hostname))
-        return new Response(null, { status: 301, headers: { location: "https://sonela.app/admin?app=echo", "cache-control": "no-store" } });
       const dm = url.pathname.match(/^\/download\/([a-z-]+)\/?$/);
       if (dm && req.method === "GET") {
         const r = await download(env, dm[1], url.searchParams.get("from") === "private" ? "private" : "");
@@ -3692,13 +3734,8 @@ const app = {
         }
         return res;
       }
-      if (route === "GET /thanks") {
-        const gb = Number(url.searchParams.get("gb"));
-        return thanksPlan([250, 500, 1000].includes(gb) ? planName(gb) : "");
-      }
       if (route === "GET /changes") {
-        const since = (url.searchParams.get("since") || "").match(/^\d+\.\d+\.\d+$/);
-        return await changes(env, since ? since[0] : "");
+        return await changes(env, url.searchParams);
       }
       // the changelog page with its versions in it (the file alone only says "Loading…")
       if (/^(GET|HEAD) \/changelog(\.html)?$/.test(route)) return await changelogPage(req, env, (await changesList(env, "")).list);
@@ -3762,7 +3799,7 @@ const app = {
       if (route === "POST /block") { const b = await body(req); return said(await setBlock(env, user, handleOf(b.handle), b.on)); }
       if (route === "POST /my/public") {
         if (!(await allow(env, `links:${user.id}`, 120, 3600))) return fail("Slow down a little - try again in a while", 429);
-        return said(await setPublic(env, user, await body(req), (row) => gameFolder(row.key), allow));
+        return said(await setPublic(env, user, await body(req), (row) => folderGame(row.key), allow));
       }
       const tm = url.pathname.match(/^\/s\/([a-z0-9]{6,20})\/(like|comment)\/?$/);
       if (tm && req.method === "POST") {
@@ -3834,6 +3871,10 @@ const app = {
     ctx.waitUntil(cleanupMulti(env).catch((e) => console.log("parts cleanup error", e && e.stack)));
     ctx.waitUntil(cleanupLogs(env).catch((e) => console.log("logs cleanup error", e && e.stack)));
     ctx.waitUntil(cleanupStats(env).catch((e) => console.log("stats cleanup error", e && e.stack)));
+    ctx.waitUntil(migrate(env).then(() => dailyTidy(env)).catch((e) => console.log("tidy error", e && e.stack)));
+    ctx.waitUntil(migrate(env).then(() => tipsDaily(env)).catch((e) => console.log("tips error", e && e.stack)));
+    ctx.waitUntil(migrate(env).then(() => pickTops(env)).catch((e) => console.log("best clips error", e && e.stack)));
+    ctx.waitUntil(migrate(env).then(() => coinsDaily(env, freeBytes(env), (to, subject, text) => plainMail(env, to, subject, text))).catch((e) => console.log("coins error", e && e.stack)));
     ctx.waitUntil(endGifts(env).then(() => enforceQuota(env)).catch((e) => console.log("quota error", e && e.stack)));
     ctx.waitUntil(indexNow(env).catch((e) => console.log("indexnow error", e && e.stack)));
     ctx.waitUntil(runAlerts(env).catch((e) => console.log("alerts error", e && e.stack)));
@@ -3976,7 +4017,8 @@ async function modFrom(req, env) {
   if (!m) return null;
   // the @name, never a piece of the email address: the other moderators read it in the log
   const p = await profileOf(env, user.id);
-  return { user, label: p ? "@" + p.handle : "moderator " + user.id.slice(0, 4), level: m.level || "mod" };
+  // level "admin" (19 Dec 2026): a full moderator on /mod who also has echoclip.link/admin (staff.js)
+  return { user, label: p ? "@" + p.handle : "moderator " + user.id.slice(0, 4), ...rightsOf(m.level) };
 }
 
 // --- the report page: /report?s=<share id> or /report?u=<@name>, plain HTML form (works without JavaScript) ---
@@ -4033,8 +4075,8 @@ async function modReports(env, withContact) {
     o.items = (await all("SELECT reason, details, created" + (withContact ? ", contact" : "") + " FROM reports WHERE status = 'open' AND kind = ? AND target = ? ORDER BY created DESC LIMIT 10", o.kind, o.target))
       .map((x) => ({ ...x, reason: REPORT_REASONS[x.reason] || x.reason }));
     if (o.kind === "s") {
-      const s = await env.DB.prepare("SELECT s.title, s.views, s.created, s.hidden, s.thumb, s.dur, s.kind AS type, p.handle FROM shares s LEFT JOIN profiles p ON p.user_id = s.user_id WHERE s.id = ?").bind(o.target).first();
-      o.exists = !!s; if (s) { o.title = s.title || ""; o.views = s.views || 0; o.hidden = s.hidden; o.thumb = s.thumb; o.dur = s.dur; o.type = s.type; o.by = s.handle || ""; }
+      const s = await env.DB.prepare("SELECT s.title, s.about, s.views, s.created, s.hidden, s.thumb, s.dur, s.kind AS type, p.handle FROM shares s LEFT JOIN profiles p ON p.user_id = s.user_id WHERE s.id = ?").bind(o.target).first();
+      o.exists = !!s; if (s) { o.title = [s.title, s.about].filter(Boolean).join(" · "); o.views = s.views || 0; o.hidden = s.hidden; o.thumb = s.thumb; o.dur = s.dur; o.type = s.type; o.by = s.handle || ""; }
     } else if (o.kind === "c") {
       const c = await commentOf(env, o.target);
       o.exists = !!c; if (c) { o.title = c.text; o.hidden = c.hidden; o.by = c.handle || ""; o.on = c.share_id; o.clip = c.title || ""; o.wall = c.wall || ""; }
@@ -4053,10 +4095,9 @@ async function modApi(req, env, route) {
   if (!mod) return (await userFromToken(req, env).catch(() => null)) ? fail("This account isn't a moderator (anymore)", 403) : fail("Sign in first", 401);
   if (!(await allow(env, `modact:${mod.user.id}`, 300, 3600))) return fail("Slow down a little", 429);
   const who = mod.label, what = route.replace(/^\w+ \/mod\//, "");
-  if (route === "GET /mod/me") return json({ name: who, level: who === "admin" ? "admin" : mod.level, ...(await modReports(env, false)) });
   if (!allowedTo(mod, what)) return fail("Only moderators can do that - ask one", 403);
   const b = req.method === "POST" ? await body(req) : {};
-  const more = await modMore({ reportKey, shareIdOf, realId, handleOf, modLog, closeReports, badgesOf, badgeSet, REASONS: REPORT_REASONS, isAdminUser: (u) => !!u && isAdminEmail(env, u.email),
+  const more = await modMore({ modReports, reportKey, shareIdOf, realId, handleOf, modLog, closeReports, badgesOf, badgeSet, REASONS: REPORT_REASONS, isAdminUser: (u) => !!u && isAdminEmail(env, u.email),
     mailUser: async (e, id, subject, text) => {
       const u = await e.DB.prepare("SELECT email, plan FROM users WHERE id = ?").bind(id).first();
       if (!u || !u.email || u.plan === "device" || !(await allow(e, "mail:mod", 25, 86400))) return false;
@@ -4104,14 +4145,15 @@ async function adminMods(req, env) {
     const email = cleanEmail(b.email);
     if (!email) return fail("Enter the email of their Echo Cloud account");
     if (b.remove) {
+      const was = await env.DB.prepare("SELECT level FROM mods WHERE email = ? OR user_id = (SELECT id FROM users WHERE email = ?)").bind(email, email).first();
       await env.DB.prepare("DELETE FROM mods WHERE email = ? OR user_id = (SELECT id FROM users WHERE email = ?)").bind(email, email).run();
-      await modLog(env, "admin", "removed moderator", email);
+      await modLog(env, "admin", `removed ${ROLE_NAMES[was && was.level] || "moderator"}`, email);
     } else {
       const u = await accountFor(env, email);
       if (!u) return fail("No Echo Cloud account with that email - they need to sign in to Echo Cloud once first", 404);
-      const level = b.level === "helper" ? "helper" : "mod", had = await env.DB.prepare("SELECT added FROM mods WHERE user_id = ?").bind(u.id).first();
+      const level = ["helper", "admin"].includes(b.level) ? b.level : "mod", had = await env.DB.prepare("SELECT added FROM mods WHERE user_id = ?").bind(u.id).first();
       await env.DB.prepare("INSERT OR REPLACE INTO mods (user_id, email, added, level) VALUES (?, ?, ?, ?)").bind(u.id, u.email, had ? had.added : now(), level).run();
-      await modLog(env, "admin", had ? `made ${level === "helper" ? "helper" : "moderator"}` : `added ${level === "helper" ? "helper" : "moderator"}`, u.email);
+      await modLog(env, "admin", `${had ? "made" : "added"} ${ROLE_NAMES[level]}`, u.email);
     }
   }
   const mods = ((await env.DB.prepare("SELECT m.email, m.added, m.level, (SELECT MAX(last_seen) FROM sessions s WHERE s.user_id = m.user_id) AS seen FROM mods m ORDER BY m.added").all()).results) || [];

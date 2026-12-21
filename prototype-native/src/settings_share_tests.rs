@@ -66,3 +66,21 @@ fn ptt_key_never_shares_with_a_clip_key() {
     assert!(msg.contains("another save key") || msg.contains("swapped"), "{msg}");
     let _ = std::fs::remove_file(&s.file);
 }
+
+/// 17 Dec 2026 (bug hunt 2, F2): Screenshot shares Alt+F10 with clip key 1; clip key 2 set to Alt+F10 swaps with clip
+/// key 1 (they can't share) - it used to move Screenshot and leave both clip keys on Alt+F10
+#[test]
+fn a_shared_clip_key_still_swaps_with_the_clip_key() {
+    let mut s = store("swap");
+    let _ = s.write(&[("hotkeys", json!([{"keys": "Alt+F10", "seconds": 30}, {"keys": "Alt+F11", "seconds": 180}]))]);
+    s.listening = "shot".into();
+    let _ = s.key("Alt+F10");
+    assert_eq!(s.s("screenshot_key"), "Alt+F10");
+    s.listening = "hk:1".into();
+    let msg = s.key("Alt+F10").unwrap_or_default();
+    assert!(msg.contains("swapped"), "{msg}");
+    assert_eq!(s.hotkeys()[1]["keys"], json!("Alt+F10"));
+    assert_eq!(s.hotkeys()[0]["keys"], json!("Alt+F11"), "the clip key moved, not Screenshot");
+    assert_eq!(s.s("screenshot_key"), "Alt+F10");
+    let _ = std::fs::remove_file(&s.file);
+}

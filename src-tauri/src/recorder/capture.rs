@@ -159,6 +159,10 @@ fn steady_ts_fixed(fps: u32) -> String {
 }
 #[cfg(windows)]
 fn gpu_input(i: usize, stop: &Arc<AtomicBool>, cfg: &Settings, window: isize) -> Option<(Vec<String>, String)> {
+    if crate::gpucap::mf_missing() {
+        log_line("gpu: Media Foundation isn't on this PC (Windows N without the Media Feature Pack): ffmpeg encodes instead");
+        return None;
+    }
     let name = format!(r"\\.\pipe\clipper_v_{}_{}_{}", std::process::id(), i,
         SystemTime::now().duration_since(SystemTime::UNIX_EPOCH).map(|d| d.as_millis()).unwrap_or(0));
     let pipe = match crate::gpucap::create_pipe(&name) {
@@ -257,12 +261,44 @@ fn gsr_report_counts_lost_frames() {
     assert_eq!(gsr_lost(59, 2.97, 60), 119);
 }
 
+#[cfg(test)]
+mod x11grab_tests {
+    use super::*;
+
+    #[test]
+    fn the_main_monitor_on_the_graphics_chip_and_the_processor() {
+        let g = x11grab_args(":0", Some((2560, 0, 1920, 1080)), 30, true, Some(720), (false, false), "h264", 6000, 60, "/dev/dri/renderD128", "mpegts", "/tmp/clipper_v_1.ts");
+        let s = g.join(" ");
+        assert!(s.contains("-f x11grab -framerate 30 -draw_mouse 1 -video_size 1920x1080 -i :0+2560,0"), "{s}");
+        assert!(s.contains("-vaapi_device /dev/dri/renderD128 -vf hwupload,scale_vaapi=w=-2:h='trunc(min(720,ih)/2)*2':format=nv12:out_range=tv:out_color_matrix=bt709"), "{s}");
+        assert!(s.contains("-c:v h264_vaapi -rc_mode CBR -b:v 6000k -maxrate 6000k -g 60 -bf 0 -f mpegts -y /tmp/clipper_v_1.ts"), "{s}");
+        assert!(s.contains("-progress pipe:2") && !s.contains("low_power"), "{s}");
+        let lp = x11grab_args(":0", None, 30, true, None, (false, true), "h264", 6000, 60, "/dev/dri/renderD128", "mpegts", "/tmp/x.ts").join(" ");
+        assert!(lp.contains("-c:v h264_vaapi -rc_mode CBR -b:v 6000k -maxrate 6000k -low_power 1 -g 60"), "{lp}");
+        let c = x11grab_args(":1", None, 30, false, None, (true, true), "h264", 4000, 60, "/dev/dri/renderD128", "mpegts", "/tmp/x.ts").join(" ");
+        assert!(c.contains("-draw_mouse 0 -i :1 -vf scale=w=-2:h='trunc(ih/2)*2':out_range=tv:out_color_matrix=bt709,format=yuv420p -c:v libx264"), "{c}");
+        assert!(!c.contains("vaapi") && !c.contains("-video_size") && !c.contains("low_power"), "{c}");
+    }
+
+    #[test]
+    fn progress_lines_stay_out_of_the_log() {
+        for l in ["fps=29.97", "bitrate=6000.0kbits/s", "out_time=00:00:03.000000", "progress=continue", "drop_frames=0"] {
+            assert!(progress_line(l), "{l}");
+        }
+        assert!(progress_line("speed=   1x"));
+        for l in ["[h264_vaapi @ 0x55] No usable encoding entrypoint found for profile", "Error while opening encoder - maybe incorrect parameters such as bit_rate", "[vf#0:0 @ 0x5] Error sending frames to consumers: Invalid argument"] {
+            assert!(!progress_line(l), "{l}");
+        }
+    }
+}
+
 /// Linux: gpu-screen-recorder captures the screen and encodes on the GPU (VAAPI),
 /// writes MPEG-TS (AV1: Matroska, `gsr_container`) into a FIFO, ffmpeg copies it into the same segment buffer as on Windows.
 #[cfg(target_os = "linux")]
 fn gpu_input(i: usize, stop: &Arc<AtomicBool>, cfg: &Settings, _window: isize) -> Option<(Vec<String>, String)> {
     let soft = i > 0; // SOFTWARE_MODE: the second mode on Linux (`start`)
     let _ = sys_cmd("pkill").args(["-f", "gpu-screen-recorder.*clipper_v_"]).status();
+    let _ = sys_cmd("pkill").args(["-f", "x11grab.*clipper_v_"]).status();
     // a new name every start: the previous run's clean-up (below) deleted the pipe of the NEXT start when both had
     // the same name ("Error opening input … No such file" right after a restart)
     static RUN: AtomicU32 = AtomicU32::new(0);
@@ -276,11 +312,20 @@ fn gpu_input(i: usize, stop: &Arc<AtomicBool>, cfg: &Settings, _window: isize) -
     let codec = match cfg.codec.as_str() { "hevc" => "hevc", "av1" => "av1", _ => "h264" };
     let container = gsr_container(codec);
     // Flatpak on Wayland: no KMS capture (needs root rights the sandbox can't have) - the desktop's screen-share portal
-    // instead (KDE/GNOME ask once which screen; "-restore-portal-session" remembers the answer). On X11 the portal
-    // isn't offered by gpu-screen-recorder: the monitor straight from X11, like outside the Flatpak (linuxutil.rs)
+    // instead (KDE/GNOME ask once which screen; "-restore-portal-session" remembers the answer).
     let mut mon: Option<crate::linuxmon::Mon> = None;
+    // 16 Dec 2026, the Flatpak on X11 (linuxutil::x11_grab): gpu-screen-recorder refuses the portal there, and a monitor
+    // on Intel / AMD goes through its KMS helper, which needs root rights the sandbox can't have ("kms server died or
+    // never started" - 2.0.58 on a Void Linux XFCE PC). ffmpeg grabs the main monitor from the X11 screen instead (no
+    // rights needed) and encodes it on the graphics chip (VA-API), into the same pipe: everything after it stays the same.
+    let grab = crate::linuxutil::x11_grab();
+    let mut rect = None;
     let target: Vec<String> = if crate::linuxutil::portal_capture() {
         vec!["-w".into(), "portal".into(), "-restore-portal-session".into(), "yes".into()]
+    } else if grab {
+        rect = crate::linuxmon::x11_rect(&cfg.monitor);
+        log_line(&format!("x11grab: the Flatpak on X11 - ffmpeg records the monitor at {rect:?} (gpu-screen-recorder would need root rights here)"));
+        vec![]
     } else {
         // 12 Dec 2026: always a named monitor (linuxmon.rs) - "screen" recorded the second monitor on some PCs
         let mons = crate::linuxmon::list();
@@ -307,10 +352,12 @@ fn gpu_input(i: usize, stop: &Arc<AtomicBool>, cfg: &Settings, _window: isize) -
     log_line(&format!("gsr: rate control {bm} {q}"));
     let height = cfg.resolution.parse::<u32>().ok();
     let limit = match q.parse::<u32>() {
-        Ok(kbps) if bm == "cbr" && !soft => crate::gsrqp::args(codec, kbps, mon.as_ref().map(|m| (m.name.as_str(), m.w, m.h)), height, cfg.fps),
+        Ok(kbps) if bm == "cbr" && !soft && !grab => crate::gsrqp::args(codec, kbps, mon.as_ref().map(|m| (m.name.as_str(), m.w, m.h)), height, cfg.fps),
         _ => vec![],
     };
     let limited = !limit.is_empty();
+    // the X11 grab's bitrate (ffmpeg takes numbers only, not gpu-screen-recorder's quality steps)
+    let grab_kbps = if bm == "cbr" { q.parse().unwrap_or_else(|_| linux_kbps(cfg)) } else { linux_kbps(cfg) };
     a.extend(["-bm".into(), bm.into(), "-q".into(), q]);
     a.extend(limit);
     if soft {
@@ -320,15 +367,28 @@ fn gpu_input(i: usize, stop: &Arc<AtomicBool>, cfg: &Settings, _window: isize) -
         a.extend(["-s".into(), gsr_size_limit(h)]);
     }
     a.extend(["-o".into(), name.to_string_lossy().into_owned()]);
-    log_line(&format!("gsr: gpu-screen-recorder {}", a.join(" ")));
-    let mut cmd = sys_cmd("gpu-screen-recorder");
-    cmd.args(&a).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::piped());
+    let mut cmd = if grab {
+        let dev = crate::recorder::vaapi_device().unwrap_or_else(|| "/dev/dri/renderD128".into());
+        let display = std::env::var("DISPLAY").ok().filter(|d| !d.is_empty()).unwrap_or_else(|| ":0".into());
+        crate::grablp::start();
+        let g = x11grab_args(&display, rect, cfg.fps, cfg.capture_cursor, height, (soft, crate::grablp::on()), codec, grab_kbps, cfg.fps * SEG, &dev, container, &name.to_string_lossy());
+        log_line(&format!("x11grab: ffmpeg {}", g.join(" ")));
+        let mut c = ffmpeg();
+        c.args(&g);
+        c
+    } else {
+        log_line(&format!("gsr: gpu-screen-recorder {}", a.join(" ")));
+        let mut c = sys_cmd("gpu-screen-recorder");
+        c.args(&a);
+        c
+    };
+    cmd.stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::piped());
     let run = crate::gsrwatch::begin();
     let mut child = match cmd.spawn() {
         Ok(c) => c,
         Err(e) => {
             log_line(&format!("gsr: could not start gpu-screen-recorder: {e}"));
-            GSR_MISSING.store(e.kind() == std::io::ErrorKind::NotFound, Ordering::Relaxed);
+            GSR_MISSING.store(!grab && e.kind() == std::io::ErrorKind::NotFound, Ordering::Relaxed);
             let _ = fs::remove_file(&name);
             return None;
         }
@@ -339,11 +399,30 @@ fn gpu_input(i: usize, stop: &Arc<AtomicBool>, cfg: &Settings, _window: isize) -
         std::thread::spawn(move || {
             use std::io::BufRead;
             let mut last: Option<Instant> = None;
+            // the grab's speed once, 30 s in: does it keep up with the game (fps and 1x), or is it what slows the PC down?
+            let (began, mut fps_line, mut told) = (Instant::now(), String::new(), false);
             let mut r = std::io::BufReader::new(e);
             let mut raw = vec![];
             while r.read_until(b'\n', &mut raw).is_ok_and(|n| n > 0) {
                 let line = String::from_utf8_lossy(&raw).trim().to_string();
                 raw.clear();
+                // ffmpeg's -progress: a block of key=value lines a second; "frame=" = pictures are coming
+                if grab {
+                    if line.starts_with("fps=") {
+                        fps_line = line.clone();
+                    } else if line.starts_with("speed=") && !told && began.elapsed() > Duration::from_secs(30) {
+                        told = true;
+                        log_line(&format!("x11grab: 30 s in: {fps_line}, {line}"));
+                    }
+                    if line.starts_with("frame=") {
+                        crate::gsrwatch::pictures(run);
+                    } else if !line.is_empty() && !progress_line(&line) {
+                        crate::grablp::line(&line);
+                        crate::gsrwatch::line(run, &line);
+                        log_line(&format!("x11grab: {line}"));
+                    }
+                    continue;
+                }
                 match gsr_frames(&line) {
                     Some(frames) => {
                         let now = Instant::now();
@@ -376,6 +455,9 @@ fn gpu_input(i: usize, stop: &Arc<AtomicBool>, cfg: &Settings, _window: isize) -
                     if crate::gsrqp::blame(limited, pictures, crate::gsrwatch::would_end(run, &st.to_string()).as_ref()) {
                         crate::gsrqp::failed();
                         log_line("gsr: stopped before its first picture - once more without the QP limit");
+                    }
+                    if crate::grablp::ended(grab, soft, pictures) {
+                        log_line("x11grab: the graphics chip has no normal encoder - once more with its low-power one");
                     }
                     crate::gsrwatch::ended(run, st.to_string());
                 }
@@ -534,6 +616,10 @@ impl Recorder {
             let mode = all[i];
             if mode == "gpu" && GPU_NO_PICTURE.load(Ordering::Relaxed) {
                 log_line("gpu: skipped - it gave no picture earlier in this run");
+                continue;
+            }
+            if super::encproof::skip(mode) {
+                log_line(&format!("{mode}: skipped - its encoder never opened earlier in this run"));
                 continue;
             }
             // Linux: a crash or a closed question isn't a reason to leave the graphics card
@@ -697,6 +783,7 @@ impl Recorder {
                 let _ = fs::write(&mode_file, i.to_string());
                 REC_LOG_POS.store(fs::metadata(log_path()).map(|m| m.len()).unwrap_or(0), Ordering::Relaxed);
                 REC_STARTED_MS.store(now_ms(), Ordering::Relaxed);
+                super::encproof::started(try_pos);
                 log_line(&format!("recording: {} ({} Hz, {} ch)",
                     match mode { "gpu" => "ZERO-COPY gpu pipeline", SOFTWARE_MODE => "SOFTWARE encoder x264 - no graphics encoder worked", _ => "cpu copy fallback" }, rate, ch));
                 if mode != "gpu" && cfg!(windows) {
@@ -727,7 +814,7 @@ impl Recorder {
                 next -= 1;
                 continue;
             }
-            if cfg!(target_os = "linux") && crate::gsrqp::again() {
+            if cfg!(target_os = "linux") && (crate::gsrqp::again() || crate::grablp::again()) {
                 next -= 1;
                 continue;
             }
@@ -745,6 +832,7 @@ impl Recorder {
             Some(crate::gsrwatch::End::Stopped(why)) => return Err(format!("Recorder failed to start: gpu-screen-recorder stopped ({why})")),
             None => {}
         }
+        super::encproof::forget();
         Err("Recorder failed to start: no video encoder worked on this PC - update your graphics drivers (NVIDIA / AMD / Intel) and restart the PC".into())
     }
 
@@ -837,6 +925,8 @@ impl Recorder {
         if let Some(mut c) = self.child.lock().unwrap().take() {
             let _ = c.kill(); // mpegts segments are safe to cut
             let _ = c.wait();
+            #[cfg(windows)]
+            self.judge_run();
         }
     }
 
@@ -1078,7 +1168,7 @@ impl Recorder {
 /// Some ffmpeg builds on Linux (logs from 25 Nov and 1 Dec 2026, Fedora with the system ffmpeg) only know
 /// -thread_queue_size as an output option and refuse to start ("cannot be applied to input url pipe:0"), so every
 /// mode failed. I ask ffmpeg once whether it has the input one, and leave the option out where it doesn't.
-fn no_tqs(args: Vec<String>) -> Vec<String> {
+pub(crate) fn no_tqs(args: Vec<String>) -> Vec<String> {
     static OK: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
     let ok = *OK.get_or_init(|| {
         let out = ffmpeg().args(["-hide_banner", "-h", "long"]).output();
@@ -1121,6 +1211,48 @@ fn buffer_format(codec: &str) -> (&'static str, &'static str) {
 #[cfg(any(target_os = "linux", test))]
 fn gsr_container(codec: &str) -> &'static str {
     if codec == "av1" { "matroska" } else { "mpegts" }
+}
+
+/// ffmpeg grabbing the X11 screen into Echo's video pipe, like gpu-screen-recorder would: one monitor only (`rect`
+/// = x, y, w, h; None = the whole screen), encoded on the graphics chip (VA-API: upload, scale and TV-range BT.709
+/// there, nothing on the processor), or with `soft` by the processor (libx264, Echo's second try when the chip has no
+/// encoder). `height` = Settings > Quality's height, never bigger than the monitor; even sizes. Constant bitrate, a
+/// keyframe every SEG seconds, no B-frames; -progress lines on stderr say that frames come.
+#[allow(clippy::too_many_arguments)]
+#[cfg_attr(not(target_os = "linux"), allow(dead_code))]
+pub(crate) fn x11grab_args(display: &str, rect: Option<(i32, i32, u32, u32)>, fps: u32, cursor: bool, height: Option<u32>, (soft, low_power): (bool, bool), codec: &str, kbps: u32, keyint: u32, dev: &str, container: &str, out: &str) -> Vec<String> {
+    let mut a: Vec<String> = ["-hide_banner", "-nostats", "-loglevel", "error", "-progress", "pipe:2", "-f", "x11grab"].map(String::from).to_vec();
+    a.extend(["-framerate".into(), fps.to_string(), "-draw_mouse".into(), (cursor as u8).to_string()]);
+    let input = match rect {
+        Some((x, y, w, h)) => {
+            a.extend(["-video_size".into(), format!("{w}x{h}")]);
+            format!("{display}+{x},{y}")
+        }
+        None => display.to_string(),
+    };
+    a.extend(["-i".into(), input]);
+    let h = height.map_or("trunc(ih/2)*2".to_string(), |h| format!("trunc(min({h},ih)/2)*2"));
+    let k = format!("{kbps}k");
+    if soft {
+        a.extend(["-vf".into(), format!("scale=w=-2:h='{h}':out_range=tv:out_color_matrix=bt709,format=yuv420p")]);
+        a.extend(["-c:v", "libx264", "-preset", "ultrafast", "-tune", "zerolatency"].map(String::from));
+        a.extend(["-b:v".into(), k.clone(), "-maxrate".into(), k, "-bufsize".into(), format!("{}k", kbps * 2)]);
+    } else {
+        a.extend(["-vaapi_device".into(), dev.into()]);
+        a.extend(["-vf".into(), format!("hwupload,scale_vaapi=w=-2:h='{h}':format=nv12:out_range=tv:out_color_matrix=bt709")]);
+        a.extend(["-c:v".into(), format!("{codec}_vaapi"), "-rc_mode".into(), "CBR".into(), "-b:v".into(), k.clone(), "-maxrate".into(), k]);
+        if low_power {
+            a.extend(["-low_power".into(), "1".into()]); // grablp.rs
+        }
+    }
+    a.extend(["-g".into(), keyint.to_string(), "-bf".into(), "0".into(), "-f".into(), container.into(), "-y".into(), out.into()]);
+    a
+}
+
+/// a line of ffmpeg's -progress block ("fps=29.97", "speed=   1x") - not for the log
+#[cfg_attr(not(target_os = "linux"), allow(dead_code))]
+fn progress_line(l: &str) -> bool {
+    l.split_once('=').is_some_and(|(k, _)| !k.is_empty() && k.bytes().all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'_'))
 }
 
 /// gpu-screen-recorder's -s is a box the picture is shrunk into, shape kept. A 16:9 box made an ultrawide screen
@@ -1252,7 +1384,7 @@ mod size_tests {
 
 #[cfg(test)]
 mod buffer_tests {
-    use super::{buffer_format, gsr_container};
+    use super::{buffer_format, gsr_container, no_tqs};
     use std::process::{Command, Stdio};
 
     #[test]
@@ -1287,7 +1419,7 @@ mod buffer_tests {
         }
         let (acodec, container) = buffer_format("av1");
         assert!(ok(ff().args(["-f", "lavfi", "-i", "anullsrc=r=48000:cl=stereo:d=6"])
-            .args(crate::framepipe::input_args("av1", es.to_str().unwrap()))
+            .args(no_tqs(crate::framepipe::input_args("av1", es.to_str().unwrap())))
             .args(["-map", "0:a", "-c:a", acodec, "-strict", "-2", "-f", "segment", "-segment_time", "2", "-reset_timestamps", "1",
                 "-segment_format", container, "-segment_list_type", "csv", "-segment_list"])
             .arg(dir.join(super::super::save::PIECE_LIST)).arg(dir.join("seg_%04d.ts"))), "no pieces");
@@ -1296,7 +1428,7 @@ mod buffer_tests {
         segs.sort();
         assert_eq!(segs.len(), 3);
         let (list, out) = (dir.join("list.txt"), dir.join("clip.mp4"));
-        std::fs::write(&list, super::super::save::concat_list(&segs)).unwrap();
+        std::fs::write(&list, super::super::save::concat_list(&segs).body).unwrap();
         assert!(ok(ff().args(["-f", "concat", "-safe", "0", "-i"]).arg(&list)
             .args(["-map", "0:v", "-map", "0:a", "-c:v", "copy", "-c:a", "aac", "-f", "mp4"]).arg(&out)), "the pieces didn't join");
         let frames = Command::new("ffprobe").args(["-v", "error", "-select_streams", "v", "-show_entries", "packet=pts_time", "-of", "csv=p=0"])
@@ -1334,7 +1466,7 @@ mod buffer_tests {
         let len = std::fs::metadata(last).unwrap().len();
         std::fs::OpenOptions::new().write(true).open(last).unwrap().set_len(len * 6 / 10).unwrap();
         let list = dir.join("list.txt");
-        std::fs::write(&list, super::super::save::concat_list(&segs)).unwrap();
+        std::fs::write(&list, super::super::save::concat_list(&segs).body).unwrap();
         let out = dir.join("clip.mp4");
         let ok = Command::new(&ff)
             .args(["-hide_banner", "-loglevel", "error", "-y", "-f", "concat", "-safe", "0", "-i"]).arg(&list)

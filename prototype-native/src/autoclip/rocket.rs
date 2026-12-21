@@ -1,6 +1,7 @@
 //! Rocket League: its official Stats API, a local stream of what happens in the match. It's off in the game until
 //! PacketSendRate is above 0 in its settings file.
 use super::{now_secs, Event, Hit, Src, Stop};
+use echo_core::recorder::log_line;
 use serde_json::Value;
 use std::io::Read;
 use std::net::{SocketAddr, TcpStream};
@@ -18,23 +19,32 @@ pub const EVENTS: &[Event] = &[
 const PORT: u16 = 49123;
 const SECTION: &str = "[TAGame.MatchStatsExporter_TA]";
 
-/// The settings file: the player's own one, else the one next to the game.
-fn ini() -> Option<PathBuf> {
+/// The settings files the Stats API may be switched on in, the one the game reads first. 17 Dec 2026: the official page
+/// (rocketleague.com/developer/stats-api) says <Install Dir>\TAGame\Config\TAStatsAPI.ini, or DefaultStatsAPI.ini if
+/// that doesn't exist - Echo changed a copy under Documents first, and goals were never seen (first player report).
+/// The Documents copies stay on the list after the game's own (they're changed too, in case a version reads them).
+fn inis() -> Vec<PathBuf> {
+    let mut v: Vec<PathBuf> = vec![];
+    let games = super::steam_game("rocketleague").into_iter();
+    #[cfg(windows)]
+    let games = games.chain(epic_game());
+    for g in games {
+        let c = g.join("TAGame/Config");
+        v.push(if c.join("TAStatsAPI.ini").is_file() { c.join("TAStatsAPI.ini") } else { c.join("DefaultStatsAPI.ini") });
+    }
     let mut homes = vec![];
     if let Ok(h) = std::env::var("USERPROFILE").or_else(|_| std::env::var("HOME")) {
         homes.push(PathBuf::from(&h).join("Documents"));
         homes.push(PathBuf::from(&h).join("OneDrive").join("Documents"));
     }
     for r in super::steam_roots() { homes.push(r.join("steamapps/compatdata/252950/pfx/drive_c/users/steamuser/Documents")); }
-    let mut v: Vec<PathBuf> = homes.into_iter().map(|d| d.join("My Games/Rocket League/TAGame/Config/TAStatsAPI.ini")).collect();
-    let games = super::steam_game("rocketleague").into_iter();
-    #[cfg(windows)]
-    let games = games.chain(epic_game());
-    for g in games {
-        v.push(g.join("TAGame/Config/TAStatsAPI.ini"));
-        v.push(g.join("TAGame/Config/DefaultStatsAPI.ini"));
-    }
-    v.into_iter().find(|p| p.is_file())
+    v.extend(homes.into_iter().map(|d| d.join("My Games/Rocket League/TAGame/Config/TAStatsAPI.ini")));
+    v.into_iter().filter(|p| p.is_file()).collect()
+}
+
+/// the one the game reads
+fn ini() -> Option<PathBuf> {
+    inis().into_iter().next()
 }
 
 /// Epic's list of installed games ("Sugar" = Rocket League)
@@ -48,6 +58,25 @@ fn epic_game() -> Option<PathBuf> {
 }
 
 /// The file's text with PacketSendRate set, and what it was before ("" = not there).
+/// the Stats API port the game's ini sets (Port= in the same section), else the game's own 49123. 17 Dec 2026 (bug
+/// hunt 2, A8): a port changed for another overlay tool showed "Ready" while Echo knocked on 49123 for ever.
+fn port_in(t: &str) -> u16 {
+    let mut inside = false;
+    for l in t.lines() {
+        let x = l.trim();
+        if x.starts_with('[') {
+            inside = x.eq_ignore_ascii_case(SECTION);
+            continue;
+        }
+        if inside && x.to_ascii_lowercase().replace(' ', "").starts_with("port=") {
+            if let Some(p) = x.split('=').nth(1).and_then(|v| v.trim().parse().ok()).filter(|p| *p > 0) {
+                return p;
+            }
+        }
+    }
+    PORT
+}
+
 fn with_rate(t: &str, rate: &str) -> (String, String) {
     let nl = if t.contains("\r\n") { "\r\n" } else { "\n" };
     let mut old = String::new();
@@ -78,31 +107,60 @@ fn with_rate(t: &str, rate: &str) -> (String, String) {
 
 pub fn restore() {
     let Some(old) = super::remembered("rl_rate") else { return };
-    if let Some(f) = ini() {
+    for f in inis() {
         if let Ok(t) = std::fs::read_to_string(&f) { let _ = std::fs::write(&f, with_rate(&t, if old == "none" { "" } else { &old }).0); }
     }
     super::remember("rl_rate", "");
 }
 
-fn set_up() -> &'static str {
-    let Some(f) = ini() else { return "Rocket League isn't installed on this PC (or wasn't started yet)" };
-    let Ok(t) = std::fs::read_to_string(&f) else { return "Couldn't read the game's settings file" };
-    let (new, old) = with_rate(&t, "4");
+fn set_up() -> String {
+    let all = inis();
+    let Some(f) = all.first().cloned() else { return "Rocket League isn't installed on this PC (or wasn't started yet)".into() };
+    let Ok(t) = std::fs::read_to_string(&f) else { return "Couldn't read the game's settings file".into() };
+    let (_, old) = with_rate(&t, "4");
     // somebody else's overlay may need a faster one: any rate will do
-    if old.parse::<f32>().is_ok_and(|r| r > 0.0) { return "Ready"; }
-    if std::fs::write(&f, new).is_err() { return "Couldn't change the game's settings file"; }
+    let on = |t: &str| with_rate(t, "").1.parse::<f32>().is_ok_and(|r| r > 0.0);
+    if on(&t) {
+        log_line(&format!("auto-clips: Rocket League's Stats API is on in {}", f.display()));
+        return "Ready".into();
+    }
+    let mut first_err = None;
+    for (i, g) in all.iter().enumerate() {
+        let Ok(t) = std::fs::read_to_string(g) else { continue };
+        if on(&t) { continue; }
+        if let Err(e) = std::fs::write(g, with_rate(&t, "4").0) {
+            log_line(&format!("auto-clips: couldn't change {}: {e}", g.display()));
+            if i == 0 { first_err = Some(e); }
+        }
+    }
+    if let Some(e) = first_err {
+        // a default Epic install is under Program Files: only an administrator may change the file there
+        return if e.kind() == std::io::ErrorKind::PermissionDenied {
+            format!("Windows won't let Echo change {} - open it as administrator and set PacketSendRate=4 under {SECTION}, then restart the game", f.display())
+        } else {
+            format!("Couldn't change the game's settings file ({e})")
+        };
+    }
     super::remember("rl_rate", if old.is_empty() { "none" } else { &old });
-    "Set up. Restart the game once if it's open"
+    log_line(&format!("auto-clips: Rocket League's Stats API switched on in {}", f.display()));
+    "Set up. Restart the game once if it's open".into()
 }
 
 pub fn run(stop: Stop) {
-    super::set_status(Src::Rocket, set_up());
-    let addr = SocketAddr::from(([127, 0, 0, 1], PORT));
+    let s = set_up();
+    if s.starts_with("Rocket League isn't installed") && super::flatpak() {
+        super::set_status(Src::Rocket, &super::not_found("Rocket League"));
+    } else {
+        super::set_status(Src::Rocket, &s);
+    }
+    let port = ini().and_then(|f| std::fs::read_to_string(f).ok()).map_or(PORT, |t| port_in(&t));
+    let addr = SocketAddr::from(([127, 0, 0, 1], port));
     while !stop.nap(4000) {
         let Ok(mut s) = TcpStream::connect_timeout(&addr, Duration::from_millis(300)) else { continue };
         let _ = s.set_read_timeout(Some(Duration::from_millis(500)));
         super::set_status(Src::Rocket, "Connected");
-        let (mut rl, mut b, mut buf) = (Rl::default(), Vec::new(), [0u8; 16384]);
+        log_line(&format!("auto-clips: Rocket League's Stats API answered on port {port}"));
+        let (mut rl, mut b, mut buf) = (Rl { ids: steam_ids(), ..Rl::default() }, Vec::new(), [0u8; 16384]);
         while !stop.yes() {
             match s.read(&mut buf) {
                 Ok(0) => break,
@@ -152,13 +210,33 @@ struct Rl {
     me: String,
     replay: bool,
     watching: bool,
+    /// this PC's Steam accounts: a player whose PrimaryId is "Steam|<one of them>|0" is you (when the camera target is
+    /// empty while playing - the API names it a spectator target)
+    ids: Vec<String>,
+    /// said in the log once per match: who Echo thinks is you
+    told: bool,
+}
+
+/// the Steam accounts that signed in on this PC (loginusers.vdf)
+fn steam_ids() -> Vec<String> {
+    super::steam_roots().iter().filter_map(|r| std::fs::read_to_string(r.join("config/loginusers.vdf")).ok())
+        .flat_map(|t| vdf_ids(&t)).collect()
+}
+
+/// the 17-digit account ids that open a block in loginusers.vdf
+fn vdf_ids(t: &str) -> Vec<String> {
+    t.lines().map(str::trim).filter_map(|l| l.strip_prefix('"')?.strip_suffix('"').map(str::to_string))
+        .filter(|s| s.len() == 17 && s.bytes().all(|b| b.is_ascii_digit())).collect()
 }
 
 impl Rl {
     fn feed(&mut self, v: &Value, now: f64) -> Vec<Hit> {
         let own;
+        // "Event" / "Data" as the official page writes them; "event" / "data" as some builds were seen sending
+        let data = if v.get("Data").is_some() { &v["Data"] } else { &v["data"] };
+        let event = v.get("Event").or_else(|| v.get("event")).and_then(|e| e.as_str()).unwrap_or("");
         // the payload is an object, or the same as text
-        let d = match &v["Data"] {
+        let d = match data {
             Value::String(s) => {
                 own = serde_json::from_str(s).unwrap_or(Value::Null);
                 &own
@@ -166,7 +244,7 @@ impl Rl {
             o => o,
         };
         let mut out = vec![];
-        match v["Event"].as_str().unwrap_or("") {
+        match event {
             "UpdateState" => {
                 let g = &d["Game"];
                 self.replay = g["bReplay"] == true;
@@ -175,10 +253,24 @@ impl Rl {
                 if !self.replay && !self.watching && g["bHasTarget"] == true {
                     if let Some(n) = g["Target"]["Name"].as_str().filter(|n| !n.is_empty()) { self.me = n.into(); }
                 }
+                // no camera target while playing: this PC's Steam account among the players
+                if !self.watching && self.me.is_empty() {
+                    let mine = d["Players"].as_array().and_then(|p| p.iter().find(|x| {
+                        let id = x["PrimaryId"].as_str().unwrap_or("");
+                        self.ids.iter().any(|i| id.split('|').nth(1) == Some(i.as_str()))
+                    }));
+                    if let Some(n) = mine.and_then(|x| x["Name"].as_str()).filter(|n| !n.is_empty()) { self.me = n.into(); }
+                }
+                if !self.told && !self.replay && d["Players"].as_array().is_some_and(|p| !p.is_empty()) {
+                    self.told = true;
+                    log_line(&format!("auto-clips: Rocket League match: {} players, camera target {}, spectating {}, you are {}",
+                        d["Players"].as_array().map_or(0, Vec::len), g["bHasTarget"], self.watching,
+                        if self.me.is_empty() { "not known yet (no camera target, no Steam account matched)" } else { "known" }));
+                }
             }
             "GoalReplayStart" => self.replay = true,
             "GoalReplayEnd" | "RoundStarted" | "CountdownBegin" => self.replay = false,
-            "MatchCreated" | "MatchDestroyed" => *self = Rl::default(),
+            "MatchCreated" | "MatchDestroyed" => *self = Rl { ids: std::mem::take(&mut self.ids), ..Rl::default() },
             "StatfeedEvent" if !self.replay && !self.watching && !self.me.is_empty() && d["MainTarget"]["Name"].as_str() == Some(&self.me) => {
                 let mut add = |key, label: &str, rank| out.push(Hit { key, label: label.into(), rank, from: now, at: now, wait: 2.0 });
                 match d["EventName"].as_str().unwrap_or("") {
@@ -194,6 +286,8 @@ impl Rl {
             "GoalScored" if !self.replay && !self.watching && !self.me.is_empty() && d["Scorer"]["Name"].as_str() == Some(&self.me) => {
                 out.push(Hit { key: "auto_rl_goal", label: "Goal".into(), rank: 3, from: now, at: now, wait: 2.0 });
             }
+            "GoalScored" => log_line(&format!("auto-clips: Rocket League goal not counted as yours (replay {}, spectating {}, you known {})",
+                self.replay, self.watching, !self.me.is_empty())),
             _ => {}
         }
         out
@@ -252,4 +346,30 @@ mod tests {
         assert_eq!(with_rate(&n, "").0, "[TAGame.MatchStatsExporter_TA]\nPort=1\n");
         assert_eq!(with_rate("", "4").0, "[TAGame.MatchStatsExporter_TA]\nPacketSendRate=4\n");
     }
+    #[test]
+    fn the_port_comes_from_the_ini() {
+        let t = format!("[Other]\nPort=1\n{SECTION}\nPacketSendRate=4\nPort=50000\n");
+        assert_eq!(port_in(&t), 50000);
+        assert_eq!(port_in(&format!("{SECTION}\nPacketSendRate=4\n")), PORT);
+        assert_eq!(port_in("[Other]\nPort=1\n"), PORT);
+    }
+
+    #[test]
+    fn a_steam_account_on_this_pc_is_you_without_a_camera_target() {
+        let mut rl = Rl { ids: vdf_ids("\"users\"\n{\n\t\"76561198000000001\"\n\t{\n\t\t\"AccountName\"\t\t\"x\"\n\t}\n}"), ..Rl::default() };
+        assert_eq!(rl.ids, ["76561198000000001"]);
+        let state = serde_json::json!({"event": "UpdateState", "data": {"Players": [
+            {"Name": "Other", "PrimaryId": "Steam|76561198000000009|0"},
+            {"Name": "Me", "PrimaryId": "Steam|76561198000000001|0"}],
+            "Game": {"bReplay": false, "bHasTarget": false, "Target": {"Name": ""}}}});
+        assert!(rl.feed(&state, 1.0).is_empty());
+        let goal = serde_json::json!({"Event": "GoalScored", "Data": {"Scorer": {"Name": "Me"}}});
+        assert_eq!(rl.feed(&goal, 2.0).len(), 1);
+        let theirs = serde_json::json!({"Event": "GoalScored", "Data": {"Scorer": {"Name": "Other"}}});
+        assert!(rl.feed(&theirs, 3.0).is_empty());
+        // a new match keeps the accounts
+        rl.feed(&serde_json::json!({"Event": "MatchCreated", "Data": {}}), 4.0);
+        assert_eq!(rl.ids.len(), 1);
+    }
+
 }

@@ -1,4 +1,4 @@
-// "Continue with Discord": which account a Discord account opens, the website never makes one, a token made for another
+// "Continue with Discord": which account a Discord account opens, a new one needs a verified email, a token made for another
 // app is refused, Echo gets its token once, and a link from the Customise page never takes a Discord account away from
 // another Echo account.
 import { test } from "node:test";
@@ -10,10 +10,9 @@ test("which account", () => {
   assert.equal(pickAccount({ byDiscord: a, byEmail: b, email: "x@y.dk", verified: true }).user, a);
   assert.equal(pickAccount({ byEmail: b, email: "x@y.dk", verified: true }).user, b);
   // an unverified Discord email never opens an account that has that email
-  assert.ok(pickAccount({ byEmail: b, email: "x@y.dk", verified: false }).none);
-  assert.ok(pickAccount({ email: "x@y.dk", verified: true, app: false }).none);
-  assert.ok(pickAccount({ email: "x@y.dk", verified: true, app: true }).make);
-  assert.ok(pickAccount({ email: "x@y.dk", verified: false, app: true }).error);
+  assert.ok(pickAccount({ byEmail: b, email: "x@y.dk", verified: false }).error);
+  assert.ok(pickAccount({ email: "x@y.dk", verified: true }).make);
+  assert.ok(pickAccount({ email: "x@y.dk", verified: false }).error);
 });
 
 test("Discord's page: Echo's app, the registered way back, only id + email, no secret", () => {
@@ -82,11 +81,18 @@ test("a token another app got for the same person is refused", async () => {
   assert.equal(r.token, undefined);
 });
 
-test("the website never makes an account", async () => {
+test("the website: somebody new gets an account and goes on where they were, never without a verified email", async () => {
   const users = [], env = fakeEnv(users);
-  const r = await come(env, await start(env, "next=/"), users, { id: "55555", email: "new@y.dk", verified: true });
-  assert.equal(r.status, 404);
+  const no = await come(env, await start(env, "next=/"), users, { id: "55555", email: "new@y.dk", verified: false });
+  assert.equal(no.status, 400);
   assert.equal(users.length, 0);
+  const r = await come(env, await start(env, `next=${encodeURIComponent("/pricing?buy=250-year")}`), users, { id: "55555", email: "new@y.dk", verified: true });
+  assert.match(r.token, /^site_[0-9a-f]{64}$/);
+  assert.equal(r.next, "/pricing?buy=250-year");
+  assert.equal(users.length, 1);
+  // not on the way anywhere: their profile first
+  const other = await come(env, await start(env, "next=/"), users, { id: "77777", email: "other@y.dk", verified: true });
+  assert.equal(other.next, "/customize");
 });
 
 test("Echo: a new account, and its token handed out once", async () => {

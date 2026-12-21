@@ -23,6 +23,9 @@ export const LOOKS = {
   "x-page": "Extra: more on your page",
   cmp: "Table: Echo Cloud or your own cloud",
   "q-need": "Do I need Echo Cloud?",
+  "sec-tip": "Scrolled to: Support Echo with a tip",
+  tip: "Pressed: Give a tip (PayPal)",
+  "tip-top": "Pressed: Give a tip (card by the heading)",
 };
 export const LOOK_PAGES = new Set(["/pricing"]);
 

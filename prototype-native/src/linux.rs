@@ -410,6 +410,12 @@ pub fn flatpak_wait() {
     if !linuxutil::in_flatpak() {
         return;
     }
+    // 16 Dec 2026: a desktop without xdg-desktop-portal (Xfce on Void Linux) - said once, so a log shows why links,
+    // folders and the folder picker do nothing
+    if !linuxutil::portal_present() {
+        log_line(&format!("flatpak: no xdg-desktop-portal on this desktop - links, folders, the folder picker and Start with your PC can't work in the Flatpak (fix: {})",
+            linuxutil::install_cmd("xdg-desktop-portal-gtk")));
+    }
     let mut said = false;
     loop {
         if !linuxutil::portals_open() && setup_done() {
@@ -443,7 +449,11 @@ pub fn flatpak_autostart(on: bool) {
         while !linuxutil::portals_open() {
             std::thread::sleep(Duration::from_millis(500));
         }
-        linuxutil::portal_autostart(on);
+        // no portal on this desktop: say so instead of a switch that shows on and does nothing
+        if linuxutil::portal_autostart_wait(on).is_err() && on && !linuxutil::portal_present() {
+            crate::rec_core::push(crate::rec_core::Ev::Toast(format!(
+                "Start with your PC needs xdg-desktop-portal on this desktop - {}", linuxutil::install_cmd("xdg-desktop-portal-gtk"))));
+        }
     });
 }
 
@@ -455,7 +465,13 @@ pub fn flatpak_autostart(on: bool) {
 pub fn pick(title: &str, filter: Option<(&str, &str)>, folder: bool) -> Option<PathBuf> {
     let some = |s: String| (!s.is_empty()).then(|| PathBuf::from(s));
     if linuxutil::in_flatpak() {
-        return linuxutil::portal_pick(title, filter, folder).and_then(some);
+        let got = linuxutil::portal_pick(title, filter, folder);
+        // 17 Dec 2026: no portal on this desktop - the button did nothing at all
+        if got.is_none() && !linuxutil::portal_present() {
+            crate::rec_core::push(crate::rec_core::Ev::Toast(format!(
+                "Choosing a folder or file needs xdg-desktop-portal on this desktop - {}", linuxutil::install_cmd("xdg-desktop-portal-gtk"))));
+        }
+        return got.and_then(some);
     }
     let home = std::env::var("HOME").unwrap_or_default();
     let mut k = sys_cmd("kdialog");
