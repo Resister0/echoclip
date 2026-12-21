@@ -401,7 +401,7 @@ pub fn move_ui(a: &AppWindow, lib: &Rc<LibModel>, ids: Vec<usize>, folder: Strin
 /// test hook (11 Nov 2026): ECHO_CARD_SNAP=<folder> - every 1.5 s the window is drawn with take_snapshot (no screen
 /// needed: works for a test copy kept off screen) into <folder>/snap.png; a file <folder>/move.txt with "x y" (logical
 /// px, window coordinates) moves Slint's pointer there first (card hover without real input), "leave" = pointer out,
-/// "key l" presses a key.
+/// "key l" presses a key, "drag x y x2 y2" presses at one spot and lets go at another.
 fn snap_hook(app: &AppWindow) {
     let Some(dir) = std::env::var_os("ECHO_CARD_SNAP").map(std::path::PathBuf::from) else { return };
     let w = app.as_weak();
@@ -422,6 +422,15 @@ fn snap_hook(app: &AppWindow) {
                 let t0 = std::time::Instant::now();
                 win.dispatch_event(E::PointerReleased { position, button });
                 eprintln!("click {x} {y}: {:.1} ms", t0.elapsed().as_secs_f64() * 1000.0);
+            } else if let ("drag", [x, y, x2, y2]) = (verb, &v[..]) {
+                use slint::platform::{PointerEventButton as B, WindowEvent as E};
+                let at = |k: f32| slint::LogicalPosition::new(x + (x2 - x) * k, y + (y2 - y) * k);
+                win.dispatch_event(E::PointerMoved { position: at(0.0) });
+                win.dispatch_event(E::PointerPressed { position: at(0.0), button: B::Left });
+                for i in 1..=10 {
+                    win.dispatch_event(E::PointerMoved { position: at(i as f32 / 10.0) });
+                }
+                win.dispatch_event(E::PointerReleased { position: at(1.0), button: B::Left });
             } else if let ("clickshot", [x, y, ms]) = (verb, &v[..]) {
                 // 7 Dec 2026: "clickshot x y ms" = a click, then a picture exactly ms later into shot-<ms>.png
                 // (what shows in the moment after a click - the 1.5 s pictures miss it)

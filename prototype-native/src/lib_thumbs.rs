@@ -128,11 +128,11 @@ pub fn make(ff: &Path, clip: &Path, thumbs: &Path) -> (bool, Option<f64>) {
 const FIXED: &[&str] = &[
     "jpg", "dur", "card720.jpg", "thumbt", "scrub.jpg", "strip.jpg", "strip2.jpg", "strip3.jpg",
     "a0.m4a", "a1.m4a", "a2.m4a", "a3.m4a", "a4.m4a", "a5.m4a", "a6.m4a", "a7.m4a",
-    "marks.json", "levels.json", "words.json", "project.json",
+    "marks.json", "levels.json", "words.json", "project.json", "deaths.json", "keys.json",
 ];
 /// made by you (chosen picture moment, bookmarks, editor project) or slow to make (captions): a delete keeps
 /// them so Undo (undo.rs, back from the Trash) brings the clip back as it was; its picture is made again (above)
-const KEEP_ON_DELETE: &[&str] = &["thumbt", "marks.json", "project.json", "words.json"];
+const KEEP_ON_DELETE: &[&str] = &["thumbt", "marks.json", "project.json", "words.json", "deaths.json", "keys.json"];
 
 /// <stem>.hero<w>.<size>.jpg (Echo's hero_frame), <stem>.av1pack.<size> / .av1fix.<size> (AV1 player fixes)
 fn sized(rest: &str) -> bool {

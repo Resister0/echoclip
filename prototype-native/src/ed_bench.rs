@@ -6,7 +6,7 @@
 //! off; it includes reading the picture back, the same for every run). Logged per zoom ("tl-bench:" in the proto log).
 //! Zoom suffixes: "150s" = draw without scrolling, "150n" = scroll with the filmstrip hidden. ECHO_TL_SNAP=<x.png> saves
 //! the last frame of each zoom as x-<n>.png.
-//! Also always on: one "drag:" line in the log for each longer drag on the video (DragStats below).
+//! Also always on: one "drag:" line in the log for each longer drag on the video or the timeline (DragStats below).
 use crate::AppWindow;
 use slint::ComponentHandle;
 use std::cell::RefCell;
@@ -195,10 +195,15 @@ thread_local! {
     static DRAG: RefCell<Option<DragStats>> = const { RefCell::new(None) };
 }
 
-// One line in the log per drag on the video (longer than half a second): mouse moves in, window frames drawn, how
-// many of them reached mpv. Cheap enough to stay on; it shows where a choppy drag gets stuck on a real screen.
+// One line in the log per drag on the video or the timeline (longer than half a second): mouse moves in, how long
+// Echo took over them, window frames drawn, how many of them reached mpv. Cheap enough to stay on; it shows where a
+// choppy drag gets stuck on a real screen (21 Dec 2026: the play head on the timeline was laggy with a fast mouse).
 struct DragStats {
+    what: &'static str,
     t0: Instant,
+    /// time spent in Echo's handler for the moves: all of them, and the slowest one
+    ev_ms: f64,
+    ev_max: f64,
     moves: u32,
     changed: u32,
     frames: u32,
@@ -209,22 +214,25 @@ struct DragStats {
     last: Option<Instant>,
 }
 
-pub fn drag(kind: &str, changed: bool) {
+/// a mouse event of a drag: `what` = "video" or "timeline", `ms` = how long Echo's handler took over it
+pub fn drag(what: &'static str, kind: &str, changed: bool, ms: f64) {
     DRAG.with(|d| {
         let mut d = d.borrow_mut();
         if kind.ends_with("down") {
-            *d = Some(DragStats { t0: Instant::now(), moves: 0, changed: 0, frames: 0, hooks: 0, mpv: 0, mpv_ms: 0.0, gap: 0.0, last: None });
+            *d = Some(DragStats { what, t0: Instant::now(), ev_ms: 0.0, ev_max: 0.0, moves: 0, changed: 0, frames: 0, hooks: 0, mpv: 0, mpv_ms: 0.0, gap: 0.0, last: None });
             return;
         }
         let Some(s) = d.as_mut() else { return };
         s.moves += 1;
         s.changed += changed as u32;
+        s.ev_ms += ms;
+        s.ev_max = s.ev_max.max(ms);
         if kind == "up" {
             let secs = s.t0.elapsed().as_secs_f64();
             if secs > 0.5 {
                 log(format!(
-                    "drag: {secs:.1} s, {} mouse moves ({} moved something), {} window frames, {} reached the editor, {} mpv redraws (slowest {:.1} ms), longest gap {:.0} ms",
-                    s.moves, s.changed, s.frames, s.hooks, s.mpv, s.mpv_ms, s.gap
+                    "drag: {}, {secs:.1} s, {} mouse moves ({} moved something, Echo {:.0} ms in all, slowest {:.1} ms), {} window frames, {} reached the editor, {} mpv redraws (slowest {:.1} ms), longest gap {:.0} ms",
+                    s.what, s.moves, s.changed, s.ev_ms, s.ev_max, s.frames, s.hooks, s.mpv, s.mpv_ms, s.gap
                 ));
             }
             *d = None;

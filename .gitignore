@@ -19,3 +19,8 @@ clipper_ffmpeg.log
 # design tool state - never commit or deploy
 .taste-skill/
 ci/lint/node_modules/
+
+# a tool's own folders: account names, caches, local databases (STANDARDS P12)
+.wrangler/
+node_modules/
+__pycache__/

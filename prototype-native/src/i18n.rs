@@ -202,6 +202,7 @@ pub fn apply(a: &crate::AppWindow, want: &str) {
     set_lang(want);
     let g = a.global::<crate::Tr>();
     g.set_rev(g.get_rev() + 1);
+    crate::tray::relang();
 }
 
 /// the text in the picked language (the English text itself when there's no translation)
@@ -331,7 +332,12 @@ fn fill<'a>(parts: &[String], s: &'a str) -> Option<Vec<&'a str>> {
     // a pattern with almost no words ("{} of {}", "{} MB") only takes numbers - else it would change any text with
     // " of " in it (29 Nov 2026)
     let letters = parts.iter().flat_map(|p| p.chars()).filter(|c| c.is_alphabetic()).count();
-    if letters < 4 && caps.iter().enumerate().any(|(i, c)| !c.is_empty() && !suffix_slot(parts, i) && !c.starts_with(|ch: char| ch.is_ascii_digit())) {
+    let num = |c: &str| c.starts_with(|ch: char| ch.is_ascii_digit());
+    // 21 Dec 2026: three parts or more ("2 of 5: Valorant.mp4 · Converting… 40%") are a shape only our own texts have,
+    // so there the first part being a number is enough - the file name kept every progress line of an import from its
+    // pattern and "Converting…" stayed English
+    let fits = caps.iter().enumerate().all(|(i, c)| c.is_empty() || suffix_slot(parts, i) || num(*c)) || (caps.len() >= 3 && caps.first().is_some_and(|c| num(*c)));
+    if letters < 4 && !fits {
         return None;
     }
     Some(caps)
@@ -421,5 +427,30 @@ mod tests {
         assert_eq!(tr("They will be moved to the Trash."), "In den Trash verschoben.");
         assert_eq!(tr("Importing 2 files…"), "Importiere 2…");
         assert_eq!(tr("Importing 1 file - 5 s left…"), "Importiere 1 - 5 s left…");
+    }
+
+    #[test]
+    fn import_texts_with_file_names() {
+        let _turn = turn();
+        // 21 Dec 2026: the progress lines and result box of an import, with a file or folder name in them
+        load(&[("{} of {}", "{} von {}"), ("{} of {} · {}", "{} von {} · {}"), ("{} of {}: {} · {} {}%", "{} von {}: {} · {} {}%"),
+                ("{} of {}: {} · {}", "{} von {}: {} · {}"), ("Converting…", "Wird umgewandelt…"), ("Checking the video…", "Video wird geprüft…"),
+                ("{} couldn't be imported ({})", "{} konnte nicht importiert werden ({})"), ("could not convert", "konnte nicht umwandeln"),
+                ("{} files couldn't be imported - {}: {}", "{} Dateien nicht importiert – {}: {}"), ("{} couldn't be imported - {}", "{} nicht importiert – {}"),
+                ("1 clip was already in Echo", "1 Clip war schon in Echo"), ("{} were already in Echo", "{} waren schon in Echo"),
+                ("{}: {} clips ({})", "{}: {} Clips ({})"), ("{} · all {} clips are already in Echo", "{} · alle {} Clips sind schon in Echo"),
+                ("{} · its 1 clip is already in Echo", "{} · sein 1 Clip ist schon in Echo")]);
+        assert_eq!(tr("2 of 5: Valorant (2).mp4 · Converting… 40%"), "2 von 5: Valorant (2).mp4 · Wird umgewandelt… 40%");
+        assert_eq!(tr("2 of 5: Valorant (2).mp4 · Checking the video…"), "2 von 5: Valorant (2).mp4 · Video wird geprüft…");
+        assert_eq!(tr("3 of 10 · Best of Valorant.mp4"), "3 von 10 · Best of Valorant.mp4");
+        // a name in front is still never taken by a pattern with almost no words
+        assert_eq!(tr("Best of 3 · Valorant"), "Best of 3 · Valorant");
+        assert_eq!(tr("Clip (2).mp4 couldn't be imported (could not convert)"), "Clip (2).mp4 konnte nicht importiert werden (konnte nicht umwandeln)");
+        assert_eq!(tr("3 files couldn't be imported - could not convert: Clip (2).mp4"), "3 Dateien nicht importiert – konnte nicht umwandeln: Clip (2).mp4");
+        assert_eq!(tr("1 clip was already in Echo"), "1 Clip war schon in Echo");
+        assert_eq!(tr("4 were already in Echo"), "4 waren schon in Echo");
+        assert_eq!(tr("SteelSeries Moments: 12 clips (3.40 GB)"), "SteelSeries Moments: 12 Clips (3.40 GB)");
+        assert_eq!(tr(r"D:\Medal\Clips · all 7 clips are already in Echo"), r"D:\Medal\Clips · alle 7 Clips sind schon in Echo");
+        assert_eq!(tr("/home/x/Medal · its 1 clip is already in Echo"), "/home/x/Medal · sein 1 Clip ist schon in Echo");
     }
 }

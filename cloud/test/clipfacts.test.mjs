@@ -16,3 +16,9 @@ test("only numbers that make sense are kept", () => {
   assert.deepEqual(factsFrom({ fps: "<b>", kbps: -5 }), { fps: 0, kbps: 0 });
   assert.deepEqual(factsFrom({ fps: 1e9, kbps: Infinity }), { fps: 0, kbps: 0 });
 });
+
+test("the facts as a line of their own: each part on its own, the whole sentence in the hover text", async () => {
+  const { recChips } = await import("../src/clipfacts.js");
+  assert.equal(recChips({ w: 1920, h: 1080, fps: 120, kbps: 13000 }), '<span class="rec" title="Recorded in 1920×1080 · 120 FPS · 13 Mbps"><span>1920×1080</span><span>120 FPS</span><span>13 Mbps</span></span>');
+  assert.equal(recChips({}), "");
+});

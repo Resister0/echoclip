@@ -131,8 +131,16 @@ pub fn vr_game_name(stem: &str, title: &str) -> Option<String> {
 /// Several running: the one using the most memory. Returns (name, pid, exe path).
 #[cfg(target_os = "linux")]
 pub fn linux_game() -> Option<(String, u32, String)> {
-    // Flatpak: the sandbox only sees its own processes in /proc - find the game by its sound instead
-    if crate::linuxutil::in_flatpak() { return linux_game_from_streams(); }
+    // Flatpak: the sandbox only sees its own processes in /proc - on X11 the window in front (16 Dec 2026: a Void
+    // Linux Xfce PC found no game at all by sound), else the game by its sound
+    if crate::linuxutil::in_flatpak() {
+        if crate::linuxutil::x11_session() && !X11_GAMES_OFF.load(std::sync::atomic::Ordering::Relaxed) {
+            if let Some(g) = linux_game_from_window() {
+                return Some(g);
+            }
+        }
+        return linux_game_from_streams();
+    }
     const WINE_HELPERS: &[&str] = &["wineserver", "services", "explorer", "winedevice", "plugplay", "svchost", "rpcss", "steam",
         "conhost", "start", "tabtip", "rundll32", "winemenubuilder", "steamwebhelper", "crashhandler", "crashreporter",
         "unitycrashhandler64", "easyanticheat", "easyanticheat_eos", "battleye", "beservice", "eosoverlayrenderer-win64-shipping",
@@ -180,36 +188,124 @@ pub fn linux_game() -> Option<(String, u32, String)> {
     best.map(|(_, n, p, x)| (n, p, x))
 }
 
+/// server switch off:x11_games - the Flatpak goes back to finding games by their sound only
+pub static X11_GAMES_OFF: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+#[cfg(target_os = "linux")]
+fn linux_game_from_window() -> Option<(String, u32, String)> {
+    let wins = crate::linuxmon::x11_windows()?;
+    // the window in front first (an unknown full-screen program counts there, as on Windows); then any window that
+    // is surely a game - Steam's, Minecraft, a known or added one - while you look at something else (17 Dec 2026:
+    // with Echo's settings in front the tester's game wasn't found)
+    let front = wins.iter().filter(|w| w.1).find_map(|(w, _)| {
+        let (stem, title, fs) = window_game(&w.instance, &w.class, &w.title, w.fullscreen)?;
+        Some((game_name(&stem, &title, fs)?, w, true))
+    });
+    let (name, w, in_front) = front.or_else(|| wins.iter().filter(|w| !w.1).find_map(|(w, _)| {
+        let (stem, title, sure) = window_game(&w.instance, &w.class, &w.title, false)?;
+        Some((game_name(&stem, &title, sure)?, w, false))
+    }))?;
+    static SAID: Mutex<Vec<String>> = Mutex::new(Vec::new());
+    if let Ok(mut said) = SAID.lock() {
+        if !said.contains(&name) {
+            log_line(&format!("game: {name} (Flatpak on X11: {} window - {} / {} \"{}\", full screen {})",
+                if in_front { "the" } else { "a background" }, w.instance, w.class, w.title, w.fullscreen));
+            said.push(name.clone());
+        }
+    }
+    // the sandbox can't see the game's process: no pid (the same as a game found by its sound without one)
+    Some((name, 0, w.instance.clone()))
+}
+
+/// X11 window classes (lowercase) of programs that are never the game, also full screen (a video in a browser) or with
+/// a game's name in their title (a wiki tab, a chat, a launcher). Exact names: "zen" or "edge" inside a game's own
+/// name must not count.
+fn not_a_game_window(i: &str, c: &str) -> bool {
+    const NOT: &[&str] = &["navigator", "firefox", "librewolf", "floorp", "zen", "zen-browser", "waterfox", "brave-browser", "opera",
+        "vivaldi-stable", "microsoft-edge", "google-chrome", "chromium", "chromium-browser", "discord", "vesktop", "webcord", "legcord",
+        "telegramdesktop", "code", "obs", "kate", "gedit", "mousepad", "xfce4-terminal", "konsole", "xterm", "thunar", "nautilus",
+        "dolphin", "mpv", "vlc", "celluloid", "prismlauncher", "multimc", "atlauncher", "modrinth-app", "curseforge", "gdlauncher",
+        "minecraft-launcher", "lutris", "heroic", "steam", "steamwebhelper"];
+    NOT.iter().any(|x| i == *x || c == *x) || [i, c].iter().any(|s| s.contains("firefox") || s.contains("chrome") || s.contains("discord"))
+}
+
+/// What game_name() gets for the window in front: (stem, title, counts as full screen). Steam marks its games'
+/// windows "steam_app_<id>" (Proton and native) - one is a game in a window too; Echo's own window never is.
+#[cfg_attr(not(target_os = "linux"), allow(dead_code))]
+pub(super) fn window_game(instance: &str, class: &str, title: &str, fullscreen: bool) -> Option<(String, String, bool)> {
+    let (i, c) = (instance.to_lowercase(), class.to_lowercase());
+    if ["echo", "echo-native-proto", "echoclip", "link.echoclip.echo"].iter().any(|e| i == *e || c == *e) {
+        return None;
+    }
+    if !c.starts_with("steam_app_") && !i.starts_with("steam_app_") && not_a_game_window(&i, &c) {
+        return None;
+    }
+    // Minecraft (Java): GLFW names the window class after its first title ("Minecraft* 1.21.4"), older versions and
+    // launchers differ - its title starts with Minecraft in all of them; a browser / chat / launcher with it isn't it
+    if title.trim_start().to_lowercase().starts_with("minecraft") && !i.contains("launcher") && !c.contains("launcher") {
+        return Some(("minecraft".into(), "Minecraft".into(), true));
+    }
+    let stem = instance.trim_end_matches(".exe").trim_end_matches(".EXE").to_string();
+    let stem = if stem.is_empty() { class.to_string() } else { stem };
+    if stem.is_empty() {
+        return None;
+    }
+    let steam = c.starts_with("steam_app_") || i.starts_with("steam_app_");
+    // a steam_app_ instance says nothing about the game: the title names it
+    let stem = if stem.to_lowercase().starts_with("steam_app_") && !title.trim().is_empty() { title.trim().to_string() } else { stem };
+    Some((stem, title.to_string(), fullscreen || steam))
+}
+
+#[cfg(test)]
+mod window_game_tests {
+    use super::window_game;
+    #[test]
+    fn a_window_found_game_keeps_its_sound() {
+        // Proton: wine plays "cs2.exe"; a native game's binary = the window's program; Discord is never the game
+        assert!(super::stream_is_game("cs2.exe", "cs2.exe", "Counter-Strike 2", "cs2.exe", &[]));
+        assert!(super::stream_is_game("Celeste", "Celeste", "Celeste", "Celeste", &[]));
+        assert!(!super::stream_is_game("Discord", "Discord", "Celeste", "Celeste", &[]));
+        assert!(!super::stream_is_game("", "", "Celeste", "Celeste", &[]));
+    }
+    /// the Flatpak on X11 finds the game in front, by hand on a scratch X server with a stand-in game window:
+    /// DISPLAY=:7 FLATPAK_ID=x XDG_SESSION_TYPE=x11 cargo test -- --ignored front_window
+    #[test]
+    #[ignore]
+    fn the_front_window_game_live() {
+        assert_eq!(super::game_in_front().map(|g| g.0), Some("Minecraft".into()), "behind Echo's window");
+        assert!(super::super::mygames::open_programs().iter().any(|p| p.name == "Minecraft"), "Add a game lists it");
+    }
+
+    #[test]
+    fn the_window_in_front_names_the_game() {
+        // Proton: the exe as instance, Steam's mark as class - a game in a window too
+        assert_eq!(window_game("cs2.exe", "steam_app_730", "Counter-Strike 2", false), Some(("cs2".into(), "Counter-Strike 2".into(), true)));
+        assert_eq!(window_game("steam_app_1086940", "steam_app_1086940", "Baldur's Gate 3", false),
+            Some(("Baldur's Gate 3".into(), "Baldur's Gate 3".into(), true)));
+        assert_eq!(window_game("Minecraft* 1.21.4", "Minecraft* 1.21.4", "Minecraft* 1.21.4 - Singleplayer", false).map(|g| g.0), Some("minecraft".into()));
+        // an ordinary program keeps its own full-screen answer (game_name decides), Echo itself is never a game
+        assert_eq!(window_game("Navigator", "firefox", "YouTube", true), None, "a full-screen video isn't a game");
+        assert_eq!(window_game("ZenlessZoneZero.exe", "steam_app_2295300", "ZenlessZoneZero", false).map(|g| g.0), Some("ZenlessZoneZero".into()));
+        assert_eq!(window_game("gimp", "Gimp", "picture", false).map(|g| g.2), Some(false));
+        assert_eq!(window_game("echo-native-proto", "Echo", "Echo", true), None);
+        // Minecraft however its launcher names the window; not a wiki tab or the launcher
+        assert_eq!(window_game("java", "java", "Minecraft 1.12.2", false).map(|g| g.0), Some("minecraft".into()));
+        assert_eq!(window_game("GLFW-Application", "GLFW-Application", "Minecraft* 1.21.4 - Multiplayer (3rd-party Server)", false).map(|g| g.0), Some("minecraft".into()));
+        assert_ne!(window_game("Navigator", "firefox", "Minecraft Wiki - Mozilla Firefox", false).map(|g| g.0), Some("minecraft".into()));
+        assert_ne!(window_game("prismlauncher", "PrismLauncher", "Minecraft 1.21 - Prism Launcher", false).map(|g| g.0), Some("minecraft".into()));
+        assert_eq!(window_game("", "", "", true), None);
+    }
+}
+
 /// Flatpak version of linux_game(): the playing sound streams (pactl) say which program plays them.
 /// Wine / Proton games (Steam, Lutris, Heroic) show up as "<game>.exe" or as wine with the exe as the app
 /// name; a native game counts once it was seen as a game before (games.json) or is Minecraft.
 /// A game that hasn't made a sound yet isn't found (logged once per game when it is).
 #[cfg(target_os = "linux")]
 fn linux_game_from_streams() -> Option<(String, u32, String)> {
-    const WINE: &[&str] = &["wine", "wine64", "wine-preloader", "wine64-preloader", "wineserver", "proton"];
-    const NOT_GAMES: &[&str] = &["steam", "steamwebhelper", "pipewire", "wireplumber", "kwin_wayland", "plasmashell", "gnome-shell",
-        "speech-dispatcher", "sd_espeak-ng", "xdg-desktop-portal", "telegram-desktop", "signal-desktop", "slack", "zoom", "teams",
-        "mpv", "totem", "celluloid", "haruna", "smplayer", "kdeconnectd", "obs", "gpu-screen-recorder", "echo", "echo-clips"];
-    let known: std::collections::BTreeMap<String, String> = games_seen();
-    let known_stems: Vec<String> = known.values().filter_map(|x| Path::new(&x.replace('\\', "/")).file_stem().map(|s| s.to_string_lossy().to_lowercase())).collect();
+    let known_stems = known_game_stems();
     for st in linux_sink_inputs().unwrap_or_default() {
-        if linux_app_group(&st.binary, &st.name).is_some() { continue; }
-        let b = st.binary.to_lowercase();
-        if NOT_GAMES.contains(&b.as_str()) { continue; }
-        let (stem, exe) = if b.ends_with(".exe") {
-            (Path::new(&st.binary).file_stem().map(|x| x.to_string_lossy().into_owned()).unwrap_or_default(), st.binary.clone())
-        } else if WINE.contains(&b.as_str()) {
-            // wine plays the sound; the app name is usually the game's exe ("GTA5.exe") or its title
-            let n = st.name.trim();
-            if n.is_empty() || n.eq_ignore_ascii_case("wine") || n.to_lowercase().contains("wine ") { continue; }
-            (n.trim_end_matches(".exe").trim_end_matches(".EXE").to_string(), n.to_string())
-        } else if st.name.to_lowercase().contains("minecraft") || b == "java" && st.name.to_lowercase().contains("minecraft") {
-            ("minecraft".to_string(), "Minecraft".to_string())
-        } else if !b.is_empty() && known_stems.contains(&b) {
-            (st.binary.clone(), st.binary.clone())
-        } else { continue };
-        let title = if stem == "minecraft" { "Minecraft".to_string() } else { String::new() };
-        let Some(name) = game_name(&stem, &title, true) else { continue };
+        let Some((name, exe)) = stream_game(&st.binary, &st.name, &known_stems) else { continue };
         static SAID: Mutex<Vec<String>> = Mutex::new(Vec::new());
         if let Ok(mut said) = SAID.lock() {
             if !said.contains(&name) {
@@ -220,6 +316,46 @@ fn linux_game_from_streams() -> Option<(String, u32, String)> {
         return Some((name, st.pid.unwrap_or(0), exe));
     }
     None
+}
+
+/// the file names (lowercase, no ".exe") of the games Echo has seen
+pub fn known_game_stems() -> Vec<String> {
+    games_seen().values().filter_map(|x| Path::new(&x.replace('\\', "/")).file_stem().map(|s| s.to_string_lossy().to_lowercase())).collect()
+}
+
+/// A sound stream's game, by its binary and app name: (game name, exe). Wine / Proton games show up as "<game>.exe"
+/// or as wine with the exe as the app name; a native game counts once it was seen as a game before, or Minecraft.
+pub fn stream_game(binary: &str, app_name: &str, known_stems: &[String]) -> Option<(String, String)> {
+    const WINE: &[&str] = &["wine", "wine64", "wine-preloader", "wine64-preloader", "wineserver", "proton"];
+    const NOT_GAMES: &[&str] = &["steam", "steamwebhelper", "pipewire", "wireplumber", "kwin_wayland", "plasmashell", "gnome-shell",
+        "speech-dispatcher", "sd_espeak-ng", "xdg-desktop-portal", "telegram-desktop", "signal-desktop", "slack", "zoom", "teams",
+        "mpv", "totem", "celluloid", "haruna", "smplayer", "kdeconnectd", "obs", "gpu-screen-recorder", "echo", "echo-clips"];
+    #[cfg(target_os = "linux")]
+    if linux_app_group(binary, app_name).is_some() { return None; }
+    let b = binary.to_lowercase();
+    if NOT_GAMES.contains(&b.as_str()) { return None; }
+    let (stem, exe) = if b.ends_with(".exe") {
+        (Path::new(binary).file_stem().map(|x| x.to_string_lossy().into_owned()).unwrap_or_default(), binary.to_string())
+    } else if WINE.contains(&b.as_str()) {
+        // wine plays the sound; the app name is usually the game's exe ("GTA5.exe") or its title
+        let n = app_name.trim();
+        if n.is_empty() || n.eq_ignore_ascii_case("wine") || n.to_lowercase().contains("wine ") { return None; }
+        (n.trim_end_matches(".exe").trim_end_matches(".EXE").to_string(), n.to_string())
+    } else if app_name.to_lowercase().contains("minecraft") {
+        ("minecraft".to_string(), "Minecraft".to_string())
+    } else if !b.is_empty() && known_stems.contains(&b) {
+        (binary.to_string(), binary.to_string())
+    } else { return None };
+    let title = if stem == "minecraft" { "Minecraft".to_string() } else { String::new() };
+    Some((game_name(&stem, &title, true)?, exe))
+}
+
+/// Flatpak: the game came from its window (no pid the sandbox can follow) - does this sound stream belong to it? By the
+/// stream's own game name, or its binary = the window's program (17 Dec 2026: the Game track went silent there).
+pub fn stream_is_game(binary: &str, app_name: &str, game: &str, game_exe: &str, known_stems: &[String]) -> bool {
+    let stem = |s: &str| Path::new(&s.replace('\\', "/")).file_stem().map(|x| x.to_string_lossy().to_lowercase()).unwrap_or_default();
+    stream_game(binary, app_name, known_stems).is_some_and(|(n, _)| n == game)
+        || (!binary.is_empty() && !game_exe.is_empty() && stem(binary) == stem(game_exe))
 }
 
 /// games.json (game name -> exe) without entries that are Echo itself. 11 Nov 2026: a maximised test copy of

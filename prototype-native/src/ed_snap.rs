@@ -135,8 +135,8 @@ impl Editor {
         let (dx, dy) = self.snap_rect(self.box_rect(b), Some(Sel::Box(i)), true, (true, true));
         let (cw, ch) = (self.geo.cw.max(1.0), self.geo.ch.max(1.0));
         let b = &mut self.p.boxes[i];
-        b.x = (b.x + dx / cw).clamp(b.w / 2.0, 1.0 - b.w / 2.0);
-        b.y = (b.y + dy / ch).clamp(b.h / 2.0, 1.0 - b.h / 2.0);
+        b.x = crate::edmath::safe_clamp(b.x + dx / cw, b.w / 2.0, 1.0 - b.w / 2.0);
+        b.y = crate::edmath::safe_clamp(b.y + dy / ch, b.h / 2.0, 1.0 - b.h / 2.0);
     }
 
     /// after a layer moved by dragging
@@ -216,7 +216,7 @@ impl Editor {
             self.push_hist();
             let b = &mut self.p.boxes[i];
             if how.x() {
-                b.x = mid_x.clamp(b.w / 2.0, 1.0 - b.w / 2.0);
+                b.x = crate::edmath::safe_clamp(mid_x, b.w / 2.0, 1.0 - b.w / 2.0);
             }
             if how.y() {
                 b.y = 0.5;

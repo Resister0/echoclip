@@ -12,6 +12,7 @@ pub const EVENTS: &[Event] = &[
     ("auto_dota_2", "Double kill", false),
     ("auto_dota_1", "Every kill", false),
     ("auto_dota_win", "Victory", true),
+    ("auto_dota_death", "Mark where you died", true),
 ];
 const PORT: u16 = 47392;
 const FILE: &str = "gamestate_integration_echo.cfg";
@@ -44,7 +45,7 @@ fn has_flag() -> bool {
 pub fn run(stop: Stop) {
     let token = super::token();
     match cfg_file() {
-        None => super::set_status(Src::Dota, "Dota 2 isn't installed on this PC"),
+        None => super::set_status(Src::Dota, &super::not_found("Dota 2")),
         Some(f) => {
             let text = cfg_text(&token);
             let same = std::fs::read_to_string(&f).is_ok_and(|t| t == text);
@@ -82,6 +83,7 @@ pub fn run(stop: Stop) {
 struct Dota {
     game: String,
     kills: Option<u64>,
+    deaths: Option<u64>,
     /// kills in a row, each within CHAIN of the one before
     chain: u64,
     first: f64,
@@ -107,10 +109,17 @@ impl Dota {
             out.push(Hit { key: "auto_dota_win", label: "Victory".into(), rank: 5, from: now - 10.0, at: now, wait: 4.0 });
         }
         self.won |= won;
+        let state = m["game_state"].as_str().unwrap_or("");
+        let live = state.ends_with("GAME_IN_PROGRESS") || state.ends_with("PRE_GAME");
+        // a death is only marked (deaths.rs)
+        if let Some(d) = p["deaths"].as_u64() {
+            if self.deaths.replace(d).is_some_and(|old| d > old) && live {
+                out.push(Hit { key: "auto_dota_death", label: "Death".into(), rank: 0, from: now, at: now, wait: 0.0 });
+            }
+        }
         let old = self.kills.replace(k);
         let Some(old) = old else { return out };
-        let state = m["game_state"].as_str().unwrap_or("");
-        if k <= old || !(state.ends_with("GAME_IN_PROGRESS") || state.ends_with("PRE_GAME")) { return out; }
+        if k <= old || !live { return out; }
         if now - self.last > CHAIN || self.chain == 0 {
             self.chain = 0;
             self.first = now;
@@ -182,6 +191,19 @@ mod tests {
         let next = json!({"map": {"matchid": "7002", "game_state": LIVE, "win_team": "none"}, "player": {"activity": "playing", "kills": 0, "team_name": "dire"}});
         assert!(d.feed(&next, 2.0).is_empty());
         assert_eq!(d.feed(&state(1, LIVE, "none").tap(|v| v["map"]["matchid"] = "7002".into()), 3.0)[0].label, "Kill");
+    }
+    #[test]
+    fn a_death_is_marked_while_the_match_runs() {
+        let mut d = Dota::default();
+        let at = |n: u64, gs: &str| state(0, gs, "none").tap(|v| v["player"]["deaths"] = n.into());
+        assert!(d.feed(&at(0, LIVE), 1.0).is_empty());
+        let h = d.feed(&at(1, LIVE), 9.0);
+        assert_eq!((h.len(), h[0].key, h[0].at), (1, "auto_dota_death", 9.0));
+        assert!(d.feed(&at(1, LIVE), 10.0).is_empty());
+        // joining with deaths already counted, or after the match: nothing
+        let mut late = Dota::default();
+        assert!(late.feed(&at(4, LIVE), 1.0).is_empty());
+        assert!(late.feed(&at(5, "DOTA_GAMERULES_STATE_POST_GAME"), 2.0).is_empty());
     }
     #[test]
     fn the_file_names_the_port_and_token() {

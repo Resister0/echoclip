@@ -520,6 +520,44 @@ if (document.querySelector(".plan .price[data-month]")) (() => {
 
 // the account button in the header (account.js). Its texts stand here too, so they're translated with the rest.
 (() => {
-  [ECT("Sign in"), ECT("Sign out"), ECT("Your profile"), ECT("No profile yet"), ECT("My links"), ECT("Customise your page"), ECT("Settings"), ECT("Echo Premium"), ECT("ends")].length;
+  [ECT("Sign in"), ECT("Sign out"), ECT("Your profile"), ECT("No profile yet"), ECT("Make your profile"), ECT("My links"), ECT("Customise your page"), ECT("Settings"), ECT("Echo Premium"), ECT("ends")].length;
+  // signed in: the account button stands in its place at once, drawn from the last answer, so the header doesn't jump
+  // and show the signed-out look while account.js loads (21 Dec 2026). account.js takes this box over.
+  try {
+    const bar = document.querySelector(".nav__actions, header .bar"), c = JSON.parse(localStorage.getItem("echo_site_me_last") || "null");
+    if (bar && c && localStorage.getItem("echo_site_token") && !bar.querySelector(".ac")) {
+      const box = document.createElement("div"), last = bar.querySelector(".btn--primary, .get"), i = document.createElement("i");
+      box.className = "ac";
+      if (/^#[0-9a-f]{3,8}$/i.test(c.color || "")) i.style.background = c.color;
+      if (c.avatar) { const im = document.createElement("img"); im.src = c.avatar; im.alt = ""; i.append(im); } else i.textContent = c.letter || "";
+      const b = document.createElement("button"); b.type = "button"; b.append(i); box.append(b);
+      last ? last.before(box) : bar.append(box);
+      if (last && last.classList.contains("get")) last.style.marginLeft = "0";
+    }
+  } catch { /* drawn by account.js */ }
   const s = document.createElement("script"); s.src = "/account.js"; document.head.append(s);
 })();
+
+// the buttons on the plans (buyplan.js). Its texts stand here too, so they're translated with the rest.
+if (document.querySelector(".plan .ec-buy")) (() => {
+  [ECT("Get {size}"), ECT("Your plan"), ECT("Change or cancel"), ECT("Switch to {size}"), ECT("Add a year"), ECT("Add 3 months"), ECT("Card"), ECT("Pay {sum} by card"), ECT("Opening Polar…"),
+    ECT("Renews every year until you cancel"), ECT("Renews every month until you cancel"), ECT("A year, doesn't renew by itself"), ECT("3 months, doesn't renew by itself"), ECT("Checkout by Polar"), ECT("Checkout by NOWPayments"), ECT("See your plan"), ECT("In your plan"),
+    ECT("That didn't work. Try again in a moment."),
+    // the sign-in box (signbox.js), with what the server can answer there
+    ECT("Sign in to get {size}"), ECT("Your plan goes on your Echo account."), ECT("Continue with Discord"), ECT("or"), ECT("Email"), ECT("Send me a code"), ECT("The code from the email"), ECT("Type the code"),
+    ECT("Six numbers, on their way to {email}. Good for 10 minutes."), ECT("New here? This also makes your Echo account. The [terms] and the [privacy policy] apply."), ECT("Send a new code"), ECT("Sent again"), ECT("Use another email"),
+    ECT("Couldn't reach echoclip.link. Try again in a moment."), ECT("Enter a valid email address"), ECT("Wrong code"), ECT("The code expired - ask for a new one"), ECT("Too many wrong codes - ask for a new one"),
+    ECT("Too many new Echo Cloud accounts from this network today - try again tomorrow"), ECT("A code was just sent - wait a moment before asking again"), ECT("Too many sign-in emails - try again in an hour")].length;
+  const s = document.createElement("script"); s.type = "module"; s.src = "/buyplan.js"; document.head.append(s);
+})();
+
+// the tip box on /pricing (tip.js). Its texts stand here too, so they're translated with the rest.
+if (document.querySelector('a[data-look^="tip"]')) (() => {
+  [ECT("Your profile gets the Tipped Echo badge."), ECT("[Sign in] to get the Tipped Echo badge on your profile. You can also do that after the tip."), ECT("Close"), ECT("Give Echo a tip"), ECT("It helps keep Echo free. Your plan stays as it is."),
+    ECT("Amount"), ECT("Other amount"), ECT("You pay on PayPal's page, with PayPal or a card."), ECT("[Apple Pay] works too, then [email us] for the badge."), ECT("Pay {sum} with PayPal"), ECT("From €2 to €500"), ECT("Opening PayPal…"),
+    ECT("Pay with"), ECT("PayPal or card"), ECT("Crypto"), ECT("You pick the coin on NOWPayments' page and pay from your own wallet."), ECT("Pay {sum} with crypto"), ECT("Crypto works from €5 to €500"), ECT("Opening NOWPayments…")].length;
+  const s = document.createElement("script"); s.src = "/tip.js"; document.head.append(s);
+})();
+
+// pressing an @handle copies it (atcopy.js), on every page
+{ const s = document.createElement("script"); s.src = "/atcopy.js"; document.head.append(s); }

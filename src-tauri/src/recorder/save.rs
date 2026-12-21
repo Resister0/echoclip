@@ -6,7 +6,7 @@
 use super::*;
 
 /// ffmpeg for saving a clip: since the buffer holds raw audio (9 Nov 2026) a save ENCODES the AAC tracks - a few
-/// seconds of full CPU. Below-normal priority on Windows so a game running at the same time never waits for it.
+/// seconds of full CPU. Below-normal priority (Windows) / nice 10 (Linux) so a game running at the same time never waits for it.
 pub(super) fn ffmpeg_save() -> Command {
     #[allow(unused_mut)]
     let mut c = sys_cmd("ffmpeg");
@@ -16,15 +16,18 @@ pub(super) fn ffmpeg_save() -> Command {
         use std::os::windows::process::CommandExt;
         c.creation_flags(0x0800_0000 | 0x0000_4000); // CREATE_NO_WINDOW | BELOW_NORMAL_PRIORITY_CLASS
     }
+    #[cfg(target_os = "linux")]
+    crate::linuxutil::background(&mut c); // the same on Linux: its own session at nice 10, lowest disk priority
     c
 }
 
 /// Video timing of one buffer segment (mpegts), read straight from the file's PES headers (no ffprobe):
-/// (first video PTS - first PTS of any stream, video length incl. its last frame), both in seconds, and how many bytes
-/// ffmpeg has to look at to find the same first PTS (first_look).
+/// (first video PTS - first PTS of any stream, video length incl. its last frame), both in seconds, how many bytes
+/// ffmpeg has to look at to find the same first PTS (first_look), and how many video frames the piece holds - None
+/// when the pictures aren't stored in the order they're shown (B-frames): exact_cfr_fps must leave those alone.
 /// The concat demuxer otherwise steps from segment to segment by the LONGEST stream (audio runs a few ms
 /// past the video), which left a one-frame hole in the video at every 2 s segment join = clips looked choppy.
-fn ts_video_timing(path: &std::path::Path) -> Option<(f64, f64, usize)> {
+fn ts_video_timing(path: &std::path::Path) -> Option<(f64, f64, usize, Option<usize>)> {
     let d = std::fs::read(path).ok()?;
     // an AV1 piece is Matroska inside (capture.rs buffer_format): not this reader's
     if d.first() != Some(&0x47) { return None; }
@@ -59,13 +62,16 @@ fn ts_video_timing(path: &std::path::Path) -> Option<(f64, f64, usize)> {
         }
     }
     if vpts.len() < 2 || smin == u64::MAX { return None; }
+    // 21 Dec 2026: every picture later than the one stored before it = no B-frames (Echo's encoders run with -bf 0;
+    // gpu-screen-recorder's own settings aren't ours to see, so I go by the file)
+    let in_order = vpts.windows(2).all(|w| w[1] > w[0]);
     vpts.sort_unstable();
     let mut deltas: Vec<u64> = vpts.windows(2).map(|w| w[1] - w[0]).filter(|&x| x > 0).collect();
     if deltas.is_empty() { return None; }
     deltas.sort_unstable();
     let frame = deltas[deltas.len() / 2];
     let look = first_look(vmin, sound, vsecond.unwrap_or(0));
-    Some(((vmin - smin) as f64 / 90000.0, (vmax - vmin + frame) as f64 / 90000.0, look))
+    Some(((vmin - smin) as f64 / 90000.0, (vmax - vmin + frame) as f64 / 90000.0, look, in_order.then_some(vpts.len())))
 }
 
 /// ffmpeg's normal look into a piece (bytes). A short one keeps saves fast, see concat_list.
@@ -133,12 +139,23 @@ pub(super) fn ffmpeg_major() -> u32 {
     })
 }
 
+/// The concat list for a clip's segments, and each piece's video (frames, seconds) when every one was read from its
+/// MPEG-TS headers with its pictures in order. Exact-CFR retiming (exact_cfr_fps) uses the timing.
+pub(super) struct ConcatList {
+    pub body: String,
+    pub ts_video: Option<Vec<(u64, f64)>>,
+}
+
 /// concat list for the segments: with "duration" lines so the VIDEO of each segment joins the next one exactly
 /// (falls back to plain "file" lines if a segment can't be read).
-pub(super) fn concat_list(segs: &[std::path::PathBuf]) -> String {
+pub(super) fn concat_list(segs: &[std::path::PathBuf]) -> ConcatList {
     let listed = segs.first().and_then(|p| p.parent()).map(listed_lengths).unwrap_or_default();
-    let t: Vec<Option<(f64, f64, usize)>> = segs.iter().map(|p| ts_video_timing(p).or_else(|| {
-        listed.get(p.file_name()?.to_str()?).map(|len| (0.0, *len, LOOK))
+    let read: Vec<Option<(f64, f64, usize, Option<usize>)>> = segs.iter().map(|p| ts_video_timing(p)).collect();
+    let ts_video: Option<Vec<(u64, f64)>> = if segs.is_empty() { None } else {
+        read.iter().map(|&x| x.and_then(|(_, vdur, _, n)| Some((n? as u64, vdur)))).collect()
+    };
+    let t: Vec<Option<(f64, f64, usize, Option<usize>)>> = segs.iter().enumerate().map(|(k, p)| read[k].or_else(|| {
+        listed.get(p.file_name()?.to_str()?).map(|len| (0.0, *len, LOOK, None))
     })).collect();
     let all = t.iter().all(|x| x.is_some());
     let mut body = String::new();
@@ -155,13 +172,69 @@ pub(super) fn concat_list(segs: &[std::path::PathBuf]) -> String {
             let look = t[k].map_or(LOOK, |x| x.2);
             body += &format!("option analyzeduration 0\noption probesize {look}\noption skip_estimate_duration_from_pts 1\n");
         }
-        if let (true, Some((lead, vdur, _)), Some((next_lead, ..))) = (all, t[k], t.get(k + 1).copied().flatten()) {
+        if let (true, Some((lead, vdur, _, _)), Some((next_lead, ..))) = (all, t[k], t.get(k + 1).copied().flatten()) {
             // next segment's video must start right where this one's video ends
             let dur = vdur + lead - next_lead;
             if dur > 0.0 { body += &format!("duration {dur:.6}\n"); }
         }
     }
-    body
+    ConcatList { body, ts_video }
+}
+
+/// Server switch `off:exact_cfr` (rec_core.rs): saves keep the capture's own picture times.
+pub static EXACT_CFR_OFF: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// How far the retime may move any picture from the time it was captured, in seconds. Sound is never moved, so this
+/// is also the most the picture can drift from the sound; people start to notice at about 45 ms when the sound comes
+/// first.
+const MAX_SHIFT: f64 = 0.020;
+
+/// Exact-CFR retime (21 Dec 2026): whether the saved video's times can be rewritten so picture k lands at exactly
+/// k/fps after the first one. Captured times jitter by about 1 ms (real 60 fps clips average 59.998-60.002), so a
+/// player sees uneven steps in a clip that has every frame.
+/// `pieces` = each piece's (frames, seconds), in order. Retimed only when, at the end of EVERY piece, the pictures
+/// so far are within `1 + 0.01 x pieces` frames and MAX_SHIFT of where `fps` puts them. Who else meets that, and why
+/// each stays safe:
+/// - a slower real rate (full-monitor capture at ~59.8, a busy graphics card at 35-50, a monitor at 59.94): falls
+///   out within a few seconds of clip; a short clip that slips through moves its pictures by under MAX_SHIFT
+/// - frames dropped in one spot (a stall): the shift from that spot on is counted; one dropped frame at 60 fps fits
+///   (17 ms), more doesn't. It's checked at every piece, so a stall made up by a burst later still counts
+/// - a long Record joined this way (pieces its own path can't read): 1 % a piece alone would allow 19 frames over an
+///   hour; MAX_SHIFT holds it to 20 ms whatever the length
+/// - B-frames (pictures stored out of order): ts_video_timing gives no frame count, nothing is retimed. Setting the
+///   decode time equal to the shown time is only right without them
+/// - AV1 pieces (Matroska) and old ffmpeg (no setts / STARTPTS before 5): not read / `ffmpeg_ok` false
+/// - a changed fps setting: the frame count is far off, nothing is retimed
+/// `off` = the server switch. Nothing else changes: the same ffmpeg run, video still copied, no extra CPU.
+fn exact_cfr_fps(pieces: &[(u64, f64)], fps: u32, ffmpeg_ok: bool, off: bool) -> Option<u32> {
+    if off || !ffmpeg_ok || fps == 0 || pieces.iter().map(|p| p.0).sum::<u64>() < 2 {
+        return None;
+    }
+    let tol = (1.0 + 0.01 * pieces.len() as f64).min(MAX_SHIFT * fps as f64);
+    let mut shift = 0.0f64;
+    for &(frames, secs) in pieces {
+        if !secs.is_finite() || secs <= 0.0 {
+            return None;
+        }
+        shift += secs * fps as f64 - frames as f64;
+        if shift.abs() > tol {
+            return None;
+        }
+    }
+    Some(fps)
+}
+
+/// setts expression: picture N at exactly N/fps from the stream's first PTS (STARTPTS keeps any initial offset).
+fn setts_cfr(fps: u32) -> String {
+    format!("setts=pts=STARTPTS+N/({fps}*TB):dts=STARTPTS+N/({fps}*TB)")
+}
+
+/// A failed save whose error comes from the retime itself (an ffmpeg that can't take the setts expression, a muxer
+/// that refuses the new times): worth one more try without it. Anything else (a broken piece) isn't - a retry there
+/// would only double a failing save's time, an hour for a long Record.
+fn retime_failed(stderr: &str) -> bool {
+    let e = stderr.to_ascii_lowercase();
+    e.contains("setts") || e.contains("bitstream filter") || e.contains("monoton")
 }
 
 /// The fallback list (24 Nov 2026): only "file" lines - no option lines, no exact joins. Works with any ffmpeg.
@@ -275,7 +348,14 @@ impl Recorder {
         }
         let ends: Vec<f64> = segs.iter().map(|(t, _)| t.duration_since(SystemTime::UNIX_EPOCH).map_or(0.0, |d| d.as_secs_f64())).collect();
         let (need, covered) = pieces_for(&ends, seconds);
-        let start = segs.len().saturating_sub(need);
+        // 21 Dec 2026: a piece ffmpeg can't open stopped every try below and lost the clip (brokenpiece.rs)
+        let mut segs = segs.split_off(segs.len().saturating_sub(need));
+        let before = segs.len();
+        segs.retain(|(_, p)| super::brokenpiece::piece_opens(p));
+        if segs.len() < before {
+            log_line(&format!("save: left out {} broken buffer piece(s) of {before}", before - segs.len()));
+        }
+        let start = 0;
 
         fs::create_dir_all(&cfg.clips_dir).map_err(|e| format!("The clips folder {} isn't there - is its drive connected? ({e})", cfg.clips_dir))?;
         // game in front now, else the last game seen during this clip
@@ -378,9 +458,11 @@ impl Recorder {
         let list = self.buf_dir.join(format!("list_{}_{}.txt", std::process::id(), JOIN_N.fetch_add(1, Ordering::Relaxed)));
         let _gone = JoinList(list.clone());
         let paths: Vec<PathBuf> = segs.iter().map(|(_, p)| p.clone()).collect();
-        let body = concat_list(&paths);
+        let ConcatList { body, ts_video } = concat_list(&paths);
         fs::write(&list, &body).map_err(err)?;
         let cfg = self.settings();
+        let fps = cfg.fps.max(1);
+        let cfr = ts_video.as_deref().and_then(|v| exact_cfr_fps(v, fps, ffmpeg_major() >= 5, EXACT_CFR_OFF.load(Ordering::Relaxed)));
         // video copied, the buffer's raw audio (s302m) encoded to AAC here - the same tracks clips always had.
         // 18 Nov 2026: apps that play to another output device than the recorded one (off_device_tracks) are mixed
         // into the mix track here, for the whole clip - the audio gets encoded here anyway, so it costs next to nothing
@@ -391,7 +473,7 @@ impl Recorder {
             (Some(a), Some(b)) if k > 0 => heard_names(k, unix_secs(a).saturating_sub(SEG as u64), unix_secs(b)),
             _ => vec![],
         });
-        let run = |off: &[u32], named: &[String]| {
+        let run = |off: &[u32], named: &[String], retime: Option<u32>| {
             let mut c = ffmpeg_save();
             c.args(["-hide_banner", "-loglevel", "error", "-y", "-f", "concat", "-safe", "0", "-i"]).arg(&list);
             if off.is_empty() {
@@ -407,31 +489,46 @@ impl Recorder {
             c.args(["-c:v", "copy", "-c:a", "aac", "-b:a", "160k", "-ac", "2"])
                 .args(if faststart(segs.len()) { &["-movflags", "+faststart"][..] } else { &[][..] })
                 .args(if hevc { &["-tag:v", "hvc1"][..] } else { &[][..] })
-                .args(named)
-                .args(["-f", "mp4"])
-                .arg(out);
+                .args(named);
+            if let Some(fps) = retime {
+                let setts = setts_cfr(fps);
+                c.args(["-bsf:v", setts.as_str(), "-video_track_timescale", "90000"]);
+            }
+            c.args(["-f", "mp4"]).arg(out);
             run_reporting(c, progress)
         };
-        let mut status = run(&off, &named).map_err(err)?;
-        if !off.is_empty() {
-            if status.status.success() {
-                let names: Vec<&str> = off.iter().map(|&t| APP_TRACKS[(t - 3) as usize]).collect();
-                log_line(&format!("save: {} plays to another output device - mixed into the clip's main track", names.join(", ")));
-            } else {
-                log_line(&format!("save: mixing the other-device app tracks in failed ({}) - saved without", String::from_utf8_lossy(&status.stderr).trim().lines().next().unwrap_or("")));
-                status = run(&[], &[]).map_err(err)?;
+        // one save with the exact list: (worked, ffmpeg's last error text)
+        let exact = |retime: Option<u32>| -> Result<(bool, String), String> {
+            let mut status = run(&off, &named, retime).map_err(err)?;
+            if !off.is_empty() {
+                if status.status.success() {
+                    let names: Vec<&str> = off.iter().map(|&t| APP_TRACKS[(t - 3) as usize]).collect();
+                    log_line(&format!("save: {} plays to another output device - mixed into the clip's main track", names.join(", ")));
+                } else {
+                    log_line(&format!("save: mixing the other-device app tracks in failed ({}) - saved without", String::from_utf8_lossy(&status.stderr).trim().lines().next().unwrap_or("")));
+                    status = run(&[], &[], retime).map_err(err)?;
+                }
             }
-        }
-        let msg = String::from_utf8_lossy(&status.stderr);
-        if !msg.trim().is_empty() {
-            log_line(&format!("save: ffmpeg: {}", msg.trim().lines().take(5).collect::<Vec<_>>().join(" | ")));
-        }
-        let mut ok = status.status.success();
-        // An audio track with NO packets in these segments has no sample rate, and the mp4 can't be written
-        // at all ("sample rate not set", seen in a self-test on 2 Nov). Put a silent track in its place so the
-        // clip still saves with all its tracks, and log which track was empty.
-        if !ok && msg.contains("sample rate not set") {
-            ok = self.join_with_silence(&list, segs.len(), out, hevc).unwrap_or(false);
+            let msg = String::from_utf8_lossy(&status.stderr).to_string();
+            if !msg.trim().is_empty() {
+                log_line(&format!("save: ffmpeg: {}", msg.trim().lines().take(5).collect::<Vec<_>>().join(" | ")));
+            }
+            let mut ok = status.status.success();
+            // An audio track with NO packets in these segments has no sample rate, and the mp4 can't be written
+            // at all ("sample rate not set", seen in a self-test on 2 Nov). Put a silent track in its place so the
+            // clip still saves with all its tracks, and log which track was empty.
+            if !ok && msg.contains("sample rate not set") {
+                ok = self.join_with_silence(&list, segs.len(), out, hevc, retime).unwrap_or(false);
+            }
+            Ok((ok, msg))
+        };
+        let (mut ok, msg) = exact(cfr)?;
+        let mut used_cfr = ok && cfr.is_some();
+        // 21 Dec 2026: an ffmpeg that refuses the retime must not cost the exact joins (the plain list below) or the
+        // other-device mix - the same list once more with the capture's own times
+        if !ok && cfr.is_some() && retime_failed(&msg) {
+            ok = exact(None)?.0;
+            log_line(&format!("save: the exact-fps retime failed - once more with the captured times: {}", if ok { "worked" } else { "failed too" }));
         }
         // 24 Nov 2026: the list's newer lines ("option ..." for ffmpeg 5+,
         // exact "duration" joins) are what keep 120/144 fps clips from freezing at joins - but an ffmpeg that chokes on
@@ -439,20 +536,27 @@ impl Recorder {
         // 2.0.6) and nothing mixed in: a clip that may stutter at a join beats no clip.
         let plain = concat_list_plain(&paths);
         if !ok && plain != body && fs::write(&list, &plain).is_ok() {
-            let st = run(&[], &[]).map_err(err)?;
+            let st = run(&[], &[], None).map_err(err)?;
             let m2 = String::from_utf8_lossy(&st.stderr).to_string();
             ok = st.status.success();
+            used_cfr = false;
             if !ok && m2.contains("sample rate not set") {
-                ok = self.join_with_silence(&list, segs.len(), out, hevc).unwrap_or(false);
+                ok = self.join_with_silence(&list, segs.len(), out, hevc, None).unwrap_or(false);
             }
             log_line(&format!("save: failed with the exact joins - plain list {} ({})", if ok { "worked" } else { "failed too" },
                 m2.trim().lines().next().unwrap_or("no error text")));
+        }
+        if used_cfr {
+            if let Some(v) = &ts_video {
+                let (frames, secs) = v.iter().fold((0u64, 0.0f64), |(n, s), &(f, d)| (n + f, s + d));
+                log_line(&format!("save: video retimed to exact {fps} fps ({frames} frames, measured {:.4} fps)", frames as f64 / secs));
+            }
         }
         let _ = fs::remove_file(&list);
         Ok(ok)
     }
 
-    fn join_with_silence(&self, list: &PathBuf, n_segs: usize, out: &PathBuf, hevc: bool) -> Result<bool, String> {
+    fn join_with_silence(&self, list: &PathBuf, n_segs: usize, out: &PathBuf, hevc: bool, retime: Option<u32>) -> Result<bool, String> {
         let probe = hidden("ffprobe")
             .args(["-v", "error", "-f", "concat", "-safe", "0", "-i"]).arg(list)
             .args(["-select_streams", "a", "-count_packets", "-show_entries", "stream=nb_read_packets", "-of", "csv=p=0"])
@@ -477,6 +581,10 @@ impl Recorder {
         }
         // raw buffer audio -> AAC (see join); the silent stand-in tracks small
         cmd.args(["-c:v", "copy", "-c:a", "aac", "-b:a", "160k", "-ac", "2"]);
+        if let Some(fps) = retime {
+            let setts = setts_cfr(fps);
+            cmd.args(["-bsf:v", setts.as_str(), "-video_track_timescale", "90000"]);
+        }
         for (i, &c) in counts.iter().enumerate() {
             if c == 0 { cmd.args([format!("-b:a:{i}"), "32k".into()]); }
         }
@@ -622,7 +730,7 @@ mod save_list_tests {
         let plain = concat_list_plain(&segs);
         assert!(plain.lines().all(|l| l.starts_with("file '")), "{plain}");
         assert!(save(&plain, "plain").0, "the plain list must save with any ffmpeg");
-        let full = concat_list(&segs);
+        let full = concat_list(&segs).body;
         let (ok_full, e_full) = save(&full, "full");
         eprintln!("exact list: {} {}", if ok_full { "saved" } else { "FAILED" }, e_full.trim());
         // a line this ffmpeg can't take: the first try may fail, the plain list is what join() then uses
@@ -667,13 +775,220 @@ mod join_step_tests {
                 return;
             }
             let (list, out) = (dir.join("list.txt"), dir.join("out.mp4"));
-            fs::write(&list, concat_list(&segs)).unwrap();
+            fs::write(&list, concat_list(&segs).body).unwrap();
             let ok = Command::new(&ff).args(["-hide_banner", "-loglevel", "error", "-y", "-f", "concat", "-safe", "0", "-i"]).arg(&list)
                 .args(["-map", "0", "-c:v", "copy", "-c:a", "aac"]).arg(&out).output().unwrap();
             assert!(ok.status.success(), "{}", String::from_utf8_lossy(&ok.stderr));
             let steps = crate::framesteps::clip_timing(Command::new(&ff), &out, 30).unwrap();
             let _ = fs::remove_dir_all(&dir);
             assert!(steps.contains(" 0 long steps, 0 short"), "{fps} fps, {ahead} ahead: {steps}");
+        }
+    }
+}
+
+#[cfg(test)]
+mod exact_cfr_tests {
+    use super::*;
+
+    /// `n` pieces holding `frames` in `secs` at one steady rate, (frames, seconds) each
+    fn pieces(n: usize, frames: u64, secs: f64) -> Vec<(u64, f64)> {
+        (0..n as u64).map(|k| {
+            let f = (k + 1) * frames / n as u64 - k * frames / n as u64;
+            (f, secs * f as f64 / frames as f64)
+        }).collect()
+    }
+
+    fn cfr(p: &[(u64, f64)], fps: u32) -> Option<u32> {
+        exact_cfr_fps(p, fps, true, false)
+    }
+
+    #[test]
+    fn only_jitter_level_rates_get_retimed() {
+        // real Echo clips of 32-34 s: 1920 frames in 31.9991 s (avg 60.0017), 2040 in 34.0008 s (59.9986)
+        assert_eq!(cfr(&pieces(16, 1920, 31.9991), 60), Some(60));
+        assert_eq!(cfr(&pieces(17, 2040, 34.0008), 60), Some(60));
+        // 35 real buffer pieces: 4138 frames, 68.966067 s
+        assert_eq!(cfr(&pieces(35, 4138, 68.966067), 60), Some(60));
+        // a full-monitor capture at ~59.82 fps (30 s = 1795 frames) and a busy GPU at 50: left alone
+        assert_eq!(cfr(&pieces(15, 1795, 30.0), 60), None);
+        assert_eq!(cfr(&pieces(15, 1500, 30.0), 60), None);
+        // 144 fps with timestamp jitter
+        assert_eq!(cfr(&pieces(30, 8640, 60.002), 144), Some(144));
+        // a 5-minute recording: one frame over 150 pieces is fine; 2.4 frames is 40 ms of sound before the picture
+        // at the end, close to what people notice
+        assert_eq!(cfr(&pieces(150, 18000, 300.0 - 1.0 / 60.0), 60), Some(60));
+        assert_eq!(cfr(&pieces(150, 18000, 300.0 - 2.4 / 60.0), 60), None);
+        assert_eq!(cfr(&pieces(150, 18000, 299.75), 60), None);
+        // old ffmpeg (no setts/STARTPTS), too short or broken timing
+        assert_eq!(exact_cfr_fps(&pieces(16, 1920, 31.9991), 60, false, false), None);
+        assert_eq!(cfr(&[(1, 1.0 / 60.0)], 60), None);
+        assert_eq!(cfr(&[], 60), None);
+        assert_eq!(cfr(&[(120, 2.0), (120, 0.0)], 60), None);
+        assert_eq!(cfr(&[(120, 2.0), (120, f64::NAN)], 60), None);
+    }
+
+    #[test]
+    fn the_server_switch_turns_it_off() {
+        assert_eq!(exact_cfr_fps(&pieces(16, 1920, 31.9991), 60, true, true), None);
+    }
+
+    #[test]
+    fn the_picture_never_moves_far_from_the_sound() {
+        let steady = |n: usize| vec![(120u64, 2.0f64); n];
+        // one dropped frame at 60 fps: 17 ms from there on - smoother and still in sync
+        let one = [steady(8), vec![(119, 2.0)], steady(7)].concat();
+        assert_eq!(cfr(&one, 60), Some(60));
+        // a 50 ms stall made up by a burst later: the total is exact, the middle is 3 frames off
+        let made_up = [steady(5), vec![(117, 2.0), (123, 2.0)], steady(5)].concat();
+        assert_eq!(cfr(&made_up, 60), None);
+        // 30 fps, one frame off over 20 s = 33 ms
+        let thirty = [vec![(60u64, 2.0f64); 9], vec![(59, 2.0)]].concat();
+        assert_eq!(cfr(&thirty, 30), None);
+        // an hour-long Record joined whole, 10 frames off over the hour: the 1 % a piece would have allowed 19
+        assert_eq!(cfr(&pieces(1800, 216_000, 3600.0 + 10.0 / 60.0), 60), None);
+    }
+
+    #[test]
+    fn only_an_error_from_the_retime_tries_again_without_it() {
+        assert!(retime_failed("[vost#0:0/copy @ 0x55] Error initializing bitstream filter: setts"));
+        assert!(retime_failed("[setts @ 0x55] Unknown function in 'STARTPTS+N/(60*TB)'"));
+        assert!(retime_failed("[mp4 @ 0x55] Application provided invalid, non monotonically increasing dts to muxer"));
+        assert!(!retime_failed("seg_0003.ts: Invalid data found when processing input"));
+        assert!(!retime_failed("Could not write header: sample rate not set"));
+        assert!(!retime_failed(""));
+    }
+
+    /// a hand-made TS piece: one sound PES at `sound`, then one video PES per entry of `video` in that order
+    fn ts_piece(name: &str, video: &[u64], sound: u64) -> PathBuf {
+        let pes = |pid: u16, sid: u8, pts: u64| -> Vec<u8> {
+            let mut pk = vec![0x47, 0x40 | (pid >> 8) as u8, pid as u8, 0x10];
+            pk.extend([0, 0, 1, sid, 0, 0, 0x80, 0x80, 5,
+                0x21 | ((pts >> 29) & 0x0E) as u8, (pts >> 22) as u8, ((pts >> 14) as u8 & 0xFE) | 1, (pts >> 7) as u8, ((pts << 1) as u8 & 0xFE) | 1]);
+            pk.resize(188, 0xFF);
+            pk
+        };
+        let mut d = pes(0x101, 0xBD, sound);
+        for &p in video {
+            d.extend(pes(0x100, 0xE0, p));
+        }
+        let path = std::env::temp_dir().join(format!("echo-cfr-{}-{name}.ts", std::process::id()));
+        fs::write(&path, d).unwrap();
+        path
+    }
+
+    #[test]
+    fn b_frames_are_never_retimed() {
+        let ordered = ts_piece("ordered", &[126_000, 127_500, 129_000, 130_500], 126_000);
+        let reordered = ts_piece("reordered", &[126_000, 130_500, 127_500, 129_000], 126_000);
+        assert_eq!(ts_video_timing(&ordered).and_then(|t| t.3), Some(4));
+        let t = ts_video_timing(&reordered);
+        assert!(t.is_some(), "the piece still gives its timing for the exact joins");
+        assert_eq!(t.and_then(|t| t.3), None, "pictures out of order: no frame count");
+        let both = concat_list(&[ordered.clone(), reordered.clone()]);
+        assert!(both.ts_video.is_none(), "one piece with B-frames keeps the whole clip as captured");
+        assert!(both.body.contains("duration "), "the exact joins stay: {}", both.body);
+        let only_ordered = concat_list(&[ordered.clone(), ordered.clone()]);
+        assert_eq!(only_ordered.ts_video.map(|v| v.len()), Some(2));
+        let _ = fs::remove_file(&ordered);
+        let _ = fs::remove_file(&reordered);
+    }
+
+    /// Real ffmpeg (skipped without one): the encoder's own B-frames come out of order in the TS piece, the way
+    /// b_frames_are_never_retimed assumes.
+    #[test]
+    fn a_real_b_frame_piece_is_seen() {
+        let ff = std::env::var("ECHO_TEST_FFMPEG").unwrap_or_else(|_| "ffmpeg".into());
+        let p = std::env::temp_dir().join(format!("echo-cfr-{}-bf.ts", std::process::id()));
+        let made = Command::new(&ff).args(["-hide_banner", "-loglevel", "error", "-y", "-f", "lavfi", "-i", "testsrc2=s=160x90:r=60:d=2",
+            "-f", "lavfi", "-i", "sine=f=440:d=2:r=48000", "-c:v", "libx264", "-preset", "ultrafast", "-bf", "2", "-g", "120",
+            "-c:a", "s302m", "-strict", "-2", "-ac", "2", "-f", "mpegts"]).arg(&p)
+            .stdout(Stdio::null()).stderr(Stdio::null()).status().is_ok_and(|s| s.success());
+        if !made {
+            eprintln!("no ffmpeg here that can make the piece - skipped");
+            return;
+        }
+        let t = ts_video_timing(&p);
+        let _ = fs::remove_file(&p);
+        assert!(t.is_some(), "the piece was read");
+        assert_eq!(t.and_then(|t| t.3), None, "B-frames must leave the frame count out");
+    }
+
+    /// Real ffmpeg (skipped without one): 6 s of 60 fps cut into three 2 s TS pieces with jittered capture
+    /// timestamps (the recorder's real case), joined like a save. The exact-CFR pass makes the clip 60/1 with every
+    /// frame step 1500 ticks at 1/90000 - H.264 and HEVC (B-frames off, as Echo encodes them).
+    #[test]
+    fn a_jittered_clip_saves_at_exact_60() {
+        let ff = std::env::var("ECHO_TEST_FFMPEG").unwrap_or_else(|_| "ffmpeg".into());
+        let fp = if ff == "ffmpeg" { "ffprobe".to_string() } else {
+            std::path::Path::new(&ff).with_file_name(if cfg!(windows) { "ffprobe.exe" } else { "ffprobe" }).to_string_lossy().into_owned()
+        };
+        for (codec, enc) in [
+            ("h264", "-c:v libx264 -preset ultrafast -bf 0 -g 120"),
+            ("hevc", "-c:v libx265 -preset ultrafast -x265-params log-level=error:bframes=0:keyint=120:scenecut=0"),
+        ] {
+            let dir = std::env::temp_dir().join(format!("echo-cfr-{}-{codec}", std::process::id()));
+            let _ = fs::remove_dir_all(&dir);
+            let _ = fs::create_dir_all(&dir);
+            let made = Command::new(&ff).args([
+                "-hide_banner", "-loglevel", "error", "-y",
+                "-f", "lavfi", "-i", "testsrc2=s=320x240:r=60", "-f", "lavfi", "-i", "sine=f=440:r=48000",
+                "-map", "0:v", "-map", "1:a", "-vf", "setpts=PTS+0.0004*sin(N)", "-fps_mode", "passthrough", "-t", "6",
+            ]).args(enc.split(' ')).args([
+                "-c:a", "s302m", "-strict", "-2", "-ac", "2",
+                "-f", "segment", "-segment_time", "2", "-reset_timestamps", "1", "-segment_format", "mpegts",
+            ]).arg(dir.join("seg_%04d.ts")).stdout(Stdio::null()).stderr(Stdio::null()).status().is_ok_and(|s| s.success());
+            let mut segs: Vec<PathBuf> = fs::read_dir(&dir).into_iter().flatten().flatten().map(|e| e.path())
+                .filter(|p| p.extension().is_some_and(|x| x == "ts")).collect();
+            segs.sort();
+            if !made || segs.len() != 3 {
+                eprintln!("no ffmpeg here that can encode {codec} - skipped");
+                let _ = fs::remove_dir_all(&dir);
+                continue;
+            }
+            let concat = concat_list(&segs);
+            let v = concat.ts_video.clone().unwrap_or_default();
+            let (frames, secs) = v.iter().fold((0u64, 0.0f64), |(n, s), &(f, d)| (n + f, s + d));
+            assert_eq!(frames, 360, "{codec}: pieces read from their TS headers");
+            assert!((secs - 6.0).abs() < 0.05, "{codec}: {secs} s of pieces");
+            assert_eq!(exact_cfr_fps(&v, 60, true, false), Some(60), "{codec}: measured {:.3} fps", frames as f64 / secs);
+            let (list, out) = (dir.join("list.txt"), dir.join("clip.mp4"));
+            fs::write(&list, &concat.body).unwrap();
+            let join = |retime: bool| {
+                let mut c = Command::new(&ff);
+                c.args(["-hide_banner", "-loglevel", "error", "-y", "-f", "concat", "-safe", "0", "-i"]).arg(&list)
+                    .args(["-map", "0:v", "-map", "0:a", "-c:v", "copy", "-c:a", "aac", "-b:a", "160k", "-ac", "2"]);
+                if codec == "hevc" { c.args(["-tag:v", "hvc1"]); }
+                if retime {
+                    let setts = setts_cfr(60);
+                    c.args(["-bsf:v", setts.as_str(), "-video_track_timescale", "90000"]);
+                }
+                c.args(["-movflags", "+faststart", "-f", "mp4"]).arg(&out)
+                    .stdout(Stdio::null()).stderr(Stdio::piped()).output().unwrap()
+            };
+            let steps_of = |file: &PathBuf| -> (usize, Vec<i64>) {
+                let o = Command::new(&fp).args(["-v", "error", "-select_streams", "v:0", "-show_entries", "packet=pts", "-of", "csv=p=0"])
+                    .arg(file).output().unwrap();
+                let pts: Vec<i64> = String::from_utf8_lossy(&o.stdout).lines()
+                    .filter_map(|l| l.trim().trim_end_matches(',').parse().ok()).collect();
+                (pts.len(), pts.windows(2).map(|w| w[1] - w[0]).collect())
+            };
+            let plain = join(false);
+            assert!(plain.status.success(), "{codec}: {}", String::from_utf8_lossy(&plain.stderr));
+            let (plain_n, plain_steps) = steps_of(&out);
+            assert_eq!(plain_n, 360, "{codec}: plain join keeps the frames");
+            assert!(plain_steps.iter().any(|&d| d != 1500), "{codec}: the jittered clip should not be exact before retiming");
+            let fixed = join(true);
+            assert!(fixed.status.success(), "{codec}: {}", String::from_utf8_lossy(&fixed.stderr));
+            let info = String::from_utf8_lossy(&Command::new(&fp).args(["-v", "error", "-select_streams", "v:0", "-show_entries",
+                "stream=codec_name,avg_frame_rate,r_frame_rate,time_base,nb_frames", "-of", "default=nw=1"]).arg(&out).output().unwrap().stdout).to_string();
+            assert!(info.contains("avg_frame_rate=60/1") && info.contains("r_frame_rate=60/1") && info.contains("time_base=1/90000") && info.contains("nb_frames=360"),
+                "{codec}: {info}");
+            assert!(info.contains(&format!("codec_name={codec}")), "{codec}: {info}");
+            let (n, steps) = steps_of(&out);
+            assert_eq!(n, 360, "{codec}: frames kept");
+            assert!(steps.iter().all(|&d| d == 1500), "{codec}: not every step 1500 ticks: {:?}",
+                steps.iter().filter(|&&d| d != 1500).take(5).collect::<Vec<_>>());
+            let _ = fs::remove_dir_all(&dir);
         }
     }
 }

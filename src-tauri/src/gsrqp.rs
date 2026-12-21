@@ -59,8 +59,10 @@ pub fn args(codec: &str, kbps: u32, mon: Option<(&str, u32, u32)>, height: Optio
     if OFF.load(Ordering::Relaxed) || FAILED.load(Ordering::Relaxed) {
         return vec![];
     }
-    // the Flatpak doesn't know the monitor: I count with an ultrawide, so the limit comes out looser, not tighter
-    let Some(whole) = mon.map(|m| (m.1, m.2)).or(height.map(|h| (h * 43 / 18, h))) else { return vec![] };
+    // the Flatpak doesn't know the monitor: I count with an ultrawide, so the limit comes out looser, not tighter.
+    // 17 Dec 2026: at "native" there was no height either and the limit never applied there - the biggest connected
+    // monitor from /sys/class/drm (readable in the Flatpak) stands in
+    let Some(whole) = mon.map(|m| (m.1, m.2)).or(height.map(|h| (h * 43 / 18, h))).or_else(|| biggest_mode(&drm_modes())) else { return vec![] };
     let (w, h) = size(whole, height);
     match limit(codec, kbps, w, h, fps) {
         Some(qp) if amd(mon.map(|m| m.0), &cards()) && knows_it() => {
@@ -69,6 +71,23 @@ pub fn args(codec: &str, kbps: u32, mon: Option<(&str, u32, u32)>, height: Optio
         }
         _ => vec![],
     }
+}
+
+/// the first (= preferred) mode line of every connected monitor
+#[cfg_attr(not(target_os = "linux"), allow(dead_code))]
+fn drm_modes() -> Vec<String> {
+    let Ok(rd) = std::fs::read_dir("/sys/class/drm") else { return Vec::new() };
+    rd.flatten().filter(|e| std::fs::read_to_string(e.path().join("status")).is_ok_and(|s| s.trim() == "connected"))
+        .filter_map(|e| std::fs::read_to_string(e.path().join("modes")).ok()?.lines().next().map(str::to_string)).collect()
+}
+
+/// the biggest "WxH" of those
+#[cfg_attr(not(target_os = "linux"), allow(dead_code))]
+fn biggest_mode(modes: &[String]) -> Option<(u32, u32)> {
+    modes.iter().filter_map(|m| {
+        let (w, h) = m.trim().split_once('x')?;
+        Some((w.parse().ok()?, h.trim_end_matches(|c: char| !c.is_ascii_digit()).parse().ok()?))
+    }).max_by_key(|(w, h): &(u32, u32)| w * h)
 }
 
 /// is the limit to blame? Only when it was set, no picture came, and it stopped by itself: a driver without the encoder
@@ -115,6 +134,14 @@ fn knows_it() -> bool {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn the_monitor_size_from_the_kernel() {
+        let m = |v: &[&str]| super::biggest_mode(&v.iter().map(|s| s.to_string()).collect::<Vec<_>>());
+        assert_eq!(m(&["1920x1080", "2560x1440"]), Some((2560, 1440)));
+        assert_eq!(m(&["3840x2160i"]), Some((3840, 2160)), "an interlaced mark");
+        assert_eq!(m(&[]), None);
+    }
+
     use super::*;
 
     #[test]

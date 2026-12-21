@@ -1076,6 +1076,19 @@ export component HomePage inherits Rectangle {
                         horizontal-stretch: 1;
                         vertical-alignment: center;
                     }
+                    // a plain word like the one next to it; it opens the browser, so no arrow (copy.rs open_community)
+                    Text {
+                        text: Tr.t("Community");
+                        font-size: T.fs-s;
+                        color: cma.has-hover ? T.text : T.muted;
+                        vertical-alignment: center;
+                        cma := TouchArea {
+                            mouse-cursor: pointer;
+                            clicked => { HomeState.act("community"); }
+                        }
+                        TipArea { text: Tr.t("Clips from other players, on echoclip.link"); hover: cma.has-hover; }
+                    }
+                    Rectangle { width: 18px; }
                     Text {
                         text: Tr.t("Library →");
                         font-size: T.fs-s;

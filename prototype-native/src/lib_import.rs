@@ -117,7 +117,12 @@ fn run_ff(mut c: Command, tick: &dyn Fn(f64), stop: &AtomicBool) -> bool {
 
 /// Echo's import_one: copy (H.264 + AAC/MP3, TV range) or convert into `dir`, keep the date
 fn import_one(ff: &Path, src: &Path, dir: &Path, prog: &dyn Fn(f64), stop: &AtomicBool) -> Result<PathBuf, String> {
-    std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
+    // 21 Dec 2026: the reason is shown in the result box, so it's one of our own texts (the packs translate it); the
+    // system's words go to the log
+    std::fs::create_dir_all(dir).map_err(|e| {
+        eprintln!("import: couldn't make {}: {e}", dir.display());
+        "couldn't make its folder".to_string()
+    })?;
     let stem = src.file_stem().unwrap_or_default().to_string_lossy().to_string();
     let out = (1..).map(|n| dir.join(if n == 1 { format!("{stem}.mp4") } else { format!("{stem} ({n}).mp4") })).find(|p| !p.exists()).unwrap();
     let tmp = dir.join(format!("{stem}.{}.importing.tmp", std::process::id()));
@@ -199,7 +204,40 @@ fn make_thumb(ff: &Path, clip: &Path, thumbs: &Path) {
 
 enum Msg {
     Prog(f32, String),
-    Done(usize, usize, Vec<String>),
+    /// (imported, skipped, (file name, reason) of each file that failed)
+    Done(usize, usize, Vec<(String, String)>),
+    /// not enough room on the clips drive: the whole text to show
+    NoRoom(String),
+}
+
+/// the result box: (title, text). 21 Dec 2026: each one is a whole sentence the packs have, with only numbers, file
+/// names and our own reasons filled in - "name: reason" matched no pack text and stayed English.
+fn result_text(ok: usize, skipped: usize, bad: &[(String, String)], cancelled: bool) -> (String, String) {
+    let title = if cancelled {
+        format!("Import cancelled{}", if ok > 0 { format!(" - {ok} added") } else { String::new() })
+    } else if ok > 0 {
+        format!("Imported {ok} clip{}", if ok == 1 { "" } else { "s" })
+    } else if !bad.is_empty() {
+        "Nothing imported".to_string()
+    } else if skipped > 0 {
+        "Nothing new to import".to_string()
+    } else {
+        "No videos in that folder".to_string()
+    };
+    // the reason before the name when there are several: a file name can hold any text, so it goes last
+    let text = match bad {
+        [] if skipped > 0 && ok > 0 => {
+            if skipped == 1 {
+                "1 clip was already in Echo".to_string()
+            } else {
+                format!("{skipped} were already in Echo")
+            }
+        }
+        [] => String::new(),
+        [(name, why)] => format!("{name} couldn't be imported ({why})"),
+        [(name, why), ..] => format!("{} files couldn't be imported - {why}: {name}", bad.len()),
+    };
+    (title, text)
 }
 
 /// start importing everything under `root` (Settings > "Import" on an app line, or "Choose folder…")
@@ -238,6 +276,7 @@ pub fn start(a: &AppWindow, root: PathBuf, clips: PathBuf) {
         .map(|m| m.iter().filter_map(|(k, v)| v.as_str().map(|v| (k.clone(), v.to_string()))).collect())
         .unwrap_or_default();
     let (tx, rx) = std::sync::mpsc::channel::<Msg>();
+    let cancelled = stop.clone(); // the result box says when Cancel ended it
     std::thread::spawn(move || {
         let thumbs = clips.join(".thumbs");
         let mut files = vec![];
@@ -247,13 +286,12 @@ pub fn start(a: &AppWindow, root: PathBuf, clips: PathBuf) {
         let list = thumbs.join("imported.json");
         let mut seen: HashSet<String> = std::fs::read_to_string(&list).ok().and_then(|s| serde_json::from_str(&s).ok()).unwrap_or_default();
         let key = |f: &Path| format!("{}|{}", f.to_string_lossy().to_lowercase(), std::fs::metadata(f).map(|m| m.len()).unwrap_or(0));
-        let (mut ok, mut skipped, mut bad) = (0usize, 0usize, Vec::<String>::new());
+        let (mut ok, mut skipped, mut bad) = (0usize, 0usize, Vec::<(String, String)>::new());
         let need: u64 = files.iter().filter(|f| !seen.contains(&key(f))).filter_map(|f| std::fs::metadata(f).ok()).map(|m| m.len()).sum();
         let free = disk_free(&clips);
         if free > 0 && need + 5_000_000_000 > free {
             let gb = |b: u64| b as f64 / 1e9;
-            bad.push(format!("Not enough space: these clips need {:.0} GB but only {:.0} GB is free on the clips drive. Free up space or pick a clips folder on a bigger drive (Settings > Clips & Storage).", gb(need), gb(free)));
-            let _ = tx.send(Msg::Done(0, 0, bad));
+            let _ = tx.send(Msg::NoRoom(format!("Not enough space: these clips need {:.0} GB but only {:.0} GB is free on the clips drive. Free up space or pick a clips folder on a bigger drive (Settings > Clips & Storage).", gb(need), gb(free))));
             return;
         }
         let total = files.len();
@@ -310,7 +348,7 @@ pub fn start(a: &AppWindow, root: PathBuf, clips: PathBuf) {
                     }
                 }
                 Err(e) if e == "cancelled" => break,
-                Err(e) => bad.push(format!("{name}: {e}")),
+                Err(e) => bad.push((name, e)),
             }
         }
         let _ = std::fs::create_dir_all(&thumbs);
@@ -325,38 +363,53 @@ pub fn start(a: &AppWindow, root: PathBuf, clips: PathBuf) {
     t.start(slint::TimerMode::Repeated, std::time::Duration::from_millis(120), move || {
         let _keep = &t2;
         while let Ok(m) = rx.try_recv() {
-            match m {
-                Msg::Prog(p, text) => crate::prog_set(id, None, Some(&text), Some(p * 100.0)), // the box wants 0-100
-                Msg::Done(ok, skipped, bad) => {
-                    RUNNING.with(|r| r.set(false));
-                    let title = if ok == 0 && bad.is_empty() {
-                        if skipped > 0 { "Nothing new to import".to_string() } else { "No videos in that folder".to_string() }
-                    } else {
-                        format!("Imported {ok} clip{}", if ok == 1 { "" } else { "s" })
-                    };
-                    let text = match bad.len() {
-                        0 if skipped > 0 && ok > 0 => format!("{skipped} were already in Echo"),
-                        0 => String::new(),
-                        1 => bad[0].clone(),
-                        n => format!("{n} couldn't be imported - {}", bad[0]),
-                    };
-                    crate::prog_set(id, Some(&title), Some(&text), Some(if ok > 0 { 100.0 } else { -1.0 }));
-                    crate::prog_done(id, if bad.is_empty() { 4000 } else { 9000 });
-                    if let Some(a) = w.upgrade() {
-                        // the library picks the new files up (sync_disk); the Settings lines re-count
-                        let _ = &a;
-                        crate::UI_SYNC.with(|f| {
-                            if let Some(f) = f.borrow().as_ref() {
-                                f(true)
-                            }
-                        });
-                    }
-                    t2.stop();
-                    return;
+            let (ok, title, text, failed) = match m {
+                Msg::Prog(p, text) => {
+                    crate::prog_set(id, None, Some(&text), Some(p * 100.0)); // the box wants 0-100
+                    continue;
                 }
+                Msg::NoRoom(text) => (0, "Nothing imported".to_string(), text, true),
+                Msg::Done(ok, skipped, bad) => {
+                    let (title, text) = result_text(ok, skipped, &bad, cancelled.load(Ordering::Relaxed));
+                    (ok, title, text, !bad.is_empty())
+                }
+            };
+            RUNNING.with(|r| r.set(false));
+            crate::prog_set(id, Some(&title), Some(&text), Some(if ok > 0 { 100.0 } else { -1.0 }));
+            crate::prog_done(id, if failed { 9000 } else { 4000 });
+            if let Some(a) = w.upgrade() {
+                // the library picks the new files up (sync_disk); the Settings lines re-count
+                let _ = &a;
+                crate::UI_SYNC.with(|f| {
+                    if let Some(f) = f.borrow().as_ref() {
+                        f(true)
+                    }
+                });
             }
+            t2.stop();
+            return;
         }
     });
 }
 
 use std::rc::Rc;
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn result_texts_are_whole_pack_sentences() {
+        let bad = |n: usize| (0..n).map(|i| (format!("Clip ({i}).mp4"), "could not convert".to_string())).collect::<Vec<_>>();
+        let pair = |a: &str, b: &str| (a.to_string(), b.to_string());
+        assert_eq!(result_text(3, 1, &[], false), pair("Imported 3 clips", "1 clip was already in Echo"));
+        assert_eq!(result_text(1, 2, &[], false), pair("Imported 1 clip", "2 were already in Echo"));
+        assert_eq!(result_text(0, 0, &bad(1), false), pair("Nothing imported", "Clip (0).mp4 couldn't be imported (could not convert)"));
+        assert_eq!(result_text(2, 0, &bad(3), false), pair("Imported 2 clips", "3 files couldn't be imported - could not convert: Clip (0).mp4"));
+        assert_eq!(result_text(0, 4, &[], false), pair("Nothing new to import", ""));
+        assert_eq!(result_text(0, 0, &[], false), pair("No videos in that folder", ""));
+        // Cancel used to end on "No videos in that folder"
+        assert_eq!(result_text(0, 0, &[], true).0, "Import cancelled");
+        assert_eq!(result_text(2, 0, &[], true).0, "Import cancelled - 2 added");
+    }
+}

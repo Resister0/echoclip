@@ -15,7 +15,7 @@ fn files() -> Vec<PathBuf> {
 
 pub fn run(stop: Stop) {
     if super::steam_roots().is_empty() {
-        super::set_status(Src::Steam, "Steam isn't installed on this PC");
+        super::set_status(Src::Steam, &super::not_found("Steam"));
         return;
     }
     super::set_status(Src::Steam, "Ready");

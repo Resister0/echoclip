@@ -21,6 +21,9 @@ pub fn trash(p: &Path) -> Result<(), String> {
     }
     let r = if linuxutil::in_flatpak() {
         portal_trash(p).or_else(|e| if private_trash_dirs() { portal_trash(p) } else { Err(e) })
+            // 16 Dec 2026: no portal at all (Xfce on Void Linux: "org.freedesktop.portal.Desktop was not provided"):
+            // the Flatpak may write ~/.local/share/Trash (its xdg-data/Trash permission), so the Trash spec by hand
+            .or_else(|e| spec_trash(p).map_err(|e2| { log_line(&format!("trash: the Trash spec by hand failed too: {e2}")); e }))
     } else {
         spec_trash(p)
     };
@@ -84,10 +87,13 @@ fn spec_trash(p: &Path) -> Result<(), String> {
 
     // 1. the home Trash, when the file is on the same drive (a rename, never a copy of a big clip)
     let home = std::env::var_os("HOME").filter(|h| !h.is_empty()).map(PathBuf::from);
-    let data = std::env::var_os("XDG_DATA_HOME").filter(|d| !d.is_empty()).map(PathBuf::from).or_else(|| home.map(|h| h.join(".local/share")));
+    // the Flatpak's XDG_DATA_HOME is its own folder in ~/.var: the PC's Trash is the host's data folder's
+    let data_var = if linuxutil::in_flatpak() { "HOST_XDG_DATA_HOME" } else { "XDG_DATA_HOME" };
+    let data = std::env::var_os(data_var).filter(|d| !d.is_empty()).map(PathBuf::from).or_else(|| home.map(|h| h.join(".local/share")));
     let mut base: Option<(PathBuf, String)> = None; // (trash dir, Path= value)
     if let Some(data) = data {
-        let mut probe = data.clone();
+        // the Trash folder itself first: in the Flatpak only it is mounted, its parents belong to the sandbox
+        let mut probe = if std::fs::metadata(data.join("Trash")).is_ok() { data.join("Trash") } else { data.clone() };
         while std::fs::metadata(&probe).is_err() {
             if !probe.pop() {
                 break;
@@ -158,7 +164,10 @@ fn spec_trash(p: &Path) -> Result<(), String> {
             return Err(e.to_string());
         }
         drop(f);
-        return match std::fs::rename(p, &dest) {
+        // 16 Dec 2026: in the Flatpak, ~/Videos and the Trash are two mounts and rename refuses to cross them (EXDEV)
+        // even on one disk: a copy into the Trash, checked whole and synced, then the clip goes (STANDARDS K5)
+        let moved = std::fs::rename(p, &dest).or_else(|e| if e.raw_os_error() == Some(18) && meta.is_file() { copy_then_remove(p, &dest) } else { Err(e) });
+        return match moved {
             Ok(()) => {
                 log_line(&format!("trash: {} -> {} (no gio, Trash spec)", p.display(), dest.display()));
                 Ok(())
@@ -173,6 +182,21 @@ fn spec_trash(p: &Path) -> Result<(), String> {
 }
 
 /// Path= in a .trashinfo is URL-escaped (RFC 2396); "/" stays.
+/// a file into the Trash across mounts: the copy must be whole and on disk before the original is removed; any
+/// failure removes the copy and keeps the original
+fn copy_then_remove(p: &Path, dest: &Path) -> std::io::Result<()> {
+    let undo = |e: std::io::Error| {
+        let _ = std::fs::remove_file(dest);
+        e
+    };
+    let n = std::fs::copy(p, dest).map_err(undo)?;
+    std::fs::File::open(dest).and_then(|f| f.sync_all()).map_err(undo)?;
+    if n != std::fs::metadata(p)?.len() || std::fs::metadata(dest).map(|m| m.len()).ok() != Some(n) {
+        return Err(undo(std::io::Error::other("the copy in the Trash isn't whole")));
+    }
+    std::fs::remove_file(p).map_err(undo)
+}
+
 fn url_escape(s: &str) -> String {
     let mut out = String::with_capacity(s.len());
     for b in s.bytes() {
@@ -187,9 +211,39 @@ fn url_escape(s: &str) -> String {
 
 #[cfg(test)]
 mod tests {
+    /// the Flatpak on a desktop without xdg-desktop-portal: Delete still reaches the Trash. Run by hand on a bus
+    /// without services, with a scratch HOME: FLATPAK_ID=x HOST_XDG_DATA_HOME=<dir> cargo test -- --ignored no_portal
+    #[test]
+    #[ignore]
+    fn no_portal_the_flatpak_still_trashes() {
+        let data = std::path::PathBuf::from(std::env::var("HOST_XDG_DATA_HOME").expect("a scratch data folder"));
+        let clip = data.join("clip.mp4");
+        std::fs::write(&clip, b"clip").unwrap();
+        super::trash(&clip).unwrap();
+        assert!(!clip.exists());
+        assert_eq!(std::fs::read(data.join("Trash/files/clip.mp4")).unwrap(), b"clip");
+        assert!(data.join("Trash/info/clip.mp4.trashinfo").exists());
+    }
+
     use super::*;
 
     // the Trash spec by hand: the clip is moved (never deleted) and the .trashinfo says where it came from
+    #[test]
+    fn a_copy_across_mounts_keeps_the_clip_until_the_copy_is_whole() {
+        let d = std::env::temp_dir().join(format!("echo-trash-copy-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        std::fs::create_dir_all(d.join("files")).unwrap();
+        let clip = d.join("clip.mp4");
+        std::fs::write(&clip, vec![7u8; 100_000]).unwrap();
+        super::copy_then_remove(&clip, &d.join("files/clip.mp4")).unwrap();
+        assert!(!clip.exists() && std::fs::read(d.join("files/clip.mp4")).unwrap() == vec![7u8; 100_000]);
+        // a Trash that can't be written: the clip stays, no half copy is left
+        std::fs::write(&clip, b"x").unwrap();
+        assert!(super::copy_then_remove(&clip, &d.join("no-such-folder/clip.mp4")).is_err());
+        assert!(clip.exists());
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
     #[test]
     fn spec_trash_moves_the_clip_and_never_deletes_it() {
         let d = std::env::temp_dir().join(format!("echo-trash-test-{}", std::process::id()));

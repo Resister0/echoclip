@@ -76,6 +76,14 @@ mod imp {
         } else if let Some(t) = out("xclip", &["-selection", "clipboard", "-t", "TARGETS", "-o"]) {
             (t, Box::new(|ty| out("xclip", &["-selection", "clipboard", "-t", ty, "-o"])))
         } else {
+            // 16 Dec 2026: the Flatpak on X11 has neither (wl-paste fails there): copied FILES come straight from the
+            // clipboard (linuxutil::clip_read_files); a copied picture still needs a tool
+            #[cfg(target_os = "linux")]
+            if let Ok(f) = echo_core::linuxutil::clip_read_files() {
+                if !f.is_empty() {
+                    return Got::Files(f);
+                }
+            }
             let have = |p: &str| Command::new(p).arg("--version").stdout(Stdio::null()).stderr(Stdio::null()).status().is_ok();
             return if have("wl-paste") || have("xclip") { Got::Nothing } else { Got::NoTool };
         };

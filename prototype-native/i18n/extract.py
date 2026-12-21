@@ -198,10 +198,14 @@ def rs_texts(src):
 # why an upload failed, word for word into the log and Send log: stays English
 AUTOCLIP_LINE = re.compile(r'^\s*\("auto_|\bname: "|set_status\(|toast\(|return "|=> "|^\s*"[^"]*",?\s*$')
 LOG_ONLY = ["no answer for a part", "no upload id", "part answered {}: {}", "the copy is shorter than expected", "{} bytes sent, Echo Cloud has {}"]
-EXTRA = ["CLIPS", "FOLDERS", "TAGS", "RECORDING", "STORAGE", "APP", "Off - click to set"]
+EXTRA = ["CLIPS", "FOLDERS", "TAGS", "RECORDING", "STORAGE", "APP", "Off - click to set",
+         "Death", "Knocked out", "Arrested"]  # Rob Run's mark labels (autoclip/robrun.rs hit(...))
 # badge names and what they mean come from the server (cloud/src/badges.js)
 # the Tidy up tags (tidy.rs): one capital word each looks like a constant to NOT_TEXT, so they stayed English
 EXTRA += ["ORIGINAL", "EDIT"]
+# built while Echo runs (lib_set.rs done_text, autoclip not_installed), so the code never has them in one piece
+EXTRA += ["{} clip{} moved into game folders", "{} old clip{} moved to the {}", "{} clip{} moved into game folders - {} couldn't be{}", "{} old clip{} moved to the {} - {} couldn't be{}"]
+EXTRA += ["Counter-Strike 2 isn't installed on this PC", "Dota 2 isn't installed on this PC", "Steam isn't installed on this PC"]
 EXTRA += ["Echo team", "Works on Echo", "Early Supporter", "Paid for Echo when it was new", "Supporter", "Helps pay for Echo", "Tester", "Runs the beta builds and reports bugs", "Clipper of the week", "Won clip of the week in the Echo Discord", "Booster", "Boosts the Echo Discord", "Early", "Made a profile in Echo's first year"]
 
 def main():

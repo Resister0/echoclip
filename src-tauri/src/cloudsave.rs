@@ -120,7 +120,7 @@ impl Recorder {
     }
 
     /// The most lines a copy keeps: 1440 with Echo Premium and the switch in Settings > Cloud, else 1080.
-    fn copy_lines(&self) -> u32 {
+    pub(crate) fn copy_lines(&self) -> u32 {
         let cfg = self.settings();
         if !cfg.cloud_1440 || cfg.ec_token.is_empty() { return 1080; }
         if super::ec_premium().is_none() { let _ = self.echocloud_me(); }
@@ -1164,6 +1164,12 @@ mod cloud_copy_tests {
         let Ok(dir) = std::env::var("ECHO_CC_DIR") else { return };
         let mut cfg = crate::settings::Settings::default();
         cfg.clips_dir = dir.clone();
+        // ECHO_CC_1440=1: like an account with Echo Premium and the 1440p switch on
+        if std::env::var("ECHO_CC_1440").is_ok() {
+            cfg.cloud_1440 = true;
+            cfg.ec_token = "t".into();
+            crate::recorder::echocloud::set_ec_premium(true);
+        }
         let rec = Recorder::new(cfg);
         let mut clips: Vec<PathBuf> = fs::read_dir(&dir).unwrap().flatten().map(|e| e.path()).filter(|p| p.extension().is_some_and(|x| x == "mp4")).collect();
         clips.sort();
