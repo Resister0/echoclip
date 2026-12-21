@@ -9,11 +9,12 @@ import { Tr } from "i18n.slint"; // app languages (src/i18n.rs)
 
 export struct SuStep {
     name: string,     // in the rail
-    head: string,     // the step's heading on the right ("Your microphone")
+    head: string,     // the step's heading on the right ("Your audio")
     intro: string,
     optional: bool,
     lang: bool,       // the Language step: the language list instead of rows
     icon: string,     // an icon path (24 x 24)
+    compact: bool,    // tighter rows, segmented picks beside their label (the Audio step: five rows in a small window)
 }
 
 export struct LangItem {
@@ -473,6 +474,8 @@ export component SetupLayer inherits Rectangle {
                             if r.kind != "qopt" && r.kind != "qnote": RowView {
                                 r: r;
                                 last: i == Su.boxes[Su.step].rows.length - 1;
+                                wide: r.kind == "seg";
+                                dense: Su.steps[Su.step].compact;
                             }
                         }
                     }

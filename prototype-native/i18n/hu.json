@@ -3496,7 +3496,17 @@
   "Esc": "Esc",
   "exact frames while moving again": "újra pontos képkockák húzás közben",
   "keyframes while moving, the exact frame when the mouse rests": "kulcskockák húzás közben, a pontos képkocka, amikor az egér megáll",
-  "up to ≈ {}": "legfeljebb ≈ {}"
+  "up to ≈ {}": "legfeljebb ≈ {}",
+  "Custom mix from Settings › Audio - pick one to replace it.": "Egyéni keverék a Beállítások › Hang menüből - válassz egyet a lecseréléséhez.",
+  "Everything on the PC": "Minden a PC-n",
+  "Everything you hear on this PC, like Discord, music, browsers and notifications.": "Minden, amit ezen a PC-n hallasz, például Discord, zene, böngészők és értesítések.",
+  "Game + voice chat": "Játék + hangcsevegés",
+  "Game sound and voice chat (Discord, TeamSpeak, Teams…). Music and browsers stay out of the mix.": "Csak a játék hangja és a hangcsevegés (Discord, TeamSpeak, Teams…). A zene és a böngészők kimaradnak a keverékből.",
+  "Game sound only: Discord, music, browsers and other apps stay out of the mix.": "Csak a játék hangja: a Discord, a zene, a böngészők és más appok kimaradnak a keverékből.",
+  "Only the game": "Csak a játék",
+  "Pick when Echo records and what its clips hear. Everything can be fine-tuned later in Settings.": "Válaszd ki, mikor rögzít az Echo, és mit hallanak a klipjei. Minden később finomhangolható a Beállításokban.",
+  "Sound in clips": "Hang a klipekben",
+  "Your audio": "A hangod"
  },
  "version": 27
 }

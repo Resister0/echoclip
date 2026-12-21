@@ -3539,7 +3539,17 @@
   "Esc": "Esc",
   "exact frames while moving again": "знову точні кадри під час перетягування",
   "keyframes while moving, the exact frame when the mouse rests": "ключові кадри під час перетягування, точний кадр, коли миша зупиняється",
-  "up to ≈ {}": "до ≈ {}"
+  "up to ≈ {}": "до ≈ {}",
+  "Custom mix from Settings › Audio - pick one to replace it.": "Власний мікс із Налаштування › Звук - виберіть один варіант, щоб замінити його.",
+  "Everything on the PC": "Усе на ПК",
+  "Everything you hear on this PC, like Discord, music, browsers and notifications.": "Усе, що чути на цьому ПК: Discord, музика, браузери та сповіщення.",
+  "Game + voice chat": "Гра + голосовий чат",
+  "Game sound and voice chat (Discord, TeamSpeak, Teams…). Music and browsers stay out of the mix.": "Лише звук гри та голосовий чат (Discord, TeamSpeak, Teams…). Музика й браузери до міксу не потрапляють.",
+  "Game sound only: Discord, music, browsers and other apps stay out of the mix.": "Лише звук гри: Discord, музика, браузери та інші програми до міксу не потрапляють.",
+  "Only the game": "Лише гра",
+  "Pick when Echo records and what its clips hear. Everything can be fine-tuned later in Settings.": "Виберіть, коли Echo записує і що чути в його кліпах. Усе можна потім точно налаштувати в Налаштуваннях.",
+  "Sound in clips": "Звук у кліпах",
+  "Your audio": "Ваш звук"
  },
  "version": 44
 }

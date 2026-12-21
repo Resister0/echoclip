@@ -140,5 +140,7 @@
  "its 1 clip is already in Echo",
  "settings",
  "shots",
- "{} couldn't be imported - {}"
+ "{} couldn't be imported - {}",
+ "Your microphone",
+ "Your voice goes on its own track, so you can turn it down or off later in the editor."
 ]

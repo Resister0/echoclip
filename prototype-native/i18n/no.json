@@ -3539,7 +3539,17 @@
   "Esc": "Esc",
   "exact frames while moving again": "nøyaktige bilder igjen under draing",
   "keyframes while moving, the exact frame when the mouse rests": "nøkkelbilder under draing, det nøyaktige bildet når musen står stille",
-  "up to ≈ {}": "opptil ≈ {}"
+  "up to ≈ {}": "opptil ≈ {}",
+  "Custom mix from Settings › Audio - pick one to replace it.": "Egen miks fra Innstillinger › Lyd - velg en for å erstatte den.",
+  "Everything on the PC": "Alt på PC-en",
+  "Everything you hear on this PC, like Discord, music, browsers and notifications.": "Alt du hører på denne PC-en, som Discord, musikk, nettlesere og varsler.",
+  "Game + voice chat": "Spill + talechat",
+  "Game sound and voice chat (Discord, TeamSpeak, Teams…). Music and browsers stay out of the mix.": "Bare spilllyd og talechat (Discord, TeamSpeak, Teams…). Musikk og nettlesere holdes utenfor miksen.",
+  "Game sound only: Discord, music, browsers and other apps stay out of the mix.": "Bare spilllyd: Discord, musikk, nettlesere og andre apper holdes utenfor miksen.",
+  "Only the game": "Bare spillet",
+  "Pick when Echo records and what its clips hear. Everything can be fine-tuned later in Settings.": "Velg når Echo tar opp og hva klippene hører. Alt kan finjusteres senere under Innstillinger.",
+  "Sound in clips": "Lyd i klipp",
+  "Your audio": "Lyden din"
  },
  "version": 45
 }

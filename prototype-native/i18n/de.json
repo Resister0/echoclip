@@ -3539,7 +3539,17 @@
   "Esc": "Esc",
   "exact frames while moving again": "wieder genaue Bilder beim Ziehen",
   "keyframes while moving, the exact frame when the mouse rests": "Schlüsselbilder beim Ziehen, das genaue Bild, wenn die Maus ruht",
-  "up to ≈ {}": "bis zu ≈ {}"
+  "up to ≈ {}": "bis zu ≈ {}",
+  "Custom mix from Settings › Audio - pick one to replace it.": "Eigener Mix aus Einstellungen › Audio - wähle einen, um ihn zu ersetzen.",
+  "Everything on the PC": "Alles auf dem PC",
+  "Everything you hear on this PC, like Discord, music, browsers and notifications.": "Alles, was du auf diesem PC hörst, wie Discord, Musik, Browser und Benachrichtigungen.",
+  "Game + voice chat": "Spiel + Sprachchat",
+  "Game sound and voice chat (Discord, TeamSpeak, Teams…). Music and browsers stay out of the mix.": "Nur Spielsound und Sprachchat (Discord, TeamSpeak, Teams…). Musik und Browser bleiben außen vor.",
+  "Game sound only: Discord, music, browsers and other apps stay out of the mix.": "Nur Spielsound: Discord, Musik, Browser und andere Apps bleiben außen vor.",
+  "Only the game": "Nur das Spiel",
+  "Pick when Echo records and what its clips hear. Everything can be fine-tuned later in Settings.": "Lege fest, wann Echo aufnimmt und was seine Clips hören. Alles lässt sich später in den Einstellungen feinjustieren.",
+  "Sound in clips": "Ton in Clips",
+  "Your audio": "Dein Ton"
  },
  "version": 44
 }

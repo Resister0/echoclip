@@ -3539,7 +3539,17 @@
   "Esc": "Esc",
   "exact frames while moving again": "lại hiển thị khung hình chính xác khi kéo",
   "keyframes while moving, the exact frame when the mouse rests": "khung hình chính khi kéo, khung hình chính xác khi chuột dừng",
-  "up to ≈ {}": "tối đa ≈ {}"
+  "up to ≈ {}": "tối đa ≈ {}",
+  "Custom mix from Settings › Audio - pick one to replace it.": "Bản trộn tùy chỉnh từ Cài đặt › Âm thanh - chọn một tùy chọn để thay thế.",
+  "Everything on the PC": "Mọi thứ trên PC",
+  "Everything you hear on this PC, like Discord, music, browsers and notifications.": "Mọi thứ bạn nghe trên PC này, như Discord, nhạc, trình duyệt và thông báo.",
+  "Game + voice chat": "Game + trò chuyện thoại",
+  "Game sound and voice chat (Discord, TeamSpeak, Teams…). Music and browsers stay out of the mix.": "Chỉ âm thanh game và trò chuyện thoại (Discord, TeamSpeak, Teams…). Nhạc và trình duyệt không nằm trong bản trộn.",
+  "Game sound only: Discord, music, browsers and other apps stay out of the mix.": "Chỉ âm thanh game: Discord, nhạc, trình duyệt và các ứng dụng khác không nằm trong bản trộn.",
+  "Only the game": "Chỉ game",
+  "Pick when Echo records and what its clips hear. Everything can be fine-tuned later in Settings.": "Chọn thời điểm Echo ghi và những gì clip của bạn nghe được. Mọi thứ đều có thể tinh chỉnh sau trong Cài đặt.",
+  "Sound in clips": "Âm thanh trong clip",
+  "Your audio": "Âm thanh của bạn"
  },
  "version": 41
 }

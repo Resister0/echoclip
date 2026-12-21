@@ -3539,7 +3539,17 @@
   "Esc": "Esc",
   "exact frames while moving again": "vėl tikslūs kadrai velkant",
   "keyframes while moving, the exact frame when the mouse rests": "pagrindiniai kadrai velkant, tikslus kadras, kai pelė sustoja",
-  "up to ≈ {}": "iki ≈ {}"
+  "up to ≈ {}": "iki ≈ {}",
+  "Custom mix from Settings › Audio - pick one to replace it.": "Pasirinktinis miksas iš Nustatymai › Garsas - pasirink vieną, kad jį pakeistum.",
+  "Everything on the PC": "Viskas kompiuteryje",
+  "Everything you hear on this PC, like Discord, music, browsers and notifications.": "Viskas, ką girdi šiame kompiuteryje: Discord, muzika, naršyklės ir pranešimai.",
+  "Game + voice chat": "Žaidimas + balso pokalbiai",
+  "Game sound and voice chat (Discord, TeamSpeak, Teams…). Music and browsers stay out of the mix.": "Tik žaidimo garsas ir balso pokalbiai (Discord, TeamSpeak, Teams…). Muzika ir naršyklės į miksą nepatenka.",
+  "Game sound only: Discord, music, browsers and other apps stay out of the mix.": "Tik žaidimo garsas: Discord, muzika, naršyklės ir kitos programos į miksą nepatenka.",
+  "Only the game": "Tik žaidimas",
+  "Pick when Echo records and what its clips hear. Everything can be fine-tuned later in Settings.": "Pasirink, kada Echo įrašinėja ir ką girdi jo klipai. Viską vėliau galima tiksliai sureguliuoti Nustatymuose.",
+  "Sound in clips": "Garsas klipuose",
+  "Your audio": "Tavo garsas"
  },
  "version": 46
 }

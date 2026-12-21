@@ -3539,7 +3539,17 @@
   "Esc": "Esc",
   "exact frames while moving again": "ドラッグ中も再び正確なフレームを表示",
   "keyframes while moving, the exact frame when the mouse rests": "ドラッグ中はキーフレーム、マウスを止めると正確なフレーム",
-  "up to ≈ {}": "最大 ≈ {}"
+  "up to ≈ {}": "最大 ≈ {}",
+  "Custom mix from Settings › Audio - pick one to replace it.": "設定 › 音声のカスタムミックスです - 選ぶと置き換わります。",
+  "Everything on the PC": "PC のすべての音",
+  "Everything you hear on this PC, like Discord, music, browsers and notifications.": "Discord、音楽、ブラウザー、通知など、この PC で聞こえるすべての音。",
+  "Game + voice chat": "ゲーム＋ボイスチャット",
+  "Game sound and voice chat (Discord, TeamSpeak, Teams…). Music and browsers stay out of the mix.": "ゲーム音とボイスチャット（Discord、TeamSpeak、Teams…）のみ。音楽とブラウザーはミックスに含まれません。",
+  "Game sound only: Discord, music, browsers and other apps stay out of the mix.": "ゲーム音のみ。Discord、音楽、ブラウザー、その他のアプリはミックスに含まれません。",
+  "Only the game": "ゲームのみ",
+  "Pick when Echo records and what its clips hear. Everything can be fine-tuned later in Settings.": "Echo が録画するタイミングと、クリップに含める音を選びます。あとから設定で細かく調整できます。",
+  "Sound in clips": "クリップの音",
+  "Your audio": "音声"
  },
  "version": 45
 }

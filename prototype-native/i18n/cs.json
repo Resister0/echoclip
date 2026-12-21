@@ -3436,7 +3436,17 @@
   "Esc": "Esc",
   "exact frames while moving again": "znovu přesné snímky při tažení",
   "keyframes while moving, the exact frame when the mouse rests": "klíčové snímky při tažení, přesný snímek, když se myš zastaví",
-  "up to ≈ {}": "až ≈ {}"
+  "up to ≈ {}": "až ≈ {}",
+  "Custom mix from Settings › Audio - pick one to replace it.": "Vlastní mix z Nastavení › Zvuk - vyber jednu možnost a nahradíš ho.",
+  "Everything on the PC": "Vše na PC",
+  "Everything you hear on this PC, like Discord, music, browsers and notifications.": "Vše, co slyšíš na tomto PC, jako Discord, hudba, prohlížeče a oznámení.",
+  "Game + voice chat": "Hra + hlasový chat",
+  "Game sound and voice chat (Discord, TeamSpeak, Teams…). Music and browsers stay out of the mix.": "Jen zvuk hry a hlasový chat (Discord, TeamSpeak, Teams…). Hudba a prohlížeče zůstanou mimo mix.",
+  "Game sound only: Discord, music, browsers and other apps stay out of the mix.": "Jen zvuk hry: Discord, hudba, prohlížeče a další aplikace zůstanou mimo mix.",
+  "Only the game": "Jen hra",
+  "Pick when Echo records and what its clips hear. Everything can be fine-tuned later in Settings.": "Vyber, kdy Echo nahrává a co jeho klipy slyší. Všechno doladíš později v Nastavení.",
+  "Sound in clips": "Zvuk v klipech",
+  "Your audio": "Tvůj zvuk"
  },
  "version": 9
 }

@@ -3539,7 +3539,17 @@
   "Esc": "Esc",
   "exact frames while moving again": "weer exacte frames tijdens het slepen",
   "keyframes while moving, the exact frame when the mouse rests": "keyframes tijdens het slepen, het exacte frame als de muis stilstaat",
-  "up to ≈ {}": "tot ≈ {}"
+  "up to ≈ {}": "tot ≈ {}",
+  "Custom mix from Settings › Audio - pick one to replace it.": "Eigen mix uit Instellingen › Audio - kies er een om die te vervangen.",
+  "Everything on the PC": "Alles op de pc",
+  "Everything you hear on this PC, like Discord, music, browsers and notifications.": "Alles wat je op deze pc hoort, zoals Discord, muziek, browsers en meldingen.",
+  "Game + voice chat": "Game + spraakchat",
+  "Game sound and voice chat (Discord, TeamSpeak, Teams…). Music and browsers stay out of the mix.": "Alleen gamegeluid en spraakchat (Discord, TeamSpeak, Teams…). Muziek en browsers blijven buiten de mix.",
+  "Game sound only: Discord, music, browsers and other apps stay out of the mix.": "Alleen gamegeluid: Discord, muziek, browsers en andere apps blijven buiten de mix.",
+  "Only the game": "Alleen de game",
+  "Pick when Echo records and what its clips hear. Everything can be fine-tuned later in Settings.": "Kies wanneer Echo opneemt en wat de clips horen. Alles kun je later fijn afstellen in Instellingen.",
+  "Sound in clips": "Geluid in clips",
+  "Your audio": "Je audio"
  },
  "version": 44
 }

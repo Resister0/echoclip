@@ -520,6 +520,8 @@ export component RowView inherits TouchArea {
     property <bool> hov: root.flat && root.has-hover && root.plain && !root.r.dep;
     // D natural (11 Nov 2026): page column >= 1000 px -> controls sit right of their label, texts stop at 640 px
     in property <bool> wide;
+    // tighter top/bottom padding: the setup's Audio step fits the smallest window with five rows (18 Dec 2026)
+    in property <bool> dense;
     in property <length> tw: 200px;
     property <length> desc-max: root.wide ? 640px : 100000px;
     // theme cards (13 Nov 2026): a fixed height, the mini preview 1.2x the old 200 px card's
@@ -544,8 +546,8 @@ export component RowView inherits TouchArea {
     lay := VerticalLayout {
         padding-left: root.flat ? 12px : 0;
         padding-right: root.flat ? 12px : 0;
-        padding-top: root.r.kind == "presets" || root.r.kind == "themes" || root.r.kind == "usage" ? 12px : 14px;
-        padding-bottom: root.r.kind == "presets" || root.r.kind == "themes" || root.r.kind == "usage" ? 12px : 14px;
+        padding-top: root.dense ? 8px : root.r.kind == "presets" || root.r.kind == "themes" || root.r.kind == "usage" ? 12px : 14px;
+        padding-bottom: root.dense ? 8px : root.r.kind == "presets" || root.r.kind == "themes" || root.r.kind == "usage" ? 12px : 14px;
         opacity: root.r.dep ? 0.45 : 1;
         // label + controls on one line
         // Slint 1.18 measures a layout that sits directly in an `if` without its width: wrapped labels counted as one line,

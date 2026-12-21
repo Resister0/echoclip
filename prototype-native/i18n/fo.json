@@ -3539,7 +3539,17 @@
   "Esc": "Esc",
   "exact frames while moving again": "aftur neyvar myndir, meðan dregið verður",
   "keyframes while moving, the exact frame when the mouse rests": "lyklamyndir, meðan dregið verður, neyva myndin, tá ið músin liggur still",
-  "up to ≈ {}": "upp í ≈ {}"
+  "up to ≈ {}": "upp í ≈ {}",
+  "Custom mix from Settings › Audio - pick one to replace it.": "Egin blanding frá Stillingar › Ljóð - vel eina til at skifta henni út.",
+  "Everything on the PC": "Alt á telduni",
+  "Everything you hear on this PC, like Discord, music, browsers and notifications.": "Alt, sum tú hoyrir á hesari telduni, t.d. Discord, tónleikaforrit, kagar og fráboðanir.",
+  "Game + voice chat": "Spæl + talusamrøða",
+  "Game sound and voice chat (Discord, TeamSpeak, Teams…). Music and browsers stay out of the mix.": "Bara spæljóð og talusamrøða (Discord, TeamSpeak, Teams…). Tónleikaforrit og kagar verða uttanfyri blandingina.",
+  "Game sound only: Discord, music, browsers and other apps stay out of the mix.": "Bara spæljóð: Discord, tónleikaforrit, kagar og onnur forrit verða uttanfyri blandingina.",
+  "Only the game": "Bara spælið",
+  "Pick when Echo records and what its clips hear. Everything can be fine-tuned later in Settings.": "Vel, nær Echo tekur upp og hvat klippini hoyra. Alt kann stillast fínt seinni í Stillingum.",
+  "Sound in clips": "Ljóð í klippum",
+  "Your audio": "Títt ljóð"
  },
  "version": 44
 }
