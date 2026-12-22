@@ -2,19 +2,21 @@
 // who can comment on my clips) and the people I blocked, plus everything the account has as one file to download.
 // Deleting the account stays POST /account/delete and unlinking Discord POST /discord/unlink (index.js / discord.js).
 import { offPolar } from "./planstate.js";
+import { LINKCARD } from "./linkcard.js";
 import { WALL_MODES, wallMode } from "./wall.js";
 
 const now = () => Math.floor(Date.now() / 1000);
 /// profiles: listed = found in Community search and "active this week", and search engines may show the page;
 /// counts = followers and views on the page; fshow = I show up in the follower lists of pages I follow (NULL = not asked yet,
-/// 0 = no / the notice closed, 1 = yes - followers.js); clipcm = who can comment on my public clips (numbers as the wall: 0 off, 1 all, 2 people I follow)
-export const SETTINGS_COLUMNS = [["listed", "INTEGER NOT NULL DEFAULT 1"], ["counts", "INTEGER NOT NULL DEFAULT 1"], ["clipcm", "INTEGER NOT NULL DEFAULT 1"], ["fshow", "INTEGER"]];
+/// 0 = no / the notice closed, 1 = yes - followers.js); linkcard = what the card of my links shows in Discord (linkcard.js); clipcm = who can comment on my public clips (numbers as the wall: 0 off, 1 all, 2 people I follow)
+export const SETTINGS_COLUMNS = [["listed", "INTEGER NOT NULL DEFAULT 1"], ["counts", "INTEGER NOT NULL DEFAULT 1"], ["clipcm", "INTEGER NOT NULL DEFAULT 1"], ["fshow", "INTEGER"], ["linkcard", "INTEGER NOT NULL DEFAULT 1"]];
 const MODE_NAME = Object.fromEntries(Object.entries(WALL_MODES).map(([k, v]) => [v, k]));
 
 /// a profile row -> what the page shows (a missing column = the old behaviour: shown, counted, everybody comments)
 export function privacyOf(p) {
   const n = (v, d) => (v === undefined || v === null ? d : Number(v));
-  return { listed: !!n(p.listed, 1), counts: !!n(p.counts, 1), follows: n(p.fshow, 0) === 1, clips: MODE_NAME[n(p.clipcm, 1)] || "all", wall: MODE_NAME[n(p.wall, 0)] || "off" };
+  return { listed: !!n(p.listed, 1), counts: !!n(p.counts, 1), follows: n(p.fshow, 0) === 1, clips: MODE_NAME[n(p.clipcm, 1)] || "all", wall: MODE_NAME[n(p.wall, 0)] || "off",
+    card: n(p.linkcard, 1) ? "banner" : "colours" };
 }
 /// what the page sent -> the columns to change; only what's there and valid, anything else is left out
 export function privacyChanges(b) {
@@ -23,6 +25,7 @@ export function privacyChanges(b) {
   if (typeof b.counts === "boolean") out.counts = b.counts ? 1 : 0;
   if (typeof b.follows === "boolean") out.fshow = b.follows ? 1 : 0;
   if (wallMode(b.clips) !== null) out.clipcm = wallMode(b.clips);
+  if (Object.hasOwn(LINKCARD, String(b.card))) out.linkcard = LINKCARD[b.card];
   if (wallMode(b.wall) !== null) out.wall = wallMode(b.wall);
   return out;
 }
@@ -45,7 +48,7 @@ export async function settingsGet(env, user, L) {
     blocks: (await blockList(env, user.id)).map((b) => ({ handle: b.handle, name: b.name || b.handle, avatar: b.avatar ? `/u/${b.handle}/avatar.jpg?v=${b.avatar}` : "", at: b.at })),
   };
 }
-/// POST /my/settings { listed?, counts?, follows?, clips?, wall? }
+/// POST /my/settings { listed?, counts?, follows?, clips?, wall?, card? }
 export async function settingsSave(env, user, b) {
   const c = privacyChanges(b), keys = Object.keys(c);
   if (!keys.length) return { error: "Nothing to change", status: 400 };

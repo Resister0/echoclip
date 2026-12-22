@@ -1792,6 +1792,12 @@ impl Store {
                     ),
                 ];
                 if accs.iter().any(|a| a["provider"] == "echocloud") { links.insert(1, p1440); }
+                // kept with the profile on the server, like the rows in Settings > Community (community/privacy.rs)
+                if let Some(value) = crate::community::privacy::card(&crate::community::privacy::got()) {
+                    let opts = crate::community::privacy::CARD.iter().map(|(v, l)| opt(v, l)).collect();
+                    let sub = "What Discord shows above your clip: the banner of your profile, or its colours. A banner is part of Echo Premium.".into();
+                    links.insert(1, R { kind: "seg", key: "co_card".into(), label: "Card of your links in Discord".into(), sub, value, opts, col: true, ..Default::default() });
+                }
                 let others = vec![
                     self.sw("cloud_download", "Get clips from my other PCs", "New clips uploaded by Echo on another PC (or Linux) download here by themselves. Off: they stay in the cloud and play from there"),
                     self.button("Sync now", "Syncs every 5 minutes and right after you save a clip", "Sync now", "syncnow"),

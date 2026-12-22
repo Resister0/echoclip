@@ -5,6 +5,7 @@ internal builds). Release builds since the open-source switch come from this rep
 
 ## Echo Cloud - Next
 ### New
+- Share links in Discord have a big card: your picture, the title, the clip and buttons to follow you and to get Echo, with the stripe in your profile's colour. With Echo Premium your banner is on top
 - Testers (the Tester badge) get Echo Premium's profile looks: themes, avatar frames, an uploaded song and the rest of the Customise page
 - Songs on profiles play by themselves when the page opens, with a volume control like Echo's player (it starts at a comfortable level and is remembered). Turn it off in Settings > Songs on profiles. Spotify songs still wait for their play button
 - The Community page has a new look: this week's best clips first, game pages with the game's own icon, and clips that play when you point at them
@@ -60,7 +61,10 @@ internal builds). Release builds since the open-source switch come from this rep
 - Settings > Echo Profile > "Open my page" shows your whole page inside Echo, as on the website: background, banner, frame, badges, song, clips per game, boxes and wall. From there you can open the pages of people who follow you or wrote on your wall, follow them, and write on their wall
 - Community inside Echo, if you want it (off until you turn it on in the setup or in Settings > Community; Echo asks you once): while Home is open the sidebar has This week, New, Most watched, Following and Games, with clips other players posted. A clip opens and plays in Echo, with its comments: like, answer and follow right there. Names and pictures have the colours and moving frames their owners picked, and a click on one opens that person's page. Your own picture sits in the top bar, with your page, Activity, your links and your account behind it. "Post a clip" (or "Post" next to a clip on Home) picks one from your PC, gives it a title, a description and a game, and uploads it if it has no link yet; "Edit" changes all of that later. Who finds your page, who may comment and who you blocked are in Settings > Community. Off, Echo looks as before
 - Record whole games: "Wait before recording" (30 s to 5 min) in Settings > Quality > Recording. A game you close before that isn't recorded
+- Settings > Cloud > Share links: "Card of your links in Discord" - the banner of your profile above the clip, or only your colours
 ### Changed
+- Profiles and clip pages in Echo: the Follow button has its icon, like on the website
+- The question whether you want Community comes sooner after Echo starts
 - The mouse's back and forward buttons work in the whole app: back closes what's open on top (a clip, the editor, a menu) and then goes through the pages you were on, forward goes the other way
 - The clips list has the same slim scrollbar as the sidebar, and it's only there when there is more to see
 - Home without Community has no "Community" word above your games any more
@@ -76,6 +80,9 @@ internal builds). Release builds since the open-source switch come from this rep
 - The mic menu in the top bar has an icon on each row, the same volume slider as Settings > Audio, and Audio settings… shows it opens a page
 - Editor: moving the play head while a clip plays no longer stops it - it plays on from where you let go. Pressing a piece still pauses
 ### Fixed
+- Your own profile in Echo keeps its Customise and Edit profile buttons after you changed something (it could say Follow), and going back to it right after Edit profile shows all of it, banner too
+- Windows: if the graphics card's video encoder hangs while recording, Echo restarts the recorder after 30 seconds instead of recording only sound
+- Windows: when recording started in the middle of a busy scene, Echo sometimes recorded only the sound, and every clip failed with "ffmpeg failed to join the clip" until the recorder was restarted
 - A clip that's only in the cloud shows its star and Copy menu whole while you point at its card
 - Settings > Capture Hotkeys > "Show keys on clips" can be switched on (it said "unknown setting")
 - Clouds: when Echo can't make a link on your own cloud, it says so in plain words, and the copy it made for that link doesn't stay behind

@@ -4,6 +4,7 @@
 // boxes. Files live in R2 under look/<user>/<kind>. A plan that ends falls back to the free look; the files stay.
 import { picNo } from "./picno.js";
 import { wallMode } from "./wall.js";
+import { sizeOf, STRIP } from "./linkcard.js";
 import { linkOf, songLink, songOf } from "./song.js";
 import { BOX_KEYS, cleanTheme, nameLook, presetsNow, SCHEMA, themeColumns, themeOf, themeStyle } from "./theme.js";
 const now = () => Math.floor(Date.now() / 1000);
@@ -11,7 +12,7 @@ const now = () => Math.floor(Date.now() / 1000);
 export const LOOK_COLUMNS = [["bg", "TEXT"], ["bgv", "INTEGER NOT NULL DEFAULT 0"], ["bgstill", "TEXT"], ["banner", "TEXT"], ["bannerv", "INTEGER NOT NULL DEFAULT 0"],
   ["av", "TEXT"], ["avv", "INTEGER NOT NULL DEFAULT 0"], ["grad", "INTEGER NOT NULL DEFAULT 0"], ["ringstyle", "TEXT"], ["featured", "TEXT"], ["cases", "TEXT"], ["theme", "TEXT"],
   ...BOX_KEYS.map((k) => [`bp${k}`, "TEXT"]), ["bpv", "INTEGER NOT NULL DEFAULT 0"], ["card", "TEXT"], ["cardv", "INTEGER NOT NULL DEFAULT 0"],
-  ["song", "TEXT"], ["songv", "INTEGER NOT NULL DEFAULT 0"]];
+  ["song", "TEXT"], ["songv", "INTEGER NOT NULL DEFAULT 0"], ["strip", "TEXT"], ["stripv", "INTEGER NOT NULL DEFAULT 0"]];
 
 /// what may be uploaded: the column it's kept in, the biggest size, the kinds of file
 const MEDIA = {
@@ -24,7 +25,9 @@ const MEDIA = {
 MEDIA.ncard = { col: "card", max: 1_300_000, types: ["image/webp", "image/jpeg", "image/png", "image/gif", "video/webm", "video/mp4"] };
 // song = an MP3 or WAV that plays on the profile page when a visitor presses play (song.js)
 MEDIA.song = { col: "song", max: 15_000_000, types: ["audio/mpeg", "audio/wav"] };
-const VER = { bg: "bgv", bgstill: "bgv", banner: "bannerv", av: "avv", ncard: "cardv", song: "songv" };
+// strip = the banner cut for the card of my links in Discord (linkcard.js); the Customise page makes it from the banner
+MEDIA.strip = { col: "strip", max: 300_000, types: ["image/webp", "image/png"] };
+const VER = { strip: "stripv", bg: "bgv", bgstill: "bgv", banner: "bannerv", av: "avv", ncard: "cardv", song: "songv" };
 // a picture behind each box (bp-games, bp-numbers, ...), small: the box's own panel colour lies over it
 for (const k of BOX_KEYS) { MEDIA[`bp-${k}`] = { col: `bp${k}`, max: 700_000, types: ["image/webp", "image/jpeg", "image/png"] }; VER[`bp-${k}`] = "bpv"; }
 // the About text went (the bio says it); its links stand under the bio, so About isn't a box any more
@@ -68,7 +71,7 @@ export async function lookMedia(req, user, env, url, L) {
   const paused = await L.suspension(env, user.id);
   if (paused) return L.fail(L.suspendedText(paused), 403);
   if (url.searchParams.get("remove")) {
-    const kinds = kind === "bg" ? ["bg", "bgstill"] : [kind];
+    const kinds = kind === "bg" ? ["bg", "bgstill"] : kind === "banner" ? ["banner", "strip"] : [kind];
     for (const k of kinds) await env.BUCKET.delete(`look/${user.id}/${k}`);
     await env.DB.prepare(`UPDATE profiles SET ${kinds.map((k) => `${MEDIA[k].col} = NULL`).join(", ")}, updated = ? WHERE user_id = ?`).bind(now(), user.id).run();
     return L.json({ ok: true });
@@ -80,9 +83,12 @@ export async function lookMedia(req, user, env, url, L) {
   if (bytes.length > m.max) return L.fail(tooBig(m.max), 413);
   const type = bytes.length > 100 ? sniff(bytes) : "";
   if (!m.types.includes(type)) return L.fail(kind === "song" ? "That needs to be an MP3 or a WAV file" : kind === "av" ? "That needs to be a short video (WebM / MP4) or a GIF" : kind === "bg" || kind === "ncard" ? "That needs to be a picture, a GIF or a short video" : "That needs to be a picture (WebP, JPEG or PNG)");
+  if (kind === "strip" && (!p.banner || String(sizeOf(bytes)) !== String(STRIP))) return L.fail("That isn't a banner's strip");
   await env.BUCKET.put(`look/${user.id}/${kind}`, bytes, { httpMetadata: { contentType: type } });
   const v = picNo(p[VER[kind]]);
   await env.DB.prepare(`UPDATE profiles SET ${m.col} = ?, ${VER[kind]} = ?, updated = ? WHERE user_id = ?`).bind(type, v, now(), user.id).run();
+  // another banner: the strip of the one before is no longer it
+  if (kind === "banner" && p.strip) await env.DB.prepare("UPDATE profiles SET strip = NULL WHERE user_id = ?").bind(user.id).run();
   return L.json({ ok: true, type, url: `/u/${p.handle}/${kind}?v=${v}` });
 }
 const tooBig = (max) => `That file is too big - up to ${(max / 1e6).toFixed(1).replace(/\.0$/, "")} MB`;
@@ -202,7 +208,7 @@ export async function lookSave(req, user, env, L) {
 export function lookMe(p) {
   const f = (kind, col, v) => (p[col] ? `/u/${p.handle}/${kind}?v=${p[v]}` : "");
   return { featured: p.featured || "", wall: ["off", "all", "follow"][p.wall || 0] || "off", grad: !!p.grad, ringstyle: p.ringstyle || "turn", cases: casesOf(p),
-    card: f("ncard", "card", "cardv"), card_type: p.card || "", song: f("song", "song", "songv"), song_type: p.song || "", song_link: (() => { const s = casesOf(p).song; return s && s.site ? linkOf(s) : ""; })(), boxpics: Object.fromEntries(BOX_KEYS.map((k) => [k, f(`bp-${k}`, `bp${k}`, "bpv")])), bg: f("bg", "bg", "bgv"), bg_type: p.bg || "", bgstill: f("bgstill", "bgstill", "bgv"), banner: f("banner", "banner", "bannerv"), av: f("av", "av", "avv"), av_type: p.av || "",
+    card: f("ncard", "card", "cardv"), card_type: p.card || "", song: f("song", "song", "songv"), song_type: p.song || "", song_link: (() => { const s = casesOf(p).song; return s && s.site ? linkOf(s) : ""; })(), boxpics: Object.fromEntries(BOX_KEYS.map((k) => [k, f(`bp-${k}`, `bp${k}`, "bpv")])), bg: f("bg", "bg", "bgv"), bg_type: p.bg || "", bgstill: f("bgstill", "bgstill", "bgv"), strip: f("strip", "strip", "stripv"), banner: f("banner", "banner", "bannerv"), av: f("av", "av", "avv"), av_type: p.av || "",
     theme: themeOf(p), theme_fields: SCHEMA, theme_boxes: BOX_KEYS, presets: Object.fromEntries(presetsNow().map(([k, x]) => [k, { name: x.name, theme: cleanTheme(x.t) }])),
     labels: MOMENT_LABELS, links: Object.fromEntries(Object.entries(LINKS).map(([k, x]) => [k, x[0]])), setup_fields: SETUP };
 }
@@ -214,7 +220,7 @@ export async function lookDrop(env, userId) {
 /// a moderator clears the look: files, boxes' text, featured clip stays (it's a clip that passed the clip rules)
 export async function lookClear(env, userId) {
   await lookDrop(env, userId);
-  await env.DB.prepare(`UPDATE profiles SET bg = NULL, bgstill = NULL, banner = NULL, av = NULL, cases = NULL, card = NULL, song = NULL, ${BOX_KEYS.map((k) => `bp${k} = NULL`).join(", ")} WHERE user_id = ?`).bind(userId).run();
+  await env.DB.prepare(`UPDATE profiles SET bg = NULL, bgstill = NULL, banner = NULL, strip = NULL, av = NULL, cases = NULL, card = NULL, song = NULL, ${BOX_KEYS.map((k) => `bp${k} = NULL`).join(", ")} WHERE user_id = ?`).bind(userId).run();
 }
 
 /// GET /u/<handle>/card: the small card that opens over a name on clip pages and the Community page. Not a visit; cached 5 minutes.

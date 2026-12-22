@@ -7,7 +7,9 @@ import { EdgeLight } from "edgelight.slint";
 import { Co, CoFace } from "community_parts.slint";
 
 // drawings from the shared icon list (account, tc-bell, sign-out)
-global MeIc {
+export global MeIc {
+    // a person with a plus: follow
+    out property <string> follow: "M10 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8z M3.5 20c0-3.6 2.9-6 6.5-6s6.5 2.4 6.5 6 M19 8v6 M16 11h6";
     out property <string> person: "M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8z M4.5 20c1-3.6 4-5.5 7.5-5.5s6.5 1.9 7.5 5.5";
     out property <string> bell: "M6 16V11a6 6 0 0 1 12 0v5l1.5 2h-15z M10 21h4";
     out property <string> leave: "M10 4H6a1.5 1.5 0 0 0-1.5 1.5v13A1.5 1.5 0 0 0 6 20h4 M15.5 8l4 4-4 4 M19.5 12H10";

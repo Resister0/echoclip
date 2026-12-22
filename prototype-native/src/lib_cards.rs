@@ -456,6 +456,14 @@ fn snap_hook(app: &AppWindow) {
                 let text: slint::SharedString = k.into();
                 win.dispatch_event(slint::platform::WindowEvent::KeyPressed { text: text.clone() });
                 win.dispatch_event(slint::platform::WindowEvent::KeyReleased { text });
+            } else if let ("clickback", [x, y, ms]) = (verb, &v[..]) {
+                // "clickback x y ms" = a click, then the mouse's back button exactly ms later
+                use slint::platform::{PointerEventButton as B, WindowEvent as E};
+                let (position, w2) = (slint::LogicalPosition::new(*x, *y), w.clone());
+                win.dispatch_event(E::PointerMoved { position });
+                win.dispatch_event(E::PointerPressed { position, button: B::Left });
+                win.dispatch_event(E::PointerReleased { position, button: B::Left });
+                slint::Timer::single_shot(Duration::from_millis(*ms as u64), move || w2.upgrade().iter().for_each(|a| crate::focus::step(a, true)));
             } else if let ("step", Some(k)) = (verb, m.split_whitespace().nth(1)) {
                 // "step back" / "step forward" = the mouse's side buttons
                 crate::focus::step(&a, k == "back");

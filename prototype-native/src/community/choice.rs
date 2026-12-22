@@ -19,7 +19,7 @@ pub struct Look {
 }
 
 /// how many quiet seconds on Home come before it, so it doesn't jump out at a click
-pub const CALM: u32 = 10;
+pub const CALM: u32 = 4;
 
 /// the moment is right; nothing is written down yet
 pub fn quiet(l: &Look) -> bool {
@@ -99,8 +99,8 @@ mod tests {
     fn a_click_somewhere_starts_the_seconds_again() {
         let (mut calm, asked) = (0, Cell::new(0));
         let once = || { asked.set(asked.get() + 1); true };
-        for i in 0..40 {
-            ask(&mut calm, &Look { other: i % 8 == 0, ..good() }, once);
+        for i in 0..CALM * 10 {
+            ask(&mut calm, &Look { other: i % CALM == 0, ..good() }, once);
         }
         assert_eq!(asked.get(), 0);
     }

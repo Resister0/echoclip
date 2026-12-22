@@ -792,10 +792,14 @@ pub mod page {
                     fill(a, gen, &v);
                 } else if old.is_none_or(|o| look::steady(&o) != look::steady(&v)) {
                     let (before, files) = with(|p| (std::mem::take(&mut p.before), std::mem::take(&mut p.files))).unwrap_or_default();
-                    let back = a.global::<Pg>().get_back();
+                    let g = a.global::<Pg>();
+                    let (back, mine, follows, blocked) = (g.get_back(), g.get_mine(), g.get_follows(), g.get_blocked());
                     let gen = lay(a, u, before);
                     with(|p| p.files = files);
-                    a.global::<Pg>().set_back(back);
+                    g.set_back(back);
+                    g.set_mine(mine);
+                    g.set_follows(follows);
+                    g.set_blocked(blocked);
                     fill(a, gen, &v);
                 }
             }
@@ -824,8 +828,10 @@ pub mod page {
         ask(a, u);
         let t = token();
         if !t.is_empty() {
+            // for the page, not for this drawing of it: an edited page is drawn again before the answer is here
+            let of = u.to_string();
             crate::lib_net::call_ui(a, "GET", &format!("/account?u={u}"), t, None, move |a, r| {
-                let (true, Ok(v)) = (still(gen), r) else { return };
+                let (Some(true), Ok(v)) = (with(|p| p.u == of), r) else { return };
                 let g = a.global::<Pg>();
                 g.set_mine(v["handle"].as_str().is_some_and(|h| g.get_handle() == h));
                 g.set_follows(v["follows"] == true);
@@ -910,9 +916,12 @@ pub mod page {
         g.set_games(model(games));
         g.set_more(c["more"] == true);
         g.set_newer(newer || v["more"].as_u64().unwrap_or(0) > 0);
+        let once = [l.banner, l.pic, face];
         g.set_look(l);
         g.set_bands(model(bands));
         g.set_state("ready".into());
+        // drawn again, these keep their place in the list, so the screen sees nothing new and doesn't ask for them
+        once.into_iter().filter(|i| *i >= 0).for_each(|i| want(a, i, true));
         if parts.iter().any(|p| p["k"] == "wall") {
             wall(a, gen);
         }
@@ -1170,7 +1179,7 @@ pub mod page {
                 Err(e) => crate::toast(a, e),
             },
             Act::Customise => crate::web_hand::open("/customize"),
-            Act::Edit => crate::cloud::open_settings_at(a, "profile"),
+            Act::Edit => (close(a), crate::cloud::open_settings_at(a, "profile")).1,
             Act::Report => crate::open_url(&format!("{SITE}/report?u={u}")),
             Act::Clip(id) if over_home(a) => crate::copy::home::clip(a, id),
             Act::Clip(id) => crate::open_url(&format!("{SITE}/s/{id}")),

@@ -77,6 +77,7 @@ mod save;
 #[path = "recorder/brokenpiece.rs"]
 mod brokenpiece; // pieces a save leaves out: ffmpeg can't open them, or they hold sound only
 #[path = "recorder/writewatch.rs"] pub(crate) mod writewatch; // is ffmpeg still taking the picture?
+#[path = "recorder/encsilent.rs"] pub mod encsilent; // is the graphics encoder still answering?
 #[path = "recorder/voicemic.rs"] pub(crate) mod voicemic; // Linux: the microphone for "Echo Clip It"
 pub use save::*;
 // recording the replay buffer: start / stop, video input, health, self-test

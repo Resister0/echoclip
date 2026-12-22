@@ -1572,7 +1572,7 @@ fn main() {
                     }
                 });
             }
-            if id == "community" {
+            if id == "community" || id == "cloud" {
                 UI.with(|u| u.borrow().as_ref().and_then(|w| w.upgrade()).iter().for_each(copy::privacy::load));
             }
         });

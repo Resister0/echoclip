@@ -1015,6 +1015,10 @@ pub mod home {
     /// the mouse's back and forward buttons: a page that was open before, where it was left
     pub fn again(a: &AppWindow, page: &str) {
         let g = a.global::<Co>();
+        // pressed so soon after leaving for Settings that the page wasn't closed yet: it's emptied already, so it's shown anew
+        if a.get_view() != "home" {
+            close(a);
+        }
         let open = g.get_page();
         a.set_view("home".into());
         if open == page {
@@ -1428,8 +1432,8 @@ pub mod privacy {
     /// the page was opened: what's there stays on screen until the answer comes
     pub fn load(a: &AppWindow) {
         let t = crate::cloud::token();
-        if !crate::community::mode::on() || t.is_empty() {
-            return forget();
+        if t.is_empty() {
+            return forget(); // (Community off still loads: Settings > Cloud shows the card's row)
         }
         ASKING.with(|x| x.set(true));
         crate::lib_net::call_ui(a, "GET", "/my/settings", t.clone(), None, move |_, r| {

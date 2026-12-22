@@ -13,7 +13,7 @@ use std::sync::{
 use std::time::{Duration, Instant};
 use crate::darkcap::DarkCap;
 use crate::encsteps::Step;
-use crate::recorder::writewatch::in_flight;
+use crate::recorder::{encsilent::asking, writewatch::in_flight};
 
 use windows::core::{Interface, GUID, HSTRING};
 use windows::Win32::Foundation::*;
@@ -1907,7 +1907,7 @@ fn encode(cap: &mut impl FrameSrc, pool: usize, pipe: HANDLE, stop: &AtomicBool,
     let mut out = Vec::with_capacity(1 << 20);
     let mut sent: u64 = 0;
     while !stop.load(Ordering::Relaxed) {
-        let ev = crate::encsteps::time(Step::Wait, || unsafe { enc.events.GetEvent(MF_EVENT_FLAG_NONE) }).map_err(e("GetEvent"))?; // SAFETY: GetEvent on the encoder's own event queue.
+        let ev = asking(sent, || crate::encsteps::time(Step::Wait, || unsafe { enc.events.GetEvent(MF_EVENT_FLAG_NONE) })).map_err(e("GetEvent"))?; // SAFETY: GetEvent on the encoder's own event queue.
         let kind = unsafe { ev.GetType() }.map_err(e("GetType"))?; // SAFETY: an event the queue just handed out.
         crate::encwatch::event(kind, unsafe { ev.GetStatus() }.map(|h| h.0).unwrap_or(0)); // SAFETY: an event the queue just handed out.
         if kind == METransformNeedInput.0 as u32 {

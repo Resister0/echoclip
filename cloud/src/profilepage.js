@@ -198,6 +198,11 @@ ${CARD_CSS}.cc__p:hover .th{outline-color:var(--pc)}.cc[hidden]{display:none}
 @media(prefers-reduced-motion:reduce){.hcard{animation:none}.clip,.th img,.get,.fbtn{transition:none}.clip:hover,.clip:hover img{transform:none}}
 @media(max-width:860px){.meta{margin-left:0;width:100%;padding-bottom:0}.meta .fbtn{margin-left:auto}.meta{align-items:center}}@media(max-width:400px){.meta{flex-wrap:wrap}}
 @media(max-width:640px){.head{padding:0 8px}.bio{margin:16px 8px 0}}
+/* phones (22 Dec 2026): a badge's box stands right above the name, as wide as the row. It lay along the bottom of the screen, but a
+   look with a blurred box behind the badges makes that box what "fixed" counts from, and the text got one or two words per line.
+   The numbers keep their width; when Follow doesn't fit next to them it gets a line of its own */
+@media(max-width:640px){.nm{position:relative}.nm .bds{-webkit-backdrop-filter:none;backdrop-filter:none}.nm .bd{position:static}.nm .bd .tip{position:absolute;left:0;right:0;bottom:calc(100% + 10px);width:auto;max-width:none}.nm .bd .tip:after{display:none}
+.who{width:100%}.meta{flex-wrap:wrap;row-gap:14px}.meta .count{flex:none}.meta .fbtn{flex:1 0 auto}}
 `;
 const BG_CSS = `.bgclip{position:absolute;left:0;right:0;top:0;height:min(860px,92vh);z-index:-1;overflow:hidden;pointer-events:none}
 .bgclip video,.bgclip img{width:100%;height:100%;object-fit:cover;opacity:.55}

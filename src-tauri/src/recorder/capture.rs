@@ -540,6 +540,7 @@ impl Recorder {
         // for a restart isn't pushed out of it
         AUDIO_WROTE_AT.store(0, Ordering::Relaxed);
         super::writewatch::reset();
+        super::encsilent::reset();
         let _ = super::sounddrop::take_sound_dropped(); // the old writer's last drop is no reason to restart the new one
         static ROTATED: AtomicBool = AtomicBool::new(false);
         // (or when it grew past 5 MB, Echo running for weeks)
@@ -965,6 +966,9 @@ impl Recorder {
         }
         if let Some(secs) = super::writewatch::stuck() {
             return Some(format!("ffmpeg stopped taking the picture {secs} s ago"));
+        }
+        if super::encsilent::hangs() {
+            return Some("the graphics card's encoder hasn't answered for 30 s".into());
         }
         if super::sounddrop::take_sound_dropped() {
             return Some("ffmpeg didn't take the sound for over 8 s - some was dropped, a restart puts it back in step with the picture".into());

@@ -47,6 +47,7 @@ import { SWAP_STALE_COLUMN, endStale, hiddenPlays, oldContentGoes } from "./stal
 import { fixedFlag, updateUrl } from "./updurl.js"; // 16 Dec 2026: updates download the fixed copy
 import { changelogPage } from "./changelog.js";
 import { clipVideoData } from "./clipdata.js";
+import { discordCard } from "./linkcard.js";
 import { indexNow } from "./indexnow.js";
 import { pcBack } from "./pcback.js";
 import { followersOf, askLists } from "./followers.js";
@@ -2214,11 +2215,12 @@ const BOTS = /discordbot|twitterbot|facebookexternalhit|slackbot|telegrambot|wha
 const shareGame = (row) => row.game ?? folderGame(row.key);
 /// oEmbed for a share link: Discord shows provider_name as the small line on top and author_name under it
 /// (like Medal's "Medal - Record what just happened…" / "player · game")
+const shareTitle = (row) => (row.title || row.key.split("/").pop().replace(/\.mp4$/i, "")).trim() || "Echo clip";
 async function shareOembed(req, env, id) {
   const row = await env.DB.prepare("SELECT * FROM shares WHERE id = ?").bind(id).first();
   if (!row || row.hidden || row.gate || (row.expires && row.expires < now())) return json({ error: "gone" }, 404);
   const origin = new URL(req.url).origin, prof = await profileOf(env, row.user_id);
-  const name = (row.title || row.key.split("/").pop().replace(/\.mp4$/i, "")).trim() || "Echo clip";
+  const name = shareTitle(row);
   return new Response(JSON.stringify({
     version: "1.0", type: "link", title: name,
     // the small line on top says what Echo is and opens the download page; the line under it (21 Dec 2026) says
@@ -2331,11 +2333,11 @@ async function sharePreview(req, user, env) {
 /// orig (faster-share-links): the link plays a share-first original right now - the player keeps asking for that one
 /// size (bytes, link previews only): over SHARE_EMBED_MAX the preview has no video (see there)
 /// pv: the link preview plays the Discord-size copy (sharePreview) instead of the clip
-function sharePage(req, row, id, prof, orig = false, size = 0, pv = false, marks = "", side = "", fans = 0, gi = "") {
+function sharePage(req, row, id, prof, orig = false, size = 0, pv = false, marks = "", side = "", fans = 0, gi = "", card = "") {
   const u = new URL(req.url), base = `${u.origin}/s/${id}`, link = row.slug ? `${u.origin}/s/${row.slug}` : base;
   const vid = `${base}.mp4${pv ? "?v=pv" : orig ? "?v=o" : ""}`;
   if (pv) size = 0;
-  const name = (row.title || row.key.split("/").pop().replace(/\.mp4$/i, "")).trim() || "Echo clip";
+  const name = shareTitle(row);
   const w = row.w || 1920, h = row.h || 1080;
   const mins = row.dur ? `${Math.floor(row.dur / 60)}:${String(Math.round(row.dur % 60)).padStart(2, "0")}` : "";
   const img = row.thumb ? `${base}.jpg` : `${u.origin}/og.png`;
@@ -2372,7 +2374,7 @@ ${size > SHARE_EMBED_MAX ? `<meta property="og:type" content="website">
 <meta name="twitter:player:height" content="${h}">`}
 <link rel="icon" href="/favicon.svg?v=2" type="image/svg+xml">
 <link rel="alternate" type="application/json+oembed" href="${u.origin}/oembed/${id}" title="${esc(name)}">
-${clipVideoData(row, { name, link, video: `${base}.mp4`, picture: img, desc, game })}
+${clipVideoData(row, { name, link, video: `${base}.mp4`, picture: img, desc, game })}${card}
 <link rel="stylesheet" href="/talk.css"><link rel="stylesheet" href="/medal.css">
 ${SHELL_HEAD}
 <script src="/say.js"></script>
@@ -3402,8 +3404,11 @@ async function serveShare(req, env, id, ext, ctx) {
       // the name and the picture's frame look like on the profile page (the frame with Echo Premium)
       const owner = prof && await env.DB.prepare("SELECT id, email, polar_sub, sub_cents, plan_until FROM users WHERE id = ?").bind(prof.user_id).first();
       if (prof) prof.look = nameLook(prof, !!owner && (await perks(env, owner)));
+      // Discord's big card with buttons (linkcard.js); the same video the og: tags name, a picture when it's too big to play there
+      const at = `${u.origin}/s/${id}`, card = /discordbot/i.test(ua) ? await discordCard(env, row, prof, { origin: u.origin, name: shareTitle(row), color: prof ? cleanColor(prof.color) : "",
+        video: size > SHARE_EMBED_MAX && !pv ? "" : `${at}.mp4${pv ? "?v=pv" : key !== row.key ? "?v=o" : ""}`, picture: row.thumb ? `${at}.jpg` : `${u.origin}/og.png` }, { pro: () => !!owner && perks(env, owner), suspension }) : "";
       const pub = isPublic(row) && !BOTS.test(ua), fans = prof && !BOTS.test(ua) ? ((await env.DB.prepare("SELECT COUNT(*) AS n FROM follows WHERE followee = ?").bind(prof.user_id).first()) || {}).n || 0 : 0;
-      return sharePage(req, row, id, prof, key !== row.key, size, pv, await smallBadges(env, prof), pub ? await clipSide(env, row, prof) : "", fans, pub ? await gameIconOf(env, row.game) : "");
+      return sharePage(req, row, id, prof, key !== row.key, size, pv, await smallBadges(env, prof), pub ? await clipSide(env, row, prof) : "", fans, pub ? await gameIconOf(env, row.game) : "", card);
     }
   }
   const name = row.key.split("/").pop();
@@ -3565,7 +3570,7 @@ const app = {
       if (gi_m && (req.method === "GET" || req.method === "HEAD")) return await gameIconFile(req, env, gi_m[1]);
       const opm = url.pathname.match(/^\/s\/([a-z0-9]{6,20})\/open\/?$/);
       if (opm && req.method === "POST") return await shareOpen(req, env, opm[1]);
-      const look_m = url.pathname.match(/^\/u\/([a-z0-9_]{3,20})\/(bg|bgstill|banner|av|ncard|song|bp-[a-z]{4,8})$/);
+      const look_m = url.pathname.match(/^\/u\/([a-z0-9_]{3,20})\/(bg|bgstill|banner|av|ncard|song|strip|bp-[a-z]{4,8})(?:\.webp)?$/);
       if (look_m && (req.method === "GET" || req.method === "HEAD")) return await lookFile(req, env, look_m[1], look_m[2]);
       const card_m = url.pathname.match(/^\/u\/([a-z0-9_]{3,20})\/card$/);
       if (card_m && req.method === "GET") return await lookCard(env, card_m[1], LOOK_LIB);

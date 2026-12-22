@@ -3,6 +3,7 @@
 import { Loading, Rise } from "rise.slint";
 import { T, Btn, Icon, IconBtn, Ic, MenuRow, TipArea } from "theme.slint";
 import { CtxRow } from "ctxmenu.slint";
+import { MeIc } from "community_me.slint";
 import { Tr } from "i18n.slint"; // app languages (src/i18n.rs)
 import { BadgeSpot } from "badge_tip.slint";
 import { EdgeLight } from "edgelight.slint";
@@ -22,7 +23,9 @@ component PgBtn inherits Rectangle {
     property <color> fill: root.quiet ? (ta.has-hover ? #ffffff24 : #ffffff14) : ta.has-hover ? Pg.look.btn.brighter(0.1) : Pg.look.btn;
     property <color> ink: root.quiet ? #f5f5f7 : Pg.look.btn-ink;
     height: 40px;
-    width: root.text == "" ? 40px : w.preferred-width + 40px;
+    // an icon in front of a word takes 19 px and 8 px of air, like on the website
+    property <length> lead: root.text == "" || root.icon == "" ? 0px : 27px;
+    width: root.text == "" ? 40px : w.preferred-width + root.lead + 40px;
     border-radius: min(self.height / 2, Pg.state == "ready" ? Pg.look.btn-r : T.r-m);
     background: root.fill;
     transform-scale: ta.pressed && T.motion ? 0.94 : 1;
@@ -30,12 +33,22 @@ component PgBtn inherits Rectangle {
     animate background { duration: 150ms; enabled: T.motion; }
     animate width { duration: 280ms; easing: ease-out; enabled: T.motion; }
     w := Text {
+        x: (parent.width - self.width + root.lead) / 2;
         text: root.text;
         font-size: T.fs-l;
         font-weight: 500 + T.fw;
         color: root.ink;
     }
-    if root.icon != "": Icon {
+    if root.icon != "" && root.text != "": Icon {
+        x: w.x - root.lead;
+        y: (parent.height - self.height) / 2;
+        width: 19px;
+        height: 19px;
+        commands: root.icon;
+        stroke: root.ink;
+        stroke-width: 1.7px;
+    }
+    if root.icon != "" && root.text == "": Icon {
         x: (parent.width - self.width) / 2;
         y: (parent.height - self.height) / 2;
         commands: root.icon;
@@ -136,6 +149,7 @@ component Meta inherits HorizontalLayout {
         spacing: 8px;
         PgBtn {
             quiet: !Pg.mine && Pg.follows;
+            icon: Pg.mine ? "" : Pg.follows ? Ic.check : MeIc.follow;
             text: Pg.mine ? Tr.t("Customise") : Pg.follows ? Tr.t("Following") : Tr.t("Follow");
             clicked => { Pg.act(Pg.mine ? "customise" : "follow", ""); }
         }

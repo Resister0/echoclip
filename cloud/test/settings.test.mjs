@@ -5,14 +5,14 @@ import assert from "node:assert/strict";
 import { emailChangeProblem, emailStart, emailVerify, privacyChanges, privacyOf, signOutOthers } from "../src/settings.js";
 
 test("a profile from before the settings: found, counted, everybody comments, wall off", () => {
-  assert.deepEqual(privacyOf({}), { listed: true, counts: true, follows: false, clips: "all", wall: "off" });
-  assert.deepEqual(privacyOf({ listed: 0, counts: 0, clipcm: 2, wall: 1, fshow: 1 }), { listed: false, counts: false, follows: true, clips: "follow", wall: "all" });
+  assert.deepEqual(privacyOf({}), { listed: true, counts: true, follows: false, clips: "all", wall: "off", card: "banner" });
+  assert.deepEqual(privacyOf({ listed: 0, counts: 0, clipcm: 2, wall: 1, fshow: 1 }), { listed: false, counts: false, follows: true, clips: "follow", wall: "all", card: "banner" });
   assert.equal(privacyOf({ fshow: null }).follows, false, "not asked yet = not in lists");
   assert.equal(privacyOf({ clipcm: 0 }).clips, "off");
 });
 
 test("only real changes get through", () => {
-  assert.deepEqual(privacyChanges({ listed: false, counts: true, follows: true, clips: "off", wall: "follow" }), { listed: 0, counts: 1, fshow: 1, clipcm: 0, wall: 2 });
+  assert.deepEqual(privacyChanges({ listed: false, counts: true, follows: true, clips: "off", wall: "follow", card: "colours" }), { listed: 0, counts: 1, fshow: 1, clipcm: 0, wall: 2, linkcard: 0 });
   assert.deepEqual(privacyChanges({ listed: "no", clips: "friends", wall: "constructor", handle: "x" }), {});
 });
 

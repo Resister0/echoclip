@@ -50,6 +50,8 @@
     $("cz-lead").innerHTML = `Your page is <a href="/u/${esc(me.profile.handle)}" target="_blank" rel="noopener">${esc(location.host)}/u/${esc(me.profile.handle)}</a>. Change anything below and press Save.`;
     draw();
     preview();
+    // a banner from before the cards had one gets its strip now
+    if (pro && look.banner && !look.strip) { const i = new Image(); i.onload = () => strip(i); i.src = path(look.banner); }
   }
 
   // no profile yet: a name and an @name are enough to make one here (Echo's Settings › Echo Profile does the same)
@@ -335,8 +337,18 @@ ${pro ? `<section class="cz-sec"><h2>Best moments</h2><p class="cz-fine">Up to 4
       cv.width = Math.round(img.width * k); cv.height = Math.round(img.height * k);
       cv.getContext("2d").drawImage(img, 0, 0, cv.width, cv.height);
       const blob = await webp(cv, kind === "banner" ? 880_000 : box || kind === "ncard" ? 600_000 : 1_500_000);
-      if (await send(kind, blob, "image/webp")) await refresh({ banner: "Banner saved", card: "Name card saved" }[kind] || (box ? "Box picture saved" : "Background saved"));
+      if (await send(kind, blob, "image/webp")) (kind === "banner" && await strip(cv)), await refresh({ banner: "Banner saved", card: "Name card saved" }[kind] || (box ? "Box picture saved" : "Background saved"));
     } catch { say("That picture couldn't be read", true); }
+  }
+  /// the banner cut to the strip the card of my links has in Discord; the same part of it as on the page. Quiet: without one
+  /// the card shows my colours
+  async function strip(src) {
+    try {
+      const cv = document.createElement("canvas"), W = (cv.width = 1132), H = (cv.height = 220), k = Math.max(W / src.width, H / src.height);
+      cv.getContext("2d").drawImage(src, (W - src.width * k) / 2, (H - src.height * k) * 0.35, src.width * k, src.height * k);
+      const b = await webp(cv, 280_000);
+      await call("POST", "/profile/media?kind=strip", null, b);
+    } catch { /* no strip */ }
   }
   /// WebP that fits under `max` bytes (lower quality until it does)
   async function webp(cv, max) {
@@ -384,7 +396,7 @@ ${pro ? `<section class="cz-sec"><h2>Best moments</h2><p class="cz-fine">Up to 4
           const cv = document.createElement("canvas");
           cv.width = Math.min(2400, v.videoWidth); cv.height = Math.round(cv.width * v.videoHeight / v.videoWidth);
           cv.getContext("2d").drawImage(v, 0, 0, cv.width, cv.height);
-          if (await send("banner", await webp(cv, 880_000), "image/webp")) { $("mk-x").click(); await refresh("Banner saved"); }
+          if (await send("banner", await webp(cv, 880_000), "image/webp")) { await strip(cv); $("mk-x").click(); await refresh("Banner saved"); }
           return;
         }
         if (kind === "bg") {

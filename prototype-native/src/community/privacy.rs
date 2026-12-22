@@ -55,11 +55,20 @@ pub fn read(v: &Value) -> Got {
 
 pub const WHO: [(&str, &str); 3] = [("all", "Everyone"), ("follow", "People I follow"), ("off", "Nobody")];
 
+/// Settings > Cloud > Share links: what the card of a link shows above the clip in Discord
+pub const CARD: [(&str, &str); 2] = [("banner", "My banner"), ("colours", "My colours")];
+/// the account's choice; None = signed out, no profile, or a server that doesn't make such cards (then there's no row)
+pub fn card(g: &Got) -> Option<String> {
+    let Got::Mine(m) = g else { return None };
+    m.set["card"].as_str().filter(|v| CARD.iter().any(|c| c.0 == *v)).map(String::from)
+}
+
 /// what a changed row sends; None = not one of these rows. Switches come as "true" / "false"
 pub fn body(key: &str, v: &str) -> Option<Value> {
     let k = key.strip_prefix("co_")?;
     match k {
         "listed" | "counts" | "follows" => Some(json!({ k: v == "true" })),
+        "card" if CARD.iter().any(|c| c.0 == v) => Some(json!({ k: v })),
         "clips" | "wall" if WHO.iter().any(|w| w.0 == v) => Some(json!({ k: v })),
         _ => None,
     }
@@ -121,6 +130,20 @@ mod tests {
         assert_eq!(rows(true, &Got::NoProfile).0[0].act, "co_profile");
         assert_eq!(rows(true, &Got::Failed).0[0].act, "co_load");
         assert!(rows(true, &Got::Nothing).1.is_empty());
+    }
+
+    #[test]
+    fn the_card_row_needs_a_server_that_makes_cards() {
+        assert_eq!(card(&read(&answer())), None);
+        for g in [Got::Nothing, Got::Failed, Got::NoProfile] {
+            assert_eq!(card(&g), None);
+        }
+        let mut v = answer();
+        v["profile"]["card"] = json!("colours");
+        assert_eq!(card(&read(&v)).as_deref(), Some("colours"));
+        v["profile"]["card"] = json!("something newer");
+        assert_eq!(card(&read(&v)), None);
+        assert_eq!((body("co_card", "banner"), body("co_card", "x")), (Some(json!({ "card": "banner" })), None));
     }
 
     #[test]

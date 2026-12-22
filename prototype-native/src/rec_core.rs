@@ -915,6 +915,7 @@ fn register_hotkeys(cfg: &Settings) {
         echo_core::recorder::X11_GAMES_OFF.store(crate::crashmark::off("x11_games"), Ordering::Relaxed); // the Flatpak finds the game by the X11 window in front
     }
     recorder::ENC_SKIP_OFF.store(crate::crashmark::off("enc_skip"), Ordering::Relaxed); // a dead backup encoder is left out
+    recorder::encsilent::OFF.store(crate::crashmark::off("enc_silent"), Ordering::Relaxed); // a hanging graphics encoder restarts the recorder
     recorder::TS_LEARN_OFF.store(crate::crashmark::off("ts_learn"), Ordering::Relaxed); // the learnt frame step (capture.rs)
     recorder::CAPTURE_TIMES_OFF.store(crate::crashmark::off("capture_times"), Ordering::Relaxed); // frames with their own time (framepipe.rs)
     #[cfg(any(windows, target_os = "linux"))]

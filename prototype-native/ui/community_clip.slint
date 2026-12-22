@@ -1,6 +1,7 @@
 // A clip on the Community pages: its player, what it's called and whose it is, the comments, and other clips next to it.
 // src/community/clip.rs decides, src/community/play.rs plays it. Its name, person and lists are in Cc, filled by copy.rs.
 import { T, Icon, Ic, Btn, MenuRow, TipArea } from "theme.slint";
+import { MeIc } from "community_me.slint";
 import { Tr } from "i18n.slint"; // app languages (src/i18n.rs)
 import { Play } from "player.slint";
 import { Co, CoBy, CoClip, CoFace, CoImg, CoName } from "community_parts.slint";
@@ -508,7 +509,7 @@ export component CoClipView inherits Rectangle {
                 CoName { by: Cc.c.by; font-size: T.fs-m; font-weight: 600 + T.fw; max-width: 220px; }
                 Text { text: Cc.fans; font-size: T.fs-s; color: T.muted; }
             }
-            if !Cc.mine: VerticalLayout { alignment: center; Pill { icon: Cc.follows ? "M5 12.5l4.5 4.5L19 7.5" : "M10 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8z M3.5 20c0-3.6 2.9-6 6.5-6s6.5 2.4 6.5 6 M19 8v6 M16 11h6"; ink: Cc.follows ? T.hi-text : T.text; text: Cc.follows ? Tr.t("Following") : Tr.t("Follow"); clicked => { Co.act("follow", Cc.c.by.h); } } }
+            if !Cc.mine: VerticalLayout { alignment: center; Pill { icon: Cc.follows ? Ic.check : MeIc.follow; ink: Cc.follows ? T.hi-text : T.text; text: Cc.follows ? Tr.t("Following") : Tr.t("Follow"); clicked => { Co.act("follow", Cc.c.by.h); } } }
             Rectangle { horizontal-stretch: 1; }
             VerticalLayout { alignment: center; Pill { icon: "M12 20.3 4.6 13A4.9 4.9 0 0 1 12 6.6a4.9 4.9 0 0 1 7.4 6.4z"; ink: Cc.liked ? #ff5c86 : T.text; fill: Cc.liked ? #ff5c86 : transparent; text: Cc.likes == "" ? Tr.t("Like") : Cc.likes; tip: Cc.liked ? Tr.t("Take the like back") : Tr.t("Like"); clicked => { Cc.act("like", ""); } } }
             VerticalLayout { alignment: center; Pill { icon: Ic.link; text: Tr.t("Copy link"); clicked => { Cc.act("link", ""); } } }
