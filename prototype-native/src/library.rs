@@ -2789,6 +2789,10 @@ impl LibModel {
         let rel = if c.folder.is_empty() { file } else { format!("{}/{file}", c.folder) }.to_lowercase();
         self.cloud_sets(|cl, li| (cl.contains(&rel), li.contains(&rel)))
     }
+    /// a link ran out: the marks are worked out again although neither file changed
+    pub fn links_again(&self) {
+        *self.cloud_cache.borrow_mut() = None;
+    }
     /// Echo's cloud.json rels + links.json keys (lower-case, '/'), parsed again only when one of
     /// the two files changed (size / time, looked at no more than every 300 ms) - was a parse on every lookup
     fn cloud_sets<T>(&self, f: impl FnOnce(&HashSet<String>, &HashSet<String>) -> T) -> T {
@@ -2810,7 +2814,7 @@ impl LibModel {
                     .iter()
                     .filter_map(|x| x.get("rel").and_then(|r| r.as_str()).map(norm))
                     .collect();
-                let links: HashSet<String> = read("links.json").and_then(|v| v.as_object().cloned()).map(|m| m.keys().map(|k| norm(k)).collect()).unwrap_or_default();
+                let links = crate::cloud::links::rels(&self.thumbs_dir);
                 *self.cloud_cache.borrow_mut() = Some((std::time::Instant::now(), key, cloud, links));
             }
         }

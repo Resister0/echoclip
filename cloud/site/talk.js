@@ -1,6 +1,6 @@
 // Comments, the same under a clip (clip.js) and on a profile's wall (profile.js): the list, writing, answering, likes and
 // each comment's menu (delete, block, report, and for moderators hide).
-// echoTalk({ el, call, token, post, title, ownerWord, offText, reload }) -> { show(x), setMe(me) }
+// echoTalk({ el, call, token, post, title, ownerWord, offText, reload }) -> { show(x), setMe(me), busy() }
 //   x = what the server said: { talk, owner, can?, who?, comments: [...] }
 (() => {
   const esc = (t) => String(t ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
@@ -23,6 +23,9 @@
   window.echoTalk = (o) => {
     const { el, call, token } = o;
     let x = null, me = null, newest = true;
+    const liking = new Set();
+    // is somebody in the middle of something here: words in a box, an answer, a clip being picked or played, an open menu
+    const busy = () => [...el.querySelectorAll(".say textarea")].some((t) => t.value) || !!el.querySelector(".an form, .ck-chip, .ck-pick:not([hidden]), video.ck-v, .mb__menu:not([hidden])");
     const signIn = () => { location.href = "/signin?next=" + encodeURIComponent(location.pathname + (o.hash || "")); };
     const write = (path, b) => window.echoWrite(call, path, b);
     const one = (c, deep) => `<div class="c" data-c="${c.id}"${deep ? "" : ` data-flow="c${c.id}"`}><a href="/u/${esc(c.by.handle)}" tabindex="-1" aria-hidden="true">${face(c.by)}</a><div><div class="t"><a data-raw href="/u/${esc(c.by.handle)}"${lk(c.by, "name") ? ` style="${esc(lk(c.by, "name"))}"` : ""}>${esc(c.by.name)}</a>${c.by.role ? `<span class="${esc(c.by.role.cls || "bd medal t2")}" style="--b:${esc(c.by.role.color)}" title="${esc(c.by.role.name)}"><span class="m">${mark(c.by.role)}</span></span>` : ""}${c.by.sup ? `<span class="${esc(c.by.supc || "bd medal t2")}" style="--b:${esc((c.by.supb || {}).color || "#ff5c9a")}" title="${esc((c.by.supb || {}).name || "Echo Premium")}"><span class="m">${c.by.supb ? mark(c.by.supb) : GEM}</span></span>` : ""}${c.by.owner ? `<em>${o.ownerWord}</em>` : ""}<span>${ago(c.at)}</span></div>
@@ -107,8 +110,18 @@
       const it = b.closest(".c"), c = x.comments.find((k) => String(k.id) === it.dataset.c), a = b.dataset.a;
       if (!token && a !== "answer" && a !== "more") return signIn();
       if (a === "like") {
-        const r = await call("POST", `/c/${c.id}/like`, { on: !c.liked });
-        if (!r.no) { c.liked = !c.liked; c.likes += c.liked ? 1 : -1; draw(); }
+        if (liking.has(c.id)) return;   // still waiting for the press before
+        const on = !c.liked;
+        liking.add(c.id);
+        const r = await call("POST", `/c/${c.id}/like`, { on });
+        liking.delete(c.id);
+        if (r.no) { if (r.status !== 401) window.echoTell(b.isConnected ? b : el, r.no); return; }
+        // the list may have been loaded again meanwhile: the comment that stands there now, set to what I asked for
+        const k = x.comments.find((v) => v.id === c.id);
+        if (k && !!k.liked !== on) { k.liked = on; k.likes = Math.max(0, (k.likes || 0) + (on ? 1 : -1)); }
+        const lb = el.querySelector(`[data-c="${c.id}"] [data-a="like"]`);
+        // an answer being written would be lost with the whole list drawn again
+        if (!busy()) draw(); else if (k && lb) { lb.classList.toggle("on", on); lb.textContent = `${on ? "Liked" : "Like"}${k.likes ? ` · ${k.likes}` : ""}`; }
       } else if (a === "answer") {
         if (!token) return signIn();
         const an = it.querySelector(".an");
@@ -129,7 +142,8 @@
       m.part("safe", { items: [
         !c.mine && x.owner && !c.by.team && token && { label: `Block ${c.by.name}`, icon: "M5.6 5.6l12.8 12.8 M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18z", act: async () => {
           if (await window.echoAsk(`Block ${c.by.name}?`, "They can't like or comment on your clips or your wall anymore and stop following you. You can undo it on their profile page.", ["Cancel", "Block"]) !== 1) return;
-          fail(await call("POST", "/block", { handle: c.by.handle }));
+          const r = await call("POST", "/block", { handle: c.by.handle });
+          r.no ? fail(r) : o.reload();   // their comments leave the list
         } },
         !c.mine && { label: "Report", icon: FLAG, href: `/report?c=${c.id}` },
       ] });
@@ -139,6 +153,6 @@
       } }] });
       m.open(true);
     }
-    return { show(next) { x = next; flow(); }, setMe(m) { me = m; if (x && me.level) draw(); } };
+    return { show(next) { x = next; flow(); }, setMe(m) { me = m; if (x && me.level) draw(); }, busy };
   };
 })();

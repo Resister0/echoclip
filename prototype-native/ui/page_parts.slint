@@ -5,6 +5,8 @@
 import { T, Icon, Ic } from "theme.slint";
 import { Tr } from "i18n.slint"; // app languages (src/i18n.rs)
 import { PfBadge } from "badge_tip.slint";
+import { FeedPlay, Fp } from "feed_play.slint";
+import { EmoOver } from "emoji.slint";
 
 // a soft light around something, r = 0: none
 export struct PgGlow { r: length, c: color }
@@ -18,11 +20,12 @@ export struct PgLook {
     name-n: int, n1: color, n2: color, n3: color, name-angle: float, name-weight: int, name-glow: PgGlow,
     name-min: length, name-max: length, title: length, card-w: length, gap-x: length, gap-y: length, top: length,
     chip: bool, clip-edge: color, clip-bw: length, clip-glow: PgGlow, clip-over: PgGlow,
-    btn: color, btn-ink: color, btn-r: length, line: color, lead: color,
+    btn: color, btn-ink: color, btn-r: length, line: color, lead: color, tint: color,
     pulse: bool, shine: bool, drift: bool, speed: float,
 }
 // a clip: its picture's and its game's place in Pg.pics (-1 = none)
-export struct PgClip { id: string, title: string, game: string, sub: string, dur: string, pic: int, icon: int, letter: string }
+// `at` = its place in the page's clip list, `shown` = it belongs to the game that is picked, `slide` = it moves there
+export struct PgClip { at: int, shown: bool, slide: bool, id: string, title: string, game: string, sub: string, dur: string, pic: int, icon: int, letter: string }
 export struct PgPair { name: string, value: string }
 // one small piece of a "box" part: text, num, bar, link, pic
 export struct PgPiece { t: string, text: string, under: string, strong: bool, part: float, do: string, to: string, pic: int }
@@ -34,8 +37,10 @@ export struct PgPart {
 // one row of the page: one part, or two boxes next to each other
 export struct PgBand { k: string, a: PgPart, b: PgPart, two: bool }
 export struct PgGame { name: string, n: string, icon: int, letter: string }
-export struct PgLink { site: string, col: color, url: string, name: string }
-export struct PgSaid { id: string, handle: string, name: string, text: string, when: string, pic: int, letter: string, col: color, reply: bool, clip: string, clip-id: string, note: string }
+// one drawing of a site's mark, in a box of 24 x 24: its outline, its colour at the top, in the middle and at the bottom, its
+// size and top left corner
+export struct PgInk { d: string, c: color, mid: color, low: color, s: float, x: float, y: float }
+export struct PgLink { site: string, mark: [PgInk], col: color, url: string, name: string }
 export struct PgPerson { handle: string, name: string, pic: int, letter: string, col: color }
 
 export global Pg {
@@ -64,8 +69,15 @@ export global Pg {
     in property <string> song;           // the song's name ("" = none)
     in property <string> song-sub;
     in property <bool> song-on;
+    in property <bool> song-own;         // it plays here, so it has a volume; a linked one opens on its own site
+    in property <string> song-at;       // "0:42", its length, and how far that is (0 to 1)
+    in property <string> song-len;
+    in property <float> song-part;
+    in property <int> song-vol: 60;      // 0 to 100, the same on every page
     // the clips
-    in property <[PgClip]> clips;
+    in property <[PgClip]> clips;        // every row the page has, the ones of another game too (src/page_acts/flow.rs)
+    in property <int> clips-shown;
+    in-out property <bool> flow;         // the clips are on their way to another place
     in property <[PgGame]> games;
     in property <string> game;
     in property <string> sort: "new";
@@ -78,21 +90,19 @@ export global Pg {
     in property <bool> follows;
     in property <bool> blocked;
     in property <bool> back;             // another person's page was open before this one
-    // the wall and the follower list
-    in property <string> wall-state;     // "" / "loading" / "ready" / "error"
-    in property <bool> wall-can;
-    in property <string> wall-hint;
-    in property <[PgSaid]> wall;
-    in-out property <string> wall-text;
+    // the follower list
     in property <string> fans-state;     // "" = closed / "loading" / "ready" / "error"
     in property <[PgPerson]> people;
     in property <string> fans-note;
-    // "close" "back" "web" "copy" "follow" "customise" "block" "report" "fans" "fans-x" "song" "more" "retry" "wall"
+    // "close" "back" "web" "copy" "follow" "customise" "block" "report" "fans" "fans-x" "song" "song-to" (0 to 1) "more" "retry" "wall"; "vol" and "vol-set" with a number
     in property <bool> edit;              // my own page has "Edit profile" next to "Customise"
     // "follow", "edit", and with an argument "post" text, "clip" id, "profile" name, "game" name, "sort" word, "link" address, "page" path
     callback act(string, string);
     // a picture came near the window or left it again
     callback want(int, bool);
+    // the light around a box: a blur and a corner in px (src/page_glow.rs)
+    pure callback light(float, float) -> image;
+    in property <image> spot;            // a soft round light, for the banner
     // the words under a number: the page's list only names them
     pure public function word(k: string) -> string {
         return k == "view" ? Tr.t("view") : k == "views" ? Tr.t("views") : k == "like" ? Tr.t("like") : k == "likes" ? Tr.t("likes")
@@ -112,6 +122,7 @@ export global Pg {
 export component PgImg inherits Rectangle {
     in property <int> i: -1;
     in property <float> zoom: 1;
+    in property <float> up: 0.5;  // which part stays when it's taller than its place: 0 = the top, 0.5 = the middle
     in property <length> round;   // the corners. Slint only cuts them round when the piece with `clip` sets them itself
     out property <bool> has: root.i >= 0 && root.i < Pg.pics.length && Pg.pics[root.i].has;
     property <length> top: root.absolute-position.y;
@@ -122,10 +133,11 @@ export component PgImg inherits Rectangle {
     changed near => { Pg.want(root.i, root.near); }
     changed i => { if (root.near) { Pg.want(root.i, true); } }
     if root.has: Image {
+        property <length> tall: self.source.width > 0 ? root.width * self.source.height / self.source.width : root.height;
         width: root.width * root.zoom;
-        height: root.height * root.zoom;
+        height: (root.up == 0.5 ? root.height : max(root.height, self.tall)) * root.zoom;
         x: (root.width - self.width) / 2;
-        y: (root.height - self.height) / 2;
+        y: (root.height - self.height) * root.up;
         source: Pg.pics[root.i].img;
         image-fit: cover;
         opacity: 0;
@@ -141,15 +153,16 @@ export component PgPlay inherits Rectangle {
     height: root.size;
     border-radius: root.size / 2;
     background: #00000099;
+    // 22 px in the 46 px one, 28 px in the featured clip's 64 px, with a line of 2 in its 24: the website's sizes
     Icon {
-        x: (parent.width - self.width) / 2 + root.size * 0.03;
+        x: (parent.width - self.width) / 2;
         y: (parent.height - self.height) / 2;
-        width: root.size * 0.48;
-        height: root.size * 0.48;
+        width: root.size > 50px ? 28px : 22px;
+        height: self.width;
         commands: "M8.7 5.5v13l11-6.5z";
         fill: white;
         stroke: white;
-        stroke-width: 1phx;
+        stroke-width: self.width / 12;
     }
 }
 
@@ -176,7 +189,7 @@ export component PgGameIcon inherits Rectangle {
     height: 18px;
     border-radius: T.r-s;
     property <bool> has: root.i >= 0 && root.i < Pg.pics.length && Pg.pics[root.i].has;
-    background: root.has ? transparent : #ffffff1a;
+    background: root.has ? transparent : Pg.look.color.with-alpha(0.3);
     clip: true;
     if root.i >= 0: PgImg { width: 100%; height: 100%; i: root.i; }
     if !root.has: Text {
@@ -206,6 +219,24 @@ export component PgFace inherits Rectangle {
     if root.i >= 0: PgImg { width: 100%; height: 100%; i: root.i; }
 }
 
+// The light around something with round corners, outside of it only
+export component PgLight inherits Rectangle {
+    in property <length> blur;
+    in property <length> round;
+    in property <color> c;
+    // a corner can't be rounder than half the box
+    property <length> r: min(root.round, min(root.width, root.height) / 2);
+    property <length> out: ceil(root.blur / 1px) * 1px;
+    if root.blur > 0 && root.c.alpha > 0 && root.width > 0 && root.height > 0: Image {
+        x: -root.out;
+        y: -root.out;
+        width: root.width + 2 * root.out;
+        height: root.height + 2 * root.out;
+        source: Pg.light(root.blur / 1px, root.r / 1px);
+        colorize: root.c;
+    }
+}
+
 // The picture frames. `turn` runs 0 to 1 while a frame turns; the picture itself stands still.
 export component PgFrame inherits Rectangle {
     in property <PgLook> l;
@@ -213,24 +244,21 @@ export component PgFrame inherits Rectangle {
     in property <float> beat;
     property <bool> ring: root.l.frame == "ring" || root.l.frame == "glow" || root.l.frame == "square";
     property <length> round: root.l.frame == "square" ? root.width * 0.3 : root.width / 2;
-    if root.l.frame-glow.r > 0: Rectangle {
-        border-radius: root.round;
-        background: root.l.f1;
-        drop-shadow-blur: root.l.frame-glow.r;
-        drop-shadow-color: root.l.frame-glow.c;
-    }
-    if root.l.frame == "glow" && root.beat > 0: Rectangle {
-        border-radius: root.round;
-        background: root.l.f1;
-        drop-shadow-blur: root.l.beat.r * root.beat;
-        drop-shadow-color: root.l.beat.c;
-    }
+    if root.l.frame-glow.r > 0: PgLight { round: root.round; blur: root.l.frame-glow.r; c: root.l.frame-glow.c; }
+    if root.l.frame == "glow" && root.beat > 0: PgLight { round: root.round; blur: root.l.beat.r; c: root.l.beat.c; opacity: root.beat; }
     // the colours go round, not the shape: a square frame stays put
     if root.ring: Rectangle {
         border-radius: root.round;
         background: @conic-gradient(from root.turn * 360deg, root.l.f1 0deg, root.l.f2 126deg, root.l.f3 252deg, root.l.f4 306deg, root.l.f1 360deg);
     }
-    if root.l.frame == "double": Rectangle {
+    // turning, both rings fade between the two colours: in one colour a ring looks the same however far it has turned
+    if root.l.frame == "double" && root.l.turn: Rectangle {
+        property <angle> at: root.turn * 360deg;
+        Rectangle { width: parent.width + 10px; height: parent.height + 10px; border-radius: self.width / 2; background: @conic-gradient(from parent.at, root.l.f2 0deg, root.l.f1 180deg, root.l.f2 360deg); }
+        Rectangle { width: parent.width + 4px; height: parent.height + 4px; border-radius: self.width / 2; background: #0a0a0a; }
+        Rectangle { width: parent.width - 2px; height: parent.height - 2px; border-radius: self.width / 2; background: @conic-gradient(from parent.at, root.l.f1 0deg, root.l.f2 180deg, root.l.f1 360deg); }
+    }
+    if root.l.frame == "double" && !root.l.turn: Rectangle {
         x: 1px;
         y: 1px;
         width: parent.width - 2px;
@@ -257,15 +285,16 @@ export component PgFrame inherits Rectangle {
         }
     }
     if root.l.frame == "dashed": Rectangle {
-        // one dash of the circle, 26 of them
-        for d in 26: Rectangle {
-            width: 9px;
+        // one dash of the circle, 48 of them. They go half as fast as the colours: half a turn is 24 dashes, so it starts over unseen
+        property <angle> at: root.turn * 180deg;
+        for d in 48: Rectangle {
+            width: 6px;
             height: 3px;
             border-radius: self.width / 2;
             background: root.l.f1;
-            x: root.width / 2 + (root.width / 2) * cos(d * 360deg / 26) - self.width / 2;
-            y: root.height / 2 + (root.height / 2) * sin(d * 360deg / 26) - self.height / 2;
-            transform-rotation: d * 360deg / 26 + 90deg;
+            x: root.width / 2 + (root.width / 2) * cos(parent.at + d * 360deg / 48) - self.width / 2;
+            y: root.height / 2 + (root.height / 2) * sin(parent.at + d * 360deg / 48) - self.height / 2;
+            transform-rotation: parent.at + d * 360deg / 48 + 90deg;
         }
     }
 }
@@ -323,14 +352,10 @@ export component PgBoxFrame inherits Rectangle {
     in property <float> shine: -1; // 0..1 while a light passes
     in property <length> pad-x: 24px;
     in property <length> pad-y: 22px;
-    property <length> glow: root.look.glow.r * (1 + 0.8 * root.beat) + (root.look.glow.r > 0 ? 0px : 22px * root.beat);
     border-radius: root.look.r;
-    if root.glow > 0: Rectangle {
-        border-radius: root.look.r;
-        background: root.base.with-alpha(0.02);
-        drop-shadow-blur: root.glow;
-        drop-shadow-color: root.look.glow.r > 0 ? root.look.glow.c : root.base.with-alpha(0.5 * root.beat);
-    }
+    // the glow that's always there, and the wider one it grows into and back
+    if root.look.glow.r > 0: PgLight { round: root.look.r; blur: root.look.glow.r; c: root.look.glow.c; opacity: 1 - root.beat; }
+    if root.beat > 0: PgLight { round: root.look.r; blur: root.look.glow.r > 0 ? root.look.glow.r * 1.8 : 22px; c: root.look.glow.r > 0 ? root.look.glow.c : root.base.with-alpha(0.5); opacity: root.beat; }
     Rectangle {
         border-radius: root.look.r;
         background: root.look.fill;
@@ -361,6 +386,8 @@ export component PgBoxFrame inherits Rectangle {
 // a box's small title
 export component PgBoxTitle inherits Text {
     in property <PgBoxLook> look;
+    in property <string> words;
+    text: root.words.to-uppercase();
     font-size: T.fs-s;
     font-weight: 500 + T.fw;
     letter-spacing: 0.75px;
@@ -378,11 +405,15 @@ export component PgSideClip inherits HorizontalLayout {
     in property <color> text: #f5f5f7;
     in property <length> pic-w;
     in property <length> name-size: T.fs-xl;
+    in property <PgGlow> glow;      // the page's edge and light for clip pictures; none in a box
+    in property <length> bw;
+    in property <color> edge;
     callback clicked();
     spacing: 16px;
     Rectangle {
         width: root.pic-w;
         height: root.pic-w * 9 / 16;
+        PgLight { width: 100%; height: 100%; round: T.r-m; blur: root.glow.r; c: root.glow.c; }
         PgImg {
             width: 100%;
             height: 100%;
@@ -392,14 +423,15 @@ export component PgSideClip inherits HorizontalLayout {
             zoom: ta.has-hover && T.motion ? 1.02 : 1;
             animate zoom { duration: 500ms; easing: cubic-bezier(0.2, 0.8, 0.2, 1); }
         }
+        if root.bw > 0: Rectangle { border-radius: T.r-m; border-width: root.bw; border-color: root.edge; }
         ta := TouchArea { mouse-cursor: pointer; clicked => { root.clicked(); } }
     }
     VerticalLayout {
         alignment: center;
         spacing: 4px;
         horizontal-stretch: 1;
-        if root.top != "": Text { text: root.top; font-size: T.fs-s; font-weight: 600 + T.fw; color: root.top-col; overflow: elide; }
-        Text { text: root.name; font-size: root.name-size; font-weight: 500 + T.fw; color: root.text; wrap: word-wrap; max-height: self.font-size * 2.7; overflow: elide; }
+        if root.top != "": Text { text: root.top.to-uppercase(); letter-spacing: 0.5px; font-size: T.fs-s; font-weight: 600 + T.fw; color: root.top-col; overflow: elide; }
+        Text { text: root.name; font-size: root.name-size; font-weight: 500 + T.fw; color: root.text; wrap: word-wrap; max-height: self.font-size * 2.7; overflow: elide; EmoOver { of: parent.text; size: parent.font-size; weight: parent.font-weight; wide: parent.width; wraps: true; tall: parent.font-size * 2.7; } }
         if root.sub != "": Text { text: root.sub; font-size: T.fs-m; color: #a0a0ab; overflow: elide; }
     }
 }
@@ -409,7 +441,8 @@ export component PgCard inherits Rectangle {
     in property <PgClip> c;
     in property <PgLook> l;
     in property <bool> lift;        // pinned clips come up a little under the mouse
-    property <bool> hov: ta.has-hover;
+    property <bool> hov: ta.has-hover && ta.mouse-y < root.width * 9 / 16;
+    property <bool> word: ta.has-hover && !root.hov;
     property <PgGlow> glow: root.hov && root.l.clip-over.r > 0 ? root.l.clip-over : root.l.clip-glow;
     pic := Rectangle {
         y: root.lift && root.hov && T.motion ? -2px : 0px;
@@ -428,11 +461,24 @@ export component PgCard inherits Rectangle {
             zoom: root.lift && root.hov && T.motion ? 1.03 : 1;
             animate zoom { duration: 500ms; easing: cubic-bezier(0.2, 0.8, 0.2, 1); }
         }
+        fp := FeedPlay { width: 100%; height: 100%; round: T.r-l; id: root.lift ? "" : root.c.id; over: root.hov; }
         Rectangle {
             border-radius: T.r-l;
-            border-width: root.hov ? 1px : root.l.clip-bw;
-            border-color: root.hov ? root.l.color : root.l.clip-edge;
+            border-width: root.lift && root.hov ? 1px : root.l.clip-bw;
+            border-color: root.lift && root.hov ? root.l.color : root.l.clip-edge;
             animate border-color { duration: 120ms; enabled: T.motion; }
+        }
+        // the ones in the list get the line around the picture instead, 2 px outside of it
+        if !root.lift: Rectangle {
+            x: -4px;
+            y: -4px;
+            width: parent.width + 8px;
+            height: parent.height + 8px;
+            border-radius: T.r-l + 4px;
+            border-width: 2px;
+            border-color: root.l.color;
+            opacity: root.hov ? 1 : 0;
+            animate opacity { duration: 120ms; enabled: T.motion; }
         }
         if root.lift: PgPlay {
             x: (parent.width - self.width) / 2;
@@ -443,7 +489,7 @@ export component PgCard inherits Rectangle {
         if root.c.dur != "": PgDur {
             x: parent.width - self.width - 8px;
             y: parent.height - self.height - 8px;
-            text: root.c.dur;
+            text: fp.on ? Fp.left : root.c.dur;
         }
     }
     VerticalLayout {
@@ -452,13 +498,19 @@ export component PgCard inherits Rectangle {
         width: root.width;
         height: self.preferred-height;
         spacing: 4px;
-        Text { text: root.c.title; font-size: T.fs-l; font-weight: 500 + T.fw; color: #f5f5f7; overflow: elide; }
+        Text {
+            text: root.c.title;
+            font-size: T.fs-l;
+            font-weight: 500 + T.fw;
+            color: #f5f5f7;
+            overflow: elide;
+            EmoOver { of: parent.text; size: parent.font-size; weight: parent.font-weight; wide: parent.width; }
+            Rectangle { x: 0; y: parent.height - 1px; width: min(parent.width, parent.preferred-width); height: 2px; border-radius: self.height / 2; background: root.l.color; opacity: root.word ? 1 : 0; animate opacity { duration: 120ms; enabled: T.motion; } }
+        }
         HorizontalLayout {
             spacing: 6px;
             if root.c.game != "": PgGameIcon { y: (parent.height - self.height) / 2; i: root.c.icon; letter: root.c.letter; }
-            Text { text: root.c.game; font-size: T.fs-s; color: #a3a3a3; overflow: elide; vertical-alignment: center; }
-            Rectangle { horizontal-stretch: 1; }
-            Text { text: root.c.sub; font-size: T.fs-s; color: #a3a3a3; vertical-alignment: center; }
+            Text { text: root.c.game == "" ? root.c.sub : root.c.game + " · " + root.c.sub; font-size: T.fs-s; color: #a3a3a3; overflow: elide; vertical-alignment: center; horizontal-stretch: 1; }
         }
     }
     ta := TouchArea {

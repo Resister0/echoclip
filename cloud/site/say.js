@@ -36,7 +36,7 @@
     };
   };
 
-  const CODES = ["pt", "de", "es", "fr", "tr", "ja", "da", "fo", "pl", "cs", "it", "lt", "lv", "nl", "no", "ru", "sv", "uk", "vi"];
+  const CODES = ["pt", "de", "es", "fr", "tr", "ja", "da", "fo", "pl", "cs", "it", "lt", "lv", "nl", "no", "ro", "ru", "sv", "uk", "vi"];
   const root = document.documentElement, KEY = "echo-lang";
   let code = "";
   try { code = localStorage.getItem(KEY) || ""; } catch { /* private window */ }

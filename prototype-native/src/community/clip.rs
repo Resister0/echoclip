@@ -3,6 +3,7 @@
 use super::feed::{self, By, Card};
 use serde_json::Value;
 use std::collections::HashSet;
+use std::time::{Duration, Instant};
 
 /// comments shown at most
 const MOST: usize = 200;
@@ -18,6 +19,10 @@ pub struct Full {
     pub fans: u64,
     /// the word in its link, when its owner gave it one
     pub slug: String,
+    /// its owner's badges as the server sends them, since when they have Premium, and since when they're here
+    pub marks: Vec<Value>,
+    pub premium: i64,
+    pub made: i64,
 }
 
 /// the lists next to it: "mine" = more from this person, "game" = more of the game, "pop" = popular on Echo
@@ -41,10 +46,22 @@ pub struct Said {
     pub by: By,
     /// the clip's owner wrote it
     pub owner: bool,
-    /// a badge of the people who run Echo: name, drawing, colour
-    pub mark: Option<(String, String, String)>,
-    /// a clip that came with it: id ("" = not public any more), title
-    pub clip: Option<(String, String)>,
+    /// the badges next to the name (who runs Echo, Echo Premium): name, drawing, colour
+    /// what stands next to the name: a role, Premium (cloud/src/badges.js markOf)
+    pub marks: Vec<Value>,
+    /// a clip that came with it
+    pub clip: Option<Shown>,
+}
+
+/// the clip a comment carries. No id = it isn't public any more
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Shown {
+    pub id: String,
+    pub title: String,
+    pub by: String,
+    pub game: String,
+    pub dur: f64,
+    pub pic: String,
 }
 
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -66,7 +83,7 @@ pub enum Press {
     /// play or pause
     Play,
     Replay,
-    Speed,
+    Speed(f64),
     /// the volume changed (it's the one of Echo's player)
     Volume,
     Full,
@@ -74,21 +91,29 @@ pub enum Press {
     Like,
     Link,
     Web,
+    /// the video as a file in the Downloads folder
+    Get,
     Say(String),
     /// open or close the field under this comment
     Answer(i64),
     Reply(String),
     LikeWord(i64),
+    /// newest first or most liked first
+    Order,
     Delete(i64),
     Block(String),
     /// the clip (0) or a comment
     Report(i64),
     /// my clip: title, description, game and comments in the posting window
     Edit,
+    /// the comments didn't come: once more
+    TalkAgain,
     /// my clip: comments on or off
     Talk,
     /// my clip: off the Community page
     Off,
+    /// my clip: its link stops working, here and on the website
+    End,
 }
 
 pub fn parse(what: &str, arg: &str) -> Option<Press> {
@@ -97,23 +122,27 @@ pub fn parse(what: &str, arg: &str) -> Option<Press> {
     Some(match what {
         "play" => Press::Play,
         "replay" => Press::Replay,
-        "speed" => Press::Speed,
+        "speed" => Press::Speed(arg.parse().ok().filter(|v| (0.1..=4.0).contains(v))?),
         "volume" => Press::Volume,
         "full" => Press::Full,
         "next" => Press::Next,
         "like" => Press::Like,
         "link" => Press::Link,
         "web" => Press::Web,
+        "get" => Press::Get,
         "say" => Press::Say(words()?),
         "answer" => Press::Answer(id()?),
         "reply" => Press::Reply(words()?),
         "likeword" => Press::LikeWord(id()?),
+        "order" => Press::Order,
         "delete" => Press::Delete(id()?),
         "block" => Press::Block(Some(arg).filter(|h| !h.is_empty() && h.len() <= 40 && h.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_'))?.into()),
         "report" => Press::Report(if arg.is_empty() { 0 } else { id()? }),
         "edit" => Press::Edit,
         "talk" => Press::Talk,
+        "talk-again" => Press::TalkAgain,
         "off" => Press::Off,
+        "end" => Press::End,
         _ => return None,
     })
 }
@@ -131,18 +160,19 @@ pub struct Watch {
     pub counted: bool,
     /// the comment whose answer field is open
     pub answer: i64,
+    /// the most liked comments on top
+    pub by_likes: bool,
     pub played: HashSet<String>,
-    pub speed: usize,
+    pub speed: Option<f64>,
 }
 
-const SPEEDS: [f64; 4] = [1.0, 1.5, 2.0, 0.5];
 impl Watch {
-    /// another clip, the ones that played already stay known
+    /// another clip: the ones that played already stay known, and it goes on at the speed that was picked
     pub fn open(&mut self, id: &str) {
-        *self = Watch { id: id.into(), played: std::mem::take(&mut self.played), ..Default::default() };
+        *self = Watch { id: id.into(), played: std::mem::take(&mut self.played), speed: self.speed, ..Default::default() };
     }
     pub fn speed(&self) -> f64 {
-        SPEEDS[self.speed % SPEEDS.len()]
+        self.speed.unwrap_or(1.0)
     }
     /// true = this is the moment the view counts
     pub fn seen(&mut self, at: f64) -> bool {
@@ -155,10 +185,53 @@ impl Watch {
         }
     }
     pub fn like_word(&mut self, id: i64, on: bool) {
-        if let Some(s) = self.chat.as_mut().and_then(|c| c.said.iter_mut().find(|s| s.id == id && s.liked != on)) {
+        if let Some(c) = self.chat.as_mut() {
+            c.like_word(id, on);
+        }
+    }
+}
+impl Chat {
+    pub fn word(&self, id: i64) -> Option<&Said> {
+        self.said.iter().find(|s| s.id == id)
+    }
+    pub fn like_word(&mut self, id: i64, on: bool) {
+        if let Some(s) = self.said.iter_mut().find(|s| s.id == id && s.liked != on) {
             s.liked = on;
             s.likes = if on { s.likes + 1 } else { s.likes.saturating_sub(1) };
         }
+    }
+}
+
+/// Somebody drags the line, or jumped: until the player is there too, the line shows where they want it, not where the player still is.
+/// Without this the ring sprang back and forth between the mouse and the player.
+#[derive(Default)]
+pub struct Hold {
+    /// Some while the button is down: did it play before that
+    down: Option<bool>,
+    /// the second it should land on, and since when it has been on its way
+    to: Option<(f64, Instant)>,
+}
+impl Hold {
+    /// the button went down (true the first time only: that's when playing stops)
+    pub fn grab(&mut self, played: bool) -> bool {
+        let first = self.down.is_none();
+        self.down.get_or_insert(played);
+        first
+    }
+    /// let go at `to` seconds: does it play on?
+    pub fn drop_at(&mut self, to: f64, now: Instant) -> bool {
+        self.to = Some((to, now));
+        self.down.take() == Some(true)
+    }
+    pub fn dragging(&self) -> bool {
+        self.down.is_some()
+    }
+    /// may the line follow the player again? 2 s at most, a jump that never lands must not freeze it
+    pub fn free(&mut self, at: f64, now: Instant) -> bool {
+        if self.to.is_some_and(|(to, t)| (at - to).abs() < 0.4 || now.duration_since(t) > Duration::from_secs(2)) {
+            self.to = None;
+        }
+        self.down.is_none() && self.to.is_none()
     }
 }
 
@@ -170,6 +243,14 @@ pub fn clock(t: f64) -> String {
     } else {
         format!("{}:{:02}", s / 60, s % 60)
     }
+}
+
+/// what's left, rounded up: a clip of 0:08 starts with 0:08 and never says 0:00 while it still plays
+pub fn left(at: f64, dur: f64) -> String {
+    if dur <= 0.0 {
+        return String::new();
+    }
+    clock((dur - at).clamp(0.0, dur).ceil())
 }
 
 fn text(v: &Value, most: usize) -> String {
@@ -184,7 +265,7 @@ pub fn full(v: &Value) -> Option<(Full, Vec<Side>)> {
         return None;
     }
     let n = |k: &str| c[k].as_u64().unwrap_or(0);
-    let f = Full { about: text(&c["about"], 2000), w: n("w"), h: n("h"), fps: c["fps"].as_f64().unwrap_or(0.0), kbps: n("kbps"), fans: n("fans"), slug: text(&c["slug"], 60), card };
+    let f = Full { about: text(&c["about"], 2000), w: n("w"), h: n("h"), fps: c["fps"].as_f64().unwrap_or(0.0), kbps: n("kbps"), fans: n("fans"), slug: text(&c["slug"], 60), marks: c["marks"]["badges"].as_array().map(|a| a.iter().take(12).cloned().collect()).unwrap_or_default(), premium: c["marks"]["premiumSince"].as_i64().unwrap_or(0), made: c["marks"]["since"].as_i64().unwrap_or(0), card };
     let sides = v["sides"].as_array().into_iter().flatten().take(3).map(|s| Side { k: text(&s["k"], 8), clips: feed::cards(&s["clips"]) }).filter(|s| !s.clips.is_empty()).collect();
     Some((f, sides))
 }
@@ -193,10 +274,14 @@ pub fn chat(v: &Value) -> Option<Chat> {
     if v["public"] != true {
         return None;
     }
+    Some(chat_of(v))
+}
+
+/// the comments and what I may do there; a person's wall (GET /u/<name>/wall) looks the same
+pub fn chat_of(v: &Value) -> Chat {
     let said = v["comments"].as_array().into_iter().flatten().take(400).map(|c| {
         let b = &c["by"];
         let by = By { h: text(&b["handle"], 40), name: text(&b["name"], 60), col: text(&b["color"], 9), ink: b["ink"].as_array().into_iter().flatten().take(3).map(|x| text(x, 9)).collect(), pic: text(&b["avatar"], 200), ring: feed::ring(&b["ring"]) };
-        let r = if b["role"].is_object() { &b["role"] } else { &b["supb"] };
         Said {
             id: c["id"].as_i64().unwrap_or(0),
             parent: c["parent"].as_i64().unwrap_or(0),
@@ -207,19 +292,24 @@ pub fn chat(v: &Value) -> Option<Chat> {
             mine: c["mine"] == true,
             hidden: text(&c["hidden"], 200),
             owner: b["owner"] == true,
-            mark: r.is_object().then(|| (text(&r["name"], 40), text(&r["icon"], 900), text(&r["color"], 9))),
-            clip: c["clip"].is_object().then(|| (text(&c["clip"]["id"], 40), text(&c["clip"]["title"], 120))),
+            marks: [&b["role"], &b["supb"]].into_iter().filter(|r| r.is_object()).cloned().collect(),
+            clip: c["clip"].is_object().then(|| {
+                let k = &c["clip"];
+                // a strange id can't be opened: it's shown as gone
+                let id = Some(text(&k["id"], 40)).filter(|i| i.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_')).unwrap_or_default();
+                Shown { id, title: text(&k["title"], 120), by: text(&k["by"], 60), game: text(&k["game"], 60), dur: k["dur"].as_f64().unwrap_or(0.0), pic: text(&k["thumb"], 200) }
+            }),
             by,
         }
     });
-    Some(Chat { talk: v["talk"] == true, owner: v["owner"] == true, can: v["can"] != false, likes: v["likes"].as_u64().unwrap_or(0), liked: v["liked"] == true, said: said.collect() })
+    Chat { talk: v["talk"] == true, owner: v["owner"] == true, can: v["can"] != false, likes: v["likes"].as_u64().unwrap_or(0), liked: v["liked"] == true, said: said.collect() }
 }
 
-/// the newest first, each with its answers under it, the oldest answer first. true = an answer
-pub fn threads(said: &[Said]) -> Vec<(&Said, bool)> {
+/// the newest (or the most liked) first, each with its answers under it, the oldest answer first. true = an answer
+pub fn threads(said: &[Said], by_likes: bool) -> Vec<(&Said, bool)> {
     let ids: HashSet<i64> = said.iter().map(|s| s.id).collect();
     let mut tops: Vec<&Said> = said.iter().filter(|s| s.parent == 0 || !ids.contains(&s.parent)).collect();
-    tops.sort_by_key(|s| std::cmp::Reverse((s.at, s.id)));
+    tops.sort_by_key(|s| std::cmp::Reverse((if by_likes { s.likes } else { 0 }, s.at, s.id)));
     let mut out = vec![];
     for t in tops {
         out.push((t, false));
@@ -233,17 +323,17 @@ pub fn threads(said: &[Said]) -> Vec<(&Said, bool)> {
     out
 }
 
-/// "1080p", "60 fps", "12 Mbps": what is known about the recording
+/// "1920×1080", "60 FPS", "12 MBPS": what is known about the recording, one line each like on the website
 pub fn facts(f: &Full) -> Vec<String> {
     let mut out = vec![];
     if f.w > 0 && f.h > 0 {
-        out.push(format!("{}p", f.w.min(f.h)));
+        out.push(format!("{}×{}", f.w, f.h));
     }
     if f.fps >= 1.0 {
-        out.push(format!("{} fps", f.fps.round()));
+        out.push(format!("{} FPS", f.fps.round()));
     }
     if f.kbps >= 1000 {
-        out.push(format!("{} Mbps", (f.kbps as f64 / 1000.0).round()));
+        out.push(format!("{} MBPS", (f.kbps as f64 / 1000.0).round()));
     }
     out
 }
@@ -265,11 +355,44 @@ mod tests {
     use serde_json::json;
 
     #[test]
+    fn what_is_left_counts_down_and_never_says_nothing_while_it_plays() {
+        assert_eq!((left(0.0, 8.0), left(0.4, 8.0), left(7.9, 8.0)), ("0:08".into(), "0:08".into(), "0:01".into()));
+        assert_eq!((left(70.0, 200.0), left(9.0, 8.0), left(0.0, 0.0)), ("2:10".into(), "0:00".into(), String::new()));
+    }
+
+    #[test]
+    fn the_line_stays_under_the_mouse_until_the_player_is_there() {
+        let (mut h, t) = (Hold::default(), Instant::now());
+        assert!(h.free(3.0, t), "nobody touches it");
+        assert!(h.grab(true), "playing stops at the first press");
+        assert!(!h.grab(false), "and only then");
+        assert!(h.dragging() && !h.free(3.0, t));
+        assert!(h.drop_at(9.0, t), "it played before, so it plays on");
+        assert!(!h.free(3.1, t), "the player is still at the old place");
+        assert!(h.free(9.1, t) && h.free(9.5, t));
+        assert!(!h.drop_at(2.0, t), "an arrow key: nothing was held down");
+        assert!(!h.free(9.5, t) && h.free(9.5, t + Duration::from_secs(3)), "a jump that never lands lets go");
+        h.grab(false);
+        assert!(!h.drop_at(1.0, t), "it was paused and stays paused");
+    }
+
+    #[test]
+    fn a_picked_speed_stays_for_the_next_clip() {
+        assert_eq!(parse("speed", "1.5"), Some(Press::Speed(1.5)));
+        assert_eq!(parse("speed", "9"), None);
+        let mut w = Watch::default();
+        assert_eq!(w.speed(), 1.0);
+        w.speed = Some(1.5);
+        w.open("x");
+        assert_eq!(w.speed(), 1.5);
+    }
+
+    #[test]
     fn a_clip_that_is_gone_is_nothing() {
         assert!(full(&json!({ "error": "gone" })).is_none());
         assert!(chat(&json!({ "public": false, "talk": true })).is_none());
         let (f, s) = full(&json!({ "clip": { "id": "ab12cd34", "title": "Ace", "w": 1920, "h": 1080, "fps": 59.94, "kbps": 12100, "slug": "ab12cd34" }, "sides": [{ "k": "mine", "clips": [] }, { "k": "pop", "clips": [{ "id": "x" }] }] })).unwrap();
-        assert_eq!(facts(&f), ["1080p", "60 fps", "12 Mbps"]);
+        assert_eq!(facts(&f), ["1920×1080", "60 FPS", "12 MBPS"]);
         assert_eq!(s.len(), 1, "an empty list has no heading");
         assert_eq!(link(&f), "https://echoclip.link/s/ab12cd34");
         assert!(facts(&Full::default()).is_empty());
@@ -314,16 +437,18 @@ mod tests {
     fn newest_first_and_answers_in_order_under_theirs() {
         let s = |id, parent, at| Said { id, parent, at, ..Default::default() };
         let all = [s(1, 0, 10), s(2, 0, 20), s(4, 1, 40), s(3, 1, 30), s(5, 99, 5)];
-        assert_eq!(threads(&all).iter().map(|(s, r)| (s.id, *r)).collect::<Vec<_>>(), [(2, false), (1, false), (3, true), (4, true), (5, false)]);
+        assert_eq!(threads(&all, false).iter().map(|(s, r)| (s.id, *r)).collect::<Vec<_>>(), [(2, false), (1, false), (3, true), (4, true), (5, false)]);
+        let liked = [s(1, 0, 10), Said { likes: 3, ..s(5, 0, 5) }, s(2, 0, 20)];
+        assert_eq!(threads(&liked, true).iter().map(|(s, _)| s.id).collect::<Vec<_>>(), [5, 2, 1], "the most liked, then the newest");
     }
 
     #[test]
     fn who_may_write_and_what_stands_next_to_a_name() {
-        let c = chat(&json!({ "public": true, "talk": true, "can": false, "likes": 3, "comments": [{ "id": 1, "text": "hi\nthere\u{7}", "by": { "handle": "nova", "name": "Nova", "sup": true, "supb": { "name": "Echo Premium", "icon": "M0 0", "color": "#fff" } }, "clip": { "gone": true } }] })).unwrap();
+        let c = chat(&json!({ "public": true, "talk": true, "can": false, "likes": 3, "comments": [{ "id": 1, "text": "hi\nthere\u{7}", "by": { "handle": "nova", "name": "Nova", "sup": true, "role": { "name": "Developer", "icon": "M0 0", "color": "#fff" }, "supb": { "name": "Echo Premium", "icon": "M0 0", "color": "#fff" } }, "clip": { "gone": true } }] })).unwrap();
         assert!(!c.can && c.talk);
         assert_eq!(c.said[0].text, "hi\nthere");
-        assert_eq!(c.said[0].mark.as_ref().unwrap().0, "Echo Premium");
-        assert_eq!(c.said[0].clip.as_ref().unwrap().0, "");
+        assert_eq!(c.said[0].marks.iter().map(|m| m["name"].as_str().unwrap_or("")).collect::<Vec<_>>(), ["Developer", "Echo Premium"]);
+        assert_eq!(c.said[0].clip.as_ref().unwrap().id, "");
         assert!(chat(&json!({ "public": true })).unwrap().can, "nothing said about it = may write");
     }
 

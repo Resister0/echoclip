@@ -2,6 +2,7 @@
 // them, and the ones made there. So a badge can be added, changed or taken away without a deploy or a new Echo. The table
 // only holds what differs: a badge nobody touched still comes from the code, and an empty table is Echo as it always was.
 import { BADGES, BADGE_LOOK, BADGE_ORDER, BADGE_TIER, BADGE_TIP_CSS, GIVEN, MOD_BADGES } from "./badges.js";
+import { dbKey } from "./dbretry.js";
 import { RULES } from "./earned.js";
 import { sniff } from "./look.js";
 
@@ -56,7 +57,7 @@ export function bookOf(rows) {
 let kept = new WeakMap();
 /// The badges as they are now, read at most every 30 seconds per server copy. When the table can't be read the last answer stays.
 export async function book(env, t = Date.now()) {
-  const db = env.DB.real || env.DB, c = kept.get(db);
+  const db = dbKey(env), c = kept.get(db);
   if (c && t - c.at < KEEP_MS) return c.b;
   let b = c ? c.b : null;
   try { b = bookOf((await env.DB.prepare("SELECT id, def, gone FROM badge_kinds").all()).results); }

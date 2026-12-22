@@ -59,6 +59,8 @@
     const corner = el("div", "upn__c");
     corner.append(card, x);
     end.append(again, corner);
+    // a click anywhere on the picture plays it again, not only on the button
+    end.onclick = (e) => { if (e.target === end) again.click(); };
     box.append(end);
     document.addEventListener("keydown", esc);
     // the bar is CSS; it pauses with the tab, and the clip plays when it's full

@@ -19,12 +19,12 @@ pub type Refresh = Rc<dyn Fn()>;
 const UPDATER_PUBKEY: &str = "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDYwRDk3QzlDNzIzQzQ5NkYKUldSdlNUeHluSHpaWUhIc2d0NVR2cThJRXBISXh2aCtuUm5MTmRKTDBOT1FSVkRYRjNiZGxQK2QK";
 
 const TOUR: [(&str, &str, &str); 6] = [
-    ("Your clips", "Every clip lands here. Hover one for its buttons; hold Ctrl to show them on every clip.", "library"),
+    ("Your clips", "All your clips are here. Hover over one to see its buttons. Hold Ctrl to show them on every clip.", "library"),
     ("Your save key", "Press it in a game and the last minutes become a clip. Click a key to change it.", "library"),
     ("Save without a key", "Saves a clip right now. Record next to it records until you press it again.", "library"),
-    ("Find clips fast", "Filter by game, cloud or type - or just search.", "library"),
-    ("Share links", "Free Echo Cloud makes links that play right inside Discord.", "settings"),
-    ("Watermark & storage", "Where clips go, how big they get, and the small Echo logo on shares (you can turn it off here).", "settings"),
+    ("Find clips fast", "Filter by game, cloud or type, or search for a clip.", "library"),
+    ("Share links", "With a free Echo Cloud account you get links that play in Discord.", "settings"),
+    ("Watermark & storage", "Choose where clips go and how big they get. You can also turn off the small Echo logo on shares here.", "settings"),
 ];
 
 thread_local! {
@@ -95,15 +95,15 @@ pub fn refresh(a: &AppWindow, st: &Store) {
 /// have elsewhere in Echo (Settings menu, title bar, library); the globe is the only one drawn for this.
 fn step_text(title: &str) -> SuStep {
     let (head, intro, optional, icon) = match title {
-        "Language" => ("Your language", "Echo speaks your PC's language when it has it. Pick another one here if you like.", false, GLOBE),
+        "Language" => ("Your language", "Echo uses your PC's language if it has it. You can pick another one here.", false, GLOBE),
         "Save key" => ("Your save key", "Press it in any game and Echo saves what just happened.", false, nav_icon("hotkeys")),
-        "Microphone" => ("Your microphone", "Your voice goes on its own track, so you can turn it down or off later in the editor.", false, MIC),
+        "Microphone" => ("Your microphone", "Your voice gets its own track. You can turn it down or off later in the editor.", false, MIC),
         "Quality" => ("Recording quality", "Standard suits most PCs. Higher looks sharper but takes more space.", false, nav_icon("quality")),
-        "Old clips" => ("Your old clips", "Moving from another clip app? Bring your clips along - you can also do this later.", false, MOVE_IN),
-        "Community" => ("Do you want Community in Echo?", "Clips other players chose to show everyone, in the sidebar on Home.", false, nav_icon("community")),
-        "Start with PC" => ("Start with your PC?", "Turn it on to have your clips ready without opening Echo first.", true, POWER),
-        "Controller" => ("Your controller", "Playing with a pad? Set a button combo and it saves a clip like your save key.", true, nav_icon("games")),
-        "Disk space" => ("Disk space", "Echo can shrink old clips while your PC is idle, keep to a limit or clear out old ones - favourites are always kept.", true, nav_icon("storage")),
+        "Old clips" => ("Your old clips", "If you used another clip app, you can copy your clips to Echo. You can also do this later.", false, MOVE_IN),
+        "Community" => ("Do you want Community in Echo?", "Shows clips that other players posted for everyone in the sidebar on Home.", false, nav_icon("community")),
+        "Start with PC" => ("Start with your PC?", "When on, Echo is ready to clip without you opening it first.", true, POWER),
+        "Controller" => ("Your controller", "If you play with a controller, set a button combo that saves a clip like your save key.", true, nav_icon("games")),
+        "Disk space" => ("Disk space", "Echo can shrink old clips while your PC is idle, stay under a storage limit or delete old clips. Favourites are always kept.", true, nav_icon("storage")),
         "Test it" => ("Test it", "A short check that game sound and your mic get recorded.", true, PLAY),
         _ => (title, "", true, ""),
     };
@@ -148,6 +148,7 @@ fn english_name(code: &str) -> &'static str {
         "vi" => "Vietnamese",
         "cs" => "Czech",
         "hu" => "Hungarian",
+        "ro" => "Romanian",
         _ => "",
     }
 }
@@ -527,7 +528,7 @@ fn list_mics_old() -> Vec<(String, String)> {
 /// 3 s from the chosen mic (or the first / default one) -> loudest peak (ffmpeg volumedetect)
 fn mic_test(a: &AppWindow, store: &Rc<RefCell<Store>>, r: &Refresh) {
     let Some(ff) = crate::sheets::ffmpeg() else {
-        crate::toast(a, "The mic test needs ffmpeg (Echo downloads it - start Echo once)");
+        crate::toast(a, "The mic test needs ffmpeg. Start Echo once to download it.");
         return;
     };
     let (dev, mics, def) = {
@@ -557,7 +558,7 @@ fn mic_done(res: Result<f64, String>) {
         // 11 Dec 2026 (ticket): not a sound at all while Discord heard the mic - Windows' generic sound driver; a new
         // driver fixed it
         Ok(db) if cfg!(windows) && db <= -90.0 => "× No sound at all from the mic. If Discord hears it, install the sound driver from your PC or motherboard maker.".to_string(),
-        Ok(db) => format!("× Almost silent (loudest {db:.0} dB) - is the mic muted, or is it another device?"),
+        Ok(db) => format!("× Almost silent (loudest {db:.0} dB). Check that the mic isn't muted and that it's the right device."),
         Err(e) => format!("× Couldn't record from the mic: {}", e.chars().take(140).collect::<String>()),
     };
     if let Some(r) = REFRESH.with(|x| x.borrow().clone()) {
@@ -1177,7 +1178,7 @@ pub fn check_updates(a: &AppWindow, by_hand: bool) {
                         u.set_on(true);
                     }
                     if by_hand {
-                        set_upd_state(format!("Echo {ver} is ready - click \"{}\" on the left.", install_label()));
+                        set_upd_state(format!("Echo {ver} is ready. Click \"{}\" on the left.", install_label()));
                     }
                     // Echo hidden in the tray never shows the card: the tray menu offers it too
                     if can_self_update() {
@@ -1207,7 +1208,7 @@ pub fn check_updates(a: &AppWindow, by_hand: bool) {
 /// AppImage to start. ⚠ Linux only, not compiled on the PC it was written on.
 #[cfg(not(windows))]
 fn swap_appimage(f: &std::path::Path) -> Result<PathBuf, String> {
-    let msg = || "The update couldn't be installed - download Echo from echoclip.link".to_string();
+    let msg = || "The update couldn't be installed. Download Echo from echoclip.link.".to_string();
     let target = crate::linux::own_appimage().ok_or_else(msg)?;
     let tmp = target.with_extension("new");
     let copied = std::fs::copy(f, &tmp).is_ok() && {
@@ -1221,7 +1222,7 @@ fn swap_appimage(f: &std::path::Path) -> Result<PathBuf, String> {
     // 16 Dec 2026: the new version starts here before it replaces the working one (linux::selftest)
     if !crate::linux::selftest(&tmp) {
         let _ = std::fs::remove_file(&tmp);
-        return Err("The update doesn't start on this PC - Echo stays on this version. Download Echo from echoclip.link".into());
+        return Err("The update doesn't start on this PC. Echo stays on this version. Download Echo from echoclip.link.".into());
     }
     // written to the disk before the swap: a power cut right after can't leave an empty Echo
     if let Ok(fh) = std::fs::File::open(&tmp) {
@@ -1257,7 +1258,7 @@ pub fn fetch(u: &Update) -> Result<PathBuf, String> {
     if let Err(e) = verify(&f, &u.signature) {
         let _ = std::fs::remove_file(&f);
         crate::lib_net::log_line(&format!("update: signature check failed: {e}"));
-        return Err("The update's signature didn't match - not installed".into());
+        return Err("The update wasn't installed because its signature didn't match".into());
     }
     // the AppImage swap (a ~100 MB copy) runs here on the worker, not in the done step
     #[cfg(not(windows))]
@@ -1326,7 +1327,7 @@ fn offer_gone(a: &AppWindow) {
     if INSTALL_AFTER.with(|c| c.replace(false)) {
         u.set_busy(false);
         u.set_on(false);
-        crate::toast(a, crate::i18n::tr("That update was taken back - Echo stays on this version for now"));
+        crate::toast(a, crate::i18n::tr("That update was taken back. Echo stays on this version for now."));
     } else if had && !u.get_busy() && u.get_title().as_str() == "Update ready" {
         u.set_on(false);
     }
@@ -1349,7 +1350,7 @@ pub fn install(a: &AppWindow) {
         let flatpak = in_flatpak().then(|| flatpak_update_cmd(&u.version, &flatpak_branch(&std::fs::read_to_string("/.flatpak-info").unwrap_or_default())));
         if let Some(cmd) = flatpak.or_else(linux_update_cmd) {
             match crate::lib_net::copy_text(&cmd) {
-                Ok(_) => crate::toast(a, "Update command copied - paste it in a terminal and press Enter. Echo restarts by itself."),
+                Ok(_) => crate::toast(a, "Update command copied. Paste it in a terminal and press Enter. Echo restarts by itself."),
                 Err(e) => crate::toast(a, e),
             }
             return;
@@ -1406,7 +1407,7 @@ fn install_now(a: &AppWindow) {
                     crate::savewait::when_saved(move || {
                         if !run_update(&f, false) {
                             if let Some(a) = w.upgrade() {
-                                failed(&a, "The update couldn't be installed - download Echo from echoclip.link".into());
+                                failed(&a, "The update couldn't be installed. Download Echo from echoclip.link.".into());
                             }
                         }
                     });

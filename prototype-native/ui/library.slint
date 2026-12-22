@@ -4,7 +4,7 @@ import { T, Ic, Icon, TipArea, IconBtn, Btn, Badge, Toast, CopyMenuBody } from "
 import { CopyFitRows } from "copyfit.slint";
 import { Over } from "over.slint"; // window height
 import { Focus } from "focus.slint";
-import { Tr } from "i18n.slint"; // app languages (src/i18n.rs)
+import { EmoOver } from "emoji.slint"; import { Tr } from "i18n.slint"; // app languages (src/i18n.rs)
 import { CtxRow, CtxSep, CtxIc } from "ctxmenu.slint"; // a menu line with its icon
 import { EdgeLight } from "edgelight.slint";
 
@@ -593,7 +593,7 @@ component NameLine inherits Rectangle {
         font-weight: 600 + T.fw;
         color: root.ink;
         overflow: elide;
-        vertical-alignment: center;
+        vertical-alignment: center; EmoOver { of: parent.text; size: parent.font-size; weight: parent.font-weight; wide: parent.width; y: (parent.height - self.height) / 2; }
         TouchArea {
             mouse-cursor: text;
             pointer-event(e) => {

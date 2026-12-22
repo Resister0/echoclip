@@ -138,7 +138,7 @@ function boxCss(sel, b, base, pro) {
   if (b.text) r.push(`color:${b.text}`);
   let css = r.length ? `${sel}{${r.join(";")}}` : "";
   if (b.title) css += `${sel} h2,${sel} h2 i{color:${b.title}}`;
-  if (b.text) css += `${sel}.stt b,${sel}.stt span,${sel} .st b,${sel} .st span,${sel} dd,${sel} dt,${sel} .mo small{color:${b.text}}`;
+  if (b.text) css += `${sel}.stt b,${sel}.stt span,${sel} .st b,${sel} .st span,${sel} dd,${sel} dt,${sel} .mo small,${sel} .nt{color:${b.text}}`;
   return css;
 }
 
@@ -175,12 +175,17 @@ export function themeCss(t, d) {
   else {
     css += `.ring{background:conic-gradient(from var(--a),${a1},${a2} 35%,${a1} 70%,${a.c2 || a1}aa,${a1})}`;
     if (a.frame === "square") css += `.ring{border-radius:30%}.ring .av,.ring video.av{border-radius:27%}`;
-    // two thin rings in the two colours, or one dashed line
-    if (a.frame === "double") css += `.ring{background:${a1};padding:3px;margin:1px;box-shadow:0 0 0 3px #0a0a0a,0 0 0 6px ${a.c2 || a1}${a.glow ? `,0 0 ${Math.round(a.glow * 0.4)}px ${withA(a1, 0.3 + a.glow / 200)}` : ""}}`;
-    if (a.frame === "dashed") css += `.ring{background:none;padding:3px;margin:-2px;border:3px dashed ${a1}}`;
+    // two thin rings in the two colours, or one dashed line. Turning, the lines sit in :before so the picture inside stands still; the two
+    // rings then fade between both colours, because a ring in one colour looks the same however far it has turned
+    const lit = a.glow ? `0 0 ${Math.round(a.glow * 0.4)}px ${withA(a1, 0.3 + a.glow / 200)}` : "";
+    if (a.frame === "double" && a.turn) css += `.ring{position:relative;background:conic-gradient(from var(--a),${a1},${a2} 50%,${a1});padding:3px;margin:1px;box-shadow:0 0 0 3px #0a0a0a${lit ? `,0 0 0 6px #0a0a0a,${lit}` : ""}}`
+      + `.ring:before{content:"";position:absolute;inset:-6px;padding:3px;border-radius:50%;background:conic-gradient(from var(--a),${a2},${a1} 50%,${a2});-webkit-mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);-webkit-mask-composite:xor;mask-composite:exclude;animation:ring 6s linear infinite}`;
+    else if (a.frame === "double") css += `.ring{background:${a1};padding:3px;margin:1px;box-shadow:0 0 0 3px #0a0a0a,0 0 0 6px ${a.c2 || a1}${lit ? `,${lit}` : ""}}`;
+    if (a.frame === "dashed" && a.turn) css += `.ring{position:relative;background:none;animation:none}.ring:before{content:"";position:absolute;inset:-2px;border-radius:50%;border:3px dashed ${a1}${lit ? `;box-shadow:${lit}` : ""};animation:dashes 12s linear infinite}@keyframes dashes{to{transform:rotate(1turn)}}`;
+    else if (a.frame === "dashed") css += `.ring{background:none;padding:3px;margin:-2px;border:3px dashed ${a1}}`;
     if (a.frame === "glow") css += `.ring{animation:${a.turn ? "ring 6s linear infinite," : ""}glow 3s ease-in-out infinite}@keyframes glow{50%{box-shadow:0 0 ${18 + Math.round(a.glow * 0.3)}px ${withA(a1, 0.67)}}}`;
     else if (!a.turn) css += `.ring{animation:none}`;
-    if (a.glow && a.frame !== "glow" && a.frame !== "double") css += `.ring{box-shadow:0 0 ${Math.round(a.glow * 0.4)}px ${withA(a1, 0.3 + a.glow / 200)}}`;
+    if (lit && a.frame !== "glow" && a.frame !== "double" && !(a.frame === "dashed" && a.turn)) css += `.ring{box-shadow:${lit}}`;
   }
   // the name
   const n = t.name;
@@ -210,13 +215,14 @@ export function themeCss(t, d) {
   for (const k of BOX_KEYS) if (t.boxes[k]) css += boxCss(`.box[data-k="${k}"]`, { ...t.boxes[k] }, color, pro);
   const btn = t.btn;
   if (btn.bg || btn.ink) css += `:root{${btn.bg ? `--btn-fill:${buttonFill(btn.bg)};` : ""}--btn-ink:${btn.ink || (btn.bg ? d.inkOf(btn.bg) : d.ink)}}.gm button.on,.lk a:hover{border-color:${btn.bg || color}}`;
+  if (tintOf(t, color) !== color) css += `:root{--pt:${tintOf(t, color)}}`;
   if (btn.corner !== "m") css += `.fbtn,#more,.feat a.fwatch{border-radius:${btn.corner === "round" ? 999 : CORNER[btn.corner] - 4}px}`;
   // effects (Premium); "reduce motion" stops all of them
   const fx = t.fx, sp = SPEED[fx.speed] || 6;
   if (pro && fx.pulse) css += `.box{animation:pulse ${sp}s ease-in-out infinite}@keyframes pulse{50%{box-shadow:0 0 calc(var(--gs,12px) * 1.8) var(--gc,${withA(color, 0.5)})}}`;
   if (pro && fx.shimmer) css += `.box{position:relative;overflow:hidden}.box:after{content:"";position:absolute;inset:0;background:linear-gradient(110deg,transparent 42%,#ffffff12 50%,transparent 58%) no-repeat;background-size:260% 100%;animation:shm ${sp}s linear infinite;pointer-events:none}@keyframes shm{from{background-position:130% 0}to{background-position:-130% 0}}`;
   if (pro && fx.shift) css += `h1,.ring,.banner{animation-name:shift;animation-duration:${sp * 2}s;animation-iteration-count:infinite}.ring{animation:ring 6s linear infinite,shift ${sp * 2}s linear infinite}@keyframes shift{50%{filter:hue-rotate(45deg)}}`;
-  if (css) css += `@media(prefers-reduced-motion:reduce){.box,.box:after,.ring,h1,.banner{animation:none!important}}`;
+  if (css) css += `@media(prefers-reduced-motion:reduce){.box,.box:after,.ring,.ring:before,h1,.banner{animation:none!important}}`;
   return css;
 }
 
@@ -229,6 +235,12 @@ export function onColour(hex) {
 /// a button's fill from one colour, like the Echo app's buttons for a custom colour: a little lighter, the colour, darker
 // flat, like the rest of the site's buttons (20 Dec 2026: the shaded fill looked dated next to them)
 export const buttonFill = (c) => c;
+/// the colour of the small things on the page (the wall's box, the song's player): the buttons', else the boxes' edge, else the
+/// page's own. A person who only coloured the buttons still had everything else in Echo's violet. One too dark to see is passed over.
+export function tintOf(t, color) {
+  const seen = (c) => /^#[0-9a-f]{6}$/i.test(c || "") && [1, 3, 5].some((i) => parseInt(c.slice(i, i + 2), 16) > 0x60);
+  return [t.btn.bg, t.box.border].find(seen) || color;
+}
 
 /// the page colours as variables; the page's own CSS only uses these, so a preview can swap the whole look in one go
 export function colourCss(d) {

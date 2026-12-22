@@ -168,9 +168,9 @@ pub fn year_saves(plans: &Value) -> Option<i64> {
 /// The line under the cards: who takes the payment and whether it renews
 pub fn note(me: Option<&Value>, year: bool, coin: bool) -> &'static str {
     match (payer(me), coin, year) {
-        (Payer::Polar, ..) => "You change or cancel your plan on Polar's page. Your space follows by itself.",
-        (_, true, true) => "You pay once, on NOWPayments' page, and it doesn't renew by itself. You buy from Echo, not from Polar.",
-        (_, true, false) => "You pay 3 months at once, on NOWPayments' page, and it doesn't renew by itself. You buy from Echo, not from Polar.",
+        (Payer::Polar, ..) => "You change or cancel your plan on Polar's page. Echo Cloud then updates your space by itself.",
+        (_, true, true) => "You pay once on NOWPayments' page. The plan doesn't renew by itself. You buy from Echo itself instead of Polar.",
+        (_, true, false) => "You pay for 3 months at once on NOWPayments' page. The plan doesn't renew by itself. You buy from Echo itself instead of Polar.",
         (_, false, true) => "Polar takes the payment. It renews every year until you cancel. Tax may be added, depending on your country.",
         (_, false, false) => "Polar takes the payment. It renews every month until you cancel. Tax may be added, depending on your country.",
     }

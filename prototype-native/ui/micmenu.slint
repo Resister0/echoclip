@@ -173,7 +173,7 @@ export component MicMenu inherits Rectangle {
             icon: MicIc.keys;
             on: root.ptt;
             text: Tr.t("Push-to-talk");
-            sub: Tr.t("Only record your mic while you hold the push-to-talk key (set it under Hotkeys)");
+            sub: Tr.t("Records your mic only while you hold the push-to-talk key. Set the key under Hotkeys.");
             toggled => { root.set-ptt(!root.ptt); }
         }
         VerticalLayout {

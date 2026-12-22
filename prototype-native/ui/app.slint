@@ -8,7 +8,7 @@ export { SDrop, CopyCfg } // Copy menu sizes + default (copy.rs)
 import { Card, GridRow, FOpt, FLine, Flip, HoverVid, Lib, CDrag, CardView, ListCard, SavingCard, FilterPanel, FPill } from "library.slint";
 import { Play, PlayerView } from "player.slint";
 import { Pf, PfBadge, PfClip, PfSwatch } from "lib_profile.slint"; // Echo Profile
-export { Pg, PgBand, PgBoxLook, PgClip, PgGame, PgGlow, PgLine, PgLink, PgLook, PgPair, PgPart, PgPerson, PgPic, PgPiece, PgSaid } from "page_parts.slint"; // a person's page (lib_profile.rs, mod page)
+export { Pg, PgBand, PgBoxLook, PgClip, PgGame, PgGlow, PgInk, PgLine, PgLink, PgLook, PgPair, PgPart, PgPerson, PgPic, PgPiece } from "page_parts.slint"; // a person's page (lib_profile.rs, mod page)
 import { BadgeTipLayer } from "badge_tip.slint"; // the box over a profile badge
 import { Pp, PpOpt, PpBox, PpLink, PpMoment, PpField } from "lib_profile_page.slint"; // Echo Profile > Your page
 import { Fx, FxPart, FxLayer } from "lib_fx.slint"; // background effect
@@ -41,8 +41,10 @@ import { Over } from "over.slint"; // menus over the video, clicks that go on
 import { CoSide, CoPage } from "community.slint"; // Community on Home (src/community/)
 import { CoMe } from "community_me.slint"; // my picture in the top bar
 import { PageView } from "page_view.slint";
-export { Co, CoBy, CoRing, CoClip, CoTile, CoTalk, CoWho, CoNews, CoSec, CoRow, CoPic } from "community_parts.slint";
-export { Cc, CcMini, CcSide, CcSaid } from "community_clip.slint";
+export { Co, CoBy, CoRing, CoClip, CoTile, CoTalk, CoWho, CoNews, CoSec, CoRow, CoPic, PcTip } from "community_parts.slint";
+import { Pg } from "page_parts.slint"; import { FansLayer } from "page_fans.slint"; import { PersonTipLayer } from "person_tip.slint"; // the card over a person's picture
+export { Cc, CcMini, CcSide } from "community_clip.slint"; export { Fp } from "feed_play.slint"; export { Emo, EmoAt, EmoStart } from "emoji.slint"; export { Sug, SugRow } from "suggest.slint";
+export { CcSaid, Wl } from "community_talk.slint"; // comments, also on a person's wall (lib_profile_look.rs)
 import { Po, PoClip, PostLayer } from "community_post.slint";
 import { Ch, ChoiceLayer } from "community_choice.slint";
 export { Po, Ch, PoClip }
@@ -2592,6 +2594,7 @@ export component AppWindow inherits Window {
     }
     // Echo's #notes (z 140) sit UNDER the dialog's dim (#confirm z 400)
     if Ch.open: ChoiceLayer { x: 0; y: root.top-bar-h; width: root.width; height: root.height - root.top-bar-h; }
+    if Pg.fans-state != "" && Pg.open: FansLayer { x: 0; y: root.top-bar-h; width: root.width; height: root.height - root.top-bar-h; }
     if Po.step > 0: PostLayer { x: 0; y: root.top-bar-h; width: root.width; height: root.height - root.top-bar-h; }
     ToastLayer {
         x: 0;
@@ -2609,6 +2612,7 @@ export component AppWindow inherits Window {
         height: root.height - root.top-bar-h;
     }
 
+    PersonTipLayer { width: 100%; height: 100%; }
     BadgeTipLayer { width: 100%; height: 100%; }
     TipLayer {
         x: 0;

@@ -3,6 +3,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { cleanTheme, nameLook, presetsNow, themeOf, themeColumns, themeCss, DEFAULT, PRESETS, SCHEMA } from "../src/theme.js";
+import { appLook, frameOf } from "../src/applook.js";
 
 const d = { color: "#7c5cff", color2: "", ink: "#fff", inkOf: () => "#000", pro: true, banner: false, bg: false };
 
@@ -139,4 +140,28 @@ test("every frame takes the same room around the picture", () => {
     assert.equal(side(themeCss(cleanTheme({ av: { frame } }), d)), 4, frame);
     assert.equal(side(themeCss(cleanTheme({ av: { frame } }), { ...d, pro: false })), 4, frame + ", free");
   }
+});
+
+// "Turns slowly" did nothing on Double and Dashed: the turn only moved the colours of the ring's own gradient, and those two
+// had none (22 Dec 2026). Now their lines turn, on the site and in Echo.
+test("double and dashed frames turn, and stand still when that's off", () => {
+  const css = (frame, turn, o = {}) => themeCss(cleanTheme({ av: { frame, turn, c1: "#ff0000", c2: "#00ff00" } }), { ...d, ...o });
+  assert.match(css("double", true), /\.ring:before\{[^}]*conic-gradient\(from var\(--a\)[^}]*animation:ring /);
+  assert.match(css("dashed", true), /\.ring:before\{[^}]*dashed #ff0000[^}]*animation:dashes .*@keyframes dashes/);
+  assert.match(css("dashed", true), /prefers-reduced-motion:reduce\)\{[^}]*\.ring:before/);
+  for (const frame of ["double", "dashed"]) {
+    assert.doesNotMatch(css(frame, false), /\.ring:before\{/);
+    assert.doesNotMatch(css(frame, true, { pro: false }), /\.ring:before\{/);
+    const a = cleanTheme({ av: { frame, turn: true, c1: "#ff0000" } }).av;
+    assert.equal(frameOf(a, "#7c5cff", "", true).turn, true);
+    assert.equal(frameOf({ ...a, turn: false }, "#7c5cff", "", true).turn, false);
+    assert.equal(frameOf(a, "#7c5cff", "", false).turn, false);
+  }
+});
+
+test("the small things take the buttons' colour, else the boxes' edge, and never one too dark to see", () => {
+  const of = (x) => /--pt:(#[0-9a-f]{6})/.exec(themeCss(cleanTheme(x), d))?.[1] || "";
+  assert.equal(of({ btn: { bg: "#c81e2e" }, box: { border: "#00ff88" } }), "#c81e2e");
+  assert.equal(of({ box: { border: "#00ff88" } }), "#00ff88");
+  assert.equal(of({ btn: { bg: "#101010" } }), "", "falls back to the page's colour");
 });

@@ -156,7 +156,7 @@
   ${pro ? `<div class="cz-field"><span>Second colour</span>${swatches("c2", p.color2 || "", true)}</div>
   <div class="cz-field top"><span>Links</span><div class="cz-links" id="cz-links">${[0, 1, 2, 3, 4, 5].map((i) => { const l = links[i] || {}; return `<div${i > Math.max(1, links.length) ? " hidden" : ""}><select data-lk="${i}" aria-label="Site"><option value="">Site</option>${Object.entries(look.links || {}).map(([k, n]) => `<option value="${k}"${k === l.k ? " selected" : ""}>${esc(n)}</option>`).join("")}</select><input data-lv="${i}" maxlength="80" placeholder="your name there" aria-label="Your name there" value="${esc(l.v || "")}"></div>`; }).join("")}
     <button class="cz-b ghost small" type="button" id="cz-more"${links.length >= 5 ? " hidden" : ""}>+ Another link</button>
-    <p class="cz-fine">Shown under your text. Only names on these sites: paste a full address and Echo takes the name from it.</p></div></div>` : ""}
+    <p class="cz-fine">Shown under your text. Type your name on the site. If you paste the full address, Echo takes the name from it.</p></div></div>` : ""}
 </section>
 ${look.theme_fields && window.czTheme ? window.czTheme.html(look, pro) : ""}
 <section class="cz-sec"><h2>Featured clip</h2><p class="cz-fine">Shown big at the top of your page. Links with a password or a view limit can't be featured.</p>${clipPicker("cz-feat", look.featured || "", true)}</section>
@@ -368,7 +368,7 @@ ${pro ? `<section class="cz-sec"><h2>Best moments</h2><p class="cz-fine">Up to 4
     box.innerHTML = `<div class="cz-mk"><div class="cz-mkh"><h3>${what}</h3><button class="cz-b ghost small" type="button" id="mk-x">Close</button></div>
       <select id="mk-clip" aria-label="Clip">${clips.map((c) => `<option value="${esc(c.id)}">${esc(c.title)}</option>`).join("")}</select>
       <div class="cz-mkv${kind === "av" ? " sq" : ""}"><video id="mk-v" muted playsinline preload="auto"></video></div>
-      <div class="cz-mkr"><input type="range" id="mk-at" min="0" max="0" step="0.1" value="0" aria-label="${frame ? "Picture" : "Start"}"><span id="mk-t">0:00</span></div>
+      <div class="cz-mkr"><input class="rng" type="range" id="mk-at" min="0" max="0" step="0.1" value="0" aria-label="${frame ? "Picture" : "Start"}"><span id="mk-t">0:00</span></div>
       ${kind === "bg" ? `<div class="cz-seg" role="radiogroup" aria-label="Length">${[6, 8, 10].map((n) => `<label><input type="radio" name="mk-len" value="${n}"${n === 8 ? " checked" : ""}><span>${n} s</span></label>`).join("")}</div>` : ""}
       <p class="cz-fine">${frame ? "Slide to the picture you want." : kind === "av" ? "Slide to where the 3 seconds start. The middle square of the picture is used." : kind === "ncard" ? "Slide to where the 4 seconds start. It plays on repeat at the top of your name card." : "Slide to where the loop starts. It plays on repeat, the way it will look."}</p>
       <div class="cz-acts"><button class="cz-b primary" type="button" id="mk-go">${frame ? "Use this picture" : "Make the loop"}</button></div></div>`;
@@ -376,7 +376,7 @@ ${pro ? `<section class="cz-sec"><h2>Best moments</h2><p class="cz-fine">Up to 4
     const v = $("mk-v"), sel = $("mk-clip"), at = $("mk-at");
     const len = () => (frame ? 0 : kind === "av" ? 3 : kind === "ncard" ? 4 : Number((box.querySelector('input[name="mk-len"]:checked') || { value: 8 }).value));
     let busy = false;
-    const span = () => { at.max = String(Math.max(0, (v.duration || 0) - len())); $("mk-t").textContent = frame ? fmt(+at.value) : `${fmt(+at.value)} – ${fmt(Math.min(v.duration || 0, +at.value + len()))}`; };
+    const span = () => { at.max = String(Math.max(0, (v.duration || 0) - len())); at.style.setProperty("--v", +at.max > 0 ? (at.value / at.max).toFixed(3) : 0); $("mk-t").textContent = frame ? fmt(+at.value) : `${fmt(+at.value)} – ${fmt(Math.min(v.duration || 0, +at.value + len()))}`; };
     const show = () => { v.currentTime = +at.value; span(); if (!frame && !busy) v.play().catch(() => {}); };
     // the chosen part plays on repeat
     v.addEventListener("timeupdate", () => { if (!frame && !busy && v.currentTime >= +at.value + len()) v.currentTime = +at.value; });

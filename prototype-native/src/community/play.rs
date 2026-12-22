@@ -7,21 +7,27 @@ use std::ffi::c_void;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{channel, Receiver, RecvTimeoutError, Sender};
 use std::sync::{Arc, Mutex};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 pub type Frame = SharedPixelBuffer<Rgba8Pixel>;
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum Do {
     Load(String),
+    /// the next Load starts at this second
+    From(f64),
     Pause(bool),
-    /// to this second; true = still dragging, so near it is good enough
+    /// after a drag: plays on from there, also when that is the end
+    On,
+    /// to this second; true = still dragging, the next one may already be on its way
     Seek(f64, bool),
     /// 0 to 100
     Volume(f64),
     Speed(f64),
     /// how many real pixels wide the picture is on screen
     Wide(u32),
+    /// over and over without its sound (under the mouse in a list); before Load
+    Loop,
     Stop,
 }
 
@@ -81,6 +87,39 @@ impl Drop for Player {
     }
 }
 
+/// The jumps while the line is dragged, paced like in Echo's own player (ed_play.rs): one at a time, each waits for the picture of the one
+/// before (sent on every move they cancelled each other and the video stood still). Exact ones where this PC is quick enough; else
+/// keyframes, and the exact picture once the mouse rests.
+#[derive(Default)]
+struct Drag {
+    want: Option<f64>,
+    pace: crate::ed_play::ExactPace,
+    /// a keyframe is shown for this second, since then
+    near: Option<(f64, Instant)>,
+}
+const REST: Duration = Duration::from_millis(150);
+impl Drag {
+    /// what to send now: (second, exact)
+    fn next(&mut self, shown: bool, now: Instant) -> Option<(f64, bool)> {
+        if !shown {
+            return None;
+        }
+        if let Some(t) = self.want.take() {
+            let exact = self.pace.exact();
+            self.near = (!exact).then_some((t, now));
+            return Some((t, exact));
+        }
+        let (t, _) = self.near.take_if(|(_, at)| now.duration_since(*at) > REST)?;
+        Some((t, true))
+    }
+}
+
+/// (it ended, it broke off): when the connection goes for good mpv says "end" in the middle of the clip as well
+fn ended(eof: bool, at: f64, dur: f64) -> (bool, bool) {
+    let near = dur <= 0.0 || dur - at < 2.0;
+    (eof && near, eof && !near)
+}
+
 /// the size mpv draws at: as wide as the picture on screen, 16:9, at most 1920 (Full HD; a bigger clip is scaled down)
 pub fn size(wide: u32) -> (i32, i32) {
     let w = wide.clamp(320, 1920) & !15;
@@ -122,8 +161,10 @@ fn run(rx: Receiver<Msg>, tx: Sender<Msg>, s: Arc<Shared>, tell: impl Fn()) {
         m.set(k, v);
     }
     let (mut wh, mut loaded, mut failed) = (size(960), false, false);
+    let mut drag = Drag::default();
     loop {
-        let first = match rx.recv_timeout(Duration::from_millis(if loaded { 120 } else { 1000 })) {
+        // while the line is dragged it looks more often: the next jump goes out as soon as the last one shows its picture
+        let first = match rx.recv_timeout(Duration::from_millis(if drag.want.is_some() || drag.near.is_some() || !m.seek_shown() { 12 } else if loaded { 120 } else { 1000 })) {
             Ok(x) => Some(x),
             Err(RecvTimeoutError::Timeout) => None,
             Err(RecvTimeoutError::Disconnected) => return,
@@ -138,6 +179,9 @@ fn run(rx: Receiver<Msg>, tx: Sender<Msg>, s: Arc<Shared>, tell: impl Fn()) {
                     m.command(&["loadfile", &url, "replace"]);
                     m.set("pause", "no");
                 }
+                Msg::Do(Do::From(t)) => {
+                    m.set("start", &format!("{:.3}", t.max(0.0)));
+                }
                 Msg::Do(Do::Pause(on)) => {
                     // play at the end starts over
                     if !on && m.val("eof-reached").as_deref() == Some("yes") {
@@ -145,7 +189,17 @@ fn run(rx: Receiver<Msg>, tx: Sender<Msg>, s: Arc<Shared>, tell: impl Fn()) {
                     }
                     m.set("pause", if on { "yes" } else { "no" });
                 }
-                Msg::Do(Do::Seek(t, rough)) => m.command_async(&["seek", &format!("{t:.3}"), if rough { "absolute+keyframes" } else { "absolute+exact" }]),
+                Msg::Do(Do::On) => m.set("pause", "no"),
+                Msg::Do(Do::Seek(t, true)) => drag.want = Some(t),
+                Msg::Do(Do::Seek(t, false)) => {
+                    (drag.want, drag.near) = (None, None);
+                    m.seek_sent(true);
+                    m.command_async(&["seek", &format!("{t:.3}"), "absolute+exact"]);
+                }
+                Msg::Do(Do::Loop) => {
+                    m.set("aid", "no");
+                    m.set("loop-file", "inf");
+                }
                 Msg::Do(Do::Volume(v)) => m.set("volume", &format!("{:.0}", v.clamp(0.0, 100.0))),
                 Msg::Do(Do::Speed(v)) => m.set("speed", &format!("{v:.2}")),
                 Msg::Do(Do::Wide(w)) => {
@@ -155,15 +209,28 @@ fn run(rx: Receiver<Msg>, tx: Sender<Msg>, s: Arc<Shared>, tell: impl Fn()) {
             }
         }
         m.drain_events();
+        drag.pace.note(m.exact_ms());
+        if let Some((t, exact)) = drag.next(m.seek_shown(), Instant::now()) {
+            m.seek_sent(exact);
+            m.command_async(&["seek", &format!("{t:.3}"), if exact { "absolute+exact" } else { "absolute+keyframes" }]);
+        }
         let new = frame && m.update() & UPDATE_FRAME != 0;
         let pic = if loaded && (new || again) { draw(&m, wh) } else { None };
         if m.take_failed() && !failed {
             failed = true;
             crate::lib_net::log_line(&format!("community: a clip didn't play: {}", m.last_error()));
         }
+        // mpv answers nothing until the jump's picture is there, and that picture waits for this thread: only draw meanwhile
+        if !m.seek_shown() {
+            let n = s.now.lock().unwrap_or_else(|e| e.into_inner()).clone();
+            say(pic, n);
+            continue;
+        }
         let at = m.val_f64("time-pos").unwrap_or(0.0);
         let yes = |k: &str| m.val(k).as_deref() == Some("yes");
-        let now = Now { at, dur: m.val_f64("duration").unwrap_or(0.0), ahead: m.val_f64("demuxer-cache-time").unwrap_or(at), paused: yes("pause"), wait: yes("paused-for-cache"), end: yes("eof-reached"), failed };
+        let dur = m.val_f64("duration").unwrap_or(0.0);
+        let (end, broke) = ended(yes("eof-reached"), at, dur);
+        let now = Now { at, dur, ahead: m.val_f64("demuxer-cache-time").unwrap_or(at), paused: yes("pause"), wait: yes("paused-for-cache"), end, failed: failed || broke };
         say(pic, now);
     }
 }
@@ -183,6 +250,32 @@ fn draw(m: &Mpv, (w, h): (i32, i32)) -> Option<Frame> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_connection_that_breaks_off_is_not_the_end_of_the_clip() {
+        assert_eq!(ended(true, 29.6, 30.0), (true, false));
+        assert_eq!(ended(true, 11.0, 30.0), (false, true));
+        assert_eq!(ended(false, 29.9, 30.0), (false, false));
+        assert_eq!(ended(true, 0.0, 0.0), (true, false), "a clip whose length nobody knows");
+    }
+
+    #[test]
+    fn a_dragged_line_sends_one_jump_at_a_time() {
+        let (mut d, t) = (Drag::default(), Instant::now());
+        d.want = Some(3.0);
+        assert_eq!(d.next(true, t), Some((3.0, true)));
+        (4..9).for_each(|n| d.want = Some(n as f64));
+        assert_eq!(d.next(false, t), None, "the picture of the last one isn't there");
+        assert_eq!(d.next(true, t), Some((8.0, true)), "only the newest place");
+        assert_eq!(d.next(true, t + REST * 2), None, "it was exact already");
+        // a slow PC: keyframes on the way, the exact picture when the mouse rests
+        (1..=2).for_each(|n| d.pace.note((n, 900, true)));
+        d.want = Some(5.0);
+        assert_eq!(d.next(true, t), Some((5.0, false)));
+        assert_eq!(d.next(true, t + REST / 2), None);
+        assert_eq!(d.next(true, t + REST * 2), Some((5.0, true)));
+        assert_eq!(d.next(true, t + REST * 9), None);
+    }
 
     #[test]
     fn never_bigger_than_full_hd_and_always_16_by_9() {

@@ -8,6 +8,7 @@ pub mod clip;
 pub mod clip_draw;
 pub mod draw;
 pub mod feed;
+pub mod hover;
 pub mod mode;
 pub mod pages;
 pub mod pics;
@@ -16,6 +17,10 @@ pub mod choice;
 pub mod post;
 pub mod privacy;
 pub mod state;
+pub mod suggest;
+pub mod turns;
+
+use crate::cloud::links;
 
 #[derive(Debug, PartialEq)]
 pub enum Answer {
@@ -62,14 +67,9 @@ pub fn post_body(id: &str, was: &str, title: &str, about: &str) -> serde_json::V
     b
 }
 
-fn links() -> Option<serde_json::Map<String, serde_json::Value>> {
-    let l = crate::LIB.with(|l| l.borrow().clone())?;
-    serde_json::from_str(&std::fs::read_to_string(l.thumbs_dir.join("links.json")).ok()?).ok()
-}
-
 /// the clip behind a share link: its folder and name inside the clips folder
 pub fn rel_by(url: &str) -> Option<String> {
-    Some(links()?.iter().find(|(_, e)| e["url"] == url)?.0.replace('\\', "/"))
+    Some(links::by_url(url)?.rel)
 }
 
 /// the name of the clip behind a share link
@@ -80,13 +80,7 @@ pub fn name_of(url: &str) -> Option<String> {
 
 /// the address of this clip's share link, when Echo Cloud made it
 pub fn link_of(rel: &str) -> Option<String> {
-    let m = links()?;
-    let want = rel.replace('\\', "/").to_lowercase();
-    let e = m.iter().find(|(k, _)| k.replace('\\', "/").to_lowercase() == want)?.1;
-    e["key"].as_str().filter(|k| !k.is_empty())?;
-    let url = e["url"].as_str()?;
-    id_of(url)?;
-    Some(url.to_string())
+    links::of(rel).filter(|l| !l.own_cloud && id_of(&l.url).is_some()).map(|l| l.url)
 }
 
 #[cfg(test)]

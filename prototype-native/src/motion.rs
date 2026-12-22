@@ -37,10 +37,10 @@ fn on_for(pick: &str, soft: bool) -> bool {
 pub fn hint() -> String {
     let soft = SOFT.with(|s| s.get());
     match pick().as_str() {
-        "on" => "Fades, slides and buttons that grow under the mouse, also on a PC without a graphics driver.",
+        "on" => "Shows fades, slides and buttons that grow under the mouse, even on a PC without a graphics driver.",
         "off" => "Pages, menus and messages appear at once. Progress bars still move.",
-        _ if soft => "Off on this PC: it draws without a graphics driver, so every fade would cost the processor.",
-        _ => "On. Echo turns them off by itself on a PC that draws without a graphics driver. Separate from the system's own animation setting.",
+        _ if soft => "Off because this PC has no graphics driver. Animations would use a lot of processor time.",
+        _ => "On. Echo turns them off by itself on a PC without a graphics driver. Your system's own animation setting doesn't change this.",
     }
     .into()
 }

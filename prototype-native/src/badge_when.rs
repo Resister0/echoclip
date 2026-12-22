@@ -32,6 +32,13 @@ pub fn date(t: i64, with_day: bool) -> String {
     chrono::DateTime::from_timestamp(t, 0).map(|d| in_lang(&d, with_day)).unwrap_or_default()
 }
 
+/// "1 Nov 2026" next to other numbers, where the whole month is too long. A language with other month forms, or one that puts the
+/// year first, keeps the whole date
+pub fn short(t: i64) -> String {
+    let Some(d) = chrono::DateTime::from_timestamp(t, 0) else { return String::new() };
+    if crate::i18n::current() == "en" { d.format("%-d %b %Y").to_string() } else { in_lang(&d, true) }
+}
+
 /// 21 Dec 2026: "%B" is always English ("June 2026" in a Spanish library). The packs have the month names; this puts
 /// them in the language's order with a capital first letter ("Junio 2026", "2026年6月", "2026. június").
 pub fn in_lang<Tz: chrono::TimeZone>(d: &chrono::DateTime<Tz>, with_day: bool) -> String

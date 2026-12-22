@@ -1,6 +1,7 @@
 // echoclip.link/clips, the cards of public clips, and what stands next to a clip on its own page.
 import { CARD_CSS, ago, clipCard, esc, face, href, many, nm, pic, short, titleOf } from "./clipcard.js";
 import { activeWeek, enough, find, gameIconOf, gameSize, games, list, talked, weekSize } from "./social.js";
+import { extras, keepFor } from "./extras.js";
 import { onePerPerson, spread } from "./ranks.js";
 import { FOOTER, HEAD, HEADER } from "./site-shell.js";
 import { STAGE_CSS, behind, board, gameIcon, gameTabs, slot, stage, tabs, tiles, top } from "./stage.js";
@@ -11,7 +12,7 @@ export const SIDE_CSS = `${CARD_CSS}
 .lay{display:grid;grid-template-columns:minmax(0,1fr) 340px;gap:40px;align-items:start}.lay.one{grid-template-columns:minmax(0,1fr)}
 .side h2{font-size:17px;font-weight:500;letter-spacing:-.01em;margin:0 0 14px}.side section+section{margin-top:28px}
 /* when a clip ends (upnext.js): its last frame a little darker, Replay in the middle, the next clip in the corner */
-.upn{position:absolute;inset:0;z-index:5;background:#0a0a0a73;display:grid;place-items:center}
+.upn{position:absolute;inset:0;z-index:5;cursor:pointer;background:#0a0a0a73;display:grid;place-items:center}
 /* the player's own middle button stays away meanwhile: both showed, one over the other (21 Dec 2026); Replay looks like it */.player:has(.upn) .epbig{opacity:0!important;pointer-events:none!important}.upn__re{width:64px;height:64px;border-radius:50%;border:0;background:#1a1a1f8c;-webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px);color:#fff;display:grid;place-items:center;cursor:pointer;transition:background-color .15s ease,transform .15s}.upn__re:hover{background:#1a1a1fb3;transform:scale(1.05)}.upn__re svg{width:28px;height:28px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
 /* clear of the seek bar and the buttons under it */.upn__c{position:absolute;right:16px;bottom:108px;display:flex;align-items:flex-start;gap:6px}
 .upn__n,.upn__n:hover{position:relative;display:flex;gap:12px;align-items:center;width:330px;padding:8px 12px 8px 8px;border-radius:14px;background:#141414e6;border:1px solid #ffffff1a;color:#fff;text-decoration:none!important;overflow:hidden}
@@ -108,7 +109,8 @@ export async function clipsPage(req, env) {
   const u = new URL(req.url), sort = ["new", "top", "following"].includes(u.searchParams.get("sort")) ? u.searchParams.get("sort") : "";
   const q = String(u.searchParams.get("q") || "").trim().slice(0, 60);
   const game = String(u.searchParams.get("game") || "").slice(0, 60), page = Math.max(1, Math.min(500, Math.round(Number(u.searchParams.get("p")) || 1)));
-  const all = await games(env);
+  // the clips themselves have to be read, the page comes without the rest when it can't be
+  const extra = extras("/clips"), all = await extra("games", () => games(env), []);
   const none = `<div class="cl-empty"><p>No public clips here yet.</p><p>A share link stays private to the people who have it until you post it here.</p><p><a href="/links" data-show>Post a clip</a></p></div>`;
   let main = "", title = "Community", back = "";
   if (q) {
@@ -123,7 +125,7 @@ export async function clipsPage(req, env) {
   } else if (sort === "following") { title = "People you follow"; main = `${top("The newest public clips of the people you follow")}${tabs("following", true)}<div id="follow" class="cl-in"><p class="cl-sub">Loading…</p></div>`; }
   else if (!sort && !game) {
     title = "Community clips";
-    const [week, fresh, size, talk, who] = await Promise.all([list(env, { sort: "week", limit: 60 }), list(env, { sort: "new", limit: 15 }), weekSize(env), threads(env, ""), whoOf(env, "")]);
+    const [week, fresh, size, talk, who] = await Promise.all([list(env, { sort: "week", limit: 60 }), list(env, { sort: "new", limit: 15 }), extra("the week's numbers", () => weekSize(env), null), extra("talked about", () => threads(env, ""), ""), extra("who clips", () => whoOf(env, ""), "")]);
     // this week's best first; in a quiet week the newest clips fill the stage, without places
     const seen = new Set(), pool = [...onePerPerson(week), ...fresh].filter((x) => !seen.has(x.id) && seen.add(x.id)), best = pool.slice(0, 3);
     const rest = spread(pool.slice(3).sort((a, b) => b.public_at - a.public_at)).slice(0, 11);
@@ -139,12 +141,13 @@ export async function clipsPage(req, env) {
     const grid = `${rows.length ? `<div class="cl-grid">${rows.slice(0, 24).map((r, i) => clipCard(r, game ? "game" : false, { place: game && !sort && page === 1 && rows.length > 2 && i < 3 ? i + 1 : 0 })).join("")}${next ? "" : slot()}</div>` : none}${page > 1 || next ? `<div class="cl-more">${page > 1 ? `<a class="cl-btn s" href="${esc(q(page - 1))}">Back</a>` : ""}${next ? `<a class="cl-btn s" href="${esc(q(page + 1))}">More clips</a>` : ""}</div>` : ""}`;
     if (game) {
       // a game is a board of its own: how big it is, its clips, what's being said about them and who clips it
-      const g = all.find((x) => x.game === game), [size, who, talk] = await Promise.all([gameSize(env, game), whoOf(env, game), page === 1 ? threads(env, game) : ""]);
+      const g = all.find((x) => x.game === game), [size, who, talk] = await Promise.all([extra("the game's numbers", () => gameSize(env, game), null), extra("who clips", () => whoOf(env, game), ""), page === 1 ? extra("talked about", () => threads(env, game), "") : ""]);
       main = board(game, g, size || {}) + gameTabs([["", "Most watched"], ["new", "New"]].map(([so, t]) => [q(1, so), t, (sort === "new") === (so === "new")])) + `<div class="cl-in">${grid}${two(talk, who)}</div>`;
     } else main = top(sort === "top" ? (month ? "The most watched clips of the last 30 days" : "The most watched clips of all time") : "The newest clips first") + tabs(sort, true)
       + (sort === "top" ? gameTabs([["/clips?sort=top", "This month", month], ["/clips?sort=top&t=all", "All time", !month]]) : "") + `<div class="cl-in">${grid}</div>`;
   }
-  const index = !q && !sort && !game && (await enough(env));
+  // not known = as if there were enough: one failed count must not tell the search engines to drop the page
+  const index = !q && !sort && !game && (await extra("the count for search engines", () => enough(env), true));
   const desc = "Clips Echo players made public: aces, saves and things that went wrong, by game.";
   const html = `<!doctype html>
 <html lang="en" data-type="software" data-radius="round" data-ground="sage" data-buttons="arrow" data-motion><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
@@ -158,7 +161,7 @@ ${HEADER}
 <main id="top" class="cl">${back}<div class="wrap">${main}<p class="cl-note">Clips are made public by the people who recorded them. <a href="/guidelines">Guidelines</a></p></div></main>
 ${FOOTER}
 <script src="/ask.js" defer></script><script src="/clips.js" defer></script><script src="/postclip.js" defer></script><script src="/showclip.js" defer></script><script src="/namecard.js" defer></script></body></html>`;
-  return new Response(req.method === "HEAD" ? null : html, { headers: { "content-type": "text/html; charset=utf-8", "cache-control": "public, max-age=60", "x-content-type-options": "nosniff",
+  return new Response(req.method === "HEAD" ? null : html, { headers: { "content-type": "text/html; charset=utf-8", "cache-control": keepFor(extra, "public, max-age=60"), "x-content-type-options": "nosniff",
     "content-security-policy": "default-src 'none'; script-src 'self' 'sha256-ixmgL8FRSqbaZ57vH9PG6ncXs4GVVUtMnUxtOdfhEv4='; connect-src 'self'; media-src 'self'; img-src 'self' data: blob:; font-src 'self' data:; style-src 'self' 'unsafe-inline'; manifest-src 'self'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'",
     "referrer-policy": "strict-origin-when-cross-origin" } });
 }

@@ -160,3 +160,98 @@ pub fn stop(a: &AppWindow) {
         h.set_frame(slint::Image::default());
     }
 }
+
+/// A Community clip plays in its picture while the mouse rests on it (ui/feed_play.slint). It asks for the file itself, not
+/// the clip's page, so it doesn't count as a view. One at a time, no sound, at the picture's own size, and only while Echo
+/// is in front and "Play clips under the mouse" is on; the player is gone again the moment the mouse leaves.
+pub mod feed {
+    use crate::community::clip::left;
+    use crate::community::play::{Do, Player};
+    use crate::{AppWindow, Fp};
+    use slint::{ComponentHandle, Image, Timer, TimerMode};
+    use std::cell::{Cell, RefCell};
+    use std::sync::atomic::Ordering;
+    use std::time::Duration;
+
+    thread_local! {
+        static ON: RefCell<Option<(Player, Timer)>> = const { RefCell::new(None) };
+        static GEN: Cell<u64> = const { Cell::new(0) };
+    }
+    /// a picture is never drawn wider than this: the card is small and it runs next to everything else
+    const WIDEST: f32 = 960.0;
+
+    pub fn setup(a: &AppWindow) {
+        let g = a.global::<Fp>();
+        let w = a.as_weak();
+        g.on_play(move |id, wide| {
+            if let Some(a) = w.upgrade() {
+                play(&a, &id, wide);
+            }
+        });
+        let w = a.as_weak();
+        g.on_stop(move || {
+            if let Some(a) = w.upgrade() {
+                stop(&a);
+            }
+        });
+    }
+
+    fn allowed(a: &AppWindow) -> bool {
+        crate::HOVER_PLAY.load(Ordering::Relaxed) && crate::hover_vid::may_play(a) && !crate::crashmark::off("feed_play")
+    }
+
+    fn play(a: &AppWindow, id: &str, wide: f32) {
+        stop(a);
+        if !allowed(a) || !id.bytes().all(|b| b.is_ascii_alphanumeric()) {
+            return;
+        }
+        let gen = GEN.with(|g| g.replace(g.get() + 1) + 1);
+        let w = a.as_weak();
+        let p = Player::start(move || {
+            let _ = w.upgrade_in_event_loop(move |a| frame(&a, gen));
+        });
+        p.go(Do::Loop);
+        p.go(Do::Wide((wide * a.window().scale_factor()).min(WIDEST) as u32));
+        p.go(Do::Load(format!("{}/s/{id}.mp4", crate::lib_net::ec_api())));
+        // the window went behind another one, or the page with the picture is gone
+        let (w, seen) = (a.as_weak(), Cell::new(-1));
+        let t = Timer::default();
+        t.start(TimerMode::Repeated, Duration::from_millis(900), move || {
+            let Some(a) = w.upgrade() else { return };
+            let g = a.global::<Fp>();
+            if seen.replace(g.get_alive()) == g.get_alive() || !allowed(&a) {
+                // not from inside its own timer
+                slint::Timer::single_shot(Duration::ZERO, move || {
+                    if GEN.with(|g| g.get()) == gen {
+                        a.global::<Fp>().set_owner(0);
+                        stop(&a);
+                    }
+                });
+            }
+        });
+        ON.with(|x| *x.borrow_mut() = Some((p, t)));
+    }
+
+    fn frame(a: &AppWindow, gen: u64) {
+        if GEN.with(|g| g.get()) != gen {
+            return;
+        }
+        let Some((pic, now)) = ON.with(|p| p.borrow().as_ref().map(|p| p.0.take())) else { return };
+        let g = a.global::<Fp>();
+        if let Some(b) = pic {
+            g.set_frame(Image::from_rgba8(b));
+            g.set_left(left(now.at, now.dur).into());
+            g.set_has(true);
+        }
+    }
+
+    pub fn stop(a: &AppWindow) {
+        GEN.with(|g| g.set(g.get() + 1));
+        if ON.with(|p| p.borrow_mut().take()).is_some() {
+            let g = a.global::<Fp>();
+            g.set_has(false);
+            g.set_frame(Image::default());
+            g.set_left("".into());
+        }
+    }
+}

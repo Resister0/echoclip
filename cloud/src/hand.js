@@ -24,7 +24,7 @@ async function sha256(s) {
 /// only a page of this site, never the sign-in page itself
 export function safeNext(want) {
   const w = String(want || "");
-  return /^\/(?![\/\\])[\w\-./?=%&@]*$/.test(w) && !/^\/(signin|auth\/)/.test(w) ? w : "/customize";
+  return /^\/(?![\/\\])[\w\-./?=%&@#]*$/.test(w) && !/^\/(signin|auth\/)/.test(w) ? w : "/customize";
 }
 
 /// POST /auth/hand (the app, signed in): a fresh code and the address to open

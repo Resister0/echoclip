@@ -62,9 +62,12 @@ header .bar>.ac{margin-left:auto}header .bar>.top+.ac{margin-left:8px}@media(max
   const who = page && page[1] === "u" ? page[2].toLowerCase() : "";
   async function me() {
     if (!who) try { const c = JSON.parse(sessionStorage.getItem("echo_site_me") || "null"); if (c && Date.now() - c.at < 60000) return c.x; } catch { /* ask */ }
-    const r = await api("GET", "/account" + (who ? "?u=" + encodeURIComponent(who) : ""));
+    const ask = () => api("GET", "/account" + (who ? "?u=" + encodeURIComponent(who) : "")).catch(() => ({ ok: false }));
+    let r = await ask();
+    // no answer isn't "signed out": it's asked once more, and after that the page keeps what it knew
+    if (!r.ok && r.status !== 401) { await new Promise((ok) => setTimeout(ok, 1200)); r = await ask(); }
     if (r.status === 401) { forget(); out(); return null; }
-    if (!r.ok) return null;
+    if (!r.ok) throw new Error(`account ${r.status || "not reached"}`);
     try {
       sessionStorage.setItem("echo_site_me", JSON.stringify({ at: Date.now(), x: r.x }));
       // only what the header's button shows, for site.js to draw it at once on the next page
@@ -136,8 +139,9 @@ header .bar>.ac{margin-left:auto}header .bar>.top+.ac{margin-left:8px}@media(max
     n.querySelector(".x").onclick = () => answer(false);
     document.body.append(n);
   }
-  me().then((m) => {
-    if (!m) return document.documentElement.classList.remove("signed-in");
+  const start = async () => {
+    const m = await me();
+    if (!m) { document.documentElement.classList.remove("signed-in"); return null; }
     menu(m);
     // English pages only (the text isn't translated; translated pages are the shop window, the profile pages are English)
     if (m.fask && m.handle && who && /^en/.test(document.documentElement.lang || "en")) listNote();
@@ -145,5 +149,11 @@ header .bar>.ac{margin-left:auto}header .bar>.top+.ac{margin-left:8px}@media(max
     window.echoAccount = { me: m, api };
     document.dispatchEvent(new CustomEvent("echo-account", { detail: window.echoAccount }));
     if (m.level && page) modBar(m).catch(() => {});
-  }).catch(() => {});
+    return window.echoAccount;
+  };
+  /// { me, api } once the server said who this is, null = signed out; it throws when there was no answer. A button that
+  /// needs it can ask again (profile.js Follow)
+  let going = null;
+  window.echoAccountAgain = async () => window.echoAccount || (going = going || start().finally(() => { going = null; }));
+  window.echoAccountAgain().catch((e) => console.log(e.message));
 })();

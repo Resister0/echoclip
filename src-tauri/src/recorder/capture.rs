@@ -1061,14 +1061,14 @@ impl Recorder {
         let cfg = self.settings();
         let mode = self.mode.lock().unwrap().clone();
         if !self.is_recording() {
-            r.push(("Recorder running".into(), false, "Not recording - press Restart recorder, then try again".into()));
+            r.push(("Recorder running".into(), false, "Not recording. Press Restart recorder and try again.".into()));
             return r;
         }
         r.push(("Recorder running".into(), true, match mode.as_str() {
             "gpu" => "Zero-copy GPU capture".into(),
             SOFTWARE_MODE if cfg!(target_os = "linux") => format!("Recording with your processor, 720p 30 FPS. {}", crate::gsrwatch::fix_here(&cfg.codec)),
-            SOFTWARE_MODE => "Software encoder (x264) - no graphics encoder worked: update your graphics drivers. Costs a lot more CPU".into(),
-            m => format!("CPU fallback ({m}) - works, but costs more performance"),
+            SOFTWARE_MODE => "Software encoder (x264), because no graphics encoder worked. It uses a lot more CPU. Update your graphics drivers.".into(),
+            m => format!("CPU fallback ({m}). It works but uses more performance."),
         }));
         log_line("selftest: recording 6 s");
         std::thread::sleep(Duration::from_secs(6));
@@ -1089,10 +1089,10 @@ impl Recorder {
         let vok = !get("codec_name").is_empty() && dur >= 3.0;
         r.push(("Video".into(), vok, if vok {
             format!("{} {}x{} · {:.0} FPS (set: {}) · {:.1} s", get("codec_name").to_uppercase(), get("width"), get("height"), fps, cfg.fps, dur)
-        } else { "No usable video in the test clip - see the log".into() }));
+        } else { "No usable video in the test clip. See the log.".into() }));
         let set_fps = if self.mode.lock().is_ok_and(|m| m.as_str() == SOFTWARE_MODE) { cfg.fps.min(30) } else { cfg.fps };
         if vok && fps > 0.0 && fps < set_fps as f64 * 0.85 {
-            r.push(("Frame rate".into(), false, format!("Only {fps:.0} of {} FPS - try a lower resolution / FPS, or the GPU is very busy", set_fps)));
+            r.push(("Frame rate".into(), false, format!("Only {fps:.0} of {} FPS. The graphics card may be very busy. If not, try a lower resolution / FPS.", set_fps)));
         }
         // a nearly black picture usually means the capture shows nothing (e.g. protected content / wrong monitor)
         let luma = ffmpeg().args(["-hide_banner", "-nostats", "-i"]).arg(&out)
@@ -1101,7 +1101,7 @@ impl Recorder {
         let ys: Vec<f64> = luma.lines().filter_map(|l| l.split("YAVG=").nth(1).and_then(|v| v.trim().parse().ok())).collect();
         if !ys.is_empty() {
             let avg = ys.iter().sum::<f64>() / ys.len() as f64;
-            r.push(("Picture".into(), avg > 18.0, if avg > 18.0 { "Not black".into() } else { "The picture is (almost) black - wrong monitor, or the screen was dark".into() }));
+            r.push(("Picture".into(), avg > 18.0, if avg > 18.0 { "Not black".into() } else { "The picture is (almost) black. The screen was dark or Echo records the wrong monitor.".into() }));
         }
         // audio tracks
         let names = ["Mix (what players hear)", "All desktop sound", "Microphone", "Game", "Voice chat", "Browsers", "Music apps"];
@@ -1121,16 +1121,16 @@ impl Recorder {
             let expect = match t { 1 => cfg.desktop_audio, 2 => cfg.mic && !MIC_MUTED.load(Ordering::Relaxed) && !PTT_ON.load(Ordering::Relaxed), 0 => cfg.desktop_audio || cfg.mic, _ => false };
             let detail = if silent {
                 match t {
-                    1 => "Silent - play some sound while testing".to_string(),
+                    1 => "Silent. Play some sound during the test.".to_string(),
                     // 11 Dec 2026 (ticket): not a sound at all while Discord heard the mic = Windows' generic sound driver
                     2 if cfg!(windows) && max <= -90.0 => "No sound at all from the mic. If Discord hears it, install the sound driver from your PC or motherboard maker.".to_string(),
-                    2 => "Silent - say something while testing (or check the mic device)".to_string(),
+                    2 => "Silent. Say something during the test or check the mic device.".to_string(),
                     0 => "Silent".to_string(),
                     _ => "Silent (fine if that app isn't running / playing)".to_string(),
                 }
             } else if t == 2 && expect && max < -40.0 {
                 // 8 Dec 2026: a mic at -45 dB passed as "Sound" while friends could barely hear the player
-                format!("Very quiet (peak {max:.0} dB) - say something while testing; if you did, turn the mic up (Settings > Audio > Microphone, or the device's own level) or pick another mic")
+                format!("Very quiet (peak {max:.0} dB). Say something during the test. If you did, turn the mic up (Settings > Audio > Microphone, or the device's own level) or pick another mic.")
             } else { format!("Sound (peak {max:.0} dB)") };
             let quiet = t == 2 && expect && !silent && max < -40.0;
             r.push((format!("Audio: {name}"), !(silent && expect) && !quiet, detail));

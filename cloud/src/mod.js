@@ -1,7 +1,7 @@
 // What moderators can do at echoclip.link/mod, beyond the reports themselves: hide a link or a comment and bring it back,
 // clear parts of a profile, suspend somebody, notes, word lists, badges. Nobody here sees an account's email address.
 // Two levels: helpers handle reports, hide links and clear profiles; moderators do everything.
-import { commentHide, commentsBy, unlist } from "./social.js";
+import { commentHide, commentsBy, recountBy, unlist } from "./social.js";
 import { lookClear } from "./look.js";
 import { book } from "./badgebook.js";
 const now = () => Math.floor(Date.now() / 1000);
@@ -45,6 +45,7 @@ export async function lift(env, userId) {
     env.DB.prepare("DELETE FROM suspended WHERE user_id = ?").bind(userId),
     env.DB.prepare("UPDATE shares SET hidden = 0, hidden_why = NULL WHERE user_id = ? AND hidden = 2").bind(userId),
   ]);
+  await recountBy(env, userId);   // what they wrote is back in the lists
 }
 /// once a day: suspensions that are over
 export async function liftOld(env) {
@@ -277,6 +278,7 @@ export async function modMore(d, env, mod, what, b, url) {
     const until = days < 0 ? 0 : now() + days * DAY, hide = b.hide ? 1 : 0;
     await env.DB.prepare("INSERT OR REPLACE INTO suspended (user_id, until, why, hide, who, at) VALUES (?, ?, ?, ?, ?, ?)").bind(id, until, why, hide, who, now()).run();
     await env.DB.prepare(hide ? "UPDATE shares SET hidden = 2, hidden_why = 'Suspended' WHERE user_id = ? AND hidden = 0" : "UPDATE shares SET hidden = 0, hidden_why = NULL WHERE user_id = ? AND hidden = 2").bind(id).run();
+    await recountBy(env, id);   // with "hide" their comments left the lists, without it they came back
     const at = await label(id);
     if (at[0] === "@") await d.closeReports(env, "u", at.slice(1), who);
     await d.modLog(env, who, `suspended ${days < 0 ? "for good" : `for ${days} day${days === 1 ? "" : "s"}`}${hide ? ", links hidden" : ""}`, at, why, id);

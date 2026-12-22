@@ -6,7 +6,8 @@ import { book } from "./badgebook.js";
 import { nameInk, nameLook } from "./theme.js";
 import { checkComment, checkWords, suspendedText, suspension } from "./mod.js";
 import { isGame } from "./ranks.js";
-import { TEXT_COLUMNS, folderGame, saveText, textOf, titleOf } from "./cliptext.js";
+import { TEXT_COLUMNS, folderGame, textOf, textSave, titleOf } from "./cliptext.js";
+import { extras } from "./extras.js";
 const now = () => Math.floor(Date.now() / 1000);
 const DAY = 86400;
 export const AGE = 13;
@@ -142,13 +143,13 @@ export async function setBlock(env, user, handle, on) {
     env.DB.prepare("DELETE FROM follows WHERE (follower = ?1 AND followee = ?2) OR (follower = ?2 AND followee = ?1)").bind(p.user_id, user.id),
   ]);
   // their comments on my clips are hidden from now on (commentList), so the numbers on my clips change too
-  for (const r of await rowsOf(env, "SELECT DISTINCT c.share_id AS id FROM comments c JOIN shares s ON s.id = c.share_id WHERE c.user_id = ? AND s.user_id = ? LIMIT 200", p.user_id, user.id)) await recount(env, r.id);
+  await recountBy(env, p.user_id, user.id);
   return { ok: true };
 }
 
 // ----- making a clip public -----
 /// b = { id, public?, talk?, title?, about?, game? }; gameOf = the game's name from the clip's folder, for when nobody typed one. The title and the
-/// description are checked with the rest, so a clip never goes up without the words that were typed for it
+/// description are checked with the rest and everything is saved in one go, so a clip never goes up without the words that were typed for it
 export async function setPublic(env, user, b, gameOf, allow) {
   const row = await env.DB.prepare("SELECT * FROM shares WHERE id = ? AND user_id = ? AND kind != 'image'").bind(String(b.id || ""), user.id).first();
   if (!row || (row.expires && row.expires < now())) return bad("That link is gone", 404);
@@ -158,8 +159,9 @@ export async function setPublic(env, user, b, gameOf, allow) {
   if (paused) return bad(suspendedText(paused), 403);
   const text = await textOf(row, b, b.public === true || row.public === 1 ? (t) => checkWords(env, row.id, t) : null, now(), (g) => knownGame(env, g));
   if (text.error) return bad(text.error);
-  if (b.talk !== undefined) await env.DB.prepare("UPDATE shares SET talk = ? WHERE id = ?").bind(b.talk ? 1 : 0, row.id).run();
-  if (b.public === false && row.public === 1) await env.DB.prepare("UPDATE shares SET public = 0 WHERE id = ?").bind(row.id).run();
+  const save = [];
+  if (b.talk !== undefined) save.push(env.DB.prepare("UPDATE shares SET talk = ? WHERE id = ?").bind(b.talk ? 1 : 0, row.id));
+  if (b.public === false && row.public === 1) save.push(env.DB.prepare("UPDATE shares SET public = 0 WHERE id = ?").bind(row.id));
   if (b.public === true && row.public !== 1) {
     if (row.public < 0) return bad("A moderator took this clip off the Community page. Questions: support@echoclip.link", 403);
     if (row.hidden) return bad("This link was taken down", 403);
@@ -167,10 +169,11 @@ export async function setPublic(env, user, b, gameOf, allow) {
     const no = (await mayWrite(env, user)) || (await checkWords(env, row.id, [text.set.title ?? row.title, text.set.about ?? row.about, text.set.game ?? row.game].filter(Boolean).join("\n")));
     if (no) return typeof no === "string" ? bad(no) : no;
     if (!(await allow(env, `public:${user.id}`, 25, DAY))) return bad("That's a lot of clips for one day. Try again tomorrow", 429);
-    await env.DB.prepare("UPDATE shares SET public = 1, public_at = CASE WHEN public_at = 0 THEN ? ELSE public_at END, game = ? WHERE id = ?").bind(now(), text.set.game ?? row.game ?? String(gameOf(row) || "").slice(0, 60), row.id).run();
-    open = null;
+    save.push(env.DB.prepare("UPDATE shares SET public = 1, public_at = CASE WHEN public_at = 0 THEN ? ELSE public_at END, game = ? WHERE id = ?").bind(now(), text.set.game ?? row.game ?? String(gameOf(row) || "").slice(0, 60), row.id));
   }
-  await saveText(env, row.id, text.set);
+  save.push(...textSave(env, row.id, text.set));
+  if (save.length) await env.DB.batch(save);
+  if (b.public === true) open = null;
   const r = await env.DB.prepare("SELECT public, talk, title, about, game, key FROM shares WHERE id = ?").bind(row.id).first();
   return { ok: true, public: r.public === 1, talk: !!r.talk, title: titleOf(r), about: r.about || "", game: r.game ?? gameOf(r) };
 }
@@ -184,11 +187,14 @@ export async function like(env, user, id, on) {
   const paused = await suspension(env, user.id);
   if (paused) return bad(suspendedText(paused), 403);
   if (on !== false && (await blockedBy(env, row.user_id, user.id))) return bad("You can't do that here", 403);
-  if (on === false) await env.DB.prepare("DELETE FROM likes WHERE share_id = ? AND user_id = ?").bind(id, user.id).run();
-  else await env.DB.prepare("INSERT OR IGNORE INTO likes (share_id, user_id, at) VALUES (?, ?, ?)").bind(id, user.id, now()).run();
-  await env.DB.prepare("UPDATE shares SET likes = (SELECT COUNT(*) FROM likes WHERE share_id = shares.id) WHERE id = ?").bind(id).run();
-  const r = await env.DB.prepare("SELECT likes FROM shares WHERE id = ?").bind(id).first();
-  return { ok: true, liked: on !== false, likes: r.likes };
+  // the like and the clip's number go together, so an error means neither happened
+  const done = await env.DB.batch([
+    on === false ? env.DB.prepare("DELETE FROM likes WHERE share_id = ? AND user_id = ?").bind(id, user.id)
+      : env.DB.prepare("INSERT OR IGNORE INTO likes (share_id, user_id, at) VALUES (?, ?, ?)").bind(id, user.id, now()),
+    env.DB.prepare("UPDATE shares SET likes = (SELECT COUNT(*) FROM likes WHERE share_id = shares.id) WHERE id = ?").bind(id),
+    env.DB.prepare("SELECT likes FROM shares WHERE id = ?").bind(id)]);
+  const r = (done[2].results || [])[0];   // none when the link went away in that moment
+  return { ok: true, liked: on !== false, likes: (r && r.likes) || 0 };
 }
 /// where a comment can be: a public clip (its id) or a profile wall ("@" + the owner's user id, see wall.js).
 /// { owner, talk } or null when it's gone
@@ -205,15 +211,29 @@ export async function commentLike(env, user, cid, on) {
   if (!row) return bad("That comment is gone", 404);
   const paused = await suspension(env, user.id);
   if (paused) return bad(suspendedText(paused), 403);
-  if (on === false) await env.DB.prepare("DELETE FROM comment_likes WHERE comment_id = ? AND user_id = ?").bind(cid, user.id).run();
-  else await env.DB.prepare("INSERT OR IGNORE INTO comment_likes (comment_id, user_id, at) VALUES (?, ?, ?)").bind(cid, user.id, now()).run();
-  await env.DB.prepare("UPDATE comments SET likes = (SELECT COUNT(*) FROM comment_likes WHERE comment_id = comments.id) WHERE id = ?").bind(cid).run();
+  // blocked by the owner of the clip or the wall: nothing of theirs there, a like on a comment neither
+  if (on !== false && (await blockedBy(env, row.owner, user.id))) return bad("You can't do that here", 403);
+  await env.DB.batch([
+    on === false ? env.DB.prepare("DELETE FROM comment_likes WHERE comment_id = ? AND user_id = ?").bind(cid, user.id)
+      : env.DB.prepare("INSERT OR IGNORE INTO comment_likes (comment_id, user_id, at) VALUES (?, ?, ?)").bind(cid, user.id, now()),
+    env.DB.prepare("UPDATE comments SET likes = (SELECT COUNT(*) FROM comment_likes WHERE comment_id = comments.id) WHERE id = ?").bind(cid)]);
   return { ok: true };
 }
 
 // ----- comments -----
 const LINK = /https?:|www\.|\b[a-z0-9-]{2,}\.(com|net|org|gg|ru|xyz|link|io|tv|me|shop|site|online|info|top|cc|app|dev|dk|de|uk)\b/i;
-const recount = (env, id) => env.DB.prepare("UPDATE shares SET comments = (SELECT COUNT(*) FROM comments c JOIN profiles p ON p.user_id = c.user_id WHERE c.share_id = shares.id AND c.hidden = 0 AND c.user_id NOT IN (SELECT blocked FROM blocks WHERE user_id = shares.user_id)) WHERE id = ?").bind(id).run();
+// a clip's number of comments: the ones a visitor sees in the list (commentList), so without anybody whose suspension hides
+// what they wrote and without people the clip's owner blocked
+const SEEN = `SELECT COUNT(*) FROM comments c JOIN profiles p ON p.user_id = c.user_id WHERE c.share_id = shares.id AND c.hidden = 0
+  AND c.user_id NOT IN (SELECT blocked FROM blocks WHERE user_id = shares.user_id)
+  AND NOT EXISTS (SELECT 1 FROM suspended z WHERE z.user_id = c.user_id AND z.hide = 1 AND (z.until = 0 OR z.until > unixepoch()))`;
+/// The number follows something that already happened (a comment was written, taken down, somebody was blocked): when it
+/// can't be counted that is logged and the next count puts it right, but the thing itself isn't answered with an error
+const counting = (name, ask) => extras("comments")(name, ask);
+const recount = (env, id) => counting("the clip's number", () => env.DB.prepare(`UPDATE shares SET comments = (${SEEN}) WHERE id = ?`).bind(id).run());
+/// every clip somebody commented on, or only the ones of `owner`: they were suspended, are back, or got blocked
+export const recountBy = (env, userId, owner = "") => counting("the clips' numbers", () => env.DB.prepare(`UPDATE shares SET comments = (${SEEN})
+  WHERE id IN (SELECT share_id FROM comments WHERE user_id = ?1) AND (?2 = '' OR user_id = ?2)`).bind(userId, owner).run());
 const clean = (t) => String(t || "").replace(/\r/g, "").replace(/[\u0000-\u0009\u000b-\u001f\u007f​-‏‪-‮⁦-⁩]/g, "").replace(/[ \t]+\n/g, "\n").replace(/\n{3,}/g, "\n\n").trim();
 export async function comment(env, user, id, b, allow) {
   const row = await clip(env, id);
@@ -252,7 +272,8 @@ export async function addComment(env, user, at, owner, b, allow) {
   if (word.no) return bad(word.no);
   const r = await env.DB.prepare("INSERT INTO comments (share_id, user_id, parent, text, at, clip) VALUES (?, ?, ?, ?, ?, ?)").bind(id, user.id, parent, text, now(), kid || null).run();
   const cid = (r.meta || r).last_row_id;
-  if (word.flag) await word.flag(cid);
+  // it's written: what follows is ours to do, and an error there must not read as "not posted"
+  if (word.flag) await counting("the word list's report", () => word.flag(cid));
   await recount(env, id);
   return { ok: true, id: cid };
 }
@@ -303,15 +324,20 @@ export async function commentList(env, at, user, owner) {
 // ----- cleaning up -----
 /// everything one account wrote or liked (its profile or the whole account goes)
 export async function dropSocial(env, userId) {
-  const touched = await rowsOf(env, "SELECT DISTINCT share_id AS id FROM comments WHERE user_id = ?1 UNION SELECT share_id FROM likes WHERE user_id = ?1 LIMIT 500", userId);
   await env.DB.batch([
-    env.DB.prepare("DELETE FROM comments WHERE user_id = ?1 OR share_id = '@' || ?1 OR parent IN (SELECT id FROM comments WHERE user_id = ?1)").bind(userId),
-    env.DB.prepare("DELETE FROM likes WHERE user_id = ?").bind(userId),
-    env.DB.prepare("DELETE FROM comment_likes WHERE user_id = ?").bind(userId),
-    env.DB.prepare("DELETE FROM blocks WHERE user_id = ?1 OR blocked = ?1").bind(userId),
-    env.DB.prepare("UPDATE shares SET public = 0 WHERE user_id = ? AND public = 1").bind(userId),
+    // the numbers first, as they'll be without this person, while the tables still say where they were. Every clip and
+    // comment at once and together with the deleting: until 22 Dec 2026 it stopped after 500 clips and left out comments' likes
+    ...[
+      "UPDATE shares SET likes = (SELECT COUNT(*) FROM likes l WHERE l.share_id = shares.id AND l.user_id != ?1) WHERE id IN (SELECT share_id FROM likes WHERE user_id = ?1)",
+      `UPDATE shares SET comments = (${SEEN} AND c.user_id != ?1 AND c.parent NOT IN (SELECT id FROM comments WHERE user_id = ?1)) WHERE id IN (SELECT share_id FROM comments WHERE user_id = ?1)`,
+      "UPDATE comments SET likes = (SELECT COUNT(*) FROM comment_likes l WHERE l.comment_id = comments.id AND l.user_id != ?1) WHERE id IN (SELECT comment_id FROM comment_likes WHERE user_id = ?1)",
+      "DELETE FROM comments WHERE user_id = ?1 OR share_id = '@' || ?1 OR parent IN (SELECT id FROM comments WHERE user_id = ?1)",
+      "DELETE FROM likes WHERE user_id = ?1",
+      "DELETE FROM comment_likes WHERE user_id = ?1",
+      "DELETE FROM blocks WHERE user_id = ?1 OR blocked = ?1",
+      "UPDATE shares SET public = 0 WHERE user_id = ?1 AND public = 1",
+    ].map((q) => env.DB.prepare(q).bind(userId)),
   ]);
-  for (const r of touched) await env.DB.prepare("UPDATE shares SET likes = (SELECT COUNT(*) FROM likes WHERE share_id = shares.id) WHERE id = ?").bind(r.id).run().then(() => recount(env, r.id));
 }
 /// daily: what belonged to links that are gone
 export async function cleanSocial(env) {

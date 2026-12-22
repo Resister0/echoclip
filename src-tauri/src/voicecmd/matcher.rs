@@ -324,6 +324,17 @@ static RULE_HU: Rule = Rule {
     ..Rule::DEFAULT
 };
 
+// "Echo, salvează clipul" / "Echo, înregistrează asta" (22 Dec 2026)
+static RULE_RO: Rule = Rule {
+    wake: &["echo", "eco", "eko", "ecou"],
+    wake_prefixes: &["echo", "eko"],
+    verbs: &["salveaza", "salveza", "salvez", "inregistreaza", "clip"],
+    verb_prefixes: &["salveaza", "clip"],
+    objects: &["asta", "acesta", "aceasta", "it", "that", "this"],
+    dets: &["un", "acest"],
+    ..Rule::DEFAULT
+};
+
 static RULE_FO: Rule = Rule {
     wake: &["echo", "eko", "ekko"],
     wake_prefixes: &["echo", "eko"],
@@ -354,6 +365,7 @@ fn rule_for(lang: &str) -> Option<&'static Rule> {
         "vi" => &RULE_VI,
         "hu" => &RULE_HU,
         "fo" => &RULE_FO,
+        "ro" => &RULE_RO,
         _ => return None,
     })
 }
@@ -669,6 +681,8 @@ mod tests {
                  "Eko, kliptát."]),
             ("fo", &["Echo, goym klippið.", "Echo, klipp tað.", "Eko Clipit.", "Echo, clip that.", "Echo clip this.",
                  "Echo, goym klippið.", "Echo, klipp tað."]),
+            ("ro", &["Echo, salvează clipul.", "Eco, salvează asta!", "Echo, înregistrează asta.", "Ecou, salvează clipul",
+                 "Echo, salvează un clip.", "Eko clip it."]),
             ("ja", &["エコー、クリップして", "エコー、保存して。", "えこう、今のをクリップして", "エコークリプト。", "エコ、clip that."]),
         ];
         for &(lang, items) in pos {
@@ -680,7 +694,7 @@ mod tests {
              "echo oh no clip that", "echoclipit", "EchoClip that", "echoclip this", "Echo clipthat", "echo clipit",
              "Okay Echo, clip it.", "echo clips that", "EchoClipIt", "Echo Clip It!", "Echo. Clip this.",
              "Echo, clip it.", "Echo, clip that."];
-        let langs = ["en", "es", "pt", "fr", "de", "it", "nl", "pl", "cs", "da", "no", "sv", "tr", "ru", "uk", "lt", "lv", "vi", "hu", "fo", "ja"];
+        let langs = ["en", "es", "pt", "fr", "de", "it", "nl", "pl", "cs", "da", "no", "sv", "tr", "ru", "uk", "lt", "lv", "vi", "hu", "fo", "ro", "ja"];
         for s in en_pos {
             for lang in langs {
                 assert!(is_clip_command(s, lang), "English should match in {lang}: {s}");
@@ -711,7 +725,7 @@ mod tests {
         }
     }
 
-    /// Talk that merely mentions Echo / the clip never fires, in any of the 21 languages (each negative is
+    /// Talk that merely mentions Echo / the clip never fires, in any of the 22 languages (each negative is
     /// checked against its own language and every other one).
     #[test]
     fn ignores_other_talk_in_every_language() {
@@ -746,9 +760,11 @@ mod tests {
             ("vi", &["Tiếng vang trong clip nghe lạ.", "Echo, xem clip đó đi."]),
             ("hu", &["A klipben az echó furán hangzik.", "Echo, nézd meg azt a klipet.", "Eköz, képpet menszsd el.",
                  "Érkó menj de lesz!"]),
+            ("ro", &["Ecoul din clip sună ciudat.", "Echo, uită-te la clipul ăla.", "Am salvat clipul ieri.",
+                 "Echo, șterge clipul."]),
             ("ja", &["クリップの中の笑顔が変だよ。", "エコ、あのクリップ見て。", "エコ、クリップ"]),
         ];
-        let langs = ["en", "es", "pt", "fr", "de", "it", "nl", "pl", "cs", "da", "no", "sv", "tr", "ru", "uk", "lt", "lv", "vi", "hu", "fo", "ja"];
+        let langs = ["en", "es", "pt", "fr", "de", "it", "nl", "pl", "cs", "da", "no", "sv", "tr", "ru", "uk", "lt", "lv", "vi", "hu", "fo", "ro", "ja"];
         for &(src, items) in neg {
             for s in items {
                 for lang in langs {

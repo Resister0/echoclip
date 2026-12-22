@@ -72,7 +72,7 @@ pub(super) fn ec_call(api: &str, method: &str, path: &str, token: &str, body: Op
         Err(e) => {
             // log why (DNS, TLS, timeout…)
             log_line(&format!("echo cloud: {api}{path} unreachable: {e}"));
-            return Err("Couldn't reach Echo Cloud - check your internet".into());
+            return Err("Couldn't reach Echo Cloud. Check your internet.".into());
         }
     };
     let json = json.as_str();
@@ -166,6 +166,27 @@ pub(super) fn ec_add_used(bytes: u64) {
 
 pub(super) fn ec_full() -> bool {
     EC.lock().map(|g| g.as_ref().map_or(false, |s| s.read_only)).unwrap_or(false)
+}
+
+/// what the server knows about the links of this PC's clips
+#[derive(Default)]
+pub struct ShareNews {
+    /// clip name (no .mp4) -> views
+    pub views: std::collections::BTreeMap<String, u64>,
+    pub names: Vec<SiteName>,
+    /// links that were ended on echoclip.link; Echo forgot them just now
+    pub ended: usize,
+}
+
+/// The clips whose link is on the server's list of links that are gone. Only links Echo Cloud made (they have a key) and
+/// only the link the clip has right now: one shared again in the meantime has a new id.
+fn ended_links(links: &std::collections::BTreeMap<String, super::LinkEntry>, gone: &serde_json::Value) -> Vec<String> {
+    let gone: Vec<&str> = gone.as_array().into_iter().flatten().filter_map(|x| x.as_str()).collect();
+    links.iter().filter(|(_, e)| !e.key.is_empty() && id_in(&e.url).is_some_and(|id| gone.contains(&id))).map(|(rel, _)| rel.clone()).collect()
+}
+/// the id in ".../s/<id>"
+fn id_in(url: &str) -> Option<&str> {
+    url.split("/s/").nth(1)?.split(['?', '#', '.']).next().filter(|id| !id.is_empty())
 }
 
 /// a shared clip's title that was typed on echoclip.link
@@ -267,13 +288,13 @@ impl Recorder {
     /// How often each shared clip was watched on its share page: {clip name (no .mp4): views}. Only Echo Cloud
     /// links (echoclip.link/s/<id>) count; other clouds' links can't be counted.
     pub fn share_views(&self) -> Result<std::collections::BTreeMap<String, u64>, String> {
-        self.share_news().map(|(views, _)| views)
+        self.share_news().map(|n| n.views)
     }
 
-    /// The same, with the titles that were typed on the site
-    pub fn share_news(&self) -> Result<(std::collections::BTreeMap<String, u64>, Vec<SiteName>), String> {
+    /// The same, with the titles that were typed on the site, and how many links were ended there
+    pub fn share_news(&self) -> Result<ShareNews, String> {
         let cfg = self.settings();
-        let mut out: (std::collections::BTreeMap<String, u64>, Vec<SiteName>) = Default::default();
+        let mut out = ShareNews::default();
         if cfg.ec_token.is_empty() {
             return Ok(out);
         }
@@ -281,22 +302,28 @@ impl Recorder {
         let ids: Vec<(String, String, String)> = self.links().into_iter()
             .filter(|(_, e)| e.expires == 0 || e.expires > now)
             .filter_map(|(rel, e)| {
-                let id = e.url.split("/s/").nth(1)?.split(['?', '#', '.']).next()?.to_string();
+                let id = id_in(&e.url)?.to_string();
                 let stem = Path::new(&rel).file_stem()?.to_string_lossy().to_string();
-                (!id.is_empty()).then_some((stem, id, rel))
+                Some((stem, id, rel))
             }).collect();
         if ids.is_empty() {
             return Ok(out);
         }
         let v = ec_call(&ec_api(&cfg), "POST", "/shares/views", &cfg.ec_token,
             Some(serde_json::json!({ "ids": ids.iter().map(|(_, i, _)| i.clone()).collect::<Vec<_>>() })))?;
+        let ended = ended_links(&self.links(), &v["gone"]);
+        for rel in &ended {
+            self.forget_link(rel);
+            log_line(&format!("cloud: {rel}'s link was ended on the website - it isn't shared any more"));
+        }
+        out.ended = ended.len();
         for (stem, id, rel) in ids {
             if let Some(n) = v["views"][&id].as_u64() {
-                *out.0.entry(stem).or_insert(0) += n;
+                *out.views.entry(stem).or_insert(0) += n;
             }
             let typed = &v["names"][&id];
             if let (Some(title), Some(at)) = (typed["title"].as_str(), typed["at"].as_u64()) {
-                out.1.push(SiteName { rel, id, title: title.into(), at });
+                out.names.push(SiteName { rel, id, title: title.into(), at });
             }
         }
         Ok(out)
@@ -506,5 +533,31 @@ mod copy_line_tests {
         assert_eq!(lines(false, "t", true), 1080);
         assert_eq!(lines(true, "t", false), 1080);
         assert_eq!(lines(true, "", true), 1080);
+    }
+}
+
+#[cfg(test)]
+mod ended_link_tests {
+    use super::*;
+
+    fn link(url: &str, key: &str) -> super::super::LinkEntry {
+        serde_json::from_value(serde_json::json!({ "url": url, "key": key })).unwrap()
+    }
+
+    #[test]
+    fn a_link_ended_on_the_website_is_the_only_one_forgotten() {
+        let links: std::collections::BTreeMap<String, super::super::LinkEntry> = [
+            ("CS2/a.mp4", link("https://echoclip.link/s/aaaa1111", "Echo/CS2/a.mp4")),
+            ("CS2/b.mp4", link("https://echoclip.link/s/bbbb2222", "Echo/CS2/b.mp4")),
+            // shared again since the question went out: the old id is gone, the new one isn't
+            ("CS2/c.mp4", link("https://echoclip.link/s/cccc9999", "Echo/CS2/c.mp4")),
+            // a link of another cloud is never Echo Cloud's to end
+            ("CS2/d.mp4", link("https://www.dropbox.com/s/dddd4444", "")),
+        ].into_iter().map(|(k, e)| (k.to_string(), e)).collect();
+        assert_eq!(ended_links(&links, &serde_json::json!(["aaaa1111", "cccc3333", "dddd4444"])), ["CS2/a.mp4"]);
+        // an older server says nothing about it, and a broken answer isn't a yes
+        for none in [serde_json::Value::Null, serde_json::json!([]), serde_json::json!("aaaa1111"), serde_json::json!([null, 3])] {
+            assert!(ended_links(&links, &none).is_empty(), "{none}");
+        }
     }
 }

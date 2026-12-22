@@ -5,11 +5,13 @@ import { PINS_PREMIUM, badgesOf } from "./badges.js";
 import { recordedIn } from "./clipfacts.js";
 import { titleOf } from "./clipcard.js";
 import { BOX_KEYS, themeOf } from "./theme.js";
+import { MARKS } from "./marks.js";
 import { LINKS, PREMIUM_BOXES, SETUP, casesOf } from "./look.js";
 import { linkOf, songOf } from "./song.js";
 import { gameIconOf } from "./social.js";
 import { clipCount, clipsOf, gamesOf } from "./profileclips.js";
 import { suspension } from "./mod.js";
+import { extras } from "./extras.js";
 import { together } from "./together.js";
 
 const PIN_MAX = 6;
@@ -21,31 +23,32 @@ const OPEN = "hidden = 0 AND gate IS NULL AND (expires = 0 OR expires > ?)";
 export const clipOf = (s, game) => ({ id: s.id, link: s.slug || s.id, title: titleOf(s), game: game ?? s.game ?? "", thumb: !!s.thumb, dur: s.dur || 0, views: s.views || 0, likes: s.likes || 0, comments: s.comments || 0 });
 
 /// The page of one profile row, or null when it can't be shown. ask = which clips (profileclips.js clipAsk).
-/// L = { perks, supporter, viewsOf, cleanColor, shareGame }, the server's own helpers.
+/// L = { perks, supporter, viewsOf, cleanColor, shareGame }, the server's own helpers. Whether the page may be shown, what
+/// the person's account allows and the clips have to be read; a box that can't be is left out and named in `left`.
 export async function profileList(env0, p, ask, L) {
   const env = together(env0), t = now(), c = casesOf(p), one = (sql, ...v) => env.DB.prepare(sql).bind(...v).first();
   const file = (kind, col, v) => (pro && p[col] ? `/u/${p.handle}/${kind}?v=${p[v]}` : "");
   const mine = (id) => one(`SELECT * FROM shares WHERE id = ? AND user_id = ? AND ${OPEN}`, id, p.user_id, t);
   // Two trips to the database for everything (together.js): what needs no other answer, then what needs one of those. One
   // after another it was over half a second for every page (22 Dec 2026). A question that waits for more belongs in here too.
-  const page = (f) => (ask.part ? null : f());
-  const owner = one("SELECT id, email, polar_sub, sub_cents, plan_until FROM users WHERE id = ?", p.user_id), games = gamesOf(env, p.user_id, t);
-  const sups = owner.then((o) => (o ? L.supporter(env, o) : { on: false, since: 0, early: false }));
+  const extra = extras("a profile"), page = (name, f, without) => (ask.part ? null : extra(name, f, without));
+  const owner = one("SELECT id, email, polar_sub, sub_cents, plan_until FROM users WHERE id = ?", p.user_id), games = extra("games", () => gamesOf(env, p.user_id, t), []);
+  const none = { on: false, since: 0, early: false }, sups = owner.then((o) => (o ? extra("Premium since", () => L.supporter(env, o), none) : none));
   const [paused, sup, pro, got, byGame, icons, badges, moments, fans, total, nClips, top, sums, pinRows] = await Promise.all([
     suspension(env, p.user_id),
     sups,
     owner.then((o) => !!o && L.perks(env, o)),
     clipsOf(env, p.user_id, ask),
     games,
-    games.then((l) => Promise.all(l.map(([g]) => gameIconOf(env, g)))),
-    page(() => badgesOf(env, p, sups)),
-    page(() => Promise.all(c.moments.map((m) => mine(m.id)))),
-    page(() => one("SELECT COUNT(*) AS n FROM follows WHERE followee = ?", p.user_id)),
-    page(() => L.viewsOf(env, p.user_id, t)),
-    page(() => clipCount(env, p.user_id, t)),
-    page(() => featuredOf(env, p, t, mine, L)),
-    page(() => one("SELECT SUM(likes) AS n, SUM(comments) AS c FROM shares WHERE user_id = ? AND public > 0 AND hidden = 0", p.user_id)),
-    page(() => env.DB.prepare(`SELECT s.* FROM pins x JOIN shares s ON s.id = x.share_id
+    games.then((l) => Promise.all(l.map(([g]) => extra("a game's icon", () => gameIconOf(env, g), "")))),
+    page("badges", () => badgesOf(env, p, sups), []),
+    page("best moments", () => Promise.all(c.moments.map((m) => mine(m.id))), []),
+    page("followers", () => one("SELECT COUNT(*) AS n FROM follows WHERE followee = ?", p.user_id)),
+    page("views", () => L.viewsOf(env, p.user_id, t)),
+    page("the number of clips", () => clipCount(env, p.user_id, t)),
+    page("the featured clip", () => featuredOf(env, p, t, mine, L), null),
+    page("likes and comments", () => one("SELECT SUM(likes) AS n, SUM(comments) AS c FROM shares WHERE user_id = ? AND public > 0 AND hidden = 0", p.user_id)),
+    page("pinned clips", () => env.DB.prepare(`SELECT s.* FROM pins x JOIN shares s ON s.id = x.share_id
       WHERE x.user_id = ? AND s.user_id = x.user_id AND s.hidden = 0 AND s.gate IS NULL AND s.kind != 'image' AND (s.expires = 0 OR s.expires > ?) ORDER BY x.pos LIMIT ?`).bind(p.user_id, t, PINS_PREMIUM).all()),
   ]);
   if (paused && paused.hide) return null;
@@ -58,15 +61,17 @@ export async function profileList(env0, p, ask, L) {
   // ----- clips -----
   const open = got.rows;
   const clips = { k: "clips", clips: open.map((s) => clipOf(s)), more: got.more, page: ask.p, game: ask.g, sort: ask.s, games: byGame.map(([name, n], i) => ({ name, n, icon: icons[i] })) };
-  if (ask.part) return { look, parts: [clips] };
+  if (ask.part) return { look, parts: [clips], left: extra.left };
+  // a number that couldn't be read isn't 0: the line and the box stay away then
+  const missing = (...names) => names.some((n) => extra.left.includes(n));
 
   // ----- the top -----
   const songFile = file("song", "song", "songv"), song = songOf(c.song);
   const head = { k: "head", handle: p.handle, name: p.name || p.handle, bio: p.bio || "", since: p.created, listed: p.listed !== 0,
     avatar: p.avatar ? `/u/${p.handle}/avatar.jpg?v=${p.avatar}` : "", moving: file("av", "av", "avv"), movingType: pro && p.av ? p.av : "",
     badges, premiumSince: sup.since,
-    counts: p.counts === 0 ? null : { views: (total && total.views) || 0, clips: nClips, followers: (fans && fans.n) || 0 },
-    links: pro ? (c.about.links || []).filter((x) => LINKS[x.k]).map((x) => { const [site, color, f] = LINKS[x.k]; return { site, color, name: x.v, url: f ? f(x.v) : "" }; }) : [],
+    counts: p.counts === 0 || missing("followers", "views", "the number of clips") ? null : { views: (total && total.views) || 0, clips: nClips, followers: (fans && fans.n) || 0 },
+    links: pro ? (c.about.links || []).filter((x) => LINKS[x.k]).map((x) => { const [site, color, f] = LINKS[x.k]; return { k: x.k, site, color, mark: MARKS[x.k] || [], name: x.v, url: f ? f(x.v) : "" }; }) : [],
     song: songFile ? { title: (song && song.title) || "", file: songFile, site: "", id: "", url: "" } : song && song.site ? { title: song.title, file: "", site: song.site, id: song.id, url: linkOf(song) } : null };
 
   // ----- the boxes, each made only when it has something in it -----
@@ -75,7 +80,7 @@ export async function profileList(env0, p, ask, L) {
   const seen = new Map();
   for (const s of open) if (s.game) seen.set(s.game, (seen.get(s.game) || 0) + 1);
   const topGame = [...seen].sort((a, b) => b[1] - a[1])[0];
-  box.numbers = { k: "numbers", likes: (sums && sums.n) || 0, comments: (sums && sums.c) || 0, topGame: topGame ? topGame[0] : "", joined: p.created || t };
+  if (!missing("likes and comments")) box.numbers = { k: "numbers", likes: (sums && sums.n) || 0, comments: (sums && sums.c) || 0, topGame: topGame ? topGame[0] : "", joined: p.created || t };
   if (pro && c.moments.length) {
     const rows = [];
     c.moments.forEach((m, i) => { const s = moments[i]; if (s) rows.push({ word: m.label, clip: clipOf(s, L.shareGame(s)) }); });
@@ -102,7 +107,7 @@ export async function profileList(env0, p, ask, L) {
   const pins = (pinRows && pinRows.results) || [];
   // the featured clip isn't shown twice
   const pinned = pins.slice(0, pro ? pins.length : PIN_MAX).filter((s) => !lead || s.id !== p.featured).map((s) => clipOf(s, L.shareGame(s)));
-  return { look, parts: [head, lead, pinned.length ? { k: "pinned", clips: pinned } : null, open.length || ask.g ? clips : null,
+  return { look, left: extra.left, parts: [head, lead, pinned.length ? { k: "pinned", clips: pinned } : null, open.length || ask.g ? clips : null,
     ...inRows(order.filter((k) => k !== "featured").map((k) => box[k])), p.wall ? { k: "wall" } : null].filter(Boolean) };
 }
 

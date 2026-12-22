@@ -5,7 +5,10 @@ internal builds). Release builds since the open-source switch come from this rep
 
 ## Echo Cloud - Next
 ### New
-- Share links in Discord have a big card: your picture, the title, the clip and buttons to follow you and to get Echo, with the stripe in your profile's colour. With Echo Premium your banner is on top
+- Lasso links in Discord have a big card: a strip with the screenshot's size, the picture, and buttons to open it and to get Lasso
+- Your own clip's page: "Stop sharing" in the three dots ends the link there, and Echo notices
+- The website is in Romanian, its 20th translation
+- Share links in Discord have a big card: your picture, the title, the clip and buttons to follow you and to get Echo, with the stripe in your profile's colour. On top is a banner with your picture, name and colours, or with Echo Premium your own
 - Testers (the Tester badge) get Echo Premium's profile looks: themes, avatar frames, an uploaded song and the rest of the Customise page
 - Songs on profiles play by themselves when the page opens, with a volume control like Echo's player (it starts at a comfortable level and is remembered). Turn it off in Settings > Songs on profiles. Spotify songs still wait for their play button
 - The Community page has a new look: this week's best clips first, game pages with the game's own icon, and clips that play when you point at them
@@ -14,11 +17,13 @@ internal builds). Release builds since the open-source switch come from this rep
 - Menus, dialogs, comments and page changes on the site move smoothly instead of jumping
 - You can sign up on the website, with Discord or a code by email. Picking a plan on the pricing page signs you in right there
 - Echo Premium can be bought on echoclip.link/pricing: pick a plan, sign in and pay. The page marks the plan you have and leads you to changing or cancelling it
-- Tips and Echo Premium can be paid with crypto, through NOWPayments: 3 months or a year at a time, and it doesn't renew by itself
-- The payment box on the pricing page shows card, crypto for 3 months and crypto for a year next to each other, each with its price and whether it renews
 - The Community page and the clips' pages are in your language, like the rest of the site (19 languages). The language button in the header works there too
 - Comments show who runs Echo: the Founder, Admin, Moderator or Echo team badge next to the name
 ### Changed
+- Profiles: each link has the icon of its site in the site's own colours
+- The wall on a profile looks and opens like the comments under a clip, in the page's colours
+- The Terms and the Privacy policy are rewritten: shorter, clearer and for people everywhere
+- A clip that ended plays again with a click anywhere on it, not only on the button
 - Share links in Discord: the card's edge is a deeper violet
 - Clip pages: the game (with its icon) sits above the title and the views come first; the person and the buttons share one row; the clips next to it show their game
 - Clip pages: when a clip ends, the next one waits in the player's corner and plays after 5 seconds (× stops it), with Replay in the middle
@@ -29,6 +34,12 @@ internal builds). Release builds since the open-source switch come from this rep
 - The tip box and the pricing page show the logos of what you can pay with, and say how to get the badge after paying with Apple Pay
 - New profiles are named in the follower lists of the pages they follow. You can turn that off in Settings > Privacy
 ### Fixed
+- A clip you stopped sharing stays off the Community page when you make a new link for it, and its old likes and comments are gone
+- Buttons under comments and on "this clip is gone" pages have the same shape as the other Community buttons
+- Clip and profile pages: the last English sentences are in your language too
+- A page that could not load says so in plain words and tries again by itself, instead of showing the server's raw answer
+- Customise your page: "Turns slowly" works for the double and dashed frames too, and your own song can be paused in the preview
+- Customise your page: the sliders have the round knob of Echo's editor, volume keeps its own
 - The page behind an open dialog stays where it is when you scroll
 - Customise your page: the mouse wheel works over the Featured clip list too
 - Customise your page and Echo Profile list your clips only, no longer Lasso screenshots without a picture
@@ -52,6 +63,10 @@ internal builds). Release builds since the open-source switch come from this rep
 
 ## Next
 ### New
+- Echo speaks Romanian: 22 languages now, and "Echo, salvează clipul" saves a clip by voice
+- With Community on, the Share menu has Post, next to the link
+- Songs on profiles have a volume slider in Echo
+- Settings > Appearance > "Play clips without the graphics card": for PCs where Echo's player shows coloured noise
 - Fullscreen: fling the mouse into the bottom-right corner and click to leave fullscreen, in Echo's player and on share links
 - Editor: M mutes or unmutes the selected sound lane
 - Copy ▾ menu: Resolution (Auto, 1080p, 720p, 480p) and Frame rate (Auto, 30 fps, 60 fps) for copies Echo shrinks for Discord, and for share links. Pick 60 fps to keep smooth motion, a resolution to keep a sharp picture. Auto is what Echo did before, and your pick is remembered
@@ -63,6 +78,11 @@ internal builds). Release builds since the open-source switch come from this rep
 - Record whole games: "Wait before recording" (30 s to 5 min) in Settings > Quality > Recording. A game you close before that isn't recorded
 - Settings > Cloud > Share links: "Card of your links in Discord" - the banner of your profile above the clip, or only your colours
 ### Changed
+- Community and profiles in Echo look like the website in many small places: the person card when you point at a picture, Like and Following in violet, the link icons, the game buttons over a person's clips and their movement, the big play button in the middle, resolution and frame rate under each other, slightly bigger text
+- Search in Community suggests people, games and clips while you type
+- Press a person's @name to copy it
+- Settings: many English texts are shorter and easier to understand the first time
+- Community: the player's bar looks and works like the one on the website: the time under the mouse, a list of speeds, a play button in the middle. Dragging the line shows every frame and it stays under the mouse
 - Profiles and clip pages in Echo: the Follow button has its icon, like on the website
 - The question whether you want Community comes sooner after Echo starts
 - The mouse's back and forward buttons work in the whole app: back closes what's open on top (a clip, the editor, a menu) and then goes through the pages you were on, forward goes the other way
@@ -80,6 +100,16 @@ internal builds). Release builds since the open-source switch come from this rep
 - The mic menu in the top bar has an icon on each row, the same volume slider as Settings > Audio, and Audio settings… shows it opens a page
 - Editor: moving the play head while a clip plays no longer stops it - it plays on from where you let go. Pressing a piece still pauses
 ### Fixed
+- Linux AppImage: clips play on PCs without mpv installed. The player said the video library "doesn't work with this graphics driver", on any graphics card
+- Home: Length, Picture, Format and Folder next to a clip are in your language
+- Pictures of people come back after Echo was in the background with Community off
+- Downloading a clip with a very long name, or two with the same name at once, works
+- A link that ended somewhere else (on the website, or because it ran out) is gone in Echo too: the Shared mark, the menu rows and the lists follow by themselves
+- Library player: the Share menu opens at its button, not in the middle of the screen
+- A clip that's only in the cloud no longer says "Downloading from the cloud…" while it already plays
+- Community: windows like the followers list stand in the middle of the whole window and follow "How big Echo looks"
+- Community: names without a colour of their own are white or grey, as on the website
+- Linux: emoji show in colour again on new systems (Fedora 43 and later), in titles, comments and as stickers in the editor
 - Your own profile in Echo keeps its Customise and Edit profile buttons after you changed something (it could say Follow), and going back to it right after Edit profile shows all of it, banner too
 - Windows: if the graphics card's video encoder hangs while recording, Echo restarts the recorder after 30 seconds instead of recording only sound
 - Windows: when recording started in the middle of a busy scene, Echo sometimes recorded only the sound, and every clip failed with "ffmpeg failed to join the clip" until the recorder was restarted

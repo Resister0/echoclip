@@ -1051,6 +1051,8 @@ export component MenuRow inherits Rectangle {
     in property <bool> tick-room;
     in property <string> badge; // e.g. "default"
     in property <bool> dim;     // greyed out and not clickable
+    in property <string> icon;  // in front of the words
+    in property <bool> red;     // takes something away for good
     callback clicked;
     callback right-clicked;
     height: 36px;
@@ -1081,10 +1083,11 @@ export component MenuRow inherits Rectangle {
             stroke-width: 2.2px;
             opacity: root.on ? 1 : 0;
         }
+        if root.icon != "": Icon { y: (parent.height - self.height) / 2; width: 18px; height: 18px; commands: root.icon; stroke: root.red ? T.bad : T.muted; }
         Text {
             text: root.text;
             font-size: T.fs-m;
-            color: T.text;
+            color: root.red ? T.bad : T.text;
             vertical-alignment: center;
             overflow: elide; // a long name (mic, deep folder) ends in … instead of running out
         }

@@ -112,6 +112,13 @@ fn overlay_off(pl: &Play) {
 }
 
 // ---------- the player and cloud-only clips ----------
+/// The buttons that need a cloud-only clip's file, so it's downloaded first. Share isn't one: the link is made from the copy in
+/// the cloud. It was until 22 Dec 2026, and pressing it on a long clip that was playing fetched all of it, over the picture, and
+/// then opened the menu in the middle of the window.
+pub fn fetches(what: &str) -> bool {
+    what.starts_with("copy") || matches!(what, "folder" | "edit" | "cap" | "frame" | "thumb" | "audio" | "wav" | "gif" | "trim")
+}
+
 /// 4x a second from main.rs (after mpv's events are read): the cloud overlay, the stream fallback, the read-only title
 pub fn player_tick(a: &AppWindow, m: Option<&crate::mpv::Mpv>, open: Option<usize>) {
     OPEN.with(|o| o.set(open));
@@ -131,7 +138,11 @@ pub fn player_tick(a: &AppWindow, m: Option<&crate::mpv::Mpv>, open: Option<usiz
         pl.set_cloud_only(only); // Echo: the side panel's Title is read-only for cloud clips
     }
     // a download of this clip is running (the fallback, or an action that needs the file): its progress in the video
-    if let Some((f, txt)) = crate::cloud::DL_SHOWN.with(|d| d.borrow().get(&rel_of(&c).to_lowercase()).cloned()) {
+    // - not over a stream that is playing, the box at the bottom shows it too
+    let playing = PS.with(|s| s.borrow().as_ref().is_some_and(|x| x.idx == idx && x.done && !x.fallback));
+    if playing {
+        overlay_off(&pl);
+    } else if let Some((f, txt)) = crate::cloud::DL_SHOWN.with(|d| d.borrow().get(&rel_of(&c).to_lowercase()).cloned()) {
         overlay(&pl, "Downloading from the cloud…", &txt, f);
         return;
     }
@@ -764,7 +775,7 @@ pub mod plans {
     /// Signed out: how to sign in, then signed_in() goes on with this plan
     fn sign_in_first(a: &AppWindow, gb: u64, size: &str) {
         let Some(reload) = RELOAD.with(|r| r.borrow().clone()) else { return };
-        let msg = "Your plan goes on your Echo account. New here? This also makes your account.";
+        let msg = "Your plan belongs to your Echo account. If you don't have one yet, signing in makes it.";
         crate::ask(a, &format!("Sign in to get {size}"), msg, &[("Cancel", "", ""), ("Sign in with email", "mail", ""), ("Continue with Discord", "discord", "primary")], None, "discord", move |a, v, _| {
             if v != "mail" && v != "discord" {
                 return;
@@ -814,5 +825,20 @@ pub mod plans {
             });
         });
         WAIT.with(|x| *x.borrow_mut() = Some(t));
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::fetches;
+
+    #[test]
+    fn a_link_never_downloads_the_clip_first() {
+        for what in ["share", "cloud", "link", "delete", "speed:1"] {
+            assert!(!fetches(what), "{what}");
+        }
+        for what in ["copy", "copy:10", "edit", "frame", "trim", "folder"] {
+            assert!(fetches(what), "{what}");
+        }
     }
 }

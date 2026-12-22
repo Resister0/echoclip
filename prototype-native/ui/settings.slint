@@ -652,7 +652,7 @@ export component RowView inherits TouchArea {
                 y: (parent.height - self.height) / 2;
                 text: Tr.t("Still");
                 on: root.r.on2;
-                tip: Tr.t("Draw one still picture, no animation");
+                tip: Tr.t("Shows one still picture instead of an animation");
                 toggled(v) => { S.set(root.r.key2, v ? "true" : "false"); }
             }
             if root.r.kind == "select" && root.r.key2 != "": SSwitch {
@@ -1203,14 +1203,14 @@ export component RowView inherits TouchArea {
             SCheck {
                 y: (parent.height - self.height) / 2;
                 text: Tr.t("Record");
-                tip: Tr.t("Off = Echo pauses recording while this game runs");
+                tip: Tr.t("When off, Echo pauses recording while this game runs");
                 on: root.r.on;
                 toggled(v) => { S.set("game_record:" + root.r.key, v ? "true" : "false"); }
             }
             SCheck {
                 y: (parent.height - self.height) / 2;
                 text: Tr.t("Own folder");
-                tip: Tr.t("Off = its clips go in the main folder");
+                tip: Tr.t("When off, its clips go in the main folder");
                 on: root.r.on2;
                 toggled(v) => { S.set("game_folder:" + root.r.key, v ? "true" : "false"); }
             }
@@ -1219,7 +1219,7 @@ export component RowView inherits TouchArea {
                 y: (parent.height - self.height) / 2;
                 small: true;
                 text: root.r.btn;
-                tip: Tr.t("Were these FiveM clips? Move them into the FiveM folder");
+                tip: Tr.t("If these are FiveM clips, move them into the FiveM folder");
                 clicked => { S.act(root.r.act2); }
             }
             Btn {

@@ -38,9 +38,9 @@ pub fn line(res: &str, native: Option<u32>, fps: f64, top: f64, have: f64, smart
     // well below (under 80 %): say what it costs, in the same words for both modes
     if have < rec as f64 * 0.8 {
         return if smart {
-            format!("Dark and busy scenes may look blocky: {what} at {fps_txt} fps looks clean from about {rec} Mbps average.")
+            format!("Dark and busy scenes may look blocky. {what} at {fps_txt} fps looks clean from about {rec} Mbps average.")
         } else {
-            format!("Dark and busy scenes may look blocky: {what} at {fps_txt} fps looks clean from about {rec} Mbps.")
+            format!("Dark and busy scenes may look blocky. {what} at {fps_txt} fps looks clean from about {rec} Mbps.")
         };
     }
     plenty(&rec.to_string(), &what, &fps_txt, smart)
@@ -118,7 +118,7 @@ mod tests {
     fn a_thin_bitrate_gets_a_warning_with_the_number_that_looks_clean() {
         // the Nobara PC: native 1440p, 120 fps, 20 Mbps
         let l = line("native", Some(1440), 120.0, 80.0, 20.0, false);
-        assert_eq!(l, "Dark and busy scenes may look blocky: 1440p at 120 fps looks clean from about 34 Mbps.");
+        assert_eq!(l, "Dark and busy scenes may look blocky. 1440p at 120 fps looks clean from about 34 Mbps.");
         // 1080p 144 at 20: 24 suggested, 20 is above 80 % of it - no warning
         assert_eq!(line("1080", Some(1440), 144.0, 80.0, 20.0, false), "About 24 Mbps is plenty for 1080p at 144 fps.");
         // enough: the old friendly line

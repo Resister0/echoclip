@@ -45,7 +45,6 @@ test("the front list: three best by different people, the games, and a folder na
   const s = await site(), { v, cache } = await s.json("/app/community");
   assert.equal(new Set(v.best.map((c) => c.by.h)).size, 3);
   assert.ok(v.ranked);
-  assert.equal(v.ready, false);   // 20 clips, but only from 4 people
   const names = v.games.map((g) => g.name);
   assert.ok(names.includes("Counter-Strike 2") && names.includes("Rocket League"));   // an icon; two people
   assert.ok(!names.includes("Anno 1800"));
@@ -89,25 +88,18 @@ test("a clip: its facts, its person, and the clips next to it without itself", a
   assert.equal(v.clip.about, "Last round, <one> bullet left.");
   assert.deepEqual([v.clip.w, v.clip.fps, v.clip.fans], [2560, 120, 2]);
   assert.deepEqual(v.clip.by.ink, ["#ff2bd6", "#22e4ff", "#ffd27f"]);
+  assert.ok(Array.isArray(v.clip.marks.badges) && v.clip.marks.badges.every((b) => b.id && b.name && b.icon && b.color), "the badges beside the name");
+  assert.ok(v.clip.marks.since > 0);
   const next = v.sides.flatMap((x) => ids(x.clips));
   assert.ok(next.length > 3 && !next.includes("every001") && new Set(next).size === next.length);
 });
 
-test("the setup may ask from 20 clips by 10 people on", async () => {
-  const s = await site();
-  for (let i = 0; i < 6; i++) {
-    s.db.prepare("INSERT INTO users (id, email, created, quota_bytes) VALUES (?, ?, 1, 0)").run(`x${i}`, `x${i}@example.com`);
-    s.db.prepare("INSERT INTO profiles (user_id, handle, name, bio, color, avatar, created, updated) VALUES (?, ?, '', '', '', 0, 1, 1)").run(`x${i}`, `person${i}`);
-    s.db.prepare("INSERT INTO shares (id, user_id, key, created, public_at, expires, public, views, thumb, dur) VALUES (?, ?, 'a/b.mp4', 1, ?, 0, 1, 0, 0, 5)").run(`extra00${i}`, `x${i}`, NOW - i);
-  }
-  assert.equal((await s.json("/app/community")).v.ready, true);
-  // the update check says the same, so Echo can ask about Community without asking for the page
-  const { communityReady } = await import("../src/appcommunity.js"), T = NOW + 5000;
-  assert.equal(await communityReady(s.env, T), true);
+test("Echo may ask about Community in every version, until the switch stops it", async () => {
+  const s = await site(), { mayAsk } = await import("../src/appcommunity.js");
   s.db.exec("UPDATE shares SET public = 0");
-  assert.equal(await communityReady(s.env, T + 9000), true, "a yes stays one");
-  const r = await s.get("/update/linux/x86_64/2.0.60?fl=1"), v = await r.json();
-  assert.ok(v.flags.includes("community"));
+  const { flags } = await (await s.get("/update/linux/x86_64/2.0.60?fl=1")).json();
+  assert.equal(flags.filter((f) => f === "community").length, 1, "also with no clip on the page");
+  assert.ok(mayAsk([]) && !mayAsk(["community"]) && !mayAsk(["off:community_ask"]));
 });
 
 test("my part needs a sign-in; it has who I follow, others to follow and what happened on my clips, without blocked people", async () => {

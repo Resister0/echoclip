@@ -12,6 +12,7 @@ export struct PfBadge {
     col: color,
     shape: string,   // "medal", "round", "wide" (with its name in it)
     has-pic: bool,
+    shine: bool,     // a rare one, or Echo Premium: a light runs over it now and then
     pic: image,      // a picture of its own, drawn instead of the shape
 }
 
@@ -126,9 +127,13 @@ global BadgeTip {
 
 export component BadgeSpot inherits Rectangle {
     in property <PfBadge> b;
+    in property <length> size: 24px;
+    in property <bool> live;     // in front and nothing else to do: it may move by itself
     property <int> id: 0;
+    property <bool> gleam;
+    property <bool> lit: ta.has-hover || root.gleam;
     width: mark.width;
-    height: 24px;
+    height: root.size;
     init => {
         self.id = BadgeTip.next-id;
         BadgeTip.next-id += 1;
@@ -145,10 +150,15 @@ export component BadgeSpot inherits Rectangle {
     mark := BadgeMark {
         y: ta.has-hover ? -2px : 0px;
         b: root.b;
-        size: 24px;
-        light: ta.has-hover ? 1 : 0;
+        size: root.size;
+        light: root.lit ? 1 : 0;
         animate y { duration: 200ms; easing: cubic-bezier(0.2, 1.5, 0.4, 1); enabled: T.motion; }
-        animate light { duration: ta.has-hover && T.motion ? 900ms : 0ms; easing: ease-out; }
+        animate light { duration: !root.lit || !T.motion ? 0ms : root.gleam && !ta.has-hover ? 1800ms : 900ms; easing: ease-in-out; }
+    }
+    // the light has 1.8 of every 6 seconds; in between nothing is drawn
+    if root.b.shine && root.live && T.motion: Rectangle {
+        Timer { interval: root.gleam ? 1900ms : 4100ms; running: true; triggered => { root.gleam = !root.gleam; } }
+        init => { root.gleam = false; }
     }
     ta := TouchArea {
         changed has-hover => {

@@ -24,7 +24,7 @@ h2{font-weight:500;font-size:17px;letter-spacing:-.01em}
 .lead{margin-top:20px;font-size:17px;color:#d6d6d6;max-width:46ch}
 .fine{font-size:14px;color:#c4c4c4}
 .acts{display:flex;flex-wrap:wrap;gap:12px;margin-top:32px}
-.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:44px;padding:0 20px;border:0;border-radius:999px;font:500 16px/1 "Host Grotesk",system-ui,sans-serif;text-decoration:none;color:#efefef;background:transparent;cursor:pointer;transition:transform .15s,background .15s}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:44px;padding:0 20px;border:0;border-radius:10px;font:500 16px/1 "Host Grotesk",system-ui,sans-serif;text-decoration:none;color:#efefef;background:transparent;cursor:pointer;transition:transform .15s,background .15s}
 .btn.p{background:var(--p-action,#6a4cf5);color:#fff}.btn.p:hover{background:var(--p-accent,#7c5cff)}.btn.s{box-shadow:inset 0 0 0 1px #ffffff2b}.btn.s:hover{background:#ffffff12}
 .btn:active{transform:scale(.98)}
 .cls{display:grid;grid-template-columns:1fr 1fr;gap:20px}
@@ -56,15 +56,17 @@ const HEADERS = {
   "referrer-policy": "same-origin",
 };
 
-/// The frame: header, `main`, footer. `css` = extra rules of that one page.
-export function shell(title, main, { status = 200, css = "", script = "" } = {}) {
+/// The frame: header, `main`, footer. `css` = extra rules of that one page, `script` = a file of the site,
+/// `inline` = { nonce, code }: a script that stands in the page itself (trouble.js: nothing else may be needed there).
+export function shell(title, main, { status = 200, css = "", script = "", inline = null } = {}) {
+  const csp = CSP + (script ? "; script-src 'self'; connect-src 'self'" : inline ? `; script-src 'nonce-${inline.nonce}'` : "");
   return new Response(`<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="robots" content="noindex"><meta name="theme-color" content="#0a0a0a"><title>${esc(title)} - Echo</title>
 <link rel="icon" href="/favicon.svg?v=2" type="image/svg+xml"><style>${CSS}${css}</style></head><body>
 <header class="w"><div class="bar"><a class="brand" href="/"><span class="logo">${LOGO}</span>Echo</a><a class="btn s" href="/download">Download Echo</a></div></header>
 <main class="w">${main}</main>
 <div class="w"><footer><span>Echo, a free clip recorder for Windows and Linux</span><a href="/guidelines">Guidelines</a><a href="/terms">Terms</a><a href="/privacy">Privacy</a><a href="/status">Status</a></footer></div>
-${script ? `<script src="${script}" defer></script>` : ""}</body></html>`, { status, headers: script ? { ...HEADERS, "content-security-policy": CSP + "; script-src 'self'; connect-src 'self'" } : HEADERS });
+${script ? `<script src="${script}" defer></script>` : ""}${inline ? `<script nonce="${inline.nonce}">${inline.code}</script>` : ""}</body></html>`, { status, headers: { ...HEADERS, "content-security-policy": csp } });
 }
 
 export const acts = (list) => `<div class="acts">${list.map(([text, href], i) => `<a class="btn ${i ? "s" : "p"}" href="${esc(href)}">${esc(text)}</a>`).join("")}</div>`;

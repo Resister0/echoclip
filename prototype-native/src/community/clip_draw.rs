@@ -6,7 +6,7 @@ use super::feed::Card;
 use super::pages::Cell;
 use super::pics;
 use crate::i18n::tr;
-use crate::pagelook::{color, counted};
+use crate::pagelook::{counted, length};
 use crate::{CcMini, CcSaid, CoClip};
 
 pub fn mini(c: &Card) -> CcMini {
@@ -27,16 +27,15 @@ pub fn heading(s: &Side, w: &Watch) -> String {
 }
 
 /// `blocked` = people whose words I don't want to see
-pub fn said(c: &Chat, signed: bool, blocked: &[String]) -> Vec<CcSaid> {
+pub fn said(c: &Chat, signed: bool, blocked: &[String], by_likes: bool) -> Vec<CcSaid> {
     let shown: Vec<_> = c.said.iter().filter(|s| !blocked.contains(&s.by.h)).cloned().collect();
-    threads(&shown)
+    threads(&shown, by_likes)
         .into_iter()
         .map(|(s, reply)| {
-            let (mark, mark_icon, mark_col) = s.mark.clone().unwrap_or_default();
-            let (clip_id, clip) = s.clip.clone().unwrap_or_default();
+            let k = s.clip.clone().unwrap_or_default();
             let note = if !s.hidden.is_empty() {
                 tr("A moderator hid this comment. Only you see it.")
-            } else if s.clip.is_some() && clip_id.is_empty() {
+            } else if s.clip.is_some() && k.id.is_empty() {
                 tr("A clip that isn't public any more")
             } else {
                 String::new()
@@ -55,11 +54,12 @@ pub fn said(c: &Chat, signed: bool, blocked: &[String]) -> Vec<CcSaid> {
                 can_block: signed && c.owner && !s.mine,
                 can_report: !s.mine,
                 owner: s.owner,
-                mark: mark.into(),
-                mark_icon: mark_icon.into(),
-                mark_col: color(&mark_col.into()),
-                clip: if clip_id.is_empty() { String::new() } else if clip.is_empty() { tr("Clip") } else { clip }.into(),
-                clip_id: clip_id.into(),
+                marks: crate::lib_badges::row(&s.marks),
+                clip: if k.title.is_empty() { tr("Clip") } else { k.title }.into(),
+                clip_pic: if k.id.is_empty() { -1 } else { pics::at(&k.pic, 320, 0.0) },
+                clip_dur: length(k.dur).into(),
+                clip_sub: [k.by, k.game].into_iter().filter(|x| !x.is_empty()).collect::<Vec<_>>().join(" · ").into(),
+                clip_id: k.id.into(),
             }
         })
         .collect()
@@ -88,18 +88,18 @@ mod tests {
     fn whose_comment_may_be_deleted_blocked_and_reported() {
         let s = |id, h: &str, mine| Said { id, mine, at: id, by: By { h: h.into(), ..Default::default() }, ..Default::default() };
         let mut c = Chat { said: vec![s(1, "nova", false), s(2, "me", true), s(3, "bad", false)], ..Default::default() };
-        let v = said(&c, true, &["bad".into()]);
+        let v = said(&c, true, &["bad".into()], false);
         assert_eq!(v.iter().map(|x| (x.by.h.to_string(), x.can_delete, x.can_block, x.can_report)).collect::<Vec<_>>(), [("me".into(), true, false, false), ("nova".into(), false, false, true)]);
         c.owner = true;
-        assert!(said(&c, true, &[])[0].can_block, "on my clip I can block somebody");
-        assert!(said(&c, false, &[]).iter().all(|x| !x.can_delete && !x.can_block));
+        assert!(said(&c, true, &[], false)[0].can_block, "on my clip I can block somebody");
+        assert!(said(&c, false, &[], false).iter().all(|x| !x.can_delete && !x.can_block));
     }
 
     #[test]
     fn a_hidden_comment_is_not_counted() {
         let c = Chat { said: vec![Said { id: 1, hidden: "spam".into(), ..Default::default() }, Said { id: 2, ..Default::default() }], ..Default::default() };
         assert_eq!(count(&c), "1");
-        assert!(said(&c, false, &[]).iter().any(|x| x.bare));
+        assert!(said(&c, false, &[], false).iter().any(|x| x.bare));
         assert_eq!(count(&Chat::default()), "");
     }
 }

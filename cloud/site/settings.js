@@ -47,7 +47,7 @@
 <section class="cz-sec"><h2>Privacy</h2>${p ? `
   <div class="st-opt">${tog("st-listed", "Show me in Community search and the weekly top list", p.listed)}<p class="cz-fine">Off: people find your page only through its link, and search engines leave it out. Clips you make public still show on the Community page.</p></div>
   <div class="st-opt">${tog("st-counts", "Show followers and views on my page", p.counts)}</div>
-  <div class="st-opt">${tog("st-follows", "Show me in follower lists", p.follows)}<p class="cz-fine">On: your profile is named in the follower list of every page you follow. Off: you're only counted there.</p></div>
+  <div class="st-opt">${tog("st-follows", "Show me in follower lists", p.follows)}<p class="cz-fine">Shows your name in the follower list of every page you follow. When off, you're only counted there.</p></div>
   <div class="st-opt"><p class="st-q">Who can comment on my clips</p>${seg("st-clips", "Who can comment on my clips", p.clips)}<p class="cz-fine">Nobody turns comments off on every clip. You can still turn them off for one clip on its page.</p></div>
   <div class="st-opt"><p class="st-q">Who can write on my wall</p>${seg("st-wall", "Who can write on my wall", p.wall)}<p class="cz-fine">The wall is the comments at the bottom of <a href="/u/${esc(p.handle)}">your page</a>.</p></div>`
     : `<p class="cz-fine">You don't have a profile, so nobody can find you or write to you. <a href="/customize">Make a profile</a></p>`}</section>

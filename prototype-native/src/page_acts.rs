@@ -1,7 +1,8 @@
 //! What a person's page does apart from its window (lib_profile.rs, mod page): what a press may ask for, the addresses it fetches, the
 //! wall's order, and pictures made ready at the size they're shown.
+pub mod flow; // the clips slide when another game or order is picked
+
 use crate::pagelook as look;
-use serde_json::Value;
 use slint::Image;
 
 pub const SITE: &str = "https://echoclip.link";
@@ -22,10 +23,15 @@ pub enum Act {
     Fans,
     FansClose,
     Song,
+    /// how loud songs are, 0 to 100; true = the mouse let go, so it's kept
+    Volume(u32, bool),
+    /// to a place in the song, 0 to 1
+    SongTo(f32),
     More,
     Retry,
     Wall,
-    Post(String),
+    /// "@name", copied by a press on it
+    At(String),
     Clip(String),
     Profile(String),
     Game(String),
@@ -40,6 +46,7 @@ pub fn parse(what: &str, arg: &str) -> Option<Act> {
         "back" => Act::Back,
         "web" => Act::Web,
         "copy" => Act::Copy,
+        "at" if arg.strip_prefix('@').is_some_and(name) => Act::At(arg.into()),
         "follow" => Act::Follow,
         "customise" => Act::Customise,
         "edit" => Act::Edit,
@@ -48,10 +55,11 @@ pub fn parse(what: &str, arg: &str) -> Option<Act> {
         "fans" => Act::Fans,
         "fans-x" => Act::FansClose,
         "song" => Act::Song,
+        "vol" | "vol-set" => Act::Volume(arg.parse().ok().filter(|v| *v <= 100)?, what == "vol-set"),
+        "song-to" => Act::SongTo(arg.parse().ok().filter(|v| (0.0..=1.0).contains(v))?),
         "more" => Act::More,
         "retry" => Act::Retry,
         "wall" => Act::Wall,
-        "post" if !arg.trim().is_empty() => Act::Post(arg.trim().to_string()),
         "clip" if !arg.is_empty() && arg.bytes().all(|c| c.is_ascii_alphanumeric()) => Act::Clip(arg.into()),
         "profile" if name(arg) => Act::Profile(arg.into()),
         "game" => Act::Game(arg.into()),
@@ -109,37 +117,6 @@ pub fn decode(b: &[u8], most: u32, blur: f32) -> Option<Px> {
     })
 }
 
-/// The server sends the newest first; an answer stands under what it answers, oldest first.
-pub fn threads(all: &[Value]) -> Vec<(&Value, bool)> {
-    let top = |c: &&Value| c["parent"].as_i64().unwrap_or(0) == 0;
-    let mut out = vec![];
-    for c in all.iter().filter(top) {
-        out.push((c, false));
-        out.extend(all.iter().rev().filter(|r| !top(r) && r["parent"] == c["id"]).map(|r| (r, true)));
-    }
-    out
-}
-
-/// A comment's extras: the clip it carries (title, id), and a line under it: its clip is gone, or a moderator took the
-/// comment down (the server sends that one to its writer only)
-pub fn said(c: &Value) -> (String, String, String) {
-    let k = &c["clip"];
-    let id = k["id"].as_str().filter(|i| i.len() < 40 && !i.is_empty() && i.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_')).unwrap_or("");
-    let title: String = if id.is_empty() { String::new() } else { k["title"].as_str().unwrap_or("Clip").chars().filter(|c| !c.is_control()).take(120).collect() };
-    let note = match c["hidden"].as_str() {
-        Some(why) => crate::i18n::tr("Taken down by a moderator: {}. Only you see this.").replace("{}", &why.chars().filter(|c| !c.is_control()).take(200).collect::<String>()),
-        None if k["gone"] == true => crate::i18n::tr("The clip that was here isn't public anymore."),
-        None => String::new(),
-    };
-    (title, id.to_string(), note)
-}
-
-/// the server's time (seconds) as a time here; one that can't be is 1970, not a crash
-pub fn at(v: &Value) -> std::time::SystemTime {
-    let s = v.as_u64().filter(|s| *s < 100_000_000_000).unwrap_or(0);
-    std::time::UNIX_EPOCH + std::time::Duration::from_secs(s)
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -149,10 +126,14 @@ mod tests {
         assert_eq!(parse("close", ""), Some(Act::Close));
         assert_eq!(parse("clip", "abc123"), Some(Act::Clip("abc123".into())));
         assert_eq!(parse("profile", "mira_x"), Some(Act::Profile("mira_x".into())));
+        assert_eq!((parse("vol", "40"), parse("vol-set", "0")), (Some(Act::Volume(40, false)), Some(Act::Volume(0, true))));
+        assert_eq!((parse("vol", "101"), parse("vol", "-1"), parse("vol-set", "")), (None, None, None));
+        assert_eq!((parse("at", "@mira_x"), parse("at", "mira_x"), parse("at", "@A B")), (Some(Act::At("@mira_x".into())), None, None));
         assert_eq!(parse("sort", "likes"), Some(Act::Sort("likes")));
         assert_eq!(parse("page", "/pricing"), Some(Act::Link("https://echoclip.link/pricing".into())));
         assert_eq!(parse("link", "https://twitch.tv/x"), Some(Act::Link("https://twitch.tv/x".into())));
-        for (w, x) in [("link", "file:///etc/passwd"), ("link", "http://x.y"), ("page", "//x.y"), ("clip", "../x"), ("clip", ""), ("profile", "A B"), ("sort", "size"), ("post", "  "), ("run", "x")] {
+        assert_eq!((parse("song-to", "0.5"), parse("song-to", "1.1"), parse("song-to", "NaN")), (Some(Act::SongTo(0.5)), None, None));
+        for (w, x) in [("link", "file:///etc/passwd"), ("link", "http://x.y"), ("page", "//x.y"), ("clip", "../x"), ("clip", ""), ("profile", "A B"), ("sort", "size"), ("post", "x"), ("run", "x")] {
             assert_eq!(parse(w, x), None, "{w} {x}");
         }
     }
@@ -162,11 +143,6 @@ mod tests {
         assert_eq!(clips_path("mira", "Tom & Jerry: 2?", "new", 3), "/app/page?u=mira&v=1&part=clips&g=Tom%20%26%20Jerry%3A%202%3F&s=new&p=3");
     }
 
-    #[test]
-    fn answers_stand_under_what_they_answer() {
-        let all: Vec<Value> = serde_json::from_str(r#"[{"id":5,"parent":0},{"id":4,"parent":1},{"id":3,"parent":1},{"id":2,"parent":99},{"id":1,"parent":null}]"#).unwrap();
-        assert_eq!(threads(&all).iter().map(|(c, r)| (c["id"].as_i64().unwrap(), *r)).collect::<Vec<_>>(), [(5, false), (1, false), (3, true), (4, true)]);
-    }
 
     #[test]
     fn pictures_come_at_the_size_they_are_shown() {
@@ -186,21 +162,4 @@ mod tests {
         assert_eq!(size(decode(b"<html>", 480, 0.0)), (0, 0));
     }
 
-    #[test]
-    fn a_comments_extras() {
-        let v = |s: &str| serde_json::from_str::<Value>(s).unwrap();
-        assert_eq!(said(&v(r#"{"text":"hi"}"#)), Default::default());
-        assert_eq!(said(&v(r#"{"text":"","clip":{"id":"ab-12","title":"Ace"}}"#)), ("Ace".into(), "ab-12".into(), String::new()));
-        assert!(said(&v(r#"{"clip":{"gone":true}}"#)).2.contains("isn't public"));
-        assert!(said(&v(r#"{"text":"x","hidden":"Spam"}"#)).2.contains("Spam"));
-        // an id that isn't one never reaches an address
-        assert_eq!(said(&v(r#"{"clip":{"id":"../../x","title":"no"}}"#)).1, "");
-    }
-    #[test]
-    fn odd_times_dont_crash() {
-        for t in ["null", "-5", "18446744073709551615", "1766361600000", "\"x\""] {
-            assert_eq!(at(&serde_json::from_str(t).unwrap()), std::time::UNIX_EPOCH, "{t}");
-        }
-        assert_eq!(at(&Value::from(1_766_361_600u64)).duration_since(std::time::UNIX_EPOCH).unwrap().as_secs(), 1_766_361_600);
-    }
 }

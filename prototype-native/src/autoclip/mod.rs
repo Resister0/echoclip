@@ -35,15 +35,15 @@ pub struct Source {
 }
 
 pub const SOURCES: [Source; 9] = [
-    Source { src: Src::Cs2, key: "auto_cs2", name: "Counter-Strike 2", sub: "Through Valve's Game State Integration. Echo puts a small file into the game's cfg folder; restart the game once.", events: cs2::EVENTS },
-    Source { src: Src::Dota, key: "auto_dota", name: "Dota 2", sub: "Through Valve's Game State Integration. Echo puts a small file into the game's cfg folder; add -gamestateintegration to the game's launch options in Steam once.", events: dota::EVENTS },
-    Source { src: Src::Lol, key: "auto_lol", name: "League of Legends", sub: "Through the game's own live data on this PC. Nothing to set up.", events: lol::EVENTS },
-    Source { src: Src::Rocket, key: "auto_rl", name: "Rocket League", sub: "Through the game's Stats API. Echo switches it on in the game's settings file; restart the game once.", events: rocket::EVENTS },
-    Source { src: Src::Minecraft, key: "auto_mc", name: "Minecraft", sub: "From the Java Edition log file, with the game in English.", events: minecraft::EVENTS },
-    Source { src: Src::Steam, key: "auto_steam", name: "Steam achievements", sub: "Any Steam game, from the achievements Steam keeps on this PC.", events: steam::EVENTS },
-    Source { src: Src::Shout, key: "auto_shout", name: "When you shout", sub: "A sudden yell or big laugh into your microphone while a game is open, in any game. A muted mic never counts.", events: shout::EVENTS },
-    Source { src: Src::RobRun, key: "auto_robrun", name: "Rob Run", sub: "From the game's log file. Only marks the moment; no clip is saved by itself.", events: robrun::EVENTS },
-    Source { src: Src::Valorant, key: "auto_valorant", name: "Valorant", sub: "Echo looks for your kills in the kill list of its own recording. Nothing is read from the game itself.", events: valorant::EVENTS },
+    Source { src: Src::Cs2, key: "auto_cs2", name: "Counter-Strike 2", sub: "Uses Valve's Game State Integration. Echo puts a small file into the game's cfg folder. Restart the game once.", events: cs2::EVENTS },
+    Source { src: Src::Dota, key: "auto_dota", name: "Dota 2", sub: "Uses Valve's Game State Integration. Echo puts a small file into the game's cfg folder. Add -gamestateintegration to the game's launch options in Steam once.", events: dota::EVENTS },
+    Source { src: Src::Lol, key: "auto_lol", name: "League of Legends", sub: "Uses the game's own live data on this PC. There's nothing to set up.", events: lol::EVENTS },
+    Source { src: Src::Rocket, key: "auto_rl", name: "Rocket League", sub: "Uses the game's Stats API. Echo switches it on in the game's settings file. Restart the game once.", events: rocket::EVENTS },
+    Source { src: Src::Minecraft, key: "auto_mc", name: "Minecraft", sub: "Reads the log file of Java Edition. The game has to be in English.", events: minecraft::EVENTS },
+    Source { src: Src::Steam, key: "auto_steam", name: "Steam achievements", sub: "Works with any Steam game. Reads the achievements Steam keeps on this PC.", events: steam::EVENTS },
+    Source { src: Src::Shout, key: "auto_shout", name: "When you shout", sub: "Listens for a sudden yell or big laugh in your mic while any game is open. A muted mic never counts.", events: shout::EVENTS },
+    Source { src: Src::RobRun, key: "auto_robrun", name: "Rob Run", sub: "Reads the game's log file. Moments are only marked unless you change \"In this game\" below.", events: robrun::EVENTS },
+    Source { src: Src::Valorant, key: "auto_valorant", name: "Valorant", sub: "Echo finds your kills in the kill list of its own recording. It reads nothing from the game itself.", events: valorant::EVENTS },
 ];
 
 /// What a game does at first ("" = as set for all games): Rob Run's source can only see the player's own knockouts,
@@ -402,7 +402,7 @@ pub fn flatpak() -> bool {
 /// (17 Dec 2026: it told Flatpak users with Steam and CS2 the game wasn't installed)
 pub fn not_found(game: &str) -> String {
     if flatpak() {
-        format!("The Flatpak version can't see {game}'s files yet - Echo's AppImage can")
+        format!("The Flatpak version can't see {game}'s files yet. Use Echo's AppImage for this game.")
     } else {
         format!("{game} isn't installed on this PC")
     }

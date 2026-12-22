@@ -19,6 +19,8 @@ tiny-skia = { version = "0.12", default-features = false, features = ["std", "si
 ab_glyph = "0.2"
 # editor stickers: colour emoji from the system font (already in Slint's dependency tree)
 swash = "0.2"
+# the newer kind of emoji font (COLRv1, Fedora 43+), which swash can't draw: pl_sticker/colr.rs. In Cargo.lock through slint
+skrifa = "0.44"
 # Echo's real backend (recorder, settings, hotkeys, cloud) - src-tauri/src files compiled unchanged
 echo-core = { path = "echo-core" }
 # the random install number (pcid.rs); already in Cargo.lock through ring

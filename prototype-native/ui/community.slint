@@ -7,6 +7,7 @@ import { Co, CoSec, CoClip, CoTile, CoWho, CoCard, CoFace, CoGameTile, CoImg, Co
 import { CcKeys, Cc, CoClipView } from "community_clip.slint";
 import { Focus } from "focus.slint";
 import { Loading, Rise } from "rise.slint";
+import { Sug, SugList } from "suggest.slint";
 
 export component CoSide inherits TouchArea {
     in property <bool> framed;   // the window has a line of its own around it
@@ -162,31 +163,33 @@ export component CoSide inherits TouchArea {
 // The search field at the top right of every page
 component Find inherits Rectangle {
     callback leave();
-    width: 260px;
-    height: 36px;
-    border-radius: T.r-m;
+    width: 300px;
+    height: 44px;
+    border-radius: T.r-l;
     background: T.panel;
     border-width: 1phx;
     border-color: ti.has-focus ? T.accent : ta.has-hover ? T.line.mix(T.text, 0.9) : T.line;
     animate border-color { duration: 120ms; enabled: T.motion; }
     public function take() { ti.focus(); }
+    public function empty() { ti.text = ""; }
     ta := TouchArea { mouse-cursor: MouseCursor.text; clicked => { ti.focus(); } }
-    Icon { x: 11px; y: 10px; width: 16px; height: 16px; commands: Ic.search; stroke: T.dim; }
+    Icon { x: 15px; y: 13px; width: 18px; height: 18px; commands: Ic.search; stroke: T.dim; }
     if ti.text == "": Text {
-        x: 34px;
-        width: parent.width - 44px;
+        x: 43px;
+        width: parent.width - 55px;
         height: parent.height;
         text: Co.games-only ? Tr.t("Find a game") : Tr.t("Search people, clips and games");
-        font-size: T.fs-s;
+        font-size: T.fs-m;
         color: T.dim;
         vertical-alignment: center;
         overflow: elide;
     }
     // the server is asked when the typing stops
-    wait := Timer { interval: 350ms; running: false; triggered => { self.running = false; Co.act("find", ti.text); } }
+    wait := Timer { interval: 180ms; running: false; triggered => { self.running = false; Sug.ask(ti.text); } }
     ti := TextInput {
-        x: 34px;
-        width: parent.width - 46px;
+        x: 43px;
+        width: parent.width - 57px;
+        changed has-focus => { if (!self.has-focus) { wait.running = false; Sug.close(); } else if (!Co.games-only && self.text != "") { Sug.ask(self.text); } }
         height: parent.height;
         vertical-alignment: center;
         single-line: true;
@@ -197,10 +200,18 @@ component Find inherits Rectangle {
         edited => {
             if (Co.games-only) { Co.act("find", self.text); } else { wait.running = false; wait.running = true; }
         }
-        accepted => { wait.running = false; Co.act("find", self.text); }
+        accepted => {
+            wait.running = false;
+            if (Sug.open && Sug.on >= 0) { if (Sug.pick(Sug.on)) { self.text = ""; } return; }
+            Sug.close();
+            Co.act("find", self.text);
+        }
         key-pressed(e) => {
+            if (Sug.open && (e.text == Key.DownArrow || e.text == Key.UpArrow)) { Sug.step(e.text == Key.DownArrow); return accept; }
             if (e.text == Key.Escape) {
                 wait.running = false;
+                // first the list goes, then the words
+                if (Sug.open) { Sug.close(); return accept; }
                 if (self.text != "") { self.text = ""; Co.act("find", ""); }
                 root.leave();
                 return accept;
@@ -211,6 +222,9 @@ component Find inherits Rectangle {
 }
 
 component Tabs inherits Rectangle {
+    property <length> at;
+    property <length> wide;
+    property <bool> stands;             // it has its place; only from then on it slides
     height: 41px;
     Rectangle { y: parent.height - 1phx; height: 1phx; background: T.line; }
     HorizontalLayout {
@@ -219,9 +233,24 @@ component Tabs inherits Rectangle {
         for t[i] in Co.tabs: Rectangle {
             width: tx.preferred-width;
             tx := Text { text: t; font-size: T.fs-l; font-weight: 500 + T.fw; color: Co.tab == i || tt.has-hover ? T.text : T.muted; animate color { duration: 120ms; enabled: T.motion; } }
-            Rectangle { y: parent.height - 2px; height: 2px; border-radius: self.height / 2; background: T.accent; opacity: Co.tab == i ? 1 : 0; animate opacity { duration: 160ms; enabled: T.motion; } }
+            property <bool> on: Co.tab == i;
+            property <length> where: self.x;
+            function here() { if (self.on) { root.at = self.x; root.wide = self.width; } }
+            init => { self.here(); }
+            changed on => { self.here(); if (self.on) { root.stands = true; } }
+            changed where => { self.here(); }
+            changed width => { self.here(); }
             tt := TouchArea { mouse-cursor: pointer; clicked => { Co.act("tab", i); } }
         }
+    }
+    Rectangle {
+        x: root.at;
+        y: parent.height - 2px;
+        width: root.wide;
+        height: 2px;
+        border-radius: self.height / 2;
+        background: T.accent;
+        animate x, width { duration: 200ms; easing: ease-out; enabled: T.motion && root.stands; }
     }
 }
 
@@ -238,7 +267,7 @@ component Cards inherits Rectangle {
     in property <int> n: 3;
     in property <bool> big;
     property <length> w: (root.width - (root.n - 1) * 20px) / root.n;
-    property <length> h: self.w * 9 / 16 + 52px;
+    property <length> h: self.w * 9 / 16 + 58px;
     height: ceil(root.cells.length / root.n) * (self.h + 28px) - (root.cells.length > 0 ? 28px : 0px);
     for c[i] in root.cells: CoCard {
         x: mod(i, root.n) * (root.w + 20px);
@@ -253,15 +282,16 @@ component Section inherits VerticalLayout {
     in property <CoSec> s;
     in property <length> w;
     in property <bool> first;
-    property <int> cols: root.w >= 640px ? 3 : 2;
+    // as many of at least 280 px as fit, like on the website
+    property <int> cols: clamp(floor((root.w + 20px) / 300px), 2, 5);
     padding-top: root.first ? (Co.tabs.length > 0 ? 22px : 28px) : root.s.k == "grid" && root.s.title == "" ? 28px : 44px;
     if root.s.title != "" && root.s.k != "note": VerticalLayout { padding-bottom: root.s.k == "people" ? 8px : 16px; Heading { text: root.s.title; } }
     if root.s.k == "stage" && root.s.cells.length >= 3: Rectangle {
         property <bool> wide: root.w >= 720px;
-        property <length> side: self.wide ? 296px : (root.w - 20px) / 2;
+        property <length> side: self.wide ? clamp(root.w * 0.3, 296px, 340px) : (root.w - 20px) / 2;
         property <length> big: self.wide ? root.w - self.side - 22px : root.w;
-        property <length> small-h: self.side * 9 / 16 + 52px;
-        height: self.wide ? max(self.big * 9 / 16 + 56px, 2 * self.small-h + 14px) : self.big * 9 / 16 + 56px + 20px + self.small-h;
+        property <length> small-h: self.side * 9 / 16 + 58px;
+        height: self.wide ? max(self.big * 9 / 16 + 62px, 2 * self.small-h + 14px) : self.big * 9 / 16 + 62px + 20px + self.small-h;
         CoCard { x: 0; y: 0; width: parent.big; c: root.s.cells[0]; big: true; }
         CoCard { x: parent.wide ? parent.big + 22px : 0px; y: parent.wide ? 0px : parent.height - parent.small-h; width: parent.side; c: root.s.cells[1]; }
         CoCard { x: parent.width - self.width; y: parent.height - parent.small-h; width: parent.side; c: root.s.cells[2]; visible: true; }
@@ -271,8 +301,8 @@ component Section inherits VerticalLayout {
     if root.s.k == "tiles": Rectangle {
         property <int> n: root.w >= 760px ? 4 : root.w >= 560px ? 3 : 2;
         property <length> tw: (root.w - (self.n - 1) * 14px) / self.n;
-        height: ceil(root.s.tiles.length / self.n) * 106px - 14px;
-        for g[i] in root.s.tiles: CoGameTile { x: mod(i, parent.n) * (parent.tw + 14px); y: floor(i / parent.n) * 106px; width: parent.tw; g: g; }
+        height: ceil(root.s.tiles.length / self.n) * 118px - 14px;
+        for g[i] in root.s.tiles: CoGameTile { x: mod(i, parent.n) * (parent.tw + 14px); y: floor(i / parent.n) * 118px; width: parent.tw; g: g; }
     }
     if root.s.k == "two": HorizontalLayout {
         property <bool> both: root.s.talk.length > 0 && root.s.who.length > 0;
@@ -281,8 +311,15 @@ component Section inherits VerticalLayout {
             width: parent.both ? root.w - 298px : root.w;
             alignment: start;
             Heading { text: Tr.t("Talked about"); }
-            Rectangle { height: 6px; }
-            for t in root.s.talk: CoTalkRow { t: t; }
+            Rectangle { height: 12px; }
+            Rectangle {
+                border-radius: T.r-l;
+                border-width: 1phx;
+                border-color: T.line;
+                background: T.text.with-alpha(0.02);
+                clip: true;
+                VerticalLayout { for t[i] in root.s.talk: CoTalkRow { t: t; last: i == root.s.talk.length - 1; } }
+            }
         }
         if root.s.who.length > 0: VerticalLayout {
             width: parent.both ? 270px : root.w;
@@ -297,7 +334,7 @@ component Section inherits VerticalLayout {
         HorizontalLayout {
             spacing: 12px;
             height: 44px;
-            CoFace { width: 44px; by: root.s.by; TouchArea { mouse-cursor: pointer; clicked => { Co.act("person", root.s.by.h); } } }
+            CoFace { width: 44px; by: root.s.by; opens: true; }
             VerticalLayout {
                 alignment: center;
                 HorizontalLayout { alignment: start; CoName { by: root.s.by; font-size: T.fs-xl; font-weight: 600 + T.fw; } }
@@ -410,7 +447,7 @@ export component CoPage inherits Rectangle {
                     if Co.up == "" && Co.sub != "": Text { text: Co.sub; font-size: T.fs-m; color: T.muted; overflow: elide; }
                 }
                 VerticalLayout { alignment: center; find := Find { leave => { fs.focus(); } } }
-                VerticalLayout { alignment: center; Btn { primary: true; flat: true; text: Tr.t("Post a clip"); clicked => { Co.act("post", ""); } } }
+                VerticalLayout { alignment: center; post := Btn { primary: true; flat: true; text: Tr.t("Post a clip"); clicked => { Co.act("post", ""); } } }
             }
             if Co.banner: VerticalLayout {
                 opacity: head.k;
@@ -451,7 +488,7 @@ export component CoPage inherits Rectangle {
                     if Co.state == "error": VerticalLayout {
                         padding-top: 80px;
                         spacing: 14px;
-                        Text { text: Tr.t("Couldn't reach Echo Cloud - check your internet"); font-size: T.fs-l; color: T.muted; horizontal-alignment: center; wrap: word-wrap; }
+                        Text { text: Tr.t("Couldn't reach Echo Cloud. Check your internet."); font-size: T.fs-l; color: T.muted; horizontal-alignment: center; wrap: word-wrap; }
                         HorizontalLayout { alignment: center; Btn { text: Tr.t("Try again"); clicked => { Co.act("retry", ""); } } }
                     }
                     if Co.state == "gone": VerticalLayout {
@@ -461,9 +498,22 @@ export component CoPage inherits Rectangle {
                     if Co.state == "clip": VerticalLayout { padding-top: 14px; CoClipView { w: root.w; } }
                     for s[i] in Co.secs: Section { s: s; w: root.w; first: i == 0; }
                     if Co.more && Co.state != "loading": VerticalLayout { padding-top: 36px; HorizontalLayout { alignment: center; Btn { text: Tr.t("More clips"); enabled: !Co.busy; clicked => { Co.act("more", ""); } } } }
+                    if Co.state == "ready" && Co.page != "News": Text { height: 64px + self.preferred-height; text: Tr.t("Clips are made public by the people who recorded them."); font-size: T.fs-m; color: T.muted; vertical-alignment: bottom; wrap: word-wrap; }
                 }
             }
         }
     }
     PageBar { x: root.width - self.width - 5px; page: root.height; all: fl.content-height; pos: -fl.content-y; go(p) => { fl.go(-p); } }
+    if Sug.open: Rectangle {
+        // a press anywhere else closes it
+        TouchArea { clicked => { Sug.close(); } }
+        property <length> right: root.width / 2 + root.w / 2 - post.width - 10px;
+        SugList {
+            width: 420px;
+            x: max(root.pad, parent.right - self.width);
+            y: 30px + 46px + 8px + fl.content-y;
+            most: min(560px, root.height * 0.7);
+            chosen => { find.empty(); fs.focus(); }
+        }
+    }
 }

@@ -436,7 +436,7 @@ impl Recorder {
             if free > 0 && need + 5_000_000_000 > free {
                 let gb = |b: u64| b as f64 / 1e9;
                 log_line(&format!("import: not enough space ({:.1} GB needed, {:.1} GB free)", gb(need), gb(free)));
-                bad.push(format!("Not enough space: these clips need {:.0} GB but only {:.0} GB is free on the clips drive. Free up space or pick a clips folder on a bigger drive (Settings > Clips & Storage).", gb(need), gb(free)));
+                bad.push(format!("Not enough space. These clips need {:.0} GB but only {:.0} GB is free on the clips drive. Free up space or pick a clips folder on a bigger drive (Settings > Clips & Storage).", gb(need), gb(free)));
                 return (ok, skipped, bad);
             }
         }

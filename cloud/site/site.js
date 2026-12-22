@@ -6,7 +6,7 @@ const ECT = (s) => (window.ECHO_T && window.ECHO_T[s]) || s;
 // goes there, and links to those pages lead to it. The language menu stays on the same page where that page exists.
 // The choice stays in the browser (the key say.js reads too), it's never sent.
 (() => {
-  const CODES = ["pt", "de", "es", "fr", "tr", "ja", "da", "fo", "pl", "cs", "it", "lt", "lv", "nl", "no", "ru", "sv", "uk", "vi"];
+  const CODES = ["pt", "de", "es", "fr", "tr", "ja", "da", "fo", "pl", "cs", "it", "lt", "lv", "nl", "no", "ro", "ru", "sv", "uk", "vi"];
   const PAGES = ["", "download", "pricing", "vs-medal", "clip-games-on-linux"], KEY = "echo-lang";
   const split = window.echoLangPage = (path) => {
     const m = /^\/([a-z]{2})(?=\/|$)/.exec(path), c = m && CODES.includes(m[1]) ? m[1] : "";

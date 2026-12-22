@@ -37,6 +37,7 @@ pub const LANGS: &[(&str, &str)] = &[
     ("lv", "Latviešu"),
     ("vi", "Tiếng Việt"),
     ("hu", "Magyar"),
+    ("ro", "Română"),
     ("cs", "Čeština"),
 ];
 

@@ -10,7 +10,7 @@ import { CopyFitRows } from "copyfit.slint";
 import { Card, CardView } from "library.slint";
 import { PlayBadge, PlayGlyph } from "playbadge.slint";
 import { Play } from "player.slint"; // 11 Nov 2026: the clip plays inside the picture (Play.inline)
-import { Tr } from "i18n.slint"; // app languages (src/i18n.rs)
+import { EmoOver } from "emoji.slint"; import { Tr } from "i18n.slint"; // app languages (src/i18n.rs)
 import { Cm } from "cloud.slint"; // Share link opens the cloud menu under its button
 
 export global HomeState {
@@ -614,7 +614,7 @@ export component HomePage inherits Rectangle {
                         font-size: T.fs-h1;
                         font-weight: 700 + T.fw;
                         color: T.text;
-                        overflow: elide;
+                        overflow: elide; EmoOver { of: parent.text; size: parent.font-size; weight: parent.font-weight; wide: parent.width; }
                     }
                     Rectangle { height: 2px; }
                     HorizontalLayout {
@@ -965,7 +965,7 @@ export component HomePage inherits Rectangle {
                                                : i == 2 ? "M14 3H6v18h12V7z M14 3v4h4" : Ic.folder);
                                     }
                                     Text {
-                                        text: l;
+                                        text: Tr.t(l);
                                         font-size: T.fs-s;
                                         color: T.muted;
                                         vertical-alignment: center;
@@ -1062,7 +1062,7 @@ export component HomePage inherits Rectangle {
                                                 font-size: T.fs-s;
                                                 font-weight: 600 + T.fw;
                                                 color: T.text;
-                                                overflow: elide;
+                                                overflow: elide; EmoOver { of: parent.text; size: parent.font-size; weight: parent.font-weight; wide: parent.width; }
                                             }
                                             Text {
                                                 text: c.game != "" ? c.game + " · " + c.when : c.when;

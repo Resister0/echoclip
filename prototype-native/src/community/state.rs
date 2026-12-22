@@ -6,10 +6,14 @@ use super::pages::{self, Listing, View, What};
 use crate::i18n::tr;
 use serde_json::Value;
 use std::cell::RefCell;
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::time::{Duration, Instant};
 
 pub const ASK_EVERY: Duration = Duration::from_secs(60);
+
+pub const FRONT: &str = "front";
+pub const ME: &str = "me";
+pub const CLIP: &str = "clip";
 
 #[derive(Debug)]
 pub struct Open {
@@ -19,7 +23,8 @@ pub struct Open {
 }
 
 struct Kept {
-    at: Instant,
+    /// None = something of mine changed since: it's shown until the new one is here
+    at: Option<Instant>,
     l: Listing,
     pages: u32,
 }
@@ -34,12 +39,16 @@ pub struct State {
     pub asked: Option<Instant>,
     lists: HashMap<String, Kept>,
     pub busy: Option<String>,
-    pub failed: bool,
+    /// what the server didn't answer: a list's address, or FRONT, ME, CLIP. Each for itself, so an answer for one never hides
+    /// that another is missing, and "Loading…" only stands there while something is on its way
+    bad: HashSet<String>,
     pub mem: Memory,
     /// typed on the Games page
     pub find: String,
     /// the clip that is open
     pub watch: Watch,
+    /// @handle -> the name on the page that was open, for the way back to it
+    pub names: HashMap<String, String>,
     /// the pages that were left and how far down, newest last
     been: Vec<(What, f32)>,
 }
@@ -58,6 +67,13 @@ fn midnight() -> i64 {
 }
 
 impl State {
+    /// what the way back to a page says: a person's name, and their @handle only while the name isn't here
+    fn called(&self, what: &What) -> String {
+        match what {
+            What::Person(h) => self.names.get(h).filter(|n| !n.trim().is_empty()).cloned().unwrap_or_else(|| what.name()),
+            _ => what.name(),
+        }
+    }
     /// Community was switched off: only what was seen stays
     pub fn forget(&mut self) {
         *self = State { mem: std::mem::take(&mut self.mem), ..Default::default() };
@@ -65,10 +81,21 @@ impl State {
     pub fn due(&self) -> bool {
         self.asked.is_none_or(|t| t.elapsed() >= ASK_EVERY)
     }
-    /// something of mine changed on the server: every list is asked for again
+    /// something of mine changed on the server: every list is asked for again, the old one stays on screen meanwhile
     pub fn lapse(&mut self) {
-        self.lists.clear();
+        self.lists.values_mut().for_each(|k| k.at = None);
         self.asked = None;
+    }
+    /// the server answered this one, or didn't
+    pub fn came(&mut self, what: &str, ok: bool) {
+        if ok {
+            self.bad.remove(what);
+        } else {
+            self.bad.insert(what.into());
+        }
+    }
+    pub fn failed(&self, what: &str) -> bool {
+        self.bad.contains(what)
     }
     pub fn follows(&self, h: &str) -> bool {
         self.mine.as_ref().is_some_and(|m| m.follows.iter().any(|b| b.h == h))
@@ -78,6 +105,17 @@ impl State {
         m.follows.retain(|b| b.h != h);
         if on {
             m.follows.push(By { h: h.into(), ..Default::default() });
+        }
+    }
+    pub fn set_block(&mut self, h: &str, on: bool) {
+        if let Some(m) = self.mine.as_mut() {
+            m.blocked.retain(|b| b != h);
+            if on {
+                m.blocked.push(h.into());
+            }
+        }
+        if on {
+            self.set_follow(h, false);
         }
     }
     pub fn is_open(&self, f: impl Fn(&What) -> bool) -> bool {
@@ -119,7 +157,6 @@ impl State {
             o.y = y;
         }
         self.find.clear();
-        self.failed = false;
         match &what {
             What::New => self.mem.look("", now()),
             What::Game(g) => self.mem.open(g, now()),
@@ -138,12 +175,23 @@ impl State {
         let page = match (more, self.lists.get(&p)) {
             (true, Some(k)) if k.l.more && self.busy.is_none() => k.pages,
             (true, _) => return None,
-            (false, Some(k)) if k.at.elapsed() < ASK_EVERY => return None,
+            (false, Some(k)) if k.at.is_some_and(|t| t.elapsed() < ASK_EVERY) => return None,
             _ => 0,
         };
         self.busy = Some(p.clone());
-        let url = if page > 0 { format!("{p}&p={page}") } else { p.clone() };
+        self.bad.remove(&p);
+        // the server counts its parts from 1
+        let url = if page > 0 { format!("{p}&p={}", page + 1) } else { p.clone() };
         Some((p, url, page))
+    }
+
+    /// what the search found for these words, when that was a moment ago
+    pub fn found(&self, q: &str) -> Option<&Listing> {
+        self.lists.get(&find_path(q)).filter(|k| k.at.is_some_and(|t| t.elapsed() < ASK_EVERY)).map(|k| &k.l)
+    }
+    /// an answer for the suggestions: the results page has it too then
+    pub fn finds(&mut self, q: &str, v: Value) {
+        self.got(find_path(q), 0, Some(v));
     }
 
     /// the answer to `wants` (None = it didn't come)
@@ -151,7 +199,7 @@ impl State {
         if self.busy.as_ref() == Some(&p) {
             self.busy = None;
         }
-        self.failed = v.is_none();
+        self.came(&p, v.is_some());
         let Some(v) = v else { return };
         let mut l = listing(&v);
         if let Some(k) = self.lists.get_mut(&p).filter(|_| page > 0) {
@@ -159,11 +207,20 @@ impl State {
             l.clips.retain(|c| !k.l.clips.iter().any(|x| x.id == c.id));
             k.l.clips.append(&mut l.clips);
             (k.l.more, k.pages) = (l.more, page + 1);
+        } else if let Some(k) = self.lists.get_mut(&p).filter(|k| k.pages > 1 && k.at.is_some()) {
+            // more of it was opened: what's new comes on top and the rest stays, so nobody loses their place
+            let old = std::mem::take(&mut k.l);
+            let rest: Vec<_> = old.clips.into_iter().filter(|c| !l.clips.iter().any(|x| x.id == c.id)).collect();
+            l.clips.extend(rest);
+            (k.l, k.at) = (Listing { more: old.more, ..l }, Some(Instant::now()));
         } else {
-            if self.lists.len() > 12 {
-                self.lists.clear();
+            if self.lists.len() > 12 && !self.lists.contains_key(&p) {
+                // the one that is longest ago
+                if let Some(o) = self.lists.iter().min_by_key(|(_, k)| k.at).map(|(p, _)| p.clone()) {
+                    self.lists.remove(&o);
+                }
             }
-            self.lists.insert(p, Kept { at: Instant::now(), l, pages: 1 });
+            self.lists.insert(p, Kept { at: Some(Instant::now()), l, pages: 1 });
         }
     }
 
@@ -184,6 +241,7 @@ impl State {
             What::Week => front.as_ref().map(pages::week),
             What::New => list.map(|l| pages::new(&l, midnight())),
             What::Top => list.map(|l| pages::top(&l, o.tab)),
+            What::Follow | What::News if signed && self.mine.is_none() => None,
             What::Follow => Some(pages::follow(self.mine.as_ref(), signed, games, &self.mem)),
             What::Games => front.as_ref().map(|f| pages::games(f, own, o.tab, &self.find)),
             What::Game(n) => list.map(|l| pages::game(n, &l, o.tab)),
@@ -194,11 +252,15 @@ impl State {
             What::Person(_) => return Some((View::default(), "person")),
         };
         if let What::Clip(_) = o.what {
-            let (up, up_do) = self.stack.iter().rev().nth(1).map_or((What::Week.name(), "week"), |p| (p.what.name(), "back"));
+            let (up, up_do) = self.stack.iter().rev().nth(1).map_or((What::Week.name(), "week"), |p| (self.called(&p.what), "back"));
             let pic = self.watch.full.as_ref().map(|f| f.card.pic.clone()).unwrap_or_default();
-            return Some((View { up, up_do: up_do.into(), back: pic, ..Default::default() }, if self.watch.full.is_some() { "clip" } else if self.watch.gone { "gone" } else if self.failed { "error" } else { "loading" }));
+            return Some((View { up, up_do: up_do.into(), back: pic, ..Default::default() }, if self.watch.full.is_some() { "clip" } else if self.watch.gone { "gone" } else if self.failed(CLIP) { "error" } else { "loading" }));
         }
-        let state = if v.is_some() { "ready" } else if self.failed { "error" } else { "loading" };
+        let needs = match &o.what {
+            What::Follow | What::News => ME.to_string(),
+            _ => path(o).unwrap_or_else(|| FRONT.into()),
+        };
+        let state = if v.is_some() { "ready" } else if self.failed(&needs) { "error" } else { "loading" };
         let v = v.unwrap_or_else(|| match &o.what {
             What::Week => View { title: tr("Community"), ..Default::default() },
             What::New => View { secs: vec![], ..pages::new(&Listing { more: true, ..Default::default() }, 0) },
@@ -206,6 +268,8 @@ impl State {
             What::Games => View { secs: vec![], ..pages::games(&Front::default(), &[], o.tab, "") },
             What::Game(n) => View { secs: vec![], game_sub: String::new(), ..pages::game(n, &Listing { game: games.iter().find(|g| g.name == *n).cloned(), ..Default::default() }, o.tab) },
             What::Find(q) => View { title: format!("“{q}”"), ..Default::default() },
+            What::Follow => pages::follow(None, true, games, &self.mem),
+            What::News => pages::news(None, true),
             _ => View::default(),
         });
         Some((v, state))
@@ -215,13 +279,16 @@ impl State {
 fn enc(s: &str) -> String {
     s.bytes().map(|c| if c.is_ascii_alphanumeric() || b"-_.".contains(&c) { (c as char).to_string() } else { format!("%{c:02X}") }).collect()
 }
+pub fn find_path(q: &str) -> String {
+    format!("/app/community/find?q={}", enc(q))
+}
 /// what a page asks for besides the front list
 fn path(o: &Open) -> Option<String> {
     Some(match &o.what {
         What::New => "/app/community/clips?list=new".into(),
         What::Top => format!("/app/community/clips?list={}", if o.tab == 0 { "month" } else { "top" }),
         What::Game(g) => format!("/app/community/clips?list=game&game={}&sort={}", enc(g), if o.tab == 0 { "top" } else { "new" }),
-        What::Find(q) => format!("/app/community/find?q={}", enc(q)),
+        What::Find(q) => find_path(q),
         _ => return None,
     })
 }
@@ -255,11 +322,22 @@ mod tests {
         assert_eq!((shown(&s), s.view(false, &[]).unwrap().1), (2, "ready"));
         assert!(s.wants(false).is_none(), "it is fresh");
         let (p, url, n) = s.wants(true).unwrap();
-        assert_eq!((url.as_str(), n), ("/app/community/clips?list=month&p=1", 1));
+        assert_eq!((url.as_str(), n), ("/app/community/clips?list=month&p=2", 1));
         assert!(s.wants(true).is_none(), "one at a time");
         s.got(p, 1, page(&["b", "c"], false));
         assert_eq!(shown(&s), 3);
         assert!(s.wants(true).is_none(), "that was the end");
+    }
+
+    #[test]
+    fn what_the_suggestions_found_opens_as_a_page_at_once() {
+        let mut s = State::default();
+        assert!(s.found("ace").is_none());
+        s.finds("ace", page(&["a", "b"], false).unwrap());
+        assert_eq!(s.found("ace").map(|l| l.clips.len()), Some(2));
+        s.push(What::Find("ace".into()), 0.0, true);
+        assert!(s.wants(false).is_none(), "it isn't asked for a second time");
+        assert_eq!((shown(&s), s.view(false, &[]).unwrap().1), (2, "ready"));
     }
 
     #[test]
@@ -270,6 +348,61 @@ mod tests {
         s.got(p, 0, None);
         assert_eq!(s.view(false, &[]).unwrap().1, "error");
         assert!(s.wants(false).is_some(), "Try again asks again");
+    }
+
+    #[test]
+    fn a_change_of_mine_never_empties_the_open_list() {
+        let mut s = State::default();
+        s.push(What::New, 0.0, true);
+        let (p, ..) = s.wants(false).unwrap();
+        s.got(p, 0, page(&["a", "b"], true));
+        s.lapse();
+        assert_eq!((shown(&s), s.view(false, &[]).unwrap().1), (2, "ready"), "it stays until the new one is here");
+        let (p, ..) = s.wants(false).expect("and it's asked for at once");
+        s.got(p, 0, page(&["b"], false));
+        assert_eq!(shown(&s), 1);
+    }
+
+    #[test]
+    fn an_answer_for_one_thing_never_hides_that_another_is_missing() {
+        let mut s = State::default();
+        s.push(What::New, 0.0, true);
+        let (p, ..) = s.wants(false).unwrap();
+        s.got(p, 0, None);
+        s.came(FRONT, true);
+        assert_eq!(s.view(false, &[]).unwrap().1, "error", "not an endless Loading");
+        s.wants(false).unwrap();
+        s.came(FRONT, false);
+        assert_eq!(s.view(false, &[]).unwrap().1, "loading", "this list is on its way");
+        // the pages about me wait for their own answer
+        s.push(What::News, 0.0, true);
+        assert_eq!(s.view(true, &[]).unwrap().1, "loading");
+        s.came(ME, false);
+        assert_eq!(s.view(true, &[]).unwrap().1, "error");
+        assert_eq!(s.view(false, &[]).unwrap().1, "ready", "signed out it says how to sign in");
+    }
+
+    #[test]
+    fn a_long_list_asked_for_again_keeps_its_parts() {
+        let mut s = State::default();
+        s.push(What::Top, 0.0, true);
+        let (p, ..) = s.wants(false).unwrap();
+        s.got(p, 0, page(&["a", "b"], true));
+        let (p, ..) = s.wants(true).unwrap();
+        s.got(p.clone(), 1, page(&["c", "d"], true));
+        s.got(p, 0, page(&["new", "a"], true));
+        assert_eq!(shown(&s), 5);
+        assert_eq!(s.wants(true).unwrap().1, "/app/community/clips?list=month&p=3");
+    }
+
+    #[test]
+    fn somebody_i_block_is_not_followed_any_more() {
+        let mut s = State { mine: Some(Mine::default()), ..Default::default() };
+        s.set_follow("kite", true);
+        s.set_block("kite", true);
+        assert!(!s.follows("kite"));
+        s.set_block("kite", false);
+        assert!(s.mine.unwrap().blocked.is_empty());
     }
 
     #[test]
@@ -307,6 +440,16 @@ mod tests {
         assert_eq!(s.view(false, &[]).unwrap().0.up_do, "week");
         s.watch.gone = true;
         assert_eq!(s.view(false, &[]).unwrap().1, "gone");
+    }
+
+    #[test]
+    fn the_way_back_to_a_person_says_their_name() {
+        let mut s = State::default();
+        s.push(What::Person("100".into()), 0.0, true);
+        s.push(What::Clip("ab12cd34".into()), 0.0, false);
+        assert_eq!(s.view(false, &[]).unwrap().0.up, "@100", "the page never came");
+        s.names.insert("100".into(), "pure".into());
+        assert_eq!(s.view(false, &[]).unwrap().0.up, "pure");
     }
 
     #[test]

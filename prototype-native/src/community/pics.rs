@@ -107,8 +107,13 @@ pub fn rest() {
 }
 pub fn wake() {
     if with(|s| std::mem::take(&mut s.resting)) {
-        pump();
+        again();
     }
+}
+/// the server answers (again): pictures that didn't come before get another chance
+pub fn again() {
+    with(|s| s.slots.iter_mut().for_each(|x| x.tries = 0));
+    pump();
 }
 
 /// Community was switched off: nothing of it stays in memory

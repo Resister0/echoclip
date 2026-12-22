@@ -1,7 +1,7 @@
 // A profile's look for Echo: the same theme the site turns into CSS (theme.js themeCss), worked out to plain colours and
 // numbers, so Echo only draws and never decides. Colours are "#rrggbb" or "#rrggbbaa", sizes px, times seconds.
 // A look field added to the site belongs here too: applook.test.mjs fails when a field changes the page's CSS and not this.
-import { BOX_KEYS, CORNER, SPEED, buttonFill, onColour, themeOf, tint, withA } from "./theme.js";
+import { BOX_KEYS, CORNER, SPEED, buttonFill, onColour, themeOf, tint, tintOf, withA } from "./theme.js";
 import { SIZES } from "./parts.js";
 
 /// fields the site draws and Echo doesn't, each with why
@@ -23,8 +23,8 @@ function boxOver(b, from, base, pro) {
 /// the frame around a picture. stops = its colours round the picture at 0, .35, .7, .85 and 1 turn
 export function frameOf(a, color, color2, pro) {
   const f1 = a.c1 || color, f2 = a.c2 || color2 || "#ffffffb0", kind = pro ? a.frame : "none";
-  return { kind, stops: kind === "none" ? [] : [f1, f2, f1, `${a.c2 || f1}aa`, f1], c1: f1, c2: a.c2 || f1, turn: kind !== "none" && kind !== "double" && kind !== "dashed" && a.turn,
-    glow: kind !== "none" && a.glow && kind !== "glow" && kind !== "dashed" ? { r: Math.round(a.glow * 0.4), c: withA(f1, 0.3 + a.glow / 200) } : null,
+  return { kind, stops: kind === "none" ? [] : [f1, f2, f1, `${a.c2 || f1}aa`, f1], c1: f1, c2: a.c2 || f1, turn: kind !== "none" && a.turn,
+    glow: kind !== "none" && a.glow && kind !== "glow" ? { r: Math.round(a.glow * 0.4), c: withA(f1, 0.3 + a.glow / 200) } : null,
     beat: kind === "glow" ? { r: 18 + Math.round(a.glow * 0.3), c: withA(f1, 0.67) } : null };
 }
 /// the same for a small picture in a list (Community, comments): nothing when there is no frame to draw. p = a profile's row
@@ -60,6 +60,6 @@ export function appLook(l) {
   const clip = { edge: bx.border || "#ffffff1f", bw: bx.border ? bx.bw : 1, glow: g, over: g ? { r: Math.round(g.r * 1.4), c: withA(bx.glow || bx.border || color, Math.min(1, 0.35 + bx.gs / 140)) } : null };
   const b = t.btn, btn = { fill: buttonFill(b.bg || color), ink: b.ink || onColour(b.bg || color), r: b.corner === "round" ? 999 : b.corner === "m" ? 10 : CORNER[b.corner] - 4 };
   return { color, ink: onColour(color), page, head, frame, name, chip: t.badges.chip, box: all, boxes: own, clip, btn,
-    line: b.bg || (b.ink ? color : bx.border || color), lead: bx.title || color,
+    tint: tintOf(t, color), line: b.bg || (b.ink ? color : bx.border || color), lead: bx.title || color,
     fx: { pulse: pro && t.fx.pulse, shine: pro && t.fx.shimmer, drift: pro && t.fx.shift, s: SPEED[t.fx.speed] || SPEED.normal } };
 }

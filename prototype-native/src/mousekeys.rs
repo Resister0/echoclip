@@ -30,7 +30,7 @@ pub fn label(part: &str) -> Option<String> {
 pub fn note(combo: &str, msg: Option<String>) -> Option<String> {
     #[cfg(target_os = "linux")]
     if combo.contains("Mouse") && echo_core::hotkey::kde_keys().is_some() && !echo_core::hotkey::mouse_read() {
-        return Some(crate::i18n::tr("Mouse buttons need Echo to read your input devices: add yourself to the input group, then sign out and in again"));
+        return Some(crate::i18n::tr("Echo can't read mouse buttons yet. Add yourself to the input group, then sign out and in again."));
     }
     let _ = combo;
     msg

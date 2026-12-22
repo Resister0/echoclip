@@ -1128,6 +1128,7 @@ dependencies = [
  "reqwest",
  "rustls",
  "serde_json",
+ "skrifa",
  "slint",
  "slint-build",
  "swash",

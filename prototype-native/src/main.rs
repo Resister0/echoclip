@@ -88,6 +88,9 @@ mod badge_when; // the date line over a profile badge
 mod lib_badges; // a profile's badges as the server sends them
 mod lib_profile; // Settings > Echo Profile editing
 mod page_acts; // what a press on a person's page does, its pictures
+mod getclip; // a clip from the Community page into the Downloads folder
+mod page_glow; // the light around a page's boxes
+mod page_song; // the song on a person's page
 mod page_vid; // a page's one moving picture
 mod pagelook; // a person's page: the server's list, checked
 mod lib_profile_look; // Echo Profile > Your page (featured clip, boxes, links, ...)
@@ -558,6 +561,7 @@ pub static HOVER_PLAY: std::sync::atomic::AtomicBool = std::sync::atomic::Atomic
 fn apply_theme(a: &AppWindow, st: &settings::Store) {
     a.global::<Lib>().set_cols_max(st.s("lib_cols").parse::<i32>().unwrap_or(4).clamp(2, 6));
     HOVER_PLAY.store(st.b("hover_play"), std::sync::atomic::Ordering::Relaxed);
+    mpv::ON_CPU.store(st.b("play_cpu"), std::sync::atomic::Ordering::Relaxed);
     let p = settings::theme_vars(&st.s("theme"), &st.s("theme_accent"), &st.s("theme_bg"), &st.s("theme_hi"));
     let t = a.global::<T>();
     t.set_bg(p.bg);
@@ -1693,7 +1697,7 @@ fn main() {
                 ask(
                     &a,
                     &format!("Remove {g}?"),
-                    "Remove = off the list (it comes back if Echo sees it as a game again). Not a game = never detected again.",
+                    "Remove takes it off the list. It comes back if Echo sees it as a game again. Not a game means Echo never detects it again.",
                     &[("Cancel", "", ""), ("Remove", "list", ""), ("Not a game", "never", "primary")],
                     None,
                     "",
@@ -1711,7 +1715,7 @@ fn main() {
                             st.games.retain(|n| !n.eq_ignore_ascii_case(&g));
                         }
                         r();
-                        toast(a, if never { format!("{g} won't be treated as a game anymore") } else { format!("Removed {g} (it comes back if Echo sees it as a game again)") });
+                        toast(a, if never { format!("{g} won't be treated as a game anymore") } else { format!("Removed {g}. It comes back if Echo sees it as a game again.") });
                     },
                 );
                 return;
@@ -2072,7 +2076,7 @@ fn main() {
         _ if cfg!(windows) => Mode::Window,
         _ => Mode::Texture,
     };
-    let hwdec = std::env::var("ECHO_HWDEC").unwrap_or_else(|_| "auto-safe".into());
+    let hwdec = mpv::player_hwdec().to_string();
     let player = Rc::new(RefCell::new(Player {
         mode,
         hwdec,
@@ -3349,6 +3353,7 @@ fn main() {
                         let path = cloud::play_path(&path); // cloud-only clips stream from Echo's rclone server
                         m.arm_first_frame();
                         uistall::mark("clip loading");
+                        if pl.mode != Mode::Software { mpv::follow_switch(m, &mut pl.hwdec); }
                         if at > 0.5 {
                             m.command(&["loadfile", &path.to_string_lossy(), "replace", "-1", &format!("start={at:.3}")]);
                         } else {
@@ -3926,7 +3931,7 @@ fn main() {
             let vfps = m.val_f64("container-fps").unwrap_or(0.0);
             if !p.info_done && !vw.is_empty() {
                 p.info_done = true;
-                crate::specs::set_player_decode(&hw, &codec);
+                log_to(&mut p.log, crate::specs::set_player_decode(&hw, &codec));
                 if let Some(idx) = p.clip {
                     let c = lib.clip(idx);
                     pl.set_info(info_text(&c, Some(format!("{vw}×{vh} · {codec} · {vfps:.0} fps"))).into());
@@ -4109,7 +4114,7 @@ fn main() {
                 winit::event::WindowEvent::Focused(true) => {
                     WIN_FOCUSED.with(|f| f.set(true));
                     unstick_mods(win);
-                    setup::focused(); // Echo's updSoon (update re-check, at most every 5 min)
+                    site_names::focused(); setup::focused(); // links ended on the website; Echo's updSoon (update re-check, at most every 5 min)
                     hdr_home::on_focus(); // 10 Nov: KDE may have changed Echo's keys
                     EventResult::Propagate
                 }
@@ -4197,7 +4202,7 @@ fn start_mpv(pl: &mut Player, a: &AppWindow, api: &GraphicsAPI, upd_ctx: *mut c_
             #[cfg(windows)]
             {
                 let vw = pl.vwin.as_ref().ok_or("couldn't make the video window")?;
-                let hw = if std::env::var("ECHO_HWDEC").is_err() { "d3d11va".to_string() } else { pl.hwdec.clone() };
+                let hw = if std::env::var("ECHO_HWDEC").is_err() && pl.hwdec != "no" { "d3d11va".to_string() } else { pl.hwdec.clone() };
                 pl.mpv = Some(mpv::Mpv::new(&hw, Some(vw.hwnd as i64))?);
                 Ok(())
             }

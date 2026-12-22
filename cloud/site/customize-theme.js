@@ -79,6 +79,8 @@
   // the colour code typed or pasted: #rgb or #rrggbb, with or without the #
   const hexOf = (t) => { const m = /^#?([0-9a-f]{6}|[0-9a-f]{3})$/i.exec(String(t).trim()); if (!m) return ""; const h = m[1].toLowerCase(); return "#" + (h.length === 3 ? [...h].map((c) => c + c).join("") : h); };
 
+  /// how far a slider is, for the filled part of its line (.rng in sub.css)
+  const far = (v, min, max) => (max > min ? Math.min(1, Math.max(0, (v - min) / (max - min))) : 0).toFixed(3);
   function control(part, key, f, value, own) {
     const [kind, arg, prem] = f, locked = prem && !pro, frameLock = part === "av" && key === "frame" && !pro, id = `th-${part}-${key}`, label = (LABEL[part === "own" ? "box" : part] || {})[key] || key;
     const lock = locked || frameLock ? `<em class="th-lock">Premium</em>` : "";
@@ -86,7 +88,7 @@
       const auto = (AUTO[part === "own" ? "box" : part] || {})[key] || (own ? "Same" : "Page colour");
       return `<div class="th-row"><span>${esc(label)}${lock}</span><span class="th-col"><label class="th-sw${value ? "" : " auto"}" style="--c:${esc(value || "transparent")}"><input type="color" id="${id}" data-k="${key}" value="${esc(value || "#7c5cff")}" aria-label="${esc(label)}"${locked ? " disabled" : ""}></label><input type="text" class="th-hex" data-hex="${key}" value="${esc(value)}" placeholder="${esc(auto)}" maxlength="7" spellcheck="false" autocomplete="off" aria-label="${esc(label)}, colour code"${locked ? " disabled" : ""}>${value ? `<button type="button" class="th-x" data-auto="${key}" aria-label="${esc(label)}: back to ${esc(auto)}">${own ? "Same as the rest" : "Auto"}</button>` : ""}</span></div>`;
     }
-    if (kind === "n") return `<div class="th-row"><label for="${id}">${esc(label)}${lock}</label><span class="th-num"><input type="range" id="${id}" data-k="${key}" min="${arg[0]}" max="${arg[1]}" value="${value}"${locked ? " disabled" : ""}><output>${value}${UNIT[key] || ""}</output></span></div>`;
+    if (kind === "n") return `<div class="th-row"><label for="${id}">${esc(label)}${lock}</label><span class="th-num"><input class="rng" type="range" style="--v:${far(value, arg[0], arg[1])}" id="${id}" data-k="${key}" min="${arg[0]}" max="${arg[1]}" value="${value}"${locked ? " disabled" : ""}><output>${value}${UNIT[key] || ""}</output></span></div>`;
     if (kind === "p") return `<div class="th-row"><span>${esc(label)}${lock}</span><span class="th-seg" role="radiogroup" aria-label="${esc(label)}">${arg.map((v) => {
       const plock = part === "av" && key === "frame" && v !== "none" && !pro;
       // without Premium the frame reads as None, whatever was kept
@@ -183,7 +185,7 @@
       const kind = el.type === "range" ? "n" : el.type === "color" ? "c" : el.type === "checkbox" ? "b" : "p";
       const v = kind === "n" ? Number(el.value) : kind === "b" ? el.checked : el.value;
       const part = set(root, el, v);
-      if (kind === "n") { el.nextElementSibling.textContent = `${v}${UNIT[el.dataset.k] || ""}`; }
+      if (kind === "n") { el.style.setProperty("--v", far(v, el.min, el.max)); el.nextElementSibling.textContent = `${v}${UNIT[el.dataset.k] || ""}`; }
       if (kind === "c") { const sw = el.closest(".th-sw"), hx = sw.parentNode.querySelector(".th-hex"); sw.style.setProperty("--c", v); sw.classList.remove("auto"); if (hx && hx !== document.activeElement) hx.value = v; }
       // a choice can show or hide other rows; a colour gets its Auto button and a strength that leaves or reaches 0 shows or
       // hides its rows - those two only once the picker closes or the slider is let go, so the drag isn't cut off
@@ -292,6 +294,7 @@
     const find = (t) => { for (const [sel, part] of PICK) { const el = t.closest && t.closest(sel); if (el) return [el, part]; } return [null, null]; };
     doc.addEventListener("mouseover", (e) => { const [el] = find(e.target); if (last) last.classList.remove("cz-hov"); last = el && el.tagName !== "BODY" && el.tagName !== "MAIN" ? el : null; if (last) last.classList.add("cz-hov"); });
     doc.addEventListener("click", (e) => {
+      if (e.target.closest && e.target.closest(".song__b, .song__vol")) return;   // the song can be paused here too
       e.preventDefault(); e.stopPropagation();
       const [, part] = find(e.target);
       const d = part && root.querySelector(`details[data-part="${part}"]`);

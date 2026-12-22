@@ -23,6 +23,17 @@ export async function onceThisVersion(env, setUp, nowS = Math.floor(Date.now() /
   ]);
 }
 
+/// The columns of `list` ([name, type]) a table doesn't have yet. Two fresh copies of the server can both see one missing
+/// right after a deploy: the second to add it is told "duplicate column name", and that is fine - every other error isn't.
+export async function addColumns(env, table, list) {
+  const have = new Set(((await env.DB.prepare(`PRAGMA table_info(${table})`).all()).results || []).map((c) => c.name));
+  for (const [c, type] of list) {
+    if (have.has(c)) continue;
+    try { await env.DB.prepare(`ALTER TABLE ${table} ADD COLUMN ${c} ${type}`).run(); }
+    catch (e) { if (!/duplicate column name/i.test(String(e && e.message))) throw e; }
+  }
+}
+
 /// /health/db: does the database answer within `ms`? {ok, ms} or {ok: false, why}. /health itself no longer touches
 /// the database, so the uptime alert can tell "the server is down" from "the database is slow".
 export async function dbCheck(ask, ms = 8000, clock = () => Date.now()) {

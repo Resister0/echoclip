@@ -493,7 +493,7 @@ fn public_post(path: &str, body: serde_json::Value) -> community::Answer {
         Ok((code, text)) => community::read(code, &text),
         Err(e) => {
             crate::lib_net::log_line(&format!("community: {path} unreachable: {e}"));
-            community::Answer::No("Couldn't reach Echo Cloud - check your internet".into())
+            community::Answer::No("Couldn't reach Echo Cloud. Check your internet.".into())
         }
     }
 }
@@ -642,11 +642,9 @@ mod path_tests {
 pub mod home {
     use crate::community::acts::{parse, Act};
     use crate::community::pages::{View, What};
-    use crate::community::state::with;
+    use crate::community::state::{with, FRONT, ME};
     use crate::community::{draw, feed, mode, pics};
-    use crate::i18n::tr;
     use crate::{AppWindow, Co};
-    use serde_json::json;
     use slint::{ComponentHandle, VecModel};
     use std::rc::Rc;
     use std::time::{Duration, Instant};
@@ -663,6 +661,8 @@ pub mod home {
 
     pub fn wire(a: &AppWindow) {
         crate::home_inbox::clip::wire(a);
+        crate::lib_profile_look::card::wire(a);
+        crate::lib_profile_look::wall::wire(a);
         super::post::wire(a);
         crate::home_inbox::choice::wire(a);
         let g = a.global::<Co>();
@@ -750,6 +750,7 @@ pub mod home {
 
     fn beat(a: &AppWindow) {
         changed(a);
+        if a.window().is_visible() && !a.window().is_minimized() { pics::wake(); } // a person's page has faces without Community too
         crate::home_inbox::choice::beat(a);
         if !with(|s| s.on) {
             return;
@@ -761,7 +762,7 @@ pub mod home {
                 s.lapse();
             });
             super::privacy::forget();
-            refresh(a);
+            anew(a);
         }
         // Library and Settings are a different place: coming back to Home is the own Home again
         if a.get_view() != "home" {
@@ -779,7 +780,6 @@ pub mod home {
         if !on_screen(a) {
             return;
         }
-        pics::wake();
         if with(|s| s.due()) {
             ask(a);
         }
@@ -788,6 +788,7 @@ pub mod home {
     /// the window was hidden for a while (with the other pictures Echo lets go)
     pub fn rest() {
         pics::rest();
+        crate::home_inbox::clip::rest();
     }
 
     fn ask(a: &AppWindow) {
@@ -795,11 +796,12 @@ pub mod home {
         crate::lib_net::call_ui(a, "GET", "/app/community", String::new(), None, |a, r| {
             let f = r.ok().as_ref().and_then(feed::front);
             with(|s| {
-                s.failed = f.is_none();
+                s.came(FRONT, f.is_some());
                 if let Some(f) = f {
                     s.front = Some(f);
                 }
             });
+            if with(|s| !s.failed(FRONT)) { pics::again() }
             refresh(a);
         });
         let t = token();
@@ -807,11 +809,16 @@ pub mod home {
             with(|s| s.mine = None);
             return;
         }
-        crate::lib_net::call_ui(a, "GET", "/app/community/me", t, None, |a, r| {
-            if let Ok(v) = r {
-                with(|s| s.mine = Some(feed::mine(&v)));
-                refresh(a);
+        crate::lib_net::call_ui(a, "GET", "/app/community/me", t.clone(), None, move |a, r| {
+            // another account meanwhile: this is about the one before
+            if t != token() {
+                return;
             }
+            with(|s| {
+                s.came(ME, r.is_ok());
+                s.mine = r.ok().as_ref().map(feed::mine).or(s.mine.take());
+            });
+            refresh(a);
         });
     }
 
@@ -826,6 +833,10 @@ pub mod home {
 
     fn act(a: &AppWindow, x: Act) {
         if !with(|s| s.on) {
+            // a name on a wall still opens that person's page
+            if let Act::Person(h) = x {
+                crate::lib_profile::page::open(a, &h);
+            }
             return;
         }
         // from my picture in the top bar, over the Library or Settings: these pages are part of Home
@@ -867,12 +878,14 @@ pub mod home {
             Act::Person(h) => go(a, What::Person(h), a.global::<Co>().get_page().is_empty()),
             Act::Me => match with(|s| s.mine.as_ref().and_then(|m| m.me.as_ref()).map(|m| m.h.clone())) {
                 Some(h) => go(a, What::Person(h), a.global::<Co>().get_page().is_empty()),
+                // my things aren't here yet: Try again is on Activity
+                None if !token().is_empty() && with(|s| s.mine.is_none()) => go(a, What::News, a.global::<Co>().get_page().is_empty()),
                 // no profile yet: it's made in Settings
                 None => sign_in(a),
             },
             Act::Warm => {
                 if let Some(h) = with(|s| s.mine.as_ref().and_then(|m| m.me.as_ref()).map(|m| m.h.clone())) {
-                    crate::lib_profile::page::warm(a, &h);
+                    crate::lib_profile::page::warm(a, &h, false);
                 }
             }
             Act::Links => crate::web_hand::open("/links"),
@@ -987,21 +1000,8 @@ pub mod home {
         if t.is_empty() {
             return sign_in(a);
         }
-        let was = with(|s| s.follows(&h));
-        // shown at once, taken back when the server says no
-        set_follow(a, &h, !was);
-        let h2 = h.clone();
-        crate::lib_net::call_ui(a, "POST", "/follow", t, Some(json!({ "handle": h, "on": !was })), move |a, r| match r {
-            Ok(_) => with(|s| s.asked = None),
-            Err(e) => {
-                set_follow(a, &h2, was);
-                crate::toast(a, tr(&e));
-            }
-        });
-    }
-    fn set_follow(a: &AppWindow, h: &str, on: bool) {
-        with(|s| s.set_follow(h, on));
-        refresh(a);
+        let on = !with(|s| s.follows(&h));
+        crate::home_inbox::people::follow(a, t, &h, on, std::rc::Rc::new(|_, _| {}));
     }
 
     /// the next clip takes the place of the one that ended, so the way back still leads to the list
@@ -1042,8 +1042,14 @@ pub mod home {
     /// something of mine is different on the server: the lists and an open clip are asked for again
     pub fn changed_there(a: &AppWindow) {
         with(|s| s.lapse());
-        if with(|s| s.is_open(|w| matches!(w, What::Clip(_)))) {
-            crate::home_inbox::clip::load(a);
+        anew(a);
+    }
+    /// the open page is asked for again
+    fn anew(a: &AppWindow) {
+        match with(|s| s.stack.last().map(|o| o.what.clone())) {
+            Some(What::Clip(_)) => crate::home_inbox::clip::load(a),
+            Some(What::Person(h)) => crate::lib_profile::page::warm(a, &h, true),
+            _ => load(a, false),
         }
         refresh(a);
     }
@@ -1232,7 +1238,7 @@ pub mod post {
         let url = community::link_of(&rel).unwrap_or_default();
         let id = community::id_of(&url).map(String::from);
         let on_page = id.as_ref().is_some_and(|id| with(|s| s.mine.as_ref().is_some_and(|m| m.posted.contains(id))));
-        let days = if url.is_empty() { crate::cloud::cfg().link_days } else { crate::cloud::link_days(&rel).unwrap_or(0) };
+        let days = if url.is_empty() { crate::cloud::cfg().link_days } else { crate::cloud::links::of(&rel).map_or(0, |l| l.days) };
         let g = a.global::<Po>();
         g.set_at(-1);
         g.set_pic(l.thumb_img(idx).unwrap_or_else(|| Image::load_from_path(&c.thumb()).unwrap_or_default()));
@@ -1253,7 +1259,7 @@ pub mod post {
                 }
                 None => {
                     close(a);
-                    crate::toast(a, "Couldn't reach Echo Cloud - check your internet");
+                    crate::toast(a, "Couldn't reach Echo Cloud. Check your internet.");
                 }
             }
         });
@@ -1334,11 +1340,14 @@ pub mod post {
     fn save(a: &AppWindow, b: Option<serde_json::Value>) {
         let Some(b) = b else { return close(a) };
         a.global::<Po>().set_loading(true);
-        crate::lib_net::call_ui(a, "POST", "/my/public", crate::cloud::token(), Some(b), |a, r| {
-            a.global::<Po>().set_loading(false);
+        let gen = GEN.with(|g| g.get());
+        crate::lib_net::call_ui(a, "POST", "/my/public", crate::cloud::token(), Some(b), move |a, r| {
+            // closed meanwhile, maybe open again for another clip: that window is left alone
+            let mine = GEN.with(|g| g.get()) == gen;
+            if mine { a.global::<Po>().set_loading(false) }
             match r {
                 Ok(_) => {
-                    close(a);
+                    if mine { close(a) }
                     crate::notes::say(crate::notes::Kind::Done, "Saved");
                     super::home::changed_there(a);
                 }
@@ -1366,7 +1375,7 @@ pub mod post {
                 }
                 Err(e) => failed(a, e),
             }
-            crate::cloud::sync_ui(a);
+            crate::cloud::links_changed(a);
         });
         if here {
             crate::cloud::cancel_upload_btn(id);

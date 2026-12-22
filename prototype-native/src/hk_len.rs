@@ -72,7 +72,7 @@ pub fn custom(a: &AppWindow, key: &str, val: &str) -> bool {
     crate::ask(
         a,
         "Custom clip length",
-        "How much of what you just played this hotkey saves - for example 90, 1:30 or 1m 30s. From 10 seconds up to 30 minutes.",
+        "How much of what you just played this hotkey saves. Type 90, 1:30 or 1m 30s, for example. It can be from 10 seconds to 30 minutes.",
         &[("Cancel", "", ""), ("Save", "ok", "primary")],
         Some("1m 30s"),
         "ok",
@@ -88,7 +88,7 @@ pub fn custom(a: &AppWindow, key: &str, val: &str) -> bool {
                     }
                     a.global::<S>().invoke_set(key.into(), c.to_string().into());
                 }
-                None => crate::toast(a, "Couldn't read that length - try 90, 1:30 or 1m 30s"),
+                None => crate::toast(a, "Couldn't read that length. Try 90, 1:30 or 1m 30s."),
             }
         },
     );

@@ -14,10 +14,10 @@ import { nameInk } from "./theme.js";
 import { smallFrame } from "./applook.js";
 import { forgetLooks, lookFree } from "./badges.js";
 import { titleOf } from "./cliptext.js";
+import { dbKey } from "./dbretry.js";
+import { extras, keepFor } from "./extras.js";
 
 const DAY = 86400, PAGE = 24, now = () => Math.floor(Date.now() / 1000);
-/// the setup asks about Community only from here on: a page with one clip on it would be a sad first look
-export const READY = { clips: 20, people: 10 };
 const all = async (env, sql, ...v) => ((await env.DB.prepare(sql).bind(...v).all()).results) || [];
 
 const COLOR = /^#[0-9a-f]{6}$/i;
@@ -50,30 +50,16 @@ async function lastWord(env, id) {
 const talkOf = async (env, game) => Promise.all((await talked(env, { game, limit: 4 })).map(async (r) => ({ clip: cardOf(r), said: r.said, last: r.last, word: await lastWord(env, r.id) })));
 const whoOf = async (env, game) => (await activeWeek(env, { game })).map((p) => ({ ...personOf(p), n: p.n, likes: p.likes || 0 }));
 
-const publicSize = (env) => env.DB.prepare(`SELECT COUNT(*) AS n, COUNT(DISTINCT s.user_id) AS people FROM shares s JOIN profiles p ON p.user_id = s.user_id WHERE ${LIVE}`).bind(now()).first();
-const enough = (sum) => (sum?.n || 0) >= READY.clips && (sum?.people || 0) >= READY.people;
-let ready = { at: 0, yes: false };
-/// is there enough to ask people about Community? Goes along with the update check's flags; looked up every 10 minutes, and
-/// a yes stays one, so the setup's step doesn't come and go
-export async function communityReady(env, t = now()) {
-  if (ready.yes || t - ready.at < 600) return ready.yes;
-  try {
-    ready = { at: t, yes: enough(await publicSize(env)) };
-  } catch (e) {
-    ready = { at: t, yes: false };
-    console.log("community: size not read", e && e.message);
-  }
-  return ready.yes;
-}
+/// Echo asks people once whether they want Community (its setup, or later on Home); a switch on the admin page stops the question
+export const mayAsk = (flags) => !flags.includes("community") && !flags.includes("off:community_ask");
 
 async function front(env) {
   const t = now();
-  const [week, fresh, size, games, talk, who, sum] = await Promise.all([list(env, { sort: "week", limit: 60 }), list(env, { sort: "new", limit: 30 }), weekSize(env), gamesOfWeek(env), talkOf(env, ""), whoOf(env, ""),
-    publicSize(env)]);
+  const [week, fresh, size, games, talk, who] = await Promise.all([list(env, { sort: "week", limit: 60 }), list(env, { sort: "new", limit: 30 }), weekSize(env), gamesOfWeek(env), talkOf(env, ""), whoOf(env, "")]);
   // this week's best; in a quiet week the newest clips stand there instead, without places
   const best = onePerPerson(week), ranked = week.length > 2, seen = new Set(), pool = [...best, ...fresh].filter((x) => !seen.has(x.id) && seen.add(x.id)), top = pool.slice(0, 3);
   const rest = spread(pool.slice(3).sort((a, b) => b.public_at - a.public_at)).slice(0, 12);
-  return { v: 1, week: { n: size?.n || 0, people: size?.people || 0 }, ready: enough(sum), ranked,
+  return { v: 1, week: { n: size?.n || 0, people: size?.people || 0 }, ready: true, ranked,
     best: top.map(cardOf), fresh: rest.map(cardOf), at: fresh.map((s) => s.public_at), games: games.map(gameOf), talk, who };
 }
 
@@ -88,11 +74,17 @@ async function clips(env, q) {
   return { ...out, game: { name: game, n: size?.n || 0, people: size?.people || 0, icon: icon ? `/g/${icon}.png` : "", pic: rows[0]?.thumb ? `/s/${rows[0].id}.jpg` : "" }, talk, who };
 }
 
-async function oneClip(env, id) {
+/// one clip for Echo's own page of it. The clip has to be read; the rest comes empty when it can't be, which is a value
+/// every Echo knows
+async function oneClip(env, id, L, extra) {
   const s = await env.DB.prepare(`SELECT s.*, ${WHO} FROM shares s JOIN profiles p ON p.user_id = s.user_id WHERE s.id = ? AND ${LIVE}`).bind(id, now()).first();
   if (!s) return null;
-  const [fans, icon, sides] = await Promise.all([env.DB.prepare("SELECT COUNT(*) AS n FROM follows WHERE followee = ?").bind(s.user_id).first(), gameIconOf(env, s.game), clipSides(env, s)]);
-  return { clip: { ...cardOf(s), about: s.about || "", w: s.w || 0, h: s.h || 0, fps: s.fps || 0, kbps: s.kbps || 0, icon: icon ? `/g/${icon}.png` : "", fans: fans?.n || 0, slug: s.slug || s.id, talk: !!s.talk },
+  const [fans, icon, sides, marks] = await Promise.all([
+    extra("followers", () => env.DB.prepare("SELECT COUNT(*) AS n FROM follows WHERE followee = ?").bind(s.user_id).first(), null),
+    extra("the game's icon", () => gameIconOf(env, s.game), ""),
+    extra("the clips next to it", () => clipSides(env, s), []),
+    extra("badges", async () => { const p = await env.DB.prepare("SELECT * FROM profiles WHERE user_id = ?").bind(s.user_id).first(); return p ? L.badgesFor(env, p) : null; }, null)]);
+  return { clip: { ...cardOf(s), about: s.about || "", w: s.w || 0, h: s.h || 0, fps: s.fps || 0, kbps: s.kbps || 0, icon: icon ? `/g/${icon}.png` : "", fans: fans?.n || 0, slug: s.slug || s.id, talk: !!s.talk, marks },
     sides: sides.filter((x) => x.rows.length).map((x) => ({ k: x.k, clips: x.rows.map((c) => ({ ...cardOf(c), icon: x.icons[c.game] ? `/g/${x.icons[c.game]}.png` : "" })) })) };
 }
 
@@ -132,10 +124,10 @@ async function mine(env, user) {
 
 /// kept a minute per copy of the server: every Echo with a Community page open asks for the same thing
 const kept = new WeakMap();
-export const forget = (env) => { kept.delete(env.DB); forgetLooks(env); };
+export const forget = (env) => { kept.delete(dbKey(env)); forgetLooks(env); };
 async function once(env, key, make) {
-  let m = kept.get(env.DB);
-  if (!m) kept.set(env.DB, (m = new Map()));
+  let m = kept.get(dbKey(env));
+  if (!m) kept.set(dbKey(env), (m = new Map()));
   const have = m.get(key);
   if (have && have.at > now() - 45) return have.v;
   const v = await make();
@@ -144,15 +136,15 @@ async function once(env, key, make) {
   return v;
 }
 
-/// L = { json, fail, allow, netOf }
+/// L = { json, fail, allow, netOf, badgesFor(env, profile): its badges and dates }
 export const appCommunityRoutes = (L) => {
   const open = (work) => async (req, env, url) => {
     if (!(await L.allow(env, `appcomm:${L.netOf(req)}`, 900, 3600))) return L.fail("Slow down a little - try again in a while", 429);
     free = await lookFree(env);
-    const v = await work(env, url.searchParams);
+    const extra = extras("Community in Echo"), v = await work(env, url.searchParams, extra);
     if (!v) return L.fail("This clip isn't public (anymore)", 404);
     const r = L.json(v);
-    r.headers.set("cache-control", "public, max-age=60");
+    r.headers.set("cache-control", keepFor(extra, "public, max-age=60"));
     return r;
   };
   return {
@@ -162,7 +154,7 @@ export const appCommunityRoutes = (L) => {
       const r = await find(env, q.get("q"), { people: 12, clips: 24, games: 8 });
       return { q: r.q, games: r.games.filter((g) => g.icon || g.n > 1).map((g) => gameOf({ ...g, people: 0 })), people: r.people.map((p) => ({ ...personOf(p), n: p.n })), clips: r.clips.map(cardOf) };
     }),
-    "GET /app/clip": open((env, q) => (/^[a-z0-9]{6,20}$/.test(q.get("id") || "") ? oneClip(env, q.get("id")) : null)),
+    "GET /app/clip": open((env, q, extra) => (/^[a-z0-9]{6,20}$/.test(q.get("id") || "") ? oneClip(env, q.get("id"), L, extra) : null)),
   };
 };
 export const appCommunitySigned = (L) => ({

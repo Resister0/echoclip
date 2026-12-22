@@ -117,7 +117,7 @@ pub fn ec_call(method: &str, path: &str, token: &str, body: Option<serde_json::V
         Ok(r) => r,
         Err(e) => {
             log_line(&format!("echo cloud: {api}{path} unreachable: {e}"));
-            return Err("Couldn't reach Echo Cloud - check your internet".into());
+            return Err("Couldn't reach Echo Cloud. Check your internet.".into());
         }
     };
     let v: serde_json::Value = serde_json::from_str(&json).unwrap_or(serde_json::Value::Null);

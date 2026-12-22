@@ -9,6 +9,9 @@ use std::path::{Path, PathBuf};
 use std::rc::Rc;
 use std::sync::Arc;
 
+mod colr;
+mod emoji;
+
 /// Echo's emoji list (+ 2 so the grid is 4 full rows of 9)
 pub const EMOJI: [&str; 36] = ["😂", "🤣", "😭", "😱", "😎", "🔥", "💀", "👀", "💯", "🎯", "⚡", "💥", "🏆", "👑", "❤", "👍", "👎", "🤡", "🥶", "🤯", "😤", "🙏", "✨", "🎉", "🚀", "⭐", "❗", "❓", "💢", "🫡", "🗿", "🤝", "😅", "🤔", "😈", "🎮"];
 const FIRST_ID: usize = 10;
@@ -22,25 +25,77 @@ pub fn stickers_dir() -> PathBuf {
 
 // ---------- emoji -> picture (swash: the system's colour emoji font) ----------
 thread_local! {
-    static EMOJI_FONT: Option<Rc<Vec<u8>>> = emoji_font_file().and_then(|p| std::fs::read(p).ok()).map(Rc::new);
+    // the font is 10 to 25 MB: it's read when something is drawn and gone again after it
+    static EMOJI_FONT: RefCell<std::rc::Weak<Vec<u8>>> = const { RefCell::new(std::rc::Weak::new()) };
+    static SMALL: RefCell<HashMap<char, slint::Image>> = RefCell::default();
+}
+fn emoji_font() -> Option<Rc<Vec<u8>>> {
+    EMOJI_FONT.with(|f| {
+        if let Some(d) = f.borrow().upgrade() {
+            return Some(d);
+        }
+        let d = Rc::new(std::fs::read(emoji_font_file()?).ok()?);
+        *f.borrow_mut() = Rc::downgrade(&d);
+        Some(d)
+    })
+}
+
+/// the pictures over the gaps in a title (ui/emoji.slint). One that this PC's font doesn't have stays a gap
+pub fn over(text: &str) -> slint::ModelRc<crate::EmoAt> {
+    let spots = emoji::find(text);
+    if spots.is_empty() {
+        return Default::default();
+    }
+    // the font's file is read once for all the new signs, and not at all when every one is drawn already
+    let _font = SMALL.with(|m| spots.iter().any(|s| !m.borrow().contains_key(&s.sign))).then(emoji_font);
+    let pic = |c: char| {
+        SMALL.with(|m| {
+            m.borrow_mut()
+                .entry(c)
+                .or_insert_with(|| {
+                    let mut b = slint::SharedPixelBuffer::<slint::Rgba8Pixel>::new(72, 72);
+                    if let Some(rgba) = render_emoji(&c.to_string(), 72) {
+                        b.make_mut_bytes().copy_from_slice(&rgba);
+                    }
+                    slint::Image::from_rgba8(b)
+                })
+                .clone()
+        })
+    };
+    std::rc::Rc::new(slint::VecModel::from_iter(spots.into_iter().map(|s| {
+        let starts: Vec<_> = s.starts.into_iter().map(|w| crate::EmoStart { prev: w.prev.into(), thru: w.thru.into(), rest: w.rest.into() }).collect();
+        crate::EmoAt { before: s.before.into(), upto: s.upto.into(), pic: pic(s.sign), starts: slint::ModelRc::from(starts.as_slice()) }
+    }))).into()
 }
 
 fn emoji_font_file() -> Option<PathBuf> {
     if let Ok(p) = std::env::var("ECHO_EMOJI_FONT") {
         return Some(PathBuf::from(p));
     }
-    let win = std::env::var("WINDIR").unwrap_or_else(|_| "C:\\Windows".into());
-    let mut c = vec![PathBuf::from(&win).join("Fonts").join("seguiemj.ttf")];
-    for d in ["/usr/share/fonts/truetype/noto", "/usr/share/fonts/google-noto-color-emoji-fonts", "/usr/share/fonts/noto-emoji", "/usr/share/fonts/noto", "/usr/share/fonts/TTF"] {
-        c.push(Path::new(d).join("NotoColorEmoji.ttf"));
+    if cfg!(windows) {
+        let win = std::env::var("WINDIR").unwrap_or_else(|_| "C:\\Windows".into());
+        return Some(PathBuf::from(win).join("Fonts").join("seguiemj.ttf")).filter(|p| p.exists());
     }
-    c.into_iter().find(|p| p.exists())
+    // the folder differs from distro to distro (google-noto-color-emoji-fonts, noto, truetype/noto, ...), the file's name doesn't;
+    // a Flatpak sees the system's fonts under /run/host
+    let own = std::env::var("HOME").map(|h| PathBuf::from(h).join(".local/share/fonts")).ok();
+    let roots = ["/usr/share/fonts", "/run/host/fonts", "/usr/local/share/fonts", "/run/host/user-fonts"].map(PathBuf::from);
+    roots.into_iter().chain(own).find_map(|r| emoji_file_in(&r, 3))
+}
+fn emoji_file_in(dir: &Path, deep: u8) -> Option<PathBuf> {
+    if let Some(p) = ["NotoColorEmoji.ttf", "Noto-COLRv1.ttf"].iter().map(|n| dir.join(n)).find(|p| p.exists()) {
+        return Some(p);
+    }
+    if deep == 0 {
+        return None;
+    }
+    std::fs::read_dir(dir).ok()?.flatten().filter(|e| e.file_type().is_ok_and(|t| t.is_dir())).find_map(|e| emoji_file_in(&e.path(), deep - 1))
 }
 
 /// one emoji as straight RGBA, `px` square (None: no colour emoji font / not in it)
 pub fn render_emoji(e: &str, px: u32) -> Option<Vec<u8>> {
     use swash::scale::{image::Content, Render, ScaleContext, Source, StrikeWith};
-    let data = EMOJI_FONT.with(|f| f.clone())?;
+    let data = emoji_font()?;
     let font = swash::FontRef::from_index(&data, 0)?;
     let ch = e.chars().next()?;
     let gid = font.charmap().map(ch);
@@ -50,7 +105,14 @@ pub fn render_emoji(e: &str, px: u32) -> Option<Vec<u8>> {
     let mut ctx = ScaleContext::new();
     let size = px as f32 * 0.82;
     let mut sc = ctx.builder(font).size(size).hint(false).build();
-    let img = Render::new(&[Source::ColorOutline(0), Source::ColorBitmap(StrikeWith::BestFit), Source::Outline]).render(&mut sc, gid)?;
+    let img = Render::new(&[Source::ColorOutline(0), Source::ColorBitmap(StrikeWith::BestFit), Source::Outline]).render(&mut sc, gid);
+    // no colour in it: the font may be of the newer kind, which swash doesn't draw
+    if !img.as_ref().is_some_and(|i| matches!(i.content, Content::Color)) {
+        if let Some(rgba) = colr::draw(&data, ch, px) {
+            return Some(rgba);
+        }
+    }
+    let img = img?;
     let (iw, ih) = (img.placement.width as usize, img.placement.height as usize);
     if iw == 0 || ih == 0 {
         return None;
@@ -79,6 +141,7 @@ pub fn render_emoji(e: &str, px: u32) -> Option<Vec<u8>> {
 
 /// the emoji grid of the Sticker menu
 pub fn emoji_images() -> Vec<slint::Image> {
+    let _font = emoji_font();
     EMOJI.iter().map(|e| {
         let px = 64;
         let mut b = slint::SharedPixelBuffer::<slint::Rgba8Pixel>::new(px, px);

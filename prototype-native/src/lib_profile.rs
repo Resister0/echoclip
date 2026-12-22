@@ -151,6 +151,16 @@ pub fn open(a: &AppWindow) {
     }
 }
 
+/// a clip was shared or isn't any more (cloud/links.rs): the list of links is asked for again, now or when the page opens
+pub fn links_changed(a: &AppWindow) {
+    if a.get_view() == "settings" && a.global::<crate::Pf>().get_state() == "ready" {
+        a.global::<crate::Pf>().set_open_link(-1);
+        refresh(a);
+    } else {
+        LAST.with(|l| if let Some(x) = l.borrow_mut().as_mut() { x.1 = x.1.checked_sub(FRESH).unwrap_or(x.1) });
+    }
+}
+
 fn account() -> String {
     rec().map(|r| r.settings().ec_email).unwrap_or_default()
 }
@@ -193,8 +203,8 @@ fn ask(a: &AppWindow, all: bool, keep: bool) {
         let p = a.global::<crate::Pf>();
         let v = match res {
             Ok(v) => v,
-            // no internet for a moment: the page we have stays
-            Err(_) if !all && mine => return,
+            // no answer for a moment: the page we have stays, and what's typed on it
+            Err(_) if mine && (!all || keep) && p.get_state() == "ready" => return,
             Err(e) => {
                 p.set_err(e.into());
                 p.set_state("error".into());
@@ -413,7 +423,7 @@ fn act(a: &AppWindow, what: &str, arg: String) {
         "make" => {
             let color = crate::library::echo_settings().and_then(|v| v["theme_accent"].as_str().map(String::from)).filter(|c| c.starts_with('#')).unwrap_or_else(|| "#7c5cff".into());
             call(a, "POST", "/profile", json!({ "handle": p.get_handle().as_str(), "name": p.get_name().as_str(), "bio": "", "color": color }), |a, _| {
-                crate::toast(a, "Profile made - add a picture and pin some clips")
+                crate::toast(a, "Profile made. Now add a picture and some clips.")
             });
         }
         // the profile and Your page in one go: the profile first (a taken @name stops it there)
@@ -500,17 +510,10 @@ fn act(a: &AppWindow, what: &str, arg: String) {
             }
         }
         "unshare" => {
-            let w = a.as_weak();
-            crate::cloud::unshare_rel(a, arg, move |_, ok| {
-                if let Some(a) = w.upgrade() {
-                    if ok {
-                        a.global::<crate::Pf>().set_open_link(-1);
-                        refresh(&a);
-                    }
-                }
-            });
+            crate::cloud::unshare_rel(a, arg);
         }
         "web" => crate::open_url(&arg),
+        "at" => crate::lib_net::copy_text(&arg).unwrap_or_else(|e| crate::toast(a, e)),
         "copy" => match crate::lib_net::copy_text(&arg) {
             Ok(()) => crate::toast(a, "Link copied"),
             Err(e) => crate::toast(a, e),
@@ -567,10 +570,12 @@ fn day_of(t: i64) -> String {
 /// pagelook.rs, and does what a press on the page asks for. Pictures come only while they're near the window and are let go
 /// again further away; everything goes when the page closes, so with no page open this costs nothing.
 pub mod page {
+    use crate::community::turns;
+    use crate::page_acts::flow;
     use crate::pagelook::{self as look, Icons, Pics};
-    use crate::page_acts::{at, clips_path, decode, parse, said, threads, Act, SITE};
+    use crate::page_acts::{clips_path, decode, parse, Act, SITE};
     use crate::page_vid::{self, Moving};
-    use crate::{AppWindow, Pf, Pg, PgClip, PgPic, PgSaid, S};
+    use crate::{AppWindow, Pf, Pg, PgClip, PgPic, S};
     use serde_json::{json, Value};
     use slint::{ComponentHandle, Image, Model, ModelRc, VecModel};
     use std::cell::RefCell;
@@ -608,25 +613,21 @@ pub mod page {
         busy: usize,
         icons: Icons,
         clips: Rc<VecModel<PgClip>>,
-        /// the slots the clip list's pictures have, to let them go when another game is picked
-        clip_slots: Vec<i32>,
+        all: flow::All,
         asked: u32,
-        /// the follower list's and the wall's places: a new list lets the old one's pictures go
+        /// the follower list's places: a new list lets the old one's pictures go
         fan_slots: Vec<i32>,
-        wall_slots: Vec<i32>,
         /// the game and order the clips on screen were asked with
         shown: (String, String),
         /// the window was hidden for a while: the pictures went, they come back with the window
         resting: bool,
-        /// a comment is on its way: a second press sends nothing
-        posting: bool,
         fans: u64,
         back: Option<Moving>,
         face: Option<Moving>,
         playing: Option<Moving>,
         blur: (i32, f32),
         song: (String, String),
-        mpv: Option<crate::mpv::Mpv>,
+        mpv: Option<crate::page_song::Player>,
         _tick: slint::Timer,
     }
 
@@ -662,6 +663,8 @@ pub mod page {
             }
         });
         let w = app.as_weak();
+        g.on_light(crate::page_glow::image);
+        g.set_spot(crate::page_glow::spot());
         g.on_want(move |i, on| {
             // after this frame: the page is being laid out right now
             let w = w.clone();
@@ -716,8 +719,8 @@ pub mod page {
     }
 
     fn show(a: &AppWindow, u: &str, before: Vec<String>) {
-        let gen = lay(a, u, before);
-        load(a, gen, u);
+        lay(a, u, before);
+        load(a, u);
     }
 
     /// an empty page for @u, open
@@ -742,7 +745,7 @@ pub mod page {
         let (pics, clips) = (Rc::new(VecModel::default()), Rc::new(VecModel::default()));
         g.set_pics(pics.clone().into());
         g.set_clips(clips.clone().into());
-        let page = Page { gen, u: u.into(), before, slots: vec![], pics, files: HashMap::new(), busy: 0, icons: Icons::new(), clips, clip_slots: vec![], asked: 1, fan_slots: vec![], wall_slots: vec![], shown: (String::new(), "new".into()), resting: false, posting: false, fans: 0, back: None, face: None, playing: None, blur: (-1, 0.0), song: Default::default(), mpv: None, _tick: tick };
+        let page = Page { gen, u: u.into(), before, slots: vec![], pics, files: HashMap::new(), busy: 0, icons: Icons::new(), clips, all: Default::default(), asked: 1, fan_slots: vec![], shown: (String::new(), "new".into()), resting: false, fans: 0, back: None, face: None, playing: None, blur: (-1, 0.0), song: Default::default(), mpv: None, _tick: tick };
         // dropped outside the borrow: a song that still plays stops here
         let old = PAGE.with(|p| p.borrow_mut().replace(page));
         drop(old);
@@ -750,9 +753,16 @@ pub mod page {
         gen
     }
 
+    const NOBODY: &str = "Nobody has that @name";
+
     /// the mouse is on the way to @u's page: its list is asked for already
-    pub fn warm(a: &AppWindow, u: &str) {
-        if !LISTS.with(|l| l.borrow().iter().any(|(h, _)| h == u)) {
+    /// `again` = the page is open and something about it or me changed
+    pub fn warm(a: &AppWindow, u: &str, again: bool) {
+        if again {
+            a.global::<Pg>().set_signed_in(!token().is_empty());
+            account(a, u);
+        }
+        if again || !LISTS.with(|l| l.borrow().iter().any(|(h, _)| h == u)) {
             ask(a, u);
         }
     }
@@ -787,30 +797,32 @@ pub mod page {
                     }
                     old
                 });
-                let Some(gen) = open else { return };
+                if open.is_none() {
+                    return;
+                }
                 if !ready {
-                    fill(a, gen, &v);
+                    fill(a, &v);
                 } else if old.is_none_or(|o| look::steady(&o) != look::steady(&v)) {
                     let (before, files) = with(|p| (std::mem::take(&mut p.before), std::mem::take(&mut p.files))).unwrap_or_default();
                     let g = a.global::<Pg>();
                     let (back, mine, follows, blocked) = (g.get_back(), g.get_mine(), g.get_follows(), g.get_blocked());
-                    let gen = lay(a, u, before);
+                    lay(a, u, before);
                     with(|p| p.files = files);
                     g.set_back(back);
                     g.set_mine(mine);
                     g.set_follows(follows);
                     g.set_blocked(blocked);
-                    fill(a, gen, &v);
+                    fill(a, &v);
                 }
             }
             _ if open.is_none() => {}
             // a server without this list yet: its own page does it
             Ok(_) => {
-                close(a);
+                if over_home(a) { crate::copy::home::back(a) } else { close(a) }
                 crate::open_url(&format!("{SITE}/u/{u}"));
             }
-            // no connection: the page that was here is better than none
-            Err(e) if ready && e.starts_with("Couldn't reach") => {}
+            // the page that was here is better than none, except when nobody has that name any more
+            Err(e) if ready && e != NOBODY => {}
             Err(e) => {
                 LISTS.with(|l| l.borrow_mut().retain(|(h, _)| h != u));
                 let g = a.global::<Pg>();
@@ -820,42 +832,60 @@ pub mod page {
         }
     }
 
-    fn load(a: &AppWindow, gen: u64, u: &str) {
+    fn load(a: &AppWindow, u: &str) {
         match LISTS.with(|l| l.borrow().iter().find(|(h, _)| h == u).map(|x| x.1.clone())) {
-            Some(v) => fill(a, gen, &v),
+            Some(v) => fill(a, &v),
             None => a.global::<Pg>().set_state("loading".into()),
         }
         ask(a, u);
+        account(a, u);
+    }
+
+    /// what I am to this person: it's my page, I follow them, I blocked them
+    fn account(a: &AppWindow, u: &str) {
+        let g = a.global::<Pg>();
         let t = token();
-        if !t.is_empty() {
-            // for the page, not for this drawing of it: an edited page is drawn again before the answer is here
-            let of = u.to_string();
-            crate::lib_net::call_ui(a, "GET", &format!("/account?u={u}"), t, None, move |a, r| {
-                let (Some(true), Ok(v)) = (with(|p| p.u == of), r) else { return };
-                let g = a.global::<Pg>();
-                g.set_mine(v["handle"].as_str().is_some_and(|h| g.get_handle() == h));
+        if t.is_empty() {
+            g.set_mine(false);
+            g.set_follows(false);
+            g.set_blocked(false);
+            return;
+        }
+        // what the other pages know already, until the answer is here
+        if crate::community::state::with(|s| s.follows(u)) {
+            g.set_follows(true);
+        }
+        // for the page, not for this drawing of it: an edited page is drawn again before the answer is here
+        let (of, key) = (u.to_string(), format!("@{u}"));
+        let busy = turns::busy(&key);
+        let was = (g.get_follows(), g.get_blocked());
+        crate::lib_net::call_ui(a, "GET", &format!("/account?u={u}"), t, None, move |a, r| {
+            let (Some(true), Ok(v)) = (with(|p| p.u == of), r) else { return };
+            let g = a.global::<Pg>();
+            g.set_mine(v["handle"].as_str().is_some_and(|h| g.get_handle() == h));
+            // Follow or Block pressed meanwhile: the answer is from before that
+            if !busy && !turns::busy(&key) && was == (g.get_follows(), g.get_blocked()) {
                 g.set_follows(v["follows"] == true);
                 g.set_blocked(v["blocked"] == true);
-            });
-        }
+            }
+        });
     }
 
     /// one open question to the server, without the account: a page looks the same to everybody. An answer that isn't JSON is Null
     fn get(path: &str) -> Result<Value, String> {
-        let (code, t) = crate::lib_net::request("GET", &format!("{}{path}", crate::lib_net::ec_api()), vec![], None, 20).map_err(|_| "Couldn't reach Echo Cloud - check your internet".to_string())?;
+        let (code, t) = crate::lib_net::request("GET", &format!("{}{path}", crate::lib_net::ec_api()), vec![], None, 20).map_err(|_| "Couldn't reach Echo Cloud. Check your internet.".to_string())?;
         if t.len() > LIST_MAX {
             return Err("Couldn't open this page.".into());
         }
         let v: Value = serde_json::from_str(&t).unwrap_or(Value::Null);
         match v["error"].as_str() {
-            Some("Nobody has that @name") => Err("Nobody has that @name".into()),
             Some(e) => Err(e.into()),
-            None if code >= 500 => Err("Couldn't open this page.".into()),
+            None if code >= 300 => Err("Couldn't open this page.".into()),
             None => Ok(v),
         }
     }
 
-    fn fill(a: &AppWindow, gen: u64, v: &Value) {
+    fn fill(a: &AppWindow, v: &Value) {
         let g = a.global::<Pg>();
         let parts = v["parts"].as_array().cloned().unwrap_or_default();
         let of = |k: &str| parts.iter().find(|p| p["k"] == k).cloned().unwrap_or(Value::Null);
@@ -867,8 +897,9 @@ pub mod page {
         // a moving picture without a still keeps an empty place for its frames
         let face = if face < 0 && look::path(&h["moving"]).is_some() { pics.empty() } else { face };
         let (bands, newer) = look::bands(&v["parts"], &v["look"], &mut pics, &icons);
-        let from = pics.list.len();
-        let clips: Vec<PgClip> = c["clips"].as_array().map(|x| x.iter().take(60).map(|x| look::clip(x, None, &mut pics, &icons)).collect()).unwrap_or_default();
+        let mut clips: Vec<PgClip> = c["clips"].as_array().map(|x| x.iter().take(60).map(|x| look::clip(x, None, &mut pics, &icons)).collect()).unwrap_or_default();
+        flow::lay(&mut clips, 0);
+        g.set_clips_shown(clips.len() as i32);
         let song = &h["song"];
         let (file, link) = (look::path(&song["file"]).unwrap_or_default(), song["url"].as_str().filter(|u| u.starts_with("https://")).unwrap_or("").to_string());
         let sf = a.window().scale_factor();
@@ -876,7 +907,7 @@ pub mod page {
         let api = crate::lib_net::ec_api();
         let even = |x: f32| ((x / 2.0) as u32 * 2).max(16);
         with(|p| {
-            p.clip_slots = (from as i32..pics.list.len() as i32).collect();
+            p.all.heard(1, "new", &clips, c["more"] == true);
             add_slots(p, pics);
             p.icons = icons;
             p.clips.set_vec(clips);
@@ -892,6 +923,7 @@ pub mod page {
         g.set_avatar(face);
         g.set_letter(name.chars().next().unwrap_or('?').to_uppercase().to_string().into());
         g.set_low(look::low(&name));
+        crate::community::state::with(|s| s.names.insert(h["handle"].as_str().unwrap_or("").into(), name.clone()));
         g.set_name(name.into());
         g.set_bio(h["bio"].as_str().unwrap_or("").chars().filter(|c| !c.is_control() || *c == '\n').take(400).collect::<String>().into());
         g.set_since(crate::i18n::tr("here since {}").replace("{}", &crate::badge_when::date(made, true)).into());
@@ -902,17 +934,7 @@ pub mod page {
         g.set_clips_n(n("clips").into());
         g.set_fans(n("followers").into());
         g.set_links(model(look::links(&h)));
-        let site = match song["site"].as_str().unwrap_or("") {
-            "spotify" => "Spotify",
-            "soundcloud" => "SoundCloud",
-            "youtube" => "YouTube",
-            _ => "",
-        };
-        let title: String = song["title"].as_str().unwrap_or("").chars().take(60).collect();
-        g.set_song(if file.is_empty() && link.is_empty() { String::new() } else if title.is_empty() { crate::i18n::tr("Song") } else { title }.into());
-        // a song without a name is called "Song" already
-        let named = !song["title"].as_str().unwrap_or("").is_empty();
-        g.set_song_sub(if file.is_empty() { crate::i18n::tr("Opens {}").replace("{}", site) } else if named { crate::i18n::tr("Song") } else { String::new() }.into());
+        crate::page_song::show(&g, song, &file, &link);
         g.set_games(model(games));
         g.set_more(c["more"] == true);
         g.set_newer(newer || v["more"].as_u64().unwrap_or(0) > 0);
@@ -923,23 +945,14 @@ pub mod page {
         // drawn again, these keep their place in the list, so the screen sees nothing new and doesn't ask for them
         once.into_iter().filter(|i| *i >= 0).for_each(|i| want(a, i, true));
         if parts.iter().any(|p| p["k"] == "wall") {
-            wall(a, gen);
+            if let Some(u) = with(|p| p.u.clone()) {
+                crate::lib_profile_look::wall::load(a, &u);
+            }
         }
     }
 
     fn badges(g: &Pg, h: &Value, made: i64) {
-        let since = h["premiumSince"].as_i64().unwrap_or(0);
-        let (marks, urls): (Vec<_>, Vec<_>) = h["badges"].as_array().into_iter().flatten().take(12).map(|b| crate::lib_badges::of(b, since, made)).unzip();
-        let marks = Rc::new(VecModel::from(marks));
-        g.set_badges(marks.clone().into());
-        for (i, url) in urls.into_iter().enumerate() {
-            let marks = marks.clone();
-            crate::lib_profile::fetch(url.unwrap_or_default(), move |img| {
-                if let Some(b) = marks.row_data(i) {
-                    marks.set_row_data(i, crate::PfBadge { pic: img, has_pic: true, ..b });
-                }
-            });
-        }
+        crate::lib_badges::fill(h["badges"].as_array().into_iter().flatten(), h["premiumSince"].as_i64().unwrap_or(0), made, |m| g.set_badges(m));
     }
 
     // ---------- pictures ----------
@@ -1091,9 +1104,7 @@ pub mod page {
             None => {}
         }
         let over = with(|p| {
-            let m = p.mpv.as_ref()?;
-            m.drain_events();
-            (m.get("idle-active").as_deref() == Some("yes")).then(|| p.mpv.take())
+            p.mpv.as_ref()?.tick(&g).then(|| p.mpv.take())
         })
         .flatten();
         if over.is_some() {
@@ -1112,13 +1123,13 @@ pub mod page {
         g.set_links(model(vec![]));
         g.set_badges(model(vec![]));
         g.set_pics(model(vec![]));
-        g.set_wall(model(vec![]));
+        crate::lib_profile_look::wall::shut(a);
         g.set_people(model(vec![]));
-        for f in [Pg::set_game, Pg::set_song, Pg::set_wall_state, Pg::set_wall_text, Pg::set_wall_hint, Pg::set_fans_state, Pg::set_fans_note, Pg::set_name, Pg::set_bio, Pg::set_err] {
+        for f in [Pg::set_game, Pg::set_song, Pg::set_fans_state, Pg::set_fans_note, Pg::set_name, Pg::set_bio, Pg::set_err] {
             f(&g, "".into());
         }
         g.set_sort("new".into());
-        for f in [Pg::set_more, Pg::set_busy, Pg::set_newer, Pg::set_follows, Pg::set_blocked, Pg::set_song_on, Pg::set_wall_can] {
+        for f in [Pg::set_more, Pg::set_busy, Pg::set_newer, Pg::set_follows, Pg::set_blocked, Pg::set_song_on] {
             f(&g, false);
         }
         g.set_avatar(-1);
@@ -1178,6 +1189,7 @@ pub mod page {
                 Ok(()) => crate::toast(a, "Link copied"),
                 Err(e) => crate::toast(a, e),
             },
+            Act::At(t) => crate::lib_net::copy_text(&t).unwrap_or_else(|e| crate::toast(a, e)),
             Act::Customise => crate::web_hand::open("/customize"),
             Act::Edit => (close(a), crate::cloud::open_settings_at(a, "profile")).1,
             Act::Report => crate::open_url(&format!("{SITE}/report?u={u}")),
@@ -1185,7 +1197,7 @@ pub mod page {
             Act::Clip(id) => crate::open_url(&format!("{SITE}/s/{id}")),
             Act::Link(l) => crate::open_url(&l),
             Act::Profile(p) => open(a, &p),
-            Act::Retry => load(a, gen, &u),
+            Act::Retry => show(a, &u, with(|p| std::mem::take(&mut p.before)).unwrap_or_default()),
             Act::Follow => follow(a, gen, &u),
             Act::Block => block(a, gen, &u),
             Act::Fans => fans(a, gen, &u),
@@ -1198,11 +1210,30 @@ pub mod page {
                 });
             }
             Act::Song => song(a),
-            Act::Wall => wall(a, gen),
-            Act::Post(t) => post(a, gen, &u, t),
+            Act::Volume(v, keep) => {
+                g.set_song_vol(v as i32);
+                with(|p| p.mpv.as_ref().iter().for_each(|m| m.volume(v)));
+                if keep {
+                    crate::page_song::keep(v);
+                }
+            }
+            Act::SongTo(to) => {
+                with(|p| p.mpv.as_ref().iter().for_each(|m| m.seek(to)));
+            }
+            Act::Wall => crate::lib_profile_look::wall::load(a, &u),
             Act::Game(name) => {
-                g.set_game(name.into());
-                clips(a, gen, &u, 1);
+                g.set_game(name.as_str().into());
+                let sort = g.get_sort().to_string();
+                // every clip is here already: nothing to wait for
+                match with(|p| p.all.of(&p.clips.iter().collect::<Vec<_>>(), &name, &sort)).flatten() {
+                    Some(list) => {
+                        with(|p| (p.asked, p.shown) = (1, (name, sort)));
+                        g.set_busy(false);
+                        g.set_more(false);
+                        show_clips(a, list);
+                    }
+                    None => clips(a, gen, &u, 1),
+                }
             }
             Act::Sort(s) => {
                 g.set_sort(s.into());
@@ -1215,6 +1246,26 @@ pub mod page {
                 clips(a, gen, &u, next);
             }
         }
+    }
+
+    /// the list is these clips now: the ones that stay slide there
+    fn show_clips(a: &AppWindow, list: Vec<PgClip>) {
+        let g = a.global::<Pg>();
+        g.set_flow(true);
+        g.set_clips_shown(list.len() as i32);
+        with(|p| {
+            let mut had: Vec<PgClip> = p.clips.iter().collect();
+            if had.len() > flow::MOST {
+                let gone = had.iter().filter(|c| !c.shown && c.pic >= 0).map(|c| c.pic).collect();
+                had.retain(|c| c.shown);
+                let_go(p, gone);
+                p.all.forget();
+                p.clips.set_vec(had.clone());
+            }
+            for (i, c) in flow::turn(&had, list).into_iter().enumerate() {
+                if i < had.len() { p.clips.set_row_data(i, c); } else { p.clips.push(c); }
+            }
+        });
     }
 
     /// the clips of a game, in an order, or the next sixty
@@ -1245,23 +1296,31 @@ pub mod page {
                     return;
                 }
             };
-            with(|p| {
+            let more = c["more"] == true;
+            let n = with(|p| {
                 // places go on from the ones the page has: a picture's place never changes hands
                 let mut pics = Pics { list: vec![(String::new(), 0); p.slots.len()] };
-                let from = pics.list.len() as i32;
-                let new: Vec<PgClip> = c["clips"].as_array().map(|x| x.iter().take(60).map(|x| look::clip(x, None, &mut pics, &p.icons)).collect()).unwrap_or_default();
-                if page == 1 {
-                    let old = std::mem::take(&mut p.clip_slots);
-                    let_go(p, old);
-                    p.clips.set_vec(vec![]);
-                }
-                p.clip_slots.extend(from..pics.list.len() as i32);
+                let had: Vec<PgClip> = p.clips.iter().collect();
+                let mut new: Vec<PgClip> = c["clips"].as_array().into_iter().flatten().take(60).map(|x| {
+                    let was = pics.list.len();
+                    let c = look::clip(x, None, &mut pics, &p.icons);
+                    // a clip that keeps its row keeps its picture too
+                    if flow::keeps(&had, &c.id) { pics.list.truncate(was); }
+                    c
+                }).collect();
                 add_slots(p, pics);
-                p.clips.extend(new);
-                p.asked = page;
-                p.shown = (game, sort);
+                if game.is_empty() { p.all.heard(page, &sort, &new, more); } else if sort != p.shown.1 { p.all.forget(); }
+                (p.asked, p.shown) = (page, (game, sort));
+                if page > 1 {
+                    let mut now: Vec<PgClip> = had.into_iter().filter(|c| c.shown).collect();
+                    now.sort_by_key(|c| c.at);
+                    now.append(&mut new);
+                    new = now;
+                }
+                new
             });
-            g.set_more(c["more"] == true);
+            show_clips(&a, n.unwrap_or_default());
+            g.set_more(more);
         });
     }
 
@@ -1276,24 +1335,19 @@ pub mod page {
 
     fn follow(a: &AppWindow, gen: u64, u: &str) {
         let Some(t) = need_account(a) else { return };
-        let set = |a: &AppWindow, on: bool| {
+        let show = move |a: &AppWindow, on: bool| {
+            let g = a.global::<Pg>();
+            if !still(gen) || g.get_follows() == on {
+                return;
+            }
             let n = with(|p| {
                 p.fans = if on { p.fans + 1 } else { p.fans.saturating_sub(1) };
                 p.fans
             });
-            let g = a.global::<Pg>();
             g.set_follows(on);
             g.set_fans(crate::lib_profile::short(n.unwrap_or(0)).into());
         };
-        let on = !a.global::<Pg>().get_follows();
-        // shown at once, taken back when the server says no
-        set(a, on);
-        crate::lib_net::call_ui(a, "POST", "/follow", t, Some(json!({ "handle": u, "on": on })), move |a, r| {
-            if let (true, Err(e)) = (still(gen), r) {
-                set(a, !on);
-                crate::toast(a, crate::i18n::tr(&e));
-            }
-        });
+        crate::home_inbox::people::follow(a, t, u, !a.global::<Pg>().get_follows(), Rc::new(show));
     }
 
     fn block(a: &AppWindow, gen: u64, u: &str) {
@@ -1302,6 +1356,9 @@ pub mod page {
         let u2 = u.to_string();
         let send = move |a: &AppWindow| {
             crate::lib_net::call_ui(a, "POST", "/block", t, Some(json!({ "handle": u2, "on": on })), move |a, r| {
+                if r.is_ok() {
+                    crate::home_inbox::people::blocked(a, &u2, on);
+                }
                 if !still(gen) {
                     return;
                 }
@@ -1355,8 +1412,9 @@ pub mod page {
                     g.set_fans_note(match (people.is_empty(), hidden) {
                         (true, 0) => crate::i18n::tr("Nobody follows this page yet."),
                         (true, _) => crate::i18n::tr("Their followers chose not to be shown."),
+                        (false, 1) => crate::i18n::tr("And 1 more who keeps it private."),
                         (false, 0) => String::new(),
-                        (false, n) => crate::i18n::tr("and {} more").replace("{}", &n.to_string()),
+                        (false, n) => crate::i18n::tr("And {} more who keep it private.").replace("{}", &n.to_string()),
                     }.into());
                     g.set_people(model(people));
                 }
@@ -1377,86 +1435,6 @@ pub mod page {
         }
     }
 
-    // ---------- the wall ----------
-    fn wall(a: &AppWindow, gen: u64) {
-        let Some(u) = with(|p| p.u.clone()) else { return };
-        let g = a.global::<Pg>();
-        if g.get_wall_state() != "ready" {
-            g.set_wall_state("loading".into());
-        }
-        let t = token();
-        let signed = !t.is_empty();
-        crate::lib_net::call_ui(a, "GET", &format!("/u/{u}/wall"), t, None, move |a, r| {
-            if !still(gen) {
-                return;
-            }
-            let g = a.global::<Pg>();
-            let Ok(v) = r else {
-                g.set_wall_state("error".into());
-                return;
-            };
-            let all = v["comments"].as_array().cloned().unwrap_or_default();
-            let list = with(|p| {
-                let mut pics = Pics { list: vec![(String::new(), 0); p.slots.len()] };
-                let from = pics.list.len() as i32;
-                let out: Vec<PgSaid> = threads(&all).into_iter().take(200).map(|(c, reply)| {
-                    let by = person(&c["by"], &mut pics);
-                    let (clip, clip_id, note) = said(c);
-                    PgSaid { id: c["id"].to_string().into(), handle: by.handle, name: by.name, text: c["text"].as_str().unwrap_or("").into(), when: crate::i18n::tr(&crate::library::ago(at(&c["at"]))).into(), pic: by.pic, letter: by.letter, col: by.col, reply, clip: clip.into(), clip_id: clip_id.into(), note: note.into() }
-                }).collect();
-                let old = std::mem::replace(&mut p.wall_slots, (from..pics.list.len() as i32).collect());
-                let_go(p, old);
-                add_slots(p, pics);
-                out
-            });
-            g.set_wall(model(list.unwrap_or_default()));
-            let can = v["can"] == true;
-            g.set_wall_can(can);
-            g.set_wall_hint(if can {
-                String::new()
-            } else if !signed {
-                crate::i18n::tr("Sign in to Echo Cloud to write here.")
-            } else {
-                crate::i18n::tr("Only people {} follows can write here.").replace("{}", &format!("@{u}"))
-            }.into());
-            g.set_wall_state("ready".into());
-        });
-    }
-
-    fn post(a: &AppWindow, gen: u64, u: &str, text: String) {
-        let Some(t) = need_account(a) else { return };
-        if with(|p| std::mem::replace(&mut p.posting, true)) != Some(false) {
-            return;
-        }
-        let path = format!("/u/{u}/wall");
-        let u = u.to_string();
-        crate::lib_net::call_ui(a, "POST", &path, t.clone(), Some(json!({ "text": text.clone() })), move |a, r| {
-            if !still(gen) {
-                return;
-            }
-            with(|p| p.posting = false);
-            match r {
-                Ok(_) => {
-                    a.global::<Pg>().set_wall_text("".into());
-                    wall(a, gen);
-                }
-                // asked once, before the first comment; the server keeps the answer
-                Err(e) if e.contains("or older?") => {
-                    crate::confirm_box(a, &crate::i18n::tr(&e), "It's asked once, before your first comment.", "Yes, I am", move |a| {
-                        crate::lib_net::call_ui(a, "POST", "/my/age", t, Some(json!({})), move |a, r| {
-                            match r {
-                                Ok(_) if still(gen) => post(a, gen, &u, text),
-                                Ok(_) => {}
-                                Err(e) => crate::toast(a, crate::i18n::tr(&e)),
-                            }
-                        });
-                    });
-                }
-                Err(e) => crate::toast(a, crate::i18n::tr(&e)),
-            }
-        });
-    }
-
     /// The person's own song plays here, and only after a press; one on Spotify, YouTube or SoundCloud opens there.
     fn song(a: &AppWindow) {
         let g = a.global::<Pg>();
@@ -1465,20 +1443,11 @@ pub mod page {
             crate::open_url(&link);
             return;
         }
-        if let Some(on) = with(|p| p.mpv.as_ref().map(|m| {
-            let pause = m.get("pause").as_deref() != Some("yes");
-            m.set("pause", if pause { "yes" } else { "no" });
-            !pause
-        })).flatten() {
+        if let Some(on) = with(|p| p.mpv.as_ref().map(|m| m.press())).flatten() {
             g.set_song_on(on);
             return;
         }
-        let Ok(m) = crate::mpv::Mpv::new("no", None) else { return };
-        m.set("vid", "no");
-        // Echo's players stop on the last frame; here the end is the end, so beat() sees it and the button plays again
-        m.set("keep-open", "no");
-        m.set("volume", "50");
-        m.command(&["loadfile", &format!("{}{file}", crate::lib_net::ec_api())]);
+        let Some(m) = crate::page_song::Player::start(&format!("{}{file}", crate::lib_net::ec_api()), g.get_song_vol() as u32) else { return };
         with(|p| p.mpv = Some(m));
         g.set_song_on(true);
     }

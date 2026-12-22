@@ -69,9 +69,9 @@ fn voice_done(res: Result<String, String>) {
 /// What the row says afterwards
 fn answer(res: Result<String, String>, lang: &str) -> String {
     match res {
-        Ok(text) if text.trim().is_empty() => "× Heard nothing - is the mic muted, or too quiet?".to_string(),
-        Ok(text) if echo_core::voicecmd::is_clip_command(&text, lang) => format!("✓ Heard \"{}\" - Echo Clip It works.", text.trim()),
-        Ok(text) => format!("× Heard \"{}\" - not the command. Try \"Echo clip it\".", text.trim()),
+        Ok(text) if text.trim().is_empty() => "× Heard nothing. Check that the mic isn't muted or too quiet.".to_string(),
+        Ok(text) if echo_core::voicecmd::is_clip_command(&text, lang) => format!("✓ Heard \"{}\". Echo Clip It works.", text.trim()),
+        Ok(text) => format!("× Heard \"{}\", which isn't the command. Try \"Echo clip it\".", text.trim()),
         Err(e) => format!("× Couldn't test Echo Clip It: {}", e.chars().take(140).collect::<String>()),
     }
 }
@@ -83,7 +83,7 @@ mod tests {
     #[test]
     fn the_answer_says_whether_it_was_the_command() {
         assert!(answer(Ok("Echo, clip it!".into()), "en").starts_with('✓'));
-        assert!(answer(Ok("hello there".into()), "en").contains("not the command"));
+        assert!(answer(Ok("hello there".into()), "en").contains("isn't the command"));
         assert!(answer(Ok("  ".into()), "en").contains("Heard nothing"));
         assert!(answer(Err("no microphone found".into()), "en").ends_with("no microphone found"));
     }

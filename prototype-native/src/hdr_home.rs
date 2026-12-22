@@ -16,7 +16,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
 // ---------- KDE shortcut portal (Linux): KDE decides the keys ----------
-pub const KDE_TIP: &str = "Your desktop decides Echo's keys: change them in System Settings > Shortcuts > Echo";
+pub const KDE_TIP: &str = "Your desktop sets Echo's keys. Change them in System Settings > Shortcuts > Echo";
 
 thread_local! {
     /// Echo's key setting -> the key KDE uses ("" = none); None = not using KDE's portal (Windows: always None)
@@ -133,7 +133,7 @@ pub fn wire(a: &AppWindow, refresh: Rc<dyn Fn()>) {
             "never" => {
                 a.global::<S>().invoke_set("on_this_day".into(), "false".into());
                 a.global::<Otd>().set_show(false);
-                crate::toast(&a, "Turned off - switch it back on in Settings → App");
+                crate::toast(&a, "Turned off. You can turn it on again in Settings → Appearance.");
             }
             _ => {}
         }

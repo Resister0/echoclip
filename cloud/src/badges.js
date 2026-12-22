@@ -3,6 +3,7 @@
 import { offPolar } from "./planstate.js";
 import { earnedOf, reached } from "./earned.js";
 import { book, bookOf } from "./badgebook.js";
+import { dbKey } from "./dbretry.js";
 const now = () => Math.floor(Date.now() / 1000);
 /// paying for Premium before this day gives the Early Premium badge for good
 export const EARLY_SUPPORT = Date.UTC(2027, 6, 1) / 1000;
@@ -111,13 +112,13 @@ export const markOf = (b) => ({ name: b.name, icon: b.icon, color: b.color, cls:
 /// Everybody whose profile looks are drawn without a plan: the team and testers (the same people as perks() in index.js, for a
 /// whole list at once). Kept a minute.
 const looks = new WeakMap();
-export const forgetLooks = (env) => looks.delete(env.DB);
+export const forgetLooks = (env) => looks.delete(dbKey(env));
 export async function lookFree(env) {
-  const have = looks.get(env.DB), t = now();
+  const have = looks.get(dbKey(env)), t = now();
   if (have && have.at > t - 60) return have.ids;
   const all = async (q) => { try { return (await env.DB.prepare(q).all()).results || []; } catch { return []; } };
   const ids = new Set([...await all("SELECT user_id FROM badges WHERE badge IN ('founder', 'admin', 'mod', 'team', 'tester')"), ...await all("SELECT user_id FROM mods")].map((r) => r.user_id));
-  looks.set(env.DB, { at: t, ids });
+  looks.set(dbKey(env), { at: t, ids });
   return ids;
 }
 

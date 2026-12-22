@@ -501,27 +501,40 @@ fn dir_base() -> PathBuf {
 /// outside what the sandbox may write, so every save failed. Windows stays ~/Videos on purpose: its Videos known folder
 /// is often inside OneDrive, which would upload every clip.
 pub fn videos_dir() -> PathBuf {
+    user_folder("XDG_VIDEOS_DIR", "Videos")
+}
+
+/// The Downloads folder, looked up the same way. The Flatpak may only write to Videos, so there it's that one.
+pub fn downloads_dir() -> PathBuf {
+    if std::env::var_os("FLATPAK_ID").is_some() {
+        return videos_dir();
+    }
+    user_folder("XDG_DOWNLOAD_DIR", "Downloads")
+}
+
+#[cfg_attr(not(target_os = "linux"), allow(unused_variables))]
+fn user_folder(key: &str, plain: &str) -> PathBuf {
     let home = PathBuf::from(std::env::var("USERPROFILE").or_else(|_| std::env::var("HOME")).unwrap_or_else(|_| ".".into()));
     #[cfg(target_os = "linux")]
     {
-        if let Some(d) = std::env::var("XDG_VIDEOS_DIR").ok().filter(|d| !d.is_empty()) {
+        if let Some(d) = std::env::var(key).ok().filter(|d| !d.is_empty()) {
             return PathBuf::from(d);
         }
         // the Flatpak's XDG_CONFIG_HOME is its own; the host's user-dirs.dirs is shown in the sandbox at ~/.config
         let cfg = std::env::var("XDG_CONFIG_HOME").ok().filter(|d| !d.is_empty()).map(PathBuf::from);
         for f in cfg.into_iter().chain([home.join(".config")]).map(|d| d.join("user-dirs.dirs")) {
-            if let Some(d) = fs::read_to_string(&f).ok().and_then(|t| videos_in_user_dirs(&t, &home)) {
+            if let Some(d) = fs::read_to_string(&f).ok().and_then(|t| in_user_dirs(&t, key, &home)) {
                 return d;
             }
         }
     }
-    home.join("Videos")
+    home.join(plain)
 }
 
-/// XDG_VIDEOS_DIR from a user-dirs.dirs text ("$HOME/Vidéos"); None when missing or it is the home folder itself
-/// (the spec's way to say "no Videos folder")
-pub fn videos_in_user_dirs(text: &str, home: &std::path::Path) -> Option<PathBuf> {
-    let v = text.lines().map(str::trim).find_map(|l| l.strip_prefix("XDG_VIDEOS_DIR="))?.trim().trim_matches('"');
+/// One folder from a user-dirs.dirs text (XDG_VIDEOS_DIR="$HOME/Vidéos"); None when missing or it is the home folder itself
+/// (the spec's way to say "no such folder")
+pub fn in_user_dirs(text: &str, key: &str, home: &std::path::Path) -> Option<PathBuf> {
+    let v = text.lines().map(str::trim).find_map(|l| l.strip_prefix(key)?.strip_prefix('='))?.trim().trim_matches('"');
     let p = if let Some(r) = v.strip_prefix("$HOME") { home.join(r.trim_start_matches('/')) } else { PathBuf::from(v) };
     (p.is_absolute() && p != home).then_some(p)
 }
@@ -990,11 +1003,12 @@ mod folder_tests {
     #[test]
     fn the_videos_folder_follows_user_dirs() {
         let home = std::path::Path::new("/home/ana");
-        assert_eq!(super::videos_in_user_dirs("XDG_DESKTOP_DIR=\"$HOME/Bureau\"\nXDG_VIDEOS_DIR=\"$HOME/Vidéos\"\n", home),
+        assert_eq!(super::in_user_dirs("XDG_DESKTOP_DIR=\"$HOME/Bureau\"\nXDG_VIDEOS_DIR=\"$HOME/Vidéos\"\n", "XDG_VIDEOS_DIR", home),
             Some(home.join("Vidéos")));
-        assert_eq!(super::videos_in_user_dirs("XDG_VIDEOS_DIR=\"/data/Видео\"", home), Some("/data/Видео".into()));
-        assert_eq!(super::videos_in_user_dirs("XDG_VIDEOS_DIR=\"$HOME/\"", home), None, "the home folder = none");
-        assert_eq!(super::videos_in_user_dirs("# nothing\n", home), None);
+        assert_eq!(super::in_user_dirs("XDG_VIDEOS_DIR=\"/data/Видео\"", "XDG_VIDEOS_DIR", home), Some("/data/Видео".into()));
+        assert_eq!(super::in_user_dirs("XDG_VIDEOS_DIR=\"$HOME/\"", "XDG_VIDEOS_DIR", home), None, "the home folder = none");
+        assert_eq!(super::in_user_dirs("XDG_DOWNLOAD_DIR=\"$HOME/Téléchargements\"\n", "XDG_DOWNLOAD_DIR", home), Some(home.join("Téléchargements")));
+        assert_eq!(super::in_user_dirs("# nothing\n", "XDG_VIDEOS_DIR", home), None);
     }
 
     use super::*;

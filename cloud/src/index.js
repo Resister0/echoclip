@@ -2,22 +2,25 @@
 // share links and the admin page's numbers. Routes are listed in ROUTES; each group lives in its own module.
 import { DISPOSABLE } from "./disposable.js";
 import { CLIP_THUMB_TABLES, thumbsHave, thumbsGet, thumbsPut, dropClipThumbs, moveClipThumb, dropUserThumbs } from "./clip_thumbs.js";
-import { nameLook } from "./theme.js";
 import { WALL_COLUMNS, wallTalk, wallWrite } from "./wall.js";
 import { LOOKS, lookKeys } from "./interest.js";
 import { LOOK_COLUMNS, lookCard, lookDrop, lookFile, lookMe, lookMedia, lookSave } from "./look.js";
 import { profilePage } from "./profilepage.js";
 import { appPageRoutes } from "./apppage.js";
-import { appCommunityRoutes, appCommunitySigned, communityReady } from "./appcommunity.js";
+import { appCommunityRoutes, appCommunitySigned, mayAsk } from "./appcommunity.js";
 import { EARNED_TABLES, pickTops } from "./earned.js";
 import { BADGE_COLUMNS, BADGE_TABLES, PINS_PREMIUM, PROFILE_COLUMNS, SUPPORTER_COLUMNS, BADGE_TIP_CSS, badgeHtml as badgeHtml1, badgeSet, badgesOf, orderEvent, supporterOf, teamLevel, isTester } from "./badges.js";
 import { MOD_COLUMNS, MOD_TABLES, NO_MAIL, SHARE_COLUMNS, ROLE_NAMES, allowedTo, checkProfile, checkTitle, liftOld, modMore, reported, rightsOf, suspendedText, suspension } from "./mod.js";
-import { LINK_COLUMNS, LINK_INDEX, LINK_TABLES, SHARE_NAME, cleanNumbers, countDay, linkNumbers, linkSave, myLinks, openLink, opened, usedUp } from "./links.js";
+import { LINK_COLUMNS, LINK_INDEX, LINK_TABLES, SHARE_NAME, cleanNumbers, countDay, linkNumbers, linkSave, myLinks, openLink, opened, usedUp, goneLinks, keyOfLink, endLinks, openAgain } from "./links.js";
 import { aboutHtml, folderGame } from "./cliptext.js";
 import { shareByline } from "./byline.js";
-import { COMMENT_COLUMNS, USER_COLUMNS, SOCIAL_COLUMNS, SOCIAL_INDEX, SOCIAL_TABLES, cleanSocial, comment, commentLike, commentOf, commentRemove, dropSocial, enough, following, gameIconOf, isPublic, like, list, setAge, setBlock, setPublic, talk } from "./social.js";
+import { COMMENT_COLUMNS, USER_COLUMNS, SOCIAL_COLUMNS, SOCIAL_INDEX, SOCIAL_TABLES, cleanSocial, comment, commentLike, commentOf, commentRemove, dropSocial, enough, following, isPublic, like, list, setAge, setBlock, setPublic, talk } from "./social.js";
 import { FOOTER as SHELL_FOOTER, HEAD as SHELL_HEAD, HEADER as SHELL_HEADER } from "./site-shell.js";
-import { SIDE_CSS, ago, clipCard, clipSide, clipsPage, findJson, short } from "./feed.js";
+import { SIDE_CSS, ago, clipCard, clipsPage, findJson, short } from "./feed.js";
+import { aroundClip } from "./clippage.js";
+import { extras, keepFor } from "./extras.js";
+import { trouble } from "./trouble.js";
+import { writeProfile } from "./profilewrite.js";
 /// pages the Worker makes with the site's own header and footer: its stylesheets, its scripts and the theme line before them
 const SITE_CSP = "default-src 'none'; script-src 'self' 'sha256-ixmgL8FRSqbaZ57vH9PG6ncXs4GVVUtMnUxtOdfhEv4='; connect-src 'self'; media-src 'self' blob:; img-src 'self' data: blob:; font-src 'self' data:; style-src 'self' 'unsafe-inline'; manifest-src 'self'; base-uri 'none'; form-action 'none'";
 import { peopleList, peopleRoutes } from "./people.js";
@@ -47,7 +50,10 @@ import { SWAP_STALE_COLUMN, endStale, hiddenPlays, oldContentGoes } from "./stal
 import { fixedFlag, updateUrl } from "./updurl.js"; // 16 Dec 2026: updates download the fixed copy
 import { changelogPage } from "./changelog.js";
 import { clipVideoData } from "./clipdata.js";
-import { discordCard } from "./linkcard.js";
+import { discordCard, STRIP } from "./linkcard.js";
+import { glowFile } from "./glow.js";
+import { lassoStrip, lassoTag } from "./lassocard.js";
+import { nameStrip } from "./namestrip.js";
 import { indexNow } from "./indexnow.js";
 import { pcBack } from "./pcback.js";
 import { followersOf, askLists } from "./followers.js";
@@ -57,7 +63,7 @@ import { picNo } from "./picno.js";
 import { STORE_PATH, storeInstaller } from "./storedl.js";
 import { dropOldLogs, logSender } from "./logref.js";
 import { monthProblem, noteNew, runNewAccWatch } from "./newacc.js";
-import { dailyTidy, healthRoutes, onceThisVersion } from "./schema.js";
+import { addColumns, dailyTidy, healthRoutes, onceThisVersion } from "./schema.js";
 import { isStaffAdmin, staffRoutes } from "./staff.js";
 import { WorkerEntrypoint } from "cloudflare:workers";
 // Echo Cloud server: sign in with an email code, usage / quota, and short-lived R2 keys that only
@@ -188,6 +194,8 @@ async function sendCode(env, email, code) {
   return r.ok;
 }
 
+/// Who is signed in, or null when nobody is (no token, or a session that ended). It throws when the database can't say: a
+/// caller answers that with an error and never as "signed out", or the page would show somebody as a stranger.
 async function userFromToken(req, env) {
   const h = req.headers.get("authorization") || "";
   const token = h.startsWith("Bearer ") ? h.slice(7).trim() : "";
@@ -195,14 +203,16 @@ async function userFromToken(req, env) {
   const th = await sha256(token);
   const s = await env.DB.prepare("SELECT user_id, last_seen FROM sessions WHERE token_hash = ?").bind(th).first();
   if (!s) return null;
+  // both writes are only housekeeping: one that fails must not stop a call that would have worked without it
+  const tidy = (q) => q.run().catch((e) => console.log("session not updated:", e && e.message));
   if (s.last_seen < now() - SESSION_DAYS * 86400) {
-    await env.DB.prepare("DELETE FROM sessions WHERE token_hash = ?").bind(th).run();
+    await tidy(env.DB.prepare("DELETE FROM sessions WHERE token_hash = ?").bind(th));
     return null;
   }
-  // the admin page's own session (adm_, refreshes every 5 min) doesn't make the admin an active Echo Cloud user
-  // (21 Nov 2026 review); it still expires like any session, so it gets a touch at most once a day
-  if (!token.startsWith("adm_") || s.last_seen < now() - 86400)
-    await env.DB.prepare("UPDATE sessions SET last_seen = ? WHERE token_hash = ?").bind(now(), th).run();
+  // at most once an hour (22 Dec 2026, was on every call); the admin page's own session (adm_, refreshes every 5 min)
+  // doesn't make the admin an active Echo Cloud user, so it gets a touch at most once a day
+  if (s.last_seen < now() - (token.startsWith("adm_") ? 86400 : 3600))
+    await tidy(env.DB.prepare("UPDATE sessions SET last_seen = ? WHERE token_hash = ?").bind(now(), th));
   return env.DB.prepare("SELECT * FROM users WHERE id = ?").bind(s.user_id).first();
 }
 
@@ -302,7 +312,6 @@ async function authVerify(req, env) {
     await env.DB.prepare("UPDATE codes SET tries = tries + 1 WHERE email = ?").bind(inbox).run();
     return fail("Wrong code");
   }
-  await env.DB.prepare("DELETE FROM codes WHERE email = ?").bind(inbox).run();
   // the account of this address - for Gmail also of the same inbox written differently (dots / +tag / googlemail)
   let user = await accountFor(env, email);
   if (!user && emailProblem(email)) return fail(emailProblem(email));
@@ -323,10 +332,12 @@ async function authVerify(req, env) {
   // the admin signing in on /mod also gets an admin session (modFrom lets it in)
   // a sign-in on the website starts with "site_": it reads the moderator pages, never /admin
   const token = (b.admin || (b.mod && isAdminEmail(env, email)) ? "adm_" : b.site ? "site_" : "") + randomHex(32);
-  await env.DB.prepare("INSERT INTO sessions (token_hash, user_id, created, last_seen) VALUES (?, ?, ?, ?)")
-    .bind(await sha256(token), user.id, now(), now()).run();
+  // the code is used up by the sign-in itself, both or neither: after an error on the way the same code still works
+  await env.DB.batch([
+    env.DB.prepare("INSERT INTO sessions (token_hash, user_id, created, last_seen) VALUES (?, ?, ?, ?)").bind(await sha256(token), user.id, now(), now()),
+    env.DB.prepare("DELETE FROM codes WHERE email = ?").bind(inbox)]);
   if (token.startsWith("site_")) await noteSigned(env, user.id, "email");
-  return json({ token, ...(made ? { made } : {}), ...me(user, await usage(env, user)) });
+  return json({ token, ...(made ? { made } : {}), ...me(user, await extras("sign-in")("the space used", () => usage(env, user), user.used_bytes)) });
 }
 
 // ----- Lasso share links without an account (21 Nov 2026) -----
@@ -948,8 +959,9 @@ async function shareOnlyUnused(env, key) {
 /// "Stop sharing": the link stops working, the clip stays (a share copy made just for the link is deleted, and so is
 /// a clip that was uploaded only for this link - cloud-savings)
 async function unshare(req, user, env) {
-  const key = userKey(user, (await body(req)).path);
-  if (!key) return fail("Bad clip path");
+  const b = await body(req);
+  const key = b.id ? await keyOfLink(env, user, b.id) : userKey(user, b.path);
+  if (!key) return b.id ? fail("That link is gone", 404) : fail("Bad clip path");
   const rows = (await env.DB.prepare("SELECT id FROM shares WHERE key = ? AND user_id = ?").bind(key, user.id).all()).results || [];
   // a clip uploaded only for its link (cloud-savings): the link stops now (expired), the clip goes with the next daily
   // cleanup - a day for Echo to say it's kept (/keep: the PC copy was deleted meanwhile, it became a favourite…)
@@ -963,7 +975,7 @@ async function unshare(req, user, env) {
     return json({ ok: true, removed: rows.length, copy_deleted: true, upload_deleted: true });
   }
   if (rows.length && so && so.share_only && !isShareCopy(key)) {
-    await env.DB.prepare("UPDATE shares SET expires = ? WHERE key = ? AND user_id = ?").bind(now() - 1, key, user.id).run();
+    await endLinks(env, user, rows.map((r) => r.id), now() - 1);
     return json({ ok: true, removed: rows.length, copy_deleted: false });
   }
   for (const r of rows) await env.BUCKET.delete([`thumbs/${r.id}.jpg`, `pv/${r.id}.mp4`]);
@@ -1786,10 +1798,7 @@ async function profileSave(req, user, env, origin) {
   const name = cleanText(b.name, 32) || handle, bio = cleanText(b.bio, 160), color = cleanColor(b.color), t = now();
   const no = await checkProfile(env, { handle, old: mine, name, bio });
   if (no) return fail(no);
-  if (old) await env.DB.prepare("UPDATE profiles SET handle = ?, name = ?, bio = ?, color = ?, updated = ? WHERE user_id = ?").bind(handle, name, bio, color, t, user.id).run();
-  // reports follow somebody who changes their @name
-  if (old && !mine) await env.DB.prepare("UPDATE reports SET target = ? WHERE kind = 'u' AND target = ?").bind(handle, old.handle).run();
-  if (!old) await env.DB.prepare("INSERT INTO profiles (user_id, handle, name, bio, color, avatar, created, updated, fshow) VALUES (?, ?, ?, ?, ?, 0, ?, ?, 1)").bind(user.id, handle, name, bio, color, t, t).run();
+  if (!(await writeProfile(env, user.id, old, { handle, name, bio, color }, t))) return fail("That @name is taken - pick another", 409);
   // the second banner colour and the ring come with Echo Premium
   if (b.color2 !== undefined || b.ring !== undefined) {
     const pro = await perks(env, user);
@@ -1864,13 +1873,17 @@ async function avatarFile(env, handle) {
   return new Response(o.body, { headers: { "content-type": "image/jpeg", "cache-control": "public, max-age=31536000, immutable", "x-content-type-options": "nosniff" } });
 }
 
-/// every badge as a small icon, for the line "by ..." on a share page (the same ones the profile shows)
-async function smallBadges(env, prof) {
-  if (!prof) return "";
+/// somebody's badges and since when they have Premium, the same ones the profile shows; null = no account
+async function badgesFor(env, prof) {
   const owner = await env.DB.prepare("SELECT id, email, polar_sub, sub_cents, plan_until FROM users WHERE id = ?").bind(prof.user_id).first();
-  if (!owner) return "";
+  if (!owner) return null;
   const sup = await supporter(env, owner);
-  return (await badgesOf(env, prof, sup)).map((m) => badgeHtml1(m, sup.since, prof.created)).join("");
+  return { badges: await badgesOf(env, prof, sup), premiumSince: sup.since, since: prof.created };
+}
+/// every badge as a small icon, for the line "by ..." on a share page
+async function smallBadges(env, prof) {
+  const b = prof && await badgesFor(env, prof);
+  return b ? b.badges.map((m) => badgeHtml1(m, b.premiumSince, b.since)).join("") : "";
 }
 
 /// what echoclip.link/u/<handle> needs from here (profilepage.js; the list it draws: profilelist.js)
@@ -2061,75 +2074,58 @@ async function setUpTables(env) {
     env.DB.prepare("UPDATE users SET quota_bytes = ? WHERE plan = 'free' AND quota_bytes = ?").bind(Number(env.FREE_GB || 5) * GB, Number(env.FREE_GB || 5) * 1024 ** 3),
   ]);
   // paid plans (Polar): which subscription gave the quota, and until when it's paid
-  const cols = new Set(((await env.DB.prepare("PRAGMA table_info(users)").all()).results || []).map((c) => c.name));
-  for (const [c, type] of [["polar_sub", "TEXT"], ["plan_until", "INTEGER NOT NULL DEFAULT 0"], ["polar_at", "INTEGER NOT NULL DEFAULT 0"],
+  await addColumns(env, "users", [["polar_sub", "TEXT"], ["plan_until", "INTEGER NOT NULL DEFAULT 0"], ["polar_at", "INTEGER NOT NULL DEFAULT 0"],
     // over the plan: since when (0 = not), which email went out (1 = warning, 2 = reminder, 3 = removing), files removed so far
     ["over_since", "INTEGER NOT NULL DEFAULT 0"], ["over_stage", "INTEGER NOT NULL DEFAULT 0"], ["over_removed", "INTEGER NOT NULL DEFAULT 0"],
     // what the subscription really pays per month after discounts, in cents (-1 = not known yet: older subscription)
     ["sub_cents", "INTEGER NOT NULL DEFAULT -1"], ["sub_currency", "TEXT"],
     // a cancelled plan: the day it stops (0 = it renews)
-    ["plan_ends", "INTEGER NOT NULL DEFAULT 0"], ...USER_COLUMNS, ...DISCORD_COLUMNS, ...PLAN_COLUMNS]) {
-    if (!cols.has(c)) await env.DB.prepare(`ALTER TABLE users ADD COLUMN ${c} ${type}`).run();
-  }
+    ["plan_ends", "INTEGER NOT NULL DEFAULT 0"], ...USER_COLUMNS, ...DISCORD_COLUMNS, ...PLAN_COLUMNS]);
   for (const q of PLAN_BACKFILL) await env.DB.prepare(q).run();
-  const dacols = new Set(((await env.DB.prepare("PRAGMA table_info(discord_auth)").all()).results || []).map((c) => c.name));
-  for (const [c, type] of DISCORD_AUTH_COLUMNS) if (!dacols.has(c)) await env.DB.prepare(`ALTER TABLE discord_auth ADD COLUMN ${c} ${type}`).run();
-  const docols = new Set(((await env.DB.prepare("PRAGMA table_info(discord_out)").all()).results || []).map((r) => r.name));
-  for (const [c, type] of OUT_COLUMNS) if (!docols.has(c)) await env.DB.prepare(`ALTER TABLE discord_out ADD COLUMN ${c} ${type}`).run();
-  const sucols = new Set(((await env.DB.prepare("PRAGMA table_info(supporters)").all()).results || []).map((c) => c.name));
-  const cocols = new Set(((await env.DB.prepare("PRAGMA table_info(coinpays)").all()).results || []).map((r) => r.name));
-  for (const [c, type] of COIN_COLUMNS) if (!cocols.has(c)) await env.DB.prepare(`ALTER TABLE coinpays ADD COLUMN ${c} ${type}`).run();
-  for (const [c, type] of SUPPORTER_COLUMNS) if (!sucols.has(c)) await env.DB.prepare(`ALTER TABLE supporters ADD COLUMN ${c} ${type}`).run();
-  const bdcols = new Set(((await env.DB.prepare("PRAGMA table_info(badges)").all()).results || []).map((c) => c.name));
-  for (const [c, type] of BADGE_COLUMNS) if (!bdcols.has(c)) await env.DB.prepare(`ALTER TABLE badges ADD COLUMN ${c} ${type}`).run();
-  const prcols = new Set(((await env.DB.prepare("PRAGMA table_info(profiles)").all()).results || []).map((c) => c.name));
-  for (const [c, type] of [...PROFILE_COLUMNS, ...LOOK_COLUMNS, ...WALL_COLUMNS, ...SETTINGS_COLUMNS]) if (!prcols.has(c)) await env.DB.prepare(`ALTER TABLE profiles ADD COLUMN ${c} ${type}`).run();
-  const cmcols = new Set(((await env.DB.prepare("PRAGMA table_info(comments)").all()).results || []).map((c) => c.name));
-  for (const [c, type] of COMMENT_COLUMNS) if (!cmcols.has(c)) await env.DB.prepare(`ALTER TABLE comments ADD COLUMN ${c} ${type}`).run();
+  await addColumns(env, "discord_auth", DISCORD_AUTH_COLUMNS);
+  await addColumns(env, "discord_out", OUT_COLUMNS);
+  await addColumns(env, "coinpays", COIN_COLUMNS);
+  await addColumns(env, "supporters", SUPPORTER_COLUMNS);
+  await addColumns(env, "badges", BADGE_COLUMNS);
+  await addColumns(env, "profiles", [...PROFILE_COLUMNS, ...LOOK_COLUMNS, ...WALL_COLUMNS, ...SETTINGS_COLUMNS]);
+  await addColumns(env, "comments", COMMENT_COLUMNS);
   // share pages (Discord / browser embeds): clip title, size, length and whether a thumbnail was uploaded
-  const scols = new Set(((await env.DB.prepare("PRAGMA table_info(shares)").all()).results || []).map((c) => c.name));
-  for (const [c, type] of [["title", "TEXT"], ["w", "INTEGER NOT NULL DEFAULT 0"], ["h", "INTEGER NOT NULL DEFAULT 0"], ["dur", "REAL NOT NULL DEFAULT 0"], ["thumb", "INTEGER NOT NULL DEFAULT 0"], ["wm", "TEXT"],
+  await addColumns(env, "shares", [["title", "TEXT"], ["w", "INTEGER NOT NULL DEFAULT 0"], ["h", "INTEGER NOT NULL DEFAULT 0"], ["dur", "REAL NOT NULL DEFAULT 0"], ["thumb", "INTEGER NOT NULL DEFAULT 0"], ["wm", "TEXT"],
     // how often the share page's video was played (once per viewer per day; Discord's inline player can't be counted)
     ["views", "INTEGER NOT NULL DEFAULT 0"],
     // Lasso (13 Nov 2026): kind = clip / image, once = view-once link, mime = what the picture really is
     ["kind", "TEXT NOT NULL DEFAULT 'clip'"], ["once", "INTEGER NOT NULL DEFAULT 0"], ["mime", "TEXT"],
     // view-once: when a viewer pressed "View" (0 = not yet); from then on the link's short window can't be reset
-    ["viewed_at", "INTEGER NOT NULL DEFAULT 0"], ...SHARE_COLUMNS, ...LINK_COLUMNS, ...SOCIAL_COLUMNS, ...FACT_COLUMNS]) {
-    if (!scols.has(c)) await env.DB.prepare(`ALTER TABLE shares ADD COLUMN ${c} ${type}`).run();
-  }
-  if (!scols.has("slug")) await env.DB.prepare(LINK_INDEX).run();
-  if (!scols.has("public")) await env.DB.prepare(SOCIAL_INDEX).run();
-  // 10 Nov 2026: what Echo was doing in those minutes; rows from before = "mixed"
-  const pcols = new Set(((await env.DB.prepare("PRAGMA table_info(perf)").all()).results || []).map((c) => c.name));
-  if (!pcols.has("state")) await env.DB.prepare("ALTER TABLE perf ADD COLUMN state TEXT NOT NULL DEFAULT 'mixed'").run();
+    ["viewed_at", "INTEGER NOT NULL DEFAULT 0"], ...SHARE_COLUMNS, ...LINK_COLUMNS, ...SOCIAL_COLUMNS, ...FACT_COLUMNS]);
+  // every time, not only next to a new column: a setup that stopped in between left them out for good
+  await env.DB.batch([LINK_INDEX, SOCIAL_INDEX].map((q) => env.DB.prepare(q)));
   // 18 Nov 2026: update channel per PC (countApp); NULL = counted before this
-  const ucols = new Set(((await env.DB.prepare("PRAGMA table_info(upc)").all()).results || []).map((c) => c.name));
-  if (!ucols.has("ch")) await env.DB.prepare("ALTER TABLE upc ADD COLUMN ch TEXT").run();
-  // VRAM (12 Nov 2026): graphics-card memory MB, average / peak; NULL = not measured (Linux, Echo before 2.0.7)
-  for (const c of ["g", "gp"]) if (!pcols.has(c)) await env.DB.prepare(`ALTER TABLE perf ADD COLUMN ${c} INTEGER`).run();
-  // 17 Nov 2026 (Echo 2.0.11+): Echo's own process CPU % x10 (all / recording minutes; the rest is its ffmpeg) and the
-  // exact encoder of the zero-copy pipeline (Windows). NULL = older Echo
-  for (const [c, type] of [["ce", "INTEGER"], ["rce", "INTEGER"], ["encn", "TEXT"]]) if (!pcols.has(c)) await env.DB.prepare(`ALTER TABLE perf ADD COLUMN ${c} ${type}`).run();
-  // 21 Nov 2026 (newer Echo, x_<state>): where that state's CPU went, % x10 - recorder helpers (ffmpeg / gpu-screen-recorder),
-  // other child processes (jobs), and in Echo's own process the window thread, capture + encoder thread, audio mixer
-  for (const c of ["xr", "xj", "xu", "xc", "xa"]) if (!pcols.has(c)) await env.DB.prepare(`ALTER TABLE perf ADD COLUMN ${c} INTEGER`).run();
-  // ... and how its player decoded the last clip ("d3d11va h264", "no hevc" = on the processor)
-  if (!pcols.has("pdec")) await env.DB.prepare("ALTER TABLE perf ADD COLUMN pdec TEXT").run();
-  // 22 Nov 2026: the recorder ffmpeg's audio work ("48000 Hz, 2 ch, 3 tracks, no mic filter") - its CPU on some PCs
-  if (!pcols.has("aud")) await env.DB.prepare("ALTER TABLE perf ADD COLUMN aud TEXT").run();
+  await addColumns(env, "upc", [["ch", "TEXT"]]);
+  await addColumns(env, "perf", [
+    // 10 Nov 2026: what Echo was doing in those minutes; rows from before = "mixed"
+    ["state", "TEXT NOT NULL DEFAULT 'mixed'"],
+    // VRAM (12 Nov 2026): graphics-card memory MB, average / peak; NULL = not measured (Linux, Echo before 2.0.7)
+    ["g", "INTEGER"], ["gp", "INTEGER"],
+    // 17 Nov 2026 (Echo 2.0.11+): Echo's own process CPU % x10 (all / recording minutes; the rest is its ffmpeg) and the
+    // exact encoder of the zero-copy pipeline (Windows). NULL = older Echo
+    ["ce", "INTEGER"], ["rce", "INTEGER"], ["encn", "TEXT"],
+    // 21 Nov 2026 (newer Echo, x_<state>): where that state's CPU went, % x10 - recorder helpers (ffmpeg / gpu-screen-recorder),
+    // other child processes (jobs), and in Echo's own process the window thread, capture + encoder thread, audio mixer
+    ...["xr", "xj", "xu", "xc", "xa"].map((c) => [c, "INTEGER"]),
+    // ... and how its player decoded the last clip ("d3d11va h264", "no hevc" = on the processor)
+    ["pdec", "TEXT"],
+    // 22 Nov 2026: the recorder ffmpeg's audio work ("48000 Hz, 2 ch, 3 tracks, no mic filter") - its CPU on some PCs
+    ["aud", "TEXT"]]);
   // 28 Nov 2026: the recorder's failed encoder tries (countPerf "encf"), one row per PC-day and error text
   await env.DB.prepare(`CREATE TABLE IF NOT EXISTS encfail (at INTEGER NOT NULL, day TEXT NOT NULL, h TEXT NOT NULL, os TEXT, ver TEXT,
     cpu TEXT, gpu TEXT, osname TEXT, enc TEXT, err TEXT NOT NULL, UNIQUE (day, h, err))`).run();
   // (18-21 Nov 2026 a one-off repair of encoder names with a stray "\u00c2" ran here at every Worker start and read the
   // whole perf table each time, 1.2M rows a day; the old rows are fixed and cleanEnc keeps new ones clean - removed)
-  // faster-share-links: what kind of file Echo uploaded (upload(): small / orig / keep; NULL = older Echo, unknown)
-  const ocols = new Set(((await env.DB.prepare("PRAGMA table_info(objects)").all()).results || []).map((c) => c.name));
-  if (!ocols.has("fmt")) await env.DB.prepare("ALTER TABLE objects ADD COLUMN fmt TEXT").run();
-  // Lasso (13 Nov 2026): when a picture's upload started (unix seconds; 0 = not a Lasso picture / unknown)
-  if (!ocols.has("uploaded_at")) await env.DB.prepare("ALTER TABLE objects ADD COLUMN uploaded_at INTEGER NOT NULL DEFAULT 0").run();
+  // faster-share-links: what kind of file Echo uploaded (upload(): small / orig / keep; NULL = older Echo, unknown), and for
+  // Lasso (13 Nov 2026) when a picture's upload started (unix seconds; 0 = not a Lasso picture / unknown)
+  await addColumns(env, "objects", [["fmt", "TEXT"], ["uploaded_at", "INTEGER NOT NULL DEFAULT 0"]]);
   // 16 Dec 2026: a swap whose clip changed while it was pending (stalecopy.js)
-  const swcols = new Set(((await env.DB.prepare("PRAGMA table_info(swaps)").all()).results || []).map((c) => c.name));
-  if (!swcols.has(SWAP_STALE_COLUMN)) await env.DB.prepare(`ALTER TABLE swaps ADD COLUMN ${SWAP_STALE_COLUMN} INTEGER NOT NULL DEFAULT 0`).run();
+  await addColumns(env, "swaps", [[SWAP_STALE_COLUMN, "INTEGER NOT NULL DEFAULT 0"]]);
   await modTables(env);
 }
 
@@ -2168,7 +2164,7 @@ async function share(req, user, env, origin) {
   if (old && old.hidden) return fail(`This clip's link was taken down: ${old.hidden_why || "it broke the rules"}. Questions: support@echoclip.link`, 403);
   let id = old && old.id;
   if (id) {
-    await env.DB.prepare("UPDATE shares SET expires = ? WHERE id = ?").bind(expires, id).run();
+    await openAgain(env, id, expires, now());
   } else {
     id = randomId();
     await env.DB.prepare("INSERT INTO shares (id, user_id, key, created, expires) VALUES (?, ?, ?, ?, ?)")
@@ -2256,7 +2252,7 @@ async function shareOpen(req, env, id) {
   const f = form ? await req.formData().catch(() => null) : null;
   let pass = false;
   if (!form) {
-    const who = await userFromToken(req, env).catch(() => null);
+    const who = await userFromToken(req, env);
     const row = who && (await env.DB.prepare("SELECT user_id FROM shares WHERE id = ?").bind(id).first());
     pass = !!who && ((row && row.user_id === who.id) || !!(await modFrom(req, env)));
     if (!pass) return fail("Not your clip", 403);
@@ -2281,7 +2277,7 @@ async function shareViews(req, user, env) {
       .bind(user.id, ...part).all()).results) || [];
     for (const r of rows) { views[r.id] = r.views || 0; if (r.named > 0) names[r.id] = { title: r.title, at: r.named }; }
   }
-  return json({ views, names });
+  return json({ views, names, gone: await goneLinks(env, user, ids) });
 }
 /// 26 Nov 2026: Discord plays a link's video only up to about 100 MB (users' reports, not documented) - over it a
 /// 465 MB share-first original got NO preview at all. Bigger files: a picture card (title + thumbnail) instead.
@@ -2397,7 +2393,7 @@ h1{font-weight:500;font-size:28px;line-height:1.15;letter-spacing:-.03em;word-br
 main.xp button.btn{font:inherit;font-weight:500;cursor:pointer}main.xp .btn.sq{width:44px;padding:0;justify-content:center}main.xp .btn.on{border-color:var(--p-accent,#7c5cff);background:rgba(var(--accent-rgb,124,92,255),.15);color:var(--ec-link,#cdbfff)}main.xp .btn.on svg{fill:currentColor}[hidden]{display:none!important}
 .fa{font-variant-numeric:tabular-nums}.by>a:has([style*="box-shadow"]){margin-left:4px}.fa .st.bad{color:#ff8b84}.fa .sh{padding:4px 0;border:0;background:none;color:var(--ec-link,#cdbfff);font:inherit;cursor:pointer}.fa .sh:hover{text-decoration:underline;text-underline-offset:3px}
 
-main.xp .btn{display:inline-flex;align-items:center;gap:8px;height:44px;padding:0 20px;border-radius:999px;font-weight:500;border:1px solid #ffffff33;background:transparent;color:#efefef;text-decoration:none;transition:transform .15s,filter .15s}
+main.xp .btn{display:inline-flex;align-items:center;gap:8px;height:44px;padding:0 20px;border-radius:10px;font-weight:500;border:1px solid #ffffff12;background:#ffffff0d;color:#efefef;text-decoration:none;transition:transform .15s,filter .15s}
 main.xp .btn svg{width:17px;height:17px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
 main.xp .btn.p{background:var(--p-action,#6a4cf5);border-color:transparent;color:var(--p-action-ink,#fff)}
 main.xp .btn:hover{text-decoration:none;transform:translateY(-1px);filter:brightness(1.1)}/* a little see-through, so the clip's glow behind the page shows in them too (21 Dec 2026) */.info .btn.btn{border-color:#ffffff12;border-radius:10px;background:#ffffff0d;transition:background-color .15s ease,border-color .15s ease,transform .15s;-webkit-backdrop-filter:blur(14px) saturate(1.3);backdrop-filter:blur(14px) saturate(1.3);font-size:15px}/* main.xp .btn svg (17px) used to win over this, so the icons looked small next to their words (21 Dec 2026) */main.xp .info .btn svg{width:20px;height:20px;stroke-width:2.1}main.xp .acts #li svg{width:22px;height:22px}.info .btn.btn.on:hover{background:rgba(var(--accent-rgb,124,92,255),.30)}.acts #more svg{width:21px;height:21px;stroke-width:3.4}.acts #li span{font-variant-numeric:tabular-nums}.info .btn.btn:hover{background:#ffffff1f;border-color:#ffffff1f;filter:none;transform:none}.info .btn.btn:active{transform:scale(.97)}.info .btn.btn.on{border-color:transparent;background:rgba(var(--accent-rgb,124,92,255),.20)}.who #fo.btn:not(.on){background:#ffffff1f}@media(max-width:640px){.who #fo{margin-left:auto}}
@@ -2492,7 +2488,10 @@ ${SHELL_FOOTER}
 <script src="/talk.js" defer></script><script src="/postclip.js" defer></script><script src="/followfx.js" defer></script><script src="/clip.js" defer></script><script src="/namecard.js" defer></script><script src="/upnext.js" defer></script>
 </body></html>`;
   return new Response(req.method === "HEAD" ? null : html, { headers: {
-    "content-type": "text/html; charset=utf-8", "cache-control": row.gate ? "private, no-store" : `public, max-age=${isPublic(row) ? 60 : 300}`,
+    "content-type": "text/html; charset=utf-8",
+    // a page only the people with the link see is asked for again each time: "stop sharing" then ends it at once, and not
+    // after the five minutes a browser used to keep it (22 Dec 2026)
+    "cache-control": row.gate ? "private, no-store" : isPublic(row) ? "public, max-age=60" : "no-cache",
     // only our own player script (/player.js); the video and poster come from this site
     "content-security-policy": SITE_CSP,
     "x-content-type-options": "nosniff", "referrer-policy": "no-referrer",
@@ -3198,7 +3197,8 @@ async function serveImage(req, env, row, id, ext, ctx) {
     if (bot) { try { await bump(env, /discordbot/i.test(ua) ? "lembed:discord" : "lembed:other"); } catch { /* ignore */ } }
     // view-once: a GET never uses the view up (mail link scanners, antivirus and Safe Links open every link): until
     // someone presses "View" (a POST from the page's script, startOnce) the page only shows that button
-    return imagePage(req, row, id, origin, fext, bot);
+    const card = /discordbot/i.test(ua) ? await lassoTag(env, row, { origin, page: `${origin}/s/${id}`, picture: `${origin}/s/${id}.${fext}` }) : "";
+    return imagePage(req, row, id, origin, fext, bot, card);
   }
   // view-once: the picture only inside the window a "View" started (never to a preview bot or a bare .png link)
   if (row.once && !row.viewed_at) return imageGone();
@@ -3245,7 +3245,7 @@ async function startOnce(env, id) {
 
 /// The picture page: dark, Lasso teal, the picture full width (click = 100 %), Download + Copy image, Report.
 /// Open Graph: og:image = the picture itself -> Discord / X / WhatsApp show it big. noindex: screenshots stay out of Google.
-function imagePage(req, row, id, origin, fext, bot) {
+function imagePage(req, row, id, origin, fext, bot, card) {
   const base = `${origin}/s/${id}`, img = `${base}.${fext}`;
   const name = String(row.title || "").trim() || "Screenshot";
   const w = row.w || 0, h = row.h || 0;
@@ -3271,7 +3271,7 @@ function imagePage(req, row, id, origin, fext, bot) {
 <meta property="og:url" content="${base}">
 ${og}
 <meta name="twitter:card" content="${hidden ? "summary" : "summary_large_image"}">
-<meta name="twitter:title" content="${esc(name)}">
+<meta name="twitter:title" content="${esc(name)}">${card}
 <link rel="icon" href="/lasso.svg" type="image/svg+xml">
 <style>
 @font-face{font-family:"Host Grotesk";font-weight:400 700;font-display:swap;src:url(/fonts/host-grotesk.woff2) format("woff2")}
@@ -3398,17 +3398,16 @@ async function serveShare(req, env, id, ext, ctx) {
     // stats page: a link pasted into Discord & co = the chat app fetching its preview
     if (BOTS.test(ua)) { try { await bump(env, /discordbot/i.test(ua) ? "sembed:discord" : "sembed:other"); } catch { /* ignore */ } }
     if (BOTS.test(ua) || (acc.includes("text/html") && !req.headers.has("range"))) {
-      const size = BOTS.test(ua) ? ((await env.BUCKET.head(key)) || {}).size || 0 : 0;
-      const pv = size > SHARE_EMBED_MAX && !!(await env.BUCKET.head(`pv/${id}.mp4`));
-      const prof = await profileOf(env, row.user_id);
-      // the name and the picture's frame look like on the profile page (the frame with Echo Premium)
-      const owner = prof && await env.DB.prepare("SELECT id, email, polar_sub, sub_cents, plan_until FROM users WHERE id = ?").bind(prof.user_id).first();
-      if (prof) prof.look = nameLook(prof, !!owner && (await perks(env, owner)));
+      const extra = extras("clip page"), bot = BOTS.test(ua);
+      const size = bot ? await extra("the file's size", async () => ((await env.BUCKET.head(key)) || {}).size || 0, 0) : 0;
+      const pv = size > SHARE_EMBED_MAX && (await extra("the smaller copy", async () => !!(await env.BUCKET.head(`pv/${id}.mp4`)), false));
       // Discord's big card with buttons (linkcard.js); the same video the og: tags name, a picture when it's too big to play there
-      const at = `${u.origin}/s/${id}`, card = /discordbot/i.test(ua) ? await discordCard(env, row, prof, { origin: u.origin, name: shareTitle(row), color: prof ? cleanColor(prof.color) : "",
-        video: size > SHARE_EMBED_MAX && !pv ? "" : `${at}.mp4${pv ? "?v=pv" : key !== row.key ? "?v=o" : ""}`, picture: row.thumb ? `${at}.jpg` : `${u.origin}/og.png` }, { pro: () => !!owner && perks(env, owner), suspension }) : "";
-      const pub = isPublic(row) && !BOTS.test(ua), fans = prof && !BOTS.test(ua) ? ((await env.DB.prepare("SELECT COUNT(*) AS n FROM follows WHERE followee = ?").bind(prof.user_id).first()) || {}).n || 0 : 0;
-      return sharePage(req, row, id, prof, key !== row.key, size, pv, await smallBadges(env, prof), pub ? await clipSide(env, row, prof) : "", fans, pub ? await gameIconOf(env, row.game) : "", card);
+      const at = `${u.origin}/s/${id}`, card = async (prof, owner) => (/discordbot/i.test(ua) ? discordCard(env, row, prof, { origin: u.origin, name: shareTitle(row), color: prof ? cleanColor(prof.color) : "",
+        video: size > SHARE_EMBED_MAX && !pv ? "" : `${at}.mp4${pv ? "?v=pv" : key !== row.key ? "?v=o" : ""}`, picture: row.thumb ? `${at}.jpg` : `${u.origin}/og.png` }, { pro: () => !!owner && perks(env, owner), suspension, color: cleanColor }) : "");
+      const x = await aroundClip(env, row, extra, { bot, pub: isPublic(row) && !bot, card }, { perks, smallBadges });
+      const page = sharePage(req, row, id, x.prof, key !== row.key, size, pv, x.marks, x.side, x.fans, x.icon, x.card);
+      page.headers.set("cache-control", keepFor(extra, page.headers.get("cache-control")));
+      return page;
     }
   }
   const name = row.key.split("/").pop();
@@ -3467,7 +3466,7 @@ const { open: DISCORD_OPEN, signed: DISCORD_SIGNED } = discordRoutes({ cleanEmai
 // the admin page's code only goes out through sonela.app, to a signed-in admin (HubStats.adminFiles reads it directly)
 const ADMIN_JS_GONE = Object.fromEntries(["/admin.js", "/admin-pages.js", "/admin-badges.js"].flatMap((p) => ["GET", "HEAD"].map((m) => [`${m} ${p}`, (req, env) => notFound(req, env)])));
 const EARLY_ROUTES = healthRoutes({ json, migrate, LASSO_PROTOCOL });
-const ROUTES = { ...appPageRoutes({ ...PAGE_LIB, json, fail, allow, netOf }), ...appCommunityRoutes({ json, fail, allow, netOf }), ...thanksRoutes({ polar, planName, allow, netOf }), ...tipRoutes({ userFromToken, isAdminEmail, allow, netOf, body, json, fail }), ...coinRoutes({ userFromToken, isAdminEmail, adminDenied, allow, netOf, body, json, fail, plans, freeBytes, log: modLog }), ...DISCORD_OPEN, ...errorRoutes({ json, fail, allow, netOf }), ...ADMIN_JS_GONE, ...adminStatsRoutes({ adminDenied, migrate, statSpan, zoneOf, peopleList, siteStats, appStats, zoneFirst, perfStats, installStats, releaseList, webUse, json, GB, ghFetch }), ...switchRoutes({ adminDenied, body, json, fail }), ...devCodeRoutes({ adminDenied, body, json, fail }), ...badgeRoutes({ adminDenied, body, json, fail, badgeSet, log: modLog }), ...peopleRoutes({ adminDenied, userFromToken, body, json, fail, modLog, discordUnlink, deleteAccount, isAdminEmail, reasons: () => REPORT_REASONS }), ...staffRoutes({ modFrom, json, fail, body, allow, modLog, discordUnlink, deleteAccount, isAdminEmail }), "GET /plans": async (req, env, url) => (/text\/html/.test(req.headers.get("accept") || "") ? Response.redirect(`${url.origin}/pricing`, 302) : json({ plans: await plans(env) })) };
+const ROUTES = { ...appPageRoutes({ ...PAGE_LIB, json, fail, allow, netOf }), ...appCommunityRoutes({ json, fail, allow, netOf, badgesFor }), ...thanksRoutes({ polar, planName, allow, netOf }), ...tipRoutes({ userFromToken, isAdminEmail, allow, netOf, body, json, fail }), ...coinRoutes({ userFromToken, isAdminEmail, adminDenied, allow, netOf, body, json, fail, plans, freeBytes, log: modLog }), ...DISCORD_OPEN, ...errorRoutes({ json, fail, allow, netOf }), ...ADMIN_JS_GONE, ...adminStatsRoutes({ adminDenied, migrate, statSpan, zoneOf, peopleList, siteStats, appStats, zoneFirst, perfStats, installStats, releaseList, webUse, json, GB, ghFetch }), ...switchRoutes({ adminDenied, body, json, fail }), ...devCodeRoutes({ adminDenied, body, json, fail }), ...badgeRoutes({ adminDenied, body, json, fail, badgeSet, log: modLog }), ...peopleRoutes({ adminDenied, userFromToken, body, json, fail, modLog, discordUnlink, deleteAccount, isAdminEmail, reasons: () => REPORT_REASONS }), ...staffRoutes({ modFrom, json, fail, body, allow, modLog, discordUnlink, deleteAccount, isAdminEmail }), "GET /plans": async (req, env, url) => (/text\/html/.test(req.headers.get("accept") || "") ? Response.redirect(`${url.origin}/pricing`, 302) : json({ plans: await plans(env) })) };
 // the change-email mails: plainMail (reply goes to support); without RESEND_KEY (dev) a code is only logged and counts as sent
 const settingsMail = async (env, to, subject, text, code) => (!env.RESEND_KEY && code ? (console.log(`email change code for ${to}: ${code}`), true) : plainMail(env, to, subject, text));
 const SIGNED_ROUTES = { ...DISCORD_SIGNED, ...appCommunitySigned({ json, fail, allow }), ...settingsRoutes({ body, json, fail, sha256, meOf: async (env, u) => me(u, await usage(env, u)),
@@ -3520,7 +3519,10 @@ const app = {
           { headers: { "content-type": "text/html; charset=utf-8" } });
       // /health and /health/db answer before the table setup (schema.js)
       if (EARLY_ROUTES[route]) return await EARLY_ROUTES[route](req, env);
-      await migrate(env);
+      // the setup belongs to every visitor waiting for it: it goes on when the one who started it leaves
+      const ready = migrate(env);
+      if (ctx && ctx.waitUntil) ctx.waitUntil(ready.catch(() => { /* said by the one who waits for it */ }));
+      await ready;
       if (ROUTES[route]) return await ROUTES[route](req, env, url, ctx);
       const sm = url.pathname.match(new RegExp(`^/s/(${SHARE_NAME})(\\.mp4|\\.jpg|\\.jpeg|\\.png|\\.webp)?/?$`, "i"));
       if (sm && (req.method === "GET" || req.method === "HEAD")) return await serveShare(req, env, sm[1].toLowerCase(), (sm[2] || "").toLowerCase(), ctx);
@@ -3546,14 +3548,14 @@ const app = {
       if (vm && req.method === "POST") return await shareView(req, env, vm[1]);
       const tk = url.pathname.match(/^\/s\/([a-z0-9]{6,20})\/talk\/?$/);
       if (tk && req.method === "GET") {
-        const r = await talk(env, tk[1], req.headers.has("authorization") ? await userFromToken(req, env).catch(() => null) : null);
+        const r = await talk(env, tk[1], await userFromToken(req, env));
         const x = r.error ? fail(r.error, r.status) : json(r);
         x.headers.set("cache-control", "no-store");
         return x;
       }
       const wl = url.pathname.match(/^\/u\/([a-z0-9_]{3,20})\/wall$/);
       if (wl && req.method === "GET") {
-        const r = await wallTalk(env, wl[1], req.headers.has("authorization") ? await userFromToken(req, env).catch(() => null) : null);
+        const r = await wallTalk(env, wl[1], await userFromToken(req, env));
         const x = r.error ? fail(r.error, r.status) : json(r);
         x.headers.set("cache-control", "no-store");
         return x;
@@ -3566,6 +3568,12 @@ const app = {
         r.headers.set("cache-control", "public, max-age=60");
         return r;
       }
+      const strip_m = url.pathname.match(/^\/u\/([a-z0-9_]{3,20})\/card\.png$/);
+      if (strip_m && (req.method === "GET" || req.method === "HEAD")) return await nameStrip(req, env, strip_m[1], { perks, cleanColor }, STRIP);
+      const ls_m = url.pathname.match(/^\/s\/strip\/(?:([1-9]\d{0,4}x[1-9]\d{0,4})|shot)\.png$/);
+      if (ls_m && (req.method === "GET" || req.method === "HEAD")) return await lassoStrip(req, env, ls_m[1] || "", STRIP, imageOrigin(env));
+      const glow_m = url.pathname.match(/^\/glow\/([0-9a-f-]{6,13})\.png$/);
+      if (glow_m && (req.method === "GET" || req.method === "HEAD")) return await glowFile(req, glow_m[1], STRIP);
       const gi_m = url.pathname.match(/^\/g\/([a-f0-9]{64})\.png$/);
       if (gi_m && (req.method === "GET" || req.method === "HEAD")) return await gameIconFile(req, env, gi_m[1]);
       const opm = url.pathname.match(/^\/s\/([a-z0-9]{6,20})\/open\/?$/);
@@ -3604,8 +3612,7 @@ const app = {
         // e.g. "lol" once Riot approved League auto-clips); the answer is then always 200, never 204
         // 7 Dec 2026: + the admin page's switches, "off:<feature>" turns a feature off (switches.js)
         const flags = url.searchParams.get("fl") === "1" ? await flagsFor(env, um[3]) : null;
-        // enough public clips to ask people whether they want Community in Echo (appcommunity.js)
-        if (flags && !flags.includes("community") && (await communityReady(env))) flags.push("community");
+        if (flags && mayAsk(flags)) flags.push("community");   // Echo may ask whether somebody wants Community
         if (lang || flags || reset) {
           const body = res.status === 200 ? await res.json() : {};
           if (lang) body.lang = lang;
@@ -3738,7 +3745,7 @@ const app = {
       return await notFound(req, env);
     } catch (e) {
       console.log("error", e && e.stack);
-      return fail("Echo Cloud had a problem - try again", 500);
+      return trouble(req);
     }
   },
   async scheduled(event, env, ctx) {
@@ -3767,7 +3774,7 @@ const app = {
 };
 
 // every 500+ answer is counted per route group for the daily error alert (watch.js)
-export default watched(app, (env, k) => bump(env, k, 1, [ZONES[0]]), () => fail("Echo Cloud had a problem - try again", 500));
+export default watched(app, (env, k) => bump(env, k, 1, [ZONES[0]]), trouble);
 
 
 // ----- cloud games (12 Nov 2026) -----
@@ -3864,10 +3871,7 @@ async function modTables(env) {
     env.DB.prepare("CREATE INDEX IF NOT EXISTS reports_open ON reports (status, kind, target)"),
     ...MOD_TABLES.map((q) => env.DB.prepare(q)),
   ]);
-  for (const table of new Set(MOD_COLUMNS.map((c) => c[0]))) {
-    const have = new Set(((await env.DB.prepare(`PRAGMA table_info(${table})`).all()).results || []).map((c) => c.name));
-    for (const [t, c, type] of MOD_COLUMNS) if (t === table && !have.has(c)) await env.DB.prepare(`ALTER TABLE ${t} ADD COLUMN ${c} ${type}`).run();
-  }
+  for (const table of new Set(MOD_COLUMNS.map((c) => c[0]))) await addColumns(env, table, MOD_COLUMNS.filter(([t]) => t === table).map(([, c, type]) => [c, type]));
 }
 
 async function modLog(env, who, action, target, detail = "", userId = null) {
@@ -3890,7 +3894,7 @@ const handleOf = (v) => String(v || "").trim().toLowerCase().replace(/^.*\/u\//,
 
 /// The moderator behind this request (session token from /mod), or null.
 async function modFrom(req, env) {
-  const user = await userFromToken(req, env).catch(() => null);
+  const user = await userFromToken(req, env);
   if (!user) return null;
   // the admin (signed in on the website or on /admin) can use /mod too, logged as "admin"; the app's own token can't
   if (/^Bearer (adm_|site_)/.test(req.headers.get("authorization") || "") && isAdminEmail(env, user.email)) return { user, label: "admin" };
@@ -3973,7 +3977,7 @@ async function modReports(env, withContact) {
 }
 async function modApi(req, env, route) {
   const mod = await modFrom(req, env);
-  if (!mod) return (await userFromToken(req, env).catch(() => null)) ? fail("This account isn't a moderator (anymore)", 403) : fail("Sign in first", 401);
+  if (!mod) return (await userFromToken(req, env)) ? fail("This account isn't a moderator (anymore)", 403) : fail("Sign in first", 401);
   if (!(await allow(env, `modact:${mod.user.id}`, 300, 3600))) return fail("Slow down a little", 429);
   const who = mod.label, what = route.replace(/^\w+ \/mod\//, "");
   if (!allowedTo(mod, what)) return fail("Only moderators can do that - ask one", 403);

@@ -21,6 +21,7 @@ export global Cm {
     in property <string> status;
     in property <bool> status-link;  // a link icon in front of the status (the Share menu) instead of a cloud
     in property <[CmItem]> items;
+    in property <int> post;        // Community is on: 1 = a button that posts this clip, 2 = it's on the page (its words can be changed)
     in property <bool> chips;      // the "Expires" row under Copy share link
     in-out property <int> def-days; // the lifetime highlighted: the link's own, else the default (Settings > Cloud)
     in property <bool> has-link;    // the clip has a share link (a lifetime pick changes it; without one it only chooses)
@@ -348,6 +349,46 @@ export component CloudMenuBody inherits Rectangle {
                 Seg { text: Tr.t("1 day"); on: Cm.def-days == 1; clicked => { if (Cm.has-link) { root.done(); Cm.pick("link:1"); } else { Cm.def-days = 1; } } }
                 Seg { text: Tr.t("7 days"); on: Cm.def-days == 7; clicked => { if (Cm.has-link) { root.done(); Cm.pick("link:7"); } else { Cm.def-days = 7; } } }
                 Seg { text: Tr.t("30 days"); on: Cm.def-days == 30; clicked => { if (Cm.has-link) { root.done(); Cm.pick("link:30"); } else { Cm.def-days = 30; } } }
+            }
+        }
+        // Post to Community: as big as the link's button, without its colour, so the link stays the main thing
+        if Cm.post > 0: VerticalLayout {
+            padding: 4px;
+            padding-top: 10px;
+            Rectangle {
+                height: 36px;
+                border-radius: T.r-m;
+                border-width: 1phx;
+                border-color: T.text.with-alpha(pta.has-hover ? 0.16 : 0.09);
+                background: T.text.with-alpha(pta.pressed ? 0.12 : pta.has-hover ? 0.09 : 0.05);
+                animate background, border-color { duration: T.fade; enabled: T.motion; }
+                accessible-role: button;
+                accessible-label: pt.text;
+                HorizontalLayout {
+                    alignment: center;
+                    spacing: 8px;
+                    padding-left: 10px;
+                    padding-right: 10px;
+                    Icon {
+                        y: (parent.height - 16px) / 2;
+                        width: 16px;
+                        height: 16px;
+                        commands: Cm.post == 2 ? Ic.edit : Ic.people;
+                        stroke: T.text;
+                    }
+                    pt := Text {
+                        text: Cm.post == 2 ? Tr.t("Edit your post") : Tr.t("Post to Community");
+                        font-size: T.fs-m;
+                        font-weight: 600 + T.fw;
+                        color: T.text;
+                        vertical-alignment: center;
+                        overflow: elide;
+                    }
+                }
+                pta := TouchArea {
+                    mouse-cursor: pointer;
+                    clicked => { root.done(); Cm.pick("post"); }
+                }
             }
         }
         if Cm.items.length > 1: VerticalLayout {

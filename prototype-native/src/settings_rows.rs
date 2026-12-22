@@ -5,11 +5,11 @@ impl Store {
     /// Settings > App: run as administrator, always or only once a game needs it (adminrun.rs)
     #[cfg_attr(not(windows), allow(dead_code))]
     pub(super) fn admin_rows(&self) -> Vec<R> {
-        let always = self.sw("run_as_admin", "Run as administrator", "For games that run as administrator: without it your keys don't reach them. Windows asks once; starting with Windows then needs no question.");
+        let always = self.sw("run_as_admin", "Run as administrator", "Makes your Echo keys work in games that run as administrator. Windows asks when Echo restarts as administrator, but not when Echo starts with Windows.");
         let mut needed = self.sw(
             "auto_elevate",
             "Restart as administrator when needed",
-            "A game that runs as administrator hides its keys from Echo. Echo then restarts itself with admin rights (Windows asks once) and stays in the tray. The minutes before the restart can't be saved.",
+            "Echo can't hear your keys in a game that runs as administrator. When you play one, Echo restarts with admin rights and stays in the tray. Windows asks first. The minutes before the restart can't be saved.",
         );
         needed.dep = self.b("run_as_admin");
         needed.why = if needed.dep { "Run as administrator is on".into() } else { String::new() };
@@ -21,7 +21,7 @@ impl Store {
         let on = self.sw(
             "voice_clip",
             "Echo Clip It",
-            "Say \"Echo clip it\" or \"Echo clip that\" in your mic and Echo saves a clip, like pressing your clip key. Works in the background (VR, or when every key is taken), even while your voice isn't recorded in clips (mic muted or off). The first time, Echo downloads a small speech model (~45 MB). It uses a little processor time while you talk.",
+            "Say \"Echo clip it\" or \"Echo clip that\" to save a clip, as if you pressed your clip key. It works in the background and in VR, also when your voice isn't recorded in clips. The first time, Echo downloads a small speech model (~45 MB). It uses a little processor time while you talk.",
         );
         let mut test = self.button("Echo Clip It test", "Say \"Echo clip it\" or \"Echo clip that\" during the 5 seconds. Nothing is saved.", "Test voice", "voicetest");
         if !self.voice_test.is_empty() { test.sub = self.voice_test.clone(); }

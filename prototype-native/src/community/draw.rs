@@ -115,7 +115,7 @@ pub fn body(s: &State, d: &mut Drawn, v: &View) {
             let (big, plain) = (matches!(x.k, Kind::Stage | Kind::Pair), x.k == Kind::Person);
             sync(&p.cells, x.cells.iter().enumerate().map(|(i, c)| cell(c, if big && (i == 0 || x.k == Kind::Pair) { 960 } else { 480 }, plain, i == 0 && x.k == Kind::Stage)).collect());
             sync(&p.tiles, x.tiles.iter().map(|g| tile(g, 320)).collect());
-            sync(&p.talk, x.talk.iter().map(|t| CoTalk { clip: cell(&Cell::Clip(t.clip.clone(), 0), 160, false, false), text: if t.text.is_empty() { String::new() } else { format!("{}: {}", t.by, t.text) }.into(), said: counted(t.said, "{} comment", "{} comments").into(), when: ago(t.last).into() }).collect());
+            sync(&p.talk, x.talk.iter().map(|t| (t, super::hover::split(t.said, "{} comment", "{} comments"))).map(|(t, said)| CoTalk { clip: cell(&Cell::Clip(t.clip.clone(), 0), 160, false, false), who: if t.text.is_empty() { String::new() } else { t.by.clone() }.into(), text: t.text.clone().into(), n: said.0.into(), said: said.1.into(), when: ago(t.last).into() }).collect());
             sync(&p.who, x.who.iter().map(|w| CoWho { by: by(&w.by), sub: if w.games.is_empty() { counted(w.n, "{} clip", "{} clips") } else { w.games.join(", ") }.into(), follows: follows.contains(&w.by.h), mine: w.by.h == me }).collect());
             sync(&p.news, x.news.iter().map(news).collect());
             CoSec {
@@ -143,15 +143,16 @@ pub fn body(s: &State, d: &mut Drawn, v: &View) {
 pub fn ago(t: i64) -> String {
     tr(&crate::library::ago(std::time::UNIX_EPOCH + Duration::from_secs(t.max(0) as u64)))
 }
-fn col(s: &str) -> Option<Color> {
+pub fn col(s: &str) -> Option<Color> {
     Some(crate::pagelook::color(&s.into())).filter(|c| c.alpha() > 0)
 }
 pub fn by(b: &By) -> CoBy {
     let own = col(&b.col).unwrap_or(Color::from_rgb_u8(0x7c, 0x5c, 0xff));
     let ink: Vec<Color> = b.ink.iter().filter_map(|c| col(c)).collect();
-    let at = |i: usize| ink.get(i.min(ink.len().saturating_sub(1))).copied().unwrap_or(own);
+    // nobody picked a colour for the name: see-through, and the screen writes it in the text's own colour, like the website
+    let at = |i: usize| ink.get(i.min(ink.len().saturating_sub(1))).copied().unwrap_or_default();
     let name = if b.name.is_empty() { b.h.clone() } else { b.name.clone() };
-    CoBy { h: b.h.clone().into(), letter: name.chars().next().unwrap_or('?').to_uppercase().to_string().into(), name: name.into(), col: own, a: at(0), b: at(1), c: at(2), pic: pics::at(&b.pic, 40, 0.0), ring: ring(b, own) }
+    CoBy { h: b.h.clone().into(), letter: name.chars().next().unwrap_or('?').to_uppercase().to_string().into(), name: name.into(), col: own, a: at(0), b: at(1), c: at(2), pic: pics::at(&b.pic, 60, 0.0), ring: ring(b, own) }
 }
 fn ring(b: &By, own: Color) -> CoRing {
     let Some(r) = &b.ring else { return CoRing::default() };

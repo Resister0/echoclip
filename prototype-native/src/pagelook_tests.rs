@@ -65,8 +65,9 @@ fn pictures_only_from_echo_s_server() {
     for bad in ["https://example.com/a.png", "//example.com/a.png", "/u/../admin", "/admin/x", "", "/s/a b.jpg", "/u/x\"y"] {
         assert_eq!(path(&json!(bad)), None, "{bad}");
     }
-    let l = links(&json!({ "links": [{ "site": "A", "url": "javascript:alert(1)" }, { "site": "B", "url": "https://twitch.tv/x" }] }));
+    let l = links(&json!({ "links": [{ "site": "A", "url": "javascript:alert(1)" }, { "site": "B", "url": "https://twitch.tv/x", "mark": [{ "d": "M6 0L1.714 4.286v15.4Z", "c": ["#ff0000"], "s": 0.5 }] }, { "site": "C", "mark": [{ "d": "url(x)", "c": ["#ff0000"] }, { "d": "M0 0z", "c": [] }] }] }));
     assert_eq!((l[0].url.as_str(), l[1].url.as_str()), ("", "https://twitch.tv/x"));
+    assert_eq!((l[0].mark.row_count(), l[1].mark.row_count(), l[2].mark.row_count()), (0, 1, 0), "only a drawing with a colour");
 }
 
 #[test]

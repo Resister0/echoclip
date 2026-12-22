@@ -2,7 +2,7 @@
 //! here once more: colours are #rrggbb or #rrggbbaa, numbers stay between limits, pictures only come from Echo's server, and
 //! a kind this Echo doesn't know is left out. No window in here, so all of it can be tested.
 use crate::i18n::tr;
-use crate::{PgBand, PgBoxLook, PgClip, PgGame, PgGlow, PgLine, PgLink, PgLook, PgPair, PgPart, PgPiece};
+use crate::{PgBand, PgBoxLook, PgClip, PgGame, PgGlow, PgInk, PgLine, PgLink, PgLook, PgPair, PgPart, PgPiece};
 use serde_json::Value;
 use slint::{Color, ModelRc, SharedString, VecModel};
 
@@ -161,6 +161,8 @@ pub fn look(l: &Value, z: &Value, pics: &mut Pics) -> PgLook {
         btn_r: num(&l["btn"]["r"], 0.0, 999.0),
         line: color(&l["line"]),
         lead: color(&l["lead"]),
+        // an older server doesn't say it
+        tint: color(if l["tint"].is_string() { &l["tint"] } else { &l["color"] }),
         pulse: fx["pulse"] == true,
         shine: fx["shine"] == true,
         drift: fx["drift"] == true,
@@ -183,6 +185,9 @@ pub fn clip(c: &Value, sub: Option<String>, pics: &mut Pics, icons: &Icons) -> P
         letter: first(&game),
         id,
         game,
+        at: 0,
+        shown: true,
+        slide: false,
     }
 }
 
@@ -203,11 +208,24 @@ pub fn games(c: &Value, pics: &mut Pics) -> (Vec<PgGame>, Icons) {
     (out, icons)
 }
 
+/// one drawing of a site's mark as the server sends it: only what an svg path is made of, up to three colours from the top down
+fn ink(v: &Value) -> Option<PgInk> {
+    let d = s(&v["d"]);
+    if d.len() > 4000 || !d.starts_with(['M', 'm']) || !d.chars().all(|c| c.is_ascii_digit() || " .,-+MmLlHhVvCcSsQqTtAaZz".contains(c)) {
+        return None;
+    }
+    let to: Vec<Color> = list(&v["c"]).iter().take(3).map(color).collect();
+    let (c, low) = (*to.first()?, *to.last()?);
+    let num = |k: &str, or: f64| v[k].as_f64().unwrap_or(or) as f32;
+    Some(PgInk { d: d.into(), c, mid: to[to.len() / 2], low, s: num("s", 1.0).clamp(0.1, 4.0), x: num("x", 0.0), y: num("y", 0.0) })
+}
+
 pub fn links(h: &Value) -> Vec<PgLink> {
     list(&h["links"])
         .iter()
         .map(|l| PgLink {
             site: text(&l["site"], 40),
+            mark: ModelRc::new(VecModel::from(list(&l["mark"]).iter().take(6).filter_map(ink).collect::<Vec<_>>())),
             col: color(&l["color"]),
             url: Some(s(&l["url"])).filter(|u| u.starts_with("https://")).unwrap_or("").into(),
             name: text(&l["name"], 80),
@@ -260,17 +278,15 @@ fn part(p: &Value, l: &Value, pics: &mut Pics, icons: &Icons) -> Option<PgPart> 
             };
             let said = &p["said"];
             let facts = text(&p["recorded"], 80);
-            let facts = match facts.strip_prefix("Recorded in ") { // sample text
-                Some(f) => tr("Recorded in {}").replace("{}", f),
-                None => facts.to_string(),
-            };
+            // "Recorded in 1440p · 60 fps" as a small row of its facts
+            let facts = facts.strip_prefix("Recorded in ").unwrap_or(&facts).to_uppercase().replace(" · ", "  "); // sample text
             let lines = if said.is_object() {
-                vec![PgLine { pieces: model(vec![PgPiece { text: format!("{}: {}", text(&said["name"], 40), text(&said["text"], 200)).into(), ..Default::default() }]) }]
+                vec![PgLine { pieces: model(vec![PgPiece { under: text(&said["name"], 40), text: text(&said["text"], 200), ..Default::default() }]) }]
             } else {
                 vec![]
             };
             PgPart {
-                sub: joined(&[&big.game, &crate::badge_when::date(p["at"].as_i64().unwrap_or(0), true)]).into(),
+                sub: joined(&[&big.game, &crate::badge_when::short(p["at"].as_i64().unwrap_or(0))]).into(),
                 tag: facts.into(),
                 title: tr(if liked { "Most liked" } else { "Newest clip" }).into(),
                 text: text(&p["about"], 240),
@@ -290,7 +306,7 @@ fn part(p: &Value, l: &Value, pics: &mut Pics, icons: &Icons) -> Option<PgPart> 
             if !s(&p["topGame"]).is_empty() {
                 rows.push(pair("clipped most", text(&p["topGame"], 80)));
             }
-            rows.push(pair("joined", crate::badge_when::date(p["joined"].as_i64().unwrap_or(0), true)));
+            rows.push(pair("joined", crate::badge_when::short(p["joined"].as_i64().unwrap_or(0))));
             PgPart { rows: model(rows), look: look(pics), ..base }
         }
         "moments" => PgPart {

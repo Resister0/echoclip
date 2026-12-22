@@ -1,11 +1,12 @@
 //! Linux AppImage: is the bundled video player library safe to load? (15 Dec 2026, Discord report, Nobara 44 laptop.)
-//! The AppImage carries Ubuntu 22.04's libmpv.so.1 (mpv 0.34) for PCs without a libmpv of their own. On new Mesa
-//! (Fedora 43+ / Nobara 44 / Bazzite) it crashes in mpv_render_context_create (strlen of a NULL from the GL driver) -
-//! with any graphics card and with hardware decoding off - and takes Echo down the moment Home's player starts: at
-//! start whenever there are clips, after every save. A crash in a library can't be caught in the same process, so a
-//! helper (Echo itself with `--mpv-probe <lib>`) starts that library's OpenGL renderer once per Echo version, on an
-//! offscreen EGL context. The helper dying = proof: Echo doesn't load that library and the player asks for the system's
-//! mpv (Fedora / Nobara: mpv-libs) instead of the whole app closing.
+//! The AppImage carries Ubuntu 22.04's libmpv.so.1 (mpv 0.34) for PCs without a libmpv of their own. It crashed in
+//! mpv_render_context_create and took Echo down the moment Home's player started: at start whenever there are clips, after
+//! every save. The cause (found 22 Dec 2026) wasn't the graphics driver but Echo: mpv 0.34 reads a third field of the
+//! OpenGL parameters that Echo's struct didn't have (`GlInit` below, `mpv::OpenGlInitParams`), so it worked or crashed by what
+//! lay behind it in memory. Both have it now. The check stays for whatever else can go wrong in there: a crash in a library
+//! can't be caught in the same process, so a helper (Echo itself with `--mpv-probe <lib>`) starts that library's OpenGL
+//! renderer once per Echo version, on an offscreen EGL context. The helper dying = proof: Echo doesn't load that library and
+//! the player asks for the system's mpv (Fedora / Nobara: mpv-libs) instead of the whole app closing.
 //!
 //! STANDARDS K7: only the bundled library is checked (a system libmpv.so.2 is loaded before it is ever looked at);
 //! a helper that can't make an OpenGL context (no EGL, no GPU), times out or ends with an error proves nothing and
@@ -144,6 +145,8 @@ type GetPlatformDisplay = unsafe extern "C" fn(u32, *mut std::ffi::c_void, *cons
 struct GlInit {
     get_proc_address: extern "C" fn(*mut std::ffi::c_void, *const std::ffi::c_char) -> *mut std::ffi::c_void,
     ctx: *mut std::ffi::c_void,
+    /// null; mpv up to 0.34 reads this field (see the top of the file)
+    extra_exts: *const std::ffi::c_char,
 }
 
 #[repr(C)]
@@ -233,7 +236,7 @@ pub fn child(lib: &str) -> i32 {
         if initialize(h) < 0 {
             return CANT_TEST;
         }
-        let mut gl = GlInit { get_proc_address: gpa, ctx: std::ptr::null_mut() };
+        let mut gl = GlInit { get_proc_address: gpa, ctx: std::ptr::null_mut(), extra_exts: std::ptr::null() };
         let mut params = [
             Param { kind: 1, data: c"opengl".as_ptr() as *mut _ }, // MPV_RENDER_PARAM_API_TYPE
             Param { kind: 2, data: &mut gl as *mut GlInit as *mut _ }, // MPV_RENDER_PARAM_OPENGL_INIT_PARAMS
@@ -255,6 +258,12 @@ pub fn child(lib: &str) -> i32 {
 mod tests {
     use super::*;
 
+    /// without mpv 0.34's third field that library reads past the struct and crashes, by luck of what lies there
+    #[test]
+    fn the_opengl_parameters_have_mpv_034s_third_field() {
+        assert_eq!(std::mem::size_of::<GlInit>(), 3 * std::mem::size_of::<usize>());
+        assert_eq!(std::mem::offset_of!(GlInit, extra_exts), 2 * std::mem::size_of::<usize>());
+    }
     #[test]
     fn probe_cache_ignores_the_mount_folder() {
         let a = lib_key(Path::new("/tmp/.mount_EchoAb12/usr/lib/libmpv.so.1"));
@@ -268,7 +277,7 @@ mod tests {
     #[test]
     fn only_a_crash_counts_as_proof() {
         assert_eq!(verdict(Some(0), None), Verdict::Works);
-        assert_eq!(verdict(None, Some(11)), Verdict::Crashes, "SIGSEGV, the 0.34 crash on new Mesa");
+        assert_eq!(verdict(None, Some(11)), Verdict::Crashes, "SIGSEGV");
         assert_eq!(verdict(None, Some(6)), Verdict::Crashes);
         assert_eq!(verdict(None, Some(9)), Verdict::Unknown, "SIGKILL: out of memory, not the library");
         assert_eq!(verdict(None, Some(15)), Verdict::Unknown, "SIGTERM: logging out");
@@ -286,32 +295,27 @@ mod tests {
         assert_eq!(cached("", "2.0.57", "/a"), None);
     }
 
-    /// The real thing: the helper runs this test binary's `probe_child` with a library. ECHO_PROBE_BAD = a libmpv
-    /// known to crash here (the AppImage's bundled one, with LD_LIBRARY_PATH to its folder); without it, skipped.
+    /// The real thing: the helper runs this test binary's `probe_child` with a library. ECHO_PROBE_BUNDLED = the libmpv.so.1
+    /// unpacked from an AppImage; without it, that part is skipped.
     #[test]
     fn the_helper_tells_a_crashing_library_from_a_working_one() {
         let exe = std::env::current_exe().unwrap();
-        let run = |lib: &str, ld: Option<&str>| {
+        let run = |lib: &str| {
             let mut c = std::process::Command::new(&exe);
             c.args(["--exact", "mpvprobe::tests::probe_child", "--ignored", "--nocapture"]).env("ECHO_PROBE_LIB", lib);
-            if let Some(ld) = ld {
-                c.env("LD_LIBRARY_PATH", ld);
-            }
             let st = c.env_remove("DISPLAY").env_remove("WAYLAND_DISPLAY").output().unwrap().status;
             eprintln!("probe of {lib}: {st:?}");
             verdict_of(&st)
         };
         if std::path::Path::new("/usr/lib64/libmpv.so.2").exists() {
-            assert_eq!(run("libmpv.so.2", None), Verdict::Works, "the system's mpv");
+            assert_eq!(run("libmpv.so.2"), Verdict::Works, "the system's mpv");
         }
-        match std::env::var("ECHO_PROBE_BAD") {
-            Ok(bad) => {
-                let dir = std::path::Path::new(&bad).parent().unwrap().to_string_lossy().to_string();
-                assert_eq!(run(&bad, Some(&dir)), Verdict::Crashes, "the old bundled mpv on this Mesa");
-            }
-            Err(_) => eprintln!("ECHO_PROBE_BAD not set - the crashing case skipped"),
+        // the AppImage's own library, several times: before the third field it crashed by luck
+        match std::env::var("ECHO_PROBE_BUNDLED") {
+            Ok(lib) => (0..5).for_each(|_| assert_eq!(run(&lib), Verdict::Works, "the bundled mpv 0.34")),
+            Err(_) => eprintln!("ECHO_PROBE_BUNDLED not set - the bundled library skipped"),
         }
-        assert_eq!(run("/nonexistent/libmpv.so.1", None), Verdict::Unknown);
+        assert_eq!(run("/nonexistent/libmpv.so.1"), Verdict::Unknown);
     }
 
     /// what the helper runs (only through the test above)

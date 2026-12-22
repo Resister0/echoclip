@@ -14,9 +14,28 @@ export function d1(db) {
     bind: (...a) => st(sql, a),
     first: async (col) => { const r = db.prepare(sql).get(...args) ?? null; return col && r ? r[col] : r; },
     all: async () => ({ results: db.prepare(sql).all(...args) }),
-    run: async () => { const r = db.prepare(sql).run(...args); return { meta: { changes: Number(r.changes) } }; },
+    run: async () => { const r = db.prepare(sql).run(...args); return { meta: { changes: Number(r.changes), last_row_id: Number(r.lastInsertRowid) } }; },
   });
   return { prepare: (sql) => st(sql), batch: async (l) => { const out = []; for (const s of l) out.push(await s.all()); return out; }, exec: async (q) => db.exec(q) };
+}
+
+/// The same database, but it answers the questions that match with an error: shake(/FROM badges/, "D1_ERROR: internal error", 1).
+/// Without a number every time. asked = how often each question ran
+export function shaky(db) {
+  const wrong = [], asked = [];
+  const hit = (sql) => { asked.push(sql); const w = wrong.find((x) => x.left > 0 && x.re.test(sql)); if (w) { w.left--; throw new Error(w.text); } };
+  const st = (sql, s) => ({ sql, s, bind: (...a) => st(sql, s.bind(...a)), first: async (c) => { hit(sql); return s.first(c); }, all: async () => { hit(sql); return s.all(); }, run: async () => { hit(sql); return s.run(); } });
+  return { prepare: (sql) => st(sql, db.prepare(sql)), exec: (q) => db.exec(q), asked,
+    // all or nothing, as on D1
+    batch: async (l) => { for (const x of l) hit(x.sql); await db.exec("SAVEPOINT b"); try { const r = await db.batch(l.map((x) => x.s)); await db.exec("RELEASE b"); return r; } catch (e) { await db.exec("ROLLBACK TO b"); await db.exec("RELEASE b"); throw e; } },
+    shake: (re, text = "D1_ERROR: something else", left = Infinity) => wrong.push({ re, text, left }), calm: () => { wrong.length = 0; asked.length = 0; } };
+}
+/// signs somebody in: the header a page sends with its calls
+export async function signIn(db, userId, token = `site_${userId}`) {
+  const { createHash } = await import("node:crypto");
+  const t = Math.floor(Date.now() / 1000);
+  db.prepare("INSERT OR REPLACE INTO sessions (token_hash, user_id, created, last_seen) VALUES (?, ?, ?, ?)").run(createHash("sha256").update(token).digest("hex"), userId, t, t);
+  return { authorization: `Bearer ${token}`, "content-type": "application/json" };
 }
 
 const T = 1_764_000_000, DAY = 86400;   // a fixed day (24 Nov 2025), so the pages say the same dates every time

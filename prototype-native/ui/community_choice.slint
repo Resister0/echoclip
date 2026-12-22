@@ -79,7 +79,7 @@ export component ChoicePair inherits HorizontalLayout {
     }
     VerticalLayout {
         width: (root.width - 16px) / 2;
-        Card { pic: @image-url("choice/on.jpg"); title: Tr.t("With Community"); text: Tr.t("Watch, like and comment, and post your own clips when you want to."); on: root.yes; clicked => { root.pick(true); } }
+        Card { pic: @image-url("choice/on.jpg"); title: Tr.t("With Community"); text: Tr.t("Watch, like and comment on clips. Post your own when you want to."); on: root.yes; clicked => { root.pick(true); } }
     }
 }
 
@@ -119,7 +119,7 @@ export component ChoiceLayer inherits Rectangle {
                 padding-bottom: 24px;
                 Text { text: Tr.t("Do you want Community in Echo?"); font-size: T.fs-h2; font-weight: 700 + T.fw; color: T.text; wrap: word-wrap; }
                 Rectangle { height: 6px; }
-                Text { text: Tr.t("Clips other players chose to show everyone, in the sidebar on Home."); font-size: T.fs-m; color: T.muted; wrap: word-wrap; }
+                Text { text: Tr.t("Shows clips that other players posted for everyone in the sidebar on Home."); font-size: T.fs-m; color: T.muted; wrap: word-wrap; }
                 Rectangle { height: 18px; }
                 ChoicePair { yes: Ch.yes; pick(v) => { Ch.yes = v; } }
             }

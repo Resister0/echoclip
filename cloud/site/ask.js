@@ -1,6 +1,8 @@
 // What every page shares for acting on things.
 // echoAsk(title, html, buttons) -> number of the button, -1 = closed. The last button is the one that does it.
 // echoWrite(call, path, body) asks for the age when the server wants to know it, then does it again.
+// echoTell(button, text) says next to a button why its press didn't work, and goes away by itself.
+// echoSignedOut() forgets a session the server no longer knows and opens the sign-in page.
 // echoMenu(button) -> the "more" menu of a clip, a profile, a comment or a link: everything that isn't one of the few
 // buttons in view lives there, always in the same order (the thing itself, yours, report and block, moderation).
 (() => {
@@ -19,6 +21,26 @@
     d.addEventListener("keydown", (e) => { if (e.key === "Enter" && e.target.tagName === "INPUT") { e.preventDefault(); d.querySelector("[data-i]:last-child")?.click(); } });
     d.showModal();
   });
+  let note = null, noteEnds = 0;
+  window.echoTell = (at, text) => {
+    if (note) note.remove();
+    clearTimeout(noteEnds);
+    if (!document.getElementById("say-css")) { const s = document.createElement("style"); s.id = "say-css"; s.textContent = `.saynote{position:fixed;z-index:70;max-width:min(320px,calc(100vw - 32px));padding:10px 14px;border-radius:10px;border:1px solid #ffffff24;background:#18181b;box-shadow:0 12px 32px #000a;color:#ff8b84;font:500 14px/1.4 "Host Grotesk",system-ui,sans-serif}`; document.head.append(s); }
+    const n = document.createElement("div");
+    n.className = "saynote"; n.setAttribute("role", "alert");
+    document.body.append(n);
+    n.textContent = text;
+    // over the button, or under it at the top of the window; never past an edge
+    const r = at.getBoundingClientRect(), w = n.offsetWidth, h = n.offsetHeight;
+    n.style.left = `${Math.max(16, Math.min(innerWidth - w - 16, r.left + r.width / 2 - w / 2))}px`;
+    n.style.top = `${Math.min(innerHeight - h - 16, r.top - h - 8 > 80 ? r.top - h - 8 : r.bottom + 8)}px`;
+    note = n;
+    noteEnds = setTimeout(() => { n.remove(); if (note === n) note = null; }, 5000);
+  };
+  window.echoSignedOut = () => {
+    try { for (const k of ["echo_site_token", "echo_site_me_last", "echo_site_follows"]) localStorage.removeItem(k); sessionStorage.removeItem("echo_site_me"); } catch { /* private window */ }
+    location.href = "/signin?next=" + encodeURIComponent(location.pathname + location.hash);
+  };
   window.echoWrite = async (call, path, b) => {
     const r = await call("POST", path, b);
     if (r.need !== "age") return r;
@@ -67,7 +89,7 @@
   // the styles go in at once, so a "more" button drawn by a page looks right before its menu is made
   if (!document.getElementById("mb-css")) { const st = document.createElement("style"); st.id = "mb-css"; st.textContent = MCSS; document.head.append(st); }
   const DOTS = '<svg viewBox="0 0 24 24" aria-hidden="true" style="stroke-width:3"><path d="M5 12h.1 M12 12h.1 M19 12h.1"/></svg>';
-  const ORDER = ["main", "own", "safe", "mod"];
+  const ORDER = ["main", "own", "safe", "end", "mod"];   // a part with another name is never drawn
   let shown = null;
   const shutAll = (back) => { if (shown) shown(false, back); };
   document.addEventListener("click", (e) => { if (shown && !e.target.closest(".mb")) shutAll(); });

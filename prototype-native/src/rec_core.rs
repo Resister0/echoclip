@@ -86,7 +86,7 @@ pub fn fps_test(say: impl Fn(String)) -> Result<String, String> {
             FPS_TESTING.store(false, Ordering::Relaxed);
         }
     }
-    let rec = rec_for_recording().ok_or("Another Echo is recording - close it first")?;
+    let rec = rec_for_recording().ok_or("Another Echo is recording. Close it first.")?;
     if FPS_TESTING.swap(true, Ordering::Relaxed) {
         return Err("The FPS test is already running".into());
     }
@@ -99,14 +99,14 @@ pub fn fps_test(say: impl Fn(String)) -> Result<String, String> {
     let args = format!("--timed 68 --terminate_after_timed --no_console_stats --v1_metrics --output_file \"{}\"", csv.display());
     #[cfg(windows)]
     if echo_core::winutil::run_elevated(&exe.to_string_lossy(), &args, false).is_none() {
-        return Err("The measuring tool needs the Windows permission prompt to be allowed".into());
+        return Err("Allow the Windows prompt to run the measuring tool".into());
     }
     #[cfg(not(windows))]
     let _ = (&exe, &args);
     let wait = Instant::now();
     while !csv.exists() {
         if wait.elapsed() > Duration::from_secs(40) {
-            return Err("The measuring tool didn't start (was the Windows prompt declined?)".into());
+            return Err("The measuring tool didn't start. The Windows prompt may have been declined.".into());
         }
         std::thread::sleep(Duration::from_millis(200));
     }
@@ -128,7 +128,7 @@ pub fn fps_test(say: impl Fn(String)) -> Result<String, String> {
     let off = recorder::fps_stats(&csv, 18.0, 38.0);
     let on = recorder::fps_stats(&csv, 45.0, 65.0);
     let (Some((game, a0, l0, _)), Some((_, a1, l1, _))) = (off, on) else {
-        return Err("Not enough frames measured - was a game in front the whole time?".into());
+        return Err("Not enough frames measured. Keep the game in front the whole time.".into());
     };
     let pct = (a1 - a0) / a0 * 100.0;
     let r = format!("{game}: without Echo {a0:.0} FPS (1% low {l0:.0}) · with Echo {a1:.0} FPS (1% low {l1:.0}) · {pct:+.1}%");

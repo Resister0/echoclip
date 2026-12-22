@@ -2,6 +2,7 @@
 // (applook.js) and the sizes (parts.js). Open, like the page itself, and like it not a view; limited per network, kept a minute.
 //   &v= the list this Echo knows   &g= &s= &p= which clips, as on the page   &part=clips only the clips (a game, an order, more)
 import { appLook } from "./applook.js";
+import { keepFor } from "./extras.js";
 import { LIST, SIZES, forEcho } from "./parts.js";
 import { clipAsk } from "./profileclips.js";
 import { profileList } from "./profilelist.js";
@@ -21,7 +22,7 @@ export const appPageRoutes = (L) => ({
     if (!got) return L.fail("Nobody has that @name", 404);
     const knows = Math.max(1, Math.min(LIST, parseInt(url.searchParams.get("v"), 10) || 1));
     const r = L.json({ v: LIST, u: p.handle, look: appLook(got.look), sizes: SIZES, ...forEcho(got.parts, knows) });
-    r.headers.set("cache-control", "public, max-age=60");
+    r.headers.set("cache-control", keepFor(got, "public, max-age=60"));
     return r;
   },
 });

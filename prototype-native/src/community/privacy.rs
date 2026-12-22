@@ -87,22 +87,22 @@ pub fn rows(signed: bool, g: &Got) -> (Vec<Row>, Vec<Row>) {
     let m = match g {
         _ if !signed => return (vec![Row { kind: "button", label: "Sign in to change these".into(), btn: "Sign in".into(), act: "co_signin".into(), ..Default::default() }], vec![]),
         Got::Nothing => return (info("Loading…"), vec![]),
-        Got::Failed => return (vec![Row { kind: "button", label: "Couldn't reach Echo Cloud - check your internet".into(), btn: "Try again".into(), act: "co_load".into(), ..Default::default() }], vec![]),
+        Got::Failed => return (vec![Row { kind: "button", label: "Couldn't reach Echo Cloud. Check your internet.".into(), btn: "Try again".into(), act: "co_load".into(), ..Default::default() }], vec![]),
         Got::NoProfile => return (vec![Row { kind: "button", label: "You don't have a profile, so nobody can find you or write to you.".into(), btn: "Make my profile".into(), act: "co_profile".into(), ..Default::default() }], vec![]),
         Got::Mine(m) => m,
     };
     let sw = |k: &str, label: &str, sub: &str| Row { kind: "switch", key: format!("co_{k}"), label: label.into(), sub: sub.into(), on: m.set[k] == true, ..Default::default() };
     let seg = |k: &str, label: &str, sub: &str| Row { kind: "seg", key: format!("co_{k}"), label: label.into(), sub: sub.into(), value: m.set[k].as_str().unwrap_or("all").into(), ..Default::default() };
     let privacy = vec![
-        sw("listed", "Show me in Community search and the weekly top list", "Off: people find your page only through its link, and search engines leave it out. Clips you post still show."),
+        sw("listed", "Show me in Community search and the weekly top list", "When off, people need the link to find your page and search engines leave it out. Clips you post still show."),
         sw("counts", "Show followers and views on my page", ""),
-        sw("follows", "Show me in follower lists", "On: your profile is named in the follower list of every page you follow. Off: you're only counted there."),
-        seg("clips", "Who can comment on my clips", "Nobody turns comments off on every clip. You can also turn them off for one clip."),
+        sw("follows", "Show me in follower lists", "Shows your name in the follower list of every page you follow. When off, you're only counted there."),
+        seg("clips", "Who can comment on my clips", "Pick Nobody to turn off comments on every clip. You can also turn them off for one clip."),
         seg("wall", "Who can write on my wall", "The wall is the comments at the bottom of your page."),
     ];
     let mut out: Vec<Row> = m.blocked.iter().map(|(h, n)| Row { kind: "button", label: if n.is_empty() { format!("@{h}") } else { n.clone() }, sub: format!("@{h}"), btn: "Unblock".into(), act: format!("co_unblock:{h}"), ..Default::default() }).collect();
     if out.is_empty() {
-        out = vec![Row { kind: "info", label: "Nobody".into(), sub: "You block someone from the menu on their page or on their comment.".into(), ..Default::default() }];
+        out = vec![Row { kind: "info", label: "Nobody".into(), sub: "To block someone, open the menu on their page or on their comment.".into(), ..Default::default() }];
     }
     (privacy, out)
 }
