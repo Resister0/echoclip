@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="utf-8"?>
+<package xmlns="http://schemas.microsoft.com/packaging/2015/06/nuspec.xsd">
+  <metadata>
+    <id>echoclip</id>
+    <version>@VERSION@</version>
+    <title>Echo (EchoClip)</title>
+    <authors>Resister0</authors>
+    <owners>Resister0</owners>
+    <projectUrl>https://echoclip.link</projectUrl>
+    <iconUrl>https://echoclip.link/icon-512.png</iconUrl>
+    <licenseUrl>https://github.com/Resister0/echoclip/blob/main/LICENSE</licenseUrl>
+    <requireLicenseAcceptance>false</requireLicenseAcceptance>
+    <projectSourceUrl>https://github.com/Resister0/echoclip</projectSourceUrl>
+    <packageSourceUrl>https://github.com/Resister0/echoclip/tree/main/packaging/chocolatey</packageSourceUrl>
+    <docsUrl>https://echoclip.link/help</docsUrl>
+    <bugTrackerUrl>https://github.com/Resister0/echoclip/issues</bugTrackerUrl>
+    <releaseNotes>https://echoclip.link/changelog</releaseNotes>
+    <tags>game-clips clip-recorder replay-buffer gameplay-recorder medal-alternative shadowplay-alternative discord open-source</tags>
+    <summary>Light game clip recorder with a replay buffer, clip library, editor and share links that play in Discord.</summary>
+    <description><![CDATA[Echo keeps the last minutes of your game ready in the background. One key saves them as a clip, ready to trim, caption and share with a link that plays right in Discord.
+
+- About 81 MB of memory while it records in the background
+- Records with the graphics card's own encoder (NVIDIA, AMD or Intel)
+- Seven sound tracks: game, voice chat, microphone, music and more
+- Copy for Discord: a copy that fits Discord's upload limit
+- Free, no ads, open source (GPL-3.0)
+
+Echo updates itself when installed this way; `choco upgrade echoclip` works too.]]></description>
+  </metadata>
+  <files>
+    <file src="tools\**" target="tools" />
+  </files>
+</package>

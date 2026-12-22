@@ -1,0 +1,30 @@
+// A row of choices in one box (Copy menu, Share menu "Expires", the settings rows, the plan page). 21 Dec 2026: a
+// rounded fill inside a rounded box looked made by a machine, so the picked and the hovered part now fill their
+// whole part of the box, square and flush with its edges; only the outer box is round. No lines between the parts.
+import { T } from "theme.slint";
+
+// The box: its parts go in as children. The line is drawn on top, so a filled part never covers it.
+export component SegBox inherits Rectangle {
+    in property <brush> fill: transparent;
+    border-radius: T.r-m;
+    clip: true;
+    background: root.fill;
+    HorizontalLayout {
+        spacing: 0px;
+        @children
+    }
+    Rectangle {
+        border-radius: root.border-radius;
+        border-width: 1phx;
+        border-color: T.line;
+    }
+}
+
+// One part. picked = the colour of the chosen part, which each place keeps as it was.
+export component SegPart inherits Rectangle {
+    in property <bool> on;
+    in property <bool> hover;
+    in property <brush> picked: T.accent.with-alpha(0.2);
+    background: root.on ? root.picked : root.hover ? T.text.with-alpha(0.04) : transparent;
+    animate background { duration: 120ms; enabled: T.motion && !T.rgb-live; }
+}

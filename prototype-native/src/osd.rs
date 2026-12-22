@@ -102,8 +102,10 @@ pub struct Osd {
     pub on_screen: bool,
     /// debug (ECHO_DEBUG_OSD): what the last update() did - "sent y=.. WxH a=.." / "removed" / "same"
     pub dbg: String,
-    // normal view (flip-model video window): the seek preview as its own small overlay (id 2)
+    // normal view (flip-model video window): the seek preview as its own small overlay (id 2). Windows only.
+    #[cfg_attr(not(windows), allow(dead_code))]
     pv_bufs: [Vec<u8>; 3],
+    #[cfg_attr(not(windows), allow(dead_code))]
     pv_cur: usize,
     pv_key: String,
     pv_on: bool,
@@ -627,7 +629,8 @@ impl Osd {
     /// always on top of Slint, so Slint's own preview is only visible outside the video; both are drawn at the same
     /// spot). `p` = x, y relative to the video (logical px), fraction, time label; `sheet` = the player's sheet
     /// (RGB, 10 x 6 pictures of tw x th); `vw`/`vh` = video window size in physical px. Only the needed picture is
-    /// converted (no 14 MB BGRA copy of the sheet).
+    /// converted (no 14 MB BGRA copy of the sheet). Windows only.
+    #[cfg_attr(not(windows), allow(dead_code))]
     pub fn update_preview(&mut self, m: &crate::mpv::Mpv, p: Option<(f32, f32, f32, String)>, sheet: Option<&(usize, SharedPixelBuffer<Rgb8Pixel>, u32, u32)>, sf: f32, vw: i32, vh: i32) {
         let (Some((x, y, frac, label)), Some((sid, sp, tw, th))) = (p, sheet) else {
             self.hide_preview(m);

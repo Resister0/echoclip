@@ -6,6 +6,8 @@ use std::os::unix::net::{SocketAddr, UnixListener, UnixStream};
 use std::sync::OnceLock;
 
 static LISTENER: OnceLock<UnixListener> = OnceLock::new();
+/// the activation token a second launch passed on, and when (Wayland: KWin lets a window forward only with one)
+static SHOW_TOKEN: std::sync::Mutex<Option<(String, std::time::Instant)>> = std::sync::Mutex::new(None);
 
 fn addr() -> Option<SocketAddr> {
     // abstract socket (no file): per user, gone when Echo exits
@@ -17,14 +19,59 @@ fn addr() -> Option<SocketAddr> {
 /// Otherwise this process now owns the socket.
 pub fn already_running() -> bool {
     let Some(a) = addr() else { return false };
-    if let Ok(mut s) = UnixStream::connect_addr(&a) {
-        let _ = s.write_all(b"show");
+    if ask_to_show(&a) {
         return true;
     }
-    if let Ok(l) = UnixListener::bind_addr(&a) {
-        let _ = LISTENER.set(l);
+    match UnixListener::bind_addr(&a) {
+        Ok(l) => {
+            let _ = LISTENER.set(l);
+        }
+        // 16 Dec 2026 (bug hunt A11): two Echos starting at once (two autostart entries) - the other one took the name
+        // between my two tries, so it runs: I'm the second copy (both recorded into the same buffer folder)
+        Err(_) => {
+            std::thread::sleep(std::time::Duration::from_millis(200));
+            return ask_to_show(&a);
+        }
     }
     false
+}
+
+/// the running Echo is asked to show its window. The launch's activation token goes first on a connection of its
+/// own: an Echo from before 16 Dec 2026 reads one 8-byte message and shows only for exactly "show" (bug hunt A14)
+fn ask_to_show(a: &SocketAddr) -> bool {
+    let Ok(mut s) = UnixStream::connect_addr(a) else { return false };
+    if let Some(t) = std::env::var("XDG_ACTIVATION_TOKEN").ok().filter(|t| !t.is_empty() && t.len() < 1000) {
+        let _ = s.write_all(format!("tok:{t}").as_bytes());
+        drop(s);
+        let Ok(s2) = UnixStream::connect_addr(a) else { return true };
+        s = s2;
+    }
+    let _ = s.write_all(b"show");
+    true
+}
+
+/// what a second launch said
+#[derive(Debug, PartialEq)]
+enum Said {
+    Show,
+    Token(String),
+    Other,
+}
+
+fn said(b: &[u8]) -> Said {
+    match b {
+        b"show" => Said::Show,
+        _ => match std::str::from_utf8(b).ok().and_then(|t| t.strip_prefix("tok:")) {
+            Some(t) if !t.is_empty() => Said::Token(t.to_string()),
+            _ => Said::Other,
+        },
+    }
+}
+
+/// the token the last second launch passed on (taken once, 5 s at most)
+pub fn show_token() -> Option<String> {
+    let t = SHOW_TOKEN.lock().unwrap_or_else(|e| e.into_inner()).take()?;
+    (t.1.elapsed() < std::time::Duration::from_secs(5)).then_some(t.0)
 }
 
 /// Calls `cb` whenever a second launch asks the running Echo to show itself.
@@ -32,11 +79,13 @@ pub fn listen_show(cb: impl Fn() + Send + 'static) {
     let Some(l) = LISTENER.get() else { return };
     std::thread::spawn(move || {
         for s in l.incoming().flatten() {
-            let mut b = [0u8; 8];
-            let mut s = s;
+            let mut b = Vec::new();
             let _ = s.set_read_timeout(Some(std::time::Duration::from_secs(1)));
-            if s.read(&mut b).map_or(false, |n| &b[..n] == b"show") {
-                cb();
+            let _ = s.take(1024).read_to_end(&mut b);
+            match said(&b) {
+                Said::Show => cb(),
+                Said::Token(t) => *SHOW_TOKEN.lock().unwrap_or_else(|e| e.into_inner()) = Some((t, std::time::Instant::now())),
+                Said::Other => {}
             }
         }
     });
@@ -60,7 +109,23 @@ pub fn idle_seconds() -> u64 {
     let r: Result<(u64,), _> = c
         .with_proxy("org.gnome.Mutter.IdleMonitor", "/org/gnome/Mutter/IdleMonitor/Core", ask)
         .method_call("org.gnome.Mutter.IdleMonitor", "GetIdletime", ());
-    r.map(|(ms,)| ms / 1000).unwrap_or(0)
+    if let Ok((ms,)) = r {
+        return ms / 1000;
+    }
+    // 17 Dec 2026: X11 desktops without a screensaver service on D-Bus (Xfce without xfce4-screensaver, MATE, i3):
+    // idle was always 0 - "pause when away" never paused. The X server's own counter (MIT-SCREEN-SAVER), Flatpak too.
+    x11_idle_ms().map_or(0, |ms| ms / 1000)
+}
+
+/// milliseconds since the last key or mouse input, from the X server (None: no X server / no extension)
+fn x11_idle_ms() -> Option<u64> {
+    use x11rb::connection::Connection as _;
+    use x11rb::protocol::screensaver::ConnectionExt as _;
+    std::env::var_os("DISPLAY").filter(|d| !d.is_empty())?;
+    let (c, screen) = x11rb::connect(None).ok()?;
+    let root = c.setup().roots.get(screen)?.root;
+    let info = c.screensaver_query_info(root).ok()?.reply().ok()?;
+    Some(info.ms_since_user_input as u64)
 }
 
 /// Time without input on Wayland (ext-idle-notify: KDE, wlroots). KDE answers the D-Bus question above with "not supported"
@@ -215,6 +280,183 @@ pub fn in_flatpak() -> bool {
     *F.get_or_init(|| std::env::var_os("FLATPAK_ID").is_some() || std::path::Path::new("/.flatpak-info").exists())
 }
 
+/// an X11 desktop (no Wayland): XFCE, MATE, Cinnamon, i3, Plasma / GNOME on X11
+pub fn x11_session() -> bool {
+    x11_from(std::env::var("XDG_SESSION_TYPE").ok().as_deref(), std::env::var_os("WAYLAND_DISPLAY"), std::env::var_os("DISPLAY"))
+}
+
+fn x11_from(kind: Option<&str>, wayland: Option<std::ffi::OsString>, display: Option<std::ffi::OsString>) -> bool {
+    if kind == Some("wayland") {
+        return false;
+    }
+    wayland.filter(|w| !w.is_empty()).is_none() && display.is_some_and(|d| !d.is_empty())
+}
+
+/// 16 Dec 2026: the Flatpak records through the desktop's screen-share portal only on Wayland. On X11
+/// gpu-screen-recorder refuses it ("desktop portal capture is not supported on X11") and records the screen straight
+/// from X11 instead - no root rights needed, so that works in the sandbox too (it gets the X11 socket: fallback-x11).
+/// A Void Linux XFCE PC could never record with the Flatpak before.
+pub fn portal_capture() -> bool {
+    in_flatpak() && !x11_session()
+}
+
+/// server switch off:x11_grab (rec_core.rs sets it): the Flatpak on X11 asks gpu-screen-recorder again
+pub static X11GRAB_OFF: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// the Flatpak on X11 records with ffmpeg's X11 grab (capture.rs) - STANDARDS K7:
+/// - proof: there gpu-screen-recorder reaches a monitor on Intel / AMD only through its KMS helper, which needs root
+///   rights, and its way out of the sandbox (flatpak-spawn --host to the official gsr Flatpak's kms-server-proxy) is
+///   closed to Echo's Flatpak - it can never record there ("kms server died or never started", 2.0.58).
+/// - who else: an X screen on NVIDIA keeps gpu-screen-recorder (it records X11 with NvFBC, no rights needed); Wayland
+///   desktops keep the portal; Echo outside the Flatpak keeps gpu-screen-recorder (its helper asks for the rights there).
+///   17 Dec 2026: "NVIDIA" = every connected monitor is on an NVIDIA card - a hybrid laptop whose panel is on the Intel
+///   / AMD chip (PRIME) had the NVIDIA driver loaded, skipped the grab, and gsr's KMS path never recorded.
+/// Test hook: ECHO_X11GRAB=1 takes this path outside the Flatpak too.
+pub fn x11_grab() -> bool {
+    let nvidia = std::path::Path::new("/proc/driver/nvidia/version").exists() && nvidia_screen_from(&drm_outputs());
+    x11_grab_from(in_flatpak() || std::env::var_os("ECHO_X11GRAB").is_some(), x11_session(), nvidia,
+        X11GRAB_OFF.load(std::sync::atomic::Ordering::Relaxed))
+}
+
+/// every monitor output the kernel knows: (its card's PCI vendor id, connected) - /sys/class/drm, readable in the Flatpak
+fn drm_outputs() -> Vec<(String, bool)> {
+    let Ok(rd) = std::fs::read_dir("/sys/class/drm") else { return Vec::new() };
+    rd.flatten().filter_map(|e| {
+        let n = e.file_name().to_string_lossy().into_owned();
+        let card = n.strip_prefix("card").and_then(|r| r.split_once('-')).map(|(c, _)| format!("card{c}"))?;
+        let status = std::fs::read_to_string(e.path().join("status")).ok()?;
+        let vendor = std::fs::read_to_string(format!("/sys/class/drm/{card}/device/vendor")).unwrap_or_default();
+        Some((vendor.trim().to_lowercase(), status.trim() == "connected"))
+    }).collect()
+}
+
+/// the NVIDIA driver is loaded: does NVIDIA drive the X screen? Only when every connected monitor is on an NVIDIA card
+/// (0x10de); nothing readable = yes (as before)
+fn nvidia_screen_from(outputs: &[(String, bool)]) -> bool {
+    let on: Vec<&String> = outputs.iter().filter(|o| o.1).map(|o| &o.0).collect();
+    on.is_empty() || on.iter().all(|v| v.as_str() == "0x10de")
+}
+
+fn x11_grab_from(flatpak: bool, x11: bool, nvidia: bool, off: bool) -> bool {
+    flatpak && x11 && !nvidia && !off
+}
+
+#[cfg(test)]
+mod session_tests {
+    use super::x11_from;
+
+    #[test]
+    fn hybrid_laptops_take_the_x11_grab() {
+        use super::nvidia_screen_from as nv;
+        let o = |v: &str, c: bool| (v.to_string(), c);
+        assert!(nv(&[o("0x10de", true), o("0x10de", false)]), "a desktop on its NVIDIA card");
+        assert!(!nv(&[o("0x8086", true), o("0x10de", false)]), "PRIME laptop: the panel on Intel");
+        assert!(!nv(&[o("0x8086", true), o("0x10de", true)]), "a panel on Intel + a monitor on NVIDIA");
+        assert!(nv(&[]), "nothing readable: as before");
+    }
+
+    #[test]
+    fn the_x11_grab_only_in_the_flatpak_on_x11_without_nvidia() {
+        assert!(super::x11_grab_from(true, true, false, false), "the Flatpak on an Intel / AMD X11 desktop");
+        assert!(!super::x11_grab_from(true, false, false, false), "Wayland: the portal");
+        assert!(!super::x11_grab_from(false, true, false, false), "outside the Flatpak: gpu-screen-recorder");
+        assert!(!super::x11_grab_from(true, true, true, false), "NVIDIA: NvFBC");
+        assert!(!super::x11_grab_from(true, true, false, true), "server switch off:x11_grab");
+    }
+
+    #[test]
+    fn x11_only_without_wayland() {
+        let s = |v: &str| Some(std::ffi::OsString::from(v));
+        assert!(x11_from(Some("x11"), None, s(":0")), "XFCE on X11");
+        assert!(x11_from(None, None, s(":0")), "no session type, only DISPLAY");
+        assert!(!x11_from(Some("wayland"), s("wayland-0"), s(":0")), "Wayland with XWayland");
+        assert!(!x11_from(None, s("wayland-0"), s(":0")), "Wayland, no session type");
+        assert!(!x11_from(Some("wayland"), None, s(":0")), "the session says Wayland");
+        assert!(!x11_from(Some("tty"), None, None), "no display at all");
+        assert!(x11_from(Some("x11"), s(""), s(":1")), "an empty WAYLAND_DISPLAY is none");
+    }
+}
+
+/// A system that doesn't install programs the usual way: Fedora Atomic (Silverblue, Kinoite, Bazzite, Bluefin: ostree)
+/// and SteamOS. There the Flatpak is the way to get Echo with its recorder.
+pub fn immutable_os() -> bool {
+    if std::path::Path::new("/run/ostree-booted").exists() {
+        return true;
+    }
+    let os = std::fs::read_to_string("/etc/os-release").unwrap_or_default();
+    os.lines().any(|l| matches!(l.trim(), "ID=steamos" | "ID=\"steamos\"" | "ID=bazzite" | "ID=\"bazzite\""))
+}
+
+/// How to install `pkg` here, for messages like "install wl-clipboard (sudo apt install wl-clipboard)": the command of
+/// this distro's package manager, from /etc/os-release. 8 Dec 2026: an Ubuntu player was told to run "sudo dnf install".
+pub fn install_cmd(pkg: &str) -> String {
+    // the Flatpak's /etc/os-release is its runtime's; the PC's own is under /run/host
+    let host = if in_flatpak() { std::fs::read_to_string("/run/host/os-release").ok() } else { None };
+    install_for(&host.or_else(|| std::fs::read_to_string("/etc/os-release").ok()).unwrap_or_default(), immutable_os(), pkg)
+}
+
+fn install_for(os_release: &str, immutable: bool, pkg: &str) -> String {
+    let mut ids = String::new();
+    for l in os_release.lines() {
+        if let Some(v) = l.strip_prefix("ID=").or_else(|| l.strip_prefix("ID_LIKE=")) {
+            ids.push(' ');
+            ids.push_str(&v.trim_matches('"').to_lowercase());
+        }
+    }
+    let has = |w: &str| ids.split_whitespace().any(|x| x == w);
+    // the few packages with another name somewhere: (Fedora, Debian / Ubuntu, Arch, openSUSE)
+    let (f, d, a, z) = match pkg {
+        "pulseaudio-utils" => ("pulseaudio-utils", "pulseaudio-utils", "libpulse", "pulseaudio-utils"),
+        "ffmpeg" => ("ffmpeg-free", "ffmpeg", "ffmpeg", "ffmpeg"),
+        p => (p, p, p, p),
+    };
+    if immutable {
+        // Bazzite, Silverblue, SteamOS: no package manager to type into; Echo's Flatpak has the tools inside
+        "or use Echo's Flatpak".to_string()
+    } else if has("fedora") || has("nobara") || has("rhel") {
+        format!("sudo dnf install {f}")
+    } else if has("debian") || has("ubuntu") {
+        format!("sudo apt install {d}")
+    } else if has("arch") {
+        format!("sudo pacman -S {a}")
+    } else if has("suse") || has("opensuse") {
+        format!("sudo zypper install {z}")
+    } else if has("void") {
+        format!("sudo xbps-install -S {d}")
+    } else {
+        "with your package manager".to_string()
+    }
+}
+
+
+/// 16 Dec 2026: the clipboard without wl-copy / xclip. The Flatpak on X11 has neither (a Void Linux Xfce PC: Copy for
+/// Discord and Send log's link failed). arboard talks to the X server / the compositor itself, from any thread. One
+/// Clipboard lives for the whole run: on X11 Echo serves what it copied until something else is copied, and the
+/// last Clipboard going away would take it off the clipboard again.
+fn board<T>(f: impl FnOnce(&mut arboard::Clipboard) -> Result<T, arboard::Error>) -> Result<T, String> {
+    static B: std::sync::Mutex<Option<arboard::Clipboard>> = std::sync::Mutex::new(None);
+    let mut g = B.lock().unwrap_or_else(|e| e.into_inner());
+    if g.is_none() {
+        *g = Some(arboard::Clipboard::new().map_err(|e| e.to_string())?);
+    }
+    f(g.as_mut().expect("set above")).map_err(|e| e.to_string())
+}
+
+/// text onto the clipboard (after wl-copy / xclip)
+pub fn clip_text(text: &str) -> Result<(), String> {
+    board(|c| c.set_text(text.to_string()))
+}
+
+/// files onto the clipboard as text/uri-list, the way xclip -t text/uri-list did (Discord, file managers)
+pub fn clip_files(paths: &[std::path::PathBuf]) -> Result<(), String> {
+    board(|c| c.set().file_list(paths))
+}
+
+/// files someone copied (a file manager's Copy) - the editor's Ctrl+V without wl-paste / xclip
+pub fn clip_read_files() -> Result<Vec<std::path::PathBuf>, String> {
+    board(|c| c.get().file_list())
+}
+
 /// Waits for an xdg-desktop-portal Request's "Response" signal: (0 = ok, results). `call` starts the request
 /// with the given handle_token and returns the request path the portal answered with.
 fn portal_request<F>(handle_token: &str, timeout: std::time::Duration, call: F) -> Option<(u32, dbus::arg::PropMap)>
@@ -298,6 +540,14 @@ pub fn portal_pick(title: &str, filter: Option<(&str, &str)>, folder: bool) -> O
 /// (~/.config/autostart is outside the sandbox). Fire and forget - the desktop may ask you once.
 pub fn portal_autostart(on: bool) {
     std::thread::spawn(move || {
+        let _ = portal_autostart_wait(on);
+    });
+}
+
+/// The same, waiting for the desktop's answer: Ok = the portal said yes, Err = no portal / it said no (logged either
+/// way). 17 Dec 2026: without xdg-desktop-portal the switch showed on and nothing started with the PC, silently.
+pub fn portal_autostart_wait(on: bool) -> Result<(), String> {
+    {
         use dbus::arg::{PropMap, RefArg, Variant};
         let tok = token("bg");
         let r = portal_request(&tok, std::time::Duration::from_secs(120), |conn| {
@@ -312,15 +562,16 @@ pub fn portal_autostart(on: bool) {
                 .map_err(|e| format!("background: {e}"))?;
             Ok(path)
         });
-        let msg = match r {
-            Some((0, res)) => format!("autostart {} (portal: background {}, autostart {})", if on { "on" } else { "off" },
+        let (ok, msg) = match r {
+            Some((0, res)) => (true, format!("autostart {} (portal: background {}, autostart {})", if on { "on" } else { "off" },
                 res.get("background").and_then(|v| v.0.as_u64()).map_or("?".into(), |b| (b != 0).to_string()),
-                res.get("autostart").and_then(|v| v.0.as_u64()).map_or("?".into(), |b| (b != 0).to_string())),
-            Some((c, _)) => format!("autostart: the desktop said no (portal answer {c})"),
-            None => "autostart: no answer from the Background portal".into(),
+                res.get("autostart").and_then(|v| v.0.as_u64()).map_or("?".into(), |b| (b != 0).to_string()))),
+            Some((c, _)) => (false, format!("autostart: the desktop said no (portal answer {c})")),
+            None => (false, "autostart: no answer from the Background portal".into()),
         };
         crate::recorder::log_line(&format!("flatpak: {msg}"));
-    });
+        if ok { Ok(()) } else { Err(msg) }
+    }
 }
 
 // ---------------- Flatpak first start: one dialog at a time ----------------
@@ -338,15 +589,66 @@ pub fn portals_open() -> bool {
 pub fn open_portals() {
     PORTALS_OPEN.store(true, std::sync::atomic::Ordering::Relaxed);
 }
-/// The shortcut dialog was answered (OK or Cancel), or timed out.
-pub fn set_shortcuts_settled() {
-    if !SHORTCUTS_SETTLED.swap(true, std::sync::atomic::Ordering::Relaxed) {
-        crate::recorder::log_line("flatpak: shortcut dialog answered - recording can ask for the screen now");
+/// The shortcut dialog was answered (OK or Cancel), timed out, or never came: `why` goes to the log.
+pub fn set_shortcuts_settled(why: &str) {
+    if !SHORTCUTS_SETTLED.swap(true, std::sync::atomic::Ordering::Relaxed) && in_flatpak() {
+        crate::recorder::log_line(&format!("flatpak: {why} - recording can ask for the screen now"));
     }
 }
+pub fn shortcuts_settled() -> bool {
+    SHORTCUTS_SETTLED.load(std::sync::atomic::Ordering::Relaxed)
+}
+/// Background work (a save's sound encoding, preview pictures) behind the game - what BELOW_NORMAL_PRIORITY_CLASS does
+/// on Windows (16 Dec 2026: a 4-core Celeron went from 120 to 12 fps in Minecraft while a clip saved). nice 10 alone
+/// isn't enough: with autogroups (the kernel's default) nice only counts inside a session, and the Flatpak runs Echo in a
+/// session of its own (bwrap --new-session) - so a save got as much processor as the whole game. The child gets a
+/// session of its own at nice 10 (its autogroup too) and the lowest disk priority. Every step may fail: it still runs.
+pub fn background(c: &mut std::process::Command) {
+    use std::os::unix::process::CommandExt;
+    use std::ffi::{c_char, c_int, c_long, c_void};
+    extern "C" {
+        fn setsid() -> c_int;
+        fn setpriority(which: c_int, who: u32, prio: c_int) -> c_int;
+        fn open(path: *const c_char, flags: c_int, ...) -> c_int;
+        fn write(fd: c_int, buf: *const c_void, count: usize) -> isize;
+        fn close(fd: c_int) -> c_int;
+        fn syscall(n: c_long, ...) -> c_long;
+    }
+    // SAFETY: runs in the child between fork and exec; setsid / setpriority / open / write / close / syscall are
+    // async-signal-safe, the path is a static C string and nothing is allocated
+    unsafe {
+        c.pre_exec(|| {
+            setsid();
+            let fd = open(c"/proc/self/autogroup".as_ptr(), 1 /* O_WRONLY */);
+            if fd >= 0 {
+                write(fd, b"10".as_ptr().cast(), 2);
+                close(fd);
+            }
+            setpriority(0 /* PRIO_PROCESS */, 0, 10);
+            // ioprio_set(IOPRIO_WHO_PROCESS, self, best effort level 7)
+            #[cfg(target_arch = "x86_64")]
+            syscall(251, 1 as c_int, 0 as c_int, (2 << 13) | 7 as c_int);
+            #[cfg(target_arch = "aarch64")]
+            syscall(30, 1 as c_int, 0 as c_int, (2 << 13) | 7 as c_int);
+            Ok(())
+        });
+    }
+}
+
+/// Is xdg-desktop-portal there (running, or started on demand)? A Flatpak app reaches links, folders, file pickers and
+/// autostart only through it; a desktop without it (Xfce on Void Linux, 16 Dec 2026) breaks all of them at once.
+pub fn portal_present() -> bool {
+    let Ok(c) = dbus::blocking::Connection::new_session() else { return false };
+    let p = c.with_proxy("org.freedesktop.DBus", "/org/freedesktop/DBus", std::time::Duration::from_secs(5));
+    let name = "org.freedesktop.portal.Desktop";
+    let has: Result<(bool,), _> = p.method_call("org.freedesktop.DBus", "NameHasOwner", (name,));
+    let can: Result<(Vec<String>,), _> = p.method_call("org.freedesktop.DBus", "ListActivatableNames", ());
+    has.is_ok_and(|h| h.0) || can.is_ok_and(|n| n.0.iter().any(|x| x == name))
+}
+
 /// Recording (= the screen-share dialog) may start: outside the Flatpak always.
 pub fn flatpak_may_record() -> bool {
-    !in_flatpak() || (portals_open() && SHORTCUTS_SETTLED.load(std::sync::atomic::Ordering::Relaxed))
+    !in_flatpak() || (portals_open() && shortcuts_settled())
 }
 
 /// Screenshot through the desktop's Screenshot portal (no dialog: interactive = false), saved as `out`.
@@ -374,35 +676,6 @@ pub fn portal_screenshot(out: &std::path::Path) -> bool {
     ok && std::fs::metadata(out).map_or(false, |m| m.len() > 0)
 }
 
-/// Flatpak: what the player's video engine has to work with, once at start (the player ran 16-19 fps at 1440p
-/// in the sandbox): GPU decode needs GStreamer's "va" plugin + a VA-API driver + /dev/dri.
-pub fn flatpak_video_report() {
-    std::thread::spawn(|| {
-        let mut dirs: Vec<String> = std::env::var("GST_PLUGIN_SYSTEM_PATH").unwrap_or_default()
-            .split(':').filter(|d| !d.is_empty()).map(String::from).collect();
-        for d in ["/usr/lib/x86_64-linux-gnu/gstreamer-1.0", "/usr/lib/aarch64-linux-gnu/gstreamer-1.0", "/usr/lib/gstreamer-1.0",
-                  "/app/lib/gstreamer-1.0", "/usr/lib/extensions/gstreamer-1.0"] {
-            if !dirs.iter().any(|x| x == d) { dirs.push(d.into()); }
-        }
-        let has = |f: &str| dirs.iter().find(|d| std::path::Path::new(d).join(f).exists()).cloned();
-        let plug: Vec<String> = [("va", "libgstva.so"), ("vaapi", "libgstvaapi.so"), ("libav", "libgstlibav.so"), ("openh264", "libgstopenh264.so")]
-            .iter().map(|(n, f)| format!("{n} {}", has(f).map_or("no".to_string(), |d| format!("yes ({d})")))).collect();
-        let mut drv: Vec<String> = Vec::new();
-        for d in std::env::var("LIBVA_DRIVERS_PATH").unwrap_or_default().split(':').filter(|d| !d.is_empty()) {
-            if let Ok(rd) = std::fs::read_dir(d) {
-                for e in rd.flatten() {
-                    let n = e.file_name().to_string_lossy().to_string();
-                    if n.ends_with("_drv_video.so") { drv.push(format!("{n} in {d}")); }
-                }
-            }
-        }
-        let render = std::fs::read_dir("/dev/dri").map(|rd| rd.flatten().filter(|e| e.file_name().to_string_lossy().starts_with("renderD")).count()).unwrap_or(0);
-        crate::recorder::log_line(&format!("flatpak: player video - GStreamer plugins: {}; VA-API drivers: {}; GPU render nodes: {render}; WEBKIT_DMABUF_RENDERER_FORCE_SHM={}",
-            plug.join(", "), if drv.is_empty() { "none found".to_string() } else { drv.join(", ") },
-            std::env::var("WEBKIT_DMABUF_RENDERER_FORCE_SHM").unwrap_or_else(|_| "(not set)".into())));
-    });
-}
-
 /// "Show in folder": the file manager opens the clip's folder with the clip selected. Straight over D-Bus
 /// (FileManager1 - Dolphin, Nautilus…; dbus-send isn't in the Flatpak = the folder button did nothing there),
 /// then the Flatpak's OpenURI portal (OpenDirectory). false = the caller falls back to xdg-open.
@@ -422,6 +695,7 @@ pub fn show_in_folder(path: &std::path::Path) -> bool {
         if in_flatpak() {
             use std::os::fd::IntoRawFd;
             let f = std::fs::File::open(path).ok()?;
+            // SAFETY: the fd was just taken out of the File, so the OwnedFd is its only owner.
             let fd = unsafe { dbus::arg::OwnedFd::new(f.into_raw_fd()) };
             let p = c.with_proxy("org.freedesktop.portal.Desktop", "/org/freedesktop/portal/desktop", std::time::Duration::from_secs(10));
             let mut opt = dbus::arg::PropMap::new();
@@ -438,22 +712,87 @@ pub fn show_in_folder(path: &std::path::Path) -> bool {
     how.is_some()
 }
 
-/// Which WebKitGTK + Mesa (graphics driver) this Echo runs on, once ~8 s after start: the Flatpak brings its
-/// own (GNOME runtime + Flathub's Mesa), the normal build uses the system's - to compare when only one freezes.
-pub fn lib_report() {
-    std::thread::spawn(|| {
-        std::thread::sleep(std::time::Duration::from_secs(8));
-        let maps = std::fs::read_to_string("/proc/self/maps").unwrap_or_default();
-        let mut libs: Vec<String> = Vec::new();
-        for l in maps.lines() {
-            let Some(path) = l.split_whitespace().nth(5) else { continue };
-            let name = path.rsplit('/').next().unwrap_or("");
-            if (name.starts_with("libwebkit2gtk") || name.starts_with("libgallium") || name.contains("radeonsi") || name.starts_with("libEGL_mesa")
-                || name.starts_with("libgtk-3") || name.starts_with("libgstreamer-1.0")) && !libs.iter().any(|x| x == path) {
-                libs.push(path.to_string());
-            }
+#[cfg(test)]
+mod install_tests {
+    #[test]
+    fn background_work_runs_behind_the_game() {
+        let mut c = std::process::Command::new("sh");
+        c.args(["-c", "nice; ionice -p $$; cat /proc/self/autogroup 2>/dev/null; cut -d' ' -f6 /proc/$$/stat; echo $$"]);
+        super::background(&mut c);
+        let out = String::from_utf8_lossy(&c.output().unwrap().stdout).to_string();
+        let l: Vec<&str> = out.lines().map(str::trim).collect();
+        assert!(l[0].parse::<i32>().is_ok_and(|n| n >= 10), "{out}"); // more when the test itself runs niced
+        assert!(l[1].contains("best-effort") && l[1].ends_with("prio 7"), "{out}");
+        // its own session (= its own autogroup, at nice 10 where autogroups are on)
+        assert_eq!(l[l.len() - 2], l[l.len() - 1], "{out}");
+        if std::path::Path::new("/proc/self/autogroup").exists() {
+            assert!(l[2].ends_with("nice 10"), "{out}");
         }
-        crate::recorder::log_line(&format!("linux: libraries ({}): {}", if in_flatpak() { "Flatpak" } else { "system" },
-            if libs.is_empty() { "none found".into() } else { libs.join(", ") }));
-    });
+    }
+
+    /// idle time from the X server, by hand on a scratch X server: DISPLAY=:7 cargo test -- --ignored x11_idle
+    #[test]
+    #[ignore]
+    fn x11_idle_counts_up_without_input() {
+        let a = super::x11_idle_ms().expect("the X server answers");
+        std::thread::sleep(std::time::Duration::from_millis(1500));
+        let b = super::x11_idle_ms().unwrap();
+        assert!(b >= a + 1000, "{a} -> {b}");
+    }
+
+    /// copy and paste without wl-copy / xclip, by hand on a scratch X server: DISPLAY=:7 cargo test -- --ignored clip_
+    #[test]
+    #[ignore]
+    fn clip_files_go_out_as_a_uri_list() {
+        let f = std::env::temp_dir().join("echo clip test.mp4");
+        std::fs::write(&f, b"x").unwrap();
+        super::clip_files(std::slice::from_ref(&f)).unwrap();
+        let out = std::process::Command::new("xclip").args(["-selection", "clipboard", "-t", "text/uri-list", "-o"]).output().unwrap();
+        let got = String::from_utf8_lossy(&out.stdout).to_string();
+        assert!(got.contains("echo%20clip%20test.mp4"), "{got}");
+        assert_eq!(super::clip_read_files().unwrap(), vec![f]);
+        super::clip_text("hello").unwrap();
+        let out = std::process::Command::new("xclip").args(["-selection", "clipboard", "-o"]).output().unwrap();
+        assert_eq!(out.stdout, b"hello");
+    }
+
+    #[test]
+    fn the_command_of_this_distro() {
+        let ubuntu = "NAME=\"Ubuntu\"\nID=ubuntu\nID_LIKE=debian\n";
+        assert_eq!(super::install_for(ubuntu, false, "wl-clipboard"), "sudo apt install wl-clipboard");
+        assert_eq!(super::install_for("ID=fedora\n", false, "wl-clipboard"), "sudo dnf install wl-clipboard");
+        assert_eq!(super::install_for("NAME=\"Void\"\nID=\"void\"\n", false, "xdg-desktop-portal-gtk"), "sudo xbps-install -S xdg-desktop-portal-gtk");
+        assert_eq!(super::install_for("ID=nobara\nID_LIKE=\"rhel centos fedora\"\n", false, "ffmpeg"), "sudo dnf install ffmpeg-free");
+        assert_eq!(super::install_for("ID=cachyos\nID_LIKE=arch\n", false, "pulseaudio-utils"), "sudo pacman -S libpulse");
+        assert_eq!(super::install_for("ID=\"opensuse-tumbleweed\"\nID_LIKE=\"opensuse suse\"\n", false, "wl-clipboard"), "sudo zypper install wl-clipboard");
+        assert_eq!(super::install_for("ID=gentoo\n", false, "wl-clipboard"), "with your package manager");
+        assert_eq!(super::install_for("ID=bazzite\nID_LIKE=fedora\n", true, "wl-clipboard"), "or use Echo's Flatpak");
+    }
+}
+
+#[cfg(test)]
+mod show_tests {
+    use super::{said, Said};
+
+    #[test]
+    fn show_message_carries_the_token() {
+        assert_eq!(said(b"show"), Said::Show, "what every Echo sends");
+        assert_eq!(said(b"tok:kwin-1234_abc"), Said::Token("kwin-1234_abc".into()));
+        assert_eq!(said(b"tok:"), Said::Other);
+        assert_eq!(said(b"sho"), Said::Other);
+        // an Echo from before reads 8 bytes: the token's message is never its "show"
+        assert_ne!(&b"tok:kwin-1234_abc"[..8], b"show");
+    }
+
+    #[test]
+    fn a_failed_bind_tries_connect_again() {
+        // a name nobody listens on: no second try finds anyone, so this copy runs (and doesn't hang)
+        use std::os::linux::net::SocketAddrExt;
+        let a = std::os::unix::net::SocketAddr::from_abstract_name(format!("echo-test-none-{}", std::process::id()).as_bytes()).unwrap();
+        assert!(!super::ask_to_show(&a));
+        // one that listens: the second copy hands over
+        let l = std::os::unix::net::UnixListener::bind_addr(&a).unwrap();
+        assert!(super::ask_to_show(&a));
+        drop(l);
+    }
 }

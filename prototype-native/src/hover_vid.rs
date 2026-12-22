@@ -52,13 +52,41 @@ pub fn size_for(a: &AppWindow, row: i32) -> (u32, u32) {
 /// Focused event (WIN_FOCUSED) AND winit's own focus state (a window that never got focus, e.g. shown from the tray
 /// without activation on KDE Wayland, never sent Focused(false)), visible and not minimised.
 /// ECHO_HOVER_ANYWAY=1: test hook, skips the focus part only (a test copy started from a script doesn't get focus).
-fn may_play(a: &AppWindow) -> bool {
+pub fn may_play(a: &AppWindow) -> bool {
     use slint::winit_030::WinitWindowAccessor;
     static ANYWAY: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
     let anyway = *ANYWAY.get_or_init(|| std::env::var_os("ECHO_HOVER_ANYWAY").is_some());
     a.window().is_visible()
         && (anyway || crate::WIN_FOCUSED.with(|f| f.get()))
         && a.window().with_winit_window(|w| (anyway || w.has_focus()) && w.is_minimized() != Some(true)).unwrap_or(false)
+}
+
+/// ffmpeg playing `clip` over and over at its own speed as raw pictures of this size, for the hover preview and for the
+/// moving pictures of a person's page (page_vid.rs). `blur` = how soft, 0 = sharp.
+pub fn decoder(ff: &std::path::Path, clip: &std::path::Path, (w_px, h_px): (u32, u32), fps: u32, blur: f32) -> std::process::Command {
+    let soft = if blur > 0.0 { format!(",gblur=sigma={blur:.1}") } else { String::new() };
+    let mut c = crate::edrender::hidden_cmd(ff);
+    // -threads 1, NO hardware decoding: measured on the developer's PC (1080p clip, 4 s) - hwaccel auto 406 MB private /
+    // d3d11va 319 MB (GPU frame buffers mapped in), default threads 149 MB, -threads 1 = 49 MB at ~15 % of one core
+    // 11 Nov 2026: deblocking is ON again (was -skip_loop_filter all): skipping it leaves blocks that pile up until the
+    // next keyframe - the main reason the preview looked "low quality". Measured on a GPU-encoded 1080p60 20 Mbps
+    // clip, one core: old (640 px, no deblocking, bilinear) 22 %, now (540 px card, deblocking, bicubic) 27 %;
+    // picture vs a full-quality reference (SSIM) 0.895 -> 0.998.
+    c.args(["-hide_banner", "-loglevel", "error", "-threads", "1", "-stream_loop", "-1", "-re", "-i"]).arg(clip);
+    c.args([
+        "-an",
+        "-sn",
+        "-vf",
+        // bicubic at the card's size costs ~2 % of a core more than bilinear and is sharper; the size is capped at
+        // 960 px (size_for) - bicubic at 1728 x 972 measured 84 % of one core (11 Nov 2026)
+        &format!("fps={fps},scale={w_px}:{h_px}:force_original_aspect_ratio=increase:flags=bicubic,crop={w_px}:{h_px}{soft}"),
+        "-pix_fmt",
+        "rgb24",
+        "-f",
+        "rawvideo",
+        "pipe:1",
+    ]);
+    c
 }
 
 /// play `clip` on card `row` (a view row); replaces any running preview. `(w, h)` = size_for().
@@ -69,27 +97,7 @@ pub fn start(a: &AppWindow, row: i32, clip: PathBuf, (w_px, h_px): (u32, u32)) {
     }
     let Some(ff) = crate::sheets::ffmpeg() else { return };
     let gen = GEN.fetch_add(1, Ordering::SeqCst) + 1;
-    let mut c = crate::edrender::hidden_cmd(&ff);
-    // -threads 1, NO hardware decoding: measured on the developer's PC (1080p clip, 4 s) - hwaccel auto 406 MB private /
-    // d3d11va 319 MB (GPU frame buffers mapped in), default threads 149 MB, -threads 1 = 49 MB at ~15 % of one core
-    // 11 Nov 2026: deblocking is ON again (was -skip_loop_filter all): skipping it leaves blocks that pile up until the
-    // next keyframe - the main reason the preview looked "low quality". Measured on a GPU-encoded 1080p60 20 Mbps
-    // clip, one core: old (640 px, no deblocking, bilinear) 22 %, now (540 px card, deblocking, bicubic) 27 %;
-    // picture vs a full-quality reference (SSIM) 0.895 -> 0.998.
-    c.args(["-hide_banner", "-loglevel", "error", "-threads", "1", "-stream_loop", "-1", "-re", "-i"]).arg(&clip);
-    c.args([
-        "-an",
-        "-sn",
-        "-vf",
-        // bicubic at the card's size costs ~2 % of a core more than bilinear and is sharper; the size is capped at
-        // 960 px (size_for) - bicubic at 1728 x 972 measured 84 % of one core (11 Nov 2026)
-        &format!("fps=30,scale={w_px}:{h_px}:force_original_aspect_ratio=increase:flags=bicubic,crop={w_px}:{h_px}"),
-        "-pix_fmt",
-        "rgb24",
-        "-f",
-        "rawvideo",
-        "pipe:1",
-    ]);
+    let mut c = decoder(&ff, &clip, (w_px, h_px), 30, 0.0);
     let Ok(mut child) = c.stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::null()).spawn() else { return };
     let Some(mut out) = child.stdout.take() else {
         let _ = child.kill();
@@ -102,7 +110,16 @@ pub fn start(a: &AppWindow, row: i32, clip: PathBuf, (w_px, h_px): (u32, u32)) {
         .name("hover-video".into())
         .spawn(move || {
             let mut buf = vec![0u8; (w_px * h_px * 3) as usize];
+            // ffmpeg's -re still reads the first half second as fast as it can (newer ffmpeg: 20 frames in the first
+            // 0.25 s), so the preview started sped up. Each frame waits for its own time: frame n at n / 30 s.
+            let t0 = std::time::Instant::now();
+            let mut n: u32 = 0;
             while GEN.load(Ordering::SeqCst) == gen && out.read_exact(&mut buf).is_ok() {
+                let due = t0 + std::time::Duration::from_secs_f64(n as f64 / 30.0);
+                n += 1;
+                if let Some(wait) = due.checked_duration_since(std::time::Instant::now()) {
+                    std::thread::sleep(wait);
+                }
                 // the UI hasn't drawn the last frame yet: skip this one
                 if busy.swap(true, Ordering::SeqCst) {
                     continue;

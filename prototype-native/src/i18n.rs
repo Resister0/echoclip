@@ -36,6 +36,8 @@ pub const LANGS: &[(&str, &str)] = &[
     ("lt", "Lietuvių"),
     ("lv", "Latviešu"),
     ("vi", "Tiếng Việt"),
+    ("hu", "Magyar"),
+    ("cs", "Čeština"),
 ];
 
 #[derive(Default)]
@@ -124,6 +126,7 @@ fn system_locale() -> String {
     // the Windows display language (not the date / number format)
     use windows_sys::Win32::Globalization::{GetUserPreferredUILanguages, MUI_LANGUAGE_NAME};
     let (mut n, mut len) = (0u32, 0u32);
+    // SAFETY: the first call asks for the length, the second fills a buffer of that length.
     unsafe {
         if GetUserPreferredUILanguages(MUI_LANGUAGE_NAME, &mut n, std::ptr::null_mut(), &mut len) == 0 || len == 0 {
             return String::new();
@@ -182,6 +185,9 @@ pub fn set_lang(want: &str) -> String {
     let used = if t.exact.is_empty() && t.templates.is_empty() { "en".to_string() } else { code };
     t.code = used.clone();
     *table() = t;
+    // Echo Clip It follows the UI language: its speech model (tiny.en-q8_0 for English, base-q8_0 for the other
+    // 20) and its localized command phrase (voicecmd/)
+    echo_core::voicecmd::set_lang(&used);
     used
 }
 
@@ -199,6 +205,7 @@ pub fn apply(a: &crate::AppWindow, want: &str) {
     set_lang(want);
     let g = a.global::<crate::Tr>();
     g.set_rev(g.get_rev() + 1);
+    crate::tray::relang();
 }
 
 /// the text in the picked language (the English text itself when there's no translation)
@@ -219,6 +226,12 @@ pub fn tr(s: &str) -> String {
     }
     t.memo.insert(s.to_string(), out.clone());
     out
+}
+
+/// a settings search hit: q (lower case) in the English words or in the picked language's.
+/// 6 Dec 2026: the search only looked at the English, so a Russian word found nothing.
+pub fn finds(s: &str, q: &str) -> bool {
+    s.to_lowercase().contains(q) || tr(s).to_lowercase().contains(q)
 }
 
 fn lookup(t: &Table, s: &str, depth: u8) -> String {
@@ -322,7 +335,12 @@ fn fill<'a>(parts: &[String], s: &'a str) -> Option<Vec<&'a str>> {
     // a pattern with almost no words ("{} of {}", "{} MB") only takes numbers - else it would change any text with
     // " of " in it (29 Nov 2026)
     let letters = parts.iter().flat_map(|p| p.chars()).filter(|c| c.is_alphabetic()).count();
-    if letters < 4 && caps.iter().enumerate().any(|(i, c)| !c.is_empty() && !suffix_slot(parts, i) && !c.starts_with(|ch: char| ch.is_ascii_digit())) {
+    let num = |c: &str| c.starts_with(|ch: char| ch.is_ascii_digit());
+    // 21 Dec 2026: three parts or more ("2 of 5: Valorant.mp4 · Converting… 40%") are a shape only our own texts have,
+    // so there the first part being a number is enough - the file name kept every progress line of an import from its
+    // pattern and "Converting…" stayed English
+    let fits = caps.iter().enumerate().all(|(i, c)| c.is_empty() || suffix_slot(parts, i) || num(*c)) || (caps.len() >= 3 && caps.first().is_some_and(|c| num(*c)));
+    if letters < 4 && !fits {
         return None;
     }
     Some(caps)
@@ -331,6 +349,13 @@ fn fill<'a>(parts: &[String], s: &'a str) -> Option<Vec<&'a str>> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    // the tests below swap the one global table, so they take turns: run side by side, one test's table was
+    // swapped in under the other's checks (7 Dec 2026)
+    static TURN: Mutex<()> = Mutex::new(());
+    fn turn() -> std::sync::MutexGuard<'static, ()> {
+        TURN.lock().unwrap_or_else(|e| e.into_inner())
+    }
 
     fn load(pairs: &[(&str, &str)]) {
         let mut t = Table { code: "xx".into(), ..Default::default() };
@@ -346,7 +371,17 @@ mod tests {
     }
 
     #[test]
+    fn search_finds_english_and_translated_words() {
+        let _turn = turn();
+        load(&[("When you shout", "Когда вы кричите")]);
+        assert!(finds("When you shout", "shout"));
+        assert!(finds("When you shout", "кричите"));
+        assert!(!finds("When you shout", "запись"));
+    }
+
+    #[test]
     fn exact_templates_and_nested() {
+        let _turn = turn();
         load(&[("Save clip", "Clip speichern"), ("Paused - {}", "Pausiert - {}"), ("you were away", "du warst weg"),
                 ("{} clips in {}", "{} Clips in {}"), ("{} clips", "{} Clips")]);
         assert_eq!(tr("Save clip"), "Clip speichern");
@@ -395,5 +430,30 @@ mod tests {
         assert_eq!(tr("They will be moved to the Trash."), "In den Trash verschoben.");
         assert_eq!(tr("Importing 2 files…"), "Importiere 2…");
         assert_eq!(tr("Importing 1 file - 5 s left…"), "Importiere 1 - 5 s left…");
+    }
+
+    #[test]
+    fn import_texts_with_file_names() {
+        let _turn = turn();
+        // 21 Dec 2026: the progress lines and result box of an import, with a file or folder name in them
+        load(&[("{} of {}", "{} von {}"), ("{} of {} · {}", "{} von {} · {}"), ("{} of {}: {} · {} {}%", "{} von {}: {} · {} {}%"),
+                ("{} of {}: {} · {}", "{} von {}: {} · {}"), ("Converting…", "Wird umgewandelt…"), ("Checking the video…", "Video wird geprüft…"),
+                ("{} couldn't be imported ({})", "{} konnte nicht importiert werden ({})"), ("could not convert", "konnte nicht umwandeln"),
+                ("{} files couldn't be imported - {}: {}", "{} Dateien nicht importiert – {}: {}"), ("{} couldn't be imported - {}", "{} nicht importiert – {}"),
+                ("1 clip was already in Echo", "1 Clip war schon in Echo"), ("{} were already in Echo", "{} waren schon in Echo"),
+                ("{}: {} clips ({})", "{}: {} Clips ({})"), ("{} · all {} clips are already in Echo", "{} · alle {} Clips sind schon in Echo"),
+                ("{} · its 1 clip is already in Echo", "{} · sein 1 Clip ist schon in Echo")]);
+        assert_eq!(tr("2 of 5: Valorant (2).mp4 · Converting… 40%"), "2 von 5: Valorant (2).mp4 · Wird umgewandelt… 40%");
+        assert_eq!(tr("2 of 5: Valorant (2).mp4 · Checking the video…"), "2 von 5: Valorant (2).mp4 · Video wird geprüft…");
+        assert_eq!(tr("3 of 10 · Best of Valorant.mp4"), "3 von 10 · Best of Valorant.mp4");
+        // a name in front is still never taken by a pattern with almost no words
+        assert_eq!(tr("Best of 3 · Valorant"), "Best of 3 · Valorant");
+        assert_eq!(tr("Clip (2).mp4 couldn't be imported (could not convert)"), "Clip (2).mp4 konnte nicht importiert werden (konnte nicht umwandeln)");
+        assert_eq!(tr("3 files couldn't be imported - could not convert: Clip (2).mp4"), "3 Dateien nicht importiert – konnte nicht umwandeln: Clip (2).mp4");
+        assert_eq!(tr("1 clip was already in Echo"), "1 Clip war schon in Echo");
+        assert_eq!(tr("4 were already in Echo"), "4 waren schon in Echo");
+        assert_eq!(tr("SteelSeries Moments: 12 clips (3.40 GB)"), "SteelSeries Moments: 12 Clips (3.40 GB)");
+        assert_eq!(tr(r"D:\Medal\Clips · all 7 clips are already in Echo"), r"D:\Medal\Clips · alle 7 Clips sind schon in Echo");
+        assert_eq!(tr("/home/x/Medal · its 1 clip is already in Echo"), "/home/x/Medal · sein 1 Clip ist schon in Echo");
     }
 }

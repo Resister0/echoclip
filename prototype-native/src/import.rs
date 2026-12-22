@@ -87,8 +87,7 @@ fn paths_in_settings(dir: &Path, depth: u32, out: &mut Vec<PathBuf>) {
             if b[i] == b':' && b[i + 1] == b'\\' && b[i - 1].is_ascii_alphabetic() && (i < 2 || !b[i - 2].is_ascii_alphanumeric()) {
                 let rest = &text[i - 1..];
                 let end = rest.find(|c: char| c == '"' || c == '\'' || c == '\n' || c == '\r' || c == '<' || c == ',').unwrap_or(rest.len());
-                let raw = rest[..end].replace("\\\\", "\\").replace('/', "\\");
-                let q = PathBuf::from(raw.trim_end_matches('\\'));
+                let q = PathBuf::from(settings_path(&rest[..end]));
                 // a clip file (Medal's list of clips, also ones deleted since) -> its folder; folders that are
                 // gone are dropped later (is_dir)
                 let q = if q.extension().is_some_and(|x| VIDEO_EXTS.contains(&x.to_string_lossy().to_lowercase().as_str())) {
@@ -104,6 +103,15 @@ fn paths_in_settings(dir: &Path, depth: u32, out: &mut Vec<PathBuf>) {
     }
 }
 
+/// a Windows path as a settings file writes it (JSON doubles each backslash, some use "/") -> D:\Medal. 21 Dec 2026:
+/// a drive on its own keeps its backslash - D:\ became "D:", which Windows reads as "the current folder on D:", and
+/// the import card said "D:Clips"
+fn settings_path(raw: &str) -> String {
+    let p = raw.replace("\\\\", "\\").replace('/', "\\");
+    let p = p.trim_end_matches('\\');
+    if p.len() == 2 && p.ends_with(':') { format!("{p}\\") } else { p.to_string() }
+}
+
 /// Echo's imported.json: "path in lower case|size" of every file it already copied
 fn imported(clips_dir: &Path) -> HashSet<String> {
     std::fs::read_to_string(clips_dir.join(".thumbs").join("imported.json")).ok().and_then(|s| serde_json::from_str(&s).ok()).unwrap_or_default()
@@ -114,7 +122,7 @@ pub fn scan(clips_dir: &Path) -> Vec<Source> {
     let env = |k: &str| std::env::var(k).map(PathBuf::from).unwrap_or_default();
     let home = std::env::var("USERPROFILE").or_else(|_| std::env::var("HOME")).map(PathBuf::from).unwrap_or_default();
     let (appdata, progdata) = (env("APPDATA"), env("ProgramData"));
-    let vids = home.join("Videos");
+    let vids = echo_core::settings::videos_dir();
     let mut cands: Vec<(String, PathBuf)> = [
         ("Medal", vids.join("Medal")),
         ("Medal", home.join("Medal")),
@@ -233,21 +241,47 @@ pub fn changed(clips_dir: &Path) -> bool {
 }
 
 /// one Settings line per app: (label, sub, button)
+/// 21 Dec 2026: each label and sub is one whole text the packs have (the page translates it as it is), with the app
+/// name, the folder and the numbers filled in - the folder glued in front of "all 3 clips are already in Echo" kept
+/// every pattern from matching, so these lines stayed English
 pub fn lines(clips_dir: &Path) -> Vec<(String, String, String)> {
-    let n = |k: usize, w: &str| format!("{k} {w}{}", if k == 1 { "" } else { "s" });
-    sources(clips_dir)
-        .into_iter()
-        .map(|s| {
-            let path = s.path.to_string_lossy().to_string();
-            if s.new == 0 {
-                {
-                let all = if s.done == 1 { "its 1 clip is already in Echo".to_string() } else { format!("all {} are already in Echo", n(s.done, "clip")) };
-                (format!("{}: nothing new", s.app), format!("{path} · {all}"), String::new())
-            }
-            } else {
-                let done = if s.done > 0 { format!(" · {} already in Echo", n(s.done, "clip")) } else { String::new() };
-                (format!("{}: {} ({})", s.app, n(s.new, "clip"), crate::library::fmt_size(s.new_bytes)), format!("{path}{done}"), "Import".into())
-            }
-        })
-        .collect()
+    sources(clips_dir).into_iter().map(|s| line(&s.app, &s.path.to_string_lossy(), s.new, &crate::library::fmt_size(s.new_bytes), s.done)).collect()
+}
+
+/// (label, sub, button) of one app's line; `done` = clips Echo already has
+fn line(app: &str, path: &str, new: usize, size: &str, done: usize) -> (String, String, String) {
+    if new == 0 {
+        let sub = if done == 1 { format!("{path} · its 1 clip is already in Echo") } else { format!("{path} · all {done} clips are already in Echo") };
+        return (format!("{app}: nothing new"), sub, String::new());
+    }
+    let label = if new == 1 { format!("{app}: 1 clip ({size})") } else { format!("{app}: {new} clips ({size})") };
+    let sub = match done {
+        0 => path.to_string(),
+        1 => format!("{path} · 1 clip already in Echo"),
+        d => format!("{path} · {d} clips already in Echo"),
+    };
+    (label, sub, "Import".into())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn lines_are_whole_pack_texts() {
+        let t = |a: &str, b: &str, c: &str| (a.to_string(), b.to_string(), c.to_string());
+        assert_eq!(line("Medal", "D:\\Medal\\Clips", 0, "0.0 MB", 1), t("Medal: nothing new", "D:\\Medal\\Clips · its 1 clip is already in Echo", ""));
+        assert_eq!(line("Medal", "D:\\Medal\\Clips", 0, "0.0 MB", 7), t("Medal: nothing new", "D:\\Medal\\Clips · all 7 clips are already in Echo", ""));
+        assert_eq!(line("Outplayed", "/v/Outplayed", 1, "12.0 MB", 0), t("Outplayed: 1 clip (12.0 MB)", "/v/Outplayed", "Import"));
+        assert_eq!(line("Outplayed", "/v/Outplayed", 5, "1.20 GB", 1), t("Outplayed: 5 clips (1.20 GB)", "/v/Outplayed · 1 clip already in Echo", "Import"));
+        assert_eq!(line("Outplayed", "/v/Outplayed", 5, "1.20 GB", 3), t("Outplayed: 5 clips (1.20 GB)", "/v/Outplayed · 3 clips already in Echo", "Import"));
+    }
+
+    #[test]
+    fn a_drive_on_its_own_keeps_its_backslash() {
+        assert_eq!(super::settings_path("D:\\\\"), "D:\\");
+        assert_eq!(super::settings_path("D:/"), "D:\\");
+        assert_eq!(super::settings_path("D:\\\\Medal\\\\Clips\\\\"), "D:\\Medal\\Clips");
+        assert_eq!(super::settings_path("E:/Videos/Medal"), "E:\\Videos\\Medal");
+    }
 }

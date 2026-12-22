@@ -1,15 +1,16 @@
 //! Echo's feedback sounds (recorder.rs sound_wav / play_sound): synthesised WAVs, or your own .wav
 //! from settings "sound_files". Windows: PlaySoundW; Linux: pw-play / paplay.
-//! The recorder can call `play(kind, &settings_json, false)` for saved / failed / mark / shot / stopped.
+//! The recorder can call `play(kind, &settings_json, false)` for saved / failed / mark / shot / stopped / auto.
 use serde_json::Value;
 
-/// "saved" | "failed" | "mark" | "shot" | "stopped"
-pub const KINDS: [(&str, &str, &str); 5] = [
+/// "saved" | "failed" | "mark" | "shot" | "stopped" | "auto"
+pub const KINDS: [(&str, &str, &str); 6] = [
     ("saved", "sound_on_save", "Clip saved"),
     ("failed", "sound_on_fail", "Failed"),
     ("mark", "sound_on_mark", "Bookmark"),
     ("shot", "sound_on_shot", "Screenshot"),
     ("stopped", "sound_on_stop", "Recorder stopped"),
+    ("auto", "auto_sound", "Auto-clip"),
 ];
 
 fn sound_wav(kind: &str, volume: f32) -> Vec<u8> {
@@ -19,6 +20,7 @@ fn sound_wav(kind: &str, volume: f32) -> Vec<u8> {
         "failed" => Sound::Failed,
         "mark" => Sound::Mark,
         "shot" => Sound::Shot,
+        "auto" => Sound::Auto,
         _ => Sound::Stopped,
     };
     echo_core::recorder::sound_wav(k, volume)
@@ -28,10 +30,12 @@ fn sound_wav(kind: &str, volume: f32) -> Vec<u8> {
 pub fn play(kind: &str, cfg: &serde_json::Map<String, Value>, force: bool) {
     let Some((_, key, _)) = KINDS.iter().find(|k| k.0 == kind) else { return };
     let on = cfg.get(*key).and_then(|v| v.as_bool()).unwrap_or(true);
-    let vol = cfg.get("sound_volume").and_then(|v| v.as_f64()).unwrap_or(0.6) as f32;
+    let vol = cfg.get(if kind == "auto" { "auto_volume" } else { "sound_volume" }).and_then(|v| v.as_f64()).unwrap_or(0.6) as f32;
     if !(force || on) || vol <= 0.0 {
         return;
     }
+    // auto-clips can sound like a clip of your own
+    let kind = if kind == "auto" && cfg.get("auto_sound").and_then(|v| v.as_str()) == Some("saved") { "saved" } else { kind };
     let custom = cfg
         .get("sound_files")
         .and_then(|m| m.get(kind))

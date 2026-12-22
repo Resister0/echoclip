@@ -1,0 +1,258 @@
+// The title bar's mic menu (moved out of app.slint 21 Dec 2026): record the mic, push-to-talk, the mic volume and a
+// row to Settings > Audio, each with its icon, on a panel with a soft light along its top edge (EdgeLight). The
+// switches and the slider (Settings' own) write the same settings as Settings > Audio.
+import { T, Ic, Icon, HoverC, SSwitch } from "theme.slint";
+import { EdgeLight } from "edgelight.slint"; // the soft light on the top edge
+import { Tr } from "i18n.slint";
+import { SSlider } from "settings.slint";
+
+// the drawings from the shared icon list (mic, so-keys, so-gear)
+global MicIc {
+    out property <string> mic: "M12 3a3 3 0 0 0-3 3v5a3 3 0 0 0 6 0V6a3 3 0 0 0-3-3z M5 11a7 7 0 0 0 14 0 M12 18v3";
+    out property <string> keys: "M3 6h18a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H3a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1z M6 10h.1 M10 10h.1 M14 10h.1 M18 10h.1 M7 14h10";
+    out property <string> games: "M7.5 7h9a5.5 5.5 0 0 1 5.2 7.3l-.9 2.6a2.2 2.2 0 0 1-3.7.7L15 15.5H9l-2.1 2.1a2.2 2.2 0 0 1-3.7-.7l-.9-2.6A5.5 5.5 0 0 1 7.5 7z M8 9.8v3.4 M6.3 11.5h3.4 M15.5 11h.1 M17.5 12.5h.1";
+    out property <string> gear: "M12 9a3 3 0 1 0 0 6a3 3 0 1 0 0-6z M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z";
+}
+
+// the 16 px icon in front of a row, in the dim text colour
+component Lead inherits Rectangle {
+    in property <string> icon;
+    in property <length> top;
+    width: 16px;
+    Icon {
+        y: root.top;
+        width: 16px;
+        height: 16px;
+        commands: root.icon;
+        stroke: T.muted;
+    }
+}
+
+component SwitchRow inherits Rectangle {
+    in property <string> icon;
+    in property <string> text;
+    in property <string> sub;
+    in property <bool> on;
+    callback toggled;
+    height: vl.preferred-height;
+    border-radius: T.r-s;
+    HoverC { on: ta.has-hover; border-radius: parent.border-radius; }
+    ta := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.toggled(); }
+    }
+    HorizontalLayout {
+        padding-left: 10px;
+        padding-right: 10px;
+        spacing: 10px;
+        Lead { icon: root.icon; top: 9px; }
+        vl := VerticalLayout {
+            padding-top: 8px;
+            padding-bottom: 8px;
+            spacing: 2px;
+            Text {
+                text: root.text;
+                font-size: T.fs-m;
+                color: T.text;
+            }
+            Text {
+                text: root.sub;
+                font-size: T.fs-s;
+                color: T.dim;
+                wrap: word-wrap;
+            }
+        }
+        Rectangle {
+            width: 40px;
+            SSwitch {
+                y: 9px;
+                on: root.on;
+                toggled(v) => { root.toggled(); }
+            }
+        }
+    }
+}
+
+// a light box with a gear and an arrow: this one opens a page, the rows above change something here
+component PageRow inherits Rectangle {
+    in property <string> text;
+    callback clicked;
+    height: 36px;
+    border-radius: T.r-s;
+    background: T.text.with-alpha(0.04);
+    HoverC { on: ata.has-hover; border-radius: parent.border-radius; }
+    ata := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+    HorizontalLayout {
+        padding-left: 10px;
+        padding-right: 10px;
+        spacing: 10px;
+        Lead { icon: MicIc.gear; top: 10px; }
+        Text {
+            text: root.text;
+            font-size: T.fs-m;
+            color: T.text;
+            vertical-alignment: center;
+            horizontal-stretch: 1;
+        }
+        Rectangle {
+            width: 14px;
+            Icon {
+                y: 11px;
+                width: 14px;
+                height: 14px;
+                commands: Ic.next;
+                stroke: T.muted;
+            }
+        }
+    }
+}
+
+// a plain row with an icon (greyed out while it can't be used)
+component IconRow inherits Rectangle {
+    in property <string> icon;
+    in property <string> text;
+    in property <bool> dim;
+    callback clicked;
+    height: 36px;
+    border-radius: T.r-s;
+    HoverC { on: ta.has-hover && !root.dim; border-radius: parent.border-radius; }
+    ta := TouchArea {
+        enabled: !root.dim;
+        mouse-cursor: root.dim ? default : pointer;
+        clicked => { root.clicked(); }
+    }
+    HorizontalLayout {
+        padding-left: 10px;
+        padding-right: 10px;
+        spacing: 10px;
+        opacity: root.dim ? 0.45 : 1;
+        Lead { icon: root.icon; top: 10px; }
+        Text {
+            text: root.text;
+            font-size: T.fs-m;
+            color: T.text;
+            vertical-alignment: center;
+            horizontal-stretch: 1;
+        }
+    }
+}
+
+export component MicMenu inherits Rectangle {
+    in property <bool> mic-use;
+    in property <bool> ptt;
+    in property <float> vol;
+    callback set-mic(bool);
+    callback set-ptt(bool);
+    callback set-vol(float);
+    callback audio-settings;
+    width: 300px;
+    height: vl.preferred-height;
+    background: T.panel;
+    border-radius: T.r-m;
+    border-width: 1phx;
+    border-color: T.line;
+    drop-shadow-blur: 40px;
+    drop-shadow-offset-y: 14px;
+    drop-shadow-color: #000000bb;
+    EdgeLight { radius: T.r-m; panel: T.panel; accent: T.accent; }
+    TouchArea { }
+    vl := VerticalLayout {
+        padding: 5px;
+        SwitchRow {
+            icon: MicIc.mic;
+            on: root.mic-use;
+            text: Tr.t("Record my mic");
+            sub: Tr.t("Your voice goes into clips on its own track.");
+            toggled => { root.set-mic(!root.mic-use); }
+        }
+        // open mic (off) or push-to-talk (on): the same switch as Settings > Audio
+        SwitchRow {
+            icon: MicIc.keys;
+            on: root.ptt;
+            text: Tr.t("Push-to-talk");
+            sub: Tr.t("Only record your mic while you hold the push-to-talk key (set it under Hotkeys)");
+            toggled => { root.set-ptt(!root.ptt); }
+        }
+        VerticalLayout {
+            padding: 10px;
+            padding-top: 6px;
+            spacing: 6px;
+            HorizontalLayout {
+                spacing: 10px;
+                Lead { icon: Ic.vol; top: 1px; }
+                Text {
+                    text: Tr.t("Mic volume");
+                    font-size: T.fs-m;
+                    color: T.text;
+                    horizontal-stretch: 1;
+                }
+                Text {
+                    text: Math.round(mvs.v * 100) + "%";
+                    font-family: "JetBrains Mono";
+                    font-size: T.fs-s;
+                    color: T.muted;
+                    vertical-alignment: center;
+                }
+            }
+            // Settings > Audio's own slider (the same setting there), the width of the row under the icon
+            Rectangle {
+                height: 24px;
+                mvs := SSlider {
+                    x: 26px;
+                    track: parent.width - 26px;
+                    value: root.vol;
+                    lo: 0;
+                    hi: 2;
+                    step: 0.05;
+                    commit(v) => { root.set-vol(v); }
+                }
+            }
+        }
+        Rectangle { height: 9px; Rectangle { y: 4px; height: 1phx; background: T.line; } }
+        PageRow { text: Tr.t("Audio settings…"); clicked => { root.audio-settings(); } }
+    }
+}
+
+// the Record button's menu, the same look as the mic menu beside it
+export component RecMenu inherits Rectangle {
+    in property <bool> auto;
+    in property <bool> paused;
+    in property <bool> can-pause;
+    callback set-auto(bool);
+    callback pause;
+    callback rec-settings;
+    width: 300px;
+    height: vl.preferred-height;
+    background: T.panel;
+    border-radius: T.r-m;
+    border-width: 1phx;
+    border-color: T.line;
+    drop-shadow-blur: 40px;
+    drop-shadow-offset-y: 14px;
+    drop-shadow-color: #000000bb;
+    EdgeLight { radius: T.r-m; panel: T.panel; accent: T.accent; }
+    TouchArea { }
+    vl := VerticalLayout {
+        padding: 5px;
+        // stays open, so the switch is seen moving
+        SwitchRow {
+            icon: MicIc.games;
+            on: root.auto;
+            text: Tr.t("Record whole games");
+            sub: Tr.t("Starts when a game opens and saves when it closes.");
+            toggled => { root.set-auto(!root.auto); }
+        }
+        // 8 Dec 2026: a plain button, not a switch: Pause while it records, Resume while paused, greyed out otherwise
+        IconRow {
+            icon: Ic.pause;
+            text: root.paused ? Tr.t("Resume recording") : Tr.t("Pause recording");
+            dim: !root.can-pause;
+            clicked => { root.pause(); }
+        }
+        Rectangle { height: 9px; Rectangle { y: 4px; height: 1phx; background: T.line; } }
+        PageRow { text: Tr.t("Recording settings…"); clicked => { root.rec-settings(); } }
+    }
+}

@@ -1,0 +1,25 @@
+# Maintainer: Resister0 <support at echoclip dot link>
+pkgname=echoclip-bin
+pkgver=@VERSION@
+pkgrel=1
+pkgdesc="Light game clip recorder: replay buffer, clip library, editor and share links that play in Discord"
+arch=('x86_64')
+url="https://echoclip.link"
+license=('GPL-3.0-only')
+depends=('mpv' 'ffmpeg' 'gpu-screen-recorder' 'wl-clipboard' 'libnotify' 'libpulse' 'fontconfig' 'freetype2' 'harfbuzz' 'dbus' 'systemd-libs' 'glib2' 'libxml2')
+provides=('echoclip')
+conflicts=('echoclip')
+options=('!strip' '!debug')
+source=("echoclip-${pkgver}.tar.gz::https://github.com/Resister0/echoclip/releases/download/v${pkgver}/Echo-linux-x86_64.tar.gz"
+        "echoclip.desktop")
+sha256sums=('@SHA256@'
+            '@DESKTOP_SHA256@')
+
+package() {
+  # the program lives in its own folder owned by root: Echo sees that and leaves updates to pacman
+  install -Dm755 "$srcdir/Echo-linux/Echo" "$pkgdir/opt/echoclip/Echo"
+  install -dm755 "$pkgdir/usr/bin"
+  ln -s /opt/echoclip/Echo "$pkgdir/usr/bin/echoclip"
+  install -Dm644 "$srcdir/Echo-linux/icon.png" "$pkgdir/usr/share/icons/hicolor/256x256/apps/echoclip.png"
+  install -Dm644 "$srcdir/echoclip.desktop" "$pkgdir/usr/share/applications/echoclip.desktop"
+}

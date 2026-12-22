@@ -100,6 +100,18 @@ pub fn winit_event(wk: &slint::Weak<AppWindow>, win: &slint::Window, ev: &winit:
     }
 }
 
+/// Windows, Echo as administrator (windrop.rs): the files, dropped where the mouse is now. After the message they came
+/// with, since adding files talks to the window again.
+#[cfg(windows)]
+pub fn dropped_here(paths: Vec<PathBuf>) {
+    use slint::winit_030::WinitWindowAccessor;
+    let _ = slint::invoke_from_event_loop(move || {
+        let Some(a) = crate::UI.with(|u| u.borrow().as_ref().and_then(|w| w.upgrade())) else { return };
+        set_mouse(&a, a.window().with_winit_window(mouse).unwrap_or((0.0, 0.0)));
+        files_in(&a, paths);
+    });
+}
+
 /// files are in: act once they are all in (winit sends one DroppedFile per file) and the sidebar row under the
 /// mouse has answered
 fn files_in(a: &AppWindow, paths: Vec<PathBuf>) {
@@ -148,16 +160,12 @@ fn dropped(a: &AppWindow) {
     if paths.is_empty() {
         return;
     }
+    // how many and where, no names: a log says whether files arrive at all
+    let editor = a.get_player_open() && a.global::<crate::Ed>().get_open();
+    echo_core::recorder::log_line(&format!("drop: {} file(s) onto {}", paths.len(), if editor { "the editor" } else { "the library" }));
     // the editor: into the timeline (not the library); pictures / GIFs become stickers
-    if a.get_player_open() && a.global::<crate::Ed>().get_open() {
-        for p in paths {
-            let ext = p.extension().map(|x| x.to_string_lossy().to_lowercase()).unwrap_or_default();
-            if PICS.contains(&ext.as_str()) {
-                crate::edui::add_sticker(a, p);
-            } else {
-                crate::edui::add_media_file(a, p);
-            }
-        }
+    if editor {
+        editor_files(a, paths);
         return;
     }
     let Some(lib) = crate::LIB.with(|l| l.borrow().clone()) else { return };
@@ -166,11 +174,20 @@ fn dropped(a: &AppWindow) {
     import(a, paths, folder);
 }
 
-fn s(n: usize) -> &'static str {
-    if n == 1 {
-        ""
-    } else {
-        "s"
+/// files for the editor (dropped or pasted): pictures / GIFs become stickers, the rest goes onto the timeline
+pub(crate) fn editor_files(a: &AppWindow, paths: Vec<PathBuf>) {
+    let mut media = Vec::new();
+    for p in paths {
+        let ext = p.extension().map(|x| x.to_string_lossy().to_lowercase()).unwrap_or_default();
+        if PICS.contains(&ext.as_str()) {
+            crate::edui::add_sticker(a, p);
+        } else {
+            media.push(p);
+        }
+    }
+    // 16 Dec 2026: probed one after another and added in the order dropped (each had its own thread: they could swap)
+    if !media.is_empty() {
+        crate::lib_cards::add_files(a, media);
     }
 }
 
@@ -192,9 +209,20 @@ fn import(a: &AppWindow, paths: Vec<PathBuf>, folder: String) {
         return;
     };
     let n = paths.len();
-    let into = if folder.is_empty() { String::new() } else { format!(" into {folder}") };
-    crate::toast(a, format!("Importing {n} file{}{into}…", s(n)));
-    let id = crate::prog_box(&format!("Adding {n} video{}{}", s(n), if folder.is_empty() { String::new() } else { format!(" to {folder}") }));
+    // 21 Dec 2026: whole sentences for one and many, with and without a folder - "file{}{}" left "s" and " into ..."
+    // in English in every language
+    crate::toast(a, match (n, folder.is_empty()) {
+        (1, true) => "Importing 1 file…".to_string(),
+        (1, false) => format!("Importing 1 file into {folder}…"),
+        (_, true) => format!("Importing {n} files…"),
+        (_, false) => format!("Importing {n} files into {folder}…"),
+    });
+    let id = crate::prog_box(&match (n, folder.is_empty()) {
+        (1, true) => "Adding 1 video".to_string(),
+        (1, false) => format!("Adding 1 video to {folder}"),
+        (_, true) => format!("Adding {n} videos"),
+        (_, false) => format!("Adding {n} videos to {folder}"),
+    });
     crate::prog_set(id, None, Some("Starting…"), Some(0.0));
     crate::prog_btn(id, "Cancel", move || r.import_cancel());
     // (fraction of all files, file index, total, name) - the worker writes it, a timer shows it
@@ -227,14 +255,21 @@ fn import(a: &AppWindow, paths: Vec<PathBuf>, folder: String) {
             bad.retain(|b| b != "cancelled");
             let first = added(&a, &ok);
             if cancelled {
-                crate::toast(&a, format!("Import cancelled{}", if ok.is_empty() { String::new() } else { format!(" - {} added", ok.len()) }));
+                crate::toast(&a, if ok.is_empty() { "Import cancelled".to_string() } else { format!("Import cancelled - {} added", ok.len()) });
                 return;
             }
-            let to = if folder.is_empty() { String::new() } else { format!(" to {folder}") };
+            let n = ok.len();
             crate::toast(
                 &a,
-                if !ok.is_empty() {
-                    format!("Added {} clip{}{to}{}", ok.len(), s(ok.len()), if bad.is_empty() { String::new() } else { format!(" - {} failed: {}", bad.len(), bad[0]) })
+                if !bad.is_empty() && n > 0 {
+                    format!("{n} added, {} failed: {}", bad.len(), bad[0])
+                } else if n > 0 {
+                    match (n, folder.is_empty()) {
+                        (1, true) => "Added 1 clip".to_string(),
+                        (1, false) => format!("Added 1 clip to {folder}"),
+                        (_, true) => format!("Added {n} clips"),
+                        (_, false) => format!("Added {n} clips to {folder}"),
+                    }
                 } else {
                     bad.first().cloned().unwrap_or_else(|| "Nothing imported".into())
                 },

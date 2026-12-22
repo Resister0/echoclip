@@ -30,6 +30,22 @@ pub fn slow_graphics() -> bool {
     HW.get().is_some_and(|h| slow_gpu(&h.gpu))
 }
 
+/// a real (PCI) graphics adapter was found - false while the hardware isn't read yet, and on Windows PCs with only
+/// Microsoft's Basic Display driver
+pub fn has_gpu() -> bool {
+    HW.get().is_some_and(|h| !h.gpu.is_empty())
+}
+
+/// 11 Dec 2026 (a player on Windows 10 22H2 still saw the yellow border): Windows draws it around a window that is
+/// recorded on its own, and only Windows 11 lets an app turn it off (winutil::borderless_capture_access). So on
+/// Windows 10 the "Only the game window" hint says so; the whole monitor is recorded without one.
+pub fn window_hint(hint: &str) -> String {
+    if !HW.get().is_some_and(|h| h.os.starts_with("Windows 10")) {
+        return hint.to_string();
+    }
+    format!("{} {}", crate::i18n::tr(hint), crate::i18n::tr("Windows 10 draws a yellow border around the game while it records this way. Whole monitor has none."))
+}
+
 /// Intel HD / UHD and the Radeon parts of AMD processors; Iris Xe, Arc, 680M / 780M and real cards manage 60 FPS easily.
 fn slow_gpu(name: &str) -> bool {
     let n = name.to_lowercase();
@@ -37,6 +53,41 @@ fn slow_gpu(name: &str) -> bool {
     (w.contains(&"intel") && (w.contains(&"uhd") || w.contains(&"hd")))
         || w.windows(2).any(|p| p == ["radeon", "graphics"])
         || (w.contains(&"vega") && w.last() == Some(&"graphics"))
+}
+
+/// what Echo fills into the Setup box of the profile page: processor, graphics card and "1440p 60 fps, AV1"
+pub fn setup_names() -> (String, String, String) {
+    let hw = HW.get_or_init(read_hw);
+    let records = crate::rec_core::rec()
+        .map(|r| {
+            let cfg = r.settings();
+            let (res, fps, _) = recording(&cfg, "");
+            let h: String = res.split('x').nth(1).unwrap_or("").chars().take_while(|c| c.is_ascii_digit()).collect();
+            let mut s = String::new();
+            if !h.is_empty() {
+                s += &format!("{h}p ");
+            }
+            if fps > 0 {
+                s += &format!("{fps} fps, ");
+            }
+            s + codec_name(&cfg.codec)
+        })
+        .unwrap_or_default();
+    // "AMD 1002:744c" is only the card's number (no name list in the Flatpak): better nothing than that
+    let gpu = if hw.gpu.contains(':') { String::new() } else { hw.gpu.clone() };
+    // "AMD Ryzen 7 9800X3D 8-Core Processor" -> "AMD Ryzen 7 9800X3D"
+    let mut cpu = hw.cpu.clone();
+    for tail in [" with Radeon Graphics", " Processor"] {
+        if let Some(i) = cpu.find(tail) {
+            cpu.truncate(i);
+        }
+    }
+    if let Some((front, last)) = cpu.rsplit_once(' ') {
+        if last.ends_with("-Core") {
+            cpu = front.to_string();
+        }
+    }
+    (cpu, gpu, records.trim().trim_end_matches(',').to_string())
 }
 
 /// "&cpu=..&gpu=..&ram=..&os=..&res=..&fps=..&enc=.." (URL-encoded; empty values left out)
@@ -85,6 +136,13 @@ fn q_with(rec: Option<(&Settings, &str)>) -> String {
         if !f.trim().is_empty() {
             out.push_str("&encf=");
             out.push_str(&enc(&f.trim().chars().take(600).collect::<String>()));
+        }
+        // 7 Dec 2026: the worst stuttering minute since the last report, with the step that held the encoder loop
+        // (encsteps.rs) - a 4K PC paused for seconds and only a log could say why
+        let slow = echo_core::encsteps::take_worst();
+        if !slow.is_empty() {
+            out.push_str("&slow=");
+            out.push_str(&enc(&slow.chars().take(600).collect::<String>()));
         }
     }
     out
@@ -159,6 +217,7 @@ fn reg_str(key: &str, val: &str) -> Option<String> {
     let (k, v) = (w(key), w(val));
     let mut buf = [0u16; 512];
     let mut size = (buf.len() * 2) as u32;
+    // SAFETY: NUL-terminated key and value names; size tells Windows the buffer's length in bytes.
     let r = unsafe { RegGetValueW(HKEY_LOCAL_MACHINE, k.as_ptr(), v.as_ptr(), RRF_RT_REG_SZ, std::ptr::null_mut(), buf.as_mut_ptr() as *mut _, &mut size) };
     if r != 0 {
         return None;
@@ -170,6 +229,7 @@ fn reg_str(key: &str, val: &str) -> Option<String> {
 #[cfg(windows)]
 fn read_hw() -> Hw {
     let cpu = reg_str(r"HARDWARE\DESCRIPTION\System\CentralProcessor\0", "ProcessorNameString").map(|s| tidy(&s)).unwrap_or_default();
+    // SAFETY: out values Windows fills; the status struct has dwLength set.
     let ram_gb = unsafe {
         use windows_sys::Win32::System::SystemInformation::{GetPhysicallyInstalledSystemMemory, GlobalMemoryStatusEx, MEMORYSTATUSEX};
         let mut kb = 0u64;
@@ -322,6 +382,15 @@ fn gpu_linux() -> (u32, String) {
     (ven, name)
 }
 
+/// "AMD Radeon RX 7900 XT" from "1002:744c" (the PCI list's name; the number when it isn't there) - pcinfo.rs
+#[cfg(target_os = "linux")]
+pub fn pci_label(id: &str) -> String {
+    let (v, d) = id.split_once(':').unwrap_or((id, ""));
+    let (ven, dev) = (u32::from_str_radix(v, 16).unwrap_or(0), u32::from_str_radix(d, 16).unwrap_or(0));
+    let model = pci_name(ven, dev).unwrap_or_default();
+    format!("{} {model}", vendor_name(ven)).trim().to_string()
+}
+
 #[cfg(not(windows))]
 fn pci_name(ven: u32, dev: u32) -> Option<String> {
     let ids = ["/usr/share/hwdata/pci.ids", "/usr/share/misc/pci.ids", "/run/host/usr/share/hwdata/pci.ids"].iter().map(|p| read(p)).find(|s| !s.is_empty())?;
@@ -429,6 +498,12 @@ mod tests {
         // not recording yet (no recorder / other Echo): hardware only
         assert!(!q().contains("&enc="));
     }
+}
+
+/// the system and the graphics card, for an error report (errsend.rs); a card known only by its number stays empty
+pub fn sys_gpu() -> (String, String) {
+    let hw = HW.get_or_init(read_hw);
+    (hw.os.clone(), if hw.gpu.contains(':') { String::new() } else { hw.gpu.clone() })
 }
 
 /// "Windows 11 24H2 (26100)" and the GPU name, for log lines (popup.rs: what the popup's see-through depends on)

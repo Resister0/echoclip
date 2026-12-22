@@ -261,7 +261,9 @@ fn put(kind: Kind, s: SharedString, btn: Option<(&str, Box<dyn Fn()>)>) -> i32 {
         }
         // more than 3 messages: the oldest goes
         let msgs: Vec<i32> = (0..n.model.row_count()).filter_map(|i| n.model.row_data(i)).filter(|r| !r.prog && !r.out).map(|r| r.id).collect();
-        (id, (msgs.len() > 3).then(|| msgs[0]))
+        // (never this one: a long job's box keeps its early place when it turns into its result, and the result
+        // flashed away at once - 17 Dec 2026, bug hunt 2 H5)
+        (id, oldest_but(&msgs, id))
     });
     if let Some(e) = extra {
         note_out(e);
@@ -386,11 +388,20 @@ pub fn prog_btn(id: i32, label: &str, f: impl Fn() + 'static) {
 /// the job ended: the spinner stops; the box goes after `ms` - or, 2.0.2, the message the job shows right after
 /// this (its result: "Copied", an error...) takes the box's place, so the box never just vanishes
 pub fn prog_done(id: i32, ms: u64) {
+    prog_end(id, ms, Kind::Done);
+}
+
+/// prog_done with how it ended: Done = the green tick, Info = nothing happened ("No videos in that folder"), Err = red.
+/// 21 Dec 2026: every finished box showed the green tick, and its Cancel stayed after the job was over.
+pub fn prog_end(id: i32, ms: u64, kind: Kind) {
     NOTES.with(|n| {
         let mut n = n.borrow_mut();
         n.rates.remove(&id);
+        n.btns.remove(&id);
         if let Some((i, mut r)) = note_row(&n.model, id) {
             r.fin = true;
+            r.kind = kind as i32;
+            r.btn = "".into();
             n.model.set_row_data(i, r);
             n.morph = Some(id);
         }
@@ -473,5 +484,20 @@ mod tests {
         assert_eq!(left(12.2), "12 s");
         assert_eq!(left(150.0), "2 min 30 s");
         assert_eq!(left(3725.0), "1 h 2 min");
+    }
+}
+
+/// more than 3 messages: the oldest that isn't `keep`
+fn oldest_but(msgs: &[i32], keep: i32) -> Option<i32> {
+    (msgs.len() > 3).then(|| msgs.iter().copied().find(|m| *m != keep)).flatten()
+}
+
+#[cfg(test)]
+mod evict_tests {
+    #[test]
+    fn a_finished_job_keeps_its_message() {
+        assert_eq!(super::oldest_but(&[7, 1, 2, 3], 7), Some(1));
+        assert_eq!(super::oldest_but(&[1, 2, 3, 4], 4), Some(1));
+        assert_eq!(super::oldest_but(&[1, 2, 3], 1), None);
     }
 }

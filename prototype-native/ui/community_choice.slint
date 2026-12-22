@@ -1,0 +1,141 @@
+// "Do you want Community in Echo?": two pictures to pick from. In the setup it's a step, for people who had Echo before it's one
+// window over Home that comes once (src/community/choice.rs). The pictures are small ones of Echo's own Home.
+import { T, Btn } from "theme.slint";
+import { Tr } from "i18n.slint";
+import { EdgeLight } from "edgelight.slint";
+
+export global Ch {
+    in-out property <bool> open;
+    in-out property <bool> yes;     // what's picked in the window; nothing is kept before "Done"
+    callback done(bool);
+}
+
+component Card inherits TouchArea {
+    in property <image> pic;
+    in property <string> title;
+    in property <string> text;
+    in property <bool> on;
+    min-height: col.preferred-height;
+    mouse-cursor: pointer;
+    accessible-role: radio-button;
+    accessible-checkable: true;
+    accessible-checked: self.on;
+    accessible-label: self.title;
+    accessible-action-default => { self.clicked(); }
+    Rectangle {
+        border-radius: T.r-l;
+        background: root.on ? T.accent.with-alpha(0.1) : T.text.with-alpha(root.has-hover ? 0.05 : 0.02);
+        border-width: root.on ? 2px : 1phx;
+        border-color: root.on ? T.accent : T.text.with-alpha(root.has-hover ? 0.2 : 0.1);
+        animate background { duration: 120ms; enabled: T.motion; }
+    }
+    col := VerticalLayout {
+        y: 0;
+        width: root.width;
+        height: self.preferred-height;
+        padding: 8px;
+        padding-bottom: 16px;
+        Rectangle {
+            height: (root.width - 16px) * 0.5625;
+            border-radius: T.r-m;
+            clip: true;
+            Image { width: 100%; height: 100%; source: root.pic; image-fit: cover; }
+            Rectangle { border-radius: T.r-m; border-width: 1phx; border-color: T.text.with-alpha(0.1); }
+        }
+        Rectangle { height: 14px; }
+        HorizontalLayout {
+            padding-left: 8px;
+            padding-right: 8px;
+            spacing: 10px;
+            VerticalLayout {
+                alignment: center;
+                Rectangle {
+                    width: 16px;
+                    height: 16px;
+                    border-radius: self.height / 2;
+                    border-width: root.on ? 5px : 1.5px;
+                    border-color: root.on ? T.accent : T.hover;
+                    background: root.on ? white : transparent;
+                }
+            }
+            Text { horizontal-stretch: 1; text: root.title; font-size: T.fs-l; font-weight: 600 + T.fw; color: T.text; wrap: word-wrap; }
+        }
+        Rectangle { height: 6px; }
+        HorizontalLayout {
+            padding-left: 34px;
+            padding-right: 8px;
+            Text { text: root.text; font-size: T.fs-m; color: T.muted; wrap: word-wrap; }
+        }
+    }
+}
+
+export component ChoicePair inherits HorizontalLayout {
+    in property <bool> yes;
+    callback pick(bool);
+    spacing: 16px;
+    VerticalLayout {
+        width: (root.width - 16px) / 2;
+        Card { pic: @image-url("choice/off.jpg"); title: Tr.t("No nonsense"); text: Tr.t("Your clips and nothing else."); on: !root.yes; clicked => { root.pick(false); } }
+    }
+    VerticalLayout {
+        width: (root.width - 16px) / 2;
+        Card { pic: @image-url("choice/on.jpg"); title: Tr.t("With Community"); text: Tr.t("Watch, like and comment, and post your own clips when you want to."); on: root.yes; clicked => { root.pick(true); } }
+    }
+}
+
+export component ChoiceLayer inherits Rectangle {
+    background: #000000b8;
+    TouchArea { scroll-event(e) => { accept } }
+    FocusScope {
+        init => { self.focus(); }
+        key-pressed(e) => {
+            if (e.text == Key.Escape) { Ch.done(false); }
+            if (e.text == Key.LeftArrow || e.text == Key.RightArrow) { Ch.yes = e.text == Key.RightArrow; }
+            if (e.text == Key.Return) { Ch.done(Ch.yes); }
+            accept
+        }
+    }
+    Rectangle {
+        width: min(root.width - 48px, 680px);
+        height: min(root.height - 32px, body.preferred-height + 69px);
+        border-radius: T.r-l;
+        background: T.panel;
+        border-width: 1phx;
+        border-color: T.line;
+        drop-shadow-blur: 60px;
+        drop-shadow-offset-y: 20px;
+        drop-shadow-color: #000000cc;
+        clip: true;
+        EdgeLight { radius: T.r-l; panel: T.panel; accent: T.accent; }
+        fl := Flickable {
+            y: 0;
+            height: parent.height - 69px;
+            content-width: self.width;
+            content-height: max(self.height, body.preferred-height);
+            body := VerticalLayout {
+                y: 0;
+                width: fl.width;
+                padding: 28px;
+                padding-bottom: 24px;
+                Text { text: Tr.t("Do you want Community in Echo?"); font-size: T.fs-h2; font-weight: 700 + T.fw; color: T.text; wrap: word-wrap; }
+                Rectangle { height: 6px; }
+                Text { text: Tr.t("Clips other players chose to show everyone, in the sidebar on Home."); font-size: T.fs-m; color: T.muted; wrap: word-wrap; }
+                Rectangle { height: 18px; }
+                ChoicePair { yes: Ch.yes; pick(v) => { Ch.yes = v; } }
+            }
+        }
+        Rectangle {
+            y: parent.height - 69px;
+            height: 69px;
+            Rectangle { y: 0; height: 1phx; background: T.line; }
+            HorizontalLayout {
+                padding: 16px;
+                padding-left: 28px;
+                padding-right: 28px;
+                spacing: 14px;
+                Text { horizontal-stretch: 1; text: Tr.t("You can switch it on or off any time in Settings › Community."); font-size: T.fs-s; color: T.muted; vertical-alignment: center; wrap: word-wrap; }
+                Btn { primary: true; flat: true; text: Tr.t("Done"); clicked => { Ch.done(Ch.yes); } }
+            }
+        }
+    }
+}

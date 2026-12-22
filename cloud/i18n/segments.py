@@ -13,9 +13,9 @@ INLINE = {"a", "strong", "em", "b", "i", "span", "br", "code", "kbd", "small", "
 SKIP = {"script", "style", "svg", "noscript", "template", "pre", "math", "canvas", "video", "audio", "iframe"}
 ATTRS = ["alt", "aria-label", "title", "placeholder", "data-tip"]
 META = {"description", "og:title", "og:description", "og:image:alt", "twitter:title", "twitter:description"}
-JSONLD_KEYS = {"name", "text", "description"}
+JSONLD_KEYS = {"name", "text", "description", "featureList"}
 # brand words etc. that stay as they are on their own
-KEEP = {"Echo", "EchoClip", "Echo Cloud", "Medal", "Discord", "GitHub", "Windows", "Linux", "Flatpak", "AppImage", "Sonela"}
+KEEP = {"Echo", "EchoClip", "Echo Cloud", "Echo Premium", "Medal", "Discord", "GitHub", "Windows", "Linux", "Flatpak", "AppImage", "Sonela"}
 
 def sid(text):
     return hashlib.sha1(text.encode()).hexdigest()[:10]

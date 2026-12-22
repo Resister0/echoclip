@@ -1,5 +1,6 @@
 //! Medal-style global hotkeys: a low-level keyboard hook (WH_KEYBOARD_LL) sees every key
-//! before games do, fires on the first press, works with F12, and never swallows keys.
+//! before games do, fires on the first press, works with F12, and never swallows keys. Mouse buttons (Mouse3-5) are
+//! read by a small polling thread instead of a mouse hook (mouse_loop).
 
 use std::sync::{Mutex, OnceLock};
 use windows::Win32::Foundation::*;
@@ -31,20 +32,23 @@ fn first_fire() -> bool {
 /// never fired while Echo was the foreground window. Every hotkey id goes through (Show / hide, bookmark, ...).
 pub fn ui_press(keys: &str) {
     if paused() { return; }
-    if let Some(secs) = find(keys) {
-        if first_fire() {
-            crate::recorder::log_line(&format!("hotkey: {keys} pressed in Echo's window"));
-            std::thread::spawn(move || if let Some(cb) = CB.get() { cb(secs) });
-        }
+    let ids = find_all(keys);
+    if !ids.is_empty() && first_fire() {
+        crate::recorder::log_line(&format!("hotkey: {keys} pressed in Echo's window"));
+        run_all(ids);
     }
 }
 /// The registered hotkey (its id / seconds) for a combo text as Settings saves it ("Alt+F12"), if any.
 pub fn find(keys: &str) -> Option<u32> {
+    find_all(keys).first().copied()
+}
+/// every hotkey (id / seconds) set on a combo - one key may have several jobs (11 Dec 2026)
+pub fn find_all(keys: &str) -> Vec<u32> {
     let want = parse(keys, 0);
-    if want.vk == 0 { return None; }
-    COMBOS.lock().ok().and_then(|c| c.iter()
-        .find(|c| c.vk == want.vk && c.ctrl == want.ctrl && c.alt == want.alt && c.shift == want.shift && c.win == want.win)
-        .map(|c| c.seconds))
+    if want.vk == 0 { return vec![]; }
+    COMBOS.lock().map(|c| c.iter()
+        .filter(|c| c.vk == want.vk && c.ctrl == want.ctrl && c.alt == want.alt && c.shift == want.shift && c.win == want.win)
+        .map(|c| c.seconds).collect()).unwrap_or_default()
 }
 fn parse(keys: &str, seconds: u32) -> Combo {
     let mut c = Combo { ctrl: false, alt: false, shift: false, win: false, vk: 0, seconds };
@@ -59,11 +63,23 @@ fn parse(keys: &str, seconds: u32) -> Combo {
     }
     c
 }
-/// push-to-talk key (virtual-key code, 0 = off)
-static PTT: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+/// push-to-talk keys (virtual-key codes, 0 = off): up to three since 8 Dec 2026 (a game's own voice chat and its radio,
+/// or Discord's key) - the mic is open while any of them is held (PTT_DOWN = one bit per key)
+static PTT: [std::sync::atomic::AtomicUsize; 3] = [const { std::sync::atomic::AtomicUsize::new(0) }; 3];
+static PTT_DOWN: std::sync::atomic::AtomicU8 = std::sync::atomic::AtomicU8::new(0);
 static CB: OnceLock<Box<dyn Fn(u32) + Send + Sync>> = OnceLock::new();
 
 /// KeyboardEvent.code name -> virtual-key code.
+/// NumpadEnter's own slot: Windows gives it Enter's code (0x0D) with the extended-key flag, so game chat's Enter fired a
+/// NumpadEnter hotkey (16 Dec 2026, bug hunt A10). 0x0E is a code Windows doesn't use.
+const NUMPAD_ENTER: usize = 0x0E;
+
+/// the hook's key slot: NumpadEnter apart from Enter
+fn hook_vk(vk_code: u32, flags: u32) -> usize {
+    let vk = (vk_code & 0xFF) as usize;
+    if vk == 0x0D && flags & 0x01 != 0 { NUMPAD_ENTER } else { vk } // LLKHF_EXTENDED
+}
+
 fn vk_of(code: &str) -> Option<usize> {
     let c = code.as_bytes();
     Some(match code {
@@ -79,15 +95,43 @@ fn vk_of(code: &str) -> Option<usize> {
         "Backslash" => 0xDC, "Semicolon" => 0xBA, "Quote" => 0xDE, "Comma" => 0xBC, "Period" => 0xBE,
         "Slash" => 0xBF, "Tab" => 0x09, "Enter" => 0x0D, "Backspace" => 0x08,
         "CapsLock" => 0x14, "ShiftLeft" => 0xA0, "ShiftRight" => 0xA1, "ControlLeft" => 0xA2, "ControlRight" => 0xA3,
-        "AltLeft" => 0xA4, "AltRight" => 0xA5, "NumpadDecimal" => 0x6E, "NumpadEnter" => 0x0D,
+        "AltLeft" => 0xA4, "AltRight" => 0xA5, "NumpadDecimal" => 0x6E, "NumpadEnter" => NUMPAD_ENTER,
+        // 16 Dec 2026 (bug hunt A12): capture gives these too - a Win / Menu push-to-talk key was never read
+        "MetaLeft" => 0x5B, "MetaRight" => 0x5C, "ContextMenu" => 0x5D,
         "NumpadAdd" => 0x6B, "NumpadSubtract" => 0x6D, "NumpadMultiply" => 0x6A, "NumpadDivide" => 0x6F,
+        "Mouse3" => 0x04, "Mouse4" => 0x05, "Mouse5" => 0x06,
         _ => return None,
     })
 }
 
+/// Settings' key capture (16 Dec 2026, bug hunt A3): the key at this scancode in the keyboard layout in use, by the name
+/// whose code this hook will see - Windows gives a key its code by layout (the key labelled A on AZERTY is VK_A, the
+/// Danish 8 is VK_8 whatever Shift makes of it). None = no name for it.
+pub fn name_at(scancode: u32) -> Option<&'static str> {
+    use windows::Win32::UI::Input::KeyboardAndMouse::{MapVirtualKeyW, MAPVK_VSC_TO_VK_EX};
+    // SAFETY: a lookup in the keyboard layout, no pointers
+    let vk = unsafe { MapVirtualKeyW(scancode, MAPVK_VSC_TO_VK_EX) } as usize;
+    name_of_vk(vk)
+}
+
+fn name_of_vk(vk: usize) -> Option<&'static str> {
+    (vk != 0).then_some(())?;
+    crate::hotkey_names::CAPTURABLE.iter().copied().find(|n| vk_of(n) == Some(vk))
+}
+
 /// Push-to-talk key (a single KeyboardEvent.code name, "" = off).
 pub fn set_ptt(code: &str) {
-    PTT.store(vk_of(code).unwrap_or(0), std::sync::atomic::Ordering::Relaxed);
+    set_ptt_keys(&[code]);
+}
+
+/// Push-to-talk keys (single KeyboardEvent.code names; the first three count, "" = none).
+pub fn set_ptt_keys(codes: &[&str]) {
+    use std::sync::atomic::Ordering::Relaxed;
+    for (i, p) in PTT.iter().enumerate() {
+        p.store(codes.get(i).and_then(|c| vk_of(c)).unwrap_or(0), Relaxed);
+    }
+    PTT_DOWN.store(0, Relaxed);
+    crate::recorder::PTT_HELD.store(false, Relaxed);
 }
 
 /// Replace the active hotkeys. Returns the ones that could not be parsed.
@@ -102,20 +146,92 @@ pub fn set(list: &[(String, u32)]) -> Vec<String> {
     bad
 }
 
+/// a key or mouse button went down with these modifiers: runs its hotkeys, if any are set (never blocks: the keyboard
+/// hook calls it). 11 Dec 2026: one key can have several jobs (a clip and a screenshot) - each runs on its own thread.
+/// true = the press is one of Echo's hotkeys (keys on clips leaves it out)
+fn run_combo(vk: usize, ctrl: bool, alt: bool, shift: bool, win: bool) -> bool {
+    let Ok(c) = COMBOS.try_lock() else { return false };
+    let ids: Vec<u32> = c.iter().filter(|c| c.vk == vk && c.ctrl == ctrl && c.alt == alt && c.shift == shift && c.win == win).map(|c| c.seconds).collect();
+    drop(c);
+    if ids.is_empty() { return false; }
+    if !paused() && first_fire() { run_all(ids); }
+    true
+}
+
+/// every job of one key press, each on its own thread (a clip save takes a moment, a screenshot must not wait for it)
+fn run_all(ids: Vec<u32>) {
+    for secs in ids {
+        std::thread::spawn(move || if let Some(cb) = CB.get() { cb(secs) });
+    }
+}
+
+/// push-to-talk: key / button `vk` went down or up
+fn ptt_event(vk: usize, down: bool) {
+    for (i, p) in PTT.iter().enumerate() {
+        let p = p.load(std::sync::atomic::Ordering::Relaxed);
+        // the hook reports left/right modifier codes; generic Shift/Ctrl/Alt match either side
+        if p != 0 && (vk == p || matches!((p, vk), (0x10, 0xA0 | 0xA1) | (0x11, 0xA2 | 0xA3) | (0x12, 0xA4 | 0xA5))) {
+            let held = crate::recorder::ptt_bit(&PTT_DOWN, i, down);
+            crate::recorder::PTT_HELD.store(held, std::sync::atomic::Ordering::Relaxed);
+        }
+    }
+}
+
+/// the mouse buttons Echo can use: middle (Mouse3) and the two side buttons (Mouse4 = back, Mouse5 = forward)
+const MOUSE_VKS: [usize; 3] = [0x04, 0x05, 0x06];
+
+/// a mouse button is a hotkey or push-to-talk key now
+fn mouse_wanted() -> bool {
+    let ptt = PTT.iter().any(|p| MOUSE_VKS.contains(&p.load(std::sync::atomic::Ordering::Relaxed)));
+    ptt || COMBOS.lock().map_or(false, |c| c.iter().any(|c| MOUSE_VKS.contains(&c.vk)))
+}
+
+/// 10 Dec 2026: mouse buttons as clip keys and push-to-talk. No mouse hook: a low-level mouse
+/// hook is called on every mouse move, and Windows holds the mouse back while Echo answers - in a game that is lag.
+/// This thread reads the three buttons' state every 10 ms instead (a click lasts 50 ms and more), and only while a
+/// mouse button is set; otherwise it looks once a second whether one is.
+fn mouse_loop() {
+    use windows::Win32::UI::Input::KeyboardAndMouse::{GetAsyncKeyState, VK_CONTROL, VK_LWIN, VK_MENU, VK_RWIN, VK_SHIFT};
+    // 21 Dec 2026: keys on clips also wants left and right (the first two); they're only read while it's on and a game
+    // is in front, and never run a hotkey
+    const ALL: [usize; 5] = [0x01, 0x02, 0x04, 0x05, 0x06];
+    let mut was = [false; 5];
+    loop {
+        let trail = crate::keytrail::wanted();
+        let hot = mouse_wanted();
+        if !hot && !trail {
+            was = [false; 5];
+            std::thread::sleep(std::time::Duration::from_secs(1));
+            continue;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(10));
+        // SAFETY: GetAsyncKeyState only reads the global key state
+        let held = |v: u16| unsafe { (GetAsyncKeyState(v as i32) as u16 & 0x8000) != 0 };
+        for (i, vk) in ALL.iter().enumerate() {
+            let down = held(*vk as u16);
+            if down == was[i] { continue; }
+            was[i] = down;
+            let mut fired = false;
+            if hot && MOUSE_VKS.contains(vk) {
+                ptt_event(*vk, down);
+                if down {
+                    fired = run_combo(*vk, held(VK_CONTROL.0), held(VK_MENU.0), held(VK_SHIFT.0), held(VK_LWIN.0) || held(VK_RWIN.0));
+                }
+            }
+            if trail { crate::keytrail::note(|g| crate::keytrail::win_kind(*vk, g), down, fired); }
+        }
+    }
+}
+
 unsafe extern "system" fn hook(code: i32, w: WPARAM, l: LPARAM) -> LRESULT {
     if code >= 0 {
         LAST_KEY_AT.store(unix_now(), std::sync::atomic::Ordering::Relaxed);
         let k = &*(l.0 as *const KBDLLHOOKSTRUCT);
-        let vk = (k.vkCode & 0xFF) as usize;
+        let vk = hook_vk(k.vkCode, k.flags.0);
         let msg = w.0 as u32;
         let down = msg == WM_KEYDOWN || msg == WM_SYSKEYDOWN;
         let up = msg == WM_KEYUP || msg == WM_SYSKEYUP;
-        let p = PTT.load(std::sync::atomic::Ordering::Relaxed);
-        // the hook reports left/right modifier codes; generic Shift/Ctrl/Alt match either side
-        if p != 0 && (vk == p || matches!((p, vk), (0x10, 0xA0 | 0xA1) | (0x11, 0xA2 | 0xA3) | (0x12, 0xA4 | 0xA5))) {
-            if down { crate::recorder::PTT_HELD.store(true, std::sync::atomic::Ordering::Relaxed); }
-            if up { crate::recorder::PTT_HELD.store(false, std::sync::atomic::Ordering::Relaxed); }
-        }
+        if down || up { ptt_event(vk, down); }
         if let (Ok(mut d), Ok(mut last)) = (DOWN.try_lock(), LAST.try_lock()) {
             let now = k.time;
             // autorepeat = key already down and seen again within ~1s; anything older means we missed a key-up
@@ -130,15 +246,10 @@ unsafe extern "system" fn hook(code: i32, w: WPARAM, l: LPARAM) -> LRESULT {
                 let alt = held(VK_MENU.0) || msg == WM_SYSKEYDOWN && k.flags.0 & 0x20 != 0;
                 let shift = held(VK_SHIFT.0);
                 let win = held(VK_LWIN.0) || held(VK_RWIN.0);
-                if let Ok(c) = COMBOS.try_lock() {
-                    if let Some(m) = c.iter().find(|c| c.vk == vk && c.ctrl == ctrl && c.alt == alt && c.shift == shift && c.win == win) {
-                        let secs = m.seconds;
-                        if paused() { return CallNextHookEx(None, code, w, l); }
-                        if first_fire() {
-                            std::thread::spawn(move || if let Some(cb) = CB.get() { cb(secs) });
-                        }
-                    }
-                }
+                let fired = run_combo(vk, ctrl, alt, shift, win);
+                crate::keytrail::note(|g| crate::keytrail::win_kind(vk, g), true, fired);
+            } else if up {
+                crate::keytrail::note(|g| crate::keytrail::win_kind(vk, g), false, false);
             }
         }
     }
@@ -149,6 +260,8 @@ unsafe extern "system" fn hook(code: i32, w: WPARAM, l: LPARAM) -> LRESULT {
 pub fn start(cb: Box<dyn Fn(u32) + Send + Sync>) {
     let _ = CB.set(cb);
     LAST_KEY_AT.store(unix_now(), std::sync::atomic::Ordering::Relaxed);
+    std::thread::spawn(mouse_loop);
+    // SAFETY: the hook proc only reads the event Windows hands it and passes every key on; this thread runs the message loop the hook needs.
     std::thread::spawn(|| unsafe {
         let mut hk = match SetWindowsHookExW(WH_KEYBOARD_LL, Some(hook), None, 0) {
             Ok(h) => h,
@@ -187,4 +300,26 @@ pub fn pause(on: bool) {
 }
 fn paused() -> bool {
     PAUSED_AT.lock().map_or(false, |p| p.map_or(false, |t| t.elapsed() < std::time::Duration::from_secs(20)))
+}
+
+#[cfg(test)]
+mod key_tests {
+    use super::{hook_vk, vk_of};
+
+    #[test]
+    fn numpad_enter_and_enter_are_two_keys() {
+        assert_ne!(vk_of("NumpadEnter"), vk_of("Enter"));
+        assert_eq!(Some(hook_vk(0x0D, 0x01)), vk_of("NumpadEnter"));
+        assert_eq!(Some(hook_vk(0x0D, 0x00)), vk_of("Enter"));
+        assert_eq!(super::name_of_vk(0x38), Some("Digit8"));
+        assert_eq!(super::name_of_vk(0x41), Some("KeyA"));
+    }
+
+    /// every name the key capture (prototype-native settings.rs combo) can give has a key code here
+    #[test]
+    fn every_capturable_key_has_a_code() {
+        for k in crate::hotkey_names::CAPTURABLE {
+            assert!(vk_of(k).is_some(), "{k}");
+        }
+    }
 }

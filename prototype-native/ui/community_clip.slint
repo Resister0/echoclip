@@ -1,0 +1,577 @@
+// A clip on the Community pages: its player, what it's called and whose it is, the comments, and other clips next to it.
+// src/community/clip.rs decides, src/community/play.rs plays it. Its name, person and lists are in Cc, filled by copy.rs.
+import { T, Icon, Ic, Btn, MenuRow, TipArea } from "theme.slint";
+import { Tr } from "i18n.slint"; // app languages (src/i18n.rs)
+import { Play } from "player.slint";
+import { Co, CoBy, CoClip, CoFace, CoImg, CoName } from "community_parts.slint";
+
+export struct CcMini { c: CoClip, icon: int }
+export struct CcSide { title: string, clips: [CcMini] }
+// mark: a badge of the people who run Echo. bare: a moderator took it down, only its writer sees it
+export struct CcSaid {
+    id: string, by: CoBy, text: string, when: string, likes: string, liked: bool, reply: bool, bare: bool, note: string,
+    can-delete: bool, can-block: bool, can-report: bool, owner: bool, mark: string, mark-icon: string, mark-col: color,
+    clip: string, clip-id: string,
+}
+
+export global Cc {
+    in property <CoClip> c;
+    in property <int> icon: -1;
+    in property <string> about;
+    in property <string> stats;          // "412 views · 2 days ago"
+    in property <[string]> facts;        // "1080p", "60 fps", "12 Mbps"
+    in property <string> fans;
+    in property <bool> follows;
+    in property <bool> mine;             // my own clip
+    in property <string> likes;
+    in property <bool> liked;
+    in property <[CcSide]> sides;
+    // the player
+    in property <image> frame;
+    in property <bool> has-frame;
+    in property <float> at;              // 0..1
+    in property <float> ahead;
+    in property <float> dur;             // seconds
+    in property <string> now;
+    in property <string> len;
+    in property <bool> paused;
+    in property <bool> wait;
+    in property <bool> ended;
+    in property <bool> failed;
+    in property <string> speed: "1.00×";
+    in property <bool> full;
+    in property <CoClip> next;
+    in property <bool> has-next;
+    in-out property <float> next-in;     // 0..1 of the 5 s before the next clip plays
+    in-out property <bool> held;         // the countdown was stopped
+    // the comments
+    in property <string> talk;           // "" = not here yet, "off", "on"
+    in property <bool> can-write;
+    in property <string> hint;           // why there is no field to write in
+    in property <bool> signed;
+    in property <string> count;
+    in property <[CcSaid]> said;
+    in property <string> answer;         // the comment whose answer field is open
+    in property <string> answer-hint;
+    in property <bool> sending;
+    in-out property <string> draft;
+    in-out property <string> reply;
+    in property <bool> talk-on;          // my clip: comments are on
+    // see src/community/clip.rs
+    callback act(string, string);
+    callback seek(float, bool);          // 0..1, still dragging
+    callback wide(length);               // how wide the picture is
+}
+
+// the player's keys, the same as in Echo's own: Space or K, the arrows, M
+export global CcKeys {
+    public function press(k: string) -> bool {
+        if (k == " " || k == "k" || k == "K") { Cc.act(Cc.ended ? "replay" : "play", ""); return true; }
+        if (k == Key.LeftArrow) { Cc.seek(max(0, Cc.at - 5 / max(1, Cc.dur)), false); return true; }
+        if (k == Key.RightArrow) { Cc.seek(min(1, Cc.at + 5 / max(1, Cc.dur)), false); return true; }
+        if (k == "m" || k == "M") { Play.toggle-mute(); Cc.act("volume", ""); return true; }
+        return false;
+    }
+}
+
+// a small button in the row under the picture
+component Pill inherits Rectangle {
+    in property <string> text;
+    in property <string> icon;
+    in property <color> ink: T.text;
+    in property <color> fill: transparent;
+    in property <string> tip;
+    out property <bool> hov: ta.has-hover;
+    callback clicked();
+    width: root.text == "" ? 36px : pl.preferred-width;
+    height: 36px;
+    border-radius: T.r-m;
+    border-width: 1phx;
+    border-color: T.text.with-alpha(0.07);
+    background: T.text.with-alpha(ta.pressed ? 0.12 : ta.has-hover ? 0.09 : 0.05);
+    animate background { duration: 120ms; enabled: T.motion; }
+    ta := TouchArea { mouse-cursor: pointer; clicked => { root.clicked(); } }
+    if root.text == "": Icon { width: 18px; height: 18px; commands: root.icon; stroke: root.ink; fill: root.fill; }
+    pl := HorizontalLayout {
+        padding-left: 13px;
+        padding-right: 14px;
+        spacing: 8px;
+        if root.text != "": Icon { y: 9px; width: 18px; height: 18px; commands: root.icon; stroke: root.ink; fill: root.fill; }
+        if root.text != "": Text { text: root.text; font-size: T.fs-m; font-weight: 500 + T.fw; color: T.text; vertical-alignment: center; }
+    }
+    if root.tip != "": TipArea { text: root.tip; hover: ta.has-hover; }
+}
+
+// a menu that hangs under the button it came from, its right edge at `right`
+component Drop inherits Rectangle {
+    in property <length> right;
+    in property <length> top;
+    x: root.right - self.width;
+    y: root.top;
+    width: clamp(dl.preferred-width, 230px, 380px);
+    height: dl.preferred-height;
+    border-radius: T.r-m;
+    border-width: 1phx;
+    border-color: T.line;
+    background: T.panel;
+    drop-shadow-blur: 24px;
+    drop-shadow-offset-y: 8px;
+    drop-shadow-color: #000000a0;
+    TouchArea { }
+    dl := VerticalLayout { padding: 5px; @children }
+}
+
+// a control on the picture
+component Ctl inherits TouchArea {
+    in property <string> icon;
+    in property <string> tip;
+    in property <bool> solid;
+    width: 28px;
+    height: 28px;
+    mouse-cursor: pointer;
+    Icon { width: 20px; height: 20px; commands: root.icon; stroke: white; fill: root.solid ? white : transparent; opacity: root.has-hover ? 1 : 0.88; }
+    TipArea { text: root.tip; hover: root.has-hover; }
+}
+
+// The picture with its bar. The same piece fills the screen in fullscreen.
+component Screen inherits Rectangle {
+    in property <bool> big;
+    property <bool> show: Cc.paused || Cc.ended || !Cc.has-frame || seek.pressed || !still || vol.pressed;
+    property <bool> still: true;
+    property <length> mx: ta.mouse-x + seek.mouse-x + vol.mouse-x;
+    background: black;
+    clip: true;
+    border-radius: root.big ? 0px : T.r-l;
+    init => { Cc.wide(self.width); }
+    changed width => { Cc.wide(self.width); }
+    // the bar goes away when the mouse rests, and at once when it leaves the picture
+    rest := Timer { interval: 2200ms; running: false; triggered => { self.running = false; root.still = true; } }
+    changed mx => { root.still = false; rest.running = false; rest.running = true; }
+    if !Cc.has-frame: CoImg { width: 100%; height: 100%; round: root.border-radius; i: Cc.c.pic; }
+    if Cc.has-frame: Image { width: 100%; height: 100%; source: Cc.frame; image-fit: contain; }
+    ta := TouchArea {
+        mouse-cursor: root.show ? default : MouseCursor.none;
+        clicked => { Cc.act(Cc.ended ? "replay" : "play", ""); }
+        double-clicked => { Cc.act("full", ""); }
+        changed has-hover => { if (!self.has-hover && !seek.has-hover && !vol.has-hover) { root.still = true; } }
+    }
+    if Cc.wait && !Cc.paused && !Cc.failed: Text { text: Tr.t("Loading…"); font-size: T.fs-m; color: white; }
+    if Cc.failed: Rectangle {
+        background: #000000b0;
+        VerticalLayout {
+            alignment: center;
+            spacing: 12px;
+            Text { text: Tr.t("This clip doesn't play here"); font-size: T.fs-l; color: white; horizontal-alignment: center; }
+            HorizontalLayout { alignment: center; spacing: 10px; Btn { text: Tr.t("Try again"); clicked => { Cc.act("replay", ""); } } Btn { text: Tr.t("Open in browser"); clicked => { Cc.act("web", ""); } } }
+        }
+    }
+    // at the end the last picture stays, darker, with Replay in the middle and the next clip in the corner
+    if Cc.ended && !Cc.failed: Rectangle {
+        background: #00000073;
+        TouchArea { clicked => { Cc.act("replay", ""); } }
+        Rectangle {
+            width: 64px;
+            height: 64px;
+            border-radius: self.height / 2;
+            background: rt.has-hover ? #ffffff33 : #ffffff1f;
+            Icon { width: 28px; height: 28px; commands: "M20 11.5A8 8 0 1 0 17.7 17.4M20.5 5.5v6h-6"; stroke: white; }
+            rt := TouchArea { mouse-cursor: pointer; clicked => { Cc.act("replay", ""); } }
+            TipArea { text: Tr.t("Play again"); hover: rt.has-hover; }
+        }
+    }
+    bar := Rectangle {
+        y: parent.height - self.height;
+        height: 110px;
+        opacity: root.show ? 1 : 0;
+        animate opacity { duration: root.show ? 100ms : 260ms; enabled: T.motion; }
+        background: @linear-gradient(0deg, #000000cc 0%, #00000000 100%);
+        border-bottom-left-radius: root.border-radius;
+        border-bottom-right-radius: root.border-radius;
+        // the track: what is here already, what was played, and a dot under the mouse
+        Rectangle {
+            x: 16px;
+            y: parent.height - 53px;
+            width: parent.width - 32px;
+            height: 5px;
+            border-radius: self.height / 2;
+            background: #ffffff33;
+            Rectangle { x: 0; width: parent.width * clamp(Cc.ahead, 0, 1); height: 100%; border-radius: self.height / 2; background: #ffffff3d; }
+            Rectangle { x: 0; width: parent.width * clamp(Cc.at, 0, 1); height: 100%; border-radius: self.height / 2; background: T.accent; }
+            Rectangle { x: parent.width * clamp(Cc.at, 0, 1) - 6px; width: 12px; height: 12px; border-radius: self.height / 2; background: white; opacity: seek.has-hover || seek.pressed ? 1 : 0; animate opacity { duration: 120ms; enabled: T.motion; } }
+        }
+        seek := TouchArea {
+            x: 16px;
+            y: parent.height - 62px;
+            width: parent.width - 32px;
+            height: 22px;
+            mouse-cursor: pointer;
+            function to(rough: bool) { Cc.seek(clamp(self.mouse-x / self.width, 0, 1), rough); }
+            pointer-event(e) => {
+                if (e.button == PointerEventButton.left && e.kind == PointerEventKind.down) { self.to(true); }
+                if (e.button == PointerEventButton.left && e.kind == PointerEventKind.up) { self.to(false); }
+            }
+            moved => { if (self.pressed) { self.to(true); } }
+        }
+        HorizontalLayout {
+            x: 12px;
+            y: parent.height - 38px;
+            width: parent.width - 24px;
+            height: 28px;
+            spacing: 14px;
+            Ctl { icon: Cc.paused || Cc.ended ? Ic.play : Ic.pause; solid: true; tip: Cc.paused || Cc.ended ? Tr.t("Play") : Tr.t("Pause"); clicked => { Cc.act(Cc.ended ? "replay" : "play", ""); } }
+            HorizontalLayout {
+                Text { text: Cc.now; font-family: "JetBrains Mono"; font-size: T.fs-s; color: white; vertical-alignment: center; }
+                Text { text: " / " + Cc.len; font-family: "JetBrains Mono"; font-size: T.fs-s; color: #ffffffa0; vertical-alignment: center; }
+            }
+            Rectangle { horizontal-stretch: 1; }
+            sp := TouchArea {
+                width: spt.preferred-width;
+                mouse-cursor: pointer;
+                clicked => { Cc.act("speed", ""); }
+                spt := Text { height: 28px; text: Cc.speed; font-family: "JetBrains Mono"; font-size: T.fs-s; color: white; opacity: sp.has-hover ? 1 : 0.88; vertical-alignment: center; }
+                TipArea { text: Tr.t("Playback speed"); hover: sp.has-hover; }
+            }
+            HorizontalLayout {
+                spacing: 9px;
+                mu := TouchArea {
+                    width: mut.preferred-width;
+                    mouse-cursor: pointer;
+                    clicked => { Play.toggle-mute(); Cc.act("volume", ""); }
+                    mut := Text { height: 28px; text: Tr.t("VOL"); font-size: T.fs-xs; font-weight: 600 + T.fw; letter-spacing: 1.5px; color: white; opacity: Play.muted ? 0.45 : mu.has-hover ? 1 : 0.75; vertical-alignment: center; }
+                    TipArea { text: Play.muted ? Tr.t("Unmute") : Tr.t("Mute"); hover: mu.has-hover; }
+                }
+                vol := TouchArea {
+                    width: 71px;
+                    mouse-cursor: pointer;
+                    function set() { Play.volume = clamp(self.mouse-x / self.width, 0, 1); Play.muted = false; Play.set-volume(Play.volume, false); Cc.act("volume", ""); }
+                    pointer-event(e) => { if (e.kind == PointerEventKind.down && e.button == PointerEventButton.left) { self.set(); } }
+                    moved => { if (self.pressed) { self.set(); } }
+                    for lit in [false, true]: Rectangle {
+                        x: 0;
+                        width: lit ? parent.width * Play.volume : parent.width;
+                        clip: true;
+                        for i in 10: Path { x: i * 7px; y: (parent.height - 12px) / 2; width: 7.9px; height: 12px; viewbox-width: 7.9; viewbox-height: 12; commands: "M3.9 0H7.9L4 12H0Z"; fill: lit ? (Play.muted ? #ffffff52 : #ffffffeb) : #ffffff2e; stroke-width: 0px; }
+                    }
+                    TipArea { text: round(Play.volume * 100) + " %"; hover: vol.has-hover; }
+                }
+            }
+            Ctl { icon: Cc.full ? "M9 4v2.5A2.5 2.5 0 0 1 6.5 9H4 M15 4v2.5A2.5 2.5 0 0 0 17.5 9H20 M20 15h-2.5a2.5 2.5 0 0 0-2.5 2.5V20 M4 15h2.5A2.5 2.5 0 0 1 9 17.5V20" : "M4 9V6.5A2.5 2.5 0 0 1 6.5 4H9 M15 4h2.5A2.5 2.5 0 0 1 20 6.5V9 M20 15v2.5a2.5 2.5 0 0 1-2.5 2.5H15 M9 20H6.5A2.5 2.5 0 0 1 4 17.5V15"; tip: Cc.full ? Tr.t("Leave fullscreen") : Tr.t("Fullscreen"); clicked => { Cc.act("full", ""); } }
+        }
+    }
+    // the next clip: its picture and name, and a line that fills in 5 s. It waits while the mouse is on it
+    if Cc.ended && Cc.has-next && !Cc.failed: Rectangle {
+        x: parent.width - self.width - 16px;
+        y: parent.height - self.height - 64px;
+        width: 320px;
+        height: 74px;
+        border-radius: T.r-m;
+        background: nt.has-hover ? #232329f2 : #17171bf2;
+        border-width: 1phx;
+        border-color: #ffffff1f;
+        Timer {
+            interval: 100ms;
+            // never while somebody is writing: the next clip would take the words along
+            running: !Cc.held && !nt.has-hover && !xt.has-hover && Cc.draft == "" && Cc.answer == "";
+            triggered => { Cc.next-in += 0.02; if (Cc.next-in >= 1) { Cc.held = true; Cc.act("next", ""); } }
+        }
+        nt := TouchArea { mouse-cursor: pointer; clicked => { Cc.act("next", ""); } }
+        CoImg { x: 10px; y: 10px; width: 92px; height: 52px; round: T.r-s; background: #1e1e23; i: Cc.next.pic; }
+        VerticalLayout {
+            x: 114px;
+            width: parent.width - 150px;
+            height: 72px;
+            alignment: center;
+            spacing: 1px;
+            Text { text: Tr.t("NEXT"); font-size: T.fs-xs; font-weight: 600 + T.fw; letter-spacing: 1.2px; color: #ffffff99; }
+            Text { text: Cc.next.title; font-size: T.fs-m; font-weight: 600 + T.fw; color: white; overflow: elide; }
+            Text { text: Cc.next.by.name; font-size: T.fs-s; color: @linear-gradient(90deg, Cc.next.by.a 0%, Cc.next.by.b 50%, Cc.next.by.c 100%); overflow: elide; }
+        }
+        if !Cc.held: Rectangle { x: 10px; y: parent.height - 6px; width: (parent.width - 20px) * Cc.next-in; height: 2px; border-radius: self.height / 2; background: T.accent; animate width { duration: 100ms; enabled: T.motion; } }
+        xt := TouchArea {
+            x: parent.width - 32px;
+            y: 6px;
+            width: 26px;
+            height: 26px;
+            visible: !Cc.held;
+            mouse-cursor: pointer;
+            clicked => { Cc.held = true; }
+            Icon { width: 14px; height: 14px; commands: Ic.x; stroke: xt.has-hover ? white : #ffffff99; }
+            TipArea { text: Tr.t("Don't play the next clip"); hover: xt.has-hover; }
+        }
+    }
+    // the hairline lies over the picture, so light clips have an edge too
+    if !root.big: Rectangle { border-radius: T.r-l; border-width: 1phx; border-color: #ffffff1f; }
+}
+
+// The box to write in, like on the website: one line, and a click makes it grow (0.2 s) with the button inside it. It grows on
+// with what is written. Enter sends, Shift+Enter starts a new line
+component Say inherits Rectangle {
+    in-out property <string> text;
+    in property <string> hint;
+    in property <string> send;
+    in property <bool> closes;       // an answer: it isn't there before the press on "Answer"
+    callback sent(string);
+    callback closed();
+    property <bool> here: !root.closes;
+    property <bool> open: root.here && (ti.has-focus || root.text != "" || root.closes);
+    property <float> at: root.open ? 1 : 0;
+    animate at { duration: 200ms; easing: cubic-bezier(0.2, 0.8, 0.2, 1); enabled: T.motion; }
+    property <length> shut-h: root.closes ? 0px : ti.preferred-height + 24px;
+    property <length> open-h: max(48px, ti.preferred-height) + 24px + 40px;
+    height: root.shut-h + (root.open-h - root.shut-h) * root.at;
+    clip: true;
+    border-radius: T.r-m;
+    border-width: 1phx;
+    border-color: ti.has-focus ? T.accent : T.text.with-alpha(0.08);
+    animate border-color { duration: 150ms; enabled: T.motion; }
+    background: T.text.with-alpha(0.04);
+    opacity: root.closes ? root.at : 1;
+    Timer { interval: 1ms; running: !root.here; triggered => { root.here = true; } }
+    // the keys go to it once it has a height: a box of 0 px can't take them
+    property <bool> wants: root.closes;
+    Timer { interval: 40ms; running: root.here && root.wants; triggered => { root.wants = false; ti.focus(); } }
+    TouchArea { mouse-cursor: MouseCursor.text; clicked => { ti.focus(); } }
+    if root.text == "": Text { x: 14px; y: 12px; width: parent.width - 28px; text: root.hint; font-size: T.fs-m; color: T.muted; overflow: elide; horizontal-alignment: left; }
+    ti := TextInput {
+        x: 14px;
+        y: 12px;
+        width: parent.width - 28px;
+        height: max(self.preferred-height, root.height - 24px - 40px * root.at);
+        single-line: false;
+        wrap: word-wrap;
+        text <=> root.text;
+        font-size: T.fs-m;
+        color: T.text;
+        selection-background-color: T.accent.with-alpha(0.45);
+        selection-foreground-color: T.text;
+        key-pressed(e) => {
+            if (e.text == Key.Return && !e.modifiers.shift) { root.sent(root.text); return accept; }
+            if (e.text == Key.Escape) { root.closed(); return accept; }
+            reject
+        }
+    }
+    if root.at > 0: HorizontalLayout {
+        y: root.height - self.height - 8px;
+        x: 14px;
+        width: parent.width - 22px;
+        height: 32px;
+        opacity: root.at;
+        alignment: end;
+        spacing: 8px;
+        if root.text.character-count > 400: Text { text: root.text.character-count + " / 500"; font-family: "JetBrains Mono"; font-size: T.fs-s; color: root.text.character-count > 500 ? T.bad : T.muted; vertical-alignment: center; }
+        if root.closes: Btn { small: true; text: Tr.t("Cancel"); clicked => { root.closed(); } }
+        Btn { small: true; primary: true; flat: true; text: root.send; enabled: root.text != "" && root.text.character-count <= 500 && !Cc.sending; clicked => { root.sent(root.text); } }
+    }
+}
+
+component Word inherits TouchArea {
+    in property <string> text;
+    in property <bool> on;
+    width: t.preferred-width;
+    height: 18px;
+    mouse-cursor: pointer;
+    t := Text { text: root.text; font-size: T.fs-s; font-weight: 500 + T.fw; color: root.on ? T.hi-text : root.has-hover ? T.text : T.muted; vertical-alignment: center; }
+}
+
+component One inherits HorizontalLayout {
+    in property <CcSaid> s;
+    callback menu(length, length);
+    padding-left: root.s.reply ? 48px : 0px;
+    padding-top: 9px;
+    padding-bottom: 9px;
+    spacing: 12px;
+    VerticalLayout { alignment: start; CoFace { by: root.s.by; TouchArea { mouse-cursor: pointer; clicked => { Co.act("person", root.s.by.h); } } } }
+    VerticalLayout {
+        horizontal-stretch: 1;
+        spacing: 3px;
+        HorizontalLayout {
+            alignment: start;
+            spacing: 8px;
+            CoName { by: root.s.by; font-size: T.fs-m; font-weight: 600 + T.fw; max-width: 220px; }
+            if root.s.mark != "": Rectangle {
+                width: 16px;
+                Icon { width: 14px; height: 14px; commands: root.s.mark-icon; stroke: root.s.mark-col; }
+                mt := TouchArea { }
+                TipArea { text: root.s.mark; hover: mt.has-hover; }
+            }
+            if root.s.owner: VerticalLayout { alignment: center; Rectangle { width: op.preferred-width + 12px; height: 18px; border-radius: self.height / 2; background: T.accent.with-alpha(0.18); op := Text { text: Tr.t("OP"); font-size: T.fs-xs; font-weight: 600 + T.fw; color: T.hi-text; } } }
+            Text { text: root.s.when; font-size: T.fs-s; color: T.dim; vertical-alignment: center; }
+        }
+        if root.s.text != "": Text { text: root.s.text; font-size: T.fs-m; color: T.text.with-alpha(0.88); wrap: word-wrap; }
+        if root.s.clip != "": HorizontalLayout { alignment: start; Btn { small: true; text: root.s.clip; clicked => { Co.act("clip", root.s.clip-id); } } }
+        if root.s.note != "": Text { text: root.s.note; font-size: T.fs-s; color: T.muted; wrap: word-wrap; }
+        HorizontalLayout {
+            alignment: start;
+            spacing: 14px;
+            if !root.s.bare: Word { text: (root.s.liked ? Tr.t("Liked") : Tr.t("Like")) + (root.s.likes == "" ? "" : " · " + root.s.likes); on: root.s.liked; clicked => { Cc.act("likeword", root.s.id); } }
+            if !root.s.bare && (Cc.can-write || !Cc.signed): Word { text: Tr.t("Answer"); clicked => { Cc.act("answer", root.s.id); } }
+            if root.s.can-delete || root.s.can-block || root.s.can-report: mo := TouchArea {
+                width: 22px;
+                height: 18px;
+                mouse-cursor: pointer;
+                clicked => { root.menu(self.absolute-position.x + self.width, self.absolute-position.y + self.height); }
+                Icon { width: 16px; height: 16px; commands: "M5 12h.1 M12 12h.1 M19 12h.1"; stroke-width: 3px; stroke: mo.has-hover ? T.text : T.muted; }
+            }
+        }
+        if Cc.answer == root.s.id: field := VerticalLayout {
+            // the page moves up when the field or its buttons are below the window
+            init => { Co.reach = 0px; }
+            Timer { interval: 40ms; running: Co.reach == 0px; triggered => { Co.reach = field.absolute-position.y + field.height; } }
+            padding-top: 6px;
+            Say { hint: Cc.answer-hint; send: Tr.t("Answer"); closes: true; text <=> Cc.reply; sent(t) => { Cc.act("reply", t); } closed => { Cc.act("answer", root.s.id); } }
+        }
+    }
+}
+
+// a clip in the list at the side
+component Mini inherits Rectangle {
+    in property <CcMini> m;
+    height: 66px;
+    CoImg {
+        x: 0;
+        width: 118px;
+        height: 66px;
+        round: T.r-m;
+        background: #1e1e23;
+        i: root.m.c.pic;
+        zoom: ta.has-hover && T.motion ? 1.04 : 1;
+        animate zoom { duration: 400ms; easing: cubic-bezier(0.2, 0.8, 0.2, 1); }
+        Rectangle { border-radius: T.r-m; border-width: 1phx; border-color: ta.has-hover ? root.m.c.by.col : #ffffff14; }
+        Rectangle { x: parent.width - self.width - 5px; y: parent.height - self.height - 5px; width: d.preferred-width + 8px; height: 17px; border-radius: T.r-s; background: #0a0a0cd9; d := Text { text: root.m.c.dur; font-family: "JetBrains Mono"; font-size: T.fs-xs; color: white; } }
+    }
+    ta := TouchArea { mouse-cursor: pointer; clicked => { Co.act("clip", root.m.c.id); } }
+    VerticalLayout {
+        x: 130px;
+        width: parent.width - 130px;
+        height: 66px;
+        alignment: center;
+        spacing: 1px;
+        Text { text: root.m.c.title; font-size: T.fs-m; font-weight: 600 + T.fw; color: T.text; overflow: elide; }
+        HorizontalLayout { CoName { by: root.m.c.by; max-width: parent.width; } Rectangle { horizontal-stretch: 1; } }
+        Text { text: root.m.c.views; font-size: T.fs-s; color: T.muted; overflow: elide; }
+    }
+}
+
+export component CoClipView inherits Rectangle {
+    in property <length> w;
+    property <bool> wide: root.w >= 820px;
+    property <length> side: root.wide ? 288px : root.w;
+    property <length> main: root.wide ? root.w - root.side - 28px : root.w;
+    property <string> menu;                  // "clip" or the comment's id
+    property <CcSaid> on;
+    property <length> mx;
+    property <length> my;
+    height: max(l.preferred-height, root.wide ? r.preferred-height : 0px) + (root.wide ? 0px : r.preferred-height + 36px);
+    l := VerticalLayout {
+        x: 0;
+        y: 0;
+        width: root.main;
+        height: self.preferred-height;
+        if !Cc.full: Screen { height: root.main * 9 / 16; }
+        if Cc.full: Rectangle { height: root.main * 9 / 16; }
+        HorizontalLayout {
+            padding-top: 16px;
+            spacing: 14px;
+            VerticalLayout {
+                horizontal-stretch: 1;
+                spacing: 3px;
+                if Cc.c.game != "": HorizontalLayout {
+                    alignment: start;
+                    gt := TouchArea {
+                        width: gl.preferred-width;
+                        height: 22px;
+                        mouse-cursor: pointer;
+                        clicked => { Co.act("open", "game:" + Cc.c.game); }
+                        gl := HorizontalLayout {
+                            spacing: 8px;
+                            if Cc.icon >= 0: CoImg { y: 1px; width: 20px; height: 20px; round: 4px; i: Cc.icon; }
+                            Text { text: Cc.c.game; font-size: T.fs-m; font-weight: 500 + T.fw; color: gt.has-hover ? T.text : T.muted; vertical-alignment: center; }
+                        }
+                    }
+                }
+                Text { text: Cc.c.title; font-size: T.fs-h3; font-weight: 700; color: T.text; wrap: word-wrap; }
+                Text { text: Cc.stats; font-size: T.fs-s; color: T.muted; }
+            }
+            VerticalLayout {
+                alignment: end;
+                HorizontalLayout { spacing: 14px; for f in Cc.facts: Text { text: f; font-family: "JetBrains Mono"; font-size: T.fs-s; color: T.muted; } }
+            }
+        }
+        Rectangle { height: 14px; }
+        rowb := HorizontalLayout {
+            height: 40px;
+            spacing: 10px;
+            VerticalLayout { alignment: center; CoFace { by: Cc.c.by; TouchArea { mouse-cursor: pointer; clicked => { Co.act("person", Cc.c.by.h); } } } }
+            VerticalLayout {
+                alignment: center;
+                padding-right: 6px;
+                CoName { by: Cc.c.by; font-size: T.fs-m; font-weight: 600 + T.fw; max-width: 220px; }
+                Text { text: Cc.fans; font-size: T.fs-s; color: T.muted; }
+            }
+            if !Cc.mine: VerticalLayout { alignment: center; Pill { icon: Cc.follows ? "M5 12.5l4.5 4.5L19 7.5" : "M10 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8z M3.5 20c0-3.6 2.9-6 6.5-6s6.5 2.4 6.5 6 M19 8v6 M16 11h6"; ink: Cc.follows ? T.hi-text : T.text; text: Cc.follows ? Tr.t("Following") : Tr.t("Follow"); clicked => { Co.act("follow", Cc.c.by.h); } } }
+            Rectangle { horizontal-stretch: 1; }
+            VerticalLayout { alignment: center; Pill { icon: "M12 20.3 4.6 13A4.9 4.9 0 0 1 12 6.6a4.9 4.9 0 0 1 7.4 6.4z"; ink: Cc.liked ? #ff5c86 : T.text; fill: Cc.liked ? #ff5c86 : transparent; text: Cc.likes == "" ? Tr.t("Like") : Cc.likes; tip: Cc.liked ? Tr.t("Take the like back") : Tr.t("Like"); clicked => { Cc.act("like", ""); } } }
+            VerticalLayout { alignment: center; Pill { icon: Ic.link; text: Tr.t("Copy link"); clicked => { Cc.act("link", ""); } } }
+            VerticalLayout { alignment: center; mp := Pill { icon: "M5 12h.1 M12 12h.1 M19 12h.1"; tip: Tr.t("More"); clicked => { Cc.held = true; root.mx = self.absolute-position.x - root.absolute-position.x + self.width; root.my = self.absolute-position.y - root.absolute-position.y + self.height + 6px; root.menu = root.menu == "clip" ? "" : "clip"; } } }
+        }
+        if Cc.about != "": VerticalLayout { padding-top: 14px; Text { text: Cc.about; font-size: T.fs-m; color: T.text.with-alpha(0.82); wrap: word-wrap; } }
+        if Cc.talk != "": VerticalLayout {
+            padding-top: 26px;
+            spacing: 10px;
+            HorizontalLayout { alignment: start; spacing: 8px; Text { text: Tr.t("Comments"); font-size: T.fs-l; font-weight: 600 + T.fw; color: T.text; } if Cc.talk == "on" && Cc.count != "": Text { text: Cc.count; font-size: T.fs-s; color: T.muted; vertical-alignment: center; } }
+            if Cc.talk == "off": Text { text: Tr.t("Comments are off for this clip."); font-size: T.fs-m; color: T.muted; }
+            if Cc.talk == "on" && Cc.can-write: Say { hint: Tr.t("Write a comment"); send: Tr.t("Comment"); text <=> Cc.draft; sent(t) => { Cc.act("say", t); } closed => { Co.take-keys += 1; } }
+            if Cc.talk == "on" && !Cc.can-write: HorizontalLayout { alignment: start; spacing: 12px; Text { text: Cc.hint; font-size: T.fs-m; color: T.muted; vertical-alignment: center; } if !Cc.signed: Btn { small: true; text: Tr.t("Sign in"); clicked => { Co.act("signin", ""); } } }
+            if Cc.talk == "on" && Cc.said.length == 0 && Cc.can-write: Text { text: Tr.t("No comments yet."); font-size: T.fs-m; color: T.muted; }
+            VerticalLayout { for s in Cc.said: One { s: s; menu(x, y) => { Cc.held = true; root.on = s; root.mx = max(230px, x - root.absolute-position.x + 100px); root.my = y - root.absolute-position.y + 6px; root.menu = root.menu == s.id ? "" : s.id; } } }
+        }
+    }
+    r := VerticalLayout {
+        x: root.wide ? root.main + 28px : 0px;
+        y: root.wide ? 0px : l.preferred-height + 36px;
+        width: root.side;
+        height: self.preferred-height;
+        spacing: 26px;
+        for s in Cc.sides: VerticalLayout {
+            spacing: 14px;
+            Text { text: s.title; font-size: T.fs-l; font-weight: 600 + T.fw; color: T.text; overflow: elide; }
+            for m in s.clips: Mini { m: m; }
+        }
+    }
+    if root.menu != "": TouchArea { x: -2000px; y: -4000px; width: 6000px; height: 20000px; clicked => { root.menu = ""; } }
+    if root.menu == "clip": Drop {
+        right: root.mx;
+        top: root.my;
+        if Cc.mine: MenuRow { text: Tr.t("Edit"); clicked => { root.menu = ""; Cc.act("edit", ""); } }
+        if Cc.mine: MenuRow { text: Cc.talk-on ? Tr.t("Turn comments off") : Tr.t("Turn comments on"); clicked => { root.menu = ""; Cc.act("talk", ""); } }
+        if Cc.mine: MenuRow { text: Tr.t("Take it off the Community page"); clicked => { root.menu = ""; Cc.act("off", ""); } }
+        MenuRow { text: Tr.t("Open in browser"); clicked => { root.menu = ""; Cc.act("web", ""); } }
+        if !Cc.mine: MenuRow { text: Tr.t("Report this clip"); clicked => { root.menu = ""; Cc.act("report", ""); } }
+    }
+    if root.menu != "" && root.menu != "clip": Drop {
+        right: root.mx;
+        top: root.my;
+        if root.on.can-delete: MenuRow { text: Tr.t("Delete"); clicked => { root.menu = ""; Cc.act("delete", root.on.id); } }
+        if root.on.can-block: MenuRow { text: Tr.t("Block"); clicked => { root.menu = ""; Cc.act("block", root.on.by.h); } }
+        if root.on.can-report: MenuRow { text: Tr.t("Report"); clicked => { root.menu = ""; Cc.act("report", root.on.id); } }
+    }
+}
+
+// the clip over the whole screen
+export component CoFull inherits Rectangle {
+    background: black;
+    TouchArea { }
+    fs := FocusScope {
+        init => { self.focus(); }
+        key-pressed(e) => {
+            if (e.text == Key.Escape || e.text == "f" || e.text == "F") { Cc.act("full", ""); return accept; }
+            return CcKeys.press(e.text) ? accept : reject;
+        }
+        s := Screen {
+            property <length> fit: min(parent.width, parent.height * 16 / 9);
+            width: self.fit;
+            height: self.fit * 9 / 16;
+            big: true;
+        }
+    }
+}

@@ -118,7 +118,7 @@ fn remote(clip: &Path) -> bool {
 }
 
 /// a stream's length from ffmpeg's "Duration: 00:00:31.53" line (cloud clips whose length isn't known yet)
-fn probe_dur(clip: &Path) -> f64 {
+pub(crate) fn probe_dur(clip: &Path) -> f64 {
     let Some(ff) = ffmpeg() else { return 0.0 };
     let mut c = Command::new(ff);
     hide(&mut c);
@@ -269,6 +269,22 @@ fn load(job: &Job) -> Done {
         Some(b)
     };
     Done { key: job.key, px: Some(px), rgba, tw, th, note: format!("{how} {} in {} ms", path.file_name().unwrap_or_default().to_string_lossy(), t0.elapsed().as_millis()) }
+}
+
+/// where the sheet of any video goes (the editor's pieces from another file): the clips folder's .thumbs when the file
+/// is inside one (the same <stem>.scrub.jpg the library makes, so a clip's sheet is reused), else the own cache - a
+/// video from Downloads never gets a .thumbs folder put next to it
+pub(crate) fn any_sheet_path(clip: &Path) -> PathBuf {
+    let stem = clip.file_stem().unwrap_or_default().to_string_lossy().to_string();
+    match clip.ancestors().skip(1).map(|d| d.join(".thumbs")).find(|d| d.is_dir()) {
+        Some(t) => t.join(format!("{stem}.scrub.jpg")),
+        None => own_cache(clip),
+    }
+}
+
+/// the sheet of any video, made (and kept) like a clip's when there's none yet; on the caller's thread
+pub(crate) fn load_any(clip: &Path, dur: f64) -> Done {
+    load(&Job { key: 0, clip: clip.to_path_buf(), echo_sheet: any_sheet_path(clip), dur })
 }
 
 /// one worker: newest request first (older hover requests are dropped)

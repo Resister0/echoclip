@@ -67,6 +67,7 @@ fn state(a: &AppWindow) -> (bool, bool, bool, bool) {
     };
     // never made yet (started into the tray): hidden
     let Some(h) = hwnd(a) else { return (false, false, false, false) };
+    // SAFETY: window calls on Slint's own window handle; they only read its state.
     unsafe {
         let visible = a.window().is_visible() && IsWindowVisible(h) != 0;
         let minimized = IsIconic(h) != 0;
@@ -120,6 +121,23 @@ fn show(a: &AppWindow, tok: Option<String>) {
     raise(a, tok);
 }
 
+/// Linux: a second launch / the tray's Open (rec_core Ev::Show) raise the window like the key does - with the launch's
+/// activation token on Wayland, and out of minimized (16 Dec 2026, bug hunt A14: the token was dropped)
+#[cfg(target_os = "linux")]
+pub fn bring_up(a: &AppWindow) {
+    crate::rec_core::show_window(a);
+    if a.window().is_minimized() {
+        a.window().set_minimized(false);
+    }
+    raise(a, echo_core::linuxutil::show_token());
+}
+
+/// Windows / others: as before (show_window brings it forward)
+#[cfg(not(target_os = "linux"))]
+pub fn bring_up(a: &AppWindow) {
+    crate::rec_core::show_window(a);
+}
+
 #[cfg(windows)]
 fn hwnd(a: &AppWindow) -> Option<windows_sys::Win32::Foundation::HWND> {
     use raw_window_handle::{HasWindowHandle, RawWindowHandle};
@@ -138,6 +156,7 @@ fn raise(a: &AppWindow, _tok: Option<String>) {
     use windows_sys::Win32::System::Threading::{AttachThreadInput, GetCurrentThreadId};
     use windows_sys::Win32::UI::WindowsAndMessaging::{BringWindowToTop, GetForegroundWindow, GetWindowThreadProcessId, SetForegroundWindow};
     let Some(h) = hwnd(a) else { return };
+    // SAFETY: focus calls on Slint's own window handle; a refused one changes nothing.
     unsafe {
         let fg = GetForegroundWindow();
         if fg == h {
@@ -179,6 +198,8 @@ fn raise(_: &AppWindow, _: Option<String>) {}
 
 /// Wayland: xdg_activation_v1.activate(token, Echo's surface), on winit's own connection (like wl_dnd.rs).
 #[cfg(target_os = "linux")]
+pub use wl::token_for_other;
+#[cfg(target_os = "linux")]
 mod wl {
     use crate::AppWindow;
     use raw_window_handle::{HasDisplayHandle, HasWindowHandle, RawDisplayHandle, RawWindowHandle};
@@ -194,6 +215,40 @@ mod wl {
         token: Option<String>,
     }
 
+    /// 21 Dec 2026: a token for another program Echo starts (the browser for a link), so KWin lets its window come
+    /// forward: without one the share page opened behind Echo. KWin grants it while Echo's window is in front, which it
+    /// is when a button in it was clicked. None on X11 or when the compositor says no.
+    pub fn token_for_other(a: &AppWindow) -> Option<String> {
+        let wh = a.window().window_handle();
+        let dh = wh.display_handle().ok()?;
+        let RawDisplayHandle::Wayland(d) = dh.as_raw() else { return None };
+        let h = wh.window_handle().ok()?;
+        let RawWindowHandle::Wayland(w) = h.as_raw() else { return None };
+        // SAFETY: winit's live Wayland display; from_foreign_display borrows it and never closes it.
+        let backend = unsafe { wayland_backend::client::Backend::from_foreign_display(d.display.as_ptr() as *mut _) };
+        let conn = Connection::from_backend(backend);
+        // SAFETY: winit's live surface of this window, which stays open while the connection uses it.
+        let sid = unsafe { wayland_backend::client::ObjectId::from_ptr(WlSurface::interface(), w.surface.as_ptr() as *mut _) }.ok()?;
+        let surface = WlSurface::from_id(&conn, sid).ok()?;
+        let (globals, mut q) = registry_queue_init::<St>(&conn).ok()?;
+        let qh = q.handle();
+        let act: XdgActivationV1 = globals.bind(&qh, 1..=1, ()).ok()?;
+        let mut st = St::default();
+        let t = act.get_activation_token(&qh, ());
+        t.set_surface(&surface);
+        t.set_app_id("echo".into());
+        t.commit();
+        for _ in 0..10 {
+            if st.token.is_some() || q.roundtrip(&mut st).is_err() {
+                break;
+            }
+        }
+        t.destroy();
+        act.destroy();
+        let _ = conn.flush();
+        st.token
+    }
+
     /// Ok("portal token" / "own token" / "X11"), or why not
     pub fn activate(a: &AppWindow, tok: Option<String>) -> Result<&'static str, String> {
         let wh = a.window().window_handle();
@@ -203,8 +258,10 @@ mod wl {
         let RawWindowHandle::Wayland(w) = h.as_raw() else { return Err("no Wayland surface".into()) };
         // SAFETY: winit's wl_display + the window's wl_surface, both alive while the window is shown; "guest"
         // backend: it never closes the display, and the surface proxy is only used right here
+        // SAFETY: winit's live Wayland display; from_foreign_display borrows it and never closes it.
         let backend = unsafe { wayland_backend::client::Backend::from_foreign_display(d.display.as_ptr() as *mut _) };
         let conn = Connection::from_backend(backend);
+        // SAFETY: winit's live surface of this window, which stays open while the connection uses it.
         let sid = unsafe { wayland_backend::client::ObjectId::from_ptr(WlSurface::interface(), w.surface.as_ptr() as *mut _) }
             .map_err(|e| format!("surface: {e:?}"))?;
         let surface = WlSurface::from_id(&conn, sid).map_err(|e| format!("surface: {e:?}"))?;

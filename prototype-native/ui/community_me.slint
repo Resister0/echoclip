@@ -1,0 +1,65 @@
+// My picture in the top bar, only with Community on: a click opens my page, Activity, my links, the account and signing out.
+// Signed out it's an outline that signs in. A dot says that Activity has something new.
+import { T, Ic, Icon, TipArea } from "theme.slint";
+import { Tr } from "i18n.slint";
+import { CtxRow } from "ctxmenu.slint";
+import { EdgeLight } from "edgelight.slint";
+import { Co, CoFace } from "community_parts.slint";
+
+// drawings from the shared icon list (account, tc-bell, sign-out)
+global MeIc {
+    out property <string> person: "M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8z M4.5 20c1-3.6 4-5.5 7.5-5.5s6.5 1.9 7.5 5.5";
+    out property <string> bell: "M6 16V11a6 6 0 0 1 12 0v5l1.5 2h-15z M10 21h4";
+    out property <string> leave: "M10 4H6a1.5 1.5 0 0 0-1.5 1.5v13A1.5 1.5 0 0 0 6 20h4 M15.5 8l4 4-4 4 M19.5 12H10";
+}
+
+export component CoMe inherits Rectangle {
+    width: 36px;
+    ta := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { if (Co.signed) { menu.show(); Co.act("warm", ""); } else { Co.act("signin", ""); } }
+    }
+    if Co.signed && Co.me.name != "": CoFace { width: 28px; by: Co.me; }
+    if !Co.signed || Co.me.name == "": Rectangle {
+        width: 28px;
+        height: 28px;
+        border-radius: self.height / 2;
+        border-width: 1phx;
+        border-color: ta.has-hover ? T.text.with-alpha(0.5) : T.text.with-alpha(0.25);
+        Icon { width: 16px; height: 16px; commands: MeIc.person; stroke: ta.has-hover ? T.text : T.muted; }
+    }
+    if Co.signed && Co.bell: Rectangle {
+        x: parent.width / 2 + 7px;
+        y: parent.height / 2 - 16px;
+        width: 10px;
+        height: 10px;
+        border-radius: self.height / 2;
+        background: T.bg;
+        Rectangle { width: 6px; height: 6px; border-radius: self.height / 2; background: T.accent2; }
+    }
+    TipArea { text: Co.signed ? Tr.t("You") : Tr.t("Sign in"); hover: ta.has-hover; }
+    menu := PopupWindow {
+        x: parent.width - self.width;
+        y: parent.height - 8px;
+        width: box.width;
+        height: box.height;
+        close-policy: close-on-click-outside;
+        box := Rectangle {
+            width: clamp(rows.preferred-width, 210px, 340px);
+            height: rows.preferred-height;
+            background: T.panel;
+            border-radius: T.r-m;
+            border-width: 1phx;
+            border-color: T.line;
+            EdgeLight { radius: T.r-m; panel: T.panel; accent: T.accent; }
+            rows := VerticalLayout {
+                padding: 5px;
+                CtxRow { icon: MeIc.person; text: Co.me.name == "" ? Tr.t("Make my profile") : Tr.t("Your profile"); clicked => { menu.close(); Co.act("me", ""); } }
+                CtxRow { icon: MeIc.bell; text: Tr.t("Activity"); right: Co.bell ? "•" : ""; clicked => { menu.close(); Co.act("open", "news"); } }
+                CtxRow { icon: Ic.link; text: Tr.t("My links"); clicked => { menu.close(); Co.act("links", ""); } }
+                CtxRow { icon: Ic.cloud; text: Tr.t("Account and plan"); clicked => { menu.close(); Co.act("account", ""); } }
+                CtxRow { icon: MeIc.leave; text: Tr.t("Sign out"); clicked => { menu.close(); Co.act("signout", ""); } }
+            }
+        }
+    }
+}

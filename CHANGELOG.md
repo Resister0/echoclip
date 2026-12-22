@@ -3,10 +3,629 @@
 Everything that changed in Echo, newest first. Each section is one published version (or a group of small
 internal builds). Release builds since the open-source switch come from this repository's GitHub Actions.
 
+## Echo Cloud - Next
+### New
+- Testers (the Tester badge) get Echo Premium's profile looks: themes, avatar frames, an uploaded song and the rest of the Customise page
+- Songs on profiles play by themselves when the page opens, with a volume control like Echo's player (it starts at a comfortable level and is remembered). Turn it off in Settings > Songs on profiles. Spotify songs still wait for their play button
+- The Community page has a new look: this week's best clips first, game pages with the game's own icon, and clips that play when you point at them
+- "Post a clip" on the Community page: pick one of your share links, give it a title, a description and the right game, and everyone can find it. Your own clip's page has a small link for it too
+- Clips can have a description. It shows under the title on the clip's page and in Discord's preview; change it, the title or the game later under Edit in the clip's menu
+- Menus, dialogs, comments and page changes on the site move smoothly instead of jumping
+- You can sign up on the website, with Discord or a code by email. Picking a plan on the pricing page signs you in right there
+- Echo Premium can be bought on echoclip.link/pricing: pick a plan, sign in and pay. The page marks the plan you have and leads you to changing or cancelling it
+- Tips and Echo Premium can be paid with crypto, through NOWPayments: 3 months or a year at a time, and it doesn't renew by itself
+- The payment box on the pricing page shows card, crypto for 3 months and crypto for a year next to each other, each with its price and whether it renews
+- The Community page and the clips' pages are in your language, like the rest of the site (19 languages). The language button in the header works there too
+- Comments show who runs Echo: the Founder, Admin, Moderator or Echo team badge next to the name
+### Changed
+- Share links in Discord: the card's edge is a deeper violet
+- Clip pages: the game (with its icon) sits above the title and the views come first; the person and the buttons share one row; the clips next to it show their game
+- Clip pages: when a clip ends, the next one waits in the player's corner and plays after 5 seconds (× stops it), with Replay in the middle
+- The Echo Premium page says what it adds besides storage: extras for your links and your profile page
+- Clip pages: the clip's own picture glows behind the top of the page, as on the Community page; signed-in visitors no longer see the Get Echo card, and a "Popular on Echo" list fills the side when the game has few other clips
+- Badges can come in more shapes: the six-sided medal, round, wide with its name in it, or a picture of its own
+- Badges on profiles are in a new order: Echo's team first, then badges won with clips, then Premium and support, and Early (when the profile was made) last
+- The tip box and the pricing page show the logos of what you can pay with, and say how to get the badge after paying with Apple Pay
+- New profiles are named in the follower lists of the pages they follow. You can turn that off in Settings > Privacy
+### Fixed
+- The page behind an open dialog stays where it is when you scroll
+- Customise your page: the mouse wheel works over the Featured clip list too
+- Customise your page and Echo Profile list your clips only, no longer Lasso screenshots without a picture
+- Profiles: "here since" and its date are in your language
+- Profiles on phones: a badge's box lies along the bottom of the screen again instead of squeezed next to the badge
+- Customise your page: Favourite game says where its games come from while you have no shared clips
+- The website keeps the language you picked when you move to another page, and the language menu stays on the page you're on where that page exists in your language
+- Profiles are shown in your language (the words on the page; what people wrote stays as they wrote it), and picking a language there stays on the profile
+- Your own profile: the follower count opens the list of who follows you, like on other people's pages
+- Clip player: double-clicking no longer selects the speed or the time, and hovering the volume lights up the label and the slider together
+- The site colour you pick now also colours clip pages (like, Following, Comment, the play bar), the Community feed and the post-a-clip box; profiles keep their own colours
+- The followers list: a row's highlight is no longer cut off at the picture, and a page nobody follows says so clearly
+- The wall on a profile takes the page's colour: the Post button matches Follow, the box a light tint
+- Clicking a badge no longer leaves its card open, so two cards can't stand over each other
+- My links: a name, password or number of views you can't set without Echo Premium shows as locked
+- "Link name, password and numbers" on your clip's page goes straight to that clip in My links, with its settings open
+- The update card in Echo on Beta and Dev lists only the updates you skipped, not every one since the first
+- Pointing at a name or picture on a clip's page opens one profile preview instead of two
+- The comment box keeps its buttons inside, with even spacing
+- The settings page fits a phone's screen with a long email address too
+
+## Next
+### New
+- Fullscreen: fling the mouse into the bottom-right corner and click to leave fullscreen, in Echo's player and on share links
+- Editor: M mutes or unmutes the selected sound lane
+- Copy ▾ menu: Resolution (Auto, 1080p, 720p, 480p) and Frame rate (Auto, 30 fps, 60 fps) for copies Echo shrinks for Discord, and for share links. Pick 60 fps to keep smooth motion, a resolution to keep a sharp picture. Auto is what Echo did before, and your pick is remembered
+- Windows: Settings > App > "Restart as administrator when needed" (off until you turn it on). A game that runs as administrator hides your keys from Echo; Echo then restarts itself with admin rights and stays in the tray. It waits while a Record runs, and the minutes before the restart can't be saved
+- Auto-clips: the marks on the seek bar and in the editor are small icons that say what happened (a headshot, an ace, a goal, a death), with its name when you point at one. Headshots in a row count up: double head, triple head. Your own bookmarks stay yellow
+- Echo Clip It: say "Echo clip it" in your mic and Echo saves a clip, like pressing your clip key (Settings > Capture Hotkeys > Voice, off until you turn it on). It runs on your PC with a small speech model it downloads once, and there is a phrase in each of Echo's languages
+- Settings > Echo Profile > "Open my page" shows your whole page inside Echo, as on the website: background, banner, frame, badges, song, clips per game, boxes and wall. From there you can open the pages of people who follow you or wrote on your wall, follow them, and write on their wall
+- Community inside Echo, if you want it (off until you turn it on in the setup or in Settings > Community; Echo asks you once): while Home is open the sidebar has This week, New, Most watched, Following and Games, with clips other players posted. A clip opens and plays in Echo, with its comments: like, answer and follow right there. Names and pictures have the colours and moving frames their owners picked, and a click on one opens that person's page. Your own picture sits in the top bar, with your page, Activity, your links and your account behind it. "Post a clip" (or "Post" next to a clip on Home) picks one from your PC, gives it a title, a description and a game, and uploads it if it has no link yet; "Edit" changes all of that later. Who finds your page, who may comment and who you blocked are in Settings > Community. Off, Echo looks as before
+- Record whole games: "Wait before recording" (30 s to 5 min) in Settings > Quality > Recording. A game you close before that isn't recorded
+### Changed
+- The mouse's back and forward buttons work in the whole app: back closes what's open on top (a clip, the editor, a menu) and then goes through the pages you were on, forward goes the other way
+- The clips list has the same slim scrollbar as the sidebar, and it's only there when there is more to see
+- Home without Community has no "Community" word above your games any more
+- The setup is a step shorter: "Record whole games" sits under Quality
+- The sidebar: plain icons without boxes, a soft light in the game's own colours on the open row, and rows that move closer in a low window before the list scrolls
+- Dates on profiles and badges are written the way your language writes them
+- The Save clip button is a quiet violet instead of a full gradient, and Record's red dot answers a press: it squeezes, sends out a ring and becomes a small square while it records
+- Choices like Resolution, Frame rate, Expires and the quality presets: the picked one fills its whole part of the box instead of a rounded patch inside it
+- Every menu and drop-down has a soft light along its top edge
+- The buttons on a clip card sit in the middle of the strip under the picture
+- The Record button's menu and the right-click menus of clips and folders have an icon on each line, like the mic menu
+- Settings > Echo Profile: your badges look like on the website (six-sided medals, a light passes over one when you point at it), and the ones won with clips say your best number
+- The mic menu in the top bar has an icon on each row, the same volume slider as Settings > Audio, and Audio settings… shows it opens a page
+- Editor: moving the play head while a clip plays no longer stops it - it plays on from where you let go. Pressing a piece still pauses
+### Fixed
+- A clip that's only in the cloud shows its star and Copy menu whole while you point at its card
+- Settings > Capture Hotkeys > "Show keys on clips" can be switched on (it said "unknown setting")
+- Clouds: when Echo can't make a link on your own cloud, it says so in plain words, and the copy it made for that link doesn't stay behind
+- Editor: a new volume for a separated audio piece is heard right away, also while the clip is paused
+- Editor: double-clicking the top bar maximizes the window again (Linux)
+- A message at the bottom that runs over two or three lines keeps its button (like Show in folder) and the line before it in the middle, not at the top
+- Windows: when ffmpeg stopped taking the picture while the sound went on, no clip could be saved until Echo restarted. Echo notices after 15 seconds and starts the recording again
+- Windows: on a PC where Echo's own screen capture gives no picture, Echo now tries Windows' screen grab through ffmpeg before it gives up (before, it said no encoder worked)
+- Library: in Russian and other long languages a small window cut the clips off at the right and hid the folder button
+- A job that ends without doing anything (an import that finds no videos, a shrink where every clip failed) no longer shows a green tick, and its Cancel button goes once it's over
+- Windows: importing from Medal when its folder is a whole drive (D:\Clips) shows and uses the right folder (it said "D:Clips")
+- Saving a clip right after the recording restarted says to try again in a few seconds, instead of that recording isn't running
+- Languages: the library's month headings, importing clips and the dates on profile badges are in your language ("Junio 2026")
+- Folders and clip names keep a colon you type ("SCP: Secret Laboratory") - Windows can't have one, so it's a look-alike colon
+- The right-click menus of clips and folders are wider, so long lines in other languages aren't cut off
+- Player: the volume's number follows while you drag it (it showed the volume from before)
+- Linux: when the screen was off or not there yet as Echo started (asleep, or right after logging in), recording stayed off until you clicked the status. Echo now starts recording by itself once the screen is back
+- Linux: on Bazzite, Silverblue and SteamOS, a player that can't start now points to Echo's Flatpak instead of an mpv package those systems can't install
+
+## 2.0.60 - 21 Dec
+Everything in 2.0.59, and one fix on top (the last line).
+### New
+- Auto-clips for Rob Run: Echo marks when you're knocked out, die or are arrested, from the game's own log file (marks only, no clip saved by itself)
+- Auto-clips mark where you died in Counter-Strike 2 and Dota 2: a red marker on the clip's seek bar and in the editor, next to the yellow bookmarks
+- Keys on clips: turn it on under Settings > Capture Hotkeys and your clips show W A S D, Space, Shift, Ctrl and your mouse clicks as you played. Pick the look: a little keyboard and mouse, only what's pressed, or with a trail. Only those keys, only in a game, never while its chat is open, and it stays on your PC
+- The cloud menu of a clip with a share link has "Post to the Community page". Echo asks first, and nothing is public by itself
+- Windows: screenshots on an HDR monitor have the right colours instead of looking washed out (while Echo records, it uses the same HDR conversion as clips)
+- A small arrow next to the mic button in the top bar opens a mic menu: record your mic or not, push-to-talk or open mic, and the mic volume
+- Trim bar: press inside the part you keep and drag to move it, the length stays the same
+- If recording, saving or the player fails, Echo sends one short error message without file names (off with "Send anonymous performance numbers")
+- Settings > Cloud: the Echo Premium plans have a new layout. You see what each size holds, what it costs a month or a year, which one you have, and what you can pay with: card, or crypto for 3 months or a year
+- The Echo Premium plans can be looked at before signing in. Pick one, sign in with Discord or your email, and the payment opens
+- MEGA accounts with two-factor codes can be added as a cloud
+- A clip you give a new title on echoclip.link gets that name in Echo too
+- Posting a clip to the Community page from Echo asks for a title and a description
+- All 20 languages are complete again
+- Home has a small Community button. The first time it asks before it opens the page in your browser
+- Settings > Echo Profile: pointing at a badge shows its name, what it's for and since when, like on the website
+### Changed
+- The top bar says Echo next to the logo instead of repeating the page's name
+- Settings > Quality says "up to" for the size per minute and per clip on Windows: with smart bitrate a calm screen takes much less than a busy game
+- Saved clips play at an exact 60 (or 30, 120, 144) pictures a second when the recording only wobbled by a millisecond here and there, so video editors see an even frame rate
+- Home: a clip that is only in the cloud loads when you play it, not already when it's next. Clips on your PC start as fast as before
+- Settings > Echo Profile: Delete account sits at the bottom of the page next to Delete profile, away from Upgrade and Sign out
+### Fixed
+- Importing clips from other apps is in your language all the way: the progress, the result and what went wrong, and the folder dialogs' titles
+- Linux (KDE): links Echo opens, like Open after a share link, open the browser in front instead of behind Echo
+- Linux (Flatpak on X11): small laptops whose Intel graphics only have the low-power encoder now record on it, not on the processor next to the game
+- Player and editor: the play line starts with the clip when you press Space, instead of running ahead and stepping back, and after moving the trimmed part it is at the part's start right away
+- Trim bar: moving the kept part shows its first frame steadily instead of jumping between its start and end, and the small preview over the bar hides while you drag the part or an end
+- Editor: dragging the red play head is smooth again, and the video shows the exact frame under it instead of jumping in 2-second steps. With a fast mouse the window used to stop for a moment several times a second
+- Your own storage: if a NAS folder or drive isn't connected, Echo says so and waits. Before, it saved clips to a new folder on your PC and the ones on the NAS disappeared from the Library
+- Your own storage: SSH keys work for SFTP, Nextcloud and ownCloud keep a clip's date and take big clips, and addresses work without https://
+- Your own storage: a wrong address, password or folder gets a clear message within a minute
+- The update card: going from Stable to a beta also lists the betas in between, and the line under its link is as long as the text
+- Windows: games in exclusive fullscreen with a stretched resolution (Valorant at 1440x1080) no longer record at 12 to 21 pictures a second
+- Windows: Echo records on PCs where the graphics card's encoder can't open (some older AMD laptops). Before, it kept trying that one and saved nothing
+- Clouds: your own S3 server on RustFS can be added, and a wrong address (the server's web page) is refused with the reason
+- Clouds: your own S3 server works behind Cloudflare or another proxy, and with a key that isn't allowed to create buckets
+- Clouds: signing in to Google Drive or pCloud again works when an earlier sign-in was left open
+- Windows: files can be dragged into Echo while it runs as administrator
+- The editor: a song you add ends with the video instead of making it longer
+- Windows: clips play on PCs without a full graphics driver (Windows' basic display driver, a virtual machine, Windows Server). Before, the player said "libmpv not found" there
+- Windows: Echo starts on PCs without the Visual C++ runtime, and on Windows N editions without the Media Feature Pack (it records with ffmpeg's encoders there)
+- Echo Profile: the + Add to page and Copy link buttons sit in the middle of a share link's row again
+- Trimming the start of a clip and pressing Replace or Save copy keeps the start you picked. Before, the clip could start up to 2 seconds early
+- Linux: the Flatpak Echo records on X11 desktops (XFCE and others). 2.0.58 still stopped there: gpu-screen-recorder needs rights the Flatpak doesn't have to record a whole screen on Intel and AMD, so Echo now records the screen itself there, on the graphics chip
+- Linux: hotkeys work on X11 desktops without a shortcut dialog (XFCE, Cinnamon, MATE), also in the Flatpak. Echo hears the keys without taking them from the game
+- The update card: click its text to read all of what's new, click again to fold it
+- Linux: the Flatpak's update card copies the update command (paste it in a terminal) instead of a Download button that only opened the website
+- Linux: in the Flatpak, Copy for Discord, copied links and pasting files in the editor work without wl-clipboard or xclip
+- Linux: the Flatpak finds games on X11 desktops from their windows (Steam games in a window too, Minecraft from any launcher), also while another window is in front, and Add a game lists the open games
+- Linux: Delete in the Flatpak works on desktops without the portal (XFCE on Void and others): the clip goes to the Trash as it should
+- Linux: a link Echo can't open in the browser is copied instead, and it says so; screenshots in the Flatpak on X11 are full size
+- Linux: "Pause when away" works on X11 desktops without a screensaver service (Xfce, MATE, i3)
+- Linux: Show in folder tries every way to open the folder and copies its path when none works; in the Flatpak, Start with your PC and the folder picker say what's missing instead of doing nothing
+- Windows: Echo's "Saving clip" popup no longer shows up in clips (it turned into a black box there while it faded)
+- Linux: saving a clip no longer slows the game down: the save runs behind the game, as on Windows (it took half the processor on slow laptops, more in the Flatpak)
+- The editor: making a sticker bigger than the picture, or trimming a very short piece, sound or caption, could close Echo with your edits; trimming a video layer no longer slows the PC down; a trimmed song can be made longer again
+- The editor: a piece that plays backwards stays on the main track (on a layer it played forwards); bookmarks sit at the right spot in reversed pieces; the player's zoom no longer carries into the editor
+- Clouds: with two or more clouds, a folder with a space in its name (D:\Game Clips) no longer sends clips to the wrong folder
+- Clouds: closing the Google Drive or pCloud sign-in page no longer blocks adding them until a restart; a password that starts with "-" or has spaces at either end now works
+- Delete: a clip with only a share link (no backup) is no longer treated as backed up, so "Only from this PC" isn't offered for it; Delete everywhere stops its share link too, and keeps the cloud copy when the PC copy couldn't be deleted
+- Deleting or trimming a clip while Echo uploads it now waits for the upload, so the old clip doesn't come back or stay in the cloud
+- Settings: one wrong value in the settings file no longer resets every setting; a damaged settings file no longer blocks every change; the folder order can no longer wipe the settings
+- Settings: setting a clip key that's shared with Screenshot now swaps it with the other clip key, as it should
+- Storage: This PC's meters count only clips on this PC, follow a new storage limit at once, and update after Remove from this PC; Clean up now and Sort into game folders say what couldn't be moved
+- Make smaller, Convert to AV1 and Shrink old clips can no longer run on the same clip at once (it could break the clip); captions of two clips can no longer mix
+- Auto-clips: a source switched off by Echo stops at once; Counter-Strike 2 Arms Race no longer saves "Ace" clips; League double kills start at the right kill; Minecraft works with CurseForge, Prism, Modrinth, ATLauncher, GDLauncher, OneClient, Lunar and Badlion too; League kills count when the match still uses your old summoner name; moments while nothing is recorded no longer count toward the limit; Rocket League switches its stats on in the game's own settings file (goals weren't caught), knows which player you are on Steam, and uses the port set in the game
+- Screenshots: two in the same second both stay; on Windows the screenshot is of the monitor picked in Settings
+- Combine works with clips that have no sound; Echo Profile keeps what you typed when you pin a link or change your picture
+- The tray menu and Linux notifications are in Echo's language
+- Windows: the tray menu changes language right away, without restarting Echo
+- Windows: a clicked update waits for a clip being saved; a second Echo no longer starts next to one running as administrator; updating works for accounts with an apostrophe in the name
+- Linux: the default clips folder follows your Videos folder's own name (Vidéos, Vídeos...); clips folders on a second drive are allowed; in the Flatpak a game found by its window keeps its sound on the game track
+- Linux: in the Flatpak, auto-clips say when they can't see a game's files (instead of "isn't installed"), every Open folder button works where Show in folder does, and "Pause when away" works on GNOME; hybrid laptops record on X11 in the Flatpak
+- A clip no longer fails to save when one piece of the replay buffer is broken (seen on a Radeon RX 580): Echo leaves that piece out and the clip skips those 2 seconds
+
+## 2.0.59 - 21 Dec
+### New
+- Auto-clips for Rob Run: Echo marks when you're knocked out, die or are arrested, from the game's own log file (marks only, no clip saved by itself)
+- Auto-clips mark where you died in Counter-Strike 2 and Dota 2: a red marker on the clip's seek bar and in the editor, next to the yellow bookmarks
+- Keys on clips: turn it on under Settings > Capture Hotkeys and your clips show W A S D, Space, Shift, Ctrl and your mouse clicks as you played. Pick the look: a little keyboard and mouse, only what's pressed, or with a trail. Only those keys, only in a game, never while its chat is open, and it stays on your PC
+- The cloud menu of a clip with a share link has "Post to the Community page". Echo asks first, and nothing is public by itself
+- Windows: screenshots on an HDR monitor have the right colours instead of looking washed out (while Echo records, it uses the same HDR conversion as clips)
+- A small arrow next to the mic button in the top bar opens a mic menu: record your mic or not, push-to-talk or open mic, and the mic volume
+- Trim bar: press inside the part you keep and drag to move it, the length stays the same
+- If recording, saving or the player fails, Echo sends one short error message without file names (off with "Send anonymous performance numbers")
+- Settings > Cloud: the Echo Premium plans have a new layout. You see what each size holds, what it costs a month or a year, which one you have, and what you can pay with: card, or crypto for 3 months or a year
+- The Echo Premium plans can be looked at before signing in. Pick one, sign in with Discord or your email, and the payment opens
+- MEGA accounts with two-factor codes can be added as a cloud
+- A clip you give a new title on echoclip.link gets that name in Echo too
+- Posting a clip to the Community page from Echo asks for a title and a description
+- All 20 languages are complete again
+- Home has a small Community button. The first time it asks before it opens the page in your browser
+- Settings > Echo Profile: pointing at a badge shows its name, what it's for and since when, like on the website
+### Changed
+- The top bar says Echo next to the logo instead of repeating the page's name
+- Settings > Quality says "up to" for the size per minute and per clip on Windows: with smart bitrate a calm screen takes much less than a busy game
+- Saved clips play at an exact 60 (or 30, 120, 144) pictures a second when the recording only wobbled by a millisecond here and there, so video editors see an even frame rate
+- Home: a clip that is only in the cloud loads when you play it, not already when it's next. Clips on your PC start as fast as before
+- Settings > Echo Profile: Delete account sits at the bottom of the page next to Delete profile, away from Upgrade and Sign out
+### Fixed
+- Importing clips from other apps is in your language all the way: the progress, the result and what went wrong, and the folder dialogs' titles
+- Linux (KDE): links Echo opens, like Open after a share link, open the browser in front instead of behind Echo
+- Linux (Flatpak on X11): small laptops whose Intel graphics only have the low-power encoder now record on it, not on the processor next to the game
+- Player and editor: the play line starts with the clip when you press Space, instead of running ahead and stepping back, and after moving the trimmed part it is at the part's start right away
+- Trim bar: moving the kept part shows its first frame steadily instead of jumping between its start and end, and the small preview over the bar hides while you drag the part or an end
+- Editor: dragging the red play head is smooth again, and the video shows the exact frame under it instead of jumping in 2-second steps. With a fast mouse the window used to stop for a moment several times a second
+- Your own storage: if a NAS folder or drive isn't connected, Echo says so and waits. Before, it saved clips to a new folder on your PC and the ones on the NAS disappeared from the Library
+- Your own storage: SSH keys work for SFTP, Nextcloud and ownCloud keep a clip's date and take big clips, and addresses work without https://
+- Your own storage: a wrong address, password or folder gets a clear message within a minute
+- The update card: going from Stable to a beta also lists the betas in between, and the line under its link is as long as the text
+- Windows: games in exclusive fullscreen with a stretched resolution (Valorant at 1440x1080) no longer record at 12 to 21 pictures a second
+- Windows: Echo records on PCs where the graphics card's encoder can't open (some older AMD laptops). Before, it kept trying that one and saved nothing
+- Clouds: your own S3 server on RustFS can be added, and a wrong address (the server's web page) is refused with the reason
+- Clouds: your own S3 server works behind Cloudflare or another proxy, and with a key that isn't allowed to create buckets
+- Clouds: signing in to Google Drive or pCloud again works when an earlier sign-in was left open
+- Windows: files can be dragged into Echo while it runs as administrator
+- The editor: a song you add ends with the video instead of making it longer
+- Windows: clips play on PCs without a full graphics driver (Windows' basic display driver, a virtual machine, Windows Server). Before, the player said "libmpv not found" there
+- Windows: Echo starts on PCs without the Visual C++ runtime, and on Windows N editions without the Media Feature Pack (it records with ffmpeg's encoders there)
+- Echo Profile: the + Add to page and Copy link buttons sit in the middle of a share link's row again
+- Trimming the start of a clip and pressing Replace or Save copy keeps the start you picked. Before, the clip could start up to 2 seconds early
+- Linux: the Flatpak Echo records on X11 desktops (XFCE and others). 2.0.58 still stopped there: gpu-screen-recorder needs rights the Flatpak doesn't have to record a whole screen on Intel and AMD, so Echo now records the screen itself there, on the graphics chip
+- Linux: hotkeys work on X11 desktops without a shortcut dialog (XFCE, Cinnamon, MATE), also in the Flatpak. Echo hears the keys without taking them from the game
+- The update card: click its text to read all of what's new, click again to fold it
+- Linux: the Flatpak's update card copies the update command (paste it in a terminal) instead of a Download button that only opened the website
+- Linux: in the Flatpak, Copy for Discord, copied links and pasting files in the editor work without wl-clipboard or xclip
+- Linux: the Flatpak finds games on X11 desktops from their windows (Steam games in a window too, Minecraft from any launcher), also while another window is in front, and Add a game lists the open games
+- Linux: Delete in the Flatpak works on desktops without the portal (XFCE on Void and others): the clip goes to the Trash as it should
+- Linux: a link Echo can't open in the browser is copied instead, and it says so; screenshots in the Flatpak on X11 are full size
+- Linux: "Pause when away" works on X11 desktops without a screensaver service (Xfce, MATE, i3)
+- Linux: Show in folder tries every way to open the folder and copies its path when none works; in the Flatpak, Start with your PC and the folder picker say what's missing instead of doing nothing
+- Windows: Echo's "Saving clip" popup no longer shows up in clips (it turned into a black box there while it faded)
+- Linux: saving a clip no longer slows the game down: the save runs behind the game, as on Windows (it took half the processor on slow laptops, more in the Flatpak)
+- The editor: making a sticker bigger than the picture, or trimming a very short piece, sound or caption, could close Echo with your edits; trimming a video layer no longer slows the PC down; a trimmed song can be made longer again
+- The editor: a piece that plays backwards stays on the main track (on a layer it played forwards); bookmarks sit at the right spot in reversed pieces; the player's zoom no longer carries into the editor
+- Clouds: with two or more clouds, a folder with a space in its name (D:\Game Clips) no longer sends clips to the wrong folder
+- Clouds: closing the Google Drive or pCloud sign-in page no longer blocks adding them until a restart; a password that starts with "-" or has spaces at either end now works
+- Delete: a clip with only a share link (no backup) is no longer treated as backed up, so "Only from this PC" isn't offered for it; Delete everywhere stops its share link too, and keeps the cloud copy when the PC copy couldn't be deleted
+- Deleting or trimming a clip while Echo uploads it now waits for the upload, so the old clip doesn't come back or stay in the cloud
+- Settings: one wrong value in the settings file no longer resets every setting; a damaged settings file no longer blocks every change; the folder order can no longer wipe the settings
+- Settings: setting a clip key that's shared with Screenshot now swaps it with the other clip key, as it should
+- Storage: This PC's meters count only clips on this PC, follow a new storage limit at once, and update after Remove from this PC; Clean up now and Sort into game folders say what couldn't be moved
+- Make smaller, Convert to AV1 and Shrink old clips can no longer run on the same clip at once (it could break the clip); captions of two clips can no longer mix
+- Auto-clips: a source switched off by Echo stops at once; Counter-Strike 2 Arms Race no longer saves "Ace" clips; League double kills start at the right kill; Minecraft works with CurseForge, Prism, Modrinth, ATLauncher, GDLauncher, OneClient, Lunar and Badlion too; League kills count when the match still uses your old summoner name; moments while nothing is recorded no longer count toward the limit; Rocket League switches its stats on in the game's own settings file (goals weren't caught), knows which player you are on Steam, and uses the port set in the game
+- Screenshots: two in the same second both stay; on Windows the screenshot is of the monitor picked in Settings
+- Combine works with clips that have no sound; Echo Profile keeps what you typed when you pin a link or change your picture
+- The tray menu and Linux notifications are in Echo's language
+- Windows: the tray menu changes language right away, without restarting Echo
+- Windows: a clicked update waits for a clip being saved; a second Echo no longer starts next to one running as administrator; updating works for accounts with an apostrophe in the name
+- Linux: the default clips folder follows your Videos folder's own name (Vidéos, Vídeos...); clips folders on a second drive are allowed; in the Flatpak a game found by its window keeps its sound on the game track
+- Linux: in the Flatpak, auto-clips say when they can't see a game's files (instead of "isn't installed"), every Open folder button works where Show in folder does, and "Pause when away" works on GNOME; hybrid laptops record on X11 in the Flatpak
+
+## 2.0.58 - 16 Dec
+### Fixed
+- Windows: updating from inside Echo could stop with "Failed to kill Echo. Please close it first then try again"
+- An update that stops part way now opens Echo again, instead of leaving it closed
+- An update offered just before a new version came out could fail with "signature didn't match". Echo now asks again and downloads the right file
+- A version that crashed in its first seconds could never update to the fix. Echo now looks for an update right away after such a start, and installs it by itself if it happens twice in a row
+- An update taken back on the server is no longer offered on the update card or in the tray menu
+- Echo installed where your account can't write (for example by another user) no longer tries the same update again and again; it offers the download instead
+- Linux: after an update the new Echo sometimes found the old one still closing and quit too, leaving no Echo running
+- Linux: Echo started at login on some desktops (Ubuntu 22.04) closed for good when it updated or restarted
+- Linux: a new AppImage is tested before it replaces the working one, so an update that can't start on your PC leaves Echo as it was
+- Linux: a tar.gz Echo started from another AppImage app no longer takes that app for itself (updates and the menu entry)
+- Linux: the Flatpak Echo records on X11 desktops (XFCE and others). It stopped with "gpu-screen-recorder stopped (exit status: 1)"
+- Linux: Send log copies the link in the Flatpak too, and shows the link if it can't be copied
+
+## 2.0.57 - 16 Dec
+### Added
+- Edit together: select clips in the library and pick "Edit together" in the right-click menu. The editor opens with all of them on the timeline, oldest first
+- The editor's Media button shows your clips in the side panel, with their pictures and a search. Click one to add it to the timeline; "From a file…" still opens any video or sound
+### Changed
+- Library: the bar for selected clips is calmer - flat buttons like the editor's tools, no coloured frame, × to clear the selection
+- Share links say what the clip was recorded in: its resolution, frame rate and bitrate
+- Clips name their sound tracks: Mix, Desktop, Mic, Game, Voice chat, Browser and Music. DaVinci Resolve, VLC and other editors show those names instead of Track 1 to 7
+### Fixed
+- The editor's Export menu (Same size as the clip, Sound only, ...) was in English in every language
+- Settings: scrolling the list on the left up could pull it back down to the open page
+- Pieces from another video on the editor's timeline showed no pictures, only the file name. They show that video's pictures now
+- Several videos dropped on the editor at once could land on the timeline in a different order than dropped
+- Linux AppImage on Fedora 43+, Nobara and Bazzite without the system's mpv: Echo closed at start whenever you had clips, and after every save. The video player library inside the AppImage is too old for these graphics drivers. Echo now checks it first and, if it would crash, asks you to install mpv (Fedora/Nobara: mpv-libs) instead
+- Linux: the Storage limit and "Delete clips older than" could delete clips for good when they couldn't go to the Trash, while Echo said they went there. Now a clip that can't go to the Trash stays
+- "Delete clips older than" removed imported clips within hours, because an import keeps the clip's old date. It now counts from the day the clip came into Echo
+- With "Get clips from my other PCs" on, clips removed by the Storage limit were downloaded again and removed again, over and over. They now stay in the cloud only
+- A clip saved at the moment the recorder restarted (headset unplugged, settings saved) could be lost or hold the wrong seconds. The restart now waits for the save
+- Two clips saved in the same second (or at the autumn clock change) no longer overwrite each other
+- Windows: a clip could fail to save when an antivirus held the new file for a moment, and was then removed an hour later. Echo now waits for it
+- Linux AppImage: the check of the built-in video player now runs once per version, not at every start
+- Linux: with only a game controller or a mouse readable (not in the input group), clip keys did nothing all session. Echo now uses your desktop's shortcuts then, and mouse-button keys still work
+- When the Storage limit can't move a clip to the Trash (no Trash on that drive), Echo now says so instead of saying your favourites are over the limit
+- Cloud: Cancel on one upload stopped other uploads too. It now stops only the one in its box
+- Cloud: two cloud changes at the same moment could undo each other, and a list cut off by a crash could be emptied. They now save one after another, and always as a whole file
+- Cloud: "Download" in Manage Echo Cloud space could write the cloud copy over a clip on this PC that had been made smaller. A clip on this PC is never written over now
+- Cloud: trimming a shared clip with Replace right after sharing it could leave the link playing the untrimmed clip. The link's Discord preview and the share page's copy of the untrimmed clip now go too
+- Cloud: Cancel no longer hangs on a stalled connection
+- Captions: a download that broke off is no longer kept, so the next try downloads it again
+- Hotkeys on Danish, German, French and other keyboards: Shift+8 was saved as Shift+9, AZERTY Alt+1 as Alt+7, and keys like Æ and Ø couldn't be picked. Echo now saves the key you pressed
+- Settings: a crash or power cut while saving could reset every setting (clips folder, Echo Cloud sign-in, hotkeys). Echo now keeps the last good copy and reads it if needed
+- Windows: a Numpad Enter hotkey also fired on Enter, so sending a chat message saved a clip
+- Windows: the Win key or the Menu key as push-to-talk was never heard, so the mic stayed silent in clips
+- Windows: links with an & in them (Dropbox links, the Discord sign-in) could open cut off. Echo now opens links the normal Windows way
+- Windows: "Run as administrator" on a standard account started Echo as the administrator's account, with their settings and an empty library. It now says it needs an administrator account. When it does start, the new window shows
+- Linux: a keyboard or mouse plugged in again on the same port stopped working as a hotkey device until Echo restarted
+- Linux (KDE shortcuts): deleting a hotkey row could move the other keys to other jobs. Each key now keeps its own job
+- Linux: when the desktop's shortcut service restarted, the keys stopped until Echo restarted. Echo now sets them again
+- Linux: starting Echo again or Open in the tray now brings the window forward on Wayland, also when it was minimized
+- Linux: two Echos starting at the same moment could both record
+- Linux: when the tray wasn't ready yet at login, Echo had no tray icon all session and closing the window quit Echo. It now tries again for a minute
+- Linux Flatpak: Echo thought the game closed every few seconds and checked the cloud every 10 seconds while you played
+- Updates: Echo only installs a version newer than the one it has
+- Linux AppImage: one crash of the video player check no longer turns the player off for the whole version; it is checked again first
+- Voice chat back on "by app" after picking a voice device: the voice was mixed into the main track twice until Echo restarted
+- "Only the apps below": the Game volume did nothing while the game played on the desktop device
+- After ffmpeg stopped taking the sound for 8 to 15 seconds, the sound in every later clip came early. The recorder now restarts to put it back in step
+- Windows: Echo no longer stops other programs' ffmpeg or rclone (an rclone mount, your own ffmpeg job) when recording starts, only its own
+- Windows: with ransomware protection (Controlled folder access) on, a failed save now says that it may be the cause
+- Windows VR: Echo no longer looks inside every open program every 20 seconds while SteamVR or Oculus runs
+- Renaming or merging a folder while a clip was being saved into it could lose that clip. The folder change now waits for the save
+- Windows: Copy (the file to the clipboard) did nothing for clips on a network drive
+- Editor: a zoom could show a name you had blurred in the exported video. The blur now goes on first, as in the preview
+- Editor: Separate audio on a piece from another video took sound from the main clip. It now uses that video's own sound
+- Editor: pieces copied from one clip and pasted in another showed the wrong video. They keep their own clip now
+- Editor: deleting several things at once could delete the wrong piece
+- Editor: videos filmed upright on a phone came out with the wrong size
+- Editor: an export stops when Echo closes, and its leftover files are cleaned up
+- Editor: pressing Edit on a second clip while the first was opening showed the wrong video
+- Merging two folders that both had a clip with the same name took the tags, star and bookmarks from the clip that stayed. Both keep them now, and renaming a clip to a name another folder already uses says so instead
+- Dropping more videos while an import ran could save a half-copied video as a clip. The second import now waits for the first
+- The Storage limit counted clips that are only in Echo Cloud, so it could move clips on this PC to the Recycle Bin too early
+- Clean up now moved imported old videos to the Recycle Bin straight away (they keep their old dates)
+- Renaming a clip to a name starting with a dot hid it, and on Linux a rename that only changed upper/lower case could overwrite another clip
+- A clip saved with a silent stand-in sound track (a track with no sound at all) could lose its last seconds
+- Echo didn't record at all when the clips folder was on a drive that wasn't connected yet at login. Now it records, and saving says when the folder isn't there
+- When the recorder couldn't start again, Echo played the "Recorder stopped" sound every few seconds. Now it says so once and keeps trying quietly
+- Windows: exports failed when your user folder had an apostrophe in its name (like O'Brien)
+- Copy for Discord on two clips at once could give one clip the other's video
+- Choosing a smaller Storage limit and changing your mind within 4 seconds still moved clips to the Recycle Bin
+- Record: when the graphics driver reset (Windows) or the PC woke from sleep (Linux) during a Record, the rest of it had no picture or no sound. Echo now repairs the recorder during a Record too, losing about 2 seconds
+- Windows: deleting a clip on a USB or network drive, or one too big for the Recycle Bin, deleted it for good while Echo offered Undo. Echo now leaves the clip and says why
+- Windows: when an old clip couldn't be deleted because it was open, Echo stopped all its other work (a Record's sound, share links, imports). Now it tries again later
+- A clip key could be the same as the Privacy or push-to-talk key, so one press saved a clip and wiped the buffer, or every talk saved a clip. They now swap like other keys
+- Quitting or restarting Echo while a clip was being saved lost that clip. Echo now finishes the save first (30 seconds at most)
+- A Record recorded in H.264 that was saved after switching to HEVC (for example after a crash) failed every time. It now saves
+- Editor: when an export finished, it closed the editor even if you had opened another clip meanwhile, and its unsaved edits were lost. Now only the editor that started the export closes, and only when nothing changed after the export started
+- A share link made while Echo Cloud's sync was converting the same clip could upload a broken copy. The second one now waits and uses the finished copy
+- Continue with Discord: a sign-in page someone else sent you could sign their Echo into your Echo Cloud account. Now a sign-in only finishes in the browser tab that started it, and Echo shows a code that the page asks you to check
+- Windows, with Wave Link, Sonar or VoiceMeeter: when a game sends its own voice chat to your Voice chat device and Mix contains "Only the apps below", the voice chat was in the clip twice. Now it's in there once
+
+## 2.0.56 - 14 Dec
+### New
+- Windows: your Discord status names the FiveM server you're on, like "Clipping SADRP". Click it and it still says FiveM
+- The status also shows the mode you play in Counter-Strike 2, like Competitive or Wingman (turn on its auto-clips for that). One switch turns both off: Settings > App > Show server and game mode
+### Changed
+- Editor: with nothing selected, the panel on the right lists what you can add (text, captions, zoom, blur, sticker, freeze frame, a picture). The shortcuts moved behind one line at the bottom
+- Editor: new sliders, with the value on the right
+### Fixed
+- Linux, AMD graphics cards: in dark scenes, like an open menu, the middle of the picture turned to mush for a blink every 2 seconds. Dark pictures keep their detail now, and files stay about the same size
+
+## 2.0.55 - 14 Dec
+### New
+- Put any app on the Music, Voice chat or Browsers track yourself: Settings > Audio > Add an app lists what's playing sound right now. For players and voice apps Echo doesn't know, or a browser you only use for music
+- The music player Sonora is on the Music track by itself
+### Fixed
+- Windows, AV1: no clip and no recording could be saved in 2.0.53 and 2.0.54. They save again, and a long recording (Record) that failed this way is saved by itself the next time Echo starts
+- Linux, NVIDIA: when the driver is older than the system's FFmpeg needs, Echo now says so and what helps, instead of telling you to install a VAAPI driver
+- Clips could have an uneven step every 2 seconds, most at 30 or 60 FPS. Frames now come evenly from start to end
+- The window no longer freezes for a moment when you click Continue with Discord
+- Linux: more apps are found by the name of their sound (apps that play through ALSA), so they land on their own track
+- Linux Mint and other Cinnamon, MATE or Xfce desktops: Echo's Flatpak no longer stays on "Starting…" for ever. These desktops don't let Flatpak apps record the screen, so Echo says that now and points to the AppImage
+- Settings > Audio says so when an app turned down to 0 is still in your clips, and how to leave it out
+
+## Echo Cloud - 14 Dec
+### New
+- Share pages say how the clip was recorded: resolution, FPS and bitrate. Links made with Echo 2.0.57 or newer have all three, older ones only the resolution
+### Fixed
+- Share pages: a title with [square brackets] in it no longer gets a red dashed line around it
+- Profile pages: the follower count lines up with the views and clips beside it
+
+## Echo Cloud - 13 Dec
+### Fixed
+- Signing in with Discord no longer says "This sign-in has run out" while your account is still being made. It works in every version, no update needed
+
+## 2.0.54 - 13 Dec
+### Fixed
+- Linux: when the screen recorder stops by itself (a graphics driver crash, for example), Echo notices and starts it again. Before, it kept saying it was recording, with sound but no picture, and clips failed
+- Linux: if your graphics driver can't record H.264 (Fedora leaves it out), Echo records with your processor instead (720p, 30 FPS) and says which driver to install for the full quality. Before, no clip could be saved
+- Windows: after a game kept the graphics card very busy, Echo no longer records the same pictures hundreds of times a second to catch up. That made clips bigger, saves slow and the PC busier
+
+## 2.0.53 - 13 Dec
+### Fixed
+- Windows: each frame in a clip now plays at the moment it was on screen, so clips should no longer slow down and speed up again when a game keeps the graphics card busy
+- Windows: the clip sound stays in time with the picture when Echo gets fewer frames for a while (it could end up as much as 1 second late)
+- Long clips (like 5 minutes) are as long as their key again on a busy graphics card - a 5-minute clip could come out over 6 minutes long, and the recording started over after it
+- Linux: Echo records your main monitor (it could record another one on PCs with two or more), and Settings > Quality > Monitor lists your monitors so you can pick one
+- Settings > Hotkeys takes numpad keys as themselves: Numpad * was saved as the 8 on the main keyboard. The numpad's keys show as "Num *", "Num 7" and so on
+- Free up space on this PC: the clip stays where it is in the list and turns into its cloud card, instead of vanishing for a moment and coming back
+- Home: the L key opens the share link box under the Share link button, like a click, instead of in the middle of the clip
+### Changed
+- Windows: when the mic test or the self-test gets no sound at all from the mic, it says to install the sound driver from your PC or motherboard maker (Windows' own driver can give Echo a silent mic while Discord hears it)
+
+## 2.0.52 - 11 Dec
+### New
+- One key for two jobs: a clip key can also take a screenshot, add a bookmark or start / stop recording - set the same key (or mouse button) for both in Settings > Hotkeys and one press does both. Two clip keys still swap
+
+## 2.0.51 - 11 Dec
+### New
+- Echo in Czech (čeština)
+- Settings > App Settings > Open maximized: turn it off and Echo opens as a normal window you can size yourself instead of filling the screen
+- Mouse buttons as hotkeys and push-to-talk: set the middle button or a side button (Mouse 4 / Mouse 5) as a clip key, Record key or push-to-talk key in Settings > Hotkeys, with or without Ctrl / Alt / Shift. Linux: needs access to input devices (the input group)
+### Changed
+- Shorter descriptions in Settings and messages: sentences that only explained why something is fast or plays everywhere are gone; the anonymous numbers text names the install number
+- The update check sends a random install number while "Send anonymous performance numbers" is on, so a PC whose internet address changes isn't counted as a new one (it says nothing about you; privacy page updated)
+- The first-start setup asks whether Echo should start with your PC - off unless you turn it on (Echo never adds itself to your startup apps) - and whether it then stays in the tray
+- Windows 10: Settings > Games > "Only the game window" says that Windows 10 draws a yellow border around the game while it records that way (only Windows 11 lets Echo turn it off); "Whole monitor" has none
+
+## 2.0.50 - 10 Dec
+### New
+- Settings > App Settings > About: "Rules for shared clips" opens the content guidelines and the terms
+- The first-start setup offers "Record whole games" as an optional step
+- Settings > Audio > Sound devices: record game and desktop sound from any output device, and voice chat from its own device instead of by app - for Elgato Wave Link, SteelSeries Sonar, VoiceMeeter and other mixers (GitHub #6)
+### Fixed
+- Windows: ffmpeg, ffprobe, rclone and the video player library in the installer are code-signed too, not only Echo itself
+
+## 2.0.49 - 9 Dec
+### New
+- Caps Lock can be set as a hotkey or push-to-talk key (Echo didn't notice it being pressed)
+- "+ Add clip key" (was "+ Add hotkey") adds a save key with a free key and length, and waits for you to press your own key
+- When a share link is copied while Echo is in the background, a popup says so - no need to switch back to check
+
+### Recording
+- Linux: recording with AV1 works with gpu-screen-recorder (before, Echo said no video encoder worked)
+- Windows: a microphone that gives Echo nothing but silence while other apps hear it (seen with Windows' own "High Definition Audio Device" driver) is recorded the way Discord opens it, as a voice-call stream. Echo only switches when that one really hears your voice and its own stream doesn't, so mics that work are never touched
+- Linux on GNOME (Ubuntu, Fedora Workstation) without the input group: hotkeys work through GNOME's shortcut service - it refused Echo because Echo hadn't said which app it is
+- Linux: when gpu-screen-recorder is missing, Echo points to its Flatpak, which has it built in (it said to install it from the software store, which Ubuntu and others don't offer)
+
+### Home and the window
+- Linux with an NVIDIA graphics card: clips no longer show stripes or broken blocks in Echo's player (they were fine in other players)
+- Storage and the confirm dialogs leave the top bar lit: you can move, maximise and close Echo while they're open, like with a clip open
+- Hovering a Library sidebar row or a button fades its icon and text in with the background, like the Settings sidebar
+- The in-game "Clip saved" popup follows Settings > Appearance > Animations too
+- The editor's colour picker says "Colour" like the rest of Echo
+- Thin lines are exactly one screen pixel at every display scale (at 115 % some were two pixels and looked blurry), and checkboxes have the same rounded corners as the rest of Echo
+
+### Behind the scenes
+- Send log leaves your user name out of folder paths (it already left out email addresses, passwords and keys)
+- Send log while signed in to Echo Cloud: the log starts with a short reference code, so support can tell it's yours when you post the link - your name and email stay out of it
+- Linux: Send log works without wl-clipboard - the log was sent, but Echo said it failed and showed no link. Now the link opens in your browser to copy from there
+- Linux: install hints show your system's own command (apt, dnf, pacman or zypper) instead of always Fedora's dnf
+
+## 2.0.48 - 8 Dec
+
+### New
+- Settings > Games has "Add a game": pick a game Echo doesn't notice by itself (for example one you play in a window) from the programs that are open, or type its program name, and Echo records it as that game from then on
+- Settings > Games: "Full-screen apps count as games" - turn it off and Echo records only the games it knows and the ones you add, not every full-screen app
+- Pause recording: a Pause / Resume button in the Record button's menu and "Pause / resume recording" in the tray menu - nothing is recorded and the replay buffer is emptied until you resume (the same as the Privacy key, which now needs no key)
+- The Record button has a small menu (the arrow, or right-click) with Pause recording, "Record whole games" and "Recording settings…" (opens on the Recording tab)
+- Up to three push-to-talk keys (Settings > Hotkeys > Another push-to-talk key), e.g. a game's voice chat and its radio: your mic is recorded while any of them is held
+- A Record-button recording cut off by a crash or a power cut is no longer lost: Echo saves it the next time it starts, with its bookmarks
+- Settings > Appearance > Animations: Auto / On / Off for Echo's own fades and slides, separate from the system's animation setting. Auto turns them off on a PC that draws without a graphics driver; progress bars keep moving either way
+- Settings > App > Sounds: each sound has its own Choose .wav button next to Preview, and Reset once you picked your own (it shows the file's name), instead of one big Your sounds button
+- On echoclip.link/settings you can change your account's email: a code goes to the new address, and Discord sign-in and your plan stay as they are
+
+### Recording
+- Recordings you make with the Record button save much faster (clips from the replay buffer save as before): the sound is now made while you record instead of all at the end, so stopping an hour-long recording only joins the files, and the recording takes about 40 % less space on the disk while it runs
+- Long recordings: while one is saved, the library shows a "Saving recording…" card with how far it is and about how long is left (an hour-long recording used to show nothing until it was done). Recordings over 10 minutes are written once instead of twice, so they save much faster on hard drives
+- Windows: no yellow border around the recorded window or screen
+- Windows: when the graphics card can't encode fast enough one frame at a time (4K at 60 fps on an RTX 5080 only managed about 40-49), Echo switches it to working on several frames at once while it records, keeping your frame rate and quality, and remembers that for next time
+- Windows: sound is recorded at 48 kHz at most - a headset running at 96 kHz (like SteelSeries Sonar) made 4K 60 fps recording lose frames
+- Windows: alt-tab out of a game in exclusive fullscreen no longer empties the replay buffer - Echo keeps recording the game's window while it's minimised (the picture holds, the sound goes on) instead of pausing or switching to the whole screen
+- Linux: the replay buffer is kept on the disk (in Echo's cache folder) instead of /tmp, which is held in RAM on Fedora, Nobara, Arch and others - it took a few GB of memory away from your game there
+- Record turns red with "Starting…" the moment you click it (with other Recording settings Echo restarts its recorder first, about a second) instead of greying out
+- Saving with nothing recorded yet says the buffer is empty instead of "No such file or directory"
+- Linux AppImage on Bazzite, Silverblue or SteamOS without gpu-screen-recorder: Echo now says to use its Flatpak (it has the recorder built in) instead of a dnf command those systems can't run
+- Settings > Quality: the line under Bitrate knows your screen's real size ("Native" was "1440p or 4K") and warns when the bitrate is low for the size and frame rate - dark and busy scenes break into blocks first - with the number that looks clean
+- The self-test flags a microphone that is barely audible (peak under -40 dB) instead of calling it fine, and says how to turn it up
+
+### Clips, editor and player
+- Fixed in the editor: an exported edit kept only the mixed sound, so the separate tracks (game, voice chat, browser, music, mic) were gone. They now stay in the export, cut the same way as the video, after the mix (players and Discord still play the mix). A track you muted in the editor stays silent in the export too. YouTube, TikTok and Discord exports stay one track
+- Editor: a piece of a clip with separate sound tracks says how many it has and that Separate audio (U) puts each on its own row (they only showed after U, so they looked missing)
+- Trim: Save and Replace show a progress bar while the clip is made, and a trim with a cut in it starts at the selection instead of first reading the clip from the start (much faster at the end of a long clip)
+- Linux: on PCs with a smaller processor (8 threads or fewer), trims that are re-encoded use the graphics card (AMD / Intel) instead of the processor
+- Linux: clips no longer play slightly washed out (dark parts looked grey) with the graphics card decoding them - they now look the same as on Windows, in Discord and in the browser
+- Player: a click on the volume ticks now sets the volume where you click, like other players (it used to mute; the VOL label and M still mute)
+- Linux Flatpak: Delete works on KDE desktops (Bazzite, Nobara, Fedora KDE) - the clip goes to the Trash instead of "the desktop's Trash said no"
+- Storage limit (Settings > Storage): favourites are never sent to the Trash any more, Echo says when the oldest clips went (with Undo), and gives one heads-up when your clips reach 90 % of the limit
+- Tidy up: deleted clips can be brought back with Undo, like everywhere else
+- Tidy up marks edits that only have the mixed sound while their original still has the separate tracks, so you don't delete the only copy by accident
+- Settings > Clips & Storage: "What's using space" shows the real numbers after clips were deleted, cleaned up or removed by the Storage limit (it kept the numbers from when Echo started)
+- The clip menu no longer shows "Convert to AV1" for a moment on a clip that is already AV1
+- The bar under a cloud-only clip that's starting to stream glides smoothly (it jumped along like a slideshow)
+
+### Home and the window
+- Home's short freeze when it opens is much smaller, also coming back from Settings or the Library: the video player is kept ready while you use Echo's window (it's let go a few minutes later, or a minute after Echo goes behind other windows), and its library stays loaded
+- Home's "Up next": an older clip after the new ones now plays in Home's own player like the others (it opened the full player)
+- Home's Share link opens the link menu under the button (copy, and how long the link lasts), like Share on a Library card - it made a link at once with no choice
+- A clip you copy, share, upload or edit from the Library no longer shows as "New since you last looked" on Home
+- Windows 11: Echo's window has the normal soft shadow, thin edge and round corners (it looked like it was floating on dark desktops); its own title bar stays
+- Linux: a thin edge round Echo's window, so it no longer blends into a dark desktop (not when maximised)
+- Menus: rows fade their hover in and out and keep an even gap to the menu's corners; the tips in the Copy menu and the speed menu show next to what you point at (they showed in the top-left corner, and the Copy menu's not at all)
+- Settings rows fade their hover light out as the mouse moves on, like on the website
+- The messages at the bottom of the window (Downloading…, Clip deleted · Undo, ...) all have one width, grow from the bottom, and fade in and out smoothly - they jumped between widths and sizes before
+- Save clip is no longer glaringly bright under the mouse
+- The picked choice in a row of choices (Quality presets, segmented options, editor tools) sits the same distance from every edge
+- The Quality banner's colour fade no longer shows diagonal bands
+- The player's filmstrip: smooth round ends, and the white trim handles follow its corners; the bar under it no longer pokes out at the bottom-right corner
+- The × that hides the Echo Profile prompt at the bottom left shows when you point at the row, so the row stays quiet
+
+### Behind the scenes
+- After a crash, Echo says once in its next update check that it crashed (only with "Send anonymous performance numbers" on), so a version that crashes more than the one before is noticed and held back
+- If a feature misbehaves in a release, it can be switched off from Echo's server until a fix is out, without a new version
+- Windows: the minute that stuttered most while recording is sent with the anonymous performance numbers, with the step that held it up, so stutters can be fixed without a log. Echo's own log says which step held the encoder each minute
+- Echo's log: rare recording problems (a stuck sound write, a server that can't be reached) are written once and then summed up every 10 minutes instead of on every try; moments where Echo's window was held up for a moment are noted, to find what causes them
+- Dev channel: when the dev code changes, Echo moves itself back to Stable at its next update check and says so (it kept saying Dev while it already got Stable builds)
+- All the new texts are in the 19 languages
+
+## 2.0.47 - 6 Dec
+- Fixed on Linux: with ffmpeg 7 or older (Ubuntu 24.04 and others) no sound reached the replay buffer and every clip failed to save. Clips save again there. If gpu-screen-recorder isn't installed, Echo now says so instead of a vague "Recorder failed to start"
+- New in the editor: more than one layer lane. Right-click the timeline for a new lane, and drag a piece of the video up into any lane (the lane lights up while you drag). Blur, zoom and picture boxes share the lanes with texts and captions instead of a separate Effects row, and get a new lane when they overlap
+- New in the editor: Ctrl+C / Ctrl+V copies pieces of the video. The copy goes right after the piece under the play head
+- Editor: texts, boxes, layers and the 9:16 frame snap to the middle, the edges and each other with guide lines (hold Alt to place freely), and Centre buttons put them in the middle at once. Space no longer jumps to the end of the clip, and dragging the play head is smooth again
+- The ring around your profile picture uses the same frame colours as the website
+- Settings search finds the words in your own language, not only the English ones, and the editor's animation buttons no longer stick out of the panel in longer languages
+- Every new text is translated in all 19 languages
+
+## 2.0.46 - 6 Dec
+- Fixed: clips recorded in AV1 (Settings > Quality > Video format) couldn't be saved on Windows - every save failed with "ffmpeg failed to join the clip". AV1 clips save again, just as smooth at 120 and 144 fps as H.264 and HEVC
+
+## 2.0.44 - 6 Dec
+- New on Windows with two graphics cards: Settings > Quality > Recording GPU. Auto records with the card the monitor is on, as before; pick the other card (for example an NVIDIA card next to the processor's Radeon graphics) and Echo records with that card's encoder. If it doesn't work there, Echo falls back to the usual way by itself
+- New on Windows: Settings > App > "Run as administrator". Games that run as administrator never got Echo's key presses, so the save keys did nothing in them. Turned on, Echo starts again with administrator rights (Windows asks once), and Start with Windows then starts it that way without asking
+- Fixed: the switches in Settings > Auto-clips (each game, "When you shout" and their events) didn't stay on and said "unknown setting"
+- Windows: Echo asks for its graphics work to run ahead of the game's. With a game that keeps the graphics card full (seen at 4K on an RTX 5080), recording waited behind the game for seconds, and clips came out choppy with "GPU busy". Echo also no longer waits for the card in its dark-scene check, and the once-a-minute recording line in the log is right again after the recorder restarts
+
+## 2.0.42 - 5 Dec
+- Fixed: on some Windows PCs (seen on an AMD RX 9060 XT) Echo recorded nothing at all: the graphics card's encoder took the pictures and never gave any back, and Echo kept restarting the same way. Now a way of recording only counts as working once the first picture really arrives, and otherwise Echo moves on to the next one within about 13 seconds (the same graphics card's encoder, reached another way) and goes straight to that one for the rest of the session
+- Fixed: on Windows, playing a clip in fullscreen could show only a black screen, flickering now and then, while the normal window worked (seen on an AMD RX 580). The graphics driver took over Echo's fullscreen window like a game's and stopped showing the video in it; the window now sits one pixel past the bottom of the screen, so it stays a normal window. This also stops the "GPU busy" warning and lost frames it caused in a recording running at the same time
+
+## 2.0.40 - 5 Dec
+- New: Settings > Quality > Recording > "Record whole games" (off until you turn it on). Record starts by itself when a game opens and saves when the game closes. A Record you start yourself is never stopped by it, and if you stop one it started, it waits until the game closes
+- Your clip keys now work while Record runs, also when Record uses its own quality settings (before, clips were off then), so you get the whole game and the clips. Auto-clips save their clip during a Record too, and still drop a bookmark in the recording
+- New auto-clip: "When you shout" (Settings > Auto-clips, off until you turn it on). A sudden yell or big laugh into your microphone while a game is open saves the moment, in any game. Echo learns how loud you usually talk, so normal talking, coughs and desk knocks don't count, and a muted mic never does
+- Exporting a part from late in a long clip or Record no longer sits at 0% first: the editor jumps straight to your cut instead of reading the whole video up to it (a cut 7 minutes into a 10-minute 1440p 120 fps Record waited about 30 s)
+- Fixed: on Windows, clips could play in jerks even though the game ran at 60 fps (seen on an RX 580 and an RTX 4060): the graphics card hands finished frames back in bunches and sometimes holds them for up to half a second, and Echo gave each frame the time it arrived. Frames now get even times that follow when they really came only slowly, so clips play smooth and the sound stays in sync
+- Fixed: on Windows with a 60 Hz monitor, recordings of the whole screen missed a picture and showed the one before twice, many times a minute (a tester's clip had 17 % repeated frames, with the game well over 60 fps). Echo's capture now keeps its timing between the monitor's refreshes, so every refresh is caught once. 144 Hz monitors weren't affected
+- "Send log" now says how evenly the frames of your newest clip come, and Echo's log notes it after every save and Discord-size copy, so a choppy clip can be looked into without sending the file
+- On AMD cards Echo also tells the encoder never to drop frames in Discord-size copies, edits, share links and cloud copies, and Discord copies made before are made again once
+- When a Discord-size copy has to come out at a lower resolution or frame rate to fit, the "Copied" message says so (for example "at 720p and 30 fps to fit 10 MB") and that trimming the clip or a bigger size keeps full quality
+- Settings > Echo Profile: the banner and your name now show the colours you picked on the website's Customise page
+
+## 2.0.39 - 4 Dec
+- Fixed: Echo maximized, minimized and opened again could come back with Windows' own title bar above Echo's and take no clicks until it was un-maximized. Echo now has Windows work out the window's frame again when it comes back
+- Coming back from the taskbar really no longer rebuilds Echo's whole window (2.0.38 still did it from a second event), and Echo notes in its log how the window came back
+- The share menu's "Expires" choice shows the picked lifetime as a soft violet chip instead of a dark box, and menu rows no longer show a small line at their left edge on mouse-over
+- Library: the thin lines between the buttons at the top sit in the middle again instead of near the top
+- Fixed: on Windows, saving a clip in a game running in exclusive fullscreen threw you back to the desktop. Echo no longer shows its "Clip saved" popup over those games; the save sound tells you instead
+- Echo now warns when the drive its replay buffer lives on runs out of space (on Windows always drive C:, wherever your clips go): the status card says "Drive almost full" and how much is free. Before, the recorder just stopped and clips quietly stopped saving
+- Linux: ultrawide and other wider-than-16:9 screens now record at the height you picked (a 3440x1440 screen at 1080 came out 1920x804)
+- A sent log now says the size Echo really records at and the newest clip's size and frame rate, not only the setting
+
+## 2.0.38 - 4 Dec
+- Settings > Pause when idle is now on (after 10 min) unless you changed it: a PC left on no longer records an empty desktop all day. It never pauses while a game is open or you're in a voice call, so playing with a controller keeps recording
+- Fixed: on PCs where Echo can't record straight on the graphics card (the backup way, about 1 in 20 PCs), it used several times more processor than needed and clips came out with the brightness and colours slightly off
+- Fixed: on Windows the sound in clips came after the picture, the whole clip through: by the time the graphics card's encoder took to start (about 0.3 s on most PCs, up to a second on some). The sound now starts with the first picture. Long sessions also no longer let the two slide apart
+- Fixed: very wide monitors (5120x1440 and up) with H.264 fell back to the slower backup recording on NVIDIA cards. Echo now records them a little smaller (4096 wide), which the encoder can take
+- Coming back from the taskbar no longer rebuilds Echo's whole window twice (it worked out a size for the tiny minimized window). A tester's window froze right there after minimizing it full screen
+- When recording can't start on the graphics card, Echo now notes why in more detail, so those PCs can be fixed
+
+## 2.0.37 - 4 Dec
+- New: sign in to Echo Cloud with Discord in the app too (Settings > Cloud > Continue with Discord), like on the website
+- Making a share link without Echo Cloud now says once that it will be a link from your own cloud (Google Drive, ...), and with no cloud at all a box says why there is no link
+- After signing in again, your clips get their share links back (Stop sharing and Copy share link show again, with the same link)
+- Library: an edited clip sits right next to its original (with Newest first just before it) instead of at the top
+- Windows: in night scenes that are about half dark the picture no longer jumps between sharp and soft every second or two
+- Linux: an Echo installed by a package manager (the AUR) says to update it there instead of showing a command that can't work
+
+## 2.0.36 - 3 Dec
+- Fixed: on laptops with two graphics chips Echo couldn't record when Windows ran it on the NVIDIA / AMD card (every mode failed); it now records the screen with Windows Graphics Capture there
+- Fixed: on some Linux PCs with the system's ffmpeg every recording mode failed ("thread_queue_size cannot be applied to input"); Echo now leaves that option out where ffmpeg doesn't know it
+- Fixed: short gaps in the sound on some PCs when ffmpeg read the sound slowly for a moment; Echo now keeps up to 8 seconds waiting instead of dropping it
+- Share links of AV1 clips with Echo Cloud are much faster: the smaller H.264 copy is made and uploaded at the same time, like any other clip (it used to convert the whole clip first, then upload it, then make a third copy for Discord)
+- Uploads to Echo Cloud are much faster and survive a dropped connection: big clips, share copies, long clips shared right away and the Discord-size copy now go up in parts, three at a time, and a part that fails is simply sent again (a 465 MB clip used to go up in one piece at a few Mbit/s and fail at 66 %)
+- Share links of AV1 and 120 fps clips: the copy is made once and sent while it's made (Echo used to give up on it part way and make a second, bigger one), the Discord-size copy is made at the same time on the graphics card, and the progress bar moves smoothly instead of crawling and jumping
+- Cancel works at every step of making a share link, also while the Discord-size copy is made (the link is taken back)
+- New: Settings > Cloud > Upload speed - keep uploads and share links under 5 to 100 Mbit/s so games and calls stay smooth (Unlimited by default)
+- Error messages no longer show the upload link
+- A sent log now says more about the PC (every graphics chip and its monitors, refresh rate, battery or plugged in, which ffmpeg) and has a performance line every 10 minutes
+- Editor: Ctrl+C / Ctrl+V copies texts, captions, boxes and pictures, at the playhead
+- Editor: texts and captions stay on top of a pasted picture, in the same font as everywhere else
+- Editor: drag on empty timeline space to select what the box touches (Ctrl adds); text pieces keep the row you put them in
+- Editor: drag captions in the list to reorder them; clicking a caption on the timeline scrolls the list to it; changing the size of a selected caption changes only that one
+- Editor: a "sticker" is now called an Image, and dragging an image or text on a paused video is smooth; blur boxes are drawn on the graphics card
+- Editor: separated sound and picture are fully apart
+- Player: a new speed menu - steps, a fine line from 0.1x to 4x and a box to type any speed (on share pages too)
+- Echo Profile: name, @name, picture, bio and Setup from this PC in the app; Customise opens your page's settings on the website, already signed in
+- Echo Cloud: a cancelled plan shows its end day, Echo reminds you a week before, and Settings > Cloud gets Download all for clips only in the cloud
+- Share links: a smaller copy that isn't getting smaller is given up early, so the link is ready sooner
+- Clip names can have quotes in them
+- Fixed: logins for your own clouds are encrypted again (since 2.0 a second Echo window could open and the logins stayed unencrypted)
+- Fixed: the self-test works in "Discord + games" mode without a game open
+- Echo in Hungarian, and every language complete; Dutch reads less formal
+- Hover previews start at normal speed
+
+## 2.0.34 - 2 Dec
+- Auto-clips (Settings > Auto-clips, off until you switch it on): Counter-Strike 2, Dota 2, Rocket League, Minecraft (Java) and Steam achievements save a clip by themselves on kills, goals and other big moments, or only mark them. Echo uses the games' own interfaces; it never reads a game's memory or screen
+- Settings > Echo Profile: badges, a ring and a second colour, and your numbers
+- Editor: Ctrl+V pastes a copied picture as a sticker, and copied files go onto the timeline like dropped ones
+- Editor: stickers stay sharp at full size and move smoothly while you drag them
+- Editor: a piece whose picture you removed shows as an empty frame, and the frames and handles on the video use your accent colour instead of yellow
+- Share links and Echo Cloud uploads are faster: the copy already goes up while Echo is still making it (all but very short clips)
+- Echo Premium: "1440p in Echo Cloud" in Settings > Cloud keeps 1440p in uploads and share links, instead of 1080p
+- Clip cards: a long name runs up to the first button
+- Fixed: Echo could fill the memory while its sound recording was stuck
+- Library with 2 clips per row: a piece of a third card no longer sticks out at the edge
+- Clip cards: the word Copy is as big as its icon
+- The Copy button's hover fills its half cleanly, its tooltips are gone, and the size menu no longer shifts when you pick another default.
+
+## 2.0.33 - 1 Dec
+- The Bookmark key also works for Record: the moments you mark show as yellow markers on the recording
+
+## 2.0.32 - 1 Dec
+- Fixed: the list on the left in Home and Library couldn't be clicked in 2.0.31
+
 ## 2.0.31 - 1 Dec
 - Echo can update itself: a few hours after a new version is out, while it sits in the tray and no game, voice call or recording is running. It comes back in the tray. Switch: Settings > App Settings > "Update by itself"
 - Voice chat: the Discord track is now Voice chat - TeamSpeak, Mumble, Steam voice chat, Teams, WhatsApp and more land on it too, and the editor shows which app each track came from (clips saved from now on)
 - Settings > Games: one choice for what Echo records - desktop + games, games + voice calls, or games only
+- Windows: "Record" moved from Settings > Quality to Settings > Games and is now "While a game is open": the whole monitor, or only the game window. With Games only and Only the game window the desktop is no longer recorded: Echo pauses while the game is minimised
 - A lost-frames count next to Record while recording
 - PCs with built-in graphics: a lighter backup when the normal recording path fails, and a suggestion in Settings > Quality. PCs without a video encoder record at 720p / 30 FPS at most
 - Own fonts and one set of text sizes and corners in the whole app, so Windows and Linux look the same; Settings is sorted into clearer groups

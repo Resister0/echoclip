@@ -7,7 +7,7 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 pub const EC_API_DEFAULT: &str = "https://echoclip.link";
-const UA: &str = "Echo";
+pub const UA: &str = "Echo";
 
 fn client(timeout: Option<Duration>) -> Result<reqwest::blocking::Client, String> {
     if rustls::crypto::CryptoProvider::get_default().is_none() {
@@ -250,6 +250,7 @@ pub fn copy_text(text: &str) -> Result<(), String> {
         return std::fs::write(f, text).map_err(|e| e.to_string());
     }
     #[cfg(windows)]
+    // SAFETY: functions loaded from user32 / kernel32 with their documented signatures; the libraries stay loaded through every call, each global block is locked and unlocked once, and the clipboard is closed once.
     unsafe {
         // OpenClipboard / EmptyClipboard / GlobalAlloc / SetClipboardData(CF_UNICODETEXT) ⚠ untested
         let u = libloading::Library::new("user32.dll").map_err(|e| e.to_string())?;
@@ -290,7 +291,12 @@ pub fn copy_text(text: &str) -> Result<(), String> {
     {
         use std::io::Write;
         use std::process::{Command, Stdio};
+        // wl-copy only on Wayland: the Flatpak has it, and on X11 it started (= "copied") and then failed (16 Dec 2026)
+        let wayland = std::env::var_os("WAYLAND_DISPLAY").is_some_and(|w| !w.is_empty());
         for (cmd, args) in [("wl-copy", vec![]), ("xclip", vec!["-selection", "clipboard"]), ("xsel", vec!["-b", "-i"])] {
+            if cmd == "wl-copy" && !wayland {
+                continue;
+            }
             if let Ok(mut c) = Command::new(cmd).args(&args).stdin(Stdio::piped()).stdout(Stdio::null()).stderr(Stdio::null()).spawn() {
                 if let Some(mut i) = c.stdin.take() {
                     let _ = i.write_all(text.as_bytes());
@@ -302,6 +308,32 @@ pub fn copy_text(text: &str) -> Result<(), String> {
                 return Ok(());
             }
         }
+        // 16 Dec 2026: no tool at all (the Flatpak has none of them): Echo's own window holds the text (Slint's backend,
+        // X11 and Wayland). A link "copied" this way failed silently before and the person sent the log six times.
+        if slint_copy(text) {
+            return Ok(());
+        }
+        // off the UI thread too (echo-core linuxutil::clip_text)
+        #[cfg(target_os = "linux")]
+        if echo_core::linuxutil::clip_text(text).is_ok() {
+            return Ok(());
+        }
         Err("no clipboard tool (wl-copy / xclip)".into())
     }
+}
+
+/// Echo's window takes the clipboard; true only when it reads the text back. Only on the UI thread (elsewhere Slint has
+/// no context and nothing happens), and it never starts a platform of its own.
+#[cfg(not(windows))]
+pub fn slint_copy(text: &str) -> bool {
+    use i_slint_core::platform::Clipboard;
+    i_slint_core::context::with_global_context(
+        || Err(i_slint_core::api::PlatformError::NoPlatform),
+        |ctx| {
+            let p = ctx.platform();
+            p.set_clipboard_text(text, Clipboard::DefaultClipboard);
+            p.clipboard_text(Clipboard::DefaultClipboard).as_deref() == Some(text)
+        },
+    )
+    .unwrap_or(false)
 }

@@ -30,6 +30,7 @@ thread_local! {
 /// what perf.rs reports). None where it can't be read.
 fn private_mb() -> Option<f64> {
     #[cfg(windows)]
+    // SAFETY: a zeroed counters struct with its size set; the current-process pseudo handle needs no closing.
     unsafe {
         use windows_sys::Win32::System::ProcessStatus::{K32GetProcessMemoryInfo, PROCESS_MEMORY_COUNTERS_EX2};
         let mut c: PROCESS_MEMORY_COUNTERS_EX2 = std::mem::zeroed();
@@ -75,6 +76,7 @@ fn trim_linux() {
     }
     let Ok(maps) = std::fs::read_to_string("/proc/self/maps") else { return };
     for (start, end) in pageout_ranges(&maps) {
+        // SAFETY: the ranges come from this process's own /proc/self/maps; MADV_PAGEOUT only moves pages out, it never changes what they hold.
         unsafe {
             madvise(start as *mut std::ffi::c_void, end - start, MADV_PAGEOUT);
         }
@@ -110,6 +112,7 @@ fn pageout_ranges(maps: &str) -> Vec<(usize, usize)> {
 pub fn trim() -> String {
     let before = private_mb();
     #[cfg(windows)]
+    // SAFETY: the current-process pseudo handle; emptying the working set only pages memory out.
     unsafe {
         windows_sys::Win32::System::ProcessStatus::K32EmptyWorkingSet(windows_sys::Win32::System::Threading::GetCurrentProcess());
     }
@@ -202,11 +205,19 @@ mod tests {
         );
     }
 
-    /// Fills 64 MB, trims, and checks Echo's own number drops - only where the PC has swap (zram on Fedora / Nobara /
-    /// Bazzite / Ubuntu); without swap Linux can't move the pages out and the trim rightly changes nothing.
+    /// Fills 64 MB, trims, and checks Echo's own number drops - only where the PC has swap with room left (zram on
+    /// Fedora / Nobara / Bazzite / Ubuntu); without it Linux can't move the pages out and the trim rightly changes
+    /// nothing (2 Dec 2026: an 8 GB zram that was full made this fail).
     #[test]
     fn trim_gives_back_untouched_memory() {
-        let swap = std::fs::read_to_string("/proc/swaps").map(|s| s.lines().count() > 1).unwrap_or(false);
+        // free swap in KB: size - used, summed over /proc/swaps
+        let free_kb: i64 = std::fs::read_to_string("/proc/swaps")
+            .map(|s| s.lines().skip(1).filter_map(|l| {
+                let f: Vec<i64> = l.split_whitespace().skip(2).take(2).filter_map(|v| v.parse().ok()).collect();
+                (f.len() == 2).then(|| f[0] - f[1])
+            }).sum())
+            .unwrap_or(0);
+        let swap = free_kb > 128 * 1024;
         let mut big = vec![0u8; 64 << 20];
         for (i, b) in big.iter_mut().enumerate().step_by(512) {
             *b = (i % 251) as u8 + 1;
@@ -216,9 +227,28 @@ mod tests {
         let after = private_mb().expect("smaps_rollup");
         // the pages are still there and unchanged (they come back on touch)
         assert!(big.iter().enumerate().step_by(512).all(|(i, b)| *b == (i % 251) as u8 + 1));
-        eprintln!("trim: {before:.0} -> {after:.0} MB (swap: {swap})");
+        eprintln!("trim: {before:.0} -> {after:.0} MB (swap with room: {swap}, {} MB free)", free_kb / 1024);
         if swap {
             assert!(after < before - 40.0, "expected most of the 64 MB to leave RAM: {before:.0} -> {after:.0} MB");
         }
+    }
+}
+
+/// How long Home's / the player's mpv may sit unused before it's shut down: `base` (60 s) while Echo's window is behind
+/// other windows, minimized or in the tray, five times that while it's in front (`front`, hdr_home::in_front).
+/// 7 Dec 2026: shutting mpv down and starting it again both hold the window (its OpenGL side: 60-230 ms to tear down,
+/// ~130 ms to draw the first frame again), so going Settings -> Home a minute after the last clip hitched; while
+/// someone uses the window they now keep it a while longer (~110 MB), and the shutdown happens out of sight.
+pub fn player_idle(front: bool, base: std::time::Duration) -> std::time::Duration {
+    if front { base * 5 } else { base }
+}
+
+#[cfg(test)]
+mod idle_tests {
+    #[test]
+    fn the_player_stays_longer_while_the_window_is_in_front() {
+        let s = std::time::Duration::from_secs;
+        assert_eq!(super::player_idle(true, s(60)), s(300));
+        assert_eq!(super::player_idle(false, s(60)), s(60));
     }
 }

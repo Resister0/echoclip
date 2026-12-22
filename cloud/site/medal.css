@@ -1,0 +1,38 @@
+/* Badges on profiles, clip pages and comments. Each badge is <span class="bd medal t3" style="--b:colour"><span class="m">
+   icon</span>...</span>: the outer span holds the hover box, the inner .m gets the shape. Two looks, picked by BADGE_LOOK in
+   src/badges.js: .medal = six-sided, a lighter rim of the badge's own colour; .edge = the rounded square with a thin metal edge
+   (its metal is the tier: t1 bronze, t2 silver, t3 gold). The rarest (t3) and Echo Premium catch the light now and then. --s = the badge's size. */
+.bd .m{position:relative;display:grid;place-items:center;width:100%;height:100%;overflow:hidden}
+.bd .m svg{position:relative;z-index:1;fill:none;stroke:#fff;stroke-linecap:round;stroke-linejoin:round}
+.bd.t1{--m1:#e0a070;--m2:#8d5327}.bd.t2{--m1:#f2f4f8;--m2:#8c95a4}.bd.t3{--m1:#ffe39a;--m2:#c07f14}
+
+/* a light that runs over it: on hover, and now and then on the gold ones */
+.bd .m:after{content:"";position:absolute;inset:-20%;z-index:2;pointer-events:none;background:linear-gradient(115deg,transparent 42%,#ffffffa0 50%,transparent 58%);transform:translateX(-90%)}
+.bd.t3>.m:after,.bd.shine>.m:after{animation:bd-run 6s ease-in-out infinite}
+.bd:hover .m:after,.bd:focus-visible .m:after{animation:bd-once 1s ease-out}
+@keyframes bd-run{0%,70%{transform:translateX(-90%)}100%{transform:translateX(90%)}}
+@keyframes bd-once{from{transform:translateX(-90%)}to{transform:translateX(90%)}}
+
+/* medal: six-sided, the rim a lighter shade of the badge's own colour (no metal: the metal rims looked like crests) */
+.medal .m{background:color-mix(in srgb,var(--b) 55%,#fff);clip-path:polygon(50% 0,93% 25%,93% 75%,50% 100%,7% 75%,7% 25%)}
+.medal .m:before{content:"";position:absolute;inset:6%;background:linear-gradient(160deg,color-mix(in srgb,var(--b) 85%,#fff),color-mix(in srgb,var(--b) 72%,#000));clip-path:inherit}
+.medal .m svg{width:54%;height:54%}
+
+/* metal edge: the runner-up mockup (look 1), with a thinner edge */
+.edge .m{border-radius:27%;background:linear-gradient(150deg,color-mix(in srgb,var(--b) 88%,#fff),var(--b) 55%,color-mix(in srgb,var(--b) 70%,#000));box-shadow:inset 0 0 0 max(1px,calc(var(--s,24px)*.04)) var(--m1)}
+.edge.t3>.m{box-shadow:inset 0 0 0 max(1px,calc(var(--s,24px)*.045)) var(--m1),0 0 calc(var(--s,24px)*.35) color-mix(in srgb,var(--b) 60%,transparent)}
+.edge .m svg{width:62%;height:62%}
+
+/* the other shapes a badge can have (picked on the admin page): a coin, a wide one with its name in it, and a picture of its own.
+   In the hover box the wide one is a coin too: its name stands next to it there */
+.b-round .m,.b-wide .m{background:color-mix(in srgb,var(--b) 55%,#fff);border-radius:99px}
+.b-round .m:before,.b-wide .m:before{content:"";position:absolute;inset:calc(var(--s,24px)*.06);border-radius:99px;background:linear-gradient(160deg,color-mix(in srgb,var(--b) 85%,#fff),color-mix(in srgb,var(--b) 72%,#000))}
+.b-round .m svg,.b-wide .ti .m svg{width:58%;height:58%}
+.bd.b-wide{width:auto}
+.b-wide>.m{display:flex;align-items:center;gap:calc(var(--s,24px)*.2);padding:0 calc(var(--s,24px)*.42) 0 calc(var(--s,24px)*.28)}
+.b-wide>.m svg{flex:none;width:calc(var(--s,24px)*.58);height:calc(var(--s,24px)*.58)}
+.b-wide>.m b{position:relative;z-index:1;font-size:calc(var(--s,24px)*.45);font-weight:650;line-height:1;letter-spacing:0;color:#fff;white-space:nowrap}
+.b-pic .m{overflow:visible}.b-pic .m:after{content:none}
+.b-pic .m img{display:block;width:100%;height:100%;object-fit:contain}
+
+@media(prefers-reduced-motion:reduce){.bd .m:after{animation:none!important}}

@@ -28,6 +28,7 @@ fn connect() -> Option<Pipe> {
             .or_else(|_| std::env::var("TMPDIR"))
             .unwrap_or_else(|_| "/tmp".into());
         // inside Echo's own Flatpak XDG_RUNTIME_DIR is the sandbox's; the host's is /run/user/<uid>
+        // SAFETY: getuid takes nothing and can't fail.
         let host = format!("/run/user/{}", unsafe { libc_getuid() });
         for dir in [base.clone(), host] {
             for sub in ["", "app/com.discordapp.Discord/", "app/dev.vencord.Vesktop/", "snap.discord/", ".flatpak/com.discordapp.Discord/xdg-run/"] {

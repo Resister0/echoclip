@@ -38,10 +38,23 @@ fn lib() -> Option<Rc<LibModel>> {
     crate::LIB.with(|l| l.borrow().clone())
 }
 
+/// what This PC shows: clips on this PC (a cloud-only card takes no room here). 17 Dec 2026 (bug hunt 2, H1): with the
+/// cloud-only cards counted, "Remove from this PC" swapped a clip for a card of the same size and nothing refreshed
 fn sig(l: &LibModel) -> (usize, u64) {
     let all = l.all();
-    (all.len(), all.iter().map(|c| c.size).sum())
+    let local: Vec<_> = all.iter().filter(|c| !c.gone.get() && c.cloud.is_none()).collect();
+    (local.len(), local.iter().map(|c| c.size).sum())
 }
+
+/// bytes of the clips on this PC - the sidebar meter, the status card, Settings' "Currently used" and the limit all
+/// count these (17 Dec 2026, bug hunt 2 H2: cloud-only cards were counted, 60 GB "used" with 20 GB on disk)
+pub fn on_this_pc(l: &LibModel) -> u64 {
+    l.all().iter().filter(|c| !c.gone.get() && c.cloud.is_none()).map(|c| c.size).sum()
+}
+
+/// the storage limit in GB (0 = none), as set now - read at start, changed by Settings (bug hunt 2 H3: it stayed at
+/// the value Echo started with until a restart)
+pub static CAP_GB: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
 
 /// the places row: This PC, then every connected cloud (Echo Cloud can be managed here, the others only looked at)
 pub fn places(a: &AppWindow) {
@@ -229,7 +242,7 @@ pub fn fill(a: &AppWindow) {
     let pc = PC.with(|x| x.borrow().as_ref().map(|p| (p.twice.clone(), p.twice_tick.clone(), p.groups, p.short.clone(), p.durs.clone())));
     let checked = pc.is_some();
     let (twice, twice_tick, groups, short, durs) = pc.unwrap_or_default();
-    let both: Vec<usize> = all.iter().copied().filter(|&i| l.in_cloud(i)).collect();
+    let both: Vec<usize> = all.iter().copied().filter(|&i| l.backed_up(i)).collect();
     let path_of = |i: usize| l.clip(i).path.clone();
     let twice_ids: Vec<usize> = twice.iter().filter_map(|p| l.index_of_path(p)).collect();
     let short_ids: Vec<usize> = short.iter().filter_map(|p| l.index_of_path(p)).collect();
@@ -328,7 +341,7 @@ pub fn fill(a: &AppWindow) {
                 local: true,
                 thumb: Default::default(),
                 has_thumb: false,
-                st: if l.in_cloud(i) { "both" } else { "pconly" }.into(),
+                st: if l.backed_up(i) { "both" } else { "pconly" }.into(),
                 idx: i as i32,
                 size_text: library::fmt_size(c.size).into(),
             }
@@ -605,4 +618,22 @@ pub fn wire(app: &AppWindow) {
             a.invoke_focus_player();
         });
     }
+}
+
+/// Settings > Clips & Storage "What's using space": size per top folder (game, or "Main folder"), biggest first, at
+/// most 8 rows (the rest as "Other"), and the total
+pub fn usage(lib: &crate::library::LibModel) -> (Vec<(String, u64)>, u64) {
+    let mut per: std::collections::BTreeMap<String, u64> = Default::default();
+    for c in lib.all().iter().filter(|c| !c.gone.get() && c.cloud.is_none()) {
+        *per.entry(if c.folder.is_empty() { "Main folder".to_string() } else { c.folder.split('/').next().unwrap_or("").to_string() }).or_default() += c.size;
+    }
+    let mut usage: Vec<(String, u64)> = per.into_iter().collect();
+    usage.sort_by(|a, b| b.1.cmp(&a.1));
+    if usage.len() > 8 {
+        let rest: u64 = usage[7..].iter().map(|x| x.1).sum();
+        usage.truncate(7);
+        usage.push(("Other".into(), rest));
+    }
+    let total = usage.iter().map(|x| x.1).sum();
+    (usage, total)
 }

@@ -1,4 +1,5 @@
-//! Echo's tray icon + menu (Open Echo / Save clip / Start / stop recording / Quit; left click = open).
+//! Echo's tray icon + menu (Open Echo / Save clip / Start / stop recording / Pause / resume recording = privacy mode /
+//! Quit; left click = open).
 //! Windows: tray-icon (the crate Tauri used for Echo's tray; it lives on the UI thread, whose message loop winit
 //! runs). Linux: ksni (StatusNotifierItem over D-Bus - KDE, GNOME with the AppIndicator extension).
 //! Menu clicks go through rec_core's event queue / worker threads, never straight into the UI.
@@ -9,6 +10,21 @@ static EXISTS: AtomicBool = AtomicBool::new(false);
 
 pub fn exists() -> bool {
     EXISTS.load(Ordering::Relaxed)
+}
+
+/// Linux: the tray couldn't start yet and is tried again (the panel can start after Echo at login)
+static WAITING: AtomicBool = AtomicBool::new(false);
+
+/// a tray may still come: closing the window minimizes instead of quitting (else recording stopped at the first
+/// close after a login where the panel was late, 16 Dec 2026, bug hunt A15). After the retries, closing quits as
+/// before - with no tray there's no other way to quit.
+pub fn waiting() -> bool {
+    WAITING.load(Ordering::Relaxed)
+}
+
+/// what closing the window does: (to the tray, minimize)
+pub fn on_close(close_to_tray: bool, tray: bool, waiting: bool) -> (bool, bool) {
+    (close_to_tray && tray, close_to_tray && !tray && waiting)
 }
 
 fn icon_rgba(size: u32) -> Option<(Vec<u8>, u32)> {
@@ -23,6 +39,7 @@ fn menu_action(id: &str) {
         "open" => rec_core::push(Ev::Show),
         "save" => { std::thread::spawn(|| { let _ = rec_core::do_save(None); }); }
         "long" => { std::thread::spawn(|| { let _ = rec_core::do_session(); }); }
+        "pause" => { std::thread::spawn(rec_core::do_privacy); }
         "quit" => rec_core::push(Ev::Quit),
         "update" => rec_core::push(Ev::Update),
         _ => {}
@@ -65,6 +82,27 @@ pub fn update_ready(version: &str) {
     linux::update_ready(version);
 }
 
+/// 16 Dec 2026: the offer was taken back (setup::offer_gone) - the menu item and the tooltip go again.
+pub fn update_gone() {
+    #[cfg(windows)]
+    {
+        MENU.with(|m| {
+            let mut m = m.borrow_mut();
+            let Some((menu, item)) = m.as_mut() else { return };
+            if let Some(i) = item.take() {
+                let _ = menu.remove(&i);
+            }
+        });
+        TRAY.with(|t| {
+            if let Some(t) = t.borrow().as_ref() {
+                let _ = t.set_tooltip(Some("Echo"));
+            }
+        });
+    }
+    #[cfg(target_os = "linux")]
+    linux::update_gone();
+}
+
 /// UI thread, once.
 pub fn start() {
     if std::env::var("ECHO_NO_TRAY").is_ok() {
@@ -76,13 +114,16 @@ pub fn start() {
         use tray_icon::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
         let menu = Menu::new();
         let rec_ok = rec_core::can_record();
+        // in Echo's language (bug hunt 2 H4: always English; the packs have these texts)
+        let tr = crate::i18n::tr;
         let items = [
-            MenuItem::with_id("open", "Open Echo", true, None),
-            MenuItem::with_id("save", "Save clip", rec_ok, None),
-            MenuItem::with_id("long", "Start / stop recording", rec_ok, None),
-            MenuItem::with_id("quit", "Quit", true, None),
+            MenuItem::with_id("open", tr("Open Echo"), true, None),
+            MenuItem::with_id("save", tr("Save clip"), rec_ok, None),
+            MenuItem::with_id("long", tr("Start / stop recording"), rec_ok, None),
+            MenuItem::with_id("pause", tr("Pause / resume recording"), rec_ok, None),
+            MenuItem::with_id("quit", tr("Quit"), true, None),
         ];
-        let _ = menu.append_items(&[&items[0], &items[1], &items[2], &items[3]]);
+        let _ = menu.append_items(&[&items[0], &items[1], &items[2], &items[3], &items[4]]);
         MenuEvent::set_event_handler(Some(|e: MenuEvent| menu_action(e.id.0.as_str())));
         TrayIconEvent::set_event_handler(Some(|e: TrayIconEvent| {
             if let TrayIconEvent::Click { button: MouseButton::Left, button_state: MouseButtonState::Up, .. } = e {
@@ -106,6 +147,30 @@ pub fn start() {
     }
     #[cfg(target_os = "linux")]
     linux::start();
+}
+
+/// Echo's language changed (i18n::apply): the menu's texts follow at once. The Windows menu is built once at start, so
+/// it kept the old language until Echo was restarted (21 Dec 2026). UI thread.
+pub fn relang() {
+    #[cfg(windows)]
+    MENU.with(|m| {
+        let m = m.borrow();
+        let Some((menu, _)) = m.as_ref() else { return };
+        for kind in menu.items() {
+            let Some(i) = kind.as_menuitem() else { continue };
+            let english = match i.id().0.as_str() {
+                "open" => "Open Echo",
+                "save" => "Save clip",
+                "long" => "Start / stop recording",
+                "pause" => "Pause / resume recording",
+                "quit" => "Quit",
+                _ => continue,
+            };
+            i.set_text(crate::i18n::tr(english));
+        }
+    });
+    #[cfg(target_os = "linux")]
+    linux::relang();
 }
 
 pub fn stop() {
@@ -154,8 +219,9 @@ mod linux {
         }
         fn menu(&self) -> Vec<ksni::MenuItem<Self>> {
             use ksni::menu::StandardItem;
+            // in Echo's language (bug hunt 2 H4)
             let item = |label: &str, id: &'static str, enabled: bool| -> ksni::MenuItem<Self> {
-                StandardItem { label: label.into(), enabled, activate: Box::new(move |_: &mut Self| super::menu_action(id)), ..Default::default() }.into()
+                StandardItem { label: crate::i18n::tr(label), enabled, activate: Box::new(move |_: &mut Self| super::menu_action(id)), ..Default::default() }.into()
             };
             let mut m = Vec::new();
             if let Some(v) = &self.update {
@@ -165,6 +231,7 @@ mod linux {
                 item("Open Echo", "open", true),
                 item("Save clip", "save", self.rec_ok),
                 item("Start / stop recording", "long", self.rec_ok),
+                item("Pause / resume recording", "pause", self.rec_ok),
                 ksni::MenuItem::Separator,
                 item("Quit", "quit", true),
             ]);
@@ -173,6 +240,22 @@ mod linux {
     }
 
     pub fn start() {
+        let Err(e) = try_start() else { return };
+        echo_core::recorder::log_line(&format!("tray: {e} - trying again for a minute"));
+        super::WAITING.store(true, std::sync::atomic::Ordering::Relaxed);
+        std::thread::spawn(|| {
+            for _ in 0..12 {
+                std::thread::sleep(std::time::Duration::from_secs(5));
+                if try_start().is_ok() {
+                    echo_core::recorder::log_line("tray: there now");
+                    break;
+                }
+            }
+            super::WAITING.store(false, std::sync::atomic::Ordering::Relaxed);
+        });
+    }
+
+    fn try_start() -> Result<(), String> {
         let icon = super::icon_rgba(64)
             .map(|(rgba, s)| {
                 // RGBA -> ARGB32 (network byte order)
@@ -186,13 +269,10 @@ mod linux {
         let t = EchoTray { icon, rec_ok: crate::rec_core::can_record(), update: None };
         // Flatpak can't own the name without a permission: the version without a bus name works everywhere
         let r = if echo_core::linuxutil::in_flatpak() { t.disable_dbus_name(true).spawn() } else { t.spawn() };
-        match r {
-            Ok(h) => {
-                *HANDLE.lock().unwrap_or_else(|e| e.into_inner()) = Some(h);
-                super::EXISTS.store(true, std::sync::atomic::Ordering::Relaxed);
-            }
-            Err(e) => echo_core::recorder::log_line(&format!("tray: {e}")),
-        }
+        let h = r.map_err(|e| e.to_string())?;
+        *HANDLE.lock().unwrap_or_else(|e| e.into_inner()) = Some(h);
+        super::EXISTS.store(true, std::sync::atomic::Ordering::Relaxed);
+        Ok(())
     }
     /// "Update to Echo X (restarts Echo)" on top of the menu + the tooltip (the tray redraws its menu itself)
     pub fn update_ready(version: &str) {
@@ -201,9 +281,31 @@ mod linux {
             h.update(move |t: &mut EchoTray| t.update = Some(v));
         }
     }
+    pub fn update_gone() {
+        if let Some(h) = HANDLE.lock().unwrap_or_else(|e| e.into_inner()).as_ref() {
+            h.update(|t: &mut EchoTray| t.update = None);
+        }
+    }
+    /// the menu is asked for again, so its texts come out in the new language
+    pub fn relang() {
+        if let Some(h) = HANDLE.lock().unwrap_or_else(|e| e.into_inner()).as_ref() {
+            h.update(|_: &mut EchoTray| {});
+        }
+    }
     pub fn stop() {
         if let Some(h) = HANDLE.lock().unwrap_or_else(|e| e.into_inner()).take() {
             let _ = h.shutdown().wait();
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn close_without_a_tray_minimizes() {
+        assert_eq!(super::on_close(true, false, true), (false, true), "the tray may still come");
+        assert_eq!(super::on_close(true, false, false), (false, false), "no tray for good: quit, as before");
+        assert_eq!(super::on_close(true, true, false), (true, false));
+        assert_eq!(super::on_close(false, false, true), (false, false), "close to tray off: quit");
     }
 }

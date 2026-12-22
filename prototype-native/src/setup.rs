@@ -7,13 +7,13 @@
 //! that version (a hand-made build is 0.1.0 and never offers updates, like Echo).
 use crate::settings::Store;
 use crate::{AppWindow, LangItem, SBox, SRow, Su, SuStep, Tour, Upd, UpdOld};
-use slint::{ComponentHandle, ModelRc, VecModel};
+use slint::{ComponentHandle, Model, ModelRc, VecModel};
 use std::cell::RefCell;
 use std::path::PathBuf;
 use std::rc::Rc;
 use std::time::Duration;
 
-type Refresh = Rc<dyn Fn()>;
+pub type Refresh = Rc<dyn Fn()>;
 
 /// Echo's updater public key (src-tauri/tauri.conf.json plugins.updater.pubkey - public, not a secret)
 const UPDATER_PUBKEY: &str = "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDYwRDk3QzlDNzIzQzQ5NkYKUldSdlNUeHluSHpaWUhIc2d0NVR2cThJRXBISXh2aCtuUm5MTmRKTDBOT1FSVkRYRjNiZGxQK2QK";
@@ -44,6 +44,13 @@ thread_local! {
     /// Settings' line under the version ("" = the normal text) + a check by hand is running
     static UPD_STATE: RefCell<String> = const { RefCell::new(String::new()) };
     static CHECKING: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+    /// 16 Dec 2026: a click on "Restart Echo" asks the server again first and installs what it names now (the offer
+    /// could be hours old: taken back since, or the download replaced by a newer build with another signature)
+    static INSTALL_AFTER: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+    /// ... and a download or signature check that fails asks once more before saying so
+    static RETRIED: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+    /// the crash-loop install (crashmark::unfinished) runs once per start
+    static CRASH_INSTALL: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
 }
 
 #[derive(Clone)]
@@ -72,6 +79,13 @@ pub fn refresh(a: &AppWindow, st: &Store) {
         a.global::<Su>().set_boxes(ModelRc::from(model.clone()));
         crate::settings::apply(model, inner, st.boxes_of("setup"));
         let steps: Vec<SuStep> = st.titles_of("setup").iter().map(|t| step_text(t)).collect();
+        // Community's step came or went meanwhile: somebody past it stays on the step they're reading
+        let su = a.global::<Su>();
+        let (was, at) = (su.get_steps().row_count(), steps.iter().position(|s| s.name == "Community"));
+        if at.is_some_and(|at| was + 1 == steps.len() && su.get_step() >= at as i32) {
+            su.set_step(su.get_step() + 1);
+            su.set_reached(su.get_reached() + 1);
+        }
         a.global::<Su>().set_steps(ModelRc::new(VecModel::from(steps)));
     });
     fill_langs(a);
@@ -86,8 +100,10 @@ fn step_text(title: &str) -> SuStep {
         "Microphone" => ("Your microphone", "Your voice goes on its own track, so you can turn it down or off later in the editor.", false, MIC),
         "Quality" => ("Recording quality", "Standard suits most PCs. Higher looks sharper but takes more space.", false, nav_icon("quality")),
         "Old clips" => ("Your old clips", "Moving from another clip app? Bring your clips along - you can also do this later.", false, MOVE_IN),
+        "Community" => ("Do you want Community in Echo?", "Clips other players chose to show everyone, in the sidebar on Home.", false, nav_icon("community")),
+        "Start with PC" => ("Start with your PC?", "Turn it on to have your clips ready without opening Echo first.", true, POWER),
         "Controller" => ("Your controller", "Playing with a pad? Set a button combo and it saves a clip like your save key.", true, nav_icon("games")),
-        "Disk space" => ("Disk space", "Clips add up. Echo can shrink old ones while your PC is idle, keep to a limit or clear out old ones - favourites are always kept.", true, nav_icon("storage")),
+        "Disk space" => ("Disk space", "Echo can shrink old clips while your PC is idle, keep to a limit or clear out old ones - favourites are always kept.", true, nav_icon("storage")),
         "Test it" => ("Test it", "A short check that game sound and your mic get recorded.", true, PLAY),
         _ => (title, "", true, ""),
     };
@@ -101,6 +117,8 @@ const MIC: &str = "M12 3a3 3 0 0 0-3 3v5a3 3 0 0 0 6 0V6a3 3 0 0 0-3-3z M5 11a7 
 const MOVE_IN: &str = "M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z M10 13h6 M13 10l3 3-3 3";
 /// Ic.play
 const PLAY: &str = "M7 4v16l13-8z";
+/// shared icon la-power (on / off): the Start with your PC step
+const POWER: &str = "M12 3v8M6.3 6.3a8 8 0 1 0 11.4 0";
 
 fn nav_icon(id: &str) -> &'static str {
     crate::settings::NAV.iter().find(|n| n.0 == id).map_or("", |n| n.3)
@@ -128,6 +146,8 @@ fn english_name(code: &str) -> &'static str {
         "lt" => "Lithuanian",
         "lv" => "Latvian",
         "vi" => "Vietnamese",
+        "cs" => "Czech",
+        "hu" => "Hungarian",
         _ => "",
     }
 }
@@ -192,6 +212,7 @@ pub fn act(a: &AppWindow, store: &Rc<RefCell<Store>>, r: &Refresh, act: &str) ->
         "tour" => start_tour(a),
         "updates" => check_updates(a, true),
         "mictest" => mic_test(a, store, r),
+        "voicetest" => crate::voicetest::start(store, r),
         _ => return false,
     }
     true
@@ -205,6 +226,7 @@ pub fn wire(app: &AppWindow, store: Rc<RefCell<Store>>, r: Refresh) {
         app.global::<Su>().on_done(move || {
             let Some(a) = w.upgrade() else { return };
             let _ = store.borrow_mut().write(&[("setup_done", serde_json::json!(true)), ("lang_asked", serde_json::json!(true))]);
+            crate::home_inbox::choice::setup_done();
             a.global::<Su>().set_open(false);
             store.borrow_mut().listening.clear();
             let w = a.as_weak();
@@ -221,6 +243,8 @@ pub fn wire(app: &AppWindow, store: Rc<RefCell<Store>>, r: Refresh) {
         slint::Timer::single_shot(Duration::from_millis(400), move || {
             if let Some(a) = w.upgrade() {
                 open_setup(&a);
+                // asked at once instead of after 30 s: the answer says whether the setup has a step for Community
+                check_updates(&a, false);
             }
         });
     } else {
@@ -309,6 +333,14 @@ pub fn wire(app: &AppWindow, store: Rc<RefCell<Store>>, r: Refresh) {
             r();
         });
     }
+    // output devices for Settings > Audio > Sound devices (GitHub #6)
+    {
+        let (store, r) = (store.clone(), r.clone());
+        crate::lib_net::bg(echo_core::recorder::list_outputs, move |o| {
+            store.borrow_mut().outs = o;
+            r();
+        });
+    }
     // update card - like Echo, "What's new" soon after start, the first check after 30 s, then every
     // 2 h, and again when the window comes to the front (focused(), at most every 5 min)
     APP.with(|x| *x.borrow_mut() = Some(app.as_weak()));
@@ -325,14 +357,31 @@ pub fn wire(app: &AppWindow, store: Rc<RefCell<Store>>, r: Refresh) {
             }
         }
     });
+    // 16 Dec 2026: the last start ended within a minute (crashmark.rs, counted once rec_core::wire took the lock,
+    // which runs after this): ask at once - a version that dies before 30 s could otherwise never get its fix
+    slint::Timer::single_shot(Duration::from_secs(2), {
+        let w = w.clone();
+        move || {
+            if crate::crashmark::unfinished() > 0 {
+                if let Some(a) = w.upgrade() {
+                    check_updates(&a, false);
+                }
+            }
+        }
+    });
     slint::Timer::single_shot(Duration::from_secs(30), {
         let w = w.clone();
         move || {
+            if crate::crashmark::unfinished() > 0 || UPD_LAST.with(|l| l.get().is_some_and(|t| t.elapsed() < Duration::from_secs(60))) {
+                return; // asked at 2 s, or when the setup opened
+            }
             if let Some(a) = w.upgrade() {
                 check_updates(&a, false);
             }
         }
     });
+    // a minute in: this start went fine
+    slint::Timer::single_shot(Duration::from_secs(60), crate::crashmark::start_done);
     // 13 Nov 2026: the 30 s check has no minutes measured yet, so a session shorter than the 2 h repeat
     // never sent its numbers; one more check after 10 minutes (report_on_quit covers the quit)
     slint::Timer::single_shot(Duration::from_secs(10 * 60), {
@@ -505,6 +554,9 @@ fn mic_done(res: Result<f64, String>) {
     let Some(store) = STORE.with(|s| s.borrow().clone()) else { return };
     store.borrow_mut().mic_test = match res {
         Ok(db) if db > -45.0 => format!("✓ Your mic works (loudest {db:.0} dB)."),
+        // 11 Dec 2026 (ticket): not a sound at all while Discord heard the mic - Windows' generic sound driver; a new
+        // driver fixed it
+        Ok(db) if cfg!(windows) && db <= -90.0 => "× No sound at all from the mic. If Discord hears it, install the sound driver from your PC or motherboard maker.".to_string(),
         Ok(db) => format!("× Almost silent (loudest {db:.0} dB) - is the mic muted, or is it another device?"),
         Err(e) => format!("× Couldn't record from the mic: {}", e.chars().take(140).collect::<String>()),
     };
@@ -579,6 +631,14 @@ fn mic_record(ff: &std::path::Path, dev: String, mics: Vec<(String, String)>, de
     }
 }
 
+/// the settings and the Settings page's refresh, for a job that comes back to the UI thread (voicetest.rs)
+pub fn store() -> Option<Rc<RefCell<Store>>> {
+    STORE.with(|s| s.borrow().clone())
+}
+pub fn redraw() {
+    if let Some(r) = REFRESH.with(|x| x.borrow().clone()) { r(); }
+}
+
 // ---------- updates ----------
 fn version() -> String {
     std::env::var("ECHO_FAKE_VERSION").unwrap_or_else(|_| crate::lib_set::app_version())
@@ -599,6 +659,39 @@ fn ver_key(s: &str) -> (u32, u32, u32, u32) {
     (n.first().copied().unwrap_or(0), n.get(1).copied().unwrap_or(0), n.get(2).copied().unwrap_or(0), pre)
 }
 
+/// Linux: Echo installed by a package manager (the AUR package puts it under /opt, owned by root). The package manager
+/// updates it there; Echo can't and shouldn't replace its own program file. owner = the program folder's owner, me = mine.
+fn managed(owner: Option<u32>, me: Option<u32>) -> bool {
+    owner == Some(0) && me.is_some_and(|u| u != 0)
+}
+
+fn pkg_managed() -> bool {
+    #[cfg(target_os = "linux")]
+    {
+        use std::os::unix::fs::MetadataExt;
+        let owner = std::env::current_exe().ok().and_then(|p| p.parent().and_then(|d| std::fs::metadata(d).ok())).map(|m| m.uid());
+        let me = std::fs::metadata("/proc/self").ok().map(|m| m.uid());
+        !can_self_update() && !echo_core::linuxutil::in_flatpak() && managed(owner, me)
+    }
+    #[cfg(not(target_os = "linux"))]
+    {
+        let _ = managed;
+        false
+    }
+}
+
+#[cfg(test)]
+mod managed_tests {
+    use super::managed;
+    #[test]
+    fn root_owned_folder_is_the_package_managers() {
+        assert!(managed(Some(0), Some(1000)));
+        assert!(!managed(Some(1000), Some(1000)));
+        assert!(!managed(Some(0), Some(0)));
+        assert!(!managed(None, Some(1000)));
+    }
+}
+
 #[cfg(test)]
 mod ver_tests {
     use super::ver_gt;
@@ -615,19 +708,45 @@ mod ver_tests {
         assert!(!ver_gt("2.0.24", "2.0.24"));
         assert!(!ver_gt("2.0.25-dev.2", "2.0.25-dev.2"));
         assert!(!ver_gt("2.0.24", "2.0.25-dev.1"));
+        // update_refuses_an_older_version (16 Dec 2026): what the automatic offer needs
+        assert!(!ver_gt("2.0.50", "2.0.56") && !ver_gt("", "2.0.56") && !ver_gt("garbage", "2.0.56"));
+    }
+
+    /// a beta's whole number goes along, and nothing in a server's answer can change the address
+    #[test]
+    fn changes_address() {
+        assert_eq!(super::changes_path("2.0.58", "2.0.59-beta.5"), "/changes?since=2.0.58&to=2.0.59-beta.5");
+        assert_eq!(super::changes_path("2.0.59-beta.4", "2.0.59&x=/../a b"), "/changes?since=2.0.59-beta.4&to=2.0.59x..ab");
     }
 }
 
 /// installed copy that can replace itself (Windows: next to uninstall.exe; Linux: the AppImage)
 pub fn can_self_update() -> bool {
-    #[cfg(windows)]
-    {
-        std::env::current_exe().ok().and_then(|p| p.parent().map(|d| d.join("uninstall.exe").exists())).unwrap_or(false)
-    }
-    #[cfg(not(windows))]
-    {
-        std::env::var_os("APPIMAGE").is_some()
-    }
+    // 16 Dec 2026: and only when this user may write the folder - a copy installed to C:\Program Files with admin
+    // rights (or an AppImage in a root-owned folder) failed every update and was offered it again and again; it gets
+    // "Download" like a copy that can't replace itself. Asked once per run.
+    static OK: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *OK.get_or_init(|| {
+        #[cfg(windows)]
+        let dir = std::env::current_exe().ok().and_then(|p| p.parent().map(|d| d.to_path_buf())).filter(|d| d.join("uninstall.exe").exists());
+        #[cfg(target_os = "linux")]
+        let dir = crate::linux::own_appimage().and_then(|p| p.parent().map(|d| d.to_path_buf()));
+        #[cfg(not(any(windows, target_os = "linux")))]
+        let dir: Option<PathBuf> = None;
+        let ok = dir.as_deref().is_some_and(writable);
+        if dir.is_some() && !ok {
+            crate::lib_net::log_line("update: Echo's folder can't be written by this user - updates come from the website");
+        }
+        ok
+    })
+}
+
+/// can this user make (and delete) a file in `dir`?
+fn writable(dir: &std::path::Path) -> bool {
+    let f = dir.join(format!(".echo-write-test-{}", std::process::id()));
+    let ok = std::fs::write(&f, b"").is_ok();
+    let _ = std::fs::remove_file(&f);
+    ok
 }
 
 /// Echo's linux_update_cmd (src-tauri main.rs) for the plain tar.gz build: a terminal one-liner that
@@ -644,7 +763,7 @@ fn linux_update_cmd() -> Option<String> {
         let flatpak = echo_core::linuxutil::in_flatpak();
         #[cfg(not(target_os = "linux"))]
         let flatpak = false;
-        if flatpak || can_self_update() {
+        if flatpak || can_self_update() || pkg_managed() {
             return None;
         }
         let exe = std::env::current_exe().ok()?;
@@ -661,11 +780,44 @@ fn linux_update_cmd() -> Option<String> {
     }
 }
 
+/// 16 Dec 2026: the Flatpak can't replace itself, and its card's "Download" only opened the website (the stable
+/// download, nothing at all on a desktop without the portal that opens links - an Xfce PC). It copies the flatpak
+/// command for the version on offer instead: a Stable is an update from Echo's Flatpak repo, a beta is the beta file
+/// (ci/flatpak-repo.sh), installed next to the Stable one. A beta install that gets a Stable goes back to it.
+fn flatpak_update_cmd(new: &str, own_branch: &str) -> String {
+    let app = "link.echoclip.Echo";
+    // the download / update first: Echo is closed only once it worked, and always started again. Inside sh -c: fish
+    // reads { } and ( ) its own way (no ' in the commands)
+    let cmd = if new.contains("-beta") {
+        let url = "https://flatpak.echoclip.link/beta/echo-beta.flatpak";
+        format!("cd /tmp && (curl -fLO {url} || wget -O echo-beta.flatpak {url}) && {{ flatpak kill {app}; flatpak install -y --user --reinstall echo-beta.flatpak; (nohup flatpak run --branch=beta {app} >/dev/null 2>&1 &) }}")
+    } else {
+        let back = if own_branch == "beta" { format!("flatpak uninstall -y --user {app}//beta; ") } else { String::new() };
+        format!("flatpak update -y {app}//stable && {{ flatpak kill {app}; {back}(nohup flatpak run --branch=stable {app} >/dev/null 2>&1 &) }}")
+    };
+    format!("sh -c '{cmd}'")
+}
+
+/// the branch this Flatpak runs from ("stable" / "beta"), from /.flatpak-info's [Instance]
+fn flatpak_branch(info: &str) -> String {
+    info.lines().skip_while(|l| l.trim() != "[Instance]").skip(1).take_while(|l| !l.starts_with('['))
+        .find_map(|l| l.trim().strip_prefix("branch=")).unwrap_or("stable").to_string()
+}
+
+fn in_flatpak() -> bool {
+    #[cfg(target_os = "linux")]
+    return echo_core::linuxutil::in_flatpak();
+    #[cfg(not(target_os = "linux"))]
+    false
+}
+
 /// the card's button: Echo's updCheck labels
-fn install_label() -> &'static str {
+pub(crate) fn install_label() -> &'static str {
     if can_self_update() {
         "Restart Echo"
-    } else if linux_update_cmd().is_some() {
+    } else if pkg_managed() {
+        "How to update"
+    } else if in_flatpak() || linux_update_cmd().is_some() {
         "Copy update command"
     } else {
         "Download"
@@ -706,9 +858,15 @@ fn fill_older(a: &AppWindow, list: &[(String, String)], after: bool) {
     u.set_all(if rest > 0 { format!("+ {rest} older update{} on echoclip.link", if rest > 1 { "s" } else { "" }) } else { "All changes on echoclip.link".into() }.into());
 }
 
-fn changes_since(since: &str) -> Vec<(String, String)> {
-    let v = crate::lib_net::ec_call("GET", &format!("/changes?since={since}"), "", None).unwrap_or_default();
+/// the updates after `since`, up to `to` (the server needs it to know that a Stable Echo is on its way to a beta)
+fn changes_since(since: &str, to: &str) -> Vec<(String, String)> {
+    let v = crate::lib_net::ec_call("GET", &changes_path(since, to), "", None).unwrap_or_default();
     v["releases"].as_array().map(|a| a.iter().filter_map(|r| Some((r["version"].as_str()?.to_string(), r["notes"].as_str().unwrap_or("").to_string()))).collect()).unwrap_or_default()
+}
+
+fn changes_path(since: &str, to: &str) -> String {
+    let clean = |v: &str| v.chars().filter(|c| c.is_ascii_alphanumeric() || ".-".contains(*c)).collect::<String>();
+    format!("/changes?since={}&to={}", clean(since), clean(to))
 }
 
 /// "Updated to Echo X" once after an update (settings.json native_seen_version = the last version that ran).
@@ -745,7 +903,8 @@ fn whats_new(a: &AppWindow) {
         return;
     }
     let w = a.as_weak();
-    crate::lib_net::bg(move || changes_since(&seen), move |list| {
+    let to = cur.clone();
+    crate::lib_net::bg(move || changes_since(&seen, &to), move |list| {
         let Some(a) = w.upgrade() else { return };
         let u = a.global::<Upd>();
         // an update check took the card meanwhile
@@ -765,6 +924,7 @@ fn whats_new(a: &AppWindow) {
 /// the last check were lost when Echo quit. Quitting sends them in one request (same fields as the check, 3 s at most,
 /// the answer is ignored). Nothing when switched off or nothing was measured; dev builds (0.1.0) never report.
 pub fn report_on_quit() {
+    crate::crashmark::start_done(); // a quit on purpose isn't a start that went wrong
     let cur = version();
     if cur == "0.1.0" {
         return;
@@ -775,7 +935,8 @@ pub fn report_on_quit() {
     }
     let os = if cfg!(windows) { "windows" } else { "linux" };
     let url = format!("{}/update/{os}/x86_64/{cur}{q}", crate::lib_net::ec_api());
-    match crate::lib_net::request("GET", &url, vec![], None, 3) {
+    // the install number too, or the server would count this request as another PC (pcid.rs)
+    match crate::lib_net::request("GET", &url, crate::pcid::header(), None, 3) {
         Ok((code, _)) => echo_core::recorder::log_line(&format!("stats: sent on quit ({code})")),
         Err(e) => echo_core::recorder::log_line(&format!("stats: not sent on quit ({e})")),
     }
@@ -802,6 +963,9 @@ pub fn channel_label(ch: &str) -> &'static str {
     }
 }
 
+/// the server said the Dev code is wrong and Echo moved itself to Stable (set off the window's thread, told on it)
+static CH_RESET: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
 /// a downloaded language pack is waiting to be shown (set off the window's thread)
 static LANG_NEW: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
@@ -827,6 +991,15 @@ fn lang_pack(l: &serde_json::Value) {
         }
         Err(e) => crate::lib_net::log_line(&format!("language: pack {code} v{version} not saved ({e})")),
     }
+}
+
+thread_local! {
+    static RETRY_PENDING: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+/// take (true) or give back (false) the one waiting offline retry; true = it was free and is now taken
+fn retry_slot(take: bool) -> bool {
+    RETRY_PENDING.with(|r| if take { !r.replace(true) } else { r.set(false); false })
 }
 
 pub fn check_updates(a: &AppWindow, by_hand: bool) {
@@ -867,7 +1040,8 @@ pub fn check_updates(a: &AppWindow, by_hand: bool) {
             // update channels (17 Nov 2026): beta / dev ask for their builds; dev sends the tester code (the server
             // answers stable for a wrong code). Stable = no parameter = exactly the old request.
             let (ch, pass) = channel();
-            let mut headers = vec![];
+            // 10 Dec 2026: + the random install number while the anonymous numbers are on (pcid.rs)
+            let mut headers = crate::pcid::header();
             if ch != "stable" {
                 url.push_str(if url.contains('?') { "&ch=" } else { "?ch=" });
                 url.push_str(&ch);
@@ -877,6 +1051,12 @@ pub fn check_updates(a: &AppWindow, by_hand: bool) {
             }
             // live language packs (29 Nov 2026): the language in use + its pack version ride along; the server adds
             // "lang" to its answer only when it has a newer pack (no extra call otherwise)
+            // "fl=1": the answer lists which games the server allows (auto-clips that wait for a game maker's OK)
+            url.push_str(if url.contains('?') { "&fl=1" } else { "?fl=1" });
+            // 7 Dec 2026: "cr=1" once after Echo crashed (crashmark.rs) - counted per version, no ID
+            if crate::crashmark::take(crate::perf::enabled()) {
+                url.push_str("&cr=1");
+            }
             let lang = crate::i18n::current();
             if lang != "en" {
                 url.push_str(if url.contains('?') { "&" } else { "?" });
@@ -896,11 +1076,26 @@ pub fn check_updates(a: &AppWindow, by_hand: bool) {
             if let Some(l) = v.get("lang") {
                 lang_pack(l);
             }
+            if let Some(f) = v.get("flags").and_then(|x| x.as_array()) {
+                crate::autoclip::set_flags(f.iter().filter_map(|x| x.as_str().map(String::from)).collect());
+                crate::errsend::tell_last_crash();
+            }
+            // 8 Dec 2026: the Dev code isn't right (any more) - the admin page changed it. The server already answered
+            // for Stable; Echo moves itself there too, so Settings says Stable and it stops sending the old code
+            if v.get("channel_reset").and_then(|x| x.as_str()) == Some("stable") && channel().0 == "dev" {
+                match crate::settings::Store::load().write(&[("update_channel", serde_json::json!("")), ("channel_pass", serde_json::json!(""))]) {
+                    Ok(()) => {
+                        crate::lib_net::log_line("update: the dev code isn't valid any more - back on Stable");
+                        CH_RESET.store(true, std::sync::atomic::Ordering::Relaxed);
+                    }
+                    Err(e) => crate::lib_net::log_line(&format!("update: the dev code isn't valid, couldn't switch to Stable ({e})")),
+                }
+            }
             // only a language pack, no new Echo
             if v.get("version").and_then(|x| x.as_str()).unwrap_or("").is_empty() {
                 return Ok(None);
             }
-            let list = changes_since(&cur2);
+            let list = changes_since(&cur2, v["version"].as_str().unwrap_or(""));
             Ok(Some((v, list)))
         },
         move |r| {
@@ -912,27 +1107,52 @@ pub fn check_updates(a: &AppWindow, by_hand: bool) {
             if LANG_NEW.swap(false, std::sync::atomic::Ordering::Relaxed) {
                 crate::i18n::apply(&a, &crate::i18n::saved_lang());
             }
+            if CH_RESET.swap(false, std::sync::atomic::Ordering::Relaxed) {
+                crate::toast(&a, "Your Dev code has changed, so Echo is back on Stable. Ask the developer for the new code to get dev builds again");
+                crate::lib_set::refresh_page();
+            }
             match r {
                 Ok(None) => {
                     crate::lib_net::log_line(&format!("update: up to date ({cur})"));
                     crate::autoupd::none();
+                    offer_gone(&a);
                     if by_hand {
                         set_upd_state("You have the newest version.");
                     }
                 }
                 Err(e) => {
                     crate::lib_net::log_line(&format!("update: check failed: {e}"));
+                    // a click on "Restart Echo" goes on with the offer it has (an offline check takes nothing back)
+                    if INSTALL_AFTER.with(|c| c.replace(false)) {
+                        install_now(&a);
+                        return;
+                    }
                     if by_hand {
                         set_upd_state(format!("Couldn't check: {e}"));
                     } else {
                         // offline at start (right after boot / sleep) waited 4 h for the next check: try again in
-                        // 15 min (one chain; it ends at the first answer)
-                        let w = a.as_weak();
-                        slint::Timer::single_shot(Duration::from_secs(15 * 60), move || {
-                            if let Some(a) = w.upgrade() {
-                                check_updates(&a, false);
-                            }
-                        });
+                        // 15 min - one retry waiting at a time (17 Dec 2026, bug hunt 2 F6: each failed check from
+                        // the 2 h timer or a window focus started one more, and they all fired together)
+                        if retry_slot(true) {
+                            let w = a.as_weak();
+                            slint::Timer::single_shot(Duration::from_secs(15 * 60), move || {
+                                retry_slot(false);
+                                if let Some(a) = w.upgrade() {
+                                    check_updates(&a, false);
+                                }
+                            });
+                        }
+                    }
+                }
+                // 16 Dec 2026 (bug hunt A16): only a newer version is offered by itself - a broken or taken-over server
+                // could name a signed old build (the list of older versions stays a choice you make)
+                // (2.0.72 was an internal build before 2.0.0: older, as the server counts it)
+                Ok(Some((v, _))) if !ver_gt(v["version"].as_str().unwrap_or(""), if cur == "2.0.72" { "1.99.0" } else { &cur }) => {
+                    crate::lib_net::log_line(&format!("update: the server offered {} - not newer than {cur}, ignored", v["version"].as_str().unwrap_or("?")));
+                    crate::autoupd::none();
+                    offer_gone(&a);
+                    if by_hand {
+                        set_upd_state("You have the newest version.");
                     }
                 }
                 Ok(Some((v, list))) => {
@@ -942,7 +1162,7 @@ pub fn check_updates(a: &AppWindow, by_hand: bool) {
                     PENDING.with(|p| {
                         *p.borrow_mut() = Some(Update { version: ver.clone(), url: v["url"].as_str().unwrap_or("").into(), signature: v["signature"].as_str().unwrap_or("").into() })
                     });
-                    crate::autoupd::found(&ver);
+                    crate::autoupd::found(&ver, v["pub_date"].as_str().unwrap_or(""));
                     // remembered for "What's new" after the restart, also when /changes can't be reached then
                     crate::lib_fx::ui_set("whatsnew", serde_json::json!({ "v": ver, "notes": notes }));
                     let u = a.global::<Upd>();
@@ -963,6 +1183,20 @@ pub fn check_updates(a: &AppWindow, by_hand: bool) {
                     if can_self_update() {
                         crate::tray::update_ready(&ver);
                     }
+                    if INSTALL_AFTER.with(|c| c.replace(false)) {
+                        install_now(&a);
+                    } else if crate::crashmark::unfinished() >= 2
+                        && can_self_update()
+                        && !pkg_managed()
+                        && !a.global::<Upd>().get_busy()
+                        && !CRASH_INSTALL.with(|c| c.replace(true))
+                    {
+                        // 16 Dec 2026: two starts in a row ended within a minute - this version may never stay up long
+                        // enough for a click, so the newer one installs now (this answer is fresh: no second check)
+                        crate::lib_net::log_line(&format!("update: the last starts ended within a minute - installing {ver} now"));
+                        RETRIED.with(|c| c.set(false));
+                        install_now(&a);
+                    }
                 }
             }
         },
@@ -974,18 +1208,33 @@ pub fn check_updates(a: &AppWindow, by_hand: bool) {
 #[cfg(not(windows))]
 fn swap_appimage(f: &std::path::Path) -> Result<PathBuf, String> {
     let msg = || "The update couldn't be installed - download Echo from echoclip.link".to_string();
-    let target = std::env::var_os("APPIMAGE").map(PathBuf::from).ok_or_else(msg)?;
+    let target = crate::linux::own_appimage().ok_or_else(msg)?;
     let tmp = target.with_extension("new");
-    let ok = std::fs::copy(f, &tmp).is_ok() && {
+    let copied = std::fs::copy(f, &tmp).is_ok() && {
         use std::os::unix::fs::PermissionsExt;
-        let _ = std::fs::set_permissions(&tmp, std::fs::Permissions::from_mode(0o755));
-        std::fs::rename(&tmp, &target).is_ok()
+        std::fs::set_permissions(&tmp, std::fs::Permissions::from_mode(0o755)).is_ok()
     };
-    if ok {
-        Ok(target)
-    } else {
-        Err(msg())
+    if !copied {
+        let _ = std::fs::remove_file(&tmp);
+        return Err(msg());
     }
+    // 16 Dec 2026: the new version starts here before it replaces the working one (linux::selftest)
+    if !crate::linux::selftest(&tmp) {
+        let _ = std::fs::remove_file(&tmp);
+        return Err("The update doesn't start on this PC - Echo stays on this version. Download Echo from echoclip.link".into());
+    }
+    // written to the disk before the swap: a power cut right after can't leave an empty Echo
+    if let Ok(fh) = std::fs::File::open(&tmp) {
+        let _ = fh.sync_all();
+    }
+    if std::fs::rename(&tmp, &target).is_err() {
+        let _ = std::fs::remove_file(&tmp);
+        return Err(msg());
+    }
+    if let Some(d) = target.parent().and_then(|d| std::fs::File::open(d).ok()) {
+        let _ = d.sync_all();
+    }
+    Ok(target)
 }
 
 /// minisign check of the downloaded file against Echo's updater key (Tauri's .sig = base64 of the .minisig text)
@@ -1036,6 +1285,7 @@ pub fn clear_old_downloads() {
 /// an installer that can't start leaves a running Echo behind. False = it couldn't start.
 pub fn run_update(f: &std::path::Path, quiet: bool) -> bool {
     crate::lib_net::log_line(&format!("update: installing {}", f.display()));
+    crate::crashmark::start_done(); // the update ends this start on purpose
     #[cfg(windows)]
     {
         // the NSIS installer like Tauri's passive mode: progress only, reopens Echo when done; silent when quiet
@@ -1054,13 +1304,34 @@ pub fn run_update(f: &std::path::Path, quiet: bool) -> bool {
         let _ = quiet;
         // AppImage: the file was swapped on the worker (swap_appimage): start the new one
         // 12 Nov 2026: else the new Echo keeps the old AppImage runtime alive (linux.rs)
+        // 16 Dec 2026: the new Echo waits for this one, and outlives it under systemd (linux::spawn_new_echo; that also
+        // keeps the 12 Nov no_inherit_fds)
         #[cfg(target_os = "linux")]
-        crate::linux::no_inherit_fds();
-        if std::process::Command::new(f).spawn().is_ok() {
+        let started = crate::linux::spawn_new_echo(f, &crate::adminrun::restart_args(&[], std::process::id()));
+        #[cfg(not(target_os = "linux"))]
+        let started = std::process::Command::new(f).spawn().is_ok();
+        if started {
             let _ = slint::quit_event_loop();
             std::process::exit(0);
         }
         false
+    }
+}
+
+/// 16 Dec 2026: the server took the offer back (a paused or held release: 204) or has nothing newer - the card, the
+/// tray item and the stored offer go, so a click later can't install it anyway. A download already running stays.
+fn offer_gone(a: &AppWindow) {
+    let had = PENDING.with(|p| p.borrow_mut().take()).is_some();
+    let u = a.global::<Upd>();
+    if INSTALL_AFTER.with(|c| c.replace(false)) {
+        u.set_busy(false);
+        u.set_on(false);
+        crate::toast(a, crate::i18n::tr("That update was taken back - Echo stays on this version for now"));
+    } else if had && !u.get_busy() && u.get_title().as_str() == "Update ready" {
+        u.set_on(false);
+    }
+    if had {
+        crate::tray::update_gone();
     }
 }
 
@@ -1069,9 +1340,14 @@ pub fn install(a: &AppWindow) {
         check_updates(a, true);
         return;
     };
+    if pkg_managed() {
+        crate::toast(a, crate::i18n::tr("Echo came from your package manager. Update it there, for example with yay -Syu."));
+        return;
+    }
     if !can_self_update() || u.url.is_empty() {
-        // Echo's update_install for the Linux tar.gz build: the command goes on the clipboard
-        if let Some(cmd) = linux_update_cmd() {
+        // Echo's update_install for the Linux tar.gz build and the Flatpak: the command goes on the clipboard
+        let flatpak = in_flatpak().then(|| flatpak_update_cmd(&u.version, &flatpak_branch(&std::fs::read_to_string("/.flatpak-info").unwrap_or_default())));
+        if let Some(cmd) = flatpak.or_else(linux_update_cmd) {
             match crate::lib_net::copy_text(&cmd) {
                 Ok(_) => crate::toast(a, "Update command copied - paste it in a terminal and press Enter. Echo restarts by itself."),
                 Err(e) => crate::toast(a, e),
@@ -1086,6 +1362,21 @@ pub fn install(a: &AppWindow) {
     if card.get_busy() {
         return;
     }
+    card.set_busy(true);
+    card.set_btn("Updating…".into());
+    // asks the server first (above): install_now runs from its answer
+    RETRIED.with(|c| c.set(false));
+    INSTALL_AFTER.with(|c| c.set(true));
+    check_updates(a, false);
+}
+
+/// The download + install of the offer the server just confirmed (install, after its fresh check).
+fn install_now(a: &AppWindow) {
+    let Some(u) = PENDING.with(|p| p.borrow().clone()) else {
+        a.global::<Upd>().set_busy(false);
+        return;
+    };
+    let card = a.global::<Upd>();
     card.set_busy(true);
     card.set_btn("Updating…".into());
     let failed = |a: &AppWindow, e: String| {
@@ -1103,13 +1394,59 @@ pub fn install(a: &AppWindow) {
             let Some(a) = w.upgrade() else { return };
             crate::prog_done(id, 400);
             match r {
+                // the file may have changed under the offer (a publish in between): ask once more, then say it
+                Err(e) if !RETRIED.with(|c| c.replace(true)) => {
+                    crate::lib_net::log_line(&format!("update: {e} - asking the server again"));
+                    INSTALL_AFTER.with(|c| c.set(true));
+                    check_updates(&a, false);
+                }
                 Err(e) => failed(&a, e),
                 Ok(f) => {
-                    if !run_update(&f, false) {
-                        failed(&a, "The update couldn't be installed - download Echo from echoclip.link".into());
-                    }
+                    let w = a.as_weak();
+                    crate::savewait::when_saved(move || {
+                        if !run_update(&f, false) {
+                            if let Some(a) = w.upgrade() {
+                                failed(&a, "The update couldn't be installed - download Echo from echoclip.link".into());
+                            }
+                        }
+                    });
                 }
             }
         },
     );
+}
+
+#[cfg(test)]
+mod flatpak_update_tests {
+    #[test]
+    fn the_command_fits_the_version_on_offer() {
+        let s = super::flatpak_update_cmd("2.0.59", "stable");
+        assert!(s.starts_with("sh -c 'flatpak update -y link.echoclip.Echo//stable && {") && s.ends_with("}'"), "{s}");
+        assert_eq!(s.matches('\'').count(), 2, "one quoted command: {s}");
+        assert!(!s.contains("uninstall") && s.contains("--branch=stable"), "{s}");
+        let back = super::flatpak_update_cmd("2.0.59", "beta");
+        assert!(back.contains("flatpak uninstall -y --user link.echoclip.Echo//beta;"), "a beta install goes back to Stable: {back}");
+        let b = super::flatpak_update_cmd("2.0.60-beta.1", "stable");
+        assert!(b.contains("echo-beta.flatpak") && b.contains("--reinstall") && b.contains("--branch=beta"), "{b}");
+        assert!(b.find("curl").unwrap() < b.find("flatpak kill").unwrap(), "downloads before it closes Echo: {b}");
+    }
+
+    #[test]
+    fn the_branch_comes_from_the_instance_section() {
+        let info = "[Application]\nname=link.echoclip.Echo\nbranch=wrong\n\n[Instance]\ninstance-id=1\nbranch=beta\narch=x86_64\n\n[Context]\nshared=network;\n";
+        assert_eq!(super::flatpak_branch(info), "beta");
+        assert_eq!(super::flatpak_branch("[Application]\nname=x\n"), "stable");
+    }
+}
+
+#[cfg(test)]
+mod retry_tests {
+    #[test]
+    fn only_one_offline_retry_is_pending() {
+        assert!(super::retry_slot(true));
+        assert!(!super::retry_slot(true), "a second failed check waits for the first retry");
+        super::retry_slot(false);
+        assert!(super::retry_slot(true));
+        super::retry_slot(false);
+    }
 }

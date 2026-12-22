@@ -8,6 +8,14 @@ on:
 permissions:
   contents: write
 jobs:
+  # 7 Dec 2026: the release gate - every check (.github/workflows/check.yml) runs on the commit being published, and
+  # nothing is copied to the public repo unless all of them pass (standard D3)
+  checks:
+    if: github.repository == 'Resister0/echo'
+    uses: ./.github/workflows/check.yml
+    with:
+      release: true
+    secrets: inherit
   # the Windows / Linux builds + the "latest" release here are GONE. The public repo (Resister0/echoclip,
   # ci/public-build.yml) builds every file people download and every update, and Actions in a public repo are free;
   # here they used $9.67 of the $12 free monthly compute in 5 days (Windows minutes count double) + all of the
@@ -18,6 +26,7 @@ jobs:
     # github.com/Resister0/echoclip, one commit per publish. Needs the secret PUBLIC_REPO_TOKEN
     # (fine-grained token, only repo echoclip, Contents: Read and write). Only runs in the private repo.
     if: github.repository == 'Resister0/echo'
+    needs: checks
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
@@ -46,7 +55,7 @@ jobs:
           # send("region") -> send("flyout") - was skipped, so Lasso 0.1.10 - 0.1.12 shipped the old tray click)
           rsync -a --checksum --delete --exclude-from=ci/public-exclude.txt ./ /tmp/pub/
           # rsync leaves excluded files that are already in the public copy alone: these went private later
-          rm -f /tmp/pub/sync.sh /tmp/pub/sync.cmd /tmp/pub/sharebench.ps1 /tmp/pub/ci/public-exclude.txt
+          rm -f /tmp/pub/sync.sh /tmp/pub/sync.cmd /tmp/pub/sharebench.ps1 /tmp/pub/ci/public-exclude.txt /tmp/pub/cloud/site/admin.html /tmp/pub/cloud/site/admin.js /tmp/pub/.github/workflows/check.yml /tmp/pub/.github/workflows/security.yml
           rm -rf /tmp/pub/ui
           # Cargo wants a target in src-tauri/Cargo.toml (the installer packer reads it); the old app's main.rs stays private
           printf '%s\n' "// Echo 2.0 is the native app in prototype-native. This file only lets the installer packer read src-tauri/Cargo.toml." "fn main() {}" > /tmp/pub/src-tauri/src/main.rs

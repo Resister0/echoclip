@@ -60,6 +60,7 @@ fn stamp(p: &std::path::Path) -> Option<String> {
 }
 
 fn old_server(e: &str) -> bool {
+    // OLD-ECHO: a server without /thumbs answers 404 - no pictures this run
     // ec_call's error for an unknown route (the server's 404 page is HTML: "Echo Cloud answered 404")
     let old = e.contains("answered 404") || e.eq_ignore_ascii_case("not found");
     if old {

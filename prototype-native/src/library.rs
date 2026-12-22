@@ -89,7 +89,7 @@ pub fn find_clips_dir() -> PathBuf {
             }
         }
     }
-    PathBuf::from(home).join("Videos").join("EchoClips")
+    echo_core::settings::videos_dir().join("EchoClips")
 }
 
 /// Echo's DATE_RE: " YYYY-MM-DD HH-MM-SS..." at the end of a name -> where it starts
@@ -119,6 +119,13 @@ fn name_time(name: &str) -> Option<SystemTime> {
     let t = chrono::NaiveDate::from_ymd_opt(n(0..4)? as i32, n(5..7)?, n(8..10)?)?.and_hms_opt(n(11..13)?, n(14..16)?, n(17..19)?)?;
     let secs = t.and_local_timezone(chrono::Local).earliest()?.timestamp();
     (secs > 0).then(|| SystemTime::UNIX_EPOCH + std::time::Duration::from_secs(secs as u64))
+}
+
+/// Newest or oldest first by (time, the edit's own time). An edit counts as made right after its original: with Newest
+/// first it stands just before it (the newest edit first), with Oldest first just after it.
+fn time_order(a: (SystemTime, Option<SystemTime>), b: (SystemTime, Option<SystemTime>), new: bool) -> std::cmp::Ordering {
+    let o = a.0.cmp(&b.0).then(a.1.cmp(&b.1));
+    if new { o.reverse() } else { o }
 }
 
 /// Where edits stand in the library: next to the clip they were made from, not at the day of the edit. The original's
@@ -458,7 +465,7 @@ fn group_name(secs: i64, d0: i64) -> String {
         "This week".into()
     } else {
         chrono::DateTime::from_timestamp(secs, 0)
-            .map(|d| d.with_timezone(&chrono::Local).format("%B %Y").to_string())
+            .map(|d| crate::badge_when::in_lang(&d.with_timezone(&chrono::Local), false))
             .unwrap_or_default()
     }
 }
@@ -569,6 +576,10 @@ fn recycle(p: &Path) -> Result<(), String> {
     #[cfg(windows)]
     {
         use windows_sys::Win32::UI::Shell::{SHFileOperationW, FOF_ALLOWUNDO, FOF_NOCONFIRMATION, FOF_NOERRORUI, FOF_SILENT, FO_DELETE, SHFILEOPSTRUCTW};
+        // 16 Dec 2026: never a quiet delete for good with "Clip deleted - Undo" (recyclebin.rs)
+        if let Some(why) = echo_core::recyclebin::bin_refuses(p) {
+            return Err(why.into());
+        }
         // pFrom must end with two NULs
         let mut from: Vec<u16> = p.as_os_str().to_string_lossy().encode_utf16().collect();
         from.extend([0, 0]);
@@ -583,7 +594,7 @@ fn recycle(p: &Path) -> Result<(), String> {
                 hNameMappings: std::ptr::null_mut(),
                 lpszProgressTitle: std::ptr::null(),
             };
-            let r = unsafe { SHFileOperationW(&mut op) };
+            let r = unsafe { SHFileOperationW(&mut op) }; // SAFETY: the path list in `op` is double-NUL-terminated and lives through the call.
             if r == 0 && op.fAnyOperationsAborted == 0 && !p.exists() {
                 return Ok(());
             }
@@ -661,7 +672,7 @@ fn merge_files(src: &Path, dst: &Path, thumbs: &Path) -> FolderFiles {
             }
             continue;
         }
-        if !p.is_file() || f.file_name() == ".echo-folder" {
+        if !p.is_file() || f.file_name() == ".echo-folder" || crate::savewait::in_the_making(&f.file_name().to_string_lossy()) {
             continue;
         }
         let stem = p.file_stem().unwrap_or_default().to_string_lossy().to_string();
@@ -681,8 +692,9 @@ fn merge_files(src: &Path, dst: &Path, thumbs: &Path) -> FolderFiles {
         }
         let new_stem = to.file_stem().unwrap_or_default().to_string_lossy().to_string();
         if new_stem != stem {
-            // every .thumbs file of the clip follows (lib_thumbs: also card720 / hero / frames, were left behind)
-            crate::lib_thumbs::rename_files(thumbs, &f.file_name().to_string_lossy(), &to.file_name().unwrap_or_default().to_string_lossy());
+            // a clip with this name was already there: both shared what's kept by name - the renamed one gets a copy,
+            // the one that stayed keeps it (16 Dec 2026; it moved, and the clip that stayed lost its bookmarks / star)
+            crate::lib_thumbs::copy_own_files(thumbs, &f.file_name().to_string_lossy(), &to.file_name().unwrap_or_default().to_string_lossy());
             ff.renamed.push((stem, new_stem));
         }
     }
@@ -746,20 +758,11 @@ fn keep_remote(thumbs: &Path, keep: Vec<String>) {
     }
 }
 
-/// Write keys into Echo's settings.json: re-read, replace only these keys, temp file + rename (like the Settings page)
+/// Write keys into Echo's settings.json through the Settings page's own writer. 17 Dec 2026 (bug hunt 2, D2): this had a
+/// copy without its guard - a folder reorder while the file was held or damaged wrote only the folder keys and wiped
+/// every other setting.
 fn settings_write(keys: &[(&str, serde_json::Value)]) -> Result<(), String> {
-    let path = crate::settings::path();
-    let mut disk = read_text(&path)
-        .and_then(|s| serde_json::from_str::<serde_json::Value>(&s).ok())
-        .and_then(|v| v.as_object().cloned())
-        .unwrap_or_default();
-    for (k, v) in keys {
-        disk.insert(k.to_string(), v.clone());
-    }
-    if let Some(d) = path.parent() {
-        std::fs::create_dir_all(d).map_err(|e| e.to_string())?;
-    }
-    write_atomic(&path, &serde_json::to_string_pretty(&serde_json::Value::Object(disk)).unwrap_or_default())
+    crate::settings::Store::load().write(keys)
 }
 
 pub const WHERE: [(&str, &str); 4] = [("pc", "On this PC"), ("cloud", "In the cloud"), ("only", "Cloud only"), ("link", "Has a share link")];
@@ -837,12 +840,17 @@ pub struct SavingPh {
     pub folder: String,
     /// set once it is saved ("Clip saved · Opens in a moment")
     pub path: Option<PathBuf>,
+    /// a long recording being joined, and its line ("34 % · about 3 min left", saveprog.rs)
+    pub rec: bool,
+    pub progress: String,
 }
 
 /// a "Saving clip…" card's (done, text)
 fn saving_line(s: &SavingPh) -> (bool, String) {
     if s.path.is_some() {
         (true, "Almost ready…".into())
+    } else if s.rec {
+        (false, s.progress.clone())
     } else {
         (false, format!("Saving the last {}…", fmt_len(s.secs as u64)))
     }
@@ -1308,10 +1316,9 @@ impl LibModel {
         } else {
             edit_spots(&all.iter().map(|c| &**c).collect::<Vec<_>>())
         };
-        let at = |i: usize| spots.get(&i).map_or(all[i].mtime, |s| s.0);
-        let after = |i: usize| spots.get(&i).map(|s| s.1);
+        let at = |i: usize| (spots.get(&i).map_or(all[i].mtime, |s| s.0), spots.get(&i).map(|s| s.1));
         match self.sort.borrow().as_str() {
-            "old" => v.sort_by(|&a, &b| at(a).cmp(&at(b)).then(after(a).cmp(&after(b)))),
+            "old" => v.sort_by(|&a, &b| time_order(at(a), at(b), false)),
             "big" => v.sort_by(|&a, &b| all[b].size.cmp(&all[a].size)),
             "long" => {
                 // clips without a .dur use the length ffprobe found (lib_prefs::probe_long)
@@ -1320,8 +1327,7 @@ impl LibModel {
                 v.sort_by(|&a, &b| d(b).total_cmp(&d(a)))
             }
             "name" => v.sort_by(|&a, &b| natural_cmp(&all[a].name, &all[b].name)),
-            // an edit comes right after its original either way
-            _ => v.sort_by(|&a, &b| at(b).cmp(&at(a)).then(after(a).cmp(&after(b)))),
+            _ => v.sort_by(|&a, &b| time_order(at(a), at(b), true)),
         }
         *self.spots.borrow_mut() = spots;
         *self.view.borrow_mut() = v;
@@ -1333,7 +1339,7 @@ impl LibModel {
     /// Echo's savingHere(): the cards whose clip belongs in what the library shows now, newest first (the newest
     /// save sits left, like the newest clip). Old Echo showed the card in ANY folder for a moment (seen in a folder
     /// unrelated to the game, until it fixed itself).
-    fn saving_shown(&self) -> Vec<(bool, String)> {
+    fn saving_shown(&self) -> Vec<(bool, String, bool)> {
         let nav = self.nav.borrow();
         let here = |s: &SavingPh| match nav.as_str() {
             "all" | "today" | "week" => true,
@@ -1343,7 +1349,7 @@ impl LibModel {
             }
             _ => false, // favourites, edited, cloud, tags: a new clip isn't in them
         };
-        self.saving.borrow().iter().rev().filter(|s| here(s)).map(saving_line).collect()
+        self.saving.borrow().iter().rev().filter(|s| here(s)).map(|s| { let (d, l) = saving_line(s); (d, l, s.rec) }).collect()
     }
 
     /// drops each card once its clip is in the list (disk sync, every 3 s) or is gone from the disk (a 2nd save that
@@ -1366,7 +1372,7 @@ impl LibModel {
 
     /// the cards' texts in the order they show (Echo: "Saving the last 3 min…" -> "Almost ready…")
     pub fn saving_infos(&self) -> Vec<crate::SavingInfo> {
-        self.saving_shown().into_iter().map(|(done, line)| crate::SavingInfo { line: line.into(), done }).collect()
+        self.saving_shown().into_iter().map(|(done, line, rec)| crate::SavingInfo { line: line.into(), done, rec }).collect()
     }
 
     /// a save that hasn't finished yet: the header line ("Saving the last 3 min…") shows the newest one
@@ -1725,6 +1731,7 @@ impl LibModel {
         crate::lib_net::bg(
             move || {
                 let (src, dst) = (root.join(&o2), root.join(&n2));
+                crate::savewait::until_saved(); // a save into the folder finishes first (L8)
                 if n2.eq_ignore_ascii_case(&o2) || !dst.exists() {
                     if let Some(par) = dst.parent() {
                         let _ = std::fs::create_dir_all(par);
@@ -1777,15 +1784,15 @@ impl LibModel {
         Ok(follow)
     }
     /// after a merge on the worker: renamed clips' tags / note / favourite follow (their .thumbs files moved there)
+    /// a merge renamed clips whose name was already taken: both clips had the tags / note / star (kept by name), so
+    /// the renamed one gets them too and the one that stayed keeps them (16 Dec 2026: they moved)
     fn apply_renamed(&self, renamed: &[(String, String)]) {
         for (stem, new_stem) in renamed {
             let m = self.meta.borrow().get(stem).cloned();
             if let Some(m) = m {
                 let _ = self.set_meta(new_stem, m.tags, m.note);
-                let _ = self.set_meta(stem, vec![], String::new());
             }
             if self.favs.borrow().contains(stem) {
-                let _ = self.set_favs(&[stem.clone()], false);
                 let _ = self.set_favs(&[new_stem.clone()], true);
             }
         }
@@ -1826,6 +1833,7 @@ impl LibModel {
         crate::lib_net::bg(
             move || {
                 // sub-folders come along (unless the main folder already has one with that name)
+                crate::savewait::until_saved();
                 let ff = merge_files(&src, &root, &thumbs);
                 let scan = disk_scan(&root, known);
                 (ff, scan)
@@ -2146,8 +2154,7 @@ impl LibModel {
         if c.gone.get() {
             return Err("that clip isn't there any more".into());
         }
-        let mut name: String = name.trim().chars().filter(|ch| !r#"\/:*?"<>|"#.contains(*ch)).collect();
-        name = name.trim().trim_end_matches('.').trim().to_string();
+        let mut name = crate::file_name::clip_name(name);
         if name.is_empty() {
             return Err("The name can't be empty".into());
         }
@@ -2157,14 +2164,20 @@ impl LibModel {
         if name == c.name {
             return Ok(Err(c.shown.clone()));
         }
+        // tags, star, bookmarks and the editor project are kept by name: a clip with this name in another folder
+        // would hand them over (16 Dec 2026: the rename overwrote that clip's)
+        if let Some(o) = self.all.borrow().iter().enumerate().find(|(i, o)| *i != idx && !o.gone.get() && o.name == name).map(|(_, o)| o.clone()) {
+            let at = if o.folder.is_empty() { "the main folder".to_string() } else { format!("\"{}\"", o.folder) };
+            return Err(format!("A clip with that name is in {at} - pick another name"));
+        }
         if c.cloud.is_some() {
             return Err(format!("\"{}\" is only in the cloud - download it first to rename it", c.shown));
         }
         let follow = self.in_cloud(idx).then(|| crate::cloud::rel_of(&c));
         let ext = c.path.extension().map(|e| e.to_string_lossy().to_string()).unwrap_or_else(|| "mp4".into());
         let new = c.path.with_file_name(format!("{name}.{ext}"));
-        // only a change of upper/lower case may hit the same file (Windows)
-        if new.exists() && !name.eq_ignore_ascii_case(&c.name) {
+        // only the clip itself may be there (a change of upper / lower case on Windows); file_name.rs
+        if crate::file_name::taken_by_another(&new, &c.path) {
             return Err("A clip with that name already exists".into());
         }
         Ok(Ok(RenamePrep { idx, from: c.path.clone(), to: new, name, follow }))
@@ -2239,6 +2252,15 @@ impl LibModel {
         let file = c.path.file_name().unwrap_or_default().to_string_lossy().to_string();
         self.rel_in_cloud(&if c.folder.is_empty() { file } else { format!("{}/{file}", c.folder) })
     }
+    /// is a full copy of this clip in the cloud (cloud.json's files)? A share link alone isn't one: an AV1 clip's link
+    /// plays a share copy the server deletes when the link ends. 17 Dec 2026 (bug hunt 2, D1): "Only from this PC",
+    /// "Backed up", "Free up space" and the Storage window counted any link as a backup.
+    pub fn backed_up(&self, idx: usize) -> bool {
+        let c = self.clip(idx);
+        let file = c.path.file_name().unwrap_or_default().to_string_lossy().to_string();
+        let r = if c.folder.is_empty() { file } else { format!("{}/{file}", c.folder) }.replace('\\', "/").to_lowercase();
+        self.cloud_sets(|cl, _| cl.contains(&r))
+    }
     /// Echo's delete_clip for these clips: Recycle Bin / Trash, its thumbnails + favourite go, an emptied folder goes.
     /// Cloud clips: only the copy on this PC goes; the clip is put on cloud.json's keep_remote list (like Echo's
     /// "Only from this PC") so it isn't downloaded again. Returns (deleted, first error).
@@ -2291,7 +2313,7 @@ impl LibModel {
             .map(|&i| {
                 let c = self.clip(i);
                 let file = c.path.file_name().unwrap_or_default().to_string_lossy().to_string();
-                DelJob { idx: i, path: c.path.clone(), name: c.name.clone(), cloud: self.in_cloud(i), rel: if c.folder.is_empty() { file } else { format!("{}/{file}", c.folder) } }
+                DelJob { idx: i, path: c.path.clone(), name: c.name.clone(), cloud: self.backed_up(i), rel: if c.folder.is_empty() { file } else { format!("{}/{file}", c.folder) } }
             })
             .collect()
     }
@@ -2415,9 +2437,7 @@ impl LibModel {
             folder: "".into(),
             real: false,
             drop: "".into(),
-            has_img: false,
-            img: Default::default(),
-            merge: Default::default(),
+            ..Default::default()
         };
         // Echo's sidebar: CLIPS (Cloud + Screenshots come with the real port), FOLDERS, TAGS
         let mut nav = vec![
@@ -2453,6 +2473,7 @@ impl LibModel {
             echo_settings().and_then(|v| v.get("folder_alias").cloned()).and_then(|v| serde_json::from_value(v).ok()).unwrap_or_default();
         for (k, f) in folders.iter().enumerate() {
             let icon = if f.contains('/') { None } else { self.game_icon(f, &alias) };
+            let lit = crate::navlight::of_icon(icon.as_ref());
             let depth = f.matches('/').count();
             let label = f.rsplit('/').next().unwrap_or(f);
             let n = all.iter().filter(|c| Self::in_folder(c, f)).count();
@@ -2469,6 +2490,9 @@ impl LibModel {
                 drop: "".into(),
                 has_img: icon.is_some(),
                 img: icon.unwrap_or_default(),
+                lit: lit.is_some(),
+                lit_a: lit.unwrap_or_default().0,
+                lit_b: lit.unwrap_or_default().1,
                 // the right-click menu's "Merge into <folder>" (every other real folder)
                 merge: ModelRc::new(VecModel::from(
                     folders
@@ -2491,9 +2515,7 @@ impl LibModel {
                 folder: "".into(),
                 real: false,
                 drop: "".into(),
-                has_img: false,
-                img: Default::default(),
-                merge: Default::default(),
+                ..Default::default()
             });
         }
         nav
@@ -2938,12 +2960,11 @@ mod patch_tests {
         assert_eq!(s.len(), 4);
         let order = |new: bool| {
             let mut v: Vec<usize> = (0..4).collect();
-            let at = |i: usize| s.get(&i).map_or(all[i].mtime, |x| x.0);
-            let after = |i: usize| s.get(&i).map(|x| x.1);
-            v.sort_by(|&a, &b| if new { at(b).cmp(&at(a)) } else { at(a).cmp(&at(b)) }.then(after(a).cmp(&after(b))));
+            let at = |i: usize| (s.get(&i).map_or(all[i].mtime, |x| x.0), s.get(&i).map(|x| x.1));
+            v.sort_by(|&a, &b| time_order(at(a), at(b), new));
             v
         };
-        assert_eq!(order(true), [3, 0, 1, 2]);
+        assert_eq!(order(true), [3, 2, 1, 0], "Newest: the edits just before their original, the newest edit first");
         assert_eq!(order(false), [0, 1, 2, 3]);
     }
     #[test]

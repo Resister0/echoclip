@@ -1,7 +1,7 @@
 //! Updates that install themselves (Settings > About, on unless switched off): Echo sits in the tray, no game, voice
-//! call, Record, save or upload for ten minutes, and the version has been out long enough on this PC. Echo then
-//! restarts into the tray. Only copies that can replace themselves do it (setup::can_self_update).
-//! The replay buffer starts empty after the restart, so while Echo records the PC has to be unused as well.
+//! call, Record, save or upload for ten minutes, and the version has been out long enough. Echo then restarts into
+//! the tray. Only copies that can replace themselves do it (setup::can_self_update).
+//! The replay buffer starts empty after the restart, so while Echo records nobody may use the PC in those ten minutes.
 use crate::{AppWindow, Ed, Upd};
 use serde_json::json;
 use slint::ComponentHandle;
@@ -9,7 +9,8 @@ use std::cell::{Cell, RefCell};
 use std::time::Duration;
 
 const QUIET_MIN: u32 = 10;
-/// a new version waits this long after Echo first saw it: a broken one can be taken back before everyone has it
+/// a new version waits this long after it came out: a broken one can be taken back before everyone has it. (Counted
+/// from when this PC noticed it, the two hours between checks came on top.)
 const WAIT_STABLE: u64 = 4 * 3600;
 const WAIT_TEST: u64 = 3600;
 /// ... but never longer than this in all, when newer ones keep coming
@@ -40,13 +41,19 @@ pub fn set(key: &str, val: &str) -> bool {
     true
 }
 
-/// What is remembered about the waiting update, with `version` as the newest one: (v, first seen, waiting since, tries).
-fn seen(old: &serde_json::Value, version: &str, now: u64) -> serde_json::Value {
+/// When the server says the version came out ("2026-12-01T00:03:52Z"), in unix seconds. A date I can't read = now.
+fn out_at(date: &str, now: u64) -> u64 {
+    chrono::DateTime::parse_from_rfc3339(date).ok().and_then(|t| u64::try_from(t.timestamp()).ok()).map_or(now, |t| t.min(now))
+}
+
+/// What is remembered about the waiting update, with `version` as the newest one, out since `out`: (v, out or first seen,
+/// waiting since, tries).
+fn seen(old: &serde_json::Value, version: &str, out: u64, now: u64) -> serde_json::Value {
     let same = old["v"].as_str() == Some(version);
     let since = old["since"].as_u64().unwrap_or(now).min(now);
     json!({
         "v": version,
-        "seen": if same { old["seen"].as_u64().unwrap_or(now).min(now) } else { now },
+        "seen": if same { old["seen"].as_u64().unwrap_or(now).min(out).min(now) } else { out.min(now) },
         "since": since,
         "tries": if same { old["tries"].as_u64().unwrap_or(0) } else { 0 },
     })
@@ -59,9 +66,10 @@ fn due(s: &serde_json::Value, now: u64, channel: &str) -> bool {
     s["tries"].as_u64().unwrap_or(0) < TRIES && (now.saturating_sub(seen) >= wait || now.saturating_sub(since) >= WAIT_MOST)
 }
 
-/// setup::check_updates: a newer version is there
-pub fn found(version: &str) {
-    crate::lib_fx::ui_set("auto_upd", seen(&crate::lib_fx::ui_get("auto_upd"), version, unix()));
+/// setup::check_updates: a newer version is there (`date` = when it came out)
+pub fn found(version: &str, date: &str) {
+    let now = unix();
+    crate::lib_fx::ui_set("auto_upd", seen(&crate::lib_fx::ui_get("auto_upd"), version, out_at(date, now), now));
 }
 
 /// setup::check_updates: nothing newer
@@ -129,7 +137,8 @@ fn tick(a: &AppWindow) {
     }
     let w = a.as_weak();
     // the sound devices and the processes are asked on a worker
-    crate::lib_net::bg(pc_quiet, move |why| {
+    // a minute without keys or mouse is enough each time: ten of these in a row are the ten minutes
+    crate::lib_net::bg(|| pc_quiet(60), move |why| {
         ASKING.with(|c| c.set(false));
         let Some(a) = w.upgrade() else { return };
         if let Some(why) = why {
@@ -137,9 +146,10 @@ fn tick(a: &AppWindow) {
         }
         let n = QUIET.with(|q| q.get()) + 1;
         QUIET.with(|q| q.set(n));
-        if n == 1 {
+        // not at the first minute: every short break would be a line in the log
+        if n == QUIET_MIN / 2 {
             WHY.with(|w| w.set(""));
-            echo_core::recorder::log_line(&format!("update: everything is quiet, {v} installs itself in {QUIET_MIN} minutes"));
+            echo_core::recorder::log_line(&format!("update: everything is quiet, {v} installs itself in {} minutes", QUIET_MIN - n));
         }
         // asked once more just before, in case the version was taken back or replaced meanwhile
         if n + 1 == QUIET_MIN {
@@ -152,8 +162,9 @@ fn tick(a: &AppWindow) {
     });
 }
 
-/// No game, call, Record, save, upload or other job of Echo's - and, while it records, nobody at the PC. Else what it is.
-fn pc_quiet() -> Option<&'static str> {
+/// No game, call, Record, save, upload or other job of Echo's - and, while it records, nobody at the PC for `idle_s`
+/// seconds. Else what it is.
+fn pc_quiet(idle_s: u64) -> Option<&'static str> {
     use echo_core::recorder;
     let Some(rec) = crate::rec_core::rec() else { return Some("no recorder") };
     if rec.session_secs().is_some() {
@@ -175,7 +186,7 @@ fn pc_quiet() -> Option<&'static str> {
     let idle = echo_core::linuxutil::idle_seconds;
     #[cfg(not(any(windows, target_os = "linux")))]
     let idle = || 0u64;
-    if rec.is_recording() && idle() < 10 * 60 {
+    if rec.is_recording() && idle() < idle_s {
         return Some("Echo records and the PC is in use");
     }
     None
@@ -192,8 +203,8 @@ fn install(a: &AppWindow) {
     crate::lib_net::bg(
         move || {
             let f = crate::setup::fetch(&u)?;
-            // a game or a call may have started during the download
-            if let Some(why) = pc_quiet() {
+            // a game or a call may have started during the download, or somebody came back
+            if let Some(why) = pc_quiet((QUIET_MIN as u64 - 1) * 60) {
                 return Err(why.to_string());
             }
             crate::setup::report_on_quit();
@@ -207,8 +218,15 @@ fn install(a: &AppWindow) {
                 a.global::<Upd>().set_busy(false);
             };
             match r {
-                Err(e) => log(&e),
+                Err(e) => {
+                    log(&e);
+                    // 16 Dec 2026: the offer may be old (taken back, or the file replaced by a newer build with another
+                    // signature): the next try works from a fresh answer
+                    crate::setup::check_updates(&a, false);
+                }
                 Ok(_) if a.window().is_visible() => log("the window was opened"),
+                // (the installer closes Echo: not in the middle of a save - the next quiet try installs it; bug hunt 2 W4)
+                Ok(_) if crate::rec_core::rec().is_some_and(|r| r.saving()) => log("a clip is being saved"),
                 Ok(f) => {
                     crate::lib_fx::ui_set("quiet_update", json!(unix()));
                     if !crate::setup::run_update(&f, true) {
@@ -241,28 +259,41 @@ mod tests {
     #[test]
     fn waits_then_goes() {
         let h = 3600;
-        let s = seen(&serde_json::Value::Null, "2.0.31", 1000 * h);
+        let s = seen(&serde_json::Value::Null, "2.0.31", 1000 * h, 1000 * h);
         assert!(!due(&s, 1000 * h, "stable") && !due(&s, 1003 * h, "stable") && due(&s, 1004 * h, "stable"));
         assert!(due(&s, 1001 * h, "beta"), "testers get it after an hour");
-        let again = seen(&s, "2.0.31", 1002 * h);
+        let again = seen(&s, "2.0.31", 1002 * h, 1002 * h);
         assert_eq!(again["seen"], s["seen"], "the same version keeps its time");
-        let newer = seen(&s, "2.0.32", 1003 * h);
+        let newer = seen(&s, "2.0.32", 1003 * h, 1003 * h);
         assert!(!due(&newer, 1006 * h, "stable") && due(&newer, 1007 * h, "stable"), "a newer one waits its own time");
-        let last = seen(&seen(&newer, "2.0.33", 1006 * h), "2.0.34", 1009 * h);
+        let last = seen(&seen(&newer, "2.0.33", 1006 * h, 1006 * h), "2.0.34", 1009 * h, 1009 * h);
         assert!(!due(&last, 1011 * h, "stable") && due(&last, 1012 * h, "stable"), "12 hours at most, however many come");
     }
 
     #[test]
+    fn counts_from_the_day_it_came_out() {
+        let (h, now) = (3600, 1_800_000_000);
+        // noticed two hours after it came out: two more to go; noticed days later: right away
+        let s = seen(&serde_json::Value::Null, "2.0.31", now - 2 * h, now);
+        assert!(!due(&s, now + h, "stable") && due(&s, now + 2 * h, "stable") && due(&s, now, "dev"));
+        assert!(due(&seen(&serde_json::Value::Null, "2.0.31", now - 72 * h, now), now, "stable"));
+        // the server's date: read, never later than now, and no date = from now on
+        assert_eq!(out_at("2026-12-01T00:03:52Z", now), 1_796_083_432);
+        assert_eq!(out_at("2099-01-01T00:00:00Z", now), now);
+        assert_eq!((out_at("", now), out_at("soon", now)), (now, now));
+    }
+
+    #[test]
     fn three_tries_per_version() {
-        let mut s = seen(&serde_json::Value::Null, "2.0.31", 0);
+        let mut s = seen(&serde_json::Value::Null, "2.0.31", 0, 0);
         s["tries"] = json!(3);
         assert!(!due(&s, 100 * 3600, "stable"));
-        assert!(due(&seen(&s, "2.0.32", 80 * 3600), 110 * 3600, "stable"), "a new version starts over");
+        assert!(due(&seen(&s, "2.0.32", 80 * 3600, 80 * 3600), 110 * 3600, "stable"), "a new version starts over");
     }
 
     #[test]
     fn a_clock_set_back_waits_again() {
-        let s = seen(&json!({"v": "2.0.31", "seen": 9_000_000, "since": 9_000_000}), "2.0.31", 1000);
+        let s = seen(&json!({"v": "2.0.31", "seen": 9_000_000, "since": 9_000_000}), "2.0.31", 1000, 1000);
         assert!(!due(&s, 1000, "stable") && due(&s, 1000 + WAIT_STABLE, "stable"));
     }
 }

@@ -1,0 +1,73 @@
+// A line of the clips' and folders' right-click menus (and its separator), with the icon in front: the same look as
+// the top bar's menus. Moved out of library.slint on 21 Dec 2026, when the lines got their icons.
+import { T, Icon } from "theme.slint";
+
+// drawings from the shared icon list that Ic doesn't have
+export global CtxIc {
+    out property <string> av1: "M4 14l4-4 4 4 8-8 M14 6h6v6"; // convert to AV1, make smaller
+    out property <string> open: "M7 17L17 7M8 7h9v9"; // opens outside Echo
+    out property <string> combine: "M4 6h6a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1z M15 6h6a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1h-6a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1z M11 12h3";
+}
+
+// one line of Echo's #ectx menu: 13 px, padding 7 10, radius 7, hover = panel2; .warn = red; .main = bold
+export component CtxRow inherits Rectangle {
+    in property <string> text;
+    in property <string> icon;      // 16 px in front, in the dim text colour
+    in property <string> right;     // e.g. "›" for a sub-list
+    in property <bool> warn;
+    in property <bool> dead;        // shown, does nothing (Echo's "Already AV1" line)
+    callback clicked;
+    height: 30px;
+    border-radius: T.r-s;
+    background: ta.has-hover && !root.dead ? T.panel2 : transparent;
+    ta := TouchArea {
+        mouse-cursor: root.dead ? MouseCursor.default : MouseCursor.pointer;
+        clicked => {
+            if (!root.dead) {
+                root.clicked();
+            }
+        }
+    }
+    HorizontalLayout {
+        padding-left: 10px;
+        padding-right: 10px;
+        spacing: 10px;
+        if root.icon != "": Rectangle {
+            width: 16px;
+            Icon {
+                y: (parent.height - self.height) / 2;
+                width: 16px;
+                height: 16px;
+                commands: root.icon;
+                stroke: root.warn ? #ff8a8a : T.muted;
+                opacity: root.dead ? 0.6 : 1;
+            }
+        }
+        Text {
+            text: root.text;
+            font-size: T.fs-s;
+            color: root.dead ? T.muted : root.warn ? #ff8a8a : T.text;
+            vertical-alignment: center;
+            overflow: elide;
+            horizontal-stretch: 1;
+        }
+        if root.right != "": Text {
+            text: root.right;
+            font-size: T.fs-s;
+            color: T.muted;
+            vertical-alignment: center;
+        }
+    }
+}
+
+// #ectx hr
+export component CtxSep inherits Rectangle {
+    height: 9px;
+    Rectangle {
+        x: 2px;
+        width: parent.width - 4px;
+        height: 1phx;
+        background: T.line;
+    }
+}
+

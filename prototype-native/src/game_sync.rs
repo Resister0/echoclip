@@ -171,7 +171,16 @@ pub fn soon() {
         return;
     }
     crate::lib_net::bg(
-        move || run(&token),
+        move || {
+            let changed = run(&token);
+            // the account's share links, once per sign-in (signing out had emptied them on this PC)
+            if let Some(r) = crate::rec_core::rec() {
+                if let Err(e) = r.ec_links_restore() {
+                    crate::lib_net::log_line(&format!("cloud: share links not read back: {e}"));
+                }
+            }
+            changed
+        },
         |changed| {
             BUSY.with(|b| b.set(false));
             if changed {

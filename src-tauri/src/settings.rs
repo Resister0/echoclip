@@ -23,6 +23,27 @@ pub struct GameRule {
     pub folder: bool,
 }
 
+/// A game added by hand (Settings > Games > Add a game): its program, so Echo treats it as a game even in a window.
+#[derive(Serialize, Deserialize, Clone, PartialEq, Debug, Default)]
+#[serde(default)]
+pub struct MyGame {
+    /// the program's file name without ".exe", lower case ("mygame")
+    pub exe: String,
+    /// the name clips and the game folder get
+    pub name: String,
+}
+
+/// An app you put on a sound track yourself (Settings > Audio > Add an app).
+#[derive(Serialize, Deserialize, Clone, PartialEq, Debug, Default)]
+#[serde(default)]
+pub struct MyApp {
+    /// the program's file name without ".exe", lower case ("sonora"); on Linux the stream's name when it has no program
+    pub exe: String,
+    pub name: String,
+    /// "music", "voice" or "browser"
+    pub track: String,
+}
+
 /// One cloud account: provider ("filen", "gdrive", "mega", "pcloud", "webdav", "sftp", "s3", "folder"),
 /// a label for the UI (email / server), and the folder inside it that holds Echo/.
 #[derive(Serialize, Deserialize, Clone, PartialEq, Debug, Default)]
@@ -59,18 +80,29 @@ pub struct Settings {
     pub mic_volume: f32,
     /// microphone name ("" = Windows default recording device)
     pub mic_device: String,
+    /// GitHub #6 (10 Dec 2026, recorder/outdev.rs): the output device desktop sound comes from ("" = the system default)
+    /// and the one voice chat comes from ("" = voice apps by name, as before) - for Wave Link, Sonar, VoiceMeeter...
+    pub desktop_device: String,
+    pub voice_device: String,
     /// extra audio tracks for the game, Discord and browsers (Windows 10 2004+ per-app capture)
     pub app_tracks: bool,
     pub clips_dir: String,
     /// 0 = unlimited
     pub max_storage_gb: u32,
     pub start_with_windows: bool,
+    /// Windows: Echo runs as administrator, so its keys reach games that do (adminrun.rs)
+    pub run_as_admin: bool,
+    /// Windows: when a game runs as administrator and Echo doesn't, Echo restarts itself with admin rights
+    /// (one Windows prompt, starts in the tray) - adminrun.rs, 18 Dec 2026
+    pub auto_elevate: bool,
     pub start_minimized: bool,
     pub close_to_tray: bool,
     /// Discord status "Playing Echo / Clipping <game>" (discord.rs)
     pub discord_presence: bool,
     /// only while a game is detected (off = all the time Echo runs, the default)
     pub discord_game_only: bool,
+    /// the FiveM server and the Counter-Strike 2 mode in the status (playinfo.rs)
+    pub discord_details: bool,
     pub sound_on_save: bool,
     pub sound_on_fail: bool,
     /// 0..1
@@ -81,6 +113,9 @@ pub struct Settings {
     pub game_folders: bool,
     /// speech model for auto captions: "base" (fast, ~150 MB) or "small" (more accurate, ~470 MB)
     pub caption_model: String,
+    /// "Echo Clip It" (18 Dec 2026): saying "Echo clip it" / "Echo clip that" in the mic saves a clip like a key
+    /// (voicecmd/)
+    pub voice_clip: bool,
     /// screenshot hotkey ("" = off)
     pub screenshot_key: String,
     /// hotkey that drops a bookmark into the buffer ("" = off)
@@ -93,6 +128,9 @@ pub struct Settings {
     pub idle_pause_min: u32,
     /// what the plain Copy button does: "full", "free", "basic", "nitro" or "custom"
     pub copy_default: String,
+    /// the Copy menu's caps for copies that have to fit a size: height 1080 / 720 / 480 and 30 / 60 fps (0 = Auto)
+    pub fit_res: u32,
+    pub fit_fps: u32,
     /// Discord upload limits in MB for the Copy menu
     pub discord_free_mb: f64,
     pub discord_basic_mb: f64,
@@ -108,7 +146,10 @@ pub struct Settings {
     pub sound_on_shot: bool,
     /// warning sound when the recorder stops by itself
     pub sound_on_stop: bool,
-    /// custom .wav per event ("saved", "failed", "mark", "shot", "stopped"); missing = built-in sound
+    /// auto-clips: "auto" (a sound of their own), "saved" (the one of a clip), "off"; with a volume of its own
+    pub auto_sound: String,
+    pub auto_volume: f32,
+    /// custom .wav per event ("saved", "failed", "mark", "shot", "stopped", "auto"); missing = built-in sound
     pub sound_files: std::collections::BTreeMap<String, String>,
     /// hotkey that starts / stops a long (full-session) recording ("" = off)
     pub session_key: String,
@@ -123,6 +164,12 @@ pub struct Settings {
     pub mic_mute_key: String,
     /// hotkey that shows Echo's window / sends it back to the tray ("" = off)
     pub show_key: String,
+    /// keys on clips (21 Dec 2026): note W A S D and a few more keys and mouse buttons while a game is in front, to draw
+    /// them on clips. Off until turned on (keytrail.rs).
+    pub keys_on_clips: bool,
+    /// how the keys look on a clip: "keyboard" (the little keyboard and mouse, lit), "pressed" (only what's down, fading),
+    /// "lanes" (a bar per key for how long it was held); "" = keyboard
+    pub keys_look: String,
     /// privacy hotkey: pauses recording and empties the replay buffer, press again to record again ("" = off;
     /// 29 Nov 2026, from iKoch)
     pub privacy_key: String,
@@ -133,14 +180,20 @@ pub struct Settings {
     /// push-to-talk: mic is only recorded while this key is held
     pub push_to_talk: bool,
     pub ptt_key: String,
+    /// a second and third push-to-talk key (8 Dec 2026: a game's voice chat and its radio). Fields of their own, so
+    /// an older Echo reading the file still finds its one key
+    pub ptt_key2: String,
+    pub ptt_key3: String,
     /// remove background noise (keyboard, fans) from the mic
     pub mic_denoise: bool,
     /// delete clips older than this many days (0 = never); favourites are kept
     pub cleanup_days: u32,
     /// library view: "grid" or "list"
     pub lib_view: String,
-    /// monitor to record (device name like "\\.\DISPLAY2"; "" = primary)
+    /// monitor to record: Windows device name like "\\.\DISPLAY2", Linux connector like "DP-2" (linuxmon.rs); "" = the main one
     pub monitor: String,
+    /// Windows: the graphics card that encodes, by maker ("10de"; "" = Auto, the monitor's card) - encgpu.rs
+    pub encoder_gpu: String,
     /// "screen" = whole monitor, "game" = only the game window while a game runs
     pub capture: String,
     /// "h264" (plays everywhere), "hevc" (smaller), "av1" (smallest, newest GPUs)
@@ -182,6 +235,10 @@ pub struct Settings {
     pub cloud_free_after: bool,
     /// cloud share links expire after this many days (0 = never)
     pub link_days: u32,
+    /// uploads (cloud, share links) use at most this many Mbit/s; 0 = as fast as the line goes
+    pub up_limit: u32,
+    /// Echo Premium: copies in Echo Cloud keep up to 1440 lines (off = 1080)
+    pub cloud_1440: bool,
     /// with several clouds: where new uploads go. "" = the one with the most free space (old behaviour),
     /// "echocloud" = Echo Cloud while it has room (Discord share links), or a cloud account id ("3")
     pub cloud_target: String,
@@ -195,6 +252,13 @@ pub struct Settings {
     pub folder_alias: std::collections::BTreeMap<String, String>,
     /// apps you removed from "Your games" and never wants treated as a game
     pub not_games: Vec<String>,
+    /// games added by hand (8 Dec 2026: a player's game was never noticed - not full screen, not on Echo's list)
+    pub my_games: Vec<MyGame>,
+    /// apps put on a sound track by hand (Settings > Audio > Add an app; recorder/myapps.rs)
+    pub my_apps: Vec<MyApp>,
+    /// a full-screen program Echo doesn't know counts as a game (off = only Echo's known games + my_games; 8 Dec 2026,
+    /// a player: "annoyed that it starts recording anything that has been fullscreened")
+    pub fullscreen_games: bool,
     /// the first-start setup was shown
     pub setup_done: bool,
     /// re-encode clips older than shrink_days to about half their size while the PC is idle
@@ -216,6 +280,9 @@ pub struct Settings {
     /// 0 = file from before the Linux screenshot key moved off Shift+F10 (migrated once in load())
     #[serde(default)]
     pub shot_key_v: u32,
+    /// 0 = file from before "Pause when idle" was on by default (migrated once in load())
+    #[serde(default)]
+    pub idle_v: u32,
     /// password of the encrypted rclone cloud config (echo.conf, Windows); made by Echo, never shown
     pub rclone_pass: String,
     /// controller combo that saves a clip (XInput bits, 0 = off) and its length (0 = first hotkey's length)
@@ -237,6 +304,10 @@ pub struct Settings {
     /// Settings > Quality > Recording (29 Nov 2026): what the Record button records with. ""/0 = the same as
     /// Clipping. A recording restarts the recorder once with these (recorder.rs REC_MODE) and back on Stop.
     pub rec_resolution: String,
+    /// Record starts by itself when a game opens and saves when it closes (autorec.rs in the app)
+    pub auto_record: bool,
+    /// ... this many seconds after the game opened (0 = right away)
+    pub auto_record_wait: u32,
     pub rec_fps: u32,
     /// bitrate in kbps (CBR / VBR average); 0 = Clipping's
     pub rec_kbps: u32,
@@ -259,9 +330,6 @@ pub struct Settings {
 
 impl Default for Settings {
     fn default() -> Self {
-        let home = std::env::var("USERPROFILE")
-            .or_else(|_| std::env::var("HOME"))
-            .unwrap_or_else(|_| ".".into());
         Settings {
             hotkeys: vec![
                 ClipHotkey { keys: "Alt+F10".into(), seconds: 30 },
@@ -275,28 +343,37 @@ impl Default for Settings {
             mic: true,
             mic_volume: 1.0,
             mic_device: String::new(),
+            desktop_device: String::new(),
+            voice_device: String::new(),
             app_tracks: true,
-            clips_dir: PathBuf::from(home).join("Videos").join("EchoClips").to_string_lossy().into(),
+            clips_dir: videos_dir().join("EchoClips").to_string_lossy().into(),
             max_storage_gb: 0,
             start_with_windows: false,
+            run_as_admin: false,
+            auto_elevate: false,
             start_minimized: false,
             close_to_tray: true,
             discord_presence: true,
             discord_game_only: false,
+            discord_details: true,
             sound_on_save: true,
             sound_on_fail: true,
             sound_volume: 0.6,
             name_by_game: true,
             game_folders: true,
             caption_model: "base".into(),
+            voice_clip: false,
             // Linux: Shift+F10 opens context menus in GTK/KDE apps and clashed with the developer's screenshot tool
             screenshot_key: if cfg!(target_os = "linux") { "Alt+F12" } else { "Shift+F10" }.into(),
             shot_key_v: 1,
+            idle_v: 1,
             bookmark_key: "Shift+F9".into(),
             show_overlay: true,
             on_this_day: true,
-            idle_pause_min: 0,
+            idle_pause_min: 10,
             copy_default: "full".into(),
+            fit_res: 0,
+            fit_fps: 0,
             discord_free_mb: 20.0,
             discord_basic_mb: 50.0,
             discord_nitro_mb: 1000.0,
@@ -307,6 +384,8 @@ impl Default for Settings {
             sound_on_mark: true,
             sound_on_shot: true,
             sound_on_stop: true,
+            auto_sound: "auto".into(),
+            auto_volume: 0.5,
             sound_files: Default::default(),
             session_key: String::new(),
             r2_account: String::new(),
@@ -316,16 +395,23 @@ impl Default for Settings {
             r2_url: String::new(),
             mic_mute_key: String::new(),
             show_key: String::new(),
+            keys_on_clips: false,
+            keys_look: String::new(),
             privacy_key: String::new(),
             clear_after_clip: false,
             language: String::new(),
             push_to_talk: false,
             ptt_key: String::new(),
+            ptt_key2: String::new(),
+            ptt_key3: String::new(),
             mic_denoise: true,
             cleanup_days: 0,
             lib_view: "grid".into(),
             folder_alias: Default::default(),
             not_games: Vec::new(),
+            my_games: Vec::new(),
+            my_apps: Vec::new(),
+            fullscreen_games: true,
             setup_done: false,
             shrink_old: false,
             shrink_days: 30,
@@ -345,6 +431,7 @@ impl Default for Settings {
             theme_bg: String::new(),
             theme_hi: String::new(),
             monitor: String::new(),
+            encoder_gpu: String::new(),
             mix_mode: "all".into(),
             vol_game: 1.0,
             vol_discord: 1.0,
@@ -357,6 +444,8 @@ impl Default for Settings {
             mic_mono: false,
             cloud_free_after: false,
             link_days: 0,
+            up_limit: 0,
+            cloud_1440: false,
             cloud_target: String::new(),
             auto_copy_link: false,
             link_v: 1,
@@ -375,6 +464,8 @@ impl Default for Settings {
             channel_pass: String::new(),
             rec_resolution: String::new(),
             rec_fps: 0,
+            auto_record: false,
+            auto_record_wait: 0,
             rec_kbps: 0,
             rec_rc: String::new(),
             rec_max_kbps: 0,
@@ -403,6 +494,36 @@ const DIR_MARK: &str = ".echo-folder";
 
 fn dir_base() -> PathBuf {
     std::env::var("APPDATA").map(PathBuf::from).unwrap_or_else(|_| std::env::temp_dir())
+}
+
+/// The user's Videos folder: Linux = XDG_VIDEOS_DIR (user-dirs.dirs: "~/Vidéos", "~/Видео" on a translated system),
+/// else ~/Videos. 17 Dec 2026: "~/Videos" was hard-coded - in the Flatpak on a French or German PC that folder is
+/// outside what the sandbox may write, so every save failed. Windows stays ~/Videos on purpose: its Videos known folder
+/// is often inside OneDrive, which would upload every clip.
+pub fn videos_dir() -> PathBuf {
+    let home = PathBuf::from(std::env::var("USERPROFILE").or_else(|_| std::env::var("HOME")).unwrap_or_else(|_| ".".into()));
+    #[cfg(target_os = "linux")]
+    {
+        if let Some(d) = std::env::var("XDG_VIDEOS_DIR").ok().filter(|d| !d.is_empty()) {
+            return PathBuf::from(d);
+        }
+        // the Flatpak's XDG_CONFIG_HOME is its own; the host's user-dirs.dirs is shown in the sandbox at ~/.config
+        let cfg = std::env::var("XDG_CONFIG_HOME").ok().filter(|d| !d.is_empty()).map(PathBuf::from);
+        for f in cfg.into_iter().chain([home.join(".config")]).map(|d| d.join("user-dirs.dirs")) {
+            if let Some(d) = fs::read_to_string(&f).ok().and_then(|t| videos_in_user_dirs(&t, &home)) {
+                return d;
+            }
+        }
+    }
+    home.join("Videos")
+}
+
+/// XDG_VIDEOS_DIR from a user-dirs.dirs text ("$HOME/Vidéos"); None when missing or it is the home folder itself
+/// (the spec's way to say "no Videos folder")
+pub fn videos_in_user_dirs(text: &str, home: &std::path::Path) -> Option<PathBuf> {
+    let v = text.lines().map(str::trim).find_map(|l| l.strip_prefix("XDG_VIDEOS_DIR="))?.trim().trim_matches('"');
+    let p = if let Some(r) = v.strip_prefix("$HOME") { home.join(r.trim_start_matches('/')) } else { PathBuf::from(v) };
+    (p.is_absolute() && p != home).then_some(p)
 }
 
 /// Echo's folder (settings.json, games.json, icons, stickers, ffmpeg, whisper, rclone, ...). Worked out on every call
@@ -499,10 +620,8 @@ impl Settings {
     pub fn load() -> Self {
         // 11 Nov 2026: a UTF-8 byte-order mark (Windows PowerShell 5 `Set-Content -Encoding utf8`, some editors)
         // made serde refuse the file = defaults: Videos\EchoClips, signed out, and the next save overwrote it all
-        let mut s: Self = fs::read_to_string(Self::path())
-            .ok()
-            .and_then(|s| serde_json::from_str(s.trim_start_matches('\u{feff}')).ok())
-            .unwrap_or_default();
+        // 16 Dec 2026: a damaged file reads the copy from the last save (safesave.rs)
+        let mut s: Self = crate::safesave::read(&Self::path()).and_then(|t| Self::from_text(&t)).unwrap_or_default();
         // sign-in token and keys are saved encrypted (see `secret`); older files have them in plain text
         let plain = [&s.ec_token, &s.r2_key, &s.r2_secret, &s.rclone_pass].iter()
             .any(|v| !v.is_empty() && !v.starts_with(secret::PFX) && !v.starts_with(secret::KS));
@@ -559,11 +678,52 @@ impl Settings {
             s.shot_key_v = 1;
             let _ = s.save();
         }
+        // Dec 2026: "Pause when idle" after 10 min for everyone who had left it at Never (the default then): a PC left on
+        // with Echo kept writing the buffer all day. It never pauses during a game or a voice call.
+        if s.idle_v < 1 {
+            if s.idle_pause_min == 0 {
+                s.idle_pause_min = 10;
+            }
+            s.idle_v = 1;
+            let _ = s.save();
+        }
+        crate::net::set_up_limit(s.up_limit);
         s
     }
 
+    /// 17 Dec 2026 (bug hunt 2, F1): one value of the wrong type (a Discord limit typed as "inf" was saved as null)
+    /// made the whole file fail and gave every default - the next save then wrote them over the user's settings.
+    /// Now only the keys that don't fit fall back to their default (and are logged).
+    pub fn from_text(t: &str) -> Option<Self> {
+        let v: serde_json::Value = serde_json::from_str(t.trim_start_matches('\u{feff}')).ok()?;
+        if let Ok(s) = serde_json::from_value(v.clone()) {
+            return Some(s);
+        }
+        let mut base = serde_json::to_value(Self::default()).ok()?;
+        let (Some(file), Some(map)) = (v.as_object(), base.as_object_mut()) else { return None };
+        let mut bad = vec![];
+        for (k, val) in file {
+            let old = map.insert(k.clone(), val.clone());
+            if serde_json::from_value::<Self>(serde_json::Value::Object(map.clone())).is_err() {
+                bad.push(k.as_str());
+                match old {
+                    Some(o) => { map.insert(k.clone(), o); }
+                    None => { map.remove(k); }
+                }
+            }
+        }
+        crate::recorder::log_line(&format!("settings: {} had a value Echo can't use - back to the default: {}", Self::path().display(), bad.join(", ")));
+        serde_json::from_value(base).ok()
+    }
+
     pub fn save(&self) -> Result<(), String> {
+        crate::net::set_up_limit(self.up_limit);
         let p = Self::path();
+        // 17 Dec 2026 (bug hunt 2, F3): as the window's save does - never over a file that's held or damaged, and the
+        // keys only the window keeps come from the good copy (the damaged main file gave none: they were lost)
+        if crate::safesave::unreadable(&p) {
+            return Err("settings.json can't be read just now - not saved".into());
+        }
         if let Some(d) = p.parent() {
             fs::create_dir_all(d).map_err(|e| e.to_string())?;
         }
@@ -572,17 +732,29 @@ impl Settings {
             *v = secret::protect(n, v);
         }
         let mut all = serde_json::to_value(&out).map_err(|e| e.to_string())?;
-        keep_other_keys(&mut all, &fs::read_to_string(&p).unwrap_or_default());
+        keep_other_keys(&mut all, &crate::safesave::read(&p).unwrap_or_default());
         // write next to it, then swap: a crash mid-write can't leave a half settings file
         let tmp = p.with_extension("json.tmp");
-        fs::write(&tmp, serde_json::to_string_pretty(&all).unwrap()).map_err(|e| e.to_string())?;
+        crate::safesave::write(&p, &tmp, &serde_json::to_string_pretty(&all).map_err(|e| e.to_string())?).map_err(|e| e.to_string())?; // flushed, .bak kept
         secret::private_file(&tmp);
         fs::rename(&tmp, &p).or_else(|_| fs::copy(&tmp, &p).map(|_| ()).and_then(|_| fs::remove_file(&tmp))).map_err(|e| e.to_string())
+    }
+
+    /// the push-to-talk keys that are set (up to three), first one first
+    pub fn ptt_keys(&self) -> Vec<&str> {
+        [self.ptt_key.as_str(), self.ptt_key2.as_str(), self.ptt_key3.as_str()].into_iter().filter(|k| !k.is_empty()).collect()
     }
 
     /// Longest clip any hotkey can ask for = how much the buffer must hold.
     pub fn buffer_seconds(&self) -> u32 {
         self.hotkeys.iter().map(|h| h.seconds).max().unwrap_or(30).clamp(10, 1800)
+    }
+
+    /// The replay buffer while Record runs with its own settings: clips still work, but the buffer takes no more space
+    /// than the Clipping one (a 200 Mbps Record with a 5 min buffer would be 7.5 GB, in RAM on Linux) - at least 30 s.
+    pub fn rec_buffer_seconds(&self) -> u32 {
+        let (secs, clip, rec) = (self.buffer_seconds(), self.bitrate_mbps.max(1), self.for_recording().bitrate_mbps.max(1));
+        (secs as u64 * clip as u64 / rec as u64).clamp(30.min(secs as u64), secs as u64) as u32
     }
 
     /// Folder a game's clips go into (after renames / merges); "" = main folder.
@@ -647,9 +819,12 @@ impl Settings {
             || self.desktop_audio != new.desktop_audio
             || self.mic != new.mic
             || self.mic_device != new.mic_device
+            || self.desktop_device != new.desktop_device
+            || self.voice_device != new.voice_device
             || self.app_tracks != new.app_tracks
             || self.mic_denoise != new.mic_denoise
             || self.monitor != new.monitor
+            || self.encoder_gpu != new.encoder_gpu
             || self.capture != new.capture
             || self.codec != new.codec
             || self.buffer_seconds() != new.buffer_seconds()
@@ -702,7 +877,7 @@ pub mod secret {
             if v.is_empty() {
                 // couldn't read it this run: keep the mark; signed out for real: remove it from the keyring
                 if is_down(name) { return KS.into(); }
-                if last(name).map_or(false, |l| !l.is_empty()) { crate::keyring_linux::delete(name); set_last(name, ""); }
+                if last(name).is_some_and(|l| !l.is_empty()) { crate::keyring_linux::delete(name); set_last(name, ""); }
                 return String::new();
             }
             if !available() { return v.to_string(); }
@@ -758,19 +933,23 @@ pub mod secret {
         use windows::Win32::Security::Cryptography::{CryptProtectData, CryptUnprotectData, CRYPTPROTECT_UI_FORBIDDEN, CRYPT_INTEGER_BLOB};
 
         fn take(out: CRYPT_INTEGER_BLOB) -> Vec<u8> {
+            // SAFETY: CryptProtectData / CryptUnprotectData filled `out` with a block of cbData bytes that we own until LocalFree.
             let v = unsafe { std::slice::from_raw_parts(out.pbData, out.cbData as usize) }.to_vec();
+            // SAFETY: the block from CryptProtectData / CryptUnprotectData, freed once, after the copy.
             unsafe { let _ = LocalFree(HLOCAL(out.pbData as *mut core::ffi::c_void)); }
             v
         }
         pub fn protect(data: &[u8]) -> Option<Vec<u8>> {
             let inp = CRYPT_INTEGER_BLOB { cbData: data.len() as u32, pbData: data.as_ptr() as *mut u8 };
             let mut out = CRYPT_INTEGER_BLOB::default();
+            // SAFETY: inp points at `data`, which outlives the call; Windows allocates `out`.
             unsafe { CryptProtectData(&inp, windows::core::w!("Echo"), None, None, None, CRYPTPROTECT_UI_FORBIDDEN, &mut out) }.ok()?;
             Some(take(out))
         }
         pub fn unprotect(data: &[u8]) -> Option<Vec<u8>> {
             let inp = CRYPT_INTEGER_BLOB { cbData: data.len() as u32, pbData: data.as_ptr() as *mut u8 };
             let mut out = CRYPT_INTEGER_BLOB::default();
+            // SAFETY: inp points at `data`, which outlives the call; Windows allocates `out`.
             unsafe { CryptUnprotectData(&inp, None, None, None, None, CRYPTPROTECT_UI_FORBIDDEN, &mut out) }.ok()?;
             Some(take(out))
         }
@@ -796,8 +975,28 @@ fn keep_other_keys(new: &mut serde_json::Value, file: &str) {
     }
 }
 
+/// the settings key a push-to-talk button in Settings > Hotkeys writes ("ptt" / "ptt2" / "ptt3"), None for others
+pub fn ptt_slot(id: &str) -> Option<&'static str> {
+    match id {
+        "ptt" => Some("ptt_key"),
+        "ptt2" => Some("ptt_key2"),
+        "ptt3" => Some("ptt_key3"),
+        _ => None,
+    }
+}
+
 #[cfg(test)]
 mod folder_tests {
+    #[test]
+    fn the_videos_folder_follows_user_dirs() {
+        let home = std::path::Path::new("/home/ana");
+        assert_eq!(super::videos_in_user_dirs("XDG_DESKTOP_DIR=\"$HOME/Bureau\"\nXDG_VIDEOS_DIR=\"$HOME/Vidéos\"\n", home),
+            Some(home.join("Vidéos")));
+        assert_eq!(super::videos_in_user_dirs("XDG_VIDEOS_DIR=\"/data/Видео\"", home), Some("/data/Видео".into()));
+        assert_eq!(super::videos_in_user_dirs("XDG_VIDEOS_DIR=\"$HOME/\"", home), None, "the home folder = none");
+        assert_eq!(super::videos_in_user_dirs("# nothing\n", home), None);
+    }
+
     use super::*;
 
     fn scratch(name: &str) -> PathBuf {
@@ -888,6 +1087,16 @@ mod folder_tests {
 mod recording_tests {
     use super::*;
 
+    #[test]
+    fn up_to_three_push_to_talk_keys_count() {
+        let mut s = Settings::default();
+        assert!(s.ptt_keys().is_empty());
+        s.ptt_key = "KeyV".into();
+        s.ptt_key3 = "F14".into();
+        assert_eq!(s.ptt_keys(), vec!["KeyV", "F14"], "an empty middle one is skipped");
+        assert_eq!((ptt_slot("ptt2"), ptt_slot("mute")), (Some("ptt_key2"), None));
+    }
+
     /// 29 Nov 2026: Settings > Quality > Recording - empty = Clipping's settings, no extra recorder start
     #[test]
     fn recording_falls_back_to_clipping() {
@@ -911,6 +1120,22 @@ mod recording_tests {
         s.rec_kbps = 20_000;
         let r = s.for_recording();
         assert_eq!((r.rc.kbps, r.rc.max_kbps, r.bitrate_mbps), (20_000, 30_000, 30));
+
+    }
+
+    #[test]
+    fn record_buffer_takes_no_more_space_than_the_clip_one() {
+        let mut s = Settings::default();
+        s.hotkeys.truncate(1);
+        s.hotkeys[0].seconds = 300;
+        s.bitrate_mbps = 20;
+        assert_eq!(s.rec_buffer_seconds(), 300, "same bitrate: the whole buffer");
+        s.rec_kbps = 200_000;
+        assert_eq!(s.rec_buffer_seconds(), 30, "ten times the bitrate: a tenth, at least 30 s");
+        s.rec_kbps = 40_000;
+        assert_eq!(s.rec_buffer_seconds(), 150);
+        s.hotkeys[0].seconds = 20;
+        assert_eq!(s.rec_buffer_seconds(), 20, "never longer than the clip buffer");
     }
 
     #[test]
@@ -920,5 +1145,30 @@ mod recording_tests {
         assert_eq!(v, serde_json::json!({"language": "de", "setup_done": true, "lang_asked": true, "theme_rgb": ["accent"]}));
         keep_other_keys(&mut v, "not json");
         assert_eq!(v["language"], "de");
+    }
+}
+
+#[cfg(test)]
+mod tolerant_load_tests {
+    use super::Settings;
+
+    #[test]
+    fn a_bad_value_resets_only_that_key() {
+        let t = r#"{"clips_dir":"D:\\Clips","discord_free_mb":null,"hotkeys":[{"keys":"Ctrl+F9","seconds":45}]}"#;
+        let s = Settings::from_text(t).expect("still read");
+        assert_eq!(s.clips_dir, "D:\\Clips");
+        assert_eq!(s.discord_free_mb, Settings::default().discord_free_mb);
+        assert_eq!(s.hotkeys[0].keys, "Ctrl+F9");
+        assert!(Settings::from_text("[1,2]").is_none(), "not an object: as before");
+    }
+}
+
+#[cfg(test)]
+mod auto_elevate_tests {
+    use super::Settings;
+
+    #[test]
+    fn auto_elevation_is_off_by_default() {
+        assert!(!Settings::default().auto_elevate, "restarting Echo mid-game drops the replay buffer; it is opt-in");
     }
 }

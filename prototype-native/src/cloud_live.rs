@@ -11,11 +11,10 @@
 //! - the sidebar's extra health lines: GPU busy, cloud busy %, cloud usage (drawHealth)
 use crate::cloud::{cloud_only, rel_of};
 use crate::{AppWindow, Lib, Play};
-use echo_core::recorder::{Recorder, UP_CANCEL, UP_PROGRESS};
+use echo_core::recorder::{Recorder, UP_PROGRESS};
 use slint::ComponentHandle;
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
-use std::sync::atomic::Ordering;
 use std::time::{Duration, Instant};
 
 fn lib() -> Option<Rc<crate::library::LibModel>> {
@@ -53,6 +52,8 @@ struct UpState {
     idx: Option<usize>,
     /// UpProgress.stage last seen: a new step restarts the "(N s)" count and the time-left guess
     stage: String,
+    /// this clip had a copy made first: the bar is then one line for both (copy 0-80 %, upload the rest)
+    copied: bool,
 }
 
 thread_local! {
@@ -219,7 +220,7 @@ pub fn player_tick(a: &AppWindow, m: Option<&crate::mpv::Mpv>, open: Option<usiz
 /// `dest` = the cloud ("Google Drive"). None = no such step (uploading / getting ready).
 pub fn stage_text(stage: &str, dest: &str) -> Option<String> {
     match stage {
-        "h264" | "convert" => Some("Converting AV1 to H.264 so it plays everywhere".into()),
+        "h264" | "convert" => Some("Converting AV1 to H.264".into()),
         "smaller" => Some("Making a smaller copy for Echo Cloud".into()),
         "fetch" => Some(format!("Downloading from {} to make a share copy", if dest.is_empty() { "the cloud" } else { dest })),
         _ => None,
@@ -258,6 +259,7 @@ fn up_tick(a: &AppWindow) {
             u.last = p.rel.clone();
             u.t0 = Some(Instant::now());
             u.idx = None;
+            u.copied = false;
         }
         if p.stage != u.stage {
             u.stage = p.stage.clone();
@@ -301,6 +303,11 @@ fn up_tick(a: &AppWindow) {
         0.0
     };
     let pc = (f * 100.0).round();
+    // 3 Dec 2026: the card's and the player's bar is ONE line for copy + upload (it ran 0-100 % for the copy and then
+    // started again from 0 for the upload); the box text keeps each step's own numbers
+    let copied = UP.with(|u| { let mut u = u.borrow_mut(); u.copied |= making; u.copied });
+    let bar = if making { f * 0.8 } else if copied { 0.8 + f * 0.2 } else { f };
+    let bpc = (bar * 100.0).round();
     let secs = t0.elapsed().as_secs_f64();
     let left = (f > 0.03).then(|| secs * (1.0 - f) / f).filter(|l| *l > 1.0);
     let name = p.rel.rsplit('/').next().unwrap_or(&p.rel);
@@ -349,12 +356,12 @@ fn up_tick(a: &AppWindow) {
         .unwrap_or(-1);
     lb.set_up_row(row);
     lb.set_up_home(home);
-    lb.set_up_pct(f as f32);
+    lb.set_up_pct(bar as f32);
     lb.set_up_label(
         if p.got > 0 {
-            format!("☁ Uploading {pc:.0}%")
+            format!("☁ Uploading {bpc:.0}%")
         } else if making {
-            format!("☁ {} {pc:.0}%", stage_short(&p.stage))
+            format!("☁ {} {bpc:.0}%", stage_short(&p.stage))
         } else {
             "☁ Getting ready…".to_string()
         }
@@ -374,7 +381,7 @@ fn up_tick(a: &AppWindow) {
             crate::prog_btn(id, "Cancel", move || {
                 crate::prog_btn(id, "Cancelling…", || {});
                 if !UP_PROGRESS.lock().map(|p| p.rel.is_empty()).unwrap_or(true) {
-                    UP_CANCEL.store(true, Ordering::Relaxed);
+                    echo_core::recorder::cancel_upload(); // the clip this box shows; other uploads go on
                 }
                 if let Some(a) = w.upgrade() {
                     crate::toast(&a, "Upload cancelled - the clip stays on this PC (upload it any time from its cloud menu)");
@@ -392,12 +399,12 @@ fn up_tick(a: &AppWindow) {
     let here = a.get_player_open() && idx.is_some() && open_clip() == idx;
     pl.set_up_on(here);
     if here {
-        pl.set_up_pct(f as f32);
+        pl.set_up_pct(bar as f32);
         pl.set_up_text(
             if making {
-                format!("☁ {} {pc:.0}%", stage_short(&p.stage))
+                format!("☁ {} {bpc:.0}%", stage_short(&p.stage))
             } else {
-                format!("☁ Uploading {pc:.0}%{}", left.map(|l| format!(" · {} left", left_text(l))).unwrap_or_default())
+                format!("☁ Uploading {bpc:.0}%{}", left.map(|l| format!(" · {} left", left_text(l))).unwrap_or_default())
             }
             .into(),
         );
@@ -474,7 +481,8 @@ fn full_check(a: &AppWindow) {
     });
 }
 
-/// Echo Cloud over the plan (a paid plan ended): the server removes the oldest clips on delete_at - say so once a day
+/// Echo Cloud over the plan (a paid plan ended): the server removes the oldest clips on delete_at - say so once a day.
+/// A plan that ends within a week and clips that are only in the cloud: the same, pointing at Download all.
 fn over_plan(a: &AppWindow) {
     let Some(r) = crate::rec_core::rec() else { return };
     if !crate::cloud::has_ec() {
@@ -483,7 +491,11 @@ fn over_plan(a: &AppWindow) {
     let w = a.as_weak();
     crate::lib_net::bg(move || r.echocloud_me().ok(), move |me| {
         let (Some(a), Some(me)) = (w.upgrade(), me) else { return };
-        let Some(at) = me["delete_at"].as_i64().filter(|t| *t > 0) else { return };
+        crate::cloud::ME.with(|m| *m.borrow_mut() = Some(me.clone()));
+        let now = chrono::Utc::now().timestamp();
+        let over = me["delete_at"].as_i64().filter(|t| *t > 0);
+        let ends = me["ends"].as_i64().filter(|t| *t > now && *t - now < 7 * 86400 && crate::cloud::cloud_only_sum().0 > 0);
+        let Some(at) = over.or(ends) else { return };
         let today = chrono::Local::now().format("%Y-%m-%d").to_string();
         if crate::lib_fx::ui_get("overwarn").as_str() == Some(today.as_str()) {
             return;
@@ -491,7 +503,11 @@ fn over_plan(a: &AppWindow) {
         crate::lib_fx::ui_set("overwarn", serde_json::json!(today));
         let Some(d) = chrono::DateTime::from_timestamp(at, 0) else { return };
         let d = d.with_timezone(&chrono::Local).format("%-d %B").to_string();
-        crate::toast(&a, format!("Echo Cloud is over your plan - oldest clips are removed on {d}. See Settings → Cloud."));
+        crate::toast(&a, if over.is_some() {
+            format!("Echo Cloud is over your plan - oldest clips are removed on {d}. See Settings → Cloud.")
+        } else {
+            format!("Your Echo Cloud plan ends on {d}. Some clips are only in the cloud - Settings → Cloud → Download all.")
+        });
     });
 }
 
@@ -501,7 +517,7 @@ pub fn health_lines(a: &AppWindow, r: &Recorder) -> Vec<(i32, String)> {
     let mut out = vec![];
     // late frames since the last draw (Windows GPU capture counts them; Linux has no counter, like Echo)
     #[cfg(windows)]
-    let now = (echo_core::gpucap::FRAMES.load(Ordering::Relaxed), echo_core::gpucap::LATE.load(Ordering::Relaxed));
+    let now = { use std::sync::atomic::Ordering; (echo_core::gpucap::FRAMES.load(Ordering::Relaxed), echo_core::gpucap::LATE.load(Ordering::Relaxed)) };
     #[cfg(not(windows))]
     let now = (0u64, 0u64);
     if let Some((f0, l0)) = FRAMES.with(|p| p.get()) {
@@ -574,4 +590,229 @@ pub fn wire(app: &AppWindow) {
         });
     }
     TIMERS.with(|t| t.borrow_mut().extend([up, full]));
+}
+
+/// The plan cards in Settings > Cloud: fills them, opens the payment page in the browser and notices when the plan changed. Somebody signed
+/// out sees them too and signs in when they pick one. The rules are in ec_plan.rs, the look in ui/plans.slint.
+pub mod plans {
+    use crate::ec_plan::{self, After, Ask, Go};
+    use crate::{AppWindow, EcPlan, EcPlans};
+    use serde_json::Value;
+    use slint::{ComponentHandle, ModelRc, VecModel};
+    use std::cell::{Cell, RefCell};
+    use std::rc::Rc;
+    use std::time::{Duration, Instant};
+
+    /// what the cards are made from, as the server said it when they were opened
+    #[derive(Default)]
+    struct Shown {
+        plans: Value,
+        /// None = not signed in
+        me: Option<Value>,
+        /// crypto can be used by this account
+        coin_open: bool,
+    }
+
+    thread_local! {
+        static STATE: RefCell<String> = const { RefCell::new(String::new()) }; // "" hidden / "loading" / "shown"
+        static SHOWN: RefCell<Shown> = RefCell::new(Shown::default());
+        static YEAR: Cell<bool> = const { Cell::new(false) };
+        static COIN: Cell<bool> = const { Cell::new(false) };
+        /// the plan a signed-out person clicked, and when: paying goes on with it after signing in
+        static WANT: Cell<Option<(u64, Instant)>> = const { Cell::new(None) };
+        /// Settings' reload, for the sign-in boxes
+        static RELOAD: RefCell<Option<Rc<dyn Fn()>>> = const { RefCell::new(None) };
+        static WAIT: RefCell<Option<slint::Timer>> = const { RefCell::new(None) };
+    }
+
+    /// for settings.rs: are the plans shown ("" = no)
+    pub fn state() -> String {
+        STATE.with(|p| p.borrow().clone())
+    }
+
+    fn set_state(a: &AppWindow, st: &str) {
+        STATE.with(|p| *p.borrow_mut() = st.to_string());
+        a.global::<EcPlans>().set_state(st.into());
+        crate::cloud::redraw();
+    }
+
+    pub fn wire(app: &AppWindow) {
+        let g = app.global::<EcPlans>();
+        let w = app.as_weak();
+        g.on_pick(move |year, coin| {
+            YEAR.set(year);
+            COIN.set(coin);
+            if let Some(a) = w.upgrade() {
+                draw(&a);
+            }
+        });
+        let w = app.as_weak();
+        g.on_buy(move |gb| {
+            if let (Some(a), Ok(gb)) = (w.upgrade(), u64::try_from(gb)) {
+                buy(&a, gb);
+            }
+        });
+    }
+
+    fn cards() -> Vec<ec_plan::Card> {
+        SHOWN.with_borrow(|s| ec_plan::cards(&s.plans, s.me.as_ref(), YEAR.get(), COIN.get(), s.coin_open))
+    }
+
+    fn draw(a: &AppWindow) {
+        let g = a.global::<EcPlans>();
+        let rows: Vec<EcPlan> = cards()
+            .into_iter()
+            .map(|c| EcPlan { gb: c.gb as i32, size: c.size.into(), about: c.about.into(), price: c.price.into(), per: c.per.into(), monthly: c.monthly.into(), mine: c.mine, label: c.label.into() })
+            .collect();
+        g.set_plans(ModelRc::new(VecModel::from(rows)));
+        SHOWN.with(|s| {
+            let s = s.borrow();
+            let payer = ec_plan::payer(s.me.as_ref());
+            // nothing to choose for somebody who pays on Polar already: the plan is changed there
+            let fixed = payer == ec_plan::Payer::Crypto;
+            let coin = s.coin_open && (COIN.get() || fixed) && payer != ec_plan::Payer::Polar;
+            g.set_year(YEAR.get());
+            g.set_coin(coin);
+            g.set_ways(s.coin_open && !fixed && payer != ec_plan::Payer::Polar);
+            g.set_save(ec_plan::year_saves(&s.plans).map(|n| format!("-{n}%")).unwrap_or_default().into());
+            g.set_note(ec_plan::note(s.me.as_ref(), YEAR.get(), coin).into());
+        });
+    }
+
+    /// Upgrade: show the cards (loading first) or hide them again
+    pub fn toggle(a: &AppWindow, reload: Rc<dyn Fn()>) {
+        RELOAD.with(|r| *r.borrow_mut() = Some(reload));
+        if !state().is_empty() {
+            set_state(a, "");
+            return;
+        }
+        set_state(a, "loading");
+        load(a, None);
+    }
+
+    /// Asks the server for the plans and this account. `want` = the plan to go on paying for once it's known what they have
+    fn load(a: &AppWindow, want: Option<u64>) {
+        let Some(rc) = crate::rec_core::rec() else { return };
+        let signed_in = crate::cloud::has_ec();
+        let w = a.as_weak();
+        let ask = move || match ec_plan::test_answer() {
+            Some(t) => Ok(t),
+            None => rc.echocloud_plans().and_then(|p| Ok((p, if signed_in { Some(rc.echocloud_me()?) } else { None }, rc.echocloud_coin()))),
+        };
+        crate::lib_net::bg(ask, move |res| {
+            let Some(a) = w.upgrade() else { return };
+            // closed again while it loaded
+            if state().is_empty() {
+                return;
+            }
+            match res {
+                Ok((plans, me, coin_open)) => {
+                    SHOWN.with(|s| *s.borrow_mut() = Shown { plans, me, coin_open });
+                    if cards().is_empty() {
+                        set_state(&a, "");
+                        crate::toast(&a, "No plans for sale right now");
+                        return;
+                    }
+                    draw(&a);
+                    set_state(&a, "shown");
+                    if let Some(gb) = want {
+                        match ec_plan::after_sign_in(cards().iter().find(|c| c.gb == gb)) {
+                            After::Pay => buy(&a, gb),
+                            After::HasPlan => crate::toast(&a, "You have a plan on this account already, so nothing was bought."),
+                        }
+                    }
+                }
+                Err(e) => {
+                    set_state(&a, "");
+                    crate::toast(&a, e);
+                }
+            }
+        });
+    }
+
+    /// a card's button: the payment page in the browser, then watch for the plan to change
+    fn buy(a: &AppWindow, gb: u64) {
+        let Some(rc) = crate::rec_core::rec() else { return };
+        let Some(c) = cards().into_iter().find(|c| c.gb == gb) else { return };
+        if c.go == Go::None || a.global::<EcPlans>().get_busy() != 0 {
+            return;
+        }
+        if SHOWN.with(|s| s.borrow().me.is_none()) {
+            sign_in_first(a, gb, &c.size);
+            return;
+        }
+        let (year, go, before) = (YEAR.get(), c.go, SHOWN.with(|s| s.borrow().me.as_ref().and_then(ec_plan::marks)));
+        a.global::<EcPlans>().set_busy(gb as i32);
+        let w = a.as_weak();
+        let open = move || if go == Go::Polar { rc.echocloud_manage() } else { rc.echocloud_buy(&c.id, gb, year, go == Go::Coin) };
+        crate::lib_net::bg(open, move |res| {
+            let Some(a) = w.upgrade() else { return };
+            a.global::<EcPlans>().set_busy(0);
+            match res {
+                Ok(()) => {
+                    crate::toast(&a, if go == Go::Polar { "Change your plan on the page that opened. Your space follows by itself." } else { "Finish paying in your browser. Echo Cloud upgrades by itself." });
+                    set_state(&a, "");
+                    if let Some(b) = before {
+                        wait(&a, b);
+                    }
+                }
+                Err(e) => crate::toast(&a, e),
+            }
+        });
+    }
+
+    /// Signed out: how to sign in, then signed_in() goes on with this plan
+    fn sign_in_first(a: &AppWindow, gb: u64, size: &str) {
+        let Some(reload) = RELOAD.with(|r| r.borrow().clone()) else { return };
+        let msg = "Your plan goes on your Echo account. New here? This also makes your account.";
+        crate::ask(a, &format!("Sign in to get {size}"), msg, &[("Cancel", "", ""), ("Sign in with email", "mail", ""), ("Continue with Discord", "discord", "primary")], None, "discord", move |a, v, _| {
+            if v != "mail" && v != "discord" {
+                return;
+            }
+            WANT.set(Some((gb, Instant::now())));
+            if v == "mail" { crate::cloud::ec_email(a, None, reload) } else { crate::cloud::ec_discord(a, reload) }
+        });
+    }
+
+    /// A sign-in that has nothing to do with the plans started
+    pub fn forget() {
+        WANT.set(None);
+    }
+
+    /// Signed in: open cards show what this account has, and the plan that was clicked goes on to the payment. A click from
+    /// more than a quarter of an hour ago is forgotten
+    pub fn signed_in(a: &AppWindow) {
+        let want = WANT.take().filter(|(_, at)| at.elapsed() < Duration::from_secs(900)).map(|(gb, _)| gb);
+        if !state().is_empty() {
+            load(a, want);
+        }
+    }
+
+    /// Asks now and then whether the plan changed, then says so and draws the page again
+    fn wait(a: &AppWindow, before: (u64, i64)) {
+        let Some(rc) = crate::rec_core::rec() else { return };
+        let tries = Cell::new(0u32);
+        let t = slint::Timer::default();
+        let w = a.as_weak();
+        t.start(slint::TimerMode::Repeated, Duration::from_secs(10), move || {
+            let n = tries.get() + 1;
+            tries.set(n);
+            match ec_plan::ask(n) {
+                Ask::Now => {}
+                Ask::Skip => return,
+                Ask::Stop => return WAIT.with(|x| *x.borrow_mut() = None),
+            }
+            let w = w.clone();
+            crate::lib_net::bg(move || rc.echocloud_me().ok().and_then(|m| ec_plan::marks(&m)), move |now| {
+                let (Some(a), Some(now)) = (w.upgrade(), now) else { return };
+                let Some(c) = ec_plan::change(before, now) else { return };
+                if WAIT.with(|x| x.borrow_mut().take()).is_none() {
+                    return;
+                }
+                crate::toast(&a, ec_plan::paid_text(&c));
+                crate::cloud::load_info(&a);
+            });
+        });
+        WAIT.with(|x| *x.borrow_mut() = Some(t));
+    }
 }

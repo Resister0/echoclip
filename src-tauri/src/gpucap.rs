@@ -11,6 +11,9 @@ use std::sync::{
     Arc,
 };
 use std::time::{Duration, Instant};
+use crate::darkcap::DarkCap;
+use crate::encsteps::Step;
+use crate::recorder::writewatch::in_flight;
 
 use windows::core::{Interface, GUID, HSTRING};
 use windows::Win32::Foundation::*;
@@ -32,7 +35,7 @@ pub type Log = fn(&str);
 pub struct Pipe(pub isize);
 
 pub fn create_pipe(name: &str) -> Result<Pipe, String> {
-    let h = unsafe {
+    let h = unsafe { // SAFETY: a Win32 call with an HSTRING that lives through it; the handle is checked below.
         CreateNamedPipeW(
             &HSTRING::from(name),
             PIPE_ACCESS_OUTBOUND,
@@ -45,7 +48,7 @@ pub fn create_pipe(name: &str) -> Result<Pipe, String> {
         )
     };
     if h.is_invalid() {
-        return Err(format!("CreateNamedPipe failed: {:?}", unsafe { GetLastError() }));
+        return Err(format!("CreateNamedPipe failed: {:?}", unsafe { GetLastError() })); // SAFETY: GetLastError only reads this thread's last error.
     }
     Ok(Pipe(h.0 as isize))
 }
@@ -88,6 +91,8 @@ pub struct Opts {
     pub window: isize,
     /// draw the mouse pointer into the video (Desktop Duplication leaves it out; games that hide it stay clean)
     pub cursor: bool,
+    /// each frame goes to ffmpeg with the time its picture was taken (framepipe.rs); false = the bare stream
+    pub timed: bool,
 }
 
 /// A monitor for the settings list.
@@ -110,13 +115,13 @@ struct OutputSel {
     idx: u32,
 }
 
-fn wide(s: &[u16]) -> String {
+pub(crate) fn wide(s: &[u16]) -> String {
     let n = s.iter().position(|&c| c == 0).unwrap_or(s.len());
     String::from_utf16_lossy(&s[..n])
 }
 
 fn all_outputs() -> Result<Vec<(OutputSel, bool)>, String> {
-    unsafe {
+    unsafe { // SAFETY: DXGI factory / adapter / output calls on COM objects this function owns.
         let factory: IDXGIFactory1 = CreateDXGIFactory1().map_err(e("CreateDXGIFactory1"))?;
         let mut v = Vec::new();
         let mut a = 0;
@@ -157,7 +162,7 @@ pub fn list_monitors() -> Vec<MonitorInfo> {
 /// PCI vendor of the GPU that drives a monitor (0x1002 AMD, 0x10DE NVIDIA, 0x8086 Intel; 0 = unknown).
 /// The CPU fallback tries that vendor's ffmpeg encoder first (it used to try AMD's on every PC).
 pub fn monitor_vendor(name: &str) -> u32 {
-    pick_output(name).ok().and_then(|o| unsafe { o.adapter.GetDesc1().ok() }).map_or(0, |d| d.VendorId)
+    pick_output(name).ok().and_then(|o| unsafe { o.adapter.GetDesc1().ok() }).map_or(0, |d| d.VendorId) // SAFETY: GetDesc1 on an adapter this function owns.
 }
 
 /// ddagrab output index of a monitor (CPU fallback modes).
@@ -180,7 +185,7 @@ fn pick_output(name: &str) -> Result<OutputSel, String> {
 /// Windows "SDR content brightness" for an HDR monitor, as a multiplier from scRGB to SDR (1.0 = 80 nits).
 fn sdr_scale(device_name: &str) -> f32 {
     use windows::Win32::Devices::Display::*;
-    unsafe {
+    unsafe { // SAFETY: the path and mode buffers are sized from GetDisplayConfigBufferSizes and outlive the calls.
         let (mut np, mut nm) = (0u32, 0u32);
         if GetDisplayConfigBufferSizes(QDC_ONLY_ACTIVE_PATHS, &mut np, &mut nm) != ERROR_SUCCESS {
             return 0.4;
@@ -240,7 +245,7 @@ float4 ps(V i) : SV_Target {
 }
 "#;
 
-unsafe fn compile(src: &str, entry: &str, target: &str) -> Result<ID3DBlob, String> {
+unsafe fn compile(src: &str, entry: &str, target: &str) -> Result<ID3DBlob, String> { // SAFETY: callers pass HLSL text; the CStrings and the source slice outlive D3DCompile.
     use windows::Win32::Graphics::Direct3D::Fxc::D3DCompile;
     let mut code = None;
     let mut errs = None;
@@ -268,13 +273,13 @@ unsafe fn compile(src: &str, entry: &str, target: &str) -> Result<ID3DBlob, Stri
     code.ok_or_else(|| "shader: no code".into())
 }
 
-unsafe fn blob(b: &ID3DBlob) -> &[u8] {
+unsafe fn blob(b: &ID3DBlob) -> &[u8] { // SAFETY: the blob is alive for the returned slice's lifetime and GetBufferSize is its length.
     std::slice::from_raw_parts(b.GetBufferPointer() as *const u8, b.GetBufferSize())
 }
 
 impl HdrConv {
     fn new(device: &ID3D11Device, bgra: &ID3D11Texture2D, w: u32, h: u32, scale: f32) -> Result<Self, String> {
-        unsafe {
+        unsafe { // SAFETY: D3D11 calls on the device and textures passed in, all alive for this call.
             let td = D3D11_TEXTURE2D_DESC {
                 Width: w,
                 Height: h,
@@ -336,7 +341,7 @@ impl HdrConv {
 
     /// fp16 (already filled) -> bgra
     fn draw(&self, ctx: &ID3D11DeviceContext) {
-        unsafe {
+        unsafe { // SAFETY: D3D11 calls on this context and this struct's own views and shaders.
             ctx.OMSetRenderTargets(Some(&[Some(self.rtv.clone())]), None);
             let vp = D3D11_VIEWPORT { TopLeftX: 0.0, TopLeftY: 0.0, Width: self.w as f32, Height: self.h as f32, MinDepth: 0.0, MaxDepth: 1.0 };
             ctx.RSSetViewports(Some(&[vp]));
@@ -394,7 +399,7 @@ struct CursorDraw {
 impl CursorDraw {
     fn new(device: &ID3D11Device, vdev: &ID3D11VideoDevice, venum: &ID3D11VideoProcessorEnumerator, w: u32, h: u32) -> Result<Self, String> {
         let (sw, sh) = (w, h);
-        unsafe {
+        unsafe { // SAFETY: D3D11 calls on the device passed in and textures made here.
             let comp = bgra_tex(device, w, h)?;
             let mut rtv = None;
             device.CreateRenderTargetView(&comp, None, Some(&mut rtv)).map_err(e("cursor RTV"))?;
@@ -464,7 +469,7 @@ impl CursorDraw {
     }
 
     /// New position / shape from this frame's info (call before ReleaseFrame).
-    unsafe fn update(&mut self, device: &ID3D11Device, dup: &IDXGIOutputDuplication, info: &DXGI_OUTDUPL_FRAME_INFO) {
+    unsafe fn update(&mut self, device: &ID3D11Device, dup: &IDXGIOutputDuplication, info: &DXGI_OUTDUPL_FRAME_INFO) { // SAFETY: callers pass the duplication the frame info came from; the shape buffer is resized to the size it asks for.
         if info.LastMouseUpdateTime != 0 {
             self.visible = info.PointerPosition.Visible.as_bool();
             self.x = info.PointerPosition.Position.x;
@@ -489,7 +494,7 @@ impl CursorDraw {
     }
 
     /// Pointer bitmap -> two BGRA textures (normal pixels, inverting pixels).
-    unsafe fn set_shape(&mut self, device: &ID3D11Device, si: &DXGI_OUTDUPL_POINTER_SHAPE_INFO) -> Result<(), String> {
+    unsafe fn set_shape(&mut self, device: &ID3D11Device, si: &DXGI_OUTDUPL_POINTER_SHAPE_INFO) -> Result<(), String> { // SAFETY: callers pass the shape info GetFramePointerShape filled in; reads stay inside self.buf (checked below).
         let mono = si.Type == DXGI_OUTDUPL_POINTER_SHAPE_TYPE_MONOCHROME.0 as u32;
         let (w, h, pitch) = (si.Width as usize, if mono { si.Height as usize / 2 } else { si.Height as usize }, si.Pitch as usize);
         if w == 0 || h == 0 || w > 256 || h > 256 {
@@ -561,7 +566,7 @@ impl CursorDraw {
 
     /// Frame -> comp, pointer on top.
     fn draw(&self, ctx: &ID3D11DeviceContext, frame: &ID3D11Texture2D) {
-        unsafe {
+        unsafe { // SAFETY: D3D11 calls on this context and this struct's own textures.
             ctx.CopyResource(&self.comp, frame);
             ctx.OMSetRenderTargets(Some(&[Some(self.rtv.clone())]), None);
             let vp = D3D11_VIEWPORT { TopLeftX: self.x as f32, TopLeftY: self.y as f32, Width: self.w as f32, Height: self.h as f32, MinDepth: 0.0, MaxDepth: 1.0 };
@@ -637,6 +642,7 @@ struct Capture {
     redo_at: Option<std::time::Instant>,
     /// duplication errors other than "nothing new" (access lost...), for the log
     dup_errors: u32,
+    wait_ms: u32, waited: Option<Duration>, // a look may wait this long for a refresh (vsynclock.rs); how long it did
     /// how long making the capture again took (last, slowest) in ms - in the log lines, so a Send log from a slow PC
     /// shows the real cost (24 Nov 2026: 0.3 ms average on an RX 9070 XT)
     redo_ms: (f64, f64),
@@ -712,7 +718,7 @@ impl StaleGuard {
 /// screen or a UAC prompt ("Winlogon", which a normal program can't even open). Desktop Duplication can't see those.
 fn input_desktop_normal() -> bool {
     use windows::Win32::System::StationsAndDesktops::*;
-    unsafe {
+    unsafe { // SAFETY: Win32 desktop calls with a name buffer sized for them; the handle is closed below.
         let Ok(h) = OpenInputDesktop(DESKTOP_CONTROL_FLAGS(0), false, DESKTOP_READOBJECTS) else { return false };
         let mut name = [0u16; 64];
         let mut need = 0u32;
@@ -734,7 +740,7 @@ fn input_desktop_normal() -> bool {
     }
 }
 
-unsafe fn bgra_tex(device: &ID3D11Device, w: u32, h: u32) -> Result<ID3D11Texture2D, String> {
+unsafe fn bgra_tex(device: &ID3D11Device, w: u32, h: u32) -> Result<ID3D11Texture2D, String> { // SAFETY: callers pass a live device.
     let td = D3D11_TEXTURE2D_DESC {
         Width: w,
         Height: h,
@@ -752,7 +758,7 @@ unsafe fn bgra_tex(device: &ID3D11Device, w: u32, h: u32) -> Result<ID3D11Textur
     t.ok_or_else(|| "no bgra tex".to_string())
 }
 
-unsafe fn in_view(vdev: &ID3D11VideoDevice, venum: &ID3D11VideoProcessorEnumerator, tex: &ID3D11Texture2D) -> Result<ID3D11VideoProcessorInputView, String> {
+unsafe fn in_view(vdev: &ID3D11VideoDevice, venum: &ID3D11VideoProcessorEnumerator, tex: &ID3D11Texture2D) -> Result<ID3D11VideoProcessorInputView, String> { // SAFETY: callers pass live D3D11 video objects and a texture made on the same device.
     let ivd = D3D11_VIDEO_PROCESSOR_INPUT_VIEW_DESC {
         FourCC: 0,
         ViewDimension: D3D11_VPIV_DIMENSION_TEXTURE2D,
@@ -764,17 +770,38 @@ unsafe fn in_view(vdev: &ID3D11VideoDevice, venum: &ID3D11VideoProcessorEnumerat
 }
 
 /// Start capturing one window with Windows.Graphics.Capture.
-unsafe fn window_source(device: &ID3D11Device, hwnd: isize, hdr: bool, cursor: bool) -> Result<(Source, u32, u32), String> {
+unsafe fn window_source(device: &ID3D11Device, hwnd: isize, hdr: bool, cursor: bool) -> Result<(Source, u32, u32), String> { // SAFETY: callers pass a live device and a window handle; WinRT checks the window itself.
     use windows::Graphics::Capture::*;
-    use windows::Graphics::DirectX::DirectXPixelFormat;
-    use windows::Graphics::DirectX::Direct3D11::IDirect3DDevice;
-    use windows::Win32::System::WinRT::Direct3D11::CreateDirect3D11DeviceFromDXGIDevice;
     use windows::Win32::System::WinRT::Graphics::Capture::IGraphicsCaptureItemInterop;
     if !GraphicsCaptureSession::IsSupported().unwrap_or(false) {
         return Err("window capture needs Windows 10 1903 or newer".into());
     }
     let interop = windows::core::factory::<GraphicsCaptureItem, IGraphicsCaptureItemInterop>().map_err(e("capture interop"))?;
     let item: GraphicsCaptureItem = interop.CreateForWindow(HWND(hwnd as _)).map_err(e("CreateForWindow"))?;
+    item_source(device, item, hdr, cursor)
+}
+
+/// Start capturing a whole monitor with Windows.Graphics.Capture - for when Desktop Duplication refuses: on laptops with
+/// two graphics chips it only works from the chip the screen is wired to, and Windows may run Echo on the other one
+/// (a log from 3 Dec 2026: RTX 3050 Ti laptop, every mode "DuplicateOutput failed"). This way works across both.
+unsafe fn monitor_source(device: &ID3D11Device, output: &IDXGIOutput1, hdr: bool, cursor: bool) -> Result<(Source, u32, u32), String> { // SAFETY: callers pass a live device and an output from the same factory.
+    use windows::Graphics::Capture::*;
+    use windows::Win32::System::WinRT::Graphics::Capture::IGraphicsCaptureItemInterop;
+    if !GraphicsCaptureSession::IsSupported().unwrap_or(false) {
+        return Err("needs Windows 10 1903 or newer".into());
+    }
+    let mon = output.GetDesc().map_err(e("output desc"))?.Monitor;
+    let interop = windows::core::factory::<GraphicsCaptureItem, IGraphicsCaptureItemInterop>().map_err(e("capture interop"))?;
+    let item: GraphicsCaptureItem = interop.CreateForMonitor(mon).map_err(e("CreateForMonitor"))?;
+    item_source(device, item, hdr, cursor)
+}
+
+/// the frame pool and session for a window or a monitor
+unsafe fn item_source(device: &ID3D11Device, item: windows::Graphics::Capture::GraphicsCaptureItem, hdr: bool, cursor: bool) -> Result<(Source, u32, u32), String> { // SAFETY: callers pass a live device; the WinRT objects made here keep their own references.
+    use windows::Graphics::Capture::*;
+    use windows::Graphics::DirectX::DirectXPixelFormat;
+    use windows::Graphics::DirectX::Direct3D11::IDirect3DDevice;
+    use windows::Win32::System::WinRT::Direct3D11::CreateDirect3D11DeviceFromDXGIDevice;
     let dxgi: IDXGIDevice = device.cast().map_err(e("IDXGIDevice"))?;
     let d3d: IDirect3DDevice = CreateDirect3D11DeviceFromDXGIDevice(&dxgi).map_err(e("WinRT device"))?.cast().map_err(e("IDirect3DDevice"))?;
     let size = item.Size().map_err(e("item size"))?;
@@ -782,7 +809,9 @@ unsafe fn window_source(device: &ID3D11Device, hwnd: isize, hdr: bool, cursor: b
     let pool = Direct3D11CaptureFramePool::CreateFreeThreaded(&d3d, fmt, 2, size).map_err(e("frame pool"))?;
     let session = pool.CreateCaptureSession(&item).map_err(e("capture session"))?;
     let _ = session.SetIsCursorCaptureEnabled(cursor);
-    let _ = session.SetIsBorderRequired(false); // Windows 11 only - ignored elsewhere
+    // 8 Dec 2026: the border goes only for an app that asked for borderless capture first (winutil)
+    crate::winutil::borderless_capture_access();
+    let _ = session.SetIsBorderRequired(false); // Windows 11 / 10 2104+ - ignored elsewhere
     session.StartCapture().map_err(e("StartCapture"))?;
     let (w, h) = ((size.Width.max(2) as u32) & !1, (size.Height.max(2) as u32) & !1);
     Ok((Source::Win { _item: item, pool, _session: session, d3d, size }, w, h))
@@ -790,7 +819,7 @@ unsafe fn window_source(device: &ID3D11Device, hwnd: isize, hdr: bool, cursor: b
 
 impl Capture {
     fn new(pool: usize, o: &Opts, log: Log) -> Result<Self, String> {
-        unsafe {
+        unsafe { // SAFETY: D3D11 / DXGI calls on objects made and owned here.
             let sel = pick_output(&o.monitor)?;
             let adesc = sel.adapter.GetDesc1().map_err(e("adapter desc"))?;
             let mut device = None;
@@ -813,6 +842,7 @@ impl Capture {
             if let Ok(mt) = device.cast::<ID3D11Multithread>() {
                 let _ = mt.SetMultithreadProtected(true);
             }
+            crate::gpuprio::raise(&device, adesc.VendorId, log);
 
             // frame source: one window if asked (falls back to the monitor), else the monitor
             let mut src = None;
@@ -828,16 +858,26 @@ impl Capture {
                     Err(err) => log(&format!("gpu: window capture failed ({err}) - recording the whole monitor")),
                 }
             }
+            // the whole monitor: Desktop Duplication, or Windows.Graphics.Capture when Windows refuses it
+            if src.is_none() {
+                if let Err(err) = sel.output.DuplicateOutput(&device) {
+                    match monitor_source(&device, &sel.output, sel.hdr, o.cursor) {
+                        Ok((s, w, h)) => {
+                            log(&format!("gpu: Desktop Duplication refused ({err}) - recording the monitor with Windows Graphics Capture ({w}x{h})"));
+                            src = Some(s);
+                            width = w;
+                            height = h;
+                        }
+                        Err(err2) => log(&format!("gpu: Desktop Duplication refused ({err}) and Windows Graphics Capture too ({err2})")),
+                    }
+                }
+            }
             let src = match src {
                 Some(s) => s,
                 None => Source::Dup { output: sel.output.clone(), dup: None },
             };
-            // output size: the source size (even), scaled down to the chosen height
-            let (out_w, out_h) = if o.target_h == 0 || o.target_h >= height {
-                (width & !1, height & !1)
-            } else {
-                (((width as u64 * o.target_h as u64 / height as u64) as u32) & !1, o.target_h & !1)
-            };
+            // output size: the source size (even), scaled down to the chosen height and to what the encoder takes
+            let (out_w, out_h) = crate::outsize::out_size(width, height, o.target_h, &o.codec);
 
             let bgra = bgra_tex(&device, width, height)?;
             let hdr = if sel.hdr {
@@ -923,7 +963,7 @@ impl Capture {
                 device, ctx, src, luid: adesc.AdapterLuid, vendor: adesc.VendorId, hdr, width, height, out_w, out_h, bgra,
                 vdev, vctx, venum, vproc, in_view: in_v, nv12, cursor, log,
                 stale: StaleGuard::new(std::time::Instant::now()), stale_redups: 0, retry_at: std::time::Instant::now(),
-                desk_check: std::time::Instant::now(), desk_locked: false, redo_at: None, dup_errors: 0, redo_ms: (0.0, 0.0),
+                desk_check: std::time::Instant::now(), desk_locked: false, redo_at: None, dup_errors: 0, wait_ms: 0, waited: None, redo_ms: (0.0, 0.0),
             };
             if let Source::Dup { .. } = c.src {
                 c.reduplicate();
@@ -938,7 +978,7 @@ impl Capture {
 
     /// Aspect-correct placement of the input inside the output (black bars if needed).
     fn fit(&self) {
-        unsafe {
+        unsafe { // SAFETY: video processor calls on this struct's own D3D11 objects.
             let (iw, ih, ow, oh) = (self.width as f64, self.height as f64, self.out_w as f64, self.out_h as f64);
             // whole monitor: always fill the picture. A game that switches the screen to a stretched mode
             // (Fortnite / CS2 "stretched res", e.g. 1440x1080 on a 1920x1080 screen) is shown stretched on the
@@ -964,7 +1004,7 @@ impl Capture {
     fn reduplicate(&mut self) {
         let hdr = self.hdr.is_some();
         if let Source::Dup { output, dup } = &mut self.src {
-            *dup = unsafe {
+            *dup = unsafe { // SAFETY: DuplicateOutput on this struct's own output and device.
                 if hdr {
                     // HDR: ask for half-float frames (scRGB) and tone-map them ourselves
                     output
@@ -994,7 +1034,7 @@ impl Capture {
 
     /// The window changed size: new input texture + view (output size stays, the picture is letterboxed).
     fn resize_input(&mut self, w: u32, h: u32) -> Result<(), String> {
-        unsafe {
+        unsafe { // SAFETY: D3D11 calls on this struct's own device.
             let bgra = bgra_tex(&self.device, w, h)?;
             let in_v = in_view(&self.vdev, &self.venum, &bgra)?;
             self.bgra = bgra;
@@ -1025,7 +1065,8 @@ impl Capture {
     }
 
     /// Whole-monitor capture: the newest screen picture into `bgra` if there is one (otherwise keep the last one).
-    fn grab_dup(&mut self, hdr: bool) {
+    /// `again` = the second look for this frame, right after a lost capture was made again.
+    fn grab_dup(&mut self, hdr: bool, again: bool) {
         let now = std::time::Instant::now();
         // the lock screen / a UAC prompt: Desktop Duplication can't see it and may stay stuck afterwards. Looked at
         // twice a second; back on the normal desktop = make the capture again at once and once more 2 s later.
@@ -1061,12 +1102,14 @@ impl Capture {
             return;
         };
         let mut stale = false;
-        unsafe {
+        unsafe { // SAFETY: AcquireNextFrame / ReleaseFrame on this struct's own duplication, each frame released before the next.
             let mut info = DXGI_OUTDUPL_FRAME_INFO::default();
             let mut res: Option<IDXGIResource> = None;
-            match d.AcquireNextFrame(0, &mut info, &mut res) {
+            let t0 = std::time::Instant::now();
+            match d.AcquireNextFrame(self.wait_ms, &mut info, &mut res) {
                 Ok(()) => {
                     if info.LastPresentTime != 0 {
+                        if !again && self.wait_ms > 0 && t0.elapsed() >= Duration::from_micros(200) { self.waited = Some(t0.elapsed()); } // came just before a refresh
                         self.stale.picture(now);
                         if let Some(tex) = res.and_then(|r| r.cast::<ID3D11Texture2D>().ok()) {
                             // the screen changed resolution (a game's own / stretched mode): new input size,
@@ -1092,8 +1135,14 @@ impl Capture {
                     drop(d);
                     self.redo_dup();
                     self.stale.redone(now);
-                    if matches!(self.dup_errors, 1 | 10 | 100 | 1000) {
+                    if matches!(self.dup_errors, 1 | 10 | 100 | 1000 | 10000 | 100000) {
                         (self.log)(&format!("gpu: screen capture lost ({:#x}) - made again ({} times){}", err.code().0, self.dup_errors, self.redo_took()));
+                    }
+                    // Valorant at 1440x1080 in exclusive fullscreen loses the capture on nearly every look; leaving the frame
+                    // out each time gave 12-21 new pictures a second. A fresh capture hands its first one over in ~0.2 ms.
+                    if !again {
+                        self.wait_ms = crate::vsynclock::WAIT_MS;
+                        self.grab_dup(hdr, true);
                     }
                     return;
                 }
@@ -1122,7 +1171,7 @@ impl Capture {
     fn grab(&mut self) {
         let hdr = self.hdr.is_some();
         if matches!(self.src, Source::Dup { .. }) {
-            self.grab_dup(hdr);
+            self.grab_dup(hdr, false);
             return;
         }
         // one window (Windows.Graphics.Capture)
@@ -1151,7 +1200,7 @@ impl Capture {
             return;
         }
         if let Some(frame) = frame {
-            unsafe {
+            unsafe { // SAFETY: WinRT / D3D11 calls on the captured frame, alive for this block.
                 let tex = frame
                     .Surface()
                     .ok()
@@ -1166,7 +1215,8 @@ impl Capture {
     }
 
     /// Copy a captured texture into `bgra` (through the HDR converter when needed). Sizes may differ (window).
-    unsafe fn put(&self, tex: &ID3D11Texture2D, hdr: bool) {
+    unsafe fn put(&self, tex: &ID3D11Texture2D, hdr: bool) { // SAFETY: callers pass a texture on this struct's device.
+        crate::framecount::NEW_PICS.fetch_add(1, Ordering::Relaxed);
         let mut d = D3D11_TEXTURE2D_DESC::default();
         tex.GetDesc(&mut d);
         let target: &ID3D11Texture2D = match (&self.hdr, hdr) {
@@ -1187,7 +1237,7 @@ impl Capture {
 
     /// Convert current frame to NV12 into pool slot `i`.
     fn convert(&self, i: usize) -> Result<&ID3D11Texture2D, String> {
-        unsafe {
+        unsafe { // SAFETY: video processor calls on this struct's own views; the pool index is in range (callers use the pool size).
             let (tex, view) = &self.nv12[i];
             let stream = D3D11_VIDEO_PROCESSOR_STREAM {
                 Enable: TRUE,
@@ -1217,6 +1267,7 @@ impl Capture {
 }
 
 // ---- Dark scenes (12 Nov 2026) ----
+// The cap itself (when to lower the maximum QP, when to let go) is in darkcap.rs, with its tests.
 // Smart bitrate = peak-limited VBR with an average below the ceiling. The AMD encoder keeps that average over a long
 // window: busy scenes go above it and calm scenes pay the debt back. Night scenes look "calm" to it, so they fell to
 // ~1 Mbps at QP ~22 (FiveM night drive: smeared road, blocky sky) while dark low-contrast detail needs a FINER
@@ -1237,10 +1288,11 @@ struct DarkProbe {
     w: u32,
     h: u32,
     pending: bool,
+    last: Option<u32>, // the last share read, used while the card is still busy with the next copy
 }
 
 impl DarkProbe {
-    unsafe fn new(device: &ID3D11Device, w: u32, h: u32) -> Option<Self> {
+    unsafe fn new(device: &ID3D11Device, w: u32, h: u32) -> Option<Self> { // SAFETY: callers pass a live device.
         let (w, h) = (w & !1, h & !1);
         if w < 64 || h < PROBE_STRIPES * PROBE_ROWS * 2 {
             return None;
@@ -1259,10 +1311,10 @@ impl DarkProbe {
         };
         let mut t = None;
         device.CreateTexture2D(&td, None, Some(&mut t)).ok()?;
-        Some(DarkProbe { tex: t?, w, h, pending: false })
+        Some(DarkProbe { tex: t?, w, h, pending: false, last: None })
     }
 
-    unsafe fn sample(&mut self, ctx: &ID3D11DeviceContext, frame: &ID3D11Texture2D) {
+    unsafe fn sample(&mut self, ctx: &ID3D11DeviceContext, frame: &ID3D11Texture2D) { // SAFETY: callers pass this device's context and a frame texture of the probe's size.
         for s in 0..PROBE_STRIPES {
             let top = ((2 * s + 1) * self.h / (2 * PROBE_STRIPES)) & !1;
             let b = D3D11_BOX { left: 0, top, front: 0, right: self.w, bottom: top + PROBE_ROWS, back: 1 };
@@ -1272,17 +1324,22 @@ impl DarkProbe {
     }
 
     /// Dark share (0-100) of the previous sample; None if there is none or it can't be read.
-    unsafe fn read(&mut self, ctx: &ID3D11DeviceContext) -> Option<u32> {
+    unsafe fn read(&mut self, ctx: &ID3D11DeviceContext) -> Option<u32> { // SAFETY: callers pass this device's context; the rows read stay inside the mapped staging texture (RowPitch per row).
         if !std::mem::take(&mut self.pending) {
             return None;
         }
         let mut m = D3D11_MAPPED_SUBRESOURCE::default();
-        ctx.Map(&self.tex, 0, D3D11_MAP_READ, 0, Some(&mut m)).ok()?;
+        if let Err(err) = ctx.Map(&self.tex, 0, D3D11_MAP_READ, D3D11_MAP_FLAG_DO_NOT_WAIT.0 as u32, Some(&mut m)) {
+            // the card hasn't got to the copy yet (a game keeping it full): never wait here, it held up feeding frames
+            self.pending = err.code() == windows::Win32::Graphics::Dxgi::DXGI_ERROR_WAS_STILL_DRAWING;
+            return if self.pending { self.last } else { None };
+        }
         let rows: Vec<&[u8]> = (0..(PROBE_STRIPES * PROBE_ROWS) as usize)
             .map(|y| std::slice::from_raw_parts((m.pData as *const u8).add(y * m.RowPitch as usize), self.w as usize))
             .collect();
         let r = dark_share(&rows);
         ctx.Unmap(&self.tex, 0);
+        self.last = r;
         r
     }
 }
@@ -1311,45 +1368,6 @@ fn dark_share(rows: &[&[u8]]) -> Option<u32> {
         return None;
     }
     Some(dark * 100 / cells)
-}
-
-/// The encoder's maximum QP for dark scenes; 51 = no cap.
-struct DarkCap {
-    cap: u32,
-    floor: u32,
-    /// lowest cap allowed in this dark stretch: raised above a cap that pushed the output to the ceiling, so a busy
-    /// night scene doesn't pump (cap on -> over the ceiling -> off -> starved -> on ...; seen at a 6 Mbps max)
-    low: u32,
-    /// the average bitrate the encoder aims for and its ceiling (bits/s)
-    mean: u64,
-    peak: u64,
-}
-
-impl DarkCap {
-    fn new(mean: u32, peak: u32, quality: u32) -> Self {
-        let floor = if quality <= 72 { 16 } else if quality <= 82 { 15 } else { 14 };
-        DarkCap { cap: 51, floor, low: floor, mean: mean as u64, peak: peak as u64 }
-    }
-
-    /// Revise the cap from the dark share and the encoder's output over the last second; Some(new cap) on a change.
-    fn step(&mut self, dark_pct: Option<u32>, rate_bps: u64) -> Option<u32> {
-        let old = self.cap;
-        self.cap = if dark_pct.map_or(true, |p| p < 60) {
-            self.low = self.floor;
-            51
-        } else if rate_bps * 5 > self.peak * 4 {
-            // close to the ceiling: busy enough without help - and never this low again in this dark stretch
-            if self.cap < 51 { self.low = self.low.max(self.cap + 2); }
-            51
-        } else if rate_bps * 2 < self.mean {
-            if self.low >= 28 { 51 } else if self.cap > 24 { 24.max(self.low) } else { (self.cap - 1).max(self.low) }
-        } else if rate_bps > self.mean {
-            if self.cap >= 28 { 51 } else { self.cap + 2 }
-        } else {
-            self.cap
-        };
-        (self.cap != old).then_some(self.cap)
-    }
 }
 
 #[cfg(test)]
@@ -1398,7 +1416,7 @@ mod dark_tests {
     #[test]
     #[ignore]
     fn redup_cost() {
-        unsafe {
+        unsafe { // SAFETY: a test on the real device; every object is made here.
             let sel = pick_output("").unwrap();
             let mut device = None;
             D3D11CreateDevice(&sel.adapter, D3D_DRIVER_TYPE_UNKNOWN, HMODULE::default(), D3D11_CREATE_DEVICE_BGRA_SUPPORT,
@@ -1434,32 +1452,8 @@ mod dark_tests {
         }
     }
 
-    /// A busy night scene whose output grows as the cap goes down: the cap must settle, not pump on and off.
-    #[test]
-    fn busy_dark_scene_settles() {
-        let (mean, peak) = (3_600_000u32, 6_000_000u32);
-        let mut d = DarkCap::new(mean, peak, 72);
-        // output of this scene at a cap: 1 Mbps uncapped, +0.6 Mbps per step below 24
-        let rate = |cap: u32| if cap >= 24 { 1_000_000u64 } else { 1_000_000 + (24 - cap as u64) * 600_000 };
-        let mut offs = 0;
-        for _ in 0..200 {
-            let r = rate(d.cap);
-            if let Some(51) = d.step(Some(95), r) { offs += 1; }
-        }
-        assert!(offs <= 2, "cap switched off {offs} times");
-        assert!(d.cap < 24 && rate(d.cap) * 5 <= peak as u64 * 4, "settled at {} ({} bps)", d.cap, rate(d.cap));
-        // the scene turns bright: no cap, and the next dark stretch starts from the normal floor again
-        assert_eq!(d.step(Some(10), 1_000_000), Some(51));
-        assert_eq!(d.low, d.floor);
-    }
 
-    /// A starved dark scene that stays cheap goes down to the floor and stays there.
-    #[test]
-    fn starved_dark_scene_reaches_floor() {
-        let mut d = DarkCap::new(12_000_000, 20_000_000, 72);
-        for _ in 0..40 { d.step(Some(95), 2_000_000); }
-        assert_eq!(d.cap, 16);
-    }
+
 
     #[test]
     fn dark_share_counts_dark_cells_and_rejects_zeros() {
@@ -1502,8 +1496,10 @@ trait FrameSrc {
     fn out_h(&self) -> u32;
     /// take the newest frame
     fn grab(&mut self);
+    fn grab_waiting(&mut self, _ms: u32) -> Option<Duration> { self.grab(); None } // may wait _ms for a refresh: how long it did
     /// that frame as NV12 in pool slot `i`
     fn convert(&self, i: usize) -> Result<&ID3D11Texture2D, String>;
+    fn hand_shot(&self) {} // a screenshot waits for the frame (HDR monitors, hdrshot.rs)
 }
 
 impl FrameSrc for Capture {
@@ -1514,7 +1510,10 @@ impl FrameSrc for Capture {
     fn out_w(&self) -> u32 { self.out_w }
     fn out_h(&self) -> u32 { self.out_h }
     fn grab(&mut self) { Capture::grab(self) }
+    fn grab_waiting(&mut self, ms: u32) -> Option<Duration> { (self.wait_ms, self.waited) = (ms, None); Capture::grab(self); self.wait_ms = 0; self.waited.take() }
     fn convert(&self, i: usize) -> Result<&ID3D11Texture2D, String> { Capture::convert(self, i) }
+    // SAFETY: the capture's own device, context and frame texture.
+    fn hand_shot(&self) { if self.hdr.is_some() { unsafe { crate::hdrshot::serve(&self.device, &self.ctx, &self.bgra, self.width, self.height, self.log) } } }
 }
 
 /// Test hook: the encoder "refuses" every max QP below 51 (the dark-scene boost must switch itself off)
@@ -1532,13 +1531,13 @@ struct Encoder {
     max_qp: bool,
 }
 
-unsafe fn set_codec(api: &ICodecAPI, key: &GUID, v: u32) {
+unsafe fn set_codec(api: &ICodecAPI, key: &GUID, v: u32) { // SAFETY: callers pass the encoder's own ICodecAPI.
     let _ = api.SetValue(key, &VARIANT::from(v));
 }
 
 /// A recording's own rate control (Settings > Quality > Recording). Returns the average bitrate to put in the output
 /// type, or None when the encoder refused the mode (the caller then sets up CBR / smart bitrate as usual).
-unsafe fn set_own_rc(api: &ICodecAPI, rc: &crate::settings::RateCtl, log: impl Fn(&str)) -> Option<u32> {
+unsafe fn set_own_rc(api: &ICodecAPI, rc: &crate::settings::RateCtl, log: impl Fn(&str)) -> Option<u32> { // SAFETY: callers pass the encoder's own ICodecAPI.
     let bps = rc.kbps.saturating_mul(1000);
     let ok = match rc.mode.as_str() {
         "cbr" => {
@@ -1580,14 +1579,14 @@ unsafe fn set_own_rc(api: &ICodecAPI, rc: &crate::settings::RateCtl, log: impl F
 }
 
 /// Set a rate control mode and read it back: some encoders accept the call but keep their old mode.
-unsafe fn try_rate_mode(api: &ICodecAPI, m: eAVEncCommonRateControlMode) -> bool {
+unsafe fn try_rate_mode(api: &ICodecAPI, m: eAVEncCommonRateControlMode) -> bool { // SAFETY: callers pass the encoder's own ICodecAPI.
     api.SetValue(&CODECAPI_AVEncCommonRateControlMode, &VARIANT::from(m.0 as u32)).is_ok()
         && api.GetValue(&CODECAPI_AVEncCommonRateControlMode).ok().and_then(|v| u32::try_from(&v).ok()) == Some(m.0 as u32)
 }
 
 impl Encoder {
     fn new(cap: &impl FrameSrc, fps: u32, bitrate: u32, gop: u32, codec: &str, smart: bool, quality: u32, rc: &crate::settings::RateCtl, log: Log) -> Result<Self, String> {
-        unsafe {
+        unsafe { // SAFETY: Media Foundation calls on objects made and owned here.
             let (subtype, cname) = match codec {
                 "hevc" => (MFVideoFormat_HEVC, "HEVC"),
                 "av1" => (MFVideoFormat_AV1, "AV1"),
@@ -1662,7 +1661,8 @@ impl Encoder {
 
             let attrs = mft.GetAttributes().map_err(e("GetAttributes"))?;
             attrs.SetUINT32(&MF_TRANSFORM_ASYNC_UNLOCK, 1).map_err(e("ASYNC_UNLOCK"))?;
-            let _ = attrs.SetUINT32(&MF_LOW_LATENCY, 1);
+            // one frame at a time, unless that couldn't keep up here (encqueue.rs)
+            let _ = attrs.SetUINT32(&MF_LOW_LATENCY, crate::encqueue::low_latency(&ENCODER_NAME.lock().map(|n| n.clone()).unwrap_or_default(), cap.out_w(), cap.out_h(), fps) as u32);
 
             let mut token = 0u32;
             let mut mgr = None;
@@ -1763,18 +1763,18 @@ impl Encoder {
         if qp != 51 && TEST_REFUSE_MAX_QP.load(Ordering::Relaxed) {
             return false;
         }
-        self.api.as_ref().map_or(false, |a| unsafe { a.SetValue(&CODECAPI_AVEncVideoMaxQP, &VARIANT::from(qp)).is_ok() })
+        self.api.as_ref().map_or(false, |a| unsafe { a.SetValue(&CODECAPI_AVEncVideoMaxQP, &VARIANT::from(qp)).is_ok() }) // SAFETY: SetValue on the encoder's own ICodecAPI.
     }
 
     /// Ask for an IDR frame (segments can only be cut on keyframes).
     fn force_key(&self) {
         if let Some(api) = &self.api {
-            unsafe { set_codec(api, &CODECAPI_AVEncVideoForceKeyFrame, 1) };
+            unsafe { set_codec(api, &CODECAPI_AVEncVideoForceKeyFrame, 1) }; // SAFETY: the encoder's own ICodecAPI.
         }
     }
 
     fn feed(&self, tex: &ID3D11Texture2D, time: i64, dur: i64) -> Result<(), String> {
-        unsafe {
+        unsafe { // SAFETY: Media Foundation calls with a texture on the encoder's device.
             let buf = MFCreateDXGISurfaceBuffer(&ID3D11Texture2D::IID, tex, 0, false)
                 .map_err(e("DXGISurfaceBuffer"))?;
             if let Ok(b2) = buf.cast::<IMF2DBuffer>() {
@@ -1791,8 +1791,9 @@ impl Encoder {
     }
 
     /// Pull one encoded frame (Annex B H.264 / HEVC, or AV1 OBUs).
-    fn drain(&self, out: &mut Vec<u8>) -> Result<(), String> {
-        unsafe {
+    /// the frame's bytes into `out`; Ok(its sample time, when the encoder gave one back)
+    fn drain(&self, out: &mut Vec<u8>) -> Result<Option<i64>, String> {
+        unsafe { // SAFETY: ProcessOutput on the encoder's own transform; the sample and events it hands back are taken once.
             let mut bufs = [MFT_OUTPUT_DATA_BUFFER::default()];
             let mut status = 0u32;
             let r = self.mft.ProcessOutput(0, &mut bufs, &mut status);
@@ -1802,18 +1803,18 @@ impl Encoder {
                 if err.code() == MF_E_TRANSFORM_STREAM_CHANGE {
                     let t = self.mft.GetOutputAvailableType(0, 0).map_err(e("GetOutputAvailableType"))?;
                     self.mft.SetOutputType(0, &t, 0).map_err(e("SetOutputType (change)"))?;
-                    return Ok(());
+                    return Ok(None);
                 }
                 return Err(format!("ProcessOutput: {err}"));
             }
-            let Some(sample) = sample else { return Ok(()) };
+            let Some(sample) = sample else { return Ok(None) };
             let buf = sample.ConvertToContiguousBuffer().map_err(e("ContiguousBuffer"))?;
             let mut p = std::ptr::null_mut();
             let mut len = 0u32;
             buf.Lock(&mut p, None, Some(&mut len)).map_err(e("Lock"))?;
             out.extend_from_slice(std::slice::from_raw_parts(p, len as usize));
             let _ = buf.Unlock();
-            Ok(())
+            Ok(sample.GetSampleTime().ok())
         }
     }
 }
@@ -1821,12 +1822,19 @@ impl Encoder {
 fn write_all(pipe: HANDLE, mut data: &[u8]) -> bool {
     while !data.is_empty() {
         let mut n = 0u32;
-        if unsafe { WriteFile(pipe, Some(data), Some(&mut n), None) }.is_err() || n == 0 {
+        if unsafe { WriteFile(pipe, Some(data), Some(&mut n), None) }.is_err() || n == 0 { // SAFETY: WriteFile on the pipe this thread owns, with a slice that outlives the call.
             return false;
         }
         data = &data[n as usize..];
     }
     true
+}
+
+/// Windows N without the Media Feature Pack has no mfplat.dll. It's delay-loaded (prototype-native/.cargo/config.toml),
+/// so Echo starts there; calling into it would crash, so the recorder asks this first and uses ffmpeg's encoders.
+pub fn mf_missing() -> bool {
+    // SAFETY: mfplat.dll is Windows' own Media Foundation library; loading it only runs its start-up code.
+    unsafe { libloading::Library::new("mfplat.dll") }.is_err()
 }
 
 /// Runs until `stop` is set or ffmpeg goes away. Call on its own thread.
@@ -1835,19 +1843,24 @@ pub fn run(pipe: Pipe, stop: Arc<AtomicBool>, o: Opts, log: Log) {
     // 21 Nov 2026: this thread = capture + encoder feeding, kept apart in the performance numbers (recorder.rs PERF_TIDS)
     crate::recorder::PERF_TIDS[0].store(crate::recorder::os_thread_id(), Ordering::Relaxed);
     let res = (|| -> Result<(), String> {
-        unsafe {
+        if mf_missing() {
+            return Err("Media Foundation isn't on this PC".into());
+        }
+        unsafe { // SAFETY: COM / Media Foundation start-up on this thread.
             let _ = CoInitializeEx(None, COINIT_MULTITHREADED);
             MFStartup(MF_VERSION, MFSTARTUP_FULL).map_err(e("MFStartup"))?;
         }
         let pool = 8;
         let mut cap = Capture::new(pool, &o, log)?;
         log(&format!("gpu: capturing {}x{} -> {}x{} @{}fps (zero-copy)", cap.width, cap.height, cap.out_w, cap.out_h, o.fps));
+        crate::hdrshot::ACTIVE.store(cap.hdr.is_some(), Ordering::Relaxed);
         encode(&mut cap, pool, pipe, &stop, &o, log)
     })();
+    crate::hdrshot::ACTIVE.store(false, Ordering::Relaxed);
     if let Err(err) = res {
         log(&format!("gpu: failed: {err}"));
     }
-    unsafe {
+    unsafe { // SAFETY: the pipe handle is ours and closed once, here.
         let _ = CloseHandle(pipe);
     }
 }
@@ -1857,19 +1870,21 @@ pub fn run(pipe: Pipe, stop: Arc<AtomicBool>, o: Opts, log: Log) {
 fn encode(cap: &mut impl FrameSrc, pool: usize, pipe: HANDLE, stop: &AtomicBool, o: &Opts, log: Log) -> Result<(), String> {
     let fps = o.fps;
     let gop = o.gop;
-    let enc = Encoder::new(cap, fps, o.bitrate_mbps * 1_000_000, gop, &o.codec, o.smart_bitrate, o.smart_quality, &o.rc, log)?;
+    let mut enc = Encoder::new(cap, fps, o.bitrate_mbps * 1_000_000, gop, &o.codec, o.smart_bitrate, o.smart_quality, &o.rc, log)?;
     // dark scenes get a lower max QP while the encoder starves them (see DarkProbe)
-    let mut probe = if enc.max_qp { unsafe { DarkProbe::new(cap.device(), cap.out_w(), cap.out_h()) } } else { None };
+    let mut probe = if enc.max_qp { unsafe { DarkProbe::new(cap.device(), cap.out_w(), cap.out_h()) } } else { None }; // SAFETY: the capture's own device.
     if probe.is_none() {
         log(if enc.max_qp { "gpu: dark-scene boost off (no frame probe)" } else { "gpu: dark-scene boost off (encoder has no max QP)" });
     }
     let mut dark = DarkCap::new(enc.mean_bps, o.bitrate_mbps * 1_000_000, o.smart_quality);
+    let mut corner = None; // Valorant's kill list (cornerprobe.rs)
+    let mut q = crate::encqueue::Queue::new(fps, log); // does the encoder keep up one frame at a time?
     let mut win = RateWin { buckets: [0; 4], i: 0 };
     let (mut dark_logs, mut unread) = (0u32, 0u32);
     // what the dark-scene checks cost (CPU time on this thread), logged when recording stops
     let (mut checks, mut check_time) = (0u32, Duration::ZERO);
 
-    unsafe {
+    unsafe { // SAFETY: ConnectNamedPipe on the pipe this thread owns.
         if let Err(err) = ConnectNamedPipe(pipe, None) {
             if err.code() != ERROR_PIPE_CONNECTED.to_hresult() {
                 return Err(format!("ConnectNamedPipe: {err}"));
@@ -1877,20 +1892,29 @@ fn encode(cap: &mut impl FrameSrc, pool: usize, pipe: HANDLE, stop: &AtomicBool,
         }
     }
     log("gpu: ffmpeg connected, encoding");
+    let mut fp = crate::framepipe::FramePipe::new(o.timed, &o.codec, cap.out_w(), cap.out_h());
+    if !in_flight(|| fp.start(|b| write_all(pipe, b))) { return Ok(()); }
+    crate::encwatch::start(log);
 
     let frame = Duration::from_secs_f64(1.0 / fps as f64);
     let dur = 10_000_000i64 / fps as i64;
-    let start = Instant::now();
+    let mut start = Instant::now();
     let mut n: u64 = 0;
     let mut behind: u64 = 0;
+    let mut rep = crate::framecount::Report::new(start); // + the step times (encsteps.rs), from zero
+    crate::encsteps::reset();
+    let mut vlock = crate::vsynclock::VsyncLock::default(); // looks between the monitor's refreshes: none missed or repeated
     let mut out = Vec::with_capacity(1 << 20);
+    let mut sent: u64 = 0;
     while !stop.load(Ordering::Relaxed) {
-        let ev = unsafe { enc.events.GetEvent(MF_EVENT_FLAG_NONE) }.map_err(e("GetEvent"))?;
-        let kind = unsafe { ev.GetType() }.map_err(e("GetType"))?;
+        let ev = crate::encsteps::time(Step::Wait, || unsafe { enc.events.GetEvent(MF_EVENT_FLAG_NONE) }).map_err(e("GetEvent"))?; // SAFETY: GetEvent on the encoder's own event queue.
+        let kind = unsafe { ev.GetType() }.map_err(e("GetType"))?; // SAFETY: an event the queue just handed out.
+        crate::encwatch::event(kind, unsafe { ev.GetStatus() }.map(|h| h.0).unwrap_or(0)); // SAFETY: an event the queue just handed out.
         if kind == METransformNeedInput.0 as u32 {
             // pace to real time
-            let due = start + frame * n as u32;
+            let due = start + frame * n as u32 + vlock.shift;
             let now = Instant::now();
+            let late = due <= now;
             if due > now {
                 std::thread::sleep(due - now);
             } else if now - due > frame * 2 {
@@ -1903,16 +1927,27 @@ fn encode(cap: &mut impl FrameSrc, pool: usize, pipe: HANDLE, stop: &AtomicBool,
             if n > fps as u64 {
                 LOST.fetch_add(lag.saturating_sub(behind), Ordering::Relaxed);
             }
-            behind = lag;
+            // the frames it missed are left out, not sent in a burst once the card is free (pace.rs, 13 Dec 2026)
+            let skip = crate::pace::skip(lag, fps, o.timed);
+            start += frame * skip as u32;
+            behind = lag - skip;
             FRAMES.fetch_add(1, Ordering::Relaxed);
-            cap.grab();
-            let tex = cap.convert((n as usize) % pool)?;
+            rep.tick(n, now, log); // once a minute: fed / new screen pictures / encoded
+            let (pics, waited) = (crate::framecount::NEW_PICS.load(Ordering::Relaxed), crate::encsteps::time(Step::Grab, || cap.grab_waiting(vlock.wait_ms())));
+            vlock.after(crate::framecount::NEW_PICS.load(Ordering::Relaxed) != pics, waited, frame);
+            cap.hand_shot();
+            let taken = fp.sample(n as i64 * dur); // when the picture was taken (framepipe.rs)
+            let c = &*cap;
+            let tex = crate::encsteps::time(Step::Convert, move || c.convert((n as usize) % pool))?;
+            if n % (fps as u64 / 2).max(1) == 0 {
+                crate::cornerprobe::look(&mut corner, cap.device(), cap.ctx(), tex, (cap.out_w(), cap.out_h()));
+            }
             if n % DARK_EVERY == 0 {
                 let mut off = None;
                 if let Some(p) = probe.as_mut() {
                     let t0 = Instant::now();
-                    let share = unsafe { p.read(cap.ctx()) };
-                    unsafe { p.sample(cap.ctx(), tex) };
+                    let share = unsafe { p.read(cap.ctx()) }; // SAFETY: the capture's own context.
+                    unsafe { p.sample(cap.ctx(), tex) }; // SAFETY: the capture's own context and a texture of its output size.
                     let rate = win.roll(fps);
                     // a driver that can't copy parts of an NV12 frame reads as all zero: stop after 2 s of that
                     unread = if share.is_some() || n == 0 { 0 } else { unread + 1 };
@@ -1941,15 +1976,31 @@ fn encode(cap: &mut impl FrameSrc, pool: usize, pipe: HANDLE, stop: &AtomicBool,
             if n % gop as u64 == 0 {
                 enc.force_key();
             }
-            enc.feed(tex, n as i64 * dur, dur)?;
+            crate::encsteps::time(Step::Feed, || enc.feed(tex, taken, dur))?;
+            crate::encwatch::fed(); crate::encsteps::fed();
             n += 1;
+            if q.fed(late, Instant::now(), log) {
+                if let Some(new) = q.remake(log, || Encoder::new(&*cap, fps, o.bitrate_mbps * 1_000_000, gop, &o.codec, o.smart_bitrate, o.smart_quality, &o.rc, log)) { enc = new; dark = DarkCap::new(enc.mean_bps, o.bitrate_mbps * 1_000_000, o.smart_quality); start = Instant::now() - frame * n as u32; } // the clock starts here: no burst to catch up the frames it fell behind
+            }
         } else if kind == METransformHaveOutput.0 as u32 {
             out.clear();
-            enc.drain(&mut out)?;
+            let time = crate::encsteps::time(Step::Drain, || enc.drain(&mut out))?;
             win.add(out.len());
-            if !out.is_empty() && !write_all(pipe, &out) {
+            crate::framecount::encoded(&out);
+            crate::encwatch::output(out.len()); if !out.is_empty() { crate::encsteps::out(); }
+            if sent == 0 && !out.is_empty() && o.codec != "av1" {
+                // ffmpeg needs the SPS first; when it quits at once this line says whether the encoder sent it
+                log(&format!("gpu: first packet {} bytes, NAL types {:?}", out.len(), crate::failtext::nal_types(&out, o.codec == "hevc", 6)));
+            }
+            if sent == 0 && !out.is_empty() {
+                // the sound counts from this moment (ffmpeg starts the picture's clock here)
+                crate::recorder::FIRST_PICTURE.lock().unwrap().get_or_insert_with(Instant::now);
+            }
+            if !out.is_empty() && !in_flight(|| crate::encsteps::time(Step::Write, || fp.packet(time, &out, log, |b| write_all(pipe, b)))) {
+                if !stop.load(Ordering::Relaxed) { log(&format!("gpu: ffmpeg stopped reading after {n} frames ({} KB sent)", sent / 1024)); }
                 break; // ffmpeg exited
             }
+            sent += out.len() as u64;
         }
     }
     if checks > 0 {
@@ -1971,7 +2022,7 @@ struct ReadBack {
 }
 
 impl ReadBack {
-    unsafe fn new(device: &ID3D11Device, w: u32, h: u32) -> Result<Self, String> {
+    unsafe fn new(device: &ID3D11Device, w: u32, h: u32) -> Result<Self, String> { // SAFETY: callers pass a live device.
         let td = D3D11_TEXTURE2D_DESC {
             Width: w,
             Height: h,
@@ -1993,13 +2044,13 @@ impl ReadBack {
         Ok(ReadBack { ring: [one()?, one()?], w, h, n: 0, buf: vec![0; w * h * 3 / 2] })
     }
 
-    unsafe fn push(&mut self, ctx: &ID3D11DeviceContext, frame: &ID3D11Texture2D) {
+    unsafe fn push(&mut self, ctx: &ID3D11DeviceContext, frame: &ID3D11Texture2D) { // SAFETY: callers pass this device's context and a frame of the ring's size.
         ctx.CopyResource(&self.ring[self.n % 2], frame);
         self.n += 1;
     }
 
     /// The frame before the newest one (the newest itself while there is only one).
-    unsafe fn pull(&mut self, ctx: &ID3D11DeviceContext) -> Result<&[u8], String> {
+    unsafe fn pull(&mut self, ctx: &ID3D11DeviceContext) -> Result<&[u8], String> { // SAFETY: callers pass this device's context; each row copied stays inside the mapped texture and self.buf.
         let tex = &self.ring[if self.n < 2 { 0 } else { self.n % 2 }];
         let mut m = D3D11_MAPPED_SUBRESOURCE::default();
         ctx.Map(tex, 0, D3D11_MAP_READ, 0, Some(&mut m)).map_err(e("Map read back"))?;
@@ -2019,14 +2070,14 @@ pub fn run_raw(pipe: Pipe, stop: Arc<AtomicBool>, o: Opts, size: std::sync::mpsc
     let pipe = HANDLE(pipe.0 as _);
     crate::recorder::PERF_TIDS[0].store(crate::recorder::os_thread_id(), Ordering::Relaxed);
     let res = (|| -> Result<(), String> {
-        unsafe {
+        unsafe { // SAFETY: COM start-up on this thread.
             let _ = CoInitializeEx(None, COINIT_MULTITHREADED);
         }
         let mut cap = Capture::new(2, &o, log)?;
         let ctx = cap.ctx.clone();
-        let mut back = unsafe { ReadBack::new(&cap.device, cap.out_w, cap.out_h)? };
+        let mut back = unsafe { ReadBack::new(&cap.device, cap.out_w, cap.out_h)? }; // SAFETY: the capture's own device.
         cap.grab();
-        let first = unsafe {
+        let first = unsafe { // SAFETY: the capture's own context and textures.
             let tex = cap.convert(0)?;
             back.push(&ctx, tex);
             back.pull(&ctx)?
@@ -2040,19 +2091,21 @@ pub fn run_raw(pipe: Pipe, stop: Arc<AtomicBool>, o: Opts, size: std::sync::mpsc
         if size.send(Ok((cap.out_w, cap.out_h))).is_err() {
             return Err("started too late".into());
         }
+        crate::hdrshot::ACTIVE.store(cap.hdr.is_some(), Ordering::Relaxed);
         raw_frames(&mut cap, &ctx, &mut back, pipe, &stop, o.fps)
     })();
+    crate::hdrshot::ACTIVE.store(false, Ordering::Relaxed);
     if let Err(err) = res {
         log(&format!("gpu: read back failed: {err}"));
         let _ = size.send(Err(err));
     }
-    unsafe {
+    unsafe { // SAFETY: the pipe handle is ours and closed once, here.
         let _ = CloseHandle(pipe);
     }
 }
 
 fn raw_frames(cap: &mut Capture, ctx: &ID3D11DeviceContext, back: &mut ReadBack, pipe: HANDLE, stop: &AtomicBool, fps: u32) -> Result<(), String> {
-    unsafe {
+    unsafe { // SAFETY: ConnectNamedPipe on the pipe this thread owns.
         if let Err(err) = ConnectNamedPipe(pipe, None) {
             if err.code() != ERROR_PIPE_CONNECTED.to_hresult() {
                 return Err(format!("ConnectNamedPipe: {err}"));
@@ -2078,10 +2131,14 @@ fn raw_frames(cap: &mut Capture, ctx: &ID3D11DeviceContext, back: &mut ReadBack,
         }
         FRAMES.fetch_add(1, Ordering::Relaxed);
         cap.grab();
+        cap.hand_shot();
         let tex = cap.convert((n % 2) as usize)?;
-        let ok = unsafe {
+        let ok = unsafe { // SAFETY: the capture's own context and textures; WriteFile gets a slice that outlives it.
             back.push(ctx, tex);
-            write_all(pipe, back.pull(ctx)?)
+            let frame = back.pull(ctx)?;
+            // the sound counts from the first picture (ffmpeg starts the picture's clock here)
+            crate::recorder::FIRST_PICTURE.lock().unwrap().get_or_insert_with(Instant::now);
+            in_flight(|| write_all(pipe, frame))
         };
         if !ok {
             break; // ffmpeg exited
@@ -2120,7 +2177,7 @@ impl FrameSrc for TestFrames {
         }
     }
     fn convert(&self, i: usize) -> Result<&ID3D11Texture2D, String> {
-        unsafe {
+        unsafe { // SAFETY: rows copied stay inside self.buf and the mapped staging texture (RowPitch per row).
             let mut m = D3D11_MAPPED_SUBRESOURCE::default();
             self.ctx.Map(&self.staging, 0, D3D11_MAP_WRITE, 0, Some(&mut m)).map_err(e("Map staging"))?;
             let w = self.w as usize;
@@ -2142,7 +2199,7 @@ impl FrameSrc for TestFrames {
 pub fn encode_test(frames: Box<dyn std::io::Read + Send>, w: u32, h: u32, pipe: Pipe, o: Opts, log: Log) -> Result<(), String> {
     let pipe = HANDLE(pipe.0 as _);
     let r = (|| -> Result<(), String> {
-        unsafe {
+        unsafe { // SAFETY: COM / Media Foundation / DXGI calls on objects made and owned here.
             let _ = CoInitializeEx(None, COINIT_MULTITHREADED);
             MFStartup(MF_VERSION, MFSTARTUP_FULL).map_err(e("MFStartup"))?;
             let fac: IDXGIFactory1 = CreateDXGIFactory1().map_err(e("DXGIFactory"))?;
@@ -2187,7 +2244,7 @@ pub fn encode_test(frames: Box<dyn std::io::Read + Send>, w: u32, h: u32, pipe: 
             encode(&mut src, 8, pipe, &done, &o, log)
         }
     })();
-    unsafe {
+    unsafe { // SAFETY: the pipe handle is ours and closed once, here.
         let _ = CloseHandle(pipe);
     }
     r

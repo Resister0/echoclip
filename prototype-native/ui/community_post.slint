@@ -1,0 +1,255 @@
+// "Post a clip", only with Community on: first the newest clips on this PC to pick from, then the clip's title, description, game
+// and comments. "Edit" on a clip of your own opens the second part. copy.rs (mod post) fills it, community/post.rs decides.
+import { T, Ic, Icon, Btn, SSwitch } from "theme.slint";
+import { Tr } from "i18n.slint";
+import { EdgeLight } from "edgelight.slint";
+import { CoImg } from "community_parts.slint";
+
+export struct PoClip { pic: image, title: string, sub: string, len: string, on: bool }
+
+export global Po {
+    in-out property <int> step;          // 0 = closed, 1 = pick a clip, 2 = its words
+    in property <[PoClip]> clips;
+    in property <bool> more;             // there are older clips
+    in property <image> pic;
+    in property <int> at: -1;            // a clip from the server: its picture's place in Co.pics
+    in property <string> len;
+    in property <string> note;           // when its link ends
+    in property <bool> only-words;       // the clip is on the page already: nothing to go back to, "Save" instead of "Post"
+    in property <bool> loading;
+    in-out property <string> title;
+    in-out property <string> about;
+    in-out property <string> game;
+    in-out property <bool> talk;
+    // see src/community/post.rs
+    callback act(string, int);
+}
+
+component Cross inherits TouchArea {
+    in property <string> icon;
+    width: 36px;
+    height: 36px;
+    mouse-cursor: pointer;
+    Rectangle { border-radius: T.r-m; background: T.text.with-alpha(root.has-hover ? 0.08 : 0); animate background { duration: 120ms; enabled: T.motion; } }
+    Icon { width: 18px; height: 18px; commands: root.icon; stroke: root.has-hover ? T.text : T.muted; }
+}
+
+component Len inherits Rectangle {
+    in property <string> text;
+    width: t.preferred-width + 12px;
+    height: 20px;
+    border-radius: T.r-s;
+    background: #000000b3;
+    t := Text { text: root.text; font-family: "JetBrains Mono"; font-size: T.fs-s; color: white; }
+}
+
+component Pick inherits TouchArea {
+    in property <PoClip> c;
+    height: self.width * 9 / 16 + 52px;
+    mouse-cursor: pointer;
+    Rectangle {
+        y: 0;
+        height: root.width * 9 / 16;
+        border-radius: T.r-m;
+        background: T.text.with-alpha(0.05);
+        clip: true;
+        Image { width: 100%; height: 100%; source: root.c.pic; image-fit: cover; }
+        if root.c.len != "": Len { x: parent.width - self.width - 8px; y: parent.height - self.height - 8px; text: root.c.len; }
+    }
+    Rectangle {
+        y: 0;
+        height: root.width * 9 / 16;
+        border-radius: T.r-m;
+        border-width: root.has-hover ? 2px : 1phx;
+        border-color: root.has-hover ? T.accent : T.text.with-alpha(0.1);
+    }
+    Text { x: 0; y: root.width * 9 / 16 + 8px; width: 100%; text: root.c.title; font-size: T.fs-m; font-weight: 500 + T.fw; color: T.text; overflow: elide; }
+    Text { x: 0; y: root.width * 9 / 16 + 28px; width: 100%; text: root.c.on ? Tr.t("On the page") : root.c.sub; font-size: T.fs-s; color: root.c.on ? T.hi-text : T.muted; overflow: elide; }
+}
+
+component Field inherits VerticalLayout {
+    in property <string> name;
+    in property <string> hint;
+    in property <int> most;
+    in property <bool> tall;
+    in-out property <string> text;
+    callback done();
+    public function take() { ti.focus(); ti.select-all(); }
+    spacing: 6px;
+    HorizontalLayout {
+        Text { text: root.name; font-size: T.fs-s; color: T.muted; }
+        if root.text.character-count > root.most * 0.8: Text { horizontal-alignment: right; text: root.text.character-count + " / " + root.most; font-family: "JetBrains Mono"; font-size: T.fs-s; color: root.text.character-count > root.most ? T.bad : T.muted; }
+    }
+    Rectangle {
+        height: root.tall ? clamp(ti.preferred-height + 20px, 84px, 168px) : 40px;
+        border-radius: T.r-m;
+        border-width: 1phx;
+        border-color: ti.has-focus ? T.accent : T.text.with-alpha(0.09);
+        background: T.text.with-alpha(0.04);
+        TouchArea { mouse-cursor: MouseCursor.text; clicked => { ti.focus(); } }
+        if root.text == "": Text { x: 12px; y: 10px; width: parent.width - 24px; text: root.hint; font-size: T.fs-m; color: T.dim; overflow: elide; }
+        fl := Flickable {
+            x: 12px;
+            y: root.tall ? 10px : 0px;
+            width: parent.width - 24px;
+            height: parent.height - (root.tall ? 20px : 0px);
+            interactive: false;
+            content-width: self.width;
+            content-height: root.tall ? max(self.height, ti.preferred-height) : self.height;
+            ti := TextInput {
+                y: 0;
+                width: fl.width;
+                height: fl.content-height;
+                single-line: !root.tall;
+                wrap: root.tall ? word-wrap : no-wrap;
+                text <=> root.text;
+                font-size: T.fs-m;
+                color: T.text;
+                selection-background-color: T.accent.with-alpha(0.45);
+                selection-foreground-color: T.text;
+                vertical-alignment: root.tall ? top : center;
+                cursor-position-changed(p) => {
+                    if (root.tall) {
+                        if (p.y + fl.content-y < 0px) { fl.content-y = -p.y; }
+                        if (p.y + 22px + fl.content-y > fl.height) { fl.content-y = max(fl.height - fl.content-height, fl.height - p.y - 22px); }
+                    }
+                }
+                key-pressed(e) => {
+                    if (e.text == Key.Escape) { Po.act("close", 0); return accept; }
+                    if (e.text == Key.Return && (!root.tall || e.modifiers.control)) { root.done(); return accept; }
+                    reject
+                }
+            }
+        }
+    }
+}
+
+export component PostLayer inherits Rectangle {
+    background: #000000b8;
+    property <length> w: min(root.width - 48px, 880px);
+    property <bool> fits: Po.title != "" && Po.title.character-count <= 120 && Po.about.character-count <= 500 && Po.game.character-count <= 60 && !Po.loading;
+    function send() { if (root.fits) { Po.act("send", 0); } }
+    TouchArea { clicked => { Po.act("close", 0); } scroll-event(e) => { accept } }
+    fs := FocusScope {
+        init => { self.focus(); }
+        // nothing behind the window gets a key
+        key-pressed(e) => {
+            if (e.text == Key.Escape) { Po.act("close", 0); }
+            accept
+        }
+    }
+    Rectangle {
+        width: root.w;
+        height: min(root.height - 48px, Po.step == 1 ? 640px : 60px + words.preferred-height + 65px);
+        border-radius: T.r-l;
+        background: T.panel;
+        border-width: 1phx;
+        border-color: T.line;
+        drop-shadow-blur: 60px;
+        drop-shadow-offset-y: 20px;
+        drop-shadow-color: #000000cc;
+        clip: true;
+        TouchArea { clicked => { fs.focus(); } scroll-event(e) => { accept } } // a click beside a box lets go of it
+        EdgeLight { radius: T.r-l; panel: T.panel; accent: T.accent; }
+        HorizontalLayout {
+            y: 0;
+            height: 60px;
+            padding-left: Po.step == 2 && !Po.only-words ? 12px : 24px;
+            padding-right: 12px;
+            spacing: 8px;
+            if Po.step == 2 && !Po.only-words: VerticalLayout { alignment: center; Cross { icon: Ic.prev; clicked => { Po.act("back", 0); fs.focus(); } } }
+            Text { horizontal-stretch: 1; text: Po.only-words ? Tr.t("Edit clip") : Tr.t("Post a clip"); font-size: T.fs-xl; font-weight: 700; color: T.text; vertical-alignment: center; overflow: elide; }
+            VerticalLayout { alignment: center; Cross { icon: Ic.x; clicked => { Po.act("close", 0); } } }
+        }
+        Rectangle { y: 60px; height: 1phx; background: T.line; }
+        if Po.step == 1: pf := Flickable {
+            y: 61px;
+            height: parent.height - 62px;
+            content-width: self.width;
+            content-height: max(self.height, pl.preferred-height);
+            pl := VerticalLayout {
+                y: 0;
+                width: pf.width;
+                padding: 24px;
+                padding-top: 18px;
+                spacing: 16px;
+                Text { text: Tr.t("Your newest clips. Everyone can see a clip you post."); font-size: T.fs-m; color: T.muted; wrap: word-wrap; }
+                if Po.clips.length == 0: Text { height: 200px; text: Tr.t("No clips yet"); font-size: T.fs-l; color: T.muted; horizontal-alignment: center; vertical-alignment: center; }
+                grid := Rectangle {
+                    property <int> cols: root.w < 760px ? 2 : 3;
+                    property <length> cw: (self.width - (self.cols - 1) * 16px) / self.cols;
+                    property <length> ch: self.cw * 9 / 16 + 72px;
+                    height: ceil(Po.clips.length / self.cols) * self.ch;
+                    for c[i] in Po.clips: Pick {
+                        x: mod(i, grid.cols) * (grid.cw + 16px);
+                        y: floor(i / grid.cols) * grid.ch;
+                        width: grid.cw;
+                        c: c;
+                        clicked => { Po.act("pick", i); }
+                    }
+                }
+                if Po.more: HorizontalLayout { alignment: center; Btn { text: Tr.t("Show more"); clicked => { Po.act("more", 0); } } }
+            }
+        }
+        if Po.step == 2: Rectangle {
+            y: parent.height - 65px;
+            height: 65px;
+            Rectangle { y: 0; height: 1phx; background: T.line; }
+            HorizontalLayout {
+                padding: 14px;
+                padding-left: 24px;
+                padding-right: 24px;
+                spacing: 10px;
+                Text { horizontal-stretch: 1; text: Tr.t(Po.note); font-size: T.fs-s; color: T.muted; vertical-alignment: center; wrap: word-wrap; }
+                Btn { text: Tr.t("Cancel"); clicked => { Po.act("close", 0); } }
+                Btn { primary: true; flat: true; enabled: root.fits; text: Po.only-words ? Tr.t("Save") : Tr.t("Post"); clicked => { root.send(); } }
+            }
+        }
+        wf := Flickable {
+            visible: Po.step == 2;
+            y: 61px;
+            height: parent.height - 61px - 65px;
+            content-width: self.width;
+            content-height: max(self.height, words.preferred-height);
+            TouchArea { clicked => { fs.focus(); } }
+            words := HorizontalLayout {
+                y: 0;
+                width: wf.width;
+                padding: 24px;
+                spacing: 26px;
+                VerticalLayout {
+                    alignment: start;
+                    Rectangle {
+                        width: (root.w - 74px) * 0.55;
+                        height: self.width * 9 / 16;
+                        border-radius: T.r-l;
+                        background: T.text.with-alpha(0.05);
+                        clip: true;
+                        if Po.at < 0: Image { width: 100%; height: 100%; source: Po.pic; image-fit: cover; }
+                        if Po.at >= 0: CoImg { width: 100%; height: 100%; round: T.r-l; i: Po.at; }
+                        if Po.len != "": Len { x: parent.width - self.width - 8px; y: parent.height - self.height - 8px; text: Po.len; }
+                    }
+                }
+                VerticalLayout {
+                    horizontal-stretch: 1;
+                    alignment: start;
+                    spacing: 14px;
+                    if Po.step == 2: Field { name: Tr.t("Title"); most: 120; text <=> Po.title; init => { self.take(); } done => { root.send(); } }
+                    if Po.step == 2: Field { name: Tr.t("Description"); hint: Tr.t("What happened? (optional)"); most: 500; tall: true; text <=> Po.about; done => { root.send(); } }
+                    if Po.step == 2: Field { name: Tr.t("Game"); most: 60; text <=> Po.game; done => { root.send(); } }
+                    HorizontalLayout {
+                        spacing: 14px;
+                        VerticalLayout {
+                            horizontal-stretch: 1;
+                            alignment: center;
+                            spacing: 2px;
+                            Text { text: Tr.t("Comments"); font-size: T.fs-m; font-weight: 500 + T.fw; color: T.text; overflow: elide; }
+                            Text { text: Tr.t("People can comment under your clip"); font-size: T.fs-s; color: T.muted; wrap: word-wrap; }
+                        }
+                        VerticalLayout { alignment: center; SSwitch { on: Po.talk; toggled(v) => { Po.talk = v; } } }
+                    }
+                }
+            }
+        }
+    }
+}

@@ -2,9 +2,11 @@
 //! - folder pickers: clips folder ("Choose…") and Import ("Choose folder…") - no more pasted paths
 //! - Clean up now (Echo's cleanup_old on the library model; the 6-hourly one runs in rec_core)
 //! - storage limit: picking a smaller limit removes the oldest clips right away (the recorder enforces it after
-//!   every save, like Echo)
+//!   every save, like Echo) - never favourites; its notes (what went, with Undo; a heads-up at 90 %) at the end
 //! - sound previews + your own .wav per sound (Choose / Reset)
 //! - Sort clips into game folders, Home tips again, Send feedback, Send log (Echo's server, lib_net).
+//! - Settings > Games > Add a game: its two dialogs (the logic is add_game.rs).
+//! - Settings > Audio > Add an app: its two dialogs (the logic is add_app.rs).
 use crate::settings::Store;
 use crate::AppWindow;
 use serde_json::{json, Value};
@@ -49,6 +51,18 @@ thread_local! {
     static FPS_REFRESH: RefCell<Option<Refresh>> = const { RefCell::new(None) };
     /// controller "Set…" waiting for the combo
     static PAD_BUSY: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+    /// the Settings page's redraw (main.rs), for when the Storage limit removed clips
+    static PAGE_REFRESH: RefCell<Option<Refresh>> = const { RefCell::new(None) };
+}
+/// main.rs hands over the Settings page's redraw once
+pub fn keep_refresh(r: Refresh) {
+    PAGE_REFRESH.with(|p| *p.borrow_mut() = Some(r));
+}
+/// draw the Settings page again (something outside it changed a setting: the update check's channel reset)
+pub fn refresh_page() {
+    if let Some(f) = PAGE_REFRESH.with(|p| p.borrow().clone()) {
+        f();
+    }
 }
 /// for settings.rs: (running, progress / result line) of the FPS test
 pub fn fps_state() -> (bool, String) {
@@ -69,10 +83,10 @@ pub fn act(a: &AppWindow, store: &Rc<RefCell<Store>>, r: &Refresh, act: &str) ->
             }
             crate::confirm_box(a, "Clean up now?", &format!("Clips older than {days} days go to the {}. Favourites are kept.", bin()), "Clean up", move |a| {
                 let w = a.as_weak();
-                cleanup(days, move |n| {
+                cleanup(days, move |n, due, err| {
                     let Some(a) = w.upgrade() else { return };
                     lib_changed(&a);
-                    crate::toast(&a, if n == 0 { "Nothing to clean up".to_string() } else { format!("{n} old clip{} moved to the {}", if n == 1 { "" } else { "s" }, bin()) });
+                    crate::toast(&a, done_text(n, due, err, &format!("old clip{{s}} moved to the {}", bin()), "Nothing to clean up"));
                 });
             });
         }
@@ -95,10 +109,10 @@ pub fn act(a: &AppWindow, store: &Rc<RefCell<Store>>, r: &Refresh, act: &str) ->
         "sortclips" => {
             // the files move on a worker
             let w = a.as_weak();
-            sort_into_folders(&store.borrow(), move |n| {
+            sort_into_folders(&store.borrow(), move |n, due, err| {
                 let Some(a) = w.upgrade() else { return };
                 lib_changed(&a);
-                crate::toast(&a, if n == 0 { "Nothing to sort".to_string() } else { format!("Moved {n} clip{} into game folders", if n == 1 { "" } else { "s" }) });
+                crate::toast(&a, done_text(n, due, err, "clip{s} moved into game folders", "Nothing to sort"));
             });
         }
         "hometips" => {
@@ -114,6 +128,9 @@ pub fn act(a: &AppWindow, store: &Rc<RefCell<Store>>, r: &Refresh, act: &str) ->
             crate::toast(a, "The Get started line is back on Home");
         }
         "feedback" => feedback(a, &store.borrow().s("ec_email")),
+        // App Settings > About > Rules for shared clips
+        "guidelines" => crate::open_url("https://echoclip.link/guidelines"),
+        "terms" => crate::open_url("https://echoclip.link/terms"),
         "sendlog" => send_log(a, &store.borrow()),
         // update channels (17 Nov 2026): Stable / Beta / Dev (dev = testers, the code is checked by the server first)
         "channel" => {
@@ -133,7 +150,7 @@ pub fn act(a: &AppWindow, store: &Rc<RefCell<Store>>, r: &Refresh, act: &str) ->
             crate::ask(
                 a,
                 "Update channel",
-                "Stable is the normal Echo. Beta gets new versions a little earlier. Dev is for testers and needs a code from the developer.\n\nGoing back to Stable: you keep the version you have until Stable gets a newer one.",
+                "Stable is the normal Echo.\nBeta gets updates a bit sooner, but expect bugs.\nDev is for testers and needs a code.\n\nIf you go back to Stable, you keep your version until Stable has a newer one.",
                 &[("Cancel", "", ""), ("Stable", "stable", ""), ("Beta", "beta", ""), ("Dev…", "dev", "primary")],
                 None,
                 "",
@@ -359,7 +376,7 @@ pub fn act(a: &AppWindow, store: &Rc<RefCell<Store>>, r: &Refresh, act: &str) ->
                 pick();
             }
         }
-        _ => return crate::cloud::act(a, store, r, act) || crate::setup::act(a, store, r, act),
+        _ => return crate::copy::privacy::act(a, act) || crate::cloud::act(a, store, r, act) || crate::setup::act(a, store, r, act),
     }
     true
 }
@@ -368,20 +385,43 @@ pub fn act(a: &AppWindow, store: &Rc<RefCell<Store>>, r: &Refresh, act: &str) ->
 pub fn after_set(a: &AppWindow, store: &Rc<RefCell<Store>>, key: &str) {
     match key {
         "clips_dir" => restart_offer(a),
+        "community" => {
+            crate::copy::home::changed(a);
+            crate::copy::privacy::load(a);
+        }
+        // the Record menu's switch and Settings' row are one setting (hdr_home::first_auto)
+        "auto_record" => a.set_rec_auto(store.borrow().b("auto_record")),
+        // the mic menu in the top bar and Settings > Audio are the same settings (hdr_home::first_mic)
+        "mic" => a.set_rec_mic_use(store.borrow().b("mic")),
+        "push_to_talk" => a.set_rec_ptt(store.borrow().b("push_to_talk")),
+        "mic_volume" => a.set_rec_mic_vol(store.borrow().n("mic_volume") as f32),
         "lib_cols" | "hover_play" => crate::apply_theme(a, &store.borrow()),
         "max_storage_gb" => {
             let gb = store.borrow().n("max_storage_gb") as u64;
+            crate::storage::CAP_GB.store(gb, std::sync::atomic::Ordering::Relaxed);
+            lib_changed(a); // the meters show the new limit at once
             if gb > 0 {
                 let (_, total) = over_limit(gb);
                 if total > gb * 1_000_000_000 {
-                    crate::toast(a, format!("Your clips use {} - the oldest go to the {} until they fit", crate::library::fmt_size(total), bin()));
-                    let w = a.as_weak();
+                    crate::toast(a, format!("Your clips use {} - the oldest go to the {} until they fit (favourites stay)", crate::library::fmt_size(total), bin()));
+                    let (w, store) = (a.as_weak(), store.clone());
                     slint::Timer::single_shot(Duration::from_secs(4), move || {
+                        // 16 Dec 2026: changed again within the 4 s (25 GB, then Unlimited): this one is off - the
+                        // newer choice has its own timer. It trashed clips for the first choice anyway
+                        if store.borrow().n("max_storage_gb") as u64 != gb {
+                            return;
+                        }
                         if let Some(a) = w.upgrade() {
                             let w2 = a.as_weak();
-                            enforce_storage(gb, move |n| {
-                                if let Some(a) = w2.upgrade().filter(|_| n > 0) {
-                                    lib_changed(&a);
+                            enforce_storage(gb, move |r| {
+                                if let Some(a) = w2.upgrade() {
+                                    if !r.gone.is_empty() {
+                                        lib_changed(&a);
+                                        if let Some(f) = PAGE_REFRESH.with(|p| p.borrow().clone()) {
+                                            f(); // "What's using space" with the new numbers
+                                        }
+                                    }
+                                    storage_note(&a, r); // what went, with Undo
                                 }
                             });
                         }
@@ -420,15 +460,25 @@ fn echo_to_start(appimage: Option<std::ffi::OsString>, flatpak: bool, exe: Optio
 }
 
 pub fn restart_app() {
+    crate::savewait::after_saves(restart_now);
+}
+
+fn restart_now() {
     #[cfg(target_os = "linux")]
-    let (appimage, flatpak) = (std::env::var_os("APPIMAGE"), echo_core::linuxutil::in_flatpak());
+    let (appimage, flatpak) = (crate::linux::own_appimage().map(|p| p.into_os_string()), echo_core::linuxutil::in_flatpak());
     #[cfg(not(target_os = "linux"))]
     let (appimage, flatpak) = (None, false);
     if let Some(exe) = echo_to_start(appimage, flatpak, std::env::current_exe().ok()) {
         let args: Vec<String> = std::env::args().skip(1).collect();
+        // 16 Dec 2026 (Linux): the new Echo waits for this one, and outlives it under systemd (linux::spawn_new_echo)
         #[cfg(target_os = "linux")]
-        crate::linux::no_inherit_fds(); // the new Echo doesn't keep this run's AppImage runtime alive
-        if std::process::Command::new(exe).args(args).spawn().is_ok() {
+        let args = crate::adminrun::restart_args(&args, std::process::id());
+        #[cfg(target_os = "linux")]
+        let started = crate::linux::spawn_new_echo(&exe, &args);
+        #[cfg(not(target_os = "linux"))]
+        let started = std::process::Command::new(exe).args(args).spawn().is_ok();
+        if started {
+            crate::crashmark::start_done();
             let _ = slint::quit_event_loop();
             std::process::exit(0);
         }
@@ -455,71 +505,78 @@ fn favs() -> std::collections::HashSet<String> {
     lib().map(|l| l.favs.borrow().clone()).unwrap_or_default()
 }
 
-/// Echo's cleanup_old: clips older than `days` (file time) to the Recycle Bin / Trash, favourites kept
-/// the files go on a worker; `done(n)` on the UI thread
-pub fn cleanup(days: u64, done: impl FnOnce(usize) + 'static) {
-    let Some(l) = lib() else { return done(0) };
+/// Echo's cleanup_old: clips older than `days` (file time, and the day they came in: an imported clip keeps its old
+/// date - 16 Dec 2026, as the 6-hourly one does since 15 Dec) to the Recycle Bin / Trash, favourites kept
+/// the files go on a worker; `done(moved, due, first error)` on the UI thread
+pub fn cleanup(days: u64, done: impl FnOnce(usize, usize, Option<String>) + 'static) {
+    let Some(l) = lib() else { return done(0, 0, None) };
     let cutoff = SystemTime::now() - Duration::from_secs(days * 86400);
+    let cut = cutoff.duration_since(SystemTime::UNIX_EPOCH).map_or(0, |d| d.as_secs());
     let favs = favs();
     let ids: Vec<usize> = (0..l.len()).filter(|&i| {
         let c = l.clip(i);
-        !c.gone.get() && c.mtime < cutoff && !favs.contains(&c.name) && !c.folder.eq_ignore_ascii_case("Screenshots")
+        !c.gone.get() && c.cloud.is_none() && c.mtime < cutoff && !favs.contains(&c.name) && !c.folder.eq_ignore_ascii_case("Screenshots")
+            && echo_core::recorder::came_in(&c.path) < cut
     }).collect();
     if ids.is_empty() {
-        return done(0);
+        return done(0, 0, None);
     }
-    l.delete_clips_bg(&ids, |_, _| {}, move |n, _| {
-        crate::lib_net::log_line(&format!("cleanup: {n} clips older than {days} days sent to the {}", bin()));
-        done(n);
+    let due = ids.len();
+    l.delete_clips_bg(&ids, |_, _| {}, move |n, err| {
+        crate::lib_net::log_line(&format!("cleanup: {n} of {due} clips older than {days} days sent to the {}", bin()));
+        done(n, due, err);
     });
 }
 
 /// (clip ids oldest first, total bytes) of the library
 fn over_limit(_gb: u64) -> (Vec<usize>, u64) {
     let Some(l) = lib() else { return (vec![], 0) };
-    let mut ids: Vec<usize> = (0..l.len()).filter(|&i| !l.clip(i).gone.get()).collect();
-    ids.sort_by_key(|&i| l.clip(i).mtime);
+    // only files on this PC: a cloud-only card took room it doesn't use, and local clips went for it (16 Dec 2026; the
+    // recorder's own check counts real files)
+    let mut ids: Vec<usize> = (0..l.len()).filter(|&i| !l.clip(i).gone.get() && l.clip(i).cloud.is_none()).collect();
+    ids.sort_by_key(|&i| std::cmp::Reverse(l.clip(i).mtime)); // newest first, like the recorder's list
     let total = ids.iter().map(|&i| l.clip(i).size).sum();
     (ids, total)
 }
 
-/// Echo's enforce_storage: the oldest clips go while the folder is over the limit (the newest always stays)
-/// the files go on a worker; `done(n)` on the UI thread
-pub fn enforce_storage(gb: u64, done: impl FnOnce(usize) + 'static) {
-    if gb == 0 {
-        return done(0);
-    }
-    let Some(l) = lib() else { return done(0) };
+/// Echo's enforce_storage when a smaller limit is picked: the oldest clips go while the folder is over it - never a
+/// favourite, never the newest (echo_core::storagecap::pick, the same as the recorder after a save). The files go on
+/// a worker; `done(report)` on the UI thread (storagenote.rs shows it).
+pub fn enforce_storage(gb: u64, done: impl FnOnce(echo_core::storagecap::Report) + 'static) {
+    use echo_core::storagecap::{pick, Clip, Report};
     let limit = gb * 1_000_000_000;
-    let (ids, mut total) = over_limit(gb);
-    let mut del = vec![];
-    for &i in ids.iter().take(ids.len().saturating_sub(1)) {
-        if total <= limit {
-            break;
-        }
-        total = total.saturating_sub(l.clip(i).size);
-        del.push(i);
-    }
+    let Some(l) = lib().filter(|_| gb > 0) else { return done(Report { limit, ..Default::default() }) };
+    let (ids, _) = over_limit(gb);
+    let favs = l.favs.borrow().clone();
+    let clips: Vec<Clip> = ids.iter().map(|&i| Clip { size: l.clip(i).size, fav: favs.contains(&l.clip(i).name) }).collect();
+    let (out, _) = pick(&clips, limit);
+    let del: Vec<usize> = out.iter().map(|&k| ids[k]).collect();
     if del.is_empty() {
-        return done(0);
+        let (_, total) = over_limit(gb);
+        return done(Report { gone: vec![], total, limit, stuck: 0 });
     }
+    let before = crate::undo::before_delete(&l, &del);
     l.delete_clips_bg(&del, |_, _| {}, move |n, _| {
-        crate::lib_net::log_line(&format!("storage: {n} oldest clips removed (limit {gb} GB)"));
-        done(n);
+        crate::lib_net::log_line(&format!("storage: {n} oldest clips removed (limit {gb} GB, favourites kept)"));
+        let all = before.len();
+        let gone: Vec<(String, String)> = before.into_iter().filter(|g| !g.path.exists()).map(|g| (g.path.to_string_lossy().into_owned(), g.name)).collect();
+        let (_, total) = over_limit(gb);
+        done(Report { stuck: all - gone.len(), gone, total, limit });
     });
 }
 
 /// Echo's sort_into_folders: clips in the main folder / "Exported Clips"… with a game in their name move into
 /// that game's folder (folder_alias followed)
-fn sort_into_folders(st: &Store, done: impl FnOnce(usize) + 'static) {
+fn sort_into_folders(st: &Store, done: impl FnOnce(usize, usize, Option<String>) + 'static) {
     const LOOSE: &[&str] = &["", "exported clips", "shared clips", "clips", "videos", "highlights", "exports"];
-    let Some(l) = lib() else { return done(0) };
+    let Some(l) = lib() else { return done(0, 0, None) };
     let alias = st.v.get("folder_alias").and_then(|v| v.as_object()).cloned().unwrap_or_default();
     let not: Vec<String> = st.v.get("not_games").and_then(|v| v.as_array()).map(|a| a.iter().filter_map(|x| x.as_str().map(|s| s.to_lowercase())).collect()).unwrap_or_default();
     let mut by: std::collections::BTreeMap<String, Vec<usize>> = Default::default();
     for i in 0..l.len() {
         let c = l.clip(i);
-        if c.gone.get() || !LOOSE.contains(&c.folder.to_lowercase().as_str()) || c.game.is_empty() || not.contains(&c.game.to_lowercase()) {
+        // (cloud-only clips can't be moved here: they were tried, and failed quietly, at every click)
+        if c.gone.get() || c.cloud.is_some() || !LOOSE.contains(&c.folder.to_lowercase().as_str()) || c.game.is_empty() || not.contains(&c.game.to_lowercase()) {
             continue;
         }
         let g = alias.iter().find(|(k, _)| k.eq_ignore_ascii_case(&c.game)).and_then(|(_, v)| v.as_str()).unwrap_or(&c.game).to_string();
@@ -530,7 +587,36 @@ fn sort_into_folders(st: &Store, done: impl FnOnce(usize) + 'static) {
         by.entry(g).or_default().push(i);
     }
     // one worker for all the game folders
-    l.move_many_bg(by.into_iter().map(|(g, ids)| (ids, g)).collect(), move |n, _| done(n));
+    let due = by.values().map(Vec::len).sum();
+    l.move_many_bg(by.into_iter().map(|(g, ids)| (ids, g)).collect(), move |n, err| done(n, due, err));
+}
+
+/// the toast after Clean up now / Sort clips: says what stayed and why. 17 Dec 2026 (bug hunt 2, P2 / P3): a clip on a
+/// drive without a Bin, a locked one or a name clash said "Nothing to clean up" / "Nothing to sort". `what` has
+/// "{s}" where the plural s goes.
+fn done_text(n: usize, due: usize, err: Option<String>, what: &str, nothing: &str) -> String {
+    let what = |k: usize| what.replace("{s}", if k == 1 { "" } else { "s" });
+    match (n, due) {
+        (_, 0) => nothing.to_string(),
+        (n, due) if n == due => format!("{n} {}", what(n)),
+        (n, due) => {
+            let why = err.map(|e| format!(": {e}")).unwrap_or_default();
+            if n == 0 { format!("None of the {due} could be moved{why}") } else { format!("{n} {} - {} couldn't be{why}", what(n), due - n) }
+        }
+    }
+}
+
+#[cfg(test)]
+mod done_text_tests {
+    #[test]
+    fn a_failed_cleanup_says_why() {
+        let t = |n, due, e: Option<&str>| super::done_text(n, due, e.map(String::from), "old clip{s} moved to the Trash", "Nothing to clean up");
+        assert_eq!(t(0, 0, None), "Nothing to clean up");
+        assert_eq!(t(3, 3, None), "3 old clips moved to the Trash");
+        assert_eq!(t(1, 1, None), "1 old clip moved to the Trash");
+        assert_eq!(t(0, 40, Some("This drive has no Trash")), "None of the 40 could be moved: This drive has no Trash");
+        assert_eq!(t(3, 40, None), "3 old clips moved to the Trash - 37 couldn't be");
+    }
 }
 
 /// Background jobs (auto-delete every 6 h, shrink old clips while idle, start with Windows) run in
@@ -697,13 +783,19 @@ fn send_log(a: &AppWindow, st: &Store) {
                 let native = crate::lib_net::redact_emails(&crate::lib_net::log_tail(400, 120_000));
                 if let Ok(mut fh) = std::fs::OpenOptions::new().append(true).open(&f) {
                     use std::io::Write;
+                    let _ = write!(fh, "\n--- this PC ---\n{}", crate::pcinfo::summary());
                     let _ = write!(fh, "\n--- native app log (Echo {} native) ---\n{native}\n", app_version());
                 }
                 match r.upload_log(&f) {
-                    Ok(url) => {
-                        echo_core::recorder::copy_text(&url)?;
-                        Ok(url)
-                    }
+                    // 8 Dec 2026: the log was sent but copying the link failed (no wl-clipboard), and Echo said
+                    // "Couldn't send the log" with no link at all - now the link opens in the browser instead
+                    Ok(url) => match echo_core::recorder::copy_text(&url) {
+                        Ok(()) => Ok(url),
+                        Err(e) => {
+                            echo_core::recorder::log_line(&format!("log: sent, but the link couldn't be copied ({e}) - opened in the browser"));
+                            Ok(format!("open:{url}"))
+                        }
+                    },
                     Err(e) => {
                         echo_core::recorder::log_line(&format!("log: upload failed ({e}) - copying the file"));
                         echo_core::recorder::copy_to_clipboard(&f)?;
@@ -714,6 +806,20 @@ fn send_log(a: &AppWindow, st: &Store) {
             move |res| {
                 let Some(a) = w.upgrade() else { return };
                 match res {
+                    Ok(u) if u.starts_with("open:") => {
+                        let url = &u["open:".len()..];
+                        // 16 Dec 2026: no wl-copy / xclip (the Flatpak): Echo's own window copies it (lib_net::copy_text).
+                        // Else the browser - and the link in the message itself, since the browser may not open either
+                        // (a desktop without the portal: a Void Linux XFCE PC sent its log six times, seeing nothing)
+                        if crate::lib_net::copy_text(url).is_ok() {
+                            crate::lib_net::log_line("log: link copied through Echo's window");
+                            crate::toast(&a, "Log sent - link copied, paste it into Discord");
+                        } else {
+                            crate::lib_net::log_line("log: the link couldn't be copied at all - shown in the message");
+                            crate::open_url(url);
+                            crate::toast(&a, crate::i18n::tr("Log sent - copy this link into Discord: {}").replacen("{}", url, 1));
+                        }
+                    }
                     Ok(u) if !u.is_empty() => crate::toast(&a, "Log sent - link copied, paste it into Discord"),
                     Ok(_) => crate::toast(&a, "Couldn't upload the log - the file is copied instead, paste it into Discord"),
                     Err(e) => crate::toast(&a, format!("Couldn't send the log: {e}")),
@@ -799,7 +905,7 @@ pub fn self_test(a: &AppWindow, refresh: &Refresh) {
             std::thread::sleep(Duration::from_secs(9));
             vec![("Recorder running".into(), true, "pretend run".into()), ("Audio: Microphone".into(), false, "Silent - say something while testing".into())]
         } else {
-            rc.self_test()
+            crate::rec_core::self_test(rc)
         };
         let res = if rows.is_empty() { Err("The self-test couldn't run - see the log".to_string()) } else { Ok(rows) };
         if let Err(e) = slint::invoke_from_event_loop(move || self_test_done(run, res)) {
@@ -829,6 +935,139 @@ fn self_test_done(run: u64, res: Result<Vec<(String, bool, String)>, String>) {
     }
 }
 
+/// Settings > Games > Add a game (8 Dec 2026): pick the game from the programs open now or type its program name,
+/// then name it - add_game.rs is the logic, echo-core's Recorder::add_game remembers it
+pub fn add_game_dialog(a: &AppWindow, store: Rc<RefCell<Store>>, refresh: Rc<dyn Fn()>) {
+    use slint::{ModelRc, VecModel};
+    let progs = echo_core::recorder::open_programs();
+    let rows = crate::add_game::rows(&progs);
+    crate::ask(a, "Add a game", crate::add_game::intro(progs.is_empty()), &[("Cancel", "", ""), ("Next", "typed", "primary")], Some("mygame.exe"), "typed", move |a, v, text| {
+        if let Some((exe, guess)) = crate::add_game::pick(&v, &text, &progs) {
+            name_game_dialog(a, exe, guess, store, refresh);
+        }
+    });
+    let items: Vec<crate::DItem> = rows.into_iter().map(|(l, s, v)| crate::DItem { label: l.into(), sub: s.into(), value: v.into() }).collect();
+    a.global::<crate::Dlg>().set_items(ModelRc::new(VecModel::from(items)));
+}
+
+/// Add a game, second step: the name clips and the folder get, filled in with Echo's guess
+fn name_game_dialog(a: &AppWindow, exe: String, guess: String, store: Rc<RefCell<Store>>, refresh: Rc<dyn Fn()>) {
+    crate::ask(a, "Name the game", "Clips of it get this name and their own folder.", &[("Cancel", "", ""), ("Add game", "ok", "primary")], Some("Game name"), "ok", move |a, v, text| {
+        if v != "ok" {
+            return;
+        }
+        let Some(rc) = crate::rec_core::rec() else {
+            crate::toast(a, "This window isn't the Echo that records - add the game there");
+            return;
+        };
+        match rc.add_game(&exe, &text) {
+            Ok(name) => {
+                {
+                    let mut st = store.borrow_mut();
+                    st.reload();
+                    if !st.games.iter().any(|g| g.eq_ignore_ascii_case(&name)) {
+                        st.games.push(name.clone());
+                    }
+                }
+                refresh();
+                crate::toast(a, format!("Added {name} - Echo treats it as a game from now on, also in a window"));
+            }
+            Err(e) => crate::toast(a, e),
+        }
+    });
+    a.global::<crate::Dlg>().set_text(guess.into());
+}
+
+/// Settings > Audio: Add an app, or Remove next to one you added
+pub fn app_act(a: &AppWindow, act: crate::add_app::Act, store: Rc<RefCell<Store>>, refresh: Rc<dyn Fn()>) {
+    let Some(rc) = crate::rec_core::rec() else {
+        return crate::toast(a, "This window isn't the Echo that records - change it there");
+    };
+    match act {
+        crate::add_app::Act::Remove(key) => {
+            rc.remove_app(&key);
+            store.borrow_mut().reload();
+            refresh();
+        }
+        // asking what plays right now can take a moment: not on the window's thread
+        crate::add_app::Act::Add => {
+            let w = a.as_weak();
+            crate::lib_net::bg(echo_core::recorder::apps_playing, move |apps| {
+                if let Some(a) = w.upgrade() {
+                    add_app_dialog(&a, apps, store, refresh);
+                }
+            });
+        }
+    }
+}
+
+/// Pick the app from those playing sound now, or type its program name; then its track
+fn add_app_dialog(a: &AppWindow, apps: Vec<crate::add_app::Playing>, store: Rc<RefCell<Store>>, refresh: Rc<dyn Fn()>) {
+    let items: Vec<crate::DItem> = crate::add_app::rows(&apps).into_iter().map(|(l, s, v)| crate::DItem { label: l.into(), sub: s.into(), value: v.into() }).collect();
+    crate::ask(a, "Add an app", crate::add_app::intro(apps.is_empty()), &[("Cancel", "", ""), ("Next", "typed", "primary")], Some("myplayer"), "typed", move |a, v, text| {
+        if let Some((program, name)) = crate::add_app::pick(&v, &text, &apps) {
+            app_track_dialog(a, program, name, store, refresh);
+        }
+    });
+    a.global::<crate::Dlg>().set_items(slint::ModelRc::new(slint::VecModel::from(items)));
+}
+
+/// Add an app, second step: the track its sound goes on
+fn app_track_dialog(a: &AppWindow, program: String, name: String, store: Rc<RefCell<Store>>, refresh: Rc<dyn Fn()>) {
+    let mut tracks = vec![("Cancel", "", "")];
+    tracks.extend(crate::add_app::TRACKS.map(|(label, word)| (label, word, "")));
+    crate::ask(a, "Which track?", "The app's sound goes on this track in your clips.", &tracks, None, "", move |a, v, _| {
+        if v.is_empty() {
+            return;
+        }
+        let Some(rc) = crate::rec_core::rec() else { return };
+        match rc.add_app(&program, &name, &v) {
+            Ok(name) => {
+                store.borrow_mut().reload();
+                refresh();
+                crate::toast(a, format!("Added {name}"));
+            }
+            Err(e) => crate::toast(a, e),
+        }
+    });
+}
+
+/// main.rs's winit hook: Caps Lock goes to the hotkey button that waits for keys, as Slint's own key (Slint never
+/// sends it: ownkeys::caps_lock, 9 Dec 2026)
+pub fn caps_to_settings(ev: &slint::winit_030::winit::event::WindowEvent, w: &slint::Weak<AppWindow>) {
+    if let (Some((c, al, sh, su)), Some(a)) = (crate::ownkeys::caps_lock(ev), w.upgrade()) {
+        if a.global::<crate::S>().get_listening() {
+            a.global::<crate::S>().invoke_key(slint::SharedString::from(slint::platform::Key::CapsLock), c, al, sh, su);
+        }
+    }
+}
+
+/// main.rs's winit hook: a numpad key pressed while a hotkey button waits for keys becomes that numpad key (ownkeys.rs
+/// numpad), not the main keyboard key that types the same character. true = it was taken (Slint doesn't get it).
+pub fn numpad_to_settings(ev: &slint::winit_030::winit::event::WindowEvent, w: &slint::Weak<AppWindow>) -> bool {
+    // + the main block's keys by place / key code (16 Dec 2026, ownkeys::placed)
+    let (Some((name, (c, al, sh, su))), Some(a)) = (crate::ownkeys::numpad(ev).or_else(|| crate::ownkeys::placed(ev)), w.upgrade()) else { return false };
+    if !a.global::<crate::S>().get_listening() {
+        return false;
+    }
+    a.global::<crate::S>().invoke_key(name.into(), c, al, sh, su);
+    true
+}
+
+/// main.rs's winit hook: a mouse button pressed while a hotkey button waits for keys becomes that key ("Mouse4",
+/// mousekeys.rs), with the modifiers held. true = it was taken (no Back / Forward page step, no click then).
+pub fn mouse_to_settings(ev: &slint::winit_030::winit::event::WindowEvent, w: &slint::Weak<AppWindow>) -> bool {
+    use slint::winit_030::winit::event::{ElementState, WindowEvent};
+    let WindowEvent::MouseInput { state: ElementState::Pressed, button, .. } = ev else { return false };
+    let (Some(name), Some(a)) = (crate::mousekeys::button_name(*button), w.upgrade()) else { return false };
+    if !a.global::<crate::S>().get_listening() {
+        return false;
+    }
+    let (c, al, sh, su) = crate::ownkeys::mods();
+    a.global::<crate::S>().invoke_key(name.into(), c, al, sh, su);
+    true
+}
+
 #[cfg(test)]
 mod tests {
     use super::echo_to_start;
@@ -844,4 +1083,89 @@ mod tests {
         // the Flatpak keeps its own program
         assert_eq!(echo_to_start(Some("/x/Echo.AppImage".into()), true, exe.clone()), exe);
     }
+}
+
+// ---------------------------------------------------------------- the Storage limit's notes (7 Dec 2026)
+// "N oldest clips went to the Trash · Undo" after the limit made room (the recorder after a save, or a smaller
+// limit picked above), and one heads-up when the clips folder reaches 90 % of the limit or only favourites are left
+// over it. Which clips go and the levels: echo_core::storagecap.
+
+/// after a save (rec_core's Ev::Saved): what the recorder's limit check did
+pub fn storage_after_save(a: &AppWindow) {
+    if let Some(r) = echo_core::storagecap::take() {
+        storage_note(a, r);
+    }
+}
+
+/// one limit check on screen
+pub fn storage_note(a: &AppWindow, r: echo_core::storagecap::Report) {
+    let level = echo_core::storagecap::level(r.total, r.limit);
+    let gb = r.limit / 1_000_000_000;
+    // clips that had to go but couldn't (no Trash on that drive, a file in use): nothing was deleted for good. Said
+    // once per run - the next saves try again and would say it each time; "favourites are over" would be wrong here
+    static STUCK_SAID: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+    if r.stuck > 0 && !STUCK_SAID.swap(true, std::sync::atomic::Ordering::Relaxed) {
+        let msg = format!("Echo couldn't move {} clip{} to the {} for the {gb} GB Storage limit, so nothing was deleted. Free up space by hand, or raise the limit", r.stuck, if r.stuck == 1 { "" } else { "s" }, bin());
+        let w = a.as_weak();
+        crate::notes::say_act(crate::notes::Kind::Info, msg, "Settings", move || {
+            if let Some(a) = w.upgrade() {
+                crate::cloud::open_settings_at(&a, "storage");
+            }
+        });
+    }
+    if !r.gone.is_empty() {
+        let items: Vec<crate::undo::Gone> = r.gone.into_iter().map(|(path, name)| crate::undo::Gone { path: path.into(), name, fav: false }).collect();
+        let text = move |t: usize| {
+            if t == 1 {
+                format!("The oldest clip went to the {} - your clips reached the {gb} GB Storage limit", bin())
+            } else {
+                format!("The {t} oldest clips went to the {} - your clips reached the {gb} GB Storage limit", bin())
+            }
+        };
+        match crate::LIB.with(|l| l.borrow().clone()) {
+            Some(lib) => crate::undo::deleted_as(a, &lib, items, "cap", text),
+            None => {
+                crate::notes::merge("cap", crate::notes::Kind::Done, items.len(), text, None);
+            }
+        }
+        if level < 2 {
+            // the note just said it: no heads-up on top, and none again until the folder gets fuller
+            cap_remember(level);
+            return;
+        }
+    }
+    if r.stuck > 0 {
+        cap_remember(level); // said above (once); the favourites message would be wrong
+        return;
+    }
+    cap_heads_up(a, level, r.total, gb);
+}
+
+fn cap_remember(level: u8) {
+    crate::lib_fx::ui_set("capwarn", serde_json::json!(level));
+}
+
+/// once per step up (90 %, then over with only favourites left); a step down is remembered quietly, so the next
+/// time the folder fills up it says so again
+fn cap_heads_up(a: &AppWindow, level: u8, total: u64, gb: u64) {
+    let last = crate::lib_fx::ui_get("capwarn").as_u64().unwrap_or(0) as u8;
+    if level == last {
+        return;
+    }
+    cap_remember(level);
+    if level < last {
+        return;
+    }
+    let used = crate::library::fmt_size(total);
+    let msg = if level == 2 {
+        format!("Your favourites are over the {gb} GB Storage limit ({used}) - Echo keeps them. Raise the limit, or unstar clips you don't need")
+    } else {
+        format!("Your clips use {used} of the {gb} GB Storage limit - after that, the oldest go to the {} (favourites stay)", bin())
+    };
+    let w = a.as_weak();
+    crate::notes::say_act(crate::notes::Kind::Info, msg, "Settings", move || {
+        if let Some(a) = w.upgrade() {
+            crate::cloud::open_settings_at(&a, "storage");
+        }
+    });
 }

@@ -53,6 +53,9 @@ fn main() {
         smart_quality: 72,
         window: 0,
         cursor: false,
+        rc: Default::default(),
+        // the bare stream: the file is plain H.264
+        timed: false,
     };
     let t0 = std::time::Instant::now();
     let r = gpucap::encode_test(Box::new(std::io::stdin()), w, h, pipe, o, log);

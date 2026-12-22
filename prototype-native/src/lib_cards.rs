@@ -3,7 +3,7 @@
 //! 10 Nov 2026: the card's right-click menu is Echo's own (ui/library.slint CardMenu) + Echo's clip jobs: Convert to
 //! AV1 / Make smaller, asked first, run one at a time with one progress box (Echo's queueJobs / runJobs).
 use crate::library::{self, Clip, LibModel};
-use crate::{AppWindow, Flip, Lib, Play};
+use crate::{AppWindow, EdClips, EdLib, Flip, Lib, Play};
 use echo_core::recorder;
 use slint::{ComponentHandle, ModelRc, SharedString, VecModel};
 use std::cell::{Cell, RefCell};
@@ -194,9 +194,14 @@ fn next_job(a: &AppWindow) {
             (1, Some((b, af))) => crate::toast(a, format!("{} → {}", library::fmt_size(b), library::fmt_size(af))),
             _ => {}
         }
-        if let Some(id) = id {
-            crate::prog_set(id, None, Some("Done"), Some(100.0));
-            crate::prog_done(id, 1200);
+        // 21 Dec 2026: "Done" with the tick only when a clip was done; each failure has its own message already
+        match id {
+            Some(id) if ok > 0 => {
+                crate::prog_set(id, None, Some("Done"), Some(100.0));
+                crate::prog_done(id, 1200);
+            }
+            Some(id) => crate::prog_end(id, 0, crate::notes::Kind::Info),
+            None => {}
         }
         return;
     };
@@ -268,7 +273,7 @@ fn shrink_one(a: &AppWindow, c: Rc<Clip>, what: &str) {
     let (title, msg, btn) = if av1 {
         (
             "Convert this clip to AV1?".to_string(),
-            format!("\"{}\" is re-encoded with your graphics card's AV1 encoder and replaced: about half the size, same quality, all audio tracks kept. When you copy or share it, Echo sends an H.264 version so it plays everywhere.", c.shown),
+            format!("\"{}\" is re-encoded with your graphics card's AV1 encoder and replaced: about half the size, same quality, all audio tracks kept. When you copy or share it, Echo sends an H.264 version.", c.shown),
             "Convert",
         )
     } else {
@@ -400,7 +405,8 @@ pub fn move_ui(a: &AppWindow, lib: &Rc<LibModel>, ids: Vec<usize>, folder: Strin
 
 /// test hook (11 Nov 2026): ECHO_CARD_SNAP=<folder> - every 1.5 s the window is drawn with take_snapshot (no screen
 /// needed: works for a test copy kept off screen) into <folder>/snap.png; a file <folder>/move.txt with "x y" (logical
-/// px, window coordinates) moves Slint's pointer there first (card hover without real input), "leave" = pointer out.
+/// px, window coordinates) moves Slint's pointer there first (card hover without real input), "leave" = pointer out,
+/// "key l" presses a key, "drag x y x2 y2" presses at one spot and lets go at another.
 fn snap_hook(app: &AppWindow) {
     let Some(dir) = std::env::var_os("ECHO_CARD_SNAP").map(std::path::PathBuf::from) else { return };
     let w = app.as_weak();
@@ -421,6 +427,38 @@ fn snap_hook(app: &AppWindow) {
                 let t0 = std::time::Instant::now();
                 win.dispatch_event(E::PointerReleased { position, button });
                 eprintln!("click {x} {y}: {:.1} ms", t0.elapsed().as_secs_f64() * 1000.0);
+            } else if let ("drag", [x, y, x2, y2]) = (verb, &v[..]) {
+                use slint::platform::{PointerEventButton as B, WindowEvent as E};
+                let at = |k: f32| slint::LogicalPosition::new(x + (x2 - x) * k, y + (y2 - y) * k);
+                win.dispatch_event(E::PointerMoved { position: at(0.0) });
+                win.dispatch_event(E::PointerPressed { position: at(0.0), button: B::Left });
+                for i in 1..=10 {
+                    win.dispatch_event(E::PointerMoved { position: at(i as f32 / 10.0) });
+                }
+                win.dispatch_event(E::PointerReleased { position: at(1.0), button: B::Left });
+            } else if let ("clickshot", [x, y, ms]) = (verb, &v[..]) {
+                // 7 Dec 2026: "clickshot x y ms" = a click, then a picture exactly ms later into shot-<ms>.png
+                // (what shows in the moment after a click - the 1.5 s pictures miss it)
+                use slint::platform::{PointerEventButton as B, WindowEvent as E};
+                let position = slint::LogicalPosition::new(*x, *y);
+                win.dispatch_event(E::PointerMoved { position });
+                win.dispatch_event(E::PointerPressed { position, button: B::Left });
+                win.dispatch_event(E::PointerReleased { position, button: B::Left });
+                let (w2, d2, ms) = (w.clone(), dir.clone(), *ms as u64);
+                slint::Timer::single_shot(Duration::from_millis(ms), move || {
+                    let Some(a) = w2.upgrade() else { return };
+                    if let Ok(b) = a.window().take_snapshot() {
+                        let _ = image::RgbaImage::from_raw(b.width(), b.height(), b.as_bytes().to_vec()).map(|im| im.save(d2.join(format!("shot-{ms}.png"))));
+                    }
+                });
+            } else if let ("key", Some(k)) = (verb, m.split_whitespace().nth(1)) {
+                // 12 Dec 2026: "key l" = a key press + release (Home's one-letter keys without real input)
+                let text: slint::SharedString = k.into();
+                win.dispatch_event(slint::platform::WindowEvent::KeyPressed { text: text.clone() });
+                win.dispatch_event(slint::platform::WindowEvent::KeyReleased { text });
+            } else if let ("step", Some(k)) = (verb, m.split_whitespace().nth(1)) {
+                // "step back" / "step forward" = the mouse's side buttons
+                crate::focus::step(&a, k == "back");
             } else if let ("size", [w, h]) = (verb, &v[..]) {
                 // 13 Nov 2026: "size w h" = window size in physical px (ECHO_OFFSCREEN test copies)
                 win.set_size(slint::PhysicalSize::new(*w as u32, *h as u32));
@@ -451,6 +489,7 @@ fn snap_hook(app: &AppWindow) {
 
 pub fn wire(app: &AppWindow, lib: Rc<LibModel>, sync: Rc<dyn Fn(bool)>) {
     snap_hook(app);
+    wire_clips(app, &lib);
     // Echo's av1_support, 15 s after start like Echo: does this PC's graphics card encode AV1? (a tiny test encode,
     // once) - only then the menus offer "Convert to AV1". rec_core sets AV1_PLAYS (mpv decodes it in hardware).
     {
@@ -480,7 +519,12 @@ pub fn wire(app: &AppWindow, lib: Rc<LibModel>, sync: Rc<dyn Fn(bool)>) {
             };
             l.set_menu_n(targets(&lib, idx).len() as i32);
             let c = lib.clip(idx);
-            let known = AV1_OF.with(|m| m.borrow().get(&c.path).copied());
+            // read from the file's header right here (no flash of the wrong rows); ffprobe below only for the rest
+            let known = AV1_OF.with(|m| m.borrow().get(&c.path).copied()).or_else(|| {
+                let is = c.cloud.is_none().then(|| recorder::av1_from_header(&c.path)).flatten()?;
+                AV1_OF.with(|m| m.borrow_mut().insert(c.path.clone(), is));
+                Some(is)
+            });
             l.set_menu_av1(known.unwrap_or(false));
             if known.is_none() && c.cloud.is_none() {
                 let (w, p) = (a.as_weak(), c.path.clone());
@@ -511,12 +555,14 @@ pub fn wire(app: &AppWindow, lib: Rc<LibModel>, sync: Rc<dyn Fn(bool)>) {
         let (w, lib) = (app.as_weak(), lib.clone());
         app.global::<Lib>().on_sel_act(move |what| {
             let Some(a) = w.upgrade() else { return };
-            match what.as_str() {
-                "combine" | "delete" => a.invoke_pick_act(what),
-                "fav" => a.invoke_pick_fav(),
-                "clear" => a.invoke_pick_clear(),
-                "av1" => av1_picked(&a, &lib),
-                _ => {}
+            use crate::ed_library::SelAct;
+            match SelAct::parse(what.as_str()) {
+                Some(SelAct::Combine | SelAct::Delete) => a.invoke_pick_act(what),
+                Some(SelAct::Fav) => a.invoke_pick_fav(),
+                Some(SelAct::Clear) => a.invoke_pick_clear(),
+                Some(SelAct::Av1) => av1_picked(&a, &lib),
+                Some(SelAct::Together) => together(&a, &lib),
+                None => {}
             }
         });
     }
@@ -608,4 +654,181 @@ pub fn wire(app: &AppWindow, lib: Rc<LibModel>, sync: Rc<dyn Fn(bool)>) {
             });
         });
     }
+}
+
+// ---------- library clips into one video (16 Dec 2026, logic: ed_library.rs) ----------
+
+thread_local! {
+    /// the editor's Media panel: the files behind its rows (a click adds row i)
+    static CLIP_ROWS: RefCell<Vec<PathBuf>> = const { RefCell::new(Vec::new()) };
+    static CLIP_MODEL: RefCell<Option<Rc<VecModel<EdLib>>>> = const { RefCell::new(None) };
+    /// rows' pictures already made small, by file (while the editor is open)
+    static CLIP_PICS: RefCell<HashMap<PathBuf, slint::Image>> = RefCell::new(HashMap::new());
+    /// bumped by every new list: pictures for an older one are dropped
+    static CLIP_GEN: Cell<u64> = const { Cell::new(0) };
+}
+
+/// the selection menu's "Edit together": the editor on the oldest picked clip, the others after it
+fn together(a: &AppWindow, lib: &Rc<LibModel>) {
+    let ids: Vec<usize> = lib.picked.borrow().iter().cloned().collect();
+    let clips = crate::ed_library::together_order(ids.iter().map(|i| lib.clip(*i)).collect());
+    let Some(first) = clips.first().and_then(|c| lib.index_of_path(&c.path)) else {
+        crate::toast(a, "Select clips on this PC to edit together");
+        return;
+    };
+    crate::ed_library::queue(clips.iter().skip(1).map(|c| c.path.clone()).collect());
+    a.invoke_pick_clear();
+    if let Some(open) = crate::OPEN_EDITOR.with(|o| o.borrow().clone()) {
+        open(first);
+    }
+}
+
+/// edui.rs: the editor finished opening
+pub fn after_editor_open(a: &AppWindow) {
+    let rest = crate::ed_library::take_queue();
+    if !rest.is_empty() {
+        add_files(a, rest);
+    }
+}
+
+/// edui.rs: the editor closed
+pub fn editor_closed(a: &AppWindow) {
+    close_clips(a);
+    CLIP_PICS.with(|p| p.borrow_mut().clear());
+    crate::ed_library::forget();
+}
+
+/// videos (after the video track's end) and sounds (at the playhead) onto the timeline, in this order
+pub(crate) fn add_files(a: &AppWindow, files: Vec<PathBuf>) {
+    let Some(ff) = crate::sheets::ffmpeg() else {
+        crate::toast(a, "Adding files needs ffmpeg (Echo's copy wasn't found)");
+        return;
+    };
+    let w = a.as_weak();
+    std::thread::spawn(move || {
+        let probed = crate::ed_library::probe_all(&ff, files);
+        let _ = slint::invoke_from_event_loop(move || {
+            let Some(a) = w.upgrade() else { return };
+            let n = probed.len();
+            let mut last = None;
+            for (p, vw, au, dur) in probed {
+                let name = p.file_name().unwrap_or_default().to_string_lossy().to_string();
+                let r = match dur {
+                    Some(d) => crate::edui::with_ed(|e| e.add_media(&p, au, vw > 0, d)).unwrap_or(Err(String::new())),
+                    None => Err(format!("{name}: couldn't read it")),
+                };
+                crate::edui::elog(format!("editor: clip added {} ({})", p.display(), if r.is_ok() { "ok" } else { "failed" }));
+                last = Some(r);
+            }
+            crate::edui::repush(&a);
+            match last {
+                Some(Ok(_)) if n > 1 => crate::toast(&a, format!("Added {n} clips to the timeline")),
+                Some(Ok(m)) | Some(Err(m)) if !m.is_empty() => crate::toast(&a, m),
+                _ => {}
+            }
+        });
+    });
+}
+
+/// the Media panel for the current search
+fn fill_clips(a: &AppWindow, lib: &LibModel) {
+    let g = a.global::<EdClips>();
+    let open = crate::edui::with_ed(|e| e.clip.clone());
+    let clips = crate::ed_library::rows_for(lib.all(), open.as_deref(), g.get_query().as_str());
+    let gen = CLIP_GEN.with(|x| {
+        x.set(x.get() + 1);
+        x.get()
+    });
+    let mut missing = Vec::new();
+    let rows: Vec<EdLib> = clips.iter().enumerate().map(|(i, c)| {
+        let pic = CLIP_PICS.with(|p| p.borrow().get(&c.path).cloned());
+        if pic.is_none() {
+            missing.push((i, c.path.clone(), c.thumb()));
+        }
+        EdLib { name: c.shown.clone().into(), game: crate::ed_library::game_line(&c.shown, &c.game).into(), when: library::ago(c.mtime).into(), dur: c.dur.map(crate::ed_library::dur_text).unwrap_or_default().into(), has_pic: pic.is_some(), pic: pic.unwrap_or_default() }
+    }).collect();
+    CLIP_ROWS.with(|r| *r.borrow_mut() = clips.iter().map(|c| c.path.clone()).collect());
+    let m = Rc::new(VecModel::from(rows));
+    CLIP_MODEL.with(|x| *x.borrow_mut() = Some(m.clone()));
+    g.set_rows(ModelRc::from(m));
+    g.set_open(true);
+    if missing.is_empty() {
+        return;
+    }
+    // the card pictures, made small on a worker, eight rows at a time
+    std::thread::spawn(move || {
+        for chunk in missing.chunks(8) {
+            let done: Vec<_> = chunk.iter().filter_map(|(i, clip, jpg)| crate::ed_library::small_pic(jpg).map(|px| (*i, clip.clone(), px))).collect();
+            let gone = slint::invoke_from_event_loop(move || {
+                if CLIP_GEN.with(|x| x.get()) != gen {
+                    return;
+                }
+                let Some(m) = CLIP_MODEL.with(|x| x.borrow().clone()) else { return };
+                for (i, clip, px) in done {
+                    let im = slint::Image::from_rgb8(px);
+                    CLIP_PICS.with(|p| p.borrow_mut().insert(clip, im.clone()));
+                    if let Some(mut r) = slint::Model::row_data(&*m, i) {
+                        r.pic = im;
+                        r.has_pic = true;
+                        slint::Model::set_row_data(&*m, i, r);
+                    }
+                }
+            });
+            if gone.is_err() {
+                break;
+            }
+        }
+    });
+}
+
+fn close_clips(a: &AppWindow) {
+    let g = a.global::<EdClips>();
+    let was = g.get_open();
+    g.set_open(false);
+    // the search box goes away with the focus on it: the editor's keys (Space, arrows) come back
+    if was {
+        crate::focus::back(a);
+    }
+    g.set_rows(ModelRc::default());
+    CLIP_MODEL.with(|x| *x.borrow_mut() = None);
+    CLIP_GEN.with(|x| x.set(x.get() + 1));
+}
+
+fn wire_clips(app: &AppWindow, lib: &Rc<LibModel>) {
+    let g = app.global::<EdClips>();
+    let (w, l) = (app.as_weak(), lib.clone());
+    g.on_show(move || {
+        if let Some(a) = w.upgrade() {
+            a.global::<EdClips>().set_query("".into());
+            fill_clips(&a, &l);
+        }
+    });
+    let (w, l) = (app.as_weak(), lib.clone());
+    g.on_search(move || {
+        if let Some(a) = w.upgrade() {
+            fill_clips(&a, &l);
+        }
+    });
+    let w = app.as_weak();
+    g.on_close(move || {
+        if let Some(a) = w.upgrade() {
+            close_clips(&a);
+        }
+    });
+    let w = app.as_weak();
+    g.on_from_file(move || {
+        if let Some(a) = w.upgrade() {
+            close_clips(&a);
+            crate::edui::media_pick(&a);
+        }
+    });
+    let w = app.as_weak();
+    g.on_add(move |i| {
+        let Some(a) = w.upgrade() else { return };
+        let file = CLIP_ROWS.with(|r| r.borrow().get(i.max(0) as usize).cloned());
+        close_clips(&a);
+        if let Some(f) = file {
+            add_files(&a, vec![f]);
+        }
+    });
 }

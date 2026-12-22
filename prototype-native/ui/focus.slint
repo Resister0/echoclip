@@ -3,4 +3,6 @@
 // a hidden or destroyed item. Rust (src/focus.rs) picks the place: dialog, tour, editor, Tidy, player, Settings, library.
 export global Focus {
     callback back();
+    // another page is open now: the window's view and the list, Settings page or Community page on it
+    callback moved(string, string);
 }

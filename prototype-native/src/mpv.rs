@@ -48,7 +48,7 @@ type Handle = c_void;
 type RenderCtx = c_void;
 
 struct Api {
-    _lib: libloading::Library,
+    _lib: std::sync::Arc<libloading::Library>,
     create: unsafe extern "C" fn() -> *mut Handle,
     initialize: unsafe extern "C" fn(*mut Handle) -> c_int,
     set_option_string: unsafe extern "C" fn(*mut Handle, *const c_char, *const c_char) -> c_int,
@@ -62,6 +62,8 @@ struct Api {
     error_string: unsafe extern "C" fn(c_int) -> *const c_char,
     /// mpv_request_log_messages: mpv's own error lines as events (why a stream couldn't be opened)
     request_log: Option<unsafe extern "C" fn(*mut Handle, *const c_char) -> c_int>,
+    /// mpv_observe_property: mpv sends a value's changes as events (mpv_watch.rs)
+    observe: Option<unsafe extern "C" fn(*mut Handle, u64, *const c_char, c_int) -> c_int>,
     terminate_destroy: unsafe extern "C" fn(*mut Handle),
     rc_create: unsafe extern "C" fn(*mut *mut RenderCtx, *mut Handle, *mut RenderParam) -> c_int,
     rc_set_update_callback: unsafe extern "C" fn(*mut RenderCtx, Option<extern "C" fn(*mut c_void)>, *mut c_void),
@@ -115,64 +117,49 @@ const FMT_NODE_MAP: c_int = 8;
 #[cfg(windows)]
 const FMT_BYTE_ARRAY: c_int = 9;
 
+/// The loaded libmpv, kept between players while Echo's window is in use (7 Dec 2026). Loading it (with ffmpeg's
+/// libraries) took 60-400 ms on the UI thread every time Home's player started after a minute unused - the Home page
+/// hitched. Kept, it costs ~10 MB private memory; `let_go()` (minimized / tray / behind a game) gives that back, and
+/// `warm()` loads it again on a worker thread when the window is in front, before anyone opens a clip.
+static KEPT: std::sync::Mutex<Option<std::sync::Arc<libloading::Library>>> = std::sync::Mutex::new(None);
+static WARMING: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+// no libmpv on this PC: warm() stops trying (the player says why when a clip is opened)
+static MISSING: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+fn shared_lib() -> Result<std::sync::Arc<libloading::Library>, String> {
+    let mut k = KEPT.lock().unwrap_or_else(|e| e.into_inner());
+    if let Some(l) = k.as_ref() {
+        return Ok(l.clone());
+    }
+    let l = std::sync::Arc::new(open_lib().inspect_err(|e| crate::errsend::tell("player", e))?);
+    *k = Some(l.clone());
+    Ok(l)
+}
+
+/// Load libmpv in the background if it isn't loaded (cheap to call often)
+pub fn warm() {
+    use std::sync::atomic::Ordering;
+    // try_lock: while it's being loaded (the AppImage's check can take a few seconds) the window doesn't wait for it
+    if MISSING.load(Ordering::Acquire) || KEPT.try_lock().map(|k| k.is_some()).unwrap_or(true) || WARMING.swap(true, Ordering::AcqRel) {
+        return;
+    }
+    std::thread::spawn(|| {
+        if shared_lib().is_err() {
+            MISSING.store(true, Ordering::Release);
+        }
+        WARMING.store(false, Ordering::Release);
+    });
+}
+
+/// Stop keeping libmpv: it's unloaded once no player uses it any more. True if it was kept.
+pub fn let_go() -> bool {
+    KEPT.try_lock().map(|mut k| k.take().is_some()).unwrap_or(false)
+}
+
 fn load_api() -> Result<Api, String> {
-    let names: &[&str] = if cfg!(windows) { &["libmpv-2.dll", "mpv-2.dll", "mpv-1.dll"] } else { &["libmpv.so.2", "libmpv.so.1", "libmpv.so"] };
-    let mut dirs: Vec<std::path::PathBuf> = vec![];
-    if let Some(d) = std::env::current_exe().ok().and_then(|p| p.parent().map(|p| p.to_path_buf())) {
-        dirs.push(d.clone());
-        // cargo run puts the exe in target/release: also look in the project folder
-        if let Some(p) = d.parent().and_then(|p| p.parent()) {
-            dirs.push(p.to_path_buf());
-        }
-        // Linux AppImage: the bundled libmpv.so.1 (+ its libraries) sits in usr/lib next to usr/bin. Checked per name,
-        // so a system libmpv.so.2 (newer mpv, the distro's own VA-API drivers) still wins over the bundled .so.1.
-        if cfg!(target_os = "linux") {
-            if let Some(p) = d.parent() {
-                dirs.push(p.join("lib"));
-            }
-        }
-    }
-    let mut tried = vec![];
-    let mut lib = None;
-    // ECHO_MPV_LIB=<file>: load exactly this libmpv first (testing the AppImage's bundled one on a PC that has mpv)
-    if let Some(p) = std::env::var_os("ECHO_MPV_LIB") {
-        match unsafe { libloading::Library::new(&p) } {
-            Ok(l) => lib = Some(l),
-            Err(e) => tried.push(format!("ECHO_MPV_LIB: {e}")),
-        }
-    }
-    'outer: for n in names {
-        if lib.is_some() {
-            break;
-        }
-        for d in &dirs {
-            let p = d.join(n);
-            if p.exists() {
-                match unsafe { libloading::Library::new(&p) } {
-                    Ok(l) => {
-                        lib = Some(l);
-                        break 'outer;
-                    }
-                    // e.g. one of ITS libraries is missing: say so instead of a bare "not found"
-                    Err(e) => tried.push(format!("{}: {e}", p.display())),
-                }
-            }
-        }
-        match unsafe { libloading::Library::new(n) } {
-            Ok(l) => {
-                lib = Some(l);
-                break 'outer;
-            }
-            Err(e) => tried.push(format!("{n}: {e}")),
-        }
-    }
-    // shown as "Can't play: ..." in the player; Linux: say which package brings it
-    let hint = if cfg!(windows) {
-        ""
-    } else {
-        " - install mpv (Fedora/Nobara: mpv-libs, Ubuntu/Debian: libmpv2 or libmpv1, Arch: mpv)"
-    };
-    let lib = lib.ok_or_else(|| format!("libmpv not found{hint} ({})", tried.join("; ")))?;
+    let lib = shared_lib()?;
+    // SAFETY: the symbols are libmpv's C API with the signatures in Api; the Arc in `_lib` keeps the library loaded
+    // for as long as these function pointers live
     unsafe {
         macro_rules! f {
             ($n:literal) => {
@@ -191,6 +178,7 @@ fn load_api() -> Result<Api, String> {
             wait_event: f!("mpv_wait_event"),
             error_string: f!("mpv_error_string"),
             request_log: lib.get(b"mpv_request_log_messages\0").ok().map(|s| *s),
+            observe: lib.get(b"mpv_observe_property\0").ok().map(|s| *s),
             terminate_destroy: f!("mpv_terminate_destroy"),
             rc_create: f!("mpv_render_context_create"),
             rc_set_update_callback: f!("mpv_render_context_set_update_callback"),
@@ -202,6 +190,150 @@ fn load_api() -> Result<Api, String> {
             free_node: lib.get(b"mpv_free_node_contents\0").ok().map(|s| *s),
             _lib: lib,
         })
+    }
+}
+
+/// Finds and loads libmpv (next to the exe first, then the system's)
+fn open_lib() -> Result<libloading::Library, String> {
+    let names: &[&str] = if cfg!(windows) { &["libmpv-2.dll", "mpv-2.dll", "mpv-1.dll"] } else { &["libmpv.so.2", "libmpv.so.1", "libmpv.so"] };
+    let mut dirs: Vec<std::path::PathBuf> = vec![];
+    if let Some(d) = std::env::current_exe().ok().and_then(|p| p.parent().map(|p| p.to_path_buf())) {
+        dirs.push(d.clone());
+        // cargo run puts the exe in target/release: also look in the project folder
+        if let Some(p) = d.parent().and_then(|p| p.parent()) {
+            dirs.push(p.to_path_buf());
+        }
+        // Linux AppImage: the bundled libmpv.so.1 (+ its libraries) sits in usr/lib next to usr/bin. Checked per name,
+        // so a system libmpv.so.2 (newer mpv, the distro's own VA-API drivers) still wins over the bundled .so.1.
+        if cfg!(target_os = "linux") {
+            if let Some(p) = d.parent() {
+                dirs.push(p.join("lib"));
+            }
+        }
+    }
+    let mut tried = vec![];
+    #[cfg(windows)]
+    if let Some(d) = dirs.first() {
+        vulkan_fallback(d, &mut tried);
+    }
+    let mut lib = None;
+    // ECHO_MPV_LIB=<file>: load exactly this libmpv first (testing the AppImage's bundled one on a PC that has mpv)
+    if let Some(p) = std::env::var_os("ECHO_MPV_LIB") {
+        // SAFETY: loading libmpv runs its start-up code; it is the mpv library the person picked with ECHO_MPV_LIB.
+        match unsafe { libloading::Library::new(&p) } {
+            Ok(l) => lib = Some(l),
+            Err(e) => tried.push(format!("ECHO_MPV_LIB: {e}")),
+        }
+    }
+    let mut skip_by_name = false;
+    'outer: for n in names {
+        if lib.is_some() {
+            break;
+        }
+        for d in &dirs {
+            let p = d.join(n);
+            // the AppImage's own old libmpv crashes on new Mesa: a helper tries it first (echo_core::mpvprobe)
+            if p.exists() && bundled_crashes(&p, d) {
+                tried.push(format!("{}: crashes with this graphics driver", p.display()));
+                skip_by_name = true;
+                continue;
+            }
+            if p.exists() {
+                // SAFETY: loading libmpv runs its start-up code; these are the known libmpv file names next to Echo.
+                match unsafe { libloading::Library::new(&p) } {
+                    Ok(l) => {
+                        lib = Some(l);
+                        break 'outer;
+                    }
+                    // e.g. one of ITS libraries is missing: say so instead of a bare "not found"
+                    Err(e) => tried.push(format!("{}: {}", p.display(), why(&e))),
+                }
+            }
+        }
+        // by its name alone the loader also looks in the AppImage's usr/lib (Echo's RUNPATH) - the same file again
+        if std::mem::take(&mut skip_by_name) {
+            continue;
+        }
+        // SAFETY: loading libmpv runs its start-up code; the system's own libmpv by its usual name.
+        match unsafe { libloading::Library::new(n) } {
+            Ok(l) => {
+                lib = Some(l);
+                break 'outer;
+            }
+            Err(e) => tried.push(format!("{n}: {}", why(&e))),
+        }
+    }
+    // shown as "Can't play: ..." in the player; Linux: say which package brings it
+    #[cfg(target_os = "linux")]
+    let hint = linux_hint(echo_core::linuxutil::immutable_os());
+    #[cfg(not(target_os = "linux"))]
+    let hint = " - updating the graphics driver usually fixes this";
+    let what = if tried.iter().any(|t| t.ends_with("crashes with this graphics driver")) {
+        "the video player library inside Echo doesn't work with this graphics driver"
+    } else {
+        "libmpv not found"
+    };
+    lib.ok_or_else(|| format!("{what}{hint} ({})", tried.join("; ")))
+}
+
+/// Linux: what to do when libmpv didn't load. 21 Dec 2026: Bazzite / Silverblue / SteamOS don't install packages the
+/// usual way - a Bazzite player was told to install mpv-libs; the Flatpak has the player inside (like the recorder's
+/// message, screenshare.rs).
+#[cfg_attr(not(target_os = "linux"), allow(dead_code))]
+fn linux_hint(immutable: bool) -> &'static str {
+    if immutable {
+        " - this system doesn't install programs the usual way: use Echo's Flatpak instead, it has the player built in (echoclip.link/download)"
+    } else {
+        " - install mpv (Fedora/Nobara: mpv-libs, Ubuntu/Debian: libmpv2 or libmpv1, Arch: mpv)"
+    }
+}
+
+/// a load error with Windows' own reason ("LoadLibraryExW failed" alone hid which file was missing)
+fn why(e: &libloading::Error) -> String {
+    match std::error::Error::source(e) {
+        Some(s) => format!("{e}: {s}"),
+        None => e.to_string(),
+    }
+}
+
+/// 19 Dec 2026: Windows' libmpv-2.dll needs vulkan-1.dll, which comes with a graphics driver. A PC with only Windows'
+/// basic display driver, a virtual machine or Windows Server has none, and libmpv didn't load ("LoadLibraryExW
+/// failed", a player that never starts). Echo ships the Vulkan loader in vulkan\ (not next to the exe, so it never
+/// takes the place of the PC's own) and loads it only when Windows has none; libmpv then uses the one already loaded.
+/// mpv still draws with Direct3D or OpenGL there: the loader alone finds no Vulkan driver, which mpv handles.
+#[cfg(windows)]
+fn vulkan_fallback(dir: &std::path::Path, tried: &mut Vec<String>) {
+    // SAFETY: Windows' own Vulkan loader by its usual name; loading it only runs its start-up code.
+    if unsafe { libloading::Library::new("vulkan-1.dll") }.is_ok() {
+        return;
+    }
+    let p = dir.join("vulkan").join("vulkan-1.dll");
+    if !p.exists() {
+        return;
+    }
+    // SAFETY: the Khronos Vulkan loader Echo ships, by its full path.
+    match unsafe { libloading::Library::new(&p) } {
+        // kept loaded for good, so libmpv's import finds it
+        Ok(l) => std::mem::forget(l),
+        Err(e) => tried.push(format!("{}: {}", p.display(), why(&e))),
+    }
+}
+
+/// Linux: `lib` is the AppImage's bundled one (in usr/lib next to usr/bin) and its helper check says it crashes here
+fn bundled_crashes(lib: &std::path::Path, dir: &std::path::Path) -> bool {
+    #[cfg(target_os = "linux")]
+    {
+        let Ok(exe) = std::env::current_exe() else { return false };
+        if exe.parent().and_then(|b| b.parent()).map(|u| u.join("lib")).as_deref() != Some(dir) {
+            return false; // not the bundled one
+        }
+        let log = |l: &str| echo_core::recorder::log_line(l);
+        !echo_core::mpvprobe::usable(lib, &exe, &echo_core::recorder::app_dir_pub(), &crate::lib_set::app_version(), crate::crashmark::off("mpv_probe"), &log)
+    }
+    #[cfg(not(target_os = "linux"))]
+    {
+        let _ = (lib, dir);
+        false
     }
 }
 
@@ -217,6 +349,21 @@ pub struct Mpv {
     /// (PLAYBACK_RESTART after START_FILE). Set while reading events - any drain_events() call updates them.
     started: Cell<bool>,
     restarted: Cell<bool>,
+    /// mpv showed a picture after the last seek_sent() (PLAYBACK_RESTART); true while nothing is in flight
+    seek_shown: Cell<bool>,
+    seek_at: Cell<Option<std::time::Instant>>,
+    /// the seek in flight is an exact one / how long the last exact seek took to show its picture (ms)
+    exact_pending: Cell<bool>,
+    /// the newest exact-seek time: (count, ms, finished - false = cancelled by the next seek, so at least that long)
+    exact_ms: Cell<(u32, u32, bool)>,
+    /// the size Echo last drew mpv's picture at (render API): mpv's OSD is that size
+    drawn: Cell<Option<(i32, i32)>>,
+    /// the values mpv sends by itself (val())
+    watch: crate::mpv_watch::Watch,
+    /// reads of steady values (val), for the occasional comparison
+    reads: Cell<u32>,
+    /// when arm_first_frame() ran (opening(): the file is still being opened)
+    armed_at: Cell<Option<std::time::Instant>>,
     /// the last file mpv couldn't open (END_FILE with reason "error"): mpv's reason text
     load_error: std::cell::RefCell<Option<String>>,
     /// the file couldn't be played (END_FILE with reason "error") - e.g. a cloud stream that broke
@@ -229,6 +376,16 @@ const EV_START_FILE: c_int = 6;
 const EV_PLAYBACK_RESTART: c_int = 21;
 const EV_END_FILE: c_int = 7;
 const EV_LOG_MESSAGE: c_int = 2;
+const EV_PROPERTY_CHANGE: c_int = 22;
+/// MPV_FORMAT_STRING: a value as text, the same text mpv_get_property_string gives
+const FORMAT_STRING: c_int = 1;
+/// mpv_event_property (client.h): name, format, data (char** for FORMAT_STRING; FORMAT_NONE = unavailable now)
+#[repr(C)]
+struct PropertyChange {
+    name: *const c_char,
+    format: c_int,
+    data: *mut c_void,
+}
 /// mpv_event_log_message (client.h)
 #[repr(C)]
 struct LogMessage {
@@ -257,8 +414,31 @@ pub fn base_vf(copied: bool) -> &'static str {
     } else if copied {
         "format=yuv420p"
     } else {
-        "scale_vaapi=format=bgr0"
+        // out_range=full (7 Dec 2026): the video processor kept TV range (16-235) in the RGB it made, and mpv takes
+        // RGB as full range - every clip played washed out on this path (blacks at ~13, measured on an RX 9070 XT;
+        // software decoding, Windows, Discord and browsers showed them right). ⚠ Intel's VA driver not tried.
+        "scale_vaapi=format=bgr0:out_range=full"
     }
+}
+
+/// 9 Dec 2026: the decoder mpv picked hands over GPU frames that base_vf can't turn into RGB (only VAAPI's can): NVIDIA's
+/// nvdec / cuda, vdpau, vulkan. Those reach the drawing as 2-plane NV12, which Echo's GL path draws with stripes and
+/// blocks (seen on an RTX 3050 laptop, Linux Mint 22.3, 2.0.48), so the player switches to the copy-back form.
+pub fn needs_copy(hw_current: &str) -> bool {
+    !base_vf(false).is_empty() && !hw_current.is_empty() && hw_current != "no" && !hw_current.ends_with("-copy") && !hw_current.starts_with("vaapi")
+}
+
+/// the player's check once mpv says which decoder runs: a decoder `needs_copy` names switches the player (and, through
+/// `hwdec`, the next clips and the editor) to copy-back with its in-memory filter. ECHO_HWDEC set by hand wins.
+/// Returns the log line when it switched.
+pub fn copy_back_if_needed(m: &Mpv, hwdec: &mut String, hw_current: &str) -> Option<String> {
+    if hwdec.contains("copy") || std::env::var("ECHO_HWDEC").is_ok() || !needs_copy(hw_current) {
+        return None;
+    }
+    *hwdec = "auto-copy-safe".into();
+    m.set("hwdec", hwdec);
+    m.command(&["vf", "set", &with_base_vf("", true)]);
+    Some(format!("player: {hw_current} hands over frames Echo draws with stripes - decoding with copy-back"))
 }
 
 /// hwdec value -> frames come out in memory (no GPU surfaces)
@@ -286,11 +466,12 @@ impl Mpv {
     /// None = draw through the OpenGL render API into Slint's texture.
     pub fn new(hwdec: &str, wid: Option<i64>) -> Result<Mpv, String> {
         let api = load_api()?;
+        // SAFETY: mpv_create takes no arguments; a null handle is checked below.
         let h = unsafe { (api.create)() };
         if h.is_null() {
             return Err("mpv_create failed".into());
         }
-        let m = Mpv { api, h, rc: ptr::null_mut(), started: Cell::new(false), restarted: Cell::new(false), load_error: Default::default(), failed: Cell::new(false), last_err: Default::default() };
+        let m = Mpv { api, h, rc: ptr::null_mut(), started: Cell::new(false), restarted: Cell::new(false), seek_shown: Cell::new(true), seek_at: Cell::new(None), exact_pending: Cell::new(false), exact_ms: Cell::new((0, 0, false)), drawn: Cell::new(None), watch: Default::default(), reads: Cell::new(0), armed_at: Cell::new(None), load_error: Default::default(), failed: Cell::new(false), last_err: Default::default() };
         match wid {
             Some(w) => {
                 m.set_option("vo", "gpu-next");
@@ -346,31 +527,48 @@ impl Mpv {
                 }
             }
         }
+        // SAFETY: m.h is the live handle from mpv_create.
         let r = unsafe { (m.api.initialize)(m.h) };
         if r < 0 {
             return Err(format!("mpv_initialize: {}", m.err(r)));
         }
         if let Some(f) = m.api.request_log {
-            unsafe { f(m.h, cs("error").as_ptr()) };
+            // "v" for libass's font choices (written to proto.log once each); only errors become last_err
+            // SAFETY: the live handle and a C string that lives until the end of the statement.
+            unsafe { f(m.h, cs("v").as_ptr()) };
+        }
+        if let Some(f) = m.api.observe {
+            for k in crate::mpv_watch::WATCHED {
+                // SAFETY: the live handle and a C string that lives until the end of the statement (mpv copies it).
+                unsafe { f(m.h, 0, cs(k).as_ptr(), FORMAT_STRING) };
+            }
         }
         Ok(m)
     }
 
     fn err(&self, r: c_int) -> String {
+        // SAFETY: mpv_error_string returns a static C string for any error code.
         unsafe { CStr::from_ptr((self.api.error_string)(r)).to_string_lossy().into_owned() }
     }
 
     pub fn set_option(&self, k: &str, v: &str) {
+        // SAFETY: the live handle and C strings that live until the end of the statement.
         unsafe { (self.api.set_option_string)(self.h, cs(k).as_ptr(), cs(v).as_ptr()) };
     }
 
     pub fn set(&self, k: &str, v: &str) {
+        let t = std::time::Instant::now();
+        // SAFETY: the live handle and C strings that live until the end of the statement.
         unsafe { (self.api.set_property_string)(self.h, cs(k).as_ptr(), cs(v).as_ptr()) };
+        slow_call("set", k, t);
     }
 
     pub fn get(&self, k: &str) -> Option<String> {
+        let t = std::time::Instant::now();
+        // SAFETY: the live handle; a non-null answer is a C string mpv owns until mpv_free, called below.
         unsafe {
             let p = (self.api.get_property_string)(self.h, cs(k).as_ptr());
+            slow_call("get", k, t);
             if p.is_null() {
                 return None;
             }
@@ -384,6 +582,45 @@ impl Mpv {
         self.get(k).and_then(|s| s.parse().ok())
     }
 
+    /// The value as mpv last sent it (mpv_watch.rs), without waiting for mpv; asks like get() only when mpv hasn't
+    /// sent this one yet. For reads that run all the time (ticks, the frame hook): a value can be a few ms old.
+    pub fn val(&self, k: &str) -> Option<String> {
+        self.drain_events();
+        // render API: the OSD is the size Echo draws at. mpv may not send a new osd-width when only that changes.
+        if !self.rc.is_null() {
+            if let Some((w, h)) = self.drawn.get() {
+                match k {
+                    "osd-width" => return Some(w.to_string()),
+                    "osd-height" => return Some(h.to_string()),
+                    _ => {}
+                }
+            }
+        }
+        let Some(v) = self.watch.get(k) else { return self.get(k) };
+        // now and then (never during a seek, when asking would wait) a steady value is compared with mpv's own answer
+        let seeking = self.watch.get("seeking").flatten().as_deref() == Some("yes");
+        if crate::mpv_watch::STEADY.contains(&k) && self.seek_shown.get() && !seeking && !crate::pl_seek::any_busy() && !self.opening() {
+            let n = self.reads.get().wrapping_add(1);
+            self.reads.set(n);
+            if n % crate::mpv_watch::CHECK_EVERY == 0 {
+                let real = self.get(k);
+                if real != v {
+                    thread_local!(static SAID: std::cell::RefCell<std::collections::HashSet<String>> = Default::default());
+                    if SAID.with(|s| s.borrow_mut().insert(k.to_string())) {
+                        crate::lib_net::log_line(&format!("mpv: the copy of {k} was {v:?}, mpv says {real:?} - using mpv's"));
+                    }
+                    self.watch.changed(k, real.clone());
+                    return real;
+                }
+            }
+        }
+        v
+    }
+
+    pub fn val_f64(&self, k: &str) -> Option<f64> {
+        self.val(k).and_then(|s| s.parse().ok())
+    }
+
     /// the picture on screen now as RGB8 (w, h, pixels) - mpv's "screenshot-raw" (bgr0). `mode` =
     /// "video" (the frame itself, no OSD) or "window". None when libmpv can't (old version, nothing decoded yet).
     #[cfg(windows)]
@@ -393,6 +630,7 @@ impl Mpv {
         let mut p: Vec<*const c_char> = args.iter().map(|a| a.as_ptr()).collect();
         p.push(ptr::null());
         let mut node = Node { u: NodeU { int64: 0 }, format: 0 };
+        // SAFETY: the argument list is NUL-terminated and outlives the call; the node's map is read only within num entries and freed once with mpv_free_node_contents.
         unsafe {
             if run(self.h, p.as_ptr(), &mut node) < 0 {
                 return None;
@@ -438,7 +676,10 @@ impl Mpv {
         let c: Vec<CString> = args.iter().map(|a| cs(a)).collect();
         let mut p: Vec<*const c_char> = c.iter().map(|a| a.as_ptr()).collect();
         p.push(ptr::null());
+        let t = std::time::Instant::now();
+        // SAFETY: the live handle and a NUL-terminated list of C strings that outlive the call.
         unsafe { (self.api.command)(self.h, p.as_ptr()) };
+        slow_call("command", args.first().copied().unwrap_or(""), t);
     }
 
     /// Like command(), but never waits for mpv's core (which can be busy seeking / decoding for a while): for seeks
@@ -448,12 +689,14 @@ impl Mpv {
         let c: Vec<CString> = args.iter().map(|a| cs(a)).collect();
         let mut p: Vec<*const c_char> = c.iter().map(|a| a.as_ptr()).collect();
         p.push(ptr::null());
+        // SAFETY: the live handle and a NUL-terminated list of C strings that outlive the call (mpv copies them for the async command).
         unsafe { run(self.h, 0, p.as_ptr()) };
     }
 
     /// Empty mpv's event queue (state is read by polling properties, except the "new file's first picture is on
     /// screen" moment below).
     pub fn drain_events(&self) {
+        // SAFETY: the live handle; each event pointer is valid until the next mpv_wait_event call and is only read before it.
         unsafe {
             loop {
                 let e = (self.api.wait_event)(self.h, 0.0);
@@ -466,11 +709,40 @@ impl Mpv {
                         self.restarted.set(false);
                         self.failed.set(false);
                     }
-                    EV_PLAYBACK_RESTART if self.started.get() => self.restarted.set(true),
+                    EV_PLAYBACK_RESTART => {
+                        if self.exact_pending.replace(false) {
+                            if let Some(t) = self.seek_at.get().filter(|_| !self.seek_shown.get()) {
+                                self.exact_sample(t.elapsed().as_millis().min(60_000) as u32, true);
+                            }
+                        }
+                        self.seek_shown.set(true);
+                        if self.started.get() {
+                            self.restarted.set(true);
+                        }
+                    }
+                    EV_PROPERTY_CHANGE if !(*e).data.is_null() => {
+                        let pc = &*((*e).data as *const PropertyChange);
+                        if !pc.name.is_null() {
+                            let v = (pc.format == FORMAT_STRING && !pc.data.is_null())
+                                .then(|| *(pc.data as *const *const c_char))
+                                .filter(|s| !s.is_null())
+                                .map(|s| CStr::from_ptr(s).to_string_lossy().into_owned());
+                            self.watch.changed(&CStr::from_ptr(pc.name).to_string_lossy(), v);
+                        }
+                    }
                     EV_LOG_MESSAGE if !(*e).data.is_null() => {
                         let l = &*((*e).data as *const LogMessage);
                         let part = |p: *const c_char| if p.is_null() { String::new() } else { CStr::from_ptr(p).to_string_lossy().trim().to_string() };
-                        *self.last_err.borrow_mut() = format!("{}: {}", part(l.prefix), part(l.text));
+                        let (prefix, level, text) = (part(l.prefix), part(l.level), part(l.text));
+                        if level == "error" || level == "fatal" {
+                            *self.last_err.borrow_mut() = format!("{prefix}: {text}");
+                        } else if text.contains("fontselect") {
+                            // which font file libass really draws the editor texts with, once per answer
+                            thread_local!(static SEEN: std::cell::RefCell<std::collections::HashSet<String>> = Default::default());
+                            if SEEN.with(|s| s.borrow_mut().insert(text.clone())) {
+                                crate::lib_net::log_line(&format!("libass: {text}"));
+                            }
+                        }
                     }
                     // the data is mpv_event_end_file (reason, error). Error: the cloud overlay's fallback (`failed`)
                     // and the player's "can't play" message (`load_error`) both need it.
@@ -486,6 +758,44 @@ impl Mpv {
                 }
             }
         }
+    }
+
+    /// A drag seek just went out (command_async): seek_shown() is false until mpv shows its picture.
+    /// `exact`: an exact seek (its time goes into exact_ms()).
+    pub fn seek_sent(&self, exact: bool) {
+        self.drain_events();
+        // an exact seek still without its picture is cancelled by this one: it took at least this long
+        if self.exact_pending.get() && !self.seek_shown.get() {
+            if let Some(t) = self.seek_at.get() {
+                self.exact_sample(t.elapsed().as_millis().min(60_000) as u32, false);
+            }
+        }
+        self.exact_pending.set(exact);
+        self.seek_shown.set(false);
+        self.seek_at.set(Some(std::time::Instant::now()));
+    }
+
+    /// mpv has shown the picture of the last seek_sent() seek. Reads only mpv's event queue, never its core.
+    fn exact_sample(&self, ms: u32, finished: bool) {
+        let n = self.exact_ms.get().0.wrapping_add(1);
+        self.exact_ms.set((n, ms, finished));
+    }
+
+    /// the newest exact-seek time on this PC: (count, ms until mpv showed its picture, finished); count 0 = none yet
+    pub fn exact_ms(&self) -> (u32, u32, bool) {
+        self.exact_ms.get()
+    }
+
+    /// a seek that doesn't go through seek_sent() replaces the one in flight (letting go of the play head): its time
+    /// would be counted from the wrong seek
+    pub fn seek_cancelled(&self) {
+        self.exact_pending.set(false);
+    }
+
+    /// After 2 s it counts as shown anyway (a seek mpv never answers mustn't keep the readers away for ever).
+    pub fn seek_shown(&self) -> bool {
+        self.drain_events();
+        self.seek_shown.get() || self.seek_at.get().is_some_and(|t| t.elapsed() > std::time::Duration::from_secs(2))
     }
 
     /// the file just loaded couldn't be opened (damaged, still being written, not a video) - once
@@ -504,6 +814,15 @@ impl Mpv {
         self.started.set(false);
         self.restarted.set(false);
         self.failed.set(false);
+        self.armed_at.set(Some(std::time::Instant::now()));
+    }
+
+    /// The file loaded after arm_first_frame() is still being opened (no PLAYBACK_RESTART yet, at most 3 s). Reading a
+    /// property now waits for mpv's core, busy opening the file and starting the decoder: 7 Dec 2026, the player's
+    /// 250 ms reads held the window 120-320 ms each time Home loaded its clip (the Settings -> Home hitch).
+    pub fn opening(&self) -> bool {
+        self.drain_events();
+        !self.restarted.get() && !self.failed.get() && self.armed_at.get().is_some_and(|t| t.elapsed() < std::time::Duration::from_secs(3))
     }
 
     /// mpv's last error line since the file was loaded (empty = none), for the log
@@ -546,11 +865,13 @@ impl Mpv {
         params.append(&mut extra);
         params.push(RenderParam { kind: P_INVALID, data: ptr::null_mut() });
         let mut rc = ptr::null_mut();
+        // SAFETY: the live handle and a parameter list ended by P_INVALID that outlives the call.
         let r = unsafe { (self.api.rc_create)(&mut rc, self.h, params.as_mut_ptr()) };
         if r < 0 {
             return Err(format!("mpv_render_context_create: {}", self.err(r)));
         }
         self.rc = rc;
+        // SAFETY: rc was just created; the callback and its context outlive the render context (freed in free_render_context).
         unsafe { (self.api.rc_set_update_callback)(rc, Some(on_update), update_ctx) };
         Ok(())
     }
@@ -564,11 +885,13 @@ impl Mpv {
             RenderParam { kind: P_INVALID, data: ptr::null_mut() },
         ];
         let mut rc = ptr::null_mut();
+        // SAFETY: the live handle and a parameter list ended by P_INVALID that outlives the call.
         let r = unsafe { (self.api.rc_create)(&mut rc, self.h, params.as_mut_ptr()) };
         if r < 0 {
             return Err(format!("mpv software renderer: {}", self.err(r)));
         }
         self.rc = rc;
+        // SAFETY: rc was just created; the callback and its context outlive the render context (freed in free_render_context).
         unsafe { (self.api.rc_set_update_callback)(rc, Some(on_update), update_ctx) };
         Ok(())
     }
@@ -578,6 +901,7 @@ impl Mpv {
         if self.rc.is_null() || buf.len() < stride * h as usize {
             return false;
         }
+        self.drawn.set(Some((w, h)));
         let mut size: [c_int; 2] = [w, h];
         let fmt = cs("rgb0");
         let mut stride = stride;
@@ -588,6 +912,7 @@ impl Mpv {
             RenderParam { kind: P_SW_POINTER, data: buf.as_mut_ptr() as *mut c_void },
             RenderParam { kind: P_INVALID, data: ptr::null_mut() },
         ];
+        // SAFETY: rc is non-null (checked above) and buf holds stride * h bytes (checked above).
         unsafe { (self.api.rc_render)(self.rc, params.as_mut_ptr()) >= 0 }
     }
 
@@ -600,6 +925,7 @@ impl Mpv {
         if self.rc.is_null() {
             return 0;
         }
+        // SAFETY: rc is non-null (checked above).
         unsafe { (self.api.rc_update)(self.rc) }
     }
 
@@ -607,6 +933,7 @@ impl Mpv {
         if self.rc.is_null() {
             return;
         }
+        self.drawn.set(Some((w, h)));
         let mut f = OpenGlFbo { fbo, w, h, internal_format: 0 };
         let mut flip_y: c_int = flip as c_int;
         // never let mpv sleep on Slint's UI thread waiting for the frame's display time
@@ -617,11 +944,15 @@ impl Mpv {
             RenderParam { kind: P_BLOCK_FOR_TARGET_TIME, data: &mut block as *mut _ as *mut c_void },
             RenderParam { kind: P_INVALID, data: ptr::null_mut() },
         ];
+        let t = std::time::Instant::now();
+        // SAFETY: rc is non-null (checked above); the parameter list outlives the call.
         unsafe { (self.api.rc_render)(self.rc, params.as_mut_ptr()) };
+        slow_call("render", "", t);
     }
 
     pub fn report_swap(&self) {
         if !self.rc.is_null() {
+            // SAFETY: rc is non-null (checked above).
             unsafe { (self.api.rc_report_swap)(self.rc) };
         }
     }
@@ -629,6 +960,7 @@ impl Mpv {
     /// Free the render context (needs the GL context current).
     pub fn free_render_context(&mut self) {
         if !self.rc.is_null() {
+            // SAFETY: rc is non-null and is set to null right after, so it is freed once.
             unsafe { (self.api.rc_free)(self.rc) };
             self.rc = ptr::null_mut();
         }
@@ -638,6 +970,50 @@ impl Mpv {
 impl Drop for Mpv {
     fn drop(&mut self) {
         self.free_render_context();
+        // SAFETY: the render context is freed first; the handle is destroyed once, here.
         unsafe { (self.api.terminate_destroy)(self.h) };
+    }
+}
+
+thread_local! {
+    static SLOW_LINES: Cell<u32> = const { Cell::new(0) };
+}
+
+/// A call into mpv that took 40 ms or more goes in the log, at most 40 lines a run (7 Dec 2026: the cloud loading bar
+/// ran at 5-10 fps with no stall over 150 ms logged - every get / set / command waits for mpv's core, and render for
+/// its video side; this says which one holds the window, e.g. "mpv: get duration took 95 ms").
+fn slow_call(what: &str, k: &str, t: std::time::Instant) {
+    let ms = t.elapsed().as_millis();
+    if ms < 40 || SLOW_LINES.with(|n| n.get()) >= 40 {
+        return;
+    }
+    SLOW_LINES.with(|n| n.set(n.get() + 1));
+    crate::lib_net::log_line(&format!("mpv: {what} {k} took {ms} ms"));
+}
+
+#[cfg(all(test, not(windows)))]
+mod tests {
+    use super::needs_copy;
+
+    #[test]
+    fn only_non_vaapi_gpu_frames_switch_to_copy_back() {
+        // NVIDIA's decoders (and other GPU-frame decoders) skip the VAAPI filter: copy-back
+        for hw in ["nvdec", "cuda", "vdpau", "vulkan"] {
+            assert!(needs_copy(hw), "{hw}");
+        }
+        // VAAPI frames get the GPU's RGB filter; frames in memory and software decoding are already clean
+        for hw in ["vaapi", "vaapi-copy", "nvdec-copy", "auto-copy", "no", ""] {
+            assert!(!needs_copy(hw), "{hw}");
+        }
+    }
+}
+
+#[cfg(test)]
+mod hint_tests {
+    #[test]
+    fn immutable_systems_are_sent_to_the_flatpak() {
+        assert!(super::linux_hint(true).contains("Flatpak"));
+        assert!(!super::linux_hint(true).contains("mpv-libs"), "no package they can't install");
+        assert!(super::linux_hint(false).contains("mpv-libs"));
     }
 }

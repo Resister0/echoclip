@@ -128,11 +128,11 @@ pub fn make(ff: &Path, clip: &Path, thumbs: &Path) -> (bool, Option<f64>) {
 const FIXED: &[&str] = &[
     "jpg", "dur", "card720.jpg", "thumbt", "scrub.jpg", "strip.jpg", "strip2.jpg", "strip3.jpg",
     "a0.m4a", "a1.m4a", "a2.m4a", "a3.m4a", "a4.m4a", "a5.m4a", "a6.m4a", "a7.m4a",
-    "marks.json", "levels.json", "words.json", "project.json",
+    "marks.json", "levels.json", "words.json", "project.json", "deaths.json", "keys.json",
 ];
 /// made by you (chosen picture moment, bookmarks, editor project) or slow to make (captions): a delete keeps
 /// them so Undo (undo.rs, back from the Trash) brings the clip back as it was; its picture is made again (above)
-const KEEP_ON_DELETE: &[&str] = &["thumbt", "marks.json", "project.json", "words.json"];
+const KEEP_ON_DELETE: &[&str] = &["thumbt", "marks.json", "project.json", "words.json", "deaths.json", "keys.json"];
 
 /// <stem>.hero<w>.<size>.jpg (Echo's hero_frame), <stem>.av1pack.<size> / .av1fix.<size> (AV1 player fixes)
 fn sized(rest: &str) -> bool {
@@ -203,9 +203,35 @@ pub fn rename_files(thumbs: &Path, old_file: &str, new_file: &str) {
     }
 }
 
+/// a merge renamed a clip because one with its name was already there ("Ace" -> "Ace (2)"): both clips shared these
+/// files (they're kept by name), so the renamed one gets a copy of what you made (bookmarks, chosen picture, editor
+/// project, captions) and the clip that stayed keeps its own; pictures are made again. They moved before, and the
+/// clip that stayed lost them (16 Dec 2026)
+pub fn copy_own_files(thumbs: &Path, old_file: &str, new_file: &str) {
+    let new_stem = Path::new(new_file).file_stem().unwrap_or_default().to_string_lossy().to_string();
+    for (p, rest) in files_of(thumbs, old_file) {
+        if KEEP_ON_DELETE.contains(&rest.as_str()) {
+            let _ = std::fs::copy(&p, p.with_file_name(format!("{new_stem}.{rest}")));
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn merging_same_names_keeps_each_clips_marks() {
+        let d = std::env::temp_dir().join(format!("echo-mergecopy-{}", std::process::id()));
+        let _ = std::fs::create_dir_all(&d);
+        std::fs::write(d.join("Ace.marks.json"), "[3.5]").unwrap();
+        std::fs::write(d.join("Ace.jpg"), "picture").unwrap();
+        copy_own_files(&d, "Ace.mp4", "Ace (2).mp4");
+        assert_eq!(std::fs::read_to_string(d.join("Ace.marks.json")).unwrap(), "[3.5]", "the clip that stayed keeps them");
+        assert_eq!(std::fs::read_to_string(d.join("Ace (2).marks.json")).unwrap(), "[3.5]", "the renamed one has a copy");
+        assert!(!d.join("Ace (2).jpg").exists(), "pictures are made again");
+        let _ = std::fs::remove_dir_all(&d);
+    }
 
     #[test]
     fn rename_and_remove_follow_every_file() {

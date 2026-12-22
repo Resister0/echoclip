@@ -2,6 +2,7 @@
 // Click = open it in the system's picture viewer; hover = Show in folder / Delete. Rust: src/lib_shots.rs.
 import { T, Ic, Icon, IconBtn, Btn, TipArea } from "theme.slint";
 import { Focus } from "focus.slint";
+import { PageBar } from "siderow.slint";
 import { Tr } from "i18n.slint"; // app languages (src/i18n.rs)
 
 export struct Shot {
@@ -152,12 +153,12 @@ component ShotTick inherits Rectangle {
     callback clicked;
     width: 26px;
     height: 26px;
-    border-radius: 13px;
+    border-radius: self.height / 2;
     background: on ? T.accent : #00000066;
     border-width: 2px;
     border-color: on ? T.accent : #ffffffcc;
     opacity: show || on ? 1 : 0;
-    animate opacity { duration: T.fade; }
+    animate opacity { duration: T.fade; enabled: T.motion; }
     ta := TouchArea {
         mouse-cursor: pointer;
         clicked => { root.clicked(); }
@@ -185,9 +186,9 @@ component ShotCard inherits Rectangle {
     property <length> pic-h: small ? self.height - 2px : pic-w * 9 / 16;
     background: T.panel;
     border-radius: T.radius;
-    border-width: 1px;
+    border-width: 1phx;
     border-color: s.picked ? T.accent : hov ? T.accent.with-alpha(0.4) : T.line;
-    animate border-color { duration: T.fade; enabled: !T.rgb-live; }
+    animate border-color { duration: T.fade; enabled: T.motion && !T.rgb-live; }
     clip: true;
     ta := TouchArea {
         mouse-cursor: pointer;
@@ -223,7 +224,7 @@ component ShotCard inherits Rectangle {
         // selected: accent tint; something else selected: this one is dimmed (like the clip cards)
         Rectangle {
             background: s.picked ? T.accent.with-alpha(0.16) : Shots.picked-n > 0 ? (root.hov ? #0a0a0c26 : #0a0a0c73) : transparent;
-            animate background { duration: T.fade; enabled: !T.rgb-live; }
+            animate background { duration: T.fade; enabled: T.motion && !T.rgb-live; }
         }
         ShotTick {
             x: 9px;
@@ -308,7 +309,7 @@ export component ShotsPage inherits Rectangle {
                 width: 260px;
                 border-radius: T.r-m;
                 background: T.panel.with-alpha(0.4); // the page shows through a bit
-                border-width: 1px;
+                border-width: 1phx;
                 border-color: qi.has-focus ? T.accent : T.line;
                 TouchArea {
                     mouse-cursor: MouseCursor.text;
@@ -340,6 +341,7 @@ export component ShotsPage inherits Rectangle {
                     font-size: T.fs-m;
                     color: T.text;
                     selection-background-color: T.accent.with-alpha(0.45);
+                    selection-foreground-color: T.text;
                     edited => { Shots.search(self.text); }
                     key-pressed(e) => {
                         if (e.text == Key.Escape) {
@@ -379,19 +381,25 @@ export component ShotsPage inherits Rectangle {
             horizontal-alignment: center;
             vertical-alignment: center;
         }
-        if Shots.items.length > 0: Flickable {
+        if Shots.items.length > 0: Rectangle {
             vertical-stretch: 1;
-            // + room under the last row for the selection bar
-            content-height: (ceil(Shots.items.length / root.cols)) * (root.ch + root.gap) + 90px;
-            for s[i] in Shots.items: ShotCard {
-                x: mod(i, root.cols) * (root.cw + root.gap);
-                y: floor(i / root.cols) * (root.ch + root.gap);
-                width: root.cw;
-                height: root.ch;
-                s: s;
-                i: i;
-                small: root.list;
+            sf := Flickable {
+                width: parent.width;
+                height: parent.height;
+                // + room under the last row for the selection bar
+                content-height: (ceil(Shots.items.length / root.cols)) * (root.ch + root.gap) + 90px;
+                for s[i] in Shots.items: ShotCard {
+                    x: mod(i, root.cols) * (root.cw + root.gap);
+                    y: floor(i / root.cols) * (root.ch + root.gap);
+                    width: root.cw;
+                    height: root.ch;
+                    s: s;
+                    i: i;
+                    small: root.list;
+                }
             }
+            // in the page's own margin, next to the pictures
+            PageBar { x: parent.width + 7px; page: parent.height; all: sf.content-height; pos: -sf.content-y; go(p) => { sf.content-y = -p; } }
         }
     }
     // Echo's .pickbar.shots: "N screenshots selected" [Delete] [Clear] (Combine / Move / AV1 / Favourite hidden)
@@ -402,7 +410,7 @@ export component ShotsPage inherits Rectangle {
         height: 54px;
         background: T.panel2;
         border-radius: T.r-l;
-        border-width: 1px;
+        border-width: 1phx;
         border-color: T.accent;
         drop-shadow-blur: 40px;
         drop-shadow-offset-y: 12px;

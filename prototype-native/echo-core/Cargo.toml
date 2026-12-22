@@ -23,7 +23,17 @@ dbus = "0.9"
 # how long the PC has been unused (linuxutil.rs) - both already in Cargo.lock, same features as the app
 wayland-client = "0.31"
 wayland-protocols = { version = "0.32", features = ["client", "staging"] }
+# X11 without /dev/input: the main monitor's place for the grab (linuxmon.rs) and the keys (hotkey_linux.rs) - in
+# Cargo.lock already (arboard / winit)
+x11rb = { version = "0.13", features = ["randr", "xinput", "screensaver"] }
+# the clipboard without wl-copy / xclip (linuxutil.rs) - the same crate and features Slint's window backend uses
+arboard = { version = "3.6", default-features = false, features = ["wayland-data-control"] }
+
+# the video player library check (mpvprobe.rs) loads libEGL and libmpv - the app uses the same crate (mpv.rs)
+libloading = "0.8"
 
 [target.'cfg(windows)'.dependencies]
-windows = { version = "0.58", features = ["Win32_Foundation","Win32_Graphics_Direct3D","Win32_Graphics_Direct3D11","Win32_Graphics_Dxgi","Win32_Graphics_Dxgi_Common","Win32_Graphics_Gdi","Win32_Media_Audio","Win32_System_SystemInformation","Win32_System_JobObjects","Win32_Media_MediaFoundation","Win32_System_Com","Win32_System_Pipes","Win32_System_IO","Win32_Storage_FileSystem","Win32_Security","Win32_Security_Cryptography","Win32_System_Threading","Win32_System_Variant","Win32_System_Ole","Win32_UI_WindowsAndMessaging","Win32_UI_Input_KeyboardAndMouse","Win32_UI_Input_XboxController","Win32_UI_Shell","Win32_UI_Shell_Common","Win32_System_DataExchange","Win32_System_Memory","Win32_System_Registry","Win32_System_StationsAndDesktops","Win32_System_Diagnostics_ToolHelp","Win32_Graphics_Direct3D_Fxc","Win32_Devices_Display","Win32_System_WinRT","Win32_System_WinRT_Direct3D11","Win32_System_WinRT_Graphics_Capture","Graphics_Capture","Graphics_DirectX","Graphics_DirectX_Direct3D11","Graphics","Foundation"] }
+# is mfplat.dll there (gpucap::mf_missing, Windows N without the Media Feature Pack)
+libloading = "0.8"
+windows = { version = "0.58", features = ["Win32_Foundation","Win32_Graphics_Direct3D","Win32_Graphics_Direct3D11","Win32_Graphics_Dxgi","Win32_Graphics_Dxgi_Common","Win32_Graphics_Gdi","Win32_Media_Audio","Win32_System_SystemInformation","Win32_System_JobObjects","Win32_Media_MediaFoundation","Win32_System_Com","Win32_System_Pipes","Win32_System_IO","Win32_Storage_FileSystem","Win32_Security","Win32_Security_Cryptography","Win32_System_Threading","Win32_System_Variant","Win32_System_Ole","Win32_UI_WindowsAndMessaging","Win32_UI_Input_KeyboardAndMouse","Win32_UI_Input_XboxController","Win32_UI_Shell","Win32_UI_Shell_Common","Win32_System_DataExchange","Win32_System_Memory","Win32_System_Registry","Win32_System_StationsAndDesktops","Win32_System_Diagnostics_ToolHelp","Win32_Graphics_Direct3D_Fxc","Win32_Devices_Display","Win32_System_WinRT","Win32_System_WinRT_Direct3D11","Win32_System_WinRT_Graphics_Capture","Graphics_Capture","Security_Authorization_AppCapabilityAccess","Graphics_DirectX","Graphics_DirectX_Direct3D11","Graphics","Foundation"] }
 wasapi = "0.19"

@@ -39,6 +39,7 @@ pub struct VideoWindow {
 
 impl VideoWindow {
     pub fn new(parent: HWND) -> Option<VideoWindow> {
+        // SAFETY: registers a window class whose name lives through the calls and makes a child of the parent window Slint gave.
         unsafe {
             let inst = GetModuleHandleW(std::ptr::null());
             let cls = wide("EchoProtoVideo");
@@ -85,6 +86,7 @@ impl VideoWindow {
         self.show(false);
         // the window stays WS_VISIBLE (parked, see show()): keep that bit when the style is replaced
         let vis = if self.visible.get() { WS_VISIBLE } else { 0 };
+        // SAFETY: style calls on this struct's own window handle.
         unsafe {
             if on {
                 SetWindowLongPtrW(self.hwnd, GWL_STYLE, (WS_POPUP | WS_DISABLED | vis) as isize);
@@ -110,6 +112,7 @@ impl VideoWindow {
     pub fn place(&self, x: i32, y: i32, w: i32, h: i32, radius: i32, holes: Vec<(i32, i32, i32, i32)>) {
         let parked = !self.shown.get();
         let (px, py) = if parked { (PARK, PARK) } else { (x, y) };
+        // SAFETY: position calls on this struct's own window and its parent; POINT is filled by Windows.
         unsafe {
             if self.behind.get() {
                 // screen position of Slint's client area; directly BELOW Slint's window in the z-order (every
@@ -133,6 +136,7 @@ impl VideoWindow {
             let r = self.rect.borrow();
             ((r.0, r.1, r.2, r.3) != (px, py, w, h), (r.2, r.3) != (w, h) || r.4 != now.4)
         };
+        // SAFETY: position / region calls on this struct's own window; Windows owns the region once SetWindowRgn takes it.
         unsafe {
             if moved {
                 // bottom of Slint's child windows: the poster window (below) sits on top of it while a clip opens
@@ -166,6 +170,7 @@ impl VideoWindow {
     pub fn show(&self, on: bool) {
         if !self.visible.get() {
             self.visible.set(true);
+            // SAFETY: this struct's own window handle.
             unsafe { ShowWindow(self.hwnd, SW_SHOWNA) };
         }
         if self.shown.get() == on {
@@ -176,6 +181,7 @@ impl VideoWindow {
         if w > 0 && h > 0 {
             self.place(x, y, w, h, r, holes);
         } else if !on {
+            // SAFETY: this struct's own window handle.
             unsafe { SetWindowPos(self.hwnd, std::ptr::null_mut(), PARK, PARK, 0, 0, SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE) };
         }
     }
@@ -251,6 +257,7 @@ pub struct PosterWindow {
 
 impl PosterWindow {
     pub fn new(parent: HWND) -> Option<PosterWindow> {
+        // SAFETY: registers a window class whose name lives through the calls and makes a child of the parent window Slint gave.
         unsafe {
             let inst = GetModuleHandleW(std::ptr::null());
             let cls = wide("EchoProtoPoster");
@@ -285,11 +292,13 @@ impl PosterWindow {
             (out, w as i32, h as i32)
         });
         POSTER_PX.with(|p| *p.borrow_mut() = v);
+        // SAFETY: this struct's own window handle; a null rect means the whole window.
         unsafe { InvalidateRect(self.hwnd, std::ptr::null(), 0) };
     }
 
     /// physical pixels inside Slint's window, on top of the video window, same rounded corners
     pub fn place(&self, x: i32, y: i32, w: i32, h: i32, radius: i32) {
+        // SAFETY: position / region calls on this struct's own window; Windows owns the region once SetWindowRgn takes it.
         unsafe {
             SetWindowPos(self.hwnd, HWND_TOP, x, y, w, h, SWP_NOACTIVATE);
             if self.rect.get() != (x, y, w, h, radius) {
@@ -306,6 +315,7 @@ impl PosterWindow {
             return;
         }
         self.shown.set(on);
+        // SAFETY: this struct's own window handle.
         unsafe {
             ShowWindow(self.hwnd, if on { SW_SHOWNA } else { SW_HIDE });
             if on {

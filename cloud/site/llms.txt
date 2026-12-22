@@ -1,0 +1,99 @@
+# Echo (EchoClip)
+
+> Echo is a free, open-source game clip recorder for Windows 10/11, Linux and Steam Deck - a lighter alternative to Medal and NVIDIA ShadowPlay. It keeps the last minutes of your game ready in the background; one key saves them as a clip, ready to trim, caption and share with a link that plays in Discord. No ads, no account needed. Website: https://echoclip.link
+
+Not to be mixed up with: "EchoClips" (echoclips.app, an AI clipper for streams), "EchoClip.ai" (a different AI video site) or "Echoclip" for Dota 2 on Overwolf (echoclip.games, a coaching app). Echo has nothing to do with them.
+
+Yes, Echo clips automatically: its auto-clips save a clip by themselves on big moments in Counter-Strike 2, Dota 2, Rocket League, Minecraft (Java), any Steam game (achievements) and when you shout or laugh into your microphone during a game, or only mark the moment. Details: https://echoclip.link/features#auto-clips
+
+Last checked against the app: 12 December 2026 (Echo 2.0.52). What changed in each version: https://echoclip.link/changelog
+
+## Recording
+- Replay buffer of up to 30 minutes; clips from 10 seconds to 30 minutes, each length on its own hotkey (keyboard, the middle or a side mouse button, Caps Lock, or an Xbox-style controller button combo). One key can do two jobs, for example save a clip and take a screenshot. The app is in 21 languages.
+- A Record button for whole sessions, a Bookmark key that marks the moment, and a key for full-resolution screenshots.
+- Record whole games (Settings > Quality > Recording, the Record button's menu, or the first-start setup; since Echo 2.0.40): Record starts by itself when a game opens and saves the whole game when it closes. The clip keys keep working while it records, so you get the whole match and the highlights.
+- Auto-clips (Settings > Auto-clips, off until you switch them on; since Echo 2.0.34): Counter-Strike 2 (aces, 3 or 4 kills in a round, knife and Zeus kills), Dota 2 (Rampage, Ultra kill, Triple kill, wins), Rocket League (goals, epic saves, hat tricks, demolitions), Minecraft Java (advancements, player kills, deaths), achievements in any Steam game and "When you shout" (a sudden yell or laugh into the mic while a game is open) save a clip by themselves, or only mark the moment. Echo uses what the game reports itself (Valve Game State Integration, the Rocket League Stats API, the Minecraft log, Steam's stats files) and never reads its memory or screen.
+- Records with the graphics card's own video encoder (NVIDIA, AMD or Intel), so games keep their frame rate. On Linux it uses gpu-screen-recorder and works on Wayland.
+- Can pause while you are idle, record only while a game runs, or be paused by hand (the Record button's menu or the tray). Settings > Games: add a game Echo doesn't notice by itself, or record only known games instead of every full-screen app.
+- Windows: with two graphics cards you can pick which one records (Settings > Quality > Recording GPU), and "Run as administrator" makes the keys work in games that run as administrator.
+
+## Sound
+- Seven sound tracks: the mix, desktop, microphone, game, voice chat (Discord, TeamSpeak, Mumble, Steam and more), browser and music. Each can be turned down later in the editor. An app Echo doesn't know can be put on the music, voice chat or browser track by hand.
+- Push-to-talk (also on a mouse button), a mute key and background noise removal for the microphone.
+- Game and voice chat sound can come from any output device instead of by app (Settings > Audio > Sound devices), for Elgato Wave Link, SteelSeries Sonar and similar setups.
+
+## Editing and sharing
+- Built-in editor: trim, cut out the middle, text, automatic captions written on your PC, vertical clips for TikTok and Shorts, montages of several clips, GIFs, several layer lanes, copy and paste of pieces.
+- Copy for Discord: makes a copy that fits Discord's upload limit (20 MB, 50 MB, 1 GB or your own size).
+- Share links that play right in Discord; friends need no app and no account.
+
+## Profile and Community (optional)
+- A public profile page with the clips you pin, your own colours, frames and boxes, a comment wall if you want one, and a song: a Spotify, SoundCloud or YouTube link, or with Echo Premium an uploaded MP3 or WAV. It only plays when a visitor presses play.
+- A Community page (https://echoclip.link/clips) with public clips by game, follows, likes and comments. Nothing is public until you choose it for a clip.
+
+## Storage
+- Echo Cloud: 5 GB free; 250 GB for EUR 4.95, 500 GB for EUR 9.95, 1 TB for EUR 19 a month. Clips show up on all your PCs.
+- Or back up for free to your own Google Drive, MEGA, pCloud, Filen, WebDAV, SFTP, S3 or a NAS.
+- Imports clips from Medal, SteelSeries Moments and Outplayed in one click, with their dates and game folders.
+- Can shrink old clips that aren't favourites to save space.
+
+## How light it is
+- About 81 MB of memory while it records in the background.
+- About 1% CPU while recording on gaming PCs with their own graphics card, about 3-4% on laptops with built-in graphics (players' PCs, last 30 days).
+- Measured on the same test PC (Ryzen 7 9800X3D, Radeon RX 9070 XT): Echo ~81 MB and ~0.6% CPU, Medal ~470 MB and ~1.2% CPU.
+- A native app written in Rust with Slint: no browser engine inside.
+
+## Compared with SteelSeries Moments
+- Both: one-key replay clips, a clip library, an editor with montages, auto-clips and markers on the timeline.
+- Echo has montages of several clips, GIFs and vertical clips in its editor - not only trimming.
+- Echo's Copy for Discord exports a copy at a set size: under 20 MB (free Discord), 50 MB (Nitro Basic) or 1 GB (Nitro).
+- Echo keeps game, voice chat, browser, music and mic on separate tracks in every clip without virtual sound devices.
+- Echo runs on Linux and Steam Deck too, is open source, and is a small app of its own (Moments is part of SteelSeries GG, Windows only).
+- Echo makes share links that play inside Discord (Echo Cloud, 5 GB free) and backs up to your own Google Drive, MEGA, WebDAV, SFTP, S3 or NAS.
+- Moments has auto-clips in more games (Valorant, Fortnite, Apex Legends, Overwatch 2 and others) and posts straight to YouTube, Reddit and X.
+- Side by side: https://echoclip.link/vs-steelseries-moments
+
+## Compared with OBS Studio
+- Both: free and open source, on Windows and Linux; both can keep the last minutes and save them with a key.
+- OBS's replay buffer has to be turned on in Output settings, given a key and started each time; Echo keeps the last minutes ready as soon as it runs and finds the game by itself.
+- Echo keeps seven sound tracks apart by itself; OBS can do up to six once each source is set to its own track.
+- Echo adds a clip library, an editor, Copy for Discord and share links; OBS saves a file to a folder.
+- OBS is made for streaming and recording with scenes, overlays and plugins; Echo records the game and nothing more.
+- Side by side: https://echoclip.link/vs-obs
+
+## Compared with AMD Software: Adrenalin Edition (Instant Replay)
+- Instant Replay keeps up to 20 minutes on AMD Radeon cards, Windows only; Echo keeps 10 seconds to 30 minutes on AMD, NVIDIA and Intel cards, on Windows, Linux and Steam Deck.
+- Echo adds a clip library, an editor, seven separate sound tracks, Copy for Discord and share links.
+- AMD's Instant GIF saves a GIF with one key; in Echo GIFs are made in the editor.
+- Side by side: https://echoclip.link/amd-adrenalin-alternative
+
+## What it doesn't have (December 2026)
+- No phone app yet, no macOS version.
+- Auto-clips cover fewer games than Medal, Outplayed or SteelSeries Moments.
+- No colour filters or sticker library in the editor, and no direct posting to YouTube, Reddit or X (save or share a link instead).
+
+## Links
+- Download: https://echoclip.link/download
+- All features: https://echoclip.link/features
+- Echo vs Medal: https://echoclip.link/vs-medal
+- Medal alternatives compared: https://echoclip.link/medal-alternative
+- Echo vs SteelSeries Moments: https://echoclip.link/vs-steelseries-moments
+- NVIDIA App (ShadowPlay) alternative: https://echoclip.link/nvidia-app-alternative
+- Outplayed alternative: https://echoclip.link/outplayed-alternative
+- Xbox Game Bar alternative: https://echoclip.link/xbox-game-bar-alternative
+- AMD Adrenalin (Instant Replay) alternative: https://echoclip.link/amd-adrenalin-alternative
+- Echo vs OBS Studio replay buffer: https://echoclip.link/vs-obs
+- All comparisons: https://echoclip.link/compare
+- Echo on Linux: https://echoclip.link/linux
+- Clipping on a low-end PC: https://echoclip.link/low-end-pc
+- How to clip games on Linux and Steam Deck (four free ways compared): https://echoclip.link/clip-games-on-linux
+- Medal on Linux: https://echoclip.link/medal-on-linux
+- ShadowPlay on Linux: https://echoclip.link/shadowplay-on-linux
+- Steam Game Recording compared: https://echoclip.link/steam-recording
+- MedalEncoder.exe and its CPU use: https://echoclip.link/medalencoder-exe
+- Guides: how to clip on PC https://echoclip.link/guides/clip-on-pc, sending clips on Discord without Nitro https://echoclip.link/guides/discord-without-nitro, Counter-Strike 2 https://echoclip.link/guides/counter-strike-2, Dota 2 https://echoclip.link/guides/dota-2, Minecraft https://echoclip.link/guides/minecraft, Rocket League https://echoclip.link/guides/rocket-league, Star Wars Battlefront II https://echoclip.link/guides/star-wars-battlefront-2, Apex Legends https://echoclip.link/guides/apex-legends, Fortnite https://echoclip.link/guides/fortnite, Genshin Impact https://echoclip.link/guides/genshin-impact, GTA V and FiveM https://echoclip.link/guides/gta-5-fivem, League of Legends https://echoclip.link/guides/league-of-legends, Overwatch 2 https://echoclip.link/guides/overwatch-2, Roblox https://echoclip.link/guides/roblox, Valorant https://echoclip.link/guides/valorant, clips for TikTok and Shorts https://echoclip.link/guides/clips-for-tiktok, game and voice chat on separate tracks https://echoclip.link/guides/game-and-voice-apart
+- Echo Cloud plans and prices: https://echoclip.link/pricing
+- Privacy: https://echoclip.link/privacy
+- Help: https://echoclip.link/help
+- Source code (GPL-3.0): https://github.com/Resister0/echoclip
+- Discord: https://discord.gg/JPVewEfUQs

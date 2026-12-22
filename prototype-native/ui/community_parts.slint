@@ -1,0 +1,394 @@
+// Community on Home (off unless somebody turned it on): its data and the small pieces of its pages. src/community/ decides
+// what stands where and hands it over; ui/community.slint puts the pieces together.
+import { T, Icon, Ic, Btn } from "theme.slint";
+import { Tr } from "i18n.slint"; // app languages (src/i18n.rs)
+
+// the frame around a picture. kind: "" = none, ring, square, glow, double, dashed; a to d: its colours round the picture
+export struct CoRing { kind: string, a: color, b: color, c: color, d: color, two: color, turn: bool }
+// a, b, c: the colours the name is written in, col: the person's own colour
+export struct CoBy { h: string, name: string, letter: string, col: color, a: color, b: color, c: color, pic: int, ring: CoRing }
+// place: 0 = none. free: an empty place for one of my clips. plain: the person stands above the row already
+export struct CoClip { id: string, title: string, game: string, by: CoBy, dur: string, views: string, pic: int, place: int, free: bool, plain: bool }
+export struct CoTile { name: string, count: string, pic: int, icon: int }
+export struct CoTalk { clip: CoClip, text: string, said: string, when: string }
+export struct CoWho { by: CoBy, sub: string, follows: bool, mine: bool }
+export struct CoNews { by: CoBy, who: bool, what: string, text: string, title: string, when: string, clip: string, pic: int }
+// one part of a page. k: stage, pair, grid, tiles, two, person, people, news, note
+export struct CoSec {
+    k: string, title: string, sub: string, cells: [CoClip], tiles: [CoTile], talk: [CoTalk], who: [CoWho], news: [CoNews],
+    by: CoBy, act: string, btn: string,
+}
+// a row in the sidebar. pop: a popular game that only fills the list
+export struct CoRow { id: string, label: string, icon: string, count: string, pic: int, pop: bool, pos: int }
+// lit, a, b: a game icon's two colours, for the light on its row
+export struct CoPic { img: image, has: bool, lit: bool, a: color, b: color }
+
+export global Co {
+    in property <bool> on;               // Community is switched on
+    in property <string> page;           // the open page ("" = the own Home)
+    in property <string> row;            // its row in the sidebar
+    in property <[CoRow]> rows;
+    in property <[CoRow]> games;
+    in-out property <bool> folded;       // the games under Games are folded away
+    in property <bool> face;             // my picture is in the top bar
+    in property <bool> signed;
+    in property <CoBy> me;               // no name yet = no profile
+    in property <bool> bell;             // something new in Activity
+    in property <[CoPic]> pics;          // every picture; the parts name theirs by its place here
+    in property <string> state;          // "loading" / "ready" / "error"
+    in property <string> title;
+    in property <string> sub;
+    in property <string> up;             // the page this one belongs to
+    in property <string> up-do;          // "back", else the row it opens
+    in property <[string]> tabs;
+    in property <int> tab;
+    in property <bool> banner;           // a game's page: its wide picture
+    in property <CoTile> game;
+    in property <string> game-sub;
+    in property <int> back-pic: -1;
+    in property <[CoSec]> secs;
+    in property <bool> more;
+    in property <bool> busy;
+    in property <bool> can-back;
+    in property <bool> games-only;       // the search field only looks through the games
+    in property <length> go-to;          // where the page starts (coming back = where it was left)
+    in-out property <int> jump;          // one more = go there now
+    in-out property <int> take-keys;     // one more = the page gets the keyboard
+    in-out property <length> at;         // how far the page is scrolled
+    in-out property <length> reach;      // something opened that ends here in the window: the page shows it whole (0 = asked for)
+    in property <bool> live;             // in front, no game: things may move
+    in-out property <bool> turns;        // there is a frame that turns
+    in-out property <float> turn;        // where they are, 0 to 1
+    // see src/community/acts.rs
+    callback act(string, string);
+    callback want(int, bool);
+}
+
+// A picture: asked for while it's near the window, let go again further away
+export component CoImg inherits Rectangle {
+    in property <int> i: -1;
+    in property <float> zoom: 1;
+    in property <length> round;   // the corners. Slint only cuts them round when the piece with `clip` sets them itself
+    out property <bool> has: root.i >= 0 && root.i < Co.pics.length && Co.pics[root.i].has;
+    property <length> top: root.absolute-position.y;
+    property <bool> near: root.i >= 0 && root.top > -900px && root.top < 2300px;
+    clip: true;
+    border-radius: root.round;
+    init => { if (root.near) { Co.want(root.i, true); } }
+    changed near => { Co.want(root.i, root.near); }
+    changed i => { if (root.near) { Co.want(root.i, true); } }
+    if root.has: Image {
+        width: root.width * root.zoom;
+        height: root.height * root.zoom;
+        x: (root.width - self.width) / 2;
+        y: (root.height - self.height) / 2;
+        source: Co.pics[root.i].img;
+        image-fit: cover;
+        opacity: 0;
+        init => { self.opacity = 1; }
+        animate opacity { duration: 140ms; enabled: T.motion; }
+    }
+}
+
+// The frame around a small picture: 2 px of air and 2 px of colour outside of it, like on the website. Its colours go round, the
+// picture stands still.
+component CoFrame inherits Rectangle {
+    in property <CoRing> r;
+    property <length> round: root.r.kind == "square" ? root.width * 0.3 : root.width / 2;
+    property <angle> at: root.r.turn ? Co.turn * 360deg : 0deg;
+    init => { if (root.r.turn) { Co.turns = true; } }
+    changed r => { if (root.r.turn) { Co.turns = true; } }
+    if root.r.kind == "ring" || root.r.kind == "square" || root.r.kind == "glow": Rectangle {
+        border-radius: root.round;
+        background: @conic-gradient(from root.at, root.r.a 0deg, root.r.b 126deg, root.r.c 252deg, root.r.d 306deg, root.r.a 360deg);
+        drop-shadow-blur: root.r.kind == "glow" ? 14px : 0px;
+        drop-shadow-color: root.r.kind == "glow" ? root.r.a : transparent;
+        Rectangle { width: parent.width - 4px; height: parent.height - 4px; border-radius: root.r.kind == "square" ? self.width * 0.29 : self.width / 2; background: T.bg; }
+    }
+    if root.r.kind == "double": Rectangle {
+        Rectangle { width: parent.width + 6px; height: parent.height + 6px; border-radius: self.width / 2; border-width: 2px; border-color: root.r.two; }
+        Rectangle { width: parent.width - 2px; height: parent.height - 2px; border-radius: self.width / 2; border-width: 2px; border-color: root.r.a; }
+    }
+    if root.r.kind == "dashed": Rectangle {
+        for d in 16: Rectangle {
+            width: 5px;
+            height: 2px;
+            background: root.r.a;
+            x: root.width / 2 + (root.width / 2 - 1px) * cos(d * 22.5deg) - self.width / 2;
+            y: root.height / 2 + (root.height / 2 - 1px) * sin(d * 22.5deg) - self.height / 2;
+            transform-rotation: d * 22.5deg + 90deg;
+        }
+    }
+}
+
+// a round picture of a person, or their first letter on their colour, with the frame they picked
+export component CoFace inherits Rectangle {
+    in property <CoBy> by;
+    width: 36px;
+    height: self.width;
+    if root.by.ring.kind != "": CoFrame { width: root.width + 8px; height: root.height + 8px; r: root.by.ring; }
+    Rectangle {
+        border-radius: root.by.ring.kind == "square" ? self.width * 0.27 : self.width / 2;
+        background: root.by.col;
+        clip: true;
+        if !img.has: Text {
+            text: root.by.letter;
+            font-size: root.width * 0.4;
+            font-weight: 700;
+            color: white;
+        }
+        img := CoImg { width: 100%; height: 100%; round: parent.border-radius; i: root.by.pic; }
+    }
+}
+
+// a person's name in their own colours; a press opens their page
+export component CoName inherits Text {
+    in property <CoBy> by;
+    text: root.by.name;
+    font-size: T.fs-s;
+    font-weight: 500 + T.fw;
+    color: @linear-gradient(90deg, root.by.a 0%, root.by.b 50%, root.by.c 100%);
+    overflow: elide;
+    vertical-alignment: center;
+    TouchArea { mouse-cursor: pointer; clicked => { Co.act("person", root.by.h); } }
+}
+
+// A clip: its picture, whose it is and what it's called. The picture and the title open it, the person's picture and name
+// open their page.
+export component CoCard inherits Rectangle {
+    in property <CoClip> c;
+    in property <bool> big;
+    property <length> pic-h: root.width * 9 / 16;
+    property <bool> hov: (pta.has-hover || tta.has-hover) && !root.c.free;
+    property <length> text-x: root.c.plain || root.c.free ? 0px : 46px;
+    height: root.pic-h + (root.c.free ? 0px : 52px);
+    if !root.c.free: Rectangle {
+        y: 0;
+        height: root.pic-h;
+        border-radius: T.r-l;
+        background: @linear-gradient(135deg, root.c.by.col.with-alpha(0.13) 0%, #1e1e23 100%);
+        CoImg {
+            width: 100%;
+            height: 100%;
+            round: T.r-l;
+            i: root.c.pic;
+            zoom: root.hov && T.motion ? 1.03 : 1;
+            animate zoom { duration: 500ms; easing: cubic-bezier(0.2, 0.8, 0.2, 1); }
+        }
+        Rectangle {
+            border-radius: T.r-l;
+            border-width: 1phx;
+            border-color: root.hov ? root.c.by.col : #ffffff14;
+            animate border-color { duration: 120ms; enabled: T.motion; }
+        }
+        // its place: gold, silver, bronze, then dark ones
+        if root.c.place > 0: Rectangle {
+            x: 0;
+            y: 0;
+            width: max(root.big ? 38px : 32px, pt.preferred-width + 18px);
+            height: root.big ? 36px : 32px;
+            border-top-left-radius: T.r-l;
+            border-bottom-right-radius: T.r-m;
+            background: root.c.place == 1 ? #e3b341 : root.c.place == 2 ? #c3c9d2 : root.c.place == 3 ? #c98a54 : #1c1c22e6;
+            pt := Text {
+                text: root.c.place;
+                font-size: root.big ? T.fs-xl : T.fs-l;
+                font-weight: 700;
+                color: root.c.place <= 3 ? #17130a : #f5f5f7;
+            }
+        }
+        if root.c.dur != "": Rectangle {
+            x: parent.width - self.width - 8px;
+            y: parent.height - self.height - 8px;
+            width: dt.preferred-width + 12px;
+            height: 20px;
+            border-radius: T.r-s;
+            background: #000000cc;
+            dt := Text { text: root.c.dur; font-family: "JetBrains Mono"; font-size: T.fs-s; color: white; }
+        }
+    }
+    // a free place: dashed, with what it's for
+    if root.c.free: Rectangle {
+        y: 0;
+        height: root.pic-h;
+        property <color> line: pta.has-hover ? T.accent : #ffffff47;
+        for top in [true, false]: Image { x: 14px; width: parent.width - 28px; y: top ? 0px : parent.height - 1phx; height: 1phx; source: @image-url("flame/dash.png"); horizontal-tiling: repeat; colorize: parent.line; }
+        for left in [true, false]: Image { y: 14px; height: parent.height - 28px; x: left ? 0px : parent.width - 1phx; width: 1phx; source: @image-url("flame/dash-v.png"); vertical-tiling: repeat; colorize: parent.line; }
+        Path {
+            width: 100%;
+            height: 100%;
+            viewbox-width: self.width / 1px;
+            viewbox-height: self.height / 1px;
+            property <float> w: self.width / 1px;
+            property <float> h: self.height / 1px;
+            commands: "M0.5 14.5A14 14 0 0 1 14.5 0.5M" + (self.w - 14.5) + " 0.5A14 14 0 0 1 " + (self.w - 0.5) + " 14.5M" + (self.w - 0.5) + " " + (self.h - 14.5) + "A14 14 0 0 1 " + (self.w - 14.5) + " " + (self.h - 0.5) + "M14.5 " + (self.h - 0.5) + "A14 14 0 0 1 0.5 " + (self.h - 14.5);
+            stroke: parent.line;
+            stroke-width: 1phx;
+        }
+        VerticalLayout {
+            alignment: center;
+            spacing: 6px;
+            HorizontalLayout { alignment: center; Icon { width: 22px; height: 22px; commands: Ic.plus; stroke: pta.has-hover ? T.text : T.muted; } }
+            Text { text: Tr.t("Your clip here"); font-size: T.fs-m; font-weight: 600 + T.fw; color: T.text; horizontal-alignment: center; overflow: elide; }
+            Text { text: Tr.t("Pick one of your clips"); font-size: T.fs-s; color: T.muted; horizontal-alignment: center; overflow: elide; }
+        }
+    }
+    pta := TouchArea {
+        y: 0;
+        height: root.pic-h;
+        mouse-cursor: pointer;
+        clicked => { Co.act(root.c.free ? "post" : "clip", root.c.id); }
+    }
+    if !root.c.free && !root.c.plain: CoFace {
+        x: 0;
+        y: root.pic-h + 13px;
+        by: root.c.by;
+        TouchArea { mouse-cursor: pointer; clicked => { Co.act("person", root.c.by.h); } }
+    }
+    Text {
+        visible: !root.c.free;
+        x: root.text-x;
+        y: root.pic-h + (root.big ? 9px : 11px);
+        width: root.width - self.x;
+        text: root.c.title;
+        font-size: root.big ? T.fs-xl : T.fs-l;
+        font-weight: 600 + T.fw;
+        color: T.text;
+        overflow: elide;
+        tta := TouchArea { mouse-cursor: pointer; clicked => { Co.act("clip", root.c.id); } }
+    }
+    if !root.c.free: HorizontalLayout {
+        x: root.text-x;
+        y: root.pic-h + 32px;
+        width: root.width - self.x;
+        height: 20px;
+        if !root.c.plain: CoName { by: root.c.by; max-width: root.width * 0.4; }
+        Text {
+            text: root.c.plain || root.c.game == "" ? root.c.game : " · " + root.c.game;
+            font-size: T.fs-s;
+            color: T.muted;
+            overflow: elide;
+            vertical-alignment: center;
+            horizontal-stretch: 1;
+        }
+        Rectangle { width: 10px; }
+        Text { text: root.c.views; font-size: T.fs-s; color: T.dim; vertical-alignment: center; horizontal-stretch: 0; }
+    }
+}
+
+// a game: a dark clip picture with its icon and name, and a line in the icon's colours
+export component CoGameTile inherits Rectangle {
+    in property <CoTile> g;
+    property <bool> has: root.g.icon >= 0 && root.g.icon < Co.pics.length && Co.pics[root.g.icon].has;
+    property <CoPic> ic: root.has ? Co.pics[root.g.icon] : { has: false };
+    height: 92px;
+    border-radius: T.r-l;
+    background: #16161a;
+    clip: true;
+    CoImg { width: 100%; height: 100%; round: T.r-l; i: root.g.pic; zoom: ta.has-hover && T.motion ? 1.04 : 1; animate zoom { duration: 500ms; easing: cubic-bezier(0.2, 0.8, 0.2, 1); } }
+    Rectangle { border-radius: T.r-l; background: #0a0a0c.with-alpha(ta.has-hover ? 0.48 : 0.6); animate background { duration: 160ms; enabled: T.motion; } }
+    HorizontalLayout {
+        x: 14px;
+        y: parent.height - self.height - 14px;
+        width: parent.width - 28px;
+        height: 36px;
+        spacing: 12px;
+        if root.g.icon >= 0: CoImg { y: 5px; width: 26px; height: 26px; round: T.r-s; i: root.g.icon; }
+        VerticalLayout {
+            alignment: center;
+            Text { text: root.g.name; font-size: T.fs-m; font-weight: 600 + T.fw; color: white; overflow: elide; }
+            Text { text: root.g.count; font-size: T.fs-s; color: #d6d6dd; overflow: elide; }
+        }
+    }
+    Rectangle { y: parent.height - 3px; height: 3px; background: root.ic.lit ? @linear-gradient(90deg, root.ic.a 0%, root.ic.b 100%) : @linear-gradient(90deg, T.accent 0%, T.accent 100%); opacity: 0.85; }
+    Rectangle { border-radius: T.r-l; border-width: 1phx; border-color: #ffffff14; }
+    ta := TouchArea { mouse-cursor: pointer; clicked => { Co.act("open", "game:" + root.g.name); } }
+}
+
+// a clip people write about: its picture, who made it, the newest comment
+export component CoTalkRow inherits Rectangle {
+    in property <CoTalk> t;
+    height: 87px;
+    Rectangle { x: -10px; width: parent.width + 20px; border-radius: T.r-m; background: T.text.with-alpha(ta.has-hover ? 0.04 : 0); animate background { duration: 160ms; enabled: T.motion; } }
+    ta := TouchArea { mouse-cursor: pointer; clicked => { Co.act("clip", root.t.clip.id); } }
+    HorizontalLayout {
+        padding-top: 12px;
+        padding-bottom: 12px;
+        spacing: 14px;
+        CoImg { width: 112px; height: 63px; round: T.r-m; background: #1e1e23; i: root.t.clip.pic; }
+        VerticalLayout {
+            alignment: center;
+            spacing: 3px;
+            horizontal-stretch: 1;
+            Text { text: root.t.clip.title; font-size: T.fs-m; font-weight: 600 + T.fw; color: T.text; overflow: elide; }
+            HorizontalLayout {
+                CoName { by: root.t.clip.by; max-width: 160px; }
+                Text { text: root.t.clip.game == "" ? "" : " · " + root.t.clip.game; font-size: T.fs-s; color: T.muted; overflow: elide; horizontal-stretch: 1; }
+            }
+            if root.t.text != "": Text { text: root.t.text; font-size: T.fs-s; color: T.muted; overflow: elide; }
+        }
+        VerticalLayout {
+            alignment: center;
+            spacing: 3px;
+            horizontal-stretch: 0;
+            Text { text: root.t.said; font-size: T.fs-s; color: T.muted; horizontal-alignment: right; }
+            Text { text: root.t.when; font-size: T.fs-s; color: T.dim; horizontal-alignment: right; }
+        }
+    }
+}
+
+// somebody: their picture, name and what they clip, with a Follow button where that fits
+export component CoPerson inherits Rectangle {
+    in property <CoWho> w;
+    in property <bool> button;
+    height: 56px;
+    Rectangle { x: -10px; width: parent.width + 20px; border-radius: T.r-m; background: T.text.with-alpha(ta.has-hover ? 0.04 : 0); animate background { duration: 160ms; enabled: T.motion; } }
+    ta := TouchArea { mouse-cursor: pointer; clicked => { Co.act("person", root.w.by.h); } }
+    HorizontalLayout {
+        spacing: 12px;
+        CoFace { y: 10px; by: root.w.by; }
+        VerticalLayout {
+            alignment: center;
+            spacing: 1px;
+            horizontal-stretch: 1;
+            HorizontalLayout { CoName { by: root.w.by; font-size: T.fs-m; } Rectangle { horizontal-stretch: 1; } }
+            Text { text: root.w.sub; font-size: T.fs-s; color: T.muted; overflow: elide; }
+        }
+        if root.button && !root.w.mine: VerticalLayout {
+            alignment: center;
+            Btn { small: true; primary: !root.w.follows; flat: true; text: root.w.follows ? Tr.t("Following") : Tr.t("Follow"); clicked => { Co.act("follow", root.w.by.h); } }
+        }
+    }
+}
+
+// one line of Activity
+export component CoNewsRow inherits Rectangle {
+    in property <CoNews> n;
+    height: 64px;
+    Rectangle { x: -10px; width: parent.width + 20px; border-radius: T.r-m; background: T.text.with-alpha(ta.has-hover ? 0.04 : 0); animate background { duration: 160ms; enabled: T.motion; } }
+    ta := TouchArea { mouse-cursor: pointer; clicked => { if (root.n.clip != "") { Co.act("clip", root.n.clip); } else if (root.n.who) { Co.act("person", root.n.by.h); } } }
+    HorizontalLayout {
+        spacing: 12px;
+        if root.n.who: CoFace { y: 14px; by: root.n.by; }
+        if !root.n.who: Rectangle {
+            y: 14px;
+            width: 36px;
+            height: 36px;
+            border-radius: self.height / 2;
+            background: T.accent.with-alpha(0.16);
+            Icon { width: 18px; height: 18px; commands: Ic.star; stroke: T.accent; }
+        }
+        VerticalLayout {
+            alignment: center;
+            spacing: 2px;
+            horizontal-stretch: 1;
+            HorizontalLayout {
+                if root.n.who: CoName { by: root.n.by; font-size: T.fs-m; max-width: 180px; }
+                Text { text: (root.n.who ? " " : "") + root.n.what; font-size: T.fs-m; color: T.text; overflow: elide; horizontal-stretch: 1; }
+            }
+            Text { text: root.n.text != "" ? root.n.text : root.n.title; font-size: T.fs-s; color: T.muted; overflow: elide; }
+        }
+        Text { text: root.n.when; font-size: T.fs-s; color: T.dim; vertical-alignment: center; }
+        if root.n.pic >= 0: CoImg { y: 11px; width: 75px; height: 42px; round: T.r-s; background: #1e1e23; i: root.n.pic; }
+    }
+}

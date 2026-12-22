@@ -58,6 +58,16 @@ pub fn ui_set(key: &str, val: serde_json::Value) {
     let _ = std::fs::write(&p, serde_json::to_string_pretty(&v).unwrap_or_default());
 }
 
+/// true the first time it's asked for `key` on this PC, then never again. It's written down before the answer, and when that
+/// doesn't work the answer is no: better not shown than shown every time.
+pub fn once(key: &str) -> bool {
+    if ui_get(key) == true {
+        return false;
+    }
+    ui_set(key, true.into());
+    ui_get(key) == true
+}
+
 fn load() -> (String, bool) {
     let v: serde_json::Value = crate::library::read_text(&file()).and_then(|s| serde_json::from_str(&s).ok()).unwrap_or_default();
     (v["bgfx"].as_str().unwrap_or("").to_string(), v["bgfx_still"].as_bool().unwrap_or(false))
@@ -141,7 +151,7 @@ fn make(kind: &str, w: f32, h: f32) -> Vec<P> {
                 "rain" => rnd(9.0, 14.0),
                 _ => rnd(0.4, 1.2),
             },
-            p: rnd(0.0, 6.28),
+            p: rnd(0.0, std::f32::consts::TAU),
             s: rnd(0.01, 0.04),
         })
         .collect()

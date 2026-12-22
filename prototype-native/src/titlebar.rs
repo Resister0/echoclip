@@ -10,13 +10,42 @@ use slint::ComponentHandle;
 /// edge (the bottom 8 px under the taskbar, the bar's top cut). Standard fix: while maximized, WM_NCCALCSIZE makes the
 /// client area exactly the monitor's work area (the overhang becomes non-client, off screen). Subclass = runs before
 /// winit's own window procedure; everything else is passed on unchanged.
+/// how much taller than the monitor the player's fullscreen window is (see the window procedure below)
+pub fn fs_extra() -> u32 {
+    u32::from(cfg!(windows) && std::env::var("ECHO_FS_EXACT").is_err())
+}
+
 #[cfg(windows)]
 fn fix_maximized_overhang(app: &AppWindow) {
     use windows_sys::Win32::Foundation::{HWND, LPARAM, LRESULT, RECT, WPARAM};
     use windows_sys::Win32::Graphics::Gdi::{GetMonitorInfoW, MonitorFromWindow, MONITORINFO, MONITOR_DEFAULTTONEAREST};
     use windows_sys::Win32::UI::Shell::{DefSubclassProc, SetWindowSubclass};
-    use windows_sys::Win32::UI::WindowsAndMessaging::{GetWindowLongW, IsZoomed, GWL_STYLE, NCCALCSIZE_PARAMS, WM_NCCALCSIZE, WS_THICKFRAME};
+    use windows_sys::Win32::UI::WindowsAndMessaging::{
+        GetWindowLongW, IsZoomed, PostMessageW, SetWindowPos, GWL_STYLE, NCCALCSIZE_PARAMS, SIZE_MAXIMIZED, SIZE_MINIMIZED, SIZE_RESTORED, SWP_FRAMECHANGED, SWP_NOACTIVATE,
+        SWP_NOMOVE, SWP_NOSIZE, SWP_NOZORDER, WINDOWPOS, WM_APP, WM_NCCALCSIZE, WM_SIZE, WM_WINDOWPOSCHANGING, WS_THICKFRAME,
+    };
+    use std::sync::atomic::{AtomicBool, Ordering};
+    /// Coming back from the taskbar MAXIMIZED, Windows works out the frame while the window is still minimized (so
+    /// not "zoomed" yet, and the fix below doesn't apply) and keeps that: its own title bar showed above Echo's,
+    /// Echo's picture slid down under it and no click or hover reached Echo until the window was un-maximized and
+    /// maximized again (a tester's video, 4 Dec 2026). Once it's back, I ask Windows for the frame again.
+    static WAS_MIN: AtomicBool = AtomicBool::new(false);
+    const REFRAME: u32 = WM_APP + 0x4E;
+    static FS_LOGGED: AtomicBool = AtomicBool::new(false);
     unsafe extern "system" fn proc(h: HWND, msg: u32, wp: WPARAM, lp: LPARAM, _id: usize, _data: usize) -> LRESULT {
+        if msg == WM_SIZE {
+            if wp == SIZE_MINIMIZED as usize {
+                WAS_MIN.store(true, Ordering::Relaxed);
+            } else if (wp == SIZE_MAXIMIZED as usize || wp == SIZE_RESTORED as usize) && WAS_MIN.swap(false, Ordering::Relaxed) {
+                // not from inside WM_SIZE: a frame change right here would send WM_SIZE again
+                PostMessageW(h, REFRAME, 0, 0);
+            }
+        }
+        if msg == REFRAME {
+            SetWindowPos(h, std::ptr::null_mut(), 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE | SWP_FRAMECHANGED);
+            echo_core::recorder::log_line(&format!("window: back from the taskbar ({}), frame worked out again", if IsZoomed(h) != 0 { "maximized" } else { "normal" }));
+            return 0;
+        }
         // only a normal maximized window (still resizable): player fullscreen drops WS_THICKFRAME and must keep
         // the whole monitor (no taskbar gap)
         let sizable = (GetWindowLongW(h, GWL_STYLE) as u32 & WS_THICKFRAME) != 0;
@@ -34,9 +63,34 @@ fn fix_maximized_overhang(app: &AppWindow) {
                 return 0;
             }
         }
+        // player fullscreen: the whole window is picture. winit's shadow (window_edge) would keep a 1 px strip at the top
+        if msg == WM_NCCALCSIZE && wp != 0 && !sizable {
+            return 0;
+        }
+        // Player fullscreen: a window that covers the monitor exactly is taken over by some drivers like a game in
+        // fullscreen, and the video window inside it isn't shown any more - on an RX 580 the screen went black while
+        // a recording of it still had the video (Dec 2026). One pixel taller than the monitor, off the bottom edge,
+        // and it stays a normal window. ECHO_FS_EXACT=1 = exactly the monitor again.
+        if msg == WM_WINDOWPOSCHANGING && !sizable && fs_extra() == 1 {
+            let res = DefSubclassProc(h, msg, wp, lp);
+            let p = &mut *(lp as *mut WINDOWPOS);
+            let mut mi: MONITORINFO = std::mem::zeroed();
+            mi.cbSize = std::mem::size_of::<MONITORINFO>() as u32;
+            if p.flags & SWP_NOSIZE == 0 && GetMonitorInfoW(MonitorFromWindow(h, MONITOR_DEFAULTTONEAREST), &mut mi) != 0 {
+                let m = mi.rcMonitor;
+                if (p.x, p.y, p.cx, p.cy) == (m.left, m.top, m.right - m.left, m.bottom - m.top) {
+                    p.cy += 1;
+                    if !FS_LOGGED.swap(true, Ordering::Relaxed) {
+                        echo_core::recorder::log_line(&format!("window: fullscreen {}x{} (1 px taller than the monitor)", p.cx, p.cy));
+                    }
+                }
+            }
+            return res;
+        }
         DefSubclassProc(h, msg, wp, lp)
     }
     let Some(hwnd) = hwnd_of(app).map(|h| h as HWND) else { return };
+    // SAFETY: subclasses Slint's own window with a proc that only handles the messages it knows and passes the rest on.
     unsafe {
         SetWindowSubclass(hwnd, Some(proc), 0xEC40, 0);
     }
@@ -55,8 +109,26 @@ fn no_see_through(app: &AppWindow) {
     }
     let Some(hwnd) = hwnd_of(app).map(|h| h as windows_sys::Win32::Foundation::HWND) else { return };
     let bb = DWM_BLURBEHIND { dwFlags: DWM_BB_ENABLE, fEnable: 0, hRgnBlur: std::ptr::null_mut(), fTransitionOnMaximized: 0 };
+    // SAFETY: Slint's own window handle and a struct that outlives the call.
     let hr = unsafe { DwmEnableBlurBehindWindow(hwnd, &bb) };
     echo_core::recorder::log_line(&format!("window: see-through off (hwnd {:?}, hr {hr:#x})", hwnd));
+}
+
+/// Windows 11: the soft shadow, thin edge and round corners every normal window has. A frameless window loses them,
+/// and Echo's dark window on a dark desktop looked like it was floating (a tester, 8 Dec 2026). Echo's own title bar
+/// stays; winit's shadow keeps a 1 px frame row at the top, which Windows draws as part of the edge. Maximized stays
+/// square and edge to edge (Windows doesn't round it); fullscreen has no frame (the window procedure above).
+/// ECHO_NO_SHADOW=1 = as before.
+#[cfg(windows)]
+fn window_edge(app: &AppWindow) {
+    use winit::platform::windows::{CornerPreference, WindowExtWindows};
+    if std::env::var("ECHO_NO_SHADOW").is_ok() {
+        return;
+    }
+    app.window().with_winit_window(|ww| {
+        ww.set_undecorated_shadow(true);
+        ww.set_corner_preference(CornerPreference::Round);
+    });
 }
 
 #[cfg(windows)]
@@ -71,6 +143,7 @@ fn big_icon(app: &AppWindow) {
     use windows_sys::Win32::System::LibraryLoader::GetModuleHandleW;
     use windows_sys::Win32::UI::WindowsAndMessaging::{LoadImageW, SendMessageW, ICON_BIG, IMAGE_ICON, LR_DEFAULTSIZE, WM_SETICON};
     let Some(hwnd) = hwnd_of(app).map(|h| h as windows_sys::Win32::Foundation::HWND) else { return };
+    // SAFETY: loads Echo's own icon resource 1; the window takes the icon with WM_SETICON.
     unsafe {
         let h = LoadImageW(GetModuleHandleW(std::ptr::null()), 1 as _, IMAGE_ICON, 0, 0, LR_DEFAULTSIZE);
         if !h.is_null() {
@@ -111,6 +184,7 @@ fn end_grab(_a: &AppWindow) {
 pub fn wire(app: &AppWindow) {
     let custom = std::env::var("ECHO_NATIVE_FRAME").is_err();
     app.set_custom_frame(custom);
+    app.set_edge_line(custom && cfg!(not(windows)));
     app.set_drag_on_move(cfg!(not(windows)));
     // Windows hooks need the native window, which winit makes only after the event loop shows it (a 0 ms timer was
     // too early: both hooks silently did nothing). Try every 100 ms until it exists, then once.
@@ -128,8 +202,12 @@ pub fn wire(app: &AppWindow) {
                 no_see_through(&a);
                 if custom {
                     fix_maximized_overhang(&a);
+                    window_edge(&a);
                 }
                 big_icon(&a);
+                if let Some(h) = hwnd_of(&a) {
+                    crate::windrop::wire(h, crate::drop::dropped_here);
+                }
                 echo_core::recorder::log_line(&format!("window: hooks done after {} tries", tries.get()));
                 // run once - and stop waking up every 100 ms (it used to keep ticking for the whole session)
                 HOOK_TIMER.with(|t| t.stop());
@@ -140,9 +218,6 @@ pub fn wire(app: &AppWindow) {
     app.on_win_act(move |what| {
         let Some(a) = w.upgrade() else { return };
         let win = a.window();
-        if std::env::var("ECHO_DEBUG_BAR").is_ok() {
-            eprintln!("titlebar: {what}");
-        }
         match what.as_str() {
             "min" => win.set_minimized(true),
             "max" => {

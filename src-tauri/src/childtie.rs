@@ -1,4 +1,4 @@
-//! Helper processes that must not outlive Echo (download-bar session, 10 Nov 2026). The cloud streaming server
+//! Helper processes that must not outlive Echo (10 Nov 2026). The cloud streaming server
 //! (`rclone serve http`, ~40-80 MB RAM) was left running after Echo quit or was restarted: three of them from
 //! 16:31-16:47 were still alive at 18:45 (parent = systemd), and each Echo start added one more.
 //! - Linux: the child gets PR_SET_PDEATHSIG = SIGTERM, so the kernel ends it as soon as Echo is gone (quit, crash,
@@ -102,11 +102,14 @@ mod linux {
         out
     }
 
-    /// an rclone streaming server started by Echo with this config
+    /// an rclone streaming server started by Echo with this config - or a browser sign-in of it still waiting on
+    /// 127.0.0.1:53682 (17 Dec 2026, bug hunt 2 C4: an abandoned Google Drive / pCloud sign-in blocked every later
+    /// one with "address already in use" until a reboot)
     pub(super) fn is_echo_serve(args: &[String], config: &str) -> bool {
         let exe = args.first().map(|a| a.rsplit('/').next().unwrap_or(a)).unwrap_or("");
         exe.starts_with("rclone")
-            && args.windows(2).any(|w| w[0] == "serve" && w[1] == "http")
+            && (args.windows(2).any(|w| w[0] == "serve" && w[1] == "http")
+                || (args.windows(2).any(|w| w[0] == "config" && w[1] == "create") && args.iter().any(|a| a == "config_template")))
             && args.windows(2).any(|w| w[0] == "--config" && w[1] == config)
     }
 
@@ -148,6 +151,7 @@ mod win {
     pub fn tie(child: &std::process::Child) {
         // one job for Echo's whole life; its handle is never closed by Echo itself (Windows closes it at exit)
         static JOB: OnceLock<usize> = OnceLock::new();
+        // SAFETY: a job object made once with a limits struct that outlives the call; kept open on purpose until Echo exits.
         let job = *JOB.get_or_init(|| unsafe {
             let Ok(j) = CreateJobObjectW(None, windows::core::PCWSTR::null()) else { return 0 };
             let mut info = JOBOBJECT_EXTENDED_LIMIT_INFORMATION::default();
@@ -164,6 +168,7 @@ mod win {
             j.0 as usize
         });
         if job != 0 {
+            // SAFETY: the job handle made above and the child's live process handle.
             unsafe {
                 let _ = AssignProcessToJobObject(HANDLE(job as _), HANDLE(child.as_raw_handle() as _));
             }
@@ -186,6 +191,9 @@ mod tests {
         assert!(!is_echo_serve(&a("/usr/bin/rclone --config /home/u/.config/rclone/rclone.conf serve http remote:"), conf));
         assert!(!is_echo_serve(&a("/home/u/.config/Clipper/rclone/rclone --config /home/u/.config/Clipper/rclone/echo.conf copyto a b"), conf));
         assert!(!is_echo_serve(&a("/usr/bin/python3 serve http --config /home/u/.config/Clipper/rclone/echo.conf"), conf));
+        // a browser sign-in left waiting
+        assert!(is_echo_serve(&a("/home/u/.config/Clipper/rclone/rclone --config /home/u/.config/Clipper/rclone/echo.conf --ask-password=false config create acc_2 drive scope drive.file config_template x"), conf));
+        assert!(!is_echo_serve(&a("/home/u/.config/Clipper/rclone/rclone --config /home/u/.config/Clipper/rclone/echo.conf config create acc_2 mega user a pass b"), conf));
     }
 
     #[test]

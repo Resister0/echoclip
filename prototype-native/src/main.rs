@@ -5,26 +5,66 @@
 
 slint::include_modules!();
 
+mod autoclip;
+mod pcid; // 10 Dec 2026: the random install number for the update check's count
+mod motion; // 8 Dec 2026: Settings > Appearance > Animations
+mod winopen; // 11 Dec 2026: Settings > App Settings > Open maximized
+mod keyshare; // 11 Dec 2026: one key for a clip and a screenshot / recording
+mod uistall; // 7 Dec 2026: stalls of the window thread in the log
+mod pcinfo; // 3 Dec 2026: the "this PC" part of a sent log
 mod icons;
+mod mousekeys; // 10 Dec 2026: mouse buttons as hotkeys (Settings side)
 mod i18n; // 29 Nov 2026: app languages (Tr.t in the .slint files, tr() in Rust)
 mod import;
 mod scroll_bench;
 mod edrender;
+mod edseek; // where an export starts reading the clip
+#[cfg(test)]
+mod ed_export_tests; // real exports: a crossfade and a backwards piece
+mod watchdog; // 16 Dec 2026: the recorder's watchdog is loud once, then quiet
+mod savewait; // 16 Dec 2026: Quit and Restart wait for a clip being saved
+mod weblink;
+mod folders;
+mod clipsdir;
+mod cloudtext;
+mod edmath;
+pub use folders::{open_folder, show_in_folder};
+mod gamecheck;
+mod ed_boxes; // 16 Dec 2026: the export's blur boxes go before the zoom, as the preview
+mod ed_detach;
+mod ed_srcpics; // 16 Dec 2026: timeline pictures for pieces from another file
+mod ed_library; // 16 Dec 2026: Edit together + Media's list of your clips
+mod ed_session; // 15 Dec 2026: one editor export at a time; its end closes only its own session
+mod ed_snap; // 6 Dec 2026: editor stage - snap guides and the Centre buttons
+mod ed_tracks; // 7 Dec 2026: editor export keeps the separate sound tracks; MP4 sound-track count
+mod ed_play; // 6 Dec 2026: editor play head - Space no longer jumps to the end, drags seek without lag
+mod ed_lanes; // 6 Dec 2026: editor lanes - empty video lanes, drop a piece in any lane, boxes in the text lanes
+mod ed_clipboard; // editor Ctrl+C / Ctrl+V of texts, captions, boxes and layers
+mod ed_capmove; // 3 Dec 2026: captions list - drag a caption to another place in the order
+mod ed_textbmp; // 3 Dec 2026: editor texts over pasted pictures / layers in the preview
+mod discord_signin;
+mod web_hand; // 3 Dec 2026: open echoclip.link pages signed in (one-time code)
 mod editor;
 mod ed_bench; // 11 Nov 2026: test hook ECHO_TL_BENCH - timeline scrolling, measured
 mod edui;
 mod library;
 mod lib_cards;
+mod navstep; // where somebody has been, for the mouse's back and forward buttons
+mod navlight; // the colours of the light on the sidebar's open row
 mod lib_del; // Echo's delete dialogs + progress
 mod lib_prefs; // remembered sort / view / filters, "Longest" probes lengths
 mod lib_thumbs; // 10 Nov: card pictures that were never made (black card)
 mod lib_merge; // folder right-click "Merge into …"
+mod diskwatch; // room on the buffer / clips drive (warning on the status card)
 mod drop; // drag and drop files onto the window (import / editor)
+mod paste; // Ctrl+V in the editor: pictures and files from the clipboard
 #[cfg(target_os = "linux")]
 mod wl_dnd; // drag and drop on Linux Wayland (winit 0.30 has none there): feeds drop.rs
 mod lib_shots;
 mod lib_import;
 mod tidy;
+mod add_app; // Settings > Audio > Add an app: its texts, rows and answers (dialogs in lib_set.rs)
+mod add_game; // Settings > Games > Add a game: the pick list and answers (dialogs in lib_set.rs)
 mod hk_len; // 29 Nov 2026: "Custom…" clip length for a hotkey (90, 1:30, 1m 30s)
 mod storage; // 29 Nov 2026: the Storage window - This PC + the places row (Echo Cloud's list is in cloud.rs)
 mod cleanup; // session cleanup: more Tidy up / Echo Cloud space categories
@@ -33,18 +73,36 @@ mod lib_sound;
 mod lib_net;
 mod lib_set;
 mod cloud;
+mod community;
+mod ec_plan;
+mod home_play;
+mod link_gate;
+mod idle_rule;
 mod cloud_live; // cloud player overlay, background upload progress, space warnings
 mod setup;
+mod voicetest; // Settings > Capture Hotkeys > Voice: the Test voice button
 mod lib_color;
 mod lib_fx; // Settings > Appearance > Background effect
+mod file_name; // a clip's new name as a file name (quotes become curly ones)
+mod badge_when; // the date line over a profile badge
+mod lib_badges; // a profile's badges as the server sends them
 mod lib_profile; // Settings > Echo Profile editing
+mod page_acts; // what a press on a person's page does, its pictures
+mod page_vid; // a page's one moving picture
+mod pagelook; // a person's page: the server's list, checked
+mod lib_profile_look; // Echo Profile > Your page (featured clip, boxes, links, ...)
+mod profile_look; // the look's data and actions (no window code)
 mod mpv;
+mod mpv_watch;
 mod osd;
 mod pl_media;
+mod blur_gpu; // editor blur boxes in the preview, as a GPU shader
 mod pl_layer; // editor video layers (PiP) in the preview
 mod pl_sticker;
 mod pl_actions;
 mod pl_cuts; // 9 Nov: cut out parts on the player's strip (Shift+drag, X)
+mod speed; // 2 Dec 2026: the SPEED menu's ticks and typed values
+mod pl_clock;
 mod pl_seek; // 10 Nov: paced, non-blocking seeks while dragging on the strip / the trim ends
 mod perf; // 9 Nov: memory / CPU averages for the admin panel (sent with the update check)
 mod gpumem; // 12 Nov 2026: Echo's graphics-card memory for those numbers (Windows)
@@ -65,14 +123,22 @@ thread_local! {
     static WIN_FOCUSED: std::cell::Cell<bool> = const { std::cell::Cell::new(true) };
 }
 mod copy;
+mod copynote; // says what a size-fitted copy gave up to fit
 mod dl_smooth; // 10 Nov: cloud download bars move evenly (rclone hands bytes over in 1 MiB lumps)
 mod autoupd;
 mod bgwork; //, blocking work moved off the UI thread
 // Echo's real recorder (echo-core), in-game popup, tray
+mod noscreen; // 21 Dec 2026: Linux, no screen to record yet - try again quietly
 mod rec_core;
+mod recend; // Linux: gpu-screen-recorder ended by itself, and the "recording with your processor" texts
+mod autorec; // Record whole games: starts with a game, saves when it closes
+mod site_names; // a clip renamed on echoclip.link gets that name here too
 mod showkey; // 2.0.2: Show / hide Echo hotkey (tray <-> in front, over a game)
 mod ownkeys; // 13 Nov 2026: hotkeys pressed inside Echo's own window (the keyboard hook misses those)
+mod errsend; // a serious error, told to echoclip.link in one short line
 mod titlebar;
+mod windrop; // files dropped on Echo while it runs as administrator
+mod adminrun; // Windows: Settings > App > Run as administrator (keys reach games that run as admin)
 mod pl_zoom;
 mod popup;
 mod uiscale; // 11 Nov 2026: 1080p / 1440p look the same (Echo's own size on top of the system's scale)
@@ -80,10 +146,16 @@ mod tray;
 #[cfg(target_os = "linux")]
 mod linux; // ffmpeg lookup, Trash fallback, DnD tip, Flatpak first start, menu entry, pickers
 mod settings;
+mod sound_devs; // 10 Dec 2026: the output devices sound is recorded from (GitHub #6)
 mod sheets;
 mod undo; // 2.0.2: Undo on the notes (deleted clips back from the Trash, moved clips back)
+mod bitratehint; // 8 Dec 2026: Settings > Quality's bitrate line (clean from about N Mbps, a warning below)
 mod notes; // 2.0.2: the notes at the bottom (kinds, Undo, finished-job buttons, speed + time left)
 mod over; // menus over the video, clicks that close a menu and go on
+mod deaths; // 21 Dec 2026: where you died (CS2, Dota 2), red marks next to the bookmarks
+mod keys; // keys on clips: noting (echo-core keytrail), saving, what's down at a moment
+mod crashmark; // 7 Dec 2026: a crash is counted in the next update check; server off-switches
+mod saveprog; // 7 Dec 2026: the long recording's "Saving recording…" card with its progress
 #[cfg(windows)]
 mod winvideo;
 #[cfg(windows)]
@@ -151,7 +223,7 @@ fn unstick_mods(win: &slint::Window) {
     #[cfg(windows)]
     {
         use windows_sys::Win32::UI::Input::KeyboardAndMouse::{GetAsyncKeyState, VK_CONTROL, VK_SHIFT};
-        let down = |vk: u16| unsafe { (GetAsyncKeyState(vk as i32) as u16 & 0x8000) != 0 };
+        let down = |vk: u16| unsafe { (GetAsyncKeyState(vk as i32) as u16 & 0x8000) != 0 }; // SAFETY: GetAsyncKeyState only reads a key's state.
         // It was seen again with this check limited to "winit says held": Slint keeps its OWN modifier state, which
         // can stay stuck while winit's is fine. So whenever Windows says the key is up, Slint is told so (a release of a
         // key that isn't held changes nothing; the Library's Ctrl mode just ends, which is right).
@@ -286,6 +358,7 @@ struct Player {
     real_frame: bool,
     /// Windows flip model: the video window was already showing a clip when the next one was loaded (prev/next) -
     /// it stays, and the new clip's first picture simply replaces the old one
+    #[cfg_attr(not(windows), allow(dead_code))]
     swap: bool,
     /// this mode didn't work: switch to the next one at the next draw (needs the GL context for Texture)
     fail: Option<String>,
@@ -393,7 +466,7 @@ fn setup_updates(app: &AppWindow) {
     } else {
         u.set_title("Update ready".into());
         u.set_text(format!("Echo {to} is here (you have {from}). What's new: {notes}").into());
-        u.set_btn("Restart Echo".into());
+        u.set_btn(crate::setup::install_label().into());
         u.set_primary(true);
     }
     let n = earlier.len();
@@ -448,14 +521,14 @@ extern "C" fn gpa_trampoline(ctx: *mut c_void, name: *const c_char) -> *mut c_vo
     if ctx.is_null() || name.is_null() {
         return std::ptr::null_mut();
     }
-    unsafe {
+    unsafe { // SAFETY: ctx is the &Gpa on start_render's stack, and mpv calls this only inside mpv_render_context_create; name is mpv's C string.
         let f = &*(ctx as *const Gpa);
         f(CStr::from_ptr(name)) as *mut c_void
     }
 }
 extern "C" fn on_mpv_update(ctx: *mut c_void) {
     // mpv's thread: a new frame is ready -> ask Slint to repaint
-    let w = unsafe { &*(ctx as *const slint::Weak<AppWindow>) };
+    let w = unsafe { &*(ctx as *const slint::Weak<AppWindow>) }; // SAFETY: ctx is the Box'ed Weak made once for the render context and never freed while it runs.
     let _ = w.upgrade_in_event_loop(|a| a.window().request_redraw());
 }
 
@@ -509,15 +582,16 @@ fn apply_theme(a: &AppWindow, st: &settings::Store) {
 }
 
 fn open_url(u: &str) {
-    // CREATE_NO_WINDOW - cmd's console no longer flashes up
-    #[cfg(windows)]
-    let _ = std::os::windows::process::CommandExt::creation_flags(std::process::Command::new("cmd").args(["/C", "start", "", u]), 0x0800_0000).spawn();
-    #[cfg(not(windows))]
-    let _ = crate::bgwork::spawn_reaped(std::process::Command::new("xdg-open").arg(u)); // reaped
+    // no cmd on Windows (weblink.rs); on Wayland a token so the browser comes to the front (21 Dec 2026)
+    #[cfg(target_os = "linux")]
+    let tok = UI.with(|w| w.borrow().as_ref().and_then(|w| w.upgrade())).and_then(|a| showkey::token_for_other(&a));
+    #[cfg(not(target_os = "linux"))]
+    let tok = None;
+    weblink::open_with(u, tok);
 }
 
 // ---------- Echo's #notes: messages + progress boxes in ONE stack -> notes.rs (2.0.2) ----------
-use notes::{notes_init, prog_box, prog_btn, prog_done, prog_set, toast};
+use notes::{notes_init, prog_box, prog_btn, prog_done, prog_end, prog_set, toast};
 
 // ---------- Home ----------
 thread_local! {
@@ -536,7 +610,7 @@ thread_local! {
 const GS_STEPS: [(&str, &str, &str, &str); 5] = [
     ("clip", "save your first clip", "press your clip hotkey in a game", ""),
     ("edit", "trim or edit a clip", "cut it down to the good part", "Open the editor"),
-    ("account", "create a free Echo account", "profile page, link views, 10 GB backup", "Create account"),
+    ("account", "create a free Echo account", "profile page, link views, 5 GB backup", "Create account"),
     ("share", "share a clip", "copy one into Discord or make a link", "Copy for Discord"),
     ("backup", "back up your clips", "to Echo Cloud or your own storage", "Set up"),
 ];
@@ -741,7 +815,7 @@ fn echo_in_front(win: &slint::Window) -> bool {
         use raw_window_handle::{HasWindowHandle, RawWindowHandle};
         let h = win.window_handle();
         if let Ok(RawWindowHandle::Win32(h)) = h.window_handle().map(|h| h.as_raw()) {
-            let fg = unsafe { windows_sys::Win32::UI::WindowsAndMessaging::GetForegroundWindow() };
+            let fg = unsafe { windows_sys::Win32::UI::WindowsAndMessaging::GetForegroundWindow() }; // SAFETY: GetForegroundWindow takes nothing and only reads.
             return fg as isize == h.hwnd.get();
         }
     }
@@ -772,6 +846,7 @@ fn ask(a: &AppWindow, title: &str, msg: &str, choices: &[(&str, &str, &str)], in
     d.set_choices(ModelRc::new(VecModel::from(
         choices.iter().map(|(l, v, k)| DChoice { label: (*l).into(), value: (*v).into(), kind: (*k).into() }).collect::<Vec<_>>(),
     )));
+    d.set_items(Default::default()); // add_game.rs fills the pick list after ask()
     d.set_input(input.is_some());
     d.set_placeholder(input.unwrap_or("").into());
     d.set_text("".into());
@@ -806,35 +881,6 @@ fn delete_clips_ui(a: &AppWindow, ids: Vec<usize>) {
 fn open_editor(idx: usize) {
     if let Some(f) = OPEN_EDITOR.with(|o| o.borrow().clone()) {
         f(idx);
-    }
-}
-
-fn show_in_folder(p: &std::path::Path) {
-    #[cfg(windows)]
-    {
-        use std::os::windows::process::CommandExt;
-        let _ = std::process::Command::new("explorer").raw_arg(format!("/select,\"{}\"", p.display())).spawn();
-    }
-    #[cfg(not(windows))]
-    {
-        // the file manager opens WITH the clip selected (org.freedesktop.FileManager1.ShowItems - Dolphin,
-        // Nautilus, Nemo...); only the folder through xdg-open when that isn't there. Off the UI thread (dbus-send waits).
-        let p = std::fs::canonicalize(p).unwrap_or_else(|_| p.to_path_buf());
-        std::thread::spawn(move || {
-            let uri: String = p.to_string_lossy().bytes().map(|b| match b {
-                b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'/' | b'-' | b'_' | b'.' | b'~' => (b as char).to_string(),
-                _ => format!("%{b:02X}"),
-            }).collect();
-            let ok = std::process::Command::new("dbus-send")
-                .args(["--session", "--print-reply", "--reply-timeout=3000", "--dest=org.freedesktop.FileManager1", "/org/freedesktop/FileManager1", "org.freedesktop.FileManager1.ShowItems"])
-                .arg(format!("array:string:file://{uri}")).arg("string:")
-                .stdout(std::process::Stdio::null()).stderr(std::process::Stdio::null()).status().is_ok_and(|s| s.success());
-            if !ok {
-                if let Some(d) = p.parent() {
-                    let _ = crate::bgwork::spawn_reaped(std::process::Command::new("xdg-open").arg(d)); // reaped
-                }
-            }
-        });
     }
 }
 
@@ -880,7 +926,20 @@ fn unhandled(what: &str) {
 }
 
 fn main() {
-    rec_core::early_env();
+    #[cfg(target_os = "linux")]
+    linux::answer_selftest(); // before early_env (linux.rs)
+    rec_core::early_env(); // APPDATA on Linux: the settings file is found through it
+    // rclone asks Echo itself for the cloud logins' password while it encrypts them (recorder.rs secure_cloud_conf):
+    // answer and quit before any window. Without this a second Echo window opened and rclone waited until it was closed.
+    // the helper that tries the AppImage's bundled video library (echo_core::mpvprobe): no window, just the answer
+    #[cfg(target_os = "linux")]
+    if let Some(lib) = std::env::args().skip_while(|a| a != "--mpv-probe").nth(1) {
+        echo_core::mpvprobe::exit_now(echo_core::mpvprobe::child(&lib));
+    }
+    if std::env::args().any(|a| a == "--rclone-pass") {
+        echo_core::recorder::print_rclone_pass();
+        return;
+    }
     popup::select_backend(); // popup window never takes focus
     if popup::test_hook() {
         return; // ECHO_POPUP_TEST=1: only the in-game popup, nothing else (popup.rs)
@@ -889,9 +948,11 @@ fn main() {
     i18n::set_lang(&i18n::saved_lang());
     i18n::hook_app(&app);
     uiscale::install(&app); // 1080p vs 1440p: same size on every screen (before the window is shown)
+    lib_color::motion(&app); // Settings > Appearance > Animations (motion.rs)
     notes_init(&app);
     // test hook: ECHO_NOTES_TEST=1 shows two progress boxes + messages at start (the stack must never overlap)
     // ECHO_NOTES_TEST=upload: one share-link upload box counting up like a real one (every 250 ms)
+    // ECHO_NOTES_TEST=long: one message over three lines with a button
     if std::env::var("ECHO_NOTES_TEST").as_deref() == Ok("upload") {
         let id = prog_box("Uploading and making a link…");
         prog_btn(id, "Cancel", || {});
@@ -901,10 +962,14 @@ fn main() {
             let v = n.get() + 1;
             n.set(v);
             let pct = (v as f32 * 0.21).min(100.0);
-            // the same text the real box builds (cloud.rs job: stage text + percent)
+            // the same text the real box builds (cloud.rs job: stage text; the percent is on the right)
             let what = "Making a smaller copy for Echo Cloud";
-            prog_set(id, None, Some(&format!("{what}… {}%", pct.round())), Some(pct));
+            prog_set(id, None, Some(&format!("{what}…")), Some(pct));
         });
+    } else if std::env::var("ECHO_NOTES_TEST").as_deref() == Ok("long") {
+        // one message that wraps to three lines, with its button (the button and its divider sit in the middle)
+        let long = "Exported as \"Clip 2026-12-21 20-48-48 (Echo) (edit)\" - press Edit on it later to change the project again"; // sample text
+        notes::say_act(notes::Kind::Done, long, "Show in folder", || {});
     } else if std::env::var("ECHO_NOTES_TEST").is_ok() {
         let shrink = prog_box("Making it fit Discord (10 MB)");
         prog_set(shrink, None, Some("42%"), Some(42.0));
@@ -1006,7 +1071,7 @@ fn main() {
 
     // header + sidebar meter from Echo's settings.json (look-only: the prototype doesn't record)
     let settings = library::echo_settings();
-    let cap_gb = settings.as_ref().and_then(|s| s.get("max_storage_gb")).and_then(|v| v.as_u64()).unwrap_or(0);
+    storage::CAP_GB.store(settings.as_ref().and_then(|s| s.get("max_storage_gb")).and_then(|v| v.as_u64()).unwrap_or(0), std::sync::atomic::Ordering::Relaxed);
     app.set_hotkeys(ModelRc::new(VecModel::from(hotkey_pills(settings.as_ref()))));
 
     // everything that follows a change of view, favourites, tags or selection
@@ -1028,7 +1093,8 @@ fn main() {
                 a.set_empty_title("Nothing here".into());
                 a.set_empty_text("No clips match this search or filter.".into());
             }
-            let total: u64 = lib.all().iter().map(|c| c.size).sum();
+            let total = storage::on_this_pc(&lib);
+            let cap_gb = storage::CAP_GB.load(std::sync::atomic::Ordering::Relaxed);
             a.set_storage_used(library::fmt_size(total).into()); // 29 Nov 2026: no " used" - it sits next to the meter
             a.set_storage_cap(if cap_gb > 0 { format!("of {}", library::fmt_size(cap_gb * 1_000_000_000)) } else { "no limit".into() }.into());
             // 10 Nov: the status card's hover panel
@@ -1114,6 +1180,8 @@ fn main() {
     }
     {
         let lib = lib.clone();
+        // the grid may have its final column count already (2 per row), then no change comes any more
+        lib.set_cols(app.get_grid_cols().max(1) as usize);
         app.on_set_cols(move |n| lib.set_cols(n.max(1) as usize));
     }
     over::init(&app);
@@ -1320,7 +1388,7 @@ fn main() {
         app.on_folder_new(move |parent, name| {
             let Some(a) = w.upgrade() else { return };
             let full = if parent.is_empty() { name.to_string() } else { format!("{parent}/{name}") };
-            match lib.create_folder(&full) {
+            match lib.create_folder(&crate::file_name::typed_folder(&full)) {
                 Ok(f) => toast(&a, format!("Made folder \"{f}\" - drag clips onto it")),
                 Err(e) => toast(&a, e),
             }
@@ -1331,7 +1399,7 @@ fn main() {
         let (w, lib, sync) = (app.as_weak(), lib.clone(), sync.clone());
         app.on_folder_rename(move |folder, name| {
             let Some(a) = w.upgrade() else { return };
-            let (folder, leaf) = (folder.to_string(), library::clean_folder(&name.replace('/', " ").replace('\\', " ")));
+            let (folder, leaf) = (folder.to_string(), crate::file_name::typed_folder(&name.replace(['/', '\\'], " ")));
             let old_leaf = folder.rsplit('/').next().unwrap_or(&folder).to_string();
             if leaf.is_empty() || leaf == old_leaf {
                 return;
@@ -1378,10 +1446,7 @@ fn main() {
                 "notreal" => toast(&a, format!("\"{folder}\" isn't a folder yet - its clips are in the main folder. Drag clips onto it to make one.")),
                 "open" => {
                     let d = root.join(folder.as_str());
-                    #[cfg(windows)]
-                    let _ = std::process::Command::new("explorer").arg(&d).spawn();
-                    #[cfg(not(windows))]
-                    let _ = crate::bgwork::spawn_reaped(std::process::Command::new("xdg-open").arg(&d)); // reaped
+                    open_folder(std::path::Path::new(&d));
                 }
                 "delete" => {
                     match lib.delete_folder(&folder) {
@@ -1429,22 +1494,9 @@ fn main() {
     let store = Rc::new(RefCell::new(settings::Store::load()));
     {
         let mut st = store.borrow_mut();
-        // games = the library's game folders; usage = size per game (+ main folder), biggest first
-        let mut per: std::collections::BTreeMap<String, u64> = Default::default();
         // Your games: real games only (a hand-made folder isn't one) - library.rs game_names
         let games = lib.game_names();
-        for c in lib.all() {
-            *per.entry(if c.folder.is_empty() { "Main folder".to_string() } else { c.folder.split('/').next().unwrap_or("").to_string() }).or_default() += c.size;
-        }
-        let mut usage: Vec<(String, u64)> = per.into_iter().collect();
-        usage.sort_by(|a, b| b.1.cmp(&a.1));
-        if usage.len() > 8 {
-            let rest: u64 = usage[7..].iter().map(|x| x.1).sum();
-            usage.truncate(7);
-            usage.push(("Other".into(), rest));
-        }
-        st.total = usage.iter().map(|x| x.1).sum();
-        st.usage = usage;
+        (st.usage, st.total) = storage::usage(&lib);
         st.games = games;
         st.monitors = settings::monitors();
         apply_theme(&app, &st);
@@ -1457,9 +1509,13 @@ fn main() {
     app.global::<S>().set_boxes(ModelRc::from(sbox_model.clone()));
     let sbox_inner: Rc<RefCell<Vec<Rc<VecModel<SRow>>>>> = Default::default();
     let srefresh = {
-        let (w, store, m, inner) = (app.as_weak(), store.clone(), sbox_model.clone(), sbox_inner.clone());
+        let (w, store, m, inner, lib) = (app.as_weak(), store.clone(), sbox_model.clone(), sbox_inner.clone(), lib.clone());
         Rc::new(move || {
             let Some(a) = w.upgrade() else { return };
+            if store.borrow().sec == "storage" {
+                let u = storage::usage(&lib); // fresh after deletes, Clean up, the Storage limit (was the start's numbers)
+                (store.borrow_mut().usage, store.borrow_mut().total) = u;
+            }
             let st = store.borrow();
             let (title, intro, boxes, note) = st.page();
             let s = a.global::<S>();
@@ -1491,6 +1547,7 @@ fn main() {
             lib_color::keep_turning(&a, &st);
         })
     };
+    lib_set::keep_refresh(srefresh.clone()); // the Storage limit's clean-up redraws the page
     hdr_home::wire(&app, srefresh.clone()); // 10 Nov: KDE keys re-read, "On this day" buttons
     {
         let (store, r) = (store.clone(), srefresh.clone());
@@ -1515,6 +1572,9 @@ fn main() {
                     }
                 });
             }
+            if id == "community" {
+                UI.with(|u| u.borrow().as_ref().and_then(|w| w.upgrade()).iter().for_each(copy::privacy::load));
+            }
         });
     }
     {
@@ -1529,15 +1589,15 @@ fn main() {
         app.global::<S>().on_set(move |k, v| {
             // the background effect lives in native_ui.json, not settings.json
             // ("Send anonymous performance numbers" too - perf.rs)
-            if lib_fx::set(&k, &v) || perf::set(&k, &v) || autoupd::set(&k, &v) || uiscale::set(&k, &v) {
+            if lib_fx::set(&k, &v) || perf::set(&k, &v) || autoupd::set(&k, &v) || uiscale::set(&k, &v) || motion::set(&k, &v) || winopen::set(&k, &v) {
                 r();
                 return;
             }
             if w.upgrade().is_some_and(|a| hk_len::custom(&a, &k, &v)) {
                 return; // the length list's "Custom…" asks first, then sets it
             }
-            if w.upgrade().is_some_and(|a| cloud::own_pick(&a, &k, &v)) {
-                return; // the "Own server…" menu pick, not a setting
+            if w.upgrade().is_some_and(|a| cloud::own_pick(&a, &k, &v) || copy::privacy::set(&a, &k, &v)) {
+                return; // the "Own server…" menu pick / Settings > Community's choices, not a setting
             }
             let msg = store.borrow_mut().set(&k, &v);
             if k.as_str() == "language" {
@@ -1580,9 +1640,9 @@ fn main() {
     {
         let (w, store, r) = (app.as_weak(), store.clone(), srefresh.clone());
         app.global::<S>().on_key(move |text, ctrl, alt, shift, meta| {
-            let single = store.borrow().listening == "ptt";
+            let single = echo_core::settings::ptt_slot(&store.borrow().listening).is_some();
             let Some(c) = settings::combo(&text, ctrl, alt, shift, meta, single) else { return };
-            let msg = store.borrow_mut().key(&c);
+            let msg = mousekeys::note(&c, store.borrow_mut().key(&c));
             r();
             if let (Some(m), Some(a)) = (msg, w.upgrade()) {
                 toast(&a, m);
@@ -1590,6 +1650,7 @@ fn main() {
         });
     }
     {
+        app.global::<S>().on_once(|key| lib_fx::once(&key));
         let (w, store, r) = (app.as_weak(), store.clone(), srefresh.clone());
         app.global::<S>().on_act(move |act| {
             let Some(a) = w.upgrade() else { return };
@@ -1620,6 +1681,12 @@ fn main() {
             }
             // audit (9 Nov): Settings > Games Remove = Echo's two choices + Echo's own forget_game (games.json, its icon,
             // the per-game rule; "never" also adds it to not_games) - the native version only wrote not_games
+            if let Some(m) = add_app::Act::parse(act) {
+                return lib_set::app_act(&a, m, store.clone(), r.clone());
+            }
+            if act == "gameadd" {
+                return lib_set::add_game_dialog(&a, store.clone(), r.clone());
+            }
             if let Some(g) = act.strip_prefix("gameremove:") {
                 let g = g.to_string();
                 let (store, r) = (store.clone(), r.clone());
@@ -1664,7 +1731,7 @@ fn main() {
                         "mute" => "mic_mute_key",
                         "show" => "show_key",
                         "privacy" => "privacy_key",
-                        _ => "ptt_key",
+                        p => echo_core::settings::ptt_slot(p).unwrap_or("ptt_key"),
                     };
                     msg = st.set(k, "");
                 } else if act == "padoff" {
@@ -1674,10 +1741,7 @@ fn main() {
                     msg = st.set("not_game", g).or_else(|| Some(format!("\"{g}\" isn't treated as a game any more")));
                 } else if act == "openclips" {
                     let d = st.s("clips_dir");
-                    #[cfg(windows)]
-                    let _ = std::process::Command::new("explorer").arg(&d).spawn();
-                    #[cfg(not(windows))]
-                    let _ = crate::bgwork::spawn_reaped(std::process::Command::new("xdg-open").arg(&d)); // reaped
+                    open_folder(std::path::Path::new(&d));
                 } else if act == "discord" {
                     open_url("https://discord.gg/JPVewEfUQs");
                 } else if act == "changelog" {
@@ -1711,6 +1775,8 @@ fn main() {
         lib_color::wire(&app, store.clone(), rr);
         lib_fx::wire(&app);
         lib_profile::wire(&app);
+        lib_profile::page::wire(&app);
+        copy::home::wire(&app);
         game_sync::start(); // cloud-games: the account's game icons
         clip_thumbs::start(); // clip-thumbs: card pictures of clips in Echo Cloud
     }
@@ -1746,6 +1812,8 @@ fn main() {
                     return;
                 }
                 if p == "Home" {
+                    uistall::mark("Home opened");
+                    copy::home::close(&a);
                     a.set_view("home".into());
                     if let Some(lib) = LIB.with(|l| l.borrow().clone()) {
                         home_fill(&a, &lib);
@@ -1769,10 +1837,7 @@ fn main() {
     {
         let dir = clips_dir.clone();
         app.on_open_folder(move || {
-            #[cfg(windows)]
-            let _ = std::process::Command::new("explorer").arg(&dir).spawn();
-            #[cfg(not(windows))]
-            let _ = crate::bgwork::spawn_reaped(std::process::Command::new("xdg-open").arg(&dir)); // reaped
+            open_folder(&dir);
         });
     }
 
@@ -1811,9 +1876,7 @@ fn main() {
         let (w, lib) = (app.as_weak(), lib.clone());
         app.global::<Lib>().on_act(move |row, what| {
             let (Some(a), Some(c)) = (w.upgrade(), lib.clip_at(row as usize)) else { return };
-            if row as usize >= library::HOME_BASE && what.as_str() != "fav" {
-                home_inbox::touched(&lib); // 11 Nov 2026: the buttons on Home's picture count as looking at it
-            }
+            home_inbox::card_act(&lib, row as usize, what.as_str()); // sending / editing a clip = it's been looked at
             if cloud::card_needs_local(&a, row, what.as_str()) {
                 return; // a cloud-only clip is downloaded first, then this runs again
             }
@@ -2077,6 +2140,7 @@ fn main() {
             let c = lib.clip(idx);
             let quiet = HOME_QUIET.with(|q| q.get());
             if !quiet {
+                hdr_home::home_still_cancel(); // a clip played for real: Home's still waits no more
                 cleanup::opened(&lib.thumbs_dir, &c.name); // cleanup: "Not watched in 90+ days" needs the last play
             }
             let mut p = p.borrow_mut();
@@ -2117,6 +2181,8 @@ fn main() {
             pl.set_note(m.note.into());
             // bookmarks + zoom back to 1x for every clip
             pl.set_marks(ModelRc::new(VecModel::from(pl_zoom::marks(&c.path, &c.thumbs))));
+            pl.set_deaths(ModelRc::new(VecModel::from(deaths::read(&c.path, &c.thumbs))));
+            pl_actions::keys_open(&a, &c.path, &c.thumbs);
             pl.set_zoomed(false);
             pl_zoom::reset(p.mpv.as_ref());
             pl.set_info(info_text(&c, None).into());
@@ -2146,7 +2212,7 @@ fn main() {
             // also inside Home's picture: the player's keys (S cuts, T / I / O trim, J / L, K, ...); ← / → there
             // are Home's other clips (player.slint). Only loaded there, paused: Home keeps its keys.
             if quiet {
-                a.invoke_focus_library();
+                focus::home(&a);
             } else {
                 a.invoke_focus_player();
             }
@@ -2183,9 +2249,7 @@ fn main() {
             if !start {
                 // 12 Nov 2026 (back on Home it showed 0:00 but kept the old spot): always a fresh load from the
                 // start - mpv itself is there; the time and the playhead only come from mpv (play() starts them at 0)
-                let mut pb = p.borrow_mut();
-                pb.pending = Some((c.path.clone(), home_still_at(c.dur.unwrap_or(0.0))));
-                pb.start_paused = true;
+                hdr_home::home_still_later(a, &p, c.path.clone(), home_still_at(c.dur.unwrap_or(0.0)));
                 a.global::<Play>().set_paused(true);
             }
         })
@@ -2232,21 +2296,17 @@ fn main() {
                 a.window().with_winit_window(|w| w.is_minimized() == Some(true)).unwrap_or(false)
             };
             let shown = a.get_view() == "home"
+                && a.global::<Co>().get_page().is_empty()
                 && a.window().is_visible()
                 && !minimized // minimized: let mpv go (nothing drawn, nothing kept)
                 && !ed.get_open()
                 && !ed.get_opening()
                 && !a.global::<Dlg>().get_open();
-            // 13 Nov 2026: a cloud-only clip gets Home's player too (paused, it streams from the cloud copy)
-            let local = idx.is_some_and(|i| { let c = lib.clip(i); c.path.is_file() || c.cloud.is_some() });
+            let on_pc = idx.is_some_and(|i| lib.clip(i).path.is_file());
             let (open, clip) = {
                 let pb = p.borrow();
                 (pb.open, pb.clip)
             };
-            // 13 Nov 2026 (Linux: cloud clips on Home didn't open the full player): only a local file is
-            // pre-loaded paused, but a cloud-only clip started with Home's play (it streams) must stay - this check
-            // closed it again 400 ms after it opened
-            let want = shown && (local || (open && clip == idx && ps.get_inline_active()));
             // 30 Nov 2026: starting mpv takes 65-370 ms on this thread, so right after Home opens it froze the page;
             // the player now waits until Home has been open 0.4 s, or the mouse is on the clip (the still and IdleBar show meanwhile)
             let since = HOME_SINCE.with(|s| {
@@ -2259,18 +2319,11 @@ fn main() {
             });
             // mpv running already (Home again, after a clip): nothing to wait for
             let settled = p.borrow().mpv.is_some() || a.global::<HomeState>().get_hero_hover() || since.is_some_and(|t| t.elapsed() >= Duration::from_millis(400));
-            if !open {
-                if shown && local && settled {
-                    hl(&a, false);
-                }
-            } else if ps.get_inline() {
-                if !want {
-                    if !ps.get_full() {
-                        ps.invoke_close();
-                    }
-                } else if clip != idx && !ps.get_inline_active() {
-                    hl(&a, false);
-                }
+            let now = home_play::Now { shown, on_pc, settled, open, inline: ps.get_inline(), full: ps.get_full(), started: ps.get_inline_active(), same: clip == idx };
+            match home_play::next(now) {
+                home_play::Next::Load => hl(&a, false),
+                home_play::Next::Close => ps.invoke_close(),
+                home_play::Next::Nothing => {}
             }
         })
     };
@@ -2363,6 +2416,11 @@ fn main() {
                     }
                 }
                 "library" => a.invoke_pick_filter("all".into()),
+                "post" => {
+                    if let Some(i) = lib.index_at(library::HOME_BASE) {
+                        copy::post::one(&a, i);
+                    }
+                }
                 // 10 Nov: "copy:<size>" = a size from the ▾ menu (home.slint CopyMenuBody)
                 w if w == "copy" || w == "copym" || w.starts_with("copy:") => {
                     if cloud::home_needs_local(&a, w) {
@@ -2374,7 +2432,7 @@ fn main() {
                 }
                 "link" => {
                     if let Some(i) = lib.index_at(library::HOME_BASE) {
-                        cloud::quick_link(&a, i);
+                        cloud::menu(&a, i, true); // the link menu like the Library's Share (was: a link at once)
                     }
                 }
                 "edit" | "cap" => {
@@ -2511,6 +2569,15 @@ fn main() {
         let (w, p, sn) = (app.as_weak(), player.clone(), save_note.clone());
         pl.on_close(move || {
             let mut p = p.borrow_mut();
+            // the editor plays through this player: closing it unloaded the clip under the editor (black, Space did
+            // nothing). The callers skip it while the editor is open, but not while it's still opening (ffprobe).
+            if let Some(a) = w.upgrade() {
+                let ed = a.global::<Ed>();
+                if ed.get_open() || ed.get_opening() {
+                    log(&mut p, format!("player: not closed - the editor is {}", if ed.get_open() { "open" } else { "opening" }));
+                    return;
+                }
+            }
             sn(&mut p);
             let p = &mut *p;
             if let Some(m) = p.mpv.as_ref() {
@@ -2530,7 +2597,7 @@ fn main() {
             if let Some(a) = w.upgrade() {
                 a.set_player_open(false);
                 over::player_closed(&a);
-                a.invoke_focus_library();
+                focus::back(&a); // a Community page over Home closed it: that page keeps the keys
                 storage::player_closed(&a);
                 a.global::<Play>().set_video_window(false);
                 if a.global::<Play>().get_full() {
@@ -2869,10 +2936,19 @@ fn main() {
                 a.invoke_focus_library();
                 return;
             }
-            // the bar's SPEED menu (11 Nov 2026)
-            if let Some(sp) = what.as_str().strip_prefix("speed:") {
-                if let Some(m) = p.borrow().mpv.as_ref() {
-                    m.set("speed", sp);
+            // the bar's SPEED menu (11 Nov 2026): a step, the ticks or a typed value (speed.rs)
+            if what.as_str().starts_with("speed") {
+                if let Some(x) = speed::parse(what.as_str()) {
+                    let ps = a.global::<Play>();
+                    ps.set_speed(x as f32);
+                    ps.set_speed_pos(speed::pos(x));
+                    if let Some(m) = p.borrow().mpv.as_ref() {
+                        m.set("speed", &format!("{x}"));
+                    }
+                } else {
+                    // nothing usable typed: the box shows the speed again
+                    let ps = a.global::<Play>();
+                    ps.set_speed_text_seq(ps.get_speed_text_seq() + 1);
                 }
                 return;
             }
@@ -2913,17 +2989,17 @@ fn main() {
             lt.set((t0, t1));
             if dragging {
                 // show the frame under the handle that moves (fast keyframe seek, paced: pl_seek.rs)
-                let f = if (t1 - l1).abs() > (t0 - l0).abs() { t1 } else { t0 };
+                let f = pl_seek::trim_frame((t0, t1), (l0, l1));
                 ds.drag(f as f64 * d);
             } else {
                 ds.end();
                 // play the selection on a loop (mpv's A-B loop), from its start
                 m.set("ab-loop-a", &format!("{:.3}", t0 as f64 * d));
                 m.set("ab-loop-b", &format!("{:.3}", t1 as f64 * d));
-                let pos = m.get_f64("time-pos").unwrap_or(0.0);
-                if pos < t0 as f64 * d || pos > t1 as f64 * d - 0.05 || (t0 - l0).abs() > 0.0 {
-                    m.command(&["seek", &format!("{:.3}", t0 as f64 * d), "absolute+exact"]);
-                }
+                // always: the last picture of the drag may still be on its way and lands on a keyframe before the part
+                m.seek_sent(false);
+                m.command(&["seek", &format!("{:.3}", t0 as f64 * d), "absolute+exact"]);
+                (pl.set_snap(true), pl.set_progress(t0)); // the line is there at once (it caught up late, 21 Dec 2026)
             }
         });
     }
@@ -2986,14 +3062,14 @@ fn main() {
             let tmp = root.join(".thumbs").join(format!("{base}.saving.{ext}"));
             let exact = pl.get_exact();
             pl.set_busy(true);
-            // its own progress box in the notes stack (spinner while ffmpeg runs)
+            // its own progress box in the notes stack (its bar follows ffmpeg's progress)
             let pb = prog_box(if has_cuts || exact { "Exporting (re-encoding)…" } else { "Exporting…" }); // Echo's texts
-            prog_set(pb, None, None, Some(-1.0));
+            prog_set(pb, None, None, Some(0.0));
             let (src, w2, root2) = (c.path.clone(), w.clone(), root.clone());
             let tdir = root.join(".thumbs");
             let job = move || -> Result<(PathBuf, PathBuf, Option<f64>), String> {
                 // Exact / cuts re-encode with Echo's chain (AMF -> NVENC -> QSV -> libx264)
-                pl_actions::encode_trim(&ff, &src, s0, s1, exact, &keep, has_cuts, d, &tmp)?;
+                pl_actions::encode_trim(&ff, &src, s0, s1, exact, &keep, has_cuts, d, &tmp, &pl_actions::bar_ticker(pb))?;
                 if let Err(e) = std::fs::rename(&tmp, &out) {
                     let _ = std::fs::remove_file(&tmp);
                     return Err(e.to_string());
@@ -3096,7 +3172,7 @@ fn main() {
             pl.set_ui_on(true);
             {
                 use slint::winit_030::WinitWindowAccessor;
-                let mon = if on { a.window().with_winit_window(|w| w.current_monitor().map(|m| (m.size().width, m.size().height))).flatten() } else { None };
+                let mon = if on { a.window().with_winit_window(|w| w.current_monitor().map(|m| (m.size().width, m.size().height + titlebar::fs_extra()))).flatten() } else { None };
                 FS_ENTER.with(|c| c.set(if on { Some((Instant::now(), mon)) } else { None }));
             }
             a.window().set_fullscreen(on);
@@ -3114,7 +3190,12 @@ fn main() {
             match state {
                 RenderingState::RenderingSetup => {
                     if let GraphicsAPI::NativeOpenGL { get_proc_address } = api {
-                        *gl_slot.borrow_mut() = Some(unsafe { glow::Context::from_loader_function_cstr(|s| get_proc_address(s)) });
+                        let gl = unsafe { glow::Context::from_loader_function_cstr(|s| get_proc_address(s)) }; // SAFETY: Slint hands a get_proc_address for its current OpenGL context during RenderingSetup.
+                        let r = unsafe { gl.get_parameter_string(glow::RENDERER) }; // SAFETY: a plain query on the context made on the line above.
+                        blur_gpu::set_renderer(&r);
+                        motion::renderer(&r);
+                        log(pl, format!("player: OpenGL '{r}'{}", if blur_gpu::soft_renderer(&r) { " (draws on the processor: editor blur boxes use mpv's filter)" } else { "" }));
+                        *gl_slot.borrow_mut() = Some(gl);
                     }
                     #[cfg(windows)]
                     if pl.mode == Mode::Window {
@@ -3129,6 +3210,7 @@ fn main() {
                     }
                 }
                 RenderingState::BeforeRendering => {
+                    ed_bench::note("before", 0.0);
                     if scroll_bench::on() {
                         scroll_bench::drawing();
                     }
@@ -3249,6 +3331,7 @@ fn main() {
                                     if pl.mode == Mode::Software { "no" } else { pl.hwdec.as_str() }
                                 );
                                 log(pl, line);
+                                uistall::mark("player started");
                             }
                             Err(e) => {
                                 pl.mpv = None;
@@ -3265,6 +3348,7 @@ fn main() {
                     if let (Some(m), Some((path, at))) = (pl.mpv.as_ref(), pl.pending.take_if(|_| ready)) {
                         let path = cloud::play_path(&path); // cloud-only clips stream from Echo's rclone server
                         m.arm_first_frame();
+                        uistall::mark("clip loading");
                         if at > 0.5 {
                             m.command(&["loadfile", &path.to_string_lossy(), "replace", "-1", &format!("start={at:.3}")]);
                         } else {
@@ -3402,7 +3486,7 @@ fn main() {
                                 // 11 Nov 2026: Edit from Home / Library loads the clip in the hidden player - no video over the page
                                 let dlg = dlg || a.global::<Ed>().get_opening();
                                 // 12 Nov 2026: Home scrolled down (small window): the picture is partly under the top bar - parked
-                                let dlg = dlg || (a.global::<Play>().get_inline() && !full && a.global::<HomeState>().get_scrolled());
+                                let dlg = dlg || a.get_inl_hidden(); // (or Home was left)
                                 // a menu reaching over the video - parked too, a still of its picture shows (over.rs)
                                 let dlg = over::park_for_menu(&a, m, vw.is_shown()) || dlg;
                                 vw.show(!dlg && (pl.first_frame || (poster_up && !full) || (flip && !full && pl.swap)));
@@ -3432,15 +3516,16 @@ fn main() {
                             let flags = m.update();
                             let sf = a.window().scale_factor();
                             let want = (((a.get_video_w() * sf).round() as i32).max(16), ((a.get_video_h() * sf).round() as i32).max(16));
-                            let new_tex = unsafe { ensure_tex(gl, &mut pl.gpu, want) };
+                            let new_tex = unsafe { ensure_tex(gl, &mut pl.gpu, want) }; // SAFETY: Slint's OpenGL context is current inside the rendering notifier.
                             // 13 Nov 2026 (Linux: Home's paused clip stayed black until Space): a clip loaded
                             // PAUSED may never flag a new frame - draw mpv's current picture when the first one is
                             // reported, and ask mpv to show it again (like Windows' window mode above)
                             if just_shown && m.get("pause").as_deref() == Some("yes") {
                                 m.command(&["seek", "0", "relative+exact"]);
                             }
-                            if new_tex || flags & mpv::UPDATE_FRAME != 0 {
-                                let ms = unsafe { draw_mpv(gl, m, &pl.gpu, want) };
+                            if new_tex || flags & mpv::UPDATE_FRAME != 0 || edui::take_new() {
+                                let ms = unsafe { draw_mpv(gl, m, &pl.gpu, want) }; // SAFETY: Slint's OpenGL context is current inside the rendering notifier; the texture was made by ensure_tex above.
+                                ed_bench::note("mpv", ms);
                                 if ms > pl.render_ms_max {
                                     pl.render_ms_max = ms;
                                 }
@@ -3457,13 +3542,13 @@ fn main() {
                             // also when the texture was kept but the player cleared its picture (closed + reopened)
                             if new_tex || a.global::<Play>().get_frame().size().width == 0 {
                                 let tex = pl.gpu.tex.unwrap();
-                                let img = unsafe { slint::BorrowedOpenGLTextureBuilder::new_gl_2d_rgba_texture(tex.0, [want.0 as u32, want.1 as u32].into()).build() };
+                                let img = unsafe { slint::BorrowedOpenGLTextureBuilder::new_gl_2d_rgba_texture(tex.0, [want.0 as u32, want.1 as u32].into()).build() }; // SAFETY: pl.gpu.tex is the live texture ensure_tex made at `want`'s size; it is freed only through free_gpu, after Slint lets go of it.
                                 a.global::<Play>().set_frame(img);
                             }
                         }
                         Mode::Software => {
                             let flags = m.update();
-                            if flags & mpv::UPDATE_FRAME != 0 {
+                            if flags & mpv::UPDATE_FRAME != 0 || edui::take_new() {
                                 // CPU drawing: at most 1280 wide (Slint scales it up)
                                 let sf = a.window().scale_factor();
                                 let vw = ((a.get_video_w() * sf) as i32).clamp(64, 1280) & !15;
@@ -3491,6 +3576,8 @@ fn main() {
                     }
                     // editor: texts, captions, selection boxes, gaps + fades over the video = one ASS overlay mpv draws
                     // (all modes; nothing when the editor is closed). Not part of the fullscreen code below.
+                    // Windows' window mode is mpv's own Direct3D: a real adapter is needed (OpenGL's name doesn't say)
+                    blur_gpu::set_gpu(pl.mode != Mode::Software && (pl.mode != Mode::Window || specs::has_gpu()));
                     if let Some(m) = pl.mpv.as_ref() {
                         edui::overlay_frame(&a, m);
                     }
@@ -3512,7 +3599,7 @@ fn main() {
                                 let sz = a.window().size();
                                 let sf = a.window().scale_factor();
                                 let want = ((a.get_video_w() * sf).round() as i64, (a.get_video_h() * sf).round() as i64);
-                                let mpv_sz = (m.get("osd-width").and_then(|v| v.parse::<i64>().ok()), m.get("osd-height").and_then(|v| v.parse::<i64>().ok()));
+                                let mpv_sz = (m.val("osd-width").and_then(|v| v.parse::<i64>().ok()), m.val("osd-height").and_then(|v| v.parse::<i64>().ok()));
                                 let win_ok = mon.map_or(true, |(w, h)| (sz.width, sz.height) == (w, h));
                                 let mpv_ok = mpv_sz == (Some(want.0), Some(want.1));
                                 if (win_ok && mpv_ok) || t.elapsed().as_millis() > 600 {
@@ -3593,8 +3680,8 @@ fn main() {
                                 px(a.get_video_y()),
                                 px(a.get_video_w()),
                                 px(a.get_video_h()),
-                                m.get("osd-width").unwrap_or_default(),
-                                m.get("osd-height").unwrap_or_default(),
+                                m.val("osd-width").unwrap_or_default(),
+                                m.val("osd-height").unwrap_or_default(),
                                 osd_on as u8,
                                 ps.get_ui_on() as u8,
                                 pl.osd.dbg
@@ -3656,6 +3743,7 @@ fn main() {
 
     // ---------- 4x a second: player state + stats ----------
     let timer = slint::Timer::default();
+    let _clock = pl_actions::start_clock(&app, player.clone(), drag_seek.clone());
     // ECHO_IDLE_SECS = test knob for the 60 s shutdown
     let idle_after = Duration::from_secs(std::env::var("ECHO_IDLE_SECS").ok().and_then(|v| v.parse().ok()).unwrap_or(60));
     {
@@ -3737,6 +3825,9 @@ fn main() {
                     a.global::<Flip>().set_sheet(slint::Image::default());
                     hover_vid::stop(&a);
                     a.global::<Flip>().set_row(-1);
+                    lib_profile::page::rest();
+                    copy::home::rest();
+                    mpv::let_go(); // unloaded once mpv itself shuts down
                     let t = memtrim::trim();
                     log(&mut p, format!("memory: minimized 20 s - thumbnails let go, memory trimmed{t}"));
                 } else if let Some(m) = memtrim::hidden_tick() {
@@ -3746,7 +3837,10 @@ fn main() {
                 hidden_since = None;
                 if p.open || WIN_FOCUSED.with(|f| f.get()) {
                     memtrim::shown();
+                    mpv::warm(); // 7 Dec 2026: Home's player then starts without loading libmpv (the Home hitch)
+                    uistall::wake(hdr_home::stall_probe(&a));
                 } else if let Some(m) = memtrim::behind_tick() {
+                    mpv::let_go();
                     log(&mut p, m); // open behind a game for 60 s: trim (memtrim.rs)
                 }
                 if lib.is_suspended() {
@@ -3770,7 +3864,7 @@ fn main() {
                 }
             }
             // mpv unused for 60 s: shut it down (the render hook does it, with the GL context current)
-            if !p.open && p.mpv.is_some() && p.closed_at.is_some_and(|t| t.elapsed() > idle_after) {
+            if !p.open && p.mpv.is_some() && p.closed_at.is_some_and(|t| t.elapsed() > memtrim::player_idle(hdr_home::in_front(&a), idle_after)) {
                 p.closed_at = None;
                 // 13 Nov 2026: a hidden window (tray) never renders, so the render hook never shut mpv down and it
                 // kept its graphics memory (~130 MB+, more on AMD) for the whole gaming session. Without an OpenGL
@@ -3795,40 +3889,41 @@ fn main() {
             // no picture 3 s after loading: this drawing mode doesn't work here -> next one
             if !p.vo_checked && p.loaded_at.is_some_and(|t| t.elapsed() > Duration::from_secs(3)) {
                 p.vo_checked = true;
-                let has_video = m.get("video-codec").is_some_and(|v| !v.is_empty());
-                let vo_ok = m.get("vo-configured").as_deref() == Some("yes");
+                let has_video = m.val("video-codec").is_some_and(|v| !v.is_empty());
+                let vo_ok = m.val("vo-configured").as_deref() == Some("yes");
                 if (has_video && !vo_ok) || simulated_fail(p.mode) {
                     p.fail = Some(if simulated_fail(p.mode) { "ECHO_FAIL test".into() } else { "no picture after 3 s".into() });
                     a.window().request_redraw();
                     return;
                 }
             }
-            // dragging on the strip / a trim end: no reads (each one waits for mpv's core, busy seeking)
-            if ds.busy() {
+            // dragging on the strip / a trim end / the editor's play head (also its exact seek after the mouse
+            // rested), or a clip still opening: no reads (each one waits for mpv's core)
+            if ds.busy() || !m.seek_shown() || m.opening() {
                 return;
             }
-            let pos = m.get_f64("time-pos").unwrap_or(0.0);
-            let dur = m.get_f64("duration").unwrap_or(p.duration);
-            let paused = m.get("pause").as_deref() == Some("yes") || m.get("eof-reached").as_deref() == Some("yes");
-            if std::env::var("ECHO_DEBUG_STATE").is_ok() {
-                eprintln!("state: pos {pos:.2} pause {:?} eof {:?} idle {:?} seeking {:?} ab {:?}-{:?} paused-for-cache {:?}", m.get("pause"), m.get("eof-reached"), m.get("core-idle"), m.get("seeking"), m.get("ab-loop-a"), m.get("ab-loop-b"), m.get("paused-for-cache"));
-            }
+            let pos = m.val_f64("time-pos").unwrap_or(0.0);
+            let dur = m.val_f64("duration").unwrap_or(p.duration);
+            let paused = m.val("pause").as_deref() == Some("yes") || m.val("eof-reached").as_deref() == Some("yes");
             let pl = a.global::<Play>();
             if dur > 0.0 {
                 p.duration = dur;
-                // where it will be at the next update: the bar glides there in 250 ms (smooth, no steps)
-                let ahead = if paused || m.get("seeking").as_deref() == Some("yes") { 0.0 } else { 0.25 * m.get_f64("speed").unwrap_or(1.0) };
-                pl.set_snap(paused);
-                pl.set_progress(((pos + ahead) / dur).clamp(0.0, 1.0) as f32);
+                // playing: pl_clock.rs moves the line every frame
+                if paused {
+                    pl.set_snap(true);
+                    pl.set_progress((pos / dur).clamp(0.0, 1.0) as f32);
+                }
                 pl.set_duration(dur as f32);
                 pl.set_dur_text(library::fmt_dur(dur).into());
             }
             pl.set_time_text(library::fmt_dur(pos).into());
+            pl_actions::keys_frame(&a, pos);
             pl.set_paused(paused);
-            let hw = m.get("hwdec-current").unwrap_or_default();
-            let codec = m.get("video-format").unwrap_or_default();
-            let (vw, vh) = (m.get("video-params/w").unwrap_or_default(), m.get("video-params/h").unwrap_or_default());
-            let vfps = m.get_f64("container-fps").unwrap_or(0.0);
+            let hw = m.val("hwdec-current").unwrap_or_default();
+            if let Some(l) = mpv::copy_back_if_needed(m, &mut p.hwdec, &hw) { log_to(&mut p.log, l); }
+            let codec = m.val("video-format").unwrap_or_default();
+            let (vw, vh) = (m.val("video-params/w").unwrap_or_default(), m.val("video-params/h").unwrap_or_default());
+            let vfps = m.val_f64("container-fps").unwrap_or(0.0);
             if !p.info_done && !vw.is_empty() {
                 p.info_done = true;
                 crate::specs::set_player_decode(&hw, &codec);
@@ -3838,8 +3933,8 @@ fn main() {
                     pl.set_info_chips(info_chips(&c, Some((vh.clone(), codec.clone(), vfps))));
                 }
             }
-            let drops = m.get("frame-drop-count").unwrap_or_else(|| "0".into());
-            let ddrops = m.get("decoder-frame-drop-count").unwrap_or_else(|| "0".into());
+            let drops = m.val("frame-drop-count").unwrap_or_else(|| "0".into());
+            let ddrops = m.val("decoder-frame-drop-count").unwrap_or_else(|| "0".into());
             let decoder = if hw.is_empty() || hw == "no" {
                 "CPU decode".to_string()
             } else if hw.ends_with("-copy") {
@@ -3849,7 +3944,7 @@ fn main() {
             };
             if p.mode == Mode::Window {
                 // mpv shows the frames itself here: ask it how many it put on screen
-                p.fps = m.get_f64("estimated-vf-fps").unwrap_or(0.0);
+                p.fps = m.val_f64("estimated-vf-fps").unwrap_or(0.0);
             }
             pl.set_stats(
                 format!(
@@ -3881,6 +3976,9 @@ fn main() {
             }
             app.set_view("settings".into());
             srefresh();
+            if sec == "profile" {
+                lib_profile::open(&app); // with ECHO_PROFILE_FROM: a made-up profile, no account
+            }
         } else if pg == "library" {
             app.set_view("library".into()); // ECHO_PAGE=library (uiscale screenshots)
         }
@@ -3919,54 +4017,14 @@ fn main() {
     // ONCE PER DRAWN FRAME (the render hook's AfterRendering), easing out over ~150 ms - so it glides at the
     // monitor's refresh rate (240 Hz and up), not at a timer's pace. Touchpad pixel scrolling is left alone.
     let step: f32 = std::env::var("ECHO_SCROLL").ok().and_then(|v| v.parse().ok()).unwrap_or(160.0);
-    // 9 Nov: mouse side buttons, browser-style. Back = one step back (leave the editor, close the player,
-    // or from Settings / Screenshots back to the page before); Forward = undo that Back (reopen the clip / the page).
-    let nav: Rc<dyn Fn(&AppWindow, bool)> = {
-        let (play, p, lib) = (play.clone(), player.clone(), lib.clone());
-        Rc::new(move |a: &AppWindow, back: bool| {
-            thread_local!(static FWD: RefCell<Option<(String, usize)>> = const { RefCell::new(None) });
-            let go = |a: &AppWindow, v: &str| match v {
-                "home" => a.invoke_page("Home".into()),
-                "settings" => a.invoke_page("Settings".into()),
-                "shots" => a.invoke_pick_filter("shots".into()),
-                _ => a.invoke_pick_filter(if a.get_filter() == "shots" { "all".into() } else { a.get_filter() }),
-            };
-            if a.global::<Dlg>().get_open() {
-                return;
-            }
-            if back {
-                if a.global::<Shots>().get_view_open() {
-                    a.global::<Shots>().set_view_open(false);
-                } else if a.global::<Ed>().get_open() {
-                    a.global::<Ed>().invoke_act("back".into());
-                } else if a.get_player_open() {
-                    let idx = p.borrow().clip;
-                    a.global::<Play>().invoke_close();
-                    FWD.with(|f| *f.borrow_mut() = idx.map(|i| ("clip".to_string(), i)));
-                } else {
-                    let (cur, prev) = (a.get_view().to_string(), a.get_prev_view().to_string());
-                    if cur != prev {
-                        go(a, &prev);
-                        FWD.with(|f| *f.borrow_mut() = Some((cur, 0)));
-                    }
-                }
-            } else if let Some((what, idx)) = FWD.with(|f| f.borrow_mut().take()) {
-                if what == "clip" {
-                    if let Some(row) = lib.view_row_of(idx) {
-                        play(row as i32);
-                    }
-                } else {
-                    go(a, &what);
-                }
-            }
-        })
-    };
     {
         use slint::winit_030::{winit, EventResult, WinitWindowAccessor};
         let wk = app.as_weak();
-        let nav = nav.clone();
         app.window().on_winit_window_event(move |win, ev| {
             ownkeys::winit_event(ev); // Echo's hotkeys while its own window has the keyboard
+            lib_set::caps_to_settings(ev, &wk); // Slint never sends Caps Lock to the hotkey buttons itself
+            if lib_set::mouse_to_settings(ev, &wk) { return EventResult::PreventDefault; }
+            if lib_set::numpad_to_settings(ev, &wk) { return EventResult::PreventDefault; } // Numpad * isn't Shift+8
             // 22 Nov 2026 (KDE Wayland, 2.0.17: scrolling stopped working): Wayland never tells a window it isn't
             // minimized any more (winit's is_minimized() = None there), so after Echo's own minimize button Slint kept
             // "minimized" for good - every wheel turn was dropped (below), the idle mode never woke, the disk check
@@ -4056,12 +4114,15 @@ fn main() {
                     EventResult::Propagate
                 }
                 winit::event::WindowEvent::MouseInput { state: winit::event::ElementState::Pressed, button: b @ (winit::event::MouseButton::Back | winit::event::MouseButton::Forward), .. } => {
-                    // side buttons: after this event (not inside winit's handler)
+                    // side buttons (focus.rs): after this event (not inside winit's handler)
                     let back = *b == winit::event::MouseButton::Back;
-                    let (wk2, nav) = (wk.clone(), nav.clone());
+                    if mousekeys::echos_own(*b) {
+                        return EventResult::PreventDefault;
+                    }
+                    let wk2 = wk.clone();
                     slint::Timer::single_shot(Duration::from_millis(0), move || {
                         if let Some(a) = wk2.upgrade() {
-                            nav(&a, back);
+                            focus::step(&a, back);
                         }
                     });
                     EventResult::PreventDefault
@@ -4183,7 +4244,7 @@ fn free_gpu(gl: Option<&glow::Context>, g: &mut Gpu) {
         g.fbo = None;
         return;
     };
-    unsafe {
+    unsafe { // SAFETY: called with Slint's OpenGL context current; each texture / framebuffer is taken out before it is deleted, so once.
         if let Some(t) = g.tex.take() {
             gl.delete_texture(t);
         }
@@ -4195,7 +4256,7 @@ fn free_gpu(gl: Option<&glow::Context>, g: &mut Gpu) {
 }
 
 /// (re)create the video texture + framebuffer at `want` pixels; true = new texture
-unsafe fn ensure_tex(gl: &glow::Context, g: &mut Gpu, want: (i32, i32)) -> bool {
+unsafe fn ensure_tex(gl: &glow::Context, g: &mut Gpu, want: (i32, i32)) -> bool { // SAFETY: callers run it with Slint's OpenGL context current.
     if g.size == want && g.tex.is_some() {
         return false;
     }
@@ -4231,7 +4292,7 @@ unsafe fn ensure_tex(gl: &glow::Context, g: &mut Gpu, want: (i32, i32)) -> bool 
 }
 
 /// run `f` (mpv drawing / starting) without disturbing the GL state Slint's renderer relies on
-unsafe fn keep_gl_state<R>(gl: &glow::Context, f: impl FnOnce() -> R) -> R {
+unsafe fn keep_gl_state<R>(gl: &glow::Context, f: impl FnOnce() -> R) -> R { // SAFETY: callers run it with Slint's OpenGL context current; every binding read here is put back after f.
     let prev_fb = gl.get_parameter_i32(glow::FRAMEBUFFER_BINDING);
     let mut vp = [0i32; 4];
     gl.get_parameter_i32_slice(glow::VIEWPORT, &mut vp);
@@ -4282,7 +4343,7 @@ unsafe fn keep_gl_state<R>(gl: &glow::Context, f: impl FnOnce() -> R) -> R {
 }
 
 /// mpv draws the current frame into our texture; returns how long it took (ms)
-unsafe fn draw_mpv(gl: &glow::Context, m: &mpv::Mpv, g: &Gpu, want: (i32, i32)) -> f64 {
+unsafe fn draw_mpv(gl: &glow::Context, m: &mpv::Mpv, g: &Gpu, want: (i32, i32)) -> f64 { // SAFETY: callers run it with Slint's OpenGL context current and g's framebuffer made by ensure_tex.
     keep_gl_state(gl, || {
         let t = Instant::now();
         m.render(g.fbo.unwrap().0.get() as i32, want.0, want.1, false);

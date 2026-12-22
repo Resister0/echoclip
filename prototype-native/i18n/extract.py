@@ -3,7 +3,7 @@
 
 Where texts come from (see src/i18n.rs for how they're shown):
 - ui/*.slint: the string literals inside Tr.t(...). "Storage limit: " + x becomes the template "Storage limit: {}".
-- src/*.rs and ../src-tauri/src/*.rs: string literals that look like words for people (a capital or a space, at
+- src/*.rs, ../src-tauri/src/*.rs and ../src-tauri/src/recorder/*.rs: string literals that look like words for people (a capital or a space, at
   least two letters), not in log lines, tests or comments. format!("{n} clips") becomes "{} clips".
 Collecting a few strings that never show is fine (they just sit in the pack); missing one = it stays English.
 A language file i18n/<code>.json = {"version": n, "texts": {English: translation}}; check.py <code> checks it.
@@ -42,6 +42,12 @@ def slint_texts(src):
                 depth -= 1
             j += 1
         out += chains(src[i:j - 1])
+    # the editor's shortcut lines: KeyRow translates each { t: "...", k: false } part itself (Tr.t(p.t))
+    for m in re.finditer(r'\{\s*t:\s*"((?:[^"\\]|\\.)*)",\s*k:\s*false\s*\}', src):
+        out.append(unescape(m.group(1)))
+    # KeyRow { keys: [...]; text: "..."; } translates its text itself (Tr.t(root.text))
+    for m in re.finditer(r'KeyRow \{[^\n]*?\btext:\s*"((?:[^"\\]|\\.)*)"', src):
+        out.append(unescape(m.group(1)))
     return out
 
 def chains(expr):
@@ -127,19 +133,31 @@ def chains(expr):
     return out
 
 # ---------------------------------------------------------------- .rs
-SKIP_LINE = re.compile(r"log_line\(|\blog\(|elog\(|eprintln!|println!|panic!|unreachable!|\.expect\(|debug_assert|assert|#\[|"
-                       r"\blog_to\(|name\.strip_prefix|plog|ui_log\(|\bwlog|log::|tracing::")
+SKIP_LINE = re.compile(r"// sample text$|log_line\(|\blog\(|elog\(|eprintln!|println!|panic!|unreachable!|\.expect\(|debug_assert|assert|#\[|"
+                       r"\blog_to\(|uistall::mark\(|to_raw\(|name\.strip_prefix|plog|ui_log\(|\bwlog|log::|tracing::|Command::new\(|:bold|eq_ignore_ascii_case\(.Segoe|"
+                       # 9 Dec 2026: error-text matching and key-name lists aren't on-screen text
+                       r"\bcontains\(\"|\[\"Alt\+F|"
+                       # 10 Dec 2026: the mouse buttons' key names ("Mouse4"), as Settings saves them
+                       r"\"Mouse[345]\"")
 NOT_TEXT = re.compile(r"^[a-z0-9_.:/\\-]*$|^https?://|^[A-Z0-9_]+$|^\.|^[\w.-]+\.(json|png|svg|exe|dll|log|txt|mp4|ts|mkv|jpg|webp|ico|sig|tmp|desktop|so)$"
                       r"|^--|^-[a-z]|^\{[^}]|^#[0-9a-fA-F]|^[a-z]+:|^Mozilla/|^application/|^text/|^image/|^video/|^audio/")
 
 def rs_texts(src):
     out = []
-    in_test = False
+    # a #[cfg(test)] block is left out up to its closing brace (3 Dec 2026: it used to skip the whole rest of the file,
+    # so most of recorder.rs - whose first test block sat in the middle - was never collected)
+    in_test, depth, opened = False, 0, False
     for line in src.split("\n"):
         s = line.strip()
-        if s.startswith("#[cfg(test)]"):
-            in_test = True
+        if s.startswith("#[cfg(test)]") or s.startswith("#[cfg(all(test"):
+            in_test, depth, opened = True, 0, False
         if in_test:
+            bare = re.sub(r'"(?:[^"\\]|\\.)*"', '""', re.sub(r"//.*", "", line))
+            depth += bare.count("{") - bare.count("}")
+            opened = opened or "{" in bare
+            # the block closed, or the attribute was on a one-line item (`use ...;`)
+            if (opened and depth <= 0) or (not opened and not s.startswith("#[") and bare.rstrip().endswith(";")):
+                in_test = False
             continue
         if s.startswith("//") or SKIP_LINE.search(line):
             continue
@@ -169,27 +187,58 @@ def rs_texts(src):
             # code-looking strings: CamelCase identifiers, key=value, file filters
             if re.fullmatch(r"[A-Z][a-z]+[A-Z]\w*", t) or re.search(r"\w=\w|;\s*\w+=|\*\.\w", t):
                 continue
+            # shader code, HTML pages and lists of program names (recorder app lists, the cloud sign-in page)
+            if re.search(r"//!|\bvec\d\(|_tex\(|</?(div|p|h1|svg|path|g|style|title|head|meta|br|body|html|span)\b|/>|^\s*[<>]|\{ \.|\{ if ", t) or (re.fullmatch(r"[a-z0-9_.-]+( [a-z0-9_.-]+){5,}", t.strip()) and re.search(r"\b(discord|chrome|firefox|spotify|teams|zoom)\b", t)):
+                continue
             out.append(t)
     return out
 
 # all-caps headings (sidebar sections in library.rs, Settings groups in settings.rs) and Slint property defaults
 # that reach the screen through Tr.t(property) - the filters above leave them out
-EXTRA = ["CLIPS", "FOLDERS", "TAGS", "RECORDING", "STORAGE", "APP", "Off - click to set"]
+# why an upload failed, word for word into the log and Send log: stays English
+AUTOCLIP_LINE = re.compile(r'^\s*\("auto_|\bname: "|set_status\(|toast\(|return "|=> "|^\s*"[^"]*",?\s*$')
+LOG_ONLY = ["Couldn't reach", "no answer for a part", "no upload id", "part answered {}: {}", "the copy is shorter than expected", "{} bytes sent, Echo Cloud has {}"]
+EXTRA = ["CLIPS", "FOLDERS", "TAGS", "RECORDING", "STORAGE", "APP", "Off - click to set",
+         "Death", "Knocked out", "Arrested"]  # Rob Run's mark labels (autoclip/robrun.rs hit(...))
+# badge names and what they mean come from the server (cloud/src/badges.js)
+# the Tidy up tags (tidy.rs): one capital word each looks like a constant to NOT_TEXT, so they stayed English
+EXTRA += ["ORIGINAL", "EDIT"]
+# built while Echo runs (lib_set.rs done_text, autoclip not_installed), so the code never has them in one piece
+EXTRA += ["{} clip{} moved into game folders", "{} old clip{} moved to the {}", "{} clip{} moved into game folders - {} couldn't be{}", "{} old clip{} moved to the {} - {} couldn't be{}"]
+EXTRA += ["Counter-Strike 2 isn't installed on this PC", "Dota 2 isn't installed on this PC", "Steam isn't installed on this PC"]
+EXTRA += ["Echo team", "Works on Echo", "Early Supporter", "Paid for Echo when it was new", "Supporter", "Helps pay for Echo", "Tester", "Runs the beta builds and reports bugs", "Clipper of the week", "Won clip of the week in the Echo Discord", "Booster", "Boosts the Echo Discord", "Early", "Made a profile in Echo's first year"]
+# and every badge there is now, with the lines under them (earned.js): so a badge added there is in the next language batch
+SERVER = os.path.join(ROOT, "..", "cloud", "src")
+EXTRA += [t for m in re.findall(r'^  \w+: \["([^"]+)", "([^"]+)", "M', open(os.path.join(SERVER, "badges.js"), encoding="utf-8").read(), re.M) for t in m]
+EXTRA += re.findall(r'\w+: "([^"]*\{\}[^"]*)"', open(os.path.join(SERVER, "earned.js"), encoding="utf-8").read())
+
+# the months of a written-out date, each language has its own there already (pages.rs)
+OWN = re.compile(r"^\{\} de \{\} de \{\}$|^(ledna|stycznia) ")
 
 def main():
     texts = set()
     for f in sorted(glob.glob(os.path.join(ROOT, "ui", "*.slint"))):
         texts.update(slint_texts(open(f, encoding="utf-8").read()))
     # autoupd.rs only has log lines; its switch is in settings.rs
-    rs = sorted(f for f in glob.glob(os.path.join(ROOT, "src", "*.rs")) if not f.endswith("autoupd.rs")) + sorted(glob.glob(os.path.join(ROOT, "..", "src-tauri", "src", "*.rs")))
+    rs = sorted(f for f in glob.glob(os.path.join(ROOT, "src", "*.rs")) if not f.endswith(("autoupd.rs", "_tests.rs"))) + sorted(glob.glob(os.path.join(ROOT, "..", "src-tauri", "src", "*.rs")))
+    # the recorder's topic files (recorder.rs was split into recorder/*.rs on 3 Dec 2026)
+    rs += sorted(glob.glob(os.path.join(ROOT, "..", "src-tauri", "src", "recorder", "*.rs")))
+    # the Community pages
+    rs += sorted(glob.glob(os.path.join(ROOT, "src", "community", "*.rs")))
     for f in rs:
         if os.path.basename(f) in ("main.rs",) and "src-tauri" in f:
             continue  # the old Tauri app's main.rs (never edited, not used)
         texts.update(rs_texts(open(f, encoding="utf-8").read()))
+    # src/autoclip/: only what Settings > Auto-clips shows - the games, their switches, the status lines and the toast.
+    # The rest there is game data (Minecraft's death lines, file paths, JSON keys) and clip tags, which stay English.
+    for f in sorted(glob.glob(os.path.join(ROOT, "src", "autoclip", "*.rs"))):
+        lines = [l for l in open(f, encoding="utf-8").read().split("\n") if AUTOCLIP_LINE.search(l)]
+        texts.update(rs_texts("\n".join(lines)))
     # sidebar section names from library.rs (all caps, so the filter above leaves them out)
     texts.update(EXTRA)
+    texts.difference_update(LOG_ONLY)
     # "dddd-dd-dd": the shape of a date in a clip's name (tidy.rs), not a text
-    texts = sorted(t for t in texts if t.strip() and words(t) and not t.startswith("dddd-"))
+    texts = sorted(t for t in texts if t.strip() and words(t) and not t.startswith("dddd-") and not OWN.match(t))
     json.dump(texts, open(os.path.join(HERE, "_en.json"), "w", encoding="utf-8"), ensure_ascii=False, indent=0)
     print(f"{len(texts)} texts, {sum(len(t) for t in texts)} characters -> i18n/_en.json")
 

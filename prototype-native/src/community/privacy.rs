@@ -1,0 +1,137 @@
+//! Settings > Community under the switch: who finds me, who may write to me and who I blocked. They belong to the account, so the
+//! server keeps them (`/my/settings`, the same as the website's Settings page) and Echo only shows and changes them. This file
+//! holds the answer and makes the rows; copy.rs (mod privacy) asks and sends. Songs aren't here: in Echo one only plays after a press.
+use serde_json::{json, Value};
+use std::cell::RefCell;
+
+#[derive(Clone, Debug, Default, PartialEq)]
+pub enum Got {
+    #[default]
+    Nothing,
+    Failed,
+    /// signed in, but there is no profile to find or write to
+    NoProfile,
+    Mine(Box<Mine>),
+}
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Mine {
+    /// the choices as the server names them: listed, counts, follows, clips, wall
+    pub set: Value,
+    /// @name and name
+    pub blocked: Vec<(String, String)>,
+}
+
+/// one row of the page, turned into the settings' own rows there
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Row {
+    pub kind: &'static str,
+    pub key: String,
+    pub label: String,
+    pub sub: String,
+    pub on: bool,
+    pub value: String,
+    pub btn: String,
+    pub act: String,
+}
+
+thread_local! {
+    static GOT: RefCell<Got> = const { RefCell::new(Got::Nothing) };
+}
+pub fn keep(g: Got) {
+    GOT.with(|x| *x.borrow_mut() = g);
+}
+pub fn got() -> Got {
+    GOT.with(|x| x.borrow().clone())
+}
+
+pub fn read(v: &Value) -> Got {
+    if !v["profile"].is_object() {
+        return Got::NoProfile;
+    }
+    let text = |x: &Value, n: usize| x.as_str().unwrap_or("").chars().take(n).collect::<String>();
+    let blocked = v["blocks"].as_array().into_iter().flatten().take(500).map(|b| (text(&b["handle"], 40), text(&b["name"], 60))).filter(|b| !b.0.is_empty()).collect();
+    Got::Mine(Box::new(Mine { set: v["profile"].clone(), blocked }))
+}
+
+pub const WHO: [(&str, &str); 3] = [("all", "Everyone"), ("follow", "People I follow"), ("off", "Nobody")];
+
+/// what a changed row sends; None = not one of these rows. Switches come as "true" / "false"
+pub fn body(key: &str, v: &str) -> Option<Value> {
+    let k = key.strip_prefix("co_")?;
+    match k {
+        "listed" | "counts" | "follows" => Some(json!({ k: v == "true" })),
+        "clips" | "wall" if WHO.iter().any(|w| w.0 == v) => Some(json!({ k: v })),
+        _ => None,
+    }
+}
+
+/// the change shows at once; the server's answer comes over it
+pub fn put(m: &mut Mine, b: &Value) {
+    for (k, v) in b.as_object().into_iter().flatten() {
+        m.set[k] = v.clone();
+    }
+}
+
+/// the two boxes under the switch: privacy, and blocked people
+pub fn rows(signed: bool, g: &Got) -> (Vec<Row>, Vec<Row>) {
+    let info = |t: &str| vec![Row { kind: "info", label: t.into(), ..Default::default() }];
+    let m = match g {
+        _ if !signed => return (vec![Row { kind: "button", label: "Sign in to change these".into(), btn: "Sign in".into(), act: "co_signin".into(), ..Default::default() }], vec![]),
+        Got::Nothing => return (info("Loading…"), vec![]),
+        Got::Failed => return (vec![Row { kind: "button", label: "Couldn't reach Echo Cloud - check your internet".into(), btn: "Try again".into(), act: "co_load".into(), ..Default::default() }], vec![]),
+        Got::NoProfile => return (vec![Row { kind: "button", label: "You don't have a profile, so nobody can find you or write to you.".into(), btn: "Make my profile".into(), act: "co_profile".into(), ..Default::default() }], vec![]),
+        Got::Mine(m) => m,
+    };
+    let sw = |k: &str, label: &str, sub: &str| Row { kind: "switch", key: format!("co_{k}"), label: label.into(), sub: sub.into(), on: m.set[k] == true, ..Default::default() };
+    let seg = |k: &str, label: &str, sub: &str| Row { kind: "seg", key: format!("co_{k}"), label: label.into(), sub: sub.into(), value: m.set[k].as_str().unwrap_or("all").into(), ..Default::default() };
+    let privacy = vec![
+        sw("listed", "Show me in Community search and the weekly top list", "Off: people find your page only through its link, and search engines leave it out. Clips you post still show."),
+        sw("counts", "Show followers and views on my page", ""),
+        sw("follows", "Show me in follower lists", "On: your profile is named in the follower list of every page you follow. Off: you're only counted there."),
+        seg("clips", "Who can comment on my clips", "Nobody turns comments off on every clip. You can also turn them off for one clip."),
+        seg("wall", "Who can write on my wall", "The wall is the comments at the bottom of your page."),
+    ];
+    let mut out: Vec<Row> = m.blocked.iter().map(|(h, n)| Row { kind: "button", label: if n.is_empty() { format!("@{h}") } else { n.clone() }, sub: format!("@{h}"), btn: "Unblock".into(), act: format!("co_unblock:{h}"), ..Default::default() }).collect();
+    if out.is_empty() {
+        out = vec![Row { kind: "info", label: "Nobody".into(), sub: "You block someone from the menu on their page or on their comment.".into(), ..Default::default() }];
+    }
+    (privacy, out)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn answer() -> Value {
+        json!({ "me": { "email": "x" }, "profile": { "handle": "plain", "listed": true, "counts": false, "follows": false, "clips": "follow", "wall": "off" }, "blocks": [{ "handle": "kite", "name": "Kite" }, { "handle": "", "name": "?" }] })
+    }
+
+    #[test]
+    fn the_answer_becomes_rows() {
+        let g = read(&answer());
+        let (p, b) = rows(true, &g);
+        assert_eq!(p.iter().map(|r| (r.key.as_str(), r.on, r.value.as_str())).collect::<Vec<_>>(), [("co_listed", true, ""), ("co_counts", false, ""), ("co_follows", false, ""), ("co_clips", false, "follow"), ("co_wall", false, "off")]);
+        assert_eq!(b.iter().map(|r| (r.label.as_str(), r.act.as_str())).collect::<Vec<_>>(), [("Kite", "co_unblock:kite")]);
+    }
+
+    #[test]
+    fn nothing_to_change_without_an_account_or_a_profile() {
+        assert_eq!(rows(false, &read(&answer())).0[0].act, "co_signin");
+        assert_eq!(read(&json!({ "profile": null })), Got::NoProfile);
+        assert_eq!(rows(true, &Got::NoProfile).0[0].act, "co_profile");
+        assert_eq!(rows(true, &Got::Failed).0[0].act, "co_load");
+        assert!(rows(true, &Got::Nothing).1.is_empty());
+    }
+
+    #[test]
+    fn only_known_choices_are_sent() {
+        assert_eq!(body("co_listed", "false"), Some(json!({ "listed": false })));
+        assert_eq!(body("co_wall", "follow"), Some(json!({ "wall": "follow" })));
+        for (k, v) in [("co_wall", "x"), ("co_me", "true"), ("community", "true"), ("listed", "true")] {
+            assert_eq!(body(k, v), None, "{k}");
+        }
+        let Got::Mine(mut m) = read(&answer()) else { panic!() };
+        put(&mut m, &json!({ "wall": "all" }));
+        assert_eq!((m.set["wall"].as_str(), m.set["listed"].as_bool()), (Some("all"), Some(true)));
+    }
+}

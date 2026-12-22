@@ -33,7 +33,7 @@ wrangler.toml (e.g. `Echo <noreply@yourdomain>`), then `wrangler secret put RESE
 
 ## Plans
 
-New users get `FREE_GB` (10 GB). Paid plans are the Polar products with metadata `quota_gb`; the Polar
+New users get `FREE_GB` (5 GB). Paid plans are the Polar products with metadata `quota_gb`; the Polar
 webhook (`/polar/webhook`) sets `plan` / `quota_bytes` in the `users` table.
 Over the quota Echo only gets read-only keys (nothing is ever deleted).
 
