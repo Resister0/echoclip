@@ -214,7 +214,7 @@ enum Msg {
 /// names and our own reasons filled in - "name: reason" matched no pack text and stayed English.
 fn result_text(ok: usize, skipped: usize, bad: &[(String, String)], cancelled: bool) -> (String, String) {
     let title = if cancelled {
-        if ok > 0 { format!("Import cancelled - {ok} added") } else { "Import cancelled".to_string() }
+        if ok > 0 { format!("Import cancelled. {ok} added.") } else { "Import cancelled".to_string() }
     } else if ok == 1 {
         "Imported 1 clip".to_string()
     } else if ok > 0 {
@@ -249,7 +249,7 @@ pub fn start(a: &AppWindow, root: PathBuf, clips: PathBuf) {
         return;
     }
     let Some(ff) = crate::sheets::ffmpeg() else {
-        crate::toast(a, "Importing needs ffmpeg (Echo downloads it - start Echo once)");
+        crate::toast(a, "Importing needs ffmpeg. Start Echo once to download it.");
         return;
     };
     let root = import_root(&root);
@@ -258,7 +258,7 @@ pub fn start(a: &AppWindow, root: PathBuf, clips: PathBuf) {
         return;
     }
     if root.starts_with(&clips) || clips.starts_with(&root) {
-        crate::toast(a, "That's your clips folder (or holds it) - pick the other app's folder");
+        crate::toast(a, "That's your clips folder, or a folder that contains it. Pick the other app's folder.");
         return;
     }
     RUNNING.with(|r| r.set(true));
@@ -293,7 +293,7 @@ pub fn start(a: &AppWindow, root: PathBuf, clips: PathBuf) {
         let free = disk_free(&clips);
         if free > 0 && need + 5_000_000_000 > free {
             let gb = |b: u64| b as f64 / 1e9;
-            let _ = tx.send(Msg::NoRoom(format!("Not enough space: these clips need {:.0} GB but only {:.0} GB is free on the clips drive. Free up space or pick a clips folder on a bigger drive (Settings > Clips & Storage).", gb(need), gb(free))));
+            let _ = tx.send(Msg::NoRoom(format!("Not enough space. These clips need {:.0} GB but only {:.0} GB is free on the clips drive. Free up space or pick a clips folder on a bigger drive (Settings > Clips & Storage).", gb(need), gb(free))));
             return;
         }
         let total = files.len();
@@ -413,6 +413,6 @@ mod tests {
         assert_eq!(result_text(0, 0, &[], false), pair("No videos in that folder", ""));
         // Cancel used to end on "No videos in that folder"
         assert_eq!(result_text(0, 0, &[], true).0, "Import cancelled");
-        assert_eq!(result_text(2, 0, &[], true).0, "Import cancelled - 2 added");
+        assert_eq!(result_text(2, 0, &[], true).0, "Import cancelled. 2 added.");
     }
 }

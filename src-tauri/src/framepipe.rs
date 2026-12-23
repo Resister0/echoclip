@@ -16,9 +16,15 @@
 
 use std::time::{SystemTime, UNIX_EPOCH};
 
+/// How much of the picture ffmpeg may read to learn when it starts (bytes). It needs the first ~8 H.264 frames for
+/// that and reads no further, so a big number costs nothing. With 1 MB those frames didn't fit when a recording began in
+/// a busy scene (one was 465 KB, 22 Dec 2026, RX 9060 XT; an RTX 3080 too): ffmpeg then took the time of day for the
+/// picture's own time, waited for the sound to catch up with it, and recorded only sound.
+const PROBE: &str = "100000000";
+
 /// ffmpeg's input for the pipe `name`: IVF, HEVC named (output options as the bare stream had them)
 pub fn input_args(codec: &str, name: &str) -> Vec<String> {
-    let mut a: Vec<String> = ["-thread_queue_size", "1024", "-probesize", "1000000", "-analyzeduration", "0"].map(String::from).to_vec();
+    let mut a: Vec<String> = ["-thread_queue_size", "1024", "-probesize", PROBE, "-analyzeduration", "0"].map(String::from).to_vec();
     if codec == "hevc" {
         a.extend(["-c:v".into(), "hevc".into()]);
     }
@@ -183,7 +189,7 @@ mod tests {
         assert!(!ffmpeg_reads("", "", "h264"));
         // only HEVC names its decoder: an old ffmpeg knows no "av1" decoder
         assert!(input_args("hevc", "p").windows(2).any(|w| w == ["-c:v", "hevc"]));
-        assert_eq!(input_args("av1", "p")[..8], ["-thread_queue_size", "1024", "-probesize", "1000000", "-analyzeduration", "0", "-f", "ivf"]);
+        assert_eq!(input_args("av1", "p")[..8], ["-thread_queue_size", "1024", "-probesize", PROBE, "-analyzeduration", "0", "-f", "ivf"]);
         assert_eq!(input_args("h264", "p").iter().filter(|a| *a == "-c:v").count(), 1); // the output's copy only
     }
 
@@ -244,5 +250,46 @@ mod tests {
             assert_eq!(got, want, "{codec}");
         }
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// real ffmpeg (skipped where there is none): a recording that starts in a busy scene, so the first frames are
+    /// far over 1 MB together. ffmpeg has to know when the picture starts, or it never takes the rest of it.
+    #[test]
+    fn big_first_frames_still_start_the_picture() {
+        use std::{io::Write, process::{Command, Stdio}};
+        let Ok(made) = Command::new("ffmpeg").args(["-v", "error", "-f", "lavfi", "-i", "color=s=320x180:r=60:d=1", "-c:v", "libx264", "-bf", "0",
+            "-x264-params", "aud=1:repeat-headers=1", "-f", "h264", "-"]).stderr(Stdio::null()).output() else { return };
+        const AUD: &[u8] = &[0, 0, 0, 1, 9]; // starts every frame
+        let mut at: Vec<usize> = made.stdout.windows(5).enumerate().filter(|(_, w)| *w == AUD).map(|x| x.0).collect();
+        if at.len() < 30 {
+            return; // this ffmpeg has no libx264
+        }
+        at.push(made.stdout.len());
+        let mut p = FramePipe::new(true, "h264", 320, 180);
+        let mut sent = vec![];
+        p.start(|b| { sent.extend_from_slice(b); true });
+        let t = 1_797_800_000_000_000i64;
+        p.sample_at(0, t);
+        for (i, f) in at.windows(2).enumerate() {
+            let mut frame = made.stdout[f[0]..f[1]].to_vec();
+            // filler data (NAL type 12) makes it as big as in a game; the picture stays the same
+            frame.extend([0, 0, 0, 1, 12]);
+            frame.resize(if i == 0 { 465_021 } else { 270_000 }, 0xFF);
+            frame.push(0x80);
+            let now = t + i as i64 * 16_667;
+            sent.extend(frame_head(frame.len(), p.pts_at(Some((now - t) * 10), now, |_| {})));
+            sent.extend(frame);
+        }
+        let mut args = crate::recorder::no_tqs(input_args("h264", "pipe:0"));
+        args.retain(|a| a != "-map" && a != "1:v");
+        let mut child = Command::new("ffmpeg").args(["-v", "error"]).args(&args).args(["-f", "framecrc", "-"])
+            .stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::null()).spawn().unwrap();
+        let mut pipe = child.stdin.take().unwrap();
+        let feed = std::thread::spawn(move || { let _ = pipe.write_all(&sent); });
+        let out = String::from_utf8_lossy(&child.wait_with_output().unwrap().stdout).into_owned();
+        let _ = feed.join();
+        let got: Vec<i64> = out.lines().filter(|l| !l.starts_with('#')).filter_map(|l| l.split(',').nth(2)?.trim().parse().ok()).collect();
+        assert_eq!(got.len(), at.len() - 1);
+        assert_eq!(got[..3], [0, 16_667, 33_334], "the picture has to start at 0, not at the time of day");
     }
 }

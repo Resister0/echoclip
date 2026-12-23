@@ -1,5 +1,6 @@
 // What a moderator can do, used by /mod and by the bar on clip and profile pages (account.js): the small form on top of
 // the page and the actions. kit({token, level}) -> {api, post, ask, ACT}
+import { FORMS, PARTS } from "/modforms.js";
 export const esc = (t) => String(t ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 const $ = (s, r = document) => r.querySelector(s);
 const CSS = `
@@ -47,47 +48,50 @@ export function kit(me) {
   }
   const post = async (path, b) => { const r = await api("POST", path, b); return r.ok ? "" : r.x.error || "Error " + r.status; };
   const then = (f) => async (p) => { const no = await p; if (!no) f(); return no; };
-  const WHY = ["Somebody else's clip", "Hate or harassment", "Sexual content", "Violence or gore", "Spam or scam", "Private information"];
-  const why = (on = true) => ({ k: "why", label: on ? "Why (the person reads it)" : "Why (only moderators read it)", ph: "Short and plain", quick: on ? WHY : null });
-  const mail = { k: "mail", type: "check", label: "Tell them by mail", on: true };
+  // the words and fields are in modforms.js, which Echo gets from the server too
+  const show = (f, go) => ask(f.title, f.text, f.fields, f.button, f.danger, go);
 
   // ----- what can be done -----
   const ACT = {
-    hide: (id, done) => ask("Hide this link", "It stops working. You can bring it back. The clip stays with its owner.", [why(), mail], "Hide link", true, (v) => then(done)(post("/mod/hide", { id, ...v }))),
-    restore: (id, done) => ask("Bring this link back", "", [why(false)], "Bring back", false, (v) => then(done)(post("/mod/restore", { id, ...v }))),
-    rmshare: (id, done) => ask("Remove this link for good", "Can't be undone. Hiding is usually enough.", [], "Remove link", true, () => then(done)(post("/mod/takedown", { id }))),
-    hidec: (id, done) => ask("Hide this comment", "Nobody but its writer sees it. You can bring it back.", [why(), mail], "Hide comment", true, (v) => then(done)(post("/mod/hidec", { id, ...v }))),
-    showc: (id, done) => ask("Bring this comment back", "", [why(false)], "Bring back", false, (v) => then(done)(post("/mod/showc", { id, ...v }))),
-    unlist: (id, done) => ask("Take off the Community page", "Its owner can't put it back. The link keeps working for the people who have it.", [why(), mail], "Take it off", true, (v) => then(done)(post("/mod/unlist", { id, ...v }))),
-    clean: (who, done, on) => ask(`Clear parts of @${who}`, "", [["picture", "Picture"], ["name", "Name (becomes the @name)"], ["bio", "Text"], ["color", "Colours"], ["pins", "Clips on the page"], ["look", "Background, banner, moving picture and boxes"]]
-      .map(([k, label]) => ({ k, label, type: "check", on: on === k })).concat([why(), mail]), "Clear", true,
-      (v) => then(done)(post("/mod/clean", { who, parts: ["picture", "name", "bio", "color", "pins", "look"].filter((k) => v[k]), why: v.why, mail: v.mail }))),
-    suspend: (who, done, name) => ask(`Suspend ${name}`, "They can't share clips or change their profile. Recording, their clips and their Echo Cloud space keep working.", [
-      { k: "days", label: "For", type: "select", options: [["1", "1 day"], ["3", "3 days"], ["7", "7 days"], ["14", "14 days"], ["30", "30 days"]].concat(me.level === "admin" ? [["-1", "For good"]] : []) },
-      why(), { k: "hide", type: "check", label: "Hide all their links and their profile until then" }, mail], "Suspend", true, (v) => then(done)(post("/mod/suspend", { who, ...v }))),
-    lift: (who, done, name) => ask(`Lift the suspension of ${name}`, "Links hidden with it work again.", [why(false)], "Lift it", false, (v) => then(done)(post("/mod/suspend", { who, days: 0, why: v.why }))),
-    warn: (who, done, name) => ask(`Write to ${name}`, "A mail from Echo's moderators. You don't see the address; answers go to Echo's support.", [{ k: "why", label: "Message", ph: "What it's about" }], "Send", false, (v) => then(done)(post("/mod/warn", { who, ...v }))),
-    rename: (who, done) => ask(`Change @${who}`, "", [{ k: "to", label: "New @name", ph: "empty = a random one (user_123456)", max: 21 }, { k: "block_old", type: "check", label: `Nobody can take @${who} again`, on: true }], "Change @name", false, (v) => then(() => done(v.to))(post("/mod/profile-handle", { who, ...v }))),
-    nick: (who, done, now) => ask(`Change @${who}'s name`, "The name shown big on their profile, their clips and comments. Empty = their @name.", [{ k: "name", label: "Name", ph: now || who, max: 32 }, { k: "why", label: "Why (optional, goes in the mail)", ph: "Short and plain" }, { k: "mail", type: "check", label: "Mail them" }], "Change name", false, (v) => then(done)(post("/mod/name", { who, ...v }))),
-    rmprof: (who, done) => ask(`Remove @${who}'s profile`, "Page, picture, pins and follows are gone. Their clips and links stay.", [{ k: "block", type: "check", label: `Nobody can take @${who} again`, on: true }], "Remove profile", true, (v) => then(done)(post("/mod/profile-takedown", { handle: who, ...v }))),
+    hide: (id, done) => show(FORMS.hide(), (v) => then(done)(post("/mod/hide", { id, ...v }))),
+    restore: (id, done) => show(FORMS.restore(), (v) => then(done)(post("/mod/restore", { id, ...v }))),
+    rmshare: (id, done) => show(FORMS.rmshare(), () => then(done)(post("/mod/takedown", { id }))),
+    hidec: (id, done) => show(FORMS.hidec(), (v) => then(done)(post("/mod/hidec", { id, ...v }))),
+    showc: (id, done) => show(FORMS.showc(), (v) => then(done)(post("/mod/showc", { id, ...v }))),
+    unlist: (id, done) => show(FORMS.unlist(), (v) => then(done)(post("/mod/unlist", { id, ...v }))),
+    clean: (who, done, on) => show(FORMS.clean(who, on), (v) => then(done)(post("/mod/clean", { who, parts: PARTS.map((x) => x[0]).filter((k) => v[k]), why: v.why, mail: v.mail }))),
+    suspend: (who, done, name) => show(FORMS.suspend(name, me.level === "admin"), (v) => then(done)(post("/mod/suspend", { who, ...v }))),
+    lift: (who, done, name) => show(FORMS.lift(name), (v) => then(done)(post("/mod/suspend", { who, days: 0, why: v.why }))),
+    warn: (who, done, name) => show(FORMS.warn(name), (v) => then(done)(post("/mod/warn", { who, ...v }))),
+    rename: (who, done) => show(FORMS.rename(who), (v) => then(() => done(v.to))(post("/mod/profile-handle", { who, ...v }))),
+    nick: (who, done, now) => show(FORMS.nick(who, now), (v) => then(done)(post("/mod/name", { who, ...v }))),
+    rmprof: (who, done) => show(FORMS.rmprof(who), (v) => then(done)(post("/mod/profile-takedown", { handle: who, ...v }))),
     // the badges this moderator may give (the admin: all of them), ticked = they have it; only the changed ones are sent
     badges: async (who, done) => {
       const r = await api("GET", "/mod/person?who=" + encodeURIComponent(who));
       if (!r.ok) return ask("Badges", r.x.error || "Couldn't load them", [], "OK", false, () => "");
-      const has = new Set(r.x.given || []), list = r.x.givable || [];
-      ask(`Badges of ${who}`, "Shown on their profile, in Echo and on their name card.", list.map(([k, label]) => ({ k, label, type: "check", on: has.has(k) })), "Save", false, async (v) => {
-        for (const [k] of list) if (v[k] !== has.has(k)) { const no = await post("/mod/badge", { who, badge: k, on: v[k] }); if (no) return no; }
+      const given = r.x.given || [], list = r.x.givable || [];
+      show(FORMS.badges(who, given, list), async (v) => {
+        for (const [k] of list) if (v[k] !== given.includes(k)) { const no = await post("/mod/badge", { who, badge: k, on: v[k] }); if (no) return no; }
         done();
         return "";
       });
     },
     // admin only: moderator, helper (reports and small fixes) or neither
     role: async (who, done) => {
-      const r = await api("GET", "/mod/person?who=" + encodeURIComponent(who)), now = (r.ok && r.x.role) || "";
-      const opts = [["", "No role"], ["helper", "Helper: reports, hiding, notes"], ["mod", "Moderator: also suspends, renames, removes"], ["admin", "Admin: also echoclip.link/admin"]];
-      ask(`Role of ${who}`, "They see the moderation bar and /mod while they have one.", [{ k: "role", label: "Role", type: "select", options: [opts.find((o) => o[0] === now), ...opts.filter((o) => o[0] !== now)] }], "Save", false,
-        (v) => then(done)(post("/mod/role", { who, role: v.role })));
+      const r = await api("GET", "/mod/person?who=" + encodeURIComponent(who));
+      show(FORMS.role(who, (r.ok && r.x.role) || ""), (v) => then(done)(post("/mod/role", { who, role: v.role })));
     },
   };
-  return { api, post, then, ask, ACT };
+  // the moderation part of a page's "more" menu: the server's list (src/modmenu.js), the one Echo draws too. again() = after
+  // something was done, gone() = after the page's own thing is hidden, no(text) = it didn't work
+  async function rows(kind, target, { again, gone = again, no }) {
+    const r = await api("GET", `/mod/menu?kind=${kind}&target=${encodeURIComponent(target)}`);
+    if (!r.ok) return null;
+    const x = r.x, run = async (act, v) => { const y = await api("POST", "/mod/do", { kind, target, act, v }); if (!y.ok) return y.x.error || "Error " + y.status; (y.x.gone ? gone : again)(); return ""; };
+    const note = `${x.suspended ? '<b class="bad">Suspended.</b> ' : ""}${x.open ? `<b>${x.open} open report${x.open === 1 ? "" : "s"}:</b> ${esc(x.reasons.join(", "))}` : "No open reports."}`;
+    return { open: x.open, title: x.title, note, items: x.items.map((i) => ({ label: i.label, icon: i.icon, danger: !!i.danger,
+      ...(i.href ? { href: i.href } : { act: i.form ? () => show(i.form, (v) => run(i.id, v)) : async () => { const e = await run(i.id, {}); if (e) no(e); } }) })) };
+  }
+  return { api, post, then, ask, show, rows, ACT };
 }

@@ -7,7 +7,7 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 pub const EC_API_DEFAULT: &str = "https://echoclip.link";
-const UA: &str = "Echo";
+pub const UA: &str = "Echo";
 
 fn client(timeout: Option<Duration>) -> Result<reqwest::blocking::Client, String> {
     if rustls::crypto::CryptoProvider::get_default().is_none() {
@@ -50,9 +50,15 @@ pub fn request(method: &str, url: &str, headers: Vec<(String, String)>, body: Op
     Ok((code, text))
 }
 
-/// A small file into memory (profile pictures, share-page thumbnails); 15 s timeout, one try
+/// A small file into memory (profile pictures, share-page thumbnails). A picture is here in a tenth of a second or two; a
+/// line that went dead while it waited in the pool never answers, so the first try gets 4 s and the second, on a new line, 15 s
+/// (22 Dec 2026: a profile stood there without one picture for a long moment while the server answered at once)
 pub fn get_bytes(url: &str) -> Result<Vec<u8>, String> {
-    // one client for all of them: a page's pictures come over the same connection, not a new one (with its own
+    get_within(url, [Duration::from_secs(4), Duration::from_secs(15)])
+}
+
+fn get_within(url: &str, tries: [Duration; 2]) -> Result<Vec<u8>, String> {
+    // one client for all of them: a page's pictures come over the same connections, not a new one (with its own
     // secure handshake) per picture
     static C: std::sync::OnceLock<reqwest::blocking::Client> = std::sync::OnceLock::new();
     let c = match C.get() {
@@ -62,11 +68,30 @@ pub fn get_bytes(url: &str) -> Result<Vec<u8>, String> {
             C.get_or_init(|| c)
         }
     };
-    let resp = c.get(url).send().map_err(describe)?;
-    if !resp.status().is_success() {
-        return Err(format!("{url} answered {}", resp.status().as_u16()));
+    let get = |wait: Duration| -> Result<(u16, Vec<u8>), String> {
+        let r = c.get(url).timeout(wait).send().map_err(describe)?;
+        Ok((r.status().as_u16(), r.bytes().map_err(|e| e.to_string())?.to_vec()))
+    };
+    let t = std::time::Instant::now();
+    let r = get(tries[0]).or_else(|_| get(tries[1]));
+    slow(t.elapsed(), r.is_ok());
+    match r? {
+        (200..=299, b) => Ok(b),
+        (n, _) => Err(format!("{url} answered {n}")),
     }
-    resp.bytes().map(|b| b.to_vec()).map_err(|e| e.to_string())
+}
+
+/// one line a minute at most when pictures take long, so a log shows whether it was the way to the server
+fn slow(took: Duration, came: bool) {
+    static LAST: std::sync::Mutex<Option<std::time::Instant>> = std::sync::Mutex::new(None);
+    if took < Duration::from_secs(2) {
+        return;
+    }
+    let mut l = LAST.lock().unwrap_or_else(|e| e.into_inner());
+    if l.is_none_or(|t| t.elapsed() > Duration::from_secs(60)) {
+        *l = Some(std::time::Instant::now());
+        log_line(&format!("pictures: one took {:.1} s{}", took.as_secs_f32(), if came { "" } else { " and didn't come" }));
+    }
 }
 
 /// Download to a file (3 tries; a stalled one gives up after 60 s without data)
@@ -113,11 +138,19 @@ pub fn ec_call(method: &str, path: &str, token: &str, body: Option<serde_json::V
     if !token.is_empty() {
         h.push(("authorization".into(), format!("Bearer {token}")));
     }
-    let (code, json) = match request(method, &format!("{api}{path}"), h, body.map(|b| b.to_string()), 30) {
+    let body = body.map(|b| b.to_string());
+    let ask = || request(method, &format!("{api}{path}"), h.clone(), body.clone(), 30);
+    let mut got = ask();
+    // the server itself failed: nearly always over in a moment. Only what reads is asked again, a change may have gone through
+    if method == "GET" && matches!(got, Ok((500.., _))) {
+        std::thread::sleep(Duration::from_millis(1200));
+        got = ask();
+    }
+    let (code, json) = match got {
         Ok(r) => r,
         Err(e) => {
             log_line(&format!("echo cloud: {api}{path} unreachable: {e}"));
-            return Err("Couldn't reach Echo Cloud - check your internet".into());
+            return Err("Couldn't reach Echo Cloud. Check your internet.".into());
         }
     };
     let v: serde_json::Value = serde_json::from_str(&json).unwrap_or(serde_json::Value::Null);
@@ -336,4 +369,33 @@ pub fn slint_copy(text: &str) -> bool {
         },
     )
     .unwrap_or(false)
+}
+
+#[cfg(test)]
+mod slow_line {
+    use std::io::{Read, Write};
+    use std::time::{Duration, Instant};
+
+    /// the first line takes the question and never answers (one that died in the pool); the second one answers
+    #[test]
+    fn a_picture_on_a_dead_line_is_asked_for_again() {
+        let l = std::net::TcpListener::bind("127.0.0.1:0").expect("a port");
+        let url = format!("http://{}/a.jpg", l.local_addr().expect("its number"));
+        std::thread::spawn(move || {
+            let mut dead = vec![];
+            for (n, c) in l.incoming().flatten().enumerate() {
+                let mut c = c;
+                let _ = c.read(&mut [0; 1024]);
+                if n == 0 {
+                    dead.push(c);
+                } else {
+                    let _ = c.write_all(b"HTTP/1.1 200 OK\r\ncontent-length: 3\r\nconnection: close\r\n\r\nabc");
+                }
+            }
+        });
+        let t = Instant::now();
+        let got = super::get_within(&url, [Duration::from_millis(300), Duration::from_secs(5)]);
+        assert_eq!(got.as_deref(), Ok(&b"abc"[..]));
+        assert!(t.elapsed() < Duration::from_secs(3), "it waited {:?}", t.elapsed());
+    }
 }

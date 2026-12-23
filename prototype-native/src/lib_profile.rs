@@ -12,9 +12,8 @@ use std::rc::Rc;
 use std::time::{Duration, Instant};
 
 const PF_COLORS: [&str; 8] = ["#7c5cff", "#2fa8e0", "#2fbf86", "#f07a1a", "#e0609e", "#d0505a", "#ffd23f", "#8a96a8"];
-const PAGE: &str = "https://echoclip.link/u/";
 
-fn hex(s: &str) -> slint::Color {
+pub fn hex(s: &str) -> slint::Color {
     let h = s.trim_start_matches('#');
     let v = u32::from_str_radix(h, 16).unwrap_or(0x7c5cff);
     slint::Color::from_rgb_u8((v >> 16) as u8, (v >> 8) as u8, v as u8)
@@ -43,7 +42,7 @@ fn have(url: &str) -> Option<Image> {
 }
 
 /// a picture from the internet (decoded on the worker thread), then handed to the UI as RGBA; only fetched once
-fn fetch(url: String, done: impl FnOnce(Image) + 'static) {
+pub fn fetch(url: String, done: impl FnOnce(Image) + 'static) {
     if url.is_empty() {
         return;
     }
@@ -152,6 +151,16 @@ pub fn open(a: &AppWindow) {
     }
 }
 
+/// a clip was shared or isn't any more (cloud/links.rs): the list of links is asked for again, now or when the page opens
+pub fn links_changed(a: &AppWindow) {
+    if a.get_view() == "settings" && a.global::<crate::Pf>().get_state() == "ready" {
+        a.global::<crate::Pf>().set_open_link(-1);
+        refresh(a);
+    } else {
+        LAST.with(|l| if let Some(x) = l.borrow_mut().as_mut() { x.1 = x.1.checked_sub(FRESH).unwrap_or(x.1) });
+    }
+}
+
 fn account() -> String {
     rec().map(|r| r.settings().ec_email).unwrap_or_default()
 }
@@ -194,8 +203,8 @@ fn ask(a: &AppWindow, all: bool, keep: bool) {
         let p = a.global::<crate::Pf>();
         let v = match res {
             Ok(v) => v,
-            // no internet for a moment: the page we have stays
-            Err(_) if !all && mine => return,
+            // no answer for a moment: the page we have stays, and what's typed on it
+            Err(_) if mine && (!all || keep) && p.get_state() == "ready" => return,
             Err(e) => {
                 p.set_err(e.into());
                 p.set_state("error".into());
@@ -259,18 +268,17 @@ fn fill(a: &AppWindow, v: &Value, keep: bool) {
         p.set_ring2(ring(1));
         p.set_ring3(ring(2));
         p.set_ring_square(hp.square);
-        p.set_badges(ModelRc::new(VecModel::from(
-            pr["badges"].as_array().cloned().unwrap_or_default().iter()
-                .map(|b| {
-                    let t = |k: &str| b[k].as_str().unwrap_or("").to_string();
-                    let n = |v: &Value| v.as_i64().unwrap_or(0);
-                    let when = crate::badge_when::when(&t("id"), n(&b["at"]), n(&v["supporter_since"]), n(&pr["created"]))
-                        .map(|(text, at, day)| crate::i18n::tr(text).replace("{}", &crate::badge_when::date(at, day)))
-                        .unwrap_or_default();
-                    PfBadge { name: crate::i18n::tr(&t("name")).into(), about: crate::i18n::tr(&t("about")).into(), when: when.into(), icon: icon_path(&t("icon")).into(), col: hex(&t("color")) }
-                })
-                .collect::<Vec<_>>(),
-        )));
+        let (since, made) = (v["supporter_since"].as_i64().unwrap_or(0), pr["created"].as_i64().unwrap_or(0));
+        let (marks, pics): (Vec<_>, Vec<_>) = pr["badges"].as_array().into_iter().flatten().map(|b| crate::lib_badges::of(b, since, made)).unzip();
+        let marks = Rc::new(VecModel::from(marks));
+        p.set_badges(marks.clone().into());
+        // a badge with a picture of its own shows its icon until that is here
+        for (i, url) in pics.into_iter().enumerate() {
+            let marks = marks.clone();
+            fetch(url.unwrap_or_default(), move |img| {
+                if let Some(b) = marks.row_data(i) { marks.set_row_data(i, PfBadge { pic: img, has_pic: true, ..b }); }
+            });
+        }
         p.set_since(match pr["created"].as_i64().unwrap_or(0) {
             0 => String::new(),
             t => chrono::DateTime::from_timestamp(t, 0).map(|d| crate::i18n::tr("here since {}").replace("{}", &crate::badge_when::in_lang(&d.with_timezone(&chrono::Local), false))).unwrap_or_default(),
@@ -372,7 +380,7 @@ fn fill(a: &AppWindow, v: &Value, keep: bool) {
 }
 
 /// 950, 1.2k, 34k, 1.5M
-fn short(n: u64) -> String {
+pub fn short(n: u64) -> String {
     let one = |x: f64, u: &str| format!("{x:.1}").trim_end_matches(".0").to_string() + u;
     match n {
         0..=999 => n.to_string(),
@@ -383,7 +391,7 @@ fn short(n: u64) -> String {
 }
 
 /// Only what a drawing is made of: the server's path goes into the window as it is.
-fn icon_path(d: &str) -> String {
+pub fn icon_path(d: &str) -> String {
     if d.len() < 600 && d.chars().all(|c| c.is_ascii_digit() || " .,-MmLlHhVvCcSsQqTtAaZz".contains(c)) { d.into() } else { String::new() }
 }
 
@@ -415,7 +423,7 @@ fn act(a: &AppWindow, what: &str, arg: String) {
         "make" => {
             let color = crate::library::echo_settings().and_then(|v| v["theme_accent"].as_str().map(String::from)).filter(|c| c.starts_with('#')).unwrap_or_else(|| "#7c5cff".into());
             call(a, "POST", "/profile", json!({ "handle": p.get_handle().as_str(), "name": p.get_name().as_str(), "bio": "", "color": color }), |a, _| {
-                crate::toast(a, "Profile made - add a picture and pin some clips")
+                crate::toast(a, "Profile made. Now add a picture and some clips.")
             });
         }
         // the profile and Your page in one go: the profile first (a taken @name stops it there)
@@ -481,7 +489,8 @@ fn act(a: &AppWindow, what: &str, arg: String) {
             });
         }
         "pic-x" => call(a, "POST", "/profile/avatar", json!({ "remove": true }), |_, _| {}),
-        "view" => crate::open_url(&format!("{PAGE}{}", p.get_saved_handle())),
+        // the page itself inside Echo; the address next to it opens the website's
+        "view" => page::open(a, &p.get_saved_handle()),
         // names, passwords, view limits and the Community page are set on the website
         "links" => crate::web_hand::open("/links"),
         // featured clip, boxes, background, banner and moving picture are set on the website too
@@ -501,17 +510,10 @@ fn act(a: &AppWindow, what: &str, arg: String) {
             }
         }
         "unshare" => {
-            let w = a.as_weak();
-            crate::cloud::unshare_rel(a, arg, move |_, ok| {
-                if let Some(a) = w.upgrade() {
-                    if ok {
-                        a.global::<crate::Pf>().set_open_link(-1);
-                        refresh(&a);
-                    }
-                }
-            });
+            crate::cloud::unshare_rel(a, arg);
         }
         "web" => crate::open_url(&arg),
+        "at" => crate::lib_net::copy_text(&arg).unwrap_or_else(|e| crate::toast(a, e)),
         "copy" => match crate::lib_net::copy_text(&arg) {
             Ok(()) => crate::toast(a, "Link copied"),
             Err(e) => crate::toast(a, e),
@@ -562,6 +564,906 @@ fn day_of(t: i64) -> String {
         return String::new();
     }
     chrono::DateTime::from_timestamp(t, 0).map(|d| d.with_timezone(&chrono::Local).format("%-d %b").to_string()).unwrap_or_default()
+}
+
+/// A person's page inside Echo: fetches the server's list (GET /app/page), hands it to ui/page_view.slint through
+/// pagelook.rs, and does what a press on the page asks for. Pictures come only while they're near the window and are let go
+/// again further away; everything goes when the page closes, so with no page open this costs nothing.
+pub mod page {
+    use crate::community::turns;
+    use crate::page_acts::flow;
+    use crate::pagelook::{self as look, Icons, Pics};
+    use crate::page_acts::{clips_path, decode, parse, Act, SITE};
+    use crate::page_vid::{self, Moving};
+    use crate::{AppWindow, Pf, Pg, PgClip, PgPic, S};
+    use serde_json::{json, Value};
+    use slint::{ComponentHandle, Image, Model, ModelRc, VecModel};
+    use std::cell::RefCell;
+    use std::collections::HashMap;
+    use std::rc::Rc;
+    use std::sync::Arc;
+    use std::time::Duration;
+
+    /// pictures fetched at the same time
+    const AT_ONCE: usize = 4;
+    /// what the fetched files may take together; over it they're fetched again when they come back into sight
+    const KEEP: usize = 12_000_000;
+    /// game icons and small faces stay once they're here: every card of a game shows the same icon, so one that scrolls
+    /// away mustn't take it from the others
+    const SMALL: u32 = 72;
+    /// a page's list is 2 to 8 KB; anything this big isn't one
+    const LIST_MAX: usize = 400_000;
+
+    struct Slot {
+        path: String,
+        most: u32,
+        wanted: bool,
+        busy: bool,
+        tries: u8,
+    }
+
+    struct Page {
+        /// goes up with every page: an answer for an older one is dropped
+        gen: u64,
+        u: String,
+        before: Vec<String>,
+        slots: Vec<Slot>,
+        pics: Rc<VecModel<PgPic>>,
+        files: HashMap<String, Arc<Vec<u8>>>,
+        busy: usize,
+        icons: Icons,
+        clips: Rc<VecModel<PgClip>>,
+        all: flow::All,
+        asked: u32,
+        /// the follower list's places: a new list lets the old one's pictures go
+        fan_slots: Vec<i32>,
+        /// the game and order the clips on screen were asked with
+        shown: (String, String),
+        /// the window was hidden for a while: the pictures went, they come back with the window
+        resting: bool,
+        fans: u64,
+        back: Option<Moving>,
+        face: Option<Moving>,
+        playing: Option<Moving>,
+        blur: (i32, f32),
+        song: (String, String),
+        mpv: Option<crate::page_song::Player>,
+        _tick: slint::Timer,
+    }
+
+    thread_local! {
+        static PAGE: RefCell<Option<Page>> = const { RefCell::new(None) };
+        static NEXT: std::cell::Cell<u64> = const { std::cell::Cell::new(1) };
+        /// the last lists the server sent (2 to 8 KB each), so a page that was open before shows at once
+        static LISTS: RefCell<Vec<(String, Value)>> = const { RefCell::new(vec![]) };
+        /// whose list is on its way
+        static ASKED: RefCell<Vec<String>> = const { RefCell::new(vec![]) };
+    }
+    fn with<T>(f: impl FnOnce(&mut Page) -> T) -> Option<T> {
+        PAGE.with(|p| p.borrow_mut().as_mut().map(f))
+    }
+    /// the same page is still open
+    fn still(gen: u64) -> bool {
+        with(|p| p.gen == gen) == Some(true)
+    }
+    fn model<T: Clone + 'static>(v: Vec<T>) -> ModelRc<T> {
+        ModelRc::new(VecModel::from(v))
+    }
+    fn token() -> String {
+        crate::rec_core::rec().map(|r| r.settings().ec_token).unwrap_or_default()
+    }
+
+    pub fn wire(app: &AppWindow) {
+        from_env(app);
+        let g = app.global::<Pg>();
+        let w = app.as_weak();
+        g.on_act(move |what, arg| {
+            if let (Some(a), Some(x)) = (w.upgrade(), parse(&what, &arg)) {
+                act(&a, x);
+            }
+        });
+        let w = app.as_weak();
+        g.on_light(crate::page_glow::image);
+        g.set_spot(crate::page_glow::spot());
+        g.on_want(move |i, on| {
+            // after this frame: the page is being laid out right now
+            let w = w.clone();
+            slint::Timer::single_shot(Duration::ZERO, move || {
+                if let Some(a) = w.upgrade() {
+                    want(&a, i, on);
+                }
+            });
+        });
+    }
+
+    /// test hook: ECHO_PERSON=<name> opens that page 2 s after start (with ECHO_PAGE=settings:profile), ECHO_PERSON_Y=<px>
+    /// scrolls it down 3 s later
+    fn from_env(app: &AppWindow) {
+        let Ok(u) = std::env::var("ECHO_PERSON") else { return };
+        let w = app.as_weak();
+        slint::Timer::single_shot(Duration::from_secs(2), move || {
+            let Some(a) = w.upgrade() else { return };
+            open(&a, &u);
+            let w = a.as_weak();
+            slint::Timer::single_shot(Duration::from_secs(3), move || {
+                if let (Some(a), Some(y)) = (w.upgrade(), std::env::var("ECHO_PERSON_Y").ok().and_then(|y| y.parse().ok())) {
+                    a.global::<Pg>().set_go_to(y);
+                }
+            });
+        });
+    }
+
+    /// the page is one of Community's, over Home: the way back and what opens from it are Community's too
+    fn over_home(a: &AppWindow) -> bool {
+        a.get_view() == "home" && !a.global::<crate::Co>().get_page().is_empty()
+    }
+    pub fn over(a: &AppWindow, u: &str) {
+        show(a, u, vec![]);
+        a.global::<Pg>().set_back(true);
+    }
+
+    /// show @u's page, over Settings > Echo Profile, or in Community when that is on
+    pub fn open(a: &AppWindow, u: &str) {
+        if crate::community::mode::shows("link") {
+            return crate::copy::home::person(a, u);
+        }
+        let before = with(|p| {
+            let mut b = std::mem::take(&mut p.before);
+            if p.u != u {
+                b.push(p.u.clone());
+            }
+            b
+        })
+        .unwrap_or_default();
+        show(a, u, before);
+    }
+
+    fn show(a: &AppWindow, u: &str, before: Vec<String>) {
+        lay(a, u, before);
+        load(a, u);
+    }
+
+    /// an empty page for @u, open
+    fn lay(a: &AppWindow, u: &str, before: Vec<String>) -> u64 {
+        page_vid::end();
+        let gen = NEXT.with(|n| n.replace(n.get() + 1));
+        let tick = slint::Timer::default();
+        let w = a.as_weak();
+        tick.start(slint::TimerMode::Repeated, Duration::from_millis(500), move || {
+            if let Some(a) = w.upgrade() {
+                beat(&a);
+            }
+        });
+        let g = a.global::<Pg>();
+        empty(a);
+        g.set_back(!before.is_empty());
+        g.set_handle(u.into());
+        g.set_mine(a.global::<Pf>().get_saved_handle() == u);
+        g.set_edit(crate::community::mode::shows("prof"));
+        g.set_signed_in(!token().is_empty());
+        g.set_live(moves(a));
+        let (pics, clips) = (Rc::new(VecModel::default()), Rc::new(VecModel::default()));
+        g.set_pics(pics.clone().into());
+        g.set_clips(clips.clone().into());
+        let page = Page { gen, u: u.into(), before, slots: vec![], pics, files: HashMap::new(), busy: 0, icons: Icons::new(), clips, all: Default::default(), asked: 1, fan_slots: vec![], shown: (String::new(), "new".into()), resting: false, fans: 0, back: None, face: None, playing: None, blur: (-1, 0.0), song: Default::default(), mpv: None, _tick: tick };
+        // dropped outside the borrow: a song that still plays stops here
+        let old = PAGE.with(|p| p.borrow_mut().replace(page));
+        drop(old);
+        g.set_open(true);
+        gen
+    }
+
+    const NOBODY: &str = "Nobody has that @name";
+
+    /// the mouse is on the way to @u's page: its list is asked for already
+    /// `again` = the page is open and something about it or me changed
+    pub fn warm(a: &AppWindow, u: &str, again: bool) {
+        if again {
+            a.global::<Pg>().set_signed_in(!token().is_empty());
+            account(a, u);
+        }
+        if again || !LISTS.with(|l| l.borrow().iter().any(|(h, _)| h == u)) {
+            ask(a, u);
+        }
+    }
+
+    fn ask(a: &AppWindow, u: &str) {
+        if ASKED.with(|x| x.borrow().iter().any(|h| h == u)) {
+            return;
+        }
+        ASKED.with(|x| x.borrow_mut().push(u.into()));
+        let (w, u) = (a.as_weak(), u.to_string());
+        let path = format!("/app/page?u={u}&v={}", look::KNOWS);
+        crate::lib_net::bg(move || get(&path), move |r| {
+            ASKED.with(|x| x.borrow_mut().retain(|h| *h != u));
+            if let Some(a) = w.upgrade() {
+                got(&a, &u, r);
+            }
+        });
+    }
+
+    /// @u's list came. A page that shows its last list already is drawn again only when more than a number changed
+    fn got(a: &AppWindow, u: &str, r: Result<Value, String>) {
+        let open = with(|p| (p.u == u).then_some(p.gen)).flatten();
+        let ready = a.global::<Pg>().get_state() == "ready";
+        match r {
+            Ok(v) if v["look"].is_object() && v["parts"].is_array() => {
+                let old = LISTS.with(|l| {
+                    let mut l = l.borrow_mut();
+                    let old = l.iter().position(|(h, _)| h == u).map(|i| l.remove(i).1);
+                    l.push((u.into(), v.clone()));
+                    if l.len() > 8 {
+                        l.remove(0);
+                    }
+                    old
+                });
+                if open.is_none() {
+                    return;
+                }
+                if !ready {
+                    fill(a, &v);
+                } else if old.is_none_or(|o| look::steady(&o) != look::steady(&v)) {
+                    let (before, files) = with(|p| (std::mem::take(&mut p.before), std::mem::take(&mut p.files))).unwrap_or_default();
+                    let g = a.global::<Pg>();
+                    let (back, mine, follows, blocked) = (g.get_back(), g.get_mine(), g.get_follows(), g.get_blocked());
+                    lay(a, u, before);
+                    with(|p| p.files = files);
+                    g.set_back(back);
+                    g.set_mine(mine);
+                    g.set_follows(follows);
+                    g.set_blocked(blocked);
+                    fill(a, &v);
+                }
+            }
+            _ if open.is_none() => {}
+            // a server without this list yet: its own page does it
+            Ok(_) => {
+                if over_home(a) { crate::copy::home::back(a) } else { close(a) }
+                crate::open_url(&format!("{SITE}/u/{u}"));
+            }
+            // the page that was here is better than none, except when nobody has that name any more
+            Err(e) if ready && e != NOBODY => {}
+            Err(e) => {
+                LISTS.with(|l| l.borrow_mut().retain(|(h, _)| h != u));
+                let g = a.global::<Pg>();
+                g.set_err(crate::i18n::tr(&e).into());
+                g.set_state("error".into());
+            }
+        }
+    }
+
+    fn load(a: &AppWindow, u: &str) {
+        match LISTS.with(|l| l.borrow().iter().find(|(h, _)| h == u).map(|x| x.1.clone())) {
+            Some(v) => fill(a, &v),
+            None => a.global::<Pg>().set_state("loading".into()),
+        }
+        ask(a, u);
+        account(a, u);
+    }
+
+    /// what I am to this person: it's my page, I follow them, I blocked them
+    fn account(a: &AppWindow, u: &str) {
+        let g = a.global::<Pg>();
+        let t = token();
+        if t.is_empty() {
+            g.set_mine(false);
+            g.set_follows(false);
+            g.set_blocked(false);
+            return;
+        }
+        // what the other pages know already, until the answer is here
+        if crate::community::state::with(|s| s.follows(u)) {
+            g.set_follows(true);
+        }
+        // for the page, not for this drawing of it: an edited page is drawn again before the answer is here
+        let (of, key) = (u.to_string(), format!("@{u}"));
+        let busy = turns::busy(&key);
+        let was = (g.get_follows(), g.get_blocked());
+        crate::lib_net::call_ui(a, "GET", &format!("/account?u={u}"), t, None, move |a, r| {
+            let (Some(true), Ok(v)) = (with(|p| p.u == of), r) else { return };
+            let g = a.global::<Pg>();
+            g.set_mine(v["handle"].as_str().is_some_and(|h| g.get_handle() == h));
+            crate::lib_profile_look::team::role(a, v["level"].as_str().unwrap_or(""), v["open"].as_u64().unwrap_or(0));
+            // Follow or Block pressed meanwhile: the answer is from before that
+            if !busy && !turns::busy(&key) && was == (g.get_follows(), g.get_blocked()) {
+                g.set_follows(v["follows"] == true);
+                g.set_blocked(v["blocked"] == true);
+            }
+        });
+    }
+
+    /// one open question to the server, without the account: a page looks the same to everybody. An answer that isn't JSON is Null
+    fn get(path: &str) -> Result<Value, String> {
+        let (code, t) = crate::lib_net::request("GET", &format!("{}{path}", crate::lib_net::ec_api()), vec![], None, 20).map_err(|_| "Couldn't reach Echo Cloud. Check your internet.".to_string())?;
+        if t.len() > LIST_MAX {
+            return Err("Couldn't open this page.".into());
+        }
+        let v: Value = serde_json::from_str(&t).unwrap_or(Value::Null);
+        match v["error"].as_str() {
+            Some(e) => Err(e.into()),
+            None if code >= 300 => Err("Couldn't open this page.".into()),
+            None => Ok(v),
+        }
+    }
+
+    fn fill(a: &AppWindow, v: &Value) {
+        let g = a.global::<Pg>();
+        let parts = v["parts"].as_array().cloned().unwrap_or_default();
+        let of = |k: &str| parts.iter().find(|p| p["k"] == k).cloned().unwrap_or(Value::Null);
+        let (h, c) = (of("head"), of("clips"));
+        let mut pics = Pics::default();
+        let l = look::look(&v["look"], &v["sizes"], &mut pics);
+        let (games, icons) = look::games(&c, &mut pics);
+        let face = pics.add(&h["avatar"], 256);
+        // a moving picture without a still keeps an empty place for its frames
+        let face = if face < 0 && look::path(&h["moving"]).is_some() { pics.empty() } else { face };
+        let (bands, newer) = look::bands(&v["parts"], &v["look"], &mut pics, &icons);
+        let mut clips: Vec<PgClip> = c["clips"].as_array().map(|x| x.iter().take(60).map(|x| look::clip(x, None, &mut pics, &icons)).collect()).unwrap_or_default();
+        flow::lay(&mut clips, 0);
+        g.set_clips_shown(clips.len() as i32);
+        let song = &h["song"];
+        let (file, link) = (look::path(&song["file"]).unwrap_or_default(), song["url"].as_str().filter(|u| u.starts_with("https://")).unwrap_or("").to_string());
+        let sf = a.window().scale_factor();
+        let blur = v["look"]["page"]["blur"].as_f64().unwrap_or(0.0).clamp(0.0, 40.0) as f32;
+        let api = crate::lib_net::ec_api();
+        let even = |x: f32| ((x / 2.0) as u32 * 2).max(16);
+        with(|p| {
+            p.all.heard(1, "new", &clips, c["more"] == true);
+            add_slots(p, pics);
+            p.icons = icons;
+            p.clips.set_vec(clips);
+            p.fans = h["counts"]["followers"].as_u64().unwrap_or(0);
+            p.blur = (l.pic, blur);
+            // a blurred background is small: nobody sees the difference and it costs a quarter
+            p.back = look::path(&v["look"]["page"]["video"]).map(|u| Moving { url: format!("{api}{u}"), size: if blur > 0.0 { (480, 270) } else { (960, 540) }, blur: blur * 0.4, slot: l.pic });
+            p.face = look::path(&h["moving"]).map(|u| Moving { url: format!("{api}{u}"), size: (even(118.0 * sf), even(118.0 * sf)), blur: 0.0, slot: face });
+            p.song = (file.clone(), link.clone());
+        });
+        let name: String = h["name"].as_str().unwrap_or("").chars().filter(|c| !c.is_control()).take(40).collect();
+        let made = h["since"].as_i64().unwrap_or(0);
+        g.set_avatar(face);
+        g.set_letter(name.chars().next().unwrap_or('?').to_uppercase().to_string().into());
+        g.set_low(look::low(&name));
+        crate::community::state::with(|s| s.names.insert(h["handle"].as_str().unwrap_or("").into(), name.clone()));
+        g.set_name(name.into());
+        g.set_bio(h["bio"].as_str().unwrap_or("").chars().filter(|c| !c.is_control() || *c == '\n').take(400).collect::<String>().into());
+        g.set_since(crate::i18n::tr("here since {}").replace("{}", &crate::badge_when::date(made, true)).into());
+        badges(&g, &h, made);
+        g.set_counts(h["counts"].is_object());
+        let n = |k: &str| crate::lib_profile::short(h["counts"][k].as_u64().unwrap_or(0));
+        g.set_views(n("views").into());
+        g.set_clips_n(n("clips").into());
+        g.set_fans(n("followers").into());
+        g.set_links(model(look::links(&h)));
+        crate::page_song::show(&g, song, &file, &link);
+        g.set_games(model(games));
+        g.set_more(c["more"] == true);
+        g.set_newer(newer || v["more"].as_u64().unwrap_or(0) > 0);
+        let once = [l.banner, l.pic, face];
+        g.set_look(l);
+        g.set_bands(model(bands));
+        g.set_state("ready".into());
+        // drawn again, these keep their place in the list, so the screen sees nothing new and doesn't ask for them
+        once.into_iter().filter(|i| *i >= 0).for_each(|i| want(a, i, true));
+        if parts.iter().any(|p| p["k"] == "wall") {
+            if let Some(u) = with(|p| p.u.clone()) {
+                crate::lib_profile_look::wall::load(a, &u);
+            }
+        }
+    }
+
+    fn badges(g: &Pg, h: &Value, made: i64) {
+        crate::lib_badges::fill(h["badges"].as_array().into_iter().flatten(), h["premiumSince"].as_i64().unwrap_or(0), made, |m| g.set_badges(m));
+    }
+
+    // ---------- pictures ----------
+    fn add_slots(p: &mut Page, pics: Pics) {
+        for (path, most) in pics.list.into_iter().skip(p.slots.len()) {
+            p.slots.push(Slot { path, most, wanted: false, busy: false, tries: 0 });
+            p.pics.push(PgPic::default());
+        }
+    }
+
+    fn want(a: &AppWindow, i: i32, on: bool) {
+        with(|p| {
+            let Some(s) = p.slots.get_mut(i as usize) else { return };
+            if !on && s.most <= SMALL && !s.path.is_empty() {
+                return;
+            }
+            s.wanted = on;
+            if on {
+                s.tries = 0;
+            } else {
+                p.pics.set_row_data(i as usize, PgPic::default());
+            }
+        });
+        pump(a);
+    }
+
+    /// these places are done with (their list went away)
+    fn let_go(p: &mut Page, slots: Vec<i32>) {
+        for i in slots {
+            p.slots[i as usize].wanted = false;
+            p.pics.set_row_data(i as usize, PgPic::default());
+        }
+    }
+
+    /// fetch the next ones that are in sight and not here yet
+    fn pump(a: &AppWindow) {
+        let sf = a.window().scale_factor().clamp(1.0, 2.0);
+        loop {
+            let next = with(|p| {
+                if p.busy >= AT_ONCE {
+                    return None;
+                }
+                let i = (0..p.slots.len()).find(|&i| {
+                    let s = &p.slots[i];
+                    s.wanted && !s.busy && s.tries < 2 && !s.path.is_empty() && !p.pics.row_data(i).is_some_and(|x| x.has)
+                })?;
+                p.busy += 1;
+                p.slots[i].busy = true;
+                let blur = if p.blur.0 == i as i32 { p.blur.1 } else { 0.0 };
+                Some((p.gen, i, p.slots[i].path.clone(), p.slots[i].most, p.files.get(&p.slots[i].path).cloned().or_else(|| crate::community::pics::file(&p.slots[i].path)), blur))
+            })
+            .flatten();
+            let Some((gen, i, path, most, have, blur)) = next else { return };
+            let url = format!("{}{path}", crate::lib_net::ec_api());
+            let most = if most >= 960 { most } else { (most as f32 * sf) as u32 };
+            let w = a.as_weak();
+            crate::lib_net::bg(
+                move || {
+                    let bytes = match have {
+                        Some(b) => b,
+                        None => Arc::new(crate::lib_net::get_bytes(&url).ok()?),
+                    };
+                    Some((decode(&bytes, most, blur)?, bytes))
+                },
+                move |r| {
+                    let Some(a) = w.upgrade().filter(|_| still(gen)) else { return };
+                    with(|p| {
+                        p.busy = p.busy.saturating_sub(1);
+                        p.slots[i].busy = r.is_none();
+                        match r {
+                            Some((px, bytes)) => {
+                                if p.files.values().map(|b| b.len()).sum::<usize>() > KEEP {
+                                    p.files.clear();
+                                }
+                                p.files.insert(path, bytes);
+                                // scrolled away meanwhile: the file is kept, the picture isn't. A moving one is already playing
+                                if p.slots[i].wanted && !p.pics.row_data(i).is_some_and(|x| x.has) {
+                                    p.pics.set_row_data(i, PgPic { img: px.image(), has: true });
+                                }
+                            }
+                            None => p.slots[i].tries += 1,
+                        }
+                    });
+                    // didn't come: the second try waits a moment, the internet may be back by then
+                    if with(|p| p.slots[i].busy) == Some(true) {
+                        let w = a.as_weak();
+                        slint::Timer::single_shot(Duration::from_secs(4), move || {
+                            if let Some(a) = w.upgrade().filter(|_| still(gen)) {
+                                with(|p| p.slots[i].busy = false);
+                                pump(&a);
+                            }
+                        });
+                    }
+                    pump(&a);
+                },
+            );
+        }
+    }
+
+    fn frame(i: i32, img: Image) {
+        with(|p| {
+            if p.slots.get(i as usize).is_some_and(|s| s.wanted) {
+                p.pics.set_row_data(i as usize, PgPic { img, has: true });
+            }
+        });
+    }
+
+    /// twice a second while a page is open: gone from the screen = closed, behind another window = nothing moves
+    fn beat(a: &AppWindow) {
+        if !over_home(a) && (a.get_view() != "settings" || a.global::<S>().get_sec() != "profile") {
+            close(a);
+            return;
+        }
+        let g = a.global::<Pg>();
+        let live = moves(a);
+        if g.get_live() != live {
+            g.set_live(live);
+        }
+        if g.get_state() != "ready" {
+            return;
+        }
+        // back on screen, in front or not: the pictures rest() let go come again
+        if with(|p| p.resting) == Some(true) && a.window().is_visible() && !a.window().is_minimized() {
+            with(|p| p.resting = false);
+            pump(a);
+        }
+        let job = with(|p| {
+            let seen = |p: &Page, m: &Option<Moving>| m.as_ref().and_then(|m| p.slots.get(m.slot as usize)).is_some_and(|s| s.wanted);
+            let next = if live { page_vid::pick(p.back.clone(), seen(p, &p.back), p.face.clone(), seen(p, &p.face)) } else { None };
+            if next == p.playing {
+                return None;
+            }
+            p.playing = next.clone();
+            Some(next)
+        })
+        .flatten();
+        match job {
+            Some(Some(m)) => {
+                let (w, i) = (a.as_weak(), m.slot);
+                page_vid::start(m, move |f| {
+                    let _ = w.upgrade_in_event_loop(move |_| {
+                        if let Some(img) = f.take() {
+                            frame(i, img);
+                        }
+                    });
+                });
+            }
+            Some(None) => page_vid::stop(),
+            None => {}
+        }
+        let over = with(|p| {
+            p.mpv.as_ref()?.tick(&g).then(|| p.mpv.take())
+        })
+        .flatten();
+        if over.is_some() {
+            g.set_song_on(false);
+        }
+    }
+
+    // ---------- closing ----------
+    /// the page's values back to nothing, so nothing of the last one shows and nothing is held
+    fn empty(a: &AppWindow) {
+        let g = a.global::<Pg>();
+        g.set_state("".into());
+        g.set_bands(model(vec![]));
+        g.set_clips(model(vec![]));
+        g.set_games(model(vec![]));
+        g.set_links(model(vec![]));
+        g.set_badges(model(vec![]));
+        g.set_pics(model(vec![]));
+        crate::lib_profile_look::wall::shut(a);
+        g.set_people(model(vec![]));
+        for f in [Pg::set_game, Pg::set_song, Pg::set_fans_state, Pg::set_fans_note, Pg::set_name, Pg::set_bio, Pg::set_err] {
+            f(&g, "".into());
+        }
+        g.set_sort("new".into());
+        for f in [Pg::set_more, Pg::set_busy, Pg::set_newer, Pg::set_follows, Pg::set_blocked, Pg::set_song_on] {
+            f(&g, false);
+        }
+        g.set_avatar(-1);
+    }
+
+    /// the window is hidden for a while: the pictures and their files go, the page stays where it is and a song plays on
+    pub fn rest() {
+        let was = with(|p| {
+            p.files.clear();
+            p.playing = None;
+            for i in 0..p.slots.len() {
+                p.pics.set_row_data(i, PgPic::default());
+            }
+            p.resting = true;
+        });
+        if was.is_some() {
+            page_vid::end();
+        }
+    }
+
+    /// do the backgrounds and effects on people's pages move now?
+    fn moves(a: &AppWindow) -> bool {
+        crate::hover_vid::may_play(a) && a.global::<crate::T>().get_motion() && crate::community::mode::wants("co_move")
+    }
+
+    /// a moderator changed something about `h`: their page is drawn anew when it's the open one
+    pub fn moderated(a: &AppWindow, h: &str) {
+        if with(|p| p.u == h) == Some(true) { a.global::<Pg>().invoke_act("retry".into(), "".into()) }
+    }
+
+    /// Echo quits: the song's player ends before the window goes, and the moving picture's file is gone for sure
+    pub fn quit(a: &AppWindow) {
+        close(a);
+        page_vid::end_now();
+    }
+
+    pub fn close(a: &AppWindow) {
+        let old = PAGE.with(|p| p.borrow_mut().take());
+        if old.is_none() {
+            return;
+        }
+        drop(old);
+        page_vid::end();
+        a.global::<Pg>().set_open(false);
+        empty(a);
+    }
+
+    /// closed by a press: Settings gets the keys back, or they'd be dropped until the next click
+    fn close_back(a: &AppWindow) {
+        close(a);
+        crate::focus::back(a);
+    }
+
+    // ---------- presses ----------
+    fn act(a: &AppWindow, x: Act) {
+        let g = a.global::<Pg>();
+        let Some((gen, u)) = with(|p| (p.gen, p.u.clone())) else { return };
+        match x {
+            Act::Close | Act::Back if over_home(a) => crate::copy::home::back(a),
+            Act::Close => close_back(a),
+            Act::Back => match with(|p| (p.before.pop(), std::mem::take(&mut p.before))) {
+                Some((Some(last), rest)) => show(a, &last, rest),
+                _ => close_back(a),
+            },
+            Act::Web => crate::open_url(&format!("{SITE}/u/{u}")),
+            Act::Copy => match crate::lib_net::copy_text(&format!("{SITE}/u/{u}")) {
+                Ok(()) => crate::toast(a, "Link copied"),
+                Err(e) => crate::toast(a, e),
+            },
+            Act::At(t) => crate::lib_net::copy_text(&t).unwrap_or_else(|e| crate::toast(a, e)),
+            Act::Customise => crate::web_hand::open("/customize"),
+            Act::Edit => (close(a), crate::cloud::open_settings_at(a, "profile")).1,
+            Act::Report => crate::open_url(&format!("{SITE}/report?u={u}")),
+            Act::Clip(id) if over_home(a) => crate::copy::home::clip(a, id),
+            Act::Clip(id) => crate::open_url(&format!("{SITE}/s/{id}")),
+            Act::Link(l) => crate::open_url(&l),
+            Act::Profile(p) => open(a, &p),
+            Act::Retry => show(a, &u, with(|p| std::mem::take(&mut p.before)).unwrap_or_default()),
+            Act::Follow => follow(a, gen, &u),
+            Act::Block => block(a, gen, &u),
+            Act::Fans => fans(a, gen, &u),
+            Act::FansClose => {
+                g.set_fans_state("".into());
+                g.set_people(model(vec![]));
+                with(|p| {
+                    let old = std::mem::take(&mut p.fan_slots);
+                    let_go(p, old);
+                });
+            }
+            Act::Song => song(a, None),
+            Act::Volume(v, keep) => {
+                g.set_song_vol(v as i32);
+                with(|p| p.mpv.as_ref().iter().for_each(|m| m.volume(v)));
+                if keep {
+                    crate::page_song::keep(v);
+                }
+            }
+            Act::SongTo(to) => {
+                g.set_song_part(to);
+                // not started yet: it starts there
+                if with(|p| p.mpv.as_ref().map(|m| m.seek(to))).flatten().is_none() { song(a, Some(to)); }
+            }
+            Act::Wall => crate::lib_profile_look::wall::load(a, &u),
+            Act::Game(name) => {
+                g.set_game(name.as_str().into());
+                let sort = g.get_sort().to_string();
+                // every clip is here already: nothing to wait for
+                match with(|p| p.all.of(&p.clips.iter().collect::<Vec<_>>(), &name, &sort)).flatten() {
+                    Some(list) => {
+                        with(|p| (p.asked, p.shown) = (1, (name, sort)));
+                        g.set_busy(false);
+                        g.set_more(false);
+                        show_clips(a, list);
+                    }
+                    None => clips(a, gen, &u, 1),
+                }
+            }
+            Act::Sort(s) => {
+                g.set_sort(s.into());
+                clips(a, gen, &u, 1);
+            }
+            // pressed twice: the first answer isn't here yet
+            Act::More if g.get_busy() => {}
+            Act::More => {
+                let next = with(|p| p.asked + 1).unwrap_or(2);
+                clips(a, gen, &u, next);
+            }
+        }
+    }
+
+    /// the list is these clips now: the ones that stay slide there
+    fn show_clips(a: &AppWindow, list: Vec<PgClip>) {
+        let g = a.global::<Pg>();
+        g.set_flow(true);
+        g.set_clips_shown(list.len() as i32);
+        with(|p| {
+            let mut had: Vec<PgClip> = p.clips.iter().collect();
+            if had.len() > flow::MOST {
+                let gone = had.iter().filter(|c| !c.shown && c.pic >= 0).map(|c| c.pic).collect();
+                had.retain(|c| c.shown);
+                let_go(p, gone);
+                p.all.forget();
+                p.clips.set_vec(had.clone());
+            }
+            for (i, c) in flow::turn(&had, list).into_iter().enumerate() {
+                if i < had.len() { p.clips.set_row_data(i, c); } else { p.clips.push(c); }
+            }
+        });
+    }
+
+    /// the clips of a game, in an order, or the next sixty
+    fn clips(a: &AppWindow, gen: u64, u: &str, page: u32) {
+        let g = a.global::<Pg>();
+        g.set_busy(true);
+        let (game, sort) = (g.get_game().to_string(), g.get_sort().to_string());
+        let path = clips_path(u, &game, &sort, page);
+        let w = a.as_weak();
+        crate::lib_net::bg(move || get(&path), move |r| {
+            let Some(a) = w.upgrade().filter(|_| still(gen)) else { return };
+            let g = a.global::<Pg>();
+            // another game or order was picked while this one was on its way
+            if g.get_game() != game.as_str() || g.get_sort() != sort.as_str() {
+                return;
+            }
+            g.set_busy(false);
+            let c = r.and_then(|v| v["parts"].as_array().and_then(|p| p.iter().find(|p| p["k"] == "clips")).cloned().ok_or("Couldn't open this page.".into()));
+            let c = match c {
+                Ok(c) => c,
+                Err(e) => {
+                    // the old clips stay, so their game and order are the picked ones again ("More" goes on from them)
+                    if let Some((game, sort)) = with(|p| p.shown.clone()) {
+                        g.set_game(game.into());
+                        g.set_sort(sort.into());
+                    }
+                    crate::toast(&a, crate::i18n::tr(&e));
+                    return;
+                }
+            };
+            let more = c["more"] == true;
+            let n = with(|p| {
+                // places go on from the ones the page has: a picture's place never changes hands
+                let mut pics = Pics { list: vec![(String::new(), 0); p.slots.len()] };
+                let had: Vec<PgClip> = p.clips.iter().collect();
+                let mut new: Vec<PgClip> = c["clips"].as_array().into_iter().flatten().take(60).map(|x| {
+                    let was = pics.list.len();
+                    let c = look::clip(x, None, &mut pics, &p.icons);
+                    // a clip that keeps its row keeps its picture too
+                    if flow::keeps(&had, &c.id) { pics.list.truncate(was); }
+                    c
+                }).collect();
+                add_slots(p, pics);
+                if game.is_empty() { p.all.heard(page, &sort, &new, more); } else if sort != p.shown.1 { p.all.forget(); }
+                (p.asked, p.shown) = (page, (game, sort));
+                if page > 1 {
+                    let mut now: Vec<PgClip> = had.into_iter().filter(|c| c.shown).collect();
+                    now.sort_by_key(|c| c.at);
+                    now.append(&mut new);
+                    new = now;
+                }
+                new
+            });
+            show_clips(&a, n.unwrap_or_default());
+            g.set_more(more);
+        });
+    }
+
+    fn need_account(a: &AppWindow) -> Option<String> {
+        let t = token();
+        if t.is_empty() {
+            crate::toast(a, "Sign in to Echo Cloud first (Settings → Cloud)");
+            return None;
+        }
+        Some(t)
+    }
+
+    fn follow(a: &AppWindow, gen: u64, u: &str) {
+        let Some(t) = need_account(a) else { return };
+        let show = move |a: &AppWindow, on: bool| {
+            let g = a.global::<Pg>();
+            if !still(gen) || g.get_follows() == on {
+                return;
+            }
+            let n = with(|p| {
+                p.fans = if on { p.fans + 1 } else { p.fans.saturating_sub(1) };
+                p.fans
+            });
+            g.set_follows(on);
+            g.set_fans(crate::lib_profile::short(n.unwrap_or(0)).into());
+        };
+        crate::home_inbox::people::follow(a, t, u, !a.global::<Pg>().get_follows(), Rc::new(show));
+    }
+
+    fn block(a: &AppWindow, gen: u64, u: &str) {
+        let Some(t) = need_account(a) else { return };
+        let on = !a.global::<Pg>().get_blocked();
+        let u2 = u.to_string();
+        let send = move |a: &AppWindow| {
+            crate::lib_net::call_ui(a, "POST", "/block", t, Some(json!({ "handle": u2, "on": on })), move |a, r| {
+                if r.is_ok() {
+                    crate::home_inbox::people::blocked(a, &u2, on);
+                }
+                if !still(gen) {
+                    return;
+                }
+                match r {
+                    Ok(_) => {
+                        let g = a.global::<Pg>();
+                        g.set_blocked(on);
+                        if on {
+                            g.set_follows(false);
+                        }
+                    }
+                    Err(e) => crate::toast(a, crate::i18n::tr(&e)),
+                }
+            });
+        };
+        if on {
+            let title = crate::i18n::tr("Block {}?").replace("{}", &format!("@{u}"));
+            crate::confirm_box(a, &title, "They can't like or comment on your clips or your wall anymore and stop following you. You can undo it here.", "Block", send);
+        } else {
+            send(a);
+        }
+    }
+
+    fn fans(a: &AppWindow, gen: u64, u: &str) {
+        let g = a.global::<Pg>();
+        g.set_people(model(vec![]));
+        g.set_fans_note("".into());
+        g.set_fans_state("loading".into());
+        let path = format!("/u/{u}/followers");
+        let w = a.as_weak();
+        crate::lib_net::bg(move || get(&path), move |r| {
+            let Some(a) = w.upgrade().filter(|_| still(gen)) else { return };
+            let g = a.global::<Pg>();
+            if g.get_fans_state() != "loading" {
+                return;
+            }
+            match r {
+                Ok(v) => {
+                    let list = v["people"].as_array().cloned().unwrap_or_default();
+                    let people = with(|p| {
+                        let mut pics = Pics { list: vec![(String::new(), 0); p.slots.len()] };
+                        let from = pics.list.len() as i32;
+                        let out: Vec<_> = list.iter().take(300).map(|x| person(x, &mut pics)).collect();
+                        let old = std::mem::replace(&mut p.fan_slots, (from..pics.list.len() as i32).collect());
+                        let_go(p, old);
+                        add_slots(p, pics);
+                        out
+                    })
+                    .unwrap_or_default();
+                    let hidden = v["hidden"].as_u64().unwrap_or(0);
+                    g.set_fans_note(match (people.is_empty(), hidden) {
+                        (true, 0) => crate::i18n::tr("Nobody follows this page yet."),
+                        (true, _) => crate::i18n::tr("Their followers chose not to be shown."),
+                        (false, 1) => crate::i18n::tr("And 1 more who keeps it private."),
+                        (false, 0) => String::new(),
+                        (false, n) => crate::i18n::tr("And {} more who keep it private.").replace("{}", &n.to_string()),
+                    }.into());
+                    g.set_people(model(people));
+                }
+                Err(e) => g.set_fans_note(crate::i18n::tr(&e).into()),
+            }
+            g.set_fans_state("ready".into());
+        });
+    }
+
+    fn person(x: &Value, pics: &mut Pics) -> crate::PgPerson {
+        let name = x["name"].as_str().unwrap_or("");
+        crate::PgPerson {
+            handle: x["handle"].as_str().unwrap_or("").into(),
+            letter: name.chars().next().unwrap_or('?').to_uppercase().to_string().into(),
+            name: name.into(),
+            pic: pics.add(&x["avatar"], 72),
+            col: look::color(&x["color"]),
+        }
+    }
+
+    /// The person's own song plays here, and only after a press; one on Spotify, YouTube or SoundCloud opens there.
+    fn song(a: &AppWindow, from: Option<f32>) {
+        let g = a.global::<Pg>();
+        let Some((file, link)) = with(|p| p.song.clone()) else { return };
+        if file.is_empty() {
+            crate::open_url(&link);
+            return;
+        }
+        if let Some(on) = with(|p| p.mpv.as_ref().map(|m| m.press())).flatten() {
+            g.set_song_on(on);
+            return;
+        }
+        let Some(m) = crate::page_song::Player::start(&format!("{}{file}", crate::lib_net::ec_api()), g.get_song_vol() as u32, from) else { return };
+        with(|p| p.mpv = Some(m));
+        g.set_song_on(true);
+    }
 }
 
 #[cfg(test)]

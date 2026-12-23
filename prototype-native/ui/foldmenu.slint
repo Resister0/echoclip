@@ -1,7 +1,7 @@
 // 10 Nov 2026: the sidebar folder's right-click menu in Echo's own dark #ectx look (Echo's
 // folderCtx -> ctxMenu), like the card's menu (library.slint CardMenu). It was Slint's ContextMenuArea: an OS menu on
 // Windows, Slint's fluent menu on Linux. Same lines and actions as before.
-import { T } from "theme.slint";
+import { T, MenuIn } from "theme.slint";
 import { CtxRow, CtxSep, CtxIc } from "ctxmenu.slint";
 import { EdgeLight } from "edgelight.slint";
 import { Ic } from "theme.slint";
@@ -44,7 +44,7 @@ export component FolderMenu inherits Rectangle {
                 reject
             }
         }
-        body := Rectangle {
+        body := MenuIn {
             width: min(460px, max(220px, vl.preferred-width)); // 21 Dec 2026: as the clip menu (long Spanish lines)
             height: vl.preferred-height;
             background: T.panel;

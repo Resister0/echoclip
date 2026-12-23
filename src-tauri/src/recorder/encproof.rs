@@ -72,9 +72,8 @@ pub(super) fn forget() {
 impl super::Recorder {
     /// Right after ffmpeg was ended, while its pieces and its words are still there.
     pub(super) fn judge_run(&self) {
-        let wrote = std::fs::read_dir(&self.buf_dir).is_ok_and(|d| {
-            d.flatten().any(|e| e.path().extension().is_some_and(|x| x == "ts") && e.metadata().is_ok_and(|m| m.len() > 0))
-        });
+        // (a piece in memory only exists once something came)
+        let wrote = super::membuf::list(&self.buf_dir).is_ok_and(|v| v.iter().any(|(_, p)| std::fs::metadata(p).map_or(true, |m| m.len() > 0)));
         let log = std::fs::read(super::log_path()).unwrap_or_default();
         let from = log.len().min(LOG_FROM.load(Ordering::Relaxed) as usize);
         ended(&Run {

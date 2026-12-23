@@ -97,6 +97,23 @@ async function numbers(env, userId, id) {
 const view = (x) => ({ id: x.id, name: x.slug || "", title: x.title || x.key.split("/").pop().replace(/\.mp4$/i, ""), game: x.game ?? folderGame(x.key), path: x.key.split("/").slice(2).join("/"),
   created: x.created, expires: x.expires, thumb: !!x.thumb, dur: x.dur || 0, views: x.views || 0, password: !!x.pw, max_views: x.max_views || 0, opens: x.opens || 0, hidden: !!x.hidden,
   public: x.public === 1 && !x.hidden && !x.gate, locked: x.public < 0, talk: !!x.talk, likes: x.likes || 0, comments: x.comments || 0, about: x.about || "" });
+/// Echo asks how often its links were watched: which of them are gone? One that ran out, or one nobody has any more. A link
+/// of another account isn't "gone", so signing in to a second account never makes Echo forget the first one's links.
+export async function goneLinks(env, user, ids) {
+  const gone = [];
+  for (let i = 0; i < ids.length; i += 90) {
+    const part = ids.slice(i, i + 90);
+    const rows = ((await env.DB.prepare(`SELECT id, user_id, expires FROM shares WHERE id IN (${part.map(() => "?").join(",")})`).bind(...part).all()).results) || [];
+    const has = new Map(rows.map((r) => [r.id, r]));
+    for (const id of part) { const r = has.get(id); if (!r || (r.user_id === user.id && r.expires && r.expires < now())) gone.push(id); }
+  }
+  return gone;
+}
+/// the file one of my links plays: a clip's own page only knows the link
+export async function keyOfLink(env, user, id) {
+  const r = await env.DB.prepare("SELECT key FROM shares WHERE id = ? AND user_id = ? AND hidden = 0").bind(String(id).slice(0, 40), user.id).first();
+  return r ? r.key : "";
+}
 export async function myLinks(env, user, premium) {
   const rows = ((await env.DB.prepare("SELECT * FROM shares WHERE user_id = ? AND kind != 'image' AND (expires = 0 OR expires > ?) ORDER BY created DESC LIMIT 1000").bind(user.id, now()).all()).results) || [];
   return { premium, links: rows.map(view), ...(premium ? await numbers(env, user.id) : {}) };
@@ -158,3 +175,18 @@ export async function linkSave(env, user, premium, b, reserved) {
   }
   return { ok: true, link: view(await env.DB.prepare("SELECT * FROM shares WHERE id = ?").bind(row.id).first()) };
 }
+
+/// "Stop sharing" for a clip whose file waits for the daily cleanup: its row stays that long, so it leaves the Community page here,
+/// with its likes and comments. A moderator's no (-1) stays a no.
+export async function endLinks(env, user, ids, at) {
+  if (!ids.length) return;
+  await env.DB.batch(ids.flatMap((id) => [
+    env.DB.prepare("UPDATE shares SET expires = ?, public = MIN(public, 0) WHERE id = ? AND user_id = ?").bind(at, id, user.id),
+    env.DB.prepare("DELETE FROM likes WHERE share_id = ?").bind(id),
+    env.DB.prepare("DELETE FROM comments WHERE share_id = ?").bind(id),
+  ]));
+}
+
+/// A new link for a clip that had one. If the old one had ended, the clip is only a link again: being on the Community page is a new choice
+export const openAgain = (env, id, expires, at) =>
+  env.DB.prepare("UPDATE shares SET public = CASE WHEN expires > 0 AND expires <= ?1 THEN MIN(public, 0) ELSE public END, expires = ?2 WHERE id = ?3").bind(at, expires, id).run();

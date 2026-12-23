@@ -17,6 +17,17 @@ use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
+pub mod links;
+
+/// A clip was shared or isn't any more: everything that shows it is drawn again, and a cloud menu that is open for a clip
+/// closes, its rows were made for how it was
+pub fn links_changed(a: &AppWindow) {
+    a.global::<Cm>().set_open(false);
+    sync_ui(a);
+    crate::copy::home::changed_there(a);
+    crate::lib_profile::links_changed(a);
+}
+
 fn rec() -> Option<&'static Recorder> {
     crate::rec_core::rec()
 }
@@ -28,7 +39,7 @@ pub fn token() -> String {
     cfg().ec_token
 }
 
-fn cfg() -> echo_core::settings::Settings {
+pub fn cfg() -> echo_core::settings::Settings {
     rec().map(|r| r.settings()).unwrap_or_else(echo_core::settings::Settings::load)
 }
 
@@ -132,7 +143,7 @@ pub fn job(a: &AppWindow, title: &str, rel: Option<String>, work: impl FnOnce(&d
 }
 
 /// audit (9 Nov): Echo's cloud_upload_cancel - a Cancel on upload boxes (stops the upload that's running)
-fn cancel_upload_btn(id: i32) {
+pub fn cancel_upload_btn(id: i32) {
     crate::prog_btn(id, "Cancel", || {
         if echo_core::recorder::LINK_STAGE.load(Ordering::Relaxed) || !echo_core::recorder::UP_PROGRESS.lock().map(|p| p.rel.is_empty()).unwrap_or(true) {
             echo_core::recorder::cancel_upload(); // the clip this box shows; other uploads go on
@@ -151,33 +162,6 @@ pub fn quick(a: &AppWindow, msg: &str, work: impl FnOnce() -> Result<String, Str
             done(&a, r)
         }
     });
-}
-
-fn shared_rels() -> HashSet<String> {
-    links_where(|_| true)
-}
-
-/// links in your own cloud (no Echo Cloud object, "key" empty in links.json) - "Stop sharing"
-/// deletes their share copy, also without Echo Cloud, or says how to end a link to the clip itself
-fn own_shared_rels() -> HashSet<String> {
-    links_where(|e| e["key"].as_str().is_none_or(|k| k.is_empty()))
-}
-
-/// how many days the clip's share link was made for (0 = never ends), None = no link
-fn link_days(rel: &str) -> Option<u32> {
-    let l = lib()?;
-    let m: serde_json::Map<String, serde_json::Value> = serde_json::from_str(&std::fs::read_to_string(l.thumbs_dir.join("links.json")).ok()?).ok()?;
-    let want = rel.replace('\\', "/").to_lowercase();
-    m.iter().find(|(k, _)| k.replace('\\', "/").to_lowercase() == want).and_then(|(_, e)| e["days"].as_u64()).map(|d| d as u32)
-}
-
-fn links_where(keep: impl Fn(&serde_json::Value) -> bool) -> HashSet<String> {
-    let Some(l) = lib() else { return HashSet::new() };
-    std::fs::read_to_string(l.thumbs_dir.join("links.json"))
-        .ok()
-        .and_then(|s| serde_json::from_str::<serde_json::Map<String, serde_json::Value>>(&s).ok())
-        .map(|m| m.iter().filter(|(_, e)| keep(e)).map(|(k, _)| k.replace('\\', "/").to_lowercase()).collect())
-        .unwrap_or_default()
 }
 
 // ---------- the cloud menu ----------
@@ -312,12 +296,12 @@ pub fn menu(a: &AppWindow, idx: usize, only_link: bool) {
     let cm = a.global::<Cm>();
     cm.set_title(c.shown.as_str().into());
     // a shared clip shows its link's own lifetime (picking another changes it); otherwise the default from Settings
-    cm.set_def_days(link_days(&rel_of(&c)).unwrap_or(cfg().link_days) as i32);
+    cm.set_def_days(links::of(&rel_of(&c)).map_or(cfg().link_days, |l| l.days) as i32);
     // the clip on top of the menu: its picture and where it stands
     let pic = l.thumb_img(idx);
     cm.set_has_thumb(pic.is_some());
     cm.set_thumb(pic.unwrap_or_default());
-    let shared = shared_rels().contains(&rel_of(&c).to_lowercase());
+    let shared = links::of(&rel_of(&c)).is_some();
     let views = if shared { views_of(&rel_of(&c)) } else { 0 };
     let share_part = match (shared, views) {
         (false, _) => String::new(),
@@ -339,6 +323,10 @@ pub fn menu(a: &AppWindow, idx: usize, only_link: bool) {
     };
     cm.set_status(if on() { status.into() } else { "".into() });
     cm.set_status_link(only_link);
+    // Settings > Community: no Post in the Library's menu (one that is posted can still be edited there)
+    let no_post = a.get_view() != "home" && !crate::community::mode::wants("co_share");
+    let post = if no_post && links::post_row(&rel_of(&c)) == 1 { 0 } else { links::post_row(&rel_of(&c)) };
+    cm.set_post(post);
     let mut items = vec![];
     if !on() {
         items.push(item("Set up the cloud first…", "setup", "main"));
@@ -363,12 +351,13 @@ pub fn menu(a: &AppWindow, idx: usize, only_link: bool) {
                 items.push(item("Save in the cloud", "upload", ""));
             }
             // only a clip that has a link - a backed up clip without one has nothing to stop
-            if (shared && has_ec()) || own_shared_rels().contains(&rel_of(&c).to_lowercase()) {
-                if has_ec() && crate::community::link_of(&rel_of(&c)).is_some() {
+            if (shared && has_ec()) || links::of(&rel_of(&c)).is_some_and(|l| l.own_cloud) {
+                if post == 0 && !no_post && has_ec() && crate::community::link_of(&rel_of(&c)).is_some() {
                     items.push(item("Post to the Community page", "community", ""));
                 }
                 items.push(item("Stop sharing", "unshare", ""));
             }
+            items.extend(has_ec().then(|| item("Share link settings", "linkset", "")));
             items.extend(warn);
         }
     }
@@ -377,16 +366,15 @@ pub fn menu(a: &AppWindow, idx: usize, only_link: bool) {
 }
 
 /// L key / Home "Share a link": the link straight away (default lifetime)
-/// Echo Profile: stop one share link by its clip's cloud place ("FiveM/x.mp4"), then `done` (true = removed)
-pub fn unshare_rel(a: &AppWindow, rel: String, done: impl FnOnce(&AppWindow, bool) + 'static) {
+/// Echo Profile and the cloud menu: stop one share link by its clip's cloud place ("FiveM/x.mp4")
+pub fn unshare_rel(a: &AppWindow, rel: String) {
     let Some(r) = rec() else { return };
     quick(a, "Removing the link…", move || r.cloud_unshare(&rel).map(|_| String::new()), move |a, res| {
         match &res {
             Ok(_) => crate::toast(a, "Link removed - it no longer works"),
             Err(e) => crate::toast(a, e.clone()),
         }
-        sync_ui(a);
-        done(a, res.is_ok());
+        links_changed(a);
     });
 }
 
@@ -462,7 +450,7 @@ fn copy_link_now(a: &AppWindow, idx: usize, days: Option<u32>) {
                 Err(_) if multi_filen && !local_only => filen_only(a),
                 Err(e) => crate::toast(a, e),
             }
-            sync_ui(a);
+            links_changed(a);
         },
     );
     if local_only {
@@ -511,7 +499,7 @@ fn menu_pick(a: &AppWindow, v: &str) {
                         Ok(x) => { crate::toast(a, if x == "link" { "Uploaded - link copied" } else { "Uploaded" }); if x == "link" { link_popup(a); } }
                         Err(e) => crate::toast(a, e),
                     }
-                    sync_ui(a);
+                    links_changed(a);
                 },
             );
         }
@@ -566,30 +554,32 @@ fn menu_pick(a: &AppWindow, v: &str) {
                     match res {
                         // a link that plays its own share copy keeps working (recorder.rs cloud_delete), so the card
                         // stays "Shared" - say so, or it looks like the delete didn't take
-                        Ok(_) if shared_rels().contains(&rel.to_lowercase()) => {
+                        Ok(_) if links::of(&rel).is_some() => {
                             crate::toast(a, "Deleted from the cloud. Its share link still works - Stop sharing ends it")
                         }
                         Ok(_) => crate::toast(a, "Deleted from the cloud"),
                         Err(e) => crate::toast(a, e),
                     }
-                    sync_ui(a);
+                    links_changed(a);
                 });
             };
             // a clip that's also on this PC asks only when it has a share link (Echo)
-            if only || shared_rels().contains(&rel_of(&c).to_lowercase()) {
+            if only || links::of(&rel_of(&c)).is_some() {
                 crate::confirm_box(a, "Delete from the cloud?", &msg, "Delete", go);
             } else {
                 go(a);
             }
         }
         "community" => crate::community::link_of(&rel).into_iter().for_each(|u| crate::copy::ask_public(a, u)),
-        "unshare" => quick(a, "Removing the link…", move || r.cloud_unshare(&rel).map(|_| String::new()), |a, res| {
-            match res {
-                Ok(_) => crate::toast(a, "Link removed - it no longer works"),
-                Err(e) => crate::toast(a, e),
-            }
-            sync_ui(a);
-        }),
+        "post" => crate::copy::post::one(a, idx),
+        "unshare" => unshare_rel(a, rel),
+        "linkset" => {
+            let s = a.global::<crate::S>();
+            s.set_query("".into()); // a search left in the box would show its results instead
+            s.invoke_search("".into());
+            open_settings(a);
+            s.set_at(crate::i18n::tr("Share links").to_uppercase().into());
+        }
         _ => {}
     }
 }
@@ -650,14 +640,14 @@ pub fn ensure_local(a: &AppWindow, idx: usize, then: impl FnOnce(&AppWindow, usi
 }
 
 /// An action on a cloud-only clip that needs its file. Echo's download-first actions (Copy, Copy ▾, Edit, Show in
-/// folder; the player's Frame, MP3, Trim, Share, Thumbnail…) download it and then run `redo`; the few that only make
+/// folder; the player's Frame, MP3, Trim, Thumbnail…) download it and then run `redo`; the few that only make
 /// sense on this PC say so. true = handled here (the caller stops).
 pub fn needs_local(a: &AppWindow, idx: usize, what: &str, redo: impl FnOnce(&AppWindow, usize) + 'static) -> bool {
     let Some(l) = lib() else { return false };
     if idx >= l.len() || !cloud_only(&l.clip(idx)) {
         return false;
     }
-    if what.starts_with("copy") || matches!(what, "folder" | "edit" | "cap" | "frame" | "thumb" | "audio" | "wav" | "gif" | "share" | "trim") {
+    if crate::cloud_live::fetches(what) {
         ensure_local(a, idx, redo);
         return true;
     }
@@ -831,10 +821,10 @@ pub fn plan_end_note() -> Option<(String, String)> {
     let me = ME.with(|m| m.borrow().clone())?;
     let now = chrono::Utc::now().timestamp();
     if let Some(d) = me["delete_at"].as_i64().filter(|t| *t > 0).and_then(day) {
-        return Some(("Echo Cloud is over your plan".into(), format!("{only} The oldest are removed on {d} - download them to keep them.")));
+        return Some(("Echo Cloud is over your plan".into(), format!("{only} The oldest are removed on {d}. Download them to keep them.")));
     }
     let d = me["ends"].as_i64().filter(|t| *t > now).and_then(day)?;
-    Some((format!("Your plan ends on {d}"), format!("{only} Above the free 5 GB, the oldest are removed 30 days after that.")))
+    Some((format!("Your plan ends on {d}"), format!("{only} If they take more than the free 5 GB, the oldest are removed 30 days after that.")))
 }
 
 /// downloads every cloud-only clip, one after another (the bottom box shows each one)
@@ -1176,14 +1166,21 @@ pub fn views_of(rel: &str) -> u64 {
     VIEWS.with(|v| v.borrow().get(&rel.to_lowercase()).copied().unwrap_or(0))
 }
 
-fn refresh_views() {
+pub fn refresh_views() {
     let Some(r) = rec() else { return };
     if cfg().ec_token.is_empty() || !crate::UI.with(|u| u.borrow().as_ref().and_then(|w| w.upgrade())).is_some_and(|a| crate::on_screen(&a)) {
         return; // signed out, or the window is hidden (nobody sees the numbers)
     }
-    crate::lib_net::bg(move || r.share_news().unwrap_or_default(), |(m, names)| {
-        crate::copy::site_names(names);
-        let m = m.into_iter().map(|(k, n)| (k.replace('\\', "/").to_lowercase(), n)).collect();
+    if let (true, Some(a)) = (links::ran_out(), crate::UI.with(|u| u.borrow().as_ref().and_then(|w| w.upgrade()))) {
+        links_changed(&a);
+    }
+    crate::lib_net::bg(move || r.share_news(), |news| {
+        let Ok(news) = news else { return }; // no answer isn't "nobody watched"
+        crate::copy::site_names(news.names);
+        if let (true, Some(a)) = (news.ended > 0, crate::UI.with(|u| u.borrow().as_ref().and_then(|w| w.upgrade()))) {
+            links_changed(&a);
+        }
+        let m = news.views.into_iter().map(|(k, n)| (k.replace('\\', "/").to_lowercase(), n)).collect();
         let changed = VIEWS.with(|v| *v.borrow() != m);
         VIEWS.with(|v| *v.borrow_mut() = m);
         // every card is drawn again, so only when a number changed
@@ -1215,7 +1212,7 @@ pub fn act(a: &AppWindow, store: &Rc<RefCell<crate::settings::Store>>, r: &Rc<dy
     match act {
         "ecsignout" => {
             let id = cfg().cloud_accounts.iter().find(|x| x.provider == "echocloud").map(|x| x.id);
-            crate::confirm_box(a, "Sign out of Echo Cloud?", "Your clips stay in Echo Cloud - sign in again with the same email to get them back.", "Sign out", move |a| {
+            crate::confirm_box(a, "Sign out of Echo Cloud?", "Your clips stay in Echo Cloud. Sign in again with the same email to get them back.", "Sign out", move |a| {
                 let Some(id) = id else { return };
                 quick(a, "Signing out…", move || rc.cloud_remove_account(id).map(|_| String::new()), move |a, res| {
                     match res {
@@ -1232,12 +1229,13 @@ pub fn act(a: &AppWindow, store: &Rc<RefCell<crate::settings::Store>>, r: &Rc<dy
         // Echo's ecPlans: Upgrade toggles the plan cards under the account line
         "ecplans" => plans::toggle(a, Rc::new(reload)),
         "ecdlall" => download_all(a),
+        "ecinvite" => crate::web_hand::open("/invite"),
         // Echo's #ecdel: type your email to confirm, then everything in Echo Cloud is deleted for good
         "ecdelete" => {
             let email = cfg().ec_email.trim().to_string();
-            let paid = cfg().cloud_accounts.iter().find(|x| x.provider == "echocloud").and_then(|x| space_of(x.id)).is_some_and(|(_, t, _)| t as f64 > 10.5e9) && !crate::ec_plan::gift();
+            let paid = cfg().cloud_accounts.iter().find(|x| x.provider == "echocloud").and_then(|x| space_of(x.id)).is_some_and(|(_, t, _)| crate::ec_plan::to_manage(t));
             let text = format!(
-                "Everything in Echo Cloud is deleted for good: all clips, share links and the account itself. Clips on this PC stay. {}Type your email address to confirm.",
+                "This deletes your Echo Cloud account with all its clips and share links for good. Clips on this PC stay. {}Type your email address to confirm.",
                 if paid { "Cancel your plan under Manage plan first. " } else { "" }
             );
             let ph = if email.is_empty() { "you@example.com".to_string() } else { email };
@@ -1270,7 +1268,7 @@ pub fn act(a: &AppWindow, store: &Rc<RefCell<crate::settings::Store>>, r: &Rc<dy
             crate::toast(a, "Syncing…");
         }
         "cloudoff" => {
-            crate::confirm_box(a, "Sign out of every cloud?", "Clips stay in the clouds and on this PC; Echo just stops syncing.", "Sign out", move |a| {
+            crate::confirm_box(a, "Sign out of every cloud?", "Clips stay in the clouds and on this PC. Echo stops syncing them.", "Sign out", move |a| {
                 quick(a, "Signing out…", move || {
                     rc.cloud_disconnect();
                     Ok(String::new())
@@ -1306,7 +1304,7 @@ pub fn act(a: &AppWindow, store: &Rc<RefCell<crate::settings::Store>>, r: &Rc<dy
 pub(crate) fn ec_email(a: &AppWindow, prefill: Option<String>, reload: Rc<dyn Fn()>) {
     let Some(rc) = rec() else { return };
     let prefill = prefill.unwrap_or_else(|| cfg().ec_email.trim().to_string());
-    crate::ask(a, "Sign in to Echo Cloud", "5 GB free, nothing to set up. You get a 6-digit code by email - no password.", &[("Cancel", "", ""), ("Send code", "ok", "primary")], Some("you@email.com"), "ok", move |a, v, email| {
+    crate::ask(a, "Sign in to Echo Cloud", "5 GB free. You get a 6-digit code by email and don't need a password.", &[("Cancel", "", ""), ("Send code", "ok", "primary")], Some("you@example.com"), "ok", move |a, v, email| {
         if v != "ok" {
             return;
         }
@@ -1331,7 +1329,7 @@ pub(crate) fn ec_email(a: &AppWindow, prefill: Option<String>, reload: Rc<dyn Fn
 /// Echo's drawEc code step: digits only, exactly 6; a wrong code asks again; "Other email" goes back.
 fn ec_code(a: &AppWindow, email: String, reload: Rc<dyn Fn()>) {
     let Some(rc) = rec() else { return };
-    let msg = format!("We emailed a code to {email}. It works for 10 minutes (check spam if it doesn't show up).");
+    let msg = format!("We emailed a code to {email}. It works for 10 minutes. Check your spam folder if you don't see it.");
     crate::ask(a, "Check your email", &msg, &[("Cancel", "", ""), ("Other email", "back", ""), ("Sign in", "ok", "primary")], Some("123456"), "ok", move |a, v, code| {
         if v == "back" {
             ec_email(a, Some(email), reload);
@@ -1372,7 +1370,7 @@ pub(crate) fn ec_discord(a: &AppWindow, reload: Rc<dyn Fn()>) {
     // only Cancel stops it: a click next to the box (coming back from the browser) just closes it, and Echo still
     // signs in by itself once the browser is done
     let Some((secret, hash)) = crate::rec_core::rec().and_then(|r| r.echocloud_discord_keys().ok()) else {
-        crate::toast(a, "Echo Cloud didn't sign you in - try again");
+        crate::toast(a, "Echo Cloud didn't sign you in. Try again.");
         return;
     };
     crate::ask(a, crate::discord_signin::TITLE, &crate::discord_signin::msg(&crate::discord_signin::code(&hash)), &[("Cancel", "cancel", "")], None, "", move |_, v, _| if v == "cancel" { cancel.store(true, std::sync::atomic::Ordering::Relaxed) });
@@ -1397,8 +1395,8 @@ thread_local! {
 /// Echo's CLOUD_FORMS: title, help, fields (key, placeholder, kind "" / "password" / "button", width px)
 fn form_of(p: &str) -> Option<(&'static str, &'static str, FormFields)> {
     Some(match p {
-        "filen" => ("Filen login", "Your login is stored (obscured) on this PC only. No account yet? Make one on filen.io first.", vec![("user", "Email", "", 160.0), ("pass", "Password", "password", 160.0), ("code", "2FA code (if on)", "", 120.0)]),
-        "mega" => ("MEGA login", "Your login is stored (obscured) on this PC only. No account yet? Make one on mega.nz first.", vec![("user", "Email", "", 160.0), ("pass", "Password", "password", 160.0), ("code", "2FA code (if on)", "", 120.0)]),
+        "filen" => ("Filen login", "Your login is only stored on this PC, in obscured form. If you don't have an account yet, make one on filen.io first.", vec![("user", "Email", "", 160.0), ("pass", "Password", "password", 160.0), ("code", "2FA code (if on)", "", 120.0)]),
+        "mega" => ("MEGA login", "Your login is only stored on this PC, in obscured form. If you don't have an account yet, make one on mega.nz first.", vec![("user", "Email", "", 160.0), ("pass", "Password", "password", 160.0), ("code", "2FA code (if on)", "", 120.0)]),
         "webdav" => (
             "WebDAV server (Nextcloud, ownCloud, a NAS…)",
             "Nextcloud: https://your.server/remote.php/dav/files/USERNAME. Synology / QNAP: turn on WebDAV in the NAS settings.",
@@ -1494,7 +1492,7 @@ fn connect(a: &AppWindow, provider: &str, reload: Rc<dyn Fn()>) {
 fn run_connect(a: &AppWindow, p: String, vals: Vals) {
     let Some(rc) = rec() else { return };
     let title = match p.as_str() {
-        "gdrive" | "pcloud" => "Log in in the browser window that opened…",
+        "gdrive" | "pcloud" => "Log in using the browser window that opened…",
         "filen" => "Connecting to Filen… (the first time downloads a small Filen tool)",
         _ => "Connecting…",
     };
@@ -1509,7 +1507,7 @@ fn run_connect(a: &AppWindow, p: String, vals: Vals) {
         move |a, res| {
             match res {
                 Ok(_) => {
-                    crate::toast(a, "Cloud added - syncing");
+                    crate::toast(a, "Cloud added. Syncing now.");
                     crate::rec_core::sync_soon();
                     close_form(a);
                 }
@@ -1575,7 +1573,8 @@ pub fn load_info(a: &AppWindow) {
     INFO_ASKED.with(|t| t.set(Some(Instant::now())));
     let ec = has_ec();
     crate::lib_net::bg(move || (serde_json::to_value(r.cloud_info()).unwrap_or_default(), if ec { r.echocloud_me().ok() } else { None }), move |(v, me)| {
-        let Some(_a) = w.upgrade() else { return };
+        let Some(a) = w.upgrade() else { return };
+        crate::cloud_live::invites::steps(&a, me.as_ref());
         INFO.with(|i| *i.borrow_mut() = Some(v.clone()));
         ME.with(|m| *m.borrow_mut() = me);
         INFO_AT.with(|t| t.set(Some(Instant::now())));
@@ -2142,7 +2141,7 @@ fn space_run(a: &AppWindow, del: bool) {
         let finish = |a: &AppWindow| {
             a.global::<Ecm>().set_busy(false);
             crate::rec_core::sync_soon();
-            sync_ui(a);
+            links_changed(a);
             space_forget(); // the list changed: fetch it again
             if a.global::<Ecm>().get_open() {
                 space_open(a);

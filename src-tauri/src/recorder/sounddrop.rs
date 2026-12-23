@@ -1,4 +1,4 @@
-//! The recorder's sound queue to ffmpeg (audio.rs Writer) when ffmpeg stops reading: the oldest sound goes after 8 s,
+//! The recorder's sound queue to ffmpeg (audio.rs Writer) when ffmpeg stops reading: the oldest sound goes after 14 s (8 s until 22 Dec 2026),
 //! and the recorder is restarted to put the sound back in step (16 Dec 2026, bug hunt R12). Moved out of audio.rs.
 
 use std::collections::VecDeque;

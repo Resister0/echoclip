@@ -44,7 +44,7 @@
 .themebtn:hover { color: var(--ink); }
 .themebtn svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
 .themepick { position: relative; display: flex; }
-.themes { position: absolute; right: 0; top: calc(100% + 12px); z-index: 60; width: 200px; display: grid; gap: 2px; padding: 6px; background: var(--p-surface); border: 1px solid var(--line); border-radius: var(--r-md); box-shadow: 0 18px 50px #0008; }
+.themes { position: absolute; right: 0; top: calc(100% + 12px); z-index: 60; width: 200px; display: grid; gap: 2px; padding: 6px; background: color-mix(in srgb, var(--p-surface) 72%, transparent); -webkit-backdrop-filter: blur(20px) saturate(1.3); backdrop-filter: blur(20px) saturate(1.3); border: 1px solid var(--line); border-radius: var(--r-md); box-shadow: 0 18px 50px #0008; }
 .themes[hidden] { display: none; }
 /* the language button: a globe + the language's short code, its list drops down like the theme list */
 .langpick { position: relative; }
@@ -53,7 +53,7 @@
 .langbtn svg { width: 17px; height: 17px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
 /* the capitals of "EN" sat a pixel above the globe's middle (21 Dec 2026) */
 .langbtn span { transform: translateY(1px); }
-.langpop { position: absolute; right: 0; top: calc(100% + 12px); z-index: 60; width: max-content; max-width: calc(100vw - 32px); max-height: calc(100vh - 110px); overflow-y: auto; display: grid; grid-auto-flow: column; grid-template-rows: repeat(10, auto); gap: 2px; padding: 6px; background: var(--p-surface); border: 1px solid var(--line); border-radius: var(--r-md); box-shadow: 0 18px 50px #0008; }
+.langpop { position: absolute; right: 0; top: calc(100% + 12px); z-index: 60; width: max-content; max-width: calc(100vw - 32px); max-height: calc(100vh - 110px); overflow-y: auto; display: grid; grid-auto-flow: column; grid-template-rows: repeat(10, auto); gap: 2px; padding: 6px; background: color-mix(in srgb, var(--p-surface) 72%, transparent); -webkit-backdrop-filter: blur(20px) saturate(1.3); backdrop-filter: blur(20px) saturate(1.3); border: 1px solid var(--line); border-radius: var(--r-md); box-shadow: 0 18px 50px #0008; }
 .langpop[hidden] { display: none; }
 .langpop a { padding: 8px 12px; border-radius: var(--r-sm); color: var(--muted); text-decoration: none; font-size: 14px; }
 .langpop a:hover { background: color-mix(in oklab, var(--ink) 7%, transparent); color: var(--ink); }
@@ -168,8 +168,12 @@
 .atop .apill { border:0; padding:3px 6px; }
 .atop .apill svg { width:10px; height:10px; }
 .atop .abtn { background:var(--a-panel); }
-.atop .abtn.pri { background:rgba(var(--accent-rgb),.16); border-color:rgba(var(--accent-rgb),.55); box-shadow:none; color:var(--ec-link); }
-.atop .abtn.pri:hover { background:rgba(var(--accent-rgb),.26); filter:none; }
+.atop .abtn.pri { background:rgba(var(--accent-rgb),.11); border-color:rgba(var(--accent-rgb),.3); box-shadow:none; color:inherit; }
+.atop .abtn.pri:hover { background:rgba(var(--accent-rgb),.18); border-color:rgba(var(--accent-rgb),.5); filter:none; }
+/* Record's dot gives under the mouse and sends one ring out, like the app's (barbtn.slint) */
+.atop .abtn .rec { position:relative; transition:transform .26s cubic-bezier(.3,1.5,.5,1); } .atop .abtn:active .rec { transform:scale(.6); transition-duration:.09s; }
+.atop .rec.go::after { content:""; position:absolute; inset:0; border-radius:50%; box-shadow:0 0 0 1.5px #fb5c7cbf; opacity:0; animation:recring .52s ease-out; }
+@keyframes recring { from { opacity:1; } to { opacity:0; transform:scale(2.4); } } @media (prefers-reduced-motion:reduce) { .atop .rec.go::after { animation:none; } }
 .arail { background:#0b0b0e; padding:12px 10px 10px; }
 .atabs { display:flex; gap:14px; padding:2px 6px 10px; margin-bottom:6px; border-bottom:1px solid var(--a-line); }
 .atab { color:var(--a-muted); font-weight:600; font-size:12.5px; padding-bottom:3px; border-bottom:2px solid transparent; cursor:pointer; }
@@ -372,6 +376,8 @@ html[data-ground] { --ground-bg: #17141f; --ground-surface: #201b2c; --ground-in
 
 /* big screens (echo-head.js zooms the page by --z): screen units are zoomed too, so every rule that sizes by the
    screen divides by --z again; the page then is one 1600x900 layout at 1920x1080 and at 2560x1440 */
+/* the page behind an open dialog stays where it is; the bar's place stays too, so nothing moves sideways */
+html:has(dialog:modal) { overflow: hidden; scrollbar-gutter: stable; }
 html[data-zoom] { --ly-screen: calc(100svh / var(--z) - var(--ly-nav)); --ly-fit: calc(100svh / var(--z) - var(--padt, 120px) - var(--padb, 72px) - var(--bar, 0px)); --ly-hero-h: calc(100svh / var(--z) - var(--nav, 72px) - var(--hgap, 48px) - var(--hpadb, 64px) - var(--bar, 0px)); }
 html[data-zoom] main > :is(section, .section), html[data-zoom] footer.closing { height: calc(var(--h, 1) * 100svh / var(--z)); }
 html[data-zoom] main > :is(.hero, .section--hero) { height: calc(100svh / var(--z)); }
@@ -888,12 +894,16 @@ html:not([data-motion="off"]) .ec-copy > div.hov { background: #1b1b20; }
 .ec-sl::after { top: 10px; height: 4px; border-radius: 2px 0 0 2px; width: var(--kx); }
 .ec-sl b { top: 1px; left: calc(var(--kx) - 8.5px); width: 17px; height: 22px; border: 0; border-radius: 0; transform: none; box-shadow: none;
   background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='17' height='22'%3E%3Cpath d='M7.13 2.68L14.39 2.68L9.57 18.47L2.32 18.47Z' fill='%2316161a' stroke='%237c5cff' stroke-width='2.5' stroke-linejoin='round'/%3E%3C/svg%3E") 0 0 / 17px 22px no-repeat; }
+/* a slider that isn't a volume (Bitrate): the editor's thin line and round ring (edpanel.slint RoundTrack) */
+.ec-sl.rnd::before { top: 11px; height: 3px; border-radius: 2px; background: #f5f5f71a; clip-path: none; }
+.ec-sl.rnd::after { top: 11px; height: 3px; border-radius: 2px; }
+.ec-sl.rnd b { top: 4px; left: calc(var(--kx) - 8px); width: 16px; height: 16px; box-sizing: border-box; border: 2.5px solid rgb(var(--accent-rgb, 124 92 255)); border-radius: 50%; background: #16161a; }
 .ec-au { width: 440px; }
 .ec-au__row em { color: #9d85ff; }
 .ec-au__row > span { min-width: 80px; }
 /* switches: squarer, with a square knob */
 .ec-sw { width: 40px; height: 22px; border-radius: 6px; background: #ffffff1a; }
-.ec-sw::after { width: 16px; height: 16px; border-radius: 6px; background: #6b6b76; }
+.ec-sw::after { width: 16px; height: 16px; border-radius: 3px; background: #a3a3a3; }
 .ec-sw.on { background: #7c5cff; }
 .ec-sw.on::after { left: 21px; background: #fff; }
 /* Storage window (was Tidy up) */
@@ -1267,6 +1277,11 @@ main > section.section.dx--flip:not(.dx--w) > .wrap { grid-template-columns: min
   /* a button or link changes colour under the mouse; :where = anything with a transition of its own keeps it */
   :where(a, button, summary, input, textarea) { transition: background-color .12s, color .12s, border-color .12s, box-shadow .12s; }
 
+  /* a row of a menu lights up at once and goes out slower, as in Echo: with both at the same speed the light dipped
+     each time the mouse went from one row to the next, and that looked like a flicker (22 Dec 2026) */
+  html:root :is(.mb__menu, .ac__pop, .langpop, .themes, .cl-sug, .ddm) :is(a, button, label, li) { transition: background-color .16s, color .16s; }
+  html:root :is(.mb__menu, .ac__pop, .langpop, .themes, .cl-sug, .ddm) :is(a, button, label, li):hover { transition-duration: .07s; }
+
   /* menus, lists and bars that are shown and hidden */
   html:root :is(.mb__menu, .ac__pop, .langpop, .themes, .cl-sug, .cz-bar) { transition: opacity .15s, transform .18s cubic-bezier(.2, .8, .2, 1), display .18s allow-discrete; }
   html:root :is(.mb__menu, .ac__pop, .langpop, .themes, .cl-sug)[hidden] { opacity: 0; transform: translateY(-6px); pointer-events: none; }
@@ -1294,6 +1309,8 @@ main > section.section.dx--flip:not(.dx--w) > .wrap { grid-template-columns: min
   /* from page to page: the header stays, the rest changes over; on the Community page the part under the tabs comes up */
   @view-transition { navigation: auto; }
   .nav { view-transition-name: site-nav; }
+  /* a piece with such a name hides the page from its own menus' blur: without it while one is open (23 Dec 2026) */
+  .nav:has(:is(.ac__pop, .langpop, .themes):not([hidden])) { view-transition-name: none; }
   ::view-transition-group(*) { animation-duration: .2s; } ::view-transition-old(*), ::view-transition-new(*) { animation-duration: .2s; }
   ::view-transition-old(site-nav) { display: none; } ::view-transition-new(site-nav), ::view-transition-group(site-nav) { animation: none; }
   ::view-transition-group(site-nav) { z-index: 9; }

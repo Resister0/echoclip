@@ -5,6 +5,7 @@
 
 slint::include_modules!();
 
+#[macro_use] #[path = "../../src-tauri/src/say.rs"] mod say; // eprintln! that can't crash; stays first
 mod autoclip;
 mod pcid; // 10 Dec 2026: the random install number for the update check's count
 mod motion; // 8 Dec 2026: Settings > Appearance > Animations
@@ -30,6 +31,10 @@ mod cloudtext;
 mod edmath;
 pub use folders::{open_folder, show_in_folder};
 mod gamecheck;
+mod lib_bar; // the clips list's scrollbar
+mod ed_keys; // keys on clips in the editor and its exports
+mod ed_cam; mod ed_place; mod ed_vertical; // 9:16: the webcam from the clip's picture on top, and the side panel's part
+mod ed_montage; // Quick montage: a few seconds of each picked clip
 mod ed_boxes; // 16 Dec 2026: the export's blur boxes go before the zoom, as the preview
 mod ed_detach;
 mod ed_srcpics; // 16 Dec 2026: timeline pictures for pieces from another file
@@ -49,6 +54,8 @@ mod ed_bench; // 11 Nov 2026: test hook ECHO_TL_BENCH - timeline scrolling, meas
 mod edui;
 mod library;
 mod lib_cards;
+mod navstep; // where somebody has been, for the mouse's back and forward buttons
+mod navlight; // the colours of the light on the sidebar's open row
 mod lib_del; // Echo's delete dialogs + progress
 mod lib_prefs; // remembered sort / view / filters, "Longest" probes lengths
 mod lib_thumbs; // 10 Nov: card pictures that were never made (black card)
@@ -78,11 +85,19 @@ mod link_gate;
 mod idle_rule;
 mod cloud_live; // cloud player overlay, background upload progress, space warnings
 mod setup;
+mod voicetest; // Settings > Capture Hotkeys > Voice: the Test voice button
 mod lib_color;
 mod lib_fx; // Settings > Appearance > Background effect
 mod file_name; // a clip's new name as a file name (quotes become curly ones)
 mod badge_when; // the date line over a profile badge
+mod lib_badges; // a profile's badges as the server sends them
 mod lib_profile; // Settings > Echo Profile editing
+mod page_acts; // what a press on a person's page does, its pictures
+mod getclip; // a clip from the Community page into the Downloads folder
+mod page_glow; // the light around a page's boxes
+mod page_song; // the song on a person's page
+mod page_vid; // a page's one moving picture
+mod pagelook; // a person's page: the server's list, checked
 mod lib_profile_look; // Echo Profile > Your page (featured clip, boxes, links, ...)
 mod profile_look; // the look's data and actions (no window code)
 mod mpv;
@@ -551,6 +566,7 @@ pub static HOVER_PLAY: std::sync::atomic::AtomicBool = std::sync::atomic::Atomic
 fn apply_theme(a: &AppWindow, st: &settings::Store) {
     a.global::<Lib>().set_cols_max(st.s("lib_cols").parse::<i32>().unwrap_or(4).clamp(2, 6));
     HOVER_PLAY.store(st.b("hover_play"), std::sync::atomic::Ordering::Relaxed);
+    mpv::ON_CPU.store(st.b("play_cpu"), std::sync::atomic::Ordering::Relaxed);
     let p = settings::theme_vars(&st.s("theme"), &st.s("theme_accent"), &st.s("theme_bg"), &st.s("theme_hi"));
     let t = a.global::<T>();
     t.set_bg(p.bg);
@@ -945,6 +961,7 @@ fn main() {
     notes_init(&app);
     // test hook: ECHO_NOTES_TEST=1 shows two progress boxes + messages at start (the stack must never overlap)
     // ECHO_NOTES_TEST=upload: one share-link upload box counting up like a real one (every 250 ms)
+    // ECHO_NOTES_TEST=long: one message over three lines with a button
     if std::env::var("ECHO_NOTES_TEST").as_deref() == Ok("upload") {
         let id = prog_box("Uploading and making a link…");
         prog_btn(id, "Cancel", || {});
@@ -958,6 +975,10 @@ fn main() {
             let what = "Making a smaller copy for Echo Cloud";
             prog_set(id, None, Some(&format!("{what}…")), Some(pct));
         });
+    } else if std::env::var("ECHO_NOTES_TEST").as_deref() == Ok("long") {
+        // one message that wraps to three lines, with its button (the button and its divider sit in the middle)
+        let long = "Exported as \"Clip 2026-12-21 20-48-48 (Echo) (edit)\" - press Edit on it later to change the project again"; // sample text
+        notes::say_act(notes::Kind::Done, long, "Show in folder", || {});
     } else if std::env::var("ECHO_NOTES_TEST").is_ok() {
         let shrink = prog_box("Making it fit Discord (10 MB)");
         prog_set(shrink, None, Some("42%"), Some(42.0));
@@ -1560,6 +1581,9 @@ fn main() {
                     }
                 });
             }
+            if id == "community" || id == "cloud" {
+                UI.with(|u| u.borrow().as_ref().and_then(|w| w.upgrade()).iter().for_each(copy::privacy::load));
+            }
         });
     }
     {
@@ -1581,8 +1605,8 @@ fn main() {
             if w.upgrade().is_some_and(|a| hk_len::custom(&a, &k, &v)) {
                 return; // the length list's "Custom…" asks first, then sets it
             }
-            if w.upgrade().is_some_and(|a| cloud::own_pick(&a, &k, &v)) {
-                return; // the "Own server…" menu pick, not a setting
+            if w.upgrade().is_some_and(|a| cloud::own_pick(&a, &k, &v) || copy::privacy::set(&a, &k, &v)) {
+                return; // the "Own server…" menu pick / Settings > Community's choices, not a setting
             }
             let msg = store.borrow_mut().set(&k, &v);
             if k.as_str() == "language" {
@@ -1678,7 +1702,7 @@ fn main() {
                 ask(
                     &a,
                     &format!("Remove {g}?"),
-                    "Remove = off the list (it comes back if Echo sees it as a game again). Not a game = never detected again.",
+                    "Remove takes it off the list. It comes back if Echo sees it as a game again. Not a game means Echo never detects it again.",
                     &[("Cancel", "", ""), ("Remove", "list", ""), ("Not a game", "never", "primary")],
                     None,
                     "",
@@ -1696,7 +1720,7 @@ fn main() {
                             st.games.retain(|n| !n.eq_ignore_ascii_case(&g));
                         }
                         r();
-                        toast(a, if never { format!("{g} won't be treated as a game anymore") } else { format!("Removed {g} (it comes back if Echo sees it as a game again)") });
+                        toast(a, if never { format!("{g} won't be treated as a game anymore") } else { format!("Removed {g}. It comes back if Echo sees it as a game again.") });
                     },
                 );
                 return;
@@ -1760,6 +1784,8 @@ fn main() {
         lib_color::wire(&app, store.clone(), rr);
         lib_fx::wire(&app);
         lib_profile::wire(&app);
+        lib_profile::page::wire(&app);
+        copy::home::wire(&app);
         game_sync::start(); // cloud-games: the account's game icons
         clip_thumbs::start(); // clip-thumbs: card pictures of clips in Echo Cloud
     }
@@ -1796,11 +1822,14 @@ fn main() {
                 }
                 if p == "Home" {
                     uistall::mark("Home opened");
+                    // on a Community page: the own Home. From the Library or Settings: the page that was open before
+                    let page = if a.get_view() == "home" { copy::home::close(&a); None } else { community::state::with(|s| s.come_back()) };
                     a.set_view("home".into());
                     if let Some(lib) = LIB.with(|l| l.borrow().clone()) {
                         home_fill(&a, &lib);
                     }
                     a.invoke_focus_library();
+                    page.into_iter().for_each(|y| copy::home::show(&a, y));
                     return;
                 }
                 if p == "Settings" {
@@ -2054,7 +2083,7 @@ fn main() {
         _ if cfg!(windows) => Mode::Window,
         _ => Mode::Texture,
     };
-    let hwdec = std::env::var("ECHO_HWDEC").unwrap_or_else(|_| "auto-safe".into());
+    let hwdec = mpv::player_hwdec().to_string();
     let player = Rc::new(RefCell::new(Player {
         mode,
         hwdec,
@@ -2194,7 +2223,7 @@ fn main() {
             // also inside Home's picture: the player's keys (S cuts, T / I / O trim, J / L, K, ...); ← / → there
             // are Home's other clips (player.slint). Only loaded there, paused: Home keeps its keys.
             if quiet {
-                a.invoke_focus_library();
+                focus::home(&a);
             } else {
                 a.invoke_focus_player();
             }
@@ -2278,6 +2307,7 @@ fn main() {
                 a.window().with_winit_window(|w| w.is_minimized() == Some(true)).unwrap_or(false)
             };
             let shown = a.get_view() == "home"
+                && a.global::<Co>().get_page().is_empty()
                 && a.window().is_visible()
                 && !minimized // minimized: let mpv go (nothing drawn, nothing kept)
                 && !ed.get_open()
@@ -2397,7 +2427,11 @@ fn main() {
                     }
                 }
                 "library" => a.invoke_pick_filter("all".into()),
-                "community" => copy::open_community(&a),
+                "post" => {
+                    if let Some(i) = lib.index_at(library::HOME_BASE) {
+                        copy::post::one(&a, i);
+                    }
+                }
                 // 10 Nov: "copy:<size>" = a size from the ▾ menu (home.slint CopyMenuBody)
                 w if w == "copy" || w == "copym" || w.starts_with("copy:") => {
                     if cloud::home_needs_local(&a, w) {
@@ -2574,7 +2608,7 @@ fn main() {
             if let Some(a) = w.upgrade() {
                 a.set_player_open(false);
                 over::player_closed(&a);
-                a.invoke_focus_library();
+                focus::back(&a); // a Community page over Home closed it: that page keeps the keys
                 storage::player_closed(&a);
                 a.global::<Play>().set_video_window(false);
                 if a.global::<Play>().get_full() {
@@ -2976,7 +3010,7 @@ fn main() {
                 // always: the last picture of the drag may still be on its way and lands on a keyframe before the part
                 m.seek_sent(false);
                 m.command(&["seek", &format!("{:.3}", t0 as f64 * d), "absolute+exact"]);
-                (pl.set_snap(true), pl.set_progress(t0)); // the line is there at once (it caught up late, 21 Dec 2026)
+                { pl.set_snap(true); pl.set_progress(t0); } // the line is there at once (it caught up late, 21 Dec 2026)
             }
         });
     }
@@ -3326,6 +3360,7 @@ fn main() {
                         let path = cloud::play_path(&path); // cloud-only clips stream from Echo's rclone server
                         m.arm_first_frame();
                         uistall::mark("clip loading");
+                        if pl.mode != Mode::Software { mpv::follow_switch(m, &mut pl.hwdec); }
                         if at > 0.5 {
                             m.command(&["loadfile", &path.to_string_lossy(), "replace", "-1", &format!("start={at:.3}")]);
                         } else {
@@ -3451,7 +3486,7 @@ fn main() {
                                 // always shown in normal view (a new clip simply replaces the picture)
                                 // a dialog is open (Leave editor? / Edit the project? / Delete?): the video window would cover
                                 // it (Slint can't draw over it) - park it meanwhile; parked, it keeps its picture
-                                let dlg = a.global::<Dlg>().get_open();
+                                let dlg = a.global::<Dlg>().get_open() || a.global::<Ch>().get_open() || a.global::<Po>().get_step() > 0;
                                 // the layers over the whole window: setup, language list, tour, Tidy up, Storage (its own small player
                                 // shows the video itself), a screenshot, the box while files are dragged in
                                 let su = a.global::<Su>();
@@ -3463,7 +3498,7 @@ fn main() {
                                 // 11 Nov 2026: Edit from Home / Library loads the clip in the hidden player - no video over the page
                                 let dlg = dlg || a.global::<Ed>().get_opening();
                                 // 12 Nov 2026: Home scrolled down (small window): the picture is partly under the top bar - parked
-                                let dlg = dlg || (a.global::<Play>().get_inline() && !full && a.global::<HomeState>().get_scrolled());
+                                let dlg = dlg || a.get_inl_hidden(); // (or Home was left)
                                 // a menu reaching over the video - parked too, a still of its picture shows (over.rs)
                                 let dlg = over::park_for_menu(&a, m, vw.is_shown()) || dlg;
                                 vw.show(!dlg && (pl.first_frame || (poster_up && !full) || (flip && !full && pl.swap)));
@@ -3802,6 +3837,8 @@ fn main() {
                     a.global::<Flip>().set_sheet(slint::Image::default());
                     hover_vid::stop(&a);
                     a.global::<Flip>().set_row(-1);
+                    lib_profile::page::rest();
+                    copy::home::rest();
                     mpv::let_go(); // unloaded once mpv itself shuts down
                     let t = memtrim::trim();
                     log(&mut p, format!("memory: minimized 20 s - thumbnails let go, memory trimmed{t}"));
@@ -3901,7 +3938,7 @@ fn main() {
             let vfps = m.val_f64("container-fps").unwrap_or(0.0);
             if !p.info_done && !vw.is_empty() {
                 p.info_done = true;
-                crate::specs::set_player_decode(&hw, &codec);
+                log_to(&mut p.log, crate::specs::set_player_decode(&hw, &codec));
                 if let Some(idx) = p.clip {
                     let c = lib.clip(idx);
                     pl.set_info(info_text(&c, Some(format!("{vw}×{vh} · {codec} · {vfps:.0} fps"))).into());
@@ -3992,52 +4029,9 @@ fn main() {
     // ONCE PER DRAWN FRAME (the render hook's AfterRendering), easing out over ~150 ms - so it glides at the
     // monitor's refresh rate (240 Hz and up), not at a timer's pace. Touchpad pixel scrolling is left alone.
     let step: f32 = std::env::var("ECHO_SCROLL").ok().and_then(|v| v.parse().ok()).unwrap_or(160.0);
-    // 9 Nov: mouse side buttons, browser-style. Back = one step back (leave the editor, close the player,
-    // or from Settings / Screenshots back to the page before); Forward = undo that Back (reopen the clip / the page).
-    let nav: Rc<dyn Fn(&AppWindow, bool)> = {
-        let (play, p, lib) = (play.clone(), player.clone(), lib.clone());
-        Rc::new(move |a: &AppWindow, back: bool| {
-            thread_local!(static FWD: RefCell<Option<(String, usize)>> = const { RefCell::new(None) });
-            let go = |a: &AppWindow, v: &str| match v {
-                "home" => a.invoke_page("Home".into()),
-                "settings" => a.invoke_page("Settings".into()),
-                "shots" => a.invoke_pick_filter("shots".into()),
-                _ => a.invoke_pick_filter(if a.get_filter() == "shots" { "all".into() } else { a.get_filter() }),
-            };
-            if a.global::<Dlg>().get_open() {
-                return;
-            }
-            if back {
-                if a.global::<Shots>().get_view_open() {
-                    a.global::<Shots>().set_view_open(false);
-                } else if a.global::<Ed>().get_open() {
-                    a.global::<Ed>().invoke_act("back".into());
-                } else if a.get_player_open() {
-                    let idx = p.borrow().clip;
-                    a.global::<Play>().invoke_close();
-                    FWD.with(|f| *f.borrow_mut() = idx.map(|i| ("clip".to_string(), i)));
-                } else {
-                    let (cur, prev) = (a.get_view().to_string(), a.get_prev_view().to_string());
-                    if cur != prev {
-                        go(a, &prev);
-                        FWD.with(|f| *f.borrow_mut() = Some((cur, 0)));
-                    }
-                }
-            } else if let Some((what, idx)) = FWD.with(|f| f.borrow_mut().take()) {
-                if what == "clip" {
-                    if let Some(row) = lib.view_row_of(idx) {
-                        play(row as i32);
-                    }
-                } else {
-                    go(a, &what);
-                }
-            }
-        })
-    };
     {
         use slint::winit_030::{winit, EventResult, WinitWindowAccessor};
         let wk = app.as_weak();
-        let nav = nav.clone();
         app.window().on_winit_window_event(move |win, ev| {
             ownkeys::winit_event(ev); // Echo's hotkeys while its own window has the keyboard
             lib_set::caps_to_settings(ev, &wk); // Slint never sends Caps Lock to the hotkey buttons itself
@@ -4127,17 +4121,20 @@ fn main() {
                 winit::event::WindowEvent::Focused(true) => {
                     WIN_FOCUSED.with(|f| f.set(true));
                     unstick_mods(win);
-                    setup::focused(); // Echo's updSoon (update re-check, at most every 5 min)
+                    site_names::focused(); setup::focused(); // links ended on the website; Echo's updSoon (update re-check, at most every 5 min)
                     hdr_home::on_focus(); // 10 Nov: KDE may have changed Echo's keys
                     EventResult::Propagate
                 }
                 winit::event::WindowEvent::MouseInput { state: winit::event::ElementState::Pressed, button: b @ (winit::event::MouseButton::Back | winit::event::MouseButton::Forward), .. } => {
-                    // side buttons: after this event (not inside winit's handler)
+                    // side buttons (focus.rs): after this event (not inside winit's handler)
                     let back = *b == winit::event::MouseButton::Back;
-                    let (wk2, nav) = (wk.clone(), nav.clone());
+                    if mousekeys::echos_own(*b) {
+                        return EventResult::PreventDefault;
+                    }
+                    let wk2 = wk.clone();
                     slint::Timer::single_shot(Duration::from_millis(0), move || {
                         if let Some(a) = wk2.upgrade() {
-                            nav(&a, back);
+                            focus::step(&a, back);
                         }
                     });
                     EventResult::PreventDefault
@@ -4212,7 +4209,7 @@ fn start_mpv(pl: &mut Player, a: &AppWindow, api: &GraphicsAPI, upd_ctx: *mut c_
             #[cfg(windows)]
             {
                 let vw = pl.vwin.as_ref().ok_or("couldn't make the video window")?;
-                let hw = if std::env::var("ECHO_HWDEC").is_err() { "d3d11va".to_string() } else { pl.hwdec.clone() };
+                let hw = if std::env::var("ECHO_HWDEC").is_err() && pl.hwdec != "no" { "d3d11va".to_string() } else { pl.hwdec.clone() };
                 pl.mpv = Some(mpv::Mpv::new(&hw, Some(vw.hwnd as i64))?);
                 Ok(())
             }

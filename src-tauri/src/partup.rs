@@ -340,5 +340,7 @@ mod tests {
         // a copy that looks like saving too little isn't sent; a small one goes the old way
         assert_eq!(run(PART, 30 * MIB, &[(26 * MIB, 0, 0.5)]), vec![]);
         assert_eq!(run(PART, 100 * MIB, &[(15 * MIB, 15 * MIB, 1.0)]), vec![]);
+        // 7 % smaller than its clip (100 MiB): halfway through, four of its parts are on their way
+        assert_eq!(run(PART, 98 * MIB, &[(93 * MIB / 2, 0, 0.5)]).len(), 4);
     }
 }

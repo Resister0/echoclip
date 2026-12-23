@@ -5,6 +5,7 @@
 // language pick for people updating share one list (LangList). The tour = Echo's spotlight: dark around one hole + a bubble.
 import { T, Btn, Icon, Ic } from "theme.slint";
 import { S, SBox, SRow, RowView } from "settings.slint";
+import { ChoicePair } from "community_choice.slint";
 import { Tr } from "i18n.slint"; // app languages (src/i18n.rs)
 
 export struct SuStep {
@@ -327,6 +328,7 @@ export component SetupLayer inherits Rectangle {
                             font-size: T.fs-l;
                             font-weight: 700 + T.fw;
                             color: T.text;
+                            wrap: word-wrap;
                         }
                         Text {
                             text: Tr.t("About a minute");
@@ -365,7 +367,7 @@ export component SetupLayer inherits Rectangle {
                     if s.optional && i > 0 && !Su.steps[i - 1].optional: Rectangle { height: 6px; }
                     st := TouchArea {
                         // a short window (the card under 600 px): smaller rows, so "Skip setup" still fits under ten steps
-                        height: card.height < 600px ? 30px : 34px;
+                        height: card.height < 540px ? 28px : card.height < 600px ? 30px : 34px;
                         mouse-cursor: pointer;
                         clicked => { root.go(i); }
                         property <bool> on: i == Su.step;
@@ -470,7 +472,8 @@ export component SetupLayer inherits Rectangle {
                                     wrap: word-wrap;
                                 }
                             }
-                            if r.kind != "qopt" && r.kind != "qnote": RowView {
+                            if r.kind == "copair": ChoicePair { yes: r.on; pick(v) => { S.set(r.key, v ? "true" : "false"); } }
+                            if r.kind != "qopt" && r.kind != "qnote" && r.kind != "copair": RowView {
                                 r: r;
                                 last: i == Su.boxes[Su.step].rows.length - 1;
                             }

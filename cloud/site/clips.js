@@ -56,6 +56,7 @@
   if (!token) return say('<p>Sign in to see the clips of the people you follow.</p><p><a class="cl-btn" href="/signin?next=/clips?sort=following">Sign in</a></p>');
   fetch("/my/feed", { headers: { authorization: "Bearer " + token } }).then(async (r) => {
     if (r.status === 401) return say('<p>Sign in to see the clips of the people you follow.</p><p><a class="cl-btn" href="/signin?next=/clips?sort=following">Sign in</a></p>');
+    if (!r.ok) return say("<p>Couldn't load the clips right now. Try again in a moment.</p>");
     const x = await r.json();
     if (!x.html) return say("<p>Nothing here yet. Follow somebody on their profile page and their public clips show up here.</p>");
     box.innerHTML = `<div class="cl-grid">${x.html}</div>`;

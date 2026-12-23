@@ -133,7 +133,7 @@ def chains(expr):
     return out
 
 # ---------------------------------------------------------------- .rs
-SKIP_LINE = re.compile(r"log_line\(|\blog\(|elog\(|eprintln!|println!|panic!|unreachable!|\.expect\(|debug_assert|assert|#\[|"
+SKIP_LINE = re.compile(r"// sample text$|// English for everybody$|format!\(\"m [{0]|log_line\(|\blog\(|elog\(|eprintln!|println!|panic!|unreachable!|\.expect\(|debug_assert|assert|#\[|"
                        r"\blog_to\(|uistall::mark\(|to_raw\(|name\.strip_prefix|plog|ui_log\(|\bwlog|log::|tracing::|Command::new\(|:bold|eq_ignore_ascii_case\(.Segoe|"
                        # 9 Dec 2026: error-text matching and key-name lists aren't on-screen text
                        r"\bcontains\(\"|\[\"Alt\+F|"
@@ -197,7 +197,9 @@ def rs_texts(src):
 # that reach the screen through Tr.t(property) - the filters above leave them out
 # why an upload failed, word for word into the log and Send log: stays English
 AUTOCLIP_LINE = re.compile(r'^\s*\("auto_|\bname: "|set_status\(|toast\(|return "|=> "|^\s*"[^"]*",?\s*$')
-LOG_ONLY = ["no answer for a part", "no upload id", "part answered {}: {}", "the copy is shorter than expected", "{} bytes sent, Echo Cloud has {}"]
+LOG_ONLY = ["echo cloud answered", "had a problem",  # words notes.rs looks for in a message
+            "the drive didn't take the recording", "Impossible to open '", "{} guess",  # ffmpeg's words, and a mark next to a clip
+            "Couldn't reach", "no answer for a part", "no upload id", "part answered {}: {}", "the copy is shorter than expected", "{} bytes sent, Echo Cloud has {}"]
 EXTRA = ["CLIPS", "FOLDERS", "TAGS", "RECORDING", "STORAGE", "APP", "Off - click to set",
          "Death", "Knocked out", "Arrested"]  # Rob Run's mark labels (autoclip/robrun.rs hit(...))
 # badge names and what they mean come from the server (cloud/src/badges.js)
@@ -207,15 +209,24 @@ EXTRA += ["ORIGINAL", "EDIT"]
 EXTRA += ["{} clip{} moved into game folders", "{} old clip{} moved to the {}", "{} clip{} moved into game folders - {} couldn't be{}", "{} old clip{} moved to the {} - {} couldn't be{}"]
 EXTRA += ["Counter-Strike 2 isn't installed on this PC", "Dota 2 isn't installed on this PC", "Steam isn't installed on this PC"]
 EXTRA += ["Echo team", "Works on Echo", "Early Supporter", "Paid for Echo when it was new", "Supporter", "Helps pay for Echo", "Tester", "Runs the beta builds and reports bugs", "Clipper of the week", "Won clip of the week in the Echo Discord", "Booster", "Boosts the Echo Discord", "Early", "Made a profile in Echo's first year"]
+# and every badge there is now, with the lines under them (earned.js): so a badge added there is in the next language batch
+SERVER = os.path.join(ROOT, "..", "cloud", "src")
+EXTRA += [t for m in re.findall(r'^  \w+: \["([^"]+)", "([^"]+)", (?:"M|[A-Z])', open(os.path.join(SERVER, "badges.js"), encoding="utf-8").read(), re.M) for t in m]
+EXTRA += re.findall(r'\w+: "([^"]*\{\}[^"]*)"', open(os.path.join(SERVER, "earned.js"), encoding="utf-8").read())
+
+# the months of a written-out date, each language has its own there already (pages.rs)
+OWN = re.compile(r"^\{\} de \{\} de \{\}$|^(ledna|stycznia) ")
 
 def main():
     texts = set()
     for f in sorted(glob.glob(os.path.join(ROOT, "ui", "*.slint"))):
         texts.update(slint_texts(open(f, encoding="utf-8").read()))
     # autoupd.rs only has log lines; its switch is in settings.rs
-    rs = sorted(f for f in glob.glob(os.path.join(ROOT, "src", "*.rs")) if not f.endswith("autoupd.rs")) + sorted(glob.glob(os.path.join(ROOT, "..", "src-tauri", "src", "*.rs")))
+    rs = sorted(f for f in glob.glob(os.path.join(ROOT, "src", "*.rs")) if not f.endswith(("autoupd.rs", "_tests.rs"))) + sorted(glob.glob(os.path.join(ROOT, "..", "src-tauri", "src", "*.rs")))
     # the recorder's topic files (recorder.rs was split into recorder/*.rs on 3 Dec 2026)
     rs += sorted(glob.glob(os.path.join(ROOT, "..", "src-tauri", "src", "recorder", "*.rs")))
+    # the Community pages
+    rs += sorted(glob.glob(os.path.join(ROOT, "src", "community", "*.rs")))
     for f in rs:
         if os.path.basename(f) in ("main.rs",) and "src-tauri" in f:
             continue  # the old Tauri app's main.rs (never edited, not used)
@@ -229,7 +240,7 @@ def main():
     texts.update(EXTRA)
     texts.difference_update(LOG_ONLY)
     # "dddd-dd-dd": the shape of a date in a clip's name (tidy.rs), not a text
-    texts = sorted(t for t in texts if t.strip() and words(t) and not t.startswith("dddd-"))
+    texts = sorted(t for t in texts if t.strip() and words(t) and not t.startswith("dddd-") and not OWN.match(t))
     json.dump(texts, open(os.path.join(HERE, "_en.json"), "w", encoding="utf-8"), ensure_ascii=False, indent=0)
     print(f"{len(texts)} texts, {sum(len(t) for t in texts)} characters -> i18n/_en.json")
 

@@ -16,6 +16,7 @@ export global Over {
     // the width hides the library count under 1150 px, the height flips the card's Copy ▾ above it near the bottom.
     in-out property <length> win-w: 1600px;
     in-out property <length> win-h: 900px;
+    in-out property <int> sized;            // +1 = the window got another size: a menu that hangs at a kept place closes
     // the library grid's card width (Rust gives each row room for its cards' tag lines)
     callback grid-card-w(length);
     // the button that was pressed, as a number for pass()

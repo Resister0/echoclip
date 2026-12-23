@@ -1,0 +1,711 @@
+//! The replay buffer in memory ("Keep the buffer in: Memory", Settings > Quality). ffmpeg sends each 2 s piece over a
+//! connection on this PC instead of writing a file, and I keep the pieces here. Files only come when a clip is saved
+//! (`files`), so the drive rests in between. The same way on Windows and Linux: /dev/shm would only exist on one.
+//!
+//! The pieces keep the names their files would have (`seg_0003.ts` in the buffer folder), so everything that lists the
+//! buffer asks `list` and works the same for both places. When memory runs low, new pieces go to the drive and the ones
+//! here stay until they're old: no restart, no lost buffer.
+
+use super::{log_line, modified, SEG};
+use std::collections::{HashMap, VecDeque};
+use std::io::{Read, Write};
+use std::net::{Ipv4Addr, TcpListener, TcpStream};
+use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
+use std::sync::{Arc, Mutex, MutexGuard};
+use std::time::{Duration, SystemTime};
+
+/// Server switch `off:ram_buffer` (rec_core.rs): the buffer goes to the drive whatever is set
+pub static OFF: AtomicBool = AtomicBool::new(false);
+/// ffmpeg couldn't reach me on this PC (a firewall that blocks programs from each other): the drive until Echo restarts
+static BLOCKED: AtomicBool = AtomicBool::new(false);
+/// what the pieces take now, in bytes (Echo's own memory numbers leave it out: it's the player's choice)
+static HELD: AtomicU64 = AtomicU64::new(0);
+/// buffer folder -> the pieces kept in memory for it
+static BUFS: Mutex<Option<HashMap<PathBuf, Arc<Buf>>>> = Mutex::new(None);
+
+const GB: u64 = 1024 * 1024 * 1024;
+/// new pieces go to the drive below this much free memory, and back to memory above the second
+const LOW: u64 = 2 * GB;
+const FINE: u64 = 3 * GB;
+/// the pieces' memory comes in blocks of this size, used again by the next piece
+const BLOCK: usize = 256 * 1024;
+/// the size of an MPEG-TS packet
+const TS: usize = 188;
+/// a stopped recorder's pieces stay this long (a save right after the game closed), then the memory is given back
+const AFTER_STOP: Duration = Duration::from_secs(180);
+
+fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
+    m.lock().unwrap_or_else(|e| e.into_inner())
+}
+
+/// What the buffer needs, and whether this PC gets the choice: at most a quarter of its memory, with 4 GB left over
+pub fn fits(need: u64, total: u64) -> bool {
+    need <= total / 4 && total.saturating_sub(need) >= 4 * GB
+}
+
+/// Bytes the pieces take now
+pub fn held() -> u64 {
+    HELD.load(Ordering::Relaxed)
+}
+
+/// (all, free) memory of this PC in bytes; free counts what the system can give back at once (file cache)
+pub fn ram() -> Option<(u64, u64)> {
+    #[cfg(windows)]
+    {
+        use windows::Win32::System::SystemInformation::{GlobalMemoryStatusEx, MEMORYSTATUSEX};
+        let mut m = MEMORYSTATUSEX { dwLength: std::mem::size_of::<MEMORYSTATUSEX>() as u32, ..Default::default() };
+        // SAFETY: m is a whole status struct with its length set, alive for the call.
+        unsafe { GlobalMemoryStatusEx(&mut m) }.ok()?;
+        Some((m.ullTotalPhys, m.ullAvailPhys))
+    }
+    #[cfg(not(windows))]
+    meminfo(&std::fs::read_to_string("/proc/meminfo").ok()?)
+}
+
+#[cfg(any(not(windows), test))]
+fn meminfo(text: &str) -> Option<(u64, u64)> {
+    let kb = |name: &str| text.lines().find(|l| l.starts_with(name))?.split_whitespace().nth(1)?.parse::<u64>().ok();
+    Some((kb("MemTotal:")? * 1024, kb("MemAvailable:")? * 1024))
+}
+
+/// to the drive now? `was` = the piece before went there (two limits, so it doesn't switch back and forth)
+fn to_drive(free: Option<u64>, was: bool) -> bool {
+    free.is_some_and(|f| f < if was { FINE } else { LOW })
+}
+
+/// blocks no piece uses now, for the next one
+#[derive(Default)]
+struct Spare(Mutex<Vec<Box<[u8]>>>);
+
+impl Drop for Spare {
+    fn drop(&mut self) {
+        HELD.fetch_sub((lock(&self.0).len() * BLOCK) as u64, Ordering::Relaxed);
+    }
+}
+
+/// one piece's bytes in blocks; the blocks go back to `spare` when nobody reads them any more
+struct Bytes {
+    blocks: Vec<Box<[u8]>>,
+    len: usize,
+    spare: Arc<Spare>,
+}
+
+impl Bytes {
+    fn add(&mut self, mut data: &[u8]) {
+        while !data.is_empty() {
+            let at = self.len % BLOCK;
+            if at == 0 && self.len / BLOCK == self.blocks.len() {
+                let used_before = lock(&self.spare.0).pop();
+                self.blocks.push(used_before.unwrap_or_else(|| {
+                    HELD.fetch_add(BLOCK as u64, Ordering::Relaxed);
+                    vec![0; BLOCK].into_boxed_slice()
+                }));
+            }
+            let n = data.len().min(BLOCK - at);
+            if let Some(b) = self.blocks.last_mut() {
+                b[at..at + n].copy_from_slice(&data[..n]);
+            }
+            self.len += n;
+            data = &data[n..];
+        }
+    }
+
+    fn write_to(&self, w: &mut impl Write) -> std::io::Result<()> {
+        let mut left = self.len;
+        for b in &self.blocks {
+            let n = left.min(BLOCK);
+            w.write_all(&b[..n])?;
+            left -= n;
+        }
+        Ok(())
+    }
+}
+
+impl Drop for Bytes {
+    fn drop(&mut self) {
+        let mut spare = lock(&self.spare.0);
+        for b in self.blocks.drain(..) {
+            if spare.len() < 64 {
+                spare.push(b);
+            } else {
+                HELD.fetch_sub(BLOCK as u64, Ordering::Relaxed);
+            }
+        }
+    }
+}
+
+enum Kept {
+    Memory(Mutex<Bytes>),
+    File,
+}
+
+struct Piece {
+    path: PathBuf,
+    wrote: Mutex<SystemTime>,
+    data: Kept,
+}
+
+struct Buf {
+    dir: PathBuf,
+    port: u16,
+    /// pieces kept, and how many numbers there are before the names start over (ffmpeg's -segment_wrap)
+    wrap: usize,
+    pieces: Mutex<VecDeque<Arc<Piece>>>,
+    spare: Arc<Spare>,
+    n: AtomicUsize,
+    on_drive: AtomicBool,
+    stop: AtomicBool,
+    free: fn() -> Option<u64>,
+}
+
+impl Buf {
+    /// room for one more piece; the oldest goes (a save that still reads it keeps its own hold on it)
+    fn begin(&self) -> Arc<Piece> {
+        let n = self.n.fetch_add(1, Ordering::Relaxed);
+        let path = self.dir.join(format!("seg_{:04}.ts", n % self.wrap));
+        let was = self.on_drive.load(Ordering::Relaxed);
+        let drive = to_drive((self.free)(), was);
+        if drive != was {
+            self.on_drive.store(drive, Ordering::Relaxed);
+            log_line(if drive { "buffer: this PC is low on memory - new pieces go to the drive" } else { "buffer: enough memory again - new pieces stay in memory" });
+        }
+        let data = if drive {
+            Kept::File
+        } else {
+            Kept::Memory(Mutex::new(Bytes { blocks: Vec::new(), len: 0, spare: self.spare.clone() }))
+        };
+        let p = Arc::new(Piece { path, wrote: Mutex::new(SystemTime::now()), data });
+        let mut all = lock(&self.pieces);
+        while all.len() >= self.wrap {
+            if let Some(old) = all.pop_front() {
+                if matches!(old.data, Kept::File) {
+                    let _ = std::fs::remove_file(&old.path);
+                }
+            }
+        }
+        all.push_back(p.clone());
+        p
+    }
+
+    /// one connection = one piece, until ffmpeg closes it
+    fn take(&self, mut c: TcpStream) {
+        let mut chunk = vec![0u8; 64 * 1024];
+        let mut first = 0;
+        while first < 2 * TS {
+            match c.read(&mut chunk[first..]) {
+                Ok(n) if n > 0 => first += n,
+                _ => break,
+            }
+        }
+        if !is_piece(&chunk[..first]) {
+            return; // not ffmpeg: another program looking at open ports
+        }
+        let p = self.begin();
+        let mut file = match p.data {
+            Kept::File => std::fs::File::create(&p.path).ok(),
+            Kept::Memory(_) => None,
+        };
+        let mut n = first;
+        loop {
+            match &p.data {
+                Kept::Memory(b) => lock(b).add(&chunk[..n]),
+                Kept::File => {
+                    if let Some(f) = file.as_mut() {
+                        let _ = f.write_all(&chunk[..n]);
+                    }
+                }
+            }
+            *lock(&p.wrote) = SystemTime::now();
+            n = match c.read(&mut chunk) {
+                Ok(0) => return,
+                Ok(n) => n,
+                Err(e) if e.kind() == std::io::ErrorKind::Interrupted => continue,
+                Err(_) => return, // ffmpeg was ended in the middle of a piece: what came stays, like a cut file
+            };
+        }
+    }
+}
+
+/// MPEG-TS has a sync byte at the start of every packet, Matroska (AV1) its header. One sync byte isn't enough: it is a
+/// "G", and a web page asking for this port sends "GET".
+fn is_piece(first: &[u8]) -> bool {
+    (first.first() == Some(&0x47) && first.get(TS) == Some(&0x47)) || first.starts_with(&[0x1A, 0x45, 0xDF, 0xA3])
+}
+
+fn of(dir: &Path) -> Option<Arc<Buf>> {
+    lock(&BUFS).as_ref()?.get(dir).cloned()
+}
+
+/// Opens a buffer in memory for `dir` that holds `secs` seconds and takes about `need` bytes. Nothing is opened (= the
+/// drive) when the PC has no room for it.
+pub(super) fn open(dir: &Path, secs: u32, need: u64) {
+    if OFF.load(Ordering::Relaxed) || BLOCKED.load(Ordering::Relaxed) {
+        return;
+    }
+    let Some((total, free)) = ram() else { return };
+    if !fits(need, total) || free < need + LOW {
+        log_line(&format!("buffer: in memory it needs {:.1} GB, {:.1} of {:.1} GB are free - it goes to the drive", need as f64 / 1e9, free as f64 / 1e9, total as f64 / 1e9));
+        return;
+    }
+    match open_with(dir, wrap_for(secs), || ram().map(|r| r.1)) {
+        Ok(()) => log_line(&format!("buffer: in memory, about {:.1} GB", need as f64 / 1e9)),
+        Err(e) => log_line(&format!("buffer: no connection to ffmpeg on this PC ({e}) - it goes to the drive")),
+    }
+}
+
+fn open_with(dir: &Path, wrap: usize, free: fn() -> Option<u64>) -> std::io::Result<()> {
+    close(dir);
+    let l = TcpListener::bind((Ipv4Addr::LOCALHOST, 0))?;
+    let port = l.local_addr()?.port();
+    let buf = Arc::new(Buf {
+        dir: dir.to_path_buf(), port, wrap: wrap.max(2), pieces: Mutex::default(), spare: Arc::default(), n: AtomicUsize::new(0),
+        on_drive: AtomicBool::new(false), stop: AtomicBool::new(false), free,
+    });
+    lock(&BUFS).get_or_insert_with(HashMap::new).insert(dir.to_path_buf(), buf.clone());
+    std::thread::spawn(move || {
+        for c in l.incoming() {
+            if buf.stop.load(Ordering::Relaxed) {
+                break;
+            }
+            let Ok(c) = c else { continue };
+            // each on its own thread: a stranger that connects and says nothing must not hold up the next piece
+            let b = buf.clone();
+            let _ = std::thread::Builder::new().stack_size(128 * 1024).spawn(move || b.take(c));
+        }
+        drop(l);
+        std::thread::sleep(AFTER_STOP);
+        let mut all = lock(&BUFS);
+        if all.as_ref().and_then(|m| m.get(&buf.dir)).is_some_and(|b| Arc::ptr_eq(b, &buf)) {
+            if let Some(m) = all.as_mut() {
+                m.remove(&buf.dir);
+            }
+        }
+    });
+    Ok(())
+}
+
+/// Where ffmpeg writes the pieces: the open buffer in memory, else files in `dir`
+pub(super) fn target(dir: &Path) -> String {
+    match of(dir).filter(|b| !b.stop.load(Ordering::Relaxed)) {
+        Some(b) => format!("tcp://127.0.0.1:{}?n=%04d", b.port),
+        None => dir.join("seg_%04d.ts").to_string_lossy().into_owned(),
+    }
+}
+
+/// The recorder stopped: no more pieces. The ones here stay for a save, for a while (`AFTER_STOP`).
+pub(super) fn stopped(dir: &Path) {
+    if let Some(b) = of(dir) {
+        if !b.stop.swap(true, Ordering::Relaxed) {
+            let _ = TcpStream::connect((Ipv4Addr::LOCALHOST, b.port)); // wakes the thread that waits for a connection
+        }
+    }
+}
+
+/// Lets go of the pieces for `dir` (a new start empties the buffer)
+pub(super) fn close(dir: &Path) {
+    stopped(dir);
+    if let Some(m) = lock(&BUFS).as_mut() {
+        m.remove(dir);
+    }
+}
+
+/// ffmpeg quit: was it because it couldn't send me its pieces? `from` = where its words since this start begin in the
+/// log. Then the same way is tried again with the drive, and the drive is used until Echo restarts.
+pub(super) fn refused(dir: &Path, from: u64) -> bool {
+    let none_came = of(dir).is_some_and(|b| b.n.load(Ordering::Relaxed) == 0);
+    let log = if none_came { std::fs::read(super::log_path()).unwrap_or_default() } else { Vec::new() };
+    let no = none_came && names_the_connection(&String::from_utf8_lossy(&log[log.len().min(from as usize)..]));
+    if no {
+        BLOCKED.store(true, Ordering::Relaxed);
+        log_line("buffer: ffmpeg can't reach Echo on this PC (a firewall?) - the buffer goes to the drive");
+    }
+    no
+}
+
+/// ffmpeg names the address it couldn't open; an encoder that doesn't work says other things
+fn names_the_connection(said: &str) -> bool {
+    said.contains("tcp://127.0.0.1:") || said.contains("Connection to tcp")
+}
+
+/// All pieces of the buffer, oldest first, with the time each was last written: from memory or from the folder
+pub(super) fn list(dir: &Path) -> std::io::Result<Vec<(SystemTime, PathBuf)>> {
+    let mut v: Vec<(SystemTime, PathBuf)> = match of(dir) {
+        Some(b) => lock(&b.pieces).iter().map(|p| (*lock(&p.wrote), p.path.clone())).collect(),
+        None => std::fs::read_dir(dir)?
+            .filter_map(|e| e.ok().map(|e| e.path()))
+            .filter(|p| p.extension().is_some_and(|x| x == "ts"))
+            .filter_map(|p| modified(&p).map(|t| (t, p)))
+            .collect(),
+    };
+    v.sort();
+    newest_last(&mut v);
+    Ok(v)
+}
+
+/// When the names start over, ffmpeg closes the last piece and empties `seg_0000.ts` in the same instant, so both files
+/// have one time (2000 of 2000 tries) and the name put the new, still empty one first. It was taken for the finished
+/// piece: the end of 20 minutes of a Record (23 Dec 2026). Pieces that follow each other normally keep their order.
+fn newest_last(v: &mut [(SystemTime, PathBuf)]) {
+    let number = |p: &PathBuf| p.file_stem()?.to_str()?.rsplit('_').next()?.parse::<usize>().ok();
+    if let [.., a, b] = v {
+        if a.0 == b.0 && number(&a.1) == Some(0) && number(&b.1).is_some_and(|n| n > 1) {
+            std::mem::swap(a, b);
+        }
+    }
+}
+
+/// Deletes the pieces (the privacy key). Returns how many went.
+pub(super) fn wipe(dir: &Path) -> usize {
+    let Some(b) = of(dir) else {
+        return list(dir).unwrap_or_default().iter().filter(|(_, p)| std::fs::remove_file(p).is_ok()).count();
+    };
+    let gone: Vec<Arc<Piece>> = lock(&b.pieces).drain(..).collect();
+    for p in gone.iter().filter(|p| matches!(p.data, Kept::File)) {
+        let _ = std::fs::remove_file(&p.path);
+    }
+    gone.len()
+}
+
+/// The files written for a save; the folder goes when the save is done
+#[derive(Default)]
+pub(super) struct Written(Option<PathBuf>);
+
+impl Drop for Written {
+    fn drop(&mut self) {
+        if let Some(d) = self.0.take() {
+            let _ = std::fs::remove_dir_all(d);
+        }
+    }
+}
+
+/// `segs` as files ffmpeg can read. Pieces that are files already stay as they are; the ones in memory are written into a
+/// folder of their own next to them, deleted when `Written` goes.
+pub(super) fn files(dir: &Path, segs: Vec<(SystemTime, PathBuf)>) -> Result<(Vec<(SystemTime, PathBuf)>, Written), String> {
+    static N: AtomicUsize = AtomicUsize::new(0);
+    let Some(b) = of(dir) else { return Ok((segs, Written::default())) };
+    let held: HashMap<PathBuf, Arc<Piece>> = lock(&b.pieces).iter().map(|p| (p.path.clone(), p.clone())).collect();
+    let to = dir.join(format!("save_{}_{}", std::process::id(), N.fetch_add(1, Ordering::Relaxed)));
+    let bad = |e: std::io::Error| format!("The clip's pieces couldn't be written to the drive ({e})");
+    std::fs::create_dir_all(&to).map_err(bad)?;
+    let written = Written(Some(to.clone()));
+    // the join looks for the pieces' lengths next to the first one
+    let _ = std::fs::copy(dir.join(super::save::PIECE_LIST), to.join(super::save::PIECE_LIST));
+    let mut out = Vec::with_capacity(segs.len());
+    for (t, path) in segs {
+        let Some(p) = held.get(&path) else { continue }; // overwritten since: too old for this clip
+        let name = path.file_name().unwrap_or_default();
+        let at = to.join(name);
+        match &p.data {
+            Kept::Memory(bytes) => {
+                let mut f = std::fs::File::create(&at).map_err(bad)?;
+                lock(bytes).write_to(&mut f).map_err(bad)?;
+            }
+            // moved next to the others, so all of them have one list
+            Kept::File => {
+                if std::fs::hard_link(&path, &at).is_err() {
+                    std::fs::copy(&path, &at).map_err(bad)?;
+                }
+            }
+        }
+        out.push((t, at));
+    }
+    Ok((out, written))
+}
+
+/// The piece list has ffmpeg's own names in it: `127.0.0.1:4711?n=0003` is `seg_0003.ts`
+pub(super) fn listed_name(name: &str) -> String {
+    match name.rsplit_once("?n=") {
+        Some((_, n)) => format!("seg_{n}.ts"),
+        None => name.to_string(),
+    }
+}
+
+/// Pieces for `secs` seconds and the spare ones a long save needs
+pub(super) fn wrap_for(secs: u32) -> usize {
+    (secs / SEG + 20) as usize
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::process::Stdio;
+
+    fn dir(name: &str) -> PathBuf {
+        let d = std::env::temp_dir().join(format!("echo_membuf_{}_{name}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        std::fs::create_dir_all(&d).unwrap();
+        d
+    }
+    fn send(dir: &Path, bytes: &[u8]) {
+        let at = target(dir);
+        let port: u16 = at.trim_start_matches("tcp://127.0.0.1:").split('?').next().unwrap().parse().unwrap();
+        TcpStream::connect((Ipv4Addr::LOCALHOST, port)).unwrap().write_all(bytes).unwrap();
+    }
+    fn wait_for(what: impl Fn() -> bool) {
+        let t = std::time::Instant::now();
+        while !what() {
+            assert!(t.elapsed() < Duration::from_secs(10), "waited too long");
+            std::thread::sleep(Duration::from_millis(5));
+        }
+    }
+    fn piece(n: u8, len: usize) -> Vec<u8> {
+        let mut v = vec![n; len];
+        v[0] = 0x47;
+        v[TS] = 0x47;
+        v
+    }
+    fn lots() -> Option<u64> {
+        Some(16 * GB)
+    }
+
+    #[test]
+    fn the_piece_that_starts_the_names_over_is_the_newest() {
+        let d = dir("wrap");
+        let t = SystemTime::now();
+        let put = |n: &str, body: &[u8], ago: u64| {
+            std::fs::write(d.join(n), body).unwrap();
+            std::fs::File::options().write(true).open(d.join(n)).unwrap().set_modified(t - Duration::from_secs(ago)).unwrap();
+        };
+        let names = || list(&d).unwrap().into_iter().map(|(_, p)| p.file_name().unwrap().to_string_lossy().into_owned()).collect::<Vec<_>>();
+        put("seg_0318.ts", b"x", 2);
+        put("seg_0319.ts", b"x", 0);
+        put("seg_0000.ts", b"", 0);
+        assert_eq!(names(), ["seg_0318.ts", "seg_0319.ts", "seg_0000.ts"]);
+        put("seg_0001.ts", b"", 0);
+        for old in ["seg_0318.ts", "seg_0319.ts"] {
+            std::fs::remove_file(d.join(old)).unwrap();
+        }
+        assert_eq!(names(), ["seg_0000.ts", "seg_0001.ts"], "the start: one after the other as always");
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn who_gets_the_choice() {
+        let mb = 1024 * 1024;
+        assert!(fits(700 * mb, 16 * GB));
+        assert!(!fits(5 * GB, 16 * GB), "more than a quarter");
+        assert!(!fits(700 * mb, 4 * GB), "4 GB wouldn't be left");
+        assert!(fits(GB, 8 * GB));
+        assert_eq!(meminfo("MemTotal:  100 kB\nMemFree: 1 kB\nMemAvailable:  40 kB\n"), Some((102400, 40960)));
+        assert_eq!(meminfo("nothing"), None);
+    }
+
+    #[test]
+    fn low_memory_switches_once_and_back_later() {
+        assert!(!to_drive(Some(5 * GB / 2), false));
+        assert!(to_drive(Some(GB), false));
+        assert!(to_drive(Some(5 * GB / 2), true), "stays on the drive until there's clearly room again");
+        assert!(!to_drive(Some(4 * GB), true));
+        assert!(!to_drive(None, false));
+    }
+
+    #[test]
+    fn pieces_are_listed_written_and_dropped() {
+        let d = dir("ring");
+        open_with(&d, 3, lots).unwrap();
+        for n in 1..=5u8 {
+            send(&d, &piece(n, BLOCK + 1000 * n as usize));
+            wait_for(|| list(&d).unwrap().len() == (n as usize).min(3) && {
+                let b = of(&d).unwrap();
+                let p = lock(&b.pieces).back().unwrap().clone();
+                let done = matches!(&p.data, Kept::Memory(m) if lock(m).len == BLOCK + 1000 * n as usize);
+                done
+            });
+        }
+        // names start over after 3, as ffmpeg's do; nothing is on the drive
+        let l = list(&d).unwrap();
+        let names: Vec<_> = l.iter().map(|(_, p)| p.file_name().unwrap().to_str().unwrap().to_string()).collect();
+        assert_eq!(names, ["seg_0002.ts", "seg_0000.ts", "seg_0001.ts"]);
+        assert_eq!(std::fs::read_dir(&d).unwrap().count(), 0);
+        let (f, w) = files(&d, l).unwrap();
+        assert_eq!(std::fs::read(&f[0].1).unwrap(), piece(3, BLOCK + 3000));
+        assert_eq!(std::fs::read(&f[2].1).unwrap(), piece(5, BLOCK + 5000));
+        drop(w);
+        assert_eq!(std::fs::read_dir(&d).unwrap().count(), 0, "a save cleans up after itself");
+        assert_eq!(wipe(&d), 3);
+        assert!(list(&d).unwrap().is_empty());
+        close(&d);
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn a_stranger_on_the_port_is_no_piece() {
+        let d = dir("stranger");
+        open_with(&d, 3, lots).unwrap();
+        send(&d, b"GET / HTTP/1.1\r\n\r\n");
+        let silent = TcpStream::connect(target(&d).trim_start_matches("tcp://").split('?').next().unwrap()).unwrap();
+        send(&d, &piece(7, 500));
+        wait_for(|| list(&d).unwrap().len() == 1);
+        assert!(list(&d).unwrap()[0].1.ends_with("seg_0000.ts"));
+        drop(silent);
+        close(&d);
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn low_memory_puts_new_pieces_on_the_drive_in_one_buffer() {
+        static FREE: AtomicU64 = AtomicU64::new(16 * GB);
+        let d = dir("low");
+        open_with(&d, 4, || Some(FREE.load(Ordering::Relaxed))).unwrap();
+        let sent = |n: u8, count: usize| {
+            send(&d, &piece(n, 4000));
+            wait_for(|| list(&d).unwrap().len() == count);
+            std::thread::sleep(Duration::from_millis(60));
+        };
+        sent(1, 1);
+        FREE.store(GB, Ordering::Relaxed);
+        sent(2, 2);
+        sent(3, 3);
+        assert!(!d.join("seg_0000.ts").exists() && d.join("seg_0001.ts").exists());
+        let (f, w) = files(&d, list(&d).unwrap()).unwrap();
+        let got: Vec<u8> = f.iter().map(|(_, p)| std::fs::read(p).unwrap()[1]).collect();
+        assert_eq!(got, [1, 2, 3]);
+        drop(w);
+        assert!(d.join("seg_0001.ts").exists(), "a piece on the drive outlives the save");
+        FREE.store(16 * GB, Ordering::Relaxed);
+        for n in 4..=6 {
+            sent(n, 4);
+        }
+        assert!(!d.join("seg_0001.ts").exists(), "an old piece on the drive goes when its turn is over");
+        close(&d);
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn only_a_refused_connection_blames_the_connection() {
+        assert!(names_the_connection("[out#0/segment] Error opening output tcp://127.0.0.1:4711?n=0000: Permission denied"));
+        assert!(!names_the_connection("Error while opening encoder - maybe incorrect parameters"));
+        assert_eq!(listed_name("127.0.0.1:4711?n=0012"), "seg_0012.ts");
+        assert_eq!(listed_name("seg_0012.ts"), "seg_0012.ts");
+    }
+
+    /// Real ffmpeg (skipped without one): the same recording into files and into memory gives the same pieces
+    #[test]
+    fn ffmpeg_writes_the_same_pieces_into_memory() {
+        if !super::super::ffmpeg().arg("-version").stdout(Stdio::null()).stderr(Stdio::null()).status().is_ok_and(|s| s.success()) {
+            return;
+        }
+        for (acodec, container) in [("s302m", "mpegts"), ("pcm_s16le", "matroska")] {
+            let (d, f) = (dir(container), dir(&format!("{container}_files")));
+            open_with(&d, 9, lots).unwrap();
+            for (to, at) in [(target(&d), &d), (target(&f), &f)] {
+                let st = super::super::ffmpeg()
+                    .args(["-hide_banner", "-loglevel", "error", "-y", "-f", "lavfi", "-i", "testsrc2=s=320x180:r=30:d=7", "-f", "lavfi", "-i", "sine=r=48000:d=7", "-map", "0:v", "-map", "1:a",
+                        "-c:v", "libx264", "-preset", "ultrafast", "-g", "60", "-c:a", acodec, "-strict", "-2", "-ac", "2", "-fflags", "+bitexact", "-flags", "+bitexact",
+                        "-f", "segment", "-segment_time", "2", "-segment_wrap", "9", "-reset_timestamps", "1", "-segment_format", container,
+                        "-segment_list_type", "csv", "-segment_list"])
+                    .arg(at.join(super::super::save::PIECE_LIST)).arg(&to).stdin(Stdio::null()).output().unwrap();
+                assert!(st.status.success(), "{container} {to}: {}", String::from_utf8_lossy(&st.stderr));
+            }
+            wait_for(|| list(&d).unwrap().len() == 4);
+            std::thread::sleep(Duration::from_millis(200));
+            let (got, _w) = files(&d, list(&d).unwrap()).unwrap();
+            let want = list(&f).unwrap();
+            assert_eq!(got.len(), want.len());
+            let packets = |p: &Path| {
+                let o = super::super::hidden("ffprobe").args(["-v", "error", "-show_entries", "packet=stream_index,pts,size,flags", "-of", "csv=p=0"]).arg(p).output().unwrap();
+                String::from_utf8_lossy(&o.stdout).into_owned()
+            };
+            for ((_, a), (_, b)) in got.iter().zip(&want) {
+                assert_eq!(a.file_name(), b.file_name());
+                assert_eq!(packets(a), packets(b), "{container} {}", b.display());
+            }
+            // the lengths a save joins by are found for the pieces from memory too
+            let len = |p: &Path| super::super::save::listed_lengths(p.parent().unwrap());
+            assert_eq!(len(&got[0].1), len(&want[0].1));
+            assert_eq!(len(&got[0].1).len(), 4);
+            close(&d);
+            let _ = std::fs::remove_dir_all(&d);
+            let _ = std::fs::remove_dir_all(&f);
+        }
+    }
+
+    /// A clip saved out of memory is the same clip a buffer on the drive gives: H.264 in MPEG-TS and AV1's Matroska. In a
+    /// process of its own, with every folder a Recorder writes in a scratch folder.
+    #[test]
+    fn a_clip_out_of_memory_is_the_same_clip() {
+        let root = dir("save");
+        for d in ["home", "tmp"] {
+            std::fs::create_dir_all(root.join(d)).unwrap();
+        }
+        let out = std::process::Command::new(std::env::current_exe().unwrap())
+            .args(["--exact", "--ignored", "--nocapture", "recorder::membuf::tests::save_inside_scratch"])
+            .env("ECHO_MEMSAVE_ROOT", &root).env("HOME", root.join("home")).env("APPDATA", root.join("home"))
+            .env("TMPDIR", root.join("tmp")).env("TEMP", root.join("tmp")).env("TMP", root.join("tmp"))
+            .env("XDG_CONFIG_HOME", root.join("home/.config")).env("XDG_CACHE_HOME", root.join("home/.cache")).env("XDG_DATA_HOME", root.join("home/.local"))
+            .env_remove("DBUS_SESSION_BUS_ADDRESS").env_remove("DISPLAY").env_remove("WAYLAND_DISPLAY")
+            .output().unwrap();
+        let said = format!("{}{}", String::from_utf8_lossy(&out.stdout), String::from_utf8_lossy(&out.stderr));
+        assert!(out.status.success() && said.contains("1 passed"), "{said}");
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    #[ignore]
+    fn save_inside_scratch() {
+        let Ok(root) = std::env::var("ECHO_MEMSAVE_ROOT").map(PathBuf::from) else { return };
+        for k in ["HOME", "APPDATA", "TMPDIR", "XDG_CONFIG_HOME", "XDG_CACHE_HOME", "XDG_DATA_HOME"] {
+            let v = std::env::var(k).unwrap_or_default();
+            assert!(!root.as_os_str().is_empty() && Path::new(&v).starts_with(&root), "{k} is outside the scratch folder");
+        }
+        for (vcodec, acodec, container) in [("libx264", "s302m", "mpegts"), ("libsvtav1", "pcm_s16le", "matroska")] {
+            let mut saved = Vec::new();
+            for memory in [false, true] {
+                let buf = root.join(format!("{container}_{memory}"));
+                std::fs::create_dir_all(&buf).unwrap();
+                if memory {
+                    open_with(&buf, 30, lots).unwrap();
+                }
+                let made = std::process::Command::new("ffmpeg")
+                    .args(["-nostdin", "-v", "error", "-y", "-f", "lavfi", "-i", "testsrc2=s=320x180:r=30:d=14", "-f", "lavfi", "-i", "sine=f=440:r=48000:d=14",
+                        "-map", "0:v", "-map", "1:a", "-map", "1:a", "-map", "1:a", "-c:v", vcodec, "-g", "60", "-pix_fmt", "yuv420p"])
+                    .args(if vcodec == "libx264" { ["-preset", "ultrafast"] } else { ["-preset", "12"] })
+                    .args(["-c:a", acodec, "-strict", "-2", "-ac", "2", "-f", "segment", "-segment_time", "2", "-segment_wrap", "30", "-reset_timestamps", "1",
+                        "-segment_format", container, "-segment_list_type", "csv", "-segment_list"])
+                    .arg(buf.join(super::super::save::PIECE_LIST)).arg(target(&buf)).stderr(Stdio::null()).status().is_ok_and(|s| s.success());
+                if !made {
+                    println!("no ffmpeg with {vcodec} here - skipped");
+                    continue;
+                }
+                // a piece ends every 2 s, as in a real buffer
+                let at = |i: usize| SystemTime::now() - Duration::from_secs(60) + Duration::from_secs(2 * i as u64);
+                if memory {
+                    wait_for(|| list(&buf).unwrap().len() == 7);
+                    std::thread::sleep(Duration::from_millis(200));
+                    for (i, p) in lock(&of(&buf).unwrap().pieces).iter().enumerate() {
+                        *lock(&p.wrote) = at(i);
+                    }
+                } else {
+                    let mut names: Vec<_> = list(&buf).unwrap().into_iter().map(|x| x.1).collect();
+                    names.sort();
+                    assert_eq!(names.len(), 7);
+                    for (i, p) in names.iter().enumerate() {
+                        std::fs::File::options().write(true).open(p).unwrap().set_modified(at(i)).unwrap();
+                    }
+                }
+                let cfg = crate::settings::Settings {
+                    clips_dir: root.join("clips").to_string_lossy().into(), app_tracks: false,
+                    codec: if vcodec == "libx264" { "h264" } else { "av1" }.into(), ..Default::default()
+                };
+                let mut rec = super::super::Recorder::new(cfg);
+                rec.buf_dir = buf.clone();
+                let clip = root.join(format!("{container}_{memory}.mp4"));
+                rec.save_to(Some(8), Some(clip.clone())).unwrap();
+                let o = std::process::Command::new("ffprobe")
+                    .args(["-v", "error", "-show_entries", "packet=stream_index,pts,dts,size", "-of", "csv=p=0"]).arg(&clip).output().unwrap();
+                saved.push(String::from_utf8_lossy(&o.stdout).into_owned());
+                if memory {
+                    let left: Vec<_> = std::fs::read_dir(&buf).unwrap().flatten().map(|e| e.file_name()).collect();
+                    assert_eq!(left, [super::super::save::PIECE_LIST], "files of the save are left");
+                    close(&buf);
+                }
+            }
+            if let [drive, memory] = &saved[..] {
+                assert!(drive.lines().filter(|l| l.starts_with("0,")).count() >= 240, "{container}: too short");
+                assert_eq!(drive, memory, "{container}");
+            }
+        }
+        println!("1 passed");
+    }
+}

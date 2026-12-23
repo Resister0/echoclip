@@ -1,0 +1,83 @@
+// "Invite a friend" at the bottom of Home's sidebar, once in an account's life. A new version's card stands in the same place and goes first. cloud_live.rs (mod invites) says when.
+import { T, Ic, Icon, Btn } from "theme.slint";
+import { Tr } from "i18n.slint";
+import { PfBadge, BadgeSpot } from "badge_tip.slint";
+
+export global Inv {
+    in-out property <bool> on;
+    in-out property <bool> drawn;   // the card was there to see
+    in property <[PfBadge]> steps;  // the badges for bringing friends, fewest first; the ones not reached are grey
+    in property <[string]> counts;  // "2 / 3" under each
+    in property <[float]> line;     // how much of the way to each is done, 0 to 1
+    in property <int> at;           // how many are reached
+    callback act(string);     // "link" = open my invite page, "close"; both put it away for good
+}
+
+export component InviteCard inherits Rectangle {
+    property <bool> leaving;
+    init => { Inv.drawn = true; }
+    height: l.preferred-height;
+    opacity: root.leaving ? 0 : 1;
+    animate opacity { duration: 160ms; easing: ease-out; enabled: T.motion; }
+    Timer { interval: 170ms; running: root.leaving; triggered => { root.leaving = false; Inv.act("close"); } }
+    Rectangle {
+        x: root.leaving ? 24px : 0px;
+        width: root.width;
+        height: root.height;
+        animate x { duration: 160ms; easing: ease-in; enabled: T.motion; }
+        border-radius: T.r-l;
+        border-width: 1phx;
+        border-color: T.text.with-alpha(0.12);
+        background: T.text.with-alpha(0.04);
+        l := VerticalLayout {
+            padding: 13px;
+            padding-top: 12px;
+            spacing: 6px;
+            HorizontalLayout {
+                padding-right: 22px;
+                Text { text: Tr.t("Invite a friend"); font-size: T.fs-s; font-weight: 700 + T.fw; color: T.text; wrap: word-wrap; }
+            }
+            Text { text: Tr.t("Once they really use Echo, you both get 1 GB more in Echo Cloud."); font-size: T.fs-s; color: T.muted; wrap: word-wrap; }
+            Btn { height: 32px; text: Tr.t("Get your link"); clicked => { Inv.act("link"); } }
+            Text { text: Tr.t("You only see this once. Later you find it in Settings > Cloud."); font-size: T.fs-xs; color: T.dim; wrap: word-wrap; }
+        }
+        // 32 px to press, the cross itself is 14
+        shut := TouchArea {
+            x: parent.width - self.width - 4px;
+            y: 4px;
+            width: 32px;
+            height: 32px;
+            mouse-cursor: pointer;
+            accessible-role: button;
+            accessible-label: Tr.t("Close");
+            clicked => { root.leaving = true; }
+            Rectangle { border-radius: T.r-s; background: T.text.with-alpha(shut.has-hover ? 0.08 : 0); animate background { duration: 120ms; enabled: T.motion; } }
+            Icon { width: 14px; height: 14px; commands: Ic.x; stroke: shut.has-hover ? T.text : T.muted; }
+        }
+    }
+}
+
+// Settings > Cloud, under "Invite a friend": those badges as steps, the same ones as on echoclip.link/invite
+export component InviteSteps inherits VerticalLayout {
+    property <length> one: 132px;
+    spacing: 10px;
+    Text { text: Tr.t("Your profile shows the highest badge you have."); font-size: T.fs-s; color: T.muted; wrap: word-wrap; }
+    HorizontalLayout {
+        alignment: start;
+        for b[i] in Inv.steps: Rectangle {
+            width: root.one;
+            height: 84px;
+            if i > 0: Rectangle {
+                x: 24px - root.one / 2;
+                y: 19px;
+                width: root.one - 48px;
+                height: 2px;
+                background: T.text.with-alpha(0.12);
+                Rectangle { x: 0; width: parent.width * Inv.line[i]; background: T.accent; }
+            }
+            spot := BadgeSpot { x: (parent.width - self.width) / 2; y: 0; size: 40px; b: b; opacity: i < Inv.at ? 1 : 0.6; }
+            Text { y: 48px; width: 100%; height: 17px; horizontal-alignment: center; text: b.name; font-size: T.fs-s; font-weight: 600 + T.fw; color: i < Inv.at ? T.text : T.muted; overflow: elide; }
+            Text { y: 66px; width: 100%; height: 15px; horizontal-alignment: center; text: Inv.counts[i]; font-size: T.fs-xs; font-family: "JetBrains Mono"; color: T.dim; }
+        }
+    }
+}

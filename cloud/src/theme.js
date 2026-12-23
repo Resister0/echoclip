@@ -123,9 +123,9 @@ export const PRESETS = {
 };
 
 const hex2 = (a) => Math.round(Math.max(0, Math.min(1, a)) * 255).toString(16).padStart(2, "0");
-const withA = (c, a) => c + hex2(a);
-const CORNER = { s: 10, m: 16, l: 20, round: 999 };
-const SPEED = { slow: 9, normal: 6, fast: 3 };
+export const withA = (c, a) => c + hex2(a);
+export const CORNER = { s: 10, m: 16, l: 20, round: 999 };
+export const SPEED = { slow: 9, normal: 6, fast: 3 };
 
 /// the rules for one box (shared or its own); `sel` is the CSS selector, `b` its fields, `base` the page colour
 function boxCss(sel, b, base, pro) {
@@ -138,8 +138,18 @@ function boxCss(sel, b, base, pro) {
   if (b.text) r.push(`color:${b.text}`);
   let css = r.length ? `${sel}{${r.join(";")}}` : "";
   if (b.title) css += `${sel} h2,${sel} h2 i{color:${b.title}}`;
-  if (b.text) css += `${sel}.stt b,${sel}.stt span,${sel} .st b,${sel} .st span,${sel} dd,${sel} dt,${sel} .mo small{color:${b.text}}`;
+  if (b.text) css += `${sel}.stt b,${sel}.stt span,${sel} .st b,${sel} .st span,${sel} dd,${sel} dt,${sel} .mo small,${sel} .nt{color:${b.text}}`;
   return css;
+}
+
+// the header as a card: it reaches out by its own edge, so the banner stays in line with the boxes under it
+const HEAD_CARD = ".hcard{margin:0 -11px;border:1px solid #ffffff1a;border-radius:20px;padding:10px 10px 26px}.hcard .banner{border-radius:14px}";
+/// the page column's colour. Nothing picked: dark over a background picture; on a plain page that was the page's own black, so the
+/// strength did nothing anyone could see - there it's the page's colour, a little lighter (22 Dec 2026)
+export function columnFill(t, picture) {
+  if (t.col.panel || picture) return t.col.panel || "#0c0c0f";
+  const bg = t.page.bg || "#0a0a0a";
+  return "#" + [1, 3, 5].map((i) => Math.round(parseInt(bg.slice(i, i + 2), 16) * 0.92 + 255 * 0.08).toString(16).padStart(2, "0")).join("");
 }
 
 /// the page's CSS from a theme. `d` = { color, color2, ink, pro, banner (a banner picture is set), bg (a background is set) }
@@ -155,15 +165,20 @@ export function themeCss(t, d) {
   }
   const col = t.col;
   if (col.width !== "normal") css += `main.xp{max-width:${col.width === "narrow" ? 1040 : 1680}px}`;
-  if (col.alpha > 0) css += `main.xp{position:relative;isolation:isolate}main.xp:before{content:"";position:absolute;z-index:-1;left:calc(var(--g) - 24px);right:calc(var(--g) - 24px);top:calc(var(--nav,72px) + 8px);bottom:24px;border-radius:28px;background:${withA(col.panel || "#0c0c0f", col.alpha / 100)}${col.glass ? `;backdrop-filter:blur(${col.glass}px);-webkit-backdrop-filter:blur(${col.glass}px)` : ""}}@media(max-width:640px){main.xp:before{left:8px;right:8px}}`;
+  if (col.alpha > 0) css += `main.xp{position:relative;isolation:isolate}main.xp:before{content:"";position:absolute;z-index:-1;left:calc(var(--g) - 24px);right:calc(var(--g) - 24px);top:calc(var(--nav,72px) + 8px);bottom:24px;border-radius:28px;background:${withA(columnFill(t, d.bg), col.alpha / 100)}}}@media(max-width:640px){main.xp:before{left:8px;right:8px}}`;
+  // The blur is its own pane, as high as the window and following the scroll, inside a frame the size of the column. On the
+  // column itself it was as high as the whole page, and Brave drew its own address bar into it near the end of a long page
+  // (21 Dec 2026). Without a background picture there's nothing to blur, so there's no pane.
+  if (col.alpha > 0 && col.glass && d.bg) css += `.glass{display:block;position:absolute;z-index:-2;left:calc(var(--g) - 24px);right:calc(var(--g) - 24px);top:calc(var(--nav,72px) + 8px);bottom:24px;border-radius:28px;overflow:clip;pointer-events:none}.glass i{display:block;position:sticky;top:0;height:min(100vh,100%);backdrop-filter:blur(${col.glass}px);-webkit-backdrop-filter:blur(${col.glass}px)}@media(max-width:640px){.glass{left:8px;right:8px}}`;
   const h = t.head;
   // the card around the banner and the name; 95 % of the dark panel is how it always looked. Thinner than that gets a
   // little blur, so the name stays easy to read on a busy background
   // left unset, it takes the boxes' panel colour, so a coloured page doesn't keep one grey card (21 Dec 2026)
-  // Only over a background picture is the header a card (look.js); without one it has no corners or padding, so a colour
-  // there showed as a flat block with a hard bottom edge (21 Dec 2026)
+  // Over a background picture the header is a card anyway. On a plain page it's one as soon as it has a colour of its own: with
+  // the colour alone it was a flat block with a hard bottom edge (21 + 23 Dec 2026). applook.js decides the same for Echo.
   const hp = h.panel || t.box.panel, hsel = h.panel ? "main .hcard" : "body:has(.bgclip) main .hcard";
   if (hp || h.alpha !== 95) css += `${hsel}{background:${withA(hp || "#0c0c0f", h.alpha / 100)}${h.alpha < 80 ? ";backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px)" : ""}}`;
+  if (h.panel && !d.bg) css += HEAD_CARD;
   if (h.height !== "normal") css += `.banner{height:${h.height === "short" ? "clamp(110px,11vw,150px)" : "clamp(200px,22vw,300px)"}}`;
   if (!d.banner && (h.c1 || h.c2)) css += `.banner{background:radial-gradient(60% 130% at 20% 0%,${withA(h.c1 || color, 0.8)},transparent 70%),radial-gradient(60% 130% at 92% 120%,${withA(h.c2 || c2, 0.7)},transparent 70%),#16161a}`;
   // the frame around the picture
@@ -175,12 +190,17 @@ export function themeCss(t, d) {
   else {
     css += `.ring{background:conic-gradient(from var(--a),${a1},${a2} 35%,${a1} 70%,${a.c2 || a1}aa,${a1})}`;
     if (a.frame === "square") css += `.ring{border-radius:30%}.ring .av,.ring video.av{border-radius:27%}`;
-    // two thin rings in the two colours, or one dashed line
-    if (a.frame === "double") css += `.ring{background:${a1};padding:3px;margin:1px;box-shadow:0 0 0 3px #0a0a0a,0 0 0 6px ${a.c2 || a1}${a.glow ? `,0 0 ${Math.round(a.glow * 0.4)}px ${withA(a1, 0.3 + a.glow / 200)}` : ""}}`;
-    if (a.frame === "dashed") css += `.ring{background:none;padding:3px;margin:-2px;border:3px dashed ${a1}}`;
+    // two thin rings in the two colours, or one dashed line. Turning, the lines sit in :before so the picture inside stands still; the two
+    // rings then fade between both colours, because a ring in one colour looks the same however far it has turned
+    const lit = a.glow ? `0 0 ${Math.round(a.glow * 0.4)}px ${withA(a1, 0.3 + a.glow / 200)}` : "";
+    if (a.frame === "double" && a.turn) css += `.ring{position:relative;background:conic-gradient(from var(--a),${a1},${a2} 50%,${a1});padding:3px;margin:1px;box-shadow:0 0 0 3px #0a0a0a${lit ? `,0 0 0 6px #0a0a0a,${lit}` : ""}}`
+      + `.ring:before{content:"";position:absolute;inset:-6px;padding:3px;border-radius:50%;background:conic-gradient(from var(--a),${a2},${a1} 50%,${a2});-webkit-mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);-webkit-mask-composite:xor;mask-composite:exclude;animation:ring 6s linear infinite}`;
+    else if (a.frame === "double") css += `.ring{background:${a1};padding:3px;margin:1px;box-shadow:0 0 0 3px #0a0a0a,0 0 0 6px ${a.c2 || a1}${lit ? `,${lit}` : ""}}`;
+    if (a.frame === "dashed" && a.turn) css += `.ring{position:relative;background:none;animation:none}.ring:before{content:"";position:absolute;inset:-2px;border-radius:50%;border:3px dashed ${a1}${lit ? `;box-shadow:${lit}` : ""};animation:dashes 12s linear infinite}@keyframes dashes{to{transform:rotate(1turn)}}`;
+    else if (a.frame === "dashed") css += `.ring{background:none;padding:3px;margin:-2px;border:3px dashed ${a1}}`;
     if (a.frame === "glow") css += `.ring{animation:${a.turn ? "ring 6s linear infinite," : ""}glow 3s ease-in-out infinite}@keyframes glow{50%{box-shadow:0 0 ${18 + Math.round(a.glow * 0.3)}px ${withA(a1, 0.67)}}}`;
     else if (!a.turn) css += `.ring{animation:none}`;
-    if (a.glow && a.frame !== "glow" && a.frame !== "double") css += `.ring{box-shadow:0 0 ${Math.round(a.glow * 0.4)}px ${withA(a1, 0.3 + a.glow / 200)}}`;
+    if (lit && a.frame !== "glow" && a.frame !== "double" && !(a.frame === "dashed" && a.turn)) css += `.ring{box-shadow:${lit}}`;
   }
   // the name
   const n = t.name;
@@ -189,7 +209,8 @@ export function themeCss(t, d) {
   if (n.weight !== "500") css += `h1{font-weight:${n.weight}}`;
   if (pro && n.glow) css += `h1{filter:drop-shadow(0 0 ${Math.round(n.glow * 0.16)}px ${withA(n.g1 || n.ink || color, 0.4 + n.glow / 250)})}`;
   // the backing behind the badges is see-through, like the other small boxes on the page (21 Dec 2026)
-  if (t.badges.chip) css += `.bds{padding:4px;border-radius:10px;background:#0a0a0a73;border:1px solid #ffffff1a;-webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px)}`;
+  // It grows outward: the badges stay where they are without it (22 Dec 2026)
+  if (t.badges.chip) css += `.bds{padding:4px;margin:-5px;border-radius:10px;background:#0a0a0a73;border:1px solid #ffffff1a;-webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px)}`;
   // boxes: the shared look, then each box's own
   const bx = { ...t.box };
   if (bx.alpha === 100) delete bx.alpha;
@@ -199,7 +220,7 @@ export function themeCss(t, d) {
   if (bx.title) css += `.ftag,.fside em{color:${bx.title}}`;
   // every clip picture on the profile takes the box edge (and below, the glow), and the picked game chip the edge colour (21 Dec 2026)
   // the header card (it is a card only over a background picture) glows like the boxes under it; its edge stays the faint one
-  if (pro && bx.gs) css += `body:has(.bgclip) main .hcard{box-shadow:0 0 ${Math.round(bx.gs * 0.5)}px ${withA(bx.glow || bx.border || color, 0.25 + bx.gs / 160)}}`;
+  if (pro && bx.gs) css += `${h.panel ? "main .hcard" : "body:has(.bgclip) main .hcard"}{box-shadow:0 0 ${Math.round(bx.gs * 0.5)}px ${withA(bx.glow || bx.border || color, 0.25 + bx.gs / 160)}}`;
   if (bx.border) css += `.gm button.on{border-color:${bx.border}}.feat .th,.pgrid .cc .th,.fside img{box-shadow:0 0 0 ${bx.bw ?? 1}px ${bx.border}}`;
   // the featured clip glows like the boxes. It keeps its thin edge too, and hover only colours the edge and lifts the glow a
   // little: the plain clip hover (a 1 px ring) used to win and swap the glow for a hard line
@@ -210,13 +231,14 @@ export function themeCss(t, d) {
   for (const k of BOX_KEYS) if (t.boxes[k]) css += boxCss(`.box[data-k="${k}"]`, { ...t.boxes[k] }, color, pro);
   const btn = t.btn;
   if (btn.bg || btn.ink) css += `:root{${btn.bg ? `--btn-fill:${buttonFill(btn.bg)};` : ""}--btn-ink:${btn.ink || (btn.bg ? d.inkOf(btn.bg) : d.ink)}}.gm button.on,.lk a:hover{border-color:${btn.bg || color}}`;
+  if (tintOf(t, color) !== color) css += `:root{--pt:${tintOf(t, color)}}`;
   if (btn.corner !== "m") css += `.fbtn,#more,.feat a.fwatch{border-radius:${btn.corner === "round" ? 999 : CORNER[btn.corner] - 4}px}`;
   // effects (Premium); "reduce motion" stops all of them
   const fx = t.fx, sp = SPEED[fx.speed] || 6;
   if (pro && fx.pulse) css += `.box{animation:pulse ${sp}s ease-in-out infinite}@keyframes pulse{50%{box-shadow:0 0 calc(var(--gs,12px) * 1.8) var(--gc,${withA(color, 0.5)})}}`;
   if (pro && fx.shimmer) css += `.box{position:relative;overflow:hidden}.box:after{content:"";position:absolute;inset:0;background:linear-gradient(110deg,transparent 42%,#ffffff12 50%,transparent 58%) no-repeat;background-size:260% 100%;animation:shm ${sp}s linear infinite;pointer-events:none}@keyframes shm{from{background-position:130% 0}to{background-position:-130% 0}}`;
   if (pro && fx.shift) css += `h1,.ring,.banner{animation-name:shift;animation-duration:${sp * 2}s;animation-iteration-count:infinite}.ring{animation:ring 6s linear infinite,shift ${sp * 2}s linear infinite}@keyframes shift{50%{filter:hue-rotate(45deg)}}`;
-  if (css) css += `@media(prefers-reduced-motion:reduce){.box,.box:after,.ring,h1,.banner{animation:none!important}}`;
+  if (css) css += `@media(prefers-reduced-motion:reduce){.box,.box:after,.ring,.ring:before,h1,.banner{animation:none!important}}`;
   return css;
 }
 
@@ -229,6 +251,33 @@ export function onColour(hex) {
 /// a button's fill from one colour, like the Echo app's buttons for a custom colour: a little lighter, the colour, darker
 // flat, like the rest of the site's buttons (20 Dec 2026: the shaded fill looked dated next to them)
 export const buttonFill = (c) => c;
+/// the colour of the small things on the page (the wall's box, the song's player): the buttons', else the boxes' edge, else the
+/// page's own. A person who only coloured the buttons still had everything else in Echo's violet. One too dark to see is passed over.
+export function tintOf(t, color) {
+  return [t.btn.bg, t.box.border].find((c) => !tooDark(c)) || color;
+}
+const tooDark = (c) => !(/^#[0-9a-f]{6}$/i.test(c || "") && [1, 3, 5].some((i) => parseInt(c.slice(i, i + 2), 16) > 0x60));
+
+/// the two colours a person's page is known by, for what stands for it elsewhere (the card of a share link in Discord): the header's,
+/// else the buttons' or the boxes' edge, else the profile's own. 22 Dec 2026: the card only knew the profile's own colour, so a page
+/// with the red look got a blue card. `pro` = the second colour of the profile is part of Echo Premium, a look's colours are free
+export function pageColours(p, pro) {
+  const t = themeOf(p), own = COLOR.test(String(p.color || "").toLowerCase()) ? String(p.color).toLowerCase() : "#7c5cff";
+  const own2 = pro && COLOR.test(String(p.color2 || "").toLowerCase()) ? String(p.color2).toLowerCase() : "", h = t.head;
+  const main = tooDark(h.c1) ? tintOf(t, own) : h.c1;
+  return { main, second: h.c2 || (main === own ? own2 : "") };
+}
+
+/// the ring round the picture and the border of the boxes, with their light, for the strip on that card. The ring and both glows only
+/// with Premium, as on the page; null = the strip's own white ring, no border. ink = the name's colours, null = white
+export function stripLook(p, pro) {
+  const t = themeOf(p), { main, second } = pageColours(p, pro), a = t.av, b = t.box, lit = pro && b.gs > 0;
+  return {
+    ring: pro && a.frame !== "none" ? { c1: a.c1 || main, c2: a.c2 || second || a.c1 || main, glow: a.frame === "glow" ? 18 + Math.round(a.glow * 0.3) : Math.round(a.glow * 0.4) } : null,
+    edge: (b.border && b.bw) || lit ? { line: b.border && b.bw ? b.border : "", bw: b.bw, glow: lit ? b.glow || b.border || main : "", gs: b.gs } : null,
+    ink: ((l) => (l.length ? { colours: l, angle: t.name.style === "grad" ? t.name.angle : 90 } : null))(nameInk(p)),
+  };
+}
 
 /// the page colours as variables; the page's own CSS only uses these, so a preview can swap the whole look in one go
 export function colourCss(d) {
@@ -236,7 +285,24 @@ export function colourCss(d) {
   return `:root{--pc:${c};--pc-fill:${buttonFill(c)};--pc2:${c2 || c};--pc-ink:${d.ink};--pc-20:${c}33;--pc-66:${c}aa;--ban1:${c}cc;--ban2:${c2 ? `${c2}b3` : `${c}66`};--ring2:${c2 || "#ffffffb0"};--ring4:${c2 || c}aa}`;
 }
 
-const tint = (c) => "#" + [1, 3, 5].map((i) => Math.round(parseInt(c.slice(i, i + 2), 16) * 0.35 + 255 * 0.65).toString(16).padStart(2, "0")).join("");
+// a background behind the page, and the darker boxes that go with it
+const BG_CSS = `.glass{display:none}
+.bgclip{position:absolute;left:0;right:0;top:0;height:min(860px,92vh);z-index:-1;overflow:hidden;pointer-events:none}
+.bgclip video,.bgclip img{width:100%;height:100%;object-fit:cover;opacity:.55}
+.bgclip:after{content:"";position:absolute;inset:0;background:linear-gradient(180deg,#0a0a0a55 0%,#0a0a0a99 45%,#0a0a0a 100%),radial-gradient(70% 60% at 50% 0%,transparent,#0a0a0acc)}
+.box{background:#131316f0}
+.hcard{background:#0c0c0ff2}${HEAD_CARD}`;
+/// what a page with a background or a banner picture of its own gets besides; banner = "url(..)" or a variable that holds one
+export const pictureCss = (bg, banner) => (bg ? BG_CSS : "") + (banner ? `.banner{background:${banner} center 35%/cover;border-color:#ffffff26;box-shadow:inset 0 -90px 80px -40px #0a0a0acc}` : "");
+
+/// The page's look as one style block of its own, so the Customise page can swap it for what isn't saved yet.
+/// l = the list's look: { color, color2, pro, theme, banner, bg } (banner and bg: is there one)
+export function themeStyle(l) {
+  const d = { color: l.color, color2: l.color2, ink: onColour(l.color), inkOf: onColour, pro: l.pro, banner: !!l.banner, bg: !!l.bg };
+  return colourCss(d) + themeCss(l.theme, d);
+}
+
+export const tint = (c) => "#" + [1, 3, 5].map((i) => Math.round(parseInt(c.slice(i, i + 2), 16) * 0.35 + 255 * 0.65).toString(16).padStart(2, "0")).join("");
 /// how a name and its small picture look outside the profile page (clip pages, comments, Community), as two style values
 /// built from checked colours only. The name's colour is free; the frame shows with Echo Premium (`pro`). A gradient
 /// name is only as wide as its text: in a full-width line the gradient spread over the whole row and a short name showed
@@ -258,6 +324,12 @@ export function nameLook(p, pro) {
     : a.frame === "double" ? `box-shadow:0 0 0 2px #0a0a0a,0 0 0 4px ${f},0 0 0 6px #0a0a0a,0 0 0 8px ${a.c2 || f}`
     : `${ring}${a.frame === "glow" ? `;box-shadow:0 0 14px ${f}` : ""}${a.frame === "square" ? ";border-radius:30%" : ""}`;
   return { name, face };
+}
+
+/// the colours a person's name is written in, for Echo: none = the text colour, one, or a gradient's two or three
+export function nameInk(p) {
+  const t = themeOf(p), ok = (c) => (COLOR.test(String(c || "").toLowerCase()) ? String(c).toLowerCase() : ""), n = t.name, color = ok(p.color) || "#7c5cff";
+  return n.style === "grad" ? [n.g1 || color, n.g2 || ok(p.color2) || tint(color), n.g3].filter(Boolean) : n.ink ? [n.ink] : [];
 }
 
 /// the starter looks offered this month (the seasonal ones only in their months)

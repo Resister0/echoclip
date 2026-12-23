@@ -4,12 +4,13 @@
 // only a window too small for everything scrolls. Rust (src/home_inbox.rs + main.rs home_fill) fills HomeState.
 // The clip on show is Home card 0 (Card.idx = HOME_BASE), so hover / play / Copy / Share / Edit / Captions work
 // through the same paths as before (Edit opens the editor directly; the picture is the sharp still).
+import { Co } from "community_parts.slint";
 import { T, Ic, Icon, TipArea, CopyMenuBody } from "theme.slint";
 import { CopyFitRows } from "copyfit.slint";
 import { Card, CardView } from "library.slint";
 import { PlayBadge, PlayGlyph } from "playbadge.slint";
 import { Play } from "player.slint"; // 11 Nov 2026: the clip plays inside the picture (Play.inline)
-import { Tr } from "i18n.slint"; // app languages (src/i18n.rs)
+import { EmoOver } from "emoji.slint"; import { Tr } from "i18n.slint"; // app languages (src/i18n.rs)
 import { Cm } from "cloud.slint"; // Share link opens the cloud menu under its button
 
 export global HomeState {
@@ -113,6 +114,7 @@ component PanelBtn inherits Rectangle {
     in property <string> icon;
     in property <string> k;
     in property <bool> danger;
+    in property <string> tip;
     in property <length> h: 42px;
     callback clicked;
     height: h;
@@ -125,6 +127,7 @@ component PanelBtn inherits Rectangle {
         mouse-cursor: pointer;
         clicked => { root.clicked(); }
     }
+    if root.tip != "": TipArea { text: root.tip; hover: ta.has-hover; }
     HorizontalLayout {
         padding-left: 14px;
         padding-right: 10px;
@@ -445,7 +448,8 @@ export component HomePage inherits Rectangle {
     property <length> sh: root.vh + strip-h;
     // the panel's size step: full (6 details rows + hint) / compact (4 rows, smaller buttons) / no details
     // 12 Nov 2026: by the panel's own height (= the picture's, sh) - it needs ~600 px full, ~430 px compact
-    property <int> tier: aw >= 320px && sh >= 640px ? 0 : sh >= 460px ? 1 : 2;
+    property <length> post-h: Co.on ? 24px : 0px; // one button more, part of it fits in the room that was left
+    property <int> tier: aw >= 320px && sh >= 640px + post-h ? 0 : sh >= 460px + post-h ? 1 : 2;
     property <length> btn-h: tier == 0 ? 42px : 36px;
     property <length> page-w: vw + 24px + aw;
     property <int> shelf-cols: page-w >= 1400px ? 4 : page-w >= 1000px ? 3 : 2;
@@ -610,7 +614,7 @@ export component HomePage inherits Rectangle {
                         font-size: T.fs-h1;
                         font-weight: 700 + T.fw;
                         color: T.text;
-                        overflow: elide;
+                        overflow: elide; EmoOver { of: parent.text; size: parent.font-size; weight: parent.font-weight; wide: parent.width; }
                     }
                     Rectangle { height: 2px; }
                     HorizontalLayout {
@@ -780,6 +784,7 @@ export component HomePage inherits Rectangle {
                                             border-top-left-radius: T.r-m;
                                             border-bottom-left-radius: T.r-m;
                                             background: cta.has-hover ? T.accent.brighter(0.12) : T.accent;
+                                            animate background { duration: T.fade; enabled: T.motion && !T.rgb-live; }
                                             cta := TouchArea {
                                                 mouse-cursor: pointer;
                                                 clicked => { HomeState.act("copy"); }
@@ -817,6 +822,7 @@ export component HomePage inherits Rectangle {
                                             border-top-right-radius: T.r-m;
                                             border-bottom-right-radius: T.r-m;
                                             background: ata.has-hover ? T.accent.brighter(0.12) : T.accent;
+                                            animate background { duration: T.fade; enabled: T.motion && !T.rgb-live; }
                                             Rectangle {
                                                 x: 0;
                                                 width: 1phx;
@@ -876,6 +882,14 @@ export component HomePage inherits Rectangle {
                                         // the middle of the window, over the clip, away from the button it belongs to
                                         property <int> key-seq: HomeState.link-key;
                                         changed key-seq => { self.open-link(); }
+                                    }
+                                    // only with Community on: the window that puts this clip on the page (copy.rs mod post)
+                                    if Co.on: PanelBtn {
+                                        h: root.btn-h;
+                                        text: Tr.t("Post");
+                                        tip: Tr.t("Show it on the Community page");
+                                        icon: Ic.people;
+                                        clicked => { HomeState.act("post"); }
                                     }
                                     PanelBtn {
                                         h: root.btn-h;
@@ -953,7 +967,7 @@ export component HomePage inherits Rectangle {
                                                : i == 2 ? "M14 3H6v18h12V7z M14 3v4h4" : Ic.folder);
                                     }
                                     Text {
-                                        text: l;
+                                        text: Tr.t(l);
                                         font-size: T.fs-s;
                                         color: T.muted;
                                         vertical-alignment: center;
@@ -1050,7 +1064,7 @@ export component HomePage inherits Rectangle {
                                                 font-size: T.fs-s;
                                                 font-weight: 600 + T.fw;
                                                 color: T.text;
-                                                overflow: elide;
+                                                overflow: elide; EmoOver { of: parent.text; size: parent.font-size; weight: parent.font-weight; wide: parent.width; }
                                             }
                                             Text {
                                                 text: c.game != "" ? c.game + " · " + c.when : c.when;
@@ -1078,19 +1092,6 @@ export component HomePage inherits Rectangle {
                         horizontal-stretch: 1;
                         vertical-alignment: center;
                     }
-                    // a plain word like the one next to it; it opens the browser, so no arrow (copy.rs open_community)
-                    Text {
-                        text: Tr.t("Community");
-                        font-size: T.fs-s;
-                        color: cma.has-hover ? T.text : T.muted;
-                        vertical-alignment: center;
-                        cma := TouchArea {
-                            mouse-cursor: pointer;
-                            clicked => { HomeState.act("community"); }
-                        }
-                        TipArea { text: Tr.t("Clips from other players, on echoclip.link"); hover: cma.has-hover; }
-                    }
-                    Rectangle { width: 18px; }
                     Text {
                         text: Tr.t("Library →");
                         font-size: T.fs-s;

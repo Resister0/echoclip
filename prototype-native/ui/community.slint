@@ -1,0 +1,527 @@
+// Community on Home: the list that takes the clips list's place in the sidebar, and the page that lies over Home while one of
+// its rows is open. Nothing here exists while Community is off.
+import { T, Icon, Ic, Btn, TipArea } from "theme.slint";
+import { Tr } from "i18n.slint"; // app languages (src/i18n.rs)
+import { NavBtn, PageBar, RowEdge, SideBar, SideFade } from "siderow.slint";
+import { Co, CoSec, CoClip, CoTile, CoWho, CoCard, CoFace, CoGameTile, CoImg, CoName, CoNewsBox, CoSum, CoPerson, CoTalkRow } from "community_parts.slint";
+import { CcKeys, Cc, CoClipView } from "community_clip.slint";
+import { Focus } from "focus.slint";
+import { Loading, Rise } from "rise.slint";
+import { Sug, SugList } from "suggest.slint";
+
+export component CoSide inherits TouchArea {
+    in property <bool> framed;   // the window has a line of its own around it
+    in property <bool> shown;
+    mouse-cursor: default;
+    fl := Flickable {
+        x: root.shown ? 0px : 10px;
+        opacity: root.shown ? 1 : 0;
+        animate x, opacity { duration: 180ms; easing: ease-out; enabled: T.motion; }
+        visible: self.opacity > 0.01;
+        width: root.width;
+        height: root.height;
+        interactive: false;
+        content-height: self.height + self.hidden;
+        changed height => { self.content-y = min(0px, max(-self.hidden, self.content-y)); }
+        // like the clips list: in a low window the rows move closer first, then the list scrolls
+        property <float> air: max(0, min(1, (self.height - 420px) / 80px));
+        property <length> row-h: 32px + 8px * self.air;
+        property <length> head-h: 6px + 10px * self.air + 22.7px;
+        property <length> games-y: self.head-h + Co.rows.length * (self.row-h + 2px);
+        property <float> out: Co.folded ? 0 : 1;
+        animate out { duration: 280ms; easing: cubic-bezier(0.3, 0.8, 0.2, 1); enabled: T.motion; }
+        property <length> games-h: Co.games.length * (self.row-h + 2px) * self.out;
+        property <length> over: self.games-y + self.games-h + 8px - self.height;
+        property <length> hidden: self.over > 8px ? self.over : 0px;
+        property <length> open-y: -100px;
+        property <bool> edge-game;
+        property <color> edge;
+        function reveal(top: length) {
+            self.open-y = top;
+            self.content-y = min(0px, max(-self.hidden, max(min(self.content-y, 30px - top), self.height - top - self.row-h - 30px)));
+        }
+        slide := Timer { interval: 400ms; running: false; triggered => { self.running = false; } }
+        RowEdge {
+            x: root.framed ? 1phx : 0;
+            y: fl.open-y - 9px;
+            height: fl.row-h + 18px;
+            shown: Co.row != "" && (fl.open-y < fl.games-y || !Co.folded);
+            slide: slide.running;
+            colorize: fl.edge-game ? fl.edge : T.accent;
+        }
+        Text {
+            x: 24px;
+            y: 6px + 10px * fl.air;
+            height: 16.7px;
+            text: Tr.t("COMMUNITY");
+            font-size: T.fs-xs;
+            font-weight: 600 + T.fw;
+            letter-spacing: 0.9px;
+            color: T.dim;
+        }
+        for r[i] in Co.rows: Rectangle {
+            x: 12px;
+            y: fl.head-h + i * (fl.row-h + 2px);
+            width: fl.width - 23px;
+            height: fl.row-h;
+            property <bool> on: Co.row == r.id;
+            property <bool> games: r.id == "games";
+            changed on => { if (self.on) { slide.running = true; fl.edge-game = false; fl.reveal(self.y); } }
+            changed y => { if (self.on) { fl.reveal(self.y); } }
+            init => { if (self.on) { fl.edge-game = false; fl.reveal(self.y); } }
+            NavBtn {
+                height: 100%;
+                label: r.label;
+                icon: r.icon;
+                count: r.count;
+                on: parent.on;
+                clicked => { Co.act("open", r.id); }
+            }
+            // the word opens the Games page, the arrow folds the games under it
+            if self.games && Co.games.length > 0: fold := TouchArea {
+                x: parent.width - self.width;
+                width: 40px;
+                mouse-cursor: pointer;
+                clicked => { Co.act("fold", ""); }
+                Icon {
+                    x: parent.width - self.width - 11px;
+                    y: (parent.height - self.height) / 2;
+                    width: 16px;
+                    height: 16px;
+                    commands: Ic.down;
+                    stroke: fold.has-hover ? T.text : T.dim;
+                    transform-rotation: -90deg * (1 - fl.out);
+                }
+            }
+        }
+        // the games fold away under Games; the box is wider than the rows so the light of the open one isn't cut
+        Rectangle {
+            x: 0;
+            y: fl.games-y - 9px;
+            width: fl.width;
+            height: fl.games-h + 18px;
+            clip: fl.out < 1;
+            visible: fl.out > 0;
+            for r[i] in Co.games: Rectangle {
+                property <length> at: r.pos * (fl.row-h + 2px);
+                property <bool> on: Co.row == r.id;
+                property <bool> lit: r.pic >= 0 && Co.pics[r.pic].lit;
+                x: 12px;
+                y: 9px + self.at * (0.6 + 0.4 * fl.out);
+                animate y { duration: slide.running || !fl.moved ? 0ms : 420ms; easing: cubic-bezier(0.3, 0.8, 0.2, 1); enabled: T.motion; }
+                width: fl.width - 23px;
+                height: fl.row-h;
+                opacity: clamp(fl.out * 1.6 - r.pos * 0.12, 0, 1);
+                function show() { fl.edge-game = self.lit; fl.edge = self.lit ? Co.pics[r.pic].a : T.accent; fl.reveal(fl.games-y + self.at); }
+                changed on => { if (self.on) { slide.running = true; self.show(); } }
+                changed at => { fl.moved = true; if (self.on) { self.show(); } }
+                changed lit => { if (self.on) { self.show(); } }
+                init => { if (self.on) { self.show(); } }
+                NavBtn {
+                    height: 100%;
+                    label: r.label;
+                    icon: r.icon;
+                    count: r.count;
+                    has-img: r.pic >= 0 && Co.pics[r.pic].has;
+                    img: r.pic >= 0 ? Co.pics[r.pic].img : @image-url("");
+                    lit: parent.lit;
+                    lit-a: parent.lit ? Co.pics[r.pic].a : T.accent;
+                    lit-b: parent.lit ? Co.pics[r.pic].b : T.accent;
+                    on: parent.on;
+                    depth: 1;
+                    clicked => { Co.act("open", r.id); }
+                }
+                // a popular game nobody opened here yet: a small flame says why it stands in the list
+                if r.pop: Icon {
+                    x: parent.width - self.width - 12px;
+                    y: (parent.height - self.height) / 2;
+                    width: 14px;
+                    height: 14px;
+                    commands: "M12 3c1 3.5 5.5 5.3 5.5 10.2A5.5 5.5 0 0 1 12 19.5a5.5 5.5 0 0 1-5.5-6.3c0-2 1-3.3 2-4.2.3 1.6 1 2.3 1.8 2.6C10 8.5 10.6 5.5 12 3z";
+                    stroke: T.dim;
+                }
+                // an icon is only fetched while it's asked for
+                CoImg { width: 1phx; height: 1phx; opacity: 0; i: r.pic; }
+            }
+        }
+        property <bool> moved;
+    }
+    if root.shown: SideFade { x: 0; width: parent.width - 1px; y: 0; top: true; more: -fl.content-y; }
+    if root.shown: SideFade { x: 0; width: parent.width - 1px; y: parent.height - self.height; more: fl.hidden + fl.content-y; }
+    if root.shown && fl.hidden > 0px: SideBar {
+        x: parent.width - 15px;
+        y: 0;
+        height: parent.height;
+        view: fl.height;
+        room: fl.hidden;
+        pos: -fl.content-y;
+        near: root.has-hover;
+        go(p) => { fl.content-y = -p; }
+    }
+}
+
+// The search field at the top right of every page
+component Find inherits Rectangle {
+    callback leave();
+    width: 300px;
+    height: 44px;
+    border-radius: T.r-l;
+    background: T.panel.with-alpha(0.55);    // the picture behind the page shows through
+    border-width: 1phx;
+    border-color: ti.has-focus ? T.accent : ta.has-hover ? T.line.mix(T.text, 0.9) : T.line;
+    animate border-color { duration: 120ms; enabled: T.motion; }
+    public function take() { ti.focus(); }
+    public function empty() { ti.text = ""; }
+    ta := TouchArea { mouse-cursor: MouseCursor.text; clicked => { ti.focus(); } }
+    Icon { x: 15px; y: 13px; width: 18px; height: 18px; commands: Ic.search; stroke: T.dim; }
+    if ti.text == "": Text {
+        x: 43px;
+        width: parent.width - 55px;
+        height: parent.height;
+        text: Co.games-only ? Tr.t("Find a game") : Tr.t("Search people, clips and games");
+        font-size: T.fs-m;
+        color: T.dim;
+        vertical-alignment: center;
+        overflow: elide;
+    }
+    // the server is asked when the typing stops
+    wait := Timer { interval: 180ms; running: false; triggered => { self.running = false; Sug.ask(ti.text); } }
+    ti := TextInput {
+        x: 43px;
+        width: parent.width - 57px;
+        changed has-focus => { if (!self.has-focus) { wait.running = false; Sug.close(); } else if (!Co.games-only && self.text != "") { Sug.ask(self.text); } }
+        height: parent.height;
+        vertical-alignment: center;
+        single-line: true;
+        font-size: T.fs-m;
+        color: T.text;
+        selection-background-color: T.accent.with-alpha(0.45);
+        selection-foreground-color: T.text;
+        edited => {
+            if (Co.games-only) { Co.act("find", self.text); } else { wait.running = false; wait.running = true; }
+        }
+        accepted => {
+            wait.running = false;
+            if (Sug.open && Sug.on >= 0) { if (Sug.pick(Sug.on)) { self.text = ""; } return; }
+            Sug.close();
+            Co.act("find", self.text);
+        }
+        key-pressed(e) => {
+            if (Sug.open && (e.text == Key.DownArrow || e.text == Key.UpArrow)) { Sug.step(e.text == Key.DownArrow); return accept; }
+            if (e.text == Key.Escape) {
+                wait.running = false;
+                // first the list goes, then the words
+                if (Sug.open) { Sug.close(); return accept; }
+                if (self.text != "") { self.text = ""; Co.act("find", ""); }
+                root.leave();
+                return accept;
+            }
+            reject
+        }
+    }
+}
+
+component Tabs inherits Rectangle {
+    property <length> at;
+    property <length> wide;
+    property <bool> stands;             // it has its place; only from then on it slides
+    height: 41px;
+    Rectangle { y: parent.height - 1phx; height: 1phx; background: T.line; }
+    HorizontalLayout {
+        alignment: start;
+        spacing: 24px;
+        for t[i] in Co.tabs: Rectangle {
+            width: tx.preferred-width;
+            tx := Text { text: t; font-size: T.fs-l; font-weight: 500 + T.fw; color: Co.tab == i || tt.has-hover ? T.text : T.muted; animate color { duration: 120ms; enabled: T.motion; } }
+            property <bool> on: Co.tab == i;
+            property <length> where: self.x;
+            function here() { if (self.on) { root.at = self.x; root.wide = self.width; } }
+            init => { self.here(); }
+            changed on => { self.here(); if (self.on) { root.stands = true; } }
+            changed where => { self.here(); }
+            changed width => { self.here(); }
+            tt := TouchArea { mouse-cursor: pointer; clicked => { Co.act("tab", i); } }
+        }
+    }
+    Rectangle {
+        x: root.at;
+        y: parent.height - 2px;
+        width: root.wide;
+        height: 2px;
+        border-radius: self.height / 2;
+        background: T.accent;
+        animate x, width { duration: 200ms; easing: ease-out; enabled: T.motion && root.stands; }
+    }
+}
+
+component Heading inherits Text {
+    font-size: T.fs-h3;
+    font-weight: 600 + T.fw;
+    color: T.text;
+    overflow: elide;
+}
+
+// rows of cards of the same width
+component Cards inherits Rectangle {
+    in property <[CoClip]> cells;
+    in property <int> n: 3;
+    in property <bool> big;
+    property <length> w: (root.width - (root.n - 1) * 20px) / root.n;
+    property <length> h: self.w * 9 / 16 + 58px;
+    height: ceil(root.cells.length / root.n) * (self.h + 28px) - (root.cells.length > 0 ? 28px : 0px);
+    for c[i] in root.cells: CoCard {
+        x: mod(i, root.n) * (root.w + 20px);
+        y: floor(i / root.n) * (root.h + 28px);
+        width: root.w;
+        c: c;
+        big: root.big;
+    }
+}
+
+component Section inherits VerticalLayout {
+    in property <CoSec> s;
+    in property <length> w;
+    in property <bool> first;
+    // as many of at least 280 px as fit, like on the website
+    property <int> cols: clamp(floor((root.w + 20px) / 300px), 2, 5);
+    padding-top: root.first ? (Co.tabs.length > 0 ? 22px : 28px) : root.s.k == "news" || (root.s.k == "grid" && root.s.title == "") ? 28px : 44px;
+    if root.s.title != "" && root.s.k != "note": VerticalLayout { padding-bottom: root.s.k == "people" ? 8px : 16px; Heading { text: root.s.title; } }
+    if root.s.k == "stage" && root.s.cells.length >= 3: Rectangle {
+        property <bool> wide: root.w >= 720px;
+        property <length> side: self.wide ? clamp(root.w * 0.3, 296px, 340px) : (root.w - 20px) / 2;
+        property <length> big: self.wide ? root.w - self.side - 22px : root.w;
+        property <length> small-h: self.side * 9 / 16 + 58px;
+        height: self.wide ? max(self.big * 9 / 16 + 62px, 2 * self.small-h + 14px) : self.big * 9 / 16 + 62px + 20px + self.small-h;
+        CoCard { x: 0; y: 0; width: parent.big; c: root.s.cells[0]; big: true; }
+        CoCard { x: parent.wide ? parent.big + 22px : 0px; y: parent.wide ? 0px : parent.height - parent.small-h; width: parent.side; c: root.s.cells[1]; }
+        CoCard { x: parent.width - self.width; y: parent.height - parent.small-h; width: parent.side; c: root.s.cells[2]; visible: true; }
+    }
+    if root.s.k == "pair": Cards { width: root.w; n: 2; big: true; cells: root.s.cells; }
+    if root.s.k == "grid": Cards { width: root.w; n: root.cols; cells: root.s.cells; }
+    if root.s.k == "tiles": Rectangle {
+        property <int> n: root.w >= 760px ? 4 : root.w >= 560px ? 3 : 2;
+        property <length> tw: (root.w - (self.n - 1) * 14px) / self.n;
+        height: ceil(root.s.tiles.length / self.n) * 118px - 14px;
+        for g[i] in root.s.tiles: CoGameTile { x: mod(i, parent.n) * (parent.tw + 14px); y: floor(i / parent.n) * 118px; width: parent.tw; g: g; }
+    }
+    if root.s.k == "two": HorizontalLayout {
+        property <bool> both: root.s.talk.length > 0 && root.s.who.length > 0;
+        spacing: 28px;
+        if root.s.talk.length > 0: VerticalLayout {
+            width: parent.both ? root.w - 298px : root.w;
+            alignment: start;
+            Heading { text: Tr.t("Talked about"); }
+            Rectangle { height: 12px; }
+            Rectangle {
+                border-radius: T.r-l;
+                border-width: 1phx;
+                border-color: T.line;
+                background: T.text.with-alpha(0.02);
+                clip: true;
+                VerticalLayout { for t[i] in root.s.talk: CoTalkRow { t: t; last: i == root.s.talk.length - 1; } }
+            }
+        }
+        if root.s.who.length > 0: VerticalLayout {
+            width: parent.both ? 270px : root.w;
+            alignment: start;
+            Heading { text: root.s.sub; }
+            Rectangle { height: 8px; }
+            for p in root.s.who: CoPerson { w: p; }
+        }
+    }
+    if root.s.k == "person": VerticalLayout {
+        spacing: 16px;
+        HorizontalLayout {
+            spacing: 12px;
+            height: 44px;
+            CoFace { width: 44px; by: root.s.by; opens: true; }
+            VerticalLayout {
+                alignment: center;
+                HorizontalLayout { alignment: start; CoName { by: root.s.by; font-size: T.fs-xl; font-weight: 600 + T.fw; } }
+                if root.s.sub != "": Text { text: root.s.sub; font-size: T.fs-s; color: T.muted; }
+            }
+            Rectangle { horizontal-stretch: 1; }
+        }
+        Cards { width: root.w; n: 3; cells: root.s.cells; }
+    }
+    if root.s.k == "people": Rectangle {
+        property <int> n: root.w >= 680px ? 2 : 1;
+        property <length> pw: (root.w - (self.n - 1) * 40px) / self.n;
+        height: ceil(root.s.who.length / self.n) * 58px;
+        for p[i] in root.s.who: CoPerson { x: mod(i, parent.n) * (parent.pw + 40px); y: floor(i / parent.n) * 58px; width: parent.pw; w: p; button: true; }
+    }
+    if root.s.k == "news": CoNewsBox { news: root.s.news; }
+    if root.s.k == "sums": Rectangle {
+        property <length> tw: (root.w - 28px) / 3;
+        height: 84px;
+        for t[i] in root.s.tiles: CoSum { x: i * (parent.tw + 14px); y: 0; width: parent.tw; t: t; tab: i == 0 ? 2 : i == 1 ? 1 : 3; }
+    }
+    if root.s.k == "trio": Cards { width: root.w; n: 3; cells: root.s.cells; }
+    if root.s.k == "note": VerticalLayout {
+        padding-top: 48px;
+        spacing: 8px;
+        Text { text: root.s.title; font-size: T.fs-xl; font-weight: 600 + T.fw; color: T.text; horizontal-alignment: center; wrap: word-wrap; }
+        if root.s.sub != "": Text { text: root.s.sub; font-size: T.fs-m; color: T.muted; horizontal-alignment: center; wrap: word-wrap; }
+        if root.s.act != "": VerticalLayout { padding-top: 10px; HorizontalLayout { alignment: center; Btn { primary: true; flat: true; text: root.s.btn; clicked => { Co.act(root.s.act, ""); } } } }
+    }
+}
+
+export component CoPage inherits Rectangle {
+    property <length> pad: root.width >= 900px ? 32px : 24px;
+    // on a very wide window the cards would grow taller than the window
+    property <length> w: min(1320px, root.width - 2 * root.pad);
+    clip: true;
+    // nothing under the page gets a click
+    TouchArea { clicked => { fs.focus(); } scroll-event(e) => { accept } }
+    come := Rise { of: Co.state == "loading" ? "" : Co.page + " " + Co.tab + " " + Co.state; }    // once, when there is something to show
+    head := Rise { of: Co.title + " " + Co.up; }    // the search box and the button beside it stay where they are
+    // the best clip's picture, soft and dark behind the head
+    if Co.back-pic >= 0: Rectangle {
+        y: fl.content-y;
+        // as far down as on the website: behind a clip's title, buttons and first comments
+        height: Co.clip-page ? 900px : 560px;
+        CoImg { width: 100%; height: 100%; i: Co.back-pic; opacity: 0.42 * head.k; }
+        // gone before it reaches the top bar and the sidebar, so no line shows where it stops. Downwards it goes out slowly
+        Rectangle { height: 116px; y: 0; background: @linear-gradient(180deg, T.bg 0%, T.bg.with-alpha(0.78) 17%, T.bg.with-alpha(0.4) 42%, T.bg.with-alpha(0.12) 71%, T.bg.with-alpha(0) 100%); }
+        Rectangle { height: parent.height - 116px; y: 116px; background: @linear-gradient(180deg, T.bg.with-alpha(0) 0%, T.bg.with-alpha(0.14) 25%, T.bg.with-alpha(0.42) 52%, T.bg.with-alpha(0.76) 78%, T.bg 100%); }
+        Rectangle { background: @linear-gradient(90deg, T.bg 0%, T.bg.with-alpha(0.78) 3%, T.bg.with-alpha(0.4) 8%, T.bg.with-alpha(0.12) 14%, T.bg.with-alpha(0) 20%, T.bg.with-alpha(0) 86%, T.bg.with-alpha(0.45) 100%); }
+    }
+    fs := FocusScope {
+        init => { self.focus(); }
+        property <int> asked: Co.take-keys;
+        changed asked => { self.focus(); }
+        key-pressed(e) => {
+            if (e.text == Key.Escape || e.text == Key.Backspace) { Co.act("back", ""); return accept; }
+            if (e.modifiers.control && e.text == "f") { find.take(); return accept; }
+            if (Co.state == "clip" && !e.modifiers.control) {
+                if (e.text == "f" || e.text == "F") { Cc.act("full", ""); return accept; }
+                if (CcKeys.press(e.text)) { return accept; }
+            }
+            if (e.text == Key.PageDown || e.text == " ") { fl.go(fl.content-y - root.height * 0.85); return accept; }
+            if (e.text == Key.PageUp) { fl.go(fl.content-y + root.height * 0.85); return accept; }
+            if (e.text == Key.Home) { fl.go(0px); return accept; }
+            if (e.text == Key.End) { fl.go(-100000px); return accept; }
+            reject
+        }
+    }
+    // the frames around the pictures turn once in 6 s, like on the website. 20 steps a second move them by a pixel each and
+    // draw the window far less often than the screen could
+    Timer { interval: 50ms; running: Co.live && Co.turns; triggered => { Co.turn = mod(Co.turn + 1 / 120, 1); } }
+    fl := Flickable {
+        width: root.width;
+        height: root.height;
+        interactive: false;
+        content-width: root.width;
+        content-height: max(root.height, body.preferred-height);
+        property <int> jump: Co.jump;
+        changed jump => { self.go(-Co.go-to); }
+        changed content-y => { Co.at = -self.content-y; }
+        property <length> reach: Co.reach;
+        changed reach => {
+            if (self.reach > root.absolute-position.y + root.height - 16px) { self.go(self.content-y - (self.reach - root.absolute-position.y - root.height + 16px)); }
+        }
+        public function go(y: length) { self.content-y = clamp(y, min(0px, self.height - self.content-height), 0px); }
+        body := VerticalLayout {
+            x: (root.width - self.width) / 2;
+            y: 0;
+            width: root.w + 2 * root.pad;
+            height: self.preferred-height;
+            padding-left: root.pad;
+            padding-right: root.pad;
+            padding-top: 30px;
+            padding-bottom: 56px;
+            HorizontalLayout {
+                height: 48px;
+                spacing: 10px;
+                VerticalLayout {
+                    opacity: head.k;
+                    alignment: center;
+                    horizontal-stretch: 1;
+                    if Co.up != "": HorizontalLayout {
+                        alignment: start;
+                        upt := TouchArea {
+                            width: upl.preferred-width;
+                            height: 36px;
+                            mouse-cursor: pointer;
+                            clicked => { if (Co.up-do == "back") { Co.act("back", ""); } else { Co.act("open", Co.up-do); } }
+                            upl := HorizontalLayout {
+                                spacing: 6px;
+                                Icon { y: 10px; width: 16px; height: 16px; commands: Ic.prev; stroke: upt.has-hover ? T.text : T.muted; }
+                                Text { text: Co.up; font-size: T.fs-l; font-weight: 500 + T.fw; color: upt.has-hover ? T.text : T.muted; vertical-alignment: center; }
+                            }
+                        }
+                    }
+                    if Co.up == "": Text { text: Co.title; font-size: T.fs-h1; font-weight: 700; letter-spacing: -0.4px; color: T.text; overflow: elide; }
+                    if Co.up == "" && Co.sub != "": Text { text: Co.sub; font-size: T.fs-m; color: T.muted; overflow: elide; }
+                }
+                VerticalLayout { alignment: center; find := Find { leave => { fs.focus(); } } }
+                VerticalLayout { alignment: center; post := Btn { primary: true; flat: true; text: Tr.t("Post a clip"); clicked => { Co.act("post", ""); } } }
+            }
+            if Co.banner: VerticalLayout {
+                opacity: head.k;
+                padding-top: 18px;
+                Rectangle {
+                    height: 170px;
+                    border-radius: T.r-l;
+                    background: #16161a;
+                    clip: true;
+                    property <bool> lit: Co.game.icon >= 0 && Co.game.icon < Co.pics.length && Co.pics[Co.game.icon].lit;
+                    CoImg { width: 100%; height: 100%; round: T.r-l; i: Co.game.pic; }
+                    Rectangle { border-radius: T.r-l; background: @linear-gradient(0deg, #0a0a0ce6 0%, #0a0a0c40 100%); }
+                    HorizontalLayout {
+                        x: 22px;
+                        y: parent.height - self.height - 22px;
+                        width: parent.width - 44px;
+                        height: 56px;
+                        spacing: 16px;
+                        if Co.game.icon >= 0: CoImg { width: 56px; height: 56px; round: T.r-m; i: Co.game.icon; }
+                        VerticalLayout {
+                            alignment: center;
+                            Text { text: Co.game.name; font-size: T.fs-h1; font-weight: 700; color: white; overflow: elide; }
+                            Text { text: Co.game-sub; font-size: T.fs-m; color: #d6d6dd; overflow: elide; }
+                        }
+                    }
+                    Rectangle { y: parent.height - 3px; height: 3px; background: parent.lit ? @linear-gradient(90deg, Co.pics[Co.game.icon].a 0%, Co.pics[Co.game.icon].b 100%) : @linear-gradient(90deg, T.accent 0%, T.accent 100%); }
+                }
+            }
+            if Co.tabs.length > 0: VerticalLayout { padding-top: 14px; Tabs { } }
+            Rectangle {
+                height: inn.preferred-height;
+                inn := VerticalLayout {
+                    y: come.down;
+                    width: 100%;
+                    height: self.preferred-height;
+                    opacity: come.k;
+                    if Co.state == "loading": Loading { color: T.muted; }
+                    if Co.state == "error": VerticalLayout {
+                        padding-top: 80px;
+                        spacing: 14px;
+                        Text { text: Tr.t("Couldn't reach Echo Cloud. Check your internet."); font-size: T.fs-l; color: T.muted; horizontal-alignment: center; wrap: word-wrap; }
+                        HorizontalLayout { alignment: center; Btn { text: Tr.t("Try again"); clicked => { Co.act("retry", ""); } } }
+                    }
+                    if Co.state == "gone": VerticalLayout {
+                        padding-top: 80px;
+                        Text { text: Tr.t("This clip isn't on the Community page any more"); font-size: T.fs-l; color: T.muted; horizontal-alignment: center; wrap: word-wrap; }
+                    }
+                    if Co.state == "clip": VerticalLayout { padding-top: 14px; CoClipView { w: root.w; } }
+                    for s[i] in Co.secs: Section { s: s; w: root.w; first: i == 0; }
+                    if Co.more && Co.state != "loading": VerticalLayout { padding-top: 36px; HorizontalLayout { alignment: center; Btn { text: Tr.t("More clips"); enabled: !Co.busy; clicked => { Co.act("more", ""); } } } }
+                    if Co.state == "ready" && Co.page != "News": Text { height: 64px + self.preferred-height; text: Tr.t("Clips are made public by the people who recorded them."); font-size: T.fs-m; color: T.muted; vertical-alignment: bottom; wrap: word-wrap; }
+                }
+            }
+        }
+    }
+    PageBar { x: root.width - self.width - 5px; page: root.height; all: fl.content-height; pos: -fl.content-y; go(p) => { fl.go(-p); } }
+    if Sug.open: Rectangle {
+        // a press anywhere else closes it
+        TouchArea { clicked => { Sug.close(); } }
+        property <length> right: root.width / 2 + root.w / 2 - post.width - 10px;
+        SugList {
+            width: 420px;
+            x: max(root.pad, parent.right - self.width);
+            y: self.dy + 30px + 46px + 8px + fl.content-y;
+            most: min(560px, root.height * 0.7);
+            chosen => { find.empty(); fs.focus(); }
+        }
+    }
+}

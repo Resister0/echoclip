@@ -1,0 +1,39 @@
+// What belongs to the vertical 9:16 video in the editor's side panel: the webcam on top of the game, and for a piece its
+// own place for the frame. src/pl_actions.rs fills EdVert, the changes go through Ed.set (src/ed_vertical.rs); the box and
+// the frame are drawn and dragged on the video (src/ed_cam.rs).
+import { T } from "theme.slint";
+import { Tr } from "i18n.slint";
+import { SwitchRow } from "edpanel.slint";
+
+export global EdVert {
+    in property <bool> cam-can: true;   // the clip is wide enough to have a webcam cut out of it
+    in property <bool> cam;             // the webcam is on top
+    in property <bool> own-can;         // the selected piece can have its own place for the frame
+    in property <bool> own;             // it has
+}
+
+export component VertBox inherits VerticalLayout {
+    callback set(string, string);
+    spacing: 8px;
+    padding-top: 4px;
+    if EdVert.cam-can: SwitchRow { text: Tr.t("Webcam on top"); on: EdVert.cam; toggled => { root.set("vert-cam", EdVert.cam ? "0" : "1"); } }
+    if EdVert.cam-can: Text {
+        text: EdVert.cam ? Tr.t("Drag the white box onto your webcam. Echo remembers it for this game.") : Tr.t("Puts the webcam you can see in the clip above the game.");
+        font-size: T.fs-s;
+        color: T.muted;
+        wrap: word-wrap;
+    }
+}
+
+// in a piece's panel
+export component PlaceBox inherits VerticalLayout {
+    callback set(string, string);
+    spacing: 8px;
+    SwitchRow { text: Tr.t("Own place for the 9:16 frame"); on: EdVert.own; toggled => { root.set("vert-own", EdVert.own ? "0" : "1"); } }
+    if EdVert.own: Text {
+        text: Tr.t("Drag the frame on the video. The other pieces keep their place.");
+        font-size: T.fs-s;
+        color: T.muted;
+        wrap: word-wrap;
+    }
+}

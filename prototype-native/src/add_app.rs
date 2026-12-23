@@ -14,7 +14,7 @@ pub const TRACKS: [(&str, &str); 3] = [("Music", "music"), ("Voice chat", "voice
 /// The first dialog's text: with or without apps to pick from
 pub fn intro(empty: bool) -> &'static str {
     if empty {
-        "Play something in the app, then come back here - or type its program name (e.g. myplayer or myplayer.exe)."
+        "Play something in the app and come back here, or type its program name (e.g. myplayer or myplayer.exe)."
     } else {
         "Pick the app from those playing sound now, or type its program name (e.g. myplayer or myplayer.exe)."
     }

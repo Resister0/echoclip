@@ -1,9 +1,9 @@
 // What moderators can do at echoclip.link/mod, beyond the reports themselves: hide a link or a comment and bring it back,
 // clear parts of a profile, suspend somebody, notes, word lists, badges. Nobody here sees an account's email address.
 // Two levels: helpers handle reports, hide links and clear profiles; moderators do everything.
-import { commentHide, commentsBy, unlist } from "./social.js";
+import { commentHide, commentsBy, recountBy, unlist } from "./social.js";
 import { lookClear } from "./look.js";
-import { BADGES, GIVEN } from "./badges.js";
+import { book } from "./badgebook.js";
 const now = () => Math.floor(Date.now() / 1000);
 const DAY = 86400;
 
@@ -21,14 +21,14 @@ export const MOD_COLUMNS = [["mods", "level", "TEXT NOT NULL DEFAULT 'mod'"], ["
 /// log lines without an email address in them
 export const NO_MAIL = "target NOT LIKE '%@%.%'";
 /// what a helper may call
-const HELPER = new Set(["me", "hidec", "showc", "unlist", "dismiss", "take", "reopen", "hide", "restore", "clean", "note", "person", "closed", "log", "about"]);
+const HELPER = new Set(["me", "hidec", "showc", "unlist", "dismiss", "take", "reopen", "hide", "restore", "clean", "note", "person", "closed", "log"]);
 /// what a role in the mods table may do: an Admin has every right a Moderator has, and echoclip.link/admin on top (staff).
 /// "admin" is never a level here, that one is the owner's
 export const rightsOf = (role) => ({ level: role === "helper" ? "helper" : "mod", staff: role === "admin" });
 export const ROLE_NAMES = { admin: "Admin", mod: "moderator", helper: "helper" };
 export const allowedTo = (mod, what) => mod.label === "admin" || mod.level !== "helper" || HELPER.has(what);
-/// badges a moderator may give (the others are the admin's)
-export const MOD_BADGES = ["clipper", "tester"];
+/// the first pick of badges a moderator may give (the others are the admin's); the admin page can change it
+export { MOD_BADGES } from "./badges.js";
 const CLEAN = { picture: "picture", name: "name", bio: "bio", color: "colours", pins: "pinned clips", look: "background, banner, moving picture and boxes" };
 
 // ----- suspended accounts -----
@@ -45,6 +45,7 @@ export async function lift(env, userId) {
     env.DB.prepare("DELETE FROM suspended WHERE user_id = ?").bind(userId),
     env.DB.prepare("UPDATE shares SET hidden = 0, hidden_why = NULL WHERE user_id = ? AND hidden = 2").bind(userId),
   ]);
+  await recountBy(env, userId);   // what they wrote is back in the lists
 }
 /// once a day: suspensions that are over
 export async function liftOld(env) {
@@ -277,6 +278,7 @@ export async function modMore(d, env, mod, what, b, url) {
     const until = days < 0 ? 0 : now() + days * DAY, hide = b.hide ? 1 : 0;
     await env.DB.prepare("INSERT OR REPLACE INTO suspended (user_id, until, why, hide, who, at) VALUES (?, ?, ?, ?, ?, ?)").bind(id, until, why, hide, who, now()).run();
     await env.DB.prepare(hide ? "UPDATE shares SET hidden = 2, hidden_why = 'Suspended' WHERE user_id = ? AND hidden = 0" : "UPDATE shares SET hidden = 0, hidden_why = NULL WHERE user_id = ? AND hidden = 2").bind(id).run();
+    await recountBy(env, id);   // with "hide" their comments left the lists, without it they came back
     const at = await label(id);
     if (at[0] === "@") await d.closeReports(env, "u", at.slice(1), who);
     await d.modLog(env, who, `suspended ${days < 0 ? "for good" : `for ${days} day${days === 1 ? "" : "s"}`}${hide ? ", links hidden" : ""}`, at, why, id);
@@ -304,8 +306,9 @@ export async function modMore(d, env, mod, what, b, url) {
     return { ok: true };
   }
   if (what === "badge") {
-    // moderators give Tester and Clipper of the week; the admin gives every badge that's given by hand
-    if (!(who === "admin" ? GIVEN : MOD_BADGES).includes(String(b.badge || ""))) return bad("Only the admin gives that badge", 403);
+    // moderators give the ones the admin page lets them (Tester, Clipper of the week); the admin every badge that's given by hand
+    const B = await book(env);
+    if (!(who === "admin" ? B.hand : B.mods).includes(String(b.badge || ""))) return bad("Only the admin gives that badge", 403);
     const r = await d.badgeSet(env, { handle: d.handleOf(b.who), badge: b.badge, on: b.on, note: b.note });
     if (r.error) return r;
     await d.modLog(env, who, `${b.on === false ? "took" : "gave"} badge ${b.badge}`, "@" + d.handleOf(b.who));
@@ -313,21 +316,14 @@ export async function modMore(d, env, mod, what, b, url) {
   }
   // GET /mod/me: who this is, with the open reports. level "admin" = the owner, staff = an Admin
   if (what === "me") return { name: who, level: who === "admin" ? "admin" : mod.level, staff: !!mod.staff, ...(await d.modReports(env, false)) };
-  // what a moderator sees on a clip's or a person's page
-  if (what === "about") {
-    const [kind, target] = d.reportKey(url.searchParams.get("kind"), url.searchParams.get("target"));
-    const rows = await all("SELECT reason, details FROM reports WHERE status = 'open' AND kind = ? AND target = ? ORDER BY created DESC LIMIT 50", kind, target);
-    const id = await resolve(env, (kind === "s" ? "/s/" : "@") + target, d);
-    const p = id ? await env.DB.prepare("SELECT handle FROM profiles WHERE user_id = ?").bind(id).first() : null;
-    return { open: rows.length, reasons: [...new Set(rows.map((r) => d.REASONS[r.reason] || r.reason))], handle: p ? p.handle : "", suspended: !!(id && await suspension(env, id)) };
-  }
   if (what === "person") {
     const id = await userOf();
     if (!id) return bad("Nobody found - use a @name, a profile link or a share link", 404);
     const p = await person(env, id, d.badgesOf, d.REASONS);
     // the badges this moderator may give, with their names; the admin also sees and sets the person's role
     const role = await env.DB.prepare("SELECT level FROM mods WHERE user_id = ?").bind(id).first();
-    return { ...p, givable: (who === "admin" ? GIVEN : MOD_BADGES).map((k) => [k, BADGES[k][0]]), ...(who === "admin" ? { role: role ? role.level : "" } : {}) };
+    const B = await book(env);
+    return { ...p, givable: (who === "admin" ? B.hand : B.mods).map((k) => [k, B.defs[k].name]), ...(who === "admin" ? { role: role ? role.level : "" } : {}) };
   }
   // admin: make someone a moderator or helper, or take it away. { who, role: "mod" | "helper" | "" }
   if (what === "role") {

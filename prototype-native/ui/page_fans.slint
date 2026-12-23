@@ -1,0 +1,87 @@
+// The list of a page's followers. It lies over the whole window like every other box with a question or a list, so it
+// stands in the middle of Echo and not of the page beside the sidebar.
+import { T, IconBtn, Icon, Ic } from "theme.slint";
+import { Tr } from "i18n.slint"; // app languages (src/i18n.rs)
+import { Rise } from "rise.slint";
+import { EdgeLight } from "edgelight.slint";
+import { Pg, PgFace } from "page_parts.slint";
+
+export component FansLayer inherits Rectangle {
+    property <bool> nobody: Pg.fans-state == "ready" && Pg.people.length == 0 && Pg.fans == "0";
+    come := Rise { of: "fans"; }
+    background: #000000.with-alpha(0.72 * come.k);
+    TouchArea { clicked => { Pg.act("fans-x", ""); } scroll-event(e) => { accept } }
+    Rectangle {
+        y: (root.height - self.height) / 2 + come.down;
+        opacity: come.k;
+        width: min(root.width - 48px, 440px);
+        height: min(root.height - 48px, 560px, fv.preferred-height + 32px);
+        border-radius: T.r-l;
+        background: T.panel;
+        border-width: 1phx;
+        border-color: T.line;
+        drop-shadow-blur: 60px;
+        drop-shadow-offset-y: 20px;
+        drop-shadow-color: #000000cc;
+        EdgeLight { radius: T.r-l; panel: T.panel; accent: T.accent; }
+        TouchArea { scroll-event(e) => { ff.go(ff.content-y + e.delta-y); return accept; } }
+        ff := Flickable {
+            x: 16px;
+            y: 16px;
+            width: parent.width - 32px;
+            height: parent.height - 32px;
+            interactive: false;
+            content-height: fv.preferred-height;
+            function go(y: length) { self.content-y = clamp(y, min(0px, self.height - self.content-height), 0px); }
+            fv := VerticalLayout {
+                width: ff.width;
+                height: self.preferred-height;
+                spacing: 2px;
+                HorizontalLayout {
+                    padding-left: 8px;
+                    padding-bottom: 10px;
+                    Text { text: Tr.t("Followers"); font-size: T.fs-h2; font-weight: 600 + T.fw; color: T.text; vertical-alignment: center; horizontal-stretch: 1; }
+                    IconBtn { icon: Ic.x; tip: Tr.t("Close"); clicked => { Pg.act("fans-x", ""); } }
+                }
+                for q in Pg.people: Rectangle {
+                    height: 56px;
+                    border-radius: T.r-m;
+                    background: T.text.with-alpha(qa.has-hover ? 0.045 : 0);
+                    animate background { duration: 120ms; enabled: T.motion; }
+                    HorizontalLayout {
+                        padding-left: 8px;
+                        padding-right: 8px;
+                        spacing: 12px;
+                        PgFace { y: (parent.height - self.height) / 2; width: 40px; height: 40px; i: q.pic; letter: q.letter; tint: q.col; }
+                        VerticalLayout {
+                            alignment: center;
+                            horizontal-stretch: 1;
+                            Text { text: q.name; font-size: T.fs-l; font-weight: 500 + T.fw; color: T.text; overflow: elide; }
+                            Text { text: "@" + q.handle; font-size: T.fs-s; color: T.muted; overflow: elide; }
+                        }
+                    }
+                    qa := TouchArea { mouse-cursor: pointer; clicked => { Pg.act("profile", q.handle); } }
+                }
+                if root.nobody: Rectangle {
+                    border-radius: T.r-m;
+                    background: T.text.with-alpha(0.03);
+                    VerticalLayout {
+                        padding: 28px;
+                        spacing: 6px;
+                        HorizontalLayout { alignment: center; Icon { width: 28px; height: 28px; commands: "M9 11a3 3 0 1 0 0-6 3 3 0 0 0 0 6z M3.5 19a5.5 5.5 0 0 1 11 0 M16 5.3a3 3 0 0 1 0 5.5 M17.3 13.8a5.5 5.5 0 0 1 3.2 5.2"; stroke: T.muted; } }
+                        Text { text: Tr.t("No followers yet"); font-size: T.fs-l; font-weight: 600 + T.fw; color: T.text; horizontal-alignment: center; }
+                        Text { text: Pg.fans-note; font-size: T.fs-m; color: T.muted; horizontal-alignment: center; wrap: word-wrap; }
+                    }
+                }
+                if !root.nobody && Pg.fans-note != "": HorizontalLayout {
+                    padding: 8px;
+                    Text { text: Pg.fans-note; font-size: T.fs-m; color: T.muted; wrap: word-wrap; }
+                }
+                if Pg.fans-state == "loading": HorizontalLayout {
+                    padding: 8px;
+                    Text { text: Tr.t("Loading…"); font-size: T.fs-m; color: T.muted; }
+                }
+            }
+        }
+    }
+}

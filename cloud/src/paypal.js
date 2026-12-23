@@ -2,7 +2,7 @@
 // account's payments and adds them up. Only sums are kept (statcache.js, an hour): no names, no single payments.
 // PayPal answers 31 days at a time and is up to 3 hours behind. It needs the live app's PAYPAL_LIVE_ID and
 // PAYPAL_LIVE_SECRET, with "Transaction Search" switched on in that app. Without them the page says so.
-import { kept } from "./statcache.js";
+import { peek, remake } from "./statcache.js";
 
 const API = "https://api-m.paypal.com";
 const DAY = 86400;
@@ -80,12 +80,21 @@ async function read(env, nowS) {
   return tipSums(rows, nowS);
 }
 
-/// { state: "off", missing: the keys not set yet, test: the sandbox's are } | { state: "error", why } | { state: "ok", sums, age }
+/// PayPal is asked once an hour, and never while the page waits (22 Dec 2026: each call may take 8 s, and two in a row held up
+/// the whole admin page). The page gets the sums from last time; what went wrong is kept too, and PayPal gets 5 minutes' peace.
+/// { state: "off", missing: the keys not set yet, test: the sandbox's are } | { state: "loading" } the first time |
+/// { state: "error", why } | { state: "ok", sums, age, why: only when the sums are over 6 h old because PayPal says no }
 export async function tips(env, ctx, nowS = Math.floor(Date.now() / 1000)) {
   if (!env.PAYPAL_LIVE_ID || !env.PAYPAL_LIVE_SECRET) return { state: "off", missing: ["PAYPAL_LIVE_ID", "PAYPAL_LIVE_SECRET"].filter((k) => !env[k]), test: !!env.PAYPAL_SANDBOX_ID };
   try {
-    const k = await kept(env, ctx, "tips", 3600, () => read(env, nowS), { nowS });
-    return { state: "ok", sums: k.v, age: k.age };
+    let [k, no] = await Promise.all([peek(env, "tips", nowS), peek(env, "tips:no", nowS)]);
+    if (no && k && k.age <= no.age) no = null;   // it worked again since
+    if ((!k || k.age >= 3600) && !(no && no.age < 300)) {
+      const job = remake(env, "tips", () => read(env, nowS), nowS).catch((e) => remake(env, "tips:no", async () => String((e && e.message) || e).slice(0, 160), nowS));
+      if (ctx && ctx.waitUntil) ctx.waitUntil(job); else { await job; return tips(env, { waitUntil() { } }, nowS); }
+    }
+    if (k) return { state: "ok", sums: k.v, age: k.age, ...(no && k.age > 6 * 3600 ? { why: no.v } : {}) };
+    return no ? { state: "error", why: no.v } : { state: "loading" };
   } catch (e) {
     return { state: "error", why: String((e && e.message) || e).slice(0, 160) };
   }

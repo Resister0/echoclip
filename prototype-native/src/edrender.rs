@@ -33,11 +33,11 @@ pub fn ass_escape(s: &str) -> String {
     s.replace('\\', "/").replace('{', "(").replace('}', ")").replace('\r', "").replace('\n', "\\N")
 }
 
-fn rect(x: f64, y: f64, w: f64, h: f64, col: &str, a: u8) -> String {
+pub(crate) fn rect(x: f64, y: f64, w: f64, h: f64, col: &str, a: u8) -> String {
     format!("{{\\an7\\pos({x:.1},{y:.1})\\p1\\bord0\\shad0\\1c{col}\\1a&H{a:02X}&}}m 0 0 l {w:.1} 0 {w:.1} {h:.1} 0 {h:.1}{{\\p0}}")
 }
 
-fn outline(x: f64, y: f64, w: f64, h: f64, col: &str, th: f64) -> String {
+pub(crate) fn outline(x: f64, y: f64, w: f64, h: f64, col: &str, th: f64) -> String {
     format!("{{\\an7\\pos({x:.1},{y:.1})\\p1\\1a&HFF&\\bord{th:.1}\\3c{col}\\3a&H00&\\shad0}}m 0 0 l {w:.1} 0 {w:.1} {h:.1} 0 {h:.1}{{\\p0}}")
 }
 
@@ -94,20 +94,20 @@ impl Editor {
         let i = self.cap_ref()?;
         let p = &self.p.texts[i];
         let g = self.geo;
-        let (fx, fw, fh) = g.frame(self.p.vertical);
+        let (fx, fw, fh) = g.frame(self.place());
         let line_h = p.size * fh * 1.2;
         let (w, h) = (self.p.cap_w * fw, self.p.cap_lines as f64 * line_h + 8.0);
-        let (x, y) = (fx + p.x * fw, g.cy + p.y * fh);
+        let (x, y) = (fx + p.x * fw, g.fy() + p.y * fh);
         Some((x - w / 2.0, y - h / 2.0, w, h, line_h))
     }
 
     /// a text's box on the video (OSD px)
     pub fn text_rect(&self, t: &Txt) -> (f64, f64, f64, f64) {
         let g = self.geo;
-        let (fx, fw, fh) = g.frame(self.p.vertical);
+        let (fx, fw, fh) = g.frame(self.place());
         let px = t.size * fh;
         let (w, h) = text_size(t, px);
-        let (x, y) = (fx + t.x * fw, g.cy + t.y * fh);
+        let (x, y) = (fx + t.x * fw, g.fy() + t.y * fh);
         let pad = 6.0 * g.sf;
         (x - w / 2.0 - pad, y - h / 2.0 - pad, w + 2.0 * pad, h + 2.0 * pad)
     }
@@ -252,17 +252,12 @@ impl Editor {
             fx[3] = ga.clamp(-100.0, 100.0).round();
         }
         let zoom_sel = self.sel_box().is_some_and(|i| self.p.boxes[i].kind == "zoom");
+        let mut zoom = (1.0, 0.5, 0.5);
         if !zoom_sel {
-            let (mut z, mut cx, mut cy) = (1.0f64, 0.5f64, 0.5f64);
-            for b in self.p.boxes.iter().filter(|b| b.kind == "zoom" && b.end - b.start >= 0.2 && b.w > 0.0 && b.h > 0.0) {
-                let zf = (1.0 / b.w.max(b.h)).clamp(1.0, 5.0);
-                let r = 0.4f64.min((b.end - b.start) / 2.0);
-                let ramp = ((self.t - b.start) / r).min((b.end - self.t) / r).clamp(0.0, 1.0);
-                z += (zf - 1.0) * ramp;
-                cx += (b.x.clamp(0.0, 1.0) - 0.5) * ramp;
-                cy += (b.y.clamp(0.0, 1.0) - 0.5) * ramp;
-            }
-            if z > 1.001 {
+            let (z, cx, cy) = self.zoom_now();
+            zoom = (z, cx, cy);
+            // the webcam on top: its shader zooms (only the game's part)
+            if z > 1.001 && self.geo.out.is_none() {
                 let lim = (1.0 - 1.0 / z) / 2.0;
                 fx[4] = z.log2();
                 fx[5] = (0.5 - cx).clamp(-lim, lim);
@@ -272,14 +267,11 @@ impl Editor {
         // blur boxes: on the graphics card when mpv draws there (moving one is instant), else mpv's filter
         let mut redraw = false;
         let gpu = if crate::blur_gpu::gpu() { self.blurs_now() } else { None };
-        if let Some(on) = gpu.as_ref() {
-            if !on.is_empty() || crate::blur_gpu::loaded() {
-                let (w, h) = (self.w.max(16) as f64, self.h.max(16) as f64);
-                redraw = crate::blur_gpu::apply(m, &crate::blur_gpu::shader(on, w, h));
-            }
-        } else if crate::blur_gpu::loaded() {
-            crate::blur_gpu::off(m);
-            redraw = true;
+        let (w, h) = (self.w.max(16) as f64, self.h.max(16) as f64);
+        let all = gpu.as_ref().map(|on| crate::blur_gpu::shader(on, w, h)).unwrap_or_default() + &self.cam_shader(self.place().unwrap_or(0.5), zoom);
+        crate::ed_cam::keep_shape(Some(self), m);
+        if !all.is_empty() || crate::blur_gpu::loaded() {
+            redraw = crate::blur_gpu::apply(m, &all);
         }
         let vf = if self.loaded.is_some() || gpu.is_some() { String::new() } else { self.blur_vf() };
         if vf != self.last_vf {
@@ -314,7 +306,7 @@ impl Editor {
 
     pub(crate) fn text_event(&self, t: &Txt, now: f64, dim: bool) -> String {
         let g = self.geo;
-        let (fx, fw, fh) = g.frame(self.p.vertical);
+        let (fx, fw, fh) = g.frame(self.place());
         let px = t.size * fh;
         let fs = px * ass_k();
         // Echo's preview: text-shadow 0 0 px/14 #000 = a soft dark glow, not a hard outline
@@ -327,7 +319,7 @@ impl Editor {
         let a1 = ((1.0 - op) * 255.0).round().clamp(0.0, 255.0) as u8;
         let a3 = (0x50 as f64 + (255.0 - 0x50 as f64) * (1.0 - op)).round().clamp(0.0, 255.0) as u8;
         let base = ass_color(&t.color);
-        let (x, y) = (fx + t.x * fw, g.cy + (t.y + dy) * fh);
+        let (x, y) = (fx + t.x * fw, g.fy() + (t.y + dy) * fh);
         let fam = crate::editor::ass_family();
         let head = format!(
             "{{\\an5\\pos({x:.1},{y:.1})\\fn{fam}\\b1\\fs{fs:.1}\\bord{bord:.1}\\blur{blur:.1}\\shad0\\1c{base}\\3c&H000000&\\1a&H{a1:02X}&\\3a&H{a3:02X}&\\fscx{:.0}\\fscy{:.0}\\q2}}",
@@ -387,7 +379,7 @@ impl Editor {
         let sel = SEL_COLOR.with(|c| c.borrow().clone());
         let yellow = sel.as_str();
         if self.gap || self.p.segs.get(self.cur).is_some_and(|s| s.vhide()) {
-            ev.push(rect(g.cx, g.cy, g.cw, g.ch, black, 0));
+            ev.extend(self.pictures().into_iter().map(|p| rect(p.0, p.1, p.2, p.3, black, 0)));
         } else if let Some(s) = self.p.segs.get(self.cur) {
             let k = fade_gain(s.at, s.len(), s.fi, s.fo, self.t);
             // rough transition preview, like Echo's (a dip; the export does the real blend)
@@ -401,20 +393,10 @@ impl Editor {
             }
             let o = (1.0 - k).max(dip).clamp(0.0, 1.0);
             if o > 0.005 {
-                ev.push(rect(g.cx, g.cy, g.cw, g.ch, black, ((1.0 - o) * 255.0).round() as u8));
+                ev.extend(self.pictures().into_iter().map(|p| rect(p.0, p.1, p.2, p.3, black, ((1.0 - o) * 255.0).round() as u8)));
             }
         }
-        if self.p.vertical.is_some() {
-            let (fx, fw, _) = g.frame(self.p.vertical);
-            if fx - g.cx > 0.5 {
-                ev.push(rect(g.cx, g.cy, fx - g.cx, g.ch, black, 0x60));
-            }
-            let r = g.cx + g.cw - (fx + fw);
-            if r > 0.5 {
-                ev.push(rect(fx + fw, g.cy, r, g.ch, black, 0x60));
-            }
-            ev.push(outline(fx, g.cy, fw, g.ch, yellow, 2.0 * g.sf));
-        }
+        ev.extend(self.frame_events(yellow)); // 9:16: its frame, and the webcam's box (ed_cam.rs)
         // boxes (under the texts, like the export)
         let selb = self.sel_box();
         for (i, b) in self.p.boxes.iter().enumerate() {
@@ -427,7 +409,7 @@ impl Editor {
             let dim = if inside { 0.0 } else { 0.55 };
             let a = |base: f64| ((1.0 - (1.0 - base) * (1.0 - dim)) * 255.0).round().clamp(0.0, 255.0) as u8;
             match b.kind.as_str() {
-                "color" => ev.push(rect(x, y, w, h, &ass_color(&b.color), a(1.0 - b.opacity.clamp(0.0, 1.0)))),
+                "color" => ev.extend(self.color_events((x, y, w, h), &ass_color(&b.color), a(1.0 - b.opacity.clamp(0.0, 1.0)))),
                 // blur: mpv really blurs it (blur_vf); a selected box outside its time shows a faint panel to find it
                 "blur" if !inside => ev.push(rect(x, y, w, h, "&HD8D8D8&", 0xD0)),
                 "zoom" if is_sel => {
@@ -449,6 +431,7 @@ impl Editor {
                 }
             }
         }
+        ev.extend(self.keys_now());
         let sel = self.sel_txt();
         for (i, t) in self.p.texts.iter().enumerate().filter(|_| !pics) {
             let is_sel = sel == Some(i) || self.msel.contains(&Sel::Txt(i));
@@ -499,7 +482,7 @@ impl Editor {
     // ---------- mouse on the video (x, y in OSD px, from the video's top-left) ----------
     pub fn stage_mouse(&mut self, kind: &str, x: f64, y: f64) -> bool {
         let g = self.geo;
-        let (fx, fw, fh) = g.frame(self.p.vertical);
+        let (fx, fw, fh) = g.frame(self.place());
         let tol = 9.0 * g.sf;
         // "cdown" = Ctrl / Shift held (a text joins / leaves the selection), "adown" = Alt (place without the
         // snap to the middle) - Echo's stage
@@ -541,7 +524,7 @@ impl Editor {
                         let i = self.cap_ref().unwrap_or(0);
                         let p = &self.p.texts[i];
                         let starts =self.p.texts.iter().enumerate().filter(|(_, t)| t.cap).map(|(k, t)| (k, t.x, t.y)).collect();
-                        self.drag = Some(Drag::CapBox { edge: edge.into(), x0: x, y0: y, starts, s0: p.size, w0: self.p.cap_w, cx: fx + p.x * fw, cy: g.cy + p.y * fh, pushed: false });
+                        self.drag = Some(Drag::CapBox { edge: edge.into(), x0: x, y0: y, starts, s0: p.size, w0: self.p.cap_w, cx: fx + p.x * fw, cy: g.fy() + p.y * fh, pushed: false });
                         return true;
                     }
                 }
@@ -625,8 +608,11 @@ impl Editor {
                         return true;
                     }
                 }
-                // 4. the 9:16 frame
-                if let Some(v) = self.p.vertical {
+                // 4. the webcam's box, then the 9:16 frame
+                if self.cam_press(x, y) {
+                    return true;
+                }
+                if let (Some(v), Some((fx, fw))) = (self.place(), self.crop_px()) {
                     if x >= fx && x <= fx + fw {
                         self.drag = Some(Drag::Frame { v0: v, x0: x, pushed: false });
                         return true;
@@ -772,9 +758,18 @@ impl Editor {
                             return false;
                         }
                         first(self, pushed);
-                        self.p.vertical = Some((v0 + (x - x0) / g.cw.max(1.0)).clamp(0.0, 1.0));
+                        self.set_place(v0 + (x - x0) / g.cw.max(1.0));
                         self.snap_frame();
                         self.drag = Some(Drag::Frame { v0, x0, pushed: true });
+                        true
+                    }
+                    Drag::Cam { edge, orig, x0, y0, pushed } => {
+                        if !pushed && (x - x0).abs() + (y - y0).abs() < 3.0 {
+                            return false;
+                        }
+                        first(self, pushed);
+                        self.cam_drag(edge, &orig, x - x0, y - y0);
+                        self.drag = Some(Drag::Cam { edge, orig, x0, y0, pushed: true });
                         true
                     }
                     _ => false,
@@ -782,7 +777,7 @@ impl Editor {
             }
             "up" => {
                 let d = self.drag.take();
-                self.snap_end() || matches!(d, Some(Drag::CapBox { .. }) | Some(Drag::TextMove { .. }) | Some(Drag::BoxMove { .. }) | Some(Drag::BoxSize { .. }) | Some(Drag::LayerMove { .. }))
+                self.cam_let_go(&d) || self.snap_end() || matches!(d, Some(Drag::CapBox { .. }) | Some(Drag::TextMove { .. }) | Some(Drag::BoxMove { .. }) | Some(Drag::BoxSize { .. }) | Some(Drag::LayerMove { .. }))
             }
             w => {
                 // "wheel:<px>" (up > 0). main.rs gives one wheel notch out as many small glide steps adding up to
@@ -942,6 +937,7 @@ impl Editor {
             Style: C,{fam},48,&H00FFFFFF,&H00FFFFFF,&H40000000,&H00000000,-1,0,0,0,100,100,0,0,1,3,0,5,0,0,0,1\n\n\
             [Events]\nFormat: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text\n"
         );
+        out += &self.keys_ass(w, h);
         let ms = |s: f64| (s * 1000.0).round() as i64;
         for t in &self.p.texts {
             if t.text.trim().is_empty() && t.words.is_empty() {
@@ -1164,8 +1160,15 @@ impl Editor {
         // blur boxes before the zoom, as the preview (ed_boxes.rs)
         crate::ed_boxes::blurs(&mut g, &self.p.boxes, w, h, &mut last);
         // zoom boxes: zoompan over the video, eased in/out (0.4 s), centred on the box (Echo's graph)
-        let zooms: Vec<&BoxFx> = self.p.boxes.iter().filter(|b| b.kind == "zoom" && b.end - b.start >= 0.2 && b.w > 0.0 && b.h > 0.0).collect();
+        let zooms: Vec<&BoxFx> = self.p.boxes.iter().filter(|b| crate::ed_cam::is_zoom(b)).collect();
+        let vertical = if preset == "tt" { Some(self.p.vertical.unwrap_or(0.5)) } else { self.p.vertical };
+        let cam = vertical.and_then(|v| self.cam_parts(v));
+        let mut cam_from = None; // the webcam isn't zoomed: with zooms on it comes from the video before them
         if !zooms.is_empty() {
+            if cam.is_some() {
+                g.push(format!("[{last}]split[zin][camin]"));
+                (last, cam_from) = ("zin".into(), Some("camin".to_string()));
+            }
             let (mut z, mut cx, mut cy) = (String::from("1"), String::from("0.5"), String::from("0.5"));
             for b in &zooms {
                 let zf = (1.0 / b.w.max(b.h)).clamp(1.0, 5.0);
@@ -1178,57 +1181,32 @@ impl Editor {
             g.push(format!("[{last}]zoompan=z='{z}':x='clip(({cx})*iw-iw/zoom/2\\,0\\,iw-iw/zoom)':y='clip(({cy})*ih-ih/zoom/2\\,0\\,ih-ih/zoom)':d=1:s={w}x{h}:fps={out_fps},setsar=1[vz]"));
             last = "vz".into();
         }
-        // video layers (Echo's overlay graph): each piece timed to its spot, scaled to `scale` of the width, centred
-        // at x / y; higher rows on top. Other files are sized from the clip's width.
-        let mut ovs: Vec<&Ovl> = self.p.over.iter().filter(|o| o.end - o.start >= 0.05).collect();
-        ovs.sort_by_key(|o| o.row);
-        for (i, o) in ovs.iter().enumerate() {
-            let sp = o.speed.clamp(0.1, 4.0);
-            let len = (o.end - o.start) / sp;
-            let k = inp(o.src());
-            let sc = if k > 0 { format!("scale={w}*{:.4}:-2", o.scale.clamp(0.05, 1.0)) } else { format!("scale=iw*{:.4}:-2", o.scale.clamp(0.05, 1.0)) };
-            g.push(format!("[{k}:v]trim=start={:.3}:end={:.3},setpts=(PTS-STARTPTS)/{sp:.4}+{:.3}/TB,{sc},setsar=1[ov{i}]", at(k, o.start), at(k, o.end), o.at.max(0.0)));
-            g.push(format!(
-                "[{last}][ov{i}]overlay=x=main_w*{:.4}-overlay_w/2:y=main_h*{:.4}-overlay_h/2:eof_action=pass:enable='between(t,{:.3},{:.3})'[vo{i}]",
-                o.x, o.y, o.at.max(0.0), o.at.max(0.0) + len));
-            last = format!("vo{i}");
-        }
-        // colour boxes and stickers (full-frame coordinates, so before the 9:16 crop; blur boxes: above, before the zoom)
-        for (i, b) in self.p.boxes.iter().filter(|b| (b.kind == "color" || (b.kind == "image" && sticks.iter().any(|s| std::ptr::eq(*s, *b)))) && b.end - b.start >= 0.05 && b.w > 0.0 && b.h > 0.0).enumerate() {
-            let (bw, bh, bx, by) = crate::ed_boxes::spot(b, w, h);
-            let en = format!("enable='between(t,{:.3},{:.3})'", b.start.max(0.0), b.end);
-            if b.kind == "image" {
-                let k = 1 + files.len() + sticks.iter().position(|s| std::ptr::eq(*s, b)).unwrap_or(0);
-                g.push(format!("[{k}:v]scale={bw}:{bh}:flags=lanczos,format=rgba,colorchannelmixer=aa={:.2}[im{i}]", b.opacity.clamp(0.0, 1.0)));
-                g.push(format!("[{last}][im{i}]overlay=x={bx}:y={by}:eof_action=pass:{en}[bx{i}]"));
-            } else {
-                let col: String = b.color.chars().filter(|c| c.is_ascii_hexdigit()).take(6).collect();
-                let col = if col.len() == 6 { col } else { "000000".into() };
-                g.push(format!("[{last}]drawbox=x={bx}:y={by}:w={bw}:h={bh}:color=0x{col}@{:.2}:t=fill:{en}[bx{i}]", b.opacity.clamp(0.0, 1.0)));
-            }
-            last = format!("bx{i}");
-        }
-        let vertical = if preset == "tt" { Some(self.p.vertical.unwrap_or(0.5)) } else { self.p.vertical };
-        let mut ow = w;
-        if let Some(cx) = vertical {
-            let cw = ((h as f64 * 9.0 / 16.0).round() as u32 / 2 * 2).min(w);
-            let x = (cx.clamp(0.0, 1.0) * w as f64 - cw as f64 / 2.0).clamp(0.0, (w - cw) as f64).round() as u32 / 2 * 2;
-            g.push(format!("[{last}]crop={cw}:{h}:{x}:0[vcrop]"));
-            last = "vcrop".into();
-            ow = cw;
-        }
-        let _ = ow;
-        if let Some(f) = ass {
-            let fonts = if cfg!(windows) { ":fontsdir='C\\:/Windows/Fonts'" } else { "" };
-            g.push(format!("[{last}]subtitles=filename='{}'{fonts}[subs]", ff_path(f)));
-            last = "subs".into();
+        // layers, colour boxes and stickers (ed_boxes.rs), on the webcam's own video too
+        let over = crate::ed_boxes::Over { e: self, w, h, files: &files, sticks: &sticks, seek };
+        over.draw(&mut g, &mut last, "");
+        if let Some(l) = cam_from.as_mut() {
+            over.draw(&mut g, l, "c");
         }
         let out_h = match preset {
             "yt" => Some(1080),
             "tt" => Some(1920),
             _ => sized_h,
         };
-        if let Some(oh) = out_h.filter(|&oh| oh != h) {
+        let mut have_h = h;
+        if let Some(p) = cam {
+            have_h = out_h.unwrap_or(h) / 2 * 2;
+            crate::ed_cam::stack(&mut g, &mut last, cam_from, &p, (w, h), have_h, &self.way(vertical.unwrap_or(0.5)));
+        } else if let Some(cx) = vertical {
+            let cw = ((h as f64 * 9.0 / 16.0).round() as u32 / 2 * 2).min(w);
+            g.push(format!("[{last}]{}[vcrop]", self.way(cx).crop(w, h, cw)));
+            last = "vcrop".into();
+        }
+        if let Some(f) = ass {
+            let fonts = if cfg!(windows) { ":fontsdir='C\\:/Windows/Fonts'" } else { "" };
+            g.push(format!("[{last}]subtitles=filename='{}'{fonts}[subs]", ff_path(f)));
+            last = "subs".into();
+        }
+        if let Some(oh) = out_h.filter(|&oh| oh != have_h) {
             g.push(format!("[{last}]scale=-2:{oh}:flags=lanczos,setsar=1[vout]"));
             last = "vout".into();
         }
@@ -1282,7 +1260,7 @@ impl Editor {
     }
 }
 
-fn ass_time(t: f64) -> String {
+pub fn ass_time(t: f64) -> String {
     let cs = (t.max(0.0) * 100.0).round() as u64;
     format!("{}:{:02}:{:02}.{:02}", cs / 360000, cs / 6000 % 60, cs / 100 % 60, cs % 100)
 }
@@ -1593,7 +1571,7 @@ impl Editor {
         let ass_file = tmp.join("texts.ass");
         let vertical = preset == "tt" || self.p.vertical.is_some();
         let tw = if vertical { ((h as f64 * 9.0 / 16.0).round() as u32 / 2 * 2).min(w) } else { w };
-        let has_text = self.p.texts.iter().any(|t| !t.text.trim().is_empty() || !t.words.is_empty());
+        let has_text = self.keys_shown() || self.p.texts.iter().any(|t| !t.text.trim().is_empty() || !t.words.is_empty());
         let ass_text = self.export_ass(tw, h);
         // Discord: ONE export that fits the size (Echo's max_mb): bitrate from the budget, smaller picture when low
         let total0 = self.total();

@@ -1,6 +1,6 @@
 //! the Screenshots page (sidebar "Screenshots"): every picture in <clips>/Screenshots, newest first.
 //! Small previews are made with ffmpeg into the prototype's own temp folder (%TEMP%\echo-proto-shots, by name +
-//! file time) - Echo's .thumbs is never written. Click = open in the system viewer; Show in folder; Delete =
+//! file time) - Echo's .thumbs is never written. Click = open it over the page, the arrow keys go on; Show in folder; Delete =
 //! Recycle Bin / Trash after Echo's confirm.
 use crate::{AppWindow, Shot, Shots};
 use slint::{ComponentHandle, Model, ModelRc, VecModel};
@@ -15,6 +15,9 @@ thread_local! {
     static GEN: std::cell::Cell<u64> = const { std::cell::Cell::new(0) };
     /// the selected screenshots (by file) and the page's search text
     static PICKED: std::cell::RefCell<std::collections::HashSet<PathBuf>> = std::cell::RefCell::new(Default::default());
+    /// the open screenshot (true = still to be opened from the page), and whether one is being read right now
+    static VIEW: std::cell::RefCell<(PathBuf, bool)> = std::cell::RefCell::new((PathBuf::new(), false));
+    static READING: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
     static QUERY: std::cell::RefCell<String> = const { std::cell::RefCell::new(String::new()) };
 }
 
@@ -227,28 +230,58 @@ fn sidebar(_a: &AppWindow) {
     });
 }
 
+/// where an arrow key leads from the open screenshot; None = it's the first or last one already, or it's gone
+fn step_to(list: &[PathBuf], open: &Path, by: i32) -> Option<PathBuf> {
+    let at = list.iter().position(|p| p == open)? as i64;
+    let to = (at + by as i64).clamp(0, list.len() as i64 - 1);
+    (to != at).then(|| list[to as usize].clone())
+}
+
+/// 9 Nov 2026: a screenshot opens over the page (ShotViewer zooms and pans it), read in full size on a worker thread.
+/// One is read at a time: while an arrow key is held, the ones in between are skipped and the newest one wins.
+/// `fresh` = opened from the page; a step never opens a viewer that was closed meanwhile.
+fn look(w: &slint::Weak<AppWindow>, p: PathBuf, fresh: bool) {
+    VIEW.with(|v| { let mut v = v.borrow_mut(); *v = (p.clone(), fresh || v.1) });
+    if READING.with(|r| r.replace(true)) {
+        return;
+    }
+    let w = w.clone();
+    std::thread::spawn(move || {
+        let r = image::open(&p).ok().map(|i| i.to_rgba8()).map(|i| (slint::SharedPixelBuffer::<slint::Rgba8Pixel>::clone_from_slice(i.as_raw(), i.width(), i.height()), i.width(), i.height()));
+        let _ = slint::invoke_from_event_loop(move || {
+            READING.with(|r| r.set(false));
+            let Some(a) = w.upgrade() else { return };
+            let s = a.global::<Shots>();
+            let (newest, fresh) = VIEW.with(|v| v.borrow().clone());
+            if !fresh && !s.get_view_open() {
+                return;
+            }
+            if newest != p {
+                return look(&w, newest, fresh);
+            }
+            VIEW.with(|v| v.borrow_mut().1 = false);
+            let Some((px, iw, ih)) = r else { return crate::toast(&a, "Couldn't open that picture") };
+            let (at, n) = LIST.with(|l| (l.borrow().iter().position(|x| *x == p).unwrap_or(0), l.borrow().len()));
+            s.set_view_img(slint::Image::from_rgba8(px));
+            s.set_view_w(iw as f32);
+            s.set_view_h(ih as f32);
+            s.set_view_n(format!("{} / {n}", at + 1).into());
+            s.set_view_prev(at > 0);
+            s.set_view_next(at + 1 < n);
+            s.set_view_open(true);
+        });
+    });
+}
+
 pub fn wire(app: &AppWindow, clips: PathBuf) {
-    // 9 Nov: open IN the app like Echo's openShot (was: the system viewer - Paint on his PC). The full-size
-    // picture is decoded on a worker thread; the viewer (lib_shots.slint ShotViewer) zooms / pans it.
     let w = app.as_weak();
     app.global::<Shots>().on_open(move |i| {
-        let Some(p) = path_at(i) else { return };
-        let w = w.clone();
-        crate::lib_net::bg(
-            move || image::open(&p).ok().map(|i| i.to_rgba8()).map(|i| (i.width(), i.height(), i.into_raw())),
-            move |r| {
-                let Some(a) = w.upgrade() else { return };
-                let Some((iw, ih, px)) = r else {
-                    crate::toast(&a, "Couldn't open that picture");
-                    return;
-                };
-                let s = a.global::<Shots>();
-                s.set_view_img(slint::Image::from_rgba8(slint::SharedPixelBuffer::<slint::Rgba8Pixel>::clone_from_slice(&px, iw, ih)));
-                s.set_view_w(iw as f32);
-                s.set_view_h(ih as f32);
-                s.set_view_open(true);
-            },
-        );
+        if let Some(p) = path_at(i) { look(&w, p, true) }
+    });
+    let w = app.as_weak();
+    app.global::<Shots>().on_step(move |by| {
+        let to = LIST.with(|l| VIEW.with(|v| step_to(&l.borrow(), &v.borrow().0, by)));
+        if let Some(p) = to { look(&w, p, false) }
     });
     {
         let c = clips.clone();
@@ -354,4 +387,19 @@ pub fn wire(app: &AppWindow, clips: PathBuf) {
         }
     });
     std::mem::forget(t);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_arrow_keys_go_through_the_screenshots_and_stop_at_the_ends() {
+        let l: Vec<PathBuf> = ["a", "b", "c"].map(PathBuf::from).to_vec();
+        let go = |from: &str, by| step_to(&l, Path::new(from), by).map(|p| p.to_string_lossy().into_owned());
+        assert_eq!((go("a", 1).as_deref(), go("b", -1).as_deref()), (Some("b"), Some("a")));
+        assert_eq!((go("a", -1), go("c", 1)), (None, None));
+        assert_eq!((go("a", 9999).as_deref(), go("c", -9999).as_deref()), (Some("c"), Some("a")));
+        assert_eq!((go("gone", 1), step_to(&[], Path::new("a"), 1)), (None, None));
+    }
 }

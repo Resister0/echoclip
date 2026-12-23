@@ -13,6 +13,7 @@ use std::sync::{
 use std::time::{Duration, Instant};
 use crate::darkcap::DarkCap;
 use crate::encsteps::Step;
+use crate::recorder::{encsilent::asking, writewatch::in_flight};
 
 use windows::core::{Interface, GUID, HSTRING};
 use windows::Win32::Foundation::*;
@@ -156,6 +157,11 @@ pub fn list_monitors() -> Vec<MonitorInfo> {
         .into_iter()
         .map(|(o, primary)| MonitorInfo { name: o.name, width: o.width, height: o.height, primary, hdr: o.hdr })
         .collect()
+}
+
+/// Windows answers and has no monitor on the desktop. An error while asking is something else (a broken driver).
+pub fn no_monitor() -> bool {
+    matches!(all_outputs(), Ok(v) if v.is_empty())
 }
 
 /// PCI vendor of the GPU that drives a monitor (0x1002 AMD, 0x10DE NVIDIA, 0x8086 Intel; 0 = unknown).
@@ -645,6 +651,7 @@ struct Capture {
     /// how long making the capture again took (last, slowest) in ms - in the log lines, so a Send log from a slow PC
     /// shows the real cost (24 Nov 2026: 0.3 ms average on an RX 9070 XT)
     redo_ms: (f64, f64),
+    old: crate::oldpic::OldPic, // leaves out a picture from before the last one
 }
 
 /// No new picture from the whole-monitor capture for this long = make the duplication again (cheap; a fresh one
@@ -962,7 +969,7 @@ impl Capture {
                 device, ctx, src, luid: adesc.AdapterLuid, vendor: adesc.VendorId, hdr, width, height, out_w, out_h, bgra,
                 vdev, vctx, venum, vproc, in_view: in_v, nv12, cursor, log,
                 stale: StaleGuard::new(std::time::Instant::now()), stale_redups: 0, retry_at: std::time::Instant::now(),
-                desk_check: std::time::Instant::now(), desk_locked: false, redo_at: None, dup_errors: 0, wait_ms: 0, waited: None, redo_ms: (0.0, 0.0),
+                desk_check: std::time::Instant::now(), desk_locked: false, redo_at: None, dup_errors: 0, wait_ms: 0, waited: None, redo_ms: (0.0, 0.0), old: Default::default(),
             };
             if let Source::Dup { .. } = c.src {
                 c.reduplicate();
@@ -1052,6 +1059,7 @@ impl Capture {
             *dup = None;
         }
         self.reduplicate();
+        self.old.made_again();
         let now = std::time::Instant::now();
         let ms = now.duration_since(t).as_secs_f64() * 1000.0;
         self.redo_ms = (ms, self.redo_ms.1.max(ms));
@@ -1107,7 +1115,7 @@ impl Capture {
             let t0 = std::time::Instant::now();
             match d.AcquireNextFrame(self.wait_ms, &mut info, &mut res) {
                 Ok(()) => {
-                    if info.LastPresentTime != 0 {
+                    if info.LastPresentTime != 0 && self.old.take(info.LastPresentTime, now, self.log) {
                         if !again && self.wait_ms > 0 && t0.elapsed() >= Duration::from_micros(200) { self.waited = Some(t0.elapsed()); } // came just before a refresh
                         self.stale.picture(now);
                         if let Some(tex) = res.and_then(|r| r.cast::<ID3D11Texture2D>().ok()) {
@@ -1876,6 +1884,7 @@ fn encode(cap: &mut impl FrameSrc, pool: usize, pipe: HANDLE, stop: &AtomicBool,
         log(if enc.max_qp { "gpu: dark-scene boost off (no frame probe)" } else { "gpu: dark-scene boost off (encoder has no max QP)" });
     }
     let mut dark = DarkCap::new(enc.mean_bps, o.bitrate_mbps * 1_000_000, o.smart_quality);
+    let mut corner = None; // Valorant's kill list (cornerprobe.rs)
     let mut q = crate::encqueue::Queue::new(fps, log); // does the encoder keep up one frame at a time?
     let mut win = RateWin { buckets: [0; 4], i: 0 };
     let (mut dark_logs, mut unread) = (0u32, 0u32);
@@ -1891,7 +1900,7 @@ fn encode(cap: &mut impl FrameSrc, pool: usize, pipe: HANDLE, stop: &AtomicBool,
     }
     log("gpu: ffmpeg connected, encoding");
     let mut fp = crate::framepipe::FramePipe::new(o.timed, &o.codec, cap.out_w(), cap.out_h());
-    if !fp.start(|b| write_all(pipe, b)) { return Ok(()); }
+    if !in_flight(|| fp.start(|b| write_all(pipe, b))) { return Ok(()); }
     crate::encwatch::start(log);
 
     let frame = Duration::from_secs_f64(1.0 / fps as f64);
@@ -1904,8 +1913,11 @@ fn encode(cap: &mut impl FrameSrc, pool: usize, pipe: HANDLE, stop: &AtomicBool,
     let mut vlock = crate::vsynclock::VsyncLock::default(); // looks between the monitor's refreshes: none missed or repeated
     let mut out = Vec::with_capacity(1 << 20);
     let mut sent: u64 = 0;
+    // a stalled ffmpeg doesn't hold this loop: the pictures wait in memory (picqueue.rs)
+    let (raw, queued) = (pipe.0 as usize, o.timed && !crate::picqueue::OFF.load(Ordering::Relaxed));
+    let mut line = crate::picqueue::PicQueue::new(queued, crate::picqueue::room(o.bitrate_mbps), log, move |b| in_flight(|| write_all(HANDLE(raw as _), b)));
     while !stop.load(Ordering::Relaxed) {
-        let ev = crate::encsteps::time(Step::Wait, || unsafe { enc.events.GetEvent(MF_EVENT_FLAG_NONE) }).map_err(e("GetEvent"))?; // SAFETY: GetEvent on the encoder's own event queue.
+        let ev = asking(sent, || crate::encsteps::time(Step::Wait, || unsafe { enc.events.GetEvent(MF_EVENT_FLAG_NONE) })).map_err(e("GetEvent"))?; // SAFETY: GetEvent on the encoder's own event queue.
         let kind = unsafe { ev.GetType() }.map_err(e("GetType"))?; // SAFETY: an event the queue just handed out.
         crate::encwatch::event(kind, unsafe { ev.GetStatus() }.map(|h| h.0).unwrap_or(0)); // SAFETY: an event the queue just handed out.
         if kind == METransformNeedInput.0 as u32 {
@@ -1937,6 +1949,9 @@ fn encode(cap: &mut impl FrameSrc, pool: usize, pipe: HANDLE, stop: &AtomicBool,
             let taken = fp.sample(n as i64 * dur); // when the picture was taken (framepipe.rs)
             let c = &*cap;
             let tex = crate::encsteps::time(Step::Convert, move || c.convert((n as usize) % pool))?;
+            if n % (fps as u64 / 2).max(1) == 0 {
+                crate::cornerprobe::look(&mut corner, cap.device(), cap.ctx(), tex, (cap.out_w(), cap.out_h()));
+            }
             if n % DARK_EVERY == 0 {
                 let mut off = None;
                 if let Some(p) = probe.as_mut() {
@@ -1991,7 +2006,7 @@ fn encode(cap: &mut impl FrameSrc, pool: usize, pipe: HANDLE, stop: &AtomicBool,
                 // the sound counts from this moment (ffmpeg starts the picture's clock here)
                 crate::recorder::FIRST_PICTURE.lock().unwrap().get_or_insert_with(Instant::now);
             }
-            if !out.is_empty() && !crate::encsteps::time(Step::Write, || fp.packet(time, &out, log, |b| write_all(pipe, b))) {
+            if !out.is_empty() && !crate::encsteps::time(Step::Write, || fp.packet(time, &out, log, |b| line.write(b))) {
                 if !stop.load(Ordering::Relaxed) { log(&format!("gpu: ffmpeg stopped reading after {n} frames ({} KB sent)", sent / 1024)); }
                 break; // ffmpeg exited
             }
@@ -2133,7 +2148,7 @@ fn raw_frames(cap: &mut Capture, ctx: &ID3D11DeviceContext, back: &mut ReadBack,
             let frame = back.pull(ctx)?;
             // the sound counts from the first picture (ffmpeg starts the picture's clock here)
             crate::recorder::FIRST_PICTURE.lock().unwrap().get_or_insert_with(Instant::now);
-            write_all(pipe, frame)
+            in_flight(|| write_all(pipe, frame))
         };
         if !ok {
             break; // ffmpeg exited

@@ -1,0 +1,36 @@
+// How a Community page comes in, like on the website: what's on it fades in while it moves up 10 px, in 0.24 s, fast first.
+// Nothing runs once it's there.
+import { T } from "theme.slint";
+import { Tr } from "i18n.slint";
+
+export component Rise {
+    in property <string> of;       // what is open: another value starts it
+    out property <float> k: !T.motion ? 1 : root.of != root.shown ? 0 : !root.moving ? 1 : 1 - pow(1 - clamp((animation-tick() - root.t0) / 240ms, 0, 1), 3);
+    out property <length> down: 10px * (1 - root.k);
+    property <string> shown;
+    property <bool> moving;
+    property <duration> t0;
+    width: 0;
+    height: 0;
+    function start() {
+        root.shown = root.of;
+        root.t0 = animation-tick();
+        root.moving = true;
+        end.running = false;
+        end.running = true;
+    }
+    init => { root.start(); }
+    changed of => { root.start(); }
+    end := Timer { interval: 260ms; running: false; triggered => { self.running = false; root.moving = false; } }
+}
+
+// "Loading…", said only when it takes a moment: most pages are here before anybody could read it
+export component Loading inherits Text {
+    property <bool> long;
+    text: root.long ? Tr.t("Loading…") : "";
+    font-size: T.fs-m;
+    height: 200px;
+    horizontal-alignment: center;
+    vertical-alignment: center;
+    Timer { interval: 400ms; running: !root.long; triggered => { root.long = true; } }
+}

@@ -151,7 +151,9 @@ pub fn overlay(e: &Editor, m: &crate::mpv::Mpv) {
     if !dragging && !BUSY.load(std::sync::atomic::Ordering::Relaxed) {
         prune(e);
     }
-    let mut want: HashMap<usize, (String, i32, i32, u32, u32, Strip, usize)> = HashMap::new();
+    // slot: key, x, y, width and height on the video, the cut, the pictures, which one
+    type Shown = (String, i32, i32, u32, u32, crate::ed_cam::Cut, Strip, usize);
+    let mut want: HashMap<usize, Shown> = HashMap::new();
     let mut order: Vec<usize> = (0..e.p.over.len()).collect();
     order.sort_by_key(|&i| e.p.over[i].row);
     let mut n = 0;
@@ -162,15 +164,15 @@ pub fn overlay(e: &Editor, m: &crate::mpv::Mpv) {
         }
         let file = o.src().map(PathBuf::from).unwrap_or_else(|| e.clip.clone());
         let Some(st) = strip(&file, o, !dragging) else { continue };
-        let (x, y, w, h) = e.layer_rect(o);
-        let (w, h) = (w.round().max(2.0) as u32, h.round().max(2.0) as u32);
-        if w > 8192 || h > 8192 {
-            continue;
-        }
         let fi = frame_at(&st, o, e.t - o.at);
-        let k = format!("{}|{fi}|{:.0},{:.0},{w}x{h}", st.file.display(), x, y);
-        want.insert(FIRST_ID + n, (k, x.round() as i32, y.round() as i32, w, h, st, fi));
-        n += 1;
+        // with the webcam on top of the 9:16 also in the finished picture beside the clip (ed_cam.rs)
+        for (x, y, w, h, cut) in e.places(e.layer_rect(o)).into_iter().filter_map(|p| crate::ed_cam::cut(p, 8192)) {
+            let k = format!("{}|{fi}|{x},{y},{w}x{h}|{cut:?}", st.file.display());
+            if n < MAX_IDS {
+                want.insert(FIRST_ID + n, (k, x, y, w, h, cut, st.clone(), fi));
+                n += 1;
+            }
+        }
     }
     SHOWN.with(|s| {
         let mut s = s.borrow_mut();
@@ -179,17 +181,12 @@ pub fn overlay(e: &Editor, m: &crate::mpv::Mpv) {
             crate::edui::ov(m, &["overlay-remove", &id.to_string()]);
             s.remove(&id);
         }
-        for (id, (k, x, y, w, h, st, fi)) in want {
+        for (id, (k, x, y, w, h, (cx, cy, vw, vh), st, fi)) in want {
             if s.get(&id).is_some_and(|v| v.0 == k) {
                 continue;
             }
             let Some(raw) = read_frame(&st, fi) else { continue };
             let Some(src) = tiny_skia::Pixmap::from_vec(raw, tiny_skia::IntSize::from_wh(st.w, st.h).unwrap()) else { continue };
-            let (cx, cy) = ((-x).max(0) as u32, (-y).max(0) as u32);
-            if cx >= w || cy >= h {
-                continue;
-            }
-            let (vw, vh) = (w - cx, h - cy);
             let Some(mut pm) = tiny_skia::Pixmap::new(vw, vh) else { continue };
             let tr = tiny_skia::Transform::from_scale(w as f32 / st.w as f32, h as f32 / st.h as f32).post_translate(-(cx as f32), -(cy as f32));
             pm.draw_pixmap(0, 0, src.as_ref(), &tiny_skia::PixmapPaint { quality: tiny_skia::FilterQuality::Bilinear, ..Default::default() }, tr, None);
@@ -198,7 +195,7 @@ pub fn overlay(e: &Editor, m: &crate::mpv::Mpv) {
                 p.swap(0, 2);
             }
             let addr = buf.as_ptr() as usize;
-            crate::edui::ov(m, &["overlay-add", &id.to_string(), &x.max(0).to_string(), &y.max(0).to_string(), &format!("&{addr}"), "0", "bgra", &vw.to_string(), &vh.to_string(), &(vw * 4).to_string()]);
+            crate::edui::ov(m, &["overlay-add", &id.to_string(), &(x + cx as i32).to_string(), &(y + cy as i32).to_string(), &format!("&{addr}"), "0", "bgra", &vw.to_string(), &vh.to_string(), &(vw * 4).to_string()]);
             s.insert(id, (k, buf));
         }
     });

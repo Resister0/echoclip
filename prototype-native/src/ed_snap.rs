@@ -63,11 +63,12 @@ impl Editor {
     /// and the edges and middles of everything else on screen now.
     pub fn snap_targets(&self, skip: Option<Sel>, frame: bool) -> (Vec<f64>, Vec<f64>) {
         let g = self.geo;
-        let (fx, fw, fh) = g.frame(self.p.vertical);
+        let (fx, fw, fh) = g.frame(self.place());
         let mut xs = vec![g.cx, g.cx + g.cw / 2.0, g.cx + g.cw];
-        let mut ys = vec![g.cy, g.cy + fh / 2.0, g.cy + fh];
+        let mut ys = vec![g.cy, g.cy + g.ch / 2.0, g.cy + g.ch];
         if frame && self.p.vertical.is_some() {
             xs.extend([fx, fx + fw / 2.0, fx + fw]);
+            ys.extend([g.fy(), g.fy() + fh / 2.0, g.fy() + fh]);
         }
         let mut add = |(x, y, w, h): (f64, f64, f64, f64)| {
             xs.extend([x, x + w / 2.0, x + w]);
@@ -151,11 +152,11 @@ impl Editor {
 
     /// after the 9:16 frame moved: it sticks to the picture's middle and to the things on screen (a crosshair layer...)
     pub fn snap_frame(&mut self) {
-        let Some(v) = self.p.vertical else { return };
+        let Some(v) = self.place() else { return };
         let g = self.geo;
-        let (fx, fw, fh) = g.frame(Some(v));
-        let (dx, _) = self.snap_rect((fx, g.cy, fw, fh), None, false, (true, false));
-        self.p.vertical = Some((v + dx / g.cw.max(1.0)).clamp(0.0, 1.0));
+        let Some((fx, fw)) = self.crop_px() else { return };
+        let (dx, _) = self.snap_rect((fx, g.cy, fw, g.ch), None, false, (true, false));
+        self.set_place(v + dx / g.cw.max(1.0));
     }
 
     /// "align:<both|across|updown>" from the Centre buttons: Some(message) when there's nothing to centre
@@ -189,16 +190,18 @@ impl Editor {
     /// the guide lines for the overlay: thin magenta lines across the picture
     pub fn guide_events(&self) -> Vec<String> {
         let g = self.geo;
+        // across everything shown: the clip, and beside it the finished 9:16 picture with the webcam on top
+        let (top, tall, wide) = g.out.map_or((g.cy, g.ch, g.cw), |o| (o.1, o.3, o.0 + o.2 - g.cx));
         let th = g.sf.max(1.0);
         let line = |x: f64, y: f64, w: f64, h: f64| format!("{{\\an7\\pos({x:.1},{y:.1})\\p1\\bord0\\shad0\\1c&HD63DFF&\\1a&H00&}}m 0 0 l {w:.1} 0 {w:.1} {h:.1} 0 {h:.1}{{\\p0}}");
-        self.guides.iter().map(|&(vert, at)| if vert { line(at - th / 2.0, g.cy, th, g.ch) } else { line(g.cx, at - th / 2.0, g.cw, th) }).collect()
+        self.guides.iter().map(|&(vert, at)| if vert { line(at - th / 2.0, top, th, tall) } else { line(g.cx, at - th / 2.0, wide, th) }).collect()
     }
 
     /// The Centre buttons: the selected text / box / layer goes to the middle of the frame (the 9:16 frame when it's
     /// on); nothing selected = the 9:16 frame to the middle of the picture. false = nothing to centre.
     pub fn align(&mut self, how: Align) -> bool {
         let g = self.geo;
-        let (fx, fw, _) = g.frame(self.p.vertical);
+        let (fx, fw) = self.crop_px().unwrap_or((g.cx, g.cw));
         // the frame's middle as a share of the picture's width (boxes and layers are placed on the whole picture)
         let mid_x = if g.cw > 0.0 { ((fx + fw / 2.0 - g.cx) / g.cw).clamp(0.0, 1.0) } else { 0.5 };
         if let Some(i) = self.sel_txt().filter(|&i| !self.p.texts[i].cap) {
@@ -236,7 +239,7 @@ impl Editor {
         }
         if self.p.vertical.is_some() && how.x() {
             self.push_hist();
-            self.p.vertical = Some(0.5);
+            self.set_place(0.5);
             return true;
         }
         false
@@ -263,7 +266,7 @@ mod tests {
 
     fn ed() -> Editor {
         let mut e = Editor::new("/x/clip.mp4".into(), "clip".into(), 60.0, 1920, 1080);
-        e.geo = Geo { ow: 1000.0, oh: 600.0, cx: 20.0, cy: 18.75, cw: 960.0, ch: 540.0, sf: 1.0 };
+        e.geo = Geo { ow: 1000.0, oh: 600.0, cx: 20.0, cy: 18.75, cw: 960.0, ch: 540.0, sf: 1.0, out: None };
         e
     }
 

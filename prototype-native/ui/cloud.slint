@@ -1,8 +1,10 @@
 // Echo's cloud menu (Copy share link + "Expires" chips, Upload / Free up space / Download /
 // Delete from the cloud / Stop sharing) and the Echo Cloud space manager (#ecm). Rust: src/cloud.rs.
-import { T, Btn, Ic, Icon, IconBtn, MenuRow, SlantTicks, HoverC } from "theme.slint";
+import { T, MenuIn, Btn, Ic, Icon, IconBtn, MenuRow, SlantTicks, HoverC } from "theme.slint";
 import { Tr } from "i18n.slint"; // app languages (src/i18n.rs)
 import { EdgeLight } from "edgelight.slint"; // the soft light on a menu's top edge
+import { SegBox, SegPart } from "segs.slint";
+import { Over } from "over.slint";
 
 export struct CmItem {
     label: string,
@@ -20,6 +22,7 @@ export global Cm {
     in property <string> status;
     in property <bool> status-link;  // a link icon in front of the status (the Share menu) instead of a cloud
     in property <[CmItem]> items;
+    in property <int> post;        // Community is on: 1 = a button that posts this clip, 2 = it's on the page (its words can be changed)
     in property <bool> chips;      // the "Expires" row under Copy share link
     in-out property <int> def-days; // the lifetime highlighted: the link's own, else the default (Settings > Cloud)
     in property <bool> has-link;    // the clip has a share link (a lifetime pick changes it; without one it only chooses)
@@ -164,6 +167,7 @@ component Row inherits Rectangle {
             commands: root.it.value == "free" ? Ic.tidy
                 : root.it.value == "community" ? Ic.globe
                 : root.it.value == "unshare" ? Ic.x
+                : root.it.value == "linkset" ? Ic.gear
                 : root.it.value == "delete" ? Ic.del
                 : root.it.value == "upload" ? "M12 20V9 M7 14l5-5 5 5 M5 4h14"
                 : root.it.value == "download" ? "M12 4v11 M7 10l5 5 5-5 M5 20h14"
@@ -192,17 +196,14 @@ component Row inherits Rectangle {
     }
 }
 
-// one part of the "Expires" switch
-export component Seg inherits Rectangle {
+// one part of a choice row (Expires, the Copy menu); the picked one: a soft accent tint (a raised box in the menu's own colour looked like a hole); segs.slint
+export component Seg inherits SegPart {
     in property <string> text;
-    in property <bool> on;
     callback clicked;
-    height: 24px;
+    height: 28px;
     min-width: t.preferred-width + 12px;
     horizontal-stretch: 1;
-    border-radius: T.r-in;
-    // the picked one: a soft accent tint (a raised box in the menu's own colour looked like a hole)
-    background: root.on ? T.accent.with-alpha(0.2) : ta.has-hover ? T.text.with-alpha(0.05) : transparent;
+    hover: ta.has-hover;
     t := Text {
         text: root.text;
         font-size: T.fs-s;
@@ -222,7 +223,7 @@ export component Seg inherits Rectangle {
 // The clip on top (picture, name, where it stands), the link as a real button, the expiry as one switch, then the
 // rest under a line. The Share menu is the same without the rows under the line.
 // done() = the button's popup closes before the pick runs.
-export component CloudMenuBody inherits Rectangle {
+export component CloudMenuBody inherits MenuIn {
     callback done();
     width: 310px;
     height: col.preferred-height;
@@ -301,11 +302,16 @@ export component CloudMenuBody inherits Rectangle {
                 padding-right: 4px;
                 Rectangle {
                     border-radius: T.r-m;
-                    background: lta.has-hover ? T.grad
-                        : @linear-gradient(135deg, T.g0.mix(T.panel, 0.8) 0%, T.g1.mix(T.panel, 0.8) 55%, T.g2.mix(T.panel, 0.8) 100%);
+                    background: @linear-gradient(135deg, T.g0.mix(T.panel, 0.8) 0%, T.g1.mix(T.panel, 0.8) 55%, T.g2.mix(T.panel, 0.8) 100%);
                     drop-shadow-blur: 12px;
                     drop-shadow-offset-y: 4px;
                     drop-shadow-color: T.accent.with-alpha(0.18);
+                    Rectangle {
+                        border-radius: T.r-m;
+                        background: T.grad;
+                        opacity: lta.has-hover ? 1 : 0;
+                        animate opacity { duration: T.fade; enabled: T.motion; }
+                    }
                     HorizontalLayout {
                         alignment: center;
                         spacing: 8px;
@@ -344,18 +350,51 @@ export component CloudMenuBody inherits Rectangle {
                 color: T.dim;
                 vertical-alignment: center;
             }
-            Rectangle {
+            SegBox {
                 horizontal-stretch: 1;
+                Seg { text: Tr.t("Never"); on: Cm.def-days == 0; clicked => { if (Cm.has-link) { root.done(); Cm.pick("link:0"); } else { Cm.def-days = 0; } } }
+                Seg { text: Tr.t("1 day"); on: Cm.def-days == 1; clicked => { if (Cm.has-link) { root.done(); Cm.pick("link:1"); } else { Cm.def-days = 1; } } }
+                Seg { text: Tr.t("7 days"); on: Cm.def-days == 7; clicked => { if (Cm.has-link) { root.done(); Cm.pick("link:7"); } else { Cm.def-days = 7; } } }
+                Seg { text: Tr.t("30 days"); on: Cm.def-days == 30; clicked => { if (Cm.has-link) { root.done(); Cm.pick("link:30"); } else { Cm.def-days = 30; } } }
+            }
+        }
+        // Post to Community: as big as the link's button, without its colour, so the link stays the main thing
+        if Cm.post > 0: VerticalLayout {
+            padding: 4px;
+            padding-top: 10px;
+            Rectangle {
+                height: 36px;
                 border-radius: T.r-m;
                 border-width: 1phx;
-                border-color: T.line;
+                border-color: T.text.with-alpha(pta.has-hover ? 0.16 : 0.09);
+                background: T.text.with-alpha(pta.pressed ? 0.12 : pta.has-hover ? 0.09 : 0.05);
+                animate background, border-color { duration: T.fade; enabled: T.motion; }
+                accessible-role: button;
+                accessible-label: pt.text;
                 HorizontalLayout {
-                    padding: 3px;
-                    spacing: 2px;
-                    Seg { text: Tr.t("Never"); on: Cm.def-days == 0; clicked => { if (Cm.has-link) { root.done(); Cm.pick("link:0"); } else { Cm.def-days = 0; } } }
-                    Seg { text: Tr.t("1 day"); on: Cm.def-days == 1; clicked => { if (Cm.has-link) { root.done(); Cm.pick("link:1"); } else { Cm.def-days = 1; } } }
-                    Seg { text: Tr.t("7 days"); on: Cm.def-days == 7; clicked => { if (Cm.has-link) { root.done(); Cm.pick("link:7"); } else { Cm.def-days = 7; } } }
-                    Seg { text: Tr.t("30 days"); on: Cm.def-days == 30; clicked => { if (Cm.has-link) { root.done(); Cm.pick("link:30"); } else { Cm.def-days = 30; } } }
+                    alignment: center;
+                    spacing: 8px;
+                    padding-left: 10px;
+                    padding-right: 10px;
+                    Icon {
+                        y: (parent.height - 16px) / 2;
+                        width: 16px;
+                        height: 16px;
+                        commands: Cm.post == 2 ? Ic.edit : Ic.people;
+                        stroke: T.text;
+                    }
+                    pt := Text {
+                        text: Cm.post == 2 ? Tr.t("Edit your post") : Tr.t("Post to Community");
+                        font-size: T.fs-m;
+                        font-weight: 600 + T.fw;
+                        color: T.text;
+                        vertical-alignment: center;
+                        overflow: elide;
+                    }
+                }
+                pta := TouchArea {
+                    mouse-cursor: pointer;
+                    clicked => { root.done(); Cm.pick("post"); }
                 }
             }
         }
@@ -405,8 +444,9 @@ export component CloudMenuLayer inherits Rectangle {
     }
     body := CloudMenuBody {
         x: Cm.ax < 0 ? (root.width - self.width) / 2 : max(8px, min(Cm.ax, root.width - self.width - 8px));
-        y: Cm.ax < 0 ? (root.height - self.height) / 2
-            : Cm.ay + self.height <= root.height - 8px ? Cm.ay : max(8px, Cm.atop - self.height - 4px);
+        shown: Cm.open;
+        y: self.dy + (Cm.ax < 0 ? (root.height - self.height) / 2
+            : Cm.ay + self.height <= root.height - 8px ? Cm.ay : max(8px, Cm.atop - self.height - 4px));
     }
 }
 
@@ -477,6 +517,8 @@ export component SpaceLayer inherits Rectangle {
     background: #000000aa;
     // the open Sort list: "" closed, "sort"; where (layer coordinates) and how wide its select is
     property <string> dd;
+    property <int> sized: Over.sized;
+    changed sized => { root.dd = ""; }
     property <length> dd-x;
     property <length> dd-y;
     property <length> dd-w;
@@ -1035,11 +1077,11 @@ export component SpaceLayer inherits Rectangle {
         TouchArea {
             clicked => { root.dd = ""; }
         }
-        ddl := Rectangle {
+        ddl := MenuIn {
             width: max(root.dd-w, 200px);
             height: dl.preferred-height;
             x: min(root.dd-x, root.width - self.width - 8px);
-            y: min(root.dd-y, root.height - self.height - 8px);
+            y: self.dy + min(root.dd-y, root.height - self.height - 8px);
             background: T.panel;
             border-radius: T.r-l;
             border-width: 1phx;

@@ -3,7 +3,7 @@
 //! - while dragging: the overlay "Drop videos or sounds (.wav, .mp3…) to add them" (ui/drop.slint)
 //! - the target folder = the sidebar folder under the mouse, else the folder being viewed, else the main folder
 //! - toast "Importing N files into <folder>…", box "Adding N videos to <folder>" with "2 of 5: name · 40%" + Cancel
-//! - "Added N clips to <folder>" / "Import cancelled - N added"; one clip opens in the player
+//! - "Added N clips to <folder>" / "Import cancelled. N added."; one clip opens in the player
 //! - in the editor: pictures / GIFs become stickers, videos and sounds go onto the timeline
 //!
 //! The import itself is Echo's own (echo-core recorder.import_clips: converts what Echo can't play, sounds become
@@ -255,7 +255,7 @@ fn import(a: &AppWindow, paths: Vec<PathBuf>, folder: String) {
             bad.retain(|b| b != "cancelled");
             let first = added(&a, &ok);
             if cancelled {
-                crate::toast(&a, if ok.is_empty() { "Import cancelled".to_string() } else { format!("Import cancelled - {} added", ok.len()) });
+                crate::toast(&a, if ok.is_empty() { "Import cancelled".to_string() } else { format!("Import cancelled. {} added.", ok.len()) });
                 return;
             }
             let n = ok.len();

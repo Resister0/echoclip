@@ -55,7 +55,7 @@ test("a paid row without a subscription doesn't count", () => {
 });
 
 test("the copy of older accounts only touches rows that still need it", () => {
-  for (const q of PLAN_BACKFILL) assert.match(q, / WHERE .*(gift_gb = 0|plan_ends = 0|paid_sub IS NULL)/);
+  for (const q of PLAN_BACKFILL) assert.match(q, / WHERE .*(gift_gb = 0|plan_ends = 0|paid_sub IS NULL|free_gb = 0)/);
 });
 
 // the same statements on a real SQLite: older accounts are copied over, then settle() writes what the account has
@@ -67,7 +67,8 @@ const sqlite = () => {
     plan_until INTEGER NOT NULL DEFAULT 0, plan_ends INTEGER NOT NULL DEFAULT 0, sub_cents INTEGER NOT NULL DEFAULT -1, sub_currency TEXT,
     over_since INTEGER NOT NULL DEFAULT 0, over_stage INTEGER NOT NULL DEFAULT 0, over_removed INTEGER NOT NULL DEFAULT 0,
     gift_gb INTEGER NOT NULL DEFAULT 0, gift_until INTEGER NOT NULL DEFAULT 0, paid_sub TEXT, paid_gb INTEGER NOT NULL DEFAULT 0,
-    paid_until INTEGER NOT NULL DEFAULT 0, paid_ends INTEGER NOT NULL DEFAULT 0)`);
+    paid_until INTEGER NOT NULL DEFAULT 0, paid_ends INTEGER NOT NULL DEFAULT 0, created INTEGER NOT NULL DEFAULT 1800000000,
+    free_gb INTEGER NOT NULL DEFAULT 0, invite_n INTEGER NOT NULL DEFAULT 0, invite_own INTEGER NOT NULL DEFAULT 0)`);
   const prep = (sql) => { const st = db.prepare(sql); let a = []; const q = { bind: (...x) => { a = x; return q; }, first: async () => st.get(...a) ?? null, run: async () => st.run(...a) }; return q; };
   return { db, env: { DB: { prepare: prep } }, get: (id) => db.prepare("SELECT * FROM users WHERE id = ?").get(id) };
 };

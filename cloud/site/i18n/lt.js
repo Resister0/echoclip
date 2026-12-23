@@ -64,6 +64,7 @@ window.ECHO_T = {
 "In Echo, this uploads the clip to Echo Cloud, so you can free up space on this PC.": "Echo programoje šis mygtukas įkelia klipą į Echo Cloud, kad galėtum atlaisvinti vietos šiame kompiuteryje.",
 "In Echo, you click a hotkey and press the keys you want.": "Echo programoje spusteli spartųjį klavišą ir paspaudi norimus klavišus.",
 "In your plan": "Tavo plane",
+"Invite a friend": "Pakviesti draugą",
 "It helps keep Echo free. Your plan stays as it is.": "Tai padeda Echo likti nemokamai. Tavo planas lieka toks pat.",
 "Just a preview.": "Tai tik peržiūra.",
 "Make your profile": "Susikurk profilį",

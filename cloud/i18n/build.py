@@ -217,4 +217,8 @@ if __name__ == "__main__":
         miss, jmiss = build(l, en), js_strings(l["code"])
         print(f"{l['code']}: {len(en) - len(miss)}/{len(en)} texts translated" + (f" ({len(miss)} still English)" if miss else "")
               + (f", site.js: {jmiss} still English" if jmiss else ""))
+    # the cards Discord draws for the pages, in each page's own words
+    sys.path.insert(0, os.path.join(HERE, "..", "tools"))
+    import pagecards
+    print(f"cards: {pagecards.write()} pages changed")
     sitemap()

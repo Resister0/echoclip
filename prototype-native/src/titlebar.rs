@@ -257,12 +257,17 @@ pub fn wire(app: &AppWindow) {
     // maximized by Windows itself (snap to the top, Win+Up, double-click handled by us): keep the button icon right
     let t = Box::leak(Box::new(slint::Timer::default()));
     let w = app.as_weak();
-    // window height for the update card + Home (win-hh): set from here, because reading root.height inside the
+    // window height for the update card + Home (win-hh), its width for the title bar (win-ww): set from here, because reading root.height inside the
     // layout made a binding loop (Slint: "deprecated, may panic at runtime")
     fn win_h(a: &AppWindow) {
-        let h = a.window().size().to_logical(a.window().scale_factor()).height;
+        let size = a.window().size().to_logical(a.window().scale_factor());
+        let h = size.height;
         if h > 0.0 && (a.get_win_hh() - h).abs() > 0.5 {
             a.set_win_hh(h);
+        }
+        let w = size.width;
+        if w > 0.0 && (a.get_win_ww() - w).abs() > 0.5 {
+            a.set_win_ww(w);
         }
     }
     win_h(app);

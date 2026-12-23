@@ -83,6 +83,19 @@ fn trim_linux() {
     }
 }
 
+/// Freed memory goes back to the system, nothing else: glibc keeps it otherwise, and after a Community clip that was most of the
+/// 58 MB its player had taken (22 Dec 2026). A few ms, so it's fine while the window is used. Windows gives it back by itself.
+pub fn give_back() {
+    #[cfg(target_os = "linux")]
+    {
+        extern "C" {
+            fn malloc_trim(pad: usize) -> i32;
+        }
+        // SAFETY: it only returns free heap memory to the system, and glibc allows it on any thread.
+        unsafe { malloc_trim(0) };
+    }
+}
+
 /// From /proc/self/maps: the writable private memory that is Echo's own data - anonymous mappings and the heap.
 /// Not the main thread's stack or the kernel's [vdso]/[vvar], not files (their data is small and read back from disk
 /// anyway), not shared memory (other processes - the compositor, the graphics driver - use it too).
@@ -107,10 +120,7 @@ fn pageout_ranges(maps: &str) -> Vec<(usize, usize)> {
         .collect()
 }
 
-/// Give the system back the pages Echo isn't using (they return on first use). Returns " (216 -> 7 MB)" for the log
-/// ("" where it can't measure).
-pub fn trim() -> String {
-    let before = private_mb();
+fn page_out() {
     #[cfg(windows)]
     // SAFETY: the current-process pseudo handle; emptying the working set only pages memory out.
     unsafe {
@@ -118,6 +128,18 @@ pub fn trim() -> String {
     }
     #[cfg(target_os = "linux")]
     trim_linux();
+}
+
+/// Give the system back the pages Echo isn't using (they return on first use). Returns " (216 -> 7 MB)" for the log
+/// ("" where it can't measure).
+pub fn trim() -> String {
+    let before = private_mb();
+    // with the replay buffer in memory a trim would page it out, so it would be written to the drive after all
+    if echo_core::recorder::membuf::held() > 0 {
+        give_back();
+    } else {
+        page_out();
+    }
     LAST_TRIM.with(|t| t.set(Some(Instant::now())));
     SETTLED_MB.with(|s| s.set(None));
     match (before, private_mb()) {

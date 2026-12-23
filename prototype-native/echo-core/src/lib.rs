@@ -4,6 +4,9 @@
 //! When the Tauri app is retired, move these files here and drop the #[path] lines.
 #![allow(unused_imports, unused_variables, unused_mut)]
 
+#[macro_use]
+#[path = "../../../src-tauri/src/say.rs"]
+mod say; // eprintln! that can't crash; first, so every file below gets it
 #[path = "../../../src-tauri/src/net.rs"]
 pub mod net;
 #[path = "../../../src-tauri/src/recorder.rs"]
@@ -36,10 +39,14 @@ pub mod encwatch; // what the Windows encoder did when no picture came out in it
 pub mod encqueue; // the Windows encoder works on several frames at once when one at a time can't keep up
 #[path = "../../../src-tauri/src/framepipe.rs"]
 pub mod framepipe; // each Windows frame goes to ffmpeg with the time its picture was taken (IVF); tests run everywhere
+#[path = "../../../src-tauri/src/picqueue.rs"]
+pub mod picqueue; // Windows: finished pictures wait in memory while ffmpeg stalls; tests run everywhere
 #[path = "../../../src-tauri/src/hiccups.rs"]
 pub mod hiccups; // rare recording problems: the first one logged, the rest counted, one line per 10 min, 20 lines an hour at most
 #[path = "../../../src-tauri/src/framesteps.rs"]
 pub mod framesteps; // how evenly a clip's frames come, for the log after save / copy and in Send log
+#[path = "../../../src-tauri/src/oldpic.rs"]
+pub mod oldpic; // leaves out a screen picture older than the one before (gpucap); tests run everywhere
 #[path = "../../../src-tauri/src/vsynclock.rs"]
 pub mod vsynclock; // keeps the Windows screen capture between the monitor's refreshes (gpucap); tests run everywhere
 #[path = "../../../src-tauri/src/failtext.rs"]
@@ -52,6 +59,8 @@ pub mod logprivacy; // Send log leaves out the home folder and the account name 
 pub mod storagecap; // which clips make room under the Storage limit (never favourites) and the report for the app
 #[path = "../../../src-tauri/src/loudness.rs"]
 pub mod loudness; // how loud the mic is (the "When you shout" auto-clip)
+#[path = "../../../src-tauri/src/voicecmd/mod.rs"]
+pub mod voicecmd; // "Echo Clip It": saying "Echo clip it" in the mic saves a clip (18 Dec 2026)
 #[path = "../../../src-tauri/src/notifystate.rs"]
 pub mod notifystate; // may the "Clip saved" popup show (not over exclusive fullscreen games)
 #[cfg(target_os = "linux")]
@@ -86,6 +95,10 @@ pub mod mpvprobe; // AppImage: is the bundled libmpv safe here (a helper process
 pub mod gameicon_linux;
 #[path = "../../../src-tauri/src/recyclebin.rs"]
 pub mod recyclebin; // Windows: would the Recycle Bin keep a file or delete it for good; tests run everywhere
+#[path = "../../../src-tauri/src/killfeed.rs"]
+pub mod killfeed; // Valorant: your own kills in the kill list of the recorded picture; tests run everywhere
+#[path = "../../../src-tauri/src/cornerprobe.rs"]
+pub mod cornerprobe; // copies that corner off the graphics card for it (Windows); tests run everywhere
 #[cfg(windows)]
 #[path = "../../../src-tauri/src/gpucap.rs"]
 pub mod gpucap;

@@ -1,10 +1,10 @@
 // Library cards (grid + list), date-group headers, filter panel - styled like Echo's .card / .thumb / .info / #fmenu.
 import { Cm, CloudMenuBody } from "cloud.slint";
-import { T, Ic, Icon, TipArea, IconBtn, Btn, Badge, Toast, CopyMenuBody } from "theme.slint";
+import { T, MenuIn, Ic, Icon, TipArea, IconBtn, Btn, Badge, Toast, CopyMenuBody } from "theme.slint";
 import { CopyFitRows } from "copyfit.slint";
 import { Over } from "over.slint"; // window height
 import { Focus } from "focus.slint";
-import { Tr } from "i18n.slint"; // app languages (src/i18n.rs)
+import { EmoOver } from "emoji.slint"; import { Tr } from "i18n.slint"; // app languages (src/i18n.rs)
 import { CtxRow, CtxSep, CtxIc } from "ctxmenu.slint"; // a menu line with its icon
 import { EdgeLight } from "edgelight.slint";
 
@@ -282,7 +282,7 @@ component CardMenu inherits Rectangle {
                 reject
             }
         }
-        body := Rectangle {
+        body := MenuIn {
             // 21 Dec 2026: 460, was 360 - "Convert to AV1 (about half the size, same quality)" is longer in Spanish and was cut off
             width: min(460px, max(220px, vl.preferred-width));
             height: vl.preferred-height;
@@ -399,6 +399,13 @@ component CardMenu inherits Rectangle {
                         text: Tr.t("Edit together"); icon: Ic.scissors;
                         clicked => {
                             Lib.sel-act("together");
+                            root.done();
+                        }
+                    }
+                    CtxRow {
+                        text: Tr.t("Quick montage"); icon: "M12 3l9 5-9 5-9-5z M3 13l9 5 9-5";
+                        clicked => {
+                            Lib.sel-act("montage");
                             root.done();
                         }
                     }
@@ -593,7 +600,7 @@ component NameLine inherits Rectangle {
         font-weight: 600 + T.fw;
         color: root.ink;
         overflow: elide;
-        vertical-alignment: center;
+        vertical-alignment: center; EmoOver { of: parent.text; size: parent.font-size; weight: parent.font-weight; wide: parent.width; y: (parent.height - self.height) / 2; }
         TouchArea {
             mouse-cursor: text;
             pointer-event(e) => {
@@ -979,7 +986,7 @@ component CardButtons inherits HorizontalLayout {
     horizontal-stretch: 0;
     // .more: takes no room until hover (the name gets the full width), then slides open to the LEFT of copy
     // (max-width 0 -> 142 + margin 6, .18 s ease; opacity in .15 s after .05 s, out .12 s). Ctrl held: at once.
-    property <bool> open: root.hov || Lib.ctrl-held;
+    out property <bool> open: root.hov || Lib.ctrl-held;
     // the L key opens the cloud menu (Cm, CloudMenuLayer) under THIS card's cloud button, like Echo's
     // cloudMenu(card's cloud button) - not in the middle of the window
     property <bool> l-open: Cm.open && Lib.hover-idx == data.idx;
@@ -1266,20 +1273,23 @@ export component CardView inherits Rectangle {
                     }
                     HorizontalLayout {
                         spacing: 6px;
-                        Text {
+                        // a narrow card with its buttons out has room for "Cloud only" alone: day and size step aside
+                        // (all three together pushed the star and the Copy arrow off the card)
+                        property <bool> brief: data.cloud-only && btns.open && root.width < 460px;
+                        if !self.brief: Text {
                             text: Tr.t(data.when);
                             font-size: T.fs-s;
                             color: T.muted;
                             overflow: elide;
                         }
-                        Rectangle {
+                        if !self.brief: Rectangle {
                             width: 3px;
                             height: 3px;
                             y: (parent.height - 3px) / 2;
                             border-radius: self.height / 2;
                             background: T.dim;
                         }
-                        Text {
+                        if !self.brief: Text {
                             text: data.size;
                             font-size: T.fs-s;
                             color: T.muted;
@@ -1287,7 +1297,7 @@ export component CardView inherits Rectangle {
                             overflow: elide;
                         }
                         // 29 Nov 2026: "Cloud only" sits here now (was a theme-coloured badge on the picture)
-                        if data.cloud-only: Rectangle {
+                        if data.cloud-only && !self.brief: Rectangle {
                             width: 3px;
                             height: 3px;
                             y: (parent.height - 3px) / 2;
@@ -1309,6 +1319,7 @@ export component CardView inherits Rectangle {
                                 text: Tr.t("Cloud only");
                                 font-size: T.fs-s;
                                 color: T.text;
+                                overflow: elide;
                                 vertical-alignment: center;
                             }
                         }
@@ -1321,7 +1332,7 @@ export component CardView inherits Rectangle {
                         overflow: elide;
                     }
                 }
-                CardButtons {
+                btns := CardButtons {
                     // 21 Dec 2026: 6 px lower, in the middle of the strip under the picture (measured: they sat 6 px high)
                     padding-top: 6px;
                     data: root.data;
@@ -1518,7 +1529,7 @@ component FChip inherits Rectangle {
 }
 
 // Echo's #fmenu
-export component FilterPanel inherits Rectangle {
+export component FilterPanel inherits MenuIn {
     in property <[FLine]> lines;
     callback toggle(string, string);
     callback clear();

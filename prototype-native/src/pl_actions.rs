@@ -32,7 +32,7 @@ pub fn reopen(idx: usize) -> bool {
     let f = REOPEN.with(|r| r.borrow().clone());
     f.is_some_and(|f| f(idx))
 }
-fn with_mpv(f: impl FnOnce(&crate::mpv::Mpv)) {
+pub fn with_mpv(f: impl FnOnce(&crate::mpv::Mpv)) {
     PL.with(|p| {
         if let Some(p) = p.borrow().as_ref() {
             if let Some(m) = p.borrow().mpv.as_ref() {
@@ -702,7 +702,7 @@ pub fn start_clock(app: &AppWindow, player: Rc<RefCell<Player>>, ds: Rc<crate::p
 
 thread_local! {
     /// the open clip's keys, and the last picture handed over (nothing is set while it doesn't change)
-    static KEYS: std::cell::RefCell<(Vec<crate::keys::Ev>, String)> = std::cell::RefCell::new((vec![], String::new()));
+    static KEYS: std::cell::RefCell<(Vec<crate::keys::Ev>, String)> = const { std::cell::RefCell::new((vec![], String::new())) };
 }
 
 /// a clip opened in the player
@@ -714,6 +714,28 @@ pub fn keys_open(a: &AppWindow, clip: &std::path::Path, thumbs: &std::path::Path
     k.set_look(look.into());
     KEYS.with(|c| *c.borrow_mut() = (ev, String::new()));
     keys_frame(a, 0.0);
+}
+
+/// the editor's Clip panel: does the open clip have keys, and what the edit says about them (ed_keys.rs)
+pub fn keys_panel(a: &AppWindow, e: &crate::editor::Editor) {
+    let g = a.global::<crate::EdKeys>();
+    let l = e.keys_layer();
+    g.set_has(l.is_some());
+    if let Some(l) = l {
+        g.set_on(l.on);
+        g.set_side(l.side.to_string().into());
+        g.set_size(l.size as f32);
+    }
+}
+
+/// what belongs to 9:16 in the editor's side panel (ed_vertical.rs): the webcam on top, a piece's own place
+pub fn vertical_panel(a: &AppWindow, e: &crate::editor::Editor) {
+    let g = a.global::<crate::EdVert>();
+    g.set_cam_can(e.w > e.h);
+    g.set_cam(e.cam().is_some());
+    let own = e.own_choice();
+    g.set_own_can(own.is_some());
+    g.set_own(own == Some(true));
 }
 
 /// the play line is at `t` seconds
@@ -738,6 +760,53 @@ pub fn keys_frame(a: &AppWindow, t: f64) {
         if look == "lanes" {
             k.set_bars(slint::ModelRc::new(slint::VecModel::from(bars.into_iter().map(|(lane, y0, y1)| crate::KeyBar { lane, y0, y1 }).collect::<Vec<_>>())));
         }
+    });
+}
+
+// ---------- Quick montage: from the library's selection into the open editor. The way in is the one of "Edit together"
+// (lib_cards.rs); ed_montage.rs picks the seconds and makes the pieces. ----------
+
+/// the picked clips, oldest first, each with a few seconds
+pub fn montage_start(a: &AppWindow, lib: &crate::library::LibModel) {
+    let ids: Vec<usize> = lib.picked.borrow().iter().cloned().collect();
+    let mut clips = crate::ed_library::together_order(ids.iter().map(|i| lib.clip(*i)).collect());
+    clips.retain(|c| !c.sound);
+    let Some(first) = clips.first().filter(|_| clips.len() > 1).and_then(|c| lib.index_of_path(&c.path)) else {
+        crate::toast(a, "Select at least two clips on this PC for a montage");
+        return;
+    };
+    crate::ed_library::forget();
+    crate::ed_montage::queue(clips.iter().map(|c| (c.path.clone(), crate::pl_zoom::marks(&c.path, &c.thumbs).into_iter().map(|m| (m.t as f64, m.k.to_string())).collect())).collect());
+    a.invoke_pick_clear();
+    if let Some(open) = crate::OPEN_EDITOR.with(|o| o.borrow().clone()) {
+        open(first);
+    }
+}
+
+/// the editor finished opening
+pub fn montage_after_open(a: &AppWindow) {
+    let Some(want) = crate::ed_montage::take() else { return };
+    let Some(ff) = crate::sheets::ffmpeg() else {
+        crate::toast(a, "Adding files needs ffmpeg (Echo's copy wasn't found)");
+        return;
+    };
+    // opened on another clip after all (the video "Edit the project?" led to): nothing goes in there
+    if crate::edui::with_ed(|e| want.first().is_some_and(|w| w.0 == e.clip)) != Some(true) { return; }
+    let (w, clip, asked) = (a.as_weak(), want[0].0.clone(), want.len());
+    std::thread::spawn(move || {
+        let pieces = crate::ed_montage::read(&ff, want);
+        let _ = slint::invoke_from_event_loop(move || {
+            let Some(a) = w.upgrade() else { return };
+            if crate::edui::with_ed(|e| e.clip == clip && { crate::ed_montage::fill(e, &pieces); true }) != Some(true) { return; }
+            crate::edui::elog(format!("editor: montage of {} clips ({asked} asked)", pieces.len()));
+            // the edit from its start, all of it in view
+            crate::edui::with_ed(|e| {
+                (e.scroll, e.pps) = (0.0, ((e.tl_w - 60.0) / e.total().max(1.0)).clamp(5.0, 400.0));
+                with_mpv(|m| e.seek_out(m, true));
+            });
+            crate::edui::repush(&a);
+            if pieces.len() < asked { crate::toast(&a, "Some of the clips couldn't be read"); }
+        });
     });
 }
 
@@ -853,5 +922,111 @@ mod tests {
     fn the_gpu_encoder_comes_first_only_on_a_weak_cpu() {
         assert!(vaapi_first(4) && vaapi_first(8));
         assert!(!vaapi_first(12) && !vaapi_first(16));
+    }
+}
+
+/// "Post a clip": the list of games over its Game box (ui/gamepick.slint). Which games: community/gamelist.rs
+pub mod gamepick {
+    use crate::community::feed::Game;
+    use crate::community::gamelist::{rows, step};
+    use crate::community::pics;
+    use crate::community::state::{find_path, with};
+    use crate::community::suggest::words;
+    use crate::{AppWindow, GameRow, Gp};
+    use slint::{ComponentHandle, Image, Model, ModelRc, Timer, VecModel};
+    use std::cell::RefCell;
+    use std::time::Duration;
+
+    #[derive(Default)]
+    struct Now {
+        /// the game the box had when it was entered
+        was: String,
+        typed: String,
+        /// my games, the newest clip's first
+        mine: Vec<String>,
+    }
+    thread_local! {
+        static NOW: RefCell<Now> = RefCell::default();
+        static WAIT: Timer = Timer::default();
+    }
+
+    pub fn wire(a: &AppWindow) {
+        let g = a.global::<Gp>();
+        let w = a.as_weak();
+        g.on_enter(move |name| {
+            let Some(a) = w.upgrade() else { return };
+            NOW.with(|n| *n.borrow_mut() = Now { was: name.into(), typed: String::new(), mine: mine() });
+            show(&a, false);
+        });
+        g.on_away(|| !crate::WIN_FOCUSED.with(|f| f.get()));
+        let w = a.as_weak();
+        g.on_typed(move |t| {
+            let Some(a) = w.upgrade() else { return };
+            NOW.with(|n| n.borrow_mut().typed = t.to_string());
+            show(&a, false);
+            ask(&a, &t);
+        });
+        let w = a.as_weak();
+        g.on_step(move |down| {
+            let Some(a) = w.upgrade() else { return };
+            let g = a.global::<Gp>();
+            g.set_on(step(g.get_rows().row_count(), g.get_on(), down));
+        });
+    }
+
+    fn mine() -> Vec<String> {
+        let Some(l) = crate::LIB.with(|l| l.borrow().clone()) else { return vec![] };
+        let mut v: Vec<_> = (0..l.len()).map(|i| l.clip(i)).filter(|c| !c.gone.get() && !c.game.is_empty()).map(|c| (std::cmp::Reverse(c.mtime), c.game.clone())).collect();
+        v.sort_by_key(|x| x.0);
+        let mut seen = std::collections::HashSet::new();
+        v.into_iter().map(|x| x.1).filter(|g| seen.insert(g.clone())).collect()
+    }
+
+    /// the Community page's games that are here already: its front page's, and what the search found for these words
+    fn there(typed: &str) -> Vec<Game> {
+        with(|s| {
+            let found = words(typed).and_then(|q| s.found(&q).map(|l| l.games.clone())).unwrap_or_default();
+            found.into_iter().chain(s.front.iter().flat_map(|f| f.games.iter().cloned())).collect()
+        })
+    }
+
+    /// asks the page's search too, once the typing stops
+    fn ask(a: &AppWindow, typed: &str) {
+        let Some(q) = words(typed).filter(|q| with(|s| s.found(q).is_none())) else { return WAIT.with(|t| t.stop()) };
+        let w = a.as_weak();
+        WAIT.with(|t| {
+            t.start(slint::TimerMode::SingleShot, Duration::from_millis(250), move || {
+                let Some(a) = w.upgrade() else { return };
+                let q = q.clone();
+                crate::lib_net::call_ui(&a, "GET", &find_path(&q), String::new(), None, move |a, r| {
+                    let Ok(v) = r else { return };
+                    with(|s| s.finds(&q, v));
+                    if NOW.with(|n| words(&n.borrow().typed).as_deref() == Some(q.as_str())) {
+                        show(a, true);
+                    }
+                });
+            })
+        });
+    }
+
+    fn show(a: &AppWindow, keep: bool) {
+        let list = NOW.with(|n| {
+            let n = n.borrow();
+            rows(&n.typed, &n.was, &n.mine, &there(&n.typed))
+        });
+        let g = a.global::<Gp>();
+        // the search's answer can come after an arrow key: the picked game stays picked
+        let on = usize::try_from(g.get_on()).ok().filter(|_| keep).and_then(|i| g.get_rows().row_data(i)).and_then(|r| list.iter().position(|p| echo_core::recorder::same_game(&p.name, &r.name)));
+        g.set_on(on.map_or(-1, |i| i as i32));
+        g.set_rows(ModelRc::new(VecModel::from(
+            list.into_iter()
+                .map(|p| {
+                    let own = Some(&p.mine).filter(|m| !m.is_empty()).and_then(|m| crate::library::LibModel::game_icon_path(m)).and_then(|f| Image::load_from_path(&f).ok());
+                    let pic = if own.is_none() && !p.icon.is_empty() { pics::at(&p.icon, 64, 0.0) } else { -1 };
+                    let n = if p.n > 0 { crate::pagelook::counted(p.n, "{} clip", "{} clips") } else { String::new() };
+                    GameRow { name: p.name.into(), n: n.into(), has: own.is_some(), icon: own.unwrap_or_default(), pic }
+                })
+                .collect::<Vec<_>>(),
+        )));
     }
 }

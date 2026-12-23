@@ -64,6 +64,7 @@ window.ECHO_T = {
 "In Echo, this uploads the clip to Echo Cloud, so you can free up space on this PC.": "Echo'da bu buton klibi Echo Cloud'a yükler, böylece bu PC'de yer açabilirsin.",
 "In Echo, you click a hotkey and press the keys you want.": "Echo'da bir kısayola tıklar ve istediğin tuşlara basarsın.",
 "In your plan": "Planında",
+"Invite a friend": "Arkadaş davet et",
 "It helps keep Echo free. Your plan stays as it is.": "Echo'nun ücretsiz kalmasına yardımcı olur. Planın olduğu gibi kalır.",
 "Just a preview.": "Sadece bir önizleme.",
 "Make your profile": "Profilini oluştur",

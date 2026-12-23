@@ -30,15 +30,39 @@ pub fn label(part: &str) -> Option<String> {
 pub fn note(combo: &str, msg: Option<String>) -> Option<String> {
     #[cfg(target_os = "linux")]
     if combo.contains("Mouse") && echo_core::hotkey::kde_keys().is_some() && !echo_core::hotkey::mouse_read() {
-        return Some(crate::i18n::tr("Mouse buttons need Echo to read your input devices: add yourself to the input group, then sign out and in again"));
+        return Some(crate::i18n::tr("Echo can't read mouse buttons yet. Add yourself to the input group, then sign out and in again."));
     }
     let _ = combo;
     msg
 }
 
+/// this button, with the keys held now, is one of Echo's hotkeys
+pub fn echos_own(b: MouseButton) -> bool {
+    let (c, al, sh, su) = crate::ownkeys::mods();
+    let (Some(k), Some(r)) = (button_name(b).and_then(|n| crate::settings::combo(n, c, al, sh, su, true)), crate::rec_core::rec()) else { return false };
+    serde_json::to_value(r.settings()).is_ok_and(|v| is_hotkey(&v, &k))
+}
+
+/// the button is one of Echo's hotkeys: it saves a clip then, and doesn't go a page back too
+pub fn is_hotkey(settings: &serde_json::Value, combo: &str) -> bool {
+    match settings {
+        serde_json::Value::String(s) => s == combo,
+        serde_json::Value::Array(x) => x.iter().any(|v| is_hotkey(v, combo)),
+        serde_json::Value::Object(o) => o.values().any(|v| is_hotkey(v, combo)),
+        _ => false,
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use crate::settings::{combo, key_parts};
+
+    #[test]
+    fn a_button_that_saves_clips_does_not_turn_pages() {
+        let s = serde_json::json!({ "hotkeys": [{ "keys": "Control+Mouse4", "seconds": 30 }], "ptt": "Mouse5" });
+        assert!(super::is_hotkey(&s, "Control+Mouse4") && super::is_hotkey(&s, "Mouse5"));
+        assert!(!super::is_hotkey(&s, "Mouse4"));
+    }
 
     // a mouse button pressed while a key button listens is saved like a key, with its modifiers
     #[test]

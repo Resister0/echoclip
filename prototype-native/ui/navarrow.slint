@@ -1,0 +1,32 @@
+// The round arrow at the side of an open clip (player.slint) or screenshot (lib_shots.slint): the one before, the next one.
+import { T, Icon, TipArea } from "theme.slint";
+
+// Echo's .pnav
+export component NavArrow inherits Rectangle {
+    in property <string> icon;
+    in property <string> tip;
+    callback clicked;
+    width: 46px;
+    height: 46px;
+    border-radius: self.height / 2;
+    border-width: 1phx;
+    border-color: T.line;
+    background: ta.has-hover ? #26262e : #17171ccc;
+    animate background { duration: T.fade; enabled: T.motion && !T.rgb-live; }
+    ta := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+    TipArea {
+        text: root.tip;
+        hover: ta.has-hover;
+    }
+    Icon {
+        width: 22px;
+        height: 22px;
+        commands: root.icon;
+        stroke: white;
+        transform-scale: ta.pressed ? 0.85 : 1;
+        animate transform-scale { duration: 90ms; enabled: T.motion; }
+    }
+}

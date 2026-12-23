@@ -8,7 +8,7 @@ use std::path::{Path, PathBuf};
 pub type Ev = (f32, u8, bool);
 
 /// a key let go fades out over this long in "Only what's pressed"
-const FADE: f32 = 0.45;
+pub const FADE: f32 = 0.45;
 /// "With a trail" shows the last 1.5 s
 pub const SPAN: f32 = 1.5;
 /// its lanes: W A S D Space, left and right click

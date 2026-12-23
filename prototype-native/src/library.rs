@@ -42,6 +42,16 @@ pub struct Clip {
     pub cloud: Option<String>,
 }
 
+/// the newest clip for a drawing of a share link: its name, game, length and picture; all empty = no clips yet
+pub fn newest_card(fps: u32) -> (String, String, String, String) {
+    let Some(l) = crate::LIB.with(|l| l.borrow().clone()) else { return Default::default() };
+    let all = l.all.borrow();
+    let mut new: Vec<_> = all.iter().filter(|c| !c.gone.get() && !c.rec).collect();
+    new.sort_unstable_by_key(|c| std::cmp::Reverse(c.mtime)); // only the newest ones are looked for on the disk, not a whole library
+    let Some(c) = new.into_iter().take(30).find(|c| c.thumb().is_file()) else { return Default::default() };
+    (c.shown.clone(), c.game.clone(), c.dur.map(|d| crate::community::clip::clock(d) + &if fps >= 90 { " · ".to_string() + &crate::i18n::tr("{} fps").replace("{}", &fps.to_string()) } else { String::new() }).unwrap_or_default(), c.thumb().to_string_lossy().into_owned())
+}
+
 impl Clip {
     pub fn thumb(&self) -> PathBuf {
         if let Some(t) = &self.own_thumb {
@@ -1793,7 +1803,7 @@ impl LibModel {
                 let _ = self.set_meta(new_stem, m.tags, m.note);
             }
             if self.favs.borrow().contains(stem) {
-                let _ = self.set_favs(&[new_stem.clone()], true);
+                let _ = self.set_favs(std::slice::from_ref(new_stem), true);
             }
         }
     }
@@ -2202,8 +2212,8 @@ impl LibModel {
         let c = self.clip(idx);
         let old = c.name.clone();
         if self.favs.borrow().contains(&old) {
-            let _ = self.set_favs(&[old.clone()], false);
-            let _ = self.set_favs(&[name.clone()], true);
+            let _ = self.set_favs(std::slice::from_ref(&old), false);
+            let _ = self.set_favs(std::slice::from_ref(&name), true);
         }
         let m = self.meta.borrow().get(&old).cloned();
         if let Some(m) = m {
@@ -2321,7 +2331,7 @@ impl LibModel {
     pub fn deleted(&self, j: &DelJob) {
         *self.disk_dirs.borrow_mut() = None; // folders may have changed - the sidebar walks again
         if self.favs.borrow().contains(&j.name) {
-            let _ = self.set_favs(&[j.name.clone()], false);
+            let _ = self.set_favs(std::slice::from_ref(&j.name), false);
         }
         if j.idx < self.len() {
             self.clip(j.idx).gone.set(true);
@@ -2437,9 +2447,7 @@ impl LibModel {
             folder: "".into(),
             real: false,
             drop: "".into(),
-            has_img: false,
-            img: Default::default(),
-            merge: Default::default(),
+            ..Default::default()
         };
         // Echo's sidebar: CLIPS (Cloud + Screenshots come with the real port), FOLDERS, TAGS
         let mut nav = vec![
@@ -2475,6 +2483,7 @@ impl LibModel {
             echo_settings().and_then(|v| v.get("folder_alias").cloned()).and_then(|v| serde_json::from_value(v).ok()).unwrap_or_default();
         for (k, f) in folders.iter().enumerate() {
             let icon = if f.contains('/') { None } else { self.game_icon(f, &alias) };
+            let lit = crate::navlight::of_icon(icon.as_ref());
             let depth = f.matches('/').count();
             let label = f.rsplit('/').next().unwrap_or(f);
             let n = all.iter().filter(|c| Self::in_folder(c, f)).count();
@@ -2491,6 +2500,9 @@ impl LibModel {
                 drop: "".into(),
                 has_img: icon.is_some(),
                 img: icon.unwrap_or_default(),
+                lit: lit.is_some(),
+                lit_a: lit.unwrap_or_default().0,
+                lit_b: lit.unwrap_or_default().1,
                 // the right-click menu's "Merge into <folder>" (every other real folder)
                 merge: ModelRc::new(VecModel::from(
                     folders
@@ -2513,9 +2525,7 @@ impl LibModel {
                 folder: "".into(),
                 real: false,
                 drop: "".into(),
-                has_img: false,
-                img: Default::default(),
-                merge: Default::default(),
+                ..Default::default()
             });
         }
         nav
@@ -2789,6 +2799,10 @@ impl LibModel {
         let rel = if c.folder.is_empty() { file } else { format!("{}/{file}", c.folder) }.to_lowercase();
         self.cloud_sets(|cl, li| (cl.contains(&rel), li.contains(&rel)))
     }
+    /// a link ran out: the marks are worked out again although neither file changed
+    pub fn links_again(&self) {
+        *self.cloud_cache.borrow_mut() = None;
+    }
     /// Echo's cloud.json rels + links.json keys (lower-case, '/'), parsed again only when one of
     /// the two files changed (size / time, looked at no more than every 300 ms) - was a parse on every lookup
     fn cloud_sets<T>(&self, f: impl FnOnce(&HashSet<String>, &HashSet<String>) -> T) -> T {
@@ -2810,7 +2824,7 @@ impl LibModel {
                     .iter()
                     .filter_map(|x| x.get("rel").and_then(|r| r.as_str()).map(norm))
                     .collect();
-                let links: HashSet<String> = read("links.json").and_then(|v| v.as_object().cloned()).map(|m| m.keys().map(|k| norm(k)).collect()).unwrap_or_default();
+                let links = crate::cloud::links::rels(&self.thumbs_dir);
                 *self.cloud_cache.borrow_mut() = Some((std::time::Instant::now(), key, cloud, links));
             }
         }

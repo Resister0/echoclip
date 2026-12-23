@@ -1,0 +1,30 @@
+// Small things about movement that theme.slint and every page share: whether things move at all, how a small menu opens, and what
+// counts as a quick double click. theme.slint hands them on, so a page takes them from there like the rest.
+
+export global Moves { in-out property <bool> on: true; } // T.motion
+
+// A small menu comes from its button: 6 px into its place while it fades in (22 Dec 2026). 130 ms, then nothing is drawn
+// again. A menu with a place of its own adds `dy` to its y; one that stays made while it's hidden says in `shown` when it's open.
+export component MenuIn inherits Rectangle {
+    in property <bool> shown: true;
+    in property <bool> up; // it opens upwards
+    out property <length> dy: (1 - root.here) * (root.up ? 6px : -6px);
+    // set, not bound: Slint shows the first value of a binding at once, without the way there
+    property <float> here: 0;
+    init => { if (root.shown) { root.here = 1; } }
+    changed shown => { root.here = root.shown ? 1 : 0; }
+    y: root.dy;
+    opacity: root.here;
+    animate here { duration: 130ms; easing: ease-out; enabled: Moves.on; }
+}
+
+// Was the second click of a double-click quick? Slint counts two clicks up to half a second apart, so pausing and playing on
+// purpose went into fullscreen. down() with every press of the left button; a normal double-click takes 0.1 to 0.25 s. The
+// website's player uses the same time (cloud/site/player.js).
+export component Twice inherits Rectangle {
+    out property <bool> quick;
+    public function down() { root.quick = t.running; t.running = false; t.running = true; }
+    width: 0px;
+    height: 0px;
+    t := Timer { interval: 300ms; running: false; triggered => { self.running = false; } }
+}

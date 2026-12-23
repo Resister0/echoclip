@@ -210,7 +210,7 @@ impl ExactPace {
             self.slow = slow;
             self.streak = 0;
             crate::lib_net::log_line(&format!(
-                "editor: exact frames took {ms} ms here - the play head drag shows {}",
+                "player: exact frames took {ms} ms here - dragging shows {}",
                 if slow { "keyframes while moving, the exact frame when the mouse rests" } else { "exact frames while moving again" }
             ));
         }

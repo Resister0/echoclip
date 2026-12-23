@@ -51,7 +51,7 @@ fn run_out(seen: bool, waited: Duration) -> bool {
 /// Opening asks the server first, which took 2.5 s on a slow connection and held the window (13 Dec 2026).
 /// (secret, hash) = echocloud_discord_keys(), made before the box opens so it can show the code.
 pub fn run(stop: &AtomicBool, secret: &str, hash: &str) -> Result<String, String> {
-    let rc = rec().ok_or_else(|| "Echo Cloud didn't sign you in - try again".to_string())?;
+    let rc = rec().ok_or_else(|| "Echo Cloud didn't sign you in. Try again.".to_string())?;
     let url = rc.echocloud_discord_begin(hash)?;
     if stop.load(Ordering::Relaxed) {
         return Err(String::new()); // cancelled before the page opened: no browser any more

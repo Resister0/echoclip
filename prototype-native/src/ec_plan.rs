@@ -3,16 +3,6 @@
 //! choice), so both buy the same thing. No window code in here; `plans` in cloud.rs draws it.
 use serde_json::Value;
 
-/// the server's /me says the plan was given by hand; older servers don't say, then it counts as paid like before
-pub fn is_gift(me: Option<&Value>) -> bool {
-    me.is_some_and(|v| v["gift"].as_bool() == Some(true))
-}
-
-/// the same for the account Echo is signed in to now
-pub fn gift() -> bool {
-    crate::cloud::ME.with(|m| is_gift(m.borrow().as_ref()))
-}
-
 /// Where a card's button goes
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub enum Go {
@@ -74,6 +64,18 @@ pub fn payer(me: Option<&Value>) -> Payer {
         Payer::Polar
     } else {
         Payer::Nobody
+    }
+}
+
+/// This account has a plan to change or cancel on Polar's page. The size says nothing any more: invites add to the free
+/// one (23 Dec 2026). `total` = the account's space, for a server that doesn't name the plan.
+pub fn to_manage(total: u64) -> bool {
+    crate::cloud::ME.with(|m| manages(m.borrow().as_ref(), total))
+}
+fn manages(me: Option<&Value>, total: u64) -> bool {
+    match me.and_then(|v| v["plan"].as_str()) {
+        Some(p) => p != "free" && matches!(payer(me), Payer::Polar | Payer::Nobody),
+        None => total as f64 > 10.5e9,
     }
 }
 
@@ -168,9 +170,9 @@ pub fn year_saves(plans: &Value) -> Option<i64> {
 /// The line under the cards: who takes the payment and whether it renews
 pub fn note(me: Option<&Value>, year: bool, coin: bool) -> &'static str {
     match (payer(me), coin, year) {
-        (Payer::Polar, ..) => "You change or cancel your plan on Polar's page. Your space follows by itself.",
-        (_, true, true) => "You pay once, on NOWPayments' page, and it doesn't renew by itself. You buy from Echo, not from Polar.",
-        (_, true, false) => "You pay 3 months at once, on NOWPayments' page, and it doesn't renew by itself. You buy from Echo, not from Polar.",
+        (Payer::Polar, ..) => "You change or cancel your plan on Polar's page. Echo Cloud then updates your space by itself.",
+        (_, true, true) => "You pay once on NOWPayments' page. The plan doesn't renew by itself. You buy from Echo itself instead of Polar.",
+        (_, true, false) => "You pay for 3 months at once on NOWPayments' page. The plan doesn't renew by itself. You buy from Echo itself instead of Polar.",
         (_, false, true) => "Polar takes the payment. It renews every year until you cancel. Tax may be added, depending on your country.",
         (_, false, false) => "Polar takes the payment. It renews every month until you cancel. Tax may be added, depending on your country.",
     }
@@ -210,7 +212,7 @@ pub enum Ask {
 pub fn ask(n: u32) -> Ask {
     match n {
         0..=60 => Ask::Now,
-        61..=360 if n % 6 == 0 => Ask::Now,
+        61..=360 if n.is_multiple_of(6) => Ask::Now,
         61..=360 => Ask::Skip,
         _ => Ask::Stop,
     }
@@ -264,14 +266,6 @@ mod tests {
     }
 
     #[test]
-    fn a_given_plan_is_only_a_gift_when_the_server_says_so() {
-        assert!(is_gift(Some(&json!({ "paid": true, "gift": true }))));
-        assert!(!is_gift(Some(&json!({ "paid": true }))));
-        assert!(!is_gift(Some(&json!({ "paid": true, "gift": false }))));
-        assert!(!is_gift(None));
-    }
-
-    #[test]
     fn prices_for_each_way_of_paying() {
         let p = |year, coin| cards(&plans(), None, year, coin, true).into_iter().map(|c| (c.size, c.price, c.per, c.monthly, c.id)).collect::<Vec<_>>();
         let t = |a: &str, b: &str, c: &'static str, d: &str, e: &str| (a.to_string(), b.to_string(), c, d.to_string(), e.to_string());
@@ -317,6 +311,14 @@ mod tests {
         assert_eq!((ask(1), ask(60), ask(61), ask(66), ask(360), ask(361)), (Ask::Now, Ask::Now, Ask::Skip, Ask::Now, Ask::Now, Ask::Stop));
         // 60 looks in the first ten minutes, 50 in the fifty after
         assert_eq!((1..=360).filter(|n| ask(*n) == Ask::Now).count(), 110);
+    }
+
+    #[test]
+    fn space_from_invites_is_no_plan() {
+        assert!(!manages(Some(&json!({ "plan": "free", "paid": false })), 16_000_000_000), "10 GB from the start and six friends");
+        assert!(manages(Some(&json!({ "plan": "250 GB", "paid": true })), 250_000_000_000));
+        assert!(!manages(Some(&json!({ "plan": "250 GB", "paid": true, "gift": true })), 250_000_000_000));
+        assert!(manages(None, 100_000_000_000) && !manages(None, 10_000_000_000));
     }
 
     #[test]

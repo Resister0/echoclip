@@ -2,18 +2,38 @@
 // and changing the email (who may take an address, the code, the note to the old address).
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { hideOf } from "../src/linkcard.js";
 import { emailChangeProblem, emailStart, emailVerify, privacyChanges, privacyOf, signOutOthers } from "../src/settings.js";
 
+const ALL = { who: true, game: true, time: true, about: true, follow: true, echo: true };
 test("a profile from before the settings: found, counted, everybody comments, wall off", () => {
-  assert.deepEqual(privacyOf({}), { listed: true, counts: true, follows: false, clips: "all", wall: "off" });
-  assert.deepEqual(privacyOf({ listed: 0, counts: 0, clipcm: 2, wall: 1, fshow: 1 }), { listed: false, counts: false, follows: true, clips: "follow", wall: "all" });
+  assert.deepEqual(privacyOf({}), { listed: true, counts: true, follows: false, clips: "all", wall: "off", card: "banner", parts: ALL });
+  assert.deepEqual(privacyOf({ listed: 0, counts: 0, clipcm: 2, wall: 1, fshow: 1 }), { listed: false, counts: false, follows: true, clips: "follow", wall: "all", card: "banner", parts: ALL });
   assert.equal(privacyOf({ fshow: null }).follows, false, "not asked yet = not in lists");
   assert.equal(privacyOf({ clipcm: 0 }).clips, "off");
 });
 
 test("only real changes get through", () => {
-  assert.deepEqual(privacyChanges({ listed: false, counts: true, follows: true, clips: "off", wall: "follow" }), { listed: 0, counts: 1, fshow: 1, clipcm: 0, wall: 2 });
+  assert.deepEqual(privacyChanges({ listed: false, counts: true, follows: true, clips: "off", wall: "follow", card: "colours" }), { listed: 0, counts: 1, fshow: 1, clipcm: 0, wall: 2, linkcard: 0 });
+  assert.deepEqual(hideOf({ ...ALL, about: false, echo: false }), { mask: 63, hide: 40 });
+  assert.deepEqual([hideOf({ game: false }), hideOf({ game: true }), hideOf({ game: "no", constructor: false })], [{ mask: 2, hide: 2 }, { mask: 2, hide: 0 }, null]);
+  assert.deepEqual(privacyOf({ cardhide: 40 }).parts, { ...ALL, about: false, echo: false });
+  for (const parts of [null, "x", [], 3, {}]) assert.equal(hideOf(parts), null);
   assert.deepEqual(privacyChanges({ listed: "no", clips: "friends", wall: "constructor", handle: "x" }), {});
+});
+
+test("GET /my/settings answers for somebody with a profile, with what the drawn card needs", async () => {
+  const { testSite } = await import("./testsite.mjs"), { createHash } = await import("node:crypto");
+  const S = await testSite(), token = "ec_" + "c".repeat(64), now = Math.floor(Date.now() / 1000);
+  const p = S.db.prepare("SELECT p.user_id, p.handle, p.name FROM profiles p JOIN shares s ON s.user_id = p.user_id LIMIT 1").get();
+  S.db.prepare("INSERT INTO sessions (token_hash, user_id, created, last_seen) VALUES (?, ?, ?, ?)").run(createHash("sha256").update(token).digest("hex"), p.user_id, now, now);
+  S.db.prepare("UPDATE shares SET thumb = 1, gate = NULL, title = 'The newest', created = ? WHERE id = (SELECT id FROM shares WHERE user_id = ? LIMIT 1)").run(now + 9, p.user_id);
+  const r = await S.get("/my/settings", { headers: { authorization: `Bearer ${token}` } }), v = await r.json();
+  assert.equal(r.status, 200);
+  const m = v.profile.mine;
+  assert.equal(m.name, p.name || p.handle);
+  assert.match(m.strip, /^\/(u|glow)\//); assert.match(m.bare, /^\/(u|glow)\//);
+  assert.equal(m.clip.title, "The newest"); assert.match(m.clip.pic, /^\/s\/.+\.jpg$/);
 });
 
 test("signing out elsewhere keeps the session it came from", async () => {

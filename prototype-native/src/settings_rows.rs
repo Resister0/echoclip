@@ -1,0 +1,127 @@
+//! Rows of the Settings page that have a file of their own: Echo with administrator rights (Windows), Echo Clip It.
+use super::*;
+
+impl Store {
+    /// Settings > App: run as administrator, always or only once a game needs it (adminrun.rs)
+    #[cfg_attr(not(windows), allow(dead_code))]
+    pub(super) fn admin_rows(&self) -> Vec<R> {
+        let always = self.sw("run_as_admin", "Run as administrator", "Makes your Echo keys work in games that run as administrator. Windows asks when Echo restarts as administrator, but not when Echo starts with Windows.");
+        let mut needed = self.sw(
+            "auto_elevate",
+            "Restart as administrator when needed",
+            "Echo can't hear your keys in a game that runs as administrator. When you play one, Echo restarts with admin rights and stays in the tray. Windows asks first. The minutes before the restart can't be saved.",
+        );
+        needed.dep = self.b("run_as_admin");
+        needed.why = if needed.dep { "Run as administrator is on".into() } else { String::new() };
+        vec![always, needed]
+    }
+
+    /// Settings > Games "What Echo records" (the setup asks it too). With the buffer in memory nothing is written to the
+    /// drive all the time, so those words go.
+    pub(super) fn rec_when_opts(&self) -> Vec<(String, String, String)> {
+        let memory = self.s("buffer_in") == "memory";
+        let say = |drive: &'static str, mem: &'static str| if memory { mem } else { drive };
+        let mut all = say(
+            "Always ready to clip. Your desktop is recorded too, and Echo writes to your drive the whole time.",
+            "Always ready to clip. Your desktop is recorded too.",
+        ).to_string();
+        // the other way, and what it costs: nobody should be surprised by Echo's memory after picking it
+        let (_, size, room) = self.buffer_size();
+        if room && !memory {
+            all = format!("{} {}", crate::i18n::tr(&all), crate::i18n::tr(&format!("Memory instead of the drive is under Settings › Quality. Echo then uses up to {size} more RAM.")));
+        }
+        vec![
+            opth("all", "Desktop + games", &all),
+            opth("calls", "Games + voice calls", say(
+                "Records while a game is open or you're in a voice call (Discord, TeamSpeak, Teams, WhatsApp…). The desktop alone isn't recorded, and less is written to your drive.",
+                "Records while a game is open or you're in a voice call (Discord, TeamSpeak, Teams, WhatsApp…). The desktop alone isn't recorded.",
+            )),
+            opth("games", "Games only", say(
+                "Records only while a game is open, so less is written to your drive. Starts a few seconds after the game appears.",
+                "Records only while a game is open. Starts a few seconds after the game appears.",
+            )),
+        ]
+    }
+
+    /// The replay buffer for the longest clip key: its seconds, its size in words, and whether this PC has the memory for it
+    fn buffer_size(&self) -> (u32, String, bool) {
+        let secs = self.hotkeys().iter().filter_map(|h| h["seconds"].as_u64()).max().unwrap_or(30).clamp(10, 1800) as u32;
+        let need = echo_core::diskcheck::buffer_need(secs, self.n("bitrate_mbps") as u32, if self.b("app_tracks") { 7 } else { 3 });
+        let room = echo_core::recorder::membuf::ram().is_some_and(|(total, _)| echo_core::recorder::membuf::fits(need, total));
+        (secs, format!("{:.1} GB", need as f64 / 1e9), room)
+    }
+
+    /// Settings > Quality "Keep the replay buffer in" (22 Dec 2026): the drive, or memory with the size it takes for the
+    /// longest clip key. A PC without the room for it sees why it can't pick memory.
+    pub(super) fn buffer_row(&self) -> R {
+        let (secs, size, room) = self.buffer_size();
+        let len = crate::library::fmt_len(secs as u64);
+        let mut r = self.seg("buffer_in", "Keep the replay buffer in", vec![
+            opth("drive", "Drive", "Echo writes to your drive while it records and deletes what's too old for a clip."),
+            opth("memory", "Memory", "Writes to your drive only when you save a clip."),
+        ]);
+        if room {
+            r.sub = format!("{} {}", crate::i18n::tr(&r.sub), crate::i18n::tr(&format!("With Memory, Echo uses up to {size} more RAM while it records, going by your longest clip key ({len}).")));
+        } else {
+            r.value = "drive".into();
+            r.dep = true;
+            r.why = format!("This PC doesn't have the {size} of memory it needs to spare");
+        }
+        r
+    }
+
+    /// Settings > Capture Hotkeys > Voice: the switch and its test (voicetest.rs), which says here what Echo heard
+    pub(super) fn voice_rows(&self) -> Vec<R> {
+        let on = self.sw(
+            "voice_clip",
+            "Echo Clip It",
+            "Say \"Echo clip it\" or \"Echo clip that\" to save a clip, as if you pressed your clip key. It works in the background and in VR, also when your voice isn't recorded in clips. The first time, Echo downloads a small speech model (~45 MB). It uses a little processor time while you talk.",
+        );
+        let mut test = self.button("Echo Clip It test", "Say \"Echo clip it\" or \"Echo clip that\" during the 5 seconds. Nothing is saved.", "Test voice", "voicetest");
+        if !self.voice_test.is_empty() { test.sub = self.voice_test.clone(); }
+        vec![on, test]
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// memory costs RAM: the size stands at the choice itself, and next to "writes to your drive" (the setup and Settings > Games)
+    #[test]
+    fn the_buffer_in_memory_says_how_much_ram_it_takes() {
+        let mut s = store();
+        let (_, size, room) = s.buffer_size();
+        assert!(size.ends_with(" GB") && size != "0.0 GB", "{size}");
+        let said = format!("up to {size} more RAM");
+        let all = |s: &Store| s.rec_when_opts()[0].2.clone();
+        assert_eq!((s.buffer_row().sub.contains(&said), all(&s).contains(&said)), (room, room));
+        s.v.insert("buffer_in".into(), Value::String("memory".into()));
+        assert_eq!((s.buffer_row().sub.contains(&said), all(&s).contains("drive")), (room, false));
+    }
+
+    fn store() -> Store {
+        let file = std::env::temp_dir().join(format!("echo-rows-test-{}.json", std::process::id()));
+        let _ = std::fs::remove_file(&file);
+        let Value::Object(v) = defaults() else { panic!() };
+        Store { file, v, found: false, listening: String::new(), sec: "app".into(), query: String::new(), games: vec![], usage: vec![], total: 0, monitors: vec![], mics: vec![], mic_test: String::new(), voice_test: String::new(), mic_default: String::new(), outs: Default::default() }
+    }
+
+    #[test]
+    fn restart_when_needed_is_off_and_gives_way_to_always() {
+        let mut s = store();
+        let r = s.admin_rows();
+        assert_eq!((r[1].key.as_str(), r[1].on, r[1].dep), ("auto_elevate", false, false));
+        s.v.insert("run_as_admin".into(), Value::Bool(true));
+        let r = s.admin_rows();
+        assert!(r[0].on && r[1].dep && !r[1].why.is_empty(), "nothing to restart for when Echo always has the rights");
+    }
+
+    #[test]
+    fn echo_clip_it_is_off_and_the_test_says_what_it_heard() {
+        let mut s = store();
+        assert!(!s.voice_rows()[0].on);
+        s.voice_test = "× Heard nothing".into();
+        assert_eq!(s.voice_rows()[1].sub.as_str(), "× Heard nothing");
+    }
+}

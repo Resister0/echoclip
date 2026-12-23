@@ -193,7 +193,7 @@ fn stay_ms(kind: Kind, text: &str, btn: bool) -> Option<u64> {
 /// Echo's toast() guessed from the text: errors are red and stay, results get a tick, "…" spins
 pub fn guess(s: &str) -> Kind {
     let l = s.to_lowercase();
-    const BAD: [&str; 12] = ["couldn't", "could not", "can't", "cannot", "failed", "error", "wasn't found", "isn't there", "is open in", "didn't work", "not enough space", "went wrong"];
+    const BAD: [&str; 14] = ["couldn't", "could not", "can't", "cannot", "failed", "error", "wasn't found", "isn't there", "is open in", "didn't work", "not enough space", "went wrong", "had a problem", "echo cloud answered"];
     if BAD.iter().any(|k| l.contains(k)) {
         return Kind::Err;
     }
@@ -474,6 +474,9 @@ mod tests {
     #[test]
     fn kinds() {
         assert_eq!(guess("Couldn't move it to the Trash, so nothing was deleted (x)"), Kind::Err);
+        // the server's own words when it failed (cloud/src/trouble.js): was gone again after 2.6 s, 22 Dec 2026
+        assert_eq!(guess("Echo Cloud had a problem - try again"), Kind::Err);
+        assert_eq!(guess("Echo Cloud answered 502"), Kind::Err);
         assert_eq!(guess("Copied (4.1 MB) - paste it into Discord or anywhere"), Kind::Done);
         assert_eq!(guess("Moved 3 clips to Valorant"), Kind::Done);
         assert_eq!(guess("3 clips done · 120 MB saved"), Kind::Done);

@@ -64,6 +64,7 @@ window.ECHO_T = {
 "In Echo, this uploads the clip to Echo Cloud, so you can free up space on this PC.": "En Echo, este botón sube el clip a Echo Cloud para que puedas liberar espacio en esta PC.",
 "In Echo, you click a hotkey and press the keys you want.": "En Echo, haces clic en un atajo y presionas las teclas que quieras.",
 "In your plan": "En tu plan",
+"Invite a friend": "Invitar a un amigo",
 "It helps keep Echo free. Your plan stays as it is.": "Ayuda a que Echo siga siendo gratis. Tu plan se queda como está.",
 "Just a preview.": "Es solo una vista previa.",
 "Make your profile": "Crea tu perfil",

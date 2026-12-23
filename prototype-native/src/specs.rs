@@ -43,7 +43,7 @@ pub fn window_hint(hint: &str) -> String {
     if !HW.get().is_some_and(|h| h.os.starts_with("Windows 10")) {
         return hint.to_string();
     }
-    format!("{} {}", crate::i18n::tr(hint), crate::i18n::tr("Windows 10 draws a yellow border around the game while it records this way. Whole monitor has none."))
+    format!("{} {}", crate::i18n::tr(hint), crate::i18n::tr("Windows 10 draws a yellow border around the game while Echo records this way. Whole monitor has no border."))
 }
 
 /// Intel HD / UHD and the Radeon parts of AMD processors; Iris Xe, Arc, 680M / 780M and real cards manage 60 FPS easily.
@@ -152,10 +152,14 @@ fn q_with(rec: Option<(&Settings, &str)>) -> String {
 /// "no hevc" = on the processor. Playing clips cost about one core on Intel HD / UHD PCs (admin page, 21 Nov 2026);
 /// this tells whether their graphics chip decoded them.
 pub static PLAYER_DECODE: std::sync::Mutex<String> = std::sync::Mutex::new(String::new());
-pub fn set_player_decode(hwdec: &str, codec: &str) {
+/// Returns the log's line about it, one per opened clip
+pub fn set_player_decode(hwdec: &str, codec: &str) -> String {
+    let now = format!("{} {codec}", if hwdec.is_empty() { "no" } else { hwdec });
+    let line = format!("player: decodes with {now}");
     if let Ok(mut d) = PLAYER_DECODE.lock() {
-        *d = format!("{} {codec}", if hwdec.is_empty() { "no" } else { hwdec });
+        *d = now;
     }
+    line
 }
 
 /// percent-encoding for a query value (RFC 3986 unreserved characters stay)

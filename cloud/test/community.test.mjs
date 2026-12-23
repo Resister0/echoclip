@@ -80,3 +80,26 @@ test("a comment shows who is talking: one staff badge, the highest, and none for
 test("on a phone a badge's card can't make the page wider than the screen", () => {
   assert.match(BADGE_TIP_CSS.split("@media(max-width:600px)")[1], /\.tip\{position:fixed;left:16px;right:16px/);
 });
+
+test("the three best: the week while three people posted in it, else the month, else all time, and never empty", async () => {
+  const { testSite } = await import("./testsite.mjs"), { forget } = await import("../src/appcommunity.js");
+  const s = await testSite(), t = Math.floor(Date.now() / 1000), day = 86400;
+  const ids = s.db.prepare("SELECT s.id FROM shares s JOIN profiles p ON p.user_id = s.user_id WHERE s.public = 1 GROUP BY s.user_id LIMIT 3").all().map((r) => r.id);
+  assert.equal(ids.length, 3);
+  // everything a year old, then the three clips (three people) as old as asked
+  const at = (...days) => { s.db.exec(`UPDATE shares SET public_at = ${t - 365 * day}`); ids.forEach((id, i) => s.db.prepare("UPDATE shares SET public_at = ? WHERE id = ?").run(t - days[i] * day, id)); forget(s.env); };
+  const both = async () => { const r = await (await s.get("/app/community")).json(), h = await (await s.get("/clips")).text(); return { r, h }; };
+  for (const [days, of, says, lately] of [[[1, 2, 3], "week", "Best this week", false], [[1, 2, 20], "month", "Best this month", true], [[1, 2, 200], "all", "Best so far", false]]) {
+    at(...days);
+    const { r, h } = await both();
+    assert.equal(r.best_of, of);
+    assert.equal(r.best.length, 3);
+    assert.equal(r.ranked, of === "week", "an Echo that only knows the week gives places to the week's clips only");
+    assert.ok(h.includes(`<h2 class="cl-of">${says}</h2>`) && h.includes('<em class="p1">'), says);
+    assert.ok(!h.includes(">This week<"));
+    assert.equal(Boolean(r.lately), lately);
+    assert.equal(r.who.length, days.filter((d) => d <= 7).length, "an Echo that only reads `who` still gets the week's people");
+    assert.equal(h.includes("Clipping lately"), lately);
+    assert.ok(r.best.every((b) => !r.fresh.some((f) => f.id === b.id)), "a clip stands on the page once");
+  }
+});

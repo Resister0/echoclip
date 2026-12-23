@@ -7,6 +7,7 @@
 // - weekly report, Mondays: installs, crash-free per version, the heaviest version, the public repos' last CI runs.
 
 import { ALERT_TABLES, numbersOf } from "./alerts.js";
+import { sturdy } from "./dbretry.js";
 
 const day = (t) => new Date(t * 1000).toISOString().slice(0, 10);
 const changed = (r) => ((r && r.meta) ? r.meta.changes : r && r.changes) > 0;
@@ -18,30 +19,38 @@ export function routeGroup(method, pathname) {
   return `${String(method || "GET").toUpperCase()} /${part}`;
 }
 
-/// counts one failed answer (UTC day only). Never throws: counting must not change the answer.
-export async function countError(env, method, pathname, bump) {
-  try { await bump(env, `err:${routeGroup(method, pathname)}`); } catch { /* not counted */ }
+/// Counts one failed answer (UTC day only). Never throws: counting must not change the answer. The count goes into the
+/// same database that may just have failed, so a count that didn't work stands in the log and is tried once more after
+/// `later` ms (0 = not: somebody is still waiting for the answer).
+export async function countError(env, method, pathname, bump, later = 0) {
+  const k = `err:${routeGroup(method, pathname)}`;
+  for (const wait of later ? [0, later] : [0]) {
+    if (wait) await new Promise((r) => setTimeout(r, wait));
+    try { return await bump(env, k); } catch (e) { console.log(`error not counted${wait ? ", not the second time either" : ""}: ${k}`, e && e.message); }
+  }
 }
 
-/// The Worker's handlers with error counting around fetch: every answer of 500 or more (and anything that throws past
-/// the routes, answered with `failed()`) is counted after the answer is made - the count can't change it.
-export function watched(app, bump, failed) {
+/// The Worker's handlers with two things around them: every route gets the database that asks a failed read again
+/// (dbretry.js), and every answer of 500 or more (and anything that throws past the routes, answered with `failed(req)`)
+/// is counted after the answer is made - the count can't change it.
+export function watched(app, bump, failed, later = 4000) {
   return {
-    async fetch(req, env, ctx) {
+    async fetch(req, env0, ctx) {
+      const env = sturdy(env0);
       let res;
       try {
         res = await app.fetch(req, env, ctx);
       } catch (e) {
         console.log("error", e && e.stack);
-        res = failed();
+        res = failed(req);
       }
       if (res && res.status >= 500) {
-        const p = countError(env, req.method, new URL(req.url).pathname, bump);
-        if (ctx && ctx.waitUntil) ctx.waitUntil(p); else await p;
+        const path = new URL(req.url).pathname;
+        if (ctx && ctx.waitUntil) ctx.waitUntil(countError(env, req.method, path, bump, later)); else await countError(env, req.method, path, bump);
       }
       return res;
     },
-    scheduled: (event, env, ctx) => app.scheduled(event, env, ctx),
+    scheduled: (event, env, ctx) => app.scheduled(event, sturdy(env), ctx),
   };
 }
 

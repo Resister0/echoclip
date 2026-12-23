@@ -15,10 +15,12 @@ const AAC_PRIMING: u32 = 1024;
 /// a piece with more sound tracks than the first ones within this many pieces restarts the sound (see `Feed::take`)
 const EARLY: u32 = 6;
 pub(super) const SOUND: &str = "audio.m4a";
-const LENS: &str = "lens.txt";
-const ENDS: &str = "ends.txt";
-const MARKS: &str = "marks.txt";
-const INFO: &str = "info.txt";
+pub(super) const LENS: &str = "lens.txt";
+pub(super) const ENDS: &str = "ends.txt";
+pub(super) const MARKS: &str = "marks.txt";
+pub(super) const INFO: &str = "info.txt";
+/// in a Record's folder: its whole pieces aren't in the saved file, so `clear` leaves them. Holds their INFO and ENDS
+pub(super) const KEEP: &str = "keep.txt";
 
 /// Timing of one MPEG-TS buffer piece, read straight from its PES headers (no ffprobe).
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -185,11 +187,12 @@ pub(super) struct Feed {
     n: u32,
     raw: bool,
     said: bool,
+    empty: u32,
 }
 
 impl Feed {
     pub fn new(dir: PathBuf) -> Feed {
-        Feed { dir, enc: None, tracks: 0, written: 0, vpos: 0.0, n: 0, raw: false, said: false }
+        Feed { dir, enc: None, tracks: 0, written: 0, vpos: 0.0, n: 0, raw: false, said: false, empty: 0 }
     }
 
     fn append(&self, file: &str, line: &str) {
@@ -210,9 +213,10 @@ impl Feed {
         self.tracks = 0;
         self.written = 0;
         self.vpos = 0.0;
+        self.n = 0; // a piece's number is its line in ENDS
     }
 
-    fn to_raw(&mut self, why: &str) {
+    pub(super) fn to_raw(&mut self, why: &str) {
         if !self.raw {
             log_line(&format!("session: whole pieces from piece {} on ({why})", self.n));
             self.raw = true;
@@ -227,6 +231,16 @@ impl Feed {
     /// Takes one finished buffer piece. `end` = when it was finished (unix seconds), `av1_len` = its listed video
     /// length (AV1 pieces). Returns false if nothing of it could be kept.
     pub fn take(&mut self, piece: &Path, end: f64, av1_len: Option<f64>) -> bool {
+        // 23 Dec 2026: one empty piece switched the rest of a Record to whole pieces, and was then the reason they
+        // couldn't be joined. Nothing in it can be used, so only its own 2 seconds are left out.
+        if !brokenpiece::piece_opens(piece) {
+            self.empty += 1;
+            if self.empty <= 5 {
+                log_line(&format!("session: a piece after piece {} has nothing in it - left out", self.n));
+            }
+            self.append(ENDS, &format!("{}{end:.3}\n", recjoin::LEFT));
+            return false;
+        }
         let ok = if self.raw { false } else { self.encode(piece) };
         let ok = ok || {
             if !self.raw {
@@ -236,6 +250,9 @@ impl Feed {
             let _ = fs::create_dir_all(&raw);
             let name = format!("{:06}.ts", self.n);
             let copied = fs::copy(piece, raw.join(&name)).is_ok();
+            if !copied {
+                let _ = fs::remove_file(raw.join(&name)); // half a copy
+            }
             if let (true, Some(len)) = (copied, av1_len) {
                 if let Ok(mut f) = fs::OpenOptions::new().create(true).append(true).open(raw.join(save::PIECE_LIST)) {
                     let _ = f.write_all(format!("{name},0,{len:.6}\n").as_bytes());
@@ -396,8 +413,29 @@ pub(super) struct JoinOpts<'a> {
     pub mix: &'a [u32],
 }
 
-/// The video pieces + the sound file -> `out` (mp4). Only copies, except the first track when `mix` has tracks.
-pub(super) fn join_encoded(dir: &Path, v: &[(PathBuf, f64)], out: &Path, o: &JoinOpts, progress: Option<&dyn Fn(f64)>) -> Result<(), String> {
+/// The video pieces + the sound file -> `out` (mp4). Only copies, except the first track when `mix` has tracks. A piece
+/// ffmpeg can't open (a power cut) shows the picture before it a little longer, so the sound still fits. Returns how many
+/// pieces had to go from the start.
+pub(super) fn join_encoded(dir: &Path, v: &[(PathBuf, f64)], out: &Path, o: &JoinOpts, progress: Option<&dyn Fn(f64)>) -> Result<usize, String> {
+    let (mut v, mut from, mut late) = (v.to_vec(), 0, 0.0);
+    loop {
+        let msg = match join_encoded_once(dir, &v, late, out, o, progress)? {
+            None => return Ok(from),
+            Some(msg) => msg,
+        };
+        let Some(k) = recjoin::stopped_at(&msg, &v) else { return Err(msg.trim().lines().next().unwrap_or("ffmpeg failed to join the recording").to_string()) };
+        let (p, len) = v.remove(k);
+        log_line(&format!("session: ffmpeg can't open {} - left out", p.file_name().unwrap_or_default().to_string_lossy()));
+        if k > 0 {
+            v[k - 1].1 += len;
+        } else {
+            (from, late) = (from + 1, late + len);
+        }
+    }
+}
+
+/// One try; None = joined to the end, else what ffmpeg said. `late` = the sound starts this far in
+fn join_encoded_once(dir: &Path, v: &[(PathBuf, f64)], late: f64, out: &Path, o: &JoinOpts, progress: Option<&dyn Fn(f64)>) -> Result<Option<String>, String> {
     let list = dir.join("vlist.txt");
     fs::write(&list, video_list(v)).map_err(err)?;
     let shift = format!("-{:.6}", AAC_PRIMING as f64 / RATE as f64);
@@ -405,6 +443,7 @@ pub(super) fn join_encoded(dir: &Path, v: &[(PathBuf, f64)], out: &Path, o: &Joi
     let run = |mix: &[u32], names: &[String]| {
         let mut c = super::save::ffmpeg_save();
         c.args(["-hide_banner", "-loglevel", "error", "-y", "-f", "concat", "-safe", "0", "-i"]).arg(&list)
+            .args(if late > 0.0 { vec!["-ss".to_string(), format!("{late:.6}")] } else { vec![] })
             .args(["-itsoffset", &shift, "-i"]).arg(dir.join(SOUND)).args(["-map", "0:v"]);
         if mix.is_empty() {
             c.args(["-map", "1:a", "-c", "copy"]);
@@ -429,11 +468,8 @@ pub(super) fn join_encoded(dir: &Path, v: &[(PathBuf, f64)], out: &Path, o: &Joi
         st = run(&[], o.names).map_err(err)?;
     }
     let _ = fs::remove_file(&list);
-    if st.status.success() {
-        Ok(())
-    } else {
-        Err(String::from_utf8_lossy(&st.stderr).trim().lines().next().unwrap_or("ffmpeg failed to join the recording").to_string())
-    }
+    let msg = String::from_utf8_lossy(&st.stderr).to_string();
+    Ok((!st.status.success() || recjoin::stopped_early(&msg)).then_some(msg))
 }
 
 fn probe_tracks(f: &Path) -> usize {
@@ -441,37 +477,20 @@ fn probe_tracks(f: &Path) -> usize {
         .output().ok().map(|o| String::from_utf8_lossy(&o.stdout).lines().filter(|l| !l.trim().is_empty()).count()).unwrap_or(0)
 }
 
-/// Two finished parts (the encoded one, then the whole pieces after the path had to stop) -> one file, copied.
-fn join_parts(a: &Path, b: &Path, out: &Path) -> bool {
-    let list = out.with_extension("parts.txt");
-    let body: String = [a, b].iter().map(|p| format!("file '{}'\n", p.to_string_lossy().replace('\\', "/").replace('\'', "'\\''"))).collect();
-    if fs::write(&list, body).is_err() {
-        return false;
-    }
-    let ok = super::save::ffmpeg_save().args(["-hide_banner", "-loglevel", "error", "-y", "-f", "concat", "-safe", "0", "-i"]).arg(&list)
-        .args(["-map", "0", "-c", "copy", "-f", "mp4"]).arg(out).stdout(Stdio::null()).stderr(Stdio::null()).status().is_ok_and(|s| s.success());
-    let _ = fs::remove_file(&list);
-    ok
-}
-
 /// what a Record's folder remembers about it, for saving it after a crash
 pub(super) fn write_info(dir: &Path, started: u64) {
     let _ = fs::write(dir.join(INFO), format!("{started}\n"));
 }
 
-pub(super) fn add_mark(dir: &Path, at: f64) {
+pub(super) fn add_mark(dir: &Path, mark: &Bookmark) {
     if let Ok(mut f) = fs::OpenOptions::new().create(true).append(true).open(dir.join(MARKS)) {
-        let _ = f.write_all(format!("{at:.3}\n").as_bytes());
+        let _ = f.write_all(format!("{}\n", mark.to_line()).as_bytes());
     }
 }
 
-/// when each kept piece was finished (pieces left out by `Feed::restart` aren't in it)
-pub(super) fn ends_of(dir: &Path) -> Vec<f64> {
-    read_nums(&dir.join(ENDS))
-}
-
-fn read_nums(p: &Path) -> Vec<f64> {
-    fs::read_to_string(p).unwrap_or_default().lines().filter_map(|l| l.trim().parse().ok()).collect()
+/// a Record's marks.txt lines: plain numbers (older recordings) or typed JSON marks
+fn read_marks(p: &Path) -> Vec<Bookmark> {
+    fs::read_to_string(p).unwrap_or_default().lines().filter_map(Bookmark::from_line).collect()
 }
 
 /// running Records' folders: never touched by `recover_records`
@@ -486,6 +505,13 @@ pub(super) fn set_live(dir: &Path, on: bool) {
     }
 }
 
+/// A saved Record's folder goes. With pieces in it that aren't in the file (`KEEP`) only the saved part of it does.
+pub(super) fn clear(dir: &Path) {
+    if !recjoin::only_the_rest(dir) {
+        let _ = fs::remove_dir_all(dir);
+    }
+}
+
 /// a piece's video is HEVC (None: ffprobe couldn't tell)
 fn piece_is_hevc(p: &Path) -> Option<bool> {
     let o = hidden("ffprobe").args(["-v", "error", "-select_streams", "v:0", "-show_entries", "stream=codec_name", "-of", "csv=p=0"]).arg(p).output().ok()?;
@@ -496,10 +522,23 @@ fn piece_is_hevc(p: &Path) -> Option<bool> {
 }
 
 impl Recorder {
-    /// Joins a Record's folder into `out`: the encoded part, the whole pieces, or both one after the other.
-    /// `ends` = when each piece was finished, for the bookmarks; the pieces left out are dropped from it.
-    pub(super) fn finish_record(&self, dir: &Path, out: &Path, ends: &mut Vec<f64>, progress: &dyn Fn(f64, f64)) -> Result<(), String> {
+    /// Joins a Record's folder into `out`: the encoded part, the whole pieces, or both one after the other. Returns when
+    /// the pieces in the file were finished, for the bookmarks. An error leaves every piece where it is.
+    pub(super) fn finish_record(&self, dir: &Path, out: &Path, progress: &dyn Fn(f64, f64)) -> Result<recjoin::Times, String> {
+        recjoin::drop_parts(dir);
+        let _ = fs::remove_file(dir.join(KEEP)); // from a try before this one
+        let r = self.finish_pieces(dir, out, progress);
+        recjoin::drop_parts(dir);
+        r
+    }
+
+    fn finish_pieces(&self, dir: &Path, out: &Path, progress: &dyn Fn(f64, f64)) -> Result<recjoin::Times, String> {
         let (v, mut raw) = contents(dir);
+        let mut times = recjoin::Times::of(dir, v.first().map(|x| &x.0).or(raw.first()));
+        let bad = recjoin::drop_broken(&mut raw, &mut times)?;
+        if bad > 0 {
+            log_line(&format!("session: left out {bad} piece(s) with nothing in them"));
+        }
         if v.is_empty() && raw.is_empty() {
             return Err("nothing was recorded".into());
         }
@@ -513,36 +552,53 @@ impl Recorder {
             let most = counts.iter().copied().max().unwrap_or(0);
             if let Some(i) = counts.iter().position(|&c| c == most).filter(|&i| i > 0 && most > 0) {
                 log_line(&format!("session: first {i} piece(s) had fewer sound tracks ({counts:?}) - left out"));
-                raw.drain(..i);
-                ends.drain(..i.min(ends.len()));
+                raw.drain(..i).for_each(|p| times.leave_out(&p));
             }
         }
         let total = (v.len() + raw.len()) as f64 * SEG as f64;
         let vtime: f64 = v.iter().map(|(_, l)| l).sum();
         let cfg = self.settings();
         let mix: Vec<u32> = if cfg.app_tracks { off_device_tracks() } else { vec![] };
-        let names = self.track_names(ends);
+        let names = self.track_names(&times.ends());
         // the tag from the pieces, not today's settings: a Record recorded in H.264 and saved after a switch to HEVC (a
         // restart cut it off, the codec changed in the middle) got "hvc1" and failed at every start (16 Dec 2026)
         let hevc = v.first().map(|x| &x.0).or(raw.first()).and_then(|p| piece_is_hevc(p)).unwrap_or_else(|| self.hevc_tag());
         let opts = JoinOpts { hevc_tag: hevc, names: &names, mix: &mix };
         let raw_list: Vec<(SystemTime, PathBuf)> = raw.iter().map(|p| (SystemTime::UNIX_EPOCH, p.clone())).collect();
-        if raw.is_empty() {
-            join_encoded(dir, &v, out, &opts, Some(&|t| progress(t, total)))
-        } else if v.is_empty() {
-            match self.join_tagged(&raw_list, &out.to_path_buf(), Some(&|t| progress(t, total)), Some(hevc))? {
-                true => Ok(()),
-                false => Err("ffmpeg failed to save the recording".into()),
+        let mut halves = recjoin::Halves::new(dir);
+        if !v.is_empty() {
+            let to = if raw.is_empty() { out.to_path_buf() } else { halves.next() };
+            let gone = join_encoded(dir, &v, &to, &opts, Some(&|t| progress(t, total)))?;
+            v[..gone].iter().for_each(|(p, _)| times.leave_out(p));
+            if raw.is_empty() {
+                return Ok(times);
             }
-        } else {
-            let (a, b) = (dir.join("part1.mp4"), dir.join("part2.mp4"));
-            join_encoded(dir, &v, &a, &opts, Some(&|t| progress(t, total)))?;
-            if !self.join_tagged(&raw_list, &b, Some(&|t| progress(vtime + t, total)), Some(hevc))? {
-                log_line("session: the whole pieces after the sound path stopped didn't join - saved without them");
-                return fs::rename(&a, out).map_err(err);
-            }
-            if join_parts(&a, &b, out) { Ok(()) } else { fs::rename(&a, out).map_err(err) }
+            halves.parts.push(to);
         }
+        let first = halves.parts.len();
+        let done = std::cell::Cell::new(vtime);
+        let all = halves.join(&raw_list, &mut |segs, to| {
+            let at = done.get();
+            let ok = self.join_tagged(segs, &to.to_path_buf(), Some(&|t| progress(at + t, total)), Some(hevc)).unwrap_or(false)
+                && recjoin::long_enough(to, segs.len());
+            if ok {
+                done.set(at + segs.len() as f64 * SEG as f64);
+            }
+            ok
+        }, &|| recjoin::has_room(dir, &raw));
+        if all && !halves.left.is_empty() {
+            log_line(&format!("session: {} piece(s) couldn't be joined and are left out, the rest is in {} part(s)", halves.left.len(), halves.parts.len()));
+        }
+        // everything in one file, or (with an encoded part) that part now and the rest at the next start
+        if all && halves.parts.len() > first && recjoin::join_parts(&halves.parts, out) {
+            halves.left.iter().for_each(|&k| times.leave_out(&raw[k]));
+            return Ok(times);
+        }
+        if v.is_empty() {
+            return Err("ffmpeg failed to save the recording".into());
+        }
+        recjoin::set_aside(dir, &raw, &mut times)?;
+        if recjoin::join_parts(&halves.parts[..1], out) { Ok(times) } else { Err(err("the drive didn't take the recording")) }
     }
 
     /// "-metadata:s:a:N handler_name=..." naming every track, with the app tracks' apps heard while the pieces were recorded
@@ -604,14 +660,13 @@ impl Recorder {
             let when = chrono::DateTime::from_timestamp(started, 0).map(|t| t.with_timezone(&chrono::Local)).unwrap_or_else(chrono::Local::now);
             let Ok(out) = self.record_path(None, when) else { continue };
             let tmp = out.with_extension("saving.tmp");
-            let mut ends = read_nums(&d.join(ENDS));
-            let r = self.finish_record(&d, &tmp, &mut ends, &|_, _| {});
-            match r.and_then(|_| fs::rename(&tmp, &out).map_err(err)) {
-                Ok(()) => {
+            let r = self.finish_record(&d, &tmp, &|_, _| {});
+            match r.and_then(|times| fs::rename(&tmp, &out).map_err(err).map(|_| times)) {
+                Ok(times) => {
                     let out = out.to_string_lossy().to_string();
                     log_line(&format!("session: a Record cut off at {} saved after the restart -> {out}", when.format("%Y-%m-%d %H:%M")));
                     let _ = self.thumb(&out);
-                    let marks = mark_times(&ends, &read_nums(&d.join(MARKS)));
+                    let marks = times.marks(&read_marks(&d.join(MARKS)));
                     if !marks.is_empty() {
                         self.write_marks(&out, &marks);
                     }
@@ -621,9 +676,10 @@ impl Recorder {
                             let _ = fs::remove_file(e);
                         }
                     } else {
-                        let _ = fs::remove_dir_all(&d);
+                        clear(&d);
                     }
                 }
+                Err(e) if e == "nothing was recorded" && d != root => clear(&d),
                 Err(e) => {
                     let _ = fs::remove_file(&tmp);
                     // kept for the next start: a full disk may be the reason

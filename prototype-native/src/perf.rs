@@ -559,6 +559,12 @@ fn per_state(st: &[Agg; 4]) -> String {
     o
 }
 
+/// Echo's own memory in MB without the replay buffer, when the player keeps it in memory: that part is as big as their
+/// clip key asks for, and with it no two PCs could be compared
+fn without_buffer(mb: f64) -> f64 {
+    (mb - echo_core::recorder::membuf::held() as f64 / 1048576.0).max(0.0)
+}
+
 /// process start times / Reading::at: Windows FILETIME (100 ns), Linux clock ticks since boot (100 a second on every
 /// desktop distro)
 #[cfg(windows)]
@@ -620,6 +626,7 @@ fn sample() -> Option<Reading> {
     // SAFETY: fills a FILETIME.
     unsafe { GetSystemTimeAsFileTime(&mut at) };
     let (mem, cpu, born) = one(me)?;
+    let mem = without_buffer(mem);
     let mut r = Reading { at: ticks(&at), mem, pids: vec![me], procs: vec![(me, born, Kind::Own, cpu)], threads: Default::default() };
     for (i, tid) in followed_threads().into_iter().enumerate() {
         r.threads[i] = (tid, thread(tid));
@@ -690,6 +697,7 @@ fn sample() -> Option<Reading> {
     let up = std::fs::read_to_string("/proc/uptime").ok()?;
     let at = (up.split_whitespace().next()?.parse::<f64>().ok()? * TICKS_PER_S as f64) as u64;
     let (mem, cpu, born) = one(&me)?;
+    let mem = without_buffer(mem);
     let mut r = Reading { at, mem, pids: vec![std::process::id()], procs: vec![(std::process::id(), born, Kind::Own, cpu)], threads: Default::default() };
     for (i, tid) in followed_threads().into_iter().enumerate() {
         let cpu = if tid == 0 { None } else { std::fs::read_to_string(format!("/proc/self/task/{tid}/stat")).ok().and_then(|s| stat_times(&s)) };

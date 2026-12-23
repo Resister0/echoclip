@@ -6,7 +6,7 @@ const ECT = (s) => (window.ECHO_T && window.ECHO_T[s]) || s;
 // goes there, and links to those pages lead to it. The language menu stays on the same page where that page exists.
 // The choice stays in the browser (the key say.js reads too), it's never sent.
 (() => {
-  const CODES = ["pt", "de", "es", "fr", "tr", "ja", "da", "fo", "pl", "cs", "it", "lt", "lv", "nl", "no", "ru", "sv", "uk", "vi"];
+  const CODES = ["pt", "de", "es", "fr", "tr", "ja", "da", "fo", "pl", "cs", "it", "lt", "lv", "nl", "no", "ro", "ru", "sv", "uk", "vi"];
   const PAGES = ["", "download", "pricing", "vs-medal", "clip-games-on-linux"], KEY = "echo-lang";
   const split = window.echoLangPage = (path) => {
     const m = /^\/([a-z]{2})(?=\/|$)/.exec(path), c = m && CODES.includes(m[1]) ? m[1] : "";
@@ -367,7 +367,7 @@ const ECT = (s) => (window.ECHO_T && window.ECHO_T[s]) || s;
   const PCT = (n) => {
     const [v, t, lo, hi, u] = Array.isArray(n) ? n : [n, n + "%"];
     const d = lo == null ? "" : ` data-lo="${lo}" data-hi="${hi}" data-u="${esc(u)}"`;
-    return `<span class="ec-sl" style="--v:${v / 100}"${d}><b></b></span><em class="spct">${esc(t)}</em>`;
+    return `<span class="ec-sl${lo == null ? "" : " rnd"}" style="--v:${v / 100}"${d}><b></b></span><em class="spct">${esc(t)}</em>`;
   };
   const BTN = (t, cls = "") => `<span class="sadd sbtn${cls}">${esc(tx(t))}</span>`;
   const ROW = {
@@ -448,7 +448,7 @@ const ECT = (s) => (window.ECHO_T && window.ECHO_T[s]) || s;
     const k = t.closest("[data-k]");
     if (k && SAY[k.dataset.k]) { closeMenu(); return toast(k.dataset.k); }
     if (t.closest(".mcopy")) { closeMenu(); return toast("copy"); }
-    const b = t.closest(".abtn"); if (b) { closeMenu(); return toast(b.classList.contains("pri") ? "save" : "rec"); }
+    const b = t.closest(".abtn"); if (b) { closeMenu(); const d = b.querySelector(".rec"); if (d) { d.classList.remove("go"); void d.offsetWidth; d.classList.add("go"); } return toast(b.classList.contains("pri") ? "save" : "rec"); }
     if (!t.closest(".mmenu")) closeMenu();
   });
   document.addEventListener("click", (e) => { if (!app.contains(e.target)) closeMenu(); });
@@ -551,7 +551,7 @@ if (document.querySelector(".plan .price[data-month]")) (() => {
 
 // the account button in the header (account.js). Its texts stand here too, so they're translated with the rest.
 (() => {
-  [ECT("Sign in"), ECT("Sign out"), ECT("Your profile"), ECT("No profile yet"), ECT("Make your profile"), ECT("My links"), ECT("Customise your page"), ECT("Settings"), ECT("Echo Premium"), ECT("ends")].length;
+  [ECT("Sign in"), ECT("Sign out"), ECT("Your profile"), ECT("No profile yet"), ECT("Make your profile"), ECT("My links"), ECT("Invite a friend"), ECT("Customise your page"), ECT("Settings"), ECT("Echo Premium"), ECT("ends")].length;
   // signed in: the account button stands in its place at once, drawn from the last answer, so the header doesn't jump
   // and show the signed-out look while account.js loads (21 Dec 2026). account.js takes this box over.
   try {

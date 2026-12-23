@@ -484,6 +484,8 @@ impl Recorder {
         let st = self.settings();
         let fit = super::fitshape::Fit::new(st.fit_res, st.fit_fps);
         let sig = super::fitshape::sig_with(shrink_sig(&src, &src_meta), fit);
+        // and one with another watermark (22 Dec 2026: after switching it off, the copy with the logo was handed out)
+        let sig = super::wmark::sig_with(sig, &super::wmark::tag(&st.watermark_style, st.watermark_size));
         let sig_file = PathBuf::from(format!("{}.sig", out.to_string_lossy()));
         if let (Ok(m), Ok(sm)) = (fs::metadata(&out), src_meta.modified()) {
             // older copies could have broken (too dark) colours: only reuse ones tagged BT.709

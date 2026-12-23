@@ -171,7 +171,7 @@
         { label: premium ? "Name, password, views and numbers" : "Name, password and views", icon: IC2.edit, act: () => { const was = open; if (open) shut(open); if (was !== l.id) { show(l); a.scrollIntoView({ block: "nearest", behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" }); } } },
       ] });
       m.part("safe", { items: [{ label: "Stop sharing", icon: IC2.del, danger: true, act: async () => {
-        if (await echoAsk("Stop sharing this clip?", "The link stops working for everybody and the copy on Echo Cloud is deleted. What Discord already loaded, it may keep showing for a while.", ["Cancel", "Stop sharing"]) !== 1) return;
+        if (await echoAsk("Stop sharing this clip?", "The link stops working for everybody. The clip itself stays in Echo. What Discord already loaded, it may keep showing for a while.", ["Cancel", "Stop sharing"]) !== 1) return;
         const r = await api("POST", "/share/remove", { path: l.path });
         if (r.no) { m.note("safe", `<b class="bad">${esc(r.no)}</b>`); m.open(true); return; }
         links = links.filter((x) => x !== l); if (open === l.id) open = ""; head(); draw();

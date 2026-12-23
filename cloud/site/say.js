@@ -36,7 +36,7 @@
     };
   };
 
-  const CODES = ["pt", "de", "es", "fr", "tr", "ja", "da", "fo", "pl", "cs", "it", "lt", "lv", "nl", "no", "ru", "sv", "uk", "vi"];
+  const CODES = ["pt", "de", "es", "fr", "tr", "ja", "da", "fo", "pl", "cs", "it", "lt", "lv", "nl", "no", "ro", "ru", "sv", "uk", "vi"];
   const root = document.documentElement, KEY = "echo-lang";
   let code = "";
   try { code = localStorage.getItem(KEY) || ""; } catch { /* private window */ }
@@ -90,6 +90,7 @@
       const w = document.createTreeWalker(top, 5);
       for (let n = top; n; n = w.nextNode()) { if (n.nodeType === 3) word(n); else for (const a of ATTRS) if (n.hasAttribute(a)) attr(n, a); }
     };
+    window.echoSayNow = all;   // for a button that measures its new word (followfx.js): before the observer gets to it
     root.lang = code;
     new MutationObserver((list) => {
       for (const c of list) {

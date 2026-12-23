@@ -37,7 +37,7 @@ impl Recorder {
         let in_cloud: std::collections::HashSet<String> = files.iter().map(|f| f.rel.clone()).collect();
         let held = super::statelock::hold();
         let mut m = self.links();
-        let (api, wm, now) = (ec_api(&cfg), share_wm(&cfg).to_string(), now_unix());
+        let (api, wm, now) = (ec_api(&cfg), share_wm(&cfg), now_unix());
         let mut n = 0;
         // newest first: the newest link of a clip wins
         for l in v["links"].as_array().cloned().unwrap_or_default() {

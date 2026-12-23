@@ -112,7 +112,7 @@ export component DialogLayer inherits Rectangle {
     dlg := Rectangle {
         x: (root.width - self.width) / 2;
         y: (root.height - self.height) / 2;
-        width: Dlg.post ? 500px : 400px;
+        width: max(Dlg.post ? 500px : 400px, btns.preferred-width + 44px); // three long buttons (German, Russian) make it wider
         height: col.preferred-height;
         background: T.panel;
         border-radius: T.r-l;
@@ -121,7 +121,7 @@ export component DialogLayer inherits Rectangle {
         drop-shadow-blur: 60px;
         drop-shadow-offset-y: 20px;
         drop-shadow-color: #000000cc;
-        TouchArea { }   // clicks inside don't close it
+        TouchArea { clicked => { fs.focus(); } } // clicks inside don't close it; beside a box they let go of it
         col := VerticalLayout {
             padding: 22px;
             spacing: 0;
@@ -284,7 +284,7 @@ export component DialogLayer inherits Rectangle {
             }
             Rectangle { height: 20px; }
             // .dbtn: right-aligned, gap 8
-            HorizontalLayout {
+            btns := HorizontalLayout {
                 alignment: end;
                 spacing: 8px;
                 for c in Dlg.choices: Btn {

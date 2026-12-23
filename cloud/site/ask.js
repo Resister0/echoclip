@@ -1,6 +1,9 @@
 // What every page shares for acting on things.
 // echoAsk(title, html, buttons) -> number of the button, -1 = closed. The last button is the one that does it.
 // echoWrite(call, path, body) asks for the age when the server wants to know it, then does it again.
+// echoTell(button, text) says next to a button why its press didn't work, and goes away by itself.
+// echoSignedOut() forgets a session the server no longer knows and opens the sign-in page.
+// The press at the end of the file: every button of these pages gives a little and springs back, like in Echo.
 // echoMenu(button) -> the "more" menu of a clip, a profile, a comment or a link: everything that isn't one of the few
 // buttons in view lives there, always in the same order (the thing itself, yours, report and block, moderation).
 (() => {
@@ -19,6 +22,26 @@
     d.addEventListener("keydown", (e) => { if (e.key === "Enter" && e.target.tagName === "INPUT") { e.preventDefault(); d.querySelector("[data-i]:last-child")?.click(); } });
     d.showModal();
   });
+  let note = null, noteEnds = 0;
+  window.echoTell = (at, text) => {
+    if (note) note.remove();
+    clearTimeout(noteEnds);
+    if (!document.getElementById("say-css")) { const s = document.createElement("style"); s.id = "say-css"; s.textContent = `.saynote{position:fixed;z-index:70;max-width:min(320px,calc(100vw - 32px));padding:10px 14px;border-radius:10px;border:1px solid #ffffff24;background:#18181b;box-shadow:0 12px 32px #000a;color:#ff8b84;font:500 14px/1.4 "Host Grotesk",system-ui,sans-serif}`; document.head.append(s); }
+    const n = document.createElement("div");
+    n.className = "saynote"; n.setAttribute("role", "alert");
+    document.body.append(n);
+    n.textContent = text;
+    // over the button, or under it at the top of the window; never past an edge
+    const r = at.getBoundingClientRect(), w = n.offsetWidth, h = n.offsetHeight;
+    n.style.left = `${Math.max(16, Math.min(innerWidth - w - 16, r.left + r.width / 2 - w / 2))}px`;
+    n.style.top = `${Math.min(innerHeight - h - 16, r.top - h - 8 > 80 ? r.top - h - 8 : r.bottom + 8)}px`;
+    note = n;
+    noteEnds = setTimeout(() => { n.remove(); if (note === n) note = null; }, 5000);
+  };
+  window.echoSignedOut = () => {
+    try { for (const k of ["echo_site_token", "echo_site_me_last", "echo_site_follows"]) localStorage.removeItem(k); sessionStorage.removeItem("echo_site_me"); } catch { /* private window */ }
+    location.href = "/signin?next=" + encodeURIComponent(location.pathname + location.hash);
+  };
   window.echoWrite = async (call, path, b) => {
     const r = await call("POST", path, b);
     if (r.need !== "age") return r;
@@ -58,16 +81,16 @@
 .mb__menu p{margin:0;padding:4px 12px 8px;font-size:14px;line-height:1.4;color:#a0a0ab;overflow-wrap:anywhere}.mb__menu p b{color:#efefef;font-weight:500}.mb__menu p .bad{color:#ff8b84}
 .mb__menu :is(a,button){display:flex;align-items:center;gap:10px;width:100%;min-height:40px;padding:0 12px;border:0;border-radius:10px;background:transparent;transition:background-color .15s ease,color .15s ease;color:#efefef;font:inherit;font-size:15px;text-align:left;text-decoration:none!important;cursor:pointer}
 .mb__menu :is(a,button) svg{width:18px;height:18px;flex:none;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;color:#a0a0ab;transition:color .15s ease}.mb__menu :is(a,button):hover svg{color:#d4d4d8}
-.mb__menu [aria-checked] i{margin-left:auto;width:32px;height:18px;border-radius:10px;background:#ffffff26;position:relative;flex:none}.mb__menu [aria-checked] i::after{content:"";position:absolute;left:2px;top:2px;width:14px;height:14px;border-radius:50%;background:#efefef;transition:transform .15s}
-.mb__menu [aria-checked="true"] i{background:#6a4cf5}.mb__menu [aria-checked="true"] i::after{transform:translateX(14px)}
+.mb__menu [aria-checked] i{margin-left:auto;width:40px;height:22px;border-radius:6px;background:#ffffff1a;position:relative;flex:none;transition:background-color .15s}.mb__menu [aria-checked] i::after{content:"";position:absolute;left:3px;top:3px;width:16px;height:16px;border-radius:3px;background:#a3a3a3;transition:transform .15s ease-out,background-color .15s}
+.mb__menu [aria-checked="false"]:hover i{background:#ffffff24}.mb__menu [aria-checked="true"] i{background:var(--p-accent,#7c5cff)}.mb__menu [aria-checked="true"] i::after{transform:translateX(18px);background:#fff}
 .mb__menu :is(a,button):hover,.mb__menu :is(a,button):focus-visible{background:#ffffff0f;outline:none}.mb__menu .danger,.mb__menu .danger svg{color:#ff8b84}
 .mb__menu :is(a,button):disabled{opacity:.5;cursor:default}
 .mb :focus-visible{outline:2px solid #a996ff;outline-offset:2px}
-@media(prefers-reduced-motion:reduce){.mb__menu [aria-checked] i::after,.mb__menu :is(a,button),.mb__menu svg,.mb__btn{transition:none}}`;
+@media(prefers-reduced-motion:reduce){.mb__menu [aria-checked] i,.mb__menu [aria-checked] i::after,.mb__menu :is(a,button),.mb__menu svg,.mb__btn{transition:none}}`;
   // the styles go in at once, so a "more" button drawn by a page looks right before its menu is made
   if (!document.getElementById("mb-css")) { const st = document.createElement("style"); st.id = "mb-css"; st.textContent = MCSS; document.head.append(st); }
   const DOTS = '<svg viewBox="0 0 24 24" aria-hidden="true" style="stroke-width:3"><path d="M5 12h.1 M12 12h.1 M19 12h.1"/></svg>';
-  const ORDER = ["main", "own", "safe", "mod"];
+  const ORDER = ["main", "own", "safe", "end", "mod"];   // a part with another name is never drawn
   let shown = null;
   const shutAll = (back) => { if (shown) shown(false, back); };
   document.addEventListener("click", (e) => { if (shown && !e.target.closest(".mb")) shutAll(); });
@@ -134,4 +157,24 @@
     draw();
     return btn._menu;
   };
+})();
+
+// ----- the press: a button goes down to 95 % under the finger and springs back when it's let go, as in Echo
+// (prototype-native/ui/community_clip.slint, Pill). The start page's own buttons have their own movement. -----
+(() => {
+  const WHICH = ":is(.btn, .cl-btn, .fbtn, .cz-b, .mb__btn, .ask button, .talk button):not([class*='btn--'], [disabled], header *, .ep *)";
+  const still = () => matchMedia("(prefers-reduced-motion: reduce)").matches || document.documentElement.dataset.motion === "off";
+  let down = null;
+  const back = () => {
+    if (!down) return;
+    const { el, move } = down;
+    down = null;
+    el.animate({ scale: [0.95, 1] }, { duration: 260, easing: "cubic-bezier(.34, 1.7, .64, 1)" });
+    move.cancel();
+  };
+  const press = (el) => { back(); if (el.animate && !still()) down = { el, move: el.animate({ scale: [1, 0.95] }, { duration: 90, easing: "ease-out", fill: "forwards" }) }; };
+  addEventListener("pointerdown", (e) => { const el = e.button === 0 && e.target.closest && e.target.closest(WHICH); if (el) press(el); }, { passive: true });
+  for (const k of ["pointerup", "pointercancel", "blur"]) addEventListener(k, back);
+  // pressed with Enter or the space bar: there is no pointer, so both halves come with the click
+  addEventListener("click", (e) => { const el = e.detail === 0 && e.isTrusted && e.target.closest && e.target.closest(WHICH); if (el) { press(el); back(); } });
 })();

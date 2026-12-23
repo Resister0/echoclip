@@ -64,6 +64,7 @@ window.ECHO_T = {
 "In Echo, this uploads the clip to Echo Cloud, so you can free up space on this PC.": "I Echo uploader knappen clippet til Echo Cloud, så du kan frigøre plads på denne pc.",
 "In Echo, you click a hotkey and press the keys you want.": "I Echo klikker du på en genvej og trykker på de taster, du vil have.",
 "In your plan": "I dit abonnement",
+"Invite a friend": "Inviter en ven",
 "It helps keep Echo free. Your plan stays as it is.": "Det hjælper med at holde Echo gratis. Dit abonnement forbliver, som det er.",
 "Just a preview.": "Bare et smugkig.",
 "Make your profile": "Lav din profil",

@@ -19,16 +19,6 @@ use std::time::Duration;
 
 pub fn init(app: &AppWindow) {
     // Over.win-w / win-h: the window's logical size - polled, like titlebar.rs does for win-hh
-    fn win_size(a: &AppWindow) {
-        let s = a.window().size().to_logical(a.window().scale_factor());
-        let o = a.global::<Over>();
-        if s.width > 0.0 && (o.get_win_w() - s.width).abs() > 0.5 {
-            o.set_win_w(s.width);
-        }
-        if s.height > 0.0 && (o.get_win_h() - s.height).abs() > 0.5 {
-            o.set_win_h(s.height);
-        }
-    }
     win_size(app);
     let t = Box::leak(Box::new(slint::Timer::default()));
     let w = app.as_weak();
@@ -50,6 +40,38 @@ pub fn init(app: &AppWindow) {
             a.window().dispatch_event(slint::platform::WindowEvent::PointerPressed { position: slint::LogicalPosition::new(x, y), button });
         });
     });
+}
+
+/// a menu, a list or a colour picker is open somewhere
+pub fn any_menu(a: &AppWindow) -> bool {
+    use slint::private_unstable_api::re_exports::{WindowInner, WindowKind};
+    WindowInner::from_pub(a.window()).active_popups().iter().any(|p| !matches!(p.window_kind, WindowKind::ToolTip))
+        || a.global::<crate::SDrop>().get_open()
+        || a.global::<crate::Cp>().get_open()
+        || a.global::<crate::Cm>().get_open()
+}
+
+/// The window's size for the screens. When it changed, every open menu closes: each hangs at the place its button had, and that
+/// is somewhere else now (23 Dec 2026: the three dots' menu stayed behind when the window went fullscreen). A page that keeps
+/// its own menu listens to `Over.sized`.
+pub fn win_size(a: &AppWindow) {
+    let s = a.window().size().to_logical(a.window().scale_factor());
+    let o = a.global::<Over>();
+    let (w, h) = (s.width > 0.0 && (o.get_win_w() - s.width).abs() > 0.5, s.height > 0.0 && (o.get_win_h() - s.height).abs() > 0.5);
+    if w {
+        o.set_win_w(s.width);
+    }
+    if h {
+        o.set_win_h(s.height);
+    }
+    if w || h {
+        slint::private_unstable_api::re_exports::WindowInner::from_pub(a.window()).close_all_popups();
+        a.global::<crate::SDrop>().set_open(false);
+        a.global::<crate::Cp>().set_open(false);
+        a.global::<crate::Cm>().set_open(false);
+        a.global::<crate::Ed>().set_menu_open(false);
+        o.set_sized(o.get_sized().wrapping_add(1));
+    }
 }
 
 /// a Slint menu / popup is open that may reach over the video: any PopupWindow (except Slint's own tooltips), the

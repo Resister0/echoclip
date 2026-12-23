@@ -1,89 +1,171 @@
 <!-- title: Privacy policy - Echo | desc: What data the Echo app and Echo Cloud collect, why, how long it's kept and your rights. Echo doesn't sell your data, show ads or use tracking cookies. -->
 <article class="doc">
   <h1>Privacy Policy</h1>
-  <p class="updated">Last updated: 21 December 2026</p>
+  <p class="updated">Last updated: 23 December 2026</p>
 
-  <p>This policy explains what personal data Echo collects and why. Echo is run from Denmark and is the data controller for Echo Cloud.
+  <p>This page says what data Echo collects, why, how long it is kept and who sees it. It covers the Echo app, Echo Cloud, the website
+    echoclip.link and the Echo Discord server. Echo is the data controller, which means we decide how this data is used and answer for it.
     Contact: <a href="mailto:support@echoclip.link">support@echoclip.link</a>.</p>
+  <p>We don't sell your data, show ads or follow you around the web. Lasso and Aimdot have <a href="https://sonela.app/privacy">their own page</a>, which also covers Lasso's picture links.</p>
 
-  <h2>The Echo app</h2>
-  <p>The app works on your computer. Your clips, screenshots, settings and logs stay on your computer. Echo does not collect usage
-    statistics or tracking data. Data only leaves your computer when you choose to:</p>
+  <h2>The Echo app on your PC</h2>
+  <p>Your clips, screenshots, settings and logs stay on your computer unless you send them somewhere. Echo is open source, so anyone can check this:
+    <a href="https://github.com/Resister0/echoclip">github.com/Resister0/echoclip</a>.</p>
   <ul>
-    <li>connect a cloud (Echo Cloud, Google Drive or your own storage) - clips then go to that service;</li>
-    <li>copy a clip or log file and paste it somewhere yourself, for example in Discord;</li>
-    <li>send feedback from Echo (Settings → About). That sends your message, the email you type (optional), Echo's version and
-      system type, and - only if you tick the box - the end of Echo's log (what Echo did, including clip and file names) to
-      support@echoclip.link. It is kept in our support inbox for as long as needed to answer and fix the problem.</li>
-    <li>press "Send log" (Settings → App). That uploads Echo's log and settings - what Echo did, including clip, file and folder
-      names, your PC's audio devices and GPU; passwords, keys, email addresses and your user name in folder paths are removed first - to echoclip.link and gives
-      you a private link to paste to whoever helps you. Anyone with that link can read the log. If Echo is signed in to Echo Cloud, the log is also marked with your account, and its first line shows a short reference code (not your name or email) that only Echo's admin can match to your account. It is deleted after 14 days.</li>
+    <li><b>Keys on clips</b> (off until you turn it on in Settings → Capture Hotkeys): while a game is in front, Echo notes when W, A, S, D,
+      Space, Shift, Ctrl, Q, E, R, F, 1-5 and the mouse buttons go down and up, to show them on your clips. It notes no other key, and nothing
+      while the game's chat is open. The notes are kept in memory for the length of your replay buffer, and next to each clip you save. They are never sent to us.
+      A share link only shows keys if they are part of its picture.</li>
+    <li><b>Echo Clip It</b> (off until you turn it on in Settings → Capture Hotkeys): Echo listens to your microphone so that saying "Echo clip it"
+      saves a clip. Your voice is turned into words on your computer. Neither the sound nor the words are sent anywhere or written to Echo's log.</li>
+    <li><b>Captions</b> are made on your computer too.</li>
+    <li><b>Auto-clips in Valorant</b> (Windows, off until you turn them on in Settings → Auto-clips): twice a second, while Valorant is in front, Echo looks at the top right
+      corner of its own recording to find your kills in the kill list. This happens on your computer. The pictures it looks at are never saved or sent anywhere.</li>
+    <li><b>Your Discord status</b>: while Discord is open, Echo tells the Discord app on your computer that you use Echo, the game you're playing, how many clips you saved,
+      and the FiveM server you're on or the mode you play in Counter-Strike 2. Discord shows it to people who can see your status. None of it comes to us. You can turn off
+      all of it ("Show in Discord") or only the server and mode ("Show server and game mode") in Settings → App Settings.</li>
+    <li><b>Your own cloud</b> (Google Drive or other storage): clips go straight from your PC to that service, and your sign-in for it stays on your PC. In Google Drive, Echo only sees the files it made itself.</li>
   </ul>
-  <p>The one automatic connection: an installed Echo asks echoclip.link every few hours whether a newer version exists.
-    That request contains Echo's version number, your system type (Windows or Linux) and a few anonymous performance numbers: how much memory and processor time Echo itself used on average and at most since the last check (also while recording), how many minutes that was measured over, split by what Echo was doing in those minutes (in the tray, open, in use, or playing a clip) and by which part of Echo used the processor time (its window, the screen capture, the sound, the recorder, other background work like saving clips), and what it ran on - the model names of your processor and graphics card, how much memory (RAM) and how many processor cores the PC has, your Windows or Linux version (on Linux also the desktop, like KDE Plasma on Wayland), your recording settings (resolution, frame rate and encoder), whether the clip player decoded the last clip on the graphics card, and how the recorder handles sound (sample rate, number of channels and tracks, and whether the microphone noise filter is on), and - only when the graphics card's video encoder fails to start - the short error messages of that try, with file and folder names taken out, and - when a recording stutters - its worst minute with which step of the recorder held it up (timings and the recording settings only), and - once, after Echo crashed - that it crashed (just that, to count how many PCs a version crashes on). It contains nothing about you, your PC's name, your files or your games. We look at these numbers one report at a time (for example, to see why Echo uses more processor time on one kind of PC) and as totals, to keep Echo light on all kinds of PCs and to show how light it is. The reports are deleted after 180 days, the encoder error messages after 90 days. When something serious fails (Echo can't record, can't save a clip, can't start its player, or it crashed), newer versions of Echo (from December 2026 on) also send one short message: what failed, the error text with file, folder and clip names taken out, Echo's version, your system version and your graphics card's name. It is never a log and holds no install number; the same error is sent at most once a day, and we delete these messages after 90 days. You can turn the performance numbers off in Settings → App Settings → "Send anonymous performance numbers"; the update check then only contains the version number and system type. No error messages are sent then either. Like any web request it also reveals your IP address,
-    which our hosting provider may keep in short-lived logs. We count how many copies of each Echo version check in per day; so the same
-    computer isn't counted twice that day, we keep a scrambled code made from your IP address for two days - never the address itself. Newer versions of Echo (from December 2026 on) also send a random install number that Echo made when it was installed - it says nothing about you or your PC - so a computer whose IP address changes isn't counted as a new one. It takes the IP address's place in that scrambled code and is never stored as it is. It is only sent while the performance numbers are on. We also note the country
-    the check came from (as our hosting provider reports it), only the country. The first time a new install checks, it also sends a one-time "new install" signal so we can count how many times Echo is installed; nothing that identifies you is kept.</p>
-  <p>Your Discord status: while Discord is open, Echo tells the Discord app on your computer what to show under your name - that you use
-    Echo, the game you're playing, how many clips you saved, and in newer versions the FiveM server you're on or the mode you play in
-    Counter-Strike 2. Discord shows it to the people who can see your status. Nothing of it comes to us. You can turn it off in
-    Settings → App, all of it ("Show in Discord") or only the server and mode ("Show server and game mode").</p>
-  <p>Keys on clips (off until you turn it on in Settings → Capture Hotkeys): while a game is in front, Echo notes when W, A, S, D,
-    Space, Shift, Ctrl, Q, E, R, F, 1-5 and the mouse buttons go down and up, so it can show them on your clips. No other key, and
-    nothing while the game's chat is open. The notes stay in memory for the length of your replay buffer and are kept next to each
-    clip you save, on your computer. They are never sent anywhere; a share link only shows keys if they're part of its picture.</p>
-  <p>Echo is open source (GPL-3.0), so you can check all of this yourself: <a href="https://github.com/Resister0/echoclip">github.com/Resister0/echoclip</a>.</p>
+
+  <h2>What Echo sends by itself</h2>
+  <p><b>Update check.</b> Soon after it starts and every few hours, Echo asks echoclip.link whether there is a newer version. It sends:</p>
+  <ul>
+    <li>Echo's version and whether you use Windows or Linux;</li>
+    <li>the language Echo is shown in, if it isn't English, so it can get newer translations;</li>
+    <li>whether you get beta or dev versions, if you chose those;</li>
+    <li>once per install, a "new install" mark, so we can count installs.</li>
+  </ul>
+  <p><b>Anonymous performance numbers.</b> These go along with the update check, and sometimes when Echo closes. They show us how heavy Echo is on different PCs:</p>
+  <ul>
+    <li>how much memory, graphics memory and processor time Echo used, for how many minutes, and which part of Echo used it;</li>
+    <li>your processor and graphics card model, amount of memory, number of cores and system version (on Linux also the desktop);</li>
+    <li>your recording settings: resolution, frame rate, encoder and how sound is recorded, and whether clips play back on the graphics card;</li>
+    <li>a short error message if the video encoder didn't start, and timings if a recording stuttered;</li>
+    <li>that Echo crashed, if it did;</li>
+    <li>a random install number that Echo made up. It says nothing about you or your PC. It is only used to count a PC once, and we store it only as part of a scrambled code.</li>
+  </ul>
+  <p><b>Serious errors.</b> If Echo can't record, can't save a clip, can't start its player or crashed, it sends one short message: what failed, the error text without
+    file, folder and clip names, Echo's version, your system version and your graphics card. The same error is sent at most once a day.</p>
+  <p>None of this holds your name, your PC's name, your files or your games. You can turn off the performance numbers and the error messages in <b>Settings → App Settings → "Send anonymous performance numbers"</b>. The update check then sends only the first list above.</p>
+  <p>With each check we note the country, as Cloudflare reports it. To count each PC once we keep a scrambled code for 15 days, made from the install number, or from your IP address if there is no install number.
+    Performance numbers are deleted after 180 days. Error messages are deleted after 90 days.</p>
+  <p><b>Downloads.</b> Some features need an extra tool, which Echo downloads when it is first needed: from GitHub (such as FFmpeg and rclone), Hugging Face (speech models) or Microsoft. As with any download, those sites see your IP address.</p>
+
+  <h2>What you send us yourself</h2>
+  <ul>
+    <li><b>Feedback</b> (Settings → App Settings): your message, the email address in the form, Echo's version, your system type and your country. If you are signed in to Echo Cloud, also your account's email address and plan.
+      The end of Echo's log goes along unless you untick that box. It can hold clip and file names. Feedback arrives in our support inbox and is kept for as long as we need it to answer you and fix the problem.</li>
+    <li><b>Send log</b> (Settings → App Settings): uploads Echo's log, its settings and details about your PC, such as its graphics card, screens, sound devices and free space. The log has clip, file and folder names in it. Passwords, keys, email addresses and your user name in folder paths are taken out first.
+      You get a private link to give to whoever helps you, and anyone with that link can read the log. If you are signed in, the log is marked with your account, and a short code at the top lets us find the account. It is deleted after 14 days.</li>
+    <li><b>Email</b>: what you write to support, kept for as long as we need it to help you.</li>
+  </ul>
 
   <h2>Echo Cloud: what we store</h2>
   <div class="tablewrap"><table>
     <tr><th>Data</th><th>Why</th><th>How long</th></tr>
-    <tr><td>Your email address</td><td>To create your account and send sign-in codes</td><td>Until you close your account</td></tr>
-    <tr><td>Sign-in sessions (stored only as a scrambled hash)</td><td>To keep you signed in in Echo and on this website</td><td>Until you sign out, or 180 days without use</td></tr>
-    <tr><td>When you first signed in on this website and how (email, Discord or from Echo), and when you first opened and first saved the Customize page</td><td>To see how many people use it</td><td>Until you close your account</td></tr>
-    <tr><td>Your Discord ID and name, if you link Discord or sign in with it</td><td>To sign you in, show your Discord roles as badges, and give you the Echo Premium and Tipper roles in the Echo Discord, where others can see them</td><td>Until you unlink Discord or close your account</td></tr>
-    <tr><td>Your clips and their file names</td><td>To store them, sync them to your PCs and serve your share links</td><td>Until you delete them or close your account</td></tr>
-    <tr><td>Share links you create</td><td>So the link plays your clip</td><td>Until the link expires, you remove the clip, or close your account</td></tr>
-    <tr><td>Supporter pack and plan payments: amount, date, your account, and your email address as a scrambled code (not readable)</td><td>To give your profile its badge</td><td>Until you close your account or the payment is refunded; a payment without an account: as long as Echo runs, so the badge can be found later</td></tr>
-    <tr><td>Tips given on this website: amount, date, PayPal's payment number, and your account if you were signed in</td><td>To show you what you paid and give your profile its badge</td><td>Until you close your account or the tip is paid back; 180 days for a tip without an account</td></tr>
-    <tr><td>Payments with cryptocurrency: what it was for, amount, date, coin, NOWPayments' payment number, and your account if you were signed in</td><td>To give you your plan or badge, show you what you paid, and for our bookkeeping</td><td>Until you close your account. After that, or if you weren't signed in, the payment stays for five years without your account</td></tr>
-    <tr><td>Your plan, storage used, and Polar subscription ID</td><td>To give you the right amount of space</td><td>Until you close your account (payment records: see Polar)</td></tr>
-    <tr><td>IP address</td><td>To stop abuse, like sign-in code spam (rate limits)</td><td>About 1-2 days</td></tr>
-    <tr><td>A scrambled code of the network a new Echo Cloud account was made from (never the address)</td><td>One free account per person: at most 5 new accounts from one network in 30 days, and many from one network are shown to us</td><td>30 days</td></tr>
-    <tr><td>Server logs (errors, sign-in and payment events)</td><td>To fix problems</td><td>A few days</td></tr>
-    <tr><td>Backups of the account data above (not your clips)</td><td>To recover from a server failure</td><td>14 days, then deleted automatically</td></tr>
+    <tr><td>Your email address, when you made the account, and the day you said you are 13 or older</td><td>To sign you in, write to you about your account, and let you post in the Community</td><td>Until you delete the account</td></tr>
+    <tr><td>Sign-in codes</td><td>To check that the email address is yours</td><td>They work for 10 minutes, or 15 for a new address</td></tr>
+    <tr><td>Sign-ins (only as a scrambled code) and when they were last used</td><td>To keep you signed in</td><td>Until you sign out, or 180 days without use</td></tr>
+    <tr><td>Your Discord ID and name, if you link Discord or sign in with it. When you sign in, Discord also tells us your email address there</td><td>To sign you in, show your Discord roles as badges, and give you roles in the Echo Discord, where others can see them</td><td>Until you unlink Discord or delete the account</td></tr>
+    <tr><td>Your clips, their names and sizes, thumbnails, a fingerprint of each file, and when a clip was last watched</td><td>To store them, copy them to your PCs and play your links</td><td>Until you delete them or the account, or your plan ends and they don't fit (see the <a href="/terms">terms</a>)</td></tr>
+    <tr><td>The names and icons of games you have clips of</td><td>To show the right icon with your clips</td><td>Until you delete the account</td></tr>
+    <tr><td>Share links: title, description, game, length, views, and the name, password or limits you set</td><td>So the link works the way you set it</td><td>Until the link expires, or you delete the link, the clip or the account</td></tr>
+    <tr><td>Your profile: name, @name, bio, pictures, colours, song, PC setup, pinned clips, badges, and who you follow</td><td>To show your page</td><td>Until you delete the profile or the account</td></tr>
+    <tr><td>Public clips, likes, comments, wall messages and people you block</td><td>To run the Community, and keep people you block away from you</td><td>Until you remove them, or delete the profile or the account</td></tr>
+    <tr><td>Your plan, its dates, the storage you use, and Polar's number for your subscription</td><td>To give you the right space and extras</td><td>Until you delete the account</td></tr>
+    <tr><td>Plan payments: amount, date, your account, and your email address as a scrambled code</td><td>To give your profile its badge</td><td>Until you delete the account</td></tr>
+    <tr><td>Tips: amount, date, PayPal's payment number, and your account if you were signed in</td><td>To show you what you paid, and for the badge</td><td>Until you delete the account or the tip is paid back. 180 days for a tip without an account</td></tr>
+    <tr><td>Invites: your invite code, which account came with whose invite, and how many friends came</td><td>To give both of you the extra space, and to take it back if an invite was faked. We see who came with whose invite. The person who invited you only sees a number, never who came</td><td>Until one of the two accounts is deleted. The number of friends stays with yours. An invite that never counted goes after 60 days</td></tr>
+    <tr><td>While an invite is open: on how many days the new account was used, and the last of those days</td><td>To see when the invite counts</td><td>Until it counts, 60 days at most</td></tr>
+    <tr><td>When and how you first signed in on the website, and when you first opened and saved the Customize page</td><td>To see how many people use it</td><td>Until you delete the account</td></tr>
+    <tr><td>Your IP address, next to a count of how often something was tried</td><td>To stop abuse, like floods of sign-in codes</td><td>Up to 3 days</td></tr>
+    <tr><td>A scrambled code of the network a new account was made from, and of the network you open or take an invite from</td><td>To keep it at one free account per person, and one invited friend per home</td><td>30 days. If many accounts come from one network, a note of that stays longer</td></tr>
+    <tr><td>Server logs: errors, sign-ins, payments, and one in five requests with its address, time and country. Cloudflare may add the IP address</td><td>To find and fix problems</td><td>7 days</td></tr>
+    <tr><td>Backups of the data above, without your clips</td><td>To recover from a failure</td><td>Up to 30 days</td></tr>
   </table></div>
-  <p>The legal basis is the contract with you (to provide Echo Cloud) and our legitimate interest in keeping the service safe (rate limits, logs).
-    We do not sell your data, show ads or use tracking cookies. The website uses no cookies at all. If you sign in here, your browser keeps the session in its own storage until you sign out. It also keeps the theme and the language you picked there; neither is sent to us.
-    It only counts page views, downloads and clicks on a few buttons, plus which website sent you here, as daily totals. On the Echo Premium page it also counts which plans and extras people rest the mouse on, tap or scroll to, in the same daily totals.
-    To count each visitor once per day it uses a scrambled code of your IP address and browser that can't be turned back
-    and is deleted after 2 days; no IP addresses are stored.</p>
 
-  <h2>Who helps us</h2>
+  <h2>The website</h2>
   <ul>
-    <li><b>Cloudflare</b> - hosts the website and server, and stores clips (R2) and account data (D1). Data may be processed outside the EU; Cloudflare uses the EU Standard Contractual Clauses and the EU-US Data Privacy Framework.</li>
-    <li><b>Resend</b> - sends the sign-in code emails and the feedback you send from Echo (EU region).</li>
-    <li><b>Polar</b> - handles payments as merchant of record, together with its payment provider Stripe. When you buy a plan or the Supporter pack, Polar receives your payment details and billing information under its own privacy policy (see <a href="https://polar.sh" rel="noopener">polar.sh</a>). We never see your card details.</li>
-    <li><b>PayPal</b> - handles tips. You pay on PayPal's own page, under PayPal's privacy policy; we never see your card details. PayPal shows us the payment (the name, email and amount). Our server reads the amounts and dates, without names, to add them up, and for a tip started on this website it asks PayPal whether it was paid or paid back. We don't tell PayPal which Echo account it's for.</li>
-    <li><b>NOWPayments</b> - handles payments with cryptocurrency. You pay on its own page, under <a href="https://nowpayments.io/doc/fd-privacy-policy.pdf" rel="noopener">its privacy policy</a>. It gets the amount, what it's for (a tip, or the size of the plan) and a random number, not your name, email or Echo account. The payment itself is public on the coin's blockchain, like every crypto payment.</li>
+    <li>There are no tracking cookies. We use one cookie: if you open a share link that has a password or a number of views, it remembers that for 6 hours.</li>
+    <li>If you sign in, your browser keeps the sign-in in its own storage until you sign out. It also keeps choices like theme, language, volume and playback speed there, and a friend's invite code until you sign in.</li>
+    <li>We count page views, downloads, clicks on some buttons and which website sent people here, as daily totals. On the Echo Premium page we also count which plans and extras people look at.</li>
+    <li>To count each visitor once a day we use a scrambled code made from your IP address and browser. It is deleted after 2 days.</li>
   </ul>
 
   <h2>Share links</h2>
-  <p>Anyone with a share link can watch that clip. The link contains a random code, so it can't be guessed, but anyone you send it to can pass it on.</p>
+  <ul>
+    <li>Anyone with the link can watch the clip and see its title, description, game and views, and your profile's name and picture if you have one. A normal link has a random code in it that can't be guessed. A name you choose yourself can be guessed.</li>
+    <li>When a link is posted in Discord or a similar app, that app loads the clip and what its card shows, and keeps its own copy for a while.</li>
+    <li>A password you set is stored scrambled. We can't read it.</li>
+    <li>The owner of a clip sees how often it was played per day and from which kind of site, such as Discord, Reddit or a search engine. The owner never sees who watched. These days are deleted after 90 days.</li>
+  </ul>
 
-  <h2>Profiles (optional)</h2>
-  <p>If you make a profile in Echo (Settings → Profile), its @name, name, picture, bio, colour, the clips you pin, your badges, the month you made it, how many followers you have and how often your shared clips were watched are public at echoclip.link/u/yourname, and your share links show your name. A page's follower list names the people who follow it: profiles made since 20 December 2026 unless they turn "Show me in follower lists" off (Settings → Privacy), older profiles only if they said yes to it. Everyone else is only counted. Deleting the profile removes all of it; your clips and share links stay.</p>
-  <p>A profile can have a song from Spotify, SoundCloud or YouTube. Its player loads from that site when the profile page opens, so it can play by itself, and from then on that site's own privacy policy applies to it. A visitor who turns off "Play songs on profiles by themselves" in Settings loads it only by pressing play; before that press, those sites get nothing from the profile page. A Spotify song always loads only on a press. The song's volume and that choice are kept in the visitor's own browser, not sent to Echo.</p>
+  <h2>Profiles and the Community</h2>
+  <ul>
+    <li>A profile is optional and public. So are your public clips, your comments and your badges. Search engines can show them.</li>
+    <li>On <a href="/settings">your account page</a> you choose whether people can find your profile in search, whether your page shows followers and views, whether you are named in follower lists, and who can comment on your clips or write on your wall.</li>
+    <li>If you made your profile on or after 20 December 2026, you are named in the follower lists of people you follow until you turn that off. Older profiles are only named if they said yes.</li>
+    <li>Your invite link shows your name and picture to whoever opens it. The badges for invited friends show how many came, never who.</li>
+    <li>A profile can have a song from Spotify, SoundCloud or YouTube. On the website its player loads from that site when you open the profile, and that site's own privacy policy applies. If you turn off "Play songs on profiles by themselves", it only loads when you press play. Spotify always waits for a press.</li>
+    <li>Community inside the Echo app is off until you turn it on. While it is on and you have Home or a Community page open, Echo asks our server for the clips, games, pictures and people it shows, and for news on your own clips if you are signed in. We don't save what you looked at, except that playing a clip counts as a view. Which games you clip stays on your PC.</li>
+  </ul>
+
   <h2>Reports and moderation</h2>
-  <p>Anyone can report a share link or profile with the "Report" link on its page. We keep what was reported, the reason, the details you write and - only if you give it - your email, so a moderator can act on it and we can answer you. We don't keep your IP address with it (only a one-day code that stops the same report being sent twice). Reports are seen by Echo's moderators (volunteers chosen by us) and by us; moderators never see account emails. Reports are kept as long as needed to handle them and to show what was done. If sharing is paused for an account, we keep the reason and until when; moderators can write short notes about an account. Both go when the account is deleted.</p>
+  <ul>
+    <li>When somebody reports something, we keep what was reported, the reason, the details they wrote, and their email address if they gave one. We also keep a scrambled code made from the day and their IP address, so the same report isn't sent twice.</li>
+    <li>When a moderator acts, we write down what was done, to which @name and link, when and why. For a hidden comment that includes its first words. Moderators can also write notes about an account.</li>
+    <li>Reports and this list have no fixed end date. We keep them as long as we need them to handle reports and to show what was done. You can ask us to delete what is about you.</li>
+  </ul>
+
+  <h2>The Echo Discord server</h2>
+  <p>If you join our Discord server, Discord's own privacy policy applies there. Our moderation bot checks new messages for spam and scams, and doesn't keep normal messages.
+    It keeps warnings (your Discord ID, the reason, who gave it and when), the last day you posted, and what it did when it stopped a likely scam, with a fingerprint of the picture. These have no fixed end date. You can email us to ask what it has about you.</p>
+
+  <h2>Who can see your data</h2>
+  <ul>
+    <li><b>Other people</b> see what you make public or share by link.</li>
+    <li><b>Moderators</b> are volunteers we chose. They see reports, public profiles and comments, and the share links and moderation notes of an account they look at. They don't see email addresses or clips without a link.</li>
+    <li><b>A few trusted helpers</b> can also find an account by its name or Discord name, see its links, sign it out or delete it. They don't see email addresses either.</li>
+    <li><b>We</b> can see an account's email address, plan, storage, payments and when it was last used.</li>
+    <li><b>Authorities</b> get data only when the law requires it.</li>
+  </ul>
+
+  <h2>Companies we use</h2>
+  <ul>
+    <li><b>Cloudflare</b> hosts the website, the server, your clips and the account data, and passes on email sent to support.</li>
+    <li><b>Resend</b> sends our emails, such as sign-in codes and notices, and passes on the feedback you send from Echo.</li>
+    <li><b>Polar</b> sells the paid plans, with Stripe as its payment provider. It gets your payment and billing details under <a href="https://polar.sh/legal/privacy-policy" rel="noopener">its own privacy policy</a>. We never see your card details.</li>
+    <li><b>PayPal</b> handles tips on its own page, under its own privacy policy. It shows us the name, email and amount of the payment, never your card. We don't tell PayPal which Echo account a tip is for.</li>
+    <li><b>Discord</b> is used if you sign in with it or link it. We also get our own alerts in private Discord channels: reports, and the email addresses of new accounts when several come from one network in a week.</li>
+    <li><b>GitHub</b> hosts Echo's downloads and sees the IP address of whoever downloads.</li>
+  </ul>
+  <p>Some of these companies handle data outside the EU, mostly in the USA. Cloudflare uses the EU's Standard Contractual Clauses and the EU-US Data Privacy Framework for that.</p>
+
+  <h2>Why we may use your data</h2>
+  <ul>
+    <li><b>To give you what you asked for</b> (a contract): your account, clips, links, profile and paid plan.</li>
+    <li><b>Because we have a good reason that doesn't outweigh your rights</b> (legitimate interest): stopping abuse, moderation, server logs, backups, counting visits and installs, and the performance numbers and error messages. You can object to these.</li>
+    <li><b>Because you chose it</b> (consent): things that are off until you turn them on or send them, like linking Discord, feedback and logs. You can stop at any time.</li>
+    <li><b>Because the law says so</b>: when we have to keep or hand over something.</li>
+  </ul>
+
+  <h2>Deleting your data</h2>
+  <ul>
+    <li><b>A clip or link</b>: delete it in Echo or on <a href="/links">My links</a>.</li>
+    <li><b>Your profile</b>: deleting it removes your page, pictures, follows, likes, comments and wall, and takes your clips off the Community page. Your clips and share links stay.</li>
+    <li><b>Your account</b>: delete it on <a href="/settings">your account page</a> or in Echo (<b>Settings → Cloud → Delete account</b>). Your clips, links, profile, comments and account data are deleted at once.</li>
+  </ul>
+  <p>A few things stay after an account is deleted: backups for up to 30 days, a log you sent for up to 14 days, server logs for 7 days, the scrambled network code for up to 30 days,
+    reports and the list of what moderators did, emails you sent us, and what Polar and PayPal keep about payments.</p>
 
   <h2>Your rights</h2>
-  <p>You can ask to see, correct, download or delete your data, or object to how we use it. Email
-    <a href="mailto:support@echoclip.link">support@echoclip.link</a> from your account's email address and we will answer within 30 days.
-    Most of it you can do yourself on <a href="/settings">your account page</a>: change your email (a code goes to the new address, and the old one gets a note that it was changed), download your data, sign out everywhere else, or delete your account. There you also choose whether your profile shows in Community search and the weekly top list, whether it shows its followers and views, whether you are named in follower lists, and who can comment on your clips or write on your wall. You can delete clips yourself in Echo at any time. If you think we handle your data wrongly, you can complain to the Danish Data
-    Protection Agency (<a href="https://www.datatilsynet.dk" rel="noopener">Datatilsynet</a>).</p>
+  <p>Wherever you live, you can ask us to show, correct, delete or send you your data, to use less of it, or to stop using it for something you object to. Email
+    <a href="mailto:support@echoclip.link">support@echoclip.link</a> from your account's email address and we answer within 30 days.</p>
+  <p>On <a href="/settings">your account page</a> you can do most of it yourself: change your email address, download your data as one file, sign out everywhere else, or delete your account. You download the clips themselves in Echo.</p>
+  <p>If you think we handle your data wrongly, please tell us. You can also complain to the data protection authority in your country.</p>
 
   <h2>Children</h2>
-  <p>Echo Cloud is not meant for children under 13, and we don't knowingly create accounts for them.</p>
+  <p>Echo Cloud is not for children under 13, and we don't knowingly keep accounts for them. If you think a child under 13 has one, email us and we will delete it.</p>
 
   <h2>Changes</h2>
   <p>We may update this policy. The date at the top says when, and the policy on this page counts from then on.</p>

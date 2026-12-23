@@ -1,4 +1,6 @@
 // Echo's look, ported from ui/index.html (:root variables, .btn, .ib, .cgrp, .pill, kbd, tooltips, toasts).
+import { MenuIn, Moves } from "motion.slint";
+export { MenuIn, Twice } from "motion.slint";
 import { Focus } from "focus.slint"; // Esc on a Tab-focused button hands the keys back
 import { Tr } from "i18n.slint"; // app languages (src/i18n.rs)
 import { EdgeLight } from "edgelight.slint"; // the soft light on a menu's top edge
@@ -63,7 +65,7 @@ export global T {
     in-out property <bool> rgb-live;
     // 8 Dec 2026: Settings > Appearance > Animations (Echo's own, not Windows'): false = fades, slides and grows are
     // off (`enabled: T.motion`); progress bars and the seek bar still glide. Set from src/motion.rs.
-    in-out property <bool> motion: true;
+    in-out property <bool> motion <=> Moves.on;
     // the Record button's blinking dot: flipped every 0.5 s from Rust (rec_core.rs) while a long recording runs.
     // animation-tick() there redrew the whole window every frame for a dot that changes twice a second.
     in-out property <bool> blink;
@@ -71,6 +73,7 @@ export global T {
 
 // 24x24 stroke icons, the same paths as Echo's ui/index.html
 export global Ic {
+    out property <string> gear: "M12 9a3 3 0 1 0 0 6a3 3 0 1 0 0-6z M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z";
     // Discord's own mark, filled (Path fill), never drawn as a line
     out property <string> discord-logo: "M 20.317 4.3698 a 19.7913 19.7913 0 0 0 -4.8851 -1.5152 .0741 .0741 0 0 0 -.0785 .0371 c -.211 .3753 -.4447 .8648 -.6083 1.2495 -1.8447 -.2762 -3.68 -.2762 -5.4868 0 -.1636 -.3933 -.4058 -.8742 -.6177 -1.2495 a .077 .077 0 0 0 -.0785 -.037 19.7363 19.7363 0 0 0 -4.8852 1.515 .0699 .0699 0 0 0 -.0321 .0277 C .5334 9.0458 -.319 13.5799 .0992 18.0578 a .0824 .0824 0 0 0 .0312 .0561 c 2.0528 1.5076 4.0413 2.4228 5.9929 3.0294 a .0777 .0777 0 0 0 .0842 -.0276 c .4616 -.6304 .8731 -1.2952 1.226 -1.9942 a .076 .076 0 0 0 -.0416 -.1057 c -.6528 -.2476 -1.2743 -.5495 -1.8722 -.8923 a .077 .077 0 0 1 -.0076 -.1277 c .1258 -.0943 .2517 -.1923 .3718 -.2914 a .0743 .0743 0 0 1 .0776 -.0105 c 3.9278 1.7933 8.18 1.7933 12.0614 0 a .0739 .0739 0 0 1 .0785 .0095 c .1202 .099 .246 .1981 .3728 .2924 a .077 .077 0 0 1 -.0066 .1276 12.2986 12.2986 0 0 1 -1.873 .8914 .0766 .0766 0 0 0 -.0407 .1067 c .3604 .698 .7719 1.3628 1.225 1.9932 a .076 .076 0 0 0 .0842 .0286 c 1.961 -.6067 3.9495 -1.5219 6.0023 -3.0294 a .077 .077 0 0 0 .0313 -.0552 c .5004 -5.177 -.8382 -9.6739 -3.5485 -13.6604 a .061 .061 0 0 0 -.0312 -.0286 z M 8.02 15.3312 c -1.1825 0 -2.1569 -1.0857 -2.1569 -2.419 0 -1.3332 .9555 -2.4189 2.157 -2.4189 1.2108 0 2.1757 1.0952 2.1568 2.419 0 1.3332 -.9555 2.4189 -2.1569 2.4189 z m 7.9748 0 c -1.1825 0 -2.1569 -1.0857 -2.1569 -2.419 0 -1.3332 .9554 -2.4189 2.1569 -2.4189 1.2108 0 2.1757 1.0952 2.1568 2.419 0 1.3332 -.946 2.4189 -2.1568 2.4189 Z";
     out property <string> star: "M12 3.5l2.6 5.3 5.9.9-4.3 4.1 1 5.8L12 16.9l-5.2 2.7 1-5.8-4.3-4.1 5.9-.9z";
@@ -107,6 +110,7 @@ export global Ic {
     out property <string> scissors: "M6 3a3 3 0 1 0 0 6a3 3 0 1 0 0-6z M6 15a3 3 0 1 0 0 6a3 3 0 1 0 0-6z M20 4L8.1 15.9 M14.5 14.5L20 20 M8.1 8.1L12 12";
     out property <string> tidy: "M4 20h16 M7 20l2-9h6l2 9 M12 11V4";
     // 10 Nov: Home's Share link / Captions buttons
+    out property <string> people: "M9 11a3 3 0 1 0 0-6 3 3 0 0 0 0 6z M3.5 19a5.5 5.5 0 0 1 11 0 M16 5.3a3 3 0 0 1 0 5.5 M17.3 13.8a5.5 5.5 0 0 1 3.2 5.2";
     out property <string> link: "M10 14a4 4 0 0 0 5.66 0l3-3a4 4 0 0 0-5.66-5.66l-1 1 M14 10a4 4 0 0 0-5.66 0l-3 3a4 4 0 0 0 5.66 5.66l1-1";
     out property <string> cc: "M3 6h18v12H3z M7 13h3 M14 13h3 M7 10h10";
     // 3 Dec 2026: a handle to drag a row to another place (captions list)
@@ -494,17 +498,20 @@ component NoteView inherits Rectangle {
             horizontal-stretch: 1;
             vertical-alignment: center;
         }
+        // the divider and the button get full-height slots too and centre inside them: a layout ignores the y of
+        // its own children, so they sat at the top of a message that wraps to two or three lines (21 Dec 2026)
         if n.btn != "" && root.single: Rectangle {
-            y: (parent.height - self.height) / 2;
             width: 1phx;
-            height: 18px;
-            background: T.line;
+            Rectangle { y: (parent.height - self.height) / 2; height: 18px; background: T.line; }
         }
-        if n.btn != "": NoteAct {
-            y: (parent.height - self.height) / 2;
-            label: Tr.t(n.btn);
-            changed hov => { root.btn-hov = self.hov; }
-            clicked => { Notes.btn(n.id); }
+        if n.btn != "": Rectangle {
+            width: act.width;
+            act := NoteAct {
+                y: (parent.height - self.height) / 2;
+                label: Tr.t(n.btn);
+                changed hov => { root.btn-hov = self.hov; }
+                clicked => { Notes.btn(n.id); }
+            }
         }
     }
     box := VerticalLayout {
@@ -734,115 +741,6 @@ export component IconBtn inherits Rectangle {
     }
 }
 
-// The top bar's Record and Save clip: outlined, 36 px. The dot / icon sits in a 16 px box so both words start at
-// the same place. Record: a thin edge on a soft fill, red edge + text and a blinking dot while it records. Save
-// clip: a theme-coloured edge over a light tint of the gradient, filled with the gradient under the mouse.
-export component BarBtn inherits Rectangle {
-    in property <string> text;
-    in property <string> tip;
-    in property <bool> save;        // Save clip (else Record)
-    in property <bool> on;          // Record: a recording runs
-    in property <bool> enabled: true;
-    // 7 Dec 2026: Record gets a small arrow at its right end (and right-click) for its menu - "Record whole games"
-    // was only in Settings and a player had to ask whether Echo records whole sessions
-    in property <bool> menu;
-    out property <length> natural-w: hl.preferred-width;
-    callback clicked;
-    callback menu-clicked;
-    property <bool> hov: (ta.has-hover || mta.has-hover) && root.enabled;
-    property <color> red-text: T.bad.mix(T.text, 0.7);
-    height: 36px;
-    border-radius: T.r-m;
-    border-width: 1phx;
-    opacity: root.enabled ? 1 : 0.55;
-    border-color: root.save ? T.accent-text.with-alpha(root.hov ? 1 : 0.8)
-        : root.on ? T.bad.with-alpha(0.55) : T.text.with-alpha(root.hov ? 0.28 : 0.14);
-    // Record: a soft fill so it isn't an empty box; Save clip: a light tint of the theme gradient under its edge, a
-    // stronger tint under the mouse (7 Dec 2026: the full gradient on hover was far brighter than anything else in the bar)
-    background: root.save
-        ? (root.hov ? @linear-gradient(135deg, T.g0.with-alpha(0.4) 0%, T.g1.with-alpha(0.32) 55%, T.g2.with-alpha(0.38) 100%)
-            : @linear-gradient(135deg, T.g0.with-alpha(0.26) 0%, T.g1.with-alpha(0.2) 55%, T.g2.with-alpha(0.24) 100%))
-        : root.on ? T.bad.with-alpha(0.1) : T.text.with-alpha(root.hov ? 0.08 : 0.05);
-    animate border-color { duration: T.fade; enabled: T.motion && !T.rgb-live; }
-    property <color> fg: root.save ? (root.hov ? T.text : T.accent-text.mix(T.text, 0.75)) : root.on ? root.red-text : T.text;
-    ta := TouchArea {
-        mouse-cursor: root.enabled ? pointer : default;
-        clicked => {
-            if (root.enabled) {
-                root.clicked();
-            }
-        }
-        pointer-event(e) => {
-            if (root.menu && e.button == PointerEventButton.right && e.kind == PointerEventKind.up) {
-                root.menu-clicked();
-            }
-        }
-    }
-    // the arrow's own click area (on top of the button's)
-    mta := TouchArea {
-        x: parent.width - self.width;
-        width: root.menu ? 30px : 0px;
-        mouse-cursor: pointer;
-        clicked => { root.menu-clicked(); }
-    }
-    TipArea {
-        text: root.tip;
-        hover: ta.has-hover && root.enabled && !ta.pressed;
-    }
-    hl := HorizontalLayout {
-        padding-left: 14px;
-        // Record's arrow sits outside the layout, at the right edge (7 Dec 2026: no line before it; inside the
-        // layout it was centred with the word and stood far from the edge)
-        padding-right: root.menu ? 32px : 14px;
-        spacing: 8px;
-        alignment: center;
-        transform-scale: ta.pressed && root.enabled ? 0.96 : 1;
-        animate transform-scale { duration: 90ms; enabled: T.motion; }
-        Rectangle {
-            width: 16px;
-            if !root.save: Rectangle {
-                width: 9px;
-                height: 9px;
-                border-radius: self.height / 2;
-                background: T.bad;
-                opacity: root.on && T.blink ? 0.2 : 1;
-            }
-            // instant replay: a circle-arrow round a play sign
-            if root.save: Icon {
-                width: 17px;
-                height: 17px;
-                stroke-width: 1.8px;
-                commands: "M4 12a8 8 0 1 0 2.4-5.7 M6.4 2.8v3.5h3.5";
-                stroke: root.fg;
-            }
-            if root.save: Icon {
-                width: 17px;
-                height: 17px;
-                stroke-width: 1.4px;
-                commands: "M10.4 9.4v5.2l4.3-2.6z";
-                stroke: root.fg;
-                fill: root.fg;
-            }
-        }
-        Text {
-            text: root.text;
-            vertical-alignment: center;
-            font-size: T.fs-m;
-            font-weight: 600 + T.fw;
-            color: root.fg;
-        }
-    }
-    if root.menu: Icon {
-        x: parent.width - self.width - 11px;
-        y: (parent.height - self.height) / 2;
-        width: 12px;
-        height: 12px;
-        stroke-width: 1.8px;
-        commands: Ic.down;
-        stroke: root.fg.with-alpha(mta.has-hover ? 1 : 0.7);
-    }
-}
-
 // Echo's .btn: 36 px, radius 10, border; .primary = gradient; .danger = red on hover; icon-only = square
 export component Btn inherits Rectangle {
     in property <string> text;
@@ -894,7 +792,7 @@ export component Btn inherits Rectangle {
     drop-shadow-blur: primary && !flat ? 20px : 0;
     drop-shadow-offset-y: primary && !flat ? 6px : 0;
     drop-shadow-color: T.accent.with-alpha(primary && hov ? 0.45 : 0.25);
-    animate background, border-color { duration: T.fade; enabled: T.motion && !T.rgb-live; }
+    animate background, border-color, drop-shadow-color { duration: T.fade; enabled: T.motion && !T.rgb-live; }
     property <color> fg: text-color != transparent ? text-color : brand != transparent ? white : primary ? T.on-accent : active ? T.hi-text : danger && hov ? T.bad : T.text;
     // Tab reaches the button (never a click: the page keeps the keys), Enter / Space press it, Echo's
     // :focus-visible ring (2 px accent2, 2 px out)
@@ -942,19 +840,25 @@ export component Btn inherits Rectangle {
         hover: root.hov && !ta.pressed;
         above: root.tip-above;
     }
-    // brightness on hover for the primary button
-    if root.primary && root.hov: Rectangle {
-        border-radius: T.r-m;
-        background: #ffffff1c;
+    // the main button under the mouse: lighter, with a soft ring. Both fade like the outline buttons' edge; a gradient can't
+    // fade by itself, and these used to jump in at once (22 Dec 2026)
+    if root.primary: Rectangle {
+        border-top-left-radius: root.border-top-left-radius;
+        border-bottom-left-radius: root.border-bottom-left-radius;
+        border-top-right-radius: root.border-top-right-radius;
+        border-bottom-right-radius: root.border-bottom-right-radius;
+        background: white.with-alpha(root.hov ? 0.15 : 0);
+        animate background { duration: T.fade; enabled: T.motion; }
     }
-    if root.primary && root.hov: Rectangle {
+    if root.primary: Rectangle {
         x: -3px;
         y: -3px;
         width: root.width + 6px;
         height: root.height + 6px;
         border-radius: T.r-m + 3px;
         border-width: 3px;
-        border-color: T.accent.with-alpha(0.22);
+        border-color: T.accent.with-alpha(root.hov ? 0.22 : 0);
+        animate border-color { duration: T.fade; enabled: T.motion; }
     }
     hl := HorizontalLayout {
         padding-left: root.text == "" ? 0 : (root.small ? 11px : 15px);
@@ -1156,6 +1060,8 @@ export component MenuRow inherits Rectangle {
     in property <bool> tick-room;
     in property <string> badge; // e.g. "default"
     in property <bool> dim;     // greyed out and not clickable
+    in property <string> icon;  // in front of the words
+    in property <bool> red;     // takes something away for good
     callback clicked;
     callback right-clicked;
     height: 36px;
@@ -1186,10 +1092,11 @@ export component MenuRow inherits Rectangle {
             stroke-width: 2.2px;
             opacity: root.on ? 1 : 0;
         }
+        if root.icon != "": Icon { y: (parent.height - self.height) / 2; width: 18px; height: 18px; commands: root.icon; stroke: root.red ? T.bad : T.muted; }
         Text {
             text: root.text;
             font-size: T.fs-m;
-            color: T.text;
+            color: root.red ? T.bad : T.text;
             vertical-alignment: center;
             overflow: elide; // a long name (mic, deep folder) ends in … instead of running out
         }
@@ -1379,7 +1286,7 @@ component CopyTile inherits Rectangle {
 
 // Echo's copy menu (sizes for Discord) - real (copy.rs). Four tiles (click = copy, right-click = the default)
 // and a Custom size row.
-export component CopyMenuBody inherits Rectangle {
+export component CopyMenuBody inherits MenuIn {
     in property <string> size-text;
     callback picked(string);
     callback cancel();      // Esc in the Custom box (close the menu)

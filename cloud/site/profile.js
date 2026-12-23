@@ -6,6 +6,12 @@ window.echoOnAccount = window.echoOnAccount || ((fn) => { if (window.echoAccount
 (() => {
   const b = document.getElementById("fbtn");
   if (!b) return;
+  // back from the Customise page: the page as it was before the save isn't shown again (customize.js renew)
+  if (window.addEventListener) window.addEventListener("pageshow", (e) => {
+    let saved = 0;
+    try { saved = Number(localStorage.getItem("echo_page_saved")) || 0; } catch { /* private window */ }
+    if (e.persisted && saved > performance.timeOrigin) location.reload();
+  });
   let api = null, on = false;
   const FLAG = "M6 21V4 M6 5c4-2.5 8 2 12 0v8.5c-4 2-8-2.5-12 0", h = b.dataset.h;
   const more = document.getElementById("more") && window.echoMenu ? echoMenu(document.getElementById("more")) : null;
@@ -39,7 +45,9 @@ window.echoOnAccount = window.echoOnAccount || ((fn) => { if (window.echoAccount
     more.part("safe", { items: [{ label: is ? `Unblock ${name}` : `Block ${name}`, icon: "M5.6 5.6l12.8 12.8 M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18z", act: async () => {
       if (!is && await echoAsk(`Block ${name}?`, "They can't like or comment on your clips or your wall anymore and stop following you. You can undo it here.", ["Cancel", "Block"]) !== 1) return;
       const r = await api("POST", "/block", { handle: h, on: !is }).catch(() => ({ ok: false }));
-      if (r.ok) block(!is); else { more.note("safe", `<b class="bad">That didn't work. Try again in a moment.</b>`); more.open(true); }
+      if (r.status === 401) return window.echoSignedOut();
+      // blocking ends the following in both directions on the server, so the button and the number say so too
+      if (r.ok) { block(!is); if (!is && on) { step(false); memo(false); } } else { more.note("safe", `<b class="bad">That didn't work. Try again in a moment.</b>`); more.open(true); }
     } }, report] });
   }
   // the background loop: only on a wide screen and without reduced motion (phones keep the still picture: data and battery)
@@ -140,6 +148,7 @@ window.echoOnAccount = window.echoOnAccount || ((fn) => { if (window.echoAccount
       try {
         const r = await fetch(path, { method, headers: { "content-type": "application/json", ...(token ? { authorization: "Bearer " + token } : {}) }, body: body ? JSON.stringify(body) : undefined });
         const y = await r.json().catch(() => ({}));
+        if (r.status === 401 && method === "POST" && token) window.echoSignedOut();   // the session ended
         return r.ok ? { y } : { no: y.error || "That didn't work. Try again in a moment.", need: y.need, status: r.status };
       } catch { return { no: "Couldn't reach echoclip.link. Try again in a moment." }; }
     };
@@ -158,29 +167,44 @@ window.echoOnAccount = window.echoOnAccount || ((fn) => { if (window.echoAccount
     echoOnAccount((e) => talk.setMe(e.detail.me));
     load();
   }
-  b.addEventListener("click", async () => {
-    if (api) {
-      // it changes at once (followfx.js) and goes back if the server says no
-      const step = (to) => {
-        on = to; show(true);
-        if (count && /^\d+$/.test(count.textContent)) {
-          const c = Math.max(0, Number(count.textContent) + (on ? 1 : -1));
-          if (window.echoRollFx) window.echoRollFx(count, c, on); else count.textContent = c;
-          // the number's column keeps its widest width, so "followers" -> "follower" doesn't shift the row
-          const col = count.parentElement, w = col.offsetWidth;
-          count.nextSibling.textContent = c === 1 ? "follower" : "followers";
-          col.style.minWidth = Math.max(w, col.offsetWidth) + "px";
-        }
-      };
-      b.disabled = true;
-      step(!on);
-      const r = await api("POST", "/follow", { handle: b.dataset.h, on }).catch(() => ({ ok: false }));
-      b.disabled = false;
-      if (!r.ok) step(!on); else memo(on);
-      return;
+  // follow or not, with the followers number next to it
+  function step(to) {
+    on = to; show(true);
+    if (count && /^\d+$/.test(count.textContent)) {
+      const c = Math.max(0, Number(count.textContent) + (on ? 1 : -1));
+      if (window.echoRollFx) window.echoRollFx(count, c, on); else count.textContent = c;
+      // the number's column keeps its widest width, so "followers" -> "follower" doesn't shift the row
+      const col = count.parentElement, w = col.offsetWidth;
+      count.nextSibling.textContent = c === 1 ? "follower" : "followers";
+      col.style.minWidth = Math.max(w, col.offsetWidth) + "px";
     }
+  }
+  b.addEventListener("click", async () => {
+    let token = "";
+    try { token = localStorage.getItem("echo_site_token") || ""; } catch { /* private window */ }
     // not signed in: sign in first, then back here to press Follow (following lives on the site, not in the app)
-    location.href = "/signin?next=" + encodeURIComponent(location.pathname);
+    if (!token) { location.href = "/signin?next=" + encodeURIComponent(location.pathname); return; }
+    const want = !on;
+    b.disabled = true;
+    if (!api) {
+      // signed in, but who I am didn't come yet: ask again. The sign-in page would only send me straight back here
+      const who = await (window.echoAccountAgain ? window.echoAccountAgain() : Promise.reject(new Error("no account.js"))).catch(() => undefined);
+      await 0;   // the answer draws the button first (echoOnAccount above)
+      if (!api) {
+        b.disabled = false;
+        if (who === null) window.echoSignedOut(); else if (b.isConnected) window.echoTell(b, "Couldn't reach echoclip.link. Try again in a moment.");
+        return;
+      }
+    }
+    if (on === want) { b.disabled = false; return; }   // it was so already
+    // it changes at once (followfx.js) and goes back if the server says no
+    step(want);
+    const r = await api("POST", "/follow", { handle: h, on }).catch(() => ({ ok: false }));
+    b.disabled = false;
+    if (r.status === 401) return window.echoSignedOut();
+    if (r.ok) return memo(on);
+    step(!want);
+    window.echoTell(b, (r.x && r.x.error) || "That didn't work. Try again in a moment.");
   });
 })();
 
@@ -231,7 +255,10 @@ window.echoOnAccount = window.echoOnAccount || ((fn) => { if (window.echoAccount
   const row = document.querySelector(".song");
   if (!row) return;
   const store = (k, v) => { try { if (v === undefined) return localStorage.getItem(k); localStorage.setItem(k, v); } catch { /* private window */ } return null; };
-  const auto = store("echo_song_auto") !== "0";
+  // paused in Customise's preview: it stays quiet there when a save draws the preview again
+  const pv = new URLSearchParams(location.search).has("preview");
+  const quiet = (v) => { try { if (!pv) return false; if (v !== undefined) sessionStorage.setItem("echo_song_pv", v ? "1" : "0"); return sessionStorage.getItem("echo_song_pv") === "1"; } catch { return false; } };
+  const auto = store("echo_song_auto") !== "0" && !quiet();
   const kept = Number(store("echo_song_vol"));
   let vol = store("echo_song_vol") !== null && kept >= 0 && kept <= 100 ? kept : 60, before = vol || 60;
   const name = row.querySelector("b").textContent, frame = row.dataset.frame || "";
@@ -300,7 +327,7 @@ window.echoOnAccount = window.echoOnAccount || ((fn) => { if (window.echoAccount
       a.addEventListener("pause", face);
       a.addEventListener("timeupdate", draw);
       a.addEventListener("loadedmetadata", draw);
-      b.addEventListener("click", () => { started = true; if (a.paused) a.play().catch(() => {}); else a.pause(); });
+      b.addEventListener("click", () => { started = true; quiet(!a.paused); if (a.paused) a.play().catch(() => {}); else a.pause(); });
       tl.addEventListener("pointerdown", (e) => {
         const at = (ev) => { const r = tl.getBoundingClientRect(); if (a.duration) { a.currentTime = a.duration * Math.min(1, Math.max(0, (ev.clientX - r.left) / r.width)); draw(); } };
         // no text selection and no browser drag: after play / pause a press here could pick up selected text ("VOL")
@@ -358,6 +385,6 @@ window.echoOnAccount = window.echoOnAccount || ((fn) => { if (window.echoAccount
     addEventListener("pointerdown", first, true);
     addEventListener("keydown", first, true);
   } else {
-    row.querySelector(".song__b").addEventListener("click", () => open(true), { once: true });
+    row.querySelector(".song__b").addEventListener("click", () => { quiet(false); open(true); }, { once: true });
   }
 })();

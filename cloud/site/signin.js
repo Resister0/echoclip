@@ -3,7 +3,7 @@
   const $ = (id) => document.getElementById(id), KEY = "echo_site_token";
   // back to where the person came from, only ever a page of this site
   const want = new URLSearchParams(location.search).get("next") || "";
-  const next = /^\/(?![\/\\])[\w\-./?=%&@]*$/.test(want) && !/^\/signin/.test(want) ? want : "/";
+  const next = /^\/(?![\/\\])[\w\-./?=%&@#]*$/.test(want) && !/^\/signin/.test(want) ? want : "/";
   let email = "";
   const err = (t) => { $("si-err").textContent = t || ""; };
   const send = async (path, b) => {

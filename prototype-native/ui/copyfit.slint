@@ -3,6 +3,7 @@
 // popup's Expires row (the same Seg chips) and are remembered (settings fit_res / fit_fps, copy.rs).
 import { T, CopyCfg } from "theme.slint";
 import { Seg } from "cloud.slint";
+import { SegBox } from "segs.slint";
 import { Tr } from "i18n.slint"; // app languages (src/i18n.rs)
 
 // one row: the label on the left (as wide as the wider of the two labels, so both boxes line up), the chips in a box
@@ -21,16 +22,9 @@ component FitRow inherits HorizontalLayout {
         color: T.dim;
         vertical-alignment: center;
     }
-    Rectangle {
+    SegBox {
         horizontal-stretch: 1;
-        border-radius: T.r-m;
-        border-width: 1phx;
-        border-color: T.line;
-        HorizontalLayout {
-            padding: T.inset;
-            spacing: 2px;
-            @children
-        }
+        @children
     }
 }
 

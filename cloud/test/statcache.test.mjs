@@ -27,6 +27,18 @@ test("made once, then kept; an old copy is served while a new one is made", asyn
   assert.deepEqual(await kept(env, ctx, "k", 600, compute, { nowS: 2300 + 86400 }), { v: { n: 3 }, age: 0 });
 });
 
+test("numbers that never make the page wait: a copy from last week at once, the new one after the answer", async () => {
+  const env = { DB: d1() }, jobs = [], ctx = { waitUntil: (p) => jobs.push(p) };
+  let n = 0;
+  const compute = async () => ({ n: ++n }), later = { tooOld: Infinity, after: 30 };
+  await kept(env, ctx, "k", 600, compute, { ...later, nowS: 1000 });
+  assert.deepEqual(await kept(env, ctx, "k", 600, compute, { ...later, nowS: 1000 + 7 * 86400 }), { v: { n: 1 }, age: 7 * 86400 });
+  await new Promise((r) => { setTimeout(r, 5); });
+  assert.equal(n, 1, "its queries wait until the answer is out");
+  await Promise.all(jobs);
+  assert.equal(n, 2);
+});
+
 test("timings for the Server-Timing header", async () => {
   const T = [];
   assert.equal(await timed(T, "perf", Promise.resolve(5)), 5);

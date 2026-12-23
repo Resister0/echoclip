@@ -91,6 +91,12 @@ pub fn last_line(what: &str) -> String {
     t.lines().rev().find(|l| l.starts_with(what)).unwrap_or("").to_string()
 }
 
+/// A failed save's text, with ffmpeg's last words when ffmpeg was asked. With an empty buffer it never was: the line in
+/// the log is from an earlier save, and "s302m frame has invalid header" looked like a new error (22 Dec 2026).
+pub fn save_text(e: &str, ffmpeg: impl FnOnce() -> String) -> String {
+    if e.to_lowercase().starts_with("buffer") { e.to_string() } else { format!("{e}\n{}", ffmpeg()) }
+}
+
 // A crash is told at the next start: the panic hook only leaves its words.
 fn crash_file() -> PathBuf {
     echo_core::recorder::app_dir_pub().join("crash-words")
@@ -142,6 +148,14 @@ mod tests {
             assert_eq!(clean(t), None, "{t}");
         }
         assert!(clean("Recorder failed to start: no video encoder worked on this PC").is_some());
+    }
+
+    #[test]
+    fn an_empty_buffer_brings_no_old_ffmpeg_line() {
+        let old = || "save: ffmpeg: [s302m] frame has invalid header".to_string();
+        let e = "Buffer is empty - recording isn't running. Check the ffmpeg log.";
+        assert_eq!(save_text(e, old), e);
+        assert_eq!(save_text("ffmpeg failed to join the clip", old), "ffmpeg failed to join the clip\nsave: ffmpeg: [s302m] frame has invalid header");
     }
 
     #[test]

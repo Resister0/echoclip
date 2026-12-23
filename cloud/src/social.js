@@ -1,9 +1,13 @@
 // Public clips, likes and comments. A clip is public only when its owner says so; a share link stays what it was, a link
 // for the people who have it. Writing needs a profile, an age of 13 or more and an account that isn't suspended.
-import { badgeClass, staffBadges } from "./badges.js";
-import { nameLook } from "./theme.js";
+import { lookFree, markOf, staffBadges } from "./badges.js";
+import { smallFrame } from "./applook.js";
+import { book } from "./badgebook.js";
+import { nameInk, nameLook } from "./theme.js";
 import { checkComment, checkWords, suspendedText, suspension } from "./mod.js";
-import { TEXT_COLUMNS, folderGame, saveText, textOf, titleOf } from "./cliptext.js";
+import { isGame } from "./ranks.js";
+import { TEXT_COLUMNS, folderGame, textOf, textSave, titleOf } from "./cliptext.js";
+import { extras } from "./extras.js";
 const now = () => Math.floor(Date.now() / 1000);
 const DAY = 86400;
 export const AGE = 13;
@@ -38,16 +42,20 @@ const rowsOf = async (env, sql, ...v) => ((await env.DB.prepare(sql).bind(...v).
 /// a public clip that can be seen right now; one "?" = the time
 export const LIVE = "s.public = 1 AND s.hidden = 0 AND s.gate IS NULL AND s.kind != 'image' AND (s.expires = 0 OR s.expires > ?)";
 export const isPublic = (row) => row.public === 1 && !row.hidden && !row.gate;
-const CARD = "s.id, s.slug, s.title, s.key, s.game, s.dur, s.thumb, s.views, s.likes, s.comments, s.public_at, p.handle, p.name AS pname, p.avatar, p.color, p.color2, p.grad, p.theme";
+/// a person in a list: what their name and the frame around their picture are drawn from. sup = Echo Premium
+export const WHO = "p.handle, p.name AS pname, p.avatar, p.color, p.color2, p.grad, p.ring, p.ringstyle, p.theme, p.user_id AS uid, (SELECT x.polar_sub IS NOT NULL FROM users x WHERE x.id = p.user_id) AS sup";
+const CARD = `s.id, s.slug, s.title, s.key, s.game, s.dur, s.thumb, s.views, s.likes, s.comments, s.public_at, ${WHO}`;
 const FROM = "FROM shares s JOIN profiles p ON p.user_id = s.user_id";
 
 // ----- the Community page -----
 /// icon = the game's own icon (from the game's program, sent by Echo for Echo Cloud): the one most people with public clips of
 /// that game have; pic = a clip's picture when nobody's Echo sent an icon
-export const games = (env) => rowsOf(env, `SELECT s.game, COUNT(*) AS n, MAX(CASE WHEN s.thumb THEN s.id END) AS pic,
+export const gamesAll = (env) => rowsOf(env, `SELECT s.game, COUNT(*) AS n, COUNT(DISTINCT s.user_id) AS people, MAX(CASE WHEN s.thumb THEN s.id END) AS pic,
   (SELECT gi.hash FROM game_icons gi WHERE gi.k = lower(trim(s.game)) AND gi.user_id IN (SELECT x.user_id FROM shares x WHERE x.public = 1 AND x.hidden = 0 AND x.game = s.game)
     GROUP BY gi.hash ORDER BY COUNT(*) DESC, MIN(gi.updated) LIMIT 1) AS icon
-  ${FROM} WHERE ${LIVE} AND s.game != '' GROUP BY s.game ORDER BY n DESC, s.game LIMIT 12`, now());
+  ${FROM} WHERE ${LIVE} AND s.game != '' GROUP BY s.game ORDER BY n DESC, s.game LIMIT 500`, now());
+/// the website's game tiles: only what counts as a game (ranks.js)
+export const games = async (env) => (await gamesAll(env)).filter(isGame).slice(0, 12);
 /// one game's icon (as games() picks it), "" when nobody's Echo sent one - for a clip's own page and the cards next to it
 export async function gameIconOf(env, game) {
   if (!game) return "";
@@ -70,7 +78,7 @@ export async function find(env, q, { people = 8, clips = 24, games = 6 } = {}) {
       (SELECT gi.hash FROM game_icons gi WHERE gi.k = lower(trim(s.game)) AND gi.user_id IN (SELECT x.user_id FROM shares x WHERE x.public = 1 AND x.hidden = 0 AND x.game = s.game)
         GROUP BY gi.hash ORDER BY COUNT(*) DESC, MIN(gi.updated) LIMIT 1) AS icon
       ${FROM} WHERE ${LIVE} AND s.game LIKE ? ESCAPE '\\' GROUP BY s.game ORDER BY n DESC, s.game LIMIT ?`, t, w, games),
-    rowsOf(env, `SELECT p.handle, p.name AS pname, p.avatar, p.color, p.color2, p.grad, p.theme, (SELECT COUNT(*) FROM shares s WHERE s.user_id = p.user_id AND ${LIVE}) AS n
+    rowsOf(env, `SELECT ${WHO}, (SELECT COUNT(*) FROM shares s WHERE s.user_id = p.user_id AND ${LIVE}) AS n
       FROM profiles p WHERE (p.handle LIKE ? ESCAPE '\\' OR p.name LIKE ? ESCAPE '\\') AND p.listed = 1 AND ${SHOWN}
       ORDER BY p.handle = ? DESC, lower(p.name) = ? DESC, n DESC, p.handle LIMIT ?`, t, h, w, t, low, low, people),
     rowsOf(env, `SELECT ${CARD} ${FROM} WHERE ${LIVE} AND ${SHOWN} AND (s.title LIKE ? ESCAPE '\\' OR (COALESCE(s.title, '') = '' AND s.key LIKE ? ESCAPE '\\'))
@@ -78,22 +86,23 @@ export async function find(env, q, { people = 8, clips = 24, games = 6 } = {}) {
   ]);
   return { q, games: g, people: p, clips: c };
 }
-/// sort: "new", "top" (all time) or "week"
-export async function list(env, { sort = "new", game = "", page = 1, limit = PAGE, user = "", not = "" } = {}) {
+/// sort: "new", "top" (all time), "month" or "best" (likes count more than views); days = only clips posted since then
+export async function list(env, { sort = "new", game = "", page = 1, limit = PAGE, user = "", not = "", days = 0 } = {}) {
   const where = [LIVE], args = [now()];
   if (game) { where.push("s.game = ?"); args.push(game); }
   if (user) { where.push("s.user_id = ?"); args.push(user); }
   if (not) { where.push("s.id != ?"); args.push(not); }
-  if (sort === "week") { where.push("s.public_at > ?"); args.push(now() - 7 * DAY); }
-  const by = { new: "s.public_at DESC", old: "s.public_at ASC", likes: "s.likes DESC, s.public_at DESC", views: "s.views DESC, s.public_at DESC" }[sort] || "s.views + s.likes * 5 DESC, s.public_at DESC";
+  if (days) { where.push("s.public_at > ?"); args.push(now() - days * DAY); }
+  if (sort === "month") { where.push("s.public_at > ?"); args.push(now() - 30 * DAY); }
+  const by = { new: "s.public_at DESC", old: "s.public_at ASC", likes: "s.likes DESC, s.public_at DESC", views: "s.views DESC, s.public_at DESC", month: "s.views DESC, s.likes DESC, s.public_at DESC" }[sort] || "s.views + s.likes * 5 DESC, s.public_at DESC";
   return rowsOf(env, `SELECT ${CARD} ${FROM} WHERE ${where.join(" AND ")} ORDER BY ${by} LIMIT ? OFFSET ?`, ...args, limit + 1, (page - 1) * limit);
 }
 const NOT_SUSPENDED = "NOT EXISTS (SELECT 1 FROM suspended u WHERE u.user_id = c.user_id AND (u.until IS NULL OR u.until = 0 OR u.until > ?))";
 /// how many clips became public in the last 7 days, and from how many people
 export const weekSize = (env) => env.DB.prepare(`SELECT COUNT(*) AS n, COUNT(DISTINCT s.user_id) AS people ${FROM} WHERE ${LIVE} AND s.public_at > ?`).bind(now(), now() - 7 * DAY).first();
-/// who made the most-liked public clips in the last 7 days (in one game, or all)
-export const activeWeek = (env, { game = "", limit = 5 } = {}) => rowsOf(env, `SELECT p.handle, p.name AS pname, p.avatar, p.color, p.color2, p.grad, p.theme, COUNT(*) AS n, SUM(s.likes) AS likes ${FROM}
-  WHERE ${LIVE} AND p.listed = 1 AND s.public_at > ?${game ? " AND s.game = ?" : ""} GROUP BY s.user_id ORDER BY SUM(s.likes) DESC, COUNT(*) DESC LIMIT ?`, now(), now() - 7 * DAY, ...(game ? [game] : []), limit);
+/// who made the most-liked public clips in the last days (in one game, or all)
+export const activeWeek = (env, { game = "", limit = 5, days = 7 } = {}) => rowsOf(env, `SELECT ${WHO}, COUNT(*) AS n, SUM(s.likes) AS likes ${FROM}
+  WHERE ${LIVE} AND p.listed = 1 AND s.public_at > ?${game ? " AND s.game = ?" : ""} GROUP BY s.user_id ORDER BY SUM(s.likes) DESC, COUNT(*) DESC LIMIT ?`, now(), now() - days * DAY, ...(game ? [game] : []), limit);
 /// the clips people are talking about: the newest comment first, like the threads of a forum
 export const talked = (env, { game = "", limit = 6 } = {}) => rowsOf(env, `SELECT ${CARD}, MAX(c.at) AS last, COUNT(c.id) AS said, COUNT(DISTINCT c.user_id) AS people ${FROM}
   JOIN comments c ON c.share_id = s.id AND c.hidden = 0
@@ -134,13 +143,13 @@ export async function setBlock(env, user, handle, on) {
     env.DB.prepare("DELETE FROM follows WHERE (follower = ?1 AND followee = ?2) OR (follower = ?2 AND followee = ?1)").bind(p.user_id, user.id),
   ]);
   // their comments on my clips are hidden from now on (commentList), so the numbers on my clips change too
-  for (const r of await rowsOf(env, "SELECT DISTINCT c.share_id AS id FROM comments c JOIN shares s ON s.id = c.share_id WHERE c.user_id = ? AND s.user_id = ? LIMIT 200", p.user_id, user.id)) await recount(env, r.id);
+  await recountBy(env, p.user_id, user.id);
   return { ok: true };
 }
 
 // ----- making a clip public -----
 /// b = { id, public?, talk?, title?, about?, game? }; gameOf = the game's name from the clip's folder, for when nobody typed one. The title and the
-/// description are checked with the rest, so a clip never goes up without the words that were typed for it
+/// description are checked with the rest and everything is saved in one go, so a clip never goes up without the words that were typed for it
 export async function setPublic(env, user, b, gameOf, allow) {
   const row = await env.DB.prepare("SELECT * FROM shares WHERE id = ? AND user_id = ? AND kind != 'image'").bind(String(b.id || ""), user.id).first();
   if (!row || (row.expires && row.expires < now())) return bad("That link is gone", 404);
@@ -150,8 +159,9 @@ export async function setPublic(env, user, b, gameOf, allow) {
   if (paused) return bad(suspendedText(paused), 403);
   const text = await textOf(row, b, b.public === true || row.public === 1 ? (t) => checkWords(env, row.id, t) : null, now(), (g) => knownGame(env, g));
   if (text.error) return bad(text.error);
-  if (b.talk !== undefined) await env.DB.prepare("UPDATE shares SET talk = ? WHERE id = ?").bind(b.talk ? 1 : 0, row.id).run();
-  if (b.public === false && row.public === 1) await env.DB.prepare("UPDATE shares SET public = 0 WHERE id = ?").bind(row.id).run();
+  const save = [];
+  if (b.talk !== undefined) save.push(env.DB.prepare("UPDATE shares SET talk = ? WHERE id = ?").bind(b.talk ? 1 : 0, row.id));
+  if (b.public === false && row.public === 1) save.push(env.DB.prepare("UPDATE shares SET public = 0 WHERE id = ?").bind(row.id));
   if (b.public === true && row.public !== 1) {
     if (row.public < 0) return bad("A moderator took this clip off the Community page. Questions: support@echoclip.link", 403);
     if (row.hidden) return bad("This link was taken down", 403);
@@ -159,10 +169,11 @@ export async function setPublic(env, user, b, gameOf, allow) {
     const no = (await mayWrite(env, user)) || (await checkWords(env, row.id, [text.set.title ?? row.title, text.set.about ?? row.about, text.set.game ?? row.game].filter(Boolean).join("\n")));
     if (no) return typeof no === "string" ? bad(no) : no;
     if (!(await allow(env, `public:${user.id}`, 25, DAY))) return bad("That's a lot of clips for one day. Try again tomorrow", 429);
-    await env.DB.prepare("UPDATE shares SET public = 1, public_at = CASE WHEN public_at = 0 THEN ? ELSE public_at END, game = ? WHERE id = ?").bind(now(), text.set.game ?? row.game ?? String(gameOf(row) || "").slice(0, 60), row.id).run();
-    open = null;
+    save.push(env.DB.prepare("UPDATE shares SET public = 1, public_at = CASE WHEN public_at = 0 THEN ? ELSE public_at END, game = ? WHERE id = ?").bind(now(), text.set.game ?? row.game ?? String(gameOf(row) || "").slice(0, 60), row.id));
   }
-  await saveText(env, row.id, text.set);
+  save.push(...textSave(env, row.id, text.set));
+  if (save.length) await env.DB.batch(save);
+  if (b.public === true) open = null;
   const r = await env.DB.prepare("SELECT public, talk, title, about, game, key FROM shares WHERE id = ?").bind(row.id).first();
   return { ok: true, public: r.public === 1, talk: !!r.talk, title: titleOf(r), about: r.about || "", game: r.game ?? gameOf(r) };
 }
@@ -176,11 +187,14 @@ export async function like(env, user, id, on) {
   const paused = await suspension(env, user.id);
   if (paused) return bad(suspendedText(paused), 403);
   if (on !== false && (await blockedBy(env, row.user_id, user.id))) return bad("You can't do that here", 403);
-  if (on === false) await env.DB.prepare("DELETE FROM likes WHERE share_id = ? AND user_id = ?").bind(id, user.id).run();
-  else await env.DB.prepare("INSERT OR IGNORE INTO likes (share_id, user_id, at) VALUES (?, ?, ?)").bind(id, user.id, now()).run();
-  await env.DB.prepare("UPDATE shares SET likes = (SELECT COUNT(*) FROM likes WHERE share_id = shares.id) WHERE id = ?").bind(id).run();
-  const r = await env.DB.prepare("SELECT likes FROM shares WHERE id = ?").bind(id).first();
-  return { ok: true, liked: on !== false, likes: r.likes };
+  // the like and the clip's number go together, so an error means neither happened
+  const done = await env.DB.batch([
+    on === false ? env.DB.prepare("DELETE FROM likes WHERE share_id = ? AND user_id = ?").bind(id, user.id)
+      : env.DB.prepare("INSERT OR IGNORE INTO likes (share_id, user_id, at) VALUES (?, ?, ?)").bind(id, user.id, now()),
+    env.DB.prepare("UPDATE shares SET likes = (SELECT COUNT(*) FROM likes WHERE share_id = shares.id) WHERE id = ?").bind(id),
+    env.DB.prepare("SELECT likes FROM shares WHERE id = ?").bind(id)]);
+  const r = (done[2].results || [])[0];   // none when the link went away in that moment
+  return { ok: true, liked: on !== false, likes: (r && r.likes) || 0 };
 }
 /// where a comment can be: a public clip (its id) or a profile wall ("@" + the owner's user id, see wall.js).
 /// { owner, talk } or null when it's gone
@@ -197,15 +211,29 @@ export async function commentLike(env, user, cid, on) {
   if (!row) return bad("That comment is gone", 404);
   const paused = await suspension(env, user.id);
   if (paused) return bad(suspendedText(paused), 403);
-  if (on === false) await env.DB.prepare("DELETE FROM comment_likes WHERE comment_id = ? AND user_id = ?").bind(cid, user.id).run();
-  else await env.DB.prepare("INSERT OR IGNORE INTO comment_likes (comment_id, user_id, at) VALUES (?, ?, ?)").bind(cid, user.id, now()).run();
-  await env.DB.prepare("UPDATE comments SET likes = (SELECT COUNT(*) FROM comment_likes WHERE comment_id = comments.id) WHERE id = ?").bind(cid).run();
+  // blocked by the owner of the clip or the wall: nothing of theirs there, a like on a comment neither
+  if (on !== false && (await blockedBy(env, row.owner, user.id))) return bad("You can't do that here", 403);
+  await env.DB.batch([
+    on === false ? env.DB.prepare("DELETE FROM comment_likes WHERE comment_id = ? AND user_id = ?").bind(cid, user.id)
+      : env.DB.prepare("INSERT OR IGNORE INTO comment_likes (comment_id, user_id, at) VALUES (?, ?, ?)").bind(cid, user.id, now()),
+    env.DB.prepare("UPDATE comments SET likes = (SELECT COUNT(*) FROM comment_likes WHERE comment_id = comments.id) WHERE id = ?").bind(cid)]);
   return { ok: true };
 }
 
 // ----- comments -----
 const LINK = /https?:|www\.|\b[a-z0-9-]{2,}\.(com|net|org|gg|ru|xyz|link|io|tv|me|shop|site|online|info|top|cc|app|dev|dk|de|uk)\b/i;
-const recount = (env, id) => env.DB.prepare("UPDATE shares SET comments = (SELECT COUNT(*) FROM comments c JOIN profiles p ON p.user_id = c.user_id WHERE c.share_id = shares.id AND c.hidden = 0 AND c.user_id NOT IN (SELECT blocked FROM blocks WHERE user_id = shares.user_id)) WHERE id = ?").bind(id).run();
+// a clip's number of comments: the ones a visitor sees in the list (commentList), so without anybody whose suspension hides
+// what they wrote and without people the clip's owner blocked
+const SEEN = `SELECT COUNT(*) FROM comments c JOIN profiles p ON p.user_id = c.user_id WHERE c.share_id = shares.id AND c.hidden = 0
+  AND c.user_id NOT IN (SELECT blocked FROM blocks WHERE user_id = shares.user_id)
+  AND NOT EXISTS (SELECT 1 FROM suspended z WHERE z.user_id = c.user_id AND z.hide = 1 AND (z.until = 0 OR z.until > unixepoch()))`;
+/// The number follows something that already happened (a comment was written, taken down, somebody was blocked): when it
+/// can't be counted that is logged and the next count puts it right, but the thing itself isn't answered with an error
+const counting = (name, ask) => extras("comments")(name, ask);
+const recount = (env, id) => counting("the clip's number", () => env.DB.prepare(`UPDATE shares SET comments = (${SEEN}) WHERE id = ?`).bind(id).run());
+/// every clip somebody commented on, or only the ones of `owner`: they were suspended, are back, or got blocked
+export const recountBy = (env, userId, owner = "") => counting("the clips' numbers", () => env.DB.prepare(`UPDATE shares SET comments = (${SEEN})
+  WHERE id IN (SELECT share_id FROM comments WHERE user_id = ?1) AND (?2 = '' OR user_id = ?2)`).bind(userId, owner).run());
 const clean = (t) => String(t || "").replace(/\r/g, "").replace(/[\u0000-\u0009\u000b-\u001f\u007f​-‏‪-‮⁦-⁩]/g, "").replace(/[ \t]+\n/g, "\n").replace(/\n{3,}/g, "\n\n").trim();
 export async function comment(env, user, id, b, allow) {
   const row = await clip(env, id);
@@ -244,7 +272,8 @@ export async function addComment(env, user, at, owner, b, allow) {
   if (word.no) return bad(word.no);
   const r = await env.DB.prepare("INSERT INTO comments (share_id, user_id, parent, text, at, clip) VALUES (?, ?, ?, ?, ?, ?)").bind(id, user.id, parent, text, now(), kid || null).run();
   const cid = (r.meta || r).last_row_id;
-  if (word.flag) await word.flag(cid);
+  // it's written: what follows is ours to do, and an error there must not read as "not posted"
+  if (word.flag) await counting("the word list's report", () => word.flag(cid));
   await recount(env, id);
   return { ok: true, id: cid };
 }
@@ -286,24 +315,29 @@ export async function commentList(env, at, user, owner) {
   const ids = [...new Set(list.map((c) => c.clip).filter(Boolean))].slice(0, IN_MAX), clips = {};
   if (ids.length) for (const k of await rowsOf(env, `SELECT s.id, s.slug, s.title, s.key, s.game, s.dur, s.thumb, p.handle, p.name AS pname ${FROM} WHERE ${LIVE} AND s.id IN (${ids.map(() => "?").join(",")})`, t, ...ids))
     clips[k.id] = { id: k.id, href: `/s/${k.slug || k.id}`, title: (k.title || k.key.split("/").pop().replace(/\.mp4$/i, "")).trim() || "Clip", game: k.game || "", dur: k.dur || 0, thumb: k.thumb ? `/s/${k.id}.jpg` : "", by: k.pname || k.handle };
-  const staff = list.length ? await staffBadges(env) : {};
+  const staff = list.length ? await staffBadges(env) : {}, free = await lookFree(env), prem = markOf((await book(env)).defs.premium);
   return list.map((c) => ({ ...(c.clip ? { clip: clips[c.clip] || { gone: true } } : {}), id: c.id, parent: c.parent, text: c.text, at: c.at, likes: c.likes, liked: !!c.liked, mine: c.user_id === me,
       ...(c.hidden ? { hidden: c.hidden_why || "Taken down" } : {}),
-      by: { handle: c.handle, name: c.name || c.handle, color: c.color, avatar: c.avatar ? `/u/${c.handle}/avatar.jpg?v=${c.avatar}` : "", owner: c.user_id === owner, sup: !!c.sup, ...(c.sup ? { supc: badgeClass("premium") } : {}), role: staff[c.user_id], look: nameLook(c, !!c.sup) } }));
+      by: { handle: c.handle, name: c.name || c.handle, color: c.color, avatar: c.avatar ? `/u/${c.handle}/avatar.jpg?v=${c.avatar}` : "", owner: c.user_id === owner, sup: !!c.sup, ...(c.sup ? { supc: prem.cls, supb: prem } : {}), role: staff[c.user_id], look: nameLook(c, !!c.sup || free.has(c.user_id)), ink: nameInk(c), ...smallFrame(c, !!c.sup || free.has(c.user_id)) } }));
 }
 
 // ----- cleaning up -----
 /// everything one account wrote or liked (its profile or the whole account goes)
 export async function dropSocial(env, userId) {
-  const touched = await rowsOf(env, "SELECT DISTINCT share_id AS id FROM comments WHERE user_id = ?1 UNION SELECT share_id FROM likes WHERE user_id = ?1 LIMIT 500", userId);
   await env.DB.batch([
-    env.DB.prepare("DELETE FROM comments WHERE user_id = ?1 OR share_id = '@' || ?1 OR parent IN (SELECT id FROM comments WHERE user_id = ?1)").bind(userId),
-    env.DB.prepare("DELETE FROM likes WHERE user_id = ?").bind(userId),
-    env.DB.prepare("DELETE FROM comment_likes WHERE user_id = ?").bind(userId),
-    env.DB.prepare("DELETE FROM blocks WHERE user_id = ?1 OR blocked = ?1").bind(userId),
-    env.DB.prepare("UPDATE shares SET public = 0 WHERE user_id = ? AND public = 1").bind(userId),
+    // the numbers first, as they'll be without this person, while the tables still say where they were. Every clip and
+    // comment at once and together with the deleting: until 22 Dec 2026 it stopped after 500 clips and left out comments' likes
+    ...[
+      "UPDATE shares SET likes = (SELECT COUNT(*) FROM likes l WHERE l.share_id = shares.id AND l.user_id != ?1) WHERE id IN (SELECT share_id FROM likes WHERE user_id = ?1)",
+      `UPDATE shares SET comments = (${SEEN} AND c.user_id != ?1 AND c.parent NOT IN (SELECT id FROM comments WHERE user_id = ?1)) WHERE id IN (SELECT share_id FROM comments WHERE user_id = ?1)`,
+      "UPDATE comments SET likes = (SELECT COUNT(*) FROM comment_likes l WHERE l.comment_id = comments.id AND l.user_id != ?1) WHERE id IN (SELECT comment_id FROM comment_likes WHERE user_id = ?1)",
+      "DELETE FROM comments WHERE user_id = ?1 OR share_id = '@' || ?1 OR parent IN (SELECT id FROM comments WHERE user_id = ?1)",
+      "DELETE FROM likes WHERE user_id = ?1",
+      "DELETE FROM comment_likes WHERE user_id = ?1",
+      "DELETE FROM blocks WHERE user_id = ?1 OR blocked = ?1",
+      "UPDATE shares SET public = 0 WHERE user_id = ?1 AND public = 1",
+    ].map((q) => env.DB.prepare(q).bind(userId)),
   ]);
-  for (const r of touched) await env.DB.prepare("UPDATE shares SET likes = (SELECT COUNT(*) FROM likes WHERE share_id = shares.id) WHERE id = ?").bind(r.id).run().then(() => recount(env, r.id));
 }
 /// daily: what belonged to links that are gone
 export async function cleanSocial(env) {

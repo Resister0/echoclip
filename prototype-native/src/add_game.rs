@@ -7,7 +7,7 @@ use echo_core::recorder::Program;
 /// The first dialog's text: with or without programs to pick from
 pub fn intro(empty: bool) -> &'static str {
     if empty {
-        "Start the game, then come back here - or type the game's program name (the .exe file, e.g. mygame.exe)."
+        "Start the game and come back here, or type the game's program name (the .exe file, e.g. mygame.exe)."
     } else {
         "Pick the game from the programs open now, or type its program name (the .exe file, e.g. mygame.exe)."
     }

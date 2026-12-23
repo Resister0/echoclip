@@ -689,7 +689,7 @@ impl Recorder {
                     let v = ec_call(&api, "POST", "/auth/verify", "", Some(serde_json::json!({ "email": email, "code": code.trim() })))?;
                     v["token"].as_str().unwrap_or("").to_string()
                 };
-                if token.is_empty() { return Err("Echo Cloud didn't sign you in - try again".into()); }
+                if token.is_empty() { return Err("Echo Cloud didn't sign you in. Try again.".into()); }
                 // 17 Dec 2026 (bug hunt 2, C7): the token is saved only once the account is fully added - saved here, a
                 // failed /creds or rclone step left Echo half signed in, with no Sign out to clear it
                 ec_signin = Some((token.clone(), email.clone()));

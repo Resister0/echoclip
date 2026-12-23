@@ -1,0 +1,89 @@
+// Auto-clip marks for the player seek bar and the editor ruler: a plain bookmark (k == "") or a
+// moment with its icon kind and label. The drawings are in ../../shared/icons too.
+
+// A mark on the seek bar / editor ruler: a plain bookmark (k == "") or an auto-clip moment (k = icon kind, l = label).
+export struct Mark {
+    t: float,
+    k: string,
+    l: string,
+}
+
+// Auto-clip mark kinds (src/autoclip/mod.rs mark_kind): a colour and a 24 x 24 icon for each kind of moment.
+export global Mk {
+    public pure function color(k: string) -> color {
+        if (k == "death") { return #b23a48; }
+        if (k == "knock") { return #c97a16; }
+        if (k == "arrest") { return #3f6fd8; }
+        if (k == "kill") { return #d14343; }
+        if (k == "headshot") { return #e0661f; }
+        if (k == "multi") { return #b83232; }
+        if (k == "ace") { return #b8860b; }
+        if (k == "knife") { return #64748b; }
+        if (k == "zeus") { return #c9971c; }
+        if (k == "trophy") { return #b07d1a; }
+        if (k == "gem") { return #7c5cff; }
+        if (k == "medal") { return #a8891c; }
+        if (k == "star") { return #c9a227; }
+        if (k == "flag") { return #2e9e6b; }
+        if (k == "ball") { return #2f8fd8; }
+        if (k == "save") { return #2a9d8f; }
+        if (k == "epic") { return #1f9bb0; }
+        if (k == "hat") { return #8b5cf6; }
+        if (k == "assist") { return #5b6ee1; }
+        if (k == "demo") { return #d9531e; }
+        if (k == "loud") { return #d6458a; }
+        return #6b7280;
+    }
+    public pure function path(k: string) -> string {
+        if (k == "death") { return "M12 3a7.5 7.5 0 0 0 -7.5 7.5c0 2.4 1.1 4.3 3 5.6V19a2 2 0 0 0 2 2h5a2 2 0 0 0 2-2v-2.9c1.9-1.3 3-3.2 3-5.6A7.5 7.5 0 0 0 12 3z M9.2 11.2h.1 M14.8 11.2h.1 M10.2 17v2 M13.8 17v2"; }
+        if (k == "knock") { return "M3 12h4l2-5 4 10 2-5h6"; }
+        if (k == "arrest") { return "M7 10a3.5 3.5 0 1 0 0 7a3.5 3.5 0 1 0 0-7z M17 10a3.5 3.5 0 1 0 0 7a3.5 3.5 0 1 0 0-7z M10.5 13.5h3"; }
+        if (k == "kill") { return "M12 5a7 7 0 1 0 0 14a7 7 0 1 0 0-14z M12 2v3 M12 19v3 M2 12h3 M19 12h3 M12 12h.1"; }
+        if (k == "headshot") { return "M12 5a7 7 0 1 0 0 14a7 7 0 1 0 0-14z M12 9.2a2.8 2.8 0 1 0 0 5.6a2.8 2.8 0 1 0 0-5.6z M12 12h.1 M12 2v3 M12 19v3 M2 12h3 M19 12h3"; }
+        if (k == "multi") { return "M12 3c1 3.5 5.5 5.3 5.5 10.2A5.5 5.5 0 0 1 12 19.5a5.5 5.5 0 0 1-5.5-6.3c0-2 1-3.3 2-4.2.3 1.6 1 2.3 1.8 2.6C10 8.5 10.6 5.5 12 3z"; }
+        if (k == "ace") { return "M4 17.5L3 7.5l5 4 4-6.5 4 6.5 5-4-1 10z M4 20.5h16"; }
+        if (k == "knife") { return "M14.5 17.5 3 6V3h3l11.5 11.5 M13 19l6-6 M16 16l4 4 M19 21l2-2"; }
+        if (k == "zeus") { return "M13 3L5 13.5h6L10 21l8-10.5h-6z"; }
+        if (k == "trophy") { return "M8 4h8v5a4 4 0 0 1-8 0z M8 5.5H5a3 3 0 0 0 3 4 M16 5.5h3a3 3 0 0 1-3 4 M12 13v4 M8.5 20h7 M12 17v3"; }
+        if (k == "gem") { return "M7 4h10l4 5-9 11L3 9z M3 9h18 M12 20L8.5 9 10 4 M12 20l3.5-11L14 4"; }
+        if (k == "medal") { return "M8.5 9L5 3h4l3 6 M15.5 9L19 3h-4l-3 6 M12 8a5 5 0 1 0 0 10a5 5 0 1 0 0-10z"; }
+        if (k == "star") { return "M12 3.5l2.6 5.3 5.9.9-4.3 4.1 1 5.8L12 16.9l-5.2 2.7 1-5.8-4.3-4.1 5.9-.9z"; }
+        if (k == "flag") { return "M6 21V4 M6 5c4-2.5 8 2 12 0v8.5c-4 2-8-2.5-12 0"; }
+        if (k == "ball") { return "M12 3a9 9 0 1 0 0 18a9 9 0 1 0 0-18z M12 7.5l3.5 2.5-1.3 4h-4.4L8.5 10z M12 7.5V3 M15.5 10l4.2-1.4 M14.2 14l2.6 3.6 M9.8 14l-2.6 3.6 M8.5 10L4.3 8.6"; }
+        if (k == "save") { return "M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"; }
+        if (k == "epic") { return "M12 3l7 3v5c0 4.6-3 8.3-7 10-4-1.7-7-5.4-7-10V6z M9 12l2.2 2.2L15.5 10"; }
+        if (k == "hat") { return "M7.2 15.5V6.5c0-1.2 9.6-1.2 9.6 0v9 M3.5 15.5c2.5 3 14.5 3 17 0 M7.2 12.5c3 1.2 6.6 1.2 9.6 0"; }
+        if (k == "assist") { return "M9 11a3 3 0 1 0 0-6 3 3 0 0 0 0 6z M3.5 19a5.5 5.5 0 0 1 11 0 M16 5.3a3 3 0 0 1 0 5.5 M17.3 13.8a5.5 5.5 0 0 1 3.2 5.2"; }
+        if (k == "demo") { return "M12 3l1.5 4.5L18 6l-2 4.5L20 13l-4.5 1.5L17 19l-4.5-2L12 21l-1.5-4L6 19l1.5-4.5L3 13l4.5-2.5L6 6l4.5 1.5z"; }
+        if (k == "loud") { return "M12 3a3 3 0 0 0-3 3v5a3 3 0 0 0 6 0V6a3 3 0 0 0-3-3z M5 11a7 7 0 0 0 14 0 M12 18v3"; }
+        return "M6 16V11a6 6 0 0 1 12 0v5l1.5 2h-15z M10 21h4";
+    }
+}
+
+// A mark's event icon in a small coloured circle (player seek bar and editor ruler).
+export component MarkBadge inherits Rectangle {
+    in property <string> kind;
+    in property <length> size: 18px;
+    in property <length> icon: self.size * 0.72;
+    width: root.size;
+    height: root.size;
+    border-radius: root.size / 2;
+    background: Mk.color(root.kind);
+    border-width: 1phx;
+    border-color: #00000066;
+    Path {
+        x: (parent.width - self.width) / 2;
+        y: (parent.height - self.height) / 2;
+        width: root.icon;
+        height: root.icon;
+        viewbox-width: 24;
+        viewbox-height: 24;
+        commands: Mk.path(root.kind);
+        stroke: #ffffff;
+        // as thick as on Echo's other icons, and never under a pixel or so: thicker lines ran together at 14 px
+        stroke-width: max(1.2px, root.icon * 2 / 24);
+        stroke-line-cap: round;
+        stroke-line-join: round;
+        fill: transparent;
+    }
+}

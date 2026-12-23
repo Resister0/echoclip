@@ -119,17 +119,38 @@ fn linux_whisper_download() -> Result<PathBuf, String> {
     Ok(exe)
 }
 
+/// Canonical file tag of a whisper model name (unknown names use the multilingual base model).
+fn model_tag(name: &str) -> &'static str {
+    match name {
+        "small" => "small",
+        "tiny.en" => "tiny.en",
+        "tiny.en-q8_0" => "tiny.en-q8_0",
+        "base.en" => "base.en",
+        "base-q8_0" => "base-q8_0",
+        _ => "base",
+    }
+}
+
+/// The ggml file of a speech model: "base" / "small" (Auto captions), "tiny.en" / "base.en" (Echo Clip It, 18 Dec
+/// 2026; "tiny.en-q8_0" = the compressed copy Echo Clip It downloads, about half the size and faster on the CPU).
 fn whisper_model(name: &str) -> Result<PathBuf, String> {
     if let Ok(p) = std::env::var("CLIPPER_WHISPER_MODEL") {
         return Ok(PathBuf::from(p));
     }
-    let name = if name == "small" { "small" } else { "base" };
+    let name = model_tag(name);
     let dir = whisper_dir().join("models");
     fs::create_dir_all(&dir).map_err(err)?;
     let f = dir.join(format!("ggml-{name}.bin"));
     if !f.exists() {
-        // checksums (SHA-1) as published in whisper.cpp's models/README.md
-        let want = if name == "small" { "sha1:55356645c2b361a969dfd0ef2c5a50d530afd8d5" } else { "sha1:465707469ff3a37a2b9b8d8f89f2f99de7299dac" };
+        // checksums as published in whisper.cpp's models/README.md (SHA-1), q8_0 by Hugging Face's file hash (SHA-256)
+        let want = match name {
+            "small" => "sha1:55356645c2b361a969dfd0ef2c5a50d530afd8d5",
+            "tiny.en" => "sha1:c78c86eb1a8faa21b369bcd33207cc90d64ae9df",
+            "tiny.en-q8_0" => "sha256:5bc2b3860aa151a4c6e7bb095e1fcce7cf12c7b020ca08dcec0c6d018bb7dd94",
+            "base.en" => "sha1:137c40403d78fd54d454da0f9bd998f78703390c",
+            "base-q8_0" => "sha256:c577b9a86e7e048a0b7eada054f4dd79a56bbfa911fbdacf900ac5b567cbb7d9",
+            _ => "sha1:465707469ff3a37a2b9b8d8f89f2f99de7299dac",
+        };
         download_checked(&format!("https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-{name}.bin"), &f, want)
             .map_err(|e| format!("Couldn't download the speech model ({e})"))?;
         log_line(&format!("captions: downloaded model {name}"));
@@ -162,14 +183,126 @@ fn linux_whisper() -> Option<PathBuf> {
     find_file(&whisper_dir(), &["whisper-cli"])
 }
 
-pub fn captions_ready(model: &str) -> bool {
-    let m = if model == "small" { "small" } else { "base" };
+/// whisper.cpp's command-line tool is on this PC (honours `CLIPPER_WHISPER_CLI`).
+fn whisper_tool_ready() -> bool {
+    if let Ok(p) = std::env::var("CLIPPER_WHISPER_CLI") {
+        return PathBuf::from(p).is_file();
+    }
     #[cfg(not(windows))]
-    let tool = linux_whisper().is_some();
+    {
+        linux_whisper().is_some()
+    }
     #[cfg(windows)]
-    let tool = find_file(&whisper_dir(), &["whisper-cli.exe", "main.exe"]).is_some();
-    tool
-        && whisper_dir().join("models").join(format!("ggml-{m}.bin")).exists()
+    {
+        find_file(&whisper_dir(), &["whisper-cli.exe", "main.exe"]).is_some()
+    }
+}
+
+/// The ggml model file is on this PC (honours `CLIPPER_WHISPER_MODEL`).
+fn whisper_model_ready(name: &str) -> bool {
+    if let Ok(p) = std::env::var("CLIPPER_WHISPER_MODEL") {
+        return PathBuf::from(p).is_file();
+    }
+    whisper_dir().join("models").join(format!("ggml-{}.bin", model_tag(name))).is_file()
+}
+
+pub fn captions_ready(model: &str) -> bool {
+    whisper_tool_ready() && whisper_model_ready(model)
+}
+
+// ---------- Echo Clip It: "Echo clip it" / "Echo clip that" (voicecmd/, 18 Dec 2026) ----------
+// 19 Dec 2026: every UI language gets its own phrase and speech language. English keeps tiny.en-q8_0 (~45 MB, fast);
+// the other 21 languages use the multilingual base-q8_0 (~82 MB) with -l <code>, still about 2 s per short phrase.
+
+/// Echo Clip It's speech language: one of Echo's 21 non-English UI codes, or "en" (also for anything unknown -
+/// the English command keeps working in every language).
+pub fn voice_lang(lang: &str) -> &'static str {
+    match lang {
+        "cs" => "cs", "da" => "da", "de" => "de", "es" => "es", "fo" => "fo", "fr" => "fr", "hu" => "hu",
+        "it" => "it", "ja" => "ja", "lt" => "lt", "lv" => "lv", "nl" => "nl", "no" => "no", "pl" => "pl",
+        "pt" => "pt", "ro" => "ro", "ru" => "ru", "sv" => "sv", "tr" => "tr", "uk" => "uk", "vi" => "vi",
+        _ => "en",
+    }
+}
+
+/// Echo Clip It's model for that language: tiny.en-q8_0 for English (compressed to 8 bits, ~44 MB instead of ~78 MB
+/// and about a fifth less CPU), base-q8_0 for the other languages (multilingual, ~82 MB). It runs at below-normal
+/// priority on at most two threads, so a game never waits for it.
+pub fn voice_model(lang: &str) -> &'static str {
+    if voice_lang(lang) == "en" { "tiny.en-q8_0" } else { "base-q8_0" }
+}
+
+/// Echo Clip It: the speech tool and the model for `lang` are both here (nothing to download).
+pub fn voice_ready(lang: &str) -> bool {
+    whisper_tool_ready() && whisper_model_ready(voice_model(lang))
+}
+
+/// Echo Clip It: downloads whisper.cpp and the model for `lang` the first time the switch is turned on (or the
+/// test button is used). One download at a time, even if the test and the switch ask together.
+pub fn voice_prepare(lang: &str) -> Result<(), String> {
+    static ONE_AT_A_TIME: std::sync::Mutex<()> = std::sync::Mutex::new(());
+    let _one = ONE_AT_A_TIME.lock().unwrap_or_else(|e| e.into_inner());
+    whisper_cli()?;
+    whisper_model(voice_model(lang))?;
+    Ok(())
+}
+
+/// Last `n` non-empty lines of whisper's error output, joined for one log line.
+fn log_tail(text: &str, n: usize) -> String {
+    let lines: Vec<&str> = text.lines().filter(|l| !l.trim().is_empty()).collect();
+    lines[lines.len().saturating_sub(n)..].join(" | ")
+}
+
+/// Echo Clip It: what was said in one short utterance (16 kHz mono), heard as `lang` (English with tiny.en-q8_0,
+/// the other languages with the multilingual base-q8_0). The text is never logged: only the command matcher
+/// (voicecmd/) reads it. Temporary files carry this process' id so two Echos don't clash.
+pub fn voice_hear(pcm: &[i16], lang: &str) -> Result<String, String> {
+    let lang = voice_lang(lang);
+    if !voice_ready(lang) {
+        return Err("speech recognition isn't ready yet".into());
+    }
+    let cli = whisper_cli()?;
+    let model = whisper_model(voice_model(lang))?;
+    ensure_vc_runtime()?;
+    let mut pcm = pcm.to_vec();
+    pcm.resize(pcm.len().max(24000), 0); // whisper wants at least about 1.5 s
+    let base = std::env::temp_dir().join(format!("clipper_voicecmd_{}", std::process::id()));
+    let wav = base.with_extension("wav");
+    let json = base.with_extension("json");
+    write_wav16(&wav, &pcm, 16000)?;
+    let _ = fs::remove_file(&json);
+    let threads = std::thread::available_parallelism().map(|n| n.get().min(2)).unwrap_or(1).to_string();
+    let mut cmd = hidden(&cli.to_string_lossy());
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        cmd.creation_flags(0x0800_0000 | 0x0000_4000); // CREATE_NO_WINDOW | BELOW_NORMAL_PRIORITY_CLASS
+    }
+    #[cfg(target_os = "linux")]
+    crate::linuxutil::background(&mut cmd); // the same on Linux
+    let run = cmd
+        .current_dir(cli.parent().unwrap_or(Path::new(".")))
+        .args(["-m"]).arg(&model).args(["-f"]).arg(&wav)
+        .args(["-l", lang, "-ml", "1", "-sow", "-sns", "-mc", "0", "-oj", "-t", &threads, "-of"]).arg(&base)
+        .stdout(Stdio::null()).stderr(Stdio::piped()).output();
+    let _ = fs::remove_file(&wav);
+    let result = match run {
+        Ok(o) if o.status.success() => Ok(parse_whisper_json(&fs::read_to_string(&json).unwrap_or_default())
+            .into_iter().map(|w| w.text.trim().to_string()).filter(|t| !t.is_empty()).collect::<Vec<_>>().join(" ")),
+        Ok(o) => {
+            let code = o.status.code().unwrap_or(-1);
+            let err = String::from_utf8_lossy(&o.stderr);
+            log_line(&format!("voice: whisper failed (exit {code:#x}): {}", log_tail(&err, 6)));
+            if code as u32 == 0xC000_0135 {
+                Err("A Windows runtime file is missing for speech recognition - see the log".into())
+            } else {
+                Err("speech recognition failed - see the log".into())
+            }
+        }
+        Err(e) => Err(format!("Couldn't run speech recognition ({e})")),
+    };
+    let _ = fs::remove_file(&json);
+    result
 }
 
 /// 16-bit mono PCM from a WAV file made by ffmpeg.
@@ -415,6 +548,70 @@ impl Recorder {
             }
         }
         Ok(Vec::new())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn voice_languages_and_models() {
+        let langs = [
+            "cs", "da", "de", "es", "fo", "fr", "hu", "it", "ja", "lt", "lv", "nl", "no", "pl", "pt", "ro", "ru", "sv",
+            "tr", "uk", "vi",
+        ];
+        for lang in langs {
+            assert_eq!(voice_lang(lang), lang);
+            assert_eq!(voice_model(lang), "base-q8_0");
+        }
+        for lang in ["en", "", "xx", "EN"] {
+            assert_eq!(voice_lang(lang), "en");
+            assert_eq!(voice_model(lang), "tiny.en-q8_0");
+        }
+    }
+
+    #[test]
+    fn model_names_have_canonical_tags() {
+        for (name, tag) in [
+            ("small", "small"),
+            ("tiny.en", "tiny.en"),
+            ("tiny.en-q8_0", "tiny.en-q8_0"),
+            ("base.en", "base.en"),
+            ("base-q8_0", "base-q8_0"),
+            ("base", "base"),
+            ("unknown", "base"),
+        ] {
+            assert_eq!(model_tag(name), tag);
+        }
+    }
+
+    #[test]
+    fn whisper_json_turns_segments_into_timed_words() {
+        let json = r#"{"transcription":[
+            {"text":" Hello ","offsets":{"from":0,"to":500}},
+            {"text":"","offsets":{"from":500,"to":600}},
+            {"text":"[MUSIC]","offsets":{"from":600,"to":700}},
+            {"text":"(laughs)","offsets":{"from":700,"to":800}},
+            {"text":"world","offsets":{"from":1000,"to":900}},
+            {"text":"late","offsets":{"from":2000,"to":2500}}
+        ]}"#;
+        let words = parse_whisper_json(json);
+        assert_eq!(words.len(), 3);
+        assert_eq!((words[0].text.as_str(), words[0].start, words[0].end), ("Hello", 0.0, 0.5));
+        assert_eq!(words[1].text, "world");
+        assert_eq!(words[1].start, 1.0);
+        assert!((words[1].end - 1.05).abs() < 1e-9, "end clamps to at least start + 0.05: {}", words[1].end);
+        assert_eq!((words[2].text.as_str(), words[2].start, words[2].end), ("late", 2.0, 2.5));
+        assert!(parse_whisper_json("not json").is_empty());
+    }
+
+    #[test]
+    fn error_log_tail_keeps_only_the_last_non_empty_lines() {
+        assert_eq!(log_tail("one\n\n two \nthree\nfour\n\n", 2), "three | four");
+        assert_eq!(log_tail("\n one \n", 6), " one ");
+        assert_eq!(log_tail("one\n\ntwo", 0), "");
+        assert_eq!(log_tail("\n \n", 3), "");
     }
 }
 

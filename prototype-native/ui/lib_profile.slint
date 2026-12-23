@@ -4,6 +4,7 @@
 // Rust: src/lib_profile.rs (all through Echo's own ec_profile / profile_avatar). Styles = Echo's .pf* CSS.
 import { T, Btn, Icon, TipArea, Ic } from "theme.slint";
 import { Tr } from "i18n.slint"; // app languages (src/i18n.rs)
+import { AtName } from "at_name.slint";
 import { PfClip, PBox, DIn, PRow, Label, PSwitch } from "lib_profile_parts.slint";
 import { Pp } from "lib_profile_page.slint";
 export { PfClip } from "lib_profile_parts.slint";
@@ -202,15 +203,13 @@ component Head inherits Rectangle {
                     overflow: elide;
                 }
                 for b in Pf.badges: Rectangle {
-                    width: 22px;
-                    BadgeSpot { y: (parent.height - self.height) / 2; b: b; }
+                    width: spot.width;
+                    spot := BadgeSpot { y: (parent.height - self.height) / 2; b: b; }
                 }
             }
-            Text {
-                text: "@" + Pf.saved-handle + (Pf.since == "" ? "" : " · " + Pf.since);
-                font-size: T.fs-s;
-                color: T.muted;
-                overflow: elide;
+            HorizontalLayout {
+                AtName { handle: Pf.saved-handle; size: T.fs-s; copy(t) => { Pf.act("at", t); } }
+                Text { text: Pf.since == "" ? "" : " · " + Pf.since; font-size: T.fs-s; color: T.muted; overflow: elide; horizontal-stretch: 1; }
             }
             Text {
                 text: "echoclip.link/u/" + Pf.saved-handle;
@@ -219,29 +218,14 @@ component Head inherits Rectangle {
                 overflow: elide;
                 lka := TouchArea {
                     mouse-cursor: pointer;
-                    clicked => { Pf.act("view", ""); }
+                    clicked => { Pf.act("web", "https://echoclip.link/u/" + Pf.saved-handle); }
                 }
-            }
-        }
-        for n[i] in Pf.numbers: VerticalLayout {
-            alignment: start;
-            padding-top: 6px;
-            Text {
-                text: n;
-                font-family: "JetBrains Mono";
-                font-size: T.fs-l;
-                font-weight: 600;
-                color: T.text;
-            }
-            Text {
-                text: i == 0 ? Tr.t(n == "1" ? "follower" : "followers") : i == 1 ? Tr.t(n == "1" ? "view" : "views") : Tr.t(n == "1" ? "shared clip" : "shared clips");
-                font-size: T.fs-xs;
-                color: T.dim;
             }
         }
         VerticalLayout {
             alignment: start;
             padding-top: 4px;
+            spacing: 10px;
             HorizontalLayout {
                 spacing: 6px;
                 Btn {
@@ -259,6 +243,28 @@ component Head inherits Rectangle {
                     text: Tr.t("Manage links");
                     clicked => { Pf.act("links", ""); }
                 }
+            }
+            // under the buttons: next to the name they left it three letters beside five badges
+            HorizontalLayout {
+                alignment: end;
+                spacing: 16px;
+                for n[i] in Pf.numbers: HorizontalLayout {
+                    spacing: 5px;
+                    Text {
+                        text: n;
+                        font-family: "JetBrains Mono";
+                        font-size: T.fs-s;
+                        font-weight: 600;
+                        color: T.text;
+                        vertical-alignment: center;
+                    }
+                    Text {
+                        text: i == 0 ? Tr.t(n == "1" ? "follower" : "followers") : i == 1 ? Tr.t(n == "1" ? "view" : "views") : Tr.t(n == "1" ? "shared clip" : "shared clips");
+                        font-size: T.fs-s;
+                        color: T.muted;
+                        vertical-alignment: center;
+                    }
+            }
             }
         }
     }
@@ -485,7 +491,7 @@ component LinkOpen inherits Rectangle {
                 }
             }
             TipArea {
-                text: Tr.t(root.c.idx >= 0 ? "Play it here" : "Not on this PC - opens the link in your browser");
+                text: Tr.t(root.c.idx >= 0 ? "Play it here" : "Not on this PC. Opens the link in your browser.");
                 hover: pa.has-hover;
             }
         }
@@ -581,7 +587,7 @@ component LinkOpen inherits Rectangle {
                         color: T.text;
                     }
                     Text {
-                        text: root.c.tags != "" ? root.c.tags : Tr.t("None set - open to anyone with the link");
+                        text: root.c.tags != "" ? root.c.tags : Tr.t("None set. Anyone with the link can open it.");
                         font-size: T.fs-s;
                         color: root.c.tags != "" ? T.accent-text : T.muted;
                         wrap: word-wrap;
@@ -608,7 +614,7 @@ component LinkOpen inherits Rectangle {
                         color: T.text;
                     }
                     Text {
-                        text: root.full ? Tr.t("Your page is full - remove a clip there first") : Tr.t("People who open your page see it");
+                        text: root.full ? Tr.t("Your page is full. Remove a clip from it first.") : Tr.t("People who open your page see it");
                         font-size: T.fs-s;
                         color: T.muted;
                     }
@@ -647,7 +653,7 @@ component LinkOpen inherits Rectangle {
                     Text { text: "echoclip.link"; font-size: T.fs-xs; color: #b5bac1; }
                     Text { text: root.c.locked ? "A private clip - Echo" : root.c.title; font-size: T.fs-m; font-weight: 600; color: #00a8fc; overflow: elide; }
                     if !root.c.locked: Text { text: (root.c.len != "" ? root.c.len + " · " : "") + "Shared with Echo"; font-size: T.fs-s; color: #dbdee1; }
-                    if root.c.locked: Text { text: Tr.t("Locked: Discord shows no picture or video"); font-size: T.fs-s; color: #dbdee1; wrap: word-wrap; }
+                    if root.c.locked: Text { text: Tr.t("Discord shows no picture or video for a locked link"); font-size: T.fs-s; color: #dbdee1; wrap: word-wrap; }
                     if !root.c.locked: Rectangle {
                         height: (270px - 28px) * 9 / 16;
                         border-radius: T.r-s;
@@ -670,7 +676,7 @@ export component ProfilePanel inherits VerticalLayout {
     spacing: 16px;
     // Echo: the second <p> of #sec-profile, above #profbody
     Text {
-        text: Tr.t("Your page at echoclip.link/u/yourname, with your name, a picture, a short bio and up to 6 clips.");
+        text: Tr.t("Your own page at echoclip.link/u/yourname with your name, a picture, a short bio and up to 6 clips.");
         font-size: T.fs-m;
         color: T.muted;
         wrap: word-wrap;
@@ -771,7 +777,7 @@ export component ProfilePanel inherits VerticalLayout {
                         DIn {
                             max-width: 100000px;
                             multi: true;
-                            placeholder: Tr.t("A few words - your server, your role, your main game…");
+                            placeholder: Tr.t("A few words, like your server, role or main game…");
                             text <=> Pf.bio;
                         }
                     }
@@ -792,7 +798,7 @@ export component ProfilePanel inherits VerticalLayout {
         if Pf.premium: PBox {
             PRow {
                 label: Tr.t("Setup");
-                sub: Tr.t("What you play on. Fill in takes the graphics card, processor and how Echo records from this PC.");
+                sub: Tr.t("The gear you play on. \"Fill in from this PC\" adds your graphics card, processor and how Echo records.");
                 Btn {
                     y: (parent.height - self.height) / 2;
                     text: Tr.t("Fill in from this PC");
@@ -811,7 +817,7 @@ export component ProfilePanel inherits VerticalLayout {
             right: Pf.links.length > 0 ? Tr.t("only you see this list") : "";
             if Pf.links.length == 0: PRow {
                 sub: Pf.on-page.length > 0 ? Tr.t("All your share links are on your page.")
-                    : Tr.t("Clips you share with Echo Cloud (\"Copy share link\") show up here. Nothing is on your page unless you add it.");
+                    : Tr.t("Clips you share with \"Copy share link\" in Echo Cloud show up here. Only the ones you add are on your page.");
             }
             for c[i] in Pf.links: VerticalLayout {
                 LinkRow {

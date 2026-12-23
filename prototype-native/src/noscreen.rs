@@ -8,11 +8,16 @@
 //! Who else meets the trigger: the text is gpu-screen-recorder's own, written only when it finds no monitor. Every
 //! other start error (no encoder, the program missing, the share-screen question closed, Windows, the Flatpak's
 //! portal) never contains it and keeps what it did before: logged and reported at once, no retries from here.
+//!
+//! Windows has the same since 23 Dec 2026 ("No monitor found", Windows 11 with an RTX 5050 and an Intel UHD 630): capture.rs
+//! gives its own error when not one monitor is on the desktop, and Echo looks as often as above whether one is there. Only
+//! then the recorder is started again, and once after the 5 minutes, which sends the report: nothing is started over and
+//! over on a PC that has none.
 
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
-const MARK: &str = r"no usable output found"; // raw: matched in an error, never shown (the translation extractor skips it)
+const MARKS: [&str; 2] = [r"no usable output found", r"no monitor found"]; // raw: matched in an error, never shown (the translation extractor skips it)
 /// how long Echo waits quietly before the error is reported (and the tries slow down)
 const HOLD: Duration = Duration::from_secs(300);
 
@@ -28,7 +33,7 @@ struct St {
 static ST: Mutex<St> = Mutex::new(St { since: None, last_try: None, last_log: None, reported: false });
 
 fn no_screen(err: &str) -> bool {
-    err.contains(MARK)
+    MARKS.iter().any(|m| err.contains(m))
 }
 
 /// After a recorder start with its error ("" = it records): (write the error to the log, send the error report)
@@ -45,7 +50,7 @@ fn after_start_at(st: &mut St, err: &str, now: Instant) -> (bool, bool) {
     let since = *st.since.get_or_insert(now);
     st.last_try = Some(now);
     // the first time, then once every 5 minutes (not a long error line every 15 s)
-    let log = st.last_log.map_or(true, |t| now - t >= HOLD);
+    let log = st.last_log.is_none_or(|t| now - t >= HOLD);
     if log {
         st.last_log = Some(now);
     }
@@ -56,7 +61,23 @@ fn after_start_at(st: &mut St, err: &str, now: Instant) -> (bool, bool) {
 
 /// The watch loop: is the last start's error "no screen", and is it time to try again?
 pub fn retry(err: &str) -> bool {
-    retry_at(&ST.lock().unwrap_or_else(|e| e.into_inner()), err, Instant::now())
+    let (mut st, now) = (ST.lock().unwrap_or_else(|e| e.into_inner()), Instant::now());
+    if !retry_at(&st, err, now) {
+        return false;
+    }
+    #[cfg(windows)]
+    if !due(&st, now) && echo_core::gpucap::no_monitor() {
+        st.last_try = Some(now); // still none: look again later
+        return false;
+    }
+    st.last_try = Some(now);
+    true
+}
+
+/// the 5 minutes are over and nothing was reported yet: one start goes ahead anyway, its error is the report
+#[cfg_attr(not(windows), allow(dead_code))]
+fn due(st: &St, now: Instant) -> bool {
+    !st.reported && st.since.is_some_and(|s| now - s >= HOLD)
 }
 
 fn retry_at(st: &St, err: &str, now: Instant) -> bool {
@@ -64,7 +85,7 @@ fn retry_at(st: &St, err: &str, now: Instant) -> bool {
         return false;
     }
     let every = if st.since.is_some_and(|s| now - s >= HOLD) { 60 } else { 15 };
-    st.last_try.map_or(true, |t| now - t >= Duration::from_secs(every))
+    st.last_try.is_none_or(|t| now - t >= Duration::from_secs(every))
 }
 
 #[cfg(test)]
@@ -85,7 +106,19 @@ mod tests {
         assert_eq!(after_start_at(&mut st, NO_SCREEN, late), (true, true), "still no screen after 5 min: reported");
         assert!(!retry_at(&st, NO_SCREEN, late + Duration::from_secs(30)), "then once a minute");
         assert!(retry_at(&st, NO_SCREEN, late + Duration::from_secs(60)));
-        assert_eq!(after_start_at(&mut st, NO_SCREEN, late + Duration::from_secs(60)).1, false, "reported once");
+        assert!(!after_start_at(&mut st, NO_SCREEN, late + Duration::from_secs(60)).1, "reported once");
+    }
+
+    #[test]
+    fn a_windows_pc_without_a_monitor_is_tried_again_too() {
+        let mut st = St::default();
+        let (t0, e) = (Instant::now(), "Recorder failed to start: no monitor found - Echo starts recording by itself once one is on");
+        assert_eq!(after_start_at(&mut st, e, t0), (true, false));
+        assert!(retry_at(&st, e, t0 + Duration::from_secs(15)));
+        // still none after 5 minutes: one start, which reports it, then only looks again
+        let late = t0 + Duration::from_secs(301);
+        assert!(!due(&st, t0 + Duration::from_secs(299)) && due(&st, late));
+        assert!(after_start_at(&mut st, e, late).1 && !due(&st, late + Duration::from_secs(600)));
     }
 
     #[test]

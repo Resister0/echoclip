@@ -30,7 +30,7 @@
     plain: "One colour", grad: "Gradient", 500: "Regular", 600: "Semi-bold", 700: "Bold", s: "Small", m: "Medium", l: "Large", round: "Round", slow: "Slow", fast: "Fast" };
   const BOXNAME = { numbers: "Numbers", moments: "Best moments", setup: "Setup", note: "Text box", favgame: "Favourite game", toplike: "Most liked clip" };
   // what an empty colour means, said on its swatch
-  const AUTO = { name: { ink: "White" }, box: { panel: "Dark", border: "Faint", title: "Grey", text: "Light" }, btn: { ink: "Auto" }, page: { bg: "Black" }, col: { panel: "Dark" } };
+  const AUTO = { name: { ink: "White" }, box: { panel: "Dark", border: "Faint", title: "Grey", text: "Light" }, btn: { ink: "Auto" }, page: { bg: "Black" }, col: { panel: "Auto" } };
   const UNIT = { dim: "%", blur: " px", alpha: "%", glass: " px", glow: "%", gs: "%", bw: " px", angle: "°" };
   // only shown when they make sense
   const SHOW = {
@@ -38,11 +38,20 @@
     "name.g3": (t) => t.name.style === "grad", "name.angle": (t) => t.name.style === "grad",
     // a frame only shows with Premium, so its colours only show then too
     "av.c1": (t) => pro && t.av.frame !== "none", "av.c2": (t) => pro && t.av.frame !== "none", "av.glow": (t) => pro && t.av.frame !== "none", "av.turn": (t) => pro && t.av.frame !== "none",
-    "col.panel": (t) => t.col.alpha > 0, "col.glass": (t) => t.col.alpha > 0,
+    "col.panel": (t) => t.col.alpha > 0, "col.glass": (t) => t.col.alpha > 0 && has.bg,
+    // these only do something with (or without) a picture of my own there; HINT says so in their place
+    "page.dim": () => has.bg, "page.blur": () => has.bg, "page.full": () => has.bg, "page.fixed": () => has.bg,
+    "head.c1": () => !has.banner, "head.c2": () => !has.banner, "head.alpha": (t) => has.bg || !!t.head.panel,
+    "fx.speed": (t) => t.fx.pulse || t.fx.shimmer || t.fx.shift,
     "box.glow": (t) => pro && t.box.gs > 0,
   };
 
-  let F = {}, theme = null, pro = false, onChange = () => {}, open = new Set(), openBox = new Set(), boxpics = {};
+  const HINT = {
+    page: () => (has.bg || !pro ? "" : "With a background picture you can also darken it, blur it and put it behind the whole page. Add one under Pictures and loops."),
+    head: () => (has.banner ? "Your banner picture covers the header's two colours." : ""),
+  };
+
+  let F = {}, theme = null, paid = false, pro = false, has = { bg: false, banner: false }, onChange = () => {}, open = new Set(), openBox = new Set(), boxpics = {};
   const clone = (x) => JSON.parse(JSON.stringify(x));
 
   // step back and forward through the Look's changes: a snapshot once a change has settled (a slider drag is one step),
@@ -79,6 +88,8 @@
   // the colour code typed or pasted: #rgb or #rrggbb, with or without the #
   const hexOf = (t) => { const m = /^#?([0-9a-f]{6}|[0-9a-f]{3})$/i.exec(String(t).trim()); if (!m) return ""; const h = m[1].toLowerCase(); return "#" + (h.length === 3 ? [...h].map((c) => c + c).join("") : h); };
 
+  /// how far a slider is, for the filled part of its line (.rng in sub.css)
+  const far = (v, min, max) => (max > min ? Math.min(1, Math.max(0, (v - min) / (max - min))) : 0).toFixed(3);
   function control(part, key, f, value, own) {
     const [kind, arg, prem] = f, locked = prem && !pro, frameLock = part === "av" && key === "frame" && !pro, id = `th-${part}-${key}`, label = (LABEL[part === "own" ? "box" : part] || {})[key] || key;
     const lock = locked || frameLock ? `<em class="th-lock">Premium</em>` : "";
@@ -86,7 +97,7 @@
       const auto = (AUTO[part === "own" ? "box" : part] || {})[key] || (own ? "Same" : "Page colour");
       return `<div class="th-row"><span>${esc(label)}${lock}</span><span class="th-col"><label class="th-sw${value ? "" : " auto"}" style="--c:${esc(value || "transparent")}"><input type="color" id="${id}" data-k="${key}" value="${esc(value || "#7c5cff")}" aria-label="${esc(label)}"${locked ? " disabled" : ""}></label><input type="text" class="th-hex" data-hex="${key}" value="${esc(value)}" placeholder="${esc(auto)}" maxlength="7" spellcheck="false" autocomplete="off" aria-label="${esc(label)}, colour code"${locked ? " disabled" : ""}>${value ? `<button type="button" class="th-x" data-auto="${key}" aria-label="${esc(label)}: back to ${esc(auto)}">${own ? "Same as the rest" : "Auto"}</button>` : ""}</span></div>`;
     }
-    if (kind === "n") return `<div class="th-row"><label for="${id}">${esc(label)}${lock}</label><span class="th-num"><input type="range" id="${id}" data-k="${key}" min="${arg[0]}" max="${arg[1]}" value="${value}"${locked ? " disabled" : ""}><output>${value}${UNIT[key] || ""}</output></span></div>`;
+    if (kind === "n") return `<div class="th-row"><label for="${id}">${esc(label)}${lock}</label><span class="th-num"><input class="rng" type="range" style="--v:${far(value, arg[0], arg[1])}" id="${id}" data-k="${key}" min="${arg[0]}" max="${arg[1]}" value="${value}"${locked ? " disabled" : ""}><output>${value}${UNIT[key] || ""}</output></span></div>`;
     if (kind === "p") return `<div class="th-row"><span>${esc(label)}${lock}</span><span class="th-seg" role="radiogroup" aria-label="${esc(label)}">${arg.map((v) => {
       const plock = part === "av" && key === "frame" && v !== "none" && !pro;
       // without Premium the frame reads as None, whatever was kept
@@ -97,11 +108,11 @@
   }
 
   function partHtml(part) {
-    const fields = F[part];
-    return Object.entries(fields).filter(([k]) => !SHOW[`${part}.${k}`] || SHOW[`${part}.${k}`](theme)).map(([k, f]) => control(part, k, f, theme[part][k])).join("");
+    const fields = F[part], hint = HINT[part] ? HINT[part]() : "";
+    return Object.entries(fields).filter(([k]) => !SHOW[`${part}.${k}`] || SHOW[`${part}.${k}`](theme)).map(([k, f]) => control(part, k, f, theme[part][k])).join("") + (hint ? `<p class="cz-fine">${hint}</p>` : "");
   }
   // one click for the see-through look: the background goes behind the whole page and shows through the boxes
-  const glassRow = () => `<div class="th-row"><span>See-through boxes<small class="th-help">Your background shows through every box and the header</small></span><span class="th-col"><button type="button" class="cz-b small" data-glass>Use</button></span></div>`;
+  const glassRow = () => !has.bg ? "" : `<div class="th-row"><span>See-through boxes<small class="th-help">Your background shows through every box and the header</small></span><span class="th-col"><button type="button" class="cz-b small" data-glass>Use</button></span></div>`;
   function ownHtml(k) {
     const own = theme.boxes[k] || {};
     return `<details class="th-own" data-box="${k}"${openBox.has(k) ? " open" : ""}><summary class="th-ownh"><b>${BOXNAME[k]}</b><small>${Object.keys(own).length ? "Own look" : "Same as the rest"}</small></summary>${Object.keys(own).length ? `<div class="th-row"><span></span><button type="button" class="th-x" data-same="${k}">Back to the same as the rest</button></div>` : ""}
@@ -111,21 +122,39 @@
   // a picture behind the box (Premium); customize.js uploads it like the other pictures
   function picRow(k) {
     const pic = boxpics[k];
-    if (!pro) return "";
+    if (!paid) return "";
     return `<div class="th-row"><span>Picture</span><span class="th-col">${pic ? `<img class="th-bp" src="${esc(pic)}" alt="">` : ""}<label class="cz-b small"><input type="file" accept="image/*" data-up="bp-${k}" hidden>${pic ? "Change" : "Upload"}</label>${pic ? `<button type="button" class="th-x" data-rm="bp-${k}" aria-label="Remove the ${BOXNAME[k]} picture">Remove</button>` : ""}</span></div>`;
+  }
+
+  /// what can be picked now: everything with Echo Premium, or while its looks are tried in the preview
+  let mine = null;
+  function allowed(look) {
+    mine = look || mine;
+    pro = paid || window.czTry.on();
+    has = { bg: paid ? !!mine.bg : window.czTry.has("bg"), banner: paid ? !!mine.banner : window.czTry.has("banner") };
+  }
+  /// the switch, or a picture to try came or went: the box and every part are drawn again
+  function tried(root) {
+    allowed();
+    const box = root.querySelector(".th-try");
+    if (box) { box.outerHTML = window.czTry.html(); const s = root.querySelector("#th-try"); if (s) s.focus({ preventScroll: true }); }
+    PARTS.forEach(([part]) => redrawPart(root, part));
+    onChange();
   }
 
   /// the whole Look section
   function html(look, isPro) {
-    F = look.theme_fields; theme = clone(look.theme); pro = isPro; boxpics = look.boxpics || {};
+    F = look.theme_fields; theme = clone(look.theme); paid = isPro; boxpics = look.boxpics || {};
+    window.czTry.drawn(theme);
+    allowed(look);
     clearTimeout(histT); histT = 0; hist = [clone(theme)]; at = 0; setTimeout(tell);
     const presets = look.presets || {};
     const tile = (k, p) => { const t = p.theme, a = t.name.g1 || t.av.c1 || t.btn.bg || "#7c5cff", b = t.name.g2 || t.head.c2 || a;
       return `<button type="button" class="th-pre" data-pre="${k}"><span class="th-mini" style="--bg:${t.page.bg || "#0a0a0a"};--a:${a};--b:${b};--box:${t.box.panel || "#131316"};--bd:${t.box.border || "#ffffff1c"};--btn:${t.btn.bg || a}"><i></i><i></i><i></i></span><b>${esc(p.name)}</b></button>`; };
-    return `<section class="cz-sec" id="th"><h2>Look</h2><p class="cz-fine">Start from a look, then change any part. Your page on the right follows every change; Save keeps it.</p>
-  <div class="th-pres">${Object.entries(presets).map(([k, p]) => tile(k, p)).join("")}<button type="button" class="th-pre" data-pre="random" title="A new look each time you press it"><span class="th-mini rnd"><i></i><i></i><i></i><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 4h12a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2z M9 9h.1 M15 15h.1 M15 9h.1 M9 15h.1"/></svg></span><b>Random</b></button>${look.bg || look.bgstill ? `<button type="button" class="th-pre" data-pre="from-bg"><span class="th-mini pic" style="background-image:url('${esc(look.bgstill || look.bg)}')"><i></i><i></i><i></i></span><b>My background</b></button>` : ""}</div>
+    return `<section class="cz-sec" id="th"><h2>Look</h2><p class="cz-fine">Start from a look, then change any part.<span class="cz-side"> Your page on the right follows every change.</span> Save keeps it.</p>${paid ? "" : window.czTry.html()}
+  <div class="th-pres">${Object.entries(presets).map(([k, p]) => tile(k, p)).join("")}<button type="button" class="th-pre" data-pre="random" title="A new look each time you press it"><span class="th-mini rnd"><i></i><i></i><i></i><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 4h12a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2z M9 9h.1 M15 15h.1 M15 9h.1 M9 15h.1"/></svg></span><b>Random</b></button>${window.czAi && look.theme_none ? `<button type="button" class="th-pre" data-pre="ai" title="Let an AI chat design your page"><span class="th-mini ai"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5h14a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2h-7l-4.5 3.5V17H5a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2z"/></svg></span><b>Ask an AI</b></button>` : ""}${look.bg || look.bgstill ? `<button type="button" class="th-pre" data-pre="from-bg"><span class="th-mini pic" style="background-image:url('${esc(look.bgstill || look.bg)}')"><i></i><i></i><i></i></span><b>My background</b></button>` : ""}</div>
   <div class="th-parts">${PARTS.map(([k, n, help]) => `<details class="th-part" data-part="${k}"${open.has(k) ? " open" : ""}><summary><span><b>${n}</b><small>${help}</small></span></summary><div class="th-body" data-body="${k}">${k === "box" ? glassRow() + partHtml(k) + `<h3 class="th-sub">Each box on its own</h3>` + (look.theme_boxes || []).map(ownHtml).join("") : partHtml(k)}</div></details>`).join("")}</div>
-  ${pro ? "" : `<p class="cz-fine">Every colour is free. Glow, picture frames and effects come with <a href="/pricing">Echo Premium</a>.</p>`}</section>`;
+  ${paid ? "" : `<p class="cz-fine">Every colour is free. Glow, picture frames and effects come with <a href="/pricing">Echo Premium</a>.</p>`}</section>`;
   }
 
   function redrawPart(root, part) {
@@ -166,6 +195,7 @@
     }
     const sec = root.querySelector("#th");
     if (!sec) return;
+    if (!paid) window.czTry.wire(sec, { flip: () => { theme = window.czTry.flip(theme, F); tried(root); }, again: () => tried(root) });
     // which parts are open survives a redraw
     sec.addEventListener("toggle", (e) => {
       const d = e.target;
@@ -183,7 +213,7 @@
       const kind = el.type === "range" ? "n" : el.type === "color" ? "c" : el.type === "checkbox" ? "b" : "p";
       const v = kind === "n" ? Number(el.value) : kind === "b" ? el.checked : el.value;
       const part = set(root, el, v);
-      if (kind === "n") { el.nextElementSibling.textContent = `${v}${UNIT[el.dataset.k] || ""}`; }
+      if (kind === "n") { el.style.setProperty("--v", far(v, el.min, el.max)); el.nextElementSibling.textContent = `${v}${UNIT[el.dataset.k] || ""}`; }
       if (kind === "c") { const sw = el.closest(".th-sw"), hx = sw.parentNode.querySelector(".th-hex"); sw.style.setProperty("--c", v); sw.classList.remove("auto"); if (hx && hx !== document.activeElement) hx.value = v; }
       // a choice can show or hide other rows; a colour gets its Auto button and a strength that leaves or reaches 0 shows or
       // hides its rows - those two only once the picker closes or the slider is let go, so the drag isn't cut off
@@ -206,17 +236,26 @@
       }
       if (a) { const part = set(root, a, ""); redrawPart(root, part); onChange(); }
       if (same) { delete theme.boxes[same.dataset.same]; redrawPart(root, "box"); onChange(); }
-      if (pre) { pre.dataset.pre === "from-bg" ? fromBackground(root, pre) : pre.dataset.pre === "random" ? useRandom(root, pre) : usePreset(root, pre.dataset.pre); }
+      if (pre) { pre.dataset.pre === "from-bg" ? fromBackground(root, pre) : pre.dataset.pre === "random" ? useRandom(root, pre) : pre.dataset.pre === "ai" ? askAi(root) : usePreset(root, pre.dataset.pre); }
     });
   }
 
-  let presets = {};
+  let presets = {}, forAi = { boxes: [], none: null };
   function usePreset(root, k) {
     const p = presets[k];
     if (!p) return;
     theme = { ...clone(p.theme), page: { ...p.theme.page, full: theme.page.full, fixed: theme.page.fixed } };
     PARTS.forEach(([part]) => redrawPart(root, part));
     onChange();
+  }
+
+  // the window with the prompt for an AI chat (customize-ai.js); the look in its answer comes in like a starter look
+  function askAi(root) {
+    window.czAi.open({ fields: F, boxes: forAi.boxes, none: forAi.none, pro, now: theme, banner: has.banner }, (t) => {
+      theme = t;
+      PARTS.forEach(([part]) => redrawPart(root, part));
+      onChange();
+    });
   }
 
   // a new look on every press: one colour, a second that goes with it (next to it, opposite or a third round the
@@ -292,6 +331,7 @@
     const find = (t) => { for (const [sel, part] of PICK) { const el = t.closest && t.closest(sel); if (el) return [el, part]; } return [null, null]; };
     doc.addEventListener("mouseover", (e) => { const [el] = find(e.target); if (last) last.classList.remove("cz-hov"); last = el && el.tagName !== "BODY" && el.tagName !== "MAIN" ? el : null; if (last) last.classList.add("cz-hov"); });
     doc.addEventListener("click", (e) => {
+      if (e.target.closest && e.target.closest(".song__b, .song__vol")) return;   // the song can be paused here too
       e.preventDefault(); e.stopPropagation();
       const [, part] = find(e.target);
       const d = part && root.querySelector(`details[data-part="${part}"]`);
@@ -301,5 +341,5 @@
     }, true);
   }
 
-  window.czTheme = { html: (look, isPro) => { presets = look.presets || {}; return html(look, isPro); }, wire, value: () => clone(theme), previewClicks, reset: () => { open = new Set(); } };
+  window.czTheme = { html: (look, isPro) => { presets = look.presets || {}; forAi = { boxes: look.theme_boxes || [], none: look.theme_none }; return html(look, isPro); }, wire, value: () => clone(theme), previewClicks, reset: () => { open = new Set(); } };
 })();

@@ -78,7 +78,7 @@ pub fn act(a: &AppWindow, store: &Rc<RefCell<Store>>, r: &Refresh, act: &str) ->
         "cleannow" => {
             let days = store.borrow().n("cleanup_days") as u64;
             if days == 0 {
-                crate::toast(a, "Pick when clips should go first (Auto-delete old clips)");
+                crate::toast(a, "First pick a time under Auto-delete old clips");
                 return true;
             }
             crate::confirm_box(a, "Clean up now?", &format!("Clips older than {days} days go to the {}. Favourites are kept.", bin()), "Clean up", move |a| {
@@ -166,7 +166,7 @@ pub fn act(a: &AppWindow, store: &Rc<RefCell<Store>>, r: &Refresh, act: &str) ->
                             let c2 = code.clone();
                             crate::lib_net::call_ui(a, "POST", "/channel/check", String::new(), Some(json!({ "code": code })), move |a, res| match res {
                                 Ok(j) if j["ok"].as_bool() == Some(true) => save(a, &store, &r, "dev", &c2),
-                                Ok(_) => crate::toast(a, "That code isn't right - ask the developer for it again"),
+                                Ok(_) => crate::toast(a, "That code isn't right. Ask the developer for it again."),
                                 Err(e) => crate::toast(a, format!("Couldn't check the code: {e}")),
                             });
                         });
@@ -199,7 +199,7 @@ pub fn act(a: &AppWindow, store: &Rc<RefCell<Store>>, r: &Refresh, act: &str) ->
             crate::confirm_box(
                 a,
                 "Start over with the cloud?",
-                "Echo signs out of every cloud and forgets the locked logins. Then connect Google Drive / Echo Cloud again - nothing is deleted from the clouds.",
+                "Echo signs out of every cloud and forgets the locked logins. You can then connect your clouds again. Nothing is deleted from them.",
                 "Start over",
                 move |a| {
                     let Some(rc) = crate::rec_core::rec() else { return };
@@ -212,7 +212,7 @@ pub fn act(a: &AppWindow, store: &Rc<RefCell<Store>>, r: &Refresh, act: &str) ->
                             r();
                             if let Some(a) = w.upgrade() {
                                 crate::cloud::load_info(&a);
-                                crate::toast(&a, "Signed out - connect your clouds again");
+                                crate::toast(&a, "Signed out. Connect your clouds again.");
                             }
                         },
                     );
@@ -230,7 +230,7 @@ pub fn act(a: &AppWindow, store: &Rc<RefCell<Store>>, r: &Refresh, act: &str) ->
             crate::confirm_box(
                 a,
                 &format!("Move {n} GTA V clip{} to FiveM?", if n == 1 { "" } else { "s" }),
-                "For FiveM clips that were filed as GTA V (other apps call FiveM \"Grand Theft Auto V Legacy\"). Clips you make in GTA V itself later still go to GTA V.",
+                "Use this for FiveM clips that ended up under GTA V. Other apps call FiveM \"Grand Theft Auto V Legacy\". Clips you make in GTA V later still go to GTA V.",
                 "Move",
                 move |a| {
                     let Some(l) = lib() else { return };
@@ -282,9 +282,9 @@ pub fn act(a: &AppWindow, store: &Rc<RefCell<Store>>, r: &Refresh, act: &str) ->
                     PAD_BUSY.with(|b| b.set(false));
                     let Some(a) = w.upgrade() else { return };
                     if bits == 0 {
-                        crate::toast(&a, "No controller buttons pressed (is an Xbox-style controller connected?)");
+                        crate::toast(&a, "No controller buttons pressed. Check that an Xbox-style controller is connected.");
                     } else if bits & (bits - 1) == 0 {
-                        crate::toast(&a, "Use at least 2 buttons together, so you don't save by accident");
+                        crate::toast(&a, "Use at least 2 buttons together to avoid saving by accident");
                     } else {
                         let _ = store.borrow_mut().write(&[("pad_buttons", json!(bits))]);
                         changed(true); // the combo works at once
@@ -376,7 +376,7 @@ pub fn act(a: &AppWindow, store: &Rc<RefCell<Store>>, r: &Refresh, act: &str) ->
                 pick();
             }
         }
-        _ => return crate::cloud::act(a, store, r, act) || crate::setup::act(a, store, r, act),
+        _ => return crate::copy::privacy::act(a, act) || crate::cloud::act(a, store, r, act) || crate::setup::act(a, store, r, act),
     }
     true
 }
@@ -385,13 +385,18 @@ pub fn act(a: &AppWindow, store: &Rc<RefCell<Store>>, r: &Refresh, act: &str) ->
 pub fn after_set(a: &AppWindow, store: &Rc<RefCell<Store>>, key: &str) {
     match key {
         "clips_dir" => restart_offer(a),
+        "community" => {
+            crate::copy::home::changed(a);
+            crate::copy::privacy::load(a);
+        }
+        k if crate::community::mode::is_want(k) => crate::copy::home::refresh(a),
         // the Record menu's switch and Settings' row are one setting (hdr_home::first_auto)
         "auto_record" => a.set_rec_auto(store.borrow().b("auto_record")),
         // the mic menu in the top bar and Settings > Audio are the same settings (hdr_home::first_mic)
         "mic" => a.set_rec_mic_use(store.borrow().b("mic")),
         "push_to_talk" => a.set_rec_ptt(store.borrow().b("push_to_talk")),
         "mic_volume" => a.set_rec_mic_vol(store.borrow().n("mic_volume") as f32),
-        "lib_cols" | "hover_play" => crate::apply_theme(a, &store.borrow()),
+        "lib_cols" | "hover_play" | "play_cpu" => crate::apply_theme(a, &store.borrow()),
         "max_storage_gb" => {
             let gb = store.borrow().n("max_storage_gb") as u64;
             crate::storage::CAP_GB.store(gb, std::sync::atomic::Ordering::Relaxed);
@@ -399,7 +404,7 @@ pub fn after_set(a: &AppWindow, store: &Rc<RefCell<Store>>, key: &str) {
             if gb > 0 {
                 let (_, total) = over_limit(gb);
                 if total > gb * 1_000_000_000 {
-                    crate::toast(a, format!("Your clips use {} - the oldest go to the {} until they fit (favourites stay)", crate::library::fmt_size(total), bin()));
+                    crate::toast(a, format!("Your clips use {}. The oldest go to the {} until they fit. Favourites stay.", crate::library::fmt_size(total), bin()));
                     let (w, store) = (a.as_weak(), store.clone());
                     slint::Timer::single_shot(Duration::from_secs(4), move || {
                         // 16 Dec 2026: changed again within the 4 s (25 GB, then Unlimited): this one is off - the
@@ -722,7 +727,7 @@ pub fn app_version() -> String {
     option_env!("ECHO_VERSION").unwrap_or(env!("CARGO_PKG_VERSION")).to_string()
 }
 
-/// Echo's sendFeedback - message (several lines), "Your email, if you'd like an answer (optional)"
+/// Echo's sendFeedback - message (several lines), "Your email if you want an answer (optional)"
 /// (filled with the Echo Cloud email) and "Attach Echo's log…" (on). dialog.slint's form fields.
 fn feedback(a: &AppWindow, email: &str) {
     crate::ask(
@@ -754,17 +759,17 @@ fn feedback(a: &AppWindow, email: &str) {
                 "os": if cfg!(windows) { "Windows" } else { "Linux" }, "log": tail });
             let token = crate::cloud::token();
             crate::lib_net::call_ui(a, "POST", "/feedback", token, Some(body), |a, r| match r {
-                Ok(_) => crate::toast(a, "Thanks - your feedback was sent"),
+                Ok(_) => crate::toast(a, "Thanks, your feedback was sent"),
                 Err(e) => crate::toast(a, e),
             });
         },
     );
     let d = a.global::<crate::Dlg>();
     d.set_form(true);
-    d.set_placeholder2("Your email, if you'd like an answer (optional)".into());
+    d.set_placeholder2("Your email if you want an answer (optional)".into());
     d.set_text2(email.into());
     d.set_checked(true);
-    d.set_check_text("Attach Echo's log (the last few hundred lines: what Echo did, clip and file names, no passwords or keys)".into());
+    d.set_check_text("Attach Echo's log. It has the last few hundred lines of what Echo did, with clip and file names but without passwords or keys.".into());
 }
 
 fn send_log(a: &AppWindow, st: &Store) {
@@ -809,15 +814,15 @@ fn send_log(a: &AppWindow, st: &Store) {
                         // (a desktop without the portal: a Void Linux XFCE PC sent its log six times, seeing nothing)
                         if crate::lib_net::copy_text(url).is_ok() {
                             crate::lib_net::log_line("log: link copied through Echo's window");
-                            crate::toast(&a, "Log sent - link copied, paste it into Discord");
+                            crate::toast(&a, "Log sent and link copied. Paste it into Discord.");
                         } else {
                             crate::lib_net::log_line("log: the link couldn't be copied at all - shown in the message");
                             crate::open_url(url);
-                            crate::toast(&a, crate::i18n::tr("Log sent - copy this link into Discord: {}").replacen("{}", url, 1));
+                            crate::toast(&a, crate::i18n::tr("Log sent. Copy this link into Discord: {}").replacen("{}", url, 1));
                         }
                     }
-                    Ok(u) if !u.is_empty() => crate::toast(&a, "Log sent - link copied, paste it into Discord"),
-                    Ok(_) => crate::toast(&a, "Couldn't upload the log - the file is copied instead, paste it into Discord"),
+                    Ok(u) if !u.is_empty() => crate::toast(&a, "Log sent and link copied. Paste it into Discord."),
+                    Ok(_) => crate::toast(&a, "Couldn't upload the log. The file is copied instead. Paste it into Discord."),
                     Err(e) => crate::toast(&a, format!("Couldn't send the log: {e}")),
                 }
             },
@@ -847,7 +852,7 @@ fn send_log(a: &AppWindow, st: &Store) {
     crate::lib_net::call_ui(a, "POST", "/log", String::new(), Some(body), |a, r| match r.and_then(|v| v["url"].as_str().filter(|u| !u.is_empty()).map(|u| u.to_string()).ok_or_else(|| "no link".to_string())) {
         Ok(url) => {
             let _ = crate::lib_net::copy_text(&url);
-            crate::toast(a, "Log sent - link copied, paste it into Discord");
+            crate::toast(a, "Log sent and link copied. Paste it into Discord.");
         }
         Err(e) => crate::toast(a, format!("Couldn't send the log: {e}")),
     });
@@ -870,7 +875,7 @@ pub fn self_test(a: &AppWindow, refresh: &Refresh) {
     // test hook: ECHO_FAKE_SELFTEST=1 = a pretend run (9 s, two rows) - tests the window side in a copy that can't record
     let fake = std::env::var("ECHO_FAKE_SELFTEST").is_ok();
     if !fake && !crate::rec_core::can_record() {
-        crate::toast(a, "Another Echo is recording - close it, then run the self-test here");
+        crate::toast(a, "Another Echo is recording. Close it, then run the self-test here.");
         return;
     }
     if SELFTEST.with(|s| s.borrow().0) {
@@ -903,13 +908,13 @@ pub fn self_test(a: &AppWindow, refresh: &Refresh) {
         } else {
             crate::rec_core::self_test(rc)
         };
-        let res = if rows.is_empty() { Err("The self-test couldn't run - see the log".to_string()) } else { Ok(rows) };
+        let res = if rows.is_empty() { Err("The self-test couldn't run. See the log.".to_string()) } else { Ok(rows) };
         if let Err(e) = slint::invoke_from_event_loop(move || self_test_done(run, res)) {
             crate::lib_net::log_line(&format!("selftest: couldn't hand the result to the window: {e}"));
         }
     });
     slint::Timer::single_shot(Duration::from_secs(90), move || {
-        self_test_done(run, Err("The self-test didn't finish within 90 seconds - press Send log so we can see why".into()));
+        self_test_done(run, Err("The self-test didn't finish within 90 seconds. Press Send log so we can see why.".into()));
     });
 }
 
@@ -948,12 +953,12 @@ pub fn add_game_dialog(a: &AppWindow, store: Rc<RefCell<Store>>, refresh: Rc<dyn
 
 /// Add a game, second step: the name clips and the folder get, filled in with Echo's guess
 fn name_game_dialog(a: &AppWindow, exe: String, guess: String, store: Rc<RefCell<Store>>, refresh: Rc<dyn Fn()>) {
-    crate::ask(a, "Name the game", "Clips of it get this name and their own folder.", &[("Cancel", "", ""), ("Add game", "ok", "primary")], Some("Game name"), "ok", move |a, v, text| {
+    crate::ask(a, "Name the game", "Its clips get this name and a folder of their own.", &[("Cancel", "", ""), ("Add game", "ok", "primary")], Some("Game name"), "ok", move |a, v, text| {
         if v != "ok" {
             return;
         }
         let Some(rc) = crate::rec_core::rec() else {
-            crate::toast(a, "This window isn't the Echo that records - add the game there");
+            crate::toast(a, "This window isn't the Echo that records. Add the game in the other Echo window.");
             return;
         };
         match rc.add_game(&exe, &text) {
@@ -966,7 +971,7 @@ fn name_game_dialog(a: &AppWindow, exe: String, guess: String, store: Rc<RefCell
                     }
                 }
                 refresh();
-                crate::toast(a, format!("Added {name} - Echo treats it as a game from now on, also in a window"));
+                crate::toast(a, format!("Added {name}. Echo now treats it as a game, even in a window."));
             }
             Err(e) => crate::toast(a, e),
         }
@@ -977,7 +982,7 @@ fn name_game_dialog(a: &AppWindow, exe: String, guess: String, store: Rc<RefCell
 /// Settings > Audio: Add an app, or Remove next to one you added
 pub fn app_act(a: &AppWindow, act: crate::add_app::Act, store: Rc<RefCell<Store>>, refresh: Rc<dyn Fn()>) {
     let Some(rc) = crate::rec_core::rec() else {
-        return crate::toast(a, "This window isn't the Echo that records - change it there");
+        return crate::toast(a, "This window isn't the Echo that records. Change this in the other Echo window.");
     };
     match act {
         crate::add_app::Act::Remove(key) => {
@@ -1113,9 +1118,9 @@ pub fn storage_note(a: &AppWindow, r: echo_core::storagecap::Report) {
         let items: Vec<crate::undo::Gone> = r.gone.into_iter().map(|(path, name)| crate::undo::Gone { path: path.into(), name, fav: false }).collect();
         let text = move |t: usize| {
             if t == 1 {
-                format!("The oldest clip went to the {} - your clips reached the {gb} GB Storage limit", bin())
+                format!("The oldest clip went to the {} because your clips reached the {gb} GB Storage limit", bin())
             } else {
-                format!("The {t} oldest clips went to the {} - your clips reached the {gb} GB Storage limit", bin())
+                format!("The {t} oldest clips went to the {} because your clips reached the {gb} GB Storage limit", bin())
             }
         };
         match crate::LIB.with(|l| l.borrow().clone()) {
@@ -1154,9 +1159,9 @@ fn cap_heads_up(a: &AppWindow, level: u8, total: u64, gb: u64) {
     }
     let used = crate::library::fmt_size(total);
     let msg = if level == 2 {
-        format!("Your favourites are over the {gb} GB Storage limit ({used}) - Echo keeps them. Raise the limit, or unstar clips you don't need")
+        format!("Your favourites are over the {gb} GB Storage limit ({used}). Echo keeps them. Raise the limit or unstar clips you don't need.")
     } else {
-        format!("Your clips use {used} of the {gb} GB Storage limit - after that, the oldest go to the {} (favourites stay)", bin())
+        format!("Your clips use {used} of the {gb} GB Storage limit. Once it's full, the oldest go to the {}. Favourites stay.", bin())
     };
     let w = a.as_weak();
     crate::notes::say_act(crate::notes::Kind::Info, msg, "Settings", move || {

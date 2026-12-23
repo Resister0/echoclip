@@ -1,0 +1,37 @@
+// An @handle that isn't a link: a press copies it, with the @, and the word lights up for a moment so the press shows it
+// worked. The same as on the website (cloud/site/atcopy.js). Where the @ stands on something that opens a page, the press
+// belongs to that and nothing is copied.
+import { T } from "theme.slint";
+
+export component AtName inherits Rectangle {
+    in property <string> handle;
+    in property <length> size: T.fs-l;
+    in property <color> ink: T.muted;
+    callback copy(string);
+    property <bool> lit;
+    width: word.preferred-width;
+    height: word.preferred-height;
+    // the glow: the word again, a pixel to each side, too faint to read as a second word
+    for d in [{ x: -1, y: 0 }, { x: 1, y: 0 }, { x: 0, y: -1 }, { x: 0, y: 1 }]: Text {
+        x: d.x * 1px;
+        y: d.y * 1px;
+        text: word.text;
+        font-size: root.size;
+        color: white;
+        opacity: root.lit ? 0.3 : 0;
+        animate opacity { duration: root.lit ? 200ms : 460ms; easing: ease-out; enabled: T.motion; }
+    }
+    word := Text {
+        x: 0;
+        y: 0;
+        text: "@" + root.handle;
+        font-size: root.size;
+        color: root.lit || ta.has-hover ? white : root.ink;
+        animate color { duration: root.lit ? 200ms : 150ms; enabled: T.motion; }
+    }
+    ta := TouchArea {
+        mouse-cursor: MouseCursor.copy;
+        clicked => { root.copy("@" + root.handle); root.lit = true; }
+    }
+    Timer { interval: 240ms; running: root.lit; triggered => { root.lit = false; } }
+}

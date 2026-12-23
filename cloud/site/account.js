@@ -23,7 +23,7 @@ header .bar>.ac{margin-left:auto}header .bar>.top+.ac{margin-left:8px}@media(max
 .ac i:not(:has(*)){display:block;text-align:center;align-content:center;text-box:trim-both cap alphabetic}
 .ac i img{width:100%;height:100%;border-radius:50%;object-fit:cover}
 .ac i[data-n]::after{content:attr(data-n);position:absolute;right:-7px;top:-6px;min-width:18px;height:18px;padding:0 5px;border-radius:10px;background:#e0483f;color:#fff;font-size:12.5px;line-height:18px;text-align:center;box-shadow:0 0 0 2px #0a0a0a}
-.ac__pop{position:absolute;right:0;top:calc(100% + 8px);z-index:60;width:max-content;min-width:240px;max-width:min(320px,calc(100vw - 32px));padding:6px;border-radius:14px;background:#18181b;border:1px solid #ffffff24;box-shadow:0 18px 50px #000a;font-size:15px;text-align:left}
+.ac__pop{position:absolute;right:0;top:calc(100% + 8px);z-index:60;width:max-content;min-width:240px;max-width:min(320px,calc(100vw - 32px));padding:6px;border-radius:14px;background:#18181bb8;-webkit-backdrop-filter:blur(20px) saturate(1.3);backdrop-filter:blur(20px) saturate(1.3);border:1px solid #ffffff24;box-shadow:0 18px 50px #0008;font-size:15px;text-align:left}
 .ac__pop[hidden]{display:none}
 .ac__pop p{margin:0 0 4px;padding:8px 12px 10px;border-bottom:1px solid #ffffff14;color:#efefef;font-weight:500;overflow-wrap:anywhere}.ac__pop p small{display:block;color:#a8a8ad;font-size:12.5px;font-weight:400}
 .ac__pop :is(a,button){display:flex;align-items:center;gap:10px;width:100%;min-height:40px;padding:0 12px;border:0;border-radius:10px;background:none;color:#efefef;font:inherit;font-size:15px;text-align:left;text-decoration:none!important;cursor:pointer}
@@ -32,7 +32,7 @@ header .bar>.ac{margin-left:auto}header .bar>.top+.ac{margin-left:8px}@media(max
 .ac :focus-visible{outline:2px solid #a996ff;outline-offset:2px}
 .fnote{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);z-index:70;width:min(560px,calc(100vw - 32px));display:flex;gap:16px;align-items:flex-start;padding:18px 18px 18px 22px;border-radius:20px;border:1px solid #ffffff24;background:#18181b;box-shadow:0 18px 50px #000a;color:#efefef;font:15px/1.5 "Host Grotesk",system-ui,sans-serif;text-align:left}
 .fnote b{display:block;font-size:16px;font-weight:500;margin-bottom:2px}.fnote p{margin:0;color:#c4c4c4}.fnote span>div{display:flex;flex-wrap:wrap;gap:10px;margin-top:14px}
-.fnote .go{min-height:40px;padding:0 18px;border-radius:99px;border:0;background:#6a4cf5;color:#fff;font:inherit;font-weight:500;cursor:pointer}.fnote .go:hover{background:#7c5cff}
+.fnote a.go{display:inline-flex;align-items:center;text-decoration:none}.fnote .go{min-height:40px;padding:0 18px;border-radius:99px;border:0;background:#6a4cf5;color:#fff;font:inherit;font-weight:500;cursor:pointer}.fnote .go:hover{background:#7c5cff}
 .fnote .x{flex:none;width:36px;height:36px;margin:-6px -6px 0 auto;border-radius:50%;border:0;background:none;color:#c4c4c4;cursor:pointer;display:grid;place-items:center}.fnote .x:hover{background:#ffffff14;color:#efefef}
 .fnote svg{width:18px;height:18px;stroke:currentColor;stroke-width:2;fill:none;stroke-linecap:round}.fnote :focus-visible{outline:2px solid #a996ff;outline-offset:2px}`;
   document.head.append(css);
@@ -62,9 +62,12 @@ header .bar>.ac{margin-left:auto}header .bar>.top+.ac{margin-left:8px}@media(max
   const who = page && page[1] === "u" ? page[2].toLowerCase() : "";
   async function me() {
     if (!who) try { const c = JSON.parse(sessionStorage.getItem("echo_site_me") || "null"); if (c && Date.now() - c.at < 60000) return c.x; } catch { /* ask */ }
-    const r = await api("GET", "/account" + (who ? "?u=" + encodeURIComponent(who) : ""));
+    const ask = () => api("GET", "/account" + (who ? "?u=" + encodeURIComponent(who) : "")).catch(() => ({ ok: false }));
+    let r = await ask();
+    // no answer isn't "signed out": it's asked once more, and after that the page keeps what it knew
+    if (!r.ok && r.status !== 401) { await new Promise((ok) => setTimeout(ok, 1200)); r = await ask(); }
     if (r.status === 401) { forget(); out(); return null; }
-    if (!r.ok) return null;
+    if (!r.ok) throw new Error(`account ${r.status || "not reached"}`);
     try {
       sessionStorage.setItem("echo_site_me", JSON.stringify({ at: Date.now(), x: r.x }));
       // only what the header's button shows, for site.js to draw it at once on the next page
@@ -80,7 +83,7 @@ header .bar>.ac{margin-left:auto}header .bar>.top+.ac{margin-left:8px}@media(max
       <div class="ac__pop" hidden><p>${esc(name)}<small>${m.handle ? "@" + esc(m.handle) : T("No profile yet")}</small></p>
       ${m.handle ? `<a href="/u/${esc(m.handle)}">${ic(I.acc)}${T("Your profile")}</a><a href="/customize">${ic(I.look)}${T("Customise your page")}</a>`
         // 19 Dec 2026: no profile yet - the site makes one too (Customize asks for a name and an @name), not only Echo
-        : `<a class="ac__make" href="/customize">${ic("M12 5v14 M5 12h14")}${T("Make your profile")}</a>`}<a href="/links">${ic(I.link)}${T("My links")}</a>${m.clips ? `<a href="/clips">${ic(I.lib)}${T("Clips")}</a>` : ""}
+        : `<a class="ac__make" href="/customize">${ic("M12 5v14 M5 12h14")}${T("Make your profile")}</a>`}<a href="/links">${ic(I.link)}${T("My links")}</a>${m.invites ? `<a href="/invite">${ic("M9 11a3 3 0 1 0 0-6 3 3 0 0 0 0 6z M3.5 19a5.5 5.5 0 0 1 11 0 M18.5 8v6 M15.5 11h6")}${T("Invite a friend")}</a>` : ""}${m.clips ? `<a href="/clips">${ic(I.lib)}${T("Clips")}</a>` : ""}
       <a href="/settings">${ic(I.gear)}${T("Settings")}</a>${m.level ? `<div class="ac__staff"><a href="/mod">${ic(I.shield)}Moderation${m.open ? `<b>${m.open}</b>` : ""}</a>${m.admin ? `<a href="/admin">${ic(I.set)}Admin</a>` : ""}</div>` : ""}<button type="button" class="off">${ic(I.off)}${T("Sign out")}</button></div>`;
     const b = box.querySelector("button"), pop = box.querySelector(".ac__pop");
     const shut = () => { pop.hidden = true; b.setAttribute("aria-expanded", "false"); };
@@ -97,29 +100,12 @@ header .bar>.ac{margin-left:auto}header .bar>.top+.ac{margin-left:8px}@media(max
     if (document.readyState === "loading") await new Promise((done) => document.addEventListener("DOMContentLoaded", done, { once: true }));
     const kind = page[1], target = page[2], btn = document.getElementById("more");
     if (!btn || !window.echoMenu) return;
-    const r = await api("GET", `/mod/about?kind=${kind}&target=${encodeURIComponent(target)}`);
-    if (!r.ok) return;
-    const { kit } = await import("/modkit.js");
-    const { ACT, post } = kit({ token, level: m.level });
-    const x = r.x, full = m.level !== "helper", self = x.handle && x.handle === m.handle, admin = m.level === "admin";
-    const who = kind === "s" ? "/s/" + target : "@" + target, again = () => location.reload();
-    const menu = echoMenu(btn);
-    const status = `${x.suspended ? `<b class="bad">Suspended.</b> ` : ""}${x.open ? `<b>${x.open} open report${x.open === 1 ? "" : "s"}:</b> ${esc(x.reasons.join(", "))}` : "No open reports."}`;
-    menu.part("mod", { title: "Moderation", note: status, items: [
-      x.open && { label: "Nothing wrong with it", icon: "M5 12.5l4.5 4.5L19 7.5", act: async () => {
-        const no = await post("/mod/dismiss", { kind, target });
-        if (no) { menu.note("mod", `<b class="bad">${esc(no)}</b>`); menu.open(true); } else modBar(m);
-      } },
-      kind === "u" && full && x.handle && { label: "Badges…", icon: "M12 3.5l2.6 5.3 5.9.9-4.3 4.1 1 5.8L12 16.9l-5.2 2.7 1-5.8-4.3-4.1 5.9-.9z", act: () => ACT.badges("@" + x.handle, again) },
-      kind === "u" && admin && x.handle && !self && { label: "Role…", icon: "M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z", act: () => ACT.role("@" + x.handle, again) },
-      { label: "Moderation actions", icon: "M7 17L17 7M8 7h9v9", href: "/mod?who=" + encodeURIComponent(who) },
-      kind === "s" && !self && { label: "Hide the link…", icon: "M3 3l18 18 M10.6 5.1A10 10 0 0 1 12 5c6.5 0 10 7 10 7a17 17 0 0 1-3.2 4.2 M6.6 6.6A17 17 0 0 0 2 12s3.5 7 10 7a9.6 9.6 0 0 0 5.4-1.6 M9.9 9.9a3 3 0 0 0 4.2 4.2", danger: true, act: () => ACT.hide(target, () => { location.href = "/mod?who=" + encodeURIComponent("/s/" + target); }) },
-      kind === "s" && !self && clip && clip.dataset.public && { label: "Take it off the Community page…", icon: "M5 12h14", danger: true, act: () => ACT.unlist(target, again) },
-      kind === "u" && { label: "Clear parts of the profile…", icon: "M4 20h16 M7 20l2-9h6l2 9 M12 11V4", danger: true, act: () => ACT.clean(target, again) },
-      full && !self && x.handle && (x.suspended ? { label: "Lift the suspension…", icon: "M5 12.5l4.5 4.5L19 7.5", act: () => ACT.lift("@" + x.handle, again, "@" + x.handle) }
-        : { label: "Suspend…", icon: "M5.6 5.6l12.8 12.8 M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18z", danger: true, act: () => ACT.suspend("@" + x.handle, again, "@" + x.handle) }),
-    ] });
-    menu.count(x.open);
+    const { kit } = await import("/modkit.js"), menu = echoMenu(btn);
+    const p = await kit({ token, level: m.level }).rows(kind, target, { again: () => location.reload(), gone: () => { location.href = "/mod?who=" + encodeURIComponent("/s/" + target); },
+      no: (e) => { menu.note("mod", `<b class="bad">${esc(e)}</b>`); menu.open(true); } });
+    if (!p) return;
+    menu.part("mod", p);
+    menu.count(p.open);
   }
   // 8 Dec 2026, follower lists: asked once, on a profile page (that is where the lists are; on every page it blinked with
   // each click). Profiles made since 20 Dec 2026 are in the lists from the start and aren't asked. Either button answers for good (X = no); Settings > Privacy changes it later
@@ -136,14 +122,38 @@ header .bar>.ac{margin-left:auto}header .bar>.top+.ac{margin-left:8px}@media(max
     n.querySelector(".x").onclick = () => answer(false);
     document.body.append(n);
   }
-  me().then((m) => {
-    if (!m) return document.documentElement.classList.remove("signed-in");
+  // came with a friend's invite (/i/<code> kept its code in this browser): it's taken with the first signed-in page. The answer is
+  // shown once; a reason nobody needs (their own link, an account that was already there) stays quiet
+  async function invited() {
+    const c = get("echo_invite"); if (!c) return;
+    const r = await api("POST", "/invite/take", { code: c });
+    if (r.status === 429 || (r.status >= 500 && !r.x.quiet)) return;
+    try { localStorage.removeItem("echo_invite"); } catch { /* fine */ }
+    if (r.x.quiet || location.pathname === "/invite") return;
+    const n = document.createElement("div");
+    n.className = "fnote"; n.setAttribute("role", "status");
+    n.innerHTML = r.ok ? `<span><b>${esc(r.x.by || "A friend")} invited you</b><p>${r.x.held ? "Only one friend per home counts by itself, and this one looks like it is from the same home. Is that wrong? Write to support@echoclip.link." : `Use Echo for a few days, and save a clip to Echo Cloud or share one. Then you both get ${Number(r.x.each)} GB more space.`}</p><div><a class="go" href="/invite">See how far you are</a></div></span>`
+      : `<span><b>The invite didn't count</b><p>${esc(r.x.error)}</p></span>`;
+    n.insertAdjacentHTML("beforeend", '<button type="button" class="x" aria-label="Close"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12 M18 6L6 18"/></svg></button>');
+    n.querySelector(".x").onclick = () => n.remove();
+    document.body.append(n);
+  }
+  const start = async () => {
+    const m = await me();
+    if (!m) { document.documentElement.classList.remove("signed-in"); return null; }
     menu(m);
+    invited().catch(() => {});
     // English pages only (the text isn't translated; translated pages are the shop window, the profile pages are English)
     if (m.fask && m.handle && who && /^en/.test(document.documentElement.lang || "en")) listNote();
     // kept for page scripts that start after this answer came (profile.js, clip.js: echoOnAccount)
     window.echoAccount = { me: m, api };
     document.dispatchEvent(new CustomEvent("echo-account", { detail: window.echoAccount }));
     if (m.level && page) modBar(m).catch(() => {});
-  }).catch(() => {});
+    return window.echoAccount;
+  };
+  /// { me, api } once the server said who this is, null = signed out; it throws when there was no answer. A button that
+  /// needs it can ask again (profile.js Follow)
+  let going = null;
+  window.echoAccountAgain = async () => window.echoAccount || (going = going || start().finally(() => { going = null; }));
+  window.echoAccountAgain().catch((e) => console.log(e.message));
 })();

@@ -3,6 +3,19 @@
 //! itself is Echo's own (library.rs), started from copy.rs.
 
 use serde_json::Value;
+use std::time::{Duration, Instant};
+
+thread_local! {
+    static ASKED: std::cell::Cell<Option<Instant>> = const { std::cell::Cell::new(None) };
+}
+
+/// Echo's window is in front again: a link may have been ended, or a clip renamed, on the website meanwhile
+pub fn focused() {
+    if ASKED.with(|t| t.get()).is_none_or(|t| t.elapsed() > Duration::from_secs(30)) {
+        ASKED.with(|t| t.set(Some(Instant::now())));
+        crate::cloud::refresh_views();
+    }
+}
 
 #[derive(Debug, PartialEq)]
 pub enum Step {

@@ -158,23 +158,25 @@ fn linux_sources() -> Vec<(String, String)> {
     out
 }
 
+/// The sound server's source for a microphone picked in Settings; None = the system default
+#[cfg(target_os = "linux")]
+pub(super) fn linux_mic_source(mic_name: &str) -> Option<String> {
+    if mic_name.is_empty() { return None; }
+    let srcs = linux_sources();
+    if srcs.iter().any(|(n, _)| n == mic_name) { return Some(mic_name.into()); }
+    let card = mic_label(mic_name).to_lowercase();
+    if !mic_name.starts_with("sysdefault:") || card.is_empty() { return None; }
+    srcs.iter().find(|(_, d)| d.to_lowercase().contains(&card)).map(|(n, _)| n.clone())
+}
+
 /// Linux mic through the sound server (parec), like desktop sound: the device stays shared with Discord etc.
 /// `mic_name` = a source name from list_mics, "" = system default. Old settings ("sysdefault:CARD=…", raw ALSA)
 /// are matched to the source with the same card name, else the default.
 #[cfg(target_os = "linux")]
 fn linux_mic(mic_name: String, buf: Buf, stop: Arc<AtomicBool>, rate: u32, ch: u16) {
     use std::io::Read;
-    let srcs = linux_sources();
-    let dev = if mic_name.is_empty() { None }
-        else if srcs.iter().any(|(n, _)| *n == mic_name) { Some(mic_name.clone()) }
-        else {
-            let card = mic_label(&mic_name).to_lowercase();
-            let hit = if mic_name.starts_with("sysdefault:") && !card.is_empty() {
-                srcs.iter().find(|(_, d)| d.to_lowercase().contains(&card)).map(|(n, _)| n.clone())
-            } else { None };
-            if hit.is_none() { log_line(&format!("audio: mic '{mic_name}' not found, using the system default")); }
-            hit
-        };
+    let dev = linux_mic_source(&mic_name);
+    if dev.is_none() && !mic_name.is_empty() { log_line(&format!("audio: mic '{mic_name}' not found, using the system default")); }
     let device = dev.clone().unwrap_or_else(|| "@DEFAULT_SOURCE@".into());
     let mut child = match sys_cmd("parec")
         .args([&format!("--device={device}"), "--format=float32le", &format!("--rate={rate}"), &format!("--channels={ch}"), "--raw", "--latency-msec=20",
@@ -1001,7 +1003,7 @@ struct Writer {
 }
 
 impl Writer {
-    const MAX_WAIT: usize = 8;
+    const MAX_WAIT: usize = crate::picqueue::KEEP_S; // the picture waits as long
 
     fn new(mut out: ChildStdin, bytes_per_sec: usize) -> Writer {
         let q: Arc<(Mutex<(VecDeque<Vec<u8>>, usize, bool)>, std::sync::Condvar)> = Arc::new((Mutex::new((VecDeque::new(), 0, false)), std::sync::Condvar::new()));
@@ -1236,8 +1238,9 @@ pub(super) fn audio_thread(out: ChildStdin, stop: Arc<AtomicBool>, rate: u32, ch
                 f[1] = v;
             }
         }
-        // the "When you shout" auto-clip reads how loud this was (after mute / push-to-talk)
-        if mic { crate::loudness::feed_mic(&m); }
+        // the "When you shout" auto-clip reads how loud this was (after mute / push-to-talk). voicecmd::feed is only
+        // the fallback where Echo Clip It's own raw mic capture isn't running (it ignores this while its capture is live)
+        if mic { crate::loudness::feed_mic(&m); crate::voicecmd::feed(&m, rate, ch); }
         let mut g: Vec<Vec<f32>> = Vec::new();
         if apps {
             let now_s = unix_secs(SystemTime::now());
@@ -1285,7 +1288,7 @@ pub(super) fn audio_thread(out: ChildStdin, stop: Arc<AtomicBool>, rate: u32, ch
                 for i in r.clone() { put(&mut chunk, if no_mic { d[i] } else { d[i] + m[i] }); }
             }
             for i in r.clone() { put(&mut chunk, d[i]); }
-            for i in r.clone() { put(&mut chunk, m[i]); }
+            for i in r.clone() { put(&mut chunk, super::micfloor::sample(m[i], no_mic, written + f as u64)); }
             for a in &g {
                 for i in r.clone() { put(&mut chunk, a[i]); }
             }

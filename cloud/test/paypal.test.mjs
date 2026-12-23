@@ -69,9 +69,34 @@ test("not set up, switched off at PayPal, and working", async () => {
   assert.equal(no.state, "error"); assert.match(no.why, /Transaction Search/);
   let asked = 0;
   const yes = async (u) => { asked++; return String(u).includes("oauth2") ? answer(200, { access_token: "t" }) : answer(200, { transaction_details: String(u).includes("2026-12-01") ? [row("A", "T0006", "5.00", "2026-12-18")] : [], total_pages: 1 }); };
-  const ok = await withFetch(yes, () => tips(env, null, NOW));
+  // after a no it's left alone for 5 minutes
+  assert.equal((await withFetch(yes, () => tips(env, null, NOW + 60))).state, "error"); assert.equal(asked, 0);
+  const ok = await withFetch(yes, () => tips(env, null, NOW + 301));
   assert.deepEqual(ok, { state: "ok", sums: { got: { EUR: { month: 0, total: 5 } }, given: { EUR: { month: 0, total: 5 } }, n: 1 }, age: 0 });
   const before = asked;
-  await withFetch(yes, () => tips(env, null, NOW + 60));
+  await withFetch(yes, () => tips(env, null, NOW + 361));
   assert.equal(asked, before, "asked once an hour");
+});
+
+test("the page never waits for PayPal, not the first time and not when it's down", async () => {
+  const env = { DB: db(), PAYPAL_LIVE_ID: "id", PAYPAL_LIVE_SECRET: "s" }, jobs = [], ctx = { waitUntil: (p) => jobs.push(p) };
+  let asked = 0, open_;
+  const gate = new Promise((r) => { open_ = r; });
+  const slow = async (u) => { asked++; await gate; return String(u).includes("oauth2") ? answer(200, { access_token: "t" }) : answer(200, { transaction_details: [], total_pages: 1 }); };
+  await withFetch(slow, async () => {
+    assert.deepEqual(await tips(env, ctx, NOW), { state: "loading" });   // PayPal hasn't said a word yet
+    open_(); await Promise.all(jobs);
+    assert.equal((await tips(env, ctx, NOW + 60)).state, "ok");
+  });
+  // the day after PayPal is down: the old sums at once, with the reason next to them, and it's left alone for 5 minutes
+  asked = 0;
+  await withFetch(async () => { asked++; return answer(500, {}); }, async () => {
+    const day = NOW + 86400, first = await tips(env, ctx, day);
+    assert.equal(first.state, "ok"); assert.equal(first.age, 86400);
+    await Promise.all(jobs);
+    assert.match((await tips(env, ctx, day + 60)).why, /500/);
+    assert.equal(asked, 1);
+    await tips(env, ctx, day + 400); await Promise.all(jobs);
+    assert.equal(asked, 2);
+  });
 });

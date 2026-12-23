@@ -64,6 +64,7 @@ window.ECHO_T = {
 "In Echo, this uploads the clip to Echo Cloud, so you can free up space on this PC.": "Lietotnē Echo šī poga augšupielādē klipu uz Echo Cloud, lai varētu atbrīvot vietu šajā datorā.",
 "In Echo, you click a hotkey and press the keys you want.": "Lietotnē Echo noklikšķini uz taustiņa un nospied vēlamos taustiņus.",
 "In your plan": "Tavā plānā",
+"Invite a friend": "Uzaicināt draugu",
 "It helps keep Echo free. Your plan stays as it is.": "Tas palīdz Echo palikt bezmaksas. Tavs plāns paliek tāds pats.",
 "Just a preview.": "Tas ir tikai priekšskatījums.",
 "Make your profile": "Izveido savu profilu",
