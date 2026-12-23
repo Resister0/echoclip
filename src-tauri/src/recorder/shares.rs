@@ -203,6 +203,15 @@ impl Recorder {
     pub(super) fn upload_inner(&self, path: &str, for_link: bool, share_only: bool) -> Result<Option<String>, String> {
         let rel = self.rel_of(path).ok_or("not a clip")?;
         let _busy = UpBusy::new(&rel);
+        let turn = uponce::turn(&rel, Path::new(path), &|| super::up_cancelled(&rel)).map_err(|_| "Upload cancelled".to_string())?;
+        if turn.done && self.cloud_state().files.iter().any(|f| f.rel == rel) {
+            log_line(&format!("cloud: {rel} just went up already"));
+            // it went up only for a link, and now it's wanted for good
+            if !share_only && self.cloud_state().share_only.contains(&rel) {
+                self.ec_keep(std::slice::from_ref(&rel))?;
+            }
+            return Ok(None);
+        }
         ec_ensure();
         let only_ec = self.settings().cloud_accounts.len() == 1 && EC.lock().map(|g| g.is_some()).unwrap_or(false);
         if ec_full() && only_ec {
@@ -273,7 +282,11 @@ impl Recorder {
         let swap_after = to_ec && self.swap_pending(&rel);
         if swap_after && !self.swap_changed(&rel) { up_done(); return Ok(None); }
         if to_ec && for_link && !swap_after {
-            if let Some(r) = self.share_first(path, &rel, &cp, &ec_key, hash.as_deref(), share_only, made) { up_done(); return r; }
+            if let Some(r) = self.share_first(path, &rel, &cp, &ec_key, hash.as_deref(), share_only, made) {
+                up_done();
+                if r.is_ok() { turn.sent(); }
+                return r;
+            }
         }
         // Echo Cloud gets a smaller copy (cloudsave.rs); your own clouds always get the clip itself, AV1 too
         // (10 Nov 2026 - they used to get an AV1 clip's H.264 copy; its share link now plays an H.264 share
@@ -433,6 +446,7 @@ impl Recorder {
         self.save_cloud_state(&st);
         drop(held);
         if swap_after { self.end_swap(&rel); }
+        turn.sent();
         Ok(None)
     }
 
@@ -746,6 +760,16 @@ impl Recorder {
     pub(super) fn save_links(&self, m: &std::collections::BTreeMap<String, LinkEntry>) {
         let _ = fs::create_dir_all(self.thumbs_dir());
         let _ = write_patient(&self.thumbs_dir().join("links.json"), &serde_json::to_string(m).unwrap_or_default());
+    }
+
+    /// The server gave this link (`key`) new days. Gone meanwhile, or another link now: nothing changes.
+    pub fn link_expires(&self, rel: &str, key: &str, expires: u64) {
+        let _held = super::statelock::hold();
+        let mut m = self.links();
+        if let Some(e) = m.get_mut(rel).filter(|e| e.key == key) {
+            e.expires = expires;
+            self.save_links(&m);
+        }
     }
 
     /// The clip's link must not be handed out again (stopped sharing, deleted, moved, signed out…).

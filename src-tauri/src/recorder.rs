@@ -12,6 +12,8 @@ use crate::settings::Settings;
 mod cloudsave;
 #[path = "copyonce.rs"]
 mod copyonce; // one Echo Cloud copy of a clip at a time
+#[path = "recorder/uponce.rs"]
+mod uponce; // one upload of a clip at a time
 #[path = "statelock.rs"]
 mod statelock; // cloud.json / links.json: one change at a time
 #[path = "recorder/wholefile.rs"]
@@ -19,7 +21,7 @@ mod wholefile; // lists saved through a whole new file, downloads that broke off
 use wholefile::{download, download_checked, write_patient};
 #[path = "recorder/upcancel.rs"]
 mod upcancel; // Cancel stops the upload of the clip it was pressed for
-pub use upcancel::{cancel_upload, clear_cancel, take_cancel, up_cancelled, LINK_REL};
+pub use upcancel::{cancel_upload, cancel_upload_of, clear_cancel, take_cancel, up_cancelled, LINK_REL};
 use upcancel::cancel_for;
 // Echo Cloud uploads in parts, while the copy is being made
 #[path = "partup.rs"]
@@ -45,7 +47,7 @@ pub use echocloud::*;
 // the automatic deletes: a clip's age, keeping a removed clip off the cloud downloads
 #[path = "recorder/autodel.rs"]
 mod autodel;
-pub use autodel::came_in; // the app's "Clean up now" goes by it too
+pub use autodel::{came_in, editing}; // the app's "Clean up now" goes by it too
 // uploads and share links
 #[path = "recorder/shares.rs"]
 mod shares;
@@ -96,6 +98,7 @@ pub(crate) use capture::no_tqs;
 #[path = "recorder/audio.rs"]
 mod audio;
 pub use audio::*;
+#[cfg(target_os = "linux")] #[path = "recorder/parec.rs"] mod parec; // Linux: sound through parec, opened again when it ends
 #[path = "recorder/outdev.rs"] mod outdev; pub use outdev::list_outputs; // the output devices desktop sound and voice chat come from (GitHub #6)
 #[path = "recorder/sounddrop.rs"] mod sounddrop; // sound ffmpeg didn't read: dropped after 8 s, then a restart
 #[path = "recorder/leftovers.rs"] mod leftovers; use leftovers::kill_leftovers; // helpers a crashed Echo left running
@@ -118,6 +121,15 @@ mod recfeed;
 mod av1mend;
 #[path = "recorder/recstart.rs"]
 pub mod recstart; // pressing Record: how long a start is watched, a second press calls it off
+#[cfg(test)]
+#[path = "recorder/savecases_tests.rs"]
+mod savecases_tests; // hard clips through the real recorder command and the real save
+#[path = "recorder/askagain.rs"]
+mod askagain; // a broken capture asks for a new start, the second one within a minute waits
+#[path = "recorder/whisperpath.rs"]
+mod whisperpath; // whisper-cli and user names with letters like ø
+#[path = "recorder/recswitch.rs"]
+mod recswitch; // a Record's end, a second Record meanwhile, settings that wait for its end
 #[path = "recorder/recjoin.rs"]
 mod recjoin; // a Record's parts into one file: a bad piece costs only itself
 // the names a clip gives its sound tracks (Mix, Desktop, Mic, Game, Voice chat, Browser, Music)
@@ -777,7 +789,7 @@ fn stop_strip_for(p: &Path) {
 
 /// fs::rename that waits a moment when Windows says the file is in use (a preview, a strip being made,
 /// antivirus): stops our own strip build for it, then retries for up to ~4 s.
-fn rename_patient(from: &Path, to: &Path) -> Result<(), String> {
+pub fn rename_patient(from: &Path, to: &Path) -> Result<(), String> {
     let mut tries = 0;
     loop {
         match fs::rename(from, to) {
@@ -868,19 +880,7 @@ fn now_ms() -> u64 {
 }
 static REC_STARTED_MS: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
 static REC_LOG_POS: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
-/// unix time of the last restart asked for by a capture thread (at most one per minute: no restart loops)
-static LAST_SELF_RESTART: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
-/// A capture part broke while ffmpeg keeps running (GPU capture ended, audio device gone): restart once a minute at most.
-fn ask_restart(why: &str) {
-    let now = now_unix();
-    if now.saturating_sub(LAST_SELF_RESTART.load(Ordering::Relaxed)) < 60 {
-        log_line(&format!("{why} - not restarting again within a minute"));
-        return;
-    }
-    LAST_SELF_RESTART.store(now, Ordering::Relaxed);
-    log_line(&format!("{why} - restarting the recorder"));
-    RESTART_REC.store(true, Ordering::Relaxed);
-}
+use askagain::ask_restart;
 /// Why the video encoders failed at the recorder's last start ("gpu: <ffmpeg's error lines> | cpu: ..."), for the perf
 /// numbers (prototype specs.rs "encf"). 28 Nov 2026: ~10 PCs end on the software encoder or a CPU copy and their recorder
 /// uses 1-3 whole cores - some (Ryzen 5600H / 5655G) have an AMD encoder that should work. Error lines only, file paths
@@ -1197,6 +1197,7 @@ impl Recorder {
             return Err("already recording".into());
         }
         let mut start = recstart::Start::begin()?; // waits for one that was called off a moment ago and is on its way back
+        let _one = recswitch::one_at_a_time(); // and for one that ends
         if !self.is_recording() {
             return Err("the recorder isn't running".into());
         }
@@ -1226,13 +1227,15 @@ impl Recorder {
         while dir.exists() {
             dir = dir.with_extension("x");
         }
-        fs::create_dir_all(&dir).map_err(err)?;
+        if let Err(e) = fs::create_dir_all(&dir) {
+            return Err({ drop(g); back(); err(e) });
+        }
         recfeed::write_info(&dir, started);
         recfeed::set_live(&dir, true);
         let stop = Arc::new(AtomicBool::new(false));
-        let (st, d, buf) = (stop.clone(), dir.clone(), self.buf_dir.clone());
+        let (st, d, rec, buf) = (stop.clone(), dir.clone(), dir.clone(), self.buf_dir.clone());
         let worker = std::thread::spawn(move || {
-            let mut last = since;
+            let mut has = recswitch::Taken::since(since);
             // 7 Dec 2026: the pieces' sound is encoded while the Record runs (recfeed.rs) - an hour-long Record took
             // 15 minutes to save, reading ~15 GB of raw sound and video and encoding the sound at the end
             let mut feed = recfeed::Feed::new(d);
@@ -1242,6 +1245,7 @@ impl Recorder {
                     std::thread::sleep(Duration::from_millis(SEG as u64 * 1000 + 500)); // let the current segment finish
                 }
                 let mut segs = membuf::list(&buf).unwrap_or_default();
+                has.newer(&mut segs);
                 // the newest piece is still being written. 29 Nov 2026: after the stop wait it was taken too (the
                 // recorder keeps running for the buffer), half-written - every Record save in one log had
                 // "s302m frame has invalid header" from it; clips never did. Now it's left out unless the recorder
@@ -1250,13 +1254,12 @@ impl Recorder {
                 if !done || writing {
                     segs.pop();
                 }
-                segs.retain(|(t, _)| *t > last);
                 if segs.is_empty() && !done {
                     std::thread::sleep(Duration::from_millis(700));
                     continue;
                 }
-                let (segs, _files) = match membuf::files(&buf, segs) {
-                    Err(_) if !done => continue, // tried again: `last` still stands before them
+                let (segs, _files) = match recswitch::pieces(&buf, segs, &rec) {
+                    Err(_) if !done => continue, // tried again: they aren't in `has` yet
                     r => r.unwrap_or_default(),
                 };
                 for (t, p) in segs {
@@ -1265,7 +1268,7 @@ impl Recorder {
                     let end = t.duration_since(SystemTime::UNIX_EPOCH).map(|x| x.as_secs_f64()).unwrap_or(0.0);
                     // its end time goes into the folder (ends.txt): the bookmarks are placed by it
                     feed.take(&p, end, len);
-                    last = t;
+                    has.add(t);
                 }
                 if done {
                     break;
@@ -1296,25 +1299,20 @@ impl Recorder {
         if let Some((lost, all)) = self.session_lost() {
             log_line(&format!("session: {lost} of {all} frames lost"));
         }
+        let one = recswitch::one_at_a_time();
         let mut s = self.session.lock().unwrap().take().ok_or("not recording")?;
         s.stop.store(true, Ordering::Relaxed);
         if let Some(w) = s.worker.take() {
             let _ = w.join();
         }
-        // back to Clipping's settings: the buffer starts empty (its pieces have the Recording's frame rate / size,
-        // a clip can't mix them)
-        if REC_MODE.swap(false, Ordering::Relaxed) {
-            self.stop();
-            let n = self.wipe_buffer();
-            let r = self.start();
-            log_line(&format!("session: back to the Clipping settings ({n} recording pieces left the buffer){}", r.err().map(|e| format!(" - restart failed: {e}")).unwrap_or_default()));
-        }
+        self.leave_rec_mode();
+        drop(one);
         let game = detect_game();
         let out = self.record_path(game, chrono::Local::now())?;
         let tmp = out.with_extension("saving.tmp");
         let r = self.finish_record(&s.dir, &tmp, progress);
         recfeed::set_live(&s.dir, false);
-        let times = match r.and_then(|times| fs::rename(&tmp, &out).map_err(err).map(|_| times)) {
+        let times = match r.and_then(|times| rename_patient(&tmp, &out).map(|_| times)) {
             Ok(times) => times,
             Err(e) => {
                 let _ = fs::remove_file(&tmp);
@@ -1400,6 +1398,9 @@ impl Recorder {
         if !self.is_clip(&p) && !shot {
             return Err("not an Echo clip".into());
         }
+        if autodel::is_edited(path) {
+            return Err("it's open in the editor".into());
+        }
         #[cfg(windows)]
         {
             // usually a thumbnail / filmstrip / audio scan of ours still has the file open for a moment: wait and try
@@ -1434,22 +1435,8 @@ impl Recorder {
         }
         if let Some(stem) = p.file_stem().filter(|_| !shot) {
             let stem = stem.to_string_lossy();
-            let _ = fs::remove_file(self.thumbs_dir().join(format!("{stem}.jpg")));
             let _ = self.set_favorite(&stem, false);
-            let _ = fs::remove_file(self.thumbs_dir().join(format!("{stem}.dur")));
-            let _ = fs::remove_file(self.thumbs_dir().join(format!("{stem}.thumbt")));
-            let _ = fs::remove_file(self.thumbs_dir().join(format!("{stem}.strip.jpg")));
-            let _ = fs::remove_file(self.thumbs_dir().join(format!("{stem}.strip3.jpg")));
-            for t in 0..6 {
-                let _ = fs::remove_file(self.thumbs_dir().join(format!("{stem}.a{t}.m4a")));
-            }
-            let _ = fs::remove_file(self.thumbs_dir().join(format!("{stem}.levels.json")));
-            let _ = fs::remove_file(self.thumbs_dir().join(format!("{stem}.marks.json")));
-            let _ = fs::remove_file(self.thumbs_dir().join(format!("{stem}.words.json")));
-            let mut meta = self.meta_all();
-            if meta.remove(stem.as_ref()).is_some() {
-                let _ = self.write_meta(&meta);
-            }
+            autodel::drop_caches(&self.thumbs_dir(), &stem);
             // shrunk Discord copies
             if let (Some(name), Ok(rd)) = (p.file_name(), fs::read_dir(self.thumbs_dir().join("discord"))) {
                 for d in rd.flatten() {
@@ -1480,16 +1467,6 @@ impl Recorder {
         (w, h, audio)
     }
 
-    fn meta_path(&self) -> PathBuf {
-        self.thumbs_dir().join("meta.json")
-    }
-    fn meta_all(&self) -> std::collections::BTreeMap<String, ClipMeta> {
-        fs::read_to_string(self.meta_path()).ok().and_then(|s| serde_json::from_str(&s).ok()).unwrap_or_default()
-    }
-    fn write_meta(&self, m: &std::collections::BTreeMap<String, ClipMeta>) -> Result<(), String> {
-        fs::create_dir_all(self.thumbs_dir()).map_err(err)?;
-        write_patient(&self.meta_path(), &serde_json::to_string(m).map_err(err)?)
-    }
     /// The moment picked with "Use as thumbnail" (seconds), if any.
     fn thumb_time(&self, stem: &str) -> Option<f64> {
         fs::read_to_string(self.thumbs_dir().join(format!("{stem}.thumbt"))).ok()?.trim().parse().ok()
@@ -1592,7 +1569,8 @@ impl Recorder {
     /// favourite, never the newest (storagecap.rs; the app shows what went, with Undo).
     fn enforce_storage(&self, cfg: &Settings) {
         let clips = self.list_clips().into_iter().map(|c| (c.path, c.name, c.size)).collect();
-        crate::storagecap::enforce(clips, &self.favorites(), cfg.max_storage_gb as u64, |p| self.delete_clip(p), log_line);
+        let Some(favs) = self.favorites_sure() else { return };
+        crate::storagecap::enforce(clips, &favs, cfg.max_storage_gb as u64, |p| self.delete_clip(p), log_line);
     }
 }
 

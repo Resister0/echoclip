@@ -43,6 +43,11 @@ pub fn kde_on() -> bool {
     KDE.with(|k| k.borrow().is_some())
 }
 
+/// the key on the empty Home: the one KDE really uses, like the one in the header
+pub fn empty_key(key: Option<String>) -> String {
+    key.map(|k| kde_show(&k).unwrap_or_else(|| crate::settings::key_parts(&k)).join("+")).filter(|k| !k.is_empty()).unwrap_or_else(|| "your clip hotkey".into())
+}
+
 /// What one of Echo's key settings shows: None = Echo's own setting counts; Some(parts) = the key KDE uses
 /// (empty = "No key in KDE"). Echo's keyShow().
 pub fn kde_show(keys: &str) -> Option<Vec<String>> {

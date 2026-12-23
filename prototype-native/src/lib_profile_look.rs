@@ -189,7 +189,7 @@ pub fn saved() {
 /// The wall at the bottom of a person's page: the comments people leave there. It's the same box as under a clip
 /// (ui/community_talk.slint) with the same rules (community/clip.rs); only the address and the page's colours differ.
 pub mod wall {
-    use crate::community::clip::{chat_of, door, parse, Chat, Press, Stop};
+    use crate::community::clip::{chat_of, door, is_answer, parse, Chat, Press, Stop};
     use crate::community::clip_draw;
     use crate::i18n::tr;
     use crate::{AppWindow, CcSaid, Wl};
@@ -300,13 +300,27 @@ pub mod wall {
         let gen = with(|w| w.gen);
         // a comment that wasn't taken says why under its words
         let loud = !path.ends_with("/wall");
+        let answer = is_answer(&body);
         crate::home_inbox::clip::write_then(a, path, body, loud, move |a, r| if with(|w| w.gen == gen) {
             a.global::<Wl>().set_fail(if loud { String::new() } else { r.as_ref().err().map(|e| tr(e)).unwrap_or_default() }.into());
             done(a, r.is_ok())
-        }, |a| {
-            a.global::<Wl>().set_draft("".into());
+        }, move |a| {
+            sent(a, answer);
             again(a);
         });
+    }
+    /// the words are on the wall now: their field is empty again, the other one keeps what's in it
+    fn sent(a: &AppWindow, answer: Option<bool>) {
+        let g = a.global::<Wl>();
+        match answer {
+            Some(true) => {
+                with(|w| w.answer = 0);
+                g.set_answer("".into());
+                g.set_reply("".into());
+            }
+            Some(false) => g.set_draft("".into()),
+            None => {}
+        }
     }
     pub fn again(a: &AppWindow) {
         let u = with(|w| w.u.clone());
@@ -393,13 +407,7 @@ pub mod wall {
             if !ok {
                 return;
             }
-            if parent > 0 {
-                with(|w| w.answer = 0);
-                g.set_answer("".into());
-                g.set_reply("".into());
-            } else {
-                g.set_draft("".into());
-            }
+            sent(a, Some(parent > 0));
             crate::focus::back(a);
             again(a);
         });

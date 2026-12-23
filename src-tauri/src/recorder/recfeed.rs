@@ -661,7 +661,7 @@ impl Recorder {
             let Ok(out) = self.record_path(None, when) else { continue };
             let tmp = out.with_extension("saving.tmp");
             let r = self.finish_record(&d, &tmp, &|_, _| {});
-            match r.and_then(|times| fs::rename(&tmp, &out).map_err(err).map(|_| times)) {
+            match r.and_then(|times| super::rename_patient(&tmp, &out).map(|_| times)) {
                 Ok(times) => {
                     let out = out.to_string_lossy().to_string();
                     log_line(&format!("session: a Record cut off at {} saved after the restart -> {out}", when.format("%Y-%m-%d %H:%M")));

@@ -155,6 +155,17 @@ pub fn split_rows(tracks: u32, levels: &[f64]) -> Option<u32> {
     (n >= 2).then_some(n)
 }
 
+/// The edit for ffmpeg. Windows takes 32,767 characters for a whole command, and an edit with a hundred cuts is longer than
+/// that: the export failed at once, with every encoder. A long one goes into a file (`-/filter_complex` came with ffmpeg 7,
+/// and the option before it is on its way out).
+pub fn graph_args(graph: &str, file: &std::path::Path, major: u32) -> Vec<String> {
+    if graph.len() > 16_000 && std::fs::write(file, graph).is_ok() {
+        let how = if major == 0 || major >= 7 { "-/filter_complex" } else { "-filter_complex_script" };
+        return vec![how.into(), file.to_string_lossy().into()];
+    }
+    vec!["-filter_complex".into(), graph.into()]
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

@@ -180,11 +180,8 @@ fn gpu_input(i: usize, stop: &Arc<AtomicBool>, cfg: &Settings, window: isize) ->
     std::thread::spawn(move || {
         let began = Instant::now();
         crate::gpucap::run(pipe, s.clone(), opts, log_line);
-        // ended without being stopped (encoder error, capture failed): ffmpeg would go on with audio only.
-        // Only after it ran a while: a failure during start() is handled there (next mode / CPU fallback).
-        if !s.load(Ordering::Relaxed) && began.elapsed() > Duration::from_secs(10) {
-            ask_restart("gpu: capture ended unexpectedly");
-        }
+        // ended without being stopped (encoder error, capture failed): ffmpeg would go on with audio only
+        super::askagain::ended_early(began, &s, "gpu: capture ended unexpectedly");
     });
     let args = vec![
         "-thread_queue_size".into(), "1024".into(),
@@ -450,6 +447,7 @@ fn gpu_input(i: usize, stop: &Arc<AtomicBool>, cfg: &Settings, _window: isize) -
                 let _ = fs::remove_file(&n2);
                 // by itself: the start, or the watch loop, makes a new one (gsrwatch.rs)
                 if !s.load(Ordering::Relaxed) {
+                    std::thread::sleep(Duration::from_millis(100)); // its last line is read by another thread
                     let pictures = crate::gsrwatch::had_pictures(run);
                     // blamed before the end is told: the start waits for the end and then asks whether to try again
                     if crate::gsrqp::blame(limited, pictures, crate::gsrwatch::would_end(run, &st.to_string()).as_ref()) {
@@ -528,6 +526,7 @@ impl Recorder {
         // seconds recorded after the key press (15 Dec 2026)
         let _no_save = self.save_lock.lock().unwrap_or_else(|e| e.into_inner());
         self.stop_inner();
+        super::askagain::started(); // after the stop: an old capture could still ask while this waited for a save
         let rec_mode = REC_MODE.load(Ordering::Relaxed);
         let cfg = if rec_mode { self.settings().for_recording() } else { self.settings() };
         // 16 Dec 2026: the buffer doesn't need the clips folder - a USB / network drive not there yet at login stopped the
@@ -855,7 +854,7 @@ impl Recorder {
         Err("Recorder failed to start: no video encoder worked on this PC - update your graphics drivers (NVIDIA / AMD / Intel) and restart the PC".into())
     }
 
-    fn spawn(&self, video: Vec<String>, codec: &str, audio_offset: Option<f64>, rate: u32, ch: u16, buffer_secs: u32, tracks: usize,
+    pub(super) fn spawn(&self, video: Vec<String>, codec: &str, audio_offset: Option<f64>, rate: u32, ch: u16, buffer_secs: u32, tracks: usize,
              denoise: Option<String>) -> Result<Child, String> {
         let log = fs::OpenOptions::new().create(true).append(true).open(log_path()).map_err(err)?;
         // generous spare segments: a long save reads the oldest ones while recording continues
@@ -969,13 +968,17 @@ impl Recorder {
     /// stopped (e.g. "Input contains NaN" -> "Terminating thread"; ffmpeg itself keeps running, so the
     /// "stopped unexpectedly" watchdog never sees it). Called by main's 3 s loop.
     pub fn health(&self) -> Option<String> {
-        if !self.is_recording() {
+        // nobody answered "which screen?" yet: a restart would close the question
+        if !self.is_recording() || crate::gsrwatch::asking() {
             return None;
         }
         if let Some(age) = self.buffer_age() {
             if age > 20.0 {
                 return Some(format!("no new recording data for {age:.0} s"));
             }
+        }
+        if let Some(why) = super::askagain::due() {
+            return Some(why);
         }
         let wrote = AUDIO_WROTE_AT.load(Ordering::Relaxed);
         if wrote > 0 && now_ms().saturating_sub(wrote) > 15_000 {

@@ -983,6 +983,9 @@ pub fn do_save(seconds: Option<u32>) -> Result<String, String> {
         push(Ev::Saved(None, e.clone()));
         return e;
     }
+    if let Some(e) = crate::recend::never_started(rec, &cfg, &START_ERR.lock().unwrap_or_else(|x| x.into_inner()).clone()) {
+        return Err(e).inspect_err(|e: &String| push(Ev::Saved(None, Err(e.clone()))));
+    }
     // chime + popup right away on the keypress (saving long clips takes a moment); buzz later only if it fails
     recorder::play_sound(Sound::Saved, &cfg, false);
     let secs = seconds.unwrap_or_else(|| cfg.hotkeys.first().map(|h| h.seconds).unwrap_or(30));
@@ -1009,7 +1012,7 @@ pub fn do_save(seconds: Option<u32>) -> Result<String, String> {
             crate::discord::CLIPS.fetch_add(1, Ordering::Relaxed); // Discord status "N clips saved"
             // "Start fresh after each clip": the next clip begins after this one (not while a long recording copies
             // the buffer)
-            if cfg.clear_after_clip && rec.session_secs().is_none() {
+            if cfg.clear_after_clip && rec.session_secs().is_none() && !rec.switching() {
                 let n = rec.wipe_buffer();
                 recorder::log_line(&format!("buffer emptied after the clip ({n} segments)"));
             }
@@ -1293,8 +1296,9 @@ fn settings_changed(rec: &Recorder) -> bool {
     echo_core::pad::set_combo(new.pad_buttons);
     autostart(new.start_with_windows && !admin_task(&new));
     SYNC_SOON.store(true, Ordering::Relaxed);
-    let restart = rec.apply(new);
+    let restart = rec.apply_now(new);
     if restart {
+        rec.until_switched(); // a Record that ends still reads its last pieces
         recorder::log_line("settings changed - restarting the recorder");
         rec.stop();
         start_rec(rec);
@@ -1478,9 +1482,15 @@ fn watch_loop() {
             continue;
         }
         let ready = reason.is_empty() && rec.pause_reason().is_empty() && rec.is_recording();
-        let waited = auto.waited(game.as_ref().map(|g| g.0.as_str()), std::time::Instant::now(), cfg.auto_record_wait);
-        crate::autorec::act(auto.step(cfg.auto_record && waited, game.as_ref().map(|g| g.0.as_str()), ready, rec.session_secs().is_some()));
+        let waited = auto.waited(game.as_ref().map(|g| (g.0.as_str(), g.1)), std::time::Instant::now(), cfg.auto_record_wait);
+        crate::autorec::act(auto.step(cfg.auto_record && waited, game.as_ref().map(|g| (g.0.as_str(), g.1)), ready, rec.session_secs().is_some()));
         let cur = rec.pause_reason();
+        // a codec or size picked while a Record ran (recswitch.rs); a paused recorder takes it with its next start anyway
+        if !rec.busy() && rec.settings_wait() {
+            settings_changed(rec);
+            down = 0;
+            continue;
+        }
         // audio/video clocks split (PC slept, clock jumped), a capture part broke (GPU reset, device gone): a fresh start
         // fixes it. 16 Dec 2026: during a Record too - the Record goes on over a restart (its sound is placed piece by
         // piece, like after the watchdog's restarts); skipping it lost the rest of the Record's picture or sound
@@ -1517,7 +1527,7 @@ fn watch_loop() {
         {
             let now = rec.window.load(Ordering::Relaxed);
             let sure = want_seen.1 >= 2 || (only_window && now == 0);
-            if cur.is_empty() && want != now && sure && rec.session_secs().is_none() && !rec.busy() && !FPS_TESTING.load(Ordering::Relaxed) {
+            if cur.is_empty() && want != now && sure && rec.session_secs().is_none() && !rec.switching() && !rec.busy() && !FPS_TESTING.load(Ordering::Relaxed) {
                 rec.window.store(want, Ordering::Relaxed);
                 recorder::log_line(if want != 0 { "capture: switching to the game window" } else { "capture: back to the whole monitor" });
                 start_rec(rec);

@@ -49,6 +49,20 @@ pub(super) fn mic_loop() {
     }
 }
 
+/// Another mic should be open: the chosen one is back, or the system default is another one now (a headset that was plugged
+/// in later). The recorder changes over by itself, but "Echo clip it" went on listening to the old one until a restart
+/// (23 Dec 2026). `there` = the chosen mic is plugged in, `default` = the system default's name, if it says one
+#[cfg(any(not(target_os = "linux"), test))]
+fn should_reopen(chosen: &str, open: &str, there: bool, default: Option<&str>) -> bool {
+    if open.is_empty() || open == chosen {
+        return false;
+    }
+    if there && !chosen.is_empty() {
+        return true;
+    }
+    default.is_some_and(|d| !d.is_empty() && d != open)
+}
+
 /// opens the chosen mic (same pick as the recorder, audio.rs: the chosen device, else the system default) and feeds
 /// the VAD until the switch and any test are off, the chosen mic changes, or the stream breaks
 #[cfg(target_os = "linux")]
@@ -119,12 +133,31 @@ fn mic_run(mic_name: String) -> Result<(), String> {
     OWN_MIC_ERR.store(false, Ordering::Relaxed);
     OWN_MIC_ON.store(true, Ordering::SeqCst);
     let tag = if ON.load(Ordering::Relaxed) { "voice" } else { "voice-test" };
-    crate::recorder::log_line(&format!("{tag}: listening through '{}' ({:?} {} Hz {} ch)", dev.name().unwrap_or_default(), cfg.sample_format(), rate, ch));
+    let open = dev.name().unwrap_or_default();
+    crate::recorder::log_line(&format!("{tag}: listening through '{open}' ({:?} {} Hz {} ch)", cfg.sample_format(), rate, ch));
+    // all devices by name only: asking just for the inputs tries every format on each of them
+    // 0 = not yet, else when it last changed over for the chosen mic. It's in the list and still can't be opened (in use, only an
+    // output has that name): then not every 4 s, that would cut the listening each time
+    static TRIED: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+    let now = || std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs());
+    let other = || {
+        let there = !mic_name.is_empty() && open != mic_name && now().abs_diff(TRIED.load(Ordering::Relaxed)) > 120 && host.devices().is_ok_and(|mut it| it.any(|d| d.name().is_ok_and(|n| n == mic_name)));
+        should_reopen(&mic_name, &open, there, host.default_input_device().and_then(|d| d.name().ok()).as_deref())
+    };
+    let mut looked = std::time::Instant::now();
     while active()
         && !OWN_MIC_ERR.load(Ordering::Relaxed)
         && *MIC_NAME.lock().unwrap_or_else(|e| e.into_inner()) == mic_name
     {
         std::thread::sleep(Duration::from_millis(20));
+        if looked.elapsed() > Duration::from_secs(4) {
+            if other() {
+                TRIED.store(now(), Ordering::Relaxed);
+                crate::recorder::log_line(&format!("{tag}: another microphone is there now"));
+                break;
+            }
+            looked = std::time::Instant::now();
+        }
     }
     OWN_MIC_ON.store(false, Ordering::SeqCst);
     drop(s);
@@ -138,6 +171,21 @@ fn mic_run(mic_name: String) -> Result<(), String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn it_changes_over_to_the_mic_that_should_be_open() {
+        // the chosen one is open: nothing else matters
+        assert!(!should_reopen("USB", "USB", true, Some("Webcam")));
+        // it came back; while it's gone the default stays, or follows the system
+        assert!(should_reopen("USB", "Webcam", true, Some("Webcam")));
+        assert!(!should_reopen("USB", "Webcam", false, Some("Webcam")));
+        assert!(should_reopen("USB", "Webcam", false, Some("Headset")));
+        // system default
+        assert!(should_reopen("", "Webcam", false, Some("Headset")));
+        assert!(!should_reopen("", "Headset", false, Some("Headset")));
+        // no answer is no reason
+        assert!(!should_reopen("", "Webcam", false, None) && !should_reopen("", "", false, Some("Webcam")));
+    }
 
     #[test]
     fn the_raw_mic_counts_only_while_it_is_open_and_wanted() {

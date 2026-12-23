@@ -266,7 +266,8 @@ pub fn voice_hear(pcm: &[i16], lang: &str) -> Result<String, String> {
     ensure_vc_runtime()?;
     let mut pcm = pcm.to_vec();
     pcm.resize(pcm.len().max(24000), 0); // whisper wants at least about 1.5 s
-    let base = std::env::temp_dir().join(format!("clipper_voicecmd_{}", std::process::id()));
+    let at = super::whisperpath::place(&cli, &model);
+    let base = at.files.join(format!("clipper_voicecmd_{}", std::process::id()));
     let wav = base.with_extension("wav");
     let json = base.with_extension("json");
     write_wav16(&wav, &pcm, 16000)?;
@@ -281,9 +282,9 @@ pub fn voice_hear(pcm: &[i16], lang: &str) -> Result<String, String> {
     #[cfg(target_os = "linux")]
     crate::linuxutil::background(&mut cmd); // the same on Linux
     let run = cmd
-        .current_dir(cli.parent().unwrap_or(Path::new(".")))
-        .args(["-m"]).arg(&model).args(["-f"]).arg(&wav)
-        .args(["-l", lang, "-ml", "1", "-sow", "-sns", "-mc", "0", "-oj", "-t", &threads, "-of"]).arg(&base)
+        .current_dir(&at.cwd)
+        .args(["-m"]).arg(at.arg(&model)).args(["-f"]).arg(at.arg(&wav))
+        .args(["-l", lang, "-ml", "1", "-sow", "-sns", "-mc", "0", "-oj", "-t", &threads, "-of"]).arg(at.arg(&base))
         .stdout(Stdio::null()).stderr(Stdio::piped()).output();
     let _ = fs::remove_file(&wav);
     let result = match run {
@@ -504,16 +505,18 @@ impl Recorder {
                 let (j0, c0, len) = map[k];
                 Some(c0 + (t - j0).clamp(0.0, len))
             };
-            let rw = std::env::temp_dir().join(format!("{run}_part.wav"));
+            let at = super::whisperpath::place(&cli, &model);
+            let rw = at.files.join(format!("{run}_part.wav"));
             write_wav16(&rw, &joined, 16000)?;
-            let base = std::env::temp_dir().join(&run);
+            let base = at.files.join(&run);
             let _ = fs::remove_file(base.with_extension("json"));
             let o = hidden(&cli.to_string_lossy())
-                .current_dir(cli.parent().unwrap_or(Path::new(".")))
-                .args(["-m"]).arg(&model).args(["-f"]).arg(&rw)
-                .args(["-l", "auto", "-ml", "1", "-sow", "-sns", "-mc", "0", "-oj", "-t", &threads, "-of"]).arg(&base)
-                .stdout(Stdio::piped()).stderr(Stdio::piped()).output().map_err(err)?;
+                .current_dir(&at.cwd)
+                .args(["-m"]).arg(at.arg(&model)).args(["-f"]).arg(at.arg(&rw))
+                .args(["-l", "auto", "-ml", "1", "-sow", "-sns", "-mc", "0", "-oj", "-t", &threads, "-of"]).arg(at.arg(&base))
+                .stdout(Stdio::piped()).stderr(Stdio::piped()).output();
             let _ = fs::remove_file(&rw);
+            let o = o.map_err(err)?;
             if !o.status.success() {
                 let code = o.status.code().unwrap_or(-1);
                 let all = format!("{}\n{}", String::from_utf8_lossy(&o.stdout), String::from_utf8_lossy(&o.stderr));

@@ -357,9 +357,13 @@ component Group inherits Rectangle {
 }
 
 component Field inherits Rectangle {
+    // the text to show. Not a binding of the box: typing removes it, and the next text you picked kept the words of the last one
+    in property <string> value;
     in-out property <string> text;
     in property <int> focus-seq;
     callback edited(string);
+    init => { root.text = root.value; }
+    changed value => { if (root.text != root.value) { root.text = root.value; } }
     background: T.bg;
     border-radius: T.r-m;
     border-width: 1phx;
@@ -1392,7 +1396,7 @@ export component EditorView inherits Rectangle {
                 spacing: 8px;
                 H3 { text: Tr.t("Text"); }
                 Field {
-                    text: Tr.t(Ed.sel-text);
+                    value: Ed.sel-text;
                     focus-seq: Ed.text-focus;
                     edited(s) => { Ed.set("text", s); }
                 }

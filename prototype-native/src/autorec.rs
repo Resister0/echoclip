@@ -16,35 +16,45 @@ pub enum Act {
 /// keeps one recording
 const GONE_LOOKS: u32 = 2;
 
+/// a game's name and its process. The same process is the same game, whatever its window says: osu! has the song in its title,
+/// and every new song ended the Record and began another one (23 Dec 2026). The same name in a new process is a game that
+/// started itself again.
+pub type Game<'a> = (&'a str, u32);
+
+fn same(a: &(String, u32), b: Option<Game>) -> bool {
+    b.is_some_and(|b| a.0 == b.0 || (a.1 != 0 && a.1 == b.1))
+}
+
 #[derive(Default)]
 pub struct AutoRec {
     /// the game the running Record was started for
-    mine: Option<String>,
+    mine: Option<(String, u32)>,
     /// the game whose Record was stopped by hand: not started again until that game closes
-    skip: Option<String>,
+    skip: Option<(String, u32)>,
     gone: u32,
     /// the open game and when it was first seen
-    since: Option<(String, Instant)>,
+    since: Option<((String, u32), Instant)>,
 }
 
 impl AutoRec {
     /// the open game has been open for the time from the settings
-    pub fn waited(&mut self, game: Option<&str>, now: Instant, wait_s: u32) -> bool {
-        if self.since.as_ref().map(|s| s.0.as_str()) != game {
-            self.since = game.map(|g| (g.to_string(), now));
+    pub fn waited(&mut self, game: Option<Game>, now: Instant, wait_s: u32) -> bool {
+        if !self.since.as_ref().is_some_and(|s| same(&s.0, game)) {
+            self.since = game.map(|g| ((g.0.to_string(), g.1), now));
         }
         self.since.as_ref().is_some_and(|s| now.saturating_duration_since(s.1).as_secs() >= wait_s as u64)
     }
 
     /// `on` = the setting, `game` = the open game, `ready` = the recorder runs and isn't paused, `running` = a Record runs
-    pub fn step(&mut self, on: bool, game: Option<&str>, ready: bool, running: bool) -> Act {
-        if self.skip.is_some() && self.skip.as_deref() != game {
+    pub fn step(&mut self, on: bool, game: Option<Game>, ready: bool, running: bool) -> Act {
+        if self.skip.as_ref().is_some_and(|s| !same(s, game)) {
             self.skip = None;
         }
         match (self.mine.clone(), running) {
             (Some(g), true) => {
-                if game == Some(g.as_str()) {
-                    self.gone = 0;
+                if same(&g, game) {
+                    // its name and process now, for the next look
+                    (self.mine, self.gone) = (game.map(|g| (g.0.to_string(), g.1)), 0);
                     return Act::Nothing;
                 }
                 self.gone += 1;
@@ -61,8 +71,8 @@ impl AutoRec {
             }
             (None, true) => Act::Nothing,
             (None, false) => match game {
-                Some(g) if on && ready && self.skip.as_deref() != Some(g) => {
-                    self.mine = Some(g.to_string());
+                Some(g) if on && ready && self.skip.is_none() => {
+                    self.mine = Some((g.0.to_string(), g.1));
                     Act::Start
                 }
                 _ => Act::Nothing,
@@ -111,12 +121,12 @@ mod tests {
         let mut a = AutoRec::default();
         assert_eq!(a.step(true, None, true, false), Act::Nothing);
         // the recorder resumes on the look the game appears: start on the next one
-        assert_eq!(a.step(true, Some("Roblox"), false, false), Act::Nothing);
-        assert_eq!(a.step(true, Some("Roblox"), true, false), Act::Start);
-        assert_eq!(a.step(true, Some("Roblox"), true, true), Act::Nothing);
+        assert_eq!(a.step(true, Some(("Roblox", 5)), false, false), Act::Nothing);
+        assert_eq!(a.step(true, Some(("Roblox", 5)), true, false), Act::Start);
+        assert_eq!(a.step(true, Some(("Roblox", 5)), true, true), Act::Nothing);
         // one look without it (a restart) isn't the end
         assert_eq!(a.step(true, None, true, true), Act::Nothing);
-        assert_eq!(a.step(true, Some("Roblox"), true, true), Act::Nothing);
+        assert_eq!(a.step(true, Some(("Roblox", 5)), true, true), Act::Nothing);
         assert_eq!(a.step(true, None, true, true), Act::Nothing);
         assert_eq!(a.step(true, None, true, true), Act::Stop);
         assert_eq!(a.step(true, None, true, false), Act::Nothing);
@@ -126,36 +136,36 @@ mod tests {
     fn waits_before_it_records() {
         let (mut a, t0) = (AutoRec::default(), Instant::now());
         // every 3 s like the watch loop; true = a Record started on that look
-        let mut look = |s: u64, game: Option<&str>, wait: u32, running: bool| {
+        let mut look = |s: u64, game: Option<Game>, wait: u32, running: bool| {
             let on = a.waited(game, t0 + std::time::Duration::from_secs(s), wait);
             a.step(on, game, true, running)
         };
-        assert_eq!(look(0, Some("CS2"), 30, false), Act::Nothing);
-        assert_eq!(look(27, Some("CS2"), 30, false), Act::Nothing);
+        assert_eq!(look(0, Some(("CS2", 7)), 30, false), Act::Nothing);
+        assert_eq!(look(27, Some(("CS2", 7)), 30, false), Act::Nothing);
         // closed before the time was up, another one opened: its time starts anew
         assert_eq!(look(30, None, 30, false), Act::Nothing);
-        assert_eq!(look(33, Some("Dota 2"), 30, false), Act::Nothing);
-        assert_eq!(look(60, Some("Dota 2"), 30, false), Act::Nothing);
-        assert_eq!(look(63, Some("Dota 2"), 30, false), Act::Start);
+        assert_eq!(look(33, Some(("Dota 2", 9)), 30, false), Act::Nothing);
+        assert_eq!(look(60, Some(("Dota 2", 9)), 30, false), Act::Nothing);
+        assert_eq!(look(63, Some(("Dota 2", 9)), 30, false), Act::Start);
         // a longer wait picked while it records doesn't end it; the game closing does
-        assert_eq!(look(66, Some("Dota 2"), 300, true), Act::Nothing);
+        assert_eq!(look(66, Some(("Dota 2", 9)), 300, true), Act::Nothing);
         assert_eq!(look(69, None, 300, true), Act::Nothing);
         assert_eq!(look(72, None, 300, true), Act::Stop);
         // no wait: on the first look, as before
-        assert_eq!(look(75, Some("CS2"), 0, false), Act::Start);
+        assert_eq!(look(75, Some(("CS2", 7)), 0, false), Act::Start);
     }
 
     #[test]
     fn off_or_paused_never_starts() {
         let mut a = AutoRec::default();
-        assert_eq!(a.step(false, Some("CS2"), true, false), Act::Nothing);
-        assert_eq!(a.step(true, Some("CS2"), false, false), Act::Nothing);
+        assert_eq!(a.step(false, Some(("CS2", 7)), true, false), Act::Nothing);
+        assert_eq!(a.step(true, Some(("CS2", 7)), false, false), Act::Nothing);
     }
 
     #[test]
     fn a_record_started_by_hand_is_left_alone() {
         let mut a = AutoRec::default();
-        assert_eq!(a.step(true, Some("CS2"), true, true), Act::Nothing);
+        assert_eq!(a.step(true, Some(("CS2", 7)), true, true), Act::Nothing);
         assert_eq!(a.step(true, None, true, true), Act::Nothing);
         assert_eq!(a.step(true, None, true, true), Act::Nothing);
     }
@@ -163,19 +173,48 @@ mod tests {
     #[test]
     fn stopped_by_hand_waits_for_the_game_to_close() {
         let mut a = AutoRec::default();
-        assert_eq!(a.step(true, Some("CS2"), true, false), Act::Start);
-        assert_eq!(a.step(true, Some("CS2"), true, false), Act::Nothing, "stopped with the key");
-        assert_eq!(a.step(true, Some("CS2"), true, false), Act::Nothing);
+        assert_eq!(a.step(true, Some(("CS2", 7)), true, false), Act::Start);
+        assert_eq!(a.step(true, Some(("CS2", 7)), true, false), Act::Nothing, "stopped with the key");
+        assert_eq!(a.step(true, Some(("CS2", 7)), true, false), Act::Nothing);
         assert_eq!(a.step(true, None, false, false), Act::Nothing);
-        assert_eq!(a.step(true, Some("CS2"), true, false), Act::Start, "opened again");
+        assert_eq!(a.step(true, Some(("CS2", 7)), true, false), Act::Start, "opened again");
     }
 
     #[test]
     fn another_game_gets_its_own_recording() {
         let mut a = AutoRec::default();
-        assert_eq!(a.step(true, Some("CS2"), true, false), Act::Start);
-        assert_eq!(a.step(true, Some("Dota 2"), true, true), Act::Nothing);
-        assert_eq!(a.step(true, Some("Dota 2"), true, true), Act::Stop);
-        assert_eq!(a.step(true, Some("Dota 2"), true, false), Act::Start);
+        assert_eq!(a.step(true, Some(("CS2", 7)), true, false), Act::Start);
+        assert_eq!(a.step(true, Some(("Dota 2", 9)), true, true), Act::Nothing);
+        assert_eq!(a.step(true, Some(("Dota 2", 9)), true, true), Act::Stop);
+        assert_eq!(a.step(true, Some(("Dota 2", 9)), true, false), Act::Start);
+    }
+
+    #[test]
+    fn a_new_window_title_is_the_same_game() {
+        let mut a = AutoRec::default();
+        assert_eq!(a.step(true, Some(("osu!", 7)), true, false), Act::Start);
+        for title in ["osu! - song one", "osu! - song two", "osu! - song two", "osu!"] {
+            assert_eq!(a.step(true, Some((title, 7)), true, true), Act::Nothing, "{title}");
+        }
+        // it started itself again: a new process, the same name
+        assert_eq!(a.step(true, Some(("osu!", 8)), true, true), Act::Nothing);
+        assert_eq!(a.step(true, Some(("osu! - song one", 8)), true, true), Act::Nothing);
+        // stopped by hand during one song: the next one doesn't start it again
+        assert_eq!(a.step(true, Some(("osu! - song one", 8)), true, false), Act::Nothing);
+        assert_eq!(a.step(true, Some(("osu! - song two", 8)), true, false), Act::Nothing);
+        // a process nobody could read (0) isn't a match for another one
+        let mut b = AutoRec::default();
+        assert_eq!(b.step(true, Some(("One", 0)), true, false), Act::Start);
+        assert_eq!(b.step(true, Some(("Two", 0)), true, true), Act::Nothing);
+        assert_eq!(b.step(true, Some(("Two", 0)), true, true), Act::Stop);
+    }
+
+    #[test]
+    fn a_new_title_keeps_the_wait() {
+        let (mut a, t0) = (AutoRec::default(), Instant::now());
+        let at = |s: u64| t0 + std::time::Duration::from_secs(s);
+        assert!(!a.waited(Some(("osu!", 7)), at(0), 30));
+        assert!(!a.waited(Some(("osu! - song", 7)), at(20), 30));
+        assert!(a.waited(Some(("osu! - song two", 7)), at(31), 30), "the time went on");
     }
 }

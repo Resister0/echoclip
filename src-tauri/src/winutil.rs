@@ -878,7 +878,8 @@ pub fn recycle(path: &str) -> bool {
     }
     use windows::Win32::UI::Shell::{SHFileOperationW, FOF_ALLOWUNDO, FOF_NOCONFIRMATION, FOF_NOERRORUI, FOF_SILENT, FO_DELETE, SHFILEOPSTRUCTW};
     // pFrom must end with two NULs
-    let mut from: Vec<u16> = path.encode_utf16().collect();
+    // (and it takes no "/", which a clips folder typed as D:/Clips has)
+    let mut from: Vec<u16> = path.replace('/', "\\").encode_utf16().collect();
     from.extend([0, 0]);
     let mut op = SHFILEOPSTRUCTW {
         wFunc: FO_DELETE,

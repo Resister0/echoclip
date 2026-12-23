@@ -23,7 +23,9 @@ pub fn winit_event(ev: &winit::event::WindowEvent) {
         WindowEvent::KeyboardInput { event, .. } if event.state == ElementState::Pressed && !event.repeat => {
             let PhysicalKey::Code(code) = event.physical_key else { return };
             let (ctrl, alt, shift, sup) = MODS.with(|x| x.get());
-            if let Some(keys) = combo(ctrl, alt, shift, sup, &format!("{code:?}")) {
+            // by the name Settings saves: on a German keyboard Alt+Y did nothing in Echo's window and Alt+Z saved the clip
+            let key = placed(ev).map_or_else(|| format!("{code:?}"), |p| p.0);
+            if let Some(keys) = combo(ctrl, alt, shift, sup, &key) {
                 #[cfg(windows)]
                 echo_core::hotkey::ui_press(&keys);
                 #[cfg(not(windows))]
@@ -184,6 +186,8 @@ mod tests {
         assert_eq!(pick("KeyQ", Some("KeyA"), true, false).as_deref(), Some("KeyA"), "Windows: VK_A");
         assert_eq!(pick("KeyQ", None, false, true).as_deref(), Some("KeyQ"), "evdev: the place");
         assert_eq!(pick("KeyQ", None, false, false), None, "the portal: what it types, Settings' text");
+        // pressed in Echo's window on a German keyboard: the key labelled Z, as Settings saved it
+        assert_eq!(pick("KeyY", Some("KeyZ"), true, false).and_then(|k| combo(false, true, false, false, &k)).as_deref(), Some("Alt+KeyZ"));
         // not the main block, or a key Windows has no name for here (the ISO key next to Shift)
         assert_eq!(pick("F5", Some("F5"), true, false), None);
         assert_eq!(pick("IntlBackslash", None, false, true), None);

@@ -53,9 +53,15 @@ pub(super) fn write_patient(p: &Path, data: &str) -> Result<(), String> {
     static N: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
     let tmp = p.with_file_name(format!("{}.{}-{}.new", p.file_name().unwrap_or_default().to_string_lossy(), std::process::id(),
         N.fetch_add(1, Ordering::Relaxed)));
-    if fs::write(&tmp, data).is_ok() {
-        if rename_patient_file(&tmp, p) { return Ok(()); }
-        let _ = fs::remove_file(&tmp);
+    match fs::write(&tmp, data) {
+        Ok(()) if rename_patient_file(&tmp, p) => return Ok(()),
+        // no room: writing in place empties the good list first, and then the drive is full there too (23 Dec 2026)
+        Err(e) if no_room(&e) => {
+            let _ = fs::remove_file(&tmp);
+            log_line(&format!("write {}: {e} - the old one stays", p.display()));
+            return Err(e.to_string());
+        }
+        _ => drop(fs::remove_file(&tmp)),
     }
     let mut tries = 0;
     loop {
@@ -75,6 +81,10 @@ pub(super) fn write_patient(p: &Path, data: &str) -> Result<(), String> {
     }
 }
 
+fn no_room(e: &std::io::Error) -> bool {
+    matches!(e.kind(), std::io::ErrorKind::StorageFull | std::io::ErrorKind::QuotaExceeded)
+}
+
 /// write_patient's put-in-place: tries again while another program has the file open (Windows)
 fn rename_patient_file(from: &Path, to: &Path) -> bool {
     for _ in 0..12 {
@@ -90,6 +100,16 @@ fn rename_patient_file(from: &Path, to: &Path) -> bool {
 #[cfg(test)]
 mod download_tests {
     use std::io::{Read, Write};
+
+    /// 23 Dec 2026: a full drive emptied the favourites: the way around a held file writes in place
+    #[test]
+    #[cfg(target_os = "linux")]
+    fn a_full_drive_is_told_apart_from_a_held_file() {
+        let e = |n| super::no_room(&std::io::Error::from_raw_os_error(n));
+        assert!(e(28) && e(122), "no space, over the quota");
+        assert!(!e(13) && !e(30) && !e(16), "no permission, read-only, in use: written in place as before");
+        assert!(std::fs::write("/dev/full", "x").is_err_and(|e| super::no_room(&e)));
+    }
 
     /// 16 Dec 2026: a download that breaks off leaves nothing behind (a cut-off file was put in place and kept)
     #[test]

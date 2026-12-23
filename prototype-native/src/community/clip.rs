@@ -383,10 +383,23 @@ pub fn link(f: &Full) -> String {
     format!("https://echoclip.link/s/{}", if ok { &f.slug } else { &f.card.id })
 }
 
+/// What I send: Some(true) = an answer to a comment, Some(false) = a comment of its own, None = no words (a like). After the
+/// "13 or older" question only the comment's field was emptied, so an answer stood there again and went out twice.
+pub fn is_answer(sent: &Value) -> Option<bool> {
+    sent["text"].is_string().then(|| sent["parent"].as_i64().unwrap_or(0) > 0)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use serde_json::json;
+
+    #[test]
+    fn the_field_that_was_sent_is_the_one_that_empties() {
+        assert_eq!(is_answer(&json!({ "text": "nice", "parent": 7 })), Some(true));
+        assert_eq!(is_answer(&json!({ "text": "nice", "parent": 0 })), Some(false));
+        assert_eq!(is_answer(&json!({ "on": true })), None);
+    }
 
     #[test]
     fn what_is_left_counts_down_and_never_says_nothing_while_it_plays() {

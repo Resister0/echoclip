@@ -1327,8 +1327,7 @@ pub mod page {
                 if page > 1 {
                     let mut now: Vec<PgClip> = had.into_iter().filter(|c| c.shown).collect();
                     now.sort_by_key(|c| c.at);
-                    now.append(&mut new);
-                    new = now;
+                    new = flow::join(now, new);
                 }
                 new
             });

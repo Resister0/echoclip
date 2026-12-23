@@ -1375,7 +1375,11 @@ pub mod post {
         let here = c.cloud.is_none() && !l.in_cloud(idx);
         let days = crate::cloud::cfg().link_days;
         let hist = (l.thumbs_dir.clone(), rel.clone());
+        // this box shows it: no second one for the same upload
+        let (key, own) = (rel.to_lowercase(), rel.clone());
+        crate::cloud::LINKING.with(|s| s.borrow_mut().insert(key.clone()));
         let id = crate::cloud::job(a, "Posting your clip…", Some(rel.to_lowercase()), move |p| if here { r.upload_and_link(&path, None, p) } else { r.cloud_link(&rel, None, p) }, move |a, res| {
+            crate::cloud::LINKING.with(|s| s.borrow_mut().remove(&key));
             match res {
                 Ok(url) => {
                     crate::cleanup::link_made(&hist.0, &hist.1, &url, days, here);
@@ -1389,7 +1393,7 @@ pub mod post {
             crate::cloud::links_changed(a);
         });
         if here {
-            crate::cloud::cancel_upload_btn(id);
+            crate::cloud::cancel_upload_btn(id, own);
         }
     }
 

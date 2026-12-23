@@ -996,17 +996,17 @@ impl Editor {
 
     /// sort by position, push overlapping pieces to the right
     pub fn normalize_segs(&mut self) {
-        let cur = self.sel_seg().map(|i| self.p.segs[i].clone());
+        // where the selected one goes: a pasted copy looks the same, and the first of the two was taken for it
+        let mut order: Vec<usize> = (0..self.p.segs.len()).collect();
+        order.sort_by(|&a, &b| self.p.segs[a].at.partial_cmp(&self.p.segs[b].at).unwrap_or(std::cmp::Ordering::Equal));
+        if let Some(i) = self.sel_seg().and_then(|c| order.iter().position(|&k| k == c)) {
+            self.sel = Some(Sel::Seg(i));
+        }
         self.p.segs.sort_by(|a, b| a.at.partial_cmp(&b.at).unwrap_or(std::cmp::Ordering::Equal));
         for k in 0..self.p.segs.len() {
             let min = if k > 0 { self.p.segs[k - 1].at + self.p.segs[k - 1].len() } else { 0.0 };
             let s = &mut self.p.segs[k];
             s.at = s.at.max(0.0).max(min);
-        }
-        if let Some(c) = cur {
-            if let Some(i) = self.p.segs.iter().position(|s| s.start == c.start && s.end == c.end && s.speed == c.speed) {
-                self.sel = Some(Sel::Seg(i));
-            }
         }
     }
 
@@ -1153,7 +1153,8 @@ impl Editor {
             }
             self.push_hist();
             let a = Seg { end: s.start + dd, fo: 0.0, ..s.clone() };
-            let bseg = Seg { end: s.start + s.len() - dd, at: t, fi: 0.0, ..s };
+            let mut bseg = Seg { end: s.start + s.len() - dd, at: t, fi: 0.0, ..s };
+            bseg.extra.remove("tr"); // the way into the piece stays with its first half
             self.p.segs.splice(i..=i, [a, bseg]);
             self.sel = Some(Sel::Seg(i + 1));
             return Ok(());
@@ -1500,6 +1501,9 @@ impl Editor {
                     self.shift_from(end_old - 0.01, d);
                 }
             }
+        } else if let Some(nx) = self.p.segs.get(i + 1).map(|s| s.at).filter(|at| *at < end_old - old + new) {
+            // slower: what comes after it moves along, with its captions, boxes and sound (only the pieces did)
+            self.shift_from(nx - 0.01, nx - (end_old - old + new));
         }
         self.normalize_segs();
     }
@@ -2255,7 +2259,7 @@ impl Editor {
                         let Some(a) = self.p.audio.get_mut(i) else { return (false, false) };
                         match mode {
                             'l' => {
-                                a.start = crate::edmath::safe_clamp(orig.start + dx * orig.speed, 0.0, a.end - 0.2);
+                                a.start = crate::edmath::safe_clamp(orig.start + dx * orig.speed, (orig.start - orig.at * orig.speed).max(0.0), a.end - 0.2); // not before 0:00
                                 a.at = (orig.at + (a.start - orig.start) / orig.speed).max(0.0);
                             }
                             'r' => a.end = crate::edmath::safe_clamp(orig.end + dx * orig.speed, a.start + 0.2, dur.max(orig.end)),
@@ -2284,7 +2288,7 @@ impl Editor {
                         let Some(o) = self.p.over.get_mut(i) else { return (false, false) };
                         match mode {
                             'l' => {
-                                o.start = crate::edmath::safe_clamp(orig.start + dt * orig.speed, 0.0, o.end - 0.2);
+                                o.start = crate::edmath::safe_clamp(orig.start + dt * orig.speed, (orig.start - orig.at * orig.speed).max(0.0), o.end - 0.2);
                                 o.at = (orig.at + (o.start - orig.start) / orig.speed).max(0.0);
                             }
                             'r' => o.end = (orig.end + dt * orig.speed).min(src_len).max(o.start + 0.2),
@@ -2496,10 +2500,11 @@ impl Editor {
                 }
                 if let Some(Drag::Piece { i, mode: 'm', orig, pushed: true, follow, fa, .. }) = &d {
                     // dropped: overlapping pieces are pushed right - its captions get the same final shift
-                    let moved = self.p.segs.get(*i).cloned();
+                    let (moved, own) = (self.p.segs.get(*i).cloned(), self.sel_seg() == Some(*i));
                     self.normalize_segs();
                     if let Some(mv) = moved {
-                        if let Some(fin) = self.p.segs.iter().find(|s| s.start == mv.start && s.end == mv.end && s.speed == mv.speed) {
+                        let fin = if own { self.sel_seg() } else { self.p.segs.iter().position(|s| s.start == mv.start && s.end == mv.end && s.speed == mv.speed) };
+                        if let Some(fin) = fin.map(|k| &self.p.segs[k]) {
                             let d = fin.at - orig.at;
                             self.follow_piece(follow, d);
                             for (k, a0) in fa {

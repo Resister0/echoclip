@@ -112,18 +112,19 @@ impl Cs2 {
         // you die; a player who never was alive here - a spectator - never counts). Not in warmup or deathmatch.
         let mine = p["steamid"].as_str() == me;
         let hp = if mine { p["state"]["health"].as_u64() } else { Some(0) };
+        let mut out = vec![];
         if hp == Some(0) && std::mem::take(&mut self.alive) && phase == "live" && mode != "deathmatch" {
-            return vec![Hit { key: "auto_cs2_death", label: "Death".into(), rank: 0, from: now, at: now, wait: 0.0 }];
+            // a kill in the same moment as the death (a trade) comes in the same update: read on
+            out.push(Hit { key: "auto_cs2_death", label: "Death".into(), rank: 0, from: now, at: now, wait: 0.0 });
         }
         if hp.is_some_and(|h| h > 0) { self.alive = true; }
-        if !mine { return vec![]; }
-        let Some(k) = p["state"]["round_kills"].as_u64() else { return vec![] };
+        if !mine { return out; }
+        let Some(k) = p["state"]["round_kills"].as_u64() else { return out };
         let old = self.kills.replace(k);
-        let Some(old) = old else { return vec![] };
+        let Some(old) = old else { return out };
         // no rounds in a deathmatch: it would count up for minutes
-        if k <= old || phase == "warmup" || mode == "deathmatch" { return vec![]; }
+        if k <= old || phase == "warmup" || mode == "deathmatch" { return out; }
         if old == 0 { self.first = now; }
-        let mut out = vec![];
         let mut add = |key, label: &str, rank| out.push(Hit { key, label: label.into(), rank, from: self.first, at: now, wait: 8.0 });
         // 17 Dec 2026 (bug hunt 2, A3): multi-kills only where a round ends them - Arms Race and one-long-round servers
         // counted on, and every kill after the 4th saved an "Ace". There a kill is a kill.
@@ -176,6 +177,20 @@ mod tests {
     fn state(id: &str, kills: u64, phase: &str, weapon: &str, kind: &str) -> Value {
         json!({"provider": {"steamid": "1"}, "map": {"mode": "competitive", "phase": phase},
             "player": {"steamid": id, "state": {"round_kills": kills}, "weapons": {"weapon_0": {"name": weapon, "type": kind, "state": "active"}}}})
+    }
+    #[test]
+    fn the_kill_you_traded_your_life_for_counts() {
+        let mut c = Cs2::default();
+        let at = |id: &str, health: u64, kills: u64| {
+            let mut v = state(id, kills, "live", "weapon_ak47", "Rifle");
+            v["player"]["state"]["health"] = json!(health);
+            v
+        };
+        c.feed(&at("1", 100, 0), 1.0);
+        c.feed(&at("1", 100, 2), 10.0);
+        let h = c.feed(&at("1", 0, 3), 14.0);
+        assert_eq!(h.iter().map(|h| h.key).take(2).collect::<Vec<_>>(), ["auto_cs2_death", "auto_cs2_3"]);
+        assert!(c.feed(&at("2", 80, 4), 15.0).is_empty(), "a teammate's kills aren't mine");
     }
     #[test]
     fn a_triple_starts_at_the_first_kill() {

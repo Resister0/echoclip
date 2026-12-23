@@ -30,6 +30,11 @@ struct Run {
     /// the NVIDIA driver is older than the system's ffmpeg wants (it says so in a warning before the error)
     old_nvidia: bool,
     cancelled: bool,
+    /// its last error line: "exit status: 51" alone says nothing, and noscreen.rs looks for the words (23 Dec 2026: they never
+    /// got into the error, so a PC without a screen at login wasn't tried again)
+    said: String,
+    /// the desktop asks something first: which screen (Flatpak), or a password for its helper
+    asks: bool,
     end: Option<String>,
 }
 
@@ -41,6 +46,14 @@ impl Run {
             || l.contains("Device creation failed") || l.contains("Error while opening encoder");
         self.old_nvidia |= l.contains("nvidia driver only supports nvenc api version");
         self.cancelled |= l.contains("canceled by the user");
+        if l.contains("gsr_capture_portal_setup_dbus: Start") || l.contains("is missing sys_admin cap") {
+            self.asks = !l.contains("failed");
+        } else if ["OpenPipeWireRemote", "init: server connected", "init: kms server died", "init: accept failed"].iter().any(|w| l.contains(w)) {
+            self.asks = false;
+        }
+        if let Some(why) = l.trim().strip_prefix("gsr error:") {
+            self.said = why.trim().chars().take(160).collect();
+        }
     }
     fn end(&self) -> Option<End> {
         let text = self.end.as_ref()?;
@@ -49,13 +62,13 @@ impl Run {
         } else if self.cancelled {
             End::Cancelled
         } else {
-            End::Stopped(text.clone())
+            End::Stopped(if self.said.is_empty() { text.clone() } else { format!("{text}: {}", self.said) })
         })
     }
 }
 
 static IDS: AtomicU32 = AtomicU32::new(0);
-static NOW: Mutex<Run> = Mutex::new(Run { id: 0, pictures: false, no_encoder: false, old_nvidia: false, cancelled: false, end: None });
+static NOW: Mutex<Run> = Mutex::new(Run { id: 0, pictures: false, no_encoder: false, old_nvidia: false, cancelled: false, said: String::new(), asks: false, end: None });
 
 /// the newest start, when `id` is it (an older one that ends late says nothing about the one running now)
 fn with(id: u32, f: impl FnOnce(&mut Run)) {
@@ -88,7 +101,15 @@ pub fn would_end(id: u32, text: &str) -> Option<End> {
     if r.id != id {
         return None;
     }
-    Run { end: Some(text.into()), no_encoder: r.no_encoder, cancelled: r.cancelled, ..Default::default() }.end()
+    Run { end: Some(text.into()), no_encoder: r.no_encoder, cancelled: r.cancelled, said: r.said.clone(), ..Default::default() }.end()
+}
+
+/// The desktop's question stands open ("which screen", or a password) and nobody answered yet. ffmpeg takes no sound while it
+/// waits for the picture, so the health check restarted the recorder after 15 s and the question went away under the mouse,
+/// again and again (23 Dec 2026). A remembered answer passes in a moment; a recorder that hangs later is still found.
+pub fn asking() -> bool {
+    let r = NOW.lock().unwrap_or_else(|x| x.into_inner());
+    r.asks && !r.pictures && r.end.is_none()
 }
 
 /// did this start bring any?
@@ -168,6 +189,11 @@ mod tests {
         assert_eq!(r.end(), Some(End::NoEncoder));
         let crash = Run { end: Some("signal: 6 (SIGABRT)".into()), pictures: true, ..Default::default() };
         assert_eq!(crash.end(), Some(End::Stopped("signal: 6 (SIGABRT)".into())));
+        // no screen: the retry in noscreen.rs finds these words in the error
+        let mut dark = Run { end: Some("exit status: 51".into()), ..Default::default() };
+        dark.line("gsr info: using socketpair");
+        dark.line("gsr error: no usable output found");
+        assert_eq!(dark.end(), Some(End::Stopped("exit status: 51: no usable output found".into())));
         let mut closed = Run { end: Some("exit status: 60".into()), ..Default::default() };
         closed.line("gsr error: gsr_capture_portal_setup: desktop portal capture failed. It seems like desktop portal capture was canceled by the user.");
         assert_eq!(closed.end(), Some(End::Cancelled));
@@ -182,6 +208,23 @@ mod tests {
             let mut r = Run { end: Some("exit status: 1".into()), ..Default::default() };
             r.line(l);
             assert_eq!(r.end(), Some(End::NoEncoder), "{l}");
+        }
+    }
+
+    #[test]
+    fn a_question_on_the_desktop_is_open_until_it_is_answered() {
+        for (asks, done) in [("gsr info: gsr_capture_portal_setup_dbus: Start", "gsr info: gsr_capture_portal_setup_dbus: OpenPipeWireRemote"),
+            ("gsr info: gsr_kms_client_init: gsr-kms-server is missing sys_admin cap and will require root authentication.", "gsr info: gsr_kms_client_init: server connected"),
+            ("gsr info: gsr_capture_portal_setup_dbus: Start", "gsr error: gsr_capture_portal_setup_dbus: Start failed"),
+            ("gsr info: gsr_kms_client_init: gsr-kms-server is missing sys_admin cap", "gsr error: gsr_kms_client_init: kms server died or never started, exit code: 126")] {
+            let mut r = Run::default();
+            r.line("gsr info: gsr_capture_portal_setup_dbus: SelectSources");
+            assert!(!r.asks);
+            r.line(asks);
+            r.line("gsr info: gsr_kms_client_init: waiting for server to connect");
+            assert!(r.asks, "{asks}");
+            r.line(done);
+            assert!(!r.asks, "{done}");
         }
     }
 

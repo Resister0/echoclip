@@ -90,10 +90,14 @@ fn biggest_mode(modes: &[String]) -> Option<(u32, u32)> {
     }).max_by_key(|(w, h): &(u32, u32)| w * h)
 }
 
+/// gpu-screen-recorder's words when it finds no screen, or not the one it was told
+pub const NO_SCREEN: [&str; 2] = ["no usable output found", "not found, expected one of"];
+
 /// is the limit to blame? Only when it was set, no picture came, and it stopped by itself: a driver without the encoder
 /// or a closed "share your screen" question has nothing to do with it.
 pub fn blame(limited: bool, pictures: bool, end: Option<&End>) -> bool {
-    limited && !pictures && matches!(end, Some(End::Stopped(_)))
+    // a monitor that sleeps isn't its fault either: Echo tries again until it's on, and would record without the limit all evening
+    limited && !pictures && matches!(end, Some(End::Stopped(t)) if !NO_SCREEN.iter().any(|m| t.contains(m)))
 }
 
 /// the limit is to blame: from now on without it, and the same start is tried once more
@@ -174,6 +178,9 @@ mod tests {
         assert!(!blame(true, true, Some(&stopped)), "it recorded: a crash later has another reason");
         assert!(!blame(false, false, Some(&stopped)), "it ran without the limit");
         assert!(!blame(true, false, Some(&End::Cancelled)) && !blame(true, false, Some(&End::NoEncoder)) && !blame(true, false, None));
+        for t in ["exit status: 51: no usable output found", "exit status: 51: display \"eDP-1\" not found, expected one of:"] {
+            assert!(!blame(true, false, Some(&End::Stopped(t.into()))), "{t}");
+        }
         failed();
         assert!(again() && !again(), "one more try, not a loop");
     }

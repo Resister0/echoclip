@@ -2,7 +2,8 @@
 //! what it says while the processor records. rec_core.rs calls both.
 
 use echo_core::gsrwatch::{self, End};
-use echo_core::recorder::{self, Recorder};
+use echo_core::recorder::{self, Recorder, Sound};
+use echo_core::settings::Settings;
 
 /// everything but a closed question is a fault that a new start can fix
 fn starts_again(end: &End) -> bool {
@@ -23,6 +24,21 @@ pub fn check(rec: &Recorder) -> Option<String> {
     Some("Echo can't record: the question which screen to share was closed".into())
 }
 
+/// The save key while the recorder couldn't start: the failed sound and the reason. The chime and "Saving clip…" came anyway,
+/// and the reason stood in a hover box only
+pub fn never_started(r: &Recorder, cfg: &Settings, err: &str) -> Option<String> {
+    if !nothing_to_save(r.is_recording(), r.busy(), err) {
+        return None;
+    }
+    recorder::play_sound(Sound::Failed, cfg, false);
+    crate::rec_core::toast("Not recording", err, false);
+    Some(err.to_string())
+}
+/// Not while it starts again, and a recorder that ran and quit still has its buffer (no start error then)
+fn nothing_to_save(recording: bool, busy: bool, start_error: &str) -> bool {
+    !recording && !busy && !start_error.is_empty()
+}
+
 /// why the processor records, and what helps: on Linux it's always a graphics driver without the encoder
 pub fn soft_why(r: &Recorder) -> String {
     if cfg!(target_os = "linux") {
@@ -41,5 +57,13 @@ mod tests {
         assert!(starts_again(&End::Stopped("signal: 6 (SIGABRT)".into())));
         assert!(starts_again(&End::NoEncoder)); // the start then finds the way over the processor
         assert!(!starts_again(&End::Cancelled));
+    }
+
+    #[test]
+    fn the_save_key_only_says_no_when_nothing_ever_ran() {
+        assert!(nothing_to_save(false, false, "No monitor found"));
+        assert!(!nothing_to_save(true, false, "an old error"));
+        assert!(!nothing_to_save(false, true, "an old error"), "it starts again right now");
+        assert!(!nothing_to_save(false, false, ""), "it ended by itself: the buffer is still there");
     }
 }

@@ -174,69 +174,30 @@ pub(super) fn linux_mic_source(mic_name: &str) -> Option<String> {
 /// are matched to the source with the same card name, else the default.
 #[cfg(target_os = "linux")]
 fn linux_mic(mic_name: String, buf: Buf, stop: Arc<AtomicBool>, rate: u32, ch: u16) {
-    use std::io::Read;
     let dev = linux_mic_source(&mic_name);
     if dev.is_none() && !mic_name.is_empty() { log_line(&format!("audio: mic '{mic_name}' not found, using the system default")); }
     let device = dev.clone().unwrap_or_else(|| "@DEFAULT_SOURCE@".into());
-    let mut child = match sys_cmd("parec")
-        .args([&format!("--device={device}"), "--format=float32le", &format!("--rate={rate}"), &format!("--channels={ch}"), "--raw", "--latency-msec=20",
-            "--client-name=Echo", "--stream-name=Echo microphone"])
-        .stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::null()).spawn()
-    {
-        Ok(c) => c,
-        Err(e) => { log_line(&format!("audio: mic capture needs parec ({}): {e}", crate::linuxutil::install_cmd("pulseaudio-utils"))); return; }
-    };
     CAP_DEV.lock().unwrap()[1] = device.clone();
     log_line(&format!("audio: mic via parec {} (shared with other apps)",
         dev.as_deref().map(|d| format!("'{}'", mic_label(d))).unwrap_or_else(|| "system default".into())));
-    let mut out = child.stdout.take().unwrap();
-    let mut b = vec![0u8; 4096 * 4];
-    let mut rest: Vec<u8> = Vec::new();
-    while !stop.load(Ordering::Relaxed) {
-        let n = match out.read(&mut b) {
-            Ok(0) | Err(_) => { if !stop.load(Ordering::Relaxed) { log_line("audio: mic capture ended (device gone?)"); } break; }
-            Ok(n) => n,
-        };
-        rest.extend_from_slice(&b[..n]);
-        let whole = rest.len() / 4 * 4;
-        {
-            let mut q = buf.lock().unwrap();
-            for c in rest[..whole].chunks_exact(4) { q.push_back(f32::from_le_bytes([c[0], c[1], c[2], c[3]])); }
-            cap_queue(&mut q, rate, ch as usize);
-        }
-        rest.drain(..whole);
-    }
-    let _ = child.kill();
-    let _ = child.wait();
+    let open = || {
+        let mut c = sys_cmd("parec");
+        c.args([&format!("--device={device}"), "--format=float32le", &format!("--rate={rate}"), &format!("--channels={ch}"), "--raw", "--latency-msec=20",
+            "--client-name=Echo", "--stream-name=Echo microphone"]);
+        c
+    };
+    super::parec::run("mic", &open, &buf, &stop, rate, ch);
 }
 
 #[cfg(target_os = "linux")]
 fn linux_desktop_audio(dev: String, buf: Buf, stop: Arc<AtomicBool>, rate: u32, ch: u16) {
-    use std::io::Read;
-    let mut child = match sys_cmd("parec")
-        .args([&format!("--device={dev}"), "--format=float32le", &format!("--rate={rate}"), &format!("--channels={ch}"), "--raw", "--latency-msec=20"])
-        .stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::null()).spawn()
-    {
-        Ok(c) => c,
-        Err(e) => { log_line(&format!("audio: desktop capture needs parec ({}): {e}", crate::linuxutil::install_cmd("pulseaudio-utils"))); return; }
-    };
     log_line(&format!("audio: sound via parec {dev}"));
-    let mut out = child.stdout.take().unwrap();
-    let mut b = vec![0u8; 4096 * 4];
-    let mut rest: Vec<u8> = Vec::new();
-    while !stop.load(Ordering::Relaxed) {
-        let n = match out.read(&mut b) { Ok(0) | Err(_) => break, Ok(n) => n };
-        rest.extend_from_slice(&b[..n]);
-        let whole = rest.len() / 4 * 4;
-        {
-            let mut q = buf.lock().unwrap();
-            for c in rest[..whole].chunks_exact(4) { q.push_back(f32::from_le_bytes([c[0], c[1], c[2], c[3]])); }
-            cap_queue(&mut q, rate, ch as usize);
-        }
-        rest.drain(..whole);
-    }
-    let _ = child.kill();
-    let _ = child.wait();
+    let open = || {
+        let mut c = sys_cmd("parec");
+        c.args([&format!("--device={dev}"), "--format=float32le", &format!("--rate={rate}"), &format!("--channels={ch}"), "--raw", "--latency-msec=20"]);
+        c
+    };
+    super::parec::run("desktop", &open, &buf, &stop, rate, ch);
 }
 
 /// Device each capture is using right now: [desktop, mic, voice chat device] ("" = none / not started). health() compares them
@@ -300,7 +261,8 @@ fn spawn_capture(slot: usize, mic_name: String, buf: Buf, stop: Arc<AtomicBool>,
                 log_line(&format!("audio: {what} stream error: {e}"));
                 // headset unplugged / wireless dongle off: this source stays silent until a restart picks the
                 // (new) default device
-                if matches!(e, cpal::StreamError::DeviceNotAvailable) {
+                // Windows: cpal's capture is over after every error, not only this one
+                if cfg!(windows) || matches!(e, cpal::StreamError::DeviceNotAvailable) {
                     ask_restart(&format!("audio: {what} device disappeared"));
                 }
             };

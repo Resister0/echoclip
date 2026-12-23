@@ -117,6 +117,7 @@ in-out property <bool> menu-closing;
     callback rename(int, string);        // row, new name
     callback move-to(int, string);       // row (or the selection it's in), folder ("" = main folder, "?" = ask for a new one)
     in-out property <int> renaming: -1;  // card whose name is being edited (data.idx)
+    callback rename-from(int);           // the box opened: this clip gets the name, also when a new clip moves the cards
     in-out property <[string]> folders;  // every folder, sidebar order (Move to menu)
     // 10 Nov 2026: the card's right-click menu is Echo's own (#ectx), not Slint's ContextMenuArea (lib_cards.rs)
     in-out property <bool> av1-ok;       // this PC's graphics card encodes AV1 (Echo's av1Enc): "Convert to AV1" shows
@@ -640,6 +641,7 @@ component NameLine inherits Rectangle {
             vertical-alignment: center;
             single-line: true;
             init => {
+                Lib.rename-from(data.idx);
                 self.focus();
                 self.select-all();
             }

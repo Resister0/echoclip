@@ -132,7 +132,7 @@ pub(super) fn pieces_for(ends: &[f64], seconds: u32) -> (usize, f64) {
 
 /// Major version of the ffmpeg Echo runs (Windows: the bundled 9.x; Linux AppImage: the system's; Flatpak: 9.0),
 /// read once from "ffmpeg -version". Git builds ("N-112345-g…") count as new; unreadable = 0 (old, safe path).
-pub(super) fn ffmpeg_major() -> u32 {
+pub fn ffmpeg_major() -> u32 {
     static V: std::sync::OnceLock<u32> = std::sync::OnceLock::new();
     *V.get_or_init(|| {
         let out = ffmpeg().arg("-version").stdout(Stdio::piped()).stderr(Stdio::null()).output()

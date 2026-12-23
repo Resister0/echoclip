@@ -114,8 +114,8 @@ pub fn job(a: &AppWindow, title: &str, rel: Option<String>, work: impl FnOnce(&d
             let txt = match (making, sending) {
                 (Some((what, can_cancel)), _) => {
                     // the steps that can be stopped (Echo Cloud's share copy converts without a stop)
-                    if can_cancel && !cancel_shown.replace(true) {
-                        cancel_upload_btn(id);
+                    if let (true, Some(r)) = (can_cancel && !cancel_shown.replace(true), &rel) {
+                        cancel_upload_btn(id, r.clone());
                     }
                     format!("{what}…")
                 }
@@ -143,10 +143,11 @@ pub fn job(a: &AppWindow, title: &str, rel: Option<String>, work: impl FnOnce(&d
 }
 
 /// audit (9 Nov): Echo's cloud_upload_cancel - a Cancel on upload boxes (stops the upload that's running)
-pub fn cancel_upload_btn(id: i32) {
-    crate::prog_btn(id, "Cancel", || {
+/// `rel` = the clip of this box
+pub fn cancel_upload_btn(id: i32, rel: String) {
+    crate::prog_btn(id, "Cancel", move || {
         if echo_core::recorder::LINK_STAGE.load(Ordering::Relaxed) || !echo_core::recorder::UP_PROGRESS.lock().map(|p| p.rel.is_empty()).unwrap_or(true) {
-            echo_core::recorder::cancel_upload(); // the clip this box shows; other uploads go on
+            echo_core::recorder::cancel_upload_of(&rel); // other uploads go on
         }
     });
 }
@@ -414,7 +415,7 @@ fn copy_link_now(a: &AppWindow, idx: usize, days: Option<u32>) {
     let title = if local_only { "Uploading and making a link…" } else { "Making a link…" };
     // also a clip that's already in the cloud - an AV1 clip's link may upload its H.264 share copy
     LINKING.with(|s| s.borrow_mut().insert(rel.to_lowercase()));
-    let key = rel.to_lowercase();
+    let (key, own) = (rel.to_lowercase(), rel.clone());
     // cleanup: remembered for Manage space's "Share link expired" (uploaded only for this link?)
     let hist = (l.thumbs_dir.clone(), rel.clone(), days.unwrap_or(conf.link_days));
     let path2 = path.clone();
@@ -454,7 +455,7 @@ fn copy_link_now(a: &AppWindow, idx: usize, days: Option<u32>) {
         },
     );
     if local_only {
-        cancel_upload_btn(id);
+        cancel_upload_btn(id, own);
     }
 }
 

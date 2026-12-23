@@ -269,10 +269,24 @@ test("the admin's page: who is on the way and what's missing, and the note has a
   await day(c.id, 1); await day(c.id, 2);
   const w = await inviteBoard(env);
   assert.ok(w.done.some((r) => r.friend === `${c.id}@example.com` && r.by_at === a.id));
-  assert.deepEqual(w.top.filter((r) => r.by_at === a.id).map((r) => [r.n, r.open, r.gb]), [[1, 1, 1]]);
+  const own = (p) => { const r = w.tree.find((x) => x.who === `${p.id}@example.com`); return [r.by, r.n, r.gb, r.open]; };
+  assert.deepEqual([own(a), own(b), own(c)], [[null, 1, 1, false], [`${a.id}@example.com`, 0, 0, true], [`${a.id}@example.com`, 0, 1, false]]);
   env.FLAGS = "off:invite_note";
   try { const m = await a.mine(); assert.deepEqual([m.on, m.note, (await inviteBoard(env)).note], [true, false, false]); } finally { delete env.FLAGS; }
   await a.call("POST", "/invite/note", {}); assert.equal((await a.mine()).note, false, "only once in a lifetime");
+});
+
+test("the space given in total still has what a deleted account got", async () => {
+  const a = await person({ age: 90 }), b = await person(), c = await person();
+  await b.take((await a.mine()).code); await use(b);
+  await c.take((await b.mine()).code); await use(c);
+  const was = await inviteBoard(env), sum = (v) => v.gb + v.gb_gone;
+  const of = (v, p) => v.tree.find((r) => r.who === `${p.id}@example.com`);
+  assert.deepEqual([of(was, b).by, of(was, b).gb, of(was, c).by], [`${a.id}@example.com`, 2, `${b.id}@example.com`], "a friend who brought a friend");
+  assert.equal((await b.call("POST", "/account/delete", { confirm: `${b.id}@example.com` })).status, 200);
+  const v = await inviteBoard(env);
+  assert.deepEqual([sum(v), v.gb_gone - was.gb_gone], [sum(was), 2]);
+  assert.deepEqual([of(v, b), of(v, c).by, of(v, a).n], [undefined, null, 1], "the ones around it stay, with their space");
 });
 
 test("an account from the time of 10 GB keeps them, with the extra on top and after a plan", async () => {

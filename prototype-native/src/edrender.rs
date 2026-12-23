@@ -1216,7 +1216,8 @@ impl Editor {
             g.push(wm);
             last = "vwm".into();
         }
-        g.push(format!("[{last}]scale=out_color_matrix=bt709:out_range=tv,format=yuv420p[vtv]"));
+        // even sizes: a video from another program can be 641 wide, and H.264 has no half colour pixels
+        g.push(format!("[{last}]scale=trunc(iw/2)*2:trunc(ih/2)*2:out_color_matrix=bt709:out_range=tv,format=yuv420p[vtv]"));
         last = "vtv".into();
         if audio {
             // separated audio clips (U): their own track, delayed to their spot, mixed over the main audio (Echo)
@@ -1656,7 +1657,7 @@ pub fn run_export(plan: &ExportPlan, progress: &dyn Fn(f64), log: &dyn Fn(String
         for (args, f) in &plan.inputs {
             c.args(args).arg("-i").arg(f);
         }
-        c.args(["-filter_complex", graph]);
+        c.args(crate::ed_tracks::graph_args(graph, &plan.out.with_extension("graph.tmp"), echo_core::recorder::ffmpeg_major()));
         if let Some(f) = plan.sound.as_deref() {
             c.args(["-map", "[ao]", "-vn"]);
             c.args(if f == "wav" { &["-c:a", "pcm_s16le", "-ar", "48000", "-f", "wav"][..] } else { &["-c:a", "libmp3lame", "-b:a", "192k", "-f", "mp3"][..] });
@@ -1671,7 +1672,13 @@ pub fn run_export(plan: &ExportPlan, progress: &dyn Fn(f64), log: &dyn Fn(String
         }
         c.stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped());
         // ends with Echo: it kept writing the export after a quit or a crash (16 Dec 2026, bug hunt E8)
-        let Ok(mut ch) = echo_core::childtie::spawn(c) else { return false };
+        let mut ch = match echo_core::childtie::spawn(c) {
+            Ok(ch) => ch,
+            Err(e) => {
+                log(format!("editor: ffmpeg didn't start: {e}"));
+                return false;
+            }
+        };
         let errp = ch.stderr.take();
         let errt = std::thread::spawn(move || {
             let mut s = String::new();
@@ -1717,6 +1724,7 @@ pub fn run_export(plan: &ExportPlan, progress: &dyn Fn(f64), log: &dyn Fn(String
             log("editor: export with texts failed - trying without them".into());
         }
     }
+    let _ = std::fs::remove_file(plan.out.with_extension("graph.tmp"));
     if !ok && plan.graph_ass.is_some() {
         let _ = std::fs::remove_file(&tmp_out);
         return Err("the texts couldn't be drawn (ffmpeg without libass?) - see the log".into());
@@ -1726,11 +1734,13 @@ pub fn run_export(plan: &ExportPlan, progress: &dyn Fn(f64), log: &dyn Fn(String
     } else if !ok {
         ok = encode(&plan.graph_plain.0, &plan.graph_plain.1);
     }
+    let _ = std::fs::remove_file(plan.out.with_extension("graph.tmp"));
     if !ok {
         let _ = std::fs::remove_file(&tmp_out);
         return Err("export failed - see the log".into());
     }
-    std::fs::rename(&tmp_out, &plan.out).map_err(|e| e.to_string())?;
+    // a virus scanner looks at the new file first: the export was done and still counted as failed
+    echo_core::recorder::rename_patient(&tmp_out, &plan.out)?;
     progress(1.0);
     Ok(plan.out.clone())
 }

@@ -98,6 +98,11 @@
 
   <!-- ci/build.yml adds a <release> for every publish to the public repo's copy of this file (newest first) -->
   <releases>
+    <release version="2.0.62" date="2026-12-23">
+      <description>
+        <p>Everything from 2.0.61, which came out earlier today, plus more than forty bug fixes. New: Community inside Echo if you want it (off until you turn it on; Echo asks once) with clips, comments and profiles, auto-clips in Valorant on Windows, a replay buffer in memory instead of on your drive, "Webcam on top" for 9:16 clips and quick montage in the editor, saving a clip by voice with "Echo clip it" (off until you turn it on), more Echo Cloud space for you and a friend you invite, and Echo in Romanian. Safer recording: a long recording no longer loses everything after one bad piece, a clip saved right after a changed recording setting plays all the way through, changing a setting no longer ends a running Record, Echo starts again by itself when the encoder hangs or the screen was off, and the clip key says why when recording couldn't start. In the editor very long edits export on Windows and sounds and captions stay in place when you slow a piece down. On Linux the AppImage plays clips without mpv installed.</p>
+      </description>
+    </release>
     <release version="2.0.61" date="2026-12-23">
       <description>
         <p>Safer recording: a long recording no longer loses everything after one bad piece, clips on Windows no longer fail with "ffmpeg failed to join the clip" when recording started in a busy scene, Echo starts again by itself when the encoder hangs, the capture gives no picture or the screen was off, and Record starts faster. New: Community inside Echo if you want it (off until you turn it on; Echo asks once) with clips, comments and profiles, auto-clips in Valorant on Windows, a replay buffer in memory instead of on your drive, "Webcam on top" for 9:16 clips and quick montage in the editor, saving a clip by voice with "Echo clip it" (off until you turn it on), links in Discord that look the way you pick, more Echo Cloud space for you and a friend you invite, and Echo in Romanian. On Linux the AppImage plays clips without mpv installed.</p>
@@ -241,11 +246,6 @@
     <release version="2.0.33" date="2026-12-01">
       <description>
         <p>The Bookmark key now also works while you Record: the moments you mark show as yellow markers on the recording.</p>
-      </description>
-    </release>
-    <release version="2.0.32" date="2026-12-01">
-      <description>
-        <p>Fixed: the list on the left in Home and Library couldn't be clicked in 2.0.31.</p>
       </description>
     </release>
   </releases>

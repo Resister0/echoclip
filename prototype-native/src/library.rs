@@ -517,10 +517,16 @@ pub fn natural_cmp(a: &str, b: &str) -> std::cmp::Ordering {
     }
 }
 
+/// the place of the only `true`
+fn only(hits: impl Iterator<Item = bool>) -> Option<usize> {
+    let mut at = hits.enumerate().filter(|h| h.1).map(|h| h.0);
+    at.next().filter(|_| at.next().is_none())
+}
+
 /// write a small JSON file the way Echo can't half-read it: temp file + rename
-fn write_atomic(path: &Path, text: &str) -> Result<(), String> {
+pub(crate) fn write_atomic(path: &Path, text: &str) -> Result<(), String> {
     let tmp = path.with_extension("json.proto-tmp");
-    std::fs::write(&tmp, text).map_err(|e| e.to_string())?;
+    std::fs::write(&tmp, text).inspect_err(|_| drop(std::fs::remove_file(&tmp))).map_err(|e| e.to_string())?;
     // Windows: rename over an existing file can fail for a moment while Echo reads it - retry briefly
     let mut last = String::new();
     for _ in 0..20 {
@@ -591,7 +597,7 @@ fn recycle(p: &Path) -> Result<(), String> {
             return Err(why.into());
         }
         // pFrom must end with two NULs
-        let mut from: Vec<u16> = p.as_os_str().to_string_lossy().encode_utf16().collect();
+        let mut from: Vec<u16> = p.as_os_str().to_string_lossy().replace('/', "\\").encode_utf16().collect(); // it takes no "/"
         from.extend([0, 0]);
         for k in 0..2 {
             let mut op = SHFILEOPSTRUCTW {
@@ -988,6 +994,10 @@ impl LibModel {
     /// a clip's id by its file (only clips still on disk)
     pub fn index_of_path(&self, p: &Path) -> Option<usize> {
         self.all.borrow().iter().position(|c| c.path == p && !c.gone.get())
+    }
+    /// a clip that was moved to another folder: the only one with that file name
+    pub fn index_moved(&self, p: &Path) -> Option<usize> {
+        self.index_of_path(p).or_else(|| only(self.all.borrow().iter().map(|c| c.path.file_name() == p.file_name() && !c.gone.get())))
     }
     /// files deleted / added outside Echo (file manager, another app): the library follows. True = something changed.
     pub fn sync_disk(&self, root: &Path) -> bool {

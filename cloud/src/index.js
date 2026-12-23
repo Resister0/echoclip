@@ -1377,7 +1377,7 @@ async function deleteAccount(req, user, env) {
     env.DB.prepare("DELETE FROM multi WHERE user_id = ?").bind(user.id),
     env.DB.prepare("DELETE FROM objects WHERE user_id = ?").bind(user.id),
     env.DB.prepare("DELETE FROM swaps WHERE user_id = ?").bind(user.id),
-    env.DB.prepare("DELETE FROM users WHERE id = ?").bind(user.id), ...inviteGoes(env, user.id),
+    env.DB.prepare("DELETE FROM users WHERE id = ?").bind(user.id), ...inviteGoes(env, user),
     env.DB.prepare("DELETE FROM pins WHERE user_id = ?").bind(user.id),
     env.DB.prepare("DELETE FROM follows WHERE follower = ? OR followee = ?").bind(user.id, user.id),
     env.DB.prepare("DELETE FROM profiles WHERE user_id = ?").bind(user.id),

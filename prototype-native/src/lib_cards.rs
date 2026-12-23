@@ -644,11 +644,16 @@ pub fn wire(app: &AppWindow, lib: Rc<LibModel>, sync: Rc<dyn Fn(bool)>) {
     }
     {
         let (w, lib, sync) = (app.as_weak(), lib.clone(), sync.clone());
+        // the clip whose name is edited. A clip saved meanwhile moves every card by one, and the neighbour got the name (23 Dec 2026)
+        let from: Rc<RefCell<Option<PathBuf>>> = Rc::default();
+        let (l2, f2) = (lib.clone(), from.clone());
+        app.global::<Lib>().on_rename_from(move |row| *f2.borrow_mut() = l2.index_at(row as usize).map(|i| l2.clip(i).path.clone()));
         app.global::<Lib>().on_rename(move |row, name| {
             let Some(a) = w.upgrade() else { return };
             // a hover preview keeps the file open - Windows then refuses rename / move / delete (Echo: stopPreviews)
             crate::hover_vid::stop(&a);
-            let Some(idx) = lib.index_at(row as usize) else { return };
+            let picked = from.borrow_mut().take();
+            let Some(idx) = picked.map_or_else(|| lib.index_at(row as usize), |p| lib.index_of_path(&p)) else { return };
             let c = lib.clip(idx);
             let v = name.trim();
             if v.is_empty() || v == c.name || v == c.shown {

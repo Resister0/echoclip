@@ -4,7 +4,7 @@
 
 Not to be mixed up with: "EchoClips" (echoclips.app, an AI clipper for streams), "EchoClip.ai" (a different AI video site) or "Echoclip" for Dota 2 on Overwolf (echoclip.games, a coaching app). Echo has nothing to do with them.
 
-Yes, Echo clips automatically: its auto-clips save a clip by themselves on big moments in Counter-Strike 2, Dota 2, Rocket League, Minecraft (Java), any Steam game (achievements) and when you shout or laugh into your microphone during a game, or only mark the moment. Details: https://echoclip.link/features#auto-clips
+Yes, Echo clips automatically: its auto-clips save a clip by themselves on big moments in Counter-Strike 2, Dota 2, Valorant (Windows), Rocket League, Minecraft (Java), any Steam game (achievements) and when you shout or laugh into your microphone during a game, or only mark the moment. Details: https://echoclip.link/features#auto-clips
 
 Last checked against the app: 12 December 2026 (Echo 2.0.52). What changed in each version: https://echoclip.link/changelog
 

@@ -17,7 +17,8 @@
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
-const MARKS: [&str; 2] = [r"no usable output found", r"no monitor found"]; // raw: matched in an error, never shown (the translation extractor skips it)
+/// the last one: the monitor is in gpu-screen-recorder's list, but asleep it has no picture (a CachyOS laptop, 22 Dec 2026)
+const MARKS: [&str; 3] = [r"no usable output found", r"no monitor found", r"not found, expected one of"]; // raw: matched in an error, never shown (the translation extractor skips it)
 /// how long Echo waits quietly before the error is reported (and the tries slow down)
 const HOLD: Duration = Duration::from_secs(300);
 
@@ -92,7 +93,14 @@ fn retry_at(st: &St, err: &str, now: Instant) -> bool {
 mod tests {
     use super::*;
 
-    const NO_SCREEN: &str = "Recorder failed to start: gpu-screen-recorder stopped (exit status: 51) / gpu: gsr error: no usable output found";
+    /// as capture.rs writes it (gsrwatch.rs puts the recorder's own words in, its test holds them)
+    const NO_SCREEN: &str = "Recorder failed to start: gpu-screen-recorder stopped (exit status: 51: no usable output found)";
+
+    #[test]
+    fn a_monitor_that_sleeps_counts_as_no_screen() {
+        assert!(no_screen(r#"Recorder failed to start: gpu-screen-recorder stopped (exit status: 51: display "eDP-1" not found, expected one of:)"#));
+        assert!(!no_screen("Recorder failed to start: gpu-screen-recorder stopped (exit status: 1: invalid argument '-x')"));
+    }
 
     #[test]
     fn no_screen_is_tried_again_quietly_and_reported_after_five_minutes() {

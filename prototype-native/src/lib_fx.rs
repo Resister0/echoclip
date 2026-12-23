@@ -46,16 +46,25 @@ pub fn ui_get(key: &str) -> serde_json::Value {
     crate::library::json_cached(&file()).map(|v| v[key].clone()).unwrap_or(serde_json::Value::Null)
 }
 pub fn ui_set(key: &str, val: serde_json::Value) {
-    let p = file();
-    let mut v: serde_json::Value = crate::library::read_text(&p).and_then(|s| serde_json::from_str(&s).ok()).unwrap_or_else(|| serde_json::json!({}));
-    if val.is_null() {
-        if let Some(m) = v.as_object_mut() {
-            m.remove(key);
+    change(&file(), |v| {
+        if val.is_null() {
+            v.remove(key);
+        } else {
+            v.insert(key.into(), val);
         }
-    } else {
-        v[key] = val;
-    }
-    let _ = std::fs::write(&p, serde_json::to_string_pretty(&v).unwrap_or_default());
+    });
+}
+
+/// Changes the file in one piece. When it's there and can't be read (another program holds it), nothing is written: every other
+/// value in it would be gone. A full drive or a power cut in the middle emptied it the same way (23 Dec 2026).
+fn change(p: &std::path::Path, f: impl FnOnce(&mut serde_json::Map<String, serde_json::Value>)) {
+    let mut v = match crate::library::read_text(p) {
+        Some(s) => serde_json::from_str(&s).unwrap_or_default(),
+        None if p.exists() => return,
+        None => Default::default(),
+    };
+    f(&mut v);
+    let _ = crate::library::write_atomic(p, &serde_json::to_string_pretty(&v).unwrap_or_default());
 }
 
 /// true the first time it's asked for `key` on this PC, then never again. It's written down before the answer, and when that
@@ -74,11 +83,10 @@ fn load() -> (String, bool) {
 }
 
 fn save(kind: &str, still: bool) {
-    let p = file();
-    let mut v: serde_json::Value = crate::library::read_text(&p).and_then(|s| serde_json::from_str(&s).ok()).unwrap_or_else(|| serde_json::json!({}));
-    v["bgfx"] = serde_json::json!(kind);
-    v["bgfx_still"] = serde_json::json!(still);
-    let _ = std::fs::write(&p, serde_json::to_string_pretty(&v).unwrap_or_default());
+    change(&file(), |v| {
+        v.insert("bgfx".into(), kind.into());
+        v.insert("bgfx_still".into(), still.into());
+    });
 }
 
 /// for settings.rs: (kind, still)
@@ -297,5 +305,27 @@ fn tick(a: &AppWindow) {
     }
     if !fx.get_on() {
         fx.set_on(true);
+    }
+}
+
+#[cfg(test)]
+mod file_tests {
+    use super::change;
+
+    #[test]
+    fn a_file_that_cant_be_read_is_left_alone() {
+        let dir = std::env::temp_dir().join(format!("echo-ui-{}", std::process::id()));
+        let _ = std::fs::create_dir_all(&dir);
+        let p = dir.join("native_ui.json");
+        change(&p, |v| drop(v.insert("sort".into(), "name".into())));
+        change(&p, |v| drop(v.insert("scale".into(), 1.into())));
+        let text = std::fs::read_to_string(&p).unwrap();
+        assert!(text.contains("sort") && text.contains("scale"));
+        // there, but not readable as text (stands for a file another program holds)
+        let held = dir.join("held.json");
+        let _ = std::fs::create_dir_all(&held);
+        change(&held, |v| drop(v.insert("x".into(), 1.into())));
+        assert!(held.is_dir() && std::fs::read_dir(&dir).unwrap().count() == 2, "nothing written, nothing left over");
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }

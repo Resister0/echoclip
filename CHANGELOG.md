@@ -92,6 +92,46 @@ internal builds). Release builds since the open-source switch come from this rep
 - The settings page fits a phone's screen with a long email address too
 - The bottom line on profile pages is in your language too
 
+## 2.0.62 - 23 Dec
+A morning of looking for bugs. Everything in 2.0.61, and these on top.
+### Fixed
+- Replace keeps the cuts of the clip you clicked it on, also when it waits for an upload and another clip is open by then
+- "Make smaller" no longer puts the old clip back when you trimmed, renamed or deleted it meanwhile
+- A full drive no longer empties your favourites, tags and links, and nothing is deleted by itself while the favourites can't be read
+- Imported older clips are made smaller after the days you set, not the day they come in
+- Undo after the storage limit removed a clip brings its tags, note, bookmarks and captions back too
+- The new name goes to the clip you're renaming, also when a clip is saved while you type
+- Editor: the text box shows the text you picked, what you type can be undone, and Back asks before typed text is lost
+- Editor: a clip whose original was moved to another folder still opens its project, and "Free up space after uploading" leaves the clip you're editing alone
+- Home: the buttons under the big clip belong to the clip that plays
+- Echo's window settings survive a full drive
+- Windows: captions and "Echo clip it" work when your user name has letters like ø or и
+- Windows: sound and picture come back after a device or the graphics driver failed twice in a minute
+- Windows: Delete works with a clips folder typed with "/"
+- Linux (AMD): dark scenes stay sharp after Echo started while the monitor was asleep
+- A clip saved right after the video format, the resolution or a crash changed the recording no longer has a part that can't be played
+- Changing a recording setting while a Record runs waits until the Record is done, instead of ending it
+- With the replay buffer in memory, a restart of the recorder gives the old memory back at once
+- A Record's file that another program holds for a moment (a virus scanner, a backup) gets its name on a second try instead of staying behind
+- Record whole games: a game that changes its window title in the middle stays one recording
+- When recording couldn't start, the clip key says so with the reason, instead of "Saving clip…"
+- A clip is uploaded once, also when its link, a post and the backup ask for it at the same moment. Cancel stops the right one
+- Clips smaller for Discord work again with an older FFmpeg on Linux
+- Windows: a clip in the library goes to fullscreen in one step, without a black strip where the taskbar was
+- Windows: Echo's voice and push-to-talk mic moves along when you pick another microphone or plug one in
+- Editor: very long edits with a hundred cuts or more export on Windows, and videos with an odd size export too
+- Linux: when the sound server restarts or a device goes away for a moment, the desktop and mic sound of your clips comes back by itself
+- Linux: without a screen at the start (the monitor asleep, Echo up before the desktop) Echo starts recording by itself once there is one, and when gpu-screen-recorder stops, Echo says its reason
+- Linux: your desktop's question which screen to record stays open until you answer it. Echo restarted the recorder after 15 seconds, and the question went away and came back
+- Linux: Home shows the key KDE really uses for clips, and the Flatpak's first setup leaves out the sound test, which can't work before Echo records
+- Editor: making a piece slower moves the captions, texts, blurs and sounds after it along with the picture
+- Editor: a pasted copy of a piece with separated sound has its sound, and a copy you drag stays selected, so Delete takes the copy
+- Editor: a sound row at the very start can't be pulled out of time any more
+- Editor: cutting a freeze frame no longer adds a second transition in the middle, and its keys work after closing it with one held down
+- Keys on other keyboard layouts do the same inside Echo's window as everywhere else
+- Auto-clips: Counter-Strike 2 counts a kill you get in the moment you die, Valorant waits long enough for the last kill in the list
+- Community: after "13 or older?" your text field is emptied, your profile's changes stay together when you change several quickly, and nothing plays on while Echo is in the tray
+
 ## 2.0.61 - 23 Dec
 ### New
 - Community: a game's card shows the game's own icon printed in small dots, and its page has a faint light in the icon's colours, instead of a picture from somebody's clip

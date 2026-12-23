@@ -12,7 +12,7 @@
 //! A clip becomes seen by Keep, Delete, Next / → or by sending / editing / playing it.
 
 use crate::library::{self, Clip, LibModel};
-use crate::{AppWindow, HomeState};
+use crate::{AppWindow, HomeState, Play};
 use slint::{ComponentHandle, Image, ModelRc, SharedString, VecModel};
 use std::cell::{Cell, RefCell};
 use std::collections::{HashMap, HashSet};
@@ -266,7 +266,7 @@ pub fn fill(a: &AppWindow, lib: &Rc<LibModel>, refill: Rc<dyn Fn()>) {
         // new clips arrived (saved while Echo sat in the back): start at the newest one - was: the pager stayed
         // on the first one that came in ("3 of 3" = the oldest). Not while you are paging.
         let quiet = LAST_ACT.with(|t| t.get().is_none_or(|t| t.elapsed() > PAGING_QUIET));
-        let arrived = new_mode && quiet && keys.iter().any(|k| !prev_keys.contains(k));
+        let arrived = new_mode && quiet && !a.global::<Play>().get_inline_active() && keys.iter().any(|k| !prev_keys.contains(k));
         if ran_out || arrived {
             CUR.with(|c| c.borrow_mut().clear());
             CUR_POS.with(|p| p.set(0));
@@ -1033,7 +1033,10 @@ pub mod clip {
             Press::Volume => go(Do::Volume(volume(a))),
             Press::Full => screen(a, !g.get_full()),
             Press::Next => {
-                if let Some(n) = with(|s| clip::next(&s.watch.sides, &s.watch.played).map(|c| c.id.clone())) {
+                // Echo went to the tray while it counted down: the next clip played there for a moment, with its sound
+                if !a.window().is_visible() {
+                    a.global::<Cc>().set_held(true);
+                } else if let Some(n) = with(|s| clip::next(&s.watch.sides, &s.watch.played).map(|c| c.id.clone())) {
                     swap(a, n);
                 }
             }
@@ -1206,17 +1209,25 @@ pub mod clip {
             g.set_sending(false);
             g.set_fail(r.as_ref().err().map(|e| tr(e)).unwrap_or_default().into());
             if r.is_ok() {
-                if parent > 0 {
-                    with(|s| s.watch.answer = 0);
-                    g.set_answer("".into());
-                    g.set_reply("".into());
-                } else {
-                    g.set_draft("".into());
-                }
+                sent(a, Some(parent > 0));
                 crate::focus::back(a);
                 talk(a);
             }
         });
+    }
+
+    /// the words are on the page now: their field is empty again, the other one keeps what's in it
+    fn sent(a: &AppWindow, answer: Option<bool>) {
+        let g = a.global::<Cc>();
+        match answer {
+            Some(true) => {
+                with(|s| s.watch.answer = 0);
+                g.set_answer("".into());
+                g.set_reply("".into());
+            }
+            Some(false) => g.set_draft("".into()),
+            None => {}
+        }
     }
 
     /// asks the server to keep something of mine. What it says no to is shown here; the two questions it may have (a profile, 13 or
@@ -1224,13 +1235,14 @@ pub mod clip {
     fn write(a: &AppWindow, path: String, body: Value, done: impl FnOnce(&AppWindow, Result<Value, String>) + 'static) {
         // what was written says so itself, under the words that weren't taken
         let loud = !path.ends_with("/comment");
-        write_then(a, path, body, loud, done, |a| {
-            a.global::<Cc>().set_draft("".into());
+        let answer = clip::is_answer(&body);
+        write_then(a, path, body, loud, done, move |a| {
+            sent(a, answer);
             talk(a);
         });
     }
     /// `loud` = a no is shown at the bottom of the window; `again` = after the yes to a question it went once more and the server took it
-    pub fn write_then(a: &AppWindow, path: String, body: Value, loud: bool, done: impl FnOnce(&AppWindow, Result<Value, String>) + 'static, again: fn(&AppWindow)) {
+    pub fn write_then(a: &AppWindow, path: String, body: Value, loud: bool, done: impl FnOnce(&AppWindow, Result<Value, String>) + 'static, again: impl Fn(&AppWindow) + Clone + 'static) {
         let t = token();
         if t.is_empty() {
             done(a, Err(String::new()));
@@ -1245,7 +1257,7 @@ pub mod clip {
                     if v != "ok" {
                         return;
                     }
-                    let (p, b, t) = (p.clone(), b.clone(), t.clone());
+                    let (p, b, t, again) = (p.clone(), b.clone(), t.clone(), again.clone());
                     crate::lib_net::call_ui(a, "POST", "/my/age", t.clone(), Some(json!({})), move |a, r| match r {
                         Ok(_) => crate::lib_net::call_ui(a, "POST", &p, t, Some(b), move |a, r| match r {
                             Ok(_) => again(a),

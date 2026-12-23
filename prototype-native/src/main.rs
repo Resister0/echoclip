@@ -40,6 +40,7 @@ mod ed_boxes; // 16 Dec 2026: the export's blur boxes go before the zoom, as the
 mod ed_detach;
 mod ed_srcpics; // 16 Dec 2026: timeline pictures for pieces from another file
 mod ed_library; // 16 Dec 2026: Edit together + Media's list of your clips
+mod ed_burst; // one undo step per slider drag or typing burst
 mod ed_session; // 15 Dec 2026: one editor export at a time; its end closes only its own session
 mod ed_snap; // 6 Dec 2026: editor stage - snap guides and the Centre buttons
 mod ed_tracks; // 7 Dec 2026: editor export keeps the separate sound tracks; MP4 sound-track count
@@ -715,7 +716,7 @@ fn home_fill(a: &AppWindow, lib: &Rc<library::LibModel>) {
     let key = library::echo_settings()
         .and_then(|s| s.get("hotkeys").and_then(|v| v.get(0)).and_then(|v| v.get("keys")).and_then(|k| k.as_str()).map(String::from))
         .filter(|k| !k.is_empty());
-    h.set_empty_key(key.map(|k| settings::key_parts(&k).join("+")).unwrap_or_else(|| "your clip hotkey".into()).into());
+    h.set_empty_key(hdr_home::empty_key(key).into());
     hdr_home::charm(a, lib); // 10 Nov: milestones + "On this day" follow the list
     // the latest clip: "1 hour ago · 58.8 MB · FiveM" + its picture
     let Some(idx) = lib.index_at(library::HOME_BASE) else { return };
@@ -3162,7 +3163,7 @@ fn main() {
         });
     }
     {
-        let w = app.as_weak();
+        let (w, p) = (app.as_weak(), player.clone());
         pl.on_toggle_full(move || {
             let Some(a) = w.upgrade() else { return };
             let pl = a.global::<Play>();
@@ -3174,12 +3175,11 @@ fn main() {
             }
             pl.set_full(on);
             pl.set_ui_on(true);
-            {
-                use slint::winit_030::WinitWindowAccessor;
-                let mon = if on { a.window().with_winit_window(|w| w.current_monitor().map(|m| (m.size().width, m.size().height + titlebar::fs_extra()))).flatten() } else { None };
-                FS_ENTER.with(|c| c.set(if on { Some((Instant::now(), mon)) } else { None }));
-            }
+            let mon = titlebar::screen_size(&a).filter(|_| on);
+            FS_ENTER.with(|c| c.set(if on { Some((Instant::now(), mon)) } else { None }));
+            titlebar::fs_toggled(on);
             a.window().set_fullscreen(on);
+            if let (Some(size), Ok(p)) = (mon, p.try_borrow()) { p.fill_screen(size, a.global::<Ed>().get_open()); }
         });
     }
 
@@ -3609,6 +3609,7 @@ fn main() {
                                 let win_ok = mon.map_or(true, |(w, h)| (sz.width, sz.height) == (w, h));
                                 let mpv_ok = mpv_sz == (Some(want.0), Some(want.1));
                                 if (win_ok && mpv_ok) || t.elapsed().as_millis() > 600 {
+                                    echo_core::recorder::log_line(&format!("player: fullscreen ready after {} ms (window {win_ok}, video {mpv_ok})", t.elapsed().as_millis()));
                                     FS_ENTER.with(|c| c.set(None));
                                 } else {
                                     waiting = true;

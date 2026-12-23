@@ -747,6 +747,9 @@ impl Settings {
             fs::create_dir_all(d).map_err(|e| e.to_string())?;
         }
         let mut out = self.clone();
+        if let Some(p) = Picture::picked().as_ref() {
+            p.put(&mut out);
+        }
         for (n, v) in Self::SECRETS.iter().zip([&mut out.ec_token, &mut out.r2_key, &mut out.r2_secret, &mut out.rclone_pass]) {
             *v = secret::protect(n, v);
         }
@@ -850,6 +853,40 @@ impl Settings {
             || self.buffer_seconds() != new.buffer_seconds()
     }
 
+}
+
+/// What decides the recorded picture's format. The pieces of one Record must all have the same.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Picture {
+    codec: String,
+    encoder_gpu: String,
+    /// another monitor is another size
+    monitor: String,
+    resolution: String,
+    fps: u32,
+    rec_resolution: String,
+    rec_fps: u32,
+}
+
+/// Picked while a Record runs. The settings in use keep the old one until it's over (recorder/recswitch.rs), but the file
+/// always gets this one: a game noticed meanwhile saves the settings too, and would have put the old codec back.
+static PICKED: std::sync::Mutex<Option<Picture>> = std::sync::Mutex::new(None);
+
+impl Picture {
+    pub fn of(s: &Settings) -> Picture {
+        Picture {
+            codec: s.codec.clone(), encoder_gpu: s.encoder_gpu.clone(), monitor: s.monitor.clone(), resolution: s.resolution.clone(), fps: s.fps,
+            rec_resolution: s.rec_resolution.clone(), rec_fps: s.rec_fps,
+        }
+    }
+    pub fn put(&self, s: &mut Settings) {
+        let p = self.clone();
+        (s.codec, s.encoder_gpu, s.monitor, s.resolution, s.fps) = (p.codec, p.encoder_gpu, p.monitor, p.resolution, p.fps);
+        (s.rec_resolution, s.rec_fps) = (p.rec_resolution, p.rec_fps);
+    }
+    pub fn picked() -> std::sync::MutexGuard<'static, Option<Picture>> {
+        PICKED.lock().unwrap_or_else(|e| e.into_inner())
+    }
 }
 
 /// Secrets in settings.json (Echo Cloud sign-in, R2 keys, the cloud config password).

@@ -1299,7 +1299,7 @@ impl Recorder {
                         break;
                     }
                 }
-                if cfg.cloud_free_after && self.cloud_remove_local(&c.path).is_ok() {
+                if cfg.cloud_free_after && !super::autodel::is_edited(&c.path) && self.cloud_remove_local(&c.path).is_ok() {
                     changed = true;
                 }
             }

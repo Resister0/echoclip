@@ -202,7 +202,7 @@ impl Recorder {
             match spot {
                 Some((t, len)) => c.args(["-ss", &format!("{t:.3}"), "-t", &format!("{len:.3}"), "-i"]).arg(&src).args(["-map", "0:v:0"]),
                 None => c.args(["-progress", "pipe:1", "-i"]).arg(&src).args(["-map", "0:v:0", "-map", "0:a:0?", "-c:a", "copy", "-sn", "-dn"]),
-            }.args(copyguess::KEEP_TIMES);
+            }.args(copyguess::keep_times());
             let mut vf: Vec<&str> = Vec::new();
             match hw {
                 Some((_, gpu_scale)) => if scale { vf.push(gpu_scale.as_str()); },

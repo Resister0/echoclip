@@ -206,6 +206,15 @@ pub fn fit_to_size(ff: &dyn Fn() -> Command, src: &Path, tmp: &Path, out: &Path,
 }
 
 /// test hook: ECHO_FIT_UNDER=0.25 gives the encoder a quarter of the bitrate (= an encoder that undershoots 4x)
+/// an import keeps its old date, and was made smaller the day it came
+pub(super) fn old_enough(modified: u64, p: &Path, cutoff: u64) -> bool {
+    modified < cutoff && super::came_in(p) < cutoff
+}
+/// the file is still the one with this size and date
+pub(super) fn unchanged(p: &Path, size: u64, date: Option<SystemTime>) -> bool {
+    fs::metadata(p).is_ok_and(|m| m.len() == size && m.modified().ok() == date)
+}
+
 #[cfg(test)]
 fn fit_under() -> f64 {
     std::env::var("ECHO_FIT_UNDER").ok().and_then(|v| v.parse().ok()).unwrap_or(1.0)
@@ -675,6 +684,11 @@ impl Recorder {
             let _ = fs::remove_file(&tmp);
             return Err(if ok { "It's already about as small as it gets".into() } else { "Couldn't re-encode the clip - see the log".into() });
         }
+        // trimmed, renamed or deleted while ffmpeg read the old file (Linux allows it): the smaller old clip would undo that
+        if !unchanged(&src, before, mtime) {
+            let _ = fs::remove_file(&tmp);
+            return Err("That clip changed meanwhile - try again".into());
+        }
         fs::rename(&tmp, &src).map_err(err)?;
         // Linux GPU AV1 (av1_vaapi) writes split frame headers that the AppImage's player can't read - merge them now
         // and mark the clip so av1_repack doesn't look at it again
@@ -729,12 +743,12 @@ impl Recorder {
         let list = self.thumbs_dir().join("shrunk.json");
         let mut done: std::collections::BTreeSet<String> = fs::read_to_string(&list).ok()
             .and_then(|s| serde_json::from_str(&s).ok()).unwrap_or_default();
-        let favs = self.favorites();
+        let Some(favs) = self.favorites_sure() else { return 0 };
         let cutoff = SystemTime::now().duration_since(SystemTime::UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0)
             .saturating_sub(days.max(1) as u64 * 86400);
         let mut n = 0;
         let mut old: Vec<ClipInfo> = self.list_clips().into_iter()
-            .filter(|c| c.modified < cutoff && !favs.contains(&c.name) && !done.contains(&c.path)).collect();
+            .filter(|c| old_enough(c.modified, Path::new(&c.path), cutoff) && !favs.contains(&c.name) && !done.contains(&c.path)).collect();
         old.sort_by_key(|c| std::cmp::Reverse(c.size));
         for c in old {
             if !keep_going() {

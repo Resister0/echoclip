@@ -1011,7 +1011,14 @@ impl Store {
                 // Echo's step "6 · Test it" (setupTest): only the problems in red, or one green line
                 let mut test = self.button("", "Play some sound and say something while it runs.", "Run self-test", "selftest");
                 self_test_row(&mut test, true);
-                out.push(bx("Test it", vec![test]));
+                // the Flatpak records only once the setup is done (one question of the desktop at a time): the test said "Not recording"
+                #[cfg(target_os = "linux")]
+                let waits = echo_core::linuxutil::in_flatpak() && !echo_core::linuxutil::flatpak_may_record();
+                #[cfg(not(target_os = "linux"))]
+                let waits = false;
+                if !waits {
+                    out.push(bx("Test it", vec![test]));
+                }
                 // Echo's drawSetupImport: the text, the apps found, then "Somewhere else?" / "Nothing found
                 // automatically." + [Choose folder…] [Remind me later]
                 let mut imp: Vec<R> = vec![R {

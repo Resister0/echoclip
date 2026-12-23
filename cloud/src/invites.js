@@ -24,6 +24,8 @@ export const INVITE_TABLES = [
   // one row per invited account. days / last_day are the day counter, emptied when it counts; counted = when it did, 0 = not yet
   "CREATE TABLE IF NOT EXISTS invites (friend_id TEXT PRIMARY KEY, by_id TEXT NOT NULL, at INTEGER NOT NULL, days INTEGER NOT NULL DEFAULT 1, last_day INTEGER NOT NULL DEFAULT 0, counted INTEGER NOT NULL DEFAULT 0, net TEXT)",
   "CREATE INDEX IF NOT EXISTS invites_by ON invites (by_id)",
+  // one number, no account: the GB that deleted accounts had got, so the admin page's sum stays the whole program's
+  "CREATE TABLE IF NOT EXISTS invite_gone (k TEXT PRIMARY KEY, gb INTEGER NOT NULL)",
 ];
 /// invite_n = friends that counted (stays when one of them deletes the account), invite_own = this account came with an invite that
 /// counted, invite_wait = the last day it was seen while its invite is open (0 = none open), invite_note = saw Echo's one note
@@ -213,7 +215,8 @@ export async function addInvite(env, friend, from, t = now()) {
 }
 
 /// the account goes: its own row, its code, and the open or counted rows of the people it invited (they keep their GB)
-export const inviteGoes = (env, id) => [env.DB.prepare("DELETE FROM invites WHERE friend_id = ?1 OR by_id = ?1").bind(id), env.DB.prepare("DELETE FROM invite_codes WHERE user_id = ?").bind(id)];
+export const inviteGoes = (env, user) => [env.DB.prepare("DELETE FROM invites WHERE friend_id = ?1 OR by_id = ?1").bind(user.id), env.DB.prepare("DELETE FROM invite_codes WHERE user_id = ?").bind(user.id),
+  ...(extraGb(user) ? [env.DB.prepare("INSERT INTO invite_gone (k, gb) VALUES ('gb', ?1) ON CONFLICT (k) DO UPDATE SET gb = gb + ?1").bind(extraGb(user))] : [])];
 
 /// for the account's export: its code, whether it came with an invite, how many it brought
 export async function inviteData(env, user) {
@@ -222,21 +225,31 @@ export async function inviteData(env, user) {
   return { code: c ? c.code : null, friends: user.invite_n || 0, extra_gb: extraGb(user), invited: own || null };
 }
 
+/// Who brought whom, as a flat list the admin page makes a tree of: everyone who has an invite of either kind. by = the email of the
+/// person who invited them (none and own = that account is gone), n = how many of theirs counted, gb = the extra space they have, open / held = their own invite isn't done
+export const TREE_MAX = 3000;
+async function inviteTree(env) {
+  const l = ((await env.DB.prepare(`SELECT u.email AS who, p.handle AS at, b.email AS by, u.invite_n, u.invite_own, i.at AS came, i.counted, i.held
+    FROM users u LEFT JOIN profiles p ON p.user_id = u.id LEFT JOIN invites i ON i.friend_id = u.id LEFT JOIN users b ON b.id = i.by_id
+    WHERE i.friend_id IS NOT NULL OR u.invite_n > 0 OR u.invite_own > 0 OR u.id IN (SELECT by_id FROM invites) ORDER BY u.invite_n DESC, u.created LIMIT ${TREE_MAX}`).all()).results) || [];
+  return l.map(({ invite_n, invite_own, counted, held, ...r }) => ({ ...r, n: invite_n, gb: extraGb({ invite_n, invite_own }), open: !!r.by && !counted, held: !!held, own: !!invite_own }));
+}
+
 /// Admin page, Accounts > Invites: the switches, the sums, every invite that's still open (what is done, what is missing), the ones that
-/// counted last, and who brought the most
+/// counted last, and the tree of who brought whom
 export async function inviteBoard(env, t = now()) {
   const all = async (sql, ...v) => ((await env.DB.prepare(sql).bind(...v).all()).results) || [];
   const a = await env.DB.prepare("SELECT SUM(at > ?1) AS d7, SUM(at > ?2) AS d30, SUM(counted = 0) AS open, SUM(counted > 0) AS counted, SUM(counted > ?2) AS c30 FROM invites").bind(t - 7 * DAY, t - 30 * DAY).first();
   const g = await env.DB.prepare(`SELECT SUM(MIN(${EXTRA_MAX}, (invite_n + invite_own) * ${EXTRA_EACH})) AS gb FROM users WHERE invite_n > 0 OR invite_own > 0`).first();
+  const gone = await env.DB.prepare("SELECT gb FROM invite_gone WHERE k = 'gb'").first();
   const WHO = "f.email AS friend, fp.handle AS friend_at, b.email AS by, bp.handle AS by_at", FROM = "FROM invites i JOIN users f ON f.id = i.friend_id LEFT JOIN profiles fp ON fp.user_id = f.id LEFT JOIN users b ON b.id = i.by_id LEFT JOIN profiles bp ON bp.user_id = b.id";
   const open = await all(`SELECT ${WHO}, i.at, i.days, i.last_day, i.held, (i.clip = 1 OR ${CLIP("f.id")}) AS clip, f.created AS joined ${FROM} WHERE i.counted = 0 ORDER BY i.held DESC, i.days DESC, i.at DESC LIMIT 300`);
   return {
     on: !(await off(env)), note: !(await isOff(env, "invite_note")), need: NEED_DAYS, each: EXTRA_EACH, max: EXTRA_MAX,
-    taken_7d: a.d7 || 0, taken_30d: a.d30 || 0, waiting: a.open || 0, counted: a.counted || 0, counted_30d: a.c30 || 0, gb: (g && g.gb) || 0,
+    taken_7d: a.d7 || 0, taken_30d: a.d30 || 0, waiting: a.open || 0, counted: a.counted || 0, counted_30d: a.c30 || 0, gb: (g && g.gb) || 0, gb_gone: (gone && gone.gb) || 0,
     open: open.map(({ last_day, ...r }) => ({ ...r, days: Math.min(r.days, NEED_DAYS), clip: !!r.clip, held: !!r.held, last: last_day * DAY, ends: r.at + OPEN_DAYS * DAY })),
     done: await all(`SELECT ${WHO}, i.at, i.counted ${FROM} WHERE i.counted > 0 ORDER BY i.counted DESC LIMIT 100`),
-    top: (await all("SELECT u.email AS by, p.handle AS by_at, u.invite_n, u.invite_own, (SELECT COUNT(*) FROM invites i WHERE i.by_id = u.id AND i.counted = 0) AS open FROM users u LEFT JOIN profiles p ON p.user_id = u.id WHERE u.invite_n > 0 ORDER BY u.invite_n DESC, u.created LIMIT 50"))
-      .map(({ invite_n, invite_own, ...r }) => ({ ...r, n: invite_n, gb: extraGb({ invite_n, invite_own }) })),
+    tree: await inviteTree(env),
   };
 }
 
