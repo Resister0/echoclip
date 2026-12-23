@@ -11,7 +11,10 @@
 //! Echo closes its editor menus on pointerdown and the click still reaches what's under it. Slint's full-window
 //! catcher swallows that press, so the catcher closes the menu and calls Over.pass; the same press is sent again
 //! here, one event-loop turn later (the catcher is gone by then, so the press lands on what's under it).
-use crate::{AppWindow, Over};
+//!
+//! 23 Dec 2026: a menu that closes fades out (menufade.rs has the logic, the window's side is at the end here).
+use crate::{menufade, AppWindow, Moves, Over};
+use glow::HasContext;
 use slint::ComponentHandle;
 #[cfg(windows)]
 use std::cell::Cell;
@@ -134,4 +137,108 @@ pub fn set_video_win(a: &AppWindow, on: bool) {
     if o.get_video_win() != on {
         o.set_video_win(on);
     }
+}
+
+thread_local! {
+    static KEPT: std::cell::RefCell<menufade::Kept> = Default::default();
+    static PAGE: std::cell::RefCell<Page> = Default::default();
+    /// a frame for the open menu's picture is asked for already
+    static LATER: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+/// What the window shows. Another page took every menu of the page before with it, and a menu that goes together with its page
+/// can't say so any more: a click on a person in Community's search closes the list and opens the person in one go.
+type Page = (slint::SharedString, slint::SharedString, slint::SharedString, i32, bool, bool);
+
+fn page(a: &AppWindow) -> Page {
+    let c = a.global::<crate::Co>();
+    (a.get_view(), c.get_page(), c.get_state(), a.global::<crate::Po>().get_step(), a.global::<crate::Cc>().get_full(), a.global::<crate::Pg>().get_open())
+}
+
+/// the open menu's piece of the window: one of Slint's popups, or a menu that is part of a page (`Closing`, ui/motion.slint)
+fn open_menu(a: &AppWindow) -> Option<menufade::Area> {
+    use i_slint_core::window::PopupWindowLocation;
+    use slint::private_unstable_api::re_exports::{vtable, WindowInner, WindowKind};
+    let (s, sf) = (a.window().size(), a.window().scale_factor());
+    let win = (s.width, s.height);
+    let inner = WindowInner::from_pub(a.window());
+    if let Some(p) = inner.active_popups().iter().rev().find(|p| !matches!(p.window_kind, WindowKind::ToolTip)) {
+        let PopupWindowLocation::ChildWindow(at) = &p.location else { return None };
+        let g = vtable::VRc::borrow_pin(&p.component).as_ref().item_geometry(0);
+        return menufade::piece(at.x, at.y, g.size.width, g.size.height, sf, win);
+    }
+    let m = a.global::<Moves>();
+    m.get_layer().then(|| menufade::piece(m.get_mx(), m.get_my(), m.get_mw(), m.get_mh(), sf, win)).flatten()
+}
+
+/// Before a frame is drawn: a menu that was open in the last one and is gone now fades out (menufade.rs)
+pub fn frame_starts(a: &AppWindow) {
+    let m = a.global::<Moves>();
+    let now = page(a);
+    if PAGE.with(|p| p.replace(now.clone()) != now) {
+        m.set_layer(false);
+    }
+    let (s, sf) = (a.window().size(), a.window().scale_factor());
+    match KEPT.with(|k| k.borrow_mut().before(open_menu(a).is_some(), (s.width, s.height), m.get_on())) {
+        menufade::Next::Rest => {}
+        menufade::Next::Start(r, px) => {
+            m.set_out(slint::Image::from_rgba8(slint::SharedPixelBuffer::clone_from_slice(&px, r.2 as u32, r.3 as u32)));
+            m.set_out_x(r.0 as f32 / sf);
+            m.set_out_y(r.1 as f32 / sf);
+            m.set_out_w(r.2 as f32 / sf);
+            m.set_out_h(r.3 as f32 / sf);
+            m.set_out_left(1.0);
+            a.window().request_redraw();
+        }
+        menufade::Next::Left(l) if l > 0.0 => {
+            m.set_out_left(l);
+            a.window().request_redraw();
+        }
+        menufade::Next::Left(_) | menufade::Next::Drop => {
+            m.set_out_left(0.0);
+            m.set_out(slint::Image::default());
+        }
+    }
+}
+
+/// After a frame is drawn (OpenGL's context is current, the frame not shown yet): the parts of open menus over a video in a window
+/// of its own (Windows, `own_video`) go into a window above it, and the open menu's picture is kept for its way out.
+pub fn frame_drawn(a: &AppWindow, gl: Option<&glow::Context>, own_video: bool) {
+    let px = |v: f32| (v * a.window().scale_factor()).round() as i32;
+    let video = own_video.then(|| (px(a.get_video_x()), px(a.get_video_y()), px(a.get_video_w()), px(a.get_video_h())));
+    #[cfg(windows)]
+    match gl {
+        Some(gl) => crate::menuwin::after_render(a, gl, video),
+        None => crate::menuwin::hide(),
+    }
+    let Some(gl) = gl else { return };
+    KEPT.with(|k| {
+        let k = &mut *k.borrow_mut();
+        // what lies over that video isn't in this frame: no picture, it closes at once there
+        let Some(r) = open_menu(a).filter(|r| a.global::<Moves>().get_on() && !video.is_some_and(|v| menufade::crosses(*r, v))) else {
+            return k.forget();
+        };
+        let s = a.window().size();
+        if !k.wants(r, (s.width, s.height)) {
+            // left out because the last one is new: one more frame a little later, so the last thing that lit up is in it
+            if !LATER.replace(true) {
+                let w = a.as_weak();
+                slint::Timer::single_shot(Duration::from_millis(menufade::EVERY_MS as u64 + 5), move || {
+                    LATER.set(false);
+                    if let Some(a) = w.upgrade() {
+                        a.window().request_redraw();
+                    }
+                });
+            }
+            return;
+        }
+        // SAFETY: called with Slint's OpenGL context current; rgba holds the w * h * 4 bytes read_pixels writes; the read binding is put back.
+        unsafe {
+            let prev = gl.get_parameter_i32(glow::READ_FRAMEBUFFER_BINDING);
+            gl.bind_framebuffer(glow::READ_FRAMEBUFFER, None);
+            gl.pixel_store_i32(glow::PACK_ALIGNMENT, 4);
+            gl.read_pixels(r.0, s.height as i32 - (r.1 + r.3), r.2, r.3, glow::RGBA, glow::UNSIGNED_BYTE, glow::PixelPackData::Slice(Some(&mut k.rgba)));
+            gl.bind_framebuffer(glow::READ_FRAMEBUFFER, std::num::NonZeroU32::new(prev as u32).map(glow::NativeFramebuffer));
+        }
+    });
 }

@@ -1,6 +1,7 @@
 // Echo's #tidy dialog: clips saved twice, very short clips, the biggest ones. Favourites are never listed.
 // Session cleanup (10 Nov 2026): + "Edit and original" and "In the cloud too"; saved twice keeps the latest clip.
 // Rust (src/tidy.rs) fills the rows; the delete confirm is the normal dialog (DialogLayer sits ABOVE this layer).
+import { EdgeLight } from "edgelight.slint";
 import { T, Ic, Icon, Btn, IconBtn, HoverC } from "theme.slint";
 import { Focus } from "focus.slint";
 import { Tr } from "i18n.slint"; // app languages (src/i18n.rs)
@@ -90,6 +91,7 @@ export component TidyLayer inherits Rectangle {
         drop-shadow-offset-y: 30px;
         drop-shadow-color: #000000cc;
         clip: true;
+        EdgeLight { radius: parent.border-radius; panel: T.panel; accent: T.accent; strength: 0.5; }
         TouchArea { }   // clicks inside don't close it
         col := VerticalLayout {
             height: parent.height;

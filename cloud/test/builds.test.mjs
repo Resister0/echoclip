@@ -19,6 +19,14 @@ test("out when the release part is done, also while a test still runs; failed wh
   assert.equal(state(run("completed", "failure"), [job("windows", "completed", "failure"), job("release", "completed", "skipped")], "2.0.59").state, "failed");
 });
 
+test("cancelled by hand isn't failed, unless a part broke first", () => {
+  const all = ["windows", "linux", "release"].map((n) => job(n, "completed", "cancelled"));
+  const s = state(run("completed", "cancelled"), all, "2.0.61-beta.8");
+  assert.equal(s.state, "cancelled"); assert.equal(s.done, Date.parse("2026-12-19T07:24:00Z") / 1000);
+  assert.ok(s.parts.every((p) => p.s === "skipped"));
+  assert.equal(state(run("completed", "cancelled"), [job("windows", "completed", "failure"), ...all.slice(1)], "2.0.61").state, "failed");
+});
+
 test("read once a minute, the kept copy while GitHub is down", async () => {
   const d = new DatabaseSync(":memory:");
   const wrap = (sql) => { let a = []; const q = { bind: (...x) => { a = x; return q; }, first: async () => d.prepare(sql).get(...a) ?? null, run: async () => d.prepare(sql).run(...a) }; return q; };

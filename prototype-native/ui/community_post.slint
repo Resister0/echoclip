@@ -1,6 +1,6 @@
 // "Post a clip", only with Community on: first the newest clips on this PC to pick from, then the clip's title, description, game
 // and comments. "Edit" on a clip of your own opens the second part. copy.rs (mod post) fills it, community/post.rs decides.
-import { T, Ic, Icon, Btn, SSwitch } from "theme.slint";
+import { T, Closing, Ic, Icon, Btn, SSwitch } from "theme.slint";
 import { Tr } from "i18n.slint";
 import { EdgeLight } from "edgelight.slint";
 import { CoImg } from "community_parts.slint";
@@ -164,6 +164,7 @@ component GameField inherits Rectangle {
             false
         }
     }
+    Closing { open: root.open && Gp.rows.length > 0; }
     if root.open && Gp.rows.length > 0: GameList {
         x: 0;
         y: self.dy + root.height - 40px - 6px - self.height;

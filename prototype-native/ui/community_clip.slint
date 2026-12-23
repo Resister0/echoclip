@@ -1,6 +1,7 @@
 // A clip on the Community pages: its player, what it's called and whose it is, the comments, and other clips next to it.
 // src/community/clip.rs decides, src/community/play.rs plays it. Its name, person and lists are in Cc, filled by copy.rs.
-import { T, MenuIn, Twice, Icon, Ic, Btn, MenuRow, TipArea } from "theme.slint";
+import { EdgeLight } from "edgelight.slint";
+import { T, MenuIn, Closing, Twice, Icon, Ic, Btn, MenuRow, TipArea } from "theme.slint";
 import { EmoOver } from "emoji.slint";
 import { FeedPlay, Fp } from "feed_play.slint";
 import { MeIc } from "me_icons.slint";
@@ -154,25 +155,21 @@ component Pill inherits Rectangle {
 }
 
 // a menu that hangs under the button it came from, its right edge at `right`
-component Drop inherits Rectangle {
+component Drop inherits MenuIn {
     in property <length> right;
     in property <length> top;
     x: root.right - self.width;
-    y: root.top - (1 - root.here) * 6px;
+    y: root.top + self.dy;
     width: clamp(dl.preferred-width, 230px, 380px);
     height: dl.preferred-height;
     border-radius: T.r-m;
     border-width: 1phx;
     border-color: T.line;
-    background: T.panel;
+    background: T.panel.with-alpha(0.9);
     drop-shadow-blur: 24px;
     drop-shadow-offset-y: 8px;
     drop-shadow-color: #000000a0;
-    // it comes from its button: 6 px down into its place while it fades in
-    property <float> here: 0;
-    init => { self.here = 1; }
-    opacity: self.here;
-    animate here { duration: 130ms; easing: ease-out; enabled: T.motion; }
+    EdgeLight { radius: parent.border-radius; panel: T.panel; accent: T.accent; }
     TouchArea { }
     dl := VerticalLayout { padding: 5px; @children }
 }
@@ -217,10 +214,11 @@ component Speeds inherits MenuIn {
     border-radius: T.r-l;
     border-width: 1phx;
     border-color: #26262c;
-    background: #16161a;
+    background: #16161ae6;
     drop-shadow-blur: 40px;
     drop-shadow-offset-y: 14px;
     drop-shadow-color: #000000aa;
+    EdgeLight { radius: parent.border-radius; panel: #16161a; accent: T.accent; }
     TouchArea { }
     spl := VerticalLayout {
         padding: 6px;
@@ -445,6 +443,7 @@ component Screen inherits Rectangle {
                 Ctl { icon: Cc.full ? "M9 4v2.5A2.5 2.5 0 0 1 6.5 9H4 M15 4v2.5A2.5 2.5 0 0 0 17.5 9H20 M20 15h-2.5a2.5 2.5 0 0 0-2.5 2.5V20 M4 15h2.5A2.5 2.5 0 0 1 9 17.5V20" : "M4 9V6.5A2.5 2.5 0 0 1 6.5 4H9 M15 4h2.5A2.5 2.5 0 0 1 20 6.5V9 M20 15v2.5a2.5 2.5 0 0 1-2.5 2.5H15 M9 20H6.5A2.5 2.5 0 0 1 4 17.5V15"; tip: Cc.full ? Tr.t("Leave fullscreen") : Tr.t("Fullscreen"); clicked => { Cc.act("full", ""); } }
             }
         }
+        Closing { open: root.speeds; }
         if root.speeds: Speeds { x: parent.width - self.width - 16px; y: self.dy + max(8px, parent.height - self.height - 72px); picked(s) => { root.speeds = false; Cc.act("speed", s); } typed(t) => { root.speeds = false; Cc.act("speed", t); Co.take-keys += 1; } }
         // the next clip: its picture and name, and a line that fills in 5 s. It waits while the mouse is on it
         if Cc.ended && Cc.has-next && !Cc.failed && !root.speeds: Rectangle {
@@ -676,6 +675,7 @@ export component CoClipView inherits Rectangle {
         }
     }
     if root.menu != "": TouchArea { x: -2000px; y: -4000px; width: 6000px; height: 20000px; clicked => { root.menu = ""; } }
+    Closing { open: root.menu != ""; }
     if root.menu == "clip": Drop {
         right: root.mx;
         top: root.my;

@@ -157,6 +157,10 @@ internal builds). Release builds since the open-source switch come from this rep
 - Editor: moving the play head while a clip plays no longer stops it - it plays on from where you let go. Pressing a piece still pauses
 - Icons in the editor's right-click menu, the MP3 / WAV menu, On this day and the list you move clips to
 - Settings > Quality: the bitrate slider has the editor's round knob
+- The first setup, Echo's dialogs, Clean up and the last lists have the soft light at the top that the menus have
+- Menus fade out when they close, like they fade in when they open
+- Community's menus and the search list let the page behind them through a little
+- Search boxes: the Ctrl F keys fade when you click in or out, and the page shows through the box a little
 - The setup, Settings > Games and Settings > Quality say how much more RAM Echo uses when you keep the replay buffer in memory, for your clip length and bitrate
 ### Fixed
 - Windows: when no monitor is on as Echo starts, it starts recording by itself once one is. Before, it stayed off until a restart

@@ -1,5 +1,6 @@
 // Echo's #confirm dialog (confirmBox / choiceBox / askText): dark blurred backdrop, .dlg 400 px panel, title 17 px,
 // muted message, buttons right-aligned. One global drives it; Rust opens it (main.rs ask()) and gets the answer.
+import { EdgeLight } from "edgelight.slint";
 import { T, Btn, HoverC } from "theme.slint";
 import { Tr } from "i18n.slint"; // app languages (src/i18n.rs)
 
@@ -121,6 +122,7 @@ export component DialogLayer inherits Rectangle {
         drop-shadow-blur: 60px;
         drop-shadow-offset-y: 20px;
         drop-shadow-color: #000000cc;
+        EdgeLight { radius: parent.border-radius; panel: T.panel; accent: T.accent; }
         TouchArea { clicked => { fs.focus(); } } // clicks inside don't close it; beside a box they let go of it
         col := VerticalLayout {
             padding: 22px;

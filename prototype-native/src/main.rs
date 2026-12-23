@@ -8,6 +8,7 @@ slint::include_modules!();
 #[macro_use] #[path = "../../src-tauri/src/say.rs"] mod say; // eprintln! that can't crash; stays first
 mod autoclip;
 mod pcid; // 10 Dec 2026: the random install number for the update check's count
+mod menufade; // 23 Dec 2026: a closed menu fades out
 mod motion; // 8 Dec 2026: Settings > Appearance > Animations
 mod winopen; // 11 Dec 2026: Settings > App Settings > Open maximized
 mod keyshare; // 11 Dec 2026: one key for a clip and a screenshot / recording
@@ -3226,6 +3227,7 @@ fn main() {
                         scroll_bench::drawing();
                     }
                     let Some(a) = w.upgrade() else { return };
+                    over::frame_starts(&a);
                     let gl_ref = gl_slot.borrow();
                     let gl = gl_ref.as_ref();
                     // 1. a mode didn't work: drop it, try the next one (same clip, same position)
@@ -3709,18 +3711,12 @@ fn main() {
                 }
                 RenderingState::AfterRendering => {
                     glide_step(&w);
-                    // 11 Nov 2026: the parts of open menus that lie over the video window go into a window above it
-                    #[cfg(windows)]
                     if let Some(a) = w.upgrade() {
-                        let shown = pl.mode == Mode::Window && pl.vwin.as_ref().is_some_and(|v| v.is_shown());
-                        match gl_slot.borrow().as_ref() {
-                            Some(gl) if shown => {
-                                let sf = a.window().scale_factor();
-                                let px = |v: f32| (v * sf).round() as i32;
-                                menuwin::after_render(&a, gl, Some((px(a.get_video_x()), px(a.get_video_y()), px(a.get_video_w()), px(a.get_video_h()))));
-                            }
-                            _ => menuwin::hide(),
-                        }
+                        #[cfg(windows)]
+                        let own_video = pl.mode == Mode::Window && pl.vwin.as_ref().is_some_and(|v| v.is_shown());
+                        #[cfg(not(windows))]
+                        let own_video = false;
+                        over::frame_drawn(&a, gl_slot.borrow().as_ref(), own_video);
                     }
                     if pl.open && pl.mode == Mode::Texture {
                         if let Some(m) = pl.mpv.as_ref() {

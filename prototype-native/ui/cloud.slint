@@ -1,6 +1,6 @@
 // Echo's cloud menu (Copy share link + "Expires" chips, Upload / Free up space / Download /
 // Delete from the cloud / Stop sharing) and the Echo Cloud space manager (#ecm). Rust: src/cloud.rs.
-import { T, MenuIn, Btn, Ic, Icon, IconBtn, MenuRow, SlantTicks, HoverC } from "theme.slint";
+import { T, MenuIn, Closing, Btn, Ic, Icon, IconBtn, MenuRow, SlantTicks, HoverC } from "theme.slint";
 import { Tr } from "i18n.slint"; // app languages (src/i18n.rs)
 import { EdgeLight } from "edgelight.slint"; // the soft light on a menu's top edge
 import { SegBox, SegPart } from "segs.slint";
@@ -442,6 +442,7 @@ export component CloudMenuLayer inherits Rectangle {
             accept
         }
     }
+    Closing { open: Cm.open; }
     body := CloudMenuBody {
         x: Cm.ax < 0 ? (root.width - self.width) / 2 : max(8px, min(Cm.ax, root.width - self.width - 8px));
         shown: Cm.open;
@@ -1073,6 +1074,7 @@ export component SpaceLayer inherits Rectangle {
         }
     }
     // the open Sort list (Echo's <select>): under its select, a click outside only closes it
+    Closing { open: root.dd != ""; }
     if root.dd != "": Rectangle {
         TouchArea {
             clicked => { root.dd = ""; }

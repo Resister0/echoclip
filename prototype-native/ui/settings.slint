@@ -2,7 +2,7 @@
 // .qhero, .preset, .hk, .themegrid). Rust (settings.rs) builds the rows; this file only draws them.
 import { PlansBox } from "plans.slint";
 import { SideBar, SideFade } from "siderow.slint";
-import { T, MenuIn, Ic, Icon, TipArea, Btn, IconBtn, MenuRow, Kbd, ProgLine, SSwitch } from "theme.slint";
+import { T, MenuIn, Closing, FindKeys, Ic, Icon, TipArea, Btn, IconBtn, MenuRow, ProgLine, SSwitch } from "theme.slint";
 import { Focus } from "focus.slint"; import { RoundTrack } from "edpanel.slint";
 import { ProfilePanel, ProfileBar } from "lib_profile.slint";
 import { Pg } from "page_parts.slint";
@@ -279,6 +279,7 @@ component SSelect inherits Rectangle {
 export component SDropLayer inherits Rectangle {
     // the list's FocusScope is destroyed when it closes - hand the keys back (Settings; the setup wizard keeps none)
     property <bool> is-open: SDrop.open;
+    Closing { open: root.is-open; }
     changed is-open => {
         if (!self.is-open) {
             Focus.back();
@@ -1667,7 +1668,7 @@ export component SettingsNav inherits Rectangle {
                     border-width: 1phx;
                     border-color: sq.has-focus ? T.accent : sqh.has-hover ? T.line.mix(T.text, 0.9) : T.line;
                     animate border-color { duration: 120ms; enabled: T.motion; }
-                    background: T.panel;
+                    background: T.panel.with-alpha(0.45);
                     Icon {
                         x: 10px;
                         y: (parent.height - self.height) / 2;
@@ -1686,13 +1687,7 @@ export component SettingsNav inherits Rectangle {
                         color: T.dim;
                         vertical-alignment: center;
                     }
-                    if sq.text == "" && !sq.has-focus: HorizontalLayout {
-                        x: parent.width - self.preferred-width - 7px;
-                        width: self.preferred-width;
-                        spacing: 3px;
-                        Kbd { y: (parent.height - self.height) / 2; text: "Ctrl"; }
-                        Kbd { y: (parent.height - self.height) / 2; text: "F"; }
-                    }
+                    FindKeys { x: parent.width - self.width - 7px; width: self.preferred-width; on: sq.text == "" && !sq.has-focus; }
                     sq := TextInput {
                         selection-background-color: T.accent.with-alpha(0.45);
                         selection-foreground-color: T.text;

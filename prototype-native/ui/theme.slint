@@ -1,6 +1,6 @@
 // Echo's look, ported from ui/index.html (:root variables, .btn, .ib, .cgrp, .pill, kbd, tooltips, toasts).
 import { MenuIn, Moves } from "motion.slint";
-export { MenuIn, Twice } from "motion.slint";
+export { MenuIn, Twice, Closing, MenuOut, Moves } from "motion.slint";
 import { Focus } from "focus.slint"; // Esc on a Tab-focused button hands the keys back
 import { Tr } from "i18n.slint"; // app languages (src/i18n.rs)
 import { EdgeLight } from "edgelight.slint"; // the soft light on a menu's top edge
@@ -1000,6 +1000,15 @@ export component Kbd inherits Rectangle {
         font-weight: 600 + T.fw;
         color: T.text;
     }
+}
+
+// Ctrl F at the right end of a search box: gone while you type in it, back when you leave it empty
+export component FindKeys inherits HorizontalLayout {
+    in property <bool> on;
+    spacing: 3px;
+    opacity: root.on ? 1 : 0;
+    animate opacity { duration: 110ms; easing: ease-out; enabled: T.motion; }
+    for k in ["Ctrl", "F"]: VerticalLayout { alignment: center; Kbd { text: k; } }
 }
 
 export component Badge inherits Rectangle {

@@ -1,5 +1,6 @@
 // The games that open over the Game box of "Post a clip": a click or Enter takes one, anything else can still be typed.
 // pl_actions.rs (mod gamepick) fills it, src/community/gamelist.rs says which games.
+import { EdgeLight } from "edgelight.slint";
 import { T, MenuIn } from "theme.slint";
 import { CoImg } from "community_parts.slint";
 
@@ -18,10 +19,13 @@ export component GameList inherits MenuIn {
     callback chosen(string);
     height: all.preferred-height;
     border-radius: T.r-m;
-    background: T.panel;
+    border-width: 1phx;
+    border-color: T.line;
+    background: T.panel.with-alpha(0.9);
     drop-shadow-blur: 32px;
     drop-shadow-offset-y: 10px;
     drop-shadow-color: #000000aa;
+    EdgeLight { radius: parent.border-radius; panel: T.panel; accent: T.accent; }
     TouchArea { scroll-event(e) => { accept } }
     all := VerticalLayout {
         padding: T.inset;
@@ -44,5 +48,4 @@ export component GameList inherits MenuIn {
             }
         }
     }
-    Rectangle { border-radius: root.border-radius; border-width: 1phx; border-color: T.text.with-alpha(0.12); }
 }

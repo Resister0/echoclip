@@ -1,10 +1,10 @@
 // Echo native UI prototype - library + player in Slint, styled from Echo's ui/index.html (Violet theme).
 import { ListView } from "std-widgets.slint";
-import { T, MenuIn, Ic, Icon, Tip, TipArea, TipLayer, Toast, Notes, Note, ToastLayer, IconBtn, Btn, Badge, Pill, Kbd, MenuRow, MenuSwitchRow, CopyCfg, SlantTicks } from "theme.slint";
+import { T, MenuIn, Closing, MenuOut, FindKeys, Moves, Ic, Icon, Tip, TipArea, TipLayer, Toast, Notes, Note, ToastLayer, IconBtn, Btn, Badge, Pill, Kbd, MenuRow, MenuSwitchRow, CopyCfg, SlantTicks } from "theme.slint";
 import { BarBtn } from "barbtn.slint";
 import { MicMenu, RecMenu } from "micmenu.slint"; // the title bar's mic and Record menus
 import { Mark } from "marks.slint"; // auto-clip marks on the seek bar and editor ruler
-export { SDrop, CopyCfg } // Copy menu sizes + default (copy.rs)
+export { SDrop, CopyCfg, Moves } // Copy menu sizes + default (copy.rs)
 import { Card, GridRow, FOpt, FLine, Flip, HoverVid, Lib, CDrag, CardView, ListCard, SavingCard, FilterPanel, FPill } from "library.slint";
 import { Play, PlayerView } from "player.slint";
 import { Pf, PfBadge, PfClip, PfSwatch } from "lib_profile.slint"; // Echo Profile
@@ -1781,8 +1781,8 @@ export component AppWindow inherits Window {
                                 Rectangle {
                                     height: 36px;
                                     border-radius: T.r-m;
-                                    // solid and without a glow: a glow behind a see-through box filled it with violet
-                                    background: T.panel;
+                                    // the page shows through a little. No glow: one behind a see-through box filled it with violet
+                                    background: T.panel.with-alpha(0.45);
                                     border-width: 1phx;
                                     border-color: sti.has-focus ? T.accent : shov.has-hover ? T.line.mix(T.text, 0.9) : T.line;
                                     animate border-color { duration: 120ms; enabled: T.motion; }
@@ -1798,12 +1798,7 @@ export component AppWindow inherits Window {
                                         commands: Ic.search;
                                         stroke: T.dim;
                                     }
-                                    if sti.text == "" && !sti.has-focus && shov.width > 230px: HorizontalLayout {
-                                        x: parent.width - self.preferred-width - 7px;
-                                        spacing: 3px;
-                                        Kbd { y: (parent.height - self.height) / 2; text: "Ctrl"; }
-                                        Kbd { y: (parent.height - self.height) / 2; text: "F"; }
-                                    }
+                                    if shov.width > 230px: FindKeys { x: parent.width - self.width - 7px; width: self.preferred-width; on: sti.text == "" && !sti.has-focus; }
                                     if sti.text == "": Text {
                                         x: 34px;
                                         text: Tr.t("Search clips…");
@@ -2572,6 +2567,7 @@ export component AppWindow inherits Window {
     }
     // Echo's #fmenu: the filter panel under the Filter button. Own layer instead of a PopupWindow (see fbtn); the
     // backdrop closes it on a click outside and swallows that click (it never reaches a card).
+    Closing { open: root.fopen && root.view == "library" && !root.player-open; }
     if root.fopen && root.view == "library" && !root.player-open: Rectangle {
         x: 0;
         y: 0;
@@ -2871,4 +2867,5 @@ export component AppWindow inherits Window {
         Edge { dir: "se"; x: parent.width - 8px; y: parent.height - 8px; width: 8px; height: 8px; go(d) => { root.win-act("resize:" + d); } }
     }
     if Cc.full: CoFull { }   // a Community clip over the whole screen
+    MenuOut { }
 }

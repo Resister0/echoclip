@@ -1,5 +1,6 @@
 // What drops down under the Community search box while somebody types (src/community/suggest.rs): a few games, people and clips,
 // and a way to everything. The arrow keys walk through it.
+import { EdgeLight } from "edgelight.slint";
 import { T, MenuIn } from "theme.slint";
 import { Tr } from "i18n.slint";
 import { Co, CoBy, CoFace, CoImg } from "community_parts.slint";
@@ -31,10 +32,13 @@ export component SugList inherits MenuIn {
     callback chosen();                  // something was opened: the search box is empty again
     height: min(root.most, all.preferred-height);
     border-radius: T.r-l;
-    background: T.panel;
+    border-width: 1phx;
+    border-color: T.line;
+    background: T.panel.with-alpha(0.9); // the clips behind it show through a little
     drop-shadow-blur: 48px;
     drop-shadow-offset-y: 18px;
     drop-shadow-color: #000000aa;
+    EdgeLight { radius: parent.border-radius; panel: T.panel; accent: T.accent; }
     TouchArea { scroll-event(e) => { accept } }
     Flickable {
         width: 100%;
@@ -79,5 +83,4 @@ export component SugList inherits MenuIn {
             }
         }
     }
-    Rectangle { border-radius: root.border-radius; border-width: 1phx; border-color: T.text.with-alpha(0.12); }
 }

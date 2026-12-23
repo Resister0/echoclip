@@ -1,6 +1,6 @@
 // Community on Home: the list that takes the clips list's place in the sidebar, and the page that lies over Home while one of
 // its rows is open. Nothing here exists while Community is off.
-import { T, Icon, Ic, Btn, TipArea } from "theme.slint";
+import { T, Closing, Icon, Ic, Btn, TipArea } from "theme.slint";
 import { Tr } from "i18n.slint"; // app languages (src/i18n.rs)
 import { NavBtn, PageBar, RowEdge, SideBar, SideFade } from "siderow.slint";
 import { Co, CoSec, CoClip, CoTile, CoWho, CoCard, CoFace, CoGameTile, CoImg, CoName, CoNewsBox, CoSum, CoPerson, CoTalkRow } from "community_parts.slint";
@@ -512,6 +512,7 @@ export component CoPage inherits Rectangle {
         }
     }
     PageBar { x: root.width - self.width - 5px; page: root.height; all: fl.content-height; pos: -fl.content-y; go(p) => { fl.go(-p); } }
+    Closing { open: Sug.open; }
     if Sug.open: Rectangle {
         // a press anywhere else closes it
         TouchArea { clicked => { Sug.close(); } }

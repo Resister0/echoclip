@@ -2,7 +2,7 @@
 // hit testing; this file only draws, following Echo's CSS (.ebar, .etools/.tgrp/.tb, .etl/.eruler/.etrack/.eseg/
 // .etb, .einsp). The video itself is mpv's (Windows: its own window at the stage rectangle); texts, captions,
 // boxes, selection handles, gaps and fades over it are an ASS overlay drawn by mpv.
-import { T, MenuIn, Ic, Icon, TipArea, Btn, Kbd, HoverC, SSwitch } from "theme.slint"; import { EdIc } from "ctxmenu.slint";
+import { T, MenuIn, Closing, Ic, Icon, TipArea, Btn, Kbd, HoverC, SSwitch } from "theme.slint"; import { EdIc } from "ctxmenu.slint";
 import { Mark, MarkBadge } from "marks.slint"; // auto-clip marks: icon + colour per event kind
 import { Play } from "player.slint";
 import { Over, OverStill } from "over.slint"; // menus over the video, clicks that go on
@@ -2009,6 +2009,7 @@ export component EditorView inherits Rectangle {
             }
         }
     }
+    Closing { open: Ed.export-menu || Ed.sticker-menu || Ed.menu-open; }
     if Ed.export-menu: MenuIn {
         x: root.width - 12px - root.win-pad - self.width;
         y: 54px + self.dy;

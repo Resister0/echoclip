@@ -13,12 +13,14 @@ export function state(run, jobs, version) {
   const by = new Map((jobs || []).map((j) => [j.name, j]));
   const parts = Object.entries(PARTS).filter(([k]) => by.has(k)).map(([k, name]) => {
     const j = by.get(k);
-    return { name, s: j.status === "completed" ? (j.conclusion === "success" ? "done" : j.conclusion === "skipped" ? "skipped" : "failed") : j.status === "in_progress" ? "running" : "waiting" };
+    return { name, s: j.status === "completed" ? (j.conclusion === "success" ? "done" : ["skipped", "cancelled"].includes(j.conclusion) ? "skipped" : "failed") : j.status === "in_progress" ? "running" : "waiting" };
   });
   const rel = by.get("release"), out = !!rel && rel.conclusion === "success";
-  const s = out ? "out" : run.status === "completed" ? "failed" : "building";
+  // stopped by hand: nothing broke. A part that failed before the stop still counts as failed
+  const stopped = run.conclusion === "cancelled" && !parts.some((p) => p.s === "failed");
+  const s = out ? "out" : run.status !== "completed" ? "building" : stopped ? "cancelled" : "failed";
   return { version, branch: String(run.head_branch || ""), state: s, since: at(run.run_started_at || run.created_at),
-    done: out ? at(rel.completed_at) : s === "failed" ? at(run.updated_at) : 0, parts };
+    done: out ? at(rel.completed_at) : s !== "building" ? at(run.updated_at) : 0, parts };
 }
 
 async function read(gh) {
