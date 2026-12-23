@@ -1,20 +1,25 @@
 // echoclip.link/settings: the account (email - changed with a code to the new address -, sign-in ways, sign out elsewhere), privacy (found in search, numbers on the page,
 // who can comment on my clips) and the people I blocked, plus everything the account has as one file to download.
 // Deleting the account stays POST /account/delete and unlinking Discord POST /discord/unlink (index.js / discord.js).
+import { inviteData } from "./invites.js";
 import { offPolar } from "./planstate.js";
+import { clipLength, fastFps } from "./byline.js";
+import { LINKCARD, hideOf, partsOf, personStrip } from "./linkcard.js";
+import { pageColours } from "./theme.js";
 import { WALL_MODES, wallMode } from "./wall.js";
 
 const now = () => Math.floor(Date.now() / 1000);
 /// profiles: listed = found in Community search and "active this week", and search engines may show the page;
 /// counts = followers and views on the page; fshow = I show up in the follower lists of pages I follow (NULL = not asked yet,
-/// 0 = no / the notice closed, 1 = yes - followers.js); clipcm = who can comment on my public clips (numbers as the wall: 0 off, 1 all, 2 people I follow)
-export const SETTINGS_COLUMNS = [["listed", "INTEGER NOT NULL DEFAULT 1"], ["counts", "INTEGER NOT NULL DEFAULT 1"], ["clipcm", "INTEGER NOT NULL DEFAULT 1"], ["fshow", "INTEGER"]];
+/// 0 = no / the notice closed, 1 = yes - followers.js); linkcard = what the card of my links shows in Discord, cardhide = the parts I took off it (linkcard.js); clipcm = who can comment on my public clips (numbers as the wall: 0 off, 1 all, 2 people I follow)
+export const SETTINGS_COLUMNS = [["listed", "INTEGER NOT NULL DEFAULT 1"], ["counts", "INTEGER NOT NULL DEFAULT 1"], ["clipcm", "INTEGER NOT NULL DEFAULT 1"], ["fshow", "INTEGER"], ["linkcard", "INTEGER NOT NULL DEFAULT 1"], ["cardhide", "INTEGER NOT NULL DEFAULT 0"]];
 const MODE_NAME = Object.fromEntries(Object.entries(WALL_MODES).map(([k, v]) => [v, k]));
 
 /// a profile row -> what the page shows (a missing column = the old behaviour: shown, counted, everybody comments)
 export function privacyOf(p) {
   const n = (v, d) => (v === undefined || v === null ? d : Number(v));
-  return { listed: !!n(p.listed, 1), counts: !!n(p.counts, 1), follows: n(p.fshow, 0) === 1, clips: MODE_NAME[n(p.clipcm, 1)] || "all", wall: MODE_NAME[n(p.wall, 0)] || "off" };
+  return { listed: !!n(p.listed, 1), counts: !!n(p.counts, 1), follows: n(p.fshow, 0) === 1, clips: MODE_NAME[n(p.clipcm, 1)] || "all", wall: MODE_NAME[n(p.wall, 0)] || "off",
+    card: Object.keys(LINKCARD).find((k) => LINKCARD[k] === n(p.linkcard, 1)) || "banner", parts: partsOf(p.cardhide) };
 }
 /// what the page sent -> the columns to change; only what's there and valid, anything else is left out
 export function privacyChanges(b) {
@@ -23,6 +28,7 @@ export function privacyChanges(b) {
   if (typeof b.counts === "boolean") out.counts = b.counts ? 1 : 0;
   if (typeof b.follows === "boolean") out.fshow = b.follows ? 1 : 0;
   if (wallMode(b.clips) !== null) out.clipcm = wallMode(b.clips);
+  if (Object.hasOwn(LINKCARD, String(b.card))) out.linkcard = LINKCARD[b.card];
   if (wallMode(b.wall) !== null) out.wall = wallMode(b.wall);
   return out;
 }
@@ -34,6 +40,18 @@ const profileOf = (env, id) => env.DB.prepare("SELECT * FROM profiles WHERE user
 export const blockList = (env, userId) => rows(env, `SELECT p.handle, p.name, p.avatar, b.at FROM blocks b JOIN profiles p ON p.user_id = b.blocked
   WHERE b.user_id = ? ORDER BY b.at DESC LIMIT 500`, userId);
 
+/// what the small picture of my card next to the choices is drawn with
+async function mineOf(env, user, p, L) {
+  const pro = await L.perks(env, user);
+  // the stripe on the left has the first colour for everybody, the second one and an own banner come with Premium
+  const { main } = pageColours(p, false), { second } = pageColours(p, pro);
+  // the very pictures Discord gets: strip = my banner, or the one drawn with my name on it (named); bare = when my name is switched off
+  const of = (cardhide) => personStrip(env, { ...p, linkcard: 1, cardhide }, L.origin, { pro: async () => pro, suspension: L.suspension }).catch(() => ({ path: "" }));
+  const [strip, bare, [c]] = await Promise.all([of(0), of(hideOf({ who: false }).hide),
+    rows(env, "SELECT id, title, game, dur, fps FROM shares WHERE user_id = ? AND thumb > 0 AND gate IS NULL ORDER BY created DESC LIMIT 1", user.id)]);
+  return { name: p.name || p.handle, main, second, face: p.avatar ? `/u/${p.handle}/avatar.jpg?v=${p.avatar}` : "", strip: strip.path, named: !!strip.named, bare: bare.path,
+    clip: c ? { title: c.title || "", game: c.game || "", length: clipLength(c.dur), fps: fastFps(c.fps) || "", pic: `/s/${c.id}.jpg` } : null };
+}
 /// GET /my/settings
 export async function settingsGet(env, user, L) {
   const p = await profileOf(env, user.id);
@@ -41,15 +59,15 @@ export async function settingsGet(env, user, L) {
   return {
     // paying = a Polar subscription (switched or cancelled on Polar's page); a plan given by hand or paid with crypto has nothing to manage
     me: await L.meOf(env, user), paying: !!user.polar_sub && user.plan !== "free" && !offPolar(user), discord: user.discord_id ? user.discord_name || "Discord" : "", others: (others && others.n) || 0,
-    profile: p ? { handle: p.handle, ...privacyOf(p) } : null,
+    profile: p ? { handle: p.handle, ...privacyOf(p), mine: await mineOf(env, user, p, L) } : null,
     blocks: (await blockList(env, user.id)).map((b) => ({ handle: b.handle, name: b.name || b.handle, avatar: b.avatar ? `/u/${b.handle}/avatar.jpg?v=${b.avatar}` : "", at: b.at })),
   };
 }
-/// POST /my/settings { listed?, counts?, follows?, clips?, wall? }
+/// POST /my/settings { listed?, counts?, follows?, clips?, wall?, card?, parts? }; parts = only the switches that changed
 export async function settingsSave(env, user, b) {
-  const c = privacyChanges(b), keys = Object.keys(c);
-  if (!keys.length) return { error: "Nothing to change", status: 400 };
-  const r = await env.DB.prepare(`UPDATE profiles SET ${keys.map((k) => `${k} = ?`).join(", ")}, updated = ? WHERE user_id = ?`).bind(...keys.map((k) => c[k]), now(), user.id).run();
+  const c = privacyChanges(b), keys = Object.keys(c), parts = hideOf(b.parts);
+  if (!keys.length && !parts) return { error: "Nothing to change", status: 400 };
+  const r = await env.DB.prepare(`UPDATE profiles SET ${[...keys.map((k) => `${k} = ?`), ...(parts ? ["cardhide = (cardhide & ~?) | ?"] : [])].join(", ")}, updated = ? WHERE user_id = ?`).bind(...keys.map((k) => c[k]), ...(parts ? [parts.mask, parts.hide] : []), now(), user.id).run();
   if (!((r.meta || r).changes > 0)) return { error: "Make your profile first", status: 404 };
   return { ok: true, profile: privacyOf({ ...(await profileOf(env, user.id)) }) };
 }
@@ -77,6 +95,7 @@ export async function dataFile(env, user, origin) {
     followers: (await env.DB.prepare("SELECT COUNT(*) AS n FROM follows WHERE followee = ?").bind(id).first() || {}).n || 0,
     tips: await rows(env, "SELECT cents, currency, capture AS paypal_number, at FROM tips WHERE user_id = ? AND state != 'new' ORDER BY at", id),
     crypto_payments: await rows(env, "SELECT kind, gb, cents, currency, coin, payment AS payment_number, state, paid_at FROM coinpays WHERE user_id = ? AND state != 'new' ORDER BY at", id),
+    invites: await inviteData(env, user),
     blocked: (await blockList(env, id)).map((b) => ({ handle: b.handle, at: b.at })),
   };
   return new Response(JSON.stringify(out, null, 1), { headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store",
@@ -165,7 +184,7 @@ export function settingsRoutes(L) {
   const bearer = (req) => (req.headers.get("authorization") || "").slice(7).trim();
   return {
     "GET /my/settings": async (req, env, url, user) => {
-      const r = L.json(await settingsGet(env, user, { ...L, tokenOf: () => bearer(req) }));
+      const r = L.json(await settingsGet(env, user, { ...L, origin: new URL(req.url).origin, tokenOf: () => bearer(req) }));
       r.headers.set("cache-control", "no-store");
       return r;
     },

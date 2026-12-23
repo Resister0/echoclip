@@ -3,12 +3,15 @@
 // each part took. The helpers come from index.js (L), so this file holds only the page's own work.
 import { kept, timed } from "./statcache.js";
 import { clusters } from "./newacc.js";
+import { inviteBoard } from "./invites.js";
 import { tips } from "./paypal.js";
 import { coinSums } from "./coinpay.js";
 import { errorList } from "./errreports.js";
 import { lastBuild } from "./builds.js";
 
 const now = () => Math.floor(Date.now() / 1000);
+// the performance tables: any copy at once, a new one after the answer is out (44 queries next to it doubled its time)
+const LATER = { tooOld: Infinity, after: 2000 };
 
 export function adminStatsRoutes(L) {
   async function adminStats(req, env, ctx) {
@@ -42,7 +45,7 @@ export function adminStatsRoutes(L) {
     })());
     const backupP = q("backup", env.BUCKET.list({ prefix: "backups/db-" }).then((b) => b.objects.map((o) => o.key).sort().pop() || null).catch(() => null));
     const [users, active, byPlan, top, over, shares, lassoLive, topShares, profs, fl, paidRows, allUsed, logsR, backup,
-      people, site, apps, tzFrom, perf, perfCpu, installs, releases, newacc, webuse, tipsR, coinsR, errors, build] = await Promise.all([
+      people, site, apps, tzFrom, perf, perfCpu, installs, releases, newacc, webuse, tipsR, invites, coinsR, errors, build] = await Promise.all([
       q("users", one(`SELECT COUNT(*) AS total,
         SUM(created > ?) AS d1, SUM(created > ?) AS d7, SUM(created > ?) AS d30,
         SUM(polar_sub IS NOT NULL AND polar_sub NOT LIKE 'gift:%') AS paid, SUM(used_bytes) AS used, SUM(over_since > 0) AS over FROM users WHERE plan != 'device'`, t - d, t - 7 * d, t - 30 * d)),
@@ -71,13 +74,14 @@ export function adminStatsRoutes(L) {
       q("site", siteStats(env, span, Z)),
       q("apps", appStats(env, span, Z)),
       zoneFirst(env, Z),
-      q("perf", kept(env, ctx, "perf:gpu", 600, () => perfStats(env, "gpu"))),
-      q("perf_cpu", kept(env, ctx, "perf:cpu", 600, () => perfStats(env, "cpu"))),
+      q("perf", kept(env, ctx, "perf:gpu", 600, () => perfStats(env, "gpu"), LATER)),
+      q("perf_cpu", kept(env, ctx, "perf:cpu", 600, () => perfStats(env, "cpu"), LATER)),
       q("installs", installStats(env)),
       q("releases", releaseList(env, ctx)),
       q("newacc", clusters(env).catch(() => [])),   // 3+ new accounts from one network in 7 days (newacc.js)
       q("webuse", webUse(env).catch(() => null)),   // who signed in on the website and customized their page (webuse.js)
       q("tips", tips(env, ctx)),                    // PayPal (paypal.js)
+      q("invites", inviteBoard(env).catch(() => null)),  // invite a friend (invites.js)
       q("coins", coinSums(env).catch(() => null)),  // crypto, one by one (coinpay.js)
       q("errors", errorList(env).catch(() => [])),  // serious errors Echo told about (errreports.js)
       q("build", lastBuild(env, ctx, ghFetch)),     // the newest build on GitHub, live (builds.js)
@@ -106,7 +110,7 @@ export function adminStatsRoutes(L) {
       profiles: { total: profs.n || 0, new_7d: profs.d7 || 0, follows: fl.n || 0 },
       site, apps, tz: Z.z, tz_from: tzFrom, // days after tz_from run midnight to midnight there
       perf: perf.v, perf_cpu: perfCpu.v, perf_age: Math.max(perf.age, perfCpu.age),
-      installs, releases, newacc, webuse, errors, build,
+      installs, releases, newacc, webuse, errors, build, invites,
     });
     const res = json(body);
     res.headers.set("server-timing", T.join(", "));

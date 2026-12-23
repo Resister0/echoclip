@@ -23,8 +23,24 @@
   const gb = (b) => `${Math.round((b || 0) / 1e9)} GB`;
   let s = null;
 
-  const seg = (name, label, now) => `<div class="cz-seg" role="radiogroup" aria-label="${esc(label)}">${MODES.map(([k, n]) =>
+  const CARDS = [["banner", "My banner"], ["colours", "My colours"], ["basic", "Basic"]];
+  const PARTS = [["who", "Name and picture"], ["game", "Game"], ["time", "Length and fps"], ["about", "Description"], ["follow", "Follow button"], ["echo", "Get Echo button"]];
+  const seg = (name, label, now, modes = MODES) => `<div class="cz-seg" role="radiogroup" aria-label="${esc(label)}">${modes.map(([k, n]) =>
     `<label><input type="radio" name="${name}" value="${k}"${now === k ? " checked" : ""}><span>${n}</span></label>`).join("")}</div>`;
+  // a small drawing of the card (src/linkcard.js makes the real one), with everything that's switched on
+  function cardPic(p) {
+    const m = p.mine || {}, on = p.parts || {}, basic = p.card === "basic", col = (c) => (/^#[0-9a-f]{6}$/i.test(c || "") ? c : "#6a4cf5");
+    const face = on.who ? `<img src="${esc(m.face || "/echo-card.png")}" alt="">` : "", c = m.clip || {};
+    const wide = !m.named || on.who ? m.strip : m.bare;   // the picture Discord gets itself
+    const strip = p.card !== "banner" ? "" : wide ? `<div class="lc-strip"><img class="lc-wide" src="${esc(wide)}" alt=""></div>` : `<div class="lc-strip">${face}${on.who ? `<b>${esc(m.name)}</b>` : ""}</div>`;
+    const drawn = strip && (m.named || !wide), line = [on.who && !drawn && esc(m.name), on.game && esc(c.game || "Minecraft"), on.time && esc(c.length || "0:24") + (m.clip && !c.fps ? "" : ` · <b>${esc(c.fps || "120 fps")}</b>`)].filter(Boolean).join(" · ");
+    const btn = [on.follow && (on.who ? `Follow ${esc(m.name)}` : "Follow"), on.echo && "Get Echo"].filter(Boolean).map((t) => `<span>${t}</span>`).join("");
+    const head = `<b>${esc(c.title || "My clip")}</b>${line && !basic ? `<small>${line}</small>` : ""}${on.about || basic ? "<small>What I wrote about it</small>" : ""}`;
+    return `<div class="lc${basic ? " basic" : ""}" style="--c1:${col(m.main === "#7c5cff" ? "" : m.main)};--c2:${col(m.second || m.main)}" aria-hidden="true">${basic ? "" : strip}<div class="lc-head"><div>${head}</div>${!basic && !drawn ? face : ""}</div><div class="lc-clip">${c.pic ? `<img src="${esc(c.pic)}" alt="">` : ""}</div>${!basic && btn ? `<div class="lc-btns">${btn}</div>` : ""}${!basic && on.echo ? "<small>Clipped with Echo, free game clipping with no ads</small>" : ""}</div>`;
+  }
+  const cardBox = (p) => `<div class="st-card">${p.card === "basic" ? "" : `<div class="st-parts">${PARTS.map(([k, n]) => tog(`st-p-${k}`, n, p.parts[k])).join("")}</div>`}${p.card === "basic" ? "" : room(p)}${cardPic(p)}</div>`;
+  // the card with everything on it, unseen in the same place: a part that's switched off leaves the page below where it is
+  const room = (p) => cardPic({ ...p, card: "banner", parts: Object.fromEntries(PARTS.map(([k]) => [k, true])) }).replace('class="lc"', 'class="lc room"');
   const tog = (id, label, on) => `<label class="cz-tog"><input type="checkbox" id="${id}"${on ? " checked" : ""}><i></i>${esc(label)}</label>`;
 
   function draw() {
@@ -47,7 +63,8 @@
 <section class="cz-sec"><h2>Privacy</h2>${p ? `
   <div class="st-opt">${tog("st-listed", "Show me in Community search and the weekly top list", p.listed)}<p class="cz-fine">Off: people find your page only through its link, and search engines leave it out. Clips you make public still show on the Community page.</p></div>
   <div class="st-opt">${tog("st-counts", "Show followers and views on my page", p.counts)}</div>
-  <div class="st-opt">${tog("st-follows", "Show me in follower lists", p.follows)}<p class="cz-fine">On: your profile is named in the follower list of every page you follow. Off: you're only counted there.</p></div>
+  <div class="st-opt">${tog("st-follows", "Show me in follower lists", p.follows)}<p class="cz-fine">Shows your name in the follower list of every page you follow. When off, you're only counted there.</p></div>
+  ${p.card ? `<div class="st-opt"><p class="st-q">How my links look in Discord</p>${seg("st-card", "How my links look in Discord", p.card, CARDS)}<p class="cz-fine">My banner shows your profile's banner above your clip. Without one, Echo makes it from your picture, name and colours. My colours only adds the stripe on the left. Basic shows only the title, your description and the clip.</p>${p.parts ? `<div id="st-cardbox">${cardBox(p)}</div>` : ""}</div>` : ""}
   <div class="st-opt"><p class="st-q">Who can comment on my clips</p>${seg("st-clips", "Who can comment on my clips", p.clips)}<p class="cz-fine">Nobody turns comments off on every clip. You can still turn them off for one clip on its page.</p></div>
   <div class="st-opt"><p class="st-q">Who can write on my wall</p>${seg("st-wall", "Who can write on my wall", p.wall)}<p class="cz-fine">The wall is the comments at the bottom of <a href="/u/${esc(p.handle)}">your page</a>.</p></div>`
     : `<p class="cz-fine">You don't have a profile, so nobody can find you or write to you. <a href="/customize">Make a profile</a></p>`}</section>
@@ -65,11 +82,18 @@
     wire();
   }
 
-  async function save(b, done) {
-    const r = await call("POST", "/my/settings", b);
-    if (r.no) { say(r.no, true); load(); return; }
-    s.profile = { ...s.profile, ...r.x.profile };
-    say(done || "Saved");
+  // one after the other, and an answer that comes after the next click doesn't undo that click here
+  let last = Promise.resolve(), asked = 0;
+  function save(b, done) {
+    const mine = ++asked;
+    last = last.then(async () => {
+      const r = await call("POST", "/my/settings", b);
+      if (r.no) { say(r.no, true); load(); return; }
+      if (mine !== asked) return;
+      s.profile = { ...s.profile, ...r.x.profile };
+      say(done || "Saved");
+    });
+    return last;
   }
 
   // a choice of this browser, not the account: it also counts for visitors who aren't signed in (profile.js)
@@ -82,6 +106,15 @@
     ch("st-listed", "listed");
     ch("st-counts", "counts");
     ch("st-follows", "follows");
+    // the drawing changes with the click, the server's answer comes after it
+    const redraw = () => { const b = $("st-cardbox"); if (b) { b.innerHTML = cardBox(s.profile); parts(); } };
+    const parts = () => PARTS.forEach(([k]) => { const e = $(`st-p-${k}`); if (e) e.onchange = () => {
+      s.profile.parts = { ...s.profile.parts, [k]: e.checked };
+      document.querySelector("#st-cardbox .lc:not(.room)").outerHTML = cardPic(s.profile);
+      save({ parts: { [k]: e.checked } });
+    }; });
+    parts();
+    document.querySelectorAll('input[name="st-card"]').forEach((e) => e.onchange = () => { s.profile.card = e.value; redraw(); save({ card: e.value }); });
     document.querySelectorAll('input[name="st-clips"]').forEach((e) => e.onchange = () => save({ clips: e.value }));
     document.querySelectorAll('input[name="st-wall"]').forEach((e) => e.onchange = () => save({ wall: e.value }));
     on("st-dc", linkDiscord);

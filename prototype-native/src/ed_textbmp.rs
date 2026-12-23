@@ -168,7 +168,7 @@ impl Editor {
     /// the same text as text_event, as a spec for ed_textbmp; also returns where its centre goes
     fn text_spec(&self, t: &Txt, now: f64, dim: bool, frame: Option<(f64, f64, f64, f64)>) -> (Spec, f64, f64) {
         let g = self.geo;
-        let (fx, fw, fh) = g.frame(self.p.vertical);
+        let (fx, fw, fh) = g.frame(self.place());
         let px = t.size * fh;
         let (mut op, sx, sy, dy) = anim_state(t, now);
         if dim {
@@ -220,7 +220,7 @@ impl Editor {
             }
         }
         let spec = Spec { lines, fs: px * ass_k() * crate::editor::bmp_k(), sx, sy, op, bord: (px / 28.0).max(1.0), blur: (px / 14.0).max(2.0), frame };
-        (spec, fx + t.x * fw, g.cy + (t.y + dy) * fh)
+        (spec, fx + t.x * fw, g.fy() + (t.y + dy) * fh)
     }
 
 }

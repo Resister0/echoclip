@@ -1,0 +1,1099 @@
+// The page itself: the head, the big clip, pinned clips, clips, the person's boxes and the wall, in the order the server's
+// list has them (data and small pieces: page_parts.slint). It lies over Settings > Echo Profile.
+import { Loading, Rise } from "rise.slint";
+import { T, MenuIn, Closing, Btn, Icon, IconBtn, Ic, MenuRow, TipArea } from "theme.slint";
+import { CtxRow } from "ctxmenu.slint";
+import { MeIc } from "me_icons.slint";
+import { Md } from "mod_box.slint";
+import { AtName } from "at_name.slint";
+import { Over } from "over.slint";
+import { EmoOver } from "emoji.slint";
+import { Tr } from "i18n.slint"; // app languages (src/i18n.rs)
+import { BadgeSpot } from "badge_tip.slint";
+import { Co } from "community_parts.slint";
+import { EdgeLight } from "edgelight.slint";
+import { CcSaid, CoTalkBox, Wl } from "community_talk.slint";
+import {
+    Pg, PgLook, PgPart, PgBand, PgClip, PgGame, PgGlow, PgLight, PgImg, PgPlay, PgDur, PgGameIcon, PgFace, PgFrame, PgName, PgBoxFrame, PgBoxTitle, PgSideClip,
+    PgCard, PgPieceView
+} from "page_parts.slint";
+
+// how loud the song is, as on the website and in the player: VOL (a click mutes, another brings it back) and ten slanted ticks
+component SongVol inherits Rectangle {
+    property <int> before: 60;
+    width: row.preferred-width;
+    height: 44px;
+    border-radius: T.r-m;
+    background: la.has-hover || ta.has-hover || ta.pressed ? #ffffff12 : #ffffff00;
+    animate background { duration: 150ms; enabled: T.motion; }
+    row := HorizontalLayout {
+        padding-left: 12px;
+        padding-right: 12px;
+        spacing: 8px;
+        lbl := Text {
+            text: Pg.song-vol == 0 ? Tr.t("MUTED") : Tr.t("VOL");
+            font-size: T.fs-xs;
+            font-weight: 600 + T.fw;
+            letter-spacing: 1.4px;
+            color: la.has-hover ? white : #ffffffb3;
+            vertical-alignment: center;
+            la := TouchArea {
+                mouse-cursor: pointer;
+                clicked => {
+                    if (Pg.song-vol > 0) { root.before = Pg.song-vol; }
+                    Pg.act("vol-set", Pg.song-vol > 0 ? "0" : root.before);
+                }
+            }
+            TipArea { text: Pg.song-vol == 0 ? Tr.t("Unmute") : Tr.t("Mute"); hover: la.has-hover; }
+        }
+        Rectangle {
+            width: 71px;
+            for i in 10: Path {
+                x: i * 7px;
+                y: (parent.height - 12px) / 2;
+                width: 7.9px;
+                height: 12px;
+                viewbox-width: 7.9;
+                viewbox-height: 12;
+                commands: "M3.9 0H7.9L4 12H0Z";
+                fill: i < round(Pg.song-vol / 10) ? #ffffffeb : ta.has-hover ? #ffffff42 : #ffffff2e;
+                animate fill { duration: 120ms; easing: ease; enabled: T.motion; } // as on the website
+                stroke-width: 0px;
+            }
+            ta := TouchArea {
+                mouse-cursor: pointer;
+                // a press on a tick lights it, a press left of the first one turns the song off
+                pure function at() -> int { return round(clamp(self.mouse-x / self.width + 0.04, 0, 1) * 10) * 10; }
+                pointer-event(e) => {
+                    if (e.button == PointerEventButton.left && e.kind == PointerEventKind.down) { Pg.act("vol", self.at()); }
+                    if (e.button == PointerEventButton.left && e.kind == PointerEventKind.up) { Pg.act("vol-set", self.at()); }
+                }
+                moved => { if (self.pressed) { Pg.act("vol", self.at()); } }
+            }
+            TipArea { text: Pg.song-vol + " %"; hover: ta.has-hover; }
+        }
+    }
+}
+
+// the coloured button of a page (Follow, Customise) and its quiet neighbours
+component PgBtn inherits Rectangle {
+    in property <string> text;
+    in property <string> icon;
+    in property <bool> quiet;
+    in property <string> tip;
+    callback clicked();
+    property <color> fill: root.quiet ? (ta.has-hover ? #ffffff24 : #ffffff14) : ta.has-hover ? Pg.look.btn.brighter(0.1) : Pg.look.btn;
+    property <color> ink: root.quiet ? #f5f5f7 : Pg.look.btn-ink;
+    height: 44px;
+    // an icon in front of a word takes 19 px and 8 px of air, like on the website
+    property <length> lead: root.text == "" || root.icon == "" ? 0px : 27px;
+    width: root.text == "" ? 44px : w.preferred-width + root.lead + 44px;
+    border-radius: min(self.height / 2, Pg.state == "ready" ? Pg.look.btn-r : T.r-m);
+    background: root.fill;
+    transform-scale: ta.pressed && T.motion ? 0.94 : 1;
+    animate transform-scale { duration: 240ms; easing: ease-out-back; }
+    animate background { duration: 150ms; enabled: T.motion; }
+    animate width { duration: 280ms; easing: ease-out; enabled: T.motion; }
+    w := Text {
+        x: (parent.width - self.width + root.lead) / 2;
+        text: root.text;
+        font-size: T.fs-l;
+        font-weight: 500 + T.fw;
+        color: root.ink;
+    }
+    if root.icon != "" && root.text != "": Icon {
+        x: w.x - root.lead;
+        y: (parent.height - self.height) / 2;
+        width: 19px;
+        height: 19px;
+        commands: root.icon;
+        fill: root.icon == MeIc.followed ? root.ink : transparent;
+        stroke: root.icon == MeIc.followed ? transparent : root.ink;
+        stroke-width: 1.7px;
+    }
+    if root.icon != "" && root.text == "": Icon {
+        x: (parent.width - self.width) / 2;
+        y: (parent.height - self.height) / 2;
+        commands: root.icon;
+        stroke: root.ink;
+        stroke-width: root.icon == Pg.dots ? 3px : 1.8px;
+    }
+    ta := TouchArea { mouse-cursor: pointer; clicked => { root.clicked(); } }
+    TipArea { text: root.tip; hover: ta.has-hover; }
+}
+
+component Num inherits Text {
+    in property <bool> below;
+    x: 0;
+    y: (24px - self.height) / 2 + (root.below ? 24px : 0px);
+    animate y { duration: 260ms; easing: ease-out; enabled: T.motion; }
+    font-family: "JetBrains Mono";
+    font-size: T.fs-m;
+    font-weight: 500;
+    color: #f5f5f7;
+}
+
+// "1.2k views": a number and its word on one line
+component PgCount inherits Rectangle {
+    in property <string> n;
+    property <string> one;
+    property <string> two;
+    property <bool> flip;               // the lower place has the number now
+    init => { root.one = root.n; }
+    changed n => {
+        if (root.flip) { root.one = root.n; } else { root.two = root.n; }
+        root.flip = !root.flip;
+    }
+    in property <string> word;
+    in property <bool> press;
+    callback clicked();
+    width: row.preferred-width;
+    height: 24px;
+    clip: true;
+    row := HorizontalLayout {
+        spacing: 6px;
+        // two places for the number, the other one below: a new number comes up from there, and the next one goes back down
+        Rectangle {
+            width: num.preferred-width;
+            num := Text { visible: false; text: root.n; font-family: "JetBrains Mono"; font-size: T.fs-m; font-weight: 500; }
+            Num { text: root.one; below: root.flip; }
+            Num { text: root.two; below: !root.flip; }
+        }
+        Text { text: root.word; font-size: T.fs-l; color: ta.has-hover ? #f5f5f7 : #a0a0ab; vertical-alignment: center; }
+    }
+    // a line in the page's colour runs in under the ones that open something
+    Rectangle {
+        x: 0;
+        y: parent.height - 1phx;
+        height: 1phx;
+        width: ta.has-hover ? parent.width : 0px;
+        background: Pg.look.color;
+        animate width { duration: 200ms; easing: ease-out; enabled: T.motion; }
+    }
+    ta := TouchArea {
+        enabled: root.press;
+        mouse-cursor: root.press ? pointer : default;
+        clicked => { root.clicked(); }
+    }
+}
+
+component Banner inherits Rectangle {
+    in property <float> hue;
+    in property <length> round;
+    border-radius: root.round;
+    pure function turned(c: color) -> color {
+        return root.hue == 0 ? c : hsv(c.to-hsv().hue + root.hue, c.to-hsv().saturation, c.to-hsv().value, c.alpha);
+    }
+    property <color> a: root.turned(Pg.look.c1);
+    property <color> b: root.turned(Pg.look.c2);
+    background: #16161a;
+    clip: true;
+    if Pg.look.banner < 0: Rectangle {
+        // the two soft lights of the website, wide ovals: one from the top left, one from the bottom right
+        Image {
+            width: parent.width * 1.2;
+            height: parent.height * 2.6;
+            x: parent.width * 0.2 - self.width / 2;
+            y: -self.height / 2;
+            source: Pg.spot;
+            image-fit: fill;
+            colorize: root.a;
+        }
+        Image {
+            width: parent.width * 1.2;
+            height: parent.height * 2.6;
+            x: parent.width * 0.92 - self.width / 2;
+            y: parent.height * 1.2 - self.height / 2;
+            source: Pg.spot;
+            image-fit: fill;
+            colorize: root.b;
+        }
+    }
+    if Pg.look.banner >= 0: PgImg { width: 100%; height: 100%; i: Pg.look.banner; up: 0.35; }
+    // darker at the bottom, where the name stands
+    if Pg.look.banner >= 0: Rectangle { y: parent.height - self.height; height: 110px; background: @linear-gradient(0deg, #0a0a0ac0 0%, #0a0a0a60 45%, #0a0a0a00 100%); }
+    Rectangle { border-radius: root.border-radius; border-width: 1phx; border-color: #ffffff1a; }
+}
+
+// views, clips, followers, and the buttons next to them
+component Meta inherits HorizontalLayout {
+    in property <bool> wide;
+    callback menu(length, length);
+    // its own width, whether the row is stretched or not
+    out property <length> need: nums.preferred-width + 18px + btns.preferred-width;
+    spacing: 18px;
+    nums := HorizontalLayout {
+        spacing: 18px;
+        if Pg.counts: VerticalLayout { alignment: center; PgCount { n: Pg.views; word: Tr.t(Pg.views == "1" ? "view" : "views"); } }
+        if Pg.counts && Pg.clips-n != "0": VerticalLayout { alignment: center; PgCount { n: Pg.clips-n; word: Tr.t(Pg.clips-n == "1" ? "clip" : "clips"); } }
+        if Pg.counts: VerticalLayout {
+            alignment: center;
+            PgCount { n: Pg.fans; word: Tr.t(Pg.fans == "1" ? "follower" : "followers"); press: true; clicked => { Pg.act("fans", ""); } }
+        }
+    }
+    if root.wide: Rectangle { horizontal-stretch: 1; }
+    btns := HorizontalLayout {
+        spacing: 8px;
+        PgBtn {
+            quiet: !Pg.mine && Pg.follows;
+            icon: Pg.mine ? "" : Pg.follows ? MeIc.followed : MeIc.follow;
+            text: Pg.mine ? Tr.t("Customise") : Pg.follows ? Tr.t("Following") : Tr.t("Follow");
+            clicked => { Pg.act(Pg.mine ? "customise" : "follow", ""); }
+        }
+        if Pg.mine && Pg.edit: PgBtn { quiet: true; text: Tr.t("Edit profile"); clicked => { Pg.act("edit", ""); } }
+        mb := PgBtn {
+            quiet: true;
+            icon: Pg.dots;
+            tip: Tr.t("More");
+            clicked => { root.menu(mb.absolute-position.x + mb.width, mb.absolute-position.y + mb.height); }
+        }
+    }
+}
+
+// The song: play or pause, its name and time, a line to press anywhere on, and how loud. One on another site has only its name
+// and opens there.
+component Song inherits Rectangle {
+    height: 66px;
+    border-radius: T.r-l;
+    border-width: 1phx;
+    border-color: #ffffff14;
+    background: #ffffff0d;
+    // the page's colour, darker, so it isn't the loudest thing on the page
+    property <color> dim: Pg.look.tint.mix(#141417, ba.has-hover ? 0.78 : 0.58);
+    HorizontalLayout {
+        padding-left: 11px;
+        padding-right: Pg.song-own ? 8px : 17px;
+        spacing: 14px;
+        Rectangle {
+            width: 44px;
+            Rectangle {
+                y: (parent.height - self.height) / 2;
+                height: 44px;
+                border-radius: self.height / 2;
+                background: root.dim;
+                transform-scale: ba.pressed && T.motion ? 0.96 : ba.has-hover && T.motion ? 1.06 : 1;
+                animate transform-scale { duration: 150ms; easing: ease-out; }
+                animate background { duration: 150ms; enabled: T.motion; }
+                Icon { width: 22px; height: 22px; x: (parent.width - self.width) / 2; y: (parent.height - self.height) / 2; commands: Pg.song-on ? "M8 6v12 M16 6v12" : "M8.7 5.5v13l11-6.5z"; fill: Pg.song-on ? transparent : white; stroke: white; stroke-width: Pg.song-on ? 4px : 2px; }
+                ba := TouchArea { mouse-cursor: pointer; clicked => { Pg.act("song", ""); } }
+                TipArea { text: Pg.song-on ? Tr.t("Pause") : Tr.t("Play"); hover: ba.has-hover; }
+            }
+        }
+        VerticalLayout {
+            alignment: center;
+            horizontal-stretch: 1;
+            HorizontalLayout {
+                spacing: 10px;
+                Text { text: Pg.song; font-size: T.fs-l; font-weight: 500 + T.fw; color: #f5f5f7; overflow: elide; horizontal-stretch: 1; }
+                if Pg.song-own: HorizontalLayout {
+                    Text { text: Pg.song-at; font-family: "JetBrains Mono"; font-size: T.fs-s; font-weight: 600; color: #f5f5f7; vertical-alignment: center; }
+                    Text { text: " / " + Pg.song-len; font-family: "JetBrains Mono"; font-size: T.fs-s; color: #ffffff80; vertical-alignment: center; }
+                }
+            }
+            if !Pg.song-own: Text { text: Pg.song-sub; font-size: T.fs-s; color: #a0a0ab; overflow: elide; }
+            if Pg.song-own: tl := Rectangle {
+                height: 19px;
+                property <float> to: clamp(la.mouse-x / la.width, 0, 1);
+                property <float> at: la.pressed ? self.to : Pg.song-part;
+                property <bool> big: la.has-hover || la.pressed;
+                line := Rectangle {
+                    y: 3px + (16px - self.height) / 2;
+                    height: tl.big ? 8px : 5px;
+                    border-radius: self.height / 2;
+                    background: #ffffff26;
+                    clip: true;
+                    animate height { duration: 120ms; enabled: T.motion; }
+                    Rectangle { x: 0; width: parent.width * tl.at; background: Pg.look.tint; }
+                }
+                if self.big: Rectangle { x: parent.width * parent.at - 8px; y: 3px; width: 16px; height: 16px; border-radius: self.height / 2; border-width: 2.5px; border-color: Pg.look.tint; background: #151518; }
+                la := TouchArea {
+                    mouse-cursor: pointer;
+                    pointer-event(e) => { if (e.button == PointerEventButton.left && e.kind == PointerEventKind.up) { Pg.act("song-to", parent.to); } }
+                }
+            }
+        }
+        if Pg.song-own: VerticalLayout { alignment: center; SongVol { } }
+    }
+}
+
+component Head inherits Rectangle {
+    in property <length> page-w;
+    in property <float> turn;
+    in property <float> beat;
+    in property <float> hue;
+    in property <float> name-hue;
+    callback menu(length, length);
+    property <bool> carded: Pg.look.card.alpha > 0 || Pg.look.card-edge.alpha > 0;
+    property <length> in: root.carded ? 11px : 0px;       // over the banner; at the sides the card reaches out instead
+    property <length> side: root.width < 620px ? 10px : 32px;
+    // the numbers and buttons go on a line of their own when the name, its badges or the line under it wouldn't fit next to
+    // them, as on the website
+    property <length> text-w: max(nw.preferred-width + (Pg.badges.length > 0 ? Pg.badges.length * 32px + 16px : 0px), sw.preferred-width);
+    property <bool> narrow: root.width < 860px || root.face + root.text-w + meta.need + 44px > root.width - 2 * root.side;
+    property <length> name-size: clamp(root.page-w * 0.03, Pg.look.name-min, Pg.look.name-max);
+    nw := Text { visible: false; text: Pg.name; font-size: root.name-size; font-weight: Pg.look.name-weight + T.fw; letter-spacing: root.name-size * -0.03; }
+    sw := Text { visible: false; text: "@" + Pg.handle + " · " + Pg.since; font-size: T.fs-l; }
+    property <length> face: 136px;
+    property <length> ban: clamp(root.page-w * Pg.look.head-vw / 100, Pg.look.head-min, Pg.look.head-max);
+    preferred-height: col.preferred-height;
+    // comes up a little when the page is new
+    property <length> up: T.motion ? 10px : 0px;
+    property <float> seen: T.motion ? 0 : 1;
+    opacity: root.seen;
+    init => { self.up = 0px; self.seen = 1; }
+    animate up, seen { duration: 500ms; easing: cubic-bezier(0.2, 0.8, 0.2, 1); }
+    // the card is wider than the page's column by its own edge, so the banner stays in line with the boxes under it
+    if root.carded: Rectangle {
+        x: -11px;
+        width: root.width + 22px;
+        PgLight { width: 100%; height: 100%; round: 20px; blur: Pg.look.card-glow.r; c: Pg.look.card-glow.c; }
+        Rectangle { border-radius: T.r-l + T.r-s; background: Pg.look.card; border-width: 1phx; border-color: Pg.look.card-edge; }
+    }
+    Banner {
+        x: 0;
+        y: root.in + root.up;
+        width: root.width;
+        height: root.ban;
+        round: root.carded ? 14px : 20px;
+        hue: root.hue;
+    }
+    col := VerticalLayout {
+        y: root.up;
+        width: root.width;
+        height: self.preferred-height;
+        padding-top: root.in + root.ban - 58px;
+        padding-left: root.side;
+        padding-right: root.side;
+        padding-bottom: root.carded ? 26px : 0px;
+        HorizontalLayout {
+            spacing: 20px;
+            Rectangle {
+                width: root.face;
+                height: root.face;
+                PgFrame { width: 100%; height: 100%; l: Pg.look; turn: root.turn; beat: root.beat; }
+                // a dark line of 5 px between the frame and the picture, like the website's
+                Rectangle {
+                    x: 4px;
+                    y: 4px;
+                    width: 128px;
+                    height: 128px;
+                    border-radius: Pg.look.frame == "square" ? 35px : 64px;
+                    background: #0a0a0a;
+                    PgFace {
+                        x: 5px;
+                        y: 5px;
+                        width: 118px;
+                        height: 118px;
+                        corner: Pg.look.frame == "square" ? 0.25 : 0.5;
+                        i: Pg.avatar;
+                        letter: Pg.letter;
+                        tint: Pg.look.color;
+                    }
+                }
+            }
+            VerticalLayout {
+                alignment: end;
+                padding-bottom: 8px;
+                spacing: 2px;
+                horizontal-stretch: 1;
+                HorizontalLayout {
+                    spacing: 10px;
+                    PgName {
+                        l: Pg.look;
+                        text: Pg.name;
+                        size: root.name-size;
+                        hue: root.name-hue;
+                    }
+                    if Pg.badges.length > 0: Rectangle {
+                        // the backing grows outward: the badges stay where they are without it
+                        width: bds.preferred-width - (Pg.look.chip ? 10px : 0px);
+                        Rectangle {
+                            x: Pg.look.chip ? -5px : 0px;
+                            width: bds.preferred-width;
+                            y: (parent.height - self.height) / 2 + (Pg.low ? 3px : 0px);
+                            height: Pg.look.chip ? 36px : 30px;
+                            border-radius: T.r-m;
+                            border-width: Pg.look.chip ? 1px : 0px;
+                            border-color: #ffffff1a;
+                            background: Pg.look.chip ? #0a0a0a73 : transparent;
+                            bds := HorizontalLayout {
+                                spacing: 5px;
+                                padding-left: Pg.look.chip ? 5px : 0px;
+                                padding-right: Pg.look.chip ? 5px : 0px;
+                                for b in Pg.badges: Rectangle {
+                                    width: spot.width;
+                                    spot := BadgeSpot { y: (parent.height - self.height) / 2; b: b; size: 28px; live: Co.live; }
+                                }
+                            }
+                        }
+                    }
+                    Rectangle { horizontal-stretch: 0.001; }
+                }
+                HorizontalLayout {
+                    AtName { handle: Pg.handle; ink: #a0a0ab; copy(t) => { Pg.act("at", t); } }
+                    Text { text: " · " + Pg.since; font-size: T.fs-l; color: #a0a0ab; overflow: elide; horizontal-stretch: 1; }
+                }
+            }
+            // room for the numbers and buttons, which stand over it
+            if !root.narrow: Rectangle { width: meta.need; }
+        }
+        if root.narrow: Rectangle { height: 14px + meta.preferred-height; }
+        if Pg.bio != "": VerticalLayout {
+            padding-top: 20px;
+            // its width said outright: a layout counts the lines for its own, wider one
+            Text { width: min(680px, root.width - 2 * root.side); text: Pg.bio; font-size: T.fs-l; color: #d6d6d6; wrap: word-wrap; EmoOver { of: parent.text; size: parent.font-size; weight: parent.font-weight; wide: parent.width; wraps: true; } }
+        }
+        if Pg.links.length > 0: VerticalLayout {
+            padding-top: 14px;
+            // its height said outright: asked before it knows its width, it answers with one line too many
+            lk := FlexboxLayout {
+                width: root.width - 2 * root.side;
+                height: self.preferred-height;
+                spacing-horizontal: 22px;
+                spacing-vertical: 4px;
+                for l in Pg.links: Rectangle {
+                    width: lr.preferred-width;
+                    height: 32px;
+                    lr := HorizontalLayout {
+                        spacing: 8px;
+                        if l.mark.length == 0: Rectangle { y: (parent.height - self.height) / 2; width: 9px; height: 9px; border-radius: self.height / 3; background: l.col; }
+                        if l.mark.length > 0: Rectangle {
+                            y: (parent.height - self.height) / 2;
+                            width: 20px;
+                            height: 20px;
+                            for k in l.mark: Path {
+                                width: 100%;
+                                height: 100%;
+                                viewbox-x: -k.x / k.s;
+                                viewbox-y: -k.y / k.s;
+                                viewbox-width: 24 / k.s;
+                                viewbox-height: 24 / k.s;
+                                commands: k.d;
+                                fill: @linear-gradient(180deg, k.c 0%, k.mid 50%, k.low 100%);
+                            }
+                        }
+                        Text { text: l.url == "" ? l.site + ": " + l.name : l.site; font-size: T.fs-l; color: la.has-hover && l.url != "" ? white : #c4c4cc; vertical-alignment: center; }
+                    }
+                    la := TouchArea { enabled: l.url != ""; mouse-cursor: l.url != "" ? pointer : default; clicked => { Pg.act("link", l.url); } }
+                    TipArea { text: l.url == "" ? "" : l.name; hover: la.has-hover; }
+                }
+            }
+        }
+        if Pg.song != "": VerticalLayout {
+            padding-top: 28px;
+            HorizontalLayout { alignment: start; Song { width: min(root.width - 2 * root.side, 520px); } }
+        }
+    }
+    meta := Meta {
+        property <length> face-end: root.up + root.in + root.ban - 58px + root.face;   // the picture's lower edge
+        x: root.narrow ? root.side : root.width - root.side - self.width;
+        y: root.narrow ? self.face-end + 14px : self.face-end - 10px - self.height;
+        width: root.narrow ? root.width - 2 * root.side : self.need;
+        height: self.preferred-height;
+        wide: root.narrow;
+        menu(x, y) => { root.menu(x, y); }
+    }
+}
+
+component Featured inherits Rectangle {
+    in property <PgPart> p;
+    property <bool> two: root.width >= 820px;
+    property <length> pic-w: root.two ? (root.width - 40px) * 0.63 : root.width;
+    property <PgLook> l: Pg.look;
+    preferred-height: root.two ? max(root.pic-w * 9 / 16, info.preferred-height) : root.pic-w * 9 / 16 + 24px + info.preferred-height;
+    pic := Rectangle {
+        x: 0;
+        y: 0;
+        width: root.pic-w;
+        height: self.width * 9 / 16;
+        border-radius: 20px;
+        background: @linear-gradient(135deg, root.l.color.with-alpha(0.13) 0%, #1e1e23 100%);
+        property <PgGlow> glow: ta.has-hover && root.l.clip-over.r > 0 ? root.l.clip-over : root.l.clip-glow;
+        drop-shadow-blur: self.glow.r;
+        drop-shadow-color: self.glow.c;
+        PgImg {
+            width: 100%;
+            height: 100%;
+            round: 20px;
+            i: root.p.clip.pic;
+            zoom: ta.has-hover && T.motion ? 1.03 : 1;
+            animate zoom { duration: 500ms; easing: cubic-bezier(0.2, 0.8, 0.2, 1); }
+        }
+        Rectangle { border-radius: 20px; border-width: ta.has-hover ? 1phx : root.l.clip-bw; border-color: ta.has-hover ? root.l.color : root.l.clip-edge; }
+        PgPlay { size: 64px; x: (parent.width - self.width) / 2; y: (parent.height - self.height) / 2; }
+        if root.p.clip.dur != "": PgDur { x: parent.width - self.width - 12px; y: parent.height - self.height - 12px; text: root.p.clip.dur; }
+        ta := TouchArea { mouse-cursor: pointer; clicked => { Pg.act("clip", root.p.clip.id); } }
+    }
+    info := VerticalLayout {
+        x: root.two ? root.pic-w + 40px : 0px;
+        y: root.two ? 0px : root.pic-w * 9 / 16 + 24px;
+        width: root.two ? root.width - root.pic-w - 40px : root.width;
+        height: root.two ? root.height : self.preferred-height;
+        Text { text: Tr.t("Featured").to-uppercase(); letter-spacing: 0.5px; font-size: T.fs-s; font-weight: 600 + T.fw; color: root.l.lead; }
+        Rectangle { height: 8px; }
+        Text { text: root.p.clip.title; font-size: T.fs-h1; letter-spacing: -0.5px; font-weight: 500 + T.fw; color: na.has-hover ? root.l.lead : #f5f5f7; na := TouchArea { width: min(parent.width, parent.preferred-width); mouse-cursor: pointer; clicked => { Pg.act("clip", root.p.clip.id); } } wrap: word-wrap; EmoOver { of: parent.text; size: parent.font-size; weight: parent.font-weight; spacing: -0.5px; wide: parent.width; wraps: true; } }
+        Rectangle { height: 8px; }
+        Text { text: root.p.sub; font-size: T.fs-l; color: #a3a3a3; overflow: elide; }
+        if root.p.tag != "": Text { text: root.p.tag; font-family: "JetBrains Mono"; font-size: T.fs-s; letter-spacing: 0.5px; color: #8e8e98; overflow: elide; }
+        Rectangle { height: 18px; }
+        HorizontalLayout {
+            spacing: 24px;
+            alignment: start;
+            for r in root.p.rows: VerticalLayout {
+                Text { text: r.value; font-size: T.fs-h3; font-weight: 500 + T.fw; color: #f5f5f7; }
+                Text { text: Pg.word(r.name); font-size: T.fs-s; color: #a0a0ab; }
+            }
+        }
+        if root.p.text != "": VerticalLayout {
+            padding-top: 18px;
+            Text { text: root.p.text; font-size: T.fs-l; color: #d6d6d6; wrap: word-wrap; EmoOver { of: parent.text; size: parent.font-size; weight: parent.font-weight; wide: parent.width; wraps: true; } }
+        }
+        // the newest comment, in a box that opens the clip
+        for said in root.p.lines: VerticalLayout {
+            padding-top: 14px;
+            sb := Rectangle {
+                border-radius: T.r-m;
+                background: st.has-hover ? #ffffff12 : #ffffff0a;
+                animate background { duration: 150ms; enabled: T.motion; }
+                st := TouchArea { mouse-cursor: pointer; clicked => { Pg.act("clip", root.p.clip.id); } }
+                HorizontalLayout {
+                    padding: 12px;
+                    spacing: 10px;
+                    VerticalLayout { alignment: start; padding-top: 1px; Icon { width: 17px; height: 17px; commands: "M5 5h14a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2h-5l-4 3v-3H5a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2z"; stroke: #8e8e98; } }
+                    VerticalLayout {
+                        horizontal-stretch: 1;
+                        spacing: 2px;
+                        Text { text: said.pieces[0].under; font-size: T.fs-m; font-weight: 600 + T.fw; color: #f5f5f7; overflow: elide; }
+                        Text { height: min(self.preferred-height, 40px); text: said.pieces[0].text; font-size: T.fs-m; color: #c4c4cc; wrap: word-wrap; overflow: elide; EmoOver { of: parent.text; size: parent.font-size; weight: parent.font-weight; wide: parent.width; wraps: true; tall: 40px; } }
+                    }
+                }
+            }
+        }
+        for s in root.p.clips: VerticalLayout {
+            padding-top: 32px;
+            spacing: 24px;
+            Rectangle { height: 1phx; background: #ffffff12; }
+            PgSideClip {
+                c: s;
+                pic-w: min(240px, info.width * 0.46);
+                top: root.p.title;
+                top-col: root.l.lead;
+                lit: root.l.lead;
+                glow: root.l.clip-glow;
+                bw: root.l.clip-bw;
+                edge: root.l.clip-edge;
+                name: s.title;
+                sub: s.sub;
+                clicked => { Pg.act("clip", s.id); }
+            }
+        }
+        Rectangle { vertical-stretch: 1; }
+    }
+}
+
+// one box of the person: which one is `p.k`
+component Case inherits PgBoxFrame {
+    in property <PgPart> p;
+    in property <length> w;         // how wide it is, told from outside: its pictures are a part of it
+    // the text colour reaches every word of the box; without one each keeps its own gray
+    property <bool> own: root.p.look.text.alpha > 0;
+    property <color> txt: root.own ? root.p.look.text : #d6d6d6;
+    width: root.w;
+    look: root.p.look;
+    base: Pg.look.color;
+    PgBoxTitle { words: root.p.title; look: root.p.look; }
+    Rectangle { height: 16px; }
+    if root.p.k == "moments": mos := Rectangle {
+        property <int> n: max(1, root.p.clips.length);
+        property <int> cols: root.w < 560px ? min(2, self.n) : self.n;
+        property <length> w: (self.width - (self.cols - 1) * 12px) / self.cols;
+        property <length> tall: self.w * 9 / 16 + 24px;
+        height: ceil(self.n / self.cols) * (self.tall + 10px) - 10px;
+        for m[i] in root.p.clips: Rectangle {
+            x: mod(i, mos.cols) * (mos.w + 12px);
+            y: floor(i / mos.cols) * (mos.tall + 10px);
+            width: mos.w;
+            height: mos.tall;
+            PgImg { width: 100%; height: mos.w * 9 / 16; y: 0; round: T.r-m; background: #1e1e23; i: m.pic; zoom: mt.has-hover && T.motion ? 1.03 : 1; animate zoom { duration: 500ms; easing: cubic-bezier(0.2, 0.8, 0.2, 1); } }
+            if m.sub != "": Rectangle {
+                x: 6px;
+                y: 6px;
+                width: tg.preferred-width + 16px;
+                height: 22px;
+                border-radius: T.r-s;
+                background: Pg.look.color;
+                tg := Text { text: m.sub; font-size: T.fs-s; font-weight: 600 + T.fw; color: Pg.look.ink; }
+            }
+            Text { x: 0; y: parent.height - self.height; width: 100%; text: m.title; font-size: T.fs-s; color: root.own ? root.txt : #a3a3a3; overflow: elide; }
+            mt := TouchArea { mouse-cursor: pointer; clicked => { Pg.act("clip", m.id); } }
+        }
+    }
+    if root.p.k == "note": Text { text: root.p.text; font-size: T.fs-l; color: root.txt; wrap: word-wrap; EmoOver { of: parent.text; size: parent.font-size; weight: parent.font-weight; wide: parent.width; wraps: true; } }
+    if root.p.k == "favgame" || root.p.k == "toplike": PgSideClip {
+        c: root.p.clip;
+        pic-w: min(260px, (root.w - 48px) * 0.46);
+        name: root.p.k == "favgame" ? root.p.clip.game : root.p.clip.title;
+        sub: root.p.sub;
+        text: root.own ? root.txt : #f5f5f7;
+        lit: Pg.look.lead;
+        clicked => {
+            if (root.p.k == "favgame") { Pg.act("game", root.p.clip.game); Pg.jump += 1; } else { Pg.act("clip", root.p.clip.id); }
+        }
+    }
+    // the names take as much room as the widest of them
+    if root.p.k == "setup": GridLayout {
+        spacing-horizontal: 18px;
+        spacing-vertical: 9px;
+        for r in root.p.rows: Row {
+            Text { horizontal-stretch: 0; min-height: 23px; text: Tr.t(r.name); font-size: T.fs-l; color: root.own ? root.txt : #a0a0ab; vertical-alignment: center; }
+            Text { horizontal-stretch: 1; min-height: 23px; text: r.value; font-size: T.fs-l; color: root.own ? root.txt : #e6e6e6; wrap: word-wrap; vertical-alignment: center; }
+        }
+    }
+    if root.p.k == "box": VerticalLayout {
+        spacing: 8px;
+        for ln in root.p.lines: HorizontalLayout {
+            min-height: 32px;
+            spacing: 14px;
+            alignment: start;
+            for q in ln.pieces: PgPieceView { p: q; tint: Pg.look.color; }
+        }
+    }
+    Rectangle { vertical-stretch: 1; }
+}
+
+// the numbers: a tile for each, the figure over its word
+component Tiles inherits Rectangle {
+    in property <PgPart> p;
+    in property <float> beat;
+    in property <float> shine;
+    property <int> n: root.p.rows.length;
+    property <bool> own: root.p.look.text.alpha > 0;
+    // four next to each other, two and two when the window is narrow
+    property <int> cols: root.width < 760px && root.n > 3 ? 2 : max(1, root.n);
+    property <length> w: (root.width - 16px * (root.cols - 1)) / root.cols;
+    property <int> rows: ceil(root.n / root.cols);
+    preferred-height: root.rows * 112px + (root.rows - 1) * 16px;
+    for r[i] in root.p.rows: PgBoxFrame {
+        x: mod(i, root.cols) * (root.w + 16px);
+        y: floor(i / root.cols) * 128px;
+        width: root.w;
+        height: 112px;
+        look: root.p.look;
+        base: Pg.look.color;
+        beat: root.beat;
+        shine: root.shine;
+        pad-x: 16px;
+        pad-y: 24px;
+        // a long value (a whole date, a game) gets smaller letters before it's cut
+        Rectangle {
+            height: 34px;
+            full := Text { visible: false; text: r.value; font-size: T.fs-h2; font-weight: 600 + T.fw; }
+            Text {
+                width: 100%;
+                height: 100%;
+                horizontal-alignment: center;
+                vertical-alignment: center;
+                text: r.value;
+                font-size: full.preferred-width > root.w - 32px ? T.fs-xl : T.fs-h2;
+                font-weight: 600 + T.fw;
+                color: root.own ? root.p.look.text : #f5f5f7;
+                overflow: elide;
+            }
+        }
+        Rectangle { height: 6px; }
+        Text { text: Pg.word(r.name); font-size: T.fs-l; horizontal-alignment: center; color: root.own ? root.p.look.text : #a0a0ab; overflow: elide; }
+    }
+}
+
+// one game over the clips: its icon, name and how many clips; the first one is all of them
+component GameChip inherits Rectangle {
+    in property <PgGame> g;
+    property <bool> all: root.g.name == "";
+    property <bool> on: Pg.game == root.g.name;
+    property <color> tint: Pg.look.tint;
+    width: gr.preferred-width;
+    height: 40px;
+    border-radius: T.r-m;
+    border-width: 1phx;
+    border-color: root.on ? root.tint : #ffffff14;
+    background: root.on ? root.tint.with-alpha(0.2) : ta.has-hover ? #ffffff14 : #ffffff08;
+    animate background, border-color { duration: 150ms; enabled: T.motion; }
+    gr := HorizontalLayout {
+        padding-left: root.all ? 14px : 8px;
+        padding-right: 14px;
+        spacing: 8px;
+        if !root.all: PgGameIcon { y: (parent.height - self.height) / 2; width: 24px; height: 24px; i: root.g.icon; letter: root.g.letter; }
+        Text { text: root.all ? Tr.t("All games") : root.g.name; max-width: 220px; font-size: T.fs-l; color: root.on ? #f5f5f7 : #c4c4cc; vertical-alignment: center; overflow: elide; }
+        if !root.all: Text { text: root.g.n; font-size: T.fs-s; color: #8e8e98; vertical-alignment: center; }
+    }
+    ta := TouchArea { mouse-cursor: pointer; clicked => { Pg.act("game", root.g.name); } }
+}
+
+component Grid inherits Rectangle {
+    in property <[PgClip]> clips;
+    in property <bool> lift;
+    property <PgLook> l: Pg.look;
+    in property <bool> placed;       // each clip says its own place, and slides there when it changes
+    in property <int> count: root.clips.length;
+    property <int> cols: max(1, floor((root.width + root.l.gap-x) / (root.l.card-w + root.l.gap-x)));
+    property <length> w: (root.width - (root.cols - 1) * root.l.gap-x) / root.cols;
+    property <length> h: root.w * 9 / 16 + 11px + 46px;
+    property <duration> slide: root.placed && Pg.flow && T.motion ? 250ms : 0ms;
+    preferred-height: root.count == 0 ? 0px : ceil(root.count / root.cols) * (root.h + root.l.gap-y) - root.l.gap-y;
+    for c[i] in root.clips: PgCard {
+        property <int> at: root.placed ? c.at : i;
+        property <bool> shown: !root.placed || c.shown;
+        property <bool> here: !root.placed || !Pg.flow;     // one that comes in while the others slide fades in
+        init => { self.here = true; }
+        x: mod(self.at, root.cols) * (root.w + root.l.gap-x);
+        y: floor(self.at / root.cols) * (root.h + root.l.gap-y);
+        width: root.w;
+        height: root.h;
+        visible: self.opacity > 0;
+        opacity: self.shown && self.here ? 1 : 0;
+        animate x, y { duration: c.slide ? root.slide : 0ms; easing: ease; }
+        animate opacity { duration: root.placed && T.motion ? 200ms : 0ms; easing: ease; }
+        c: c;
+        l: root.l;
+        lift: root.lift;
+    }
+}
+
+component Title inherits Text {
+    font-size: Pg.look.title;
+    font-weight: 500 + T.fw;
+    letter-spacing: -0.4px;
+    color: #efefef;
+}
+
+// a button that opens a list: the games, the order
+component PgPick inherits Rectangle {
+    in property <string> text;
+    in property <string> icon;
+    in property <int> pic: -2;
+    in property <string> letter;
+    callback clicked(length, length);
+    width: pr.preferred-width;
+    height: 40px;
+    border-radius: T.r-m;
+    border-width: 1phx;
+    border-color: #ffffff12;
+    background: ta.has-hover ? #ffffff1a : #ffffff0d;
+    animate background { duration: 150ms; enabled: T.motion; }
+    pr := HorizontalLayout {
+        padding-left: 12px;
+        padding-right: 10px;
+        spacing: 6px;
+        if root.pic == -2: Icon { y: (parent.height - self.height) / 2; width: 18px; height: 18px; commands: root.icon; stroke: #d6d6d6; }
+        if root.pic > -2: PgGameIcon { y: (parent.height - self.height) / 2; i: root.pic; letter: root.letter; }
+        if root.text != "": Text { text: root.text; max-width: 180px; font-size: T.fs-m; color: #efefef; vertical-alignment: center; overflow: elide; }
+        Icon { y: (parent.height - self.height) / 2; width: 14px; height: 14px; commands: Ic.down; stroke: #a0a0ab; }
+    }
+    ta := TouchArea { mouse-cursor: pointer; clicked => { root.clicked(root.absolute-position.x + root.width, root.absolute-position.y + root.height); } }
+}
+
+export component PageView inherits Rectangle {
+    property <PgLook> l: Pg.look;
+    property <length> pad: root.width >= 1000px ? 48px : 24px;
+    // before the page is here, and when it can't be loaded, there's no look yet: a plain dark page as wide as the usual one
+    property <length> col-w: min(root.l.width > 0 ? root.l.width : 1240px, root.width) - 2 * root.pad;
+    property <string> menu;      // "" / "more" / "games" / "sort" / "said"
+    property <CcSaid> on;        // the comment whose menu is open
+    property <length> mx;
+    property <length> my;
+    property <int> sized: Over.sized;
+    changed sized => { root.menu = ""; }
+    // what moves by itself: only while the page is in front, and only what the person picked
+    property <bool> moves: Pg.live && T.motion && Pg.state == "ready";
+    property <duration> tick: root.moves && (root.l.turn || root.l.beat.r > 0 || root.l.pulse || root.l.shine || root.l.drift) ? animation-tick() : 0ms;
+    pure function wave(s: float) -> float { return s <= 0 ? 0 : 0.5 - 0.5 * cos(mod(root.tick / 1s, s) / s * 360deg); }
+    property <float> turn: root.moves && root.l.turn ? mod(root.tick / 1s, 6) / 6 : 0;
+    property <float> hue: root.moves && root.l.drift ? root.wave(root.l.speed * 2) * 45 : 0;
+    property <float> pulse: root.moves && root.l.pulse ? root.wave(root.l.speed) : 0;
+    property <float> shine: root.moves && root.l.shine ? mod(root.tick / 1s, root.l.speed) / root.l.speed : -1;
+    background: root.l.fill.alpha > 0 ? root.l.fill : #0a0a0a;
+    clip: true;
+    pure function sorts(k: string) -> string {
+        return k == "old" ? Tr.t("Oldest") : k == "likes" ? Tr.t("Most liked") : k == "views" ? Tr.t("Most viewed") : Tr.t("Newest");
+    }
+    function open-menu(what: string, x: length, y: length) {
+        root.menu = what;
+        root.mx = x - root.absolute-position.x;
+        root.my = y - root.absolute-position.y + 6px;
+    }
+    // nothing under the page gets a click
+    TouchArea { clicked => { fs.focus(); } scroll-event(e) => { accept } }
+
+    // ----- the background picture: over the whole page and standing still, or behind the top and scrolling away -----
+    if Pg.state == "ready" && root.l.pic >= 0: Rectangle {
+        opacity: come.k;
+        y: root.l.full ? 0px : fl.content-y;
+        height: root.l.full ? root.height : min(860px, root.height * 0.92);
+        PgImg { width: 100%; height: 100%; i: root.l.pic; opacity: root.l.show; }
+        if root.l.full: Rectangle { background: root.l.veil; }
+        if !root.l.full: Rectangle { background: @linear-gradient(180deg, root.l.fill.with-alpha(0.33) 0%, root.l.fill.with-alpha(0.6) 45%, root.l.fill 100%); }
+    }
+
+    fs := FocusScope {
+        init => { self.focus(); }
+        property <int> asked: Pg.take-keys;
+        changed asked => { self.focus(); }
+        key-pressed(e) => {
+            if (e.text == Key.Escape) {
+                if (root.menu != "") { root.menu = ""; } else if (Pg.fans-state != "") { Pg.act("fans-x", ""); } else { Pg.act("close", ""); }
+                return accept;
+            }
+            if (e.text == Key.PageDown || e.text == " ") { fl.go(fl.content-y - root.height * 0.85); return accept; }
+            if (e.text == Key.PageUp) { fl.go(fl.content-y + root.height * 0.85); return accept; }
+            if (e.text == Key.Home) { fl.go(0px); return accept; }
+            if (e.text == Key.End) { fl.go(-100000px); return accept; }
+            reject
+        }
+    }
+
+    fl := Flickable {
+        width: root.width;
+        height: root.height;
+        interactive: false;
+        content-width: root.width;
+        content-height: max(root.height, body.preferred-height);
+        property <length> asked: Pg.go-to;
+        changed asked => { self.go(-self.asked); }
+        public function go(y: length) { self.content-y = clamp(y, min(0px, self.height - self.content-height), 0px); }
+        if Pg.state == "ready" && root.l.col.alpha > 0: Rectangle {
+            x: body.x + root.pad - 20px;
+            y: 56px;
+            width: root.col-w + 40px;
+            height: body.preferred-height - 72px;
+            border-radius: 28px;
+            background: root.l.col;
+            opacity: come.k;
+        }
+        come := Rise { of: Pg.state == "loading" ? "" : Pg.handle + " " + Pg.state; }    // once, when there is something to show
+        body := VerticalLayout {
+            x: (root.width - self.width) / 2;
+            y: 0;
+            width: root.col-w + 2 * root.pad;
+            height: self.preferred-height;
+            padding-left: root.pad;
+            padding-right: root.pad;
+            padding-top: 16px;
+            padding-bottom: 56px;
+            // ----- back, and the same page in the browser -----
+            HorizontalLayout {
+                height: 40px;
+                alignment: space-between;
+                PgBtn { quiet: true; icon: Ic.prev; tip: Tr.t("Back"); clicked => { Pg.act(Pg.back ? "back" : "close", ""); } }
+                PgBtn { quiet: true; icon: Ic.globe; tip: Tr.t("Open in the browser"); clicked => { Pg.act("web", ""); } }
+            }
+            // the buttons above stand still
+            Rectangle { height: 16px + come.down; }
+            if Pg.state == "loading": Loading { color: #a0a0ab; }
+            if Pg.state == "error": VerticalLayout {
+                padding-top: 80px;
+                spacing: 14px;
+                Text { text: Pg.err; font-size: T.fs-l; color: #d6d6d6; horizontal-alignment: center; wrap: word-wrap; }
+                HorizontalLayout { alignment: center; Btn { text: Tr.t("Try again"); clicked => { Pg.act("retry", ""); } } }
+            }
+            for b in Pg.state == "ready" ? Pg.bands : []: VerticalLayout {
+                opacity: come.k;
+                if b.k == "head": Head {
+                    page-w: root.width;
+                    turn: root.turn;
+                    beat: root.moves && root.l.beat.r > 0 ? root.wave(3) : 0;
+                    hue: root.hue;
+                    name-hue: root.hue;
+                    menu(x, y) => { root.open-menu("more", x, y); }
+                }
+                if b.k == "featured": VerticalLayout { padding-top: 40px; Featured { p: b.a; } }
+                if b.k == "pinned": VerticalLayout {
+                    padding-top: root.l.top;
+                    spacing: 20px;
+                    Title { text: Tr.t("Pinned clips"); }
+                    Grid { clips: b.a.clips; lift: true; }
+                }
+                if b.k == "clips": VerticalLayout {
+                    property <int> jump: Pg.jump;
+                    changed jump => { fl.go(fl.content-y - (self.absolute-position.y - root.absolute-position.y)); }
+                    padding-top: root.l.top;
+                    spacing: 20px;
+                    HorizontalLayout {
+                        spacing: 8px;
+                        Title { text: Tr.t("Clips"); vertical-alignment: center; }
+                        Rectangle { horizontal-stretch: 1; min-height: 40px; }
+                        // up to five games stand under the heading, more go behind one button
+                        if Pg.games.length > 5: PgPick {
+                            text: Pg.game;
+                            icon: "M7.5 7h9a5.5 5.5 0 0 1 5.2 7.3l-.9 2.6a2.2 2.2 0 0 1-3.7.7L15 15.5H9l-2.1 2.1a2.2 2.2 0 0 1-3.7-.7l-.9-2.6A5.5 5.5 0 0 1 7.5 7z M8 9.8v3.4 M6.3 11.5h3.4 M15.5 11h.1 M17.5 12.5h.1";
+                            clicked(x, y) => { root.open-menu("games", x, y); }
+                        }
+                        if Pg.clips.length > 1: PgPick {
+                            text: Pg.sort == "new" ? "" : root.sorts(Pg.sort);
+                            icon: Ic.filter;
+                            clicked(x, y) => { root.open-menu("sort", x, y); }
+                        }
+                    }
+                    if Pg.games.length > 1 && Pg.games.length <= 5: FlexboxLayout {
+                        spacing-horizontal: 8px;
+                        spacing-vertical: 8px;
+                        GameChip { }
+                        for g in Pg.games: GameChip { g: g; }
+                    }
+                    Grid { clips: Pg.clips; placed: true; count: Pg.clips-shown; opacity: Pg.busy ? 0.5 : 1; animate opacity { duration: 140ms; enabled: T.motion; } }
+                    Timer { interval: 320ms; running: Pg.flow; triggered => { Pg.flow = false; } }
+                    if Pg.more: HorizontalLayout { alignment: center; Btn { text: Tr.t("More clips"); enabled: !Pg.busy; clicked => { Pg.act("more", ""); } } }
+                }
+                if b.k == "empty": VerticalLayout {
+                    padding-top: 24px;
+                    Rectangle {
+                        height: 84px;
+                        border-radius: 20px;
+                        border-width: 1phx;
+                        border-color: #ffffff2b;
+                        Text { text: Tr.t("No clips here yet."); font-size: T.fs-l; color: #c4c4c4; }
+                    }
+                }
+                if b.k == "numbers": VerticalLayout { padding-top: b.a.tag == "first" ? 40px : 16px; Tiles { p: b.a; beat: root.pulse; shine: root.shine; } }
+                if b.k == "boxes": VerticalLayout {
+                    padding-top: b.a.tag == "first" ? 40px : 16px;
+                    if b.two && root.col-w >= 720px: HorizontalLayout {
+                        spacing: 16px;
+                        Case { p: b.a; beat: root.pulse; shine: root.shine; w: (root.col-w - 16px) / 2; }
+                        Case { p: b.b; beat: root.pulse; shine: root.shine; w: (root.col-w - 16px) / 2; }
+                    }
+                    if !(b.two && root.col-w >= 720px): VerticalLayout {
+                        spacing: 16px;
+                        Case { p: b.a; beat: root.pulse; shine: root.shine; w: root.col-w; }
+                        if b.two: Case { p: b.b; beat: root.pulse; shine: root.shine; w: root.col-w; }
+                    }
+                }
+                if b.k == "wall": VerticalLayout {
+                    padding-top: root.l.top;
+                    spacing: 16px;
+                    if Wl.state == "error": HorizontalLayout {
+                        spacing: 12px;
+                        alignment: start;
+                        Text { text: Tr.t("Couldn't load the wall."); font-size: T.fs-m; color: #a0a0ab; vertical-alignment: center; }
+                        Btn { text: Tr.t("Try again"); small: true; clicked => { Pg.act("wall", ""); } }
+                    }
+                    if Wl.state == "ready": CoTalkBox {
+                        title: Tr.t("Wall");
+                        owner-word: Tr.t("owner");
+                        title-size: root.l.title;
+                        off: Wl.off;
+                        none: Wl.can-write ? Tr.t("Nothing here yet. Say hi.") : Tr.t("Nothing here yet.");
+                        hint: Tr.t("Write something on the wall");
+                        send: Tr.t("Post");
+                        can-write: Wl.can-write;
+                        why: Wl.why;
+                        signed: Wl.signed;
+                        door: Wl.door;
+                        fail: Wl.fail;
+                        count: Wl.count;
+                        said: Wl.said;
+                        answer: Wl.answer;
+                        answer-hint: Wl.answer-hint;
+                        sending: Wl.sending;
+                        likes-first: Wl.likes-first;
+                        draft <=> Wl.draft;
+                        reply <=> Wl.reply;
+                        tint: root.l.tint;
+                        ink: #f5f5f7;
+                        dim: #a0a0ab;
+                        back: root.l.col.alpha > 0 ? root.l.col : root.background;
+                        act(k, v) => { Wl.act(k, v); }
+                        show(id) => { Pg.act("clip", id); }
+                        closed => { Pg.take-keys += 1; }
+                        reach(y) => { if (y - root.absolute-position.y > root.height - 24px) { fl.go(fl.content-y - (y - root.absolute-position.y - root.height + 24px)); } }
+                        menu(s, x, y) => { root.on = s; root.open-menu("said", x, y); }
+                    }
+                }
+            }
+            if Pg.state == "ready" && Pg.newer: HorizontalLayout {
+                padding-top: 32px;
+                alignment: center;
+                spacing: 12px;
+                Text { text: Tr.t("This page has something newer than this version of Echo."); font-size: T.fs-m; color: #a0a0ab; vertical-alignment: center; }
+                Btn { text: Tr.t("Open in the browser"); small: true; clicked => { Pg.act("web", ""); } }
+            }
+        }
+    }
+    // the scroll line: thin, and only while there's something to scroll and the mouse is on the page
+    if fl.content-height > fl.height + 1px: Rectangle {
+        x: root.width - 14px;
+        width: 14px;
+        TouchArea {
+            property <length> room: root.height - bar.height;
+            property <length> grab;
+            pointer-event(e) => { if (e.kind == PointerEventKind.down) { self.grab = self.mouse-y >= bar.y && self.mouse-y <= bar.y + bar.height ? self.mouse-y - bar.y : bar.height / 2; } }
+            moved => { fl.go((self.mouse-y - self.grab) / max(1px, self.room) * (fl.height - fl.content-height)); }
+            bar := Rectangle {
+                x: parent.width - 7px;
+                width: 4px;
+                height: max(40px, root.height * (fl.height / fl.content-height));
+                y: (root.height - self.height) * (fl.content-y / (fl.height - fl.content-height));
+                border-radius: self.width / 2;
+                background: #ffffff;
+                opacity: parent.pressed ? 0.5 : parent.has-hover ? 0.4 : 0.2;
+                animate opacity { duration: 150ms; enabled: T.motion; }
+            }
+        }
+    }
+
+    // ----- the small menus -----
+    if root.menu != "": TouchArea { clicked => { root.menu = ""; } scroll-event(e) => { accept } }
+    Closing { open: root.menu != ""; }
+    if root.menu != "": MenuIn {
+        property <length> room: root.height - 24px;
+        width: root.menu == "games" ? 260px : 220px;
+        height: min(self.room, mv.preferred-height + 10px);
+        x: clamp(root.mx - self.width, 8px, root.width - self.width - 8px);
+        y: self.dy + min(root.my, root.height - self.height - 12px);
+        border-radius: T.r-m;
+        border-width: 1phx;
+        border-color: T.line;
+        background: T.panel.with-alpha(0.9);
+        drop-shadow-blur: 26px;
+        drop-shadow-offset-y: 8px;
+        drop-shadow-color: #000000a0;
+        EdgeLight { width: 100%; height: 100%; radius: T.r-m; panel: T.panel; accent: T.accent; }
+        TouchArea { }
+        mf := Flickable {
+            x: 5px;
+            y: 5px;
+            width: parent.width - 10px;
+            height: parent.height - 10px;
+            interactive: false;
+            content-height: mv.preferred-height;
+            mv := VerticalLayout {
+                width: mf.width;
+                height: self.preferred-height;
+                if root.menu == "more": VerticalLayout {
+                    CtxRow { icon: Ic.link; text: Tr.t("Copy link"); clicked => { root.menu = ""; Pg.act("copy", ""); } }
+                    CtxRow { icon: Ic.globe; text: Tr.t("Open in the browser"); clicked => { root.menu = ""; Pg.act("web", ""); } }
+                    if !Pg.mine && Pg.signed-in: CtxRow { icon: Pg.ic-block; text: Pg.blocked ? Tr.t("Unblock") : Tr.t("Block"); clicked => { root.menu = ""; Pg.act("block", ""); } }
+                    if !Pg.mine: CtxRow { icon: Pg.ic-flag; text: Tr.t("Report this profile"); clicked => { root.menu = ""; Pg.act("report", ""); } }
+                    if Md.on: CtxRow { icon: MeIc.team; text: Tr.t("Moderation"); clicked => { root.menu = ""; Md.act("person", Pg.handle); } }
+                }
+                if root.menu == "said": VerticalLayout {
+                    if root.on.can-delete: MenuRow { icon: Ic.del; red: true; text: Tr.t("Delete"); clicked => { root.menu = ""; Wl.act("delete", root.on.id); } }
+                    if root.on.can-block: MenuRow { icon: MeIc.block; red: true; text: Tr.t("Block"); clicked => { root.menu = ""; Wl.act("block", root.on.by.h); } }
+                    if root.on.can-report: MenuRow { icon: MeIc.flag; text: Tr.t("Report"); clicked => { root.menu = ""; Wl.act("report", root.on.id); } }
+                    if Md.on && root.on.can-report: MenuRow { icon: MeIc.team; text: Tr.t("Moderation"); clicked => { root.menu = ""; Md.act("wall", root.on.id); } }
+                }
+                if root.menu == "sort": VerticalLayout {
+                    for o in ["new", "old", "likes", "views"]: MenuRow {
+                        tick-room: true;
+                        on: Pg.sort == o;
+                        text: root.sorts(o);
+                        clicked => { root.menu = ""; Pg.act("sort", o); }
+                    }
+                }
+                if root.menu == "games": VerticalLayout {
+                    MenuRow { tick-room: true; on: Pg.game == ""; text: Tr.t("All games"); clicked => { root.menu = ""; Pg.act("game", ""); } }
+                    for g in Pg.games: MenuRow { tick-room: true; on: Pg.game == g.name; text: g.name; right: g.n; clicked => { root.menu = ""; Pg.act("game", g.name); } }
+                }
+            }
+        }
+    }
+}

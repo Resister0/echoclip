@@ -292,6 +292,8 @@ pub enum Drag {
     CapBox { edge: String, x0: f64, y0: f64, starts: Vec<(usize, f64, f64)>, s0: f64, w0: f64, cx: f64, cy: f64, pushed: bool },
     /// the 9:16 frame
     Frame { v0: f64, x0: f64, pushed: bool },
+    /// the webcam's box (ed_cam.rs): (0, 0) = moved, else the edges that follow the mouse
+    Cam { edge: (i8, i8), orig: crate::ed_cam::Cam, x0: f64, y0: f64, pushed: bool },
     /// a box on the video: moved by the drag distance
     BoxMove { i: usize, x0: f64, y0: f64, bx0: f64, by0: f64, pushed: bool },
     /// a box's corner: the opposite corner stays put
@@ -318,20 +320,25 @@ pub struct Geo {
     pub ch: f64,
     /// window scale factor (handles + lines keep their size on high-DPI screens)
     pub sf: f64,
+    /// 9:16 with the webcam on top: the finished picture beside the clip (x, y, w, h) - ed_cam.rs
+    pub out: Option<(f64, f64, f64, f64)>,
 }
 
 impl Geo {
     /// the frame texts are placed in: the picture, or the 9:16 crop of it
     pub fn frame(&self, vertical: Option<f64>) -> (f64, f64, f64) {
-        match vertical {
-            Some(v) => {
+        match (vertical, self.out) {
+            (Some(_), Some(o)) => (o.0, o.2, o.3),
+            (Some(v), None) => {
                 let fw = (self.ch * 9.0 / 16.0).min(self.cw);
                 let fx = self.cx + (v * self.cw - fw / 2.0).clamp(0.0, (self.cw - fw).max(0.0));
                 (fx, fw, self.ch)
             }
-            None => (self.cx, self.cw, self.ch),
+            (None, _) => (self.cx, self.cw, self.ch),
         }
     }
+    /// that frame's top
+    pub fn fy(&self) -> f64 { self.out.map_or(self.cy, |o| o.1) }
 }
 
 pub struct Editor {

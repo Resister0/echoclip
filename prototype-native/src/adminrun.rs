@@ -55,16 +55,122 @@ pub fn may_elevate(elevated: bool, held_back: bool) -> bool {
     !elevated && held_back
 }
 
-/// At start: a copy started by "Run as administrator" waits until the old one has quit (15 s at most), so it gets the
-/// single-instance lock instead of showing the old window and quitting.
+/// 18 Dec 2026: what `auto_elevate` did when a game that runs as administrator was seen in front.
+#[cfg_attr(not(windows), allow(dead_code))]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Auto {
+    /// a new Echo with admin rights was started; this copy is quitting
+    Started,
+    /// Windows asked and the answer was no (or it failed) - not asked again for that game process
+    Declined,
+    /// a standard Windows account: UAC would start another account's Echo, so nothing was tried
+    NotAdmin,
+    /// nothing to do (a Record runs, already elevated, already leaving, or already declined for this game)
+    Idle,
+}
+
+/// 18 Dec 2026: the command line of the Echo an automatic restart starts: in the tray (so the game stays in front)
+/// and waiting for this copy to quit.
+#[cfg_attr(not(windows), allow(dead_code))]
+pub fn lift_args(pid: u32) -> String {
+    format!("--to-tray --wait-pid {pid}")
+}
+
+/// 18 Dec 2026: should a game that runs as administrator make Echo restart itself with admin rights?
+/// Only when Echo isn't elevated yet, this Windows account is an administrator UAC holds back, we aren't already
+/// leaving, no Record runs (a restart would cut the match in two), and the user hasn't declined that same game process.
+#[cfg_attr(not(windows), allow(dead_code))]
+pub fn auto_allowed(elevated: bool, held_back: bool, leaving: bool, record: bool, declined_pid: Option<u32>, pid: u32) -> bool {
+    !elevated && held_back && !leaving && !record && declined_pid != Some(pid)
+}
+
+/// 18 Dec 2026: a game that runs as administrator hides its keys from Echo. Restart Echo with admin rights (Windows
+/// asks once); the new copy starts in the tray and waits for this one (--to-tray --wait-pid). This copy then quits.
+/// Nothing is saved to settings: the next normal launch runs as usual. A declined prompt is remembered for that game
+/// process until Echo restarts, so the watch loop doesn't ask every few seconds.
+#[cfg(windows)]
+pub fn auto_elevate(game: &str, pid: u32, record: bool) -> Auto {
+    use std::sync::atomic::{AtomicBool, Ordering};
+    use echo_core::recorder::log_line;
+    use echo_core::winutil::{admin_held_back, echo_elevated, run_elevated_shown};
+    static LEAVING: AtomicBool = AtomicBool::new(false);
+    static DECLINED: std::sync::Mutex<Option<u32>> = std::sync::Mutex::new(None);
+    let elevated = echo_elevated();
+    let leaving = LEAVING.load(Ordering::Relaxed);
+    let declined = *DECLINED.lock().unwrap_or_else(|e| e.into_inner());
+    if elevated || leaving || record || declined == Some(pid) {
+        return Auto::Idle;
+    }
+    if !auto_allowed(elevated, admin_held_back(), leaving, record, declined, pid) {
+        return Auto::NotAdmin;
+    }
+    let exe = std::env::current_exe().unwrap_or_default().to_string_lossy().to_string();
+    if run_elevated_shown(&exe, &lift_args(std::process::id())).is_some() {
+        LEAVING.store(true, Ordering::Relaxed);
+        log_line(&format!("admin: {game} runs as administrator - started Echo again as administrator, this copy quits"));
+        let _ = slint::invoke_from_event_loop(crate::rec_core::quit);
+        Auto::Started
+    } else {
+        *DECLINED.lock().unwrap_or_else(|e| e.into_inner()) = Some(pid);
+        log_line(&format!("admin: {game} runs as administrator - Windows didn't allow the restart (prompt declined?)"));
+        Auto::Declined
+    }
+}
+
+/// How long the copy with admin rights waits for the old one. It quits by itself, but first it finishes a running save, stops
+/// the recorder and sends its numbers: 15 s wasn't always enough (21 Dec 2026, Echo gone after the prompt was allowed) - the
+/// new one then found the old one's lock, handed over to it and quit, and a moment later the old one was gone too.
+#[cfg_attr(not(windows), allow(dead_code))]
+fn keep_waiting(old_runs: bool, secs: u64) -> bool {
+    old_runs && secs < 120
+}
+
+/// At start: a copy started by "Run as administrator" waits until the old one has quit, so it gets the single-instance
+/// lock instead of showing the old window and quitting.
 #[cfg(windows)]
 pub fn wait_for_old() {
+    use echo_core::{recorder::log_line, winutil::pid_alive};
     let args: Vec<String> = std::env::args().collect();
     let Some(pid) = wait_pid(&args) else { return };
     let t = std::time::Instant::now();
-    while echo_core::winutil::pid_alive(pid) && t.elapsed().as_secs() < 15 {
+    while keep_waiting(pid_alive(pid), t.elapsed().as_secs()) {
         std::thread::sleep(std::time::Duration::from_millis(200));
     }
+    log_line(&format!("admin: this copy waited {:.1} s for the old Echo, still there: {}", t.elapsed().as_secs_f32(), pid_alive(pid)));
+}
+
+/// A game that runs as administrator is in front and Echo's keys don't reach it: restart Echo with admin rights when
+/// that's switched on (`auto`), else say what helps. The watch loop calls it once per game, and once more after a Record.
+#[cfg(windows)]
+pub fn game_hides_keys(game: &str, pid: u32, auto: bool, record: bool) {
+    use crate::rec_core::toast;
+    use echo_core::recorder::log_line;
+    match if auto { auto_elevate(game, pid, record) } else { Auto::Idle } {
+        Auto::Started => {}
+        Auto::Declined => {
+            log_line(&format!("hotkey: {game} runs as administrator - the admin restart was declined"));
+            toast("Echo still runs normally", &format!("{game} runs as administrator. Turn on Settings > App > Run as administrator."), false);
+        }
+        Auto::NotAdmin => {
+            log_line(&format!("hotkey: {game} runs as administrator - this Windows account can't become administrator"));
+            toast("Echo still runs normally", "Run as administrator needs a Windows account that is an administrator.", false);
+        }
+        Auto::Idle => {
+            log_line(&format!("hotkey: {game} runs as administrator - its keys don't reach Echo"));
+            toast("Save keys can't reach this game", &format!("{game} runs as administrator. Turn on Settings > App > Run as administrator."), false);
+        }
+    }
+}
+
+/// `schtasks` in a command that never opens a console window: it is a console program, and called from this GUI app
+/// (every start and after the automatic restart) Windows showed a cmd window for a moment (19 Dec 2026).
+#[cfg(windows)]
+fn schtasks(args: &[&str]) -> std::process::Command {
+    use std::os::windows::process::CommandExt;
+    let mut c = std::process::Command::new("schtasks");
+    c.args(args).stdout(std::process::Stdio::null()).stderr(std::process::Stdio::null());
+    c.creation_flags(0x0800_0000); // CREATE_NO_WINDOW
+    c
 }
 
 /// After the settings changed: start again with admin rights when asked and not there yet, and keep the task in step
@@ -110,8 +216,8 @@ pub fn apply(on: bool, with_windows: bool) -> bool {
         let args = task_args(&exe, want);
         // removing an admin task needs admin rights too: then Windows asks
         let ok = if admin || want {
-            std::process::Command::new("schtasks").args(&args).stdout(std::process::Stdio::null()).stderr(std::process::Stdio::null())
-                .status().is_ok_and(|s| s.success())
+            let a: Vec<&str> = args.iter().map(String::as_str).collect();
+            schtasks(&a).status().is_ok_and(|s| s.success())
         } else {
             task_exists() && run_elevated("schtasks", &format!("/Delete /TN \"{TASK}\" /F"), true) == Some(0)
         };
@@ -125,8 +231,7 @@ pub fn apply(on: bool, with_windows: bool) -> bool {
 
 #[cfg(windows)]
 fn task_exists() -> bool {
-    std::process::Command::new("schtasks").args(["/Query", "/TN", TASK]).stdout(std::process::Stdio::null()).stderr(std::process::Stdio::null())
-        .status().is_ok_and(|s| s.success())
+    schtasks(&["/Query", "/TN", TASK]).status().is_ok_and(|s| s.success())
 }
 
 #[cfg(test)]
@@ -141,6 +246,18 @@ mod tests {
     }
 
     #[test]
+    fn auto_elevate_only_restarts_when_needed_and_not_declined() {
+        assert!(auto_allowed(false, true, false, false, None, 100), "normal case: admin held back, first time");
+        assert!(!auto_allowed(true, true, false, false, None, 100), "already elevated");
+        assert!(!auto_allowed(false, false, false, false, None, 100), "standard user: another account's Echo");
+        assert!(!auto_allowed(false, true, true, false, None, 100), "already leaving");
+        assert!(!auto_allowed(false, true, false, true, None, 100), "a Record runs: the match stays in one piece");
+        assert!(!auto_allowed(false, true, false, false, Some(100), 100), "the user declined this game");
+        assert!(auto_allowed(false, true, false, false, Some(100), 200), "another game asks on its own");
+        assert_eq!(lift_args(4242), "--to-tray --wait-pid 4242");
+    }
+
+    #[test]
     fn reads_the_old_copy_to_wait_for() {
         let a = |v: &[&str]| v.iter().map(|s| s.to_string()).collect::<Vec<_>>();
         assert_eq!(wait_pid(&a(&["echo.exe", "--wait-pid", "4242"])), Some(4242));
@@ -149,6 +266,8 @@ mod tests {
         assert_eq!(restart_args(&a(&["--autostart"]), 42), a(&["--autostart", "--wait-pid", "42"]));
         assert_eq!(restart_args(&a(&["--wait-pid", "7", "--autostart"]), 42), a(&["--autostart", "--wait-pid", "42"]), "an old one isn't passed on");
         assert_eq!(wait_pid(&a(&["echo.exe", "--wait-pid"])), None);
+        // a save of a long recording takes more than 15 s: the new one is still waiting then
+        assert!(keep_waiting(true, 60) && !keep_waiting(false, 0) && !keep_waiting(true, 120));
     }
 
     #[test]

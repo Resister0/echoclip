@@ -14,6 +14,9 @@ pub struct RenderParam {
 pub struct OpenGlInitParams {
     pub get_proc_address: extern "C" fn(*mut c_void, *const c_char) -> *mut c_void,
     pub get_proc_address_ctx: *mut c_void,
+    /// always null. mpv up to 0.34 (the AppImage brings that one) has this third field and reads it as a text; without it here, it read
+    /// whatever lay behind the struct in memory and crashed on most PCs. Newer versions don't look at it
+    pub extra_exts: *const c_char,
 }
 #[repr(C)]
 pub struct OpenGlFbo {
@@ -232,7 +235,7 @@ fn open_lib() -> Result<libloading::Library, String> {
         }
         for d in &dirs {
             let p = d.join(n);
-            // the AppImage's own old libmpv crashes on new Mesa: a helper tries it first (echo_core::mpvprobe)
+            // the AppImage's own libmpv is tried by a helper first, a crash there can't take Echo down (echo_core::mpvprobe)
             if p.exists() && bundled_crashes(&p, d) {
                 tried.push(format!("{}: crashes with this graphics driver", p.display()));
                 skip_by_name = true;
@@ -264,17 +267,28 @@ fn open_lib() -> Result<libloading::Library, String> {
         }
     }
     // shown as "Can't play: ..." in the player; Linux: say which package brings it
-    let hint = if cfg!(windows) {
-        " - updating the graphics driver usually fixes this"
-    } else {
-        " - install mpv (Fedora/Nobara: mpv-libs, Ubuntu/Debian: libmpv2 or libmpv1, Arch: mpv)"
-    };
+    #[cfg(target_os = "linux")]
+    let hint = linux_hint(echo_core::linuxutil::immutable_os());
+    #[cfg(not(target_os = "linux"))]
+    let hint = " - updating the graphics driver usually fixes this";
     let what = if tried.iter().any(|t| t.ends_with("crashes with this graphics driver")) {
         "the video player library inside Echo doesn't work with this graphics driver"
     } else {
         "libmpv not found"
     };
     lib.ok_or_else(|| format!("{what}{hint} ({})", tried.join("; ")))
+}
+
+/// Linux: what to do when libmpv didn't load. 21 Dec 2026: Bazzite / Silverblue / SteamOS don't install packages the
+/// usual way - a Bazzite player was told to install mpv-libs; the Flatpak has the player inside (like the recorder's
+/// message, screenshare.rs).
+#[cfg_attr(not(target_os = "linux"), allow(dead_code))]
+fn linux_hint(immutable: bool) -> &'static str {
+    if immutable {
+        " - this system doesn't install programs the usual way: use Echo's Flatpak instead, it has the player built in (echoclip.link/download)"
+    } else {
+        " - install mpv (Fedora/Nobara: mpv-libs, Ubuntu/Debian: libmpv2 or libmpv1, Arch: mpv)"
+    }
 }
 
 /// a load error with Windows' own reason ("LoadLibraryExW failed" alone hid which file was missing)
@@ -428,6 +442,45 @@ pub fn copy_back_if_needed(m: &Mpv, hwdec: &mut String, hw_current: &str) -> Opt
     m.set("hwdec", hwdec);
     m.command(&["vf", "set", &with_base_vf("", true)]);
     Some(format!("player: {hw_current} hands over frames Echo draws with stripes - decoding with copy-back"))
+}
+
+/// Appearance > Play clips without the graphics card. For a graphics driver that hands the player broken pictures (coloured noise
+/// over every clip on an AMD card, 22 Dec 2026, while the files themselves were fine). Nothing turns it on by itself: noise in a
+/// picture can't be told from a clip that looks like that.
+pub static ON_CPU: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// what the player asks mpv for: ECHO_HWDEC set by hand, else the processor when that's switched on, else the graphics card
+pub fn player_hwdec() -> std::borrow::Cow<'static, str> {
+    match std::env::var("ECHO_HWDEC") {
+        Ok(v) => v.into(),
+        Err(_) if ON_CPU.load(std::sync::atomic::Ordering::Relaxed) => "no".into(),
+        Err(_) => "auto-safe".into(),
+    }
+}
+
+/// the switch was changed since the player started: the value the player goes on with, None = nothing to change.
+/// `now` may also be the copy-back form a clip needed; that one stays.
+fn decoder_after(now: &str, on_cpu: bool, windows: bool) -> Option<&'static str> {
+    match (on_cpu, now == "no") {
+        (true, false) => Some("no"),
+        (false, true) => Some(if windows { "d3d11va" } else { "auto-safe" }),
+        _ => None,
+    }
+}
+
+/// before a clip opens: the player follows the switch without a restart
+pub fn follow_switch(m: &Mpv, hwdec: &mut String) {
+    if std::env::var("ECHO_HWDEC").is_ok() {
+        return;
+    }
+    if let Some(v) = decoder_after(hwdec, ON_CPU.load(std::sync::atomic::Ordering::Relaxed), cfg!(windows)) {
+        *hwdec = v.into();
+        m.set("hwdec", v);
+        let vf = with_base_vf("", hwdec_copies(v));
+        if !vf.is_empty() {
+            m.command(&["vf", "set", &vf]);
+        }
+    }
 }
 
 /// hwdec value -> frames come out in memory (no GPU surfaces)
@@ -591,7 +644,7 @@ impl Mpv {
         if crate::mpv_watch::STEADY.contains(&k) && self.seek_shown.get() && !seeking && !crate::pl_seek::any_busy() && !self.opening() {
             let n = self.reads.get().wrapping_add(1);
             self.reads.set(n);
-            if n % crate::mpv_watch::CHECK_EVERY == 0 {
+            if n.is_multiple_of(crate::mpv_watch::CHECK_EVERY) {
                 let real = self.get(k);
                 if real != v {
                     thread_local!(static SAID: std::cell::RefCell<std::collections::HashSet<String>> = Default::default());
@@ -846,7 +899,7 @@ impl Mpv {
         update_ctx: *mut c_void,
     ) -> Result<(), String> {
         let api_type = cs("opengl");
-        let mut init = OpenGlInitParams { get_proc_address: gpa, get_proc_address_ctx: gpa_ctx };
+        let mut init = OpenGlInitParams { get_proc_address: gpa, get_proc_address_ctx: gpa_ctx, extra_exts: ptr::null() };
         let mut params = vec![
             RenderParam { kind: P_API_TYPE, data: api_type.as_ptr() as *mut c_void },
             RenderParam { kind: P_OPENGL_INIT_PARAMS, data: &mut init as *mut _ as *mut c_void },
@@ -982,7 +1035,24 @@ fn slow_call(what: &str, k: &str, t: std::time::Instant) {
 
 #[cfg(all(test, not(windows)))]
 mod tests {
-    use super::needs_copy;
+    use super::{decoder_after, needs_copy};
+
+    /// the third field mpv 0.34 reads: without it the AppImage's player crashed (mpvprobe.rs)
+    #[test]
+    fn the_opengl_parameters_have_mpv_034s_third_field() {
+        assert_eq!(std::mem::offset_of!(super::OpenGlInitParams, extra_exts), 2 * std::mem::size_of::<usize>());
+    }
+
+    #[test]
+    fn the_player_follows_the_processor_switch() {
+        // nobody touched it: every decoder stays as it is, the copy-back one too
+        for now in ["auto-safe", "auto-copy-safe", "d3d11va"] {
+            assert_eq!((decoder_after(now, false, true), decoder_after(now, true, true)), (None, Some("no")));
+        }
+        // on already, and back again
+        assert_eq!(decoder_after("no", true, false), None);
+        assert_eq!((decoder_after("no", false, false), decoder_after("no", false, true)), (Some("auto-safe"), Some("d3d11va")));
+    }
 
     #[test]
     fn only_non_vaapi_gpu_frames_switch_to_copy_back() {
@@ -994,5 +1064,15 @@ mod tests {
         for hw in ["vaapi", "vaapi-copy", "nvdec-copy", "auto-copy", "no", ""] {
             assert!(!needs_copy(hw), "{hw}");
         }
+    }
+}
+
+#[cfg(test)]
+mod hint_tests {
+    #[test]
+    fn immutable_systems_are_sent_to_the_flatpak() {
+        assert!(super::linux_hint(true).contains("Flatpak"));
+        assert!(!super::linux_hint(true).contains("mpv-libs"), "no package they can't install");
+        assert!(super::linux_hint(false).contains("mpv-libs"));
     }
 }

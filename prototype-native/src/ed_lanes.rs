@@ -64,6 +64,18 @@ impl LaneAct {
     }
 }
 
+/// the drawing in front of a line of the timeline's right-click menu, by what the line does (ctxmenu.slint EdIc)
+pub fn menu_icon(act: &str) -> &'static str {
+    let last = act.rsplit(':').next().unwrap_or("");
+    const SAME: [(&str, &str); 14] = [
+        ("split", "split"), ("del", "del"), ("ripple", "ripple"), ("audio-sep", "audio"), ("rev", "turn"), ("audmute", "mute"), ("dup", "copy"),
+        ("gaps", "gaps"), ("freeze", "freeze"), ("text", "text"), ("box", "box"), ("zoomfx", "zoom"), ("lane-new", "lanes"), ("lane-remove", "del"),
+    ];
+    const FRONT: [(&str, &str); 4] = [("speed:", "speed"), ("closegap:", "gaps"), ("seek:", "head"), ("lane-remove:", "del")];
+    let hit = SAME.iter().find(|(k, _)| *k == last).or_else(|| FRONT.iter().find(|(k, _)| act.starts_with(k)));
+    hit.map_or("", |(_, i)| *i)
+}
+
 impl Editor {
     /// where every row is. Texts and boxes are stacked together; video lanes = the highest layer row, or more when
     /// empty lanes were made (lanes_min)
@@ -224,6 +236,29 @@ mod tests {
     use super::*;
     use crate::editor::{Ovl, Txt};
     use std::path::PathBuf;
+
+    /// every line of the timeline's right-click menu has a drawing, and ctxmenu.slint knows it by that name
+    #[test]
+    fn every_line_of_the_right_click_menu_has_its_icon() {
+        let drawings = include_str!("../ui/ctxmenu.slint");
+        let has = |act: &str| {
+            let i = menu_icon(act);
+            assert!(!i.is_empty() && drawings.contains(&format!("k == \"{i}\" ?")), "{act}: {i:?}");
+        };
+        for act in ["seekthen:1.250:freeze", "seekthen:1.250:text", "seekthen:1.250:box", "seekthen:1.250:zoomfx", "speed:0.5", "closegap:2.000", "seek:2.000"] {
+            has(act);
+        }
+        // the plain ones, read from the menu itself: a new line there fails here until it has a drawing
+        let menu = include_str!("edui.rs");
+        let plain: Vec<&str> = menu.lines().filter(|l| l.contains("items.push(item(")).filter_map(|l| l.split("\".into(), ").next()?.rsplit('"').next()).filter(|a| !a.is_empty() && a.chars().all(|c| c.is_ascii_lowercase() || c == '-')).collect();
+        assert!(plain.len() >= 7, "{plain:?}");
+        plain.into_iter().for_each(has);
+        let e = ed();
+        for (_, act) in e.lane_menu(e.layout().video_y - 4.0) {
+            has(&act);
+        }
+        assert_eq!(menu_icon("something-new"), "");
+    }
 
     fn ed() -> Editor {
         Editor::new(PathBuf::from("clip.mp4"), "clip".into(), 30.0, 1920, 1080)

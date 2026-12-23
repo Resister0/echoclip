@@ -1,7 +1,8 @@
 // Echo's #otd: "On this day · A year ago: <clip>" [Watch] [✕] above the library grid,
 // once a day. ✕ = "Hide for today" / "Don't show "On this day" again". Rust: hdr_home.rs (charm).
-import { T, Ic, Icon, IconBtn, Btn, MenuRow } from "theme.slint";
+import { T, MenuIn, Ic, Icon, IconBtn, Btn, MenuRow } from "theme.slint";
 import { Tr } from "i18n.slint"; // app languages (src/i18n.rs)
+import { EdgeLight } from "edgelight.slint"; // the soft light on a menu's top edge
 
 export global Otd {
     in-out property <bool> show;
@@ -61,7 +62,7 @@ export component OtdBar inherits VerticalLayout {
             width: 290px;
             height: pl.preferred-height;
             close-policy: close-on-click-outside;
-            Rectangle {
+            MenuIn {
                 background: T.panel;
                 border-radius: T.r-l;
                 border-width: 1phx;
@@ -69,17 +70,18 @@ export component OtdBar inherits VerticalLayout {
                 drop-shadow-blur: 40px;
                 drop-shadow-offset-y: 14px;
                 drop-shadow-color: #000000aa;
+                EdgeLight { radius: parent.border-radius; panel: T.panel; accent: T.accent; }
                 pl := VerticalLayout {
                     padding: 6px;
                     MenuRow {
-                        text: Tr.t("Hide for today");
+                        icon: "M12 20.5a8.5 8.5 0 1 0 0-17 8.5 8.5 0 0 0 0 17z M12 7.5V12l3.2 2"; text: Tr.t("Hide for today");
                         clicked => {
                             pop.close();
                             Otd.act("today");
                         }
                     }
                     MenuRow {
-                        text: Tr.t("Don't show \"On this day\" again");
+                        icon: Ic.x; text: Tr.t("Don't show \"On this day\" again");
                         clicked => {
                             pop.close();
                             Otd.act("never");

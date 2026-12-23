@@ -15,30 +15,48 @@ window.echoOnAccount = window.echoOnAccount || ((fn) => { if (window.echoAccount
     try {
       const r = await fetch(path, { method, headers: { "content-type": "application/json", ...(token ? { authorization: "Bearer " + token } : {}) }, body: b ? JSON.stringify(b) : undefined });
       const y = await r.json().catch(() => ({}));
+      // the session ended (signed out somewhere else, or after a long time): sign in again instead of a red line
+      if (r.status === 401 && method === "POST" && token) window.echoSignedOut();
       return r.ok ? { y } : { no: y.error || "That didn't work. Try again in a moment.", need: y.need, status: r.status };
     } catch { return { no: "Couldn't reach echoclip.link. Try again in a moment." }; }
   }
 
   const write = (path, b) => echoWrite(call, path, b);
 
+  // a button's new word: its width slides there and the word comes up (followfx.js)
+  const moved = (b, change) => (window.echoWordFx ? window.echoWordFx(b, "span", change) : change());
+
   // ----- copy -----
   $("cp").onclick = async () => {
-    const t = $("cp").querySelector("span");
-    try { await navigator.clipboard.writeText($("cp").dataset.u); t.textContent = "Copied"; } catch { t.textContent = "Couldn't copy"; }
-    setTimeout(() => { t.textContent = "Copy link"; }, 1600);
+    const say = (w) => moved($("cp"), () => { $("cp").querySelector("span").textContent = w; });
+    try { await navigator.clipboard.writeText($("cp").dataset.u); say("Copied"); } catch { say("Couldn't copy"); }
+    setTimeout(() => say("Copy link"), 1600);
   };
 
   // ----- like -----
   const li = $("li");
-  const heart = () => { if (!li || !x) return; li.classList.toggle("on", x.liked); li.classList.toggle("none", !x.likes); li.setAttribute("aria-pressed", String(!!x.liked)); li.querySelector("span").textContent = x.likes || "Like"; li.setAttribute("aria-label", `Like · ${x.likes}`); };
+  const heart = () => { if (!li || !x) return; li.hidden = x.likes === undefined; li.classList.toggle("on", !!x.liked); li.classList.toggle("none", !x.likes); li.setAttribute("aria-pressed", String(!!x.liked)); li.querySelector("span").textContent = x.likes || "Like"; li.setAttribute("aria-label", `Like · ${x.likes || 0}`); };
+  let liking = false;   // one answer at a time: two quick presses could end the other way round than they were made
   if (li) li.onclick = async () => {
     if (!token) return signIn();
-    if (!x) return;
-    const on = !x.liked;
-    x.liked = on; x.likes += on ? 1 : -1; heart();
+    if (liking) return;
+    liking = true;
+    // pressed before the page knew whether I like it: ask first. Liked already = that is what the press was for
+    if (!x && (!(await load({ quiet: true })) || x.liked || x.likes === undefined)) {
+      liking = false;
+      if (!x) window.echoTell(li, "Couldn't load the likes. Try again in a moment.");
+      return;
+    }
+    const on = !x.liked, was = x;
+    x.liked = on; x.likes += on ? 1 : -1; moved(li, heart);
     const r = await call("POST", `/s/${id}/like`, { on });
-    if (r.no) { x.liked = !on; x.likes += on ? -1 : 1; } else { x.likes = r.y.likes; x.liked = r.y.liked; }
-    heart();
+    liking = false;
+    if (!r.no) { x.likes = r.y.likes; x.liked = r.y.liked; } else {
+      // the comments may have been asked again meanwhile, with the right number
+      if (x === was) { x.liked = !on; x.likes += on ? -1 : 1; }
+      if (r.status !== 401) window.echoTell(li, r.no);
+    }
+    moved(li, heart);
   };
 
   // ----- follow -----
@@ -62,7 +80,7 @@ window.echoOnAccount = window.echoOnAccount || ((fn) => { if (window.echoAccount
       follows = !follows; showFollow(true); fo.disabled = true;
       const r = await call("POST", "/follow", { handle: fo.dataset.h, on: follows });
       fo.disabled = false;
-      if (r.no) { follows = !follows; showFollow(true); } else memo(follows);
+      if (r.no) { follows = !follows; showFollow(true); if (r.status !== 401) window.echoTell(fo, r.no); } else memo(follows);
     };
   }
 
@@ -114,6 +132,12 @@ window.echoOnAccount = window.echoOnAccount || ((fn) => { if (window.echoAccount
       } },
       { label: "Link name, password and numbers", icon: "M4 20h4L19 9l-4-4L4 16z M14 6l4 4", href: "/links?clip=" + id },
     ] });
+    more.part("end", { items: [{ label: "Stop sharing", icon: "M5 7h14 M10 7V5h4v2 M7 7l1 12h8l1-12", danger: true, act: async () => {
+      if (await echoAsk("Stop sharing this clip?", x.public ? "The link stops working for everybody, and the clip leaves the Community page with its likes and comments. The clip itself stays in Echo." : "The link stops working for everybody. The clip itself stays in Echo.", ["Cancel", "Stop sharing"]) !== 1) return;
+      const r = await call("POST", "/share/remove", { id });
+      if (r.no !== undefined) { if (r.no) say(r.no); return; }
+      location.replace("/links");
+    } }] });
   }
 
   const fresh = () => location.replace(location.pathname + "?" + Date.now());   // past the copy the browser keeps of the page
@@ -135,18 +159,38 @@ window.echoOnAccount = window.echoOnAccount || ((fn) => { if (window.echoAccount
   // ----- comments: talk.js draws them (the same as on a profile's wall) -----
   const tk = window.echoTalk && $("talk") ? echoTalk({ el: $("talk"), call, token, post: `/s/${id}/comment`, title: "Comments", ownerWord: "OP",
     offText: "Comments are off for this clip.", closedText: "Only people the clip's owner follows can comment here.", reload: () => load() }) : null;
-  const draw = () => { if (tk && x) tk.show(x); };
+  // a clip that left the Community page while its page was open has no list anymore
+  const draw = () => { if (tk && x) { if (x.comments) tk.show(x); else $("talk").hidden = true; } };
 
-  async function load() {
-    if (!box.dataset.public && !token) return;
+  let asked = 0, had = "";
+  /// likes and comments. A failed answer is asked again once by itself; after that the page says so. quiet = nobody
+  /// pressed anything: nothing is said, and the page is only drawn again when something changed. -> did it work?
+  async function load({ quiet = false, again = true } = {}) {
+    if (!box.dataset.public && !token) return false;
     const r = await call("GET", `/s/${id}/talk`);
-    if (r.no) return;
-    x = r.y;
+    if (r.no) {
+      if (again && !(r.status < 500)) { await new Promise((ok) => setTimeout(ok, 1200)); return load({ quiet, again: false }); }
+      if (tk && !x) {
+        $("talk").innerHTML = `<h2>Comments</h2><p class="fa">Couldn't load the comments. <button type="button" class="btn">Try again</button></p>`;
+        $("talk").querySelector("button").onclick = () => load();
+      } else if (tk && !quiet) window.echoTell($("talk"), "Couldn't load the comments again. Reload the page.");
+      return false;
+    }
+    asked = Date.now();
+    const now = JSON.stringify(r.y);
+    if (quiet && x && now === had) return true;
+    had = now; x = r.y;
     heart(); own(); draw();
+    return true;
   }
+  // back on this tab after a while: a like taken back in Echo or a new comment shows without a reload. Not while
+  // something is being written, picked or played in the comments
+  document.addEventListener("visibilitychange", () => {
+    if (document.visibilityState === "visible" && x && Date.now() - asked > 45000 && !liking && !(tk && tk.busy())) { asked = Date.now(); load({ quiet: true, again: false }); }
+  });
   echoOnAccount((e) => {
     me = e.detail.me; api = e.detail.api;
-    if (fo && me.handle !== fo.dataset.h) api("GET", "/account?u=" + encodeURIComponent(fo.dataset.h)).then((r) => { if (r.ok) { follows = !!r.x.follows; memo(follows); fo.hidden = false; showFollow(); } }).catch(() => {});
+    if (fo && me.handle !== fo.dataset.h) api("GET", "/account?u=" + encodeURIComponent(fo.dataset.h)).then((r) => { if (r.ok) { follows = !!r.x.follows; memo(follows); } fo.hidden = false; showFollow(); }).catch(() => {});
     if (tk) tk.setMe(me);
   });
   load();

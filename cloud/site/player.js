@@ -77,7 +77,7 @@
       const s = Math.min(vb.width / vw, vb.height / vh), pw = vw * s, ph = vh * s;
       const left = vb.left - b0.left + (vb.width - pw) / 2, top = vb.top - b0.top + (vb.height - ph) / 2;
       wm.style.maxHeight = "none";
-      wm.style.height = Math.max(12, ph * 0.075) + "px";
+      wm.style.height = Math.max(12, ph * 0.075 * (+wm.dataset.size || 100) / 100) + "px"; // data-size: per cent, picked in Echo
       wm.style.right = bw - (left + pw) + ph * 0.025 + "px";
       wm.style.bottom = bh - (top + ph) + ph * 0.025 + "px";
     };
@@ -126,7 +126,35 @@
     big.innerHTML = svg(v.paused ? "play" : "pause");
   };
   v.addEventListener("play", syncPlay); v.addEventListener("pause", syncPlay); v.addEventListener("ended", syncPlay);
-  const toggle = () => (v.paused ? v.play().catch(() => {}) : v.pause());
+  // A clip that didn't open or broke off is loaded again by itself, from the same second: most often the server or the line was
+  // gone for a moment (22 Dec 2026). Three times, like in the app; after that the big button stands there and a press tries again.
+  const again = ((v, stopped) => {
+    const LATER = [700, 2000, 4000];
+    // the browser pauses a video that fails before it says so: whether it was playing is remembered here
+    let tries = 0, from = 0, due = 0, on = v.autoplay;
+    v.addEventListener("play", () => { on = true; });
+    v.addEventListener("pause", () => { if (!v.error) on = false; });
+    const load = () => {
+      due = 0;
+      // load() forgets the speed, and autoplay would start one that somebody paused
+      const at = v.currentTime || from, rate = v.playbackRate;
+      from = at;
+      v.autoplay = false;
+      v.addEventListener("loadedmetadata", () => { if (at) v.currentTime = at; v.playbackRate = rate; }, { once: true });
+      v.load();
+      if (on) v.play().catch(() => {});
+    };
+    const failed = () => {
+      if (due) return;
+      if (tries < LATER.length) due = setTimeout(load, LATER[tries++]); else { v.pause(); stopped(); }
+    };
+    v.addEventListener("error", failed);
+    if (v.error) failed();   // it failed before this script was there
+    // it plays: the next failure starts from the first try again
+    v.addEventListener("timeupdate", () => { if (!v.error && v.currentTime > from + 5) tries = 0; });
+    return () => { tries = 0; on = true; clearTimeout(due); load(); };
+  })(v, syncPlay);
+  const toggle = () => (v.error ? again() : v.paused ? v.play().catch(() => {}) : v.pause());
   bPlay.onclick = toggle;
   big.onclick = (e) => { e.stopPropagation(); toggle(); wake(); };
   v.addEventListener("click", () => {
@@ -135,7 +163,10 @@
     if (box.classList.contains("idle") || v.paused) wake();   // tap: show the controls
     else { clearTimeout(idle); box.classList.add("idle"); }   // tap again: hide them
   });
-  v.addEventListener("dblclick", () => { if (!touch) fullscreen(); });
+  // the system counts two clicks up to half a second apart, so pausing and playing on purpose went fullscreen: 0.3 s, as in Echo (Twice)
+  let press = 0, before = 0;
+  v.addEventListener("pointerdown", (e) => { if (e.button === 0) { before = press; press = e.timeStamp; } });
+  v.addEventListener("dblclick", () => { if (!touch && press - before <= 300) fullscreen(); });
 
   // ---- seeking: click or drag anywhere on the (thick) bar
   const at = (e) => { const r = tl.getBoundingClientRect(); return Math.min(1, Math.max(0, (e.clientX - r.left) / r.width)) * dur(); };
@@ -254,6 +285,18 @@
     } catch (e) {}
   };
   bFull.onclick = fullscreen;
+  // fullscreen: a click flung into the bottom-right corner exits too (like YouTube) - only the button's own square
+  // out to the screen's corner, not the rest of the bottom edge
+  box.addEventListener("click", (e) => {
+    if (!fsEl() || e.target.closest("[data-a]")) return;
+    const r = bFull.getBoundingClientRect(), b = box.getBoundingClientRect();
+    if (!r.width) return; // the controls are hidden: no corner
+    if (e.clientX >= r.left && e.clientY >= r.top && e.clientX <= b.right && e.clientY <= b.bottom) {
+      e.stopPropagation();
+      e.preventDefault();
+      fullscreen();
+    }
+  }, true);
   const fsChange = () => {
     bFull.innerHTML = svg(fsEl() ? "exit" : "full");
     if (!fsEl() && screen.orientation && screen.orientation.unlock) try { screen.orientation.unlock(); } catch (e) {}

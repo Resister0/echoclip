@@ -684,8 +684,10 @@ impl Recorder {
     fn share_preview(&self, rel: &str, req: &mut serde_json::Value) {
         let stem = Path::new(rel).file_stem().map(|s| s.to_string_lossy().to_string()).unwrap_or_default();
         req["title"] = serde_json::json!(stem.replacen(" (Echo)", "", 1));   // the share page has its own Echo branding
-        let wm = share_wm(&self.settings()).to_string();
+        let cfg = self.settings();
+        let wm = if cfg.share_watermark { super::wmark::tag(&cfg.watermark_style, 100) } else { "off".into() };
         req["wm"] = serde_json::json!(wm);
+        req["wm_size"] = super::wmark::size(cfg.watermark_size).into();
         let local = self.clips_dir().join(rel);
         let tdir = self.thumbs_dir();
         if let Some(d) = fs::read_to_string(tdir.join(format!("{stem}.dur"))).ok().and_then(|s| s.trim().parse::<f64>().ok()) {
@@ -719,7 +721,7 @@ impl Recorder {
             let logo = Self::watermark_file(&wm).zip(size.filter(|s| s.0 > 0 && s.1 > 0)).map(|(p, (w, h))| {
                 let tw = w.min(1280);
                 let th = ((h as f64 * tw as f64 / w as f64 / 2.0).round() as u32 * 2).max(2);
-                let lh = ((th as f64 * 0.075).round() as u32).max(12);
+                let lh = super::wmark::height(th, cfg.watermark_size, 12);
                 let m = ((th as f64 * 0.025).round() as u32).max(4);
                 format!("[0:v]scale={tw}:{th}[v];movie='{}':f=apng,reverse,format=rgba,scale=-1:{lh}[l];[v][l]overlay=W-w-{m}:H-h-{m}", ff_path(&p))
             });
@@ -772,7 +774,7 @@ impl Recorder {
         let mut meta = req.clone();
         if let Some(o) = meta.as_object_mut() { o.remove("thumb"); o.remove("path"); o.remove("days"); }
         let own = meta.as_object_mut().and_then(|o| o.remove("own_copy")).and_then(|v| v.as_str().map(String::from)).unwrap_or_default();
-        let e = LinkEntry { url: url.into(), key: key.into(), days, expires, wm: share_wm(&self.settings()).to_string(), sig: self.link_sig(rel), meta, own: own.clone() };
+        let e = LinkEntry { url: url.into(), key: key.into(), days, expires, wm: share_wm(&self.settings()), sig: self.link_sig(rel), meta, own: own.clone() };
         let held = super::statelock::hold();
         let mut m = self.links();
         // the share-link file names expire anyway; keep the list small
@@ -864,10 +866,14 @@ impl Recorder {
         // uploaded yet, or the cloud's file - also a cloud-only clip): it plays an H.264 share copy instead. A cloud
         // that already has Echo's H.264 copy (Echo Cloud's smaller copy, old AV1 uploads) is linked as it is.
         let needs_copy = self.link_needs_h264(rel, &local);
+        let mut refused: Option<String> = None; // why Echo Cloud didn't make the link
         if has_ec && needs_copy {
             match self.link_via_copy(rel, days, progress, !stale) {
                 Ok(r) => return Ok(r),
-                Err(e) if e.contains("full") => log_line(&format!("cloud: no room for a share copy ({e}) - linking the clip itself")),
+                Err(e) if e.contains("full") => {
+                    log_line(&format!("cloud: no room for a share copy ({e}) - linking the clip itself"));
+                    refused = Some(e);
+                }
                 Err(e) => return Err(e),
             }
         }
@@ -893,7 +899,10 @@ impl Recorder {
                 // only on another cloud (e.g. Google Drive): copy it to Echo Cloud, so the link plays in Discord
                 Err(e) if e.contains("isn't in Echo Cloud") => match self.link_via_copy(rel, days, progress, !stale) {
                     Ok(r) => return Ok(r),
-                    Err(e2) => log_line(&format!("cloud: couldn't copy {rel} to Echo Cloud for a link ({e2}) - using the other cloud's link")),
+                    Err(e2) => {
+                        log_line(&format!("cloud: couldn't copy {rel} to Echo Cloud for a link ({e2}) - using the other cloud's link"));
+                        refused = Some(e2);
+                    }
                 },
                 Err(e) => return Err(format!("Couldn't make a link: {e}")),
             }
@@ -911,10 +920,11 @@ impl Recorder {
         // downloaded), so "Stop sharing" / expiry / deleting the clip can end it - Google Drive links can't be
         // switched off from Echo, and they never expire. A cloud that can't copy by itself: the clip's own link.
         if let Some(acc) = &holder {
-            if let Some(x) = self.link_via_server_copy(rel, acc, &r, days, progress)? { return Ok(x); }
+            let own = self.link_via_server_copy(rel, acc, &r, days, progress);
+            if let Some(x) = own.map_err(|e| super::ownserver::why_no_link(e, refused.as_deref()))? { return Ok(x); }
         }
         args.push(r.as_str());
-        let url = rclone_out(&args).map_err(|e| format!("Couldn't make a link: {e}"))?.trim().lines().last().unwrap_or("").to_string();
+        let url = rclone_out(&args).map_err(|e| super::ownserver::why_no_link(super::ownserver::no_link(&e), refused.as_deref()))?.trim().lines().last().unwrap_or("").to_string();
         if !url.starts_with("http") {
             return Err("This cloud didn't return a link".into());
         }

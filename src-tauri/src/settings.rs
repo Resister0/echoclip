@@ -92,6 +92,9 @@ pub struct Settings {
     pub start_with_windows: bool,
     /// Windows: Echo runs as administrator, so its keys reach games that do (adminrun.rs)
     pub run_as_admin: bool,
+    /// Windows: when a game runs as administrator and Echo doesn't, Echo restarts itself with admin rights
+    /// (one Windows prompt, starts in the tray) - adminrun.rs, 18 Dec 2026
+    pub auto_elevate: bool,
     pub start_minimized: bool,
     pub close_to_tray: bool,
     /// Discord status "Playing Echo / Clipping <game>" (discord.rs)
@@ -110,6 +113,9 @@ pub struct Settings {
     pub game_folders: bool,
     /// speech model for auto captions: "base" (fast, ~150 MB) or "small" (more accurate, ~470 MB)
     pub caption_model: String,
+    /// "Echo Clip It" (18 Dec 2026): saying "Echo clip it" / "Echo clip that" in the mic saves a clip like a key
+    /// (voicecmd/)
+    pub voice_clip: bool,
     /// screenshot hotkey ("" = off)
     pub screenshot_key: String,
     /// hotkey that drops a bookmark into the buffer ("" = off)
@@ -122,6 +128,9 @@ pub struct Settings {
     pub idle_pause_min: u32,
     /// what the plain Copy button does: "full", "free", "basic", "nitro" or "custom"
     pub copy_default: String,
+    /// the Copy menu's caps for copies that have to fit a size: height 1080 / 720 / 480 and 30 / 60 fps (0 = Auto)
+    pub fit_res: u32,
+    pub fit_fps: u32,
     /// Discord upload limits in MB for the Copy menu
     pub discord_free_mb: f64,
     pub discord_basic_mb: f64,
@@ -189,6 +198,8 @@ pub struct Settings {
     pub capture: String,
     /// "h264" (plays everywhere), "hevc" (smaller), "av1" (smallest, newest GPUs)
     pub codec: String,
+    /// where the replay buffer is kept: "drive" or "memory" (membuf.rs)
+    pub buffer_in: String,
     /// cloud library: "" (off), "pcloud" or "mega" (login lives in %APPDATA%\\Clipper\\rclone\\echo.conf)
     pub cloud: String,
     /// cloud accounts (rclone remotes acc_<id> in echo.conf); "echo" is an alias (1) or union (2+) over them
@@ -282,6 +293,8 @@ pub struct Settings {
     /// animated watermark on exports, Discord-size copies, montages and GIFs (recorded clips stay clean):
     /// "link" (default since 12 Nov 2026) = Echo + "echoclip.link", "echo" = just Echo, "off" (an old "kimbo" counts as "link")
     pub watermark_style: String,
+    /// its size in per cent (recorder/wmark.rs has the menu's values)
+    pub watermark_size: u32,
     /// colour theme (Settings > Appearance): "" = Violet, "ocean", "ember", …, "custom" = theme_accent + theme_bg
     pub theme: String,
     pub theme_accent: String,
@@ -297,6 +310,8 @@ pub struct Settings {
     pub rec_resolution: String,
     /// Record starts by itself when a game opens and saves when it closes (autorec.rs in the app)
     pub auto_record: bool,
+    /// ... this many seconds after the game opened (0 = right away)
+    pub auto_record_wait: u32,
     pub rec_fps: u32,
     /// bitrate in kbps (CBR / VBR average); 0 = Clipping's
     pub rec_kbps: u32,
@@ -339,6 +354,7 @@ impl Default for Settings {
             max_storage_gb: 0,
             start_with_windows: false,
             run_as_admin: false,
+            auto_elevate: false,
             start_minimized: false,
             close_to_tray: true,
             discord_presence: true,
@@ -350,6 +366,7 @@ impl Default for Settings {
             name_by_game: true,
             game_folders: true,
             caption_model: "base".into(),
+            voice_clip: false,
             // Linux: Shift+F10 opens context menus in GTK/KDE apps and clashed with the developer's screenshot tool
             screenshot_key: if cfg!(target_os = "linux") { "Alt+F12" } else { "Shift+F10" }.into(),
             shot_key_v: 1,
@@ -359,6 +376,8 @@ impl Default for Settings {
             on_this_day: true,
             idle_pause_min: 10,
             copy_default: "full".into(),
+            fit_res: 0,
+            fit_fps: 0,
             discord_free_mb: 20.0,
             discord_basic_mb: 50.0,
             discord_nitro_mb: 1000.0,
@@ -410,6 +429,7 @@ impl Default for Settings {
             pad_buttons: 0,
             pad_seconds: 0,
             watermark_style: "link".into(),
+            watermark_size: 100,
             // Linux follows the desktop's light/dark setting by default (AppImageHub); Windows stays Violet
             theme: if cfg!(target_os = "linux") { "system".into() } else { String::new() },
             theme_accent: String::new(),
@@ -445,11 +465,13 @@ impl Default for Settings {
             cloud_since: 0,
             capture: "screen".into(),
             codec: "h264".into(),
+            buffer_in: "drive".into(),
             update_channel: String::new(),
             channel_pass: String::new(),
             rec_resolution: String::new(),
             rec_fps: 0,
             auto_record: false,
+            auto_record_wait: 0,
             rec_kbps: 0,
             rec_rc: String::new(),
             rec_max_kbps: 0,
@@ -485,27 +507,40 @@ fn dir_base() -> PathBuf {
 /// outside what the sandbox may write, so every save failed. Windows stays ~/Videos on purpose: its Videos known folder
 /// is often inside OneDrive, which would upload every clip.
 pub fn videos_dir() -> PathBuf {
+    user_folder("XDG_VIDEOS_DIR", "Videos")
+}
+
+/// The Downloads folder, looked up the same way. The Flatpak may only write to Videos, so there it's that one.
+pub fn downloads_dir() -> PathBuf {
+    if std::env::var_os("FLATPAK_ID").is_some() {
+        return videos_dir();
+    }
+    user_folder("XDG_DOWNLOAD_DIR", "Downloads")
+}
+
+#[cfg_attr(not(target_os = "linux"), allow(unused_variables))]
+fn user_folder(key: &str, plain: &str) -> PathBuf {
     let home = PathBuf::from(std::env::var("USERPROFILE").or_else(|_| std::env::var("HOME")).unwrap_or_else(|_| ".".into()));
     #[cfg(target_os = "linux")]
     {
-        if let Some(d) = std::env::var("XDG_VIDEOS_DIR").ok().filter(|d| !d.is_empty()) {
+        if let Some(d) = std::env::var(key).ok().filter(|d| !d.is_empty()) {
             return PathBuf::from(d);
         }
         // the Flatpak's XDG_CONFIG_HOME is its own; the host's user-dirs.dirs is shown in the sandbox at ~/.config
         let cfg = std::env::var("XDG_CONFIG_HOME").ok().filter(|d| !d.is_empty()).map(PathBuf::from);
         for f in cfg.into_iter().chain([home.join(".config")]).map(|d| d.join("user-dirs.dirs")) {
-            if let Some(d) = fs::read_to_string(&f).ok().and_then(|t| videos_in_user_dirs(&t, &home)) {
+            if let Some(d) = fs::read_to_string(&f).ok().and_then(|t| in_user_dirs(&t, key, &home)) {
                 return d;
             }
         }
     }
-    home.join("Videos")
+    home.join(plain)
 }
 
-/// XDG_VIDEOS_DIR from a user-dirs.dirs text ("$HOME/Vidéos"); None when missing or it is the home folder itself
-/// (the spec's way to say "no Videos folder")
-pub fn videos_in_user_dirs(text: &str, home: &std::path::Path) -> Option<PathBuf> {
-    let v = text.lines().map(str::trim).find_map(|l| l.strip_prefix("XDG_VIDEOS_DIR="))?.trim().trim_matches('"');
+/// One folder from a user-dirs.dirs text (XDG_VIDEOS_DIR="$HOME/Vidéos"); None when missing or it is the home folder itself
+/// (the spec's way to say "no such folder")
+pub fn in_user_dirs(text: &str, key: &str, home: &std::path::Path) -> Option<PathBuf> {
+    let v = text.lines().map(str::trim).find_map(|l| l.strip_prefix(key)?.strip_prefix('='))?.trim().trim_matches('"');
     let p = if let Some(r) = v.strip_prefix("$HOME") { home.join(r.trim_start_matches('/')) } else { PathBuf::from(v) };
     (p.is_absolute() && p != home).then_some(p)
 }
@@ -811,6 +846,7 @@ impl Settings {
             || self.encoder_gpu != new.encoder_gpu
             || self.capture != new.capture
             || self.codec != new.codec
+            || self.buffer_in != new.buffer_in
             || self.buffer_seconds() != new.buffer_seconds()
     }
 
@@ -974,11 +1010,12 @@ mod folder_tests {
     #[test]
     fn the_videos_folder_follows_user_dirs() {
         let home = std::path::Path::new("/home/ana");
-        assert_eq!(super::videos_in_user_dirs("XDG_DESKTOP_DIR=\"$HOME/Bureau\"\nXDG_VIDEOS_DIR=\"$HOME/Vidéos\"\n", home),
+        assert_eq!(super::in_user_dirs("XDG_DESKTOP_DIR=\"$HOME/Bureau\"\nXDG_VIDEOS_DIR=\"$HOME/Vidéos\"\n", "XDG_VIDEOS_DIR", home),
             Some(home.join("Vidéos")));
-        assert_eq!(super::videos_in_user_dirs("XDG_VIDEOS_DIR=\"/data/Видео\"", home), Some("/data/Видео".into()));
-        assert_eq!(super::videos_in_user_dirs("XDG_VIDEOS_DIR=\"$HOME/\"", home), None, "the home folder = none");
-        assert_eq!(super::videos_in_user_dirs("# nothing\n", home), None);
+        assert_eq!(super::in_user_dirs("XDG_VIDEOS_DIR=\"/data/Видео\"", "XDG_VIDEOS_DIR", home), Some("/data/Видео".into()));
+        assert_eq!(super::in_user_dirs("XDG_VIDEOS_DIR=\"$HOME/\"", "XDG_VIDEOS_DIR", home), None, "the home folder = none");
+        assert_eq!(super::in_user_dirs("XDG_DOWNLOAD_DIR=\"$HOME/Téléchargements\"\n", "XDG_DOWNLOAD_DIR", home), Some(home.join("Téléchargements")));
+        assert_eq!(super::in_user_dirs("# nothing\n", "XDG_VIDEOS_DIR", home), None);
     }
 
     use super::*;
@@ -1144,5 +1181,15 @@ mod tolerant_load_tests {
         assert_eq!(s.discord_free_mb, Settings::default().discord_free_mb);
         assert_eq!(s.hotkeys[0].keys, "Ctrl+F9");
         assert!(Settings::from_text("[1,2]").is_none(), "not an object: as before");
+    }
+}
+
+#[cfg(test)]
+mod auto_elevate_tests {
+    use super::Settings;
+
+    #[test]
+    fn auto_elevation_is_off_by_default() {
+        assert!(!Settings::default().auto_elevate, "restarting Echo mid-game drops the replay buffer; it is opt-in");
     }
 }

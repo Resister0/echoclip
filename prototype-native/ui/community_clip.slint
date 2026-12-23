@@ -1,0 +1,725 @@
+// A clip on the Community pages: its player, what it's called and whose it is, the comments, and other clips next to it.
+// src/community/clip.rs decides, src/community/play.rs plays it. Its name, person and lists are in Cc, filled by copy.rs.
+import { EdgeLight } from "edgelight.slint";
+import { T, MenuIn, Closing, Twice, Icon, Ic, Btn, MenuRow, TipArea } from "theme.slint";
+import { EmoOver } from "emoji.slint";
+import { FeedPlay, Fp } from "feed_play.slint";
+import { MeIc } from "me_icons.slint";
+import { Md } from "mod_box.slint";
+import { Tr } from "i18n.slint"; // app languages (src/i18n.rs)
+import { Play } from "player.slint";
+import { Over } from "over.slint";
+import { Around, Co, CoBy, CoClip, CoFace, CoImg, CoName, Under } from "community_parts.slint";
+import { PfBadge, BadgeSpot } from "badge_tip.slint";
+import { CcSaid, CoTalkBox } from "community_talk.slint";
+
+export struct CcMini { c: CoClip, icon: int }
+export struct CcSide { title: string, clips: [CcMini] }
+export global Cc {
+    in property <CoClip> c;
+    in property <int> icon: -1;
+    in property <string> about;
+    in property <string> stats;          // "412 views · 2 days ago"
+    in property <[string]> facts;        // "1920×1080", "60 FPS", "12 MBPS"
+    in property <[PfBadge]> badges;      // its owner's
+    in property <string> fans;
+    in property <bool> follows;
+    in property <bool> mine;             // my own clip
+    in property <string> likes;
+    in property <bool> liked;
+    in property <[CcSide]> sides;
+    // the player
+    in property <image> frame;
+    in property <bool> has-frame;
+    in property <float> at;              // 0..1
+    in property <float> ahead;
+    in property <float> dur;             // seconds
+    in property <string> now;
+    in property <string> len;
+    in property <bool> paused;
+    in property <bool> wait;
+    in property <bool> ended;
+    in property <bool> failed;
+    in property <float> speed: 1;
+    in property <bool> full;
+    in property <CoClip> next;
+    in property <bool> has-next;
+    in-out property <float> next-in;     // 0..1 of the 5 s before the next clip plays
+    in-out property <bool> held;         // the countdown was stopped
+    // the comments
+    in property <bool> talk-missing;     // the comments didn't come
+    in property <string> talk;           // "" = not here yet, "off", "on"
+    in property <bool> can-write;
+    in property <string> hint;           // why there is no field to write in
+    in property <bool> signed;
+    in property <string> door;           // see clip::door
+    in property <string> fail;
+    in property <string> count;
+    in property <[CcSaid]> said;
+    in property <string> answer;         // the comment whose answer field is open
+    in property <string> answer-hint;
+    in property <bool> sending;
+    in-out property <string> draft;
+    in-out property <string> reply;
+    in property <bool> likes-first;      // the most liked comments on top, not the newest
+    in property <bool> talk-on;          // my clip: comments are on
+    // see src/community/clip.rs
+    callback act(string, string);
+    callback seek(float, bool);          // 0..1, still dragging
+    callback wide(length);               // how wide the picture is
+}
+
+// the player's keys, the same as on the website: Space or K, the arrows, J and L for 10 s, 0 to 9, M, < and > for the speed
+export global CcKeys {
+    // whole ticks: the one under the mouse is lit or it isn't
+    public function loud(v: float) {
+        Play.volume = clamp(round(v * 10) / 10, 0, 1);
+        Play.muted = Play.volume == 0;
+        Play.set-volume(Play.volume, false);
+        Cc.act("volume", "");
+    }
+    public function mute() {
+        if (Play.volume == 0) { loud(0.6); return; }
+        Play.toggle-mute();
+        Cc.act("volume", "");
+    }
+    // the next step up or down, also from a speed between two of them
+    pure function step(up: bool) -> float {
+        if (up) { return Cc.speed < 0.25 ? 0.25 : Cc.speed < 1.5 ? (floor(Cc.speed * 4 + 0.001) + 1) / 4 : Cc.speed < 2 ? 2 : 3; }
+        return Cc.speed > 3 ? 3 : Cc.speed > 2 ? 2 : Cc.speed > 1.5 ? 1.5 : max(0.25, (ceil(Cc.speed * 4 - 0.001) - 1) / 4);
+    }
+    public function press(k: string) -> bool {
+        if (k == " " || k == "k" || k == "K") { Cc.act(Cc.ended ? "replay" : "play", ""); return true; }
+        if (k == Key.LeftArrow) { Cc.seek(max(0, Cc.at - 5 / max(1, Cc.dur)), false); return true; }
+        if (k == Key.RightArrow) { Cc.seek(min(1, Cc.at + 5 / max(1, Cc.dur)), false); return true; }
+        if (k == "j" || k == "J") { Cc.seek(max(0, Cc.at - 10 / max(1, Cc.dur)), false); return true; }
+        if (k == "l" || k == "L") { Cc.seek(min(1, Cc.at + 10 / max(1, Cc.dur)), false); return true; }
+        if (k != "" && k.character-count == 1 && k.is-float()) { Cc.seek(k.to-float() / 10, false); return true; }
+        if (k == "m" || k == "M") { mute(); return true; }
+        if (k == Key.UpArrow) { loud(Play.volume + 0.1); return true; }
+        if (k == Key.DownArrow) { loud(Play.volume - 0.1); return true; }
+        if (k == "<" || k == ">") { Cc.act("speed", step(k == ">")); return true; }
+        // the next clip stops waiting its turn
+        if (k == Key.Escape && Cc.ended && Cc.has-next && !Cc.held) { Cc.held = true; return true; }
+        return false;
+    }
+}
+
+// a word that comes up from 3 px below when it takes another one's place
+component Rising inherits Rectangle {
+    in property <string> text;
+    in property <color> ink;
+    property <length> up: 3px;
+    init => { self.up = 0px; }
+    animate up { duration: 220ms; easing: ease-out; enabled: T.motion; }
+    Text { x: 0; y: (root.height - self.height) / 2 + root.up; text: root.text; font-size: T.fs-l; font-weight: 500 + T.fw; color: root.ink; }
+}
+
+// A button in the row under the picture. `on` = pressed: the whole button turns to the accent colour, like on the website
+component Pill inherits Rectangle {
+    in property <string> text;
+    in property <string> icon;
+    in property <bool> on;
+    in property <bool> solid;        // its icon is filled, not drawn as a line
+    in property <bool> strong;       // stands out a little (Follow)
+    in property <length> icon-size: 20px;
+    in property <length> line: 2.1px;
+    in property <string> tip;
+    property <color> ink: root.on ? T.hi-text.mix(T.text, 0.55) : T.text;
+    property <length> words: root.text == "" ? 0px : now.preferred-width;
+    callback clicked();
+    width: root.text == "" ? 44px : root.words + root.icon-size + 8px + 36px;
+    height: 44px;
+    border-radius: T.r-m;
+    border-width: root.on ? 0px : 1phx;
+    border-color: T.text.with-alpha(0.07);
+    background: root.on ? T.accent.with-alpha(ta.has-hover ? 0.30 : 0.20) : T.text.with-alpha(ta.has-hover ? 0.12 : root.strong ? 0.12 : 0.05);
+    transform-scale: ta.pressed && T.motion ? 0.95 : 1;
+    animate transform-scale { duration: 240ms; easing: ease-out-back; }
+    animate background { duration: 150ms; enabled: T.motion; }
+    animate width { duration: 280ms; easing: ease-out; enabled: T.motion; }
+    clip: true;
+    ta := TouchArea { mouse-cursor: pointer; clicked => { root.clicked(); } }
+    now := Text { visible: false; text: root.text; font-size: T.fs-l; font-weight: 500 + T.fw; }
+    Icon {
+        x: root.text == "" ? (parent.width - self.width) / 2 : 17px;
+        y: (parent.height - self.height) / 2;
+        width: root.icon-size;
+        height: root.icon-size;
+        commands: root.icon;
+        stroke-width: root.line;
+        stroke: root.solid ? transparent : root.ink;
+        fill: root.solid || root.on ? root.ink : transparent;
+    }
+    if root.text != "" && root.on: Rising { x: 17px + root.icon-size + 8px; width: root.words; height: root.height; text: root.text; ink: root.ink; }
+    if root.text != "" && !root.on: Rising { x: 17px + root.icon-size + 8px; width: root.words; height: root.height; text: root.text; ink: root.ink; }
+    if root.tip != "": TipArea { text: root.tip; hover: ta.has-hover; }
+}
+
+// a menu that hangs under the button it came from, its right edge at `right`
+component Drop inherits MenuIn {
+    in property <length> right;
+    in property <length> top;
+    x: root.right - self.width;
+    y: root.top + self.dy;
+    width: clamp(dl.preferred-width, 230px, 380px);
+    height: dl.preferred-height;
+    border-radius: T.r-m;
+    border-width: 1phx;
+    border-color: T.line;
+    background: T.panel.with-alpha(0.9);
+    drop-shadow-blur: 24px;
+    drop-shadow-offset-y: 8px;
+    drop-shadow-color: #000000a0;
+    EdgeLight { radius: parent.border-radius; panel: T.panel; accent: T.accent; }
+    TouchArea { }
+    dl := VerticalLayout { padding: 5px; @children }
+}
+
+// a control on the picture: like the website's, a soft box comes up under the mouse
+component Ctl inherits TouchArea {
+    in property <string> icon;
+    in property <string> tip;
+    in property <bool> solid;
+    width: 38px;
+    height: 38px;
+    mouse-cursor: pointer;
+    Rectangle { border-radius: T.r-m; background: #ffffff.with-alpha(root.pressed ? 0.17 : root.has-hover ? 0.12 : 0); animate background { duration: 150ms; enabled: T.motion; } }
+    Icon { width: 22px; height: 22px; commands: root.icon; stroke: root.solid ? transparent : white; fill: root.solid ? white : transparent; }
+    TipArea { text: root.tip; hover: root.has-hover; }
+}
+
+// a small dark label over the bar, its middle at `at`: the time under the mouse, the volume
+component Bubble inherits Rectangle {
+    in property <string> text;
+    in property <length> at;
+    in property <bool> on;
+    x: root.at - self.width / 2;
+    width: bt.preferred-width + 14px;
+    height: 24px;
+    border-radius: T.r-s;
+    border-width: 1phx;
+    border-color: #26262c;
+    background: #16161ae6;
+    opacity: root.on ? 1 : 0;
+    animate opacity { duration: 120ms; enabled: T.motion; }
+    bt := Text { text: root.text; font-family: "JetBrains Mono"; font-size: T.fs-s; font-weight: 600; color: white; }
+}
+
+// the speeds to pick from, the same as on the website
+component Speeds inherits MenuIn {
+    up: true;
+    callback picked(float);
+    callback typed(string);
+    width: 200px;
+    height: spl.preferred-height;
+    border-radius: T.r-l;
+    border-width: 1phx;
+    border-color: #26262c;
+    background: #16161ae6;
+    drop-shadow-blur: 40px;
+    drop-shadow-offset-y: 14px;
+    drop-shadow-color: #000000aa;
+    EdgeLight { radius: parent.border-radius; panel: #16161a; accent: T.accent; }
+    TouchArea { }
+    spl := VerticalLayout {
+        padding: 6px;
+        Text { height: 30px; text: "  " + Tr.t("Playback speed"); font-size: T.fs-s; font-weight: 600 + T.fw; color: #a0a0ab; vertical-alignment: center; }
+        for s in [0.25, 0.5, 0.75, 1, 1.25, 1.5, 2, 3]: Rectangle {
+            height: 30px;
+            border-radius: T.r-s;
+            background: sta.has-hover ? #ffffff14 : transparent;
+            sta := TouchArea { mouse-cursor: pointer; clicked => { root.picked(s); } }
+            if Cc.speed == s: Icon { x: 8px; width: 16px; height: 16px; commands: "M5 12.5l4.5 4.5L19 7.5"; stroke: T.accent2; }
+            Text { x: 32px; height: 100%; text: s + "×"; font-family: "JetBrains Mono"; font-size: T.fs-s; color: Cc.speed == s ? white : #d4d4d8; vertical-alignment: center; }
+            if s == 1: Text { x: parent.width - self.width - 10px; height: 100%; text: Tr.t("Normal"); font-size: T.fs-s; color: #a0a0ab; vertical-alignment: center; }
+        }
+        Rectangle { height: 9px; Rectangle { height: 1phx; background: #26262c; } }
+        // any other speed, typed: 0.1 to 4 (clip.rs parse drops the rest)
+        Rectangle {
+            height: 30px;
+            sela := Timer { interval: 10ms; running: false; triggered => { self.running = false; oth.select-all(); } }   // after the click put its caret there
+            Text { x: 10px; height: 100%; text: Tr.t("Other"); font-size: T.fs-s; color: #a0a0ab; vertical-alignment: center; }
+            Rectangle {
+                x: parent.width - self.width - 4px;
+                width: 64px;
+                border-radius: T.r-s;
+                border-width: 1phx;
+                border-color: oth.has-focus ? T.accent2 : ota.has-hover ? #ffffff52 : #26262c;
+                ota := TouchArea { mouse-cursor: text; clicked => { oth.focus(); oth.select-all(); } }
+                oth := TextInput {
+                    x: 4px;
+                    width: parent.width - 8px;
+                    single-line: true;
+                    text: Cc.speed + "×";
+                    font-family: "JetBrains Mono";
+                    font-size: T.fs-s;
+                    color: white;
+                    horizontal-alignment: center;
+                    vertical-alignment: center;
+                    changed has-focus => { if (self.has-focus) { sela.running = true; } }
+                    accepted => { root.typed(self.text); }
+                }
+            }
+        }
+    }
+}
+
+// The picture with its bar, drawn and working like the website's player (cloud/site/player.js). It fills the screen in fullscreen.
+component Screen inherits Rectangle {
+    in property <bool> big;
+    property <bool> speeds;
+    property <bool> show: Cc.paused || Cc.ended || !Cc.has-frame || seek.pressed || !still || vol.pressed || root.speeds;
+    property <bool> still: true;
+    pure function clock(t: float) -> string { floor(t / 60) + ":" + (mod(floor(t), 60) < 10 ? "0" : "") + mod(floor(t), 60) }
+    function woke() { root.still = false; rest.running = false; rest.running = true; }
+    background: black;
+    clip: true;
+    border-radius: root.big ? 0px : 20px;
+    init => { Cc.wide(self.width); }
+    changed width => { Cc.wide(self.width); }
+    // the bar goes away when the mouse rests, and at once when it leaves the picture
+    rest := Timer { interval: 2200ms; running: false; triggered => { self.running = false; root.still = true; } }
+    if !Cc.has-frame: CoImg { width: 100%; height: 100%; round: root.border-radius; i: Cc.c.pic; }
+    if Cc.has-frame: Image { width: 100%; height: 100%; source: Cc.frame; image-fit: contain; }
+    // everything on the picture lies inside this one, so it knows of the mouse over the buttons too: next to them it lost the mouse
+    // there, and the bar went away under it
+    ta := TouchArea {
+        width: 100%;
+        height: 100%;
+        mouse-cursor: root.show ? pointer : MouseCursor.none;
+        clicked => { if (root.speeds) { root.speeds = false; } else { Cc.act(Cc.ended ? "replay" : "play", ""); } }
+        double-clicked => { if (tw.quick) { Cc.act("full", ""); } }
+        pointer-event(e) => { if (e.button == PointerEventButton.left && e.kind == PointerEventKind.down) { tw.down(); } }
+        tw := Twice { }
+        changed mouse-x => { root.woke(); }
+        changed mouse-y => { root.woke(); }
+        changed has-hover => { if (!self.has-hover) { root.still = true; } }
+        if Cc.wait && !Cc.paused && !Cc.failed: Text { text: Tr.t("Loading…"); font-size: T.fs-m; color: white; }
+        if Cc.failed: Rectangle {
+            background: #000000b0;
+            VerticalLayout {
+                alignment: center;
+                spacing: 12px;
+                Text { text: Tr.t("This clip doesn't play here"); font-size: T.fs-l; color: white; horizontal-alignment: center; }
+                HorizontalLayout { alignment: center; spacing: 10px; Btn { text: Tr.t("Try again"); clicked => { Cc.act("replay", ""); } } Btn { text: Tr.t("Open in browser"); clicked => { Cc.act("web", ""); } } }
+            }
+        }
+        // at the end the last picture stays, darker, with Replay in the middle and the next clip in the corner
+        if Cc.ended && !Cc.failed: Rectangle { background: #0a0a0a73; }
+        // the middle button: play while it's paused, Replay at the end
+        if !Cc.failed: Rectangle {
+            property <bool> on: Cc.ended || (Cc.paused && !seek.pressed);
+            property <float> grow: self.on ? (Cc.ended && bt.has-hover ? 1.05 : 1) : 0.85;
+            animate grow { duration: 200ms; easing: ease-out; enabled: T.motion; }
+            width: (Cc.ended ? 64px : 54px) * self.grow;
+            height: self.width;
+            border-radius: self.width / 2;
+            background: bt.has-hover ? #1a1a1fb3 : #1a1a1f8c;
+            opacity: self.on ? 1 : 0;
+            animate opacity { duration: 200ms; enabled: T.motion; }
+            if Cc.ended: Icon { width: 28px; height: 28px; commands: "M4 12a8 8 0 1 0 2.4-5.7M4 4v4.5h4.5"; stroke: white; }
+            // 35 px with a line of 2 in its 24, like on the website; it already says what comes next while it fades
+            if !Cc.ended: Icon { width: 35px * parent.grow; height: self.width; commands: Cc.paused ? MeIc.play : MeIc.pause; stroke: white; stroke-width: 2.9px * parent.grow; fill: white; }
+            bt := TouchArea { enabled: parent.on; mouse-cursor: pointer; clicked => { Cc.act(Cc.ended ? "replay" : "play", ""); } }
+            TipArea { text: Tr.t("Play again"); hover: Cc.ended && bt.has-hover; }
+        }
+        bar := Rectangle {
+            y: parent.height - self.height;
+            height: 104px;
+            opacity: root.show ? 1 : 0;
+            animate opacity { duration: root.show ? 100ms : 250ms; enabled: T.motion; }
+            background: @linear-gradient(0deg, #000000cc 0%, #00000000 100%);
+            border-bottom-left-radius: root.border-radius;
+            border-bottom-right-radius: root.border-radius;
+            // between the buttons a click does nothing, as on the website
+            TouchArea { y: parent.height - self.height; height: 70px; enabled: root.show; }
+            // the track: what is here already, what was played, and a ring under the mouse
+            track := Rectangle {
+                property <bool> on: seek.has-hover || seek.pressed;
+                x: 16px;
+                y: parent.height - 61px - self.height / 2;
+                width: parent.width - 32px;
+                height: self.on ? 9px : 6px;
+                animate height { duration: 120ms; enabled: T.motion; }
+                border-radius: self.height / 2;
+                background: #ffffff33;
+                Rectangle { x: 0; width: parent.width * clamp(Cc.ahead, 0, 1); height: 100%; border-radius: self.height / 2; background: #ffffff40; }
+                Rectangle { x: 0; width: parent.width * clamp(Cc.at, 0, 1); height: 100%; border-radius: self.height / 2; background: T.accent; }
+            }
+            Rectangle {
+                property <float> size: track.on ? 1 : 0;
+                animate size { duration: 150ms; easing: ease; enabled: T.motion; }
+                x: 16px + track.width * clamp(Cc.at, 0, 1) - self.width / 2;
+                y: parent.height - 61px - self.height / 2;
+                width: 26px * self.size;
+                height: self.width;
+                border-radius: self.width / 2;
+                background: T.accent.with-alpha(seek.pressed ? 0.2 : 0);
+                animate background { duration: 150ms; enabled: T.motion; }
+                Rectangle { width: 16px * parent.size; height: self.width; border-radius: self.width / 2; background: #151518; border-width: 2.5px * parent.size; border-color: T.accent; }
+            }
+            seek := TouchArea {
+                x: 16px;
+                y: parent.height - 72px;
+                width: parent.width - 32px;
+                height: 22px;
+                mouse-cursor: pointer;
+                function to(rough: bool) { Cc.seek(clamp(self.mouse-x / self.width, 0, 1), rough); }
+                pointer-event(e) => {
+                    if (e.button == PointerEventButton.left && e.kind == PointerEventKind.down) { self.to(true); }
+                    if (e.button == PointerEventButton.left && e.kind == PointerEventKind.up) { self.to(false); }
+                    // the mouse was taken away in the middle of it: it stays where it is
+                    if (e.kind == PointerEventKind.cancel) { Cc.seek(Cc.at, false); }
+                }
+                moved => { if (self.pressed) { self.to(true); } }
+            }
+            Bubble { y: parent.height - 104px; at: 16px + clamp(seek.mouse-x, 0px, seek.width); text: root.clock(clamp(seek.mouse-x / seek.width, 0, 1) * Cc.dur); on: track.on && Cc.dur > 0; }
+            // thrown into the corner of the screen, the mouse still finds the button to leave fullscreen
+            if root.big: TouchArea { x: parent.width - 54px; y: parent.height - 48px; width: 54px; height: 48px; enabled: root.show; mouse-cursor: pointer; clicked => { Cc.act("full", ""); } }
+            HorizontalLayout {
+                x: 16px;
+                y: parent.height - 48px;
+                width: parent.width - 32px;
+                height: 38px;
+                spacing: 6px;
+                Ctl { icon: Cc.paused || Cc.ended ? MeIc.play : MeIc.pause; solid: true; tip: Cc.paused || Cc.ended ? Tr.t("Play") : Tr.t("Pause"); clicked => { Cc.act(Cc.ended ? "replay" : "play", ""); } }
+                HorizontalLayout {
+                    padding-left: 6px;
+                    Text { text: Cc.now; font-family: "JetBrains Mono"; font-size: T.fs-s; font-weight: 600; color: #f5f5f7; vertical-alignment: center; }
+                    Text { text: " / " + Cc.len; font-family: "JetBrains Mono"; font-size: T.fs-s; color: #ffffff99; vertical-alignment: center; }
+                }
+                Rectangle { horizontal-stretch: 1; }
+                VerticalLayout {
+                    alignment: center;
+                    sp := TouchArea {
+                        width: spr.preferred-width;
+                        height: 34px;
+                        mouse-cursor: pointer;
+                        clicked => { root.speeds = !root.speeds; }
+                        Rectangle { border-radius: T.r-m; background: sp.has-hover || root.speeds ? #ffffff14 : transparent; animate background { duration: 150ms; enabled: T.motion; } }
+                        spr := HorizontalLayout {
+                            padding-left: 10px;
+                            padding-right: 10px;
+                            spacing: 6px;
+                            if root.width > 520px: Text { text: Tr.t("SPEED"); font-size: T.fs-xs; font-weight: 600 + T.fw; letter-spacing: 1.4px; color: #ffffffb3; vertical-alignment: center; }
+                            Text { text: Cc.speed.to-fixed(2) + "×"; font-family: "JetBrains Mono"; font-size: T.fs-s; font-weight: 600; color: Cc.speed == 1 ? white : T.accent2; vertical-alignment: center; }
+                        }
+                        TipArea { text: Tr.t("Playback speed"); hover: sp.has-hover && !root.speeds; }
+                    }
+                }
+                VerticalLayout {
+                    alignment: center;
+                    Rectangle {
+                        height: 34px;
+                        border-radius: T.r-m;
+                        background: mu.has-hover || vol.has-hover || vol.pressed ? #ffffff14 : transparent;
+                        animate background { duration: 150ms; enabled: T.motion; }
+                        HorizontalLayout {
+                            padding-right: 8px;
+                            spacing: 2px;
+                            mu := TouchArea {
+                                width: max(44px, mut.preferred-width + 12px);
+                                mouse-cursor: pointer;
+                                clicked => { CcKeys.mute(); }
+                                mut := Text { text: Play.muted ? Tr.t("MUTED") : Tr.t("VOL"); font-size: T.fs-xs; font-weight: 600 + T.fw; letter-spacing: 1.4px; color: mu.has-hover ? white : #ffffffb3; }
+                                TipArea { text: Play.muted ? Tr.t("Unmute") : Tr.t("Mute"); hover: mu.has-hover; }
+                            }
+                            vol := TouchArea {
+                                width: 71px;
+                                mouse-cursor: pointer;
+                                function set() { CcKeys.loud(self.mouse-x / self.width); }
+                                pointer-event(e) => { if (e.kind == PointerEventKind.down && e.button == PointerEventButton.left) { self.set(); } }
+                                moved => { if (self.pressed) { self.set(); } }
+                                for lit in [false, true]: Rectangle {
+                                    x: 0;
+                                    width: lit ? parent.width * Play.volume : parent.width;
+                                    clip: true;
+                                    for i in 10: Path { x: i * 7px; y: (parent.height - 12px) / 2; width: 7.9px; height: 12px; viewbox-width: 7.9; viewbox-height: 12; commands: "M3.9 0H7.9L4 12H0Z"; fill: lit ? (Play.muted ? #ffffff52 : #ffffffeb) : vol.has-hover ? #ffffff42 : #ffffff2e; }
+                                }
+                                Bubble { y: -30px; at: parent.width / 2; text: Play.muted ? Tr.t("Muted") : round(Play.volume * 100) + " %"; on: vol.has-hover || vol.pressed; }
+                            }
+                        }
+                    }
+                }
+                Ctl { icon: Cc.full ? "M9 4v2.5A2.5 2.5 0 0 1 6.5 9H4 M15 4v2.5A2.5 2.5 0 0 0 17.5 9H20 M20 15h-2.5a2.5 2.5 0 0 0-2.5 2.5V20 M4 15h2.5A2.5 2.5 0 0 1 9 17.5V20" : "M4 9V6.5A2.5 2.5 0 0 1 6.5 4H9 M15 4h2.5A2.5 2.5 0 0 1 20 6.5V9 M20 15v2.5a2.5 2.5 0 0 1-2.5 2.5H15 M9 20H6.5A2.5 2.5 0 0 1 4 17.5V15"; tip: Cc.full ? Tr.t("Leave fullscreen") : Tr.t("Fullscreen"); clicked => { Cc.act("full", ""); } }
+            }
+        }
+        Closing { open: root.speeds; }
+        if root.speeds: Speeds { x: parent.width - self.width - 16px; y: self.dy + max(8px, parent.height - self.height - 72px); picked(s) => { root.speeds = false; Cc.act("speed", s); } typed(t) => { root.speeds = false; Cc.act("speed", t); Co.take-keys += 1; } }
+        // the next clip: its picture and name, and a line that fills in 5 s. It waits while the mouse is on it
+        if Cc.ended && Cc.has-next && !Cc.failed && !root.speeds: Rectangle {
+            x: parent.width - self.width - 16px;
+            y: parent.height - self.height - 108px;
+            // after the x the card glides to where the x was, the x fades meanwhile (22 Dec 2026: it jumped)
+            property <float> held: Cc.held ? 1 : 0;
+            animate held { duration: 220ms; easing: ease-in-out; enabled: T.motion; }
+            width: nc.width + (1 - self.held) * 34px;
+            height: 81px;
+            Timer {
+                interval: 100ms;
+                // never while somebody is writing: the next clip would take the words along
+                running: !Cc.held && !nt.has-hover && !xt.has-hover && Cc.draft == "" && Cc.answer == "";
+                triggered => { Cc.next-in += 0.02; if (Cc.next-in >= 1) { Cc.held = true; Cc.act("next", ""); } }
+            }
+            nc := Rectangle {
+                x: 0;
+                width: 330px;
+                border-radius: T.r-l;
+                background: #141414e6;
+                clip: true;
+                nt := TouchArea { mouse-cursor: pointer; clicked => { Cc.act("next", ""); } }
+                CoImg { x: 9px; y: 9px; width: 112px; height: 63px; round: T.r-m; background: #1e1e23; i: Cc.next.pic; }
+                VerticalLayout {
+                    x: 133px;
+                    width: parent.width - 145px;
+                    alignment: center;
+                    spacing: 1px;
+                    Text { text: Tr.t("NEXT"); font-size: T.fs-xs; font-weight: 600 + T.fw; letter-spacing: 1.4px; color: #a3a3a3; }
+                    Text { text: Cc.next.title; font-size: T.fs-l; font-weight: 500 + T.fw; color: white; overflow: elide; EmoOver { of: parent.text; size: parent.font-size; weight: parent.font-weight; wide: parent.width; } }
+                    Text { text: Cc.next.by.name; font-size: T.fs-s; color: Cc.next.by.a == transparent ? #d6d6dd : @linear-gradient(90deg, Cc.next.by.a 0%, Cc.next.by.b 50%, Cc.next.by.c 100%); overflow: elide; }
+                }
+                if !Cc.held: Rectangle { x: 0; y: parent.height - 3px; width: parent.width * Cc.next-in; height: 3px; background: T.accent; animate width { duration: 100ms; enabled: T.motion; } }
+                Rectangle { border-radius: T.r-l; border-width: 1phx; border-color: nt.has-hover ? #ffffff33 : #ffffff1a; }
+            }
+            xt := TouchArea {
+                x: parent.width - 28px;
+                y: 0;
+                width: 28px;
+                height: 28px;
+                enabled: !Cc.held;
+                opacity: 1 - parent.held;
+                mouse-cursor: pointer;
+                clicked => { Cc.held = true; }
+                Rectangle { border-radius: self.height / 2; background: xt.has-hover ? #262626 : #141414e6; }
+                Icon { width: 14px; height: 14px; commands: Ic.x; stroke: xt.has-hover ? white : #d4d4d4; }
+                TipArea { text: Tr.t("Don't play the next clip"); hover: xt.has-hover; }
+            }
+        }
+    }
+    // the hairline lies over the picture, so light clips have an edge too
+    if !root.big: Rectangle { border-radius: root.border-radius; border-width: 1phx; border-color: #ffffff1f; }
+}
+
+// a clip in the list at the side
+component Mini inherits Rectangle {
+    in property <CcMini> m;
+    // what the mouse is on shows it: the ring around the picture, else the name lights up
+    property <bool> over-pic: ta.has-hover && ta.mouse-x < 148px;
+    height: 84px;
+    pic := CoImg {
+        x: 0;
+        width: 148px;
+        height: 83px;
+        round: T.r-m;
+        property <bool> ico: root.m.icon >= 0 && root.m.icon < Co.pics.length && Co.pics[root.m.icon].has;
+        background: #1e1e23;
+        i: root.m.c.pic;
+        fp := FeedPlay { width: 100%; height: 100%; round: T.r-m; id: root.m.c.id; over: root.over-pic; }
+        Rectangle { border-radius: T.r-m; border-width: 1phx; border-color: #ffffff14; }
+        // which game it is, with its icon when it has one
+        if root.m.c.game != "": Rectangle {
+            x: 6px;
+            y: parent.height - self.height - 6px;
+            width: min(gn.preferred-width + (pic.ico ? 31px : 12px), parent.width - 60px);
+            height: 21px;
+            border-radius: T.r-s;
+            background: #000000b3;
+            if pic.ico: CoImg { x: 5px; width: 14px; height: 14px; round: 3px; i: root.m.icon; }
+            gn := Text { x: pic.ico ? 24px : 6px; width: parent.width - self.x - 6px; text: root.m.c.game; font-size: T.fs-xs; font-weight: 500 + T.fw; color: white; overflow: elide; }
+        }
+        if root.m.c.dur != "": Rectangle { x: parent.width - self.width - 6px; y: parent.height - self.height - 6px; width: d.preferred-width + 10px; height: 18px; border-radius: T.r-s; background: #000000cc; d := Text { text: fp.on ? Fp.left : root.m.c.dur; font-size: T.fs-xs; font-weight: 500 + T.fw; color: white; } }
+    }
+    // asks for the icon, which stands on the picture only once it's here
+    CoImg { width: 1phx; height: 1phx; opacity: 0; i: root.m.icon; }
+    Rectangle { x: 0; width: 148px; height: 83px; Around { on: root.over-pic; round: T.r-m; } }
+    ta := TouchArea { mouse-cursor: pointer; clicked => { Co.act("clip", root.m.c.id); } }
+    VerticalLayout {
+        x: 160px;
+        width: parent.width - 160px;
+        height: 84px;
+        alignment: center;
+        spacing: 2px;
+        // two lines at most
+        Text { text: root.m.c.title; height: min(self.preferred-height, 40px); font-size: T.fs-l; font-weight: 500 + T.fw; color: ta.has-hover && !root.over-pic ? T.accent.mix(T.text, 0.55) : T.text; animate color { duration: 120ms; enabled: T.motion; } wrap: word-wrap; overflow: elide; EmoOver { of: parent.text; size: parent.font-size; weight: parent.font-weight; wide: parent.width; wraps: true; tall: 40px; } }
+        HorizontalLayout { CoName { by: root.m.c.by; plain: T.muted; max-width: parent.width; } Rectangle { horizontal-stretch: 1; } }
+        Text { text: root.m.c.views; font-size: T.fs-s; color: T.muted; overflow: elide; }
+    }
+}
+
+export component CoClipView inherits Rectangle {
+    in property <length> w;
+    property <bool> wide: root.w >= 820px;
+    property <length> gap: root.w >= 1100px ? 40px : 28px;
+    property <length> side: !root.wide ? root.w : root.w >= 1100px ? 340px : 300px;
+    property <length> main: root.wide ? root.w - root.side - root.gap : root.w;
+    property <string> menu;                  // "clip" or the comment's id
+    property <CcSaid> on;
+    property <length> mx;
+    property <length> my;
+    property <int> sized: Over.sized;
+    changed sized => { root.menu = ""; }
+    height: max(l.preferred-height, root.wide ? r.preferred-height : 0px) + (root.wide ? 0px : r.preferred-height + 36px);
+    l := VerticalLayout {
+        x: 0;
+        y: 0;
+        width: root.main;
+        height: self.preferred-height;
+        if !Cc.full: Screen { height: root.main * 9 / 16; }
+        if Cc.full: Rectangle { height: root.main * 9 / 16; }
+        HorizontalLayout {
+            padding-top: 18px;
+            spacing: 24px;
+            VerticalLayout {
+                horizontal-stretch: 1;
+                if Cc.c.game != "": HorizontalLayout {
+                    alignment: start;
+                    padding-bottom: 6px;
+                    gt := TouchArea {
+                        width: gl.preferred-width;
+                        height: 22px;
+                        mouse-cursor: pointer;
+                        clicked => { Co.act("open", "game:" + Cc.c.game); }
+                        gl := HorizontalLayout {
+                            spacing: 8px;
+                            if Cc.icon >= 0: CoImg { y: 1px; width: 20px; height: 20px; round: 4px; i: Cc.icon; }
+                            Text { text: Cc.c.game; font-size: T.fs-m; font-weight: 500 + T.fw; color: gt.has-hover ? T.text : T.muted; vertical-alignment: center; }
+                        }
+                    }
+                }
+                Text { text: Cc.c.title; font-size: T.fs-h1; font-weight: 500 + T.fw; color: T.text; wrap: word-wrap; EmoOver { of: parent.text; size: parent.font-size; weight: parent.font-weight; wide: parent.width; wraps: true; } }
+                Rectangle { height: 5px; }
+                Text { text: Cc.stats; font-size: T.fs-l; color: T.muted; }
+            }
+            // how it was recorded, stacked like a small spec sheet
+            VerticalLayout {
+                alignment: end;
+                spacing: 4px;
+                padding-bottom: 2px;
+                for f in Cc.facts: Text { text: f; font-family: "JetBrains Mono"; font-size: T.fs-s; font-weight: 500; letter-spacing: 1px; color: T.muted; horizontal-alignment: right; }
+            }
+        }
+        Rectangle { height: 18px; }
+        rowb := HorizontalLayout {
+            property <bool> tight: root.main < 720px;
+            property <bool> all: root.main > 640px + 28px * Cc.badges.length;   // room for every badge without cutting the name
+            height: 48px;
+            spacing: 8px;
+            VerticalLayout { alignment: center; CoFace { width: 44px; by: Cc.c.by; opens: true; } }
+            Rectangle { width: 4px; }
+            VerticalLayout {
+                alignment: center;
+                spacing: 1px;
+                HorizontalLayout {
+                    alignment: start;
+                    spacing: 6px;
+                    CoName { by: Cc.c.by; font-size: T.fs-l; font-weight: 500 + T.fw; max-width: rowb.tight ? 150px : 260px; }
+                    if rowb.all: HorizontalLayout { spacing: 4px; for b in Cc.badges: BadgeSpot { size: 20px; b: b; live: Co.live; } }
+                    // little room: the first one stays, so somebody with a badge is never shown without it
+                    if !rowb.all && Cc.badges.length > 0: BadgeSpot { size: 20px; b: Cc.badges[0]; live: Co.live; }
+                }
+                Text { text: Cc.fans; font-size: T.fs-m; color: T.muted; }
+            }
+            Rectangle { width: 8px; }
+            if !Cc.mine: VerticalLayout { alignment: center; Pill { strong: true; on: Cc.follows; solid: Cc.follows; icon-size: 19px; line: 2px; icon: Cc.follows ? MeIc.followed : MeIc.follow; text: Cc.follows ? Tr.t("Following") : Tr.t("Follow"); clicked => { Co.act("follow", Cc.c.by.h); } } }
+            Rectangle { horizontal-stretch: 1; }
+            VerticalLayout { alignment: center; Pill { icon: MeIc.heart; icon-size: 22px; on: Cc.liked; text: Cc.likes == "" ? Tr.t("Like") : Cc.likes; tip: Cc.liked ? Tr.t("Take the like back") : Tr.t("Like"); clicked => { Cc.act("like", ""); } } }
+            VerticalLayout { alignment: center; Pill { icon: Ic.link; text: rowb.tight ? "" : Tr.t("Copy link"); tip: rowb.tight ? Tr.t("Copy link") : ""; clicked => { Cc.act("link", ""); } } }
+            VerticalLayout { alignment: center; Pill { icon: MeIc.save; text: root.main < 860px ? "" : Tr.t("Download"); tip: root.main < 860px ? Tr.t("Download") : ""; clicked => { Cc.act("get", ""); } } }
+            VerticalLayout { alignment: center; mp := Pill { icon: "M5 12h.1 M12 12h.1 M19 12h.1"; line: 3.2px; tip: Tr.t("More"); clicked => { Cc.held = true; root.mx = self.absolute-position.x - root.absolute-position.x + self.width; root.my = self.absolute-position.y - root.absolute-position.y + self.height + 6px; root.menu = root.menu == "clip" ? "" : "clip"; } } }
+        }
+        if Cc.about != "": VerticalLayout { padding-top: 14px; Text { max-width: 640px; text: Cc.about; font-size: T.fs-l; color: T.text.with-alpha(0.84); wrap: word-wrap; } }
+        if Cc.talk == "" && Cc.talk-missing: VerticalLayout {
+            padding-top: 32px;
+            spacing: 14px;
+            Rectangle { height: 1phx; background: T.line; }
+            Text { text: Tr.t("Couldn't load the comments."); font-size: T.fs-m; color: T.muted; horizontal-alignment: center; }
+            HorizontalLayout { alignment: center; Btn { text: Tr.t("Try again"); clicked => { Cc.act("talk-again", ""); } } }
+        }
+        if Cc.talk != "": VerticalLayout {
+            padding-top: 32px;
+            spacing: 12px;
+            Rectangle { height: 1phx; background: T.line; }
+            Rectangle { height: 6px; }
+            CoTalkBox {
+                title: Tr.t("Comments");
+                off: Cc.talk == "off" ? Tr.t("Comments are off for this clip.") : "";
+                none: Tr.t("No comments yet.");
+                hint: Tr.t("Write a comment");
+                send: Tr.t("Comment");
+                can-write: Cc.can-write;
+                why: Cc.hint;
+                signed: Cc.signed;
+                door: Cc.door;
+                fail: Cc.fail;
+                count: Cc.count;
+                said: Cc.said;
+                answer: Cc.answer;
+                answer-hint: Cc.answer-hint;
+                sending: Cc.sending;
+                draft <=> Cc.draft;
+                reply <=> Cc.reply;
+                likes-first: Cc.likes-first;
+                act(k, v) => { Cc.act(k, v); }
+                show(id) => { Co.act("clip", id); }
+                closed => { Co.take-keys += 1; }
+                reach(y) => { Co.reach = y; }
+                menu(s, x, y) => { Cc.held = true; root.on = s; root.mx = max(230px, x - root.absolute-position.x + 100px); root.my = y - root.absolute-position.y + 6px; root.menu = root.menu == s.id ? "" : s.id; }
+            }
+        }
+    }
+    r := VerticalLayout {
+        x: root.wide ? root.main + root.gap : 0px;
+        y: root.wide ? 0px : l.preferred-height + 36px;
+        width: root.side;
+        height: self.preferred-height;
+        spacing: 26px;
+        for s in Cc.sides: VerticalLayout {
+            spacing: 14px;
+            Text { text: s.title; font-size: T.fs-xl; font-weight: 600 + T.fw; color: T.text; overflow: elide; }
+            for m in s.clips: Mini { m: m; }
+        }
+    }
+    if root.menu != "": TouchArea { x: -2000px; y: -4000px; width: 6000px; height: 20000px; clicked => { root.menu = ""; } }
+    Closing { open: root.menu != ""; }
+    if root.menu == "clip": Drop {
+        right: root.mx;
+        top: root.my;
+        if Cc.mine: MenuRow { icon: Ic.edit; text: Tr.t("Edit"); clicked => { root.menu = ""; Cc.act("edit", ""); } }
+        if Cc.mine: MenuRow { icon: MeIc.talk; text: Cc.talk-on ? Tr.t("Turn comments off") : Tr.t("Turn comments on"); clicked => { root.menu = ""; Cc.act("talk", ""); } }
+        if Cc.mine: MenuRow { icon: Ic.x; red: true; text: Tr.t("Take it off the Community page"); clicked => { root.menu = ""; Cc.act("off", ""); } }
+        MenuRow { icon: Ic.globe; text: Tr.t("Open in browser"); clicked => { root.menu = ""; Cc.act("web", ""); } }
+        if Cc.mine: MenuRow { icon: Ic.del; red: true; text: Tr.t("Stop sharing"); clicked => { root.menu = ""; Cc.act("end", ""); } }
+        if !Cc.mine: MenuRow { icon: MeIc.flag; text: Tr.t("Report this clip"); clicked => { root.menu = ""; Cc.act("report", ""); } }
+        if Md.on && !Cc.mine: MenuRow { icon: MeIc.team; text: Tr.t("Moderation"); clicked => { root.menu = ""; Md.act("clip", Cc.c.id); } }
+    }
+    if root.menu != "" && root.menu != "clip": Drop {
+        right: root.mx;
+        top: root.my;
+        if root.on.can-delete: MenuRow { icon: Ic.del; red: true; text: Tr.t("Delete"); clicked => { root.menu = ""; Cc.act("delete", root.on.id); } }
+        if root.on.can-block: MenuRow { icon: MeIc.block; red: true; text: Tr.t("Block"); clicked => { root.menu = ""; Cc.act("block", root.on.by.h); } }
+        if root.on.can-report: MenuRow { icon: MeIc.flag; text: Tr.t("Report"); clicked => { root.menu = ""; Cc.act("report", root.on.id); } }
+        if Md.on && root.on.can-report: MenuRow { icon: MeIc.team; text: Tr.t("Moderation"); clicked => { root.menu = ""; Md.act("word", root.on.id); } }
+    }
+}
+
+// the clip over the whole screen
+export component CoFull inherits Rectangle {
+    background: black;
+    TouchArea { }
+    fs := FocusScope {
+        init => { self.focus(); }
+        key-pressed(e) => {
+            if (e.text == Key.Escape || e.text == "f" || e.text == "F") { Cc.act("full", ""); return accept; }
+            return CcKeys.press(e.text) ? accept : reject;
+        }
+        s := Screen {
+            property <length> fit: min(parent.width, parent.height * 16 / 9);
+            x: (parent.width - self.width) / 2;
+            y: (parent.height - self.height) / 2;
+            width: self.fit;
+            height: self.fit * 9 / 16;
+            big: true;
+        }
+    }
+}

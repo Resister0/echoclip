@@ -3,7 +3,7 @@
 //! - while dragging: the overlay "Drop videos or sounds (.wav, .mp3…) to add them" (ui/drop.slint)
 //! - the target folder = the sidebar folder under the mouse, else the folder being viewed, else the main folder
 //! - toast "Importing N files into <folder>…", box "Adding N videos to <folder>" with "2 of 5: name · 40%" + Cancel
-//! - "Added N clips to <folder>" / "Import cancelled - N added"; one clip opens in the player
+//! - "Added N clips to <folder>" / "Import cancelled. N added."; one clip opens in the player
 //! - in the editor: pictures / GIFs become stickers, videos and sounds go onto the timeline
 //!
 //! The import itself is Echo's own (echo-core recorder.import_clips: converts what Echo can't play, sounds become
@@ -191,14 +191,6 @@ pub(crate) fn editor_files(a: &AppWindow, paths: Vec<PathBuf>) {
     }
 }
 
-fn s(n: usize) -> &'static str {
-    if n == 1 {
-        ""
-    } else {
-        "s"
-    }
-}
-
 /// "2 of 5: name · 40%", with what the import is doing (10 Nov 2026 - the box sat on a silent 0% while
 /// the video was checked): "2 of 5: name · Checking the video…", then "2 of 5: name · Converting… 40%" / "Copying… 40%"
 fn progress_text(i: usize, total: usize, name: &str, stage: &str, f: f64) -> String {
@@ -217,9 +209,20 @@ fn import(a: &AppWindow, paths: Vec<PathBuf>, folder: String) {
         return;
     };
     let n = paths.len();
-    let into = if folder.is_empty() { String::new() } else { format!(" into {folder}") };
-    crate::toast(a, format!("Importing {n} file{}{into}…", s(n)));
-    let id = crate::prog_box(&format!("Adding {n} video{}{}", s(n), if folder.is_empty() { String::new() } else { format!(" to {folder}") }));
+    // 21 Dec 2026: whole sentences for one and many, with and without a folder - "file{}{}" left "s" and " into ..."
+    // in English in every language
+    crate::toast(a, match (n, folder.is_empty()) {
+        (1, true) => "Importing 1 file…".to_string(),
+        (1, false) => format!("Importing 1 file into {folder}…"),
+        (_, true) => format!("Importing {n} files…"),
+        (_, false) => format!("Importing {n} files into {folder}…"),
+    });
+    let id = crate::prog_box(&match (n, folder.is_empty()) {
+        (1, true) => "Adding 1 video".to_string(),
+        (1, false) => format!("Adding 1 video to {folder}"),
+        (_, true) => format!("Adding {n} videos"),
+        (_, false) => format!("Adding {n} videos to {folder}"),
+    });
     crate::prog_set(id, None, Some("Starting…"), Some(0.0));
     crate::prog_btn(id, "Cancel", move || r.import_cancel());
     // (fraction of all files, file index, total, name) - the worker writes it, a timer shows it
@@ -252,14 +255,21 @@ fn import(a: &AppWindow, paths: Vec<PathBuf>, folder: String) {
             bad.retain(|b| b != "cancelled");
             let first = added(&a, &ok);
             if cancelled {
-                crate::toast(&a, format!("Import cancelled{}", if ok.is_empty() { String::new() } else { format!(" - {} added", ok.len()) }));
+                crate::toast(&a, if ok.is_empty() { "Import cancelled".to_string() } else { format!("Import cancelled. {} added.", ok.len()) });
                 return;
             }
-            let to = if folder.is_empty() { String::new() } else { format!(" to {folder}") };
+            let n = ok.len();
             crate::toast(
                 &a,
-                if !ok.is_empty() {
-                    format!("Added {} clip{}{to}{}", ok.len(), s(ok.len()), if bad.is_empty() { String::new() } else { format!(" - {} failed: {}", bad.len(), bad[0]) })
+                if !bad.is_empty() && n > 0 {
+                    format!("{n} added, {} failed: {}", bad.len(), bad[0])
+                } else if n > 0 {
+                    match (n, folder.is_empty()) {
+                        (1, true) => "Added 1 clip".to_string(),
+                        (1, false) => format!("Added 1 clip to {folder}"),
+                        (_, true) => format!("Added {n} clips"),
+                        (_, false) => format!("Added {n} clips to {folder}"),
+                    }
                 } else {
                     bad.first().cloned().unwrap_or_else(|| "Nothing imported".into())
                 },

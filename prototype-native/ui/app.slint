@@ -1,11 +1,14 @@
 // Echo native UI prototype - library + player in Slint, styled from Echo's ui/index.html (Violet theme).
 import { ListView } from "std-widgets.slint";
-import { T, Ic, Icon, Tip, TipArea, TipLayer, Toast, Notes, Note, ToastLayer, IconBtn, Btn, BarBtn, Badge, Pill, Kbd, MenuRow, MenuSwitchRow, CopyCfg, SlantTicks } from "theme.slint";
-import { ESlider } from "edpanel.slint"; // the mic menu's volume slider
-export { CopyCfg } // Copy menu sizes + default (copy.rs)
+import { T, MenuIn, Closing, MenuOut, FindKeys, Moves, Ic, Icon, Tip, TipArea, TipLayer, Toast, Notes, Note, ToastLayer, IconBtn, Btn, Badge, Pill, Kbd, MenuRow, MenuSwitchRow, CopyCfg, SlantTicks } from "theme.slint";
+import { BarBtn } from "barbtn.slint";
+import { MicMenu, RecMenu } from "micmenu.slint"; // the title bar's mic and Record menus
+import { Mark } from "marks.slint"; // auto-clip marks on the seek bar and editor ruler
+export { SDrop, CopyCfg, Moves } // Copy menu sizes + default (copy.rs)
 import { Card, GridRow, FOpt, FLine, Flip, HoverVid, Lib, CDrag, CardView, ListCard, SavingCard, FilterPanel, FPill } from "library.slint";
 import { Play, PlayerView } from "player.slint";
 import { Pf, PfBadge, PfClip, PfSwatch } from "lib_profile.slint"; // Echo Profile
+export { Pg, PgBand, PgBoxLook, PgClip, PgGame, PgGlow, PgInk, PgLine, PgLink, PgLook, PgPair, PgPart, PgPerson, PgPic, PgPiece } from "page_parts.slint"; // a person's page (lib_profile.rs, mod page)
 import { BadgeTipLayer } from "badge_tip.slint"; // the box over a profile badge
 import { Pp, PpOpt, PpBox, PpLink, PpMoment, PpField } from "lib_profile_page.slint"; // Echo Profile > Your page
 import { Fx, FxPart, FxLayer } from "lib_fx.slint"; // background effect
@@ -18,7 +21,7 @@ import { Shots, Shot, ShotsPage, ShotViewer } from "lib_shots.slint";
 import { DropG, DropOverlay } from "drop.slint"; // drag and drop files onto the window
 export { DropG }
 import { HomeState, HomePage } from "home.slint";
-import { Upd, UpdOld, UpdCard } from "update.slint";
+import { Upd, UpdOld, UpdCard } from "update.slint"; import { Inv, InviteCard } from "invite.slint"; export { Inv }
 import { Su, SuStep, LangItem, Tour, SetupLayer, LangPickLayer, TourLayer } from "setup.slint";
 import { Cm, CmItem, Ecm, EcmRow, CloudMenuLayer, SpaceLayer } from "cloud.slint";
 import { StorePlayer } from "store_pv.slint"; // 29 Nov 2026: the Storage window's small player
@@ -27,6 +30,7 @@ export { PopupWin } // in-game popup window (src/popup.rs)
 import { Ed, EdSeg, EdTxt, EdTick, EdAud, EdMenu, EditorView } from "editor.slint";
 export { EdCap } from "editor.slint"; // the captions list
 export { EdClips, EdLib } from "ed_clips.slint"; // the editor's Media panel (lib_cards.rs)
+export { EdKeys } from "ed_keys.slint"; export { EdVert } from "ed_vertical.slint";
 export { Login, LoginField } from "cloud.slint"; // inline cloud login fields (Settings > Cloud)
 export { EcmCat, EcmPlace, EcmTab } from "cloud.slint"; // cleanup: Manage space's "Free up space" chips; 29 Nov 2026: the Storage window
 import { PickTool, PickSep } from "pickbar.slint"; // the library's selection bar (16 Dec 2026)
@@ -35,7 +39,22 @@ export { Otd }
 export { Tr } from "i18n.slint"; // app languages (src/i18n.rs)
 export { Keys, KeyCap, KeyBar } from "keys.slint"; // keys on clips (pl_actions.rs)
 import { Over } from "over.slint"; // menus over the video, clicks that go on
-import { FolderMenu } from "foldmenu.slint"; // the sidebar folder menu in Echo's look
+import { CoSide, CoPage } from "community.slint"; // Community on Home (src/community/)
+import { CoMe } from "community_me.slint"; // my picture in the top bar
+import { PageView } from "page_view.slint";
+export { Co, CoBy, CoRing, CoClip, CoTile, CoTalk, CoWho, CoNews, CoSec, CoRow, CoPic, PcTip } from "community_parts.slint";
+import { Pg } from "page_parts.slint"; import { FansLayer } from "page_fans.slint"; import { PersonTipLayer } from "person_tip.slint"; // the card over a person's picture
+export { Cc, CcMini, CcSide } from "community_clip.slint"; export { Fp } from "feed_play.slint"; export { Emo, EmoAt, EmoStart } from "emoji.slint"; export { Sug, SugRow } from "suggest.slint";
+export { CcSaid, Wl } from "community_talk.slint"; // comments, also on a person's wall (lib_profile_look.rs)
+import { Po, PoClip, PostLayer } from "community_post.slint"; export { Gp, GameRow } from "gamepick.slint";
+import { Md, MdField, MdItem, ModLayer } from "mod_box.slint";
+import { Ch, ChoiceLayer } from "community_choice.slint";
+export { Po, Ch, PoClip, Md, MdItem, MdField }
+import { Cc, CoFull } from "community_clip.slint";
+import { Co } from "community_parts.slint";
+import { FEdit, FDrag, HomeMark, NavBtn, RowEdge, SideBar, SideFade } from "siderow.slint"; // the clips list's rows, light and bar
+import { ListBar, ListPos, RowSpot } from "listbar.slint"; // the clips' own scrollbar
+export { ListPos }
 export { Over }
 import { Focus } from "focus.slint"; //keys go back after a close (src/focus.rs)
 import { Tr } from "i18n.slint"; // app languages (src/i18n.rs)
@@ -48,10 +67,11 @@ import "fonts/Cantarell-Bold.otf";
 import "fonts/Cantarell-ExtraBold.otf";
 import "fonts/JetBrainsMono-Regular.ttf";
 import "fonts/JetBrainsMono-SemiBold.ttf";
+import { EdgeLight } from "edgelight.slint"; // the soft light on a menu's top edge
 export { Focus }
 
 export { Fx, FxPart, Pf, PfBadge, PfClip, PfSwatch, Pp, PpOpt, PpBox, PpLink, PpMoment, PpField }
-export { Card, GridRow, FOpt, FLine, Flip, HoverVid, Lib, CDrag, Tidy, TRow, Shots, Shot, Play, Toast, Notes, Note, S, SOpt, SRow, SBox, SNav, ThemeCard, T, Dlg, DChoice, DItem, HomeState, Upd, UpdOld, Su, SuStep, LangItem, Tour, Cp, EcPlans, EcPlan, Cm, CmItem, Ecm, EcmRow, Ed, EdSeg, EdTxt, EdTick, EdAud, EdMenu }
+export { Card, GridRow, FOpt, FLine, Flip, HoverVid, Lib, CDrag, Tidy, TRow, Shots, Shot, Play, Toast, Notes, Note, S, SOpt, SRow, SBox, SNav, ThemeCard, T, Mark, Dlg, DChoice, DItem, HomeState, Upd, UpdOld, Su, SuStep, LangItem, Tour, Cp, EcPlans, EcPlan, Cm, CmItem, Ecm, EcmRow, Ed, EdSeg, EdTxt, EdTick, EdAud, EdMenu }
 
 export struct NavItem {
     id: string,      // "all" / "today" / "week" / "fav" / "edited" / "cloud" / "shots" / "game:<folder>" / "tag:<tag>"
@@ -67,26 +87,9 @@ export struct NavItem {
     has-img: bool,   // a game icon Echo saved (shown instead of the letter)
     img: image,
     merge: [string], // folders the right-click menu offers "Merge into …" for
-}
-
-// inline folder name box in the sidebar: rename a folder / a new (sub-)folder
-global FEdit {
-    in-out property <string> rename;     // folder being renamed ("" = none)
-    in-out property <bool> new-on;       // the "new folder" box is open...
-    in-out property <string> parent;     // ...under this folder ("" = top level)
-    in-out property <string> hover;      // real folder under the mouse (F2 = rename it)
-}
-
-// a sidebar folder being dragged (onto another folder = sub-folder, between siblings = reorder)
-global FDrag {
-    in-out property <bool> on;
-    in-out property <string> src;
-    in-out property <string> label;
-    in-out property <bool> sub;          // the dragged folder is a sub-folder (may go back to the top level)
-    in-out property <length> px;         // mouse, window coordinates
-    in-out property <length> py;
-    in-out property <string> target;     // folder under the mouse
-    in-out property <string> zone;       // "into" / "before" / "after" / "top" / ""
+    lit: bool,       // a game icon with colour: its left and right half's strongest one, for the light on the open row
+    lit-a: color,
+    lit-b: color,
 }
 
 // 10 Nov: one connected cloud in the status card's hover panel
@@ -116,272 +119,6 @@ export struct HotkeyPill {
     idx: int,        // 10 Nov: its row in settings.json's hotkeys ("hk:N" / "hk_secs:N")
     secs: int,       // the clip length (the length menu ticks it)
     kde: bool,       // Linux: the keys are KDE's (none = "No key in KDE"); a click only says where to change them
-}
-
-// Echo's .nav (pages) and .flt (clip filters / folders)
-component NavBtn inherits Rectangle {
-    in property <string> label;
-    in property <string> icon;
-    in property <string> count;
-    in property <string> initial;
-    in property <bool> has-img;
-    in property <image> img;
-    in property <bool> on;
-    in property <bool> page;   // .nav: accent background + bar when on
-    in property <string> fill-icon; // 29 Nov 2026: the icon's soft filled part
-    in property <int> depth;
-    // folder rows: drag to move / reorder
-    in property <string> folder;
-    in property <bool> drag-ok;
-    in property <string> drop;
-    in property <bool> menu-ok;           // folder rows: right-click menu
-    in property <bool> menu-real;         // a real folder (not only a name prefix)
-    in property <bool> menu-empty;        // no clips inside: Delete is offered
-    in property <[string]> merge-to;      // "Merge into <folder>" items
-    in property <bool> card-drop;         // a dragged CARD may be dropped here (folders + "All clips")
-    callback clicked;
-    callback drag-start();
-    callback drag-end();
-    callback folder-act(string);          // "new" / "rename" / "delete" / "open" / "notreal"
-    callback renamed(string);
-    property <bool> dragged;
-    property <length> rel: FDrag.py - self.absolute-position.y;
-    property <bool> over: FDrag.on && root.drop != "" && root.rel >= 0 && root.rel < self.height
-        && FDrag.px >= self.absolute-position.x && FDrag.px < self.absolute-position.x + self.width;
-    property <string> zone: !root.over ? "" : root.drop == "into" ? "into" : root.rel < self.height / 2 ? "before" : "after";
-    // a card dragged over this row
-    property <bool> card-over: CDrag.on && root.card-drop && CDrag.py >= self.absolute-position.y && CDrag.py < self.absolute-position.y + self.height
-        && CDrag.px >= self.absolute-position.x && CDrag.px < self.absolute-position.x + self.width;
-    // files from Explorer dragged over this row (drop.rs reads DropG.folder on the drop)
-    property <bool> file-over: DropG.on && root.card-drop && DropG.py >= self.absolute-position.y && DropG.py < self.absolute-position.y + self.height
-        && DropG.px >= self.absolute-position.x && DropG.px < self.absolute-position.x + self.width;
-    changed file-over => {
-        if (self.file-over) {
-            DropG.folder = root.folder;
-            DropG.hit = true;
-        } else if (DropG.hit && DropG.folder == root.folder) {
-            DropG.hit = false;
-        }
-    }
-    changed card-over => {
-        if (self.card-over) {
-            CDrag.target = root.folder;
-            CDrag.target-label = root.folder == "" ? "the main folder" : root.folder;
-            CDrag.hit = true;
-        } else if (CDrag.hit && CDrag.target == root.folder) {
-            CDrag.hit = false;
-        }
-    }
-    changed zone => {
-        if (root.zone != "") {
-            FDrag.target = root.folder;
-            FDrag.zone = root.zone;
-        } else if (FDrag.target == root.folder) {
-            FDrag.target = "";
-            FDrag.zone = "";
-        }
-    }
-    opacity: FDrag.on && FDrag.src == root.folder && root.folder != "" ? 0.45 : 1;
-    height: 42px;
-    border-radius: T.r-m;
-    border-width: 1phx;
-    // 29 Nov 2026: the open row only gets a faint fill - its tile shows it's open; the mouse a fainter
-    // one (text-coloured, so it follows any theme)
-    background: zone == "into" || card-over ? T.accent.with-alpha(0.16) : on ? T.text.with-alpha(0.05) : ta.has-hover && !FDrag.on ? T.text.with-alpha(0.035) : transparent;
-    border-color: zone == "into" || card-over ? T.accent : transparent;
-    animate background, border-color { duration: 200ms; enabled: T.motion && !T.rgb-live; }
-    // 8 Dec 2026: the tile, the icon and the word fade with the row's fill (they jumped while the fill faded),
-    // like the Settings sidebar
-    property <bool> hov: ta.has-hover;
-    property <color> ink: root.hov ? T.text : T.muted;
-    animate ink { duration: 200ms; easing: ease-out; enabled: T.motion && !T.rgb-live; }
-    property <color> word: root.on || root.hov ? T.text : T.muted;
-    animate word { duration: 200ms; easing: ease-out; enabled: T.motion && !T.rgb-live; }
-    property <color> tile-bg: root.hov ? T.text.with-alpha(0.10) : T.text.with-alpha(0.06);
-    animate tile-bg { duration: 200ms; easing: ease-out; enabled: T.motion && !T.rgb-live; }
-    transform-scale: ta.pressed && !root.dragged ? 0.98 : 1;
-    animate transform-scale { duration: 90ms; enabled: T.motion; }
-    ta := TouchArea {
-        mouse-cursor: root.dragged ? MouseCursor.grabbing : MouseCursor.pointer;
-        changed has-hover => {
-            if (self.has-hover && root.menu-real) {
-                FEdit.hover = root.folder;
-            } else if (!self.has-hover && FEdit.hover == root.folder) {
-                FEdit.hover = "";
-            }
-        }
-        pointer-event(e) => {
-            if (e.button == PointerEventButton.left && e.kind == PointerEventKind.down) {
-                root.dragged = false;
-            }
-            if (e.button == PointerEventButton.left && e.kind == PointerEventKind.up && root.dragged) {
-                root.drag-end();
-            }
-            // right-click = the folder menu at the mouse
-            if (e.button == PointerEventButton.right && e.kind == PointerEventKind.up && root.menu-ok) {
-                fm.open(self.absolute-position.x + self.mouse-x, self.absolute-position.y + self.mouse-y);
-            }
-        }
-        moved => {
-            if (self.pressed && root.drag-ok) {
-                if (!root.dragged && (abs(self.mouse-y - self.pressed-y) > 6px || abs(self.mouse-x - self.pressed-x) > 6px)) {
-                    root.dragged = true;
-                    root.drag-start();
-                }
-                if (root.dragged) {
-                    FDrag.px = self.absolute-position.x + self.mouse-x;
-                    FDrag.py = self.absolute-position.y + self.mouse-y;
-                }
-            }
-        }
-        clicked => {
-            if (!root.dragged) {
-                root.clicked();
-            }
-        }
-    }
-    // Echo's folderCtx: right-click a folder - Echo's own dark menu (foldmenu.slint), opened by ta
-    fm := FolderMenu {
-        real: root.menu-real;
-        empty: root.menu-empty;
-        merge-to: root.merge-to;
-        act(k) => { root.folder-act(k); }
-    }
-    // reorder: a line where the folder would land
-    if root.zone == "before" || root.zone == "after": Rectangle {
-        x: 10px + (root.depth > 0 ? 15px + (root.depth - 1) * 16px : 0px);
-        y: root.zone == "before" ? -2px : parent.height - 1px;
-        width: parent.width - self.x - 6px;
-        height: 3px;
-        border-radius: self.height / 2;
-        background: T.accent;
-    }
-    HorizontalLayout {
-        padding-left: 13px + (root.depth > 0 ? 15px + (root.depth - 1) * 16px : 0px);
-        padding-right: 13px;
-        spacing: 13px;
-        // 29 Nov 2026: every icon in a 26 px tile, like the game icons; the open one's tile turns the
-        // accent (icon in on-accent, so light custom accents get a dark icon) and glows
-        tile := Rectangle {
-            width: 26px;
-            height: 26px;
-            y: (parent.height - self.height) / 2;
-            // only the page you're on glows (two lit items were too much); a picked filter /
-            // folder gets a quieter mark - a soft accent tile, no glow
-            property <bool> glow: root.on && root.page;
-            property <bool> soft: root.on && !root.page;
-            if tile.glow: Rectangle {
-                x: -3px;
-                y: -3px;
-                width: parent.width + 6px;
-                height: parent.height + 6px;
-                border-radius: T.r-m;
-                background: T.accent.with-alpha(0.22);
-            }
-            if tile.glow: Rectangle {
-                border-radius: T.r-s;
-                background: T.accent;
-                drop-shadow-blur: 14px;
-                drop-shadow-color: T.accent.with-alpha(0.45);
-            }
-            Rectangle {
-                border-radius: T.r-s;
-                clip: true;
-                background: root.has-img || tile.glow ? transparent : tile.soft ? T.accent.with-alpha(0.24) : root.initial != "" ? T.panel2 : root.tile-bg;
-                if root.has-img: Image {
-                    width: 26px;
-                    height: 26px;
-                    source: root.img;
-                    image-fit: cover;
-                }
-                if root.initial == "" && !root.has-img && root.fill-icon != "": Path {
-                    width: root.depth > 0 ? 15px : 16px;
-                    height: self.width;
-                    viewbox-width: 24;
-                    viewbox-height: 24;
-                    commands: root.fill-icon;
-                    fill: (tile.glow ? T.on-accent : tile.soft ? T.accent-text : root.ink).with-alpha(root.on ? 0.45 : 0.35);
-                    stroke-width: 0px;
-                }
-                if root.initial == "" && !root.has-img: Icon {
-                    width: root.depth > 0 ? 15px : 16px;
-                    height: self.width;
-                    commands: root.icon;
-                    stroke: tile.glow ? T.on-accent : tile.soft ? T.accent-text : root.ink;
-                }
-                if root.initial != "" && !root.has-img: Text {
-                    text: root.initial;
-                    font-size: T.fs-s;
-                    font-weight: 700 + T.fw;
-                    horizontal-alignment: center;
-                    vertical-alignment: center;
-                    color: T.accent-text;
-                }
-            }
-        }
-        if FEdit.rename != root.folder || root.folder == "": Text {
-            text: root.label;
-            vertical-alignment: center;
-            font-size: T.fs-m;
-            font-weight: 500 + T.fw;
-            overflow: elide;
-            horizontal-stretch: 1;
-            color: root.word;
-        }
-        if FEdit.rename == root.folder && root.folder != "": Rectangle {
-            horizontal-stretch: 1;
-            y: (parent.height - self.height) / 2;
-            height: 28px;
-            border-radius: T.r-s;
-            border-width: 1phx;
-            border-color: T.accent;
-            background: T.bg;
-            property <bool> done;
-            rn := TextInput {
-                selection-background-color: T.accent.with-alpha(0.45);
-                selection-foreground-color: T.text;
-                x: 8px;
-                width: parent.width - 16px;
-                text: root.label;
-                font-size: T.fs-m;
-                color: T.text;
-                vertical-alignment: center;
-                single-line: true;
-                init => {
-                    self.focus();
-                    self.select-all();
-                }
-                accepted => {
-                    parent.done = true;
-                    root.renamed(self.text);
-                    FEdit.rename = "";
-                    Focus.back(); // the box goes away, the keys go back to the page
-                }
-                key-pressed(e) => {
-                    if (e.text == Key.Escape) {
-                        parent.done = true;
-                        FEdit.rename = "";
-                        Focus.back();
-                        return accept;
-                    }
-                    reject
-                }
-                changed has-focus => {
-                    if (!self.has-focus && !parent.done) {
-                        parent.done = true;
-                        root.renamed(self.text);
-                        FEdit.rename = "";
-                    }
-                }
-            }
-        }
-        if count != "": Text {
-            text: root.count;
-            vertical-alignment: center;
-            font-size: T.fs-s;
-            color: on ? T.accent2 : T.dim;
-        }
-    }
 }
 
 // Echo's inline "new folder" box in the sidebar (Enter = make it, Esc / click away = cancel)
@@ -605,20 +342,6 @@ export component AppWindow inherits Window {
         : id == "folder" ? "M4.5 6h4.8l2 2.2h8.2a1.5 1.5 0 0 1 1.5 1.5v8.3a1.5 1.5 0 0 1-1.5 1.5h-15A1.5 1.5 0 0 1 3 18V7.5A1.5 1.5 0 0 1 4.5 6z"
         : def
     }
-    pure function nav-fill(id: string) -> string {
-        id == "home" ? "M9.5 14.5h5V20h-5z"
-        : id == "lib" ? "M10 9.2v5.6l4.6-2.8z"
-        : id == "set" ? "M14.5 10.2a2.2 2.2 0 1 0 0-4.4 2.2 2.2 0 0 0 0 4.4z M9.5 18.2a2.2 2.2 0 1 0 0-4.4 2.2 2.2 0 0 0 0 4.4z"
-        : id == "all" ? "M5.5 4h3.5a1.5 1.5 0 0 1 1.5 1.5V9A1.5 1.5 0 0 1 9 10.5H5.5A1.5 1.5 0 0 1 4 9V5.5A1.5 1.5 0 0 1 5.5 4z"
-        : id == "today" ? "M12 12V3.5A8.5 8.5 0 0 0 3.5 12z"
-        : id == "week" ? "M6 5h12a2 2 0 0 1 2 2v3H4V7a2 2 0 0 1 2-2z"
-        : id == "fav" ? "M12 3.1L14.53 9.42L21.32 9.87L16.09 14.23L17.76 20.83L12 17.2L6.24 20.83L7.91 14.23L2.68 9.87L9.47 9.42Z"
-        : id == "edited" ? "M6.5 8.6a2.1 2.1 0 1 0 0-4.2 2.1 2.1 0 0 0 0 4.2z M6.5 19.6a2.1 2.1 0 1 0 0-4.2 2.1 2.1 0 0 0 0 4.2z"
-        : id == "cloud" ? "M7 19a5 5 0 0 1-.7-9.95A6 6 0 0 1 17.8 9 4.5 4.5 0 0 1 17.5 19z"
-        : id == "shots" ? "M12 16.5a3.2 3.2 0 1 0 0-6.4 3.2 3.2 0 0 0 0 6.4z"
-        : id == "folder" ? "M4.5 6h4.8l2 2.2H3V7.5A1.5 1.5 0 0 1 4.5 6z"
-        : ""
-    }
     // 9 Nov, release: Echo's icon in the taskbar / Alt+Tab (was Windows' blank one); the exe's own icon
     // comes from build.rs (echo.ico, same picture)
     icon: @image-url("echo-icon.png");
@@ -627,12 +350,14 @@ export component AppWindow inherits Window {
     // Linux: Echo draws its own thin window edge (KWin / Mutter draw no shadow or edge round a frameless window);
     // Windows 11 draws its own (titlebar.rs window_edge). 8 Dec 2026, a tester: "it looks like it's just floating"
     in property <bool> edge-line;
+    property <bool> framed: root.win-max ? root.custom-frame : root.edge-line; // a grey line at the left edge: the window's own, or edge-max when it fills the screen
     // Linux: start a window drag only after the mouse moves 4 px with the button down (a drag on press hands the
     // pointer to the compositor, so the 2nd click of a double-click never arrived = no double-click maximize)
     in property <bool> drag-on-move: false;
     in property <bool> win-max; // was "maximized" (shadowed Window's builtin)
     in-out property <bool> fopen; // Echo's #fmenu (FilterLayer below)
-    in property <length> win-hh: 900px; // window height for the update card + Home (no layout binding loop)
+    property <bool> invite-room: Inv.on && !Upd.on && root.view == "home" && root.win-hh >= 640px; // not in a low window, the list needs it
+    in property <length> win-ww: 1290px; in property <length> win-hh: 900px; // window height for the update card + Home (no layout binding loop)
     callback win-act(string);               // "min" / "max" / "close" / "drag" / "resize:n|s|e|w|ne|nw|se|sw"
     no-frame: root.custom-frame;
     // fullscreen + Windows window mode: the whole window is see-through, the video window sits right behind it
@@ -701,12 +426,11 @@ export component AppWindow inherits Window {
     in-out property <string> view: "home";
     // bumped from Rust (main.rs on_pick_filter) after a folder / filter's rows are in: the card list jumps to the top
     in-out property <int> lib-top-seq;
-    // 9 Nov: mouse Back button = back to the page before (main.rs nav_back)
-    out property <string> prev-view: "home";
-    property <string> last-view: "home";
+    // where the window is, for the mouse's back and forward buttons (focus.rs, navstep.rs)
+    property <string> on-it: root.view == "home" ? Co.page : root.view == "settings" ? S.sec : root.view == "library" ? root.filter : "";
+    property <string> place: root.view + " " + root.on-it;
+    changed place => { Focus.moved(root.view, root.on-it); }
     changed view => {
-        root.prev-view = root.last-view;
-        root.last-view = root.view;
         if (root.view == "home") {
             HomeState.act("show"); // 12 Nov 2026: Home's player ready at once
         }
@@ -757,6 +481,10 @@ export component AppWindow inherits Window {
     // the editor shows the same mpv video in its stage
     // 11 Nov 2026: playing inside Home's picture - the video takes its top, strip + bar (66 + 57) its bottom
     property <bool> inl: Play.inline && !Play.full && !Ed.open;
+    // Home's player lies over the page, so it hides at once when Home is scrolled or left (the 0.4 s look closed it too late)
+    property <bool> home-left: root.inl && (root.view != "home" || Co.page != "");
+    out property <bool> inl-hidden: root.home-left || (root.inl && HomeState.scrolled);
+    changed home-left => { if (self.home-left && root.player-open) { Play.close(); } }
     // 12 Nov 2026: Home's paused clip was started (its ▶, a click on it, Space - main.rs sets inline-active): the
     // player's keys
     property <bool> inl-act: Play.inline && Play.inline-active && root.player-open;
@@ -851,7 +579,7 @@ export component AppWindow inherits Window {
         visible: !(root.player-open && Play.full && Play.video-window);
         // header = title bar: 52 px, empty space drags the window, double-click maximizes,
         // Echo's own minimize / maximize / close on the right
-        Rectangle {
+        tbar := Rectangle {
         height: 52px;
         // sketch D glow - a soft accent light from the top left, fading out to the right and down
         background: T.rail;
@@ -883,10 +611,18 @@ export component AppWindow inherits Window {
                 }
             }
         }
+        // what the state and the game may take: the window without everything on the bar that has a fixed size. Long ones
+        // pushed the window's own buttons off the edge in a narrow window (23 Dec 2026)
+        property <length> bar-room: root.win-ww - 412px - recbtn.width - savebtn.width - (Co.face ? 44px : 0px) - (root.custom-frame ? 147px : 24px) - (lost-on ? (lost-short ? 40px : lostw.preferred-width + 20px) : 0px);
+        property <bool> lost-on: root.rec-long-on && root.rec-lost >= 0;
+        // no room for the words next to the state and the game: only the number, its tip says the rest
+        property <bool> lost-short: root.win-ww < 1220px;
+        lostw := Text { visible: false; text: Tr.t("Lost frames") + ": " + root.rec-lost; font-size: T.fs-s; }
+        tohome := HomeMark { x: 16px; width: 36px + brandname.preferred-width; frame: root.custom-frame; home => { root.page("Home"); } drag => { root.win-act("drag"); } }
         HorizontalLayout {
             height: 52px;
             padding-left: 16px;
-            padding-right: root.custom-frame ? 0px : 24px;
+            padding-right: root.custom-frame ? 138px : 24px;
             spacing: 8px;
             // Echo's logo (moved up from the sidebar's brand row)
             Rectangle {
@@ -897,7 +633,8 @@ export component AppWindow inherits Window {
                 background: T.grad;
                 drop-shadow-blur: 14px;
                 drop-shadow-offset-y: 4px;
-                drop-shadow-color: T.accent.with-alpha(0.33);
+                drop-shadow-color: T.accent.with-alpha(tohome.has-hover ? 0.6 : 0.33);
+                animate drop-shadow-color { duration: 140ms; enabled: T.motion; }
                 // new logo (12 Nov 2026): ring + small arrow lined up on it (see-through, the "glass"), solid play
                 Rectangle {
                     width: 22px;
@@ -941,7 +678,7 @@ export component AppWindow inherits Window {
                 // 30 Nov 2026: as wide as the sidebar under it, so the line after the name sits right above the
                 // sidebar's right line (16 + logo 28 + 8 + this + 8 = 263)
                 width: 203px;
-                Text {
+                brandname := Text {
                     x: 0;
                     width: self.preferred-width;
                     height: parent.height;
@@ -962,8 +699,8 @@ export component AppWindow inherits Window {
             }
             // 29 Nov 2026: the status sits on the bar - a dot and text,
             // no pill; thin lines divide status | game | shortcuts
-            Rectangle {
-                width: min(bstl.preferred-width, 260px); // a long state ends in … instead of pushing Save clip off
+            bst := Rectangle {
+                width: min(bstl.preferred-width, 260px, max(40px, tbar.bar-room - (root.rec-game != "" ? 28px : 0px))); // a long state ends in …
                 bstl := HorizontalLayout {
                     // 18 px from the line on its left, the same as the lines on its right have
                     padding-left: 10px;
@@ -992,7 +729,7 @@ export component AppWindow inherits Window {
             if root.rec-game != "": BarSep { }
             // game chip (sketch D) - icon (or first letter), "FiveM · recording its window"
             if root.rec-game != "": Rectangle {
-                width: min(gml.preferred-width, 220px); // a long game name ends in …
+                width: min(gml.preferred-width, 220px, max(28px, tbar.bar-room - bst.width)); // a long game name ends in …, down to its icon
                 gml := HorizontalLayout {
                     padding-left: 4px;
                     padding-right: 4px;
@@ -1207,89 +944,35 @@ export component AppWindow inherits Window {
                     width: mmbody.width;
                     height: mmbody.height;
                     close-policy: close-on-click-outside;
-                    mmbody := Rectangle {
-                        width: 300px;
-                        height: mmvl.preferred-height;
-                        background: T.panel;
-                        border-radius: T.r-m;
-                        border-width: 1phx;
-                        border-color: T.line;
-                        drop-shadow-blur: 40px;
-                        drop-shadow-offset-y: 14px;
-                        drop-shadow-color: #000000bb;
-                        TouchArea { }
-                        mmvl := VerticalLayout {
-                            padding: 5px;
-                            MenuSwitchRow {
-                                on: root.rec-mic-use;
-                                text: Tr.t("Record my mic");
-                                sub: Tr.t("Your voice goes into clips on its own track.");
-                                toggled => {
-                                    root.rec-mic-use = !root.rec-mic-use;
-                                    S.set("mic", root.rec-mic-use ? "true" : "false");
-                                }
-                            }
-                            // open mic (off) or push-to-talk (on): the same switch as Settings > Audio
-                            MenuSwitchRow {
-                                on: root.rec-ptt;
-                                text: Tr.t("Push-to-talk");
-                                sub: Tr.t("Only record your mic while you hold the push-to-talk key (set it under Hotkeys)");
-                                toggled => {
-                                    root.rec-ptt = !root.rec-ptt;
-                                    S.set("push_to_talk", root.rec-ptt ? "true" : "false");
-                                }
-                            }
-                            VerticalLayout {
-                                padding: 10px;
-                                padding-top: 6px;
-                                spacing: 6px;
-                                HorizontalLayout {
-                                    Text {
-                                        text: Tr.t("Mic volume");
-                                        font-size: T.fs-m;
-                                        color: T.text;
-                                        horizontal-stretch: 1;
-                                    }
-                                    Text {
-                                        text: Math.round(mvs.v * 100) + " %";
-                                        font-family: "JetBrains Mono";
-                                        font-size: T.fs-s;
-                                        color: T.muted;
-                                        vertical-alignment: center;
-                                    }
-                                }
-                                mvs := ESlider {
-                                    value: root.rec-mic-vol;
-                                    lo: 0;
-                                    hi: 2;
-                                    step: 0.05;
-                                    commit(v) => {
-                                        root.rec-mic-vol = v;
-                                        S.set("mic_volume", v);
-                                    }
-                                    reset => {
-                                        root.rec-mic-vol = 1;
-                                        S.set("mic_volume", 1);
-                                    }
-                                }
-                            }
-                            Rectangle { height: 9px; Rectangle { y: 4px; height: 1phx; background: T.line; } }
-                            MenuRow {
-                                text: Tr.t("Audio settings…");
-                                clicked => {
-                                    micmenu.close();
-                                    root.rec-act("audioset");
-                                }
-                            }
+                    mmbody := MicMenu {
+                        mic-use: root.rec-mic-use;
+                        ptt: root.rec-ptt;
+                        vol: root.rec-mic-vol;
+                        set-mic(v) => {
+                            root.rec-mic-use = v;
+                            S.set("mic", v ? "true" : "false");
+                        }
+                        set-ptt(v) => {
+                            root.rec-ptt = v;
+                            S.set("push_to_talk", v ? "true" : "false");
+                        }
+                        set-vol(v) => {
+                            root.rec-mic-vol = v;
+                            S.set("mic_volume", v);
+                        }
+                        audio-settings => {
+                            micmenu.close();
+                            root.rec-act("audioset");
                         }
                     }
                 }
             }
             // the running recording's lost frames, like OBS's stats: quiet at 0, yellow from 1
-            if root.rec-long-on && root.rec-lost >= 0: Rectangle {
-                width: lostt.preferred-width + 12px;
+            if tbar.lost-on: Rectangle {
+                width: tbar.lost-short ? 32px : lostt.preferred-width + 12px;
                 lostt := Text {
-                    text: Tr.t("Lost frames") + ": " + root.rec-lost;
+                    text: tbar.lost-short ? root.rec-lost : lostw.text;
+                    horizontal-alignment: center;
                     font-size: T.fs-s;
                     color: root.rec-lost > 0 ? #f0a93a : T.muted;
                     vertical-alignment: center;
@@ -1318,49 +1001,22 @@ export component AppWindow inherits Window {
                     width: rmbody.width;
                     height: rmbody.height;
                     close-policy: close-on-click-outside;
-                    rmbody := Rectangle {
-                        width: 290px;
-                        height: rmvl.preferred-height;
-                        background: T.panel;
-                        border-radius: T.r-m;
-                        border-width: 1phx;
-                        border-color: T.line;
-                        drop-shadow-blur: 40px;
-                        drop-shadow-offset-y: 14px;
-                        drop-shadow-color: #000000bb;
-                        TouchArea { }
-                        rmvl := VerticalLayout {
-                            padding: 5px;
-                            MenuSwitchRow {
-                                on: root.rec-auto;
-                                text: Tr.t("Record whole games");
-                                sub: Tr.t("Starts when a game opens and saves when it closes.");
-                                // stays open, so the switch is seen moving
-                                toggled => {
-                                    root.rec-auto = !root.rec-auto;
-                                    S.set("auto_record", root.rec-auto ? "true" : "false");
-                                }
-                            }
-                            // 8 Dec 2026: the privacy key's pause, without a key - a plain button (was a switch: it could
-                            // be switched on with nothing recording, and it flicked back): Pause while it records,
-                            // Resume while paused, greyed out otherwise
-                            MenuRow {
-                                text: root.rec-paused ? Tr.t("Resume recording") : Tr.t("Pause recording");
-                                dim: !root.rec-can-pause;
-                                clicked => {
-                                    recmenu.close();
-                                    root.rec-paused = !root.rec-paused;
-                                    root.rec-act("pause");
-                                }
-                            }
-                            Rectangle { height: 9px; Rectangle { y: 4px; height: 1phx; background: T.line; } }
-                            MenuRow {
-                                text: Tr.t("Recording settings…");
-                                clicked => {
-                                    recmenu.close();
-                                    root.rec-act("recset");
-                                }
-                            }
+                    rmbody := RecMenu {
+                        auto: root.rec-auto;
+                        paused: root.rec-paused;
+                        can-pause: root.rec-can-pause;
+                        set-auto(v) => {
+                            root.rec-auto = v;
+                            S.set("auto_record", v ? "true" : "false");
+                        }
+                        pause => {
+                            recmenu.close();
+                            root.rec-paused = !root.rec-paused;
+                            root.rec-act("pause");
+                        }
+                        rec-settings => {
+                            recmenu.close();
+                            root.rec-act("recset");
                         }
                     }
                 }
@@ -1373,24 +1029,21 @@ export component AppWindow inherits Window {
                 tip: Tr.t(root.rec-tip != "" ? root.rec-tip : "Save the last moments now");
                 clicked => { root.rec-act("save"); }
             }
+            if Co.face: CoMe { }
             if root.custom-frame: Rectangle {
                 width: 1phx;
                 height: 18px;
                 y: (parent.height - self.height) / 2;
                 background: T.line;
             }
-            if root.custom-frame: WinBtn {
-                kind: "min";
-                clicked => { root.win-act("min"); }
-            }
-            if root.custom-frame: WinBtn {
-                kind: root.win-max ? "restore" : "max";
-                clicked => { root.win-act("max"); }
-            }
-            if root.custom-frame: WinBtn {
-                kind: "close";
-                clicked => { root.win-act("close"); }
-            }
+        }
+        // the window's own buttons sit on the right edge by themselves: nothing on the bar can push them out
+        if root.custom-frame: HorizontalLayout {
+            x: parent.width - 138px;
+            width: 138px;
+            WinBtn { kind: "min"; clicked => { root.win-act("min"); } }
+            WinBtn { kind: root.win-max ? "restore" : "max"; clicked => { root.win-act("max"); } }
+            WinBtn { kind: "close"; clicked => { root.win-act("close"); } }
         }
         }
         HorizontalLayout {
@@ -1447,7 +1100,7 @@ export component AppWindow inherits Window {
                             border-radius: self.height / 2;
                             x: parent.sel == 0 ? pw0.x + (pw0.width - pw0.text-width) / 2 : parent.sel == 2 ? pw2.x + (pw2.width - pw2.text-width) / 2 : pw1.x + (pw1.width - pw1.text-width) / 2;
                             width: parent.sel == 0 ? pw0.text-width : parent.sel == 2 ? pw2.text-width : pw1.text-width;
-                            background: @linear-gradient(90deg, T.g0 0%, T.g2 100%);
+                            background: T.bar;
                             animate x, width { duration: 240ms; easing: cubic-bezier(0.3, 0.7, 0.2, 1); enabled: T.motion; }
                         }
                     }
@@ -1466,29 +1119,52 @@ export component AppWindow inherits Window {
                     // (The Flickable clips by itself. In a short window, when the list is scrolled, a row cut at this
                     // edge sat right under Settings with no line between them, so it looked like it overlapped
                     // Settings. A line + a short fade at the edge, shown only while scrolled, fix that - 10 Nov 2026)
-                    Rectangle {
+                    navbox := TouchArea {
                         vertical-stretch: 1;
-                        // not in Settings: its Discord line reaches past this box (the lists clip themselves)
-                        clip: root.view != "settings";
+                        // Community's own list stands here on Home
+                        property <bool> co: Co.on && root.view == "home";
+                    // from the window's edge to the sidebar's line (the open row's light starts at the edge)
                     navfl := Flickable {
-                        width: parent.width;
+                        width: parent.width + 24px - 1px;
                         height: parent.height;
                         // Settings has its own list here (SettingsNav below); the clips list fades out for it
-                        x: root.view == "settings" ? -10px : 0px;
-                        opacity: root.view == "settings" ? 0 : 1;
+                        x: root.view == "settings" || navbox.co ? -22px : -12px;
+                        opacity: root.view == "settings" || navbox.co ? 0 : 1;
                         animate x, opacity { duration: 180ms; easing: ease-out; enabled: T.motion; }
                         visible: self.opacity > 0.01;
-                        content-height: max(min(self.height, navcol.preferred-height), navcol.min-height);
+                        content-height: self.height + (self.hidden > 8px ? self.hidden : 0px);
                         // a window made taller: no empty room under the last row
                         changed height => { self.content-y = min(0px, max(self.height - self.content-height, self.content-y)); }
                         // mouse drags move folders (FDrag), not the list - the wheel still scrolls
                         interactive: false;
+                        // in a low window the rows move closer first (by the window's height alone, a new folder
+                        // never moves them), only then the list scrolls
+                        property <float> air: max(0, min(1, (self.height - 420px) / 80px));
+                        property <length> open-y: -100px;
+                        property <length> hidden: max(0px, navcol.min-height + 8px - self.height);
+                        property <length> below: self.hidden > 8px ? max(0px, self.hidden + self.content-y) : 0px;
+                        // the open row stays in sight, with a bit of the list around it
+                        function reveal(top: length, h: length) {
+                            self.open-y = top;
+                            self.content-y = min(0px, max(-self.hidden, max(min(self.content-y, 30px - top), self.height - top - h - 30px)));
+                        }
+                        RowEdge {
+                            x: root.framed ? 1phx : 0; // next to the window's own line, not under it
+                            y: navfl.open-y - 9px;
+                            height: 50px + 8px * navfl.air;
+                            shown: root.view == "library" || root.view == "shots";
+                            slide: navslide.running;
+                            colorize: navfl.edge-game ? navfl.edge : T.accent;
+                        }
+                        property <bool> edge-game;
+                        property <color> edge;
+                        navslide := Timer { interval: 400ms; running: false; triggered => { self.running = false; } }
                         navcol := VerticalLayout {
+                            x: 12px;
+                            width: parent.width - 23px;
                             alignment: start;
-                            spacing: 2px;
-                            for n in root.nav: VerticalLayout {
-                                // the room above a header gives way first when the window is a little too short
-                                if n.section != "": Rectangle { min-height: 10px; preferred-height: 22px; max-height: 22px; }
+                            for n[ni] in root.nav: nrow := VerticalLayout {
+                                if n.section != "": Rectangle { height: (ni == 0 ? 6px : 8px) + 10px * navfl.air; }
                                 // .navlbl: letter-spaced, padding 16 12 6
                                 if n.section != "": Rectangle {
                                     // drop a sub-folder here = back to the top level
@@ -1544,10 +1220,17 @@ export component AppWindow inherits Window {
                                     depth: 0;
                                     made(t) => { root.folder-new("", t); }
                                 }
-                                NavBtn {
+                                nbtn := NavBtn {
+                                    height: 32px + 8px * navfl.air;
+                                    property <length> in-list: nrow.y + self.y;
+                                    changed on => { if (self.on) { navslide.running = true; navfl.edge-game = n.lit; navfl.edge = n.lit-a; navfl.reveal(self.in-list, self.height); } }
+                                    changed in-list => { if (self.on) { navfl.reveal(self.in-list, self.height); } }
+                                    init => { if (self.on) { navfl.edge-game = n.lit; navfl.edge = n.lit-a; navfl.reveal(self.in-list, self.height); } }
+                                    lit: n.lit;
+                                    lit-a: n.lit-a;
+                                    lit-b: n.lit-b;
                                     label: n.folder == "" && n.initial != "#" ? Tr.t(n.label) : n.label;
                                     icon: root.nav-icon(n.depth > 0 ? "folder" : n.id, n.icon);
-                                    fill-icon: root.nav-fill(n.depth > 0 ? "folder" : n.id);
                                     count: n.count;
                                     initial: n.initial;
                                     has-img: n.has-img;
@@ -1594,6 +1277,7 @@ export component AppWindow inherits Window {
                                         FDrag.target = "";
                                     }
                                 }
+                                Rectangle { height: 2px; }
                                 if FEdit.new-on && FEdit.parent == n.folder && n.folder != "": NewFolderBox {
                                     depth: n.depth + 1;
                                     made(t) => { root.folder-new(n.folder, t); }
@@ -1609,67 +1293,27 @@ export component AppWindow inherits Window {
                         leave => { sp.focus-page(); }
                         spot: Tour.step == 4 ? "cloud" : Tour.step == 5 ? "storage" : "";
                     }
-                    // scrolled: a short fade + a line at the top edge (fades in over the first 16px of scroll)
-                    if navfl.content-y < 0 && root.view != "settings": Rectangle {
-                        y: 0;
-                        height: 16px;
-                        opacity: min(1, -navfl.content-y / 16px);
-                        background: @linear-gradient(180deg, T.rail 0%, T.rail.with-alpha(0) 100%);
-                        Rectangle {
-                            y: 0;
-                            height: 1phx;
-                            background: T.line;
-                        }
-                    }
-                    // 11 Nov 2026: in a short window Cloud / Screenshots / the folders sat under the status card
-                    // with nothing showing that the list scrolls. More below: a fade at the bottom edge; and a thin bar
-                    // on the right (drag it, or use the wheel anywhere on the list)
-                    if root.view != "settings" && navcol.min-height > navfl.height + 8px && navfl.content-y > navfl.height - navcol.min-height + 1px: Rectangle {
-                        y: parent.height - self.height;
-                        height: 22px;
-                        background: @linear-gradient(180deg, T.rail.with-alpha(0) 0%, T.rail 100%);
-                    }
-                    if root.view != "settings" && navcol.min-height > navfl.height + 8px: Rectangle {
-                        // (up to 8px over is only the last row's own empty edge: a bar for that did nothing)
-                        property <length> room: navcol.min-height - navfl.height;
-                        property <length> bar-h: max(28px, parent.height * navfl.height / navcol.min-height);
-                        x: parent.width - 6px;
-                        width: 6px;
+                    if root.view != "settings" && !navbox.co: SideFade { x: -12px; width: parent.width + 23px; y: 0; top: true; more: -navfl.content-y; }
+                    if root.view != "settings" && !navbox.co: SideFade { x: -12px; width: parent.width + 23px; y: parent.height - self.height; more: navfl.below; }
+                    // (up to 8px over is only the last row's own empty edge: a bar for that did nothing)
+                    if Co.on: CoSide { framed: root.framed; x: -12px; width: parent.width + 24px - 1px; height: parent.height; shown: navbox.co; visible: root.view == "home"; }
+                    if root.view != "settings" && !navbox.co && navfl.hidden > 8px: SideBar {
+                        x: parent.width - 3px;
                         y: 0;
                         height: parent.height;
-                        Rectangle {
-                            x: 2px;
-                            width: 3px;
-                            y: (parent.height - parent.bar-h) * (-navfl.content-y / max(1px, parent.room));
-                            height: parent.bar-h;
-                            border-radius: self.width / 2;
-                            background: sbta.has-hover || sbta.pressed ? T.muted : T.line;
-                        }
-                        sbta := TouchArea {
-                            x: -4px;
-                            width: 10px;
-                            mouse-cursor: default;
-                            property <length> y0;
-                            property <length> c0;
-                            pointer-event(e) => {
-                                if (e.kind == PointerEventKind.down) {
-                                    self.y0 = self.mouse-y;
-                                    self.c0 = navfl.content-y;
-                                }
-                            }
-                            moved => {
-                                if (self.pressed) {
-                                    navfl.content-y = max(-parent.room, min(0px, self.c0 - (self.mouse-y - self.y0) * parent.room / max(1px, parent.height - parent.bar-h)));
-                                }
-                            }
-                        }
+                        view: navfl.height;
+                        room: navfl.hidden;
+                        pos: -navfl.content-y;
+                        near: navbox.has-hover;
+                        go(p) => { navfl.content-y = -p; }
                     }
                     }
                     // #updcard (Echo: above the status card, margin-bottom 8)
                     if Upd.on: UpdCard {
                         win-h: root.win-hh; // set from Rust (titlebar.rs): root.height here was a binding loop
                     }
-                    if Upd.on: Rectangle { height: 4px; } // + the column spacing (2 + 2) = Echo's margin-bottom 8
+                    if root.invite-room: InviteCard { }
+                    if Upd.on || root.invite-room: Rectangle { height: 4px; } // + the column spacing (2 + 2) = Echo's margin-bottom 8
                     // the status card (where Echo shows the recorder). 29 Nov 2026: no box - a hairline on top, the state + a time that is the theme colour while it
                     // records, the space as the player's slanted ticks, Echo Profile as a plain line
                     stcard := Rectangle {
@@ -2011,11 +1655,13 @@ export component AppWindow inherits Window {
                     Rectangle {
                     vertical-stretch: 1;
                     HomePage {
-                        visible: root.view == "home";
+                        visible: root.view == "home" && Co.page == "";
                         width: parent.width;
                         height: parent.height;
                         win-h: root.win-hh; // set from Rust (titlebar.rs): root.height here was a binding loop
                     }
+                    if root.view == "home" && Co.page != "" && Co.state != "person": CoPage { width: parent.width; height: parent.height; }
+                    if root.view == "home" && Co.page != "" && Co.state == "person": PageView { width: parent.width; height: parent.height; }
                     // Screenshots page
                     if root.view == "shots": ShotsPage {
                         width: parent.width;
@@ -2126,15 +1772,17 @@ export component AppWindow inherits Window {
                             }
                             // .searchbox (the Ctrl F keys on its right, like the Settings search)
                             // the box's edge lights up a little under the mouse, like the site's copy of the app
+                            // narrower when a long language needs the room: the toolbar pushed every page past the window's edge
                             shov := TouchArea {
-                                width: 250px;
+                                min-width: 150px;
+                                preferred-width: 250px;
+                                max-width: 250px;
                                 height: 36px;
                                 Rectangle {
-                                    width: 250px;
                                     height: 36px;
                                     border-radius: T.r-m;
-                                    // solid and without a glow: a glow behind a see-through box filled it with violet
-                                    background: T.panel;
+                                    // the page shows through a little. No glow: one behind a see-through box filled it with violet
+                                    background: T.panel.with-alpha(0.45);
                                     border-width: 1phx;
                                     border-color: sti.has-focus ? T.accent : shov.has-hover ? T.line.mix(T.text, 0.9) : T.line;
                                     animate border-color { duration: 120ms; enabled: T.motion; }
@@ -2150,12 +1798,7 @@ export component AppWindow inherits Window {
                                         commands: Ic.search;
                                         stroke: T.dim;
                                     }
-                                    if sti.text == "" && !sti.has-focus: HorizontalLayout {
-                                        x: parent.width - self.preferred-width - 7px;
-                                        spacing: 3px;
-                                        Kbd { y: (parent.height - self.height) / 2; text: "Ctrl"; }
-                                        Kbd { y: (parent.height - self.height) / 2; text: "F"; }
-                                    }
+                                    if shov.width > 230px: FindKeys { x: parent.width - self.width - 7px; width: self.preferred-width; on: sti.text == "" && !sti.has-focus; }
                                     if sti.text == "": Text {
                                         x: 34px;
                                         text: Tr.t("Search clips…");
@@ -2272,7 +1915,7 @@ export component AppWindow inherits Window {
                             width: max(160px, sortbtn.width);
                             // its own height, so Slint counts clicks on the rows as inside the popup
                             height: spl.preferred-height;
-                            Rectangle {
+                            MenuIn {
                                 background: T.panel;
                                 border-radius: T.r-l;
                                 border-width: 1phx;
@@ -2280,6 +1923,7 @@ export component AppWindow inherits Window {
                                 drop-shadow-blur: 40px;
                                 drop-shadow-offset-y: 14px;
                                 drop-shadow-color: #000000aa;
+                                EdgeLight { radius: parent.border-radius; panel: T.panel; accent: T.accent; }
                                 spl := VerticalLayout {
                                     padding: 6px;
                                     MenuRow {
@@ -2346,7 +1990,9 @@ export component AppWindow inherits Window {
                         property <int> top-seq: root.lib-top-seq;
                         changed top-seq => { cards-lv.content-y = 0; }
                         cards-lv := ListView {
-                            for r in root.rows: Rectangle {
+                            vertical-scrollbar-policy: always-off; // the slim one below
+                            for r[i] in root.rows: Rectangle {
+                                RowSpot { i: i; on: parent.absolute-position.y - cards-lv.absolute-position.y; high: parent.height; card: root.list-view ? 101px : grid.card-h; gap: grid.gap; }
                                 // .group: padding-top 18, h2 (~21 px) + 12 below; rows: gap only BETWEEN rows of a group
                                 height: r.header != "" ? 70px : (root.list-view ? 101px : grid.card-h) + (r.last ? 0 : grid.gap);
                                 // a day band: a soft fade from the left, the title and the count; 16 px above it, 18 below
@@ -2411,6 +2057,7 @@ export component AppWindow inherits Window {
                                 }
                             }
                         }
+                        if root.rows.length > 0: ListBar { x: parent.width - self.width - 5px; page: parent.height; rows: root.rows.length; card: root.list-view ? 101px : grid.card-h; gap: grid.gap; guess: cards-lv.content-height; list-y <=> cards-lv.content-y; }
                         // .empty
                         if root.rows.length == 0: VerticalLayout {
                             alignment: center;
@@ -2540,7 +2187,8 @@ export component AppWindow inherits Window {
             width: max(280px, min(mvl.preferred-width, 440px));
             close-policy: close-on-click-outside;
             init => { nf.text = ""; }
-            Rectangle {
+            MenuIn {
+                up: true;
                 background: T.panel;
                 border-radius: T.r-l;
                 border-width: 1phx;
@@ -2548,6 +2196,7 @@ export component AppWindow inherits Window {
                 drop-shadow-blur: 40px;
                 drop-shadow-offset-y: 14px;
                 drop-shadow-color: #000000aa;
+                EdgeLight { radius: parent.border-radius; panel: T.panel; accent: T.accent; }
                 TouchArea { }
                 Flickable {
                     // no drag-scroll inside a PopupWindow: its delayed press reached the cards behind (see FilterPanel)
@@ -2569,7 +2218,7 @@ export component AppWindow inherits Window {
                             visible: n.folder != "";
                             height: n.folder != "" ? 36px : 0px;
                             MenuRow {
-                                text: n.label;
+                                icon: Ic.folder; text: n.label;
                                 right: n.count;
                                 clicked => {
                                     mpop.close();
@@ -2578,7 +2227,7 @@ export component AppWindow inherits Window {
                             }
                         }
                         MenuRow {
-                            text: Tr.t("Main folder (no folder)");
+                            icon: Ic.folder; text: Tr.t("Main folder (no folder)");
                             clicked => {
                                 mpop.close();
                                 root.move-picked("");
@@ -2817,7 +2466,7 @@ export component AppWindow inherits Window {
         width: root.inl ? HomeState.hero-w : root.width;
         height: root.inl ? HomeState.hero-h : root.height;
         // 12 Nov 2026: hidden while Home is scrolled down (it is drawn over the page and would cover the top bar)
-        visible: root.player-open && !Ed.open && !Ed.opening && !(root.inl && HomeState.scrolled) && !(Ecm.open && Ecm.pv-row >= 0); // Edit goes straight to the editor (11 Nov 2026); the Storage window's small player shows it instead (29 Nov 2026)
+        visible: root.player-open && !Ed.open && !Ed.opening && !root.inl-hidden && !(Ecm.open && Ecm.pv-row >= 0); // Edit goes straight to the editor (11 Nov 2026); the Storage window's small player shows it instead (29 Nov 2026)
         vx: root.video-x - self.x;
         vy: root.video-y - self.y;
         vw: root.video-w;
@@ -2842,6 +2491,7 @@ export component AppWindow inherits Window {
         visible: Ed.open;
         win-pad: root.custom-frame && !Play.full && !root.win-max ? 3 * 46px : 0;
         win-drag: root.custom-frame && !Play.full;
+        drag-on-move: root.drag-on-move;
         win-act(k) => { root.win-act(k); }
     }
 
@@ -2917,6 +2567,7 @@ export component AppWindow inherits Window {
     }
     // Echo's #fmenu: the filter panel under the Filter button. Own layer instead of a PopupWindow (see fbtn); the
     // backdrop closes it on a click outside and swallows that click (it never reaches a card).
+    Closing { open: root.fopen && root.view == "library" && !root.player-open; }
     if root.fopen && root.view == "library" && !root.player-open: Rectangle {
         x: 0;
         y: 0;
@@ -2927,7 +2578,7 @@ export component AppWindow inherits Window {
         }
         FilterPanel {
             x: min(fbtn.absolute-position.x, root.width - self.width - 12px);
-            y: fbtn.absolute-position.y + 38px;
+            y: fbtn.absolute-position.y + 38px + self.dy;
             max-h: max(160px, min(root.height * 0.7, root.height - self.y - 12px));
             lines: root.flines;
             toggle(g, k) => { root.ftoggle(g, k); }
@@ -2952,6 +2603,10 @@ export component AppWindow inherits Window {
         height: root.height;
     }
     // Echo's #notes (z 140) sit UNDER the dialog's dim (#confirm z 400)
+    if Ch.open: ChoiceLayer { x: 0; y: root.top-bar-h; width: root.width; height: root.height - root.top-bar-h; }
+    if Pg.fans-state != "" && Pg.open: FansLayer { x: 0; y: root.top-bar-h; width: root.width; height: root.height - root.top-bar-h; }
+    if Md.step > 0: ModLayer { x: 0; y: root.top-bar-h; width: root.width; height: root.height - root.top-bar-h; }
+    if Po.step > 0: PostLayer { x: 0; y: root.top-bar-h; width: root.width; height: root.height - root.top-bar-h; }
     ToastLayer {
         x: 0;
         y: 0;
@@ -2968,6 +2623,7 @@ export component AppWindow inherits Window {
         height: root.height - root.top-bar-h;
     }
 
+    PersonTipLayer { width: 100%; height: 100%; }
     BadgeTipLayer { width: 100%; height: 100%; }
     TipLayer {
         x: 0;
@@ -3188,9 +2844,16 @@ export component AppWindow inherits Window {
         }
     }
     // the thin window edge (Linux; drawn over everything, takes no clicks)
+    // solid: see-through, the light of the open row in the sidebar shone through it and the line was gone there
     if root.edge-line && !root.win-max && !Play.full: Rectangle {
         border-width: 1phx;
-        border-color: T.text.with-alpha(0.16);
+        border-color: T.bg.mix(T.text, 0.84);
+    }
+    // filling the screen there is no window line: only the left one, so the open row's light has the same edge there
+    if root.framed && root.win-max && !Play.full: Rectangle {
+        x: 0;
+        width: 1phx;
+        background: T.bg.mix(T.text, 0.84);
     }
     // resize edges (frameless window, not when maximized / fullscreen)
     if root.custom-frame && !root.win-max && !Play.full: Rectangle {
@@ -3203,4 +2866,6 @@ export component AppWindow inherits Window {
         Edge { dir: "sw"; x: 0; y: parent.height - 8px; width: 8px; height: 8px; go(d) => { root.win-act("resize:" + d); } }
         Edge { dir: "se"; x: parent.width - 8px; y: parent.height - 8px; width: 8px; height: 8px; go(d) => { root.win-act("resize:" + d); } }
     }
+    if Cc.full: CoFull { }   // a Community clip over the whole screen
+    MenuOut { }
 }

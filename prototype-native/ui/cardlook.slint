@@ -1,0 +1,236 @@
+// Settings > Cloud > Share links: what the card of my links shows in Discord. The switches, and a small drawing of the card that
+// follows them; the real card is made by the server (cloud/src/linkcard.js), the website's Settings page draws the same one.
+import { T, SSwitch } from "theme.slint";
+import { CoImg } from "community_parts.slint";
+import { MeIc } from "me_icons.slint";
+import { Tr } from "i18n.slint";
+
+// one switch of the card, like every other row in Settings: the words on the left, the switch on the right
+component CardTick inherits Rectangle {
+    in property <string> text;
+    in property <bool> on;
+    callback toggled(bool);
+    height: 38px;
+    Rectangle { y: 0; height: 1phx; background: T.line; }
+    ta := TouchArea { mouse-cursor: pointer; clicked => { root.toggled(!root.on); } }
+    HorizontalLayout {
+        spacing: 12px;
+        Text {
+            horizontal-stretch: 1;
+            text: root.text;
+            font-size: T.fs-m;
+            color: ta.has-hover ? T.text : T.text.mix(T.muted, 0.7);
+            vertical-alignment: center;
+            overflow: elide;
+        }
+        VerticalLayout {
+            alignment: center;
+            SSwitch { on: root.on; toggled(v) => { root.toggled(v); } }
+        }
+    }
+}
+
+component Small inherits Text {
+    font-size: T.fs-xs;
+    color: #a5a8ae;
+    overflow: elide;
+}
+
+component Knob inherits Rectangle {
+    in property <string> text;
+    width: min(t.preferred-width + 20px, 150px);
+    height: 24px;
+    border-radius: T.r-s;
+    background: #3f4147;
+    t := Text {
+        x: 10px;
+        width: parent.width - 20px;
+        text: root.text;
+        font-size: T.fs-xs;
+        color: #dbdee1;
+        vertical-alignment: center;
+        overflow: elide;
+    }
+}
+
+// Discord's own colours: the drawing looks the same in every theme of Echo. The card's own words are English, as on the real one.
+component CardPic inherits Rectangle {
+    in property <string> mode;   // banner, colours or basic
+    in property <bool> own;      // the banner is one I uploaded: my name and picture stand under it, not on it
+    in property <int> strip: -1; // the banner itself, as the server sends it to Discord; until it's here a drawing stands in
+    in property <int> face: -1;  // my picture
+    in property <string> name;
+    in property <color> tint;
+    in property <string> clip-name;
+    in property <string> clip-game;
+    in property <string> clip-time;
+    in property <image> clip-pic;
+    in property <bool> who;
+    in property <bool> game;
+    in property <bool> time;
+    in property <bool> about;
+    in property <bool> follow;
+    in property <bool> echo;
+    property <bool> big: root.mode != "basic";
+    property <bool> under: root.who && (root.mode == "colours" || root.own);
+    property <string> line: (root.under ? root.name : "")
+        + (root.game && root.clip-game != "" ? (root.under ? " · " : "") + root.clip-game : "")
+        + (root.time ? ((root.game && root.clip-game != "") || root.under ? " · " : "") + root.clip-time : "");
+    height: col.preferred-height;
+    border-radius: T.r-s;
+    clip: true;
+    background: #2b2d31;
+    Rectangle {
+        x: 0;
+        width: 4px;
+        background: root.tint;
+    }
+    col := VerticalLayout {
+        padding: 12px;
+        padding-left: 16px;
+        spacing: 9px;
+        if root.mode == "banner": Rectangle {
+            height: self.width * 220 / 1132;
+            border-radius: T.r-s;
+            clip: true;
+            border-width: real.has ? 0px : 1phx;
+            border-color: root.tint;
+            background: @linear-gradient(100deg, root.tint.mix(#111111, 0.55) 0%, root.tint.mix(#111111, 0.3) 100%);
+            if root.who && !root.own && !real.has: CoImg { x: 11px; width: 32px; height: 32px; round: 16px; i: root.face; }
+            if root.who && !root.own && !real.has: Text {
+                x: 54px;
+                width: parent.width - 66px;
+                text: root.name;
+                font-size: T.fs-l;
+                font-weight: 700;
+                color: white;
+                overflow: elide;
+            }
+            real := CoImg { width: 100%; height: 100%; round: T.r-s; i: root.strip; }
+        }
+        HorizontalLayout {
+            spacing: 10px;
+            VerticalLayout {
+                horizontal-stretch: 1;
+                alignment: start;
+                spacing: 2px;
+                Text {
+                    text: root.clip-name;
+                    font-size: T.fs-m;
+                    font-weight: 700;
+                    color: #dbdee1;
+                    overflow: elide;
+                }
+                if root.big && root.line != "": Small { text: root.line; }
+                if root.about || !root.big: Small { text: Tr.t("What I wrote about it"); }
+            }
+            if root.big && root.under: Rectangle {
+                width: 40px;
+                height: 40px;
+                border-radius: T.r-s;
+                clip: true;
+                background: root.tint;
+                CoImg { width: 100%; height: 100%; round: T.r-s; i: root.face; }
+            }
+        }
+        Rectangle {
+            height: self.width * 9 / 16;
+            border-radius: T.r-s;
+            clip: true;
+            background: #1a1b1e;
+            Image { width: 100%; height: 100%; source: root.clip-pic; image-fit: cover; }
+            Rectangle {
+                width: 44px;
+                height: 44px;
+                border-radius: self.width / 2;
+                background: #00000099;
+                Path {
+                    x: 12px;
+                    width: 22px;
+                    height: 22px;
+                    viewbox-width: 24;
+                    viewbox-height: 24;
+                    commands: MeIc.play;
+                    fill: white;
+                }
+            }
+        }
+        if root.big && (root.follow || root.echo): HorizontalLayout {
+            spacing: 6px;
+            alignment: start;
+            if root.follow: Knob { text: root.who ? "Follow " + root.name : "Follow"; }
+            if root.echo: Knob { text: "Get Echo"; }
+        }
+        if root.big && root.echo: Small {
+            text: "Clipped with Echo, free game clipping with no ads";
+            wrap: word-wrap;
+        }
+    }
+}
+
+// The whole row: the choice and its switches on the left, the card they make on the right. The choice's buttons come in as children
+export component CardBox inherits Rectangle {
+    in property <string> title;
+    in property <string> said;
+    in property <bool> has;      // the server knows the switches
+    in property <string> mode <=> pic.mode;
+    in property <bool> own <=> pic.own;
+    in property <int> strip <=> pic.strip;
+    in property <int> face <=> pic.face;
+    in property <string> name <=> pic.name;
+    in property <color> tint <=> pic.tint;
+    in property <string> clip-name;
+    in property <string> clip-game;
+    in property <string> clip-time;
+    in property <image> clip-pic <=> pic.clip-pic;
+    in property <bool> who;
+    in property <bool> game;
+    in property <bool> time;
+    in property <bool> about;
+    in property <bool> follow;
+    in property <bool> echo;
+    callback part(string, bool);
+    // as tall as the card with everything on it: a part that's switched off leaves the rows below where they are
+    property <length> tall: max(lay.preferred-height, root.has && root.mode != "basic" ? full.height : 0px);
+    height: root.tall;
+    animate height { duration: 200ms; easing: cubic-bezier(0.2, 0.8, 0.2, 1); enabled: T.motion; }
+    full := CardPic { visible: false; width: pic.width; mode: "banner"; own: root.own; name: root.name; clip-name: "A"; clip-game: "A"; clip-time: "0:24"; who: true; game: true; time: true; about: true; follow: true; echo: true; }
+    lay := HorizontalLayout {
+        y: 0;
+        height: self.preferred-height;
+        spacing: 36px;
+        VerticalLayout {
+            horizontal-stretch: 1;
+            alignment: start;
+            Text { text: root.title; font-size: T.fs-m; font-weight: 600 + T.fw; color: T.text; wrap: word-wrap; }
+            Rectangle { height: 10px; }
+            HorizontalLayout { alignment: start; @children }
+            Rectangle { height: 8px; }
+            Text { text: root.said; font-size: T.fs-s; color: T.muted; wrap: word-wrap; }
+            Rectangle { height: 14px; }
+            if root.has && root.mode != "basic": VerticalLayout {
+                CardTick { text: Tr.t("Name and picture"); on: root.who; toggled(v) => { root.part("who", v); } }
+                CardTick { text: Tr.t("Game"); on: root.game; toggled(v) => { root.part("game", v); } }
+                CardTick { text: Tr.t("Length and fps"); on: root.time; toggled(v) => { root.part("time", v); } }
+                CardTick { text: Tr.t("Description"); on: root.about; toggled(v) => { root.part("about", v); } }
+                CardTick { text: Tr.t("Follow button"); on: root.follow; toggled(v) => { root.part("follow", v); } }
+                CardTick { text: Tr.t("Get Echo button"); on: root.echo; toggled(v) => { root.part("echo", v); } }
+            }
+        }
+        VerticalLayout {
+            alignment: start;
+            pic := CardPic {
+                width: clamp(root.width * 0.38, 250px, 340px);
+                clip-name: root.clip-name != "" ? root.clip-name : Tr.t("My clip");
+                clip-game: root.clip-game != "" ? root.clip-game : "Minecraft";
+                clip-time: root.clip-time != "" ? root.clip-time : "0:24 · 120 fps";
+                who: root.who || !root.has;
+                game: root.game || !root.has;
+                time: root.time || !root.has;
+                about: root.about || !root.has;
+                follow: root.follow || !root.has;
+                echo: root.echo || !root.has;
+            }
+        }
+    }
+}

@@ -1,0 +1,73 @@
+// Small things about movement that theme.slint and every page share: whether things move at all, how a small menu opens, and what
+// counts as a quick double click. theme.slint hands them on, so a page takes them from there like the rest.
+
+export global Moves {
+    in-out property <bool> on: true; // T.motion
+    // a menu that is part of a page is open, and its place in the window (src/menufade.rs asks after every frame)
+    in-out property <bool> layer;
+    in-out property <length> mx;
+    in-out property <length> my;
+    in-out property <length> mw;
+    in-out property <length> mh;
+    // the picture of the menu that just closed, and how much of it is left
+    in property <image> out;
+    in property <length> out-x;
+    in property <length> out-y;
+    in property <length> out-w;
+    in property <length> out-h;
+    in property <float> out-left;
+}
+
+// Next to a menu that is part of a page (`if open: MenuIn`): says when it's open. Slint's popups need none.
+export component Closing inherits Rectangle {
+    in property <bool> open;
+    width: 0px;
+    height: 0px;
+    changed open => { Moves.layer = root.open; }
+}
+
+// the closed menu's picture on its way out, over the whole window. Always there, so it's in the very next frame
+export component MenuOut inherits Image {
+    x: Moves.out-x;
+    y: Moves.out-y;
+    width: Moves.out-w;
+    height: Moves.out-h;
+    source: Moves.out;
+    image-fit: fill;
+    visible: Moves.out-left > 0;
+    opacity: Moves.out-left;
+}
+
+// A small menu comes from its button: 6 px into its place while it fades in (22 Dec 2026). 130 ms, then nothing is drawn
+// again. A menu with a place of its own adds `dy` to its y; one that stays made while it's hidden says in `shown` when it's open.
+export component MenuIn inherits Rectangle {
+    in property <bool> shown: true;
+    in property <bool> up; // it opens upwards
+    out property <length> dy: (1 - root.here) * (root.up ? 6px : -6px);
+    // set, not bound: Slint shows the first value of a binding at once, without the way there
+    property <float> here: 0;
+    init => { root.place(); if (root.shown) { root.here = 1; } }
+    changed shown => { root.here = root.shown ? 1 : 0; }
+    y: root.dy;
+    opacity: root.here;
+    animate here { duration: 130ms; easing: ease-out; enabled: Moves.on; }
+    // where it is, for the way out
+    property <length> ax: root.absolute-position.x;
+    property <length> ay: root.absolute-position.y;
+    function place() { Moves.mx = root.ax; Moves.my = root.ay; Moves.mw = root.width; Moves.mh = root.height; }
+    changed ax => { root.place(); }
+    changed ay => { root.place(); }
+    changed width => { root.place(); }
+    changed height => { root.place(); }
+}
+
+// Was the second click of a double-click quick? Slint counts two clicks up to half a second apart, so pausing and playing on
+// purpose went into fullscreen. down() with every press of the left button; a normal double-click takes 0.1 to 0.25 s. The
+// website's player uses the same time (cloud/site/player.js).
+export component Twice inherits Rectangle {
+    out property <bool> quick;
+    public function down() { root.quick = t.running; t.running = false; t.running = true; }
+    width: 0px;
+    height: 0px;
+    t := Timer { interval: 300ms; running: false; triggered => { self.running = false; } }
+}

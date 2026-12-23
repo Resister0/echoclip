@@ -194,9 +194,14 @@ fn next_job(a: &AppWindow) {
             (1, Some((b, af))) => crate::toast(a, format!("{} → {}", library::fmt_size(b), library::fmt_size(af))),
             _ => {}
         }
-        if let Some(id) = id {
-            crate::prog_set(id, None, Some("Done"), Some(100.0));
-            crate::prog_done(id, 1200);
+        // 21 Dec 2026: "Done" with the tick only when a clip was done; each failure has its own message already
+        match id {
+            Some(id) if ok > 0 => {
+                crate::prog_set(id, None, Some("Done"), Some(100.0));
+                crate::prog_done(id, 1200);
+            }
+            Some(id) => crate::prog_end(id, 0, crate::notes::Kind::Info),
+            None => {}
         }
         return;
     };
@@ -451,6 +456,26 @@ fn snap_hook(app: &AppWindow) {
                 let text: slint::SharedString = k.into();
                 win.dispatch_event(slint::platform::WindowEvent::KeyPressed { text: text.clone() });
                 win.dispatch_event(slint::platform::WindowEvent::KeyReleased { text });
+            } else if let ("clickback", [x, y, ms]) = (verb, &v[..]) {
+                // "clickback x y ms" = a click, then the mouse's back button exactly ms later
+                use slint::platform::{PointerEventButton as B, WindowEvent as E};
+                let (position, w2) = (slint::LogicalPosition::new(*x, *y), w.clone());
+                win.dispatch_event(E::PointerMoved { position });
+                win.dispatch_event(E::PointerPressed { position, button: B::Left });
+                win.dispatch_event(E::PointerReleased { position, button: B::Left });
+                slint::Timer::single_shot(Duration::from_millis(*ms as u64), move || w2.upgrade().iter().for_each(|a| crate::focus::step(a, true)));
+            } else if let ("hover", [x, y]) = (verb, &v[..]) {
+                win.dispatch_event(slint::platform::WindowEvent::PointerMoved { position: slint::LogicalPosition::new(*x, *y) });
+            } else if let ("twice", [x, y, ms]) = (verb, &v[..]) {
+                // "twice x y ms" = two clicks with ms between them
+                use slint::platform::{PointerEventButton as B, WindowEvent as E};
+                let (position, w2) = (slint::LogicalPosition::new(*x, *y), w.clone());
+                let one = move |win: &slint::Window| [E::PointerMoved { position }, E::PointerPressed { position, button: B::Left }, E::PointerReleased { position, button: B::Left }].into_iter().for_each(|e| win.dispatch_event(e));
+                one(win);
+                slint::Timer::single_shot(Duration::from_millis(*ms as u64), move || w2.upgrade().iter().for_each(|a| one(a.window())));
+            } else if let ("step", Some(k)) = (verb, m.split_whitespace().nth(1)) {
+                // "step back" / "step forward" = the mouse's side buttons
+                crate::focus::step(&a, k == "back");
             } else if let ("size", [w, h]) = (verb, &v[..]) {
                 // 13 Nov 2026: "size w h" = window size in physical px (ECHO_OFFSCREEN test copies)
                 win.set_size(slint::PhysicalSize::new(*w as u32, *h as u32));
@@ -479,8 +504,19 @@ fn snap_hook(app: &AppWindow) {
     });
 }
 
+/// the clips list's scrollbar asks how high its rows really are (lib_bar.rs)
+fn wire_bar(app: &AppWindow) {
+    use slint::Model;
+    let g = app.global::<crate::ListPos>();
+    let w = app.as_weak();
+    g.on_top(move |n, card, gap| w.upgrade().map_or(0.0, |a| crate::lib_bar::top(a.get_rows().iter(), n.max(0) as usize, card, gap)));
+    let w = app.as_weak();
+    g.on_row_at(move |p, card, gap| w.upgrade().map_or(0, |a| crate::lib_bar::row_at(a.get_rows().iter(), p, card, gap) as i32));
+}
+
 pub fn wire(app: &AppWindow, lib: Rc<LibModel>, sync: Rc<dyn Fn(bool)>) {
     snap_hook(app);
+    wire_bar(app);
     wire_clips(app, &lib);
     // Echo's av1_support, 15 s after start like Echo: does this PC's graphics card encode AV1? (a tiny test encode,
     // once) - only then the menus offer "Convert to AV1". rec_core sets AV1_PLAYS (mpv decodes it in hardware).
@@ -554,6 +590,7 @@ pub fn wire(app: &AppWindow, lib: Rc<LibModel>, sync: Rc<dyn Fn(bool)>) {
                 Some(SelAct::Clear) => a.invoke_pick_clear(),
                 Some(SelAct::Av1) => av1_picked(&a, &lib),
                 Some(SelAct::Together) => together(&a, &lib),
+                Some(SelAct::Montage) => crate::pl_actions::montage_start(&a, &lib),
                 None => {}
             }
         });
@@ -677,6 +714,7 @@ fn together(a: &AppWindow, lib: &Rc<LibModel>) {
 
 /// edui.rs: the editor finished opening
 pub fn after_editor_open(a: &AppWindow) {
+    crate::pl_actions::montage_after_open(a);
     let rest = crate::ed_library::take_queue();
     if !rest.is_empty() {
         add_files(a, rest);

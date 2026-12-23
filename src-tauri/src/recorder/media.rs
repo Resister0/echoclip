@@ -298,7 +298,7 @@ impl Recorder {
         let ok = ffmpeg().args(["-hide_banner", "-loglevel", "error", "-y", "-i"]).arg(src)
             .args(["-filter_complex", "[0:a]aformat=channel_layouts=mono,showwavespic=s=1600x420:colors=0xa78bfa:scale=sqrt[w];color=c=0x15121f:s=1920x1080[bg];[bg][w]overlay=(W-w)/2:(H-h)/2",
                    "-frames:v", "1"]).arg(&pic)
-            .stdout(Stdio::null()).stderr(Stdio::null()).status().map_or(false, |s| s.success());
+            .stdout(Stdio::null()).stderr(Stdio::null()).status().is_ok_and(|s| s.success());
         if !ok {
             return Err("not a sound file Echo can read".into());
         }
@@ -436,7 +436,7 @@ impl Recorder {
             if free > 0 && need + 5_000_000_000 > free {
                 let gb = |b: u64| b as f64 / 1e9;
                 log_line(&format!("import: not enough space ({:.1} GB needed, {:.1} GB free)", gb(need), gb(free)));
-                bad.push(format!("Not enough space: these clips need {:.0} GB but only {:.0} GB is free on the clips drive. Free up space or pick a clips folder on a bigger drive (Settings > Clips & Storage).", gb(need), gb(free)));
+                bad.push(format!("Not enough space. These clips need {:.0} GB but only {:.0} GB is free on the clips drive. Free up space or pick a clips folder on a bigger drive (Settings > Clips & Storage).", gb(need), gb(free)));
                 return (ok, skipped, bad);
             }
         }
@@ -721,15 +721,13 @@ impl Recorder {
                     return Ok(out.to_string_lossy().into());
                 }
             }
-            let mut segs: Vec<(std::time::SystemTime, PathBuf)> = fs::read_dir(&self.buf_dir).map(|rd| rd.flatten()
-                .filter(|e| e.path().extension().map_or(false, |x| x == "ts"))
-                .filter_map(|e| Some((e.metadata().ok()?.modified().ok()?, e.path()))).collect()).unwrap_or_default();
-            segs.sort();
+            let segs = super::membuf::list(&self.buf_dir).unwrap_or_default();
+            let (segs, _files) = super::membuf::files(&self.buf_dir, segs[segs.len().saturating_sub(2)..].to_vec())?;
             // the newest segment is still being written: take the last frame of the one before it if needed
             for (_, seg) in segs.iter().rev().take(2) {
                 let ok = ffmpeg().args(["-hide_banner", "-loglevel", "error", "-y", "-sseof", "-0.5", "-i"]).arg(seg)
                     .args(["-update", "1", "-frames:v", "30"]).arg(&out)
-                    .stdout(Stdio::null()).stderr(Stdio::null()).status().map_or(false, |s| s.success());
+                    .stdout(Stdio::null()).stderr(Stdio::null()).status().is_ok_and(|s| s.success());
                 if ok && fs::metadata(&out).map_or(false, |m| m.len() > 0) {
                     log_line(&format!("screenshot: {} (from the replay buffer)", out.display()));
                     return Ok(out.to_string_lossy().into());

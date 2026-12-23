@@ -112,6 +112,13 @@ fn overlay_off(pl: &Play) {
 }
 
 // ---------- the player and cloud-only clips ----------
+/// The buttons that need a cloud-only clip's file, so it's downloaded first. Share isn't one: the link is made from the copy in
+/// the cloud. It was until 22 Dec 2026, and pressing it on a long clip that was playing fetched all of it, over the picture, and
+/// then opened the menu in the middle of the window.
+pub fn fetches(what: &str) -> bool {
+    what.starts_with("copy") || matches!(what, "folder" | "edit" | "cap" | "frame" | "thumb" | "audio" | "wav" | "gif" | "trim")
+}
+
 /// 4x a second from main.rs (after mpv's events are read): the cloud overlay, the stream fallback, the read-only title
 pub fn player_tick(a: &AppWindow, m: Option<&crate::mpv::Mpv>, open: Option<usize>) {
     OPEN.with(|o| o.set(open));
@@ -131,7 +138,11 @@ pub fn player_tick(a: &AppWindow, m: Option<&crate::mpv::Mpv>, open: Option<usiz
         pl.set_cloud_only(only); // Echo: the side panel's Title is read-only for cloud clips
     }
     // a download of this clip is running (the fallback, or an action that needs the file): its progress in the video
-    if let Some((f, txt)) = crate::cloud::DL_SHOWN.with(|d| d.borrow().get(&rel_of(&c).to_lowercase()).cloned()) {
+    // - not over a stream that is playing, the box at the bottom shows it too
+    let playing = PS.with(|s| s.borrow().as_ref().is_some_and(|x| x.idx == idx && x.done && !x.fallback));
+    if playing {
+        overlay_off(&pl);
+    } else if let Some((f, txt)) = crate::cloud::DL_SHOWN.with(|d| d.borrow().get(&rel_of(&c).to_lowercase()).cloned()) {
         overlay(&pl, "Downloading from the cloud…", &txt, f);
         return;
     }
@@ -427,15 +438,31 @@ fn quiet(a: &AppWindow) -> bool {
         && !a.global::<crate::Ecm>().get_open()
 }
 
+thread_local! {
+    /// when the account was last asked by full_check (ms)
+    static ASKED: std::cell::Cell<u64> = const { std::cell::Cell::new(0) };
+}
+
 /// Echo's ecFullCheck: 90 % = almost full, 100 % = full. Again only when it gets fuller, or after 3 days (full: 1 day).
 fn full_check(a: &AppWindow) {
     let Some(r) = crate::rec_core::rec() else { return };
-    if !crate::cloud::has_ec() || !quiet(a) {
+    if !crate::cloud::has_ec() {
+        return invites::heard(a, None);
+    }
+    // behind a game or in the tray for days: the account is still asked twice a day, so the server knows Echo is in use
+    // (an invite counts the days a friend uses it)
+    let (calm, now) = (quiet(a), now_ms());
+    if !calm && now.saturating_sub(ASKED.with(|x| x.get())) < 12 * 3_600_000 {
         return;
     }
+    ASKED.with(|x| x.set(now));
     let w = a.as_weak();
     crate::lib_net::bg(move || r.echocloud_me().ok(), move |me| {
         let (Some(a), Some(me)) = (w.upgrade(), me) else { return };
+        invites::heard(&a, Some(&me));
+        if !calm {
+            return;
+        }
         let (used, quota) = (me["used"].as_u64().unwrap_or(0), me["quota"].as_u64().unwrap_or(0));
         if quota == 0 {
             return;
@@ -468,17 +495,216 @@ fn full_check(a: &AppWindow) {
                 fsz(quota),
                 if full { "New clips can't be uploaded until you make room." } else { "New uploads stop once it's full." }
             ),
-            &[("Not now", "", ""), ("Manage space", "go", "primary")],
+            if me["invites"] == true { &[("Not now", "", ""), ("Invite a friend", "invite", ""), ("Manage space", "go", "primary")] } else { &[("Not now", "", ""), ("Manage space", "go", "primary")] },
             None,
             "", // Echo's choiceBox - Enter does nothing on purpose
             |a, v, _| {
-                if v == "go" {
-                    crate::cloud::open_settings(a);
-                    crate::cloud::space_open(a);
+                match v.as_str() {
+                    "go" => {
+                        crate::cloud::open_settings(a);
+                        crate::cloud::space_open(a);
+                    }
+                    "invite" => crate::web_hand::open("/invite"),
+                    _ => {}
                 }
             },
         );
     });
+}
+
+/// the server has "Invite a friend" on (its last answer about this account), and it wasn't hidden here
+pub fn has_invites() -> bool {
+    crate::cloud::ME.with(|m| m.borrow().as_ref().is_some_and(|v| v["invites"] == true)) && !invites::hidden()
+}
+/// a new account that can still say who invited it
+pub fn can_be_invited() -> bool {
+    crate::cloud::ME.with(|m| m.borrow().as_ref().is_some_and(|v| v["invites"] == true && v["invite_ask"] == true))
+}
+
+/// "Invite a friend": the row in my picture's menu (Community), and the card at the bottom of Home's sidebar, with Community on
+/// or off. The server says when the card is due (a profile of 5 days that shared something) and hears when it was closed or used:
+/// then it never comes back, on any PC. This PC remembers it too, for a close without internet. Left alone it goes after a week.
+pub mod invites {
+    use crate::community::state::with;
+    use crate::{AppWindow, Co, Inv};
+    use serde_json::{json, Value};
+    use slint::ComponentHandle;
+
+    const WEEK: u64 = 7 * 86_400_000;
+
+    #[derive(Debug, PartialEq)]
+    enum Card {
+        First,
+        Show,
+        Over,
+    }
+    /// `kept` = what this PC noted, { who, at }: at = when the card was on screen first (ms), or "done". Another account's
+    /// note says nothing about this one.
+    fn card(kept: &Value, who: &str, now: u64) -> Card {
+        let at = if kept["who"] == who { &kept["at"] } else { &Value::Null };
+        match at.as_u64() {
+            Some(t) if now.saturating_sub(t) > WEEK => Card::Over,
+            Some(_) => Card::Show,
+            None if at.is_null() => Card::First,
+            None => Card::Over,
+        }
+    }
+    /// the account signed in here, for that note
+    fn who() -> String {
+        use std::hash::{Hash, Hasher};
+        let mut h = std::collections::hash_map::DefaultHasher::new();
+        crate::cloud::cfg().ec_email.trim().to_lowercase().hash(&mut h);
+        format!("{:x}", h.finish())
+    }
+    thread_local! {
+        /// whose card is up
+        static SHOWN: std::cell::RefCell<String> = const { std::cell::RefCell::new(String::new()) };
+    }
+
+    /// Community has my account's answer (or lost it: signed out)
+    pub fn show(a: &AppWindow) {
+        let (on, due) = with(|s| s.mine.as_ref().map_or((false, false), |m| (m.invites, m.invite_note)));
+        a.global::<Co>().set_invites(on && !hidden());
+        if on {
+            put(a, due);
+        }
+    }
+
+    /// the account's own answer, asked for with Community off too; None = signed out
+    pub fn heard(a: &AppWindow, me: Option<&Value>) {
+        put(a, me.is_some_and(|m| m["invites"] == true && m["invite_note"] == true));
+    }
+
+    /// one step to a badge: is it reached, "2 / 3", how much of the way from the one before is done
+    fn step(joined: u64, before: u64, need: u64) -> (bool, String, f32) {
+        let part = if joined >= need { 1.0 } else { joined.saturating_sub(before) as f32 / need.saturating_sub(before).max(1) as f32 };
+        (joined >= need, format!("{} / {need}", joined.min(need)), part.min(1.0))
+    }
+    /// the badges for bringing friends, for Settings > Cloud
+    pub fn steps(a: &AppWindow, me: Option<&Value>) {
+        let Some((v, l)) = me.and_then(|m| Some((&m["invite"], m["invite"]["badges"].as_array()?))) else { return };
+        let (joined, mut before) = (v["joined"].as_u64().unwrap_or(0), 0);
+        let (mut counts, mut line, mut at, mut marks) = (vec![], vec![], 0, vec![]);
+        for b in l.iter().take(5) {
+            let need = b["n"].as_u64().unwrap_or(0);
+            let (on, count, part) = step(joined, before, need);
+            before = need;
+            at += i32::from(on);
+            counts.push(slint::SharedString::from(count));
+            line.push(part);
+            marks.push(b.clone()); // in its own colours before I have it too, like on echoclip.link/invite: the check says which ones are mine
+        }
+        let g = a.global::<Inv>();
+        crate::lib_badges::fill(&marks, 0, 0, |m| g.set_steps(m));
+        g.set_counts(slint::ModelRc::new(slint::VecModel::from(counts)));
+        g.set_line(slint::ModelRc::new(slint::VecModel::from(line)));
+        g.set_at(at);
+    }
+
+    /// "Invite a friend" was taken out of Echo with the cross in Settings, for the account that is signed in: the one place that
+    /// knows it. The row there, the one in my picture's menu and the card on Home ask here.
+    pub fn hidden() -> bool {
+        crate::lib_fx::ui_get("inviteoff") == json!(who())
+    }
+    fn hide(a: &AppWindow) {
+        crate::lib_fx::ui_set("inviteoff", json!(who()));
+        if a.global::<Inv>().get_on() {
+            done(a);
+        }
+        a.global::<Co>().set_invites(false);
+        crate::cloud::redraw();
+    }
+
+    fn put(a: &AppWindow, due: bool) {
+        let due = due && !hidden();
+        if due {
+            let who = who();
+            if card(&crate::lib_fx::ui_get("invitecard"), &who, super::now_ms()) == Card::Over {
+                return done(a); // the server hasn't heard yet
+            }
+            SHOWN.with(|s| *s.borrow_mut() = who);
+        }
+        a.global::<Inv>().set_on(due);
+    }
+
+    /// Once a second. The week starts when the card is really on screen, not in the tray, under a new version's card or in a
+    /// low window. And it goes with the account: signed out or somebody else signed in = no card until the server says so.
+    pub fn beat(a: &AppWindow) {
+        let g = a.global::<Inv>();
+        if !g.get_on() {
+            return;
+        }
+        let who = who();
+        if crate::cloud::token().is_empty() || SHOWN.with(|s| *s.borrow() != who) {
+            return g.set_on(false);
+        }
+        if g.get_drawn() && a.get_view() == "home" && a.window().is_visible() && !a.window().is_minimized() {
+            let now = super::now_ms();
+            if card(&crate::lib_fx::ui_get("invitecard"), &who, now) == Card::First {
+                crate::lib_fx::ui_set("invitecard", json!({ "who": who, "at": now }));
+            }
+        }
+    }
+
+    fn done(a: &AppWindow) {
+        with(|s| s.mine.iter_mut().for_each(|m| m.invite_note = false));
+        a.global::<Inv>().set_on(false);
+        crate::lib_fx::ui_set("invitecard", json!({ "who": who(), "at": "done" }));
+        crate::lib_net::call_ui(a, "POST", "/invite/note", crate::cloud::token(), Some(json!({})), |_, _| {});
+    }
+
+    #[derive(Debug, PartialEq)]
+    enum Do {
+        Link,
+        Close,
+        Hide,
+    }
+    fn parse(what: &str) -> Option<Do> {
+        match what {
+            "link" => Some(Do::Link),
+            "close" => Some(Do::Close),
+            "hide" => Some(Do::Hide),
+            _ => None,
+        }
+    }
+
+    pub fn wire(a: &AppWindow) {
+        let w = a.as_weak();
+        a.global::<Inv>().on_act(move |what| {
+            let (Some(a), Some(x)) = (w.upgrade(), parse(&what)) else { return };
+            match x {
+                Do::Link => crate::web_hand::open("/invite"),
+                Do::Close => {}
+                Do::Hide => return crate::confirm_box(&a, "Hide invites?", "Echo on this PC stops showing \"Invite a friend\". Your link and your badges stay on echoclip.link/invite.", "Hide", hide),
+            }
+            done(&a);
+        });
+    }
+
+    #[cfg(test)]
+    mod tests {
+        use super::*;
+        #[test]
+        fn the_way_to_a_badge_starts_at_the_one_before() {
+            assert_eq!(step(0, 0, 3), (false, "0 / 3".into(), 0.0));
+            assert_eq!(step(3, 0, 3), (true, "3 / 3".into(), 1.0));
+            assert_eq!(step(3, 3, 10), (false, "3 / 10".into(), 0.0));
+            assert_eq!(step(40, 10, 25), (true, "25 / 25".into(), 1.0));
+            assert_eq!(step(3, 3, 3).2, 1.0); // two badges for the same number
+        }
+        #[test]
+        fn the_card_shows_once_and_goes_after_a_week() {
+            let kept = |at: Value| json!({ "who": "a", "at": at });
+            assert_eq!(card(&Value::Null, "a", WEEK * 9), Card::First);
+            assert_eq!(card(&kept(json!(1000)), "a", 1000 + WEEK), Card::Show);
+            assert_eq!(card(&kept(json!(1000)), "a", 1001 + WEEK), Card::Over);
+            assert_eq!(card(&kept(json!(5000)), "a", 1000), Card::Show, "a clock that was set back");
+            assert_eq!(card(&kept(json!("done")), "a", 1000), Card::Over, "closed without internet");
+            assert_eq!(card(&kept(json!("done")), "b", 1000), Card::First, "another account on this PC hasn't seen it");
+            assert_eq!((parse("link"), parse("close"), parse("x")), (Some(Do::Link), Some(Do::Close), None));
+            assert_eq!(parse("hide"), Some(Do::Hide));
+        }
+    }
 }
 
 /// Echo Cloud over the plan (a paid plan ended): the server removes the oldest clips on delete_at - say so once a day.
@@ -764,7 +990,7 @@ pub mod plans {
     /// Signed out: how to sign in, then signed_in() goes on with this plan
     fn sign_in_first(a: &AppWindow, gb: u64, size: &str) {
         let Some(reload) = RELOAD.with(|r| r.borrow().clone()) else { return };
-        let msg = "Your plan goes on your Echo account. New here? This also makes your account.";
+        let msg = "Your plan belongs to your Echo account. If you don't have one yet, signing in makes it.";
         crate::ask(a, &format!("Sign in to get {size}"), msg, &[("Cancel", "", ""), ("Sign in with email", "mail", ""), ("Continue with Discord", "discord", "primary")], None, "discord", move |a, v, _| {
             if v != "mail" && v != "discord" {
                 return;
@@ -814,5 +1040,20 @@ pub mod plans {
             });
         });
         WAIT.with(|x| *x.borrow_mut() = Some(t));
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::fetches;
+
+    #[test]
+    fn a_link_never_downloads_the_clip_first() {
+        for what in ["share", "cloud", "link", "delete", "speed:1"] {
+            assert!(!fetches(what), "{what}");
+        }
+        for what in ["copy", "copy:10", "edit", "frame", "trim", "folder"] {
+            assert!(fetches(what), "{what}");
+        }
     }
 }

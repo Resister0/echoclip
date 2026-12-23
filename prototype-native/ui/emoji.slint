@@ -1,0 +1,56 @@
+// Colour emoji in a line of text. The text itself leaves a gap for them; this goes inside a Text and lays the picture over each
+// gap. A line that is cut off keeps its gaps past the end. src/pl_sticker/emoji.rs finds them.
+export struct EmoStart { prev: string, thru: string, rest: string }
+export struct EmoAt { before: string, upto: string, pic: image, starts: [EmoStart] }
+export global Emo {
+    pure callback find(string) -> [EmoAt];
+}
+export component EmoOver inherits Rectangle {
+    in property <string> of;
+    in property <length> size;
+    in property <int> weight: 400;
+    in property <length> spacing;
+    in property <length> wide;          // how much room the line has
+    in property <bool> wraps;           // may go on in more lines
+    in property <length> tall: 100000px;    // and how much room they have together
+    property <bool> lines: root.wraps && all.preferred-width > root.wide;
+    x: 0;
+    all := Text { visible: false; text: root.of; font-size: root.size; font-weight: root.weight; letter-spacing: root.spacing; }
+    for e in Emo.find(root.of): Rectangle {
+        a := Text { visible: false; text: e.before; font-size: root.size; font-weight: root.weight; letter-spacing: root.spacing; }
+        b := Text { visible: false; text: e.upto; font-size: root.size; font-weight: root.weight; letter-spacing: root.spacing; }
+        property <length> gap: b.preferred-width - a.preferred-width;
+        property <length> s: min(root.size * 1.2, max(self.gap, root.size));
+        x: 0;
+        y: 0;
+        width: 0;
+        height: 0;
+        if !root.lines && a.preferred-width + (gap + s) / 2 < root.wide - (all.preferred-width > root.wide ? root.size : -s): Image {
+            x: a.preferred-width + (gap - s) / 2;
+            y: (all.preferred-height - s) / 2;
+            width: s;
+            height: s;
+            source: e.pic;
+            image-fit: contain;
+        }
+        // several lines: its line starts with the first word that makes the text as tall as it is through the emoji's own word
+        if root.lines: Rectangle {
+            x: 0;
+            y: 0;
+            width: 0;
+            height: 0;
+            whole := Text { visible: false; width: root.wide; text: e.starts[e.starts.length - 1].thru; font-size: root.size; font-weight: root.weight; letter-spacing: root.spacing; wrap: word-wrap; }
+            for w[i] in e.starts: Rectangle {
+                p := Text { visible: false; width: root.wide; text: w.prev; font-size: root.size; font-weight: root.weight; letter-spacing: root.spacing; wrap: word-wrap; }
+                t := Text { visible: false; width: root.wide; text: w.thru; font-size: root.size; font-weight: root.weight; letter-spacing: root.spacing; wrap: word-wrap; }
+                r := Text { visible: false; text: w.rest; font-size: root.size; font-weight: root.weight; letter-spacing: root.spacing; }
+                x: r.preferred-width + (gap - s) / 2;
+                y: whole.preferred-height - (all.preferred-height + s) / 2;
+                width: s;
+                height: s;
+                visible: t.preferred-height == whole.preferred-height && (i == 0 || p.preferred-height < whole.preferred-height) && self.y + s <= root.tall + 2px;
+                Image { width: 100%; height: 100%; source: e.pic; image-fit: contain; }
+            }
+        }
+    }
+}

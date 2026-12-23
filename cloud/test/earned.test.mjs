@@ -18,6 +18,7 @@ function env() {
     expires INTEGER NOT NULL DEFAULT 0, views INTEGER NOT NULL DEFAULT 0, kind TEXT NOT NULL DEFAULT 'clip', public INTEGER NOT NULL DEFAULT 0,
     public_at INTEGER NOT NULL DEFAULT 0, game TEXT, hidden INTEGER NOT NULL DEFAULT 0, gate TEXT);
     CREATE TABLE likes (share_id TEXT NOT NULL, user_id TEXT NOT NULL, at INTEGER NOT NULL, PRIMARY KEY (share_id, user_id));`);
+  db.exec("CREATE TABLE users (id TEXT PRIMARY KEY, invite_n INTEGER NOT NULL DEFAULT 0)");
   for (const q of EARNED_TABLES) db.exec(q);
   return { DB: { raw: db, prepare: (sql) => stmt(sql), batch: async (l) => { for (const s of l) await s.run(); } } };
 }

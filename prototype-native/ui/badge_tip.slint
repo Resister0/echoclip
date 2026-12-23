@@ -10,6 +10,108 @@ export struct PfBadge {
     when: string,    // "Here since 1 November 2026", "" = nothing to say
     icon: string,
     col: color,
+    shape: string,   // "medal", "round", "wide" (with its name in it)
+    has-pic: bool,
+    shine: bool,     // a rare one, or Echo Premium: a light runs over it now and then
+    pic: image,      // a picture of its own, drawn instead of the shape
+}
+
+// One badge at any size, the same drawing as cloud/site/medal.css: a rim in a lighter shade of its colour, a field that runs
+// from lighter to darker, the icon in white. `light` runs from 0 to 1 while a light passes over it.
+export component BadgeMark inherits Rectangle {
+    in property <PfBadge> b;
+    in property <length> size;
+    in property <float> light;
+    in property <bool> word: root.b.shape == "wide" && !root.b.has-pic;
+    property <bool> medal: !root.b.has-pic && root.b.shape != "round" && root.b.shape != "wide";
+    property <string> six: "M50 0L93 25V75L50 100L7 75V25Z"; // the medal's outline, 100 by 100
+    property <color> rim: root.b.col.mix(white, 0.55);
+    property <brush> field: @linear-gradient(160deg, root.b.col.mix(white, 0.85) 0%, root.b.col.mix(black, 0.72) 100%);
+    property <float> at: -0.3 + root.light * 1.6;
+    property <float> from: root.at - 0.16;
+    property <float> to: root.at + 0.16;
+    property <brush> gleam: @linear-gradient(115deg, #ffffff00 root.from, #ffffff8c root.at, #ffffff00 root.to);
+    property <bool> gleams: root.light > 0 && root.light < 1;
+    width: root.word ? row.preferred-width : root.size;
+    height: root.size;
+    if root.b.has-pic: Image {
+        width: 100%;
+        height: 100%;
+        source: root.b.pic;
+        image-fit: contain;
+        image-rendering: smooth;
+    }
+    if root.medal: Path {
+        width: 100%;
+        height: 100%;
+        viewbox-width: 100;
+        viewbox-height: 100;
+        commands: root.six;
+        fill: root.rim;
+    }
+    if root.medal: Path {
+        width: 88%;
+        height: 88%;
+        viewbox-width: 100;
+        viewbox-height: 100;
+        commands: root.six;
+        fill: root.field;
+    }
+    if root.medal && root.gleams: Path {
+        width: 88%;
+        height: 88%;
+        viewbox-width: 100;
+        viewbox-height: 100;
+        commands: root.six;
+        fill: root.gleam;
+    }
+    if !root.medal && !root.b.has-pic: Rectangle {
+        width: 100%;
+        height: 100%;
+        border-radius: self.height / 2;
+        background: root.rim;
+        Rectangle {
+            width: parent.width - root.size * 0.12;
+            height: parent.height - root.size * 0.12;
+            border-radius: self.height / 2;
+            background: root.field;
+        }
+        if root.gleams: Rectangle {
+            border-radius: self.height / 2;
+            background: root.gleam;
+        }
+    }
+    if !root.word && !root.b.has-pic: Icon {
+        width: root.size * (root.medal ? 0.54 : 0.58);
+        height: self.width;
+        commands: root.b.icon;
+        stroke: white;
+        // the site draws 2.1 of 24 at 28 px
+        stroke-width: self.width * 2.1 / 24;
+    }
+    row := HorizontalLayout {
+        visible: root.word;
+        padding-left: root.size * 0.28;
+        padding-right: root.size * 0.42;
+        spacing: root.size * 0.2;
+        VerticalLayout {
+            alignment: center;
+            Icon {
+                width: root.size * 0.58;
+                height: self.width;
+                commands: root.b.icon;
+                stroke: white;
+                stroke-width: self.width * 2.1 / 24;
+            }
+        }
+        Text {
+            text: root.word ? root.b.name : "";
+            color: white;
+            font-size: T.fs-xs;
+            font-weight: 650;
+            vertical-alignment: center;
+        }
+    }
 }
 
 global BadgeTip {
@@ -25,11 +127,13 @@ global BadgeTip {
 
 export component BadgeSpot inherits Rectangle {
     in property <PfBadge> b;
+    in property <length> size: 24px;
+    in property <bool> live;     // in front and nothing else to do: it may move by itself
     property <int> id: 0;
-    width: 22px;
-    height: 22px;
-    border-radius: T.r-s;
-    background: b.col;
+    property <bool> gleam;
+    property <bool> lit: ta.has-hover || root.gleam;
+    width: mark.width;
+    height: root.size;
     init => {
         self.id = BadgeTip.next-id;
         BadgeTip.next-id += 1;
@@ -42,12 +146,19 @@ export component BadgeSpot inherits Rectangle {
         BadgeTip.owner = root.id;
         BadgeTip.on = true;
     }
-    Icon {
-        width: 14px;
-        height: 14px;
-        commands: root.b.icon;
-        stroke: white;
-        stroke-width: 1.4px;
+    // it lifts a little and a light runs over it while the mouse is there, like on the website. The mouse area stays where it is
+    mark := BadgeMark {
+        y: ta.has-hover ? -2px : 0px;
+        b: root.b;
+        size: root.size;
+        light: root.lit ? 1 : 0;
+        animate y { duration: 200ms; easing: cubic-bezier(0.2, 1.5, 0.4, 1); enabled: T.motion; }
+        animate light { duration: !root.lit || !T.motion ? 0ms : root.gleam && !ta.has-hover ? 1800ms : 900ms; easing: ease-in-out; }
+    }
+    // the light has 1.8 of every 6 seconds; in between nothing is drawn
+    if root.b.shine && root.live && T.motion: Rectangle {
+        Timer { interval: root.gleam ? 1900ms : 4100ms; running: true; triggered => { root.gleam = !root.gleam; } }
+        init => { root.gleam = false; }
     }
     ta := TouchArea {
         changed has-hover => {
@@ -94,19 +205,12 @@ export component BadgeTipLayer inherits Rectangle {
         drop-shadow-color: #000000a0;
         // measured on one line, never shown
         ab1 := Text { text: root.b.about; font-size: T.fs-s; visible: false; width: self.preferred-width; }
-        Rectangle {
+        BadgeMark {
             x: 12px;
             y: (parent.height - self.height) / 2;
-            width: 42px;
-            height: 42px;
-            border-radius: T.r-m;
-            background: root.b.col;
-            Icon {
-                width: 24px;
-                height: 24px;
-                commands: root.b.icon;
-                stroke: white;
-            }
+            b: root.b;
+            size: 42px;
+            word: false;
         }
         texts := VerticalLayout {
             x: 66px;

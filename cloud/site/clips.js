@@ -56,6 +56,7 @@
   if (!token) return say('<p>Sign in to see the clips of the people you follow.</p><p><a class="cl-btn" href="/signin?next=/clips?sort=following">Sign in</a></p>');
   fetch("/my/feed", { headers: { authorization: "Bearer " + token } }).then(async (r) => {
     if (r.status === 401) return say('<p>Sign in to see the clips of the people you follow.</p><p><a class="cl-btn" href="/signin?next=/clips?sort=following">Sign in</a></p>');
+    if (!r.ok) return say("<p>Couldn't load the clips right now. Try again in a moment.</p>");
     const x = await r.json();
     if (!x.html) return say("<p>Nothing here yet. Follow somebody on their profile page and their public clips show up here.</p>");
     box.innerHTML = `<div class="cl-grid">${x.html}</div>`;
@@ -99,30 +100,4 @@
   document.addEventListener("pointerleave", stop);
   addEventListener("blur", stop);
   addEventListener("pagehide", stop);
-})();
-
-// ----- a game's colour: the strongest one in its own icon -----
-(() => {
-  const strongest = (img) => {
-    const c = document.createElement("canvas"); c.width = c.height = 24;
-    const g = c.getContext("2d", { willReadFrequently: true });
-    g.drawImage(img, 0, 0, 24, 24);
-    const d = g.getImageData(0, 0, 24, 24).data, bins = new Map();
-    for (let i = 0; i < d.length; i += 4) {
-      const [r, gr, b, a] = [d[i], d[i + 1], d[i + 2], d[i + 3]], hi = Math.max(r, gr, b), lo = Math.min(r, gr, b);
-      if (a < 160 || hi < 70 || hi - lo < 40) continue;   // see-through, nearly black or grey
-      const k = `${r >> 5},${gr >> 5},${b >> 5}`, x = bins.get(k) || [0, 0, 0, 0];
-      x[0] += r; x[1] += gr; x[2] += b; x[3]++; bins.set(k, x);
-    }
-    // many dots of a bright colour win over as many of a dark one
-    const score = (x) => Math.max(x[0], x[1], x[2]), top = [...bins.values()].sort((a, b) => score(b) - score(a))[0];
-    return top ? `rgb(${top.slice(0, 3).map((v) => Math.round(v / top[3])).join(",")})` : "#8a8a93";
-  };
-  for (const box of document.querySelectorAll("[data-tint]")) {
-    const img = box.querySelector("img.gi");
-    if (!img) continue;
-    const go = () => { try { box.style.setProperty("--g", strongest(img)); } catch { /* no colour then */ } };
-    img.loading = "eager";
-    if (img.complete && img.naturalWidth) go(); else img.addEventListener("load", go, { once: true });
-  }
 })();

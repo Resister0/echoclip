@@ -27,10 +27,12 @@ pub(super) fn ffmpeg_save() -> Command {
 /// when the pictures aren't stored in the order they're shown (B-frames): exact_cfr_fps must leave those alone.
 /// The concat demuxer otherwise steps from segment to segment by the LONGEST stream (audio runs a few ms
 /// past the video), which left a one-frame hole in the video at every 2 s segment join = clips looked choppy.
+/// Read one 188-byte packet at a time: a segment whose picture stalled grew to gigabytes of sound alone (19 Dec 2026),
+/// and loading that into memory once per save took minutes and gigabytes of RAM.
 fn ts_video_timing(path: &std::path::Path) -> Option<(f64, f64, usize, Option<usize>)> {
-    let d = std::fs::read(path).ok()?;
-    // an AV1 piece is Matroska inside (capture.rs buffer_format): not this reader's
-    if d.first() != Some(&0x47) { return None; }
+    use std::io::Read;
+    let mut f = std::io::BufReader::with_capacity(256 * 1024, std::fs::File::open(path).ok()?);
+    let mut pk = [0u8; 188];
     let pts_of = |p: &[u8]| -> u64 {
         (((p[0] as u64 >> 1) & 7) << 30) | ((p[1] as u64) << 22) | (((p[2] as u64) >> 1) << 15) | ((p[3] as u64) << 7) | ((p[4] as u64) >> 1)
     };
@@ -38,10 +40,15 @@ fn ts_video_timing(path: &std::path::Path) -> Option<(f64, f64, usize, Option<us
     let mut vpts: Vec<u64> = Vec::new();
     // where the second picture starts (the first one is whole by then), and the earliest sound with its place
     let (mut vsecond, mut sound) = (None, (u64::MAX, 0usize));
-    let mut i = 0;
-    while i + 188 <= d.len() {
-        let pk = &d[i..i + 188];
+    let mut i = 0usize; // bytes read so far = where the next packet starts
+    let mut first = true;
+    while f.read_exact(&mut pk).is_ok() {
         i += 188;
+        if first {
+            first = false;
+            // an AV1 piece is Matroska inside (capture.rs buffer_format): not this reader's
+            if pk[0] != 0x47 { return None; }
+        }
         if pk[0] != 0x47 || pk[1] & 0x40 == 0 { continue; } // only packets that start a PES
         let afc = (pk[3] >> 4) & 3;
         if afc & 1 == 0 { continue; }
@@ -98,7 +105,7 @@ pub(super) fn listed_lengths(dir: &std::path::Path) -> std::collections::HashMap
     std::fs::read_to_string(dir.join(PIECE_LIST)).unwrap_or_default().lines().filter_map(|l| {
         let mut f = l.trim().split(',');
         let (name, a, b) = (f.next()?, f.next()?.parse::<f64>().ok()?, f.next()?.parse::<f64>().ok()?);
-        (b > a).then(|| (name.to_string(), b - a))
+        (b > a).then(|| (super::membuf::listed_name(name), b - a))
     }).collect()
 }
 
@@ -146,15 +153,18 @@ pub(super) struct ConcatList {
     pub ts_video: Option<Vec<(u64, f64)>>,
 }
 
+/// what ts_video_timing reads of a piece
+type PieceTime = (f64, f64, usize, Option<usize>);
+
 /// concat list for the segments: with "duration" lines so the VIDEO of each segment joins the next one exactly
 /// (falls back to plain "file" lines if a segment can't be read).
 pub(super) fn concat_list(segs: &[std::path::PathBuf]) -> ConcatList {
     let listed = segs.first().and_then(|p| p.parent()).map(listed_lengths).unwrap_or_default();
-    let read: Vec<Option<(f64, f64, usize, Option<usize>)>> = segs.iter().map(|p| ts_video_timing(p)).collect();
+    let read: Vec<Option<PieceTime>> = segs.iter().map(|p| ts_video_timing(p)).collect();
     let ts_video: Option<Vec<(u64, f64)>> = if segs.is_empty() { None } else {
         read.iter().map(|&x| x.and_then(|(_, vdur, _, n)| Some((n? as u64, vdur)))).collect()
     };
-    let t: Vec<Option<(f64, f64, usize, Option<usize>)>> = segs.iter().enumerate().map(|(k, p)| read[k].or_else(|| {
+    let t: Vec<Option<PieceTime>> = segs.iter().enumerate().map(|(k, p)| read[k].or_else(|| {
         listed.get(p.file_name()?.to_str()?).map(|len| (0.0, *len, LOOK, None))
     })).collect();
     let all = t.iter().all(|x| x.is_some());
@@ -205,6 +215,7 @@ const MAX_SHIFT: f64 = 0.020;
 ///   decode time equal to the shown time is only right without them
 /// - AV1 pieces (Matroska) and old ffmpeg (no setts / STARTPTS before 5): not read / `ffmpeg_ok` false
 /// - a changed fps setting: the frame count is far off, nothing is retimed
+///
 /// `off` = the server switch. Nothing else changes: the same ffmpeg run, video still copied, no extra CPU.
 fn exact_cfr_fps(pieces: &[(u64, f64)], fps: u32, ffmpeg_ok: bool, off: bool) -> Option<u32> {
     if off || !ffmpeg_ok || fps == 0 || pieces.iter().map(|p| p.0).sum::<u64>() < 2 {
@@ -307,17 +318,10 @@ impl Recorder {
         let list = || -> Result<Vec<(SystemTime, PathBuf)>, String> {
             // 8 Dec 2026: no buffer folder at all = the recorder never started (a full /tmp on a Bazzite PC): say the
             // buffer is empty, not "No such file or directory (os error 2)"
-            let dir = match fs::read_dir(&self.buf_dir) {
-                Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(Vec::new()),
-                r => r.map_err(err)?,
-            };
-            let mut v: Vec<(SystemTime, PathBuf)> = dir
-                .filter_map(|e| e.ok().map(|e| e.path()))
-                .filter(|p| p.extension().map_or(false, |x| x == "ts"))
-                .filter_map(|p| modified(&p).map(|t| (t, p)))
-                .collect();
-            v.sort();
-            Ok(v)
+            match super::membuf::list(&self.buf_dir) {
+                Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(Vec::new()),
+                r => r.map_err(err),
+            }
         };
         let mut segs = list()?;
         if segs.is_empty() {
@@ -326,7 +330,11 @@ impl Recorder {
             if crate::linuxutil::in_flatpak() {
                 return Err("Buffer is empty - recording hasn't started. Look for the \"share your screen\" dialog (it can be behind Echo's window), pick a screen and press Share.".into());
             }
-            return Err("Buffer is empty - recording isn't running. Check the ffmpeg log.".into());
+            let ended = match self.child.lock().unwrap().as_mut().map(|c| c.try_wait()) {
+                Some(Ok(Some(st))) => Some(st.to_string()),
+                _ => None,
+            };
+            return Err(empty_why(self.is_recording() || self.busy(), ended));
         }
         // The newest segment is still being written (ffmpeg holds back its last second or so).
         // Wait until ffmpeg moves on to the next file, so the clip reaches the moment of the keypress.
@@ -349,11 +357,21 @@ impl Recorder {
         let ends: Vec<f64> = segs.iter().map(|(t, _)| t.duration_since(SystemTime::UNIX_EPOCH).map_or(0.0, |d| d.as_secs_f64())).collect();
         let (need, covered) = pieces_for(&ends, seconds);
         // 21 Dec 2026: a piece ffmpeg can't open stopped every try below and lost the clip (brokenpiece.rs)
-        let mut segs = segs.split_off(segs.len().saturating_sub(need));
+        let (mut segs, _files) = super::membuf::files(&self.buf_dir, segs.split_off(segs.len().saturating_sub(need)))?;
         let before = segs.len();
         segs.retain(|(_, p)| super::brokenpiece::piece_opens(p));
         if segs.len() < before {
             log_line(&format!("save: left out {} broken buffer piece(s) of {before}", before - segs.len()));
+        }
+        // pieces with sound only: the picture stopped reaching ffmpeg (brokenpiece.rs, writewatch.rs)
+        let before = segs.len();
+        segs.retain(|(_, p)| !super::brokenpiece::only_sound(p));
+        if segs.len() < before {
+            log_line(&format!("save: left out {} buffer piece(s) of {before} without a picture", before - segs.len()));
+            if segs.is_empty() {
+                RESTART_REC.store(true, Ordering::Relaxed);
+                return Err("The recorder had no picture to save - it is restarting now. Try again in a few seconds".into());
+            }
         }
         let start = 0;
 
@@ -454,6 +472,7 @@ impl Recorder {
 
     /// `join_with`; `hevc` = the pieces' own codec (a Record: see recfeed.rs piece_is_hevc), None = from the settings
     pub(super) fn join_tagged(&self, segs: &[(SystemTime, PathBuf)], out: &PathBuf, progress: Option<&dyn Fn(f64)>, hevc: Option<bool>) -> Result<bool, String> {
+        let record = hevc.is_some();
         let hevc = hevc.unwrap_or_else(|| self.hevc_tag());
         let list = self.buf_dir.join(format!("list_{}_{}.txt", std::process::id(), JOIN_N.fetch_add(1, Ordering::Relaxed)));
         let _gone = JoinList(list.clone());
@@ -513,7 +532,8 @@ impl Recorder {
             if !msg.trim().is_empty() {
                 log_line(&format!("save: ffmpeg: {}", msg.trim().lines().take(5).collect::<Vec<_>>().join(" | ")));
             }
-            let mut ok = status.status.success();
+            // a Record's join that stopped at a piece in the middle isn't one: its pieces are deleted after it (recjoin.rs)
+            let mut ok = status.status.success() && !(record && recjoin::stopped_early(&msg));
             // An audio track with NO packets in these segments has no sample rate, and the mp4 can't be written
             // at all ("sample rate not set", seen in a self-test on 2 Nov). Put a silent track in its place so the
             // clip still saves with all its tracks, and log which track was empty.
@@ -538,7 +558,7 @@ impl Recorder {
         if !ok && plain != body && fs::write(&list, &plain).is_ok() {
             let st = run(&[], &[], None).map_err(err)?;
             let m2 = String::from_utf8_lossy(&st.stderr).to_string();
-            ok = st.status.success();
+            ok = st.status.success() && !(record && recjoin::stopped_early(&m2));
             used_cfr = false;
             if !ok && m2.contains("sample rate not set") {
                 ok = self.join_with_silence(&list, segs.len(), out, hevc, None).unwrap_or(false);
@@ -993,6 +1013,65 @@ mod exact_cfr_tests {
     }
 }
 
+#[cfg(test)]
+mod ts_timing_tests {
+    use super::{ts_video_timing, LOOK};
+
+    /// One 188-byte MPEG-TS packet starting a PES with stream id `sid` and PTS `pts` (90 kHz).
+    fn ts_pes(sid: u8, pts: u64) -> [u8; 188] {
+        let mut p = [0xFFu8; 188];
+        p[0] = 0x47;
+        p[1] = 0x40; // payload unit start = a PES starts here
+        p[3] = 0x10; // payload only
+        let o = 4;
+        p[o] = 0; p[o + 1] = 0; p[o + 2] = 1; p[o + 3] = sid;
+        p[o + 6] = 0x80; // '10' marker
+        p[o + 7] = 0x80; // PTS present
+        p[o + 8] = 5;    // PES header data length
+        p[o + 9] = 0x20 | ((((pts >> 30) & 7) as u8) << 1) | 1;
+        p[o + 10] = ((pts >> 22) & 0xFF) as u8;
+        p[o + 11] = ((((pts >> 15) & 0x7F) as u8) << 1) | 1;
+        p[o + 12] = ((pts >> 7) & 0xFF) as u8;
+        p[o + 13] = (((pts & 0x7F) as u8) << 1) | 1;
+        p
+    }
+
+    fn temp_file(name: &str, data: &[u8]) -> std::path::PathBuf {
+        let dir = std::env::temp_dir().join(format!("echo-picture-{}-{name}", std::process::id()));
+        let _ = std::fs::create_dir_all(&dir);
+        let p = dir.join("piece.ts");
+        std::fs::write(&p, data).unwrap();
+        p
+    }
+
+    #[test]
+    fn video_timing_is_read_packet_by_packet() {
+        // sound at 0.1 s, then three pictures 1/60 s apart (0.2, 0.2167, 0.2333 s)
+        let mut d = Vec::new();
+        d.extend_from_slice(&ts_pes(0xBD, 9000));
+        for pts in [18000u64, 19500, 21000] { d.extend_from_slice(&ts_pes(0xE0, pts)); }
+        let p = temp_file("timing", &d);
+        let (lead, vdur, look, frames) = ts_video_timing(&p).expect("timing");
+        assert!((lead - 0.1).abs() < 1e-9, "{lead}");
+        assert!((vdur - 0.05).abs() < 1e-9, "{vdur}");
+        assert_eq!(frames, Some(3));
+        // the second picture starts after packet 3 (3 * 188); the sound's first packet is packet 1 (188)
+        assert_eq!(look, 3 * 188 + LOOK);
+        if let Some(dir) = p.parent() { let _ = std::fs::remove_dir_all(dir); }
+        // the same timing far into a piece (past the reader's buffer): offsets must still be the file's byte offsets
+        let mut d = Vec::new();
+        for _ in 0..2000 { d.extend_from_slice(&ts_pes(0xBD, 9000)); }
+        for pts in [18000u64, 19500, 21000] { d.extend_from_slice(&ts_pes(0xE0, pts)); }
+        let p = temp_file("timing-long", &d);
+        let (lead, vdur, look, frames) = ts_video_timing(&p).expect("timing");
+        assert!((lead - 0.1).abs() < 1e-9, "{lead}");
+        assert!((vdur - 0.05).abs() < 1e-9, "{vdur}");
+        assert_eq!(frames, Some(3));
+        assert_eq!(look, 2002 * 188 + LOOK);
+        if let Some(dir) = p.parent() { let _ = std::fs::remove_dir_all(dir); }
+    }
+}
+
 /// clips being saved now (`saving`); a start() that holds save_lock isn't one
 static SAVES: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
 struct Saving;
@@ -1069,6 +1148,17 @@ mod join_list_tests {
 
 /// what a failed save says: with Windows' ransomware protection on, that it may be what blocks it - every save failed
 /// with no hint while recording looked fine (16 Dec 2026, bug hunt R20)
+/// 21 Dec 2026: an empty buffer said "recording isn't running" every time, also in the second after "Start fresh after
+/// each clip" emptied it or while the recorder restarted (a new game, another screen). Those aren't failures; the
+/// error reports from players couldn't tell them apart from a recorder that died.
+fn empty_why(running: bool, ended: Option<String>) -> String {
+    match (running, ended) {
+        (true, _) => "Nothing to save yet - recording started a moment ago. Try again in a few seconds.".into(),
+        (false, Some(st)) => format!("Buffer is empty - the recorder stopped ({st}). Check the recorder log."),
+        (false, None) => "Buffer is empty - recording isn't running. Check the ffmpeg log.".into(),
+    }
+}
+
 fn join_failed(blocked: bool) -> String {
     if blocked {
         "The clip couldn't be written - Windows' ransomware protection (Controlled folder access) may be blocking Echo. Allow Echo's ffmpeg in Windows Security, or pick another clips folder".into()
@@ -1083,5 +1173,18 @@ mod join_failed_tests {
     fn a_blocked_clips_folder_is_named() {
         assert!(super::join_failed(true).contains("Controlled folder access"));
         assert_eq!(super::join_failed(false), "ffmpeg failed to join the clip");
+    }
+}
+
+#[cfg(test)]
+mod empty_why_tests {
+    use super::empty_why;
+
+    #[test]
+    fn an_empty_buffer_says_why() {
+        assert!(empty_why(true, None).starts_with("Nothing to save yet"));
+        assert!(empty_why(true, Some("exit status: 1".into())).starts_with("Nothing to save yet"), "a new recorder runs");
+        assert_eq!(empty_why(false, Some("exit status: 51".into())), "Buffer is empty - the recorder stopped (exit status: 51). Check the recorder log.");
+        assert_eq!(empty_why(false, None), "Buffer is empty - recording isn't running. Check the ffmpeg log.");
     }
 }

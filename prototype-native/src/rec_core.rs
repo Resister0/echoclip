@@ -5,7 +5,7 @@
 //! start/stop, the 3-second watch loop (pause rules, game window, self-healing), save / long recording / screenshot /
 //! bookmark / mic mute, hotkeys + controller, settings.json changes, cleanup + shrink loops, cloud sync timer, status
 //! for the header. Background threads never touch the UI: they push Ev into a queue the UI timer drains.
-use echo_core::recorder::{self, Recorder, Sound};
+use echo_core::recorder::{self, recstart, Bookmark, Recorder, Sound};
 use echo_core::settings::Settings;
 use slint::ComponentHandle;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -29,8 +29,12 @@ fn start_rec(r: &Recorder) {
         return;
     }
     let e = r.start().err().unwrap_or_default();
-    if !e.is_empty() {
+    // 21 Dec 2026: no screen yet (asleep, not up at login) is tried again quietly and reported after 5 min (noscreen.rs)
+    let (log, report) = crate::noscreen::after_start(&e);
+    if log {
         recorder::log_line(&e);
+    }
+    if report {
         let tries = recorder::ENC_FAILS.lock().map(|f| f.clone()).unwrap_or_default();
         crate::errsend::tell("record", &format!("{e}\n{tries}"));
     }
@@ -82,7 +86,7 @@ pub fn fps_test(say: impl Fn(String)) -> Result<String, String> {
             FPS_TESTING.store(false, Ordering::Relaxed);
         }
     }
-    let rec = rec_for_recording().ok_or("Another Echo is recording - close it first")?;
+    let rec = rec_for_recording().ok_or("Another Echo is recording. Close it first.")?;
     if FPS_TESTING.swap(true, Ordering::Relaxed) {
         return Err("The FPS test is already running".into());
     }
@@ -95,14 +99,14 @@ pub fn fps_test(say: impl Fn(String)) -> Result<String, String> {
     let args = format!("--timed 68 --terminate_after_timed --no_console_stats --v1_metrics --output_file \"{}\"", csv.display());
     #[cfg(windows)]
     if echo_core::winutil::run_elevated(&exe.to_string_lossy(), &args, false).is_none() {
-        return Err("The measuring tool needs the Windows permission prompt to be allowed".into());
+        return Err("Allow the Windows prompt to run the measuring tool".into());
     }
     #[cfg(not(windows))]
     let _ = (&exe, &args);
     let wait = Instant::now();
     while !csv.exists() {
         if wait.elapsed() > Duration::from_secs(40) {
-            return Err("The measuring tool didn't start (was the Windows prompt declined?)".into());
+            return Err("The measuring tool didn't start. The Windows prompt may have been declined.".into());
         }
         std::thread::sleep(Duration::from_millis(200));
     }
@@ -124,7 +128,7 @@ pub fn fps_test(say: impl Fn(String)) -> Result<String, String> {
     let off = recorder::fps_stats(&csv, 18.0, 38.0);
     let on = recorder::fps_stats(&csv, 45.0, 65.0);
     let (Some((game, a0, l0, _)), Some((_, a1, l1, _))) = (off, on) else {
-        return Err("Not enough frames measured - was a game in front the whole time?".into());
+        return Err("Not enough frames measured. Keep the game in front the whole time.".into());
     };
     let pct = (a1 - a0) / a0 * 100.0;
     let r = format!("{game}: without Echo {a0:.0} FPS (1% low {l0:.0}) · with Echo {a1:.0} FPS (1% low {l1:.0}) · {pct:+.1}%");
@@ -132,8 +136,8 @@ pub fn fps_test(say: impl Fn(String)) -> Result<String, String> {
     Ok(r)
 }
 
-/// bookmark hotkey presses (unix seconds), kept until they fall out of the buffer
-static MARKS: Mutex<Vec<f64>> = Mutex::new(Vec::new());
+/// bookmark hotkey presses and auto-clip marks (unix seconds), kept until they fall out of the buffer
+static MARKS: Mutex<Vec<Bookmark>> = Mutex::new(Vec::new());
 static EVENTS: Mutex<Vec<Ev>> = Mutex::new(Vec::new());
 /// hotkey ids beyond seconds (same as Echo's main.rs)
 const BOOKMARK: u32 = u32::MAX;
@@ -592,8 +596,10 @@ pub fn run(app: &AppWindow) {
     let w = app.as_weak();
     app.window().on_close_requested(move || match w.upgrade() { Some(a) => close_requested(&a), None => slint::CloseRequestResponse::HideWindow });
     let autostarted = std::env::args().any(|a| a == "--autostart");
+    // 18 Dec 2026: restarted with admin rights for a game (adminrun.rs auto_elevate) - start in the tray, not over the game
+    let to_tray = std::env::args().any(|a| a == "--to-tray");
     // the restart after an update that installed itself comes back where Echo was: in the tray
-    let tray_start = crate::tray::exists() && (crate::autoupd::quiet_start() || autostarted && rec().is_some_and(|r| { let c = r.settings(); c.start_minimized || c.close_to_tray }));
+    let tray_start = crate::tray::exists() && (to_tray || crate::autoupd::quiet_start() || autostarted && rec().is_some_and(|r| { let c = r.settings(); c.start_minimized || c.close_to_tray }));
     // test hook ECHO_OFFSCREEN=<w>x<h> (popup.rs): that size, never maximized (it would land on a real screen)
     let off = std::env::var("ECHO_OFFSCREEN").ok().and_then(|v| v.split_once('x').and_then(|(w, h)| Some((w.parse().ok()?, h.parse().ok()?))));
     if let Some((w, h)) = off {
@@ -607,6 +613,7 @@ pub fn run(app: &AppWindow) {
         drop_wayland_ghost(app);
     }
     let _ = slint::run_event_loop_until_quit();
+    crate::lib_profile::page::quit(app);
     if let Some(r) = rec() {
         r.shutdown();
     }
@@ -833,7 +840,7 @@ fn draw_status(a: &AppWindow) {
     // Echo's #acctrow: "Signed in ✓" / "Get started →" (hidden with its x until Settings > Home tips > Show again)
     let signed = cfg.cloud_accounts.iter().any(|x| x.provider == "echocloud");
     a.set_acct_signed(signed);
-    a.set_acct_on(signed || !acct_hidden());
+    a.set_acct_on((signed || !acct_hidden()) && !crate::community::mode::shows("row"));
     crate::hdr_home::first_auto(a, cfg.auto_record);
     crate::hdr_home::first_mic(a, cfg.mic, cfg.push_to_talk, cfg.mic_volume);
     match r.session_secs() {
@@ -899,6 +906,8 @@ fn register_hotkeys(cfg: &Settings) {
     recorder::MIC_VOICE_OFF.store(crate::crashmark::off("mic_voice"), Ordering::Relaxed); // STANDARDS K7: switchable
     recorder::GAME_DESKTOP_OFF.store(crate::crashmark::off("game_desktop"), Ordering::Relaxed); // GitHub #7 (gamevoice.rs)
     recorder::EXACT_CFR_OFF.store(crate::crashmark::off("exact_cfr"), Ordering::Relaxed); // saves keep the captured picture times (save.rs)
+    recorder::membuf::OFF.store(crate::crashmark::off("ram_buffer"), Ordering::Relaxed); // the buffer goes to the drive
+    echo_core::picqueue::OFF.store(crate::crashmark::off("picture_queue"), Ordering::Relaxed); // pictures wait while ffmpeg stalls
     echo_core::gsrqp::OFF.store(crate::crashmark::off("gsr_qp"), Ordering::Relaxed);
     echo_core::grablp::OFF.store(crate::crashmark::off("grab_lp"), Ordering::Relaxed); // the X11 grab's low-power encoder
     #[cfg(target_os = "linux")]
@@ -908,6 +917,7 @@ fn register_hotkeys(cfg: &Settings) {
         echo_core::recorder::X11_GAMES_OFF.store(crate::crashmark::off("x11_games"), Ordering::Relaxed); // the Flatpak finds the game by the X11 window in front
     }
     recorder::ENC_SKIP_OFF.store(crate::crashmark::off("enc_skip"), Ordering::Relaxed); // a dead backup encoder is left out
+    recorder::encsilent::OFF.store(crate::crashmark::off("enc_silent"), Ordering::Relaxed); // a hanging graphics encoder restarts the recorder
     recorder::TS_LEARN_OFF.store(crate::crashmark::off("ts_learn"), Ordering::Relaxed); // the learnt frame step (capture.rs)
     recorder::CAPTURE_TIMES_OFF.store(crate::crashmark::off("capture_times"), Ordering::Relaxed); // frames with their own time (framepipe.rs)
     #[cfg(any(windows, target_os = "linux"))]
@@ -924,8 +934,14 @@ fn register_hotkeys(cfg: &Settings) {
             recorder::log_line(&format!("hotkey {bad} invalid"));
         }
     }
+    // "Echo Clip It" (18 Dec 2026): listens (with its own raw mic capture, voicecmd/) while the switch is on, even
+    // if the mic isn't recorded in clips (muted, push-to-talk, 0 volume or off under Audio); downloads the model when
+    // first needed
+    echo_core::voicecmd::configure(cfg.voice_clip, &cfg.mic_device, &crate::i18n::current());
 }
 fn start_hotkeys() {
+    // 18 Dec 2026: "Echo clip it" / "Echo clip that" saves a clip like the first clip key (voicecmd/)
+    echo_core::voicecmd::on_command(Box::new(|| { std::thread::spawn(|| { let _ = do_save(None); }); }));
     #[cfg(any(windows, target_os = "linux"))]
     echo_core::hotkey::start(Box::new(|secs| match secs {
         0 => { let _ = do_screenshot(); }
@@ -979,7 +995,7 @@ pub fn do_save(seconds: Option<u32>) -> Result<String, String> {
             let dur = rec.thumb(p).map(|t| t.duration).unwrap_or(secs as f64);
             let start = pressed - dur;
             *OWN.lock().unwrap_or_else(|e| e.into_inner()) = (start, pressed);
-            let marks: Vec<f64> = MARKS.lock().unwrap_or_else(|e| e.into_inner()).iter().filter(|t| **t >= start && **t <= pressed).map(|t| ((t - start) * 100.0).round() / 100.0).collect();
+            let marks: Vec<Bookmark> = MARKS.lock().unwrap_or_else(|e| e.into_inner()).iter().filter(|b| b.t >= start && b.t <= pressed).map(|b| Bookmark { t: ((b.t - start) * 100.0).round() / 100.0, k: b.k.clone(), l: b.l.clone() }).collect();
             if !marks.is_empty() {
                 rec.write_marks(p, &marks);
             }
@@ -1003,7 +1019,10 @@ pub fn do_save(seconds: Option<u32>) -> Result<String, String> {
         Err(e) => {
             recorder::play_sound(Sound::Failed, &cfg, false);
             toast("Couldn't save clip", e, false);
-            crate::errsend::tell("save", &format!("{e}\n{}", crate::errsend::last_line("save: ffmpeg")));
+            // the second after a restart isn't an error to report (save.rs empty_why)
+            if !e.starts_with(r"Nothing to save yet") {
+                crate::errsend::tell("save", &crate::errsend::save_text(&e.to_string(), || crate::errsend::last_line("save: ffmpeg")));
+            }
         }
     }
     push(Ev::Saved(Some(id), r.clone()));
@@ -1011,13 +1030,13 @@ pub fn do_save(seconds: Option<u32>) -> Result<String, String> {
 }
 
 /// Nothing is recorded: no clip can be made of this moment. A running Record gets the moment as a bookmark too.
-fn auto_ready(rec: &Recorder, marks: &[f64]) -> bool {
-    for t in marks { let _ = rec.session_mark(*t); }
+fn auto_ready(rec: &Recorder, marks: &[Bookmark]) -> bool {
+    for b in marks { let _ = rec.session_mark(b); }
     rec.pause_reason().is_empty() && rec.is_recording()
 }
 
-/// Auto-clips, "Only mark it": yellow markers on the next clip or recording.
-pub fn auto_mark(label: &str, marks: &[f64], popup: bool) {
+/// Auto-clips, "Only mark it": markers on the next clip or recording. Each mark carries its event kind and label.
+pub fn auto_mark(label: &str, marks: &[Bookmark], popup: bool) {
     let Some(rec) = rec_for_recording() else { return };
     // "Marked" only when a marker was set (bug hunt 2 A4)
     if !auto_ready(rec, marks) { return recorder::log_line(&format!("auto-clips: {label}: not marked - nothing is being recorded")); }
@@ -1026,13 +1045,13 @@ pub fn auto_mark(label: &str, marks: &[f64], popup: bool) {
     if popup { toast("Marked", label, true); }
 }
 
-fn add_marks(rec: &Recorder, marks: &[f64]) {
+fn add_marks(rec: &Recorder, marks: &[Bookmark]) {
     let keep = rec.settings().buffer_seconds() as f64 + 30.0;
     let now = now_secs();
     let mut m = MARKS.lock().unwrap_or_else(|e| e.into_inner());
-    m.retain(|t| now - *t < keep);
+    m.retain(|b| now - b.t < keep);
     m.extend_from_slice(marks);
-    m.sort_by(f64::total_cmp);
+    m.sort_by(|a, b| a.t.total_cmp(&b.t));
 }
 
 /// Auto-clips: the moment becomes a clip of its own. The buffer stays as it is, "Start fresh after each clip" too: the
@@ -1040,9 +1059,10 @@ fn add_marks(rec: &Recorder, marks: &[f64]) {
 /// and the pause - bug hunt 2 A4: moments while nothing was recorded used them up, then "20 saved" with none saved)
 pub fn auto_save(mo: &crate::autoclip::Moment, before: f64, tag: bool, popup: bool) -> bool {
     let Some(rec) = rec_for_recording() else { return false };
-    if !auto_ready(rec, &mo.marks) { recorder::log_line(&format!("auto-clips: {}: not saved - nothing is being recorded", mo.label)); return false; }
+    let bms = mo.bookmarks();
+    if !auto_ready(rec, &bms) { recorder::log_line(&format!("auto-clips: {}: not saved - nothing is being recorded", mo.label)); return false; }
     let cfg = rec.settings();
-    add_marks(rec, &mo.marks);
+    add_marks(rec, &bms);
     let pressed = now_secs();
     let secs = mo.seconds(pressed, before, cfg.buffer_seconds());
     let id = SAVE_ID.fetch_add(1, Ordering::Relaxed);
@@ -1052,7 +1072,7 @@ pub fn auto_save(mo: &crate::autoclip::Moment, before: f64, tag: bool, popup: bo
         Ok(p) => {
             let dur = rec.thumb(p).map(|t| t.duration).unwrap_or(secs as f64);
             let start = pressed - dur;
-            let marks: Vec<f64> = mo.marks.iter().filter(|t| **t >= start && **t <= pressed).map(|t| ((t - start) * 100.0).round() / 100.0).collect();
+            let marks: Vec<Bookmark> = bms.iter().filter(|b| b.t >= start && b.t <= pressed).map(|b| Bookmark { t: ((b.t - start) * 100.0).round() / 100.0, k: b.k.clone(), l: b.l.clone() }).collect();
             if !marks.is_empty() { rec.write_marks(p, &marks); }
             crate::deaths::write(p, start, pressed);
             crate::keys::write(p, start, pressed);
@@ -1102,14 +1122,15 @@ fn do_bookmark() {
     let cfg = rec.settings();
     let now = now_secs();
     let keep = cfg.buffer_seconds() as f64 + 30.0;
+    let bm = Bookmark::plain(now);
     let n = {
         let mut m = MARKS.lock().unwrap_or_else(|e| e.into_inner());
-        m.retain(|t| now - *t < keep);
-        m.push(now);
+        m.retain(|b| now - b.t < keep);
+        m.push(bm.clone());
         m.len()
     };
     recorder::play_sound(Sound::Mark, &cfg, false);
-    match rec.session_mark(now) {
+    match rec.session_mark(&bm) {
         Some(n) => toast("Bookmarked", &format!("{n} in the recording · shows when you save it"), true),
         None => toast("Bookmarked", &format!("{n} in the buffer · shows on the next saved clip"), true),
     }
@@ -1139,6 +1160,7 @@ pub fn do_privacy() {
         return;
     }
     PRIVACY_ON.store(true, Ordering::Relaxed);
+    if recstart::call_off() { crate::hdr_home::called_off(); }
     if rec.session_secs().is_some() {
         let _ = do_session();
     }
@@ -1154,6 +1176,11 @@ pub fn do_privacy() {
 pub fn do_session() -> Result<Option<String>, String> {
     let Some(rec) = rec_for_recording() else { return Err("The recorder isn't running".into()) };
     let cfg = rec.settings();
+    if recstart::call_off() {
+        crate::hdr_home::called_off();
+        recorder::play_sound(Sound::Stopped, &cfg, false);
+        return Err(recstart::CALLED_OFF.into());
+    }
     let r = if rec.session_secs().is_some() {
         toast("Saving recording…", "One moment", true);
         let id = SAVE_ID.fetch_add(1, Ordering::Relaxed);
@@ -1181,6 +1208,7 @@ pub fn do_session() -> Result<Option<String>, String> {
                     toast("Recording", "Press the key again (or Stop in Echo) to save it", true);
                 }
             }
+            Err(e) if e == recstart::CALLED_OFF => return r, // the second press made its sound already
             Err(e) => toast("Couldn't start recording", e, false),
         }
         r
@@ -1324,14 +1352,17 @@ fn watch_loop() {
         {
             use echo_core::winutil;
             if let Some((name, pid, exe)) = recorder::game_in_front() {
-                if game.as_ref().map(|g| g.1) != Some(pid) {
+                // again when the window shows its name written out ("New One" after "NewOne" while it loaded)
+                if game.as_ref().is_none_or(|g| g.1 != pid || (g.0 != name && recorder::same_game(&g.0, &name))) {
                     recorder::remember_game(&name, &exe);
                 }
                 *rec.last_game.lock().unwrap() = Some((name.clone(), Instant::now()));
-                if echo_core::hotkey::key_age() > 60 && winutil::idle_seconds() < 10 && !admin_warned.contains(&name) && winutil::elevated_vs_echo(pid) {
-                    admin_warned.insert(name.clone());
-                    recorder::log_line(&format!("hotkey: {name} runs as administrator - its keys don't reach Echo"));
-                    toast("Save keys can't reach this game", &format!("{name} runs as administrator. Turn on Settings > App > Run as administrator."), false);
+                // while a Record runs the restart waits: the note comes now, and once more when the Record is over
+                let record = cfg.auto_elevate && rec.session_secs().is_some();
+                let seen = if record { format!("{name}/record") } else { name.clone() };
+                if echo_core::hotkey::key_age() > 60 && winutil::idle_seconds() < 10 && !admin_warned.contains(&seen) && winutil::elevated_vs_echo(pid) {
+                    admin_warned.insert(seen);
+                    crate::adminrun::game_hides_keys(&name, pid, cfg.auto_elevate, record);
                 }
                 game = Some((name, pid));
                 game_hwnd = winutil::foreground_hwnd();
@@ -1447,7 +1478,8 @@ fn watch_loop() {
             continue;
         }
         let ready = reason.is_empty() && rec.pause_reason().is_empty() && rec.is_recording();
-        crate::autorec::act(auto.step(cfg.auto_record, game.as_ref().map(|g| g.0.as_str()), ready, rec.session_secs().is_some()));
+        let waited = auto.waited(game.as_ref().map(|g| g.0.as_str()), std::time::Instant::now(), cfg.auto_record_wait);
+        crate::autorec::act(auto.step(cfg.auto_record && waited, game.as_ref().map(|g| g.0.as_str()), ready, rec.session_secs().is_some()));
         let cur = rec.pause_reason();
         // audio/video clocks split (PC slept, clock jumped), a capture part broke (GPU reset, device gone): a fresh start
         // fixes it. 16 Dec 2026: during a Record too - the Record goes on over a restart (its sound is placed piece by
@@ -1509,6 +1541,10 @@ fn watch_loop() {
         }
         // watchdog: should be recording but isn't
         let started_once = !rec.mode.lock().unwrap().is_empty();
+        let err = START_ERR.lock().unwrap_or_else(|x| x.into_inner()).clone();
+        if cur.is_empty() && !started_once && !rec.busy() && crate::noscreen::retry(&err) {
+            start_rec(rec);
+        }
         if cur.is_empty() && started_once && !rec.busy() && !rec.is_recording() && !FPS_TESTING.load(Ordering::Relaxed) {
             down += 1;
         } else {
@@ -1610,6 +1646,7 @@ pub fn hide_hook(a: &AppWindow) {
     if a.get_player_open() && !a.global::<crate::Ed>().get_open() {
         a.global::<crate::Play>().invoke_close();
     }
+    crate::lib_profile::page::close(a); // a person's page too: its song, pictures and files
 }
 /// the theme's accent colours (popup icon gradient, like Echo's toast.html)
 pub fn accent() -> Option<(slint::Color, slint::Color)> {

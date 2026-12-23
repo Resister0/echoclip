@@ -32,7 +32,18 @@
   let hideT = 0;
   const bar = (on) => { clearTimeout(hideT); $("cz-bar").hidden = !on; $("cz-save").hidden = $("cz-undo").hidden = $("cz-back").hidden = $("cz-fwd").hidden = !dirty; };
   const say = (t, bad) => { const m = $("cz-msg"); m.textContent = t; m.classList.toggle("bad", !!bad); bar(true); if (!dirty && !bad) hideT = setTimeout(() => bar(false), 2200); };
-  const touch = () => { if (dirty) return; dirty = true; say("Changes not saved yet"); };
+  // Something was pressed or typed: it counts only when the page would really be saved differently, so taking a change back takes the
+  // bar away again. Looked at after the press is through: some marks move only after this is called.
+  let base = "", touchT = 0;
+  const touch = () => { clearTimeout(touchT); touchT = setTimeout(check, 0); };
+  const check = () => {
+    const now = same(form()) !== base;
+    if (now === dirty) return;
+    dirty = now;
+    if (dirty) say("Changes not saved yet"); else bar(false);
+  };
+  /// as text to compare: the order in which an object got its keys doesn't matter
+  const same = (x) => JSON.stringify(x, (_k, v) => (v && typeof v === "object" && !Array.isArray(v) ? Object.fromEntries(Object.entries(v).sort(([a], [b]) => (a < b ? -1 : 1))) : v));
   // the server gives full addresses; the path alone also works on a test copy
   const path = (u) => (u ? new URL(u, location.href).pathname + new URL(u, location.href).search : "");
   const pic = (c) => (c.thumb ? `<img src="${esc(path(c.thumb))}" alt="" loading="lazy">` : `<span class="cz-nopic"></span>`);
@@ -50,6 +61,8 @@
     $("cz-lead").innerHTML = `Your page is <a href="/u/${esc(me.profile.handle)}" target="_blank" rel="noopener">${esc(location.host)}/u/${esc(me.profile.handle)}</a>. Change anything below and press Save.`;
     draw();
     preview();
+    // a banner from before the cards had one gets its strip now
+    if (pro && look.banner && !look.strip) { const i = new Image(); i.onload = () => strip(i); i.src = path(look.banner); }
   }
 
   // no profile yet: a name and an @name are enough to make one here (Echo's Settings › Echo Profile does the same)
@@ -94,7 +107,7 @@
     if (!matchMedia("(min-width: 1240px)").matches) { pv.hidden = true; return; }
     pv.hidden = false;
     const f = $("cz-pvf");
-    f.onload = () => { if (window.czTheme) window.czTheme.previewClicks(f.contentDocument, $("cz-body")); if (dirty) draft(); };
+    f.onload = () => { if (window.czTheme) window.czTheme.previewClicks(f.contentDocument, $("cz-body")); if (dirty || (window.czTry && window.czTry.on())) draft(); };
     f.src = `/u/${me.profile.handle}?preview=${Date.now()}`;
   }
 
@@ -109,9 +122,9 @@
       if (draftBusy) { draftAgain = true; return; }
       draftBusy = true;
       const c2 = pro ? colorOf("c2") : null;
-      const r = await call("POST", "/profile/look", { preview: true, theme: window.czTheme.value(), color: colorOf("c1") || me.profile.color, ...(c2 !== null ? { color2: c2 } : {}) });
+      const r = await call("POST", "/profile/look", { preview: true, theme: window.czTheme.value(), color: colorOf("c1") || me.profile.color, ...(c2 !== null ? { color2: c2 } : {}), ...window.czTry.ask() });
       draftBusy = false;
-      if (!r.no) st.textContent = r.x.css;
+      if (!r.no) { st.textContent = r.x.css; window.czTry.dress(doc, r.x.pictures); }
       if (draftAgain) { draftAgain = false; draft(); }
     }, 120);
   }
@@ -154,7 +167,7 @@
   ${pro ? `<div class="cz-field"><span>Second colour</span>${swatches("c2", p.color2 || "", true)}</div>
   <div class="cz-field top"><span>Links</span><div class="cz-links" id="cz-links">${[0, 1, 2, 3, 4, 5].map((i) => { const l = links[i] || {}; return `<div${i > Math.max(1, links.length) ? " hidden" : ""}><select data-lk="${i}" aria-label="Site"><option value="">Site</option>${Object.entries(look.links || {}).map(([k, n]) => `<option value="${k}"${k === l.k ? " selected" : ""}>${esc(n)}</option>`).join("")}</select><input data-lv="${i}" maxlength="80" placeholder="your name there" aria-label="Your name there" value="${esc(l.v || "")}"></div>`; }).join("")}
     <button class="cz-b ghost small" type="button" id="cz-more"${links.length >= 5 ? " hidden" : ""}>+ Another link</button>
-    <p class="cz-fine">Shown under your text. Only names on these sites: paste a full address and Echo takes the name from it.</p></div></div>` : ""}
+    <p class="cz-fine">Shown under your text. Type your name on the site. If you paste the full address, Echo takes the name from it.</p></div></div>` : ""}
 </section>
 ${look.theme_fields && window.czTheme ? window.czTheme.html(look, pro) : ""}
 <section class="cz-sec"><h2>Featured clip</h2><p class="cz-fine">Shown big at the top of your page. Links with a password or a view limit can't be featured.</p>${clipPicker("cz-feat", look.featured || "", true)}</section>
@@ -168,7 +181,7 @@ ${pro ? `<section class="cz-sec"><h2>Pictures and loops</h2><p class="cz-fine">T
   <div class="cz-maker" id="cz-maker" hidden></div></section>` : ""}
 <section class="cz-sec"><h2>Text box and favourite game</h2><p class="cz-fine">Two boxes you fill in yourself. Switch them on under Boxes.</p>
   <div class="cz-form"><label>Text box title<input id="cz-nt-t" maxlength="32" placeholder="About me" value="${esc(note.title)}"></label>
-    <label>Favourite game<select id="cz-fav"><option value="">None</option>${myGames.map((g) => `<option${g === c.favgame ? " selected" : ""}>${esc(g)}</option>`).join("")}</select></label>
+    <label>Favourite game<select id="cz-fav"${myGames.length ? "" : " disabled"}><option value="">None</option>${myGames.map((g) => `<option${g === c.favgame ? " selected" : ""}>${esc(g)}</option>`).join("")}</select>${myGames.length ? "" : '<span class="cz-fine">The games of the clips you share show up here.</span>'}</label>
     <label class="wide">Text<textarea id="cz-nt" maxlength="500" rows="4" placeholder="Anything you'd like people to know">${esc(note.text)}</textarea></label></div></section>
 
 <section class="cz-sec"><h2>Boxes</h2><p class="cz-fine">Pick which boxes show and in what order. Empty boxes are hidden.</p>
@@ -179,11 +192,13 @@ ${pro ? `<section class="cz-sec"><h2>Best moments</h2><p class="cz-fine">Up to 4
 <section class="cz-sec"><h2>Setup</h2><p class="cz-fine">Echo can fill in the graphics card, processor and quality: Settings › Echo Profile › Setup.</p>
   <div class="cz-form">${(look.setup_fields || []).map(([k, n]) => `<label>${esc(n)}<input data-su="${k}" maxlength="48" value="${esc(c.setup[k] || "")}"></label>`).join("")}</div></section>`
   : `<section class="cz-sec"><div class="cz-pro"><h2>More with Echo Premium</h2>
-  <ul><li>A background behind your page: a short loop from one of your clips, or a picture</li><li>A banner picture, a moving profile picture and a name card background</li>
-  <li>A second colour, your name in both colours, and ring styles</li><li>Links to Twitch, YouTube, Discord and more under your text</li><li>Best moments and Setup boxes, and 12 clips on your page</li></ul>
+  <ul><li>A background behind your page: a short loop from one of your clips, or a picture</li><li>A banner, a moving profile picture, and pictures on your name card and boxes</li>
+  <li>Frames around your picture, glow and moving effects</li><li>Your own song as an MP3 or WAV</li><li>Links to Twitch, YouTube, Discord and more under your text</li><li>Best moments and Setup boxes, and 12 pinned clips instead of 6</li></ul>
+  <p class="cz-fine cz-wide">Open this page on a wider screen to try the looks on your page first.</p>
   <a class="cz-b primary" href="/pricing">See the plans</a></div></section>`}${discordSec()}`;
     wire();
     count();
+    base = same(form());
   }
 
   // Discord, privacy (wall, comments, search) and blocked people are on /settings
@@ -246,16 +261,14 @@ ${pro ? `<section class="cz-sec"><h2>Best moments</h2><p class="cz-fine">Up to 4
     return on.classList.contains("own") ? on.querySelector("input").value : on.dataset.c;
   };
 
-  async function save() {
+  /// everything the form says, as it is sent: { prof, lk }
+  function form() {
     const body = $("cz-body"), p = me.profile, sel = body.querySelector("#cz-feat .cz-clip.on");
     const order = [...body.querySelectorAll("#cz-order li")].map((li) => li.dataset.k);
     const off = [...body.querySelectorAll("#cz-order li")].filter((li) => !li.querySelector("input").checked).map((li) => li.dataset.k);
-    say("Saving…");
     // name, @name, text, colours and ring live with the profile itself
     const prof = { handle: $("cz-handle").value.trim().replace(/^@/, "").toLowerCase(), name: $("cz-name").value.trim(), bio: $("cz-bio").value, color: colorOf("c1") || p.color };
     if (pro) { const c2 = colorOf("c2"); prof.color2 = c2 === null ? p.color2 || "" : c2; }
-    const r1 = await call("POST", "/profile", prof);
-    if (r1.no) { say(r1.no, true); return; }
     // the ring and the name gradient are part of the theme now; the server keeps Echo's own settings in step with it
     const lk = { featured: sel ? sel.dataset.id : "", order, off, note: { title: $("cz-nt-t").value.trim(), text: $("cz-nt").value }, favgame: $("cz-fav").value, song: { link: $("cz-song").value.trim(), title: $("cz-song-t").value.trim() }, wall: (document.querySelector('input[name="cz-wall"]:checked') || {}).value, ...(window.czTheme && look.theme_fields ? { theme: window.czTheme.value() } : {}) };
     if (pro) {
@@ -263,10 +276,19 @@ ${pro ? `<section class="cz-sec"><h2>Best moments</h2><p class="cz-fine">Up to 4
       lk.setup = Object.fromEntries([...body.querySelectorAll("[data-su]")].map((x) => [x.dataset.su, x.value.trim()]));
       lk.about = { links: [0, 1, 2, 3, 4, 5].map((i) => ({ k: body.querySelector(`[data-lk="${i}"]`).value, v: body.querySelector(`[data-lv="${i}"]`).value.trim() })).filter((l) => l.k && l.v) };
     }
+    return { prof, lk };
+  }
+
+  async function save() {
+    const { prof, lk } = form();
+    say("Saving…");
+    const r1 = await call("POST", "/profile", prof);
+    if (r1.no) { say(r1.no, true); return; }
+    base = "";   // half of it is saved from here on: nothing in the form is "as before" until the rest is too
     const r2 = await call("POST", "/profile/look", lk);
     if (r2.no) { say(r2.no, true); return; }
     dirty = false;
-    await refresh("Saved");
+    await refresh(!pro && window.czTry.used(lk.theme) ? "Saved. The Premium parts show once you have Echo Premium" : "Saved");
   }
 
   async function send(kind, blob, type) {
@@ -280,10 +302,17 @@ ${pro ? `<section class="cz-sec"><h2>Best moments</h2><p class="cz-fine">Up to 4
     if (r.no) { say(r.no, true); return; }
     await refresh("Removed");
   }
+  // The browser may show its own copy of the page for a minute, and "back" brings the page back as it was: the copy is fetched anew,
+  // and the mark tells a page that comes back to load again (profile.js). 22 Dec 2026: a new featured clip only came with F5.
+  async function renew() {
+    try { localStorage.setItem("echo_page_saved", String(Date.now())); } catch { /* private window: the copy below is enough */ }
+    if (me && me.profile) await fetch(`/u/${me.profile.handle}`, { cache: "reload" }).then((r) => r.text()).catch(() => {});
+  }
   async function refresh(msg) {
     const r = await call("GET", "/profile/me");
     if (!r.no) { me = r.x; look = me.look || {}; }
     if (!dirty) draw();
+    await renew();
     say(dirty ? `${msg} · other changes not saved yet` : msg);
     preview();
   }
@@ -335,8 +364,18 @@ ${pro ? `<section class="cz-sec"><h2>Best moments</h2><p class="cz-fine">Up to 4
       cv.width = Math.round(img.width * k); cv.height = Math.round(img.height * k);
       cv.getContext("2d").drawImage(img, 0, 0, cv.width, cv.height);
       const blob = await webp(cv, kind === "banner" ? 880_000 : box || kind === "ncard" ? 600_000 : 1_500_000);
-      if (await send(kind, blob, "image/webp")) await refresh({ banner: "Banner saved", card: "Name card saved" }[kind] || (box ? "Box picture saved" : "Background saved"));
+      if (await send(kind, blob, "image/webp")) (kind === "banner" && await strip(cv)), await refresh({ banner: "Banner saved", card: "Name card saved" }[kind] || (box ? "Box picture saved" : "Background saved"));
     } catch { say("That picture couldn't be read", true); }
+  }
+  /// the banner cut to the strip the card of my links has in Discord; the same part of it as on the page. Quiet: without one
+  /// the card shows my colours
+  async function strip(src) {
+    try {
+      const cv = document.createElement("canvas"), W = (cv.width = 1132), H = (cv.height = 220), k = Math.max(W / src.width, H / src.height);
+      cv.getContext("2d").drawImage(src, (W - src.width * k) / 2, (H - src.height * k) * 0.35, src.width * k, src.height * k);
+      const b = await webp(cv, 280_000);
+      await call("POST", "/profile/media?kind=strip", null, b);
+    } catch { /* no strip */ }
   }
   /// WebP that fits under `max` bytes (lower quality until it does)
   async function webp(cv, max) {
@@ -356,7 +395,7 @@ ${pro ? `<section class="cz-sec"><h2>Best moments</h2><p class="cz-fine">Up to 4
     box.innerHTML = `<div class="cz-mk"><div class="cz-mkh"><h3>${what}</h3><button class="cz-b ghost small" type="button" id="mk-x">Close</button></div>
       <select id="mk-clip" aria-label="Clip">${clips.map((c) => `<option value="${esc(c.id)}">${esc(c.title)}</option>`).join("")}</select>
       <div class="cz-mkv${kind === "av" ? " sq" : ""}"><video id="mk-v" muted playsinline preload="auto"></video></div>
-      <div class="cz-mkr"><input type="range" id="mk-at" min="0" max="0" step="0.1" value="0" aria-label="${frame ? "Picture" : "Start"}"><span id="mk-t">0:00</span></div>
+      <div class="cz-mkr"><input class="rng" type="range" id="mk-at" min="0" max="0" step="0.1" value="0" aria-label="${frame ? "Picture" : "Start"}"><span id="mk-t">0:00</span></div>
       ${kind === "bg" ? `<div class="cz-seg" role="radiogroup" aria-label="Length">${[6, 8, 10].map((n) => `<label><input type="radio" name="mk-len" value="${n}"${n === 8 ? " checked" : ""}><span>${n} s</span></label>`).join("")}</div>` : ""}
       <p class="cz-fine">${frame ? "Slide to the picture you want." : kind === "av" ? "Slide to where the 3 seconds start. The middle square of the picture is used." : kind === "ncard" ? "Slide to where the 4 seconds start. It plays on repeat at the top of your name card." : "Slide to where the loop starts. It plays on repeat, the way it will look."}</p>
       <div class="cz-acts"><button class="cz-b primary" type="button" id="mk-go">${frame ? "Use this picture" : "Make the loop"}</button></div></div>`;
@@ -364,7 +403,7 @@ ${pro ? `<section class="cz-sec"><h2>Best moments</h2><p class="cz-fine">Up to 4
     const v = $("mk-v"), sel = $("mk-clip"), at = $("mk-at");
     const len = () => (frame ? 0 : kind === "av" ? 3 : kind === "ncard" ? 4 : Number((box.querySelector('input[name="mk-len"]:checked') || { value: 8 }).value));
     let busy = false;
-    const span = () => { at.max = String(Math.max(0, (v.duration || 0) - len())); $("mk-t").textContent = frame ? fmt(+at.value) : `${fmt(+at.value)} – ${fmt(Math.min(v.duration || 0, +at.value + len()))}`; };
+    const span = () => { at.max = String(Math.max(0, (v.duration || 0) - len())); at.style.setProperty("--v", +at.max > 0 ? (at.value / at.max).toFixed(3) : 0); $("mk-t").textContent = frame ? fmt(+at.value) : `${fmt(+at.value)} – ${fmt(Math.min(v.duration || 0, +at.value + len()))}`; };
     const show = () => { v.currentTime = +at.value; span(); if (!frame && !busy) v.play().catch(() => {}); };
     // the chosen part plays on repeat
     v.addEventListener("timeupdate", () => { if (!frame && !busy && v.currentTime >= +at.value + len()) v.currentTime = +at.value; });
@@ -384,7 +423,7 @@ ${pro ? `<section class="cz-sec"><h2>Best moments</h2><p class="cz-fine">Up to 4
           const cv = document.createElement("canvas");
           cv.width = Math.min(2400, v.videoWidth); cv.height = Math.round(cv.width * v.videoHeight / v.videoWidth);
           cv.getContext("2d").drawImage(v, 0, 0, cv.width, cv.height);
-          if (await send("banner", await webp(cv, 880_000), "image/webp")) { $("mk-x").click(); await refresh("Banner saved"); }
+          if (await send("banner", await webp(cv, 880_000), "image/webp")) { await strip(cv); $("mk-x").click(); await refresh("Banner saved"); }
           return;
         }
         if (kind === "bg") {

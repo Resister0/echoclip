@@ -1,0 +1,22 @@
+// The button drawings of a person's own things: follow, profile, notifications, sign out (also in ~/Desktop/Sonela/shared/icons).
+export global MeIc {
+    // a person with a plus: follow
+    out property <string> follow: "M10 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8z M3.5 20c0-3.6 2.9-6 6.5-6s6.5 2.4 6.5 6 M19 8v6 M16 11h6";
+    // a filled dot with the tick cut out: following. Filled, not drawn as a line. The tick is cut 0.7 wider than the
+    // website's: at 19 px the edges of a cut-out close up and it came out half as big
+    out property <string> followed: "M12 1.5A10.5 10.5 0 0 1 12 22.5A10.5 10.5 0 0 1 12 1.5z M5.2 13.28L8.8 16.88A1.7 1.7 0 0 0 11.2 16.88L18.8 9.28L16.4 6.88L14.93 8.35L7.66 10.94L7.6 10.88z";
+    out property <string> talk: "M5 5h14a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2h-7l-4.5 3.5V17H5a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2z";
+    out property <string> flag: "M6 21V4 M6 5c4-2.5 8 2 12 0v8.5c-4 2-8-2.5-12 0";
+    out property <string> block: "M5.6 5.6l12.8 12.8 M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18z";
+    out property <string> heart: "M12 20.3 4.6 13A4.9 4.9 0 0 1 12 6.6a4.9 4.9 0 0 1 7.4 6.4z";
+    out property <string> save: "M12 4v11 M7 10l5 5 5-5 M5 20h14";
+    // the clip player's, as in the website's (cloud/site/player.js): the triangle sits on its centre of weight
+    out property <string> play: "M8.7 5.5v13l11-6.5z";
+    out property <string> pause: "M7 5h3.5v14H7zM13.5 5H17v14h-3.5z";
+    out property <string> person: "M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8z M4.5 20c1-3.6 4-5.5 7.5-5.5s6.5 1.9 7.5 5.5";
+    out property <string> invite: "M9 11a3 3 0 1 0 0-6 3 3 0 0 0 0 6z M3.5 19a5.5 5.5 0 0 1 11 0 M18.5 8v6 M15.5 11h6";
+    out property <string> bell: "M6 16V11a6 6 0 0 1 12 0v5l1.5 2h-15z M10 21h4";
+    // on the team: moderation
+    out property <string> team: "M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z";
+    out property <string> leave: "M10 4H6a1.5 1.5 0 0 0-1.5 1.5v13A1.5 1.5 0 0 0 6 20h4 M15.5 8l4 4-4 4 M19.5 12H10";
+}

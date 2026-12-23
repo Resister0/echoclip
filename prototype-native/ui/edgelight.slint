@@ -1,0 +1,22 @@
+// The soft light on a menu's top edge: the top quarter a touch lighter and, on a dark panel, a fine bright line along
+// the top (on a bright panel a faint accent tint instead). Every menu and drop-down has it. No imports, so theme.slint
+// can use it too; the caller passes the panel and accent colours.
+export component EdgeLight inherits Rectangle {
+    in property <length> radius;
+    in property <color> panel;
+    in property <color> accent;
+    in property <float> strength: 1;  // less on a big window: there the same light is a grey haze
+    // a quarter of a menu; on something tall it stops after 80 px
+    property <float> reach: root.height > 320px ? 80px / root.height : 0.25;
+    property <bool> bright: root.panel.to-hsv().value > 0.6;
+    border-radius: root.radius;
+    background: root.bright ? @linear-gradient(180deg, root.accent.with-alpha(0.035 * root.strength) 0%, root.accent.with-alpha(0) root.reach * 100%)
+        : @linear-gradient(180deg, #ffffff.with-alpha(0.043 * root.strength) 0%, #ffffff00 root.reach * 100%);
+    if !root.bright: Rectangle {
+        x: root.radius;
+        y: 0;
+        width: root.width - 2 * root.radius;
+        height: 1phx;
+        background: #ffffff1a;
+    }
+}

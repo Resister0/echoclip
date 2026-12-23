@@ -1,6 +1,7 @@
 //! Auto-clips: Echo saves (or marks) a moment by itself when the game says something happened: a triple kill, a goal,
 //! an achievement - or when you shout into the mic (shout.rs, from Echo's own mic recording). Off until it's switched on. Only what a game or Steam offers to other programs on this PC is used
-//! (a local interface, a log or a file), never a game's memory or the screen, and nothing leaves the PC.
+//! (a local interface, a log or a file), never a game's memory, and nothing leaves the PC. Valorant offers nothing: its kills
+//! are read from the picture Echo records anyway (valorant.rs).
 //! A source (cs2.rs, lol.rs, ...) turns that into hits; here they are grouped into one moment and saved.
 mod cs2;
 mod dota;
@@ -10,15 +11,16 @@ mod rocket;
 mod robrun;
 mod shout;
 mod steam;
+mod valorant;
 
 use crate::settings::Store;
-use echo_core::recorder::log_line;
+use echo_core::recorder::{log_line, Bookmark};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, SystemTime};
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub enum Src { Cs2, Dota, Lol, Rocket, Minecraft, Steam, Shout, RobRun }
+pub enum Src { Cs2, Dota, Lol, Rocket, Minecraft, Steam, Shout, RobRun, Valorant }
 
 /// (settings key, what it's called, on from the start)
 pub type Event = (&'static str, &'static str, bool);
@@ -32,15 +34,16 @@ pub struct Source {
     pub events: &'static [Event],
 }
 
-pub const SOURCES: [Source; 8] = [
-    Source { src: Src::Cs2, key: "auto_cs2", name: "Counter-Strike 2", sub: "Through Valve's Game State Integration. Echo puts a small file into the game's cfg folder; restart the game once.", events: cs2::EVENTS },
-    Source { src: Src::Dota, key: "auto_dota", name: "Dota 2", sub: "Through Valve's Game State Integration. Echo puts a small file into the game's cfg folder; add -gamestateintegration to the game's launch options in Steam once.", events: dota::EVENTS },
-    Source { src: Src::Lol, key: "auto_lol", name: "League of Legends", sub: "Through the game's own live data on this PC. Nothing to set up.", events: lol::EVENTS },
-    Source { src: Src::Rocket, key: "auto_rl", name: "Rocket League", sub: "Through the game's Stats API. Echo switches it on in the game's settings file; restart the game once.", events: rocket::EVENTS },
-    Source { src: Src::Minecraft, key: "auto_mc", name: "Minecraft", sub: "From the Java Edition log file, with the game in English.", events: minecraft::EVENTS },
-    Source { src: Src::Steam, key: "auto_steam", name: "Steam achievements", sub: "Any Steam game, from the achievements Steam keeps on this PC.", events: steam::EVENTS },
-    Source { src: Src::Shout, key: "auto_shout", name: "When you shout", sub: "A sudden yell or big laugh into your microphone while a game is open, in any game. A muted mic never counts.", events: shout::EVENTS },
-    Source { src: Src::RobRun, key: "auto_robrun", name: "Rob Run", sub: "From the game's log file. Only marks the moment; no clip is saved by itself.", events: robrun::EVENTS },
+pub const SOURCES: [Source; 9] = [
+    Source { src: Src::Cs2, key: "auto_cs2", name: "Counter-Strike 2", sub: "Uses Valve's Game State Integration. Echo puts a small file into the game's cfg folder. Restart the game once.", events: cs2::EVENTS },
+    Source { src: Src::Dota, key: "auto_dota", name: "Dota 2", sub: "Uses Valve's Game State Integration. Echo puts a small file into the game's cfg folder. Add -gamestateintegration to the game's launch options in Steam once.", events: dota::EVENTS },
+    Source { src: Src::Lol, key: "auto_lol", name: "League of Legends", sub: "Uses the game's own live data on this PC. There's nothing to set up.", events: lol::EVENTS },
+    Source { src: Src::Rocket, key: "auto_rl", name: "Rocket League", sub: "Uses the game's Stats API. Echo switches it on in the game's settings file. Restart the game once.", events: rocket::EVENTS },
+    Source { src: Src::Minecraft, key: "auto_mc", name: "Minecraft", sub: "Reads the log file of Java Edition. The game has to be in English.", events: minecraft::EVENTS },
+    Source { src: Src::Steam, key: "auto_steam", name: "Steam achievements", sub: "Works with any Steam game. Reads the achievements Steam keeps on this PC.", events: steam::EVENTS },
+    Source { src: Src::Shout, key: "auto_shout", name: "When you shout", sub: "Listens for a sudden yell or big laugh in your mic while any game is open. A muted mic never counts.", events: shout::EVENTS },
+    Source { src: Src::RobRun, key: "auto_robrun", name: "Rob Run", sub: "Reads the game's log file. Moments are only marked unless you change \"In this game\" below.", events: robrun::EVENTS },
+    Source { src: Src::Valorant, key: "auto_valorant", name: "Valorant", sub: "Echo finds your kills in the kill list of its own recording. It reads nothing from the game itself.", events: valorant::EVENTS },
 ];
 
 /// What a game does at first ("" = as set for all games): Rob Run's source can only see the player's own knockouts,
@@ -86,7 +89,7 @@ fn read_again(seen: &(Option<std::time::SystemTime>, u64), now: &(Option<std::ti
 
 /// shown in Settings and run at all; the server can also switch one source off ("off:auto_shout", 7 Dec 2026)
 pub fn shown(s: &Source) -> bool {
-    (s.src != Src::Lol || allowed("lol")) && !crate::crashmark::off(s.key)
+    (s.src != Src::Lol || allowed("lol")) && (s.src != Src::Valorant || cfg!(windows) && allowed("valorant")) && !crate::crashmark::off(s.key)
 }
 
 /// Something worth keeping. `from` = when it began (the first kill of a triple), `wait` = how long more of it may follow.
@@ -101,6 +104,105 @@ pub struct Hit {
     pub wait: f64,
 }
 
+/// One mark inside a moment: when (unix seconds), the kind of event (icon on the seek bar), its label and how strong
+/// it is.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Mark {
+    pub t: f64,
+    pub kind: &'static str,
+    pub label: String,
+    pub rank: u32,
+}
+
+/// The icon kind of a mark for an event (its key from the source's EVENTS, or its label for tests / unknown keys).
+pub fn mark_kind(key: &str, label: &str) -> &'static str {
+    match key {
+        "auto_cs2_1" | "auto_dota_1" | "auto_lol_1" | "auto_mc_kill" | "auto_valorant_1" => "kill",
+        "auto_cs2_knife" => "knife",
+        "auto_cs2_zeus" => "zeus",
+        "auto_cs2_2" | "auto_cs2_3" | "auto_cs2_4" | "auto_dota_2" | "auto_dota_3" | "auto_dota_4"
+        | "auto_lol_2" | "auto_lol_3" | "auto_lol_4" | "auto_valorant_2" | "auto_valorant_3" | "auto_valorant_4" => "multi",
+        "auto_cs2_5" | "auto_dota_5" | "auto_lol_5" | "auto_lol_ace" | "auto_valorant_5" => "ace",
+        "auto_dota_win" => "trophy",
+        "auto_lol_steal" => "gem",
+        "auto_rl_goal" => "ball",
+        "auto_rl_epic" => "epic",
+        "auto_rl_hat" => "hat",
+        "auto_rl_save" => "save",
+        "auto_rl_assist" => "assist",
+        "auto_rl_demo" => "demo",
+        "auto_mc_challenge" | "auto_steam_ach" => "medal",
+        "auto_mc_goal" => "flag",
+        "auto_mc_adv" => "star",
+        "auto_mc_death" | "auto_robrun_death" => "death",
+        "auto_shout_loud" => "loud",
+        "auto_robrun_knockout" => "knock",
+        "auto_robrun_arrest" => "arrest",
+        _ => mark_kind_label(label),
+    }
+}
+
+/// Fallback by label: unknown / test keys, and labels saved before the kinds existed.
+fn mark_kind_label(label: &str) -> &'static str {
+    let l = label.to_ascii_lowercase();
+    if l.contains("head") {
+        "headshot"
+    } else if l.contains("death") || l.contains("you died") || l == "died" {
+        "death"
+    } else if l.contains("knock") {
+        "knock"
+    } else if l.contains("arrest") {
+        "arrest"
+    } else if l.contains("ace") || l.contains("rampage") || l.contains("penta kill") {
+        "ace"
+    } else if l == "2k" || l == "3k" || l == "4k" || l.contains("double") || l.contains("triple")
+        || l.contains("quad") || l.contains("ultra kill") || l.contains("multi-kill")
+    {
+        "multi"
+    } else if l.contains("knife") {
+        "knife"
+    } else if l.contains("zeus") {
+        "zeus"
+    } else if l.contains("victory") {
+        "trophy"
+    } else if l.contains("steal") {
+        "gem"
+    } else if l.contains("achievement") || l.contains("challenge") {
+        "medal"
+    } else if l.contains("advancement") {
+        "star"
+    } else if l.contains("goal") {
+        "flag"
+    } else if l.contains("epic save") {
+        "epic"
+    } else if l.contains("save") {
+        "save"
+    } else if l.contains("hat trick") {
+        "hat"
+    } else if l.contains("assist") {
+        "assist"
+    } else if l.contains("demolition") {
+        "demo"
+    } else if l.contains("loud") {
+        "loud"
+    } else if l.contains("kill") {
+        "kill"
+    } else {
+        "event"
+    }
+}
+
+/// The Nth headshot in one moment: the second is a double head, the third a triple head...
+pub fn head_streak(n: u32) -> String {
+    match n {
+        0 | 1 => "Headshot".into(),
+        2 => "Double head".into(),
+        3 => "Triple head".into(),
+        4 => "Quad head".into(),
+        _ => "Multi head".into(),
+    }
+}
+
 /// One moment while it is still going on.
 #[derive(Debug, Clone)]
 pub struct Moment {
@@ -110,7 +212,7 @@ pub struct Moment {
     from: f64,
     first: f64,
     due: f64,
-    pub marks: Vec<f64>,
+    pub marks: Vec<Mark>,
 }
 
 /// A moment is saved a minute after its first hit at the latest, sooner when the buffer is short: its beginning must
@@ -125,18 +227,42 @@ pub struct Group { now: Vec<Moment> }
 impl Group {
     pub fn add(&mut self, src: Src, h: Hit, after: f64, longest: f64) {
         let due = h.at + after.max(h.wait);
+        let kind = mark_kind(h.key, &h.label);
         if let Some(m) = self.now.iter_mut().find(|m| m.src == src && h.at <= m.due) {
-            if h.rank > m.rank {
-                m.rank = h.rank;
-                m.label = h.label;
+            // a hit at the same moment as one already in the moment is the same event (e.g. a kill and the streak it ends)
+            let fresh = m.marks.iter().all(|x| (x.t - h.at).abs() > 0.2);
+            let mut label = h.label.clone();
+            let mut rank = h.rank;
+            if kind == "headshot" {
+                // headshots in a row in the same moment count up: Double head, Triple head... (a body kill breaks the run)
+                let body = m.marks.iter().filter(|x| matches!(x.kind, "kill" | "multi" | "ace" | "knife" | "zeus") && x.t < h.at - 0.2).map(|x| x.t).fold(f64::NEG_INFINITY, f64::max);
+                let heads = m.marks.iter().filter(|x| x.kind == "headshot" && x.t > body && (x.t - h.at).abs() > 0.2).count() as u32;
+                if heads >= 1 {
+                    let n = heads + 1;
+                    label = head_streak(n);
+                    rank = rank.max(3 + n.min(5));
+                }
+            }
+            if rank > m.rank {
+                m.rank = rank;
+                m.label = label.clone();
             }
             m.from = m.from.min(h.from);
             m.due = m.due.max(due).min(m.first + longest);
-            // a kill that is also the third in a row is one mark
-            if m.marks.iter().all(|t| (t - h.at).abs() > 0.2) { m.marks.push(h.at); }
+            if fresh {
+                m.marks.push(Mark { t: h.at, kind, label, rank });
+            }
             return;
         }
-        self.now.push(Moment { src, label: h.label, rank: h.rank, from: h.from, first: h.at, due, marks: vec![h.at] });
+        self.now.push(Moment {
+            src,
+            label: h.label.clone(),
+            rank: h.rank,
+            from: h.from,
+            first: h.at,
+            due,
+            marks: vec![Mark { t: h.at, kind, label: h.label, rank: h.rank }],
+        });
     }
     /// The moments that are over.
     pub fn done(&mut self, now: f64) -> Vec<Moment> {
@@ -150,6 +276,12 @@ impl Moment {
     /// How many seconds of the buffer to save at `now`: `before` in front of the moment, no more than there is.
     pub fn seconds(&self, now: f64, before: f64, buffer: u32) -> u32 {
         ((now - self.from + before).ceil() as u32).clamp(5, buffer.max(5))
+    }
+    /// The moment's marks as they are written with the clip / recording: each with its own event kind and label.
+    pub fn bookmarks(&self) -> Vec<Bookmark> {
+        let mut v: Vec<Bookmark> = self.marks.iter().map(|m| Bookmark::typed(m.t, m.kind, &m.label)).collect();
+        v.sort_by(|a, b| a.t.total_cmp(&b.t));
+        v
     }
 }
 
@@ -270,7 +402,7 @@ pub fn flatpak() -> bool {
 /// (17 Dec 2026: it told Flatpak users with Steam and CS2 the game wasn't installed)
 pub fn not_found(game: &str) -> String {
     if flatpak() {
-        format!("The Flatpak version can't see {game}'s files yet - Echo's AppImage can")
+        format!("The Flatpak version can't see {game}'s files yet. Use Echo's AppImage for this game.")
     } else {
         format!("{game} isn't installed on this PC")
     }
@@ -288,6 +420,7 @@ fn start(src: Src) -> Stop {
         Src::Steam => steam::run(s),
         Src::Shout => shout::run(s),
         Src::RobRun => robrun::run(s),
+        Src::Valorant => valorant::run(s),
     });
     stop
 }
@@ -336,7 +469,7 @@ fn unset(src: Src) {
 
 /// Is the whole moment in a clip the player just saved themself?
 fn in_clip(m: &Moment, own: (f64, f64)) -> bool {
-    m.marks.iter().all(|t| *t >= own.0 && *t <= own.1)
+    m.marks.iter().all(|x| x.t >= own.0 && x.t <= own.1)
 }
 
 /// A moment is over: save it or mark it.
@@ -346,7 +479,7 @@ fn keep(m: Moment, saved: &mut Vec<(Src, u32, f64)>) {
     let now = now_secs();
     let every = c.popup == "on";
     if c.mark.iter().any(|x| x.0 == m.src && x.1) {
-        crate::rec_core::auto_mark(&m.label, &m.marks, every);
+        crate::rec_core::auto_mark(&m.label, &m.bookmarks(), every);
         return;
     }
     if c.skip_own && in_clip(&m, crate::rec_core::own_clip()) {
@@ -490,6 +623,7 @@ mod tests {
         assert!(g.done(116.9).is_empty());
         let d = g.done(117.0);
         assert_eq!((d.len(), d[0].label.as_str(), d[0].marks.len()), (1, "3K", 2));
+        assert_eq!(d[0].marks.iter().map(|m| (m.label.as_str(), m.kind)).collect::<Vec<_>>(), [("2K", "multi"), ("3K", "multi")]);
         // 15 s in front of the first kill
         assert_eq!(d[0].seconds(117.0, 15.0, 180), 32);
         // never more than the buffer has
@@ -515,10 +649,92 @@ mod tests {
     }
     #[test]
     fn your_own_clip_already_has_it() {
-        let m = Moment { src: Src::Cs2, label: "3K".into(), rank: 3, from: 100.0, first: 104.0, due: 112.0, marks: vec![104.0, 109.0] };
+        let m = Moment {
+            src: Src::Cs2,
+            label: "3K".into(),
+            rank: 3,
+            from: 100.0,
+            first: 104.0,
+            due: 112.0,
+            marks: vec![
+                Mark { t: 104.0, kind: "multi", label: "2K".into(), rank: 2 },
+                Mark { t: 109.0, kind: "multi", label: "3K".into(), rank: 3 },
+            ],
+        };
         assert!(in_clip(&m, (80.0, 110.0)));
         assert!(!in_clip(&m, (80.0, 106.0)));
         assert!(!in_clip(&m, (0.0, 0.0)));
+    }
+    #[test]
+    fn every_event_has_a_kind() {
+        for s in SOURCES {
+            for e in s.events {
+                assert_ne!(mark_kind(e.0, e.1), "event", "{} ({}) has no mark kind", e.0, e.1);
+            }
+        }
+        assert_eq!(mark_kind("auto_cs2_knife", "Knife kill"), "knife");
+        assert_eq!(mark_kind("auto_cs2_zeus", "Zeus kill"), "zeus");
+        assert_eq!(mark_kind("auto_dota_win", "Victory"), "trophy");
+        assert_eq!(mark_kind("auto_lol_steal", "Stolen dragon, baron or herald"), "gem");
+        assert_eq!(mark_kind("auto_lol_ace", "Team ace"), "ace");
+        assert_eq!(mark_kind("auto_rl_epic", "Epic save"), "epic");
+        // unknown keys and old names fall back by label
+        assert_eq!(mark_kind("k", "Headshot"), "headshot");
+        assert_eq!(mark_kind("k", "Kill"), "kill");
+        assert_eq!(mark_kind("k", "Knocked out"), "knock");
+        assert_eq!(mark_kind("k", "Arrested"), "arrest");
+        assert_eq!(mark_kind("k", "Penta kill"), "ace");
+        assert_eq!(mark_kind("k", "Ultra kill"), "multi");
+        assert_eq!(mark_kind("k", "Advancement"), "star");
+        assert_eq!(mark_kind("k", "Something new"), "event");
+    }
+    #[test]
+    fn knockout_and_death_keep_their_own_marks() {
+        let mut g = Group::default();
+        let knock = Hit { key: "auto_robrun_knockout", label: "Knocked out".into(), rank: 1, from: 100.0, at: 100.0, wait: 8.0 };
+        let death = Hit { key: "auto_robrun_death", label: "Death".into(), rank: 2, from: 105.0, at: 105.0, wait: 8.0 };
+        g.add(Src::Cs2, knock, 5.0, LONGEST);
+        g.add(Src::Cs2, death, 5.0, LONGEST);
+        let d = g.done(200.0);
+        assert_eq!(d.len(), 1);
+        assert_eq!((d[0].label.as_str(), d[0].marks.len()), ("Death", 2));
+        assert_eq!(d[0].marks.iter().map(|m| (m.kind, m.label.as_str(), m.rank)).collect::<Vec<_>>(), [("knock", "Knocked out", 1), ("death", "Death", 2)]);
+        let b = d[0].bookmarks();
+        assert_eq!(b, vec![Bookmark::typed(100.0, "knock", "Knocked out"), Bookmark::typed(105.0, "death", "Death")]);
+    }
+    #[test]
+    fn headshots_in_a_row_count_up() {
+        let hs = |at: f64| Hit { key: "k", label: "Headshot".into(), rank: 4, from: at, at, wait: 8.0 };
+        let kill = |at: f64| Hit { key: "k", label: "Kill".into(), rank: 3, from: at, at, wait: 8.0 };
+        let mut g = Group::default();
+        for t in [10.0, 12.0, 14.0, 16.0, 18.0] {
+            g.add(Src::Cs2, hs(t), 5.0, LONGEST);
+        }
+        // a body kill right after is its own kind, and the duplicated hit at 18.0 doesn't add a mark
+        g.add(Src::Cs2, hs(18.0), 5.0, LONGEST);
+        g.add(Src::Cs2, kill(20.0), 5.0, LONGEST);
+        // the body kill broke the run: the next headshot is a single head again
+        g.add(Src::Cs2, hs(22.0), 5.0, LONGEST);
+        g.add(Src::Cs2, hs(24.0), 5.0, LONGEST);
+        let d = g.done(300.0);
+        assert_eq!(d.len(), 1);
+        let m = &d[0];
+        assert_eq!((m.label.as_str(), m.rank), ("Multi head", 8));
+        assert_eq!(
+            m.marks.iter().map(|x| (x.kind, x.label.as_str(), x.rank)).collect::<Vec<_>>(),
+            [
+                ("headshot", "Headshot", 4),
+                ("headshot", "Double head", 5),
+                ("headshot", "Triple head", 6),
+                ("headshot", "Quad head", 7),
+                ("headshot", "Multi head", 8),
+                ("kill", "Kill", 3),
+                ("headshot", "Headshot", 4),
+                ("headshot", "Double head", 5),
+            ]
+        );
+        assert_eq!(head_streak(2), "Double head");
+        assert_eq!(head_streak(3), "Triple head");
     }
     #[test]
     fn library_folders() {

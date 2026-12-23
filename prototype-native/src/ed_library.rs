@@ -82,6 +82,8 @@ pub enum SelAct {
     Av1,
     /// the picked clips in the editor, one after another
     Together,
+    /// the editor with a few seconds of each (ed_montage.rs)
+    Montage,
 }
 
 impl SelAct {
@@ -93,6 +95,7 @@ impl SelAct {
             "clear" => SelAct::Clear,
             "av1" => SelAct::Av1,
             "together" => SelAct::Together,
+            "montage" => SelAct::Montage,
             _ => return None,
         })
     }
@@ -177,7 +180,7 @@ mod tests {
 
     #[test]
     fn selection_actions_are_read_by_name() {
-        for (k, a) in [("combine", SelAct::Combine), ("delete", SelAct::Delete), ("fav", SelAct::Fav), ("clear", SelAct::Clear), ("av1", SelAct::Av1), ("together", SelAct::Together)] {
+        for (k, a) in [("combine", SelAct::Combine), ("delete", SelAct::Delete), ("fav", SelAct::Fav), ("clear", SelAct::Clear), ("av1", SelAct::Av1), ("together", SelAct::Together), ("montage", SelAct::Montage)] {
             assert_eq!(SelAct::parse(k), Some(a));
         }
         assert_eq!(SelAct::parse("Together"), None);

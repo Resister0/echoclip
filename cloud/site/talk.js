@@ -1,9 +1,11 @@
 // Comments, the same under a clip (clip.js) and on a profile's wall (profile.js): the list, writing, answering, likes and
 // each comment's menu (delete, block, report, and for moderators hide).
-// echoTalk({ el, call, token, post, title, ownerWord, offText, reload }) -> { show(x), setMe(me) }
+// echoTalk({ el, call, token, post, title, ownerWord, offText, reload }) -> { show(x), setMe(me), busy() }
 //   x = what the server said: { talk, owner, can?, who?, comments: [...] }
 (() => {
   const esc = (t) => String(t ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
+  // a badge's drawing: its icon, or the picture of its own
+  const mark = (b) => (b.pic ? `<img src="${esc(b.pic)}" alt="">` : `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${esc(b.icon)}"/></svg>`);
   const GEM = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4h10l4 5-9 11L3 9z M3 9h18 M12 20L8.5 9 10 4 M12 20l3.5-11L14 4"/></svg>';
   const FLAG = "M6 21V4 M6 5c4-2.5 8 2 12 0v8.5c-4 2-8-2.5-12 0";
   const ADD = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5h11a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2z M16 10l5-3v10l-5-3 M9.5 9v6 M6.5 12h6"/></svg>';
@@ -21,22 +23,31 @@
   window.echoTalk = (o) => {
     const { el, call, token } = o;
     let x = null, me = null, newest = true;
+    const liking = new Set();
+    // is somebody in the middle of something here: words in a box, an answer, a clip being picked or played, an open menu
+    const busy = () => [...el.querySelectorAll(".say textarea")].some((t) => t.value) || !!el.querySelector(".an form, .ck-chip, .ck-pick:not([hidden]), video.ck-v, .mb__menu:not([hidden])");
     const signIn = () => { location.href = "/signin?next=" + encodeURIComponent(location.pathname + (o.hash || "")); };
     const write = (path, b) => window.echoWrite(call, path, b);
-    const one = (c, deep) => `<div class="c" data-c="${c.id}"${deep ? "" : ` data-flow="c${c.id}"`}><a href="/u/${esc(c.by.handle)}" tabindex="-1" aria-hidden="true">${face(c.by)}</a><div><div class="t"><a data-raw href="/u/${esc(c.by.handle)}"${lk(c.by, "name") ? ` style="${esc(lk(c.by, "name"))}"` : ""}>${esc(c.by.name)}</a>${c.by.role ? `<span class="${esc(c.by.role.cls || "bd medal t2")}" style="--b:${esc(c.by.role.color)}" title="${esc(c.by.role.name)}"><span class="m"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="${esc(c.by.role.icon)}"/></svg></span></span>` : ""}${c.by.sup ? `<span class="${esc(c.by.supc || "bd medal t2")}" style="--b:#ff5c9a" title="Echo Premium"><span class="m">${GEM}</span></span>` : ""}${c.by.owner ? `<em>${o.ownerWord}</em>` : ""}<span>${ago(c.at)}</span></div>
+    const likeWord = (c) => `${c.liked ? "Liked" : "Like"}${c.likes ? ` · ${c.likes}` : ""}`;
+    const one = (c, deep) => `<div class="c" data-c="${c.id}"${deep ? "" : ` data-flow="c${c.id}"`}><a href="/u/${esc(c.by.handle)}" tabindex="-1" aria-hidden="true">${face(c.by)}</a><div><div class="t"><a data-raw href="/u/${esc(c.by.handle)}"${lk(c.by, "name") ? ` style="${esc(lk(c.by, "name"))}"` : ""}>${esc(c.by.name)}</a>${c.by.role ? `<span class="${esc(c.by.role.cls || "bd medal t2")}" style="--b:${esc(c.by.role.color)}" title="${esc(c.by.role.name)}"><span class="m">${mark(c.by.role)}</span></span>` : ""}${c.by.sup ? `<span class="${esc(c.by.supc || "bd medal t2")}" style="--b:${esc((c.by.supb || {}).color || "#ff5c9a")}" title="${esc((c.by.supb || {}).name || "Echo Premium")}"><span class="m">${c.by.supb ? mark(c.by.supb) : GEM}</span></span>` : ""}${c.by.owner ? `<em>${o.ownerWord}</em>` : ""}<span>${ago(c.at)}</span></div>
       ${c.text ? `<p data-raw>${esc(c.text)}</p>` : ""}${c.clip ? clipCard(c.clip) : ""}${c.hidden ? `<p class="off">Taken down by a moderator: ${esc(c.hidden)}. Only you see this. Wrong? support@echoclip.link</p>` : ""}
-      <div class="a">${c.hidden ? "" : `<button data-a="like"${c.liked ? ' class="on"' : ""}>${c.liked ? "Liked" : "Like"}${c.likes ? ` · ${c.likes}` : ""}</button>${x.can === false ? "" : `<button data-a="answer">Answer</button>`}`}<button data-a="more" class="mb--flat" aria-label="More"><svg viewBox="0 0 24 24" aria-hidden="true" style="stroke-width:3"><path d="M5 12h.1 M12 12h.1 M19 12h.1"/></svg></button></div>
+      <div class="a">${c.hidden ? "" : `<button data-a="like"${c.liked ? ' class="on"' : ""}><span>${likeWord(c)}</span></button>${(x.can === false && token) || (stop() && stop() !== "signin" && stop() !== "profile") ? "" : `<button data-a="answer">Answer</button>`}`}<button data-a="more" class="mb--flat" aria-label="More"><svg viewBox="0 0 24 24" aria-hidden="true" style="stroke-width:3"><path d="M5 12h.1 M12 12h.1 M19 12h.1"/></svg></button></div>
       <div class="an"></div>${deep ? "" : (x.comments.filter((k) => k.parent === c.id).sort((a, b) => a.at - b.at)).map((k) => one(k, true)).join("")}</div></div>`;
     const form = (parent, hint) => `<form class="say" data-p="${parent}"><textarea maxlength="500" rows="1" placeholder="${hint}" aria-label="${hint}"></textarea><div class="ck-sel"></div><div class="ck-pick" hidden></div><div class="er" role="alert"></div><div class="r"><button class="btn ck-add" type="button" data-pick title="Add one of the Community's clips" aria-label="Add a clip">${ADD}<span>Add a clip</span></button>${parent ? '<button class="btn" type="button" data-x>Cancel</button>' : ""}<button class="btn p" type="submit">${parent ? "Answer" : o.sendWord || "Comment"}</button></div></form>`;
     // the box to write in, or why there isn't one
-    const top = () => !token ? `<p class="fa"><a href="/signin?next=${encodeURIComponent(location.pathname + (o.hash || ""))}">Sign in to write ${o.where || "a comment"}</a></p>`
-      : x.can === false ? `<p class="fa">${o.closedText || "You can't write here."}</p>` : form(0, o.hint || "Write a comment");
+    const none = (say, to = "", word = "") => `<div class="nobox"><p>${say}</p>${to ? `<a class="btn p" href="${to}">${word}</a>` : ""}</div>`;
+    const where = o.where || "a comment", stop = () => (x.stop && x.stop.need) || "";
+    const out = () => !token || stop() === "signin";
+    const top = () => out() ? none(`Sign in to write ${where}`, `/signin?next=${encodeURIComponent(location.pathname + (o.hash || ""))}`, "Sign in")
+      : x.can === false ? none(o.closedText || "You can't write here.")
+      : stop() === "profile" ? none(`Make a profile to write ${where}`, "/customize", "Make your profile")
+      : stop() ? none(esc(x.stop.say)) : form(0, o.hint || "Write a comment");
     function draw() {
       if (!x) return;
       if (!x.talk) { el.innerHTML = `<h2>${o.title}</h2><p class="fa">${o.offText}</p>`; return; }
       const tops = x.comments.filter((c) => !c.parent || !x.comments.some((k) => k.id === c.parent)).sort((a, b) => (newest ? b.at - a.at || b.id - a.id : b.likes - a.likes || b.at - a.at)), n = x.comments.filter((c) => !c.hidden).length;
       const open = el.querySelector(".say textarea"), kept = open ? open.value : "";
-      el.innerHTML = `<h2>${o.title}<small>${n || ""}</small>${tops.length > 2 ? `<button class="so" title="Change the order">${newest ? "Newest first" : "Most liked first"}</button>` : ""}</h2>${top()}<div>${tops.map((c) => one(c)).join("") || (token ? `<p class="fa">${o.emptyText || "No comments yet."}</p>` : "")}</div>`;
+      el.innerHTML = `<h2>${o.title}<small>${n || ""}</small>${tops.length > 2 ? `<button class="so" title="Change the order">${newest ? "Newest first" : "Most liked first"}</button>` : ""}</h2>${top()}<div>${tops.map((c) => one(c)).join("") || `<p class="fa">${!out() && !stop() && x.can !== false && o.emptyText ? o.emptyText : o.bareText || "No comments yet."}</p>`}</div>`;
       const f = el.querySelector(".say textarea"); if (f) f.value = kept;
       const so = el.querySelector(".so"); if (so) so.onclick = () => { newest = !newest; flow(); };
       el.querySelectorAll("form.say").forEach(wire);
@@ -105,10 +116,28 @@
       const it = b.closest(".c"), c = x.comments.find((k) => String(k.id) === it.dataset.c), a = b.dataset.a;
       if (!token && a !== "answer" && a !== "more") return signIn();
       if (a === "like") {
-        const r = await call("POST", `/c/${c.id}/like`, { on: !c.liked });
-        if (!r.no) { c.liked = !c.liked; c.likes += c.liked ? 1 : -1; draw(); }
+        if (liking.has(c.id)) return;   // still waiting for the press before
+        const on = !c.liked;
+        // it changes at once and goes back if the server says no. Only this button is written: drawing the whole list
+        // again would cut its movement short, lose an answer being written and move the comment away (most liked first).
+        // The list may have been loaded again meanwhile, so it's always the comment that stands there now.
+        const set = (to) => {
+          const k = x.comments.find((v) => v.id === c.id), lb = el.querySelector(`[data-c="${c.id}"] [data-a="like"]`);
+          if (!k || !!k.liked === to) return;
+          k.liked = to; k.likes = Math.max(0, (k.likes || 0) + (to ? 1 : -1));
+          if (!lb) return;
+          const word = () => { lb.classList.toggle("on", to); lb.querySelector("span").textContent = likeWord(k); };
+          if (window.echoWordFx) window.echoWordFx(lb, "span", word); else word();
+        };
+        liking.add(c.id);
+        set(on);
+        const r = await call("POST", `/c/${c.id}/like`, { on });
+        liking.delete(c.id);
+        if (r.no) { set(!on); if (r.status !== 401) window.echoTell(b.isConnected ? b : el, r.no); return; }
+        set(on);
       } else if (a === "answer") {
-        if (!token) return signIn();
+        if (out()) return signIn();
+        if (stop() === "profile") { location.href = "/customize"; return; }
         const an = it.querySelector(".an");
         if (an.firstChild) { fold(an.firstChild); return; }
         an.innerHTML = form(c.id, `Answer ${esc(c.by.name)}`);
@@ -127,16 +156,16 @@
       m.part("safe", { items: [
         !c.mine && x.owner && !c.by.team && token && { label: `Block ${c.by.name}`, icon: "M5.6 5.6l12.8 12.8 M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18z", act: async () => {
           if (await window.echoAsk(`Block ${c.by.name}?`, "They can't like or comment on your clips or your wall anymore and stop following you. You can undo it on their profile page.", ["Cancel", "Block"]) !== 1) return;
-          fail(await call("POST", "/block", { handle: c.by.handle }));
+          const r = await call("POST", "/block", { handle: c.by.handle });
+          r.no ? fail(r) : o.reload();   // their comments leave the list
         } },
         !c.mine && { label: "Report", icon: FLAG, href: `/report?c=${c.id}` },
       ] });
-      if (me && me.level && !c.mine) m.part("mod", { title: "Moderation", items: [{ label: "Hide this comment…", icon: "M3 3l18 18 M10.6 5.1A10 10 0 0 1 12 5c6.5 0 10 7 10 7a17 17 0 0 1-3.2 4.2 M6.6 6.6A17 17 0 0 0 2 12s3.5 7 10 7a9.6 9.6 0 0 0 5.4-1.6 M9.9 9.9a3 3 0 0 0 4.2 4.2", danger: true, act: async () => {
-        const { kit } = await import("/modkit.js");
-        kit({ token, level: me.level }).ACT.hidec(String(c.id), o.reload);
-      } }] });
       m.open(true);
+      // the server's list comes a moment later, into the open menu
+      if (me && me.level && !c.mine) import("/modkit.js").then(({ kit }) => kit({ token, level: me.level }).rows("c", String(c.id), { again: o.reload, no: (e) => fail({ no: e }) }))
+        .then((p) => { if (p) { m.part("mod", p); m.open(true); } }).catch((e) => console.log(e.message));
     }
-    return { show(next) { x = next; flow(); }, setMe(m) { me = m; if (x && me.level) draw(); } };
+    return { show(next) { x = next; flow(); }, setMe(m) { me = m; if (x && me.level) draw(); }, busy };
   };
 })();

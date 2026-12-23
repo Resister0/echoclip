@@ -1,0 +1,86 @@
+// What drops down under the Community search box while somebody types (src/community/suggest.rs): a few games, people and clips,
+// and a way to everything. The arrow keys walk through it.
+import { EdgeLight } from "edgelight.slint";
+import { T, MenuIn } from "theme.slint";
+import { Tr } from "i18n.slint";
+import { Co, CoBy, CoFace, CoImg } from "community_parts.slint";
+import { EmoOver } from "emoji.slint";
+
+// k: head, game, person, clip, all, none
+export struct SugRow { k: string, id: string, title: string, sub: string, n: string, by: CoBy, pic: int }
+export global Sug {
+    in property <[SugRow]> rows;
+    in-out property <bool> open;
+    in-out property <int> on: -1;        // the row the arrow keys are at
+    callback ask(string);
+    callback step(bool);                 // an arrow key: true = down
+    // closed for good: an answer that is still on its way doesn't open it again
+    public function close() { root.ask(""); }
+    public function pick(i: int) -> bool {
+        root.close();
+        root.on = -1;
+        if (rows[i].k == "game") { Co.act("open", "game:" + rows[i].id); }
+        if (rows[i].k == "person") { Co.act("person", rows[i].id); }
+        if (rows[i].k == "clip") { Co.act("clip", rows[i].id); }
+        if (rows[i].k == "all") { Co.act("find", rows[i].id); }
+        return rows[i].k != "all";
+    }
+}
+
+export component SugList inherits MenuIn {
+    in property <length> most;          // how tall it may get
+    callback chosen();                  // something was opened: the search box is empty again
+    height: min(root.most, all.preferred-height);
+    border-radius: T.r-l;
+    border-width: 1phx;
+    border-color: T.line;
+    background: T.panel.with-alpha(0.9); // the clips behind it show through a little
+    drop-shadow-blur: 48px;
+    drop-shadow-offset-y: 18px;
+    drop-shadow-color: #000000aa;
+    EdgeLight { radius: parent.border-radius; panel: T.panel; accent: T.accent; }
+    TouchArea { scroll-event(e) => { accept } }
+    Flickable {
+        width: 100%;
+        height: 100%;
+        content-height: all.preferred-height;
+        interactive: all.preferred-height > root.height;
+        all := VerticalLayout {
+            y: 0;
+            padding: 8px;
+            for r[i] in Sug.rows: Rectangle {
+                height: r.k == "head" ? 28px : 48px;
+                if r.k == "head": Text { x: 10px; y: 8px; text: r.title; font-size: T.fs-s; color: T.muted; }
+                if r.k == "none": Text { x: 10px; width: parent.width - 20px; text: r.title; font-size: T.fs-m; color: T.muted; overflow: elide; }
+                if r.k == "all": Rectangle { y: 2px; height: 1phx; background: T.line; }
+                if r.k != "head" && r.k != "none": Rectangle {
+                    y: r.k == "all" ? 4px : 0px;
+                    height: parent.height - self.y;
+                    border-radius: T.r-m;
+                    background: ta.has-hover || Sug.on == i ? T.text.with-alpha(0.06) : transparent;
+                    ta := TouchArea { mouse-cursor: pointer; clicked => { if (Sug.pick(i)) { root.chosen(); } } }
+                    if r.k == "all": Text { width: parent.width - 20px; text: r.title; font-size: T.fs-m; color: T.text.with-alpha(0.8); horizontal-alignment: center; overflow: elide; }
+                    if r.k != "all": HorizontalLayout {
+                        padding-left: 10px;
+                        padding-right: 10px;
+                        spacing: 12px;
+                        VerticalLayout {
+                            alignment: center;
+                            if r.k == "person": Rectangle { width: 36px; height: 36px; CoFace { width: 30px; by: r.by; gap: T.panel; } }
+                            if r.k == "game": CoImg { width: 36px; height: 36px; round: T.r-s; i: r.pic; background: self.has ? transparent : T.text.with-alpha(0.08); }
+                            if r.k == "clip": CoImg { width: 64px; height: 36px; round: T.r-s; i: r.pic; background: T.text.with-alpha(0.08); }
+                        }
+                        VerticalLayout {
+                            horizontal-stretch: 1;
+                            alignment: center;
+                            spacing: 1px;
+                            Text { text: r.title; font-size: T.fs-m; font-weight: 500 + T.fw; color: T.text; overflow: elide; EmoOver { of: parent.text; size: parent.font-size; weight: parent.font-weight; wide: parent.width; } }
+                            if r.sub != "": Text { text: r.sub; font-size: T.fs-s; color: T.muted; overflow: elide; }
+                        }
+                        if r.n != "": Text { text: r.n; font-size: T.fs-s; color: T.muted; vertical-alignment: center; }
+                    }
+                }
+            }
+        }
+    }
+}

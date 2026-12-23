@@ -193,7 +193,7 @@ fn stay_ms(kind: Kind, text: &str, btn: bool) -> Option<u64> {
 /// Echo's toast() guessed from the text: errors are red and stay, results get a tick, "…" spins
 pub fn guess(s: &str) -> Kind {
     let l = s.to_lowercase();
-    const BAD: [&str; 12] = ["couldn't", "could not", "can't", "cannot", "failed", "error", "wasn't found", "isn't there", "is open in", "didn't work", "not enough space", "went wrong"];
+    const BAD: [&str; 14] = ["couldn't", "could not", "can't", "cannot", "failed", "error", "wasn't found", "isn't there", "is open in", "didn't work", "not enough space", "went wrong", "had a problem", "echo cloud answered"];
     if BAD.iter().any(|k| l.contains(k)) {
         return Kind::Err;
     }
@@ -388,11 +388,20 @@ pub fn prog_btn(id: i32, label: &str, f: impl Fn() + 'static) {
 /// the job ended: the spinner stops; the box goes after `ms` - or, 2.0.2, the message the job shows right after
 /// this (its result: "Copied", an error...) takes the box's place, so the box never just vanishes
 pub fn prog_done(id: i32, ms: u64) {
+    prog_end(id, ms, Kind::Done);
+}
+
+/// prog_done with how it ended: Done = the green tick, Info = nothing happened ("No videos in that folder"), Err = red.
+/// 21 Dec 2026: every finished box showed the green tick, and its Cancel stayed after the job was over.
+pub fn prog_end(id: i32, ms: u64, kind: Kind) {
     NOTES.with(|n| {
         let mut n = n.borrow_mut();
         n.rates.remove(&id);
+        n.btns.remove(&id);
         if let Some((i, mut r)) = note_row(&n.model, id) {
             r.fin = true;
+            r.kind = kind as i32;
+            r.btn = "".into();
             n.model.set_row_data(i, r);
             n.morph = Some(id);
         }
@@ -465,6 +474,9 @@ mod tests {
     #[test]
     fn kinds() {
         assert_eq!(guess("Couldn't move it to the Trash, so nothing was deleted (x)"), Kind::Err);
+        // the server's own words when it failed (cloud/src/trouble.js): was gone again after 2.6 s, 22 Dec 2026
+        assert_eq!(guess("Echo Cloud had a problem - try again"), Kind::Err);
+        assert_eq!(guess("Echo Cloud answered 502"), Kind::Err);
         assert_eq!(guess("Copied (4.1 MB) - paste it into Discord or anywhere"), Kind::Done);
         assert_eq!(guess("Moved 3 clips to Valorant"), Kind::Done);
         assert_eq!(guess("3 clips done · 120 MB saved"), Kind::Done);

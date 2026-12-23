@@ -14,6 +14,36 @@ use std::time::Duration;
 
 use crate::pl_seek::DragSeek;
 
+// 21 Dec 2026, a tester: playback stopped every time they moved the play head. A press on the timeline still pauses
+// (pieces and handles are dragged on a still picture), but when the press only moved the play head - a click on the
+// ruler or a drag of the line - playback goes on from there once the mouse lets go. A press on a piece stays paused.
+thread_local! {
+    /// was playing at the press, and the press has only moved the play head so far
+    static SCRUB: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+/// the timeline was pressed; `playing` = it was playing just before
+pub fn scrub_down(playing: bool) {
+    SCRUB.with(|s| s.set(playing));
+}
+
+/// each timeline event after it was handled; true = start playing again now
+pub fn scrub(kind: &str, on_head: bool) -> bool {
+    SCRUB.with(|s| {
+        let (keep, play) = scrub_step(s.get(), kind, on_head);
+        s.set(keep);
+        play
+    })
+}
+
+fn scrub_step(resume: bool, kind: &str, on_head: bool) -> (bool, bool) {
+    match kind {
+        "down" | "cdown" | "sdown" | "move" => (resume && on_head, false),
+        "up" => (false, resume),
+        _ => (resume, false),
+    }
+}
+
 /// a jump always gets this long before mpv's position is read (the old fixed wait)
 pub const MIN_SETTLE: Duration = Duration::from_millis(160);
 /// after this, mpv's position counts whatever it says (a seek that never finishes mustn't stop the clock for good)
@@ -180,7 +210,7 @@ impl ExactPace {
             self.slow = slow;
             self.streak = 0;
             crate::lib_net::log_line(&format!(
-                "editor: exact frames took {ms} ms here - the play head drag shows {}",
+                "player: exact frames took {ms} ms here - dragging shows {}",
                 if slow { "keyframes while moving, the exact frame when the mouse rests" } else { "exact frames while moving again" }
             ));
         }
@@ -254,6 +284,25 @@ mod tests {
 
     fn r(ms: u64, seeking: bool, pos: f64, want: f64, eof: bool) -> Reading {
         Reading { since: Duration::from_millis(ms), seeking, pos, want, eof, end: 60.0 }
+    }
+
+    #[test]
+    fn letting_go_of_the_play_head_plays_on() {
+        // a click on the ruler while playing, a drag of the line, then let go: plays on
+        let (r, _) = scrub_step(true, "down", true);
+        let (r, _) = scrub_step(r, "move", true);
+        assert_eq!(scrub_step(r, "up", false), (false, true));
+        // it was paused: stays paused
+        let (r, _) = scrub_step(false, "down", true);
+        assert_eq!(scrub_step(r, "up", false), (false, false));
+        // a press on a piece, or a drag that went onto one: stays paused
+        let (r, _) = scrub_step(true, "down", false);
+        assert_eq!(scrub_step(r, "up", false), (false, false));
+        let (r, _) = scrub_step(true, "down", true);
+        let (r, _) = scrub_step(r, "move", false);
+        assert_eq!(scrub_step(r, "up", false), (false, false));
+        // other events (hover, wheel) change nothing
+        assert_eq!(scrub_step(true, "hover", false), (true, false));
     }
 
     #[test]

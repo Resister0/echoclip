@@ -7,6 +7,7 @@ import { readFileSync, readdirSync } from "node:fs";
 
 export const TEXT = [9, 10, 11, 12.5, 14, 15, 16, 17, 20, 24, 28, 32, 44];   // 9 and 10 only in the app preview's miniatures
 export const CORNER = [1, 2, 3, 6, 10, 14, 20, 28, 99, 999];                 // 1-3 for thin bars and dots, 99 / 999 = round
+const APP = { "site/preview.css": [22, 26] };   // the preview of the app is drawn at the app's own sizes (its T.fs-h2 and T.fs-h1)
 const SKIP = new Set(["theme.js", "style.css"]);   // style.css: an old sheet no page loads any more
 const dir = new URL("../", import.meta.url);
 export const FILES = [
@@ -15,16 +16,16 @@ export const FILES = [
 ];
 
 /// every px value in a font-size or border-radius, with where it is
-export function offScale(text) {
+export function offScale(text, more = []) {
   const bad = [];
-  for (const m of text.matchAll(/font-size:\s*([0-9.]+)px/g)) if (!TEXT.includes(+m[1])) bad.push(`font-size ${m[1]}px`);
+  for (const m of text.matchAll(/font-size:\s*([0-9.]+)px/g)) if (!TEXT.includes(+m[1]) && !more.includes(+m[1])) bad.push(`font-size ${m[1]}px`);
   for (const m of text.matchAll(/border-radius:\s*([^;}"`]+)/g)) for (const v of m[1].matchAll(/(?<![\w.(-])([0-9.]+)px/g)) if (!CORNER.includes(+v[1])) bad.push(`border-radius ${v[1]}px`);
   return bad;
 }
 
 test("site sizes come from the set", () => {
   const found = [];
-  for (const f of FILES) for (const b of offScale(readFileSync(new URL(f, dir), "utf8"))) found.push(`${f}: ${b}`);
+  for (const f of FILES) for (const b of offScale(readFileSync(new URL(f, dir), "utf8"), APP[f])) found.push(`${f}: ${b}`);
   assert.deepEqual(found, [], "use a size from TEXT / CORNER in test/site-scale.test.mjs (STANDARDS EC13)");
 });
 

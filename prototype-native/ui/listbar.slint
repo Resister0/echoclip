@@ -1,0 +1,51 @@
+// The clips list's scrollbar. Slint's ListView only makes the rows on screen and guesses the rest from their average
+// height, so its content-height and content-y jump about while it scrolls past low day bands and high card rows (the bar
+// twitched, 22 Dec 2026). Here the row at the top of the page says where the list really is: src/lib_bar.rs adds up the
+// true heights of the rows above it.
+import { PageBar } from "siderow.slint";
+
+export global ListPos {
+    in-out property <length> pos;               // how far down the page's top really is
+    pure callback top(int, length, length) -> length;     // the rows before this one: a card row's height, the gap
+    pure callback row-at(length, length, length) -> int;  // the row at that place
+}
+
+// In every row: the one at the page's top edge reports the place
+export component RowSpot inherits Rectangle {
+    in property <int> i;
+    in property <length> on;      // where the row's top is on the page
+    in property <length> high;    // with the gap under it
+    in property <length> card;
+    in property <length> gap;
+    property <length> at: root.on <= 0.5px && root.on + root.high > 0.5px ? root.on : 1px;
+    property <length> size: root.card;
+    function tell() { if (root.at < 1px) { ListPos.pos = max(0px, ListPos.top(root.i, root.card, root.gap) - root.at); } }
+    // a row just made says it is at the top edge until the list puts it in its place: true for the first row only
+    init => { if (root.i == 0) { root.tell(); } }
+    changed at => { root.tell(); }
+    changed size => { root.tell(); }
+    changed i => { root.tell(); }
+}
+
+export component ListBar inherits PageBar {
+    in property <int> rows;
+    in property <length> card;
+    in property <length> gap;
+    in property <length> guess;               // the ListView's content-height
+    in-out property <length> list-y;          // its content-y
+    property <int> far;
+    all: ListPos.top(root.rows, root.card, root.gap);
+    pos: min(ListPos.pos, root.room);
+    go(p) => {
+        // a step of up to a page moves the rows by exactly that much; a longer one goes to the row there (the ListView
+        // finds a far row by its guessed height, so the place is given in that)
+        if (abs(p - ListPos.pos) < root.page) {
+            root.list-y -= p - ListPos.pos;
+            ListPos.pos = p;
+        } else {
+            root.far = ListPos.row-at(p, root.card, root.gap);
+            root.list-y = -(root.far + 0.01) * root.guess / max(1, root.rows);
+            ListPos.pos = ListPos.top(root.far, root.card, root.gap);
+        }
+    }
+}

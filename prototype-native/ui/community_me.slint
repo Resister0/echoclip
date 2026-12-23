@@ -1,0 +1,63 @@
+// My picture in the top bar, only with Community on: a click opens my page, Activity, my links, the account and signing out.
+// Signed out it's an outline that signs in. A dot says that Activity has something new.
+import { T, MenuIn, Ic, Icon, TipArea } from "theme.slint";
+import { Tr } from "i18n.slint";
+import { CtxRow } from "ctxmenu.slint";
+import { EdgeLight } from "edgelight.slint";
+import { Co, CoFace } from "community_parts.slint";
+import { MeIc } from "me_icons.slint";
+import { Md } from "mod_box.slint";
+
+// drawings from the shared icon list (account, tc-bell, sign-out)
+export component CoMe inherits Rectangle {
+    width: 36px;
+    ta := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { if (Co.signed) { menu.show(); Co.act("warm", ""); } else { Co.act("signin", ""); } }
+    }
+    if Co.signed && Co.me.name != "": CoFace { width: 28px; by: Co.me; }
+    if !Co.signed || Co.me.name == "": Rectangle {
+        width: 28px;
+        height: 28px;
+        border-radius: self.height / 2;
+        border-width: 1phx;
+        border-color: ta.has-hover ? T.text.with-alpha(0.5) : T.text.with-alpha(0.25);
+        Icon { width: 16px; height: 16px; commands: MeIc.person; stroke: ta.has-hover ? T.text : T.muted; }
+    }
+    if Co.signed && Co.bell: Rectangle {
+        x: parent.width / 2 + 7px;
+        y: parent.height / 2 - 16px;
+        width: 10px;
+        height: 10px;
+        border-radius: self.height / 2;
+        background: T.bg;
+        Rectangle { width: 6px; height: 6px; border-radius: self.height / 2; background: T.accent2; }
+    }
+    TipArea { text: Co.signed ? Tr.t("You") : Tr.t("Sign in"); hover: ta.has-hover; }
+    menu := PopupWindow {
+        x: parent.width - self.width;
+        y: parent.height - 8px;
+        width: box.width;
+        height: box.height;
+        close-policy: close-on-click-outside;
+        box := MenuIn {
+            width: clamp(rows.preferred-width, 210px, 340px);
+            height: rows.preferred-height;
+            background: T.panel;
+            border-radius: T.r-m;
+            border-width: 1phx;
+            border-color: T.line;
+            EdgeLight { radius: T.r-m; panel: T.panel; accent: T.accent; }
+            rows := VerticalLayout {
+                padding: 5px;
+                CtxRow { icon: MeIc.person; text: Co.me.name == "" ? Tr.t("Make my profile") : Tr.t("Your profile"); clicked => { menu.close(); Co.act("me", ""); } }
+                CtxRow { icon: MeIc.bell; text: Tr.t("Activity"); right: Co.bell ? "•" : ""; clicked => { menu.close(); Co.act("open", "news"); } }
+                CtxRow { icon: Ic.link; text: Tr.t("My links"); clicked => { menu.close(); Co.act("links", ""); } }
+                if Co.invites: CtxRow { icon: MeIc.invite; text: Tr.t("Invite a friend"); clicked => { menu.close(); Co.act("invite", ""); } }
+                CtxRow { icon: Ic.cloud; text: Tr.t("Account and plan"); clicked => { menu.close(); Co.act("account", ""); } }
+                if Md.on: CtxRow { icon: MeIc.team; text: Tr.t("Moderation"); right: Md.reports; clicked => { menu.close(); Md.act("page", ""); } }
+                CtxRow { icon: MeIc.leave; text: Tr.t("Sign out"); clicked => { menu.close(); Co.act("signout", ""); } }
+            }
+        }
+    }
+}

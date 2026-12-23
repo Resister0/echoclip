@@ -1,0 +1,85 @@
+// A line of the clips' and folders' right-click menus (and its separator), with the icon in front: the same look as
+// the top bar's menus. Moved out of library.slint on 21 Dec 2026, when the lines got their icons.
+import { T, Ic, Icon } from "theme.slint";
+
+// drawings from the shared icon list that Ic doesn't have
+export global CtxIc {
+    out property <string> av1: "M4 14l4-4 4 4 8-8 M14 6h6v6"; // convert to AV1, make smaller
+    out property <string> open: "M7 17L17 7M8 7h9v9"; // opens outside Echo
+    out property <string> combine: "M4 6h6a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1z M15 6h6a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1h-6a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1z M11 12h3";
+}
+
+// the editor's timeline menu: the drawings of the tools that do the same (ed_lanes.rs menu_icon says which line has which)
+export global EdIc {
+    pure public function of(k: string) -> string {
+        return k == "split" ? Ic.scissors : k == "del" ? Ic.del : k == "ripple" ? "M3 6h11 M8 6V4h4v2 M13 6l-1 14H5L4 6 M17 12h5 M19 9l3 3-3 3"
+            : k == "audio" ? "M4 9v6h4l5 4V5L8 9z M16 9a4 4 0 0 1 0 6" : k == "mute" ? Ic.mute : k == "speed" ? "M12 20.5a8.5 8.5 0 1 0 0-17 8.5 8.5 0 0 0 0 17z M12 7.5V12l3.2 2"
+            : k == "freeze" ? "M12 2v20 M4 7l16 10 M20 7L4 17" : k == "turn" ? "M9 14L4 9l5-5 M4 9h10a6 6 0 0 1 0 12h-3" : k == "copy" ? Ic.copy
+            : k == "gaps" ? "M3 6v12 M21 6v12 M7 12h10 M7 12l3-3 M7 12l3 3 M17 12l-3-3 M17 12l-3 3" : k == "text" ? "M5 6V4h14v2 M12 4v16 M9 20h6"
+            : k == "box" ? "M6 6h12a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2z" : k == "zoom" ? "M11 5a6 6 0 1 0 0 12a6 6 0 1 0 0-12z M20 20l-4.5-4.5 M11 8v6 M8 11h6"
+            : k == "lanes" ? "M12 3l9 5-9 5-9-5z M3 13l9 5 9-5" : k == "head" ? "M17 4v16 M4 12h9 M10 8.5l3.5 3.5-3.5 3.5" : "";
+    }
+}
+
+// one line of Echo's #ectx menu: 13 px, padding 7 10, radius 7, hover = panel2; .warn = red; .main = bold
+export component CtxRow inherits Rectangle {
+    in property <string> text;
+    in property <string> icon;      // 16 px in front, in the dim text colour
+    in property <string> right;     // e.g. "›" for a sub-list
+    in property <bool> warn;
+    in property <bool> dead;        // shown, does nothing (Echo's "Already AV1" line)
+    callback clicked;
+    height: 30px;
+    border-radius: T.r-s;
+    background: ta.has-hover && !root.dead ? T.panel2 : transparent;
+    ta := TouchArea {
+        mouse-cursor: root.dead ? MouseCursor.default : MouseCursor.pointer;
+        clicked => {
+            if (!root.dead) {
+                root.clicked();
+            }
+        }
+    }
+    HorizontalLayout {
+        padding-left: 10px;
+        padding-right: 10px;
+        spacing: 10px;
+        if root.icon != "": Rectangle {
+            width: 16px;
+            Icon {
+                y: (parent.height - self.height) / 2;
+                width: 16px;
+                height: 16px;
+                commands: root.icon;
+                stroke: root.warn ? #ff8a8a : T.muted;
+                opacity: root.dead ? 0.6 : 1;
+            }
+        }
+        Text {
+            text: root.text;
+            font-size: T.fs-s;
+            color: root.dead ? T.muted : root.warn ? #ff8a8a : T.text;
+            vertical-alignment: center;
+            overflow: elide;
+            horizontal-stretch: 1;
+        }
+        if root.right != "": Text {
+            text: root.right;
+            font-size: T.fs-s;
+            color: T.muted;
+            vertical-alignment: center;
+        }
+    }
+}
+
+// #ectx hr
+export component CtxSep inherits Rectangle {
+    height: 9px;
+    Rectangle {
+        x: 2px;
+        width: parent.width - 4px;
+        height: 1phx;
+        background: T.line;
+    }
+}
+

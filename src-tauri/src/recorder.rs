@@ -35,6 +35,8 @@ pub use captions::*;
 // smaller copies: fit for Discord, AV1 shrink, H.264 copies
 #[path = "recorder/shrink.rs"]
 mod shrink;
+#[path = "recorder/fitshape.rs"]
+pub mod fitshape; // what a size-limited copy gives up first: resolution or frame rate
 pub use shrink::*;
 // Echo Cloud account: server calls, keys, plan, profile, file list
 #[path = "recorder/echocloud.rs"]
@@ -51,6 +53,8 @@ pub use shares::*;
 // share links back from the account after signing in again
 #[path = "recorder/linkback.rs"]
 mod linkback;
+#[path = "recorder/wmark.rs"]
+pub mod wmark; // the watermark's size, and which one a copy or link has
 // the user's own clouds through rclone: accounts, library, downloads, streaming, sync
 #[path = "recorder/clouds.rs"]
 mod clouds;
@@ -58,6 +62,9 @@ pub use clouds::*;
 // Windows backups: an encoder that never opened isn't picked again
 #[path = "recorder/encproof.rs"]
 mod encproof;
+// Windows backups: a capture pipe that gave no picture -> ffmpeg grabs the screen itself
+#[path = "recorder/pipeproof.rs"]
+mod pipeproof;
 pub use encproof::ENC_SKIP_OFF;
 // own S3 servers: folders that look like files, and a test file before a new account is kept
 #[path = "recorder/s3check.rs"]
@@ -69,8 +76,14 @@ mod filenkey; // Filen's API key through its own tool
 // saving a clip: joining the buffer's parts and sound tracks
 #[path = "recorder/save.rs"]
 mod save;
+#[path = "recorder/membuf.rs"]
+pub mod membuf; // the buffer in memory
 #[path = "recorder/brokenpiece.rs"]
-mod brokenpiece; // pieces a save leaves out: ffmpeg can't open them
+mod brokenpiece; // pieces a save leaves out: ffmpeg can't open them, or they hold sound only
+#[path = "recorder/writewatch.rs"] pub(crate) mod writewatch; // is ffmpeg still taking the picture?
+#[path = "recorder/micfloor.rs"] mod micfloor; // the mic's noise filter stays cheap in silence
+#[path = "recorder/encsilent.rs"] pub mod encsilent; // is the graphics encoder still answering?
+#[path = "recorder/voicemic.rs"] pub(crate) mod voicemic; // Linux: the microphone for "Echo Clip It"
 pub use save::*;
 // recording the replay buffer: start / stop, video input, health, self-test
 #[path = "recorder/capture.rs"]
@@ -103,6 +116,10 @@ pub use mygames::{open_programs, program_key, Program};
 mod recfeed;
 #[path = "recorder/av1mend.rs"]
 mod av1mend;
+#[path = "recorder/recstart.rs"]
+pub mod recstart; // pressing Record: how long a start is watched, a second press calls it off
+#[path = "recorder/recjoin.rs"]
+mod recjoin; // a Record's parts into one file: a bad piece costs only itself
 // the names a clip gives its sound tracks (Mix, Desktop, Mic, Game, Voice chat, Browser, Music)
 #[path = "recorder/tracknames.rs"]
 mod tracknames;
@@ -111,6 +128,11 @@ use tracknames::track_tags;
 #[path = "recorder/mp4box.rs"]
 mod mp4box;
 pub use mp4box::av1_from_header;
+// a mark on a clip or a long recording: plain bookmarks and auto-clip moments with their kind and label
+#[path = "recorder/marks.rs"]
+mod marks;
+pub use marks::Bookmark;
+use marks::mark_times_of;
 use cpal::traits::{DeviceTrait, HostTrait, StreamTrait};
 use serde::{Deserialize, Serialize};
 use std::{
@@ -220,32 +242,8 @@ struct Session {
     fps: u64,
     stop: Arc<AtomicBool>,
     worker: Option<std::thread::JoinHandle<()>>,
-    /// bookmark key presses (unix seconds)
-    marks: Vec<f64>,
-}
-
-/// Where bookmark presses (unix seconds) land in a recording, in seconds from its start. `ends` = when each of its pieces
-/// was finished. A hole between two pieces (the recorder was paused or restarted) isn't in the video, so it doesn't count.
-fn mark_times(ends: &[f64], presses: &[f64]) -> Vec<f64> {
-    let seg = SEG as f64;
-    let mut at = 0.0;
-    let mut spans: Vec<(f64, f64, f64)> = Vec::new(); // from, to (unix), to (in the video)
-    for (i, &end) in ends.iter().enumerate() {
-        let gap = if i == 0 { seg } else { end - ends[i - 1] };
-        let len = if gap <= 0.0 { 0.0 } else if gap > seg * 2.0 { seg } else { gap };
-        at += len;
-        spans.push((end - len, end, at));
-    }
-    let mut out: Vec<f64> = presses.iter().filter_map(|&t| {
-        let &(from, to, at) = spans.iter().find(|s| t <= s.1)?;
-        if spans.first().is_some_and(|f| t < f.0) {
-            return None;
-        }
-        // pressed in a hole: the first picture after it
-        Some(((at - (to - t.max(from))) * 100.0).round() / 100.0)
-    }).collect();
-    out.sort_by(|a, b| a.total_cmp(b));
-    out
+    /// bookmark key presses and auto-clip marks (unix seconds)
+    marks: Vec<Bookmark>,
 }
 
 #[derive(Serialize)]
@@ -736,8 +734,9 @@ pub fn vaapi_device() -> Option<String> {
 /// share links get the watermarked copy (Settings → Sharing → "Watermark on share links", and a watermark style)
 /// Watermark shown on share links: the share page lays it over the video and it's on the preview image
 /// (the clip itself is uploaded as it is - re-encoding for a burned-in logo was too slow). "off" = none.
-fn share_wm(cfg: &crate::settings::Settings) -> &str {
-    if cfg.share_watermark && cfg.watermark_style != "off" { match cfg.watermark_style.as_str() { "echo" => "echo", _ => "link" } } else { "off" }
+/// With its size when that isn't the usual one ("link@150").
+fn share_wm(cfg: &crate::settings::Settings) -> String {
+    if cfg.share_watermark { wmark::tag(&cfg.watermark_style, cfg.watermark_size) } else { "off".into() }
 }
 
 /// File name of an AV1 clip's H.264 copy in .thumbs/h264/: its place in the library ("Valorant~x.mp4"), or just
@@ -1111,7 +1110,7 @@ impl Recorder {
     /// pub: the native app's editor export (prototype-native/src/edrender.rs) adds the same watermark
     pub fn watermark_graph(&self, inl: &str, outl: &str, h: u32) -> Option<String> {
         let p = Self::watermark_file(self.settings().watermark_style.as_str())?;
-        let wh = ((h as f64 * 0.075).round() as u32).max(20);
+        let wh = wmark::height(h, self.settings().watermark_size, 20);
         let m = ((h as f64 * 0.025).round() as u32).max(6);
         Some(format!("movie='{}':f=apng,format=rgba,scale=-1:{wh}[wmk{outl}];[{inl}][wmk{outl}]overlay=W-w-{m}:H-h-{m}:format=yuv420,{TV_YUV}[{outl}]", ff_path(&p)))
     }
@@ -1158,10 +1157,7 @@ impl Recorder {
     /// open can't be deleted on Windows - it's skipped (at most one segment). Returns how many went.
     pub fn wipe_buffer(&self) -> usize {
         let _one_at_a_time = self.save_lock.lock().unwrap_or_else(|e| e.into_inner()); // never under a running save
-        fs::read_dir(&self.buf_dir).into_iter().flatten().flatten().map(|e| e.path())
-            .filter(|p| p.extension().map_or(false, |x| x == "ts"))
-            .filter(|p| fs::remove_file(p).is_ok())
-            .count()
+        membuf::wipe(&self.buf_dir)
     }
     /// start()/stop() running right now
     pub fn busy(&self) -> bool {
@@ -1200,17 +1196,18 @@ impl Recorder {
         if self.session.lock().unwrap().is_some() {
             return Err("already recording".into());
         }
+        let mut start = recstart::Start::begin()?; // waits for one that was called off a moment ago and is on its way back
         if !self.is_recording() {
             return Err("the recorder isn't running".into());
         }
         let own = self.settings().recording_differs();
+        let back = || { if REC_MODE.swap(false, Ordering::Relaxed) && self.pause_reason().is_empty() { let _ = self.start(); } }; // to the Clipping settings
         let mut since = SystemTime::now() - Duration::from_secs(SEG as u64);
         if own {
             REC_MODE.store(true, Ordering::Relaxed);
             if let Err(e) = self.start() {
-                REC_MODE.store(false, Ordering::Relaxed);
-                let _ = self.start();
-                return Err(e);
+                back();
+                return Err(if recstart::called_off() { recstart::CALLED_OFF.into() } else { e });
             }
             // after the restart: the old recorder's last piece (Clipping settings) was finished while it stopped
             since = SystemTime::now();
@@ -1219,6 +1216,9 @@ impl Recorder {
         let mut g = self.session.lock().unwrap();
         if g.is_some() {
             return Err("already recording".into());
+        }
+        if !start.runs() {
+            return Err({ drop(g); back(); recstart::CALLED_OFF.into() }); // called off before it ran
         }
         // each Record has its own folder: one left over from a crash is saved by recover_records, never deleted here
         let started = unix_secs(SystemTime::now());
@@ -1241,10 +1241,7 @@ impl Recorder {
                 if done {
                     std::thread::sleep(Duration::from_millis(SEG as u64 * 1000 + 500)); // let the current segment finish
                 }
-                let mut segs: Vec<(SystemTime, PathBuf)> = fs::read_dir(&buf).map(|rd| rd.flatten().map(|e| e.path())
-                    .filter(|p| p.extension().map_or(false, |x| x == "ts"))
-                    .filter_map(|p| modified(&p).map(|t| (t, p))).collect()).unwrap_or_default();
-                segs.sort();
+                let mut segs = membuf::list(&buf).unwrap_or_default();
                 // the newest piece is still being written. 29 Nov 2026: after the stop wait it was taken too (the
                 // recorder keeps running for the buffer), half-written - every Record save in one log had
                 // "s302m frame has invalid header" from it; clips never did. Now it's left out unless the recorder
@@ -1253,8 +1250,16 @@ impl Recorder {
                 if !done || writing {
                     segs.pop();
                 }
-                let from = last;
-                for (t, p) in segs.into_iter().filter(|(t, _)| *t > from) {
+                segs.retain(|(t, _)| *t > last);
+                if segs.is_empty() && !done {
+                    std::thread::sleep(Duration::from_millis(700));
+                    continue;
+                }
+                let (segs, _files) = match membuf::files(&buf, segs) {
+                    Err(_) if !done => continue, // tried again: `last` still stands before them
+                    r => r.unwrap_or_default(),
+                };
+                for (t, p) in segs {
                     // an AV1 piece's video length goes with it, so the Record joins as exactly as clips do
                     let len = p.file_name().and_then(|f| save::listed_lengths(&buf).get(f.to_str()?).copied());
                     let end = t.duration_since(SystemTime::UNIX_EPOCH).map(|x| x.as_secs_f64()).unwrap_or(0.0);
@@ -1277,11 +1282,11 @@ impl Recorder {
 
     /// Bookmark key while a long recording runs: remembers the moment for it. Returns how many it has now, None = no
     /// recording.
-    pub fn session_mark(&self, now: f64) -> Option<usize> {
+    pub fn session_mark(&self, mark: &Bookmark) -> Option<usize> {
         let mut g = self.session.lock().unwrap();
         let s = g.as_mut()?;
-        s.marks.push(now);
-        recfeed::add_mark(&s.dir, now);
+        s.marks.push(mark.clone());
+        recfeed::add_mark(&s.dir, mark);
         Some(s.marks.len())
     }
 
@@ -1307,25 +1312,26 @@ impl Recorder {
         let game = detect_game();
         let out = self.record_path(game, chrono::Local::now())?;
         let tmp = out.with_extension("saving.tmp");
-        // from the folder: pieces the Record path left out (fewer sound tracks at the start) aren't in it
-        let mut ends = recfeed::ends_of(&s.dir);
-        let r = self.finish_record(&s.dir, &tmp, &mut ends, progress);
+        let r = self.finish_record(&s.dir, &tmp, progress);
         recfeed::set_live(&s.dir, false);
-        if let Err(e) = r.and_then(|_| fs::rename(&tmp, &out).map_err(err)) {
-            let _ = fs::remove_file(&tmp);
-            if e == "nothing was recorded" {
-                let _ = fs::remove_dir_all(&s.dir);
-                return Err(e);
+        let times = match r.and_then(|times| fs::rename(&tmp, &out).map_err(err).map(|_| times)) {
+            Ok(times) => times,
+            Err(e) => {
+                let _ = fs::remove_file(&tmp);
+                if e == "nothing was recorded" {
+                    let _ = fs::remove_dir_all(&s.dir);
+                    return Err(e);
+                }
+                // the folder stays: the next start tries again (recover_records)
+                log_line(&format!("session: saving failed ({e}) - kept for the next start"));
+                return Err("ffmpeg failed to save the recording".into());
             }
-            // the folder stays: the next start tries again (recover_records)
-            log_line(&format!("session: saving failed ({e}) - kept for the next start"));
-            return Err("ffmpeg failed to save the recording".into());
-        }
-        let _ = fs::remove_dir_all(&s.dir);
+        };
+        recfeed::clear(&s.dir);
         let out = out.to_string_lossy().to_string();
         log_line(&format!("session: {} min -> {out}", s.started.elapsed().as_secs() / 60));
         let _ = self.thumb(&out);
-        let marks = mark_times(&ends, &s.marks);
+        let marks = times.marks(&s.marks);
         if !marks.is_empty() {
             log_line(&format!("session: {} of {} bookmarks", marks.len(), s.marks.len()));
             self.write_marks(&out, &marks);
@@ -1374,16 +1380,16 @@ impl Recorder {
     }
 
     /// Bookmarks (seconds into the clip) saved next to its thumbnail.
-    pub fn write_marks(&self, clip: &str, marks: &[f64]) {
+    pub fn write_marks(&self, clip: &str, marks: &[Bookmark]) {
         if let Some(stem) = Path::new(clip).file_stem() {
             let _ = fs::create_dir_all(self.thumbs_dir());
-            let _ = fs::write(self.thumbs_dir().join(format!("{}.marks.json", stem.to_string_lossy())), serde_json::to_string(marks).unwrap_or_default());
+            let _ = fs::write(self.thumbs_dir().join(format!("{}.marks.json", stem.to_string_lossy())), Bookmark::list_json(marks));
         }
     }
-    pub fn marks(&self, clip: &str) -> Vec<f64> {
+    pub fn marks(&self, clip: &str) -> Vec<Bookmark> {
         Path::new(clip).file_stem()
             .and_then(|s| fs::read_to_string(self.thumbs_dir().join(format!("{}.marks.json", s.to_string_lossy()))).ok())
-            .and_then(|s| serde_json::from_str(&s).ok())
+            .map(|s| Bookmark::parse_list(&s))
             .unwrap_or_default()
     }
 
@@ -1729,21 +1735,3 @@ pub fn open_web(url: &str) -> Result<(), String> {
 fn now_unix() -> u64 {
     SystemTime::now().duration_since(SystemTime::UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0)
 }
-
-#[cfg(test)]
-mod mark_tests {
-    use super::mark_times;
-    #[test]
-    fn marks_follow_the_video() {
-        // pieces of 2 s from 100 to 106, a hole, then 206 to 210
-        let ends = [102.0, 104.0, 106.0, 208.0, 210.0];
-        assert_eq!(mark_times(&ends, &[101.0, 105.5]), vec![1.0, 5.5]);
-        assert_eq!(mark_times(&ends, &[150.0, 207.0, 209.0]), vec![6.0, 7.0, 9.0]);
-        // before the first and after the last piece: not in the video
-        assert!(mark_times(&ends, &[50.0, 211.0]).is_empty());
-        assert!(mark_times(&[], &[1.0]).is_empty());
-        // pieces that come a little late or early don't add up to a drift
-        assert_eq!(mark_times(&[102.0, 104.3, 106.0], &[106.0]), vec![6.0]);
-    }
-}
-

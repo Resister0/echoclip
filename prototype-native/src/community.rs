@@ -3,6 +3,29 @@
 //! The server wants a profile (the name next to the clip) and a yes to "13 or older"; both are asked for when they're
 //! missing. A note says once, after the second share link, that this exists. This file decides; the boxes are in copy.rs.
 
+pub mod acts;
+pub mod clip;
+pub mod clip_draw;
+pub mod draw;
+pub mod feed;
+pub mod hold;
+pub mod hover;
+pub mod mode;
+pub mod moderate;
+pub mod pages;
+pub mod pics;
+pub mod play;
+pub mod choice;
+pub mod post;
+pub mod privacy;
+pub mod sheets;
+pub mod state;
+pub mod gamelist;
+pub mod suggest;
+pub mod turns;
+
+use crate::cloud::links;
+
 #[derive(Debug, PartialEq)]
 pub enum Answer {
     Shown,
@@ -48,27 +71,20 @@ pub fn post_body(id: &str, was: &str, title: &str, about: &str) -> serde_json::V
     b
 }
 
-fn links() -> Option<serde_json::Map<String, serde_json::Value>> {
-    let l = crate::LIB.with(|l| l.borrow().clone())?;
-    serde_json::from_str(&std::fs::read_to_string(l.thumbs_dir.join("links.json")).ok()?).ok()
+/// the clip behind a share link: its folder and name inside the clips folder
+pub fn rel_by(url: &str) -> Option<String> {
+    Some(links::by_url(url)?.rel)
 }
 
 /// the name of the clip behind a share link
 pub fn name_of(url: &str) -> Option<String> {
-    let m = links()?;
-    let rel = m.iter().find(|(_, e)| e["url"] == url)?.0.replace('\\', "/");
+    let rel = rel_by(url)?;
     Some(std::path::Path::new(&rel).file_stem()?.to_string_lossy().to_string())
 }
 
 /// the address of this clip's share link, when Echo Cloud made it
 pub fn link_of(rel: &str) -> Option<String> {
-    let m = links()?;
-    let want = rel.replace('\\', "/").to_lowercase();
-    let e = m.iter().find(|(k, _)| k.replace('\\', "/").to_lowercase() == want)?.1;
-    e["key"].as_str().filter(|k| !k.is_empty())?;
-    let url = e["url"].as_str()?;
-    id_of(url)?;
-    Some(url.to_string())
+    links::of(rel).filter(|l| !l.own_cloud && id_of(&l.url).is_some()).map(|l| l.url)
 }
 
 #[cfg(test)]

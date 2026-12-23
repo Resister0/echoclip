@@ -46,6 +46,11 @@ export async function flagsFor(env, version, nowMs = Date.now()) {
   return pickFlags([...fixed, ...(await tableNames(env, nowMs))], version);
 }
 
+/// is a part of the website or the server itself switched off? "invites" = the switch off:invites
+export async function isOff(env, feature, nowMs = Date.now()) {
+  return (await flagsFor(env, "", nowMs)).includes(`off:${feature}`);
+}
+
 /// admin page: GET lists the switches, POST {name, on, note} turns one on or off (takes effect within a minute)
 export function switchRoutes({ adminDenied, body, json, fail }) {
   const list = async (env) => {

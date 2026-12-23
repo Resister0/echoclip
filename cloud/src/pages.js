@@ -24,7 +24,7 @@ h2{font-weight:500;font-size:17px;letter-spacing:-.01em}
 .lead{margin-top:20px;font-size:17px;color:#d6d6d6;max-width:46ch}
 .fine{font-size:14px;color:#c4c4c4}
 .acts{display:flex;flex-wrap:wrap;gap:12px;margin-top:32px}
-.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:44px;padding:0 20px;border:0;border-radius:999px;font:500 16px/1 "Host Grotesk",system-ui,sans-serif;text-decoration:none;color:#efefef;background:transparent;cursor:pointer;transition:transform .15s,background .15s}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:44px;padding:0 20px;border:0;border-radius:10px;font:500 16px/1 "Host Grotesk",system-ui,sans-serif;text-decoration:none;color:#efefef;background:transparent;cursor:pointer;transition:transform .15s,background .15s}
 .btn.p{background:var(--p-action,#6a4cf5);color:#fff}.btn.p:hover{background:var(--p-accent,#7c5cff)}.btn.s{box-shadow:inset 0 0 0 1px #ffffff2b}.btn.s:hover{background:#ffffff12}
 .btn:active{transform:scale(.98)}
 .cls{display:grid;grid-template-columns:1fr 1fr;gap:20px}
@@ -38,7 +38,7 @@ h2{font-weight:500;font-size:17px;letter-spacing:-.01em}
 .card{background:#151515;border:1px solid #ffffff1f;border-radius:20px;padding:32px}
 .next{list-style:none;padding:0;margin:16px 0 0;display:grid;gap:12px;counter-reset:n;color:#c4c4c4}
 .next li{counter-increment:n;position:relative;padding-left:44px;min-height:28px}
-.next li::before{content:counter(n);position:absolute;left:0;top:-2px;width:28px;height:28px;border-radius:50%;display:grid;place-items:center;font-size:14px;font-weight:500;color:#d6ccff;background:rgba(var(--accent-rgb,124,92,255),.24)}
+.next li::before{content:counter(n);position:absolute;left:0;top:-2px;width:28px;height:28px;border-radius:50%;display:grid;place-items:center;font-size:14px;font-weight:500;color:inherit;background:rgba(var(--accent-rgb,124,92,255),.26)}
 footer{border-top:1px solid #ffffff14;padding-top:24px;padding-bottom:32px;font-size:14px;color:#a3a3a3;display:flex;flex-wrap:wrap;gap:4px 24px}
 footer a{color:#c4c4c4;text-decoration:none;display:inline-flex;align-items:center;min-height:32px}footer a:hover{color:#efefef;text-decoration:underline}
 footer span{margin-right:auto;display:inline-flex;align-items:center;min-height:32px}
@@ -56,15 +56,20 @@ const HEADERS = {
   "referrer-policy": "same-origin",
 };
 
-/// The frame: header, `main`, footer. `css` = extra rules of that one page.
-export function shell(title, main, { status = 200, css = "", script = "" } = {}) {
+/// The frame: header, `main`, footer. `css` = extra rules of that one page, `script` = a file of the site,
+/// `card` = { title, about, url, image }: what Discord and others show when the page is linked,
+/// `say` = in the visitor's language (needs a `script`, that opens the page's rules for it; texts in i18n/live.py's tables),
+/// `inline` = { nonce, code }: a script that stands in the page itself (trouble.js: nothing else may be needed there).
+export function shell(title, main, { status = 200, css = "", script = "", inline = null, card = null, say = false } = {}) {
+  const csp = CSP + (script ? "; script-src 'self'; connect-src 'self'" : inline ? `; script-src 'nonce-${inline.nonce}'` : "");
   return new Response(`<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="robots" content="noindex"><meta name="theme-color" content="#0a0a0a"><title>${esc(title)} - Echo</title>
-<link rel="icon" href="/favicon.svg?v=2" type="image/svg+xml"><style>${CSS}${css}</style></head><body>
+${card ? `<meta name="description" content="${esc(card.about)}"><meta property="og:type" content="website"><meta property="og:site_name" content="Echo"><meta property="og:title" content="${esc(card.title)}"><meta property="og:description" content="${esc(card.about)}"><meta property="og:url" content="${esc(card.url)}"><meta property="og:image" content="${esc(card.image)}"><meta name="twitter:card" content="summary_large_image">${card.discord || ""}` : ""}
+<link rel="icon" href="/favicon.svg?v=2" type="image/svg+xml"><style>${CSS}${css}</style>${say ? '<script src="/say.js"></script>' : ""}</head><body>
 <header class="w"><div class="bar"><a class="brand" href="/"><span class="logo">${LOGO}</span>Echo</a><a class="btn s" href="/download">Download Echo</a></div></header>
 <main class="w">${main}</main>
 <div class="w"><footer><span>Echo, a free clip recorder for Windows and Linux</span><a href="/guidelines">Guidelines</a><a href="/terms">Terms</a><a href="/privacy">Privacy</a><a href="/status">Status</a></footer></div>
-${script ? `<script src="${script}" defer></script>` : ""}</body></html>`, { status, headers: script ? { ...HEADERS, "content-security-policy": CSP + "; script-src 'self'; connect-src 'self'" } : HEADERS });
+${script ? `<script src="${script}" defer></script>` : ""}${inline ? `<script nonce="${inline.nonce}">${inline.code}</script>` : ""}</body></html>`, { status, headers: { ...HEADERS, "content-security-policy": csp } });
 }
 
 export const acts = (list) => `<div class="acts">${list.map(([text, href], i) => `<a class="btn ${i ? "s" : "p"}" href="${esc(href)}">${esc(text)}</a>`).join("")}</div>`;

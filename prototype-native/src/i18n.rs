@@ -37,6 +37,7 @@ pub const LANGS: &[(&str, &str)] = &[
     ("lv", "Latviešu"),
     ("vi", "Tiếng Việt"),
     ("hu", "Magyar"),
+    ("ro", "Română"),
     ("cs", "Čeština"),
 ];
 
@@ -185,6 +186,9 @@ pub fn set_lang(want: &str) -> String {
     let used = if t.exact.is_empty() && t.templates.is_empty() { "en".to_string() } else { code };
     t.code = used.clone();
     *table() = t;
+    // Echo Clip It follows the UI language: its speech model (tiny.en-q8_0 for English, base-q8_0 for the other
+    // 20) and its localized command phrase (voicecmd/)
+    echo_core::voicecmd::set_lang(&used);
     used
 }
 
@@ -336,7 +340,7 @@ fn fill<'a>(parts: &[String], s: &'a str) -> Option<Vec<&'a str>> {
     // 21 Dec 2026: three parts or more ("2 of 5: Valorant.mp4 · Converting… 40%") are a shape only our own texts have,
     // so there the first part being a number is enough - the file name kept every progress line of an import from its
     // pattern and "Converting…" stayed English
-    let fits = caps.iter().enumerate().all(|(i, c)| c.is_empty() || suffix_slot(parts, i) || num(*c)) || (caps.len() >= 3 && caps.first().is_some_and(|c| num(*c)));
+    let fits = caps.iter().enumerate().all(|(i, c)| c.is_empty() || suffix_slot(parts, i) || num(c)) || (caps.len() >= 3 && caps.first().is_some_and(|c| num(c)));
     if letters < 4 && !fits {
         return None;
     }

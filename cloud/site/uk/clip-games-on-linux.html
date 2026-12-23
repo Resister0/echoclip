@@ -7,7 +7,7 @@
 <title>Як робити кліпи з ігор на Linux і Steam Deck - варіанти replay buffer</title>
 <meta content="Чотири безкоштовні способи зберегти останні хвилини гри на Linux і Steam Deck: Steam Game Recording, replay buffer в OBS, gpu-screen-recorder та Echo. Який підійде саме вам." name="description"/>
 <meta content="max-image-preview:large" name="robots"/>
-<meta content="#7c5cff" name="theme-color"/>
+<meta content="#6a4cf5" name="theme-color"/>
 <!-- made by cloud/i18n/build.py from ../clip-games-on-linux.html - don't edit this file -->
 <link href="https://echoclip.link/uk/clip-games-on-linux" rel="canonical"/>
 <meta content="https://echoclip.link/uk/clip-games-on-linux" property="og:url"/>
@@ -16,10 +16,10 @@
 <meta content="Echo" property="og:site_name"/>
 <meta content="website" property="og:type"/>
 <meta content="uk_UA" property="og:locale"/>
-<meta content="https://echoclip.link/og.png?v=7" property="og:image"/>
+<meta content="https://echoclip.link/og-card.jpg?v=2" property="og:image"/>
 <meta content="1200" property="og:image:width"/>
 <meta content="630" property="og:image:height"/>
-<meta content="EchoClip - неймовірно легка програма для кліпів у Windows і Linux. ~81 MB RAM під час запису у фоні, «Копіювати для Discord» підганяє кліпи під ліміт, без реклами й без акаунта." property="og:image:alt"/>
+<meta content="Як робити кліпи з ігор на Linux і Steam Deck - варіанти replay buffer" property="og:image:alt"/>
 <meta content="summary_large_image" name="twitter:card"/>
 <link href="/favicon.ico?v=2" rel="icon" sizes="48x48"/>
 <link href="/favicon.svg?v=2" rel="icon" type="image/svg+xml"/>
@@ -42,6 +42,7 @@
 <link rel="alternate" hreflang="nl" href="https://echoclip.link/nl/clip-games-on-linux">
 <link rel="alternate" hreflang="sv" href="https://echoclip.link/sv/clip-games-on-linux">
 <link rel="alternate" hreflang="nb" href="https://echoclip.link/no/clip-games-on-linux">
+<link rel="alternate" hreflang="ro" href="https://echoclip.link/ro/clip-games-on-linux">
 <link rel="alternate" hreflang="ru" href="https://echoclip.link/ru/clip-games-on-linux">
 <link rel="alternate" hreflang="uk" href="https://echoclip.link/uk/clip-games-on-linux">
 <link rel="alternate" hreflang="lt" href="https://echoclip.link/lt/clip-games-on-linux">
@@ -60,6 +61,7 @@
 <link href="/sub.css" rel="stylesheet"/>
 <script>try{var t=localStorage.getItem("echo-theme");if(t)document.documentElement.dataset.theme=t}catch(e){}</script>
 <script src="/echo-head.js"></script>
+<script id="discord:component-embed" type="application/json">{"component":{"type":17,"accent_color":6966517,"components":[{"type":12,"items":[{"media":{"url":"https://echoclip.link/og-card.jpg?v=2"}}]},{"type":10,"content":"### Як робити кліпи з ігор на Linux і Steam Deck - варіанти replay buffer\nЧотири безкоштовні способи зберегти останні хвилини гри на Linux і Steam Deck: Steam Game Recording, replay buffer в OBS, gpu-screen-recorder та Echo. Який підійде саме вам."},{"type":1,"components":[{"type":2,"style":5,"label":"Завантажити Echo","url":"https://echoclip.link/uk/download"},{"type":2,"style":5,"label":"Спільнота","url":"https://echoclip.link/clips"}]}]}}</script>
 </head>
 <body>
 <header class="nav">
@@ -76,7 +78,7 @@
 </nav>
 <div class="nav__actions">
 <!-- i18n:pick -->
-<div class="langpick" translate="no"><button class="langbtn" type="button" aria-expanded="false" aria-haspopup="true" aria-label="Language: Українська" title="Українська"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.5 2.7 3.8 5.7 3.8 9s-1.3 6.3-3.8 9c-2.5-2.7-3.8-5.7-3.8-9S9.5 5.7 12 3z"/></svg><span>UK</span></button><div class="langpop" hidden><a href="/clip-games-on-linux" hreflang="en" lang="en">English</a><a href="/pt/clip-games-on-linux" hreflang="pt" lang="pt">Português (Brasil)</a><a href="/de/clip-games-on-linux" hreflang="de" lang="de">Deutsch</a><a href="/es/clip-games-on-linux" hreflang="es" lang="es">Español</a><a href="/fr/clip-games-on-linux" hreflang="fr" lang="fr">Français</a><a href="/tr/clip-games-on-linux" hreflang="tr" lang="tr">Türkçe</a><a href="/ja/clip-games-on-linux" hreflang="ja" lang="ja">日本語</a><a href="/da/clip-games-on-linux" hreflang="da" lang="da">Dansk</a><a href="/fo/clip-games-on-linux" hreflang="fo" lang="fo">Føroyskt</a><a href="/pl/clip-games-on-linux" hreflang="pl" lang="pl">Polski</a><a href="/it/clip-games-on-linux" hreflang="it" lang="it">Italiano</a><a href="/nl/clip-games-on-linux" hreflang="nl" lang="nl">Nederlands</a><a href="/sv/clip-games-on-linux" hreflang="sv" lang="sv">Svenska</a><a href="/no/clip-games-on-linux" hreflang="no" lang="no">Norsk</a><a href="/ru/clip-games-on-linux" hreflang="ru" lang="ru">Русский</a><a href="/uk/clip-games-on-linux" hreflang="uk" lang="uk" aria-current="true">Українська</a><a href="/lt/clip-games-on-linux" hreflang="lt" lang="lt">Lietuvių</a><a href="/lv/clip-games-on-linux" hreflang="lv" lang="lv">Latviešu</a><a href="/vi/clip-games-on-linux" hreflang="vi" lang="vi">Tiếng Việt</a><a href="/cs/clip-games-on-linux" hreflang="cs" lang="cs">Čeština</a></div></div>
+<div class="langpick" translate="no"><button class="langbtn" type="button" aria-expanded="false" aria-haspopup="true" aria-label="Language: Українська" title="Українська"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.5 2.7 3.8 5.7 3.8 9s-1.3 6.3-3.8 9c-2.5-2.7-3.8-5.7-3.8-9S9.5 5.7 12 3z"/></svg><span>UK</span></button><div class="langpop" hidden><a href="/clip-games-on-linux" hreflang="en" lang="en">English</a><a href="/pt/clip-games-on-linux" hreflang="pt" lang="pt">Português (Brasil)</a><a href="/de/clip-games-on-linux" hreflang="de" lang="de">Deutsch</a><a href="/es/clip-games-on-linux" hreflang="es" lang="es">Español</a><a href="/fr/clip-games-on-linux" hreflang="fr" lang="fr">Français</a><a href="/tr/clip-games-on-linux" hreflang="tr" lang="tr">Türkçe</a><a href="/ja/clip-games-on-linux" hreflang="ja" lang="ja">日本語</a><a href="/da/clip-games-on-linux" hreflang="da" lang="da">Dansk</a><a href="/fo/clip-games-on-linux" hreflang="fo" lang="fo">Føroyskt</a><a href="/pl/clip-games-on-linux" hreflang="pl" lang="pl">Polski</a><a href="/it/clip-games-on-linux" hreflang="it" lang="it">Italiano</a><a href="/nl/clip-games-on-linux" hreflang="nl" lang="nl">Nederlands</a><a href="/sv/clip-games-on-linux" hreflang="sv" lang="sv">Svenska</a><a href="/no/clip-games-on-linux" hreflang="no" lang="no">Norsk</a><a href="/ro/clip-games-on-linux" hreflang="ro" lang="ro">Română</a><a href="/ru/clip-games-on-linux" hreflang="ru" lang="ru">Русский</a><a href="/uk/clip-games-on-linux" hreflang="uk" lang="uk" aria-current="true">Українська</a><a href="/lt/clip-games-on-linux" hreflang="lt" lang="lt">Lietuvių</a><a href="/lv/clip-games-on-linux" hreflang="lv" lang="lv">Latviešu</a><a href="/vi/clip-games-on-linux" hreflang="vi" lang="vi">Tiếng Việt</a><a href="/cs/clip-games-on-linux" hreflang="cs" lang="cs">Čeština</a></div></div>
 <!-- /i18n:pick -->
 <button aria-expanded="false" aria-label="Тема" class="themebtn" id="themebtn" title="Тема" type="button"><svg aria-hidden="true" viewbox="0 0 24 24"><path class="tf" d="M12 3a9 9 0 0 1 0 18z"></path><path d="M12 3a9 9 0 1 1 0 18 9 9 0 0 1 0-18z M12 3v18"></path></svg></button>
 <div class="themes" hidden="" id="themes"><p>Тема</p></div>
@@ -95,7 +97,7 @@
 <p class="lead">Medal, ShadowPlay від NVIDIA та Outplayed працюють лише у Windows. На Linux і Steam Deck є чотири добрі безкоштовні способи тримати останні хвилини гри й зберігати їх однією клавішею.</p>
 <div class="dl"><a class="btn btn--primary primary" href="#options">Переглянути варіанти</a>
 <a class="btn btn--secondary" href="#pick">Що вибрати</a></div>
-<figure class="ec-dlshot"><img alt="Справжня програма Echo: бібліотека кліпів із папками ігор, фільтрами та станом запису" fetchpriority="high" height="1043" src="/screenshots/library.webp?v=4" width="1920"/></figure>
+<figure class="ec-dlshot"><img alt="Справжня програма Echo: бібліотека кліпів із папками ігор, фільтрами та станом запису" fetchpriority="high" height="1043" src="/screenshots/library.webp?v=5" width="1920"/></figure>
 </div>
 </section>
 <section id="options">
@@ -154,7 +156,7 @@
 <a class="ec-more__app" href="https://sonela.app/lasso"><img alt="" height="32" loading="lazy" src="/icons/lasso.svg" width="32"/><span><b>Lasso</b><small>Скріншоти · вже вийшов</small></span></a>
 <a class="ec-more__link" href="https://sonela.app/">sonela.app</a></div>
 <!-- i18n:langs -->
-<nav class="ec-langs" aria-label="Language" translate="no"><a href="/clip-games-on-linux" hreflang="en" lang="en">English</a> <a href="/pt/clip-games-on-linux" hreflang="pt" lang="pt">Português (Brasil)</a> <a href="/de/clip-games-on-linux" hreflang="de" lang="de">Deutsch</a> <a href="/es/clip-games-on-linux" hreflang="es" lang="es">Español</a> <a href="/fr/clip-games-on-linux" hreflang="fr" lang="fr">Français</a> <a href="/tr/clip-games-on-linux" hreflang="tr" lang="tr">Türkçe</a> <a href="/ja/clip-games-on-linux" hreflang="ja" lang="ja">日本語</a> <a href="/da/clip-games-on-linux" hreflang="da" lang="da">Dansk</a> <a href="/fo/clip-games-on-linux" hreflang="fo" lang="fo">Føroyskt</a> <a href="/pl/clip-games-on-linux" hreflang="pl" lang="pl">Polski</a> <a href="/it/clip-games-on-linux" hreflang="it" lang="it">Italiano</a> <a href="/nl/clip-games-on-linux" hreflang="nl" lang="nl">Nederlands</a> <a href="/sv/clip-games-on-linux" hreflang="sv" lang="sv">Svenska</a> <a href="/no/clip-games-on-linux" hreflang="no" lang="no">Norsk</a> <a href="/ru/clip-games-on-linux" hreflang="ru" lang="ru">Русский</a> <a href="/uk/clip-games-on-linux" hreflang="uk" lang="uk" aria-current="page">Українська</a> <a href="/lt/clip-games-on-linux" hreflang="lt" lang="lt">Lietuvių</a> <a href="/lv/clip-games-on-linux" hreflang="lv" lang="lv">Latviešu</a> <a href="/vi/clip-games-on-linux" hreflang="vi" lang="vi">Tiếng Việt</a> <a href="/cs/clip-games-on-linux" hreflang="cs" lang="cs">Čeština</a></nav>
+<nav class="ec-langs" aria-label="Language" translate="no"><a href="/clip-games-on-linux" hreflang="en" lang="en">English</a> <a href="/pt/clip-games-on-linux" hreflang="pt" lang="pt">Português (Brasil)</a> <a href="/de/clip-games-on-linux" hreflang="de" lang="de">Deutsch</a> <a href="/es/clip-games-on-linux" hreflang="es" lang="es">Español</a> <a href="/fr/clip-games-on-linux" hreflang="fr" lang="fr">Français</a> <a href="/tr/clip-games-on-linux" hreflang="tr" lang="tr">Türkçe</a> <a href="/ja/clip-games-on-linux" hreflang="ja" lang="ja">日本語</a> <a href="/da/clip-games-on-linux" hreflang="da" lang="da">Dansk</a> <a href="/fo/clip-games-on-linux" hreflang="fo" lang="fo">Føroyskt</a> <a href="/pl/clip-games-on-linux" hreflang="pl" lang="pl">Polski</a> <a href="/it/clip-games-on-linux" hreflang="it" lang="it">Italiano</a> <a href="/nl/clip-games-on-linux" hreflang="nl" lang="nl">Nederlands</a> <a href="/sv/clip-games-on-linux" hreflang="sv" lang="sv">Svenska</a> <a href="/no/clip-games-on-linux" hreflang="no" lang="no">Norsk</a> <a href="/ro/clip-games-on-linux" hreflang="ro" lang="ro">Română</a> <a href="/ru/clip-games-on-linux" hreflang="ru" lang="ru">Русский</a> <a href="/uk/clip-games-on-linux" hreflang="uk" lang="uk" aria-current="page">Українська</a> <a href="/lt/clip-games-on-linux" hreflang="lt" lang="lt">Lietuvių</a> <a href="/lv/clip-games-on-linux" hreflang="lv" lang="lv">Latviešu</a> <a href="/vi/clip-games-on-linux" hreflang="vi" lang="vi">Tiếng Việt</a> <a href="/cs/clip-games-on-linux" hreflang="cs" lang="cs">Čeština</a></nav>
 <!-- /i18n:langs -->
 <div class="footer__legal"><span>© 2026 EchoClip · коротко Echo · відкритий код (GPL-3.0)</span>
 <span>Discord, Medal, Windows та інші назви належать їхнім власникам. EchoClip з ними не пов'язаний.</span></div>

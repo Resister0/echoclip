@@ -98,6 +98,11 @@
 
   <!-- ci/build.yml adds a <release> for every publish to the public repo's copy of this file (newest first) -->
   <releases>
+    <release version="2.0.61" date="2026-12-23">
+      <description>
+        <p>Safer recording: a long recording no longer loses everything after one bad piece, clips on Windows no longer fail with "ffmpeg failed to join the clip" when recording started in a busy scene, Echo starts again by itself when the encoder hangs, the capture gives no picture or the screen was off, and Record starts faster. New: Community inside Echo if you want it (off until you turn it on; Echo asks once) with clips, comments and profiles, auto-clips in Valorant on Windows, a replay buffer in memory instead of on your drive, "Webcam on top" for 9:16 clips and quick montage in the editor, saving a clip by voice with "Echo clip it" (off until you turn it on), links in Discord that look the way you pick, more Echo Cloud space for you and a friend you invite, and Echo in Romanian. On Linux the AppImage plays clips without mpv installed.</p>
+      </description>
+    </release>
     <release version="2.0.60" date="2026-12-21">
       <description>
         <p>Keys on clips: turn it on and your clips show the keys and mouse clicks you pressed. Auto-clips mark where you died in Counter-Strike 2 and Dota 2 and now cover Rob Run, a mic menu in the top bar sets push-to-talk and mic volume, and the trim bar's kept part can be dragged. Echo Premium can be bought right in Settings, with card or crypto. Fixes: Valorant in stretched fullscreen records smoothly, Echo records on PCs whose AMD encoder won't open, the editor's play head drags smoothly, your own NAS and S3 server work more reliably, and the Flatpak records and takes hotkeys on X11 desktops like XFCE. A clip also no longer fails to save when one piece of the replay buffer is broken.</p>
@@ -241,11 +246,6 @@
     <release version="2.0.32" date="2026-12-01">
       <description>
         <p>Fixed: the list on the left in Home and Library couldn't be clicked in 2.0.31.</p>
-      </description>
-    </release>
-    <release version="2.0.31" date="2026-12-01">
-      <description>
-        <p>Echo updates itself while it's in the tray, more voice apps on the voice chat track, a clearer choice of what Echo records, a lost-frames count, the same fonts on Windows and Linux, and many fixes.</p>
       </description>
     </release>
   </releases>

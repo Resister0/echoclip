@@ -8,7 +8,7 @@ fn store(pairs: &[(&str, Value)]) -> Store {
     for (k, x) in pairs {
         v.insert((*k).into(), x.clone());
     }
-    Store { file, v, found: false, listening: String::new(), sec: "quality".into(), query: String::new(), games: vec![], usage: vec![], total: 0, monitors: vec![], mics: vec![], mic_test: String::new(), mic_default: String::new(), outs: Default::default() }
+    Store { file, v, found: false, listening: String::new(), sec: "quality".into(), query: String::new(), games: vec![], usage: vec![], total: 0, monitors: vec![], mics: vec![], mic_test: String::new(), voice_test: String::new(), mic_default: String::new(), outs: Default::default() }
 }
 
 #[test]

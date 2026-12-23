@@ -3,13 +3,17 @@
 // The Title / Tags / Note panel (#pside) sits on the RIGHT.
 // Positions are absolute: Rust needs the exact video rectangle (Windows window mode puts its own video window there)
 // and the seek-preview rectangle (cut out of that window so the preview shows above the video).
+import { NavArrow } from "navarrow.slint";
 import { Cm, CloudMenuBody } from "cloud.slint";
-import { T, Ic, Icon, TipArea, PopTip, IconBtn, Btn, Kbd, Toast, CopyMenuBody, MenuRow } from "theme.slint";
+import { T, MenuIn, Twice, Ic, Icon, Tip, TipArea, PopTip, IconBtn, Btn, Kbd, Toast, CopyMenuBody, MenuRow } from "theme.slint";
+import { CopyFitRows } from "copyfit.slint";
 import { OverStill } from "over.slint"; // still picture while a menu covers the video
 import { Focus } from "focus.slint";
 import { PlayGlyph } from "playbadge.slint"; // the play triangle shared with Home
 import { Tr } from "i18n.slint"; // app languages (src/i18n.rs)
+import { Mark, MarkBadge } from "marks.slint"; // auto-clip marks: icon + colour per event kind
 import { KeysOver } from "keys.slint"; // keys on clips
+import { EdgeLight } from "edgelight.slint"; // the soft light on a menu's top edge
 
 export global Play {
     in-out property <string> title;
@@ -101,11 +105,11 @@ export global Play {
     callback trim-save();
     callback set-volume(float, bool);      // volume 0..1, muted
     callback toggle-full();
-    // wheel zoom + pan (pl_zoom.rs), bookmarks (seconds) from <stem>.marks.json
+    // wheel zoom + pan (pl_zoom.rs), marks (bookmarks + auto-clip event marks) from <stem>.marks.json
     callback zoom(float, float, float);    // +1 in / -1 out, mouse x / y as 0..1 of the video
     callback pan(float, float);
     in-out property <bool> zoomed;
-    in-out property <[float]> marks;
+    in-out property <[Mark]> marks;
     in-out property <[float]> deaths;     // where you died (CS2, Dota 2): red marks next to the bookmarks
     // cloud_live.rs: a cloud-only clip (Title read-only), Echo's #pload overlay while it
     // streams in / downloads, and the #pup / #puplbl upload bar + line while this clip uploads
@@ -177,36 +181,6 @@ component TagChip inherits Rectangle {
                 stroke-width: 2.4px;
             }
         }
-    }
-}
-
-// Echo's .pnav
-component NavArrow inherits Rectangle {
-    in property <string> icon;
-    in property <string> tip;
-    callback clicked;
-    width: 46px;
-    height: 46px;
-    border-radius: self.height / 2;
-    border-width: 1phx;
-    border-color: T.line;
-    background: ta.has-hover ? #26262e : #17171ccc;
-    animate background { duration: T.fade; enabled: T.motion && !T.rgb-live; }
-    ta := TouchArea {
-        mouse-cursor: pointer;
-        clicked => { root.clicked(); }
-    }
-    TipArea {
-        text: root.tip;
-        hover: ta.has-hover;
-    }
-    Icon {
-        width: 22px;
-        height: 22px;
-        commands: root.icon;
-        stroke: white;
-        transform-scale: ta.pressed ? 0.85 : 1;
-        animate transform-scale { duration: 90ms; enabled: T.motion; }
     }
 }
 
@@ -337,7 +311,7 @@ component SpeedNudge inherits Rectangle {
     }
     Icon { x: 7px; y: 7px; width: 14px; height: 14px; commands: root.icon; stroke: T.text; }
 }
-component SpeedMenu inherits Rectangle {
+component SpeedMenu inherits MenuIn {
     callback picked;
     background: T.panel;
     border-radius: T.r-l;
@@ -346,6 +320,7 @@ component SpeedMenu inherits Rectangle {
     drop-shadow-blur: 40px;
     drop-shadow-offset-y: 14px;
     drop-shadow-color: #000000aa;
+    EdgeLight { radius: parent.border-radius; panel: T.panel; accent: T.accent; }
     width: 200px;
     height: sl.preferred-height;
     // the box shows the speed again whenever it changes (or a typed value was no good)
@@ -745,12 +720,14 @@ component PanelBtn inherits Rectangle {
     callback clicked;
     min-width: 26px;
     height: 36px;
-    border-top-left-radius: root.part == "right" ? 3px : T.r-m;
-    border-bottom-left-radius: root.part == "right" ? 3px : T.r-m;
-    border-top-right-radius: root.part == "left" ? 3px : T.r-m;
-    border-bottom-right-radius: root.part == "left" ? 3px : T.r-m;
+    border-top-left-radius: root.part == "right" ? 0px : T.r-m;
+    border-bottom-left-radius: root.part == "right" ? 0px : T.r-m;
+    border-top-right-radius: root.part == "left" ? 0px : T.r-m;
+    border-bottom-right-radius: root.part == "left" ? 0px : T.r-m;
     background: root.primary ? (ta.pressed ? T.accent.darker(0.12) : ta.has-hover ? T.accent2 : T.accent) : (ta.pressed ? T.text.with-alpha(0.14) : ta.has-hover ? T.text.with-alpha(0.11) : T.text.with-alpha(0.07));
     animate background { duration: 100ms; enabled: T.motion; }
+    // the two parts of a split button touch: a light line between them like on Home, no gap to the dark behind
+    if root.part == "right": Rectangle { x: 0; width: 1phx; height: 100%; background: T.on-accent.with-alpha(0.28); }
     ta := TouchArea {
         mouse-cursor: pointer;
         pointer-event(e) => {
@@ -1040,10 +1017,11 @@ export component PlayerView inherits Rectangle {
             clicked => { Play.close(); }
         }
     }
+    // in a language with long words the row is wider than the video: it moves left, so Close stays in the window
     if !Play.full && !inl && !root.side-on: HorizontalLayout {
-        x: root.vx;
+        x: max(8px, min(root.vx, root.width - self.min-width - 12px));
         y: root.vy - 50px;
-        width: root.vw;
+        width: max(root.vw, self.min-width);
         height: 36px;
         spacing: 6px;
         Text {
@@ -1086,6 +1064,7 @@ export component PlayerView inherits Rectangle {
                 close-policy: close-on-click-outside;
                 cmb := CopyMenuBody {
                     size-text: Play.size-text;
+                    CopyFitRows { }
                     picked(k) => {
                         cm.close();
                         Play.act("copy:" + k);
@@ -1197,10 +1176,10 @@ export component PlayerView inherits Rectangle {
         mp3pop := PopupWindow {
             x: mp3btn.x;
             y: mp3btn.y + mp3btn.height + 4px;
-            width: 230px;
+            width: max(230px, mp3l.preferred-width);
             height: mp3l.preferred-height;
             close-policy: close-on-click-outside;
-            Rectangle {
+            mp3popb := MenuIn {
                 background: T.panel;
                 border-radius: T.r-l;
                 border-width: 1phx;
@@ -1208,12 +1187,14 @@ export component PlayerView inherits Rectangle {
                 drop-shadow-blur: 40px;
                 drop-shadow-offset-y: 14px;
                 drop-shadow-color: #000000aa;
+                EdgeLight { radius: parent.border-radius; panel: T.panel; accent: T.accent; }
                 TouchArea { }
             }
             mp3l := VerticalLayout {
+                y: mp3popb.y; opacity: mp3popb.opacity;
                 padding: 6px;
                 MenuRow {
-                    text: Tr.t("Save as MP3");
+                    icon: Ic.music; text: Tr.t("Save as MP3");
                     clicked => {
                         mp3pop.close();
                         Play.act("audio");
@@ -1221,7 +1202,7 @@ export component PlayerView inherits Rectangle {
                     }
                 }
                 MenuRow {
-                    text: Tr.t("Save as WAV (sound effects)");
+                    icon: Ic.vol; text: Tr.t("Save as WAV (sound effects)");
                     clicked => {
                         mp3pop.close();
                         Play.act("wav");
@@ -1362,6 +1343,7 @@ export component PlayerView inherits Rectangle {
             mouse-cursor: Play.full && !Play.ui-on ? MouseCursor.none : Play.zoomed ? (self.pressed ? MouseCursor.grabbing : MouseCursor.grab) : MouseCursor.default;
             pointer-event(e) => {
                 if (e.kind == PointerEventKind.down) {
+                    if (e.button == PointerEventButton.left) { tw.down(); }
                     self.panned = false;
                     self.px0 = self.mouse-x;
                     self.py0 = self.mouse-y;
@@ -1392,7 +1374,8 @@ export component PlayerView inherits Rectangle {
                     Play.toggle-pause();
                 }
             }
-            double-clicked => { Play.toggle-full(); }
+            double-clicked => { if (tw.quick) { Play.toggle-full(); } }
+            tw := Twice { }
         }
     }
     // 9 Nov: a slightly brighter outline hugging the clip itself (top, sides AND where it meets the strip).
@@ -1508,6 +1491,8 @@ export component PlayerView inherits Rectangle {
             // the mouse is on the kept part; the play head keeps 6 px of its own, so it can still be dragged there
             property <bool> on-part: part && sa.mouse-x > self.width * Play.t0 && sa.mouse-x < self.width * Play.t1 && abs(sa.mouse-x - self.width * shown) > 6px;
             property <float> drag-frac: 0;
+            property <string> tip-mark: "";   // label of the mark under the mouse ("" = none)
+            property <int> tip-idx: -1;
             property <float> hover: clamp(sa.mouse-x / max(1px, self.width), 0, 1);
             // Rust moves it every frame while playing (pl_clock.rs, snap); the glide is for the rest
             property <float> glide: Play.progress;
@@ -1601,18 +1586,43 @@ export component PlayerView inherits Rectangle {
                 width: parent.width * seek.shown;
                 background: T.accent;
             }
-            // bookmarks (Echo's yellow triangles at the top of the bar)
-            for m in Play.marks: Path {
-                x: parent.width * clamp(m / max(0.01, Play.duration), 0, 1) - 6px;
+            // marks: plain bookmarks as yellow triangles, auto-clip events as a coloured badge with their icon
+            for i in Play.marks.length: Rectangle {
+                property <length> cx: parent.width * clamp(Play.marks[i].t / max(0.01, Play.duration), 0, 1);
+                property <bool> near: sa.has-hover && abs(sa.mouse-x - self.cx) < 9px;
+                x: self.cx - 9px;
                 y: 0;
-                width: 12px;
-                height: 8px;
-                viewbox-width: 12;
-                viewbox-height: 8;
-                commands: "M0 0 L12 0 L6 8 Z";
-                fill: #ffd84d;
-                stroke: #00000088;
-                stroke-width: 1phx;
+                width: 18px;
+                height: parent.height;
+                background: transparent;
+                if Play.marks[i].k == "": Path {
+                    x: 3px;
+                    y: 0;
+                    width: 12px;
+                    height: 8px;
+                    viewbox-width: 12;
+                    viewbox-height: 8;
+                    commands: "M0 0 L12 0 L6 8 Z";
+                    fill: #ffd84d;
+                    stroke: #00000088;
+                    stroke-width: 1phx;
+                }
+                if Play.marks[i].k != "": MarkBadge {
+                    x: 0;
+                    y: (parent.height - self.height) / 2;
+                    kind: Play.marks[i].k;
+                }
+                changed near => {
+                    if (self.near) {
+                        seek.tip-idx = i;
+                        seek.tip-mark = Play.marks[i].k == "" || Play.marks[i].l == "" ? Tr.t("Bookmark") : Tr.t(Play.marks[i].l);
+                        Tip.on = false;
+                    } else if (seek.tip-idx == i) {
+                        seek.tip-idx = -1;
+                        seek.tip-mark = "";
+                        Tip.on = false;
+                    }
+                }
             }
             // deaths (red, the same shape: a game's auto-clips put them there)
             for m in Play.deaths: Path {
@@ -1753,9 +1763,9 @@ export component PlayerView inherits Rectangle {
                     }
                 }
             }
-            // Echo's title on the strip
+            // Echo's title on the strip (or the label of the mark under the mouse)
             TipArea {
-                text: seek.on-part ? Tr.t("Click to jump · drag to move this part") : Tr.t("Click to jump · drag the ends to trim");
+                text: seek.tip-mark != "" ? seek.tip-mark : (seek.on-part ? Tr.t("Click to jump · drag to move this part") : Tr.t("Click to jump · drag the ends to trim"));
                 hover: sa.has-hover && !sa.pressed && seek.drag == "";
             }
             // a small x in the middle of each cut: click = put it back
@@ -1845,6 +1855,16 @@ export component PlayerView inherits Rectangle {
             background: Play.full ? #000000aa : transparent;
             border-bottom-left-radius: Play.full ? 0 : T.r-l - 1px;
             border-bottom-right-radius: Play.full ? 0 : T.r-l - 1px;
+            // fullscreen: a click flung into the bottom-right corner exits too - only the button's square out to the
+            // screen's corner, under the button (it keeps its hover and tip)
+            if Play.full: TouchArea {
+                x: parent.width - 12px - 34px;
+                y: 10px;
+                width: 12px + 34px;
+                height: parent.height - 10px;
+                mouse-cursor: pointer;
+                clicked => { Play.toggle-full(); }
+            }
             HorizontalLayout {
                 padding-left: 12px;
                 padding-right: 12px;
@@ -2275,7 +2295,7 @@ export component PlayerView inherits Rectangle {
                 acts := HorizontalLayout {
                     spacing: 6px;
                     HorizontalLayout {
-                        spacing: 1px;
+                        spacing: 0px;
                         horizontal-stretch: 1;
                         PanelBtn {
                             text: Tr.t("Copy");
@@ -2400,6 +2420,7 @@ export component PlayerView inherits Rectangle {
             close-policy: close-on-click-outside;
             cmb2 := CopyMenuBody {
                 size-text: Play.size-text;
+                CopyFitRows { }
                 picked(k) => {
                     cm2.close();
                     Play.act("copy:" + k);
@@ -2434,10 +2455,10 @@ export component PlayerView inherits Rectangle {
         mp3pop2 := PopupWindow {
             x: - self.width - 8px;
             y: card.tiles-y;
-            width: 230px;
+            width: max(230px, mp3l2.preferred-width);
             height: mp3l2.preferred-height;
             close-policy: close-on-click-outside;
-            Rectangle {
+            mp3pop2b := MenuIn {
                 background: T.panel;
                 border-radius: T.r-l;
                 border-width: 1phx;
@@ -2445,12 +2466,14 @@ export component PlayerView inherits Rectangle {
                 drop-shadow-blur: 40px;
                 drop-shadow-offset-y: 14px;
                 drop-shadow-color: #000000aa;
+                EdgeLight { radius: parent.border-radius; panel: T.panel; accent: T.accent; }
                 TouchArea { }
             }
             mp3l2 := VerticalLayout {
+                y: mp3pop2b.y; opacity: mp3pop2b.opacity;
                 padding: 6px;
                 MenuRow {
-                    text: Tr.t("Save as MP3");
+                    icon: Ic.music; text: Tr.t("Save as MP3");
                     clicked => {
                         mp3pop2.close();
                         Play.act("audio");
@@ -2458,7 +2481,7 @@ export component PlayerView inherits Rectangle {
                     }
                 }
                 MenuRow {
-                    text: Tr.t("Save as WAV (sound effects)");
+                    icon: Ic.vol; text: Tr.t("Save as WAV (sound effects)");
                     clicked => {
                         mp3pop2.close();
                         Play.act("wav");

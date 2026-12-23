@@ -1,7 +1,9 @@
 // the Screenshots page: pictures in <clips>/Screenshots (Echo's P / screenshot hotkey / player Frame).
-// Click = open it in the system's picture viewer; hover = Show in folder / Delete. Rust: src/lib_shots.rs.
+// Click = open it here, the arrow keys go on to the next one; hover = Show in folder / Delete. Rust: src/lib_shots.rs.
 import { T, Ic, Icon, IconBtn, Btn, TipArea } from "theme.slint";
 import { Focus } from "focus.slint";
+import { PageBar } from "siderow.slint";
+import { NavArrow } from "navarrow.slint";
 import { Tr } from "i18n.slint"; // app languages (src/i18n.rs)
 
 export struct Shot {
@@ -20,7 +22,11 @@ export global Shots {
     in property <image> view-img;
     in property <float> view-w;        // the picture's pixel size (aspect)
     in property <float> view-h;
+    in property <string> view-n;       // "3 / 12"
+    in property <bool> view-prev;      // there is one before / after it
+    in property <bool> view-next;
     callback open(int);
+    callback step(int);                // the viewer: -1 = the one before, 1 = the next, 9999 = the last
     callback act(int, string);         // "copy" / "folder" / "delete"
     callback open-folder();
     // Echo's selection, search and Grid/List on this page too (lib_shots.rs)
@@ -56,6 +62,9 @@ export component ShotViewer inherits Rectangle {
     property <length> dy0;
     property <length> ox0;
     property <length> oy0;
+    // another picture starts at its fitted size
+    property <string> which: Shots.view-n;
+    changed which => { root.s = 1; root.ox = 0; root.oy = 0; }
     changed visible => {
         root.s = 1;
         root.ox = 0;
@@ -134,12 +143,27 @@ export component ShotViewer inherits Rectangle {
             image-fit: fill;
         }
     }
+    if Shots.view-prev: NavArrow { x: 18px; y: (root.height - self.height) / 2; icon: Ic.prev; tip: Tr.t("Back (←)"); clicked => { Shots.step(-1); } }
+    if Shots.view-next: NavArrow { x: root.width - self.width - 18px; y: (root.height - self.height) / 2; icon: Ic.next; tip: Tr.t("Next (→)"); clicked => { Shots.step(1); } }
+    if Shots.view-prev || Shots.view-next: Rectangle {
+        x: (root.width - self.width) / 2;
+        y: root.height - self.height - 14px;
+        width: vn.preferred-width + 24px;
+        height: 28px;
+        border-radius: T.r-m;
+        background: #17171ccc;
+        vn := Text { text: Shots.view-n; font-family: "JetBrains Mono"; font-size: T.fs-s; color: white; }
+    }
     fs := FocusScope {
         key-pressed(e) => {
             if (e.text == Key.Escape) {
                 Shots.view-open = false;
                 return accept;
             }
+            if (e.text == Key.LeftArrow || e.text == Key.UpArrow) { Shots.step(-1); return accept; }
+            if (e.text == Key.RightArrow || e.text == Key.DownArrow) { Shots.step(1); return accept; }
+            if (e.text == Key.Home) { Shots.step(-9999); return accept; }
+            if (e.text == Key.End) { Shots.step(9999); return accept; }
             reject
         }
     }
@@ -380,19 +404,25 @@ export component ShotsPage inherits Rectangle {
             horizontal-alignment: center;
             vertical-alignment: center;
         }
-        if Shots.items.length > 0: Flickable {
+        if Shots.items.length > 0: Rectangle {
             vertical-stretch: 1;
-            // + room under the last row for the selection bar
-            content-height: (ceil(Shots.items.length / root.cols)) * (root.ch + root.gap) + 90px;
-            for s[i] in Shots.items: ShotCard {
-                x: mod(i, root.cols) * (root.cw + root.gap);
-                y: floor(i / root.cols) * (root.ch + root.gap);
-                width: root.cw;
-                height: root.ch;
-                s: s;
-                i: i;
-                small: root.list;
+            sf := Flickable {
+                width: parent.width;
+                height: parent.height;
+                // + room under the last row for the selection bar
+                content-height: (ceil(Shots.items.length / root.cols)) * (root.ch + root.gap) + 90px;
+                for s[i] in Shots.items: ShotCard {
+                    x: mod(i, root.cols) * (root.cw + root.gap);
+                    y: floor(i / root.cols) * (root.ch + root.gap);
+                    width: root.cw;
+                    height: root.ch;
+                    s: s;
+                    i: i;
+                    small: root.list;
+                }
             }
+            // in the page's own margin, next to the pictures
+            PageBar { x: parent.width + 7px; page: parent.height; all: sf.content-height; pos: -sf.content-y; go(p) => { sf.content-y = -p; } }
         }
     }
     // Echo's .pickbar.shots: "N screenshots selected" [Delete] [Clear] (Combine / Move / AV1 / Favourite hidden)

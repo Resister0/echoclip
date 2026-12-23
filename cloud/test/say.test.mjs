@@ -45,8 +45,8 @@ test("every language on the site has a table with every text", () => {
 
 // an English text changed on a page without the table would quietly show up in English
 test("the texts in the table are still on the pages", () => {
-  const src = ["src", "site"].flatMap((d) => readdirSync(at(d)).filter((f) => f.endsWith(".js")).map((f) => read(`${d}/${f}`))).join("\n").replaceAll("&amp;", "&");
-  const parts = { "# new clips this week from # people": "this week from", "Sign in to write a comment": "Sign in to write", "# minute ago": "\"minute\"", "# minutes ago": "\"minute\"" };   // put together in the code
+  const src = ["src", "site"].flatMap((d) => readdirSync(at(d)).filter((f) => f.endsWith(".js")).map((f) => read(`${d}/${f}`))).concat(read("site/invite.html")).join("\n").replaceAll("&amp;", "&");
+  const parts = { "A friend invited you": "\"A friend\"", "# new clips this week from # people": "this week from", "Sign in to write a comment": "Sign in to write", "Sign in to write on the wall": "Sign in to write", "Make a profile to write a comment": "Make a profile to write", "Make a profile to write on the wall": "Make a profile to write", "# minute ago": "\"minute\"", "# minutes ago": "\"minute\"", "# friend to go": "} to go", "# friends to go": "} to go" };   // put together in the code
   const gone = Object.keys(JSON.parse(read("i18n/strings/live-da.json"))).filter((k) => !src.includes(parts[k] || k.split(/[#*]/).map((x) => x.trim()).sort((a, b) => b.length - a.length)[0].replace(/\.$/, "")));
   assert.deepEqual(gone, []);
 });

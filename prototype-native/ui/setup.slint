@@ -3,8 +3,10 @@
 // open step on the right. A step's controls are ordinary Settings rows (settings.rs section "setup"), drawn with the
 // Settings page's RowView, so every control writes settings.json the same way. The Language step and the one-time
 // language pick for people updating share one list (LangList). The tour = Echo's spotlight: dark around one hole + a bubble.
+import { EdgeLight } from "edgelight.slint";
 import { T, Btn, Icon, Ic } from "theme.slint";
 import { S, SBox, SRow, RowView } from "settings.slint";
+import { ChoicePair } from "community_choice.slint";
 import { Tr } from "i18n.slint"; // app languages (src/i18n.rs)
 
 export struct SuStep {
@@ -283,13 +285,15 @@ export component SetupLayer inherits Rectangle {
         }
     }
     // 880 x 580, smaller in a small window (the smallest Echo window is 1060 x 600)
+    // darker than a menu: this one fills most of the window
+    property <color> ground: T.panel.mix(T.bg, 0.35);
     card := Rectangle {
         width: min(880px, root.width - 40px);
         // 10 Dec 2026: 620 (was 580) - with ten steps "Skip setup" sat right under the last one
         height: min(620px, root.height - root.top-h - 40px);
         x: (root.width - self.width) / 2;
         y: root.top-h + (root.height - root.top-h - self.height) / 2;
-        background: T.panel;
+        background: root.ground;
         border-radius: T.r-l;
         border-width: 1phx;
         border-color: T.line;
@@ -299,7 +303,7 @@ export component SetupLayer inherits Rectangle {
         rail := Rectangle {
             x: 0;
             width: 248px;
-            background: @linear-gradient(180deg, T.accent.mix(T.panel, 0.07) 0%, T.panel 45%);
+            background: @linear-gradient(180deg, T.accent.mix(root.ground, 0.07) 0%, root.ground 45%);
             Rectangle {
                 x: parent.width - 1px;
                 width: 1phx;
@@ -327,6 +331,7 @@ export component SetupLayer inherits Rectangle {
                             font-size: T.fs-l;
                             font-weight: 700 + T.fw;
                             color: T.text;
+                            wrap: word-wrap;
                         }
                         Text {
                             text: Tr.t("About a minute");
@@ -365,7 +370,7 @@ export component SetupLayer inherits Rectangle {
                     if s.optional && i > 0 && !Su.steps[i - 1].optional: Rectangle { height: 6px; }
                     st := TouchArea {
                         // a short window (the card under 600 px): smaller rows, so "Skip setup" still fits under ten steps
-                        height: card.height < 600px ? 30px : 34px;
+                        height: card.height < 540px ? 28px : card.height < 600px ? 30px : 34px;
                         mouse-cursor: pointer;
                         clicked => { root.go(i); }
                         property <bool> on: i == Su.step;
@@ -470,7 +475,8 @@ export component SetupLayer inherits Rectangle {
                                     wrap: word-wrap;
                                 }
                             }
-                            if r.kind != "qopt" && r.kind != "qnote": RowView {
+                            if r.kind == "copair": ChoicePair { yes: r.on; pick(v) => { S.set(r.key, v ? "true" : "false"); } }
+                            if r.kind != "qopt" && r.kind != "qnote" && r.kind != "copair": RowView {
                                 r: r;
                                 last: i == Su.boxes[Su.step].rows.length - 1;
                             }
@@ -508,6 +514,8 @@ export component SetupLayer inherits Rectangle {
                 }
             }
         }
+        // over the list on the left too, which has a colour of its own
+        EdgeLight { radius: parent.border-radius; panel: T.panel; accent: T.accent; strength: 0.5; }
     }
 }
 
@@ -546,6 +554,7 @@ export component LangPickLayer inherits Rectangle {
         clip: true;
         drop-shadow-blur: 40px;
         drop-shadow-color: #0008;
+        EdgeLight { radius: parent.border-radius; panel: T.panel; accent: T.accent; }
         hd := VerticalLayout {
             y: 0;
             height: self.preferred-height;
@@ -664,6 +673,7 @@ export component TourLayer inherits Rectangle {
         border-color: T.line;
         drop-shadow-blur: 30px;
         drop-shadow-color: #0009;
+        EdgeLight { radius: parent.border-radius; panel: T.panel; accent: T.accent; }
         bl := VerticalLayout {
             padding: 16px;
             spacing: 6px;

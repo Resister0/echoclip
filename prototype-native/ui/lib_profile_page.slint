@@ -1,9 +1,10 @@
 // Settings > Echo Profile > YOUR PAGE: what echoclip.link/customize sets, here too - the featured clip, the boxes and
 // their order, and with Echo Premium the name in two colours, ring style, links, Best moments and Setup. Pictures
 // (background, banner, moving picture) are made on the website. Rust: src/lib_profile_look.rs (global Pp).
-import { T, Btn, Icon, IconBtn, MenuRow, Ic } from "theme.slint";
+import { T, MenuIn, Btn, Icon, IconBtn, MenuRow, Ic } from "theme.slint";
 import { Tr } from "i18n.slint"; // app languages (src/i18n.rs)
 import { PfClip, PBox, DIn, PRow, Label, PSwitch } from "lib_profile_parts.slint";
+import { EdgeLight } from "edgelight.slint"; // the soft light on a menu's top edge
 
 export struct PpOpt { value: string, label: string }
 export struct PpBox { key: string, name: string, on: bool }
@@ -74,7 +75,7 @@ component PSelect inherits Rectangle {
         y: root.height + 4px;
         width: max(root.width, 200px);
         height: min(lay.preferred-height, 300px);
-        Rectangle {
+        MenuIn {
             background: T.panel;
             border-radius: T.r-l;
             border-width: 1phx;
@@ -82,6 +83,7 @@ component PSelect inherits Rectangle {
             drop-shadow-blur: 30px;
             drop-shadow-offset-y: 10px;
             drop-shadow-color: #000000aa;
+            EdgeLight { radius: parent.border-radius; panel: T.panel; accent: T.accent; }
             Flickable {
                 content-height: lay.preferred-height;
                 lay := VerticalLayout {
@@ -264,7 +266,7 @@ export component PagePanel inherits PBox {
                 PRow {
                     horizontal-stretch: 1;
                     label: Tr.t("More with Echo Premium");
-                    sub: Tr.t("A background and banner, a moving picture, a second colour and ring styles, links, Best moments and Setup, and 12 clips on your page.");
+                    sub: Tr.t("Adds a background, a banner, a moving picture, frames, glow, your own song, links, Best moments, Setup and room for 12 clips on your page.");
                     Btn {
                         y: (parent.height - self.height) / 2;
                         text: Tr.t("See the plans");
@@ -344,7 +346,7 @@ export component PagePanel inherits PBox {
                         }
                         Part {
                             title: Tr.t("Links");
-                            note: Tr.t("Shown under your text. Only names on these sites: paste a full address and Echo takes the name from it.");
+                            note: Tr.t("Shown under your text. Type the name you have on that site. If you paste the full address, Echo takes the name from it.");
                         }
                         VerticalLayout {
                             spacing: 8px;
@@ -406,7 +408,7 @@ export component PagePanel inherits PBox {
                         }
                         Part {
                             title: Tr.t("Setup");
-                            note: Tr.t("What you play on. Fill in takes the graphics card, processor and how Echo records from this PC.");
+                            note: Tr.t("The gear you play on. \"Fill in from this PC\" adds your graphics card, processor and how Echo records.");
                         }
                         Rectangle {
                             property <length> cw: (self.width - 12px) / 2;

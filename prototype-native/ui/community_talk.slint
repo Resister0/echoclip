@@ -1,0 +1,318 @@
+// The comments under a clip and on a person's wall: the box to write in, what people said and the answers. Both places use this
+// one, so they look and work the same; the place gives the colours. src/community/clip.rs and src/lib_profile_look.rs (wall) decide.
+import { EmoOver } from "emoji.slint";
+import { T, Icon, Ic, Btn, TipArea } from "theme.slint";
+import { MeIc } from "me_icons.slint";
+import { BadgeSpot, PfBadge } from "badge_tip.slint";
+import { Tr } from "i18n.slint"; // app languages (src/i18n.rs)
+import { Around, Co, CoBy, CoFace, CoImg, CoName } from "community_parts.slint";
+
+// bare: a moderator took it down, only its writer sees it
+export struct CcSaid {
+    id: string, by: CoBy, text: string, when: string, likes: string, liked: bool, reply: bool, bare: bool, note: string,
+    can-delete: bool, can-block: bool, can-report: bool, owner: bool, marks: [PfBadge],
+    clip: string, clip-id: string, clip-pic: int, clip-dur: string, clip-sub: string,
+}
+
+// the comments on a person's page (a clip's own are in Cc)
+export global Wl {
+    in property <string> state;          // "" / "loading" / "ready" / "error"
+    in property <string> off;
+    in property <bool> can-write;
+    in property <string> why;
+    in property <string> door;
+    in property <string> fail;
+    in property <bool> signed;
+    in property <string> count;
+    in property <[CcSaid]> said;
+    in property <string> answer;
+    in property <string> answer-hint;
+    in property <bool> sending;
+    in property <bool> likes-first;
+    in-out property <string> draft;
+    in-out property <string> reply;
+    callback act(string, string);
+}
+
+// Where a comment is written: one line until it's pressed, then it grows and its buttons come. Shift+Enter is a new line.
+component Say inherits Rectangle {
+    in-out property <string> text;
+    in property <string> hint;
+    in property <string> send;
+    in property <bool> sending;
+    in property <color> tint;
+    in property <color> ink;
+    in property <color> dim;
+    in property <bool> closes;       // an answer: it isn't there before the press on "Answer"
+    in property <string> fail;       // why the last one wasn't taken; it goes with the first letter that's changed
+    property <string> tried;
+    property <bool> failed: root.fail != "" && root.text != "" && root.text == root.tried && !root.sending;
+    property <length> fail-h: root.failed ? ft.preferred-height + 8px : 0px;
+    callback sent(string);
+    callback closed();
+    property <bool> here: !root.closes;
+    property <bool> open: root.here && (ti.has-focus || root.text != "" || root.closes);
+    property <float> at: root.open ? 1 : 0;
+    animate at { duration: 200ms; easing: cubic-bezier(0.2, 0.8, 0.2, 1); enabled: T.motion; }
+    property <length> shut-h: root.closes ? 0px : ti.preferred-height + 28px;
+    property <length> open-h: max(44px, ti.preferred-height) + 28px + 44px + root.fail-h;
+    height: root.shut-h + (root.open-h - root.shut-h) * root.at;
+    clip: true;
+    border-radius: T.r-l;
+    border-width: ti.has-focus ? 2px : 1phx;
+    border-color: ti.has-focus ? root.tint : root.tint.mix(root.ink, 0.35).with-alpha(0.22);
+    animate border-color { duration: 150ms; enabled: T.motion; }
+    background: root.tint.mix(root.ink, 0.35).with-alpha(0.07);
+    opacity: root.closes ? root.at : 1;
+    Timer { interval: 1ms; running: !root.here; triggered => { root.here = true; } }
+    // the keys go to it once it has a height: a box of 0 px can't take them
+    property <bool> wants: root.closes;
+    Timer { interval: 40ms; running: root.here && root.wants; triggered => { root.wants = false; ti.focus(); } }
+    TouchArea { mouse-cursor: MouseCursor.text; clicked => { ti.focus(); } }
+    if root.text == "": Text { x: 16px; y: 14px; width: parent.width - 32px; text: root.hint; font-size: T.fs-l; color: root.dim; overflow: elide; horizontal-alignment: left; }
+    ti := TextInput {
+        x: 16px;
+        y: 14px;
+        width: parent.width - 32px;
+        height: max(self.preferred-height, root.height - 28px - (44px + root.fail-h) * root.at);
+        single-line: false;
+        wrap: word-wrap;
+        text <=> root.text;
+        font-size: T.fs-l;
+        color: root.ink;
+        selection-background-color: root.tint.with-alpha(0.45);
+        selection-foreground-color: root.ink;
+        key-pressed(e) => {
+            if (e.text == Key.Return && !e.modifiers.shift) { root.tried = root.text; root.sent(root.text); return accept; }
+            if (e.text == Key.Escape) { root.closed(); return accept; }
+            reject
+        }
+    }
+    ft := Text { x: 16px; y: root.height - self.height - 48px; width: parent.width - 32px; visible: root.failed; text: root.fail; font-size: T.fs-m; color: T.bad; wrap: word-wrap; }
+    if root.at > 0: HorizontalLayout {
+        y: root.height - self.height - 8px;
+        x: 16px;
+        width: parent.width - 24px;
+        height: 36px;
+        opacity: root.at;
+        alignment: end;
+        spacing: 8px;
+        if root.text.character-count > 400: Text { text: root.text.character-count + " / 500"; font-family: "JetBrains Mono"; font-size: T.fs-s; color: root.text.character-count > 500 ? T.bad : root.dim; vertical-alignment: center; }
+        if root.closes: VerticalLayout { alignment: center; Btn { small: true; text: Tr.t("Cancel"); clicked => { root.closed(); } } }
+        sb := Rectangle {
+            property <bool> ready: root.text != "" && root.text.character-count <= 500 && !root.sending;
+            width: st.preferred-width + 32px;
+            height: 36px;
+            border-radius: T.r-m;
+            background: st-ta.has-hover && self.ready ? root.tint.brighter(0.12) : root.tint;
+            opacity: self.ready ? 1 : 0.5;
+            animate opacity, background { duration: 150ms; enabled: T.motion; }
+            st := Text { text: root.send; font-size: T.fs-m; font-weight: 500 + T.fw; color: white; }
+            st-ta := TouchArea { enabled: sb.ready; mouse-cursor: pointer; clicked => { root.tried = root.text; root.sent(root.text); } }
+        }
+    }
+}
+
+// where that box would be when somebody can't write: why, and the way to it
+component NoBox inherits Rectangle {
+    in property <string> text;
+    in property <string> word;
+    in property <color> tint;
+    in property <color> ink;
+    callback clicked();
+    height: l.preferred-height;
+    border-radius: T.r-l;
+    border-width: 1phx;
+    border-color: root.tint.mix(root.ink, 0.35).with-alpha(0.22);
+    background: root.tint.mix(root.ink, 0.35).with-alpha(0.07);
+    l := HorizontalLayout {
+        padding: 8px;
+        padding-left: 16px;
+        spacing: 12px;
+        Text { min-height: 36px; horizontal-stretch: 1; text: root.text; font-size: T.fs-l; color: root.ink.with-alpha(0.76); wrap: word-wrap; vertical-alignment: center; }
+        if root.word != "": VerticalLayout { alignment: center; Btn { small: true; text: root.word; clicked => { root.clicked(); } } }
+    }
+}
+
+// a word under a comment that does something: a soft box comes up under it
+component Word inherits TouchArea {
+    in property <string> text;
+    in property <bool> on;
+    in property <color> ink;
+    in property <color> dim;
+    width: t.preferred-width + 16px;
+    height: 32px;
+    mouse-cursor: pointer;
+    Rectangle { border-radius: T.r-m; background: root.ink.with-alpha(root.has-hover ? 0.07 : 0); animate background { duration: 120ms; enabled: T.motion; } }
+    t := Text { text: root.text; font-size: T.fs-s; color: root.on ? T.hi-text.mix(root.ink, 0.55) : root.has-hover ? root.ink : root.dim; vertical-alignment: center; }
+}
+
+component One inherits HorizontalLayout {
+    in property <CcSaid> s;
+    in property <color> ink;
+    in property <color> dim;
+    in property <color> tint;
+    in property <color> back;            // what it stands on, for the gap in a picture's frame
+    in property <bool> can-answer;
+    in property <string> owner-word;
+    in property <string> answer;
+    in property <string> fail;
+    in property <string> answer-hint;
+    in property <bool> sending;
+    in-out property <string> reply;
+    callback act(string, string);
+    callback show(string);
+    callback reach(length);
+    callback menu(length, length);
+    padding-left: root.s.reply ? 50px : 0px;
+    padding-top: root.s.reply ? 6px : 12px;
+    padding-bottom: 4px;
+    spacing: 14px;
+    VerticalLayout { alignment: start; CoFace { width: 36px; by: root.s.by; opens: true; gap: root.back; } }
+    VerticalLayout {
+        horizontal-stretch: 1;
+        spacing: 2px;
+        HorizontalLayout {
+            alignment: start;
+            spacing: 8px;
+            CoName { by: root.s.by; font-size: T.fs-m; max-width: 260px; }
+            for m in root.s.marks: VerticalLayout { alignment: center; BadgeSpot { b: m; size: 19px; live: Co.live; } }
+            if root.s.owner: Text { text: root.owner-word; font-size: T.fs-m; color: T.hi-text.mix(root.ink, 0.55); vertical-alignment: center; }
+            Text { text: root.s.when; font-size: T.fs-m; color: root.dim; vertical-alignment: center; }
+        }
+        if root.s.text != "": Text { text: root.s.text; font-size: T.fs-l; color: root.ink.with-alpha(0.9); wrap: word-wrap; EmoOver { of: parent.text; size: parent.font-size; weight: 400; wide: parent.width; wraps: true; } }
+        // the clip that came with it: its picture and what it's called, a press opens it
+        if root.s.clip-id != "": Rectangle {
+            height: cb.height + 10px;
+            cb := Rectangle {
+                x: 0;
+                y: 6px;
+                width: min(320px, parent.width * 0.6);
+                height: self.width * 9 / 16;
+                CoImg { width: 100%; height: 100%; round: T.r-m; background: #1e1e23; i: root.s.clip-pic; }
+                Rectangle { border-radius: T.r-m; border-width: 1phx; border-color: #ffffff1f; }
+                Rectangle { width: 44px; height: 44px; border-radius: self.height / 2; background: #0a0a0ab3; Path { x: 13px; y: 12px; width: 20px; height: 20px; viewbox-width: 24; viewbox-height: 24; commands: MeIc.play; fill: white; } }
+                if root.s.clip-dur != "": Rectangle { x: parent.width - self.width - 6px; y: parent.height - self.height - 6px; width: cd.preferred-width + 12px; height: 19px; border-radius: T.r-s; background: #000000b3; cd := Text { text: root.s.clip-dur; font-family: "JetBrains Mono"; font-size: T.fs-xs; color: white; } }
+                Around { on: ct.has-hover; round: T.r-m; ink: root.tint; }
+            }
+            VerticalLayout {
+                x: cb.width + 14px;
+                y: 6px;
+                width: max(0px, min(320px, parent.width - self.x));
+                height: cb.height;
+                alignment: center;
+                spacing: 2px;
+                Text { text: root.s.clip; font-size: T.fs-l; font-weight: 500 + T.fw; color: root.ink; wrap: word-wrap; }
+                Text { text: root.s.clip-sub; font-size: T.fs-s; color: root.dim; overflow: elide; }
+            }
+            ct := TouchArea { width: min(parent.width, cb.width + 14px + 320px); x: 0; mouse-cursor: pointer; clicked => { root.show(root.s.clip-id); } }
+        }
+        if root.s.note != "": Text { text: root.s.note; font-size: T.fs-m; color: root.s.bare ? T.bad : root.dim; wrap: word-wrap; }
+        // the words start under the text above them, their soft boxes reach 8 px further left
+        Rectangle {
+            height: 32px;
+            HorizontalLayout {
+                x: -8px;
+                width: parent.width + 8px;
+                alignment: start;
+                spacing: 4px;
+                if !root.s.bare: Word { ink: root.ink; dim: root.dim; text: (root.s.liked ? Tr.t("Liked") : Tr.t("Like")) + (root.s.likes == "" ? "" : " · " + root.s.likes); on: root.s.liked; clicked => { root.act("likeword", root.s.id); } }
+                if !root.s.bare && root.can-answer: Word { ink: root.ink; dim: root.dim; text: Tr.t("Answer"); clicked => { root.act("answer", root.s.id); } }
+                if root.s.can-delete || root.s.can-block || root.s.can-report: mo := TouchArea {
+                    width: 32px;
+                    height: 32px;
+                    mouse-cursor: pointer;
+                    clicked => { root.menu(self.absolute-position.x + self.width, self.absolute-position.y + self.height); }
+                    Rectangle { border-radius: T.r-m; background: root.ink.with-alpha(mo.has-hover ? 0.07 : 0); }
+                    Icon { width: 18px; height: 18px; commands: "M5 12h.1 M12 12h.1 M19 12h.1"; stroke-width: 3px; stroke: mo.has-hover ? root.ink : root.dim; }
+                }
+            }
+        }
+        if root.answer == root.s.id: field := VerticalLayout {
+            // the page moves up when the field or its buttons are below the window
+            property <bool> asked;
+            Timer { interval: 240ms; running: !field.asked; triggered => { field.asked = true; root.reach(field.absolute-position.y + field.height); } }
+            padding-top: 6px;
+            Say { hint: root.answer-hint; send: Tr.t("Answer"); closes: true; fail: root.fail; sending: root.sending; tint: root.tint; ink: root.ink; dim: root.dim; text <=> root.reply; sent(t) => { root.act("reply", t); } closed => { root.act("answer", root.s.id); } }
+        }
+    }
+}
+
+export component CoTalkBox inherits VerticalLayout {
+    in property <string> title;
+    in property <length> title-size: T.fs-h2;
+    in property <string> off;            // why there are no comments here at all
+    in property <string> none;
+    in property <string> owner-word: Tr.t("OP");
+    in property <string> hint;
+    in property <string> send;
+    in property <bool> can-write;
+    in property <string> why;            // why there is no box to write in
+    in property <string> door;           // "signin" / "profile" = what helps there
+    in property <string> fail;           // why the server didn't take what was written
+    in property <bool> signed;
+    in property <string> count;
+    in property <[CcSaid]> said;
+    in property <string> answer;
+    in property <string> answer-hint;
+    in property <bool> sending;
+    in property <bool> likes-first;
+    in-out property <string> draft;
+    in-out property <string> reply;
+    // the page's colours
+    in property <color> tint: T.accent;
+    in property <color> ink: T.text;
+    in property <color> dim: T.muted;
+    in property <color> back: T.bg;
+    callback act(string, string);
+    callback show(string);
+    callback closed();
+    callback reach(length);
+    callback menu(CcSaid, length, length);
+    spacing: 12px;
+    HorizontalLayout {
+        spacing: 8px;
+        Text { text: root.title; font-size: root.title-size; font-weight: 500 + T.fw; color: root.ink; vertical-alignment: center; }
+        if root.count != "": Text { text: root.count; font-size: T.fs-xl; color: root.dim; vertical-alignment: center; }
+        Rectangle { horizontal-stretch: 1; height: 36px; }
+        if root.said.length > 2: Rectangle {
+            width: ot.preferred-width + 28px;
+            height: 36px;
+            border-radius: T.r-m;
+            background: root.ink.with-alpha(oa.has-hover ? 0.14 : 0.08);
+            ot := Text { text: root.likes-first ? Tr.t("Most liked first") : Tr.t("Newest first"); font-size: T.fs-m; color: oa.has-hover ? root.ink : root.ink.with-alpha(0.8); }
+            oa := TouchArea { mouse-cursor: pointer; clicked => { root.act("order", ""); } }
+            TipArea { text: Tr.t("Change the order"); hover: oa.has-hover; }
+        }
+    }
+    if root.off != "": Text { text: root.off; font-size: T.fs-l; color: root.dim; }
+    if root.off == "" && root.can-write: Say { fail: root.answer == "" ? root.fail : ""; hint: root.hint; send: root.send; sending: root.sending; tint: root.tint; ink: root.ink; dim: root.dim; text <=> root.draft; sent(t) => { root.act("say", t); } closed => { root.closed(); } }
+    if root.off == "" && !root.can-write && root.why != "": NoBox {
+        text: root.why;
+        word: root.door == "signin" ? Tr.t("Sign in") : root.door == "profile" ? Tr.t("Make my profile") : "";
+        tint: root.tint;
+        ink: root.ink;
+        clicked => { Co.act("signin", ""); }
+    }
+    if root.off == "" && root.said.length == 0: Text { text: root.none; font-size: T.fs-l; color: root.dim; }
+    VerticalLayout {
+        for s in root.said: One {
+            s: s;
+            ink: root.ink;
+            dim: root.dim;
+            tint: root.tint;
+            back: root.back;
+            can-answer: root.can-write || root.door == "signin" || root.door == "profile";
+            fail: root.fail;
+            owner-word: root.owner-word;
+            answer: root.answer;
+            answer-hint: root.answer-hint;
+            sending: root.sending;
+            reply <=> root.reply;
+            act(k, v) => { root.act(k, v); }
+            show(id) => { root.show(id); }
+            reach(y) => { root.reach(y); }
+            menu(x, y) => { root.menu(s, x, y); }
+        }
+    }
+}

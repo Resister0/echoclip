@@ -306,6 +306,7 @@ fn queue_main(may_resize: bool) {
         QUEUED.with(|q| q.set(false));
         if let Some(a) = APP.with(|a| a.borrow().as_ref().and_then(|w| w.upgrade())) {
             fit_main(&a);
+            crate::over::win_size(&a); // menus that hung at the old size close at once
         }
     });
 }
@@ -472,7 +473,7 @@ pub fn hint() -> String {
         _ => "this screen".into(),
     };
     let mut s = if p == "auto" {
-        format!("Echo grows a bit on big screens so it isn't tiny. On this one ({screen}): {pct:.0} %.")
+        format!("Echo is a bit bigger on big screens. On this one ({screen}) its size is {pct:.0} %.")
     } else {
         format!("{pct:.0} % on every screen. Auto would pick {:.0} % here ({screen}).", (factor("auto", mon, os) * 100.0).round())
     };
@@ -482,7 +483,7 @@ pub fn hint() -> String {
         let ke = capped(k, (w.width, w.height), os);
         if ke < k - 0.001 {
             // no number: this text is made when the page is, not again on every resize
-            s.push_str(" This window is small for that, so Echo is a bit smaller until the window is bigger.");
+            s.push_str(" This window is too small for that. Echo stays a bit smaller until you make the window bigger.");
         }
     }
     s

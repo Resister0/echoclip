@@ -1,0 +1,52 @@
+// The Copy ▾ menu's two rows under Custom size (21 Dec 2026, asked for by a player): the most a copy Echo shrinks
+// to fit a size may have of resolution and frame rate. Auto = Echo picks (fitshape.rs). They look like the share
+// popup's Expires row (the same Seg chips) and are remembered (settings fit_res / fit_fps, copy.rs).
+import { T, CopyCfg } from "theme.slint";
+import { Seg } from "cloud.slint";
+import { SegBox } from "segs.slint";
+import { Tr } from "i18n.slint"; // app languages (src/i18n.rs)
+
+// one row: the label on the left (as wide as the wider of the two labels, so both boxes line up), the chips in a box
+component FitRow inherits HorizontalLayout {
+    in property <string> label;
+    in property <length> label-width;
+    height: 38px;
+    padding-left: 8px;
+    padding-right: 4px;
+    padding-top: 8px;
+    spacing: 8px;
+    Text {
+        text: root.label;
+        width: root.label-width;
+        font-size: T.fs-xs;
+        color: T.dim;
+        vertical-alignment: center;
+    }
+    SegBox {
+        horizontal-stretch: 1;
+        @children
+    }
+}
+
+export component CopyFitRows inherits Rectangle {
+    height: rows.preferred-height;
+    m1 := Text { visible: false; text: Tr.t("Resolution"); font-size: T.fs-xs; }
+    m2 := Text { visible: false; text: Tr.t("Frame rate"); font-size: T.fs-xs; }
+    rows := VerticalLayout {
+        FitRow {
+            label: Tr.t("Resolution");
+            label-width: max(m1.preferred-width, m2.preferred-width);
+            Seg { text: Tr.t("Auto"); on: CopyCfg.fit-res == 0; clicked => { CopyCfg.set-fit("res", 0); } }
+            Seg { text: "1080p"; on: CopyCfg.fit-res == 1080; clicked => { CopyCfg.set-fit("res", 1080); } }
+            Seg { text: "720p"; on: CopyCfg.fit-res == 720; clicked => { CopyCfg.set-fit("res", 720); } }
+            Seg { text: "480p"; on: CopyCfg.fit-res == 480; clicked => { CopyCfg.set-fit("res", 480); } }
+        }
+        FitRow {
+            label: Tr.t("Frame rate");
+            label-width: max(m1.preferred-width, m2.preferred-width);
+            Seg { text: Tr.t("Auto"); on: CopyCfg.fit-fps == 0; clicked => { CopyCfg.set-fit("fps", 0); } }
+            Seg { text: Tr.t("30 fps"); on: CopyCfg.fit-fps == 30; clicked => { CopyCfg.set-fit("fps", 30); } }
+            Seg { text: Tr.t("60 fps"); on: CopyCfg.fit-fps == 60; clicked => { CopyCfg.set-fit("fps", 60); } }
+        }
+    }
+}

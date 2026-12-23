@@ -5,6 +5,8 @@
 // The account columns everything else reads (plan, quota_bytes, polar_sub, plan_until, plan_ends) are written only by
 // settle() below, from what settled() works out.
 
+import { extraGb } from "./extra.js";
+
 export const PLAN_COLUMNS = [
   // given by hand: GB (0 = none) and until when (0 = until taken away)
   ["gift_gb", "INTEGER NOT NULL DEFAULT 0"], ["gift_until", "INTEGER NOT NULL DEFAULT 0"],
@@ -12,7 +14,10 @@ export const PLAN_COLUMNS = [
   ["paid_sub", "TEXT"], ["paid_gb", "INTEGER NOT NULL DEFAULT 0"], ["paid_until", "INTEGER NOT NULL DEFAULT 0"], ["paid_ends", "INTEGER NOT NULL DEFAULT 0"],
   // paid with crypto: its GB and the day it ends (it never renews by itself)
   ["coin_gb", "INTEGER NOT NULL DEFAULT 0"], ["coin_until", "INTEGER NOT NULL DEFAULT 0"],
+  // the free size this account was made with when it isn't today's: 10 GB until 1 Dec 2026, and the terms say they keep it (0 = today's)
+  ["free_gb", "INTEGER NOT NULL DEFAULT 0"],
 ];
+const TEN_UNTIL = Date.UTC(2026, 11, 2) / 1000;
 
 /// a plan Polar knows nothing about: there is no subscription page to open and nothing to cancel there
 export const offPolar = (user) => /^(gift|coin):/.test(String((user && user.polar_sub) || ""));
@@ -23,6 +28,8 @@ export const PLAN_BACKFILL = [
   "UPDATE users SET gift_gb = CAST(ROUND(quota_bytes / 1e9) AS INTEGER), gift_until = plan_until WHERE polar_sub LIKE 'gift:%' AND gift_gb = 0",
   "UPDATE users SET plan_ends = plan_until WHERE polar_sub LIKE 'gift:%' AND plan_until > 0 AND plan_ends = 0",
   "UPDATE users SET paid_sub = polar_sub, paid_gb = CAST(ROUND(quota_bytes / 1e9) AS INTEGER), paid_until = plan_until, paid_ends = plan_ends WHERE polar_sub IS NOT NULL AND polar_sub != '' AND polar_sub NOT LIKE 'gift:%' AND paid_sub IS NULL",
+  // 23 Dec 2026: only quota_bytes knew about the 10 GB, so a plan that ended (or a GB from an invite) would have made it 5
+  `UPDATE users SET free_gb = 10 WHERE created < ${TEN_UNTIL} AND free_gb = 0 AND plan != 'device'`,
 ];
 
 export const planName = (gb) => (gb >= 1000 ? `${gb / 1000} TB` : `${gb} GB`);
@@ -49,12 +56,12 @@ export function settled(u, t) {
   };
 }
 
-/// writes what settled() says into the account. A bigger plan than before clears an over-the-plan warning.
+/// writes what settled() says into the account, with the GB from invites on top (extra.js). A bigger plan than before clears an over-the-plan warning.
 /// freeBytes = the free plan's size. Returns the settled plan.
 export async function settle(env, uid, freeBytes, t = Math.floor(Date.now() / 1000)) {
   const u = await env.DB.prepare("SELECT * FROM users WHERE id = ?").bind(uid).first();
   if (!u) return null;
-  const s = settled(u, t), quota = s.gb ? s.gb * 1e9 : freeBytes;
+  const s = settled(u, t), quota = (s.gb ? s.gb * 1e9 : Math.max(freeBytes, (u.free_gb || 0) * 1e9)) + extraGb(u) * 1e9;
   const grew = quota > (u.quota_bytes || 0);
   // what it pays per month belongs to Polar's plan: a given one or a year paid at once pays 0, no plan at all = not known (-1)
   const money = s.polar_sub && !offPolar(s) ? "" : `, sub_cents = ${s.polar_sub ? 0 : -1}, sub_currency = NULL`;

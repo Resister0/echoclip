@@ -80,7 +80,7 @@
       if (!box) {
         const [st, c] = await Promise.all([ask("GET"), ask("GET", undefined, "/coin").catch(() => ({}))]);
         // coin = the smallest amount with crypto, 0 = not offered
-        st.coin = c.open || c.owner ? c.min : 0; st.coinOwner = !!c.owner && !c.open;
+        st.coin = c.tips || c.tipsOwner ? c.min : 0; st.coinOwner = !!c.tipsOwner && !c.tips;
         if (!st.open && !st.owner && !st.coin) { location.href = plain; return; } make(st); }
       box.showModal();
     } catch { location.href = plain; } finally { busy = false; }

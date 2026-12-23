@@ -1,0 +1,192 @@
+// The moderation window over a Community page, only for people on Echo's team: what can be done about a clip, a comment or a person,
+// and the small form behind each line. Lines, questions and words come from the server and are the website's own (English there too),
+// so nothing in here names an action. src/community/moderate.rs reads them, src/lib_profile_look.rs (mod team) fills this.
+import { T, Ic, Icon, Btn, SSwitch } from "theme.slint";
+import { Tr } from "i18n.slint";
+import { EdgeLight } from "edgelight.slint";
+
+export struct MdItem { label: string, icon: string, red: bool, web: bool }
+// kind: 0 a line of text, 1 a switch, 2 one of a few next to each other, 3 one of a list
+export struct MdField { kind: int, label: string, hint: string, most: int, quick: [string], options: [string], text: string, on: bool, pick: int }
+
+export global Md {
+    in property <bool> on;               // I'm on the team
+    in property <string> reports;        // how many things are reported, "" = none
+    in property <int> step;              // 0 = closed, 1 = the list, 2 = a form
+    in property <bool> loading;
+    in property <bool> sending;
+    in property <bool> bad;              // the person is suspended
+    in property <string> note;
+    in property <string> title;
+    in property <string> text;
+    in property <string> button;
+    in property <bool> red;
+    in property <string> err;
+    in property <[MdItem]> items;
+    in-out property <[MdField]> fields;
+    // see src/community/moderate.rs
+    callback act(string, string);
+}
+
+component Sign inherits TouchArea {
+    in property <string> icon;
+    width: 36px;
+    height: 36px;
+    mouse-cursor: pointer;
+    Rectangle { border-radius: T.r-m; background: T.text.with-alpha(root.has-hover ? 0.08 : 0); animate background { duration: 120ms; enabled: T.motion; } }
+    Icon { width: 18px; height: 18px; commands: root.icon; stroke: root.has-hover ? T.text : T.muted; }
+}
+
+component Row inherits TouchArea {
+    in property <MdItem> i;
+    height: 44px;
+    mouse-cursor: pointer;
+    property <color> ink: root.i.red ? T.bad : T.text;
+    Rectangle { border-radius: T.r-m; background: root.ink.with-alpha(root.has-hover ? 0.08 : 0); animate background { duration: 120ms; enabled: T.motion; } }
+    Icon { x: 12px; width: 18px; height: 18px; commands: root.i.icon; stroke: root.i.red ? T.bad : root.has-hover ? T.text : T.muted; }
+    Text { x: 42px; width: parent.width - 42px - (root.i.web ? 40px : 12px); height: 100%; vertical-alignment: center; text: root.i.label; font-size: T.fs-m; color: root.ink; overflow: elide; }
+    if root.i.web: Icon { x: parent.width - 30px; width: 16px; height: 16px; commands: Ic.globe; stroke: T.dim; }
+}
+
+// a word in a box: a quick answer, or one of a few
+component Chip inherits TouchArea {
+    in property <string> text;
+    in property <bool> on;
+    height: 34px;
+    mouse-cursor: pointer;
+    Rectangle {
+        border-radius: T.r-m;
+        border-width: 1phx;
+        border-color: root.on ? T.accent.with-alpha(0.7) : T.text.with-alpha(0.09);
+        background: root.on ? T.accent.with-alpha(0.22) : T.text.with-alpha(root.has-hover ? 0.08 : 0.03);
+        animate background { duration: 120ms; enabled: T.motion; }
+    }
+    Text { x: 6px; width: parent.width - 12px; height: 100%; horizontal-alignment: center; vertical-alignment: center; text: root.text; font-size: T.fs-s; color: root.on || root.has-hover ? T.text : T.muted; overflow: elide; }
+}
+
+export component ModLayer inherits Rectangle {
+    background: #000000b8;
+    TouchArea { clicked => { Md.act("close", ""); } scroll-event(e) => { accept } }
+    fs := FocusScope {
+        init => { self.focus(); }
+        // nothing behind the window gets a key
+        key-pressed(e) => {
+            if (e.text == Key.Escape) { Md.act(Md.step == 2 ? "back" : "close", ""); }
+            accept
+        }
+    }
+    box := Rectangle {
+        width: min(root.width - 48px, 460px);
+        height: min(root.height - 48px, 60px + body.preferred-height + (Md.step == 2 ? 65px : 0px));
+        border-radius: T.r-l;
+        background: T.panel;
+        border-width: 1phx;
+        border-color: T.line;
+        drop-shadow-blur: 60px;
+        drop-shadow-offset-y: 20px;
+        drop-shadow-color: #000000cc;
+        clip: true;
+        TouchArea { clicked => { fs.focus(); } scroll-event(e) => { accept } }
+        EdgeLight { radius: T.r-l; panel: T.panel; accent: T.accent; }
+        HorizontalLayout {
+            y: 0;
+            height: 60px;
+            padding-left: Md.step == 2 ? 12px : 24px;
+            padding-right: 12px;
+            spacing: 8px;
+            if Md.step == 2: VerticalLayout { alignment: center; Sign { icon: Ic.prev; clicked => { Md.act("back", ""); fs.focus(); } } }
+            Text { horizontal-stretch: 1; text: Md.step == 2 ? Md.title : Tr.t("Moderation"); font-size: T.fs-xl; font-weight: 700; color: T.text; vertical-alignment: center; overflow: elide; }
+            VerticalLayout { alignment: center; Sign { icon: Ic.x; clicked => { Md.act("close", ""); } } }
+        }
+        Rectangle { y: 60px; height: 1phx; background: T.line; }
+        fl := Flickable {
+            y: 61px;
+            height: parent.height - 61px - (Md.step == 2 ? 65px : 0px);
+            content-width: self.width;
+            content-height: max(self.height, body.preferred-height);
+            TouchArea { clicked => { fs.focus(); } }
+            body := VerticalLayout {
+                y: 0;
+                width: fl.width;
+                if Md.step == 1: VerticalLayout {
+                    padding: 12px;
+                    padding-top: 14px;
+                    HorizontalLayout {
+                        padding-left: 12px;
+                        padding-right: 12px;
+                        padding-bottom: 10px;
+                        Text { text: Md.loading ? Tr.t("Loading…") : Md.note; font-size: T.fs-m; color: Md.bad ? T.bad : T.muted; wrap: word-wrap; }
+                    }
+                    for i[n] in Md.items: Row { i: i; clicked => { Md.act("item", n); } }
+                    if Md.err != "": HorizontalLayout { padding: 12px; Text { text: Md.err; font-size: T.fs-m; color: T.bad; wrap: word-wrap; } }
+                }
+                if Md.step == 2: VerticalLayout {
+                    padding: 24px;
+                    padding-top: 18px;
+                    spacing: 16px;
+                    if Md.text != "": Text { text: Md.text; font-size: T.fs-m; color: T.muted; wrap: word-wrap; }
+                    for f[n] in Md.fields: VerticalLayout {
+                        spacing: 8px;
+                        if f.kind != 1: Text { text: f.label; font-size: T.fs-s; color: T.muted; }
+                        if f.kind == 0: Rectangle {
+                            height: 40px;
+                            border-radius: T.r-m;
+                            border-width: 1phx;
+                            border-color: ti.has-focus ? T.accent : T.text.with-alpha(0.09);
+                            background: T.text.with-alpha(0.04);
+                            clip: true;
+                            TouchArea { mouse-cursor: MouseCursor.text; clicked => { ti.focus(); } }
+                            if f.text == "": Text { x: 12px; width: parent.width - 24px; height: 100%; vertical-alignment: center; text: f.hint; font-size: T.fs-m; color: T.dim; overflow: elide; }
+                            ti := TextInput {
+                                x: 12px;
+                                width: parent.width - 24px;
+                                height: 100%;
+                                single-line: true;
+                                vertical-alignment: center;
+                                text <=> f.text;
+                                font-size: T.fs-m;
+                                color: T.text;
+                                selection-background-color: T.accent.with-alpha(0.45);
+                                selection-foreground-color: T.text;
+                                key-pressed(e) => {
+                                    if (e.text == Key.Escape) { Md.act("back", ""); fs.focus(); return accept; }
+                                    if (e.text == Key.Return) { Md.act("send", ""); return accept; }
+                                    reject
+                                }
+                            }
+                        }
+                        if f.quick.length > 0: quick := Rectangle {
+                            height: ceil(f.quick.length / 2) * 42px - 8px;
+                            for q[m] in f.quick: Chip { x: mod(m, 2) * (quick.width + 8px) / 2; y: floor(m / 2) * 42px; width: (quick.width - 8px) / 2; text: q; on: f.text == q; clicked => { Md.act("quick", n + " " + m); } }
+                        }
+                        if f.kind == 1: TouchArea {
+                            height: 28px;
+                            mouse-cursor: pointer;
+                            clicked => { Md.act("tick", n); }
+                            Text { x: 0; width: parent.width - 52px; height: 100%; vertical-alignment: center; text: f.label; font-size: T.fs-m; color: T.text; overflow: elide; }
+                            SSwitch { x: parent.width - self.width; on: f.on; toggled => { Md.act("tick", n); } }
+                        }
+                        if f.kind == 2: HorizontalLayout { spacing: 6px; for o[m] in f.options: Chip { horizontal-stretch: 1; text: o; on: f.pick == m; clicked => { Md.act("pick", n + " " + m); } } }
+                        if f.kind == 3: VerticalLayout { spacing: 6px; for o[m] in f.options: Chip { text: o; on: f.pick == m; clicked => { Md.act("pick", n + " " + m); } } }
+                    }
+                    if Md.err != "": Text { text: Md.err; font-size: T.fs-m; color: T.bad; wrap: word-wrap; }
+                }
+            }
+        }
+        if Md.step == 2: Rectangle {
+            y: parent.height - 65px;
+            height: 65px;
+            Rectangle { y: 0; height: 1phx; background: T.line; }
+            HorizontalLayout {
+                padding: 14px;
+                padding-left: 24px;
+                padding-right: 24px;
+                spacing: 10px;
+                alignment: end;
+                Btn { text: Tr.t("Cancel"); clicked => { Md.act("back", ""); fs.focus(); } }
+                if Md.red: Btn { delb: true; enabled: !Md.sending; text: Md.button; clicked => { Md.act("send", ""); } }
+                if !Md.red: Btn { primary: true; flat: true; enabled: !Md.sending; text: Md.button; clicked => { Md.act("send", ""); } }
+            }
+        }
+    }
+}

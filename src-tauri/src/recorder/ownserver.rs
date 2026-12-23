@@ -30,6 +30,24 @@ pub(super) fn plain(e: &str) -> Option<&'static str> {
         else { return None })
 }
 
+const NO_LINKS: &str = "Echo can't make a link on this cloud. Share links that play in Discord need Echo Cloud.";
+
+/// What to say when a link on an own cloud didn't work. SFTP, WebDAV and folders have no links; rclone also can't sign one for an S3
+/// server behind a proxy (`sign_accept_encoding = false`) and then only says "not found: FixupRequest" (21 Dec 2026).
+pub(super) fn no_link(e: &str) -> String {
+    let never = ["doesn't support public links", "optional feature not implemented", "not found: FixupRequest"];
+    if never.iter().any(|w| e.contains(w)) { NO_LINKS.into() } else { format!("Couldn't make a link: {e}") }
+}
+
+/// Somebody with Echo Cloud ends up at their own cloud only when Echo Cloud refused (full, offline): then that reason is the one to
+/// show, not that they need Echo Cloud. `refused` = what Echo Cloud said.
+pub(super) fn why_no_link(own: String, refused: Option<&str>) -> String {
+    match refused {
+        Some(w) if own == NO_LINKS => format!("Couldn't make a link: {w}"),
+        _ => own,
+    }
+}
+
 /// "cloud.example.com/dav" typed without https:// in front
 pub(super) fn with_scheme(typed: &str) -> String {
     let t = typed.trim();
@@ -180,6 +198,23 @@ mod tests {
 
     fn acc(provider: &str, root: &str) -> CloudAccount {
         CloudAccount { id: 1, provider: provider.into(), label: String::new(), root: root.into() }
+    }
+
+    #[test]
+    fn a_cloud_without_links_says_so_and_other_errors_stay() {
+        for e in ["2026/12/21 16:13:00 NOTICE: Failed to link: not found: FixupRequest", "NOTICE: Failed to link: Local file system at /mnt/nas doesn't support public links", "Failed to link: optional feature not implemented"] {
+            assert_eq!(no_link(e), NO_LINKS, "{e}");
+        }
+        for e in ["Failed to link: object not found", "dial tcp: i/o timeout", "googleapi: Error 403: userRateLimitExceeded"] {
+            assert_eq!(no_link(e), format!("Couldn't make a link: {e}"));
+        }
+    }
+
+    #[test]
+    fn with_echo_cloud_its_own_reason_is_shown() {
+        assert_eq!(why_no_link(NO_LINKS.into(), Some("Echo Cloud is full")), "Couldn't make a link: Echo Cloud is full");
+        assert_eq!(why_no_link(NO_LINKS.into(), None), NO_LINKS);
+        assert_eq!(why_no_link("Upload cancelled".into(), Some("Echo Cloud is full")), "Upload cancelled");
     }
 
     #[test]

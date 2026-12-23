@@ -103,7 +103,7 @@ component Lanes inherits Rectangle {
     height: high + 34 * u;
     for b in Keys.bars: Rectangle {
         x: b.lane * (lane + gap) + 4 * u;
-        y: high * b.y1;
+        y: high * (1 - b.y0); // now = at the keys, older = higher up
         width: lane - 8 * u;
         height: max(5 * u, high * (b.y0 - b.y1) - 3 * u);
         border-radius: 8 * u;

@@ -1,0 +1,1512 @@
+{
+ "empty": {
+  "v": 1,
+  "u": "empty",
+  "look": {
+   "color": "#7c5cff",
+   "ink": "#ffffff",
+   "page": {
+    "fill": "#0a0a0a",
+    "width": 1440,
+    "pic": "",
+    "video": "",
+    "show": 0,
+    "blur": 0,
+    "veil": "",
+    "full": false,
+    "fixed": false,
+    "col": ""
+   },
+   "head": {
+    "h": [
+     140,
+     16,
+     220
+    ],
+    "c1": "#7c5cffcc",
+    "c2": "#7c5cff66",
+    "banner": "",
+    "card": "",
+    "edge": "",
+    "glow": null
+   },
+   "frame": {
+    "kind": "none",
+    "stops": [],
+    "c1": "#7c5cff",
+    "c2": "#7c5cff",
+    "turn": false,
+    "glow": null,
+    "beat": null
+   },
+   "name": {
+    "colors": [
+     "#f5f5f7"
+    ],
+    "angle": 90,
+    "weight": 500,
+    "glow": null
+   },
+   "chip": false,
+   "box": {
+    "fill": "#131316",
+    "edge": "#ffffff1c",
+    "bw": 1,
+    "r": 20,
+    "title": "",
+    "text": "",
+    "glow": null
+   },
+   "boxes": {},
+   "clip": {
+    "edge": "#ffffff1f",
+    "bw": 1,
+    "glow": null,
+    "over": null
+   },
+   "btn": {
+    "fill": "#7c5cff",
+    "ink": "#ffffff",
+    "r": 10
+   },
+   "line": "#7c5cff",
+   "lead": "#7c5cff",
+   "fx": {
+    "pulse": false,
+    "shine": false,
+    "drift": false,
+    "s": 6
+   }
+  },
+  "sizes": {
+   "face": 128,
+   "faceUp": 58,
+   "head": {
+    "short": [
+     110,
+     11,
+     150
+    ],
+    "normal": [
+     140,
+     16,
+     220
+    ],
+    "tall": [
+     200,
+     22,
+     300
+    ]
+   },
+   "width": {
+    "narrow": 1040,
+    "normal": 1440,
+    "wide": 1680
+   },
+   "name": [
+    28,
+    38
+   ],
+   "title": 24,
+   "card": 270,
+   "gap": [
+    24,
+    20
+   ],
+   "pic": 14,
+   "big": 20,
+   "box": 20,
+   "boxPad": [
+    22,
+    24
+   ],
+   "boxGap": 20,
+   "top": 48,
+   "col": 28
+  },
+  "parts": [
+   {
+    "k": "head",
+    "handle": "empty",
+    "name": "empty",
+    "bio": "",
+    "since": 1758816000,
+    "listed": true,
+    "avatar": "",
+    "moving": "",
+    "movingType": "",
+    "badges": [
+     {
+      "id": "early",
+      "name": "Early",
+      "about": "Made a profile in Echo's first year",
+      "icon": "M12 3.5l2.6 5.3 5.9.9-4.2 4.1 1 5.8L12 16.8l-5.3 2.8 1-5.8L3.5 9.7l5.9-.9z",
+      "color": "#8a8f9c",
+      "shape": "medal",
+      "tier": 1,
+      "when": {
+       "text": "Here since {}",
+       "at": 1758816000,
+       "day": true
+      }
+     }
+    ],
+    "premiumSince": 0,
+    "counts": {
+     "views": 0,
+     "clips": 0,
+     "followers": 0
+    },
+    "links": [],
+    "song": null
+   },
+   {
+    "k": "numbers",
+    "likes": 0,
+    "comments": 0,
+    "topGame": "",
+    "joined": 1758816000,
+    "wide": true
+   }
+  ],
+  "more": false
+ },
+ "plain": {
+  "v": 1,
+  "u": "plain",
+  "look": {
+   "color": "#e0609e",
+   "ink": "#ffffff",
+   "page": {
+    "fill": "#0a0a0a",
+    "width": 1440,
+    "pic": "",
+    "video": "",
+    "show": 0,
+    "blur": 0,
+    "veil": "",
+    "full": false,
+    "fixed": false,
+    "col": ""
+   },
+   "head": {
+    "h": [
+     140,
+     16,
+     220
+    ],
+    "c1": "#e0609ecc",
+    "c2": "#e0609e66",
+    "banner": "",
+    "card": "",
+    "edge": "",
+    "glow": null
+   },
+   "frame": {
+    "kind": "none",
+    "stops": [],
+    "c1": "#e0609e",
+    "c2": "#e0609e",
+    "turn": false,
+    "glow": null,
+    "beat": null
+   },
+   "name": {
+    "colors": [
+     "#f5f5f7"
+    ],
+    "angle": 90,
+    "weight": 500,
+    "glow": null
+   },
+   "chip": false,
+   "box": {
+    "fill": "#131316",
+    "edge": "#ffffff1c",
+    "bw": 1,
+    "r": 20,
+    "title": "",
+    "text": "",
+    "glow": null
+   },
+   "boxes": {},
+   "clip": {
+    "edge": "#ffffff1f",
+    "bw": 1,
+    "glow": null,
+    "over": null
+   },
+   "btn": {
+    "fill": "#e0609e",
+    "ink": "#ffffff",
+    "r": 10
+   },
+   "line": "#e0609e",
+   "lead": "#e0609e",
+   "fx": {
+    "pulse": false,
+    "shine": false,
+    "drift": false,
+    "s": 6
+   }
+  },
+  "sizes": {
+   "face": 128,
+   "faceUp": 58,
+   "head": {
+    "short": [
+     110,
+     11,
+     150
+    ],
+    "normal": [
+     140,
+     16,
+     220
+    ],
+    "tall": [
+     200,
+     22,
+     300
+    ]
+   },
+   "width": {
+    "narrow": 1040,
+    "normal": 1440,
+    "wide": 1680
+   },
+   "name": [
+    28,
+    38
+   ],
+   "title": 24,
+   "card": 270,
+   "gap": [
+    24,
+    20
+   ],
+   "pic": 14,
+   "big": 20,
+   "box": 20,
+   "boxPad": [
+    22,
+    24
+   ],
+   "boxGap": 20,
+   "top": 48,
+   "col": 28
+  },
+  "parts": [
+   {
+    "k": "head",
+    "handle": "plain",
+    "name": "plain",
+    "bio": "I play after work.",
+    "since": 1758816000,
+    "listed": true,
+    "avatar": "/u/plain/avatar.jpg?v=3",
+    "moving": "",
+    "movingType": "",
+    "badges": [
+     {
+      "id": "early",
+      "name": "Early",
+      "about": "Made a profile in Echo's first year",
+      "icon": "M12 3.5l2.6 5.3 5.9.9-4.2 4.1 1 5.8L12 16.8l-5.3 2.8 1-5.8L3.5 9.7l5.9-.9z",
+      "color": "#8a8f9c",
+      "shape": "medal",
+      "tier": 1,
+      "when": {
+       "text": "Here since {}",
+       "at": 1758816000,
+       "day": true
+      }
+     }
+    ],
+    "premiumSince": 0,
+    "counts": {
+     "views": 13,
+     "clips": 2,
+     "followers": 0
+    },
+    "links": [],
+    "song": null
+   },
+   {
+    "k": "clips",
+    "clips": [
+     {
+      "id": "plain002",
+      "link": "plain002",
+      "title": "plain002",
+      "game": "Rocket League",
+      "thumb": true,
+      "dur": 9,
+      "views": 12,
+      "likes": 0,
+      "comments": 0
+     },
+     {
+      "id": "plain001",
+      "link": "plain001",
+      "title": "First goal",
+      "game": "Rocket League",
+      "thumb": true,
+      "dur": 72,
+      "views": 1,
+      "likes": 1,
+      "comments": 1
+     }
+    ],
+    "more": false,
+    "page": 1,
+    "game": "",
+    "sort": "new",
+    "games": [
+     {
+      "name": "Rocket League",
+      "n": 2,
+      "icon": ""
+     }
+    ]
+   },
+   {
+    "k": "numbers",
+    "likes": 1,
+    "comments": 1,
+    "topGame": "Rocket League",
+    "joined": 1758816000,
+    "wide": true
+   },
+   {
+    "k": "toplike",
+    "clip": {
+     "id": "plain001",
+     "link": "plain001",
+     "title": "First goal",
+     "game": "Rocket League",
+     "thumb": true,
+     "dur": 72,
+     "views": 1,
+     "likes": 1,
+     "comments": 1
+    },
+    "wide": true
+   }
+  ],
+  "more": false
+ },
+ "everything": {
+  "v": 1,
+  "u": "everything",
+  "look": {
+   "color": "#ff2bd6",
+   "ink": "#ffffff",
+   "page": {
+    "fill": "#07060d",
+    "width": 1680,
+    "pic": "/u/everything/bg?v=2",
+    "video": "",
+    "show": 0.76,
+    "blur": 6,
+    "veil": "#07060d66",
+    "full": true,
+    "fixed": true,
+    "col": "#0b0a14c2"
+   },
+   "head": {
+    "h": [
+     200,
+     22,
+     300
+    ],
+    "c1": "#ff2bd6cc",
+    "c2": "#22e4ffb3",
+    "banner": "/u/everything/banner?v=4",
+    "card": "#10101899",
+    "edge": "#ffffff1a",
+    "glow": {
+     "r": 23,
+     "c": "#ff2bd687"
+    }
+   },
+   "frame": {
+    "kind": "ring",
+    "stops": [
+     "#ff2bd6",
+     "#22e4ff",
+     "#ff2bd6",
+     "#22e4ffaa",
+     "#ff2bd6"
+    ],
+    "c1": "#ff2bd6",
+    "c2": "#22e4ff",
+    "turn": true,
+    "glow": {
+     "r": 24,
+     "c": "#ff2bd699"
+    },
+    "beat": null
+   },
+   "name": {
+    "colors": [
+     "#ff2bd6",
+     "#22e4ff",
+     "#ffd27f"
+    ],
+    "angle": 120,
+    "weight": 700,
+    "glow": {
+     "r": 6,
+     "c": "#ff2bd68f"
+    }
+   },
+   "chip": true,
+   "box": {
+    "fill": "#0e0c1ad9",
+    "edge": "#ff2bd6",
+    "bw": 2,
+    "r": 16,
+    "title": "#22e4ff",
+    "text": "#f0e8ff",
+    "glow": {
+     "r": 23,
+     "c": "#ff2bd687"
+    }
+   },
+   "boxes": {
+    "setup": {
+     "fill": "#13131666",
+     "edge": "#ff2bd6",
+     "bw": 2,
+     "r": 16,
+     "title": "#22e4ff",
+     "text": "#f0e8ff",
+     "glow": {
+      "r": 23,
+      "c": "#ff2bd687"
+     },
+     "pic": ""
+    },
+    "note": {
+     "fill": "#221133ff",
+     "edge": "#22e4ff",
+     "bw": 1,
+     "r": 10,
+     "title": "#22e4ff",
+     "text": "#f0e8ff",
+     "glow": {
+      "r": 23,
+      "c": "#ff2bd687"
+     },
+     "pic": "/u/everything/bp-note?v=3"
+    }
+   },
+   "clip": {
+    "edge": "#ff2bd6",
+    "bw": 2,
+    "glow": {
+     "r": 23,
+     "c": "#ff2bd687"
+    },
+    "over": {
+     "r": 32,
+     "c": "#ff2bd6ab"
+    }
+   },
+   "btn": {
+    "fill": "#ff2bd6",
+    "ink": "#ffffff",
+    "r": 999
+   },
+   "line": "#ff2bd6",
+   "lead": "#22e4ff",
+   "fx": {
+    "pulse": true,
+    "shine": true,
+    "drift": true,
+    "s": 3
+   }
+  },
+  "sizes": {
+   "face": 128,
+   "faceUp": 58,
+   "head": {
+    "short": [
+     110,
+     11,
+     150
+    ],
+    "normal": [
+     140,
+     16,
+     220
+    ],
+    "tall": [
+     200,
+     22,
+     300
+    ]
+   },
+   "width": {
+    "narrow": 1040,
+    "normal": 1440,
+    "wide": 1680
+   },
+   "name": [
+    28,
+    38
+   ],
+   "title": 24,
+   "card": 270,
+   "gap": [
+    24,
+    20
+   ],
+   "pic": 14,
+   "big": 20,
+   "box": 20,
+   "boxPad": [
+    22,
+    24
+   ],
+   "boxGap": 20,
+   "top": 48,
+   "col": 28
+  },
+  "parts": [
+   {
+    "k": "head",
+    "handle": "everything",
+    "name": "Mira & <Co>",
+    "bio": "Line one\nLine two",
+    "since": 1758816000,
+    "listed": true,
+    "avatar": "/u/everything/avatar.jpg?v=5",
+    "moving": "/u/everything/av?v=1",
+    "movingType": "video/webm",
+    "badges": [
+     {
+      "id": "founder",
+      "name": "Founder",
+      "about": "Started Echo",
+      "icon": "M4 17.5L3 7.5l5 4 4-6.5 4 6.5 5-4-1 10z M4 20.5h16",
+      "color": "#e3b341",
+      "shape": "medal",
+      "tier": 3,
+      "at": 1761408000,
+      "when": {
+       "text": "Given {}",
+       "at": 1761408000
+      }
+     },
+     {
+      "id": "on_fire",
+      "name": "On fire",
+      "about": "A clip of theirs was watched 10,000 times",
+      "icon": "M12 3c1 3.5 5.5 5.3 5.5 10.2A5.5 5.5 0 0 1 12 19.5a5.5 5.5 0 0 1-5.5-6.3c0-2 1-3.3 2-4.2.3 1.6 1 2.3 1.8 2.6C10 8.5 10.6 5.5 12 3z",
+      "color": "#a83c00",
+      "shape": "medal",
+      "tier": 2,
+      "note": "Best clip: 10,234 views",
+      "when": {
+       "text": "Best clip: {} views",
+       "n": "10,234"
+      }
+     },
+     {
+      "id": "early_premium",
+      "name": "Early Premium",
+      "about": "Had Echo Premium when Echo was new",
+      "icon": "M7 4h10l4 5-9 11L3 9z M3 9h18 M12 20L8.5 9 10 4 M12 20l3.5-11L14 4",
+      "color": "#d8901f",
+      "shape": "medal",
+      "tier": 3,
+      "when": {
+       "text": "Since {}",
+       "at": 1797897536
+      }
+     },
+     {
+      "id": "premium",
+      "name": "Echo Premium",
+      "about": "Has Echo Premium",
+      "icon": "M7 4h10l4 5-9 11L3 9z M3 9h18 M12 20L8.5 9 10 4 M12 20l3.5-11L14 4",
+      "color": "#ff5c9a",
+      "shape": "medal",
+      "tier": 2,
+      "when": {
+       "text": "Since {}",
+       "at": 1797897536
+      }
+     },
+     {
+      "id": "early",
+      "name": "Early",
+      "about": "Made a profile in Echo's first year",
+      "icon": "M12 3.5l2.6 5.3 5.9.9-4.2 4.1 1 5.8L12 16.8l-5.3 2.8 1-5.8L3.5 9.7l5.9-.9z",
+      "color": "#8a8f9c",
+      "shape": "medal",
+      "tier": 1,
+      "when": {
+       "text": "Here since {}",
+       "at": 1758816000,
+       "day": true
+      }
+     }
+    ],
+    "premiumSince": 1797897536,
+    "counts": {
+     "views": 76755,
+     "clips": 14,
+     "followers": 2
+    },
+    "links": [
+     {
+      "site": "Twitch",
+      "color": "#9146ff",
+      "name": "mira",
+      "url": "https://twitch.tv/mira"
+     },
+     {
+      "site": "Discord",
+      "color": "#5865f2",
+      "name": "mira.x",
+      "url": ""
+     }
+    ],
+    "song": {
+     "title": "Night drive",
+     "file": "",
+     "site": "youtube",
+     "id": "dQw4w9WgXcQ",
+     "url": "https://youtu.be/dQw4w9WgXcQ"
+    }
+   },
+   {
+    "k": "featured",
+    "clip": {
+     "id": "every001",
+     "link": "every001",
+     "title": "Clip 1 & \"more\"",
+     "game": "Rocket League",
+     "thumb": true,
+     "dur": 21,
+     "views": 731,
+     "likes": 3,
+     "comments": 1
+    },
+    "icon": "",
+    "at": 1763568000,
+    "recorded": "Recorded in 2560×1440 · 120 FPS · 45 Mbps",
+    "shown": true,
+    "about": "Last round, <one> bullet left.",
+    "said": {
+     "name": "plain",
+     "text": "How <b>did</b> you hit that"
+    },
+    "side": {
+     "tag": "liked",
+     "clip": {
+      "id": "every014",
+      "link": "every014",
+      "title": "Clip 14 & \"more\"",
+      "game": "Counter-Strike 2",
+      "thumb": true,
+      "dur": 190,
+      "views": 10234,
+      "likes": 42,
+      "comments": 14
+     }
+    }
+   },
+   {
+    "k": "pinned",
+    "clips": [
+     {
+      "id": "every004",
+      "link": "every004",
+      "title": "Clip 4 & \"more\"",
+      "game": "Dota 2",
+      "thumb": true,
+      "dur": 60,
+      "views": 2924,
+      "likes": 12,
+      "comments": 4
+     },
+     {
+      "id": "every005",
+      "link": "every005",
+      "title": "every005",
+      "game": "Hades II",
+      "thumb": true,
+      "dur": 73,
+      "views": 3655,
+      "likes": 15,
+      "comments": 5
+     }
+    ]
+   },
+   {
+    "k": "clips",
+    "clips": [
+     {
+      "id": "every001",
+      "link": "every001",
+      "title": "Clip 1 & \"more\"",
+      "game": "Rocket League",
+      "thumb": true,
+      "dur": 21,
+      "views": 731,
+      "likes": 3,
+      "comments": 1
+     },
+     {
+      "id": "every002",
+      "link": "every002",
+      "title": "Clip 2 & \"more\"",
+      "game": "Minecraft",
+      "thumb": true,
+      "dur": 34,
+      "views": 1462,
+      "likes": 6,
+      "comments": 2
+     },
+     {
+      "id": "every003",
+      "link": "every003",
+      "title": "Clip 3 & \"more\"",
+      "game": "VALORANT",
+      "thumb": true,
+      "dur": 47,
+      "views": 2193,
+      "likes": 9,
+      "comments": 3
+     },
+     {
+      "id": "every004",
+      "link": "every004",
+      "title": "Clip 4 & \"more\"",
+      "game": "Dota 2",
+      "thumb": true,
+      "dur": 60,
+      "views": 2924,
+      "likes": 12,
+      "comments": 4
+     },
+     {
+      "id": "every005",
+      "link": "every005",
+      "title": "every005",
+      "game": "Hades II",
+      "thumb": true,
+      "dur": 73,
+      "views": 3655,
+      "likes": 15,
+      "comments": 5
+     },
+     {
+      "id": "every006",
+      "link": "every006",
+      "title": "Clip 6 & \"more\"",
+      "game": "",
+      "thumb": true,
+      "dur": 86,
+      "views": 4386,
+      "likes": 18,
+      "comments": 6
+     },
+     {
+      "id": "every007",
+      "link": "every007",
+      "title": "Clip 7 & \"more\"",
+      "game": "Counter-Strike 2",
+      "thumb": true,
+      "dur": 99,
+      "views": 5117,
+      "likes": 21,
+      "comments": 7
+     },
+     {
+      "id": "every008",
+      "link": "every008",
+      "title": "Clip 8 & \"more\"",
+      "game": "Rocket League",
+      "thumb": true,
+      "dur": 112,
+      "views": 5848,
+      "likes": 24,
+      "comments": 8
+     },
+     {
+      "id": "every009",
+      "link": "every009",
+      "title": "Clip 9 & \"more\"",
+      "game": "Minecraft",
+      "thumb": true,
+      "dur": 125,
+      "views": 6579,
+      "likes": 27,
+      "comments": 9
+     },
+     {
+      "id": "every010",
+      "link": "every010",
+      "title": "every010",
+      "game": "VALORANT",
+      "thumb": true,
+      "dur": 138,
+      "views": 7310,
+      "likes": 30,
+      "comments": 10
+     },
+     {
+      "id": "every011",
+      "link": "every011",
+      "title": "Clip 11 & \"more\"",
+      "game": "Dota 2",
+      "thumb": true,
+      "dur": 151,
+      "views": 8041,
+      "likes": 33,
+      "comments": 11
+     },
+     {
+      "id": "every012",
+      "link": "every012",
+      "title": "Clip 12 & \"more\"",
+      "game": "Hades II",
+      "thumb": true,
+      "dur": 164,
+      "views": 8772,
+      "likes": 36,
+      "comments": 12
+     },
+     {
+      "id": "every013",
+      "link": "every013",
+      "title": "Clip 13 & \"more\"",
+      "game": "",
+      "thumb": true,
+      "dur": 177,
+      "views": 9503,
+      "likes": 39,
+      "comments": 13
+     },
+     {
+      "id": "every014",
+      "link": "every014",
+      "title": "Clip 14 & \"more\"",
+      "game": "Counter-Strike 2",
+      "thumb": true,
+      "dur": 190,
+      "views": 10234,
+      "likes": 42,
+      "comments": 14
+     }
+    ],
+    "more": false,
+    "page": 1,
+    "game": "",
+    "sort": "new",
+    "games": [
+     {
+      "name": "Counter-Strike 2",
+      "n": 2,
+      "icon": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+     },
+     {
+      "name": "Dota 2",
+      "n": 2,
+      "icon": ""
+     },
+     {
+      "name": "Hades II",
+      "n": 2,
+      "icon": ""
+     },
+     {
+      "name": "Minecraft",
+      "n": 2,
+      "icon": ""
+     },
+     {
+      "name": "Rocket League",
+      "n": 2,
+      "icon": ""
+     },
+     {
+      "name": "VALORANT",
+      "n": 2,
+      "icon": ""
+     }
+    ]
+   },
+   {
+    "k": "numbers",
+    "likes": 315,
+    "comments": 105,
+    "topGame": "Rocket League",
+    "joined": 1758816000,
+    "wide": true
+   },
+   {
+    "k": "moments",
+    "rows": [
+     {
+      "word": "Ace",
+      "clip": {
+       "id": "every001",
+       "link": "every001",
+       "title": "Clip 1 & \"more\"",
+       "game": "Rocket League",
+       "thumb": true,
+       "dur": 21,
+       "views": 731,
+       "likes": 3,
+       "comments": 1
+      }
+     },
+     {
+      "word": "Clutch",
+      "clip": {
+       "id": "every002",
+       "link": "every002",
+       "title": "Clip 2 & \"more\"",
+       "game": "Minecraft",
+       "thumb": true,
+       "dur": 34,
+       "views": 1462,
+       "likes": 6,
+       "comments": 2
+      }
+     },
+     {
+      "word": "Funny",
+      "clip": {
+       "id": "every003",
+       "link": "every003",
+       "title": "Clip 3 & \"more\"",
+       "game": "VALORANT",
+       "thumb": true,
+       "dur": 47,
+       "views": 2193,
+       "likes": 9,
+       "comments": 3
+      }
+     }
+    ],
+    "wide": true
+   },
+   {
+    "k": "setup",
+    "rows": [
+     {
+      "name": "Graphics",
+      "value": "RX 9070 XT"
+     },
+     {
+      "name": "Processor",
+      "value": "9800X3D"
+     },
+     {
+      "name": "Mouse",
+      "value": "Viper V3"
+     },
+     {
+      "name": "Records",
+      "value": "1440p 120"
+     }
+    ],
+    "wide": false
+   },
+   {
+    "k": "note",
+    "title": "Hours",
+    "text": "Fri 20-23\nSat all day <3",
+    "wide": false
+   },
+   {
+    "k": "favgame",
+    "game": "Counter-Strike 2",
+    "clip": {
+     "id": "every014",
+     "link": "every014",
+     "title": "Clip 14 & \"more\"",
+     "game": "Counter-Strike 2",
+     "thumb": true,
+     "dur": 190,
+     "views": 10234,
+     "likes": 42,
+     "comments": 14
+    },
+    "n": 2,
+    "views": 15351,
+    "wide": true
+   },
+   {
+    "k": "wall"
+   }
+  ],
+  "more": false
+ },
+ "longnames": {
+  "v": 1,
+  "u": "longnames_with_20ch",
+  "look": {
+   "color": "#53fc18",
+   "ink": "#0d0d10",
+   "page": {
+    "fill": "#0a0a0a",
+    "width": 1440,
+    "pic": "",
+    "video": "",
+    "show": 0,
+    "blur": 0,
+    "veil": "",
+    "full": false,
+    "fixed": false,
+    "col": ""
+   },
+   "head": {
+    "h": [
+     140,
+     16,
+     220
+    ],
+    "c1": "#53fc18cc",
+    "c2": "#53fc1866",
+    "banner": "",
+    "card": "",
+    "edge": "",
+    "glow": null
+   },
+   "frame": {
+    "kind": "none",
+    "stops": [],
+    "c1": "#53fc18",
+    "c2": "#53fc18",
+    "turn": false,
+    "glow": null,
+    "beat": null
+   },
+   "name": {
+    "colors": [
+     "#f5f5f7"
+    ],
+    "angle": 90,
+    "weight": 500,
+    "glow": null
+   },
+   "chip": false,
+   "box": {
+    "fill": "#131316",
+    "edge": "#ffffff1c",
+    "bw": 1,
+    "r": 20,
+    "title": "",
+    "text": "",
+    "glow": null
+   },
+   "boxes": {},
+   "clip": {
+    "edge": "#ffffff1f",
+    "bw": 1,
+    "glow": null,
+    "over": null
+   },
+   "btn": {
+    "fill": "#53fc18",
+    "ink": "#0d0d10",
+    "r": 10
+   },
+   "line": "#53fc18",
+   "lead": "#53fc18",
+   "fx": {
+    "pulse": false,
+    "shine": false,
+    "drift": false,
+    "s": 6
+   }
+  },
+  "sizes": {
+   "face": 128,
+   "faceUp": 58,
+   "head": {
+    "short": [
+     110,
+     11,
+     150
+    ],
+    "normal": [
+     140,
+     16,
+     220
+    ],
+    "tall": [
+     200,
+     22,
+     300
+    ]
+   },
+   "width": {
+    "narrow": 1040,
+    "normal": 1440,
+    "wide": 1680
+   },
+   "name": [
+    28,
+    38
+   ],
+   "title": 24,
+   "card": 270,
+   "gap": [
+    24,
+    20
+   ],
+   "pic": 14,
+   "big": 20,
+   "box": 20,
+   "boxPad": [
+    22,
+    24
+   ],
+   "boxGap": 20,
+   "top": 48,
+   "col": 28
+  },
+  "parts": [
+   {
+    "k": "head",
+    "handle": "longnames_with_20ch",
+    "name": "Wilhelmina Featherstonehaugh III",
+    "bio": "wwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwww",
+    "since": 1758816000,
+    "listed": true,
+    "avatar": "",
+    "moving": "",
+    "movingType": "",
+    "badges": [
+     {
+      "id": "legendary",
+      "name": "Legendary",
+      "about": "A clip of theirs was watched 100,000 times",
+      "icon": "M12 3c1 3.5 5.5 5.3 5.5 10.2A5.5 5.5 0 0 1 12 19.5a5.5 5.5 0 0 1-5.5-6.3c0-2 1-3.3 2-4.2.3 1.6 1 2.3 1.8 2.6C10 8.5 10.6 5.5 12 3z",
+      "color": "#a8123c",
+      "shape": "medal",
+      "tier": 3,
+      "note": "Best clip: 1,234,567 views",
+      "when": {
+       "text": "Best clip: {} views",
+       "n": "1,234,567"
+      }
+     },
+     {
+      "id": "early",
+      "name": "Early",
+      "about": "Made a profile in Echo's first year",
+      "icon": "M12 3.5l2.6 5.3 5.9.9-4.2 4.1 1 5.8L12 16.8l-5.3 2.8 1-5.8L3.5 9.7l5.9-.9z",
+      "color": "#8a8f9c",
+      "shape": "medal",
+      "tier": 1,
+      "when": {
+       "text": "Here since {}",
+       "at": 1758816000,
+       "day": true
+      }
+     }
+    ],
+    "premiumSince": 0,
+    "counts": null,
+    "links": [],
+    "song": null
+   },
+   {
+    "k": "clips",
+    "clips": [
+     {
+      "id": "longn001",
+      "link": "longn001",
+      "title": "The one where everybody ran the wrong way and it still worked out somehow in the end",
+      "game": "Kingdom Come: Deliverance II - Royal Edition",
+      "thumb": true,
+      "dur": 3725,
+      "views": 1234567,
+      "likes": 0,
+      "comments": 0
+     }
+    ],
+    "more": false,
+    "page": 1,
+    "game": "",
+    "sort": "new",
+    "games": [
+     {
+      "name": "Kingdom Come: Deliverance II - Royal Edition",
+      "n": 1,
+      "icon": ""
+     }
+    ]
+   },
+   {
+    "k": "numbers",
+    "likes": 0,
+    "comments": 0,
+    "topGame": "Kingdom Come: Deliverance II - Royal Edition",
+    "joined": 1758816000,
+    "wide": true
+   }
+  ],
+  "more": false
+ },
+ "german": {
+  "v": 1,
+  "u": "german",
+  "look": {
+   "color": "#ffb347",
+   "ink": "#0d0d10",
+   "page": {
+    "fill": "#0a0a0a",
+    "width": 1440,
+    "pic": "",
+    "video": "",
+    "show": 0,
+    "blur": 0,
+    "veil": "",
+    "full": false,
+    "fixed": false,
+    "col": ""
+   },
+   "head": {
+    "h": [
+     140,
+     16,
+     220
+    ],
+    "c1": "#ffb347cc",
+    "c2": "#ffb34766",
+    "banner": "",
+    "card": "",
+    "edge": "",
+    "glow": null
+   },
+   "frame": {
+    "kind": "none",
+    "stops": [],
+    "c1": "#ffb347",
+    "c2": "#ffb347",
+    "turn": false,
+    "glow": null,
+    "beat": null
+   },
+   "name": {
+    "colors": [
+     "#f3e3cf"
+    ],
+    "angle": 90,
+    "weight": 600,
+    "glow": null
+   },
+   "chip": false,
+   "box": {
+    "fill": "#211913ff",
+    "edge": "#ffffff1c",
+    "bw": 1,
+    "r": 10,
+    "title": "",
+    "text": "",
+    "glow": null
+   },
+   "boxes": {},
+   "clip": {
+    "edge": "#ffffff1f",
+    "bw": 1,
+    "glow": null,
+    "over": null
+   },
+   "btn": {
+    "fill": "#e08a4f",
+    "ink": "#ffffff",
+    "r": 10
+   },
+   "line": "#e08a4f",
+   "lead": "#ffb347",
+   "fx": {
+    "pulse": false,
+    "shine": false,
+    "drift": false,
+    "s": 6
+   }
+  },
+  "sizes": {
+   "face": 128,
+   "faceUp": 58,
+   "head": {
+    "short": [
+     110,
+     11,
+     150
+    ],
+    "normal": [
+     140,
+     16,
+     220
+    ],
+    "tall": [
+     200,
+     22,
+     300
+    ]
+   },
+   "width": {
+    "narrow": 1040,
+    "normal": 1440,
+    "wide": 1680
+   },
+   "name": [
+    28,
+    38
+   ],
+   "title": 24,
+   "card": 270,
+   "gap": [
+    24,
+    20
+   ],
+   "pic": 14,
+   "big": 20,
+   "box": 20,
+   "boxPad": [
+    22,
+    24
+   ],
+   "boxGap": 20,
+   "top": 48,
+   "col": 28
+  },
+  "parts": [
+   {
+    "k": "head",
+    "handle": "german",
+    "name": "Jürgen Groß",
+    "bio": "Überraschungsangriffe und Schlüsselmomente",
+    "since": 1758816000,
+    "listed": true,
+    "avatar": "",
+    "moving": "",
+    "movingType": "",
+    "badges": [
+     {
+      "id": "early",
+      "name": "Early",
+      "about": "Made a profile in Echo's first year",
+      "icon": "M12 3.5l2.6 5.3 5.9.9-4.2 4.1 1 5.8L12 16.8l-5.3 2.8 1-5.8L3.5 9.7l5.9-.9z",
+      "color": "#8a8f9c",
+      "shape": "medal",
+      "tier": 1,
+      "when": {
+       "text": "Here since {}",
+       "at": 1758816000,
+       "day": true
+      }
+     }
+    ],
+    "premiumSince": 0,
+    "counts": {
+     "views": 6,
+     "clips": 3,
+     "followers": 0
+    },
+    "links": [],
+    "song": null
+   },
+   {
+    "k": "clips",
+    "clips": [
+     {
+      "id": "germa001",
+      "link": "germa001",
+      "title": "Überraschung 1",
+      "game": "Anno 1800",
+      "thumb": true,
+      "dur": 30,
+      "views": 1,
+      "likes": 0,
+      "comments": 0
+     },
+     {
+      "id": "germa002",
+      "link": "germa002",
+      "title": "Überraschung 2",
+      "game": "Anno 1800",
+      "thumb": true,
+      "dur": 30,
+      "views": 2,
+      "likes": 4,
+      "comments": 0
+     },
+     {
+      "id": "germa003",
+      "link": "germa003",
+      "title": "Überraschung 3",
+      "game": "Minecraft",
+      "thumb": true,
+      "dur": 30,
+      "views": 3,
+      "likes": 0,
+      "comments": 0
+     }
+    ],
+    "more": false,
+    "page": 1,
+    "game": "",
+    "sort": "new",
+    "games": [
+     {
+      "name": "Anno 1800",
+      "n": 2,
+      "icon": ""
+     },
+     {
+      "name": "Minecraft",
+      "n": 1,
+      "icon": ""
+     }
+    ]
+   },
+   {
+    "k": "numbers",
+    "likes": 4,
+    "comments": 0,
+    "topGame": "Anno 1800",
+    "joined": 1758816000,
+    "wide": true
+   },
+   {
+    "k": "note",
+    "title": "",
+    "text": "Ich spiele meistens abends.",
+    "wide": false
+   },
+   {
+    "k": "toplike",
+    "clip": {
+     "id": "germa002",
+     "link": "germa002",
+     "title": "Überraschung 2",
+     "game": "Anno 1800",
+     "thumb": true,
+     "dur": 30,
+     "views": 2,
+     "likes": 4,
+     "comments": 0
+    },
+    "wide": false
+   },
+   {
+    "k": "wall"
+   }
+  ],
+  "more": false
+ }
+}

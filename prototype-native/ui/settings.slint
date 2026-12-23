@@ -1,12 +1,18 @@
 // Settings page, styled from Echo's ui/index.html (#page-settings: .snav, .sbody, .sec, .box, .row, .switch, .seg,
 // .qhero, .preset, .hk, .themegrid). Rust (settings.rs) builds the rows; this file only draws them.
 import { PlansBox } from "plans.slint";
-import { T, Ic, Icon, TipArea, Btn, IconBtn, MenuRow, Kbd, ProgLine, SSwitch } from "theme.slint";
-import { Focus } from "focus.slint";
+import { SideBar, SideFade } from "siderow.slint";
+import { T, MenuIn, Closing, FindKeys, Ic, Icon, TipArea, Btn, IconBtn, MenuRow, ProgLine, SSwitch } from "theme.slint";
+import { Focus } from "focus.slint"; import { RoundTrack } from "edpanel.slint";
 import { ProfilePanel, ProfileBar } from "lib_profile.slint";
+import { Pg } from "page_parts.slint";
+import { PageView } from "page_view.slint";
 import { Login } from "cloud.slint"; // the inline cloud login row
 import { FxLayer } from "lib_fx.slint"; // 11 Nov 2026: the background effect behind the page content
 import { Tr } from "i18n.slint"; // app languages (src/i18n.rs)
+import { EdgeLight } from "edgelight.slint"; // the soft light on a menu's top edge
+import { CardBox } from "cardlook.slint"; import { InviteBadges, InviteHide } from "invite.slint"; // the share link's card, the invite badges
+import { SegBox, SegPart } from "segs.slint"; // choice rows as one box cut into flat parts
 
 export struct SOpt {
     value: string,
@@ -39,6 +45,7 @@ export struct SRow {
     listen: bool,   // hotkey button waiting for keys
     col: bool,
     icon: image,    // a game's icon (Settings > Games)
+    tint: color,
 }
 
 export struct SBox {
@@ -73,7 +80,7 @@ export global S {
     in property <string> title;
     in property <string> intro;
     in property <[SBox]> boxes;
-    in property <string> note;
+    in property <string> note; in-out property <string> at; // the box to open the page at, by its title
     in property <bool> hero;
     in property <string> qbig;
     in property <string> qsub;
@@ -121,11 +128,12 @@ export global Cp {
 
 // input[type=range]: the slanted ticks of the progress line, filled with the accent up to the value, and a ring knob
 // leaning like the ticks (a soft halo under the mouse); saves when let go (dragging keeps its own value)
-component SSlider inherits Rectangle {
+export component SSlider inherits Rectangle {
     in property <float> value;
     in property <float> lo;
     in property <float> hi: 1;
     in property <float> step: 0.05;
+    in property <bool> ring;           // not a volume: the editor's line and round knob
     in property <length> track: 200px; // grows up to 420 px on a wide page
     out property <float> v: value;
     callback commit(float);
@@ -144,7 +152,8 @@ component SSlider inherits Rectangle {
         triggered => { root.settle = false; }
     }
     property <length> kx: 8px + (root.width - 16px) * root.frac;
-    ProgLine {
+    if root.ring: RoundTrack { y: 1px; frac: root.frac; lit: ta.has-hover || ta.pressed; }
+    if !root.ring: ProgLine {
         x: 0;
         y: 8px;
         width: root.width;
@@ -152,7 +161,7 @@ component SSlider inherits Rectangle {
         knob: root.kx;
     }
     // the knob: a parallelogram ring, 17 x 22 (its slant = the ticks')
-    if ta.has-hover || ta.pressed: Path {
+    if !root.ring && (ta.has-hover || ta.pressed): Path {
         x: root.kx - 8.5px;
         y: 1px;
         width: 17px;
@@ -165,7 +174,7 @@ component SSlider inherits Rectangle {
         stroke-line-join: round;
         fill: transparent;
     }
-    Path {
+    if !root.ring: Path {
         x: root.kx - 8.5px;
         y: 1px;
         width: 17px;
@@ -270,6 +279,7 @@ component SSelect inherits Rectangle {
 export component SDropLayer inherits Rectangle {
     // the list's FocusScope is destroyed when it closes - hand the keys back (Settings; the setup wizard keeps none)
     property <bool> is-open: SDrop.open;
+    Closing { open: root.is-open; }
     changed is-open => {
         if (!self.is-open) {
             Focus.back();
@@ -289,7 +299,8 @@ export component SDropLayer inherits Rectangle {
                 reject
             }
         }
-        list := Rectangle {
+        list := MenuIn {
+            up: !self.down;
             property <length> below: SDrop.by + SDrop.bh + 4px;
             // Echo's <select> list scrolls - below if it fits, else the side with more room, capped
             property <length> room-below: root.height - 8px - below;
@@ -299,7 +310,7 @@ export component SDropLayer inherits Rectangle {
             width: max(SDrop.bw, 200px, min(sel.preferred-width, 460px));
             height: max(48px, min(sel.preferred-height, down ? room-below : room-above));
             x: max(8px, min(SDrop.bx, root.width - self.width - 8px));
-            y: down ? below : max(8px, SDrop.by - self.height - 4px);
+            y: self.dy + (down ? below : max(8px, SDrop.by - self.height - 4px));
             background: T.panel;
             border-radius: T.r-l;
             border-width: 1phx;
@@ -307,6 +318,7 @@ export component SDropLayer inherits Rectangle {
             drop-shadow-blur: 30px;
             drop-shadow-offset-y: 10px;
             drop-shadow-color: #000000aa;
+            EdgeLight { radius: parent.border-radius; panel: T.panel; accent: T.accent; }
             TouchArea { }   // gaps between rows don't close it
             // wheel only (a drag-scroll Flickable delays the press on a row)
             Flickable {
@@ -335,19 +347,14 @@ component SSeg inherits Rectangle {
     in property <string> value;
     callback picked(string);
     height: 38px;
-    width: hl.preferred-width;
-    background: T.bg;
-    border-radius: T.r-m;
-    border-width: 1phx;
-    border-color: T.line;
-    hl := HorizontalLayout {
-        padding: T.inset;
-        spacing: 2px;
-        for o in root.opts: Rectangle {
+    width: sb.preferred-width;
+    sb := SegBox {
+        fill: T.bg;
+        for o in root.opts: SegPart {
             width: st.preferred-width + 28px;
-            border-radius: T.r-in;
-            background: o.value == root.value ? T.panel2 : transparent;
-            animate background { duration: 150ms; enabled: T.motion && !T.rgb-live; }
+            on: o.value == root.value;
+            hover: sta.has-hover;
+            picked: T.panel2;
             st := Text {
                 text: o.label;
                 font-size: T.fs-s;
@@ -524,7 +531,7 @@ export component RowView inherits TouchArea {
     property <length> desc-max: root.wide ? 640px : 100000px;
     // theme cards (13 Nov 2026): a fixed height, the mini preview 1.2x the old 200 px card's
     property <float> ts: 1.2;
-    property <bool> plain: r.kind != "ecplans" && r.kind != "seg" && r.kind != "presets" && r.kind != "themes" && r.kind != "usage" && r.kind != "game" && r.kind != "path" && r.kind != "info";
+    property <bool> plain: r.kind != "ecplans" && r.kind != "cardparts" && r.kind != "seg" && r.kind != "presets" && r.kind != "themes" && r.kind != "usage" && r.kind != "game" && r.kind != "path" && r.kind != "info";
     property <[color]> pal: [T.accent, #3ddc97, #4fb8f0, #f0a93a, #e0609e, #8a96a8, #f07a1a, #6a6ff0];
     // the hover light fades out over 180 ms (in over 70 ms), so moving down the list leaves a short trail - like the
     // site's preview, a bit shorter (7 Dec 2026)
@@ -561,7 +568,13 @@ export component RowView inherits TouchArea {
                 max-width: root.desc-max;
                 alignment: center;
                 spacing: 4px;
-                if root.r.label != "": Text {
+                if root.r.key == "invites": HorizontalLayout {
+                    alignment: start;
+                    spacing: 6px;
+                    Text { text: root.r.label; font-size: T.fs-m; font-weight: 600 + T.fw; color: T.text; }
+                    InviteHide { over: root.has-hover; }
+                }
+                if root.r.label != "" && root.r.key != "invites": Text {
                     text: root.r.label;
                     font-size: T.fs-m;
                     font-weight: 600 + T.fw;
@@ -604,12 +617,13 @@ export component RowView inherits TouchArea {
                 color: T.muted;
                 vertical-alignment: center;
             }
+            if root.r.key == "invites": InviteBadges { }
             if root.r.kind == "slider" || root.r.kind == "slider-dimsw": HorizontalLayout {
                 spacing: 14px;
                 alignment: end;
                 sl := SSlider {
                     y: (parent.height - self.height) / 2;
-                    track: root.tw;
+                    track: root.tw; ring: root.r.max > 2.01;
                     value: root.r.num;
                     lo: root.r.min;
                     hi: root.r.max;
@@ -651,7 +665,7 @@ export component RowView inherits TouchArea {
                 y: (parent.height - self.height) / 2;
                 text: Tr.t("Still");
                 on: root.r.on2;
-                tip: Tr.t("Draw one still picture, no animation");
+                tip: Tr.t("Shows one still picture instead of an animation");
                 toggled(v) => { S.set(root.r.key2, v ? "true" : "false"); }
             }
             if root.r.kind == "select" && root.r.key2 != "": SSwitch {
@@ -1015,51 +1029,44 @@ export component RowView inherits TouchArea {
         }
         }
         // .qseg presets
-        if root.r.kind == "presets": Rectangle {
+        if root.r.kind == "presets": SegBox {
             height: 58px;
-            background: T.bg;
-            border-radius: T.r-m;
-            border-width: 1phx;
-            border-color: T.line;
-            HorizontalLayout {
-                padding: T.inset;
-                spacing: 2px;
-                for o in root.r.opts: Rectangle {
-                    horizontal-stretch: 1;
-                    border-radius: T.r-in;
-                    background: o.value == root.r.value ? T.panel2 : transparent;
-                    animate background { duration: 150ms; enabled: T.motion && !T.rgb-live; }
-                    VerticalLayout {
-                        alignment: center;
-                        spacing: 2px;
-                        Text {
-                            text: o.label;
-                            font-size: T.fs-s;
-                            font-weight: 600 + T.fw;
-                            horizontal-alignment: center;
-                            color: o.value == root.r.value || pa.has-hover ? T.text : T.muted;
-                        }
-                        Text {
-                            text: o.sub;
-                            font-size: T.fs-xs;
-                            horizontal-alignment: center;
-                            color: o.value == root.r.value ? T.muted : T.dim;
-                        }
+            fill: T.bg;
+            for o in root.r.opts: SegPart {
+                horizontal-stretch: 1;
+                on: o.value == root.r.value;
+                hover: pa.has-hover;
+                picked: T.panel2;
+                VerticalLayout {
+                    alignment: center;
+                    spacing: 2px;
+                    Text {
+                        text: o.label;
+                        font-size: T.fs-s;
+                        font-weight: 600 + T.fw;
+                        horizontal-alignment: center;
+                        color: o.value == root.r.value || pa.has-hover ? T.text : T.muted;
                     }
-                    pa := TouchArea {
-                        mouse-cursor: pointer;
-                        clicked => { S.set("preset", o.value); }
+                    Text {
+                        text: o.sub;
+                        font-size: T.fs-xs;
+                        horizontal-alignment: center;
+                        color: o.value == root.r.value ? T.muted : T.dim;
                     }
                 }
-                if root.r.value == "": Rectangle {
-                    horizontal-stretch: 1;
-                    border-radius: T.r-m;
-                    background: T.accent.with-alpha(0.12);
-                    Text {
-                        text: Tr.t("Custom");
-                        font-size: T.fs-s;
-                        color: T.accent2;
-                    }
+                pa := TouchArea {
+                    mouse-cursor: pointer;
+                    clicked => { S.set("preset", o.value); }
+                }
+            }
+            if root.r.value == "": SegPart {
+                horizontal-stretch: 1;
+                on: true;
+                picked: T.accent.with-alpha(0.12);
+                Text {
+                    text: Tr.t("Custom");
+                    font-size: T.fs-s;
+                    color: T.accent2;
                 }
             }
         }
@@ -1209,14 +1216,14 @@ export component RowView inherits TouchArea {
             SCheck {
                 y: (parent.height - self.height) / 2;
                 text: Tr.t("Record");
-                tip: Tr.t("Off = Echo pauses recording while this game runs");
+                tip: Tr.t("When off, Echo pauses recording while this game runs");
                 on: root.r.on;
                 toggled(v) => { S.set("game_record:" + root.r.key, v ? "true" : "false"); }
             }
             SCheck {
                 y: (parent.height - self.height) / 2;
                 text: Tr.t("Own folder");
-                tip: Tr.t("Off = its clips go in the main folder");
+                tip: Tr.t("When off, its clips go in the main folder");
                 on: root.r.on2;
                 toggled(v) => { S.set("game_folder:" + root.r.key, v ? "true" : "false"); }
             }
@@ -1225,7 +1232,7 @@ export component RowView inherits TouchArea {
                 y: (parent.height - self.height) / 2;
                 small: true;
                 text: root.r.btn;
-                tip: Tr.t("Were these FiveM clips? Move them into the FiveM folder");
+                tip: Tr.t("If these are FiveM clips, move them into the FiveM folder");
                 clicked => { S.act(root.r.act2); }
             }
             Btn {
@@ -1276,6 +1283,12 @@ export component RowView inherits TouchArea {
         }
         // plain text (notes inside a box)
         if root.r.kind == "ecplans": PlansBox { }
+        if root.r.kind == "cardparts": CardBox {
+            title: root.r.label; said: root.r.sub; mode: root.r.value; own: root.r.on; strip: root.r.num; face: root.r.max; name: root.r.act; tint: root.r.tint; clip-name: root.r.vtext; clip-game: root.r.act2; clip-time: root.r.key2; clip-pic: root.r.icon;
+            has: root.r.opts.length > 5; who: root.r.opts[0].sub == "1"; game: root.r.opts[1].sub == "1"; time: root.r.opts[2].sub == "1"; about: root.r.opts[3].sub == "1"; follow: root.r.opts[4].sub == "1"; echo: root.r.opts[5].sub == "1";
+            part(k, v) => { S.set("co_part_" + k, v ? "true" : "false"); }
+            SSeg { opts: [{ value: "banner", label: Tr.t("My banner") }, { value: "colours", label: Tr.t("My colours") }, { value: "basic", label: Tr.t("Basic") }]; value: root.r.value; picked(v) => { S.set(root.r.key, v); } }
+        }
         if root.r.kind == "info": Rectangle {
         height: infol.preferred-height; // see the plain row
         infol := VerticalLayout {
@@ -1413,6 +1426,7 @@ component ColorPop inherits Rectangle {
     border-color: #ffffff20;
     drop-shadow-blur: 24px;
     drop-shadow-color: #000a;
+    EdgeLight { radius: parent.border-radius; panel: T.panel; accent: T.accent; }
     TouchArea { }
     // saturation (left -> right) / value (top -> bottom) square
     sq := Rectangle {
@@ -1586,11 +1600,8 @@ export component SettingsNav inherits Rectangle {
     }
     // Settings is on show
     in property <bool> shown;
-    // a click on an empty spot of the list leaves the search box (its outline goes) - Esc was the only way out.
-    // Only in Settings: this list lies over the clips list, which couldn't be clicked with this there all the time.
-    if root.shown: TouchArea {
-        clicked => { root.leave(); }
-    }
+    // a click on an empty spot of the list (lbox) leaves the search box - Esc was the only way out. It's hidden outside
+    // Settings, so the clips list under it can be clicked.
     // only the list slides and fades as a group. Discord under it fades by its colours instead: in a group that
     // fades, its line and text are drawn onto a picture first and back off it at the end, and that switch flickers.
     property <float> fade: root.shown ? 1 : 0;
@@ -1613,7 +1624,8 @@ export component SettingsNav inherits Rectangle {
             root.lit-step = root.lit-step == 1 ? 2 : 0;
         }
     }
-    Rectangle {
+    lbox := TouchArea {
+        clicked => { root.leave(); }
         x: root.shown ? 0px : 10px;
         width: parent.width;
         height: parent.height;
@@ -1662,7 +1674,7 @@ export component SettingsNav inherits Rectangle {
                     border-width: 1phx;
                     border-color: sq.has-focus ? T.accent : sqh.has-hover ? T.line.mix(T.text, 0.9) : T.line;
                     animate border-color { duration: 120ms; enabled: T.motion; }
-                    background: T.panel;
+                    background: T.panel.with-alpha(0.45);
                     Icon {
                         x: 10px;
                         y: (parent.height - self.height) / 2;
@@ -1681,13 +1693,7 @@ export component SettingsNav inherits Rectangle {
                         color: T.dim;
                         vertical-alignment: center;
                     }
-                    if sq.text == "" && !sq.has-focus: HorizontalLayout {
-                        x: parent.width - self.preferred-width - 7px;
-                        width: self.preferred-width;
-                        spacing: 3px;
-                        Kbd { y: (parent.height - self.height) / 2; text: "Ctrl"; }
-                        Kbd { y: (parent.height - self.height) / 2; text: "F"; }
-                    }
+                    FindKeys { x: parent.width - self.width - 7px; width: self.preferred-width; on: sq.text == "" && !sq.has-focus; }
                     sq := TextInput {
                         selection-background-color: T.accent.with-alpha(0.45);
                         selection-foreground-color: T.text;
@@ -1778,51 +1784,19 @@ export component SettingsNav inherits Rectangle {
             Rectangle { vertical-stretch: 1; }
         }
         }
-        // more rows above / below: a fade at that edge, and a thin bar (only when there is something to scroll)
-        if col.preferred-height > fl.height + 6px && fl.content-y < -1px: Rectangle {
-            y: 0;
-            height: 18px;
-            background: @linear-gradient(180deg, T.rail 0%, T.rail.with-alpha(0) 100%);
-        }
-        if col.preferred-height > fl.height + 6px && fl.content-y > fl.height - col.preferred-height + 1px: Rectangle {
-            y: fl.height - self.height;
-            height: 22px;
-            background: @linear-gradient(180deg, T.rail.with-alpha(0) 0%, T.rail 100%);
-        }
-        if col.preferred-height > fl.height + 6px: Rectangle {
-            property <length> room: col.preferred-height - fl.height;
-            property <length> bar-h: max(28px, self.height * fl.height / col.preferred-height);
-            // in the gap between the rows and the sidebar's line
-            x: parent.width + 3px;
-            width: 6px;
+        // more rows above / below: a soft edge there, and the slim bar on the sidebar's line
+        property <length> hidden: max(0px, col.preferred-height - fl.height);
+        SideFade { y: 0; top: true; more: -fl.content-y; }
+        SideFade { y: fl.height - self.height; more: lbox.hidden > 6px ? max(0px, lbox.hidden + fl.content-y) : 0px; }
+        if lbox.hidden > 6px: SideBar {
+            x: parent.width - 3px;
             y: 0;
             height: fl.height;
-            Rectangle {
-                x: 2px;
-                width: 3px;
-                y: (parent.height - parent.bar-h) * (-fl.content-y / max(1px, parent.room));
-                height: parent.bar-h;
-                border-radius: self.width / 2;
-                background: bta.has-hover || bta.pressed ? T.muted : T.line;
-            }
-            bta := TouchArea {
-                x: -4px;
-                width: 10px;
-                mouse-cursor: default;
-                property <length> y0;
-                property <length> c0;
-                pointer-event(e) => {
-                    if (e.kind == PointerEventKind.down) {
-                        self.y0 = self.mouse-y;
-                        self.c0 = fl.content-y;
-                    }
-                }
-                moved => {
-                    if (self.pressed) {
-                        fl.content-y = max(-parent.room, min(0px, self.c0 - (self.mouse-y - self.y0) * parent.room / max(1px, parent.height - parent.bar-h)));
-                    }
-                }
-            }
+            view: fl.height;
+            room: lbox.hidden;
+            pos: -fl.content-y;
+            near: lbox.has-hover;
+            go(p) => { fl.content-y = -p; }
         }
     }
     // Discord: one quiet line with its small logo (29 Nov 2026, was a purple card). Its line runs edge to edge
@@ -2050,7 +2024,8 @@ export component SettingsPage inherits Rectangle {
                     if S.hero: Rectangle { height: 22px; }
                     // 29 Nov 2026: no boxes - a group = its title (+ its button on the right), a hairline, then the rows
                     // with hairlines between them. Echo Cloud's title is violet. The Quality summary card above stays a card.
-                    for b[bi] in S.boxes: VerticalLayout {
+                    for b[bi] in S.boxes: group := VerticalLayout {
+                        Timer { interval: 60ms; running: S.at != "" && S.at == b.title; triggered => { S.at = ""; fl.content-y = min(0px, max(fl.height - fl.content-height, -(body.y + group.y))); } }
                         HorizontalLayout {
                             padding-top: bi == 0 && !S.hero ? 4px : 18px;
                             padding-bottom: 10px;
@@ -2097,6 +2072,8 @@ export component SettingsPage inherits Rectangle {
     }
     // Echo Profile: Discard / Save while something isn't saved (lib_profile.slint)
     if S.sec == "profile": ProfileBar { }
+    // a person's page over it (src/lib_profile.rs, mod page)
+    if Pg.open && S.sec == "profile": PageView { width: 100%; height: 100%; }
     // "Press keys…" - clicking anywhere else cancels (Echo); the wheel still scrolls under it
     if S.listening: TouchArea {
         clicked => { S.cancel-listen(); }

@@ -36,7 +36,7 @@
     };
   };
 
-  const CODES = ["pt", "de", "es", "fr", "tr", "ja", "da", "fo", "pl", "cs", "it", "lt", "lv", "nl", "no", "ru", "sv", "uk", "vi"];
+  const CODES = ["pt", "de", "es", "fr", "tr", "ja", "da", "fo", "pl", "cs", "it", "lt", "lv", "nl", "no", "ro", "ru", "sv", "uk", "vi"];
   const root = document.documentElement, KEY = "echo-lang";
   let code = "";
   try { code = localStorage.getItem(KEY) || ""; } catch { /* private window */ }
@@ -56,6 +56,15 @@
     e.preventDefault(); location.reload();
   });
   if (code === "en") return;
+  // links to the pages that exist in every language lead to this one's (21 Dec 2026; site.js does the same on the
+  // site's own pages)
+  addEventListener("DOMContentLoaded", () => {
+    for (const a of document.querySelectorAll("a[href^='/']")) {
+      if (a.closest(".langpop")) continue;
+      const u = new URL(a.href), p = u.pathname.replace(/^\/+|\/+$/g, "").replace(/\.html$/, "");
+      if (["", "download", "pricing", "vs-medal", "clip-games-on-linux"].includes(p)) a.setAttribute("href", `/${code}/${p}${u.search}${u.hash}`);
+    }
+  });
 
   const SKIP = "script,style,svg,textarea,[data-raw]", ATTRS = ["placeholder", "title", "aria-label", "data-tip"];
   window.echoSay = (table) => {
@@ -81,6 +90,7 @@
       const w = document.createTreeWalker(top, 5);
       for (let n = top; n; n = w.nextNode()) { if (n.nodeType === 3) word(n); else for (const a of ATTRS) if (n.hasAttribute(a)) attr(n, a); }
     };
+    window.echoSayNow = all;   // for a button that measures its new word (followfx.js): before the observer gets to it
     root.lang = code;
     new MutationObserver((list) => {
       for (const c of list) {

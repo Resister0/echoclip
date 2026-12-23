@@ -286,6 +286,8 @@ pub fn push(a: &AppWindow, e: &Editor) {
         g.set_tl_content(lay.h as f32);
     });
     crate::pl_zoom::ed_marks(&g, e); // bookmarks on the ruler
+    crate::pl_actions::keys_panel(a, e); // keys on clips in the Clip panel
+    crate::pl_actions::vertical_panel(a, e); // what belongs to 9:16 there
     g.set_total(e.total() as f32);
     g.set_pps(e.pps as f32);
     g.set_scroll(e.scroll as f32);
@@ -534,7 +536,7 @@ pub fn overlay_frame(a: &AppWindow, m: &crate::mpv::Mpv) {
         // the picture inside the OSD from the clip's shape (not mpv's margins: they move with the zoom preview)
         let ar = if e.h > 0 { e.w as f64 / e.h as f64 } else { 16.0 / 9.0 };
         let (cw, ch) = if ow / oh > ar { (oh * ar, oh) } else { (ow, ow / ar) };
-        e.geo = crate::editor::Geo { ow, oh, cx: (ow - cw) / 2.0, cy: (oh - ch) / 2.0, cw, ch, sf: if vw > 0.0 { ow / vw } else { 1.0 } };
+        e.geo = e.cam_layout(crate::editor::Geo { ow, oh, cx: (ow - cw) / 2.0, cy: (oh - ch) / 2.0, cw, ch, sf: if vw > 0.0 { ow / vw } else { 1.0 }, out: None }, crate::blur_gpu::gpu());
         if e.preview_fx(m) {
             OV_NEW.with(|o| o.set(true));
         }
@@ -543,6 +545,9 @@ pub fn overlay_frame(a: &AppWindow, m: &crate::mpv::Mpv) {
             let af = e.audio_lavfi();
             if af != e.last_af {
                 m.set("lavfi-complex", &af);
+                // the picture once went black after this (Windows, 21 Dec 2026): what decodes and in which format, for the next log
+                let v = |k: &str| m.val(k).unwrap_or_default();
+                elog(format!("editor: sound mix of {} pieces, picture {}x{}, decoder {} {}", e.p.audio.len(), v("osd-width"), v("osd-height"), v("hwdec-current"), v("video-params/pixelformat")));
                 e.last_af = af;
                 e.seek_out(m, true);
             }
@@ -896,6 +901,7 @@ pub fn close(a: &AppWindow, p: &Rc<RefCell<Player>>, force: bool) {
             m.set(k, "0");
         }
         crate::blur_gpu::off(m);
+        crate::ed_cam::keep_shape(None, m);
         if had_af {
             let pos = m.get_f64("time-pos").unwrap_or(0.0);
             m.set("lavfi-complex", "");
@@ -1003,7 +1009,7 @@ pub fn setup(app: &AppWindow, player: Rc<RefCell<Player>>, play: Rc<dyn Fn(i32)>
                     "menu" => {
                         // right-click: Echo's timeline menu for what's under the mouse
                         let t = ((cx - LP) / e.pps).clamp(0.0, e.total());
-                        let item = |label: &str, key: &str, act: String, off: bool| EdMenu { label: label.into(), key: key.into(), act: act.into(), off, sep: false };
+                        let item = |label: &str, key: &str, act: String, off: bool| EdMenu { label: label.into(), key: key.into(), icon: crate::ed_lanes::menu_icon(&act).into(), act: act.into(), off, sep: false };
                         let sep = || EdMenu { sep: true, ..Default::default() };
                         let mut items: Vec<EdMenu> = vec![];
                         match e.tl_hit(cx, y as f64) {
@@ -1033,7 +1039,7 @@ pub fn setup(app: &AppWindow, player: Rc<RefCell<Player>>, play: Rc<dyn Fn(i32)>
                                 if matches!(k, 's' | 'o') { items.push(sep()); items.extend(e.lane_menu(y as f64).into_iter().map(|(l, k)| item(l, "", k, false))); }
                                 if k == 'a' {
                                     items.push(sep());
-                                    items.push(item(if e.p.audio[i].mute { "Unmute" } else { "Mute" }, "", "audmute".into(), false));
+                                    items.push(item(if e.p.audio[i].mute { "Unmute" } else { "Mute" }, "M", "audmute".into(), false));
                                 }
                                 if k == 't' && !e.p.texts[i].cap {
                                     items.push(item("Duplicate", "Ctrl+D", "dup".into(), false));
@@ -1065,6 +1071,7 @@ pub fn setup(app: &AppWindow, player: Rc<RefCell<Player>>, play: Rc<dyn Fn(i32)>
                     }
                     k => {
                         let playing = e.playing;
+                        if k == "down" || k == "cdown" || k == "sdown" { crate::ed_play::scrub_down(playing); }
                         if (k == "down" || k == "cdown" || k == "sdown") && playing {
                             if let Some(m) = p.borrow().mpv.as_ref() {
                                 e.pause(m);
@@ -1078,6 +1085,7 @@ pub fn setup(app: &AppWindow, player: Rc<RefCell<Player>>, play: Rc<dyn Fn(i32)>
                 with_ed(|e| {
                     // a play head drag: a quick seek, and only the clock is updated on screen (ed_play.rs)
                     let head = crate::ed_play::head_moved(&ds, &p, e, &kind, sk);
+                    if crate::ed_play::scrub(&kind, matches!(e.drag, Some(crate::editor::Drag::Head))) { if let Some(m) = p.borrow().mpv.as_ref() { e.play(m); } push(&a, e); }
                     if ui {
                         if head {
                             time(&a, e);
@@ -2123,6 +2131,13 @@ fn set(a: &AppWindow, p: &Rc<RefCell<Player>>, key: &str, val: &str) {
                 }
                 preview_volume(p, e);
             }
+            k if crate::ed_keys::Part::parse(k).is_some() => {
+                let part = crate::ed_keys::Part::parse(k).unwrap_or(crate::ed_keys::Part::On);
+                live(e);
+                crate::ed_keys::set(e, part, val);
+                if part != crate::ed_keys::Part::SizeLive { commit(e); }
+            }
+            k if crate::ed_vertical::set(e, k, val) => {}
             "mute" => {
                 e.push_hist();
                 e.p.mute = val == "1";
@@ -2137,6 +2152,9 @@ fn set(a: &AppWindow, p: &Rc<RefCell<Player>>, key: &str, val: &str) {
         }
         push(a, e);
     });
+    // the separated-audio mix reaches mpv in the next drawn frame (overlay_frame): on a paused clip nothing may be
+    // drawn after a slider is let go, so a new volume waited for the next play (21 Dec 2026)
+    a.window().request_redraw();
     if let Some(m) = msg {
         toast(a, m);
     }
@@ -2184,6 +2202,8 @@ fn key(a: &AppWindow, p: &Rc<RefCell<Player>>, t: &str, ctrl: bool, shift: bool,
         "zoomfx"
     } else if lower == "f" {
         "freeze"
+    } else if lower == "m" {
+        "audmute"
     } else if lower == "u" {
         "audio-sep"
     } else if lower == "i" {

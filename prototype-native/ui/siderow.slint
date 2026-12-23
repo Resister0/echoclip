@@ -1,0 +1,446 @@
+// The sidebar's clips list: its rows, the light on the open one, and the slim bar the sidebar's lists, the clips, the
+// screenshots and the Community pages scroll with.
+import { T, Icon } from "theme.slint";
+import { Tr } from "i18n.slint";
+import { CDrag } from "library.slint";
+import { DropG } from "drop.slint";
+import { FolderMenu } from "foldmenu.slint";
+import { Focus } from "focus.slint";
+
+// inline folder name box in the sidebar: rename a folder / a new (sub-)folder
+export global FEdit {
+    in-out property <string> rename;     // folder being renamed ("" = none)
+    in-out property <bool> new-on;       // the "new folder" box is open...
+    in-out property <string> parent;     // ...under this folder ("" = top level)
+    in-out property <string> hover;      // real folder under the mouse (F2 = rename it)
+}
+
+// a sidebar folder being dragged (onto another folder = sub-folder, between siblings = reorder)
+export global FDrag {
+    in-out property <bool> on;
+    in-out property <string> src;
+    in-out property <string> label;
+    in-out property <bool> sub;          // the dragged folder is a sub-folder (may go back to the top level)
+    in-out property <length> px;         // mouse, window coordinates
+    in-out property <length> py;
+    in-out property <string> target;     // folder under the mouse
+    in-out property <string> zone;       // "into" / "before" / "after" / "top" / ""
+}
+
+// Which of the seven shapes the light takes: another one on each click, never the same twice in a row
+global Flames {
+    out property <[image]> pics: [
+        @image-url("flame/0.png"), @image-url("flame/1.png"), @image-url("flame/2.png"), @image-url("flame/3.png"),
+        @image-url("flame/4.png"), @image-url("flame/5.png"), @image-url("flame/6.png")
+    ];
+    in-out property <int> last;
+    public function next() -> int {
+        self.last = mod(self.last + 1 + mod(floor(animation-tick() / 1ms), 6), 7);
+        return self.last;
+    }
+}
+
+// The light on the open row: streaks that shoot out from the window's edge and settle, and draw back when another row is
+// opened. Each picture (ui/flame) has 16 steps of the streaks moving to the right, 7.35 px a step; the last one is the light at
+// rest, so nothing is drawn again once it stands still. Between two steps both pictures move along, so the streaks glide:
+// only fading from one to the next doubled their edges, and it looked like flicker.
+component RowLight inherits Rectangle {
+    in property <bool> on;
+    in property <bool> two;   // a game: the two colours of its icon
+    in property <color> a;
+    in property <color> b;
+    property <int> pick;
+    property <brush> ink: root.two ? @linear-gradient(90deg, root.a 30%, root.b 50%) : @linear-gradient(90deg, root.a 0%, root.b 100%);
+    // on the light theme the same strength looks washed out
+    property <float> most: T.rail.to-hsv().value > 0.5 ? 0.55 : root.two ? 0.33 : 0.34;
+    property <float> grow: root.on ? 1 : 0;
+    animate grow { delay: root.on ? 70ms : 0ms; duration: root.on ? 520ms : 240ms; easing: root.on ? cubic-bezier(0.16, 0.8, 0.24, 1) : cubic-bezier(0.4, 0, 0.8, 0.6); enabled: T.motion; }
+    property <float> step: root.on ? 15 : 0;
+    animate step { delay: root.on ? 0ms : 260ms; duration: root.on ? 1300ms : 1ms; easing: cubic-bezier(0.25, 1, 0.5, 1); enabled: T.motion; }
+    property <int> s0: min(15, floor(root.step));
+    property <float> part: root.step - root.s0;
+    property <length> wide: root.width * (0.27 + 0.73 * root.grow);
+    property <length> stride: 7.35px * root.wide / 262px;
+    init => { if (root.on) { root.pick = Flames.next(); } }
+    changed on => { if (root.on) { root.pick = Flames.next(); } }
+    if root.grow > 0.01: Image {
+        x: root.stride * root.part;
+        width: root.wide;
+        height: root.height;
+        source: Flames.pics[root.pick];
+        source-clip-y: root.s0 * 58;
+        source-clip-height: 58;
+        image-fit: fill;
+        colorize: root.ink;
+        opacity: root.most * root.grow * (1 - root.part);
+    }
+    // the few pixels the first picture leaves free at the edge: its own first ones, drawn wider
+    if root.grow > 0.01 && root.part > 0.02: Image {
+        x: 0;
+        width: root.stride * root.part;
+        height: root.height;
+        source: Flames.pics[root.pick];
+        source-clip-y: root.s0 * 58;
+        source-clip-width: 2;
+        source-clip-height: 58;
+        image-fit: fill;
+        colorize: root.a;
+        opacity: root.most * root.grow * (1 - root.part);
+    }
+    if root.grow > 0.01 && root.part > 0.02: Image {
+        x: root.stride * (root.part - 1);
+        width: root.wide;
+        height: root.height;
+        source: Flames.pics[root.pick];
+        source-clip-y: min(15, root.s0 + 1) * 58;
+        source-clip-height: 58;
+        image-fit: fill;
+        colorize: root.ink;
+        opacity: root.most * root.grow * root.part;
+    }
+}
+
+// The thin line at the window's edge next to the open row; it slides over when another row is opened
+export component RowEdge inherits Image {
+    in property <bool> shown;
+    in property <bool> slide;   // only after a click: in a window that changes size it stays with its row
+    width: 46px;
+    source: @image-url("flame/edge.png");
+    image-fit: fill;
+    opacity: root.shown ? 1 : 0;
+    animate opacity { duration: 240ms; enabled: T.motion; }
+    animate y { duration: root.slide ? 320ms : 0ms; easing: cubic-bezier(0.3, 0.8, 0.2, 1); enabled: T.motion; }
+    animate colorize { duration: 320ms; enabled: T.motion && !T.rgb-live; }
+}
+
+// The bar of a list that has more than fits: a line with soft ends (in the sidebar on its own line), faint, and only there
+// while the mouse is on the list (`near`; the big pages always have it). `pos` = how far the list is scrolled.
+export component SideBar inherits Rectangle {
+    in property <length> view;    // the height that shows
+    in property <length> room;    // how far it can scroll
+    in property <length> pos;
+    in property <bool> near;      // the mouse is on the list
+    callback go(length);
+    in property <length> least: 44px;
+    in property <length> soft: self.bar-h / 4; // how long each end fades
+    in property <bool> rail;                  // a faint line under it, where there is no edge for it to sit on
+    property <length> bar-h: max(root.least, root.view * root.view / max(1px, root.view + root.room));
+    width: 15px;
+    if root.rail: Rectangle {
+        x: 13px;
+        width: 1phx;
+        background: @linear-gradient(180deg, T.line.with-alpha(0) 0%, T.line 8%, T.line 92%, T.line.with-alpha(0) 100%);
+    }
+    Rectangle {
+        x: 12px;
+        width: 3px;
+        y: (root.view - root.bar-h) * root.pos / max(1px, root.room);
+        height: root.bar-h;
+        border-radius: self.width / 2;
+        property <color> c: T.muted.mix(T.dim, 0.25);
+        background: @linear-gradient(180deg, self.c.with-alpha(0) 0%, self.c root.soft / root.bar-h * 100%, self.c 100% - root.soft / root.bar-h * 100%, self.c.with-alpha(0) 100%);
+        opacity: ta.has-hover || ta.pressed ? 0.95 : root.near ? 0.5 : 0;
+        animate opacity { duration: 220ms; enabled: T.motion; }
+    }
+    ta := TouchArea {
+        mouse-cursor: default;
+        property <length> y0;
+        property <length> p0;
+        // the clips list learns its real height while it scrolls: go on from here, so the clips don't jump
+        property <length> room: root.room;
+        changed room => {
+            if (self.pressed) {
+                self.y0 = self.mouse-y;
+                self.p0 = root.pos;
+            }
+        }
+        pointer-event(e) => {
+            if (e.kind == PointerEventKind.down) {
+                self.y0 = self.mouse-y;
+                self.p0 = root.pos;
+            }
+        }
+        moved => {
+            if (self.pressed) {
+                root.go(max(0px, min(root.room, self.p0 + (self.mouse-y - self.y0) * root.room / max(1px, root.view - root.bar-h))));
+            }
+        }
+    }
+}
+
+// The same bar for a whole page, at its right side: always faintly there
+export component PageBar inherits SideBar {
+    in property <length> page;    // how high the page is
+    in property <length> all;     // how high everything on it is
+    y: 6px;
+    height: root.page - 12px;
+    view: root.height;
+    room: max(0px, root.all - root.page);
+    near: true;
+    rail: true;
+    least: 72px;
+    soft: 14px;
+    visible: root.room > 1px;
+}
+
+// Over the logo and the name in the top bar: a click opens Home, like on the website; holding and moving still drags the window
+export component HomeMark inherits TouchArea {
+    in property <bool> frame;     // Echo draws the window's own bar
+    callback home;
+    callback drag;
+    height: 52px;
+    mouse-cursor: pointer;
+    accessible-role: button;
+    accessible-label: Tr.t("Home");
+    accessible-action-default => { root.home(); }
+    clicked => { root.home(); }
+    moved => {
+        if (self.pressed && root.frame && (abs(self.mouse-x - self.pressed-x) > 4px || abs(self.mouse-y - self.pressed-y) > 4px)) {
+            root.drag();
+        }
+    }
+}
+
+// Soft edges of a list that has more above or below, so a cut row never sits right under the pages row
+export component SideFade inherits Rectangle {
+    in property <bool> top;
+    in property <length> more;    // how much is hidden at this end
+    height: 28px;
+    visible: root.more > 0px;
+    opacity: min(1, root.more / 28px);
+    background: root.top ? @linear-gradient(180deg, T.rail 0%, T.rail.with-alpha(0) 100%) : @linear-gradient(180deg, T.rail.with-alpha(0) 0%, T.rail 100%);
+}
+
+// One row of the clips list: a clip filter, a folder or a tag. A plain icon and a word; the open row is the one with the
+// light (21 Dec 2026, it had a box with a tile before).
+export component NavBtn inherits Rectangle {
+    in property <string> label;
+    in property <string> icon;
+    in property <string> count;
+    in property <string> initial;
+    in property <bool> has-img;
+    in property <image> img;
+    in property <bool> on;
+    in property <bool> lit;               // the game icon's two strongest colours, for the light (navlight.rs)
+    in property <color> lit-a;
+    in property <color> lit-b;
+    in property <int> depth;
+    // folder rows: drag to move / reorder
+    in property <string> folder;
+    in property <bool> drag-ok;
+    in property <string> drop;
+    in property <bool> menu-ok;           // folder rows: right-click menu
+    in property <bool> menu-real;         // a real folder (not only a name prefix)
+    in property <bool> menu-empty;        // no clips inside: Delete is offered
+    in property <[string]> merge-to;      // "Merge into <folder>" items
+    in property <bool> card-drop;         // a dragged CARD may be dropped here (folders + "All clips")
+    callback clicked;
+    callback drag-start();
+    callback drag-end();
+    callback folder-act(string);          // "new" / "rename" / "delete" / "open" / "notreal"
+    callback renamed(string);
+    property <bool> dragged;
+    property <length> rel: FDrag.py - self.absolute-position.y;
+    property <bool> over: FDrag.on && root.drop != "" && root.rel >= 0 && root.rel < self.height
+        && FDrag.px >= self.absolute-position.x && FDrag.px < self.absolute-position.x + self.width;
+    property <string> zone: !root.over ? "" : root.drop == "into" ? "into" : root.rel < self.height / 2 ? "before" : "after";
+    // a card dragged over this row
+    property <bool> card-over: CDrag.on && root.card-drop && CDrag.py >= self.absolute-position.y && CDrag.py < self.absolute-position.y + self.height
+        && CDrag.px >= self.absolute-position.x && CDrag.px < self.absolute-position.x + self.width;
+    // files from Explorer dragged over this row (drop.rs reads DropG.folder on the drop)
+    property <bool> file-over: DropG.on && root.card-drop && DropG.py >= self.absolute-position.y && DropG.py < self.absolute-position.y + self.height
+        && DropG.px >= self.absolute-position.x && DropG.px < self.absolute-position.x + self.width;
+    changed file-over => {
+        if (self.file-over) {
+            DropG.folder = root.folder;
+            DropG.hit = true;
+        } else if (DropG.hit && DropG.folder == root.folder) {
+            DropG.hit = false;
+        }
+    }
+    changed card-over => {
+        if (self.card-over) {
+            CDrag.target = root.folder;
+            CDrag.target-label = root.folder == "" ? "the main folder" : root.folder;
+            CDrag.hit = true;
+        } else if (CDrag.hit && CDrag.target == root.folder) {
+            CDrag.hit = false;
+        }
+    }
+    changed zone => {
+        if (root.zone != "") {
+            FDrag.target = root.folder;
+            FDrag.zone = root.zone;
+        } else if (FDrag.target == root.folder) {
+            FDrag.target = "";
+            FDrag.zone = "";
+        }
+    }
+    opacity: FDrag.on && FDrag.src == root.folder && root.folder != "" ? 0.45 : 1;
+    height: 40px;
+    border-radius: T.r-m;
+    border-width: 1phx;
+    // a box only while something is dragged onto the row
+    background: zone == "into" || card-over ? T.accent.with-alpha(0.16) : transparent;
+    border-color: zone == "into" || card-over ? T.accent : transparent;
+    animate background, border-color { duration: 200ms; enabled: T.motion && !T.rgb-live; }
+    // the icon and the word fade together, a little quicker than the light
+    property <bool> hov: ta.has-hover && !FDrag.on;
+    property <color> word: root.on ? T.text : root.hov ? T.text.mix(T.muted, 0.65) : T.muted;
+    animate word { duration: 240ms; easing: ease-out; enabled: T.motion && !T.rgb-live; }
+    property <color> ink: root.on ? T.text : root.hov ? T.text.mix(T.muted, 0.65) : T.muted.mix(T.dim, 0.6);
+    animate ink { duration: 240ms; easing: ease-out; enabled: T.motion && !T.rgb-live; }
+    RowLight {
+        x: -12px;
+        y: -9px;
+        width: 262px;
+        height: parent.height + 18px;
+        on: root.on;
+        two: root.lit;
+        a: root.lit ? root.lit-a : T.accent;
+        b: root.lit ? root.lit-b : T.accent.mix(#4f7bff, 0.6);
+    }
+    ta := TouchArea {
+        mouse-cursor: root.dragged ? MouseCursor.grabbing : MouseCursor.pointer;
+        changed has-hover => {
+            if (self.has-hover && root.menu-real) {
+                FEdit.hover = root.folder;
+            } else if (!self.has-hover && FEdit.hover == root.folder) {
+                FEdit.hover = "";
+            }
+        }
+        pointer-event(e) => {
+            if (e.button == PointerEventButton.left && e.kind == PointerEventKind.down) {
+                root.dragged = false;
+            }
+            if (e.button == PointerEventButton.left && e.kind == PointerEventKind.up && root.dragged) {
+                root.drag-end();
+            }
+            // right-click = the folder menu at the mouse
+            if (e.button == PointerEventButton.right && e.kind == PointerEventKind.up && root.menu-ok) {
+                fm.open(self.absolute-position.x + self.mouse-x, self.absolute-position.y + self.mouse-y);
+            }
+        }
+        moved => {
+            if (self.pressed && root.drag-ok) {
+                if (!root.dragged && (abs(self.mouse-y - self.pressed-y) > 6px || abs(self.mouse-x - self.pressed-x) > 6px)) {
+                    root.dragged = true;
+                    root.drag-start();
+                }
+                if (root.dragged) {
+                    FDrag.px = self.absolute-position.x + self.mouse-x;
+                    FDrag.py = self.absolute-position.y + self.mouse-y;
+                }
+            }
+        }
+        clicked => {
+            if (!root.dragged) {
+                root.clicked();
+            }
+        }
+    }
+    // Echo's folderCtx: right-click a folder - Echo's own dark menu (foldmenu.slint), opened by ta
+    fm := FolderMenu {
+        real: root.menu-real;
+        empty: root.menu-empty;
+        merge-to: root.merge-to;
+        act(k) => { root.folder-act(k); }
+    }
+    // reorder: a line where the folder would land
+    if root.zone == "before" || root.zone == "after": Rectangle {
+        x: 10px + (root.depth > 0 ? 15px + (root.depth - 1) * 16px : 0px);
+        y: root.zone == "before" ? -2px : parent.height - 1px;
+        width: parent.width - self.x - 6px;
+        height: 3px;
+        border-radius: self.height / 2;
+        background: T.accent;
+    }
+    HorizontalLayout {
+        padding-left: 13px + (root.depth > 0 ? 15px + (root.depth - 1) * 16px : 0px);
+        padding-right: 13px;
+        spacing: 14px;
+        Rectangle {
+            width: 20px;
+            if root.has-img: Image {
+                width: 20px;
+                height: 20px;
+                source: root.img;
+                image-fit: contain;
+            }
+            if root.initial == "#" && !root.has-img: Text {
+                text: "#";
+                font-size: T.fs-l;
+                font-weight: 600 + T.fw;
+                color: root.ink;
+            }
+            if root.initial != "#" && !root.has-img: Icon {
+                width: root.depth > 0 ? 17px : 20px;
+                height: self.width;
+                commands: root.icon;
+                stroke: root.ink;
+            }
+        }
+        if FEdit.rename != root.folder || root.folder == "": Text {
+            text: root.label;
+            vertical-alignment: center;
+            font-size: T.fs-m;
+            font-weight: 500 + T.fw;
+            overflow: elide;
+            horizontal-stretch: 1;
+            color: root.word;
+        }
+        if FEdit.rename == root.folder && root.folder != "": Rectangle {
+            horizontal-stretch: 1;
+            y: (parent.height - self.height) / 2;
+            height: 28px;
+            border-radius: T.r-s;
+            border-width: 1phx;
+            border-color: T.accent;
+            background: T.bg;
+            property <bool> done;
+            rn := TextInput {
+                selection-background-color: T.accent.with-alpha(0.45);
+                selection-foreground-color: T.text;
+                x: 8px;
+                width: parent.width - 16px;
+                text: root.label;
+                font-size: T.fs-m;
+                color: T.text;
+                vertical-alignment: center;
+                single-line: true;
+                init => {
+                    self.focus();
+                    self.select-all();
+                }
+                accepted => {
+                    parent.done = true;
+                    root.renamed(self.text);
+                    FEdit.rename = "";
+                    Focus.back(); // the box goes away, the keys go back to the page
+                }
+                key-pressed(e) => {
+                    if (e.text == Key.Escape) {
+                        parent.done = true;
+                        FEdit.rename = "";
+                        Focus.back();
+                        return accept;
+                    }
+                    reject
+                }
+                changed has-focus => {
+                    if (!self.has-focus && !parent.done) {
+                        parent.done = true;
+                        root.renamed(self.text);
+                        FEdit.rename = "";
+                    }
+                }
+            }
+        }
+        if count != "": Text {
+            text: root.count;
+            vertical-alignment: center;
+            font-size: T.fs-s;
+            color: on ? T.muted : T.dim;
+        }
+    }
+}

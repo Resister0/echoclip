@@ -34,8 +34,9 @@ fn linux_buffer_dir(cache: Option<std::ffi::OsString>, home: Option<std::ffi::Os
 /// Bytes the replay buffer takes: its length at the highest bitrate plus the sound tracks, with room to spare
 /// (segments are cut on key frames, the oldest one goes only after the next is done).
 pub fn buffer_need(secs: u32, video_mbps: u32, tracks: u32) -> u64 {
-    // each sound track is AAC at about 192 kb/s
-    let bits_per_s = video_mbps as u64 * 1_000_000 + tracks as u64 * 192_000;
+    // the sound is raw in the buffer (since 9 Nov 2026): about 2.3 Mb/s a track with its packets, silent or not. Until
+    // 22 Dec 2026 I counted it as AAC, 330 MB too little for 3 minutes with 7 tracks
+    let bits_per_s = video_mbps as u64 * 1_000_000 + tracks as u64 * 2_300_000;
     let bytes = secs as u64 * bits_per_s / 8;
     bytes + bytes / 4 + 64 * 1024 * 1024
 }
@@ -91,7 +92,7 @@ mod tests {
     fn the_testers_pc_gets_a_warning() {
         // 3 minutes at 67 Mbps, 7 tracks: about 1.5 GB of video + room
         let need = buffer_need(180, 67, 7);
-        assert!(need > 1_500_000_000 && need < 2_100_000_000, "{need}");
+        assert!(need > 2_300_000_000 && need < 2_700_000_000, "{need}");
         let w = warning("Drive C:", 1_000_000_000, need, None, "Drive C:").unwrap();
         assert!(w.starts_with("Drive C: is full (1.0 GB free)"), "{w}");
     }

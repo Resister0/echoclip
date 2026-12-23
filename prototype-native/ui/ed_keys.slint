@@ -1,0 +1,36 @@
+// Keys on clips in the editor's Clip panel (22 Dec 2026): show them or not, on which side, how big. Only there when the
+// open clip noted keys. src/ed_keys.rs draws them on the preview and into the export; the values go through Ed.set.
+import { T } from "theme.slint";
+import { Tr } from "i18n.slint";
+import { ESlider, SwitchRow, Val } from "edpanel.slint";
+import { SegBox } from "segs.slint";
+import { Seg } from "cloud.slint";
+
+export global EdKeys {
+    in property <bool> has;     // the clip has keys
+    in property <bool> on: true;
+    in property <string> side: "l"; // "l" left, "c" middle, "r" right
+    in property <float> size: 1;
+}
+
+export component KeysBox inherits VerticalLayout {
+    callback set(string, string);
+    spacing: 8px;
+    padding-top: 4px;
+    SwitchRow { text: Tr.t("Keys on clips"); on: EdKeys.on; toggled => { root.set("keys-on", EdKeys.on ? "0" : "1"); } }
+    if EdKeys.on: SegBox {
+        Seg { text: Tr.t("Left side"); on: EdKeys.side == "l"; clicked => { root.set("keys-side", "l"); } }
+        Seg { text: Tr.t("Middle"); on: EdKeys.side == "c"; clicked => { root.set("keys-side", "c"); } }
+        Seg { text: Tr.t("Right side"); on: EdKeys.side == "r"; clicked => { root.set("keys-side", "r"); } }
+    }
+    if EdKeys.on: Val { text: Tr.t("Size"); value: round(EdKeys.size * 100) + "%"; }
+    if EdKeys.on: ESlider {
+        value: EdKeys.size;
+        lo: 0.6;
+        hi: 1.6;
+        step: 0.05;
+        moved(v) => { root.set("keys-size-live", v); }
+        commit(v) => { root.set("keys-size", v); }
+        reset => { root.set("keys-size", "1"); }
+    }
+}

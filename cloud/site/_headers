@@ -17,7 +17,9 @@
   Cache-Control: no-store
   X-Robots-Tag: noindex
 
-# images and icons change rarely (og.png and the screenshot are versioned with ?v= in the pages): browsers keep them a day
+# images and icons change rarely (og-card.jpg and the screenshot are versioned with ?v= in the pages): browsers keep them a day
+/og-card.jpg
+  Cache-Control: public, max-age=86400
 /og.png
   Cache-Control: public, max-age=86400
 /screenshots/*

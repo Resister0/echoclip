@@ -6,6 +6,7 @@ use super::*;
 
 /// the clip at `path` isn't the one with signature `sig` ("size:change time") any more, or it's gone
 pub(super) fn changed(path: &str, sig: &str) -> bool {
+    let sig = sig.strip_suffix(":1440").unwrap_or(sig); // (a copy that keeps 1440p says so at the end)
     fs::metadata(path).ok().map(|m| format!("{}:{}", m.len(), mtime_secs(Path::new(path)))).as_deref() != Some(sig)
 }
 
@@ -50,6 +51,7 @@ mod tests {
         let p = clip.to_string_lossy().to_string();
         let sig = format!("1000:{}", mtime_secs(&clip));
         assert!(!changed(&p, &sig), "the clip that went up");
+        assert!(!changed(&p, &format!("{sig}:1440")), "with a copy that keeps 1440p");
         fs::write(&clip, vec![0u8; 600]).unwrap(); // trimmed in place
         assert!(changed(&p, &sig), "trimmed: it goes up and ends the swap");
         let _ = fs::remove_dir_all(&d);

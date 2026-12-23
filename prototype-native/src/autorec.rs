@@ -1,6 +1,9 @@
 //! "Record whole games" (Settings > Quality > Recording): Record starts by itself when a game opens and saves when the
 //! game closes, while the clip keys keep working. Only a Record it started itself is stopped - one started with the
-//! key or button stays yours. The watch loop asks `step` every 3 s; `act` does what it says.
+//! key or button stays yours. It can wait a while first ("Wait before recording"), so a game that's only opened for a moment
+//! isn't recorded. The watch loop asks `step` every 3 s; `act` does what it says.
+
+use std::time::Instant;
 
 #[derive(Debug, PartialEq)]
 pub enum Act {
@@ -20,9 +23,19 @@ pub struct AutoRec {
     /// the game whose Record was stopped by hand: not started again until that game closes
     skip: Option<String>,
     gone: u32,
+    /// the open game and when it was first seen
+    since: Option<(String, Instant)>,
 }
 
 impl AutoRec {
+    /// the open game has been open for the time from the settings
+    pub fn waited(&mut self, game: Option<&str>, now: Instant, wait_s: u32) -> bool {
+        if self.since.as_ref().map(|s| s.0.as_str()) != game {
+            self.since = game.map(|g| (g.to_string(), now));
+        }
+        self.since.as_ref().is_some_and(|s| now.saturating_duration_since(s.1).as_secs() >= wait_s as u64)
+    }
+
     /// `on` = the setting, `game` = the open game, `ready` = the recorder runs and isn't paused, `running` = a Record runs
     pub fn step(&mut self, on: bool, game: Option<&str>, ready: bool, running: bool) -> Act {
         if self.skip.is_some() && self.skip.as_deref() != game {
@@ -63,7 +76,8 @@ pub fn act(a: Act) {
     use crate::rec_core::{do_session, rec_for_recording};
     let running = || rec_for_recording().is_some_and(|r| r.session_secs().is_some());
     match a {
-        Act::Start if !running() => {
+        // (one started with the key or button may still be starting: a second press would call it off)
+        Act::Start if !running() && !echo_core::recorder::recstart::starting() => {
             let _ = do_session();
         }
         Act::Stop => {
@@ -106,6 +120,29 @@ mod tests {
         assert_eq!(a.step(true, None, true, true), Act::Nothing);
         assert_eq!(a.step(true, None, true, true), Act::Stop);
         assert_eq!(a.step(true, None, true, false), Act::Nothing);
+    }
+
+    #[test]
+    fn waits_before_it_records() {
+        let (mut a, t0) = (AutoRec::default(), Instant::now());
+        // every 3 s like the watch loop; true = a Record started on that look
+        let mut look = |s: u64, game: Option<&str>, wait: u32, running: bool| {
+            let on = a.waited(game, t0 + std::time::Duration::from_secs(s), wait);
+            a.step(on, game, true, running)
+        };
+        assert_eq!(look(0, Some("CS2"), 30, false), Act::Nothing);
+        assert_eq!(look(27, Some("CS2"), 30, false), Act::Nothing);
+        // closed before the time was up, another one opened: its time starts anew
+        assert_eq!(look(30, None, 30, false), Act::Nothing);
+        assert_eq!(look(33, Some("Dota 2"), 30, false), Act::Nothing);
+        assert_eq!(look(60, Some("Dota 2"), 30, false), Act::Nothing);
+        assert_eq!(look(63, Some("Dota 2"), 30, false), Act::Start);
+        // a longer wait picked while it records doesn't end it; the game closing does
+        assert_eq!(look(66, Some("Dota 2"), 300, true), Act::Nothing);
+        assert_eq!(look(69, None, 300, true), Act::Nothing);
+        assert_eq!(look(72, None, 300, true), Act::Stop);
+        // no wait: on the first look, as before
+        assert_eq!(look(75, Some("CS2"), 0, false), Act::Start);
     }
 
     #[test]

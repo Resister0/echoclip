@@ -45,9 +45,10 @@ export async function textOf(row, b, check, at, known = async () => "") {
   }
   return { set };
 }
-export async function saveText(env, id, set) {
+/// the write for that, as a list for the batch it goes with (empty = nothing changed)
+export function textSave(env, id, set) {
   const k = Object.keys(set);
-  if (k.length) await env.DB.prepare(`UPDATE shares SET ${k.map((x) => `${x} = ?`).join(", ")} WHERE id = ?`).bind(...k.map((x) => set[x]), id).run();
+  return k.length ? [env.DB.prepare(`UPDATE shares SET ${k.map((x) => `${x} = ?`).join(", ")} WHERE id = ?`).bind(...k.map((x) => set[x]), id)] : [];
 }
 /// the description for the clip's page: plain text, the line breaks kept
 export const aboutHtml = (row, esc) => (row.about ? `<p class="abt" data-raw dir="auto">${esc(row.about).replace(/\n/g, "<br>")}</p>` : "");

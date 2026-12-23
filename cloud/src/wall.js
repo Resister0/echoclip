@@ -1,7 +1,7 @@
 // The comment wall on a profile page. Its comments live in the same table as clip comments, at "@" + the owner's user
 // id, so reports, the word list, moderators' hiding, blocks and deleting an account work the same for both.
 // The owner picks who can write: nobody (the wall is off, the start), people they follow, or everybody.
-import { addComment, commentList } from "./social.js";
+import { addComment, commentList, withStop } from "./social.js";
 
 /// profiles.wall: 0 = off, 1 = everybody, 2 = people I follow
 export const WALL_COLUMNS = [["wall", "INTEGER NOT NULL DEFAULT 0"]];
@@ -23,13 +23,14 @@ const wallOf = (env, handle) => env.DB.prepare("SELECT user_id, handle, wall FRO
 const follows = async (env, owner, writer) => !!(await env.DB.prepare("SELECT 1 AS x FROM follows WHERE follower = ? AND followee = ?").bind(owner, writer).first());
 
 /// GET /u/<name>/wall: the comments, and whether the one asking may write
-export async function wallTalk(env, handle, user) {
+export async function wallTalk(env, handle, user, lapsed = false) {
   const p = await wallOf(env, handle);
   if (!p) return bad("gone", 404);
   const owner = !!user && user.id === p.user_id;
   if (!p.wall) return { talk: false, owner, comments: [] };
   const can = !!user && mayPost(p.wall, p.user_id, user.id, p.wall === 2 && !owner ? await follows(env, p.user_id, user.id) : false);
-  return { talk: true, owner, who: p.wall === 2 ? "follow" : "all", can, comments: await commentList(env, `@${p.user_id}`, user, p.user_id) };
+  const out = await withStop(env, user, p.user_id, { talk: true, owner, who: p.wall === 2 ? "follow" : "all", can }, lapsed);
+  return { ...out, comments: await commentList(env, `@${p.user_id}`, user, p.user_id) };
 }
 
 /// POST /u/<name>/wall { text, parent }

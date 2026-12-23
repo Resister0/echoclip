@@ -15,7 +15,7 @@ binding = "ASSETS"
 # 21 Nov 2026: the admin page lives at sonela.app/admin now (all apps, Echo included) - /admin runs the script first,
 # which sends echoclip.link/admin there. The file itself stays: sonela.app reads it through HubStats.adminFiles().
 # /changelog runs the script first too, so the versions are in the page itself (src/changelog.js).
-run_worker_first = ["/admin", "/admin.html", "/admin.js", "/admin-pages.js", "/changelog", "/changelog.html"]
+run_worker_first = ["/admin", "/admin.html", "/admin.js", "/admin-pages.js", "/admin-badges.js", "/changelog", "/changelog.html"]
 
 # once a day: expired share links lose their share copy (frees Echo Cloud space) and clips uploaded only for that
 # link; clips nobody watched for 60 days move to R2 Infrequent Access (tierObjects in src/index.js)
@@ -51,7 +51,9 @@ MAIL_FROM = "Echo <noreply@echoclip.link>"
 FREE_GB = "5"
 # games Echo may show in Settings > Auto-clips that wait for the game maker's OK, comma-separated ("lol" = League,
 # only after Riot approved the product registration). Changing it needs only a deploy, no new Echo.
-FLAGS = ""
+# "valorant" since 22 Dec 2026: auto-clips from the kill list in Echo's own recording (Windows, off until the player turns
+# them on). There is no answer from Riot yet; a no takes it out again.
+FLAGS = "valorant"
 # storage keys from /creds are read-only: uploads, deletes and moves go through the server (/upload, /delete, /move),
 # so nobody can write past their plan with the keys (newer Echo builds; "rw" = old behaviour)
 UPLOAD_KEYS = "ro"

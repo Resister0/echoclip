@@ -539,6 +539,8 @@ impl Recorder {
         // recorder restarts (device changed, unhealthy, settings) keep writing to the same log, so the reason
         // for a restart isn't pushed out of it
         AUDIO_WROTE_AT.store(0, Ordering::Relaxed);
+        super::writewatch::reset();
+        super::encsilent::reset();
         let _ = super::sounddrop::take_sound_dropped(); // the old writer's last drop is no reason to restart the new one
         static ROTATED: AtomicBool = AtomicBool::new(false);
         // (or when it grew past 5 MB, Echo running for weeks)
@@ -626,6 +628,7 @@ impl Recorder {
             }
             let try_pos = fs::metadata(log_path()).map(|m| m.len()).unwrap_or(0);
             *crate::recorder::FIRST_PICTURE.lock().unwrap() = None;
+            super::membuf::close(&self.buf_dir);
             let _ = fs::remove_dir_all(&self.buf_dir);
             crate::diskcheck::drop_old_buffer(&self.buf_dir); // the /tmp one of older Echos (RAM on tmpfs)
             fs::create_dir_all(&self.buf_dir).map_err(err)?;
@@ -683,7 +686,8 @@ impl Recorder {
                 let pct = if cfg.smart_quality <= 72 { 60 } else if cfg.smart_quality <= 82 { 75 } else { 90 };
                 let avg = if cfg.smart_bitrate { format!("{}k", cfg.bitrate_mbps * 10 * pct) } else { peak.clone() };
                 // explicit full-range RGB -> TV-range BT.709 conversion (else clips come out dark)
-                let mut v: Vec<String> = match raw_input(i, &stop, cfg, self.window.load(Ordering::Relaxed)) {
+                let raw = if super::pipeproof::skip() { None } else { raw_input(i, &stop, cfg, self.window.load(Ordering::Relaxed)) };
+                let mut v: Vec<String> = match raw {
                     Some((args, name)) => {
                         pipe_name = Some(name);
                         args
@@ -739,7 +743,11 @@ impl Recorder {
             // a recording only needs the newest pieces in the buffer - the session worker copies them aside
             // the codec inside the pieces: the software encoder always makes H.264, whatever is set
             let inside = if mode == SOFTWARE_MODE { "h264" } else { cfg.codec.as_str() };
-            let mut child = self.spawn(video, inside, offset, rate, ch, if rec_mode { self.settings().rec_buffer_seconds() } else { cfg.buffer_seconds() }, tracks, nr)?;
+            let secs = if rec_mode { self.settings().rec_buffer_seconds() } else { cfg.buffer_seconds() };
+            if cfg.buffer_in == "memory" {
+                super::membuf::open(&self.buf_dir, secs, crate::diskcheck::buffer_need(secs, cfg.bitrate_mbps, tracks as u32));
+            }
+            let mut child = self.spawn(video, inside, offset, rate, ch, secs, tracks, nr)?;
             if let Some(stdin) = child.stdin.take() {
                 let (s, v) = (stop.clone(), self.volumes.clone());
                 let (d, m, mn, apps) = (cfg.desktop_audio, cfg.mic, cfg.mic_device.clone(), cfg.app_tracks);
@@ -748,7 +756,7 @@ impl Recorder {
                 let wall = cfg!(windows) && offset.is_some();
                 std::thread::spawn(move || audio_thread(stdin, s, rate, ch, audio_start, wall, d, m, mn, v, apps));
             }
-            std::thread::sleep(Duration::from_secs(3));
+            let sure = super::recstart::watch(&mut child, &self.buf_dir, mode, rec_mode);
             // Over a pipe, a running ffmpeg isn't proof: it also keeps running while it waits for a picture that never
             // comes. On an RX 9060 XT (Dec 2026) the card's encoder took frames and gave nothing back, ffmpeg waited,
             // the health check restarted it 15 s later, the same mode was picked again, and nothing was ever recorded.
@@ -757,7 +765,7 @@ impl Recorder {
             let timed = cfg!(windows) && mode == "gpu" && pipe_name.is_some() && timed_pipe(&cfg.codec);
             // Linux: gpu-screen-recorder says itself that pictures come, or ends (gsrwatch.rs). ffmpeg would go on waiting.
             #[cfg(target_os = "linux")]
-            {
+            if !sure {
                 crate::gsrwatch::settle(Duration::from_secs(5));
                 if let Some(end) = crate::gsrwatch::end() {
                     log_line(&format!("{mode}: gpu-screen-recorder ended ({end:?}) - nothing is recorded this way"));
@@ -765,7 +773,7 @@ impl Recorder {
                     let _ = child.wait();
                 }
             }
-            if cfg!(windows) && pipe_name.is_some() && !first_picture_within(&mut child, Duration::from_secs(10)) && matches!(child.try_wait(), Ok(None)) {
+            if cfg!(windows) && !sure && pipe_name.is_some() && !first_picture_within(&mut child, Duration::from_secs(10)) && matches!(child.try_wait(), Ok(None)) {
                 log_line(&format!("{mode}: no picture from the encoder after 13 s - this mode doesn't work here"));
                 GPU_NO_PICTURE.store(mode == "gpu", Ordering::Relaxed);
                 let _ = child.kill();
@@ -780,6 +788,8 @@ impl Recorder {
                 REC_LOG_POS.store(fs::metadata(log_path()).map(|m| m.len()).unwrap_or(0), Ordering::Relaxed);
                 REC_STARTED_MS.store(now_ms(), Ordering::Relaxed);
                 super::encproof::started(try_pos);
+                super::recstart::worked(mode);
+                super::recstart::waits_on(pipe_name.clone());
                 log_line(&format!("recording: {} ({} Hz, {} ch)",
                     match mode { "gpu" => "ZERO-COPY gpu pipeline", SOFTWARE_MODE => "SOFTWARE encoder x264 - no graphics encoder worked", _ => "cpu copy fallback" }, rate, ch));
                 if mode != "gpu" && cfg!(windows) {
@@ -801,6 +811,15 @@ impl Recorder {
             // a moment for ffmpeg's last error lines (and the capture thread's) to reach the log
             std::thread::sleep(Duration::from_millis(if piped { 600 } else { 200 }));
             note_fail(&mut fails, mode, try_pos);
+            if super::membuf::refused(&self.buf_dir, try_pos) {
+                next -= 1;
+                continue;
+            }
+            if super::pipeproof::again(mode, piped, crate::recorder::FIRST_PICTURE.lock().map(|p| p.is_some()).unwrap_or(false)) {
+                log_line(&format!("--- {mode}: Echo's capture gave ffmpeg no picture - the same mode again with ffmpeg's own screen grab ---"));
+                next -= 1;
+                continue;
+            }
             // ffmpeg quit on frames with their times (an ffmpeg that reads IVF differently): the same mode again with
             // the bare stream, before the slower backups (12 Dec 2026);
             // the encoder gave a picture, so ffmpeg is what refused (a broken encoder isn't helped by the bare stream)
@@ -829,6 +848,10 @@ impl Recorder {
             None => {}
         }
         super::encproof::forget();
+        #[cfg(windows)] // not one monitor on the desktop right now: that's no encoder problem (the retries: noscreen.rs)
+        if crate::gpucap::no_monitor() {
+            return Err("Recorder failed to start: no monitor found - Echo starts recording by itself once one is on".into());
+        }
         Err("Recorder failed to start: no video encoder worked on this PC - update your graphics drivers (NVIDIA / AMD / Intel) and restart the PC".into())
     }
 
@@ -836,7 +859,7 @@ impl Recorder {
              denoise: Option<String>) -> Result<Child, String> {
         let log = fs::OpenOptions::new().create(true).append(true).open(log_path()).map_err(err)?;
         // generous spare segments: a long save reads the oldest ones while recording continues
-        let wrap = buffer_secs / SEG + 20;
+        let wrap = super::membuf::wrap_for(buffer_secs);
         let mut args: Vec<String> = vec![
             "-hide_banner".into(), "-nostdin".into(), "-loglevel".into(), "error".into(), "-y".into(),
             // input 0: audio from our stdin pipe
@@ -896,7 +919,7 @@ impl Recorder {
             .args(no_tqs(args))
             .args(no_tqs(video))
             .args(&tail)
-            .arg(self.buf_dir.join("seg_%04d.ts"))
+            .arg(super::membuf::target(&self.buf_dir))
             .stdin(Stdio::piped())
             .stdout(Stdio::null())
             .stderr(log)
@@ -921,8 +944,10 @@ impl Recorder {
         if let Some(mut c) = self.child.lock().unwrap().take() {
             let _ = c.kill(); // mpegts segments are safe to cut
             let _ = c.wait();
+            super::recstart::let_go();
             #[cfg(windows)]
             self.judge_run();
+            super::membuf::stopped(&self.buf_dir);
         }
     }
 
@@ -956,8 +981,14 @@ impl Recorder {
         if wrote > 0 && now_ms().saturating_sub(wrote) > 15_000 {
             return Some(format!("ffmpeg stopped taking audio {} s ago", now_ms().saturating_sub(wrote) / 1000));
         }
+        if let Some(secs) = super::writewatch::stuck() {
+            return Some(format!("ffmpeg stopped taking the picture {secs} s ago"));
+        }
+        if super::encsilent::hangs() {
+            return Some("the graphics card's encoder hasn't answered for 30 s".into());
+        }
         if super::sounddrop::take_sound_dropped() {
-            return Some("ffmpeg didn't take the sound for over 8 s - some was dropped, a restart puts it back in step with the picture".into());
+            return Some("ffmpeg didn't take the sound for over 14 s - some was dropped, a restart puts it back in step with the picture".into());
         }
         #[cfg(windows)]
         if let Some(why) = self.device_changed() {
@@ -1032,11 +1063,7 @@ impl Recorder {
 
     /// Seconds since ffmpeg last wrote to the replay buffer (None = no buffer yet).
     pub fn buffer_age(&self) -> Option<f64> {
-        let newest = fs::read_dir(&self.buf_dir).ok()?
-            .filter_map(|e| e.ok().map(|e| e.path()))
-            .filter(|p| p.extension().is_some_and(|x| x == "ts"))
-            .filter_map(|p| modified(&p))
-            .max()?;
+        let newest = super::membuf::list(&self.buf_dir).ok()?.last()?.0;
         Some(SystemTime::now().duration_since(newest).map(|d| d.as_secs_f64()).unwrap_or(0.0))
     }
 
@@ -1047,14 +1074,14 @@ impl Recorder {
         let cfg = self.settings();
         let mode = self.mode.lock().unwrap().clone();
         if !self.is_recording() {
-            r.push(("Recorder running".into(), false, "Not recording - press Restart recorder, then try again".into()));
+            r.push(("Recorder running".into(), false, "Not recording. Press Restart recorder and try again.".into()));
             return r;
         }
         r.push(("Recorder running".into(), true, match mode.as_str() {
             "gpu" => "Zero-copy GPU capture".into(),
             SOFTWARE_MODE if cfg!(target_os = "linux") => format!("Recording with your processor, 720p 30 FPS. {}", crate::gsrwatch::fix_here(&cfg.codec)),
-            SOFTWARE_MODE => "Software encoder (x264) - no graphics encoder worked: update your graphics drivers. Costs a lot more CPU".into(),
-            m => format!("CPU fallback ({m}) - works, but costs more performance"),
+            SOFTWARE_MODE => "Software encoder (x264), because no graphics encoder worked. It uses a lot more CPU. Update your graphics drivers.".into(),
+            m => format!("CPU fallback ({m}). It works but uses more performance."),
         }));
         log_line("selftest: recording 6 s");
         std::thread::sleep(Duration::from_secs(6));
@@ -1075,10 +1102,10 @@ impl Recorder {
         let vok = !get("codec_name").is_empty() && dur >= 3.0;
         r.push(("Video".into(), vok, if vok {
             format!("{} {}x{} · {:.0} FPS (set: {}) · {:.1} s", get("codec_name").to_uppercase(), get("width"), get("height"), fps, cfg.fps, dur)
-        } else { "No usable video in the test clip - see the log".into() }));
+        } else { "No usable video in the test clip. See the log.".into() }));
         let set_fps = if self.mode.lock().is_ok_and(|m| m.as_str() == SOFTWARE_MODE) { cfg.fps.min(30) } else { cfg.fps };
         if vok && fps > 0.0 && fps < set_fps as f64 * 0.85 {
-            r.push(("Frame rate".into(), false, format!("Only {fps:.0} of {} FPS - try a lower resolution / FPS, or the GPU is very busy", set_fps)));
+            r.push(("Frame rate".into(), false, format!("Only {fps:.0} of {} FPS. The graphics card may be very busy. If not, try a lower resolution / FPS.", set_fps)));
         }
         // a nearly black picture usually means the capture shows nothing (e.g. protected content / wrong monitor)
         let luma = ffmpeg().args(["-hide_banner", "-nostats", "-i"]).arg(&out)
@@ -1087,7 +1114,7 @@ impl Recorder {
         let ys: Vec<f64> = luma.lines().filter_map(|l| l.split("YAVG=").nth(1).and_then(|v| v.trim().parse().ok())).collect();
         if !ys.is_empty() {
             let avg = ys.iter().sum::<f64>() / ys.len() as f64;
-            r.push(("Picture".into(), avg > 18.0, if avg > 18.0 { "Not black".into() } else { "The picture is (almost) black - wrong monitor, or the screen was dark".into() }));
+            r.push(("Picture".into(), avg > 18.0, if avg > 18.0 { "Not black".into() } else { "The picture is (almost) black. The screen was dark or Echo records the wrong monitor.".into() }));
         }
         // audio tracks
         let names = ["Mix (what players hear)", "All desktop sound", "Microphone", "Game", "Voice chat", "Browsers", "Music apps"];
@@ -1107,16 +1134,16 @@ impl Recorder {
             let expect = match t { 1 => cfg.desktop_audio, 2 => cfg.mic && !MIC_MUTED.load(Ordering::Relaxed) && !PTT_ON.load(Ordering::Relaxed), 0 => cfg.desktop_audio || cfg.mic, _ => false };
             let detail = if silent {
                 match t {
-                    1 => "Silent - play some sound while testing".to_string(),
+                    1 => "Silent. Play some sound during the test.".to_string(),
                     // 11 Dec 2026 (ticket): not a sound at all while Discord heard the mic = Windows' generic sound driver
                     2 if cfg!(windows) && max <= -90.0 => "No sound at all from the mic. If Discord hears it, install the sound driver from your PC or motherboard maker.".to_string(),
-                    2 => "Silent - say something while testing (or check the mic device)".to_string(),
+                    2 => "Silent. Say something during the test or check the mic device.".to_string(),
                     0 => "Silent".to_string(),
                     _ => "Silent (fine if that app isn't running / playing)".to_string(),
                 }
             } else if t == 2 && expect && max < -40.0 {
                 // 8 Dec 2026: a mic at -45 dB passed as "Sound" while friends could barely hear the player
-                format!("Very quiet (peak {max:.0} dB) - say something while testing; if you did, turn the mic up (Settings > Audio > Microphone, or the device's own level) or pick another mic")
+                format!("Very quiet (peak {max:.0} dB). Say something during the test. If you did, turn the mic up (Settings > Audio > Microphone, or the device's own level) or pick another mic.")
             } else { format!("Sound (peak {max:.0} dB)") };
             let quiet = t == 2 && expect && !silent && max < -40.0;
             r.push((format!("Audio: {name}"), !(silent && expect) && !quiet, detail));
@@ -1129,11 +1156,8 @@ impl Recorder {
             log_line(&format!("selftest: audio writer last wrote {} ms ago, recorder running {} s",
                 if wrote > 0 { now_ms().saturating_sub(wrote) as i64 } else { -1 },
                 now_ms().saturating_sub(REC_STARTED_MS.load(Ordering::Relaxed)) / 1000));
-            let mut segs: Vec<(SystemTime, PathBuf)> = fs::read_dir(&self.buf_dir).into_iter().flatten()
-                .filter_map(|e| e.ok().map(|e| e.path()))
-                .filter(|p| p.extension().is_some_and(|x| x == "ts"))
-                .filter_map(|p| modified(&p).map(|t| (t, p))).collect();
-            segs.sort();
+            let segs = super::membuf::list(&self.buf_dir).unwrap_or_default();
+            let (segs, _files) = super::membuf::files(&self.buf_dir, segs[segs.len().saturating_sub(2)..].to_vec()).unwrap_or_default();
             let v = ffmpeg().arg("-version").output().map(|o| String::from_utf8_lossy(&o.stdout).lines().next().unwrap_or("").to_string()).unwrap_or_default();
             log_line(&format!("selftest: {v}"));
             // the newest finished segment (the very newest is still being written)
