@@ -37,11 +37,12 @@ export const BOXES = ["featured", "games", "numbers", "moments", "setup", "note"
 const NEW_BOXES = new Set(["note", "favgame", "toplike"]);
 export const PREMIUM_BOXES = new Set(["moments", "setup"]);
 export const SETUP = [["gpu", "Graphics"], ["cpu", "Processor"], ["monitor", "Monitor"], ["mouse", "Mouse"], ["keyboard", "Keyboard"], ["headset", "Headset"], ["records", "Records"]];
-/// links are names on known sites, never a free address (nobody can hide a scam link in a profile)
+/// links are names on known sites, never a free address (nobody can hide a scam link in a profile): the site, its colour, the address, and
+/// what the button on a Discord card says (cardbutton.js). Discord is only a name without an address, so it can't be a button
 export const LINKS = {
-  twitch: ["Twitch", "#9146ff", (v) => `https://twitch.tv/${v}`], youtube: ["YouTube", "#ff3b30", (v) => `https://youtube.com/@${v}`],
-  kick: ["Kick", "#53fc18", (v) => `https://kick.com/${v}`], tiktok: ["TikTok", "#ff0050", (v) => `https://tiktok.com/@${v}`],
-  x: ["X", "#a0a0ab", (v) => `https://x.com/${v}`], steam: ["Steam", "#1b9cfc", (v) => `https://steamcommunity.com/id/${v}`],
+  twitch: ["Twitch", "#9146ff", (v) => `https://twitch.tv/${v}`, "Watch on Twitch"], youtube: ["YouTube", "#ff3b30", (v) => `https://youtube.com/@${v}`, "Watch on YouTube"],
+  kick: ["Kick", "#53fc18", (v) => `https://kick.com/${v}`, "Watch on Kick"], tiktok: ["TikTok", "#ff0050", (v) => `https://tiktok.com/@${v}`, "TikTok"],
+  x: ["X", "#a0a0ab", (v) => `https://x.com/${v}`, "Posts on X"], steam: ["Steam", "#1b9cfc", (v) => `https://steamcommunity.com/id/${v}`, "Steam profile"],
   discord: ["Discord", "#5865f2", null],
 };
 export const MOMENT_LABELS = ["Ace", "Clutch", "4K", "3K", "Goal", "Save", "Hat trick", "Rampage", "Win", "Achievement", "Funny", "Fail", "Lucky"];
@@ -120,6 +121,9 @@ export function casesOf(p) {
   return { order, off, moments: Array.isArray(c.moments) ? c.moments : [], note, favgame: typeof c.favgame === "string" ? c.favgame : "", song: songOf(c.song),
     setup: c.setup && typeof c.setup === "object" ? c.setup : {}, about: c.about && typeof c.about === "object" ? c.about : { links: [] } };
 }
+
+/// the links under the text of a page, [{ k, site, color, name, url }]: part of Echo Premium, so none without it (pro)
+export const linksOf = (p, pro) => (pro ? casesOf(p).about.links || [] : []).filter((x) => Object.hasOwn(LINKS, x.k)).map((x) => { const [site, color, f] = LINKS[x.k]; return { k: x.k, site, color, name: x.v, url: f ? f(x.v) : "" }; });
 
 /// POST /profile/look: { featured, grad, ringstyle, order, off, moments, setup, about, theme }
 export async function lookSave(req, user, env, L) {

@@ -12,7 +12,8 @@ thread_local! {
 
 /// Home's clip was loaded without anybody asking for it: Home keeps its keys, or the Community page over it
 pub fn home(a: &AppWindow) {
-    if a.global::<Co>().get_page().is_empty() {
+    // (the Storage window over it: it loads again when the small player there closes, maybe in the middle of a word typed in the search)
+    if !a.global::<Ecm>().get_open() && a.global::<Co>().get_page().is_empty() {
         a.invoke_focus_library();
     }
 }
@@ -39,6 +40,11 @@ pub fn back(a: &AppWindow) {
     } else if a.global::<Ed>().get_open() {
         // the editor keeps the player "open" but hidden: check it first ("Leave editor?" → Cancel)
         a.invoke_focus_editor();
+    } else if a.global::<Ecm>().get_open() {
+        // the Storage window lies over everything below: its small player closes while somebody types in its search box, and the
+        // letters must not reach the page behind (there K keeps and Delete deletes a clip)
+        let e = a.global::<Ecm>();
+        e.set_refocus(e.get_refocus() + 1);
     } else if a.get_player_open() && !under_community(a) {
         a.invoke_focus_player();
     } else if a.global::<Pg>().get_open() && (a.get_view() == "settings" || a.get_view() == "home" && !a.global::<Co>().get_page().is_empty()) {

@@ -16,8 +16,8 @@ export const face = (p) => (p.avatar ? `<img class="fc" src="/u/${p.handle}/avat
 export const titleOf = (s) => (s.title || s.key.split("/").pop().replace(/\.mp4$/i, "")).trim() || "Clip";
 export const href = (s) => `/s/${esc(s.slug || s.id)}`;
 export const gameHref = (game) => `/clips?game=${encodeURIComponent(game)}`;
-/// a clip's picture. data-v = what plays in it while the mouse rests on it (clips.js); place = 1 to 3 among this week's clips
-export const pic = (s, place = 0) => `<span class="th" data-v="/s/${esc(s.id)}.mp4">${s.thumb ? `<img src="/s/${esc(s.id)}.jpg" alt="" loading="lazy">` : ""}${place ? `<em class="p${place}">${place}</em>` : ""}${s.dur ? `<b>${len(s.dur)}</b>` : ""}</span>`;
+/// a clip's picture. data-v = what plays in it while the mouse rests on it (clips.js); place = 1 to 3 among the best clips, a medal (site/medal.css)
+export const pic = (s, place = 0) => `<span class="th" data-v="/s/${esc(s.id)}.mp4">${s.thumb ? `<img src="/s/${esc(s.id)}.jpg" alt="" loading="lazy">` : ""}${place ? `<em class="place p${place}"><i>${place}</i></em>` : ""}${s.dur ? `<b>${len(s.dur)}</b>` : ""}</span>`;
 // the likes and comments sit in their own part: a phone has no room for them next to the name
 const counts = (s) => many(s.views || 0, "view", "views") + [s.likes ? many(s.likes, "like", "likes") : "", s.comments ? many(s.comments, "comment", "comments") : ""].filter(Boolean).map((t) => `<i> · ${t}</i>`).join("");
 /// a clip as a card: the picture, then two lines next to the person's picture. own = on that person's page, where everything
@@ -34,7 +34,7 @@ export const CARD_CSS = `
 .th{position:relative;display:block;overflow:hidden;border-radius:14px;box-shadow:0 0 0 1px #ffffff1f;aspect-ratio:16/9;background:linear-gradient(135deg,rgba(var(--accent-rgb,124,92,255),.20),#1e1e23);outline:2px solid transparent;outline-offset:2px;transition:outline-color .12s}
 .th img{width:100%;height:100%;object-fit:cover;display:block}.th b{position:absolute;right:8px;bottom:8px;font-size:12.5px;font-weight:500;line-height:20px;background:#000c;padding:0 7px;border-radius:6px;color:#fff;font-variant-numeric:tabular-nums}
 .th video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;opacity:0;transition:opacity .14s}.th video.go{opacity:1}
-.th em{position:absolute;left:0;top:0;min-width:34px;height:34px;display:grid;place-items:center;font-style:normal;font-weight:600;font-size:16px;border-radius:14px 0 10px 0;background:#e3b341;color:#1b1400;z-index:1}.th em.p2{background:#c3c9d2;color:#14161a}.th em.p3{background:#c98a54;color:#1c0f03}
+.place{position:absolute;left:6px;top:8px;width:28px;height:28px;font-size:17px;z-index:1}
 .cc__p:hover .th,.mini .th:hover{outline-color:var(--pc,var(--p-accent,#7c5cff))}
 .cc .cc__n:hover,.cc p a:hover,.side .mini>span:not(.mth){align-self:start}.side .mini>span:not(.mth):hover strong{text-decoration:underline;text-decoration-color:var(--pc,var(--p-accent,#7c5cff));text-decoration-thickness:2px;text-underline-offset:3px}
 .cc,.cc>a{min-width:0}.cc__p{display:block;position:relative;padding-bottom:6px}.cc__p::after{content:"";position:absolute;inset:-5px -5px 0}.cc__t{display:grid;grid-template-columns:40px minmax(0,1fr);gap:12px;align-items:center;margin-bottom:-8px}.cc__t.solo{grid-template-columns:minmax(0,1fr)}.cc__t>div{min-width:0}

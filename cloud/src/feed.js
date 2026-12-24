@@ -160,7 +160,7 @@ export async function clipsPage(req, env) {
 <link rel="icon" href="/favicon.svg?v=2" type="image/svg+xml">
 ${HEAD}
 <script src="/say.js"></script>
-<style>${CSS}${CARD_CSS}${STAGE_CSS}</style></head><body>
+<link rel="stylesheet" href="/medal.css"><style>${CSS}${CARD_CSS}${STAGE_CSS}</style></head><body>
 ${HEADER}
 <main id="top" class="cl">${back}<div class="wrap">${main}<p class="cl-note">Clips are made public by the people who recorded them. <a href="/guidelines">Guidelines</a></p></div></main>
 ${FOOTER}

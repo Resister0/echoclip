@@ -1,18 +1,15 @@
-//! 29 Nov 2026: ONE Storage window. Every place sits at the top with its meter
-//! (This PC, Echo Cloud, the other clouds view only); this file is the This PC place and the places row. Echo Cloud's
-//! list stays in cloud.rs (the old space manager, same window). This PC uses the checks in tidy.rs:
-//! tabs All · Biggest · Also in the cloud · Saved twice · Very short (only the ones that find something), a tip per
-//! check with "Select them", Remove from this PC (the cloud keeps it) and Delete (lib_del's dialogs + Undo).
+//! The Storage window (ui/space.slint): on the left every place with its meter (This PC, Echo Cloud, the other clouds view only) and the
+//! games there with what each one takes, on the right the clips with a search box. This file is the This PC place and what all places
+//! share; Echo Cloud's list is in cloud.rs. This PC uses the checks in tidy.rs: a filter and a tip for each one that finds something,
+//! Remove from this PC (the cloud keeps it) and Delete (lib_del's dialogs + Undo).
+use crate::i18n::tr;
 use crate::library::{self, LibModel};
-use crate::{AppWindow, Ecm, EcmCat, EcmPlace, EcmRow, EcmTab};
+use crate::{space_find, AppWindow, Ecm, EcmCat, EcmPlace, EcmRow, EcmTab};
 use slint::{ComponentHandle, Model, ModelRc, VecModel};
 use std::cell::{Cell, RefCell};
 use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
 use std::rc::Rc;
-
-/// "Biggest": this many clips
-const BIG_MAX: usize = 20;
 
 /// what the checks found, by file (clip ids change when the library refreshes)
 #[derive(Default)]
@@ -64,10 +61,20 @@ pub fn places(a: &AppWindow) {
         used: if cap.starts_with("of ") { format!("{} {cap}", a.get_storage_used()) } else { format!("{} used", a.get_storage_used()) }.into(),
         frac: a.get_storage_frac().clamp(0.0, 1.0),
         view_only: false,
+        note: match lib().map(|l| crate::lib_import::disk_free(&l.thumbs_dir)).unwrap_or(0) {
+            0 => "".into(),
+            free => format!("{} free", library::fmt_size(free)).into(),
+        },
     }];
     for c in a.get_cloud_uses().iter() {
         let ec = c.name == "Echo Cloud";
-        v.push(EcmPlace { key: if ec { "ec".into() } else { c.name.clone() }, name: c.name.clone(), used: c.text.clone(), frac: c.frac.clamp(0.0, 1.0), view_only: !ec });
+        v.push(EcmPlace { key: if ec { "ec".into() } else { c.name.clone() }, name: c.name.clone(), used: c.text.clone(), frac: c.frac.clamp(0.0, 1.0), view_only: !ec, note: if ec { "" } else { "view only" }.into() });
+    }
+    if let Some(t) = crate::cloud::space_test() {
+        for c in t["places"].as_array().into_iter().flatten() {
+            let (s, view_only) = (|k: &str| c[k].as_str().unwrap_or(""), c["key"] != "ec");
+            v.push(EcmPlace { key: s("key").into(), name: s("name").into(), used: s("used").into(), frac: c["frac"].as_f64().unwrap_or(0.0) as f32, view_only, note: if view_only { "view only" } else { "" }.into() });
+        }
     }
     a.global::<Ecm>().set_places(ModelRc::new(VecModel::from(v)));
 }
@@ -79,7 +86,7 @@ pub fn pick(a: &AppWindow, key: &str) {
         return;
     }
     pv_stop(a);
-    e.set_show("all".into());
+    side::start(a);
     match key {
         "pc" => open_pc(a),
         "ec" => crate::cloud::space_open(a),
@@ -100,7 +107,12 @@ pub fn pick(a: &AppWindow, key: &str) {
 /// keeps there (the recorder's cloud list) - picture, name, where else it is, size; nothing to tick or delete
 pub fn view_fill(a: &AppWindow) {
     let e = a.global::<Ecm>();
-    let (Some(l), Some(r)) = (lib(), crate::rec_core::rec()) else { return };
+    let Some(l) = lib() else { return };
+    let files: Vec<echo_core::recorder::CloudFile> = match (crate::cloud::space_test(), crate::rec_core::rec()) {
+        (Some(v), _) => serde_json::from_value(v["files"].clone()).unwrap_or_default(),
+        (_, Some(r)) => r.cloud_files(),
+        _ => return,
+    };
     let root = l.root();
     let norm = |s: &str| s.replace('\\', "/").to_lowercase();
     let mut by_rel: HashMap<String, usize> = HashMap::new();
@@ -115,7 +127,12 @@ pub fn view_fill(a: &AppWindow) {
             by_rel.insert(norm(&p.to_string_lossy()), i);
         }
     }
-    let mut files = r.cloud_files();
+    let total = files.len();
+    let shown = |f: &echo_core::recorder::CloudFile| {
+        let name = if f.name.is_empty() { f.rel.rsplit('/').next().unwrap_or(&f.rel) } else { &f.name };
+        name.trim_end_matches(".mp4").to_string()
+    };
+    let mut files = side::narrow(a, files, |f| library::game_of_rel(&f.rel), |f| f.size, |f| format!("{} {}", shown(f), f.rel));
     match e.get_sort().as_str() {
         "big" => files.sort_by_key(|f| std::cmp::Reverse(f.size)),
         "old" => files.sort_by_key(|f| f.modified),
@@ -127,17 +144,12 @@ pub fn view_fill(a: &AppWindow) {
             let idx = by_rel.get(&norm(&f.rel)).copied();
             let c = idx.map(|i| l.clip(i));
             let mut bits = vec![];
-            if let Some(d) = c.as_ref().and_then(|c| c.dur) {
-                bits.push(library::fmt_dur(d));
-            }
-            bits.push(library::ago(std::time::UNIX_EPOCH + std::time::Duration::from_secs(f.modified)));
+            bits.push(tr(&library::ago(std::time::UNIX_EPOCH + std::time::Duration::from_secs(f.modified))));
             if !f.folder.is_empty() {
                 bits.push(f.folder.clone());
             }
-            let name = c.as_ref().map(|c| c.shown.clone()).unwrap_or_else(|| {
-                let n = if f.name.is_empty() { f.rel.rsplit('/').next().unwrap_or(&f.rel).to_string() } else { f.name.clone() };
-                n.trim_end_matches(".mp4").to_string()
-            });
+            let name = c.as_ref().map(|c| c.shown.clone()).unwrap_or_else(|| shown(f));
+            let icon = side::icon(&library::game_of_rel(&f.rel));
             EcmRow {
                 on: false,
                 path: c.as_ref().map(|c| c.path.to_string_lossy().to_string()).unwrap_or_default().into(),
@@ -150,16 +162,15 @@ pub fn view_fill(a: &AppWindow) {
                 st: if f.local { "pc" } else { "only" }.into(),
                 idx: idx.map(|i| i as i32).unwrap_or(-1),
                 size_text: library::fmt_size(f.size).into(),
+                len: c.as_ref().and_then(|c| c.dur).map(library::fmt_dur).unwrap_or_default().into(),
+                has_icon: icon.is_some(),
+                icon: icon.unwrap_or_default(),
             }
         })
         .collect();
-    let n = rows.len() as i32;
-    e.set_tabs(ModelRc::new(VecModel::from(vec![EcmTab { key: "all".into(), label: "All".into(), n }])));
+    e.set_tabs(ModelRc::new(VecModel::<EcmTab>::default()));
     e.set_tips(ModelRc::new(VecModel::<EcmCat>::default()));
-    e.set_empty(if n == 0 { "No clips there yet.".into() } else { "".into() });
-    e.set_rows(ModelRc::new(VecModel::from(rows)));
-    pv_follow(a);
-    pics::fresh(a);
+    side::put(a, rows, vec![], if total == 0 { "No clips there yet." } else { "" });
 }
 
 /// "Manage on Google Drive ↗"
@@ -178,6 +189,9 @@ pub fn site_of(name: &str) -> Option<&'static str> {
 pub fn open_pc(a: &AppWindow) {
     let Some(l) = lib() else { return };
     let e = a.global::<Ecm>();
+    if !e.get_open() {
+        side::start(a);
+    }
     e.set_open(true);
     e.set_place("pc".into());
     e.set_site_name("".into());
@@ -242,13 +256,15 @@ pub fn fill(a: &AppWindow) {
     let (twice, twice_tick, groups, short, durs) = pc.unwrap_or_default();
     let both: Vec<usize> = all.iter().copied().filter(|&i| l.backed_up(i)).collect();
     let path_of = |i: usize| l.clip(i).path.clone();
-    let twice_ids: Vec<usize> = twice.iter().filter_map(|p| l.index_of_path(p)).collect();
-    let short_ids: Vec<usize> = short.iter().filter_map(|p| l.index_of_path(p)).collect();
+    // only what is still on this PC: the checks may be older than a clip that was just removed here
+    let here: HashSet<usize> = all.iter().copied().collect();
+    let ids = |v: Vec<PathBuf>| -> Vec<usize> { v.iter().filter_map(|p| l.index_of_path(p)).filter(|i| here.contains(i)).collect() };
+    let (twice_ids, short_ids) = (ids(twice), ids(short));
     let size = |ids: &[usize]| library::fmt_size(ids.iter().map(|&i| l.clip(i).size).sum());
-    // tabs: All and Biggest always, the others only when they find something
-    let mut tabs = vec![EcmTab { key: "all".into(), label: "All".into(), n: all.len() as i32 }, EcmTab { key: "big".into(), label: "Biggest".into(), n: -1 }];
+    // the filter: All, and the ones that find something
+    let mut tabs = vec![EcmTab { key: "all".into(), label: "All".into(), n: all.len() as i32 }];
     if !both.is_empty() {
-        tabs.push(EcmTab { key: "both".into(), label: "Also in the cloud".into(), n: both.len() as i32 });
+        tabs.push(EcmTab { key: "both".into(), label: "In the cloud".into(), n: both.len() as i32 });
     }
     if !twice_ids.is_empty() {
         tabs.push(EcmTab { key: "twice".into(), label: "Saved twice".into(), n: twice_ids.len() as i32 });
@@ -262,48 +278,44 @@ pub fn fill(a: &AppWindow) {
     }
     // tips: whole sentences (each language says it its own way)
     let mut tips = vec![];
-    let tick_twice: Vec<usize> = twice_tick.iter().filter_map(|p| l.index_of_path(p)).collect();
-    if groups > 0 {
-        let fr = size(&tick_twice);
-        tips.push(EcmCat {
-            key: "twice".into(),
-            label: if groups == 1 { format!("1 clip was saved twice - the latest is kept. Frees {fr}.") } else { format!("{groups} clips were saved twice - the latest of each is kept. Frees {fr}.") }.into(),
-            n: tick_twice.len() as i32,
-        });
-    }
-    if !short_ids.is_empty() {
-        let (n, fr) = (short_ids.len(), size(&short_ids));
-        tips.push(EcmCat {
-            key: "short".into(),
-            label: if n == 1 { format!("1 clip is under 5 seconds - often saved by accident. Frees {fr}.") } else { format!("{n} clips are under 5 seconds - often saved by accident. Frees {fr}.") }.into(),
-            n: n as i32,
-        });
-    }
+    let mut tip = |key: &str, n: usize, label: String, sub: String| tips.push(EcmCat { key: key.into(), label: label.into(), sub: sub.into(), n: n as i32 });
+    let tick_twice = ids(twice_tick.into_iter().collect());
     if !both.is_empty() {
         let (n, fr) = (both.len(), size(&both));
-        tips.push(EcmCat {
-            key: "both".into(),
-            label: if n == 1 { format!("1 clip is also in the cloud - remove it from this PC and it stays there. Frees {fr}.") } else { format!("{n} clips are also in the cloud - remove them from this PC and they stay there. Frees {fr}.") }.into(),
-            n: n as i32,
-        });
+        match n {
+            1 => tip("both", 1, "1 clip is in the cloud too".into(), format!("Frees {fr} here. It stays in the cloud.")),
+            _ => tip("both", n, format!("{n} clips are in the cloud too"), format!("Frees {fr} here. They stay in the cloud.")),
+        }
+    }
+    if groups > 0 && !tick_twice.is_empty() {
+        let fr = size(&tick_twice);
+        match groups {
+            1 => tip("twice", tick_twice.len(), "1 clip was saved twice".into(), format!("Frees {fr}. The latest one stays.")),
+            _ => tip("twice", tick_twice.len(), format!("{groups} clips were saved twice"), format!("Frees {fr}. The latest of each stays.")),
+        }
+    }
+    if !short_ids.is_empty() {
+        let n = short_ids.len();
+        tip("short", n, if n == 1 { "1 clip is under 5 seconds".into() } else { format!("{n} clips are under 5 seconds") }, format!("Frees {}.", size(&short_ids)));
     }
     // the list
-    let mut v: Vec<usize> = match show.as_str() {
-        "both" => both.clone(),
-        "twice" => twice_ids.clone(),
-        "short" => short_ids.clone(),
-        _ => all.clone(),
-    };
+    let mut v = side::narrow(a, all.clone(), |&i| l.clip(i).game.clone(), |&i| l.clip(i).size, |&i| l.search_text(&l.clip(i)));
+    match show.as_str() {
+        // the clips of a pair stay together, in the order they were found
+        "twice" => v = { let left: HashSet<usize> = v.into_iter().collect(); twice_ids.iter().copied().filter(|i| left.contains(i)).collect() },
+        "both" | "short" => {
+            let these: HashSet<usize> = if show == "both" { &both } else { &short_ids }.iter().copied().collect();
+            v.retain(|i| these.contains(i));
+        }
+        _ => {}
+    }
     match (show.as_str(), sort.as_str()) {
         ("twice", _) => {} // a group stays together
-        ("big", _) | (_, "big") => v.sort_by_key(|&i| std::cmp::Reverse(l.clip(i).size)),
+        (_, "big") => v.sort_by_key(|&i| std::cmp::Reverse(l.clip(i).size)),
         (_, "old") => v.sort_by_key(|&i| l.clip(i).mtime),
         _ => v.sort_by_key(|&i| std::cmp::Reverse(l.clip(i).mtime)),
     }
-    if show == "big" {
-        v.truncate(BIG_MAX);
-    }
-    // keep what was ticked across a tab / sort change; "Select them" ticks that check's clips instead
+    // what was ticked stays ticked whatever is searched or picked on the left; a tip's Select ticks that check's clips instead
     let presel = PRESEL.with(|p| p.take());
     let keep: HashSet<String> = if presel.is_some() { HashSet::new() } else { picked(a).into_iter().map(|r| r.path.to_string()).collect() };
     let tick: HashSet<usize> = match presel.as_deref() {
@@ -312,48 +324,45 @@ pub fn fill(a: &AppWindow) {
         Some("both") => both.iter().copied().collect(),
         _ => HashSet::new(),
     };
-    let rows: Vec<EcmRow> = v
-        .iter()
-        .map(|&i| {
-            let c = l.clip(i);
-            let path = path_of(i).to_string_lossy().to_string();
-            let d = c.dur.or_else(|| durs.get(&c.path).copied()).unwrap_or(0.0);
-            let mut bits = vec![];
-            if d > 0.0 {
-                bits.push(library::fmt_dur(d));
-            }
-            bits.push(library::ago(c.mtime));
-            if !c.game.is_empty() {
-                bits.push(c.game.clone());
-            }
-            EcmRow {
-                on: if presel.is_some() { tick.contains(&i) } else { keep.contains(&path) },
-                path: path.into(),
-                rel: "".into(),
-                name: c.shown.clone().into(),
-                sub: bits.join(" · ").into(),
-                size: c.size as f32,
-                thumb: Default::default(),
-                has_thumb: false,
-                st: if l.backed_up(i) { "both" } else { "pconly" }.into(),
-                idx: i as i32,
-                size_text: library::fmt_size(c.size).into(),
-            }
-        })
-        .collect();
+    let row = |i: usize| {
+        let c = l.clip(i);
+        let path = path_of(i).to_string_lossy().to_string();
+        let d = c.dur.or_else(|| durs.get(&c.path).copied()).unwrap_or(0.0);
+        let icon = side::icon(&c.game);
+        EcmRow {
+            on: if presel.is_some() { tick.contains(&i) } else { keep.contains(&path) },
+            path: path.into(),
+            rel: "".into(),
+            name: c.shown.clone().into(),
+            sub: if c.game.is_empty() { tr(&library::ago(c.mtime)) } else { format!("{} · {}", tr(&library::ago(c.mtime)), c.game) }.into(),
+            size: c.size as f32,
+            thumb: Default::default(),
+            has_thumb: false,
+            st: if l.backed_up(i) { "both" } else { "pconly" }.into(),
+            idx: i as i32,
+            size_text: library::fmt_size(c.size).into(),
+            len: if d > 0.0 { library::fmt_dur(d) } else { String::new() }.into(),
+            has_icon: icon.is_some(),
+            icon: icon.unwrap_or_default(),
+        }
+    };
+    let rows: Vec<EcmRow> = v.iter().map(|&i| row(i)).collect();
+    let rest: Vec<EcmRow> = if keep.is_empty() {
+        vec![]
+    } else {
+        let listed: HashSet<usize> = v.iter().copied().collect();
+        all.iter().filter(|i| !listed.contains(i) && keep.contains(path_of(**i).to_string_lossy().as_ref())).map(|&i| row(i)).collect()
+    };
     e.set_tabs(ModelRc::new(VecModel::from(tabs)));
     e.set_tips(ModelRc::new(VecModel::from(tips)));
-    e.set_empty(if !rows.is_empty() { "".into() } else if !all.is_empty() { (if checked { "Nothing here." } else { "Looking through this PC…" }).into() } else { "No clips on this PC yet.".into() });
-    e.set_rows(ModelRc::new(VecModel::from(rows)));
-    pv_follow(a);
-    sum(a);
-    pics::fresh(a);
+    side::put(a, rows, rest, if all.is_empty() { "No clips on this PC yet." } else if !checked { "Looking through this PC…" } else { "" });
 }
 
-/// a tip's "Select them" (again = back to All)
+/// a tip's "Select" (again = back to All)
 pub fn cat(a: &AppWindow, key: &str) {
     let e = a.global::<Ecm>();
     let off = e.get_show() == key;
+    side::whole(a);
     e.set_show(if off { "all".into() } else { key.into() });
     if !off {
         PRESEL.with(|p| *p.borrow_mut() = Some(key.to_string()));
@@ -361,33 +370,136 @@ pub fn cat(a: &AppWindow, key: &str) {
     fill(a);
 }
 
-fn picked(a: &AppWindow) -> Vec<EcmRow> {
+/// every ticked clip, also the ones the search or the picked game leaves out of the list
+pub fn picked(a: &AppWindow) -> Vec<EcmRow> {
     let rows = a.global::<Ecm>().get_rows();
-    (0..rows.row_count()).filter_map(|i| rows.row_data(i)).filter(|r| r.on).collect()
+    let mut v: Vec<EcmRow> = (0..rows.row_count()).filter_map(|i| rows.row_data(i)).filter(|r| r.on).collect();
+    v.extend(side::unlisted());
+    v
 }
 
-/// the footer: "3 selected", "Remove 2 from this PC · 1.1 GB", "Delete 3 · 1.6 GB"
+/// the line at the bottom: how many are ticked and what each button does with them. The first button: This PC removes the ones the
+/// cloud has too, Echo Cloud downloads the ones that are only there
 pub fn sum(a: &AppWindow) {
     let e = a.global::<Ecm>();
     let rows = e.get_rows();
-    let all: Vec<EcmRow> = (0..rows.row_count()).filter_map(|i| rows.row_data(i)).collect();
-    let sel: Vec<&EcmRow> = all.iter().filter(|r| r.on).collect();
-    let b: u64 = sel.iter().map(|r| r.size as u64).sum();
-    let both: Vec<&&EcmRow> = sel.iter().filter(|r| r.st == "both").collect();
-    let bb: u64 = both.iter().map(|r| r.size as u64).sum();
+    let (all, away) = (rows.row_count(), side::unlisted().len());
+    let sel = picked(a);
     let n = sel.len();
-    e.set_sel_text(if n > 0 { format!("{n} selected") } else { String::new() }.into());
-    let free = lib().map(|l| crate::lib_import::disk_free(&l.thumbs_dir)).unwrap_or(0);
-    e.set_free_text(if free > 0 { format!("{} free on this PC", library::fmt_size(free)) } else { String::new() }.into());
-    let any_both = all.iter().any(|r| r.st == "both");
-    e.set_a_text(if !any_both { String::new() } else if both.is_empty() { "Remove from this PC".into() } else { format!("Remove {} from this PC", both.len()) }.into());
-    e.set_a_size(if both.is_empty() { String::new() } else { library::fmt_size(bb) }.into());
-    e.set_a_on(!both.is_empty());
-    e.set_d_text(if n > 0 { format!("Delete {n}") } else { "Delete".into() }.into());
-    e.set_d_size(if n > 0 { library::fmt_size(b) } else { String::new() }.into());
-    e.set_d_on(n > 0);
-    e.set_all_on(!all.is_empty() && n == all.len());
-    e.set_show_dl(false);
+    let bytes = |v: &[&EcmRow]| library::fmt_size(v.iter().map(|r| r.size as u64).sum());
+    let pc = e.get_place() == "pc";
+    let first: Vec<&EcmRow> = sel.iter().filter(|r| r.st == if pc { "both" } else { "only" }).collect();
+    let f = first.len();
+    e.set_n_on(n as i32);
+    e.set_all_on(space_find::ticked(n - away, all).max(i32::from(away > 0)));
+    e.set_sel_text(if n == 0 { "Select all".into() } else if away > 0 { format!("{n} selected, {away} not in this list").into() } else { format!("{n} selected").into() });
+    e.set_a_text(if f == 0 { "".into() } else if pc { format!("Remove {f} from this PC").into() } else { format!("Download {f}").into() });
+    e.set_a_size(bytes(&first).into());
+    e.set_d_text(format!("Delete {n}").into());
+    e.set_d_size(bytes(&sel.iter().collect::<Vec<_>>()).into());
+    // "Download cloud-only ones first" only matters when some of them are
+    e.set_show_dl(!pc && f > 0);
+}
+
+/// What the places share: the games on the left, the search, and the ticked clips that aren't in the list right now
+pub mod side {
+    use crate::library;
+    use crate::space_find::{self, Search, NO_GAME};
+    use crate::{AppWindow, Ecm, EcmGroup, EcmRow};
+    use slint::{ComponentHandle, Image, Model, ModelRc, VecModel};
+    use std::cell::RefCell;
+    use std::collections::HashMap;
+
+    thread_local! {
+        static UNLISTED: RefCell<Vec<EcmRow>> = const { RefCell::new(vec![]) };
+        /// the games' pictures of the place that shows, for its rows
+        static ICONS: RefCell<HashMap<String, Image>> = RefCell::new(HashMap::new());
+    }
+
+    pub fn unlisted() -> Vec<EcmRow> {
+        UNLISTED.with(|u| u.borrow().clone())
+    }
+
+    /// a question about ticked clips says how many of them the list doesn't show (`of` = the ones it is about)
+    pub fn with_note(msg: String, of: impl Fn(&EcmRow) -> bool) -> String {
+        match crate::lib_del::hid_note(unlisted().iter().filter(|r| of(r)).count()) {
+            n if n.is_empty() => msg,
+            n => format!("{} {}", crate::i18n::tr(&n), crate::i18n::tr(&msg)),
+        }
+    }
+
+    /// no search and no game picked
+    pub fn whole(a: &AppWindow) {
+        let e = a.global::<Ecm>();
+        e.set_query("".into());
+        e.set_game("".into());
+    }
+
+    /// another place, or the window opens: everything shown, nothing ticked
+    pub fn start(a: &AppWindow) {
+        let e = a.global::<Ecm>();
+        whole(a);
+        e.set_show("all".into());
+        e.set_groups(ModelRc::new(VecModel::<EcmGroup>::default()));
+        e.set_rows(ModelRc::new(VecModel::<EcmRow>::default()));
+        UNLISTED.with(|u| u.borrow_mut().clear());
+    }
+
+    /// the box in front of "Select all": ticks every clip in the list; when some are ticked it takes all of them off, unlisted ones too
+    pub fn all(a: &AppWindow) {
+        let e = a.global::<Ecm>();
+        let on = e.get_all_on() == 0;
+        let rows = e.get_rows();
+        for i in 0..rows.row_count() {
+            if let Some(mut r) = rows.row_data(i).filter(|r| r.on != on) {
+                r.on = on;
+                rows.set_row_data(i, r);
+            }
+        }
+        UNLISTED.with(|u| u.borrow_mut().clear());
+        super::sum(a);
+    }
+
+    /// a game's picture, there once narrow() ran
+    pub fn icon(game: &str) -> Option<Image> {
+        ICONS.with(|i| i.borrow().get(&space_find::group_of(game)).cloned())
+    }
+
+    /// puts the games on the left (of all the clips at the place) and leaves over what the picked game and the search let through
+    pub fn narrow<C>(a: &AppWindow, clips: Vec<C>, game: impl Fn(&C) -> String, size: impl Fn(&C) -> u64, text: impl Fn(&C) -> String) -> Vec<C> {
+        let e = a.global::<Ecm>();
+        let groups = space_find::groups(clips.iter().map(|c| (space_find::group_of(&game(c)), size(c))));
+        if let Some(l) = super::lib() {
+            ICONS.with(|i| *i.borrow_mut() = l.icons_of(groups.iter().map(|g| g.key.as_str())));
+        }
+        if !groups.iter().any(|g| e.get_game() == g.key) {
+            e.set_game("".into()); // its last clip went
+        }
+        let picked = e.get_game().to_string();
+        let total: u64 = groups.iter().map(|g| g.size).sum();
+        let name = |k: &str| if k == NO_GAME { "No game".to_string() } else { k.to_string() };
+        let mut v = vec![EcmGroup { key: "".into(), name: "All clips".into(), size: library::fmt_size(total).into(), ..Default::default() }];
+        v.extend(groups.iter().map(|g| {
+            let icon = icon(&g.key);
+            EcmGroup { key: g.key.clone().into(), name: name(&g.key).into(), size: library::fmt_size(g.size).into(), has_icon: icon.is_some(), icon: icon.unwrap_or_default() }
+        }));
+        e.set_groups(ModelRc::new(VecModel::from(v)));
+        e.set_title(if picked.is_empty() { "All clips".into() } else { name(&picked).into() });
+        let q = Search::new(&e.get_query());
+        clips.into_iter().filter(|c| (picked.is_empty() || space_find::group_of(&game(c)) == picked) && (q.is_empty() || q.finds(&text(c).to_lowercase()))).collect()
+    }
+
+    /// the clips into the list. `rest` = ticked ones that aren't in it, `none` = why the place has no clips at all ("" = it has some)
+    pub fn put(a: &AppWindow, rows: Vec<EcmRow>, rest: Vec<EcmRow>, none: &str) {
+        let e = a.global::<Ecm>();
+        e.set_empty(if !rows.is_empty() { "" } else if !none.is_empty() { none } else if !e.get_query().trim().is_empty() { "No clips match this search or filter." } else { "Nothing here with this filter." }.into());
+        e.set_biggest(rows.iter().map(|r| r.size).fold(1.0, f32::max));
+        e.set_rows(ModelRc::new(VecModel::from(rows)));
+        UNLISTED.with(|u| *u.borrow_mut() = rest);
+        super::pv_follow(a);
+        super::sum(a);
+        super::pics::fresh(a);
+    }
 }
 
 /// "Remove N from this PC": only the ticked clips that are also in the cloud; the cloud keeps them
@@ -404,6 +516,7 @@ pub fn remove_local(a: &AppWindow) {
         library::fmt_size(bytes),
         if n == 1 { "The clip stays in the cloud and still plays from the library." } else { "The clips stay in the cloud and still play from the library." }
     );
+    let msg = side::with_note(msg, |r| r.st == "both");
     let title = if n == 1 { "Remove 1 clip from this PC?".to_string() } else { format!("Remove {n} clips from this PC?") };
     crate::confirm_box(a, &title, &msg, "Remove", move |a| {
         if a.get_player_open() {
@@ -435,6 +548,7 @@ pub fn remove_local(a: &AppWindow) {
                 if ok > 0 {
                     crate::toast(&a, if ok == 1 { "Removed 1 clip from this PC - still in the cloud".to_string() } else { format!("Removed {ok} clips from this PC - still in the cloud") });
                 }
+                crate::cloud::space_forget(); // its list says which clips are on this PC
                 crate::cloud::sync_ui(&a);
                 if let Some(l) = lib() {
                     l.refresh();
@@ -454,7 +568,7 @@ pub fn remove_local(a: &AppWindow) {
 pub fn delete(a: &AppWindow) {
     let Some(l) = lib() else { return };
     let ids: Vec<usize> = picked(a).into_iter().filter_map(|r| l.index_of_path(std::path::Path::new(r.path.as_str()))).collect();
-    crate::lib_del::delete_ui(a, l, ids);
+    crate::lib_del::delete_from(a, l, ids, side::unlisted().len());
 }
 
 /// The rows' pictures; which rows get one is decided in space_pics.rs

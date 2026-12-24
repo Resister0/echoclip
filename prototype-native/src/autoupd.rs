@@ -643,15 +643,16 @@ pub mod swap {
 /// After an update Echo is where it was (updback.rs): what the window has to do for it
 pub mod back {
     use crate::navstep::Place;
-    use crate::updback::{community, now, read, write, Back, Win, KEY, SMALL};
+    use crate::updback::{community, now, read, write, Back, Win, KEY};
     use crate::{AppWindow, Co, Su};
     use slint::winit_030::WinitWindowAccessor;
     use slint::ComponentHandle;
     use std::cell::Cell;
-    use std::sync::atomic::Ordering;
     use std::time::Duration;
 
     thread_local! {
+        /// Echo was minimised and its window hasn't opened yet (`open_small`)
+        static SMALL: Cell<Option<Win>> = const { Cell::new(None) };
         static PAGE: slint::Timer = slint::Timer::default();
         static WINDOW: slint::Timer = slint::Timer::default();
     }
@@ -684,9 +685,33 @@ pub mod back {
             page(a, b.page.clone());
         }
         let win = b.window.filter(|_| !hidden);
-        SMALL.store(win.is_some_and(|w| w.min), Ordering::Relaxed);
+        SMALL.with(|s| s.set(win.filter(|w| w.min)));
         window(a, win, b.at, if hidden { "the tray" } else if win.is_some_and(|w| w.min) { "the taskbar" } else { "its window" });
         win.is_some()
+    }
+
+    /// rec_core::run instead of `show()`: a minimised window goes into the taskbar before it is on the screen for the first time. Opened first
+    /// and minimised then, it stood over a game for a moment. (Not with winit's `with_active(false)`: that one is asked for when the
+    /// window is made, before Echo knows this, and it opens a minimised window again with every later change.) False = open it as always.
+    pub fn open_small(a: &AppWindow) -> bool {
+        let Some(to) = SMALL.with(|s| s.take()).filter(|_| cfg!(windows)) else { return false };
+        let (w, tries) = (a.as_weak(), Cell::new(0u32));
+        let t: &'static slint::Timer = Box::leak(Box::new(slint::Timer::default()));
+        // Slint makes the window as soon as the event loop runs
+        t.start(slint::TimerMode::Repeated, Duration::from_millis(5), move || {
+            let Some(a) = w.upgrade() else { return t.stop() };
+            tries.set(tries.get() + 1);
+            let made = crate::uiscale::small::made(a.window());
+            if !made && tries.get() < 400 {
+                return;
+            }
+            t.stop();
+            if made {
+                crate::uiscale::small::put(a.window(), to);
+            }
+            let _ = a.show();
+        });
+        true
     }
 
     /// A folder is there once the library was read, Community once it's on: tried for five seconds, unless somebody went elsewhere
@@ -748,6 +773,9 @@ pub mod back {
                     }
                 }
                 WINDOW.with(|t| t.stop());
+                // what Windows says, not what was asked for
+                let open = cfg!(windows) && win.is_some_and(|w| w.min) && !crate::uiscale::small::is(a.window());
+                let how = if open { "its window, although it was minimised," } else { how };
                 echo_core::recorder::log_line(&format!("update: Echo is back in {how} after {:.1} s", now().saturating_sub(gone) as f64 / 1000.0));
             });
         });
@@ -755,7 +783,6 @@ pub mod back {
 
     fn place(w: &slint::Window, to: Win) {
         if to.min {
-            SMALL.store(false, Ordering::Relaxed);
             crate::uiscale::small::put(w, to);
         } else if to.max {
             // only so it fills the same screen; un-maximized it has the size every start gives it

@@ -4,19 +4,27 @@
    (its metal is the tier: t1 bronze, t2 silver, t3 gold). The rarest (t3) and Echo Premium catch the light now and then. --s = the badge's size. */
 .bd .m{position:relative;display:grid;place-items:center;width:100%;height:100%;overflow:hidden}
 .bd .m svg{position:relative;z-index:1;fill:none;stroke:#fff;stroke-linecap:round;stroke-linejoin:round}
-.bd.t1{--m1:#e0a070;--m2:#8d5327}.bd.t2{--m1:#f2f4f8;--m2:#8c95a4}.bd.t3{--m1:#ffe39a;--m2:#c07f14}
+/* the metals: bronze, silver, gold. Echo's ui/badge_tip.slint has the same ones */
+.bd.t1,.place.p3{--m1:#e0a070;--m2:#8d5327}.bd.t2,.place.p2{--m1:#f2f4f8;--m2:#8c95a4}.bd.t3,.place.p1{--m1:#ffe39a;--m2:#c07f14}
 
 /* a light that runs over it: on hover, and now and then on the gold ones */
-.bd .m:after{content:"";position:absolute;inset:-20%;z-index:2;pointer-events:none;background:linear-gradient(115deg,transparent 42%,#ffffffa0 50%,transparent 58%);transform:translateX(-90%)}
+.bd .m:after,.place i:after{content:"";position:absolute;inset:-20%;z-index:2;pointer-events:none;background:linear-gradient(115deg,transparent 42%,#ffffffa0 50%,transparent 58%);transform:translateX(-90%)}
 .bd.t3>.m:after,.bd.shine>.m:after{animation:bd-run 6s ease-in-out infinite}
-.bd:hover .m:after,.bd:focus-visible .m:after{animation:bd-once 1s ease-out}
+.bd:hover .m:after,.bd:focus-visible .m:after,.cc__p:hover .place i:after{animation:bd-once 1s ease-out}
 @keyframes bd-run{0%,70%{transform:translateX(-90%)}100%{transform:translateX(90%)}}
 @keyframes bd-once{from{transform:translateX(-90%)}to{transform:translateX(90%)}}
 
 /* medal: six-sided, the rim a lighter shade of the badge's own colour (no metal: the metal rims looked like crests) */
-.medal .m{background:color-mix(in srgb,var(--b) 55%,#fff);clip-path:polygon(50% 0,93% 25%,93% 75%,50% 100%,7% 75%,7% 25%)}
+.medal .m,.place:before,.place i,.place i:before{clip-path:polygon(50% 0,93% 25%,93% 75%,50% 100%,7% 75%,7% 25%)}
+.medal .m{background:color-mix(in srgb,var(--b) 55%,#fff)}
 .medal .m:before{content:"";position:absolute;inset:6%;background:linear-gradient(160deg,color-mix(in srgb,var(--b) 85%,#fff),color-mix(in srgb,var(--b) 72%,#000));clip-path:inherit}
 .medal .m svg{width:54%;height:54%}
+
+/* the place of one of the three best clips (src/clipcard.js): the same medal in gold, silver or bronze with its number. The dark
+   edge keeps it readable on a bright picture, the field is darker at the top so it looks pressed in. It only moves on hover */
+.place:before{content:"";position:absolute;inset:-2px;background:#0b0b0ed9}
+.place i{position:relative;isolation:isolate;display:block;width:100%;height:100%;align-content:center;text-align:center;text-box:trim-both cap alphabetic;font-style:normal;font-weight:700;line-height:1;color:#fff;text-shadow:0 1px #0006;background:linear-gradient(145deg,var(--m1),var(--m2))}
+.place i:before{content:"";position:absolute;z-index:-1;inset:7.5%;background:linear-gradient(155deg,color-mix(in srgb,var(--m2) 45%,#000),var(--m2))}
 
 /* metal edge: the runner-up mockup (look 1), with a thinner edge */
 .edge .m{border-radius:27%;background:linear-gradient(150deg,color-mix(in srgb,var(--b) 88%,#fff),var(--b) 55%,color-mix(in srgb,var(--b) 70%,#000));box-shadow:inset 0 0 0 max(1px,calc(var(--s,24px)*.04)) var(--m1)}
@@ -35,4 +43,4 @@
 .b-pic .m{overflow:visible}.b-pic .m:after{content:none}
 .b-pic .m img{display:block;width:100%;height:100%;object-fit:contain}
 
-@media(prefers-reduced-motion:reduce){.bd .m:after{animation:none!important}}
+@media(prefers-reduced-motion:reduce){.bd .m:after,.place i:after{animation:none!important}}

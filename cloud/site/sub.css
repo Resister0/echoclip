@@ -667,7 +667,7 @@ main.sub .st-blocks a:hover b { text-decoration: underline; }
 .st-card { display: grid; grid-template-columns: max-content minmax(0, 320px); gap: 20px 40px; align-items: start; margin-top: 8px; }
 .st-card > .lc { grid-column: 2; grid-row: 1; } .st-card > .lc:first-child { grid-column: 1 / -1; } .lc.room { visibility: hidden; }
 @media (max-width: 640px) { .st-card { grid-template-columns: minmax(0, 1fr); } .st-card > .lc { grid-column: 1; grid-row: 2; } }
-.st-parts { display: grid; gap: 14px; padding-top: 4px; min-width: 190px; }
+.st-parts { display: grid; gap: 14px; padding-top: 4px; min-width: 190px; } .st-parts .cz-fine { max-width: 230px; margin-top: -6px; }
 .lc { width: 320px; max-width: 100%; box-sizing: border-box; padding: 12px; border-radius: 6px; background: #2b2d31; border-left: 4px solid var(--c1); display: grid; gap: 8px; font-size: 12.5px; line-height: 1.35; color: #dbdee1; }
 .lc small { display: block; font-size: 11px; color: #a5a8ae; overflow-wrap: anywhere; } .lc small b { color: #dbdee1; white-space: nowrap; }
 .lc-strip { aspect-ratio: 1132 / 220; border-radius: 6px; overflow: hidden; display: flex; align-items: center; gap: 8px; padding: 0 10px; box-shadow: inset 0 0 0 1px var(--c1); background: linear-gradient(100deg, color-mix(in srgb, var(--c1) 55%, #111), color-mix(in srgb, var(--c2) 30%, #111)); }
@@ -677,7 +677,7 @@ main.sub .st-blocks a:hover b { text-decoration: underline; }
 .lc-clip { position: relative; overflow: hidden; aspect-ratio: 16 / 9; border-radius: 6px; background: #1a1b1e; display: grid; place-items: center; } .lc-clip img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
 .lc-clip::before { content: ""; position: absolute; z-index: 1; width: 44px; height: 44px; border-radius: 50%; background: #0009; }
 .lc-clip::after { position: relative; z-index: 2; margin-left: 4px; content: ""; border: 8px solid transparent; border-left: 13px solid #fff; border-right: 0; }
-.lc-btns { display: flex; gap: 6px; min-width: 0; } .lc-btns span { padding: 4px 10px; border-radius: 6px; background: #3f4147; font-size: 11px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.lc-btns { display: flex; flex-wrap: wrap; gap: 6px; min-width: 0; } .lc-btns span { max-width: 100%; box-sizing: border-box; padding: 4px 10px; border-radius: 6px; background: #3f4147; font-size: 11px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 #st-lead { overflow-wrap: anywhere; }
 
 /* 19 Dec 2026: the tip on /pricing - a lit panel of its own, so it isn't read past as one more line of text */

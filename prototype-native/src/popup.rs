@@ -57,8 +57,7 @@ pub fn select_backend() {
                 } else {
                     attrs
                 };
-                // back from an update, minimised as it was (autoupd.rs `back`): not over a game for a moment
-                if crate::updback::SMALL.load(Ordering::SeqCst) { attrs.with_active(false) } else { attrs }
+                attrs
             }
         })
         .select();

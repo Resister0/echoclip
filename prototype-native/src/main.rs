@@ -83,6 +83,7 @@ mod add_app; // Settings > Audio > Add an app: its texts, rows and answers (dial
 mod add_game; // Settings > Games > Add a game: the pick list and answers (dialogs in lib_set.rs)
 mod hk_len; // 29 Nov 2026: "Custom…" clip length for a hotkey (90, 1:30, 1m 30s)
 mod storage; // 29 Nov 2026: the Storage window - This PC + the places row (Echo Cloud's list is in cloud.rs)
+mod space_find; // its games on the left and its search
 mod space_pics; // its pictures: only for the rows in sight
 mod cleanup; // what can go in Echo Cloud's Manage space, and which clip an edit was made from
 mod lib_pick;

@@ -1,0 +1,1081 @@
+// The Storage window. On the left every place with its meter and the games there with what each one takes (a click shows only that
+// game's clips); on the right the clips, with a search box, a filter, tips for what could go, and what's ticked at the bottom.
+// It looks like the setup window: the same dark ground, the light from the top of the left column, the lit row.
+// Rust: src/storage.rs (This PC, the looked-at clouds and what the places share), src/cloud.rs (Echo Cloud's list), src/space_find.rs.
+import { T, MenuIn, Closing, Btn, Ic, Icon, IconBtn, MenuRow, SlantTicks, HoverC, FindKeys } from "theme.slint";
+import { Tr } from "i18n.slint";
+import { EdgeLight } from "edgelight.slint";
+import { PageBar } from "siderow.slint";
+import { Over } from "over.slint";
+import { LitBg } from "setup.slint";
+import { Play, PanelBtn } from "player.slint";
+
+export struct EcmRow {
+    path: string,
+    rel: string,
+    name: string,
+    sub: string,
+    size: float,
+    on: bool,
+    thumb: image,   // set once the row is in sight (space_pics.rs)
+    has-thumb: bool,
+    st: string,     // Echo Cloud: "pc" (on this PC too) / "only" / "cp" (share copy); This PC: "both" / "pconly"
+    idx: int,       // This PC: the library clip id (-1 = a cloud file)
+    size-text: string, // "58.8 MB"
+    len: string,    // "0:22", "" = not known
+    icon: image,    // the game's
+    has-icon: bool,
+}
+
+export struct EcmPlace {
+    key: string,    // "pc" / "ec" / a cloud's name (view only)
+    name: string,   // "This PC" / "Echo Cloud" / "Google Drive"
+    used: string,   // "23.97 GB used" / "1.56 GB of 250 GB"
+    frac: float,
+    view-only: bool,
+    note: string,   // next to its name: "112 GB free" / "view only"
+}
+
+// a game on the left; "" = all of them, "/" = the clips without a game
+export struct EcmGroup {
+    key: string,
+    name: string,
+    size: string,
+    icon: image,
+    has-icon: bool,
+}
+
+// a line of the filter: "All 14", "Only in the cloud 6"
+export struct EcmTab {
+    key: string,
+    label: string,
+    n: int,
+}
+
+// a tip over the list: one kind of clip that could go and what that frees
+export struct EcmCat {
+    key: string,    // "both" / "twice" / "short"; Echo Cloud: "exp" / "old" / "pair" / "pc" (also a Show value)
+    label: string,  // "18 clips are in the cloud too"
+    sub: string,    // "Frees 1.35 GB here. They stay in the cloud."
+    n: int,
+}
+
+export global Ecm {
+    in-out property <bool> open;
+    in-out property <string> place: "ec";
+    in property <[EcmPlace]> places;
+    in property <[EcmGroup]> groups;
+    in-out property <string> game;      // the picked one's key
+    in-out property <string> query;     // the search box
+    in property <string> title;         // over the list: "All clips" / the game
+    in property <[EcmTab]> tabs;
+    in property <[EcmCat]> tips;        // a click = cat(key)
+    in property <string> view-text;     // a view-only place: what Echo knows about it
+    in property <string> site-name;     // "Google Drive" (its "Manage on …" link; "" = none)
+    in property <string> sel-text;      // "Select all" / "3 selected"
+    in property <int> n-on;             // how many are ticked
+    in property <int> all-on;           // the box in front of it: 0 = empty, 1 = some, 2 = all in the list
+    in property <string> a-text;        // "Download 1" / "Remove 3 from this PC" ("" = no button)
+    in property <string> a-size;
+    in property <string> d-text;        // "Delete 3"
+    in property <string> d-size;
+    in property <float> biggest: 1;     // the biggest clip in the list: the bars under the sizes go by it
+    callback pick-place(string);
+    callback open-site();
+    // a click on a row opens it in a small player under the row. The player itself is drawn by app.slint (store_pv.slint) over the slot
+    // this window leaves for it: pv-x / pv-y = the slot, lst-y / lst-h = the list's visible part (the player is cut to it while scrolling)
+    in-out property <int> pv-row: -1;
+    in-out property <length> pv-x;
+    in-out property <length> pv-y;
+    in-out property <length> lst-y;
+    in-out property <length> lst-h;
+    callback play-row(int);
+    callback pv-close();
+    callback pv-big();      // ⛶ / "Open in the player": the big player takes over, the window closes
+    callback pv-toggle();   // Space
+    callback cat(string);           // a tip: show that kind, tick only its safe files
+    in property <[EcmRow]> rows;
+    in-out property <string> show: "all";
+    in-out property <string> sort: "new";
+    in-out property <bool> dl-first: true;
+    in property <bool> busy;        // a download / delete is running (buttons off)
+    in property <string> empty;     // what an empty list says
+    in property <bool> show-dl: true; // "Download cloud-only ones first"
+    callback toggle(int);
+    callback near(int, int);         // these rows are in sight (first, how many): they get their pictures
+    callback all();                  // the box in front of "Select all"
+    callback refill();
+    callback download();
+    callback delete();
+    callback closed();               // keys go back to the page behind
+    in-out property <int> refocus;   // Rust adds one when the keys come back to the window (a dialog above it, the small player closed)
+    // the open list: "" closed, "sort" / "show"; where (the window's coordinates). Drawn by SpaceMenu, above the small player
+    in-out property <string> dd;
+    // the small player's video, by the room the list has; `pv-tight` = little of it, then the strip lies on the video
+    in-out property <length> pv-vh: 252px;
+    in-out property <bool> pv-tight;
+    in-out property <length> dd-x;
+    in-out property <length> dd-y;
+}
+
+// a tick box; `some` = a line instead of the tick
+component Check inherits Rectangle {
+    in property <bool> on;
+    in property <bool> some;
+    width: 18px;
+    height: 18px;
+    border-radius: T.r-s;
+    border-width: 1.5px;
+    border-color: on || some ? T.accent : T.muted.with-alpha(0.7);
+    background: on || some ? T.accent : transparent;
+    if root.on || root.some: Icon {
+        x: 3px;
+        y: 3px;
+        width: 12px;
+        height: 12px;
+        stroke: T.on-accent;
+        stroke-width: 2.6px;
+        commands: root.on ? Ic.check : "M5 12h14";
+    }
+}
+
+// the buttons at the bottom: "Download 1 · 56 MB" / red "Delete 3 · 661 MB" (says what it will do)
+component FootBtn inherits Rectangle {
+    in property <string> text;
+    in property <string> size;
+    in property <bool> danger;
+    in property <bool> on: true;
+    callback clicked;
+    width: fl.preferred-width;
+    height: 36px;
+    border-radius: T.r-m;
+    border-width: 1phx;
+    property <color> fg: root.danger ? T.bad : T.text;
+    border-color: root.danger ? T.bad.with-alpha(0.45) : T.line;
+    background: root.danger ? T.bad.with-alpha(ta.has-hover && root.on ? 0.16 : 0.08) : ta.has-hover && root.on ? T.hover.with-alpha(0.6) : T.panel2;
+    opacity: root.on ? 1 : 0.45;
+    fl := HorizontalLayout {
+        padding-left: 14px;
+        padding-right: 14px;
+        spacing: 6px;
+        Text {
+            text: root.text;
+            font-size: T.fs-m;
+            font-weight: 600 + T.fw;
+            color: root.fg;
+            vertical-alignment: center;
+        }
+        Text {
+            text: root.size;
+            font-size: T.fs-s;
+            color: root.fg.with-alpha(0.75);
+            vertical-alignment: center;
+        }
+    }
+    ta := TouchArea {
+        mouse-cursor: root.on ? pointer : default;
+        clicked => {
+            if (root.on) {
+                root.clicked();
+            }
+        }
+    }
+}
+
+// the filter and the order: the words and an arrow; a click opens its list
+component Pick inherits Rectangle {
+    in property <string> text;
+    in property <bool> lit;    // something else than usual is picked
+    in property <bool> open;
+    callback clicked;
+    width: pl.preferred-width;
+    height: 36px;
+    border-radius: T.r-m;
+    border-width: 1phx;
+    border-color: open || ta.has-hover ? T.accent.mix(T.line, 0.6) : T.line;
+    background: T.panel2;
+    pl := HorizontalLayout {
+        padding-left: 12px;
+        padding-right: 10px;
+        spacing: 6px;
+        Text {
+            text: root.text;
+            font-size: T.fs-m;
+            font-weight: 600 + T.fw;
+            color: root.lit ? T.accent-text : T.text;
+            vertical-alignment: center;
+        }
+        Icon {
+            y: (parent.height - self.height) / 2;
+            width: 14px;
+            height: 14px;
+            stroke-width: 2.2px;
+            commands: Ic.down;
+            stroke: T.muted;
+        }
+    }
+    ta := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+}
+
+export component SpaceLayer inherits Rectangle {
+    visible: Ecm.open;
+    background: #000000aa;
+    // the picked place is view only (Google Drive, ...): nothing to tick, no buttons
+    property <bool> view-only: Ecm.place != "pc" && Ecm.place != "ec";
+    // everything at the place is listed: the tips only talk about that
+    property <bool> whole: Ecm.game == "" && Ecm.query == "";
+    // keys go to the window when it opens and after a dialog above it closes
+    property <bool> is-open: Ecm.open;
+    property <int> rf: Ecm.refocus;
+    property <bool> narrow: box.width < 1040px;
+    // darker than a menu, like the setup window: it fills most of the window
+    property <color> ground: T.panel.mix(T.bg, 0.35);
+    changed is-open => {
+        if (self.is-open) {
+            fs.focus();
+        } else {
+            Ecm.dd = "";
+        }
+    }
+    changed rf => {
+        // not out of the search box: the letters go on
+        if (Ecm.open && !si.has-focus) {
+            fs.focus();
+        }
+    }
+    function close() {
+        Ecm.open = false;
+        Ecm.closed();
+    }
+    function drop(what: string, x: length, y: length) {
+        Ecm.dd-x = x;
+        Ecm.dd-y = y + 40px;
+        Ecm.dd = Ecm.dd == what ? "" : what;
+    }
+    // the wheel never reaches the page behind
+    TouchArea {
+        clicked => { root.close(); }
+        scroll-event(e) => { accept }
+    }
+    fs := FocusScope {
+        key-pressed(e) => {
+            if (e.text == Key.Escape) {
+                if (Ecm.dd != "") {
+                    Ecm.dd = "";
+                } else if (Ecm.pv-row >= 0) {
+                    Ecm.pv-close();
+                } else {
+                    root.close();
+                }
+            } else if ((e.text == "f" || e.text == "F") && e.modifiers.control) {
+                si.focus();
+                si.select-all();
+            } else if (e.text == " " && Ecm.pv-row >= 0) {
+                Ecm.pv-toggle();
+            }
+            accept
+        }
+    }
+    box := Rectangle {
+        x: (root.width - self.width) / 2;
+        y: (root.height - self.height) / 2;
+        // always the same height, so it doesn't jump while a search makes the list shorter
+        // on a big screen it grows along, so a 4K one doesn't get a small box in the middle
+        width: min(clamp(root.width * 0.72, 1180px, 1560px), root.width - 80px);
+        height: min(clamp(root.height * 0.8, 860px, 1120px), root.height - 56px);
+        background: root.ground;
+        border-radius: T.r-l;
+        border-width: 1phx;
+        border-color: T.line;
+        clip: true;
+        drop-shadow-blur: 40px;
+        drop-shadow-color: #0008;
+        TouchArea {
+            clicked => { fs.focus(); }
+            scroll-event(e) => { accept }
+        }
+        VerticalLayout {
+            HorizontalLayout {
+                vertical-stretch: 1;
+                // ---------- the places and the games ----------
+                Rectangle {
+                    width: root.narrow ? 236px : 290px;
+                    clip: true;
+                    background: @linear-gradient(180deg, T.accent.mix(root.ground, 0.07) 0%, root.ground 45%);
+                    lf := Flickable {
+                        content-height: lc.preferred-height;
+                        lc := VerticalLayout {
+                            width: lf.width;
+                            height: self.preferred-height;
+                            alignment: start;
+                            padding: 14px;
+                            spacing: 2px;
+                            HorizontalLayout {
+                                height: 50px;
+                                padding-left: 10px;
+                                padding-top: 8px;
+                                padding-bottom: 14px;
+                                Text {
+                                    text: Tr.t("Storage");
+                                    font-size: T.fs-h3;
+                                    font-weight: 700 + T.fw;
+                                    color: T.text;
+                                    vertical-alignment: center;
+                                    overflow: elide;
+                                }
+                            }
+                            for pl in Ecm.places: Rectangle {
+                                property <bool> on: Ecm.place == pl.key;
+                                if on: LitBg { line: false; border-width: 1phx; border-color: T.accent.with-alpha(0.28); }
+                                HoverC { on: pta.has-hover && !parent.on; border-radius: T.r-m; }
+                                pta := TouchArea {
+                                    mouse-cursor: pointer;
+                                    clicked => {
+                                        Ecm.dd = "";
+                                        Ecm.pick-place(pl.key);
+                                        fs.focus();
+                                    }
+                                }
+                                VerticalLayout {
+                                    padding: 12px;
+                                    padding-top: 11px;
+                                    spacing: 8px;
+                                    HorizontalLayout {
+                                        spacing: 9px;
+                                        Icon {
+                                            y: (parent.height - self.height) / 2;
+                                            width: 17px;
+                                            height: 17px;
+                                            stroke: on ? T.accent-text : T.muted;
+                                            commands: pl.key == "pc" ? "M4 5h16v11H4z M9 20h6" : Ic.cloud;
+                                        }
+                                        Text {
+                                            text: Tr.t(pl.name);
+                                            font-size: T.fs-l;
+                                            font-weight: 600 + T.fw;
+                                            color: T.text;
+                                            horizontal-stretch: 1;
+                                            vertical-alignment: center;
+                                            overflow: elide;
+                                            min-width: min(self.preferred-width, 130px);
+                                        }
+                                        // a narrow window: the name comes first
+                                        if pl.note != "" && !(root.narrow && pl.view-only): Text {
+                                            text: Tr.t(pl.note);
+                                            overflow: elide;
+                                            font-size: T.fs-s;
+                                            color: T.muted;
+                                            vertical-alignment: center;
+                                        }
+                                    }
+                                    SlantTicks { frac: pl.frac; lit: pl.frac >= 0.9 ? #ffb84d : T.accent; }
+                                    Text {
+                                        text: Tr.t(pl.used);
+                                        font-size: T.fs-s;
+                                        color: T.muted;
+                                        overflow: elide;
+                                    }
+                                }
+                            }
+                            if Ecm.groups.length > 1: HorizontalLayout {
+                                height: 44px;
+                                padding-left: 12px;
+                                padding-bottom: 8px;
+                                Text {
+                                    text: Tr.t("WHAT'S USING SPACE");
+                                    font-size: T.fs-xs;
+                                    font-weight: 600 + T.fw;
+                                    letter-spacing: 1px;
+                                    color: T.dim;
+                                    overflow: elide;
+                                    vertical-alignment: bottom;
+                                }
+                            }
+                            if Ecm.groups.length > 1: VerticalLayout {
+                                spacing: 2px;
+                                for g in Ecm.groups: Rectangle {
+                                    property <bool> on: Ecm.game == g.key;
+                                    height: 38px;
+                                    if on: LitBg { }
+                                    HoverC { on: gta.has-hover && !parent.on; border-radius: T.r-m; }
+                                    gta := TouchArea {
+                                        mouse-cursor: pointer;
+                                        clicked => {
+                                            Ecm.dd = "";
+                                            Ecm.game = parent.on ? "" : g.key;
+                                            Ecm.refill();
+                                            fs.focus();
+                                        }
+                                    }
+                                    HorizontalLayout {
+                                        padding-left: 12px;
+                                        padding-right: 12px;
+                                        spacing: 10px;
+                                        if g.has-icon: Rectangle {
+                                            y: (parent.height - self.height) / 2;
+                                            width: 20px;
+                                            height: 20px;
+                                            border-radius: T.r-s;
+                                            clip: true;
+                                            Image { width: 100%; height: 100%; source: g.icon; image-fit: contain; }
+                                        }
+                                        if !g.has-icon: Icon {
+                                            y: (parent.height - self.height) / 2;
+                                            width: 20px;
+                                            height: 20px;
+                                            stroke: on ? T.accent-text : T.muted;
+                                            commands: g.key == "" ? Ic.grid : Ic.folder;
+                                        }
+                                        Text {
+                                            text: g.key == "" || g.key == "/" ? Tr.t(g.name) : g.name;
+                                            font-size: T.fs-m;
+                                            color: T.text;
+                                            vertical-alignment: center;
+                                            horizontal-stretch: 1;
+                                            overflow: elide;
+                                        }
+                                        Text {
+                                            text: g.size;
+                                            font-size: T.fs-s;
+                                            color: T.muted;
+                                            vertical-alignment: center;
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    PageBar { x: parent.width - self.width - 2px; page: parent.height; all: lf.content-height; pos: -lf.content-y; go(p) => { lf.content-y = -p; } }
+                }
+                Rectangle { width: 1phx; background: T.line; }
+                // ---------- the clips ----------
+                VerticalLayout {
+                    horizontal-stretch: 1;
+                    HorizontalLayout {
+                        height: 76px;
+                        padding-left: 24px;
+                        padding-right: 14px;
+                        padding-top: 20px;
+                        padding-bottom: 20px;
+                        spacing: 8px;
+                        Text {
+                            text: Ecm.game == "" || Ecm.game == "/" ? Tr.t(Ecm.title) : Ecm.title;
+                            font-size: T.fs-h2;
+                            font-weight: 700 + T.fw;
+                            color: T.text;
+                            vertical-alignment: center;
+                            overflow: elide;
+                            min-width: min(self.preferred-width, root.narrow ? 110px : 160px);
+                            max-width: root.narrow ? 160px : 240px;
+                        }
+                        Text {
+                            text: Ecm.rows.length;
+                            font-size: T.fs-m;
+                            color: T.muted;
+                            vertical-alignment: center;
+                        }
+                        Rectangle { horizontal-stretch: 1; }
+                        sqh := TouchArea {
+                            mouse-cursor: text;
+                            // long words on the two buttons: the box gives way first
+                            min-width: root.narrow ? 110px : 170px;
+                            preferred-width: root.narrow ? 170px : 250px;
+                            max-width: self.preferred-width;
+                            clicked => { si.focus(); }
+                            Rectangle {
+                                border-radius: T.r-m;
+                                border-width: 1phx;
+                                border-color: si.has-focus ? T.accent : sqh.has-hover ? T.accent.mix(T.line, 0.6) : T.line;
+                                background: T.bg;
+                                Icon {
+                                    x: 11px;
+                                    y: (parent.height - self.height) / 2;
+                                    width: 15px;
+                                    height: 15px;
+                                    commands: Ic.search;
+                                    stroke: T.muted;
+                                }
+                                if si.text == "": Text {
+                                    x: 34px;
+                                    width: parent.width - 34px - (si.has-focus ? 8px : 66px);
+                                    text: Tr.t("Search clips…");
+                                    font-size: T.fs-m;
+                                    color: T.dim;
+                                    vertical-alignment: center;
+                                    overflow: elide;
+                                }
+                                FindKeys { x: parent.width - self.width - 8px; width: self.preferred-width; on: si.text == "" && !si.has-focus; }
+                                si := TextInput {
+                                    x: 34px;
+                                    width: parent.width - 34px - 32px;
+                                    text <=> Ecm.query;
+                                    font-size: T.fs-m;
+                                    color: T.text;
+                                    selection-background-color: T.accent.with-alpha(0.45);
+                                    selection-foreground-color: T.text;
+                                    vertical-alignment: center;
+                                    single-line: true;
+                                    edited => {
+                                        Ecm.dd = "";
+                                        Ecm.refill();
+                                    }
+                                    key-pressed(e) => {
+                                        // Tab stays in the window: the next button could be one on the page behind
+                                        if (e.text == Key.Tab || e.text == Key.Backtab) {
+                                            fs.focus();
+                                            return accept;
+                                        }
+                                        // Esc closes an open list, empties the box, and leaves it when it's empty
+                                        if (e.text == Key.Escape) {
+                                            if (Ecm.dd != "") {
+                                                Ecm.dd = "";
+                                                return accept;
+                                            }
+                                            if (self.text != "") {
+                                                self.text = "";
+                                                Ecm.refill();
+                                            }
+                                            fs.focus();
+                                            return accept;
+                                        }
+                                        reject
+                                    }
+                                }
+                                if si.text != "": IconBtn {
+                                    x: parent.width - self.width - 4px;
+                                    y: (parent.height - self.height) / 2;
+                                    size: 28px;
+                                    icon-size: 13px;
+                                    icon: Ic.x;
+                                    clicked => {
+                                        Ecm.query = "";
+                                        Ecm.refill();
+                                        si.focus();
+                                    }
+                                }
+                            }
+                        }
+                        if Ecm.tabs.length > 1: fb := Pick {
+                            property <string> now: Ecm.show;
+                            text: root.narrow ? Tr.t("Filter") : self.now == "both" ? Tr.t("In the cloud") : self.now == "twice" ? Tr.t("Saved twice") : self.now == "short" ? Tr.t("Very short")
+                                : self.now == "only" ? Tr.t("Only in the cloud") : self.now == "pc" ? Tr.t("On this PC") : self.now == "cp" ? Tr.t("Share copies") : Tr.t("Filter");
+                            lit: self.now == "both" || self.now == "twice" || self.now == "short" || self.now == "only" || self.now == "pc" || self.now == "cp";
+                            open: Ecm.dd == "show";
+                            clicked => { root.drop("show", self.absolute-position.x, self.absolute-position.y); }
+                        }
+                        Pick {
+                            text: Ecm.sort == "old" ? Tr.t("Oldest first") : Ecm.sort == "big" ? Tr.t("Biggest first") : Tr.t("Newest first");
+                            open: Ecm.dd == "sort";
+                            clicked => { root.drop("sort", self.absolute-position.x, self.absolute-position.y); }
+                        }
+                        IconBtn {
+                            y: (parent.height - self.height) / 2;
+                            icon: Ic.x;
+                            tip: Tr.t("Close");
+                            clicked => { root.close(); }
+                        }
+                    }
+                    // a view-only place: where its clips are managed
+                    if root.view-only: HorizontalLayout {
+                        height: 32px;
+                        padding-left: 24px;
+                        padding-right: 24px;
+                        padding-bottom: 12px;
+                        spacing: 16px;
+                        Text {
+                            text: Tr.t(Ecm.view-text);
+                            font-size: T.fs-s;
+                            color: T.muted;
+                            vertical-alignment: center;
+                            horizontal-stretch: 1;
+                            overflow: elide;
+                        }
+                        if Ecm.site-name != "": sta := TouchArea {
+                            width: stl.preferred-width;
+                            mouse-cursor: pointer;
+                            clicked => { Ecm.open-site(); }
+                            stl := HorizontalLayout {
+                                spacing: 6px;
+                                Text {
+                                    text: Tr.t("Manage on " + Ecm.site-name);
+                                    font-size: T.fs-s;
+                                    font-weight: 600 + T.fw;
+                                    color: sta.has-hover ? T.accent-text : T.text;
+                                    vertical-alignment: center;
+                                }
+                                Icon {
+                                    y: (parent.height - self.height) / 2;
+                                    width: 12px;
+                                    height: 12px;
+                                    stroke: T.muted;
+                                    commands: "M7 17L17 7M8 7h9v9";
+                                }
+                            }
+                        }
+                    }
+                    // tips, two in a row (the last one alone takes the whole row). A short window needs the room for the open clip's player
+                    if !root.view-only && root.whole && Ecm.tips.length > 0 && !(Ecm.pv-row >= 0 && box.height < 640px): VerticalLayout {
+                        padding-left: 24px;
+                        padding-right: 24px;
+                        padding-bottom: 12px;
+                        spacing: 10px;
+                        for line in ceil(Ecm.tips.length / 2): HorizontalLayout {
+                            spacing: 10px;
+                            for side in min(2, Ecm.tips.length - line * 2): Rectangle {
+                                property <EcmCat> tp: Ecm.tips[line * 2 + side];
+                                property <bool> on: Ecm.show == self.tp.key;
+                                horizontal-stretch: 1;
+                                preferred-width: 0;
+                                height: Ecm.tips.length > 1 ? 66px : 58px;
+                                border-radius: T.r-m;
+                                border-width: 1phx;
+                                border-color: self.on ? T.accent : T.line;
+                                HorizontalLayout {
+                                    padding-left: 14px;
+                                    padding-right: 11px;
+                                    spacing: 12px;
+                                    Icon {
+                                        y: (parent.height - self.height) / 2;
+                                        width: 17px;
+                                        height: 17px;
+                                        stroke: T.accent-text;
+                                        commands: tp.key == "twice" || tp.key == "pair" ? Ic.copy : tp.key == "short" || tp.key == "old" ? "M12 20.5a8.5 8.5 0 1 0 0-17 8.5 8.5 0 0 0 0 17z M12 7.5V12l3.2 2"
+                                            : tp.key == "exp" ? Ic.link : tp.key == "pc" ? "M4 5h16v11H4z M9 20h6" : Ic.cloud;
+                                    }
+                                    VerticalLayout {
+                                        alignment: center;
+                                        horizontal-stretch: 1;
+                                        spacing: 2px;
+                                        Text {
+                                            // two next to each other: a long one gets a second line
+                                            text: Tr.t(tp.label);
+                                            font-size: T.fs-m;
+                                            font-weight: 600 + T.fw;
+                                            color: T.text;
+                                            wrap: word-wrap;
+                                            max-height: 38px;
+                                            overflow: elide;
+                                        }
+                                        Text {
+                                            text: Tr.t(tp.sub);
+                                            font-size: T.fs-s;
+                                            color: T.muted;
+                                            overflow: elide;
+                                        }
+                                    }
+                                    Btn {
+                                        y: (parent.height - self.height) / 2;
+                                        // some are only shown: which of them go is up to you
+                                        text: on ? Tr.t("Show all") : tp.key == "pc" || tp.key == "old" || tp.key == "pair" ? Tr.t("Show") : Tr.t("Select");
+                                        clicked => {
+                                            Ecm.dd = "";
+                                            Ecm.cat(tp.key);
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    // ---------- the list ----------
+                    lvp := Rectangle {
+                        vertical-stretch: 1;
+                        min-height: 80px;
+                        property <length> ay: self.absolute-position.y;
+                        changed ay => { Ecm.lst-y = self.ay; }
+                        changed height => { Ecm.lst-h = self.height; }
+                        init => {
+                            Ecm.lst-y = self.ay;
+                            Ecm.lst-h = self.height;
+                        }
+                        clip: true;
+                        // another list starts at its top
+                        property <string> what: Ecm.place + "\n" + Ecm.show + "\n" + Ecm.game + "\n" + Ecm.sort + "\n" + Ecm.query;
+                        changed what => {
+                            fl.content-y = 0;
+                            fl.reveal();
+                        }
+                        if Ecm.empty != "": Text {
+                            x: 24px;
+                            width: parent.width - 48px;
+                            text: Tr.t(Ecm.empty);
+                            font-size: T.fs-m;
+                            color: T.muted;
+                            horizontal-alignment: center;
+                            vertical-alignment: center;
+                            wrap: word-wrap;
+                        }
+                        fl := Flickable {
+                            width: parent.width;
+                            height: parent.height;
+                            // only the rows in sight are there (24 Dec 2026: a row for each of 5,000 clips took 0.8 s and 143 MB). They are all the
+                            // same height, so their places are known; the box under the open row is `more` high
+                            property <length> rh: 76px;
+                            property <length> more: Ecm.pv-row >= 0 ? self.vh + (self.tight ? 92px : 142px) : 0px;
+                            // the row, the video, the bar under it: all of it in sight, down to the smallest window
+                            property <bool> tight: self.height < 440px;
+                            property <length> vh: self.tight ? clamp(self.height - 180px, 160px, 252px) : clamp(self.height * 0.42, min(252px, self.height - 230px), 340px);
+                            changed vh => { Ecm.pv-vh = self.vh; }
+                            changed tight => { Ecm.pv-tight = self.tight; }
+                            content-height: Ecm.rows.length * self.rh + self.more + 12px;
+                            property <int> first: max(0, floor((-self.content-y - 6px - self.more) / self.rh));
+                            property <int> count: max(0, min(Ecm.rows.length - self.first, ceil((self.height + self.more) / self.rh) + 2));
+                            init => {
+                                Ecm.near(self.first, self.count);
+                                Ecm.pv-vh = self.vh;
+                                Ecm.pv-tight = self.tight;
+                            }
+                            // the list goes up so far that the open clip's player shows whole. Only after a click or another filter: a new
+                            // clip that moves the rows must not move the list under the mouse
+                            function reveal() {
+                                if (Ecm.pv-row >= 0) {
+                                    self.content-y = min(0px, max(-(6px + Ecm.pv-row * self.rh), min(self.content-y, self.height - 6px - (Ecm.pv-row + 1) * self.rh - self.more)));
+                                }
+                            }
+                            changed first => { Ecm.near(self.first, self.count); }
+                            changed count => { Ecm.near(self.first, self.count); }
+                            for k in fl.count: rw := Rectangle {
+                                property <int> i: fl.first + k;
+                                property <EcmRow> r: Ecm.rows[self.i];
+                                x: 10px;
+                                y: 6px + self.i * fl.rh + (Ecm.pv-row >= 0 && self.i > Ecm.pv-row ? fl.more : 0px);
+                                width: fl.width - 26px;
+                                height: fl.rh;
+                                border-radius: T.r-m;
+                                background: !lit.visible && (rta.has-hover || cta.has-hover) ? T.text.with-alpha(0.045) : transparent;
+                                lit := LitBg { line: false; visible: Ecm.pv-row == rw.i || (rw.r.on && !root.view-only); }
+                                // a click opens the clip in the small player (again = closes it); the tick box selects it
+                                rta := TouchArea {
+                                    mouse-cursor: pointer;
+                                    clicked => {
+                                        Ecm.dd = "";
+                                        Ecm.play-row(rw.i);
+                                        fl.reveal();
+                                    }
+                                }
+                                cta := TouchArea {
+                                    x: 0;
+                                    width: root.view-only ? 0px : 46px;
+                                    mouse-cursor: pointer;
+                                    clicked => { Ecm.toggle(rw.i); }
+                                }
+                                HorizontalLayout {
+                                    padding-left: 14px;
+                                    padding-right: 14px;
+                                    spacing: 14px;
+                                    if !root.view-only: Check { y: (parent.height - self.height) / 2; on: rw.r.on; }
+                                    // the clip's picture (16:9), dark until it arrives
+                                    Rectangle {
+                                        y: 8px;
+                                        width: 106px;
+                                        height: 60px;
+                                        border-radius: T.r-s;
+                                        background: #0a0a0c;
+                                        clip: true;
+                                        if rw.r.has-thumb: Image {
+                                            width: 100%;
+                                            height: 100%;
+                                            source: rw.r.thumb;
+                                            image-fit: cover;
+                                        }
+                                        if rw.r.len != "": Rectangle {
+                                            x: parent.width - self.width - 5px;
+                                            y: parent.height - self.height - 5px;
+                                            width: ln.preferred-width + 10px;
+                                            height: 18px;
+                                            border-radius: T.r-s;
+                                            background: #000000b8;
+                                            ln := Text {
+                                                text: rw.r.len;
+                                                font-family: "JetBrains Mono";
+                                                font-size: T.fs-xs;
+                                                color: white;
+                                                vertical-alignment: center;
+                                                horizontal-alignment: center;
+                                            }
+                                        }
+                                    }
+                                    VerticalLayout {
+                                        alignment: center;
+                                        spacing: 4px;
+                                        horizontal-stretch: 1;
+                                        Text {
+                                            text: rw.r.name;
+                                            font-size: T.fs-l;
+                                            font-weight: 600 + T.fw;
+                                            color: T.text;
+                                            overflow: elide;
+                                        }
+                                        // where it is, in words: amber = only in the cloud, red = a share copy (its link stops)
+                                        HorizontalLayout {
+                                            spacing: 6px;
+                                            property <color> wc: rw.r.st == "only" ? (T.text == #16161c ? #b06e00 : #ffb84d) : rw.r.st == "cp" ? T.bad : T.muted;
+                                            if rw.r.has-icon: Rectangle {
+                                                y: (parent.height - self.height) / 2;
+                                                width: 16px;
+                                                height: 16px;
+                                                border-radius: T.r-s;
+                                                clip: true;
+                                                Image { width: 100%; height: 100%; source: rw.r.icon; image-fit: contain; }
+                                            }
+                                            Text {
+                                                text: Tr.t(rw.r.st == "only" ? "Only in the cloud" : rw.r.st == "pc" || rw.r.st == "both" ? "On this PC and in the cloud" : rw.r.st == "cp" ? "Share copy - its link stops" : "Only on this PC");
+                                                font-size: T.fs-s;
+                                                color: parent.wc;
+                                                vertical-alignment: center;
+                                            }
+                                            Text {
+                                                text: rw.r.sub == "" ? "" : "·  " + rw.r.sub;
+                                                font-size: T.fs-s;
+                                                color: T.muted;
+                                                vertical-alignment: center;
+                                                overflow: elide;
+                                                horizontal-stretch: 1;
+                                            }
+                                        }
+                                    }
+                                    VerticalLayout {
+                                        width: 85px;
+                                        alignment: center;
+                                        spacing: 6px;
+                                        Text {
+                                            text: rw.r.size-text;
+                                            font-size: T.fs-m;
+                                            color: T.text;
+                                            horizontal-alignment: right;
+                                        }
+                                        SlantTicks { frac: rw.r.size / Ecm.biggest; }
+                                    }
+                                }
+                            }
+                            if Ecm.pv-row >= 0: dt := Rectangle {
+                                property <int> i: Ecm.pv-row;
+                                property <EcmRow> r: Ecm.rows[self.i];
+                                x: 10px;
+                                y: 6px + (self.i + 1) * fl.rh;
+                                width: fl.width - 26px;
+                                height: fl.more;
+                                HorizontalLayout {
+                                    padding-left: root.view-only || root.narrow ? 12px : 46px;
+                                    padding-right: 12px;
+                                    padding-top: 4px;
+                                    padding-bottom: 10px;
+                                    Rectangle {
+                                        border-radius: T.r-m;
+                                        background: T.text.with-alpha(0.035);
+                                        HorizontalLayout {
+                                            padding: 12px;
+                                            spacing: 18px;
+                                            // the player's place (store_pv.slint draws it here)
+                                            Rectangle {
+                                                width: fl.vh * 16 / 9;
+                                                height: fl.more - 38px;
+                                                property <length> ax: self.absolute-position.x;
+                                                property <length> ay: self.absolute-position.y;
+                                                changed ax => { Ecm.pv-x = self.ax; }
+                                                changed ay => { Ecm.pv-y = self.ay; }
+                                                init => {
+                                                    Ecm.pv-x = self.ax;
+                                                    Ecm.pv-y = self.ay;
+                                                }
+                                            }
+                                            // like Home's side panel: the clip, its details, the buttons
+                                            VerticalLayout {
+                                                horizontal-stretch: 1;
+                                                spacing: 6px;
+                                                Text {
+                                                    text: dt.r.name;
+                                                    font-size: T.fs-l;
+                                                    font-weight: 600 + T.fw;
+                                                    color: T.text;
+                                                    overflow: elide;
+                                                }
+                                                Text {
+                                                    text: dt.r.sub;
+                                                    font-size: T.fs-s;
+                                                    color: T.muted;
+                                                    overflow: elide;
+                                                }
+                                                if !fl.tight: Rectangle { height: 6px; }
+                                                if !fl.tight: Rectangle { height: 1phx; background: T.line; }
+                                                if !fl.tight: Rectangle { height: 2px; }
+                                                if !fl.tight: Text {
+                                                    text: Tr.t("CLIP DETAILS");
+                                                    font-size: T.fs-xs;
+                                                    font-weight: 700 + T.fw;
+                                                    letter-spacing: 1px;
+                                                    color: T.dim;
+                                                }
+                                                // size, picture and format come from the player (info_chips: size, "1080p60", "H264", when)
+                                                for l[k] in ["Length", "Size", "Picture", "Format"]: HorizontalLayout {
+                                                    property <string> v: k == 0 ? (Play.dur-text != "" ? Play.dur-text : dt.r.len) : k == 1 ? dt.r.size-text : Play.info-chips.length < 4 ? "–" : Play.info-chips[k - 1];
+                                                    height: fl.tight ? 16px : 22px;
+                                                    spacing: 8px;
+                                                    Text {
+                                                        text: Tr.t(l);
+                                                        font-size: T.fs-s;
+                                                        color: T.muted;
+                                                        vertical-alignment: center;
+                                                        horizontal-stretch: 1;
+                                                        overflow: elide;
+                                                    }
+                                                    Text {
+                                                        text: parent.v;
+                                                        font-size: T.fs-s;
+                                                        font-weight: 600 + T.fw;
+                                                        color: T.text;
+                                                        vertical-alignment: center;
+                                                    }
+                                                }
+                                                Rectangle { vertical-stretch: 1; }
+                                                if !fl.tight: Text {
+                                                    text: Tr.t("Space plays or pauses · Esc closes");
+                                                    font-size: T.fs-xs;
+                                                    color: T.dim;
+                                                    wrap: word-wrap;
+                                                }
+                                                Rectangle { height: 2px; }
+                                                if !root.view-only: PanelBtn {
+                                                    text: Tr.t(dt.r.on ? "Selected" : "Select");
+                                                    icon: dt.r.on ? Ic.check : "M5 5h14v14H5z";
+                                                    clicked => { Ecm.toggle(dt.i); }
+                                                }
+                                                PanelBtn {
+                                                    text: Tr.t("Open in the player");
+                                                    icon: Ic.fs;
+                                                    clicked => { Ecm.pv-big(); }
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                        PageBar { x: parent.width - self.width - 2px; page: parent.height; all: fl.content-height; pos: -fl.content-y; go(p) => { fl.content-y = -p; } }
+                    }
+                    // ---------- what's ticked, what the buttons will really do ----------
+                    if !root.view-only: Rectangle { height: 1phx; background: T.line; }
+                    if !root.view-only: HorizontalLayout {
+                        height: 64px;
+                        padding-left: 24px;
+                        padding-right: 24px;
+                        spacing: 10px;
+                        sel := TouchArea {
+                            // long words in a small window: this one gives way, never the red button
+                            min-width: 90px;
+                            preferred-width: sll.preferred-width;
+                            max-width: sll.preferred-width;
+                            mouse-cursor: self.enabled ? pointer : default;
+                            enabled: Ecm.rows.length > 0 || Ecm.n-on > 0;
+                            clicked => { Ecm.all(); }
+                            sll := HorizontalLayout {
+                                spacing: 10px;
+                                Check { y: (parent.height - self.height) / 2; on: Ecm.all-on == 2; some: Ecm.all-on == 1; }
+                                Text {
+                                    text: Tr.t(Ecm.sel-text);
+                                    font-size: T.fs-m;
+                                    font-weight: (Ecm.n-on > 0 ? 600 : 400) + T.fw;
+                                    color: Ecm.n-on > 0 || sel.has-hover ? T.text : T.muted;
+                                    vertical-alignment: center;
+                                    overflow: elide;
+                                }
+                            }
+                        }
+                        Rectangle { horizontal-stretch: 1; }
+                        if Ecm.show-dl: TouchArea {
+                            mouse-cursor: pointer;
+                            clicked => { Ecm.dl-first = !Ecm.dl-first; }
+                            HorizontalLayout {
+                                spacing: 8px;
+                                Check { y: (parent.height - self.height) / 2; on: Ecm.dl-first; }
+                                Text {
+                                    text: Tr.t("Download cloud-only ones first");
+                                    font-size: T.fs-s;
+                                    color: T.muted;
+                                    vertical-alignment: center;
+                                    overflow: elide;
+                                }
+                            }
+                        }
+                        if Ecm.a-text != "": FootBtn {
+                            y: (parent.height - self.height) / 2;
+                            text: Tr.t(Ecm.a-text);
+                            size: Ecm.a-size;
+                            on: !Ecm.busy;
+                            clicked => { Ecm.download(); }
+                        }
+                        if Ecm.n-on > 0: FootBtn {
+                            y: (parent.height - self.height) / 2;
+                            text: Tr.t(Ecm.d-text);
+                            size: Ecm.d-size;
+                            danger: true;
+                            on: !Ecm.busy;
+                            clicked => { Ecm.delete(); }
+                        }
+                    }
+                }
+            }
+        }
+    }
+    EdgeLight { x: box.x; y: box.y; width: box.width; height: box.height; radius: box.border-radius; panel: T.panel; accent: T.accent; strength: 0.5; }
+}
+
+// the filter and the order, over everything in the window: also over the small player, which app.slint draws after SpaceLayer
+export component SpaceMenu inherits Rectangle {
+    visible: Ecm.open;
+    property <int> sized: Over.sized;
+    changed sized => { Ecm.dd = ""; }
+    // the open filter / order list: under its button, a click outside only closes it
+    Closing { open: Ecm.dd != ""; }
+    if Ecm.dd != "": Rectangle {
+        TouchArea {
+            clicked => { Ecm.dd = ""; }
+        }
+        MenuIn {
+            width: 230px;
+            height: dl.preferred-height;
+            x: min(Ecm.dd-x - root.absolute-position.x, root.width - self.width - 8px);
+            y: self.dy + min(Ecm.dd-y - root.absolute-position.y, root.height - self.height - 8px);
+            background: T.panel;
+            border-radius: T.r-l;
+            border-width: 1phx;
+            border-color: T.line;
+            drop-shadow-blur: 30px;
+            drop-shadow-offset-y: 10px;
+            drop-shadow-color: #000000aa;
+            EdgeLight { radius: parent.border-radius; panel: T.panel; accent: T.accent; }
+            TouchArea { }
+            dl := VerticalLayout {
+                padding: 6px;
+                if Ecm.dd == "sort": VerticalLayout {
+                    for k in ["new", "old", "big"]: MenuRow {
+                        text: k == "old" ? Tr.t("Oldest first") : k == "big" ? Tr.t("Biggest first") : Tr.t("Newest first");
+                        tick-room: true;
+                        on: k == Ecm.sort;
+                        clicked => {
+                            Ecm.sort = k;
+                            Ecm.dd = "";
+                            Ecm.refill();
+                        }
+                    }
+                }
+                if Ecm.dd == "show": VerticalLayout {
+                    for tb in Ecm.tabs: MenuRow {
+                        text: Tr.t(tb.label);
+                        // counted over the whole place, so not next to a search
+                        right: Ecm.game == "" && Ecm.query == "" ? tb.n : "";
+                        tick-room: true;
+                        on: tb.key == Ecm.show;
+                        clicked => {
+                            Ecm.show = tb.key;
+                            Ecm.dd = "";
+                            Ecm.refill();
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

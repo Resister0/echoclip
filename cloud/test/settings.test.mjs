@@ -7,8 +7,8 @@ import { emailChangeProblem, emailStart, emailVerify, privacyChanges, privacyOf,
 
 const ALL = { who: true, game: true, time: true, about: true, follow: true, echo: true };
 test("a profile from before the settings: found, counted, everybody comments, wall off", () => {
-  assert.deepEqual(privacyOf({}), { listed: true, counts: true, follows: false, clips: "all", wall: "off", card: "banner", parts: ALL });
-  assert.deepEqual(privacyOf({ listed: 0, counts: 0, clipcm: 2, wall: 1, fshow: 1 }), { listed: false, counts: false, follows: true, clips: "follow", wall: "all", card: "banner", parts: ALL });
+  assert.deepEqual(privacyOf({}), { listed: true, counts: true, follows: false, clips: "all", wall: "off", card: "banner", parts: ALL, button: "" });
+  assert.deepEqual(privacyOf({ listed: 0, counts: 0, clipcm: 2, wall: 1, fshow: 1 }), { listed: false, counts: false, follows: true, clips: "follow", wall: "all", card: "banner", parts: ALL, button: "" });
   assert.equal(privacyOf({ fshow: null }).follows, false, "not asked yet = not in lists");
   assert.equal(privacyOf({ clipcm: 0 }).clips, "off");
 });

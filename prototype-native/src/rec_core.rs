@@ -277,8 +277,8 @@ pub fn wire(app: &AppWindow) {
         OTHER_ECHO.store(true, Ordering::Relaxed);
         app.set_rec_state("Echo is already running".into());
         app.set_rail_state("Echo is already running".into());
-        app.set_rail_mode("The other Echo records - close it and restart this one to record here".into());
-        app.set_rec_tip("The other Echo records - close it and restart this one to record here".into());
+        app.set_rail_mode("Another Echo is recording. Close it and restart this one to record here.".into());
+        app.set_rec_tip("Another Echo is recording. Close it and restart this one to record here.".into());
         // test hook for screenshots (site pictures): ECHO_FAKE_GAME shows the normal "Ready to clip" status text here
         if std::env::var("ECHO_FAKE_GAME").is_ok() {
             let b = fmt_len(cfg.buffer_seconds());
@@ -613,7 +613,9 @@ pub fn run(app: &AppWindow) {
         app.window().set_size(slint::PhysicalSize::new(w, h));
         let _ = app.show();
     } else if !tray_start {
-        let _ = app.show();
+        if !crate::autoupd::back::open_small(app) {
+            let _ = app.show();
+        }
         if placed { WAS_SHOWN.with(|s| s.set(true)) } else { open_maximized(app) }
     } else {
         #[cfg(target_os = "linux")]

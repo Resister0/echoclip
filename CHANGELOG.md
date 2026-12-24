@@ -35,6 +35,9 @@ internal builds). Release builds since the open-source switch come from this rep
 - Settings > Cloud says how many invited friends are on the way and what they still have to do before they count
 - The sounds for a saved clip, a screenshot and a bookmark are a little lower
 - Ctrl and + or - make Echo bigger or smaller, Ctrl and 0 goes back to Auto
+- Community: the three best clips carry a medal in gold, silver and bronze instead of a flat coloured corner, in Echo and on the website
+- The Storage window has a new look: your PC and your clouds with what they hold on the left, the games that take the space under them, and a search. A clip plays in a small player with everything you need to decide
+- Share links: with Echo Premium one of the links on your profile can be a button on the card in Discord, such as "Watch on Twitch". Pick it under Settings on echoclip.link
 ### Fixed
 - "Show me around" knows the buttons there are now: the microphone and Record, and with Community on its pages and your picture. In a narrow window it no longer frames the wrong buttons
 - Uploading a clip: the bar on the clip, the player and the notification say the same percent, and the label no longer lies under the game's icon
@@ -43,6 +46,8 @@ internal builds). Release builds since the open-source switch come from this rep
 - Community: a game with a dark icon can be seen on its card, and "SCP: Secret Laboratory" and "SCP Secret Laboratory" are one game
 - The share menu is shorter: "Share link settings" is only in Settings > Cloud
 - Games played through GeForce NOW have their own name ("Resident Evil 4", not "Resident Evil 4 on GeForce NOW") and no longer NVIDIA's icon
+- Trimming a clip in a smaller window: the bar under the video left the player's box, and in the smallest one Replace and Save copy couldn't be clicked
+- Storage, Echo Cloud: a clip you had just removed from your PC could still say it's on both, and deleting it there took the only copy. Echo looks again now before it deletes
 - The Storage window opens at once with thousands of clips, and takes far less memory
 - Community: clips play smoother on PCs with slow graphics. Echo had to draw far too much around the video for every picture
 - Community: the arrow in front of "Clips" stands level with the word

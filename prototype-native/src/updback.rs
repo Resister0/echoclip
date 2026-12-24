@@ -4,11 +4,8 @@
 
 use crate::navstep::Place;
 use serde_json::{json, Value};
-use std::sync::atomic::AtomicBool;
 
 pub const KEY: &str = "update_back";
-/// Echo was minimised: its window is made without taking the focus from what the person does (popup.rs `select_backend`)
-pub static SMALL: AtomicBool = AtomicBool::new(false);
 const FRESH_MS: u64 = 15 * 60 * 1000;
 
 #[derive(Clone, Debug, PartialEq)]

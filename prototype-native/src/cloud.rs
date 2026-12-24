@@ -1663,11 +1663,6 @@ pub fn space_of(id: u32) -> Option<(u64, u64, String)> {
 }
 
 // ---------- Echo Cloud space manager (Echo's #ecm) ----------
-thread_local! {
-    /// free space on this PC's clips drive (echocloud_files' free_pc), for the footer
-    static ECM_FREE: Cell<u64> = const { Cell::new(0) };
-}
-
 /// Echo's ecmState: "cp" share copy / "pc" also on this PC / "only" only in the cloud
 fn ecm_state(f: &serde_json::Value) -> &'static str {
     if f["copy"].as_bool().unwrap_or(false) {
@@ -1699,7 +1694,6 @@ fn space_apply(a: &AppWindow, v: &serde_json::Value, live: Option<&HashSet<Strin
     let files = v["files"].as_array().cloned().unwrap_or_default();
     space_cats(a, &files, live);
     ECM_ALL.with(|x| *x.borrow_mut() = files);
-    ECM_FREE.with(|f| f.set(v["free_pc"].as_u64().unwrap_or(0)));
     let e = a.global::<Ecm>();
     let (u, t) = (v["used"].as_u64().unwrap_or(0), v["quota"].as_u64().unwrap_or(0));
     // the places row: Echo Cloud's exact numbers from this list
@@ -1707,7 +1701,7 @@ fn space_apply(a: &AppWindow, v: &serde_json::Value, live: Option<&HashSet<Strin
     for i in 0..pl.row_count() {
         if let Some(mut p) = pl.row_data(i) {
             if p.key == "ec" {
-                p.used = if t > 0 { format!("{} of {}", crate::library::fmt_size(u), crate::library::fmt_size(t)) } else { format!("{} used", crate::library::fmt_size(u)) }.into();
+                p.used = if t > 0 { format!("{} of {}", crate::library::fmt_size(u), crate::library::fmt_size(t).replace(".00 ", " ")) } else { format!("{} used", crate::library::fmt_size(u)) }.into();
                 p.frac = if t > 0 { (u as f32 / t as f32).clamp(0.0, 1.0) } else { 0.0 };
                 pl.set_row_data(i, p);
             }
@@ -1716,9 +1710,16 @@ fn space_apply(a: &AppWindow, v: &serde_json::Value, live: Option<&HashSet<Strin
     space_fill(a);
 }
 
+/// ECHO_SPACE_FROM=<file>: test hook - { "used", "quota", "files": [...], "places": [...] } stands in for Echo Cloud's list and for a second cloud's
+pub fn space_test() -> Option<serde_json::Value> {
+    serde_json::from_str(&std::fs::read_to_string(std::env::var("ECHO_SPACE_FROM").ok()?).ok()?).ok()
+}
+
 pub fn space_open(a: &AppWindow) {
-    let Some(r) = rec() else { return };
     let e = a.global::<Ecm>();
+    if !e.get_open() || e.get_place() != "ec" {
+        crate::storage::side::start(a);
+    }
     e.set_open(true);
     // 29 Nov 2026: the Storage window - Echo Cloud is one of its places
     e.set_place("ec".into());
@@ -1726,13 +1727,17 @@ pub fn space_open(a: &AppWindow) {
     e.set_tabs(ModelRc::new(VecModel::<crate::EcmTab>::default()));
     e.set_tips(ModelRc::new(VecModel::<crate::EcmCat>::default()));
     crate::storage::places(a);
-    e.set_all_on(false);
+    if let Some(v) = space_test() {
+        space_apply(a, &v, None);
+        return;
+    }
+    let Some(r) = rec() else { return };
     let cached = ECM_CACHE.with(|c| c.borrow().as_ref().map(|(t, v, l)| (t.elapsed().as_secs(), v.clone(), l.clone())));
     if let Some((_, v, live)) = &cached {
         space_apply(a, v, live.as_ref());
     } else {
-        e.set_empty("Looking through Echo Cloud…".into());
-        e.set_rows(ModelRc::new(VecModel::<EcmRow>::default()));
+        // nothing stays ticked while the list is fetched, also not a clip the search hides
+        crate::storage::side::put(a, vec![], vec![], "Looking through Echo Cloud…");
     }
     if cached.as_ref().is_some_and(|c| c.0 < 30) {
         return;
@@ -1755,7 +1760,11 @@ pub fn space_open(a: &AppWindow) {
                 }
             }
             Err(err) => {
-                a.global::<Ecm>().set_empty(err.into());
+                let e = a.global::<Ecm>();
+                if e.get_open() && e.get_place() == "ec" {
+                    // an older list stays, the reason comes over it
+                    if e.get_rows().row_count() > 0 { crate::toast(&a, err) } else { e.set_empty(err.into()) }
+                }
             }
         }
     });
@@ -1770,12 +1779,12 @@ fn space_fill(a: &AppWindow) {
     let e = a.global::<Ecm>();
     let mut show = e.get_show().to_string();
     let sort = e.get_sort().to_string();
-    let mut v: Vec<serde_json::Value> = ECM_ALL.with(|x| x.borrow().clone());
+    let v: Vec<serde_json::Value> = ECM_ALL.with(|x| x.borrow().clone());
     let total = v.len();
     // 29 Nov 2026: the tabs over the list (All always, the others only when they have something)
     let cnt = |k: &str| v.iter().filter(|f| ecm_state(f) == k).count() as i32;
     let mut tabs = vec![crate::EcmTab { key: "all".into(), label: "All".into(), n: total as i32 }];
-    for (k, label) in [("only", "Only in the cloud"), ("pc", "Also on this PC"), ("cp", "Share copies")] {
+    for (k, label) in [("only", "Only in the cloud"), ("pc", "On this PC"), ("cp", "Share copies")] {
         let n = cnt(k);
         if n > 0 {
             tabs.push(crate::EcmTab { key: k.into(), label: label.into(), n });
@@ -1790,11 +1799,18 @@ fn space_fill(a: &AppWindow) {
     // cleanup: a tip ("exp" / "old" / "pair") shows its files; the reason goes on the second line
     let why = |f: &serde_json::Value| ECM_CATS.with(|c| c.borrow().get(f["path"].as_str().unwrap_or("")).and_then(|w| w.iter().find(|w| w.cat == show).cloned()));
     let is_cat = matches!(show.as_str(), "exp" | "old" | "pair");
+    // a share copy lies in a folder of its own: its name says the game
+    let game = |f: &serde_json::Value| {
+        let rel = f["rel"].as_str().unwrap_or("");
+        crate::library::game_of_rel(if f["copy"].as_bool().unwrap_or(false) { rel.rsplit('/').next().unwrap_or(rel) } else { rel })
+    };
+    let all = v.clone();
+    let mut v = crate::storage::side::narrow(a, v, game, |f| f["size"].as_u64().unwrap_or(0), |f| format!("{} {}", f["name"].as_str().unwrap_or(""), f["rel"].as_str().unwrap_or("")));
     v.retain(|f| show == "all" || ecm_state(f) == show || (is_cat && why(f).is_some()));
     // keep what was ticked (Echo's ecmDraw keeps the checked paths across a filter / sort change); a tip just
     // picked ticks its safe files instead (and nothing else)
     let presel = ECM_PRESEL.with(|p| p.take());
-    let keep: HashSet<String> = if presel.is_some() { HashSet::new() } else { space_picked(a).into_iter().map(|r| r.path.to_string()).collect() };
+    let keep: HashSet<String> = if presel.is_some() { HashSet::new() } else { crate::storage::picked(a).into_iter().map(|r| r.path.to_string()).collect() };
     match sort.as_str() {
         "old" => v.sort_by_key(|f| f["modified"].as_u64().unwrap_or(0)),
         "big" => v.sort_by_key(|f| std::cmp::Reverse(f["size"].as_u64().unwrap_or(0))),
@@ -1807,39 +1823,38 @@ fn space_fill(a: &AppWindow) {
             (crate::cleanup::edit_base(n).unwrap_or_else(|| n.to_string()).to_lowercase(), crate::cleanup::edit_base(n).is_some(), n.to_lowercase())
         });
     }
-    let rows: Vec<EcmRow> = v
-        .iter()
-        .map(|f| {
-            let name = f["name"].as_str().unwrap_or("").replace(" (Echo)", "");
-            let copy = f["copy"].as_bool().unwrap_or(false);
-            let modified = f["modified"].as_u64().unwrap_or(0);
-            let path = f["path"].as_str().unwrap_or("").to_string();
-            // Echo's .tn small: "58.8 MB · 3 hours ago · FiveM"
-            let ago = if modified > 0 { crate::library::ago(std::time::SystemTime::UNIX_EPOCH + Duration::from_secs(modified)) } else { String::new() };
-            let w = if is_cat { why(f) } else { None };
-            let note = w.as_ref().map(|w| w.note.clone()).unwrap_or_default();
-            // 29 Nov 2026: the size has its own column now
-            let sub: Vec<String> = [ago, f["folder"].as_str().unwrap_or("").to_string(), note].into_iter().filter(|s| !s.is_empty()).collect();
-            EcmRow {
-                on: if presel.is_some() { w.is_some_and(|w| w.safe) } else { keep.contains(&path) },
-                path: path.into(),
-                rel: f["rel"].as_str().unwrap_or("").into(),
-                name: if copy { format!("Share copy of “{name}”") } else { name }.into(),
-                sub: sub.join(" · ").into(),
-                size: f["size"].as_u64().unwrap_or(0) as f32,
-                st: ecm_state(f).into(),
-                thumb: Default::default(),
-                has_thumb: false,
-                idx: -1,
-                size_text: crate::library::fmt_size(f["size"].as_u64().unwrap_or(0)).into(),
-            }
-        })
-        .collect();
-    e.set_empty(if !rows.is_empty() { "".into() } else if total > 0 { "Nothing here with this filter.".into() } else { "Echo Cloud is empty.".into() });
-    e.set_rows(ModelRc::new(VecModel::from(rows)));
-    crate::storage::pv_follow(a);
-    space_sum(a);
-    crate::storage::pics::fresh(a);
+    let row = |f: &serde_json::Value| {
+        let name = f["name"].as_str().unwrap_or("").replace(" (Echo)", "");
+        let copy = f["copy"].as_bool().unwrap_or(false);
+        let modified = f["modified"].as_u64().unwrap_or(0);
+        let path = f["path"].as_str().unwrap_or("").to_string();
+        // Echo's .tn small: "58.8 MB · 3 hours ago · FiveM"
+        let ago = if modified > 0 { crate::library::ago(std::time::SystemTime::UNIX_EPOCH + Duration::from_secs(modified)) } else { String::new() };
+        let w = if is_cat { why(f) } else { None };
+        let note = w.as_ref().map(|w| w.note.clone()).unwrap_or_default();
+        let icon = crate::storage::side::icon(&game(f));
+        let sub: Vec<String> = [crate::i18n::tr(&ago), f["folder"].as_str().unwrap_or("").to_string(), crate::i18n::tr(&note)].into_iter().filter(|s| !s.is_empty()).collect();
+        EcmRow {
+            on: if presel.is_some() { w.is_some_and(|w| w.safe) } else { keep.contains(&path) },
+            path: path.into(),
+            rel: f["rel"].as_str().unwrap_or("").into(),
+            name: if copy { crate::i18n::tr(&format!("Share copy of “{name}”")) } else { name }.into(),
+            sub: sub.join(" · ").into(),
+            size: f["size"].as_u64().unwrap_or(0) as f32,
+            st: ecm_state(f).into(),
+            thumb: Default::default(),
+            has_thumb: false,
+            idx: -1,
+            size_text: crate::library::fmt_size(f["size"].as_u64().unwrap_or(0)).into(),
+            len: "".into(),
+            has_icon: icon.is_some(),
+            icon: icon.unwrap_or_default(),
+        }
+    };
+    let rows: Vec<EcmRow> = v.iter().map(row).collect();
+    let listed: HashSet<&str> = v.iter().filter_map(|f| f["path"].as_str()).collect();
+    let rest: Vec<EcmRow> = all.iter().filter(|f| f["path"].as_str().is_some_and(|p| keep.contains(p) && !listed.contains(p))).map(row).collect();
+    crate::storage::side::put(a, rows, rest, if total == 0 { "Echo Cloud is empty." } else { "" });
 }
 
 /// the tips of Echo Cloud's place: each category's files and what it frees (cleanup.rs ecm_cats)
@@ -1857,17 +1872,17 @@ fn space_cats(a: &AppWindow, files: &[serde_json::Value], live: Option<&HashSet<
                 return None;
             }
             let fr = crate::library::fmt_size(b);
-            let label = match (key, n == 1) {
-                ("exp", true) => format!("1 share link has expired - its copy still takes space. Frees {fr}."),
-                ("exp", false) => format!("{n} share links have expired - their copies still take space. Frees {fr}."),
-                ("old", true) => format!("1 clip hasn't been watched in 90+ days. Frees {fr}."),
-                ("old", false) => format!("{n} clips haven't been watched in 90+ days. Frees {fr}."),
-                ("pair", true) => format!("1 clip is an original with an edit - keep one of them. Frees {fr}."),
-                ("pair", false) => format!("{n} clips are an original with an edit - keep one of each. Frees {fr}."),
-                (_, true) => format!("1 clip is also on this PC - deleting it here keeps it there. Frees {fr}."),
-                (_, false) => format!("{n} clips are also on this PC - deleting them here keeps them there. Frees {fr}."),
+            let (label, sub) = match (key, n == 1) {
+                ("exp", true) => ("1 share link has expired".to_string(), format!("Its copy still takes {fr}.")),
+                ("exp", false) => (format!("{n} share links have expired"), format!("Their copies still take {fr}.")),
+                ("old", true) => ("1 clip hasn't been watched in 90 days".to_string(), format!("Frees {fr}.")),
+                ("old", false) => (format!("{n} clips haven't been watched in 90 days"), format!("Frees {fr}.")),
+                ("pair", true) => ("1 clip is an original with an edit".to_string(), format!("Frees {fr}. Keep one of them.")),
+                ("pair", false) => (format!("{n} clips are an original with an edit"), format!("Frees {fr}. Keep one of each.")),
+                (_, true) => ("1 clip is on this PC too".to_string(), format!("Frees {fr}. It stays on this PC.")),
+                (_, false) => (format!("{n} clips are on this PC too"), format!("Frees {fr}. They stay on this PC.")),
             };
-            Some(crate::EcmCat { key: key.into(), label: label.into(), n: n as i32 })
+            Some(crate::EcmCat { key: key.into(), label: label.into(), sub: sub.into(), n: n as i32 })
         })
         .collect();
     ECM_CATS.with(|x| *x.borrow_mut() = cats);
@@ -1883,31 +1898,6 @@ pub fn thumb_file(rel: &str) -> Option<std::path::PathBuf> {
         return Some(p);
     }
     rec()?.cloud_thumb(rel).ok().map(|t| std::path::PathBuf::from(t.thumb))
-}
-
-/// the line at the bottom: how many are ticked, what each button does and frees
-fn space_sum(a: &AppWindow) {
-    let e = a.global::<Ecm>();
-    let rows = e.get_rows();
-    let all: Vec<EcmRow> = (0..rows.row_count()).filter_map(|i| rows.row_data(i)).collect();
-    let sel: Vec<&EcmRow> = all.iter().filter(|r| r.on).collect();
-    let b: f64 = sel.iter().map(|r| r.size as f64).sum();
-    let only = sel.iter().filter(|r| r.st == "only").count();
-    e.set_all_on(!all.is_empty() && sel.len() == all.len());
-    // the "Download cloud-only clips…" box only matters when the selection has some
-    e.set_show_dl(only > 0);
-    // 29 Nov 2026: the Storage window's footer says what each button will really do
-    let n = sel.len();
-    let ob: u64 = sel.iter().filter(|r| r.st == "only").map(|r| r.size as u64).sum();
-    e.set_sel_text(if n > 0 { format!("{n} selected") } else { String::new() }.into());
-    let free = ECM_FREE.with(|f| f.get());
-    e.set_free_text(if free > 0 { format!("{} free on this PC", crate::library::fmt_size(free)) } else { String::new() }.into());
-    e.set_a_text(if only > 0 { format!("Download {only}") } else { "Download".to_string() }.into());
-    e.set_a_size(if only > 0 { crate::library::fmt_size(ob) } else { String::new() }.into());
-    e.set_a_on(only > 0);
-    e.set_d_text(if n > 0 { format!("Delete {n}") } else { "Delete".to_string() }.into());
-    e.set_d_size(if n > 0 { crate::library::fmt_size(b as u64) } else { String::new() }.into());
-    e.set_d_on(n > 0);
 }
 
 /// Echo's ecmDownload: the clips only in Echo Cloud, one after another, after checking this PC has room
@@ -2008,9 +1998,15 @@ fn space_download(a: &AppWindow, list: Vec<EcmRow>, done: impl FnOnce(&AppWindow
 fn space_run(a: &AppWindow, del: bool) {
     let Some(r) = rec() else { return };
     let e = a.global::<Ecm>();
-    let sel = space_picked(a);
+    let mut sel = crate::storage::picked(a);
     if sel.is_empty() || e.get_busy() {
         return;
+    }
+    // a clip that left this PC since the list came is only in the cloud now
+    let here: Vec<String> = sel.iter().filter(|f| f.st == "pc").map(|f| f.rel.to_string()).collect();
+    let gone = crate::space_find::missing_here(&r.clips_dir(), here.iter().map(|s| s.as_str()));
+    for f in sel.iter_mut().filter(|f| f.st == "pc" && gone.contains(f.rel.as_str())) {
+        f.st = "only".into();
     }
     let only: Vec<EcmRow> = sel.iter().filter(|f| f.st == "only").cloned().collect();
     let copies = sel.iter().filter(|f| f.st == "cp").count();
@@ -2039,14 +2035,14 @@ fn space_run(a: &AppWindow, del: bool) {
     }
     let go = move |a: &AppWindow| {
         a.global::<Ecm>().set_busy(true);
-        space_sum(a);
+        crate::storage::sum(a);
         let n_only = only.len();
         let finish = |a: &AppWindow| {
             a.global::<Ecm>().set_busy(false);
             crate::rec_core::sync_soon();
             links_changed(a);
             space_forget(); // the list changed: fetch it again
-            if a.global::<Ecm>().get_open() {
+            if a.global::<Ecm>().get_open() && a.global::<Ecm>().get_place() == "ec" {
                 space_open(a);
             }
         };
@@ -2061,7 +2057,13 @@ fn space_run(a: &AppWindow, del: bool) {
                 return;
             }
             let w = a.as_weak();
-            crate::lib_net::bg(move || r.echocloud_delete_files(&paths), move |res| {
+            let here = here.clone();
+            // ... and one that left while the question was open or the others came down: nothing goes
+            let del = move || match crate::space_find::missing_here(&r.clips_dir(), here.iter().filter(|h| !gone.contains(*h)).map(|s| s.as_str())).is_empty() {
+                true => r.echocloud_delete_files(&paths),
+                false => Err("Some of these clips just left this PC, so nothing was deleted. Look through the list again.".to_string()),
+            };
+            crate::lib_net::bg(del, move |res| {
                 let Some(a) = w.upgrade() else { return };
                 match res {
                     Ok(n) => {
@@ -2078,12 +2080,7 @@ fn space_run(a: &AppWindow, del: bool) {
         go(a);
         return;
     }
-    crate::confirm_box(a, &format!("Delete {n_sel} file{} from Echo Cloud?", if n_sel == 1 { "" } else { "s" }), &parts.join(" "), "Delete", go);
-}
-
-fn space_picked(a: &AppWindow) -> Vec<EcmRow> {
-    let rows = a.global::<Ecm>().get_rows();
-    (0..rows.row_count()).filter_map(|i| rows.row_data(i)).filter(|r| r.on).collect()
+    crate::confirm_box(a, &format!("Delete {n_sel} file{} from Echo Cloud?", if n_sel == 1 { "" } else { "s" }), &crate::storage::side::with_note(parts.join(" "), |_| true), "Delete", go);
 }
 
 pub fn wire(app: &AppWindow, srefresh: Rc<dyn Fn()>) {
@@ -2123,28 +2120,14 @@ pub fn wire(app: &AppWindow, srefresh: Rc<dyn Fn()>) {
                 r.on = !r.on;
                 rows.set_row_data(i as usize, r);
             }
-            if a.global::<Ecm>().get_place() == "pc" {
-                crate::storage::sum(&a);
-            } else {
-                space_sum(&a);
-            }
+            crate::storage::sum(&a);
         });
     }
     {
         let w = app.as_weak();
-        e.on_all(move |on| {
-            let Some(a) = w.upgrade() else { return };
-            let rows = a.global::<Ecm>().get_rows();
-            for i in 0..rows.row_count() {
-                if let Some(mut r) = rows.row_data(i) {
-                    r.on = on;
-                    rows.set_row_data(i, r);
-                }
-            }
-            if a.global::<Ecm>().get_place() == "pc" {
-                crate::storage::sum(&a);
-            } else {
-                space_sum(&a);
+        e.on_all(move || {
+            if let Some(a) = w.upgrade() {
+                crate::storage::side::all(&a);
             }
         });
     }
@@ -2159,8 +2142,12 @@ pub fn wire(app: &AppWindow, srefresh: Rc<dyn Fn()>) {
                 return;
             }
             let off = e.get_show() == key;
+            crate::storage::side::whole(&a);
             e.set_show(if off { "all".into() } else { key.clone() });
-            ECM_PRESEL.with(|p| *p.borrow_mut() = Some(key.to_string()));
+            // only the copies of ended links are safe to tick by themselves; the other tips just show their clips
+            if !off && key == "exp" {
+                ECM_PRESEL.with(|p| *p.borrow_mut() = Some(key.to_string()));
+            }
             space_fill(&a);
         });
     }

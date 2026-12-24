@@ -7,7 +7,7 @@ import { recordedIn } from "./clipfacts.js";
 import { titleOf } from "./clipcard.js";
 import { BOX_KEYS, themeOf } from "./theme.js";
 import { MARKS } from "./marks.js";
-import { LINKS, PREMIUM_BOXES, SETUP, casesOf } from "./look.js";
+import { PREMIUM_BOXES, SETUP, casesOf, linksOf } from "./look.js";
 import { linkOf, songOf } from "./song.js";
 import { gameIconOf } from "./social.js";
 import { clipCount, clipsOf, gamesOf } from "./profileclips.js";
@@ -72,7 +72,7 @@ export async function profileList(env0, p, ask, L) {
     avatar: p.avatar ? `/u/${p.handle}/avatar.jpg?v=${p.avatar}` : "", moving: file("av", "av", "avv"), movingType: pro && p.av ? p.av : "",
     badges, premiumSince: sup.since,
     counts: p.counts === 0 || missing("followers", "views", "the number of clips") ? null : { views: (total && total.views) || 0, clips: nClips, followers: (fans && fans.n) || 0 },
-    links: pro ? (c.about.links || []).filter((x) => LINKS[x.k]).map((x) => { const [site, color, f] = LINKS[x.k]; return { k: x.k, site, color, mark: MARKS[x.k] || [], name: x.v, url: f ? f(x.v) : "" }; }) : [],
+    links: linksOf(p, pro).map((x) => ({ ...x, mark: MARKS[x.k] || [] })),
     song: songFile ? { title: (song && song.title) || "", file: songFile, site: "", id: "", url: "" } : song && song.site ? { title: song.title, file: "", site: song.site, id: song.id, url: linkOf(song) } : null };
 
   // ----- the boxes, each made only when it has something in it -----

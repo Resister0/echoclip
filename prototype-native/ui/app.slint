@@ -21,7 +21,8 @@ export { DropG }
 import { HomeState, HomePage } from "home.slint";
 import { Upd, UpdOld, UpdCard } from "update.slint"; import { Inv, InviteCard } from "invite.slint"; export { Inv }
 import { Su, SuStep, LangItem, Tour, SetupLayer, LangPickLayer, TourLayer } from "setup.slint";
-import { Cm, CmItem, Ecm, EcmRow, CloudMenuLayer, SpaceLayer } from "cloud.slint";
+import { Cm, CmItem, CloudMenuLayer } from "cloud.slint";
+import { Ecm, EcmRow, SpaceLayer, SpaceMenu } from "space.slint"; // the Storage window
 import { StorePlayer } from "store_pv.slint"; // 29 Nov 2026: the Storage window's small player
 import { PopupWin, PopNote } from "popup.slint";
 export { PopupWin, PopNote } // in-game popup window (src/popup.rs)
@@ -30,7 +31,7 @@ export { EdCap } from "editor.slint"; // the captions list
 export { EdClips, EdLib } from "ed_clips.slint"; // the editor's Media panel (lib_cards.rs)
 export { EdKeys } from "ed_keys.slint"; export { EdVert } from "ed_vertical.slint";
 export { Login, LoginField } from "cloud.slint"; // inline cloud login fields (Settings > Cloud)
-export { EcmCat, EcmPlace, EcmTab } from "cloud.slint"; // cleanup: Manage space's "Free up space" chips; 29 Nov 2026: the Storage window
+export { EcmCat, EcmGroup, EcmPlace, EcmTab } from "space.slint";
 import { PickTool, PickSep } from "pickbar.slint"; // the library's selection bar (16 Dec 2026)
 import { Otd, OtdBar } from "otd.slint"; // 10 Nov: "On this day" bar (hdr_home.rs)
 export { Otd }
@@ -1466,6 +1467,11 @@ export component AppWindow inherits Window {
                 horizontal-stretch: 1;
                 init => { self.focus(); }
                 key-pressed(e) => {
+                    // the Storage window lies over the page: a key that still lands here goes back to it, and deletes nothing behind it
+                    if (Ecm.open) {
+                        Ecm.refocus += 1;
+                        return accept;
+                    }
                     // a header chip says "Press keys…" but focus stayed here: the keys are for the chip
                     if (S.listening && root.hk-listen >= 0) {
                         if (e.text == Key.Escape) {
@@ -2556,6 +2562,12 @@ export component AppWindow inherits Window {
         height: root.height - root.top-bar-h;
     }
     StorePlayer {
+        x: 0;
+        y: 0;
+        width: root.width;
+        height: root.height;
+    }
+    SpaceMenu {
         x: 0;
         y: 0;
         width: root.width;

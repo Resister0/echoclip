@@ -386,6 +386,22 @@ pub mod small {
         }
     }
 
+    /// Windows has the window already, on the screen or not
+    #[cfg(windows)]
+    pub fn made(win: &slint::Window) -> bool {
+        super::hwnd(win).is_some()
+    }
+
+    #[cfg(not(windows))]
+    pub fn made(_: &slint::Window) -> bool {
+        false
+    }
+
+    /// Windows says it is minimised right now
+    pub fn is(win: &slint::Window) -> bool {
+        super::iconic(win)
+    }
+
     #[cfg(not(windows))]
     pub fn get(_: &slint::Window) -> Win {
         Win { x: 0, y: 0, w: 0, h: 0, max: false, min: true }

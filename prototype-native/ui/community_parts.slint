@@ -6,6 +6,7 @@ import { Tr } from "i18n.slint"; // app languages (src/i18n.rs)
 import { MeIc } from "me_icons.slint";
 import { FeedPlay, Fp } from "feed_play.slint";
 import { EmoOver } from "emoji.slint";
+import { PlaceMark } from "badge_tip.slint";
 
 // the frame around a picture. kind: "" = none, ring, square, glow, double, dashed; a to d: its colours round the picture
 export struct CoRing { kind: string, a: color, b: color, c: color, d: color, two: color, turn: bool }
@@ -305,21 +306,14 @@ export component CoCard inherits Rectangle {
         Rectangle { border-radius: T.r-l; border-width: 1phx; border-color: #ffffff14; }
         // like on the website nothing moves under the mouse, a line comes up around the picture
         Around { on: pta.has-hover; round: T.r-l; }
-        // its place: gold, silver, bronze, then dark ones
-        if root.c.place > 0: Rectangle {
-            x: 0;
-            y: 0;
-            width: max(root.big ? 38px : 32px, pt.preferred-width + 18px);
-            height: root.big ? 36px : 32px;
-            border-top-left-radius: T.r-l;
-            border-bottom-right-radius: T.r-m;
-            background: root.c.place == 1 ? #e3b341 : root.c.place == 2 ? #c3c9d2 : root.c.place == 3 ? #c98a54 : #1c1c22e6;
-            pt := Text {
-                text: root.c.place;
-                font-size: root.big ? T.fs-xl : T.fs-l;
-                font-weight: 700;
-                color: root.c.place <= 3 ? #17130a : #f5f5f7;
-            }
+        // its place, as a medal. A light runs over it once when the mouse comes onto the picture
+        if root.c.place > 0: PlaceMark {
+            x: 6px;
+            y: 8px;
+            place: root.c.place;
+            big: root.big;
+            light: pta.has-hover ? 1 : 0;
+            animate light { duration: pta.has-hover && T.motion ? 900ms : 0ms; easing: ease-in-out; }
         }
         if root.c.dur != "": Rectangle {
             x: parent.width - self.width - 8px;

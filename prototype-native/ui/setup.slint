@@ -54,11 +54,12 @@ export global Tour {
     callback skip();
 }
 
-// the open item's look (like the Settings menu): an accent fade with a 2 px line on its left
-component LitBg inherits Rectangle {
+// the open item's look (like the Settings menu, the Storage window has it too): an accent fade with a 2 px line on its left
+export component LitBg inherits Rectangle {
+    in property <bool> line: true; // only on something as low as a menu row; on a tall card it looks like a stray edge
     border-radius: T.r-m;
     background: @linear-gradient(90deg, T.accent.with-alpha(0.22) 0%, T.accent.with-alpha(0.03) 100%);
-    Rectangle {
+    if root.line: Rectangle {
         x: 0;
         y: 8px;
         width: 2px;

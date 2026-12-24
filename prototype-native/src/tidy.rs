@@ -177,7 +177,8 @@ fn analyse(lib: &LibModel, w: slint::Weak<AppWindow>, done: impl FnOnce(&AppWind
     let known: HashMap<PathBuf, f64> = DURS.with(|d| d.borrow().clone());
     let list: Vec<(Item, PathBuf, Option<f64>)> = (0..lib.len())
         .map(|i| (i, lib.clip(i)))
-        .filter(|(_, c)| !c.gone.get() && !favs.contains(&c.name))
+        // (a clip that's only in the cloud takes no space here)
+        .filter(|(_, c)| !c.gone.get() && c.cloud.is_none() && !favs.contains(&c.name))
         .map(|(i, c)| {
             let stamp = name_time(&c.name);
             let end = stamp.as_ref().map(|s| s.1).unwrap_or_else(|| c.mtime.duration_since(UNIX_EPOCH).map(|d| d.as_secs_f64()).unwrap_or(0.0));

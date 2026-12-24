@@ -267,12 +267,20 @@ jobs:
         timeout-minutes: 30
         run: |
           APT="-o Acquire::Retries=5 -o Acquire::http::Timeout=30 -o Acquire::https::Timeout=30"
-          sudo apt-get $APT update
+          # 24 Dec 2026: GitHub's own Ubuntu server gave a few kB a second, which is no timeout, and the 30 minutes ran out. Each step gets
+          # six minutes there, then Ubuntu's main server does it (what is loaded already stays).
+          apt_get() {
+            timeout -k 10 360 sudo apt-get $APT "$@" && return
+            grep -rl azure.archive.ubuntu.com /etc/apt | xargs -r sudo sed -i 's/azure\.archive\.ubuntu\.com/archive.ubuntu.com/g'
+            sudo dpkg --configure -a
+            sudo apt-get $APT update && sudo apt-get $APT "$@"
+          }
+          apt_get update
           # 10 Nov 2026: the native app only (WebKit, libsoup and the GStreamer players were the old Tauri app's).
           # Slint links fontconfig (+ xkbcommon), echo-core links D-Bus + ALSA. No GTK / librsvg / appindicator: the
           # GTK crates in Cargo.lock come from tray-icon, which is Windows-only (Linux's tray = ksni over D-Bus).
           # libmpv-dev = libmpv.so.1 (mpv 0.34) + its libraries, bundled into the AppImage.
-          sudo apt-get $APT install -y libasound2-dev libdbus-1-dev pkg-config \
+          apt_get install -y libasound2-dev libdbus-1-dev pkg-config \
             libfuse2 file patchelf zsync libfontconfig1-dev libxkbcommon-dev libxkbcommon-x11-0 libmpv-dev
       - uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec # stable
         with:

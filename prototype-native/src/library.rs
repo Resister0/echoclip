@@ -375,6 +375,11 @@ pub fn clip_from(path: &Path, root: &Path) -> Option<Clip> {
 }
 
 /// Echo's settings.json (hotkeys, storage limit), when it can be found
+/// a game -> the folder its new clips go to (settings.json folder_alias)
+fn folder_alias() -> BTreeMap<String, String> {
+    echo_settings().and_then(|v| v.get("folder_alias").cloned()).and_then(|v| serde_json::from_value(v).ok()).unwrap_or_default()
+}
+
 pub fn echo_settings() -> Option<serde_json::Value> {
     // the same file as the Settings page / Echo's settings.rs (settings::path)
     json_cached(&crate::settings::path()) // parsed again only when the file changed
@@ -1303,7 +1308,7 @@ impl LibModel {
         true
     }
 
-    fn search_text(&self, c: &Clip) -> String {
+    pub fn search_text(&self, c: &Clip) -> String {
         let m = self.meta.borrow();
         let mut s = format!("{} {} {}", c.name, c.folder, c.game);
         if let Some(m) = m.get(&c.name) {
@@ -2383,9 +2388,7 @@ impl LibModel {
     }
     /// a game's icon file: this PC's own (also of games whose clips go to that folder), else the account's (game_sync)
     pub fn game_icon_path(folder: &str) -> Option<PathBuf> {
-        let alias: BTreeMap<String, String> = echo_settings()
-            .and_then(|v| v.get("folder_alias").and_then(|m| m.as_object().map(|m| m.iter().filter_map(|(k, x)| Some((k.clone(), x.as_str()?.to_string()))).collect())))
-            .unwrap_or_default();
+        let alias = folder_alias();
         Self::local_icon_file(folder, &alias).or_else(|| Some(crate::game_sync::icon_file(folder)).filter(|p| p.is_file()))
     }
     /// cloud-games: the first of local_icon_files that exists (the one Echo sends to the account)
@@ -2417,6 +2420,12 @@ impl LibModel {
             }
         }
         None
+    }
+
+    /// the pictures of several games at once, for the Storage window
+    pub fn icons_of<'a>(&self, folders: impl Iterator<Item = &'a str>) -> HashMap<String, Image> {
+        let alias = folder_alias();
+        folders.filter_map(|f| Some((f.to_string(), self.game_icon(f, &alias)?))).collect()
     }
 
     pub fn nav_items(&self) -> Vec<NavItem> {
@@ -2467,8 +2476,7 @@ impl LibModel {
             add(t, &set, self, &mut folders);
         }
         let root = self.root();
-        let alias: BTreeMap<String, String> =
-            echo_settings().and_then(|v| v.get("folder_alias").cloned()).and_then(|v| serde_json::from_value(v).ok()).unwrap_or_default();
+        let alias = folder_alias();
         for (k, f) in folders.iter().enumerate() {
             let icon = if f.contains('/') { None } else { self.game_icon(f, &alias) };
             let lit = crate::navlight::of_icon(icon.as_ref());

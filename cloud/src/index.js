@@ -63,6 +63,7 @@ import { fixedFlag, updateUrl } from "./updurl.js"; // 16 Dec 2026: updates down
 import { changelogPage } from "./changelog.js";
 import { clipVideoData } from "./clipdata.js";
 import { discordCard, STRIP } from "./linkcard.js";
+import { cardButton } from "./cardbutton.js";
 import { glowFile } from "./glow.js";
 import { lassoStrip, lassoTag } from "./lassocard.js";
 import { nameStrip } from "./namestrip.js";
@@ -3270,7 +3271,7 @@ async function serveShare(req, env, id, ext, ctx) {
       const pv = size > SHARE_EMBED_MAX && (await extra("the smaller copy", async () => !!(await env.BUCKET.head(`pv/${id}.mp4`)), false));
       // Discord's big card with buttons (linkcard.js); the same video the og: tags name, a picture when it's too big to play there
       const at = `${u.origin}/s/${id}`, card = async (prof, owner) => (/discordbot/i.test(ua) ? discordCard(env, row, prof, { origin: u.origin, name: shareTitle(row),
-        video: size > SHARE_EMBED_MAX && !pv ? "" : `${at}.mp4${pv ? "?v=pv" : key !== row.key ? "?v=o" : ""}`, picture: row.thumb ? `${at}.jpg` : `${u.origin}/og-card.jpg?v=3`, size, watch: `${u.origin}/s/${row.slug || id}` }, { pro: () => !!owner && perks(env, owner), suspension }) : "");
+        video: size > SHARE_EMBED_MAX && !pv ? "" : `${at}.mp4${pv ? "?v=pv" : key !== row.key ? "?v=o" : ""}`, picture: row.thumb ? `${at}.jpg` : `${u.origin}/og-card.jpg?v=3`, size, watch: `${u.origin}/s/${row.slug || id}` }, { pro: () => !!owner && perks(env, owner), suspension, button: cardButton }) : "");
       const x = await aroundClip(env, row, extra, { bot, pub: isPublic(row) && !bot, card }, { perks, smallBadges });
       const page = sharePage(req, row, id, x.prof, key !== row.key, size, pv, x.marks, x.side, x.fans, x.icon, x.card);
       page.headers.set("cache-control", keepFor(extra, page.headers.get("cache-control")));
