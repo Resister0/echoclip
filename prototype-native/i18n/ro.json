@@ -1,5 +1,5 @@
 {
- "version": 18,
+ "version": 22,
  "texts": {
   " (+ share page)": " (+ pagina de distribuire)",
   " (Do Not Disturb off)": " (Nu deranja oprit)",
@@ -1515,6 +1515,7 @@
   "More from {}": "Mai multe de la {}",
   "More people": "Mai multe persoane",
   "More room: 250 GB, 500 GB or 1 TB.": "Mai mult loc: 250 GB, 500 GB sau 1 TB.",
+  "More room: 50 GB, 250 GB, 500 GB or 1 TB.": "Mai mult loc: 50 GB, 250 GB, 500 GB sau 1 TB.",
   "More with Echo Premium": "Mai mult cu Echo Premium",
   "More {}": "Mai multe din {}",
   "Most clips per game": "Cele mai multe clipuri pe joc",
@@ -1608,6 +1609,8 @@
   "New to Echo?": "Nou pe Echo?",
   "New uploads stop once it's full.": "Încărcările noi se opresc când e plin.",
   "Newest": "Cele mai noi",
+  "Most watched clip": "Cel mai văzut clip",
+  "Another clip": "Alt clip",
   "Newest clip": "Cel mai nou clip",
   "Newest first": "Întâi cele mai noi",
   "Next": "Următorul",
@@ -3929,6 +3932,7 @@
   "Echo stays open and restarts by itself.": "Echo rămâne deschis și repornește singur.",
   "Echo restarts for the update when your recording has stopped.": "Echo repornește pentru actualizare după ce se oprește înregistrarea.",
   "The update doesn't start on this PC. Echo stays on this version.": "Actualizarea nu pornește pe acest PC. Echo rămâne la această versiune.",
-  "The update couldn't be installed right now. Try again in a moment.": "Actualizarea nu a putut fi instalată acum. Încearcă din nou peste puțin timp."
+  "The update couldn't be installed right now. Try again in a moment.": "Actualizarea nu a putut fi instalată acum. Încearcă din nou peste puțin timp.",
+  "Recording in H.264": "Se înregistrează în H.264"
  }
 }

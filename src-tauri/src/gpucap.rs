@@ -17,6 +17,11 @@ use crate::recorder::{encsilent::asking, writewatch::in_flight};
 
 #[path = "hdrswitch.rs"]
 mod hdrswitch;
+#[path = "freshout.rs"]
+mod freshout; // the monitor was away: its capture is made on the new object
+#[path = "winask.rs"]
+mod winask; // one window, when Windows says no
+pub use winask::takes;
 use windows::core::{Interface, GUID, HSTRING};
 use windows::Win32::Foundation::*;
 use windows::Win32::Graphics::Direct3D::*;
@@ -609,6 +614,7 @@ enum Source {
         _session: windows::Graphics::Capture::GraphicsCaptureSession,
         d3d: windows::Graphics::DirectX::Direct3D11::IDirect3DDevice,
         size: windows::Graphics::SizeInt32,
+        gone: Option<Arc<AtomicBool>>, // a monitor's: Windows closed it
     },
 }
 
@@ -656,6 +662,7 @@ struct Capture {
     /// shows the real cost (24 Nov 2026: 0.3 ms average on an RX 9070 XT)
     redo_ms: (f64, f64),
     old: crate::oldpic::OldPic, // leaves out a picture from before the last one
+    fresh: freshout::Fresh,
 }
 
 /// No new picture from the whole-monitor capture for this long = make the duplication again (cheap; a fresh one
@@ -803,7 +810,10 @@ unsafe fn monitor_source(device: &ID3D11Device, output: &IDXGIOutput1, hdr: bool
     let mon = output.GetDesc().map_err(e("output desc"))?.Monitor;
     let interop = windows::core::factory::<GraphicsCaptureItem, IGraphicsCaptureItemInterop>().map_err(e("capture interop"))?;
     let item: GraphicsCaptureItem = interop.CreateForMonitor(mon).map_err(e("CreateForMonitor"))?;
-    item_source(device, item, hdr, cursor)
+    let gone = Arc::new(AtomicBool::new(false));
+    let g = gone.clone();
+    let _ = item.Closed(&windows::Foundation::TypedEventHandler::new(move |_, _| { g.store(true, Ordering::Relaxed); Ok(()) }));
+    item_source(device, item, hdr, cursor).map(|(mut s, w, h)| { if let Source::Win { gone: x, .. } = &mut s { *x = Some(gone); } (s, w, h) })
 }
 
 /// the frame pool and session for a window or a monitor
@@ -824,7 +834,7 @@ unsafe fn item_source(device: &ID3D11Device, item: windows::Graphics::Capture::G
     let _ = session.SetIsBorderRequired(false); // Windows 11 / 10 2104+ - ignored elsewhere
     session.StartCapture().map_err(e("StartCapture"))?;
     let (w, h) = ((size.Width.max(2) as u32) & !1, (size.Height.max(2) as u32) & !1);
-    Ok((Source::Win { _item: item, pool, _session: session, d3d, size }, w, h))
+    Ok((Source::Win { _item: item, pool, _session: session, d3d, size, gone: None }, w, h))
 }
 
 impl Capture {
@@ -840,11 +850,14 @@ impl Capture {
             crate::gpuprio::raise(&device, adesc.VendorId, log);
 
             // frame source: one window if asked (falls back to the monitor), else the monitor
-            let mut src = None;
+            let (mut src, mut locked) = (None, false);
             let (mut width, mut height) = (sel.width, sel.height);
+            let (mut in_hdr, mut on) = (sel.hdr, sel.name.clone());
             if o.window != 0 {
-                match window_source(&device, o.window, sel.hdr, o.cursor) {
+                let its = hdrswitch::of_window(o.window, (in_hdr, &on)); // the monitor the game is on, not the picked one
+                match winask::patient(&device, o.window, its.0, o.cursor) {
                     Ok((s, w, h)) => {
+                        (in_hdr, on) = its;
                         log(&format!("gpu: recording the game window only ({w}x{h})"));
                         src = Some(s);
                         width = w;
@@ -863,8 +876,11 @@ impl Capture {
                     })?;
                     (src, width, height) = (Some(s), w, h);
                 } else if let Err(err) = sel.output.DuplicateOutput(&device) {
-                    crate::lockstart::refused(err.code() == E_ACCESSDENIED, input_desktop_normal());
-                    match monitor_source(&device, &sel.output, sel.hdr, o.cursor) {
+                    let why = (err.code() == E_ACCESSDENIED, input_desktop_normal());
+                    crate::lockstart::refused(why.0, why.1);
+                    locked = crate::lockstart::waits(why.0, why.1);
+                    match if locked { Err("not asked".to_string()) } else { monitor_source(&device, &sel.output, sel.hdr, o.cursor) } {
+                        Err(_) if locked => log("gpu: started behind the lock screen - the capture is made at the unlock"),
                         Ok((s, w, h)) => {
                             log(&format!("gpu: recording the monitor with Windows Graphics Capture ({w}x{h}) - Desktop Duplication refused ({err})"));
                             src = Some(s);
@@ -880,14 +896,14 @@ impl Capture {
                 None => Source::Dup { output: sel.output.clone(), dup: None },
             };
             // output size: the source size (even), scaled down to the chosen height and to what the encoder takes
-            let (out_w, out_h) = crate::outsize::out_size(width, height, o.target_h, &o.codec);
+            let (out_w, out_h) = crate::outsize::same(crate::outsize::out_size(width, height, o.target_h, &o.codec), (o.target_h, &o.codec));
 
             let bgra = bgra_tex(&device, width, height)?;
-            let hdr = if sel.hdr {
-                let scale = sdr_scale(&sel.name);
+            let hdr = if in_hdr {
+                let scale = sdr_scale(&on);
                 match HdrConv::new(&device, &bgra, width, height, scale) {
                     Ok(h) => {
-                        log(&format!("gpu: HDR monitor - converting to SDR (SDR white {:.0} nits)", 80.0 / scale));
+                        log(&format!("gpu: HDR monitor {on} - converting to SDR (SDR white {:.0} nits)", 80.0 / scale));
                         Some(h)
                     }
                     Err(err) => {
@@ -963,14 +979,15 @@ impl Capture {
                 }
             } else { None };
             let mut c = Capture {
-                device, ctx, src, luid: adesc.AdapterLuid, vendor: adesc.VendorId, hdr, hdr_watch: crate::hdrwatch::HdrWatch::new(sel.hdr), monitor: sel.name.clone(), width, height, out_w, out_h, bgra,
+                device, ctx, src, luid: adesc.AdapterLuid, vendor: adesc.VendorId, hdr, hdr_watch: crate::hdrwatch::HdrWatch::new(in_hdr), monitor: on, width, height, out_w, out_h, bgra,
                 vdev, vctx, venum, vproc, in_view: in_v, nv12, cursor, log: crate::recorder::log_later, // it runs from here on
                 stale: StaleGuard::new(std::time::Instant::now()), stale_redups: 0, retry_at: std::time::Instant::now(),
-                desk_check: std::time::Instant::now(), desk_locked: false, redo_at: None, dup_errors: 0, wait_ms: 0, waited: None, redo_ms: (0.0, 0.0), old: Default::default(),
+                desk_check: std::time::Instant::now(), desk_locked: locked, redo_at: None, dup_errors: 0, wait_ms: 0, waited: None, redo_ms: (0.0, 0.0), old: Default::default(),
+                fresh: freshout::Fresh { retry: crate::capretry::Retry::new(locked), broken: None, cursor: o.cursor },
             };
             if let Source::Dup { .. } = c.src {
                 c.reduplicate();
-                if let Source::Dup { dup: None, .. } = c.src {
+                if let (Source::Dup { dup: None, .. }, false) = (&c.src, locked) {
                     return Err("DuplicateOutput failed".into());
                 }
             }
@@ -1004,9 +1021,11 @@ impl Capture {
         }
     }
 
-    fn reduplicate(&mut self) {
-        let hdr = self.hdr.is_some();
+    /// 0 = made, else Windows' error
+    fn reduplicate(&mut self) -> i32 {
+        let (hdr, mut code) = (self.hdr.is_some(), 0);
         if let Source::Dup { output, dup } = &mut self.src {
+            let mut last = |err: windows::core::Error| code = err.code().0;
             *dup = unsafe { // SAFETY: DuplicateOutput on this struct's own output and device.
                 if hdr {
                     // HDR: ask for half-float frames (scRGB) and tone-map them ourselves
@@ -1014,12 +1033,13 @@ impl Capture {
                         .cast::<IDXGIOutput5>()
                         .ok()
                         .and_then(|o5| o5.DuplicateOutput1(&self.device, 0, &[DXGI_FORMAT_R16G16B16A16_FLOAT]).ok())
-                        .or_else(|| output.DuplicateOutput(&self.device).ok())
+                        .or_else(|| output.DuplicateOutput(&self.device).map_err(&mut last).ok())
                 } else {
-                    output.DuplicateOutput(&self.device).ok()
+                    output.DuplicateOutput(&self.device).map_err(&mut last).ok()
                 }
             };
         }
+        code
     }
 
     /// Whole-monitor capture: the screen mode changed size. New input texture; the pointer overlay is made again
@@ -1048,22 +1068,6 @@ impl Capture {
             self.fit();
             Ok(())
         }
-    }
-
-    /// Drop the whole-monitor duplication and make a new one (the old one must be gone first)
-    fn redo_dup(&mut self) {
-        let t = std::time::Instant::now();
-        if let Source::Dup { dup, .. } = &mut self.src {
-            *dup = None;
-        }
-        crate::longpause::capture_again();
-        self.reduplicate();
-        self.old.made_again();
-        let now = std::time::Instant::now();
-        self.hdr_watch.lost(now);
-        let ms = now.duration_since(t).as_secs_f64() * 1000.0;
-        self.redo_ms = (ms, self.redo_ms.1.max(ms));
-        self.retry_at = now + RETRY_EVERY;
     }
 
     /// " (took 0.3 ms, slowest 1.0 ms)" for the log lines
@@ -1183,6 +1187,7 @@ impl Capture {
             return;
         }
         // one window (Windows.Graphics.Capture)
+        if self.monitor_closed(Instant::now()) { return; }
         let (frame, resized) = match &mut self.src {
             Source::Win { pool, d3d, size, .. } => {
                 let Ok(frame) = pool.TryGetNextFrame() else { return };
@@ -1245,6 +1250,7 @@ impl Capture {
 
     /// Convert current frame to NV12 into pool slot `i`.
     fn convert(&self, i: usize) -> Result<&ID3D11Texture2D, String> {
+        if let Some(why) = &self.fresh.broken { return Err(why.clone()); }
         unsafe { // SAFETY: video processor calls on this struct's own views; the pool index is in range (callers use the pool size).
             let (tex, view) = &self.nv12[i];
             let stream = D3D11_VIDEO_PROCESSOR_STREAM {

@@ -270,7 +270,8 @@ jobs:
           # 24 Dec 2026: GitHub's own Ubuntu server gave a few kB a second, which is no timeout, and the 30 minutes ran out. Each step gets
           # six minutes there, then Ubuntu's main server does it (what is loaded already stays).
           apt_get() {
-            timeout -k 10 360 sudo apt-get $APT "$@" && return
+            # timeout inside sudo: outside it only sudo was stopped, apt-get went on and held the lock (2.0.63's first Linux build)
+            sudo timeout -k 10 360 apt-get $APT "$@" && return
             grep -rl azure.archive.ubuntu.com /etc/apt | xargs -r sudo sed -i 's/azure\.archive\.ubuntu\.com/archive.ubuntu.com/g'
             sudo dpkg --configure -a
             sudo apt-get $APT update && sudo apt-get $APT "$@"
@@ -674,9 +675,10 @@ jobs:
           bash ci/check-sig.sh out/Echo-x86_64.AppImage
 
   release:
-    # publishes whatever built AND passed its smoke test (one OS failing doesn't block the other)
+    # Stable goes out for Windows and Linux together or not at all (24 Dec 2026: with one missing, its download is gone for everybody until the
+    # next build). Is one red, nothing is published; `gh run rerun <id> --failed` or a new push repairs it. Beta and dev take whatever passed.
     needs: [windows, linux, smoke-windows, smoke-linux, update-test]
-    if: always() && ((needs.windows.result == 'success' && needs.smoke-windows.result == 'success' && needs.update-test.result == 'success') || (needs.linux.result == 'success' && needs.smoke-linux.result == 'success'))
+    if: always() && ((needs.windows.result == 'success' && needs.smoke-windows.result == 'success' && needs.update-test.result == 'success' && needs.linux.result == 'success' && needs.smoke-linux.result == 'success') || ((github.ref_name == 'beta' || github.ref_name == 'dev') && ((needs.windows.result == 'success' && needs.smoke-windows.result == 'success' && needs.update-test.result == 'success') || (needs.linux.result == 'success' && needs.smoke-linux.result == 'success'))))
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4

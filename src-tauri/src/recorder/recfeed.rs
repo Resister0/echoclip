@@ -249,7 +249,7 @@ impl Feed {
     pub fn take(&mut self, piece: &Path, end: f64, av1_len: Option<f64>) -> bool {
         // 23 Dec 2026: one empty piece switched the rest of a Record to whole pieces, and was then the reason they
         // couldn't be joined. Nothing in it can be used, so only its own 2 seconds are left out.
-        if !brokenpiece::piece_opens(piece) {
+        if !brokenpiece::usable(piece, &mut { brokenpiece::PATIENCE }) {
             self.empty += 1;
             if self.empty <= 5 {
                 log_line(&format!("session: a piece after piece {} has nothing in it - left out", self.n));
@@ -285,7 +285,7 @@ impl Feed {
 
     /// the piece's video into v/, its sound into the encoder; false = use the raw copy
     fn encode(&mut self, piece: &Path) -> bool {
-        let Ok(data) = fs::read(piece) else { return false };
+        let Ok(data) = brokenpiece::read(piece) else { return false };
         let Some(t) = piece_timing(&data) else { return false };
         drop(data);
         if t.tracks > self.tracks && self.tracks > 0 {

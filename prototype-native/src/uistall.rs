@@ -2,7 +2,8 @@
 //! timer runs while Echo's window is in front; a gap over 150 ms between its ticks means the thread was busy with
 //! something else. Each such gap goes in the log with the page and the newest marks before it ("Home opened", "player
 //! started", "clip loading"), e.g. "ui: held 230 ms - home, 410 ms after: player started". At most 30 lines a run, so
-//! a slow PC doesn't fill the log. 23 Dec 2026: seven holds of a second in the Library had no mark, so what the Library does has some too
+//! a slow PC doesn't fill the log; the ones after that are counted, one line per 10 minutes (24 Dec 2026: a log had its 30 lines in half a
+//! minute, and the hours after it looked like nothing was wrong). 23 Dec 2026: seven holds of a second in the Library had no mark, so what the Library does has some too
 //! (list refresh, thumbnails, icons, rename, delete, memory trim, a dialog, moving the window), and the line says when the recorder stood
 //! still as well: then it was the whole PC, not Echo's window. Only while the window is in front: the timer stops itself when it isn't (no
 //! wake-ups in the tray), and main.rs's once-a-second check of the shown window starts it again (`wake`).
@@ -13,15 +14,42 @@ use std::time::{Duration, Instant};
 const TICK: Duration = Duration::from_millis(100);
 const HELD: Duration = Duration::from_millis(150);
 const MAX_LINES: u32 = 30;
+const EVERY: Duration = Duration::from_secs(600);
 
 thread_local! {
     static LAST: Cell<Option<Instant>> = const { Cell::new(None) };
     static LINES: Cell<u32> = const { Cell::new(0) };
+    /// the stalls after the last line that was written
+    static MORE: RefCell<More> = const { RefCell::new(More { since: None, n: 0, worst: Duration::ZERO, view: String::new() }) };
     /// the newest last, each name once
     static MARKS: RefCell<Vec<(&'static str, Instant)>> = const { RefCell::new(Vec::new()) };
     /// the stall found at the last tick: written one tick later, when the recorder has noticed its own pause too
     static FOUND: RefCell<Option<String>> = const { RefCell::new(None) };
     static TIMER: RefCell<Option<slint::Timer>> = const { RefCell::new(None) };
+}
+
+/// The stalls that got no line of their own, and the worst of them
+struct More {
+    since: Option<Instant>,
+    n: u32,
+    worst: Duration,
+    view: String,
+}
+impl More {
+    fn add(&mut self, gap: Duration, view: &str, now: Instant) {
+        self.since.get_or_insert(now);
+        self.n += 1;
+        if gap > self.worst {
+            (self.worst, self.view) = (gap, view.into());
+        }
+    }
+    /// what is due: ten minutes after the first of them
+    fn due(&mut self, now: Instant) -> Option<String> {
+        self.since.take_if(|t| now - *t >= EVERY)?;
+        let l = format!("ui: held {} more times in 10 min, the longest {} ms - {}", self.n, self.worst.saturating_sub(TICK).as_millis(), self.view); // English for everybody
+        (self.n, self.worst) = (0, Duration::ZERO);
+        Some(l)
+    }
 }
 
 /// something that may hold the window happened now; a stall soon after names it
@@ -96,6 +124,11 @@ pub fn wake(probe: impl Fn() -> Option<(bool, String)> + 'static) {
         if let Some(l) = MARKS.with(|m| tick(now, last, &view, &mut n, &m.borrow())) {
             LINES.with(|x| x.set(n));
             FOUND.with(|f| *f.borrow_mut() = Some(l));
+        } else if now - last >= HELD {
+            MORE.with(|m| m.borrow_mut().add(now - last, &view, now));
+        }
+        if let Some(l) = MORE.with(|m| m.borrow_mut().due(now)) {
+            crate::lib_net::log_line(&l);
         }
     });
     TIMER.with(|x| *x.borrow_mut() = Some(t));
@@ -129,6 +162,21 @@ mod tests {
         keep(&mut m, "delete", t0);
         keep(&mut m, "rename", t0);
         assert_eq!(m.iter().map(|x| x.0).collect::<Vec<_>>(), ["list refresh", "delete", "rename"]);
+    }
+
+    #[test]
+    fn stalls_after_the_last_line_are_counted() {
+        let (t0, ms) = (Instant::now(), Duration::from_millis);
+        let mut m = More { since: None, n: 0, worst: Duration::ZERO, view: String::new() };
+        assert_eq!(m.due(t0), None);
+        m.add(ms(200), "library", t0);
+        m.add(ms(720), "community", t0 + ms(500));
+        m.add(ms(180), "library", t0 + ms(900));
+        assert_eq!(m.due(t0 + ms(599_000)), None);
+        assert_eq!(m.due(t0 + EVERY).as_deref(), Some("ui: held 3 more times in 10 min, the longest 620 ms - community"));
+        assert_eq!(m.due(t0 + EVERY * 3), None, "said once");
+        m.add(ms(300), "home", t0 + EVERY * 3);
+        assert_eq!(m.due(t0 + EVERY * 4).as_deref(), Some("ui: held 1 more times in 10 min, the longest 200 ms - home"));
     }
 
     #[test]

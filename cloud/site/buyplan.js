@@ -5,20 +5,22 @@
 import { priceCards } from "./planprice.js";
 import { discordReady, signBox } from "./signbox.js";
 
-/// What a card's button does for this account. me = GET /me (null = signed out), gb = the card's size.
-/// Returns { mine: it's the plan they have, go, label }:
-///   in (sign in first), card (Polar's checkout), polar (the subscription's own page),
+/// What a card's button does for this account. me = GET /me (null = signed out), gb = the card's size, every = how often the price on it is paid.
+/// Returns { mine: it's the plan they have, same: the size they have, paid more or less often, go, label }:
+///   in (sign in first), card (Polar's checkout), switch (from the plan they pay for: /change-plan, changeplan.js), polar (the subscription's own page),
 ///   manage (their own plan, nothing to buy: the account page), none (a smaller size their plan already covers: a quiet label)
-export function choice(me, gb) {
-  const get = { mine: false, go: "card", label: "Get {size}" };
+export function choice(me, gb, every) {
+  const get = { mine: false, same: false, go: "card", label: "Get {size}" };
   if (!me) return { ...get, go: "in" };
   const [, n, unit] = /^([\d.]+) ([GT])B$/.exec(me.plan || "") || [], now = n ? Number(n) * (unit === "T" ? 1000 : 1) : 0;
-  const mine = now === gb, less = gb < now;
-  // paid on Polar: another checkout would be a second subscription, so changing and cancelling happen on Polar's page
-  if (me.paid && !me.gift) return { mine, go: "polar", label: mine ? "Change or cancel" : "Switch to {size}" };
+  const size = now === gb, less = gb < now;
+  // how often they pay isn't always known, and a plan Echo gave isn't paid at all: then the size alone decides
+  const same = size && !!me.every && !!every && me.every !== every, mine = size && !same;
+  // paid on Polar: another checkout would be a second subscription, so the one they have changes. Cancelling and the card are on Polar's page
+  if (me.paid && !me.gift) return { mine, same, go: mine ? "polar" : "switch", label: mine ? "Change or cancel" : same ? "Change how you pay" : "Switch to {size}" };
   // given by Echo for good: buying the same or less gives nothing
-  if (me.gift && !me.until && (mine || less)) return mine ? { mine, go: "manage", label: "See your plan" } : { mine, go: "none", label: "In your plan" };
-  return { ...get, mine };
+  if (me.gift && !me.until && (mine || less)) return mine ? { mine, same, go: "manage", label: "See your plan" } : { mine, same, go: "none", label: "In your plan" };
+  return { ...get, mine, same };
 }
 
 /// "?buy=250-year", "?buy=50-quarter" -> { gb, interval }, or null
@@ -52,11 +54,16 @@ function start() {
   } }); };
 
   let seen = false;
+  const has = () => !!(me && /^\d/.test(me.plan || ""));
   const draw = () => cards.forEach((card) => {
-    const gb = Number(card.dataset.gb), c = choice(me, gb), b = card.querySelector(".ec-buy"), tag = card.querySelector(".tag");
+    const gb = Number(card.dataset.gb), c = choice(me, gb, card.dataset.every), b = card.querySelector(".ec-buy"), tag = card.querySelector(".tag");
     if (tag.dataset.was === undefined) tag.dataset.was = tag.textContent;
-    tag.textContent = c.mine ? T("Your plan") : tag.dataset.was;
+    // "Most popular" and its violet are for somebody who still has to pick
+    tag.textContent = c.mine ? T("Your plan") : c.same ? T("You have this size") : has() ? "" : tag.dataset.was;
     card.classList.toggle("mine", c.mine);
+    card.classList.toggle("same", c.same);
+    if (card.dataset.best === undefined) card.dataset.best = card.classList.contains("best") ? "1" : "";
+    if (card.dataset.best) { card.classList.toggle("best", !has()); b.classList.toggle("btn--primary", !has()); b.classList.toggle("btn--secondary", has()); }
     if (b.dataset.was === undefined) b.dataset.was = b.getAttribute("href");
     // every card keeps a button row, so the cards line up: their own plan links to the account, a smaller one only says it's covered
     b.hidden = !c.go;
@@ -64,8 +71,10 @@ function start() {
     b.toggleAttribute("aria-disabled", c.go === "none");
     b.setAttribute("href", c.go === "manage" ? "/settings" : b.dataset.was);
     if (c.label) b.textContent = T(c.label).replace("{size}", size(gb));
-    if (c.mine && gb === 1000 && !seen) { seen = true; prices.more(); }   // their plan is never hidden; closing it by hand stays closed
+    if ((c.mine || c.same) && gb === 1000 && !seen) { seen = true; prices.more(); }   // their plan is never hidden; closing it by hand stays closed
   });
+
+  prices.changed = draw;   // the switch above the cards
 
   let busy = false;
   async function buy(gb, interval, b) {
@@ -74,12 +83,13 @@ function start() {
     if (b) b.classList.add("wait");
     try {
       await ready;
-      const c = choice(me, gb);
+      const c = choice(me, gb, interval);
       if (["in", "card"].includes(c.go)) look(`get-${gb}`, `get-${interval}`);
       if (c.go === "card") look("buy-on");
       if (c.go === "in") { await signIn(gb, interval); return; }
       if (c.go === "polar") { location.href = (await ask("POST", "/portal")).url; return; }
       if (c.go === "manage") { location.href = "/settings"; return; }
+      if (c.go === "switch") { look("sw-press"); location.href = `/change-plan?to=${gb}-${interval}`; return; }
       if (c.go !== "card") return;
       const p = ((await ask("GET", "/plans")).plans || []).find((x) => x.gb === gb && x.interval === interval);
       if (!p) throw new Error(BUSY);
@@ -99,12 +109,14 @@ function start() {
     if (!token) discordReady();
     const m = token ? await ask("GET", "/me").catch((e) => ({ no: e.status })) : null;
     me = m && !m.no ? m : null; known = !m || !m.no || m.no === 401;
+    // the page opens on what they pay now, unless they or the address already picked something
+    if (me && me.every && !prices.picked() && !want) prices.pick(me.every);
     draw();
   };
+  const want = wanted(location.search);
   let ready = load();
 
   // back from signing in, or sent here by Echo: go on with that plan. The address loses it first, so a reload or the way back doesn't do it again
-  const want = wanted(location.search);
   if (want) {
     history.replaceState(null, "", location.pathname);
     prices.pick(want.interval);

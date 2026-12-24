@@ -923,191 +923,28 @@ pub fn wire(app: &AppWindow) {
     TIMERS.with(|t| t.borrow_mut().extend([up, full]));
 }
 
-/// The plan cards in Settings > Cloud: fills them, opens the payment page in the browser and notices when the plan changed. Somebody signed
-/// out sees them too and signs in when they pick one. The rules are in ec_plan.rs, the look in ui/plans.slint.
+/// See plans in Settings > Cloud: opens the plans on the website, signed in already, and notices when the account has more space after that.
+/// The cards were in Echo until 24 Dec 2026.
 pub mod plans {
-    use crate::ec_plan::{self, After, Ask, Go};
-    use crate::{AppWindow, EcPlan, EcPlans};
-    use serde_json::Value;
-    use slint::{ComponentHandle, ModelRc, VecModel};
+    use crate::ec_plan::{self, Ask};
+    use crate::AppWindow;
+    use slint::ComponentHandle;
     use std::cell::{Cell, RefCell};
-    use std::rc::Rc;
-    use std::time::{Duration, Instant};
-
-    /// what the cards are made from, as the server said it when they were opened
-    #[derive(Default)]
-    struct Shown {
-        plans: Value,
-        /// None = not signed in
-        me: Option<Value>,
-    }
+    use std::time::Duration;
 
     thread_local! {
-        static STATE: RefCell<String> = const { RefCell::new(String::new()) }; // "" hidden / "loading" / "shown"
-        static SHOWN: RefCell<Shown> = RefCell::new(Shown::default());
-        static YEAR: Cell<bool> = const { Cell::new(false) };
-        /// the plan a signed-out person clicked, and when: paying goes on with it after signing in
-        static WANT: Cell<Option<(u64, Instant)>> = const { Cell::new(None) };
-        /// Settings' reload, for the sign-in boxes
-        static RELOAD: RefCell<Option<Rc<dyn Fn()>>> = const { RefCell::new(None) };
         static WAIT: RefCell<Option<slint::Timer>> = const { RefCell::new(None) };
     }
 
-    /// for settings.rs: are the plans shown ("" = no)
-    pub fn state() -> String {
-        STATE.with(|p| p.borrow().clone())
-    }
-
-    fn set_state(a: &AppWindow, st: &str) {
-        STATE.with(|p| *p.borrow_mut() = st.to_string());
-        a.global::<EcPlans>().set_state(st.into());
-        crate::cloud::redraw();
-    }
-
-    pub fn wire(app: &AppWindow) {
-        let g = app.global::<EcPlans>();
-        let w = app.as_weak();
-        g.on_pick(move |year| {
-            YEAR.set(year);
-            if let Some(a) = w.upgrade() {
-                draw(&a);
-            }
-        });
-        let w = app.as_weak();
-        g.on_buy(move |gb| {
-            if let (Some(a), Ok(gb)) = (w.upgrade(), u64::try_from(gb)) {
-                buy(&a, gb);
-            }
-        });
-    }
-
-    fn cards() -> Vec<ec_plan::Card> {
-        SHOWN.with_borrow(|s| ec_plan::cards(&s.plans, s.me.as_ref(), YEAR.get()))
-    }
-
-    fn draw(a: &AppWindow) {
-        let g = a.global::<EcPlans>();
-        let rows: Vec<EcPlan> = cards()
-            .into_iter()
-            .map(|c| EcPlan { gb: c.gb as i32, size: c.size.into(), about: c.about.into(), price: c.price.into(), per: c.per.into(), monthly: c.monthly.into(), mine: c.mine, label: c.label.into() })
-            .collect();
-        g.set_plans(ModelRc::new(VecModel::from(rows)));
-        SHOWN.with(|s| {
-            let s = s.borrow();
-            g.set_year(YEAR.get());
-            g.set_save(ec_plan::year_saves(&s.plans).map(|n| format!("-{n}%")).unwrap_or_default().into());
-            g.set_note(ec_plan::note(s.me.as_ref(), YEAR.get()).into());
-        });
-    }
-
-    /// Upgrade: show the cards (loading first) or hide them again
-    pub fn toggle(a: &AppWindow, reload: Rc<dyn Fn()>) {
-        RELOAD.with(|r| *r.borrow_mut() = Some(reload));
-        if !state().is_empty() {
-            set_state(a, "");
-            return;
-        }
-        set_state(a, "loading");
-        load(a, None);
-    }
-
-    /// Asks the server for the plans and this account. `want` = the plan to go on paying for once it's known what they have
-    fn load(a: &AppWindow, want: Option<u64>) {
-        let Some(rc) = crate::rec_core::rec() else { return };
-        let signed_in = crate::cloud::has_ec();
+    pub fn open(a: &AppWindow) {
+        crate::web_hand::open("/pricing?from=echo"); // counted there as coming from Echo
+        let Some(rc) = crate::rec_core::rec().filter(|_| crate::cloud::has_ec()) else { return };
         let w = a.as_weak();
-        let ask = move || match ec_plan::test_answer() {
-            Some(t) => Ok(t),
-            None => rc.echocloud_plans().and_then(|p| Ok((p, if signed_in { Some(rc.echocloud_me()?) } else { None }))),
-        };
-        crate::lib_net::bg(ask, move |res| {
-            let Some(a) = w.upgrade() else { return };
-            // closed again while it loaded
-            if state().is_empty() {
-                return;
-            }
-            match res {
-                Ok((plans, me)) => {
-                    SHOWN.with(|s| *s.borrow_mut() = Shown { plans, me });
-                    if cards().is_empty() {
-                        set_state(&a, "");
-                        crate::toast(&a, "No plans for sale right now");
-                        return;
-                    }
-                    draw(&a);
-                    set_state(&a, "shown");
-                    if let Some(gb) = want {
-                        match ec_plan::after_sign_in(cards().iter().find(|c| c.gb == gb)) {
-                            After::Pay => buy(&a, gb),
-                            After::HasPlan => crate::toast(&a, "You have a plan on this account already, so nothing was bought."),
-                        }
-                    }
-                }
-                Err(e) => {
-                    set_state(&a, "");
-                    crate::toast(&a, e);
-                }
+        crate::lib_net::bg(move || rc.echocloud_me().ok().and_then(|m| ec_plan::marks(&m)), move |before| {
+            if let (Some(a), Some(b)) = (w.upgrade(), before) {
+                wait(&a, b);
             }
         });
-    }
-
-    /// a card's button: the payment page in the browser, then watch for the plan to change
-    fn buy(a: &AppWindow, gb: u64) {
-        let Some(rc) = crate::rec_core::rec() else { return };
-        let Some(c) = cards().into_iter().find(|c| c.gb == gb) else { return };
-        if c.go == Go::None || a.global::<EcPlans>().get_busy() != 0 {
-            return;
-        }
-        if SHOWN.with(|s| s.borrow().me.is_none()) {
-            sign_in_first(a, gb, &c.size);
-            return;
-        }
-        let (go, before) = (c.go, SHOWN.with(|s| s.borrow().me.as_ref().and_then(ec_plan::marks)));
-        a.global::<EcPlans>().set_busy(gb as i32);
-        let w = a.as_weak();
-        let open = move || if go == Go::Polar { rc.echocloud_manage() } else { rc.echocloud_buy(&c.id) };
-        crate::lib_net::bg(open, move |res| {
-            let Some(a) = w.upgrade() else { return };
-            a.global::<EcPlans>().set_busy(0);
-            match res {
-                Ok(()) => {
-                    crate::toast(&a, if go == Go::Polar { "Change your plan on the page that opened. Your space follows by itself." } else { "Finish paying in your browser. Echo Cloud upgrades by itself." });
-                    set_state(&a, "");
-                    if let Some(b) = before {
-                        wait(&a, b);
-                    }
-                }
-                Err(e) => crate::toast(&a, e),
-            }
-        });
-    }
-
-    /// Signed out: how to sign in, then signed_in() goes on with this plan
-    fn sign_in_first(a: &AppWindow, gb: u64, size: &str) {
-        let Some(reload) = RELOAD.with(|r| r.borrow().clone()) else { return };
-        crate::link_gate::waiting(); // the plan goes first, no link menu over the payment
-        let msg = "Your plan belongs to your Echo account. If you don't have one yet, signing in makes it.";
-        crate::ask(a, &format!("Sign in to get {size}"), msg, &[("Cancel", "", ""), ("Sign in with email", "mail", ""), ("Continue with Discord", "discord", "primary")], None, "discord", move |a, v, _| {
-            if v != "mail" && v != "discord" {
-                return;
-            }
-            WANT.set(Some((gb, Instant::now())));
-            if v == "mail" { crate::cloud::ec_email(a, None, reload) } else { crate::cloud::ec_discord(a, reload) }
-        });
-    }
-
-    /// A sign-in that has nothing to do with the plans started
-    pub fn forget() {
-        WANT.set(None);
-    }
-
-    /// Signed in: open cards show what this account has, and the plan that was clicked goes on to the payment. A click from
-    /// more than a quarter of an hour ago is forgotten
-    pub fn signed_in(a: &AppWindow) {
-        let want = WANT.take().filter(|(_, at)| at.elapsed() < Duration::from_secs(900)).map(|(gb, _)| gb);
-        if !state().is_empty() {
-            load(a, want);
-        }
     }
 
     /// Asks now and then whether the plan changed, then says so and draws the page again

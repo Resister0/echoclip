@@ -152,9 +152,15 @@ mod dl_smooth; // 10 Nov: cloud download bars move evenly (rclone hands bytes ov
 mod autoupd;
 mod bgwork; //, blocking work moved off the UI thread
 // Echo's real recorder (echo-core), in-game popup, tray
+mod headset; // a Bluetooth headset in call quality, told once
+mod onlywin; // "Only the game window": the desktop stays out
 mod noscreen; // 21 Dec 2026: Linux, no screen to record yet - try again quietly
 mod rec_core;
 mod whynot; // why nothing is being recorded, for the save key, Record and the status card
+mod admintask; // Windows: the task that starts Echo as administrator, in full
+#[cfg(any(target_os = "linux", test))]
+mod startentry; // Linux: whose autostart entry is it?
+mod recswitches; // the recorder's copies of the server's switches
 mod recend; // Linux: gpu-screen-recorder ended by itself, and the "recording with your processor" texts
 mod autorec; // Record whole games: starts with a game, saves when it closes
 mod site_names; // a clip renamed on echoclip.link gets that name here too
@@ -3028,6 +3034,7 @@ fn main() {
                     over::frame_starts(&a);
                     let gl_ref = gl_slot.borrow();
                     let gl = gl_ref.as_ref();
+                    hover_vid::shown::draw(gl, &a);
                     // 1. a mode didn't work: drop it, try the next one (same clip, same position)
                     // 0. fullscreen <-> normal: change drawing mode, same clip, same position, same pause state
                     pl.switch_to = pl.switch_to.or(pl.pic.back_to(pl.mode, pl.base_mode, pl.pending.as_ref().map(|p| p.0.as_path()))); // after a clip that was only slow
@@ -3506,6 +3513,7 @@ fn main() {
                     }
                 }
                 RenderingState::AfterRendering => {
+                    community::onscreen::drawn();
                     glide_step(&w);
                     if let Some(a) = w.upgrade() {
                         #[cfg(windows)]
@@ -3534,6 +3542,7 @@ fn main() {
                         }
                     }
                     pl.mpv = None;
+                    hover_vid::shown::lost(w.upgrade());
                     let gl = gl_slot.borrow_mut().take();
                     free_gpu(gl.as_ref(), &mut pl.gpu);
                 }

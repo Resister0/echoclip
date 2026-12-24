@@ -1676,6 +1676,7 @@
   "More from {}": "Még több tőle: {}",
   "More people": "További emberek",
   "More room: 250 GB, 500 GB or 1 TB.": "Több hely: 250 GB, 500 GB vagy 1 TB.",
+  "More room: 50 GB, 250 GB, 500 GB or 1 TB.": "Több hely: 50 GB, 250 GB, 500 GB vagy 1 TB.",
   "More with Echo Premium": "Több az Echo Premiummal",
   "More {}": "Még több: {}",
   "Most clips per game": "A legtöbb klip játékonként",
@@ -1775,6 +1776,8 @@
   "New to Echo?": "Új vagy az Echóban?",
   "New uploads stop once it's full.": "Az új feltöltések leállnak, amint megtelik.",
   "Newest": "Legújabb",
+  "Most watched clip": "Legnézettebb klip",
+  "Another clip": "Egy másik klip",
   "Newest clip": "Legújabb klip",
   "Newest first": "Legújabb elöl",
   "Next": "Következő",
@@ -4321,7 +4324,8 @@
   "Echo stays open and restarts by itself.": "Az Echo nyitva marad, és magától újraindul.",
   "Echo restarts for the update when your recording has stopped.": "Az Echo a frissítéshez újraindul, amint a felvételed leállt.",
   "The update doesn't start on this PC. Echo stays on this version.": "A frissítés nem indul el ezen a PC-n. Az Echo ezen a verzión marad.",
-  "The update couldn't be installed right now. Try again in a moment.": "A frissítést most nem sikerült telepíteni. Próbáld újra egy kicsit később."
+  "The update couldn't be installed right now. Try again in a moment.": "A frissítést most nem sikerült telepíteni. Próbáld újra egy kicsit később.",
+  "Recording in H.264": "Felvétel H.264-ben"
  },
- "version": 49
+ "version": 53
 }

@@ -1510,6 +1510,7 @@
   "More from {}": "Altro da {}",
   "More people": "Altre persone",
   "More room: 250 GB, 500 GB or 1 TB.": "Più spazio: 250 GB, 500 GB o 1 TB.",
+  "More room: 50 GB, 250 GB, 500 GB or 1 TB.": "Più spazio: 50 GB, 250 GB, 500 GB o 1 TB.",
   "More with Echo Premium": "Di più con Echo Premium",
   "More {}": "Altro di {}",
   "Most clips per game": "Più clip per gioco",
@@ -1602,6 +1603,8 @@
   "New to Echo?": "Nuovo su Echo?",
   "New uploads stop once it's full.": "I nuovi caricamenti si fermano quando è pieno.",
   "Newest": "Più recenti",
+  "Most watched clip": "Clip più vista",
+  "Another clip": "Un'altra clip",
   "Newest clip": "Clip più recente",
   "Newest first": "Prima i più recenti",
   "Next": "Avanti",
@@ -4363,7 +4366,8 @@
   "Echo stays open and restarts by itself.": "Echo resta aperto e si riavvia da solo.",
   "Echo restarts for the update when your recording has stopped.": "Echo si riavvierà per l'aggiornamento quando la registrazione sarà terminata.",
   "The update doesn't start on this PC. Echo stays on this version.": "L'aggiornamento non si avvia su questo PC. Echo resta a questa versione.",
-  "The update couldn't be installed right now. Try again in a moment.": "Non è stato possibile installare l'aggiornamento in questo momento. Riprova tra poco."
+  "The update couldn't be installed right now. Try again in a moment.": "Non è stato possibile installare l'aggiornamento in questo momento. Riprova tra poco.",
+  "Recording in H.264": "Registrazione in H.264"
  },
- "version": 67
+ "version": 71
 }

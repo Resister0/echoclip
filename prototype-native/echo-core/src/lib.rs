@@ -108,6 +108,8 @@ pub mod recyclebin; // Windows: would the Recycle Bin keep a file or delete it f
 pub mod killfeed; // Valorant: your own kills in the kill list of the recorded picture; tests run everywhere
 #[path = "../../../src-tauri/src/cornerprobe.rs"]
 pub mod cornerprobe; // copies that corner off the graphics card for it (Windows); tests run everywhere
+#[path = "../../../src-tauri/src/capretry.rs"]
+pub mod capretry; // Windows: the screen capture is refused, when to look for the monitor anew; tests run everywhere
 #[path = "../../../src-tauri/src/lockstart.rs"]
 pub mod lockstart; // Windows: a start behind the lock screen; tests run everywhere
 #[path = "../../../src-tauri/src/otherchip.rs"]

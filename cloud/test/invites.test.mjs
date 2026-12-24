@@ -253,11 +253,14 @@ test("Echo hears about invites, and about its one note only when it is due", asy
   const young = await person({ age: 2 }), old = await person({ age: 9 }), none = await person({ age: 9, handle: false });
   for (const p of [young, old, none]) clip(p.id);
   const app = async (p) => { const x = (await p.call("GET", "/app/community/me")).x; return [x.invites, !!x.invite_note]; };
-  assert.deepEqual([await app(young), await app(old), await app(none)], [[true, false], [true, true], [true, false]], "the note is only for people with a profile");
+  assert.deepEqual([await app(young), await app(old), await app(none)], [[true, false], [true, true], [true, true]], "an account of 5 days with a clip, also without a profile");
+  assert.equal((await app(await person({ age: 9, handle: false })))[1], false, "nothing shared yet");
+  put("INSERT INTO users (id, email, created, plan, quota_bytes) VALUES ('pc2', 'pc2', 1, 'device', 1)"); clip("pc2");
+  assert.equal((await inviteForApp(env, user("pc2"))).invite_note, undefined, "a PC that only shares links has no account to invite with");
   await old.call("POST", "/invite/note", {});
   assert.deepEqual(await app(old), [true, false], "said once");
   const me = async (p) => (await p.call("GET", "/me")).x;
-  assert.deepEqual([(await me(young)).invites, (await me(young)).invite_ask, (await me(none)).invites, (await me(none)).invite_note], [true, true, true, undefined]);
+  assert.deepEqual([(await me(young)).invites, (await me(young)).invite_ask, (await me(none)).invites, (await me(none)).invite_note], [true, true, true, true]);
   await young.take((await old.mine()).code);
   assert.equal((await me(young)).invite_ask, undefined, "took one");
   assert.equal((await me(await person({ age: 15 }))).invite_ask, undefined);
@@ -288,7 +291,7 @@ test("the switch off:invites stops new ones and leaves the space", async () => {
 test("the admin's page: who is on the way and what's missing, and the note has a switch of its own", async () => {
   const a = await person({ age: 90 }), b = await person(), c = await person();
   clip(a.id);
-  assert.equal((await a.mine()).note, true, "a profile older than 5 days with a clip hears of it");
+  assert.equal((await a.mine()).note, true, "an account older than 5 days with a clip hears of it");
   await b.take((await a.mine()).code); await day(b.id, 1); await c.take((await a.mine()).code); clip(c.id);
   const v = await inviteBoard(env), of = (p) => v.open.find((r) => r.friend === `${p.id}@example.com`);
   assert.deepEqual([of(b).days, of(b).clip, of(b).by_at, of(c).days, of(c).clip], [2, false, a.id, 1, true]);

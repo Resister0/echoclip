@@ -47,16 +47,19 @@ fn raw_input(i: usize, stop: &Arc<AtomicBool>, failed: &Arc<AtomicBool>, cfg: &S
         SystemTime::now().duration_since(SystemTime::UNIX_EPOCH).map(|d| d.as_millis()).unwrap_or(0));
     let pipe = crate::gpucap::create_pipe(&name).map_err(|e| log_line(&format!("gpu: {e}"))).ok()?;
     let (opts, s, bad) = (gpu_opts(cfg, window), stop.clone(), failed.clone());
+    let handed = Arc::new(AtomicBool::new(false)); // ffmpeg takes its picture from here, not from its own screen grab
+    let h = handed.clone();
     let (tx, rx) = std::sync::mpsc::channel();
     if super::nothread::refused(move || {
         let began = Instant::now();
         if !crate::gpucap::run_raw(pipe, s.clone(), opts, tx, log_line) { bad.store(true, Ordering::Relaxed); }
-        if !s.load(Ordering::Relaxed) && began.elapsed() > Duration::from_secs(10) {
-            ask_restart("gpu: capture ended unexpectedly");
-        }
+        super::askagain::ended_early(began, &s, &h, "gpu: capture ended unexpectedly");
     }) { return None; }
     match rx.recv_timeout(Duration::from_secs(6)) {
-        Ok(Ok((w, h))) => Some((raw_args(&name, w, h), name)),
+        Ok(Ok((w, h))) => {
+            handed.store(true, Ordering::Relaxed);
+            Some((raw_args(&name, w, h), name))
+        }
         Ok(Err(_)) => None, // in the log already
         Err(_) => {
             log_line("gpu: read back didn't start in time");
@@ -115,15 +118,12 @@ pub static TS_LEARN_OFF: AtomicBool = AtomicBool::new(false);
 /// evened out by steady_ts, instead of each frame's own time (framepipe.rs, 12 Dec 2026).
 pub static CAPTURE_TIMES_OFF: AtomicBool = AtomicBool::new(false);
 
-/// ffmpeg quit on the timed input once in this run of Echo: the bare stream until Echo restarts
-static TIMED_FAILED: AtomicBool = AtomicBool::new(false);
-
 /// Windows: does the gpu pipe carry each frame's own time (framepipe.rs)? Not with `off:capture_times`, not after ffmpeg
-/// quit on it in this run, and not with an ffmpeg that can't read it (checked once, logged).
+/// quit on it in this run (ways.rs), and not with an ffmpeg that can't read it (checked once, logged).
 #[cfg_attr(not(windows), allow(dead_code))]
 fn timed_pipe(codec: &str) -> bool {
     static LISTS: std::sync::OnceLock<(String, String)> = std::sync::OnceLock::new();
-    if CAPTURE_TIMES_OFF.load(Ordering::Relaxed) || TIMED_FAILED.load(Ordering::Relaxed) {
+    if CAPTURE_TIMES_OFF.load(Ordering::Relaxed) || super::ways::bare() {
         return false;
     }
     let (dem, dec) = LISTS.get_or_init(|| {
@@ -179,7 +179,7 @@ fn gpu_input(i: usize, stop: &Arc<AtomicBool>, failed: &Arc<AtomicBool>, cfg: &S
         let began = Instant::now();
         if !crate::gpucap::run(pipe, s.clone(), opts, log_line) { bad.store(true, Ordering::Relaxed); }
         // ended without being stopped (encoder error, capture failed): ffmpeg would go on with audio only
-        super::askagain::ended_early(began, &s, "gpu: capture ended unexpectedly");
+        super::askagain::ended_early(began, &s, &AtomicBool::new(true), "gpu: capture ended unexpectedly");
     }) { return None; }
     let args = vec![
         "-thread_queue_size".into(), "1024".into(),
@@ -231,30 +231,6 @@ fn gsr_preset(p: &str) -> &'static str {
 /// Frames gpu-screen-recorder lost, from its own fps report (one line a second).
 #[cfg(target_os = "linux")]
 pub(super) static GSR_LOST: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
-
-/// "gsr info: update fps: 61, damage fps: 61" -> 61
-#[cfg(target_os = "linux")]
-fn gsr_frames(line: &str) -> Option<u64> {
-    line.split_once("update fps: ")?.1.split(',').next()?.trim().parse().ok()
-}
-
-/// Frames missing from a report that covers `secs`. One frame short is only timing.
-#[cfg(target_os = "linux")]
-fn gsr_lost(frames: u64, secs: f64, fps: u64) -> u64 {
-    let n = ((secs * fps as f64).round() as u64).saturating_sub(frames);
-    // the report's second is measured here, when its line arrives: up to 2 frames off
-    if n > 2 { n } else { 0 }
-}
-
-#[cfg(all(test, target_os = "linux"))]
-#[test]
-fn gsr_report_counts_lost_frames() {
-    assert_eq!(gsr_frames("gsr info: update fps: 61, damage fps: 60"), Some(61));
-    assert_eq!(gsr_frames("kms server info: connected"), None);
-    assert_eq!(gsr_lost(61, 1.02, 60), 0);
-    assert_eq!(gsr_lost(60, 1.02, 60), 0);
-    assert_eq!(gsr_lost(59, 2.97, 60), 119);
-}
 
 #[cfg(test)]
 mod x11grab_tests {
@@ -328,6 +304,7 @@ fn gpu_input(i: usize, stop: &Arc<AtomicBool>, _failed: &Arc<AtomicBool>, cfg: &
         let mons = crate::linuxmon::list();
         let w = crate::linuxmon::target(&cfg.monitor, &mons).unwrap_or_else(|| "screen".into());
         log_line(&format!("gsr: recording monitor {w} (of {})", mons.iter().map(|m| m.name.as_str()).collect::<Vec<_>>().join(", ")));
+        super::monback::begin(&cfg.monitor, (!mons.is_empty()).then(|| mons.iter().any(|m| m.name == cfg.monitor)));
         mon = mons.into_iter().find(|m| m.name == w);
         vec!["-w".into(), w]
     };
@@ -421,12 +398,13 @@ fn gpu_input(i: usize, stop: &Arc<AtomicBool>, _failed: &Arc<AtomicBool>, cfg: &
                     }
                     continue;
                 }
-                match gsr_frames(&line) {
+                match crate::gsrwatch::frames(&line) {
                     Some(frames) => {
                         let now = Instant::now();
                         crate::gsrwatch::pictures(run);
+                        crate::gsrqp::pictures(limited);
                         if let Some(t) = last {
-                            GSR_LOST.fetch_add(gsr_lost(frames, (now - t).as_secs_f64(), fps), Ordering::Relaxed);
+                            GSR_LOST.fetch_add(crate::gsrwatch::lost(frames, (now - t).as_secs_f64(), fps), Ordering::Relaxed);
                         }
                         last = Some(now);
                     }
@@ -454,6 +432,8 @@ fn gpu_input(i: usize, stop: &Arc<AtomicBool>, _failed: &Arc<AtomicBool>, cfg: &
                     if crate::gsrqp::blame(limited, pictures, crate::gsrwatch::would_end(run, &st.to_string()).as_ref()) {
                         crate::gsrqp::failed();
                         log_line("gsr: stopped before its first picture - once more without the QP limit");
+                    } else if !limited {
+                        crate::gsrqp::ran_without(pictures);
                     }
                     if crate::grablp::ended(grab, soft, pictures) {
                         log_line("x11grab: the graphics chip has no normal encoder - once more with its low-power one");
@@ -523,7 +503,13 @@ impl Recorder {
         // A restart in the seconds of a save (headset off, settings saved, a health check) lost that clip or joined
         // seconds recorded after the key press (15 Dec 2026)
         let _no_save = self.save_lock.lock().unwrap_or_else(|e| e.into_inner());
+        if let Some(why) = super::wholewin::WAITS.get().and_then(|f| f(self)) {
+            self.set_pause(why); // first: a stop without it looks like a recorder that died
+            self.stop_inner();
+            return Ok(());
+        }
         let _steps = super::startsteps::begin();
+        crate::outsize::starts(self.session_secs().is_some());
         let r = self.start_held();
         self.keep_start_error(&r);
         r
@@ -536,6 +522,8 @@ impl Recorder {
             return Err(crate::screenshare::NO_FLATPAK.into());
         }
         self.stop_inner();
+        super::ways::begin();
+        super::wholewin::begin();
         super::askagain::started(); // after the stop: an old capture could still ask while this waited for a save
         let rec_mode = REC_MODE.load(Ordering::Relaxed);
         let cfg = if rec_mode { self.settings().for_recording() } else { self.settings() };
@@ -574,6 +562,8 @@ impl Recorder {
         // mic filter made ffmpeg too slow to take 4K60 video (GitHub #3: ~35 frames/s at any size, "write to ffmpeg"
         // stalls); clips gain nothing above 48 kHz. Every source goes through the resampler already.
         let rate = audio_rate(rate);
+        #[cfg(windows)]
+        super::monback::begin(&cfg.monitor, (self.window.load(Ordering::Relaxed) == 0).then(|| super::monback::plugged(&cfg.monitor)));
         #[cfg(windows)]
         let out_idx = crate::gpucap::output_index(&cfg.monitor);
         #[cfg(not(windows))]
@@ -623,17 +613,22 @@ impl Recorder {
             fails.push(format!("{mode}: {}", enc_fail_reason(pos)));
             super::startwhy::tried(fails);
         };
+        let tries = super::plaincodec::tries(&order, &all, &cfg.codec);
+        let h264 = Settings { codec: "h264".into(), ..cfg.clone() };
         let mut next = 0;
-        while next < order.len() {
-            let i = order[next];
+        while next < tries.len() {
+            let (i, plain) = tries[next];
             next += 1;
             let mode = all[i];
+            if plain && !super::plaincodec::may_help() { continue; }
+            let picked = &cfg.codec;
+            let cfg = if plain { &h264 } else { &cfg }; // the picked format didn't record (plaincodec.rs)
             if let Some((why, short)) = super::ways::skip(mode) {
                 log_line(&format!("{mode}: skipped - {why}"));
                 fails.push(format!("{mode}: skipped, {short}")); // English for everybody
                 continue;
             }
-            super::startsteps::at(&format!("trying {mode}")); // English for everybody
+            super::startsteps::at(&format!("trying {mode}{}", if plain { " with H.264" } else { "" })); // English for everybody
             // Linux: a crash or a closed question isn't a reason to leave the graphics card
             if cfg!(not(windows)) && mode == SOFTWARE_MODE && crate::gsrwatch::end() != Some(crate::gsrwatch::End::NoEncoder) {
                 continue;
@@ -650,8 +645,8 @@ impl Recorder {
             let mut pipe_name = None;
             let video: Vec<String> = if mode == "gpu" || cfg!(not(windows)) {
                 // gpu-screen-recorder takes only H.264 for the processor, as does Windows' software mode below
-                let small = (mode == SOFTWARE_MODE).then(|| Settings { codec: "h264".into(), ..software_settings(&cfg) });
-                match gpu_input(i, &stop, &failed, small.as_ref().unwrap_or(&cfg), self.window.load(Ordering::Relaxed)) {
+                let small = (mode == SOFTWARE_MODE).then(|| Settings { codec: "h264".into(), ..software_settings(cfg) });
+                match gpu_input(i, &stop, &failed, small.as_ref().unwrap_or(cfg), self.window.load(Ordering::Relaxed)) {
                     Some((args, name)) => {
                         pipe_name = Some(name);
                         args
@@ -665,8 +660,8 @@ impl Recorder {
             } else {
                 // the processor does the encoding: 720p at 30 FPS at most, whatever is set (full size at 60 takes most of a
                 // CPU away from the game). The settings stay as they are for the day an encoder works.
-                let small = (mode == SOFTWARE_MODE).then(|| software_settings(&cfg));
-                let cfg = small.as_ref().unwrap_or(&cfg);
+                let small = (mode == SOFTWARE_MODE).then(|| software_settings(cfg));
+                let cfg = small.as_ref().unwrap_or(cfg);
                 let grab = format!("ddagrab=output_idx={out_idx}:framerate={}:draw_mouse={}", cfg.fps, cfg.capture_cursor as u8);
                 let scale = match cfg.resolution.parse::<u32>() {
                     Ok(h) if mode == SOFTWARE_MODE => format!(",scale=-2:'min({h},trunc(ih/2)*2)'"),
@@ -703,6 +698,7 @@ impl Recorder {
                 // explicit full-range RGB -> TV-range BT.709 conversion (else clips come out dark)
                 let raw = if super::pipeproof::skip() { None } else { raw_input(i, &stop, &failed, cfg, self.window.load(Ordering::Relaxed)) };
                 super::nothread::check()?;
+                if raw.is_none() { super::wholewin::backup(cfg, self.window.load(Ordering::Relaxed)); }
                 let mut v: Vec<String> = match raw {
                     Some((args, name)) => {
                         pipe_name = Some(name);
@@ -737,7 +733,7 @@ impl Recorder {
             let offset = pipe_name.is_some().then_some(t0);
             let tracks = if cfg.app_tracks { 7 } else { 3 };
             let nr = if cfg.mic && cfg.mic_denoise {
-                Some(match denoise_model() {
+                Some(match super::micmodel::denoise_model() {
                     Some(p) => format!("arnndn=m='{}':mix=0.9", ff_path(&p)),
                     None => "afftdn=nf=-25".into(),
                 })
@@ -770,7 +766,7 @@ impl Recorder {
                 super::outdev::set(&cfg.desktop_device, &cfg.voice_device); // GitHub #6: the devices sound comes from
                 // Windows stamps every picture with the time of day: the sound has to count on the same clock
                 let wall = cfg!(windows) && offset.is_some();
-                if cfg.buffer_in != "memory" {
+                if !super::membuf::in_memory(&self.buf_dir) {
                     super::drivestop::watch(stop.clone(), self.buf_dir.clone());
                 }
                 if super::nothread::refused(move || audio_thread(stdin, s, rate, ch, audio_start, wall, d, m, mn, v, apps)) {
@@ -785,6 +781,7 @@ impl Recorder {
             // So a piped mode also needs its first encoded picture, within 10 s, or the next mode is tried. Windows only:
             // on Linux gpu-screen-recorder writes the pipe (just below).
             let timed = cfg!(windows) && mode == "gpu" && pipe_name.is_some() && timed_pipe(&cfg.codec);
+            super::drivewait::pictures_have_times(timed);
             // Linux: gpu-screen-recorder says itself that pictures come, or ends (gsrwatch.rs). ffmpeg would go on waiting.
             #[cfg(target_os = "linux")]
             if !sure {
@@ -814,9 +811,10 @@ impl Recorder {
                 REC_STARTED_MS.store(now_ms(), Ordering::Relaxed);
                 super::encproof::started(try_pos);
                 super::recstart::worked(mode);
-                super::ways::worked(mode, FIRST_PICTURE.lock().is_ok_and(|p| p.is_some()));
+                let lost = super::plaincodec::records(plain, picked, mode);
+                super::ways::worked(mode, super::ways::picture(pipe_name.is_some()), order[0] == 0, lost);
                 super::recstart::waits_on(pipe_name.clone());
-                log_line(&format!("recording: {} ({} Hz, {} ch)",
+                log_line(&format!("recording: {}{} ({} Hz, {} ch)", if plain { "H.264, the picked format didn't work, " } else { "" },
                     match mode { "gpu" => "ZERO-COPY gpu pipeline", SOFTWARE_MODE => "SOFTWARE encoder x264 - no graphics encoder worked", _ => "cpu copy fallback" }, rate, ch));
                 if mode != "gpu" && cfg!(windows) {
                     log_line(if pipe_name.is_some() { "backup: the picture is shrunk and converted on the graphics card" } else { "backup: ffmpeg grabs the screen itself" });
@@ -851,11 +849,12 @@ impl Recorder {
             // the bare stream, before the slower backups (12 Dec 2026);
             // the encoder gave a picture, so ffmpeg is what refused (a broken encoder isn't helped by the bare stream)
             if timed && crate::recorder::FIRST_PICTURE.lock().map(|p| p.is_some()).unwrap_or(false) {
-                TIMED_FAILED.store(true, Ordering::Relaxed);
+                super::ways::times_refused(&enc_fail_reason(try_pos));
                 log_line("--- gpu mode failed with frame times - trying it again as a bare stream ---");
                 next -= 1;
                 continue;
             }
+            super::ways::bare_ended(mode);
             #[cfg(target_os = "linux")]
             if crate::gsrask::again() {
                 next -= 1;
@@ -876,7 +875,7 @@ impl Recorder {
         if let Some(why) = super::startwhy::take().filter(|_| crate::gsrwatch::end() != Some(crate::gsrwatch::End::NoEncoder)) { return Err(why); }
         match crate::gsrwatch::end() {
             Some(crate::gsrwatch::End::NoRights(path)) => return Err(crate::gsrwatch::no_rights(&path)),
-            Some(crate::gsrwatch::End::NoEncoder) => return Err(format!("Recorder failed to start: {}", crate::gsrwatch::fix_here(&cfg.codec))),
+            Some(crate::gsrwatch::End::NoEncoder) => return Err(format!("Recorder failed to start: {}", crate::gsrwatch::fix_here("h264"))),
             Some(crate::gsrwatch::End::Cancelled) => return Err("Recorder failed to start: the question which screen to share was closed".into()),
             #[cfg(target_os = "linux")]
             Some(crate::gsrwatch::End::Stopped(why)) if crate::linuxutil::x11_grab() => return Err(super::startwhy::grab_ended(&why)),
@@ -980,6 +979,7 @@ impl Recorder {
             super::recstart::let_go();
             #[cfg(windows)]
             self.judge_run();
+            super::plaincodec::ended(&self.buf_dir);
             super::membuf::stopped(&self.buf_dir);
         }
         log_flush(); // not inside: the lock on `child` is held there
@@ -1004,11 +1004,12 @@ impl Recorder {
     /// "stopped unexpectedly" watchdog never sees it). Called by main's 3 s loop.
     pub fn health(&self) -> Option<String> {
         // nobody answered "which screen?" yet: a restart would close the question
-        if !self.is_recording() || crate::gsrwatch::asking() {
+        // nor while the buffer's drive stands still: a restart would throw the buffer away (drivewait.rs)
+        if !self.is_recording() || crate::gsrwatch::asking() || super::drivewait::holds() {
             return None;
         }
         if let Some(age) = self.buffer_age() {
-            if age > 20.0 {
+            if age > 20.0 && !super::drivewait::holds() { // (looking at the folder can have waited for the drive too)
                 return Some(format!("no new recording data for {age:.0} s"));
             }
         }
@@ -1073,16 +1074,16 @@ impl Recorder {
             let back = || host.output_devices().ok().and_then(|mut it| it.find(|d| d.name().map_or(false, |n| n == cfg.desktop_device))).map(|_| cfg.desktop_device.clone());
             if let Some(n) = if cfg.desktop_device.is_empty() { host.default_output_device().and_then(|d| d.name().ok()) } else if cur[0] != cfg.desktop_device { back() } else { None } {
                 if n != cur[0] {
-                    return Some(format!("default speakers are now '{n}' (was '{}')", cur[0]));
+                    if let r @ Some(_) = super::reopen::ask(0, format!("default speakers are now '{n}' (was '{}')", cur[0])) { return r; }
                 }
             }
         }
         // a voice chat device that was missing at start is back
         if cfg.app_tracks && !cfg.voice_device.is_empty() && cur[2] != cfg.voice_device
             && host.output_devices().ok().is_some_and(|mut it| it.any(|d| d.name().map_or(false, |n| n == cfg.voice_device))) {
-            return Some(format!("voice chat device '{}' is back", cfg.voice_device));
+            if let r @ Some(_) = super::reopen::ask(2, format!("voice chat device '{}' is back", cfg.voice_device)) { return r; }
         }
-        if cfg.mic && !MIC_MUTED.load(Ordering::Relaxed) {
+        if cfg.mic && (!MIC_MUTED.load(Ordering::Relaxed) || !super::reopen::OFF.load(Ordering::Relaxed)) {
             let want = if cfg.mic_device.is_empty() {
                 host.default_input_device().and_then(|d| d.name().ok())
             } else if cur[1] != cfg.mic_device {
@@ -1092,16 +1093,16 @@ impl Recorder {
             } else { None };
             if let Some(n) = want {
                 if n != cur[1] {
-                    return Some(format!("microphone is now '{n}' (was '{}')", cur[1]));
+                    return super::reopen::ask(1, format!("microphone is now '{n}' (was '{}')", cur[1]));
                 }
             }
         }
         None
     }
 
-    /// Seconds since ffmpeg last wrote to the replay buffer (None = no buffer yet).
+    /// Seconds since ffmpeg last sent something for the replay buffer (None = no buffer yet).
     pub fn buffer_age(&self) -> Option<f64> {
-        let newest = super::membuf::list(&self.buf_dir).ok()?.last()?.0;
+        let newest = super::membuf::newest(&self.buf_dir)?;
         Some(SystemTime::now().duration_since(newest).map(|d| d.as_secs_f64()).unwrap_or(0.0))
     }
 
@@ -1117,7 +1118,7 @@ impl Recorder {
         }
         r.push(("Recorder running".into(), true, match mode.as_str() {
             "gpu" => "Zero-copy GPU capture".into(),
-            SOFTWARE_MODE if cfg!(target_os = "linux") => format!("Recording with your processor, 720p 30 FPS. {}", crate::gsrwatch::fix_here(&cfg.codec)),
+            SOFTWARE_MODE if cfg!(target_os = "linux") => format!("Recording with your processor, 720p 30 FPS. {}", crate::gsrwatch::fix_here("h264")),
             SOFTWARE_MODE => "Software encoder (x264), because no graphics encoder worked. It uses a lot more CPU. Update your graphics drivers.".into(),
             m => format!("CPU fallback ({m}). It works but uses more performance."),
         }));

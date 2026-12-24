@@ -91,12 +91,16 @@ test("real SQLite: copy of older accounts, then given 500 GB + bought 1 TB + the
   await settle(env, "g", FREE, T + 31 * DAY);
   u = get("g");
   assert.equal(u.plan, "500 GB"); assert.equal(u.quota_bytes, 500e9); assert.equal(u.polar_sub, "gift:admin"); assert.equal(u.sub_cents, 0);
-  // the given plan taken away too -> free, money "not known", the over-warning untouched by a smaller plan
+  // the given plan taken away too -> free, money "not known". The over-warning goes with every other size since 24 Dec 2026: running plans are
+  // warned too now, and somebody who was warned about 500 GB gets the full 30 days for 5 GB (it was left alone before)
   db.prepare("UPDATE users SET gift_gb = 0, over_since = 7 WHERE id = 'g'").run();
   await settle(env, "g", FREE, T + 32 * DAY);
   u = get("g");
-  assert.equal(u.plan, "free"); assert.equal(u.quota_bytes, FREE); assert.equal(u.polar_sub, null); assert.equal(u.sub_cents, -1); assert.equal(u.over_since, 7);
-  // and a bigger plan clears that warning
+  assert.equal(u.plan, "free"); assert.equal(u.quota_bytes, FREE); assert.equal(u.polar_sub, null); assert.equal(u.sub_cents, -1); assert.equal(u.over_since, 0);
+  // the same size keeps the warning, a bigger plan clears it
+  db.prepare("UPDATE users SET over_since = 7 WHERE id = 'g'").run();
+  await settle(env, "g", FREE, T + 32 * DAY);
+  assert.equal(get("g").over_since, 7);
   db.prepare("UPDATE users SET gift_gb = 250 WHERE id = 'g'").run();
   await settle(env, "g", FREE, T + 33 * DAY);
   assert.equal(get("g").over_since, 0);

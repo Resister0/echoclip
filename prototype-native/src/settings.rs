@@ -27,7 +27,7 @@ fn defaults() -> Value {
         "clips_dir": echo_core::settings::videos_dir().join("EchoClips").to_string_lossy(),
         // the recorder's own numbers (bug hunt 2 F7: the QP / Quality boxes were empty while it used 20 / 75)
         "rec_fps": 0, "rec_kbps": 0, "rec_max_kbps": 0, "rec_qp": 20, "rec_cq": 75,
-        "max_storage_gb": 0, "start_with_windows": false, "run_as_admin": false, "auto_elevate": false, "start_minimized": false, "close_to_tray": true,
+        "max_storage_gb": 0, "start_with_windows": false, "run_as_admin": false, "auto_elevate": false, "start_minimized": true, "min_v": 1, "close_to_tray": true,
         "discord_presence": true, "discord_game_only": false, "discord_details": true,
         "sound_on_save": true, "sound_on_fail": true, "sound_volume": 0.6,
         "name_by_game": true, "game_folders": true, "caption_model": "base", "caption_lang": "auto", "voice_clip": false,
@@ -110,6 +110,7 @@ impl Store {
             v.insert("cloud_download".into(), Value::Bool(false));
             v.insert("dl_v".into(), Value::from(1));
         }
+        if found { crate::pcstart::own_switch(&mut v); }
         crate::pcstart::offer(&mut v);
         if let Value::Object(d) = defaults() {
             for (k, dv) in d {
@@ -164,6 +165,7 @@ impl Store {
             for (key, picked) in [(crate::pcstart::KEY, crate::pcstart::PICKED), ("copy_default", crate::copy_home::PICKED)] {
                 if *k == key { disk.insert(picked.into(), Value::Bool(true)); }
             }
+            if *k == crate::pcstart::MIN { disk.insert(crate::pcstart::MIN_V.into(), Value::from(1)); }
         }
         if let Some(d) = self.file.parent() {
             std::fs::create_dir_all(d).map_err(|e| e.to_string())?;
@@ -1610,18 +1612,15 @@ impl Store {
                 let accs: Vec<Value> = self.v.get("cloud_accounts").and_then(|x| x.as_array()).cloned().unwrap_or_default();
                 let ec = accs.iter().find(|a| a["provider"] == "echocloud");
                 let size = |b: u64| crate::library::fmt_size(b);
-                let plan_cards = (!crate::cloud::plans::state().is_empty()).then(|| R { kind: "ecplans", ..Default::default() });
                 let ec_rows: Vec<R> = match ec {
                     // Discord's blue button first (it needs no typing), email next to it - both skip passwords
                     None => {
                         let sign_in = self.button("Sign in to Echo Cloud", "5 GB free. No password needed.", "Continue with Discord", "ecdiscord");
-                        // the plans can be looked at first, signing in comes with picking one
-                        let see = if plan_cards.is_some() { "Hide plans" } else { "See plans" };
-                        let more = self.button("Echo Premium", "More room: 250 GB, 500 GB or 1 TB.", see, "ecplans");
-                        [R { btn2: "Sign in with email".into(), act2: "ecsignin".into(), ..sign_in }, more].into_iter().chain(plan_cards).collect()
+                        let more = self.button("Echo Premium", "More room: 50 GB, 250 GB, 500 GB or 1 TB.", "See plans", "ecplans");
+                        vec![R { btn2: "Sign in with email".into(), act2: "ecsignin".into(), ..sign_in }, more]
                     }
-                    // Echo's drawEc: "Signed in · email", "X of Y used" + .ecbar, Upgrade / Manage plan (paid),
-                    // Manage space, Sign out, Delete account… - one row; plan cards (#ecplans) right under it
+                    // Echo's drawEc: "Signed in · email", "X of Y used" + .ecbar, See plans / Manage plan (paid),
+                    // Manage space, Sign out, Delete account… - one row
                     Some(a) => {
                         let email = a["label"].as_str().map(|s| s.to_string()).filter(|s| !s.is_empty()).unwrap_or_else(|| self.s("ec_email"));
                         let info = crate::cloud::space_of(a["id"].as_u64().unwrap_or(0) as u32);
@@ -1634,7 +1633,7 @@ impl Store {
                             Some(_) => ("Clips you upload go here".into(), -1.0, false),
                             None => ("Checking space…".into(), -1.0, false),
                         };
-                        // a plan given by hand has nothing to manage: Upgrade opens the cards to buy one
+                        // a plan given by hand has nothing to manage
                         let paid = matches!(info, Some((_, t, _)) if crate::ec_plan::to_manage(t));
                         let mut rows = vec![R {
                             kind: "ecacct",
@@ -1644,7 +1643,7 @@ impl Store {
                             vtext: if err { "err".into() } else { String::new() },
                             opts: {
                                 let mut o = vec![
-                                    if paid { opt("ecmanage", "Manage plan") } else { opt("ecplans", "Upgrade") },
+                                    if paid { opt("ecmanage", "Manage plan") } else { opt("ecplans", "See plans") },
                                     opt("ecspace", "Manage space"),
                                     opt("ecsignout", "Sign out"),
                                     opth("ecdelete", "Delete account…", "sm"),
@@ -1657,7 +1656,6 @@ impl Store {
                             },
                             ..Default::default()
                         }];
-                        rows.extend(plan_cards);
                         // a plan that ends or is over: the clips that are only in the cloud, with one button to keep them
                         if let Some((t, sub)) = crate::cloud::plan_end_note() {
                             rows.push(self.button(&t, &sub, "Download all", "ecdlall"));

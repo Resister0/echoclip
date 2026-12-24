@@ -129,7 +129,7 @@ test("what a card says, by the switch", () => {
 /// just enough of a page for the cards: the real page's own numbers, no layout
 function page() {
   const el = (o = {}) => { const on = {}, cls = new Set(); return Object.assign(Object.create({ get text() { return this.kids.map((k) => (typeof k === "string" ? k : k.textContent)).join("").replace(/\s+/g, " ").trim(); } }), { dataset: {}, hidden: false, attrs: {}, kids: [],
-    classList: { toggle: (c, v) => (v ? cls.add(c) : cls.delete(c)), add: (c) => cls.add(c), has: (c) => cls.has(c) },
+    classList: { toggle: (c, v) => (v ? cls.add(c) : cls.delete(c)), add: (c) => cls.add(c), has: (c) => cls.has(c), contains: (c) => cls.has(c) },
     addEventListener: (k, f) => { on[k] = f; }, click: () => on.click({ preventDefault() { } }), scrollIntoView() { }, setAttribute(k, v) { this.attrs[k] = v; }, getAttribute(k) { return this.attrs[k]; }, toggleAttribute(k, v) { if (v) this.attrs[k] = ""; else delete this.attrs[k]; }, replaceChildren(...k) { this.kids = k; } }, o); };
   const cards = [...html.matchAll(/<div class="plan[^"]*"([^>]*)data-gb="(\d+)"[\s\S]*?<div class="price"([^>]*)>/g)].map((m) => {
     const price = el({ dataset: Object.fromEntries([...m[3].matchAll(/data-(\w+)="([^"]+)"/g)].map((x) => [x[1], x[2]])) });
@@ -199,6 +199,10 @@ test("somebody who comes signed in: their plan is marked and leads to Polar's pa
     await x.press(x.p.card(250).buy); assert.equal(x.went(), "https://polar.sh/portal/x"); assert.ok(!x.asked.includes("/checkout"));
     x = await opened({ plan: "1 TB", paid: true }, "", WITH_ID);
     assert.equal(x.p.seen(), "50 250 500 1000"); assert.equal(x.p.card(1000).tag.textContent, "Your plan"); assert.equal(x.p.card(1000).buy.textContent, "Change or cancel");
+    // the page opens on what they pay, and the same size paid another way only says so in small
+    x = await opened({ plan: "500 GB", paid: true, every: "year" }, "", WITH_ID);
+    assert.equal(x.p.on(), "year"); assert.deepEqual(x.p.cards.map((c) => c.tag.textContent), ["", "", "Your plan", ""]); assert.ok(!x.p.card(250).classList.has("best"));
+    x.p.tabs[0].click(); assert.equal(x.p.card(500).tag.textContent, "You have this size"); assert.equal(x.p.card(500).buy.textContent, "Change how you pay");
   } finally { opened.done(); }
 });
 
@@ -220,7 +224,7 @@ test("the plan in the address is bought, only the way it's sold", async () => {
 
 test("a 50 GB account, the address, and what is counted", () => {
   const go = (me) => SIZES.map((gb) => { const c = choice(me, gb); return (c.mine ? "*" : "") + c.go; }).join(" ");
-  assert.equal(go({ plan: "50 GB", paid: true }), "*polar polar polar polar");
+  assert.equal(go({ plan: "50 GB", paid: true }), "*polar switch switch switch");   // the others lead to /change-plan since 24 Dec 2026
   assert.deepEqual([50, 250].map((gb) => choice({ plan: "50 GB", paid: true }, gb).label), ["Change or cancel", "Switch to {size}"]);
   assert.equal(go({ plan: "50 GB", paid: true, gift: true, until: 0 }), "*manage card card card");
   assert.equal(go({ plan: "250 GB", paid: true, gift: true, until: 0 }), "none *manage card card");

@@ -1510,6 +1510,7 @@
   "More from {}": "{} adlı kişiden daha fazlası",
   "More people": "Daha fazla kişi",
   "More room: 250 GB, 500 GB or 1 TB.": "Daha fazla alan: 250 GB, 500 GB veya 1 TB.",
+  "More room: 50 GB, 250 GB, 500 GB or 1 TB.": "Daha fazla alan: 50 GB, 250 GB, 500 GB veya 1 TB.",
   "More with Echo Premium": "Echo Premium ile daha fazlası",
   "More {}": "Daha fazla {}",
   "Most clips per game": "Oyun başına en çok klip",
@@ -1602,6 +1603,8 @@
   "New to Echo?": "Echo'da yeni misin?",
   "New uploads stop once it's full.": "Dolunca yeni yüklemeler durur.",
   "Newest": "En yeni",
+  "Most watched clip": "En çok izlenen klip",
+  "Another clip": "Başka bir klip",
   "Newest clip": "En yeni klip",
   "Newest first": "Önce en yeniler",
   "Next": "İleri",
@@ -4363,7 +4366,8 @@
   "Echo stays open and restarts by itself.": "Echo açık kalır ve kendiliğinden yeniden başlar.",
   "Echo restarts for the update when your recording has stopped.": "Kaydın bittiğinde Echo güncelleme için yeniden başlar.",
   "The update doesn't start on this PC. Echo stays on this version.": "Güncelleme bu bilgisayarda başlamıyor. Echo bu sürümde kalıyor.",
-  "The update couldn't be installed right now. Try again in a moment.": "Güncelleme şu anda yüklenemedi. Birazdan tekrar dene."
+  "The update couldn't be installed right now. Try again in a moment.": "Güncelleme şu anda yüklenemedi. Birazdan tekrar dene.",
+  "Recording in H.264": "H.264 ile kaydediliyor"
  },
- "version": 66
+ "version": 70
 }

@@ -10,7 +10,7 @@ export const SITE_PAGES = new Set([
   "/help/windows-protected-your-pc", "/guides/apex-legends", "/guides/clip-on-pc", "/guides/clips-for-tiktok", "/guides/counter-strike-2",
   "/guides/discord-without-nitro", "/guides/fortnite", "/guides/game-and-voice-apart", "/guides/genshin-impact", "/guides/gta-5-fivem",
   "/guides/league-of-legends", "/guides/minecraft", "/guides/overwatch-2", "/guides/roblox", "/guides/rocket-league",
-  "/guides/star-wars-battlefront-2", "/guides/valorant", "/invite", "/customize", "/links", "/settings", "/signin", "/status", "/guides/dota-2",
+  "/guides/star-wars-battlefront-2", "/guides/valorant", "/invite", "/change-plan", "/customize", "/links", "/settings", "/signin", "/status", "/guides/dota-2",
 ]);
 /// left out on purpose: staff pages and the error page
 export const NOT_COUNTED = ["/admin", "/mod", "/staff", "/404"];

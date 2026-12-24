@@ -13,7 +13,7 @@ pub(super) const NO_HEAD: &str = "--s3-no-head-object";
 pub(super) fn folder_flags(args: &[&str]) -> &'static [&'static str] {
     let folder = match args.first().copied().unwrap_or("") {
         "mkdir" | "rmdir" | "rmdirs" | "backend" => true,
-        "lsjson" => args.contains(&"-R"),
+        "lsjson" | "lsf" => args.contains(&"-R"),
         _ => false,
     };
     if folder { &[NO_HEAD] } else { &[] }
@@ -84,7 +84,7 @@ mod tests {
 
     #[test]
     fn only_folder_commands_skip_the_question() {
-        for a in [&["mkdir", "acc_1:clips/Echo"][..], &["rmdir", "x"], &["rmdirs", "--leave-root", "x"], &["lsjson", "-R", "--files-only", "echo:Echo"]] {
+        for a in [&["mkdir", "acc_1:clips/Echo"][..], &["rmdir", "x"], &["rmdirs", "--leave-root", "x"], &["lsjson", "-R", "--files-only", "echo:Echo"], &["lsf", "-R", "--files-only", "acc_1:clips/Echo"]] {
             assert_eq!(folder_flags(a), [NO_HEAD], "{a:?}");
         }
         for a in [&["copyto", "a", "b"][..], &["moveto", "a", "b"], &["lsjson", "echo:Echo/x.mp4"], &["deletefile", "x"], &["cat", "x"], &["link", "x"], &["about", "acc_1:clips"]] {

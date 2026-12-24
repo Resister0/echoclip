@@ -4,6 +4,7 @@
 // browser, nothing about the visitor. site/pricelook.js sends one list per visit, when the page is left.
 // 23 Dec 2026: also where a visit came from, how long it stayed, and the steps from "Get" to the payment page. Every part is counted a
 // second time with "b-" in front for visits that pressed "Get": what they looked at more than others is what sells it.
+// Changing a plan happens on its own page: planswitch.js counts its steps on the server (COUNTED there), a page can't send them.
 
 /// every part that can be counted, with the name the admin page shows. "view" = visits that sent a list (the 100 %).
 export const LOOKS = {
@@ -15,16 +16,23 @@ export const LOOKS = {
   "plan-250": "Plan: 250 GB",
   "plan-500": "Plan: 500 GB",
   "plan-1000": "Plan: 1 TB",
+  room: "Pressed: Need more space? (1 TB)",
+  monthly: "Pressed Monthly",
   quarter: "Pressed 3 months",
   yearly: "Pressed Yearly",
   "own-cloud": "Line: back up to your own cloud for free",
-  how: "Line: how to upgrade",
+  how: "Line: payment, tax, cancelling",
+  early: "Line: the Early Premium badge",
+  "x-pic-page": "Extra: the picture of a profile",
+  "x-pic-links": "Extra: the picture of a link's settings",
   "x-name": "Extra: a name for your link",
   "x-private": "Extra: private links",
   "x-numbers": "Extra: numbers for every clip",
   "x-1440": "Extra: links in 1440p",
   "x-look": "Extra: a page that looks like you",
   "x-page": "Extra: more on your page",
+  "x-button": "Extra: a button in Discord",
+  "x-badge": "Extra: the badge",
   "x-frame": "Extra: frames and glow",
   "x-song": "Extra: your own song",
   "x-role": "Extra: a role on Discord",
@@ -45,6 +53,7 @@ export const LOOKS = {
   "buy-on": "Signed in, on to the payment",
   "buy-pay": "Payment page opened",
   "buy-back": "Came back from the payment page",
+  "sw-press": "Pressed Switch, with a plan already",
   "t-10": "10 seconds or more",
   "t-30": "30 seconds or more",
   "t-120": "2 minutes or more",
@@ -57,6 +66,7 @@ export const LOOKS = {
   "from-links": "My links (a name, a password, numbers)",
   "from-customize": "Customize (glow, frames, effects)",
   "from-settings": "The account page",
+  "from-change": "Back from changing the plan",
   "from-echo": "Echo's own window",
   "from-buy": "Sent on to buy a plan (Echo, or back from signing in)",
   "from-web": "Another website",

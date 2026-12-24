@@ -1510,6 +1510,7 @@
   "More from {}": "Daugiau iš: {}",
   "More people": "Daugiau žmonių",
   "More room: 250 GB, 500 GB or 1 TB.": "Daugiau vietos: 250 GB, 500 GB arba 1 TB.",
+  "More room: 50 GB, 250 GB, 500 GB or 1 TB.": "Daugiau vietos: 50 GB, 250 GB, 500 GB arba 1 TB.",
   "More with Echo Premium": "Daugiau su Echo Premium",
   "More {}": "Daugiau: {}",
   "Most clips per game": "Daugiausia klipų pagal žaidimą",
@@ -1602,6 +1603,8 @@
   "New to Echo?": "Naujokas Echo?",
   "New uploads stop once it's full.": "Nauji įkėlimai sustoja, kai prisipildo.",
   "Newest": "Naujausi",
+  "Most watched clip": "Žiūrimiausias klipas",
+  "Another clip": "Kitas klipas",
   "Newest clip": "Naujausias klipas",
   "Newest first": "Pirmiausia naujausi",
   "Next": "Toliau",
@@ -4363,7 +4366,8 @@
   "Echo stays open and restarts by itself.": "Echo lieka atidaryta ir pati pasileis iš naujo.",
   "Echo restarts for the update when your recording has stopped.": "Echo pasileis iš naujo atnaujinimui, kai įrašymas bus sustabdytas.",
   "The update doesn't start on this PC. Echo stays on this version.": "Atnaujinimas šiame kompiuteryje nepasileidžia. Echo lieka prie šios versijos.",
-  "The update couldn't be installed right now. Try again in a moment.": "Dabar atnaujinimo įdiegti nepavyko. Netrukus bandyk dar kartą."
+  "The update couldn't be installed right now. Try again in a moment.": "Dabar atnaujinimo įdiegti nepavyko. Netrukus bandyk dar kartą.",
+  "Recording in H.264": "Įrašoma H.264 formatu"
  },
- "version": 68
+ "version": 72
 }

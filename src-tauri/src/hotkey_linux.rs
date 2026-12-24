@@ -596,9 +596,11 @@ fn portal_loop() -> Result<(), String> {
     let mut session: Option<dbus::Path<'static>> = None;
     loop {
         if restarted.load(Ordering::Relaxed) {
+            ptt_session_over();
             return Err("the portal started again - binding the keys again".into());
         }
         if PORTAL_DIRTY.swap(false, Ordering::Relaxed) {
+            ptt_session_over();
             // a session's shortcuts can only be bound once: close it and make a new one
             if let Some(s) = session.take() {
                 let sp = conn.with_proxy("org.freedesktop.portal.Desktop", s, Duration::from_secs(5));
@@ -681,6 +683,15 @@ fn portal_groups(combos: &[(String, u32)]) -> Vec<(String, String, Vec<u32>)> {
     out
 }
 
+/// The portal's session ends: a push-to-talk key that is down now never says that it was let go, and the microphone stayed open until the
+/// next press (K7 check, 23 Dec 2026; Windows has pttwatch.rs for the same)
+fn ptt_session_over() {
+    if PTT_DOWN.swap(0, Ordering::Relaxed) != 0 {
+        crate::recorder::PTT_HELD.store(false, Ordering::Relaxed);
+        crate::recorder::log_line("hotkey: portal: push-to-talk let go, the shortcut session ended while the key was down");
+    }
+}
+
 /// a Session.Closed signal is for the session in use (not one Echo closed itself to bind again)
 fn closed_is_mine(closed: &str, current: &str) -> bool {
     !current.is_empty() && closed == current
@@ -728,6 +739,22 @@ mod tests {
         assert!(super::closed_is_mine(cur, cur));
         assert!(!super::closed_is_mine("/org/freedesktop/portal/desktop/session/1_42/echo99_1", cur), "the one Echo closed itself");
         assert!(!super::closed_is_mine(cur, ""), "nothing bound yet");
+    }
+
+    #[test]
+    fn a_session_that_ends_closes_the_microphone() {
+        use std::sync::atomic::Ordering::Relaxed;
+        let held = |i, down| crate::recorder::PTT_HELD.store(crate::recorder::ptt_bit(&super::PTT_DOWN, i, down), Relaxed);
+        held(0, true);
+        held(1, true);
+        super::ptt_session_over();
+        assert!(!crate::recorder::PTT_HELD.load(Relaxed));
+        // the next press and its end count as always
+        held(0, true);
+        assert!(crate::recorder::PTT_HELD.load(Relaxed));
+        held(0, false);
+        assert!(!crate::recorder::PTT_HELD.load(Relaxed));
+        super::ptt_session_over();
     }
 
     #[test]

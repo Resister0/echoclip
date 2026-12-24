@@ -49,11 +49,13 @@ const PIECE = {
 };
 const PIECE_CSS = ".pcs{display:flex;align-items:center;gap:14px;min-height:32px;font-size:15px;color:#d6d6d6}.pcs .s{color:#f5f5f7;font-weight:500}.pcs .n b{display:block;font-size:20px;font-weight:500;color:#f5f5f7}.pcs .b{flex:1;height:6px;border-radius:999px;background:#ffffff1a;overflow:hidden}.pcs .b i{display:block;height:100%;background:var(--pc)}.pcs a:hover{text-decoration:underline;text-underline-offset:4px}.pcs .p img{display:block;width:160px;aspect-ratio:16/9;object-fit:cover;border-radius:10px}";
 
+/// what the clip beside the featured one is (profileclips.js beside)
+const SIDE = { liked: "Most liked", newest: "Newest clip", watched: "Most watched clip", more: "Another clip" };
 /// the big clip on top; at the bottom of its column another clip of theirs
 function featured(f) {
   const c = f.clip, o = f.side && f.side.clip, liked = f.side && f.side.tag === "liked";
   const mid = (f.about ? `<p class="fab" data-raw>${esc(f.about)}</p>` : "") + (f.said ? `<a class="fsay" href="/s/${c.id}#comments"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5h14a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2h-5l-4 3v-3H5a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2z"/></svg><span data-raw><b>${esc(f.said.name)}</b> ${esc(f.said.text)}</span></a>` : "");
-  const side = o ? `<a class="fside" href="/s/${esc(o.link)}">${picOr(o)}<span><em>${liked ? "Most liked" : "Newest clip"}</em><b data-raw>${esc(o.title)}</b><small>${liked ? `${short(o.likes)} like${s1(o.likes)}` : `${short(o.views)} view${s1(o.views)}`}${o.game ? ` · ${esc(o.game)}` : ""}</small></span></a>` : "";
+  const side = o ? `<a class="fside" href="/s/${esc(o.link)}">${picOr(o)}<span><em>${SIDE[f.side.tag]}</em><b data-raw>${esc(o.title)}</b><small>${liked ? `${short(o.likes)} like${s1(o.likes)}` : `${short(o.views)} view${s1(o.views)}`}${o.game ? ` · ${esc(o.game)}` : ""}</small></span></a>` : "";
   const facts = f.recorded.replace(/^Recorded in /, "").split(" · ");
   const rec = f.recorded ? `<span class="rec" title="${f.recorded}">${facts.map((x) => `<span>${x}</span>`).join("")}</span>` : "";
   return `<div class="feat"><a class="clip" href="/s/${c.id}"><span class="th">${thumb(c, false)}${PLAY}${c.dur ? `<b>${len(c.dur)}</b>` : ""}</span></a>

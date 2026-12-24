@@ -12,6 +12,10 @@ export const PLAN_COLUMNS = [
   ["gift_gb", "INTEGER NOT NULL DEFAULT 0"], ["gift_until", "INTEGER NOT NULL DEFAULT 0"],
   // paid on Polar: the subscription, its GB, the end of the paid period, and the day it stops when cancelled (0 = renews)
   ["paid_sub", "TEXT"], ["paid_gb", "INTEGER NOT NULL DEFAULT 0"], ["paid_until", "INTEGER NOT NULL DEFAULT 0"], ["paid_ends", "INTEGER NOT NULL DEFAULT 0"],
+  // since when the card is refused (0 = all is well): Polar tries it again for three weeks, and paid_until is already the end of the time nobody paid for
+  ["paid_due", "INTEGER NOT NULL DEFAULT 0"],
+  // how often the paid plan is paid: "month", "quarter", "year" ('' = not known), so the plans page marks the right card
+  ["paid_every", "TEXT NOT NULL DEFAULT ''"],
   // the free size this account was made with when it isn't today's: 10 GB until 1 Dec 2026, and the terms say they keep it (0 = today's)
   ["free_gb", "INTEGER NOT NULL DEFAULT 0"],
 ];
@@ -28,6 +32,13 @@ export const PLAN_BACKFILL = [
   // 23 Dec 2026: only quota_bytes knew about the 10 GB, so a plan that ended (or a GB from an invite) would have made it 5
   `UPDATE users SET free_gb = 10 WHERE created < ${TEN_UNTIL} AND free_gb = 0 AND plan != 'device'`,
 ];
+
+/// Plans from before there was paid_every: the last payment says how many months it was for. Runs after the supporters table has its columns
+export const EVERY_BACKFILL = `UPDATE users SET paid_every = COALESCE((SELECT CASE months WHEN 1 THEN 'month' WHEN 3 THEN 'quarter' WHEN 12 THEN 'year' END
+  FROM supporters s WHERE s.user_id = users.id AND s.gone = 0 ORDER BY at DESC LIMIT 1), '') WHERE paid_sub IS NOT NULL AND paid_every = ''`;
+
+/// how often the plan this account has is paid. '' = not known, given by hand, or the paid one is smaller than the given one
+export const paidEvery = (u) => (u.paid_sub && planName(u.paid_gb) === u.plan && u.paid_every) || "";
 
 /// the sizes there are plans for, in GB
 export const SIZES = [50, 250, 500, 1000];
@@ -54,24 +65,41 @@ export function settled(u, t) {
   };
 }
 
-/// writes what settled() says into the account, with the GB from invites on top (extra.js). A bigger plan than before clears an over-the-plan warning.
-/// freeBytes = the free plan's size. Returns the settled plan.
+/// writes what settled() says into the account, with the GB from invites on top (extra.js). Another size than before clears an over-the-plan warning: it fits now,
+/// or its 30 days start again with an email that names the new size (overplan.js).
+/// freeBytes = the free plan's size. Returns the settled plan. When a plan changed between the reading and the writing, both are done again:
+/// the older of two runs side by side would else put back a plan that is over, and no nightly job looks for that (24 Dec 2026).
+const FROM = ["paid_sub", "paid_gb", "paid_until", "paid_ends", "gift_gb", "gift_until"];
 export async function settle(env, uid, freeBytes, t = Math.floor(Date.now() / 1000)) {
-  const u = await env.DB.prepare("SELECT * FROM users WHERE id = ?").bind(uid).first();
-  if (!u) return null;
-  const s = settled(u, t), quota = (s.gb ? s.gb * 1e9 : Math.max(freeBytes, (u.free_gb || 0) * 1e9)) + extraGb(u) * 1e9;
-  const grew = quota > (u.quota_bytes || 0);
-  // what it pays per month belongs to Polar's plan: a given one pays 0, no plan at all = not known (-1)
-  const money = s.polar_sub && !offPolar(s) ? "" : `, sub_cents = ${s.polar_sub ? 0 : -1}, sub_currency = NULL`;
-  await env.DB.prepare(`UPDATE users SET plan = ?, quota_bytes = ?, polar_sub = ?, plan_until = ?, plan_ends = ?${money}${grew ? ", over_since = 0, over_stage = 0, over_removed = 0" : ""} WHERE id = ?`)
-    .bind(s.plan, quota, s.polar_sub, s.plan_until, s.plan_ends, uid).run();
-  return s;
+  for (let tries = 0; tries < 5; tries++) {
+    const u = await env.DB.prepare("SELECT * FROM users WHERE id = ?").bind(uid).first();
+    if (!u) return null;
+    const s = settled(u, t), quota = (s.gb ? s.gb * 1e9 : Math.max(freeBytes, (u.free_gb || 0) * 1e9)) + extraGb(u) * 1e9;
+    const other = quota !== (u.quota_bytes || 0);
+    // what it pays per month belongs to Polar's plan: a given one pays 0, no plan at all = not known (-1)
+    const money = s.polar_sub && !offPolar(s) ? "" : `, sub_cents = ${s.polar_sub ? 0 : -1}, sub_currency = NULL`;
+    if (await env.DB.prepare(`UPDATE users SET plan = ?, quota_bytes = ?, polar_sub = ?, plan_until = ?, plan_ends = ?${money}${other ? ", over_since = 0, over_stage = 0, over_removed = 0" : ""} WHERE id = ? AND ${FROM.map((c) => `${c} IS ?`).join(" AND ")} RETURNING id`)
+      .bind(s.plan, quota, s.polar_sub, s.plan_until, s.plan_ends, uid, ...FROM.map((c) => u[c] ?? null)).first()) return s;
+  }
+  throw new Error("the plan changed five times while it was written");
 }
 
-/// a Polar subscription event may change the plan only if it isn't older than the last one that did: true = go on.
-/// One UPDATE that checks and sets, so two deliveries at once can't both pass a read-then-write check and let the
-/// older one ("active" after "revoked") win (15 Dec 2026). at = 0 (no time on the event) always goes on.
-export async function newerEvent(env, uid, at) {
-  if (!at) return true;
-  return !!(await env.DB.prepare("UPDATE users SET polar_at = ? WHERE id = ? AND polar_at <= ? RETURNING id").bind(at, uid, at).first());
+/// The two writes of a Polar subscription event, `at` = the event's time in ms. An older event never wins after a newer one: the check stands in the
+/// write itself, so two events at the same moment can't both pass it first and then write in the wrong order (15 and 24 Dec 2026). The same
+/// event again goes through, and so does one without a time (0). true = the account changed.
+/// Two subscriptions on one account: one that ends never takes the place of one that goes on, or its end would take the plan somebody still pays for.
+const IN_TIME = "(? = 0 OR polar_at <= ?)";
+export async function putPaid(env, uid, at, p) {
+  return !!(await env.DB.prepare(`UPDATE users SET paid_sub = ?, paid_gb = ?, paid_until = ?, paid_ends = ?, paid_due = ?, paid_every = ?, sub_cents = ?, sub_currency = ?, polar_at = MAX(polar_at, ?) WHERE id = ? AND ${IN_TIME}
+    AND (paid_sub IS NULL OR paid_sub = ? OR ? = 0 OR paid_ends BETWEEN 1 AND ?) RETURNING id`)
+    .bind(p.sub, p.gb, p.until, p.ends, p.due, p.every || "", p.cents, p.currency, at, uid, at, at, p.sub, p.ends, p.ends).first());
 }
+/// the end of subscription `sub`. Another one of the same account stays
+export async function endPaid(env, uid, at, sub) {
+  return !!(await env.DB.prepare(`UPDATE users SET paid_sub = NULL, paid_gb = 0, paid_until = 0, paid_ends = 0, paid_due = 0, paid_every = '', sub_cents = -1, sub_currency = NULL, polar_at = MAX(polar_at, ?)
+    WHERE id = ? AND (paid_sub = ? OR (paid_sub IS NULL AND polar_sub = ?)) AND ${IN_TIME} RETURNING id`).bind(at, uid, sub, sub, at, at).first());
+}
+
+/// Is there a plan Polar still charges for? Then the account can't be deleted: the payments would go on with nobody left to cancel them. Not
+/// asked by the end of the paid time, that has passed for a moment at each renewal until Polar's message is here
+export const stillCharged = (u, t) => !!u.paid_sub && !(u.paid_ends > 0 && u.paid_ends < t);

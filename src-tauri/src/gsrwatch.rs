@@ -244,9 +244,32 @@ fn only_intel() -> bool {
     !v.is_empty() && v.iter().all(|x| x.trim() == "0x8086")
 }
 
+/// "gsr info: update fps: 61, damage fps: 61" -> 61
+#[cfg(any(target_os = "linux", test))]
+pub(crate) fn frames(line: &str) -> Option<u64> {
+    line.split_once("update fps: ")?.1.split(',').next()?.trim().parse().ok()
+}
+
+/// Frames missing from a report that covers `secs`. One frame short is only timing.
+#[cfg(any(target_os = "linux", test))]
+pub(crate) fn lost(frames: u64, secs: f64, fps: u64) -> u64 {
+    let n = ((secs * fps as f64).round() as u64).saturating_sub(frames);
+    // the report's second is measured here, when its line arrives: up to 2 frames off
+    if n > 2 { n } else { 0 }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn gsr_report_counts_lost_frames() {
+        assert_eq!(frames("gsr info: update fps: 61, damage fps: 60"), Some(61));
+        assert_eq!(frames("kms server info: connected"), None);
+        assert_eq!(lost(61, 1.02, 60), 0);
+        assert_eq!(lost(60, 1.02, 60), 0);
+        assert_eq!(lost(59, 2.97, 60), 119);
+    }
 
     #[test]
     fn a_driver_without_h264_is_told_from_a_crash() {

@@ -14,15 +14,29 @@ test("signed out everybody signs in first, a free account can buy any size", () 
 });
 test("who pays on Polar never gets a second checkout", () => {
   const me = { plan: "500 GB", paid: true, gift: false };
-  assert.equal(go(me), "polar *polar polar");
+  assert.equal(go(me), "switch *polar switch");
   assert.equal(choice(me, 500).label, "Change or cancel");
   assert.equal(choice(me, 1000).label, "Switch to {size}");
+});
+test("the same size paid more or less often is not marked as their plan", () => {
+  const me = { plan: "250 GB", paid: true, gift: false, every: "quarter" }, at = (m, every, gb = 250) => { const c = choice(m, gb, every); return [c.mine, c.same, c.go, c.label]; };
+  assert.deepEqual(at(me, "quarter"), [true, false, "polar", "Change or cancel"]);
+  for (const every of ["month", "year"]) assert.deepEqual(at(me, every), [false, true, "switch", "Change how you pay"]);
+  assert.deepEqual(at(me, "month", 500), [false, false, "switch", "Switch to {size}"]);
+  // not known, or given by Echo: the size alone decides
+  assert.equal(choice({ ...me, every: "" }, 250, "year").mine, true);
+  assert.equal(choice({ plan: "250 GB", paid: true, gift: true, until: 0, every: "" }, 250, "year").mine, true);
 });
 test("a plan Echo gave: for good = only bigger ones, until a day = it can be kept", () => {
   assert.equal(go({ plan: "1 TB", paid: true, gift: true, until: 0 }), "none none *manage");
   assert.deepEqual([choice({ plan: "1 TB", paid: true, gift: true, until: 0 }, 250).label, choice({ plan: "1 TB", paid: true, gift: true, until: 0 }, 1000).label], ["In your plan", "See your plan"]);
   assert.equal(go({ plan: "250 GB", paid: true, gift: true, until: 0 }), "*manage card card");
   assert.equal(go({ plan: "250 GB", paid: true, gift: true, until: 1900000000 }), "*card card card");
+});
+test("the button does what the card says: the click asks with how often it's paid, like the drawing", () => {
+  const js = readFileSync(new URL("../site/buyplan.js", import.meta.url), "utf8");
+  assert.match(js, /const c = choice\(me, gb, interval\);/);
+  assert.match(js, /c\.go === "switch"\) { look\("sw-press"\); location\.href = `\/change-plan\?to=\$\{gb\}-\$\{interval\}`/);
 });
 test("the plan in the address", () => {
   assert.deepEqual(wanted("?buy=250-year"), { gb: 250, interval: "year" });

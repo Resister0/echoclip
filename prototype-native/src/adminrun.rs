@@ -219,7 +219,10 @@ pub fn apply(on: bool, with_windows: bool) -> bool {
         // removing an admin task needs admin rights too: then Windows asks
         let ok = if admin || want {
             let a: Vec<&str> = args.iter().map(String::as_str).collect();
-            schtasks(&a).status().is_ok_and(|s| s.success())
+            let run = |a: &[&str]| schtasks(a).status().is_ok_and(|s| s.success());
+            let whole = want && crate::admintask::make(TASK, &exe, run);
+            if want && !whole { log_line("admin: Windows didn't take the task's full description - made with its defaults"); }
+            whole || run(&a)
         } else {
             task_exists() && run_elevated("schtasks", &format!("/Delete /TN \"{TASK}\" /F"), true) == Some(0)
         };

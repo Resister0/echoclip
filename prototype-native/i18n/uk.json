@@ -1510,6 +1510,7 @@
   "More from {}": "Більше від {}",
   "More people": "Інші люди",
   "More room: 250 GB, 500 GB or 1 TB.": "Більше місця: 250 ГБ, 500 ГБ або 1 ТБ.",
+  "More room: 50 GB, 250 GB, 500 GB or 1 TB.": "Більше місця: 50 ГБ, 250 ГБ, 500 ГБ або 1 ТБ.",
   "More with Echo Premium": "Більше з Echo Premium",
   "More {}": "Більше {}",
   "Most clips per game": "Найбільше кліпів за іграми",
@@ -1602,6 +1603,8 @@
   "New to Echo?": "Уперше в Echo?",
   "New uploads stop once it's full.": "Нові завантаження припиняються, коли вона заповниться.",
   "Newest": "Найновіші",
+  "Most watched clip": "Найпереглядуваніший кліп",
+  "Another clip": "Інший кліп",
   "Newest clip": "Новий кліп",
   "Newest first": "Спершу найновіші",
   "Next": "Далі",
@@ -4363,7 +4366,8 @@
   "Echo stays open and restarts by itself.": "Echo лишається відкритим і перезапуститься сам.",
   "Echo restarts for the update when your recording has stopped.": "Echo перезапуститься для оновлення, коли запис зупиниться.",
   "The update doesn't start on this PC. Echo stays on this version.": "Оновлення не запускається на цьому ПК. Echo залишається на цій версії.",
-  "The update couldn't be installed right now. Try again in a moment.": "Зараз не вдалося встановити оновлення. Спробуй ще раз трохи пізніше."
+  "The update couldn't be installed right now. Try again in a moment.": "Зараз не вдалося встановити оновлення. Спробуй ще раз трохи пізніше.",
+  "Recording in H.264": "Запис у H.264"
  },
- "version": 66
+ "version": 70
 }

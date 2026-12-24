@@ -21,22 +21,49 @@ pub fn take_missing() -> bool {
     MISSING.swap(false, Ordering::Relaxed) && !SAID.swap(true, Ordering::Relaxed)
 }
 
-/// fills `buf` until `stop`
-pub(super) fn run(what: &str, open: &dyn Fn() -> Command, buf: &Buf, stop: &AtomicBool, rate: u32, ch: u16) {
-    let mut tries = 0;
+/// how soon a device that isn't there is asked for again (`open` gave nothing)
+const NOTHING: Duration = Duration::from_secs(30);
+
+/// `most`, or until `stop` or `again`
+fn wait(most: Duration, stop: &AtomicBool, again: &AtomicBool) {
+    let mut left = most;
+    while !left.is_zero() && !stop.load(Ordering::Relaxed) && !again.load(Ordering::Relaxed) {
+        std::thread::sleep(left.min(Duration::from_millis(100)));
+        left = left.saturating_sub(Duration::from_millis(100));
+    }
+}
+
+/// Fills `buf` until `stop`. `open` = parec on the device to record now, None = there's none right now; `again` = there's another device
+/// now: this parec is ended and `open` asked anew (linuxdev.rs)
+pub(super) fn run(what: &str, open: &dyn Fn() -> Option<Command>, buf: &Buf, stop: &AtomicBool, again: &AtomicBool, rate: u32, ch: u16) {
+    let (mut tries, mut missing) = (0, false);
     while !stop.load(Ordering::Relaxed) {
-        let got = match once(open(), buf, stop, rate, ch) {
+        again.store(false, Ordering::Relaxed);
+        let Some(cmd) = open() else {
+            wait(NOTHING, stop, again);
+            continue;
+        };
+        let got = match once(cmd, buf, &|| stop.load(Ordering::Relaxed) || again.load(Ordering::Relaxed), rate, ch) {
             Ok(n) => n,
             Err(e) => {
-                log_line(&format!("audio: {what} capture needs parec ({}): {e}", crate::linuxutil::install_cmd("pulseaudio-utils")));
+                if !missing {
+                    log_line(&format!("audio: {what} capture needs parec ({}): {e}", crate::linuxutil::install_cmd("pulseaudio-utils")));
+                }
+                missing = true;
                 if e.kind() == std::io::ErrorKind::NotFound {
                     MISSING.store(true, Ordering::Relaxed);
                 }
-                return;
+                // looked for again: once it's installed the sound comes without a new start
+                wait(NOTHING, stop, again);
+                continue;
             }
         };
         if stop.load(Ordering::Relaxed) {
             return;
+        }
+        if again.load(Ordering::Relaxed) {
+            tries = 0;
+            continue;
         }
         // a second of sound came: it worked, so this is a new end and not the same one again
         if got >= rate as usize * ch as usize {
@@ -48,23 +75,19 @@ pub(super) fn run(what: &str, open: &dyn Fn() -> Command, buf: &Buf, stop: &Atom
         if tries == 0 {
             log_line(&format!("audio: {what} capture ended by itself (sound server restarted, device gone?) - opening it again"));
         }
-        let mut left = pause(tries);
-        while !left.is_zero() && !stop.load(Ordering::Relaxed) {
-            std::thread::sleep(left.min(Duration::from_millis(100)));
-            left = left.saturating_sub(Duration::from_millis(100));
-        }
+        wait(pause(tries), stop, again);
         tries += 1;
     }
 }
 
-/// one parec, until it ends or `stop`; how many samples came
-fn once(mut cmd: Command, buf: &Buf, stop: &AtomicBool, rate: u32, ch: u16) -> std::io::Result<usize> {
+/// one parec, until it ends or `over`; how many samples came
+fn once(mut cmd: Command, buf: &Buf, over: &dyn Fn() -> bool, rate: u32, ch: u16) -> std::io::Result<usize> {
     let mut child = cmd.stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::null()).spawn()?;
     let Some(mut out) = child.stdout.take() else { return Ok(0) };
     let mut b = vec![0u8; 4096 * 4];
     let mut rest: Vec<u8> = Vec::new();
     let mut got = 0;
-    while !stop.load(Ordering::Relaxed) {
+    while !over() {
         let n = match out.read(&mut b) {
             Ok(0) | Err(_) => break,
             Ok(n) => n,
@@ -100,9 +123,9 @@ mod tests {
                 o.fetch_add(1, Ordering::SeqCst);
                 let mut c = Command::new("sh");
                 c.args(["-c", "head -c 400 /dev/zero"]);
-                c
+                Some(c)
             };
-            run("test", &open, &b, &s, 48000, 2);
+            run("test", &open, &b, &s, &AtomicBool::new(false), 48000, 2);
         });
         let since = std::time::Instant::now();
         while opened.load(Ordering::SeqCst) < 2 && since.elapsed() < Duration::from_secs(10) {
@@ -113,6 +136,39 @@ mod tests {
         t.join().unwrap();
         assert!(opened.load(Ordering::SeqCst) >= 2);
         assert!(buf.lock().unwrap().len() >= 200, "both runs' sound is there");
+    }
+
+    /// a headset that connects after Echo started: nothing at first, then another device while one is recorded
+    #[test]
+    fn another_device_is_opened_at_once_and_none_is_waited_for() {
+        let (buf, stop, again, opened) = (Buf::default(), Arc::new(AtomicBool::new(false)), Arc::new(AtomicBool::new(false)), Arc::new(AtomicUsize::new(0)));
+        let (b, s, a, o) = (buf.clone(), stop.clone(), again.clone(), opened.clone());
+        let t = std::thread::spawn(move || {
+            let open = || {
+                let n = o.fetch_add(1, Ordering::SeqCst);
+                let mut c = Command::new("cat");
+                c.arg("/dev/zero");
+                (n > 0).then_some(c)
+            };
+            run("test", &open, &b, &s, &a, 48000, 2);
+        });
+        let until = |n: usize| {
+            let since = std::time::Instant::now();
+            while opened.load(Ordering::SeqCst) < n && since.elapsed() < Duration::from_secs(10) {
+                std::thread::sleep(Duration::from_millis(20));
+            }
+            std::thread::sleep(Duration::from_millis(100));
+            assert_eq!(opened.load(Ordering::SeqCst), n);
+        };
+        until(1);
+        assert!(buf.lock().unwrap().is_empty(), "no device: silence");
+        for n in 2..4 {
+            again.store(true, Ordering::Relaxed);
+            until(n);
+        }
+        assert!(!buf.lock().unwrap().is_empty());
+        stop.store(true, Ordering::Relaxed);
+        t.join().unwrap();
     }
 
     #[test]

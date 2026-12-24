@@ -577,12 +577,11 @@ pub(super) fn remote(rel: &str) -> String {
 
 impl Recorder {
     pub(super) fn cloud_state(&self) -> CloudState {
-        fs::read_to_string(self.thumbs_dir().join("cloud.json")).ok().and_then(|s| serde_json::from_str(&s).ok()).unwrap_or_default()
+        super::listfile::read(&self.thumbs_dir().join("cloud.json"))
     }
 
     pub(super) fn save_cloud_state(&self, st: &CloudState) {
-        let _ = fs::create_dir_all(self.thumbs_dir());
-        let _ = write_patient(&self.thumbs_dir().join("cloud.json"), &serde_json::to_string(st).unwrap_or_default());
+        super::listfile::save(&self.thumbs_dir().join("cloud.json"), &serde_json::to_string(st).unwrap_or_default());
     }
 
     /// Where a clip lives in the cloud (with its date folder), from the last listing; rel itself if unknown.
@@ -817,7 +816,7 @@ impl Recorder {
         st.files.clear();
         self.save_cloud_state(&st);
         drop(held);
-        let _ = fs::remove_file(self.thumbs_dir().join("links.json"));
+        super::listfile::remove(&self.thumbs_dir().join("links.json"));
         let mut c = self.cfg.lock().unwrap();
         c.cloud.clear();
         c.cloud_accounts.clear();
@@ -923,7 +922,7 @@ impl Recorder {
                 path,
             })
         }).collect();
-        let files = apply_recent_moves(files, &root);
+        let files = apply_recent_moves(super::cloudsilent::whole(files, &self.cloud_state().files, &accs), &root);
         let held = super::statelock::hold();
         let mut st = self.cloud_state();
         st.files = files.clone();

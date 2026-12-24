@@ -186,7 +186,7 @@ fn pc_quiet(idle_s: u64) -> Option<&'static str> {
     if rec.last_game.lock().is_ok_and(|g| g.as_ref().is_some_and(|g| g.1.elapsed() < Duration::from_secs(60))) || recorder::detect_game().is_some() {
         return Some("a game is open");
     }
-    if recorder::discord_call() {
+    if recorder::callkeep::look() {
         return Some("a voice call is running");
     }
     #[cfg(windows)]

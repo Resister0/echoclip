@@ -8,6 +8,7 @@ export global Fp {
     in-out property <int> alive;         // counts on while its picture is there: a page that went away can't say so
     in property <bool> has;              // there is a frame
     in property <image> frame;
+    in-out property <bool> tick;         // flips with each new picture in the same texture
     in property <string> left;           // what's left of it, "0:07"
     callback play(string, length);       // the clip, how wide its picture is
     callback stop();
@@ -43,7 +44,7 @@ export component FeedPlay inherits Rectangle {
     }
     Timer { interval: 400ms; running: root.mine; triggered => { Fp.alive += 1; } }
     if root.on: Image {
-        width: 100%;
+        width: parent.width - (Fp.tick ? 0px : 0.01px);
         height: 100%;
         source: Fp.frame;
         image-fit: cover;

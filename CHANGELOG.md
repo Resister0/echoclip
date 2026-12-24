@@ -4,18 +4,41 @@ Everything that changed in Echo, newest first. Each section is one published ver
 internal builds). Release builds since the open-source switch come from this repository's GitHub Actions.
 
 ## After 2.0.63
-### New
-- Windows: an update looks like a restart. Echo stays open while the new version is made ready, then it restarts by itself within a few seconds, on the same page and in the same place. No setup window. The first update that works this way is the one after this version
 ### Fixed
-- Windows: an update that can't be installed leaves your Echo open and running as it was
-- Windows: when the new way doesn't work on a PC, the same click goes on the way updates always went, without loading anything twice
-- Windows: a version that doesn't start on your PC is never installed over the one that does
-- Windows: with too little space no update starts. It could leave an Echo that didn't open any more
-- An update waits for a running recording, and asks about unsaved edits only once
-- Windows: the setup looks at every file before it changes the first one. When a program holds one of them, it stops, your Echo stays whole and opens again. Before, it could stop halfway with a mix of two versions
+- Windows: a headset that runs empty or is switched on, or a microphone you unplug, no longer empties the replay buffer. Only that sound pauses for a moment
+- Windows: a monitor you switched off, or a KVM switch, no longer leaves a still picture in every clip after it
+- Windows, "Only the game window" with "Games only": the desktop no longer gets into a clip while a game starts or switches to full screen. When Windows doesn't allow recording only that window, Echo records the whole screen and tells you
+- Windows: a Record goes on when the game switches to full screen in a new window
+- Windows: no yellow border around the screen after Echo started behind the lock screen
+- "Games + voice calls": a call no longer counts as over a minute after you mute yourself, as long as your friends are heard
+- Echo tells you when your Bluetooth headset sounds worse because its microphone is being recorded
+- Community: a playing clip asks less of the graphics card, for PCs with an older card where clips stuttered
+- Windows: a drive that stands still for up to 40 seconds no longer empties the replay buffer. Echo keeps picture and sound in memory and goes on when the drive is back
+- With the replay buffer in memory: when memory runs low and the drive is full, clips no longer miss the seconds since then, and Echo says that the drive is full
+- Windows, with "Run as administrator" and "Start with Windows": Echo starts on battery too, and pulling the charger no longer ends it
+- Linux: with a newer AppImage next to an old one, "Start with your PC" is about the one you use. Before, the old one went on starting, also with the switch off
+- Shutting the PC down right after signing in no longer makes Echo think it crashes and install an update by itself
+- Linux: a microphone, speakers or a voice chat device you picked that connects after Echo started is recorded as soon as it's there. Before, the default one, or nothing, was in every clip until Echo restarted
+- Linux: on a PC without a microphone the microphone's track is silent. With PulseAudio it had the sound of the speakers, and clips had every sound twice
+- Recording starts at once on networks that block the download of the microphone's noise filter. Before, it could take a minute
+- Windows: a virus scanner that holds a fresh piece of the recording for a moment no longer costs 2 seconds of the clip
+- Windows: when a policy or a clean-up tool switched the Recycle Bin off, Echo keeps the clip and says so. Before, deleting was for good and Undo failed
+- Linux: the microphone no longer stays open when the desktop's shortcuts restart while you hold push-to-talk
+- With two clouds connected and one that doesn't answer, its clips stay in your library and aren't uploaded a second time
+- "See the log" after a copy or share link that failed: the log has the reason now
+- Clips you took off this PC, or deleted from the cloud, no longer come back when a sync program held Echo's list at that moment
+- After a graphics driver update while Echo runs, Echo goes back to recording with the graphics card by itself. Before, it could stay on your processor, 720p at 30 FPS, until you restarted it
+- The monitor you picked is recorded as soon as it's on. When it was still off as Echo started, the main one was recorded until you restarted Echo
+- AV1 or HEVC picked on a graphics card that can't record it: Echo records H.264 with the graphics card, at full size and frame rate, and says so. Before, it used the processor, 720p at 30 FPS
+- Windows, "Only the game window" with one HDR monitor and one normal: clips have the right brightness on either one
+- Windows: after a start on a full drive, clips play as evenly as before once there is room again, without restarting Echo
+- Windows: a screen capture that breaks in the recorder's first seconds is started again. Before, only the sound went on until the next save failed
+- Linux, AMD: dark scenes keep their detail when the recorder had to start twice after you signed in
+- "Start minimized" in Settings > App Settings decides by itself whether Echo's window opens when it starts with your PC. Before, "Close to tray" kept the window away too, so the switch did nothing. Echo starts for you the way it did, and the switch now shows it
 
 ## 2.0.63 - 24 Dec 2026
 ### New
+- Windows: an update looks like a restart. Echo stays open while the new version is made ready, then it restarts by itself within a few seconds, on the same page and in the same place. No setup window. The first update that works this way is the one after this version
 - The setup has a step for auto-clips: pick your games there, and Echo saves kills, goals and achievements by itself
 - The setup is shorter: the controller's keys are with the save key, the test of your sound is with the microphone, and a page with more below shows a scrollbar
 - New installs start with your PC, so your save key works after a restart too. The setup shows the switch, and Settings > App Settings has it as well. If you already have Echo, nothing changes
@@ -28,7 +51,8 @@ internal builds). Release builds since the open-source switch come from this rep
 - Linux: `echo-clips --save` saves a clip, for desktops without shortcuts for apps: put it on a key in the desktop's own settings
 - Captions: pick the language you speak in Settings, under the speech model
 - Clips you delete from Echo Cloud can be restored for 14 days, on your account page at echoclip.link. They take no space from your plan: a new upload always goes first. "Delete now" removes them at once
-- Settings > Cloud says how many hours of clips each plan holds
+- The plans on echoclip.link show which one you have and how often you pay it, and no longer recommend another one to you
+- "See plans" in Settings > Cloud opens the plans on echoclip.link, signed in already. The prices are no longer in Echo itself
 - When your drive stops for seconds at a time, Echo tells you once that the replay buffer can be kept in memory instead, if your PC has room for it
 - The anonymous performance numbers also say whether Community is on, whether Echo starts with your PC, how many clips were saved, and once that you saved a clip on a later day than the setup. The switch in Settings that turns them off is the same
 - Your invite link is in Settings > Cloud with a Copy button, and the card on Home copies it too, without going to the website first
@@ -40,6 +64,14 @@ internal builds). Release builds since the open-source switch come from this rep
 - The Storage window has a new look: your PC and your clouds with what they hold on the left, the games that take the space under them, and a search. A clip plays in a small player with everything you need to decide
 - Share links: with Echo Premium one of the links on your profile can be a button on the card in Discord, such as "Watch on Twitch". Pick it under Settings on echoclip.link
 ### Fixed
+- A profile with its newest clip featured no longer calls an older clip "Newest clip". It says Most watched clip or Another clip
+- Windows: an update that can't be installed leaves your Echo open and running as it was
+- Windows: when the new way doesn't work on a PC, the same click goes on the way updates always went, without loading anything twice
+- Windows: a version that doesn't start on your PC is never installed over the one that does
+- Windows: with too little space no update starts. It could leave an Echo that didn't open any more
+- An update waits for a running recording, and asks about unsaved edits only once
+- Windows: the setup looks at every file before it changes the first one. When a program holds one of them, it stops, your Echo stays whole and opens again. Before, it could stop halfway with a mix of two versions
+- Windows: when a game kept the whole processor busy, clips could have many tiny gaps in their sound. That sound is kept now
 - "Show me around" knows the buttons there are now: the microphone and Record, and with Community on its pages and your picture. In a narrow window it no longer frames the wrong buttons
 - Uploading a clip: the bar on the clip, the player and the notification say the same percent, and the label no longer lies under the game's icon
 - A long clip that wouldn't get smaller goes up much sooner. Echo spent minutes on finding that out

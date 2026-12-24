@@ -137,17 +137,16 @@ test("a paid plan that is over for days and still on is said, without a name", a
   assert.equal(said, 2, "once a week, not every night");
 });
 
-test("a paid plan without any payment is said: Polar isn't sending its payment events", async () => {
-  const t = 1_800_000_000, old = (t - 3 * 86400) * 1000, env = { DB: d1(`CREATE TABLE users (id TEXT, paid_sub TEXT, sub_cents INTEGER, polar_at INTEGER);
-    CREATE TABLE supporters (id TEXT, user_id TEXT, gone INTEGER);
-    INSERT INTO supporters VALUES ('o1', 'paid', 0), ('o2', 'refunded', 1);
-    INSERT INTO users VALUES ('paid', 's1', 495, ${old}), ('refunded', 's2', 495, ${old}), ('free code', 's3', 0, ${old}), ('no plan', NULL, -1, ${old}), ('just now', 's4', 495, ${(t - 600) * 1000})`) };
+test("a paid time without a payment is said: Polar isn't sending its payment events", async () => {
+  const t = 1_800_000_000, D = 86400, old = (t - 3 * D) * 1000, until = t + 20 * D, env = { DB: d1(`CREATE TABLE users (id TEXT, paid_sub TEXT, sub_cents INTEGER, polar_at INTEGER, paid_until INTEGER, paid_due INTEGER);
+    CREATE TABLE supporters (id TEXT, user_id TEXT, at INTEGER, months INTEGER);
+    INSERT INTO supporters VALUES ('o1', 'paid', ${t - 10 * D}, 1), ('o0', 'paid', ${t - 41 * D}, 1), ('o2', 'yearly', ${t - 345 * D}, 12), ('o3', 'odd', ${t - 400 * D}, 0), ('o4', 'refused', ${t - 41 * D}, 1);
+    INSERT INTO users VALUES ('paid', 's1', 495, ${old}, ${until}, 0), ('yearly', 's2', 400, ${old}, ${until}, 0), ('odd', 's3', -1, ${old}, ${until}, 0), ('refused', 's4', 495, ${old}, ${until}, ${t}),
+      ('free code', 's5', 0, ${old}, ${until}, 0), ('no plan', NULL, -1, ${old}, 0, 0), ('just now', 's6', 495, ${(t - 600) * 1000}, ${until}, 0)`) };
   assert.equal(await unseenPayments(env, t), null, "all of these are normal");
-  env.DB.raw.exec(`INSERT INTO users VALUES ('x', 's5', 232, ${old}), ('y', 's6', -1, ${old})`);
-  assert.match((await unseenPayments(env, t)).more, /^2 paid plans have no payment.*order\.paid/);
-  let said = 0;
-  for (let d = 1; d <= 14; d++) if (await unseenPayments(env, t + d * 86400)) said++;
-  assert.equal(said, 2, "once a week, not every night");
+  env.DB.raw.exec(`INSERT INTO users VALUES ('x', 's7', 232, ${old}, ${until}, 0), ('y', 's8', 495, ${old}, ${until}, 0); INSERT INTO supporters VALUES ('o5', 'y', ${t - 41 * D}, 1)`);
+  assert.match((await unseenPayments(env, t)).more, /^no payment on record for s7, s8\. .*order\.paid/, "never paid, and the renewal not");
+  assert.equal(await unseenPayments(env, t + 3600), null, "once for each paid time"); assert.match((await unseenPayments(env, t + 9 * D)).more, /for s6\. /, "the new one after its day");
 });
 
 test("the mail service refuses a code: said once a day", async () => {

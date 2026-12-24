@@ -13,13 +13,9 @@ $app = "$env:LOCALAPPDATA\Echo"
 $cfg = "$env:APPDATA\EchoClip"
 $log = "$env:TEMP\clipper_ffmpeg.log"
 $listed = "HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\Echo"
-$failed = @(); $looks = @()
+$failed = @()
 function Check($ok, $what) {
   if ($ok) { Write-Host "ok    $what" } else { Write-Host "FAIL  $what"; $script:failed += $what }
-}
-# not understood yet (24 Dec 2026: red here, right under Wine): a beta goes out with a warning, so it can be looked at on a real PC. Stable doesn't
-function Look($ok, $what) {
-  if ($ok -or $env:GITHUB_REF_NAME -ne "beta") { Check $ok $what } else { Write-Host "LOOK  $what"; $script:looks += $what }
 }
 # the windows of a process that are really on the screen ("title" width x height at x,y); tiny and empty ones don't count
 Add-Type @"
@@ -285,11 +281,11 @@ try {
     Check ([bool]$next -and $was.HasExited) "minimised: a new Echo runs, the old one ended by itself"
     if ($next) {
       Seen "minimised"
-      Look ([Wins]::InTaskbar($next.Id)) "minimised: it came back in the taskbar"
+      Check ([Wins]::InTaskbar($next.Id)) "minimised: it came back in the taskbar"
       Check (@(NewLog | Select-String "update: Echo is back in ").Count -eq 1) "minimised: the log says where it came back"
       [Wins]::Restore($next.Id); Start-Sleep 3
       Seen "after a click in the taskbar"
-      Look (Near ([Wins]::Place($next.Id)) $place) "minimised: a click in the taskbar opens it where it was ($([Wins]::Place($next.Id)), before $place)"
+      Check (Near ([Wins]::Place($next.Id)) $place) "minimised: a click in the taskbar opens it where it was ($([Wins]::Place($next.Id)), before $place)"
     }
   }
   # Echo tidies up 90 s after its start, on this machine a bit later
@@ -454,6 +450,5 @@ try {
   Get-WinEvent -FilterHashtable @{ LogName = "Application"; ProviderName = "Application Error" } -MaxEvents 3 -ErrorAction SilentlyContinue | ForEach-Object { Write-Host $_.Message }
 } catch { Write-Host "pictures: $_" }
 
-if ($looks.Count) { Write-Host "::warning::Update test, not right yet: $($looks -join '; ')" }
 if ($failed.Count) { Write-Host "::error::Update test: $($failed -join '; ')"; exit 1 }
 Write-Host "The updates installed themselves, and Echo came back where it was."

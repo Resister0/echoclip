@@ -95,7 +95,7 @@
 <div class="ec-phead">
 <div>
 <h1>Echo Premium</h1>
-<p class="sub">З планом можна давати посиланням назви, ставити на них пароль і бачити перегляди за днями, оформити сторінку профілю по-своєму, а в Echo Cloud буде більше місця. Кожен акаунт починає з 5 ГБ безкоштовно: зберігай копії кліпів, май їх на кожному ПК і ділися посиланнями, які грають просто в Discord. План можна купити тут або в Echo.</p>
+<p class="sub">З планом можна давати посиланням назви, ставити на них пароль і бачити перегляди за днями, оформити сторінку профілю по-своєму, а в Echo Cloud буде більше місця. Кожен акаунт починає з 5 ГБ безкоштовно: зберігай копії кліпів, май їх на кожному ПК і ділися посиланнями, які грають просто в Discord.</p>
 <p class="sub">Більшості це не потрібно. Бери заради доповнень, коли твої 5 ГБ заповняться, або щоб підтримати Echo.</p>
 </div>
 <!-- 19 Dec 2026: the tip in the empty space by the heading, apart from the plans so it isn't read as one of them -->
@@ -107,7 +107,7 @@
 </div>
 </div>
 <div aria-label="Період оплати" class="toggle" role="group">
-<button aria-pressed="false" data-int="month" type="button">За місяць</button>
+<button aria-pressed="false" data-int="month" data-look="monthly" type="button">За місяць</button>
 <button aria-pressed="true" class="on" data-int="quarter" data-look="quarter" type="button">За 3 місяці</button>
 <button aria-pressed="false" data-int="year" data-look="yearly" type="button">За рік <em>2 місяці безкоштовно</em></button>
 </div>
@@ -133,14 +133,14 @@
 <div class="price" data-month="€9.95" data-quarter="€27.95" data-year="€95.95">€27.95 <small>раз на 3 місяці</small><span class="per">€9.32 на місяць</span></div>
 <ul><li>Усе з безкоштовного</li><li>Приблизно 280 годин кліпів</li><li>Усі доповнення нижче</li><li>Скасувати можна будь-коли</li></ul>
 <a class="btn btn--secondary ec-buy" href="/signin?next=%2Fpricing%3Fbuy%3D500-quarter">Вибрати 500 GB</a></div>
-<button aria-controls="plan-1000" aria-expanded="false" class="ec-room" type="button">Потрібно більше місця? <svg aria-hidden="true" class="chev" viewbox="0 0 12 12"><path d="M3 4.5l3 3 3-3" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5"></path></svg></button>
+<button aria-controls="plan-1000" aria-expanded="false" class="ec-room" data-look="room" type="button">Потрібно більше місця? <svg aria-hidden="true" class="chev" viewbox="0 0 12 12"><path d="M3 4.5l3 3 3-3" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5"></path></svg></button>
 <div class="plan" data-gb="1000" data-look="plan-1000" hidden="" id="plan-1000"><div class="tag"></div><h3>1 TB</h3>
 <div class="price" data-month="€19" data-quarter="€53.95" data-year="€189">€53.95 <small>раз на 3 місяці</small><span class="per">€17.98 на місяць</span></div>
 <ul><li>Усе з безкоштовного</li><li>Приблизно 560 годин кліпів</li><li>Усі доповнення нижче</li><li>Скасувати можна будь-коли</li></ul>
 <a class="btn btn--secondary ec-buy" href="/signin?next=%2Fpricing%3Fbuy%3D1000-quarter">Вибрати 1 TB</a></div>
 </div>
 <!-- the badge as it looks on a profile (badges.js). planprice.js takes the line away once the day is over -->
-<p class="ec-early" id="early-line"><span aria-hidden="true" class="bd medal t3" style="--b:#d8901f;--s:30px"><span class="m"><svg stroke-width="2" viewbox="0 0 24 24"><path d="M7 4h10l4 5-9 11L3 9z M3 9h18 M12 20L8.5 9 10 4 M12 20l3.5-11L14 4"></path></svg></span></span><span>Оформи підписку до 1 липня 2027 року, і значок Early Premium залишиться в тебе назавжди.</span></p>
+<p class="ec-early" data-look="early" id="early-line"><span aria-hidden="true" class="bd medal t3" style="--b:#d8901f;--s:30px"><span class="m"><svg stroke-width="2" viewbox="0 0 24 24"><path d="M7 4h10l4 5-9 11L3 9z M3 9h18 M12 20L8.5 9 10 4 M12 20l3.5-11L14 4"></path></svg></span></span><span>Оформи підписку до 1 липня 2027 року, і значок Early Premium залишиться в тебе назавжди.</span></p>
 <p class="ec-buymsg" hidden="" id="buy-msg" role="alert"></p>
 <p class="fine" data-look="own-cloud" style="margin-top:28px;font-size:15px;color:var(--muted)">Не хочете платити? Echo безкоштовно робить копії і в Google Drive, MEGA, pCloud, Filen, на власний сервер або NAS.
       Працює все, крім посилань, що відтворюються в Discord. <a href="/uk/#storage">Переглянути варіанти</a>.</p>
@@ -152,16 +152,30 @@
 <div class="wrap">
 <h2>Що додає кожен платний план</h2>
 <p class="sub">Усе це є в кожному плані за будь-якої частоти оплати. Відрізняється лише місце.</p>
-<div class="grid">
-<div class="card" data-look="x-name"><h3>Своє ім'я для посилання</h3><p>echoclip.link/s/my-ace замість випадкового коду.</p></div>
-<div class="card" data-look="x-private"><h3>Закриті посилання</h3><p>Задай пароль або кількість переглядів, після якої посилання перестає працювати. Альбоми теж можуть мати пароль, а також власну назву й картинку.</p></div>
-<div class="card" data-look="x-numbers"><h3>Цифри для кожного кліпу</h3><p>Перегляди за днями і звідки прийшли люди.</p></div>
-<div class="card" data-look="x-1440"><h3>Посилання в 1440p</h3><p>Кліпи, записані в 1440p і вище, лишаються такими в Echo Cloud замість 1080p. Увімкнути в Echo: Налаштування → Хмара → 1440p в Echo Cloud.</p></div>
-<div class="card" data-look="x-look"><h3>Сторінка у твоєму стилі</h3><p>Фон з одного з твоїх кліпів або картинки, банер, який видно й біля твоїх посилань у Discord, та анімоване фото профілю.</p></div>
-<div class="card" data-look="x-page"><h3>Більше на твоїй сторінці</h3><p>Значок Echo Premium, зокрема біля твоїх коментарів, і ще один, що рахує твої роки. Посилання на Twitch, YouTube та інші, «Найкращі моменти» і «Сетап», 12 закріплених кліпів замість 6. Посилання на твій Twitch або YouTube може бути й кнопкою під кліпами, якими ти ділишся в Discord.</p></div>
-<div class="card" data-look="x-frame"><h3>Рамки та сяйво</h3><p>Рамка навколо твого фото, яку видно й біля твоїх коментарів, а також сяйво та рухомі ефекти на твоїй сторінці.</p></div>
-<div class="card" data-look="x-song"><h3>Власна пісня</h3><p>Завантаж на свою сторінку MP3 або WAV до 15 МБ. Без підписки можна поставити посилання на пісню зі Spotify, SoundCloud чи YouTube.</p></div>
-<div class="card" data-look="x-role"><h3>Роль у Discord</h3><p>Підключи Discord у налаштуваннях на цьому сайті й отримай роль Echo Premium на сервері Echo.</p></div>
+<div class="xt">
+<img alt="" class="xt__pic" data-look="x-pic-page" height="840" loading="lazy" src="/img/premium-page.webp" width="1179"/>
+<div><h3>Ваша сторінка</h3>
+<ul class="pk">
+<li data-look="x-look"><svg aria-hidden="true" viewbox="0 0 24 24"><path d="M5 4h14a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2z M3 15l5-5 4 4 3-3 6 6"></path></svg><div><h4>Сторінка у вашому стилі</h4><p>Фон з одного з ваших кліпів або картинки, банер, який видно й біля ваших посилань у Discord, та анімоване фото профілю.</p></div></li>
+<li data-look="x-frame"><svg aria-hidden="true" viewbox="0 0 24 24"><path d="M12 3a9 9 0 1 0 0 18c.9 0 1.5-.7 1.5-1.5 0-.4-.2-.8-.4-1.1-.3-.3-.4-.6-.4-1 0-.8.7-1.5 1.5-1.5H16a5 5 0 0 0 5-5c0-4.4-4-7.9-9-7.9z M7.5 11h.1 M10 7.5h.1 M14.5 7.5h.1 M17 11h.1"></path></svg><div><h4>Рамки та сяйво</h4><p>Рамка навколо вашого фото, яку видно й біля ваших коментарів, а також сяйво та рухомі ефекти на вашій сторінці.</p></div></li>
+<li data-look="x-page"><svg aria-hidden="true" viewbox="0 0 24 24"><path d="M4 5h16a1.5 1.5 0 0 1 1.5 1.5v11A1.5 1.5 0 0 1 20 19H4a1.5 1.5 0 0 1-1.5-1.5v-11A1.5 1.5 0 0 1 4 5z M9 12a2 2 0 1 0 0-4 2 2 0 0 0 0 4z M5.8 16c.6-1.6 1.8-2.3 3.2-2.3s2.6.7 3.2 2.3 M15 9.5h3.5 M15 13h2.5"></path></svg><div><h4>Більше на вашій сторінці</h4><p>Посилання на Twitch, YouTube та інші, «Найкращі моменти» і «Сетап», 12 закріплених кліпів замість 6.</p></div></li>
+<li data-look="x-song"><svg aria-hidden="true" viewbox="0 0 24 24"><path d="M9 18V5l12-2v13 M6 15a3 3 0 1 0 0 6a3 3 0 1 0 0-6z M18 13a3 3 0 1 0 0 6a3 3 0 1 0 0-6z"></path></svg><div><h4>Власна пісня</h4><p>Завантажте на свою сторінку MP3 або WAV до 15 МБ.</p></div></li>
+<li data-look="x-badge"><svg aria-hidden="true" viewbox="0 0 24 24"><path d="M7 4h10l4 5-9 11L3 9z M3 9h18 M12 20L8.5 9 10 4 M12 20l3.5-11L14 4"></path></svg><div><h4>Значок Echo Premium</h4><p>Його видно на вашій сторінці й біля ваших коментарів. Ще один рахує ваші роки.</p></div></li>
+<li data-look="x-role"><svg aria-hidden="true" viewbox="0 0 24 24"><path d="M8 9h.1M16 9h.1 M5 5h14a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2h-5l-4 3v-3H5a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2z"></path></svg><div><h4>Роль у Discord</h4><p>Підключіть Discord у налаштуваннях на цьому сайті й отримайте роль Echo Premium на сервері Echo.</p></div></li>
+</ul>
+</div>
+</div>
+<div class="xt xt--r">
+<img alt="" class="xt__pic" data-look="x-pic-links" height="598" loading="lazy" src="/img/premium-links.webp" width="1037"/>
+<div><h3>Ваші посилання</h3>
+<ul class="pk">
+<li data-look="x-name"><svg aria-hidden="true" viewbox="0 0 24 24"><path d="M10 14a4 4 0 0 0 5.66 0l3-3a4 4 0 0 0-5.66-5.66l-1 1 M14 10a4 4 0 0 0-5.66 0l-3 3a4 4 0 0 0 5.66 5.66l1-1"></path></svg><div><h4>Своє ім'я для посилання</h4><p>echoclip.link/s/my-ace замість випадкового коду.</p></div></li>
+<li data-look="x-private"><svg aria-hidden="true" viewbox="0 0 24 24"><path d="M6.5 11h11A1.5 1.5 0 0 1 19 12.5v7a1.5 1.5 0 0 1-1.5 1.5h-11A1.5 1.5 0 0 1 5 19.5v-7A1.5 1.5 0 0 1 6.5 11z M8 11V7.5a4 4 0 0 1 8 0V11"></path></svg><div><h4>Закриті посилання</h4><p>Задайте пароль або кількість переглядів, після якої посилання перестає працювати. Альбоми теж можуть мати пароль, а також власну назву й картинку.</p></div></li>
+<li data-look="x-numbers"><svg aria-hidden="true" viewbox="0 0 24 24"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z M12 9a3 3 0 1 0 0 6a3 3 0 1 0 0-6z"></path></svg><div><h4>Цифри для кожного кліпу</h4><p>Перегляди за днями і звідки прийшли люди.</p></div></li>
+<li data-look="x-1440"><svg aria-hidden="true" viewbox="0 0 24 24"><path d="M6 19.5A8.5 8.5 0 1 1 18 19.5 M12 13.5l3.5-3.5 M12 7.9V6.7 M7.15 10.7l-1.04-.6 M16.85 10.7l1.04-.6"></path></svg><div><h4>Посилання в 1440p</h4><p>Кліпи, записані в 1440p і вище, лишаються такими в Echo Cloud замість 1080p.</p></div></li>
+<li data-look="x-button"><svg aria-hidden="true" viewbox="0 0 24 24"><path d="M7 17L17 7M8 7h9v9"></path></svg><div><h4>Кнопка в Discord</h4><p>Посилання на ваш Twitch або YouTube може бути й кнопкою під кліпами, якими ви ділитеся в Discord.</p></div></li>
+</ul>
+</div>
 </div>
 </div>
 </section>

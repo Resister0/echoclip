@@ -166,9 +166,10 @@ pub fn stop(a: &AppWindow) {
 /// is in front and "Play clips under the mouse" is on; the player is gone again the moment the mouse leaves.
 pub mod feed {
     use crate::community::clip::left;
+    use crate::community::onscreen::Place;
     use crate::community::play::{Do, Player};
     use crate::{AppWindow, Fp};
-    use slint::{ComponentHandle, Image, Timer, TimerMode};
+    use slint::{ComponentHandle, Timer, TimerMode};
     use std::cell::{Cell, RefCell};
     use std::sync::atomic::Ordering;
     use std::time::Duration;
@@ -239,7 +240,7 @@ pub mod feed {
         let Some((pic, now)) = ON.with(|p| p.borrow().as_ref().map(|p| p.0.take())) else { return };
         let g = a.global::<Fp>();
         if let Some(b) = pic {
-            g.set_frame(Image::from_rgba8(b));
+            super::shown::put(a, Place::Card, b);
             g.set_left(left(now.at, now.dur).into());
             g.set_has(true);
         }
@@ -250,8 +251,52 @@ pub mod feed {
         if ON.with(|p| p.borrow_mut().take()).is_some() {
             let g = a.global::<Fp>();
             g.set_has(false);
-            g.set_frame(Image::default());
+            super::shown::clear(a, Place::Card);
             g.set_left("".into());
+        }
+    }
+}
+
+/// The picture of a playing Community clip in the window: on the clip's page and under the mouse in a list (community/onscreen.rs has the texture)
+pub mod shown {
+    use crate::community::onscreen::{self, Place, PLACES};
+    use crate::community::play::Frame;
+    use crate::{AppWindow, Cc, Fp};
+    use slint::{ComponentHandle, Image};
+
+    fn show(a: &AppWindow, p: Place, i: Image) {
+        match p {
+            Place::Page => a.global::<Cc>().set_frame(i),
+            Place::Card => a.global::<Fp>().set_frame(i),
+        }
+    }
+    pub fn put(a: &AppWindow, p: Place, b: Frame) {
+        match onscreen::put(p, b) {
+            Some(i) => show(a, p, i),
+            None => a.window().request_redraw(),
+        }
+    }
+    pub fn clear(a: &AppWindow, p: Place) {
+        show(a, p, Image::default());
+        if onscreen::clear(p) {
+            a.window().request_redraw();
+        }
+    }
+    /// before the window draws, with its OpenGL context current
+    pub fn draw(gl: Option<&glow::Context>, a: &AppWindow) {
+        onscreen::draw(gl, |p, i| match (i, p) {
+            (Some(i), _) => show(a, p, i),
+            // the same texture with new contents: a property that flips has the picture drawn again. Without it the picture under the
+            // mouse stood still, its round corners are drawn from a copy
+            (None, Place::Page) => a.global::<Cc>().set_tick(!a.global::<Cc>().get_tick()),
+            (None, Place::Card) => a.global::<Fp>().set_tick(!a.global::<Fp>().get_tick()),
+        });
+    }
+    /// the window's OpenGL context goes: nothing may show a texture of it any more
+    pub fn lost(a: Option<AppWindow>) {
+        onscreen::lost();
+        if let Some(a) = a {
+            PLACES.into_iter().for_each(|p| show(&a, p, Image::default()));
         }
     }
 }

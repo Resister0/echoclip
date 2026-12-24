@@ -126,7 +126,7 @@ pub fn off() -> bool {
 pub fn way(setup: &Path, version: &str) -> Option<PathBuf> {
     let dir = home().filter(|_| cfg!(windows))?;
     let failed_before = crate::lib_fx::ui_get(FAILED).as_str() == Some(version) || crate::lib_fx::ui_get(FAILS).as_u64().unwrap_or(0) >= 2;
-    let crashes = crate::crashmark::unfinished() >= 2;
+    let crashes = crate::crashmark::crash_loop();
     if let Err(why) = updswap::way(updswap::knows(setup), off(), failed_before, updswap::open(&dir), crashes, free(&dir)) {
         log_line(&format!("update: the setup closes Echo and writes over it - {why}"));
         return None;

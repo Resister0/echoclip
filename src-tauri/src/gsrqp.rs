@@ -9,7 +9,8 @@
 //!
 //! Only AMD's driver gets it: NVIDIA and Intel share their bits out in another way and weren't seen doing this. AV1 counts
 //! its QP on another scale and keeps its own. A gpu-screen-recorder that doesn't know the option, or that ends before its
-//! first picture with it, is started again without it. The server switch `off:gsr_qp` turns it off. Tests run everywhere.
+//! first picture with it, is started again without it. When that second try gives no picture either, the limit had nothing to do with it
+//! (a desktop that isn't up yet at login, a driver that crashes once) and the next start has it again. The server switch `off:gsr_qp` turns it off. Tests run everywhere.
 
 use crate::gsrwatch::End;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -19,6 +20,8 @@ pub static OFF: AtomicBool = AtomicBool::new(false);
 /// a start with the limit ended before its first picture: not again until Echo restarts
 static FAILED: AtomicBool = AtomicBool::new(false);
 static AGAIN: AtomicBool = AtomicBool::new(false);
+/// the try without the limit hasn't shown yet whether it helps
+static OPEN: AtomicBool = AtomicBool::new(false);
 
 /// the highest QP for this recording, None = the encoder decides as before
 pub fn limit(codec: &str, kbps: u32, w: u32, h: u32, fps: u32) -> Option<u32> {
@@ -107,6 +110,23 @@ pub fn blame(limited: bool, pictures: bool, end: Option<&End>) -> bool {
 pub fn failed() {
     FAILED.store(true, Ordering::Relaxed);
     AGAIN.store(true, Ordering::Relaxed);
+    OPEN.store(true, Ordering::Relaxed);
+}
+
+/// A gpu-screen-recorder that ran without the limit ended by itself. The first one after `failed` decides: also without a picture = the
+/// limit wasn't to blame.
+pub fn ran_without(pictures: bool) {
+    if OPEN.swap(false, Ordering::Relaxed) && !pictures {
+        FAILED.store(false, Ordering::Relaxed);
+    }
+}
+
+/// Pictures come from a start with or without the limit. Without it that decides at once: Echo mostly ends that recorder itself (a saved
+/// setting, a pause), and then a later one that ends for another reason, a monitor that sleeps, put the limit back.
+pub fn pictures(limited: bool) {
+    if !limited {
+        ran_without(true);
+    }
 }
 
 /// try this start again without the limit? (true once after `failed`)
@@ -187,6 +207,22 @@ mod tests {
         }
         failed();
         assert!(again() && !again(), "one more try, not a loop");
+        // the try without it records: the limit stays off, whatever ends a later one
+        ran_without(true);
+        ran_without(false);
+        assert!(FAILED.load(Ordering::Relaxed));
+        // the same when Echo itself ends the good one: its pictures decided already
+        failed();
+        pictures(true);
+        assert!(OPEN.load(Ordering::Relaxed), "an old one with the limit says nothing");
+        pictures(false);
+        ran_without(false);
+        assert!(FAILED.load(Ordering::Relaxed));
+        // the try without it fails the same way: the limit is back at the next start
+        failed();
+        ran_without(false);
+        assert!(!FAILED.load(Ordering::Relaxed));
+        let _ = again();
     }
 
     #[test]

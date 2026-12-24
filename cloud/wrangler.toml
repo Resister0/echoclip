@@ -42,6 +42,12 @@ binding = "DB"
 database_name = "echo-cloud"
 database_id = "c5443e40-48c8-4fd6-b52f-df41bc912f9f"
 
+# support tickets on the admin page (src/tickets.js): the Discord bot's own entrypoint, no web address
+[[services]]
+binding = "TICKETS"
+service = "echo-discord-bot"
+entrypoint = "TicketAdmin"
+
 [vars]
 # where clips live: https://<ACCOUNT_ID>.r2.cloudflarestorage.com (ACCOUNT_ID is a secret, Echo gets it from /creds)
 BUCKET_NAME = "echo-cloud"

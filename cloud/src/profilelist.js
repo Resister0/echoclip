@@ -10,7 +10,7 @@ import { MARKS } from "./marks.js";
 import { PREMIUM_BOXES, SETUP, casesOf, linksOf } from "./look.js";
 import { linkOf, songOf } from "./song.js";
 import { gameIconOf } from "./social.js";
-import { clipCount, clipsOf, gamesOf } from "./profileclips.js";
+import { beside, clipCount, clipsOf, gamesOf } from "./profileclips.js";
 import { suspension } from "./mod.js";
 import { extras } from "./extras.js";
 import { together } from "./together.js";
@@ -35,7 +35,7 @@ export async function profileList(env0, p, ask, L) {
   const extra = extras("a profile"), page = (name, f, without) => (ask.part ? null : extra(name, f, without));
   const owner = one("SELECT id, email, polar_sub, sub_cents, plan_until FROM users WHERE id = ?", p.user_id), games = extra("games", () => gamesOf(env, p.user_id, t), []);
   const none = { on: false, since: 0, early: false }, sups = owner.then((o) => (o ? extra("Premium since", () => L.supporter(env, o), none) : none));
-  const [paused, sup, pro, got, byGame, icons, badges, moments, fans, total, nClips, top, sums, pinRows] = await Promise.all([
+  const [paused, sup, pro, got, byGame, icons, badges, moments, fans, total, nClips, top, next, sums, pinRows] = await Promise.all([
     suspension(env, p.user_id),
     sups,
     owner.then((o) => !!o && L.perks(env, o)),
@@ -48,6 +48,7 @@ export async function profileList(env0, p, ask, L) {
     page("views", () => L.viewsOf(env, p.user_id, t)),
     page("the number of clips", () => clipCount(env, p.user_id, t)),
     page("the featured clip", () => featuredOf(env, p, t, mine, L), null),
+    page("the clip beside it", () => (p.featured ? beside(env, p.user_id, p.featured) : null), null),
     page("likes and comments", () => one("SELECT SUM(likes) AS n, SUM(comments) AS c FROM shares WHERE user_id = ? AND public > 0 AND hidden = 0", p.user_id)),
     page("pinned clips", () => env.DB.prepare(`SELECT s.* FROM pins x JOIN shares s ON s.id = x.share_id
       WHERE x.user_id = ? AND s.user_id = x.user_id AND s.hidden = 0 AND s.gate IS NULL AND s.kind != 'image' AND (s.expires = 0 OR s.expires > ?) ORDER BY x.pos LIMIT ?`).bind(p.user_id, t, PINS_PREMIUM).all()),
@@ -101,8 +102,7 @@ export async function profileList(env0, p, ask, L) {
   const order = c.order.filter((k) => box[k] && !c.off.includes(k) && (pro || !PREMIUM_BOXES.has(k)));
   const lead = order.includes("featured") ? box.featured : null;
   if (lead) {
-    const [s, tag] = liked && liked.id !== p.featured ? [liked, "liked"] : [open.find((x) => x.id !== p.featured), "newest"];
-    if (s) lead.side = { tag, clip: clipOf(s) };
+    if (next) lead.side = { tag: next.tag, clip: clipOf(next.clip) };
     // the most liked clip is shown once: in the column when it isn't the featured clip, and not at all when it is
     if (liked && order.includes("toplike")) order.splice(order.indexOf("toplike"), 1);
   }

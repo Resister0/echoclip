@@ -68,8 +68,12 @@ test("the admin page: steps, shares, and what buyers look at more than others st
   assert.match(out, /3 of 10 picked yearly, 2 every 3 months/);
   assert.match(row("50 GB"), /^50 GB 0 0 % 2$/);
   assert.match(out, /<b>300 visits\.<\/b> 10 pressed Get, 1 paid\./);
-  assert.match(out, /7 nobody looked at/, "extras without a visit are one line");
+  assert.match(out, /11 nobody looked at/, "extras without a visit are one line");
   assert.doesNotMatch(out, /Echo's own window/, "nobody came from there");
+  // changing a plan: counted on the server, a share would mean nothing next to visits
+  const sw = draw(k({ view: 9, "sw-press": 4, "sw-price": 3, "sw-up": 2, "sw-every": 1 }));
+  assert.match(sw, /2 to more space, 0 to less, 1 to pay more or less often\./);
+  assert.match(sw, /<td>Changed the plan<\/td>.*?<td class="n">3<\/td><td class="n pof"><\/td>/);
   // few buyers say nothing about what sells: no column, and no steps after the one nobody took
   const few = draw(k({ view: 184, "from-home": 3, "any-plan": 2, "sec-extras": 77, "x-1440": 15, "plan-250": 36 }));
   assert.match(few, /Nobody pressed Get\./); assert.doesNotMatch(few, /Buyers|Payment page opened/);

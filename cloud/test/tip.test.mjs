@@ -154,7 +154,7 @@ test("a plan's thank-you page: what was paid, and never who paid", async () => {
   const T = thanksRoutes({ polar: async (_e, _m, p) => { const r = await PAY.fetch("https://api.polar.sh" + p); if (!r.ok) throw new Error("polar " + r.status); return r.json(); }, planName, allow: async () => limit, netOf: () => "n" })["GET /thanks"];
   const page = async (q) => (await T({}, env, new URL("https://echoclip.link/thanks?" + q))).text();
   const html = await page(`gb=250&checkout_id=${id}`);
-  assert.ok(html.includes("€4.99") && html.includes("Next payment") && html.includes("Thank you for getting Echo Premium"));
+  assert.ok(html.includes("€4.99") && html.includes("Next payment") && html.includes("Thank you for supporting Echo"));
   assert.ok(!/Real Name|tom@example|u1|sub1/.test(html));
   // an unknown number, Polar down, too many: the page from before, without numbers
   for (const q of ["gb=250", "gb=250&checkout_id=99999999-2222-4333-8444-555555555555", "gb=250&checkout_id=<script>"]) { const h = await page(q); assert.ok(h.includes("250 GB of space is on the way") && !h.includes("€")); }

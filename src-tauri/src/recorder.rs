@@ -20,6 +20,8 @@ mod statelock; // cloud.json / links.json: one change at a time
 #[path = "recorder/wholefile.rs"]
 mod wholefile; // lists saved through a whole new file, downloads that broke off not kept
 use wholefile::{download, download_checked, write_patient};
+#[path = "recorder/cloudsilent.rs"] mod cloudsilent; // one of several clouds doesn't answer: its clips stay in the list
+#[path = "recorder/listfile.rs"] mod listfile; // cloud.json / links.json: one that can't be read isn't an empty one
 #[path = "recorder/upcancel.rs"]
 mod upcancel; // Cancel stops the upload of the clip it was pressed for
 pub use upcancel::{cancel_upload, cancel_upload_of, clear_cancel, take_cancel, up_cancelled, LINK_REL};
@@ -38,6 +40,7 @@ pub use captions::*;
 // smaller copies: fit for Discord, AV1 shrink, H.264 copies
 #[path = "recorder/shrink.rs"]
 mod shrink;
+#[path = "recorder/copywhy.rs"] mod copywhy; use copywhy::ffmpeg_watch; // makes a copy, and says in the log why one couldn't be made
 #[path = "recorder/fitshape.rs"]
 pub mod fitshape; // what a size-limited copy gives up first: resolution or frame rate
 pub use shrink::*;
@@ -73,6 +76,9 @@ mod encproof;
 #[path = "recorder/pipeproof.rs"]
 mod pipeproof;
 #[path = "recorder/ways.rs"] mod ways; // which ways of recording a start leaves out, and how long it waits for one
+#[path = "recorder/monback.rs"] pub mod monback; // the picked monitor comes back later
+#[path = "recorder/gpuagain.rs"] pub mod gpuagain; // after a driver update: back from a slower way to the graphics card
+#[path = "recorder/plaincodec.rs"] pub mod plaincodec; // AV1 / HEVC on a card that can't: H.264 before the processor
 #[path = "recorder/startsteps.rs"] pub mod startsteps; // which step a start is in, for one that hangs
 pub use encproof::ENC_SKIP_OFF;
 // own S3 servers: folders that look like files, and a test file before a new account is kept
@@ -89,6 +95,7 @@ mod save;
 pub mod membuf; // the buffer in memory
 #[path = "recorder/drivestop.rs"]
 pub mod drivestop; // ffmpeg stands still: the drive, the PC or ffmpeg itself?
+#[path = "recorder/drivewait.rs"] pub mod drivewait; // and when it's the drive, the recorder waits for it
 #[path = "recorder/brokenpiece.rs"]
 mod brokenpiece; // pieces a save leaves out: ffmpeg can't open them, or they hold sound only
 #[path = "recorder/logline.rs"] mod logline; pub use logline::{clock, log_dir, log_flush, log_later, log_line, log_path}; use logline::{LOGGED_MARKS, REC_FAIL_MARKS}; // the log, and lines that wait in memory
@@ -107,9 +114,14 @@ pub(crate) use capture::no_tqs;
 // the sound: microphones, desktop sound, per-app tracks, call detection, the mixer and the audio thread
 #[path = "recorder/audio.rs"]
 mod audio;
+#[path = "recorder/soundqueue.rs"]
+mod soundqueue; // one turn of a sound source: a late turn keeps all its sound
 pub use audio::*;
 #[cfg(target_os = "linux")] #[path = "recorder/parec.rs"] pub mod parec; // Linux: sound through parec, opened again when it ends
 #[path = "recorder/outdev.rs"] mod outdev; pub use outdev::list_outputs; // the output devices desktop sound and voice chat come from (GitHub #6)
+#[cfg(any(target_os = "linux", test))] #[path = "recorder/linuxdev.rs"] mod linuxdev; // Linux: which device each sound is recorded from
+#[cfg(any(windows, test))] #[path = "recorder/appretry.rs"] mod appretry; // Windows: a program whose sound can't be recorded
+#[path = "recorder/micmodel.rs"] mod micmodel; // the mic filter's model, fetched beside the start
 #[path = "recorder/startwhy.rs"] mod startwhy; // why it didn't start, when it's ffmpeg, a folder or a full drive
 #[path = "recorder/ffstart.rs"] pub mod ffstart; // which ffmpeg runs, and what a blocked one is called
 #[path = "recorder/nothread.rs"] mod nothread; // the PC has no thread to give: an error, not a crash
@@ -144,6 +156,14 @@ pub mod recstart; // pressing Record: how long a start is watched, a second pres
 mod savecases_tests; // hard clips through the real recorder command and the real save
 #[path = "recorder/askagain.rs"]
 mod askagain; // a broken capture asks for a new start, the second one within a minute waits
+#[path = "recorder/reopen.rs"]
+pub mod reopen; // a changed sound device: only that source is opened again, the buffer stays
+#[path = "recorder/callkeep.rs"]
+pub mod callkeep; // is a voice app still in a call, also muted
+#[path = "recorder/wholewin.rs"]
+pub mod wholewin; // the whole monitor is recorded instead of the game's window
+#[path = "recorder/handsfree.rs"]
+pub mod handsfree; // the microphone of a Bluetooth headset: call quality while it's open
 #[path = "recorder/caplang.rs"]
 mod caplang; // the language captions are written in
 #[path = "recorder/whisperpath.rs"]
@@ -574,38 +594,6 @@ use crate::encgpu::cant_work as skip_enc;
 
 // ---- 11 Nov 2026: Copy for Discord lands just under the limit. A 20 MB copy of a 30 MB clip came
 // out at 5 MB (one pass, no check below the limit). Now: aim at 95 %, measure, redo when it's over or far under.
-
-/// Run ffmpeg `c` (with "-progress pipe:1 -nostats" in its options) until it ends: `progress` gets 0..1 of `dur`
-/// seconds from its out_time_us lines, `cancel` stops it. true = it finished OK. (10 Nov 2026)
-fn ffmpeg_watch(c: &mut Command, dur: f64, progress: &dyn Fn(f64), cancel: &dyn Fn() -> bool) -> bool {
-    let Ok(mut ch) = c.stdout(Stdio::piped()).spawn() else { return false };
-    let us = Arc::new(std::sync::atomic::AtomicU64::new(0));
-    let reader = ch.stdout.take().map(|out| {
-        let us = us.clone();
-        std::thread::spawn(move || {
-            use std::io::BufRead;
-            for line in std::io::BufReader::new(out).lines().map_while(Result::ok) {
-                if let Some(v) = line.strip_prefix("out_time_us=").and_then(|v| v.trim().parse::<u64>().ok()) {
-                    us.store(v, Ordering::Relaxed);
-                }
-            }
-        })
-    });
-    let dur = dur.max(1.0);
-    let ok = loop {
-        match ch.try_wait() {
-            Ok(Some(s)) => break s.success(),
-            Ok(None) if cancel() => { let _ = ch.kill(); let _ = ch.wait(); break false; }
-            Ok(None) => {
-                progress((us.load(Ordering::Relaxed) as f64 / 1e6 / dur).clamp(0.0, 1.0));
-                std::thread::sleep(Duration::from_millis(200));
-            }
-            Err(_) => break false,
-        }
-    };
-    if let Some(r) = reader { let _ = r.join(); }
-    ok
-}
 
 /// 128 random bits as hex (OS-seeded; for secret localhost addresses).
 pub fn random_token() -> String {
@@ -1259,6 +1247,8 @@ impl Recorder {
                 for (t, p) in segs {
                     // no room: this piece and the ones after it are tried again while the buffer still has them
                     if !feed.room(&p) && !done { break; }
+                    // the same for one another program holds open right now (a virus scanner)
+                    if !done && brokenpiece::is_held(&p) { break; }
                     // an AV1 piece's video length goes with it, so the Record joins as exactly as clips do
                     let len = p.file_name().and_then(|f| save::listed_lengths(&buf).get(f.to_str()?).copied());
                     let end = t.duration_since(SystemTime::UNIX_EPOCH).map(|x| x.as_secs_f64()).unwrap_or(0.0);

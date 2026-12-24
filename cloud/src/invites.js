@@ -86,8 +86,9 @@ export async function countReady(env, freeBytes, t = now(), who = "") {
   return n;
 }
 
-/// Echo's one note, once in a lifetime: a profile of 5 days and something shared
-const noteDue = async (env, user, p, t) => !user.invite_note && !(await isOff(env, "invite_note")) && !!p && p.created < t - NOTE_AFTER * DAY
+/// Echo's one note, once in a lifetime: an account of 5 days and something shared. With or without a profile since 24 Dec 2026,
+/// both have a link. Not a PC that only shares links: it has no account to invite with
+const noteDue = async (env, user, t) => user.plan !== "device" && !user.invite_note && !(await isOff(env, "invite_note")) && user.created < t - NOTE_AFTER * DAY
   && !!(await env.DB.prepare("SELECT 1 AS x FROM shares WHERE user_id = ? AND kind != 'image' LIMIT 1").bind(user.id).first());
 /// The badges for bringing friends, fewest first, as the site and Echo draw them: { n = friends it takes, name, icon, ... }.
 /// The highest one reached is the only one on a profile (earned.js reached).
@@ -99,13 +100,12 @@ export async function friendBadges(env) {
   });
 }
 /// what Echo shows: whether there are invites at all, and whether its note is due (GET /app/community/me, GET /me).
-/// all = also what Settings shows: how many friends, and the badges. The note is only for people with a profile
+/// all = also what Settings shows: how many friends, and the badges
 export async function inviteForApp(env, user, all = false, t = now()) {
   if (await off(env)) return { invites: false };
-  const p = await env.DB.prepare("SELECT created FROM profiles WHERE user_id = ?").bind(user.id).first();
   // invite_ask = new enough to say who invited them: Echo then has a button that opens the page that takes it
   const w = all ? await env.DB.prepare("SELECT COUNT(*) AS n FROM invites WHERE by_id = ? AND counted = 0 AND held = 0").bind(user.id).first() : null;
-  return { invites: user.plan !== "device", ...(all ? { invite: { joined: user.invite_n || 0, waiting: (w && w.n) || 0, badges: await friendBadges(env) } } : {}), ...((await noteDue(env, user, p, t)) ? { invite_note: true } : {}), ...(canTake(user, t) ? { invite_ask: true } : {}) };
+  return { invites: user.plan !== "device", ...(all ? { invite: { joined: user.invite_n || 0, waiting: (w && w.n) || 0, badges: await friendBadges(env) } } : {}), ...((await noteDue(env, user, t)) ? { invite_note: true } : {}), ...(canTake(user, t) ? { invite_ask: true } : {}) };
 }
 
 /// GET /my/invites: the link, how many friends, and where this account's own invite stands. Never who came.
@@ -113,7 +113,7 @@ export async function mine(env, user, net, origin, freeBytes, t = now()) {
   if (await off(env)) return { on: false };
   if (user.invite_wait) await seeClips(env, user.id);
   if (await countReady(env, freeBytes, t, user.id)) user = await env.DB.prepare("SELECT * FROM users WHERE id = ?").bind(user.id).first();
-  const p = await env.DB.prepare("SELECT handle, name, color, avatar, created FROM profiles WHERE user_id = ?").bind(user.id).first();
+  const p = await env.DB.prepare("SELECT handle, name, color, avatar FROM profiles WHERE user_id = ?").bind(user.id).first();
   const w = await env.DB.prepare("SELECT SUM(held = 0) AS open, SUM(held) AS held FROM invites WHERE by_id = ? AND counted = 0").bind(user.id).first();
   const own = user.invite_wait ? await env.DB.prepare("SELECT i.days, i.clip, i.held, i.counted, p.name, p.handle FROM invites i LEFT JOIN profiles p ON p.user_id = i.by_id WHERE i.friend_id = ?").bind(user.id).first() : null;
   const paused = await suspension(env, user.id), code = paused || user.plan === "device" ? "" : await codeFor(env, user.id, net, t);
@@ -123,7 +123,7 @@ export async function mine(env, user, net, origin, freeBytes, t = now()) {
     ...(p ? { me: { name: p.name || p.handle, color: /^#[0-9a-f]{6}$/i.test(p.color || "") ? p.color : "#7c5cff", pic: p.avatar ? `/u/${p.handle}/avatar.jpg?v=${Number(p.avatar)}` : "" } } : {}),
     ask: canTake(user, t),
     ...(own && !own.counted ? { mine: { by: own.name || own.handle || "", used: own.days >= NEED_DAYS, clip: !!own.clip, held: !!own.held } } : {}),
-    note: await noteDue(env, user, p, t), badges: await friendBadges(env),
+    note: await noteDue(env, user, t), badges: await friendBadges(env),
   };
 }
 

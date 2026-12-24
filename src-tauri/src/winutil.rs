@@ -148,6 +148,25 @@ pub fn admin_held_back() -> bool {
     }
 }
 
+/// The number Windows gave this sign-in. Another one after signing out, a restart, and a shutdown with fast startup (there the clock since
+/// the start runs on)
+pub fn logon_id() -> Option<u64> {
+    use windows::Win32::Foundation::HANDLE;
+    use windows::Win32::Security::{GetTokenInformation, TokenStatistics, TOKEN_QUERY, TOKEN_STATISTICS};
+    use windows::Win32::System::Threading::{GetCurrentProcess, OpenProcessToken};
+    // SAFETY: the current-process pseudo handle; the token opened here is closed before returning.
+    unsafe {
+        let mut t = HANDLE::default();
+        OpenProcessToken(GetCurrentProcess(), TOKEN_QUERY, &mut t).ok()?;
+        let mut s = TOKEN_STATISTICS::default();
+        let mut n = 0u32;
+        let r = GetTokenInformation(t, TokenStatistics, Some(&mut s as *mut TOKEN_STATISTICS as *mut core::ffi::c_void),
+            std::mem::size_of::<TOKEN_STATISTICS>() as u32, &mut n);
+        let _ = CloseHandle(t);
+        r.is_ok().then_some(((s.AuthenticationId.HighPart as u32 as u64) << 32) | s.AuthenticationId.LowPart as u64)
+    }
+}
+
 // SAFETY: callers pass a process handle that stays open through the call; the token opened here is closed inside.
 unsafe fn token_elevated(p: windows::Win32::Foundation::HANDLE) -> Option<bool> {
     use windows::Win32::Foundation::HANDLE;
@@ -471,12 +490,14 @@ pub fn app_loopback(pid: u32, rate: u32, ch: u16, stop: std::sync::Arc<std::sync
 
 /// 8 Dec 2026: the microphone opened as a voice-call stream (Windows' Communications category), the way Discord
 /// opens it. A player's onboard mic (Windows 11 25H2) gave Echo's plain stream nothing but zeros while Discord heard
-/// it; Windows runs a voice-call stream through another processing chain. The stream opts out of Windows' "turn other
-/// sounds down during calls", so games stay as loud as they were. `name` = the device's name, "" = Windows' default
+/// it; Windows runs a voice-call stream through another processing chain. Windows can turn everything else down while such
+/// a stream is open ("Communications" in its sound settings). Windows 11 lets one stream ask for that not to happen, and
+/// `calm` hears before the first sound whether it took it: Windows 10 has no such wish, so there a stream that is only
+/// compared stays open for a short time (recorder/micwatch.rs). `name` = the device's name, "" = Windows' default
 /// voice-call mic. Pushes f32 at `rate`/`ch` until `stop`.
-pub fn mic_voice(name: &str, rate: u32, ch: u16, stop: &std::sync::atomic::AtomicBool, mut push: impl FnMut(&[f32])) -> Result<(), String> {
+pub fn mic_voice(name: &str, rate: u32, ch: u16, stop: &std::sync::atomic::AtomicBool, calm: impl FnOnce(bool), mut push: impl FnMut(&[f32])) -> Result<(), String> {
     use std::sync::atomic::Ordering;
-    use windows::core::{Interface, HSTRING};
+    use windows::core::HSTRING;
     use windows::Win32::Media::Audio::*;
     use windows::Win32::System::Com::{CoCreateInstance, CoInitializeEx, CLSCTX_ALL, COINIT_MULTITHREADED};
     use windows::Win32::System::Threading::{CreateEventW, WaitForSingleObject};
@@ -519,9 +540,8 @@ pub fn mic_voice(name: &str, rate: u32, ch: u16, stop: &std::sync::atomic::Atomi
         let ev = CreateEventW(None, false, false, None).map_err(e)?;
         client.SetEventHandle(ev).map_err(e)?;
         let cap: IAudioCaptureClient = client.GetService().map_err(e)?;
-        if let Ok(s2) = client.GetService::<IAudioSessionControl>().and_then(|s| s.cast::<IAudioSessionControl2>()) {
-            let _ = s2.SetDuckingPreference(true);
-        }
+        calm(client.GetService::<IAudioClientDuckingControl>()
+            .and_then(|d| d.SetDuckingOptionsForCurrentStream(AUDIO_DUCKING_OPTIONS_DO_NOT_DUCK_OTHER_STREAMS)).is_ok());
         client.Start().map_err(e)?;
         let mut samples: Vec<f32> = Vec::new();
         let res = 'run: loop {
@@ -629,6 +649,34 @@ fn default_render_id() -> Option<String> {
         let s = p.to_string().ok();
         CoTaskMemFree(Some(p.0 as *const _));
         s
+    }
+}
+
+/// What the microphone `name` is connected with, and whether it's part of the same device as Windows' default speakers
+/// (recorder/handsfree.rs). None = Windows doesn't say.
+pub fn mic_bus(name: &str) -> Option<crate::recorder::handsfree::Mic> {
+    use windows::core::{GUID, HSTRING};
+    use windows::Win32::Media::Audio::{eConsole, eRender, IMMDevice, IMMDeviceEnumerator, MMDeviceEnumerator};
+    use windows::Win32::System::Com::{CoCreateInstance, CoInitializeEx, CoTaskMemFree, CLSCTX_ALL, COINIT_MULTITHREADED, STGM_READ};
+    use windows::Win32::System::Com::StructuredStorage::PropVariantToStringAlloc;
+    use windows::Win32::UI::Shell::PropertiesSystem::PROPERTYKEY;
+    // DEVPKEY_Device_EnumeratorName and DEVPKEY_Device_ContainerId
+    const BUS: PROPERTYKEY = PROPERTYKEY { fmtid: GUID::from_u128(0xa45c254e_df1c_4efd_8020_67d146a850e0), pid: 24 };
+    const DEVICE: PROPERTYKEY = PROPERTYKEY { fmtid: GUID::from_u128(0x8c7ed206_3f8a_4827_b3ab_ae9e1faefc6c), pid: 2 };
+    let id = wasapi::DeviceCollection::new(&wasapi::Direction::Capture).and_then(|c| c.get_device_with_name(name)).ok()?.get_id().ok()?;
+    // SAFETY: COM calls on objects made here; each string from PropVariantToStringAlloc is freed once with CoTaskMemFree.
+    unsafe {
+        let _ = CoInitializeEx(None, COINIT_MULTITHREADED);
+        let en: IMMDeviceEnumerator = CoCreateInstance(&MMDeviceEnumerator, None, CLSCTX_ALL).ok()?;
+        let of = |d: &IMMDevice, key: &PROPERTYKEY| -> Option<String> {
+            let p = PropVariantToStringAlloc(&d.OpenPropertyStore(STGM_READ).ok()?.GetValue(key).ok()?).ok()?;
+            let s = p.to_string().ok();
+            CoTaskMemFree(Some(p.0 as *const _));
+            s
+        };
+        let mic = en.GetDevice(&HSTRING::from(id.as_str())).ok()?;
+        let sound = en.GetDefaultAudioEndpoint(eRender, eConsole).ok()?;
+        Some(crate::recorder::handsfree::Mic { bus: of(&mic, &BUS)?, mic_in: of(&mic, &DEVICE).unwrap_or_default(), sound_in: of(&sound, &DEVICE).unwrap_or_default() })
     }
 }
 

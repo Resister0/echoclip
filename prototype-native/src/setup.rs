@@ -43,7 +43,7 @@ thread_local! {
     static INSTALL_AFTER: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
     /// ... and a download or signature check that fails asks once more before saying so
     static RETRIED: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
-    /// the crash-loop install (crashmark::unfinished) runs once per start
+    /// the crash-loop install (crashmark::needs_newer) runs once per start
     static CRASH_INSTALL: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
 }
 
@@ -1208,7 +1208,7 @@ pub fn check_updates(a: &AppWindow, by_hand: bool) {
                     }
                     if INSTALL_AFTER.with(|c| c.replace(false)) {
                         install_now(&a);
-                    } else if crate::crashmark::unfinished() >= 2
+                    } else if crate::crashmark::needs_newer(crate::autoupd::enabled())
                         && can_self_update()
                         && !pkg_managed()
                         && !a.global::<Upd>().get_busy()

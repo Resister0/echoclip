@@ -1177,7 +1177,6 @@ pub fn act(a: &AppWindow, store: &Rc<RefCell<crate::settings::Store>>, r: &Rc<dy
         }
     };
     if let Some(how) = crate::discord_signin::SignIn::parse(act) {
-        plans::forget(); // a sign-in of its own buys nothing
         match how {
             crate::discord_signin::SignIn::Email => ec_email(a, None, Rc::new(reload)),
             crate::discord_signin::SignIn::Discord => ec_discord(a, Rc::new(reload)),
@@ -1201,8 +1200,8 @@ pub fn act(a: &AppWindow, store: &Rc<RefCell<crate::settings::Store>>, r: &Rc<dy
                 });
             });
         }
-        // Echo's ecPlans: Upgrade toggles the plan cards under the account line
-        "ecplans" => plans::toggle(a, Rc::new(reload)),
+        // the plans, their prices and the buying are on the website
+        "ecplans" => plans::open(a),
         "ecdlall" => download_all(a),
         "ecinvite" => crate::web_hand::open("/invite"),
         // Echo's #ecdel: type your email to confirm, then everything in Echo Cloud is deleted for good
@@ -1336,7 +1335,6 @@ fn signed_in(a: &AppWindow, reload: &Rc<dyn Fn()>) {
     crate::rec_core::sync_soon(); reload(); load_info(a);
     crate::game_sync::soon(); crate::clip_thumbs::soon(); // this account's game icons, this PC's card pictures to it
     crate::lib_profile::open(a); // this account's profile, also when Echo Profile is the page on show
-    plans::signed_in(a);
     // the clip whose link asked for the sign-in: its menu again, and one click makes the link
     if let Some(i) = crate::link_gate::waiting().and_then(|p| lib()?.index_of_path(&p)) {
         menu(a, i, true);
@@ -2085,7 +2083,6 @@ fn space_run(a: &AppWindow, del: bool) {
 
 pub fn wire(app: &AppWindow, srefresh: Rc<dyn Fn()>) {
     REFRESH.with(|r| *r.borrow_mut() = Some(srefresh));
-    plans::wire(app);
     {
         let w = app.as_weak();
         app.global::<Cm>().on_pick(move |v| {

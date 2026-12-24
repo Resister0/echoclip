@@ -47,11 +47,18 @@ export async function latePlans(env, t = Math.floor(Date.now() / 1000)) {
   return n && await once(env, "plans", `late ${Math.floor(t / (7 * 86400))}`, t) ? { more: `${n} paid ${n === 1 ? "plan is" : "plans are"} still on though the paid time ended over 5 days ago. Did Polar's message get through? polar.sh > Settings > Webhooks > Deliveries` } : null;
 }
 
-/// A plan somebody pays for, with no payment in our table a day later: Polar sends its plan events but not its payment events (they are ticked
-/// one by one at the webhook). Nothing looks wrong then, but the Early Premium badge goes when the plan ends and the years aren't counted. That
-/// was so until 24 Dec 2026. A 100 % code pays nothing and is left out
+/// A plan somebody pays for, with no payment in our table for the time that runs now: Polar sends its plan events but not its payment events (they are
+/// ticked one by one at the webhook). Nothing looks wrong then, but the Early Premium badge goes when the plan ends and the years aren't counted. That
+/// was so until 24 Dec 2026. Left out: a 100 % code, a card that is being tried again, a day-old change. Said once for each paid time
 export async function unseenPayments(env, t = Math.floor(Date.now() / 1000)) {
-  const n = Number(((await env.DB.prepare(`SELECT COUNT(*) AS n FROM users u WHERE paid_sub IS NOT NULL AND sub_cents != 0 AND polar_at < ?
-    AND NOT EXISTS (SELECT 1 FROM supporters s WHERE s.user_id = u.id)`).bind((t - 86400) * 1000).first()) || {}).n || 0);
-  return n && await once(env, "plans", `unseen ${Math.floor(t / (7 * 86400))}`, t) ? { more: `${n} paid ${n === 1 ? "plan has" : "plans have"} no payment in our table. Are order.paid and order.refunded ticked? polar.sh > Settings > Webhooks > echo-cloud` } : null;
+  const list = (await env.DB.prepare(`SELECT u.paid_sub, u.paid_until, s.at, s.months FROM users u LEFT JOIN supporters s ON s.user_id = u.id
+    WHERE u.paid_sub IS NOT NULL AND u.sub_cents != 0 AND u.paid_due = 0 AND u.polar_at < ?`).bind((t - DAY) * 1000).all()).results || [];
+  const plans = new Map();
+  for (const r of list) {
+    const covers = r.at && (!r.months || r.at + r.months * 31 * DAY + 5 * DAY >= r.paid_until);
+    plans.set(`${r.paid_sub} ${r.paid_until}`, covers || plans.get(`${r.paid_sub} ${r.paid_until}`) || false);
+  }
+  const bare = [];
+  for (const [k, paid] of plans) if (!paid && await once(env, "plans", `unseen ${k}`, t)) bare.push(k.split(" ")[0]);
+  return bare.length ? { more: `no payment on record for ${bare.slice(0, 8).join(", ")}${bare.length > 8 ? ` and ${bare.length - 8} more` : ""}. Normal after a switch that was paid with credit, or a code for a free first payment. Otherwise: are order.paid and order.refunded ticked? polar.sh > Settings > Webhooks > echo-cloud` } : null;
 }

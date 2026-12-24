@@ -139,7 +139,8 @@ pub fn fit_to_size(ff: &dyn Fn() -> Command, src: &Path, tmp: &Path, out: &Path,
             c.args(TV_TAGS);
             if audio { c.args(["-c:a", "aac", "-b:a", &ab, "-ac", "2"]); }
             let mut child = c.args(["-movflags", "+faststart", "-progress", "pipe:1", "-nostats", "-f", "mp4"]).arg(tmp)
-                .stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::null()).spawn().map_err(err)?;
+                .stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped()).spawn().map_err(err)?;
+            let said = super::copywhy::listen(&mut child);
             // ffmpeg reports "out_time_us=<microseconds>" while encoding
             if let Some(o) = child.stdout.take() {
                 use std::io::BufRead;
@@ -153,6 +154,7 @@ pub fn fit_to_size(ff: &dyn Fn() -> Command, src: &Path, tmp: &Path, out: &Path,
             }
             let st = child.wait().map_err(err)?;
             if link_cancelled() { return Err("Upload cancelled".into()); }
+            if !st.success() { super::copywhy::failed(&c, said); }
             Ok(st.success() && fs::metadata(tmp).map_or(false, |m| m.len() > 0))
         };
         // the encoder that worked first comes first again (same encoder = the miss is a good correction)
@@ -585,7 +587,7 @@ impl Recorder {
             if hw { c.args(cloudsave::AMF_DEC); }
             c.arg("-i").arg(src).args(["-map", "0", "-c:a", "copy"]);
             if vaapi { c.args(["-vf", "format=nv12,hwupload"]); }
-            c.args(venc).args(["-movflags", "+faststart", "-f", "mp4"]).arg(&tmp).stderr(Stdio::null());
+            c.args(venc).args(["-movflags", "+faststart", "-f", "mp4"]).arg(&tmp);
             ffmpeg_watch(&mut c, dur, progress, cancel) && fs::metadata(&tmp).map_or(false, |m| m.len() > 0)
                 && (!hw || cloudsave::video_secs(&tmp) >= cloudsave::video_secs(src) * 0.97)
         };
@@ -643,20 +645,10 @@ impl Recorder {
             // every picture keeps its own time, as in the Echo Cloud copy (copyguess.rs). ⚠ AV1 encoders weren't tried with it
             let keep = cloudsave::keep_times();
             let times: &[&str] = if venc.iter().any(|a| a.starts_with("av1")) { &[] } else { &keep };
-            let child = super::save::ffmpeg_copy().args(["-hide_banner", "-loglevel", "error", "-y", "-i"]).arg(&src)
-                .args(["-map", "0", "-c:a", "copy"]).args(times).args(venc)
-                .args(["-movflags", "+faststart", "-progress", "pipe:1", "-nostats", "-f", "mp4"]).arg(&tmp)
-                .stdout(Stdio::piped()).stderr(Stdio::null()).spawn();
-            let Ok(mut child) = child else { return false };
-            if let Some(out) = child.stdout.take() {
-                use std::io::BufRead;
-                for line in std::io::BufReader::new(out).lines().map_while(Result::ok) {
-                    if let Some(v) = line.strip_prefix("out_time_us=").and_then(|v| v.trim().parse::<f64>().ok()) {
-                        progress((v / 1e6 / dur).clamp(0.0, 1.0));
-                    }
-                }
-            }
-            child.wait().map_or(false, |s| s.success()) && fs::metadata(&tmp).map_or(false, |m| m.len() > 0)
+            let mut c = super::save::ffmpeg_copy();
+            c.args(["-hide_banner", "-loglevel", "error", "-y", "-i"]).arg(&src).args(["-map", "0", "-c:a", "copy"]).args(times).args(venc)
+                .args(["-movflags", "+faststart", "-progress", "pipe:1", "-nostats", "-f", "mp4"]).arg(&tmp);
+            ffmpeg_watch(&mut c, dur, progress, &|| false) && fs::metadata(&tmp).map_or(false, |m| m.len() > 0)
         };
         let enc = if av1 && av1_ready() { av1_encoder() } else { None };
         let peak = format!("{}k", kbps * 3 / 2);

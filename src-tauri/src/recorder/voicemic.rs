@@ -2,13 +2,19 @@
 //! The direct way (ALSA) doesn't know the sound server's names, so a microphone picked in Settings wasn't found and the
 //! command listened to the default one.
 #![cfg(target_os = "linux")]
-use super::{linux_mic_source, sys_cmd};
+use super::sys_cmd;
 use std::io::Read;
 use std::process::Stdio;
 
 /// Reads the microphone as 16 kHz mono until `keep` says no. Err = it couldn't start, or it ended by itself.
 pub(crate) fn listen(mic_name: &str, keep: impl Fn() -> bool, mut push: impl FnMut(&[f32])) -> Result<(), String> {
-    let device = linux_mic_source(mic_name).unwrap_or_else(|| "@DEFAULT_SOURCE@".into());
+    let Some(device) = super::linuxdev::mic_now(mic_name) else {
+        // the caller tries again a second later: not a program started every second for a microphone that isn't there
+        for _ in 0..10 {
+            if keep() { std::thread::sleep(std::time::Duration::from_millis(300)); }
+        }
+        return Err("No microphone found".into());
+    };
     let mut child = sys_cmd("parec")
         .args([&format!("--device={device}"), "--format=float32le", "--rate=16000", "--channels=1", "--raw", "--latency-msec=20",
             "--client-name=Echo", "--stream-name=Echo Clip It"])

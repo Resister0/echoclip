@@ -1510,6 +1510,7 @@
   "More from {}": "Meira frá {}",
   "More people": "Fleiri fólk",
   "More room: 250 GB, 500 GB or 1 TB.": "Meira pláss: 250 GB, 500 GB ella 1 TB.",
+  "More room: 50 GB, 250 GB, 500 GB or 1 TB.": "Meira pláss: 50 GB, 250 GB, 500 GB ella 1 TB.",
   "More with Echo Premium": "Meira við Echo Premium",
   "More {}": "Meira {}",
   "Most clips per game": "Flest klipp eftir spæli",
@@ -1602,6 +1603,8 @@
   "New to Echo?": "Fyrstu ferð í Echo?",
   "New uploads stop once it's full.": "Nýggj upplegg steðga, tá ið tað er fult.",
   "Newest": "Nýggjast",
+  "Most watched clip": "Mest sædda klipp",
+  "Another clip": "Eitt annað klipp",
   "Newest clip": "Nýggjasta klipp",
   "Newest first": "Nýggjast fyrst",
   "Next": "Næsta",
@@ -4363,7 +4366,8 @@
   "Echo stays open and restarts by itself.": "Echo verður verandi opið og byrjar av nýggjum sjálvt.",
   "Echo restarts for the update when your recording has stopped.": "Echo byrjar av nýggjum til dagføringina, tá upptøkan er steðgað.",
   "The update doesn't start on this PC. Echo stays on this version.": "Dagføringin byrjar ikki á hesi teldu. Echo verður verandi á hesi útgávu.",
-  "The update couldn't be installed right now. Try again in a moment.": "Dagføringin kundi ikki leggjast inn beint nú. Royn aftur um eina løtu."
+  "The update couldn't be installed right now. Try again in a moment.": "Dagføringin kundi ikki leggjast inn beint nú. Royn aftur um eina løtu.",
+  "Recording in H.264": "Tekur upp í H.264"
  },
- "version": 66
+ "version": 70
 }

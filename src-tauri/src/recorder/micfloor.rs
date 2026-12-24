@@ -33,7 +33,7 @@ mod tests {
     #[test]
     #[ignore = "measures time"]
     fn noise_filter_in_silence() {
-        let Some(m) = super::super::denoise_model() else { return };
+        let Some(m) = super::super::micmodel::denoise_model() else { return };
         let run = |tick: bool| {
             let mut pcm = vec![];
             for f in 0..48_000u64 * 300 {

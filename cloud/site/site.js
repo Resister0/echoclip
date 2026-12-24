@@ -17,7 +17,7 @@ const ECT = (s) => (window.ECHO_T && window.ECHO_T[s]) || s;
   let want = "";
   try { want = localStorage.getItem(KEY) || ""; } catch { /* private window: no memory */ }
   if (here.c && want !== here.c) { try { localStorage.setItem(KEY, here.c); } catch { /* as above */ } want = here.c; }
-  if (!here.c && CODES.includes(want) && PAGES.includes(here.page)) { location.replace(at(want, here.page) + location.search + location.hash); return; }
+  if (!here.c && CODES.includes(want) && PAGES.includes(here.page)) { window.echoLeaving = true; location.replace(at(want, here.page) + location.search + location.hash); return; }
   const lang = CODES.includes(want) ? want : "";
   for (const a of document.querySelectorAll("a[href^='/']")) {
     const u = new URL(a.href), t = split(u.pathname);
@@ -41,7 +41,7 @@ const ECT = (s) => (window.ECHO_T && window.ECHO_T[s]) || s;
   send({ t: "view", p: location.pathname, r: document.referrer, v: new URLSearchParams(location.search).get("via") || undefined });
   // the Echo Premium page: what people look at there (pricelook.js). The address is read now, buyplan.js takes the plan out of it
   const asked = location.search;
-  if (document.querySelector("[data-look]")) import("/pricelook.js").then((m) => m.watch(send, asked)).catch(() => {});
+  if (!window.echoLeaving && document.querySelector("[data-look]")) import("/pricelook.js").then((m) => m.watch(send, asked)).catch(() => {});
   document.addEventListener("click", (e) => {
     const a = e.target.closest && e.target.closest("a[href]");
     if (!a) return;
@@ -561,7 +561,7 @@ const ECT = (s) => (window.ECHO_T && window.ECHO_T[s]) || s;
 
 // the prices and buttons on the plans (planprice.js, buyplan.js). Their texts stand here too, so they're translated with the rest.
 if (document.querySelector(".plan .ec-buy")) (() => {
-  [ECT("{price} a month"), ECT("{price} every 3 months"), ECT("{price} a year"), ECT("Get {size}"), ECT("Your plan"), ECT("Change or cancel"), ECT("Switch to {size}"), ECT("See your plan"), ECT("In your plan"),
+  [ECT("{price} a month"), ECT("{price} every 3 months"), ECT("{price} a year"), ECT("Get {size}"), ECT("Your plan"), ECT("Change or cancel"), ECT("Switch to {size}"), ECT("See your plan"), ECT("In your plan"), ECT("You have this size"), ECT("Change how you pay"),
     ECT("That didn't work. Try again in a moment."),
     // the sign-in box (signbox.js), with what the server can answer there
     ECT("Sign in to get {size}"), ECT("Your plan goes on your Echo account."), ECT("Continue with Discord"), ECT("or"), ECT("Email"), ECT("Send me a code"), ECT("The code from the email"), ECT("Type the code"),

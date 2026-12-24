@@ -5,18 +5,19 @@ import { ALBUM_TABLES, albumReported, albumRoutes } from "./album.js"; import { 
 import { BIN_TABLES, binDaily, binFits, binRoutes, copier, isBinned } from "./bin.js";
 import { CLIP_THUMB_TABLES, thumbsHave, thumbsGet, thumbsPut, dropClipThumbs, moveClipThumb, dropUserThumbs } from "./clip_thumbs.js";
 import { WALL_COLUMNS, wallTalk, wallWrite } from "./wall.js";
-import { LOOKS, PAID, lookKeys } from "./interest.js";
+import { LOOKS, lookKeys } from "./interest.js";
+import { STAT_COLUMNS, noteCard, noteLink, noteView } from "./linkstats.js";
 import { LOOK_COLUMNS, lookCard, lookDrop, lookFile, lookMe, lookMedia, lookSave } from "./look.js";
 import { profilePage } from "./profilepage.js";
 import { appPageRoutes } from "./apppage.js";
 import { appCommunityRoutes, appCommunitySigned, mayAsk } from "./appcommunity.js";
 import { EARNED_TABLES, pickTops } from "./earned.js";
-import { BADGE_COLUMNS, BADGE_TABLES, PINS_PREMIUM, PROFILE_COLUMNS, SUPPORTER_COLUMNS, BADGE_TIP_CSS, badgeHtml as badgeHtml1, badgeSet, badgesOf, orderEvent, supporterOf, teamLevel, isTester } from "./badges.js";
+import { BADGE_COLUMNS, BADGE_TABLES, PINS_PREMIUM, PROFILE_COLUMNS, SUPPORTER_COLUMNS, BADGE_TIP_CSS, badgeHtml as badgeHtml1, badgeSet, badgesOf, planBadges, supporterOf, teamLevel, isTester } from "./badges.js";
 import { MOD_COLUMNS, MOD_TABLES, NO_MAIL, SHARE_COLUMNS, ROLE_NAMES, allowedTo, checkProfile, checkTitle, checkWords, liftOld, modMore, reported, rightsOf, staffStop, ownReport, suspendedText, suspension } from "./mod.js";
 import { LINK_COLUMNS, LINK_INDEX, LINK_TABLES, SHARE_NAME, cleanNumbers, countDay, linkNumbers, linkSave, myLinks, openLink, opened, usedUp, goneLinks, keyOfLink, endLinks, openAgain } from "./links.js";
 import { aboutHtml, folderGame } from "./cliptext.js";
 import { shareByline } from "./byline.js";
-import { COMMENT_COLUMNS, USER_COLUMNS, SOCIAL_COLUMNS, SOCIAL_INDEX, SOCIAL_TABLES, cleanSocial, comment, commentLike, commentOf, commentRemove, dropSocial, enough, following, isPublic, like, list, setAge, setBlock, setPublic, talk } from "./social.js";
+import { COMMENT_COLUMNS, USER_COLUMNS, SOCIAL_COLUMNS, SOCIAL_INDEX, SOCIAL_TABLES, cleanSocial, comment, commentLike, commentOf, commentRemove, dropSocial, enough, following, isPublic, like, setAge, setBlock, setPublic, talk } from "./social.js";
 import { FOOTER as SHELL_FOOTER, HEAD as SHELL_HEAD, HEADER as SHELL_HEADER } from "./site-shell.js";
 import { SIDE_CSS, ago, clipCard, clipsPage, findJson, short } from "./feed.js";
 import { aroundClip } from "./clippage.js";
@@ -37,7 +38,11 @@ import { INVITE_COLUMNS, INVITE_ROW_COLUMNS, INVITE_TABLES, inviteForApp, dueInv
 import { PLANEND_COLUMNS, planEndDaily, latePlans, unseenPayments } from "./planend.js";
 import { sendWaiting } from "./tell.js";
 import { hubDaily } from "./hubwatch.js";
-import { PLAN_BACKFILL, PLAN_COLUMNS, SIZES, newerEvent, offPolar, planName, settle } from "./planstate.js";
+import { EVERY_BACKFILL, PLAN_BACKFILL, PLAN_COLUMNS, SIZES, offPolar, paidEvery, planName, settle, stillCharged } from "./planstate.js";
+import { OVER_GRACE_DAYS, enforceQuota } from "./overplan.js";
+import { switchPlanRoutes } from "./planswitch.js";
+import { polarWebhook } from "./polarhook.js";
+import { comparePolar } from "./polarnight.js";
 import { MONTHS, intervalOf } from "./interval.js";
 import { SETTINGS_COLUMNS, settingsRoutes } from "./settings.js";
 import { gateHtml, goneHtml, messageHtml, reportForm, reportResult, shell } from "./pages.js";
@@ -45,9 +50,10 @@ import { thanksRoutes } from "./thanks.js";
 import { TIP_TABLES, tipRoutes, tipsDaily } from "./tip.js";
 import { finishParts, oldEcho, startParts } from "./upkeep.js";
 import { flagsFor, isOff, switchRoutes } from "./switches.js";
-import { KIND_TABLES, adminScript, badgePic, badgeRoutes } from "./badgebook.js";
+import { KIND_TABLES, adminScript, badgePic, badgeRoutes, book } from "./badgebook.js";
 import { FACT_COLUMNS, factsFrom, recChips } from "./clipfacts.js";
 import { channelFor, devCode, devCodeRoutes, sameSecret } from "./devcode.js";
+import { ticketRoutes } from "./tickets.js";
 import { countCrash, runAlerts } from "./alerts.js";
 import { noteChoice } from "./comuse.js";
 import { noteDayOne } from "./dayone.js";
@@ -110,9 +116,6 @@ const USAGE_FRESH_SECONDS = 20; // "fresh" usage is still cached this long (list
 /// code, because cloud/ is copied to the public repo). Not set = email sign-in for /admin is off. ADMIN_KEY header still works.
 const isAdminEmail = (env, e) => !!e && !!env.ADMIN_EMAIL && canonEmail(String(e).toLowerCase()) === canonEmail(env.ADMIN_EMAIL.trim().toLowerCase());
 const SESSION_DAYS = 180;       // signed out after this long without using Echo Cloud
-const OVER_GRACE_DAYS = 30;     // over the plan (e.g. a paid plan ended): clips above it are removed after this many days
-const OVER_REMIND_DAYS = 23;    // reminder email (7 days before)
-const OVER_DELETE_PER_RUN = 1000; // files removed per account per daily run (big accounts finish over several days)
 
 const now = () => Math.floor(Date.now() / 1000);
 const json = (body, status = 200) =>
@@ -253,7 +256,7 @@ function me(user, used) {
   // over_since > 0: over the plan, clips above it go on delete_at (Echo shows a warning)
   const since = user.over_since || 0;
   // gift = given by hand (6 Dec 2026): Echo then sells a plan instead of opening Polar's subscription page
-  return { id: user.id, email: user.plan === "device" ? "" : user.email, plan: user.plan, paid: !!user.polar_sub, gift: offPolar(user), until: user.plan_until || 0, used, quota: user.quota_bytes,
+  return { id: user.id, email: user.plan === "device" ? "" : user.email, plan: user.plan, paid: !!user.polar_sub, gift: offPolar(user), every: paidEvery(user), until: user.plan_until || 0, used, quota: user.quota_bytes,
     over_since: since, delete_at: since ? since + OVER_GRACE_DAYS * 86400 : 0,
     // the plan stops on this day (cancelled, or given by hand until then): Echo offers to download the cloud-only clips
     ends: user.plan_ends || 0 };
@@ -1116,7 +1119,7 @@ const NIGHT = {
     ["Lasso pictures without a link", cleanupLassoOrphans], ["unfinished uploads", cleanupMulti], ["suspensions", liftOld], ["comments", cleanSocial], ["numbers", cleanNumbers],
     ["logs", cleanupLogs], ["visits", cleanupStats], ["old rows", (env) => dailyTidy(env)], ["games with two names", oneNameEach], ["invites", (env) => invitesDaily(env, freeBytes(env))], ["tips", (env) => tipsDaily(env)],
     ["best clips", (env) => pickTops(env)], ["plan end mails", (env) => planEndDaily(env, freeBytes(env) / GB, (to, subject, text) => plainMail(env, to, subject, text))],
-    ["given plans", endGifts], ["paid plans", (env) => latePlans(env)], ["plan payments", (env) => unseenPayments(env)], ["accounts over their plan", enforceQuota], ["release list", syncReleases, { quiet: true }], ["search engines", indexNow, { quiet: true }],
+    ["given plans", endGifts], ["paid plans", (env) => latePlans(env)], ["plan payments", (env) => unseenPayments(env)], ["plans at Polar", (env) => comparePolar(env, polar)], ["accounts over their plan", (env) => enforceQuota(env, { migrate, usage, mail: plainMail, firstUpload })], ["release list", syncReleases, { quiet: true }], ["search engines", indexNow, { quiet: true }],
   ],
   later: [
     ["alerts that waited", lateAlerts], ["sonela.app", () => hubDaily()], ["deleted clips", (env) => binDaily(env, BIN_LIB)], ["version alerts", (env) => runAlerts(env)], ["new accounts", (env) => runNewAccWatch(env)], ["server errors", (env) => runErrors(env)],
@@ -1170,13 +1173,6 @@ async function tierObjects(env) {
   return st.failed > 5 ? { ...st, more: `${st.failed} clips couldn't be moved` } : st;
 }
 
-// ----- over the plan (terms: email at least 30 days before clips above the plan are removed) -----
-// A paid plan that ended leaves its clips in R2 (the developer pays for them). Daily: warn by email, remind after
-// 23 days, after 30 days remove the oldest clips until the account fits its plan again (clips with a working
-// share link last). Never touches accounts with a paid plan; nothing is removed unless the warning email went
-// out. Freeing up space or paying again cancels it (next run / webhook).
-const fmtGB = (b) => `${+(b / GB).toFixed(b < 100 * GB ? 1 : 0)} GB`;
-const fmtDay = (t) => new Date(t * 1000).toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" });
 
 async function plainMail(env, to, subject, text) {
   if (!env.RESEND_KEY) { console.log("mail (no RESEND_KEY):", to, subject); return false; }
@@ -1189,88 +1185,11 @@ async function plainMail(env, to, subject, text) {
   return r.ok;
 }
 
-async function enforceQuota(env) {
-  await migrate(env);
-  const day = 86400, t = now();
-  // used_bytes is the last count; it's recounted below for every candidate
-  const rows = (await env.DB.prepare("SELECT * FROM users WHERE (used_bytes > quota_bytes OR over_since > 0) AND plan != 'device' AND (over_since > 0 OR polar_sub IS NULL OR polar_sub = '') ORDER BY over_since LIMIT 50").all()).results || [];
-  const report = [];
-  for (const u of rows) {
-    if (noRoom(env)) break;
-    const set = (sql, ...v) => env.DB.prepare(`UPDATE users SET ${sql} WHERE id = ?`).bind(...v, u.id).run();
-    if (u.polar_sub) {   // paid plan running: never
-      if (u.over_since) await set("over_since = 0, over_stage = 0, over_removed = 0");
-      continue;
-    }
-    const used = await usage(env, { ...u, used_at: 0 });
-    const quota = u.quota_bytes, limit = fmtGB(quota);
-    if (used <= quota) {
-      if (u.over_since) { await set("over_since = 0, over_stage = 0, over_removed = 0"); report.push([u.id, "back under"]); console.log("quota:", u.id, "back under the plan"); }
-      continue;
-    }
-    if (!u.over_since) {
-      const at = t + 30 * day;
-      const ok = await plainMail(env, u.email, `Your Echo Cloud holds more than your ${limit} plan`,
-        `Hi,\n\nYour Echo Cloud holds ${fmtGB(used)} of clips, more than your plan's ${limit} (this happens when a paid plan ends).\n\n`
-        + `Nothing has been deleted. You can still watch, download, share and delete your clips - you just can't upload new ones.\n\n`
-        + `On ${fmtDay(at)} we'll remove your oldest clips from Echo Cloud until you're under ${limit} (clips with a working share link go last), unless before then you:\n`
-        + `- delete clips you don't need, or download the ones you want to keep (in Echo: Cloud), or\n`
-        + `- pick a plan again (Echo: Settings > Cloud > Upgrade).\n\n`
-        + `Clips on your PC are never touched. Questions? Just reply to this email.\n\nEcho - echoclip.link`);
-      if (ok) { await set("over_since = ?, over_stage = 1, over_removed = 0", t); report.push([u.id, "warned"]); console.log("quota:", u.id, "warned", fmtGB(used), ">", limit); }
-      continue;
-    }
-    const due = u.over_since + OVER_GRACE_DAYS * day;
-    if (t < due) {
-      if (u.over_stage < 2 && t >= u.over_since + OVER_REMIND_DAYS * day) {
-        const ok = await plainMail(env, u.email, `Reminder: Echo Cloud removes clips on ${fmtDay(due)}`,
-          `Hi,\n\nA reminder: your Echo Cloud holds ${fmtGB(used)}, more than your plan's ${limit}.\n\n`
-          + `On ${fmtDay(due)} we'll remove your oldest clips until you're under ${limit}. To keep them, delete or download clips in Echo (Cloud), or pick a plan again (Settings > Cloud > Upgrade).\n\n`
-          + `Clips on your PC are never touched.\n\nEcho - echoclip.link`);
-        if (ok) { await set("over_stage = 2"); report.push([u.id, "reminded"]); }
-      }
-      continue;
-    }
-    if (u.over_stage < 1) continue;   // never remove without the warning email
-    // remove: oldest first, clips with a working share link last
-    const objs = [];
-    let cursor;
-    for (let page = 0; page < 200; page++) {
-      const l = await env.BUCKET.list({ prefix: `u/${u.id}/`, cursor, limit: 1000, include: ["customMetadata"] });
-      objs.push(...l.objects.filter((o) => !isBinned(o.key)));
-      if (!l.truncated) break;
-      cursor = l.cursor;
-    }
-    const shared = new Set((((await env.DB.prepare("SELECT key FROM shares WHERE user_id = ? AND (expires = 0 OR expires > ?)").bind(u.id, t).all()).results) || []).map((r) => r.key));
-    // the first upload (a storage class rewrite keeps it in customMetadata.up), not the last rewrite
-    const ts = (o) => firstUpload(o);
-    objs.sort((a, b) => (shared.has(a.key) - shared.has(b.key)) || (ts(a) - ts(b)));
-    const keys = [];
-    let left = objs.reduce((n, o) => n + o.size, 0), freed = 0;
-    for (const o of objs) {
-      if (left <= quota || keys.length >= OVER_DELETE_PER_RUN) break;
-      keys.push(o.key); left -= o.size; freed += o.size;
-    }
-    await dropClips(env, keys);
-    const removed = (u.over_removed || 0) + keys.length;
-    await set("used_at = 0, over_stage = 3, over_removed = ?", removed);
-    console.log("quota:", u.id, "removed", keys.length, "files,", fmtGB(freed), left <= quota ? "- now under the plan" : "- more next run");
-    report.push([u.id, "removed", keys.length]);
-    if (left <= quota) {
-      await plainMail(env, u.email, "Echo Cloud: clips above your plan were removed",
-        `Hi,\n\nAs announced, we removed ${removed} of your oldest files from Echo Cloud so it fits your plan's ${limit} again.\n\n`
-        + `Clips on your PC were not touched. Want more space again? Echo: Settings > Cloud > Upgrade.\n\nEcho - echoclip.link`);
-      await set("over_since = 0, over_stage = 0, over_removed = 0");
-    }
-  }
-  return report;
-}
-
 /// Delete the account and everything in it. Big accounts take several calls: {done:false} = call again.
 async function deleteAccount(req, user, env) {
   const b = await body(req);
   if (cleanEmail(b.confirm) !== user.email) return fail("Type your email address to confirm");
-  if (user.polar_sub && !offPolar(user) && (user.plan_until || 0) > now())
+  if (stillCharged(user, now()))
     return fail("You still have a paid plan. Cancel it under Manage plan first - when the paid time ends you can delete the account, or email support@echoclip.link to delete it right away.", 409);
   let n = 0;
   for (let round = 0; round < 5; round++) {
@@ -2002,7 +1921,7 @@ async function setUpTables(env) {
   for (const q of PLAN_BACKFILL) await env.DB.prepare(q).run();
   await addColumns(env, "invites", INVITE_ROW_COLUMNS); await addColumns(env, "discord_auth", DISCORD_AUTH_COLUMNS);
   await addColumns(env, "discord_out", OUT_COLUMNS);
-  await addColumns(env, "supporters", SUPPORTER_COLUMNS);
+  await addColumns(env, "supporters", SUPPORTER_COLUMNS); await env.DB.prepare(EVERY_BACKFILL).run();
   await addColumns(env, "badges", BADGE_COLUMNS);
   await addColumns(env, "profiles", [...PROFILE_COLUMNS, ...LOOK_COLUMNS, ...WALL_COLUMNS, ...SETTINGS_COLUMNS]);
   await addColumns(env, "comments", COMMENT_COLUMNS);
@@ -2013,7 +1932,7 @@ async function setUpTables(env) {
     // Lasso (13 Nov 2026): kind = clip / image, once = view-once link, mime = what the picture really is
     ["kind", "TEXT NOT NULL DEFAULT 'clip'"], ["once", "INTEGER NOT NULL DEFAULT 0"], ["mime", "TEXT"],
     // view-once: when a viewer pressed "View" (0 = not yet); from then on the link's short window can't be reset
-    ["viewed_at", "INTEGER NOT NULL DEFAULT 0"], ...SHARE_COLUMNS, ...LINK_COLUMNS, ...SOCIAL_COLUMNS, ...FACT_COLUMNS]);
+    ["viewed_at", "INTEGER NOT NULL DEFAULT 0"], ...SHARE_COLUMNS, ...LINK_COLUMNS, ...SOCIAL_COLUMNS, ...FACT_COLUMNS, ...STAT_COLUMNS]);
   // every time, not only next to a new column: a setup that stopped in between left them out for good
   await env.DB.batch([LINK_INDEX, SOCIAL_INDEX].map((q) => env.DB.prepare(q)));
   // 18 Nov 2026: update channel per PC (countApp); NULL = counted before this
@@ -2086,6 +2005,7 @@ async function share(req, user, env, origin) {
     id = randomId();
     await env.DB.prepare("INSERT INTO shares (id, user_id, key, created, expires) VALUES (?, ?, ?, ?, ?)")
       .bind(id, user.id, key, now(), expires).run();
+    await noteLink(env, bump, image);
   }
   await checkTitle(env, id, String(b.title || ""));
   // what the share page and Discord show: name, video size, length and a small thumbnail (all optional)
@@ -2159,7 +2079,7 @@ async function shareView(req, env, id) {
     {
       const up = await env.DB.prepare("UPDATE shares SET views = views + 1 WHERE id = ? AND (expires = 0 OR expires > ?)").bind(id, now()).run();
       if ((up.meta || up).changes > 0) await countDay(env, id, (await req.text()).slice(0, 100));
-      await bump(env, "sview");
+      await noteView(env, bump);
     }
   } catch (e) { console.log("view count error", e && e.message); }
   return done;
@@ -2425,12 +2345,13 @@ ${SHELL_FOOTER}
 /// old one), so this one goes in the first days of April 2027: move it on before then (OVERSIGHT.md). A gone version answers 404.
 const POLAR_VERSION = "2026-10";
 
-async function polar(env, method, path, b) {
+/// o = { token: a customer's own session, version: another API version, ms: how long to wait }
+async function polar(env, method, path, b, o = {}) {
   if (!env.POLAR_TOKEN) throw new Error("POLAR_TOKEN missing");
   const r = await fetch(`${env.POLAR_API || "https://api.polar.sh"}${path}`, {
     method,
-    headers: { authorization: `Bearer ${env.POLAR_TOKEN}`, "content-type": "application/json", accept: "application/json", "polar-version": POLAR_VERSION },
-    body: b ? JSON.stringify(b) : undefined,
+    headers: { authorization: `Bearer ${o.token || env.POLAR_TOKEN}`, "content-type": "application/json", accept: "application/json", "polar-version": o.version || POLAR_VERSION },
+    body: b ? JSON.stringify(b) : undefined, signal: AbortSignal.timeout(o.ms || 10000),
   });
   const t = await r.text();
   if (!r.ok) {
@@ -2495,21 +2416,36 @@ let plansCache = null, plansAt = 0;
 /// know isn't for sale: it would show with a wrong length next to its price
 async function plans(env) {
   if (plansCache && now() - plansAt < 600) return plansCache;
-  const j = await polar(env, "GET", "/v1/products/?is_recurring=true&is_archived=false&limit=100");
-  plansCache = (j.items || []).map((p) => {
-    const pr = (p.prices || []).find((x) => x.amount_type === "fixed" && !x.is_archived);
-    const gb = Number(p.metadata && p.metadata.quota_gb), interval = intervalOf(p);
-    if (!pr || !gb || !interval) return null;
-    return { id: p.id, name: p.name, gb, interval, price: pr.price_amount / 100, currency: pr.price_currency };
-  }).filter(Boolean).sort((a, b) => a.gb - b.gb || MONTHS[a.interval] - MONTHS[b.interval]);
-  plansAt = now();
-  return plansCache;
+  let list = [];
+  try {
+    const j = await polar(env, "GET", "/v1/products/?is_recurring=true&is_archived=false&limit=100");
+    list = (j.items || []).map((p) => {
+      const pr = (p.prices || []).find((x) => x.amount_type === "fixed" && !x.is_archived);
+      const gb = Number(p.metadata && p.metadata.quota_gb), interval = intervalOf(p);
+      return pr && gb && interval ? { id: p.id, name: p.name, gb, interval, price: pr.price_amount / 100, currency: pr.price_currency } : null;
+    }).filter(Boolean).sort((a, b) => a.gb - b.gb || MONTHS[a.interval] - MONTHS[b.interval]);
+  } catch (e) { if (!plansCache) throw e; }
+  // Polar has a bad moment: the prices from before stay, and it's asked again in a minute. An empty list is never kept
+  if (list.length) [plansCache, plansAt] = [list, now()];
+  else if (plansCache) plansAt = now() - 540;
+  return list.length ? list : plansCache || [];
 }
 
+/// each of these asks Polar for a new page: 30 an hour for one account
+const payAsk = (user, env) => allow(env, `pay:${user.id}`, 30, 3600);
 async function portal(user, env) {
   if (isGift(user)) return fail(user.plan_until ? `Echo gave you Echo Premium ${user.plan} until ${new Date(user.plan_until * 1000).toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" })}. There's nothing to pay or manage.` : `Echo gave you Echo Premium ${user.plan}. There's nothing to pay or manage.`, 409);
-  const j = await polar(env, "POST", "/v1/customer-sessions/", { external_customer_id: user.id });
-  return json({ url: j.customer_portal_url, portal: true });
+  if (!(await payAsk(user, env))) return fail("Too many tries, wait a while", 429);
+  return json({ url: (await polarSession(user, env)).customer_portal_url, portal: true });
+}
+/// somebody's own way into Polar for an hour: { token, customer_portal_url }
+async function polarSession(user, env) {
+  const open = (who) => polar(env, "POST", "/v1/customer-sessions/", who);
+  // somebody who came back with a new account: Polar keeps the old account's number, which can't be changed there. Their subscription says who they are
+  return open({ external_customer_id: user.id }).catch(async (e) => {
+    if (!user.paid_sub || !/polar 4\d\d/.test(String(e && e.message))) throw e;
+    return open({ customer_id: (await polar(env, "GET", `/v1/subscriptions/${encodeURIComponent(user.paid_sub)}`)).customer_id });
+  });
 }
 
 async function checkout(req, user, env, origin) {
@@ -2519,6 +2455,7 @@ async function checkout(req, user, env, origin) {
   // already paying: switching plan or cancelling happens on Polar's subscription page
   // a plan given by hand doesn't stop anyone from buying one (the paid plan then takes its place)
   if (user.polar_sub && !offPolar(user)) return portal(user, env);
+  if (!(await payAsk(user, env))) return fail("Too many tries, wait a while", 429);
   const j = await polar(env, "POST", "/v1/checkouts/", {
     products: [p.id],
     external_customer_id: user.id,
@@ -2529,55 +2466,8 @@ async function checkout(req, user, env, origin) {
   return json({ url: j.url });
 }
 
-/// Standard Webhooks signature (Polar): polarsig.js
-const polarVerify = (req, env, raw) => polarSigOk(req, env, raw, now());
-
-async function polarWebhook(req, env) {
-  const raw = await req.text();
-  if (!(await polarVerify(req, env, raw))) return fail("bad signature", 403);
-  let ev;
-  try { ev = JSON.parse(raw); } catch { return fail("bad json"); }
-  const type = String(ev.type || ""), s = ev.data || {};
-  if (type.startsWith("order.")) { if (await orderEvent(env, type, s, mailKey) === "first") await bump(env, PAID); return json({ ok: true }, 202); }
-  if (!type.startsWith("subscription.")) return json({ ok: true }, 202);
-  const uid = (s.customer && s.customer.external_id) || (s.metadata && s.metadata.echo_user);
-  const user = uid && (await env.DB.prepare("SELECT * FROM users WHERE id = ?").bind(uid).first());
-  if (!user) { console.log("polar: no Echo user for", type, s.id, uid); return json({ ok: true }, 202); }
-  // a late retry of an older event must not undo a newer one (e.g. "active" arriving after "revoked")
-  const at = Date.parse(s.modified_at || ev.timestamp || "") || 0;
-  if (!(await newerEvent(env, uid, at))) { console.log("polar: old event skipped", type, s.id); return json({ ok: true }, 202); }
-  let gb = Number(s.product && s.product.metadata && s.product.metadata.quota_gb), product = s.product;
-  if (!gb && s.product_id) {
-    try { product = await polar(env, "GET", `/v1/products/${s.product_id}`); gb = Number(product.metadata && product.metadata.quota_gb); } catch { /* logged */ }
-  }
-  // active until the paid period ends (also after cancelling); "revoked" = access is over
-  const live = type !== "subscription.revoked" && ["active", "trialing", "past_due"].includes(s.status);
-  if (live && gb) {
-    const until = s.current_period_end ? Math.floor(Date.parse(s.current_period_end) / 1000) || 0 : 0;
-    // real monthly amount after discounts (stats page): a 100% code like FREETEST = 0; "once" discounts only
-    // lower the first payment, so they count at full price
-    const cur = String(s.currency || "eur").toLowerCase();
-    let cents = Number(s.amount) || 0;
-    const dc = s.discount;
-    if (dc && dc.duration !== "once") {
-      if (dc.type === "percentage") cents = Math.round(cents * (1 - (Number(dc.basis_points) || 0) / 10000));
-      else if (dc.type === "fixed") cents = Math.max(0, cents - (Number((dc.amounts && dc.amounts[cur]) ?? dc.amount) || 0));
-    }
-    // an interval we don't know: the plan runs, its amount counts as unknown (-1) and not as a month's
-    const every = intervalOf(s, product);
-    if (cents > 0) cents = every ? Math.round(cents / MONTHS[every]) : -1;
-    // the paid plan goes in its own place; a given plan next to it stays (planstate.js: the bigger one counts)
-    await env.DB.prepare("UPDATE users SET paid_sub = ?, paid_gb = ?, paid_until = ?, paid_ends = ?, sub_cents = ?, sub_currency = ? WHERE id = ?")
-      .bind(s.id, gb, until, s.cancel_at_period_end ? until : 0, cents, cur.toUpperCase(), uid).run();
-    const p = await settle(env, uid, freeBytes(env));
-    console.log("polar:", type, uid, "paid", planName(gb), "->", p && p.plan);
-  } else if (!live && (user.paid_sub === s.id || (!user.paid_sub && user.polar_sub === s.id))) {   // another subscription ending leaves this one
-    await env.DB.prepare("UPDATE users SET paid_sub = NULL, paid_gb = 0, paid_until = 0, paid_ends = 0, sub_cents = -1, sub_currency = NULL WHERE id = ?").bind(uid).run();
-    const p = await settle(env, uid, freeBytes(env));
-    console.log("polar:", type, uid, "paid plan over ->", p && p.plan);
-  }
-  return json({ ok: true }, 202);
-}
+/// what the webhook needs from here (polarhook.js; the signature: polarsig.js)
+const HOOK = (env) => ({ ok: (req, e, raw) => polarSigOk(req, e, raw, now()), polar, freeBytes: freeBytes(env), scramble: mailKey, bump });
 
 // ----- downloads: the GitHub repo is private, so /download/<what> redirects to a short-lived signed GitHub link -----
 // Secret GITHUB_TOKEN = fine-grained token, only repo Resister0/echo, permission "Contents: Read-only".
@@ -3268,7 +3158,7 @@ async function serveShare(req, env, id, ext, ctx) {
   if (!ext) {
     const ua = req.headers.get("user-agent") || "", acc = req.headers.get("accept") || "";
     // stats page: a link pasted into Discord & co = the chat app fetching its preview
-    if (BOTS.test(ua)) { try { await bump(env, /discordbot/i.test(ua) ? "sembed:discord" : "sembed:other"); } catch { /* ignore */ } }
+    if (BOTS.test(ua)) await noteCard(env, bump, id, ua);
     if (BOTS.test(ua) || (acc.includes("text/html") && !req.headers.has("range"))) {
       const extra = extras("clip page"), bot = BOTS.test(ua);
       const size = bot ? await extra("the file's size", async () => ((await env.BUCKET.head(key)) || {}).size || 0, 0) : 0;
@@ -3338,10 +3228,11 @@ const { open: DISCORD_OPEN, signed: DISCORD_SIGNED } = discordRoutes({ cleanEmai
 // the admin page's code only goes out through sonela.app, to a signed-in admin (HubStats.adminFiles reads it directly)
 const ADMIN_JS_GONE = Object.fromEntries(["/admin.js", "/admin-pages.js", "/admin-badges.js"].flatMap((p) => ["GET", "HEAD"].map((m) => [`${m} ${p}`, (req, env) => notFound(req, env)])));
 const EARLY_ROUTES = healthRoutes({ json, migrate, LASSO_PROTOCOL });
-const ROUTES = { ...appPageRoutes({ ...PAGE_LIB, json, fail, allow, netOf }), ...appCommunityRoutes({ json, fail, allow, netOf, badgesFor, sha256 }), ...thanksRoutes({ polar, planName, allow, netOf }), ...tipRoutes({ userFromToken, isAdminEmail, allow, netOf, body, json, fail }), ...DISCORD_OPEN, ...errorRoutes({ json, fail, allow, netOf }), ...ADMIN_JS_GONE, ...adminStatsRoutes({ adminDenied, migrate, statSpan, zoneOf, peopleList, siteStats, appStats, zoneFirst, perfStats, installStats, releaseList, webUse, json, GB, ghFetch }), ...switchRoutes({ adminDenied, body, json, fail }), ...devCodeRoutes({ adminDenied, body, json, fail }), ...badgeRoutes({ adminDenied, body, json, fail, badgeSet, log: modLog }), ...peopleRoutes({ freeBytes, adminDenied, userFromToken, body, json, fail, modLog, discordUnlink, deleteAccount, isAdminEmail, reasons: () => REPORT_REASONS }), ...staffRoutes({ modFrom, json, fail, body, allow, modLog, discordUnlink, deleteAccount, isAdminEmail }), "GET /plans": async (req, env, url) => (/text\/html/.test(req.headers.get("accept") || "") ? Response.redirect(`${url.origin}/pricing`, 302) : json({ plans: await plans(env) })) };
+const ROUTES = { ...appPageRoutes({ ...PAGE_LIB, json, fail, allow, netOf }), ...appCommunityRoutes({ json, fail, allow, netOf, badgesFor, sha256 }), ...thanksRoutes({ polar, planName, allow, netOf }), ...tipRoutes({ userFromToken, isAdminEmail, allow, netOf, body, json, fail }), ...DISCORD_OPEN, ...errorRoutes({ json, fail, allow, netOf }), ...ADMIN_JS_GONE, ...adminStatsRoutes({ adminDenied, migrate, statSpan, zoneOf, peopleList, siteStats, appStats, zoneFirst, perfStats, installStats, releaseList, webUse, json, GB, ghFetch }), ...switchRoutes({ adminDenied, body, json, fail }), ...ticketRoutes({ adminDenied, body, json, fail, log: modLog }), ...devCodeRoutes({ adminDenied, body, json, fail }), ...badgeRoutes({ adminDenied, body, json, fail, badgeSet, log: modLog }), ...peopleRoutes({ freeBytes, adminDenied, userFromToken, body, json, fail, modLog, discordUnlink, deleteAccount, isAdminEmail, reasons: () => REPORT_REASONS }), ...staffRoutes({ modFrom, json, fail, body, allow, modLog, discordUnlink, deleteAccount, isAdminEmail }), "GET /plans": async (req, env, url) => (/text\/html/.test(req.headers.get("accept") || "") ? Response.redirect(`${url.origin}/pricing`, 302) : json({ plans: await plans(env) })),
+  "POST /polar/webhook": (req, env) => polarWebhook(req, env, HOOK(env)) };
 // the change-email mails: plainMail (reply goes to support); without RESEND_KEY (dev) a code is only logged and counts as sent
 const settingsMail = async (env, to, subject, text, code) => (!env.RESEND_KEY && code ? (console.log(`email change code for ${to}: ${code}`), true) : plainMail(env, to, subject, text));
-const SIGNED_ROUTES = { ...DISCORD_SIGNED, ...binRoutes(BIN_LIB), ...albumRoutes({ body, json, fail, allow, perks, randomId }), ...inviteRoutes({ body, json, fail, allow, netOf, freeBytes: (env) => freeBytes(env) }),
+const SIGNED_ROUTES = { ...DISCORD_SIGNED, ...switchPlanRoutes({ polar, session: polarSession, plans, payAsk, usage, badges: async (env, u) => planBadges(await supporter(env, u), await book(env)), body, json, fail, now, count: (env, k) => bump(env, "look:" + k) }), ...binRoutes(BIN_LIB), ...albumRoutes({ body, json, fail, allow, perks, randomId }), ...inviteRoutes({ body, json, fail, allow, netOf, freeBytes: (env) => freeBytes(env) }),
   // the account in Echo, and what it says about "Invite a friend" (invites.js)
   "GET /me": async (req, env, url, user) => json({ ...me(user, await usage(env, user, url.searchParams.has("fresh"))), premium: premium(env, user), ...(user.plan === "device" ? {} : await inviteForApp(env, user, true)) }),
   ...appCommunitySigned({ json, fail, allow, modFrom, sha256 }), ...settingsRoutes({ body, json, fail, sha256, perks, suspension, meOf: async (env, u) => me(u, await usage(env, u)),
@@ -3509,7 +3400,6 @@ const app = {
       // people type the plan's name as an address: /premium, /echo-premium, /echopremium, /plus all open the plans page
       if (/^\/((echo-?)?premium|plus)\/?$/i.test(url.pathname) && (req.method === "GET" || req.method === "HEAD"))
         return new Response(null, { status: 301, headers: { location: `${url.origin}/pricing${url.search}` } });
-      if (route === "POST /polar/webhook") return await polarWebhook(req, env);
       if (route === "POST /auth/start") return await authStart(req, env);
       if (route === "POST /auth/verify") return await authVerify(req, env);
       if (route === "POST /auth/device") return await authDevice(req, env);

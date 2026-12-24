@@ -36,6 +36,15 @@ enum Msg {
     Frame,
 }
 
+/// what the player's side knows about how a clip plays, for the log (clipnote.rs)
+#[derive(Clone, Debug, Default)]
+pub struct Made {
+    pub fps: f64,
+    pub size: (i32, i32),
+    pub decoder: String,
+    pub draw: super::clipnote::Took,
+}
+
 /// what the bar under the picture shows
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Now {
@@ -54,6 +63,7 @@ pub struct Now {
 struct Shared {
     frame: Mutex<Option<Frame>>,
     now: Mutex<Now>,
+    made: Mutex<Made>,
     /// the window was told and didn't come yet: telling it again would only pile up
     told: AtomicBool,
 }
@@ -82,6 +92,9 @@ impl Player {
     pub fn take(&self) -> (Option<Frame>, Now) {
         self.s.told.store(false, Ordering::SeqCst);
         (self.s.frame.lock().unwrap_or_else(|e| e.into_inner()).take(), self.s.now.lock().unwrap_or_else(|e| e.into_inner()).clone())
+    }
+    pub fn made(&self) -> Made {
+        self.s.made.lock().unwrap_or_else(|e| e.into_inner()).clone()
     }
 }
 impl Drop for Player {
@@ -125,6 +138,8 @@ struct Again {
     /// when to load it again, and from which second on
     due: Option<(Instant, f64)>,
 }
+/// a clip that takes longer to show its first picture gets a line in the log
+const SLOW: Duration = Duration::from_millis(1500);
 const LATER: [Duration; 3] = [Duration::from_millis(700), Duration::from_millis(2000), Duration::from_millis(4000)];
 impl Again {
     /// it failed while it stood at `at`; false = that was the last try
@@ -168,6 +183,7 @@ extern "C" fn woke(ctx: *mut c_void) {
 fn run(rx: Receiver<Msg>, tx: Sender<Msg>, s: Arc<Shared>, tell: impl Fn()) {
     // dropped in the opposite order: mpv first, then what its callback points at
     let ctx = Box::new(tx);
+    let born = Instant::now();
     // frames come out in memory; "Play clips without the graphics card" holds here too
     let hwdec = if crate::mpv::ON_CPU.load(Ordering::Relaxed) { "no" } else { "auto-copy-safe" };
     let started = Mpv::new(hwdec, None).and_then(|mut m| m.create_sw_render_context(woke, &*ctx as *const Sender<Msg> as *mut c_void).map(|_| m));
@@ -195,6 +211,9 @@ fn run(rx: Receiver<Msg>, tx: Sender<Msg>, s: Arc<Shared>, tell: impl Fn()) {
     for (k, v) in [("cache", "yes"), ("demuxer-max-bytes", "32MiB"), ("demuxer-max-back-bytes", "16MiB"), ("network-timeout", "15"), ("user-agent", crate::lib_net::UA)] {
         m.set(k, v);
     }
+    // the window has stood still for seconds when somebody opened a clip (24 Dec 2026): the log says when mpv was ready and when the first picture came
+    let ready = born.elapsed();
+    let (mut asked, mut waits, mut known) = (born, true, false);
     let (mut wh, mut loaded, mut failed) = (size(960), false, false);
     let mut round = 0;
     let mut drag = Drag::default();
@@ -223,6 +242,7 @@ fn run(rx: Receiver<Msg>, tx: Sender<Msg>, s: Arc<Shared>, tell: impl Fn()) {
                     (opening, wish) = (false, None);
                     again_at = Again::default();
                     m.take_failed();
+                    asked = Instant::now();
                     m.command(&["loadfile", &url, "replace"]);
                     m.set("pause", "no");
                 }
@@ -279,7 +299,16 @@ fn run(rx: Receiver<Msg>, tx: Sender<Msg>, s: Arc<Shared>, tell: impl Fn()) {
             m.command_async(&["seek", &format!("{t:.3}"), if exact { "absolute+exact" } else { "absolute+keyframes" }]);
         }
         let new = frame && m.update() & UPDATE_FRAME != 0;
+        let t = Instant::now();
         let pic = if loaded && (new || again) { draw(&m, wh, round) } else { None };
+        if pic.is_some() {
+            let mut x = s.made.lock().unwrap_or_else(|e| e.into_inner());
+            x.draw.add(t.elapsed());
+            x.size = wh;
+            if std::mem::take(&mut waits) && ready + asked.elapsed() > SLOW {
+                crate::lib_net::log_line(&format!("community: a clip's first picture came after {} ms, its player was ready after {} ms", asked.elapsed().as_millis(), ready.as_millis()));
+            }
+        }
         if let Some(t) = again_at.next(Instant::now()) {
             (drag.want, drag.near, from, opening) = (None, None, t, true);
             m.set("start", &format!("{t:.3}"));
@@ -309,6 +338,11 @@ fn run(rx: Receiver<Msg>, tx: Sender<Msg>, s: Arc<Shared>, tell: impl Fn()) {
             let n = s.now.lock().unwrap_or_else(|e| e.into_inner()).clone();
             say(pic, n);
             continue;
+        }
+        if !waits && !std::mem::replace(&mut known, true) {
+            let (fps, decoder) = (m.get_f64("container-fps").unwrap_or(0.0), m.get("hwdec-current").unwrap_or_default());
+            let mut x = s.made.lock().unwrap_or_else(|e| e.into_inner());
+            (x.fps, x.decoder) = (fps, if decoder.is_empty() || decoder == "no" { "the processor".into() } else { decoder });
         }
         let at = m.val_f64("time-pos").unwrap_or(0.0);
         let yes = |k: &str| m.val(k).as_deref() == Some("yes");

@@ -1510,6 +1510,7 @@
   "More from {}": "Mer fra {}",
   "More people": "Flere personer",
   "More room: 250 GB, 500 GB or 1 TB.": "Mer plass: 250 GB, 500 GB eller 1 TB.",
+  "More room: 50 GB, 250 GB, 500 GB or 1 TB.": "Mer plass: 50 GB, 250 GB, 500 GB eller 1 TB.",
   "More with Echo Premium": "Mer med Echo Premium",
   "More {}": "Mer {}",
   "Most clips per game": "Flest klipp per spill",
@@ -1602,6 +1603,8 @@
   "New to Echo?": "Ny i Echo?",
   "New uploads stop once it's full.": "Nye opplastinger stopper når den er full.",
   "Newest": "Nyeste",
+  "Most watched clip": "Mest sette klipp",
+  "Another clip": "Et annet klipp",
   "Newest clip": "Nyeste klipp",
   "Newest first": "Nyeste først",
   "Next": "Neste",
@@ -4363,7 +4366,8 @@
   "Echo stays open and restarts by itself.": "Echo forblir åpen og starter på nytt av seg selv.",
   "Echo restarts for the update when your recording has stopped.": "Echo starter på nytt for oppdateringen når opptaket ditt er stoppet.",
   "The update doesn't start on this PC. Echo stays on this version.": "Oppdateringen starter ikke på denne PC-en. Echo blir på denne versjonen.",
-  "The update couldn't be installed right now. Try again in a moment.": "Oppdateringen kunne ikke installeres akkurat nå. Prøv igjen om litt."
+  "The update couldn't be installed right now. Try again in a moment.": "Oppdateringen kunne ikke installeres akkurat nå. Prøv igjen om litt.",
+  "Recording in H.264": "Tar opp i H.264"
  },
- "version": 67
+ "version": 71
 }

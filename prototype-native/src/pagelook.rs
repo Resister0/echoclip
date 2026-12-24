@@ -288,7 +288,13 @@ fn part(p: &Value, l: &Value, pics: &mut Pics, icons: &Icons) -> Option<PgPart> 
             PgPart {
                 sub: joined(&[&big.game, &crate::badge_when::short(p["at"].as_i64().unwrap_or(0))]).into(),
                 tag: facts.into(),
-                title: tr(if liked { "Most liked" } else { "Newest clip" }).into(),
+                title: match s(&side["tag"]) {
+                    "liked" => tr("Most liked"),
+                    "newest" => tr("Newest clip"),
+                    "watched" => tr("Most watched clip"),
+                    _ => tr("Another clip"),
+                }
+                .into(),
                 text: text(&p["about"], 240),
                 clip: big,
                 clips: model(sides),

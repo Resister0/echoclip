@@ -417,7 +417,8 @@ impl Recorder {
         // 21 Dec 2026: a piece ffmpeg can't open stopped every try below and lost the clip (brokenpiece.rs)
         let (mut segs, _files) = super::membuf::files(&self.buf_dir, segs.split_off(segs.len().saturating_sub(need)))?;
         let before = segs.len();
-        segs.retain(|(_, p)| super::brokenpiece::piece_opens(p));
+        let mut left = super::brokenpiece::PATIENCE;
+        segs.retain(|(_, p)| super::brokenpiece::usable(p, &mut left));
         if segs.len() < before {
             log_line(&format!("save: left out {} broken buffer piece(s) of {before}", before - segs.len()));
         }
@@ -520,7 +521,7 @@ impl Recorder {
     }
 
     pub(super) fn hevc_tag(&self) -> bool {
-        self.settings().codec == "hevc" && self.mode.lock().map_or(true, |m| m.as_str() != SOFTWARE_MODE)
+        self.settings().codec == "hevc" && super::plaincodec::instead_of().is_none() && self.mode.lock().map_or(true, |m| m.as_str() != SOFTWARE_MODE)
     }
 
     pub(super) fn join(&self, segs: &[(SystemTime, PathBuf)], out: &PathBuf) -> Result<Join, String> {
@@ -548,23 +549,27 @@ impl Recorder {
         let fps = cfg.fps.max(1);
         let cfr = ts_video.as_deref().and_then(|v| exact_cfr_fps(v, fps, ffmpeg_major() >= 5, EXACT_CFR_OFF.load(Ordering::Relaxed)));
         // video copied, the buffer's raw audio (s302m) encoded to AAC here - the same tracks clips always had.
-        // 18 Nov 2026: apps that play to another output device than the recorded one (off_device_tracks) are mixed
-        // into the mix track here, for the whole clip - the audio gets encoded here anyway, so it costs next to nothing
-        let off: Vec<u32> = if cfg.app_tracks { off_device_tracks() } else { vec![] };
+        // 18 Nov 2026: apps that play to another output device than the recorded one (appmarks.rs) are mixed
+        // into the mix track here, for the time they did - the audio gets encoded here anyway, so it costs next to nothing
         // the tracks' names (Mix, Desktop, Mic, ...) with the apps heard in these pieces - editors and Echo's editor show them
         let (t0, t1) = (paths.first().and_then(|p| modified(p)), paths.last().and_then(|p| modified(p)));
+        let ms = |t: SystemTime| t.duration_since(SystemTime::UNIX_EPOCH).map(|d| d.as_millis() as u64).unwrap_or(0);
+        let off = match (t0, t1) {
+            _ if !cfg.app_tracks => vec![],
+            (Some(a), Some(b)) => super::appmarks::off_between(super::audio::mix_apps(), ms(a).saturating_sub(SEG as u64 * 1000), ms(b)),
+            _ => off_device_tracks().into_iter().map(|t| (t, None)).collect(),
+        };
         let named: Vec<String> = track_tags(if cfg.app_tracks { 7 } else { 3 }, |k| match (t0, t1) {
             (Some(a), Some(b)) if k > 0 => heard_names(k, unix_secs(a).saturating_sub(SEG as u64), unix_secs(b)),
             _ => vec![],
         });
-        let run = |off: &[u32], named: &[String], retime: Option<u32>| {
+        let run = |off: &[_], named: &[String], retime: Option<u32>| {
             let mut c = ffmpeg_save();
             c.args(["-hide_banner", "-loglevel", "error", "-y", "-f", "concat", "-safe", "0", "-i"]).arg(&list);
             if off.is_empty() {
                 c.args(["-map", "0:v", "-map", "0:a"]);
             } else {
-                let ins: String = off.iter().map(|t| format!("[0:a:{t}]")).collect();
-                c.args(["-filter_complex".to_string(), format!("[0:a:0]{ins}amix=inputs={}:normalize=0:duration=first[mix]", off.len() + 1)]);
+                c.args(["-filter_complex".to_string(), super::appmarks::mix_filter(off)]);
                 c.args(["-map", "0:v", "-map", "[mix]"]);
                 for t in 1..7 {
                     c.args(["-map".to_string(), format!("0:a:{t}")]);
@@ -586,7 +591,7 @@ impl Recorder {
             let mut status = run(&off, &named, retime).map_err(ffstart::cant_start)?;
             if !off.is_empty() {
                 if status.status.success() {
-                    let names: Vec<&str> = off.iter().map(|&t| APP_TRACKS[(t - 3) as usize]).collect();
+                    let names: Vec<&str> = off.iter().map(|(t, _)| APP_TRACKS[(t - 3) as usize]).collect();
                     log_line(&format!("save: {} plays to another output device - mixed into the clip's main track", names.join(", ")));
                 } else {
                     log_line(&format!("save: mixing the other-device app tracks in failed ({}) - saved without", String::from_utf8_lossy(&status.stderr).trim().lines().next().unwrap_or("")));

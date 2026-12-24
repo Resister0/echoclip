@@ -6,7 +6,7 @@ import { commentList } from "../src/social.js";
 import { roleGoes } from "../src/discord.js";
 import { dropOldLogs } from "../src/logref.js";
 import { DatabaseSync } from "node:sqlite";
-import { newerEvent } from "../src/planstate.js";
+import { PLAN_COLUMNS, endPaid, putPaid } from "../src/planstate.js";
 
 test("S5: a comment list with 100 attached clips stays under D1's 100 bound values", async () => {
   const comments = Array.from({ length: 120 }, (_, i) => ({ id: `c${i}`, clip: `clip${i}`, text: "x", at: i, user_id: "u", handle: "h" }));
@@ -51,11 +51,13 @@ test("S13: log cleanup looks at every page of logs, not only the first 1000", as
 
 test("S10: of two Polar events for one account, an older one never wins after a newer one", async () => {
   const db = new DatabaseSync(":memory:");
-  db.exec("CREATE TABLE users (id TEXT PRIMARY KEY, polar_at INTEGER NOT NULL DEFAULT 0); INSERT INTO users (id) VALUES ('u')");
+  db.exec(`CREATE TABLE users (id TEXT PRIMARY KEY, polar_sub TEXT, sub_cents INTEGER, sub_currency TEXT, polar_at INTEGER NOT NULL DEFAULT 0, ${PLAN_COLUMNS.map((c) => c.join(" ")).join(", ")}); INSERT INTO users (id) VALUES ('u')`);
   const env = { DB: { prepare: (sql) => ({ bind: (...v) => ({ first: async () => db.prepare(sql).get(...v) ?? null }) }) } };
-  assert.equal(await newerEvent(env, "u", 2000), true, "revoked at 2000");
-  assert.equal(await newerEvent(env, "u", 1000), false, "a late 'active' from 1000 is skipped");
-  assert.equal(await newerEvent(env, "u", 2000), true, "the same event again still goes on");
-  assert.equal(await newerEvent(env, "u", 0), true, "an event without a time goes on");
-  assert.equal(db.prepare("SELECT polar_at FROM users").get().polar_at, 2000);
+  const plan = (gb) => ({ sub: "s", gb, until: 1, ends: 0, due: 0, cents: 495, currency: "EUR" }), has = () => { const u = db.prepare("SELECT paid_sub, paid_gb, polar_at FROM users").get(); return [u.paid_sub, u.paid_gb, u.polar_at]; };
+  assert.equal(await putPaid(env, "u", 500, plan(250)), true);
+  assert.equal(await endPaid(env, "u", 2000, "other"), false, "the end of another subscription"); assert.deepEqual(has(), ["s", 250, 500]);
+  assert.equal(await endPaid(env, "u", 2000, "s"), true, "revoked at 2000");
+  assert.equal(await putPaid(env, "u", 1000, plan(250)), false, "a late 'active' from 1000 is skipped"); assert.deepEqual(has(), [null, 0, 2000]);
+  assert.equal(await putPaid(env, "u", 2000, plan(500)), true, "the same moment again still goes on");
+  assert.equal(await putPaid(env, "u", 0, plan(1000)), true, "an event without a time goes on"); assert.deepEqual(has(), ["s", 1000, 2000]);
 });

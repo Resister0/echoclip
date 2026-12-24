@@ -218,6 +218,9 @@ pub struct Settings {
     /// 0 = file from when cloud_download was on by default (switched off once in load())
     #[serde(default)]
     pub dl_v: u32,
+    /// 0 = file from when close_to_tray hid a start with the PC too (start_minimized is put right once in load())
+    #[serde(default)]
+    pub min_v: u32,
     /// unix time the cloud was connected: "all" only uploads clips newer than this, sync only downloads newer ones
     pub cloud_since: u64,
     /// what players hear (track 1): "all" = everything on the PC, "apps" = only the apps ticked below (+ mic)
@@ -357,7 +360,7 @@ impl Default for Settings {
             start_with_windows: false,
             run_as_admin: false,
             auto_elevate: false,
-            start_minimized: false,
+            start_minimized: true,
             close_to_tray: true,
             discord_presence: true,
             discord_game_only: false,
@@ -465,6 +468,7 @@ impl Default for Settings {
             cloud_upload: "favs".into(),
             cloud_download: false,
             dl_v: 1,
+            min_v: 1,
             cloud_since: 0,
             capture: "screen".into(),
             codec: "h264".into(),
@@ -691,6 +695,13 @@ impl Settings {
         if s.dl_v < 1 {
             s.cloud_download = false;
             s.dl_v = 1;
+            let _ = s.save();
+        }
+        // Start minimized decides alone since 24 Dec 2026. Close to tray hid that start too, while this switch showed off:
+        // on once for everybody whose Echo stayed out of sight
+        if s.min_v < 1 {
+            s.start_minimized |= s.close_to_tray;
+            s.min_v = 1;
             let _ = s.save();
         }
         if s.shot_key_v < 1 {

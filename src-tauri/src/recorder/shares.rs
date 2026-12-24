@@ -576,18 +576,8 @@ impl Recorder {
             if audio { c.args(["-map", "0:a:0", "-c:a", "copy"]); }
             if !hw { c.args(["-vf", &graph]); }
             c.args(venc).args(["-b:v", &b, "-maxrate", &b]).args(TV_TAGS)
-                .args(["-movflags", "+faststart", "-progress", "pipe:1", "-nostats", "-f", "mp4"]).arg(&tmp)
-                .stdout(Stdio::piped()).stderr(Stdio::null());
-            let Ok(mut child) = c.spawn() else { return false };
-            if let Some(out) = child.stdout.take() {
-                use std::io::BufRead;
-                for line in std::io::BufReader::new(out).lines().map_while(Result::ok) {
-                    if let Some(v) = line.strip_prefix("out_time_us=").and_then(|v| v.trim().parse::<f64>().ok()) {
-                        progress((v / 1e6 / dur).clamp(0.0, 1.0));
-                    }
-                }
-            }
-            child.wait().map_or(false, |s| s.success()) && fs::metadata(&tmp).map_or(false, |m| m.len() > 0)
+                .args(["-movflags", "+faststart", "-progress", "pipe:1", "-nostats", "-f", "mp4"]).arg(&tmp);
+            ffmpeg_watch(&mut c, dur, progress, &|| false) && fs::metadata(&tmp).map_or(false, |m| m.len() > 0)
                 && (!hw || cloudsave::video_secs(&tmp) >= cloudsave::video_secs(src) * 0.97)
         };
         let ok = (gpu && run(&["-c:v", "h264_amf", "-frame_skipping", "0", "-quality", "speed"], true))
@@ -752,12 +742,11 @@ impl Recorder {
     /// A link to the cloud copy (pCloud / MEGA / Filen public link); copied to the clipboard by the caller.
     /// `days`: this link's lifetime (None = the default from Settings → Sharing, 0 = never expires).
     pub(super) fn links(&self) -> std::collections::BTreeMap<String, LinkEntry> {
-        fs::read_to_string(self.thumbs_dir().join("links.json")).ok().and_then(|s| serde_json::from_str(&s).ok()).unwrap_or_default()
+        super::listfile::read(&self.thumbs_dir().join("links.json"))
     }
 
     pub(super) fn save_links(&self, m: &std::collections::BTreeMap<String, LinkEntry>) {
-        let _ = fs::create_dir_all(self.thumbs_dir());
-        let _ = write_patient(&self.thumbs_dir().join("links.json"), &serde_json::to_string(m).unwrap_or_default());
+        super::listfile::save(&self.thumbs_dir().join("links.json"), &serde_json::to_string(m).unwrap_or_default());
     }
 
     /// The server gave this link (`key`) new days. Gone meanwhile, or another link now: nothing changes.

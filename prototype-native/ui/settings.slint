@@ -1,6 +1,5 @@
 // Settings page, styled from Echo's ui/index.html (#page-settings: .snav, .sbody, .sec, .box, .row, .switch, .seg,
 // .qhero, .preset, .hk, .themegrid). Rust (settings.rs) builds the rows; this file only draws them.
-import { PlansBox } from "plans.slint";
 import { SideBar, SideFade } from "siderow.slint";
 import { T, MenuIn, Closing, FindKeys, Ic, Icon, TipArea, Btn, IconBtn, MenuRow, ProgLine, SSwitch } from "theme.slint";
 import { Focus } from "focus.slint"; import { RoundTrack } from "edpanel.slint";
@@ -529,7 +528,7 @@ export component RowView inherits TouchArea {
     property <length> desc-max: root.wide ? 640px : 100000px;
     // theme cards (13 Nov 2026): a fixed height, the mini preview 1.2x the old 200 px card's
     property <float> ts: 1.2;
-    property <bool> plain: r.kind != "ecplans" && r.kind != "cardparts" && r.kind != "seg" && r.kind != "presets" && r.kind != "themes" && r.kind != "usage" && r.kind != "game" && r.kind != "path" && r.kind != "info";
+    property <bool> plain: r.kind != "cardparts" && r.kind != "seg" && r.kind != "presets" && r.kind != "themes" && r.kind != "usage" && r.kind != "game" && r.kind != "path" && r.kind != "info";
     property <[color]> pal: [T.accent, #3ddc97, #4fb8f0, #f0a93a, #e0609e, #8a96a8, #f07a1a, #6a6ff0];
     // the hover light fades out over 180 ms (in over 70 ms), so moving down the list leaves a short trail - like the
     // site's preview, a bit shorter (7 Dec 2026)
@@ -759,7 +758,7 @@ export component RowView inherits TouchArea {
                     y: (parent.height - self.height) / 2;
                     height: 34px;
                     text: o.label;
-                    primary: i == 0;
+                    primary: i == 0 && o.value != "ecplans";   // an offer stays grey
                     flat: true;
                     danger: o.value == "ecdelete";
                     clicked => { S.act(o.value); }
@@ -1281,7 +1280,6 @@ export component RowView inherits TouchArea {
         }
         }
         // plain text (notes inside a box)
-        if root.r.kind == "ecplans": PlansBox { }
         if root.r.kind == "cardparts": CardBox {
             title: root.r.label; said: root.r.sub; mode: root.r.value; own: root.r.on; strip: root.r.num; face: root.r.max; name: root.r.act; tint: root.r.tint; clip-name: root.r.vtext; clip-game: root.r.act2; clip-time: root.r.key2; clip-pic: root.r.icon;
             has: root.r.opts.length > 5; who: root.r.opts[0].sub == "1"; game: root.r.opts[1].sub == "1"; time: root.r.opts[2].sub == "1"; about: root.r.opts[3].sub == "1"; follow: root.r.opts[4].sub == "1"; echo: root.r.opts[5].sub == "1";

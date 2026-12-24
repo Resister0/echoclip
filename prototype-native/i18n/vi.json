@@ -1510,6 +1510,7 @@
   "More from {}": "Thêm từ {}",
   "More people": "Thêm người khác",
   "More room: 250 GB, 500 GB or 1 TB.": "Thêm dung lượng: 250 GB, 500 GB hoặc 1 TB.",
+  "More room: 50 GB, 250 GB, 500 GB or 1 TB.": "Thêm dung lượng: 50 GB, 250 GB, 500 GB hoặc 1 TB.",
   "More with Echo Premium": "Thêm với Echo Premium",
   "More {}": "Thêm {}",
   "Most clips per game": "Nhiều clip nhất theo game",
@@ -1602,6 +1603,8 @@
   "New to Echo?": "Mới dùng Echo?",
   "New uploads stop once it's full.": "Việc tải lên mới sẽ dừng khi nó đầy.",
   "Newest": "Mới nhất",
+  "Most watched clip": "Clip được xem nhiều nhất",
+  "Another clip": "Clip khác",
   "Newest clip": "Clip mới nhất",
   "Newest first": "Mới nhất trước",
   "Next": "Tiếp",
@@ -4363,7 +4366,8 @@
   "Echo stays open and restarts by itself.": "Echo vẫn mở và tự khởi động lại.",
   "Echo restarts for the update when your recording has stopped.": "Echo sẽ khởi động lại để cập nhật khi bản ghi của bạn đã dừng.",
   "The update doesn't start on this PC. Echo stays on this version.": "Bản cập nhật không khởi động được trên PC này. Echo giữ nguyên phiên bản này.",
-  "The update couldn't be installed right now. Try again in a moment.": "Hiện chưa cài được bản cập nhật. Hãy thử lại sau giây lát."
+  "The update couldn't be installed right now. Try again in a moment.": "Hiện chưa cài được bản cập nhật. Hãy thử lại sau giây lát.",
+  "Recording in H.264": "Đang ghi bằng H.264"
  },
- "version": 63
+ "version": 67
 }

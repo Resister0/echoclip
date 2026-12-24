@@ -20,7 +20,7 @@ export function personOf(u, x) {
     // paid = a running Polar subscription; gift = Premium given by hand (until = its end, 0 = until taken away)
     pay: gift ? "gift" : sub && u.plan !== "free" ? "paid" : "", until: gift ? u.plan_until || 0 : u.plan_ends || 0,
     // what the subscription brings in a month, in cents (-1 = from before that was kept)
-    ...(sub && !gift ? { cents: u.sub_cents ?? -1, cur: (u.sub_currency || "EUR").toUpperCase() } : {}),
+    ...(sub && !gift ? { cents: u.sub_cents ?? -1, cur: (u.sub_currency || "EUR").toUpperCase(), ...(u.paid_due > 0 ? { due: u.paid_due } : {}) } : {}),
     // a plan given by hand next to a paid one (planstate.js): its GB while it's on, 0 = none
     given: !gift && u.gift_gb > 0 && (!u.gift_until || u.gift_until > now()) ? u.gift_gb : 0,
     over: u.over_since || 0, ...(u.invite_n || u.invite_own || u.invite_wait ? { inv: { n: u.invite_n, own: u.invite_own ? "yes" : u.invite_wait ? "open" : "", gb: extraGb(u) } } : {}), badges: x.badges || {}, auto: x.auto || [], ...(x.tips ? { tips: x.tips } : {}), mod: x.mod || "", susp: x.susp === undefined ? null : x.susp,
@@ -31,7 +31,7 @@ export function personOf(u, x) {
 export async function peopleList(env) {
   const t = now();
   const list = await rows(env, `SELECT u.id, u.email, u.plan, u.used_bytes AS used, u.quota_bytes AS quota, u.created, u.polar_sub, u.sub_cents, u.sub_currency, u.plan_until,
-      u.plan_ends, u.over_since, u.invite_n, u.invite_own, u.invite_wait, u.discord_name, u.discord_id, u.discord_made, u.gift_gb, u.gift_until, p.created AS pcreated, p.handle, p.name, p.avatar, p.listed, p.counts,
+      u.plan_ends, u.paid_due, u.over_since, u.invite_n, u.invite_own, u.invite_wait, u.discord_name, u.discord_id, u.discord_made, u.gift_gb, u.gift_until, p.created AS pcreated, p.handle, p.name, p.avatar, p.listed, p.counts,
       (SELECT MAX(last_seen) FROM sessions s WHERE s.user_id = u.id) AS seen,
       (SELECT COUNT(*) FROM follows f WHERE f.followee = u.id) AS followers,
       (SELECT COUNT(*) FROM shares s WHERE s.user_id = u.id AND (s.expires = 0 OR s.expires > ?)) AS links

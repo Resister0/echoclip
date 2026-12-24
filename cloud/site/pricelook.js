@@ -4,18 +4,21 @@
 // together. buyplan.js says each step with the event "ec-look".
 
 /// parts that only count when they're pressed: a mouse resting on "Yearly" says nothing
-const PRESSED = new Set(["quarter", "yearly", "tip", "tip-top"]);
+const PRESSED = new Set(["monthly", "quarter", "yearly", "room", "tip", "tip-top"]);
 /// how many seconds somebody has to be on the page for each of the three
 const STAYS = [["t-10", 10], ["t-30", 30], ["t-120", 120]];
 
 /// Where a visit came from: one word out of the list, never the address itself. search = the page's own ?...
 export function fromOf(ref, search, host) {
   const q = new URLSearchParams(search);
-  if (q.get("from") === "echo") return "from-echo";
+  if (q.get("from") === "echo") return "from-echo";   // "See plans" in Echo
   if (q.has("buy")) return "from-buy";
   let u; try { u = new URL(ref); } catch { return "from-direct"; }
   if (u.hostname.replace(/^www\./, "") !== host.replace(/^www\./, "")) return "from-web";
   const p = u.pathname.replace(/^\/[a-z]{2}(?=\/|$)/, "").replace(/\.html$/, "") || "/";
+  if (p === "/auth/hand") return "from-echo";   // Echo opened it signed in (hand.js)
+  if (p === "/pricing") return "from-direct";   // the same page in another language: site.js went on to the picked one, where they came from is lost
+  if (p === "/change-plan") return "from-change";
   if (p === "/") return "from-home";
   if (/^\/(vs-|medal-alternatives|compare)/.test(p)) return "from-compare";
   if (/^\/[sa]\//.test(p)) return "from-link";
@@ -29,7 +32,7 @@ export function fromOf(ref, search, host) {
 export function listOf(seen, done) {
   const all = [...seen];
   if (all.some((k) => /^plan-(50|250|500|1000)$|^get-/.test(k))) all.push("any-plan");
-  if (all.some((k) => k.startsWith("get-"))) all.push(...all.filter((k) => /^(x|from|sec|q)-|^(cmp|own-cloud|how|quarter|yearly)$/.test(k)).map((k) => "b-" + k));
+  if (all.some((k) => k.startsWith("get-"))) all.push(...all.filter((k) => /^(x|from|sec|q)-|^(cmp|own-cloud|how|early|room|monthly|quarter|yearly)$/.test(k)).map((k) => "b-" + k));
   const out = [...new Set(all)].filter((k) => !done.has(k));
   out.forEach((k) => done.add(k));
   return out;

@@ -47,6 +47,19 @@ fn default_id() -> String {
     cpal::default_host().default_output_device().and_then(|d| d.name().ok()).unwrap_or_default()
 }
 
+/// The device desktop sound is recorded from at this moment, "" = the default one. A new default is taken over up to 13 s later
+/// (capture.rs `device_changed`), and until then what plays on the old one is in the recording
+#[cfg(windows)]
+pub(super) fn recorded() -> String {
+    let open = super::audio::CAP_DEV.lock().unwrap()[0].clone();
+    still(desktop(), open, &default_id())
+}
+/// By name only when it has to be: two devices can have the same name, the default one is known by its id
+#[cfg_attr(not(windows), allow(dead_code))]
+fn still(picked: String, open: String, default: &str) -> String {
+    if !picked.is_empty() || open.is_empty() || open == default { picked } else { open }
+}
+
 /// Is voice chat on another device than the one desktop sound is recorded from? None = voice chat goes by app.
 pub(super) fn voice_off() -> Option<bool> {
     let v = voice();
@@ -78,16 +91,12 @@ fn short(name: &str) -> String {
     format!("{}…", n.chars().take(39).collect::<String>().trim_end())
 }
 
-/// Linux: what parec records for a device - the default's monitor for "", the chosen sink's, None when it's gone
-/// (desktop sound then takes the default; a voice chat device stays silent - the default would double the desktop)
+/// Linux: what parec records for a device - the default's monitor for "", the chosen sink's, None when it's gone (linuxdev.rs decides
+/// what then)
 #[cfg(target_os = "linux")]
 pub(super) fn linux_monitor(sink: &str) -> Option<String> {
     let sinks = if sink.is_empty() { vec![] } else { parse_sinks(&pactl(&["list", "sinks"])) };
-    let m = monitor_of(sink, &sinks);
-    if m.is_none() {
-        log_line(&format!("audio: output device '{sink}' isn't there now"));
-    }
-    m
+    monitor_of(sink, &sinks)
 }
 
 #[allow(dead_code)] // Linux only (tests everywhere)
@@ -131,6 +140,15 @@ fn parse_sinks(text: &str) -> Vec<(String, String)> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn apps_are_compared_with_the_device_that_is_recorded() {
+        let f = |picked: &str, open: &str, default| still(picked.into(), open.into(), default);
+        assert_eq!(f("", "Speakers", "Speakers"), "", "the default, by its id");
+        assert_eq!(f("", "Speakers", "Headset"), "Speakers", "the headset is the default since a moment, the speakers are still recorded");
+        assert_eq!(f("", "", "Headset"), "", "nothing is open");
+        assert_eq!(f("Monitor", "Speakers", "Headset"), "Monitor", "picked in Settings");
+    }
 
     #[test]
     fn sinks_are_read_from_pactl() {

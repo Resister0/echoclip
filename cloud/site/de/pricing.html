@@ -95,7 +95,7 @@
 <div class="ec-phead">
 <div>
 <h1>Echo Premium</h1>
-<p class="sub">Mit einem Plan kannst du deinen Links Namen geben, sie mit einem Passwort schützen und ihre Aufrufe pro Tag sehen, deiner Profilseite einen eigenen Look geben, und du bekommst mehr Platz in Echo Cloud. Jedes Konto startet mit 5 GB kostenlos: Sichere deine Clips, hab sie auf jedem PC dabei und teile Links, die direkt in Discord laufen. Einen Plan bekommst du hier oder in Echo.</p>
+<p class="sub">Mit einem Plan kannst du deinen Links Namen geben, sie mit einem Passwort schützen und ihre Aufrufe pro Tag sehen, deiner Profilseite einen eigenen Look geben, und du bekommst mehr Platz in Echo Cloud. Jedes Konto startet mit 5 GB kostenlos: Sichere deine Clips, hab sie auf jedem PC dabei und teile Links, die direkt in Discord laufen.</p>
 <p class="sub">Die meisten brauchen das nicht. Hol es dir für die Extras, wenn deine 5 GB voll sind oder um Echo zu unterstützen.</p>
 </div>
 <!-- 19 Dec 2026: the tip in the empty space by the heading, apart from the plans so it isn't read as one of them -->
@@ -107,7 +107,7 @@
 </div>
 </div>
 <div aria-label="Abrechnungszeitraum" class="toggle" role="group">
-<button aria-pressed="false" data-int="month" type="button">Monatlich</button>
+<button aria-pressed="false" data-int="month" data-look="monthly" type="button">Monatlich</button>
 <button aria-pressed="true" class="on" data-int="quarter" data-look="quarter" type="button">3 Monate</button>
 <button aria-pressed="false" data-int="year" data-look="yearly" type="button">Jährlich <em>2 Monate gratis</em></button>
 </div>
@@ -133,14 +133,14 @@
 <div class="price" data-month="€9.95" data-quarter="€27.95" data-year="€95.95">€27.95 <small>alle 3 Monate</small><span class="per">€9.32 im Monat</span></div>
 <ul><li>Alles aus dem Gratis-Plan</li><li>Etwa 280 Stunden Clips</li><li>Alle Extras von unten</li><li>Jederzeit kündbar</li></ul>
 <a class="btn btn--secondary ec-buy" href="/signin?next=%2Fpricing%3Fbuy%3D500-quarter">500 GB holen</a></div>
-<button aria-controls="plan-1000" aria-expanded="false" class="ec-room" type="button">Mehr Platz nötig? <svg aria-hidden="true" class="chev" viewbox="0 0 12 12"><path d="M3 4.5l3 3 3-3" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5"></path></svg></button>
+<button aria-controls="plan-1000" aria-expanded="false" class="ec-room" data-look="room" type="button">Mehr Platz nötig? <svg aria-hidden="true" class="chev" viewbox="0 0 12 12"><path d="M3 4.5l3 3 3-3" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5"></path></svg></button>
 <div class="plan" data-gb="1000" data-look="plan-1000" hidden="" id="plan-1000"><div class="tag"></div><h3>1 TB</h3>
 <div class="price" data-month="€19" data-quarter="€53.95" data-year="€189">€53.95 <small>alle 3 Monate</small><span class="per">€17.98 im Monat</span></div>
 <ul><li>Alles aus dem Gratis-Plan</li><li>Etwa 560 Stunden Clips</li><li>Alle Extras von unten</li><li>Jederzeit kündbar</li></ul>
 <a class="btn btn--secondary ec-buy" href="/signin?next=%2Fpricing%3Fbuy%3D1000-quarter">1 TB holen</a></div>
 </div>
 <!-- the badge as it looks on a profile (badges.js). planprice.js takes the line away once the day is over -->
-<p class="ec-early" id="early-line"><span aria-hidden="true" class="bd medal t3" style="--b:#d8901f;--s:30px"><span class="m"><svg stroke-width="2" viewbox="0 0 24 24"><path d="M7 4h10l4 5-9 11L3 9z M3 9h18 M12 20L8.5 9 10 4 M12 20l3.5-11L14 4"></path></svg></span></span><span>Hol dir vor dem 1. Juli 2027 einen Plan, dann behältst du das Early-Premium-Abzeichen für immer.</span></p>
+<p class="ec-early" data-look="early" id="early-line"><span aria-hidden="true" class="bd medal t3" style="--b:#d8901f;--s:30px"><span class="m"><svg stroke-width="2" viewbox="0 0 24 24"><path d="M7 4h10l4 5-9 11L3 9z M3 9h18 M12 20L8.5 9 10 4 M12 20l3.5-11L14 4"></path></svg></span></span><span>Hol dir vor dem 1. Juli 2027 einen Plan, dann behältst du das Early-Premium-Abzeichen für immer.</span></p>
 <p class="ec-buymsg" hidden="" id="buy-msg" role="alert"></p>
 <p class="fine" data-look="own-cloud" style="margin-top:28px;font-size:15px;color:var(--muted)">Willst du nichts zahlen? Echo sichert auch kostenlos in Google Drive, MEGA, pCloud, Filen, auf deinem eigenen Server oder einem NAS.
       Alles funktioniert, außer Share-Links, die in Discord laufen. <a href="/de/#storage">Sieh dir deine Optionen an</a>.</p>
@@ -152,16 +152,30 @@
 <div class="wrap">
 <h2>Was jeder bezahlte Plan dazugibt</h2>
 <p class="sub">Jeder Plan hat all das, egal wie oft du zahlst. Nur der Speicherplatz ist verschieden.</p>
-<div class="grid">
-<div class="card" data-look="x-name"><h3>Ein Name für deinen Link</h3><p>echoclip.link/s/my-ace statt eines zufälligen Codes.</p></div>
-<div class="card" data-look="x-private"><h3>Private Links</h3><p>Leg ein Passwort fest oder eine Anzahl Aufrufe, nach der der Link nicht mehr funktioniert. Alben können auch ein Passwort bekommen und einen eigenen Namen und ein eigenes Bild.</p></div>
-<div class="card" data-look="x-numbers"><h3>Zahlen zu jedem Clip</h3><p>Aufrufe pro Tag und woher die Leute kamen.</p></div>
-<div class="card" data-look="x-1440"><h3>Links in 1440p</h3><p>Clips, die in 1440p oder mehr aufgenommen sind, bleiben so in Echo Cloud, statt 1080p. Einschalten in Echo: Einstellungen → Cloud → 1440p in Echo Cloud.</p></div>
-<div class="card" data-look="x-look"><h3>Eine Seite, die zu dir passt</h3><p>Ein Hintergrund aus einem deiner Clips oder ein Bild, ein Banner, das auch bei deinen Links in Discord erscheint, und ein bewegtes Profilbild.</p></div>
-<div class="card" data-look="x-page"><h3>Mehr auf deiner Seite</h3><p>Das Echo-Premium-Abzeichen, auch neben deinen Kommentaren, und eins, das deine Jahre zählt. Links zu Twitch, YouTube und mehr, Beste Momente und Setup und 12 angeheftete Clips statt 6. Dein Link zu Twitch oder YouTube kann auch ein Button unter den Clips sein, die du auf Discord teilst.</p></div>
-<div class="card" data-look="x-frame"><h3>Rahmen und Leuchten</h3><p>Ein Rahmen um dein Bild, der auch neben deinen Kommentaren zu sehen ist, dazu Leuchten und bewegte Effekte auf deiner Seite.</p></div>
-<div class="card" data-look="x-song"><h3>Dein eigener Song</h3><p>Lade eine MP3 oder WAV bis 15 MB auf deine Seite. Ohne Plan kannst du einen Song von Spotify, SoundCloud oder YouTube verlinken.</p></div>
-<div class="card" data-look="x-role"><h3>Eine Rolle auf Discord</h3><p>Verbinde Discord in den Einstellungen dieser Website und du bekommst die Rolle Echo Premium auf dem Server von Echo.</p></div>
+<div class="xt">
+<img alt="" class="xt__pic" data-look="x-pic-page" height="840" loading="lazy" src="/img/premium-page.webp" width="1179"/>
+<div><h3>Deine Seite</h3>
+<ul class="pk">
+<li data-look="x-look"><svg aria-hidden="true" viewbox="0 0 24 24"><path d="M5 4h14a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2z M3 15l5-5 4 4 3-3 6 6"></path></svg><div><h4>Eine Seite, die zu dir passt</h4><p>Ein Hintergrund aus einem deiner Clips oder ein Bild, ein Banner, das auch bei deinen Links in Discord erscheint, und ein bewegtes Profilbild.</p></div></li>
+<li data-look="x-frame"><svg aria-hidden="true" viewbox="0 0 24 24"><path d="M12 3a9 9 0 1 0 0 18c.9 0 1.5-.7 1.5-1.5 0-.4-.2-.8-.4-1.1-.3-.3-.4-.6-.4-1 0-.8.7-1.5 1.5-1.5H16a5 5 0 0 0 5-5c0-4.4-4-7.9-9-7.9z M7.5 11h.1 M10 7.5h.1 M14.5 7.5h.1 M17 11h.1"></path></svg><div><h4>Rahmen und Leuchten</h4><p>Ein Rahmen um dein Bild, der auch neben deinen Kommentaren zu sehen ist, dazu Leuchten und bewegte Effekte auf deiner Seite.</p></div></li>
+<li data-look="x-page"><svg aria-hidden="true" viewbox="0 0 24 24"><path d="M4 5h16a1.5 1.5 0 0 1 1.5 1.5v11A1.5 1.5 0 0 1 20 19H4a1.5 1.5 0 0 1-1.5-1.5v-11A1.5 1.5 0 0 1 4 5z M9 12a2 2 0 1 0 0-4 2 2 0 0 0 0 4z M5.8 16c.6-1.6 1.8-2.3 3.2-2.3s2.6.7 3.2 2.3 M15 9.5h3.5 M15 13h2.5"></path></svg><div><h4>Mehr auf deiner Seite</h4><p>Links zu Twitch, YouTube und mehr, Beste Momente und Setup und 12 angeheftete Clips statt 6.</p></div></li>
+<li data-look="x-song"><svg aria-hidden="true" viewbox="0 0 24 24"><path d="M9 18V5l12-2v13 M6 15a3 3 0 1 0 0 6a3 3 0 1 0 0-6z M18 13a3 3 0 1 0 0 6a3 3 0 1 0 0-6z"></path></svg><div><h4>Dein eigener Song</h4><p>Lade eine MP3 oder WAV bis 15 MB auf deine Seite.</p></div></li>
+<li data-look="x-badge"><svg aria-hidden="true" viewbox="0 0 24 24"><path d="M7 4h10l4 5-9 11L3 9z M3 9h18 M12 20L8.5 9 10 4 M12 20l3.5-11L14 4"></path></svg><div><h4>Das Echo-Premium-Abzeichen</h4><p>Es steht auf deiner Seite und neben deinen Kommentaren. Ein weiteres zählt deine Jahre.</p></div></li>
+<li data-look="x-role"><svg aria-hidden="true" viewbox="0 0 24 24"><path d="M8 9h.1M16 9h.1 M5 5h14a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2h-5l-4 3v-3H5a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2z"></path></svg><div><h4>Eine Rolle auf Discord</h4><p>Verbinde Discord in den Einstellungen dieser Website und du bekommst die Rolle Echo Premium auf dem Server von Echo.</p></div></li>
+</ul>
+</div>
+</div>
+<div class="xt xt--r">
+<img alt="" class="xt__pic" data-look="x-pic-links" height="598" loading="lazy" src="/img/premium-links.webp" width="1037"/>
+<div><h3>Deine Links</h3>
+<ul class="pk">
+<li data-look="x-name"><svg aria-hidden="true" viewbox="0 0 24 24"><path d="M10 14a4 4 0 0 0 5.66 0l3-3a4 4 0 0 0-5.66-5.66l-1 1 M14 10a4 4 0 0 0-5.66 0l-3 3a4 4 0 0 0 5.66 5.66l1-1"></path></svg><div><h4>Ein Name für deinen Link</h4><p>echoclip.link/s/my-ace statt eines zufälligen Codes.</p></div></li>
+<li data-look="x-private"><svg aria-hidden="true" viewbox="0 0 24 24"><path d="M6.5 11h11A1.5 1.5 0 0 1 19 12.5v7a1.5 1.5 0 0 1-1.5 1.5h-11A1.5 1.5 0 0 1 5 19.5v-7A1.5 1.5 0 0 1 6.5 11z M8 11V7.5a4 4 0 0 1 8 0V11"></path></svg><div><h4>Private Links</h4><p>Leg ein Passwort fest oder eine Anzahl Aufrufe, nach der der Link nicht mehr funktioniert. Alben können auch ein Passwort bekommen und einen eigenen Namen und ein eigenes Bild.</p></div></li>
+<li data-look="x-numbers"><svg aria-hidden="true" viewbox="0 0 24 24"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z M12 9a3 3 0 1 0 0 6a3 3 0 1 0 0-6z"></path></svg><div><h4>Zahlen zu jedem Clip</h4><p>Aufrufe pro Tag und woher die Leute kamen.</p></div></li>
+<li data-look="x-1440"><svg aria-hidden="true" viewbox="0 0 24 24"><path d="M6 19.5A8.5 8.5 0 1 1 18 19.5 M12 13.5l3.5-3.5 M12 7.9V6.7 M7.15 10.7l-1.04-.6 M16.85 10.7l1.04-.6"></path></svg><div><h4>Links in 1440p</h4><p>Clips, die in 1440p oder mehr aufgenommen sind, bleiben so in Echo Cloud, statt 1080p.</p></div></li>
+<li data-look="x-button"><svg aria-hidden="true" viewbox="0 0 24 24"><path d="M7 17L17 7M8 7h9v9"></path></svg><div><h4>Ein Button in Discord</h4><p>Dein Link zu Twitch oder YouTube kann auch ein Button unter den Clips sein, die du auf Discord teilst.</p></div></li>
+</ul>
+</div>
 </div>
 </div>
 </section>

@@ -219,7 +219,7 @@ impl Recorder {
             guess.borrow_mut().again();
             let room = plan.map(|p| p.room.to_string());
             match &room { Some(r) => c.args(["-moov_size", r]), None => c.args(["-movflags", "+faststart"]) };
-            c.args(["-f", "mp4"]).arg(&tmp).stderr(Stdio::null());
+            c.args(["-f", "mp4"]).arg(&tmp);
             // the parts start with ffmpeg's first bytes (an older copy must be gone before that)
             let _ = fs::remove_file(&tmp);
             let up: std::cell::RefCell<Option<super::partup::PartUp>> = Default::default();

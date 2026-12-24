@@ -1653,6 +1653,7 @@
   "More from {}": "Další od: {}",
   "More people": "Další lidé",
   "More room: 250 GB, 500 GB or 1 TB.": "Více místa: 250 GB, 500 GB nebo 1 TB.",
+  "More room: 50 GB, 250 GB, 500 GB or 1 TB.": "Více místa: 50 GB, 250 GB, 500 GB nebo 1 TB.",
   "More with Echo Premium": "Víc s Echo Premium",
   "More {}": "Další: {}",
   "Most clips per game": "Nejvíc klipů na hru",
@@ -1752,6 +1753,8 @@
   "New to Echo?": "Jsi v Echu nový?",
   "New uploads stop once it's full.": "Když je plný, nová nahrávání se zastaví.",
   "Newest": "Nejnovější",
+  "Most watched clip": "Nejsledovanější klip",
+  "Another clip": "Další klip",
   "Newest clip": "Nejnovější klip",
   "Newest first": "Nejnovější první",
   "Next": "Další",
@@ -4261,7 +4264,8 @@
   "Echo stays open and restarts by itself.": "Echo zůstane otevřené a restartuje se samo.",
   "Echo restarts for the update when your recording has stopped.": "Echo se kvůli aktualizaci restartuje, až nahrávání skončí.",
   "The update doesn't start on this PC. Echo stays on this version.": "Aktualizace se na tomto PC nespustí. Echo zůstává na této verzi.",
-  "The update couldn't be installed right now. Try again in a moment.": "Aktualizaci teď nešlo nainstalovat. Zkus to za chvíli znovu."
+  "The update couldn't be installed right now. Try again in a moment.": "Aktualizaci teď nešlo nainstalovat. Zkus to za chvíli znovu.",
+  "Recording in H.264": "Nahrává se v H.264"
  },
- "version": 32
+ "version": 36
 }

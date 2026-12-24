@@ -18,3 +18,7 @@ export function intervalOf(...from) {
   if (!told.has(said)) { told.add(said); console.log("polar: a plan with an interval we don't have:", said); }
   return null;
 }
+
+/// What stays of a plan each month, in cents: without the VAT (25 %, Denmark's) and Polar's fee on the whole price (5 %, 1.5 % more for most cards), and
+/// 0.50 for each payment, so a plan paid once a year loses that once a year. months = how long one payment lasts
+export const monthLeft = (cents, months) => Math.max(0, cents / 1.25 - cents * 0.065 - 50 / (months || 1));

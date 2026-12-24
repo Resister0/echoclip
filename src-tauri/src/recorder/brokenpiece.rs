@@ -10,14 +10,52 @@
 //! - the newest piece still being written already has its first packets on disk (ffmpeg writes them first)
 //! - a piece that starts right but breaks off later is kept: ffmpeg joins those up to where they end
 //!
+//! - a piece another program holds open for a moment (a virus scanner looks at every fresh file) can't be read, which says nothing about
+//!   what's in it: it's asked again for a second, and a running Record comes back to it (24 Dec 2026)
+//!
 //! Only what ffmpeg itself can't open is left out; nothing else about a save changes.
-use std::io::Read;
+use std::io::{ErrorKind, Read};
 use std::path::Path;
+use std::time::Duration;
 
 /// Whether a buffer piece starts like MPEG-TS or Matroska
-pub(super) fn piece_opens(path: &Path) -> bool {
+#[cfg(test)]
+fn piece_opens(path: &Path) -> bool {
     piece_starts(path).unwrap_or(false)
 }
+
+/// How long one save waits for held pieces, all of them together (a drive that dropped out holds every one)
+pub(super) const PATIENCE: Duration = Duration::from_secs(1);
+
+/// `look` again while something holds the file, and `left` is used up along the way. A piece that's gone doesn't come back.
+fn patiently<T>(left: &mut Duration, look: impl Fn() -> std::io::Result<T>) -> std::io::Result<T> {
+    let step = Duration::from_millis(100);
+    loop {
+        match look() {
+            Err(e) if e.kind() != ErrorKind::NotFound && !left.is_zero() => {
+                std::thread::sleep(step);
+                *left = left.saturating_sub(step);
+            }
+            r => return r,
+        }
+    }
+}
+
+/// Can a save use this piece?
+pub(super) fn usable(path: &Path, left: &mut Duration) -> bool {
+    patiently(left, || piece_starts(path)).unwrap_or(false)
+}
+
+/// The whole piece, also when it's held for a moment
+pub(super) fn read(path: &Path) -> std::io::Result<Vec<u8>> {
+    patiently(&mut { PATIENCE }, || std::fs::read(path))
+}
+
+/// It's there and can't be read right now
+pub(super) fn is_held(path: &Path) -> bool {
+    piece_starts(path).is_err_and(|e| e.kind() != ErrorKind::NotFound)
+}
+
 /// The same, with "can't be read right now" (a drive that dropped out, a file somebody else holds open) as an error
 pub(super) fn piece_starts(path: &Path) -> std::io::Result<bool> {
     let mut head = [0u8; 189];
@@ -96,7 +134,37 @@ fn pes_id(pk: &[u8; 188]) -> Option<u8> {
 
 #[cfg(test)]
 pub(super) mod tests {
-    use super::{cut_in_first_picture, only_sound, piece_opens};
+    use super::{cut_in_first_picture, is_held, only_sound, patiently, piece_opens, usable, Duration, ErrorKind, PATIENCE};
+
+    #[test]
+    fn a_held_piece_is_asked_again_and_a_broken_one_isnt() {
+        // let go of after three looks
+        let looks = std::cell::Cell::new(0);
+        let look = || {
+            looks.set(looks.get() + 1);
+            if looks.get() < 4 { Err(std::io::Error::from(ErrorKind::PermissionDenied)) } else { Ok(true) }
+        };
+        let mut left = PATIENCE;
+        assert!(patiently(&mut left, look).unwrap());
+        assert_eq!(left, Duration::from_millis(700));
+        // a whole buffer on a drive that dropped out: a second in all, not one for each piece
+        let t = std::time::Instant::now();
+        for _ in 0..200 {
+            assert!(patiently(&mut left, || Err::<bool, _>(std::io::Error::from(ErrorKind::PermissionDenied))).is_err());
+        }
+        assert!(t.elapsed() < Duration::from_secs(5));
+        // empty, broken or gone: no waiting
+        let empty = std::env::temp_dir().join(format!("echo-heldpiece-{}.ts", std::process::id()));
+        std::fs::write(&empty, []).unwrap();
+        let mut left = PATIENCE;
+        assert!(!usable(&empty, &mut left) && !is_held(&empty));
+        let gone = std::path::Path::new("/no/such/piece.ts");
+        assert!(!usable(gone, &mut left) && !is_held(gone));
+        assert_eq!(left, PATIENCE);
+        // a folder in its place can't be read, like a file another program has open
+        assert!(is_held(&std::env::temp_dir()));
+        let _ = std::fs::remove_file(empty);
+    }
 
     /// A packet that starts a frame of stream `sid`
     fn pes(sid: u8) -> [u8; 188] {

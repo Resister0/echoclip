@@ -107,6 +107,12 @@ export async function supporterOf(env, user, mail) {
   return { on: !!user.polar_sub && !over, since, early: since > 0 && since < EARLY_SUPPORT, years: yearsOf(paidMonths(pays)) };
 }
 
+/// The badges that come with a plan, the ones that stay first: what somebody has right after paying or switching
+export function planBadges(sup, B) {
+  return ["early_premium", "years", "premium"].filter((k) => ({ early_premium: sup.early, years: sup.years > 0, premium: sup.on })[k] && B.defs[k])
+    .map((k) => ({ id: k, name: B.defs[k].name, about: B.defs[k].about, icon: B.defs[k].icon, color: B.defs[k].color, look: `${badgeClass(B.defs[k], true)} shine`, ...(B.defs[k].shape === "pic" && B.defs[k].pic ? { pic: B.defs[k].pic } : {}) }));
+}
+
 /// Has the Tester badge (given on the admin page, by a moderator, or by the Tester role on Discord). Testers get Echo
 /// Premium's profile extras while they have it (21 Dec 2026).
 export async function isTester(env, userId) {
@@ -240,27 +246,18 @@ export function badgeHtml(m, premiumSince, created) {
 /// made the badge the box the fixed tip counted from, so the tip was squeezed to one word per line.
 export const BADGE_TIP_CSS = `.bd .tip{position:absolute;left:50%;bottom:calc(100% + 13px);transform:translate(-50%,8px) scale(.94);transform-origin:50% 100%;display:flex;gap:12px;align-items:center;width:max-content;max-width:270px;padding:12px 16px 12px 12px;border-radius:14px;background:linear-gradient(155deg,color-mix(in srgb,var(--b) 24%,#1c1c20),#17171a 62%);border:1px solid color-mix(in srgb,var(--b) 45%,#ffffff1c);box-shadow:0 14px 34px #000b,0 0 30px color-mix(in srgb,var(--b) 28%,transparent);font-size:12.5px;line-height:1.4;color:#b8b8c0;text-align:left;font-weight:400;letter-spacing:0;white-space:normal;opacity:0;pointer-events:none;transition:opacity .16s,transform .26s cubic-bezier(.2,1.45,.4,1);z-index:5}.bd .tip:after{content:"";position:absolute;left:50%;top:100%;width:11px;height:11px;background:#17171a;border:solid color-mix(in srgb,var(--b) 45%,#ffffff1c);border-width:0 1px 1px 0;transform:translate(-50%,-6px) rotate(45deg)}.bd .tip b{display:block;color:#f5f5f7;font-weight:650;font-size:15px}.bd .tip em{display:block;margin-top:5px;font-style:normal;font-size:11px;font-weight:600;letter-spacing:.03em;color:color-mix(in srgb,var(--b) 55%,#e4e4ea)}.bd .ti{flex:none;width:42px;height:42px;display:block;--s:42px}.bd:hover .tip,.bd:focus-visible .tip{opacity:1;transform:translate(-50%,0) scale(1)}@media(hover:none){.bd:focus .tip{opacity:1;transform:translate(-50%,0) scale(1)}}@media(max-width:600px){.bd,.bd:hover,.bd:focus-visible,.bds,.nm.low.dsc .bds{transform:none}.bd .tip{position:fixed;left:16px;right:16px;bottom:16px;width:auto;max-width:none;transform:translateY(12px);z-index:60}.bd .tip:after{display:none}.bd:hover .tip,.bd:focus .tip{transform:none}}.bd:focus-visible{outline:2px solid var(--pc,#a78bfa);outline-offset:2px}.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}`;
 
-/// order.paid / order.refunded of Polar. only plans count.
-export async function orderEvent(env, type, o, scramble) {
-  const meta = (o.product && o.product.metadata) || {};
-  if (!(Number(meta.quota_gb) > 0)) return false;
-  const id = String(o.id || "");
-  if (!id) return false;
-  if (type === "order.refunded") {
-    const back = Number(o.refunded_amount) || 0, total = Number(o.net_amount ?? o.total_amount) || 0;
-    if (o.status === "refunded" || back >= total) await env.DB.prepare("UPDATE supporters SET gone = 1 WHERE id = ?").bind(id).run();
-    return true;
-  }
-  if (type !== "order.paid") return false;
-  const cents = Number(o.net_amount ?? o.total_amount) || 0;
-  if (cents <= 0) return false;
-  const c = o.customer || {}, uid = c.external_id || (o.metadata && o.metadata.echo_user) || null;
-  const mail = c.email ? await scramble(String(c.email)) : "";
-  const months = MONTHS[intervalOf(o.product, o.subscription)] || 0;
-  const at = Math.floor(Date.parse(o.created_at || "") / 1000) || now();
-  const r = await env.DB.prepare("INSERT OR IGNORE INTO supporters (id, user_id, mail, cents, currency, at, months) VALUES (?, ?, ?, ?, ?, ?, ?)")
-    .bind(id, uid, mail, cents, String(o.currency || "eur").toUpperCase(), at, months).run();
-  // the first payment of a plan, not a renewal, and only once when Polar sends it twice
+/// order.paid / order.refunded of Polar, only plans count. uid = the account it belongs to (polarhook.js). "first" = the first payment of a plan,
+/// "refunded" = all of it went back. A refund whose payment never arrived leaves its row too, so the late payment doesn't count after it
+export async function orderEvent(env, type, o, scramble, uid = null) {
+  const meta = (o.product && o.product.metadata) || {}, id = String(o.id || "");
+  if (!(Number(meta.quota_gb) > 0) || !id || !["order.paid", "order.refunded"].includes(type)) return false;
+  const cents = Number(o.net_amount ?? o.total_amount) || 0, back = type === "order.refunded";
+  if (cents <= 0 || (back && o.status !== "refunded" && (Number(o.refunded_amount) || 0) < cents)) return false;
+  const mail = o.customer && o.customer.email ? await scramble(String(o.customer.email)) : "";
+  const r = await env.DB.prepare(`INSERT INTO supporters (id, user_id, mail, cents, currency, at, months, gone) VALUES (?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT (id) DO ${back ? "UPDATE SET gone = 1" : "NOTHING"}`)
+    .bind(id, uid, mail, cents, String(o.currency || "eur").toUpperCase(), Math.floor(Date.parse(o.created_at || "") / 1000) || now(), MONTHS[intervalOf(o.product, o.subscription)] || 0, back ? 1 : 0).run();
+  if (back) return "refunded";
+  // not a renewal, and only once when Polar sends it twice
   return r.meta && r.meta.changes && o.billing_reason === "subscription_create" ? "first" : true;
 }
 

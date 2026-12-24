@@ -95,7 +95,7 @@
 <div class="ec-phead">
 <div>
 <h1>Echo Premium</h1>
-<p class="sub">Ar plānu vari dot savām saitēm nosaukumus, aizsargāt tās ar paroli un redzēt to skatījumus dienā, piešķirt profila lapai savu izskatu, un Echo Cloud tev ir vairāk vietas. Katrs konts sāk ar 5 GB bez maksas: dublē savus klipus, turi tos katrā datorā un dalies ar saitēm, kas atskaņojas tieši Discord. Plānu vari iegādāties šeit vai Echo.</p>
+<p class="sub">Ar plānu vari dot savām saitēm nosaukumus, aizsargāt tās ar paroli un redzēt to skatījumus dienā, piešķirt profila lapai savu izskatu, un Echo Cloud tev ir vairāk vietas. Katrs konts sāk ar 5 GB bez maksas: dublē savus klipus, turi tos katrā datorā un dalies ar saitēm, kas atskaņojas tieši Discord.</p>
 <p class="sub">Lielākajai daļai cilvēku tas nav vajadzīgs. Iegādājies to papildinājumu dēļ, kad tavi 5 GB ir pilni, vai lai atbalstītu Echo.</p>
 </div>
 <!-- 19 Dec 2026: the tip in the empty space by the heading, apart from the plans so it isn't read as one of them -->
@@ -107,7 +107,7 @@
 </div>
 </div>
 <div aria-label="Maksājuma periods" class="toggle" role="group">
-<button aria-pressed="false" data-int="month" type="button">Mēnesim</button>
+<button aria-pressed="false" data-int="month" data-look="monthly" type="button">Mēnesim</button>
 <button aria-pressed="true" class="on" data-int="quarter" data-look="quarter" type="button">3 mēnešiem</button>
 <button aria-pressed="false" data-int="year" data-look="yearly" type="button">Gadam <em>2 mēneši bez maksas</em></button>
 </div>
@@ -133,14 +133,14 @@
 <div class="price" data-month="€9.95" data-quarter="€27.95" data-year="€95.95">€27.95 <small>ik pēc 3 mēnešiem</small><span class="per">€9.32 mēnesī</span></div>
 <ul><li>Viss, kas bezmaksas plānā</li><li>Apmēram 280 stundas klipu</li><li>Visi papildinājumi zemāk</li><li>Atcel, kad vēlies</li></ul>
 <a class="btn btn--secondary ec-buy" href="/signin?next=%2Fpricing%3Fbuy%3D500-quarter">Ņemt 500 GB</a></div>
-<button aria-controls="plan-1000" aria-expanded="false" class="ec-room" type="button">Vajag vairāk vietas? <svg aria-hidden="true" class="chev" viewbox="0 0 12 12"><path d="M3 4.5l3 3 3-3" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5"></path></svg></button>
+<button aria-controls="plan-1000" aria-expanded="false" class="ec-room" data-look="room" type="button">Vajag vairāk vietas? <svg aria-hidden="true" class="chev" viewbox="0 0 12 12"><path d="M3 4.5l3 3 3-3" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5"></path></svg></button>
 <div class="plan" data-gb="1000" data-look="plan-1000" hidden="" id="plan-1000"><div class="tag"></div><h3>1 TB</h3>
 <div class="price" data-month="€19" data-quarter="€53.95" data-year="€189">€53.95 <small>ik pēc 3 mēnešiem</small><span class="per">€17.98 mēnesī</span></div>
 <ul><li>Viss, kas bezmaksas plānā</li><li>Apmēram 560 stundas klipu</li><li>Visi papildinājumi zemāk</li><li>Atcel, kad vēlies</li></ul>
 <a class="btn btn--secondary ec-buy" href="/signin?next=%2Fpricing%3Fbuy%3D1000-quarter">Ņemt 1 TB</a></div>
 </div>
 <!-- the badge as it looks on a profile (badges.js). planprice.js takes the line away once the day is over -->
-<p class="ec-early" id="early-line"><span aria-hidden="true" class="bd medal t3" style="--b:#d8901f;--s:30px"><span class="m"><svg stroke-width="2" viewbox="0 0 24 24"><path d="M7 4h10l4 5-9 11L3 9z M3 9h18 M12 20L8.5 9 10 4 M12 20l3.5-11L14 4"></path></svg></span></span><span>Iegādājies plānu pirms 2027. gada 1. jūlija, un Early Premium nozīmīte tev paliks uz visiem laikiem.</span></p>
+<p class="ec-early" data-look="early" id="early-line"><span aria-hidden="true" class="bd medal t3" style="--b:#d8901f;--s:30px"><span class="m"><svg stroke-width="2" viewbox="0 0 24 24"><path d="M7 4h10l4 5-9 11L3 9z M3 9h18 M12 20L8.5 9 10 4 M12 20l3.5-11L14 4"></path></svg></span></span><span>Iegādājies plānu pirms 2027. gada 1. jūlija, un Early Premium nozīmīte tev paliks uz visiem laikiem.</span></p>
 <p class="ec-buymsg" hidden="" id="buy-msg" role="alert"></p>
 <p class="fine" data-look="own-cloud" style="margin-top:28px;font-size:15px;color:var(--muted)">Negribi maksāt? Echo bez maksas veido kopijas arī uz Google Drive, MEGA, pCloud, Filen, tavu serveri vai NAS.
       Strādā viss, izņemot saites, kas atskaņojas Discord. <a href="/lv/#storage">Skatīt iespējas</a>.</p>
@@ -152,16 +152,30 @@
 <div class="wrap">
 <h2>Ko pievieno katrs maksas plāns</h2>
 <p class="sub">Tas viss ir katrā plānā neatkarīgi no tā, cik bieži maksā. Atšķiras tikai vieta.</p>
-<div class="grid">
-<div class="card" data-look="x-name"><h3>Nosaukums tavai saitei</h3><p>echoclip.link/s/my-ace nejauša koda vietā.</p></div>
-<div class="card" data-look="x-private"><h3>Privātas saites</h3><p>Iestati paroli vai skatījumu skaitu, pēc kura saite beidz darboties. Arī albumiem var būt parole, savs nosaukums un attēls.</p></div>
-<div class="card" data-look="x-numbers"><h3>Skaitļi par katru klipu</h3><p>Skatījumi dienā un no kurienes cilvēki nāca.</p></div>
-<div class="card" data-look="x-1440"><h3>Saites 1440p</h3><p>Klipi, kas ierakstīti 1440p vai augstākā izšķirtspējā, tādi arī paliek Echo Cloud, nevis 1080p. Ieslēdz Echo: Iestatījumi → Mākonis → 1440p Echo Cloud.</p></div>
-<div class="card" data-look="x-look"><h3>Lapa, kas izskatās pēc tevis</h3><p>Fons no kāda tava klipa vai attēla, baneris, kas redzams arī pie tavām saitēm Discord, un kustīgs profila attēls.</p></div>
-<div class="card" data-look="x-page"><h3>Vairāk tavā lapā</h3><p>Echo Premium nozīmīte, arī blakus taviem komentāriem, un vēl viena, kas skaita tavus gadus. Saites uz Twitch, YouTube un citiem, Labākie brīži un Setup, un 12 piesprausti klipi 6 vietā. Tava Twitch vai YouTube saite var būt arī poga zem klipiem, ar kuriem dalies Discord.</p></div>
-<div class="card" data-look="x-frame"><h3>Rāmji un mirdzums</h3><p>Rāmis ap tavu attēlu, kas redzams arī pie taviem komentāriem, kā arī mirdzums un kustīgi efekti tavā lapā.</p></div>
-<div class="card" data-look="x-song"><h3>Tava dziesma</h3><p>Augšupielādē savā lapā MP3 vai WAV failu līdz 15 MB. Bez plāna vari pievienot saiti no Spotify, SoundCloud vai YouTube.</p></div>
-<div class="card" data-look="x-role"><h3>Loma Discord serverī</h3><p>Piesaisti Discord šīs vietnes iestatījumos, un tu saņemsi Echo Premium lomu Echo serverī.</p></div>
+<div class="xt">
+<img alt="" class="xt__pic" data-look="x-pic-page" height="840" loading="lazy" src="/img/premium-page.webp" width="1179"/>
+<div><h3>Tava lapa</h3>
+<ul class="pk">
+<li data-look="x-look"><svg aria-hidden="true" viewbox="0 0 24 24"><path d="M5 4h14a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2z M3 15l5-5 4 4 3-3 6 6"></path></svg><div><h4>Lapa, kas izskatās pēc tevis</h4><p>Fons no kāda tava klipa vai attēla, baneris, kas redzams arī pie tavām saitēm Discord, un kustīgs profila attēls.</p></div></li>
+<li data-look="x-frame"><svg aria-hidden="true" viewbox="0 0 24 24"><path d="M12 3a9 9 0 1 0 0 18c.9 0 1.5-.7 1.5-1.5 0-.4-.2-.8-.4-1.1-.3-.3-.4-.6-.4-1 0-.8.7-1.5 1.5-1.5H16a5 5 0 0 0 5-5c0-4.4-4-7.9-9-7.9z M7.5 11h.1 M10 7.5h.1 M14.5 7.5h.1 M17 11h.1"></path></svg><div><h4>Rāmji un mirdzums</h4><p>Rāmis ap tavu attēlu, kas redzams arī pie taviem komentāriem, kā arī mirdzums un kustīgi efekti tavā lapā.</p></div></li>
+<li data-look="x-page"><svg aria-hidden="true" viewbox="0 0 24 24"><path d="M4 5h16a1.5 1.5 0 0 1 1.5 1.5v11A1.5 1.5 0 0 1 20 19H4a1.5 1.5 0 0 1-1.5-1.5v-11A1.5 1.5 0 0 1 4 5z M9 12a2 2 0 1 0 0-4 2 2 0 0 0 0 4z M5.8 16c.6-1.6 1.8-2.3 3.2-2.3s2.6.7 3.2 2.3 M15 9.5h3.5 M15 13h2.5"></path></svg><div><h4>Vairāk tavā lapā</h4><p>Saites uz Twitch, YouTube un citiem, Labākie brīži un Setup, un 12 piesprausti klipi 6 vietā.</p></div></li>
+<li data-look="x-song"><svg aria-hidden="true" viewbox="0 0 24 24"><path d="M9 18V5l12-2v13 M6 15a3 3 0 1 0 0 6a3 3 0 1 0 0-6z M18 13a3 3 0 1 0 0 6a3 3 0 1 0 0-6z"></path></svg><div><h4>Tava dziesma</h4><p>Augšupielādē savā lapā MP3 vai WAV failu līdz 15 MB.</p></div></li>
+<li data-look="x-badge"><svg aria-hidden="true" viewbox="0 0 24 24"><path d="M7 4h10l4 5-9 11L3 9z M3 9h18 M12 20L8.5 9 10 4 M12 20l3.5-11L14 4"></path></svg><div><h4>Echo Premium nozīmīte</h4><p>Tā redzama tavā lapā un blakus taviem komentāriem. Vēl viena skaita tavus gadus.</p></div></li>
+<li data-look="x-role"><svg aria-hidden="true" viewbox="0 0 24 24"><path d="M8 9h.1M16 9h.1 M5 5h14a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2h-5l-4 3v-3H5a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2z"></path></svg><div><h4>Loma Discord serverī</h4><p>Piesaisti Discord šīs vietnes iestatījumos, un tu saņemsi Echo Premium lomu Echo serverī.</p></div></li>
+</ul>
+</div>
+</div>
+<div class="xt xt--r">
+<img alt="" class="xt__pic" data-look="x-pic-links" height="598" loading="lazy" src="/img/premium-links.webp" width="1037"/>
+<div><h3>Tavas saites</h3>
+<ul class="pk">
+<li data-look="x-name"><svg aria-hidden="true" viewbox="0 0 24 24"><path d="M10 14a4 4 0 0 0 5.66 0l3-3a4 4 0 0 0-5.66-5.66l-1 1 M14 10a4 4 0 0 0-5.66 0l-3 3a4 4 0 0 0 5.66 5.66l1-1"></path></svg><div><h4>Nosaukums tavai saitei</h4><p>echoclip.link/s/my-ace nejauša koda vietā.</p></div></li>
+<li data-look="x-private"><svg aria-hidden="true" viewbox="0 0 24 24"><path d="M6.5 11h11A1.5 1.5 0 0 1 19 12.5v7a1.5 1.5 0 0 1-1.5 1.5h-11A1.5 1.5 0 0 1 5 19.5v-7A1.5 1.5 0 0 1 6.5 11z M8 11V7.5a4 4 0 0 1 8 0V11"></path></svg><div><h4>Privātas saites</h4><p>Iestati paroli vai skatījumu skaitu, pēc kura saite beidz darboties. Arī albumiem var būt parole, savs nosaukums un attēls.</p></div></li>
+<li data-look="x-numbers"><svg aria-hidden="true" viewbox="0 0 24 24"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z M12 9a3 3 0 1 0 0 6a3 3 0 1 0 0-6z"></path></svg><div><h4>Skaitļi par katru klipu</h4><p>Skatījumi dienā un no kurienes cilvēki nāca.</p></div></li>
+<li data-look="x-1440"><svg aria-hidden="true" viewbox="0 0 24 24"><path d="M6 19.5A8.5 8.5 0 1 1 18 19.5 M12 13.5l3.5-3.5 M12 7.9V6.7 M7.15 10.7l-1.04-.6 M16.85 10.7l1.04-.6"></path></svg><div><h4>Saites 1440p</h4><p>Klipi, kas ierakstīti 1440p vai augstākā izšķirtspējā, tādi arī paliek Echo Cloud, nevis 1080p.</p></div></li>
+<li data-look="x-button"><svg aria-hidden="true" viewbox="0 0 24 24"><path d="M7 17L17 7M8 7h9v9"></path></svg><div><h4>Poga Discord</h4><p>Tava Twitch vai YouTube saite var būt arī poga zem klipiem, ar kuriem dalies Discord.</p></div></li>
+</ul>
+</div>
 </div>
 </div>
 </section>

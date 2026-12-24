@@ -6,7 +6,8 @@
 //!
 //! Who else meets it (STANDARDS K7): a PC that slept or has no processor time left wakes the timing thread late too, so
 //! that isn't called the drive; a virus scan that only holds ffmpeg lets my file through; a slow hard disk needs 0.1-0.3 s
-//! for the file, not 0.7. Nothing is switched by itself. Server switch `off:drive_check`.
+//! for the file, not 0.7. Nothing is switched by itself here; drivewait.rs lets the recorder wait for the drive on the same proof. Server
+//! switch `off:drive_check`.
 
 use super::{log_line, now_ms, AUDIO_WROTE_AT};
 use std::io::Write;
@@ -27,6 +28,8 @@ const ON_MS: u64 = 1000;
 const DRIVE_MS: u64 = 700;
 /// one test at most in this time: a drive in trouble gets no extra work from me
 const REST: Duration = Duration::from_secs(30);
+/// but a stop this long is looked at again: whether the recorder may wait for it hangs on it (drivewait.rs)
+const LONG_MS: u64 = 5000;
 const HOUR_MS: u64 = 3_600_000;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -39,6 +42,11 @@ enum Cause {
     Ffmpeg,
     /// it was over before the test could say anything
     Unclear,
+}
+
+/// the test file waits (or waited) `test` ms, and the PC itself went on
+pub(super) fn drive_waits(test: u64, late: u64) -> bool {
+    judge(test, late, 0) == Cause::Drive
 }
 
 /// `test` = the file's time, `late` = the worst wait of the sleeping thread meanwhile, `after` = how long ffmpeg stood on
@@ -97,16 +105,20 @@ pub fn take_report() -> String {
     STOPS.lock().map(|mut s| s.report()).unwrap_or_default()
 }
 
-/// how long `write` took, and how late a thread that only sleeps woke up at worst in that time (ms)
-fn timed(write: impl FnOnce() -> std::io::Result<()>) -> Option<(u64, u64)> {
+/// how long `write` took, and how late a thread that only sleeps woke up at worst in that time (ms). That thread calls `look` with both
+/// numbers so far each time it wakes up
+fn timed(write: impl FnOnce() -> std::io::Result<()>, look: impl Fn(u64, u64) + Send + 'static) -> Option<(u64, u64)> {
     let done = Arc::new(AtomicBool::new(false));
     let d = done.clone();
     let sleeper = std::thread::spawn(move || {
-        let (nap, mut late) = (Duration::from_millis(50), Duration::ZERO);
+        let (began, nap, mut late) = (Instant::now(), Duration::from_millis(50), Duration::ZERO);
         while !d.load(Ordering::Relaxed) {
             let t = Instant::now();
             std::thread::sleep(nap);
             late = late.max(t.elapsed().saturating_sub(nap));
+            if !d.load(Ordering::Relaxed) {
+                look(began.elapsed().as_millis() as u64, late.as_millis() as u64);
+            }
         }
         late.as_millis() as u64
     });
@@ -138,11 +150,11 @@ pub(super) fn watch(stop: Arc<AtomicBool>, dir: PathBuf) {
         while !stop.load(Ordering::Relaxed) {
             std::thread::sleep(LOOK);
             let before = still();
-            if before < STILL_MS || OFF.load(Ordering::Relaxed) || last.is_some_and(|t| t.elapsed() < REST) {
+            if before < STILL_MS || OFF.load(Ordering::Relaxed) || last.is_some_and(|t| t.elapsed() < REST && before < LONG_MS) {
                 continue;
             }
             last = Some(Instant::now());
-            let Some((test, late)) = timed(|| test_file(&dir)) else { continue };
+            let Some((test, late)) = timed(|| test_file(&dir), super::drivewait::look) else { continue };
             let t = Instant::now();
             while !stop.load(Ordering::Relaxed) && still() >= STILL_MS && t.elapsed() < REST {
                 std::thread::sleep(Duration::from_millis(100));
@@ -187,9 +199,14 @@ mod tests {
 
     #[test]
     fn a_write_that_waits_is_timed_and_the_pc_is_not_blamed() {
-        let (ms, late) = timed(|| { std::thread::sleep(Duration::from_millis(900)); Ok(()) }).unwrap();
+        let seen = Arc::new(Mutex::new(vec![]));
+        let s = seen.clone();
+        let (ms, late) = timed(|| { std::thread::sleep(Duration::from_millis(900)); Ok(()) }, move |t, l| s.lock().unwrap().push((t, l))).unwrap();
         assert!(ms >= 900 && late < ms / 2, "{ms} ms, {late} ms late");
-        assert!(timed(|| Err(std::io::Error::other("no room"))).is_none(), "a full drive isn't a slow one");
+        let seen = seen.lock().unwrap();
+        assert!(!drive_waits(seen[0].0, seen[0].1), "a moment is nothing");
+        assert!(seen.iter().any(|(t, l)| drive_waits(*t, *l)), "it's known while the file still waits: {seen:?}");
+        assert!(timed(|| Err(std::io::Error::other("no room")), |_, _| {}).is_none(), "a full drive isn't a slow one");
     }
 
     #[test]

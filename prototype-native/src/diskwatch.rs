@@ -46,9 +46,10 @@ fn check() {
     let (secs, tracks) = (cfg.buffer_seconds(), if cfg.app_tracks { 7 } else { 3 });
     let other = if same_drive(&bs, &cs, buf_free, clips_free) { None } else { Some(clips_free) };
     // what the buffer holds is its own room, or the warning came once it had filled up and went with every restart. A buffer
-    // in memory needs none (pieces on the drive = memory ran low or was refused)
+    // in memory needs none, unless memory ran low (its pieces go to the drive, or would if that had room) or was refused
     let there = on_drive(&buf);
-    let need = if cfg.buffer_in == "memory" && there == 0 { 0 } else { buffer_need(secs, cfg.bitrate_mbps, tracks, &cfg.codec) };
+    let memory = cfg.buffer_in == "memory" && !echo_core::recorder::membuf::wants_drive(&buf).unwrap_or(there > 0);
+    let need = if memory { 0 } else { buffer_need(secs, cfg.bitrate_mbps, tracks, &cfg.codec) };
     let w = warning(&drive_name(&bs, "The replay buffer's drive"), buf_free + there, need, save_need(secs, cfg.bitrate_mbps, tracks), other, &drive_name(&cs, "The drive with your clips"))
         .unwrap_or_default();
     if recorder_drive_stops(&cfg, buffer_need(secs, cfg.bitrate_mbps, tracks, &cfg.codec)) {

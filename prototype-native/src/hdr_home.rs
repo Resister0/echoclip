@@ -423,7 +423,13 @@ pub fn in_front(a: &AppWindow) -> bool {
 /// front and which page it shows
 pub fn stall_probe(a: &AppWindow) -> impl Fn() -> Option<(bool, String)> + 'static {
     let w = a.as_weak();
-    move || w.upgrade().map(|a| (crate::WIN_FOCUSED.with(|f| f.get()) && a.window().is_visible(), a.get_view().to_string()))
+    move || {
+        w.upgrade().map(|a| {
+            // Community lies over Home
+            let co = a.get_view() == "home" && a.global::<crate::Co>().get_page() != "";
+            (crate::WIN_FOCUSED.with(|f| f.get()) && a.window().is_visible(), if co { "community".into() } else { a.get_view().to_string() })
+        })
+    }
 }
 
 /// The moment Home shows of a clip: its still and the paused video wait on the same picture, the first one (0:00, since

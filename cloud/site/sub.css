@@ -60,6 +60,7 @@ main.sub .plan > .btn { margin-top: auto; width: 100%; } main.sub .plan > ul { m
 html[data-buttons] main.sub .plan > .btn--secondary { background: color-mix(in oklab, var(--ink) 9%, var(--p-surface)); text-decoration: none; }
 html[data-buttons] main.sub .plan > .btn--secondary:hover { background: color-mix(in oklab, var(--ink) 16%, var(--p-surface)); }
 main.sub .plan > .btn.wait { opacity: .6; pointer-events: none; } main.sub .plan.mine .tag { color: var(--ink); }
+main.sub .plan.mine { border-color: color-mix(in oklab, var(--ink) 45%, transparent); } main.sub .plan.same .tag { color: var(--muted); }
 /* the parts of the cards in a row stand level with each other, also when a price or a list needs a line more */
 @supports (grid-template-rows: subgrid) { main.sub .plans > .plan { display: grid; grid-template-rows: subgrid; grid-row: span 5; row-gap: var(--s-3); } main.sub .plan > .btn { align-self: end; } main.sub .plan > ul { align-content: start; } }
 main.sub .plans > [hidden] { display: none; }
@@ -353,7 +354,7 @@ main.sub.sub--links > section { padding-bottom: var(--s-6); }
 .lk-bars i:last-child:hover::after, .lk-bars i:nth-last-child(2):hover::after { left: auto; right: 0; translate: 0 -4px; }
 .lk-axis { display: flex; justify-content: space-between; margin-top: 6px; font-size: 12.5px; color: #a3a3a3; }
 main.sub .lk-from h3 { font-size: var(--t-small); color: #c4c4c4; font-weight: 400; margin: 0 0 var(--s-3); }
-main.sub .lk-from p { display: grid; grid-template-columns: minmax(0, 1fr) 34% auto; gap: var(--s-3); align-items: center; margin: 0; padding: 6px 0; font-size: 15px; }
+main.sub .lk-from p b { text-align: right; } main.sub .lk-from p { display: grid; grid-template-columns: minmax(0, 1fr) 34% minmax(6ch, auto); gap: var(--s-3); align-items: center; margin: 0; padding: 6px 0; font-size: 15px; }
 .lk-from i { height: 8px; border-radius: 99px; background: linear-gradient(90deg, #7c5cff var(--w), color-mix(in srgb, var(--ink) 9%, transparent) var(--w)); }
 .lk-from b { font-weight: 500; min-width: 3ch; text-align: right; font-variant-numeric: tabular-nums; }
 .lk-tools { display: flex; gap: var(--s-4); margin-bottom: var(--s-4); }
@@ -744,6 +745,35 @@ main.sub .ec-tipcard .ec-pay { margin-top: 6px; }
 .ec-tipbox .tb-m { color: #ff8a80; font-size: 15px; } .ec-tipbox .tb-s { font-size: 14px; text-align: center; } .ec-tipbox a:not(.btn) { color: inherit; text-decoration: underline; text-underline-offset: 3px; }
 .ec-tipbox[open] { animation: tb-in .2s ease-out; } .ec-tipbox[open]::backdrop { animation: tb-dim .2s ease-out; }
 @keyframes tb-in { from { opacity: 0; transform: translateY(8px); } } @keyframes tb-dim { from { opacity: 0; } }
+/* /change-plan (changeplan.js): what changes on the left, what it costs and the button on the right */
+main.sub.sub--cp > section:first-child { padding-top: calc(var(--nav) + var(--s-6)); } .cp-back { display: inline-flex; align-items: center; gap: 8px; min-height: 32px; color: var(--muted); font-size: 15px; text-decoration: none; } .cp-back:hover { color: var(--ink); }
+.cp-back svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; } .sub--cp h1 { margin: 12px 0 0; }
+.cp { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 420px); gap: 32px 48px; align-items: start; margin-top: 40px; } main.sub.sub--cp .cp h2 { margin: 0; font-size: 20px; letter-spacing: 0; line-height: 1.3; } main.sub.sub--cp .cp p { margin: 0; }
+.cp-two { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 16px; } .cp-two > div { padding: 24px; border: 1px solid var(--line); border-radius: 20px; min-width: 0; } .cp-two > .to { border-color: var(--p-accent); background: color-mix(in srgb, var(--p-accent) 8%, transparent); }
+.cp-two svg { width: 24px; height: 24px; fill: none; stroke: var(--muted); stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; } .cp-two span, .cp-two small { display: block; color: var(--muted); font-size: 15px; } .cp-two b { display: block; margin: 4px 0; font-size: 32px; font-weight: 500; line-height: 1.1; letter-spacing: -.02em; }
+.cp-f { display: grid; margin: 32px 0 0; } .cp-f > div { display: flex; justify-content: space-between; gap: 24px; padding: 16px 0; border-bottom: 1px solid var(--line); } .cp-f dt { color: var(--muted); } .cp-f dd { margin: 0; text-align: right; }
+.cp-w { display: grid; gap: 8px; margin-top: 24px; padding: 20px; border-radius: 14px; background: color-mix(in srgb, #d8901f 16%, transparent); font-size: 15px; } .cp-w b { font-weight: 600; }
+.cp-pay { display: grid; gap: 16px; padding: 28px; border-radius: 20px; border: 1px solid var(--line); background: var(--p-surface); position: sticky; top: 96px; } .cp-pay [hidden] { display: none; }
+.cp-pay dl { display: grid; gap: 10px; margin: 0; font-size: 15px; } .cp-pay dl div { display: flex; justify-content: space-between; gap: 24px; color: var(--muted); } .cp-pay dd { margin: 0; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.cp-pay .cp-t { display: flex; align-items: baseline; justify-content: space-between; gap: 16px; padding-top: 16px; border-top: 1px solid var(--line); font-weight: 500; } .cp-t b { font-size: 32px; line-height: 1; font-weight: 600; font-variant-numeric: tabular-nums; }
+.cp-pay .btn { width: 100%; height: 52px; font-size: 17px; } .cp-pay .btn:disabled { opacity: .55; cursor: default; } .cp-pay .cp-s { color: var(--muted); font-size: 14px; } .cp-s a { color: inherit; } .cp-pay .cp-e { color: #ff8a80; font-size: 15px; }
+.cp-k { display: flex; align-items: flex-start; gap: 12px; font-size: 15px; cursor: pointer; } .cp-k input { flex: none; width: 20px; height: 20px; margin: 1px 0 0; accent-color: var(--p-accent); }
+.cp-end { display: grid; gap: 20px; justify-items: start; margin-top: 24px; } .cp-end p { margin: 0; max-width: 56ch; } .cp-end .st-row { gap: 12px; }
+main.sub.sub--cp p.lead { margin: 20px 0 0; max-width: 60ch; } .cp-go { gap: 12px; margin-top: 32px; }
+main.sub a.nc, main.sub a.nc:hover { text-decoration: none; } .cp-hi .nc { max-width: 380px; } .cp-hi .nc__top { height: 120px; } .cp-hi { display: grid; grid-template-columns: minmax(0, 1fr) 380px; gap: 64px; align-items: center; margin-top: 12px; } .cp-hi:not(:has(> .nc)) { grid-template-columns: minmax(0, 1fr); } .cp-hi h1 { margin: 0; }
+.cp-badges { display: grid; gap: 18px; margin: 32px 0 0; padding: 0; list-style: none; } .cp-badges li { display: flex; align-items: center; gap: 16px; } .cp-badges .bd { --s: 48px; flex: none; width: 48px; height: 48px; } .cp-badges .bd img { width: 100%; height: 100%; object-fit: cover; }
+.cp-badges li > span:last-child { display: grid; gap: 2px; min-width: 0; color: var(--muted); font-size: 15px; } .cp-badges li b { color: var(--ink); font-size: 17px; font-weight: 500; }
+main.sub.sub--cp h2.cp-h { margin: 56px 0 28px; padding-top: 40px; border-top: 1px solid var(--line); font-size: 28px; } .cp-pk { columns: 2; column-gap: 64px; } .cp-pk li { break-inside: avoid; padding-bottom: 22px; }
+@media (prefers-reduced-motion: no-preference) { .cp-badges .bd { animation: cp-in .5s cubic-bezier(.2, 1.4, .4, 1) calc(var(--i) * .15s + .1s) backwards; } } @keyframes cp-in { from { opacity: 0; transform: scale(.4); } }
+/* what a plan has: a small icon, the name, a line. On /pricing next to a real picture of it, on the page after paying in two columns */
+.pk { margin: 0; padding: 0; list-style: none; } .pk li { display: flex; gap: 14px; margin: 0; } .pk svg { flex: none; width: 22px; height: 22px; margin-top: 1px; fill: none; stroke: var(--ec-link); stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+main.sub .pk h4 { margin: 0; font-size: 17px; font-weight: 500; line-height: 1.4; letter-spacing: 0; } main.sub .pk p { margin: 2px 0 0; color: var(--muted); font-size: 15px; line-height: 1.5; } main.sub .pk h4 a { color: inherit; text-decoration-color: var(--line-strong); }
+.xt { display: grid; grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr); gap: 64px; align-items: center; margin-top: 48px; } .xt + .xt { margin-top: 88px; } .xt--r { grid-template-columns: minmax(0, 1fr) minmax(0, 1.35fr); } .xt--r .xt__pic { order: 2; }
+.xt__pic { display: block; width: 100%; height: auto; border-radius: 20px; border: 1px solid var(--line); } main.sub .xt h3 { margin: 0 0 24px; font-size: 28px; font-weight: 500; letter-spacing: -.02em; } .xt .pk { display: grid; gap: 18px; }
+@media (max-width: 1000px) { .xt, .xt--r { grid-template-columns: minmax(0, 1fr); gap: 32px; } .xt--r .xt__pic { order: 0; } .xt + .xt { margin-top: 64px; } .cp-hi { grid-template-columns: minmax(0, 1fr); gap: 40px; } } @media (max-width: 760px) { .cp-pk { columns: 1; } }
+@media (max-width: 1000px) { .cp { grid-template-columns: minmax(0, 1fr); } .cp-pay { position: static; } }
+@media (max-width: 560px) { .cp-two { grid-template-columns: minmax(0, 1fr); gap: 8px; } .cp-two svg { transform: rotate(90deg); justify-self: center; } .cp-two > div { padding: 18px 20px; } .cp-pay { padding: 22px 20px; } .cp-f dd { max-width: 60%; } }
+
 /* the sign-in box (signbox.js): the parts of /signin, in the box's spacing */
 .ec-signbox .sb { display: grid; gap: 16px; position: relative; } .ec-signbox .si__form { margin: 0; gap: 12px; } .ec-signbox [hidden] { display: none; }
 .ec-signbox .sb-2 { color: var(--ink); background: color-mix(in srgb, currentColor 12%, transparent); } .ec-signbox .sb-2:hover { background: color-mix(in srgb, currentColor 18%, transparent); } .ec-signbox .tb-s { text-wrap: balance; }
@@ -753,7 +783,7 @@ main.sub .ec-tipcard .ec-pay { margin-top: 6px; }
 .ec-signbox .sb-a button { min-height: 32px; padding: 0; border: 0; background: none; color: var(--ink); font: inherit; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; } .ec-signbox .sb-a button:disabled { color: var(--muted); text-decoration: none; cursor: default; }
 /* a smaller size their plan already covers: the row stays, quiet, not a button */
 .plan .ec-buy.off::after { content: none; }
-.plan .ec-buy.off { background: none; border-color: transparent; box-shadow: none; color: #8e8e98; pointer-events: none; cursor: default; }
+html[data-buttons] main.sub .plan > .btn.ec-buy.off { background: none; border-color: transparent; box-shadow: none; color: #8e8e98; pointer-events: none; cursor: default; }
 @media (max-width: 480px) { .ec-tipbox { padding: 24px 20px; } }
 @media (prefers-reduced-motion: reduce) { .ec-tipbox[open], .ec-tipbox[open]::backdrop { animation: none; } }
 html { scroll-behavior: smooth; } main.sub #tip { scroll-margin-top: 120px; }

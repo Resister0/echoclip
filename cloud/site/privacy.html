@@ -135,13 +135,13 @@
     <tr><td>Sign-in codes</td><td>To check that the email address is yours</td><td>They work for 10 minutes, or 15 for a new address</td></tr>
     <tr><td>Sign-ins (only as a scrambled code) and when they were last used</td><td>To keep you signed in</td><td>Until you sign out, or 180 days without use</td></tr>
     <tr><td>Your Discord ID and name, if you link Discord or sign in with it. When you sign in, Discord also tells us your email address there</td><td>To sign you in, show your Discord roles as badges, and give you roles in the Echo Discord, where others can see them</td><td>Until you unlink Discord or delete the account</td></tr>
-    <tr><td>Your clips, their names and sizes, thumbnails, a fingerprint of each file, and when a clip was last watched</td><td>To store them, copy them to your PCs and play your links</td><td>Until you delete them or the account, or your plan ends and they don't fit (see the <a href="/terms">terms</a>). A clip you delete can be restored for 14 days on <a href="/settings#deleted">your account page</a>, where you can also delete it at once</td></tr>
+    <tr><td>Your clips, their names and sizes, thumbnails, a fingerprint of each file, and when a clip was last watched</td><td>To store them, copy them to your PCs and play your links</td><td>Until you delete them or the account, or your plan ends or gets smaller and they don't fit (see the <a href="/terms">terms</a>). A clip you delete can be restored for 14 days on <a href="/settings#deleted">your account page</a>, where you can also delete it at once</td></tr>
     <tr><td>The names and icons of games you have clips of</td><td>To show the right icon with your clips</td><td>Until you delete the account</td></tr>
     <tr><td>Share links: title, description, game, length, views, and the name, password or limits you set</td><td>So the link works the way you set it</td><td>Until the link expires, or you delete the link, the clip or the account</td></tr>
     <tr><td>Albums: which share links are on it, who added them, and the name, password or picture you set</td><td>So one link shows the clips of several people. Everybody with the link sees the clips and the profile names of the people who added them</td><td>Until you take the clip off, or the album, the link or the account is deleted</td></tr>
     <tr><td>Your profile: name, @name, bio, pictures, colours, song, PC setup, pinned clips, badges, and who you follow</td><td>To show your page</td><td>Until you delete the profile or the account</td></tr>
     <tr><td>Public clips, likes, comments, wall messages and people you block</td><td>To run the Community, and keep people you block away from you</td><td>Until you remove them, or delete the profile or the account</td></tr>
-    <tr><td>Your plan, its dates, the storage you use, and Polar's number for your subscription</td><td>To give you the right space and extras</td><td>Until you delete the account</td></tr>
+    <tr><td>Your plan, how often you pay for it, its dates, the storage you use, and Polar's number for your subscription</td><td>To give you the right space and extras</td><td>Until you delete the account</td></tr>
     <tr><td>Plan payments: amount, date, your account, and your email address as a scrambled code</td><td>To give your profile its badge</td><td>Until you delete the account</td></tr>
     <tr><td>Tips: amount, date, PayPal's payment number, and your account if you were signed in</td><td>To show you what you paid, and for the badge</td><td>Until you delete the account or the tip is paid back. 180 days for a tip without an account</td></tr>
     <tr><td>Invites: your invite code, which account came with whose invite, and how many friends came</td><td>To give both of you the extra space, and to take it back if an invite was faked. We see who came with whose invite. The person who invited you only sees a number, never who came</td><td>Until one of the two accounts is deleted. The number of friends stays with yours. An invite that never counted goes after 60 days. Of a deleted account only the GB it got stays, in one total for everybody</td></tr>
@@ -157,14 +157,14 @@
   <ul>
     <li>There are no tracking cookies. On this website we use one cookie: if you open a share link that has a password or a number of views, or an album with a password, it remembers that for 6 hours.</li>
     <li>If you sign in, your browser keeps the sign-in in its own storage until you sign out. It also keeps choices like theme, language, volume and playback speed there, and a friend's invite code until you sign in.</li>
-    <li>We count page views, downloads, clicks on some buttons and which website, or which of our own pages and links, sent people here, as daily totals. On the Echo Premium page we also count which plans and extras people look at, roughly how long they stay, which kind of page they came from, and how many press a plan and get to the payment page. These are daily totals too.</li>
+    <li>We count page views, downloads, clicks on some buttons and which website, or which of our own pages and links, sent people here, as daily totals. On the Echo Premium page we also count which plans and extras people look at, roughly how long they stay, which kind of page they came from, how many press a plan and get to the payment page, and how many change their plan. These are daily totals too.</li>
     <li>To count each visitor once a day we use a scrambled code made from your IP address and browser. It is deleted after 2 days.</li>
   </ul>
 
   <h2>Share links</h2>
   <ul>
     <li>Anyone with the link can watch the clip and see its title, description, game and views, and your profile's name and picture if you have one. A normal link has a random code in it that can't be guessed. A name you choose yourself can be guessed.</li>
-    <li>When a link is posted in Discord or a similar app, that app loads the clip and what its card shows, and keeps its own copy for a while.</li>
+    <li>When a link is posted in Discord or a similar app, that app loads the clip and what its card shows, and keeps its own copy for a while. For each link we save when Discord first loaded its card, to count how many links end up there.</li>
     <li>A password you set is stored scrambled. We can't read it.</li>
     <li>The owner of a clip sees how often it was played per day and from which kind of site, such as Discord, Reddit or a search engine. The owner never sees who watched. These days are deleted after 90 days.</li>
   </ul>
@@ -189,8 +189,8 @@
   <h2>The Echo Discord server</h2>
   <p>If you join our Discord server, Discord's own privacy policy applies there. Our moderation bot checks new messages for spam and scams, and doesn't keep normal messages. When we work on a post in the bug or idea forum, the bot can fetch that post's newest messages for us. That copy is gone after about an hour at most.
     It keeps warnings (your Discord ID, the reason, who gave it and when), the last day you posted, and what it did when it stopped a likely scam, with a fingerprint of the picture. These have no fixed end date. You can email us to ask what it has about you.</p>
-  <p>When a support ticket is closed, the bot keeps a copy for 90 days: what you filled in, the messages with the names and small profile pictures of the people in the ticket, and pictures up to 8 MB. Videos and other files are only listed by name.
-    Only you and the Echo team can open the copy, with a button in Discord or, for the team, on our admin page. That page sets one cookie, which ends after two hours. If you want the copy gone sooner, ask us in a ticket or by email. The ticket's number, subject and your Discord name can stay in our database's own history for up to 30 more days. Tickets that were closed before 24 December 2026 are kept the same way, for 90 days from when the copy is made.</p>
+  <p>When a support ticket is closed, the bot keeps a copy for a year: what you filled in, the messages with the names and small profile pictures of the people in the ticket, pictures up to 8 MB and videos up to 100 MB. The videos are deleted after 30 days. Other files are only listed by name.
+    Only you and the Echo team can open the copy, with a button in Discord or, for the team, on our admin page. The page with the copy sets one cookie, which ends after two hours. Email addresses in its text are hidden from everyone but us. If you want the copy gone sooner, ask us in a ticket or by email. The ticket's number, subject and your Discord name can stay in our database's own history for up to 30 more days. Copies of the tickets that were closed before 24 December 2026 are kept until 24 March 2027.</p>
 
   <h2>Who can see your data</h2>
   <ul>

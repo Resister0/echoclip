@@ -15,6 +15,20 @@ pub fn offer(v: &mut Map<String, Value>) {
     }
 }
 
+pub const MIN: &str = "start_minimized";
+/// 1 = "Start minimized" decides alone (since 24 Dec 2026)
+pub const MIN_V: &str = "min_v";
+/// Close to tray used to hide a start with the PC as well, while "Start minimized" showed off and changed nothing. Whoever's Echo
+/// stayed out of sight gets the switch on, once. Settings::load in echo-core does the same; here too, so a page read before it is right.
+pub fn own_switch(v: &mut Map<String, Value>) {
+    if v.get(MIN_V).and_then(Value::as_u64).unwrap_or(0) < 1 {
+        let is = |k: &str, unset: bool| v.get(k).and_then(Value::as_bool).unwrap_or(unset);
+        let on = is(MIN, false) || is("close_to_tray", true);
+        v.insert(MIN.into(), Value::Bool(on));
+        v.insert(MIN_V.into(), Value::from(1));
+    }
+}
+
 /// what the setup says when it closes before its step was looked at
 pub const SAID: &str = "Echo starts with your PC from now on. You can turn that off in Settings > App Settings.";
 pub fn unseen(steps: &[String], reached: i32, on: bool) -> bool {
@@ -49,7 +63,7 @@ pub fn blocked() -> bool {
     r == 0 && says_off(&buf[..(size as usize).min(buf.len())])
 }
 
-/// Does this start stay out of sight? `wants` = Start minimized or closing to the tray is on. On Linux also before the panel's tray
+/// Does this start stay out of sight? `wants` = Start minimized is on. On Linux also before the panel's tray
 /// is there, and on desktops without one: Echo opened its whole window at every sign-in. Opening Echo again shows it.
 pub fn hidden(tray: bool, forced: bool, signed_in: bool, wants: bool, linux: bool) -> bool {
     tray && (forced || signed_in && wants) || linux && signed_in && wants
@@ -73,6 +87,22 @@ mod tests {
         assert_eq!(after(json!({"start_with_windows": false, "setup_done": true})), Some(false), "had Echo before");
         assert_eq!(after(json!({"setup_done": true})), None);
         assert_eq!(after(json!({"start_with_windows": true, "setup_done": true})), Some(true));
+    }
+
+    #[test]
+    fn start_minimized_decides_alone_and_nobodys_start_changes() {
+        use serde_json::json;
+        let after = |json: Value| {
+            let Value::Object(mut v) = json else { panic!() };
+            own_switch(&mut v);
+            v[MIN].as_bool().unwrap()
+        };
+        // before: hidden when one of the two was on
+        for (min, tray) in [(false, true), (true, false), (true, true), (false, false)] {
+            assert_eq!(after(json!({"start_minimized": min, "close_to_tray": tray})), min || tray, "{min} {tray}");
+        }
+        assert!(after(json!({"fps": 60})), "an old file without the two: closing to the tray was on");
+        assert!(!after(json!({"start_minimized": false, "close_to_tray": true, "min_v": 1})), "turned off since");
     }
 
     #[test]
