@@ -4,6 +4,7 @@
 //! the same `impl Recorder`, and it sees the recorder's private helpers.
 
 use super::*;
+use super::joinwhy::Join;
 
 /// ffmpeg for saving a clip: since the buffer holds raw audio (9 Nov 2026) a save ENCODES the AAC tracks - a few
 /// seconds of full CPU. Below-normal priority (Windows) / nice 10 (Linux) so a game running at the same time never waits for it.
@@ -19,6 +20,22 @@ pub(super) fn ffmpeg_save() -> Command {
     #[cfg(target_os = "linux")]
     crate::linuxutil::background(&mut c); // the same on Linux: its own session at nice 10, lowest disk priority
     c
+}
+
+thread_local! {
+    static QUIET: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+/// `f` makes something nobody waits for (a clip that goes up by itself, an old clip made smaller): its ffmpeg runs like a save, behind
+/// a game. At normal priority a save took a Celeron from 120 to 12 fps (16 Dec 2026), and copies still ran like that.
+pub(super) fn quietly<T>(f: impl FnOnce() -> T) -> T {
+    let was = QUIET.replace(true);
+    let r = f();
+    QUIET.set(was);
+    r
+}
+/// ffmpeg for a copy: as fast as it can when somebody waits for a link
+pub(super) fn ffmpeg_copy() -> Command {
+    if QUIET.get() { ffmpeg_save() } else { super::ffmpeg() }
 }
 
 /// Video timing of one buffer segment (mpegts), read straight from the file's PES headers (no ffprobe):
@@ -132,18 +149,53 @@ pub(super) fn pieces_for(ends: &[f64], seconds: u32) -> (usize, f64) {
 
 /// Major version of the ffmpeg Echo runs (Windows: the bundled 9.x; Linux AppImage: the system's; Flatpak: 9.0),
 /// read once from "ffmpeg -version". Git builds ("N-112345-g…") count as new; unreadable = 0 (old, safe path).
+/// Until 23 Dec 2026 an ffmpeg that couldn't be started was kept as 0 as well: one question asked too early, and every save took the
+/// slow way until Echo was closed. Now it's asked again the next time. A list asks once, not for each of its pieces.
 pub fn ffmpeg_major() -> u32 {
-    static V: std::sync::OnceLock<u32> = std::sync::OnceLock::new();
-    *V.get_or_init(|| {
-        let out = ffmpeg().arg("-version").stdout(Stdio::piped()).stderr(Stdio::null()).output()
-            .map(|o| String::from_utf8_lossy(&o.stdout).lines().next().unwrap_or("").to_string()).unwrap_or_default();
-        let v = out.split_whitespace().nth(2).unwrap_or("");
-        let major = if v.starts_with("N-") { 99 } else {
-            v.trim_start_matches('n').split(|c: char| !c.is_ascii_digit()).next().and_then(|d| d.parse().ok()).unwrap_or(0)
-        };
-        log_line(&format!("ffmpeg: '{}' -> version {major}{}", out.trim(), if major >= 5 { " (fast saves)" } else { " (saves read every segment fully)" }));
-        major
+    static KEPT: Mutex<Option<u32>> = Mutex::new(None);
+    major_of(&mut KEPT.lock().unwrap_or_else(|e| e.into_inner()), || {
+        ffmpeg().arg("-version").stdout(Stdio::piped()).stderr(Stdio::null()).output()
+            .map(|o| String::from_utf8_lossy(&o.stdout).lines().next().unwrap_or("").to_string())
     })
+}
+
+/// the kept answer, else `ask`s for ffmpeg's first line. Kept as soon as ffmpeg ran, whatever it said
+fn major_of(kept: &mut Option<u32>, ask: impl FnOnce() -> std::io::Result<String>) -> u32 {
+    if let Some(v) = *kept {
+        return v;
+    }
+    let out = match ask() {
+        Ok(o) => o,
+        Err(e) => {
+            static SAID: AtomicBool = AtomicBool::new(false);
+            if !SAID.swap(true, Ordering::Relaxed) {
+                log_line(&format!("ffmpeg: couldn't be asked for its version ({e}) - asked again the next time"));
+            }
+            return 0;
+        }
+    };
+    let v = out.split_whitespace().nth(2).unwrap_or("");
+    let major = if v.starts_with("N-") { 99 } else {
+        v.trim_start_matches('n').split(|c: char| !c.is_ascii_digit()).next().and_then(|d| d.parse().ok()).unwrap_or(0)
+    };
+    log_line(&format!("ffmpeg: '{}' -> version {major}{}", out.trim(), if major >= 5 { " (fast saves)" } else { " (saves read every segment fully)" }));
+    *kept = Some(major);
+    major
+}
+
+#[cfg(test)]
+#[test]
+fn a_version_is_kept_once_ffmpeg_ran() {
+    let mut kept = None;
+    let gone = || Err(std::io::Error::from(std::io::ErrorKind::NotFound));
+    assert_eq!((major_of(&mut kept, gone), kept), (0, None), "it never ran: no answer to keep");
+    assert_eq!(major_of(&mut kept, || Ok("ffmpeg version 9.0.2-essentials_build-www.gyan.dev Copyright".into())), 9);
+    assert_eq!(major_of(&mut kept, || panic!("asked twice")), 9);
+    // it ran and said nothing I can read: the safe way, asked once
+    let mut kept = None;
+    assert_eq!((major_of(&mut kept, || Ok(String::new())), kept), (0, Some(0)));
+    assert_eq!(major_of(&mut kept, || panic!("asked twice")), 0);
+    assert_eq!(major_of(&mut None, || Ok("ffmpeg version N-120000-g1234567".into())), 99);
 }
 
 /// The concat list for a clip's segments, and each piece's video (frames, seconds) when every one was read from its
@@ -168,6 +220,7 @@ pub(super) fn concat_list(segs: &[std::path::PathBuf]) -> ConcatList {
         listed.get(p.file_name()?.to_str()?).map(|len| (0.0, *len, LOOK, None))
     })).collect();
     let all = t.iter().all(|x| x.is_some());
+    let options = ffmpeg_major() >= 5;
     let mut body = String::new();
     for (k, p) in segs.iter().enumerate() {
         body += &format!("file '{}'\n", p.to_string_lossy().replace('\\', "/").replace('\'', "'\\''"));
@@ -178,7 +231,7 @@ pub(super) fn concat_list(segs: &[std::path::PathBuf]) -> ConcatList {
         // skip_estimate_duration_from_pts: ffmpeg otherwise reads the END of each segment to guess its length, and a
         // frame from there could come out first on the real read. Every later frame of that segment then got squashed
         // behind it = a ~1.9 s freeze at some joins, in 120/144 fps clips (24 Nov 2026). The "duration" lines cover it.
-        if ffmpeg_major() >= 5 {
+        if options {
             let look = t[k].map_or(LOOK, |x| x.2);
             body += &format!("option analyzeduration 0\noption probesize {look}\noption skip_estimate_duration_from_pts 1\n");
         }
@@ -292,15 +345,28 @@ impl Recorder {
         self.save_to(seconds, None)
     }
 
+    /// the game a clip saved now is of: the one that runs, or the one that was closed while the clip's seconds ran
+    fn game_of_save(&self, seconds: u32) -> Option<String> {
+        detect_game().or_else(|| {
+            self.last_game.lock().unwrap().as_ref()
+                .filter(|(_, t)| t.elapsed().as_secs() <= seconds as u64 + 30)
+                .map(|(g, _)| g.clone())
+        })
+    }
+
+    /// The same game and picture as toast_game finds in the clip's name once it's saved, for the popup that comes with the key
+    pub fn toast_ahead(&self, seconds: u32) -> (Option<String>, String) {
+        match self.game_of_save(seconds).filter(|_| self.settings().name_by_game) {
+            Some(g) => { let icon = toast_icon(&g); (Some(g), icon) }
+            None => (None, String::new()),
+        }
+    }
+
     /// Where a clip saved now goes, for the library's "Saving clip…" card (only shown in the folder it lands in):
     /// the clip's folder, else its game name (name_by_game), else "" (no folder / game). Same rules as save_to.
     pub fn save_target(&self, seconds: u32) -> String {
         let cfg = self.settings();
-        let game = detect_game().or_else(|| {
-            self.last_game.lock().unwrap().as_ref()
-                .filter(|(_, t)| t.elapsed().as_secs() <= seconds as u64 + 30)
-                .map(|(g, _)| g.clone())
-        });
+        let game = self.game_of_save(seconds);
         let folder = game.as_ref().map(|g| cfg.game_folder(g)).filter(|g| !g.is_empty() && cfg.game_folders && cfg.game_rule(g).folder && !RESERVED_DIRS.iter().any(|r| r.eq_ignore_ascii_case(g)));
         match folder {
             Some(f) => f.trim_end_matches('.').to_string(),
@@ -312,6 +378,7 @@ impl Recorder {
     pub(super) fn save_to(&self, seconds: Option<u32>, to: Option<PathBuf>) -> Result<String, String> {
         let cfg = self.settings();
         let seconds = seconds.unwrap_or_else(|| cfg.hotkeys.first().map(|h| h.seconds).unwrap_or(30));
+        super::startsteps::not_hanging(super::startsteps::SAVE)?; // it holds the lock below, and there's nothing in the buffer yet
         let _counted = Saving::new(); // waiting for the lock counts too: the key was pressed
         let _one_at_a_time = self.save_lock.lock().unwrap_or_else(|e| e.into_inner());
         let t0 = Instant::now();
@@ -325,16 +392,7 @@ impl Recorder {
         };
         let mut segs = list()?;
         if segs.is_empty() {
-            // 17 Nov 2026: in the Flatpak the usual cause is the screen-share dialog, often hidden behind Echo
-            #[cfg(target_os = "linux")]
-            if crate::linuxutil::in_flatpak() {
-                return Err("Buffer is empty - recording hasn't started. Look for the \"share your screen\" dialog (it can be behind Echo's window), pick a screen and press Share.".into());
-            }
-            let ended = match self.child.lock().unwrap().as_mut().map(|c| c.try_wait()) {
-                Some(Ok(Some(st))) => Some(st.to_string()),
-                _ => None,
-            };
-            return Err(empty_why(self.is_recording() || self.busy(), ended));
+            return Err(self.empty_buffer(0));
         }
         // The newest segment is still being written (ffmpeg holds back its last second or so).
         // Wait until ffmpeg moves on to the next file, so the clip reaches the moment of the keypress.
@@ -373,6 +431,12 @@ impl Recorder {
                 return Err("The recorder had no picture to save - it is restarting now. Try again in a few seconds".into());
             }
         }
+        // nothing left that opens, or only pieces that end inside their first picture: no try below can work (brokenpiece.rs)
+        if segs.iter().all(|(_, p)| super::brokenpiece::cut_in_first_picture(p)) {
+            let bytes: u64 = segs.iter().filter_map(|(_, p)| fs::metadata(p).ok()).map(|m| m.len()).sum();
+            log_line(&format!("save: nothing to join, {} piece(s) with {bytes} bytes end inside their first picture", segs.len()));
+            return Err(self.empty_buffer(bytes));
+        }
         let start = 0;
 
         fs::create_dir_all(&cfg.clips_dir).map_err(|e| format!("The clips folder {} isn't there - is its drive connected? ({e})", cfg.clips_dir))?;
@@ -389,7 +453,7 @@ impl Recorder {
             Some(g) => PathBuf::from(&cfg.clips_dir).join(g.trim_end_matches('.')),
             None => PathBuf::from(&cfg.clips_dir),
         };
-        fs::create_dir_all(&dir).map_err(err)?;
+        fs::create_dir_all(&dir).map_err(|e| joinwhy::no_folder(&cfg.clips_dir, &dir, &e))?;
         let test = to.is_some();
         // a clip with this name already there (two saves in one second, the autumn clock change) gets " (2)": the
         // rename below replaced it without a word (15 Dec 2026)
@@ -401,7 +465,7 @@ impl Recorder {
         // Still failing: drop the oldest segments one by one (up to 3 = 6 s) - a broken oldest segment
         // (e.g. half overwritten by the buffer wrap) shouldn't lose the whole clip. (An audio track without
         // any data is handled inside join() with a silent track.)
-        let mut ok = false;
+        let (mut ok, mut refused) = (false, false);
         'tries: for skip in 0..=3usize {
             for end in [segs.len(), segs.len().saturating_sub(1)] {
                 if end <= start + skip {
@@ -411,7 +475,9 @@ impl Recorder {
                 if joined.is_err() {
                     let _ = fs::remove_file(&out); // a half-written clip would keep its disk space for hours
                 }
-                if joined? {
+                let joined = joined?;
+                refused |= joined == Join::Refused;
+                if joined == Join::Worked {
                     if skip > 0 {
                         log_line(&format!("save: worked without the oldest {skip} segment(s)"));
                     }
@@ -422,15 +488,11 @@ impl Recorder {
         }
         if !ok {
             let _ = fs::remove_file(&out);
-            #[cfg(windows)]
-            let blocked = crate::winutil::controlled_folder_access();
-            #[cfg(not(windows))]
-            let blocked = false;
-            return Err(join_failed(blocked));
+            return Err(joinwhy::not_joined(refused, &cfg.clips_dir, &out));
         }
         // Windows: an antivirus or indexer may hold the new file a moment - a plain rename failed and the finished
         // clip was swept away an hour later as a leftover (15 Dec 2026)
-        super::rename_patient(&out, &fin)?;
+        super::rename_patient(&out, &fin).map_err(|e| joinwhy::not_named(&cfg.clips_dir, &out, &e))?;
         let out = fin.to_string_lossy().to_string();
         log_line(&format!("save: {seconds}s -> {out} in {:.1}s", t0.elapsed().as_secs_f32()));
         if test {
@@ -461,20 +523,23 @@ impl Recorder {
         self.settings().codec == "hevc" && self.mode.lock().map_or(true, |m| m.as_str() != SOFTWARE_MODE)
     }
 
-    pub(super) fn join(&self, segs: &[(SystemTime, PathBuf)], out: &PathBuf) -> Result<bool, String> {
+    pub(super) fn join(&self, segs: &[(SystemTime, PathBuf)], out: &PathBuf) -> Result<Join, String> {
         self.join_with(segs, out, None)
     }
 
     /// `join` that also says how far it is (seconds of the output written so far) - the long recording's card.
-    pub(super) fn join_with(&self, segs: &[(SystemTime, PathBuf)], out: &PathBuf, progress: Option<&dyn Fn(f64)>) -> Result<bool, String> {
+    pub(super) fn join_with(&self, segs: &[(SystemTime, PathBuf)], out: &PathBuf, progress: Option<&dyn Fn(f64)>) -> Result<Join, String> {
         self.join_tagged(segs, out, progress, None)
     }
 
     /// `join_with`; `hevc` = the pieces' own codec (a Record: see recfeed.rs piece_is_hevc), None = from the settings
-    pub(super) fn join_tagged(&self, segs: &[(SystemTime, PathBuf)], out: &PathBuf, progress: Option<&dyn Fn(f64)>, hevc: Option<bool>) -> Result<bool, String> {
+    pub(super) fn join_tagged(&self, segs: &[(SystemTime, PathBuf)], out: &PathBuf, progress: Option<&dyn Fn(f64)>, hevc: Option<bool>) -> Result<Join, String> {
         let record = hevc.is_some();
         let hevc = hevc.unwrap_or_else(|| self.hevc_tag());
-        let list = self.buf_dir.join(format!("list_{}_{}.txt", std::process::id(), JOIN_N.fetch_add(1, Ordering::Relaxed)));
+        // a Record's list lies next to its pieces: at Echo's start the recorder makes and empties the buffer folder at the same moment
+        // a cut-off Record is joined, and without its list every join failed (23 Dec 2026)
+        let at = out.parent().filter(|_| record).unwrap_or(&self.buf_dir);
+        let list = at.join(format!("list_{}_{}.txt", std::process::id(), JOIN_N.fetch_add(1, Ordering::Relaxed)));
         let _gone = JoinList(list.clone());
         let paths: Vec<PathBuf> = segs.iter().map(|(_, p)| p.clone()).collect();
         let ConcatList { body, ts_video } = concat_list(&paths);
@@ -518,14 +583,14 @@ impl Recorder {
         };
         // one save with the exact list: (worked, ffmpeg's last error text)
         let exact = |retime: Option<u32>| -> Result<(bool, String), String> {
-            let mut status = run(&off, &named, retime).map_err(err)?;
+            let mut status = run(&off, &named, retime).map_err(ffstart::cant_start)?;
             if !off.is_empty() {
                 if status.status.success() {
                     let names: Vec<&str> = off.iter().map(|&t| APP_TRACKS[(t - 3) as usize]).collect();
                     log_line(&format!("save: {} plays to another output device - mixed into the clip's main track", names.join(", ")));
                 } else {
                     log_line(&format!("save: mixing the other-device app tracks in failed ({}) - saved without", String::from_utf8_lossy(&status.stderr).trim().lines().next().unwrap_or("")));
-                    status = run(&[], &[], retime).map_err(err)?;
+                    status = run(&[], &[], retime).map_err(ffstart::cant_start)?;
                 }
             }
             let msg = String::from_utf8_lossy(&status.stderr).to_string();
@@ -535,14 +600,15 @@ impl Recorder {
             // a Record's join that stopped at a piece in the middle isn't one: its pieces are deleted after it (recjoin.rs)
             let mut ok = status.status.success() && !(record && recjoin::stopped_early(&msg));
             // An audio track with NO packets in these segments has no sample rate, and the mp4 can't be written
-            // at all ("sample rate not set", seen in a self-test on 2 Nov). Put a silent track in its place so the
+            // at all ("sample rate not set", seen in a self-test on 2 Nov; ffmpeg 8 has other words). Put a silent track in its place so the
             // clip still saves with all its tracks, and log which track was empty.
-            if !ok && msg.contains("sample rate not set") {
+            if !ok && joinwhy::no_sound_track(&msg) {
                 ok = self.join_with_silence(&list, segs.len(), out, hevc, retime).unwrap_or(false);
             }
             Ok((ok, msg))
         };
         let (mut ok, msg) = exact(cfr)?;
+        let mut refused = joinwhy::output_refused(&msg);
         let mut used_cfr = ok && cfr.is_some();
         // 21 Dec 2026: an ffmpeg that refuses the retime must not cost the exact joins (the plain list below) or the
         // other-device mix - the same list once more with the capture's own times
@@ -556,11 +622,12 @@ impl Recorder {
         // 2.0.6) and nothing mixed in: a clip that may stutter at a join beats no clip.
         let plain = concat_list_plain(&paths);
         if !ok && plain != body && fs::write(&list, &plain).is_ok() {
-            let st = run(&[], &[], None).map_err(err)?;
+            let st = run(&[], &[], None).map_err(ffstart::cant_start)?;
             let m2 = String::from_utf8_lossy(&st.stderr).to_string();
+            refused |= joinwhy::output_refused(&m2);
             ok = st.status.success() && !(record && recjoin::stopped_early(&m2));
             used_cfr = false;
-            if !ok && m2.contains("sample rate not set") {
+            if !ok && joinwhy::no_sound_track(&m2) {
                 ok = self.join_with_silence(&list, segs.len(), out, hevc, None).unwrap_or(false);
             }
             log_line(&format!("save: failed with the exact joins - plain list {} ({})", if ok { "worked" } else { "failed too" },
@@ -573,17 +640,20 @@ impl Recorder {
             }
         }
         let _ = fs::remove_file(&list);
-        Ok(ok)
+        Ok(match ok {
+            true => Join::Worked,
+            false if refused => Join::Refused,
+            false => Join::Failed,
+        })
     }
 
     fn join_with_silence(&self, list: &PathBuf, n_segs: usize, out: &PathBuf, hevc: bool, retime: Option<u32>) -> Result<bool, String> {
         let probe = hidden("ffprobe")
             .args(["-v", "error", "-f", "concat", "-safe", "0", "-i"]).arg(list)
-            .args(["-select_streams", "a", "-count_packets", "-show_entries", "stream=nb_read_packets", "-of", "csv=p=0"])
+            .args(["-count_packets", "-show_entries", "stream=codec_type,nb_read_packets", "-of", "csv=p=0"])
             .output().map_err(err)?;
-        let counts: Vec<u64> = String::from_utf8_lossy(&probe.stdout).lines()
-            .map(|l| l.trim().parse().unwrap_or(0)).collect();
-        if counts.is_empty() || !counts.iter().any(|&c| c == 0) {
+        let (pictures, counts) = joinwhy::packets(&String::from_utf8_lossy(&probe.stdout));
+        if !joinwhy::fill_with_silence(pictures, &counts) {
             return Ok(false);
         }
         let names = ["mix", "desktop", "mic", "game", "Discord", "browsers", "music"];
@@ -1087,6 +1157,12 @@ impl Drop for Saving {
     }
 }
 
+/// What Echo does besides recording right now, for the log ("a save, an upload"; "" = nothing)
+pub fn jobs_now() -> String {
+    let (copy, upload) = copyonce::now();
+    [(SAVES.load(Ordering::SeqCst) > 0, "a save"), (copy, "a copy"), (upload, "an upload")].iter().filter(|j| j.0).map(|j| j.1).collect::<Vec<_>>().join(", ") // English for everybody
+}
+
 /// every join has its own list file: a Record's end and a clip save at the same moment wrote one name and could
 /// read each other's - the Record then became the 30 s clip and its pieces were deleted (16 Dec 2026). Removed when
 /// the join is done, after an early error too
@@ -1143,48 +1219,5 @@ mod join_list_tests {
         assert!(super::SAVES.load(std::sync::atomic::Ordering::SeqCst) >= 1);
         drop(s);
         let _ = std::fs::remove_dir_all(&dir);
-    }
-}
-
-/// what a failed save says: with Windows' ransomware protection on, that it may be what blocks it - every save failed
-/// with no hint while recording looked fine (16 Dec 2026, bug hunt R20)
-/// 21 Dec 2026: an empty buffer said "recording isn't running" every time, also in the second after "Start fresh after
-/// each clip" emptied it or while the recorder restarted (a new game, another screen). Those aren't failures; the
-/// error reports from players couldn't tell them apart from a recorder that died.
-fn empty_why(running: bool, ended: Option<String>) -> String {
-    match (running, ended) {
-        (true, _) => "Nothing to save yet - recording started a moment ago. Try again in a few seconds.".into(),
-        (false, Some(st)) => format!("Buffer is empty - the recorder stopped ({st}). Check the recorder log."),
-        (false, None) => "Buffer is empty - recording isn't running. Check the ffmpeg log.".into(),
-    }
-}
-
-fn join_failed(blocked: bool) -> String {
-    if blocked {
-        "The clip couldn't be written - Windows' ransomware protection (Controlled folder access) may be blocking Echo. Allow Echo's ffmpeg in Windows Security, or pick another clips folder".into()
-    } else {
-        "ffmpeg failed to join the clip".into()
-    }
-}
-
-#[cfg(test)]
-mod join_failed_tests {
-    #[test]
-    fn a_blocked_clips_folder_is_named() {
-        assert!(super::join_failed(true).contains("Controlled folder access"));
-        assert_eq!(super::join_failed(false), "ffmpeg failed to join the clip");
-    }
-}
-
-#[cfg(test)]
-mod empty_why_tests {
-    use super::empty_why;
-
-    #[test]
-    fn an_empty_buffer_says_why() {
-        assert!(empty_why(true, None).starts_with("Nothing to save yet"));
-        assert!(empty_why(true, Some("exit status: 1".into())).starts_with("Nothing to save yet"), "a new recorder runs");
-        assert_eq!(empty_why(false, Some("exit status: 51".into())), "Buffer is empty - the recorder stopped (exit status: 51). Check the recorder log.");
-        assert_eq!(empty_why(false, None), "Buffer is empty - recording isn't running. Check the ffmpeg log.");
     }
 }

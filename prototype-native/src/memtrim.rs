@@ -133,6 +133,7 @@ fn page_out() {
 /// Give the system back the pages Echo isn't using (they return on first use). Returns " (216 -> 7 MB)" for the log
 /// ("" where it can't measure).
 pub fn trim() -> String {
+    crate::uistall::mark("memory trim");
     let before = private_mb();
     // with the replay buffer in memory a trim would page it out, so it would be written to the drive after all
     if echo_core::recorder::membuf::held() > 0 {

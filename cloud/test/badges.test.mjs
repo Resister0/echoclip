@@ -2,6 +2,7 @@
 // table means nobody is on the team.
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { badgesOf, isTester, teamLevel } from "../src/badges.js";
 
 // a stand-in for D1 that knows the mods table and nothing given by hand
@@ -99,4 +100,27 @@ test("a tester is someone with the Tester badge", async () => {
   assert.equal(await isTester(env, "b"), false);
   assert.equal(await isTester(env, "x"), false);
   assert.equal(await isTester({ DB: { prepare() { throw new Error("no such table: badges"); } } }, "a"), false);
+});
+
+// Hat-trick is the next step of Clipper of the week (23 Dec 2026): both showed, while views and friends only show their highest
+test("a higher step takes the place of the lower one", async () => {
+  const { BADGES, STEPS } = await import("../src/badges.js");
+  const env = (given, kinds = []) => ({ DB: { prepare: (sql) => ({ bind() { return this; }, async first() { return null; },
+    async all() { return { results: /badge_kinds/.test(sql) ? kinds : /FROM badges/.test(sql) ? given.map((badge) => ({ badge, at: 5, note: "" })) : [] }; } }) } });
+  assert.deepEqual(await ids(env(["clipper", "tester"]), "u"), ["clipper", "tester"]);
+  assert.deepEqual(await ids(env(["clipper", "hattrick", "tester"]), "u"), ["hattrick", "tester"]);
+  assert.deepEqual(await ids(env(["clipper", "hattrick"], [{ id: "hattrick", def: "{}", gone: 9 }]), "u"), ["clipper"], "a step that's gone hides nothing");
+  const early = (await badgesOf(env([]), prof("u"), { on: true, since: 5, early: true, years: 1 })).map((b) => b.id);
+  assert.deepEqual(early, ["early_premium", "years", "premium"], "those say different things and all stay");
+  for (const [high, low] of Object.entries(STEPS)) assert.ok(BADGES[high] && BADGES[low], high);
+});
+
+// the medals of the three best clips are drawn twice, by medal.css and by Echo's badge_tip.slint: the same gold, silver and bronze
+test("the site and Echo have the same metals, and a medal on a clip never moves by itself", () => {
+  const css = readFileSync(new URL("../site/medal.css", import.meta.url), "utf8"), app = readFileSync(new URL("../../prototype-native/ui/badge_tip.slint", import.meta.url), "utf8");
+  for (const p of [1, 2, 3]) {
+    const [, light, dark] = css.match(new RegExp(`\\.place\\.p${p}\\{--m1:(#\\w{6});--m2:(#\\w{6})\\}`));
+    for (const [m, c] of [["m1", light], ["m2", dark]]) assert.match(app, new RegExp(`<color> ${m}: .*root\\.place == ${p} \\? ${c} `), `${m} of place ${p}`);
+  }
+  for (const r of css.match(/[^{}]*\{[^}]*animation:bd-[^}]*\}/g)) for (const one of r.split("{")[0].split(",")) assert.ok(!one.includes(".place") || one.includes(":hover"), one);
 });

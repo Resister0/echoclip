@@ -10,6 +10,7 @@ use crate::settings::Settings;
 // smaller Echo Cloud copies, no duplicate uploads, share-only uploads, reads for the server
 #[path = "cloudsave.rs"]
 mod cloudsave;
+pub use cloudsave::{up_line, LINK_UP}; // how far an upload is, for every bar that shows it
 #[path = "copyonce.rs"]
 mod copyonce; // one Echo Cloud copy of a clip at a time
 #[path = "recorder/uponce.rs"]
@@ -47,7 +48,7 @@ pub use echocloud::*;
 // the automatic deletes: a clip's age, keeping a removed clip off the cloud downloads
 #[path = "recorder/autodel.rs"]
 mod autodel;
-pub use autodel::{came_in, editing}; // the app's "Clean up now" goes by it too
+pub use autodel::{came_in, editing, editor_open, favs_to_change, read_favs}; // the app's "Clean up now" goes by it too
 // uploads and share links
 #[path = "recorder/shares.rs"]
 mod shares;
@@ -55,6 +56,10 @@ pub use shares::*;
 // share links back from the account after signing in again
 #[path = "recorder/linkback.rs"]
 mod linkback;
+#[path = "recorder/uphold.rs"]
+pub mod uphold; // a clip that can't go up doesn't hold back the others; a cloud that is lost
+#[path = "recorder/lightff.rs"]
+mod lightff; // less unused memory in the recorder's ffmpeg on Linux
 #[path = "recorder/wmark.rs"]
 pub mod wmark; // the watermark's size, and which one a copy or link has
 // the user's own clouds through rclone: accounts, library, downloads, streaming, sync
@@ -67,6 +72,8 @@ mod encproof;
 // Windows backups: a capture pipe that gave no picture -> ffmpeg grabs the screen itself
 #[path = "recorder/pipeproof.rs"]
 mod pipeproof;
+#[path = "recorder/ways.rs"] mod ways; // which ways of recording a start leaves out, and how long it waits for one
+#[path = "recorder/startsteps.rs"] pub mod startsteps; // which step a start is in, for one that hangs
 pub use encproof::ENC_SKIP_OFF;
 // own S3 servers: folders that look like files, and a test file before a new account is kept
 #[path = "recorder/s3check.rs"]
@@ -80,8 +87,11 @@ mod filenkey; // Filen's API key through its own tool
 mod save;
 #[path = "recorder/membuf.rs"]
 pub mod membuf; // the buffer in memory
+#[path = "recorder/drivestop.rs"]
+pub mod drivestop; // ffmpeg stands still: the drive, the PC or ffmpeg itself?
 #[path = "recorder/brokenpiece.rs"]
 mod brokenpiece; // pieces a save leaves out: ffmpeg can't open them, or they hold sound only
+#[path = "recorder/logline.rs"] mod logline; pub use logline::{clock, log_dir, log_flush, log_later, log_line, log_path}; use logline::{LOGGED_MARKS, REC_FAIL_MARKS}; // the log, and lines that wait in memory
 #[path = "recorder/writewatch.rs"] pub(crate) mod writewatch; // is ffmpeg still taking the picture?
 #[path = "recorder/micfloor.rs"] mod micfloor; // the mic's noise filter stays cheap in silence
 #[path = "recorder/encsilent.rs"] pub mod encsilent; // is the graphics encoder still answering?
@@ -97,9 +107,17 @@ pub(crate) use capture::no_tqs;
 // the sound: microphones, desktop sound, per-app tracks, call detection, the mixer and the audio thread
 #[path = "recorder/audio.rs"]
 mod audio;
+#[path = "recorder/soundqueue.rs"]
+mod soundqueue; // one turn of a sound source: a late turn keeps all its sound
 pub use audio::*;
-#[cfg(target_os = "linux")] #[path = "recorder/parec.rs"] mod parec; // Linux: sound through parec, opened again when it ends
+#[cfg(target_os = "linux")] #[path = "recorder/parec.rs"] pub mod parec; // Linux: sound through parec, opened again when it ends
 #[path = "recorder/outdev.rs"] mod outdev; pub use outdev::list_outputs; // the output devices desktop sound and voice chat come from (GitHub #6)
+#[path = "recorder/startwhy.rs"] mod startwhy; // why it didn't start, when it's ffmpeg, a folder or a full drive
+#[path = "recorder/ffstart.rs"] pub mod ffstart; // which ffmpeg runs, and what a blocked one is called
+#[path = "recorder/nothread.rs"] mod nothread; // the PC has no thread to give: an error, not a crash
+#[path = "recorder/joinwhy.rs"] mod joinwhy; // a clip that couldn't be joined or written: why
+#[path = "recorder/emptybuf.rs"] mod emptybuf; // a save that finds nothing in the buffer: why
+#[path = "recorder/startlines.rs"] mod startlines; // how each recording started, for a sent log
 #[path = "recorder/sounddrop.rs"] mod sounddrop; // sound ffmpeg didn't read: dropped after 8 s, then a restart
 #[path = "recorder/leftovers.rs"] mod leftovers; use leftovers::kill_leftovers; // helpers a crashed Echo left running
 #[path = "recorder/appmarks.rs"] mod appmarks; // where each app track plays (on the recorded device or another)
@@ -112,6 +130,8 @@ pub use games::*;
 // games added by hand (Settings > Games > Add a game) and the open programs to pick one from
 #[path = "recorder/mygames.rs"]
 mod mygames;
+#[path = "recorder/streamed.rs"]
+mod streamed;
 pub use mygames::{open_programs, program_key, Program};
 #[path = "recorder/myapps.rs"] mod myapps; pub use myapps::apps_playing; // apps put on a sound track by hand (Settings > Audio)
 // the Record while it runs (video aside, sound encoded as it goes), saving it, and saving one cut off by a crash
@@ -126,6 +146,8 @@ pub mod recstart; // pressing Record: how long a start is watched, a second pres
 mod savecases_tests; // hard clips through the real recorder command and the real save
 #[path = "recorder/askagain.rs"]
 mod askagain; // a broken capture asks for a new start, the second one within a minute waits
+#[path = "recorder/caplang.rs"]
+mod caplang; // the language captions are written in
 #[path = "recorder/whisperpath.rs"]
 mod whisperpath; // whisper-cli and user names with letters like ø
 #[path = "recorder/recswitch.rs"]
@@ -160,7 +182,7 @@ use std::{
     time::{Duration, Instant, SystemTime},
 };
 
-const SEG: u32 = 2; // seconds per segment
+pub(crate) const SEG: u32 = 2; // seconds per segment
 /// sub-folders of the clips folder that are not clip folders
 const RESERVED_DIRS: [&str; 4] = ["Screenshots", "GIFs", "Audio", "Discord"];
 
@@ -225,6 +247,7 @@ pub struct Recorder {
     volumes: Arc<[AtomicU32; 2]>,
     pub buf_dir: PathBuf,
     pub mode: Mutex<String>,
+    start_err: Mutex<Option<String>>, // why the last start failed (emptybuf.rs)
     /// one save at a time (they share the buffer and can be 500 MB of reading)
     save_lock: Mutex<()>,
     /// start() and stop() never overlap (a settings restart during start-up used to run two recorders)
@@ -263,8 +286,6 @@ pub struct GameInfo {
     pub name: String,
     /// path of the game's exe icon (PNG in the app folder; "" = none)
     pub icon: String,
-    /// its change time (cache-buster for the window)
-    pub icon_v: u64,
     /// false = only a folder you made (e.g. "Mixed") - shown in the sidebar, not in Settings > Games
     pub game: bool,
 }
@@ -300,16 +321,6 @@ struct LinkEntry {
     #[serde(default)] own: String,
 }
 
-#[derive(Serialize, Deserialize, Clone, Default)]
-#[serde(default)]
-pub struct ClipMeta {
-    pub tags: Vec<String>,
-    pub note: String,
-    /// words spoken in the clip (from auto captions), only filled for the library search
-    #[serde(skip_serializing_if = "String::is_empty")]
-    pub said: String,
-}
-
 #[derive(Serialize)]
 pub struct Thumb {
     pub thumb: String,
@@ -338,10 +349,11 @@ pub fn sound_wav(kind: Sound, volume: f32) -> Vec<u8> {
     const RATE: u32 = 44100;
     // (frequency Hz, seconds, square-ish?)
     let notes: &[(f32, f32, bool)] = match kind {
-        Sound::Saved => &[(880.0, 0.07, false), (1318.5, 0.13, false)],
+        // these three are two half tones lower since 23 Dec 2026: the old pitch was tiring to hear all evening
+        Sound::Saved => &[(784.0, 0.07, false), (1174.7, 0.13, false)],
         Sound::Failed => &[(311.0, 0.12, true), (220.0, 0.22, true)],
-        Sound::Mark => &[(1318.5, 0.11, false)],
-        Sound::Shot => &[(1046.5, 0.05, false), (1568.0, 0.09, false)],
+        Sound::Mark => &[(1174.7, 0.11, false)],
+        Sound::Shot => &[(932.3, 0.05, false), (1396.9, 0.09, false)],
         // low and short: heard many times in a game, and not the sound of your own key
         Sound::Auto => &[(523.3, 0.05, false), (392.0, 0.05, false), (784.0, 0.14, false)],
         Sound::Stopped => &[(659.3, 0.12, false), (523.3, 0.12, false), (392.0, 0.28, false)],
@@ -503,7 +515,11 @@ fn find_file(dir: &Path, names: &[&str]) -> Option<PathBuf> {
 
 /// ffmpeg + ffprobe: use the ones on PATH; otherwise (no ffmpeg installed) the copy in %APPDATA%\Clipper\ffmpeg,
 /// downloaded once. The folder is put in front of this process' PATH so every "ffmpeg"/"ffprobe" call finds it.
+/// One at a time: the recorder's start and a cut-off Record (recfeed.rs) both come here right after Echo opened.
 pub fn ensure_ffmpeg() {
+    static ONE: Mutex<()> = Mutex::new(());
+    let _one = ONE.lock().unwrap_or_else(|e| e.into_inner());
+    if ffstart::own("ffmpeg").is_some() { return; } // picked already, and still there
     let has = |c: &str| hidden(c).arg("-version").stdout(Stdio::null()).stderr(Stdio::null()).status().map_or(false, |s| s.success());
     let dir = app_dir().join("ffmpeg");
     let use_dir = |d: &Path| {
@@ -518,6 +534,7 @@ pub fn ensure_ffmpeg() {
     if let Some(f) = bundled(&["ffmpeg.exe"]).filter(|f| f.with_file_name("ffprobe.exe").exists()).or_else(local) {
         if let Some(d) = f.parent() {
             use_dir(d);
+            ffstart::picked(d);
         }
         return;
     }
@@ -547,26 +564,15 @@ pub fn ensure_ffmpeg() {
             log_line(&format!("ffmpeg: ready ({})", f.display()));
             if let Some(d) = f.parent() {
                 use_dir(d);
+                ffstart::picked(d);
             }
         }
         _ => log_line("ffmpeg: couldn't unpack the download"),
     }
 }
 
-pub fn log_path() -> PathBuf {
-    std::env::temp_dir().join("clipper_ffmpeg.log")
-}
-
-/// GPU encoders that can't work on this system: AMD AMF and Intel QSV are Windows-only here, NVENC on Linux needs
-/// NVIDIA's libcuda. Each one tried in vain cost an ffmpeg start + decoding (exports were slow on Linux).
-#[allow(dead_code)]
-fn skip_enc(venc: &[&str]) -> bool {
-    if cfg!(windows) { return false; }
-    static CUDA: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
-    let cuda = *CUDA.get_or_init(|| ["/usr/lib64/libcuda.so.1", "/usr/lib/x86_64-linux-gnu/libcuda.so.1", "/usr/lib/libcuda.so.1", "/usr/lib64/nvidia/libcuda.so.1"]
-        .iter().any(|p| Path::new(p).exists()));
-    venc.iter().any(|a| a.ends_with("_amf") || a.ends_with("_qsv") || (a.ends_with("_nvenc") && !cuda))
-}
+/// GPU encoders that can't work on this system are skipped (encgpu.rs)
+use crate::encgpu::cant_work as skip_enc;
 
 // ---- 11 Nov 2026: Copy for Discord lands just under the limit. A 20 MB copy of a 30 MB clip came
 // out at 5 MB (one pass, no check below the limit). Now: aim at 95 %, measure, redo when it's over or far under.
@@ -603,24 +609,6 @@ fn ffmpeg_watch(c: &mut Command, dur: f64, progress: &dyn Fn(f64), cancel: &dyn 
     ok
 }
 
-/// ffmpeg error lines that health() treats as "the recorder's encoder stopped" - but written by log_line (an
-/// export's / shrink's ffmpeg output), not by the recorder's own ffmpeg. health() subtracts these.
-const REC_FAIL_MARKS: [&str; 3] = ["Terminating thread with return code", "Error submitting audio frame", "Error submitting video frame"];
-static LOGGED_MARKS: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
-
-/// Linux: the web view's GStreamer warnings/errors (main.rs sets GST_DEBUG_FILE to this); part of "Send log".
-pub fn gst_log_path() -> PathBuf {
-    std::env::temp_dir().join("clipper_gst.log")
-}
-
-pub fn log_line(msg: &str) {
-    let marks: u64 = REC_FAIL_MARKS.iter().map(|m| msg.matches(m).count() as u64).sum();
-    if marks > 0 { LOGGED_MARKS.fetch_add(marks, Ordering::Relaxed); }
-    if let Ok(mut f) = fs::OpenOptions::new().create(true).append(true).open(log_path()) {
-        let _ = writeln!(f, "{msg}");
-    }
-}
-
 /// 128 random bits as hex (OS-seeded; for secret localhost addresses).
 pub fn random_token() -> String {
     // the operating system's secure random generator (was a hash of the clock with random keys)
@@ -651,7 +639,7 @@ pub fn serve_token_pub() -> &'static str { serve_token() }
 /// ("version `GNUTLS_3_7_7' not found").
 pub fn sys_cmd(program: &str) -> Command {
     #[allow(unused_mut)]
-    let mut c = Command::new(program);
+    let mut c = Command::new(ffstart::program(program));
     // 17 Nov 2026: never the terminal's input (a caller that feeds the program sets stdin(piped) after this). Started
     // from a terminal, an ffmpeg that inherited it could be stopped by the shell (state "T") and Echo looked frozen.
     c.stdin(Stdio::null());
@@ -739,7 +727,9 @@ pub fn vaapi_device() -> Option<String> {
     if !cfg!(target_os = "linux") { return None; }
     let mut nodes: Vec<String> = fs::read_dir("/dev/dri").ok()?.flatten()
         .map(|e| e.path().to_string_lossy().to_string()).filter(|p| p.contains("renderD")).collect();
-    nodes.sort();
+    // an NVIDIA card has no VA-API: on a laptop with two graphics chips it can be the first one
+    let nvidia = |p: &String| fs::read_to_string(format!("/sys/class/drm/{}/device/vendor", p.rsplit('/').next().unwrap_or(""))).is_ok_and(|v| v.trim() == "0x10de");
+    nodes.sort_by_key(|p| (nvidia(p), p.clone()));
     nodes.into_iter().next()
 }
 
@@ -812,8 +802,6 @@ pub fn rename_patient(from: &Path, to: &Path) -> Result<(), String> {
     }
 }
 
-/// editor export progress in 1/1000 (polled by the UI)
-pub static EXPORT_PROGRESS: AtomicU32 = AtomicU32::new(0);
 /// cloud upload in progress, for the UI: rel ("" = none), bytes sent, total, which one (1-based) of how many
 #[derive(Serialize, Clone, Default)]
 pub struct UpProgress {
@@ -931,6 +919,7 @@ impl Recorder {
             volumes,
             buf_dir: crate::diskcheck::buffer_dir(), // Linux: the cache folder, not /tmp (RAM)
             mode: Mutex::new(String::new()),
+            start_err: Mutex::new(None),
             save_lock: Mutex::new(()),
             life: Mutex::new(()),
             idle_paused: AtomicBool::new(false),
@@ -1157,6 +1146,7 @@ impl Recorder {
     /// open can't be deleted on Windows - it's skipped (at most one segment). Returns how many went.
     pub fn wipe_buffer(&self) -> usize {
         let _one_at_a_time = self.save_lock.lock().unwrap_or_else(|e| e.into_inner()); // never under a running save
+        emptybuf::wiped();
         membuf::wipe(&self.buf_dir)
     }
     /// start()/stop() running right now
@@ -1197,7 +1187,8 @@ impl Recorder {
             return Err("already recording".into());
         }
         let mut start = recstart::Start::begin()?; // waits for one that was called off a moment ago and is on its way back
-        let _one = recswitch::one_at_a_time(); // and for one that ends
+        let _one = recswitch::one_within(Duration::from_secs(30))?; // and for one that ends
+        startsteps::not_hanging(startsteps::RECORD)?;
         if !self.is_recording() {
             return Err("the recorder isn't running".into());
         }
@@ -1258,11 +1249,18 @@ impl Recorder {
                     std::thread::sleep(Duration::from_millis(700));
                     continue;
                 }
+                // on a full drive nothing is taken out of a buffer in memory: every look wrote all that waits to the drive and deleted it again
+                if !done && !feed.room(&segs[0].1) {
+                    std::thread::sleep(Duration::from_millis(700));
+                    continue;
+                }
                 let (segs, _files) = match recswitch::pieces(&buf, segs, &rec) {
                     Err(_) if !done => continue, // tried again: they aren't in `has` yet
                     r => r.unwrap_or_default(),
                 };
                 for (t, p) in segs {
+                    // no room: this piece and the ones after it are tried again while the buffer still has them
+                    if !feed.room(&p) && !done { break; }
                     // an AV1 piece's video length goes with it, so the Record joins as exactly as clips do
                     let len = p.file_name().and_then(|f| save::listed_lengths(&buf).get(f.to_str()?).copied());
                     let end = t.duration_since(SystemTime::UNIX_EPOCH).map(|x| x.as_secs_f64()).unwrap_or(0.0);
@@ -1322,7 +1320,7 @@ impl Recorder {
                 }
                 // the folder stays: the next start tries again (recover_records)
                 log_line(&format!("session: saving failed ({e}) - kept for the next start"));
-                return Err("ffmpeg failed to save the recording".into());
+                return Err(if e.starts_with(recjoin::FULL) { e } else { "ffmpeg failed to save the recording".into() });
             }
         };
         recfeed::clear(&s.dir);
@@ -1335,24 +1333,6 @@ impl Recorder {
             self.write_marks(&out, &marks);
         }
         Ok(out)
-    }
-
-    /// Names of clips that were shared (for the cloud badge): old links from the removed "own R2 bucket"
-    /// sharing (.thumbs/shared.json, they keep working) + links made through the cloud.
-    pub fn shared_clips(&self) -> Vec<String> {
-        let m: std::collections::BTreeMap<String, String> = fs::read_to_string(self.thumbs_dir().join("shared.json")).ok()
-            .and_then(|s| serde_json::from_str(&s).ok()).unwrap_or_default();
-        let mut v: Vec<String> = m.keys().filter_map(|k| k.split('|').next().map(String::from)).collect();
-        // links made through the cloud ("Copy share link") that still work
-        let now = now_unix();
-        for (rel, e) in self.links() {
-            if e.expires == 0 || e.expires > now {
-                if let Some(n) = Path::new(&rel).file_stem() { v.push(n.to_string_lossy().to_string()); }
-            }
-        }
-        v.sort();
-        v.dedup();
-        v
     }
 
     pub fn list_clips(&self) -> Vec<ClipInfo> {
@@ -1399,7 +1379,7 @@ impl Recorder {
             return Err("not an Echo clip".into());
         }
         if autodel::is_edited(path) {
-            return Err("it's open in the editor".into());
+            return Err(r"it's open in the editor".into()); // only for the log
         }
         #[cfg(windows)]
         {
@@ -1487,39 +1467,20 @@ impl Recorder {
             }
         }
         out += &format!("\n--- settings ---\n{}\n", serde_json::to_string_pretty(&cfg).unwrap_or_default());
+        log_flush();
         let tail = |p: PathBuf| -> String {
             let s = fs::read_to_string(p).unwrap_or_default();
             let lines: Vec<&str> = s.lines().collect();
             lines[lines.len().saturating_sub(400)..].join("\n")
         };
-        // start-up facts (libraries, Flatpak, webview) - a long run pushes them out of the last 400 lines
+        // start-up facts (Flatpak, hotkeys, update) - a long run pushes them out of the last 400 lines
         {
             let s = fs::read_to_string(log_path()).unwrap_or_default();
-            // 3 Dec 2026: + how each recording started (capture way, encoder, monitor) and sound that fell behind - the
-            // last 60 of those, a long run repeats them at every game. Dec 2026: + the encoder's first seconds (which one,
-            // its first packet or why none came)
-            let keys = ["linux: libraries", "flatpak:", "webview:", "hotkey:", "update:", "recording:", "gpu: capturing", "gpu: Desktop Duplication",
-                "gsr: gpu-screen-recorder", "gsr info: the monitor", "audio: ffmpeg", "audio: writer fell behind", "ffmpeg: this ffmpeg",
-                "encoder '", "gpu: first packet", "gpu: no picture", "no picture from the encoder", "gpu: failed", "mode failed", "gpu: skipped"];
-            let all: Vec<&str> = s.lines().filter(|l| keys.iter().any(|k| l.contains(k))).collect();
-            let keep = &all[all.len().saturating_sub(60)..];
-            if !keep.is_empty() { out += &format!("\n--- start-up ---\n{}\n", keep.join("\n")); }
+            let keep = startlines::of(&s);
+            if !keep.is_empty() { out += &format!("\n--- start-up ---\n{keep}\n"); }
         }
         out += &format!("\n--- log ---\n{}\n", tail(log_path()));
         out += &format!("\n--- previous run ---\n{}\n", tail(log_path().with_extension("prev.log")));
-        #[cfg(target_os = "linux")]
-        {
-            // video playback engine of the window (GStreamer): only its last 300 lines, it can be chatty
-            let s = fs::read_to_string(gst_log_path()).unwrap_or_default();
-            let lines: Vec<&str> = s.lines().collect();
-            // Flatpak: which plugins loaded (GPU "va" vs CPU "libav"/"openh264" decoders) - early lines, keep them
-            let loaded: Vec<&str> = lines.iter().copied().filter(|l| l.contains("GST_PLUGIN_LOADING") && l.contains("loaded")).take(80).collect();
-            if !loaded.is_empty() {
-                out += &format!("\n--- player video engine (plugins loaded) ---\n{}\n", loaded.join("\n"));
-            }
-            let warn: Vec<&str> = lines.iter().copied().filter(|l| !l.contains("GST_PLUGIN_LOADING")).collect();
-            out += &format!("\n--- player video engine (GStreamer warnings) ---\n{}\n", warn[warn.len().saturating_sub(300)..].join("\n"));
-        }
         let file = std::env::temp_dir().join(format!("Echo log {}.txt", chrono::Local::now().format("%Y-%m-%d %H-%M")));
         fs::write(&file, out).map_err(err)?;
         Ok(file.to_string_lossy().to_string())
@@ -1529,7 +1490,8 @@ impl Recorder {
     /// (I can read it straight from the link). Kept 14 days by the server.
     pub fn upload_log(&self, file: &str) -> Result<String, String> {
         let text = fs::read_to_string(file).map_err(err)?;
-        let mut text = crate::logprivacy::hide_home(&redact_emails(&text)); // no email, no home folder or account name
+        let mut text = crate::logprivacy::hide_home(&redact_emails(&text)); // no email, home folder, account name, Discord name or cloud id
+        let _ = fs::write(file, &text); // the window copies this file when the log can't be sent
         if text.len() > 390_000 {
             let mut cut = text.len() - 390_000;
             while !text.is_char_boundary(cut) { cut += 1; }
@@ -1556,7 +1518,7 @@ impl Recorder {
         fs::read_to_string(self.favs_path()).ok().and_then(|s| serde_json::from_str(&s).ok()).unwrap_or_default()
     }
     pub fn set_favorite(&self, name: &str, on: bool) -> Result<(), String> {
-        let mut f = self.favorites();
+        let mut f = self.favorites_sure().ok_or(autodel::NO_FAVS)?;
         f.retain(|x| x != name);
         if on {
             f.push(name.to_string());
@@ -1676,6 +1638,10 @@ struct CloudState {
     h264: std::collections::BTreeSet<String>,
     /// cloud-savings: the same clip is on this PC twice; Echo Cloud keeps it once, as the other name
     dups: std::collections::BTreeMap<String, String>,
+    /// uploaded while the editor had them open: "Free up space after uploading" takes them with a later sync
+    free_later: std::collections::BTreeSet<String>,
+    /// when the cloud's list was last read (unix s, 0 = before this was kept)
+    seen: u64,
 }
 
 // ----- Echo Cloud: our own storage (Cloudflare R2 behind the echo-cloud Worker, see cloud/ in the repo) -----

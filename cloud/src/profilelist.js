@@ -1,15 +1,16 @@
 // A profile as plain information: what the page holds, in the order it stands there. The website draws it (profilepage.js)
 // and Echo gets the same list (apppage.js), so a new box, another order or other words show in both places after a deploy.
 // Nothing here knows HTML or Echo; every text is as the person wrote it.
+import { sameKey } from "./onegame.js";
 import { PINS_PREMIUM, badgesOf } from "./badges.js";
 import { recordedIn } from "./clipfacts.js";
 import { titleOf } from "./clipcard.js";
 import { BOX_KEYS, themeOf } from "./theme.js";
 import { MARKS } from "./marks.js";
-import { LINKS, PREMIUM_BOXES, SETUP, casesOf } from "./look.js";
+import { PREMIUM_BOXES, SETUP, casesOf, linksOf } from "./look.js";
 import { linkOf, songOf } from "./song.js";
 import { gameIconOf } from "./social.js";
-import { clipCount, clipsOf, gamesOf } from "./profileclips.js";
+import { beside, clipCount, clipsOf, gamesOf } from "./profileclips.js";
 import { suspension } from "./mod.js";
 import { extras } from "./extras.js";
 import { together } from "./together.js";
@@ -34,7 +35,7 @@ export async function profileList(env0, p, ask, L) {
   const extra = extras("a profile"), page = (name, f, without) => (ask.part ? null : extra(name, f, without));
   const owner = one("SELECT id, email, polar_sub, sub_cents, plan_until FROM users WHERE id = ?", p.user_id), games = extra("games", () => gamesOf(env, p.user_id, t), []);
   const none = { on: false, since: 0, early: false }, sups = owner.then((o) => (o ? extra("Premium since", () => L.supporter(env, o), none) : none));
-  const [paused, sup, pro, got, byGame, icons, badges, moments, fans, total, nClips, top, sums, pinRows] = await Promise.all([
+  const [paused, sup, pro, got, byGame, icons, badges, moments, fans, total, nClips, top, next, sums, pinRows] = await Promise.all([
     suspension(env, p.user_id),
     sups,
     owner.then((o) => !!o && L.perks(env, o)),
@@ -47,6 +48,7 @@ export async function profileList(env0, p, ask, L) {
     page("views", () => L.viewsOf(env, p.user_id, t)),
     page("the number of clips", () => clipCount(env, p.user_id, t)),
     page("the featured clip", () => featuredOf(env, p, t, mine, L), null),
+    page("the clip beside it", () => (p.featured ? beside(env, p.user_id, p.featured) : null), null),
     page("likes and comments", () => one("SELECT SUM(likes) AS n, SUM(comments) AS c FROM shares WHERE user_id = ? AND public > 0 AND hidden = 0", p.user_id)),
     page("pinned clips", () => env.DB.prepare(`SELECT s.* FROM pins x JOIN shares s ON s.id = x.share_id
       WHERE x.user_id = ? AND s.user_id = x.user_id AND s.hidden = 0 AND s.gate IS NULL AND s.kind != 'image' AND (s.expires = 0 OR s.expires > ?) ORDER BY x.pos LIMIT ?`).bind(p.user_id, t, PINS_PREMIUM).all()),
@@ -71,7 +73,7 @@ export async function profileList(env0, p, ask, L) {
     avatar: p.avatar ? `/u/${p.handle}/avatar.jpg?v=${p.avatar}` : "", moving: file("av", "av", "avv"), movingType: pro && p.av ? p.av : "",
     badges, premiumSince: sup.since,
     counts: p.counts === 0 || missing("followers", "views", "the number of clips") ? null : { views: (total && total.views) || 0, clips: nClips, followers: (fans && fans.n) || 0 },
-    links: pro ? (c.about.links || []).filter((x) => LINKS[x.k]).map((x) => { const [site, color, f] = LINKS[x.k]; return { k: x.k, site, color, mark: MARKS[x.k] || [], name: x.v, url: f ? f(x.v) : "" }; }) : [],
+    links: linksOf(p, pro).map((x) => ({ ...x, mark: MARKS[x.k] || [] })),
     song: songFile ? { title: (song && song.title) || "", file: songFile, site: "", id: "", url: "" } : song && song.site ? { title: song.title, file: "", site: song.site, id: song.id, url: linkOf(song) } : null };
 
   // ----- the boxes, each made only when it has something in it -----
@@ -87,9 +89,10 @@ export async function profileList(env0, p, ask, L) {
     if (rows.length) box.moments = { k: "moments", rows };
   }
   if (c.note.text) box.note = { k: "note", title: c.note.title, text: c.note.text };
-  if (c.favgame && seen.has(c.favgame)) {
-    const of = open.filter((s) => s.game === c.favgame), best = [...of].sort((a, b) => (b.views || 0) - (a.views || 0))[0];
-    box.favgame = { k: "favgame", game: c.favgame, clip: clipOf(best), n: of.length, views: of.reduce((n, s) => n + (s.views || 0), 0) };
+  const fav = c.favgame && open.find((s) => sameKey(s.game) === sameKey(c.favgame))?.game;
+  if (fav) {
+    const of = open.filter((s) => s.game === fav), best = [...of].sort((a, b) => (b.views || 0) - (a.views || 0))[0];
+    box.favgame = { k: "favgame", game: fav, clip: clipOf(best), n: of.length, views: of.reduce((n, s) => n + (s.views || 0), 0) };
   }
   const liked = [...open].filter((s) => (s.likes || 0) > 0).sort((a, b) => (b.likes || 0) - (a.likes || 0))[0];
   if (liked) box.toplike = { k: "toplike", clip: clipOf(liked) };
@@ -99,8 +102,7 @@ export async function profileList(env0, p, ask, L) {
   const order = c.order.filter((k) => box[k] && !c.off.includes(k) && (pro || !PREMIUM_BOXES.has(k)));
   const lead = order.includes("featured") ? box.featured : null;
   if (lead) {
-    const [s, tag] = liked && liked.id !== p.featured ? [liked, "liked"] : [open.find((x) => x.id !== p.featured), "newest"];
-    if (s) lead.side = { tag, clip: clipOf(s) };
+    if (next) lead.side = { tag: next.tag, clip: clipOf(next.clip) };
     // the most liked clip is shown once: in the column when it isn't the featured clip, and not at all when it is
     if (liked && order.includes("toplike")) order.splice(order.indexOf("toplike"), 1);
   }

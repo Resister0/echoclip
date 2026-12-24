@@ -1489,7 +1489,7 @@ impl Editor {
         }
         self.push_hist();
         let old = self.p.segs[i].len();
-        self.p.segs[i].speed = sp.clamp(0.25, 2.0);
+        self.speed_with_sound(i, sp.clamp(0.25, 2.0));
         // pieces right behind it stay attached (Echo's normalize only pushes right; a faster piece leaves a gap -
         // close it if they touched before)
         let new = self.p.segs[i].len();

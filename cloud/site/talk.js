@@ -46,11 +46,17 @@
       if (!x) return;
       if (!x.talk) { el.innerHTML = `<h2>${o.title}</h2><p class="fa">${o.offText}</p>`; return; }
       const tops = x.comments.filter((c) => !c.parent || !x.comments.some((k) => k.id === c.parent)).sort((a, b) => (newest ? b.at - a.at || b.id - a.id : b.likes - a.likes || b.at - a.at)), n = x.comments.filter((c) => !c.hidden).length;
-      const open = el.querySelector(".say textarea"), kept = open ? open.value : "";
+      // the boxes somebody writes in stay the same boxes, with their words and a picked clip: only the list is drawn again
+      const boxes = [...el.querySelectorAll("form.say:not(.bye)")], typing = document.activeElement;
       el.innerHTML = `<h2>${o.title}<small>${n || ""}</small>${tops.length > 2 ? `<button class="so" title="Change the order">${newest ? "Newest first" : "Most liked first"}</button>` : ""}</h2>${top()}<div>${tops.map((c) => one(c)).join("") || `<p class="fa">${!out() && !stop() && x.can !== false && o.emptyText ? o.emptyText : o.bareText || "No comments yet."}</p>`}</div>`;
-      const f = el.querySelector(".say textarea"); if (f) f.value = kept;
+      const news = [...el.querySelectorAll("form.say")];
+      for (const f of boxes) {
+        const at = f.dataset.p === "0" ? news[0] : el.querySelector(`[data-c="${f.dataset.p}"] > div > .an`);
+        if (f.dataset.p === "0") { if (at) at.replaceWith(f); } else if (at) at.append(f);
+        if (f.contains(typing)) typing.focus({ preventScroll: true });
+      }
       const so = el.querySelector(".so"); if (so) so.onclick = () => { newest = !newest; flow(); };
-      el.querySelectorAll("form.say").forEach(wire);
+      el.querySelectorAll("form.say").forEach((f) => { if (!boxes.includes(f)) wire(f); });
       el.querySelectorAll("[data-a]").forEach((b) => b.onclick = () => act(b));
       el.querySelectorAll("[data-play]").forEach((b) => b.onclick = () => {
         const v = document.createElement("video");
@@ -76,12 +82,14 @@
         b.disabled = false;
         if (r.no !== undefined) { er.textContent = r.no; return; }
         ta.value = ""; delete f.dataset.clip; f.querySelector(".ck-sel").innerHTML = "";
+        if (cancel) f.remove(); // an answer's box is done, the comment box stays
         o.reload();
       };
     }
     // picking a clip: my own public clips first, or any public clip by its name. Only clips from this list can be added;
     // a typed link is still refused
     let mine = null;
+    let why = ""; // why they couldn't be loaded
     async function picker(f) {
       const box = f.querySelector(".ck-pick");
       if (!box.hidden) { box.hidden = true; return; }
@@ -100,15 +108,17 @@
       };
       if (!mine) {
         const r = await call("GET", "/profile/me");
-        mine = r.no ? [] : (r.y.shares || []).filter((k) => k.public === 1 && !k.hidden).map((k) => ({ id: k.id, title: k.title || "Clip", game: k.game || "", thumb: k.thumb ? `/s/${k.id}.jpg` : "", by: "" }));
+        // an error says itself and isn't kept as "no clips": the next click asks again
+        why = r.no || "";
+        if (r.no === undefined) mine = (r.y.shares || []).filter((k) => k.public === 1 && !k.hidden).map((k) => ({ id: k.id, title: k.title || "Clip", game: k.game || "", thumb: k.thumb ? `/s/${k.id}.jpg` : "", by: "" }));
       }
-      show(mine, "None of your clips are on the Community page yet. Search for someone else's above.");
+      show(mine || [], mine ? "None of your clips are on the Community page yet. Search for someone else's above." : esc(why));
       let tm = 0;
       q.oninput = () => { clearTimeout(tm); tm = setTimeout(async () => {
         const w = q.value.trim();
-        if (w.length < 2) return show(mine, "None of your clips are on the Community page yet.");
+        if (w.length < 2) return show(mine || [], mine ? "None of your clips are on the Community page yet." : esc(why));
         const r = await call("GET", "/clips/find?q=" + encodeURIComponent(w));
-        show(r.no ? [] : (r.y.clips || []).map((k) => ({ id: k.id, title: k.name, game: k.game, thumb: k.thumb, by: k.by })), "No public clips by that name.");
+        show(r.no !== undefined ? [] : (r.y.clips || []).map((k) => ({ id: k.id, title: k.name, game: k.game, thumb: k.thumb, by: k.by })), r.no !== undefined ? esc(r.no) : "No public clips by that name.");
       }, 250); };
       q.focus();
     }

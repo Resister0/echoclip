@@ -45,7 +45,6 @@ export component BarBtn inherits Rectangle {
     in property <string> tip;
     in property <bool> save;        // Save clip (else Record)
     in property <bool> on;          // Record: a recording runs
-    in property <bool> enabled: true;
     // 7 Dec 2026: Record gets a small arrow at its right end (and right-click) for its menu - "Record whole games"
     // was only in Settings and a player had to ask whether Echo records whole sessions
     in property <bool> menu;
@@ -53,12 +52,11 @@ export component BarBtn inherits Rectangle {
     callback clicked;
     callback menu-clicked;
     property <bool> ringing;        // Record was just pressed: one ring runs out from the dot
-    property <bool> hov: (ta.has-hover || mta.has-hover) && root.enabled;
+    property <bool> hov: ta.has-hover || mta.has-hover;
     property <color> red-text: T.bad.mix(T.text, 0.7);
     height: 36px;
     border-radius: T.r-m;
     border-width: 1phx;
-    opacity: root.enabled ? 1 : 0.55;
     border-color: root.save ? T.accent.with-alpha(root.hov ? 0.5 : 0.3)
         : root.on ? T.bad.with-alpha(0.55) : T.text.with-alpha(root.hov ? 0.28 : 0.14);
     // Save clip: one quiet tint of the theme's colour (22 Dec 2026; the gradient and the violet words were louder than
@@ -68,14 +66,12 @@ export component BarBtn inherits Rectangle {
     animate border-color, background { duration: T.fade; enabled: T.motion && !T.rgb-live; }
     property <color> fg: root.on ? root.red-text : T.text;
     ta := TouchArea {
-        mouse-cursor: root.enabled ? pointer : default;
+        mouse-cursor: pointer;
         clicked => {
-            if (root.enabled) {
-                if (!root.save && !root.on && T.motion) {
-                    root.ringing = true;
-                }
-                root.clicked();
+            if (!root.save && !root.on && T.motion) {
+                root.ringing = true;
             }
+            root.clicked();
         }
         pointer-event(e) => {
             if (root.menu && e.button == PointerEventButton.right && e.kind == PointerEventKind.up) {
@@ -92,7 +88,7 @@ export component BarBtn inherits Rectangle {
     }
     TipArea {
         text: root.tip;
-        hover: ta.has-hover && root.enabled && !ta.pressed;
+        hover: ta.has-hover && !ta.pressed;
     }
     hl := HorizontalLayout {
         padding-left: 14px;
@@ -101,13 +97,13 @@ export component BarBtn inherits Rectangle {
         padding-right: root.menu ? 32px : 14px;
         spacing: 8px;
         alignment: center;
-        transform-scale: ta.pressed && root.enabled ? 0.96 : 1;
+        transform-scale: ta.pressed ? 0.96 : 1;
         animate transform-scale { duration: 90ms; enabled: T.motion; }
         Rectangle {
             width: 16px;
             if !root.save: RecDot {
                 on: root.on;
-                pressed: ta.pressed && root.enabled;
+                pressed: ta.pressed;
                 ringing <=> root.ringing;
             }
             // instant replay: a circle-arrow round a play sign

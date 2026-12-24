@@ -1,6 +1,7 @@
 // The update's download address (src/updurl.js, 16 Dec 2026).
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { existsSync, readFileSync } from "node:fs";
 import { fixedFlag, updateUrl } from "../src/updurl.js";
 
 const REPO = "Resister0/echoclip";
@@ -34,4 +35,13 @@ test("only a Stable push that says true counts", () => {
 
 test("a release without the file gives no address (the caller's old behaviour)", () => {
   assert.equal(updateUrl({ fixed: false, assets: [] }, "Echo-Setup.exe", "2.0.58", REPO), "");
+});
+
+// 23 Dec 2026: an old test build was called 2.0.72, and the server, the admin page, the app and the release files each made an
+// exception for exactly that text. The real 2.0.72 would have had paused downloads and been offered to itself for ever.
+test("no version number is an exception: the real 2.0.72 is a release like the others", () => {
+  for (const f of ["../src/index.js", "../site/admin.js", "../../prototype-native/src/setup.rs", "../../ci/metainfo-release.py", "../../ci/build.yml", "../../.github/workflows/build.yml"]) {
+    const at = new URL(f, import.meta.url);
+    if (existsSync(at)) assert.equal(readFileSync(at, "utf8").includes("2.0.72"), false, f);
+  }
 });

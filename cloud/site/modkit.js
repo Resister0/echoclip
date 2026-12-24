@@ -56,6 +56,8 @@ export function kit(me) {
     hide: (id, done) => show(FORMS.hide(), (v) => then(done)(post("/mod/hide", { id, ...v }))),
     restore: (id, done) => show(FORMS.restore(), (v) => then(done)(post("/mod/restore", { id, ...v }))),
     rmshare: (id, done) => show(FORMS.rmshare(), () => then(done)(post("/mod/takedown", { id }))),
+    hidea: (id, done) => show(FORMS.hidea(), (v) => then(done)(post("/mod/hidea", { id, ...v }))),
+    showa: (id, done) => show(FORMS.showa(), (v) => then(done)(post("/mod/showa", { id, ...v }))),
     hidec: (id, done) => show(FORMS.hidec(), (v) => then(done)(post("/mod/hidec", { id, ...v }))),
     showc: (id, done) => show(FORMS.showc(), (v) => then(done)(post("/mod/showc", { id, ...v }))),
     unlist: (id, done) => show(FORMS.unlist(), (v) => then(done)(post("/mod/unlist", { id, ...v }))),

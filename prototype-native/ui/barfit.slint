@@ -1,0 +1,52 @@
+// What the player's bar leaves out when Trim is on and the bar is narrow: a small window, a clip in a slim shape, long words
+// (Russian, German). It measures the words with hidden texts, so nothing here depends on what the bar shows just now. The buttons
+// always stay; what somebody can also see or do another way goes first.
+import { T } from "theme.slint";
+import { Tr } from "i18n.slint";
+
+component W inherits Text {
+    visible: false;
+    font-size: T.fs-s;
+    font-weight: 600 + T.fw;
+}
+
+export component BarFit inherits Rectangle {
+    in property <length> bar;       // the bar's width
+    in property <string> total;     // the clip's length like in "/ 1:32"
+    in property <string> range;     // the longest "0:09.4 – 1:32.0" this clip can have
+    in property <string> cut;       // the longest "· 82.6s"
+    width: 0;
+    height: 0;
+    clip: true;
+    time := W { text: root.total; font-family: "JetBrains Mono"; font-size: T.fs-m; }
+    of := W { text: " / " + root.total; font-family: "JetBrains Mono"; font-size: T.fs-m; }
+    ra := W { text: root.range; }
+    le := W { text: root.cut; }
+    ex := W { text: Tr.t("Exact"); }
+    ca := W { text: Tr.t("Cancel"); }
+    gi := W { text: Tr.t("GIF"); }
+    re := W { text: Tr.t("Replace"); }
+    s1 := W { text: Tr.t("Save copy"); }
+    s2 := W { text: Tr.t("Saving…"); }
+    vo := W { text: Tr.t("VOL"); font-size: T.fs-xs; letter-spacing: 1.4px; }
+    mu := W { text: Tr.t("MUTED"); font-size: T.fs-xs; letter-spacing: 1.4px; }
+    // a small button = its word + BTN
+    property <length> btn: 26px;
+    // always there: play, the time, Exact, GIF, Replace, Save copy, fullscreen and the gaps between them
+    property <length> least: 24px + 36px + 6px + time.preferred-width + (16px + 6px + ex.preferred-width)
+        + gi.preferred-width + re.preferred-width + max(s1.preferred-width, s2.preferred-width) + 3 * self.btn + 34px + 10px + 8px + 9 * 4px + 5 * 8px;
+    property <length> need-cancel: self.least + ca.preferred-width + self.btn - 30px;
+    property <length> need-range: self.need-cancel + ra.preferred-width + 8px;
+    property <length> need-ticks: self.need-range + 71px + 4px;
+    property <length> need-total: self.need-ticks + of.preferred-width;
+    property <length> need-cut: self.need-total + le.preferred-width + 8px;
+    property <length> need-vol: self.need-cut + max(vo.preferred-width, mu.preferred-width) + 12px;
+    // in this order they come back when there's more room
+    out property <bool> time-on: self.bar >= self.least;           // the strip above shows where the clip is
+    out property <bool> cancel-word: self.bar >= self.need-cancel; // else a × (T and the Trim button cancel too)
+    out property <bool> range-on: self.bar >= self.need-range;
+    out property <bool> ticks-on: self.bar >= self.need-ticks;
+    out property <bool> total-on: self.bar >= self.need-total;
+    out property <bool> cut-on: self.bar >= self.need-cut;
+    out property <bool> vol-on: self.bar >= self.need-vol;
+}

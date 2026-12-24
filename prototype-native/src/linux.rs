@@ -144,6 +144,7 @@ pub fn answer_selftest() {
         println!("{} {}", SELFTEST_OK, env!("CARGO_PKG_VERSION"));
         std::process::exit(0);
     }
+    crate::linuxhelp::save_and_quit();
 }
 
 /// 12 Nov 2026: call right before Echo starts a new Echo (Restart now, after an update) and quits.
@@ -263,7 +264,7 @@ pub fn wire(a: &AppWindow) {
         }
         std::thread::sleep(Duration::from_secs(3));
         if crate::sheets::ffmpeg().is_some() {
-            return;
+            return crate::linuxhelp::after_setup(&|title, msg, cmd| command_box(&w, title, msg, cmd));
         }
         log_line("ffmpeg: not found (ECHO_FFMPEG, next to Echo, PATH, /usr/bin, /usr/local/bin, ~/.local/bin) - telling the user");
         let _ = slint::invoke_from_event_loop(move || {
@@ -510,6 +511,24 @@ pub fn pick(title: &str, filter: Option<(&str, &str)>, folder: bool) -> Option<P
     } else {
         None
     }
+}
+
+/// a box with a command and a button that copies it (linuxhelp.rs says when)
+fn command_box(w: &slint::Weak<AppWindow>, title: &'static str, msg: &'static str, cmd: String) {
+    log_line(&format!("linux: said: {title}"));
+    let w = w.clone();
+    let _ = slint::invoke_from_event_loop(move || {
+        let Some(a) = w.upgrade() else { return };
+        let text = format!("{}\n\n{cmd}", crate::i18n::tr(msg));
+        crate::ask(&a, title, &text, &[("Copy command", "copy", ""), ("Got it", "ok", "primary")], None, "ok", move |a, v, _| {
+            if v == "copy" {
+                match crate::lib_net::copy_text(&cmd) {
+                    Ok(()) => crate::toast(a, "Command copied"),
+                    Err(e) => crate::toast(a, e),
+                }
+            }
+        });
+    });
 }
 
 #[cfg(test)]

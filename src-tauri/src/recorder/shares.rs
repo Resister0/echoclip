@@ -178,14 +178,12 @@ impl Recorder {
                         let f = {
                             let p = UP_PROGRESS.lock().unwrap();
                             if p.rel != rel { None }
-                            else if p.got == 0 && matches!(p.stage.as_str(), "h264" | "smaller") { from = p.stage_f as f64 * 0.8; Some(from) }
-                            else if p.total > 0 {
-                                let f = (p.got as f64 / p.total as f64).min(1.0);
-                                Some(from + f * (0.9 - from))
+                            else {
+                                let making = (p.got == 0 && matches!(p.stage.as_str(), "h264" | "smaller")).then_some(p.stage_f as f64);
+                                up_line(making, (p.total > 0).then(|| p.got as f64 / p.total as f64), &mut from)
                             }
-                            else { None }
                         };
-                        if let Some(f) = f { progress(f.min(0.9)); }
+                        if let Some(f) = f { progress(f * LINK_UP); }
                         std::thread::sleep(Duration::from_millis(250));
                     }
                     h.join().unwrap_or_else(|_| Err("upload crashed".into()))

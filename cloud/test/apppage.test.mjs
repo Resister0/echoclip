@@ -87,6 +87,34 @@ test("GET /app/page: the five test profiles", async () => {
   assert.ok(page.parts[0].clips.length > 0 && page.parts[0].clips.every((c) => c.game === "Minecraft"));
 });
 
+// 24 Dec 2026: with the newest clip featured, the one after it was called "Newest clip", and in the order "Oldest" the oldest one was
+test("the clip beside the featured one is what its label says", async () => {
+  const id = site.db.prepare("SELECT user_id FROM profiles WHERE handle = ?").get(handleOf("empty")).user_id, NOW = Math.floor(Date.now() / 1000);
+  const was = site.db.prepare("SELECT cases, featured FROM profiles WHERE user_id = ?").get(id);
+  const clips = (...l) => { site.db.prepare("DELETE FROM shares WHERE user_id = ?").run(id); for (const [c, days, views, likes] of l) site.db.prepare("INSERT INTO shares (id, user_id, key, title, created, public_at, expires, public, views, likes) VALUES (?,?,?,?,?,?,0,1,?,?)").run(c, id, `u/${id}/${c}.mp4`, c, NOW - days * 86400, NOW - days * 86400, views, likes); };
+  const side = async (featured, sort = "new") => {
+    site.db.prepare("UPDATE profiles SET cases = '', featured = ? WHERE user_id = ?").run(featured, id);
+    const f = JSON.parse(await (await site.get(`/app/page?u=${handleOf("empty")}&s=${sort}`)).text()).parts.find((p) => p.k === "featured");
+    return f && f.side ? [f.side.tag, f.side.clip.id] : null;
+  };
+  try {
+    clips(["combo1", 1, 16, 0], ["truck1", 9, 61, 0], ["older1", 20, 5, 0]);
+    assert.deepEqual(await side("truck1"), ["newest", "combo1"]);
+    assert.deepEqual(await side("combo1"), ["watched", "truck1"], "the newest one is featured");
+    for (const s of ["old", "views", "likes"]) assert.deepEqual([await side("truck1", s), await side("combo1", s)], [["newest", "combo1"], ["watched", "truck1"]], `clips in the order ${s}`);
+    clips(["combo1", 1, 90, 0], ["truck1", 9, 61, 0]);
+    assert.deepEqual(await side("combo1"), ["more", "truck1"], "the newest and the most watched");
+    clips(["combo1", 1, 90, 0], ["truck1", 9, 61, 2]);
+    assert.deepEqual(await side("combo1"), ["liked", "truck1"]);
+    clips(["combo1", 1, 90, 3], ["truck1", 9, 61, 2]);
+    assert.deepEqual(await side("combo1"), ["more", "truck1"], "the second most liked isn't the most liked");
+    clips(["combo1", 1, 90, 0]);
+    assert.equal(await side("combo1"), null, "no other clip");
+    const html = await (async () => { clips(["combo1", 1, 16, 0], ["truck1", 9, 61, 0]); await side("combo1"); return (await site.get(`/u/${handleOf("empty")}`)).text(); })();
+    assert.match(html, /<em>Most watched clip<\/em>/);
+  } finally { clips(); site.db.prepare("UPDATE profiles SET cases = ?, featured = ? WHERE user_id = ?").run(was.cases, was.featured, id); }
+});
+
 test("nobody, odd names and somebody who's paused get the same answer", async () => {
   const user = site.db.prepare("SELECT user_id FROM profiles WHERE handle = ?").get(handleOf("plain")).user_id;
   site.db.prepare("INSERT INTO suspended (user_id, until, why, hide, who, at) VALUES (?,0,'x',1,'a',1)").run(user);

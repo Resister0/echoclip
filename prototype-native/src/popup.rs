@@ -29,7 +29,11 @@ fn use_window() -> bool {
 /// Pick the winit backend with one hook: the popup window is made inactive (never steals focus from a game) and
 /// see-through. Every other window keeps its attributes untouched. Call first thing in main().
 pub fn select_backend() {
-    let r = slint::BackendSelector::new()
+    let mut b = slint::BackendSelector::new();
+    if let Some(n) = crate::engine::choose() {
+        b = b.renderer_name(n.into());
+    }
+    let r = b
         .with_winit_window_attributes_hook(|attrs| {
             if POPUP_NEXT.swap(false, Ordering::SeqCst) {
                 attrs.with_active(false).with_transparent(true).with_decorations(false).with_resizable(false)
@@ -62,6 +66,15 @@ pub fn select_backend() {
     }
 }
 
+/// The window made ahead of time goes, and with it whatever was up: the next message opens a new one
+fn drop_window() -> Option<crate::PopupWin> {
+    UP.with(|u| u.set(false));
+    // or the next window, made ahead of time, came up empty over the game (its message went with this one)
+    #[cfg(windows)]
+    SHOWING.with(|s| s.set(false));
+    WIN.with(|w| w.borrow_mut().take()).map(|(w, _)| w)
+}
+
 /// Any thread. `icon` = data:image/png;base64 (the game's icon) or "" (tick / cross).
 pub fn show(title: &str, sub: &str, ok: bool, icon: &str) {
     if !rec().is_some_and(|r| r.settings().show_overlay) {
@@ -71,18 +84,40 @@ pub fn show(title: &str, sub: &str, ok: bool, icon: &str) {
     if !allowed_now() {
         // the popup window made ahead of time goes too: showing nothing over the game is the point
         let _ = slint::invoke_from_event_loop(|| {
-            if let Some((w, _)) = WIN.with(|w| w.borrow_mut().take()) {
+            if let Some(w) = drop_window() {
                 let _ = w.hide();
             }
         });
         return;
     }
     if !use_window() {
+        // one notification, counted the same way (notify replaces the last one)
         #[cfg(target_os = "linux")]
-        echo_core::linuxutil::notify(&crate::i18n::tr(title), &crate::i18n::tr(sub), ok);
+        {
+            static LAST: std::sync::Mutex<Option<crate::notice::Card>> = std::sync::Mutex::new(None);
+            let (head, _) = LAST.lock().unwrap_or_else(|e| e.into_inner()).get_or_insert_with(Default::default).next(title, ok, std::time::Instant::now());
+            echo_core::linuxutil::notify(&crate::i18n::tr(&head), &crate::i18n::tr(sub), ok);
+        }
         return;
     }
     show_window(title, sub, ok, icon);
+}
+
+/// The line and picture of a clip's card that is still up, when the saved clip is another than the key expected. Never brings one back
+pub fn correct(sub: &str, icon: &str) {
+    if use_window() && can_show() {
+        put(None, sub, true, icon);
+    }
+}
+
+/// "Game · 30 s" stays on one line and a long name is cut; a sentence is shown whole
+fn sentence(sub: &str, ok: bool) -> bool {
+    !ok || !sub.contains(" · ")
+}
+
+/// a popup asked for now would be seen
+pub fn can_show() -> bool {
+    rec().is_some_and(|r| r.settings().show_overlay) && allowed_now()
 }
 
 /// Windows: no popup over a game in exclusive fullscreen - any window shown over it throws the game back to the
@@ -103,57 +138,100 @@ fn allowed_now() -> bool {
 }
 
 /// test hook: ECHO_POPUP_TEST=1 runs ONLY the popup (no main window, recorder, hotkeys or tray - safe next to a
-/// running Echo): three popups 3.5 s apart (short, "Saving clip…", long text), then quits. Set TEMP to a scratch
+/// running Echo): one clip, three quick ones, a long failure into a short message, one more, then quits. Set TEMP to a scratch
 /// folder: the log lines go to %TEMP%\clipper_ffmpeg.log. true = it ran (main() returns).
 pub fn test_hook() -> bool {
     if std::env::var("ECHO_POPUP_TEST").is_err() {
         return false;
     }
-    let shows: [(&str, &str, bool); 3] =
-        [("Clip saved", "Last 30 s", true), ("Saving clip…", "Last 30 s", true), ("Couldn't save the clip", "The recorder isn't running - a much longer line here", false)];
-    for (i, (t, s, ok)) in shows.into_iter().enumerate() {
-        slint::Timer::single_shot(Duration::from_millis(800 + 3500 * i as u64), move || show_window(t, s, ok, ""));
+    const LONG: &str = "Nothing to save yet - recording started a moment ago. Try again in a few seconds.";
+    let shows: [(u64, &str, &str, bool); 8] = [
+        (1300, "Clip saved", "Counter-Strike 2 · 30 s", true), // sample text
+        (5300, "Clip saved", "Counter-Strike 2 · 30 s", true), // sample text
+        (5900, "Clip saved", "Counter-Strike 2 · 1:00", true), // sample text
+        (6200, "Auto-clip saved", "Ace · A game with quite a long name in its title bar", true), // sample text
+        (10400, "Couldn't save clip", LONG, false), // sample text
+        (13000, "Bookmark set", "", true), // sample text
+        (13600, "Not recording", "Paused - no game is running", false), // sample text
+        (20000, "Clip saved", "Minecraft · 20:00", true), // sample text
+    ];
+    for (at, t, s, ok) in shows {
+        slint::Timer::single_shot(Duration::from_millis(at), move || show_window(t, s, ok, ""));
     }
-    slint::Timer::single_shot(Duration::from_millis(800 + 3500 * 3), || {
+    // ECHO_POPUP_TEST=<folder>: a picture every 40 ms too, to look at the way from one message to the next
+    let (dir, frames, t0) = (std::path::PathBuf::from(std::env::var("ECHO_POPUP_TEST").unwrap_or_default()), slint::Timer::default(), std::time::Instant::now());
+    if dir.is_dir() {
+        frames.start(slint::TimerMode::Repeated, Duration::from_millis(40), move || {
+            let Some(w) = WIN.with(|w| w.borrow().as_ref().map(|(w, _)| w.clone_strong())).filter(|_| UP.with(|u| u.get())) else { return };
+            if let Ok(p) = w.window().take_snapshot() {
+                let _ = image::save_buffer(dir.join(format!("{:06}.png", t0.elapsed().as_millis())), p.as_bytes(), p.width(), p.height(), image::ColorType::Rgba8);
+            }
+        });
+    }
+    slint::Timer::single_shot(Duration::from_millis(27500), || {
         let _ = slint::quit_event_loop();
     });
     let _ = slint::run_event_loop_until_quit();
     true
 }
 
+thread_local! {
+    static CARD: RefCell<crate::notice::Card> = RefCell::default();
+    /// the card is on screen (also while it fades out)
+    static UP: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
 fn show_window(title: &str, sub: &str, ok: bool, icon: &str) {
-    let gen = GEN.fetch_add(1, Ordering::SeqCst) + 1;
-    let (title, sub, icon) = (title.to_string(), sub.to_string(), icon.to_string());
+    put(Some(title), sub, ok, icon);
+}
+/// no title = the card that's up keeps its headline and its time
+fn put(title: Option<&str>, sub: &str, ok: bool, icon: &str) {
+    let (title, sub, icon) = (title.map(str::to_string), sub.to_string(), icon.to_string());
+    // 0 = the tick or the cross
+    let pic = if icon.is_empty() { 0 } else { icon.bytes().fold(7i32, |h, b| h.wrapping_mul(31).wrapping_add(b as i32)) | 1 };
     let png = icon.strip_prefix("data:image/png;base64,").and_then(echo_core::recorder::unb64);
     let _ = slint::invoke_from_event_loop(move || {
+        let now = std::time::Instant::now();
+        let Some((head, stays)) = CARD.with(|c| match &title {
+            Some(t) => Some(c.borrow_mut().next(t, ok, now)),
+            None => c.borrow().again(now),
+        }) else { return };
         let Some((w, hwnd)) = ensure() else { return };
+        let gen = GEN.fetch_add(1, Ordering::SeqCst) + 1;
         // 9 Dec 2026: its slide and fade follow Settings > Appearance > Animations like the main window's
         w.set_motion(crate::motion::on());
-        w.set_head(title.into());
-        w.set_sub(sub.into());
-        w.set_ok(ok);
         let img = png.and_then(|b| image::load_from_memory_with_format(&b, image::ImageFormat::Png).ok()).map(|i| {
             let i = i.to_rgba8();
             slint::Image::from_rgba8(slint::SharedPixelBuffer::clone_from_slice(i.as_raw(), i.width(), i.height()))
         });
-        w.set_has_icon(ok && img.is_some());
-        if let Some(i) = img {
-            w.set_game_icon(i);
-        }
+        let wraps = sentence(&sub, ok);
+        let stays = if ok && wraps && sub.chars().count() > 40 { stays.max(Duration::from_secs(6)) } else { stays };
+        let note = crate::PopNote { head: head.into(), sub: sub.into(), ok, wraps, has_icon: ok && img.is_some(), pic, icon: img.unwrap_or_default() };
         if let Some((a, b)) = crate::rec_core::accent() {
             w.set_grad_a(a);
             w.set_grad_b(b);
         }
-        w.set_on(false);
-        visible(&w, hwnd, true);
-        let w2 = w.as_weak();
-        slint::Timer::single_shot(Duration::from_millis(30), move || {
-            if let Some(w) = w2.upgrade() {
-                w.set_on(true);
-            }
-        });
+        // up already: the new message fades in over the old one and the card glides to its size. Else it opens at that size
+        let up = UP.with(|u| u.replace(true));
+        w.set_glide(up);
+        let second = !w.get_second();
+        if second { w.set_b(note) } else { w.set_a(note) }
+        w.set_second(second);
+        if up {
+            w.set_on(true);
+            follow(&w, hwnd);
+        } else {
+            w.set_on(false);
+            visible(&w, hwnd, true);
+            let w2 = w.as_weak();
+            slint::Timer::single_shot(Duration::from_millis(30), move || {
+                if let Some(w) = w2.upgrade() {
+                    w.set_on(true);
+                }
+            });
+        }
         let w3 = w.as_weak();
-        slint::Timer::single_shot(Duration::from_millis(2300), move || {
+        slint::Timer::single_shot(stays, move || {
             if GEN.load(Ordering::SeqCst) == gen {
                 if let Some(w) = w3.upgrade() {
                     w.set_on(false);
@@ -161,14 +239,36 @@ fn show_window(title: &str, sub: &str, ok: bool, icon: &str) {
             }
         });
         let w4 = w.as_weak();
-        slint::Timer::single_shot(Duration::from_millis(2600), move || {
+        slint::Timer::single_shot(stays + Duration::from_millis(300), move || {
             if GEN.load(Ordering::SeqCst) == gen {
+                UP.with(|u| u.set(false));
                 if let Some(w) = w4.upgrade() {
                     visible(&w, hwnd, false);
                 }
             }
         });
     });
+}
+
+/// While the card changes its size the window is cut along with it, every few ms: cut to the new size at once, a driver without
+/// see-through showed black where the card wasn't yet, and cut to the old one the card had a straight edge.
+fn follow(w: &crate::PopupWin, hwnd: isize) {
+    #[cfg(windows)]
+    {
+        thread_local! { static T: slint::Timer = slint::Timer::default(); }
+        let (ww, end) = (w.as_weak(), std::time::Instant::now() + Duration::from_millis(400));
+        T.with(|t| t.start(slint::TimerMode::Repeated, Duration::from_millis(8), move || {
+            let hwnd = if hwnd != 0 { hwnd } else { WIN.with(|x| x.borrow().as_ref().map_or(0, |x| x.1)) };
+            if let Some(w) = ww.upgrade().filter(|_| hwnd != 0) {
+                cut(&w, hwnd);
+            }
+            if std::time::Instant::now() > end {
+                T.with(|t| t.stop());
+            }
+        }));
+    }
+    #[cfg(not(windows))]
+    let _ = (w, hwnd);
 }
 
 /// show / hide without activating (Windows: Echo's overlay_visible = SetWindowPos NOACTIVATE / SW_HIDE)
@@ -255,7 +355,7 @@ static PLACE_LOGGED: AtomicBool = AtomicBool::new(false);
 #[cfg(windows)]
 fn place(w: &crate::PopupWin, hwnd: isize) {
     use windows_sys::Win32::Foundation::{POINT, RECT};
-    use windows_sys::Win32::Graphics::Gdi::{ClientToScreen, CreateRoundRectRgn, SetWindowRgn};
+    use windows_sys::Win32::Graphics::Gdi::ClientToScreen;
     use windows_sys::Win32::UI::WindowsAndMessaging::{GetClientRect, GetSystemMetrics, GetWindowRect, SetWindowPos, SM_CXSCREEN, SWP_NOACTIVATE, SWP_NOSIZE, SWP_NOZORDER};
     let h = hwnd as windows_sys::Win32::Foundation::HWND;
     // 1080p vs 1440p: the popup's scale = system x Echo's size (uiscale.rs), before the window is cut to the card
@@ -278,16 +378,9 @@ fn place(w: &crate::PopupWin, hwnd: isize) {
     unsafe {
         SetWindowPos(h, std::ptr::null_mut(), GetSystemMetrics(SM_CXSCREEN) - px(30.0) - (ox + cw), px(34.0) - oy, 0, 0, SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE);
     }
-    // moving can change the DPI and with it the size: read again
+    let ok = cut(w, hwnd);
     let (r, cw, ch, ox, oy) = rects();
-    let card = px(w.get_card_w()).clamp(1, cw.max(1));
-    let d = px(28.0) + 2; // 2 x the card's 14 px corner radius
-    // 1 px extra all round so the card's anti-aliased border isn't cut (CreateRoundRectRgn leaves out right / bottom)
-    // SAFETY: the region goes to Windows with SetWindowRgn (it owns and frees it); a null region is checked.
-    let ok = unsafe {
-        let rgn = CreateRoundRectRgn(ox + cw - card - 1, oy - 1, ox + cw + 2, oy + ch + 2, d, d);
-        !rgn.is_null() && SetWindowRgn(h, rgn, 1) != 0 // the system owns the region from here
-    };
+    let card = px(w.get_card_w());
     if !PLACE_LOGGED.swap(true, Ordering::Relaxed) {
         let (os, gpu) = crate::specs::os_gpu();
         echo_core::recorder::log_line(&format!(
@@ -297,6 +390,42 @@ fn place(w: &crate::PopupWin, hwnd: isize) {
             if ok { "yes" } else { "FAILED" },
             see_through_info(h)
         ));
+    }
+}
+
+/// The window cut to the card as large as it is right now. true = Windows took it
+#[cfg(windows)]
+fn cut(w: &crate::PopupWin, hwnd: isize) -> bool {
+    use windows_sys::Win32::Foundation::{POINT, RECT};
+    use windows_sys::Win32::Graphics::Gdi::{ClientToScreen, CreateRoundRectRgn, SetWindowRgn};
+    use windows_sys::Win32::UI::WindowsAndMessaging::{GetClientRect, GetWindowRect};
+    thread_local! { static WAS: std::cell::Cell<[i32; 6]> = const { std::cell::Cell::new([0; 6]) }; }
+    let h = hwnd as windows_sys::Win32::Foundation::HWND;
+    let sf = w.window().scale_factor();
+    let px = |v: f32| (v * sf).round() as i32;
+    // moving can change the DPI and with it the size: read here each time
+    // SAFETY: reads the popup window's own rects into structs Windows fills.
+    let (cw, ch, ox, oy) = unsafe {
+        let (mut r, mut c, mut p): (RECT, RECT, POINT) = (std::mem::zeroed(), std::mem::zeroed(), POINT { x: 0, y: 0 });
+        GetWindowRect(h, &mut r);
+        GetClientRect(h, &mut c);
+        ClientToScreen(h, &mut p);
+        (c.right - c.left, c.bottom - c.top, p.x - r.left, p.y - r.top)
+    };
+    let (cardw, cardh) = (px(w.get_card_w()).clamp(1, cw.max(1)), px(w.get_card_h()).clamp(1, ch.max(1)));
+    let now = [hwnd as i32, cw, ox, oy, cardw, cardh];
+    if WAS.with(|c| c.get()) == now {
+        return true;
+    }
+    let d = px(28.0) + 2; // 2 x the card's 14 px corner radius
+    // 1 px extra all round so the card's anti-aliased border isn't cut (CreateRoundRectRgn leaves out right / bottom)
+    // SAFETY: the region goes to Windows with SetWindowRgn (it owns and frees it); a null region is checked.
+    unsafe {
+        let rgn = CreateRoundRectRgn(ox + cw - cardw - 1, oy - 1, ox + cw + 2, oy + cardh + 2, d, d);
+        let ok = !rgn.is_null() && SetWindowRgn(h, rgn, 1) != 0; // the system owns the region from here
+        // remembered only when it worked: after a failure the next call tries again
+        WAS.with(|c| c.set(if ok { now } else { [0; 6] }));
+        ok
     }
 }
 
@@ -429,6 +558,17 @@ fn ensure() -> Option<(crate::PopupWin, isize)> {
     Some((w, hwnd))
 }
 
+/// Windows: Echo ends, and the popup's window is left to the system instead of being put away. Slint wants the graphics driver once more for
+/// that, and at the very end of a program, or after the driver was reset, it doesn't answer: Echo quit with a crash (two Windows 10 PCs,
+/// error reports of 21-23 December 2026). Slint's own guard covers only windows it knows are hidden, and this one is hidden behind its back
+/// (overlay_visible). Nothing is lost: the process ends in the same moment. On Linux Slint hides it itself.
+pub fn leave() {
+    #[cfg(windows)]
+    if let Some(x) = WIN.with(|w| w.borrow_mut().take()) {
+        std::mem::forget(x);
+    }
+}
+
 /// Echo's toast_keeper: ready while a game runs (so "Clip saved" is instant in games), gone a minute after.
 pub fn keeper() {
     if !use_window() {
@@ -446,7 +586,7 @@ pub fn keeper() {
             if want && !has {
                 let _ = ensure();
             } else if !want && has {
-                if let Some((w, _)) = WIN.with(|w| w.borrow_mut().take()) {
+                if let Some(w) = drop_window() {
                     let _ = w.hide();
                 }
             }

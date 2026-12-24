@@ -1,6 +1,6 @@
 //! Auto captions: whisper.cpp and its speech model (downloaded on first use - the Windows release with the Visual C++
 //! runtime, a Linux build), finding where someone speaks, and whisper's JSON turned into words with their times
-//! (`transcribe`). A child module of recorder.rs: the same `impl Recorder`, and it sees the recorder's private helpers.
+//! (`transcribe_in`). A child module of recorder.rs: the same `impl Recorder`, and it sees the recorder's private helpers.
 
 use super::*;
 
@@ -443,8 +443,9 @@ fn drop_repeats(words: &mut Vec<Word>) {
 }
 
 impl Recorder {
-    /// Speech-to-text for a clip: listens to the Mic track (falls back to the full mix), returns words.
-    pub fn transcribe(&self, clip: &str, model: &str) -> Result<Vec<Word>, String> {
+    /// Speech-to-text for a clip: listens to the Mic track (falls back to the full mix), returns words. `lang` = one
+    /// language, or "auto": whisper guesses, and an unsure guess has to be one of `home` (caplang.rs).
+    pub fn transcribe_in(&self, clip: &str, model: &str, lang: &str, home: &[String]) -> Result<Vec<Word>, String> {
         let cli = whisper_cli()?;
         let model = whisper_model(model)?;
         ensure_vc_runtime()?;
@@ -455,11 +456,12 @@ impl Recorder {
         let threads = std::thread::available_parallelism().map(|n| n.get().min(8)).unwrap_or(4).to_string();
         // what to listen to: your mic + the Discord track when Discord had sound (so friends' voices are captioned too);
         // otherwise the full mix (Linux puts Discord in the desktop sound) or the mic. Tracks: 0 mix, 1 desktop, 2 mic, 4 Discord.
-        let levels = if tracks >= 5 { self.track_levels(clip) } else { Vec::new() };
+        let levels = if tracks >= 5 || (tracks >= 3 && !cfg!(windows)) { self.track_levels(clip) } else { Vec::new() };
         let discord = levels.get(4).map_or(false, |&l| l > -50.0);
         let candidates: Vec<(&str, String)> = if discord {
             vec![("mic + Discord", "[0:a:2][0:a:4]amix=inputs=2:normalize=0,".into()), ("mix", "[0:a:0]".into())]
-        } else if tracks >= 3 && cfg!(windows) {
+        // Linux too when the mic has sound: all wrong languages came from the mix with the game in it (23 Dec 2026)
+        } else if tracks >= 3 && (cfg!(windows) || levels.get(2).is_some_and(|&l| l > -50.0)) {
             vec![("mic", "[0:a:2]".into()), ("mix", "[0:a:0]".into())]
         } else if tracks >= 3 {
             vec![("mix", "[0:a:0]".into()), ("mic", "[0:a:2]".into())]
@@ -469,6 +471,7 @@ impl Recorder {
         // this run's own temp names. 17 Dec 2026 (bug hunt 2, R3): two runs (captions on clip A, editor closed, captions
         // on clip B) shared clipper_caption*.wav / .json - B got "speech recognition failed" or A's words
         let run = caption_run_name();
+        let mut few: Vec<Word> = Vec::new();
         for (label, input) in candidates {
             let wav = std::env::temp_dir().join(format!("{run}.wav"));
             // voice band + level out quiet voices (Discord friends are often much quieter than your mic)
@@ -510,11 +513,28 @@ impl Recorder {
             write_wav16(&rw, &joined, 16000)?;
             let base = at.files.join(&run);
             let _ = fs::remove_file(base.with_extension("json"));
-            let o = hidden(&cli.to_string_lossy())
+            let run = |lang: &str| hidden(&cli.to_string_lossy())
                 .current_dir(&at.cwd)
                 .args(["-m"]).arg(at.arg(&model)).args(["-f"]).arg(at.arg(&rw))
-                .args(["-l", "auto", "-ml", "1", "-sow", "-sns", "-mc", "0", "-oj", "-t", &threads, "-of"]).arg(at.arg(&base))
+                .args(["-l", lang, "-ml", "1", "-sow", "-sns", "-mc", "0", "-oj", "-t", &threads, "-of"]).arg(at.arg(&base))
                 .stdout(Stdio::piped()).stderr(Stdio::piped()).output();
+            let o = run(lang);
+            let json = base.with_extension("json");
+            let mut said = fs::read_to_string(&json).unwrap_or_default();
+            let _ = fs::remove_file(&json);
+            if let Some((guess, sure)) = o.as_ref().ok().and_then(|o| super::caplang::heard(&String::from_utf8_lossy(&o.stderr))) {
+                let other = super::caplang::instead(&guess, sure, home).filter(|_| lang == "auto");
+                log_line(&format!("captions: heard as {guess}, {:.0} % sure{}", sure * 100.0, other.as_ref().map(|l| format!(" - written as {l} instead")).unwrap_or_default()));
+                if let Some(l) = other {
+                    // the first answer stays when the second try doesn't work out
+                    if run(&l).is_ok_and(|o| o.status.success()) {
+                        said = fs::read_to_string(&json).unwrap_or(said);
+                    } else {
+                        log_line("captions: the second try failed - the first one stays");
+                    }
+                    let _ = fs::remove_file(&json);
+                }
+            }
             let _ = fs::remove_file(&rw);
             let o = o.map_err(err)?;
             if !o.status.success() {
@@ -528,8 +548,6 @@ impl Recorder {
                 return Err("speech recognition failed - see the log".into());
             }
             let mut words: Vec<Word> = Vec::new();
-            let said = fs::read_to_string(base.with_extension("json")).unwrap_or_default();
-            let _ = fs::remove_file(base.with_extension("json"));
             for w in parse_whisper_json(&said) {
                 // back to clip time; drop anything whisper placed in the silence padding
                 if let (Some(s0), Some(e0)) = (to_clip(w.start), to_clip(w.end)) {
@@ -537,7 +555,6 @@ impl Recorder {
                 }
             }
             let before = words.len();
-            log_line(&format!("captions: whisper said: {}", words.iter().map(|w| w.text.trim()).collect::<Vec<_>>().join("|").chars().take(300).collect::<String>()));
             drop_repeats(&mut words);
             if words.len() < before { log_line(&format!("captions: dropped {} repeated words (whisper loop)", before - words.len())); }
             log_line(&format!("captions: {label}: {} words in {:.1}s", words.len(), t0.elapsed().as_secs_f32()));
@@ -547,10 +564,15 @@ impl Recorder {
                     let text = words.iter().map(|w| w.text.trim()).collect::<Vec<_>>().join(" ");
                     let _ = fs::write(self.thumbs_dir().join(format!("{}.words.json", stem.to_string_lossy())), serde_json::to_string(&text).unwrap_or_default());
                 }
+                // Linux: an open mic with key clicks can end as one made-up word, so the whole sound gets a try too
+                if label == "mic" && !cfg!(windows) && words.len() < 3 && few.is_empty() {
+                    few = words;
+                    continue;
+                }
                 return Ok(words);
             }
         }
-        Ok(Vec::new())
+        Ok(few)
     }
 }
 

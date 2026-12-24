@@ -63,6 +63,28 @@ pub(super) fn only_sound(path: &Path) -> bool {
     sound && read >= SOUND_ONLY
 }
 
+/// A buffer piece that ends inside its very first picture: the recorder was ended there, or stands still. With nothing but such pieces
+/// ffmpeg can't make a clip ("Cannot determine format of input 0:4 after EOF"), and filling in silence would save one broken picture
+/// (a GTX 1050 Ti, error reports of 23 Dec 2026). Every whole piece has a second picture or a sound within its first megabytes; next
+/// to one of those a cut piece joins fine, so it's only asked about all of them together. AV1's Matroska pieces are never called that.
+pub(super) fn cut_in_first_picture(path: &Path) -> bool {
+    let Ok(file) = std::fs::File::open(path) else { return false };
+    let mut f = std::io::BufReader::with_capacity(64 * 1024, file);
+    let mut pk = [0u8; 188];
+    let (mut read, mut pictures) = (0usize, 0);
+    while f.read_exact(&mut pk).is_ok() {
+        if pk[0] != 0x47 && read == 0 { return false; }
+        read += 188;
+        match pes_id(&pk).filter(|_| pk[0] == 0x47) {
+            Some(0xE0..=0xEF) => pictures += 1,
+            Some(_) => return false,
+            None => {}
+        }
+        if pictures > 1 { return false; }
+    }
+    read > 0
+}
+
 /// The stream id when a packet starts a new frame of picture or sound (0xE0-0xEF = picture)
 fn pes_id(pk: &[u8; 188]) -> Option<u8> {
     let field = (pk[3] >> 4) & 3;
@@ -74,7 +96,7 @@ fn pes_id(pk: &[u8; 188]) -> Option<u8> {
 
 #[cfg(test)]
 pub(super) mod tests {
-    use super::{only_sound, piece_opens};
+    use super::{cut_in_first_picture, only_sound, piece_opens};
 
     /// A packet that starts a frame of stream `sid`
     fn pes(sid: u8) -> [u8; 188] {
@@ -100,6 +122,30 @@ pub(super) mod tests {
         assert!(!seen(&[pes(0xE0).to_vec(), sound(6000)].concat()), "a normal piece");
         assert!(!seen(&[vec![0x1A, 0x45, 0xDF, 0xA3], vec![0u8; 2 << 20]].concat()), "Matroska (AV1)");
         assert!(!only_sound(&d.join("gone.ts")));
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn a_piece_cut_in_its_first_picture_is_seen() {
+        let d = std::env::temp_dir().join(format!("echo-cutpiece-{}", std::process::id()));
+        let _ = std::fs::create_dir_all(&d);
+        let cut = |parts: &[&[u8]]| {
+            let p = d.join("piece.ts");
+            std::fs::write(&p, parts.concat()).unwrap();
+            cut_in_first_picture(&p)
+        };
+        // a packet in the middle of a picture
+        let mut more = [0xFFu8; 188];
+        more[..4].copy_from_slice(&[0x47, 0, 0, 0x10]);
+        let more = more.repeat(500);
+        assert!(cut(&[&pes(0xE0), &more]), "one picture that never ends");
+        assert!(cut(&[&pes(0xE0), &more, &[0x47, 0x40, 0]]), "broken off inside a packet");
+        assert!(cut(&[&more]), "not even its start");
+        assert!(!cut(&[&pes(0xE0), &more, &pes(0xE0)]), "a second picture");
+        assert!(!cut(&[&pes(0xE0), &more, &pes(0xBD)]), "a picture and sound");
+        assert!(!cut(&[&pes(0xBD), &pes(0xE0), &more]), "sound first");
+        assert!(!cut(&[&[0x1A, 0x45, 0xDF, 0xA3], &more]), "Matroska (AV1)");
+        assert!(!cut(&[]) && !cut_in_first_picture(&d.join("gone.ts")));
         let _ = std::fs::remove_dir_all(&d);
     }
 
@@ -172,6 +218,11 @@ pub(super) mod tests {
             .env("HOME", root.join("home"))
             .env("APPDATA", root.join("data"))
             .env("TMPDIR", root.join("tmp"))
+            // Windows' names for the same folders
+            .env("TMP", root.join("tmp"))
+            .env("TEMP", root.join("tmp"))
+            .env("LOCALAPPDATA", root.join("cache"))
+            .env("USERPROFILE", root.join("home"))
             .env("XDG_CONFIG_HOME", root.join("cfg"))
             .env("XDG_CACHE_HOME", root.join("cache"))
             .env("XDG_DATA_HOME", root.join("data"))
@@ -187,7 +238,7 @@ pub(super) mod tests {
     /// The scratch folder of `in_scratch`, None anywhere else. Every folder a Recorder can write lies in it, or it stops.
     pub(in crate::recorder) fn scratch() -> Option<std::path::PathBuf> {
         let root = std::env::var("ECHO_BROKENSAVE_ROOT").map(std::path::PathBuf::from).ok()?;
-        for k in ["HOME", "APPDATA", "TMPDIR", "XDG_CONFIG_HOME", "XDG_CACHE_HOME", "XDG_DATA_HOME"] {
+        for k in ["HOME", "APPDATA", "TMPDIR", "XDG_CONFIG_HOME", "XDG_CACHE_HOME", "XDG_DATA_HOME", "TMP", "TEMP", "LOCALAPPDATA", "USERPROFILE"] {
             let v = std::env::var(k).unwrap_or_default();
             assert!(!root.as_os_str().is_empty() && std::path::Path::new(&v).starts_with(&root), "{k} is outside the scratch folder");
         }

@@ -1,5 +1,5 @@
-//! the player's buttons that used to be look-only (Echo's recorder.rs frame_png / set_thumb / audio_file /
-//! make_gif + Replace). Everything runs ffmpeg on a worker thread; the result comes back as a toast.
+//! the player's buttons that used to be look-only (Echo's recorder.rs frame_png / set_thumb /
+//! make_gif, the sound as MP3 / WAV, Replace). Everything runs ffmpeg on a worker thread; the result comes back as a toast.
 use crate::{confirm_box, prog_box, prog_done, prog_set, toast, AppWindow, Play, Player};
 use slint::ComponentHandle;
 use std::cell::RefCell;
@@ -91,7 +91,7 @@ pub fn bar_ticker(pb: i32) -> impl Fn(f64) {
 }
 
 /// Echo's trim_clip encoders (recorder.rs): AMF -> NVENC -> QSV -> libx264, at about the
-/// source bitrate (4-80 Mb/s), AAC 192k. Linux skips AMF / QSV, and NVENC without libcuda (recorder.rs skip_enc).
+/// source bitrate (4-80 Mb/s), AAC 192k. Linux skips AMF / QSV, and NVENC without libcuda (encgpu.rs).
 /// VAAPI (Linux, AMD / Intel) only on PCs with few CPU threads (`vaapi_first`): 7 Dec 2026, 30 s of a 1440p clip on a
 /// 9800X3D (16 threads) + RX 9070 XT: h264_vaapi 23-27 s (CPU or GPU decoding, async_depth 16 the same), libx264
 /// veryfast 6.5 s - a strong CPU wins, a weak one doesn't (libx264's speed goes with the cores). ⚠ VAAPI on Intel
@@ -101,8 +101,7 @@ fn venc_chain(src: &Path, dur: f64) -> Vec<Vec<String>> {
     let size = std::fs::metadata(src).map(|m| m.len()).unwrap_or(0) as f64;
     let kbps = if dur > 0.0 { ((size * 8.0 / dur / 1000.0) as u64).clamp(4000, 80000) } else { 20000 };
     let b = format!("{kbps}k");
-    let cuda = cfg!(windows)
-        || ["/usr/lib64/libcuda.so.1", "/usr/lib/x86_64-linux-gnu/libcuda.so.1", "/usr/lib/libcuda.so.1", "/usr/lib64/nvidia/libcuda.so.1"].iter().any(|p| Path::new(p).exists());
+    let cuda = echo_core::encgpu::cuda();
     let mut v: Vec<Vec<&str>> = vec![];
     if cfg!(windows) {
         v.push(vec!["-c:v", "h264_amf", "-frame_skipping", "0", "-quality", "quality", "-b:v", &b, "-maxrate", &b]);

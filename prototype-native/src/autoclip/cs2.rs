@@ -68,6 +68,7 @@ pub fn run(stop: Stop) {
                 super::set_status(Src::Cs2, "Connected");
                 echo_core::playinfo::note_cs2(v["map"]["mode"].as_str()); // the Discord status
                 for h in st.feed(&v, now_secs()) { super::hit(Src::Cs2, h); }
+                if round_done(&v) { super::no_more(Src::Cs2); }
             }
         }
     }
@@ -90,6 +91,16 @@ pub(super) fn request(mut s: TcpStream) -> Option<Value> {
     };
     let _ = s.write_all(b"HTTP/1.1 200 OK\r\nContent-Length: 0\r\nConnection: close\r\n\r\n");
     serde_json::from_slice(&body).ok()
+}
+
+/// the next kill of the round belongs to the clip this long
+const WAIT: f64 = 14.0;
+
+/// No more kills of mine in this round: it's over, or I'm dead
+fn round_done(v: &Value) -> bool {
+    let me = v["provider"]["steamid"].as_str();
+    let (p, over) = (&v["player"], matches!(v["round"]["phase"].as_str(), Some("over" | "freezetime")));
+    me.is_some() && (over || p["steamid"].as_str() != me || p["state"]["health"].as_u64() == Some(0))
 }
 
 #[derive(Default)]
@@ -125,7 +136,12 @@ impl Cs2 {
         // no rounds in a deathmatch: it would count up for minutes
         if k <= old || phase == "warmup" || mode == "deathmatch" { return out; }
         if old == 0 { self.first = now; }
-        let mut add = |key, label: &str, rank| out.push(Hit { key, label: label.into(), rank, from: self.first, at: now, wait: 8.0 });
+        // a round's kills belong together, so the clip waits for the next one longer than for other games. 8 s made two clips of many
+        // rounds. A single kill, knife or Zeus starts at itself: with "every kill" on, a second clip had the first kill in it again
+        let mut add = |key, label: &str, rank| {
+            let alone = matches!(key, "auto_cs2_1" | "auto_cs2_knife" | "auto_cs2_zeus");
+            out.push(Hit { key, label: label.into(), rank, from: if alone { now } else { self.first }, at: now, wait: WAIT })
+        };
         // 17 Dec 2026 (bug hunt 2, A3): multi-kills only where a round ends them - Arms Race and one-long-round servers
         // counted on, and every kill after the 4th saved an "Ace". There a kill is a kill.
         let rounds = mode.is_empty() || ["competitive", "casual", "scrimcomp2v2", "premier"].contains(&mode);
@@ -227,6 +243,21 @@ mod tests {
             let h = f(&mut c, k);
             assert!(h.iter().all(|h| h.label == "Kill"), "kill {k}: {h:?}");
         }
+    }
+    #[test]
+    fn the_round_is_done_when_its_over_or_im_dead() {
+        let v = |id: &str, hp: u64, round: &str| json!({"provider": {"steamid": "1"}, "round": {"phase": round}, "player": {"steamid": id, "state": {"health": hp}}});
+        assert!(!round_done(&v("1", 40, "live")) && !round_done(&json!({})));
+        assert!(round_done(&v("1", 40, "over")) && round_done(&v("1", 0, "live")) && round_done(&v("2", 100, "live")));
+    }
+    #[test]
+    fn a_single_kill_starts_at_itself() {
+        let mut c = Cs2::default();
+        let f = |c: &mut Cs2, k, t| c.feed(&state("1", k, "live", "weapon_ak47", "Rifle"), t);
+        f(&mut c, 0, 1.0);
+        f(&mut c, 1, 10.0);
+        let h = f(&mut c, 2, 45.0);
+        assert_eq!(h.iter().map(|h| (h.key, h.from)).collect::<Vec<_>>(), [("auto_cs2_2", 10.0), ("auto_cs2_1", 45.0)]);
     }
     #[test]
     fn joining_in_the_middle_is_no_kill() {

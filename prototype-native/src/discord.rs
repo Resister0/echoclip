@@ -1,5 +1,4 @@
-//! Echo's Discord Rich Presence - a port of src-tauri/src/discord.rs (that file needs Tauri's AppHandle, so it can't
-//! go into echo-core unchanged). 9 Nov: the native app never showed "Playing Echo" at all.
+//! Echo's Discord Rich Presence.
 //! "Playing Echo" + "Ready to clip" / "Clipping <game>" + "N clips saved", elapsed timer, Echo logo, "Get Echo"
 //! button. Talks to the local Discord app over its IPC pipe (no crate, no login, no token):
 //! Linux $XDG_RUNTIME_DIR/discord-ipc-N (+ Flatpak/Snap Discord paths), Windows \\.\pipe\discord-ipc-N.
@@ -176,8 +175,8 @@ pub fn start() {
                         continue;
                     };
                     match send(&mut p, 0, &serde_json::json!({ "v": 1, "client_id": CLIENT_ID })) {
-                        Ok(v) => {
-                            log(&format!("discord: connected (user {})", v["data"]["user"]["username"].as_str().unwrap_or("?")));
+                        Ok(_) => {
+                            log("discord: connected"); // without the name: a sent log can be read by anyone with its link
                             logged_missing = false;
                             pipe = Some(p);
                             last_sent.clear();

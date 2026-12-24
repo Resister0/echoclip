@@ -1,7 +1,7 @@
 // What stands behind a game's name: the website and Echo draw the same, and only a black box is cut from an icon.
 import test from "node:test";
 import assert from "node:assert/strict";
-import { draw, cut, light } from "../site/sheets.js";
+import { draw, cut, lift, light } from "../site/sheets.js";
 import { gameIconOf, gamesAll } from "../src/social.js";
 import { board, tiles } from "../src/stage.js";
 import { testSite } from "./testsite.mjs";
@@ -16,6 +16,15 @@ test("the website and Echo draw the same card", () => {
   for (const [x, y, want] of same) want.forEach((v, n) => assert.ok(Math.abs(p[(y * 320 + x) * 4 + n] - v) <= 2, `${x},${y}`));
   const l = light(two, 16, 160, 8);
   assert.ok(l[8] > l[10] && l[157 * 4 + 2] > l[157 * 4], "orange on the left, blue on the right");
+});
+
+test("a dark photo as an icon can be seen, a drawn icon stays as it is", () => {
+  const dim = icon(16, (x, y) => (x > 9 && y > 4 && y < 12 ? [96, 70, 52, 255] : [44, 34, 28, 255]));
+  assert.equal(lift(two), two, "nothing done to it");
+  const p = draw(dim, 16, 1);
+  // the same numbers stand in prototype-native/src/community/sheets.rs
+  for (const [x, y, want] of [[186, 31, [63, 48, 43]], [240, 62, [70, 55, 49]], [276, 52, [107, 81, 66]], [300, 78, [94, 71, 57]]]) want.forEach((v, n) => assert.ok(Math.abs(p[(y * 320 + x) * 4 + n] - v) <= 2, `${x},${y}`));
+  assert.deepEqual([...lift(new Uint8ClampedArray([0, 0, 0, 255, 60, 40, 30, 255])).slice(0, 4)], [0, 0, 0, 255], "black stays black");
 });
 
 test("a game without an icon has a card, a light and its first letter", () => {
@@ -51,4 +60,10 @@ test("nobody's clip stands behind a game's name", () => {
     assert.ok(html.includes("A &quot;&lt;b&gt;&quot; game"));
     assert.ok(!html.includes("abc123"));
   }
+});
+
+// the site's own styles keep every canvas inside its box: on a card under 320 px the round points became ovals
+test("the print keeps its width on a narrow card", async () => {
+  const { STAGE_CSS } = await import("../src/stage.js");
+  assert.match(STAGE_CSS, /\.cl-g \.bg\{[^}]*width:320px;max-width:none;height:104px/);
 });

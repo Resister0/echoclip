@@ -16,6 +16,23 @@ export struct PfBadge {
     pic: image,      // a picture of its own, drawn instead of the shape
 }
 
+// the medal's outline, six-sided
+component Six inherits Path {
+    viewbox-width: 100;
+    viewbox-height: 100;
+    commands: "M50 0L93 25V75L50 100L7 75V25Z";
+}
+
+// the light that passes over a badge, from its one side (0) to the other (1)
+global Gleam {
+    pure public function at(light: float) -> brush {
+        let at = light * 1.6 - 0.3;
+        let from = at - 0.16;
+        let to = at + 0.16;
+        return @linear-gradient(115deg, #ffffff00 from, #ffffff8c at, #ffffff00 to);
+    }
+}
+
 // One badge at any size, the same drawing as cloud/site/medal.css: a rim in a lighter shade of its colour, a field that runs
 // from lighter to darker, the icon in white. `light` runs from 0 to 1 while a light passes over it.
 export component BadgeMark inherits Rectangle {
@@ -24,13 +41,9 @@ export component BadgeMark inherits Rectangle {
     in property <float> light;
     in property <bool> word: root.b.shape == "wide" && !root.b.has-pic;
     property <bool> medal: !root.b.has-pic && root.b.shape != "round" && root.b.shape != "wide";
-    property <string> six: "M50 0L93 25V75L50 100L7 75V25Z"; // the medal's outline, 100 by 100
     property <color> rim: root.b.col.mix(white, 0.55);
     property <brush> field: @linear-gradient(160deg, root.b.col.mix(white, 0.85) 0%, root.b.col.mix(black, 0.72) 100%);
-    property <float> at: -0.3 + root.light * 1.6;
-    property <float> from: root.at - 0.16;
-    property <float> to: root.at + 0.16;
-    property <brush> gleam: @linear-gradient(115deg, #ffffff00 root.from, #ffffff8c root.at, #ffffff00 root.to);
+    property <brush> gleam: Gleam.at(root.light);
     property <bool> gleams: root.light > 0 && root.light < 1;
     width: root.word ? row.preferred-width : root.size;
     height: root.size;
@@ -41,30 +54,9 @@ export component BadgeMark inherits Rectangle {
         image-fit: contain;
         image-rendering: smooth;
     }
-    if root.medal: Path {
-        width: 100%;
-        height: 100%;
-        viewbox-width: 100;
-        viewbox-height: 100;
-        commands: root.six;
-        fill: root.rim;
-    }
-    if root.medal: Path {
-        width: 88%;
-        height: 88%;
-        viewbox-width: 100;
-        viewbox-height: 100;
-        commands: root.six;
-        fill: root.field;
-    }
-    if root.medal && root.gleams: Path {
-        width: 88%;
-        height: 88%;
-        viewbox-width: 100;
-        viewbox-height: 100;
-        commands: root.six;
-        fill: root.gleam;
-    }
+    if root.medal: Six { width: 100%; height: 100%; fill: root.rim; }
+    if root.medal: Six { width: 88%; height: 88%; fill: root.field; }
+    if root.medal && root.gleams: Six { width: 88%; height: 88%; fill: root.gleam; }
     if !root.medal && !root.b.has-pic: Rectangle {
         width: 100%;
         height: 100%;
@@ -112,6 +104,34 @@ export component BadgeMark inherits Rectangle {
             vertical-alignment: center;
         }
     }
+}
+
+// The place of one of the best clips: the badges' medal in gold, silver or bronze, with its number in it. The metals are the
+// ones of cloud/site/medal.css (--m1, --m2; test/badges.test.mjs compares them). From the 4th place on it is a dark one.
+export component PlaceMark inherits Rectangle {
+    in property <int> place;
+    in property <bool> big;
+    in property <float> light;
+    property <color> m1: root.place == 1 ? #ffe39a : root.place == 2 ? #f2f4f8 : root.place == 3 ? #e0a070 : #8e8e99;
+    property <color> m2: root.place == 1 ? #c07f14 : root.place == 2 ? #8c95a4 : root.place == 3 ? #8d5327 : #3a3a42;
+    property <length> fs: root.big ? T.fs-h2 : root.place < 10 ? T.fs-xl : root.place < 100 ? T.fs-m : T.fs-xs;
+    width: root.big ? 36px : 28px;
+    height: self.width;
+    // a dark edge, so it stands out on a bright picture
+    Six { width: root.width + 4px; height: root.height + 4px; fill: #0b0b0ed9; }
+    Six { width: 100%; height: 100%; fill: @linear-gradient(145deg, root.m1 0%, root.m1.mix(root.m2, 0.5) 50%, root.m2 100%); }
+    // the field is dark at the top and light at the bottom, so it looks pressed in
+    Six { width: 85%; height: 85%; fill: @linear-gradient(155deg, root.m2.mix(black, 0.45) 0%, root.m2 100%); }
+    for low in [true, false]: Text {
+        // the digits sit a touch low in their line, and the 1 a touch left
+        x: (root.width - self.width) / 2 + (root.place == 1 ? root.fs * 0.04 : 0px);
+        y: (root.height - self.height) / 2 - root.fs * 0.036 + (low ? 1px : 0px);
+        text: root.place;
+        font-size: root.fs;
+        font-weight: 800;
+        color: low ? #00000066 : white;
+    }
+    if root.light > 0 && root.light < 1: Six { width: 100%; height: 100%; fill: Gleam.at(root.light); }
 }
 
 global BadgeTip {

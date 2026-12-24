@@ -2,41 +2,41 @@
 //! what it says while the processor records. rec_core.rs calls both.
 
 use echo_core::gsrwatch::{self, End};
-use echo_core::recorder::{self, Recorder, Sound};
-use echo_core::settings::Settings;
+use echo_core::recorder::{self, Recorder};
 
 /// everything but a closed question is a fault that a new start can fix
 fn starts_again(end: &End) -> bool {
-    *end != End::Cancelled
+    !matches!(end, End::Cancelled | End::NoRights(_))
 }
 
 /// The watch loop asks every 3 s. After a crash (the graphics driver, a monitor that went away) ffmpeg is ended too, so
 /// the watchdog starts the recorder again. A closed "share your screen" question is an answer: no restart, that would
 /// only ask again. Some(text) = the status card says why nothing records.
 pub fn check(rec: &Recorder) -> Option<String> {
+    #[cfg(target_os = "linux")]
+    if recorder::parec::take_missing() {
+        crate::rec_core::toast("Your clips have no sound", &format!("Install pulseaudio-utils: {}", echo_core::linuxutil::install_cmd("pulseaudio-utils")), false);
+    }
     let end = rec.picture_ended()?;
     recorder::log_line(&format!("recorder: no picture any more ({end:?})"));
     if starts_again(&end) {
         return None;
     }
-    rec.mode.lock().unwrap().clear();
+    rec.mode.lock().unwrap_or_else(|e| e.into_inner()).clear();
+    if let End::NoRights(path) = &end {
+        crate::rec_core::toast("Not recording", "gpu-screen-recorder may not record the screen yet", false);
+        return Some(gsrwatch::no_rights(path));
+    }
     crate::rec_core::toast("Not recording", "The question which screen to share was closed", false);
     Some("Echo can't record: the question which screen to share was closed".into())
 }
 
-/// The save key while the recorder couldn't start: the failed sound and the reason. The chime and "Saving clip…" came anyway,
-/// and the reason stood in a hover box only
-pub fn never_started(r: &Recorder, cfg: &Settings, err: &str) -> Option<String> {
-    if !nothing_to_save(r.is_recording(), r.busy(), err) {
-        return None;
+/// The question was closed while the recorder still started: the same answer. It had recorded before in this run, so the watchdog
+/// asked again every minute
+pub fn said_no(rec: &Recorder, err: &str) {
+    if !err.is_empty() && gsrwatch::end().is_some_and(|e| !starts_again(&e)) {
+        rec.mode.lock().unwrap_or_else(|e| e.into_inner()).clear();
     }
-    recorder::play_sound(Sound::Failed, cfg, false);
-    crate::rec_core::toast("Not recording", err, false);
-    Some(err.to_string())
-}
-/// Not while it starts again, and a recorder that ran and quit still has its buffer (no start error then)
-fn nothing_to_save(recording: bool, busy: bool, start_error: &str) -> bool {
-    !recording && !busy && !start_error.is_empty()
 }
 
 /// why the processor records, and what helps: on Linux it's always a graphics driver without the encoder
@@ -56,14 +56,6 @@ mod tests {
     fn a_crash_starts_again_and_a_closed_question_does_not() {
         assert!(starts_again(&End::Stopped("signal: 6 (SIGABRT)".into())));
         assert!(starts_again(&End::NoEncoder)); // the start then finds the way over the processor
-        assert!(!starts_again(&End::Cancelled));
-    }
-
-    #[test]
-    fn the_save_key_only_says_no_when_nothing_ever_ran() {
-        assert!(nothing_to_save(false, false, "No monitor found"));
-        assert!(!nothing_to_save(true, false, "an old error"));
-        assert!(!nothing_to_save(false, true, "an old error"), "it starts again right now");
-        assert!(!nothing_to_save(false, false, ""), "it ended by itself: the buffer is still there");
+        assert!(!starts_again(&End::Cancelled) && !starts_again(&End::NoRights(String::new())));
     }
 }

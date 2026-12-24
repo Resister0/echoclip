@@ -11,6 +11,20 @@ static SWITCH: Mutex<()> = Mutex::new(());
 pub(super) fn one_at_a_time() -> std::sync::MutexGuard<'static, ()> {
     SWITCH.lock().unwrap_or_else(|e| e.into_inner())
 }
+/// The same for a Record that starts, but not for ever: a stop that hangs (a network drive that is gone) held up the watch loop
+/// with it, and with that every repair of the recorder (23 Dec 2026)
+pub(super) fn one_within(wait: Duration) -> Result<std::sync::MutexGuard<'static, ()>, String> {
+    let t = Instant::now();
+    loop {
+        match SWITCH.try_lock() {
+            Ok(g) => return Ok(g),
+            Err(std::sync::TryLockError::Poisoned(e)) => return Ok(e.into_inner()),
+            _ if super::recstart::called_off() => return Err(super::recstart::CALLED_OFF.into()),
+            _ if t.elapsed() >= wait => return Err("The last recording is still being saved".into()),
+            _ => std::thread::sleep(Duration::from_millis(50)),
+        }
+    }
+}
 /// a Record is starting or ending right now. An ending one still reads its last pieces for 2-3 s after it stopped counting as
 /// running: a restart in there empties the buffer under it
 fn switching() -> bool {
@@ -127,8 +141,8 @@ impl Recorder {
         });
         let how = match r {
             Ok(true) => String::new(),
-            Ok(false) => format!(" - it stays off ({})", self.pause_reason()),
-            Err(e) => format!(" - restart failed: {e}"),
+            Ok(false) => format!(r" - it stays off ({})", self.pause_reason()),
+            Err(e) => format!(r" - restart failed: {e}"),
         };
         log_line(&format!("session: back to the Clipping settings ({n} recording pieces left the buffer){how}"));
     }
@@ -210,6 +224,7 @@ mod tests {
         assert!(switching(), "and new settings wait too");
         let t = std::thread::spawn(|| { let _g = one_at_a_time(); Instant::now() });
         std::thread::sleep(Duration::from_millis(150));
+        assert!(one_within(Duration::from_millis(120)).is_err(), "one that hangs isn't waited for for ever");
         let freed = Instant::now();
         drop(g);
         assert!(t.join().unwrap() >= freed);

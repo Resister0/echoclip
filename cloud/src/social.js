@@ -1,5 +1,7 @@
 // Public clips, likes and comments. A clip is public only when its owner says so; a share link stays what it was, a link
 // for the people who have it. Writing needs a profile, an age of 13 or more and an account that isn't suspended.
+import { knownGame } from "./onegame.js";
+import { ALBUM_DROPS } from "./album.js";
 import { lookFree, markOf, staffBadges } from "./badges.js";
 import { smallFrame } from "./applook.js";
 import { book } from "./badgebook.js";
@@ -174,7 +176,7 @@ export async function setPublic(env, user, b, gameOf, allow) {
   if (words && row.hidden) return bad("This link was taken down", 403);
   const paused = words ? await suspension(env, user.id) : null;
   if (paused) return bad(suspendedText(paused), 403);
-  const text = await textOf(row, b, b.public === true || row.public === 1 ? (t) => checkWords(env, row.id, t) : null, now(), (g) => knownGame(env, g));
+  const text = await textOf(row, b, b.public === true || row.public === 1 ? (t) => checkWords(env, row.id, t) : null, now(), (g) => knownGame(env, g, row.id));
   if (text.error) return bad(text.error);
   const save = [];
   if (b.talk !== undefined) save.push(env.DB.prepare("UPDATE shares SET talk = ? WHERE id = ?").bind(b.talk ? 1 : 0, row.id));
@@ -194,7 +196,6 @@ export async function setPublic(env, user, b, gameOf, allow) {
   const r = await env.DB.prepare("SELECT public, talk, title, about, game, key FROM shares WHERE id = ?").bind(row.id).first();
   return { ok: true, public: r.public === 1, talk: !!r.talk, title: titleOf(r), about: r.about || "", game: r.game ?? gameOf(r) };
 }
-const knownGame = async (env, g) => ((await env.DB.prepare("SELECT game FROM shares WHERE public = 1 AND lower(game) = lower(?) GROUP BY game ORDER BY COUNT(*) DESC LIMIT 1").bind(g).first()) || {}).game || "";
 
 // ----- likes -----
 const clip = (env, id) => env.DB.prepare(`SELECT s.* ${FROM} WHERE s.id = ? AND ${LIVE}`).bind(id, now()).first();
@@ -352,7 +353,7 @@ export async function dropSocial(env, userId) {
       "DELETE FROM likes WHERE user_id = ?1",
       "DELETE FROM comment_likes WHERE user_id = ?1",
       "DELETE FROM blocks WHERE user_id = ?1 OR blocked = ?1",
-      "UPDATE shares SET public = 0 WHERE user_id = ?1 AND public = 1",
+      "UPDATE shares SET public = 0 WHERE user_id = ?1 AND public = 1", ...ALBUM_DROPS,
     ].map((q) => env.DB.prepare(q).bind(userId)),
   ]);
 }

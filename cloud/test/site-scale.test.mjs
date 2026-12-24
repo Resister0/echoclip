@@ -7,8 +7,9 @@ import { readFileSync, readdirSync } from "node:fs";
 
 export const TEXT = [9, 10, 11, 12.5, 14, 15, 16, 17, 20, 24, 28, 32, 44];   // 9 and 10 only in the app preview's miniatures
 export const CORNER = [1, 2, 3, 6, 10, 14, 20, 28, 99, 999];                 // 1-3 for thin bars and dots, 99 / 999 = round
-const APP = { "site/preview.css": [22, 26] };   // the preview of the app is drawn at the app's own sizes (its T.fs-h2 and T.fs-h1)
-const SKIP = new Set(["theme.js", "style.css"]);   // style.css: an old sheet no page loads any more
+const APP = { "site/preview.css": [22, 26],   // the preview of the app is drawn at the app's own sizes (its T.fs-h2 and T.fs-h1)
+  "src/pages.js": [22] };   // the name in the top bar, as large as in the design kit's (assets/system.css)
+const SKIP = new Set(["theme.js"]);
 const dir = new URL("../", import.meta.url);
 export const FILES = [
   ...readdirSync(new URL("site/", dir)).filter((f) => /\.(css|js)$/.test(f) && !SKIP.has(f)).map((f) => "site/" + f),

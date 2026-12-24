@@ -5,6 +5,7 @@
 
 pub mod acts;
 pub mod clip;
+pub mod backdrop;
 pub mod clip_draw;
 pub mod draw;
 pub mod feed;

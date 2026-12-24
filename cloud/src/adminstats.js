@@ -1,13 +1,16 @@
 // The admin page's numbers: GET /admin/stats (echoclip.link/admin and sonela.app/admin). All parts run side by side;
 // the two 30-day performance tables come from a copy kept up to 10 minutes (statcache.js); Server-Timing says how long
 // each part took. The helpers come from index.js (L), so this file holds only the page's own work.
+import { monthLeft } from "./interval.js";
 import { kept, timed } from "./statcache.js";
 import { clusters } from "./newacc.js";
 import { inviteBoard } from "./invites.js";
 import { tips } from "./paypal.js";
-import { coinSums } from "./coinpay.js";
 import { errorList } from "./errreports.js";
 import { lastBuild } from "./builds.js";
+import { communityUse } from "./comuse.js";
+import { dayOne } from "./dayone.js";
+import { linkStats } from "./linkstats.js";
 
 const now = () => Math.floor(Date.now() / 1000);
 // the performance tables: any copy at once, a new one after the answer is out (44 queries next to it doubled its time)
@@ -45,7 +48,7 @@ export function adminStatsRoutes(L) {
     })());
     const backupP = q("backup", env.BUCKET.list({ prefix: "backups/db-" }).then((b) => b.objects.map((o) => o.key).sort().pop() || null).catch(() => null));
     const [users, active, byPlan, top, over, shares, lassoLive, topShares, profs, fl, paidRows, allUsed, logsR, backup,
-      people, site, apps, tzFrom, perf, perfCpu, installs, releases, newacc, webuse, tipsR, invites, coinsR, errors, build] = await Promise.all([
+      people, site, apps, tzFrom, perf, perfCpu, installs, releases, newacc, webuse, tipsR, invites, errors, build, community, dayone, linkdays] = await Promise.all([
       q("users", one(`SELECT COUNT(*) AS total,
         SUM(created > ?) AS d1, SUM(created > ?) AS d7, SUM(created > ?) AS d30,
         SUM(polar_sub IS NOT NULL AND polar_sub NOT LIKE 'gift:%') AS paid, SUM(used_bytes) AS used, SUM(over_since > 0) AS over FROM users WHERE plan != 'device'`, t - d, t - 7 * d, t - 30 * d)),
@@ -65,8 +68,8 @@ export function adminStatsRoutes(L) {
       one("SELECT COUNT(*) AS n FROM follows"),
       // income: what each subscription really pays per month after discounts (stored by the Polar webhook);
       // subscriptions from before that (sub_cents -1) are counted as "unknown", not guessed. Premium given by hand is
-      // a "gift:" subscription: neither income nor a paying account. A year paid with crypto ("coin:") is in coinSums
-      all("SELECT sub_cents, sub_currency FROM users WHERE polar_sub IS NOT NULL AND polar_sub NOT LIKE 'gift:%' AND polar_sub NOT LIKE 'coin:%'"),
+      // a "gift:" subscription: neither income nor a paying account.
+      all("SELECT sub_cents, sub_currency, paid_ends, paid_due, (SELECT months FROM supporters s WHERE s.user_id = users.id AND s.gone = 0 ORDER BY at DESC LIMIT 1) AS months FROM users WHERE polar_sub IS NOT NULL AND polar_sub NOT LIKE 'gift:%'"),
       // storage cost: everything in R2, Lasso's no-account pictures included (users.used leaves device accounts out)
       one("SELECT SUM(used_bytes) AS b FROM users"),
       logsP, backupP,
@@ -82,21 +85,23 @@ export function adminStatsRoutes(L) {
       q("webuse", webUse(env).catch(() => null)),   // who signed in on the website and customized their page (webuse.js)
       q("tips", tips(env, ctx)),                    // PayPal (paypal.js)
       q("invites", inviteBoard(env).catch(() => null)),  // invite a friend (invites.js)
-      q("coins", coinSums(env).catch(() => null)),  // crypto, one by one (coinpay.js)
       q("errors", errorList(env).catch(() => [])),  // serious errors Echo told about (errreports.js)
       q("build", lastBuild(env, ctx, ghFetch)),     // the newest build on GitHub, live (builds.js)
+      q("community", communityUse(env, span, Z).catch(() => null)),   // Community in Echo, per day (comuse.js)
+      q("dayone", dayOne(env, span, Z).catch(() => null)),   // new people who keep clipping, clips that saved, per day (dayone.js)
+      q("links", linkStats(env, Z).catch(() => null)),   // share links made, drawn in Discord and watched, per day (linkstats.js)
     ]);
-    let gross = 0, cur = "EUR", paying = 0, free = 0, unknown = 0;
+    let gross = 0, net = 0, cur = "EUR", paying = 0, free = 0, unknown = 0, due = 0, ending = 0, lastEnd = 0;
     for (const u of paidRows) {
       if (u.sub_cents < 0) { unknown++; continue; }
       if (u.sub_cents === 0) { free++; continue; }
-      gross += u.sub_cents / 100; paying++; cur = (u.sub_currency || cur).toUpperCase();
+      // a refused card brings nothing until it works again
+      if (u.paid_due > 0) { due++; continue; }
+      if (u.paid_ends > 0) { ending += u.sub_cents / 100; lastEnd = Math.max(lastEnd, u.paid_ends); }
+      gross += u.sub_cents / 100; net += monthLeft(u.sub_cents, u.months) / 100; paying++; cur = (u.sub_currency || cur).toUpperCase();
     }
-    // Polar keeps 5% + 0.50 per payment; prices include VAT, which Polar pays to the tax office (~20% in the EU)
-    const net = Math.max(0, gross / 1.2 * 0.95 - 0.5 * paying);
     const usedGB = (allUsed.b || users.used || 0) / GB;
-    const r2 = Math.max(0, usedGB - 10) * 0.015;   // R2: first 10 GB free, then $0.015 per GB-month
-    const domain = 7.2 / 12;
+    const r2 = Math.max(0, usedGB - 10) * (Date.now() < Date.UTC(2027, 2, 15) ? 0.015 : 0.0185);   // R2: first 10 GB free, then dollars per GB-month, dearer from 15 March 2027
     const logs = logsR.n, logList = logsR.list;
     const body = ({
       at: t,
@@ -104,13 +109,13 @@ export function adminStatsRoutes(L) {
       active: { d1: active.d1 || 0, d7: active.d7 || 0, d30: active.d30 || 0 },
       plans: byPlan,
       storage: { used_bytes: allUsed.b || users.used || 0 },
-      money: { currency: cur, gross_month: +gross.toFixed(2), net_month: +net.toFixed(2), paying, discounted_free: free, unknown, r2_usd_month: +r2.toFixed(2), domain_usd_month: +domain.toFixed(2), tips: tipsR, coins: coinsR },
+      money: { currency: cur, gross_month: +gross.toFixed(2), net_month: +net.toFixed(2), paying, discounted_free: free, unknown, due, ending: +ending.toFixed(2), last_end: lastEnd, r2_usd_month: +r2.toFixed(2), tips: tipsR },
       shares: { total: shares.total || 0, live: shares.live || 0, new_7d: shares.d7 || 0, top: topShares, lasso: lassoLive.n || 0 },
       logs, log_list: logList, backup, top, over, people,
       profiles: { total: profs.n || 0, new_7d: profs.d7 || 0, follows: fl.n || 0 },
       site, apps, tz: Z.z, tz_from: tzFrom, // days after tz_from run midnight to midnight there
-      perf: perf.v, perf_cpu: perfCpu.v, perf_age: Math.max(perf.age, perfCpu.age),
-      installs, releases, newacc, webuse, errors, build, invites,
+      perf: perf.v, perf_cpu: perfCpu.v,
+      installs, releases, newacc, webuse, errors, build, invites, community, dayone, linkdays,
     });
     const res = json(body);
     res.headers.set("server-timing", T.join(", "));

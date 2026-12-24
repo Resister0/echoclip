@@ -13,7 +13,7 @@ export const SCHEMA = {
   page: { bg: ["c"], dim: ["n", [0, 90]], blur: ["n", [0, 20]], full: ["b"], fixed: ["b"] },
   col: { width: ["p", ["narrow", "normal", "wide"]], panel: ["c"], alpha: ["n", [0, 100]], glass: ["n", [0, 24]] },
   head: { height: ["p", ["short", "normal", "tall"]], c1: ["c"], c2: ["c"], panel: ["c"], alpha: ["n", [0, 100]] },
-  av: { frame: ["p", ["none", "ring", "square", "glow", "double", "dashed"]], c1: ["c"], c2: ["c"], glow: ["n", [0, 100], true], turn: ["b"] },
+  av: { frame: ["p", ["none", "ring", "square", "glow", "double", "dashed", "frost"]], c1: ["c"], c2: ["c"], glow: ["n", [0, 100], true], turn: ["b"] },
   name: { ink: ["c"], style: ["p", ["plain", "grad"]], g1: ["c"], g2: ["c"], g3: ["c"], angle: ["n", [0, 360]], glow: ["n", [0, 100], true], weight: ["p", ["500", "600", "700"]] },
   badges: { chip: ["b"] },
   box: BOX_FIELDS,
@@ -112,7 +112,7 @@ export const PRESETS = {
     av: { frame: "glow", c1: "#d0283a", c2: "#5c0d16", glow: 50 }, name: { style: "grad", g1: "#ff4b5c", g2: "#9e1622", angle: 180, weight: "700" },
     box: { panel: "#150a0c", alpha: 90, border: "#6b1019", bw: 2, glow: "#d0283a", gs: 30, corner: "s", title: "#ff6b78", text: "" }, btn: { bg: "#b81c2c", ink: "" } } },
   winter: { name: "Winter", months: [12, 1, 2], t: { page: { bg: "#070b12" }, col: { panel: "", alpha: 0, glass: 0 }, head: { c1: "#7fd3ff", c2: "#e8f4ff" },
-    av: { frame: "double", c1: "#9fe0ff", c2: "#ffffff", glow: 40 }, name: { style: "grad", g1: "#e8f6ff", g2: "#7fc8ff", angle: 90, weight: "600" },
+    av: { frame: "frost", c1: "", c2: "", glow: 40 }, name: { style: "grad", g1: "#e8f6ff", g2: "#7fc8ff", angle: 90, weight: "600" },
     box: { panel: "#0c1320", alpha: 88, border: "#2a4a6b", bw: 1, glow: "#7fd3ff", gs: 30, corner: "l", title: "#9fe0ff", text: "" }, btn: { bg: "#5ab8ff", ink: "" } } },
   summer: { name: "Summer", months: [6, 7, 8], t: { page: { bg: "#120c06" }, col: { panel: "", alpha: 0, glass: 0 }, head: { c1: "#ffb347", c2: "#ff5e62" },
     av: { frame: "ring", c1: "#ffb347", c2: "#ff5e62", glow: 30 }, name: { style: "grad", g1: "#ffd27f", g2: "#ff7a59", angle: 90, weight: "700" },
@@ -121,6 +121,18 @@ export const PRESETS = {
     av: { frame: "none", c1: "", c2: "", glow: 0 }, name: { style: "plain", ink: "", glow: 0, weight: "500" },
     box: { ...DEFAULT.box }, btn: { bg: "", ink: "" }, fx: { pulse: false, shimmer: false, shift: false } } },
 };
+
+// Frames of a season (23 Dec 2026: Frost, winter). They bring their own colours, a picked one goes first, and they stay pickable all year. An Echo
+// that doesn't know one draws a ring in these colours.
+const SEASON = { frost: ["#d4f1ff", "#4fa9ff"] };
+export const seasonInk = (a) => (SEASON[a.frame] ? { ...a, c1: a.c1 || SEASON[a.frame][0], c2: a.c2 || SEASON[a.frame][1] } : a);
+// Ice crystals round the ring: a drawing, 100 units wide, whose ring lies at 42. Twelve arms with branches like a snowflake's, big and small by turns
+const arm = (r, l, w) => { const y = (k) => (50 - r - l * k).toFixed(1); return `M50 ${y(0)}V${y(1)}M${50 - w} ${y(0.72)}L50 ${y(0.38)}L${50 + w} ${y(0.72)}`; };
+const crystals = (c1, c2) => {
+  const ring = (n, from, d, c, w) => Array.from({ length: n }, (_, k) => `<path d="${d}" stroke="${c}" stroke-width="${w}" transform="rotate(${from + (k * 360) / n} 50 50)"/>`).join("");
+  return `url("data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" fill="none" stroke-linecap="round" stroke-linejoin="round">${ring(6, 0, arm(42.5, 6.6, 2.5), c1, 0.9)}${ring(6, 30, arm(42.5, 4.4, 1.8), c2, 0.8)}${ring(12, 15, "M50 7.1V5.9", c1, 0.9)}</svg>`)}")`;
+};
+const frost = (c1, c2, turn) => `.ring{position:relative}.ring:before{content:"";position:absolute;inset:-9.5%;pointer-events:none;background:${crystals(c1, c2)} center/100% 100% no-repeat${turn ? ";animation:dashes 60s linear infinite" : ""}}@keyframes dashes{to{transform:rotate(1turn)}}`;
 
 const hex2 = (a) => Math.round(Math.max(0, Math.min(1, a)) * 255).toString(16).padStart(2, "0");
 export const withA = (c, a) => c + hex2(a);
@@ -182,7 +194,7 @@ export function themeCss(t, d) {
   if (h.height !== "normal") css += `.banner{height:${h.height === "short" ? "clamp(110px,11vw,150px)" : "clamp(200px,22vw,300px)"}}`;
   if (!d.banner && (h.c1 || h.c2)) css += `.banner{background:radial-gradient(60% 130% at 20% 0%,${withA(h.c1 || color, 0.8)},transparent 70%),radial-gradient(60% 130% at 92% 120%,${withA(h.c2 || c2, 0.7)},transparent 70%),#16161a}`;
   // the frame around the picture
-  const a = t.av, a1 = a.c1 || color, a2 = a.c2 || d.color2 || "#ffffffb0";
+  const a = seasonInk(t.av), a1 = a.c1 || color, a2 = a.c2 || d.color2 || "#ffffffb0";
   // the picture always sits in .ring; without a frame it is only a box around it.
   // Every frame takes the same 4 px a side (padding + border + margin): the header row is as tall as this box and the
   // name hangs from its bottom, so a smaller or bigger box moved the name up or down from page to page (21 Dec 2026)
@@ -200,6 +212,7 @@ export function themeCss(t, d) {
     else if (a.frame === "dashed") css += `.ring{background:none;padding:3px;margin:-2px;border:3px dashed ${a1}}`;
     if (a.frame === "glow") css += `.ring{animation:${a.turn ? "ring 6s linear infinite," : ""}glow 3s ease-in-out infinite}@keyframes glow{50%{box-shadow:0 0 ${18 + Math.round(a.glow * 0.3)}px ${withA(a1, 0.67)}}}`;
     else if (!a.turn) css += `.ring{animation:none}`;
+    if (a.frame === "frost") css += frost(a1, a2, a.turn);
     if (lit && a.frame !== "glow" && a.frame !== "double" && !(a.frame === "dashed" && a.turn)) css += `.ring{box-shadow:${lit}}`;
   }
   // the name
@@ -271,7 +284,7 @@ export function pageColours(p, pro) {
 /// the ring round the picture and the border of the boxes, with their light, for the strip on that card. The ring and both glows only
 /// with Premium, as on the page; null = the strip's own white ring, no border. ink = the name's colours, null = white
 export function stripLook(p, pro) {
-  const t = themeOf(p), { main, second } = pageColours(p, pro), a = t.av, b = t.box, lit = pro && b.gs > 0;
+  const t = themeOf(p), { main, second } = pageColours(p, pro), a = seasonInk(t.av), b = t.box, lit = pro && b.gs > 0;
   return {
     ring: pro && a.frame !== "none" ? { c1: a.c1 || main, c2: a.c2 || second || a.c1 || main, glow: a.frame === "glow" ? 18 + Math.round(a.glow * 0.3) : Math.round(a.glow * 0.4) } : null,
     edge: (b.border && b.bw) || lit ? { line: b.border && b.bw ? b.border : "", bw: b.bw, glow: lit ? b.glow || b.border || main : "", gs: b.gs } : null,
@@ -309,7 +322,7 @@ export const tint = (c) => "#" + [1, 3, 5].map((i) => Math.round(parseInt(c.slic
 /// only its first colour.
 export function nameLook(p, pro) {
   const t = themeOf(p), ok = (c) => COLOR.test(String(c || "").toLowerCase()) ? String(c).toLowerCase() : "";
-  const color = ok(p.color) || "#7c5cff", c2 = ok(p.color2), n = t.name, a = t.av;
+  const color = ok(p.color) || "#7c5cff", c2 = ok(p.color2), n = t.name, a = seasonInk(t.av);
   const name = n.style === "grad"
     ? `background:linear-gradient(${n.angle}deg,${[n.g1 || color, n.g2 || c2 || tint(color), n.g3].filter(Boolean).join(",")});-webkit-background-clip:text;background-clip:text;color:transparent;width:fit-content;max-width:100%`
     : n.ink ? `color:${n.ink}` : "";
@@ -322,7 +335,7 @@ export function nameLook(p, pro) {
   const face = !pro || a.frame === "none" ? ""
     : a.frame === "dashed" ? `outline:2px dashed ${f};outline-offset:2px`
     : a.frame === "double" ? `box-shadow:0 0 0 2px #0a0a0a,0 0 0 4px ${f},0 0 0 6px #0a0a0a,0 0 0 8px ${a.c2 || f}`
-    : `${ring}${a.frame === "glow" ? `;box-shadow:0 0 14px ${f}` : ""}${a.frame === "square" ? ";border-radius:30%" : ""}`;
+    : `${ring}${a.frame === "glow" ? `;box-shadow:0 0 14px ${f}` : a.frame === "frost" ? `;box-shadow:0 0 8px ${f2}` : ""}${a.frame === "square" ? ";border-radius:30%" : ""}`;
   return { name, face };
 }
 

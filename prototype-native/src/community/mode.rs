@@ -41,6 +41,19 @@ pub fn chosen(settings: Option<&Value>) -> bool {
     settings.is_some_and(|v| v["community"].is_boolean())
 }
 
+/// for the anonymous numbers (perf.rs): 1 on, 0 off, n never chosen (cloud/src/comuse.js counts them). Settings that can't
+/// be read say nothing, or they would count as never chosen
+fn word(settings: Option<&Value>) -> &'static str {
+    match (settings.is_some(), chosen(settings), is_on(settings, false)) {
+        (false, ..) => "",
+        (_, false, _) => "&com=n",
+        (_, _, on) => if on { "&com=1" } else { "&com=0" },
+    }
+}
+pub fn choice() -> &'static str {
+    word(crate::library::echo_settings().as_ref())
+}
+
 /// is there enough on the page to ask about it? The update check's answer says so (cloud/src/appcommunity.js READY), so
 /// nothing is asked for while Community is off
 pub fn offered() -> bool {
@@ -75,6 +88,14 @@ mod tests {
         }
         assert!(is_on(Some(&json!({ "community": true })), false));
         assert!(!chosen(None) && !chosen(Some(&json!({}))) && chosen(Some(&json!({ "community": false }))));
+    }
+
+    #[test]
+    fn the_numbers_tell_off_from_never_asked() {
+        for (v, w) in [(json!({ "community": true }), "&com=1"), (json!({ "community": false }), "&com=0"), (json!({}), "&com=n"), (json!({ "community": "true" }), "&com=n")] {
+            assert_eq!(word(Some(&v)), w, "{v}");
+        }
+        assert_eq!(word(None), "");
     }
 
     #[test]

@@ -1122,7 +1122,7 @@ export component EditorView inherits Rectangle {
                     HorizontalLayout {
                         spacing: 4px;
                         Chip { text: Tr.t("None"); on: Ed.cap-anim == ""; clicked => { Ed.set("cap-anim", ""); } }
-                        Chip { text: "Fade"; on: Ed.cap-anim == "fade"; clicked => { Ed.set("cap-anim", "fade"); } }
+                        Chip { text: Tr.t("Fade"); on: Ed.cap-anim == "fade"; clicked => { Ed.set("cap-anim", "fade"); } }
                         Chip { text: Tr.t("Pop"); on: Ed.cap-anim == "pop"; clicked => { Ed.set("cap-anim", "pop"); } }
                     }
                     HorizontalLayout {
@@ -1454,7 +1454,7 @@ export component EditorView inherits Rectangle {
                     HorizontalLayout {
                         spacing: 4px;
                         Chip { text: Tr.t("None"); on: Ed.sel-anim == ""; clicked => { Ed.set("anim", ""); } }
-                        Chip { text: "Fade"; on: Ed.sel-anim == "fade"; clicked => { Ed.set("anim", "fade"); } }
+                        Chip { text: Tr.t("Fade"); on: Ed.sel-anim == "fade"; clicked => { Ed.set("anim", "fade"); } }
                         Chip { text: Tr.t("Pop"); on: Ed.sel-anim == "pop"; clicked => { Ed.set("anim", "pop"); } }
                         Chip { text: Tr.t("Bounce"); on: Ed.sel-anim == "bounce"; clicked => { Ed.set("anim", "bounce"); } }
                     }

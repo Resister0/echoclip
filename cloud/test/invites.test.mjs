@@ -2,7 +2,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { shaky, testSite, signIn } from "./testsite.mjs";
-import { addInvite, codeOf, countInvite, dueInvite, inviteBoard, invitesDaily, letCount, takeBack } from "../src/invites.js";
+import { addInvite, codeOf, countInvite, dueInvite, inviteBoard, inviteForApp, invitesDaily, letCount, takeBack } from "../src/invites.js";
 import { earnedOf } from "../src/earned.js";
 import { PLAN_BACKFILL, settle } from "../src/planstate.js";
 
@@ -36,6 +36,8 @@ test("it counts on the third day with a clip, once, and both get 1 GB", async ()
   assert.equal((await a.mine()).code, m.code, "the link stays the same");
   assert.deepEqual(m.me, { name: "Person 1", color: "#7c5cff", pic: "" }, "the page shows the next badge next to my own name");
   assert.deepEqual([(await b.take(m.url)).x.ok, (await a.mine()).waiting, (await a.mine()).joined], [true, 1, 0]);
+  const app = (await inviteForApp(env, user(a.id), true)).invite;
+  assert.deepEqual([app.joined, app.waiting], [0, 1], "Echo's settings know about a friend on the way");
   assert.equal(await day(b.id, 0), false, "the same day doesn't count twice");
   assert.equal(await day(b.id, 1), false);
   assert.equal(await day(b.id, 2), false, "three days, no clip");
@@ -219,14 +221,39 @@ test("the page says who invites, keeps names as text, and a wrong code gets a pl
   assert.match(h, /<meta name="robots" content="noindex">/);
   assert.equal((await get("/i/zzzz2222")).status, 404);
   assert.equal((await get("/i/%27%3Cscript")).status, 404);
-  assert.deepEqual([(await (await person({ handle: false })).mine()).profile], [false], "no profile, no link");
+});
+
+test("an account without a profile has a link too, and it gives away nothing about it", async () => {
+  const a = await person({ age: 90, handle: false }), b = await person(), m = await a.mine();
+  assert.match(m.url, /\/i\/[a-z2-9]{8}$/); assert.equal(m.me, undefined);
+  for (const ua of ["Mozilla/5.0", "Mozilla/5.0 (compatible; Discordbot/2.0)"]) {
+    const r = await get(`/i/${m.code}`, { headers: { "user-agent": ua } }), h = await r.text();
+    assert.equal(r.status, 200);
+    assert.ok(h.includes("A friend invites you</span>") && h.includes("<title>A friend invites you to Echo"));
+    for (const x of [a.id, "example.com", "/u/", "null", "undefined"]) assert.ok(!h.includes(x), `${x} (${ua})`);
+    assert.equal(h.includes("discord:component-embed"), ua.includes("Discordbot"));
+  }
+  assert.deepEqual([(await b.take(m.code)).x.by, (await b.mine()).mine.by], ["", ""]);
+  await use(b);
+  assert.deepEqual([user(a.id).quota_bytes, user(b.id).quota_bytes, (await a.mine()).joined], [6e9, 6e9, 1]);
+  // the menu on the site has the row, and once there is a profile the same link shows it
+  assert.equal((await a.call("GET", "/account")).x.invites, true);
+  put("INSERT INTO profiles (user_id, handle, name, created, updated) VALUES (?, 'late_one', 'Late One', 1, 1)", a.id);
+  assert.ok((await (await get(`/i/${m.code}`)).text()).includes("Late One invites you"));
+  assert.equal((await a.mine()).code, m.code);
+  // paused: the link doesn't work for anybody, so the page says that instead of giving it
+  put("INSERT INTO suspended (user_id, why, until, who, at) VALUES (?, 'spam', 0, 'admin', 1)", a.id);
+  const p = await a.mine(); assert.equal(p.url, undefined); assert.match(p.paused, /paused for good: spam/);
+  assert.equal((await get(`/i/${m.code}`)).status, 404);
+  put("INSERT INTO users (id, email, created, plan, quota_bytes) VALUES ('pc1', 'pc1', 1, 'device', 1)");
+  assert.equal((await inviteForApp(env, user("pc1"))).invites, false, "a PC that only shares links has no account to invite with");
 });
 
 test("Echo hears about invites, and about its one note only when it is due", async () => {
   const young = await person({ age: 2 }), old = await person({ age: 9 }), none = await person({ age: 9, handle: false });
   for (const p of [young, old, none]) clip(p.id);
   const app = async (p) => { const x = (await p.call("GET", "/app/community/me")).x; return [x.invites, !!x.invite_note]; };
-  assert.deepEqual([await app(young), await app(old), await app(none)], [[true, false], [true, true], [false, false]]);
+  assert.deepEqual([await app(young), await app(old), await app(none)], [[true, false], [true, true], [true, false]], "the note is only for people with a profile");
   await old.call("POST", "/invite/note", {});
   assert.deepEqual(await app(old), [true, false], "said once");
   const me = async (p) => (await p.call("GET", "/me")).x;
@@ -267,7 +294,12 @@ test("the admin's page: who is on the way and what's missing, and the note has a
   assert.deepEqual([of(b).days, of(b).clip, of(b).by_at, of(c).days, of(c).clip], [2, false, a.id, 1, true]);
   assert.ok(v.on && v.note && v.waiting >= 2 && of(b).ends > now() + 59 * DAY);
   await day(c.id, 1); await day(c.id, 2);
+  // the page's visits come from the site's own counts: today, 10 days ago (30 days only) and 40 days ago (neither)
+  await env.DB.prepare("CREATE TABLE IF NOT EXISTS stats (day TEXT NOT NULL, k TEXT NOT NULL, n INTEGER NOT NULL, PRIMARY KEY (day, k))").run();
+  const seen = (ago, k, n) => env.DB.prepare("INSERT OR REPLACE INTO stats (day, k, n) VALUES (date('now', ?), ?, ?)").bind(`-${ago} days`, k, n).run();
+  await seen(0, "view:/invite", 5); await seen(10, "view:/invite", 3); await seen(40, "view:/invite", 9); await seen(0, "view:/i", 2); await seen(6, "click:invite", 1);
   const w = await inviteBoard(env);
+  assert.deepEqual([w.page, w.opened, w.copied], [[5, 8], [2, 2], [1, 1]]); assert.ok(w.links >= 1);
   assert.ok(w.done.some((r) => r.friend === `${c.id}@example.com` && r.by_at === a.id));
   const own = (p) => { const r = w.tree.find((x) => x.who === `${p.id}@example.com`); return [r.by, r.n, r.gb, r.open]; };
   assert.deepEqual([own(a), own(b), own(c)], [[null, 1, 1, false], [`${a.id}@example.com`, 0, 0, true], [`${a.id}@example.com`, 0, 1, false]]);
@@ -298,4 +330,19 @@ test("an account from the time of 10 GB keeps them, with the extra on top and af
   assert.deepEqual([user(a.id).quota_bytes, user(b.id).quota_bytes], [11e9, 6e9]);
   put("UPDATE users SET gift_gb = 250 WHERE id = ?", a.id); await settle(env, a.id, FREE); assert.equal(user(a.id).quota_bytes, 251e9);
   put("UPDATE users SET gift_gb = 0 WHERE id = ?", a.id); await settle(env, a.id, FREE); assert.equal(user(a.id).quota_bytes, 11e9);
+});
+
+test("signed out, the invite page says what it is instead of sending people away, with the real numbers", async () => {
+  const { readFileSync } = await import("node:fs"); const { EXTRA_EACH, EXTRA_MAX } = await import("../src/extra.js");
+  const js = readFileSync(new URL("../site/invite.js", import.meta.url), "utf8"), out = js.slice(js.indexOf("if (!token) {"), js.indexOf("const api ="));
+  assert.ok(out.includes(`You both get ${EXTRA_EACH} GB`) && out.includes(`up to ${EXTRA_MAX} GB`) && out.includes("/signin?next=%2Finvite"));
+  assert.ok(!/signin\(\)/.test(out));
+});
+
+test("an account deleted while its invite page loads leaves no code behind", async () => {
+  const { mine } = await import("../src/invites.js");
+  const a = await person(), was = user(a.id);
+  assert.ok((await a.call("POST", "/account/delete", { confirm: `${a.id}@example.com` })).x.done);
+  assert.equal((await mine(env, was, "10.9.9.9", "https://echoclip.link", FREE)).url, undefined);
+  assert.equal(row("SELECT COUNT(*) AS n FROM invite_codes WHERE user_id = ?", a.id).n, 0);
 });

@@ -5,7 +5,8 @@
 // and the seek-preview rectangle (cut out of that window so the preview shows above the video).
 import { NavArrow } from "navarrow.slint";
 import { Cm, CloudMenuBody } from "cloud.slint";
-import { T, MenuIn, Twice, Ic, Icon, Tip, TipArea, PopTip, IconBtn, Btn, Kbd, Toast, CopyMenuBody, MenuRow } from "theme.slint";
+import { BarFit } from "barfit.slint";
+import { T, MenuIn, Twice, Ic, Icon, Tip, TipArea, PopTip, IconBtn, Btn, Kbd, CopyMenuBody, MenuRow } from "theme.slint";
 import { CopyFitRows } from "copyfit.slint";
 import { OverStill } from "over.slint"; // still picture while a menu covers the video
 import { Focus } from "focus.slint";
@@ -29,11 +30,9 @@ export global Play {
     in-out property <image> poster;        // the clip's thumbnail, shown until the video's first picture
     in-out property <bool> poster-on;
     in-out property <bool> tick;           // flips on each new video frame (Slint repaints the borrowed texture)
-    in-out property <bool> fav;
     in-out property <[string]> tags;
     in-out property <string> note;
-    in-out property <string> info;         // details under the note
-    in-out property <[string]> info-chips; // the same as chips in the side panel: size, 1080p60, codec, date (11 Nov 2026)
+    in-out property <[string]> info-chips; // details as chips in the side panel: size, 1080p60, codec, date (11 Nov 2026)
     in-out property <string> size-text;
     in-out property <bool> has-prev;
     in-out property <bool> has-next;
@@ -71,10 +70,9 @@ export global Play {
         self.set-volume(self.volume, self.muted);
     }
     in-out property <bool> full;
-    in-out property <bool> video-window;
-    in-out property <bool> overlay-ok: true;
+    in-out property <bool> overlay-ok: true;   // controls may be drawn over the video (false: Windows window mode)
     in-out property <bool> pv-mpv;            // Windows flip model: mpv draws the seek preview over the video (normal view)
-    in-out property <bool> mpv-osd;           // fullscreen controls are drawn by mpv (Slint's stay invisible, for the mouse)  // controls may be drawn over the video (false: Windows window mode)    // Windows window mode: in fullscreen the video is a window BEHIND this one
+    in-out property <bool> mpv-osd;           // fullscreen controls are drawn by mpv (Slint's stay invisible, for the mouse)
     // 11 Nov 2026: the clip plays INSIDE Home's picture (video + strip + bar there; no dim, top row, side card or
     // arrows); fullscreen works as usual and comes back to Home
     in-out property <bool> inline;
@@ -91,7 +89,6 @@ export global Play {
     callback seek-rel(float);
     callback prev();
     callback next();
-    callback toggle-fav();
     callback add-tag(string);
     // existing tags matching what's typed in the Tags box (Echo's datalist)
     in-out property <[string]> tag-hints;
@@ -189,13 +186,9 @@ global Ic2 {
     // rounded-corner fullscreen frames (Ic.fs had sharp corners)
     out property <string> fs: "M4 9V6.5A2.5 2.5 0 0 1 6.5 4H9 M15 4h2.5A2.5 2.5 0 0 1 20 6.5V9 M20 15v2.5a2.5 2.5 0 0 1-2.5 2.5H15 M9 20H6.5A2.5 2.5 0 0 1 4 17.5V15";
     out property <string> unfs: "M9 4v2.5A2.5 2.5 0 0 1 6.5 9H4 M15 4v2.5A2.5 2.5 0 0 0 17.5 9H20 M20 15h-2.5a2.5 2.5 0 0 0-2.5 2.5V20 M4 15h2.5A2.5 2.5 0 0 1 9 17.5V20";
-    // rounded speaker (Ic.vol was a sharp box + cone)
-    out property <string> vol: "M3 10a1 1 0 0 1 1-1h2.6l4.2-3.5a.7.7 0 0 1 1.2.5v12a.7.7 0 0 1-1.2.5L6.6 15H4a1 1 0 0 1-1-1z M15.5 8.8a4.5 4.5 0 0 1 0 6.4 M18.4 6a8.5 8.5 0 0 1 0 12";
-    out property <string> vol1: "M3 10a1 1 0 0 1 1-1h2.6l4.2-3.5a.7.7 0 0 1 1.2.5v12a.7.7 0 0 1-1.2.5L6.6 15H4a1 1 0 0 1-1-1z M15.5 8.8a4.5 4.5 0 0 1 0 6.4";
-    out property <string> mute: "M3 10a1 1 0 0 1 1-1h2.6l4.2-3.5a.7.7 0 0 1 1.2.5v12a.7.7 0 0 1-1.2.5L6.6 15H4a1 1 0 0 1-1-1z M15.8 9.5l4.6 5 M20.4 9.5l-4.6 5";
 }
 // a bar icon: 20 px in 34 px, theme colour (white in fullscreen), soft round hover, no box when on (just the colour)
-component Cb inherits Rectangle {
+export component Cb inherits Rectangle {
     in property <string> icon;
     in property <string> tip;
     in property <bool> on;
@@ -224,7 +217,7 @@ component Cb inherits Rectangle {
     }
 }
 // play / pause: the shared glyph (Home's optically centred triangle) in the text colour, a soft round hover - no disc
-component BarPlay inherits Rectangle {
+export component BarPlay inherits Rectangle {
     property <color> fg: Play.full ? #ffffff : T.text;
     width: 36px;
     height: 36px;
@@ -513,7 +506,7 @@ component SpeedTxt inherits Rectangle {
     }
 }
 // "VOL" label - a click mutes / unmutes ("MUTED" while muted)
-component VolLbl inherits Rectangle {
+export component VolLbl inherits Rectangle {
     width: t.preferred-width + 8px;
     height: 34px;
     ta := TouchArea {
@@ -535,13 +528,70 @@ component VolLbl inherits Rectangle {
     }
 }
 
+// "VOL" (click = mute), then 10 slanted ticks: a click or a drag sets the volume where the mouse is
+// (fine, not whole ticks: the last lit tick fills partly). Muted: the level stays faint.
+// 7 Dec 2026: a click on the ticks used to mute; every other player sets the volume there.
+export component VolTicks inherits Rectangle {
+    width: 10 * 7px + 1px;
+    property <color> fg: Play.full ? #ffffff : T.text;
+    property <bool> hot: vta.has-hover || vta.pressed;
+    for i in 10: Path {
+        x: i * 7px;
+        y: (parent.height - 12px) / 2;
+        width: 7.9px;
+        height: 12px;
+        viewbox-width: 7.9;
+        viewbox-height: 12;
+        commands: "M3.9 0H7.9L4 12H0Z";
+        fill: root.fg.with-alpha(0.18);
+        stroke-width: 0px;
+    }
+    // the lit part: the same ticks, cut at the volume
+    Rectangle {
+        x: 0;
+        width: root.width * Play.volume;
+        clip: true;
+        for i in 10: Path {
+            x: i * 7px;
+            y: (parent.height - 12px) / 2;
+            width: 7.9px;
+            height: 12px;
+            viewbox-width: 7.9;
+            viewbox-height: 12;
+            commands: "M3.9 0H7.9L4 12H0Z";
+            fill: Play.muted ? root.fg.with-alpha(0.32) : root.fg.with-alpha(root.hot ? 1 : 0.92);
+            stroke-width: 0px;
+        }
+    }
+    vta := TouchArea {
+        mouse-cursor: pointer;
+        function at(px: length) {
+            Play.volume = clamp(px / self.width, 0, 1);
+            Play.muted = false;
+            Play.set-volume(Play.volume, false);
+        }
+        pointer-event(e) => {
+            if (e.kind == PointerEventKind.down && e.button == PointerEventButton.left) {
+                self.at(self.mouse-x);
+            }
+        }
+        moved => {
+            if (self.pressed) {
+                self.at(self.mouse-x);
+            }
+        }
+    }
+    TipArea {
+        text: round(Play.volume * 100) + " %";
+        hover: vta.has-hover;
+    }
+}
 
 // Echo's .din box with a text field inside (TextInput styled by hand: the std widgets look like Fluent, not Echo)
 component DinField inherits Rectangle {
     in-out property <string> text;
     in property <string> placeholder;
     in property <bool> multi;
-    in property <bool> read-only;
     callback accepted(string);
     callback edited(string);
     callback focus-out(string);     // the field lost focus (Tags: the typed tag is added, like Echo's onblur)
@@ -569,7 +619,6 @@ component DinField inherits Rectangle {
         width: parent.width - 22px;
         height: parent.height - 18px;
         text <=> root.text;
-        read-only: root.read-only;
         single-line: !root.multi;
         wrap: root.multi ? word-wrap : no-wrap;
         font-size: T.fs-m;
@@ -710,7 +759,7 @@ component InfoChip inherits Rectangle {
 }
 // Copy / Share in the panel: fills the width it gets (Btn wouldn't shrink: Share stuck out of the card).
 // part: "" / "left" / "right" (the Copy split). ctrl = Ctrl was held on the last press (Ctrl+click Copy = size menu).
-component PanelBtn inherits Rectangle {
+export component PanelBtn inherits Rectangle {
     in property <string> text;
     in property <string> icon;
     in property <string> tip;
@@ -741,23 +790,31 @@ component PanelBtn inherits Rectangle {
         text: root.tip;
         hover: ta.has-hover;
     }
-    HorizontalLayout {
-        alignment: center;
-        spacing: 6px;
-        Icon {
-            y: (root.height - 15px) / 2;
-            width: 15px;
-            height: 15px;
-            commands: root.icon;
-            stroke: root.primary ? T.on-accent : T.text;
-        }
-        if root.text != "": Text {
-            text: root.text;
-            font-size: T.fs-s;
-            font-weight: 600 + T.fw;
-            color: root.primary ? T.on-accent : T.text;
-            vertical-alignment: center;
-        }
+    // a narrow panel, long words: the picture goes first, then the end of the word. Placed by hand: a layout that looks at the
+    // button's width would go round in circles
+    word := Text { visible: false; text: root.text; font-size: T.fs-s; font-weight: 600 + T.fw; }
+    preferred-width: root.text == "" ? 26px : word.preferred-width + 45px;
+    property <bool> pic: root.text == "" || root.width >= word.preferred-width + 29px;
+    property <length> word-w: root.text == "" ? 0px : min(word.preferred-width, root.width - 8px);
+    property <length> left: (root.width - self.word-w - (self.pic ? 15px : 0px) - (self.pic && root.text != "" ? 6px : 0px)) / 2;
+    if root.pic: Icon {
+        x: root.left;
+        y: (root.height - 15px) / 2;
+        width: 15px;
+        height: 15px;
+        commands: root.icon;
+        stroke: root.primary ? T.on-accent : T.text;
+    }
+    if root.text != "": Text {
+        x: root.left + (root.pic ? 21px : 0px);
+        width: root.word-w;
+        height: 100%;
+        text: root.text;
+        font-size: T.fs-s;
+        font-weight: 600 + T.fw;
+        color: root.primary ? T.on-accent : T.text;
+        vertical-alignment: center;
+        overflow: elide;
     }
 }
 // an action tile in the panel's grid: icon over a small label; hover lighter; Trim yellow while trimming; Delete red
@@ -793,7 +850,9 @@ component ActTile inherits Rectangle {
     }
     Text {
         y: 31px;
-        width: parent.width;
+        x: 1px;
+        width: parent.width - 2px;
+        overflow: elide;
         text: root.text;
         font-size: T.fs-xs;
         color: root.red ? #ff6b6b : root.active ? T.hi-text : ta.has-hover ? T.text : T.muted;
@@ -836,8 +895,7 @@ export component PlayerView inherits Rectangle {
     property <bool> show-ui: !Play.full || !Play.overlay-ok || Play.ui-on;
     // (showing / hiding them is decided in Rust from the window's own mouse events: Slint's hover only knows the
     // topmost item, so moving onto the strip looked like "the mouse left" and made them blink)
-    // fullscreen + Windows window mode: clear, the video window sits behind Slint's window
-    background: Play.full ? (Play.video-window ? transparent : black) : transparent;
+    background: Play.full ? black : transparent;
     // 10 Nov: the window's title bar (top-h tall) stays lit and live with a clip open - the dim layer, the
     // "click beside = close" area and the key scope all start below it (fullscreen: the whole window as before)
     in property <length> top-h: 52px;
@@ -1253,7 +1311,7 @@ export component PlayerView inherits Rectangle {
         border-radius: Play.full ? 0 : T.r-l;
         // softer (11 Nov 2026): 80 % black pushed 20 px down read as a hard black band under the player
         drop-shadow-blur: Play.full || inl ? 0 : 36px;
-        drop-shadow-offset-y: Play.full ? 0 : 8px;
+        drop-shadow-offset-y: Play.full || inl ? 0 : 8px; // no blur = no shadow at all: Skia would draw a hard bar under the player
         drop-shadow-color: #00000073;
         TouchArea { } // inside the player panel: not "beside the video"
     }
@@ -1263,7 +1321,7 @@ export component PlayerView inherits Rectangle {
         y: root.vy;
         width: root.vw;
         height: root.vh;
-        background: Play.full && Play.video-window ? transparent : black;
+        background: black;
         // one radius for all corners: a per-corner radius + clip draws through a cached layer -> stale/black video
         border-radius: Play.full ? 0 : T.r-l - 1px;
         clip: true;
@@ -1865,6 +1923,7 @@ export component PlayerView inherits Rectangle {
                 mouse-cursor: pointer;
                 clicked => { Play.toggle-full(); }
             }
+            fit := BarFit { bar: root.vw; total: Play.dur-text; range: Fmt.t1(Play.duration) + " – " + Fmt.t1(Play.duration); cut: "· " + round(Play.duration * 10) / 10 + "s"; }
             HorizontalLayout {
                 padding-left: 12px;
                 padding-right: 12px;
@@ -1877,7 +1936,7 @@ export component PlayerView inherits Rectangle {
                 HorizontalLayout {
                     spacing: 0px;
                     // the editor's mono font
-                    Text {
+                    if !Play.trimming || fit.time-on: Text {
                         text: Play.time-text;
                         font-family: "JetBrains Mono";
                         font-size: T.fs-m;
@@ -1885,7 +1944,7 @@ export component PlayerView inherits Rectangle {
                         color: Play.full ? #ffffff : T.text;
                         vertical-alignment: center;
                     }
-                    Text {
+                    if !Play.trimming || fit.total-on: Text {
                         text: " / " + Play.dur-text;
                         font-family: "JetBrains Mono";
                         font-size: T.fs-m;
@@ -1908,20 +1967,20 @@ export component PlayerView inherits Rectangle {
                 // .tctl - shown while trimming
                 if Play.trimming && !Play.mpv-osd: HorizontalLayout {
                     spacing: 8px;
-                    Text {
+                    if fit.range-on: Text {
                         text: Fmt.t1(Play.t0 * Play.duration) + " – " + Fmt.t1(Play.t1 * Play.duration);
                         font-size: T.fs-s;
                         font-weight: 600 + T.fw;
                         color: T.text;
                         vertical-alignment: center;
                     }
-                    Text {
+                    if fit.cut-on: Text {
                         text: "· " + round(max(0, Play.t1 - Play.t0 - Play.cut-sum) * Play.duration * 10) / 10 + "s";
                         font-size: T.fs-s;
                         color: T.muted;
                         vertical-alignment: center;
                     }
-                    Rectangle { width: 4px; }
+                    if fit.cut-on: Rectangle { width: 4px; }
                     Check {
                         text: Tr.t("Exact");
                         tip: Tr.t("Frame-exact start (re-encodes, a bit slower)"); // was a TipArea cell with no hover
@@ -1930,7 +1989,8 @@ export component PlayerView inherits Rectangle {
                     Btn {
                         y: 3px;
                         small: true;
-                        text: Tr.t("Cancel");
+                        text: fit.cancel-word ? Tr.t("Cancel") : "";
+                        icon: fit.cancel-word ? "" : Ic.x;
                         tip: Tr.t("Cancel (T)");
                         clicked => { Play.trim-cancel(); }
                     }
@@ -1964,65 +2024,8 @@ export component PlayerView inherits Rectangle {
                 }
                 if !Play.trimming: SpeedTxt { bar: root.vw; }
                 Rectangle { width: 10px; }
-                // "VOL" (click = mute), then 10 slanted ticks: a click or a drag sets the volume where the mouse is
-                // (fine, not whole ticks: the last lit tick fills partly). Muted: the level stays faint.
-                // 7 Dec 2026: a click on the ticks used to mute; every other player sets the volume there.
-                VolLbl { }
-                vol := Rectangle {
-                    width: 10 * 7px + 1px;
-                    property <color> fg: Play.full ? #ffffff : T.text;
-                    property <bool> hot: vta.has-hover || vta.pressed;
-                    for i in 10: Path {
-                        x: i * 7px;
-                        y: (parent.height - 12px) / 2;
-                        width: 7.9px;
-                        height: 12px;
-                        viewbox-width: 7.9;
-                        viewbox-height: 12;
-                        commands: "M3.9 0H7.9L4 12H0Z";
-                        fill: vol.fg.with-alpha(0.18);
-                        stroke-width: 0px;
-                    }
-                    // the lit part: the same ticks, cut at the volume
-                    Rectangle {
-                        x: 0;
-                        width: vol.width * Play.volume;
-                        clip: true;
-                        for i in 10: Path {
-                            x: i * 7px;
-                            y: (parent.height - 12px) / 2;
-                            width: 7.9px;
-                            height: 12px;
-                            viewbox-width: 7.9;
-                            viewbox-height: 12;
-                            commands: "M3.9 0H7.9L4 12H0Z";
-                            fill: Play.muted ? vol.fg.with-alpha(0.32) : vol.fg.with-alpha(vol.hot ? 1 : 0.92);
-                            stroke-width: 0px;
-                        }
-                    }
-                    vta := TouchArea {
-                        mouse-cursor: pointer;
-                        function at(px: length) {
-                            Play.volume = clamp(px / self.width, 0, 1);
-                            Play.muted = false;
-                            Play.set-volume(Play.volume, false);
-                        }
-                        pointer-event(e) => {
-                            if (e.kind == PointerEventKind.down && e.button == PointerEventButton.left) {
-                                self.at(self.mouse-x);
-                            }
-                        }
-                        moved => {
-                            if (self.pressed) {
-                                self.at(self.mouse-x);
-                            }
-                        }
-                    }
-                    TipArea {
-                        text: round(Play.volume * 100) + " %";
-                        hover: vta.has-hover;
-                    }
-                }
+                if !Play.trimming || fit.vol-on: VolLbl { }
+                if !Play.trimming || fit.ticks-on: VolTicks { }
                 Rectangle { width: 8px; }
                 Cb {
                     icon: Play.full ? Ic2.unfs : Ic2.fs;

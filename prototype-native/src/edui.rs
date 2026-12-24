@@ -878,11 +878,24 @@ fn open_rest(a: &AppWindow, p: &Rc<RefCell<Player>>, idx: usize, pj: Option<serd
     crate::ed_bench::arm(a); // test hook ECHO_TL_BENCH
 }
 
-pub fn close(a: &AppWindow, p: &Rc<RefCell<Player>>, force: bool) {
-    let dirty = with_ed(|e| {
+/// (there are edits that nobody exported, an export runs)
+pub fn unsaved() -> (bool, bool) {
+    with_ed(|e| {
         crate::ed_burst::end(e); // typed words count too
-        !e.hist.is_empty() && !e.busy
-    }).unwrap_or(false);
+        (!e.hist.is_empty(), e.busy)
+    }).unwrap_or((false, false))
+}
+
+/// which edits those are: the clip and how many steps. None = there are none
+pub fn edits() -> Option<(PathBuf, usize)> {
+    if !unsaved().0 {
+        return None;
+    }
+    with_ed(|e| (e.clip.clone(), e.hist.len()))
+}
+
+pub fn close(a: &AppWindow, p: &Rc<RefCell<Player>>, force: bool) {
+    let dirty = unsaved() == (true, false);
     if dirty && !force {
         let p2 = p.clone();
         confirm_box(a, "Leave editor?", "Your edits haven't been exported and will be lost.", "Leave", move |a| close(a, &p2, true));

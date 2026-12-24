@@ -119,3 +119,83 @@ test("every line with a form can be answered, and every form Echo gets uses fiel
   const used = [...readFileSync(new URL("../site/modkit.js", import.meta.url), "utf8").matchAll(/FORMS\.(\w+)/g)].map((m) => m[1]);
   assert.ok(used.length > 12 && used.every((k) => typeof FORMS[k] === "function"), used.join());
 });
+
+const mod = async (who, what, b) => { const r = await S.get("/mod/" + what, { method: "POST", headers: H[who], body: JSON.stringify(b) }); return { status: r.status, ...(await r.json()) }; };
+
+test("nobody on the team changes somebody else on the team; the owner does", async () => {
+  again();
+  // u1 (@empty) is a helper, u5 (@german) the owner
+  S.db.exec("INSERT INTO shares (id, user_id, key, created) VALUES ('team0001', 'u1', 'u/u1/a.mp4', 1), ('boss0001', 'u5', 'u/u5/a.mp4', 1)");
+  for (const at of ["@german", "@empty"]) {
+    const name = at.slice(1), id = name === "empty" ? "team0001" : "boss0001";
+    for (const [what, b] of [["clean", { who: at, parts: ["bio"] }], ["name", { who: at, name: "x" }], ["profile-handle", { who: at, to: "newname" }], ["profile-handle", { who: "https://echoclip.link/u/" + name, to: "newname" }], ["profile-takedown", { handle: name }], ["takedown", { id }]]) {
+      const r = await mod("mod", what, b);
+      assert.deepEqual([r.status, /staff/.test(r.error)], [403, true], what + " " + at);
+    }
+  }
+  assert.equal((await mod("helper", "clean", { who: "@german", parts: ["bio"] })).status, 403);
+  assert.equal((await act("mod", "u", "german", "clean", { bio: true })).status, 403, "the menu goes the same way");
+  assert.equal(one("SELECT COUNT(*) AS n FROM profiles WHERE handle IN ('german', 'empty')").n, 2);
+  assert.equal((await mod("owner", "clean", { who: "@empty", parts: ["bio"] })).ok, true);
+  assert.equal((await mod("mod", "clean", { who: "@longnames_with_20ch", parts: ["bio"] })).ok, true, "everybody else as before");
+  assert.equal((await mod("helper", "clean", { who: "@empty", parts: ["bio"] })).ok, true, "and their own profile");
+});
+
+test("the person in the address, or behind a link, is the same one that's checked", async () => {
+  again();
+  S.db.exec("INSERT INTO shares (id, user_id, key, created, slug) VALUES ('mine0002', 'u2', 'u/u2/b.mp4', 1, 'empty')");
+  const bio = one("SELECT bio FROM profiles WHERE user_id = 'u5'").bio;
+  for (const [who, what, b] of [["helper", "clean?who=@german", { parts: ["bio", "name"] }], ["mod", "name?who=@empty", { name: "x" }],
+    ["mod", "profile-handle", { who: "/s/mine0002/u/german", to: "zzz1" }], ["mod", "profile-handle", { who: "empty", to: "zzz2" }]]) {
+    const r = await mod(who, what, b);
+    assert.deepEqual([r.status, /staff/.test(r.error)], [403, true], what);
+  }
+  assert.equal(one("SELECT bio FROM profiles WHERE user_id = 'u5'").bio, bio);
+  assert.equal(one("SELECT COUNT(*) AS n FROM profiles WHERE handle IN ('german', 'empty')").n, 2);
+  assert.equal((await mod("mod", "clean?who=@longnames_with_20ch", { parts: ["bio"] })).ok, true);
+});
+
+test("your own clean-up leaves the reports about you open", async () => {
+  again();
+  S.db.exec("INSERT INTO reports (kind, target, reason, created, h) VALUES ('u', 'plain', 'spam', 1, 'a'), ('u', 'longnames_with_20ch', 'spam', 1, 'b')");
+  assert.equal((await mod("mod", "clean", { who: "@plain", parts: ["color"] })).ok, true);
+  assert.equal(one("SELECT status FROM reports WHERE h = 'a'").status, "open");
+  await mod("mod", "clean", { who: "@longnames_with_20ch", parts: ["color"] });
+  assert.equal(one("SELECT status FROM reports WHERE h = 'b'").status, "done");
+});
+
+test("nobody decides about their own link, comment, profile or badges", async () => {
+  again();
+  S.db.exec(`INSERT INTO shares (id, user_id, key, created, hidden, hidden_why) VALUES ('mine0001', 'u2', 'u/u2/a.mp4', 1, 1, 'x');
+    INSERT INTO comments (id, share_id, user_id, text, at, hidden) VALUES (901, 'every001', 'u2', 'spam', 1, 1);
+    INSERT INTO reports (kind, target, reason, created, h) VALUES ('s', 'mine0001', 'spam', 1, 'a'), ('c', '901', 'spam', 1, 'b'), ('u', 'plain', 'spam', 1, 'c')`);
+  const own = one("SELECT handle FROM profiles WHERE user_id = 'u2'").handle;
+  assert.equal(own, "plain");
+  for (const [what, b] of [["restore", { id: "mine0001" }], ["showc", { id: 901 }], ["dismiss", { kind: "s", target: "mine0001" }], ["dismiss", { kind: "c", target: "901" }], ["take", { kind: "u", target: "@plain", on: true }], ["badge", { who: "@plain", badge: "tester", on: true }]]) {
+    const r = await mod("mod", what, b);
+    assert.deepEqual([r.status, /about you/.test(r.error)], [403, true], what);
+  }
+  assert.ok(!ids(await menu("mod", "s", "mine0001")).includes("dismiss"));
+  assert.equal(one("SELECT COUNT(*) AS n FROM reports WHERE status = 'open'").n, 3);
+  assert.equal((await mod("helper", "restore", { id: "mine0001" })).ok, true, "somebody else does");
+});
+
+test("a suspension by the developer is theirs to end", async () => {
+  again();
+  assert.equal((await mod("owner", "suspend", { who: "@longnames_with_20ch", days: -1, why: "x" })).ok, true);
+  assert.equal((await mod("mod", "suspend", { who: "@longnames_with_20ch", days: 0 })).status, 403);
+  assert.equal((await mod("mod", "suspend", { who: "@longnames_with_20ch", days: 1, why: "y" })).status, 403);
+  assert.equal(one("SELECT until FROM suspended WHERE user_id = 'u4'").until, 0);
+  assert.equal((await mod("owner", "suspend", { who: "@longnames_with_20ch", days: 0 })).ok, true);
+  assert.equal((await mod("mod", "suspend", { who: "@longnames_with_20ch", days: 1, why: "y" })).ok, true);
+  assert.equal((await mod("mod", "suspend", { who: "@longnames_with_20ch", days: 0 })).ok, true, "their own as before");
+});
+
+test("a deleted account leaves the team, and its address leaves the log", async () => {
+  again();
+  S.db.exec("INSERT INTO mod_log (who, action, target, at) VALUES ('admin', 'added moderator', 'u2@example.com', 1)");
+  const r = await S.get("/account/delete", { method: "POST", headers: H.mod, body: JSON.stringify({ confirm: "u2@example.com" }) });
+  assert.equal((await r.json()).done, true);
+  assert.equal(one("SELECT COUNT(*) AS n FROM mods WHERE user_id = 'u2'").n, 0);
+  assert.equal(one("SELECT COUNT(*) AS n FROM mod_log WHERE target LIKE '%u2@%'").n, 0);
+});

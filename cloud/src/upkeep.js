@@ -15,6 +15,18 @@ export async function startParts(env, user, key, size, part, dropMulti) {
   return id;
 }
 
+/// Puts the parts together. Asked a second time after the answer got lost on the way, R2 doesn't know the upload any more though the
+/// file is there: a file at that place, younger than the upload, is it (23 Dec 2026: Echo sent the whole clip again)
+export async function finishParts(env, m, parts) {
+  try {
+    return await env.BUCKET.resumeMultipartUpload(m.key, m.upload_id).complete(parts);
+  } catch (e) {
+    const o = await env.BUCKET.head(m.key);
+    if (o && o.uploaded && Math.floor(new Date(o.uploaded).getTime() / 1000) >= m.created) return o;
+    throw e;
+  }
+}
+
 export function oldEcho(req, env, bump, what) {
   const ver = (/^Echo\/(\S+)/.exec(req.headers.get("user-agent") || "") || [])[1] || "before 2.0.36";
   return bump(env, `old:${what}:${ver}`).catch(() => { });

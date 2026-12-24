@@ -6,21 +6,35 @@
 // showed as "echoclip.link health: no answer in 10 s". Now each Worker version runs the setup once and writes its
 // version id down; a fresh copy of the same version only reads that row. No version id (tests, wrangler dev) = the
 // setup runs as before.
+// 24 Dec 2026: a database that was gone for a moment made every visitor waiting here an error: the question for that row failed, the whole setup
+// started, and its first failed step ended it for all of them. Now the row is asked for again, and every step of the setup gets more tries.
+import { firm } from "./dbretry.js";
 
 export const DONE_TABLE = "CREATE TABLE IF NOT EXISTS schema_done (id TEXT PRIMARY KEY, at INTEGER NOT NULL)";
 
-export async function onceThisVersion(env, setUp, nowS = Math.floor(Date.now() / 1000)) {
+export async function onceThisVersion(env, setUp, nowS = Math.floor(Date.now() / 1000), waits = [300, 1000, 2000]) {
   const id = env.CF_VERSION_METADATA && env.CF_VERSION_METADATA.id;
-  if (!id) return setUp();
+  const sure = firm(env);
+  if (!id) return setUp(sure);
+  for (let i = 0; ; i++) {
+    try {
+      if (await env.DB.prepare("SELECT 1 AS x FROM schema_done WHERE id = ?").bind(id).first()) return;
+      break;
+    } catch (e) {
+      if (/no such table/i.test(String(e && e.message))) break;   // the first deploy with this code
+      // no answer isn't "not set up yet": thirty more questions would only hold up a database in trouble
+      if (i >= waits.length) throw e;
+      await new Promise((r) => setTimeout(r, waits[i]));
+    }
+  }
+  await setUp(sure);
   try {
-    if (await env.DB.prepare("SELECT 1 AS x FROM schema_done WHERE id = ?").bind(id).first()) return;
-  } catch { /* no table yet: the first deploy with this code */ }
-  await setUp();
-  await env.DB.prepare(DONE_TABLE).run();
-  await env.DB.batch([
-    env.DB.prepare("INSERT OR IGNORE INTO schema_done (id, at) VALUES (?, ?)").bind(id, nowS),
-    env.DB.prepare("DELETE FROM schema_done WHERE at < ?").bind(nowS - 90 * 86400),
-  ]);
+    await sure.DB.prepare(DONE_TABLE).run();
+    await sure.DB.batch([
+      sure.DB.prepare("INSERT OR IGNORE INTO schema_done (id, at) VALUES (?, ?)").bind(id, nowS),
+      sure.DB.prepare("DELETE FROM schema_done WHERE at < ?").bind(nowS - 90 * 86400),
+    ]);
+  } catch (e) { console.log("setup done, but not written down", e && e.message); }   // the next copy runs it once more
 }
 
 /// The columns of `list` ([name, type]) a table doesn't have yet. Two fresh copies of the server can both see one missing
@@ -55,8 +69,11 @@ export async function dbCheck(ask, ms = 8000, clock = () => Date.now()) {
 export function healthRoutes({ json, migrate, LASSO_PROTOCOL }) {
   return {
     "GET /health": async () => json({ service: "echo-cloud", ok: true, lasso: LASSO_PROTOCOL }),
-    "GET /health/db": async (_req, env) => {
-      const r = await dbCheck(() => migrate(env).then(() => env.DB.prepare("SELECT 1 AS x").first()));
+    "GET /health/db": async (_req, env, ctx) => {
+      // the setup may have started here: it goes on when this answer is out, or everybody after it waits for nothing
+      const setup = migrate(env);
+      if (ctx && ctx.waitUntil) ctx.waitUntil(setup.catch(() => { /* said by the one who waits for it */ }));
+      const r = await dbCheck(() => setup.then(() => env.DB.prepare("SELECT 1 AS x").first()));
       return json(r, r.ok ? 200 : 503);
     },
   };
@@ -71,5 +88,10 @@ export async function dailyTidy(env, nowS = Math.floor(Date.now() / 1000)) {
     env.DB.prepare("DELETE FROM perf WHERE day < ?").bind(day(nowS - 180 * 86400)),
     env.DB.prepare("DELETE FROM limits WHERE reset < ?").bind(nowS - 86400),
     env.DB.prepare("DELETE FROM encfail WHERE day < ?").bind(day(nowS - 90 * 86400)),
+    env.DB.prepare("DELETE FROM codes WHERE expires < ?").bind(nowS - 86400),
+    env.DB.prepare("DELETE FROM sessions WHERE last_seen < ?").bind(nowS - 180 * 86400),
   ]);
+  // an address change nobody finished, and an alarm that neither Discord nor the mail took; both tables are only made when needed
+  for (const [q, t] of [["DELETE FROM email_change WHERE expires < ?", nowS - 86400], ["DELETE FROM unsent WHERE at < ?", nowS - 30 * 86400]])
+    try { await env.DB.prepare(q).bind(t).run(); } catch { /* no table yet */ }
 }

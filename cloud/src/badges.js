@@ -1,6 +1,7 @@
 // Badges on profiles, and who has Echo Premium. Premium = a plan (paid, or a code); it gives the Premium badge while it runs, a ring around
 // the picture, a second banner colour and more pins. Supporter is a badge the admin gives to people who help out (testing, translating, answering).
 import { offPolar } from "./planstate.js";
+import { MONTHS, intervalOf } from "./interval.js";
 import { earnedOf, reached } from "./earned.js";
 import { book, bookOf } from "./badgebook.js";
 import { dbKey } from "./dbretry.js";
@@ -52,6 +53,10 @@ export const BADGE_ORDER = ["founder", "admin", "mod", "team",
   "early_premium", "years", "premium", "booster", "supporter", "tipped",
   "tester", "bug_hunter", "translator",
   "early"];
+/// A badge that is the next step of another one takes its place, { the higher: the lower }. Views, likes, months and friends do that
+/// by themselves (reached in earned.js). Not steps, so both show: Early Premium next to Premium (one is history, one is now), the
+/// roles, Tester and Bug hunter.
+export const STEPS = { hattrick: "clipper" };
 /// How rare a badge is: the medal's rim. 3 = gold (few will ever have it), 2 = silver, 1 = bronze.
 export const BADGE_TIER = { founder: 3, early_premium: 3, years: 3, clipper: 3, admin: 2, mod: 2, team: 2, premium: 2, tester: 2, booster: 2, supporter: 1, tipped: 1, early: 1,
   legendary: 3, top: 3, hattrick: 3, on_fire: 2, crowd: 2, year_round: 2, spotted: 1, crew_legend: 3, crew_leader: 2, crew_builder: 1, bug_hunter: 1, translator: 1 };
@@ -73,21 +78,39 @@ export const BADGE_TABLES = [
   "CREATE INDEX IF NOT EXISTS supporters_user ON supporters (user_id)",
   "CREATE INDEX IF NOT EXISTS supporters_mail ON supporters (mail)",
 ];
-/// months = how long a payment lasts (a plan: 1 or 12, with crypto 3 or 12)
+/// months = how long a payment lasts (a plan: 1, 3 or 12)
 /// note = a word that goes with a badge given by hand: the Translator's language (21 Dec 2026)
 export const BADGE_COLUMNS = [["note", "TEXT NOT NULL DEFAULT ''"]];
 export const SUPPORTER_COLUMNS = [["months", "INTEGER NOT NULL DEFAULT 0"]];
 export const PROFILE_COLUMNS = [["color2", "TEXT"], ["ring", "INTEGER NOT NULL DEFAULT 0"]];
 
+/// How many months somebody has paid for, from their payments [{ at, months }]. A switch of plan is a payment of its own while the one before still
+/// runs, so a payment counts only up to the next one. Days of difference are normal: months are 28 to 31 days long and a card can be charged late.
+export function paidMonths(list) {
+  const MONTH = 30.44 * 86400, NEAR = 5 * 86400, pays = list.filter((p) => p.months > 0).sort((a, b) => a.at - b.at);
+  return pays.reduce((sum, p, i) => {
+    const next = pays[i + 1], early = next && next.at < p.at + p.months * MONTH - NEAR;
+    return sum + (early ? (next.at - p.at) / MONTH : p.months);
+  }, 0);
+}
+/// whole years of it
+const yearsOf = (months) => Math.floor((months || 0) / 12);
+
 /// { on, since, early, years } for an account. on = has Echo Premium now (any plan, a code too); since, early and years
 /// come from real payments only (the supporters table keeps one row per payment). user = row of users, mail = its scrambled address
 export async function supporterOf(env, user, mail) {
-  const r = await env.DB.prepare("SELECT MIN(at) AS since, SUM(months) AS months FROM supporters WHERE gone = 0 AND (user_id = ? OR (mail = ? AND mail != ''))").bind(user.id, mail || "").first();
+  const pays = (await env.DB.prepare("SELECT at, months FROM supporters WHERE gone = 0 AND (user_id = ? OR (mail = ? AND mail != '')) ORDER BY at").bind(user.id, mail || "").all()).results || [];
   const paying = !!user.polar_sub && user.sub_cents !== 0;
-  const since = (r && r.since) || (paying ? Math.min(now(), EARLY_SUPPORT - 1) : 0);
-  // a given plan or a year paid with crypto that has run out is over even before the daily job sets it back to free
+  const since = (pays[0] && pays[0].at) || (paying ? Math.min(now(), EARLY_SUPPORT - 1) : 0);
+  // a given plan that has run out is over even before the daily job sets it back to free
   const over = offPolar(user) && user.plan_until > 0 && user.plan_until < now();
-  return { on: !!user.polar_sub && !over, since, early: since > 0 && since < EARLY_SUPPORT, years: Math.floor(((r && r.months) || 0) / 12) };
+  return { on: !!user.polar_sub && !over, since, early: since > 0 && since < EARLY_SUPPORT, years: yearsOf(paidMonths(pays)) };
+}
+
+/// The badges that come with a plan, the ones that stay first: what somebody has right after paying or switching
+export function planBadges(sup, B) {
+  return ["early_premium", "years", "premium"].filter((k) => ({ early_premium: sup.early, years: sup.years > 0, premium: sup.on })[k] && B.defs[k])
+    .map((k) => ({ id: k, name: B.defs[k].name, about: B.defs[k].about, icon: B.defs[k].icon, color: B.defs[k].color, look: `${badgeClass(B.defs[k], true)} shine`, ...(B.defs[k].shape === "pic" && B.defs[k].pic ? { pic: B.defs[k].pic } : {}) }));
 }
 
 /// Has the Tester badge (given on the admin page, by a moderator, or by the Tester role on Discord). Testers get Echo
@@ -143,8 +166,8 @@ export async function staffBadges(env) {
 /// when = the date line for Echo: { text ("Given {}"), at + day (a date, with the day) or n (a number) }
 export async function badgesOf(env, p, supp) {
   const books = book(env);
-  // Tipped Echo comes by itself while a tip of theirs wasn't paid back (tip.js, coinpay.js); one given by hand is a row in badges
-  const [sup, got, level, B, wins] = await Promise.all([supp, env.DB.prepare("SELECT 'tipped' AS badge, MIN(at) AS at, '' AS note FROM (SELECT at FROM tips WHERE user_id = ?1 AND state = 'paid' UNION ALL SELECT paid_at AS at FROM coinpays WHERE user_id = ?1 AND kind = 'tip' AND state = 'paid') GROUP BY 1 UNION ALL SELECT badge, at, note FROM badges WHERE user_id = ?1").bind(p.user_id).all(),
+  // Tipped Echo comes by itself while a tip of theirs wasn't paid back (tip.js); one given by hand is a row in badges
+  const [sup, got, level, B, wins] = await Promise.all([supp, env.DB.prepare("SELECT 'tipped' AS badge, MIN(at) AS at, '' AS note FROM tips WHERE user_id = ?1 AND state = 'paid' GROUP BY 1 UNION ALL SELECT badge, at, note FROM badges WHERE user_id = ?1").bind(p.user_id).all(),
     teamLevel(env, p.user_id), books, books.then((x) => earnedOf(env, p.user_id, now(), x.rules)).catch((e) => (console.log("earned badges error", e && e.message), []))]);
   const rows = got.results || [];
   const given = rows.map((r) => r.badge), at = Object.fromEntries(rows.map((r) => [r.badge, r.at])), notes = Object.fromEntries(rows.map((r) => [r.badge, r.note || ""]));
@@ -159,6 +182,8 @@ export async function badgesOf(env, p, supp) {
   // the ones earned from clips (earned.js) bring their own line for the hover box, and Best of a game its name
   const won = Object.fromEntries(wins.map((e) => [e.id, e]));
   for (const k in won) has.add(k);
+  // a higher step that was taken away for everyone (badgebook.js) hides nothing
+  for (const k in STEPS) if (has.has(k) && B.defs[k]) has.delete(STEPS[k]);
   const text = (k) => (k === "years" && sup.years > 1 ? [`${sup.years} years of Premium`, `Has had Echo Premium for ${sup.years} years`]
     : k === "translator" && notes[k] ? [B.defs[k].name, `Helped put Echo in ${notes[k]}`] : [B.defs[k].name, B.defs[k].about]);
   return B.order.filter((k) => has.has(k)).map((k) => {
@@ -179,7 +204,7 @@ export function autoBadges(u, f, t = now(), B = bookOf([])) {
   const has = new Set();
   if (since > 0 && since < EARLY_SUPPORT) has.add("early_premium");
   if (u.polar_sub && !over) has.add("premium");
-  if (Math.floor((f.months || 0) / 12) > 0) has.add("years");
+  if (yearsOf(f.months)) has.add("years");
   if (u.pcreated && u.pcreated < EARLY_PROFILE) has.add("early");
   if (f.tipped) has.add("tipped");
   for (const id in reached({ views: f.views, likes: f.likes, months: f.shown, friends: u.invite_n }, B.rules)) has.add(id);
@@ -189,7 +214,7 @@ export function autoBadges(u, f, t = now(), B = bookOf([])) {
 
 /// everybody who has the Tipped Echo badge now: a tip that wasn't paid back, or the badge given by hand (the same as badgesOf)
 export async function tippedAccounts(env) {
-  const r = await env.DB.prepare("SELECT user_id FROM tips WHERE state = 'paid' AND user_id IS NOT NULL UNION SELECT user_id FROM coinpays WHERE kind = 'tip' AND state = 'paid' AND user_id IS NOT NULL UNION SELECT user_id FROM badges WHERE badge = 'tipped'").all();
+  const r = await env.DB.prepare("SELECT user_id FROM tips WHERE state = 'paid' AND user_id IS NOT NULL UNION SELECT user_id FROM badges WHERE badge = 'tipped'").all();
   return new Set((r.results || []).map((x) => x.user_id));
 }
 
@@ -221,28 +246,19 @@ export function badgeHtml(m, premiumSince, created) {
 /// made the badge the box the fixed tip counted from, so the tip was squeezed to one word per line.
 export const BADGE_TIP_CSS = `.bd .tip{position:absolute;left:50%;bottom:calc(100% + 13px);transform:translate(-50%,8px) scale(.94);transform-origin:50% 100%;display:flex;gap:12px;align-items:center;width:max-content;max-width:270px;padding:12px 16px 12px 12px;border-radius:14px;background:linear-gradient(155deg,color-mix(in srgb,var(--b) 24%,#1c1c20),#17171a 62%);border:1px solid color-mix(in srgb,var(--b) 45%,#ffffff1c);box-shadow:0 14px 34px #000b,0 0 30px color-mix(in srgb,var(--b) 28%,transparent);font-size:12.5px;line-height:1.4;color:#b8b8c0;text-align:left;font-weight:400;letter-spacing:0;white-space:normal;opacity:0;pointer-events:none;transition:opacity .16s,transform .26s cubic-bezier(.2,1.45,.4,1);z-index:5}.bd .tip:after{content:"";position:absolute;left:50%;top:100%;width:11px;height:11px;background:#17171a;border:solid color-mix(in srgb,var(--b) 45%,#ffffff1c);border-width:0 1px 1px 0;transform:translate(-50%,-6px) rotate(45deg)}.bd .tip b{display:block;color:#f5f5f7;font-weight:650;font-size:15px}.bd .tip em{display:block;margin-top:5px;font-style:normal;font-size:11px;font-weight:600;letter-spacing:.03em;color:color-mix(in srgb,var(--b) 55%,#e4e4ea)}.bd .ti{flex:none;width:42px;height:42px;display:block;--s:42px}.bd:hover .tip,.bd:focus-visible .tip{opacity:1;transform:translate(-50%,0) scale(1)}@media(hover:none){.bd:focus .tip{opacity:1;transform:translate(-50%,0) scale(1)}}@media(max-width:600px){.bd,.bd:hover,.bd:focus-visible,.bds,.nm.low.dsc .bds{transform:none}.bd .tip{position:fixed;left:16px;right:16px;bottom:16px;width:auto;max-width:none;transform:translateY(12px);z-index:60}.bd .tip:after{display:none}.bd:hover .tip,.bd:focus .tip{transform:none}}.bd:focus-visible{outline:2px solid var(--pc,#a78bfa);outline-offset:2px}.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}`;
 
-/// order.paid / order.refunded of Polar. only plans count.
-export async function orderEvent(env, type, o, scramble) {
-  const meta = (o.product && o.product.metadata) || {};
-  if (!(Number(meta.quota_gb) > 0)) return false;
-  const id = String(o.id || "");
-  if (!id) return false;
-  if (type === "order.refunded") {
-    const back = Number(o.refunded_amount) || 0, total = Number(o.net_amount ?? o.total_amount) || 0;
-    if (o.status === "refunded" || back >= total) await env.DB.prepare("UPDATE supporters SET gone = 1 WHERE id = ?").bind(id).run();
-    return true;
-  }
-  if (type !== "order.paid") return false;
-  const cents = Number(o.net_amount ?? o.total_amount) || 0;
-  if (cents <= 0) return false;
-  const c = o.customer || {}, uid = c.external_id || (o.metadata && o.metadata.echo_user) || null;
-  const mail = c.email ? await scramble(String(c.email)) : "";
-  const every = (o.product && o.product.recurring_interval) || (o.subscription && o.subscription.recurring_interval) || "";
-  const months = every === "year" ? 12 : every === "month" ? 1 : 0;
-  const at = Math.floor(Date.parse(o.created_at || "") / 1000) || now();
-  await env.DB.prepare("INSERT OR IGNORE INTO supporters (id, user_id, mail, cents, currency, at, months) VALUES (?, ?, ?, ?, ?, ?, ?)")
-    .bind(id, uid, mail, cents, String(o.currency || "eur").toUpperCase(), at, months).run();
-  return true;
+/// order.paid / order.refunded of Polar, only plans count. uid = the account it belongs to (polarhook.js). "first" = the first payment of a plan,
+/// "refunded" = all of it went back. A refund whose payment never arrived leaves its row too, so the late payment doesn't count after it
+export async function orderEvent(env, type, o, scramble, uid = null) {
+  const meta = (o.product && o.product.metadata) || {}, id = String(o.id || "");
+  if (!(Number(meta.quota_gb) > 0) || !id || !["order.paid", "order.refunded"].includes(type)) return false;
+  const cents = Number(o.net_amount ?? o.total_amount) || 0, back = type === "order.refunded";
+  if (cents <= 0 || (back && o.status !== "refunded" && (Number(o.refunded_amount) || 0) < cents)) return false;
+  const mail = o.customer && o.customer.email ? await scramble(String(o.customer.email)) : "";
+  const r = await env.DB.prepare(`INSERT INTO supporters (id, user_id, mail, cents, currency, at, months, gone) VALUES (?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT (id) DO ${back ? "UPDATE SET gone = 1" : "NOTHING"}`)
+    .bind(id, uid, mail, cents, String(o.currency || "eur").toUpperCase(), Math.floor(Date.parse(o.created_at || "") / 1000) || now(), MONTHS[intervalOf(o.product, o.subscription)] || 0, back ? 1 : 0).run();
+  if (back) return "refunded";
+  // not a renewal, and only once when Polar sends it twice
+  return r.meta && r.meta.changes && o.billing_reason === "subscription_create" ? "first" : true;
 }
 
 /// Admin: gives or takes a badge. { handle, badge, on }

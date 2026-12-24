@@ -2,7 +2,8 @@
 //! scene with huge pictures. Three bugs in December 2026 lost clips although every part had its test: each test had built its own
 //! ffmpeg options, or used small, even pictures. So nothing here makes an option by hand: `framepipe::input_args`,
 //! `Recorder::spawn` and `save_to` are the ones that run on a player's PC.
-//! No ffmpeg or no such encoder: skipped, unless ECHO_TESTS_NEED_FFMPEG is set.
+//! No ffmpeg or no such encoder: skipped, unless ECHO_TESTS_NEED_FFMPEG is set. ECHO_TEST_MAKER is another ffmpeg that makes the
+//! pictures and looks at the clip: the one in the Windows installer can't make AV1, and it is the one that has to record and save.
 
 use super::*;
 use crate::framepipe::{frame_head, header, input_args};
@@ -38,12 +39,16 @@ fn skipped(why: &str) {
     eprintln!("{why} - skipped");
 }
 
+fn maker() -> Command {
+    Command::new(std::env::var_os("ECHO_TEST_MAKER").unwrap_or_else(|| "ffmpeg".into()))
+}
+
 /// the encoded pictures, one by one
 fn pictures(root: &Path, c: &Case) -> Option<Vec<Vec<u8>>> {
     let (enc, raw) = match c.codec { "hevc" => ("libx265", "hevc"), "av1" => ("libsvtav1", "obu"), _ => ("libx264", "h264") };
     let (es, g) = (root.join(format!("{}.{raw}", c.name)), (c.fps * SEG as usize).to_string());
     let src = format!("testsrc2=s=320x180:r={}:d={SECS}", c.fps);
-    let mut cmd = Command::new("ffmpeg");
+    let mut cmd = maker();
     cmd.args(["-v", "error", "-y", "-f", "lavfi", "-i", &src, "-pix_fmt", "yuv420p", "-c:v", enc, "-bf", "0", "-g", &g, "-keyint_min", &g]);
     match c.codec {
         "hevc" => cmd.args(["-preset", "ultrafast", "-x265-params", "log-level=none:bframes=0:repeat-headers=1"]),
@@ -140,10 +145,10 @@ fn streams(f: &Path) -> Vec<(String, f64, f64)> {
 fn cases_inside_scratch() {
     let Some(root) = brokenpiece::tests::scratch() else { return };
     if !wall_clock_audio_ok(save::ffmpeg_major()) {
-        return skipped("no ffmpeg 8 or newer here");
+        return skipped(r"no ffmpeg 8 or newer here");
     }
     for c in &CASES {
-        let Some(pics) = pictures(&root, c) else { skipped(&format!("{}: this ffmpeg has no encoder for it", c.name)); continue };
+        let Some(pics) = pictures(&root, c) else { skipped(&format!(r"{}: this ffmpeg has no encoder for it", c.name)); continue };
         assert!(pics.len() + 5 > SECS * c.fps, "{}: {} pictures", c.name, pics.len());
         let buf = root.join(format!("buf-{}", c.name));
         fs::create_dir_all(&buf).unwrap();
@@ -171,7 +176,7 @@ fn cases_inside_scratch() {
             assert!(start.abs() < 0.1 && long > expect - 1.0 && long < expect + 4.5, "{} {want} s: {s:?}", c.name);
             assert!(s[1..].iter().all(|a| a.1.abs() < 0.1 && (a.2 - long).abs() < 0.35), "{} {want} s, sound and picture: {s:?}", c.name);
             // every picture can be decoded (with its own time: rounded to 1/60 s two of an uneven clip are the same)
-            let o = Command::new("ffmpeg").args(["-v", "error", "-i"]).arg(&clip).args(["-map", "0:v", "-fps_mode", "passthrough", "-enc_time_base", "1:90000", "-f", "null", "-"]).output().unwrap();
+            let o = maker().args(["-v", "error", "-i"]).arg(&clip).args(["-map", "0:v", "-fps_mode", "passthrough", "-enc_time_base", "1:90000", "-f", "null", "-"]).output().unwrap();
             let said = String::from_utf8_lossy(&o.stderr).into_owned();
             assert!(o.status.success() && said.trim().is_empty(), "{} {want} s: {said}", c.name);
         }

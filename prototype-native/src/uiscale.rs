@@ -211,7 +211,7 @@ pub fn main_event(win: &slint::Window, ev: &winit::event::WindowEvent) -> Option
 /// the window sits in the taskbar: Slint's own flag, winit's, Windows' own (IsIconic), or the tiny size Windows
 /// gives a minimized window (160x28). 2.0.38 only asked the first two from Resized, and the Moved that comes with
 /// minimizing still rebuilt the UI at 160x28.
-fn minimized(win: &slint::Window) -> bool {
+pub fn minimized(win: &slint::Window) -> bool {
     let s = win.size();
     win.is_minimized() || win.with_winit_window(|w| w.is_minimized() == Some(true)).unwrap_or(false) || iconic(win) || taskbar_size(s.width, s.height)
 }
@@ -340,6 +340,83 @@ fn other_screen(win: &slint::Window) -> bool {
     s.mon.is_some_and(|m| SCREEN.with(|x| x.get()).map(|(w, h, _)| (w, h)) != Some(m))
 }
 
+/// Echo's size is worked out for the screen the window is on now: from here on the window's own size stays as it's set
+pub fn settled(win: &slint::Window) -> bool {
+    if user_fixed() {
+        return true;
+    }
+    let Some(s) = screen_of(win).filter(|s| s.mon.is_some()) else { return false };
+    let k = factor(&pick(), s.mon, s.os);
+    !QUEUED.with(|q| q.get()) && LAST.with(|l| l.get()).is_some_and(|(os, had, _)| (os - s.os).abs() < 0.001 && (had - k).abs() < 0.001)
+}
+
+/// A minimised window after an update (autoupd.rs `back`): minimised again, and a click in the taskbar brings it up where and how big
+/// it was. Windows keeps that itself; elsewhere it's only minimised.
+pub mod small {
+    use crate::updback::Win;
+
+    #[cfg(windows)]
+    pub fn get(win: &slint::Window) -> Win {
+        use windows_sys::Win32::UI::WindowsAndMessaging::{GetWindowPlacement, WINDOWPLACEMENT, WPF_RESTORETOMAXIMIZED};
+        // SAFETY: plain integers, so all-zero is a valid value.
+        let mut p: WINDOWPLACEMENT = unsafe { std::mem::zeroed() };
+        p.length = std::mem::size_of::<WINDOWPLACEMENT>() as u32;
+        // SAFETY: Slint's own window, and a struct that says how long it is.
+        if !super::hwnd(win).is_some_and(|h| unsafe { GetWindowPlacement(h, &mut p) } != 0) {
+            return Win { x: 0, y: 0, w: 0, h: 0, max: false, min: true };
+        }
+        let r = p.rcNormalPosition;
+        Win { x: r.left, y: r.top, w: (r.right - r.left).max(0) as u32, h: (r.bottom - r.top).max(0) as u32, max: p.flags & WPF_RESTORETOMAXIMIZED != 0, min: true }
+    }
+
+    /// winit has to hear of it: it writes the window's whole style anew with every later change (`show()` is one) and leaves "minimised" out when
+    /// it doesn't know. The window then stood far off the screen, not minimised for Windows, and neither the taskbar nor the tray brought it back.
+    #[cfg(windows)]
+    pub fn put(win: &slint::Window, to: Win) {
+        use windows_sys::Win32::Foundation::RECT;
+        use windows_sys::Win32::UI::WindowsAndMessaging::{SetWindowPlacement, SW_SHOWMINNOACTIVE, WINDOWPLACEMENT, WPF_RESTORETOMAXIMIZED};
+        let Some(h) = super::hwnd(win).filter(|_| to.w > 0 && to.h > 0) else { return win.set_minimized(true) };
+        // SAFETY: plain integers, so all-zero is a valid value.
+        let mut p: WINDOWPLACEMENT = unsafe { std::mem::zeroed() };
+        p.length = std::mem::size_of::<WINDOWPLACEMENT>() as u32;
+        p.showCmd = SW_SHOWMINNOACTIVE as u32;
+        p.flags = if to.max { WPF_RESTORETOMAXIMIZED } else { 0 };
+        p.rcNormalPosition = RECT { left: to.x, top: to.y, right: to.x + to.w as i32, bottom: to.y + to.h as i32 };
+        // SAFETY: Slint's own window; the struct is only read. A place on a screen that is gone is moved onto one by Windows.
+        if unsafe { SetWindowPlacement(h, &p) } == 0 {
+            return win.set_minimized(true);
+        }
+        // Slint wouldn't pass it on, it sees that the window is minimised already
+        slint::winit_030::WinitWindowAccessor::with_winit_window(win, |w| w.set_minimized(true));
+    }
+
+    /// Windows has the window already, on the screen or not
+    #[cfg(windows)]
+    pub fn made(win: &slint::Window) -> bool {
+        super::hwnd(win).is_some()
+    }
+
+    #[cfg(not(windows))]
+    pub fn made(_: &slint::Window) -> bool {
+        false
+    }
+
+    /// Windows says it is minimised right now
+    pub fn is(win: &slint::Window) -> bool {
+        super::iconic(win)
+    }
+
+    #[cfg(not(windows))]
+    pub fn get(_: &slint::Window) -> Win {
+        Win { x: 0, y: 0, w: 0, h: 0, max: false, min: true }
+    }
+
+    #[cfg(not(windows))]
+    pub fn put(win: &slint::Window, _: Win) {
+        win.set_minimized(true);
+    }
+}
+
 fn fit_main(a: &crate::AppWindow) {
     let win = a.window();
     // in the taskbar: no size for that (Windows reports 160x28); the window keeps the one it had
@@ -438,9 +515,21 @@ fn dragging() -> Option<(i32, i32)> {
 }
 
 /// the main window's Echo size right now (for code that reads winit's scale instead of Slint's)
-#[cfg_attr(not(windows), allow(dead_code))]
 pub fn extra() -> f64 {
     LAST.with(|l| l.get()).map_or(1.0, |(os, _, sf)| sf as f64 / os)
+}
+
+/// the size the setting asks for on this screen; `extra` is less while the window is too small for it
+pub fn wanted() -> f64 {
+    let (mon, os) = SCREEN.with(|x| x.get()).map_or((None, 1.0), |(w, h, os)| (Some((w, h)), os));
+    factor(&pick(), mon, os)
+}
+
+/// the biggest size this window has room for (`capped`)
+pub fn room() -> f64 {
+    let Some(a) = APP.with(|a| a.borrow().as_ref().and_then(|w| w.upgrade())) else { return 1.0 };
+    let (s, os) = (a.window().size(), LAST.with(|l| l.get()).map_or(1.0, |(os, _, _)| os));
+    capped(10.0, (s.width, s.height), os)
 }
 
 /// Settings > Appearance > Size: true = it was this setting
@@ -472,21 +561,22 @@ pub fn hint() -> String {
         (Some((w, h)), os) => format!("{w} x {h} at {:.0} %", os * 100.0),
         _ => "this screen".into(),
     };
-    let mut s = if p == "auto" {
+    let mut s = vec![if p == "auto" {
         format!("Echo is a bit bigger on big screens. On this one ({screen}) its size is {pct:.0} %.")
     } else {
         format!("{pct:.0} % on every screen. Auto would pick {:.0} % here ({screen}).", (factor("auto", mon, os) * 100.0).round())
-    };
+    }];
     // a small window steps the size down so everything still fits - say so
     let win = APP.with(|a| a.borrow().as_ref().and_then(|w| w.upgrade())).map(|a| a.window().size());
     if let Some(w) = win.filter(|w| w.width > 0) {
         let ke = capped(k, (w.width, w.height), os);
         if ke < k - 0.001 {
             // no number: this text is made when the page is, not again on every resize
-            s.push_str(" This window is too small for that. Echo stays a bit smaller until you make the window bigger.");
+            s.push(" This window is too small for that. Echo stays a bit smaller until you make the window bigger.".into());
         }
     }
-    s
+    s.push(" Ctrl and + or - change it too, Ctrl and 0 goes back to Auto.".into()); // uizoom.rs
+    crate::i18n::tr_all(&s)
 }
 
 /// popup.rs: the in-game popup gets the same size (from its own screen); its winit hook swallows winit's scale
@@ -530,8 +620,8 @@ pub fn fit_popup(w: &crate::PopupWin) {
         return;
     }
     win.dispatch_event(slint::platform::WindowEvent::ScaleFactorChanged { scale_factor: want });
-    // the window's own size: 340 x 58 logical px (popup.slint) at the new scale
-    let size = slint::LogicalSize::new(340.0, 58.0).to_physical(want);
+    // the window's own size: 340 x 96 logical px (popup.slint) at the new scale
+    let size = slint::LogicalSize::new(340.0, 96.0).to_physical(want);
     win.set_size(size);
     win.dispatch_event(slint::platform::WindowEvent::Resized { size: size.to_logical(want) });
     win.request_redraw();

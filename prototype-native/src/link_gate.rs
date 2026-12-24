@@ -27,9 +27,39 @@ pub fn decide(providers: &[String], warned: bool) -> Gate {
     }
 }
 
+// ---------- the clip somebody wanted to share before signing in ----------
+use std::path::PathBuf;
+use std::time::{Duration, Instant};
+
+thread_local! {
+    static WAITS: std::cell::Cell<Option<(PathBuf, Instant)>> = const { std::cell::Cell::new(None) };
+}
+
+/// "Sign in" was pressed on the way to a link: the click on the clip was forgotten, and the clip had to be found again
+pub fn remember(clip: PathBuf) {
+    WAITS.set(Some((clip, Instant::now())));
+}
+/// Signed in: the clip to open the link menu for. By its file, never by its place in the list, or another clip could be shared.
+/// A click from more than a quarter of an hour ago is forgotten, as with a plan (cloud_live.rs)
+pub fn waiting() -> Option<PathBuf> {
+    fresh(WAITS.take(), Instant::now())
+}
+fn fresh(w: Option<(PathBuf, Instant)>, now: Instant) -> Option<PathBuf> {
+    w.filter(|(_, at)| now.saturating_duration_since(*at) < Duration::from_secs(900)).map(|(p, _)| p)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn the_clip_waits_for_the_sign_in() {
+        remember("a.mp4".into());
+        assert_eq!(waiting(), Some("a.mp4".into()));
+        assert_eq!(waiting(), None, "once");
+        let at = Instant::now();
+        assert_eq!(fresh(Some(("a.mp4".into(), at)), at + Duration::from_secs(899)), Some("a.mp4".into()));
+        assert_eq!(fresh(Some(("a.mp4".into(), at)), at + Duration::from_secs(901)), None);
+    }
     fn v(x: &[&str]) -> Vec<String> {
         x.iter().map(|s| s.to_string()).collect()
     }

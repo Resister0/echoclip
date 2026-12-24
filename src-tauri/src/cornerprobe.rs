@@ -22,7 +22,7 @@ impl Empty {
         }
         self.looks += 1;
         if self.gave_up() {
-            crate::recorder::log_line("gpu: the picture's corner can't be read back here (Valorant auto-clips)");
+            crate::recorder::log_later("gpu: the picture's corner can't be read back here (Valorant auto-clips)");
         }
         false
     }

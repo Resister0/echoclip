@@ -10,7 +10,10 @@ export global Inv {
     in property <[string]> counts;  // "2 / 3" under each
     in property <[float]> line;     // how much of the way to each is done, 0 to 1
     in property <int> at;           // how many are reached
-    callback act(string);     // "link" = open my invite page, "close"; both put the card away for good. "hide" = no invites in Echo at all
+    in property <string> link;      // my link as it is shown, without https://; "" = still asked for
+    in property <bool> link-room: true;   // false = the server gave none: the row has a button to the website instead
+    in-out property <bool> copied;  // for a moment after Copy link
+    callback act(string);     // "link" = copy my link from the card, "close"; both put the card away for good. "copy" = the one in Settings. "hide" = no invites in Echo at all
 }
 
 export component InviteCard inherits Rectangle {
@@ -38,7 +41,7 @@ export component InviteCard inherits Rectangle {
                 Text { text: Tr.t("Invite a friend"); font-size: T.fs-s; font-weight: 700 + T.fw; color: T.text; wrap: word-wrap; }
             }
             Text { text: Tr.t("Once they really use Echo, you both get 1 GB more in Echo Cloud."); font-size: T.fs-s; color: T.muted; wrap: word-wrap; }
-            Btn { height: 32px; text: Tr.t("Get your link"); clicked => { Inv.act("link"); } }
+            Btn { height: 32px; icon: Ic.copy; text: Tr.t("Copy link"); clicked => { Inv.act("link"); } }
             Text { text: Tr.t("You only see this once. Later you find it in Settings > Cloud."); font-size: T.fs-xs; color: T.dim; wrap: word-wrap; }
         }
         // 32 px to press, the cross itself is 14
@@ -96,4 +99,44 @@ export component InviteHide inherits Rectangle {
     width: 20px;
     height: 16px; // no taller than the name, so the row doesn't move for it
     IconBtn { size: 24px; icon-size: 13px; opacity: root.over ? 1 : 0; icon: Ic.x; tip: Tr.t("Hide"); clicked => { Inv.act("hide"); } }
+}
+
+// under that row: my link and Copy in one box. The button sits 4 px inside it, so its corners are 4 px tighter
+export component InviteLink inherits Rectangle {
+    height: 42px;
+    border-radius: T.r-m;
+    border-width: 1phx;
+    border-color: T.line;
+    background: T.bg;
+    // the button is as wide as the longer of its two texts, so the link next to it doesn't move
+    long-a := Text { visible: false; text: Tr.t("Copy link"); font-size: T.fs-m; font-weight: 500 + T.fw; }
+    long-b := Text { visible: false; text: Tr.t("Link copied"); font-size: T.fs-m; font-weight: 500 + T.fw; }
+    HorizontalLayout {
+        padding: 4px;
+        padding-left: 13px;
+        spacing: 10px;
+        Icon { y: (parent.height - self.height) / 2; width: 16px; height: 16px; commands: Ic.link; stroke: T.muted; }
+        Text {
+            horizontal-stretch: 1;
+            min-width: 60px;
+            text: Inv.link == "" ? "echoclip.link/i/" : Inv.link;
+            font-size: T.fs-m;
+            color: Inv.link == "" ? T.dim : T.text;
+            vertical-alignment: center;
+            overflow: elide;
+        }
+        Btn {
+            height: 34px;
+            width: max(long-a.preferred-width, long-b.preferred-width) + 56px;
+            border-top-left-radius: T.r-s;
+            border-top-right-radius: T.r-s;
+            border-bottom-left-radius: T.r-s;
+            border-bottom-right-radius: T.r-s;
+            icon: Inv.copied ? Ic.check : Ic.copy;
+            text: Inv.copied ? Tr.t("Link copied") : Tr.t("Copy link");
+            enabled: Inv.link != "";
+            clicked => { Inv.act("copy"); }
+        }
+    }
+    Timer { interval: 1.8s; running: Inv.copied; triggered => { Inv.copied = false; } }
 }

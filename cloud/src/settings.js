@@ -5,21 +5,22 @@ import { inviteData } from "./invites.js";
 import { offPolar } from "./planstate.js";
 import { clipLength, fastFps } from "./byline.js";
 import { LINKCARD, hideOf, partsOf, personStrip } from "./linkcard.js";
+import { buttonsOf } from "./cardbutton.js";
 import { pageColours } from "./theme.js";
 import { WALL_MODES, wallMode } from "./wall.js";
 
 const now = () => Math.floor(Date.now() / 1000);
 /// profiles: listed = found in Community search and "active this week", and search engines may show the page;
 /// counts = followers and views on the page; fshow = I show up in the follower lists of pages I follow (NULL = not asked yet,
-/// 0 = no / the notice closed, 1 = yes - followers.js); linkcard = what the card of my links shows in Discord, cardhide = the parts I took off it (linkcard.js); clipcm = who can comment on my public clips (numbers as the wall: 0 off, 1 all, 2 people I follow)
-export const SETTINGS_COLUMNS = [["listed", "INTEGER NOT NULL DEFAULT 1"], ["counts", "INTEGER NOT NULL DEFAULT 1"], ["clipcm", "INTEGER NOT NULL DEFAULT 1"], ["fshow", "INTEGER"], ["linkcard", "INTEGER NOT NULL DEFAULT 1"], ["cardhide", "INTEGER NOT NULL DEFAULT 0"]];
+/// 0 = no / the notice closed, 1 = yes - followers.js); linkcard = what the card of my links shows in Discord, cardhide = the parts I took off it (linkcard.js), cardbtn = the site of my own button on it (cardbutton.js, '' = none); clipcm = who can comment on my public clips (numbers as the wall: 0 off, 1 all, 2 people I follow)
+export const SETTINGS_COLUMNS = [["listed", "INTEGER NOT NULL DEFAULT 1"], ["counts", "INTEGER NOT NULL DEFAULT 1"], ["clipcm", "INTEGER NOT NULL DEFAULT 1"], ["fshow", "INTEGER"], ["linkcard", "INTEGER NOT NULL DEFAULT 1"], ["cardhide", "INTEGER NOT NULL DEFAULT 0"], ["cardbtn", "TEXT NOT NULL DEFAULT ''"]];
 const MODE_NAME = Object.fromEntries(Object.entries(WALL_MODES).map(([k, v]) => [v, k]));
 
 /// a profile row -> what the page shows (a missing column = the old behaviour: shown, counted, everybody comments)
 export function privacyOf(p) {
   const n = (v, d) => (v === undefined || v === null ? d : Number(v));
   return { listed: !!n(p.listed, 1), counts: !!n(p.counts, 1), follows: n(p.fshow, 0) === 1, clips: MODE_NAME[n(p.clipcm, 1)] || "all", wall: MODE_NAME[n(p.wall, 0)] || "off",
-    card: Object.keys(LINKCARD).find((k) => LINKCARD[k] === n(p.linkcard, 1)) || "banner", parts: partsOf(p.cardhide) };
+    card: Object.keys(LINKCARD).find((k) => LINKCARD[k] === n(p.linkcard, 1)) || "banner", parts: partsOf(p.cardhide), button: p.cardbtn || "" };
 }
 /// what the page sent -> the columns to change; only what's there and valid, anything else is left out
 export function privacyChanges(b) {
@@ -46,10 +47,12 @@ async function mineOf(env, user, p, L) {
   // the stripe on the left has the first colour for everybody, the second one and an own banner come with Premium
   const { main } = pageColours(p, false), { second } = pageColours(p, pro);
   // the very pictures Discord gets: strip = my banner, or the one drawn with my name on it (named); bare = when my name is switched off
+  // the links that can be my own button, also without Premium: the choice shows then, but can't be changed (pro)
+  const buttons = buttonsOf(p, true).map(({ k, label }) => ({ k, label }));
   const of = (cardhide) => personStrip(env, { ...p, linkcard: 1, cardhide }, L.origin, { pro: async () => pro, suspension: L.suspension }).catch(() => ({ path: "" }));
   const [strip, bare, [c]] = await Promise.all([of(0), of(hideOf({ who: false }).hide),
     rows(env, "SELECT id, title, game, dur, fps FROM shares WHERE user_id = ? AND thumb > 0 AND gate IS NULL ORDER BY created DESC LIMIT 1", user.id)]);
-  return { name: p.name || p.handle, main, second, face: p.avatar ? `/u/${p.handle}/avatar.jpg?v=${p.avatar}` : "", strip: strip.path, named: !!strip.named, bare: bare.path,
+  return { name: p.name || p.handle, main, second, face: p.avatar ? `/u/${p.handle}/avatar.jpg?v=${p.avatar}` : "", strip: strip.path, named: !!strip.named, bare: bare.path, pro, buttons,
     clip: c ? { title: c.title || "", game: c.game || "", length: clipLength(c.dur), fps: fastFps(c.fps) || "", pic: `/s/${c.id}.jpg` } : null };
 }
 /// GET /my/settings
@@ -57,15 +60,29 @@ export async function settingsGet(env, user, L) {
   const p = await profileOf(env, user.id);
   const others = await env.DB.prepare("SELECT COUNT(*) AS n FROM sessions WHERE user_id = ? AND token_hash != ?").bind(user.id, await L.sha256(L.tokenOf())).first();
   return {
-    // paying = a Polar subscription (switched or cancelled on Polar's page); a plan given by hand or paid with crypto has nothing to manage
+    // paying = a Polar subscription (switched or cancelled on Polar's page); a plan given by hand has nothing to manage
     me: await L.meOf(env, user), paying: !!user.polar_sub && user.plan !== "free" && !offPolar(user), discord: user.discord_id ? user.discord_name || "Discord" : "", others: (others && others.n) || 0,
     profile: p ? { handle: p.handle, ...privacyOf(p), mine: await mineOf(env, user, p, L) } : null,
     blocks: (await blockList(env, user.id)).map((b) => ({ handle: b.handle, name: b.name || b.handle, avatar: b.avatar ? `/u/${b.handle}/avatar.jpg?v=${b.avatar}` : "", at: b.at })),
   };
 }
-/// POST /my/settings { listed?, counts?, follows?, clips?, wall?, card?, parts? }; parts = only the switches that changed
-export async function settingsSave(env, user, b) {
-  const c = privacyChanges(b), keys = Object.keys(c), parts = hideOf(b.parts);
+/// why this can't be my own button ("" = it can): it has to be one of my profile's links, and it comes with Premium. "" takes it off
+async function buttonProblem(env, user, k, L) {
+  if (k === "") return "";
+  const p = await profileOf(env, user.id);
+  if (!p) return "Make your profile first";
+  if (!buttonsOf(p, true).some((x) => x.k === k)) return "That link isn't on your profile";
+  return (await L.perks(env, user)) ? "" : "Your own button comes with Echo Premium";
+}
+/// POST /my/settings { listed?, counts?, follows?, clips?, wall?, card?, parts?, button? }; parts = only the switches that changed, button = a site of LINKS or ""
+export async function settingsSave(env, user, b, L) {
+  const c = privacyChanges(b), parts = hideOf(b.parts);
+  if (b.button !== undefined) {
+    const no = await buttonProblem(env, user, b.button, L);
+    if (no) return { error: no, status: 400 };
+    c.cardbtn = b.button;
+  }
+  const keys = Object.keys(c);
   if (!keys.length && !parts) return { error: "Nothing to change", status: 400 };
   const r = await env.DB.prepare(`UPDATE profiles SET ${[...keys.map((k) => `${k} = ?`), ...(parts ? ["cardhide = (cardhide & ~?) | ?"] : [])].join(", ")}, updated = ? WHERE user_id = ?`).bind(...keys.map((k) => c[k]), ...(parts ? [parts.mask, parts.hide] : []), now(), user.id).run();
   if (!((r.meta || r).changes > 0)) return { error: "Make your profile first", status: 404 };
@@ -88,13 +105,14 @@ export async function dataFile(env, user, origin) {
     profile: p ? strip(p) : null,
     links: await rows(env, "SELECT id, slug, title, kind, created, expires, views, public, game, likes, comments FROM shares WHERE user_id = ? ORDER BY created DESC LIMIT 5000", id),
     website: await rows(env, "SELECT how, signed, opened AS customize_opened, saved AS customize_saved FROM webuse WHERE user_id = ?", id),
+    deleted_clips: await rows(env, "SELECT key, size, at AS deleted FROM bin WHERE user_id = ? AND ready = 1 ORDER BY at DESC", id),
+    albums: await rows(env, "SELECT id, name, created FROM albums WHERE user_id = ? ORDER BY created DESC", id),
     pins: await rows(env, "SELECT share_id, pos FROM pins WHERE user_id = ? ORDER BY pos", id),
     comments: await rows(env, `SELECT c.id, c.share_id AS at, c.parent, c.text, c.at AS written, c.clip, c.hidden, c.hidden_why FROM comments c WHERE c.user_id = ? ORDER BY c.at DESC LIMIT 5000`, id),
     likes: await rows(env, "SELECT share_id, at FROM likes WHERE user_id = ? ORDER BY at DESC LIMIT 5000", id),
     following: await rows(env, "SELECT p.handle, f.created FROM follows f JOIN profiles p ON p.user_id = f.followee WHERE f.follower = ? ORDER BY f.created DESC", id),
     followers: (await env.DB.prepare("SELECT COUNT(*) AS n FROM follows WHERE followee = ?").bind(id).first() || {}).n || 0,
     tips: await rows(env, "SELECT cents, currency, capture AS paypal_number, at FROM tips WHERE user_id = ? AND state != 'new' ORDER BY at", id),
-    crypto_payments: await rows(env, "SELECT kind, gb, cents, currency, coin, payment AS payment_number, state, paid_at FROM coinpays WHERE user_id = ? AND state != 'new' ORDER BY at", id),
     invites: await inviteData(env, user),
     blocked: (await blockList(env, id)).map((b) => ({ handle: b.handle, at: b.at })),
   };
@@ -188,7 +206,7 @@ export function settingsRoutes(L) {
       r.headers.set("cache-control", "no-store");
       return r;
     },
-    "POST /my/settings": async (req, env, url, user) => said(await settingsSave(env, user, await L.body(req))),
+    "POST /my/settings": async (req, env, url, user) => said(await settingsSave(env, user, await L.body(req), L)),
     "POST /my/signout-others": async (req, env, url, user) => said(await signOutOthers(env, user, bearer(req), L.sha256)),
     "GET /my/data": async (req, env, url, user) => dataFile(env, user, url.origin),
     "POST /my/email": async (req, env, url, user) => said(await emailStart(env, user, await L.body(req), L, L.netOf(req))),

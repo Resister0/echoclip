@@ -7,15 +7,13 @@ App id: `link.echoclip.Echo`. Command inside the sandbox: `echo-clips`.
 | File | What |
 |---|---|
 | `link.echoclip.Echo.yml` | the manifest: GNOME 50 runtime, Rust build of the native app (`prototype-native`, since 2.0.0), plus ffmpeg (shared), libplacebo + libmpv (video player), gpu-screen-recorder, rclone, pactl/parec, wl-copy |
-| `cargo-sources.json` | every Rust crate, so the build works offline (Flathub builds without internet). Regenerate with `bash flatpak/update-cargo-sources.sh` whenever `prototype-native/Cargo.lock` changes |
+| `cargo-sources.json` | every Rust crate, so the build works offline (a Flatpak build has no internet). Regenerate with `bash flatpak/update-cargo-sources.sh` whenever `prototype-native/Cargo.lock` changes |
 | `link.echoclip.Echo.metainfo.xml` | store page text, keywords, screenshots, releases |
 | `link.echoclip.Echo.desktop` / `.png` | app menu entry + icon (`StartupWMClass=link.echoclip.Echo` = the native window's app_id) |
-| `libayatana-appindicator3-0.1.yml` | (unused since 2.0.0) the old Tauri app's tray icon library |
-| `make-flathub-manifest.sh` | (unused since Flathub is off) writes `flatpak/flathub/` = the manifest building the published code |
 
 ## What changes in Echo when it runs as a Flatpak (code: `linuxutil::in_flatpak()`)
 
-- **Updates are off.** Flathub updates the app. The log says "update: Flatpak … - updates come from the software store".
+- **Echo's own updates are off.** The software center updates it from Echo's own repo (below). The log says "update: Flatpak … - updates come from the software store".
 - **Recording uses the ScreenCast portal** (`gpu-screen-recorder -w portal -restore-portal-session yes`). The KMS capture needs root rights, which the sandbox can't have. KDE/GNOME ask once which screen to share.
 - **Hotkeys use the GlobalShortcuts portal** automatically, because the sandbox can't read `/dev/input`. KDE shows a dialog to confirm the keys.
 - **File and folder pickers use the FileChooser portal** (kdialog/zenity aren't in the sandbox).
@@ -56,7 +54,7 @@ Checklist (then Settings → Send log):
 9. Settings → "Start with the computer" (the Background portal may ask), then log out and back in.
 10. Settings → Clips folder → Change… (the portal's folder dialog).
 
-Settings live in `~/.var/app/link.echoclip.Echo/config/Clipper`. They are not shared with the normal Echo, so you sign in to the cloud again.
+Settings live in `~/.var/app/link.echoclip.Echo/config/EchoClip` (`Clipper` before 24 Nov 2026; a link with that name points there). They are not shared with the normal Echo, so you sign in to the cloud again.
 Clips stay in `~/Videos/EchoClips` (shared).
 
 ## Echo's own Flatpak repo (what users install)

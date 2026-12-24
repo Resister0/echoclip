@@ -131,6 +131,9 @@ pub fn fit_to_size(ff: &dyn Fn() -> Command, src: &Path, tmp: &Path, out: &Path,
                 Some(w) => { c.args(["-vf", &format!("[in]{}[v0];{w}{}", vf.join(","), if vaapi { ";[out]format=nv12,hwupload" } else { "" })]); }
                 None => { c.args(["-vf", &format!("{}{up}", vf.join(","))]); }
             }
+            // every picture keeps its own time, as in the Echo Cloud copy (copyguess.rs): ffmpeg put them on even steps, up to 6 ms off. A
+            // cap on the frame rate makes even steps itself
+            if cap.is_none() { c.args(cloudsave::keep_times()); }
             c.args(venc).args(aq).args(["-b:v", &b, "-maxrate", &b, "-bufsize", &buf]);
             if !vaapi { c.args(["-pix_fmt", "yuv420p"]); }
             c.args(TV_TAGS);
@@ -637,8 +640,11 @@ impl Recorder {
         let run = |venc: &[&str]| -> bool {
             if skip_enc(venc) { return false; }
             progress(0.0);
-            let child = ffmpeg().args(["-hide_banner", "-loglevel", "error", "-y", "-i"]).arg(&src)
-                .args(["-map", "0", "-c:a", "copy"]).args(venc)
+            // every picture keeps its own time, as in the Echo Cloud copy (copyguess.rs). ⚠ AV1 encoders weren't tried with it
+            let keep = cloudsave::keep_times();
+            let times: &[&str] = if venc.iter().any(|a| a.starts_with("av1")) { &[] } else { &keep };
+            let child = super::save::ffmpeg_copy().args(["-hide_banner", "-loglevel", "error", "-y", "-i"]).arg(&src)
+                .args(["-map", "0", "-c:a", "copy"]).args(times).args(venc)
                 .args(["-movflags", "+faststart", "-progress", "pipe:1", "-nostats", "-f", "mp4"]).arg(&tmp)
                 .stdout(Stdio::piped()).stderr(Stdio::null()).spawn();
             let Ok(mut child) = child else { return false };
@@ -683,6 +689,14 @@ impl Recorder {
         if !ok || after == 0 || after >= before || (quality && after as f64 > before as f64 * 0.85) {
             let _ = fs::remove_file(&tmp);
             return Err(if ok { "It's already about as small as it gets".into() } else { "Couldn't re-encode the clip - see the log".into() });
+        }
+        // it takes the clip's place, so all of it has to be in there: ffmpeg also ends without an error when a drive stopped giving data
+        // (K7 check, 23 Dec 2026)
+        let (was, now) = (cloudsave::video_secs(&src), cloudsave::video_secs(&tmp));
+        if !whole(was, now) {
+            let _ = fs::remove_file(&tmp);
+            log_line(&format!("compress: only {now:.1} of {was:.1} s came out - the clip stays as it is"));
+            return Err("Couldn't re-encode the clip - see the log".into());
         }
         // trimmed, renamed or deleted while ffmpeg read the old file (Linux allows it): the smaller old clip would undo that
         if !unchanged(&src, before, mtime) {
@@ -756,7 +770,7 @@ impl Recorder {
             }
             // AV1 PCs: AV1 at half the bitrate (same quality); others: H.264 at steady quality
             let av1 = self.settings().shrink_av1 && av1_ready();
-            match self.compress_clip(&c.path, if av1 { 0.5 } else { 0.0 }, av1, &|_| {}) {
+            match super::save::quietly(|| self.compress_clip(&c.path, if av1 { 0.5 } else { 0.0 }, av1, &|_| {})) {
                 Ok(_) => n += 1,
                 Err(e) => log_line(&format!("shrink: skipped {} ({e})", c.name)),
             }
@@ -770,9 +784,54 @@ impl Recorder {
     }
 }
 
+/// A smaller file may take the clip's place only when both lengths are known and nearly the same
+fn whole(was: f64, now: f64) -> bool {
+    was > 0.0 && now >= was * 0.99
+}
+
 #[cfg(test)]
 mod fit_size_tests {
     use super::*;
+
+    #[test]
+    fn a_cut_off_copy_never_takes_the_clips_place() {
+        assert!(whole(30.0, 30.0) && whole(30.0, 29.95) && whole(600.0, 600.1));
+        assert!(!whole(30.0, 12.0) && !whole(30.0, 29.0));
+        assert!(!whole(0.0, 30.0) && !whole(30.0, 0.0), "a length that can't be read is a no");
+    }
+
+    /// Real ffmpeg with x264 (skipped without one): a clip with uneven steps (14, 14, 22 ms, 59.9 pictures a second in all, as a PC with an
+    /// AMD card recorded it) keeps each picture and its time in a copy that has to fit a size
+    #[test]
+    fn a_copy_that_fits_keeps_every_pictures_time() {
+        let d = std::env::temp_dir().join(format!("echo-fittimes-{}", std::process::id()));
+        let _ = fs::create_dir_all(&d);
+        let (src, out) = (d.join("src.mp4"), d.join("out.mp4"));
+        let made = Command::new("ffmpeg").args(["-v", "error", "-nostdin", "-y", "-f", "lavfi", "-i", "testsrc2=s=320x240:r=60:d=10",
+            "-vf", "settb=1/90000,setpts='(floor(N/3)*50+mod(N,3)*14)*1.00167*90'"]).args(cloudsave::keep_times())
+            .args(["-c:v", "libx264", "-preset", "ultrafast"]).arg(&src).status().is_ok_and(|s| s.success());
+        let times = |p: &Path| -> Vec<i64> {
+            let o = Command::new("ffprobe").args(["-v", "error", "-select_streams", "v", "-show_entries", "packet=pts_time", "-of", "csv=p=0"]).arg(p).output();
+            let text = o.map(|o| String::from_utf8_lossy(&o.stdout).into_owned()).unwrap_or_default();
+            let mut t: Vec<i64> = text.lines().filter_map(|l| l.trim_end_matches(',').parse::<f64>().ok()).map(|s| (s * 10_000.0).round() as i64).collect();
+            t.sort_unstable();
+            t
+        };
+        let a = times(&src);
+        if !made || a.is_empty() {
+            eprintln!("no ffmpeg with libx264 here - skipped");
+            return;
+        }
+        assert_eq!(a.len(), 600);
+        // "60" picked in the Copy menu: this clip isn't over it, so nothing caps the frame rate
+        let r = fit_to_size(&|| Command::new("ffmpeg"), &src, &d.join("t.tmp"), &out, 1_500_000, 10.0, 240, false, &FIT_ENCS[4..], &|_| None, super::fitshape::Fit::new(0, 60), &|_| {});
+        let b = times(&out);
+        let _ = fs::remove_dir_all(&d);
+        assert!(r.is_ok_and(|(size, _)| size <= 1_500_000));
+        assert_eq!(b.len(), a.len());
+        // a first picture that starts a moment later is the same clip
+        assert!(a.iter().zip(&b).all(|(x, y)| ((x - a[0]) - (y - b[0])).abs() <= 10), "{a:?}\n{b:?}");
+    }
 
     /// 11 Nov 2026: real Discord copies of every .mp4 in ECHO_FIT_DIR (scratch copies, never the real clips)
     /// for every size in ECHO_FIT_MB (default 20,50,100) with AMF and x264; prints a table, checks 85-100 %.

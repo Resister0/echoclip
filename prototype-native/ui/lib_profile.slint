@@ -5,16 +5,10 @@
 import { T, Btn, Icon, TipArea, Ic } from "theme.slint";
 import { Tr } from "i18n.slint"; // app languages (src/i18n.rs)
 import { AtName } from "at_name.slint";
-import { PfClip, PBox, DIn, PRow, Label, PSwitch } from "lib_profile_parts.slint";
-import { Pp } from "lib_profile_page.slint";
+import { PfClip, PBox, DIn, PRow, Label } from "lib_profile_parts.slint";
 export { PfClip } from "lib_profile_parts.slint";
 import { PfBadge, BadgeSpot } from "badge_tip.slint";
 export { PfBadge } from "badge_tip.slint";
-
-export struct PfSwatch {
-    hex: string,
-    c: color,
-}
 
 export global Pf {
     in property <string> state;          // "" / "out" / "loading" / "error" / "new" / "ready"
@@ -34,20 +28,15 @@ export global Pf {
         || color != saved-color || color2 != saved-color2 || ring != saved-ring);
     in property <image> pic;
     in property <bool> has-pic;
-    in property <string> followers;      // "3 followers"
     in property <[PfClip]> on-page;
     in property <[PfClip]> links;
     in property <int> pin-max: 6;
-    in property <[PfSwatch]> swatches;  // Echo's PF_COLORS (Rust fills them)
-    in-out property <color> col: #7c5cff; // the picked colour (avatar background)
-    in-out property <bool> own;          // the colour isn't one of the swatches (set with the colour picker)
+    in property <color> col: #7c5cff;    // the profile colour (behind the first letter when there's no picture)
     in property <[PfBadge]> badges;
     in property <string> since;          // "here since November 2026"
     in property <[string]> numbers;      // followers, views, shared clips: "12", "1.2k", "34"
     in property <bool> premium;
     in-out property <string> color2;     // the banner's second colour ("" = none)
-    in-out property <color> col2;
-    in-out property <bool> own2;
     in-out property <bool> ring;
     // the header as the website draws it (profile_look::head_paint): banner glows, the name's colour or gradient
     in property <color> head1: #7c5cff;
@@ -63,7 +52,6 @@ export global Pf {
     in property <color> name2;
     in property <color> name3;
     in property <float> name-angle: 90;
-    callback pick-color2(length, length);
     in-out property <int> open-link: -1;  // the share link whose details are open
     in property <string> letter;         // first letter of the name (no picture)
     // "save" / "make" / "pic" / "pic-x" / "view" / "pin" id / "unpin" id / "links" / "customize" / "setup" / "delete" / "retry"
@@ -71,8 +59,6 @@ export global Pf {
     callback delete-account();          // Settings > Cloud's Delete account… (its confirm box)
     // @name: lower case, a-z 0-9 _ only (Echo cleans it while you type)
     pure callback clean(string) -> string;
-    // the rainbow swatch: open the colour picker under it (window position)
-    callback pick-color(length, length);
 }
 
 // Echo's .pfav: round picture, or the first letter on the profile colour; hover = "Change"
@@ -403,7 +389,7 @@ component LinkRow inherits TouchArea {
         }
         Text {
             width: 74px;
-            text: root.c.views + (root.c.views == 1 ? " view" : " views");
+            text: Tr.t(root.c.views == 1 ? "1 view" : root.c.views + " views");
             font-family: "JetBrains Mono";
             font-size: T.fs-s;
             color: T.muted;
@@ -864,7 +850,7 @@ export component ProfilePanel inherits VerticalLayout {
 // the bar at the bottom of Settings > Echo Profile while something isn't saved yet: Discard / Save
 export component ProfileBar inherits Rectangle {
     // as big as the Settings page (nothing here catches clicks); the bar sits at its bottom
-    property <bool> show: Pf.dirty || Pp.dirty;
+    property <bool> show: Pf.dirty;
     if root.show: Rectangle {
         width: min(root.width - 32px, hl.preferred-width + 8px);
         height: 52px;

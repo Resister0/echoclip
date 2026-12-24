@@ -6,7 +6,9 @@ A PLURAL ENDING = a {} right after a letter in the English ("Delete {} clip{}?":
 numbered parts it may be left out (write the plural yourself, or a form that fits both). Without numbers it stays, and
 Echo drops a plain "s" there unless the translation also puts it right after a Latin letter (src/i18n.rs).
 _old.json = texts this Echo no longer has but released versions still show. They stay in the packs, because those
-versions download the same packs; leave one out once its version is too old to matter."""
+versions download the same packs; leave one out once its version is too old to matter.
+_gone.json = texts dropped on purpose (a feature that is gone everywhere, words that were never on a screen). Any other text
+of the published pack that is missing here is LOST: released versions would show it in English (24 Dec 2026)."""
 import json, os, re, sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -23,6 +25,12 @@ def main(code):
         print(f"MISSING: {k[:90]!r}"); bad += 1
     for k in [k for k in tr if k not in en and k not in old]:
         print(f"EXTRA (not in _en.json): {k[:90]!r}"); bad += 1
+    out = os.path.join(HERE, "..", "..", "cloud", "site", "app-lang", f"{code}.json")
+    if os.path.exists(out):
+        gone = set(json.load(open(os.path.join(HERE, "_gone.json"), encoding="utf-8")))
+        for k in json.load(open(out, encoding="utf-8")).get("texts", {}):
+            if k not in tr and k not in gone:
+                print(f"LOST (released versions still show it, put it back and into _old.json): {k[:90]!r}"); bad += 1
     for k in en:
         v = tr.get(k)
         if v is None:

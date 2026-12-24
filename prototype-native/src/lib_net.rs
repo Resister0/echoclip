@@ -177,9 +177,9 @@ pub fn call_ui(a: &crate::AppWindow, method: &str, path: &str, token: String, bo
 /// run `work` on a thread, `done` with its result on the UI thread
 pub fn bg<T: Send + 'static>(work: impl FnOnce() -> T + Send + 'static, done: impl FnOnce(T) + 'static) {
     let (tx, rx) = std::sync::mpsc::channel::<T>();
-    std::thread::spawn(move || {
+    begin(std::sync::Arc::new(std::sync::Mutex::new(Some(move || {
         let _ = tx.send(work());
-    });
+    }))));
     let done = std::cell::RefCell::new(Some(done));
     let holder = std::rc::Rc::new(std::cell::RefCell::new(None::<slint::Timer>));
     let h2 = holder.clone();
@@ -199,9 +199,25 @@ pub fn bg<T: Send + 'static>(work: impl FnOnce() -> T + Send + 'static, done: im
     *holder.borrow_mut() = Some(t);
 }
 
+/// `job` on a thread of its own. A PC that is out of resources gives none for a moment (Windows error 1450), and that ended all of Echo: the
+/// library's look at the clips folder comes through here every 3 s. It's asked again a second later, so `done` still comes.
+fn begin<F: FnOnce() + Send + 'static>(job: std::sync::Arc<std::sync::Mutex<Option<F>>>) {
+    let j = job.clone();
+    let started = std::thread::Builder::new().spawn(move || {
+        let f = j.lock().unwrap_or_else(|e| e.into_inner()).take();
+        if let Some(f) = f {
+            f();
+        }
+    });
+    if started.is_err() {
+        slint::Timer::single_shot(Duration::from_secs(1), move || begin(job));
+    }
+}
+
 // ---------- log ----------
 /// proto.log next to the exe where that folder can be written to, else the temp folder (22 Nov 2026: an AppImage's
-/// own folder is read-only, so the "native app log" part of a sent log was always empty on Linux)
+/// own folder is read-only, so the "native app log" part of a sent log was always empty on Linux). In the Flatpak that is Echo's cache
+/// folder: its /tmp starts empty each time (recorder/logline.rs `log_dir`)
 pub fn log_path() -> PathBuf {
     static P: std::sync::OnceLock<PathBuf> = std::sync::OnceLock::new();
     P.get_or_init(|| {
@@ -210,7 +226,7 @@ pub fn log_path() -> PathBuf {
             Some(p) if std::fs::OpenOptions::new().create(true).append(true).open(&p).is_ok() => p,
             _ => {
                 // /tmp is RAM on many Linux PCs: never let it grow past 2 MB (started fresh at the next start)
-                let t = std::env::temp_dir().join("echo-native.log");
+                let t = echo_core::recorder::log_dir().join("echo-native.log");
                 if std::fs::metadata(&t).map(|m| m.len() > 2_000_000).unwrap_or(false) {
                     let _ = std::fs::remove_file(&t);
                 }
@@ -224,7 +240,8 @@ pub fn log_path() -> PathBuf {
 pub fn log_line(msg: &str) {
     use std::io::Write;
     if let Ok(mut f) = std::fs::OpenOptions::new().create(true).append(true).open(log_path()) {
-        let _ = writeln!(f, "[{}] {msg}", chrono::Local::now().format("%H:%M:%S"));
+        // in one write, so two threads' lines never end up on one line
+        let _ = f.write_all(format!("[{}] {msg}\n", chrono::Local::now().format("%H:%M:%S")).as_bytes());
     }
 }
 

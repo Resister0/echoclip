@@ -91,13 +91,16 @@ fn biggest_mode(modes: &[String]) -> Option<(u32, u32)> {
 }
 
 /// gpu-screen-recorder's words when it finds no screen, or not the one it was told
-pub const NO_SCREEN: [&str; 2] = ["no usable output found", "not found, expected one of"];
+pub const NO_SCREEN: [&str; 2] = [r"no usable output found", r"not found, expected one of"];
+
+/// A full drive ended it, in the system's words: also with the limit's option there it would have ended the same way
+const NO_ROOM: &str = r"No space left on device";
 
 /// is the limit to blame? Only when it was set, no picture came, and it stopped by itself: a driver without the encoder
 /// or a closed "share your screen" question has nothing to do with it.
 pub fn blame(limited: bool, pictures: bool, end: Option<&End>) -> bool {
     // a monitor that sleeps isn't its fault either: Echo tries again until it's on, and would record without the limit all evening
-    limited && !pictures && matches!(end, Some(End::Stopped(t)) if !NO_SCREEN.iter().any(|m| t.contains(m)))
+    limited && !pictures && matches!(end, Some(End::Stopped(t)) if !NO_SCREEN.iter().any(|m| t.contains(m)) && !t.contains(NO_ROOM))
 }
 
 /// the limit is to blame: from now on without it, and the same start is tried once more
@@ -124,16 +127,16 @@ fn cards() -> Vec<(String, String)> {
         .collect()
 }
 
-/// older versions stop at an option they don't know, so I ask once
+/// older versions stop at an option they don't know, so I ask once. No answer in time isn't kept: this start goes without the limit
 #[cfg(target_os = "linux")]
 fn knows_it() -> bool {
-    static KNOWS: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
-    *KNOWS.get_or_init(|| {
-        std::process::Command::new("gpu-screen-recorder")
-            .arg("--help")
-            .output()
-            .is_ok_and(|o| [o.stdout, o.stderr].iter().any(|t| String::from_utf8_lossy(t).contains("-ffmpeg-video-opts")))
-    })
+    use crate::gsrask::{ask, late, LIMIT};
+    static KNOWS: std::sync::Mutex<Option<bool>> = std::sync::Mutex::new(None);
+    let mut kept = KNOWS.lock().unwrap_or_else(|e| e.into_inner());
+    if kept.is_none() && !late() {
+        *kept = ask("gpu-screen-recorder", &["--help"], LIMIT).ok().map(|s| [s.out, s.err].iter().any(|t| t.contains("-ffmpeg-video-opts")));
+    }
+    kept.unwrap_or(false)
 }
 
 #[cfg(test)]
@@ -178,7 +181,8 @@ mod tests {
         assert!(!blame(true, true, Some(&stopped)), "it recorded: a crash later has another reason");
         assert!(!blame(false, false, Some(&stopped)), "it ran without the limit");
         assert!(!blame(true, false, Some(&End::Cancelled)) && !blame(true, false, Some(&End::NoEncoder)) && !blame(true, false, None));
-        for t in ["exit status: 51: no usable output found", "exit status: 51: display \"eDP-1\" not found, expected one of:"] {
+        for t in ["exit status: 51: no usable output found", "exit status: 51: display \"eDP-1\" not found, expected one of:",
+            "exit status: 1: Failed to write file: write() failed: No space left on device"] {
             assert!(!blame(true, false, Some(&End::Stopped(t.into()))), "{t}");
         }
         failed();

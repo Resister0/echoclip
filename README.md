@@ -1,4 +1,4 @@
-# Echo
+# EchoClip (Echo)
 
 **A free, open-source game clipping app for Windows and Linux - a lighter Medal / ShadowPlay alternative.** Echo keeps the last few minutes of your game in a replay buffer. Press one key and that moment becomes a clip, ready to trim, caption and share with a link that plays in Discord. The same library, editor and share links on both systems. No ads, no account needed.
 
@@ -8,7 +8,7 @@ Website and downloads: **https://echoclip.link**
 
 ## Why Echo
 
-- **Light**: a native app written in Rust with [Slint](https://slint.dev), no Electron and no web view. ~81 MB of memory while it records in the background and about 1% CPU on gaming PCs with their own graphics card (players' PCs, 30 days; about 3-4% on built-in graphics).
+- **Light**: a native app written in Rust with [Slint](https://slint.dev), no Electron and no web view. ~64 MB of memory while it records in the background and about 1% CPU on gaming PCs with their own graphics card (players' PCs, 30 days; about 3-4% on built-in graphics).
 - **GPU recording**: records with your graphics card's encoder (NVIDIA, AMD or Intel), so games keep running smoothly. On Linux it uses gpu-screen-recorder and works on Wayland.
 - **Share links**: share a link that plays inside Discord (Echo Cloud, 5 GB free), or copy a clip straight into a chat, automatically shrunk to Discord's upload limit.
 - **Auto-clips**: off until you switch them on. Counter-Strike 2, Valorant, Dota 2, Rocket League, Minecraft (Java) and Steam achievements save a clip by themselves on kills, goals and other big moments, and Rob Run marks when you are knocked out, die or are arrested. For these Echo uses what the game reports itself. In Valorant it reads your kills from the picture it records anyway. It never reads a game's memory.

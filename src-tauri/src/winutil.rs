@@ -60,6 +60,8 @@ pub fn already_running() -> bool {
         match CreateMutexW(None, true, windows::core::w!("Local\\ClipperSingleInstance")) {
             Ok(h) => {
                 if GetLastError() == ERROR_ALREADY_EXISTS {
+                    // an open handle keeps the name alive: asked again later, I would see only myself
+                    let _ = windows::Win32::Foundation::CloseHandle(h);
                     return true;
                 }
                 let _ = h; // never closed: held until Clipper exits
@@ -1014,15 +1016,20 @@ fn elevated(exe: &str, args: &str, wait: bool, show: bool) -> Option<i32> {
 
 /// Windows Security's "Controlled folder access" (ransomware protection) is on: it blocks programs it doesn't know -
 /// Echo's ffmpeg - from writing into Videos, Documents and Pictures (16 Dec 2026, bug hunt R20).
-pub fn controlled_folder_access() -> bool {
+/// The switch a company's policy sets, and the one of this PC; what they mean together: recorder/joinwhy.rs.
+pub fn folder_protection() -> (Option<u32>, Option<u32>) {
     use windows::Win32::System::Registry::{RegGetValueW, HKEY_LOCAL_MACHINE, RRF_RT_REG_DWORD};
-    let key = wide(r"SOFTWARE\Microsoft\Windows Defender\Windows Defender Exploit Guard\Controlled Folder Access");
     let name = wide("EnableControlledFolderAccess");
-    let mut v = 0u32;
-    let mut n = 4u32;
-    // SAFETY: a DWORD read into `v`, whose size `n` says.
-    let r = unsafe { RegGetValueW(HKEY_LOCAL_MACHINE, PCWSTR(key.as_ptr()), PCWSTR(name.as_ptr()), RRF_RT_REG_DWORD, None, Some(&mut v as *mut u32 as *mut core::ffi::c_void), Some(&mut n)) };
-    r.is_ok() && v == 1
+    let read = |key: &str| {
+        let key = wide(key);
+        let mut v = 0u32;
+        let mut n = 4u32;
+        // SAFETY: a DWORD read into `v`, whose size `n` says; the strings live through the call.
+        let r = unsafe { RegGetValueW(HKEY_LOCAL_MACHINE, PCWSTR(key.as_ptr()), PCWSTR(name.as_ptr()), RRF_RT_REG_DWORD, None, Some(&mut v as *mut u32 as *mut core::ffi::c_void), Some(&mut n)) };
+        r.is_ok().then_some(v)
+    };
+    (read(r"SOFTWARE\Policies\Microsoft\Windows Defender\Windows Defender Exploit Guard\Controlled Folder Access"),
+        read(r"SOFTWARE\Microsoft\Windows Defender\Windows Defender Exploit Guard\Controlled Folder Access"))
 }
 
 /// HKCU\...\Run entry: Some(command) sets it, None removes it.
@@ -1126,40 +1133,5 @@ pub fn exe_icon_bgra(exe: &str, size: i32) -> Option<Vec<u8>> {
         }
         let _ = DestroyIcon(icons[0]);
         ok.then_some(px)
-    }
-}
-
-/// Windows file / folder picker. filter = (label, "*.wav;*.mp3"); folder = true picks a folder.
-pub fn pick_path(title: &str, filter: Option<(&str, &str)>, folder: bool) -> Option<String> {
-    use windows::Win32::System::Com::{CoCreateInstance, CoInitializeEx, CoUninitialize, CLSCTX_INPROC_SERVER, COINIT_APARTMENTTHREADED};
-    use windows::Win32::UI::Shell::Common::COMDLG_FILTERSPEC;
-    use windows::Win32::UI::Shell::{FileOpenDialog, IFileOpenDialog, FOS_PICKFOLDERS, SIGDN_FILESYSPATH};
-    // SAFETY: COM dialog calls on objects made here; CoUninitialize only when this call initialised COM.
-    unsafe {
-        let init = CoInitializeEx(None, COINIT_APARTMENTTHREADED).is_ok();
-        let res = (|| -> Option<String> {
-            let d: IFileOpenDialog = CoCreateInstance(&FileOpenDialog, None, CLSCTX_INPROC_SERVER).ok()?;
-            let t = wide(title);
-            let _ = d.SetTitle(PCWSTR(t.as_ptr()));
-            if folder {
-                let o = d.GetOptions().ok()?;
-                d.SetOptions(o | FOS_PICKFOLDERS).ok()?;
-            }
-            let (lab, pat) = filter.map(|(a, b)| (wide(a), wide(b))).unwrap_or_default();
-            if filter.is_some() {
-                let spec = [COMDLG_FILTERSPEC { pszName: PCWSTR(lab.as_ptr()), pszSpec: PCWSTR(pat.as_ptr()) }];
-                let _ = d.SetFileTypes(&spec);
-            }
-            d.Show(HWND::default()).ok()?;
-            let item = d.GetResult().ok()?;
-            let p = item.GetDisplayName(SIGDN_FILESYSPATH).ok()?;
-            let s = p.to_string().ok();
-            windows::Win32::System::Com::CoTaskMemFree(Some(p.0 as _));
-            s
-        })();
-        if init {
-            CoUninitialize();
-        }
-        res
     }
 }

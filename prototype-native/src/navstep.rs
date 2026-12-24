@@ -24,6 +24,17 @@ impl Place {
             _ => Place::Clips(arg.into()),
         }
     }
+
+    /// and back: what `of` makes this place from
+    pub fn parts(&self) -> (&'static str, &str) {
+        match self {
+            Place::Home => ("home", ""),
+            Place::Page(p) => ("home", p),
+            Place::Clips(f) => ("library", f),
+            Place::Shots => ("shots", "shots"),
+            Place::Settings(s) => ("settings", s),
+        }
+    }
 }
 
 #[derive(Default)]
@@ -36,6 +47,10 @@ pub struct Trail {
 }
 
 impl Trail {
+    pub fn here(&self) -> Place {
+        self.now.clone()
+    }
+
     /// another place is open now, by a click or by Echo itself
     pub fn moved(&mut self, to: Place) {
         if self.now == to {
@@ -117,5 +132,9 @@ mod tests {
         assert_eq!(Place::of("library", "fav"), folder("fav"));
         assert_eq!(Place::of("shots", "shots"), Place::Shots);
         assert_eq!(Place::of("settings", "audio"), Place::Settings("audio".into()));
+        for p in [Place::Home, Place::Page("Clip(\"a\")".into()), folder("fav"), Place::Shots, Place::Settings("audio".into())] {
+            let (view, arg) = p.parts();
+            assert_eq!(Place::of(view, arg), p);
+        }
     }
 }

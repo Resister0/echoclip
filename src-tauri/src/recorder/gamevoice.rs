@@ -71,7 +71,7 @@ pub(super) fn watch(tree: &[u32], seen: &[(u32, bool)]) {
     let is = decide(&desktop, &voice, !tree.is_empty(), now, was);
     if is != was {
         FROM_DESKTOP.store(is, Ordering::Relaxed);
-        super::log_line(&if is {
+        super::log_later(&if is {
             format!("audio: the game also plays on the voice chat device - the mix takes the game from {desktop} (its voice is on the Voice chat track)")
         } else {
             "audio: the mix takes the game from the Game track again".to_string()

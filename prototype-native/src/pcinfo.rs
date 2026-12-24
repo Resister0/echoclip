@@ -28,6 +28,7 @@ pub fn summary() -> String {
     line("Power", power());
     line("Recording", [get("res"), fps(&get("fps")), get("enc")].iter().filter(|s| !s.is_empty()).cloned().collect::<Vec<_>>().join(", "));
     // 4 Dec 2026: the setting above is what was asked for; these are what really gets recorded
+    echo_core::recorder::log_flush();
     let log = std::fs::read_to_string(echo_core::recorder::log_path()).unwrap_or_default();
     line("Captured", last_capture(&log));
     line("Newest clip", newest_clip());
@@ -38,7 +39,8 @@ pub fn summary() -> String {
     line("Player decoding", get("pdec"));
     line("ffmpeg", ffmpeg());
     #[cfg(target_os = "linux")]
-    line("gpu-screen-recorder", first_line("gpu-screen-recorder", &["--version"]));
+    line("gpu-screen-recorder", echo_core::gsrask::ask("gpu-screen-recorder", &["--version"], std::time::Duration::from_secs(10))
+        .map(|s| s.out.lines().next().unwrap_or("").to_string()).unwrap_or_else(|no| format!("{no:?}"))); // NotStarted or Late
     let clips = crate::library::find_clips_dir();
     line("Clips folder", echo_core::recorder::free_space(&clips).map(|b| format!("{:.0} GB free", b as f64 / 1e9)).unwrap_or_default());
     let p = crate::perf::summary();

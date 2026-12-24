@@ -29,6 +29,22 @@ fn sync_all(a: &AppWindow, lib: &Rc<LibModel>) {
 /// Echo's delete for these clips (ids = clip ids). Cloud-only picks alone go to the cloud session's
 /// `cloud::delete_cloud_only` as before.
 pub fn delete_ui(a: &AppWindow, lib: Rc<LibModel>, ids: Vec<usize>) {
+    let hidden = ids.iter().filter(|&&i| i < lib.len() && lib.view_row_of(i).is_none()).count();
+    delete_from(a, lib, ids, hidden)
+}
+
+/// picked clips can be in other folders / hidden by a filter: the question says so first (Echo's hidNote)
+pub fn hid_note(hidden: usize) -> String {
+    // whole sentences, so each language can say it its own way (29 Nov 2026)
+    match hidden {
+        0 => String::new(),
+        1 => "1 of them isn't in the view you're looking at (other folders / filters).".to_string(),
+        _ => format!("{hidden} of them aren't in the view you're looking at (other folders / filters)."),
+    }
+}
+
+/// `hidden` = how many of them the list behind the question doesn't show
+pub fn delete_from(a: &AppWindow, lib: Rc<LibModel>, ids: Vec<usize>, hidden: usize) {
     let ids: Vec<usize> = ids.into_iter().filter(|&i| i < lib.len() && !lib.clip(i).gone.get()).collect();
     if ids.is_empty() {
         return;
@@ -41,7 +57,7 @@ pub fn delete_ui(a: &AppWindow, lib: Rc<LibModel>, ids: Vec<usize>) {
     // the link was made and the deleted clip came back as a cloud card. Asked once they're free.
     let busy: Vec<String> = ids.iter().map(|&i| crate::cloud::rel_of(&lib.clip(i))).filter(|r| crate::cloud::clip_busy(r)).collect();
     if !busy.is_empty() {
-        crate::cloud::when_free(a, busy, "Deleting once the upload is done…", move |a| delete_ui(a, lib, ids));
+        crate::cloud::when_free(a, busy, "Deleting once the upload is done…", move |a| delete_from(a, lib, ids, hidden));
         return;
     }
     let n = ids.len();
@@ -63,14 +79,7 @@ pub fn delete_ui(a: &AppWindow, lib: Rc<LibModel>, ids: Vec<usize>) {
         }
         return;
     }
-    // picked clips can be in other folders / hidden by a filter: say so first (Echo's hidNote)
-    let hidden = ids.iter().filter(|&&i| lib.view_row_of(i).is_none()).count();
-    let hid_note = if hidden > 0 {
-        // whole sentences, so each language can say it its own way (29 Nov 2026)
-        if hidden == 1 { "1 of them isn't in the view you're looking at (other folders / filters).".to_string() } else { format!("{hidden} of them aren't in the view you're looking at (other folders / filters).") }
-    } else {
-        String::new()
-    };
+    let hid_note = hid_note(hidden);
     let title = format!("Delete {n} clips?");
     if n_cloud > 0 {
         let only = if n_only > 0 { format!(" {n_only} only live in the cloud - \"Only from this PC\" leaves those alone.") } else { String::new() };

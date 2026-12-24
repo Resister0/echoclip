@@ -6,7 +6,7 @@
   const esc = (t) => String(t ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
   let token = "";
   try { token = localStorage.getItem(KEY) || ""; } catch { /* private window */ }
-  const back = () => location.replace("/signin?next=" + encodeURIComponent("/settings" + location.search));
+  const back = () => location.replace("/signin?next=" + encodeURIComponent("/settings" + location.search + location.hash));
   if (!token) { back(); return; }
   const call = async (method, path, b) => {
     try {
@@ -27,6 +27,8 @@
   const PARTS = [["who", "Name and picture"], ["game", "Game"], ["time", "Length and fps"], ["about", "Description"], ["follow", "Follow button"], ["echo", "Get Echo button"]];
   const seg = (name, label, now, modes = MODES) => `<div class="cz-seg" role="radiogroup" aria-label="${esc(label)}">${modes.map(([k, n]) =>
     `<label><input type="radio" name="${name}" value="${k}"${now === k ? " checked" : ""}><span>${n}</span></label>`).join("")}</div>`;
+  // the links on my profile that can be my own button, and the one that's picked (undefined = none, or its link is gone)
+  const btns = (p) => (p.mine && p.mine.buttons) || [], picked = (p) => btns(p).find((x) => x.k === p.button);
   // a small drawing of the card (src/linkcard.js makes the real one), with everything that's switched on
   function cardPic(p) {
     const m = p.mine || {}, on = p.parts || {}, basic = p.card === "basic", col = (c) => (/^#[0-9a-f]{6}$/i.test(c || "") ? c : "#6a4cf5");
@@ -34,13 +36,20 @@
     const wide = !m.named || on.who ? m.strip : m.bare;   // the picture Discord gets itself
     const strip = p.card !== "banner" ? "" : wide ? `<div class="lc-strip"><img class="lc-wide" src="${esc(wide)}" alt=""></div>` : `<div class="lc-strip">${face}${on.who ? `<b>${esc(m.name)}</b>` : ""}</div>`;
     const drawn = strip && (m.named || !wide), line = [on.who && !drawn && esc(m.name), on.game && esc(c.game || "Minecraft"), on.time && esc(c.length || "0:24") + (m.clip && !c.fps ? "" : ` · <b>${esc(c.fps || "120 fps")}</b>`)].filter(Boolean).join(" · ");
-    const btn = [on.follow && (on.who ? `Follow ${esc(m.name)}` : "Follow"), on.echo && "Get Echo"].filter(Boolean).map((t) => `<span>${t}</span>`).join("");
+    const own = m.pro && picked(p), btn = [own && esc(own.label), on.follow && (on.who ? `Follow ${esc(m.name)}` : "Follow"), on.echo && "Get Echo"].filter(Boolean).map((t) => `<span>${t}</span>`).join("");
     const head = `<b>${esc(c.title || "My clip")}</b>${line && !basic ? `<small>${line}</small>` : ""}${on.about || basic ? "<small>What I wrote about it</small>" : ""}`;
     return `<div class="lc${basic ? " basic" : ""}" style="--c1:${col(m.main === "#7c5cff" ? "" : m.main)};--c2:${col(m.second || m.main)}" aria-hidden="true">${basic ? "" : strip}<div class="lc-head"><div>${head}</div>${!basic && !drawn ? face : ""}</div><div class="lc-clip">${c.pic ? `<img src="${esc(c.pic)}" alt="">` : ""}</div>${!basic && btn ? `<div class="lc-btns">${btn}</div>` : ""}${!basic && on.echo ? "<small>Clipped with Echo, free game clipping with no ads</small>" : ""}</div>`;
   }
-  const cardBox = (p) => `<div class="st-card">${p.card === "basic" ? "" : `<div class="st-parts">${PARTS.map(([k, n]) => tog(`st-p-${k}`, n, p.parts[k])).join("")}</div>`}${p.card === "basic" ? "" : room(p)}${cardPic(p)}</div>`;
+  const cardBox = (p) => `<div class="st-card">${p.card === "basic" ? "" : `<div class="st-parts">${PARTS.map(([k, n]) => tog(`st-p-${k}`, n, p.parts[k])).join("")}${ownBox(p)}</div>`}${p.card === "basic" ? "" : room(p)}${cardPic(p)}</div>`;
+  // one of the links on my profile as a button on the card. Without Echo Premium it's there to see, but can't be changed
+  function ownBox(p) {
+    const l = btns(p), now = picked(p), pro = p.mine && p.mine.pro;
+    const pick = `<label class="cz-field"><span>Your own button</span><select id="st-own"${pro && l.length ? "" : " disabled"}><option value="">None</option>${l.map((x) => `<option value="${esc(x.k)}"${x === now ? " selected" : ""}>${esc(x.label)}</option>`).join("")}</select></label>`;
+    return `${pick}<p class="cz-fine">${!pro ? `One of your profile's links as a button, such as "Watch on Twitch". It comes with <a href="/pricing">Echo Premium</a>.`
+      : l.length ? `One of the links on <a href="/customize">your profile</a>.` : `Add a link to Twitch, YouTube or another site to <a href="/customize">your profile</a> first.`}</p>`;
+  }
   // the card with everything on it, unseen in the same place: a part that's switched off leaves the page below where it is
-  const room = (p) => cardPic({ ...p, card: "banner", parts: Object.fromEntries(PARTS.map(([k]) => [k, true])) }).replace('class="lc"', 'class="lc room"');
+  const room = (p) => cardPic({ ...p, card: "banner", button: (picked(p) || btns(p)[0] || {}).k, parts: Object.fromEntries(PARTS.map(([k]) => [k, true])) }).replace('class="lc"', 'class="lc room"');
   const tog = (id, label, on) => `<label class="cz-tog"><input type="checkbox" id="${id}"${on ? " checked" : ""}><i></i>${esc(label)}</label>`;
 
   function draw() {
@@ -51,9 +60,9 @@
 <section class="cz-sec"><h2>Account</h2>
   <dl class="st-dl"><dt>Email</dt><dd>${esc(m.email)}${m.email ? `<button class="st-edit" type="button" id="st-email">Change</button>` : ""}</dd><dt>Plan</dt><dd>${esc(plan)}</dd></dl>
   ${s.paying ? `<p class="cz-fine">A new email here doesn't change the one Polar sends your receipts to - change that under Change or cancel plan.</p>` : ""}
-  <div class="st-row">${s.paying ? `<button class="cz-b" type="button" id="st-manage">Change or cancel plan</button>` : `<a class="cz-b${m.plan === "free" ? " primary" : ""}" href="/pricing">${m.plan === "free" ? "Get more space" : m.coin ? "Add time or get a bigger plan" : m.gift ? "Buy a bigger plan" : "Choose a paid plan"}</a>`}</div>
-  <p class="cz-fine">${s.paying ? "Opens your subscription with Polar, who handle the payments: a bigger or smaller plan, monthly or yearly, your card, or cancel."
-    : m.coin ? `You paid with crypto. It doesn't renew by itself, and we email you before it ends. The same size again adds 3 months or a year. A bigger plan starts at once, and what's left of this one becomes extra days.` : m.gift ? `Echo gave you this plan, so there's nothing to pay${m.until ? ` until ${new Date(m.until * 1000).toLocaleDateString()}` : ""}. A plan you buy takes its place.` : "See what each plan gives and pick one."}</p></section>
+  <div class="st-row">${s.paying ? `<button class="cz-b" type="button" id="st-manage">Change or cancel plan</button>` : `<a class="cz-b${m.plan === "free" ? " primary" : ""}" href="/pricing">${m.plan === "free" ? "Get more space" : m.gift ? "Buy a bigger plan" : "Choose a paid plan"}</a>`}</div>
+  <p class="cz-fine">${s.paying ? "Opens your subscription with Polar, who handle the payments: a bigger or smaller plan, how often you pay, your card, or cancel."
+    : m.gift ? `Echo gave you this plan, so there's nothing to pay${m.until ? ` until ${new Date(m.until * 1000).toLocaleDateString()}` : ""}. A plan you buy takes its place.` : "See what each plan gives and pick one."}</p></section>
 <section class="cz-sec" id="st-dc-sec"><h2>Discord</h2>${s.discord
     ? `<p class="cz-fine">Linked as <b>${esc(s.discord)}</b>. You can sign in with Discord, and your roles in the Echo Discord show as badges on your page. Your Discord name is never shown on your page.</p><div class="st-row"><button class="cz-b ghost" type="button" id="st-dc-x">Unlink Discord</button></div>`
     : `<p class="cz-fine">Link Discord to sign in with it and get your Echo Discord roles as badges on your page. Your Discord name is never shown on your page.</p><div class="st-row"><button class="cz-b" type="button" id="st-dc">Link Discord</button></div><div id="st-dc-code"></div>`}</section>
@@ -73,6 +82,7 @@
 <section class="cz-sec"><h2>Blocked people</h2>
   <p class="cz-fine">Someone you block can't follow you, like or comment on your clips, or write on your wall, and what they wrote there is hidden. Block someone from the menu on their page or on their comment.</p>
   ${s.blocks.length ? `<ul class="st-blocks">${s.blocks.map((b) => `<li><a href="/u/${esc(b.handle)}">${b.avatar ? `<img src="${esc(b.avatar)}" alt="">` : `<span class="st-av">${esc((b.name || "?")[0].toUpperCase())}</span>`}<span><b>${esc(b.name)}</b><small>@${esc(b.handle)}</small></span></a><button class="cz-b ghost small" type="button" data-unblock="${esc(b.handle)}">Unblock</button></li>`).join("")}</ul>` : `<p class="cz-fine st-none">Nobody.</p>`}</section>
+<section class="cz-sec" id="deleted"></section>
 <section class="cz-sec"><h2>Your data</h2>
   <p class="cz-fine">One file with your account, profile, share links, comments, likes, who you follow and who you blocked. Your clips themselves you download in Echo.</p>
   <div class="st-row"><button class="cz-b ghost" type="button" id="st-data">Download my data</button></div></section>
@@ -80,7 +90,9 @@
   <p class="cz-fine">Deletes your clips in Echo Cloud, your share links, your profile and everything you wrote. It can't be undone. The clips on your PC stay.</p>
   <div class="st-row"><button class="cz-b ghost st-del" type="button" id="st-del">Delete my account</button></div></section>`;
     wire();
+    if (window.echoDeleted) window.echoDeleted($("deleted"), { call, ask, say }).then(() => { if ((location.hash === "#deleted" || location.search.includes("show=deleted")) && !shown) { shown = true; $("deleted").scrollIntoView({ block: "start" }); } });
   }
+  let shown = false;   // Echo's button opens /settings?show=deleted: straight there, once
 
   // one after the other, and an answer that comes after the next click doesn't undo that click here
   let last = Promise.resolve(), asked = 0;
@@ -108,11 +120,11 @@
     ch("st-follows", "follows");
     // the drawing changes with the click, the server's answer comes after it
     const redraw = () => { const b = $("st-cardbox"); if (b) { b.innerHTML = cardBox(s.profile); parts(); } };
-    const parts = () => PARTS.forEach(([k]) => { const e = $(`st-p-${k}`); if (e) e.onchange = () => {
-      s.profile.parts = { ...s.profile.parts, [k]: e.checked };
-      document.querySelector("#st-cardbox .lc:not(.room)").outerHTML = cardPic(s.profile);
-      save({ parts: { [k]: e.checked } });
-    }; });
+    const pic = () => { document.querySelector("#st-cardbox .lc:not(.room)").outerHTML = cardPic(s.profile); };
+    const parts = () => {
+      PARTS.forEach(([k]) => { const e = $(`st-p-${k}`); if (e) e.onchange = () => { s.profile.parts = { ...s.profile.parts, [k]: e.checked }; pic(); save({ parts: { [k]: e.checked } }); }; });
+      const o = $("st-own"); if (o) o.onchange = () => { s.profile.button = o.value; pic(); save({ button: o.value }); };
+    };
     parts();
     document.querySelectorAll('input[name="st-card"]').forEach((e) => e.onchange = () => { s.profile.card = e.value; redraw(); save({ card: e.value }); });
     document.querySelectorAll('input[name="st-clips"]').forEach((e) => e.onchange = () => save({ clips: e.value }));

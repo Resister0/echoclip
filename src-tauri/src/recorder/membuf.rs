@@ -6,7 +6,7 @@
 //! buffer asks `list` and works the same for both places. When memory runs low, new pieces go to the drive and the ones
 //! here stay until they're old: no restart, no lost buffer.
 
-use super::{log_line, modified, SEG};
+use super::{log_later, log_line, modified, SEG};
 use std::collections::{HashMap, VecDeque};
 use std::io::{Read, Write};
 use std::net::{Ipv4Addr, TcpListener, TcpStream};
@@ -168,7 +168,7 @@ impl Buf {
         let drive = to_drive((self.free)(), was);
         if drive != was {
             self.on_drive.store(drive, Ordering::Relaxed);
-            log_line(if drive { "buffer: this PC is low on memory - new pieces go to the drive" } else { "buffer: enough memory again - new pieces stay in memory" });
+            log_later(if drive { "buffer: this PC is low on memory - new pieces go to the drive" } else { "buffer: enough memory again - new pieces stay in memory" });
         }
         let data = if drive {
             Kept::File
@@ -434,7 +434,7 @@ pub(super) fn listed_name(name: &str) -> String {
 }
 
 /// Pieces for `secs` seconds and the spare ones a long save needs
-pub(super) fn wrap_for(secs: u32) -> usize {
+pub(crate) fn wrap_for(secs: u32) -> usize {
     (secs / SEG + 20) as usize
 }
 

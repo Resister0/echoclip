@@ -1,5 +1,5 @@
 // The big card a share link gets in Discord (its "component embed"): the clipper's banner strip (or one we draw with their picture, name and colours, namestrip.js), the title, the clip and
-// two buttons, with the edge in their colour. Discord reads it from <script id="discord:component-embed"> in the page's head and draws
+// its buttons, with the edge in their colour. Discord reads it from <script id="discord:component-embed"> in the page's head and draws
 // it itself; the og: tags stay as they are, so a card Discord doesn't take falls back to the one from before.
 // One wrong part = no card at all, and 3,000 bytes is the most it reads. "off:link_card" on the admin page turns the cards off,
 // "off:card_banner" only the banners on them.
@@ -36,7 +36,11 @@ export const plain = (s, max) => [...String(s || "").replace(/[\s\u200b-\u200f\u
   .replace(/[\\`*_~|>#\[\]()<@]|:(?=\/\/)/g, "\\$&").replace(/^(\d*)([-+.])/, "$1\\$2");
 const bytes = (s) => new TextEncoder().encode(s).length;
 
-/// the card as an object. c = { title, about, who, game, length, fps, color, face, strip, named, video, picture, page, origin }; named = the strip already
+/// a clip Discord won't play: the card says so instead of just showing a picture, or it looks broken (24 Dec 2026). "1.1 GB", "130 MB"
+export const sizeText = (n) => (n >= 1e9 ? `${(n / 1e9).toFixed(1)} GB` : `${Math.ceil(n / 1e6)} MB`);
+export const tooBig = (n) => `This clip is ${sizeText(n)}. Discord only plays videos up to 100 MB.`;
+
+/// the card as an object. big = the file's size when it's too big to play there, watch = its page; c = { title, about, who, game, length, fps, color, face, strip, named, video, picture, page, origin }; own = { label, url }, their own button (cardbutton.js); named = the strip already
 /// shows the name and the picture, so neither comes a second time under it; hide = the owner's cardhide
 export function cardOf(c) {
   const on = partsOf(c.hide), text = (content) => ({ type: 10, content }), FOOT = "-# Clipped with Echo, free game clipping with no ads";
@@ -44,19 +48,20 @@ export function cardOf(c) {
   const line = [!c.named && on.who && c.who, on.game && c.game, on.time && c.length].filter(Boolean).map((x) => plain(x, 80)).concat(on.time && c.fps ? `**${c.fps}**` : []).join(" · ");
   const head = [`### ${plain(c.title, 120)}`, line, on.about && plain(c.about, 200)].filter(Boolean).join("\n");
   const look = /^#[0-9a-f]{6}$/i.test(c.color || "") && c.color.toLowerCase() !== STANDARD ? c.color : VIOLET;
-  const buttons = [...(c.page && on.follow ? [link(on.who ? `Follow ${String(c.who).trim()}` : "Follow", c.page)] : []), ...(on.echo ? [link("Get Echo", `${c.origin}/download`)] : [])];
+  const buttons = [...(c.big ? [link("Watch the clip", c.watch)] : []), ...(c.own ? [link(c.own.label, c.own.url)] : []), ...(c.page && on.follow ? [link(on.who ? `Follow ${String(c.who).trim()}` : "Follow", c.page)] : []), ...(on.echo ? [link("Get Echo", `${c.origin}/download?via=card`)] : [])];
   return { component: { type: 17, accent_color: parseInt(look.slice(1), 16), components: [
     ...(c.strip ? [{ type: 12, items: [{ media: { url: c.strip } }] }] : []),
     c.named || !on.who ? text(head) : { type: 9, components: [text(head)], accessory: { type: 11, media: { url: c.face || `${c.origin}/echo-card.png` } } },
     { type: 12, items: [{ media: { url: c.video || c.picture } }] },
+    ...(c.big ? [text(`**${tooBig(c.big)}**`)] : []),
     ...(buttons.length ? [{ type: 1, components: buttons }] : []),
     ...(on.echo ? [text(FOOT)] : []),
   ] } };
 }
-/// the tag for the page's head; "" when it would be too big even without the description
+/// the tag for the page's head. Too big: without the description, then without their own button too; "" when that isn't enough
 export function cardTag(c) {
-  for (const about of [c.about, ""]) {
-    const s = JSON.stringify(cardOf({ ...c, about })).replace(/</g, "\\u003c");
+  for (const less of [{}, { about: "" }, { about: "", own: null }]) {
+    const s = JSON.stringify(cardOf({ ...c, ...less })).replace(/</g, "\\u003c");
     if (bytes(s) <= CARD_MAX) return `<script id="discord:component-embed" type="application/json">${s}</script>`;
   }
   return "";
@@ -81,7 +86,7 @@ async function stripOf(env, row, prof, origin, L) {
 /// the same strip for a card about the person, not about one clip (linkpages.js)
 export const personStrip = (env, prof, origin, L) => stripOf(env, { id: "" }, prof, origin, L);
 
-/// what serveShare puts in the head for Discord. o = { origin, name, video, picture }, L = { pro, suspension }
+/// what serveShare puts in the head for Discord. o = { origin, name, video, picture }, L = { pro, suspension, button }
 export async function discordCard(env, row, prof, o, L) {
   try {
     if (row.gate) return "";   // a password or a number of views: nothing of the clip in a card
@@ -89,8 +94,9 @@ export async function discordCard(env, row, prof, o, L) {
     if (off.includes("off:link_card")) return "";
     const game = row.game ?? folderGame(row.key), named = game && o.name.toLowerCase().startsWith(String(game).toLowerCase());
     const strip = prof && !off.includes("off:card_banner") ? await stripOf(env, row, prof, o.origin, L) : { path: "" };
-    return cardTag({ title: o.name, about: row.about, who: prof ? prof.name || prof.handle : "", game: named ? "" : game, length: clipLength(row.dur), fps: fastFps(row.fps), color: prof ? pageColours(prof, false).main : "",
-      face: prof && prof.avatar ? `${o.origin}/u/${prof.handle}/avatar.jpg?v=${prof.avatar}` : "", strip: strip.path && o.origin + strip.path, named: strip.named, video: o.video, picture: o.picture, page: prof ? `${o.origin}/u/${prof.handle}` : "", origin: o.origin, hide: !prof ? 0 : Number(prof.linkcard) === LINKCARD.basic ? BASIC_HIDE : prof.cardhide });
+    const basic = !!prof && Number(prof.linkcard) === LINKCARD.basic, own = prof && !basic ? await L.button(env, prof, L) : null;
+    return cardTag({ own, title: o.name, about: row.about, who: prof ? prof.name || prof.handle : "", game: named ? "" : game, length: clipLength(row.dur), fps: fastFps(row.fps), color: prof ? pageColours(prof, false).main : "",
+      face: prof && prof.avatar ? `${o.origin}/u/${prof.handle}/avatar.jpg?v=${prof.avatar}` : "", strip: strip.path && o.origin + strip.path, named: strip.named, video: o.video, picture: o.picture, big: o.video ? 0 : o.size, watch: o.watch, page: prof ? `${o.origin}/u/${prof.handle}` : "", origin: o.origin, hide: !prof ? 0 : basic ? BASIC_HIDE : prof.cardhide });
   } catch (e) {
     console.log("link card:", e && e.message);
     return "";   // the og: card stays

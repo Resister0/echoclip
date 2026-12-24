@@ -12,11 +12,7 @@
 // path = [folder, button, button]. ["info", text] = a line on its own, ["para", text] = a bigger one,
 // ["game", name, [Record?, Own folder?]], ["usage", [name, size, share]...]. Brought up to date on 23 Dec 2026 (the rows
 // settings.rs shows on Windows after a fresh install, signed out).
-// Rows in soon(...) come with Stable 2.0.61: they show once the preview in index.html has the class "next"
-// (class="ui app fill next"), which also puts Community in its sidebar. Then soon() and the "now" rows can go.
 window.ECHO_SET = (() => {
-const next = typeof document !== "undefined" && !!document.querySelector(".app.next");
-const soon = (...rows) => next ? rows : [], now = (...rows) => next ? [] : rows;
 const SIGN = [
   ["btn", "Sign in to Echo Cloud", "5 GB free. No password needed.", ["Continue with Discord", "Sign in with email"]],
   ["btn", "Echo Premium", "More room: 250 GB, 500 GB or 1 TB.", "See plans"],
@@ -30,11 +26,11 @@ const CAPTURE = [
     "About 30-40% smaller at the same quality. May not play in Discord.",
     "The smallest files at the same quality. Needs a Radeon RX 7000 / GeForce RTX 40 or newer.",
   ]]],
-  // 1.4 GB = the longest clip key (3 minutes) at 33 Mbps with 7 sound tracks
-  ...soon(["seg", "Keep the replay buffer in", "Echo writes to your drive while it records and deletes what's too old for a clip. With Memory, Echo uses up to 1.4 GB more RAM while it records, going by your longest clip key (3m).", [["Drive", "Memory"], 0, [
-    "Echo writes to your drive while it records and deletes what's too old for a clip. With Memory, Echo uses up to 1.4 GB more RAM while it records, going by your longest clip key (3m).",
-    "Writes to your drive only when you save a clip. With Memory, Echo uses up to 1.4 GB more RAM while it records, going by your longest clip key (3m).",
-  ]]]),
+  // 1.0 GB = the longest clip key (3 minutes) at 20 Mbps average with 7 sound tracks (diskcheck.rs buffer_size)
+  ["seg", "Keep the replay buffer in", "Echo writes to your drive while it records and deletes what's too old for a clip. With Memory, Echo uses up to 1.0 GB more RAM while it records, going by your longest clip key (3m).", [["Drive", "Memory"], 0, [
+    "Echo writes to your drive while it records and deletes what's too old for a clip. With Memory, Echo uses up to 1.0 GB more RAM while it records, going by your longest clip key (3m).",
+    "Writes to your drive only when you save a clip. With Memory, Echo uses up to 1.0 GB more RAM while it records, going by your longest clip key (3m).",
+  ]]],
   ["info", "Editor exports and Discord-size copies are always H.264."],
 ];
 const TABS = ["For your clip hotkeys and the replay buffer.", "For the Record button. Longer recordings can use a higher frame rate and bitrate."];
@@ -51,11 +47,9 @@ return {
     ["Microphone"],
     ["hk", "Mute mic", "Turns your mic off / on in recordings. A popup shows if it's on or off.", [[]]],
     ["hk", "Push-to-talk key", "Turn on Push-to-talk under Audio to use it. Use a single key or mouse button (e.g. V, Caps Lock, Mouse 4)", [[]]],
-    ...soon(
-      ["Voice"],
+    ["Voice"],
       ["sw", "Echo Clip It", "Say \"Echo clip it\" or \"Echo clip that\" to save a clip, as if you pressed your clip key. It works in the background and in VR, also when your voice isn't recorded in clips. The first time, Echo downloads a small speech model (~45 MB). It uses a little processor time while you talk.", 0],
       ["btn", "Echo Clip It test", "Say \"Echo clip it\" or \"Echo clip that\" during the 5 seconds. Nothing is saved.", "Test voice"],
-    ),
     ["Echo's window and privacy"],
     ["hk", "Show / hide Echo", "Shows Echo over your game or hides it in the tray", [[]]],
     ["hk", "Privacy", "Pauses recording and empties the replay buffer. Use it before you type a password, for example. Press it again to resume recording.", [[]]],
@@ -93,7 +87,7 @@ return {
     ["Recording"],
     ["info", "Used by the Record button. If these settings differ from the Clipping settings, the recorder restarts when you press Record or Stop. That takes about a second. Your clip keys keep working while it records, but the replay buffer is empty after Stop."],
     ["sw", "Record whole games", "Record starts by itself when a game opens and saves when the game closes.", 0],
-    ...soon(["sel", "Wait before recording", "Games you close before then aren't recorded.", [["No wait", "30 seconds", "1 min", "2 min", "5 min"], 0], ["Needs Record whole games", "Record whole games"]]),
+    ["sel", "Wait before recording", "Games you close before then aren't recorded.", [["No wait", "30 seconds", "1 min", "2 min", "5 min"], 0], ["Needs Record whole games", "Record whole games"]],
     ["seg", "Resolution", "Echo never enlarges the picture", [["Native", "1440p", "1080p", "720p"], 0]],
     ["seg", "Frame rate", "", [["30", "60", "120", "144", "165", "240"], 1]],
     ["num", "Custom frame rate", "Any frame rate from 10 to 360. Your monitor and graphics card have to keep up.", ["60"]],
@@ -135,12 +129,11 @@ return {
   ], "Clips also keep your mic and each app on separate tracks. Press U in the editor to split them. Any microphone works."],
   games: ["Games", "Choose which games Echo records and which get their own folder. A game shows up here after you've played it with Echo running.", [
     ["When to record"],
-    ...now(["seg", "What Echo records", "Always ready to clip, even on the desktop without a game open.", [["Desktop + games", "Games + voice calls", "Games only"], 0]]),
-    ...soon(["seg", "What Echo records", "Always ready to clip. Your desktop is recorded too, and Echo writes to your drive the whole time. Memory instead of the drive is under Settings › Quality. Echo then uses up to 1.4 GB more RAM.", [["Desktop + games", "Games + voice calls", "Games only"], 0, [
-      "Always ready to clip. Your desktop is recorded too, and Echo writes to your drive the whole time. Memory instead of the drive is under Settings › Quality. Echo then uses up to 1.4 GB more RAM.",
+    ["seg", "What Echo records", "Always ready to clip. Your desktop is recorded too, and Echo writes to your drive the whole time. Memory instead of the drive is under Settings › Quality. Echo then uses up to 1.0 GB more RAM.", [["Desktop + games", "Games + voice calls", "Games only"], 0, [
+      "Always ready to clip. Your desktop is recorded too, and Echo writes to your drive the whole time. Memory instead of the drive is under Settings › Quality. Echo then uses up to 1.0 GB more RAM.",
       "Records while a game is open or you're in a voice call (Discord, TeamSpeak, Teams, WhatsApp…). The desktop alone isn't recorded, and less is written to your drive.",
       "Records only while a game is open, so less is written to your drive. Starts a few seconds after the game appears.",
-    ]]]),
+    ]]],
     ["seg", "While a game is open", "Records everything on the monitor, including Discord and other windows on top. If you switch away from the game, your desktop is in the clip too.", [["Whole monitor", "Only the game window"], 0, [
       "Records everything on the monitor, including Discord and other windows on top. If you switch away from the game, your desktop is in the clip too.",
       "Records only the game window while a game is open. Overlays on top stay out of the clip. Switching takes a few seconds and empties the replay buffer.",
@@ -181,7 +174,7 @@ return {
     ["sw", "Steam achievements", "Works with any Steam game. Reads the achievements Steam keeps on this PC.", 0, ["Auto-clips are off", "Auto-clips"]],
     ["sw", "When you shout", "Listens for a sudden yell or big laugh in your mic while any game is open. A muted mic never counts.", 0, ["Auto-clips are off", "Auto-clips"]],
     ["sw", "Rob Run", "Reads the game's log file. Moments are only marked unless you change \"In this game\" below.", 0, ["Auto-clips are off", "Auto-clips"]],
-    ...soon(["sw", "Valorant", "Echo finds your kills in the kill list of its own recording. It reads nothing from the game itself.", 0, ["Auto-clips are off", "Auto-clips"]]),
+    ["sw", "Valorant", "Echo finds your kills in the kill list of its own recording. It reads nothing from the game itself.", 0, ["Auto-clips are off", "Auto-clips"]],
   ], "A clip is never longer than your replay buffer (your longest hotkey)."],
   storage: ["Clips & Storage", "Where clips are saved and how much space they may use.", [
     ["What's using space"],
@@ -201,7 +194,7 @@ return {
     ["sel", "Copy button copies", "Clips over this size are copied as a smaller version, and the original stays as it is. To pick a size each time, use the small arrow next to Copy or Ctrl+click.", [["Full size", "Discord Free", "Nitro Basic", "Nitro", "Custom"], 0]],
     ["num", "Discord limits (MB)", "Free / Nitro Basic / Nitro / Custom. Change them if Discord changes its limits.", ["20", "50", "1000", "100"]],
     ["sel", "Watermark", "An animated Echo logo in the bottom-right corner of editor exports, Discord-size copies, montages, GIFs and share link pages. Recorded clips and full-size copies don't get it.", [["Echo · echoclip.link", "Echo", "Off"], 0]],
-    ...soon(["sel", "Watermark size", "On small copies it never gets too small to read.", [["50%", "75%", "100%", "125%", "150%"], 2]]),
+    ["sel", "Watermark size", "On small copies it never gets too small to read.", [["50%", "75%", "100%", "125%", "150%"], 2]],
     ["Bring in clips from other apps"],
     ["btn", "Import old clips", "Copies clips from Medal, SteelSeries Moments, Outplayed or any folder. They keep their game folders and dates. Your old app's files stay as they are. If you import again, only new clips are added.", "Choose folder…"],
   ]],
@@ -213,7 +206,7 @@ return {
     ["sw", "Free up space after uploading", "Removes clips from this PC after they've been uploaded automatically. They stay in your library and play from the cloud. Echo Cloud keeps a smaller copy.", 0],
     ["Share links"],
     ["sel", "Share links expire", "How long a new share link works. Anyone with the link can open the clip.", [["Never", "After 1 day", "After 7 days", "After 14 days", "After 30 days"], 0]],
-    ["sw", "Watermark on share links", "Shows the Echo logo over the video on the share page and on the preview picture in Discord. Pick its style under Clips & Storage.", 1],
+    ["sw", "Watermark on share links", "Shows the Echo logo over the video on the share page and on the preview picture in Discord. Pick its style and size under Clips & Storage.", 1],
     ["sw", "Copy the link after uploading", "Copies the share link when you upload a clip yourself", 0],
     ["sel", "Upload speed", "Uploads and share links never use more than this. A lower limit helps if games or calls lag while a clip uploads.", [["Unlimited", "100 Mbit/s", "50 Mbit/s", "25 Mbit/s", "10 Mbit/s", "5 Mbit/s"], 0]],
     ["Your other PCs"],
@@ -223,13 +216,6 @@ return {
     ["val", "Not connected", "Add one or more clouds. New clips go to the one with the most free space. Filen has 10 GB free, MEGA 20 GB and Google Drive 15 GB (or your Google One space). You can also use your own server or NAS.", [""]],
     ["btns", "Add a cloud", "You can add several accounts, even two from the same service", [["Filen", "pri"], "Google Drive", "MEGA", "pCloud", "Own server…"]],
   ], "\"Free up space on this PC\" in a clip's cloud menu keeps the clip only in the cloud. It stays in your library with a cloud badge and plays from the cloud. Echo downloads it again when you edit it."],
-  // with Community on it isn't in the sidebar: it opens from the picture in the top bar
-  profile: ["Echo Profile", "Your free Echo account. It's the same one as in Settings > Cloud.", [
-    ["Sign in"],
-    ...SIGN,
-    ["para", "Your own page at echoclip.link/u/yourname with your name, a picture, a short bio and up to 6 clips."],
-    ["val", "Sign in to set up your page", "Use Discord or your email above.", [""]],
-  ]],
   community: ["Community", "", [
     [""],
     ["sw", "Show Community on Home", "Shows clips from other players in the sidebar while Home is open. If you turn it off, your profile, posted clips, likes and follows stay.", 1],
@@ -270,12 +256,12 @@ return {
   ]],
   app: ["App Settings", "How Echo behaves on your PC. File: %APPDATA%\\EchoClip\\settings.json", [
     ["Starting and closing"],
-    ["sw", "Start with Windows", "Echo starts when you sign in and is ready to clip", 0],
+    ["sw", "Start with Windows", "Echo starts when you sign in and is ready to clip", 1],
     ["sw", "Start minimized", "Echo stays in the tray when it starts with your PC. Opening it yourself always shows the window.", 0, ["", "Start with Windows"]],
     ["sw", "Close to tray", "The X button hides Echo and recording goes on. To quit, use the tray icon.", 1],
     ["sw", "Open maximized", "Echo fills the screen each time it opens. When off, it opens as a window you can resize.", 1],
     ["sw", "Run as administrator", "Makes your Echo keys work in games that run as administrator. Windows asks when Echo restarts as administrator, but not when Echo starts with Windows.", 0],
-    ...soon(["sw", "Restart as administrator when needed", "Echo can't hear your keys in a game that runs as administrator. When you play one, Echo restarts with admin rights and stays in the tray. Windows asks first. The minutes before the restart can't be saved.", 0, ["Run as administrator is on", "!Run as administrator"]]),
+    ["sw", "Restart as administrator when needed", "Echo can't hear your keys in a game that runs as administrator. When you play one, Echo restarts with admin rights and stays in the tray. Windows asks first. The minutes before the restart can't be saved.", 0, ["Run as administrator is on", "!Run as administrator"]],
     ["While you play"],
     ["sw", "In-game popup", "Shows a small \"Clip saved\" notice while you play. Works in borderless and windowed games.", 1],
     ["sw", "Show in Discord", "Your Discord status shows \"Playing Echo\" and the game you're clipping, with a Get Echo button.", 1],
@@ -293,7 +279,7 @@ return {
     ["Help"],
     ["btn", "New to Echo?", "A quick tour of the most useful buttons.", "Show me around"],
     ["btn", "Report a problem or share an idea", "Your message goes straight to the person who makes Echo. Attaching Echo's log makes problems easier to find.", "Send feedback"],
-    ["btn", "Home tips", "Shows the \"Get started\" line on Home and the Echo Profile box in the sidebar again if you hid them.", "Show again"],
+    ["btn", "Echo Profile box", "Shows the Echo Profile box in the sidebar again if you hid it.", "Show again"],
     ["btn", "Welcome setup", "The quick setup shown on the first start", "Show again"],
     ["Troubleshooting"],
     ["btn", "Restart recorder", "", "Restart"],
@@ -301,7 +287,7 @@ return {
     ["btn", "Send log", "Uploads Echo's log and settings without passwords, keys and email addresses and copies a private link. Paste it into Discord for the person helping you. The link stops working after 14 days.", "Send log"],
     ["btn", "FPS test", "Measures how many FPS recording costs in your game. Open the game, click Start and allow the Windows prompt. Then switch to the game within 15 s and play normally for about a minute.", "Start"],
     ["About"],
-    ["btn", next ? "Echo 2.0.61" : "Echo 2.0.60", "Echo checks for updates by itself every few hours.", "Check for updates"],
+    ["btn", "Echo 2.0.62", "Echo checks for updates by itself every few hours.", "Check for updates"],
     ["btn", "Update channel", "Stable is the normal Echo everyone gets.", "Stable"],
     ["sw", "Update by itself", "Installs a new version a few hours after it's out. Echo waits until it's in the tray and no game, voice call or recording is running. It then restarts in the tray.", 1],
     ["sw", "Send anonymous performance numbers", "Sent with the update check: Echo's CPU and memory use, your PC's model names (processor, graphics card, RAM, system), your recording settings and a random install number. If something serious fails, a short error message without file names is added. Nothing about you is sent.", 1],

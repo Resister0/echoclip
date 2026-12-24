@@ -141,14 +141,10 @@ fn fix_maximized_overhang(app: &AppWindow) {
 /// Windows: Slint's window is created see-through (winit: DWM blur-behind with an empty region), so every spot Slint
 /// hasn't painted yet shows the DESKTOP - e.g. for ~80 ms where the video window was when E opens the editor (measured
 /// with ui.ps1 burst, reported: "flickers, shows my desktop background briefly"). Nothing needs see-through any more
-/// (winvideo set_behind is unused), so it's switched off: unpainted spots are black for a frame instead.
-/// ECHO_SEE_THROUGH=1 keeps the old behaviour.
+/// (the video window sits inside this one), so it's switched off: unpainted spots are black for a frame instead.
 #[cfg(windows)]
 fn no_see_through(app: &AppWindow) {
     use windows_sys::Win32::Graphics::Dwm::{DwmEnableBlurBehindWindow, DWM_BB_ENABLE, DWM_BLURBEHIND};
-    if std::env::var("ECHO_SEE_THROUGH").is_ok() {
-        return;
-    }
     let Some(hwnd) = hwnd_of(app).map(|h| h as windows_sys::Win32::Foundation::HWND) else { return };
     let bb = DWM_BLURBEHIND { dwFlags: DWM_BB_ENABLE, fEnable: 0, hRgnBlur: std::ptr::null_mut(), fTransitionOnMaximized: 0 };
     // SAFETY: Slint's own window handle and a struct that outlives the call.
@@ -271,6 +267,7 @@ pub fn wire(app: &AppWindow) {
             }
             "drag" => {
                 win.with_winit_window(|ww| {
+                    crate::uistall::mark("the window is moved");
                     let _ = ww.drag_window();
                 });
                 // Linux: compositor keeps the button release -> see end_grab()

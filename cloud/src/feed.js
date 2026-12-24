@@ -1,4 +1,5 @@
 // echoclip.link/clips, the cards of public clips, and what stands next to a clip on its own page.
+import { pageGame } from "./onegame.js";
 import { clipsCard, isDiscord } from "./linkpages.js";
 import { CARD_CSS, ago, clipCard, esc, face, href, many, nm, pic, short, titleOf } from "./clipcard.js";
 import { enough, find, gameIconOf, gameSize, games, list, talked, weekSize } from "./social.js";
@@ -110,7 +111,7 @@ const two = (talk, who) => (talk || who ? `<section class="cl-two${talk && who ?
 export async function clipsPage(req, env) {
   const u = new URL(req.url), sort = ["new", "top", "following"].includes(u.searchParams.get("sort")) ? u.searchParams.get("sort") : "";
   const q = String(u.searchParams.get("q") || "").trim().slice(0, 60);
-  const game = String(u.searchParams.get("game") || "").slice(0, 60), page = Math.max(1, Math.min(500, Math.round(Number(u.searchParams.get("p")) || 1)));
+  const game = await pageGame(env, String(u.searchParams.get("game") || "").slice(0, 60)), page = Math.max(1, Math.min(500, Math.round(Number(u.searchParams.get("p")) || 1)));
   // the clips themselves have to be read, the page comes without the rest when it can't be
   const extra = extras("/clips"), all = await extra("games", () => games(env), []);
   const none = `<div class="cl-empty"><p>No public clips here yet.</p><p>A share link stays private to the people who have it until you post it here.</p><p><a href="/links" data-show>Post a clip</a></p></div>`;
@@ -155,11 +156,11 @@ export async function clipsPage(req, env) {
   const html = `<!doctype html>
 <html lang="en" data-type="software" data-radius="round" data-ground="sage" data-buttons="arrow" data-motion><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>${esc(title)} - Echo</title><meta name="description" content="${desc}"><meta name="theme-color" content="#7c5cff">${index ? `<link rel="canonical" href="${u.origin}/clips">` : '<meta name="robots" content="noindex">'}
-<meta property="og:site_name" content="Echo"><meta property="og:title" content="${esc(title)}"><meta property="og:description" content="${desc}"><meta property="og:image" content="${u.origin}/og-card.jpg?v=2"><meta name="twitter:card" content="summary_large_image">${card}
+<meta property="og:site_name" content="Echo"><meta property="og:title" content="${esc(title)}"><meta property="og:description" content="${desc}"><meta property="og:image" content="${u.origin}/og-card.jpg?v=3"><meta name="twitter:card" content="summary_large_image">${card}
 <link rel="icon" href="/favicon.svg?v=2" type="image/svg+xml">
 ${HEAD}
 <script src="/say.js"></script>
-<style>${CSS}${CARD_CSS}${STAGE_CSS}</style></head><body>
+<link rel="stylesheet" href="/medal.css"><style>${CSS}${CARD_CSS}${STAGE_CSS}</style></head><body>
 ${HEADER}
 <main id="top" class="cl">${back}<div class="wrap">${main}<p class="cl-note">Clips are made public by the people who recorded them. <a href="/guidelines">Guidelines</a></p></div></main>
 ${FOOTER}

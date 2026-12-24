@@ -43,10 +43,17 @@ fn check() {
     let (buf, clips) = (r.buf_dir.clone(), r.clips_dir());
     let (Some(buf_free), Some(clips_free)) = (free_space(&existing(&buf)), free_space(&existing(&clips))) else { return };
     let (bs, cs) = (buf.to_string_lossy().into_owned(), clips.to_string_lossy().into_owned());
-    let need = buffer_need(cfg.buffer_seconds(), cfg.bitrate_mbps, if cfg.app_tracks { 7 } else { 3 });
+    let (secs, tracks) = (cfg.buffer_seconds(), if cfg.app_tracks { 7 } else { 3 });
     let other = if same_drive(&bs, &cs, buf_free, clips_free) { None } else { Some(clips_free) };
-    let w = warning(&drive_name(&bs, "The replay buffer's drive"), buf_free, need, other, &drive_name(&cs, "The drive with your clips"))
+    // what the buffer holds is its own room, or the warning came once it had filled up and went with every restart. A buffer
+    // in memory needs none (pieces on the drive = memory ran low or was refused)
+    let there = on_drive(&buf);
+    let need = if cfg.buffer_in == "memory" && there == 0 { 0 } else { buffer_need(secs, cfg.bitrate_mbps, tracks, &cfg.codec) };
+    let w = warning(&drive_name(&bs, "The replay buffer's drive"), buf_free + there, need, save_need(secs, cfg.bitrate_mbps, tracks), other, &drive_name(&cs, "The drive with your clips"))
         .unwrap_or_default();
+    if recorder_drive_stops(&cfg, buffer_need(secs, cfg.bitrate_mbps, tracks, &cfg.codec)) {
+        crate::popup::show("Your drive keeps stopping for seconds", "Settings › Quality: keep the replay buffer in memory", false, "");
+    }
     let old = std::mem::replace(&mut *WARN.lock().unwrap_or_else(|e| e.into_inner()), w.clone());
     if old != w {
         echo_core::recorder::log_line(&format!("disk: {}", if w.is_empty() { "enough room again".to_string() } else { w.clone() }));
@@ -57,8 +64,29 @@ fn check() {
     }
 }
 
+/// The drive stood still three times in an hour while Echo wrote its buffer there (drivestop.rs), and this PC has the
+/// memory to spare: worth a word, once. Echo doesn't switch by itself, it would take that memory without asking.
+fn recorder_drive_stops(cfg: &echo_core::settings::Settings, need: u64) -> bool {
+    use echo_core::recorder::membuf;
+    let room = membuf::ram().is_some_and(|(total, free)| has_room(need, total, free));
+    cfg.buffer_in != "memory" && room && echo_core::recorder::drivestop::hint_due()
+}
+
+/// memory for the buffer now, not only on paper: 3 GB stay free (below that the buffer goes back to the drive)
+fn has_room(need: u64, total: u64, free: u64) -> bool {
+    echo_core::recorder::membuf::fits(need, total) && free >= need + 3 * 1024 * 1024 * 1024
+}
+
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn memory_is_only_suggested_when_there_is_some() {
+        let gb = 1024 * 1024 * 1024u64;
+        assert!(super::has_room(gb, 16 * gb, 5 * gb));
+        assert!(!super::has_room(gb, 16 * gb, 3 * gb), "a game fills it");
+        assert!(!super::has_room(gb, 4 * gb, 4 * gb), "a small PC");
+    }
+
     #[test]
     fn a_missing_folder_asks_the_one_above() {
         let tmp = std::env::temp_dir();

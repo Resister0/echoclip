@@ -11,6 +11,9 @@
 //! dropped, so the list stays small. The first start with this Home marks everything older than a day as seen.
 //! A clip becomes seen by Keep, Delete, Next / → or by sending / editing / playing it.
 
+#[path = "home_later.rs"]
+pub mod later;
+
 use crate::library::{self, Clip, LibModel};
 use crate::{AppWindow, HomeState, Play};
 use slint::{ComponentHandle, Image, ModelRc, SharedString, VecModel};
@@ -64,7 +67,7 @@ thread_local! {
 }
 
 /// clips that arrive while you aren't paging: Home goes to the newest one
-const PAGING_QUIET: std::time::Duration = std::time::Duration::from_secs(60);
+pub const PAGING_QUIET: std::time::Duration = std::time::Duration::from_secs(60);
 
 fn secs(t: SystemTime) -> u64 {
     t.duration_since(UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0)
@@ -244,6 +247,7 @@ pub fn current(lib: &LibModel) -> Option<usize> {
 pub fn fill(a: &AppWindow, lib: &Rc<LibModel>, refill: Rc<dyn Fn()>) {
     // a slow Home (it felt laggy the first time after a while) shows in the log with where the time went
     let t0 = std::time::Instant::now();
+    later::fills(refill);
     //: the clips folder changed (Settings) -> its own seen state; this run's list starts over
     let root = lib.root().to_string_lossy().to_string();
     if ROOT.with(|r| *r.borrow() != root) {
@@ -266,7 +270,8 @@ pub fn fill(a: &AppWindow, lib: &Rc<LibModel>, refill: Rc<dyn Fn()>) {
         // new clips arrived (saved while Echo sat in the back): start at the newest one - was: the pager stayed
         // on the first one that came in ("3 of 3" = the oldest). Not while you are paging.
         let quiet = LAST_ACT.with(|t| t.get().is_none_or(|t| t.elapsed() > PAGING_QUIET));
-        let arrived = new_mode && quiet && !a.global::<Play>().get_inline_active() && keys.iter().any(|k| !prev_keys.contains(k));
+        let came = new_mode && keys.iter().any(|k| !prev_keys.contains(k));
+        let arrived = new_mode && later::now(came, !quiet || a.global::<Play>().get_inline_active());
         if ran_out || arrived {
             CUR.with(|c| c.borrow_mut().clear());
             CUR_POS.with(|p| p.set(0));
@@ -309,7 +314,7 @@ pub fn fill(a: &AppWindow, lib: &Rc<LibModel>, refill: Rc<dyn Fn()>) {
     h.set_dots(ModelRc::new(VecModel::from(dots)));
     let t1 = t0.elapsed();
     if let Some(i) = current(lib) {
-        details(a, lib, i, refill);
+        details(a, lib, i);
     }
     let t2 = t0.elapsed();
     shelves(a, lib);
@@ -322,13 +327,13 @@ pub fn fill(a: &AppWindow, lib: &Rc<LibModel>, refill: Rc<dyn Fn()>) {
     }
 }
 
-fn details(a: &AppWindow, lib: &LibModel, idx: usize, refill: Rc<dyn Fn()>) {
+fn details(a: &AppWindow, lib: &LibModel, idx: usize) {
     let c = lib.clip(idx);
     let h = a.global::<HomeState>();
     let probe = DET.with(|d| d.borrow().get(&c.path).cloned());
     let local = c.cloud.is_none() || c.path.exists();
     if probe.is_none() && local {
-        start_probe(c.path.clone(), refill);
+        start_probe(c.path.clone());
     }
     let waiting = probe.is_none() && local;
     let p = probe.flatten();
@@ -393,11 +398,10 @@ fn codec_text(c: &str) -> String {
     }
 }
 
-fn start_probe(path: PathBuf, refill: Rc<dyn Fn()>) {
+fn start_probe(path: PathBuf) {
     if !PROBING.with(|p| p.borrow_mut().insert(path.clone())) {
         return;
     }
-    REFILL.with(|r| *r.borrow_mut() = Some(refill));
     std::thread::spawn(move || {
         // looked up here, not on the UI thread: the first lookup runs 'ffmpeg -version' (200-300 ms on Home's first fill)
         let Some(ff) = crate::sheets::ffmpeg() else {
@@ -435,16 +439,9 @@ fn start_probe(path: PathBuf, refill: Rc<dyn Fn()>) {
             DET.with(|d| d.borrow_mut().insert(path.clone(), found));
             PROBING.with(|p| p.borrow_mut().remove(&path));
             // fill Home again (the details show up); only if Home still shows this clip is not checked: a refill is cheap
-            if let Some(f) = REFILL.with(|r| r.borrow().clone()) {
-                f();
-            }
+            later::fill();
         });
     });
-}
-
-thread_local! {
-    /// fills Home again after a probe (set by the last fill that started one)
-    static REFILL: RefCell<Option<Rc<dyn Fn()>>> = const { RefCell::new(None) };
 }
 
 /// "Your games": every top folder with clips (the library's FOLDERS list), the most recently played first, each with
@@ -729,9 +726,10 @@ pub mod clip {
             }
         });
         let w = a.as_weak();
-        g.on_wide(move |px| {
+        g.on_wide(move |px, round| {
             if let Some(a) = w.upgrade() {
-                go(Do::Wide((px * a.window().scale_factor()) as u32));
+                let real = a.window().scale_factor();
+                go(Do::Wide((px * real) as u32, (round * real) as u32));
             }
         });
     }
@@ -1289,7 +1287,7 @@ pub mod clip {
 /// "Do you want Community in Echo?" over Home, once, for people who had Echo before it. community/choice.rs decides when.
 pub mod choice {
     use crate::community::{choice, mode};
-    use crate::{AppWindow, Ch, Dlg, DropG, Ecm, Ed, Play, Po, Shots, Su, Tidy, Tour, Upd, S};
+    use crate::{AppWindow, Ch, Dlg, DropG, Ecm, Ed, Play, Po, Shots, Su, Tour, Upd, S};
     use slint::ComponentHandle;
     use std::cell::Cell;
 
@@ -1297,6 +1295,8 @@ pub mod choice {
         static CALM: Cell<u32> = const { Cell::new(0) };
         /// what the open setup knew about it
         static OFFERED: Cell<bool> = const { Cell::new(false) };
+        /// and how many games its Auto-clips step has (Valorant comes with the server's answer)
+        static GAMES: Cell<usize> = const { Cell::new(0) };
         /// "What's new" had its turn at this start
         static NEWS: Cell<bool> = const { Cell::new(false) };
     }
@@ -1349,7 +1349,7 @@ pub mod choice {
             game: !a.get_rec_game().is_empty(),
             playing: open && !play.get_paused(),
             other: su.get_open() || su.get_pick_open() || a.global::<Tour>().get_step() >= 0 || upd.get_on() && upd.get_btn() == "Got it"
-                || a.global::<Dlg>().get_open() || a.global::<Ed>().get_open() || a.global::<Tidy>().get_open() || a.global::<Po>().get_step() > 0
+                || a.global::<Dlg>().get_open() || a.global::<Ed>().get_open() || a.global::<Po>().get_step() > 0
                 || open && (!play.get_inline() || play.get_full()) || !NEWS.with(|n| n.get()) || a.global::<S>().get_listening() || a.global::<Ecm>().get_open()
                 || a.global::<Shots>().get_view_open() || a.global::<DropG>().get_on() || crate::over::any_menu(a),
         }
@@ -1359,8 +1359,12 @@ pub mod choice {
     pub fn beat(a: &AppWindow) {
         let offered = mode::offered();
         // the server's answer came while the setup is open: its step comes too
-        if a.global::<Su>().get_open() && OFFERED.with(|o| o.replace(offered)) != offered {
-            crate::setup::redraw();
+        if a.global::<Su>().get_open() {
+            let games = crate::autopick::offered().count();
+            let (o, g) = (OFFERED.with(|o| o.replace(offered)) != offered, GAMES.with(|g| g.replace(games)) != games);
+            if o || g {
+                crate::setup::redraw();
+            }
         }
         if !offered || a.global::<Ch>().get_open() {
             return;

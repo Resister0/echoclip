@@ -44,7 +44,7 @@ pub fn health(r: &'static echo_core::recorder::Recorder, clips: &Path) -> (Optio
     let (age, free, at) = *HEALTH.lock().unwrap_or_else(|e| e.into_inner());
     if at.is_none_or(|t| t.elapsed() >= Duration::from_secs(4)) && !HEALTH_BUSY.swap(true, Ordering::Relaxed) {
         let clips = clips.to_path_buf();
-        std::thread::spawn(move || {
+        let started = std::thread::Builder::new().spawn(move || {
             let age = r.buffer_age();
             #[cfg(windows)]
             let free = echo_core::winutil::disk_free(&clips.to_string_lossy());
@@ -53,37 +53,20 @@ pub fn health(r: &'static echo_core::recorder::Recorder, clips: &Path) -> (Optio
             *HEALTH.lock().unwrap_or_else(|e| e.into_inner()) = (age, free, Some(std::time::Instant::now()));
             HEALTH_BUSY.store(false, Ordering::Relaxed);
         });
+        if let Err(e) = started {
+            not_measured(&e);
+        }
     }
     (age, free)
 }
 
-/// start a program that ends by itself (xdg-open, a file manager call…) and wait for it on a thread, so it
-/// doesn't stay behind as a zombie process
-#[allow(dead_code)] // the callers are Linux-only
-pub fn spawn_reaped(c: &mut std::process::Command) {
-    if let Ok(mut ch) = c.spawn() {
-        std::thread::spawn(move || {
-            let _ = ch.wait();
-        });
-    }
-}
-
-/// Echo's shared_clips() is not empty (shared.json + links that still work) - asked again only when one of the
-/// two files changed or a minute went by (links expire), not on every Home fill
-pub fn shared_any(clips: &Path) -> bool {
-    type Stamp = Option<(Option<std::time::SystemTime>, u64)>;
-    thread_local! {
-        static SHARED: std::cell::RefCell<Option<([Stamp; 2], std::time::Instant, bool)>> = const { std::cell::RefCell::new(None) };
-    }
-    let th = clips.join(".thumbs");
-    let stamp = |n: &str| std::fs::metadata(th.join(n)).ok().map(|m| (m.modified().ok(), m.len()));
-    let key = [stamp("shared.json"), stamp("links.json")];
-    if let Some(v) = SHARED.with(|s| s.borrow().as_ref().filter(|x| x.0 == key && x.1.elapsed() < Duration::from_secs(60)).map(|x| x.2)) {
-        return v;
-    }
-    let v = crate::rec_core::rec().is_some_and(|r| !r.shared_clips().is_empty());
-    SHARED.with(|s| *s.borrow_mut() = Some((key, std::time::Instant::now(), v)));
-    v
+/// The PC is out of resources and gave no thread (Windows error 1450). This runs on the window's thread every 4 s, and the crash Rust makes of
+/// that by default ended all of Echo, the recording too (two Windows 11 PCs, 21-23 December 2026). The old numbers stay, and it's asked again
+/// in 4 s.
+fn not_measured(e: &std::io::Error) {
+    HEALTH.lock().unwrap_or_else(|x| x.into_inner()).2 = Some(std::time::Instant::now());
+    HEALTH_BUSY.store(false, std::sync::atomic::Ordering::Relaxed);
+    echo_core::hiccups::note("thread", 1, 0, echo_core::recorder::log_line, || format!("this PC gives Echo no new thread ({e})")); // English for everybody
 }
 
 /// the clips folder is read on a worker at start. Small libraries are back within `wait` (the window then
@@ -175,4 +158,21 @@ pub fn disk_tick(a: &AppWindow, lib: &std::rc::Rc<crate::library::LibModel>, roo
             }
         },
     );
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::sync::atomic::Ordering;
+
+    #[test]
+    fn without_a_thread_the_numbers_stay_and_it_asks_again_later() {
+        *HEALTH.lock().unwrap() = (Some(2.0), 7, None);
+        HEALTH_BUSY.store(true, Ordering::Relaxed);
+        not_measured(&std::io::Error::from_raw_os_error(11));
+        assert!(!HEALTH_BUSY.load(Ordering::Relaxed), "or it would never be measured again");
+        let (age, free, at) = *HEALTH.lock().unwrap();
+        assert_eq!((age, free), (Some(2.0), 7));
+        assert!(at.is_some_and(|t| t.elapsed() < Duration::from_secs(4)), "not twice a second");
+    }
 }

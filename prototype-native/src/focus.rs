@@ -2,7 +2,7 @@
 //! Echo's key handlers sat on the document, so Ctrl+F / Ctrl+A / Esc / Space / Del kept working after any of those.
 //! In Slint the focus stays on the hidden or destroyed item and every key is dropped until the next click.
 use crate::navstep::{Place, Trail};
-use crate::{AppWindow, Cc, Ch, Cm, Co, Dlg, Ecm, Ed, EdClips, Focus, Pg, Play, Po, SDrop, Shots, Su, Tidy, Tour, S};
+use crate::{AppWindow, Cc, Ch, Cm, Co, Dlg, Ecm, Ed, EdClips, Focus, Pg, Play, Po, SDrop, Shots, Su, Tour, S};
 use slint::{ComponentHandle, Model};
 use std::cell::RefCell;
 
@@ -12,7 +12,8 @@ thread_local! {
 
 /// Home's clip was loaded without anybody asking for it: Home keeps its keys, or the Community page over it
 pub fn home(a: &AppWindow) {
-    if a.global::<Co>().get_page().is_empty() {
+    // (the Storage window over it: it loads again when the small player there closes, maybe in the middle of a word typed in the search)
+    if !a.global::<Ecm>().get_open() && a.global::<Co>().get_page().is_empty() {
         a.invoke_focus_library();
     }
 }
@@ -22,7 +23,7 @@ pub fn under_community(a: &AppWindow) -> bool {
     a.get_view() == "home" && !a.global::<Co>().get_page().is_empty() && a.global::<Play>().get_inline()
 }
 
-/// focus whatever is on top now: dialog, tour, editor, Tidy, player, Settings, else the library / Home / Screenshots
+/// focus whatever is on top now: dialog, tour, editor, player, Settings, else the library / Home / Screenshots
 pub fn back(a: &AppWindow) {
     if a.global::<Dlg>().get_open() {
         a.invoke_focus_dialog();
@@ -39,8 +40,11 @@ pub fn back(a: &AppWindow) {
     } else if a.global::<Ed>().get_open() {
         // the editor keeps the player "open" but hidden: check it first ("Leave editor?" → Cancel)
         a.invoke_focus_editor();
-    } else if a.global::<Tidy>().get_open() {
-        a.invoke_focus_tidy();
+    } else if a.global::<Ecm>().get_open() {
+        // the Storage window lies over everything below: its small player closes while somebody types in its search box, and the
+        // letters must not reach the page behind (there K keeps and Delete deletes a clip)
+        let e = a.global::<Ecm>();
+        e.set_refocus(e.get_refocus() + 1);
     } else if a.get_player_open() && !under_community(a) {
         a.invoke_focus_player();
     } else if a.global::<Pg>().get_open() && (a.get_view() == "settings" || a.get_view() == "home" && !a.global::<Co>().get_page().is_empty()) {
@@ -74,6 +78,7 @@ fn shut(a: &AppWindow) -> bool {
     } else if a.global::<Su>().get_open() {
         let su = a.global::<Su>();
         su.set_step((su.get_step() - 1).max(0));
+        su.set_tops(su.get_tops() + 1); // the page before opens at its top
     } else if post.get_step() > 0 {
         post.invoke_act(if post.get_step() == 2 && !post.get_only_words() { "back" } else { "close" }.into(), 0);
     } else if a.global::<Shots>().get_view_open() {
@@ -87,9 +92,6 @@ fn shut(a: &AppWindow) -> bool {
         }
     } else if a.global::<Ecm>().get_open() {
         a.global::<Ecm>().set_open(false);
-        back(a);
-    } else if a.global::<Tidy>().get_open() {
-        a.global::<Tidy>().set_open(false);
         back(a);
     } else if play.get_full() {
         play.invoke_toggle_full();
@@ -125,12 +127,26 @@ pub fn step(a: &AppWindow, to_last: bool) {
             return crate::cloud_live::play_idx(i);
         }
     }
-    let there = |p: &Place| match p {
+    let Some(to) = TRAIL.with(|t| t.borrow_mut().step(to_last, |p| there(a, p))) else { return };
+    go(a, to);
+}
+
+/// the page that is open now
+pub fn here() -> Place {
+    TRAIL.with(|t| t.borrow().here())
+}
+
+/// can this page still be opened? (a folder may be gone, Community switched off)
+pub fn there(a: &AppWindow, p: &Place) -> bool {
+    match p {
         Place::Page(_) => a.global::<Co>().get_on(),
         Place::Clips(f) => a.get_nav().iter().any(|n| n.id == f.as_str()),
         _ => true,
-    };
-    let Some(to) = TRAIL.with(|t| t.borrow_mut().step(to_last, there)) else { return };
+    }
+}
+
+/// opens it, as a click in the sidebar does
+pub fn go(a: &AppWindow, to: Place) {
     match to {
         Place::Home => a.invoke_page("Home".into()),
         Place::Page(p) => crate::copy::home::again(a, &p),
@@ -144,7 +160,7 @@ pub fn step(a: &AppWindow, to_last: bool) {
     back(a);
 }
 
-/// `Focus.back()` from the .slint close paths (rename boxes, Tidy, screenshot viewer, Settings dropdown, filter search)
+/// `Focus.back()` from the .slint close paths (rename boxes, screenshot viewer, Settings dropdown, filter search)
 pub fn setup(app: &AppWindow) {
     let w = app.as_weak();
     app.global::<Focus>().on_back(move || {

@@ -31,8 +31,11 @@ export const personCard = (env, p, origin, c, L) => guarded("person", async () =
   return pageTag({ ...c, pics: strip.path ? [origin + strip.path] : [], face, color: pageColours(p, false).main });
 }, env);
 
+/// A card with Echo's own picture, for a page that is about nobody in particular
+export const echoCard = (env, origin, c) => guarded("echo", async () => pageTag({ ...c, pics: [`${origin}/og-card.jpg?v=3`] }), env);
+
 /// Community or a game's page: the pictures of its first clips
 export const clipsCard = (env, origin, { title, line, rows, path }) => guarded("clips", async () => {
   const pics = rows.filter((r) => r.thumb).slice(0, 3).map((r) => `${origin}/s/${r.id}.jpg`);
-  return pageTag({ pics: pics.length ? pics : [`${origin}/og-card.jpg?v=2`], title, line, buttons: [["Watch the clips", origin + path], ["Get Echo", `${origin}/download`]] });
+  return pageTag({ pics: pics.length ? pics : [`${origin}/og-card.jpg?v=3`], title, line, buttons: [["Watch the clips", origin + path], ["Get Echo", `${origin}/download?via=card`]] });
 }, env);

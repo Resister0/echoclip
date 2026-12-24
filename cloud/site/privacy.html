@@ -7,7 +7,7 @@
 <meta name="description" content="What data the Echo app and Echo Cloud collect, why, how long it's kept and your rights. Echo doesn't sell your data, show ads or use tracking cookies.">
 <meta name="robots" content="max-image-preview:large">
 <meta name="theme-color" content="#6a4cf5">
-<!-- seo: managed by cloud/site-src/seo.py, edit there -->
+<!-- edited by hand -->
 <link rel="canonical" href="https://echoclip.link/privacy">
 <meta property="og:url" content="https://echoclip.link/privacy">
 <meta property="og:title" content="Privacy policy - EchoClip">
@@ -15,7 +15,7 @@
 <meta property="og:site_name" content="Echo">
 <meta property="og:type" content="website">
 <meta property="og:locale" content="en_US">
-<meta property="og:image" content="https://echoclip.link/og-card.jpg?v=2">
+<meta property="og:image" content="https://echoclip.link/og-card.jpg?v=3">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
 <meta property="og:image:alt" content="Privacy policy - EchoClip">
@@ -35,7 +35,7 @@
 <link rel="stylesheet" href="/sub.css">
 <script>try{var t=localStorage.getItem("echo-theme");if(t)document.documentElement.dataset.theme=t}catch(e){}</script>
 <script src="/echo-head.js"></script>
-<script id="discord:component-embed" type="application/json">{"component":{"type":17,"accent_color":6966517,"components":[{"type":12,"items":[{"media":{"url":"https://echoclip.link/og-card.jpg?v=2"}}]},{"type":10,"content":"### Privacy policy - EchoClip\nWhat data the Echo app and Echo Cloud collect, why, how long it's kept and your rights. Echo doesn't sell your data, show ads or use tracking cookies."},{"type":1,"components":[{"type":2,"style":5,"label":"Download Echo","url":"https://echoclip.link/download"},{"type":2,"style":5,"label":"Community","url":"https://echoclip.link/clips"}]}]}}</script>
+<script id="discord:component-embed" type="application/json">{"component":{"type":17,"accent_color":6966517,"components":[{"type":12,"items":[{"media":{"url":"https://echoclip.link/og-card.jpg?v=3"}}]},{"type":10,"content":"### Privacy policy - EchoClip\nWhat data the Echo app and Echo Cloud collect, why, how long it's kept and your rights. Echo doesn't sell your data, show ads or use tracking cookies."},{"type":1,"components":[{"type":2,"style":5,"label":"Download Echo","url":"https://echoclip.link/download"},{"type":2,"style":5,"label":"Community","url":"https://echoclip.link/clips"}]}]}}</script>
 </head>
 <body>
 <header class="nav">
@@ -66,7 +66,7 @@
 <main id="top" class="sub sub--privacy">
 <article class="doc">
   <h1>Privacy Policy</h1>
-  <p class="updated">Last updated: 23 December 2026</p>
+  <p class="updated">Last updated: 24 December 2026</p>
 
   <p>This page says what data Echo collects, why, how long it is kept and who sees it. It covers the Echo app, Echo Cloud, the website
     echoclip.link and the Echo Discord server. Echo is the data controller, which means we decide how this data is used and answer for it.
@@ -107,9 +107,12 @@
     <li>your recording settings: resolution, frame rate, encoder and how sound is recorded, and whether clips play back on the graphics card;</li>
     <li>a short error message if the video encoder didn't start, and timings if a recording stuttered;</li>
     <li>that Echo crashed, if it did;</li>
+    <li>whether Community is switched on, off or not chosen yet;</li>
+    <li>whether Echo starts with your PC, and how many clips were saved and how many couldn't be, as two numbers;</li>
+    <li>once, that a clip was saved on a later day than the day you set Echo up. That's how we see whether new people keep using it;</li>
     <li>a random install number that Echo made up. It says nothing about you or your PC. It is only used to count a PC once, and we store it only as part of a scrambled code.</li>
   </ul>
-  <p><b>Serious errors.</b> If Echo can't record, can't save a clip, can't start its player or crashed, it sends one short message: what failed, the error text without
+  <p><b>Serious errors.</b> If Echo can't record, can't save a clip or saves one that is broken, can't start its player or crashed, it sends one short message: what failed, the error text without
     file, folder and clip names, Echo's version, your system version and your graphics card. The same error is sent at most once a day.</p>
   <p>None of this holds your name, your PC's name, your files or your games. You can turn off the performance numbers and the error messages in <b>Settings → App Settings → "Send anonymous performance numbers"</b>. The update check then sends only the first list above.</p>
   <p>With each check we note the country, as Cloudflare reports it. To count each PC once we keep a scrambled code for 15 days, made from the install number, or from your IP address if there is no install number.
@@ -132,35 +135,36 @@
     <tr><td>Sign-in codes</td><td>To check that the email address is yours</td><td>They work for 10 minutes, or 15 for a new address</td></tr>
     <tr><td>Sign-ins (only as a scrambled code) and when they were last used</td><td>To keep you signed in</td><td>Until you sign out, or 180 days without use</td></tr>
     <tr><td>Your Discord ID and name, if you link Discord or sign in with it. When you sign in, Discord also tells us your email address there</td><td>To sign you in, show your Discord roles as badges, and give you roles in the Echo Discord, where others can see them</td><td>Until you unlink Discord or delete the account</td></tr>
-    <tr><td>Your clips, their names and sizes, thumbnails, a fingerprint of each file, and when a clip was last watched</td><td>To store them, copy them to your PCs and play your links</td><td>Until you delete them or the account, or your plan ends and they don't fit (see the <a href="/terms">terms</a>)</td></tr>
+    <tr><td>Your clips, their names and sizes, thumbnails, a fingerprint of each file, and when a clip was last watched</td><td>To store them, copy them to your PCs and play your links</td><td>Until you delete them or the account, or your plan ends or gets smaller and they don't fit (see the <a href="/terms">terms</a>). A clip you delete can be restored for 14 days on <a href="/settings#deleted">your account page</a>, where you can also delete it at once</td></tr>
     <tr><td>The names and icons of games you have clips of</td><td>To show the right icon with your clips</td><td>Until you delete the account</td></tr>
     <tr><td>Share links: title, description, game, length, views, and the name, password or limits you set</td><td>So the link works the way you set it</td><td>Until the link expires, or you delete the link, the clip or the account</td></tr>
+    <tr><td>Albums: which share links are on it, who added them, and the name, password or picture you set</td><td>So one link shows the clips of several people. Everybody with the link sees the clips and the profile names of the people who added them</td><td>Until you take the clip off, or the album, the link or the account is deleted</td></tr>
     <tr><td>Your profile: name, @name, bio, pictures, colours, song, PC setup, pinned clips, badges, and who you follow</td><td>To show your page</td><td>Until you delete the profile or the account</td></tr>
     <tr><td>Public clips, likes, comments, wall messages and people you block</td><td>To run the Community, and keep people you block away from you</td><td>Until you remove them, or delete the profile or the account</td></tr>
-    <tr><td>Your plan, its dates, the storage you use, and Polar's number for your subscription</td><td>To give you the right space and extras</td><td>Until you delete the account</td></tr>
+    <tr><td>Your plan, how often you pay for it, its dates, the storage you use, and Polar's number for your subscription</td><td>To give you the right space and extras</td><td>Until you delete the account</td></tr>
     <tr><td>Plan payments: amount, date, your account, and your email address as a scrambled code</td><td>To give your profile its badge</td><td>Until you delete the account</td></tr>
     <tr><td>Tips: amount, date, PayPal's payment number, and your account if you were signed in</td><td>To show you what you paid, and for the badge</td><td>Until you delete the account or the tip is paid back. 180 days for a tip without an account</td></tr>
     <tr><td>Invites: your invite code, which account came with whose invite, and how many friends came</td><td>To give both of you the extra space, and to take it back if an invite was faked. We see who came with whose invite. The person who invited you only sees a number, never who came</td><td>Until one of the two accounts is deleted. The number of friends stays with yours. An invite that never counted goes after 60 days. Of a deleted account only the GB it got stays, in one total for everybody</td></tr>
     <tr><td>While an invite is open: on how many days the new account was used, the last of those days, whether it had a clip, and whether it comes from the same home as the person who invited it</td><td>To see when the invite counts. One from the same home is looked at by us first</td><td>Until it counts, 60 days at most</td></tr>
     <tr><td>When and how you first signed in on the website, and when you first opened and saved the Customize page</td><td>To see how many people use it</td><td>Until you delete the account</td></tr>
     <tr><td>Your IP address, next to a count of how often something was tried</td><td>To stop abuse, like floods of sign-in codes</td><td>Up to 3 days</td></tr>
-    <tr><td>A scrambled code of the network a new account was made from, and of the network you open or take an invite from</td><td>To keep it at one free account per person, and to notice invites from the same home</td><td>30 days. If many accounts come from one network, a note of that stays longer</td></tr>
+    <tr><td>A scrambled code of the network a new account was made from, and of the network you take an invite from or look at your own invite link from, on the website or in Echo</td><td>To keep it at one free account per person, and to notice invites from the same home</td><td>30 days. If many accounts come from one network, a note of that stays longer</td></tr>
     <tr><td>Server logs: errors, sign-ins, payments, and one in five requests with its address, time and country. Cloudflare may add the IP address</td><td>To find and fix problems</td><td>7 days</td></tr>
-    <tr><td>Backups of the data above, without your clips</td><td>To recover from a failure</td><td>Up to 30 days</td></tr>
+    <tr><td>Backups of the data above, without your clips. Once a week an encrypted copy is also kept on our own computer</td><td>To recover from a failure</td><td>Up to 30 days</td></tr>
   </table></div>
 
   <h2>The website</h2>
   <ul>
-    <li>There are no tracking cookies. We use one cookie: if you open a share link that has a password or a number of views, it remembers that for 6 hours.</li>
+    <li>There are no tracking cookies. On this website we use one cookie: if you open a share link that has a password or a number of views, or an album with a password, it remembers that for 6 hours.</li>
     <li>If you sign in, your browser keeps the sign-in in its own storage until you sign out. It also keeps choices like theme, language, volume and playback speed there, and a friend's invite code until you sign in.</li>
-    <li>We count page views, downloads, clicks on some buttons and which website sent people here, as daily totals. On the Echo Premium page we also count which plans and extras people look at.</li>
+    <li>We count page views, downloads, clicks on some buttons and which website, or which of our own pages and links, sent people here, as daily totals. On the Echo Premium page we also count which plans and extras people look at, roughly how long they stay, which kind of page they came from, how many press a plan and get to the payment page, and how many change their plan. These are daily totals too.</li>
     <li>To count each visitor once a day we use a scrambled code made from your IP address and browser. It is deleted after 2 days.</li>
   </ul>
 
   <h2>Share links</h2>
   <ul>
     <li>Anyone with the link can watch the clip and see its title, description, game and views, and your profile's name and picture if you have one. A normal link has a random code in it that can't be guessed. A name you choose yourself can be guessed.</li>
-    <li>When a link is posted in Discord or a similar app, that app loads the clip and what its card shows, and keeps its own copy for a while.</li>
+    <li>When a link is posted in Discord or a similar app, that app loads the clip and what its card shows, and keeps its own copy for a while. For each link we save when Discord first loaded its card, to count how many links end up there.</li>
     <li>A password you set is stored scrambled. We can't read it.</li>
     <li>The owner of a clip sees how often it was played per day and from which kind of site, such as Discord, Reddit or a search engine. The owner never sees who watched. These days are deleted after 90 days.</li>
   </ul>
@@ -170,9 +174,9 @@
     <li>A profile is optional and public. So are your public clips, your comments and your badges. Search engines can show them.</li>
     <li>On <a href="/settings">your account page</a> you choose whether people can find your profile in search, whether your page shows followers and views, whether you are named in follower lists, and who can comment on your clips or write on your wall.</li>
     <li>If you made your profile on or after 20 December 2026, you are named in the follower lists of people you follow until you turn that off. Older profiles are only named if they said yes.</li>
-    <li>Your invite link shows your name and picture to whoever opens it. The badges for invited friends show how many came, never who.</li>
+    <li>If you have a profile, your invite link shows its name and picture to whoever opens it. Without a profile it only says that a friend invites them. The badges for invited friends show how many came, never who.</li>
     <li>A profile can have a song from Spotify, SoundCloud or YouTube. On the website its player loads from that site when you open the profile, and that site's own privacy policy applies. If you turn off "Play songs on profiles by themselves", it only loads when you press play. Spotify always waits for a press.</li>
-    <li>Community inside the Echo app is off until you turn it on. While it is on and you have Home or a Community page open, Echo asks our server for the clips, games, pictures and people it shows, and for news on your own clips if you are signed in. We don't save what you looked at, except that playing a clip counts as a view. Which games you clip stays on your PC.</li>
+    <li>Community inside the Echo app is off until you turn it on. While it is on and you have Home or a Community page open, Echo asks our server for the clips, games, pictures and people it shows, and for news on your own clips if you are signed in. We don't save what you looked at, except that playing a clip counts as a view. We count how many people use it each day, as totals. To count each person once a day we use a scrambled code made from your IP address or your account. It is deleted after 2 days. Which games you clip stays on your PC.</li>
   </ul>
 
   <h2>Reports and moderation</h2>
@@ -185,6 +189,8 @@
   <h2>The Echo Discord server</h2>
   <p>If you join our Discord server, Discord's own privacy policy applies there. Our moderation bot checks new messages for spam and scams, and doesn't keep normal messages. When we work on a post in the bug or idea forum, the bot can fetch that post's newest messages for us. That copy is gone after about an hour at most.
     It keeps warnings (your Discord ID, the reason, who gave it and when), the last day you posted, and what it did when it stopped a likely scam, with a fingerprint of the picture. These have no fixed end date. You can email us to ask what it has about you.</p>
+  <p>When a support ticket is closed, the bot keeps a copy for 90 days: what you filled in, the messages with the names and small profile pictures of the people in the ticket, and pictures up to 8 MB. Videos and other files are only listed by name.
+    Only you and the Echo team can open the copy, with a button in Discord or, for the team, on our admin page. That page sets one cookie, which ends after two hours. If you want the copy gone sooner, ask us in a ticket or by email. The ticket's number, subject and your Discord name can stay in our database's own history for up to 30 more days. Tickets that were closed before 24 December 2026 are kept the same way, for 90 days from when the copy is made.</p>
 
   <h2>Who can see your data</h2>
   <ul>
@@ -216,7 +222,7 @@
 
   <h2>Deleting your data</h2>
   <ul>
-    <li><b>A clip or link</b>: delete it in Echo or on <a href="/links">My links</a>.</li>
+    <li><b>A clip or link</b>: delete it in Echo or on <a href="/links">My links</a>. Its links stop at once. The clip itself stays under <b>Deleted clips</b> on <a href="/settings#deleted">your account page</a> for up to 14 days, where only you see it and can delete it at once.</li>
     <li><b>Your profile</b>: deleting it removes your page, pictures, follows, likes, comments and wall, and takes your clips off the Community page. Your clips and share links stay.</li>
     <li><b>Your account</b>: delete it on <a href="/settings">your account page</a> or in Echo (<b>Settings → Cloud → Delete account</b>). Your clips, links, profile, comments and account data are deleted at once.</li>
   </ul>

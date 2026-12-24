@@ -18,8 +18,10 @@ mod swapend; // a clip changed (Replace trim) while its smaller copy was due
 #[path = "linkprog.rs"]
 mod linkprog; // a share link's copy in the progress boxes
 pub(super) use linkprog::LinkProg;
+pub use linkprog::{up_line, LINK_UP};
 #[path = "copyguess.rs"]
 mod copyguess; // is the smaller copy worth finishing?
+pub(super) use copyguess::keep_times;
 use copyguess::{copy_base, copy_limit, copy_room, guess_mark, marked, Guess, MIN_SAVING};
 
 /// Constant quality per encoder - picked from my measurements (looks the same
@@ -192,7 +194,7 @@ impl Recorder {
             if skip_enc(venc) || stop() { return false; }
             let plan = plan.as_ref().filter(|_| parts);
             let front = |spot: Option<(f64, f64)>| -> Option<Command> {
-            let mut c = ffmpeg();
+            let mut c = super::save::ffmpeg_copy();
             c.args(["-hide_banner", "-loglevel", "error", "-nostats", "-y"]);
             if vaapi { c.args(["-vaapi_device", &vaapi_device()?]); }
             if let Some((pre, _)) = hw { c.args(*pre); }
@@ -202,7 +204,7 @@ impl Recorder {
             match spot {
                 Some((t, len)) => c.args(["-ss", &format!("{t:.3}"), "-t", &format!("{len:.3}"), "-i"]).arg(&src).args(["-map", "0:v:0"]),
                 None => c.args(["-progress", "pipe:1", "-i"]).arg(&src).args(["-map", "0:v:0", "-map", "0:a:0?", "-c:a", "copy", "-sn", "-dn"]),
-            }.args(copyguess::keep_times());
+            }.args(keep_times());
             let mut vf: Vec<&str> = Vec::new();
             match hw {
                 Some((_, gpu_scale)) => if scale { vf.push(gpu_scale.as_str()); },
@@ -992,7 +994,7 @@ impl Recorder {
             Err(e) => return Err(e),                               // offline...: again later
         }
         let same = !swapend::changed(&job.path, &job.sig);
-        let small = if same { self.small_copy(&job.path, &job.rel, &|_, _| {}, &|| false, None, &mut None, false)? } else { None };
+        let small = if same { super::save::quietly(|| self.small_copy(&job.path, &job.rel, &|_, _| {}, &|| false, None, &mut None, false))? } else { None };
         let Some(small) = small else {
             // keep = on purpose (no gain / tiny); else the original stays for now and the daily sweep tries again
             let keep = same && self.orig_fmt(&job.path, &job.rel) == "keep";
@@ -1100,7 +1102,7 @@ impl Recorder {
             let hash = self.clip_hash(p, rel);
             // the cloud knows this clip's fingerprint: it must be this very clip
             if let Some(h) = i["hash"].as_str() { if hash.as_deref() != Some(h) { skipped += 1; continue; } }
-            let small = match self.small_copy(&path, rel, &|_, _| {}, &|| !calm(), None, &mut None, true) {
+            let small = match super::save::quietly(|| self.small_copy(&path, rel, &|_, _| {}, &|| !calm(), None, &mut None, true)) {
                 Ok(s) => s,
                 Err(_) => break,   // the PC got busy: next time
             };

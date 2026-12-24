@@ -36,14 +36,15 @@ function frame() {
 
 function reportCard(o) {
   // #staff: opening a clip to check it adds no view (player.js)
-  const link = esc(o.kind === "s" ? `/s/${o.target}#staff` : o.kind === "c" ? (o.wall ? `/u/${o.wall}#wall` : `/s/${o.on}#staff`) : `/u/${o.target}`);
+  const link = esc(o.kind === "s" ? `/s/${o.target}#staff` : o.kind === "c" ? (o.wall ? `/u/${o.wall}#wall` : `/s/${o.on}#staff`) : o.kind === "a" ? `/a/${o.target}` : `/u/${o.target}`);
   const thumb = o.kind === "s" ? (o.thumb && !o.hidden ? `<img src="/s/${esc(o.target)}.jpg" alt="" loading="lazy">` : "") : o.avatar ? `<img class="av" src="/u/${esc(o.target)}/avatar.jpg?v=${o.avatar}" alt="">` : "";
-  const name = o.kind === "s" ? `${esc(o.title || "Shared clip")}` : o.kind === "c" ? (o.wall ? `Comment on @${esc(o.wall)}'s wall` : `Comment under ${esc(o.clip || "a clip")}`) : `@${esc(o.target)}${o.title && o.title !== o.target ? ` (${esc(o.title)})` : ""}`;
-  const facts = [o.kind === "s" ? (o.type === "image" ? "picture" : "clip") : o.kind === "c" ? "comment" : "profile", o.kind === "s" && clock(o.dur), o.kind === "s" && o.exists && `${o.views} view${o.views === 1 ? "" : "s"}`, o.by && `by <a href="#" data-p="@${esc(o.by)}">@${esc(o.by)}</a>`, `last report ${ago(o.last)}`].filter(Boolean).join(" · ");
+  const name = o.kind === "s" ? `${esc(o.title || "Shared clip")}` : o.kind === "c" ? (o.wall ? `Comment on @${esc(o.wall)}'s wall` : `Comment under ${esc(o.clip || "a clip")}`) : o.kind === "a" ? `Album: ${esc(o.title || o.target)}` : `@${esc(o.target)}${o.title && o.title !== o.target ? ` (${esc(o.title)})` : ""}`;
+  const facts = [o.kind === "s" ? (o.type === "image" ? "picture" : "clip") : o.kind === "c" ? "comment" : o.kind === "a" ? `album, ${o.holds || 0} clip${o.holds === 1 ? "" : "s"}` : "profile", ...(o.clips || []).map((c, i) => `<a href="/s/${esc(c)}#staff" target="_blank" rel="noopener">clip ${i + 1}</a>`), o.kind === "s" && clock(o.dur), o.kind === "s" && o.exists && `${o.views} view${o.views === 1 ? "" : "s"}`, o.by && `by <a href="#" data-p="@${esc(o.by)}">@${esc(o.by)}</a>`, `last report ${ago(o.last)}`].filter(Boolean).join(" · ");
   const mine = o.taken && o.taken === me.name;
   const acts = !o.exists ? `<button data-a="dismiss">Close</button>`
     : o.kind === "c" ? `${o.hidden ? `<button data-a="showc">Bring back</button>` : `<button class="danger" data-a="hidec">Hide comment</button>`}<button data-a="dismiss">Nothing wrong</button>`
     : o.kind === "s" ? `${o.hidden ? `<button data-a="restore">Bring back</button>` : `<button class="danger" data-a="hide">Hide link</button>`}${full() ? `<button data-a="rmshare">Remove for good</button>` : ""}<button data-a="dismiss">Nothing wrong</button>`
+    : o.kind === "a" ? `${o.hidden ? `<button data-a="showa">Bring back</button>` : `<button class="danger" data-a="hidea">Take down</button>`}<button data-a="dismiss">Nothing wrong</button>`
     : `<button class="danger" data-a="clean">Clear parts</button>${full() ? `<button data-a="rename">Change @name</button><button data-a="rmprof">Remove profile</button>` : ""}<button data-a="dismiss">Nothing wrong</button>`;
   return `<div class="rep${o.urgent ? " urgent" : ""}" data-k="${o.kind}" data-t="${esc(o.target)}">
     <div class="pic">${thumb}</div><div class="in"><div class="hd"><span class="pill bad">${o.urgent ? "Urgent · " : ""}${o.n} report${o.n === 1 ? "" : "s"}</span><a href="${link}" target="_blank" rel="noopener">${name}</a>
@@ -55,14 +56,14 @@ function reportCard(o) {
 function reports() {
   const w = me.week || {}, list = me.open.filter((o) => filter === "all" || (filter === "mine" ? o.taken === me.name : o.kind === filter));
   $("#body").innerHTML = `<div class="nums"><div><b>${w.reports || 0}</b>reports in 7 days</div><div><b>${w.done || 0}</b>handled</div><div><b>${w.fine || 0}</b>were fine</div><div><b>${span(w.wait)}</b>average wait</div></div>
-    <div class="flt">${[["all", "All"], ["s", "Clips"], ["c", "Comments"], ["u", "Profiles"], ["mine", "Mine"]].map(([k, t]) => `<button aria-pressed="${k === filter}" data-f="${k}">${t}</button>`).join("")}</div>
+    <div class="flt">${[["all", "All"], ["s", "Clips"], ["c", "Comments"], ["a", "Albums"], ["u", "Profiles"], ["mine", "Mine"]].map(([k, t]) => `<button aria-pressed="${k === filter}" data-f="${k}">${t}</button>`).join("")}</div>
     ${list.length ? list.map(reportCard).join("") : `<div class="tile sub">${me.open.length ? "Nothing in this list." : "No open reports."}</div>`}`;
   document.querySelectorAll("[data-f]").forEach((b) => b.onclick = () => { filter = b.dataset.f; reports(); });
   document.querySelectorAll("[data-p]").forEach((a) => a.onclick = (e) => { e.preventDefault(); show(a.dataset.p); });
   document.querySelectorAll(".rep button[data-a]").forEach((b) => b.onclick = async () => {
     const box = b.closest(".rep"), kind = box.dataset.k, target = box.dataset.t, a = b.dataset.a, out = $(".msg", box);
     const o = me.open.find((x) => x.kind === kind && x.target === target);
-    if (a === "person") return show(kind === "s" ? `/s/${target}` : "@" + (kind === "c" ? o.by : target));
+    if (a === "person") return show(kind === "s" ? `/s/${target}` : "@" + (kind === "c" || kind === "a" ? o.by : target));
     if (ACT[a]) return ACT[a](target, load);
     const r = a === "take" ? await post("/mod/take", { kind, target, on: o.taken !== me.name }) : await post("/mod/dismiss", { kind, target });
     if (r) out.textContent = r; else load();
@@ -116,7 +117,7 @@ async function find() {
 // ----- handled reports, log, words -----
 async function closed() {
   const r = await api("GET", "/mod/closed"), box = $("#body"), rows = (r.x.closed || []);
-  box.innerHTML = `<div class="tw"><table><tr><th>What</th><th>Why</th><th class="n">Reports</th><th>Result</th><th>By</th><th>When</th><th></th></tr>${rows.length ? rows.map((x) => `<tr><td>${x.kind === "c" ? "a comment" : `<a href="${x.kind === "s" ? "/s/" : "/u/"}${esc(x.target)}" target="_blank" rel="noopener">${x.kind === "s" ? "/s/" : "@"}${esc(x.target)}</a>`}</td><td>${esc(x.reasons)}</td><td class="n">${x.n}</td><td>${x.status === "dismissed" ? "nothing wrong" : "done"}</td><td>${esc(x.handled_by || "-")}</td><td>${ago(x.at)}</td><td><button class="quiet" data-k="${x.kind}" data-t="${esc(x.target)}">Open again</button></td></tr>`).join("") : `<tr><td colspan="7" class="sub">Nothing yet</td></tr>`}</table></div><p class="err"></p>`;
+  box.innerHTML = `<div class="tw"><table><tr><th>What</th><th>Why</th><th class="n">Reports</th><th>Result</th><th>By</th><th>When</th><th></th></tr>${rows.length ? rows.map((x) => `<tr><td>${x.kind === "c" ? "a comment" : `<a href="${x.kind === "s" ? "/s/" : x.kind === "a" ? "/a/" : "/u/"}${esc(x.target)}" target="_blank" rel="noopener">${x.kind === "s" ? "/s/" : x.kind === "a" ? "/a/" : "@"}${esc(x.target)}</a>`}</td><td>${esc(x.reasons)}</td><td class="n">${x.n}</td><td>${x.status === "dismissed" ? "nothing wrong" : "done"}</td><td>${esc(x.handled_by || "-")}</td><td>${ago(x.at)}</td><td><button class="quiet" data-k="${x.kind}" data-t="${esc(x.target)}">Open again</button></td></tr>`).join("") : `<tr><td colspan="7" class="sub">Nothing yet</td></tr>`}</table></div><p class="err"></p>`;
   box.querySelectorAll("[data-k]").forEach((b) => b.onclick = async () => { const no = await post("/mod/reopen", { kind: b.dataset.k, target: b.dataset.t }); if (no) $(".err", box).textContent = no; else { tab = "reports"; load(); } });
 }
 async function log(q = "") {

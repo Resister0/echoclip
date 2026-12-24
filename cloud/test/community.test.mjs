@@ -42,9 +42,11 @@ test("what plays under the mouse is the file, not the clip's page (that would co
 test("the first clips: places only when there are enough of them, and room for one, two or three", () => {
   const [a, b, c] = ["a", "b", "c"].map((x) => clip({ id: `clip000${x}`, title: x }));
   assert.ok(stage([a], false).includes("/s/clip000a"));
-  assert.ok(!/<em class="p/.test(stage([a, b], false)));
+  assert.ok(!/<em class="place/.test(stage([a, b], false)));
   const three = stage([a, b, c], true);
-  for (const p of ["p1", "p2", "p3"]) assert.ok(three.includes(`<em class="${p}">`), p);
+  for (const p of [1, 2, 3]) assert.ok(three.includes(`<em class="place p${p}"><i>${p}</i></em>`), p);
+  // the medal itself is drawn by medal.css, so the page has to load it
+  assert.match(readFileSync(new URL("../src/feed.js", import.meta.url), "utf8"), /href="\/medal\.css"/);
 });
 
 test("the top and the game tiles escape a search and a game's name", () => {
@@ -95,7 +97,7 @@ test("the three best: the week while three people posted in it, else the month, 
     assert.equal(r.best_of, of);
     assert.equal(r.best.length, 3);
     assert.equal(r.ranked, of === "week", "an Echo that only knows the week gives places to the week's clips only");
-    assert.ok(h.includes(`<h2 class="cl-of">${says}</h2>`) && h.includes('<em class="p1">'), says);
+    assert.ok(h.includes(`<h2 class="cl-of">${says}</h2>`) && h.includes('<em class="place p1">'), says);
     assert.ok(!h.includes(">This week<"));
     assert.equal(Boolean(r.lately), lately);
     // the third one's clip is from 200 days ago: two people are too few for a list of who clips

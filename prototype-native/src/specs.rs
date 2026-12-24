@@ -139,7 +139,9 @@ fn q_with(rec: Option<(&Settings, &str)>) -> String {
         }
         // 7 Dec 2026: the worst stuttering minute since the last report, with the step that held the encoder loop
         // (encsteps.rs) - a 4K PC paused for seconds and only a log could say why
-        let slow = echo_core::encsteps::take_worst();
+        // and how often the buffer's drive stood still (drivestop.rs)
+        let parts = [echo_core::recorder::drivestop::take_report(), echo_core::encsteps::take_worst()];
+        let slow = parts.iter().filter(|p| !p.is_empty()).cloned().collect::<Vec<_>>().join("; ");
         if !slow.is_empty() {
             out.push_str("&slow=");
             out.push_str(&enc(&slow.chars().take(600).collect::<String>()));

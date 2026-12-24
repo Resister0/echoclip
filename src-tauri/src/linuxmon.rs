@@ -6,8 +6,6 @@
 //! their Xwayland too), else the one at 0,0, else the first in the list. The Flatpak records through the screen-share
 //! portal, where the desktop's own dialog picks the screen: no list there. Tests run everywhere.
 
-use std::process::Command;
-
 /// a monitor gpu-screen-recorder can record: its connector name ("DP-2") and size
 #[derive(Debug, Clone, PartialEq)]
 pub struct Mon {
@@ -61,29 +59,94 @@ pub fn target(chosen: &str, mons: &[Mon]) -> Option<String> {
         .map(|m| m.name.clone())
 }
 
-fn run(cmd: &str, args: &[&str]) -> Option<String> {
-    let o = Command::new(cmd).args(args).output().ok()?;
-    o.status.success().then(|| String::from_utf8_lossy(&o.stdout).into_owned())
+/// the last list and when it came, if it's one to use again
+#[cfg(target_os = "linux")]
+static KNOWN: std::sync::Mutex<Option<(std::time::Instant, Vec<Mon>)>> = std::sync::Mutex::new(None);
+
+/// Only a list that took the whole time is used again: the window asks right before the recorder's first start, and a gpu-screen-recorder
+/// that hangs would hold that one up for the whole limit once more. One that came in time is asked for anew. Right after signing in it
+/// can be empty or miss a monitor, and with that one the start would record the wrong screen (`-w screen`) for the whole session.
+#[cfg_attr(not(target_os = "linux"), allow(dead_code))]
+fn worth_keeping(late: bool, list: &[Mon]) -> Option<(std::time::Instant, Vec<Mon>)> {
+    late.then(|| (std::time::Instant::now(), list.to_vec()))
 }
 
-/// the monitors on this PC (empty in the Flatpak, or without gpu-screen-recorder)
+/// The monitors on this PC (empty in the Flatpak, or without gpu-screen-recorder). Asks gpu-screen-recorder, which can take up to
+/// `gsrask::LIMIT`: never on the window's thread (monlist.rs asks for it).
 pub fn list() -> Vec<Mon> {
     #[cfg(target_os = "linux")]
-    if crate::linuxutil::portal_capture() {
-        return vec![];
+    {
+        // one question at a time, so the second one knows whether the first ran out of time
+        static ONE: std::sync::Mutex<()> = std::sync::Mutex::new(());
+        if crate::linuxutil::portal_capture() {
+            return vec![];
+        }
+        let _one = ONE.lock().unwrap_or_else(|e| e.into_inner());
+        let fresh = KNOWN.lock().unwrap_or_else(|e| e.into_inner()).clone().filter(|k| k.0.elapsed().as_secs() < 60);
+        if let Some((_, l)) = fresh {
+            return l;
+        }
+        let l = ask_gsr();
+        *KNOWN.lock().unwrap_or_else(|e| e.into_inner()) = worth_keeping(crate::gsrask::late(), &l);
+        l
     }
-    let gsr = run("gpu-screen-recorder", &["--list-capture-options"]).map(|o| parse_gsr(&o)).unwrap_or_default();
+    #[cfg(not(target_os = "linux"))]
+    {
+        vec![]
+    }
+}
+
+#[cfg(target_os = "linux")]
+fn ask_gsr() -> Vec<Mon> {
+    use crate::gsrask::{ask, note_list, No, LIMIT};
+    let said = ask("gpu-screen-recorder", &["--list-capture-options"], LIMIT);
+    note_list(matches!(said, Err(No::Late)));
+    let gsr = match said {
+        Ok(s) if s.ok => parse_gsr(&s.out),
+        Err(No::Late) => {
+            // the X server's names are the same ones; on Wayland it stays at `-w screen`
+            let x = if crate::linuxutil::x11_session() { x11_monitors().unwrap_or_default() } else { vec![] };
+            crate::recorder::log_line(&format!("gsr: gpu-screen-recorder didn't say its monitors within {} s and was ended, the X server names {}", LIMIT.as_secs(), x.len()));
+            return from_x11(x);
+        }
+        _ => vec![],
+    };
     if gsr.is_empty() {
         return vec![];
     }
     // without xrandr (the Flatpak) the X server's own list says which one is the primary monitor
-    let main = run("xrandr", &["--listmonitors"]).and_then(|o| parse_xrandr_main(&o)).or_else(|| {
-        #[cfg(target_os = "linux")]
-        return x11_monitors().and_then(|l| l.into_iter().find(|m| m.primary).map(|m| m.name));
-        #[cfg(not(target_os = "linux"))]
-        None
-    });
+    let main = ask("xrandr", &["--listmonitors"], std::time::Duration::from_secs(5)).ok().filter(|s| s.ok).and_then(|s| parse_xrandr_main(&s.out))
+        .or_else(|| x11_monitors().and_then(|l| l.into_iter().find(|m| m.primary).map(|m| m.name)));
     mark_main(gsr, main.as_deref())
+}
+
+/// the X server's monitors as gpu-screen-recorder would list them
+#[cfg_attr(not(target_os = "linux"), allow(dead_code))]
+fn from_x11(mons: Vec<XMon>) -> Vec<Mon> {
+    let main = mons.iter().find(|m| m.primary).or_else(|| mons.iter().find(|m| m.x == 0 && m.y == 0)).map(|m| m.name.clone());
+    mark_main(mons.into_iter().filter(|m| !m.name.is_empty()).map(|m| (m.name, m.w, m.h)).collect(), main.as_deref())
+}
+
+/// Is a monitor on? From the kernel's own list (/sys/class/drm, readable in the Flatpak too): Some(true) = one is plugged in, in use
+/// and awake, Some(false) = not one of those listed is, None = nothing there to read (a virtual machine, an NVIDIA driver without
+/// kernel mode setting, Windows). For telling "gpu-screen-recorder found no screen" on a PC whose monitor sleeps from one whose monitor
+/// is on. ⚠ A driver that leaves the state at "On" gives Some(true) for a sleeping one, so no start should wait for this.
+pub fn screen_on() -> Option<bool> {
+    let read = |p: std::path::PathBuf| std::fs::read_to_string(p).ok().map(|s| s.trim().to_string());
+    let list: Vec<[String; 3]> = std::fs::read_dir("/sys/class/drm").ok()?.flatten()
+        .filter(|e| is_output(&e.file_name().to_string_lossy()))
+        .filter_map(|e| Some([read(e.path().join("status"))?, read(e.path().join("enabled"))?, read(e.path().join("dpms"))?])).collect();
+    lit(&list)
+}
+
+/// "card1-DP-2" is an output; "card1" is the graphics card, and a writeback output has no monitor
+fn is_output(name: &str) -> bool {
+    name.starts_with("card") && name.contains('-') && !name.contains("Writeback")
+}
+
+/// each output's status, enabled and dpms
+fn lit(list: &[[String; 3]]) -> Option<bool> {
+    (!list.is_empty()).then(|| list.iter().any(|o| o[0] == "connected" && o[1] == "enabled" && o[2] == "On"))
 }
 
 /// X11: the place on the screen (x, y, w, h) of the monitor picked in Settings (`chosen`, a name like "DP-2"), else
@@ -190,6 +253,36 @@ mod tests {
         assert_eq!(pick_rect("", &[m("DP-2", false, 1920, 2560, 1440), m("eDP-1", false, 0, 1920, 1080)]), Some((0, 0, 1920, 1080)));
         assert_eq!(pick_rect("", &[m("X", false, 0, 0, 0)]), None);
         assert_eq!(pick_rect("", &[]), None);
+    }
+
+    #[test]
+    fn the_x_servers_names_stand_in_for_a_list_that_never_came() {
+        let m = |name: &str, primary, x| XMon { name: name.into(), primary, x, y: 0, w: 1920, h: 1080 };
+        let l = from_x11(vec![m("HDMI-1", false, 0), m("DP-2", true, 1920)]);
+        assert_eq!((target("", &l), target("HDMI-1", &l)), (Some("DP-2".into()), Some("HDMI-1".into())));
+        assert_eq!(target("", &from_x11(vec![m("DP-2", false, 1920), m("eDP-1", false, 0)])), Some("eDP-1".into()));
+        assert_eq!(target("", &from_x11(vec![])), None, "`-w screen` then, as before");
+    }
+
+    #[test]
+    fn a_list_that_came_in_time_is_asked_for_again() {
+        let one = mark_main(vec![("DP-3".into(), 1920, 1080)], None);
+        assert_eq!(worth_keeping(false, &[]), None, "no screen yet, right after signing in");
+        assert_eq!(worth_keeping(false, &one), None, "the second monitor may still come");
+        assert_eq!(worth_keeping(true, &one).unwrap().1, one, "it took the whole time: not twice");
+    }
+
+    #[test]
+    fn a_monitor_counts_as_on_when_the_kernel_says_all_three() {
+        let o = |status: &str, enabled: &str, dpms: &str| [status.to_string(), enabled.to_string(), dpms.to_string()];
+        let (on, asleep, free) = (o("connected", "enabled", "On"), o("connected", "enabled", "Off"), o("disconnected", "disabled", "Off"));
+        assert_eq!(lit(&[free.clone(), on.clone()]), Some(true));
+        assert_eq!(lit(&[asleep.clone(), on]), Some(true), "one of two is enough");
+        assert_eq!(lit(&[asleep, free]), Some(false));
+        assert_eq!(lit(&[o("connected", "disabled", "On")]), Some(false), "plugged in, switched off in the desktop's settings");
+        assert_eq!(lit(&[]), None);
+        assert!(is_output("card1-DP-2") && is_output("card0-eDP-1"));
+        assert!(!is_output("card1") && !is_output("renderD128") && !is_output("card1-Writeback-1"));
     }
 
     const GSR: &str = "DP-2|2560x1440\nDP-3|1920x1080\nregion\nportal\n";

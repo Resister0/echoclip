@@ -11,6 +11,8 @@ pub struct Watchdog {
     fails: u32,
     up_since: Option<Instant>,
     said: bool,
+    /// a Record has been starting or ending since then
+    switch: Option<Instant>,
 }
 
 #[derive(Debug, PartialEq)]
@@ -35,6 +37,16 @@ impl Watchdog {
         }
     }
 
+    /// Off because a Record starts or ends right now, and comes back by itself: pressing Stop after an hour of recording took longer than
+    /// two looks, said "Recorder stopped" and started a second one (23 Dec 2026). Not for ever: a stop that hangs needs the repair.
+    pub fn expected(&mut self, switching: bool, now: Instant) -> bool {
+        if !switching {
+            self.switch = None;
+            return false;
+        }
+        now.duration_since(*self.switch.get_or_insert(now)) < Duration::from_secs(30)
+    }
+
     /// it should record but hasn't for two looks; `since_fix` = time since the last restart of any kind
     pub fn down(&mut self, since_fix: Duration) -> Act {
         let wait = if self.fails < 3 { 60 } else { 300 };
@@ -52,6 +64,17 @@ impl Watchdog {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_record_that_ends_is_no_fault_unless_it_hangs() {
+        let (mut w, t) = (Watchdog::default(), Instant::now());
+        let at = |s| t + Duration::from_secs(s);
+        assert!(!w.expected(false, at(0)));
+        assert!(w.expected(true, at(3)) && w.expected(true, at(9)) && w.expected(true, at(32)));
+        assert!(!w.expected(true, at(33)), "a stop that hangs for 30 s gets the repair");
+        assert!(!w.expected(false, at(36)));
+        assert!(w.expected(true, at(39)), "the next Record counts from its own start");
+    }
 
     #[test]
     fn the_watchdog_gives_up_loudly_once() {

@@ -46,6 +46,25 @@ const hues = (d, w) => {
   }
   return [out, grey / all];
 };
+// A dark photo as an icon (Resident Evil 4: half of it under 51 of 255) was printed nearly black on the dark card. Its middle is lifted, each
+// colour keeps its hue, black stays black. Drawn icons are far above DARK and stay as they are. d itself isn't touched
+const DARK = 110, LIFTED = 150;
+export const lift = (d) => {
+  const count = new Array(256).fill(0);
+  let n = 0;
+  for (let i = 0; i < d.length; i += 4) { const v = Math.max(d[i], d[i + 1], d[i + 2]); if (d[i + 3] > 100 && v > 20) { count[v]++; n++; } }
+  let mid = 0;
+  for (let seen = 0, half = n ? n >> 1 : -1; seen + count[mid] <= half; mid++) seen += count[mid];
+  if (!n || mid >= DARK) return d;
+  const up = Math.max(0.25, Math.log(LIFTED / 255) / Math.log(mid / 255)), out = new Uint8ClampedArray(d);
+  for (let i = 0; i < d.length; i += 4) {
+    const v = Math.max(d[i], d[i + 1], d[i + 2]);
+    if (!v) continue;
+    const k = 1 + (((255 * (v / 255) ** up) / v) - 1) * smooth(8, 40, v);
+    for (let c = 0; c < 3; c++) out[i + c] = Math.floor(d[i + c] * k + 0.5);
+  }
+  return out;
+};
 // the two colours of a game: the left one and the right one
 const pair = (d, w) => {
   const [found, grey] = hues(d, w), of = (q) => ({ h: q.h, c: clamp(q.c, Math.min(0.1, q.c * 1.6), 0.155) });
@@ -65,7 +84,8 @@ const CARD = [22, 22, 26], STEP = 6, ROW = STEP * 0.866, SIDE = PRINT[1] * 1.7, 
 
 /// The icon (its dots, iw wide; may be empty) printed in small round points for a card, q pixels a point. To the left the
 /// points get smaller and paler until nothing is left of them, and the colour between them ends in the card's own ground.
-export function draw(icon, iw, q) {
+export function draw(own, iw, q) {
+  const icon = iw ? lift(own) : own;
   const w = Math.round(PRINT[0] * q), h = Math.round(PRINT[1] * q), out = new Uint8ClampedArray(w * h * 4), [c1, c2] = inks(icon, iw), ih = iw ? icon.length / 4 / iw : 0;
   const side = (x) => mix(c1, c2, smooth(0.45, 0.95, x / PRINT[0])), far = (x) => smooth(30, 290, x);
   // what the icon has around this place: its colour, and how much of it is there
@@ -83,15 +103,15 @@ export function draw(icon, iw, q) {
   };
   // one point of the print: its colour, its radius, how strong it is
   const point = (x, y) => {
-    const f = far(x), own = side(x);
+    const f = far(x), ground = side(x);
     if (f <= 0) return null;
-    const [c, there] = iw ? look(x, y) : [own, 0], hi = Math.max(...c), sat = hi ? (hi - Math.min(...c)) / hi : 0;
+    const [c, there] = iw ? look(x, y) : [ground, 0], hi = Math.max(...c), sat = hi ? (hi - Math.min(...c)) / hi : 0;
     // its colours stay, white is a light tint of them, black and the holes are a darker shade
-    const ink = sat > 0.25 && hi > 51 ? c : hi > 153 ? mix(own, [235, 235, 240], 0.6) : own, big = sat > 0.25 && hi > 51 ? 0.95 : hi > 153 ? 0.8 : 0.22;
+    const ink = sat > 0.25 && hi > 51 ? c : hi > 153 ? mix(ground, [235, 235, 240], 0.6) : ground, big = sat > 0.25 && hi > 51 ? 0.95 : hi > 153 ? 0.8 : 0.22;
     const much = there * smooth(LEFT, LEFT + SIDE * 0.45, x), k = 0.22 + (big - 0.22) * much;
     // quieter where the name can stand
     const low = 1 - 0.5 * smooth(0.42, 0.62, y / PRINT[1]) * smooth(PRINT[0] - 20, PRINT[0] - 80, x);
-    return [mix(CARD, mix(own, ink, much), 0.35 + 0.65 * k), STEP * 0.46 * Math.sqrt(k * f), 0.55 * f * low];
+    return [mix(CARD, mix(ground, ink, much), 0.35 + 0.65 * k), STEP * 0.46 * Math.sqrt(k * f), 0.55 * f * low];
   };
   const rows = [];
   for (let r = 0; r * ROW < PRINT[1] + STEP; r++) { const row = []; for (let i = 0; i * STEP < PRINT[0] + STEP; i++) row.push(point(i * STEP + (r % 2) * STEP / 2, r * ROW)); rows.push(row); }
@@ -114,7 +134,8 @@ export function draw(icon, iw, q) {
 }
 
 /// the light behind a game's page: its icon's two colours next to each other. The page itself lets it fade out
-export function light(icon, iw, w, h) {
+export function light(own, iw, w, h) {
+  const icon = iw ? lift(own) : own;
   const out = new Uint8ClampedArray(w * h * 4), [a, b] = inks(icon, iw);
   for (let i = 0; i < w * h; i++) { out.set(mix(a, b, smooth(0.1, 0.9, ((i % w) + 0.5) / w)).map(Math.round), i * 4); out[i * 4 + 3] = 255; }
   return out;

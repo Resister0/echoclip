@@ -51,29 +51,12 @@ export global HomeState {
     in-out property <[bool]> sh-game;      // a game (else a plain folder: folder icon, "folder · N clips")
     in-out property <[string]> sh-tail;    // names of shelves i.. ("Counter-Strike 2 · Mixed") for the "+N more" place
     in-out property <string> empty-key;    // the first hotkey, for the first-run card ("Shift+F11")
+    in-out property <bool> not-rec;        // nothing is recorded and that needs a look (firstday.rs home_line)
+    in-out property <string> not-rec-why;  // "" = Echo records
     in-out property <bool> test-hover;     // test hook ECHO_HOME_HOVER=1: the play button shows without a mouse (pictures)
-    // still set by Rust (older Home parts, not shown any more)
-    in-out property <int> extra;
-    in-out property <string> week;
-    in-out property <string> total;
-    in-out property <string> size;
-    in-out property <string> games;
-    in-out property <string> games-word;
-    in-out property <[int]> bars;
-    in-out property <int> bars-max: 1;
-    in-out property <bool> spark;
-    in-out property <[int]> days;
-    in-out property <[string]> day-l;
-    in-out property <int> days-max: 1;
-    in-out property <bool> gs-on;
-    in-out property <[bool]> gs-done;
-    in-out property <string> gs-title;
-    in-out property <string> gs-text;
-    in-out property <string> gs-go;
     // "copy" / "copy:<size>" / "edit" / "link" / "cap" / "play" / "library" / "prev" / "next" / "keep" / "del" /
     // "shelf:<filter id>"
     callback act(string);
-    callback cols(int);
 }
 
 // a key on a button ("S"): Echo's kbd look (theme.slint Kbd: a key cap with a 2 px bottom edge), since 29 Nov 2026
@@ -423,7 +406,6 @@ component IdleBar inherits Rectangle {
 
 export component HomePage inherits Rectangle {
     background: transparent;
-    in property <length> win-h; // (unused now: the page uses its own height)
     // ---- sizes: everything fits the page; the picture takes what is left ----
     property <length> pad-l: 28px;
     property <length> pad-r: 36px;
@@ -528,6 +510,8 @@ export component HomePage inherits Rectangle {
                     VerticalLayout {
                         alignment: center;
                         spacing: 10px;
+                        padding-left: 24px;
+                        padding-right: 24px;
                         HorizontalLayout {
                             alignment: center;
                             Rectangle {
@@ -554,7 +538,7 @@ export component HomePage inherits Rectangle {
                             }
                         }
                         Text {
-                            text: Tr.t("Play a game, press the key when something happens");
+                            text: HomeState.not-rec ? Tr.t("Not recording") : Tr.t("Play a game, press the key when something happens");
                             font-size: T.fs-xl;
                             font-weight: 700 + T.fw;
                             color: T.text;
@@ -562,7 +546,7 @@ export component HomePage inherits Rectangle {
                             wrap: word-wrap;
                         }
                         Text {
-                            text: Tr.t("Echo already keeps the last minutes. Your clip shows up here with big buttons to send it, trim it or throw it away.");
+                            text: HomeState.not-rec-why != "" ? Tr.t(HomeState.not-rec-why) : Tr.t("Echo already keeps the last minutes. Your clip shows up here with big buttons to send it, trim it or throw it away.");
                             font-size: T.fs-m;
                             color: T.muted;
                             horizontal-alignment: center;

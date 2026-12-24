@@ -6,6 +6,8 @@
 //   their emails) and go once to the private alert channel (ALERT_WEBHOOK) from the daily cron
 // The network is never kept as it is: only an HMAC of it with ADMIN_KEY, deleted after 30 days (privacy page).
 
+import { once, say } from "./tell.js";
+
 export const NEWACC_TABLES = [
   "CREATE TABLE IF NOT EXISTS newacc (user_id TEXT PRIMARY KEY, net TEXT NOT NULL, at INTEGER NOT NULL)",
   "CREATE INDEX IF NOT EXISTS newacc_net ON newacc (net, at)",
@@ -57,16 +59,11 @@ export async function clusters(env, t = now()) {
 export async function runNewAccWatch(env, t = now(), post = fetch) {
   const found = await clusters(env, t);
   if (!found.length) return [];
-  await env.DB.prepare("CREATE TABLE IF NOT EXISTS alerts (ver TEXT NOT NULL, what TEXT NOT NULL, at INTEGER NOT NULL, PRIMARY KEY (ver, what))").run();
   const fresh = [];
-  for (const c of found) {
-    const r = await env.DB.prepare("INSERT OR IGNORE INTO alerts (ver, what, at) VALUES ('newacc', ?, ?)").bind(c.key, t).run();
-    if (((r && r.meta) ? r.meta.changes : r && r.changes) > 0) fresh.push(c);
-  }
-  if (!fresh.length || !env.ALERT_WEBHOOK) return fresh;
+  for (const c of found) if (await once(env, "newacc", c.key, t)) fresh.push(c);
+  if (!fresh.length) return fresh;
   const content = fresh.map((c) => `**${c.emails.length} new Echo Cloud accounts from one network** in 7 days: ${c.emails.join(", ")}`).join("\n")
     + "\nOne free account per person - admin page > People to look or remove: https://sonela.app/admin#people";
-  const r = await post(env.ALERT_WEBHOOK, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ username: "Echo alerts", content, allowed_mentions: { parse: [] } }) });
-  if (!r || !r.ok) console.log("newacc watch: post failed", r && r.status);
+  await say(env, post, "Echo alerts", content);
   return fresh;
 }

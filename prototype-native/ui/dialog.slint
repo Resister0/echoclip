@@ -26,7 +26,6 @@ export global Dlg {
     in-out property <string> placeholder;
     in-out property <string> text;         // the field's text (Rust reads it with the answer)
     in-out property <string> enter;        // the value Enter answers ("" = Enter does nothing - choiceBox)
-    in-out property <bool> secret;         // the field hides what's typed (cloud passwords)
     in-out property <[DItem]> items;       // a list to pick from under the message (empty = none); ask() clears it
     // Echo's sendFeedback form - the field takes several lines (Enter = new line), a second field
     // (email) and a checkbox under it. Rust sets these right after ask() and clears `form` with the answer.
@@ -225,7 +224,6 @@ export component DialogLayer inherits Rectangle {
                         wrap: Dlg.form ? TextWrap.word-wrap : TextWrap.no-wrap;
                         font-size: Dlg.form ? T.fs-s : T.fs-m;
                         color: T.text;
-                        input-type: Dlg.secret ? InputType.password : InputType.text;
                         text <=> Dlg.text;
                         selection-background-color: T.accent.with-alpha(0.45);
                         selection-foreground-color: T.text;

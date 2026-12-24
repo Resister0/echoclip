@@ -18,8 +18,8 @@ pub static LONGEST_US: AtomicU64 = AtomicU64::new(0);
 static LAST_US: AtomicU64 = AtomicU64::new(0);
 const BUNCH_US: u64 = 4000;
 
-/// one encoder answer with data in it
-pub fn encoded(out: &[u8]) {
+/// one encoder answer with data in it; how long after the one before it came (microseconds, None = no data, or the first)
+pub fn encoded(out: &[u8]) -> Option<u64> {
     if !out.is_empty() {
         ENCODED.fetch_add(1, Ordering::Relaxed);
         static T0: std::sync::OnceLock<Instant> = std::sync::OnceLock::new();
@@ -31,8 +31,10 @@ pub fn encoded(out: &[u8]) {
                 BUNCHED.fetch_add(1, Ordering::Relaxed);
             }
             LONGEST_US.fetch_max(gap, Ordering::Relaxed);
+            return Some(gap);
         }
     }
+    None
 }
 
 /// Counts since the last report, read by the encoder loop once a minute.

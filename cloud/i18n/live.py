@@ -11,7 +11,7 @@ from bs4 import BeautifulSoup
 HERE = os.path.dirname(os.path.abspath(__file__))
 load = lambda name: json.load(open(os.path.join(HERE, "strings", name), encoding="utf-8"))
 CODES = [l["code"] for l in json.load(open(os.path.join(HERE, "pages.json"), encoding="utf-8"))["langs"] if l["code"] != "en"]
-SAME = {"Discord", "EchoClip", "Echo Premium", "Echo", "EN", "English", "Language: English"}   # names, and the language button's own
+SAME = {"Discord", "GitHub", "EchoClip", "Echo Premium", "Echo", "EN", "English", "Language: English"}   # names, and the language button's own
 
 def shell_texts():
     """every text and label in the header and the footer"""

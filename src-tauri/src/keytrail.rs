@@ -120,9 +120,6 @@ impl Trail {
         self.down = 0;
     }
 
-    /// switched off: nothing is kept
-    pub fn clear(&mut self) { *self = Trail::default(); }
-
     /// the notes inside a clip from `start` to `end`, as seconds into the clip; a key already down at the start is down at 0
     pub fn within(&self, start: f64, end: f64) -> Vec<(f64, u8, bool)> {
         let mut held = 0u32;
@@ -259,7 +256,5 @@ mod tests {
         t.feed(6.0, Kind::Key(4), false, true, false, 300.0);
         t.feed(9.0, W, false, true, false, 300.0);
         assert_eq!(t.within(4.0, 8.0), vec![(0.0, 0, true), (1.0, 4, true), (2.0, 4, false)]);
-        t.clear();
-        assert!(t.within(0.0, 100.0).is_empty());
     }
 }

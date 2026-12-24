@@ -5,6 +5,8 @@
 //! until Echo starts again.
 //! Who else could meet this: nobody whose encoder works. A run that wrote a single piece clears its mode, short runs
 //! (settings saved twice, a device plugged in) aren't judged, and the processor's mode is never left out.
+//! An encoder that wrote a piece since Echo started has shown that it works: on a PC with too little memory ffmpeg itself stood still, and
+//! Quick Sync was left out after two such runs (23 Dec 2026). It takes four in a row then, since its driver can still have hung for good.
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::Mutex;
 
@@ -28,44 +30,57 @@ pub(super) struct Run {
     pub refused: bool,
 }
 
-/// (mode, runs without a single piece)
-static STRIKES: Mutex<Vec<(String, u32)>> = Mutex::new(Vec::new());
+#[derive(Default)]
+struct Seen {
+    /// (mode, its runs in a row without a single piece)
+    strikes: Vec<(String, u32)>,
+    /// the modes that wrote a piece since Echo started
+    wrote: Vec<String>,
+}
+static SEEN: Mutex<Seen> = Mutex::new(Seen { strikes: Vec::new(), wrote: Vec::new() });
+/// so many leave a mode out: before it ever wrote a piece, and after
+const NEVER_WROTE: u32 = 2;
+const WROTE: u32 = 4;
 
 /// One refusal is enough. Without one (Echo's health check can end ffmpeg before it gets to say it) it takes two runs of
-/// 10 s without a piece; a piece is 2 s long.
+/// 10 s without a piece (four, see above); a piece is 2 s long.
 #[cfg_attr(not(windows), allow(dead_code))]
-fn judge(list: &mut Vec<(String, u32)>, run: &Run) {
+fn judge(seen: &mut Seen, run: &Run) {
+    let list = &mut seen.strikes;
     if run.wrote {
         list.retain(|(m, _)| *m != run.mode);
+        if !seen.wrote.contains(&run.mode) {
+            seen.wrote.push(run.mode.clone());
+        }
         return;
     }
     if run.mode.is_empty() || run.mode == "gpu" || run.mode == super::SOFTWARE_MODE || (!run.refused && run.lived_ms < 10_000) {
         return;
     }
-    let add = if run.refused { 2 } else { 1 };
+    let add = if run.refused { WROTE } else { 1 };
     match list.iter_mut().find(|(m, _)| *m == run.mode) {
         Some(x) => x.1 += add,
         None => list.push((run.mode.clone(), add)),
     }
 }
 
-fn dead(list: &[(String, u32)], mode: &str) -> bool {
-    list.iter().any(|(m, n)| m == mode && *n >= 2)
+fn dead(seen: &Seen, mode: &str) -> bool {
+    let most = if seen.wrote.iter().any(|m| m == mode) { WROTE } else { NEVER_WROTE };
+    seen.strikes.iter().any(|(m, n)| m == mode && *n >= most)
 }
 
 #[cfg_attr(not(windows), allow(dead_code))]
 pub(super) fn ended(run: &Run) {
-    let mut l = STRIKES.lock().unwrap_or_else(|e| e.into_inner());
-    judge(&mut l, run);
+    judge(&mut SEEN.lock().unwrap_or_else(|e| e.into_inner()), run);
 }
 
 pub(super) fn skip(mode: &str) -> bool {
-    !ENC_SKIP_OFF.load(Ordering::Relaxed) && dead(&STRIKES.lock().unwrap_or_else(|e| e.into_inner()), mode)
+    !ENC_SKIP_OFF.load(Ordering::Relaxed) && dead(&SEEN.lock().unwrap_or_else(|e| e.into_inner()), mode)
 }
 
 /// Nothing worked at all: the next start tries everything again.
 pub(super) fn forget() {
-    STRIKES.lock().unwrap_or_else(|e| e.into_inner()).clear();
+    SEEN.lock().unwrap_or_else(|e| e.into_inner()).strikes.clear();
 }
 
 #[cfg(windows)]
@@ -100,14 +115,31 @@ mod tests {
 
     #[test]
     fn a_refused_encoder_is_left_out_at_once() {
-        let mut l = vec![];
+        let mut l = Seen::default();
         judge(&mut l, &run("cpu", 9_000, false, true));
         assert!(dead(&l, "cpu") && !dead(&l, "cpu-qsv"));
     }
 
     #[test]
+    fn an_encoder_that_worked_gets_more_tries() {
+        let mut l = Seen::default();
+        judge(&mut l, &run("cpu-qsv", 60_000, true, false));
+        for _ in 0..3 {
+            judge(&mut l, &run("cpu-qsv", 13_000, false, false));
+        }
+        assert!(!dead(&l, "cpu-qsv"), "ffmpeg stood still on a full PC");
+        judge(&mut l, &run("cpu-qsv", 13_000, false, false));
+        assert!(dead(&l, "cpu-qsv"), "its driver hangs for good: the next way gets its turn");
+        // its own word that it can't open still counts at once
+        let mut l = Seen::default();
+        judge(&mut l, &run("cpu-qsv", 60_000, true, false));
+        judge(&mut l, &run("cpu-qsv", 3_000, false, true));
+        assert!(dead(&l, "cpu-qsv"));
+    }
+
+    #[test]
     fn two_long_runs_without_a_piece_are_enough_one_is_not() {
-        let mut l = vec![];
+        let mut l = Seen::default();
         judge(&mut l, &run("cpu", 13_000, false, false));
         assert!(!dead(&l, "cpu"));
         judge(&mut l, &run("cpu", 13_000, false, false));
@@ -116,7 +148,7 @@ mod tests {
 
     #[test]
     fn working_encoders_stay() {
-        let mut l = vec![];
+        let mut l = Seen::default();
         // an export failed on the same encoder while the recorder wrote fine: its words are in the same log
         judge(&mut l, &run("cpu", 60_000, true, true));
         // two restarts right after each other: settings saved, a headset plugged in
@@ -132,7 +164,7 @@ mod tests {
 
     #[test]
     fn the_first_way_and_the_processor_are_never_left_out_here() {
-        let mut l = vec![];
+        let mut l = Seen::default();
         for m in ["gpu", crate::recorder::SOFTWARE_MODE, ""] {
             judge(&mut l, &run(m, 60_000, false, true));
             assert!(!dead(&l, m));

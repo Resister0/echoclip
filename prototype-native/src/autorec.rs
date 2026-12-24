@@ -81,14 +81,21 @@ impl AutoRec {
     }
 }
 
+/// The popup says why: a Record nobody pressed anything for looked like a mistake, and ran for an hour (23 Dec 2026). The switch's name
+/// comes first: on Windows a popup's second line is cut after about 40 letters
+pub fn why(game: &str) -> String {
+    format!("{} · {game}", crate::i18n::tr("Record whole games"))
+}
+
 /// Start right here (the next look must see it running); saving can take a while, so it runs on its own thread.
-pub fn act(a: Act) {
-    use crate::rec_core::{do_session, rec_for_recording};
+pub fn act(a: Act, game: &str) {
+    use crate::rec_core::{do_session, rec_for_recording, session_for};
     let running = || rec_for_recording().is_some_and(|r| r.session_secs().is_some());
     match a {
         // (one started with the key or button may still be starting: a second press would call it off)
         Act::Start if !running() && !echo_core::recorder::recstart::starting() => {
-            let _ = do_session();
+            echo_core::recorder::log_line(&format!("session: Record whole games starts one ({game} opened)"));
+            let _ = session_for(game);
         }
         Act::Stop => {
             std::thread::spawn(move || {

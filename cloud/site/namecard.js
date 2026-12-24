@@ -1,17 +1,17 @@
 // A small card about a person: rest the mouse on someone's picture on a clip page or the Community page and it shows
-// their banner, picture, name, a line of their text and the numbers. Only with a mouse (phones open the profile on tap).
+// their banner, picture, name, a line of their text and the numbers. The page after a change of plan shows somebody their own (echoCard).
 (() => {
-  if (!matchMedia("(hover: hover) and (pointer: fine)").matches) return;
   const calm = matchMedia("(prefers-reduced-motion: reduce)").matches;
   const cache = new Map();
   const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
   const short = (n) => (n >= 1e6 ? `${(n / 1e6).toFixed(1).replace(/\.0$/, "")}M` : n >= 10000 ? `${Math.round(n / 1000)}k` : n >= 1000 ? `${(n / 1000).toFixed(1).replace(/\.0$/, "")}k` : String(n));
+  const T = (t) => (window.ECHO_T && window.ECHO_T[t]) || t;
   const color = (c) => (/^#[0-9a-f]{6}$/i.test(c || "") ? c : "#7c5cff");
 
   const css = document.createElement("style");
   css.textContent = `
 .nc{position:fixed;z-index:90;width:300px;border-radius:14px;overflow:hidden;background:#131316;border:1px solid #ffffff24;box-shadow:0 24px 60px #000a;color:#f5f5f7;text-decoration:none;opacity:0;transform:translateY(4px);transition:opacity .14s,transform .14s;font-size:14px;line-height:1.4}
-.nc.on{opacity:1;transform:none}
+.nc.on{opacity:1;transform:none}.nc.still{position:static;display:block;width:100%;max-width:340px;opacity:1;transform:none}
 .nc__top{position:relative;height:88px;background-size:cover;background-position:center 35%;overflow:hidden}.nc__top video{width:100%;height:100%;object-fit:cover;display:block}.nc__top.v::after{content:"";position:absolute;inset:0;background:linear-gradient(#0000 40%,#131316cc)}
 .nc__body{padding:0 16px 16px;margin-top:-30px;position:relative}
 .nc__av{position:relative;width:60px;height:60px;border-radius:50%;display:grid;place-items:center;font-size:24px;font-weight:600;color:#fff;border:3px solid #131316;overflow:hidden}.nc__av:not(:has(*)){display:block;text-align:center;align-content:center;text-box:trim-both cap alphabetic}
@@ -28,15 +28,11 @@
 @media(prefers-reduced-motion:reduce){.nc{transition:none}.nc__ring.turn::before{animation:none}}`;
   document.head.append(css);
 
-  const card = document.createElement("a");
-  card.className = "nc"; card.tabIndex = -1; card.setAttribute("aria-hidden", "true"); card.hidden = true;
-  document.body.append(card);
-
   const get = (h) => {
     if (!cache.has(h)) cache.set(h, fetch(`/u/${h}/card`).then((r) => (r.ok ? r.json() : null)).catch(() => null));
     return cache.get(h);
   };
-  const draw = (d) => {
+  const draw = (card, d) => {
     const c = color(d.color), c2 = d.color2 ? color(d.color2) : `color-mix(in srgb,${c} 35%,#fff)`;
     const h1 = d.hc1 ? color(d.hc1) : c, h2 = d.hc2 ? color(d.hc2) : d.color2 ? color(d.color2) : "#1e1e23";
     const top = d.top ? `background-image:linear-gradient(#0000 40%,#131316cc),url('${encodeURI(d.top)}')` : `background:linear-gradient(120deg,${h1},${h2})`;
@@ -57,8 +53,16 @@
     card.href = `/u/${d.handle}`;
     // a short loop at the top (the card's own background) plays muted, or stays still for less motion
     const topv = d.topvid && d.top ? `<video src="${esc(d.top)}" muted loop playsinline${calm ? "" : " autoplay"}></video>` : "";
-    card.innerHTML = `<div class="nc__top${topv ? " v" : ""}" style="${topv ? "" : top}">${topv}</div><div class="nc__body">${av}<div class="nc__n" data-raw${name}>${esc(d.name)}</div><div class="nc__h" data-raw>@${esc(d.handle)}</div>${d.bio ? `<div class="nc__b" data-raw>${esc(d.bio)}</div>` : ""}${d.followers === null ? "" : `<div class="nc__s"><span><b>${short(d.followers)}</b>${d.followers === 1 ? "follower" : "followers"}</span><span><b>${short(d.clips)}</b>${d.clips === 1 ? "public clip" : "public clips"}</span></div>`}</div>`;
+    card.innerHTML = `<div class="nc__top${topv ? " v" : ""}" style="${topv ? "" : top}">${topv}</div><div class="nc__body">${av}<div class="nc__n" data-raw${name}>${esc(d.name)}</div><div class="nc__h" data-raw>@${esc(d.handle)}</div>${d.bio ? `<div class="nc__b" data-raw>${esc(d.bio)}</div>` : ""}${d.followers === null ? "" : `<div class="nc__s"><span><b>${short(d.followers)}</b>${T(d.followers === 1 ? "follower" : "followers")}</span><span><b>${short(d.clips)}</b>${T(d.clips === 1 ? "public clip" : "public clips")}</span></div>`}</div>`;
   };
+  // the same card standing on a page (after a change of plan): resolves to the element, or null for somebody without a page
+  window.echoCard = async (h) => { const d = await get(h); if (!d) return null; const a = document.createElement("a"); a.className = "nc still"; draw(a, d); return a; };
+
+  // from here on: over a picture, with a mouse only (phones open the profile on tap)
+  if (!matchMedia("(hover: hover) and (pointer: fine)").matches) return;
+  const card = document.createElement("a");
+  card.className = "nc"; card.tabIndex = -1; card.setAttribute("aria-hidden", "true"); card.hidden = true;
+  document.body.append(card);
   // below the name, or above it when there's no room; never off the side of the window. The site zooms the whole page on
   // big screens, so everything is worked out in the page's own pixels (measured boxes and the window come zoomed).
   const place = (b) => {
@@ -101,7 +105,7 @@
     openT = setTimeout(async () => {
       const d = await get(m[1]);
       if (!d || link !== el) return;
-      draw(d); card.hidden = false; place(spot(el, m[1]));
+      draw(card, d); card.hidden = false; place(spot(el, m[1]));
       requestAnimationFrame(() => card.classList.add("on"));
     }, 400);
   });

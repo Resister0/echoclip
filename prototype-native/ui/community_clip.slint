@@ -66,7 +66,7 @@ export global Cc {
     // see src/community/clip.rs
     callback act(string, string);
     callback seek(float, bool);          // 0..1, still dragging
-    callback wide(length);               // how wide the picture is
+    callback wide(length, length);       // how wide the picture is, and how round its corners are
 }
 
 // the player's keys, the same as on the website: Space or K, the arrows, J and L for 10 s, 0 to 9, M, < and > for the speed
@@ -274,10 +274,11 @@ component Screen inherits Rectangle {
     pure function clock(t: float) -> string { floor(t / 60) + ":" + (mod(floor(t), 60) < 10 ? "0" : "") + mod(floor(t), 60) }
     function woke() { root.still = false; rest.running = false; rest.running = true; }
     background: black;
-    clip: true;
+    // no `clip` here: it cut everything out again for each picture of the clip. The pictures come with round corners (play.rs), and what lies
+    // over the whole player has the same ones
     border-radius: root.big ? 0px : 20px;
-    init => { Cc.wide(self.width); }
-    changed width => { Cc.wide(self.width); }
+    init => { Cc.wide(self.width, self.border-radius); }
+    changed width => { Cc.wide(self.width, self.border-radius); }
     // the bar goes away when the mouse rests, and at once when it leaves the picture
     rest := Timer { interval: 2200ms; running: false; triggered => { self.running = false; root.still = true; } }
     if !Cc.has-frame: CoImg { width: 100%; height: 100%; round: root.border-radius; i: Cc.c.pic; }
@@ -297,6 +298,7 @@ component Screen inherits Rectangle {
         changed has-hover => { if (!self.has-hover) { root.still = true; } }
         if Cc.wait && !Cc.paused && !Cc.failed: Text { text: Tr.t("Loading…"); font-size: T.fs-m; color: white; }
         if Cc.failed: Rectangle {
+            border-radius: root.border-radius;
             background: #000000b0;
             VerticalLayout {
                 alignment: center;
@@ -306,7 +308,7 @@ component Screen inherits Rectangle {
             }
         }
         // at the end the last picture stays, darker, with Replay in the middle and the next clip in the corner
-        if Cc.ended && !Cc.failed: Rectangle { background: #0a0a0a73; }
+        if Cc.ended && !Cc.failed: Rectangle { border-radius: root.border-radius; background: #0a0a0a73; }
         // the middle button: play while it's paused, Replay at the end
         if !Cc.failed: Rectangle {
             property <bool> on: Cc.ended || (Cc.paused && !seek.pressed);

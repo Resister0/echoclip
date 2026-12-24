@@ -17,7 +17,7 @@ const ECT = (s) => (window.ECHO_T && window.ECHO_T[s]) || s;
   let want = "";
   try { want = localStorage.getItem(KEY) || ""; } catch { /* private window: no memory */ }
   if (here.c && want !== here.c) { try { localStorage.setItem(KEY, here.c); } catch { /* as above */ } want = here.c; }
-  if (!here.c && CODES.includes(want) && PAGES.includes(here.page)) { location.replace(at(want, here.page) + location.search + location.hash); return; }
+  if (!here.c && CODES.includes(want) && PAGES.includes(here.page)) { window.echoLeaving = true; location.replace(at(want, here.page) + location.search + location.hash); return; }
   const lang = CODES.includes(want) ? want : "";
   for (const a of document.querySelectorAll("a[href^='/']")) {
     const u = new URL(a.href), t = split(u.pathname);
@@ -38,30 +38,10 @@ const ECT = (s) => (window.ECHO_T && window.ECHO_T[s]) || s;
     const b = JSON.stringify(o);
     if (!(navigator.sendBeacon && navigator.sendBeacon("/hit", new Blob([b], { type: "text/plain" })))) fetch("/hit", { method: "POST", body: b, keepalive: true }).catch(() => {});
   } catch { /* never mind */ } };
-  send({ t: "view", p: location.pathname, r: document.referrer });
-  // the Echo Premium page: which parts people rest the mouse on, tap or scroll to (server: interest.js). Each part counts
-  // once per visit; the list goes out once, when the page is left.
-  const parts = document.querySelectorAll("[data-look]");
-  if (parts.length) {
-    const seen = new Set(["view"]), page = location.pathname.replace(/^\/[a-z]{2}(?=\/)/, "").replace(/\.html$/, "");
-    for (const el of parts) {
-      const k = el.dataset.look;
-      // the wait starts when the mouse moves over it: a part that only scrolls under a still mouse doesn't count
-      let t = 0;
-      el.addEventListener("pointermove", (e) => { if (e.pointerType === "mouse" && !t && !seen.has(k)) t = setTimeout(() => seen.add(k), 700); });
-      el.addEventListener("pointerleave", () => { clearTimeout(t); t = 0; });
-      el.addEventListener("click", () => seen.add(k));
-    }
-    if ("IntersectionObserver" in window) {
-      const io = new IntersectionObserver((es) => es.forEach((e) => { if (e.isIntersecting) { seen.add(e.target.dataset.seen); io.unobserve(e.target); } }), { threshold: 0.35 });
-      document.querySelectorAll("[data-seen]").forEach((el) => io.observe(el));
-    }
-    // only what's new since the last time it was sent (someone can switch tabs and come back)
-    const done = new Set();
-    const out = () => { const k = [...seen].filter((x) => !done.has(x)); if (!k.length) return; k.forEach((x) => done.add(x)); send({ t: "look", p: page, k }); };
-    document.addEventListener("visibilitychange", () => { if (document.visibilityState === "hidden") out(); });
-    addEventListener("pagehide", out);
-  }
+  send({ t: "view", p: location.pathname, r: document.referrer, v: new URLSearchParams(location.search).get("via") || undefined });
+  // the Echo Premium page: what people look at there (pricelook.js). The address is read now, buyplan.js takes the plan out of it
+  const asked = location.search;
+  if (!window.echoLeaving && document.querySelector("[data-look]")) import("/pricelook.js").then((m) => m.watch(send, asked)).catch(() => {});
   document.addEventListener("click", (e) => {
     const a = e.target.closest && e.target.closest("a[href]");
     if (!a) return;
@@ -79,7 +59,27 @@ const ECT = (s) => (window.ECHO_T && window.ECHO_T[s]) || s;
   if (linux && win && lin) {
     dl.insertBefore(lin, win); lin.classList.add("primary"); win.classList.remove("primary");
     // the new homepage (11 Nov 2026) uses the kit's button classes too: swap them along
-    if (win.classList.contains("btn--primary")) { win.classList.replace("btn--primary", "btn--secondary"); lin.classList.replace("btn--secondary", "btn--primary"); const arrow = win.querySelector(".m-arrow"); if (arrow) lin.append(arrow); }
+    if (win.classList.contains("btn--primary")) { win.classList.replace("btn--primary", "btn--secondary"); lin.classList.replace("btn--secondary", "btn--primary"); }
+  }
+  // /download on Linux: systems that don't install programs the usual way have no gpu-screen-recorder for the AppImage. Echo sends its
+  // people here, and the Flatpak was only named further down (23 Dec 2026)
+  if (linux && dl && document.getElementById("dlver")) {
+    const p = document.createElement("p"), to = document.createElement("a");
+    p.className = "dl-note"; to.href = "/download/flatpak"; to.textContent = ECT("Bazzite, Silverblue or Steam Deck? Take the Flatpak.");
+    p.append(to); dl.after(p);
+  }
+  // on a phone neither file is of any use: the first button sends the download page to the person's PC, the others stay below it
+  if (dl && win && lin && (/Android|iPhone|iPod|iPad/.test(ua) || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1))) {
+    const b = document.createElement("button"), url = `${location.origin}/download?via=phone`, note = document.createElement("p");
+    b.type = "button"; b.className = win.className; b.textContent = ECT("Send the link to my PC");
+    for (const x of [win, lin]) { x.classList.remove("primary"); x.classList.replace("btn--primary", "btn--secondary"); }
+    note.className = "dl-pc"; note.textContent = ECT("Echo runs on your PC, with Windows or Linux.");
+    b.addEventListener("click", async () => {
+      // closed again = nothing to say; no share menu in this browser = the address on the clipboard
+      if (navigator.share) { try { await navigator.share({ title: "Echo", url }); return; } catch (e) { if (e && e.name === "AbortError") return; } }
+      try { await navigator.clipboard.writeText(url); b.textContent = ECT("Link copied. Send it to yourself."); } catch { note.textContent = url; }
+    });
+    dl.before(note); dl.prepend(b);
   }
   // /download "All downloads": on Linux the Linux cards come first and the AppImage (= the big Linux button) is the
   // purple, recommended one
@@ -243,10 +243,13 @@ const ECT = (s) => (window.ECHO_T && window.ECHO_T[s]) || s;
     dots = Array.from({ length: Math.round(w * h / 9000) }, () => ({ x: Math.random() * w, y: Math.random() * h, r: Math.random() * 1.6 + .4, s: Math.random() * .25 + .05, a: Math.random() * .6 + .2, p: Math.random() * 6.3 }));
   };
   size(); addEventListener("resize", size);
-  let run = true;
-  document.addEventListener("visibilitychange", () => { run = !document.hidden; if (run) requestAnimationFrame(tick); });
+  // drawn only while somebody can see them: not in a hidden tab, and not once the top of the page is scrolled away
+  let seen = true, frame = 0;
+  const go = () => { if (seen && !document.hidden) frame = frame || requestAnimationFrame(tick); else { cancelAnimationFrame(frame); frame = 0; } };
+  document.addEventListener("visibilitychange", go);
+  new IntersectionObserver((l) => { seen = l[l.length - 1].isIntersecting; go(); }).observe(c);
   function tick(t) {
-    if (!run) return;
+    frame = 0;
     const col = getComputedStyle(root).getPropertyValue("--accent-rgb").trim() || "124,92,255";
     ctx.clearRect(0, 0, w, h);
     for (const d of dots) {
@@ -256,9 +259,9 @@ const ECT = (s) => (window.ECHO_T && window.ECHO_T[s]) || s;
       ctx.fillStyle = `rgb(${col})`;
       ctx.beginPath(); ctx.arc(d.x, d.y, d.r, 0, 6.3); ctx.fill();
     }
-    requestAnimationFrame(tick);
+    go();
   }
-  requestAnimationFrame(tick);
+  go();
 })();
 
 // homepage app preview: hover shows a clip's buttons like in Echo 2.0.28 (Delete, Show in folder and Cloud slide out
@@ -480,7 +483,7 @@ const ECT = (s) => (window.ECHO_T && window.ECHO_T[s]) || s;
     ["#library .app", ECT("Try it right here"), ECT("This is the real app layout - click around. One key saves the last moments; Copy ▾ shrinks a clip to fit Discord and copies it.")],
     ["#edit", ECT("Everything after the moment"), ECT("Cut the clip, add text and captions, mix several clips into one and export. Echo can even write captions from what was said.")],
     ["#sound", ECT("Too loud in the call? Turn it down later."), ECT("Seven tracks, each with its own volume: the mix, all desktop sound, the game, voice chat, browsers, music apps and your mic. The mic gets push-to-talk and background noise removal.")],
-    ["#light", ECT("Tiny and light"), ECT("~81 MB of memory while it records in the background: a native Rust app with no bundled browser. Echo records in the background without costing you frames, even on low-end PCs.")],
+    ["#light", ECT("Tiny and light"), ECT("~64 MB of memory while it records in the background: a native Rust app with no bundled browser. Echo records in the background without costing you frames, even on low-end PCs.")],
     ["#switch", ECT("Bring your old clips"), ECT("Coming from Medal or another app? Echo finds your clips and copies them in, dates and game folders kept.")],
     ["#storage", ECT("Your clips, your storage"), ECT("Echo Cloud, or your own Google Drive, NAS or server for free. No ads, no account needed to clip.")],
   ];
@@ -536,35 +539,6 @@ const ECT = (s) => (window.ECHO_T && window.ECHO_T[s]) || s;
   }, 2500);
 })();
 
-// these used to be inline <script>s on index.html / pricing.html - the site's Content-Security-Policy
-// (cloud/site/_headers) only runs scripts from files
-// index: "Try it here / Real screenshot" switch
-(function(){var sw=document.querySelector('.viewsw');if(!sw)return;var app=document.querySelector('.hero .app'),img=document.querySelector('.realshot');
-sw.addEventListener('click',function(e){var b=e.target.closest('button');if(!b)return;var shot=b.dataset.view==='shot';
-img.hidden=!shot;app.hidden=shot;sw.querySelectorAll('button').forEach(function(x){x.setAttribute('aria-selected',x===b)});});})();
-// pricing: month / year toggle + live prices from Polar
-if (document.querySelector(".plan .price[data-month]")) (() => {
-  let interval = "month";
-  const money = (n, cur) => new Intl.NumberFormat(document.documentElement.lang === "en" ? "en-IE" : document.documentElement.lang, { style: "currency", currency: (cur || "eur").toUpperCase(),
-    minimumFractionDigits: n % 1 ? 2 : 0 }).format(n);
-  const show = () => {
-    document.querySelectorAll(".toggle button").forEach((b) => b.classList.toggle("on", b.dataset.int === interval));
-    document.querySelectorAll(".plan .price[data-month]").forEach((p) => {
-      p.innerHTML = `${p.dataset[interval]} <small>/ ${ECT(interval)}</small>`;
-    });
-  };
-  document.querySelectorAll(".toggle button").forEach((b) => b.onclick = () => { interval = b.dataset.int; show(); });
-  // live prices from Polar (same list Echo shows)
-  fetch("/plans").then((r) => r.ok ? r.json() : null).then((j) => {
-    if (!j || !j.plans) return;
-    for (const p of j.plans) {
-      const card = document.querySelector(`.plan[data-gb="${p.gb >= 1000 ? 1000 : p.gb}"] .price`);
-      if (card && (p.interval === "month" || p.interval === "year")) card.dataset[p.interval] = money(p.price, p.currency);
-    }
-    show();
-  }).catch(() => {});
-})();
-
 // the account button in the header (account.js). Its texts stand here too, so they're translated with the rest.
 (() => {
   [ECT("Sign in"), ECT("Sign out"), ECT("Your profile"), ECT("No profile yet"), ECT("Make your profile"), ECT("My links"), ECT("Invite a friend"), ECT("Customise your page"), ECT("Settings"), ECT("Echo Premium"), ECT("ends")].length;
@@ -585,10 +559,9 @@ if (document.querySelector(".plan .price[data-month]")) (() => {
   const s = document.createElement("script"); s.src = "/account.js"; document.head.append(s);
 })();
 
-// the buttons on the plans (buyplan.js). Its texts stand here too, so they're translated with the rest.
+// the prices and buttons on the plans (planprice.js, buyplan.js). Their texts stand here too, so they're translated with the rest.
 if (document.querySelector(".plan .ec-buy")) (() => {
-  [ECT("Get {size}"), ECT("Your plan"), ECT("Change or cancel"), ECT("Switch to {size}"), ECT("Add a year"), ECT("Add 3 months"), ECT("Card"), ECT("Pay {sum} by card"), ECT("Opening Polar…"),
-    ECT("Renews every year until you cancel"), ECT("Renews every month until you cancel"), ECT("A year, doesn't renew by itself"), ECT("3 months, doesn't renew by itself"), ECT("Checkout by Polar"), ECT("Checkout by NOWPayments"), ECT("See your plan"), ECT("In your plan"),
+  [ECT("{price} a month"), ECT("{price} every 3 months"), ECT("{price} a year"), ECT("Get {size}"), ECT("Your plan"), ECT("Change or cancel"), ECT("Switch to {size}"), ECT("See your plan"), ECT("In your plan"), ECT("You have this size"), ECT("Change how you pay"),
     ECT("That didn't work. Try again in a moment."),
     // the sign-in box (signbox.js), with what the server can answer there
     ECT("Sign in to get {size}"), ECT("Your plan goes on your Echo account."), ECT("Continue with Discord"), ECT("or"), ECT("Email"), ECT("Send me a code"), ECT("The code from the email"), ECT("Type the code"),
@@ -601,8 +574,7 @@ if (document.querySelector(".plan .ec-buy")) (() => {
 // the tip box on /pricing (tip.js). Its texts stand here too, so they're translated with the rest.
 if (document.querySelector('a[data-look^="tip"]')) (() => {
   [ECT("Your profile gets the Tipped Echo badge."), ECT("[Sign in] to get the Tipped Echo badge on your profile. You can also do that after the tip."), ECT("Close"), ECT("Give Echo a tip"), ECT("It helps keep Echo free. Your plan stays as it is."),
-    ECT("Amount"), ECT("Other amount"), ECT("You pay on PayPal's page, with PayPal or a card."), ECT("[Apple Pay] works too, then [email us] for the badge."), ECT("Pay {sum} with PayPal"), ECT("From €2 to €500"), ECT("Opening PayPal…"),
-    ECT("Pay with"), ECT("PayPal or card"), ECT("Crypto"), ECT("You pick the coin on NOWPayments' page and pay from your own wallet."), ECT("Pay {sum} with crypto"), ECT("Crypto works from €5 to €500"), ECT("Opening NOWPayments…")].length;
+    ECT("Amount"), ECT("Other amount"), ECT("You pay on PayPal's page, with PayPal or a card."), ECT("[Apple Pay] works too, then [email us] for the badge."), ECT("Pay {sum} with PayPal"), ECT("From €2 to €500"), ECT("Opening PayPal…")].length;
   const s = document.createElement("script"); s.src = "/tip.js"; document.head.append(s);
 })();
 

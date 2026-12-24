@@ -27,5 +27,16 @@ export const moreHref = (handle, a) => `/u/${encodeURIComponent(handle)}?${new U
 
 export const clipsOnly = (cards, more) => new Response(`<div id="clips">${cards}</div>${more}`, { headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store", "x-robots-tag": "noindex", "x-content-type-options": "nosniff" } });
 
+/// The clip that stands beside the featured one, and what it is: { clip, tag }, or null when there is no other. Asked on its own, never taken from the
+/// clips on the page: those are in the order somebody picked there. The tag has to be true with the featured clip counted: when that one is
+/// the newest itself, the clip after it isn't "Newest clip" (24 Dec 2026).
+export async function beside(env, user, featured) {
+  const [liked, fresh, watched] = await Promise.all(["likes", "new", "views"].map((sort) => list(env, { user, sort, limit: 2 }))), is = (l) => l[0] && l[0].id !== featured;
+  if (is(liked) && liked[0].likes > 0) return { clip: liked[0], tag: "liked" };
+  if (is(fresh)) return { clip: fresh[0], tag: "newest" };
+  if (is(watched) && watched[0].views > 0) return { clip: watched[0], tag: "watched" };
+  return fresh[1] ? { clip: fresh[1], tag: "more" } : null;
+}
+
 /// how many public clips the person has, for the header
 export const clipCount = async (env, user, t) => ((await env.DB.prepare(`SELECT COUNT(*) AS n FROM shares s WHERE ${LIVE} AND s.user_id = ?`).bind(t, user).first()) || {}).n || 0;

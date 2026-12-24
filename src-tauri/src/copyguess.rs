@@ -60,6 +60,10 @@ const SPOTS: usize = 5;
 /// The copy has to go on at least this long (seconds) for the spots to be worth their time
 const WORTH: f64 = 8.0;
 
+/// Enough of the copy is there to look closer: 8 % of it, on a long clip 30 seconds. 8 % of a recording of 68 minutes took 277 s to make, and
+/// the copy would have been twice as big (24 Dec 2026)
+fn started(f: f64, dur: f64) -> bool { f >= 0.08 || f * dur >= 30.0 }
+
 /// (start, length) of the spots in a clip of `dur` seconds
 fn spots(dur: f64) -> Vec<(f64, f64)> {
     let len = (dur * 0.025).clamp(1.5, 6.0);
@@ -148,7 +152,7 @@ impl Guess {
             }
             return self.saves.get().is_some_and(|s| stops(s, left, self.send));
         }
-        if self.asked.get() || f < 0.08 || left < WORTH {
+        if self.asked.get() || !started(f, self.dur) || left < WORTH {
             return false;
         }
         // far below the clip's size: nothing to look into, so the clip isn't read a second time for it
@@ -240,6 +244,13 @@ mod tests {
         assert_eq!(a.len(), 120);
         assert!(a.len() == b.len() && a.iter().zip(&b).all(|(x, y)| (x - y).abs() <= 1), "{a:?}\n{b:?}");
         let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn a_long_clip_is_looked_into_after_half_a_minute_of_it() {
+        assert!(started(31.0 / 4084.0, 4084.0) && !started(20.0 / 4084.0, 4084.0));
+        // up to six minutes as before
+        assert!(started(0.08, 60.0) && !started(0.07, 60.0) && !started(0.079, 360.0));
     }
 
     #[test]

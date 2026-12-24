@@ -49,3 +49,22 @@ fn a_found_box_without_a_title_has_no_dot_after_its_page() {
     let titles: Vec<String> = s.page().2.iter().map(|b| b.0.to_string()).collect();
     assert_eq!(titles, ["COMMUNITY"]);
 }
+
+/// Nine steps fit next to "Skip setup" in the smallest window (1060 x 600), ten only just. Another one takes the place of one.
+#[test]
+fn the_setup_has_nine_steps_at_most() {
+    let mut s = store();
+    s.file.set_extension("steps.json");
+    let steps = s.titles_of("setup");
+    // Community's step is there only when the server offers it: always counted
+    let n = steps.len() + usize::from(!steps.iter().any(|t| t == "Community"));
+    assert!(n <= 9 && steps.iter().any(|t| t == "Auto-clips"), "{steps:?}");
+    let bare: Vec<_> = steps.iter().filter(|t| crate::setup::step_text(t).icon.is_empty()).collect();
+    assert!(bare.is_empty(), "steps without an icon: {bare:?}");
+    // the switches of the Auto-clips step save, and the page shows what was picked
+    assert_eq!(s.set("autopick:auto_cs2", "true"), None);
+    assert!(s.b("auto_cs2") && s.b("auto_clips"));
+    assert_eq!(s.set("autopick:auto_cs2", "false"), None);
+    assert!(!s.b("auto_cs2") && !s.b("auto_clips"));
+    let _ = std::fs::remove_file(&s.file);
+}

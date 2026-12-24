@@ -76,7 +76,8 @@ function home(found = "") {
       <p class="cz-fine bad" id="le"></p><div class="sf-list" id="ll"></div><button class="cz-b ghost" id="lmore" hidden>Show 25 more</button></section>`);
   document.querySelectorAll("input[name=lsort]").forEach((b) => { b.onchange = () => { lsort = b.value; links(true); }; });
   $("#lf").onsubmit = (e) => { e.preventDefault(); lq = $("#lq").value; links(true); };
-  $("#lmore").onclick = () => links(false);
+  // one page at a time: a second click while it loads asked for the same 25 again
+  $("#lmore").onclick = async (e) => { const b = e.currentTarget; b.disabled = true; try { await links(false); } finally { b.disabled = false; } };
   links(true);
   $("#ff").onsubmit = async (e) => {
     e.preventDefault(); say($("#fe"));

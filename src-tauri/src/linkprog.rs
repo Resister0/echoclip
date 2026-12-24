@@ -25,6 +25,22 @@ impl LinkProg {
     }
 }
 
+/// How far a clip is on its way up, as one line from 0 to 1: the copy made first is most of it, then what's sent. `from` = where the copy
+/// left the line. A copy given up part way (it would have been bigger) leaves it where it stands. The link's box and the clip's card both ask
+/// here: they each had their own sum, and one said 94 % where the other said 65 % (24 Dec 2026). None = nothing to go by yet
+pub fn up_line(making: Option<f64>, sent: Option<f64>, from: &mut f64) -> Option<f64> {
+    match (making, sent) {
+        (Some(f), _) => {
+            *from = f.clamp(0.0, 1.0) * 0.8;
+            Some(*from)
+        }
+        (None, Some(f)) => Some(*from + f.clamp(0.0, 1.0) * (1.0 - *from)),
+        _ => None,
+    }
+}
+/// a share link's upload is this much of its bar: the link and its Discord copy come after it
+pub const LINK_UP: f64 = 0.9;
+
 impl Drop for LinkProg {
     fn drop(&mut self) {
         let mut p = UP_PROGRESS.lock().unwrap();
@@ -37,6 +53,21 @@ impl Drop for LinkProg {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_copy_given_up_leaves_the_bar_where_it_stands() {
+        let near = |got: Option<f64>, want: f64| assert!(got.is_some_and(|g| (g - want).abs() < 1e-9), "{got:?}, not {want}");
+        let mut from = 0.0;
+        near(up_line(Some(0.1), None, &mut from), 0.08); // 8 % of the way when the copy is given up
+        near(up_line(None, Some(0.5), &mut from), 0.54); // not 0.9 as if the copy was done
+        near(up_line(None, Some(1.0), &mut from), 1.0);
+        // a whole copy, then sending; and no copy at all
+        let mut from = 0.0;
+        near(up_line(Some(1.0), None, &mut from), 0.8);
+        near(up_line(None, Some(0.5), &mut from), 0.9);
+        near(up_line(None, Some(0.25), &mut 0.0), 0.25);
+        assert_eq!(up_line(None, None, &mut 0.0), None);
+    }
 
     #[test]
     fn a_links_progress_and_cancel_are_its_own() {

@@ -6,6 +6,7 @@ import { Tr } from "i18n.slint"; // app languages (src/i18n.rs)
 import { MeIc } from "me_icons.slint";
 import { FeedPlay, Fp } from "feed_play.slint";
 import { EmoOver } from "emoji.slint";
+import { PlaceMark } from "badge_tip.slint";
 
 // the frame around a picture. kind: "" = none, ring, square, glow, double, dashed; a to d: its colours round the picture
 export struct CoRing { kind: string, a: color, b: color, c: color, d: color, two: color, turn: bool }
@@ -58,7 +59,6 @@ export global Co {
     in property <[CoSec]> secs;
     in property <bool> more;
     in property <bool> busy;
-    in property <bool> can-back;
     in property <bool> games-only;       // the search field only looks through the games
     in property <length> go-to;          // where the page starts (coming back = where it was left)
     in-out property <int> jump;          // one more = go there now
@@ -76,7 +76,6 @@ export global Co {
 // The small card about a person that opens over their picture (ui/person_tip.slint draws it, src/lib_profile_look.rs fills it)
 export global PcTip {
     in-out property <CoBy> by;
-    in property <bool> known;            // the rest is here too
     in property <string> bio;
     in property <string> fans-n;
     in property <string> fans;
@@ -151,7 +150,6 @@ export component FaceSpot inherits TouchArea {
 // A picture: asked for while it's near the window, let go again further away
 export component CoImg inherits Rectangle {
     in property <int> i: -1;
-    in property <float> zoom: 1;
     in property <bool> fills;    // stretched to the box instead of cut to it (what's drawn from a game's icon)
     in property <length> round;   // the corners. Slint only cuts them round when the piece with `clip` sets them itself
     out property <bool> has: root.i >= 0 && root.i < Co.pics.length && Co.pics[root.i].has;
@@ -163,10 +161,8 @@ export component CoImg inherits Rectangle {
     changed near => { Co.want(root.i, root.near); }
     changed i => { if (root.near) { Co.want(root.i, true); } }
     if root.has: Image {
-        width: root.width * root.zoom;
-        height: root.height * root.zoom;
-        x: (root.width - self.width) / 2;
-        y: (root.height - self.height) / 2;
+        width: root.width;
+        height: root.height;
         source: Co.pics[root.i].img;
         image-fit: root.fills ? fill : cover;
         opacity: 0;
@@ -310,21 +306,14 @@ export component CoCard inherits Rectangle {
         Rectangle { border-radius: T.r-l; border-width: 1phx; border-color: #ffffff14; }
         // like on the website nothing moves under the mouse, a line comes up around the picture
         Around { on: pta.has-hover; round: T.r-l; }
-        // its place: gold, silver, bronze, then dark ones
-        if root.c.place > 0: Rectangle {
-            x: 0;
-            y: 0;
-            width: max(root.big ? 38px : 32px, pt.preferred-width + 18px);
-            height: root.big ? 36px : 32px;
-            border-top-left-radius: T.r-l;
-            border-bottom-right-radius: T.r-m;
-            background: root.c.place == 1 ? #e3b341 : root.c.place == 2 ? #c3c9d2 : root.c.place == 3 ? #c98a54 : #1c1c22e6;
-            pt := Text {
-                text: root.c.place;
-                font-size: root.big ? T.fs-xl : T.fs-l;
-                font-weight: 700;
-                color: root.c.place <= 3 ? #17130a : #f5f5f7;
-            }
+        // its place, as a medal. A light runs over it once when the mouse comes onto the picture
+        if root.c.place > 0: PlaceMark {
+            x: 6px;
+            y: 8px;
+            place: root.c.place;
+            big: root.big;
+            light: pta.has-hover ? 1 : 0;
+            animate light { duration: pta.has-hover && T.motion ? 900ms : 0ms; easing: ease-in-out; }
         }
         if root.c.dur != "": Rectangle {
             x: parent.width - self.width - 8px;

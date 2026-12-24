@@ -3,7 +3,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { testSite } from "./testsite.mjs";
-import { CARD_MAX, PARTS, STRIP, VIOLET, cardOf, cardTag, plain, sizeOf } from "../src/linkcard.js";
+import { CARD_MAX, PARTS, STRIP, VIOLET, cardOf, cardTag, plain, sizeOf, sizeText } from "../src/linkcard.js";
 import { fastFps } from "../src/byline.js";
 import { glowPath, glowPixels } from "../src/glow.js";
 
@@ -196,4 +196,24 @@ test("a profile, an invite, Community and a game's page have a card too, only fo
   // without a banner on my links there's none here either, and still a card
   put("UPDATE profiles SET linkcard = 2 WHERE user_id = 'lp'");
   for (const p of ["/u/lpnova", "/i/abcdefgh"]) { const x = await card(p); sound(x); assert.ok(!/strip\.webp|\/u\/\w+\/card\.png|\/glow\//.test(JSON.stringify(x)), p); }
+});
+
+test("a clip too big for Discord says why there is only a picture, and has a button to watch it", () => {
+  const big = { ...C, video: "", picture: "https://x/p.jpg", big: 1134875153, watch: "https://x/s/combo" };
+  const c = cardOf(big).component; sound(c);
+  assert.deepEqual(types(c), [12, 9, 12, 10, 1, 10], "the line stands right under the picture");
+  assert.equal(c.components[3].content, "**This clip is 1.1 GB. Discord only plays videos up to 100 MB.**");
+  assert.deepEqual(c.components[4].components.map((b) => [b.label, b.url]).at(0), ["Watch the clip", "https://x/s/combo"]);
+  for (let hide = 0; hide < 64; hide++) { const x = cardOf({ ...big, hide }).component; sound(x); assert.match(JSON.stringify(x), /Discord only plays/, "also with every part taken off"); }
+  assert.doesNotMatch(JSON.stringify(cardOf(C)), /Discord only plays|Watch the clip/, "a clip that plays there");
+  assert.deepEqual([100_000_001, 130e6, 1e9].map(sizeText), ["101 MB", "130 MB", "1.0 GB"]);
+});
+
+test("the page of a big clip hands Discord that card, with the smaller copy it plays instead", async () => {
+  const was = site.env.BUCKET; let copy = false;
+  site.env.BUCKET = { ...was, head: async (k) => (k.startsWith("pv/") ? (copy ? { size: 9e7 } : null) : { size: 1134875153 }) };
+  const page = async () => (await site.get(`/s/${row.id}`, { headers: BOT })).text();
+  const html = await page(); assert.match(JSON.stringify(read(html)), /This clip is 1\.1 GB/); assert.match(html, /og:description" content="Too big to play here, open the link to watch it/); assert.doesNotMatch(html, /og:video/);
+  copy = true; const plays = await page(); assert.doesNotMatch(plays, /Discord only plays|Too big to play/); assert.match(plays, /og:video/);
+  site.env.BUCKET = was;
 });

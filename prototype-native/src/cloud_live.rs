@@ -11,7 +11,7 @@
 //! - the sidebar's extra health lines: GPU busy, cloud busy %, cloud usage (drawHealth)
 use crate::cloud::{cloud_only, rel_of};
 use crate::{AppWindow, Lib, Play};
-use echo_core::recorder::{Recorder, UP_PROGRESS};
+use echo_core::recorder::{uphold, Recorder, UP_PROGRESS};
 use slint::ComponentHandle;
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
@@ -52,8 +52,8 @@ struct UpState {
     idx: Option<usize>,
     /// UpProgress.stage last seen: a new step restarts the "(N s)" count and the time-left guess
     stage: String,
-    /// this clip had a copy made first: the bar is then one line for both (copy 0-80 %, upload the rest)
-    copied: bool,
+    /// where the copy made first left the bar (recorder::up_line)
+    from: f64,
 }
 
 thread_local! {
@@ -176,7 +176,7 @@ pub fn player_tick(a: &AppWindow, m: Option<&crate::mpv::Mpv>, open: Option<usiz
     let (seen, elapsed) = PS.with(|s| {
         let mut s = s.borrow_mut();
         let x = s.as_mut().unwrap();
-        if !x.seen && m.get("path").is_some_and(|p| p == x.url) {
+        if !x.seen && m.val("path").is_some_and(|p| p == x.url) {
             x.seen = true;
         }
         (x.seen, x.t0.elapsed())
@@ -184,7 +184,7 @@ pub fn player_tick(a: &AppWindow, m: Option<&crate::mpv::Mpv>, open: Option<usiz
     // (a stream that fails at once may never show its path: after 1 s an error is this clip's - each load resets it)
     let failed = (seen || elapsed > Duration::from_secs(1)) && m.take_failed();
     let played = seen && m.has_played();
-    if played && !failed && m.get("paused-for-cache").as_deref() != Some("yes") {
+    if played && !failed && m.val("paused-for-cache").as_deref() != Some("yes") {
         PS.with(|s| s.borrow_mut().as_mut().map(|x| x.done = true));
         overlay_off(&pl);
         return;
@@ -210,11 +210,11 @@ pub fn player_tick(a: &AppWindow, m: Option<&crate::mpv::Mpv>, open: Option<usiz
         });
         return;
     }
-    let dur = m.get_f64("duration").filter(|d| *d > 0.0);
+    let dur = m.val_f64("duration").filter(|d| *d > 0.0);
     match dur.filter(|_| seen) {
         Some(d) => {
-            let pos = m.get_f64("time-pos").unwrap_or(0.0);
-            let end = m.get_f64("demuxer-cache-time").unwrap_or(pos);
+            let pos = m.val_f64("time-pos").unwrap_or(0.0);
+            let end = m.val_f64("demuxer-cache-time").unwrap_or(pos);
             let need = d.min(pos + 3.0).max(0.1);
             let f = PS.with(|s| s.borrow_mut().as_mut().map_or(0.0, |x| {
                 x.best = x.best.max((end / need).clamp(0.0, 1.0) as f32);
@@ -247,6 +247,12 @@ fn stage_short(stage: &str) -> &'static str {
     }
 }
 
+/// How far a clip's bar is. A link's box has the last word: it knows the steps that come after the upload, and links that need a copy of
+/// their own go through others than a plain upload
+fn shown(whole: f64, linking: bool, link_at: Option<f64>) -> f64 {
+    if linking { link_at.unwrap_or(whole * echo_core::recorder::LINK_UP) } else { whole }
+}
+
 fn up_tick(a: &AppWindow) {
     if !a.window().is_visible() || !crate::cloud::on() {
         return; // in the tray: nothing to draw
@@ -270,7 +276,7 @@ fn up_tick(a: &AppWindow) {
             u.last = p.rel.clone();
             u.t0 = Some(Instant::now());
             u.idx = None;
-            u.copied = false;
+            u.from = 0.0;
         }
         if p.stage != u.stage {
             u.stage = p.stage.clone();
@@ -313,11 +319,13 @@ fn up_tick(a: &AppWindow) {
     } else {
         0.0
     };
-    let pc = (f * 100.0).round();
-    // 3 Dec 2026: the card's and the player's bar is ONE line for copy + upload (it ran 0-100 % for the copy and then
-    // started again from 0 for the upload); the box text keeps each step's own numbers
-    let copied = UP.with(|u| { let mut u = u.borrow_mut(); u.copied |= making; u.copied });
-    let bar = if making { f * 0.8 } else if copied { 0.8 + f * 0.2 } else { f };
+    // 3 Dec 2026: one line for copy + upload (it ran 0-100 % for the copy and then started again from 0 for the upload). The clip's card, the
+    // player and the box all show `bpc` since 24 Dec 2026: the box had each step's own percent, 50 where the card said 90
+    let whole = UP.with(|u| echo_core::recorder::up_line(making.then_some(f), Some(f), &mut u.borrow_mut().from)).unwrap_or(0.0);
+    // a share link's upload has its own box, and that one knows how far the link is
+    let key = p.rel.to_lowercase();
+    let linking = crate::cloud::LINKING.with(|s| s.borrow().contains(&key));
+    let bar = shown(whole, linking, crate::cloud::LINK_AT.with(|l| l.borrow().get(&key).copied()));
     let bpc = (bar * 100.0).round();
     let secs = t0.elapsed().as_secs_f64();
     let left = (f > 0.03).then(|| secs * (1.0 - f) / f).filter(|l| *l > 1.0);
@@ -334,11 +342,11 @@ fn up_tick(a: &AppWindow) {
         } else if p.got > 0 {
             // 2.0.2: speed + time left on the box ("4.2 MB/s · 12 s left"); before that (or with no box) as it was
             let rate = UP.with(|u| u.borrow().boxid).and_then(|id| crate::notes::rate(id, p.got, p.total));
-            format!("{} of {} · {}", fsz(p.got), fsz(p.total), rate.unwrap_or_else(|| format!("{pc:.0}%{}", left.map(|l| format!(" · about {} left", left_text(l))).unwrap_or_default())))
+            format!("{} of {} · {}", fsz(p.got), fsz(p.total), rate.unwrap_or_else(|| format!("{bpc:.0}%{}", left.map(|l| format!(" · about {} left", left_text(l))).unwrap_or_default())))
         } else if making {
             let what = stage_text(&p.stage, &dest).unwrap_or_default();
             let time = left.map(|l| format!(" · about {} left", left_text(l))).unwrap_or_default();
-            format!("{what}… {}", if f > 0.0 { format!("{pc:.0}%{time}") } else { format!("({} s)", secs.round() as u64) })
+            format!("{what}… {}", if f > 0.0 { format!("{bpc:.0}%{time}") } else { format!("({} s)", secs.round() as u64) })
         } else {
             let waited = if secs > 8.0 { format!(" ({} s)", secs.round() as u64) } else { String::new() };
             if p.stage == "send" {
@@ -379,7 +387,6 @@ fn up_tick(a: &AppWindow) {
         .into(),
     );
     // its own box at the bottom - not for a share link's upload (that one has its own box already)
-    let linking = crate::cloud::LINKING.with(|s| s.borrow().contains(&p.rel.to_lowercase()));
     let boxid = UP.with(|u| u.borrow().boxid);
     match (boxid, linking) {
         (Some(id), true) => {
@@ -404,7 +411,7 @@ fn up_tick(a: &AppWindow) {
     }
     if let Some(id) = UP.with(|u| u.borrow().boxid) {
         let title = format!("Uploading {name}{}", if p.dest.is_empty() { String::new() } else { format!(" to {}", p.dest) });
-        crate::prog_set(id, Some(&title), Some(&txt), Some(pc as f32));
+        crate::prog_set(id, Some(&title), Some(&txt), Some(bpc as f32));
     }
     // the player, when that clip is open
     let here = a.get_player_open() && idx.is_some() && open_clip() == idx;
@@ -559,6 +566,7 @@ pub mod invites {
     thread_local! {
         /// whose card is up
         static SHOWN: std::cell::RefCell<String> = const { std::cell::RefCell::new(String::new()) };
+        static LINK: std::cell::RefCell<Link> = const { std::cell::RefCell::new(Link { who: String::new(), url: String::new(), no: false }) };
     }
 
     /// Community has my account's answer (or lost it: signed out)
@@ -573,6 +581,73 @@ pub mod invites {
     /// the account's own answer, asked for with Community off too; None = signed out
     pub fn heard(a: &AppWindow, me: Option<&Value>) {
         put(a, me.is_some_and(|m| m["invites"] == true && m["invite_note"] == true));
+    }
+
+    /// the text under "Invite a friend" in Settings > Cloud. Friends who joined but don't count yet: how many and what is missing,
+    /// or a friend who came without the badge moving looks like a mistake. Never who, and the same words as on the website
+    pub fn about() -> String {
+        about_for(crate::cloud::ME.with(|m| m.borrow().as_ref().and_then(|v| v["invite"]["waiting"].as_u64())).unwrap_or(0))
+    }
+    fn about_for(waiting: u64) -> String {
+        match waiting {
+            0 => "Once your friend really uses Echo, you both get 1 GB more in Echo Cloud, up to 10 GB each".into(),
+            1 => "1 friend is on the way. A friend counts after using Echo for a few days while signed in and sharing a clip or saving one to Echo Cloud".into(),
+            n => format!("{n} friends are on the way. A friend counts after using Echo for a few days while signed in and sharing a clip or saving one to Echo Cloud"),
+        }
+    }
+
+    /// My invite link. The server gives it (GET /my/invites) and it stays the same as long as the account lives, so it's asked for once
+    struct Link {
+        who: String,
+        url: String,
+        /// the last answer had none: no internet, or the account is paused. The website's page says why
+        no: bool,
+    }
+    /// the link in the server's answer: only an address of the web, it goes on the clipboard
+    fn url_of(v: &Value) -> &str {
+        v["url"].as_str().filter(|u| u.starts_with("https://") && u.contains("/i/") && !u.contains(char::is_whitespace)).unwrap_or("")
+    }
+    /// what Settings > Cloud has at the end of the row: nothing next to the box with the link, the way to the website without one
+    pub fn button() -> &'static str {
+        if LINK.with(|l| l.borrow().no) { "Get your link" } else { "" }
+    }
+    /// `then` gets the link, "" when there is none
+    pub fn link(a: &AppWindow, then: impl FnOnce(&AppWindow, &str) + 'static) {
+        let (who, token) = (who(), crate::cloud::token());
+        if token.is_empty() || hidden() {
+            return then(a, "");
+        }
+        let kept = LINK.with(|l| Some(l.borrow()).filter(|l| l.who == who).map(|l| l.url.clone())).unwrap_or_default();
+        if !kept.is_empty() {
+            return then(a, &kept);
+        }
+        // the box of the account before says nothing about this one
+        if LINK.with(|l| l.borrow().who != who) {
+            a.global::<Inv>().set_link(Default::default());
+        }
+        crate::lib_net::call_ui(a, "GET", "/my/invites", token, None, move |a, r| {
+            if self::who() != who {
+                return;
+            }
+            let url = r.as_ref().map(url_of).unwrap_or_default().to_string();
+            let (g, no) = (a.global::<Inv>(), url.is_empty());
+            g.set_link(url.trim_start_matches("https://").into());
+            g.set_link_room(!no);
+            let was = LINK.with(|l| std::mem::replace(&mut *l.borrow_mut(), Link { who, url: url.clone(), no }).no);
+            if was != no {
+                crate::cloud::redraw(); // the row has a button now, or none anymore
+            }
+            then(a, &url);
+        });
+    }
+    /// on the clipboard. True = it is. That somebody copied is counted like on the website: a total, not who
+    fn copy(a: &AppWindow, url: &str) -> bool {
+        if let Err(e) = crate::lib_net::copy_text(url) {
+            crate::toast(a, e);
+            return false;
+        }
+        crate::lib_net::call_ui(a, "POST", "/hit", String::new(), Some(json!({ "t": "click", "k": "invite" })), |_, _| {});
+        true
     }
 
     /// one step to a badge: is it reached, "2 / 3", how much of the way from the one before is done
@@ -656,12 +731,14 @@ pub mod invites {
     #[derive(Debug, PartialEq)]
     enum Do {
         Link,
+        Copy,
         Close,
         Hide,
     }
     fn parse(what: &str) -> Option<Do> {
         match what {
             "link" => Some(Do::Link),
+            "copy" => Some(Do::Copy),
             "close" => Some(Do::Close),
             "hide" => Some(Do::Hide),
             _ => None,
@@ -673,7 +750,12 @@ pub mod invites {
         a.global::<Inv>().on_act(move |what| {
             let (Some(a), Some(x)) = (w.upgrade(), parse(&what)) else { return };
             match x {
-                Do::Link => crate::web_hand::open("/invite"),
+                // the card goes once the link is copied. None to get: the website's page has it, or says why not
+                Do::Link => return link(&a, |a, url| match url {
+                    "" => { crate::web_hand::open("/invite"); done(a); }
+                    url => if copy(a, url) { crate::toast(a, "Link copied"); done(a); },
+                }),
+                Do::Copy => return link(&a, |a, url| if !url.is_empty() && copy(a, url) { a.global::<Inv>().set_copied(true); }),
                 Do::Close => {}
                 Do::Hide => return crate::confirm_box(&a, "Hide invites?", "Echo on this PC stops showing \"Invite a friend\". Your link and your badges stay on echoclip.link/invite.", "Hide", hide),
             }
@@ -684,6 +766,14 @@ pub mod invites {
     #[cfg(test)]
     mod tests {
         use super::*;
+        #[test]
+        fn friends_on_the_way_are_a_number_and_what_is_missing() {
+            assert!(about_for(0).starts_with("Once your friend"));
+            assert!(about_for(1).starts_with("1 friend is on the way."));
+            assert!(about_for(4).starts_with("4 friends are on the way."));
+            // how many friends is the only number in it
+            assert!((1..5).all(|n| about_for(n).chars().filter(char::is_ascii_digit).count() == 1));
+        }
         #[test]
         fn the_way_to_a_badge_starts_at_the_one_before() {
             assert_eq!(step(0, 0, 3), (false, "0 / 3".into(), 0.0));
@@ -702,7 +792,15 @@ pub mod invites {
             assert_eq!(card(&kept(json!("done")), "a", 1000), Card::Over, "closed without internet");
             assert_eq!(card(&kept(json!("done")), "b", 1000), Card::First, "another account on this PC hasn't seen it");
             assert_eq!((parse("link"), parse("close"), parse("x")), (Some(Do::Link), Some(Do::Close), None));
-            assert_eq!(parse("hide"), Some(Do::Hide));
+            assert_eq!((parse("hide"), parse("copy")), (Some(Do::Hide), Some(Do::Copy)));
+        }
+        #[test]
+        fn only_an_invite_link_is_copied() {
+            assert_eq!(url_of(&json!({ "on": true, "url": "https://echoclip.link/i/abcd2345" })), "https://echoclip.link/i/abcd2345");
+            // paused, switched off, an older server without a profile, nonsense
+            for v in [json!({ "paused": "Sharing and your profile are paused" }), json!({ "on": false }), json!({ "profile": false }), json!({ "url": "file:///etc/i/x" }), json!({ "url": "https://x/i/a b" }), Value::Null] {
+                assert_eq!(url_of(&v), "", "{v}");
+            }
         }
     }
 }
@@ -727,8 +825,7 @@ fn over_plan(a: &AppWindow) {
             return;
         }
         crate::lib_fx::ui_set("overwarn", serde_json::json!(today));
-        let Some(d) = chrono::DateTime::from_timestamp(at, 0) else { return };
-        let d = d.with_timezone(&chrono::Local).format("%-d %B").to_string();
+        let d = crate::badge_when::long_at(at);
         crate::toast(&a, if over.is_some() {
             format!("Echo Cloud is over your plan - oldest clips are removed on {d}. See Settings → Cloud.")
         } else {
@@ -767,6 +864,14 @@ pub fn health_lines(a: &AppWindow, r: &Recorder) -> Vec<(i32, String)> {
             String::new()
         };
         out.push((0, format!("☁ {busy}{pct}")));
+    }
+    if uphold::lost() {
+        out.push((1, "☁ Your cloud hasn't answered for a day, new clips aren't uploaded - Settings → Cloud".into()));
+    }
+    match uphold::waiting() {
+        0 => {}
+        1 => out.push((1, "☁ 1 clip couldn't be uploaded, Echo tries it again later".into())),
+        n => out.push((1, format!("☁ {n} clips couldn't be uploaded, Echo tries them again later"))),
     }
     // 10 Nov: the usage is the status card's bar now - a line only for a cloud that's almost full, each
     // connected cloud on its own (they were added together)
@@ -818,200 +923,28 @@ pub fn wire(app: &AppWindow) {
     TIMERS.with(|t| t.borrow_mut().extend([up, full]));
 }
 
-/// The plan cards in Settings > Cloud: fills them, opens the payment page in the browser and notices when the plan changed. Somebody signed
-/// out sees them too and signs in when they pick one. The rules are in ec_plan.rs, the look in ui/plans.slint.
+/// See plans in Settings > Cloud: opens the plans on the website, signed in already, and notices when the account has more space after that.
+/// The cards were in Echo until 24 Dec 2026.
 pub mod plans {
-    use crate::ec_plan::{self, After, Ask, Go};
-    use crate::{AppWindow, EcPlan, EcPlans};
-    use serde_json::Value;
-    use slint::{ComponentHandle, ModelRc, VecModel};
+    use crate::ec_plan::{self, Ask};
+    use crate::AppWindow;
+    use slint::ComponentHandle;
     use std::cell::{Cell, RefCell};
-    use std::rc::Rc;
-    use std::time::{Duration, Instant};
-
-    /// what the cards are made from, as the server said it when they were opened
-    #[derive(Default)]
-    struct Shown {
-        plans: Value,
-        /// None = not signed in
-        me: Option<Value>,
-        /// crypto can be used by this account
-        coin_open: bool,
-    }
+    use std::time::Duration;
 
     thread_local! {
-        static STATE: RefCell<String> = const { RefCell::new(String::new()) }; // "" hidden / "loading" / "shown"
-        static SHOWN: RefCell<Shown> = RefCell::new(Shown::default());
-        static YEAR: Cell<bool> = const { Cell::new(false) };
-        static COIN: Cell<bool> = const { Cell::new(false) };
-        /// the plan a signed-out person clicked, and when: paying goes on with it after signing in
-        static WANT: Cell<Option<(u64, Instant)>> = const { Cell::new(None) };
-        /// Settings' reload, for the sign-in boxes
-        static RELOAD: RefCell<Option<Rc<dyn Fn()>>> = const { RefCell::new(None) };
         static WAIT: RefCell<Option<slint::Timer>> = const { RefCell::new(None) };
     }
 
-    /// for settings.rs: are the plans shown ("" = no)
-    pub fn state() -> String {
-        STATE.with(|p| p.borrow().clone())
-    }
-
-    fn set_state(a: &AppWindow, st: &str) {
-        STATE.with(|p| *p.borrow_mut() = st.to_string());
-        a.global::<EcPlans>().set_state(st.into());
-        crate::cloud::redraw();
-    }
-
-    pub fn wire(app: &AppWindow) {
-        let g = app.global::<EcPlans>();
-        let w = app.as_weak();
-        g.on_pick(move |year, coin| {
-            YEAR.set(year);
-            COIN.set(coin);
-            if let Some(a) = w.upgrade() {
-                draw(&a);
-            }
-        });
-        let w = app.as_weak();
-        g.on_buy(move |gb| {
-            if let (Some(a), Ok(gb)) = (w.upgrade(), u64::try_from(gb)) {
-                buy(&a, gb);
-            }
-        });
-    }
-
-    fn cards() -> Vec<ec_plan::Card> {
-        SHOWN.with_borrow(|s| ec_plan::cards(&s.plans, s.me.as_ref(), YEAR.get(), COIN.get(), s.coin_open))
-    }
-
-    fn draw(a: &AppWindow) {
-        let g = a.global::<EcPlans>();
-        let rows: Vec<EcPlan> = cards()
-            .into_iter()
-            .map(|c| EcPlan { gb: c.gb as i32, size: c.size.into(), about: c.about.into(), price: c.price.into(), per: c.per.into(), monthly: c.monthly.into(), mine: c.mine, label: c.label.into() })
-            .collect();
-        g.set_plans(ModelRc::new(VecModel::from(rows)));
-        SHOWN.with(|s| {
-            let s = s.borrow();
-            let payer = ec_plan::payer(s.me.as_ref());
-            // nothing to choose for somebody who pays on Polar already: the plan is changed there
-            let fixed = payer == ec_plan::Payer::Crypto;
-            let coin = s.coin_open && (COIN.get() || fixed) && payer != ec_plan::Payer::Polar;
-            g.set_year(YEAR.get());
-            g.set_coin(coin);
-            g.set_ways(s.coin_open && !fixed && payer != ec_plan::Payer::Polar);
-            g.set_save(ec_plan::year_saves(&s.plans).map(|n| format!("-{n}%")).unwrap_or_default().into());
-            g.set_note(ec_plan::note(s.me.as_ref(), YEAR.get(), coin).into());
-        });
-    }
-
-    /// Upgrade: show the cards (loading first) or hide them again
-    pub fn toggle(a: &AppWindow, reload: Rc<dyn Fn()>) {
-        RELOAD.with(|r| *r.borrow_mut() = Some(reload));
-        if !state().is_empty() {
-            set_state(a, "");
-            return;
-        }
-        set_state(a, "loading");
-        load(a, None);
-    }
-
-    /// Asks the server for the plans and this account. `want` = the plan to go on paying for once it's known what they have
-    fn load(a: &AppWindow, want: Option<u64>) {
-        let Some(rc) = crate::rec_core::rec() else { return };
-        let signed_in = crate::cloud::has_ec();
+    pub fn open(a: &AppWindow) {
+        crate::web_hand::open("/pricing?from=echo"); // counted there as coming from Echo
+        let Some(rc) = crate::rec_core::rec().filter(|_| crate::cloud::has_ec()) else { return };
         let w = a.as_weak();
-        let ask = move || match ec_plan::test_answer() {
-            Some(t) => Ok(t),
-            None => rc.echocloud_plans().and_then(|p| Ok((p, if signed_in { Some(rc.echocloud_me()?) } else { None }, rc.echocloud_coin()))),
-        };
-        crate::lib_net::bg(ask, move |res| {
-            let Some(a) = w.upgrade() else { return };
-            // closed again while it loaded
-            if state().is_empty() {
-                return;
-            }
-            match res {
-                Ok((plans, me, coin_open)) => {
-                    SHOWN.with(|s| *s.borrow_mut() = Shown { plans, me, coin_open });
-                    if cards().is_empty() {
-                        set_state(&a, "");
-                        crate::toast(&a, "No plans for sale right now");
-                        return;
-                    }
-                    draw(&a);
-                    set_state(&a, "shown");
-                    if let Some(gb) = want {
-                        match ec_plan::after_sign_in(cards().iter().find(|c| c.gb == gb)) {
-                            After::Pay => buy(&a, gb),
-                            After::HasPlan => crate::toast(&a, "You have a plan on this account already, so nothing was bought."),
-                        }
-                    }
-                }
-                Err(e) => {
-                    set_state(&a, "");
-                    crate::toast(&a, e);
-                }
+        crate::lib_net::bg(move || rc.echocloud_me().ok().and_then(|m| ec_plan::marks(&m)), move |before| {
+            if let (Some(a), Some(b)) = (w.upgrade(), before) {
+                wait(&a, b);
             }
         });
-    }
-
-    /// a card's button: the payment page in the browser, then watch for the plan to change
-    fn buy(a: &AppWindow, gb: u64) {
-        let Some(rc) = crate::rec_core::rec() else { return };
-        let Some(c) = cards().into_iter().find(|c| c.gb == gb) else { return };
-        if c.go == Go::None || a.global::<EcPlans>().get_busy() != 0 {
-            return;
-        }
-        if SHOWN.with(|s| s.borrow().me.is_none()) {
-            sign_in_first(a, gb, &c.size);
-            return;
-        }
-        let (year, go, before) = (YEAR.get(), c.go, SHOWN.with(|s| s.borrow().me.as_ref().and_then(ec_plan::marks)));
-        a.global::<EcPlans>().set_busy(gb as i32);
-        let w = a.as_weak();
-        let open = move || if go == Go::Polar { rc.echocloud_manage() } else { rc.echocloud_buy(&c.id, gb, year, go == Go::Coin) };
-        crate::lib_net::bg(open, move |res| {
-            let Some(a) = w.upgrade() else { return };
-            a.global::<EcPlans>().set_busy(0);
-            match res {
-                Ok(()) => {
-                    crate::toast(&a, if go == Go::Polar { "Change your plan on the page that opened. Your space follows by itself." } else { "Finish paying in your browser. Echo Cloud upgrades by itself." });
-                    set_state(&a, "");
-                    if let Some(b) = before {
-                        wait(&a, b);
-                    }
-                }
-                Err(e) => crate::toast(&a, e),
-            }
-        });
-    }
-
-    /// Signed out: how to sign in, then signed_in() goes on with this plan
-    fn sign_in_first(a: &AppWindow, gb: u64, size: &str) {
-        let Some(reload) = RELOAD.with(|r| r.borrow().clone()) else { return };
-        let msg = "Your plan belongs to your Echo account. If you don't have one yet, signing in makes it.";
-        crate::ask(a, &format!("Sign in to get {size}"), msg, &[("Cancel", "", ""), ("Sign in with email", "mail", ""), ("Continue with Discord", "discord", "primary")], None, "discord", move |a, v, _| {
-            if v != "mail" && v != "discord" {
-                return;
-            }
-            WANT.set(Some((gb, Instant::now())));
-            if v == "mail" { crate::cloud::ec_email(a, None, reload) } else { crate::cloud::ec_discord(a, reload) }
-        });
-    }
-
-    /// A sign-in that has nothing to do with the plans started
-    pub fn forget() {
-        WANT.set(None);
-    }
-
-    /// Signed in: open cards show what this account has, and the plan that was clicked goes on to the payment. A click from
-    /// more than a quarter of an hour ago is forgotten
-    pub fn signed_in(a: &AppWindow) {
-        let want = WANT.take().filter(|(_, at)| at.elapsed() < Duration::from_secs(900)).map(|(gb, _)| gb);
-        if !state().is_empty() {
-            load(a, want);
-        }
     }
 
     /// Asks now and then whether the plan changed, then says so and draws the page again
@@ -1046,6 +979,13 @@ pub mod plans {
 #[cfg(test)]
 mod tests {
     use super::fetches;
+
+    #[test]
+    fn a_links_card_says_what_its_box_says() {
+        assert_eq!(super::shown(0.72, true, Some(0.45)), 0.45, "the box's own number, whatever steps the link has");
+        assert_eq!(super::shown(1.0, true, None), echo_core::recorder::LINK_UP, "no box yet: the link itself comes after the upload");
+        assert_eq!(super::shown(0.9, false, Some(0.45)), 0.9, "an upload without a link has the whole bar");
+    }
 
     #[test]
     fn a_link_never_downloads_the_clip_first() {

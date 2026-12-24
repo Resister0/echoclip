@@ -113,7 +113,6 @@ pub fn look(l: &Value, z: &Value, pics: &mut Pics) -> PgLook {
         show: num(&page["show"], 0.0, 1.0),
         veil: color(&page["veil"]),
         full: page["full"] == true,
-        fixed: page["fixed"] == true,
         col: color(&page["col"]),
         head_min: num(&head["h"][0], 60.0, 400.0),
         head_vw: num(&head["h"][1], 1.0, 60.0),
@@ -289,7 +288,13 @@ fn part(p: &Value, l: &Value, pics: &mut Pics, icons: &Icons) -> Option<PgPart> 
             PgPart {
                 sub: joined(&[&big.game, &crate::badge_when::short(p["at"].as_i64().unwrap_or(0))]).into(),
                 tag: facts.into(),
-                title: tr(if liked { "Most liked" } else { "Newest clip" }).into(),
+                title: match s(&side["tag"]) {
+                    "liked" => tr("Most liked"),
+                    "newest" => tr("Newest clip"),
+                    "watched" => tr("Most watched clip"),
+                    _ => tr("Another clip"),
+                }
+                .into(),
                 text: text(&p["about"], 240),
                 clip: big,
                 clips: model(sides),

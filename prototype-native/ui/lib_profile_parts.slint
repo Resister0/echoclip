@@ -1,5 +1,5 @@
-// Pieces both Echo Profile files use: the share link row data, a Settings-like group, the input, a text-and-buttons
-// row and the form label (lib_profile.slint = the profile, lib_profile_page.slint = Your page).
+// Pieces of Settings > Echo Profile (lib_profile.slint): the share link row data, a Settings-like group, the input, a
+// text-and-buttons row and the form label.
 import { T } from "theme.slint";
 
 export struct PfClip {
@@ -60,7 +60,6 @@ export component DIn inherits Rectangle {
     in property <bool> multi;
     in property <bool> at;               // .pfat: a dim "@" in front
     callback edited(string);
-    callback enter();
     height: root.multi ? 58px : 36px;
     max-width: 420px;
     background: T.panel2;
@@ -103,7 +102,6 @@ export component DIn inherits Rectangle {
         selection-foreground-color: T.text;
         text <=> root.text;
         edited => { root.edited(self.text); }
-        accepted => { root.enter(); }
     }
 }
 
@@ -111,7 +109,6 @@ export component DIn inherits Rectangle {
 export component PRow inherits HorizontalLayout {
     in property <string> label;
     in property <string> sub;
-    in property <color> sub-color: T.muted;
     padding-top: 14px;
     padding-bottom: 14px;
     spacing: 14px;
@@ -129,7 +126,7 @@ export component PRow inherits HorizontalLayout {
         if root.sub != "": Text {
             text: root.sub;
             font-size: T.fs-s;
-            color: root.sub-color;
+            color: T.muted;
             wrap: word-wrap;
         }
     }
@@ -141,28 +138,4 @@ export component Label inherits Text {
     font-size: T.fs-s;
     color: T.muted;
     vertical-alignment: center;
-}
-
-// the on / off switch of the Settings rows
-export component PSwitch inherits Rectangle {
-    in property <bool> on;
-    callback toggled(bool);
-    width: 40px;
-    height: 22px;
-    border-radius: T.r-s;
-    background: on ? T.accent : swa.has-hover ? T.text.with-alpha(0.14) : T.text.with-alpha(0.10);
-    animate background { duration: 150ms; enabled: T.motion && !T.rgb-live; }
-    Rectangle {
-        x: root.on ? 21px : 3px;
-        y: 3px;
-        width: 16px;
-        height: 16px;
-        border-radius: T.r-s;
-        background: root.on ? T.on-accent : T.muted;
-        animate x { duration: 150ms; easing: ease-out; enabled: T.motion; }
-    }
-    swa := TouchArea {
-        mouse-cursor: pointer;
-        clicked => { root.toggled(!root.on); }
-    }
 }

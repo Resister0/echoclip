@@ -2,6 +2,8 @@
 // already? Then it's taken right away and the page says how it went.
 (() => {
   const box = document.querySelector("[data-code]"), said = document.getElementById("said"); if (!box) return;
+  // this page has no site.js, so it sends its own visit: that an invite link was opened, not which one
+  try { if (!/^(localhost|127\.)/.test(location.hostname)) navigator.sendBeacon("/hit", new Blob([JSON.stringify({ t: "view", p: "/i/link", r: document.referrer })], { type: "text/plain" })); } catch { /* never mind */ }
   const code = box.dataset.code; let token = "";
   try { localStorage.setItem("echo_invite", code); token = localStorage.getItem("echo_site_token") || ""; } catch { /* private window: the code on the page still works */ }
   if (!token) return;

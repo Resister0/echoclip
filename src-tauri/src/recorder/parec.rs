@@ -14,6 +14,13 @@ fn pause(tries: u32) -> Duration {
     Duration::from_millis(match tries { 0 => 500, 1 => 1000, 2 => 3000, 3 => 10_000, _ => 30_000 })
 }
 
+/// parec isn't installed: every clip is silent. The app says it once (rec_core.rs watch loop)
+static MISSING: AtomicBool = AtomicBool::new(false);
+pub fn take_missing() -> bool {
+    static SAID: AtomicBool = AtomicBool::new(false);
+    MISSING.swap(false, Ordering::Relaxed) && !SAID.swap(true, Ordering::Relaxed)
+}
+
 /// fills `buf` until `stop`
 pub(super) fn run(what: &str, open: &dyn Fn() -> Command, buf: &Buf, stop: &AtomicBool, rate: u32, ch: u16) {
     let mut tries = 0;
@@ -22,6 +29,9 @@ pub(super) fn run(what: &str, open: &dyn Fn() -> Command, buf: &Buf, stop: &Atom
             Ok(n) => n,
             Err(e) => {
                 log_line(&format!("audio: {what} capture needs parec ({}): {e}", crate::linuxutil::install_cmd("pulseaudio-utils")));
+                if e.kind() == std::io::ErrorKind::NotFound {
+                    MISSING.store(true, Ordering::Relaxed);
+                }
                 return;
             }
         };
@@ -31,6 +41,9 @@ pub(super) fn run(what: &str, open: &dyn Fn() -> Command, buf: &Buf, stop: &Atom
         // a second of sound came: it worked, so this is a new end and not the same one again
         if got >= rate as usize * ch as usize {
             tries = 0;
+        }
+        if tries == 3 && got == 0 {
+            log_line(&format!("audio: {what}: parec gives no sound at all - on PipeWire it needs pipewire-pulse"));
         }
         if tries == 0 {
             log_line(&format!("audio: {what} capture ended by itself (sound server restarted, device gone?) - opening it again"));

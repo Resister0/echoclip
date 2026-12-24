@@ -119,6 +119,32 @@ fn hues(icon: &[Dot], w: usize) -> (Vec<(f32, f32, f32)>, f32) {
     (out, grey / all)
 }
 
+/// A dark photo as an icon (Resident Evil 4: half of it under 51 of 255) was printed nearly black on the dark card. Its middle is lifted,
+/// each colour keeps its hue, black stays black. Drawn icons are far above DARK and stay as they are.
+const DARK: usize = 110;
+const LIFTED: f32 = 150.0;
+fn lift(icon: &[Dot]) -> std::borrow::Cow<'_, [Dot]> {
+    let top = |p: &Dot| p[0].max(p[1]).max(p[2]);
+    let mut lit: Vec<u8> = icon.iter().filter(|p| p[3] > 100 && top(p) > 20).map(top).collect();
+    lit.sort_unstable();
+    // like the website counts: one above the middle dot's own light
+    let mid = lit.get(lit.len() / 2).map_or(255, |v| *v as usize + 1);
+    if mid >= DARK {
+        return icon.into();
+    }
+    let up = ((LIFTED / 255.0).ln() / (mid as f32 / 255.0).ln()).max(0.25);
+    let one = |p: &Dot| {
+        let v = top(p) as f32;
+        if v == 0.0 {
+            return *p;
+        }
+        let k = 1.0 + (255.0 * (v / 255.0).powf(up) / v - 1.0) * smooth(8.0, 40.0, v);
+        let c = |x: u8| (x as f32 * k + 0.5).min(255.0) as u8;
+        [c(p[0]), c(p[1]), c(p[2]), p[3]]
+    };
+    icon.iter().map(one).collect::<Vec<_>>().into()
+}
+
 /// the two colours of a game: the left one and the right one
 fn pair(icon: &[Dot], w: usize) -> (Hue, Hue) {
     let (found, grey) = hues(icon, w);
@@ -174,6 +200,7 @@ fn look(icon: &[Dot], iw: usize, x: f32, y: f32) -> (V3, f32) {
 /// The icon (w dots wide, may be empty) printed in small round points for a card, `q` pixels a point. To the left the points get
 /// smaller and paler until nothing is left of them, and the colour between them ends in the card's own ground.
 pub fn draw(icon: &[Dot], iw: usize, q: f32) -> (Vec<Dot>, u32) {
+    let icon = &*lift(icon);
     let (w, h) = ((PRINT.0 * q).round() as u32, (PRINT.1 * q).round() as u32);
     let (c1, c2) = inks(icon, iw);
     let side = |x: f32| mix(c1, c2, smooth(0.45, 0.95, x / PRINT.0));
@@ -225,7 +252,7 @@ pub fn draw(icon: &[Dot], iw: usize, q: f32) -> (Vec<Dot>, u32) {
 
 /// the light behind a game's page: its icon's two colours next to each other. The page itself lets it fade out
 pub fn light(icon: &[Dot], iw: usize) -> Vec<Dot> {
-    let (a, b) = inks(icon, iw);
+    let (a, b) = inks(&lift(icon), iw);
     let dot = |x: u32| {
         let [r, g, b] = mix(a, b, smooth(0.1, 0.9, (x as f32 + 0.5) / LIGHT.0 as f32)).map(|v| v.round() as u8);
         [r, g, b, 255]
@@ -329,6 +356,24 @@ mod tests {
         }
     }
     const SAME: [(usize, usize, [u8; 3]); 9] = [(10, 50, [22, 22, 26]), (120, 20, [36, 31, 25]), (150, 88, [33, 29, 25]), (186, 31, [63, 50, 31]), (213, 47, [90, 69, 40]), (240, 62, [84, 65, 39]), (276, 26, [37, 44, 81]), (300, 78, [36, 44, 83]), (312, 99, [36, 44, 80])];
+
+    /// a dark brown photo with a lighter patch on the right
+    fn dim() -> Vec<Dot> {
+        (0..256).map(|i| if i % 16 > 9 && i / 16 > 4 && i / 16 < 12 { [96, 70, 52, 255] } else { [44, 34, 28, 255] }).collect()
+    }
+
+    #[test]
+    fn a_dark_icon_can_be_seen_and_a_drawn_one_stays_as_it_is() {
+        assert!(matches!(lift(&two()), std::borrow::Cow::Borrowed(_)));
+        let (p, _) = draw(&dim(), 16, 1.0);
+        for (x, y, want) in DIM {
+            let is = p[y * 320 + x];
+            assert!((0..3).all(|n| is[n].abs_diff(want[n]) <= 2), "{x},{y}: {is:?}, not {want:?}");
+        }
+        assert_eq!(lift(&[[0, 0, 0, 255]; 4])[0], [0, 0, 0, 255], "black stays black");
+    }
+    // the same numbers stand in cloud/test/sheets.test.mjs
+    const DIM: [(usize, usize, [u8; 3]); 4] = [(186, 31, [63, 48, 43]), (240, 62, [70, 55, 49]), (276, 52, [107, 81, 66]), (300, 78, [94, 71, 57])];
 
     #[test]
     fn the_print_runs_out_without_an_edge_and_the_name_stays_readable() {

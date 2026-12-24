@@ -37,7 +37,7 @@
   #library .arail { position: relative; padding: 18px 12px 14px; gap: 2px; border: 0; box-shadow: inset -1px 0 var(--a-line); background: #0a0a0c; }
   #library .atabs { height: 40px; margin: 0; padding: 0; border: 0; gap: 2px; flex: none; } #library .atab { flex: 1 1 auto; padding: 2px 4px 0; line-height: 36px; height: 38px; }
   #library .atabs::before { content: ""; position: absolute; left: 0; right: 0; top: 50px; height: 1px; background: linear-gradient(90deg, #2c2c2f00, #2c2c2fd9 20%, #2c2c2fd9 80%, #2c2c2f00); }
-  #library .arail .vlib { margin: 11px -11px 0 -12px; padding: 0 11px 11px 12px; gap: 2px; flex: 0 1 auto; min-height: 0; } #library .arail .vlib > * { flex: none; } #library .arail .vlib .alab .aadd { position: relative; left: 1px; top: 2px; }
+  #library .arail .vlib { margin: 11px -11px 0 -12px; padding: 0 11px 11px 12px; gap: 2px; flex: 0 1 auto; min-height: 0; } #library .arail .vlib > * { flex: none; } 
   #library .arail .vlib .alab { padding: 18px 10px 6px 12px; line-height: 16.7px; font-size: 11px; font-weight: 600; letter-spacing: .9px; }
   #library .arail .vlib .alab ~ .alab { padding-top: 17px; }
   #library .arail .vlib .aflt { height: 40px; padding: 0 13px; gap: 14px; border: 0; border-radius: 10px; background: none; font-size: 14px; line-height: 20px; font-weight: 500; color: var(--a-muted); cursor: pointer; isolation: isolate; white-space: nowrap; transition: color .24s ease-out; }
@@ -82,7 +82,7 @@
   #library .abox { flex: 1; min-height: 0; overflow: hidden auto; padding: 0 36px 22px 28px; scrollbar-width: none; } #library .abox::-webkit-scrollbar { display: none; }
   #library .agroup { height: 36px; margin: 16px 0 18px; padding: 0 14px; box-sizing: border-box; gap: 12px; font-size: 14px; background: linear-gradient(90deg, #f5f5f70d, #f5f5f700 70%); } #library .agroup:first-child { margin-top: 11px; } #library .agroup em { margin: 0; font-size: 12.5px; color: var(--a-muted); }
   #library .agrid { gap: 22px; grid-template-columns: repeat(3, minmax(0, 1fr)); } #library .agrid:empty { display: none; }
-  #library .mclip, #library .mclip--more { display: block; position: relative; border: 1px solid var(--a-line); border-radius: 14px; background: #131317; transition: transform .18s ease-out, border-color .18s; }
+  #library .mclip{ display: block; position: relative; border: 1px solid var(--a-line); border-radius: 14px; background: #131317; transition: transform .18s ease-out, border-color .18s; }
   #library .mclip:hover, #library .mclip.menu { transform: translateY(-3px); border-color: rgba(var(--accent-rgb), .4); box-shadow: 0 14px 34px #0009; }
   #library .mclip[hidden] { display: none; }
   /* the site's clip pictures are old thumbnails with a length in their corner: a little closer, so it's off the picture */
@@ -113,8 +113,6 @@
   #library .arail .vset .aset { height: 32px; padding: 0 12px; gap: 10px; font-size: 14px; box-sizing: border-box; border-radius: 0 10px 10px 0; } #library .arail .vset .alab + .aset { margin-top: -2px; } #library .arail .asearch--set + .alab { margin-top: 12px; }
   #library .arail .vset .aset.on { background: linear-gradient(90deg, rgba(var(--accent-rgb), .25), rgba(var(--accent-rgb), .03)); }
   #library .arail .vset .adisc { height: 41px; box-sizing: border-box; padding: 0 17px 0 20px; }
-  /* what comes with the next Stable (preview-settings.js) */
-  #library .app:not(.next) .aset[data-s="community"], #library .app.next .aset[data-s="profile"] { display: none; }
   /* ----- Settings: a page (settings.slint, RowView) ----- */
   #library .vpage { height: 100%; box-sizing: border-box; padding: 30px 34px 90px; overflow: hidden auto; scrollbar-width: none; line-height: 1.246; color: #f5f5f7; } #library .vpage::-webkit-scrollbar { display: none; }
   #library .vpage h3 { margin: 0 0 4px; font: 700 22px/1.246 "Cantarell", "Segoe UI", "Noto Sans", system-ui, sans-serif; letter-spacing: 0; }

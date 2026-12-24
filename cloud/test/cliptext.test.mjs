@@ -78,5 +78,6 @@ test("the game comes from the folder until somebody types one, and one game keep
 
 test("a folder that is a date or Echo's own isn't a game", () => {
   assert.equal(folderGame("u/1/Echo/2026/12/20/Minecraft/a.mp4"), "Minecraft");
+  for (const [f, name] of [["Resident Evil 4 on GeForce NOW", "Resident Evil 4"], ["ARC Raiders auf GeForce NOW", "ARC Raiders"], ["GeForce NOW", "GeForce NOW"], ["Now or Never", "Now or Never"]]) assert.equal(folderGame(`u/1/Echo/2026/12/20/${f}/a.mp4`), name);
   for (const f of ["Echo", "2026", "December 2026", ".shared"]) assert.equal(folderGame(`u/1/Echo/${f}/a.mp4`), "", f);
 });
