@@ -5,14 +5,14 @@
 <meta charset="utf-8"/>
 <meta content="width=device-width,initial-scale=1" name="viewport"/>
 <title>Echo Premium: tarify Echo Cloud - záloha klipů a odkazy ke sdílení pro Discord</title>
-<meta content="Zálohuj své herní klipy a získej odkazy ke sdílení, které hrají přímo v Discordu. 5 GB zdarma, 250 GB od 4,95 € měsíčně. Samotná aplikace Echo je vždy zdarma." name="description"/>
+<meta content="Zálohuj své herní klipy a získej odkazy ke sdílení, které hrají přímo v Discordu. 5 GB zdarma, víc místa a doplňky s tarifem. Samotná aplikace Echo je vždy zdarma." name="description"/>
 <meta content="max-image-preview:large" name="robots"/>
 <meta content="#6a4cf5" name="theme-color"/>
 <!-- made by cloud/i18n/build.py from ../pricing.html - don't edit this file -->
 <link href="https://echoclip.link/cs/pricing" rel="canonical"/>
 <meta content="https://echoclip.link/cs/pricing" property="og:url"/>
 <meta content="Echo Premium: tarify Echo Cloud - záloha klipů a odkazy ke sdílení pro Discord" property="og:title"/>
-<meta content="Zálohuj své herní klipy a získej odkazy ke sdílení, které hrají přímo v Discordu. 5 GB zdarma, 250 GB od 4,95 € měsíčně. Samotná aplikace Echo je vždy zdarma." property="og:description"/>
+<meta content="Zálohuj své herní klipy a získej odkazy ke sdílení, které hrají přímo v Discordu. 5 GB zdarma, víc místa a doplňky s tarifem. Samotná aplikace Echo je vždy zdarma." property="og:description"/>
 <meta content="Echo" property="og:site_name"/>
 <meta content="website" property="og:type"/>
 <meta content="cs_CZ" property="og:locale"/>
@@ -58,9 +58,10 @@
 <link href="/assets/layout/layout.css" rel="stylesheet"/>
 <link href="/echo.css" rel="stylesheet"/>
 <link href="/sub.css" rel="stylesheet"/>
+<link href="/medal.css" rel="stylesheet"/>
 <script>try{var t=localStorage.getItem("echo-theme");if(t)document.documentElement.dataset.theme=t}catch(e){}</script>
 <script src="/echo-head.js"></script>
-<script id="discord:component-embed" type="application/json">{"component":{"type":17,"accent_color":6966517,"components":[{"type":12,"items":[{"media":{"url":"https://echoclip.link/og-card.jpg?v=3"}}]},{"type":10,"content":"### Echo Premium: tarify Echo Cloud - záloha klipů a odkazy ke sdílení pro Discord\nZálohuj své herní klipy a získej odkazy ke sdílení, které hrají přímo v Discordu. 5 GB zdarma, 250 GB od 4,95 € měsíčně. Samotná aplikace Echo je vždy zdarma."},{"type":1,"components":[{"type":2,"style":5,"label":"Stáhnout Echo","url":"https://echoclip.link/cs/download"},{"type":2,"style":5,"label":"Komunita","url":"https://echoclip.link/clips"}]}]}}</script>
+<script id="discord:component-embed" type="application/json">{"component":{"type":17,"accent_color":6966517,"components":[{"type":12,"items":[{"media":{"url":"https://echoclip.link/og-card.jpg?v=3"}}]},{"type":10,"content":"### Echo Premium: tarify Echo Cloud - záloha klipů a odkazy ke sdílení pro Discord\nZálohuj své herní klipy a získej odkazy ke sdílení, které hrají přímo v Discordu. 5 GB zdarma, víc místa a doplňky s tarifem. Samotná aplikace Echo je vždy zdarma."},{"type":1,"components":[{"type":2,"style":5,"label":"Stáhnout Echo","url":"https://echoclip.link/cs/download"},{"type":2,"style":5,"label":"Komunita","url":"https://echoclip.link/clips"}]}]}}</script>
 </head>
 <body>
 <header class="nav">
@@ -94,8 +95,8 @@
 <div class="ec-phead">
 <div>
 <h1>Echo Premium</h1>
-<p class="sub">Volitelné úložiště pro Echo a navíc funkce pro tvoje odkazy a profilovou stránku. Každý účet začíná s 5 GB zdarma: zálohuj si klipy, měj je na každém PC a sdílej odkazy, které se přehrají přímo v Discordu. Víc místa získáš tady nebo v Echu.</p>
-<p class="sub">Většina lidí tohle nepotřebuje. Pořiď si to, až bude tvých 5 GB plných, nebo na podporu Echo.</p>
+<p class="sub">S tarifem můžeš svým odkazům dát jména, chránit je heslem a vidět jejich zhlédnutí za den, dát své profilové stránce vlastní vzhled a máš víc místa v Echo Cloud. Každý účet začíná s 5 GB zdarma: zálohuj si klipy, měj je na každém PC a sdílej odkazy, které se přehrají přímo v Discordu. Tarif si pořídíš tady nebo v Echu.</p>
+<p class="sub">Většina lidí tohle nepotřebuje. Pořiď si to kvůli doplňkům, až bude tvých 5 GB plných, nebo na podporu Echo.</p>
 </div>
 <!-- 19 Dec 2026: the tip in the empty space by the heading, apart from the plans so it isn't read as one of them -->
 <div class="ec-tipcard">
@@ -106,8 +107,9 @@
 </div>
 </div>
 <div aria-label="Fakturační období" class="toggle" role="group">
-<button class="on" data-int="month" type="button">Měsíčně</button>
-<button data-int="year" data-look="yearly" type="button">Ročně <em>2 měsíce zdarma</em></button>
+<button aria-pressed="false" data-int="month" type="button">Měsíčně</button>
+<button aria-pressed="true" class="on" data-int="quarter" data-look="quarter" type="button">3 měsíce</button>
+<button aria-pressed="false" data-int="year" data-look="yearly" type="button">Ročně <em>2 měsíce zdarma</em></button>
 </div>
 <div class="plans" id="plans">
 <div class="plan" data-look="plan-free">
@@ -117,20 +119,28 @@
 <ul><li>Automatická záloha nových klipů</li><li>Odkazy ke sdílení, které hrají v Discordu</li><li>Klipy na všech tvých PC</li><li>1 GB navíc za každého pozvaného kamaráda, nejvýš 10 GB</li></ul>
 <a class="btn btn--secondary" href="/cs/download">Stáhnout Echo</a>
 </div>
-<!-- paid plans are filled in from /plans (the live prices in Polar); these are the fallback -->
+<!-- the paid plans with the prices they had when this was written; planprice.js puts Polar's own there (/plans). While there are no
+           3-month plans for sale it also takes "3 months", 50 GB and the line for more space away again -->
+<div class="plan" data-gb="50" data-look="plan-50"><div class="tag"></div><h3>50 GB</h3>
+<div class="price" data-quarter="€6.95">€6.95 <small>každé 3 měsíce</small><span class="per">€2.32 měsíčně</span></div>
+<ul><li>Všechno ze Zdarma</li><li>Asi 28 hodin klipů</li><li>Všechny doplňky níže</li><li>Zrušíš kdykoli</li></ul>
+<a class="btn btn--secondary ec-buy" href="/signin?next=%2Fpricing%3Fbuy%3D50-quarter">Pořídit 50 GB</a></div>
 <div class="plan best" data-gb="250" data-look="plan-250"><div class="tag">Nejoblíbenější</div><h3>250 GB</h3>
-<div class="price" data-month="€4.95" data-year="€47.95">€4.95 <small>/ měsíc</small></div>
+<div class="price" data-month="€4.95" data-quarter="€13.95" data-year="€47.95">€13.95 <small>každé 3 měsíce</small><span class="per">€4.65 měsíčně</span></div>
 <ul><li>Všechno ze Zdarma</li><li>Asi 140 hodin klipů</li><li>Všechny doplňky níže</li><li>Zrušíš kdykoli</li></ul>
-<a class="btn btn--primary ec-buy" href="/signin?next=%2Fpricing%3Fbuy%3D250-month">Pořídit 250 GB</a></div>
+<a class="btn btn--primary ec-buy" href="/signin?next=%2Fpricing%3Fbuy%3D250-quarter">Pořídit 250 GB</a></div>
 <div class="plan" data-gb="500" data-look="plan-500"><div class="tag"></div><h3>500 GB</h3>
-<div class="price" data-month="€9.95" data-year="€95.95">€9.95 <small>/ měsíc</small></div>
+<div class="price" data-month="€9.95" data-quarter="€27.95" data-year="€95.95">€27.95 <small>každé 3 měsíce</small><span class="per">€9.32 měsíčně</span></div>
 <ul><li>Všechno ze Zdarma</li><li>Asi 280 hodin klipů</li><li>Všechny doplňky níže</li><li>Zrušíš kdykoli</li></ul>
-<a class="btn btn--secondary ec-buy" href="/signin?next=%2Fpricing%3Fbuy%3D500-month">Pořídit 500 GB</a></div>
-<div class="plan" data-gb="1000" data-look="plan-1000"><div class="tag"></div><h3>1 TB</h3>
-<div class="price" data-month="€19" data-year="€189">€19 <small>/ měsíc</small></div>
+<a class="btn btn--secondary ec-buy" href="/signin?next=%2Fpricing%3Fbuy%3D500-quarter">Pořídit 500 GB</a></div>
+<button aria-controls="plan-1000" aria-expanded="false" class="ec-room" type="button">Potřebuješ víc místa? <svg aria-hidden="true" class="chev" viewbox="0 0 12 12"><path d="M3 4.5l3 3 3-3" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5"></path></svg></button>
+<div class="plan" data-gb="1000" data-look="plan-1000" hidden="" id="plan-1000"><div class="tag"></div><h3>1 TB</h3>
+<div class="price" data-month="€19" data-quarter="€53.95" data-year="€189">€53.95 <small>každé 3 měsíce</small><span class="per">€17.98 měsíčně</span></div>
 <ul><li>Všechno ze Zdarma</li><li>Asi 560 hodin klipů</li><li>Všechny doplňky níže</li><li>Zrušíš kdykoli</li></ul>
-<a class="btn btn--secondary ec-buy" href="/signin?next=%2Fpricing%3Fbuy%3D1000-month">Pořídit 1 TB</a></div>
+<a class="btn btn--secondary ec-buy" href="/signin?next=%2Fpricing%3Fbuy%3D1000-quarter">Pořídit 1 TB</a></div>
 </div>
+<!-- the badge as it looks on a profile (badges.js). planprice.js takes the line away once the day is over -->
+<p class="ec-early" id="early-line"><span aria-hidden="true" class="bd medal t3" style="--b:#d8901f;--s:30px"><span class="m"><svg stroke-width="2" viewbox="0 0 24 24"><path d="M7 4h10l4 5-9 11L3 9z M3 9h18 M12 20L8.5 9 10 4 M12 20l3.5-11L14 4"></path></svg></span></span><span>Pořiď si tarif před 1. červencem 2027 a odznak Early Premium ti zůstane napořád.</span></p>
 <p class="ec-buymsg" hidden="" id="buy-msg" role="alert"></p>
 <p class="fine" data-look="own-cloud" style="margin-top:28px;font-size:15px;color:var(--muted)">Nechceš platit? Echo zálohuje i zdarma na Google Drive, MEGA, pCloud, Filen, tvůj vlastní server nebo NAS. Funguje vše kromě odkazů ke sdílení, které hrají v Discordu. <a href="/cs/#storage">Podívej se na možnosti</a>.</p>
 <p class="fine" data-look="how">Platby zpracovává <a href="https://polar.sh" rel="noopener">Polar</a>, náš prodejce (merchant of record). Podle tvé země může být při placení přidaná daň. Po zrušení ti tarif zůstane do konce zaplaceného období. Viz <a href="/terms">podmínky</a>.</p>
@@ -139,7 +149,7 @@
 <section data-seen="sec-extras" id="extras">
 <div class="wrap">
 <h2>Co přidá každý placený tarif</h2>
-<p class="sub">Tři tarify mají stejné doplňky, měsíčně i ročně. Liší se jen místem.</p>
+<p class="sub">Tohle všechno má každý tarif, ať platíš jakkoli často. Tarify se liší jen místem.</p>
 <div class="grid">
 <div class="card" data-look="x-name"><h3>Název pro tvůj odkaz</h3><p>echoclip.link/s/muj-ace místo náhodného kódu.</p></div>
 <div class="card" data-look="x-private"><h3>Soukromé odkazy</h3><p>Nastav heslo nebo počet zhlédnutí, po kterém odkaz přestane fungovat. Alba můžou mít taky heslo a vlastní název a obrázek.</p></div>
@@ -151,7 +161,6 @@
 <div class="card" data-look="x-song"><h3>Vlastní písnička</h3><p>Nahraj na svou stránku MP3 nebo WAV do 15 MB. Bez předplatného můžeš přidat odkaz ze Spotify, SoundCloudu nebo YouTube.</p></div>
 <div class="card" data-look="x-role"><h3>Role na Discordu</h3><p>Propoj Discord v Nastavení na tomto webu a dostaneš roli Echo Premium na serveru Echo.</p></div>
 </div>
-<p class="sub">Pořiď si tarif před 1. červencem 2027 a odznak Early Premium ti zůstane napořád.</p>
 </div>
 </section>
 <!-- 19 Dec 2026: a tip goes through PayPal (Polar's rules don't allow tips). It gives a badge and nothing else, so it says so (the box: tip.js) -->
@@ -183,7 +192,7 @@
 <div class="ec-cmp__row" role="row"><span role="rowheader">Zálohuje tvoje klipy</span><span role="cell"><span aria-label="Ano" class="ec-yes"><svg aria-hidden="true" viewbox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"></path></svg></span></span><span role="cell"><span aria-label="Ano" class="ec-yes"><svg aria-hidden="true" viewbox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"></path></svg></span></span></div>
 <div class="ec-cmp__row" role="row"><span role="rowheader">Synchronizuje klipy mezi tvými PC</span><span role="cell"><span aria-label="Ano" class="ec-yes"><svg aria-hidden="true" viewbox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"></path></svg></span></span><span role="cell"><span aria-label="Ano" class="ec-yes"><svg aria-hidden="true" viewbox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"></path></svg></span></span></div>
 <div class="ec-cmp__row" role="row"><span role="rowheader">Uvolní místo na tvém PC</span><span role="cell"><span aria-label="Ano" class="ec-yes"><svg aria-hidden="true" viewbox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"></path></svg></span></span><span role="cell"><span aria-label="Ano" class="ec-yes"><svg aria-hidden="true" viewbox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"></path></svg></span></span></div>
-<div class="ec-cmp__row" role="row"><span role="rowheader">Místo</span><span role="cell">5 GB zdarma, víc od 4,95 € měsíčně</span><span role="cell">Kolik má tvůj tarif, včetně tarifů zdarma</span></div>
+<div class="ec-cmp__row" role="row"><span role="rowheader">Místo</span><span role="cell">5 GB zdarma, víc s tarifem</span><span role="cell">Kolik má tvůj tarif, včetně tarifů zdarma</span></div>
 <div class="ec-cmp__row" role="row"><span role="rowheader">Nastavení</span><span role="cell">Nic se nenastavuje</span><span role="cell">Připojíš ho pár kliknutími</span></div>
 <div class="ec-cmp__row" role="row"><span role="rowheader">Odkazy ke sdílení, které hrají přímo v Discordu</span><span role="cell"><span aria-label="Ano" class="ec-yes"><svg aria-hidden="true" viewbox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"></path></svg></span></span><span role="cell"><span aria-label="Ne" class="ec-no">–</span><small>potřebuje Echo Cloud</small></span></div>
 </div>

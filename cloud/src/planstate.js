@@ -29,6 +29,8 @@ export const PLAN_BACKFILL = [
   `UPDATE users SET free_gb = 10 WHERE created < ${TEN_UNTIL} AND free_gb = 0 AND plan != 'device'`,
 ];
 
+/// the sizes there are plans for, in GB
+export const SIZES = [50, 250, 500, 1000];
 export const planName = (gb) => (gb >= 1000 ? `${gb / 1000} TB` : `${gb} GB`);
 
 /// the plan an account has right now, from its gift_* and paid_* columns:

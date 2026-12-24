@@ -5,14 +5,14 @@
 <meta charset="utf-8"/>
 <meta content="width=device-width,initial-scale=1" name="viewport"/>
 <title>Echo Premium: Piani Echo Cloud - backup delle clip e link per Discord</title>
-<meta content="Fai il backup delle clip di gioco e ottieni link che si riproducono direttamente in Discord. 5 GB gratis, 250 GB da €4.95 al mese. L'app Echo è sempre gratis." name="description"/>
+<meta content="Fai il backup delle clip di gioco e ottieni link che si riproducono direttamente in Discord. 5 GB gratis, più spazio ed extra con un piano. L'app Echo è sempre gratis." name="description"/>
 <meta content="max-image-preview:large" name="robots"/>
 <meta content="#6a4cf5" name="theme-color"/>
 <!-- made by cloud/i18n/build.py from ../pricing.html - don't edit this file -->
 <link href="https://echoclip.link/it/pricing" rel="canonical"/>
 <meta content="https://echoclip.link/it/pricing" property="og:url"/>
 <meta content="Echo Premium: Piani Echo Cloud - backup delle clip e link per Discord" property="og:title"/>
-<meta content="Fai il backup delle clip di gioco e ottieni link che si riproducono direttamente in Discord. 5 GB gratis, 250 GB da €4.95 al mese. L'app Echo è sempre gratis." property="og:description"/>
+<meta content="Fai il backup delle clip di gioco e ottieni link che si riproducono direttamente in Discord. 5 GB gratis, più spazio ed extra con un piano. L'app Echo è sempre gratis." property="og:description"/>
 <meta content="Echo" property="og:site_name"/>
 <meta content="website" property="og:type"/>
 <meta content="it_IT" property="og:locale"/>
@@ -58,9 +58,10 @@
 <link href="/assets/layout/layout.css" rel="stylesheet"/>
 <link href="/echo.css" rel="stylesheet"/>
 <link href="/sub.css" rel="stylesheet"/>
+<link href="/medal.css" rel="stylesheet"/>
 <script>try{var t=localStorage.getItem("echo-theme");if(t)document.documentElement.dataset.theme=t}catch(e){}</script>
 <script src="/echo-head.js"></script>
-<script id="discord:component-embed" type="application/json">{"component":{"type":17,"accent_color":6966517,"components":[{"type":12,"items":[{"media":{"url":"https://echoclip.link/og-card.jpg?v=3"}}]},{"type":10,"content":"### Echo Premium: Piani Echo Cloud - backup delle clip e link per Discord\nFai il backup delle clip di gioco e ottieni link che si riproducono direttamente in Discord. 5 GB gratis, 250 GB da €4.95 al mese. L'app Echo è sempre gratis."},{"type":1,"components":[{"type":2,"style":5,"label":"Scarica Echo","url":"https://echoclip.link/it/download"},{"type":2,"style":5,"label":"Comunità","url":"https://echoclip.link/clips"}]}]}}</script>
+<script id="discord:component-embed" type="application/json">{"component":{"type":17,"accent_color":6966517,"components":[{"type":12,"items":[{"media":{"url":"https://echoclip.link/og-card.jpg?v=3"}}]},{"type":10,"content":"### Echo Premium: Piani Echo Cloud - backup delle clip e link per Discord\nFai il backup delle clip di gioco e ottieni link che si riproducono direttamente in Discord. 5 GB gratis, più spazio ed extra con un piano. L'app Echo è sempre gratis."},{"type":1,"components":[{"type":2,"style":5,"label":"Scarica Echo","url":"https://echoclip.link/it/download"},{"type":2,"style":5,"label":"Comunità","url":"https://echoclip.link/clips"}]}]}}</script>
 </head>
 <body>
 <header class="nav">
@@ -94,8 +95,8 @@
 <div class="ec-phead">
 <div>
 <h1>Echo Premium</h1>
-<p class="sub">Spazio opzionale per Echo e funzioni extra per i tuoi link e la tua pagina profilo. Ogni account parte con 5 GB gratis: fai il backup delle clip, ritrovale su ogni PC e condividi link che si riproducono direttamente su Discord. Puoi avere più spazio qui o in Echo.</p>
-<p class="sub">Alla maggior parte delle persone non serve. Prendilo quando i tuoi 5 GB sono pieni, o per sostenere Echo.</p>
+<p class="sub">Con un piano puoi dare un nome ai tuoi link, proteggerli con una password e vederne le visualizzazioni al giorno, dare alla tua pagina profilo uno stile tutto suo, e hai più spazio in Echo Cloud. Ogni account parte con 5 GB gratis: fai il backup delle clip, ritrovale su ogni PC e condividi link che si riproducono direttamente su Discord. Puoi prendere un piano qui o in Echo.</p>
+<p class="sub">Alla maggior parte delle persone non serve. Prendilo per gli extra, quando i tuoi 5 GB sono pieni, o per sostenere Echo.</p>
 </div>
 <!-- 19 Dec 2026: the tip in the empty space by the heading, apart from the plans so it isn't read as one of them -->
 <div class="ec-tipcard">
@@ -106,8 +107,9 @@
 </div>
 </div>
 <div aria-label="Periodo di fatturazione" class="toggle" role="group">
-<button class="on" data-int="month" type="button">Mensile</button>
-<button data-int="year" data-look="yearly" type="button">Annuale <em>2 mesi gratis</em></button>
+<button aria-pressed="false" data-int="month" type="button">Mensile</button>
+<button aria-pressed="true" class="on" data-int="quarter" data-look="quarter" type="button">3 mesi</button>
+<button aria-pressed="false" data-int="year" data-look="yearly" type="button">Annuale <em>2 mesi gratis</em></button>
 </div>
 <div class="plans" id="plans">
 <div class="plan" data-look="plan-free">
@@ -117,20 +119,28 @@
 <ul><li>Backup automatico delle nuove clip</li><li>Link che si riproducono in Discord</li><li>Le clip su tutti i tuoi PC</li><li>1 GB in più per ogni amico che inviti, fino a 10 GB</li></ul>
 <a class="btn btn--secondary" href="/it/download">Scarica Echo</a>
 </div>
-<!-- paid plans are filled in from /plans (the live prices in Polar); these are the fallback -->
+<!-- the paid plans with the prices they had when this was written; planprice.js puts Polar's own there (/plans). While there are no
+           3-month plans for sale it also takes "3 months", 50 GB and the line for more space away again -->
+<div class="plan" data-gb="50" data-look="plan-50"><div class="tag"></div><h3>50 GB</h3>
+<div class="price" data-quarter="€6.95">€6.95 <small>ogni 3 mesi</small><span class="per">€2.32 al mese</span></div>
+<ul><li>Tutto quello del piano gratuito</li><li>Circa 28 ore di clip</li><li>Tutti gli extra qui sotto</li><li>Disdici quando vuoi</li></ul>
+<a class="btn btn--secondary ec-buy" href="/signin?next=%2Fpricing%3Fbuy%3D50-quarter">Prendi 50 GB</a></div>
 <div class="plan best" data-gb="250" data-look="plan-250"><div class="tag">Il più scelto</div><h3>250 GB</h3>
-<div class="price" data-month="€4.95" data-year="€47.95">€4.95 <small>/ mese</small></div>
+<div class="price" data-month="€4.95" data-quarter="€13.95" data-year="€47.95">€13.95 <small>ogni 3 mesi</small><span class="per">€4.65 al mese</span></div>
 <ul><li>Tutto quello del piano gratuito</li><li>Circa 140 ore di clip</li><li>Tutti gli extra qui sotto</li><li>Disdici quando vuoi</li></ul>
-<a class="btn btn--primary ec-buy" href="/signin?next=%2Fpricing%3Fbuy%3D250-month">Prendi 250 GB</a></div>
+<a class="btn btn--primary ec-buy" href="/signin?next=%2Fpricing%3Fbuy%3D250-quarter">Prendi 250 GB</a></div>
 <div class="plan" data-gb="500" data-look="plan-500"><div class="tag"></div><h3>500 GB</h3>
-<div class="price" data-month="€9.95" data-year="€95.95">€9.95 <small>/ mese</small></div>
+<div class="price" data-month="€9.95" data-quarter="€27.95" data-year="€95.95">€27.95 <small>ogni 3 mesi</small><span class="per">€9.32 al mese</span></div>
 <ul><li>Tutto quello del piano gratuito</li><li>Circa 280 ore di clip</li><li>Tutti gli extra qui sotto</li><li>Disdici quando vuoi</li></ul>
-<a class="btn btn--secondary ec-buy" href="/signin?next=%2Fpricing%3Fbuy%3D500-month">Prendi 500 GB</a></div>
-<div class="plan" data-gb="1000" data-look="plan-1000"><div class="tag"></div><h3>1 TB</h3>
-<div class="price" data-month="€19" data-year="€189">€19 <small>/ mese</small></div>
+<a class="btn btn--secondary ec-buy" href="/signin?next=%2Fpricing%3Fbuy%3D500-quarter">Prendi 500 GB</a></div>
+<button aria-controls="plan-1000" aria-expanded="false" class="ec-room" type="button">Ti serve più spazio? <svg aria-hidden="true" class="chev" viewbox="0 0 12 12"><path d="M3 4.5l3 3 3-3" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5"></path></svg></button>
+<div class="plan" data-gb="1000" data-look="plan-1000" hidden="" id="plan-1000"><div class="tag"></div><h3>1 TB</h3>
+<div class="price" data-month="€19" data-quarter="€53.95" data-year="€189">€53.95 <small>ogni 3 mesi</small><span class="per">€17.98 al mese</span></div>
 <ul><li>Tutto quello del piano gratuito</li><li>Circa 560 ore di clip</li><li>Tutti gli extra qui sotto</li><li>Disdici quando vuoi</li></ul>
-<a class="btn btn--secondary ec-buy" href="/signin?next=%2Fpricing%3Fbuy%3D1000-month">Prendi 1 TB</a></div>
+<a class="btn btn--secondary ec-buy" href="/signin?next=%2Fpricing%3Fbuy%3D1000-quarter">Prendi 1 TB</a></div>
 </div>
+<!-- the badge as it looks on a profile (badges.js). planprice.js takes the line away once the day is over -->
+<p class="ec-early" id="early-line"><span aria-hidden="true" class="bd medal t3" style="--b:#d8901f;--s:30px"><span class="m"><svg stroke-width="2" viewbox="0 0 24 24"><path d="M7 4h10l4 5-9 11L3 9z M3 9h18 M12 20L8.5 9 10 4 M12 20l3.5-11L14 4"></path></svg></span></span><span>Prendi un piano prima del 1° luglio 2027 e il badge Early Premium resta tuo per sempre.</span></p>
 <p class="ec-buymsg" hidden="" id="buy-msg" role="alert"></p>
 <p class="fine" data-look="own-cloud" style="margin-top:28px;font-size:15px;color:var(--muted)">Non vuoi pagare? Echo fa il backup gratis anche su Google Drive, MEGA, pCloud, Filen, il tuo server o un NAS.
       Funziona tutto tranne i link che si riproducono in Discord. <a href="/it/#storage">Vedi le opzioni</a>.</p>
@@ -141,7 +151,7 @@
 <section data-seen="sec-extras" id="extras">
 <div class="wrap">
 <h2>Cosa aggiunge ogni piano a pagamento</h2>
-<p class="sub">I tre piani hanno gli stessi extra, al mese e all'anno. Cambia solo lo spazio.</p>
+<p class="sub">Ogni piano ha tutto questo, a prescindere da quanto spesso paghi. Cambia solo lo spazio.</p>
 <div class="grid">
 <div class="card" data-look="x-name"><h3>Un nome per il tuo link</h3><p>echoclip.link/s/my-ace al posto di un codice a caso.</p></div>
 <div class="card" data-look="x-private"><h3>Link privati</h3><p>Imposta una password o un numero di visualizzazioni dopo il quale il link smette di funzionare. Anche gli album possono avere una password, e un nome e un'immagine propri.</p></div>
@@ -153,7 +163,6 @@
 <div class="card" data-look="x-song"><h3>La tua canzone</h3><p>Carica sulla tua pagina un MP3 o WAV fino a 15 MB. Senza un piano puoi mettere un link da Spotify, SoundCloud o YouTube.</p></div>
 <div class="card" data-look="x-role"><h3>Un ruolo su Discord</h3><p>Collega Discord nelle Impostazioni di questo sito per avere il ruolo Echo Premium sul server di Echo.</p></div>
 </div>
-<p class="sub">Prendi un piano prima del 1° luglio 2027 e il badge Early Premium resta tuo per sempre.</p>
 </div>
 </section>
 <!-- 19 Dec 2026: a tip goes through PayPal (Polar's rules don't allow tips). It gives a badge and nothing else, so it says so (the box: tip.js) -->
@@ -185,7 +194,7 @@
 <div class="ec-cmp__row" role="row"><span role="rowheader">Fa il backup delle clip</span><span role="cell"><span aria-label="Sì" class="ec-yes"><svg aria-hidden="true" viewbox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"></path></svg></span></span><span role="cell"><span aria-label="Sì" class="ec-yes"><svg aria-hidden="true" viewbox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"></path></svg></span></span></div>
 <div class="ec-cmp__row" role="row"><span role="rowheader">Sincronizza le clip tra i tuoi PC</span><span role="cell"><span aria-label="Sì" class="ec-yes"><svg aria-hidden="true" viewbox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"></path></svg></span></span><span role="cell"><span aria-label="Sì" class="ec-yes"><svg aria-hidden="true" viewbox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"></path></svg></span></span></div>
 <div class="ec-cmp__row" role="row"><span role="rowheader">Libera spazio sul PC</span><span role="cell"><span aria-label="Sì" class="ec-yes"><svg aria-hidden="true" viewbox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"></path></svg></span></span><span role="cell"><span aria-label="Sì" class="ec-yes"><svg aria-hidden="true" viewbox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"></path></svg></span></span></div>
-<div class="ec-cmp__row" role="row"><span role="rowheader">Spazio</span><span role="cell">5 GB gratis, di più da €4.95 al mese</span><span role="cell">Quello del tuo piano, anche gratuito</span></div>
+<div class="ec-cmp__row" role="row"><span role="rowheader">Spazio</span><span role="cell">5 GB gratis, di più con un piano</span><span role="cell">Quello del tuo piano, anche gratuito</span></div>
 <div class="ec-cmp__row" role="row"><span role="rowheader">Configurazione</span><span role="cell">Niente da configurare</span><span role="cell">Lo colleghi in pochi clic</span></div>
 <div class="ec-cmp__row" role="row"><span role="rowheader">Link che si riproducono direttamente in Discord</span><span role="cell"><span aria-label="Sì" class="ec-yes"><svg aria-hidden="true" viewbox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"></path></svg></span></span><span role="cell"><span aria-label="No" class="ec-no">–</span><small>serve Echo Cloud</small></span></div>
 </div>

@@ -556,6 +556,8 @@ pub fn show_window(a: &AppWindow) {
                     // undoes it")
                     if IsIconic(hw) != 0 {
                         ShowWindow(hw, SW_RESTORE);
+                        // winit only hears of a click in the taskbar, and doesn't touch the frame while it takes the window for minimised
+                        slint::winit_030::WinitWindowAccessor::with_winit_window(a.window(), |w| w.set_minimized(false));
                     }
                     SetForegroundWindow(hw);
                 }

@@ -128,5 +128,8 @@ window.ECHO_T = {
 "original": "original",
 "smaller": "menor",
 "year": "ano",
+"{price} a month": "{price} por mês",
+"{price} a year": "{price} por ano",
+"{price} every 3 months": "{price} a cada 3 meses",
 "~64 MB of memory while it records in the background: a native Rust app with no bundled browser. Echo records in the background without costing you frames, even on low-end PCs.": "~64 MB de memória enquanto grava em segundo plano: um app nativo em Rust, sem navegador embutido. O Echo grava em segundo plano sem custar FPS, até em PCs mais fracos."
 };

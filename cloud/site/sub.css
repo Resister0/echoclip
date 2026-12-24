@@ -42,14 +42,16 @@ main.sub .steps { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)
 main.sub .toggle { display: inline-flex; gap: 4px; padding: 4px; border: 1px solid var(--line); border-radius: 999px; margin: var(--s-6) 0; }
 main.sub .toggle button { font: inherit; font-size: var(--t-small); font-weight: 500; color: #c4c4c4; background: none; border: 0; border-radius: 999px; padding: 8px 16px; min-height: 40px; cursor: pointer; }
 main.sub .toggle button.on { background: var(--p-surface); color: var(--ink); box-shadow: inset 0 0 0 1px var(--line-strong); }
+main.sub .toggle button[hidden] { display: none; }
 main.sub .toggle em { font-style: normal; color: var(--ec-link); margin-left: 6px; }
 main.sub .plans { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--gutter); margin-bottom: var(--s-7); }
 main.sub .plan { background: var(--p-surface); border: 1px solid var(--line); border-radius: var(--r-lg); padding: var(--s-6); display: flex; flex-direction: column; gap: var(--s-3); }
 main.sub .plan.best { border-color: var(--p-accent); box-shadow: 0 0 0 1px var(--p-accent); }
 main.sub .plan .tag { min-height: 20px; font-size: var(--t-label); font-weight: 500; color: var(--ec-link); }
 main.sub .plan h3 { font-size: 28px; margin: 0; }
-main.sub .plan .price { font-family: var(--font-display); font-size: 32px; font-weight: 500; letter-spacing: -.02em; }
-main.sub .plan .price small { font-size: var(--t-small); color: #c4c4c4; font-weight: 400; letter-spacing: 0; }
+main.sub .plan .price { display: block; line-height: 1.25; font-family: var(--font-display); font-size: 32px; font-weight: 500; letter-spacing: -.02em; }
+main.sub .plan .price small { display: inline-block; font-size: var(--t-small); color: #c4c4c4; font-weight: 400; letter-spacing: 0; }
+main.sub .plan .price .per { display: block; margin-top: 2px; font-size: var(--t-small); color: #a3a3a3; font-weight: 400; letter-spacing: 0; }
 main.sub .plan ul { list-style: none; margin: var(--s-2) 0 0; padding: 0; display: grid; gap: var(--s-2); color: #c4c4c4; }
 main.sub .plan li { padding-left: 22px; position: relative; }
 main.sub .plan li::before { content: ""; position: absolute; left: 2px; top: .5em; width: 10px; height: 6px; border-left: 2px solid var(--ec-link); border-bottom: 2px solid var(--ec-link); transform: rotate(-45deg); }
@@ -58,9 +60,26 @@ main.sub .plan > .btn { margin-top: auto; width: 100%; } main.sub .plan > ul { m
 html[data-buttons] main.sub .plan > .btn--secondary { background: color-mix(in oklab, var(--ink) 9%, var(--p-surface)); text-decoration: none; }
 html[data-buttons] main.sub .plan > .btn--secondary:hover { background: color-mix(in oklab, var(--ink) 16%, var(--p-surface)); }
 main.sub .plan > .btn.wait { opacity: .6; pointer-events: none; } main.sub .plan.mine .tag { color: var(--ink); }
+/* the parts of the cards in a row stand level with each other, also when a price or a list needs a line more */
+@supports (grid-template-rows: subgrid) { main.sub .plans > .plan { display: grid; grid-template-rows: subgrid; grid-row: span 5; row-gap: var(--s-3); } main.sub .plan > .btn { align-self: end; } main.sub .plan > ul { align-content: start; } }
+main.sub .plans > [hidden] { display: none; }
+/* "Need more space?" under the cards, and the 1 TB card it opens: one wide card with its list in the middle */
+main.sub .plans > .ec-room { grid-column: 1 / -1; justify-self: start; display: inline-flex; align-items: center; gap: 8px; min-height: 40px; padding: 0; border: 0; background: none; color: #c4c4c4; font: inherit; font-size: var(--t-small); cursor: pointer; }
+main.sub .plans > .ec-room[hidden] { display: none; } main.sub .plans > .ec-room:hover { color: var(--ink); }
+.ec-room .chev { width: 12px; height: 12px; } .ec-room[aria-expanded="true"] .chev { transform: rotate(180deg); }
+@media (min-width: 640px) {
+  main.sub .plans:not(.before) > #plan-1000:not([hidden]) { grid-column: 1 / -1; grid-row: auto; display: grid; grid-template: "tag list go" auto "size list go" auto "price list go" auto / minmax(0, 1fr) minmax(0, 2fr) minmax(0, 1fr); gap: 4px var(--gutter); align-items: center; }
+  main.sub .plans:not(.before) > #plan-1000 > .tag { grid-area: tag; } main.sub .plans:not(.before) > #plan-1000 > .tag:empty { display: none; } main.sub .plans:not(.before) > #plan-1000 > h3 { grid-area: size; } main.sub .plans:not(.before) > #plan-1000 > .price { grid-area: price; }
+  main.sub .plans:not(.before) > #plan-1000 > ul { grid-area: list; margin: 0; } main.sub .plans:not(.before) > #plan-1000 > .btn { grid-area: go; margin: 0; align-self: center; }
+}
+@media (min-width: 1024px) { main.sub .plans:not(.before) > #plan-1000 > ul { grid-template-columns: 1fr 1fr; } }
+/* the Early Premium badge under the plans */
+main.sub .ec-early { display: flex; align-items: center; gap: 12px; margin: 0; max-width: none; color: var(--ink); font-size: 16px; } .ec-early[hidden] { display: none; } .ec-early .bd { flex: none; width: var(--s); height: var(--s); }
 .ec-buymsg { margin: 0 0 var(--s-5); color: #ff8a80; }
-@media (max-width: 1023px) { main.sub .plans { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 1179px) { main.sub .plans { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 @media (max-width: 639px) { main.sub .plans { grid-template-columns: minmax(0, 1fr); } }
+/* on a phone the hint stands under Yearly, so the three words stay on one line in every language */
+@media (max-width: 479px) { main.sub .toggle button { padding: 6px 12px; white-space: nowrap; } main.sub .toggle em { display: block; margin: 0; font-size: 11px; } }
 
 /* changelog (site.js fills #changes) */
 main.sub .changes { max-width: 860px; margin-top: var(--s-6); }

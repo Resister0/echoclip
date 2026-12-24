@@ -4,7 +4,6 @@
 export const TITLE_MAX = 120, ABOUT_MAX = 500, GAME_MAX = 60;
 export const TEXT_COLUMNS = [["about", "TEXT"], ["named", "INTEGER NOT NULL DEFAULT 0"]];
 // control letters, and the marks that turn the direction of the text around them
-// eslint-disable-next-line no-control-regex
 const ODD = /[\u0000-\u0009\u000b-\u001f\u007f\u202a-\u202e\u2066-\u2069]/g;
 export const cleanTitle = (t) => String(t ?? "").replace(/\s+/g, " ").replace(ODD, "").trim().slice(0, TITLE_MAX).trim();
 // GeForce NOW's window says "Resident Evil 4 on GeForce NOW"; Echo up to 2.0.62 took all of it as the game (streamed.rs in the app)

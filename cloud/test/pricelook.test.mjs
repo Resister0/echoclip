@@ -58,14 +58,15 @@ test("the admin page: steps, shares, and what buyers look at more than others st
   const src = read("../site/admin-pages.js"), part = src.slice(src.indexOf("let PRICE = null"), src.indexOf("function pricePick()"));
   const draw = (keys) => new Function("esc", "tile", "WSPAN", "site", `${part}; PRICE = site; return priceBody();`)(String, (k, v, s) => `[${k}|${v}|${s}]`, ["Today", "7 days", "30 days"], { looks: LOOKS, keys });
   const k = (o) => Object.fromEntries(Object.entries(o).map(([x, v]) => ["look:" + x, [0, 0, v]]));
-  const out = draw(k({ view: 300, "from-home": 150, "from-links": 50, "b-from-home": 6, "b-from-links": 4, "any-plan": 100, "buy-on": 5, "buy-pay": 4, "buy-paid": 1, "get-year": 3, "get-month": 7, "sec-extras": 80, "b-sec-extras": 8, "x-song": 8, "b-x-song": 4, "x-1440": 40, "b-x-1440": 4 }));
+  const out = draw(k({ view: 300, "from-home": 150, "from-links": 50, "b-from-home": 6, "b-from-links": 4, "any-plan": 100, "buy-on": 5, "buy-pay": 4, "buy-paid": 1, "get-year": 3, "get-quarter": 2, "get-month": 5, "get-50": 2, "sec-extras": 80, "b-sec-extras": 8, "x-song": 8, "b-x-song": 4, "x-1440": 40, "b-x-1440": 4 }));
   const row = (n) => out.match(new RegExp(`<tr[^>]*><td>${n}.*?</tr>`))[0].replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim();
   assert.equal(row("Opened the page"), "Opened the page 200 100 %");
   assert.equal(row("Pressed Get"), "Pressed Get 10 5 %");
   assert.equal(row("Your own song"), "Your own song 8 10 % 50 %");
   assert.match(out, /<td class="n hl">50 %<\/td><\/tr><tr[^>]*><td>|<td class="n hl">50 %/);
   assert.match(out.match(/<td>Links in 1440p.*?<\/tr>/)[0], /<td class="n">50 %<\/td>$|<td class="n">50 %/, "looked at as much by everybody");
-  assert.match(out, /3 of 10 picked yearly/);
+  assert.match(out, /3 of 10 picked yearly, 2 every 3 months/);
+  assert.match(row("50 GB"), /^50 GB 0 0 % 2$/);
   assert.match(out, /<b>300 visits\.<\/b> 10 pressed Get, 1 paid\./);
   assert.match(out, /7 nobody looked at/, "extras without a visit are one line");
   assert.doesNotMatch(out, /Echo's own window/, "nobody came from there");

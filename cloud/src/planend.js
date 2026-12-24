@@ -46,3 +46,12 @@ export async function latePlans(env, t = Math.floor(Date.now() / 1000)) {
   const n = Number(((await env.DB.prepare("SELECT COUNT(*) AS n FROM users WHERE paid_sub IS NOT NULL AND paid_until > 0 AND paid_until < ?").bind(t - 5 * 86400).first()) || {}).n || 0);
   return n && await once(env, "plans", `late ${Math.floor(t / (7 * 86400))}`, t) ? { more: `${n} paid ${n === 1 ? "plan is" : "plans are"} still on though the paid time ended over 5 days ago. Did Polar's message get through? polar.sh > Settings > Webhooks > Deliveries` } : null;
 }
+
+/// A plan somebody pays for, with no payment in our table a day later: Polar sends its plan events but not its payment events (they are ticked
+/// one by one at the webhook). Nothing looks wrong then, but the Early Premium badge goes when the plan ends and the years aren't counted. That
+/// was so until 24 Dec 2026. A 100 % code pays nothing and is left out
+export async function unseenPayments(env, t = Math.floor(Date.now() / 1000)) {
+  const n = Number(((await env.DB.prepare(`SELECT COUNT(*) AS n FROM users u WHERE paid_sub IS NOT NULL AND sub_cents != 0 AND polar_at < ?
+    AND NOT EXISTS (SELECT 1 FROM supporters s WHERE s.user_id = u.id)`).bind((t - 86400) * 1000).first()) || {}).n || 0);
+  return n && await once(env, "plans", `unseen ${Math.floor(t / (7 * 86400))}`, t) ? { more: `${n} paid ${n === 1 ? "plan has" : "plans have"} no payment in our table. Are order.paid and order.refunded ticked? polar.sh > Settings > Webhooks > echo-cloud` } : null;
+}

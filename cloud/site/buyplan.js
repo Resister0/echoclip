@@ -1,7 +1,8 @@
 // The buttons on the plan cards of /pricing: buy or change. Signed out, a box signs you in right there (signbox.js) and goes on
 // with the same plan; signing in with Discord leaves and comes back to it (?buy=250-year). Paying happens on Polar's checkout.
-// site.js loads this and holds the texts for the translations.
+// site.js loads this and holds the texts for the translations. The prices and the switch above the cards: planprice.js.
 
+import { priceCards } from "./planprice.js";
 import { discordReady, signBox } from "./signbox.js";
 
 /// What a card's button does for this account. me = GET /me (null = signed out), gb = the card's size.
@@ -20,9 +21,9 @@ export function choice(me, gb) {
   return { ...get, mine };
 }
 
-/// "?buy=250-year" -> { gb, interval }, or null
+/// "?buy=250-year", "?buy=50-quarter" -> { gb, interval }, or null
 export function wanted(search) {
-  const [, gb, interval] = /^(\d{2,4})-(month|year)$/.exec(new URLSearchParams(search).get("buy") || "") || [];
+  const [, gb, interval] = /^(\d{2,4})-(month|quarter|year)$/.exec(new URLSearchParams(search).get("buy") || "") || [];
   return gb ? { gb: Number(gb), interval } : null;
 }
 
@@ -30,10 +31,8 @@ function start() {
   const cards = [...document.querySelectorAll(".plan[data-gb]")], msg = document.getElementById("buy-msg");
   if (!cards.length || !msg) return;
   const T = (s) => (window.ECHO_T && window.ECHO_T[s]) || s, lang = document.documentElement.lang || "en", KEY = "echo_site_token";
-  const esc = (t) => String(t).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
   const size = (gb) => (gb >= 1000 ? `${gb / 1000} TB` : `${gb} GB`);
-  const money = (p) => new Intl.NumberFormat(lang === "en" ? "en-IE" : lang, { style: "currency", currency: String(p.currency || "eur").toUpperCase(), minimumFractionDigits: p.price % 1 ? 2 : 0 }).format(p.price);
-  const picked = () => (document.querySelector('.toggle button.on[data-int="year"]') ? "year" : "month");
+  const prices = priceCards(T, lang);
   const BUSY = "That didn't work. Try again in a moment.";
   let token = "", me = null, known = false;
   try { token = localStorage.getItem(KEY) || ""; } catch { /* private window */ }
@@ -52,6 +51,7 @@ function start() {
     if (choice(me, gb).go === "card") { busy = false; await buy(gb, interval); }
   } }); };
 
+  let seen = false;
   const draw = () => cards.forEach((card) => {
     const gb = Number(card.dataset.gb), c = choice(me, gb), b = card.querySelector(".ec-buy"), tag = card.querySelector(".tag");
     if (tag.dataset.was === undefined) tag.dataset.was = tag.textContent;
@@ -64,6 +64,7 @@ function start() {
     b.toggleAttribute("aria-disabled", c.go === "none");
     b.setAttribute("href", c.go === "manage" ? "/settings" : b.dataset.was);
     if (c.label) b.textContent = T(c.label).replace("{size}", size(gb));
+    if (c.mine && gb === 1000 && !seen) { seen = true; prices.more(); }   // their plan is never hidden; closing it by hand stays closed
   });
 
   let busy = false;
@@ -91,7 +92,7 @@ function start() {
 
   cards.forEach((card) => card.querySelector(".ec-buy").addEventListener("click", (e) => {
     if (e.ctrlKey || e.metaKey || e.shiftKey) return;
-    e.preventDefault(); buy(Number(card.dataset.gb), picked(), e.currentTarget);
+    e.preventDefault(); buy(Number(card.dataset.gb), card.dataset.every, e.currentTarget);   // what the card shows is what it buys
   }));
 
   const load = async () => {
@@ -101,17 +102,17 @@ function start() {
     draw();
   };
   let ready = load();
-  // site.js changes the prices on these two first
-  document.querySelectorAll(".toggle button").forEach((b) => b.addEventListener("click", draw));
 
   // back from signing in, or sent here by Echo: go on with that plan. The address loses it first, so a reload or the way back doesn't do it again
   const want = wanted(location.search);
   if (want) {
     history.replaceState(null, "", location.pathname);
-    document.querySelector(`.toggle button[data-int="${want.interval}"]`).click();
+    prices.pick(want.interval);
+    if (want.gb === 1000) prices.more();
     document.getElementById("plans").scrollIntoView({ block: "center" });
-    ready.then(() => {
-      const c = cards.some((x) => Number(x.dataset.gb) === want.gb) ? choice(me, want.gb) : {};
+    Promise.all([ready, prices.ready]).then(() => {
+      // only what the address asked for: a size that isn't sold that way is shown with its own price and waits for a click
+      const card = cards.find((x) => Number(x.dataset.gb) === want.gb && x.dataset.every === want.interval), c = card ? choice(me, want.gb) : {};
       // signed out still (sign-in left halfway): nothing happens by itself. Somebody who pays already sees their plan marked
       if (known && c.go === "card") buy(want.gb, want.interval);
     });

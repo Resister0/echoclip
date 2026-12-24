@@ -5,14 +5,14 @@
 <meta charset="utf-8"/>
 <meta content="width=device-width,initial-scale=1" name="viewport"/>
 <title>Echo Premium: Тарифи Echo Cloud - резервні копії кліпів і посилання для Discord</title>
-<meta content="Резервні копії кліпів і посилання, що відтворюються просто в Discord. 5 GB безкоштовно, 250 GB від €4.95 на місяць. Сама програма Echo завжди безкоштовна." name="description"/>
+<meta content="Резервні копії кліпів і посилання, що відтворюються просто в Discord. 5 GB безкоштовно, з планом більше місця й доповнення. Сама програма Echo завжди безкоштовна." name="description"/>
 <meta content="max-image-preview:large" name="robots"/>
 <meta content="#6a4cf5" name="theme-color"/>
 <!-- made by cloud/i18n/build.py from ../pricing.html - don't edit this file -->
 <link href="https://echoclip.link/uk/pricing" rel="canonical"/>
 <meta content="https://echoclip.link/uk/pricing" property="og:url"/>
 <meta content="Echo Premium: Тарифи Echo Cloud - резервні копії кліпів і посилання для Discord" property="og:title"/>
-<meta content="Резервні копії кліпів і посилання, що відтворюються просто в Discord. 5 GB безкоштовно, 250 GB від €4.95 на місяць. Сама програма Echo завжди безкоштовна." property="og:description"/>
+<meta content="Резервні копії кліпів і посилання, що відтворюються просто в Discord. 5 GB безкоштовно, з планом більше місця й доповнення. Сама програма Echo завжди безкоштовна." property="og:description"/>
 <meta content="Echo" property="og:site_name"/>
 <meta content="website" property="og:type"/>
 <meta content="uk_UA" property="og:locale"/>
@@ -58,9 +58,10 @@
 <link href="/assets/layout/layout.css" rel="stylesheet"/>
 <link href="/echo.css" rel="stylesheet"/>
 <link href="/sub.css" rel="stylesheet"/>
+<link href="/medal.css" rel="stylesheet"/>
 <script>try{var t=localStorage.getItem("echo-theme");if(t)document.documentElement.dataset.theme=t}catch(e){}</script>
 <script src="/echo-head.js"></script>
-<script id="discord:component-embed" type="application/json">{"component":{"type":17,"accent_color":6966517,"components":[{"type":12,"items":[{"media":{"url":"https://echoclip.link/og-card.jpg?v=3"}}]},{"type":10,"content":"### Echo Premium: Тарифи Echo Cloud - резервні копії кліпів і посилання для Discord\nРезервні копії кліпів і посилання, що відтворюються просто в Discord. 5 GB безкоштовно, 250 GB від €4.95 на місяць. Сама програма Echo завжди безкоштовна."},{"type":1,"components":[{"type":2,"style":5,"label":"Завантажити Echo","url":"https://echoclip.link/uk/download"},{"type":2,"style":5,"label":"Спільнота","url":"https://echoclip.link/clips"}]}]}}</script>
+<script id="discord:component-embed" type="application/json">{"component":{"type":17,"accent_color":6966517,"components":[{"type":12,"items":[{"media":{"url":"https://echoclip.link/og-card.jpg?v=3"}}]},{"type":10,"content":"### Echo Premium: Тарифи Echo Cloud - резервні копії кліпів і посилання для Discord\nРезервні копії кліпів і посилання, що відтворюються просто в Discord. 5 GB безкоштовно, з планом більше місця й доповнення. Сама програма Echo завжди безкоштовна."},{"type":1,"components":[{"type":2,"style":5,"label":"Завантажити Echo","url":"https://echoclip.link/uk/download"},{"type":2,"style":5,"label":"Спільнота","url":"https://echoclip.link/clips"}]}]}}</script>
 </head>
 <body>
 <header class="nav">
@@ -94,8 +95,8 @@
 <div class="ec-phead">
 <div>
 <h1>Echo Premium</h1>
-<p class="sub">Додаткове сховище для Echo і нові можливості для твоїх посилань і сторінки профілю. Кожен акаунт починає з 5 ГБ безкоштовно: зберігай копії кліпів, май їх на кожному ПК і ділися посиланнями, які грають просто в Discord. Більше місця можна отримати тут або в Echo.</p>
-<p class="sub">Більшості це не потрібно. Бери, коли твої 5 ГБ заповняться, або щоб підтримати Echo.</p>
+<p class="sub">З планом можна давати посиланням назви, ставити на них пароль і бачити перегляди за днями, оформити сторінку профілю по-своєму, а в Echo Cloud буде більше місця. Кожен акаунт починає з 5 ГБ безкоштовно: зберігай копії кліпів, май їх на кожному ПК і ділися посиланнями, які грають просто в Discord. План можна купити тут або в Echo.</p>
+<p class="sub">Більшості це не потрібно. Бери заради доповнень, коли твої 5 ГБ заповняться, або щоб підтримати Echo.</p>
 </div>
 <!-- 19 Dec 2026: the tip in the empty space by the heading, apart from the plans so it isn't read as one of them -->
 <div class="ec-tipcard">
@@ -106,8 +107,9 @@
 </div>
 </div>
 <div aria-label="Період оплати" class="toggle" role="group">
-<button class="on" data-int="month" type="button">За місяць</button>
-<button data-int="year" data-look="yearly" type="button">За рік <em>2 місяці безкоштовно</em></button>
+<button aria-pressed="false" data-int="month" type="button">За місяць</button>
+<button aria-pressed="true" class="on" data-int="quarter" data-look="quarter" type="button">За 3 місяці</button>
+<button aria-pressed="false" data-int="year" data-look="yearly" type="button">За рік <em>2 місяці безкоштовно</em></button>
 </div>
 <div class="plans" id="plans">
 <div class="plan" data-look="plan-free">
@@ -117,20 +119,28 @@
 <ul><li>Автоматичні копії нових кліпів</li><li>Посилання, що відтворюються в Discord</li><li>Кліпи на всіх ваших ПК</li><li>+1 GB за кожного запрошеного друга, до 10 GB</li></ul>
 <a class="btn btn--secondary" href="/uk/download">Завантажити Echo</a>
 </div>
-<!-- paid plans are filled in from /plans (the live prices in Polar); these are the fallback -->
+<!-- the paid plans with the prices they had when this was written; planprice.js puts Polar's own there (/plans). While there are no
+           3-month plans for sale it also takes "3 months", 50 GB and the line for more space away again -->
+<div class="plan" data-gb="50" data-look="plan-50"><div class="tag"></div><h3>50 GB</h3>
+<div class="price" data-quarter="€6.95">€6.95 <small>раз на 3 місяці</small><span class="per">€2.32 на місяць</span></div>
+<ul><li>Усе з безкоштовного</li><li>Приблизно 28 годин кліпів</li><li>Усі доповнення нижче</li><li>Скасувати можна будь-коли</li></ul>
+<a class="btn btn--secondary ec-buy" href="/signin?next=%2Fpricing%3Fbuy%3D50-quarter">Вибрати 50 GB</a></div>
 <div class="plan best" data-gb="250" data-look="plan-250"><div class="tag">Найпопулярніший</div><h3>250 GB</h3>
-<div class="price" data-month="€4.95" data-year="€47.95">€4.95 <small>/ місяць</small></div>
+<div class="price" data-month="€4.95" data-quarter="€13.95" data-year="€47.95">€13.95 <small>раз на 3 місяці</small><span class="per">€4.65 на місяць</span></div>
 <ul><li>Усе з безкоштовного</li><li>Приблизно 140 годин кліпів</li><li>Усі доповнення нижче</li><li>Скасувати можна будь-коли</li></ul>
-<a class="btn btn--primary ec-buy" href="/signin?next=%2Fpricing%3Fbuy%3D250-month">Вибрати 250 GB</a></div>
+<a class="btn btn--primary ec-buy" href="/signin?next=%2Fpricing%3Fbuy%3D250-quarter">Вибрати 250 GB</a></div>
 <div class="plan" data-gb="500" data-look="plan-500"><div class="tag"></div><h3>500 GB</h3>
-<div class="price" data-month="€9.95" data-year="€95.95">€9.95 <small>/ місяць</small></div>
+<div class="price" data-month="€9.95" data-quarter="€27.95" data-year="€95.95">€27.95 <small>раз на 3 місяці</small><span class="per">€9.32 на місяць</span></div>
 <ul><li>Усе з безкоштовного</li><li>Приблизно 280 годин кліпів</li><li>Усі доповнення нижче</li><li>Скасувати можна будь-коли</li></ul>
-<a class="btn btn--secondary ec-buy" href="/signin?next=%2Fpricing%3Fbuy%3D500-month">Вибрати 500 GB</a></div>
-<div class="plan" data-gb="1000" data-look="plan-1000"><div class="tag"></div><h3>1 TB</h3>
-<div class="price" data-month="€19" data-year="€189">€19 <small>/ місяць</small></div>
+<a class="btn btn--secondary ec-buy" href="/signin?next=%2Fpricing%3Fbuy%3D500-quarter">Вибрати 500 GB</a></div>
+<button aria-controls="plan-1000" aria-expanded="false" class="ec-room" type="button">Потрібно більше місця? <svg aria-hidden="true" class="chev" viewbox="0 0 12 12"><path d="M3 4.5l3 3 3-3" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5"></path></svg></button>
+<div class="plan" data-gb="1000" data-look="plan-1000" hidden="" id="plan-1000"><div class="tag"></div><h3>1 TB</h3>
+<div class="price" data-month="€19" data-quarter="€53.95" data-year="€189">€53.95 <small>раз на 3 місяці</small><span class="per">€17.98 на місяць</span></div>
 <ul><li>Усе з безкоштовного</li><li>Приблизно 560 годин кліпів</li><li>Усі доповнення нижче</li><li>Скасувати можна будь-коли</li></ul>
-<a class="btn btn--secondary ec-buy" href="/signin?next=%2Fpricing%3Fbuy%3D1000-month">Вибрати 1 TB</a></div>
+<a class="btn btn--secondary ec-buy" href="/signin?next=%2Fpricing%3Fbuy%3D1000-quarter">Вибрати 1 TB</a></div>
 </div>
+<!-- the badge as it looks on a profile (badges.js). planprice.js takes the line away once the day is over -->
+<p class="ec-early" id="early-line"><span aria-hidden="true" class="bd medal t3" style="--b:#d8901f;--s:30px"><span class="m"><svg stroke-width="2" viewbox="0 0 24 24"><path d="M7 4h10l4 5-9 11L3 9z M3 9h18 M12 20L8.5 9 10 4 M12 20l3.5-11L14 4"></path></svg></span></span><span>Оформи підписку до 1 липня 2027 року, і значок Early Premium залишиться в тебе назавжди.</span></p>
 <p class="ec-buymsg" hidden="" id="buy-msg" role="alert"></p>
 <p class="fine" data-look="own-cloud" style="margin-top:28px;font-size:15px;color:var(--muted)">Не хочете платити? Echo безкоштовно робить копії і в Google Drive, MEGA, pCloud, Filen, на власний сервер або NAS.
       Працює все, крім посилань, що відтворюються в Discord. <a href="/uk/#storage">Переглянути варіанти</a>.</p>
@@ -141,7 +151,7 @@
 <section data-seen="sec-extras" id="extras">
 <div class="wrap">
 <h2>Що додає кожен платний план</h2>
-<p class="sub">У всіх трьох планів однакові доповнення, помісячно й за рік. Відрізняється лише місце.</p>
+<p class="sub">Усе це є в кожному плані за будь-якої частоти оплати. Відрізняється лише місце.</p>
 <div class="grid">
 <div class="card" data-look="x-name"><h3>Своє ім'я для посилання</h3><p>echoclip.link/s/my-ace замість випадкового коду.</p></div>
 <div class="card" data-look="x-private"><h3>Закриті посилання</h3><p>Задай пароль або кількість переглядів, після якої посилання перестає працювати. Альбоми теж можуть мати пароль, а також власну назву й картинку.</p></div>
@@ -153,7 +163,6 @@
 <div class="card" data-look="x-song"><h3>Власна пісня</h3><p>Завантаж на свою сторінку MP3 або WAV до 15 МБ. Без підписки можна поставити посилання на пісню зі Spotify, SoundCloud чи YouTube.</p></div>
 <div class="card" data-look="x-role"><h3>Роль у Discord</h3><p>Підключи Discord у налаштуваннях на цьому сайті й отримай роль Echo Premium на сервері Echo.</p></div>
 </div>
-<p class="sub">Оформи підписку до 1 липня 2027 року, і значок Early Premium залишиться в тебе назавжди.</p>
 </div>
 </section>
 <!-- 19 Dec 2026: a tip goes through PayPal (Polar's rules don't allow tips). It gives a badge and nothing else, so it says so (the box: tip.js) -->
@@ -185,7 +194,7 @@
 <div class="ec-cmp__row" role="row"><span role="rowheader">Робить резервні копії кліпів</span><span role="cell"><span aria-label="Так" class="ec-yes"><svg aria-hidden="true" viewbox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"></path></svg></span></span><span role="cell"><span aria-label="Так" class="ec-yes"><svg aria-hidden="true" viewbox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"></path></svg></span></span></div>
 <div class="ec-cmp__row" role="row"><span role="rowheader">Синхронізує кліпи між вашими ПК</span><span role="cell"><span aria-label="Так" class="ec-yes"><svg aria-hidden="true" viewbox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"></path></svg></span></span><span role="cell"><span aria-label="Так" class="ec-yes"><svg aria-hidden="true" viewbox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"></path></svg></span></span></div>
 <div class="ec-cmp__row" role="row"><span role="rowheader">Звільняє місце на ПК</span><span role="cell"><span aria-label="Так" class="ec-yes"><svg aria-hidden="true" viewbox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"></path></svg></span></span><span role="cell"><span aria-label="Так" class="ec-yes"><svg aria-hidden="true" viewbox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"></path></svg></span></span></div>
-<div class="ec-cmp__row" role="row"><span role="rowheader">Місце</span><span role="cell">5 GB безкоштовно, більше від €4.95 на місяць</span><span role="cell">Скільки дає ваш тариф, зокрема безкоштовний</span></div>
+<div class="ec-cmp__row" role="row"><span role="rowheader">Місце</span><span role="cell">5 GB безкоштовно, більше з тарифом</span><span role="cell">Скільки дає ваш тариф, зокрема безкоштовний</span></div>
 <div class="ec-cmp__row" role="row"><span role="rowheader">Налаштування</span><span role="cell">Нічого налаштовувати не треба</span><span role="cell">Підключається за кілька кліків</span></div>
 <div class="ec-cmp__row" role="row"><span role="rowheader">Посилання, що відтворюються просто в Discord</span><span role="cell"><span aria-label="Так" class="ec-yes"><svg aria-hidden="true" viewbox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"></path></svg></span></span><span role="cell"><span aria-label="Ні" class="ec-no">–</span><small>потрібен Echo Cloud</small></span></div>
 </div>

@@ -539,31 +539,6 @@ const ECT = (s) => (window.ECHO_T && window.ECHO_T[s]) || s;
   }, 2500);
 })();
 
-// these used to be inline <script>s on index.html / pricing.html - the site's Content-Security-Policy
-// (cloud/site/_headers) only runs scripts from files
-// pricing: month / year toggle + live prices from Polar
-if (document.querySelector(".plan .price[data-month]")) (() => {
-  let interval = "month";
-  const money = (n, cur) => new Intl.NumberFormat(document.documentElement.lang === "en" ? "en-IE" : document.documentElement.lang, { style: "currency", currency: (cur || "eur").toUpperCase(),
-    minimumFractionDigits: n % 1 ? 2 : 0 }).format(n);
-  const show = () => {
-    document.querySelectorAll(".toggle button").forEach((b) => b.classList.toggle("on", b.dataset.int === interval));
-    document.querySelectorAll(".plan .price[data-month]").forEach((p) => {
-      p.innerHTML = `${p.dataset[interval]} <small>/ ${ECT(interval)}</small>`;
-    });
-  };
-  document.querySelectorAll(".toggle button").forEach((b) => b.onclick = () => { interval = b.dataset.int; show(); });
-  // live prices from Polar (same list Echo shows)
-  fetch("/plans").then((r) => r.ok ? r.json() : null).then((j) => {
-    if (!j || !j.plans) return;
-    for (const p of j.plans) {
-      const card = document.querySelector(`.plan[data-gb="${p.gb >= 1000 ? 1000 : p.gb}"] .price`);
-      if (card && (p.interval === "month" || p.interval === "year")) card.dataset[p.interval] = money(p.price, p.currency);
-    }
-    show();
-  }).catch(() => {});
-})();
-
 // the account button in the header (account.js). Its texts stand here too, so they're translated with the rest.
 (() => {
   [ECT("Sign in"), ECT("Sign out"), ECT("Your profile"), ECT("No profile yet"), ECT("Make your profile"), ECT("My links"), ECT("Invite a friend"), ECT("Customise your page"), ECT("Settings"), ECT("Echo Premium"), ECT("ends")].length;
@@ -584,9 +559,9 @@ if (document.querySelector(".plan .price[data-month]")) (() => {
   const s = document.createElement("script"); s.src = "/account.js"; document.head.append(s);
 })();
 
-// the buttons on the plans (buyplan.js). Its texts stand here too, so they're translated with the rest.
+// the prices and buttons on the plans (planprice.js, buyplan.js). Their texts stand here too, so they're translated with the rest.
 if (document.querySelector(".plan .ec-buy")) (() => {
-  [ECT("Get {size}"), ECT("Your plan"), ECT("Change or cancel"), ECT("Switch to {size}"), ECT("See your plan"), ECT("In your plan"),
+  [ECT("{price} a month"), ECT("{price} every 3 months"), ECT("{price} a year"), ECT("Get {size}"), ECT("Your plan"), ECT("Change or cancel"), ECT("Switch to {size}"), ECT("See your plan"), ECT("In your plan"),
     ECT("That didn't work. Try again in a moment."),
     // the sign-in box (signbox.js), with what the server can answer there
     ECT("Sign in to get {size}"), ECT("Your plan goes on your Echo account."), ECT("Continue with Discord"), ECT("or"), ECT("Email"), ECT("Send me a code"), ECT("The code from the email"), ECT("Type the code"),

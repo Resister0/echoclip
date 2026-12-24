@@ -67,3 +67,10 @@ test("every text of the boxes on /pricing is in the list that gets translated", 
   const srv = readFileSync(new URL("../src/index.js", import.meta.url), "utf8");
   for (const s of ["Wrong code", "Enter a valid email address", "Too many new Echo Cloud accounts from this network today - try again tomorrow"]) assert.ok(list.has(s) && srv.includes(`"${s}"`), s);
 });
+test("the Early Premium badge under the plans is the real one, and its line goes on the day the badge does", async () => {
+  const { BADGES, EARLY_SUPPORT } = await import("../src/badges.js"), { EARLY_UNTIL } = await import("../site/planprice.js");
+  assert.equal(EARLY_UNTIL, EARLY_SUPPORT * 1000);
+  const page = readFileSync(new URL("../site/pricing.html", import.meta.url), "utf8"), line = page.match(/<p class="ec-early".*<\/p>/)[0];
+  const [, , drawing, colour] = BADGES.early_premium;
+  assert.ok(line.includes(drawing) && line.includes(`--b:${colour}`) && line.includes("before 1 July 2027"));
+});

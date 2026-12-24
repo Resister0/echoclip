@@ -63,7 +63,6 @@ const whoOf = async (env, game) => {
 export const mayAsk = (flags) => !flags.includes("community") && !flags.includes("off:community_ask");
 
 async function front(env) {
-  const t = now();
   const [clips, size, games, talk, who] = await Promise.all([frontClips(env), weekSize(env), gamesOfWeek(env), talkOf(env, ""), whoOf(env, "")]);
   // ranked = the week's three with places, for an Echo that doesn't know `best_of` yet
   return { v: 1, week: { n: size?.n || 0, people: size?.people || 0 }, ready: true, ranked: clips.ranked && clips.span === "week", best_of: clips.span,

@@ -1,6 +1,7 @@
 // Badges on profiles, and who has Echo Premium. Premium = a plan (paid, or a code); it gives the Premium badge while it runs, a ring around
 // the picture, a second banner colour and more pins. Supporter is a badge the admin gives to people who help out (testing, translating, answering).
 import { offPolar } from "./planstate.js";
+import { MONTHS, intervalOf } from "./interval.js";
 import { earnedOf, reached } from "./earned.js";
 import { book, bookOf } from "./badgebook.js";
 import { dbKey } from "./dbretry.js";
@@ -77,21 +78,33 @@ export const BADGE_TABLES = [
   "CREATE INDEX IF NOT EXISTS supporters_user ON supporters (user_id)",
   "CREATE INDEX IF NOT EXISTS supporters_mail ON supporters (mail)",
 ];
-/// months = how long a payment lasts (a plan: 1 or 12)
+/// months = how long a payment lasts (a plan: 1, 3 or 12)
 /// note = a word that goes with a badge given by hand: the Translator's language (21 Dec 2026)
 export const BADGE_COLUMNS = [["note", "TEXT NOT NULL DEFAULT ''"]];
 export const SUPPORTER_COLUMNS = [["months", "INTEGER NOT NULL DEFAULT 0"]];
 export const PROFILE_COLUMNS = [["color2", "TEXT"], ["ring", "INTEGER NOT NULL DEFAULT 0"]];
 
+/// How many months somebody has paid for, from their payments [{ at, months }]. A switch of plan is a payment of its own while the one before still
+/// runs, so a payment counts only up to the next one. Days of difference are normal: months are 28 to 31 days long and a card can be charged late.
+export function paidMonths(list) {
+  const MONTH = 30.44 * 86400, NEAR = 5 * 86400, pays = list.filter((p) => p.months > 0).sort((a, b) => a.at - b.at);
+  return pays.reduce((sum, p, i) => {
+    const next = pays[i + 1], early = next && next.at < p.at + p.months * MONTH - NEAR;
+    return sum + (early ? (next.at - p.at) / MONTH : p.months);
+  }, 0);
+}
+/// whole years of it
+const yearsOf = (months) => Math.floor((months || 0) / 12);
+
 /// { on, since, early, years } for an account. on = has Echo Premium now (any plan, a code too); since, early and years
 /// come from real payments only (the supporters table keeps one row per payment). user = row of users, mail = its scrambled address
 export async function supporterOf(env, user, mail) {
-  const r = await env.DB.prepare("SELECT MIN(at) AS since, SUM(months) AS months FROM supporters WHERE gone = 0 AND (user_id = ? OR (mail = ? AND mail != ''))").bind(user.id, mail || "").first();
+  const pays = (await env.DB.prepare("SELECT at, months FROM supporters WHERE gone = 0 AND (user_id = ? OR (mail = ? AND mail != '')) ORDER BY at").bind(user.id, mail || "").all()).results || [];
   const paying = !!user.polar_sub && user.sub_cents !== 0;
-  const since = (r && r.since) || (paying ? Math.min(now(), EARLY_SUPPORT - 1) : 0);
+  const since = (pays[0] && pays[0].at) || (paying ? Math.min(now(), EARLY_SUPPORT - 1) : 0);
   // a given plan that has run out is over even before the daily job sets it back to free
   const over = offPolar(user) && user.plan_until > 0 && user.plan_until < now();
-  return { on: !!user.polar_sub && !over, since, early: since > 0 && since < EARLY_SUPPORT, years: Math.floor(((r && r.months) || 0) / 12) };
+  return { on: !!user.polar_sub && !over, since, early: since > 0 && since < EARLY_SUPPORT, years: yearsOf(paidMonths(pays)) };
 }
 
 /// Has the Tester badge (given on the admin page, by a moderator, or by the Tester role on Discord). Testers get Echo
@@ -185,7 +198,7 @@ export function autoBadges(u, f, t = now(), B = bookOf([])) {
   const has = new Set();
   if (since > 0 && since < EARLY_SUPPORT) has.add("early_premium");
   if (u.polar_sub && !over) has.add("premium");
-  if (Math.floor((f.months || 0) / 12) > 0) has.add("years");
+  if (yearsOf(f.months)) has.add("years");
   if (u.pcreated && u.pcreated < EARLY_PROFILE) has.add("early");
   if (f.tipped) has.add("tipped");
   for (const id in reached({ views: f.views, likes: f.likes, months: f.shown, friends: u.invite_n }, B.rules)) has.add(id);
@@ -243,8 +256,7 @@ export async function orderEvent(env, type, o, scramble) {
   if (cents <= 0) return false;
   const c = o.customer || {}, uid = c.external_id || (o.metadata && o.metadata.echo_user) || null;
   const mail = c.email ? await scramble(String(c.email)) : "";
-  const every = (o.product && o.product.recurring_interval) || (o.subscription && o.subscription.recurring_interval) || "";
-  const months = every === "year" ? 12 : every === "month" ? 1 : 0;
+  const months = MONTHS[intervalOf(o.product, o.subscription)] || 0;
   const at = Math.floor(Date.parse(o.created_at || "") / 1000) || now();
   const r = await env.DB.prepare("INSERT OR IGNORE INTO supporters (id, user_id, mail, cents, currency, at, months) VALUES (?, ?, ?, ?, ?, ?, ?)")
     .bind(id, uid, mail, cents, String(o.currency || "eur").toUpperCase(), at, months).run();

@@ -369,6 +369,8 @@ pub mod small {
         Win { x: r.left, y: r.top, w: (r.right - r.left).max(0) as u32, h: (r.bottom - r.top).max(0) as u32, max: p.flags & WPF_RESTORETOMAXIMIZED != 0, min: true }
     }
 
+    /// winit has to hear of it: it writes the window's whole style anew with every later change (`show()` is one) and leaves "minimised" out when
+    /// it doesn't know. The window then stood far off the screen, not minimised for Windows, and neither the taskbar nor the tray brought it back.
     #[cfg(windows)]
     pub fn put(win: &slint::Window, to: Win) {
         use windows_sys::Win32::Foundation::RECT;
@@ -382,8 +384,10 @@ pub mod small {
         p.rcNormalPosition = RECT { left: to.x, top: to.y, right: to.x + to.w as i32, bottom: to.y + to.h as i32 };
         // SAFETY: Slint's own window; the struct is only read. A place on a screen that is gone is moved onto one by Windows.
         if unsafe { SetWindowPlacement(h, &p) } == 0 {
-            win.set_minimized(true);
+            return win.set_minimized(true);
         }
+        // Slint wouldn't pass it on, it sees that the window is minimised already
+        slint::winit_030::WinitWindowAccessor::with_winit_window(win, |w| w.set_minimized(true));
     }
 
     /// Windows has the window already, on the screen or not

@@ -1,6 +1,6 @@
 // The admin page's People tab: every account in one list - plan, storage, profile, badges (and since when), moderator,
 // suspension, last seen - so one person can be found by anything and handled in one place.
-import { autoBadges, tippedAccounts, badgesOf } from "./badges.js";
+import { autoBadges, tippedAccounts, badgesOf, paidMonths } from "./badges.js";
 import { book } from "./badgebook.js";
 import { person } from "./mod.js";
 import { addInvite, letCount, takeBack } from "./invites.js";
@@ -44,7 +44,8 @@ export async function peopleList(env) {
   const B = await book(env);
   // the badges that come by themselves, worked out for everyone at once (autoBadges has the rules)
   const facts = {}, fact = (id) => (facts[id] = facts[id] || {});
-  for (const r of await rows(env, "SELECT user_id, MIN(at) AS since, SUM(months) AS months FROM supporters WHERE gone = 0 AND user_id IS NOT NULL GROUP BY user_id")) Object.assign(fact(r.user_id), { since: r.since, months: r.months });
+  const pays = Map.groupBy(await rows(env, "SELECT user_id, at, months FROM supporters WHERE gone = 0 AND user_id IS NOT NULL ORDER BY at"), (r) => r.user_id);
+  for (const [id, list] of pays) Object.assign(fact(id), { since: list[0].at, months: paidMonths(list) });
   for (const id of await tippedAccounts(env).catch(() => new Set())) fact(id).tipped = true;
   const live = "s.hidden = 0 AND s.gate IS NULL AND s.kind != 'image' AND (s.expires = 0 OR s.expires > ?)";
   for (const r of await rows(env, `SELECT s.user_id, MAX(s.views) AS views, COUNT(DISTINCT CASE WHEN s.public = 1 AND s.public_at > 0 THEN strftime('%Y-%m', s.public_at, 'unixepoch') END) AS shown FROM shares s WHERE ${live} GROUP BY s.user_id`, t)) Object.assign(fact(r.user_id), { views: r.views, shown: r.shown });

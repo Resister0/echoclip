@@ -61,7 +61,7 @@
   <dl class="st-dl"><dt>Email</dt><dd>${esc(m.email)}${m.email ? `<button class="st-edit" type="button" id="st-email">Change</button>` : ""}</dd><dt>Plan</dt><dd>${esc(plan)}</dd></dl>
   ${s.paying ? `<p class="cz-fine">A new email here doesn't change the one Polar sends your receipts to - change that under Change or cancel plan.</p>` : ""}
   <div class="st-row">${s.paying ? `<button class="cz-b" type="button" id="st-manage">Change or cancel plan</button>` : `<a class="cz-b${m.plan === "free" ? " primary" : ""}" href="/pricing">${m.plan === "free" ? "Get more space" : m.gift ? "Buy a bigger plan" : "Choose a paid plan"}</a>`}</div>
-  <p class="cz-fine">${s.paying ? "Opens your subscription with Polar, who handle the payments: a bigger or smaller plan, monthly or yearly, your card, or cancel."
+  <p class="cz-fine">${s.paying ? "Opens your subscription with Polar, who handle the payments: a bigger or smaller plan, how often you pay, your card, or cancel."
     : m.gift ? `Echo gave you this plan, so there's nothing to pay${m.until ? ` until ${new Date(m.until * 1000).toLocaleDateString()}` : ""}. A plan you buy takes its place.` : "See what each plan gives and pick one."}</p></section>
 <section class="cz-sec" id="st-dc-sec"><h2>Discord</h2>${s.discord
     ? `<p class="cz-fine">Linked as <b>${esc(s.discord)}</b>. You can sign in with Discord, and your roles in the Echo Discord show as badges on your page. Your Discord name is never shown on your page.</p><div class="st-row"><button class="cz-b ghost" type="button" id="st-dc-x">Unlink Discord</button></div>`

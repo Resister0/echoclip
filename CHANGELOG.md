@@ -36,6 +36,7 @@ internal builds). Release builds since the open-source switch come from this rep
 - The sounds for a saved clip, a screenshot and a bookmark are a little lower
 - Ctrl and + or - make Echo bigger or smaller, Ctrl and 0 goes back to Auto
 - Community: the three best clips carry a medal in gold, silver and bronze instead of a flat coloured corner, in Echo and on the website
+- Echo Premium: plans can also be paid every 3 months, and there is a smaller one with 50 GB, on echoclip.link/pricing
 - The Storage window has a new look: your PC and your clouds with what they hold on the left, the games that take the space under them, and a search. A clip plays in a small player with everything you need to decide
 - Share links: with Echo Premium one of the links on your profile can be a button on the card in Discord, such as "Watch on Twitch". Pick it under Settings on echoclip.link
 ### Fixed

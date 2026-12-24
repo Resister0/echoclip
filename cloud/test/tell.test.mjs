@@ -7,7 +7,7 @@ import { say, sendWaiting, once } from "../src/tell.js";
 import { errorFindings, runErrors, weeklyText } from "../src/watch.js";
 import { runAlerts } from "../src/alerts.js";
 import { hubProblem } from "../src/hubwatch.js";
-import { latePlans } from "../src/planend.js";
+import { latePlans, unseenPayments } from "../src/planend.js";
 import { mailWatch } from "../src/nightly.js";
 
 function d1(setup = "") {
@@ -134,6 +134,19 @@ test("a paid plan that is over for days and still on is said, without a name", a
   assert.match((await latePlans(env, t)).more, /^1 paid plan is still on/);
   let said = 0;
   for (let d = 1; d <= 14; d++) if (await latePlans(env, t + d * 86400)) said++;
+  assert.equal(said, 2, "once a week, not every night");
+});
+
+test("a paid plan without any payment is said: Polar isn't sending its payment events", async () => {
+  const t = 1_800_000_000, old = (t - 3 * 86400) * 1000, env = { DB: d1(`CREATE TABLE users (id TEXT, paid_sub TEXT, sub_cents INTEGER, polar_at INTEGER);
+    CREATE TABLE supporters (id TEXT, user_id TEXT, gone INTEGER);
+    INSERT INTO supporters VALUES ('o1', 'paid', 0), ('o2', 'refunded', 1);
+    INSERT INTO users VALUES ('paid', 's1', 495, ${old}), ('refunded', 's2', 495, ${old}), ('free code', 's3', 0, ${old}), ('no plan', NULL, -1, ${old}), ('just now', 's4', 495, ${(t - 600) * 1000})`) };
+  assert.equal(await unseenPayments(env, t), null, "all of these are normal");
+  env.DB.raw.exec(`INSERT INTO users VALUES ('x', 's5', 232, ${old}), ('y', 's6', -1, ${old})`);
+  assert.match((await unseenPayments(env, t)).more, /^2 paid plans have no payment.*order\.paid/);
+  let said = 0;
+  for (let d = 1; d <= 14; d++) if (await unseenPayments(env, t + d * 86400)) said++;
   assert.equal(said, 2, "once a week, not every night");
 });
 

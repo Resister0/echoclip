@@ -34,10 +34,11 @@ import { ERR_TABLES, errorRoutes } from "./errreports.js";
 import { WEBUSE_TABLES, noteSigned, profileRoutes, webUse } from "./webuse.js";
 import { DISCORD_AUTH_COLUMNS, DISCORD_AUTH_TABLES, discordRoutes } from "./discordauth.js";
 import { INVITE_COLUMNS, INVITE_ROW_COLUMNS, INVITE_TABLES, inviteForApp, dueInvite, inviteGoes, inviteRoutes, invitesDaily, openInvite, countInvite } from "./invites.js";
-import { PLANEND_COLUMNS, planEndDaily, latePlans } from "./planend.js";
+import { PLANEND_COLUMNS, planEndDaily, latePlans, unseenPayments } from "./planend.js";
 import { sendWaiting } from "./tell.js";
 import { hubDaily } from "./hubwatch.js";
-import { PLAN_BACKFILL, PLAN_COLUMNS, newerEvent, offPolar, planName, settle } from "./planstate.js";
+import { PLAN_BACKFILL, PLAN_COLUMNS, SIZES, newerEvent, offPolar, planName, settle } from "./planstate.js";
+import { MONTHS, intervalOf } from "./interval.js";
 import { SETTINGS_COLUMNS, settingsRoutes } from "./settings.js";
 import { gateHtml, goneHtml, messageHtml, reportForm, reportResult, shell } from "./pages.js";
 import { thanksRoutes } from "./thanks.js";
@@ -1115,7 +1116,7 @@ const NIGHT = {
     ["Lasso pictures without a link", cleanupLassoOrphans], ["unfinished uploads", cleanupMulti], ["suspensions", liftOld], ["comments", cleanSocial], ["numbers", cleanNumbers],
     ["logs", cleanupLogs], ["visits", cleanupStats], ["old rows", (env) => dailyTidy(env)], ["games with two names", oneNameEach], ["invites", (env) => invitesDaily(env, freeBytes(env))], ["tips", (env) => tipsDaily(env)],
     ["best clips", (env) => pickTops(env)], ["plan end mails", (env) => planEndDaily(env, freeBytes(env) / GB, (to, subject, text) => plainMail(env, to, subject, text))],
-    ["given plans", endGifts], ["paid plans", (env) => latePlans(env)], ["accounts over their plan", enforceQuota], ["release list", syncReleases, { quiet: true }], ["search engines", indexNow, { quiet: true }],
+    ["given plans", endGifts], ["paid plans", (env) => latePlans(env)], ["plan payments", (env) => unseenPayments(env)], ["accounts over their plan", enforceQuota], ["release list", syncReleases, { quiet: true }], ["search engines", indexNow, { quiet: true }],
   ],
   later: [
     ["alerts that waited", lateAlerts], ["sonela.app", () => hubDaily()], ["deleted clips", (env) => binDaily(env, BIN_LIB)], ["version alerts", (env) => runAlerts(env)], ["new accounts", (env) => runNewAccWatch(env)], ["server errors", (env) => runErrors(env)],
@@ -2452,7 +2453,7 @@ async function userOfWho(env, who) {
   if (who.includes("@") && who.indexOf("@") > 0) return env.DB.prepare("SELECT * FROM users WHERE email = ?").bind(who.toLowerCase()).first();
   return env.DB.prepare("SELECT u.* FROM users u JOIN profiles p ON p.user_id = u.id WHERE p.handle = ?").bind(handleOf(who)).first();
 }
-/// { who: email / @name / profile link, gb: 250 | 500 | 1000, or 0 = take it away, days: 0 = until taken away }
+/// { who: email / @name / profile link, gb: one of SIZES, or 0 = take it away, days: 0 = until taken away }
 async function premiumGive(env, b) {
   const u = await userOfWho(env, b.who);
   if (!u) return { error: "No account with that email or @name", status: 404 };
@@ -2465,7 +2466,7 @@ async function premiumGive(env, b) {
     await modLog(env, "admin", "took Echo Premium away", name, `${planName(u.gift_gb)}${s && s.gb ? ` · ${s.plan} paid plan stays` : ""}`, u.id);
     return { ok: true };
   }
-  if (![250, 500, 1000].includes(gb)) return { error: "Pick 250 GB, 500 GB or 1 TB" };
+  if (!SIZES.includes(gb)) return { error: `Pick ${SIZES.map(planName).join(", ")}` };
   // next to a paid plan it only counts while it's bigger; the paid plan is never touched (it ends on Polar)
   const until = days ? now() + days * 86400 : 0;
   await env.DB.prepare("UPDATE users SET gift_gb = ?, gift_until = ? WHERE id = ?").bind(gb, until, u.id).run();
@@ -2490,16 +2491,17 @@ async function endGifts(env) {
   }
 }
 let plansCache = null, plansAt = 0;
-/// products for sale: [{id, name, gb, interval, price, currency}], small first, monthly before yearly
+/// products for sale: [{id, name, gb, interval, price, currency}], small first, the shortest interval first. One with an interval we don't
+/// know isn't for sale: it would show with a wrong length next to its price
 async function plans(env) {
   if (plansCache && now() - plansAt < 600) return plansCache;
   const j = await polar(env, "GET", "/v1/products/?is_recurring=true&is_archived=false&limit=100");
   plansCache = (j.items || []).map((p) => {
     const pr = (p.prices || []).find((x) => x.amount_type === "fixed" && !x.is_archived);
-    const gb = Number(p.metadata && p.metadata.quota_gb);
-    if (!pr || !gb) return null;
-    return { id: p.id, name: p.name, gb, interval: p.recurring_interval, price: pr.price_amount / 100, currency: pr.price_currency };
-  }).filter(Boolean).sort((a, b) => a.gb - b.gb || (a.interval === "month" ? -1 : 1));
+    const gb = Number(p.metadata && p.metadata.quota_gb), interval = intervalOf(p);
+    if (!pr || !gb || !interval) return null;
+    return { id: p.id, name: p.name, gb, interval, price: pr.price_amount / 100, currency: pr.price_currency };
+  }).filter(Boolean).sort((a, b) => a.gb - b.gb || MONTHS[a.interval] - MONTHS[b.interval]);
   plansAt = now();
   return plansCache;
 }
@@ -2544,9 +2546,9 @@ async function polarWebhook(req, env) {
   // a late retry of an older event must not undo a newer one (e.g. "active" arriving after "revoked")
   const at = Date.parse(s.modified_at || ev.timestamp || "") || 0;
   if (!(await newerEvent(env, uid, at))) { console.log("polar: old event skipped", type, s.id); return json({ ok: true }, 202); }
-  let gb = Number(s.product && s.product.metadata && s.product.metadata.quota_gb);
+  let gb = Number(s.product && s.product.metadata && s.product.metadata.quota_gb), product = s.product;
   if (!gb && s.product_id) {
-    try { const p = await polar(env, "GET", `/v1/products/${s.product_id}`); gb = Number(p.metadata && p.metadata.quota_gb); } catch { /* logged */ }
+    try { product = await polar(env, "GET", `/v1/products/${s.product_id}`); gb = Number(product.metadata && product.metadata.quota_gb); } catch { /* logged */ }
   }
   // active until the paid period ends (also after cancelling); "revoked" = access is over
   const live = type !== "subscription.revoked" && ["active", "trialing", "past_due"].includes(s.status);
@@ -2561,7 +2563,9 @@ async function polarWebhook(req, env) {
       if (dc.type === "percentage") cents = Math.round(cents * (1 - (Number(dc.basis_points) || 0) / 10000));
       else if (dc.type === "fixed") cents = Math.max(0, cents - (Number((dc.amounts && dc.amounts[cur]) ?? dc.amount) || 0));
     }
-    if (s.recurring_interval === "year") cents = Math.round(cents / 12);
+    // an interval we don't know: the plan runs, its amount counts as unknown (-1) and not as a month's
+    const every = intervalOf(s, product);
+    if (cents > 0) cents = every ? Math.round(cents / MONTHS[every]) : -1;
     // the paid plan goes in its own place; a given plan next to it stays (planstate.js: the bigger one counts)
     await env.DB.prepare("UPDATE users SET paid_sub = ?, paid_gb = ?, paid_until = ?, paid_ends = ?, sub_cents = ?, sub_currency = ? WHERE id = ?")
       .bind(s.id, gb, until, s.cancel_at_period_end ? until : 0, cents, cur.toUpperCase(), uid).run();

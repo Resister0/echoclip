@@ -5,14 +5,14 @@
 <meta charset="utf-8"/>
 <meta content="width=device-width,initial-scale=1" name="viewport"/>
 <title>Echo Premium: abonamente Echo Cloud - copii de rezervă și linkuri pentru Discord</title>
-<meta content="Fă copii de rezervă ale clipurilor din jocuri și primești linkuri care se redau direct în Discord. 5 GB gratuiți, 250 GB de la €4.95 pe lună. Aplicația Echo este mereu gratuită." name="description"/>
+<meta content="Fă copii de rezervă ale clipurilor din jocuri și primești linkuri care se redau direct în Discord. 5 GB gratuiți, mai mult spațiu și funcții în plus cu un abonament. Aplicația Echo este mereu gratuită." name="description"/>
 <meta content="max-image-preview:large" name="robots"/>
 <meta content="#6a4cf5" name="theme-color"/>
 <!-- made by cloud/i18n/build.py from ../pricing.html - don't edit this file -->
 <link href="https://echoclip.link/ro/pricing" rel="canonical"/>
 <meta content="https://echoclip.link/ro/pricing" property="og:url"/>
 <meta content="Echo Premium: abonamente Echo Cloud - copii de rezervă și linkuri pentru Discord" property="og:title"/>
-<meta content="Fă copii de rezervă ale clipurilor din jocuri și primești linkuri care se redau direct în Discord. 5 GB gratuiți, 250 GB de la €4.95 pe lună. Aplicația Echo este mereu gratuită." property="og:description"/>
+<meta content="Fă copii de rezervă ale clipurilor din jocuri și primești linkuri care se redau direct în Discord. 5 GB gratuiți, mai mult spațiu și funcții în plus cu un abonament. Aplicația Echo este mereu gratuită." property="og:description"/>
 <meta content="Echo" property="og:site_name"/>
 <meta content="website" property="og:type"/>
 <meta content="ro_RO" property="og:locale"/>
@@ -58,9 +58,10 @@
 <link href="/assets/layout/layout.css" rel="stylesheet"/>
 <link href="/echo.css" rel="stylesheet"/>
 <link href="/sub.css" rel="stylesheet"/>
+<link href="/medal.css" rel="stylesheet"/>
 <script>try{var t=localStorage.getItem("echo-theme");if(t)document.documentElement.dataset.theme=t}catch(e){}</script>
 <script src="/echo-head.js"></script>
-<script id="discord:component-embed" type="application/json">{"component":{"type":17,"accent_color":6966517,"components":[{"type":12,"items":[{"media":{"url":"https://echoclip.link/og-card.jpg?v=3"}}]},{"type":10,"content":"### Echo Premium: abonamente Echo Cloud - copii de rezervă și linkuri pentru Discord\nFă copii de rezervă ale clipurilor din jocuri și primești linkuri care se redau direct în Discord. 5 GB gratuiți, 250 GB de la €4.95 pe lună. Aplicația Echo este mereu gratuită."},{"type":1,"components":[{"type":2,"style":5,"label":"Descarcă Echo","url":"https://echoclip.link/ro/download"},{"type":2,"style":5,"label":"Comunitate","url":"https://echoclip.link/clips"}]}]}}</script>
+<script id="discord:component-embed" type="application/json">{"component":{"type":17,"accent_color":6966517,"components":[{"type":12,"items":[{"media":{"url":"https://echoclip.link/og-card.jpg?v=3"}}]},{"type":10,"content":"### Echo Premium: abonamente Echo Cloud - copii de rezervă și linkuri pentru Discord\nFă copii de rezervă ale clipurilor din jocuri și primești linkuri care se redau direct în Discord. 5 GB gratuiți, mai mult spațiu și funcții în plus cu un abonament. Aplicația Echo este mereu gratuită."},{"type":1,"components":[{"type":2,"style":5,"label":"Descarcă Echo","url":"https://echoclip.link/ro/download"},{"type":2,"style":5,"label":"Comunitate","url":"https://echoclip.link/clips"}]}]}}</script>
 </head>
 <body>
 <header class="nav">
@@ -94,8 +95,8 @@
 <div class="ec-phead">
 <div>
 <h1>Echo Premium</h1>
-<p class="sub">Spațiu opțional pentru Echo, plus câteva funcții în plus pentru linkurile și pagina ta de profil. Orice cont începe cu 5 GB gratuiți: fă copii de rezervă ale clipurilor, ai-le pe orice PC și distribuie linkuri care se redau direct în Discord. Poți lua mai mult spațiu aici sau din Echo.</p>
-<p class="sub">Majoritatea oamenilor nu au nevoie de asta. Ia-l când ți se umplu cei 5 GB sau ca să susții Echo.</p>
+<p class="sub">Cu un abonament poți să dai nume linkurilor tale, să le pui o parolă și să le vezi vizualizările pe zi, să dai paginii tale de profil un aspect propriu și ai mai mult spațiu în Echo Cloud. Orice cont începe cu 5 GB gratuiți: fă copii de rezervă ale clipurilor, ai-le pe orice PC și distribuie linkuri care se redau direct în Discord. Poți lua un abonament aici sau din Echo.</p>
+<p class="sub">Majoritatea oamenilor nu au nevoie de asta. Ia-l pentru funcțiile în plus, când ți se umplu cei 5 GB sau ca să susții Echo.</p>
 </div>
 <!-- 19 Dec 2026: the tip in the empty space by the heading, apart from the plans so it isn't read as one of them -->
 <div class="ec-tipcard">
@@ -106,8 +107,9 @@
 </div>
 </div>
 <div aria-label="Perioadă de facturare" class="toggle" role="group">
-<button class="on" data-int="month" type="button">Lunar</button>
-<button data-int="year" data-look="yearly" type="button">Anual <em>2 luni gratuite</em></button>
+<button aria-pressed="false" data-int="month" type="button">Lunar</button>
+<button aria-pressed="true" class="on" data-int="quarter" data-look="quarter" type="button">3 luni</button>
+<button aria-pressed="false" data-int="year" data-look="yearly" type="button">Anual <em>2 luni gratuite</em></button>
 </div>
 <div class="plans" id="plans">
 <div class="plan" data-look="plan-free">
@@ -117,20 +119,28 @@
 <ul><li>Copii de rezervă automate pentru clipurile noi</li><li>Linkuri care se redau direct în Discord</li><li>Clipurile pe toate PC-urile tale</li><li>1 GB în plus pentru fiecare prieten invitat, până la 10 GB</li></ul>
 <a class="btn btn--secondary" href="/ro/download">Descarcă Echo</a>
 </div>
-<!-- paid plans are filled in from /plans (the live prices in Polar); these are the fallback -->
+<!-- the paid plans with the prices they had when this was written; planprice.js puts Polar's own there (/plans). While there are no
+           3-month plans for sale it also takes "3 months", 50 GB and the line for more space away again -->
+<div class="plan" data-gb="50" data-look="plan-50"><div class="tag"></div><h3>50 GB</h3>
+<div class="price" data-quarter="€6.95">€6.95 <small>la fiecare 3 luni</small><span class="per">€2.32 pe lună</span></div>
+<ul><li>Tot ce ai în varianta gratuită</li><li>Aproximativ 28 de ore de clipuri</li><li>Toate funcțiile în plus de mai jos</li><li>Anulezi oricând</li></ul>
+<a class="btn btn--secondary ec-buy" href="/signin?next=%2Fpricing%3Fbuy%3D50-quarter">Alege 50 GB</a></div>
 <div class="plan best" data-gb="250" data-look="plan-250"><div class="tag">Cel mai popular</div><h3>250 GB</h3>
-<div class="price" data-month="€4.95" data-year="€47.95">€4.95 <small>/ lună</small></div>
+<div class="price" data-month="€4.95" data-quarter="€13.95" data-year="€47.95">€13.95 <small>la fiecare 3 luni</small><span class="per">€4.65 pe lună</span></div>
 <ul><li>Tot ce ai în varianta gratuită</li><li>Aproximativ 140 de ore de clipuri</li><li>Toate funcțiile în plus de mai jos</li><li>Anulezi oricând</li></ul>
-<a class="btn btn--primary ec-buy" href="/signin?next=%2Fpricing%3Fbuy%3D250-month">Alege 250 GB</a></div>
+<a class="btn btn--primary ec-buy" href="/signin?next=%2Fpricing%3Fbuy%3D250-quarter">Alege 250 GB</a></div>
 <div class="plan" data-gb="500" data-look="plan-500"><div class="tag"></div><h3>500 GB</h3>
-<div class="price" data-month="€9.95" data-year="€95.95">€9.95 <small>/ lună</small></div>
+<div class="price" data-month="€9.95" data-quarter="€27.95" data-year="€95.95">€27.95 <small>la fiecare 3 luni</small><span class="per">€9.32 pe lună</span></div>
 <ul><li>Tot ce ai în varianta gratuită</li><li>Aproximativ 280 de ore de clipuri</li><li>Toate funcțiile în plus de mai jos</li><li>Anulezi oricând</li></ul>
-<a class="btn btn--secondary ec-buy" href="/signin?next=%2Fpricing%3Fbuy%3D500-month">Alege 500 GB</a></div>
-<div class="plan" data-gb="1000" data-look="plan-1000"><div class="tag"></div><h3>1 TB</h3>
-<div class="price" data-month="€19" data-year="€189">€19 <small>/ lună</small></div>
+<a class="btn btn--secondary ec-buy" href="/signin?next=%2Fpricing%3Fbuy%3D500-quarter">Alege 500 GB</a></div>
+<button aria-controls="plan-1000" aria-expanded="false" class="ec-room" type="button">Ai nevoie de mai mult spațiu? <svg aria-hidden="true" class="chev" viewbox="0 0 12 12"><path d="M3 4.5l3 3 3-3" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5"></path></svg></button>
+<div class="plan" data-gb="1000" data-look="plan-1000" hidden="" id="plan-1000"><div class="tag"></div><h3>1 TB</h3>
+<div class="price" data-month="€19" data-quarter="€53.95" data-year="€189">€53.95 <small>la fiecare 3 luni</small><span class="per">€17.98 pe lună</span></div>
 <ul><li>Tot ce ai în varianta gratuită</li><li>Aproximativ 560 de ore de clipuri</li><li>Toate funcțiile în plus de mai jos</li><li>Anulezi oricând</li></ul>
-<a class="btn btn--secondary ec-buy" href="/signin?next=%2Fpricing%3Fbuy%3D1000-month">Alege 1 TB</a></div>
+<a class="btn btn--secondary ec-buy" href="/signin?next=%2Fpricing%3Fbuy%3D1000-quarter">Alege 1 TB</a></div>
 </div>
+<!-- the badge as it looks on a profile (badges.js). planprice.js takes the line away once the day is over -->
+<p class="ec-early" id="early-line"><span aria-hidden="true" class="bd medal t3" style="--b:#d8901f;--s:30px"><span class="m"><svg stroke-width="2" viewbox="0 0 24 24"><path d="M7 4h10l4 5-9 11L3 9z M3 9h18 M12 20L8.5 9 10 4 M12 20l3.5-11L14 4"></path></svg></span></span><span>Ia un abonament înainte de 1 iulie 2027 și păstrezi insigna Early Premium pentru totdeauna.</span></p>
 <p class="ec-buymsg" hidden="" id="buy-msg" role="alert"></p>
 <p class="fine" data-look="own-cloud" style="margin-top:28px;font-size:15px;color:var(--muted)">Nu vrei să plătești? Echo face copii de rezervă și în Google Drive, MEGA, pCloud, Filen, pe propriul tău server sau pe un NAS, gratuit.
       Merge totul, în afară de linkurile care se redau direct în Discord. <a href="/ro/#storage">Vezi ce variante ai</a>.</p>
@@ -141,7 +151,7 @@
 <section data-seen="sec-extras" id="extras">
 <div class="wrap">
 <h2>Ce adaugă orice abonament plătit</h2>
-<p class="sub">Cele trei abonamente au aceleași funcții în plus, lunar și anual. Diferă doar spațiul.</p>
+<p class="sub">Toate abonamentele au toate acestea, oricât de des plătești. Diferă doar spațiul.</p>
 <div class="grid">
 <div class="card" data-look="x-name"><h3>Un nume pentru linkul tău</h3><p>echoclip.link/s/my-ace în locul unui cod la întâmplare.</p></div>
 <div class="card" data-look="x-private"><h3>Linkuri private</h3><p>Pune o parolă sau un număr de vizualizări după care linkul nu mai merge. Și albumele pot avea parolă, precum și un nume și o imagine proprii.</p></div>
@@ -153,7 +163,6 @@
 <div class="card" data-look="x-song"><h3>Melodia ta</h3><p>Încarcă pe pagina ta un MP3 sau WAV de până la 15 MB. Fără abonament poți pune un link de pe Spotify, SoundCloud sau YouTube.</p></div>
 <div class="card" data-look="x-role"><h3>Un rol pe Discord</h3><p>Leagă-ți contul Discord în Setări, pe acest site, ca să primești rolul Echo Premium pe serverul Echo.</p></div>
 </div>
-<p class="sub">Ia un abonament înainte de 1 iulie 2027 și păstrezi insigna Early Premium pentru totdeauna.</p>
 </div>
 </section>
 <!-- 19 Dec 2026: a tip goes through PayPal (Polar's rules don't allow tips). It gives a badge and nothing else, so it says so (the box: tip.js) -->
@@ -185,7 +194,7 @@
 <div class="ec-cmp__row" role="row"><span role="rowheader">Face copii de rezervă ale clipurilor</span><span role="cell"><span aria-label="Da" class="ec-yes"><svg aria-hidden="true" viewbox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"></path></svg></span></span><span role="cell"><span aria-label="Da" class="ec-yes"><svg aria-hidden="true" viewbox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"></path></svg></span></span></div>
 <div class="ec-cmp__row" role="row"><span role="rowheader">Sincronizează clipurile între PC-urile tale</span><span role="cell"><span aria-label="Da" class="ec-yes"><svg aria-hidden="true" viewbox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"></path></svg></span></span><span role="cell"><span aria-label="Da" class="ec-yes"><svg aria-hidden="true" viewbox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"></path></svg></span></span></div>
 <div class="ec-cmp__row" role="row"><span role="rowheader">Eliberează spațiu pe PC</span><span role="cell"><span aria-label="Da" class="ec-yes"><svg aria-hidden="true" viewbox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"></path></svg></span></span><span role="cell"><span aria-label="Da" class="ec-yes"><svg aria-hidden="true" viewbox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"></path></svg></span></span></div>
-<div class="ec-cmp__row" role="row"><span role="rowheader">Spațiu</span><span role="cell">5 GB gratuiți, mai mult de la €4.95 pe lună</span><span role="cell">Cât are abonamentul tău, inclusiv cel gratuit</span></div>
+<div class="ec-cmp__row" role="row"><span role="rowheader">Spațiu</span><span role="cell">5 GB gratuiți, mai mult cu un abonament</span><span role="cell">Cât are abonamentul tău, inclusiv cel gratuit</span></div>
 <div class="ec-cmp__row" role="row"><span role="rowheader">Configurare</span><span role="cell">Nimic de configurat</span><span role="cell">Îl conectezi din câteva clicuri</span></div>
 <div class="ec-cmp__row" role="row"><span role="rowheader">Linkuri care se redau direct în Discord</span><span role="cell"><span aria-label="Da" class="ec-yes"><svg aria-hidden="true" viewbox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"></path></svg></span></span><span role="cell"><span aria-label="Nu" class="ec-no">–</span><small>necesită Echo Cloud</small></span></div>
 </div>

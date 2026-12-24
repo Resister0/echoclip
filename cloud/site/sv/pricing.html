@@ -5,14 +5,14 @@
 <meta charset="utf-8"/>
 <meta content="width=device-width,initial-scale=1" name="viewport"/>
 <title>Echo Premium: Echo Cloud-abonnemang - säkerhetskopior av klipp och delningslänkar för Discord</title>
-<meta content="Säkerhetskopiera dina spelklipp och få delningslänkar som spelas direkt i Discord. 5 GB gratis, 250 GB från €4.95 i månaden. Själva Echo-appen är alltid gratis." name="description"/>
+<meta content="Säkerhetskopiera dina spelklipp och få delningslänkar som spelas direkt i Discord. 5 GB gratis, mer plats och extra med ett abonnemang. Själva Echo-appen är alltid gratis." name="description"/>
 <meta content="max-image-preview:large" name="robots"/>
 <meta content="#6a4cf5" name="theme-color"/>
 <!-- made by cloud/i18n/build.py from ../pricing.html - don't edit this file -->
 <link href="https://echoclip.link/sv/pricing" rel="canonical"/>
 <meta content="https://echoclip.link/sv/pricing" property="og:url"/>
 <meta content="Echo Premium: Echo Cloud-abonnemang - säkerhetskopior av klipp och delningslänkar för Discord" property="og:title"/>
-<meta content="Säkerhetskopiera dina spelklipp och få delningslänkar som spelas direkt i Discord. 5 GB gratis, 250 GB från €4.95 i månaden. Själva Echo-appen är alltid gratis." property="og:description"/>
+<meta content="Säkerhetskopiera dina spelklipp och få delningslänkar som spelas direkt i Discord. 5 GB gratis, mer plats och extra med ett abonnemang. Själva Echo-appen är alltid gratis." property="og:description"/>
 <meta content="Echo" property="og:site_name"/>
 <meta content="website" property="og:type"/>
 <meta content="sv_SE" property="og:locale"/>
@@ -58,9 +58,10 @@
 <link href="/assets/layout/layout.css" rel="stylesheet"/>
 <link href="/echo.css" rel="stylesheet"/>
 <link href="/sub.css" rel="stylesheet"/>
+<link href="/medal.css" rel="stylesheet"/>
 <script>try{var t=localStorage.getItem("echo-theme");if(t)document.documentElement.dataset.theme=t}catch(e){}</script>
 <script src="/echo-head.js"></script>
-<script id="discord:component-embed" type="application/json">{"component":{"type":17,"accent_color":6966517,"components":[{"type":12,"items":[{"media":{"url":"https://echoclip.link/og-card.jpg?v=3"}}]},{"type":10,"content":"### Echo Premium: Echo Cloud-abonnemang - säkerhetskopior av klipp och delningslänkar för Discord\nSäkerhetskopiera dina spelklipp och få delningslänkar som spelas direkt i Discord. 5 GB gratis, 250 GB från €4.95 i månaden. Själva Echo-appen är alltid gratis."},{"type":1,"components":[{"type":2,"style":5,"label":"Ladda ner Echo","url":"https://echoclip.link/sv/download"},{"type":2,"style":5,"label":"Gemenskap","url":"https://echoclip.link/clips"}]}]}}</script>
+<script id="discord:component-embed" type="application/json">{"component":{"type":17,"accent_color":6966517,"components":[{"type":12,"items":[{"media":{"url":"https://echoclip.link/og-card.jpg?v=3"}}]},{"type":10,"content":"### Echo Premium: Echo Cloud-abonnemang - säkerhetskopior av klipp och delningslänkar för Discord\nSäkerhetskopiera dina spelklipp och få delningslänkar som spelas direkt i Discord. 5 GB gratis, mer plats och extra med ett abonnemang. Själva Echo-appen är alltid gratis."},{"type":1,"components":[{"type":2,"style":5,"label":"Ladda ner Echo","url":"https://echoclip.link/sv/download"},{"type":2,"style":5,"label":"Gemenskap","url":"https://echoclip.link/clips"}]}]}}</script>
 </head>
 <body>
 <header class="nav">
@@ -94,8 +95,8 @@
 <div class="ec-phead">
 <div>
 <h1>Echo Premium</h1>
-<p class="sub">Valfri lagring för Echo, plus extra för dina länkar och din profilsida. Alla konton börjar med 5 GB gratis: säkerhetskopiera dina klipp, ha dem på alla dina datorer och dela länkar som spelas direkt i Discord. Du kan få mer plats här eller i Echo.</p>
-<p class="sub">De flesta behöver inte det här. Skaffa det när dina 5 GB är fulla, eller för att stötta Echo.</p>
+<p class="sub">Med ett abonnemang kan du ge dina länkar namn, sätta lösenord på dem och se deras visningar per dag, ge din profilsida ett eget utseende, och du får mer plats i Echo Cloud. Alla konton börjar med 5 GB gratis: säkerhetskopiera dina klipp, ha dem på alla dina datorer och dela länkar som spelas direkt i Discord. Du kan skaffa ett abonnemang här eller i Echo.</p>
+<p class="sub">De flesta behöver inte det här. Skaffa det för extrafunktionerna, när dina 5 GB är fulla, eller för att stötta Echo.</p>
 </div>
 <!-- 19 Dec 2026: the tip in the empty space by the heading, apart from the plans so it isn't read as one of them -->
 <div class="ec-tipcard">
@@ -106,8 +107,9 @@
 </div>
 </div>
 <div aria-label="Betalningsperiod" class="toggle" role="group">
-<button class="on" data-int="month" type="button">Månadsvis</button>
-<button data-int="year" data-look="yearly" type="button">Årsvis <em>2 månader gratis</em></button>
+<button aria-pressed="false" data-int="month" type="button">Månadsvis</button>
+<button aria-pressed="true" class="on" data-int="quarter" data-look="quarter" type="button">3 månader</button>
+<button aria-pressed="false" data-int="year" data-look="yearly" type="button">Årsvis <em>2 månader gratis</em></button>
 </div>
 <div class="plans" id="plans">
 <div class="plan" data-look="plan-free">
@@ -117,20 +119,28 @@
 <ul><li>Automatisk säkerhetskopiering av nya klipp</li><li>Delningslänkar som spelas i Discord</li><li>Klippen på alla dina datorer</li><li>1 GB till för varje vän du bjuder in, upp till 10 GB</li></ul>
 <a class="btn btn--secondary" href="/sv/download">Ladda ner Echo</a>
 </div>
-<!-- paid plans are filled in from /plans (the live prices in Polar); these are the fallback -->
+<!-- the paid plans with the prices they had when this was written; planprice.js puts Polar's own there (/plans). While there are no
+           3-month plans for sale it also takes "3 months", 50 GB and the line for more space away again -->
+<div class="plan" data-gb="50" data-look="plan-50"><div class="tag"></div><h3>50 GB</h3>
+<div class="price" data-quarter="€6.95">€6.95 <small>var tredje månad</small><span class="per">€2.32 i månaden</span></div>
+<ul><li>Allt i Gratis</li><li>Ungefär 28 timmar klipp</li><li>Alla extrafunktioner nedan</li><li>Säg upp när du vill</li></ul>
+<a class="btn btn--secondary ec-buy" href="/signin?next=%2Fpricing%3Fbuy%3D50-quarter">Skaffa 50 GB</a></div>
 <div class="plan best" data-gb="250" data-look="plan-250"><div class="tag">Populärast</div><h3>250 GB</h3>
-<div class="price" data-month="€4.95" data-year="€47.95">€4.95 <small>/ månad</small></div>
+<div class="price" data-month="€4.95" data-quarter="€13.95" data-year="€47.95">€13.95 <small>var tredje månad</small><span class="per">€4.65 i månaden</span></div>
 <ul><li>Allt i Gratis</li><li>Ungefär 140 timmar klipp</li><li>Alla extrafunktioner nedan</li><li>Säg upp när du vill</li></ul>
-<a class="btn btn--primary ec-buy" href="/signin?next=%2Fpricing%3Fbuy%3D250-month">Skaffa 250 GB</a></div>
+<a class="btn btn--primary ec-buy" href="/signin?next=%2Fpricing%3Fbuy%3D250-quarter">Skaffa 250 GB</a></div>
 <div class="plan" data-gb="500" data-look="plan-500"><div class="tag"></div><h3>500 GB</h3>
-<div class="price" data-month="€9.95" data-year="€95.95">€9.95 <small>/ månad</small></div>
+<div class="price" data-month="€9.95" data-quarter="€27.95" data-year="€95.95">€27.95 <small>var tredje månad</small><span class="per">€9.32 i månaden</span></div>
 <ul><li>Allt i Gratis</li><li>Ungefär 280 timmar klipp</li><li>Alla extrafunktioner nedan</li><li>Säg upp när du vill</li></ul>
-<a class="btn btn--secondary ec-buy" href="/signin?next=%2Fpricing%3Fbuy%3D500-month">Skaffa 500 GB</a></div>
-<div class="plan" data-gb="1000" data-look="plan-1000"><div class="tag"></div><h3>1 TB</h3>
-<div class="price" data-month="€19" data-year="€189">€19 <small>/ månad</small></div>
+<a class="btn btn--secondary ec-buy" href="/signin?next=%2Fpricing%3Fbuy%3D500-quarter">Skaffa 500 GB</a></div>
+<button aria-controls="plan-1000" aria-expanded="false" class="ec-room" type="button">Behöver du mer plats? <svg aria-hidden="true" class="chev" viewbox="0 0 12 12"><path d="M3 4.5l3 3 3-3" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5"></path></svg></button>
+<div class="plan" data-gb="1000" data-look="plan-1000" hidden="" id="plan-1000"><div class="tag"></div><h3>1 TB</h3>
+<div class="price" data-month="€19" data-quarter="€53.95" data-year="€189">€53.95 <small>var tredje månad</small><span class="per">€17.98 i månaden</span></div>
 <ul><li>Allt i Gratis</li><li>Ungefär 560 timmar klipp</li><li>Alla extrafunktioner nedan</li><li>Säg upp när du vill</li></ul>
-<a class="btn btn--secondary ec-buy" href="/signin?next=%2Fpricing%3Fbuy%3D1000-month">Skaffa 1 TB</a></div>
+<a class="btn btn--secondary ec-buy" href="/signin?next=%2Fpricing%3Fbuy%3D1000-quarter">Skaffa 1 TB</a></div>
 </div>
+<!-- the badge as it looks on a profile (badges.js). planprice.js takes the line away once the day is over -->
+<p class="ec-early" id="early-line"><span aria-hidden="true" class="bd medal t3" style="--b:#d8901f;--s:30px"><span class="m"><svg stroke-width="2" viewbox="0 0 24 24"><path d="M7 4h10l4 5-9 11L3 9z M3 9h18 M12 20L8.5 9 10 4 M12 20l3.5-11L14 4"></path></svg></span></span><span>Skaffa en plan före den 1 juli 2027 så behåller du Early Premium-märket för alltid.</span></p>
 <p class="ec-buymsg" hidden="" id="buy-msg" role="alert"></p>
 <p class="fine" data-look="own-cloud" style="margin-top:28px;font-size:15px;color:var(--muted)">Vill du inte betala? Echo säkerhetskopierar också gratis till Google Drive, MEGA, pCloud, Filen, din egen server eller en NAS.
       Allt fungerar utom delningslänkar som spelas i Discord. <a href="/sv/#storage">Se alternativen</a>.</p>
@@ -141,7 +151,7 @@
 <section data-seen="sec-extras" id="extras">
 <div class="wrap">
 <h2>Det här ger varje betald plan</h2>
-<p class="sub">De tre planerna har samma extrafunktioner, per månad och per år. Bara utrymmet skiljer sig.</p>
+<p class="sub">Alla abonnemang har allt det här, oavsett hur ofta du betalar. Bara utrymmet skiljer sig.</p>
 <div class="grid">
 <div class="card" data-look="x-name"><h3>Ett namn på din länk</h3><p>echoclip.link/s/my-ace i stället för en slumpad kod.</p></div>
 <div class="card" data-look="x-private"><h3>Privata länkar</h3><p>Ange ett lösenord eller ett antal visningar innan länken slutar fungera. Album kan också få ett lösenord och ett eget namn och en egen bild.</p></div>
@@ -153,7 +163,6 @@
 <div class="card" data-look="x-song"><h3>Din egen låt</h3><p>Ladda upp en MP3 eller WAV på upp till 15 MB till din sida. Utan abonnemang kan du länka en från Spotify, SoundCloud eller YouTube.</p></div>
 <div class="card" data-look="x-role"><h3>En roll på Discord</h3><p>Koppla Discord under Inställningar på den här sajten så får du rollen Echo Premium på Echos server.</p></div>
 </div>
-<p class="sub">Skaffa en plan före den 1 juli 2027 så behåller du Early Premium-märket för alltid.</p>
 </div>
 </section>
 <!-- 19 Dec 2026: a tip goes through PayPal (Polar's rules don't allow tips). It gives a badge and nothing else, so it says so (the box: tip.js) -->
@@ -185,7 +194,7 @@
 <div class="ec-cmp__row" role="row"><span role="rowheader">Säkerhetskopierar klippen</span><span role="cell"><span aria-label="Ja" class="ec-yes"><svg aria-hidden="true" viewbox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"></path></svg></span></span><span role="cell"><span aria-label="Ja" class="ec-yes"><svg aria-hidden="true" viewbox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"></path></svg></span></span></div>
 <div class="ec-cmp__row" role="row"><span role="rowheader">Synkar klipp mellan dina datorer</span><span role="cell"><span aria-label="Ja" class="ec-yes"><svg aria-hidden="true" viewbox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"></path></svg></span></span><span role="cell"><span aria-label="Ja" class="ec-yes"><svg aria-hidden="true" viewbox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"></path></svg></span></span></div>
 <div class="ec-cmp__row" role="row"><span role="rowheader">Frigör plats på datorn</span><span role="cell"><span aria-label="Ja" class="ec-yes"><svg aria-hidden="true" viewbox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"></path></svg></span></span><span role="cell"><span aria-label="Ja" class="ec-yes"><svg aria-hidden="true" viewbox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"></path></svg></span></span></div>
-<div class="ec-cmp__row" role="row"><span role="rowheader">Utrymme</span><span role="cell">5 GB gratis, mer från €4.95 i månaden</span><span role="cell">Det ditt abonnemang har, även gratis</span></div>
+<div class="ec-cmp__row" role="row"><span role="rowheader">Utrymme</span><span role="cell">5 GB gratis, mer med ett abonnemang</span><span role="cell">Det ditt abonnemang har, även gratis</span></div>
 <div class="ec-cmp__row" role="row"><span role="rowheader">Inställning</span><span role="cell">Inget att ställa in</span><span role="cell">Anslut med några klick</span></div>
 <div class="ec-cmp__row" role="row"><span role="rowheader">Delningslänkar som spelas direkt i Discord</span><span role="cell"><span aria-label="Ja" class="ec-yes"><svg aria-hidden="true" viewbox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"></path></svg></span></span><span role="cell"><span aria-label="Nej" class="ec-no">–</span><small>kräver Echo Cloud</small></span></div>
 </div>

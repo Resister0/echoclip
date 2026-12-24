@@ -128,5 +128,8 @@ window.ECHO_T = {
 "original": "Original",
 "smaller": "kleiner",
 "year": "Jahr",
+"{price} a month": "{price} im Monat",
+"{price} a year": "{price} im Jahr",
+"{price} every 3 months": "{price} alle 3 Monate",
 "~64 MB of memory while it records in the background: a native Rust app with no bundled browser. Echo records in the background without costing you frames, even on low-end PCs.": "~64 MB Arbeitsspeicher, während es im Hintergrund aufnimmt: eine native Rust-App ohne mitgelieferten Browser. Echo nimmt im Hintergrund auf, ohne dich Frames zu kosten – auch auf schwachen PCs."
 };

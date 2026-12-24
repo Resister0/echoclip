@@ -5,14 +5,14 @@
 <meta charset="utf-8"/>
 <meta content="width=device-width,initial-scale=1" name="viewport"/>
 <title>Echo Premium: Echo Cloud planları - klip yedekleme ve Discord paylaşım linkleri</title>
-<meta content="Oyun kliplerini yedekle ve doğrudan Discord'un içinde oynayan paylaşım linkleri al. 5 GB ücretsiz, 250 GB ayda €4.95. Echo uygulamasının kendisi her zaman ücretsiz." name="description"/>
+<meta content="Oyun kliplerini yedekle ve doğrudan Discord'un içinde oynayan paylaşım linkleri al. 5 GB ücretsiz, bir planla daha fazla alan ve ekstralar. Echo uygulamasının kendisi her zaman ücretsiz." name="description"/>
 <meta content="max-image-preview:large" name="robots"/>
 <meta content="#6a4cf5" name="theme-color"/>
 <!-- made by cloud/i18n/build.py from ../pricing.html - don't edit this file -->
 <link href="https://echoclip.link/tr/pricing" rel="canonical"/>
 <meta content="https://echoclip.link/tr/pricing" property="og:url"/>
 <meta content="Echo Premium: Echo Cloud planları - klip yedekleme ve Discord paylaşım linkleri" property="og:title"/>
-<meta content="Oyun kliplerini yedekle ve doğrudan Discord'un içinde oynayan paylaşım linkleri al. 5 GB ücretsiz, 250 GB ayda €4.95. Echo uygulamasının kendisi her zaman ücretsiz." property="og:description"/>
+<meta content="Oyun kliplerini yedekle ve doğrudan Discord'un içinde oynayan paylaşım linkleri al. 5 GB ücretsiz, bir planla daha fazla alan ve ekstralar. Echo uygulamasının kendisi her zaman ücretsiz." property="og:description"/>
 <meta content="Echo" property="og:site_name"/>
 <meta content="website" property="og:type"/>
 <meta content="tr_TR" property="og:locale"/>
@@ -58,9 +58,10 @@
 <link href="/assets/layout/layout.css" rel="stylesheet"/>
 <link href="/echo.css" rel="stylesheet"/>
 <link href="/sub.css" rel="stylesheet"/>
+<link href="/medal.css" rel="stylesheet"/>
 <script>try{var t=localStorage.getItem("echo-theme");if(t)document.documentElement.dataset.theme=t}catch(e){}</script>
 <script src="/echo-head.js"></script>
-<script id="discord:component-embed" type="application/json">{"component":{"type":17,"accent_color":6966517,"components":[{"type":12,"items":[{"media":{"url":"https://echoclip.link/og-card.jpg?v=3"}}]},{"type":10,"content":"### Echo Premium: Echo Cloud planları - klip yedekleme ve Discord paylaşım linkleri\nOyun kliplerini yedekle ve doğrudan Discord'un içinde oynayan paylaşım linkleri al. 5 GB ücretsiz, 250 GB ayda €4.95. Echo uygulamasının kendisi her zaman ücretsiz."},{"type":1,"components":[{"type":2,"style":5,"label":"Echo'yu indir","url":"https://echoclip.link/tr/download"},{"type":2,"style":5,"label":"Topluluk","url":"https://echoclip.link/clips"}]}]}}</script>
+<script id="discord:component-embed" type="application/json">{"component":{"type":17,"accent_color":6966517,"components":[{"type":12,"items":[{"media":{"url":"https://echoclip.link/og-card.jpg?v=3"}}]},{"type":10,"content":"### Echo Premium: Echo Cloud planları - klip yedekleme ve Discord paylaşım linkleri\nOyun kliplerini yedekle ve doğrudan Discord'un içinde oynayan paylaşım linkleri al. 5 GB ücretsiz, bir planla daha fazla alan ve ekstralar. Echo uygulamasının kendisi her zaman ücretsiz."},{"type":1,"components":[{"type":2,"style":5,"label":"Echo'yu indir","url":"https://echoclip.link/tr/download"},{"type":2,"style":5,"label":"Topluluk","url":"https://echoclip.link/clips"}]}]}}</script>
 </head>
 <body>
 <header class="nav">
@@ -94,8 +95,8 @@
 <div class="ec-phead">
 <div>
 <h1>Echo Premium</h1>
-<p class="sub">Echo için isteğe bağlı depolama, ayrıca bağlantıların ve profil sayfan için ekstralar. Her hesap 5 GB ücretsizle başlar: kliplerini yedekle, her bilgisayarında bulundur ve doğrudan Discord'da oynayan bağlantılar paylaş. Daha fazla alanı burada ya da Echo'da alabilirsin.</p>
-<p class="sub">Çoğu kişinin buna ihtiyacı yok. 5 GB'ın dolduğunda ya da Echo'yu desteklemek için al.</p>
+<p class="sub">Bir planla bağlantılarına ad verebilir, onlara şifre koyabilir ve günlük görüntülenmelerini görebilir, profil sayfana kendi görünümünü verebilirsin; Echo Cloud'da da daha fazla alanın olur. Her hesap 5 GB ücretsizle başlar: kliplerini yedekle, her bilgisayarında bulundur ve doğrudan Discord'da oynayan bağlantılar paylaş. Planı burada ya da Echo'da alabilirsin.</p>
+<p class="sub">Çoğu kişinin buna ihtiyacı yok. Ekstralar için, 5 GB'ın dolduğunda ya da Echo'yu desteklemek için al.</p>
 </div>
 <!-- 19 Dec 2026: the tip in the empty space by the heading, apart from the plans so it isn't read as one of them -->
 <div class="ec-tipcard">
@@ -106,8 +107,9 @@
 </div>
 </div>
 <div aria-label="Fatura dönemi" class="toggle" role="group">
-<button class="on" data-int="month" type="button">Aylık</button>
-<button data-int="year" data-look="yearly" type="button">Yıllık <em>2 ay bedava</em></button>
+<button aria-pressed="false" data-int="month" type="button">Aylık</button>
+<button aria-pressed="true" class="on" data-int="quarter" data-look="quarter" type="button">3 aylık</button>
+<button aria-pressed="false" data-int="year" data-look="yearly" type="button">Yıllık <em>2 ay bedava</em></button>
 </div>
 <div class="plans" id="plans">
 <div class="plan" data-look="plan-free">
@@ -117,20 +119,28 @@
 <ul><li>Yeni kliplerin otomatik yedeklenmesi</li><li>Discord'da oynayan paylaşım linkleri</li><li>Tüm PC'lerinde klipler</li><li>Davet ettiğin her arkadaş için 1 GB fazla alan, en çok 10 GB</li></ul>
 <a class="btn btn--secondary" href="/tr/download">Echo'yu indir</a>
 </div>
-<!-- paid plans are filled in from /plans (the live prices in Polar); these are the fallback -->
+<!-- the paid plans with the prices they had when this was written; planprice.js puts Polar's own there (/plans). While there are no
+           3-month plans for sale it also takes "3 months", 50 GB and the line for more space away again -->
+<div class="plan" data-gb="50" data-look="plan-50"><div class="tag"></div><h3>50 GB</h3>
+<div class="price" data-quarter="€6.95"><small>3 ayda bir</small> €6.95<span class="per">ayda €2.32</span></div>
+<ul><li>Ücretsiz plandaki her şey</li><li>Yaklaşık 28 saatlik klip</li><li>Aşağıdaki tüm ekstralar</li><li>İstediğin zaman iptal et</li></ul>
+<a class="btn btn--secondary ec-buy" href="/signin?next=%2Fpricing%3Fbuy%3D50-quarter">50 GB al</a></div>
 <div class="plan best" data-gb="250" data-look="plan-250"><div class="tag">En popüler</div><h3>250 GB</h3>
-<div class="price" data-month="€4.95" data-year="€47.95">€4.95 <small>/ ay</small></div>
+<div class="price" data-month="€4.95" data-quarter="€13.95" data-year="€47.95"><small>3 ayda bir</small> €13.95<span class="per">ayda €4.65</span></div>
 <ul><li>Ücretsiz plandaki her şey</li><li>Yaklaşık 140 saatlik klip</li><li>Aşağıdaki tüm ekstralar</li><li>İstediğin zaman iptal et</li></ul>
-<a class="btn btn--primary ec-buy" href="/signin?next=%2Fpricing%3Fbuy%3D250-month">250 GB al</a></div>
+<a class="btn btn--primary ec-buy" href="/signin?next=%2Fpricing%3Fbuy%3D250-quarter">250 GB al</a></div>
 <div class="plan" data-gb="500" data-look="plan-500"><div class="tag"></div><h3>500 GB</h3>
-<div class="price" data-month="€9.95" data-year="€95.95">€9.95 <small>/ ay</small></div>
+<div class="price" data-month="€9.95" data-quarter="€27.95" data-year="€95.95"><small>3 ayda bir</small> €27.95<span class="per">ayda €9.32</span></div>
 <ul><li>Ücretsiz plandaki her şey</li><li>Yaklaşık 280 saatlik klip</li><li>Aşağıdaki tüm ekstralar</li><li>İstediğin zaman iptal et</li></ul>
-<a class="btn btn--secondary ec-buy" href="/signin?next=%2Fpricing%3Fbuy%3D500-month">500 GB al</a></div>
-<div class="plan" data-gb="1000" data-look="plan-1000"><div class="tag"></div><h3>1 TB</h3>
-<div class="price" data-month="€19" data-year="€189">€19 <small>/ ay</small></div>
+<a class="btn btn--secondary ec-buy" href="/signin?next=%2Fpricing%3Fbuy%3D500-quarter">500 GB al</a></div>
+<button aria-controls="plan-1000" aria-expanded="false" class="ec-room" type="button">Daha fazla alan mı lazım? <svg aria-hidden="true" class="chev" viewbox="0 0 12 12"><path d="M3 4.5l3 3 3-3" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5"></path></svg></button>
+<div class="plan" data-gb="1000" data-look="plan-1000" hidden="" id="plan-1000"><div class="tag"></div><h3>1 TB</h3>
+<div class="price" data-month="€19" data-quarter="€53.95" data-year="€189"><small>3 ayda bir</small> €53.95<span class="per">ayda €17.98</span></div>
 <ul><li>Ücretsiz plandaki her şey</li><li>Yaklaşık 560 saatlik klip</li><li>Aşağıdaki tüm ekstralar</li><li>İstediğin zaman iptal et</li></ul>
-<a class="btn btn--secondary ec-buy" href="/signin?next=%2Fpricing%3Fbuy%3D1000-month">1 TB al</a></div>
+<a class="btn btn--secondary ec-buy" href="/signin?next=%2Fpricing%3Fbuy%3D1000-quarter">1 TB al</a></div>
 </div>
+<!-- the badge as it looks on a profile (badges.js). planprice.js takes the line away once the day is over -->
+<p class="ec-early" id="early-line"><span aria-hidden="true" class="bd medal t3" style="--b:#d8901f;--s:30px"><span class="m"><svg stroke-width="2" viewbox="0 0 24 24"><path d="M7 4h10l4 5-9 11L3 9z M3 9h18 M12 20L8.5 9 10 4 M12 20l3.5-11L14 4"></path></svg></span></span><span>1 Temmuz 2027'den önce bir plan al, Early Premium rozeti hep sende kalsın.</span></p>
 <p class="ec-buymsg" hidden="" id="buy-msg" role="alert"></p>
 <p class="fine" data-look="own-cloud" style="margin-top:28px;font-size:15px;color:var(--muted)">Ödemek istemiyor musun? Echo ayrıca Google Drive, MEGA, pCloud, Filen, kendi sunucun ya da bir NAS'a ücretsiz yedekler.
       Discord'da oynayan paylaşım linkleri dışında her şey çalışır. <a href="/tr/#storage">Seçeneklerine bak</a>.</p>
@@ -141,7 +151,7 @@
 <section data-seen="sec-extras" id="extras">
 <div class="wrap">
 <h2>Her ücretli planın ekledikleri</h2>
-<p class="sub">Üç planda da aynı ekstralar var, aylık da yıllık da. Yalnızca alan farklı.</p>
+<p class="sub">Ne sıklıkla ödersen öde, her planda bunların hepsi var. Yalnızca alan farklı.</p>
 <div class="grid">
 <div class="card" data-look="x-name"><h3>Bağlantına bir ad</h3><p>Rastgele bir kod yerine echoclip.link/s/my-ace.</p></div>
 <div class="card" data-look="x-private"><h3>Özel bağlantılar</h3><p>Bir şifre ya da linkin çalışmayı bırakacağı bir izlenme sayısı belirle. Albümlerin de parolası, kendi adı ve resmi olabilir.</p></div>
@@ -153,7 +163,6 @@
 <div class="card" data-look="x-song"><h3>Kendi şarkın</h3><p>Sayfana 15 MB'a kadar bir MP3 veya WAV yükle. Plan olmadan Spotify, SoundCloud veya YouTube'dan bir bağlantı ekleyebilirsin.</p></div>
 <div class="card" data-look="x-role"><h3>Discord'da bir rol</h3><p>Echo'nun sunucusunda Echo Premium rolünü almak için bu sitede Ayarlar altında Discord'u bağla.</p></div>
 </div>
-<p class="sub">1 Temmuz 2027'den önce bir plan al, Early Premium rozeti hep sende kalsın.</p>
 </div>
 </section>
 <!-- 19 Dec 2026: a tip goes through PayPal (Polar's rules don't allow tips). It gives a badge and nothing else, so it says so (the box: tip.js) -->
@@ -185,7 +194,7 @@
 <div class="ec-cmp__row" role="row"><span role="rowheader">Kliplerini yedekler</span><span role="cell"><span aria-label="Evet" class="ec-yes"><svg aria-hidden="true" viewbox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"></path></svg></span></span><span role="cell"><span aria-label="Evet" class="ec-yes"><svg aria-hidden="true" viewbox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"></path></svg></span></span></div>
 <div class="ec-cmp__row" role="row"><span role="rowheader">Klipleri PC'lerin arasında eşitler</span><span role="cell"><span aria-label="Evet" class="ec-yes"><svg aria-hidden="true" viewbox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"></path></svg></span></span><span role="cell"><span aria-label="Evet" class="ec-yes"><svg aria-hidden="true" viewbox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"></path></svg></span></span></div>
 <div class="ec-cmp__row" role="row"><span role="rowheader">PC'nde yer açar</span><span role="cell"><span aria-label="Evet" class="ec-yes"><svg aria-hidden="true" viewbox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"></path></svg></span></span><span role="cell"><span aria-label="Evet" class="ec-yes"><svg aria-hidden="true" viewbox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"></path></svg></span></span></div>
-<div class="ec-cmp__row" role="row"><span role="rowheader">Alan</span><span role="cell">5 GB ücretsiz, daha fazlası ayda €4.95'ten başlıyor</span><span role="cell">Planına göre değişir, ücretsiz planlar dahil</span></div>
+<div class="ec-cmp__row" role="row"><span role="rowheader">Alan</span><span role="cell">5 GB ücretsiz, bir planla daha fazlası</span><span role="cell">Planına göre değişir, ücretsiz planlar dahil</span></div>
 <div class="ec-cmp__row" role="row"><span role="rowheader">Kurulum</span><span role="cell">Kurulacak bir şey yok</span><span role="cell">Birkaç tıkla bağla</span></div>
 <div class="ec-cmp__row" role="row"><span role="rowheader">Doğrudan Discord'un içinde oynayan paylaşım linkleri</span><span role="cell"><span aria-label="Evet" class="ec-yes"><svg aria-hidden="true" viewbox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"></path></svg></span></span><span role="cell"><span aria-label="Hayır" class="ec-no">–</span><small>Echo Cloud gerekir</small></span></div>
 </div>

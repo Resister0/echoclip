@@ -4,7 +4,7 @@
 // together. buyplan.js says each step with the event "ec-look".
 
 /// parts that only count when they're pressed: a mouse resting on "Yearly" says nothing
-const PRESSED = new Set(["yearly", "tip", "tip-top"]);
+const PRESSED = new Set(["quarter", "yearly", "tip", "tip-top"]);
 /// how many seconds somebody has to be on the page for each of the three
 const STAYS = [["t-10", 10], ["t-30", 30], ["t-120", 120]];
 
@@ -28,8 +28,8 @@ export function fromOf(ref, search, host) {
 /// visit is said a second time with "b-" in front, so the admin page can put the people who press next to everybody.
 export function listOf(seen, done) {
   const all = [...seen];
-  if (all.some((k) => /^plan-(250|500|1000)$|^get-/.test(k))) all.push("any-plan");
-  if (all.some((k) => k.startsWith("get-"))) all.push(...all.filter((k) => /^(x|from|sec|q)-|^(cmp|own-cloud|how|yearly)$/.test(k)).map((k) => "b-" + k));
+  if (all.some((k) => /^plan-(50|250|500|1000)$|^get-/.test(k))) all.push("any-plan");
+  if (all.some((k) => k.startsWith("get-"))) all.push(...all.filter((k) => /^(x|from|sec|q)-|^(cmp|own-cloud|how|quarter|yearly)$/.test(k)).map((k) => "b-" + k));
   const out = [...new Set(all)].filter((k) => !done.has(k));
   out.forEach((k) => done.add(k));
   return out;

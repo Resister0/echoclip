@@ -5,14 +5,14 @@
 <meta charset="utf-8"/>
 <meta content="width=device-width,initial-scale=1" name="viewport"/>
 <title>Echo Premium: Echo Cloud-abonnementen - back-up van clips en deellinks voor Discord</title>
-<meta content="Maak back-ups van je game clips en krijg deellinks die gewoon in Discord spelen. 5 GB gratis, 250 GB vanaf €4.95 per maand. De Echo-app zelf is altijd gratis." name="description"/>
+<meta content="Maak back-ups van je game clips en krijg deellinks die gewoon in Discord spelen. 5 GB gratis, meer ruimte en extra's met een abonnement. De Echo-app zelf is altijd gratis." name="description"/>
 <meta content="max-image-preview:large" name="robots"/>
 <meta content="#6a4cf5" name="theme-color"/>
 <!-- made by cloud/i18n/build.py from ../pricing.html - don't edit this file -->
 <link href="https://echoclip.link/nl/pricing" rel="canonical"/>
 <meta content="https://echoclip.link/nl/pricing" property="og:url"/>
 <meta content="Echo Premium: Echo Cloud-abonnementen - back-up van clips en deellinks voor Discord" property="og:title"/>
-<meta content="Maak back-ups van je game clips en krijg deellinks die gewoon in Discord spelen. 5 GB gratis, 250 GB vanaf €4.95 per maand. De Echo-app zelf is altijd gratis." property="og:description"/>
+<meta content="Maak back-ups van je game clips en krijg deellinks die gewoon in Discord spelen. 5 GB gratis, meer ruimte en extra's met een abonnement. De Echo-app zelf is altijd gratis." property="og:description"/>
 <meta content="Echo" property="og:site_name"/>
 <meta content="website" property="og:type"/>
 <meta content="nl_NL" property="og:locale"/>
@@ -58,9 +58,10 @@
 <link href="/assets/layout/layout.css" rel="stylesheet"/>
 <link href="/echo.css" rel="stylesheet"/>
 <link href="/sub.css" rel="stylesheet"/>
+<link href="/medal.css" rel="stylesheet"/>
 <script>try{var t=localStorage.getItem("echo-theme");if(t)document.documentElement.dataset.theme=t}catch(e){}</script>
 <script src="/echo-head.js"></script>
-<script id="discord:component-embed" type="application/json">{"component":{"type":17,"accent_color":6966517,"components":[{"type":12,"items":[{"media":{"url":"https://echoclip.link/og-card.jpg?v=3"}}]},{"type":10,"content":"### Echo Premium: Echo Cloud-abonnementen - back-up van clips en deellinks voor Discord\nMaak back-ups van je game clips en krijg deellinks die gewoon in Discord spelen. 5 GB gratis, 250 GB vanaf €4.95 per maand. De Echo-app zelf is altijd gratis."},{"type":1,"components":[{"type":2,"style":5,"label":"Echo downloaden","url":"https://echoclip.link/nl/download"},{"type":2,"style":5,"label":"Community","url":"https://echoclip.link/clips"}]}]}}</script>
+<script id="discord:component-embed" type="application/json">{"component":{"type":17,"accent_color":6966517,"components":[{"type":12,"items":[{"media":{"url":"https://echoclip.link/og-card.jpg?v=3"}}]},{"type":10,"content":"### Echo Premium: Echo Cloud-abonnementen - back-up van clips en deellinks voor Discord\nMaak back-ups van je game clips en krijg deellinks die gewoon in Discord spelen. 5 GB gratis, meer ruimte en extra's met een abonnement. De Echo-app zelf is altijd gratis."},{"type":1,"components":[{"type":2,"style":5,"label":"Echo downloaden","url":"https://echoclip.link/nl/download"},{"type":2,"style":5,"label":"Community","url":"https://echoclip.link/clips"}]}]}}</script>
 </head>
 <body>
 <header class="nav">
@@ -94,8 +95,8 @@
 <div class="ec-phead">
 <div>
 <h1>Echo Premium</h1>
-<p class="sub">Optionele opslag voor Echo, plus extra's voor je links en je profielpagina. Elk account begint met 5 GB gratis: maak een back-up van je clips, heb ze op elke pc en deel links die direct in Discord afspelen. Meer ruimte krijg je hier of in Echo.</p>
-<p class="sub">De meeste mensen hebben dit niet nodig. Neem het als je 5 GB vol is, of om Echo te steunen.</p>
+<p class="sub">Met een abonnement kun je je links een naam geven, er een wachtwoord op zetten en hun weergaven per dag zien, je profielpagina een eigen look geven, en krijg je meer ruimte in Echo Cloud. Elk account begint met 5 GB gratis: maak een back-up van je clips, heb ze op elke pc en deel links die direct in Discord afspelen. Een abonnement neem je hier of in Echo.</p>
+<p class="sub">De meeste mensen hebben dit niet nodig. Neem het voor de extra's, als je 5 GB vol is, of om Echo te steunen.</p>
 </div>
 <!-- 19 Dec 2026: the tip in the empty space by the heading, apart from the plans so it isn't read as one of them -->
 <div class="ec-tipcard">
@@ -106,8 +107,9 @@
 </div>
 </div>
 <div aria-label="Betaalperiode" class="toggle" role="group">
-<button class="on" data-int="month" type="button">Maandelijks</button>
-<button data-int="year" data-look="yearly" type="button">Jaarlijks <em>2 maanden gratis</em></button>
+<button aria-pressed="false" data-int="month" type="button">Maandelijks</button>
+<button aria-pressed="true" class="on" data-int="quarter" data-look="quarter" type="button">3 maanden</button>
+<button aria-pressed="false" data-int="year" data-look="yearly" type="button">Jaarlijks <em>2 maanden gratis</em></button>
 </div>
 <div class="plans" id="plans">
 <div class="plan" data-look="plan-free">
@@ -117,20 +119,28 @@
 <ul><li>Automatische back-up van nieuwe clips</li><li>Deellinks die in Discord spelen</li><li>Clips op al je pc's</li><li>1 GB extra voor elke vriend die je uitnodigt, tot 10 GB</li></ul>
 <a class="btn btn--secondary" href="/nl/download">Echo downloaden</a>
 </div>
-<!-- paid plans are filled in from /plans (the live prices in Polar); these are the fallback -->
+<!-- the paid plans with the prices they had when this was written; planprice.js puts Polar's own there (/plans). While there are no
+           3-month plans for sale it also takes "3 months", 50 GB and the line for more space away again -->
+<div class="plan" data-gb="50" data-look="plan-50"><div class="tag"></div><h3>50 GB</h3>
+<div class="price" data-quarter="€6.95">€6.95 <small>elke 3 maanden</small><span class="per">€2.32 per maand</span></div>
+<ul><li>Alles uit Gratis</li><li>Ongeveer 28 uur aan clips</li><li>Alle extra's hieronder</li><li>Altijd opzegbaar</li></ul>
+<a class="btn btn--secondary ec-buy" href="/signin?next=%2Fpricing%3Fbuy%3D50-quarter">50 GB nemen</a></div>
 <div class="plan best" data-gb="250" data-look="plan-250"><div class="tag">Meest gekozen</div><h3>250 GB</h3>
-<div class="price" data-month="€4.95" data-year="€47.95">€4.95 <small>/ maand</small></div>
+<div class="price" data-month="€4.95" data-quarter="€13.95" data-year="€47.95">€13.95 <small>elke 3 maanden</small><span class="per">€4.65 per maand</span></div>
 <ul><li>Alles uit Gratis</li><li>Ongeveer 140 uur aan clips</li><li>Alle extra's hieronder</li><li>Altijd opzegbaar</li></ul>
-<a class="btn btn--primary ec-buy" href="/signin?next=%2Fpricing%3Fbuy%3D250-month">250 GB nemen</a></div>
+<a class="btn btn--primary ec-buy" href="/signin?next=%2Fpricing%3Fbuy%3D250-quarter">250 GB nemen</a></div>
 <div class="plan" data-gb="500" data-look="plan-500"><div class="tag"></div><h3>500 GB</h3>
-<div class="price" data-month="€9.95" data-year="€95.95">€9.95 <small>/ maand</small></div>
+<div class="price" data-month="€9.95" data-quarter="€27.95" data-year="€95.95">€27.95 <small>elke 3 maanden</small><span class="per">€9.32 per maand</span></div>
 <ul><li>Alles uit Gratis</li><li>Ongeveer 280 uur aan clips</li><li>Alle extra's hieronder</li><li>Altijd opzegbaar</li></ul>
-<a class="btn btn--secondary ec-buy" href="/signin?next=%2Fpricing%3Fbuy%3D500-month">500 GB nemen</a></div>
-<div class="plan" data-gb="1000" data-look="plan-1000"><div class="tag"></div><h3>1 TB</h3>
-<div class="price" data-month="€19" data-year="€189">€19 <small>/ maand</small></div>
+<a class="btn btn--secondary ec-buy" href="/signin?next=%2Fpricing%3Fbuy%3D500-quarter">500 GB nemen</a></div>
+<button aria-controls="plan-1000" aria-expanded="false" class="ec-room" type="button">Meer ruimte nodig? <svg aria-hidden="true" class="chev" viewbox="0 0 12 12"><path d="M3 4.5l3 3 3-3" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5"></path></svg></button>
+<div class="plan" data-gb="1000" data-look="plan-1000" hidden="" id="plan-1000"><div class="tag"></div><h3>1 TB</h3>
+<div class="price" data-month="€19" data-quarter="€53.95" data-year="€189">€53.95 <small>elke 3 maanden</small><span class="per">€17.98 per maand</span></div>
 <ul><li>Alles uit Gratis</li><li>Ongeveer 560 uur aan clips</li><li>Alle extra's hieronder</li><li>Altijd opzegbaar</li></ul>
-<a class="btn btn--secondary ec-buy" href="/signin?next=%2Fpricing%3Fbuy%3D1000-month">1 TB nemen</a></div>
+<a class="btn btn--secondary ec-buy" href="/signin?next=%2Fpricing%3Fbuy%3D1000-quarter">1 TB nemen</a></div>
 </div>
+<!-- the badge as it looks on a profile (badges.js). planprice.js takes the line away once the day is over -->
+<p class="ec-early" id="early-line"><span aria-hidden="true" class="bd medal t3" style="--b:#d8901f;--s:30px"><span class="m"><svg stroke-width="2" viewbox="0 0 24 24"><path d="M7 4h10l4 5-9 11L3 9z M3 9h18 M12 20L8.5 9 10 4 M12 20l3.5-11L14 4"></path></svg></span></span><span>Neem een abonnement vóór 1 juli 2027 en je houdt de Early Premium-badge voor altijd.</span></p>
 <p class="ec-buymsg" hidden="" id="buy-msg" role="alert"></p>
 <p class="fine" data-look="own-cloud" style="margin-top:28px;font-size:15px;color:var(--muted)">Wil je niet betalen? Echo maakt ook gratis back-ups naar Google Drive, MEGA, pCloud, Filen, je eigen server of een NAS.
       Alles werkt, behalve deellinks die in Discord spelen. <a href="/nl/#storage">Bekijk je opties</a>.</p>
@@ -141,7 +151,7 @@
 <section data-seen="sec-extras" id="extras">
 <div class="wrap">
 <h2>Wat elk betaald abonnement toevoegt</h2>
-<p class="sub">De drie abonnementen hebben dezelfde extra's, per maand en per jaar. Alleen de ruimte verschilt.</p>
+<p class="sub">Elk abonnement heeft dit allemaal, hoe vaak je ook betaalt. Alleen de ruimte verschilt.</p>
 <div class="grid">
 <div class="card" data-look="x-name"><h3>Een naam voor je link</h3><p>echoclip.link/s/my-ace in plaats van een willekeurige code.</p></div>
 <div class="card" data-look="x-private"><h3>Privélinks</h3><p>Stel een wachtwoord in of een aantal weergaven waarna de link niet meer werkt. Albums kunnen ook een wachtwoord krijgen, en een eigen naam en foto.</p></div>
@@ -153,7 +163,6 @@
 <div class="card" data-look="x-song"><h3>Je eigen nummer</h3><p>Upload een MP3 of WAV tot 15 MB naar je pagina. Zonder abonnement kun je er een linken van Spotify, SoundCloud of YouTube.</p></div>
 <div class="card" data-look="x-role"><h3>Een rol op Discord</h3><p>Koppel Discord bij Instellingen op deze site en je krijgt de rol Echo Premium op de server van Echo.</p></div>
 </div>
-<p class="sub">Neem een abonnement vóór 1 juli 2027 en je houdt de Early Premium-badge voor altijd.</p>
 </div>
 </section>
 <!-- 19 Dec 2026: a tip goes through PayPal (Polar's rules don't allow tips). It gives a badge and nothing else, so it says so (the box: tip.js) -->
@@ -185,7 +194,7 @@
 <div class="ec-cmp__row" role="row"><span role="rowheader">Maakt back-ups van je clips</span><span role="cell"><span aria-label="Ja" class="ec-yes"><svg aria-hidden="true" viewbox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"></path></svg></span></span><span role="cell"><span aria-label="Ja" class="ec-yes"><svg aria-hidden="true" viewbox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"></path></svg></span></span></div>
 <div class="ec-cmp__row" role="row"><span role="rowheader">Synchroniseert clips tussen je pc's</span><span role="cell"><span aria-label="Ja" class="ec-yes"><svg aria-hidden="true" viewbox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"></path></svg></span></span><span role="cell"><span aria-label="Ja" class="ec-yes"><svg aria-hidden="true" viewbox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"></path></svg></span></span></div>
 <div class="ec-cmp__row" role="row"><span role="rowheader">Maakt ruimte vrij op je pc</span><span role="cell"><span aria-label="Ja" class="ec-yes"><svg aria-hidden="true" viewbox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"></path></svg></span></span><span role="cell"><span aria-label="Ja" class="ec-yes"><svg aria-hidden="true" viewbox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"></path></svg></span></span></div>
-<div class="ec-cmp__row" role="row"><span role="rowheader">Ruimte</span><span role="cell">5 GB gratis, meer vanaf €4.95 per maand</span><span role="cell">Wat je abonnement biedt, ook gratis</span></div>
+<div class="ec-cmp__row" role="row"><span role="rowheader">Ruimte</span><span role="cell">5 GB gratis, meer met een abonnement</span><span role="cell">Wat je abonnement biedt, ook gratis</span></div>
 <div class="ec-cmp__row" role="row"><span role="rowheader">Instellen</span><span role="cell">Niets in te stellen</span><span role="cell">In een paar klikken gekoppeld</span></div>
 <div class="ec-cmp__row" role="row"><span role="rowheader">Deellinks die gewoon in Discord spelen</span><span role="cell"><span aria-label="Ja" class="ec-yes"><svg aria-hidden="true" viewbox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"></path></svg></span></span><span role="cell"><span aria-label="Nee" class="ec-no">–</span><small>vereist Echo Cloud</small></span></div>
 </div>

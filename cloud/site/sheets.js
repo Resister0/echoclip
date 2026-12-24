@@ -54,7 +54,7 @@ export const lift = (d) => {
   let n = 0;
   for (let i = 0; i < d.length; i += 4) { const v = Math.max(d[i], d[i + 1], d[i + 2]); if (d[i + 3] > 100 && v > 20) { count[v]++; n++; } }
   let mid = 0;
-  for (let seen = 0; n && seen + count[mid] <= n >> 1; mid++) seen += count[mid];
+  for (let seen = 0, half = n ? n >> 1 : -1; seen + count[mid] <= half; mid++) seen += count[mid];
   if (!n || mid >= DARK) return d;
   const up = Math.max(0.25, Math.log(LIFTED / 255) / Math.log(mid / 255)), out = new Uint8ClampedArray(d);
   for (let i = 0; i < d.length; i += 4) {

@@ -4,6 +4,8 @@
 // site/thanks.js), since opening an address must not take a payment. No name or email on either: an address can be passed on.
 import { STEPS, acts, shell } from "./pages.js";
 import { book } from "./badgebook.js";
+import { intervalOf } from "./interval.js";
+import { SIZES } from "./planstate.js";
 
 const esc = (t) => String(t ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 const money = (cents, cur) => new Intl.NumberFormat("en-IE", { style: "currency", currency: String(cur || "eur").toUpperCase() }).format(cents / 100);
@@ -22,16 +24,17 @@ const CSS = `
 const facts = (rows) => `<dl class="facts">${rows.filter((r) => r && r[1]).map(([k, v]) => `<div><dt>${esc(k)}</dt><dd>${esc(v)}</dd></div>`).join("")}</dl>`;
 export const badgeBox = (d, text) => `<div class="got" style="--b:${d.color}"><i><svg viewBox="0 0 24 24" aria-hidden="true"><path d="${d.icon}"/></svg></i><span><b>${esc(d.name)}</b><span>${text}</span></span></div>`;
 
+const BILLED = { month: "Every month", quarter: "Every 3 months", year: "Once a year" };
 /// What a Polar checkout says in plain rows, or null when it isn't one that was paid: { done, size, total, rows }.
 /// until = when the account's plan is paid to (0 = Polar's message about it hasn't come yet)
 export function planFacts(c, planName, until = 0) {
   if (!c || !["confirmed", "succeeded"].includes(c.status) || !c.product) return null;
-  const gb = Number((c.product.metadata || {}).quota_gb), every = c.product.recurring_interval;
+  const gb = Number((c.product.metadata || {}).quota_gb);
   if (!gb) return null;
   const tax = Number(c.tax_amount) || 0, off = Number(c.discount_amount) || 0;
   return {
     done: c.status === "succeeded", size: planName(gb), total: money(Number(c.total_amount) || 0, c.currency),
-    rows: [["Plan", `Echo Premium, ${planName(gb)}`], ["Billed", every === "year" ? "Once a year" : every === "month" ? "Every month" : ""],
+    rows: [["Plan", `Echo Premium, ${planName(gb)}`], ["Billed", BILLED[intervalOf(c.product)]],
       ["Discount", off > 0 ? `-${money(off, c.currency)}` : ""], ["VAT included", tax > 0 ? money(tax, c.currency) : ""],
       ["Date", day(c.modified_at || c.created_at || Date.now())], ["Next payment", until > 0 ? day(until * 1000) : ""]],
   };
@@ -79,7 +82,7 @@ export function thanksRoutes({ polar, planName, allow, netOf }) {
           f = planFacts(c, planName, u && c.subscription_id && u.paid_sub === c.subscription_id ? u.paid_until : 0);
         } catch (e) { console.log("thanks:", e && e.message); }
       }
-      return thanksPlan([250, 500, 1000].includes(gb) ? planName(gb) : "", f, D);
+      return thanksPlan(SIZES.includes(gb) ? planName(gb) : "", f, D);
     },
   };
 }
